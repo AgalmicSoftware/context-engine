@@ -65,6 +65,14 @@ it('gives every phone question card one height that leaves the controls row in v
   );
 });
 
+// Outside the pile, where its height is unset, the agent's question card took its content's height on a computer, and
+// its answer area shrank to a strip a few lines tall. It takes the pile card's height.
+it('gives the agent question card the pile card height on a computer', () => {
+  const pileHeight = css.match(/\.pileInteractionUnit\s*\{[^{}]*--pile-card-height:\s*([^;]+);/)?.[1];
+  expect(pileHeight).toMatch(/^\d+px$/);
+  expect(heightsOf('.pileCardInner')).toContain(`var(--pile-card-height, ${pileHeight})`);
+});
+
 // The actions, Submit and the arrows share one row on a phone. The arrows hold the row's right end at a fixed width
 // and Submit takes what is left, so Submit appearing, the Submitted check and the unsent-answers notice never move
 // them; the counter sits between the arrows in a slot of fixed width, so it takes room from Submit, never from them.

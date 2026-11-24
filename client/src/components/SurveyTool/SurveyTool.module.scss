@@ -5100,13 +5100,17 @@ $session-interview-submit-height: 48px;
   }
 }
 
+// The question card's height on a computer. The pile sets it; the agent's question list shows a card outside the pile,
+// which takes the same height.
+$pile-card-height: 400px;
+
 /* Card and submission feedback; desktop controls sit on the side rails. */
 .pileInteractionUnit {
   --pile-desktop-submit-rail-offset: 42px;
   --pile-desktop-rail-gap: 24px;
   --pile-desktop-rail-width: 84px;
   --pile-card-top-offset: 30px;
-  --pile-card-height: 400px;
+  --pile-card-height: #{$pile-card-height};
   --pile-card-width: min(550px, 90vw);
   display: flex;
   flex-direction: column;
@@ -5129,7 +5133,7 @@ $session-interview-submit-height: 48px;
 /* 3D Depth Card Inner */
 .pileCardInner {
   width: 100%;
-  height: var(--pile-card-height);
+  height: var(--pile-card-height, #{$pile-card-height});
   margin-top: var(--pile-card-top-offset, 30px);
   /* Neumorphic 3D Depth */
   border-radius: var(--ce-radius-20);
