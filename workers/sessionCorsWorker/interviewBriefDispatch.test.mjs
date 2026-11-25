@@ -630,11 +630,14 @@ test('paths under the catalog give it as an index, pages and a link page, built 
   assert.ok(text.includes('\n1 0xaa binary\n2 0xbb multichoice\n'));
   // Asked of the Worker itself, the pages are at the Worker's own addresses and the drafts open with its origin.
   assert.ok(text.includes(`\n${route}/1${query} (1 to 2)\n`));
-  assert.ok(text.includes('review address: https://app.example/session/demo?worker=https%3A%2F%2Fworker.example&mode=interview\n'));
+  assert.ok(text.includes(`review link: made from the draft answers, as described at ${route}/link${query} `));
+  // No session address, bare or with mode=interview: the page links carry it only percent-encoded.
+  assert.ok(!text.includes('https://app.example/session/'));
   const first = await (await pagesRequest('/1')).text();
   assert.ok(first.includes('\n1 | 0xaa | binary | Parks need more money. || one of ["Agree","Unsure","Disagree"]\n2 | 0xbb | multichoice | Which first? || choose one of ["Roads","Parks"]\n'));
   const link = await (await pagesRequest('/link')).text();
   assert.equal(JSON.parse(link.split('\n').find((line) => line.startsWith('{"version":1,'))).questionSetHash, 'a'.repeat(64));
+  assert.ok(link.includes('on this address: https://app.example/session/demo?worker=https%3A%2F%2Fworker.example&mode=interview\n'));
   // A page the list does not have is a plain 404 that says where to start.
   const missing = await pagesRequest('/9');
   assert.equal(missing.status, 404);
@@ -649,9 +652,11 @@ test('paths under the catalog give it as an index, pages and a link page, built 
 test('reached through the session’s site, the pages link to the site’s short addresses', async () => {
   const text = await (await pagesRequest('/index', '&site=1')).text();
   assert.ok(text.includes('\nhttps://app.example/questions/demo/1 (1 to 2)\n'));
-  assert.ok(text.includes('review link: https://app.example/questions/demo/link\n'));
+  assert.ok(text.includes('review link: made from the draft answers, as described at https://app.example/questions/demo/link '));
   assert.ok(text.includes('as JSON: https://app.example/questions/demo\n'));
-  assert.ok(text.includes('review address: https://app.example/session/demo?mode=interview\n'));
+  assert.ok(!text.includes('/session/demo'));
+  const link = await (await pagesRequest('/link', '&site=1')).text();
+  assert.ok(link.includes('on this address: https://app.example/session/demo?mode=interview\n'));
   // A page size in the path gives pages of that size, linked at the site's sized addresses.
   const one = await (await pagesRequest('/size/1/index', '&site=1')).text();
   assert.ok(one.includes('\nhttps://app.example/questions/demo/size/1/1 (1 to 1)\nhttps://app.example/questions/demo/size/1/2 (2 to 2)\n'));
