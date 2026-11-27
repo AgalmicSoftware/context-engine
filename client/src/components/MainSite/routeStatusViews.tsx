@@ -40,7 +40,7 @@ export const NotFoundRoute = ({ path = '' }: { path?: string }) => (
   <RouteStatusPage
     eyebrow="404"
     title="Page not found"
-    description="This URL is not part of the supported public surface for this build."
+    description="This address doesn’t match any page here."
     path={path}
   />
 );

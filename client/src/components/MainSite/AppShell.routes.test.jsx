@@ -2152,7 +2152,7 @@ describe('AppShell route render smoke', () => {
     render(subject.render());
 
     expect(await screen.findByText('Page not found')).toBeInTheDocument();
-    expect(screen.getByText(/This URL is not part of the supported public surface/i)).toBeInTheDocument();
+    expect(screen.getByText('This address doesn’t match any page here.')).toBeInTheDocument();
     expect(screen.getByText((_, node) => node?.textContent === 'Path: /telegram-demo-setup')).toBeInTheDocument();
   });
 
@@ -2216,7 +2216,7 @@ describe('AppShell route render smoke', () => {
     render(subject.render());
 
     expect(await screen.findByRole('heading', { name: /page not found/i })).toBeInTheDocument();
-    expect(screen.getByText(/not part of the supported public surface/i)).toBeInTheDocument();
+    expect(screen.getByText('This address doesn’t match any page here.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /back to home/i })).toHaveAttribute('href', '/');
   });
 
