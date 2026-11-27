@@ -17,7 +17,13 @@ export type CommunityDialogSession = {
   state: 'ready' | 'loading' | 'private' | 'unread';
 };
 
-export type CommunityDialogGroup = { key: string; name: string; open: boolean; href: string };
+export type CommunityDialogGroup = {
+  key: string;
+  name: string;
+  /** Whether it can be joined. Left out where the groups are held from an earlier read, which may be out of date. */
+  open?: boolean;
+  href: string;
+};
 
 export const countOf = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? '' : 's'}`;
 
@@ -183,7 +189,8 @@ export const CommunityGroupsSession = ({
             <a className={styles.sessionLink} href={group.href}>
               <strong className={styles.sessionIdentity}>{group.name}</strong>
               <span className={styles.sessionKind}>
-                {group.open ? 'Open to join' : 'Closed'} <FontAwesomeIcon icon={faChevronRight} />
+                {group.open === undefined ? null : `${group.open ? 'Open to join' : 'Closed'} `}
+                <FontAwesomeIcon icon={faChevronRight} />
               </span>
             </a>
           </li>

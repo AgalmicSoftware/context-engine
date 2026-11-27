@@ -2878,7 +2878,8 @@ export class CommunityTab extends Component<any, any> {
         groups = scopeEntry.workerGroups.map(({ groupId, label, open }) => {
           counted.add(`${slug}:${groupId}`);
           const href = this._sessionGroupsHref(scopeEntry, groupId);
-          return { key: groupId, name: label || `Unnamed ${t('sbtLower')}`, open, href };
+          // Whether a held group can be joined is as it was at that read, which may have changed: say nothing.
+          return { key: groupId, name: label || `Unnamed ${t('sbtLower')}`, open: held ? undefined : open, href };
         });
       } else {
         const sbtList = (scopeEntry.sbtCache?.sbtList || {}) as Record<string, CommunitySbtCacheEntry>;

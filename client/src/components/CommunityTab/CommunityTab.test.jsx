@@ -2428,19 +2428,27 @@ describe('CommunityTab helpers', () => {
     });
 
     // Failed, or refused for want of a sign-in: the groups this account last read stay, and the tile counts them.
+    // Whether a held group can be joined is as it was at that read, so its row says nothing of it; a fresh read's does.
     it.each(['error', 'unavailable'])(
-      'lists the groups a re-read that ended %s kept, as the tile counts them',
+      'lists the groups a re-read that ended %s kept, as the tile counts them, with no join mark',
       (status) => {
         renderGroupsDialog([
-          chainEntry('alpha', { '0xa1': sbt('0xa1', { name: 'Open badge', mintingEndTime: 0 }) }, 'Alpha session'),
-          workerEntry('dead-wk', status, [{ groupId: 'g1', label: 'Kept group', open: false }]),
+          workerEntry('wk', 'ready', [{ groupId: 'g1', label: 'Fresh group', open: true }]),
+          workerEntry('dead-wk', status, [{ groupId: 'g1', label: 'Kept group', open: true }]),
         ]);
         expect(screen.getByTestId('ce-community-groups-dialog')).toHaveTextContent('2 sessions, 2 groups');
         fireEvent.click(screen.getByRole('button', { name: /^dead-wk/ }));
 
-        const opened = screen.getByTestId('ce-community-groups-dialog-session');
-        expect(within(opened).getByRole('heading')).toHaveTextContent('dead-wk session: 1 group');
-        expect(within(opened).getAllByRole('link')[0]).toHaveTextContent('Kept groupClosed');
+        const held = screen.getByTestId('ce-community-groups-dialog-session');
+        expect(within(held).getByRole('heading')).toHaveTextContent('dead-wk session: 1 group');
+        const [heldRow] = within(held).getAllByRole('link');
+        expect(heldRow).toHaveAccessibleName('Kept group');
+        expect(heldRow).not.toHaveTextContent(/Open to join|Closed/);
+
+        fireEvent.click(within(held).getByRole('button', { name: 'All sessions' }));
+        fireEvent.click(screen.getByRole('button', { name: /^wk session/ }));
+        const fresh = screen.getByTestId('ce-community-groups-dialog-session');
+        expect(within(fresh).getAllByRole('link')[0]).toHaveTextContent(/Fresh group\s*Open to join/);
       },
     );
 
