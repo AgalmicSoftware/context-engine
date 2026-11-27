@@ -2427,18 +2427,22 @@ describe('CommunityTab helpers', () => {
       expect(dialog).not.toHaveTextContent('never-opened');
     });
 
-    it('lists the groups a failed re-read kept, as the tile still counts them', () => {
-      renderGroupsDialog([
-        chainEntry('alpha', { '0xa1': sbt('0xa1', { name: 'Open badge', mintingEndTime: 0 }) }, 'Alpha session'),
-        workerEntry('dead-wk', 'error', [{ groupId: 'g1', label: 'Kept group', open: false }]),
-      ]);
-      expect(screen.getByTestId('ce-community-groups-dialog')).toHaveTextContent('2 sessions, 2 groups');
-      fireEvent.click(screen.getByRole('button', { name: /^dead-wk/ }));
+    // Failed, or refused for want of a sign-in: the groups this account last read stay, and the tile counts them.
+    it.each(['error', 'unavailable'])(
+      'lists the groups a re-read that ended %s kept, as the tile counts them',
+      (status) => {
+        renderGroupsDialog([
+          chainEntry('alpha', { '0xa1': sbt('0xa1', { name: 'Open badge', mintingEndTime: 0 }) }, 'Alpha session'),
+          workerEntry('dead-wk', status, [{ groupId: 'g1', label: 'Kept group', open: false }]),
+        ]);
+        expect(screen.getByTestId('ce-community-groups-dialog')).toHaveTextContent('2 sessions, 2 groups');
+        fireEvent.click(screen.getByRole('button', { name: /^dead-wk/ }));
 
-      const opened = screen.getByTestId('ce-community-groups-dialog-session');
-      expect(within(opened).getByRole('heading')).toHaveTextContent('dead-wk session: 1 group');
-      expect(within(opened).getAllByRole('link')[0]).toHaveTextContent('Kept groupClosed');
-    });
+        const opened = screen.getByTestId('ce-community-groups-dialog-session');
+        expect(within(opened).getByRole('heading')).toHaveTextContent('dead-wk session: 1 group');
+        expect(within(opened).getAllByRole('link')[0]).toHaveTextContent('Kept groupClosed');
+      },
+    );
 
     it('totals the groups as the Groups tile counts them', () => {
       const shared = sbt('0xA1', { name: 'Open badge', mintingEndTime: 0 });
@@ -2451,6 +2455,7 @@ describe('CommunityTab helpers', () => {
             { groupId: 'g2', label: 'Plenary', open: false },
           ]),
           workerEntry('dead-wk', 'error', [{ groupId: 'g1', label: 'Kept group', open: true }]),
+          workerEntry('lapsed-wk', 'unavailable', [{ groupId: 'g1', label: 'Own group', open: true }]),
           workerEntry('private-wk', 'unavailable'),
           workerEntry('slow-wk', 'loading'),
           workerEntry('never-opened', 'idle', [], null),
