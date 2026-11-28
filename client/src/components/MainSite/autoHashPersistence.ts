@@ -31,6 +31,11 @@ export function sanitizeAutoQueryForPersistence(raw: string | null | undefined):
   if (!cleaned) return '';
   try {
     const params = new URLSearchParams(cleaned);
+    // A link's ?open= (and the group with it) is for the visit it opened, so it is never replayed.
+    if (params.has('open')) {
+      params.delete('open');
+      params.delete('group');
+    }
     Array.from(params.keys()).forEach((key) => {
       const normalizedKey = key.toLowerCase();
       if (

@@ -78,6 +78,10 @@ export type WorkerGroupMembershipPanelProps = {
   selectedGroupId?: string;
   groupIdFilter?: string;
   inlineDetails?: boolean;
+  /** With inlineDetails, a group a link asked to open: its page opens once the list shows it. */
+  requestedGroupId?: string;
+  /** The person went elsewhere in the list, so the request no longer applies. */
+  onRequestedGroupHandled?: () => void;
   showDescriptions?: boolean;
   showListHeader?: boolean;
   showEmptyState?: boolean;
@@ -495,6 +499,8 @@ const WorkerGroupMembershipPanel = ({
   selectedGroupId: selectedGroupIdProp = '',
   groupIdFilter: groupIdFilterProp = '',
   inlineDetails = false,
+  requestedGroupId = '',
+  onRequestedGroupHandled,
   showDescriptions = true,
   showListHeader = true,
   showEmptyState = true,
@@ -530,12 +536,13 @@ const WorkerGroupMembershipPanel = ({
     returnFocusRef.current = null;
   }, [navigationKey]);
   const closeInlineDetails = useCallback(() => {
+    onRequestedGroupHandled?.();
     returnFocusRef.current = { navigationKey, groupId: inlineGroupId };
     setInlineSelection({ navigationKey, groupId: '' });
     // Back on a phone after the page was opened wide, the group's category opens so the focus can land on it.
     const tag = inlineGroupCategoryKeyRef.current;
     if (tag !== null) setOpenCategoryKeys((keys) => (keys.includes(tag) ? keys : [...keys, tag]));
-  }, [inlineGroupId, navigationKey]);
+  }, [inlineGroupId, navigationKey, onRequestedGroupHandled]);
   const anonymousDiscoveryActive = allowAnonymousGroupDiscovery && !workerToken;
   const targetKey = `${sessionId}\n${sessionSlug}\n${workerUrl}\n${workerToken}\n${anonymousDiscoveryActive ? 'public' : 'private'}`;
   const targetKeyRef = useRef(targetKey);
@@ -674,6 +681,17 @@ const WorkerGroupMembershipPanel = ({
       )
     : undefined;
   const selectedGroup = selectedMembership?.group || availableGroups.find((group) => group.groupId === selectedGroupId);
+  // Checked at each read while the link's request stands, so a group listed only after sign-in opens then.
+  const requestedGroupListed =
+    inlineDetails &&
+    !!requestedGroupId &&
+    status === 'ready' &&
+    [...displayedMemberships.map(({ group }) => group), ...displayedAvailableGroups].some(
+      ({ groupId }) => groupId === requestedGroupId,
+    );
+  useEffect(() => {
+    if (requestedGroupListed) setInlineSelection({ navigationKey, groupId: requestedGroupId });
+  }, [navigationKey, requestedGroupId, requestedGroupListed]);
   const canViewSelectedGroupMembers = Boolean(
     workerToken &&
     selectedGroup &&
@@ -967,6 +985,7 @@ const WorkerGroupMembershipPanel = ({
   };
   const openGroupDetails = (groupId: string) => {
     if (inlineDetails) {
+      if (groupId !== requestedGroupId) onRequestedGroupHandled?.();
       returnFocusRef.current = null;
       setInlineSelection({ navigationKey, groupId });
       return;

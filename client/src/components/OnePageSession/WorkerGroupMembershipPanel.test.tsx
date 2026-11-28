@@ -463,6 +463,101 @@ describe('WorkerGroupMembershipPanel', () => {
     },
   );
 
+  it('opens the group a link asked for once the list shows it, until the person goes back', async () => {
+    const group = (groupId: string) => ({
+      groupId,
+      sessionSlug: 'alpha',
+      label: groupId,
+      joinMode: 'open',
+      memberVisibility: 'session',
+    });
+    let groups = [group('community')];
+    const fetchImpl = jest.fn(
+      async () =>
+        new Response(JSON.stringify({ ok: true, sessionId: SESSION_ID, sessionSlug: 'alpha', groups }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+    );
+    const handled = jest.fn();
+    // The session page holds the request and drops it when told.
+    const Page = ({ refreshNonce = 0 }: { refreshNonce?: number }) => {
+      const [requested, setRequested] = React.useState('members-only');
+      return (
+        <WorkerGroupMembershipPanel
+          inlineDetails
+          canReadGroups
+          allowAnonymousGroupDiscovery
+          workerUrl={envelope.workerUrl}
+          sessionId={SESSION_ID}
+          sessionSlug="alpha"
+          fetchImpl={fetchImpl as typeof fetch}
+          refreshNonce={refreshNonce}
+          requestedGroupId={requested}
+          onRequestedGroupHandled={() => {
+            handled();
+            setRequested('');
+          }}
+        />
+      );
+    };
+    const { rerender } = render(<Page />);
+    // Not listed for this reader: the list shows, and the request stands.
+    expect(await screen.findByRole('article', { name: 'community' })).toBeInTheDocument();
+    expect(screen.queryByTestId('ce-worker-group-detail')).not.toBeInTheDocument();
+    // A read that lists it, as one after a sign-in does, opens its page with Back.
+    groups = [group('community'), group('members-only')];
+    rerender(<Page refreshNonce={1} />);
+    expect(await screen.findByTestId('ce-worker-group-detail')).toHaveTextContent('members-only');
+    expect(handled).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /Back to Groups/ }));
+    expect(handled).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole('article', { name: 'community' })).toBeInTheDocument();
+    // The next read does not open it again.
+    const reads = fetchImpl.mock.calls.length;
+    rerender(<Page refreshNonce={2} />);
+    await waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(reads + 1));
+    expect(await screen.findByRole('article', { name: 'community' })).toBeInTheDocument();
+    expect(screen.queryByTestId('ce-worker-group-detail')).not.toBeInTheDocument();
+  });
+
+  it('drops a link’s group request when the person opens another group', async () => {
+    const groups = ['community', 'later'].map((groupId) => ({
+      groupId,
+      sessionSlug: 'alpha',
+      label: groupId,
+      joinMode: 'open',
+      memberVisibility: 'session',
+    }));
+    const fetchImpl = jest.fn(
+      async () =>
+        new Response(
+          JSON.stringify({ ok: true, sessionId: SESSION_ID, sessionSlug: 'alpha', groups: groups.slice(0, 1) }),
+          {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          },
+        ),
+    );
+    const handled = jest.fn();
+    render(
+      <WorkerGroupMembershipPanel
+        inlineDetails
+        canReadGroups
+        allowAnonymousGroupDiscovery
+        workerUrl={envelope.workerUrl}
+        sessionId={SESSION_ID}
+        sessionSlug="alpha"
+        fetchImpl={fetchImpl as typeof fetch}
+        requestedGroupId="later"
+        onRequestedGroupHandled={handled}
+      />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Open group details for community' }));
+    expect(handled).toHaveBeenCalledTimes(1);
+    expect(await screen.findByTestId('ce-worker-group-detail')).toHaveTextContent('community');
+  });
+
   it('renders a selected worker group in the normal full-detail layout', async () => {
     const fetchImpl = jest.fn(
       async () =>

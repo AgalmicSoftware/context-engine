@@ -181,6 +181,28 @@ describe('WorkerSessionGroupsPanel', () => {
     }
   });
 
+  it('hands a link’s group to the membership panel', async () => {
+    mockGetWorkerSessionToken.mockResolvedValue('worker-session-token');
+    const onRequestedGroupHandled = jest.fn();
+    render(
+      <WorkerSessionGroupsPanel
+        account={ADMIN}
+        provider="wagmi"
+        networkChainId={11155420}
+        sessionConfig={sessionConfig}
+        sessionSlug="demo-sh"
+        showCreate={false}
+        inlineDetails
+        requestedGroupId="table-3"
+        onRequestedGroupHandled={onRequestedGroupHandled}
+      />,
+    );
+    expect(await screen.findByTestId('membership-panel')).toBeInTheDocument();
+    expect(mockMembershipPanel).toHaveBeenLastCalledWith(
+      expect.objectContaining({ inlineDetails: true, requestedGroupId: 'table-3', onRequestedGroupHandled }),
+    );
+  });
+
   it('loads the worker credential and creates through the real native admin component for the exact session', async () => {
     mockGetWorkerSessionToken.mockResolvedValue('worker-session-token');
 

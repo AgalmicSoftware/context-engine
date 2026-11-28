@@ -1,5 +1,5 @@
 import { KNOWN_SESSIONS } from '../../utilities/session/knownSessionsFile';
-import { getSessionAtlasRedirect, getSessionEntryRedirect } from './sessionEntryRedirect';
+import { getSessionAtlasRedirect, getSessionEntryRedirect, SESSION_LINK_HANDLED_STATE } from './sessionEntryRedirect';
 
 describe('EDDY session entry redirect', () => {
   it.each(['/rxc-test', '/rxc-ra-test-5', '/rxc-ra-test-6/'])('adds no short link for %s', (path) => {
@@ -25,6 +25,11 @@ describe('EDDY session entry redirect', () => {
     ['', '#prefill=packet'],
   ])('preserves explicit navigation intent (%s%s)', (search, hash) => {
     expect(getSessionEntryRedirect('/session/eddy26', search, hash)).toBeNull();
+  });
+
+  it('leaves the address a page has already taken a link’s request out of', () => {
+    expect(getSessionEntryRedirect('/session/eddy26', '', '', { [SESSION_LINK_HANDLED_STATE]: true })).toBeNull();
+    expect(getSessionEntryRedirect('/session/eddy26', '', '', { idx: 0 })).not.toBeNull();
   });
 
   it.each(['/session/eddy26/questions/results', '/session/eddy26/docs', '/session/eddy-2026-test'])(

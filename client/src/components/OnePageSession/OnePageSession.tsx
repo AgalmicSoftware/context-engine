@@ -71,6 +71,7 @@ import {
 } from './onePageSessionAgentActions';
 import OnePageSessionStandardShell, { DEFAULT_CORPUS_VIEWER_LOAD_STATE } from './OnePageSessionStandardShell';
 import { SESSION_GROUPS_SECTION_ID } from './sessionSectionIds';
+import { SESSION_LINK_HANDLED_STATE } from '../MainSite/sessionEntryRedirect';
 import {
   buildInitialGeneratedResultsControllerState,
   shouldOfferGeneratedResultsAuthorization,
@@ -88,6 +89,7 @@ import {
   buildOnePageSessionCanonicalBaseUrl,
   buildOnePageSessionRawResultsRoute,
   removeOnePageSessionInterviewIntent,
+  readOnePageSessionOpenLink,
   readOnePageSessionReportIntent,
   resolveOnePageSessionAggregatorCacheScope,
   resolveOnePageSessionRouteUiState,
@@ -253,6 +255,9 @@ class OnePageSession extends Component<any, any> {
       embeddedAtlasReturnState: null,
       // A node of this session's built atlas that a link asked to open.
       requestedAtlasNodeId: null,
+      // What a link's ?open= still asks for: the Session Agent dialog, or one group's page.
+      requestedSessionAgent: false,
+      requestedGroupId: '',
       riskMatrixRestoreState: null,
       aggregatorData: {},
       disclaimersActive: true,
@@ -312,6 +317,8 @@ class OnePageSession extends Component<any, any> {
     this._generatedResultsViewerRefreshInFlight = false;
     this._generatedResultsViewerRefreshPromise = null;
     this.originalURL = '';
+    this._pendingSectionScroll = '';
+    this._sectionElements = {};
 
     // refs
     this.questionsSectionRef = React.createRef();
@@ -412,6 +419,8 @@ class OnePageSession extends Component<any, any> {
   }
 
   componentDidMount() {
+    // Before the address is recorded or stored, so neither a section toggle nor an auto-mint restores ?open=.
+    this.openRequestedSection();
     this.openRequestedAtlas();
     const routeUiState = resolveOnePageSessionRouteUiState(this.props);
     this.recordOriginalURL(routeUiState.showQuestions ? buildOnePageSessionCanonicalBaseUrl(this.props) : null);
@@ -748,6 +757,11 @@ class OnePageSession extends Component<any, any> {
     if (slugChanged) {
       captureSessionRecruitmentSource(resolveEffectiveSlug(this.props));
       this.ensureDemoSessionFixtures();
+      // A link's ?open= was for the session it opened.
+      this._pendingSectionScroll = '';
+      if (this.state.requestedSessionAgent || this.state.requestedGroupId) {
+        this.setState({ requestedSessionAgent: false, requestedGroupId: '' });
+      }
     }
     const agentTargetChanged =
       getAgentClientLoginEnvelopeMemoryKey(
@@ -2133,20 +2147,74 @@ class OnePageSession extends Component<any, any> {
       if (requested === null) return;
       url.searchParams.delete('atlas');
       window.history.replaceState(window.history.state, '', url.toString());
-      this._pendingReportScroll = true;
-      this._pendingReportScrollIntent = '';
-      this.setState(
-        {
-          showResults: true,
-          resultsViewMode: 'debateAtlas',
-          requestedAtlasNodeId: requested && requested !== '1' ? requested : null,
-        },
-        this.scrollPendingReportIntoView,
-      );
+      this.openAtlas(requested && requested !== '1' ? requested : null);
     } catch (e) {
       demoLog.warn('OnePageSession: fallback', e);
     }
   }
+
+  openAtlas(nodeId: string | null) {
+    this._pendingReportScroll = true;
+    this._pendingReportScrollIntent = '';
+    this.setState(
+      { showResults: true, resultsViewMode: 'debateAtlas', requestedAtlasNodeId: nodeId },
+      this.scrollPendingReportIntoView,
+    );
+  }
+
+  // A link's ?open= opens one section once and leaves the address; the Report and atlas open as their own links do.
+  openRequestedSection() {
+    try {
+      const link = readOnePageSessionOpenLink(window.location);
+      if (!link) return;
+      const url = new URL(window.location.href);
+      url.search = link.search;
+      // The address may now be bare; the mark keeps the event entry redirect from reading it as its own link.
+      window.history.replaceState({ ...window.history.state, [SESSION_LINK_HANDLED_STATE]: true }, '', url.toString());
+      if (link.section === 'report') {
+        this.setState({ resultsViewMode: 'polis' }, () => this.viewSessionResults());
+      } else if (link.section === 'atlas') {
+        this.openAtlas(null);
+      } else if (link.section === 'groups') {
+        this._pendingSectionScroll = 'groups';
+        this.setState({ showGroups: true, requestedGroupId: link.groupId }, this.scrollRequestedSectionIntoView);
+      } else if (link.section) {
+        this._pendingSectionScroll = 'context';
+        this.setState(
+          { showDocuments: true, requestedSessionAgent: link.section === 'agent' },
+          this.scrollRequestedSectionIntoView,
+        );
+      }
+    } catch (e) {
+      demoLog.warn('OnePageSession: fallback', e);
+    }
+  }
+
+  // The section may mount later (Groups loads apart, Context waits for its content), so its ref scrolls to it then.
+  scrollRequestedSectionIntoView = () => {
+    const target = this._sectionElements?.[this._pendingSectionScroll];
+    if (typeof target?.scrollIntoView !== 'function') return;
+    this._pendingSectionScroll = '';
+    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  setContextSectionRef = (target: HTMLElement | null) => {
+    this._sectionElements = { ...this._sectionElements, context: target };
+    this.scrollRequestedSectionIntoView();
+  };
+
+  setGroupsSectionRef = (target: HTMLElement | null) => {
+    this._sectionElements = { ...this._sectionElements, groups: target };
+    this.scrollRequestedSectionIntoView();
+  };
+
+  handleSessionAgentRequestHandled = () => {
+    if (this.state.requestedSessionAgent) this.setState({ requestedSessionAgent: false });
+  };
+
+  handleRequestedGroupHandled = () => {
+    if (this.state.requestedGroupId) this.setState({ requestedGroupId: '' });
+  };
 
   // A built risk matrix's note opens its atlas topic as an atlas link does.
   handleRequestedAtlasNodeOpen = (nodeId: string) => {
@@ -2184,7 +2252,13 @@ class OnePageSession extends Component<any, any> {
     const fallbackURL = buildOnePageSessionCanonicalBaseUrl(this.props);
 
     try {
-      window.history.replaceState({}, '', this.originalURL || fallbackURL);
+      // A handled link's mark stays with its entry, which may be left bare (see openRequestedSection).
+      const handled = window.history.state?.[SESSION_LINK_HANDLED_STATE] === true;
+      window.history.replaceState(
+        handled ? { [SESSION_LINK_HANDLED_STATE]: true } : {},
+        '',
+        this.originalURL || fallbackURL,
+      );
     } catch (e) {
       demoLog.warn('OnePageSession: fallback', e);
     }
@@ -2209,8 +2283,9 @@ class OnePageSession extends Component<any, any> {
   };
 
   toggleGroups() {
+    if (this._pendingSectionScroll === 'groups') this._pendingSectionScroll = '';
     this.setState(
-      (prevState: Readonly<OnePageSession['state']>) => ({ showGroups: !prevState.showGroups }),
+      (prevState: Readonly<OnePageSession['state']>) => ({ showGroups: !prevState.showGroups, requestedGroupId: '' }),
       () => this.resetDemoURL(),
     );
   }
@@ -2336,7 +2411,11 @@ class OnePageSession extends Component<any, any> {
   }
 
   toggleDocuments() {
-    this.setState((prevState: Readonly<OnePageSession['state']>) => ({ showDocuments: !prevState.showDocuments }));
+    if (this._pendingSectionScroll === 'context') this._pendingSectionScroll = '';
+    this.setState((prevState: Readonly<OnePageSession['state']>) => ({
+      showDocuments: !prevState.showDocuments,
+      requestedSessionAgent: false,
+    }));
   }
 
   toggleResultsAbout() {
@@ -2637,6 +2716,12 @@ class OnePageSession extends Component<any, any> {
         onViewSessionResults={this.viewSessionResults}
         onViewSessionGroups={this.viewSessionGroups}
         resultsSectionRef={this.setResultsSectionRef}
+        contextSectionRef={this.setContextSectionRef}
+        groupsSectionRef={this.setGroupsSectionRef}
+        sessionAgentRequested={this.state.requestedSessionAgent}
+        onSessionAgentRequestHandled={this.handleSessionAgentRequestHandled}
+        requestedGroupId={this.state.requestedGroupId}
+        onRequestedGroupHandled={this.handleRequestedGroupHandled}
         onPileSubmitRailVisibilityChange={this.handlePileSubmitRailVisibilityChange}
         onResultsModalClose={this.handleResultsModalClose}
         onResultsModeChange={(resultsViewMode) => this.setState({ resultsViewMode })}

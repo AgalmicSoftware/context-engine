@@ -145,4 +145,9 @@ describe('sanitizeAutoQueryForPersistence', () => {
       ),
     ).toBe('auto=1&sbt=0xabc&sbt2=0xdef');
   });
+
+  it('never keeps a link’s open or its group, so a restored query does not open a section again', () => {
+    expect(sanitizeAutoQueryForPersistence('?open=groups&group=table-3&auto=1&sbt=0xabc')).toBe('auto=1&sbt=0xabc');
+    expect(sanitizeAutoQueryForPersistence('?group=table-3&auto=1')).toBe('group=table-3&auto=1');
+  });
 });

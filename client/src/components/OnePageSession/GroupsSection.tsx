@@ -28,6 +28,9 @@ import LinkedWorkerGroup, { type LinkedWorkerGroupReference } from './LinkedWork
 const SBTsPage = lazyWithRetry(() => import('../SBTs/SBTsPage'));
 
 export type GroupsSectionProps = {
+  sectionRef?: React.Ref<HTMLDivElement>;
+  requestedGroupId?: string;
+  onRequestedGroupHandled?: () => void;
   account: unknown;
   autoMintingMode: boolean;
   blockLimits: Record<string, unknown> | null;
@@ -104,6 +107,9 @@ const readConfiguredOnChainConditions = (sessionConfig: unknown): ConfiguredOnCh
 };
 
 const OnePageSessionGroupsSection = ({
+  sectionRef,
+  requestedGroupId = '',
+  onRequestedGroupHandled,
   account,
   autoMintingMode,
   blockLimits,
@@ -171,6 +177,7 @@ const OnePageSessionGroupsSection = ({
 
   return (
     <div
+      ref={sectionRef}
       id={SESSION_GROUPS_SECTION_ID}
       className={`${styles.sectionContainer} ${showGroups ? styles.sectionExpanded : ''}`}
     >
@@ -263,6 +270,8 @@ const OnePageSessionGroupsSection = ({
                 showEmptyState={groupReferences.length === 0}
                 showLoadingState={groupReferences.length === 0}
                 inlineDetails
+                requestedGroupId={requestedGroupId}
+                onRequestedGroupHandled={onRequestedGroupHandled}
                 toggleLoginModal={toggleLoginModal as ((open: boolean) => void) | undefined}
               />
               {usesConfiguredOnChainGates ? (

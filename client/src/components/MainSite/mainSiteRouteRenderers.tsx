@@ -1105,7 +1105,12 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
 
   _renderSessionRoute: (ctx: RouteRenderCtx) => {
     const { fullPath, defaultSessionNetwork, cacheInitializationError, searchStr, hashStr } = ctx;
-    const entryRedirect = getSessionEntryRedirect(fullPath, searchStr, hashStr);
+    const entryRedirect = getSessionEntryRedirect(
+      fullPath,
+      searchStr,
+      hashStr,
+      typeof window !== 'undefined' ? window.history.state : null,
+    );
     if (entryRedirect) return <Navigate to={entryRedirect} replace />;
     const workerCanonicalRoutes = getWorkerCanonicalRouteController(host);
     const parts = fullPath.split('/').filter(Boolean);

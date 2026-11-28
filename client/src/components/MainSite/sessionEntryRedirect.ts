@@ -1,10 +1,20 @@
 import { KNOWN_SESSIONS } from '../../utilities/session/knownSessionsFile';
 import { buildPublicUrl } from './urlUtils';
 
-export const getSessionEntryRedirect = (pathname: string, search = '', hash = ''): string | null => {
+// Set on a history entry whose page took its link's request out of the address, so the address it
+// leaves bare is not read as the bare event link.
+export const SESSION_LINK_HANDLED_STATE = 'ceSessionLinkHandled';
+
+export const getSessionEntryRedirect = (
+  pathname: string,
+  search = '',
+  hash = '',
+  historyState: unknown = null,
+): string | null => {
   // Only the bare event link implies interview/join intent. Preserve explicit
   // links and the Worker parameter left behind after those intents are consumed.
   if (!/^\/session\/eddy26\/?$/.test(pathname) || search || hash || !KNOWN_SESSIONS.eddy26) return null;
+  if ((historyState as Record<string, unknown> | null)?.[SESSION_LINK_HANDLED_STATE] === true) return null;
 
   const params = new URLSearchParams({
     worker: KNOWN_SESSIONS.eddy26.worker,

@@ -42,6 +42,8 @@ export type WorkerSessionGroupsPanelProps = {
   selectedGroupId?: string;
   groupIdFilter?: string;
   inlineDetails?: boolean;
+  requestedGroupId?: string;
+  onRequestedGroupHandled?: () => void;
   showGroupDescriptions?: boolean;
   showMembershipListHeader?: boolean;
   showEmptyState?: boolean;
@@ -84,6 +86,8 @@ const WorkerSessionGroupsPanel = ({
   selectedGroupId = '',
   groupIdFilter = '',
   inlineDetails = false,
+  requestedGroupId = '',
+  onRequestedGroupHandled,
   showGroupDescriptions = true,
   showMembershipListHeader = true,
   showEmptyState = true,
@@ -502,6 +506,8 @@ const WorkerSessionGroupsPanel = ({
           selectedGroupId={selectedGroupId}
           groupIdFilter={groupIdFilter}
           inlineDetails={inlineDetails}
+          requestedGroupId={requestedGroupId}
+          onRequestedGroupHandled={onRequestedGroupHandled}
           showDescriptions={showGroupDescriptions}
           showListHeader={showMembershipListHeader}
           showEmptyState={showEmptyState}

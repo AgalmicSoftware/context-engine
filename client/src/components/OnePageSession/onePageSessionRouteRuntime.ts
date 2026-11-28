@@ -1,4 +1,5 @@
 import { canonicalizeSessionSlug } from '../../utilities/session/sessionSlug.js';
+import { normalizeWorkerGroupId } from '../../domains/worker/workerGroupAutoJoin';
 import { readPublicUrlBasePath } from '../../utilities/ui/publicUrl.js';
 import { resolveSessionCapabilityProjection } from '../../utilities/session/sessionCapabilityProjection';
 import { resolveEffectiveSlug } from '../SurveyTool/surveyToolUtils';
@@ -96,4 +97,32 @@ export const readOnePageSessionReportIntent = (
   const expectedPath = buildOnePageSessionPublicRoute(`/session${slug ? `/${encodeURIComponent(slug)}` : ''}`);
   const pathname = String(location.pathname || '').replace(/\/+$/, '');
   return pathname === expectedPath ? `${pathname}#report` : '';
+};
+
+export const SESSION_OPEN_SECTIONS = ['context', 'agent', 'groups', 'report', 'atlas'] as const;
+export type SessionOpenSection = (typeof SESSION_OPEN_SECTIONS)[number];
+export type SessionOpenLink = { section: SessionOpenSection | ''; groupId: string; search: string };
+
+/**
+ * A link's `?open=<section>` (with `&group=<id>` for one group) opens that section once. Both leave the
+ * address whatever their values: `search` is the query without them. A link with no `open` reads as null.
+ * A link that also joins a group, opens a voice mode, the atlas or the Report does that instead.
+ */
+export const readOnePageSessionOpenLink = (location: { search?: unknown; hash?: unknown }): SessionOpenLink | null => {
+  const params = new URLSearchParams(String(location.search || ''));
+  const values = params.getAll('open');
+  if (values.length === 0) return null;
+  const groups = params.getAll('group');
+  params.delete('open');
+  params.delete('group');
+  const value = values.length === 1 ? values[0].trim().toLowerCase() : '';
+  const yields =
+    params.has('joinGroup') ||
+    params.has('atlas') ||
+    SESSION_VOICE_MODE_QUERY_VALUES.includes(params.get('mode') || '') ||
+    location.hash === '#report';
+  const section = !yields ? SESSION_OPEN_SECTIONS.find((known) => known === value) || '' : '';
+  const groupId = section === 'groups' && groups.length === 1 ? normalizeWorkerGroupId(groups[0]) : '';
+  const rest = params.toString();
+  return { section, groupId, search: rest ? `?${rest}` : '' };
 };
