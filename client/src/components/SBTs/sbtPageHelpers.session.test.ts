@@ -242,7 +242,9 @@ describe('sbtPageHelpers session helpers', () => {
     const readSessionConfig = jest.fn((slug: string) =>
       slug === 'known-session' ? { sessionName: 'Known Session' } : null,
     );
-    const readDemoSessionConfig = jest.fn(() => ({ sessionName: 'Demo Session' }));
+    const readDemoSessionConfig = jest.fn<(arg0?: unknown, arg1?: unknown) => { sessionName: string }>(() => ({
+      sessionName: 'Demo Session',
+    }));
 
     expect(
       resolveSbtPageSessionDisplayConfig({
@@ -316,7 +318,7 @@ describe('sbtPageHelpers session helpers', () => {
       address: '0xNew',
     });
 
-    const closest = jest.fn(() => 'button-node');
+    const closest = jest.fn<(arg0?: unknown) => string>(() => 'button-node');
     expect(findNestedInteractiveElement({ closest } as unknown as EventTarget)).toBe('button-node');
     expect(closest).toHaveBeenCalledWith('button, a, input, [role="button"]');
     expect(findNestedInteractiveElement(null)).toBeNull();

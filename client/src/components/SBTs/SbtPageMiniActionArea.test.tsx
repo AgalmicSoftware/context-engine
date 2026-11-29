@@ -167,7 +167,7 @@ describe('SbtPageMiniActionArea', () => {
         {...createProps({
           miniManualClaimActionRequest: createMiniManualClaimActionRequest({
             buttonState: { disabled: false, isPending: false },
-            contentState: { label: 'Finish', shouldRenderLabel: true },
+            contentState: { label: 'Finish', shouldRenderLabel: true, shouldRenderPendingIcon: false },
             disabled: false,
             handlerKind: 'mini-mint',
             inputValue: 'manual-code',

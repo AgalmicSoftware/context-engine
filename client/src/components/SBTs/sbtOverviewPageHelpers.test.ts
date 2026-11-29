@@ -36,7 +36,7 @@ describe('sbtOverviewPageHelpers', () => {
   });
 
   it('builds SBTsPage initial state and boolean toggle patches', () => {
-    const hasCachedCreateSbtForm = jest.fn(() => true);
+    const hasCachedCreateSbtForm = jest.fn<(arg0?: unknown) => boolean>(() => true);
 
     expect(
       resolveSBTsPageInitialCreateGroupSessionSlug({
@@ -192,7 +192,14 @@ describe('sbtOverviewPageHelpers', () => {
       slug === 'Edge' ? { featured_SBTs_LIST: ['0xA'], ignored_SBTs_LIST: 'bad', slug } : null,
     );
     const getSessionConfigBySlugOrDefault = jest.fn(() => null);
-    const getDemoSessionConfigBySlug = jest.fn((slug: string) =>
+    const getDemoSessionConfigBySlug = jest.fn<
+      (
+        arg0: string,
+        arg1?: unknown,
+      ) =>
+        | { featured_SBTs_LIST: string[]; ignored_SBTs_LIST: string[]; slug?: undefined }
+        | { featured_SBTs_LIST: string[]; ignored_SBTs_LIST: string[]; slug: string }
+    >((slug: string) =>
       slug === ''
         ? { featured_SBTs_LIST: ['0xDefault'], ignored_SBTs_LIST: ['0xIgnoreDefault'] }
         : { featured_SBTs_LIST: ['0xDemo'], ignored_SBTs_LIST: ['0xIgnoreDemo'], slug },

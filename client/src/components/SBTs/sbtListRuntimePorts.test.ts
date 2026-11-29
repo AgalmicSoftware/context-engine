@@ -7,7 +7,9 @@ describe('sbtListRuntimePorts', () => {
       getRelevantBlockWindowForFilter: jest.fn(async () => ({ toBlock: 10 })),
     };
     const secondContractScripts = {
-      getGroupPasswordHash: jest.fn(async () => 'second-hash'),
+      getGroupPasswordHash: jest.fn<
+        (arg0?: unknown, arg1?: unknown, arg2?: unknown, arg3?: unknown) => Promise<string>
+      >(async () => 'second-hash'),
       getRelevantBlockWindowForFilter: jest.fn(async () => ({ toBlock: 22 })),
     };
     let currentContractScripts: unknown = firstContractScripts;
@@ -33,7 +35,7 @@ describe('sbtListRuntimePorts', () => {
 
   it('resolves current create-form cache reader when checking initial visibility', () => {
     const firstReader = jest.fn(() => false);
-    const secondReader = jest.fn(() => true);
+    const secondReader = jest.fn<(arg0?: unknown) => boolean>(() => true);
     let currentReader: unknown = firstReader;
 
     const ports = bindSbtListRuntimePorts({
