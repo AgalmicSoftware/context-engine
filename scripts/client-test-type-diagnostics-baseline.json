@@ -17,10 +17,6 @@
     {
       "signature": "src/reducers/index.test.ts|TS2353|Object literal may only specify known properties, and 'payload' does not exist in type 'Action<any>'.",
       "count": 2
-    },
-    {
-      "signature": "src/variables/demo/riskMatrixCommentContext.test.ts|TS2558|Expected 0 type arguments, but got 1.",
-      "count": 4
     }
   ]
 }
