@@ -43,16 +43,46 @@ The file is fetched only when its language is chosen, before the app's modules
 run, so `tr()` works anywhere, module scope included. A sentence a file lacks is
 shown in English. The language comes from a link's `lang=` tag for that visit,
 else the choice stored in the browser (`ce:language`), else English; changing it
-reloads the page.
+reloads the page and drops any `lang=` tag from the address.
 
-| Code | Language | State |
-| --- | --- | --- |
-| `es` | Spanish | Machine-drafted for the converted directories; not yet reviewed by a speaker. Not offered in the interface; reachable only with `lang=es`. |
+The language switcher sits beside the gear at the top of the sign-in window and
+as the last cell of the settings strip. It lists English and each language in
+`OFFERED_LANGUAGES` (`client/src/utilities/i18n/language.ts`), each in its own
+name, and is hidden while that list is empty. A language joins the list once it
+covers every page and a speaker has reviewed it; until then it opens only with a
+`lang=<code>` link.
+
+Every language below is machine-drafted for the converted directories, not yet
+reviewed by a speaker, and not offered in the switcher.
+
+| Code | Language |
+| --- | --- |
+| `cs` | Czech |
+| `de` | German |
+| `es` | Spanish |
+| `fr` | French |
+| `hi` | Hindi |
+| `id` | Indonesian |
+| `it` | Italian |
+| `ja` | Japanese |
+| `ko` | Korean |
+| `nl` | Dutch |
+| `pl` | Polish |
+| `pt-BR` | Portuguese (Brazil) |
+| `ru` | Russian |
+| `sv` | Swedish |
+| `th` | Thai |
+| `tr` | Turkish |
+| `uk` | Ukrainian |
+| `vi` | Vietnamese |
+| `zh-Hans` | Chinese (Simplified) |
+| `zh-Hant` | Chinese (Traditional, Taiwan wording) |
 
 To add a language: add its file, register it in
 `client/src/utilities/i18n/language.ts`, then run
 `node scripts/check-client-i18n.mjs --sync-catalogues` to fill it with blank
-entries and translate them.
+entries and translate them. To offer it in the switcher, add its code to
+`OFFERED_LANGUAGES`.
 
 ## The Check
 
