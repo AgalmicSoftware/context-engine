@@ -1,18 +1,27 @@
+import { readCacheFixture, cacheFixtureArray } from './sbtFixtures.testUtils';
+import { blobBrowserFixture } from './sbtPageFixtures.testUtils';
+import type { SbtTestElement, SbtTestTree } from './sbtFixtures.testUtils';
+import { renderSbtPageTreeComponent, componentPropsFixture } from './sbtPageFixtures.testUtils';
+import { sbtPageFixture } from './sbtPageFixtures.testUtils';
+import type { ComponentProps } from 'react';
 import SBTPage from './SBTPage';
 import SbtPageAdminSection from './SbtPageAdminSection';
 import SbtPageOpenMintUrlCard from './SbtPageOpenMintUrlCard';
 import { ethers } from 'ethers';
 
-const mockIsCryptoMode = jest.fn(() => true);
-const RESOLVABLE_TREE_COMPONENTS = new Set([SbtPageAdminSection]);
-const resolvedTreeComponentCache = new WeakMap();
+const mockIsCryptoMode: jest.MockedFunction<(typeof import('../../utilities/ui/terminology'))['isCryptoMode']> =
+  jest.fn(() => true);
+const RESOLVABLE_TREE_COMPONENTS = new Set<SbtTestElement['type']>([SbtPageAdminSection]);
+const resolvedTreeComponentCache = new WeakMap<SbtTestElement, SbtTestTree>();
 
 jest.mock('../../utilities/ui/terminology.js', () => {
-  const actual = jest.requireActual('../../utilities/ui/terminology.js');
+  const actual = jest.requireActual<typeof import('../../utilities/ui/terminology.js')>(
+    '../../utilities/ui/terminology.js',
+  );
   return {
     __esModule: true,
     ...actual,
-    isCryptoMode: (...args) => mockIsCryptoMode(...args),
+    isCryptoMode: (...args: Parameters<typeof mockIsCryptoMode>) => mockIsCryptoMode(...args),
   };
 });
 
@@ -20,7 +29,7 @@ jest.mock('utilities/ui/blockieAvatars.js', () => ({
   generateBlockieDataUrl: jest.fn(() => ''),
 }));
 
-const createSubject = (props = {}) => {
+const createSubject = (props: Partial<ComponentProps<typeof SBTPage>> = {}) => {
   const subject = new SBTPage({
     network: { id: 84532, name: 'Base Sepolia' },
     provider: 'mock',
@@ -33,19 +42,20 @@ const createSubject = (props = {}) => {
     if (typeof cb === 'function') cb();
     return patch;
   });
-  return subject;
+  return sbtPageFixture(subject);
 };
 
-const findElementInTree = (node, predicate) => {
+const findElementInTree = (node: SbtTestTree, predicate: (node: SbtTestElement) => boolean): SbtTestElement | null => {
   if (!node || typeof node !== 'object') return null;
-  if (predicate(node)) return node;
-  if (RESOLVABLE_TREE_COMPONENTS.has(node.type)) {
-    if (!resolvedTreeComponentCache.has(node)) {
-      resolvedTreeComponentCache.set(node, node.type(node.props || {}));
+  const element = node as SbtTestElement;
+  if (predicate(element)) return element;
+  if (RESOLVABLE_TREE_COMPONENTS.has(element.type)) {
+    if (!resolvedTreeComponentCache.has(element)) {
+      resolvedTreeComponentCache.set(element, renderSbtPageTreeComponent(element));
     }
-    return findElementInTree(resolvedTreeComponentCache.get(node), predicate);
+    return findElementInTree(resolvedTreeComponentCache.get(element), predicate);
   }
-  const children = node?.props?.children;
+  const children = element?.props?.children;
   if (Array.isArray(children)) {
     for (const child of children) {
       const found = findElementInTree(child, predicate);
@@ -57,17 +67,17 @@ const findElementInTree = (node, predicate) => {
   return null;
 };
 
-const flattenText = (node) => {
+const flattenText = (node: SbtTestTree): string => {
   if (node == null) return '';
   if (typeof node === 'string' || typeof node === 'number') return String(node);
   if (Array.isArray(node)) return node.map((entry) => flattenText(entry)).join('');
-  if (typeof node === 'object') return flattenText(node?.props?.children);
+  if (typeof node === 'object') return flattenText((node as SbtTestElement)?.props?.children);
   return '';
 };
 
-const renderOpenMintUrlCardTree = (tree) => {
+const renderOpenMintUrlCardTree = (tree: SbtTestTree) => {
   const card = findElementInTree(tree, (element) => element?.type === SbtPageOpenMintUrlCard);
-  return card ? SbtPageOpenMintUrlCard(card.props) : null;
+  return card ? SbtPageOpenMintUrlCard(componentPropsFixture(card, SbtPageOpenMintUrlCard)) : null;
 };
 
 describe('SBTPage admin open-mint URL', () => {
@@ -192,10 +202,10 @@ describe('SBTPage admin open-mint URL', () => {
     process.env.PUBLIC_URL = '/ce/';
     const originalCreateObjectUrl = URL.createObjectURL;
     const originalRevokeObjectUrl = URL.revokeObjectURL;
-    const OriginalBlob = global.Blob;
-    let capturedBlob = null;
+    const OriginalBlob = blobBrowserFixture.Blob;
+    let capturedBlob: unknown = null;
 
-    global.Blob = jest.fn((parts, options) => ({ parts, options }));
+    blobBrowserFixture.Blob = jest.fn((parts?: BlobPart[], options?: BlobPropertyBag) => ({ parts, options }));
     URL.createObjectURL = jest.fn((blob) => {
       capturedBlob = blob;
       return 'blob:invite-export';
@@ -223,12 +233,12 @@ describe('SBTPage admin open-mint URL', () => {
       subject.exportPasswords();
 
       expect(capturedBlob).not.toBeNull();
-      expect(String(capturedBlob.parts.join(''))).toContain(
+      expect(String(cacheFixtureArray(readCacheFixture(capturedBlob, ['parts'])).join(''))).toContain(
         `http://localhost/ce/session/edge?auto=1&sbt=${sbtAddress}`,
       );
-      expect(String(capturedBlob.parts.join(''))).not.toContain('gp=');
+      expect(String(cacheFixtureArray(readCacheFixture(capturedBlob, ['parts'])).join(''))).not.toContain('gp=');
     } finally {
-      global.Blob = OriginalBlob;
+      blobBrowserFixture.Blob = OriginalBlob;
       URL.createObjectURL = originalCreateObjectUrl;
       URL.revokeObjectURL = originalRevokeObjectUrl;
       if (previousPublicUrl === undefined) delete process.env.PUBLIC_URL;
@@ -239,7 +249,7 @@ describe('SBTPage admin open-mint URL', () => {
   it('canonicalizes reserved session aliases when building the admin open-mint URL', () => {
     const sbtAddress = '0x00000000000000000000000000000000000000a1';
 
-    const buildEligibleSubject = (sessionSlug) => {
+    const buildEligibleSubject = (sessionSlug: string) => {
       const subject = createSubject({
         SBTAddress: sbtAddress,
         sessionSlug,

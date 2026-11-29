@@ -1,16 +1,21 @@
+import { sbtPageFixture } from './sbtPageFixtures.testUtils';
+import type { ComponentProps } from 'react';
 import SBTPage from './SBTPage';
 import { ethers } from 'ethers';
 import contractScripts from '../../utilities/web3/chainGateway.js';
 import * as cacheScripts from '../../utilities/cache/cacheScripts.js';
 
-const mockIsCryptoMode = jest.fn(() => true);
+const mockIsCryptoMode: jest.MockedFunction<(typeof import('../../utilities/ui/terminology'))['isCryptoMode']> =
+  jest.fn(() => true);
 
 jest.mock('../../utilities/ui/terminology.js', () => {
-  const actual = jest.requireActual('../../utilities/ui/terminology.js');
+  const actual = jest.requireActual<typeof import('../../utilities/ui/terminology.js')>(
+    '../../utilities/ui/terminology.js',
+  );
   return {
     __esModule: true,
     ...actual,
-    isCryptoMode: (...args) => mockIsCryptoMode(...args),
+    isCryptoMode: (...args: Parameters<typeof mockIsCryptoMode>) => mockIsCryptoMode(...args),
   };
 });
 
@@ -18,7 +23,7 @@ jest.mock('utilities/ui/blockieAvatars.js', () => ({
   generateBlockieDataUrl: jest.fn(() => ''),
 }));
 
-const createSubject = (props = {}) => {
+const createSubject = (props: Partial<ComponentProps<typeof SBTPage>> = {}) => {
   const subject = new SBTPage({
     network: { id: 84532, name: 'Base Sepolia' },
     provider: 'mock',
@@ -31,10 +36,10 @@ const createSubject = (props = {}) => {
     if (typeof cb === 'function') cb();
     return patch;
   });
-  return subject;
+  return sbtPageFixture(subject);
 };
 
-const createSparseCacheEntry = (sbtAddress) => {
+const createSparseCacheEntry = (sbtAddress: string) => {
   const sbtLower = sbtAddress.toLowerCase();
   return {
     84532: {

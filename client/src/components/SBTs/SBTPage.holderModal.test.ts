@@ -1,3 +1,9 @@
+import { presentFixture } from './sbtFixtures.testUtils';
+import { readCacheFixture, fixtureString } from './sbtFixtures.testUtils';
+import type { SbtTestElement, SbtTestTree } from './sbtFixtures.testUtils';
+import { renderSbtPageTreeComponent } from './sbtPageFixtures.testUtils';
+import { sbtPageFixture } from './sbtPageFixtures.testUtils';
+import type { ComponentProps } from 'react';
 // Focused SBTPage holder-modal render coverage owns modal row display, spinners, and filtered-holder preservation.
 import { render, screen } from '@testing-library/react';
 import SBTPage from './SBTPage';
@@ -6,14 +12,17 @@ import { renderSbtPageHolderModal } from './SBTPageModals';
 import * as contractScriptsModule from '../../utilities/web3/chainGateway.js';
 import { getShortenedAddress } from '../../utilities/ui/displayHelpers.js';
 
-const mockIsCryptoMode = jest.fn(() => true);
+const mockIsCryptoMode: jest.MockedFunction<(typeof import('../../utilities/ui/terminology'))['isCryptoMode']> =
+  jest.fn(() => true);
 
 jest.mock('../../utilities/ui/terminology.js', () => {
-  const actual = jest.requireActual('../../utilities/ui/terminology.js');
+  const actual = jest.requireActual<typeof import('../../utilities/ui/terminology.js')>(
+    '../../utilities/ui/terminology.js',
+  );
   return {
     __esModule: true,
     ...actual,
-    isCryptoMode: (...args) => mockIsCryptoMode(...args),
+    isCryptoMode: (...args: Parameters<typeof mockIsCryptoMode>) => mockIsCryptoMode(...args),
   };
 });
 
@@ -21,7 +30,7 @@ jest.mock('utilities/ui/blockieAvatars.js', () => ({
   generateBlockieDataUrl: jest.fn(() => ''),
 }));
 
-const createSubject = (props = {}) => {
+const createSubject = (props: Partial<ComponentProps<typeof SBTPage>> = {}) => {
   const subject = new SBTPage({
     network: { id: 84532, name: 'Base Sepolia' },
     provider: 'mock',
@@ -34,19 +43,20 @@ const createSubject = (props = {}) => {
     if (typeof cb === 'function') cb();
     return patch;
   });
-  return subject;
+  return sbtPageFixture(subject);
 };
 
-const findElementInTree = (node, predicate) => {
+const findElementInTree = (node: SbtTestTree, predicate: (node: SbtTestElement) => boolean): SbtTestElement | null => {
   if (!node || typeof node !== 'object') return null;
-  if (predicate(node)) return node;
-  const rendered = renderResolvableComponent(node);
+  const element = node as SbtTestElement;
+  if (predicate(element)) return element;
+  const rendered = renderResolvableComponent(element);
   if (rendered !== null) {
     const found = findElementInTree(rendered, predicate);
     if (found) return found;
     return null;
   }
-  const children = node?.props?.children;
+  const children = element?.props?.children;
   if (Array.isArray(children)) {
     for (const child of children) {
       const found = findElementInTree(child, predicate);
@@ -58,7 +68,7 @@ const findElementInTree = (node, predicate) => {
   return null;
 };
 
-const treeIncludesText = (node, text) => {
+const treeIncludesText = (node: SbtTestTree, text: string): boolean => {
   if (node == null) return false;
   if (typeof node === 'string' || typeof node === 'number') {
     return String(node).includes(text);
@@ -67,18 +77,18 @@ const treeIncludesText = (node, text) => {
     return node.some((entry) => treeIncludesText(entry, text));
   }
   if (typeof node === 'object') {
-    const rendered = renderResolvableComponent(node);
+    const rendered = renderResolvableComponent(node as SbtTestElement);
     if (rendered !== null) return treeIncludesText(rendered, text);
-    return treeIncludesText(node?.props?.children, text);
+    return treeIncludesText((node as SbtTestElement)?.props?.children, text);
   }
   return false;
 };
 
-const getNodeTypeName = (node) => {
-  const type = node?.type;
+const getNodeTypeName = (node: SbtTestTree) => {
+  const type = readCacheFixture(node, [['type', true]]);
   if (!type) return '';
   if (typeof type === 'string') return type;
-  return String(type.displayName || type.name || '');
+  return String(readCacheFixture(type, ['displayName']) || readCacheFixture(type, ['name']) || '');
 };
 
 const RESOLVABLE_SBT_PAGE_COMPONENTS = new Set([
@@ -87,14 +97,14 @@ const RESOLVABLE_SBT_PAGE_COMPONENTS = new Set([
   'SbtPageStatsSection',
 ]);
 
-const resolvedComponentCache = new WeakMap();
+const resolvedComponentCache = new WeakMap<SbtTestElement, SbtTestTree>();
 
-const renderResolvableComponent = (node) => {
+const renderResolvableComponent = (node: SbtTestElement): SbtTestTree => {
   const typeName = getNodeTypeName(node);
   if (!RESOLVABLE_SBT_PAGE_COMPONENTS.has(typeName)) return null;
   if (typeof node?.type !== 'function') return null;
   if (resolvedComponentCache.has(node)) return resolvedComponentCache.get(node);
-  const rendered = node.type(node.props || {});
+  const rendered = renderSbtPageTreeComponent(node);
   resolvedComponentCache.set(node, rendered);
   return rendered;
 };
@@ -142,7 +152,7 @@ describe('SBTPage holder modal rendering', () => {
     );
 
     expect(sbtFilterNode).toBeTruthy();
-    expect(sbtFilterNode.props.defaultFeaturedSBTs).toEqual(subject.getSessionSBTAddresses());
+    expect(presentFixture(sbtFilterNode).props.defaultFeaturedSBTs).toEqual(subject.getSessionSBTAddresses());
   });
 
   it('passes resolved state network into holders-modal SBTFilter when props.network is missing', () => {
@@ -177,7 +187,7 @@ describe('SBTPage holder modal rendering', () => {
     );
 
     expect(sbtFilterNode).toBeTruthy();
-    expect(sbtFilterNode.props.network).toEqual(expect.objectContaining({ id: 84532 }));
+    expect(presentFixture(sbtFilterNode).props.network).toEqual(expect.objectContaining({ id: 84532 }));
   });
 
   it('renders the holders filter in the modal title row with a light button surface', () => {
@@ -224,7 +234,7 @@ describe('SBTPage holder modal rendering', () => {
     );
 
     expect(headerFilter).toBeTruthy();
-    expect(headerFilter.props.buttonSurface).toBe('light');
+    expect(presentFixture(headerFilter).props.buttonSurface).toBe('light');
     expect(bodyFilter).toBeNull();
   });
 
@@ -267,10 +277,9 @@ describe('SBTPage holder modal rendering', () => {
         }),
       );
 
-      expect(screen.getByRole('link', { name: getShortenedAddress(holderAddress, false) })).toHaveAttribute(
-        'href',
-        `/ce/u/${holderAddress}?session=rxc`,
-      );
+      expect(
+        screen.getByRole('link', { name: fixtureString(getShortenedAddress(holderAddress, false)) }),
+      ).toHaveAttribute('href', `/ce/u/${holderAddress}?session=rxc`);
     } finally {
       if (previousPublicUrl === undefined) delete process.env.PUBLIC_URL;
       else process.env.PUBLIC_URL = previousPublicUrl;
@@ -341,7 +350,7 @@ describe('SBTPage holder modal rendering', () => {
     );
 
     expect(sbtFilterNode).toBeTruthy();
-    expect(sbtFilterNode.props.items).toEqual([]);
+    expect(presentFixture(sbtFilterNode).props.items).toEqual([]);
   });
 
   it('settles holders modal when override exists but holder addresses never resolve', () => {
@@ -647,7 +656,7 @@ describe('SBTPage holder modal rendering', () => {
     expect(progressBar).toBeTruthy();
     expect(treeIncludesText(tree, 'Scanning mint/burn history: 40 blocks remaining')).toBe(true);
     expect(treeIncludesText(tree, '(blocks 2,000-2,079)')).toBe(false);
-    expect(treeIncludesText(tree, getShortenedAddress(holderAddress, false))).toBe(true);
+    expect(treeIncludesText(tree, fixtureString(getShortenedAddress(holderAddress, false)))).toBe(true);
     expect(treeIncludesText(tree, 'No holders found.')).toBe(false);
   });
 

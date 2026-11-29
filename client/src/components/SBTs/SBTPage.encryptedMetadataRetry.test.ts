@@ -1,3 +1,8 @@
+import { presentFixture } from './sbtFixtures.testUtils';
+import { litDownloadFixture } from './sbtPageFixtures.testUtils';
+import { sbtPageRuntime } from './sbtPageFixtures.testUtils';
+import { sbtPageFixture } from './sbtPageFixtures.testUtils';
+import type { ComponentProps } from 'react';
 import { ethers } from 'ethers';
 
 import SBTPage from './SBTPage';
@@ -6,14 +11,17 @@ import * as cacheScripts from '../../utilities/cache/cacheScripts.js';
 import { cryptoUtils } from 'utilities/crypto/cryptography.js';
 import { litStorage } from 'utilities/crypto/litProtocol.js';
 
-const mockIsCryptoMode = jest.fn(() => true);
+const mockIsCryptoMode: jest.MockedFunction<(typeof import('../../utilities/ui/terminology'))['isCryptoMode']> =
+  jest.fn(() => true);
 
 jest.mock('../../utilities/ui/terminology.js', () => {
-  const actual = jest.requireActual('../../utilities/ui/terminology.js');
+  const actual = jest.requireActual<typeof import('../../utilities/ui/terminology.js')>(
+    '../../utilities/ui/terminology.js',
+  );
   return {
     __esModule: true,
     ...actual,
-    isCryptoMode: (...args) => mockIsCryptoMode(...args),
+    isCryptoMode: (...args: Parameters<typeof mockIsCryptoMode>) => mockIsCryptoMode(...args),
   };
 });
 
@@ -21,7 +29,7 @@ jest.mock('utilities/ui/blockieAvatars.js', () => ({
   generateBlockieDataUrl: jest.fn(() => ''),
 }));
 
-const createSubject = (props = {}) => {
+const createSubject = (props: Partial<ComponentProps<typeof SBTPage>> = {}) => {
   const subject = new SBTPage({
     network: { id: 84532, name: 'Base Sepolia' },
     provider: 'mock',
@@ -34,7 +42,7 @@ const createSubject = (props = {}) => {
     if (typeof cb === 'function') cb();
     return patch;
   });
-  return subject;
+  return sbtPageFixture(subject);
 };
 
 const mockObjectUrlApis = (blobUrl = 'blob:mock') => {
@@ -64,13 +72,13 @@ describe('SBTPage encrypted metadata retry behavior', () => {
 
   afterEach(() => {
     try {
-      delete globalThis.CE_ARWEAVE_GATEWAY_URL;
+      delete sbtPageRuntime.CE_ARWEAVE_GATEWAY_URL;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_AR_IO_URL;
+      delete sbtPageRuntime.CE_ARWEAVE_AR_IO_URL;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_DIRECT_TO_AR_IO;
+      delete sbtPageRuntime.CE_ARWEAVE_DIRECT_TO_AR_IO;
     } catch (_) {}
     try {
       delete window.__litHooks;
@@ -122,7 +130,7 @@ describe('SBTPage encrypted metadata retry behavior', () => {
     jest.spyOn(cacheScripts, 'readCache').mockResolvedValue(cacheEntry);
     jest.spyOn(contractScripts, 'getGroupPasswordHash').mockResolvedValue(ethers.constants.HashZero);
     const decryptSpy = jest.spyOn(cryptoUtils, 'decryptEnvelopeValue').mockResolvedValue('Private Badge');
-    const downloadSpy = jest.spyOn(litStorage, 'downloadEncryptedArweaveData').mockResolvedValue({
+    const downloadSpy = jest.spyOn(litDownloadFixture(litStorage), 'downloadEncryptedArweaveData').mockResolvedValue({
       payload: { encoding: 'base64', data: 'aW1hZ2U=', mime: 'image/png', name: 'badge.png' },
       txId: 'img-tx',
       url: 'lit-ar://img-tx',
@@ -289,8 +297,8 @@ describe('SBTPage encrypted metadata retry behavior', () => {
     await subject.loadSBTInfo(true);
 
     expect(decryptSpy).toHaveBeenCalledTimes(1);
-    expect(subject.state.sbtInfo.description || '').toBe('');
-    expect(subject.state.sbtInfo.descriptionDecrypted).not.toBe(true);
+    expect(presentFixture(subject.state.sbtInfo).description || '').toBe('');
+    expect(presentFixture(subject.state.sbtInfo).descriptionDecrypted).not.toBe(true);
 
     subject.props = {
       ...subject.props,
@@ -383,8 +391,8 @@ describe('SBTPage encrypted metadata retry behavior', () => {
     await subject.loadSBTInfo(true);
 
     expect(decryptSpy).toHaveBeenCalledTimes(1);
-    expect(subject.state.sbtInfo.name || '').toBe('');
-    expect(subject.state.sbtInfo.nameDecrypted).not.toBe(true);
+    expect(presentFixture(subject.state.sbtInfo).name || '').toBe('');
+    expect(presentFixture(subject.state.sbtInfo).nameDecrypted).not.toBe(true);
 
     subject.props = {
       ...subject.props,

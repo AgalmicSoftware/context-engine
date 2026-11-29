@@ -1,16 +1,22 @@
+import { presentFixture } from './sbtFixtures.testUtils';
+import { cacheEntriesFixture } from './sbtPageFixtures.testUtils';
+import { partialEthers } from '../../utilities/web3/web3.testUtils';
+import { sbtPageFixture } from './sbtPageFixtures.testUtils';
 import {
   SBTPage,
   ethers,
   contractScripts,
   cacheScripts,
   render,
-  createSubject,
+  createSubject as createOriginalSubject,
   createReadCachePayload,
   treeIncludesText,
   flushPromises,
   createDeferred,
   setupSBTPageTestLifecycle,
 } from './SBTPage.testUtils';
+const createSubject = (...args: Parameters<typeof createOriginalSubject>) =>
+  sbtPageFixture(createOriginalSubject(...args));
 
 describe('SBTPage metadata load hydration', () => {
   setupSBTPageTestLifecycle();
@@ -70,8 +76,8 @@ describe('SBTPage metadata load hydration', () => {
         },
       };
 
-      let resolveFirstRead;
-      const firstRead = new Promise((resolve) => {
+      let resolveFirstRead: ((value: typeof cacheEntry) => void) | undefined;
+      const firstRead = new Promise<typeof cacheEntry>((resolve) => {
         resolveFirstRead = resolve;
       });
       const readSpy = jest
@@ -100,7 +106,7 @@ describe('SBTPage metadata load hydration', () => {
       expect(subject._loadSbtInfoPendingForce).toBe(true);
       expect(readSpy).toHaveBeenCalledTimes(1);
 
-      resolveFirstRead(cacheEntry);
+      presentFixture<(value: typeof cacheEntry) => void>(resolveFirstRead)(cacheEntry);
       await firstRun;
 
       jest.runOnlyPendingTimers();
@@ -131,7 +137,7 @@ describe('SBTPage metadata load hydration', () => {
         },
       },
     });
-    jest.spyOn(cacheScripts, 'listNamespaceEntriesSync').mockReturnValue([]);
+    jest.spyOn(cacheEntriesFixture(cacheScripts), 'listNamespaceEntriesSync').mockReturnValue([]);
     jest.spyOn(contractScripts, 'getSbtMetadata').mockResolvedValue({
       name: 'Name Only SBT',
       contractName: 'Name Only SBT',
@@ -147,7 +153,7 @@ describe('SBTPage metadata load hydration', () => {
     jest.spyOn(contractScripts, 'getGroupPasswordHash').mockResolvedValue(ethers.constants.HashZero);
     jest.spyOn(contractScripts, 'getMintedTokens').mockResolvedValue(null);
     jest.spyOn(contractScripts, 'getSbtHistorySummary').mockResolvedValue(null);
-    const contractCtorSpy = jest.spyOn(ethers, 'Contract').mockImplementation(() => ({
+    const contractCtorSpy = jest.spyOn(partialEthers(ethers), 'Contract').mockImplementation(() => ({
       maxTokens: jest.fn().mockResolvedValue(ethers.BigNumber.from(0)),
       collectionBurnAuth: jest.fn().mockResolvedValue(0),
       mintingEndTime: jest.fn().mockResolvedValue(ethers.BigNumber.from(0)),
@@ -272,7 +278,7 @@ describe('SBTPage metadata load hydration', () => {
     const mintedTokensSpy = jest.spyOn(contractScripts, 'getMintedTokens').mockResolvedValue(null);
     const ownerSpy = jest.spyOn(contractScripts, 'getOwnerByTokenId').mockResolvedValue(ownerAddress);
     const writeSpy = jest.spyOn(cacheScripts, 'writeCache').mockResolvedValue(true);
-    const contractCtorSpy = jest.spyOn(ethers, 'Contract');
+    const contractCtorSpy = jest.spyOn(partialEthers(ethers), 'Contract');
 
     const subject = createSubject({
       SBTAddress: sbtAddress,
@@ -400,7 +406,7 @@ describe('SBTPage metadata load hydration', () => {
         },
       },
     });
-    jest.spyOn(cacheScripts, 'listNamespaceEntriesSync').mockReturnValue([]);
+    jest.spyOn(cacheEntriesFixture(cacheScripts), 'listNamespaceEntriesSync').mockReturnValue([]);
     jest.spyOn(contractScripts, 'getSbtMetadata').mockResolvedValue({
       name: 'Hydrated Without Duplicate Refresh',
       contractName: 'Hydrated Without Duplicate Refresh',
@@ -415,7 +421,7 @@ describe('SBTPage metadata load hydration', () => {
     });
     jest.spyOn(contractScripts, 'getGroupPasswordHash').mockResolvedValue(ethers.constants.HashZero);
     jest.spyOn(contractScripts, 'getMintedTokens').mockResolvedValue(null);
-    const contractCtorSpy = jest.spyOn(ethers, 'Contract').mockImplementation(() => ({
+    const contractCtorSpy = jest.spyOn(partialEthers(ethers), 'Contract').mockImplementation(() => ({
       maxTokens: jest.fn().mockResolvedValue(ethers.BigNumber.from(0)),
       collectionBurnAuth: jest.fn().mockResolvedValue(0),
       mintingEndTime: jest.fn().mockResolvedValue(ethers.BigNumber.from(0)),
@@ -478,8 +484,8 @@ describe('SBTPage metadata load hydration', () => {
         },
       };
 
-      let resolveFirstRead;
-      const firstRead = new Promise((resolve) => {
+      let resolveFirstRead: ((value: typeof cacheEntry) => void) | undefined;
+      const firstRead = new Promise<typeof cacheEntry>((resolve) => {
         resolveFirstRead = resolve;
       });
       const readSpy = jest
@@ -509,7 +515,7 @@ describe('SBTPage metadata load hydration', () => {
       expect(subject._loadSbtInfoPendingForce).toBe(false);
       expect(readSpy).toHaveBeenCalledTimes(1);
 
-      resolveFirstRead(cacheEntry);
+      presentFixture<(value: typeof cacheEntry) => void>(resolveFirstRead)(cacheEntry);
       await firstRun;
 
       jest.runOnlyPendingTimers();
@@ -563,7 +569,7 @@ describe('SBTPage metadata load hydration', () => {
       if (slug === 'beta') return betaCache;
       return {};
     });
-    jest.spyOn(cacheScripts, 'listNamespaceEntriesSync').mockReturnValue([
+    jest.spyOn(cacheEntriesFixture(cacheScripts), 'listNamespaceEntriesSync').mockReturnValue([
       { slug: 'alpha', value: alphaCache },
       { slug: 'beta', value: betaCache },
     ]);

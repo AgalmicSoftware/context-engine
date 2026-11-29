@@ -1,3 +1,7 @@
+import { presentFixture } from './sbtFixtures.testUtils';
+import { readCacheFixture } from './sbtFixtures.testUtils';
+import { litDownloadFixture } from './sbtPageFixtures.testUtils';
+import { sbtPageFixture } from './sbtPageFixtures.testUtils';
 import {
   SBTPage,
   ethers,
@@ -7,10 +11,12 @@ import {
   litStorage,
   render,
   screen,
-  createSubject,
+  createSubject as createOriginalSubject,
   mockObjectUrlApis,
   setupSBTPageTestLifecycle,
 } from './SBTPage.testUtils';
+const createSubject = (...args: Parameters<typeof createOriginalSubject>) =>
+  sbtPageFixture(createOriginalSubject(...args));
 
 describe('SBTPage encrypted metadata rendering', () => {
   setupSBTPageTestLifecycle();
@@ -170,7 +176,7 @@ describe('SBTPage encrypted metadata rendering', () => {
       if (envelope === 'docs-envelope') return ['https://doc.example.test/private'];
       return null;
     });
-    const downloadSpy = jest.spyOn(litStorage, 'downloadEncryptedArweaveData').mockResolvedValue({
+    const downloadSpy = jest.spyOn(litDownloadFixture(litStorage), 'downloadEncryptedArweaveData').mockResolvedValue({
       payload: { encoding: 'base64', data: 'aW1hZ2U=', mime: 'image/png', name: 'badge.png' },
       txId: 'img-tx',
       url: 'lit-ar://img-tx',
@@ -247,7 +253,7 @@ describe('SBTPage encrypted metadata rendering', () => {
       },
     });
     jest.spyOn(contractScripts, 'getGroupPasswordHash').mockResolvedValue(ethers.constants.HashZero);
-    jest.spyOn(litStorage, 'downloadEncryptedArweaveData').mockResolvedValue({
+    jest.spyOn(litDownloadFixture(litStorage), 'downloadEncryptedArweaveData').mockResolvedValue({
       payload: { encoding: 'base64', data: 'PHN2Zy8+', mime: 'image/svg+xml;charset=utf-8', name: 'badge.svg' },
       txId: 'img-tx',
       url: 'lit-ar://img-tx',
@@ -265,13 +271,13 @@ describe('SBTPage encrypted metadata rendering', () => {
 
     expect(decodeBlobSpy).toHaveBeenCalledTimes(1);
     expect(objectUrlMock.createObjectURL).not.toHaveBeenCalled();
-    expect(subject.state.sbtInfo.image).toBe('');
-    expect(subject.state.sbtInfo.imageDecrypted).not.toBe(true);
+    expect(presentFixture(subject.state.sbtInfo).image).toBe('');
+    expect(presentFixture(subject.state.sbtInfo).imageDecrypted).not.toBe(true);
     objectUrlMock.restore();
   });
 
   it('offers a decrypted document that could run as a page only as a plain download', async () => {
-    jest.spyOn(litStorage, 'downloadEncryptedArweaveData').mockResolvedValue({
+    jest.spyOn(litDownloadFixture(litStorage), 'downloadEncryptedArweaveData').mockResolvedValue({
       payload: { encoding: 'base64', data: 'PGh0bWwvPg==', mime: 'text/html;charset=utf-8', name: 'notes.html' },
     });
     jest.spyOn(litStorage, 'decodeLitPayloadToText').mockReturnValue('');
@@ -290,7 +296,7 @@ describe('SBTPage encrypted metadata rendering', () => {
     await subject.openEncryptedDoc(`lit://arweave/${'D'.repeat(43)}`);
 
     expect(objectUrlMock.createObjectURL).toHaveBeenCalledTimes(1);
-    expect(objectUrlMock.createObjectURL.mock.calls[0][0].type).toBe('application/octet-stream');
+    expect(readCacheFixture(objectUrlMock.createObjectURL.mock.calls, [0, 0, 'type'])).toBe('application/octet-stream');
     expect(subject.state.docModalBlobUrl).toBe('blob:decrypted-doc');
     objectUrlMock.restore();
   });

@@ -1,12 +1,17 @@
+import { presentFixture } from './sbtFixtures.testUtils';
+import { partialEthers } from '../../utilities/web3/web3.testUtils';
+import { sbtPageFixture } from './sbtPageFixtures.testUtils';
 import {
   SBTPage,
   ethers,
   contractScripts,
   cacheScripts,
-  createSubject,
+  createSubject as createOriginalSubject,
   createReadCachePayload,
   setupSBTPageTestLifecycle,
 } from './SBTPage.testUtils';
+const createSubject = (...args: Parameters<typeof createOriginalSubject>) =>
+  sbtPageFixture(createOriginalSubject(...args));
 
 describe('SBTPage holder state preservation', () => {
   setupSBTPageTestLifecycle();
@@ -43,8 +48,8 @@ describe('SBTPage holder state preservation', () => {
         },
       };
 
-      let resolveFirstRead;
-      const firstRead = new Promise((resolve) => {
+      let resolveFirstRead: ((value: typeof cacheEntry) => void) | undefined;
+      const firstRead = new Promise<typeof cacheEntry>((resolve) => {
         resolveFirstRead = resolve;
       });
       const readSpy = jest
@@ -75,7 +80,7 @@ describe('SBTPage holder state preservation', () => {
       };
       await subject.loadSBTInfo(false);
 
-      resolveFirstRead(cacheEntry);
+      presentFixture<(value: typeof cacheEntry) => void>(resolveFirstRead)(cacheEntry);
       await firstRun;
 
       expect(subject.state.userHasSBT).toBe(false);
@@ -124,7 +129,7 @@ describe('SBTPage holder state preservation', () => {
     jest.spyOn(contractScripts, 'getGroupPasswordHash').mockResolvedValue(ethers.constants.HashZero);
     jest.spyOn(contractScripts, 'getMintedTokens').mockResolvedValue('0');
     jest.spyOn(contractScripts, 'getReadProviderForGroup').mockReturnValue({});
-    const contractSpy = jest.spyOn(ethers, 'Contract').mockImplementation(() => ({
+    const contractSpy = jest.spyOn(partialEthers(ethers), 'Contract').mockImplementation(() => ({
       collectionBurnAuth: jest.fn().mockResolvedValue(2),
     }));
 
@@ -140,9 +145,9 @@ describe('SBTPage holder state preservation', () => {
     await subject.loadSBTInfo(false);
 
     expect(contractSpy).toHaveBeenCalled();
-    expect(subject.state.sbtInfo.burnAuth).toBe(2);
-    expect(subject.state.sbtInfo.burnAuthVerifiedOnChain).toBe(true);
-    expect(subject.state.sbtInfo.burnAuthNeedsOnChainRefresh).toBeUndefined();
+    expect(presentFixture(subject.state.sbtInfo).burnAuth).toBe(2);
+    expect(presentFixture(subject.state.sbtInfo).burnAuthVerifiedOnChain).toBe(true);
+    expect(presentFixture(subject.state.sbtInfo).burnAuthNeedsOnChainRefresh).toBeUndefined();
   });
 
   it('keeps fully hydrated cached burnAuth values on the fast path unless refresh is explicitly requested', async () => {
@@ -176,7 +181,7 @@ describe('SBTPage holder state preservation', () => {
 
     jest.spyOn(cacheScripts, 'readCache').mockResolvedValue(cacheEntry);
     jest.spyOn(contractScripts, 'getGroupPasswordHash').mockResolvedValue(ethers.constants.HashZero);
-    const contractSpy = jest.spyOn(ethers, 'Contract');
+    const contractSpy = jest.spyOn(partialEthers(ethers), 'Contract');
 
     const subject = createSubject({
       SBTAddress: sbtAddress,
@@ -190,8 +195,8 @@ describe('SBTPage holder state preservation', () => {
     await subject.loadSBTInfo(false);
 
     expect(contractSpy).not.toHaveBeenCalled();
-    expect(subject.state.sbtInfo.burnAuth).toBe(0);
-    expect(subject.state.sbtInfo.burnAuthVerifiedOnChain).toBeUndefined();
+    expect(presentFixture(subject.state.sbtInfo).burnAuth).toBe(0);
+    expect(presentFixture(subject.state.sbtInfo).burnAuthVerifiedOnChain).toBeUndefined();
   });
 
   it('reconstructs current holder state from cached count maps for reburn/remint cases', async () => {

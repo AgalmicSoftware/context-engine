@@ -1,3 +1,4 @@
+import { presentFixture } from '../../utilities/web3/web3.testUtils';
 // Shared harness for SBTPage coverage.
 import type { ReactElement } from 'react';
 import SBTPage from './SBTPage';
@@ -94,7 +95,7 @@ export const flattenText = (node: TestTree): string => {
 export const mockObjectUrlApis = (blobUrl = 'blob:mock') => {
   const originalCreateObjectURL = URL.createObjectURL;
   const originalRevokeObjectURL = URL.revokeObjectURL;
-  const createObjectURL = jest.fn(() => blobUrl);
+  const createObjectURL: jest.MockedFunction<typeof URL.createObjectURL> = jest.fn(() => blobUrl);
   const revokeObjectURL = jest.fn();
   URL.createObjectURL = createObjectURL;
   URL.revokeObjectURL = revokeObjectURL;
@@ -109,14 +110,18 @@ export const mockObjectUrlApis = (blobUrl = 'blob:mock') => {
 };
 
 export const flushPromises = () => new Promise((resolve) => setTimeout(resolve, 0));
-export const createDeferred = () => {
-  let resolve;
-  let reject;
-  const promise = new Promise((res, rej) => {
+export const createDeferred = <T = unknown,>() => {
+  let resolve: ((value: T | PromiseLike<T>) => void) | undefined;
+  let reject: ((reason?: unknown) => void) | undefined;
+  const promise = new Promise<T>((res, rej) => {
     resolve = res;
     reject = rej;
   });
-  return { promise, resolve, reject };
+  return {
+    promise,
+    resolve: presentFixture<(value: T | PromiseLike<T>) => void>(resolve),
+    reject: presentFixture<(reason?: unknown) => void>(reject),
+  };
 };
 
 export const createCachedSbtInfo = (overrides = {}) => ({
