@@ -1,3 +1,5 @@
+import { readCacheFixture } from './surveyQuestions.testUtils';
+import { presentFixture } from './surveyQuestions.testUtils';
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { Provider } from 'react-redux';
@@ -21,19 +23,29 @@ jest.mock('./SurveyResults', () => ({
 }));
 
 jest.mock('./SurveyQuestions', () => {
-  const actual = jest.requireActual('./SurveyQuestions');
+  const actual = jest.requireActual<typeof import('./SurveyQuestions')>('./SurveyQuestions');
   return {
     ...actual,
-    SurveyQuestions: jest.fn((props) => jest.requireActual('react').createElement(actual.SurveyQuestions, props)),
+    SurveyQuestions: jest.fn((props: React.ComponentProps<typeof import('./SurveyQuestions').SurveyQuestions>) =>
+      jest.requireActual<typeof import('react')>('react').createElement(actual.SurveyQuestions, props),
+    ),
   };
 });
 
-const latestProps = (component) => component.mock.calls[component.mock.calls.length - 1][0];
+const latestProps = <Props extends object>(component: React.ComponentType<Props>): Props => {
+  const mock = jest.mocked(component);
+  return presentFixture(mock.mock.calls[mock.mock.calls.length - 1])[0];
+};
 
 describe('SurveyTool compatibility wiring', () => {
   beforeEach(() => {
-    const ActualSurveyQuestions = jest.requireActual('./SurveyQuestions').SurveyQuestions;
-    SurveyQuestions.mockImplementation((props) => <ActualSurveyQuestions {...props} />);
+    const ActualSurveyQuestions =
+      jest.requireActual<typeof import('./SurveyQuestions')>('./SurveyQuestions').SurveyQuestions;
+    jest
+      .mocked<(props: React.ComponentProps<typeof SurveyQuestions>) => ReturnType<typeof SurveyQuestions>>(
+        SurveyQuestions,
+      )
+      .mockImplementation((props) => <ActualSurveyQuestions {...props} />);
   });
 
   afterEach(() => {
@@ -118,8 +130,8 @@ describe('SurveyTool compatibility wiring', () => {
 
     await screen.findByTestId('mock-survey-results');
 
-    expect(latestProps(SurveySelector).lit).toBe(lit);
-    expect(latestProps(SurveySelector).litHooks).toBe(litHooks);
+    expect(readCacheFixture(latestProps(SurveySelector), ['lit'])).toBe(lit);
+    expect(readCacheFixture(latestProps(SurveySelector), ['litHooks'])).toBe(litHooks);
     expect(latestProps(SurveyResults).lit).toBe(lit);
     expect(latestProps(SurveyResults).litHooks).toBe(litHooks);
     expect(latestProps(SurveyResults).isOpen).toBe(false);
@@ -138,14 +150,18 @@ describe('SurveyTool compatibility wiring', () => {
     );
     await screen.findByTestId('mock-survey-results');
 
-    expect(latestProps(SurveySelector).toolbarTarget).toBe(toolbarTarget);
+    expect(readCacheFixture(latestProps(SurveySelector), ['toolbarTarget'])).toBe(toolbarTarget);
     expect(latestProps(SurveyResults).toolbarTarget).toBeUndefined();
-    expect(latestProps(SurveySelector).questionCountTarget).toBe(questionCountTarget);
+    expect(readCacheFixture(latestProps(SurveySelector), ['questionCountTarget'])).toBe(questionCountTarget);
     expect(latestProps(SurveyResults).questionCountTarget).toBeUndefined();
   });
 
   it('forwards scoped Lit hooks from SurveyTool into single-question surfaces', async () => {
-    SurveyQuestions.mockImplementation(() => <div data-testid="mock-survey-question" />);
+    jest
+      .mocked<(props: React.ComponentProps<typeof SurveyQuestions>) => ReturnType<typeof SurveyQuestions>>(
+        SurveyQuestions,
+      )
+      .mockImplementation(() => <div data-testid="mock-survey-question" />);
     const litHooks = { getKey: jest.fn(), saveKey: jest.fn() };
     const lit = { getKey: jest.fn() };
     const sessionConfig = {
@@ -204,9 +220,13 @@ describe('SurveyTool compatibility wiring', () => {
   });
 
   it('updates the public key through the rendered single-question callback', async () => {
-    SurveyQuestions.mockImplementation(({ pubKey, updatePubKey }) => (
-      <button onClick={() => updatePubKey('test-public-key')}>Public key: {pubKey || 'unset'}</button>
-    ));
+    jest
+      .mocked<(props: React.ComponentProps<typeof SurveyQuestions>) => ReturnType<typeof SurveyQuestions>>(
+        SurveyQuestions,
+      )
+      .mockImplementation(({ pubKey, updatePubKey }) => (
+        <button onClick={() => updatePubKey('test-public-key')}>Public key: {pubKey || 'unset'}</button>
+      ));
     render(<SurveyTool singleQuestionMode questionID="0xquestion" preventUrlChange />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Public key: unset' }));
@@ -225,7 +245,7 @@ describe('SurveyTool compatibility wiring', () => {
     const { rerender } = render(<SurveyTool {...props} />);
     await screen.findByTestId('mock-survey-results');
 
-    expect(latestProps(SurveySelector).questionsCacheNonce).toBe(0);
+    expect(readCacheFixture(latestProps(SurveySelector), ['questionsCacheNonce'])).toBe(0);
     expect(latestProps(SurveyResults).questionsCacheNonce).toBe(0);
 
     const updates = [
@@ -237,12 +257,12 @@ describe('SurveyTool compatibility wiring', () => {
     updates.forEach((update, index) => {
       props = { ...props, ...update };
       rerender(<SurveyTool {...props} />);
-      expect(latestProps(SurveySelector).questionsCacheNonce).toBe(index + 1);
+      expect(readCacheFixture(latestProps(SurveySelector), ['questionsCacheNonce'])).toBe(index + 1);
       expect(latestProps(SurveyResults).questionsCacheNonce).toBe(index + 1);
     });
 
     rerender(<SurveyTool {...props} isQuestionCacheReady={false} isResponsesCacheReady={false} />);
-    expect(latestProps(SurveySelector).questionsCacheNonce).toBe(4);
+    expect(readCacheFixture(latestProps(SurveySelector), ['questionsCacheNonce'])).toBe(4);
     expect(latestProps(SurveyResults).questionsCacheNonce).toBe(4);
   });
 });

@@ -1,3 +1,6 @@
+const metadataRuntime: { document: Document; ENABLE_TARGETED_SBT_METADATA_LOOKUP?: unknown } = globalThis;
+import { presentFixture } from './surveyQuestions.testUtils';
+import { readCacheFixture } from './surveyQuestions.testUtils';
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 
@@ -30,14 +33,15 @@ import {
   buildSurveyQuestionsLayoutDisplayState,
 } from './surveyQuestionsTypes';
 
-const getQuestionEncryptionGates = (question) => {
+const getQuestionEncryptionGates = (question: unknown) => {
   if (!question || typeof question !== 'object') return [];
-  return Array.isArray(question.encryption?.gates) ? question.encryption.gates : [];
+  const gates = readCacheFixture(question, ['encryption', ['gates', true]]);
+  return Array.isArray(gates) ? gates : [];
 };
 
-const getShortenedAddress = (address) => `${address.slice(0, 6)}...${address.slice(-4)}`;
+const getShortenedAddress = (address: string) => `${address.slice(0, 6)}...${address.slice(-4)}`;
 
-const findElement = (node, predicate) => {
+const findElement = (node: unknown, predicate: (node: object) => boolean): React.ReactElement<unknown> | null => {
   const stack = [node];
   while (stack.length > 0) {
     const current = stack.pop();
@@ -49,9 +53,13 @@ const findElement = (node, predicate) => {
       continue;
     }
     if (typeof current !== 'object') continue;
-    if (predicate(current)) return current;
+    if (predicate(current)) {
+      if (!React.isValidElement(current)) throw new TypeError('Expected an element fixture');
+      return current;
+    }
     if (!React.isValidElement(current)) continue;
-    if (current.props.children !== undefined) stack.push(current.props.children);
+    if (readCacheFixture(current, ['props', 'children']) !== undefined)
+      stack.push(readCacheFixture(current, ['props', 'children']));
   }
   return null;
 };
@@ -275,7 +283,7 @@ describe('SurveyTool locked-question tags', () => {
     expect(promptState.noticeActionTitle).toBe('Decrypt gated prompt');
     expect(promptState.qid).toBe('q1');
 
-    action();
+    presentFixture(action)();
 
     expect(onAction).toHaveBeenCalledWith('q1');
   });
@@ -327,10 +335,10 @@ describe('SurveyTool locked-question tags', () => {
     });
 
     expect(control).toBeTruthy();
-    expect(control.type).toBe(QuestionTagDropdown);
-    expect(control.props.tags).toEqual(['governance']);
-    expect(control.props.sessionSlug).toBe('edge');
-    expect(control.props.onTagSelect).toBe(onTagSelect);
+    expect(presentFixture(control).type).toBe(QuestionTagDropdown);
+    expect(presentFixture(control).props.tags).toEqual(['governance']);
+    expect(presentFixture(control).props.sessionSlug).toBe('edge');
+    expect(presentFixture(control).props.onTagSelect).toBe(onTagSelect);
   });
 
   it('applies the row layout style when rendering full-question tag dropdown rows', () => {
@@ -343,9 +351,9 @@ describe('SurveyTool locked-question tags', () => {
     });
 
     expect(control).toBeTruthy();
-    expect(control.type).toBe('div');
-    expect(control.props.style).toBe(rowStyle);
-    expect(control.props.children.type).toBe(QuestionTagDropdown);
+    expect(presentFixture(control).type).toBe('div');
+    expect(presentFixture(control).props.style).toBe(rowStyle);
+    expect(presentFixture(control).props.children.type).toBe(QuestionTagDropdown);
   });
 
   it('keeps gated notice and tag controls on masked full-question cards', () => {
@@ -455,7 +463,7 @@ describe('SurveyTool locked-question tags', () => {
       getAddress: (value) => value,
     });
     const signature = `edge|84532|${addresses.join(',')}`;
-    const firstHits = [];
+    const firstHits: { address: string; name: string }[] = [];
     const secondHits = [{ address: gateSbt, name: 'Recovered Name' }];
 
     expect(addresses).toEqual([gateSbt]);
@@ -467,15 +475,15 @@ describe('SurveyTool locked-question tags', () => {
   });
 
   it('does not retry gate label hydration when targeted lookup policy is disabled', () => {
-    const previousPolicy = globalThis.ENABLE_TARGETED_SBT_METADATA_LOOKUP;
-    globalThis.ENABLE_TARGETED_SBT_METADATA_LOOKUP = false;
+    const previousPolicy = metadataRuntime.ENABLE_TARGETED_SBT_METADATA_LOOKUP;
+    metadataRuntime.ENABLE_TARGETED_SBT_METADATA_LOOKUP = false;
 
     try {
       expect(isTargetedSbtMetadataLookupEnabled()).toBe(false);
       expect(shouldScheduleGateHydrationRetry([])).toBe(false);
       // port note: direct scheduleGateSbtHydrationRetry call counts are private shell details; the disabled policy is the portable branch.
     } finally {
-      globalThis.ENABLE_TARGETED_SBT_METADATA_LOOKUP = previousPolicy;
+      metadataRuntime.ENABLE_TARGETED_SBT_METADATA_LOOKUP = previousPolicy;
     }
   });
 
@@ -532,8 +540,8 @@ describe('SurveyTool locked-question tags', () => {
 
     expect(getRenderedQuestionIds).not.toHaveBeenCalled();
     expect(initial).toHaveLength(1);
-    expect(initial[0].answers.q1).toBeDefined();
-    expect(initial[0].answers.q2).toBeUndefined();
+    expect(readCacheFixture(initial, [0, 'answers', 'q1'])).toBeDefined();
+    expect(readCacheFixture(initial, [0, 'answers', 'q2'])).toBeUndefined();
   });
 
   it('memoizes pile rendered question ids until the active pile window changes', () => {

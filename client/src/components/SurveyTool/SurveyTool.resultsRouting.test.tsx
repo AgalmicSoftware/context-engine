@@ -1,3 +1,5 @@
+import { readCacheFixture } from './surveyQuestions.testUtils';
+import { presentFixture } from './surveyQuestions.testUtils';
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import SurveyTool from './SurveyTool';
@@ -6,21 +8,36 @@ import { SurveySelector } from './SurveySelector';
 
 jest.mock('./SurveyResults', () => ({
   __esModule: true,
-  default: jest.fn(({ isOpen, onClose, onFilterStateChangeForUrlUpdate }) => (
-    <div data-testid="mock-survey-results">
-      {isOpen && <button onClick={onClose}>Close functional results</button>}
-      <button onClick={() => onFilterStateChangeForUrlUpdate({ questionTypes: ['binary'] })}>
-        Filter binary questions
-      </button>
-    </div>
-  )),
+  default: jest.fn((props: React.ComponentProps<typeof SurveyResults>) => {
+    const { isOpen, onClose, onFilterStateChangeForUrlUpdate } = props;
+    if (typeof isOpen !== 'boolean') throw new TypeError('Expected the results visibility fixture');
+    const close: React.MouseEventHandler<HTMLButtonElement> | undefined =
+      typeof onClose === 'function' ? (event) => onClose(event) : undefined;
+    return (
+      <div data-testid="mock-survey-results">
+        {isOpen && <button onClick={close}>Close functional results</button>}
+        <button
+          onClick={() => {
+            if (typeof onFilterStateChangeForUrlUpdate !== 'function')
+              throw new TypeError('Expected the filter callback fixture');
+            onFilterStateChangeForUrlUpdate({ questionTypes: ['binary'] });
+          }}
+        >
+          Filter binary questions
+        </button>
+      </div>
+    );
+  }),
 }));
 
 jest.mock('./SurveySelector', () => ({
   SurveySelector: jest.fn(() => <div data-testid="mock-survey-selector" />),
 }));
 
-const latestProps = (component) => component.mock.calls[component.mock.calls.length - 1][0];
+const latestProps = <Props extends object>(component: React.ComponentType<Props>): Props => {
+  const mock = jest.mocked(component);
+  return presentFixture(mock.mock.calls[mock.mock.calls.length - 1])[0];
+};
 
 const expectNoLocalSessionSelector = () => {
   for (const suffix of ['', '-toggle', '-panel', '-backdrop']) {
@@ -29,7 +46,7 @@ const expectNoLocalSessionSelector = () => {
 };
 
 describe('SurveyTool results routing', () => {
-  let priorUrl;
+  let priorUrl: string;
 
   beforeEach(() => {
     priorUrl = window.location.href;
@@ -143,7 +160,7 @@ describe('SurveyTool results routing', () => {
     );
 
     await screen.findByRole('button', { name: 'Close functional results' });
-    expect(latestProps(SurveySelector).autoOpenResults).toBe(false);
+    expect(readCacheFixture(latestProps(SurveySelector), ['autoOpenResults'])).toBe(false);
     expect(latestProps(SurveyResults).isOpen).toBe(true);
     expect(latestProps(SurveyResults).surveyId).toBe('0xabc');
     expect(latestProps(SurveyResults).networkChainId).toBe(11155420);
@@ -190,7 +207,7 @@ describe('SurveyTool results routing', () => {
     );
 
     expectNoLocalSessionSelector();
-    expect(latestProps(SurveySelector).sessionSlug).toBeUndefined();
+    expect(readCacheFixture(latestProps(SurveySelector), ['sessionSlug'])).toBeUndefined();
   });
 
   it('does not render a local session selector in embedded one-page-demo mode', () => {
