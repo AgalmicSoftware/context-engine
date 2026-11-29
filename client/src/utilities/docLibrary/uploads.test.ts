@@ -10,14 +10,15 @@ import {
   uploadDocLibraryFile,
 } from './uploads.js';
 
-const mockUploadDataToArweave = jest.fn();
-const mockDownloadDataFromArweave = jest.fn();
+const mockUploadDataToArweave = jest.fn<Promise<string>, [string, string, unknown?]>();
+const mockDownloadDataFromArweave = jest.fn<Promise<string>, [unknown?, unknown?]>();
 
 jest.mock('../arweave/arweaveClient.js', () => {
   const arweaveClient = {
-    uploadDataToArweave: (...args) => mockUploadDataToArweave(...args),
-    downloadDataFromArweave: (...args) => mockDownloadDataFromArweave(...args),
-    buildArweaveGatewayUrl: (txId, gateway = 'https://arweave.example.test') => `${gateway}/${txId}`,
+    uploadDataToArweave: (...args: Parameters<typeof mockUploadDataToArweave>) => mockUploadDataToArweave(...args),
+    downloadDataFromArweave: (...args: Parameters<typeof mockDownloadDataFromArweave>) =>
+      mockDownloadDataFromArweave(...args),
+    buildArweaveGatewayUrl: (txId: string, gateway = 'https://arweave.example.test') => `${gateway}/${txId}`,
   };
   return { arweaveClient };
 });
@@ -26,12 +27,21 @@ const SIGNER = new ethers.Wallet(`0x${'11'.repeat(32)}`);
 const ACCOUNT = SIGNER.address;
 const CHAIN_ID = 84532;
 
+type ProviderRequest = { method: string; params?: unknown[] };
+type TypedDataPayload = {
+  domain: Parameters<typeof SIGNER._signTypedData>[0];
+  types: Parameters<typeof SIGNER._signTypedData>[1];
+  message: Parameters<typeof SIGNER._signTypedData>[2];
+};
+type UploadedEnvelope = { recipients: Array<{ type: string; lit?: Record<string, unknown> }> };
+type UploadHooks = NonNullable<NonNullable<Parameters<typeof litStorage.uploadEncryptedArweaveData>[0]>['lit']>;
+
 const makeProvider = () => ({
-  request: jest.fn(async ({ method, params }) => {
+  request: jest.fn(async ({ method, params = [] }: ProviderRequest) => {
     if (method === 'eth_accounts' || method === 'eth_requestAccounts') return [ACCOUNT];
     if (method === 'eth_chainId') return '0x14a34';
     if (method === 'eth_signTypedData_v4') {
-      const { domain, types, message } = JSON.parse(params[1]);
+      const { domain, types, message }: TypedDataPayload = JSON.parse(String(params[1]));
       delete types.EIP712Domain;
       return SIGNER._signTypedData(domain, types, message);
     }
@@ -174,7 +184,7 @@ describe('docLibrary uploads self-recipient encryption', () => {
       },
     });
 
-    const envelope = JSON.parse(storedEnvelope);
+    const envelope: UploadedEnvelope = JSON.parse(storedEnvelope);
     expect(result).toEqual(
       expect.objectContaining({
         txId: 'A'.repeat(43),
@@ -208,7 +218,7 @@ describe('docLibrary uploads self-recipient encryption', () => {
   it('keeps session-gated encrypted documents on the Lit recipient path', async () => {
     const provider = makeProvider();
     let storedEnvelope = '';
-    const saveKey = jest.fn(async () => ({
+    const saveKey = jest.fn<NonNullable<UploadHooks['saveKey']>>(async () => ({
       ciphertext: 'chipotle-ciphertext',
       dataToEncryptHash: 'chipotle-hash',
       chipotle: {
@@ -251,7 +261,7 @@ describe('docLibrary uploads self-recipient encryption', () => {
       },
     });
 
-    const envelope = JSON.parse(storedEnvelope);
+    const envelope: UploadedEnvelope = JSON.parse(storedEnvelope);
     expect(saveKey).toHaveBeenCalledWith(
       expect.any(Uint8Array),
       expect.objectContaining({
