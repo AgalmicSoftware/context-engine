@@ -25,6 +25,13 @@ import {
   selectManagedNetBucketSnapshot,
 } from './CreateQuestionsAndSurveys.cacheTestUtils';
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+const requireRecord = (value: unknown): Record<string, unknown> => {
+  if (!isRecord(value)) throw new Error('Expected a recorded cache object.');
+  return value;
+};
+
 describe('CreateQuestionsAndSurveys managed cache reads', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -142,9 +149,10 @@ describe('CreateQuestionsAndSurveys managed cache reads', () => {
     ).resolves.toBe(true);
 
     const cacheWrite = writeCacheOptimisticMock.mock.calls.find(([namespace]) => namespace === 'questionsCache');
-    const writtenQuestions = cacheWrite?.[2]?.['84532']?.questions || {};
-    expect(writtenQuestions.q1.arweaveTxId).toBe('preferred-tx');
-    expect(writtenQuestions.q1.storageRef).toEqual({
+    const writtenNetwork = requireRecord(requireRecord(cacheWrite?.[2])['84532']);
+    const writtenQuestion = requireRecord(requireRecord(writtenNetwork.questions).q1);
+    expect(writtenQuestion.arweaveTxId).toBe('preferred-tx');
+    expect(writtenQuestion.storageRef).toEqual({
       backend: 'arweave',
       id: 'preferred-tx',
       uri: 'ar://preferred-tx',
@@ -306,7 +314,7 @@ describe('CreateQuestionsAndSurveys managed cache reads', () => {
       networkChainId: 84532,
       contracts: { surveys: { chainId: 84532 } },
     });
-    instance.resolveGateOptions = jest.fn(() => ({ gateMap: {} }));
+    instance.resolveGateOptions = jest.fn(() => ({ gateOptions: [], defaultGateId: '', gateMap: {} }));
     instance.clearUnfinishedSurveyDraft = jest.fn();
     instance.seedUploadedQuestionsCache = jest.fn().mockResolvedValue(true);
     instance.startCacheWatch = jest.fn();
@@ -363,23 +371,27 @@ describe('CreateQuestionsAndSurveys managed cache reads', () => {
       instance.clearUnfinishedSurveyDraft = jest.fn();
       instance.seedUploadedQuestionsCache = jest.fn().mockResolvedValue(true);
       instance.startCacheWatch = jest.fn();
+      // Model malformed cached tag fields at the runtime data boundary.
+      const malformedQuestion = {
+        id: 'q1',
+        uiKey: 'q1',
+        type: 'freeform',
+        prompt: 'Question 1',
+        tags: [],
+        aiGeneratedTagsFromSource: [],
+        currentTagInputValue: '',
+        isGeneratingTags: false,
+      };
+      Object.defineProperties(malformedQuestion, {
+        tags: { value: [42, null, true, false, ' topic ', {}, ['nested']] },
+        aiGeneratedTagsFromSource: { value: [42, null, true, false, ' topic ', {}, ['nested']] },
+      });
       instance.state = {
         ...instance.state,
         showAutoTool: false,
         isStandaloneQuestion: true,
         title: '',
-        questions: [
-          {
-            id: 'q1',
-            uiKey: 'q1',
-            type: 'freeform',
-            prompt: 'Question 1',
-            tags: [42, null, true, false, ' topic ', {}, ['nested']],
-            aiGeneratedTagsFromSource: [42, null, true, false, ' topic ', {}, ['nested']],
-            currentTagInputValue: '',
-            isGeneratingTags: false,
-          },
-        ],
+        questions: [malformedQuestion],
         documentURLs: [],
         surveyHash: '',
       };
@@ -390,7 +402,10 @@ describe('CreateQuestionsAndSurveys managed cache reads', () => {
       await instance.createSurvey();
 
       expect(addQuestionsSpy).toHaveBeenCalled();
-      expect(addQuestionsSpy.mock.calls[0][2][0].tags).toEqual(['42', 'true', 'false', 'topic']);
+      const submittedPayload = addQuestionsSpy.mock.calls[0][2];
+      if (!Array.isArray(submittedPayload)) throw new Error('Expected submitted questions.');
+      const submittedQuestion = requireRecord(submittedPayload[0]);
+      expect(submittedQuestion.tags).toEqual(['42', 'true', 'false', 'topic']);
     } finally {
       addQuestionsSpy.mockRestore();
     }
@@ -418,7 +433,7 @@ describe('CreateQuestionsAndSurveys managed cache reads', () => {
         networkChainId: 84532,
         contracts: {},
       });
-      instance.resolveGateOptions = jest.fn(() => ({ gateMap: {} }));
+      instance.resolveGateOptions = jest.fn(() => ({ gateOptions: [], defaultGateId: '', gateMap: {} }));
       instance.state = {
         ...instance.state,
         isStandaloneQuestion: true,

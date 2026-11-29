@@ -69,7 +69,7 @@ describe('CreateQuestionsAndSurveys managed cache reads', () => {
         networkChainId: 84532,
         contracts: { surveys: { chainId: 84532 } },
       });
-      instance.resolveGateOptions = jest.fn(() => ({ gateMap: {} }));
+      instance.resolveGateOptions = jest.fn(() => ({ gateOptions: [], defaultGateId: '', gateMap: {} }));
       instance.state = {
         ...instance.state,
         showAutoTool: false,
@@ -201,7 +201,7 @@ describe('CreateQuestionsAndSurveys managed cache reads', () => {
         networkChainId: 84532,
         contracts: { surveys: { chainId: 84532 } },
       });
-      instance.resolveGateOptions = jest.fn(() => ({ gateMap: {} }));
+      instance.resolveGateOptions = jest.fn(() => ({ gateOptions: [], defaultGateId: '', gateMap: {} }));
       instance.clearUnfinishedSurveyDraft = jest.fn();
       instance.startCacheWatch = jest.fn();
       instance.state = {
@@ -283,7 +283,7 @@ describe('CreateQuestionsAndSurveys managed cache reads', () => {
         networkChainId: 84532,
         contracts: { surveys: { chainId: 84532 } },
       });
-      instance.resolveGateOptions = jest.fn(() => ({ gateMap: {} }));
+      instance.resolveGateOptions = jest.fn(() => ({ gateOptions: [], defaultGateId: '', gateMap: {} }));
       instance.clearUnfinishedSurveyDraft = jest.fn();
       instance.startCacheWatch = jest.fn();
       instance.state = {
@@ -314,6 +314,8 @@ describe('CreateQuestionsAndSurveys managed cache reads', () => {
       const surveysWrite = writeCacheOptimisticMock.mock.calls.find((args: any[]) => args[0] === 'surveysCache');
 
       expect(questionsWrite).toBeTruthy();
+      if (!questionsWrite || !questionsWrite[2] || typeof questionsWrite[2] !== 'object')
+        throw new Error('Expected a recorded cache payload.');
       expect(questionsWrite[1]).toBe('demo-session-2');
       expect(Object.keys(questionsWrite[2])).toEqual(['84532']);
       expect(questionsWrite[2]).toEqual(
@@ -330,6 +332,8 @@ describe('CreateQuestionsAndSurveys managed cache reads', () => {
       );
 
       expect(surveysWrite).toBeTruthy();
+      if (!surveysWrite || !surveysWrite[2] || typeof surveysWrite[2] !== 'object')
+        throw new Error('Expected a recorded cache payload.');
       expect(surveysWrite[1]).toBe('demo-session-2');
       expect(Object.keys(surveysWrite[2])).toEqual(['84532']);
       expect(surveysWrite[2]).toEqual(
