@@ -849,7 +849,9 @@ describe('CorpusViewer', () => {
     expect(screen.getByText('Tag explorer')).toBeInTheDocument();
     expect(screen.queryByText('#Google')).not.toBeInTheDocument();
 
-    const tagPageProps = mockTagPage.mock.calls.at(-1)[0];
+    const tagPageCall = mockTagPage.mock.calls.at(-1);
+    if (!tagPageCall) throw new Error('Expected the embedded tag page');
+    const tagPageProps = tagPageCall[0];
     expect(tagPageProps).toMatchObject({
       embedded: true,
       demoCorpusMode: true,
@@ -870,7 +872,9 @@ describe('CorpusViewer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Laws & Policy' }));
     fireEvent.click(screen.getAllByRole('button', { name: 'AI Governance' })[0]);
 
-    const tagPageProps = mockTagPage.mock.calls.at(-1)[0];
+    const tagPageCall = mockTagPage.mock.calls.at(-1);
+    if (!tagPageCall) throw new Error('Expected the embedded tag page');
+    const tagPageProps = tagPageCall[0];
     expect(tagPageProps.demoCorpusMode).toBe(true);
     expect(tagPageProps.selectedTagsOverride).toEqual(['AI Governance']);
     expect(screen.getByTestId('tag-page-mock')).toHaveTextContent('AI Governance');

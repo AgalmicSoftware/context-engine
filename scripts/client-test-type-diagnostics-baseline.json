@@ -15,10 +15,6 @@
       "count": 1
     },
     {
-      "signature": "src/components/DemoViews/CorpusViewer.test.tsx|TS2532|Object is possibly 'undefined'.",
-      "count": 2
-    },
-    {
       "signature": "src/components/HooksHOC/withWagmiBridge.test.tsx|TS2345|Argument of type '(slug: string) => { id: number; chainId: number; name: string; } | null' is not assignable to parameter of type '(...args: unknown[]) => unknown'.",
       "count": 1
     },
