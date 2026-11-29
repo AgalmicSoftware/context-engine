@@ -51,7 +51,9 @@ jest.mock('../SBTs/SBTFilter', () => (props: any) => {
 });
 jest.mock('./QuestionFilter', () => () => null);
 jest.mock('../../utilities/sessionResultsExport', () => {
-  const actual = jest.requireActual('../../utilities/sessionResultsExport');
+  const actual = jest.requireActual<typeof import('../../utilities/sessionResultsExport')>(
+    '../../utilities/sessionResultsExport',
+  );
   return {
     ...actual,
     downloadSessionResultsHtmlReport: jest.fn(),
@@ -126,7 +128,7 @@ describe('SurveyResults HTML report analysis controls', () => {
 
   it('keeps the rendered report export action inert while analysis generation is pending', async () => {
     const pendingAnalysis = createDeferred<string>();
-    (callAI as jest.Mock).mockImplementation(() => pendingAnalysis.promise);
+    jest.mocked(callAI).mockImplementation(() => pendingAnalysis.promise);
     seedAnalysisEligibleSession('pending-export');
     mountSurveyResults({
       account: WALLET_ACCOUNT,
@@ -156,7 +158,7 @@ describe('SurveyResults HTML report analysis controls', () => {
 
   it('blocks direct report download execution while analysis generation is pending', async () => {
     const pendingAnalysis = createDeferred<string>();
-    (callAI as jest.Mock).mockImplementation(() => pendingAnalysis.promise);
+    jest.mocked(callAI).mockImplementation(() => pendingAnalysis.promise);
     seedAnalysisEligibleSession('pending-export');
     mountSurveyResults({
       account: WALLET_ACCOUNT,
@@ -190,7 +192,7 @@ describe('SurveyResults HTML report analysis controls', () => {
   });
 
   it('recovers from stale selected analysis state after the report artifact becomes available', async () => {
-    (callAI as jest.Mock).mockImplementation((prompt: string) => {
+    jest.mocked(callAI).mockImplementation((prompt: unknown) => {
       if (String(prompt).includes('Generate only this result view: Risk Matrix')) {
         return Promise.resolve(RISK_MATRIX_ANALYSIS_JSON);
       }
@@ -276,8 +278,8 @@ describe('SurveyResults HTML report analysis controls', () => {
   });
 
   it('generates AI analysis with synthetic participant IDs and stores the local artifact', async () => {
-    (callAI as jest.Mock).mockImplementation((prompt: string) => {
-      if (prompt.includes('Generate only this result view: Breakdown')) {
+    jest.mocked(callAI).mockImplementation((prompt: unknown) => {
+      if (String(prompt).includes('Generate only this result view: Breakdown')) {
         return Promise.resolve(
           JSON.stringify({
             breakdown: {
@@ -294,7 +296,7 @@ describe('SurveyResults HTML report analysis controls', () => {
           }),
         );
       }
-      if (prompt.includes('Generate only this result view: Argument Map')) {
+      if (String(prompt).includes('Generate only this result view: Argument Map')) {
         return Promise.resolve(
           JSON.stringify({
             argumentMap: {
@@ -309,7 +311,7 @@ describe('SurveyResults HTML report analysis controls', () => {
           }),
         );
       }
-      if (prompt.includes('Generate only this result view: Risk Matrix')) {
+      if (String(prompt).includes('Generate only this result view: Risk Matrix')) {
         return Promise.resolve(
           JSON.stringify({
             riskMatrix: {
@@ -363,7 +365,7 @@ describe('SurveyResults HTML report analysis controls', () => {
     await waitForAnalysisIdle();
 
     expect(callAI).toHaveBeenCalledTimes(4);
-    const prompt = (callAI as jest.Mock).mock.calls[0][0];
+    const prompt = jest.mocked(callAI).mock.calls[0][0];
     expect(prompt).toContain('participant_001');
     expect(prompt).toContain('Use a viewer.');
     expect(prompt).toContain('Question Tags');
@@ -388,7 +390,8 @@ describe('SurveyResults HTML report analysis controls', () => {
   it('orders analysis generation status, cache writes, and final parent state on success', async () => {
     const firstAnalysis = createDeferred<string>();
     const secondAnalysis = createDeferred<string>();
-    (callAI as jest.Mock)
+    jest
+      .mocked(callAI)
       .mockImplementationOnce(() => firstAnalysis.promise)
       .mockImplementationOnce(() => secondAnalysis.promise);
     seedAnalysisEligibleSession('lifecycle-session');
@@ -428,7 +431,7 @@ describe('SurveyResults HTML report analysis controls', () => {
     ]);
     // The first cache write committed before the second section generation started.
     expect(writeSpy.mock.invocationCallOrder[writeSpy.mock.invocationCallOrder.length - 1]).toBeLessThan(
-      (callAI as jest.Mock).mock.invocationCallOrder[1],
+      jest.mocked(callAI).mock.invocationCallOrder[1],
     );
 
     await act(async () => {
@@ -485,7 +488,8 @@ describe('SurveyResults HTML report analysis controls', () => {
 
   it('keeps section generation failures inside the analysis lifecycle without fetch, decrypt, or download side effects', async () => {
     const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
-    (callAI as jest.Mock)
+    jest
+      .mocked(callAI)
       .mockResolvedValueOnce(
         JSON.stringify({
           breakdown: {
@@ -522,7 +526,7 @@ describe('SurveyResults HTML report analysis controls', () => {
 
     await screen.findByText('Unable to generate analysis views right now. Check AI settings and try again.');
     expect(callAI).toHaveBeenCalledTimes(2);
-    expect((callAI as jest.Mock).mock.calls[0][1]).toEqual(
+    expect(jest.mocked(callAI).mock.calls[0][1]).toEqual(
       expect.objectContaining({
         sessionSlug: 'partial-failure-session',
         taskType: 'analysis',
@@ -559,7 +563,7 @@ describe('SurveyResults HTML report analysis controls', () => {
     await waitForAnalysisIdle();
 
     expect(callAI).toHaveBeenCalledTimes(3);
-    expect((callAI as jest.Mock).mock.calls[2][0]).toEqual(
+    expect(jest.mocked(callAI).mock.calls[2][0]).toEqual(
       expect.stringContaining('Generate only this result view: Risk Matrix'),
     );
     const recoveredEntries = analysisArtifactsFromWrite(1);

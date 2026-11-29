@@ -31,7 +31,7 @@ jest.mock('../SBTs/SBTFilter', () => (props: any) => {
 });
 const mockQuestionFilter = jest.fn((..._args: any[]) => null);
 jest.mock('./QuestionFilter', () => {
-  const ReactActual = jest.requireActual('react');
+  const ReactActual = jest.requireActual<typeof import('react')>('react');
   return ReactActual.forwardRef((props: any, ref: any) => {
     mockQuestionFilter(props);
     ReactActual.useImperativeHandle(ref, () => ({
@@ -482,7 +482,7 @@ describe('SurveyResults session resolution', () => {
 
     const context = resolveSurveyResultsSessionContext({
       sessionSlug: 'DEBATE',
-      resolveBySlug: configSpy,
+      resolveBySlug: contractScriptsModule.getSessionConfigBySlug,
     });
 
     expect(context).toMatchObject({
@@ -1298,7 +1298,7 @@ describe('SurveyResults session resolution', () => {
 
     const context = resolveSurveyResultsSessionContext({
       sessionSlug: 'missing-session-slug',
-      resolveBySlug: configSpy,
+      resolveBySlug: contractScriptsModule.getSessionConfigBySlug,
     });
 
     expect(context).toMatchObject({

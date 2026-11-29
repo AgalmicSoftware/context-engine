@@ -51,7 +51,9 @@ jest.mock('../SBTs/SBTFilter', () => (props: any) => {
 });
 jest.mock('./QuestionFilter', () => () => null);
 jest.mock('../../utilities/sessionResultsExport', () => {
-  const actual = jest.requireActual('../../utilities/sessionResultsExport');
+  const actual = jest.requireActual<typeof import('../../utilities/sessionResultsExport')>(
+    '../../utilities/sessionResultsExport',
+  );
   return {
     ...actual,
     downloadSessionResultsHtmlReport: jest.fn(),
@@ -126,7 +128,7 @@ describe('SurveyResults HTML report analysis cache controls', () => {
 
   it('keeps an in-flight analysis in its captured session after navigation', async () => {
     const pending = createDeferred<string>();
-    (callAI as jest.Mock).mockReturnValue(pending.promise);
+    jest.mocked(callAI).mockReturnValue(pending.promise);
     seedAnalysisEligibleSession('old-session');
     seedAnalysisEligibleSession('new-session');
     const harness = mountSurveyResults({
@@ -155,7 +157,7 @@ describe('SurveyResults HTML report analysis cache controls', () => {
 
   it('does not apply old analysis when the session changes during cache persistence', async () => {
     const pending = createDeferred<Record<string, unknown>>();
-    (callAI as jest.Mock).mockImplementation(async () => BREAKDOWN_ANALYSIS_JSON);
+    jest.mocked(callAI).mockImplementation(async () => BREAKDOWN_ANALYSIS_JSON);
     seedAnalysisEligibleSession('old-session');
     seedAnalysisEligibleSession('new-session');
     const harness = mountSurveyResults({
@@ -192,7 +194,7 @@ describe('SurveyResults HTML report analysis cache controls', () => {
     // surveyResultsCacheWriteEligibilityPlan.test.ts: null artifact -> shouldReadCache
     // false). Behaviorally: report downloads without a generated artifact perform no
     // analysisCache persistence reads/writes, while a real generation does.
-    (callAI as jest.Mock).mockResolvedValue(BREAKDOWN_ANALYSIS_JSON);
+    jest.mocked(callAI).mockResolvedValue(BREAKDOWN_ANALYSIS_JSON);
     seedAnalysisEligibleSession('missing-artifact-session');
     mountSurveyResults({
       account: WALLET_ACCOUNT,
@@ -359,7 +361,7 @@ describe('SurveyResults HTML report analysis cache controls', () => {
   });
 
   it('falls back to generation when the analysis cache read port throws', async () => {
-    (callAI as jest.Mock).mockResolvedValue(
+    jest.mocked(callAI).mockResolvedValue(
       JSON.stringify({
         breakdown: {
           dimensions: [],
@@ -398,7 +400,7 @@ describe('SurveyResults HTML report analysis cache controls', () => {
   });
 
   it('writes generated analysis artifacts to the scoped cache key without clobbering siblings', async () => {
-    (callAI as jest.Mock).mockResolvedValue(BREAKDOWN_ANALYSIS_JSON);
+    jest.mocked(callAI).mockResolvedValue(BREAKDOWN_ANALYSIS_JSON);
     const existingArtifact = createAnalysisArtifact('old-input');
     seedAnalysisEligibleSession('alpha-session');
     cacheStore.set(cacheStoreKey('analysisCache', 'alpha-session'), {
@@ -525,7 +527,7 @@ describe('SurveyResults HTML report analysis cache controls', () => {
   });
 
   it('ignores stale in-memory analysis artifacts and regenerates the current input signature', async () => {
-    (callAI as jest.Mock).mockResolvedValue(
+    jest.mocked(callAI).mockResolvedValue(
       JSON.stringify({
         breakdown: {
           dimensions: [],
@@ -620,7 +622,7 @@ describe('SurveyResults HTML report analysis cache controls', () => {
       () => seedAnalysisEligibleSession('stale-cache-session'),
     );
 
-    (callAI as jest.Mock).mockResolvedValue(
+    jest.mocked(callAI).mockResolvedValue(
       JSON.stringify({
         breakdown: {
           dimensions: [],
@@ -694,7 +696,7 @@ describe('SurveyResults HTML report analysis cache controls', () => {
   });
 
   it('surfaces analysis cache write failures and allows a later retry at the write boundary', async () => {
-    (callAI as jest.Mock).mockResolvedValue(BREAKDOWN_ANALYSIS_JSON);
+    jest.mocked(callAI).mockResolvedValue(BREAKDOWN_ANALYSIS_JSON);
     seedAnalysisEligibleSession('beta-session', 84532);
     mountSurveyResults({
       account: WALLET_ACCOUNT,
@@ -731,7 +733,7 @@ describe('SurveyResults HTML report analysis cache controls', () => {
 
   it('keeps analysis write failures in the generation status path and recovers without starting downloads', async () => {
     const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
-    (callAI as jest.Mock).mockResolvedValue(
+    jest.mocked(callAI).mockResolvedValue(
       JSON.stringify({
         breakdown: {
           dimensions: [],

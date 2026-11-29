@@ -15,7 +15,7 @@ jest.mock('../SBTs/SBTFilter', () => (props: any) => {
 });
 const mockQuestionFilter = jest.fn((..._args: any[]) => null);
 jest.mock('./QuestionFilter', () => {
-  const ReactActual = jest.requireActual('react');
+  const ReactActual = jest.requireActual<typeof import('react')>('react');
   return ReactActual.forwardRef((props: any, _ref: any) => {
     mockQuestionFilter(props);
     return ReactActual.createElement('div', {
@@ -90,8 +90,12 @@ const flushAsync = async (cycles = 8): Promise<void> => {
   });
 };
 
-const mockLatestBlock = (): jest.SpyInstance =>
-  jest.spyOn((contractScriptsModule as any).default, 'getLatestBlockNumber');
+const latestBlockBoundary: {
+  getLatestBlockNumber: (
+    ...args: Parameters<typeof contractScriptsModule.default.getLatestBlockNumber>
+  ) => Promise<number | undefined>;
+} = contractScriptsModule.default;
+const mockLatestBlock = () => jest.spyOn(latestBlockBoundary, 'getLatestBlockNumber');
 
 type PeekImpl = (namespace: string, slug: string) => any;
 
@@ -812,7 +816,7 @@ describe('SurveyResults fallback questions', () => {
     );
     jest
       .spyOn(cacheScripts, 'readCache')
-      .mockImplementation(async (namespace: string) =>
+      .mockImplementation(async (namespace: unknown) =>
         namespace === 'questionsCache' ? { '84532': questionsBucket } : {},
       );
     const view = renderSurveyResults(
@@ -1814,7 +1818,7 @@ describe('SurveyResults modal and polling behavior', () => {
     );
     jest
       .spyOn(cacheScripts, 'readCache')
-      .mockImplementation(async (namespace: string) =>
+      .mockImplementation(async (namespace: unknown) =>
         namespace === 'questionsCache' ? { '84532': questionsBucket } : {},
       );
     renderSurveyResults({ isOpen: true, preventUrlChange: true });
@@ -1886,7 +1890,7 @@ describe('SurveyResults modal and polling behavior', () => {
     );
     jest
       .spyOn(cacheScripts, 'readCache')
-      .mockImplementation(async (namespace: string) =>
+      .mockImplementation(async (namespace: unknown) =>
         namespace === 'questionsCache' ? { '84532': questionsBucket } : {},
       );
     renderSurveyResults({
