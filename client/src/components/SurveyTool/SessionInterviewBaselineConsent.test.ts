@@ -1,3 +1,8 @@
+import { presentFixture, cacheFixtureArray } from './surveyTool.testUtils';
+import type { InterviewPrefillPacket } from './sessionInterview';
+import { readCacheFixture } from './surveyTool.testUtils';
+import { cryptoFixture } from './surveyQuestions.testUtils';
+import type { SurveyQuestionsRuntimeEngine } from './surveyQuestionsTypes';
 // Saved consent displayed by the real pile interview and submitted through its callbacks.
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import * as savedAnswersLoader from './sessionInterviewSavedAnswers';
@@ -13,7 +18,7 @@ jest.mock('./SessionListeningPanel', () => ({
   __esModule: true,
   default: () => null,
   SessionListeningWaveform: () => null,
-  formatSessionRecordingElapsed: (seconds) => `0:${seconds}`,
+  formatSessionRecordingElapsed: (seconds: unknown) => `0:${seconds}`,
 }));
 jest.mock('./SessionInterviewRecommendedGroups', () => ({ __esModule: true, default: () => null }));
 jest.mock('./useSessionInterviewGroupRecommendations', () => ({
@@ -26,7 +31,7 @@ jest.mock('./useInterviewOpening', () => ({
   useInterviewOpening: () => ({ opening: '', notice: '', loading: false }),
 }));
 jest.mock('./sessionInterview', () => {
-  const actual = jest.requireActual('./sessionInterview');
+  const actual = jest.requireActual<typeof import('./sessionInterview')>('./sessionInterview');
   return {
     ...actual,
     hashInterviewQuestions: jest.fn(async () => 'a'.repeat(64)),
@@ -34,7 +39,7 @@ jest.mock('./sessionInterview', () => {
   };
 });
 jest.mock('../../utilities/worker/corsProxy.js', () => ({
-  ...jest.requireActual('../../utilities/worker/corsProxy.js'),
+  ...jest.requireActual<typeof import('../../utilities/worker/corsProxy.js')>('../../utilities/worker/corsProxy.js'),
   getCorsProxyUrlOrThrow: jest.fn(async () => 'https://worker.example'),
 }));
 jest.mock('../../utilities/audio/realtimeInterviewClient', () => ({ startSessionRealtimeInterview: jest.fn() }));
@@ -45,8 +50,12 @@ const SESSION_CONFIG = {
   networkChainId: 84532,
   __registry: { registryChainId: 84532, sessionIdHex: '0x00112233445566778899aabbccddeeff' },
 };
-const SAVED_SOURCE = { platform: 'claude', modelId: 'saved-model', verification: 'self_reported' };
-const field = (value) => ({
+const SAVED_SOURCE: NonNullable<Parameters<typeof recordInterviewProvenance>[2]> = {
+  platform: 'claude',
+  modelId: 'saved-model',
+  verification: 'self_reported',
+};
+const field = (value: unknown) => ({
   value,
   encrypted: false,
   encryptionAudience: 'self',
@@ -71,7 +80,10 @@ const savedNamedAi = {
     appliedAt: 1,
   },
 };
-const packet = (responderContext, answer = 'Agree') => ({
+const packet = (
+  responderContext: InterviewPrefillPacket['responderContext'],
+  answer = 'Agree',
+): InterviewPrefillPacket => ({
   version: 1,
   sessionSlug: 'edge',
   questionSetHash: 'a'.repeat(64),
@@ -109,7 +121,10 @@ const mockCaches = () => {
   jest.spyOn(cacheScripts, 'readCache').mockImplementation(async (ns) => (ns === 'questionsCache' ? cache() : {}));
   jest.spyOn(cacheScripts, 'peekCacheSync').mockImplementation((ns) => (ns === 'questionsCache' ? cache() : null));
 };
-const { cryptoUtils } = require('../../utilities/crypto/cryptography.js');
+const {
+  cryptoUtils: actualCryptoUtils,
+}: typeof import('../../utilities/crypto/cryptography.js') = require('../../utilities/crypto/cryptography.js');
+const cryptoUtils = cryptoFixture(actualCryptoUtils);
 const mockSubmit = () => {
   jest.spyOn(cryptoUtils, 'getProviderKind').mockReturnValue('browser');
   jest.spyOn(cryptoUtils, 'hashIdentifier').mockImplementation((value) => `hashed:${String(value)}`);
@@ -126,12 +141,12 @@ afterEach(() => {
 });
 
 const mountPileEngine = async () => {
-  let engine = null;
+  let engine: SurveyQuestionsRuntimeEngine | null = null;
   const strategy = createPileViewRuntimeStrategy();
   const renderPile = strategy.render;
   strategy.render = (current) => {
     engine = current;
-    return renderPile(current);
+    return presentFixture(renderPile)(current);
   };
   const view = renderSurveyPileViewMode({
     minifiedMode: 'pile',
@@ -157,9 +172,10 @@ const mountPileEngine = async () => {
   return Object.assign(() => engine, { view });
 };
 
-const renderModal = async (getEngine, prefillPacket) => {
+type EngineGetter = Awaited<ReturnType<typeof mountPileEngine>>;
+const renderModal = async (getEngine: EngineGetter, prefillPacket: InterviewPrefillPacket) => {
   await act(async () =>
-    getEngine().setState({
+    presentFixture(getEngine()).setState({
       showVoiceModeModal: true,
       sessionVoiceMode: 'interview',
       interviewPrefillPacket: prefillPacket,
@@ -169,7 +185,7 @@ const renderModal = async (getEngine, prefillPacket) => {
 
 const consentControls = () => {
   fireEvent.click(screen.getByText('AI submission info'));
-  const ai = screen.queryByLabelText(/Include platform\/model provenance/i);
+  const ai = screen.queryByLabelText<HTMLInputElement>(/Include platform\/model provenance/i);
   return {
     nameShown: screen.queryByText(/as the responder name/) !== null,
     aiShown: !!ai,
@@ -177,24 +193,24 @@ const consentControls = () => {
   };
 };
 // The person changes the q1 draft before its saved answer loads, so the draft stays in review.
-const editDraftBeforeSavedAnswerLoads = async (getEngine, answer) => {
+const editDraftBeforeSavedAnswerLoads = async (getEngine: EngineGetter, answer: string) => {
   await screen.findByTestId(E2E_TESTIDS.SESSION_INTERVIEW_REVIEW);
   await settle();
   const card = screen
     .getAllByTestId(E2E_TESTIDS.SESSION_INTERVIEW_DRAFT)
     .find((element) => element.dataset.ceQuestionId === 'q1');
-  fireEvent.click(within(card).getByRole('radio', { name: answer }));
+  fireEvent.click(within(presentFixture(card)).getByRole('radio', { name: answer }));
   savedLoaded = true;
   releaseOwnRead();
   // Without an own-answer listing, the pile finds the saved answer when its response cache refreshes.
   await act(async () => getEngine.view.rerenderSurveyQuestions({ questionResponsesNonce: 3 }));
   await settle();
 };
-const submitAndCapture = async (submitResponses) => {
+const submitAndCapture = async (submitResponses: ReturnType<typeof mockSubmit>) => {
   fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_APPLY));
   await waitFor(() => expect(submitResponses).toHaveBeenCalled(), { timeout: 8000 });
   await settle();
-  return submitResponses.mock.calls[0][2][0];
+  return cacheFixtureArray(submitResponses.mock.calls[0][2])[0];
 };
 
 // An interview writes no name into answers, so one an earlier answer carried is withdrawn when it is replaced,
@@ -218,9 +234,9 @@ it.each([
     const controls = consentControls();
     const uploaded = await submitAndCapture(submitResponses);
     expect(controls.nameShown).toBe(false);
-    expect(uploaded.answer.value).toBe('Disagree');
+    expect(readCacheFixture(uploaded, ['answer', 'value'])).toBe('Disagree');
     expect(uploaded).not.toHaveProperty('responderName');
-    expect(uploaded.interviewProvenance).toMatchObject({
+    expect(readCacheFixture(uploaded, ['interviewProvenance'])).toMatchObject({
       source: { modelId: 'new-model' },
       promptVersion: 'ce-interview-brief-v5',
       questionSetHash: 'a'.repeat(64),
@@ -229,7 +245,7 @@ it.each([
   40000,
 );
 
-const mockOwnAnswerListing = (available) => {
+const mockOwnAnswerListing = (available: boolean) => {
   if (!available) {
     jest.spyOn(savedAnswersLoader, 'loadSessionInterviewSavedAnswers').mockResolvedValue(null);
     return;
@@ -241,7 +257,7 @@ const mockOwnAnswerListing = (available) => {
   });
 };
 // Opens review on a q1 draft the person changed to `answer` before q1's saved answer loaded.
-const openReplacementDraft = async (getEngine, answer) => {
+const openReplacementDraft = async (getEngine: EngineGetter, answer: string) => {
   await renderModal(getEngine, packet({}));
   await editDraftBeforeSavedAnswerLoads(getEngine, answer);
   consentControls();
@@ -275,26 +291,26 @@ it.each([
     if (!reload) {
       // Reopened on the same page, the interview leaves out the draft for the answered question,
       // so the withdrawal goes up with the next pile Submit, alongside the saved answer.
-      await act(async () => getEngine().closeSessionVoiceModeModal());
+      await act(async () => presentFixture(getEngine()).closeSessionVoiceModeModal());
       await settle(300);
       await renderModal(getEngine, packet({}, 'Unsure'));
       expect(await screen.findByTestId(E2E_TESTIDS.SESSION_INTERVIEW_MAPPING_NOTICE)).toHaveTextContent(
         'You’ve already answered the question this draft covers.',
       );
       expect(screen.queryByTestId(E2E_TESTIDS.SESSION_INTERVIEW_REVIEW)).not.toBeInTheDocument();
-      await act(async () => getEngine().closeSessionVoiceModeModal());
+      await act(async () => presentFixture(getEngine()).closeSessionVoiceModeModal());
       await settle(300);
       await act(async () => {
-        await getEngine().handlePileSubmitClick();
+        await presentFixture(getEngine()).handlePileSubmitClick();
       });
       await waitFor(() => expect(submitResponses).toHaveBeenCalledTimes(2));
       await settle();
       // The undone draft takes its own attribution with it; the saved answer keeps the saved one.
-      const row = submitResponses.mock.calls[1][2][0];
-      expect(row.answer.value).toBe('Agree');
+      const row = readCacheFixture(submitResponses, ['mock', 'calls', 1, 2, 0]);
+      expect(readCacheFixture(row, ['answer', 'value'])).toBe('Agree');
       expect(row).not.toHaveProperty('responderName');
       if (choice === 'name') {
-        expect(row.interviewProvenance).toMatchObject({ source: { modelId: 'saved-model' } });
+        expect(readCacheFixture(row, ['interviewProvenance'])).toMatchObject({ source: { modelId: 'saved-model' } });
       } else {
         expect(row).not.toHaveProperty('interviewProvenance');
       }
@@ -311,11 +327,11 @@ it.each([
     fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_APPLY));
     await waitFor(() => expect(submitResponses).toHaveBeenCalledTimes(2));
     await settle();
-    const uploaded = submitResponses.mock.calls[1][2][0];
-    expect(uploaded.answer.value).toBe('Unsure');
+    const uploaded = readCacheFixture(submitResponses, ['mock', 'calls', 1, 2, 0]);
+    expect(readCacheFixture(uploaded, ['answer', 'value'])).toBe('Unsure');
     expect(uploaded).not.toHaveProperty('responderName');
     if (choice === 'name') {
-      expect(uploaded.interviewProvenance).toMatchObject({
+      expect(readCacheFixture(uploaded, ['interviewProvenance'])).toMatchObject({
         source: { modelId: 'new-model' },
         promptVersion: 'ce-interview-brief-v5',
         questionSetHash: 'a'.repeat(64),
@@ -343,11 +359,11 @@ it.each(['name', 'AI attribution'])(
     fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_APPLY));
     await waitFor(() => expect(submitResponses).toHaveBeenCalledTimes(2));
     await settle();
-    const uploaded = submitResponses.mock.calls[1][2][0];
-    expect(uploaded.answer.value).toBe('Disagree');
+    const uploaded = readCacheFixture(submitResponses, ['mock', 'calls', 1, 2, 0]);
+    expect(readCacheFixture(uploaded, ['answer', 'value'])).toBe('Disagree');
     expect(uploaded).not.toHaveProperty('responderName');
     if (choice === 'name') {
-      expect(uploaded.interviewProvenance).toMatchObject({ source: { modelId: 'new-model' } });
+      expect(readCacheFixture(uploaded, ['interviewProvenance'])).toMatchObject({ source: { modelId: 'new-model' } });
     } else {
       expect(uploaded).not.toHaveProperty('interviewProvenance');
     }
@@ -362,10 +378,10 @@ it.each([false, true])(
     mockOwnAnswerListing(available);
     const submitResponses = mockSubmit();
     const getEngine = await mountPileEngine();
-    let recorded;
+    let recorded: ReturnType<typeof recordInterviewProvenance> | undefined;
     await act(async () => {
       recorded = recordInterviewProvenance(
-        getEngine(),
+        presentFixture(getEngine()),
         [{ questionId: 'q1', answer: 'Agree' }],
         SAVED_SOURCE,
         packet({}),
