@@ -1,0 +1,129 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import {
+  checkCatalogue,
+  compareWithBaseline,
+  directoryOf,
+  pluralKey,
+  scanSource,
+  syncCatalogue,
+} from './check-client-i18n.mjs';
+
+const scan = (source) => scanSource(source, 'Example.tsx');
+const texts = (source) => scan(source).hardCoded.map((entry) => `${entry.kind}: ${entry.text}`);
+
+test('markup text, text attributes and sentence-like literals count as hard-coded', () => {
+  assert.deepEqual(
+    texts(`
+      const status = 'Saving your answers now';
+      const row = { label: 'Save', id: 'save-row' };
+      export const View = ({ open }) => (
+        <section className="panel wide" aria-label="Answers" data-testid="Answers panel">
+          <h2>Your answers</h2>
+          <input placeholder="Type here" />
+          {open ? 'Hide' : null}
+        </section>
+      );
+    `),
+    [
+      'literal: Saving your answers now',
+      'literal: Save',
+      'attribute: Answers',
+      'markup: Your answers',
+      'attribute: Type here',
+      'markup: Hide',
+    ],
+  );
+});
+
+test('translated text, logs and text compared against are not hard-coded', () => {
+  const result = scan(`
+    import { tr, trPlural } from './translate';
+    console.warn('Could not save the answers');
+    if (error.message.includes('User rejected the request')) retry();
+    if (mode === 'Read only') lock();
+    export const View = ({ count }) => (
+      <p title={tr('Saved answers')}>{trPlural(count, '{count} answer', '{count} answers', { count })}</p>
+    );
+  `);
+  assert.deepEqual(result.hardCoded, []);
+  assert.deepEqual([...result.messages].sort(), ['Saved answers', pluralKey('{count} answer', '{count} answers')]);
+});
+
+test('what fills a translated sentence is still checked', () => {
+  assert.deepEqual(texts(`const line = tr('Status: {status}', { status: 'Not saved yet' });`), [
+    'literal: Not saved yet',
+  ]);
+});
+
+test('ignore marks need a reason and cover a line or a file', () => {
+  const lineMarked = scan(`
+    // i18n-ignore: prompt for the model
+    const prompt = 'Summarise the answers below';
+    const other = 'Shown to a person';
+  `);
+  assert.deepEqual(lineMarked.ignored, [{ line: 3, reason: 'prompt for the model', text: 'Summarise the answers below' }]);
+  assert.equal(lineMarked.hardCoded.length, 1);
+
+  const fileMarked = scan(`// i18n-ignore-file: demo data\nconst a = 'Shown to a person';`);
+  assert.equal(fileMarked.fileIgnore, 'demo data');
+  assert.deepEqual(fileMarked.hardCoded, []);
+
+  assert.equal(scan(`// i18n-ignore:\nconst a = 'Shown to a person';`).hardCoded.length, 1);
+});
+
+test('directories group by feature folder', () => {
+  assert.equal(directoryOf('components/About/AboutPage.tsx'), 'components/About');
+  assert.equal(directoryOf('components/App.tsx'), 'components');
+  assert.equal(directoryOf('utilities/ui/links.ts'), 'utilities/ui');
+  assert.equal(directoryOf('wallet/session/key.ts'), 'wallet');
+  assert.equal(directoryOf('index.tsx'), '(root)');
+});
+
+test('the ratchet fails on growth, in a new directory too, and reports a stale baseline', () => {
+  const baseline = { 'components/About': 3, 'components/Footer': 0 };
+  assert.deepEqual(compareWithBaseline({ 'components/About': 3 }, baseline), { failures: [], improved: [] });
+  assert.equal(compareWithBaseline({ 'components/About': 4 }, baseline).failures.length, 1);
+  assert.equal(compareWithBaseline({ 'components/About': 3, 'components/New': 1 }, baseline).failures.length, 1);
+  assert.deepEqual(compareWithBaseline({ 'components/About': 1 }, baseline).improved, ['components/About: 3 -> 1']);
+});
+
+test('a language file must hold exactly the source sentences, translated, with the same placeholders', () => {
+  const plural = pluralKey('{count} answer', '{count} answers');
+  const messages = new Set(['Save', 'Hello {name}', 'Read the <link>guide</link>', plural]);
+  const complete = {
+    Save: 'Guardar',
+    'Hello {name}': 'Hola {name}',
+    'Read the <link>guide</link>': 'Lee la <link>guía</link>',
+    [plural]: { one: 'una respuesta', other: '{count} respuestas' },
+  };
+  assert.deepEqual(checkCatalogue('es', complete, messages), []);
+
+  const failures = checkCatalogue(
+    'es',
+    {
+      Save: '',
+      'Hello {name}': 'Hola {nombre}',
+      [plural]: { other: '{total} respuestas' },
+      Stale: 'Viejo',
+    },
+    messages,
+  );
+  assert.deepEqual(failures, [
+    'es: placeholders differ in "Hello {name}"',
+    'es: missing "Read the <link>guide</link>"',
+    'es: not translated "Save"',
+    `es: plural form "other" is wrong in "${plural}"`,
+    'es: "Stale" is not in the source',
+  ]);
+});
+
+test('syncing a language file adds blanks, keeps translations and drops stale entries', () => {
+  const plural = pluralKey('{count} file', '{count} files');
+  assert.deepEqual(syncCatalogue({ Save: 'Guardar', Stale: 'Viejo' }, new Set(['Save', 'Open', plural])), {
+    Open: '',
+    Save: 'Guardar',
+    [plural]: { other: '' },
+  });
+});

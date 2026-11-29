@@ -152,6 +152,11 @@ The tracked checks work together:
   has a zero baseline; saved entries cannot grandfather a cycle.
 - `npm run type-debt:check` runs `scripts/check-type-debt-ratchet.mjs` against
   `scripts/type-debt-baseline.json`.
+- `npm run client-i18n:check` runs `scripts/check-client-i18n.mjs`: per source
+  directory, the count of interface strings that bypass `tr()` may only fall
+  (`scripts/client-i18n-baseline.json`), and every file in `client/src/locales`
+  must hold exactly the sentences the source translates. See
+  [translation.md](translation.md).
 - CI runs baseline monotonicity in `.github/workflows/ci.yml`; baselines may
   shrink or stay flat unless an intentional rollout explicitly allows growth.
 - `npm run verify:public-release-surface` prevents public files from importing

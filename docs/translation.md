@@ -1,0 +1,62 @@
+# Interface Translation
+
+The client's own text (labels, buttons, tooltips, messages) is written in
+English in the source and goes through three small functions in
+`client/src/utilities/i18n/`. There is no library and no English catalogue: the
+English sentence is the message's key.
+
+| Function | Use |
+| --- | --- |
+| `tr('Save changes')` | A sentence. `tr('{count} of {total} answered', { count, total })` fills named placeholders; a missing or misnamed placeholder fails type-check. |
+| `trPlural(count, '{count} answer', '{count} answers', { count })` | A sentence that depends on a number. Other languages use their own plural forms. |
+| `trRich('Read the <link>guide</link> first.', { link: (text) => <a href="/docs">{text}</a> })` | A sentence that holds markup or components. |
+
+Rules:
+
+- Translate whole sentences. Never join translated fragments with `+` or a
+  template: other languages order words differently. Put what varies in a
+  placeholder.
+- Session content, AI output, names, addresses, code, URLs and text sent to a
+  model are not interface text and are not translated.
+- English output must not change when text is moved into `tr()`.
+
+## Languages
+
+Each language is one file, `client/src/locales/<code>.json`, mapping every
+English sentence to its translation. A plural entry's key is
+`"<one form> | <other form>"` and its value holds the language's own forms:
+
+```json
+{
+  "Save changes": "Guardar cambios",
+  "{count} answer | {count} answers": { "one": "{count} respuesta", "other": "{count} respuestas" }
+}
+```
+
+The file is fetched only when its language is chosen, before the app's modules
+run, so `tr()` works anywhere, module scope included. A sentence a file lacks is
+shown in English. The language comes from a link's `lang=` tag for that visit,
+else the choice stored in the browser (`ce:language`), else English; changing it
+reloads the page.
+
+To add a language: add its file, register it in
+`client/src/utilities/i18n/language.ts`, then run
+`node scripts/check-client-i18n.mjs --sync-catalogues` to fill it with blank
+entries and translate them.
+
+## The Check
+
+`npm run client-i18n:check` (part of `npm run test:wiring`) fails when:
+
+- a source directory holds more hard-coded interface strings than
+  `scripts/client-i18n-baseline.json` allows. The count may only fall; lower it
+  with `node scripts/check-client-i18n.mjs --update`. CI's baseline
+  monotonicity gate rejects a raised count.
+- a language file is missing a sentence, holds one the source no longer has,
+  leaves one blank, or changes its `{placeholders}` or `<tags>`.
+
+`node scripts/check-client-i18n.mjs --list <directory>` prints what is left.
+The detector is a heuristic over markup text, text attributes and sentence-like
+literals. Text it flags that no person reads as interface text is marked with a
+reason, `// i18n-ignore: <reason>` on or above the line, or
+`// i18n-ignore-file: <reason>` for a file; `--list-ignored` prints every mark.

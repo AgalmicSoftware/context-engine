@@ -14,6 +14,7 @@ const COVERAGE_EXCLUSIONS_BASELINE = 'scripts/client-coverage-exclusions.json';
 const TEST_TYPE_DIAGNOSTICS_BASELINE = 'scripts/client-test-type-diagnostics-baseline.json';
 const TEST_TYPE_CONTRACT_BASELINE = 'scripts/client-test-type-contract.json';
 const CLIENT_BUNDLE_BUDGET_BASELINE = 'scripts/client-bundle-budget.json';
+const CLIENT_I18N_BASELINE = 'scripts/client-i18n-baseline.json';
 const COVERAGE_METRICS = ['statements', 'branches', 'functions', 'lines'];
 
 function usage() {
@@ -29,6 +30,8 @@ Fails if baseline files grow relative to a base ref:
   - Client bundle caps and warning coverage must not loosen, and exception,
     vendor, entry, or duplicate-asset allowlists must not grow. An existing
     exception's own cap may be raised, stated in the budget file and docs.
+  - ${CLIENT_I18N_BASELINE} must not raise any directory's count of
+    hard-coded interface strings.
 
 Options:
   --base <ref>        Base git ref to compare against. Defaults to
@@ -42,8 +45,8 @@ Approval gate:
   Boundary or type-debt growth requires the ${BASELINE_GROWTH_APPROVAL_LABEL}
   label applied by a maintainer plus a distinct approving CODEOWNER review.
   CI verifies that GitHub metadata before passing --approval approved. Direct
-  pushes, coverage contract regressions, and bundle-budget
-  regressions cannot use this exception.
+  pushes, coverage contract regressions, bundle-budget regressions, and
+  hard-coded interface text growth cannot use this exception.
 `;
 }
 
@@ -331,6 +334,7 @@ export function collectBaselineMonotonicityFindings({
       coverageRegressions: [],
       testTypeRegressions: [],
       bundleBudgetRegressions: [],
+      interfaceTextIncreases: [],
     };
   }
   const baseCommit = resolveBaseCommit(resolvedRepoDir, baseRef);
@@ -345,6 +349,7 @@ export function collectBaselineMonotonicityFindings({
       coverageRegressions: [],
       testTypeRegressions: [],
       bundleBudgetRegressions: [],
+      interfaceTextIncreases: [],
     };
   }
 
@@ -364,6 +369,7 @@ export function collectBaselineMonotonicityFindings({
       coverageRegressions: [],
       testTypeRegressions: [],
       bundleBudgetRegressions: [],
+      interfaceTextIncreases: [],
     };
   }
 
@@ -375,6 +381,7 @@ export function collectBaselineMonotonicityFindings({
     TEST_TYPE_DIAGNOSTICS_BASELINE,
     TEST_TYPE_CONTRACT_BASELINE,
     CLIENT_BUNDLE_BUDGET_BASELINE,
+    CLIENT_I18N_BASELINE,
   ];
   const baseOptionalCoverage = {};
   const currentOptionalCoverage = {};
@@ -411,7 +418,21 @@ export function collectBaselineMonotonicityFindings({
       baseOptionalCoverage[CLIENT_BUNDLE_BUDGET_BASELINE],
       currentOptionalCoverage[CLIENT_BUNDLE_BUDGET_BASELINE],
     ),
+    interfaceTextIncreases: interfaceTextIncreases(
+      baseOptionalCoverage[CLIENT_I18N_BASELINE],
+      currentOptionalCoverage[CLIENT_I18N_BASELINE],
+    ),
   };
+}
+
+function interfaceTextIncreases(baseBaseline, currentBaseline) {
+  if (!baseBaseline || !currentBaseline) return [];
+  const baseCounts = baseBaseline.directories || {};
+  return Object.entries(currentBaseline.directories || {}).flatMap(([directory, value]) => {
+    const base = toFiniteCount(baseCounts[directory], directory, CLIENT_I18N_BASELINE);
+    const current = toFiniteCount(value, directory, CLIENT_I18N_BASELINE);
+    return current > base ? [{ directory, base, current }] : [];
+  });
 }
 
 function formatBoundaryGain(violation) {
@@ -464,6 +485,12 @@ function printFindings(result, writeLine) {
       writeLine(`  - ${regression.kind}: ${detail}`);
     });
   }
+  if (result.interfaceTextIncreases.length > 0) {
+    writeLine(`${CLIENT_I18N_BASELINE} raised ${result.interfaceTextIncreases.length} director${result.interfaceTextIncreases.length === 1 ? 'y' : 'ies'}:`);
+    result.interfaceTextIncreases.forEach((increase) => {
+      writeLine(`  - ${increase.directory}: ${increase.base} -> ${increase.current}`);
+    });
+  }
 }
 
 export function hasBaselineGrowth(result) {
@@ -471,7 +498,8 @@ export function hasBaselineGrowth(result) {
     || result.typeDebtIncreases.length > 0
     || result.coverageRegressions.length > 0
     || result.testTypeRegressions.length > 0
-    || result.bundleBudgetRegressions.length > 0;
+    || result.bundleBudgetRegressions.length > 0
+    || result.interfaceTextIncreases.length > 0;
 }
 
 function runCli(argv) {
@@ -515,6 +543,7 @@ function runCli(argv) {
     && result.coverageRegressions.length === 0
     && result.testTypeRegressions.length === 0
     && result.bundleBudgetRegressions.length === 0
+    && result.interfaceTextIncreases.length === 0
   ) {
     console.log(`Baseline growth allowed by verified ${BASELINE_GROWTH_APPROVAL_LABEL} governance.`);
     printFindings(result, (line) => console.log(line));
@@ -530,6 +559,9 @@ function runCli(argv) {
   }
   if (result.bundleBudgetRegressions.length > 0 && approved) {
     console.error('Client bundle-budget regression cannot be approved.');
+  }
+  if (result.interfaceTextIncreases.length > 0 && approved) {
+    console.error('Hard-coded interface text growth cannot be approved.');
   }
   console.error(`Boundary or type-debt growth requires the ${BASELINE_GROWTH_APPROVAL_LABEL} label from a maintainer and an approving CODEOWNER review.`);
   printFindings(result, (line) => console.error(line));
