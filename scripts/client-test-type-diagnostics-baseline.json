@@ -55,14 +55,6 @@
       "count": 1
     },
     {
-      "signature": "src/components/HooksHOC/withWagmiBridge.test.tsx|TS2353|Object literal may only specify known properties, and 'wagmiAddress' does not exist in type 'Omit<TypedProbeOwnProps & WagmiInjectedProps, WagmiManagedPropKeys> & WagmiBridgeRuntimeProps'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/HooksHOC/withWagmiBridge.test.tsx|TS2578|Unused '@ts-expect-error' directive.",
-      "count": 1
-    },
-    {
       "signature": "src/components/MainSite/routeSessionResolution.test.ts|TS2554|Expected 0 arguments, but got 1.",
       "count": 2
     },
@@ -279,10 +271,6 @@
       "count": 2
     },
     {
-      "signature": "src/components/Sessions/hooks/useSessionWizardNormalModeSectionVisibility.test.ts|TS2571|Object is of type 'unknown'.",
-      "count": 1
-    },
-    {
       "signature": "src/components/Sessions/hooks/useSessionWizardPendingSbtController.test.ts|TS2322|Type 'unknown' is not assignable to type 'T'.",
       "count": 1
     },
@@ -327,24 +315,8 @@
       "count": 1
     },
     {
-      "signature": "src/components/Sessions/SessionWizard.sponsoredBundleDom.testUtils.ts|TS2339|Property 'checked' does not exist on type 'HTMLElement'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/Sessions/SessionWizard.sponsoredBundleDom.testUtils.ts|TS2339|Property 'disabled' does not exist on type 'HTMLElement'.",
-      "count": 2
-    },
-    {
       "signature": "src/components/Sessions/SessionWizard.sponsoredBundleDom.testUtils.ts|TS2531|Object is possibly 'null'.",
       "count": 2
-    },
-    {
-      "signature": "src/components/Sessions/SessionWizard.sponsoredBundleDom.testUtils.ts|TS7006|Parameter 'input' implicitly has an 'any' type.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/Sessions/SessionWizard.sponsoredBundleDom.testUtils.ts|TS7006|Parameter 'label' implicitly has an 'any' type.",
-      "count": 1
     },
     {
       "signature": "src/components/Sessions/SessionWizard.sponsoredBundleDom.testUtils.ts|TS7006|Parameter 'labelText' implicitly has an 'any' type.",
@@ -356,7 +328,7 @@
     },
     {
       "signature": "src/components/Sessions/SessionWizard.sponsoredBundleDom.testUtils.ts|TS7006|Parameter 'value' implicitly has an 'any' type.",
-      "count": 2
+      "count": 1
     },
     {
       "signature": "src/components/Sessions/SessionWizard.sponsoredBundleFixtures.testUtils.ts|TS2339|Property 'meta' does not exist on type '{}'.",
@@ -375,19 +347,11 @@
       "count": 1
     },
     {
-      "signature": "src/components/Sessions/SessionWizard.workerPanel.testUtils.tsx|TS2339|Property 'disabled' does not exist on type 'HTMLElement'.",
-      "count": 4
-    },
-    {
       "signature": "src/components/Sessions/SessionWizard.workerPanel.testUtils.tsx|TS2339|Property 'mockResolvedValue' does not exist on type '() => Promise<number>'.",
       "count": 1
     },
     {
       "signature": "src/components/Sessions/SessionWizard.workerPanel.testUtils.tsx|TS2339|Property 'payload' does not exist on type 'Action<any>'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/Sessions/SessionWizard.workerPanel.testUtils.tsx|TS2345|Argument of type 'HTMLElement | undefined' is not assignable to parameter of type 'Element | Node | Window | Document'.",
       "count": 1
     },
     {
@@ -411,10 +375,6 @@
       "count": 1
     },
     {
-      "signature": "src/components/Sessions/SessionWizard.workerPanel.testUtils.tsx|TS7006|Parameter 'label' implicitly has an 'any' type.",
-      "count": 1
-    },
-    {
       "signature": "src/components/Sessions/SessionWizard.workerPanel.testUtils.tsx|TS7006|Parameter 'props' implicitly has an 'any' type.",
       "count": 2
     },
@@ -425,10 +385,6 @@
     {
       "signature": "src/components/Sessions/SessionWizard.workerPanel.testUtils.tsx|TS7006|Parameter 'selectorId' implicitly has an 'any' type.",
       "count": 2
-    },
-    {
-      "signature": "src/components/Sessions/SessionWizard.workerPanel.testUtils.tsx|TS7006|Parameter 'testId' implicitly has an 'any' type.",
-      "count": 1
     },
     {
       "signature": "src/components/Sessions/SessionWizard.workerPanel.testUtils.tsx|TS7019|Rest parameter 'args' implicitly has an 'any[]' type.",
@@ -503,22 +459,6 @@
       "count": 8
     },
     {
-      "signature": "src/components/Sessions/SessionWizardPublishSection.test.tsx|TS2322|Type '{ publishActionDisplayState: any; publishExecutionPlan: { shouldAutoDeployWorker: boolean; shouldDeployPendingSbts: boolean; shouldRegisterSession: boolean; shouldUploadMetadata: boolean; stepNumbers: {}; steps: never[]; }; publishMetadataDisplayState: { ...; }; publishProgressDisplayState: { ...; }; publishReadines...' is not assignable to type 'SessionWizardPublishUiPlan'.",
-      "count": 2
-    },
-    {
-      "signature": "src/components/Sessions/SessionWizardShell.test.tsx|TS2345|Argument of type 'string' is not assignable to parameter of type 'AsymmetricMatcher_2 | { targetType: string | AsymmetricMatcher_2; gateId: string | AsymmetricMatcher_2; }'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/Sessions/SessionWizardShell.test.tsx|TS2739|Type '{ activePublishProgressStepLabel: string; publishProgressPercent: number; publishProgressPercentRounded: number; publishProgressSteps: never[]; showPublishProgress: false; }' is missing the following properties from type 'SessionWizardPublishProgressDisplayState': publishProgressAriaValueText, publishProgressEyebrow, publishStep",
-      "count": 1
-    },
-    {
-      "signature": "src/components/Sessions/SessionWizardShell.test.tsx|TS2739|Type '{ key: \"worker\"; title: string; }' is missing the following properties from type 'NormalModeCard': summary, tone, stepNumber",
-      "count": 1
-    },
-    {
       "signature": "src/components/Sessions/sessionWizardWorkerDeployLitRuntime.test.ts|TS2554|Expected 0 arguments, but got 1.",
       "count": 2
     },
@@ -537,10 +477,6 @@
     {
       "signature": "src/components/Sessions/WorkerConnectionSection.test.tsx|TS2554|Expected 0 arguments, but got 4.",
       "count": 1
-    },
-    {
-      "signature": "src/components/Sessions/WorkerDeploySection.test.tsx|TS2353|Object literal may only specify known properties, and 'accountId' does not exist in type 'DeployForm'.",
-      "count": 3
     },
     {
       "signature": "src/components/Shared/AudioInput/AudioInput.test.tsx|TS2322|Type '(handler: TimerHandler) => number' is not assignable to type '((handler: TimerHandler, timeout?: number | undefined, ...arguments: any[]) => number) & { (handler: TimerHandler, timeout?: number | undefined, ...arguments: any[]): number; <TArgs extends any[]>(callback: (...args: TArgs) => void, delay?: number | undefined, ...args: TArgs): Timeout; (callback: (_: void) => void, ...'.",
@@ -565,14 +501,6 @@
     {
       "signature": "src/components/Sponsor/SponsorPage.render.test.tsx|TS2571|Object is of type 'unknown'.",
       "count": 3
-    },
-    {
-      "signature": "src/components/SurveyTool/CreateQuestionsAndSurveys.authoringUi.test.ts|TS18046|'node' is of type 'unknown'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/CreateQuestionsAndSurveys.authoringUi.test.ts|TS2322|Type 'Mock<() => { gateMap: { gate_1: { id: string; }; }; gateOptions: { id: string; label: string; badgeLabel: string; color: string; }[]; defaultGateId: string; }>' is not assignable to type '(cfgIn?: unknown, { isStandaloneQuestion }?: CreateSurveyGateOptionsArgs) => CreateSurveyGateOptionsResult'.",
-      "count": 1
     },
     {
       "signature": "src/components/SurveyTool/CreateQuestionsAndSurveys.cache.test.ts|TS2339|Property 'flushNow' does not exist on type 'CacheUpdateCoalescerLike'.",
@@ -668,18 +596,10 @@
     },
     {
       "signature": "src/components/SurveyTool/QuestionFilter.aiRanking.test.ts|TS2345|Argument of type '{ providers: {}; }' is not assignable to parameter of type 'NormalizedAiSettings'.",
-      "count": 15
+      "count": 14
     },
     {
       "signature": "src/components/SurveyTool/QuestionsDashboard.test.tsx|TS2345|Argument of type '(namespace?: string, slug?: string) => any' is not assignable to parameter of type '(namespace: unknown, slug?: unknown, options?: CachePeekOptions | undefined) => unknown'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/SessionListeningPanel.test.tsx|TS2345|Argument of type '{ surveyTitle: string; statements: { id: string; type: string; prompt: string; tags: never[]; }[]; raw: { questions: never[]; }; }' is not assignable to parameter of type 'never'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/SessionListeningPanel.test.tsx|TS2554|Expected 0 arguments, but got 1.",
       "count": 1
     },
     {
@@ -891,10 +811,6 @@
       "count": 5
     },
     {
-      "signature": "src/components/SurveyTool/SurveyQuestionsFullQuestionResponseInput.test.tsx|TS2339|Property 'event' does not exist on type 'SurveyQuestionsFullQuestionResponseInputActionDescriptor'.",
-      "count": 1
-    },
-    {
       "signature": "src/components/SurveyTool/surveyQuestionsLockedGateRuntime.test.tsx|TS2554|Expected 0 arguments, but got 1.",
       "count": 2
     },
@@ -905,10 +821,6 @@
     {
       "signature": "src/components/SurveyTool/surveyQuestionsProgressRuntime.test.ts|TS2554|Expected 0 arguments, but got 2.",
       "count": 2
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsProgressRuntime.test.ts|TS2554|Expected 0 arguments, but got 3.",
-      "count": 1
     },
     {
       "signature": "src/components/SurveyTool/surveyQuestionsQuestionDisplayRuntime.test.tsx|TS2554|Expected 0 arguments, but got 1.",
@@ -1183,18 +1095,6 @@
       "count": 2
     },
     {
-      "signature": "src/components/SurveyTool/SurveyResults.summaryLinks.test.tsx|TS18046|'ReactActual' is of type 'unknown'.",
-      "count": 2
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyResults.summaryLinks.test.tsx|TS2322|Type '\"warning\"' is not assignable to type '\"info\" | \"success\"'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyResults.summaryLinks.test.tsx|TS2352|Conversion of type 'null' to type 'HTMLAnchorElement' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.",
-      "count": 1
-    },
-    {
       "signature": "src/components/SurveyTool/SurveyResults.surveyModeHydration.test.tsx|TS18046|'ReactActual' is of type 'unknown'.",
       "count": 1
     },
@@ -1383,10 +1283,6 @@
       "count": 1
     },
     {
-      "signature": "src/components/SurveyTool/surveyResultsSurveyQuestionBookmarkWriteController.test.ts|TS2554|Expected 0 arguments, but got 3.",
-      "count": 1
-    },
-    {
       "signature": "src/components/SurveyTool/SurveySelector.questionCounts.test.tsx|TS2345|Argument of type '(namespace?: string, slug?: string) => Promise<{ 84532?: undefined; } | { '84532': { questions: { q1: { id: string; prompt: string; }; q2?: undefined; }; }; } | { '84532': { questions: { q1: { id: string; prompt: string; }; q2: { ...; }; }; }; }>' is not assignable to parameter of type '(namespace: unknown, slug?: unknown) => Promise<unknown>'.",
       "count": 1
     },
@@ -1572,7 +1468,7 @@
     },
     {
       "signature": "src/components/UserPage/userPageHelpers.analysisCache.test.ts|TS2554|Expected 0 arguments, but got 3.",
-      "count": 3
+      "count": 1
     },
     {
       "signature": "src/components/UserPage/userPageHelpers.analysisSessions.test.ts|TS2554|Expected 0 arguments, but got 1.",
@@ -1639,130 +1535,6 @@
       "count": 2
     },
     {
-      "signature": "src/setupTests.ts|TS18046|'React' is of type 'unknown'.",
-      "count": 1
-    },
-    {
-      "signature": "src/setupTests.ts|TS18046|'testUtils' is of type 'unknown'.",
-      "count": 1
-    },
-    {
-      "signature": "src/setupTests.ts|TS2322|Type '{ data: any; depth: number; parent: null; children: null; value: number; x: number; y: number; r: number; descendants(): any[]; sum(valueAccessor: any): ...; sort(compare: any): ...; }[] | null' is not assignable to type 'null'.",
-      "count": 1
-    },
-    {
-      "signature": "src/setupTests.ts|TS2322|Type 'typeof TextDecoder' is not assignable to type '{ new (label?: string | undefined, options?: TextDecoderOptions | undefined): TextDecoder; prototype: TextDecoder; }'.",
-      "count": 1
-    },
-    {
-      "signature": "src/setupTests.ts|TS2339|Property 'descendants' does not exist on type 'never'.",
-      "count": 1
-    },
-    {
-      "signature": "src/setupTests.ts|TS2339|Property 'domain' does not exist on type 'Mock<any, any[]>'.",
-      "count": 1
-    },
-    {
-      "signature": "src/setupTests.ts|TS2339|Property 'forEach' does not exist on type 'never'.",
-      "count": 1
-    },
-    {
-      "signature": "src/setupTests.ts|TS2339|Property 'length' does not exist on type 'never'.",
-      "count": 1
-    },
-    {
-      "signature": "src/setupTests.ts|TS2339|Property 'range' does not exist on type 'Mock<any, any[]>'.",
-      "count": 1
-    },
-    {
-      "signature": "src/setupTests.ts|TS2339|Property 'sort' does not exist on type 'never'.",
-      "count": 1
-    },
-    {
-      "signature": "src/setupTests.ts|TS2339|Property 'sum' does not exist on type 'never'.",
-      "count": 1
-    },
-    {
-      "signature": "src/setupTests.ts|TS2339|Property 'ticks' does not exist on type 'Mock<any, any[]>'.",
-      "count": 1
-    },
-    {
-      "signature": "src/setupTests.ts|TS2339|Property 'value' does not exist on type 'never'.",
-      "count": 1
-    },
-    {
-      "signature": "src/setupTests.ts|TS2345|Argument of type '{ data: any; depth: number; parent: null; children: null; value: number; x: number; y: number; r: number; descendants(): any[]; sum(valueAccessor: any): ...; sort(compare: any): ...; }' is not assignable to parameter of type 'null | undefined'.",
-      "count": 1
-    },
-    {
-      "signature": "src/setupTests.ts|TS2698|Spread types may only be created from object types.",
-      "count": 1
-    },
-    {
-      "signature": "src/setupTests.ts|TS2739|Type 'never[]' is missing the following properties from type 'ImageData': colorSpace, data, height, width",
-      "count": 1
-    },
-    {
-      "signature": "src/setupTests.ts|TS2740|Type '{ width: number; }' is missing the following properties from type 'TextMetrics': actualBoundingBoxAscent, actualBoundingBoxDescent, actualBoundingBoxLeft, actualBoundingBoxRight, and 7 more.",
-      "count": 1
-    },
-    {
-      "signature": "src/setupTests.ts|TS2740|Type 'never[]' is missing the following properties from type 'Uint8ClampedArray<ArrayBufferLike>': BYTES_PER_ELEMENT, buffer, byteLength, byteOffset, and 3 more.",
-      "count": 1
-    },
-    {
-      "signature": "src/setupTests.ts|TS7006|Parameter 'child' implicitly has an 'any' type.",
-      "count": 3
-    },
-    {
-      "signature": "src/setupTests.ts|TS7006|Parameter 'childrenAccessor' implicitly has an 'any' type.",
-      "count": 2
-    },
-    {
-      "signature": "src/setupTests.ts|TS7006|Parameter 'compare' implicitly has an 'any' type.",
-      "count": 1
-    },
-    {
-      "signature": "src/setupTests.ts|TS7006|Parameter 'data' implicitly has an 'any' type.",
-      "count": 2
-    },
-    {
-      "signature": "src/setupTests.ts|TS7006|Parameter 'index' implicitly has an 'any' type.",
-      "count": 1
-    },
-    {
-      "signature": "src/setupTests.ts|TS7006|Parameter 'next' implicitly has an 'any' type.",
-      "count": 2
-    },
-    {
-      "signature": "src/setupTests.ts|TS7006|Parameter 'node' implicitly has an 'any' type.",
-      "count": 1
-    },
-    {
-      "signature": "src/setupTests.ts|TS7006|Parameter 'radius' implicitly has an 'any' type.",
-      "count": 1
-    },
-    {
-      "signature": "src/setupTests.ts|TS7006|Parameter 'root' implicitly has an 'any' type.",
-      "count": 1
-    },
-    {
-      "signature": "src/setupTests.ts|TS7006|Parameter 'sum' implicitly has an 'any' type.",
-      "count": 1
-    },
-    {
-      "signature": "src/setupTests.ts|TS7006|Parameter 'valueAccessor' implicitly has an 'any' type.",
-      "count": 1
-    },
-    {
-      "signature": "src/setupTests.ts|TS7006|Parameter 'x' implicitly has an 'any' type.",
-      "count": 1
-    },
-    {
-      "signature": "src/setupTests.ts|TS7006|Parameter 'y' implicitly has an 'any' type.",
-      "count": 1
-    },
-    {
       "signature": "src/utilities/ai/aiClientTranscriptionWorkerTransport.test.ts|TS2352|Conversion of type '{ ok: true; json: () => Promise<never>; }' to type 'Response' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.",
       "count": 1
     },
@@ -1783,19 +1555,11 @@
       "count": 1
     },
     {
-      "signature": "src/utilities/query/useSessionRegistryReads.test.tsx|TS2353|Object literal may only specify known properties, and 'queryKey' does not exist in type 'AsymmetricMatcher_2 | readonly unknown[]'.",
-      "count": 1
-    },
-    {
       "signature": "src/utilities/query/useSessionRegistryReads.test.tsx|TS2556|A spread argument must either have a tuple type or be passed to a rest parameter.",
       "count": 1
     },
     {
       "signature": "src/utilities/session/metadataSessionBinding.test.ts|TS2698|Spread types may only be created from object types.",
-      "count": 1
-    },
-    {
-      "signature": "src/utilities/sessionResultsExport/sessionResultsExport.test.ts|TS2353|Object literal may only specify known properties, and 'responder' does not exist in type 'SessionResultsReportQuestion'.",
       "count": 1
     },
     {
@@ -1836,10 +1600,6 @@
     },
     {
       "signature": "src/utilities/ui/imageFetchClient.test.ts|TS2345|Argument of type '{ ok: boolean; blob: () => Promise<Blob>; }' is not assignable to parameter of type 'never'.",
-      "count": 1
-    },
-    {
-      "signature": "src/utilities/ui/jsonFunctions.test.ts|TS2554|Expected 0 arguments, but got 1.",
       "count": 1
     },
     {

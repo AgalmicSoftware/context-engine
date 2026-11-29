@@ -7,8 +7,8 @@ import { deserialize, serialize } from 'v8';
 jest.mock('wagmi/actions', () => ({ disconnect: jest.fn(async () => {}) }));
 
 jest.mock('react-dom/test-utils', () => {
-  const React = jest.requireActual('react');
-  const testUtils = jest.requireActual('react-dom/test-utils');
+  const React = jest.requireActual<typeof import('react')>('react');
+  const testUtils = jest.requireActual<typeof import('react-dom/test-utils')>('react-dom/test-utils');
   return {
     ...testUtils,
     act: React.act || testUtils.act,
@@ -24,7 +24,7 @@ if (!global.TextEncoder) {
 }
 
 if (!global.TextDecoder) {
-  global.TextDecoder = TextDecoder;
+  global.TextDecoder = TextDecoder as typeof global.TextDecoder;
 }
 
 // Browsers, Node and Cloudflare Workers all have structuredClone; jsdom's window does not.
@@ -32,8 +32,15 @@ if (!global.structuredClone) {
   global.structuredClone = <T>(value: T): T => deserialize(serialize(value));
 }
 
+// The canvas fake provides only the drawing surface these component tests use.
+type CanvasContextStub = Omit<Partial<CanvasRenderingContext2D>, 'getImageData' | 'createImageData' | 'measureText'> & {
+  getImageData: () => { data: number[] };
+  createImageData: () => never[];
+  measureText: () => Pick<TextMetrics, 'width'>;
+};
+
 if (typeof HTMLCanvasElement !== 'undefined') {
-  HTMLCanvasElement.prototype.getContext = () => ({
+  const getContext = (): CanvasContextStub => ({
     fillRect: () => {},
     clearRect: () => {},
     getImageData: () => ({ data: [] }),
@@ -59,6 +66,7 @@ if (typeof HTMLCanvasElement !== 'undefined') {
     rect: () => {},
     clip: () => {},
   });
+  Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', { value: getContext });
   HTMLCanvasElement.prototype.toDataURL = () => 'data:image/png;base64,canvas-mock';
 }
 
@@ -95,18 +103,44 @@ jest.mock('./utilities/useWhisper.js', () => ({
   }),
 }));
 
+type HierarchyNodeStub<T> = {
+  data: T;
+  depth: number;
+  parent: HierarchyNodeStub<T> | null;
+  children: HierarchyNodeStub<T>[] | null;
+  value: number;
+  x: number;
+  y: number;
+  r: number;
+  descendants(): HierarchyNodeStub<T>[];
+  sum(valueAccessor?: (data: T) => unknown): HierarchyNodeStub<T>;
+  sort(compare?: (left: HierarchyNodeStub<T>, right: HierarchyNodeStub<T>) => number): HierarchyNodeStub<T>;
+};
+
+type ChainStub = jest.Mock<unknown, unknown[]> & {
+  domain: () => ChainStub;
+  range: () => ChainStub;
+  ticks: () => number[];
+};
+
 jest.mock('d3', () => {
   const chain = () => {
-    const fn = jest.fn();
-    fn.domain = () => fn;
-    fn.range = () => fn;
-    fn.ticks = () => [];
+    const fn: ChainStub = Object.assign(jest.fn<unknown, unknown[]>(), {
+      domain: (): ChainStub => fn,
+      range: (): ChainStub => fn,
+      ticks: () => [],
+    });
     return fn;
   };
 
-  const buildHierarchyNode = (data, childrenAccessor, depth = 0, parent = null) => {
+  const buildHierarchyNode = <T>(
+    data: T,
+    childrenAccessor?: (data: T) => T[] | null | undefined,
+    depth = 0,
+    parent: HierarchyNodeStub<T> | null = null,
+  ): HierarchyNodeStub<T> => {
     const childrenData = childrenAccessor ? childrenAccessor(data) : null;
-    const node = {
+    const node: HierarchyNodeStub<T> = {
       data,
       depth,
       parent,
@@ -145,13 +179,14 @@ jest.mock('d3', () => {
     return node;
   };
 
-  const hierarchy = (data, childrenAccessor) => buildHierarchyNode(data, childrenAccessor);
+  const hierarchy = <T>(data: T, childrenAccessor?: (data: T) => T[] | null | undefined) =>
+    buildHierarchyNode(data, childrenAccessor);
 
   const pack = () => {
     let currentSize = [1, 1];
     let currentPadding = 0;
 
-    const layoutNode = (node, x, y, radius) => {
+    const layoutNode = <T>(node: HierarchyNodeStub<T>, x: number, y: number, radius: number): HierarchyNodeStub<T> => {
       node.x = x;
       node.y = y;
       node.r = radius;
@@ -185,18 +220,18 @@ jest.mock('d3', () => {
       return node;
     };
 
-    const packLayout = (root) => {
+    const packLayout = <T>(root: HierarchyNodeStub<T>) => {
       const rootRadius = Math.max(Math.min(currentSize[0], currentSize[1]) / 2, 1);
       return layoutNode(root, currentSize[0] / 2, currentSize[1] / 2, rootRadius);
     };
 
-    packLayout.size = (next) => {
+    packLayout.size = (next?: number[]) => {
       if (next === undefined) return currentSize;
       currentSize = Array.isArray(next) ? next : currentSize;
       return packLayout;
     };
 
-    packLayout.padding = (next) => {
+    packLayout.padding = (next?: number) => {
       if (next === undefined) return currentPadding;
       currentPadding = Number(next) || 0;
       return packLayout;
