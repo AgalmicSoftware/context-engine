@@ -176,7 +176,8 @@ $card-shadow: var(--ce-card-shadow);
   border: 1px solid $admin-border;
   font-size: 0.8rem;
   line-height: 1.3;
-  white-space: nowrap;
+  // Wraps: unwrapped, a long badge widens the hero past a phone screen and the card cuts off its text.
+  white-space: normal;
 }
 
 .connectionBadgeActive {
