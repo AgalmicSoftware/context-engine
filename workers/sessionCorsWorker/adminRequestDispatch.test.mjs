@@ -2539,3 +2539,33 @@ test('a saved change to the session context or link reading starts the backgroun
   assert.equal((await save({ sessionLinkReading: { links: 99 } }, reader)).status, 400);
   assert.equal(started.length, 2);
 });
+
+test('a refused group action is a failed admin sign-in only when its signer runs neither the session nor the group', async () => {
+  for (const [sessionAdmin, reason, counted] of [
+    [false, 'worker_group_admin_required', ['auth_failures']],
+    [false, 'worker_group_removal_denied', []],
+    [true, 'worker_group_removal_denied', []],
+  ]) {
+    const events = [];
+    const result = await dispatchAdminRequest({
+      request: { json: async () => createSignedBody({ groupId: 'reviewers' }) },
+      env: { GROUP_KV: {} },
+      baseHeaders: {},
+      slug: 'session-a',
+      action: 'groups/remove-member',
+      deps: createAdminDeps({
+        validateAdmin: async () => sessionAdmin,
+        recordAbuseEvent: async (event) => {
+          events.push(event.type);
+          return { ok: true };
+        },
+        dispatchAdminWorkerGroupRequest: async ({ asGroupAdmin }) => {
+          assert.equal(asGroupAdmin, !sessionAdmin);
+          return { body: { error: 'Worker group request failed.', reason }, status: 403 };
+        },
+      }),
+    });
+    assert.equal(result.status, 403);
+    assert.deepEqual(events, counted, `${sessionAdmin ? 'session admin' : 'signer'}: ${reason}`);
+  }
+});

@@ -346,10 +346,12 @@ export const loadCommunityWorkerGroupCount = async ({
       const groupIds = [...summaries.keys()];
       const visibleUserIds = new Set<string>();
       groups.forEach((group) => {
-        const adminAddress = String(group?.adminAddress || '')
-          .trim()
-          .toLowerCase();
-        if (isDisplayableWorkerUserId(adminAddress)) visibleUserIds.add(adminAddress);
+        (group?.adminAddresses || []).forEach((address) => {
+          const adminAddress = String(address || '')
+            .trim()
+            .toLowerCase();
+          if (isDisplayableWorkerUserId(adminAddress)) visibleUserIds.add(adminAddress);
+        });
       });
       // Count only identities already visible to this viewer; aggregate member
       // counts must not become guesses or trigger hidden-list fetches.

@@ -2,6 +2,31 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.9.48] - 2026-11-29
+
+A Worker group can have several admins, each of whom runs that group; this needs a Worker update, and the site shows the new controls only on a Worker that has it. A link can open one section of a session page, the 404 page is readable in every theme, and the Stats Groups dialog lists the groups a lapsed sign-in still holds. The MCP is unchanged.
+
+### Session Worker — needs a Worker update
+
+- **A group can have up to 20 admins.** Each admin runs their group as a session admin would: edit or delete it, add and remove members, set its codes or password, and add or remove admins (`POST /admin/groups/admins/add` and `/admin/groups/admins/remove`). Admins are equals, and a group always keeps at least one. Until now a group's recorded admin was a label: only the session's admins could change a group. Creating groups stays with the session's admins, and with participants where the session lets them make groups.
+- **Groups saved with one admin keep working.** A group saved with a single `adminAddress` reads as a list of one, and that admin can add more; nothing is migrated.
+- **A group admin sees and changes only their own groups.** `groups/list` shows a group admin the groups they run. A group that doesn't exist and one the signer doesn't run are refused alike, with 403 `worker_group_admin_required`. The group's coordinator checks the signer against the saved admins inside the same write, so a removed admin's request already on its way is refused.
+- **Group reads name `adminAddresses`.** Group lists, memberships and the admin group list return an `adminAddresses` list in place of `adminAddress`, so a caller that read the old field must read the list. A page of the older site left open against an updated Worker shows no admin on a group until it is reloaded.
+- **The Worker says it supports this.** Every public config read sets `groupAdmins: true`. On an older Worker a group's recorded admin has no powers. On-chain (SBT) groups keep their one contract admin.
+
+### Site — available when the site deploys
+
+- **Add and remove a group's admins.** Where the session's Worker supports several admins, the group form has an "Admins" row that takes up to 20 addresses in place of the one "Group admin address" field, and the Admin page's group cards have an "Admins" button to add or remove them; the last admin cannot be removed. A group's page lists its admins, and shows them and the session's admins "Manage group", which opens that group's controls. On a Worker without this the site behaves as before, except that a group's recorded admin can't be changed after the group is made: the edit form no longer has the address field. A new session's setup keeps one admin per group.
+- **A link can open a section of a session.** On a session's page, `?open=context` opens Context, `?open=agent` opens Context with the Session Agent dialog, `?open=groups` opens Groups (with `&group=` and a group's id, that group's own page), `?open=report` opens Results on the Report and `?open=atlas` on the atlas. The tag is read once and then leaves the address. Join, interview, voice, `?atlas=` and `#report` links do what they did before.
+- **The 404 page is readable in every theme.** Its card faded to a dark fill under dark text in Minimal and Classic 95, so the title and the link could not be read. The card is now one flat fill, and its text and link meet 4.5:1 in every theme.
+- **The Stats Groups dialog lists held groups.** When a sign-in has lapsed, the Groups tile still counts the groups this account last read; the dialog now lists them, so its total matches the tile's. Their rows show the name and link only, since whether they can still be joined may have changed.
+- **The small-groups help text names what is on screen.** The two "?" texts beside "Hide small groups in summaries" pointed to a size field that shows only once the box is ticked. They now say what the box does: it leaves a group out of group summaries when it has fewer members than a size you set.
+- **Deploy helper.** It deploys the 0.9.47 Worker bundles. A Worker updated from the site gets this release's.
+
+### Documentation
+
+- **Group admins and small groups.** `docs/session-cors-worker.md` describes a group's own admins and the two new routes; `docs/agent-participants.md` says the smallest group size is 2 unless "Hide small groups in summaries" sets another.
+
 ## [0.9.47] - 2026-11-26
 
 On the Stats page, the Groups and Questions dialogs list the sessions in view, and each session opens to its own groups or questions; a session's agree/disagree answers can be seen as a chart. Only the site changes: no Worker update and no MCP change.

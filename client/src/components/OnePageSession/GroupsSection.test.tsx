@@ -107,6 +107,20 @@ describe('OnePageSessionGroupsSection authority routing', () => {
     );
   });
 
+  it('hands a link’s group to the Worker Groups panel', () => {
+    const onRequestedGroupHandled = jest.fn();
+    render(
+      <OnePageSessionGroupsSection
+        {...buildProps(workerConfig())}
+        requestedGroupId="table-3"
+        onRequestedGroupHandled={onRequestedGroupHandled}
+      />,
+    );
+    expect(mockWorkerGroupsPanel).toHaveBeenLastCalledWith(
+      expect.objectContaining({ inlineDetails: true, requestedGroupId: 'table-3', onRequestedGroupHandled }),
+    );
+  });
+
   it('omits duplicate local loading and empty notices when linked groups are configured without hiding the local group panel', () => {
     const config = {
       ...workerConfig(),

@@ -1,7 +1,7 @@
 import {
   isSafeHttpsUrl,
   WORKER_GROUP_REMOVAL_AUTHS,
-  type WorkerGroup,
+  type WorkerGroupCreateInput,
   type WorkerGroupJoinMode,
   type WorkerGroupMemberVisibility,
   type WorkerGroupRemovalAuth,
@@ -185,7 +185,7 @@ export const buildPendingWorkerGroupInput = ({
   defaultTags?: string[];
   draft: PendingWorkerGroupDraft;
   preparedImageUrl?: string;
-}): Omit<WorkerGroup, 'sessionSlug'> => {
+}): WorkerGroupCreateInput & { groupId: string } => {
   const tags = normalizeTags([...defaultTags, ...draft.tags]);
   const memberLimit = Number(draft.memberLimit);
   const imageUrl = toText(preparedImageUrl || draft.imageUrl);

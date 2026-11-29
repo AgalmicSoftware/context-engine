@@ -14,6 +14,7 @@ import {
 	WORKER_GROUP_MEMBER_CEILING_DEFAULT,
 	WORKER_GROUP_MEMBER_CEILING_MAX,
 } from '../../shared/workerGroupJoin.mjs';
+import { WORKER_GROUP_ADMINS_MAX, isWorkerGroupAdmin, readWorkerGroupAdminAddresses } from '../../shared/workerGroupAdmins.mjs';
 
 const trim = (value) => toStr(value).trim();
 const isObj = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -316,6 +317,19 @@ const normalizeEvmAddress = (value, deps = {}) => {
 	return address.toLowerCase();
 };
 
+// A group's admins as given: valid addresses, each once, at most the shared maximum.
+const normalizeGroupAdminAddresses = (value, deps = {}) => {
+	if (!Array.isArray(value)) return { ok: false, reason: 'invalid_group_admin_address' };
+	const admins = [];
+	for (const entry of value) {
+		const address = normalizeEvmAddress(entry, deps);
+		if (!address) return { ok: false, reason: 'invalid_group_admin_address' };
+		if (!admins.some((admin) => admin.toLowerCase() === address.toLowerCase())) admins.push(address);
+	}
+	if (admins.length > WORKER_GROUP_ADMINS_MAX) return { ok: false, reason: 'too_many_group_admins' };
+	return { ok: true, value: admins };
+};
+
 const normalizePrincipalId = (value) => {
 	const id = trim(value);
 	if (!id || id.length > 180) return '';
@@ -435,13 +449,20 @@ const normalizeGroupPatch = ({ input = {}, actorPrincipal, existing = null, deps
 		? normalizeGroupJoinEndsAt(input.joinEndsAt, deps, { allowPast: !!existing })
 		: { ok: true, value: trim(existing?.joinEndsAt) };
 	if (!joinEndsAtResult.ok) return { ok: false, status: 400, reason: 'invalid_group_join_end' };
-	const requestedAdminAddress = Object.prototype.hasOwnProperty.call(input, 'adminAddress')
-		? trim(input.adminAddress)
-		: trim(existing?.adminAddress || actorPrincipal?.address);
-	const adminAddress = requestedAdminAddress ? normalizeEvmAddress(requestedAdminAddress, deps) : '';
-	if (requestedAdminAddress && !adminAddress) {
-		return { ok: false, status: 400, reason: 'invalid_group_admin_address' };
-	}
+	// A saved group keeps its admins. A new one takes those it names, or the one a site from before
+	// groups had several names, or else whoever makes it.
+	const requestedAdmins = Object.prototype.hasOwnProperty.call(input, 'adminAddresses')
+		? input.adminAddresses
+		: existing
+			? readWorkerGroupAdminAddresses(existing)
+			: [trim(input.adminAddress)].filter(Boolean);
+	const adminsResult = normalizeGroupAdminAddresses(
+		!existing && Array.isArray(requestedAdmins) && !requestedAdmins.length
+			? [actorPrincipal?.address].filter(Boolean)
+			: requestedAdmins,
+		deps,
+	);
+	if (!adminsResult.ok) return { ok: false, status: 400, reason: adminsResult.reason };
 	const updatedAt = nowIso(deps);
 	return {
 		ok: true,
@@ -453,7 +474,9 @@ const normalizeGroupPatch = ({ input = {}, actorPrincipal, existing = null, deps
 			documentURLs: documentUrlsResult.value.length ? documentUrlsResult.value : undefined,
 			memberLimit: memberLimitResult.value || undefined,
 			joinEndsAt: joinEndsAtResult.value || undefined,
-			adminAddress: adminAddress || undefined,
+			adminAddresses: adminsResult.value.length ? adminsResult.value : undefined,
+			// Saved as the list from now on.
+			adminAddress: undefined,
 			joinMode,
 			memberVisibility,
 			listed: typeof listed === 'boolean' ? listed : undefined,
@@ -938,24 +961,27 @@ const listMembershipRecordPage = async ({ store, slug, sessionId, groupId, curso
 	};
 };
 
-const redactGroupForMember = (group) => ({
-	groupId: group.groupId,
-	sessionSlug: group.sessionSlug,
-	label: group.label,
-	...(group.description ? { description: group.description } : {}),
-	...(group.imageUrl ? { imageUrl: group.imageUrl } : {}),
-	...(Array.isArray(group.tags) && group.tags.length ? { tags: group.tags } : {}),
-	...(Array.isArray(group.documentURLs) && group.documentURLs.length ? { documentURLs: group.documentURLs } : {}),
-	...(Number.isSafeInteger(group.memberLimit) && group.memberLimit > 0 ? { memberLimit: group.memberLimit } : {}),
-	...(group.joinEndsAt ? { joinEndsAt: group.joinEndsAt } : {}),
-	...(group.adminAddress ? { adminAddress: group.adminAddress } : {}),
-	joinMode: group.joinMode,
-	memberVisibility: group.memberVisibility,
-	listed: resolveWorkerGroupListed(group),
-	removalAuth: normalizeRemovalAuth(group.removalAuth),
-	createdAt: group.createdAt,
-	updatedAt: group.updatedAt,
-});
+const redactGroupForMember = (group) => {
+	const adminAddresses = readWorkerGroupAdminAddresses(group);
+	return {
+		groupId: group.groupId,
+		sessionSlug: group.sessionSlug,
+		label: group.label,
+		...(group.description ? { description: group.description } : {}),
+		...(group.imageUrl ? { imageUrl: group.imageUrl } : {}),
+		...(Array.isArray(group.tags) && group.tags.length ? { tags: group.tags } : {}),
+		...(Array.isArray(group.documentURLs) && group.documentURLs.length ? { documentURLs: group.documentURLs } : {}),
+		...(Number.isSafeInteger(group.memberLimit) && group.memberLimit > 0 ? { memberLimit: group.memberLimit } : {}),
+		...(group.joinEndsAt ? { joinEndsAt: group.joinEndsAt } : {}),
+		...(adminAddresses.length ? { adminAddresses } : {}),
+		joinMode: group.joinMode,
+		memberVisibility: group.memberVisibility,
+		listed: resolveWorkerGroupListed(group),
+		removalAuth: normalizeRemovalAuth(group.removalAuth),
+		createdAt: group.createdAt,
+		updatedAt: group.updatedAt,
+	};
+};
 
 const normalizeWorkerGroupMembershipFailure = (result) => ({
 	...(result && typeof result === 'object' ? result : {}),
@@ -1028,6 +1054,14 @@ export const createWorkerGroup = async ({ env, slug, sessionId, input, actorPrin
 		group,
 	});
 	return { ok: true, store: store.kind, group, created: true };
+};
+
+/** The admins a group's saved record names, in lower case; none when the group isn't there. */
+export const readWorkerGroupRecordAdmins = async ({ env, slug, sessionId, groupId } = {}) => {
+	const store = resolveWorkerGroupStore(env);
+	if (!store) return [];
+	const group = await readGroupRecord({ store, slug, sessionId, groupId });
+	return group && !group.deletedAt ? readWorkerGroupAdminAddresses(group).map((address) => address.toLowerCase()) : [];
 };
 
 export const updateWorkerGroup = async ({ env, slug, sessionId, groupId, input, actorPrincipal, deps = {} } = {}) => {
@@ -1174,6 +1208,7 @@ export const listWorkerGroups = async ({
 	includeMemberCount = false,
 	expectedGroupCount,
 	revealGroupId = '',
+	groupAdmin,
 } = {}) => {
 	const store = resolveWorkerGroupStore(env);
 	if (!store) return { ok: false, status: 501, reason: 'worker_group_store_not_configured' };
@@ -1200,6 +1235,7 @@ export const listWorkerGroups = async ({
 		groupIds: groups.map((group) => group.groupId),
 		principal: admin ? undefined : actorPrincipalResult?.principal,
 		admin,
+		groupAdmin,
 	});
 	if (!catalog.ok) return normalizeWorkerGroupMembershipFailure(catalog);
 	const authorityByGroupId = new Map();
@@ -1226,6 +1262,7 @@ export const listWorkerGroups = async ({
 			listed: authority?.listed === true,
 			memberCount,
 			isMember: authority?.isMember === true,
+			isAdmin: authority?.isAdmin === true,
 			...(admin && isObj(authority?.admin) ? { adminDetails: authority.admin } : {}),
 		});
 	}
@@ -1238,6 +1275,9 @@ export const listWorkerGroups = async ({
 			reason: 'worker_group_projection_unavailable',
 		});
 	}
+	// Someone a group's record names as its admin sees it in their own list, listed
+	// or not, so they can reach it to run it. Their actions are checked as made.
+	const viewer = admin ? '' : actorPrincipalResult?.principal?.address;
 	const visible = [];
 	for (const group of groups) {
 		const authority = authorityByGroupId.get(normalizeWorkerGroupId(group.groupId));
@@ -1252,7 +1292,9 @@ export const listWorkerGroups = async ({
 		// to its members and admins, a listed one to everyone this list serves,
 		// and any group to someone holding its read invite.
 		const revealed = !!revealGroupId && normalizeWorkerGroupId(group.groupId) === revealGroupId;
-		if (!admin && !authority.listed && !authority.isMember && !revealed) continue;
+		if (!admin && !authority.listed && !authority.isMember && !revealed && !isWorkerGroupAdmin(group, viewer)) continue;
+		// A group's own admin lists, as an admin, only the groups they administer.
+		if (groupAdmin && !authority.isAdmin) continue;
 		visible.push({
 			...redactGroupForMember(authoritativeGroup),
 			...(includeMemberCount ? { memberCount: authority.memberCount } : {}),
@@ -1262,7 +1304,7 @@ export const listWorkerGroups = async ({
 	return { ok: true, store: store.kind, groups: visible };
 };
 
-export const listWorkerGroupMembers = async ({ env, slug, sessionId, groupId, cursor, limit } = {}) => {
+export const listWorkerGroupMembers = async ({ env, slug, sessionId, groupId, cursor, limit, groupAdmin } = {}) => {
 	const store = resolveWorkerGroupStore(env);
 	if (!store) return { ok: false, status: 501, reason: 'worker_group_store_not_configured' };
 	const pageRequest = resolveWorkerGroupMemberPageRequest({ cursor, limit });
@@ -1277,15 +1319,19 @@ export const listWorkerGroupMembers = async ({ env, slug, sessionId, groupId, cu
 			slug,
 			sessionId,
 			groupIds: [normalizedGroupId],
+			groupAdmin,
 		});
 		if (!catalog.ok) return normalizeWorkerGroupMembershipFailure(catalog);
-		if (
-			!Array.isArray(catalog.groups) ||
-			catalog.groups.length !== 1 ||
-			normalizeWorkerGroupId(catalog.groups[0]?.groupId) !== normalizedGroupId
-		) {
-			return { ok: false, status: 404, reason: 'worker_group_not_found' };
+		const found = Array.isArray(catalog.groups) &&
+			catalog.groups.length === 1 &&
+			normalizeWorkerGroupId(catalog.groups[0]?.groupId) === normalizedGroupId;
+		// A group's own admin is refused alike whether the group is missing or isn't theirs.
+		if (groupAdmin && !(found && catalog.groups[0].isAdmin === true)) {
+			return { ok: false, status: 403, reason: 'worker_group_admin_required' };
 		}
+		if (!found) return { ok: false, status: 404, reason: 'worker_group_not_found' };
+	} else if (groupAdmin) {
+		return { ok: false, status: 403, reason: 'worker_group_admin_required' };
 	}
 	const group = await readGroupRecord({ store, slug, sessionId, groupId });
 	if (!group || group.deletedAt) return { ok: false, status: 404, reason: 'worker_group_not_found' };
@@ -1627,7 +1673,7 @@ export const reconcileCoordinatedWorkerGroupCapacity = async ({ env, slug, sessi
 		path: '/worker-groups/reconcile-empty',
 	});
 
-export const readCoordinatedWorkerGroupCatalog = async ({ env, slug, sessionId, groupIds, principal, admin = false } = {}) =>
+export const readCoordinatedWorkerGroupCatalog = async ({ env, slug, sessionId, groupIds, principal, admin = false, groupAdmin } = {}) =>
 	callWorkerGroupCoordinator({
 		env,
 		slug,
@@ -1637,6 +1683,8 @@ export const readCoordinatedWorkerGroupCatalog = async ({ env, slug, sessionId, 
 			groupIds,
 			...(principal ? { principal } : {}),
 			...(admin ? { admin: true } : {}),
+			// Asks, for each group, whether this address is one of its admins.
+			...(groupAdmin ? { groupAdmin } : {}),
 		},
 	});
 
@@ -1695,12 +1743,13 @@ export const forwardWorkerGroupMutation = async ({
 	remover,
 	memberCeiling,
 	credential,
+	groupAdmin,
 } = {}) => {
 	return callWorkerGroupCoordinator({
 		env,
 		slug,
 		sessionId,
-		path: '/worker-groups/mutate',
+		path: groupAdmin ? '/worker-groups/mutate-as-group-admin' : '/worker-groups/mutate',
 		payload: {
 			operation,
 			input,
@@ -1710,13 +1759,20 @@ export const forwardWorkerGroupMutation = async ({
 			remover,
 			memberCeiling,
 			credential,
+			// Set when only the group's own admins may make this change: the
+			// coordinator checks this address against them as it makes it.
+			...(groupAdmin ? { groupAdmin } : {}),
 		},
 	});
 };
 
+// A change only a group's own admins may make travels on its own path at each
+// hop. During a deploy, old and new code can briefly run side by side, and a
+// coordinator from before group admins answers that path 404 rather than make
+// the change as a session admin's.
 export const executeCoordinatedWorkerGroupMutation = async ({ env, slug, expectedAuthority, ...mutation } = {}) => {
 	const result = await callSessionConfigCoordinator({ env, slug, expectedAuthority,
-		path: 'worker-groups/mutate', ...mutation });
+		path: mutation.groupAdmin ? 'worker-groups/mutate-as-group-admin' : 'worker-groups/mutate', ...mutation });
 	return { ...result.body, ok: result.ok, status: result.status,
 		...(!result.ok && !result.body?.reason ? { reason: result.status === 409
 			? 'session_authority_changed' : 'worker_group_coordination_unavailable' } : {}) };
@@ -1820,7 +1876,7 @@ export const listWorkerGroupsForVisitor = async ({
 	// A link shows group names, not who runs each group: a participant's group names its creator.
 	const groups = result.groups
 		.filter((group) => !invitedOnly || group.groupId === invite)
-		.map(({ adminAddress: _adminAddress, ...group }) => group);
+		.map(({ adminAddresses: _adminAddresses, ...group }) => group);
 	return { ok: true, sessionIdentity, store: result.store, groups };
 };
 
@@ -1920,7 +1976,28 @@ const WORKER_GROUP_SECRET_ACTIONS = Object.freeze({
 	'groups/password/set': 'password-set',
 });
 
-export const dispatchAdminWorkerGroupRequest = async ({ action, body, config, env, slug, adminAddress, expectedAuthority, headers, deps } = {}) => {
+// Adding or removing one of a group's admins, by the coordinator operation each runs.
+const WORKER_GROUP_ADMIN_LIST_ACTIONS = Object.freeze({
+	'groups/admins/add': 'admins-add',
+	'groups/admins/remove': 'admins-remove',
+});
+
+// The signed actions a group's own admins may take for that group, as session
+// admins may for every group. Making a group stays with the session.
+export const WORKER_GROUP_ADMIN_ACTIONS = new Set([
+	'groups/update',
+	'groups/delete',
+	'groups/add-member',
+	'groups/remove-member',
+	'groups/list',
+	'groups/list-members',
+	...Object.keys(WORKER_GROUP_SECRET_ACTIONS),
+	...Object.keys(WORKER_GROUP_ADMIN_LIST_ACTIONS),
+]);
+
+// `asGroupAdmin`: the signer is not a session admin, so each action reaches only
+// groups they administer, checked by the group coordinator as it acts.
+export const dispatchAdminWorkerGroupRequest = async ({ action, body, config, env, slug, adminAddress, asGroupAdmin = false, expectedAuthority, headers, deps } = {}) => {
 	const sessionIdentity = resolveWorkerGroupSessionIdentity({ config, slug });
 	if (!sessionIdentity.ok) return routeError(deps, sessionIdentity, headers);
 	const requestedSessionId = resolveCanonicalWorkerSessionIdHex({ sessionId: body?.sessionId });
@@ -1934,12 +2011,17 @@ export const dispatchAdminWorkerGroupRequest = async ({ action, body, config, en
 			headers,
 		);
 	}
+	// A group admin acts only as the address that signed.
 	const actor = normalizeWorkerGroupPrincipal(
-		body?.actorPrincipal || { kind: 'evm_address', address: adminAddress || body?.address },
+		(!asGroupAdmin && body?.actorPrincipal) || { kind: 'evm_address', address: adminAddress || body?.address },
 		deps,
 	);
 	if (!actor.ok) {
 		return jsonResponse(deps, { error: 'Invalid admin principal.', reason: actor.reason }, 400, headers);
+	}
+	const groupAdmin = asGroupAdmin ? actor.principal.address : undefined;
+	if (groupAdmin && !WORKER_GROUP_ADMIN_ACTIONS.has(action)) {
+		return routeError(deps, { status: 403, reason: 'worker_group_admin_required' }, headers);
 	}
 	if (action === 'groups/reconcile-empty') {
 		const result = await (deps?.reconcileCoordinatedWorkerGroupCapacity || reconcileCoordinatedWorkerGroupCapacity)({
@@ -1961,7 +2043,8 @@ export const dispatchAdminWorkerGroupRequest = async ({ action, body, config, en
 			headers,
 		);
 	}
-	const mutate = deps?.executeCoordinatedWorkerGroupMutation || executeCoordinatedWorkerGroupMutation;
+	const coordinate = deps?.executeCoordinatedWorkerGroupMutation || executeCoordinatedWorkerGroupMutation;
+	const mutate = (mutation) => coordinate({ ...mutation, ...(groupAdmin ? { groupAdmin } : {}) });
 	if (action === 'groups/create') {
 		const result = await mutate({
 			expectedAuthority,
@@ -1976,6 +2059,9 @@ export const dispatchAdminWorkerGroupRequest = async ({ action, body, config, en
 		return jsonResponse(deps, { ok: true, ...sessionIdentity, store: result.store, group: result.group }, 200, headers);
 	}
 	if (action === 'groups/update') {
+		// Admins change one at a time, through groups/admins/add and /remove, never with the group's details.
+		const requested = body?.group || body;
+		const { adminAddresses: _adminAddresses, adminAddress: _adminAddress, ...details } = isObj(requested) ? requested : {};
 		const result = await mutate({
 			expectedAuthority,
 			env,
@@ -1983,7 +2069,21 @@ export const dispatchAdminWorkerGroupRequest = async ({ action, body, config, en
 			sessionId: sessionIdentity.sessionId,
 			operation: 'update',
 			groupId: body?.groupId || body?.group?.groupId,
-			input: body?.group || body,
+			input: details,
+			actorPrincipal: actor.principal,
+		});
+		if (!result.ok) return routeError(deps, result, headers);
+		return jsonResponse(deps, { ok: true, ...sessionIdentity, store: result.store, group: result.group }, 200, headers);
+	}
+	if (Object.hasOwn(WORKER_GROUP_ADMIN_LIST_ACTIONS, action)) {
+		const result = await mutate({
+			expectedAuthority,
+			env,
+			slug,
+			sessionId: sessionIdentity.sessionId,
+			operation: WORKER_GROUP_ADMIN_LIST_ACTIONS[action],
+			groupId: body?.groupId,
+			input: { address: body?.admin },
 			actorPrincipal: actor.principal,
 		});
 		if (!result.ok) return routeError(deps, result, headers);
@@ -2100,6 +2200,7 @@ export const dispatchAdminWorkerGroupRequest = async ({ action, body, config, en
 				admin: true,
 				includeMemberCount: true,
 				expectedGroupCount: ready.meta?.groupCount,
+				...(groupAdmin ? { groupAdmin } : {}),
 			});
 		} catch {
 			result = {
@@ -2109,6 +2210,10 @@ export const dispatchAdminWorkerGroupRequest = async ({ action, body, config, en
 			};
 		}
 		if (!result.ok) return routeError(deps, result, headers);
+		// Someone who runs none of the session's groups is refused, as before group admins.
+		if (groupAdmin && !result.groups.length) {
+			return routeError(deps, { status: 403, reason: 'worker_group_admin_required' }, headers);
+		}
 		return jsonResponse(deps, { ok: true, ...sessionIdentity, store: result.store, groups: result.groups }, 200, headers);
 	}
 	if (action === 'groups/list-members') {
@@ -2127,6 +2232,7 @@ export const dispatchAdminWorkerGroupRequest = async ({ action, body, config, en
 				groupId: body?.groupId,
 				cursor: body?.cursor,
 				limit: body?.limit,
+				...(groupAdmin ? { groupAdmin } : {}),
 			});
 		} catch {
 			result = {
@@ -2331,7 +2437,8 @@ export const workerGroupsRoute = async ({
 				documentURLs: routeBody?.group?.documentURLs,
 				memberLimit: routeBody?.group?.memberLimit,
 				joinEndsAt: routeBody?.group?.joinEndsAt,
-				adminAddress: actor.principal?.address,
+				// Whoever makes the group is its first admin; they may name others.
+				adminAddresses: [actor.principal?.address].concat(routeBody?.group?.adminAddresses ?? []),
 				joinMode: WORKER_GROUP_JOIN_MODES.OPEN,
 				memberVisibility: WORKER_GROUP_MEMBER_VISIBILITY.SESSION,
 				removalAuth: routeBody?.group?.removalAuth,

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import AdminWorkerGroupsPanel from '../Admin/AdminWorkerGroupsPanel';
 import { resolveAdminCapabilities } from '../Admin/adminPageHelpers';
 import { postSignedAdminWorkerRequest } from '../../utilities/worker/signedAdminWorkerRequest';
@@ -18,7 +18,8 @@ import {
 } from '../../utilities/worker/workerGroupChangeEvents';
 import { GROUP_CREATION_POLICIES, resolveGroupCreationPolicy } from '../../utilities/session/groupCreationPolicy';
 import { sessionModeAllowsAnonymousWorkerGroupDiscovery } from '../../utilities/session/sessionModeProfile';
-import type { PostSignedWorkerGroupRequest } from '../../domains/worker/workerGroupPorts';
+import type { PostSignedWorkerGroupRequest, WorkerGroup } from '../../domains/worker/workerGroupPorts';
+import { isWorkerGroupAdmin, workerOffersGroupAdmins } from '@ce-shared/workerGroupAdmins.mjs';
 import { workerSignInProblem } from '../../utilities/worker/workerSignInProblem';
 import { WorkerGroupCreateMessage } from '../Shared/WorkerGroupCreateForm';
 import WorkerGroupMembershipPanel from './WorkerGroupMembershipPanel';
@@ -42,6 +43,8 @@ export type WorkerSessionGroupsPanelProps = {
   selectedGroupId?: string;
   groupIdFilter?: string;
   inlineDetails?: boolean;
+  requestedGroupId?: string;
+  onRequestedGroupHandled?: () => void;
   showGroupDescriptions?: boolean;
   showMembershipListHeader?: boolean;
   showEmptyState?: boolean;
@@ -69,6 +72,25 @@ const emptyAuthState = (targetKey: string): WorkerGroupsAuthState => ({
   error: '',
 });
 
+// Under a group's page, for those who run it. Opened on request, so viewing the page asks for no signature.
+const WorkerGroupManage = ({ label, children }: { label: string; children: ReactNode }) => {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className={styles.workerGroupManage} data-testid="ce-worker-group-manage">
+      <button
+        type="button"
+        className={styles.agentSecondaryButton}
+        aria-expanded={open}
+        aria-label={open ? `Close managing ${label}` : `Manage ${label}`}
+        onClick={() => setOpen((value) => !value)}
+      >
+        {open ? 'Close' : 'Manage group'}
+      </button>
+      {open ? children : null}
+    </div>
+  );
+};
+
 const WorkerSessionGroupsPanel = ({
   account,
   provider,
@@ -84,6 +106,8 @@ const WorkerSessionGroupsPanel = ({
   selectedGroupId = '',
   groupIdFilter = '',
   inlineDetails = false,
+  requestedGroupId = '',
+  onRequestedGroupHandled,
   showGroupDescriptions = true,
   showMembershipListHeader = true,
   showEmptyState = true,
@@ -319,6 +343,30 @@ const WorkerSessionGroupsPanel = ({
     setGroupsRevision((revision) => revision + 1);
     broadcastGroupsChanged();
   }, [broadcastGroupsChanged]);
+  // A group's own admins run it from its page, as the session's admins may; a Worker before them has none.
+  const renderGroupAdminTools = (group: WorkerGroup) =>
+    workerOffersGroupAdmins(config) &&
+    normalizedAccount &&
+    (adminCapabilities.canAdminWorker || isWorkerGroupAdmin(group, normalizedAccount)) ? (
+      <WorkerGroupManage key={`${targetKey}\n${group.groupId}`} label={group.label}>
+        <AdminWorkerGroupsPanel
+          canAdminWorker={true}
+          groupId={group.groupId}
+          sessionId={canonicalSessionId}
+          sessionConfig={sessionConfig}
+          sessionName={activeSessionName}
+          sessionSlug={canonicalSessionSlug}
+          workerUrl={workerUrl}
+          workerAuthContext={{ account, providerLike: provider, chainId }}
+          workerToken={workerToken}
+          postSignedRequest={postSignedRequest}
+          autoLoad={true}
+          title={`Manage ${group.label}`}
+          description="Edit the group, its members and its admins."
+          onGroupsChanged={handleGroupsChanged}
+        />
+      </WorkerGroupManage>
+    ) : null;
 
   if (!hasExactWorkerProfile) {
     if (createOnly) {
@@ -502,6 +550,8 @@ const WorkerSessionGroupsPanel = ({
           selectedGroupId={selectedGroupId}
           groupIdFilter={groupIdFilter}
           inlineDetails={inlineDetails}
+          requestedGroupId={requestedGroupId}
+          onRequestedGroupHandled={onRequestedGroupHandled}
           showDescriptions={showGroupDescriptions}
           showListHeader={showMembershipListHeader}
           showEmptyState={showEmptyState}
@@ -513,6 +563,7 @@ const WorkerSessionGroupsPanel = ({
           joinAfterSignInToken={pendingJoin?.targetKey === targetKey ? pendingJoin.token : ''}
           onJoinAfterSignInHandled={clearPendingJoin}
           onGroupsChanged={broadcastGroupsChanged}
+          renderGroupAdminTools={renderGroupAdminTools}
         />
       ) : null}
       {showCreate ? <div ref={createPanelRef}>{renderCreatePanel()}</div> : null}

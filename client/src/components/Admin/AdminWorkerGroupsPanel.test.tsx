@@ -245,7 +245,11 @@ describe('AdminWorkerGroupsPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add reference URL' }));
     fireEvent.change(screen.getByLabelText('Member limit'), { target: { value: '25' } });
     fireEvent.change(screen.getByLabelText('Join deadline'), { target: { value: '2030-01-01T12:00' } });
-    fireEvent.change(screen.getByLabelText('Group admin address'), { target: { value: ADDRESS } });
+    // A Worker from before groups had several takes one admin, sent as before.
+    fireEvent.change(screen.getByLabelText('Admin address'), { target: { value: ADDRESS } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add admin' }));
+    expect(screen.queryByLabelText('Admin address')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Admins of Reviewers' })).not.toBeInTheDocument();
     expect(screen.getByTestId('ce-admin-worker-group-create-visibility')).toHaveValue('session');
     fireEvent.click(screen.getByRole('button', { name: 'Create Group' }));
     await waitFor(() =>
@@ -308,6 +312,159 @@ describe('AdminWorkerGroupsPanel', () => {
     await waitFor(() =>
       expect(postSignedRequest).toHaveBeenCalledWith(expect.objectContaining({ action: 'groups/delete' })),
     );
+  });
+
+  describe('a group’s admins', () => {
+    const OTHER = '0x00000000000000000000000000000000000000bb';
+    const remoteError = (reason: string, status: number) => Object.assign(new Error(reason), { reason, status });
+    const setup = ({ removeFails = '', account = '' } = {}) => {
+      let admins = [ADDRESS];
+      const reply = (data: Record<string, unknown>) => ({
+        data: { ok: true, sessionId: SESSION_ID, sessionSlug: 'alpha', ...data },
+      });
+      const group = () => ({
+        groupId: 'reviewers',
+        sessionSlug: 'alpha',
+        label: 'Reviewers',
+        joinMode: 'open',
+        memberVisibility: 'session',
+        adminAddresses: admins,
+      });
+      const postSignedRequest = jest.fn(async ({ action, body }) => {
+        if (action === 'groups/list') return reply({ groups: [group()] });
+        if (action === 'groups/admins/add') {
+          admins = [...admins, String(body?.admin)];
+          return reply({ group: group() });
+        }
+        if (action === 'groups/admins/remove') {
+          if (removeFails) throw remoteError(removeFails, 409);
+          admins = admins.filter((address) => address !== body?.admin);
+          return reply({ group: group() });
+        }
+        return reply({});
+      });
+      render(
+        <AdminWorkerGroupsPanel
+          canAdminWorker={true}
+          autoLoad={true}
+          sessionConfig={{ groupAdmins: true }}
+          sessionId={SESSION_ID}
+          sessionSlug="alpha"
+          workerUrl="https://session-worker.example"
+          workerAuthContext={account ? { account } : undefined}
+          postSignedRequest={postSignedRequest}
+        />,
+      );
+      return postSignedRequest;
+    };
+
+    it('adds and removes them, keeping at least one', async () => {
+      const postSignedRequest = setup();
+      fireEvent.click(await screen.findByRole('button', { name: 'Admins of Reviewers' }));
+      const admins = screen.getByTestId('ce-admin-worker-group-admins');
+      expect(admins).toHaveTextContent('Admins of Reviewers');
+      expect(screen.getByRole('button', { name: `Remove admin ${ADDRESS} from Reviewers` })).toBeDisabled();
+
+      fireEvent.change(screen.getByLabelText('Admin address for Reviewers'), { target: { value: 'nope' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add admin to Reviewers' }));
+      expect(await screen.findByText('Enter a valid EVM address.')).toBeInTheDocument();
+      expect(postSignedRequest).not.toHaveBeenCalledWith(expect.objectContaining({ action: 'groups/admins/add' }));
+      expect(screen.getByLabelText('Admin address for Reviewers')).toHaveValue('nope');
+
+      fireEvent.change(screen.getByLabelText('Admin address for Reviewers'), { target: { value: OTHER } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add admin to Reviewers' }));
+      expect(await screen.findByText('Admin added.')).toBeInTheDocument();
+      expect(postSignedRequest).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'groups/admins/add',
+          body: expect.objectContaining({ groupId: 'reviewers', admin: OTHER, sessionId: SESSION_ID }),
+        }),
+      );
+      expect(screen.getByLabelText('Admin address for Reviewers')).toHaveValue('');
+      expect(screen.getByText(/^Admins: /)).toHaveTextContent(/, /);
+
+      fireEvent.click(screen.getByRole('button', { name: `Remove admin ${OTHER} from Reviewers` }));
+      expect(await screen.findByText('Admin removed.')).toBeInTheDocument();
+      expect(postSignedRequest).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'groups/admins/remove',
+          body: expect.objectContaining({ groupId: 'reviewers', admin: OTHER }),
+        }),
+      );
+      expect(screen.queryByRole('button', { name: `Remove admin ${OTHER} from Reviewers` })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: `Remove admin ${ADDRESS} from Reviewers` })).toBeDisabled();
+    });
+
+    it('removes the signed-in admin without asking them to sign again', async () => {
+      const postSignedRequest = setup({ account: ADDRESS });
+      fireEvent.click(await screen.findByRole('button', { name: 'Admins of Reviewers' }));
+      fireEvent.change(screen.getByLabelText('Admin address for Reviewers'), { target: { value: OTHER } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add admin to Reviewers' }));
+      await screen.findByText('Admin added.');
+      fireEvent.click(screen.getByRole('button', { name: `Remove admin ${ADDRESS} from Reviewers` }));
+      expect(await screen.findByText('Admin removed.')).toBeInTheDocument();
+      expect(postSignedRequest.mock.calls.filter((call) => call[0]?.action === 'groups/list')).toHaveLength(1);
+      expect(screen.queryByRole('button', { name: `Remove admin ${ADDRESS} from Reviewers` })).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ['worker_group_last_admin', 'A group keeps at least one admin.'],
+      ['worker_group_admin_required', 'Only this group’s admins can do that.'],
+    ])('says plainly when the Worker refuses with %s', async (reason, message) => {
+      setup({ removeFails: reason });
+      fireEvent.click(await screen.findByRole('button', { name: 'Admins of Reviewers' }));
+      fireEvent.change(screen.getByLabelText('Admin address for Reviewers'), { target: { value: OTHER } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add admin to Reviewers' }));
+      await screen.findByText('Admin added.');
+      fireEvent.click(screen.getByRole('button', { name: `Remove admin ${OTHER} from Reviewers` }));
+      expect(await screen.findByText(message)).toBeInTheDocument();
+      expect(screen.queryByText(reason)).not.toBeInTheDocument();
+    });
+
+    it('shows one group, without the create form, under that group’s page', async () => {
+      const postSignedRequest = jest.fn(async ({ action }) =>
+        action === 'groups/list'
+          ? {
+              data: {
+                ok: true,
+                sessionId: SESSION_ID,
+                sessionSlug: 'alpha',
+                groups: [
+                  {
+                    groupId: 'reviewers',
+                    sessionSlug: 'alpha',
+                    label: 'Reviewers',
+                    joinMode: 'open',
+                    memberVisibility: 'session',
+                  },
+                  {
+                    groupId: 'hosts',
+                    sessionSlug: 'alpha',
+                    label: 'Hosts',
+                    joinMode: 'open',
+                    memberVisibility: 'session',
+                  },
+                ],
+              },
+            }
+          : { data: { ok: true, sessionId: SESSION_ID, sessionSlug: 'alpha' } },
+      );
+      render(
+        <AdminWorkerGroupsPanel
+          canAdminWorker={true}
+          autoLoad={true}
+          groupId="hosts"
+          sessionConfig={{ groupAdmins: true }}
+          sessionId={SESSION_ID}
+          sessionSlug="alpha"
+          workerUrl="https://session-worker.example"
+          postSignedRequest={postSignedRequest}
+        />,
+      );
+      expect(await screen.findByRole('button', { name: 'Edit Hosts' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Edit Reviewers' })).not.toBeInTheDocument();
+      expect(screen.queryByTestId('ce-admin-worker-group-create-label')).not.toBeInTheDocument();
+    });
   });
 
   describe('who can remove members', () => {

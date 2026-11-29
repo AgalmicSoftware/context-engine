@@ -1,6 +1,14 @@
 import path from 'node:path';
 import * as sass from 'sass';
 import registry from './registry.json';
+import {
+  ROUTE_STATUS_BODY_STYLE,
+  ROUTE_STATUS_CARD_STYLE,
+  ROUTE_STATUS_EYEBROW_STYLE,
+  ROUTE_STATUS_LINK_STYLE,
+  ROUTE_STATUS_PATH_STYLE,
+  ROUTE_STATUS_TITLE_STYLE,
+} from '../../components/MainSite/routeStyles';
 
 type Rgba = [number, number, number, number];
 
@@ -513,6 +521,35 @@ describe('bundled app-theme contrast', () => {
       ['pressed label', ratio(pressed.color, composite(paint(pressed.background), field))],
       ['file name', ratio(rule('input[type=file]').color, field)],
     ] as const;
+    expect(ratios.filter(([, value]) => value < 4.5)).toEqual([]);
+  });
+
+  // The 404 card's texts and link, on the card over the page. A fade from the overlay surface to the overlay base
+  // put Minimal's dark text on dark navy at the card's foot (1.00:1) and Classic 95's black text on navy.
+  test.each(registry.themes.map(({ id }) => id))('%s keeps the 404 card readable', (themeId) => {
+    const values = themeValues(css, themeId);
+    const paint = painter(values);
+    const page = parseColor(values.canvas);
+    // Each stop of a gradient is somewhere a line of text may sit.
+    const fills = ROUTE_STATUS_CARD_STYLE.background.startsWith('linear-gradient(')
+      ? [...ROUTE_STATUS_CARD_STYLE.background.matchAll(/var\(--ce-[a-z0-9-]+\)/g)].map(([stop]) => paint(stop))
+      : [paint(ROUTE_STATUS_CARD_STYLE.background)];
+    const texts = {
+      eyebrow: ROUTE_STATUS_EYEBROW_STYLE,
+      title: ROUTE_STATUS_TITLE_STYLE,
+      body: ROUTE_STATUS_BODY_STYLE,
+      path: ROUTE_STATUS_PATH_STYLE,
+      link: ROUTE_STATUS_LINK_STYLE,
+    };
+    const ratios = Object.entries(texts).map(([name, { color }]) => {
+      const worst = Math.min(
+        ...fills.map((fill) => {
+          const card = composite(fill, page);
+          return contrastRatio(composite(paint(color), card), card);
+        }),
+      );
+      return [name, Number(worst.toFixed(2))] as const;
+    });
     expect(ratios.filter(([, value]) => value < 4.5)).toEqual([]);
   });
 

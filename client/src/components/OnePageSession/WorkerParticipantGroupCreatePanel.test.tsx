@@ -79,8 +79,9 @@ describe('WorkerParticipantGroupCreatePanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add reference URL' }));
     fireEvent.change(screen.getByLabelText('Member limit'), { target: { value: '25' } });
     fireEvent.change(screen.getByLabelText('Join deadline'), { target: { value: '2030-01-01T12:00' } });
-    expect(screen.getByLabelText('Group admin address')).toHaveValue(ADDRESS);
-    expect(screen.getByLabelText('Group admin address')).toHaveAttribute('readonly');
+    // Whoever makes the group is its admin; a Worker from before groups had several takes no others.
+    expect(screen.getByText(/\(you\)/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Admin address')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Create Group' }));
 
     await waitFor(() =>
@@ -97,8 +98,10 @@ describe('WorkerParticipantGroupCreatePanel', () => {
       tags: ['reviewers'],
       documentURLs: ['https://docs.example.test/brief'],
       memberLimit: 25,
-      adminAddress: ADDRESS,
     });
+    // The Worker records whoever signed the request.
+    expect(requestBody.group).not.toHaveProperty('adminAddress');
+    expect(requestBody.group).not.toHaveProperty('adminAddresses');
     expect(requestBody.group.joinEndsAt).toBe(new Date('2030-01-01T12:00').toISOString());
     expect(await screen.findByText('Group created. It is open to session participants.')).toBeInTheDocument();
     expect(onGroupsChanged).toHaveBeenCalledTimes(1);
@@ -334,7 +337,7 @@ describe('WorkerParticipantGroupCreatePanel', () => {
     expect(screen.getByText('draft-tag')).toBeInTheDocument();
     expect(screen.getByText('https://docs.example.test/draft')).toBeInTheDocument();
     expect(screen.getByLabelText('Member limit')).toHaveValue(40);
-    expect(screen.getByLabelText('Group admin address')).toHaveValue(ADDRESS);
+    expect(screen.getByText(/\(you\)/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Create Group' }));
 
     await waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(1));
@@ -346,8 +349,58 @@ describe('WorkerParticipantGroupCreatePanel', () => {
       tags: ['draft-tag'],
       documentURLs: ['https://docs.example.test/draft'],
       memberLimit: 40,
-      adminAddress: ADDRESS,
     });
+  });
+
+  it('names other admins where the Worker takes several, and leaves adding its maker to the Worker', async () => {
+    const OTHER = '0x00000000000000000000000000000000000000bb';
+    const fetchImpl = jest.fn(async (_input?: RequestInfo | URL, init?: RequestInit) => {
+      const { group } = JSON.parse(String(init?.body || '{}'));
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          sessionId: SESSION_ID,
+          sessionSlug: 'demo-sh',
+          group: {
+            groupId: 'run-together',
+            sessionSlug: 'demo-sh',
+            label: group.label,
+            adminAddresses: [ADDRESS, ...group.adminAddresses],
+            joinMode: 'open',
+            memberVisibility: 'session',
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    });
+    render(
+      <WorkerParticipantGroupCreatePanel
+        sessionId={SESSION_ID}
+        sessionConfig={{ groupAdmins: true }}
+        participantAddress={ADDRESS}
+        sessionSlug="demo-sh"
+        workerToken="participant-token"
+        workerUrl="https://demo-sh-worker.example/"
+        fetchImpl={fetchImpl}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('Group name'), { target: { value: 'Run together' } });
+    const addAdmin = (address: string) => {
+      fireEvent.change(screen.getByLabelText('Admin address'), { target: { value: address } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add admin' }));
+    };
+    addAdmin(OTHER);
+    // Their own address, in other letters, is no one new.
+    addAdmin(ADDRESS.toUpperCase().replace('0X', '0x'));
+    expect(screen.getAllByRole('button', { name: /^Remove admin / })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Create Group' }));
+
+    await waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(1));
+    const requestBody = JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body || '{}'));
+    expect(requestBody.group.adminAddresses).toEqual([OTHER]);
+    expect(await screen.findByText('Group created. It is open to session participants.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Remove admin / })).not.toBeInTheDocument();
+    expect(screen.getByText(/\(you\)/)).toBeInTheDocument();
   });
 
   it('keeps all draft fields through equivalent configs and unrelated settings changes', () => {

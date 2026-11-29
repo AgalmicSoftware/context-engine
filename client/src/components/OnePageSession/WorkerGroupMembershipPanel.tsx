@@ -78,11 +78,17 @@ export type WorkerGroupMembershipPanelProps = {
   selectedGroupId?: string;
   groupIdFilter?: string;
   inlineDetails?: boolean;
+  /** With inlineDetails, a group a link asked to open: its page opens once the list shows it. */
+  requestedGroupId?: string;
+  /** The person went elsewhere in the list, so the request no longer applies. */
+  onRequestedGroupHandled?: () => void;
   showDescriptions?: boolean;
   showListHeader?: boolean;
   showEmptyState?: boolean;
   showLoadingState?: boolean;
   membershipsOnly?: boolean;
+  /** Shown under a group's page: tools for those who run that group, or nothing. */
+  renderGroupAdminTools?: (group: WorkerGroup) => React.ReactNode;
 };
 
 const emptyOverview: WorkerGroupOverview = { groups: [], memberships: [] };
@@ -189,6 +195,7 @@ type WorkerGroupDetailViewProps = {
   sessionSlug: string;
   workerToken: string;
   workerUrl: string;
+  adminTools?: React.ReactNode;
 };
 
 const WorkerGroupDetailView = ({
@@ -210,6 +217,7 @@ const WorkerGroupDetailView = ({
   sessionSlug,
   workerToken,
   workerUrl,
+  adminTools,
 }: WorkerGroupDetailViewProps) => {
   const sessionLabel = sessionName && sessionName !== sessionSlug ? `${sessionName} (${sessionSlug})` : sessionSlug;
   const moreInfoId = `worker-group-more-info-${React.useId().replace(/:/g, '')}`;
@@ -391,21 +399,28 @@ const WorkerGroupDetailView = ({
                 <span>{WORKER_GROUP_REMOVAL_AUTH_LABELS[group.removalAuth || 'both']}</span>
                 <WorkerGroupRemovalAuthHelp removalAuth={group.removalAuth || 'both'} />
               </p>
-              {group.adminAddress ? (
-                <p>
-                  <span className={sbtPageStyles.label}>Admin:</span>
-                  <a
-                    href={withCurrentWorkerHint(
-                      buildPublicRoute(`/u/${group.adminAddress}?session=${encodeURIComponent(sessionSlug)}`),
-                    )}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={styles.workerGroupDetailAddress}
-                    title={group.adminAddress}
-                    aria-label={`View admin profile ${group.adminAddress}`}
-                  >
-                    {nameLabels[group.adminAddress.toLowerCase()] || getShortenedAddress(group.adminAddress, false)}
-                  </a>
+              {group.adminAddresses?.length ? (
+                <p data-testid="ce-worker-group-admins">
+                  <span className={sbtPageStyles.label}>{group.adminAddresses.length > 1 ? 'Admins:' : 'Admin:'}</span>
+                  <span>
+                    {group.adminAddresses.map((adminAddress, index) => (
+                      <React.Fragment key={adminAddress}>
+                        {index ? ', ' : null}
+                        <a
+                          href={withCurrentWorkerHint(
+                            buildPublicRoute(`/u/${adminAddress}?session=${encodeURIComponent(sessionSlug)}`),
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={styles.workerGroupDetailAddress}
+                          title={adminAddress}
+                          aria-label={`View admin profile ${adminAddress}`}
+                        >
+                          {nameLabels[adminAddress.toLowerCase()] || getShortenedAddress(adminAddress, false)}
+                        </a>
+                      </React.Fragment>
+                    ))}
+                  </span>
                 </p>
               ) : null}
             </div>
@@ -456,6 +471,7 @@ const WorkerGroupDetailView = ({
           ) : null}
         </div>
       </article>
+      {adminTools}
       <WorkerGroupMembersModal
         error={memberListState.error}
         group={group}
@@ -495,11 +511,14 @@ const WorkerGroupMembershipPanel = ({
   selectedGroupId: selectedGroupIdProp = '',
   groupIdFilter: groupIdFilterProp = '',
   inlineDetails = false,
+  requestedGroupId = '',
+  onRequestedGroupHandled,
   showDescriptions = true,
   showListHeader = true,
   showEmptyState = true,
   showLoadingState = true,
   membershipsOnly = false,
+  renderGroupAdminTools,
 }: WorkerGroupMembershipPanelProps) => {
   const canReadGroups = canReadGroupsProp ?? envelope?.capabilities?.readGroups === true;
   const workerUrl = normalizeWorkerUrl(workerUrlProp || envelope?.workerUrl || '');
@@ -530,12 +549,13 @@ const WorkerGroupMembershipPanel = ({
     returnFocusRef.current = null;
   }, [navigationKey]);
   const closeInlineDetails = useCallback(() => {
+    onRequestedGroupHandled?.();
     returnFocusRef.current = { navigationKey, groupId: inlineGroupId };
     setInlineSelection({ navigationKey, groupId: '' });
     // Back on a phone after the page was opened wide, the group's category opens so the focus can land on it.
     const tag = inlineGroupCategoryKeyRef.current;
     if (tag !== null) setOpenCategoryKeys((keys) => (keys.includes(tag) ? keys : [...keys, tag]));
-  }, [inlineGroupId, navigationKey]);
+  }, [inlineGroupId, navigationKey, onRequestedGroupHandled]);
   const anonymousDiscoveryActive = allowAnonymousGroupDiscovery && !workerToken;
   const targetKey = `${sessionId}\n${sessionSlug}\n${workerUrl}\n${workerToken}\n${anonymousDiscoveryActive ? 'public' : 'private'}`;
   const targetKeyRef = useRef(targetKey);
@@ -674,6 +694,17 @@ const WorkerGroupMembershipPanel = ({
       )
     : undefined;
   const selectedGroup = selectedMembership?.group || availableGroups.find((group) => group.groupId === selectedGroupId);
+  // Checked at each read while the link's request stands, so a group listed only after sign-in opens then.
+  const requestedGroupListed =
+    inlineDetails &&
+    !!requestedGroupId &&
+    status === 'ready' &&
+    [...displayedMemberships.map(({ group }) => group), ...displayedAvailableGroups].some(
+      ({ groupId }) => groupId === requestedGroupId,
+    );
+  useEffect(() => {
+    if (requestedGroupListed) setInlineSelection({ navigationKey, groupId: requestedGroupId });
+  }, [navigationKey, requestedGroupId, requestedGroupListed]);
   const canViewSelectedGroupMembers = Boolean(
     workerToken &&
     selectedGroup &&
@@ -967,6 +998,7 @@ const WorkerGroupMembershipPanel = ({
   };
   const openGroupDetails = (groupId: string) => {
     if (inlineDetails) {
+      if (groupId !== requestedGroupId) onRequestedGroupHandled?.();
       returnFocusRef.current = null;
       setInlineSelection({ navigationKey, groupId });
       return;
@@ -1096,6 +1128,7 @@ const WorkerGroupMembershipPanel = ({
             onLoadMoreMembers={handleLoadMoreMembers}
             onOpenMembers={handleOpenMembers}
             onBack={inlineGroupId && !selectedGroupIdProp ? closeInlineDetails : undefined}
+            adminTools={renderGroupAdminTools?.(selectedGroup)}
           >
             {renderMembershipAction(selectedGroup, Boolean(selectedMembership))}
             <WorkerGroupAutoJoinLink group={selectedGroup} sessionSlug={sessionSlug} workerUrl={workerUrl} />

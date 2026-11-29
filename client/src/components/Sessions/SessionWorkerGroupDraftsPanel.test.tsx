@@ -41,7 +41,14 @@ describe('SessionWorkerGroupDraftsPanel', () => {
     expect(screen.getByLabelText('Tag')).toBeInTheDocument();
     expect(screen.getByLabelText('Member limit')).toBeInTheDocument();
     expect(screen.getByLabelText('Join deadline')).toBeInTheDocument();
-    expect(screen.getByLabelText('Group admin address')).toBeInTheDocument();
+    // The session's Worker is yet to be made, so a queued group names one admin, kept as the draft's.
+    fireEvent.change(screen.getByLabelText('Admin address'), {
+      target: { value: '0x00000000000000000000000000000000000000aa' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add admin' }));
+    expect(onUpdate).toHaveBeenCalledWith('research-team', {
+      adminAddress: '0x00000000000000000000000000000000000000aa',
+    });
 
     fireEvent.change(screen.getByLabelText('Tag'), { target: { value: 'research' } });
     fireEvent.click(screen.getByLabelText('Add tag'));

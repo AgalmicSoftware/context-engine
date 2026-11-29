@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { workerOffersGroupAdmins } from '@ce-shared/workerGroupAdmins.mjs';
 import { readWorkerGroupMemberCeiling } from '@ce-shared/workerGroupJoin.mjs';
 import { uploadWorkerGroupImage } from '../../domains/worker/workerGroupImageUpload';
 import {
@@ -64,8 +65,16 @@ const WorkerParticipantGroupCreatePanel = ({
   const [memberLimit, setMemberLimit] = useState('');
   const [joinEndsAt, setJoinEndsAt] = useState('');
   const [removalAuth, setRemovalAuth] = useState<WorkerGroupRemovalAuth>('both');
+  const [otherAdmins, setOtherAdmins] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
+  // Whoever makes the group is one of its admins; a Worker from before groups had several takes no others.
+  const offersGroupAdmins = workerOffersGroupAdmins(sessionConfig);
+  const creator = participantAddress.trim();
+  const extraAdmins = offersGroupAdmins
+    ? otherAdmins.filter((address) => address.toLowerCase() !== creator.toLowerCase())
+    : [];
+  const adminAddresses = [creator, ...extraAdmins].filter(Boolean);
 
   useEffect(() => {
     requestIdRef.current += 1;
@@ -78,6 +87,7 @@ const WorkerParticipantGroupCreatePanel = ({
     setMemberLimit('');
     setJoinEndsAt('');
     setRemovalAuth('both');
+    setOtherAdmins([]);
     setBusy(false);
     setStatus('');
   }, [draftTargetKey]); // The draft survives config and authentication changes within one session.
@@ -122,7 +132,7 @@ const WorkerParticipantGroupCreatePanel = ({
           documentURLs,
           memberLimit: memberLimit.trim() ? Number(memberLimit) : undefined,
           joinEndsAt: joinEndsAt ? new Date(joinEndsAt).toISOString() : undefined,
-          adminAddress: participantAddress.trim() || undefined,
+          adminAddresses: extraAdmins.length ? extraAdmins : undefined,
           removalAuth,
         },
         fetchImpl,
@@ -137,6 +147,7 @@ const WorkerParticipantGroupCreatePanel = ({
       setMemberLimit('');
       setJoinEndsAt('');
       setRemovalAuth('both');
+      setOtherAdmins([]);
       setStatus(
         withRemovalAuthNotice(
           'Group created. It is open to session participants.',
@@ -166,8 +177,9 @@ const WorkerParticipantGroupCreatePanel = ({
         memberLimit={memberLimit}
         memberLimitMax={readWorkerGroupMemberCeiling(sessionConfig)}
         joinEndsAt={joinEndsAt}
-        adminAddress={participantAddress}
-        adminAddressReadOnly={true}
+        adminAddresses={adminAddresses}
+        fixedAdminAddress={creator}
+        offersGroupAdmins={offersGroupAdmins}
         label={label}
         labelTestId={E2E_TESTIDS.SESSION_WORKER_PARTICIPANT_GROUP_LABEL}
         participantDefaults={true}
@@ -202,7 +214,7 @@ const WorkerParticipantGroupCreatePanel = ({
         onLabelChange={setLabel}
         onMemberLimitChange={setMemberLimit}
         onRemovalAuthChange={setRemovalAuth}
-        onAdminAddressChange={() => {}}
+        onAdminAddressesChange={offersGroupAdmins ? setOtherAdmins : undefined}
         onTagsChange={(nextTags) => {
           tagsEditedRef.current = true;
           setTags(nextTags);
@@ -217,6 +229,7 @@ const WorkerParticipantGroupCreatePanel = ({
           setMemberLimit('');
           setJoinEndsAt('');
           setRemovalAuth('both');
+          setOtherAdmins([]);
           setStatus('');
         }}
         onSubmit={(preparedImageUrl) => void createGroup(preparedImageUrl)}

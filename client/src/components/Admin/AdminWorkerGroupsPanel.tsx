@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, FormGroup, Input, Label } from 'reactstrap';
 import {
+  addWorkerGroupAdmin,
   addWorkerGroupMember,
   createWorkerGroup,
   deleteWorkerGroup,
@@ -10,6 +11,7 @@ import {
   normalizeWorkerGroupMembersAdminPayload,
   normalizeWorkerGroupDefaultTags,
   normalizeWorkerGroupsAdminPayload,
+  removeWorkerGroupAdmin,
   removeWorkerGroupMember,
   sanitizeWorkerGroupRequestError,
   updateWorkerGroup,
@@ -25,6 +27,8 @@ import {
 import { uploadWorkerGroupImage } from '../../domains/worker/workerGroupImageUpload';
 import { saveWorkerGroupPassword } from '../../domains/worker/workerGroupSecrets';
 import { readWorkerGroupMemberCeiling, workerOffersGroupJoinChoices } from '../../../../shared/workerGroupJoin.mjs';
+import { WORKER_GROUP_ADMINS_MAX, workerOffersGroupAdmins } from '../../../../shared/workerGroupAdmins.mjs';
+import { getShortenedAddress } from '../../utilities/ui/displayHelpers.js';
 import { canonicalizeSessionSlug } from '../../utilities/session/canonicalSessionContext.js';
 import { normalizeWorkerCanonicalSessionIdHex } from '../../utilities/session/sessionWorkerDiscovery.js';
 import { getWorkerAuthRemoteErrorMessage } from '../../utilities/worker/workerAuthRemoteError';
@@ -44,6 +48,7 @@ import WorkerGroupRemovalAuthHelp, {
   WorkerGroupRemovalAuthOptions,
   withRemovalAuthNotice,
 } from '../Shared/WorkerGroupRemovalAuthHelp';
+import WorkerGroupAdminsEditor from './WorkerGroupAdminsEditor';
 import WorkerGroupInvitesPanel from './WorkerGroupInvitesPanel';
 import WorkerGroupPasswordReveal from './WorkerGroupPasswordReveal';
 import styles from './AdminPage.module.scss';
@@ -56,7 +61,8 @@ type WorkerGroupDraft = {
   documentURLs: string[];
   memberLimit: string;
   joinEndsAt: string;
-  adminAddress: string;
+  /** Only while creating; afterwards admins change one at a time. */
+  adminAddresses: string[];
   joinMode: WorkerGroupJoinMode;
   listed: boolean;
   /** Only while creating a Group Password group; never sent with the group. */
@@ -80,6 +86,8 @@ export type AdminWorkerGroupsPanelProps = {
   title?: string;
   description?: string;
   sessionName?: string;
+  /** Manage only this group, as one of its own admins may, with no Create. */
+  groupId?: string;
 };
 
 const emptyDraft = (adminAddress = '', tags: string[] = []): WorkerGroupDraft => ({
@@ -90,7 +98,7 @@ const emptyDraft = (adminAddress = '', tags: string[] = []): WorkerGroupDraft =>
   documentURLs: [],
   memberLimit: '',
   joinEndsAt: '',
-  adminAddress,
+  adminAddresses: adminAddress ? [adminAddress] : [],
   // Open to anyone who can see the session: everyone on a public session, participants on a private one.
   joinMode: 'open',
   listed: true,
@@ -115,7 +123,6 @@ const buildGroupInput = (draft: WorkerGroupDraft, label: string, offersChoices: 
   documentURLs: draft.documentURLs,
   memberLimit: draft.memberLimit.trim() ? Number(draft.memberLimit) : 0,
   joinEndsAt: draft.joinEndsAt ? new Date(draft.joinEndsAt).toISOString() : '',
-  adminAddress: draft.adminAddress.trim(),
   joinMode: draft.joinMode,
   ...(offersChoices ? { listed: draft.joinMode === 'open' || draft.listed } : {}),
   memberVisibility: draft.memberVisibility,
@@ -133,6 +140,17 @@ const withJoinMode = (draft: WorkerGroupDraft, joinMode: WorkerGroupJoinMode): W
   }
   return { ...draft, joinMode };
 };
+
+// What the Worker's refusals of a group's admins mean, said plainly.
+const WORKER_GROUP_ADMIN_PROBLEMS: Record<string, string> = {
+  worker_group_admin_required: 'Only this group’s admins can do that.',
+  worker_group_last_admin: 'A group keeps at least one admin.',
+  too_many_group_admins: `A group can have up to ${WORKER_GROUP_ADMINS_MAX} admins.`,
+  invalid_group_admin_address: 'Enter a valid EVM address.',
+};
+const groupRequestProblem = (error: unknown, fallback: string): string =>
+  error instanceof Error ? WORKER_GROUP_ADMIN_PROBLEMS[error.message] || error.message : fallback;
+const isAddress = (value: string): boolean => /^0x[0-9a-fA-F]{40}$/.test(value);
 
 const memberAddress = (member: WorkerGroupMember): string => {
   const principal = member.principal;
@@ -163,13 +181,16 @@ const AdminWorkerGroupsPanel = ({
   title = 'Worker access groups',
   description = 'Manage each group, who can join it and its members.',
   sessionName,
+  groupId: onlyGroupId = '',
 }: AdminWorkerGroupsPanelProps) => {
   const defaultGroupTags = useMemo(() => normalizeWorkerGroupDefaultTags(sessionConfig), [sessionConfig]);
   const offersChoices = workerOffersGroupJoinChoices(sessionConfig);
+  const offersGroupAdmins = workerOffersGroupAdmins(sessionConfig);
   const joinModes = offersChoices ? ALL_WORKER_GROUP_JOIN_MODES : BASIC_WORKER_GROUP_JOIN_MODES;
   const memberLimitMax = readWorkerGroupMemberCeiling(sessionConfig);
   const defaultGroupTagsKey = defaultGroupTags.join('\u0000');
-  const [groups, setGroups] = useState<WorkerGroup[]>([]);
+  const [loadedGroups, setGroups] = useState<WorkerGroup[]>([]);
+  const groups = onlyGroupId ? loadedGroups.filter((group) => group.groupId === onlyGroupId) : loadedGroups;
   const [createDraft, setCreateDraft] = useState<WorkerGroupDraft>(() => emptyDraft('', defaultGroupTags));
   const [editingGroupId, setEditingGroupId] = useState('');
   const [editDraft, setEditDraft] = useState<WorkerGroupDraft>(emptyDraft);
@@ -178,6 +199,7 @@ const AdminWorkerGroupsPanel = ({
   const [memberNextCursor, setMemberNextCursor] = useState('');
   const [memberAddressDraft, setMemberAddressDraft] = useState('');
   const [invitesGroupId, setInvitesGroupId] = useState('');
+  const [adminsGroupId, setAdminsGroupId] = useState('');
   const [revealed, setRevealed] = useState<{ group: WorkerGroup; password: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
@@ -261,6 +283,7 @@ const AdminWorkerGroupsPanel = ({
     setMemberNextCursor('');
     setMemberAddressDraft('');
     setInvitesGroupId('');
+    setAdminsGroupId('');
     setRevealed(null);
     setBusy(false);
     setStatus('');
@@ -287,7 +310,7 @@ const AdminWorkerGroupsPanel = ({
       return true;
     } catch (error) {
       if (!isCurrentTarget(requestTargetKey, requestGeneration)) return false;
-      setStatus(error instanceof Error ? error.message : 'Worker group request failed.');
+      setStatus(groupRequestProblem(error, 'Worker group request failed.'));
       return false;
     } finally {
       if (isCurrentTarget(requestTargetKey, requestGeneration)) setBusy(false);
@@ -306,7 +329,13 @@ const AdminWorkerGroupsPanel = ({
     void runMutation(
       async () => {
         const result = await createWorkerGroup({
-          group: buildGroupInput(createDraft, label, offersChoices),
+          group: {
+            ...buildGroupInput(createDraft, label, offersChoices),
+            // A Worker before several admins takes one.
+            ...(offersGroupAdmins
+              ? { adminAddresses: createDraft.adminAddresses }
+              : { adminAddress: createDraft.adminAddresses[0] || '' }),
+          },
           sessionId: normalizedSessionId,
           sessionSlug: normalizedSessionSlug,
           postSignedRequest: postExactSignedRequest,
@@ -356,7 +385,7 @@ const AdminWorkerGroupsPanel = ({
       documentURLs: group.documentURLs || [],
       memberLimit: group.memberLimit ? String(group.memberLimit) : '',
       joinEndsAt: toLocalDateTimeInput(group.joinEndsAt),
-      adminAddress: group.adminAddress || '',
+      adminAddresses: [],
       joinMode: group.joinMode,
       listed: isWorkerGroupListed(group),
       groupPassword: '',
@@ -481,6 +510,33 @@ const AdminWorkerGroupsPanel = ({
     }
   };
 
+  // One admin added or removed. The reply holds the group's new admins, so nothing is read again, not even
+  // when someone removes themselves.
+  const changeAdmin = (groupId: string, mode: 'add' | 'remove', address: string): Promise<boolean> => {
+    const admin = address.trim();
+    if (!isAddress(admin)) {
+      setStatus('Enter a valid EVM address.');
+      return Promise.resolve(false);
+    }
+    const request = {
+      groupId,
+      admin,
+      sessionId: normalizedSessionId,
+      sessionSlug: normalizedSessionSlug,
+      postSignedRequest: postExactSignedRequest,
+    };
+    return runMutation(
+      () => (mode === 'add' ? addWorkerGroupAdmin(request) : removeWorkerGroupAdmin(request)),
+      mode === 'add' ? 'Admin added.' : 'Admin removed.',
+      (current, result) => {
+        const changed = asRecord(result).group as WorkerGroup | undefined;
+        return current.map((group) =>
+          group.groupId === changed?.groupId ? { ...group, adminAddresses: changed.adminAddresses } : group,
+        );
+      },
+    );
+  };
+
   if (!ready) {
     return (
       <section className={styles.panel} data-testid="ce-admin-worker-groups">
@@ -505,7 +561,8 @@ const AdminWorkerGroupsPanel = ({
       documentURLs={createDraft.documentURLs}
       memberLimit={createDraft.memberLimit}
       joinEndsAt={createDraft.joinEndsAt}
-      adminAddress={createDraft.adminAddress}
+      adminAddresses={createDraft.adminAddresses}
+      offersGroupAdmins={offersGroupAdmins}
       joinMode={createDraft.joinMode}
       joinModeTestId="ce-admin-worker-group-create-mode"
       joinModes={joinModes}
@@ -550,7 +607,7 @@ const AdminWorkerGroupsPanel = ({
         }))
       }
       onRemovalAuthChange={(value) => setCreateDraft((draft) => ({ ...draft, removalAuth: value }))}
-      onAdminAddressChange={(value) => setCreateDraft((draft) => ({ ...draft, adminAddress: value }))}
+      onAdminAddressesChange={(value) => setCreateDraft((draft) => ({ ...draft, adminAddresses: value }))}
       onTagsChange={(value) => setCreateDraft((draft) => ({ ...draft, tags: value }))}
       onReset={() => {
         setCreateDraft(emptyDraft(signedAccount));
@@ -597,7 +654,7 @@ const AdminWorkerGroupsPanel = ({
         </Button>
       </div>
 
-      {createForm}
+      {onlyGroupId ? null : createForm}
       {reveal}
 
       <div className={styles.grid}>
@@ -642,7 +699,11 @@ const AdminWorkerGroupsPanel = ({
               {group.memberLimit ? '' : ' (the session’s limit)'}
             </span>
             {group.joinEndsAt ? <span>Join deadline: {new Date(group.joinEndsAt).toLocaleString()}</span> : null}
-            {group.adminAddress ? <span>Group admin: {group.adminAddress}</span> : null}
+            {group.adminAddresses?.length ? (
+              <span title={group.adminAddresses.join('\n')}>
+                Admins: {group.adminAddresses.map((address) => getShortenedAddress(address, false)).join(', ')}
+              </span>
+            ) : null}
             <div>
               <Button
                 className={styles.subtleActionButton}
@@ -664,6 +725,21 @@ const AdminWorkerGroupsPanel = ({
               >
                 Members
               </Button>{' '}
+              {offersGroupAdmins ? (
+                <>
+                  <Button
+                    className={styles.subtleActionButton}
+                    size="sm"
+                    color="secondary"
+                    outline
+                    aria-expanded={adminsGroupId === group.groupId}
+                    aria-label={`Admins of ${group.label}`}
+                    onClick={() => setAdminsGroupId((current) => (current === group.groupId ? '' : group.groupId))}
+                  >
+                    Admins
+                  </Button>{' '}
+                </>
+              ) : null}
               {offersChoices && workerGroupNeedsSecret(group) ? (
                 <>
                   <Button
@@ -719,6 +795,18 @@ const AdminWorkerGroupsPanel = ({
             workerUrl={normalizedWorkerUrl}
             postSignedRequest={postExactSignedRequest}
             onGroupChanged={patchGroup}
+          />
+        ) : null;
+      })()}
+
+      {(() => {
+        const group = offersGroupAdmins ? groups.find((candidate) => candidate.groupId === adminsGroupId) : undefined;
+        return group ? (
+          <WorkerGroupAdminsEditor
+            key={group.groupId}
+            group={group}
+            busy={busy}
+            onChange={(mode, address) => changeAdmin(group.groupId, mode, address)}
           />
         ) : null;
       })()}
@@ -837,14 +925,6 @@ const AdminWorkerGroupsPanel = ({
               type="datetime-local"
               value={editDraft.joinEndsAt}
               onChange={(event) => setEditDraft((draft) => ({ ...draft, joinEndsAt: event.target.value }))}
-            />
-          </FormGroup>
-          <FormGroup>
-            <Label for="worker-group-edit-admin-address">Group admin address</Label>
-            <Input
-              id="worker-group-edit-admin-address"
-              value={editDraft.adminAddress}
-              onChange={(event) => setEditDraft((draft) => ({ ...draft, adminAddress: event.target.value }))}
             />
           </FormGroup>
           <FormGroup>

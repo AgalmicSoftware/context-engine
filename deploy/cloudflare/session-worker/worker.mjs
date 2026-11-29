@@ -26013,7 +26013,7 @@ var init_deployHelperEndpointConfig = __esm({
 });
 
 // shared/workerSessionPublicConfig.mjs
-var PUBLIC_WORKER_CONFIG_FIELDS, PUBLIC_WORKER_AI_FIELDS, SET_CONFIG_MERGES_AI_FIELD, DEBATE_ATLAS_FIELD, RISK_MATRIX_FIELD, MEMBER_RESULTS_FIELD, SESSION_AGENT_READY_FIELD, GROUP_JOIN_CHOICES_FIELD, DEBATE_ATLAS_QUESTION_ANALYSIS_FIELD, WORKER_SUPPORT_FIELDS;
+var PUBLIC_WORKER_CONFIG_FIELDS, PUBLIC_WORKER_AI_FIELDS, SET_CONFIG_MERGES_AI_FIELD, DEBATE_ATLAS_FIELD, RISK_MATRIX_FIELD, MEMBER_RESULTS_FIELD, SESSION_AGENT_READY_FIELD, GROUP_JOIN_CHOICES_FIELD, DEBATE_ATLAS_QUESTION_ANALYSIS_FIELD, GROUP_ADMINS_FIELD, WORKER_SUPPORT_FIELDS;
 var init_workerSessionPublicConfig = __esm({
   "shared/workerSessionPublicConfig.mjs"() {
     PUBLIC_WORKER_CONFIG_FIELDS = Object.freeze([
@@ -26086,6 +26086,7 @@ var init_workerSessionPublicConfig = __esm({
     SESSION_AGENT_READY_FIELD = "sessionAgentReady";
     GROUP_JOIN_CHOICES_FIELD = "groupJoinChoices";
     DEBATE_ATLAS_QUESTION_ANALYSIS_FIELD = "debateAtlasQuestionAnalysis";
+    GROUP_ADMINS_FIELD = "groupAdmins";
     WORKER_SUPPORT_FIELDS = Object.freeze([
       SET_CONFIG_MERGES_AI_FIELD,
       DEBATE_ATLAS_FIELD,
@@ -26093,7 +26094,8 @@ var init_workerSessionPublicConfig = __esm({
       MEMBER_RESULTS_FIELD,
       SESSION_AGENT_READY_FIELD,
       GROUP_JOIN_CHOICES_FIELD,
-      DEBATE_ATLAS_QUESTION_ANALYSIS_FIELD
+      DEBATE_ATLAS_QUESTION_ANALYSIS_FIELD,
+      GROUP_ADMINS_FIELD
     ]);
   }
 });
@@ -30334,6 +30336,7 @@ var init_sessionConfigAuthority = __esm({
       "diagnostics",
       "storage/publish",
       "worker-groups/mutate",
+      "worker-groups/mutate-as-group-admin",
       "context-source/claim-links",
       "context-source/settle-link"
     ]);
@@ -32313,8 +32316,31 @@ var init_sessionConfigMutation = __esm({
   }
 });
 
+// shared/workerGroupAdmins.mjs
+var WORKER_GROUP_ADMINS_MAX, ADDRESS2, readWorkerGroupAdminAddresses, isWorkerGroupAdmin;
+var init_workerGroupAdmins = __esm({
+  "shared/workerGroupAdmins.mjs"() {
+    init_workerSessionPublicConfig();
+    WORKER_GROUP_ADMINS_MAX = 20;
+    ADDRESS2 = /^0x[0-9a-fA-F]{40}$/;
+    readWorkerGroupAdminAddresses = (group) => {
+      const saved = Array.isArray(group?.adminAddresses) ? group.adminAddresses : group?.adminAddress ? [group.adminAddress] : [];
+      const seen = /* @__PURE__ */ new Set();
+      return saved.filter((address3) => {
+        if (typeof address3 !== "string" || !ADDRESS2.test(address3) || seen.has(address3.toLowerCase())) return false;
+        seen.add(address3.toLowerCase());
+        return true;
+      });
+    };
+    isWorkerGroupAdmin = (group, address3) => {
+      const wanted = typeof address3 === "string" ? address3.trim().toLowerCase() : "";
+      return !!wanted && readWorkerGroupAdminAddresses(group).some((admin) => admin.toLowerCase() === wanted);
+    };
+  }
+});
+
 // workers/sessionCorsWorker/workerGroups.js
-var trim3, isObj8, WORKER_GROUP_JOIN_MODES2, WORKER_GROUP_MEMBER_VISIBILITY, WORKER_GROUP_REMOVAL_AUTH, DEFAULT_WORKER_GROUP_MAX_GROUPS_PER_SESSION, MAX_WORKER_GROUP_IMAGE_URL_LENGTH, MAX_WORKER_GROUP_DOCUMENT_URLS, MAX_WORKER_GROUP_TAGS, MAX_WORKER_GROUP_TAG_LENGTH, MAX_WORKER_GROUP_ID_LENGTH, MAX_WORKER_GROUP_SESSION_SLUG_LENGTH, DEFAULT_WORKER_GROUP_MEMBER_PAGE_SIZE, MAX_WORKER_GROUP_MEMBER_PAGE_SIZE, WORKER_GROUPS_FRESH_BOOTSTRAP_SENTINEL, JOIN_MODE_SET, resolveWorkerGroupMemberCeiling, normalizeWorkerGroupId, resolveWorkerGroupListed, isAddressShapedWorkerGroupId, encodedPrincipalKeyPart, canonicalSessionIdKeyPart, canonicalWorkerGroupSessionSlug, nowIso, parsePositiveInt, resolveWorkerGroupMemberPageRequest, WORKER_GROUP_MEMBER_CURSOR_PREFIX, decodeWorkerGroupMemberCursor, encodeWorkerGroupMemberCursor, resolveWorkerGroupCaps, resolveWorkerGroupsKv, resolveWorkerGroupStore, workerGroupIdentityKeyPrefix, workerGroupBackupPrefixes, workerGroupRecordMatchesIdentity, groupKey, groupPrefix, groupIndexKey, groupIndexPrefix, memberKey, memberIndexKey, memberPrefix, legacyGroupKey, legacyGroupPrefix, legacyGroupIndexKey, legacyGroupIndexPrefix, jsonResponse, normalizeJoinMode, normalizeMemberVisibility, normalizeRemovalAuth, REMOVERS_BY_REMOVAL_AUTH, workerGroupRemovalRefusal, normalizeImageUrl, normalizeGroupTags, normalizeGroupDocumentUrls, normalizeGroupMemberLimit, normalizeGroupJoinEndsAt, normalizeEvmAddress, normalizePrincipalId, principalKeyFor, normalizeWorkerGroupPrincipal, resolveWorkerGroupPrincipal, createWorkerGroupId, normalizeGroupPatch, kvGetJsonStrict, kvGetLegacyJson, resolveWorkerGroupBootstrap, kvListKeys, kvListKeyPage, readGroupRecord, writeGroupRecord, listGroupRecords, scanWorkerGroupRecordsForIdentity, writeMembershipRecord, canonicalizeMembershipRecord, readMembershipRecord, listMembershipRecordPage, redactGroupForMember, normalizeWorkerGroupMembershipFailure, createWorkerGroup, updateWorkerGroup, deleteWorkerGroup, addWorkerGroupMember, removeWorkerGroupMember, listWorkerGroups, listWorkerGroupMembers, redactWorkerGroupMemberForViewer, listWorkerGroupMembersForPrincipal, listWorkerGroupMemberships, executeWorkerGroupMutation, TRANSIENT_WORKER_GROUP_REASONS, workerGroupCoordinationUnavailable, callWorkerGroupCoordinator, coordinateWorkerGroupBackup, checkCoordinatedWorkerGroupReady, reconcileCoordinatedWorkerGroupCapacity, readCoordinatedWorkerGroupCatalog, readCoordinatedWorkerGroupMemberships, isWorkerGroupMember, checkWorkerGroupReadInvite, forwardWorkerGroupMutation, executeCoordinatedWorkerGroupMutation, parseRouteBody, routeError, resolveWorkerGroupSessionIdentity, participantGroupCreationAllowed, isSelfJoinableWorkerGroup, workerGroupHasRoom, listWorkerGroupsForVisitor, listSelfJoinableWorkerGroupsForVisitor, listSelfJoinableWorkerGroupsForMember, dispatchPublicWorkerGroupListRequest, WORKER_GROUP_SECRET_ACTIONS, dispatchAdminWorkerGroupRequest, workerGroupsRoute;
+var trim3, isObj8, WORKER_GROUP_JOIN_MODES2, WORKER_GROUP_MEMBER_VISIBILITY, WORKER_GROUP_REMOVAL_AUTH, DEFAULT_WORKER_GROUP_MAX_GROUPS_PER_SESSION, MAX_WORKER_GROUP_IMAGE_URL_LENGTH, MAX_WORKER_GROUP_DOCUMENT_URLS, MAX_WORKER_GROUP_TAGS, MAX_WORKER_GROUP_TAG_LENGTH, MAX_WORKER_GROUP_ID_LENGTH, MAX_WORKER_GROUP_SESSION_SLUG_LENGTH, DEFAULT_WORKER_GROUP_MEMBER_PAGE_SIZE, MAX_WORKER_GROUP_MEMBER_PAGE_SIZE, WORKER_GROUPS_FRESH_BOOTSTRAP_SENTINEL, JOIN_MODE_SET, resolveWorkerGroupMemberCeiling, normalizeWorkerGroupId, resolveWorkerGroupListed, isAddressShapedWorkerGroupId, encodedPrincipalKeyPart, canonicalSessionIdKeyPart, canonicalWorkerGroupSessionSlug, nowIso, parsePositiveInt, resolveWorkerGroupMemberPageRequest, WORKER_GROUP_MEMBER_CURSOR_PREFIX, decodeWorkerGroupMemberCursor, encodeWorkerGroupMemberCursor, resolveWorkerGroupCaps, resolveWorkerGroupsKv, resolveWorkerGroupStore, workerGroupIdentityKeyPrefix, workerGroupBackupPrefixes, workerGroupRecordMatchesIdentity, groupKey, groupPrefix, groupIndexKey, groupIndexPrefix, memberKey, memberIndexKey, memberPrefix, legacyGroupKey, legacyGroupPrefix, legacyGroupIndexKey, legacyGroupIndexPrefix, jsonResponse, normalizeJoinMode, normalizeMemberVisibility, normalizeRemovalAuth, REMOVERS_BY_REMOVAL_AUTH, workerGroupRemovalRefusal, normalizeImageUrl, normalizeGroupTags, normalizeGroupDocumentUrls, normalizeGroupMemberLimit, normalizeGroupJoinEndsAt, normalizeEvmAddress, normalizeGroupAdminAddresses, normalizePrincipalId, principalKeyFor, normalizeWorkerGroupPrincipal, resolveWorkerGroupPrincipal, createWorkerGroupId, normalizeGroupPatch, kvGetJsonStrict, kvGetLegacyJson, resolveWorkerGroupBootstrap, kvListKeys, kvListKeyPage, readGroupRecord, writeGroupRecord, listGroupRecords, scanWorkerGroupRecordsForIdentity, writeMembershipRecord, canonicalizeMembershipRecord, readMembershipRecord, listMembershipRecordPage, redactGroupForMember, normalizeWorkerGroupMembershipFailure, createWorkerGroup, readWorkerGroupRecordAdmins, updateWorkerGroup, deleteWorkerGroup, addWorkerGroupMember, removeWorkerGroupMember, listWorkerGroups, listWorkerGroupMembers, redactWorkerGroupMemberForViewer, listWorkerGroupMembersForPrincipal, listWorkerGroupMemberships, executeWorkerGroupMutation, TRANSIENT_WORKER_GROUP_REASONS, workerGroupCoordinationUnavailable, callWorkerGroupCoordinator, coordinateWorkerGroupBackup, checkCoordinatedWorkerGroupReady, reconcileCoordinatedWorkerGroupCapacity, readCoordinatedWorkerGroupCatalog, readCoordinatedWorkerGroupMemberships, isWorkerGroupMember, checkWorkerGroupReadInvite, forwardWorkerGroupMutation, executeCoordinatedWorkerGroupMutation, parseRouteBody, routeError, resolveWorkerGroupSessionIdentity, participantGroupCreationAllowed, isSelfJoinableWorkerGroup, workerGroupHasRoom, listWorkerGroupsForVisitor, listSelfJoinableWorkerGroupsForVisitor, listSelfJoinableWorkerGroupsForMember, dispatchPublicWorkerGroupListRequest, WORKER_GROUP_SECRET_ACTIONS, WORKER_GROUP_ADMIN_LIST_ACTIONS, WORKER_GROUP_ADMIN_ACTIONS, dispatchAdminWorkerGroupRequest, workerGroupsRoute;
 var init_workerGroups = __esm({
   "workers/sessionCorsWorker/workerGroups.js"() {
     init_sessionConfigAuthority();
@@ -32325,6 +32351,7 @@ var init_workerGroups = __esm({
     init_workerConfigModeValidation();
     init_stringCoercion();
     init_workerGroupJoin();
+    init_workerGroupAdmins();
     trim3 = (value) => toStr6(value).trim();
     isObj8 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
     WORKER_GROUP_JOIN_MODES2 = Object.freeze({
@@ -32547,6 +32574,17 @@ var init_workerGroups = __esm({
       }
       return address3.toLowerCase();
     };
+    normalizeGroupAdminAddresses = (value, deps = {}) => {
+      if (!Array.isArray(value)) return { ok: false, reason: "invalid_group_admin_address" };
+      const admins = [];
+      for (const entry2 of value) {
+        const address3 = normalizeEvmAddress(entry2, deps);
+        if (!address3) return { ok: false, reason: "invalid_group_admin_address" };
+        if (!admins.some((admin) => admin.toLowerCase() === address3.toLowerCase())) admins.push(address3);
+      }
+      if (admins.length > WORKER_GROUP_ADMINS_MAX) return { ok: false, reason: "too_many_group_admins" };
+      return { ok: true, value: admins };
+    };
     normalizePrincipalId = (value) => {
       const id2 = trim3(value);
       if (!id2 || id2.length > 180) return "";
@@ -32648,11 +32686,12 @@ var init_workerGroups = __esm({
       if (!memberLimitResult.ok) return { ok: false, status: 400, reason: "invalid_group_member_limit" };
       const joinEndsAtResult = Object.prototype.hasOwnProperty.call(input, "joinEndsAt") ? normalizeGroupJoinEndsAt(input.joinEndsAt, deps, { allowPast: !!existing }) : { ok: true, value: trim3(existing?.joinEndsAt) };
       if (!joinEndsAtResult.ok) return { ok: false, status: 400, reason: "invalid_group_join_end" };
-      const requestedAdminAddress = Object.prototype.hasOwnProperty.call(input, "adminAddress") ? trim3(input.adminAddress) : trim3(existing?.adminAddress || actorPrincipal?.address);
-      const adminAddress = requestedAdminAddress ? normalizeEvmAddress(requestedAdminAddress, deps) : "";
-      if (requestedAdminAddress && !adminAddress) {
-        return { ok: false, status: 400, reason: "invalid_group_admin_address" };
-      }
+      const requestedAdmins = Object.prototype.hasOwnProperty.call(input, "adminAddresses") ? input.adminAddresses : existing ? readWorkerGroupAdminAddresses(existing) : [trim3(input.adminAddress)].filter(Boolean);
+      const adminsResult = normalizeGroupAdminAddresses(
+        !existing && Array.isArray(requestedAdmins) && !requestedAdmins.length ? [actorPrincipal?.address].filter(Boolean) : requestedAdmins,
+        deps
+      );
+      if (!adminsResult.ok) return { ok: false, status: 400, reason: adminsResult.reason };
       const updatedAt = nowIso(deps);
       return {
         ok: true,
@@ -32664,7 +32703,9 @@ var init_workerGroups = __esm({
           documentURLs: documentUrlsResult.value.length ? documentUrlsResult.value : void 0,
           memberLimit: memberLimitResult.value || void 0,
           joinEndsAt: joinEndsAtResult.value || void 0,
-          adminAddress: adminAddress || void 0,
+          adminAddresses: adminsResult.value.length ? adminsResult.value : void 0,
+          // Saved as the list from now on.
+          adminAddress: void 0,
           joinMode,
           memberVisibility,
           listed: typeof listed === "boolean" ? listed : void 0,
@@ -33078,24 +33119,27 @@ var init_workerGroups = __esm({
         nextCursor: page.nextCursor ? encodeWorkerGroupMemberCursor("canonical", page.nextCursor) : ""
       };
     };
-    redactGroupForMember = (group) => ({
-      groupId: group.groupId,
-      sessionSlug: group.sessionSlug,
-      label: group.label,
-      ...group.description ? { description: group.description } : {},
-      ...group.imageUrl ? { imageUrl: group.imageUrl } : {},
-      ...Array.isArray(group.tags) && group.tags.length ? { tags: group.tags } : {},
-      ...Array.isArray(group.documentURLs) && group.documentURLs.length ? { documentURLs: group.documentURLs } : {},
-      ...Number.isSafeInteger(group.memberLimit) && group.memberLimit > 0 ? { memberLimit: group.memberLimit } : {},
-      ...group.joinEndsAt ? { joinEndsAt: group.joinEndsAt } : {},
-      ...group.adminAddress ? { adminAddress: group.adminAddress } : {},
-      joinMode: group.joinMode,
-      memberVisibility: group.memberVisibility,
-      listed: resolveWorkerGroupListed(group),
-      removalAuth: normalizeRemovalAuth(group.removalAuth),
-      createdAt: group.createdAt,
-      updatedAt: group.updatedAt
-    });
+    redactGroupForMember = (group) => {
+      const adminAddresses = readWorkerGroupAdminAddresses(group);
+      return {
+        groupId: group.groupId,
+        sessionSlug: group.sessionSlug,
+        label: group.label,
+        ...group.description ? { description: group.description } : {},
+        ...group.imageUrl ? { imageUrl: group.imageUrl } : {},
+        ...Array.isArray(group.tags) && group.tags.length ? { tags: group.tags } : {},
+        ...Array.isArray(group.documentURLs) && group.documentURLs.length ? { documentURLs: group.documentURLs } : {},
+        ...Number.isSafeInteger(group.memberLimit) && group.memberLimit > 0 ? { memberLimit: group.memberLimit } : {},
+        ...group.joinEndsAt ? { joinEndsAt: group.joinEndsAt } : {},
+        ...adminAddresses.length ? { adminAddresses } : {},
+        joinMode: group.joinMode,
+        memberVisibility: group.memberVisibility,
+        listed: resolveWorkerGroupListed(group),
+        removalAuth: normalizeRemovalAuth(group.removalAuth),
+        createdAt: group.createdAt,
+        updatedAt: group.updatedAt
+      };
+    };
     normalizeWorkerGroupMembershipFailure = (result) => ({
       ...result && typeof result === "object" ? result : {},
       ok: false,
@@ -33165,6 +33209,12 @@ var init_workerGroups = __esm({
         group
       });
       return { ok: true, store: store.kind, group, created: true };
+    };
+    readWorkerGroupRecordAdmins = async ({ env, slug, sessionId, groupId } = {}) => {
+      const store = resolveWorkerGroupStore(env);
+      if (!store) return [];
+      const group = await readGroupRecord({ store, slug, sessionId, groupId });
+      return group && !group.deletedAt ? readWorkerGroupAdminAddresses(group).map((address3) => address3.toLowerCase()) : [];
     };
     updateWorkerGroup = async ({ env, slug, sessionId, groupId, input, actorPrincipal, deps = {} } = {}) => {
       const store = resolveWorkerGroupStore(env);
@@ -33293,7 +33343,8 @@ var init_workerGroups = __esm({
       admin = false,
       includeMemberCount = false,
       expectedGroupCount,
-      revealGroupId = ""
+      revealGroupId = "",
+      groupAdmin
     } = {}) => {
       const store = resolveWorkerGroupStore(env);
       if (!store) return { ok: false, status: 501, reason: "worker_group_store_not_configured" };
@@ -33317,7 +33368,8 @@ var init_workerGroups = __esm({
         sessionId,
         groupIds: groups.map((group) => group.groupId),
         principal: admin ? void 0 : actorPrincipalResult?.principal,
-        admin
+        admin,
+        groupAdmin
       });
       if (!catalog2.ok) return normalizeWorkerGroupMembershipFailure(catalog2);
       const authorityByGroupId = /* @__PURE__ */ new Map();
@@ -33337,6 +33389,7 @@ var init_workerGroups = __esm({
           listed: authority?.listed === true,
           memberCount,
           isMember: authority?.isMember === true,
+          isAdmin: authority?.isAdmin === true,
           ...admin && isObj8(authority?.admin) ? { adminDetails: authority.admin } : {}
         });
       }
@@ -33346,6 +33399,7 @@ var init_workerGroups = __esm({
           reason: "worker_group_projection_unavailable"
         });
       }
+      const viewer = admin ? "" : actorPrincipalResult?.principal?.address;
       const visible = [];
       for (const group of groups) {
         const authority = authorityByGroupId.get(normalizeWorkerGroupId(group.groupId));
@@ -33357,7 +33411,8 @@ var init_workerGroups = __esm({
           listed: authority.listed
         };
         const revealed = !!revealGroupId && normalizeWorkerGroupId(group.groupId) === revealGroupId;
-        if (!admin && !authority.listed && !authority.isMember && !revealed) continue;
+        if (!admin && !authority.listed && !authority.isMember && !revealed && !isWorkerGroupAdmin(group, viewer)) continue;
+        if (groupAdmin && !authority.isAdmin) continue;
         visible.push({
           ...redactGroupForMember(authoritativeGroup),
           ...includeMemberCount ? { memberCount: authority.memberCount } : {},
@@ -33366,7 +33421,7 @@ var init_workerGroups = __esm({
       }
       return { ok: true, store: store.kind, groups: visible };
     };
-    listWorkerGroupMembers = async ({ env, slug, sessionId, groupId, cursor, limit } = {}) => {
+    listWorkerGroupMembers = async ({ env, slug, sessionId, groupId, cursor, limit, groupAdmin } = {}) => {
       const store = resolveWorkerGroupStore(env);
       if (!store) return { ok: false, status: 501, reason: "worker_group_store_not_configured" };
       const pageRequest = resolveWorkerGroupMemberPageRequest({ cursor, limit });
@@ -33380,12 +33435,17 @@ var init_workerGroups = __esm({
           env,
           slug,
           sessionId,
-          groupIds: [normalizedGroupId]
+          groupIds: [normalizedGroupId],
+          groupAdmin
         });
         if (!catalog2.ok) return normalizeWorkerGroupMembershipFailure(catalog2);
-        if (!Array.isArray(catalog2.groups) || catalog2.groups.length !== 1 || normalizeWorkerGroupId(catalog2.groups[0]?.groupId) !== normalizedGroupId) {
-          return { ok: false, status: 404, reason: "worker_group_not_found" };
+        const found = Array.isArray(catalog2.groups) && catalog2.groups.length === 1 && normalizeWorkerGroupId(catalog2.groups[0]?.groupId) === normalizedGroupId;
+        if (groupAdmin && !(found && catalog2.groups[0].isAdmin === true)) {
+          return { ok: false, status: 403, reason: "worker_group_admin_required" };
         }
+        if (!found) return { ok: false, status: 404, reason: "worker_group_not_found" };
+      } else if (groupAdmin) {
+        return { ok: false, status: 403, reason: "worker_group_admin_required" };
       }
       const group = await readGroupRecord({ store, slug, sessionId, groupId });
       if (!group || group.deletedAt) return { ok: false, status: 404, reason: "worker_group_not_found" };
@@ -33687,7 +33747,7 @@ var init_workerGroups = __esm({
       sessionId,
       path: "/worker-groups/reconcile-empty"
     });
-    readCoordinatedWorkerGroupCatalog = async ({ env, slug, sessionId, groupIds, principal, admin = false } = {}) => callWorkerGroupCoordinator({
+    readCoordinatedWorkerGroupCatalog = async ({ env, slug, sessionId, groupIds, principal, admin = false, groupAdmin } = {}) => callWorkerGroupCoordinator({
       env,
       slug,
       sessionId,
@@ -33695,7 +33755,9 @@ var init_workerGroups = __esm({
       payload: {
         groupIds,
         ...principal ? { principal } : {},
-        ...admin ? { admin: true } : {}
+        ...admin ? { admin: true } : {},
+        // Asks, for each group, whether this address is one of its admins.
+        ...groupAdmin ? { groupAdmin } : {}
       }
     });
     readCoordinatedWorkerGroupMemberships = async ({ env, slug, sessionId, principal } = {}) => callWorkerGroupCoordinator({
@@ -33744,13 +33806,14 @@ var init_workerGroups = __esm({
       actorPrincipal,
       remover,
       memberCeiling,
-      credential
+      credential,
+      groupAdmin
     } = {}) => {
       return callWorkerGroupCoordinator({
         env,
         slug,
         sessionId,
-        path: "/worker-groups/mutate",
+        path: groupAdmin ? "/worker-groups/mutate-as-group-admin" : "/worker-groups/mutate",
         payload: {
           operation,
           input,
@@ -33759,7 +33822,10 @@ var init_workerGroups = __esm({
           actorPrincipal,
           remover,
           memberCeiling,
-          credential
+          credential,
+          // Set when only the group's own admins may make this change: the
+          // coordinator checks this address against them as it makes it.
+          ...groupAdmin ? { groupAdmin } : {}
         }
       });
     };
@@ -33768,7 +33834,7 @@ var init_workerGroups = __esm({
         env,
         slug,
         expectedAuthority,
-        path: "worker-groups/mutate",
+        path: mutation.groupAdmin ? "worker-groups/mutate-as-group-admin" : "worker-groups/mutate",
         ...mutation
       });
       return {
@@ -33858,7 +33924,7 @@ var init_workerGroups = __esm({
       if (!result.groups.some((group) => group.groupId === invite)) {
         return { ok: false, status: 403, reason: "worker_group_discovery_not_public" };
       }
-      const groups = result.groups.filter((group) => !invitedOnly || group.groupId === invite).map(({ adminAddress: _adminAddress, ...group }) => group);
+      const groups = result.groups.filter((group) => !invitedOnly || group.groupId === invite).map(({ adminAddresses: _adminAddresses, ...group }) => group);
       return { ok: true, sessionIdentity, store: result.store, groups };
     };
     listSelfJoinableWorkerGroupsForVisitor = async (args = {}) => {
@@ -33947,7 +34013,21 @@ var init_workerGroups = __esm({
       "groups/invites/revoke": "invites-revoke",
       "groups/password/set": "password-set"
     });
-    dispatchAdminWorkerGroupRequest = async ({ action, body, config, env, slug, adminAddress, expectedAuthority, headers: headers2, deps } = {}) => {
+    WORKER_GROUP_ADMIN_LIST_ACTIONS = Object.freeze({
+      "groups/admins/add": "admins-add",
+      "groups/admins/remove": "admins-remove"
+    });
+    WORKER_GROUP_ADMIN_ACTIONS = /* @__PURE__ */ new Set([
+      "groups/update",
+      "groups/delete",
+      "groups/add-member",
+      "groups/remove-member",
+      "groups/list",
+      "groups/list-members",
+      ...Object.keys(WORKER_GROUP_SECRET_ACTIONS),
+      ...Object.keys(WORKER_GROUP_ADMIN_LIST_ACTIONS)
+    ]);
+    dispatchAdminWorkerGroupRequest = async ({ action, body, config, env, slug, adminAddress, asGroupAdmin = false, expectedAuthority, headers: headers2, deps } = {}) => {
       const sessionIdentity = resolveWorkerGroupSessionIdentity({ config, slug });
       if (!sessionIdentity.ok) return routeError(deps, sessionIdentity, headers2);
       const requestedSessionId = resolveCanonicalWorkerSessionIdHex({ sessionId: body?.sessionId });
@@ -33962,11 +34042,15 @@ var init_workerGroups = __esm({
         );
       }
       const actor = normalizeWorkerGroupPrincipal(
-        body?.actorPrincipal || { kind: "evm_address", address: adminAddress || body?.address },
+        !asGroupAdmin && body?.actorPrincipal || { kind: "evm_address", address: adminAddress || body?.address },
         deps
       );
       if (!actor.ok) {
         return jsonResponse(deps, { error: "Invalid admin principal.", reason: actor.reason }, 400, headers2);
+      }
+      const groupAdmin = asGroupAdmin ? actor.principal.address : void 0;
+      if (groupAdmin && !WORKER_GROUP_ADMIN_ACTIONS.has(action)) {
+        return routeError(deps, { status: 403, reason: "worker_group_admin_required" }, headers2);
       }
       if (action === "groups/reconcile-empty") {
         const result = await (deps?.reconcileCoordinatedWorkerGroupCapacity || reconcileCoordinatedWorkerGroupCapacity)({
@@ -33988,7 +34072,8 @@ var init_workerGroups = __esm({
           headers2
         );
       }
-      const mutate = deps?.executeCoordinatedWorkerGroupMutation || executeCoordinatedWorkerGroupMutation;
+      const coordinate4 = deps?.executeCoordinatedWorkerGroupMutation || executeCoordinatedWorkerGroupMutation;
+      const mutate = (mutation) => coordinate4({ ...mutation, ...groupAdmin ? { groupAdmin } : {} });
       if (action === "groups/create") {
         const result = await mutate({
           expectedAuthority,
@@ -34003,6 +34088,8 @@ var init_workerGroups = __esm({
         return jsonResponse(deps, { ok: true, ...sessionIdentity, store: result.store, group: result.group }, 200, headers2);
       }
       if (action === "groups/update") {
+        const requested = body?.group || body;
+        const { adminAddresses: _adminAddresses, adminAddress: _adminAddress, ...details } = isObj8(requested) ? requested : {};
         const result = await mutate({
           expectedAuthority,
           env,
@@ -34010,7 +34097,21 @@ var init_workerGroups = __esm({
           sessionId: sessionIdentity.sessionId,
           operation: "update",
           groupId: body?.groupId || body?.group?.groupId,
-          input: body?.group || body,
+          input: details,
+          actorPrincipal: actor.principal
+        });
+        if (!result.ok) return routeError(deps, result, headers2);
+        return jsonResponse(deps, { ok: true, ...sessionIdentity, store: result.store, group: result.group }, 200, headers2);
+      }
+      if (Object.hasOwn(WORKER_GROUP_ADMIN_LIST_ACTIONS, action)) {
+        const result = await mutate({
+          expectedAuthority,
+          env,
+          slug,
+          sessionId: sessionIdentity.sessionId,
+          operation: WORKER_GROUP_ADMIN_LIST_ACTIONS[action],
+          groupId: body?.groupId,
+          input: { address: body?.admin },
           actorPrincipal: actor.principal
         });
         if (!result.ok) return routeError(deps, result, headers2);
@@ -34124,7 +34225,8 @@ var init_workerGroups = __esm({
             actorPrincipalResult: actor,
             admin: true,
             includeMemberCount: true,
-            expectedGroupCount: ready.meta?.groupCount
+            expectedGroupCount: ready.meta?.groupCount,
+            ...groupAdmin ? { groupAdmin } : {}
           });
         } catch {
           result = {
@@ -34134,6 +34236,9 @@ var init_workerGroups = __esm({
           };
         }
         if (!result.ok) return routeError(deps, result, headers2);
+        if (groupAdmin && !result.groups.length) {
+          return routeError(deps, { status: 403, reason: "worker_group_admin_required" }, headers2);
+        }
         return jsonResponse(deps, { ok: true, ...sessionIdentity, store: result.store, groups: result.groups }, 200, headers2);
       }
       if (action === "groups/list-members") {
@@ -34151,7 +34256,8 @@ var init_workerGroups = __esm({
             sessionId: sessionIdentity.sessionId,
             groupId: body?.groupId,
             cursor: body?.cursor,
-            limit: body?.limit
+            limit: body?.limit,
+            ...groupAdmin ? { groupAdmin } : {}
           });
         } catch {
           result = {
@@ -34355,7 +34461,8 @@ var init_workerGroups = __esm({
             documentURLs: routeBody?.group?.documentURLs,
             memberLimit: routeBody?.group?.memberLimit,
             joinEndsAt: routeBody?.group?.joinEndsAt,
-            adminAddress: actor.principal?.address,
+            // Whoever makes the group is its first admin; they may name others.
+            adminAddresses: [actor.principal?.address].concat(routeBody?.group?.adminAddresses ?? []),
             joinMode: WORKER_GROUP_JOIN_MODES2.OPEN,
             memberVisibility: WORKER_GROUP_MEMBER_VISIBILITY.SESSION,
             removalAuth: routeBody?.group?.removalAuth
@@ -77162,16 +77269,16 @@ var init_sessionBackupGroupSnapshot = __esm({
 });
 
 // workers/sessionCorsWorker/sessionAgentOptOuts.js
-var PREFIX, UNATTRIBUTED_PREFIX, PAGE, ADDRESS2, json3, addressOf, canOptOut, sessionAgentOptOutKey, sessionAgentUnattributedKey, listAddresses2, listSessionAgentOptOuts, listSessionAgentUnattributed, dispatchSessionAgentOptOutStore;
+var PREFIX, UNATTRIBUTED_PREFIX, PAGE, ADDRESS3, json3, addressOf, canOptOut, sessionAgentOptOutKey, sessionAgentUnattributedKey, listAddresses2, listSessionAgentOptOuts, listSessionAgentUnattributed, dispatchSessionAgentOptOutStore;
 var init_sessionAgentOptOuts = __esm({
   "workers/sessionCorsWorker/sessionAgentOptOuts.js"() {
     PREFIX = "session-agent-opt-out-v1:";
     UNATTRIBUTED_PREFIX = "session-agent-unattributed-v1:";
     PAGE = 1e3;
-    ADDRESS2 = /^0x[0-9a-f]{40}$/;
+    ADDRESS3 = /^0x[0-9a-f]{40}$/;
     json3 = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
     addressOf = (value) => typeof value === "string" ? value.trim().toLowerCase() : "";
-    canOptOut = (value) => ADDRESS2.test(addressOf(value));
+    canOptOut = (value) => ADDRESS3.test(addressOf(value));
     sessionAgentOptOutKey = (address3) => PREFIX + addressOf(address3);
     sessionAgentUnattributedKey = (address3) => UNATTRIBUTED_PREFIX + addressOf(address3);
     listAddresses2 = async (storage, prefix) => {
@@ -77221,7 +77328,7 @@ var init_sessionAgentOptOuts = __esm({
 });
 
 // workers/sessionCorsWorker/sessionAgentHistory.js
-var PREFIX2, META_KEY, DELETE_BATCH, ID, ADDRESS3, DAY, GROUP_ID2, MAX_GROUPS, SESSION_AGENT_HISTORY_LIMITS, L4, json4, refuse, text5, count, idOf, sessionAgentHistoryEntry, restoreSessionAgentHistory, isSessionAgentHistoryBackup, listSessionAgentHistory, removeKeys, dispatchSessionAgentHistoryStore;
+var PREFIX2, META_KEY, DELETE_BATCH, ID, ADDRESS4, DAY, GROUP_ID2, MAX_GROUPS, SESSION_AGENT_HISTORY_LIMITS, L4, json4, refuse, text5, count, idOf, sessionAgentHistoryEntry, restoreSessionAgentHistory, isSessionAgentHistoryBackup, listSessionAgentHistory, removeKeys, dispatchSessionAgentHistoryStore;
 var init_sessionAgentHistory = __esm({
   "workers/sessionCorsWorker/sessionAgentHistory.js"() {
     init_sessionAgent();
@@ -77230,7 +77337,7 @@ var init_sessionAgentHistory = __esm({
     META_KEY = "session-agent-history-meta-v1";
     DELETE_BATCH = 128;
     ID = /^\d{12}$/;
-    ADDRESS3 = /^0x[0-9a-f]{40}$/;
+    ADDRESS4 = /^0x[0-9a-f]{40}$/;
     DAY = /^\d{4}-\d{2}-\d{2}$/;
     GROUP_ID2 = /^[a-z0-9][a-z0-9._-]{0,79}$/;
     MAX_GROUPS = 40;
@@ -77249,7 +77356,7 @@ var init_sessionAgentHistory = __esm({
       const name = text5(value.name);
       if (!DAY.test(text5(value.day)) || !["general", "detailed"].includes(value.answers)) return null;
       if (!question || question.length > L4.questionChars || !answer || answer.length > L4.answerChars) return null;
-      if (by && !ADDRESS3.test(by) || name.length > L4.nameChars) return null;
+      if (by && !ADDRESS4.test(by) || name.length > L4.nameChars) return null;
       if (value.scope !== void 0 && value.scope !== "admin") return null;
       if (value.signedOut !== void 0 && value.signedOut !== true) return null;
       const groups = value.groups === void 0 ? [] : value.groups;
@@ -77380,7 +77487,7 @@ var init_sessionAgentHistory = __esm({
 });
 
 // workers/sessionCorsWorker/sessionNames.js
-var PREFIX3, PAGE2, ADDRESS4, SESSION_NAME_LIMITS, addressOf2, isNameHolder, sessionNameKey, ROLE_WORDS, DOMAIN, REFUSALS, refuse2, SHAPES, LOOK_ALIKES, skeleton, LOOK_ALIKE_SCRIPTS, NOT_LATIN, LATIN, mixesAlphabets, normalizeSessionName, json5, listSessionNames, isSessionNamesBackup, restoreSessionNames, dispatchSessionNamesStore, callSessionNamesStore, OWN_NAME_PATH, SET_NAME_PATH, UNAVAILABLE, NAMES_OFF, sessionNamesOn, setOwnSessionName, readSessionNames;
+var PREFIX3, PAGE2, ADDRESS5, SESSION_NAME_LIMITS, addressOf2, isNameHolder, sessionNameKey, ROLE_WORDS, DOMAIN, REFUSALS, refuse2, SHAPES, LOOK_ALIKES, skeleton, LOOK_ALIKE_SCRIPTS, NOT_LATIN, LATIN, mixesAlphabets, normalizeSessionName, json5, listSessionNames, isSessionNamesBackup, restoreSessionNames, dispatchSessionNamesStore, callSessionNamesStore, OWN_NAME_PATH, SET_NAME_PATH, UNAVAILABLE, NAMES_OFF, sessionNamesOn, setOwnSessionName, readSessionNames;
 var init_sessionNames = __esm({
   "workers/sessionCorsWorker/sessionNames.js"() {
     init_secretText();
@@ -77389,10 +77496,10 @@ var init_sessionNames = __esm({
     init_workerCanonicalAuthority();
     PREFIX3 = "session-name-v1:";
     PAGE2 = 1e3;
-    ADDRESS4 = /^0x[0-9a-f]{40}$/;
+    ADDRESS5 = /^0x[0-9a-f]{40}$/;
     SESSION_NAME_LIMITS = Object.freeze({ chars: 32, setsPerDay: 10 });
     addressOf2 = (value) => typeof value === "string" ? value.trim().toLowerCase() : "";
-    isNameHolder = (value) => ADDRESS4.test(addressOf2(value));
+    isNameHolder = (value) => ADDRESS5.test(addressOf2(value));
     sessionNameKey = (address3) => PREFIX3 + addressOf2(address3);
     ROLE_WORDS = Object.freeze([
       "admin",
@@ -81189,7 +81296,7 @@ var init_resultsJobs = __esm({
 });
 
 // workers/sessionCorsWorker/resultsBuild.js
-var RESULTS_BUILD_LIMITS, RESULTS_BUILD_RULES, ADDRESS5, ADDRESS_TEXT, toArray2, trim20, lower9, capitalize, cleanBuildText, listAddresses3, isListedResultsBuilder, canBuildResults, callBuildStore, createBuildId, failure, resultsBuildRefusal, resultsBuildReserveFailure, runResultsBuild, withPrivateNoStoreHeaders, readViewerRefusal, builderJob, dispatchResultsBuildRead;
+var RESULTS_BUILD_LIMITS, RESULTS_BUILD_RULES, ADDRESS6, ADDRESS_TEXT, toArray2, trim20, lower9, capitalize, cleanBuildText, listAddresses3, isListedResultsBuilder, canBuildResults, callBuildStore, createBuildId, failure, resultsBuildRefusal, resultsBuildReserveFailure, runResultsBuild, withPrivateNoStoreHeaders, readViewerRefusal, builderJob, dispatchResultsBuildRead;
 var init_resultsBuild = __esm({
   "workers/sessionCorsWorker/resultsBuild.js"() {
     init_resultsAnalysisGeneration();
@@ -81212,17 +81319,17 @@ var init_resultsBuild = __esm({
       "Paraphrase; never quote identifiable text.",
       QUADRATIC_READING_RULE
     ]);
-    ADDRESS5 = /^0x[0-9a-f]{40}$/;
+    ADDRESS6 = /^0x[0-9a-f]{40}$/;
     ADDRESS_TEXT = /\b0x[a-fA-F0-9]{40}\b/g;
     toArray2 = (value) => Array.isArray(value) ? value : [];
     trim20 = (value) => value == null ? "" : String(value).trim();
     lower9 = (value) => trim20(value).toLowerCase();
     capitalize = (value) => value.charAt(0).toUpperCase() + value.slice(1);
     cleanBuildText = (value, max) => (typeof value === "string" ? value : "").replace(ADDRESS_TEXT, "[redacted-address]").replace(/\s+/g, " ").trim().slice(0, max);
-    listAddresses3 = (value) => toArray2(value).map(lower9).filter((address3) => ADDRESS5.test(address3));
+    listAddresses3 = (value) => toArray2(value).map(lower9).filter((address3) => ADDRESS6.test(address3));
     isListedResultsBuilder = (config, address3) => {
       const normalized = lower9(address3);
-      return ADDRESS5.test(normalized) && (resolveSessionAdminAddresses(config || {}).has(normalized) || listAddresses3(config?.resultsAdminAddresses).includes(normalized));
+      return ADDRESS6.test(normalized) && (resolveSessionAdminAddresses(config || {}).has(normalized) || listAddresses3(config?.resultsAdminAddresses).includes(normalized));
     };
     canBuildResults = async ({ env, slug, config, address: address3, validateAdmin: validateAdmin2 }) => isListedResultsBuilder(config, address3) || typeof validateAdmin2 === "function" && await validateAdmin2({ env, slug, address: lower9(address3), config, body: {} }) === true;
     callBuildStore = (kindName) => (env, slug, operation, payload = {}) => callSessionConfigCoordinator({
@@ -84311,7 +84418,7 @@ __export(sessionWriteCoordinator_exports, {
   settleCoordinatedAuthRateKey: () => settleCoordinatedAuthRateKey,
   withCoordinatedFaucetWalletTurn: () => withCoordinatedFaucetWalletTurn
 });
-var SPONSORED_DEPLOY_RECORD_KEY, STORAGE_LEGACY_SCAN_KEY_PREFIX, STORAGE_LEGACY_OWNER_KEY_PREFIX, LEGACY_SCAN_ROWS_PER_STEP, LEGACY_SCAN_STEPS_PER_UPLOAD, LEGACY_SCAN_PENDING_ERROR, LEGACY_SCAN_FAILED_ERROR, DIRECT_DEPLOY_RECORD_KEY, SPONSORED_FAUCET_RECORD_KEY, SESSION_CONFIG_AUTHORITY_KEY, AUTH_NONCE_ACTIVE_KEY, AUTH_NONCE_USED_KEY, AUTH_RATE_RECORD_KEY, AUTH_RATE_KEY_HOLD_MS, AUTH_RATE_KEY_LEASE_MS, AUTH_RATE_KEY_RE, HOSTED_FAUCET_QUOTA_KEY, FAUCET_WALLET_TURN_KEY, FAUCET_WALLET_TURN_MS, FAUCET_WALLET_RENEW_MS, FAUCET_WALLET_WAIT_MS, FAUCET_WALLET_POLL_MS, CONTEXT_PDF_READING_PREFIX, CONTEXT_PDF_READING_LEASE_MS, CONTEXT_PDF_HAS_READING_PREFIX, SESSION_LINK_READS_KEY, WORKER_GROUP_CAPACITY_META_KEY, WORKER_GROUP_CAPACITY_GROUP_PREFIX, WORKER_GROUP_CAPACITY_MEMBER_PREFIX, RESULTS_ANALYSIS_RECORD_KEY, RESULTS_ANALYSIS_DRAFT_KEY, RESULTS_ANALYSIS_DRAFT_CHUNK_PREFIX, RESULTS_ANALYSIS_AUTO_JOB_KEY, RESULTS_ANALYSIS_UPLOAD_PREFIX, RESULTS_ANALYSIS_UPLOAD_CURSOR_KEY, RESULTS_ANALYSIS_UPLOAD_PRUNE_PAGE, UPLOAD_RECEIPT_PREFIX, UPLOAD_RECEIPT_LEASE_MS, UPLOAD_RECEIPT_RETENTION_MS, uploadReceiptExpiresAt, MAX_UPLOAD_RECEIPTS, uploadCountKey, MAX_ANSWER_VERSIONS, MAX_UPLOAD_QUESTION_IDS, MAX_PRIOR_UPLOAD_TARGETS, MAX_RESULTS_ANALYSIS_REQUESTS, RESULTS_ANALYSIS_VALUE_CHUNK_CHARS, RESULTS_ANALYSIS_MAX_DRAFT_CHUNKS, RESULTS_ANALYSIS_MAX_DRAFT_CHARS, millionChars, draftTooLargeError, RESULTS_ANALYSIS_AUTO_JOB_MAX_BYTES, RESULTS_ANALYSIS_RUNNING_LEASE_MS, RESULTS_ANALYSIS_MAX_THRESHOLD_RECHECKS, RESULTS_ANALYSIS_AUTO_RETRY_DELAYS_MS, RESULTS_ANALYSIS_RETRYABLE_STATUSES, RUNNING_LEASE_MS, MAX_AUTH_NONCE_LIFETIME_MS, AUTH_NONCE_MAC_KEY, MAX_AUTH_RATE_WINDOW_MS, WRAPPED_SESSION_KEY_FIELDS, toTrimmedString10, isObjectRecord, byteLength2, normalizePositiveSafeInteger, normalizeBoundedFutureTimestamp, readActiveAuthNonces, putActiveAuthNonces, SIGNED_AUTH_NONCE_RE, bytesToHex3, hexToBytes2, equalText, signAuthNonce, isBase64url, normalizeWrappedSessionKeyRecord, normalizePublicSessionConfig, withAuthoritativeSessionKey, jsonResponse2, normalizeDeployResult, isTerminalDeployResult, buildDirectDeployTerminalReplay, createAttemptId, workerGroupCapacityGroupKey, workerGroupCapacityMemberKey, WORKER_GROUP_MUTATIONS, workerGroupBackupPendingKey, PENDING_WORKER_GROUP_OPERATIONS, PENDING_WORKER_GROUP_MEMBER_OPERATIONS, WORKER_GROUP_MEMBER_MUTATIONS, WORKER_GROUP_SECRET_OPERATIONS, WORKER_GROUP_REVOKE_BATCH, NEEDS_EXCLUSIVE_WORKER_GROUP_OPERATION, DEFINITELY_PREWRITE_WORKER_GROUP_CREATE_FAILURES, WORKER_GROUP_INPUT_FIELDS, WORKER_GROUP_INTENT_MAX_BYTES, pickWorkerGroupInput, sameWorkerGroupInput, withoutPendingMutation, workerGroupJoinRefused, admitWorkerGroupJoin, normalizeWorkerGroupMutation, resolveInitializedWorkerGroupCapacity, SessionWriteCoordinator, WorkerGroupWriteCoordinator, executeCoordinatedSponsoredDeploy, resolveCoordinatorStub, coordinateResponseUploadReceipt, AUTH_STATE_UNAVAILABLE, callAuthStateCoordinator, issueCoordinatedAuthNonce, consumeCoordinatedAuthNonce, callHostedFaucetQuota, reserveCoordinatedHostedFaucet, finalizeCoordinatedHostedFaucet, withCoordinatedFaucetWalletTurn, checkCoordinatedAuthRateLimit, settleCoordinatedAuthRateKey, getOrCreateCoordinatedStorageEnvelopeSessionKey, executeCoordinatedSessionConfigMutation, reserveCoordinatedSponsoredFaucet, finalizeCoordinatedSponsoredFaucet, checkCoordinatedLegacyStorageOwner, readCoordinatedResultsAnalysisStatus, reserveResultsAnalysisCall, reserveCoordinatedResultsAnalysis, finalizeCoordinatedResultsAnalysis, finalizeResultsAnalysisCall, enqueueCoordinatedResultsAnalysisAutoJob;
+var SPONSORED_DEPLOY_RECORD_KEY, STORAGE_LEGACY_SCAN_KEY_PREFIX, STORAGE_LEGACY_OWNER_KEY_PREFIX, LEGACY_SCAN_ROWS_PER_STEP, LEGACY_SCAN_STEPS_PER_UPLOAD, LEGACY_SCAN_PENDING_ERROR, LEGACY_SCAN_FAILED_ERROR, DIRECT_DEPLOY_RECORD_KEY, SPONSORED_FAUCET_RECORD_KEY, SESSION_CONFIG_AUTHORITY_KEY, AUTH_NONCE_ACTIVE_KEY, AUTH_NONCE_USED_KEY, AUTH_RATE_RECORD_KEY, AUTH_RATE_KEY_HOLD_MS, AUTH_RATE_KEY_LEASE_MS, AUTH_RATE_KEY_RE, HOSTED_FAUCET_QUOTA_KEY, FAUCET_WALLET_TURN_KEY, FAUCET_WALLET_TURN_MS, FAUCET_WALLET_RENEW_MS, FAUCET_WALLET_WAIT_MS, FAUCET_WALLET_POLL_MS, CONTEXT_PDF_READING_PREFIX, CONTEXT_PDF_READING_LEASE_MS, CONTEXT_PDF_HAS_READING_PREFIX, SESSION_LINK_READS_KEY, WORKER_GROUP_CAPACITY_META_KEY, WORKER_GROUP_CAPACITY_GROUP_PREFIX, WORKER_GROUP_CAPACITY_MEMBER_PREFIX, RESULTS_ANALYSIS_RECORD_KEY, RESULTS_ANALYSIS_DRAFT_KEY, RESULTS_ANALYSIS_DRAFT_CHUNK_PREFIX, RESULTS_ANALYSIS_AUTO_JOB_KEY, RESULTS_ANALYSIS_UPLOAD_PREFIX, RESULTS_ANALYSIS_UPLOAD_CURSOR_KEY, RESULTS_ANALYSIS_UPLOAD_PRUNE_PAGE, UPLOAD_RECEIPT_PREFIX, UPLOAD_RECEIPT_LEASE_MS, UPLOAD_RECEIPT_RETENTION_MS, uploadReceiptExpiresAt, MAX_UPLOAD_RECEIPTS, uploadCountKey, MAX_ANSWER_VERSIONS, MAX_UPLOAD_QUESTION_IDS, MAX_PRIOR_UPLOAD_TARGETS, MAX_RESULTS_ANALYSIS_REQUESTS, RESULTS_ANALYSIS_VALUE_CHUNK_CHARS, RESULTS_ANALYSIS_MAX_DRAFT_CHUNKS, RESULTS_ANALYSIS_MAX_DRAFT_CHARS, millionChars, draftTooLargeError, RESULTS_ANALYSIS_AUTO_JOB_MAX_BYTES, RESULTS_ANALYSIS_RUNNING_LEASE_MS, RESULTS_ANALYSIS_MAX_THRESHOLD_RECHECKS, RESULTS_ANALYSIS_AUTO_RETRY_DELAYS_MS, RESULTS_ANALYSIS_RETRYABLE_STATUSES, RUNNING_LEASE_MS, MAX_AUTH_NONCE_LIFETIME_MS, AUTH_NONCE_MAC_KEY, MAX_AUTH_RATE_WINDOW_MS, WRAPPED_SESSION_KEY_FIELDS, toTrimmedString10, isObjectRecord, byteLength2, normalizePositiveSafeInteger, normalizeBoundedFutureTimestamp, readActiveAuthNonces, putActiveAuthNonces, SIGNED_AUTH_NONCE_RE, bytesToHex3, hexToBytes2, equalText, signAuthNonce, isBase64url, normalizeWrappedSessionKeyRecord, normalizePublicSessionConfig, withAuthoritativeSessionKey, jsonResponse2, normalizeDeployResult, isTerminalDeployResult, buildDirectDeployTerminalReplay, createAttemptId, workerGroupCapacityGroupKey, workerGroupCapacityMemberKey, WORKER_GROUP_MUTATIONS, WORKER_GROUP_ADMIN_LIST_OPERATIONS, workerGroupBackupPendingKey, PENDING_WORKER_GROUP_OPERATIONS, PENDING_WORKER_GROUP_MEMBER_OPERATIONS, WORKER_GROUP_MEMBER_MUTATIONS, WORKER_GROUP_SECRET_OPERATIONS, WORKER_GROUP_REVOKE_BATCH, NEEDS_EXCLUSIVE_WORKER_GROUP_OPERATION, DEFINITELY_PREWRITE_WORKER_GROUP_CREATE_FAILURES, WORKER_GROUP_INPUT_FIELDS, WORKER_GROUP_INTENT_MAX_BYTES, pickWorkerGroupInput, sameWorkerGroupInput, withoutPendingMutation, workerGroupJoinRefused, workerGroupStateAdmins, sameWorkerGroupAdmin, workerGroupAdminRequired, admitWorkerGroupJoin, normalizeWorkerGroupMutation, resolveInitializedWorkerGroupCapacity, SessionWriteCoordinator, WorkerGroupWriteCoordinator, executeCoordinatedSponsoredDeploy, resolveCoordinatorStub, coordinateResponseUploadReceipt, AUTH_STATE_UNAVAILABLE, callAuthStateCoordinator, issueCoordinatedAuthNonce, consumeCoordinatedAuthNonce, callHostedFaucetQuota, reserveCoordinatedHostedFaucet, finalizeCoordinatedHostedFaucet, withCoordinatedFaucetWalletTurn, checkCoordinatedAuthRateLimit, settleCoordinatedAuthRateKey, getOrCreateCoordinatedStorageEnvelopeSessionKey, executeCoordinatedSessionConfigMutation, reserveCoordinatedSponsoredFaucet, finalizeCoordinatedSponsoredFaucet, checkCoordinatedLegacyStorageOwner, readCoordinatedResultsAnalysisStatus, reserveResultsAnalysisCall, reserveCoordinatedResultsAnalysis, finalizeCoordinatedResultsAnalysis, finalizeResultsAnalysisCall, enqueueCoordinatedResultsAnalysisAutoJob;
 var init_sessionWriteCoordinator = __esm({
   "workers/sessionCorsWorker/sessionWriteCoordinator.js"() {
     init_lib2();
@@ -84354,6 +84461,7 @@ var init_sessionWriteCoordinator = __esm({
     init_sessionSlugResolution();
     init_workerSessionConfig();
     init_workerGroups();
+    init_workerGroupAdmins();
     SPONSORED_DEPLOY_RECORD_KEY = "sponsored-deploy";
     STORAGE_LEGACY_SCAN_KEY_PREFIX = "storage-legacy-scan:";
     STORAGE_LEGACY_OWNER_KEY_PREFIX = "storage-legacy-owner:";
@@ -84551,8 +84659,11 @@ ${expiry}`);
       "delete",
       "add-member",
       "remove-member",
-      "join"
+      "join",
+      "admins-add",
+      "admins-remove"
     ]);
+    WORKER_GROUP_ADMIN_LIST_OPERATIONS = /* @__PURE__ */ new Set(["admins-add", "admins-remove"]);
     workerGroupBackupPendingKey = (mutation, reservation) => `${WORKER_GROUP_BACKUP_PENDING_PREFIX}${encodeURIComponent(reservation?.memberKey || mutation.groupId)}`;
     PENDING_WORKER_GROUP_OPERATIONS = Object.freeze({ creating: "create", updating: "update", deleting: "delete" });
     PENDING_WORKER_GROUP_MEMBER_OPERATIONS = Object.freeze({ reserved: "add-member", removing: "remove-member" });
@@ -84573,6 +84684,7 @@ ${expiry}`);
       "invalid_group_member_limit",
       "invalid_group_join_end",
       "invalid_group_admin_address",
+      "too_many_group_admins",
       "invalid_worker_group_id"
     ]);
     WORKER_GROUP_INPUT_FIELDS = Object.freeze([
@@ -84588,6 +84700,7 @@ ${expiry}`);
       "memberVisibility",
       "listed",
       "removalAuth",
+      "adminAddresses",
       "adminAddress"
     ]);
     WORKER_GROUP_INTENT_MAX_BYTES = 32 * 1024;
@@ -84602,6 +84715,9 @@ ${expiry}`);
       return next;
     };
     workerGroupJoinRefused = () => ({ ok: false, status: 403, reason: WORKER_GROUP_JOIN_REFUSED });
+    workerGroupStateAdmins = (group) => readWorkerGroupAdminAddresses(group).map((address3) => address3.toLowerCase());
+    sameWorkerGroupAdmin = (left, right) => !!toTrimmedString10(left) && toTrimmedString10(left).toLowerCase() === toTrimmedString10(right).toLowerCase();
+    workerGroupAdminRequired = () => jsonResponse2({ ok: false, status: 403, reason: "worker_group_admin_required" }, 403);
     admitWorkerGroupJoin = async (transaction, { groupId, groupState, credential, nowMs: nowMs2 }) => {
       if (groupState.joinMode === "open") return { ok: true };
       if (groupState.joinMode === "group_password" && credential?.kind === "password" && groupState.signer) {
@@ -84659,6 +84775,11 @@ ${expiry}`);
         const remover = toTrimmedString10(payload?.remover).toLowerCase();
         if (remover !== "admin" && remover !== "member") return null;
         normalized.remover = remover;
+      }
+      if (WORKER_GROUP_ADMIN_LIST_OPERATIONS.has(operation)) {
+        const admin = normalizeWorkerGroupPrincipal({ kind: "evm_address", address: normalized.input.address });
+        if (!admin.ok) return null;
+        normalized.admin = admin.principal.address.toLowerCase();
       }
       return normalized;
     };
@@ -85653,7 +85774,8 @@ ${expiry}`);
             listed: typeof group?.listed === "boolean" ? group.listed : void 0,
             removalAuth: toTrimmedString10(group?.removalAuth).toLowerCase() || "both",
             memberLimit: normalizePositiveSafeInteger(group?.memberLimit),
-            joinEndsAt: toTrimmedString10(group?.joinEndsAt)
+            joinEndsAt: toTrimmedString10(group?.joinEndsAt),
+            adminAddresses: workerGroupStateAdmins(group)
           });
         });
       }
@@ -85706,7 +85828,8 @@ ${expiry}`);
             listed: typeof group?.listed === "boolean" ? group.listed : void 0,
             removalAuth: toTrimmedString10(group?.removalAuth).toLowerCase() || "both",
             memberLimit: normalizePositiveSafeInteger(group?.memberLimit),
-            joinEndsAt: toTrimmedString10(group?.joinEndsAt)
+            joinEndsAt: toTrimmedString10(group?.joinEndsAt),
+            adminAddresses: workerGroupStateAdmins(group)
           });
         });
       }
@@ -85959,7 +86082,7 @@ ${expiry}`);
           return { ok: false, status: 503, reason: "worker_group_mutation_ambiguous" };
         }
         await this.completeWorkerGroupReservation(mutation, result, reservation, { replay: true });
-        return { ok: true, replayed: { operation, input: mutation.input, result } };
+        return { ok: true, replayed: { operation, input: mutation.input, actor: mutation.actorPrincipal?.address, result } };
       }
       // A thrown KV mutation may or may not have been applied, so its reservation
       // stays pending with its intent. Before anything else reads or changes that
@@ -86196,6 +86319,9 @@ ${expiry}`);
               listed: resolveWorkerGroupListed(group.state),
               memberCount: Number(group.state.memberCount || 0),
               isMember,
+              ...payload?.groupAdmin == null ? {} : {
+                isAdmin: (await this.readWorkerGroupAdmins({ slug, sessionId, groupId }, group.state)).some((admin) => sameWorkerGroupAdmin(admin, payload.groupAdmin))
+              },
               // For admins only: whether a password is set and how many codes
               // there are, never the password's signer or a code.
               ...payload?.admin === true ? {
@@ -86315,15 +86441,65 @@ ${expiry}`);
         if (WORKER_GROUP_SECRET_OPERATIONS.has(toTrimmedString10(payload?.operation).toLowerCase())) {
           return this.serializeWorkerGroupOperation(() => this.applyWorkerGroupSecretOperation(payload));
         }
+        if (WORKER_GROUP_ADMIN_LIST_OPERATIONS.has(toTrimmedString10(payload?.operation).toLowerCase())) {
+          return this.serializeWorkerGroupOperation(() => this.applyWorkerGroupAdminChange(payload));
+        }
         if (WORKER_GROUP_MEMBER_MUTATIONS.has(toTrimmedString10(payload?.operation).toLowerCase())) {
           const principalKey = normalizeWorkerGroupPrincipal(payload?.principal).key || "";
           return this.runWorkerGroupMemberOperation(principalKey, (shared) => this.applyWorkerGroupMutation(payload, shared));
         }
         return this.serializeWorkerGroupOperation(() => this.applyWorkerGroupMutation(payload, false));
       }
+      // A group's admins: as this object holds them, or, for a group saved before
+      // it held them, as the group's record names them.
+      async readWorkerGroupAdmins({ slug, sessionId, groupId }, state2) {
+        return Array.isArray(state2?.adminAddresses) ? state2.adminAddresses : readWorkerGroupRecordAdmins({ env: this.env, slug, sessionId, groupId });
+      }
+      // Whether a change only the group's own admins may make comes from one of
+      // them. Checked as the change is made, so a removed admin can't make it.
+      async workerGroupAdminRefusal(payload, mutation, state2) {
+        if (payload?.groupAdmin == null) return null;
+        const admins = await this.readWorkerGroupAdmins(mutation, state2);
+        return admins.some((admin) => sameWorkerGroupAdmin(admin, payload.groupAdmin)) ? null : workerGroupAdminRequired();
+      }
+      // One admin added or removed, saved as an update of the group's whole list,
+      // worked out here while no other change to the group can run. The last admin
+      // stays; adding one already there, or removing one who isn't, changes nothing.
+      async applyWorkerGroupAdminChange(payload) {
+        const mutation = normalizeWorkerGroupMutation(payload);
+        if (!mutation) return jsonResponse2({ ok: false, status: 400, reason: "worker_group_mutation_invalid" }, 400);
+        const initialized = await this.initializeWorkerGroupCapacity(mutation.slug, mutation.sessionId);
+        if (!initialized.ok) return jsonResponse2(initialized, initialized.status || 503);
+        const settled2 = await this.settleWorkerGroupReservations({
+          slug: mutation.slug,
+          sessionId: mutation.sessionId,
+          groupIds: [mutation.groupId]
+        });
+        if (!settled2.ok) return jsonResponse2(settled2, settled2.status || 503);
+        const active = await this.getActiveWorkerGroupCapacity(mutation.groupId);
+        if (!active.ok) return payload?.groupAdmin != null ? workerGroupAdminRequired() : jsonResponse2(active, active.status || 404);
+        const refusal2 = await this.workerGroupAdminRefusal(payload, mutation, active.state);
+        if (refusal2) return refusal2;
+        const admins = await this.readWorkerGroupAdmins(mutation, active.state);
+        const listed = admins.includes(mutation.admin);
+        let adminAddresses = admins;
+        if (mutation.operation === "admins-add" && !listed) {
+          if (admins.length >= WORKER_GROUP_ADMINS_MAX) {
+            return jsonResponse2({ ok: false, status: 409, reason: "too_many_group_admins" }, 409);
+          }
+          adminAddresses = [...admins, mutation.admin];
+        } else if (mutation.operation === "admins-remove" && listed) {
+          if (admins.length === 1) return jsonResponse2({ ok: false, status: 409, reason: "worker_group_last_admin" }, 409);
+          adminAddresses = admins.filter((admin) => admin !== mutation.admin);
+        }
+        return this.applyWorkerGroupMutation({ ...payload, operation: "update", input: { adminAddresses } }, false);
+      }
       async applyWorkerGroupMutation(payload, shared) {
         if (toTrimmedString10(payload?.operation).toLowerCase() === "create" && isAddressShapedWorkerGroupId(payload?.input?.groupId)) {
           return jsonResponse2({ ok: false, status: 400, reason: "invalid_worker_group_id" }, 400);
+        }
+        if (toTrimmedString10(payload?.operation).toLowerCase() === "create" && payload?.groupAdmin != null) {
+          return jsonResponse2({ ok: false, status: 403, reason: "worker_group_admin_required" }, 403);
         }
         const mutation = normalizeWorkerGroupMutation(payload);
         if (!mutation) {
@@ -86366,7 +86542,8 @@ ${expiry}`);
             shared
           });
           if (!settled2.ok) return jsonResponse2(settled2, settled2.status || 503);
-          const finished = settled2.replayed.find((entry2) => entry2.result.ok && (entry2.operation === mutation.operation && (mutation.operation === "delete" || mutation.operation === "remove-member" && entry2.principalKey === mutation.principalKey || mutation.operation === "create" && sameWorkerGroupInput(entry2.input, intent.input)) || entry2.operation === "add-member" && (mutation.operation === "join" || mutation.operation === "add-member") && entry2.principalKey === mutation.principalKey));
+          const finished = settled2.replayed.find((entry2) => entry2.result.ok && // A group's own admin gets the outcome of their own request only.
+          (payload?.groupAdmin == null || sameWorkerGroupAdmin(entry2.actor, payload.groupAdmin)) && (entry2.operation === mutation.operation && (mutation.operation === "delete" || mutation.operation === "remove-member" && entry2.principalKey === mutation.principalKey || mutation.operation === "create" && sameWorkerGroupInput(entry2.input, intent.input)) || entry2.operation === "add-member" && (mutation.operation === "join" || mutation.operation === "add-member") && entry2.principalKey === mutation.principalKey));
           if (finished) return this.respondToWorkerGroupMutation(mutation, finished.result);
         }
         const joinCredential = mutation.operation === "join" ? await resolveWorkerGroupJoinCredential({
@@ -86392,8 +86569,11 @@ ${expiry}`);
             if (mutation.operation === "join" && activeGroup.status === 404) {
               return jsonResponse2(workerGroupJoinRefused(), 403);
             }
+            if (payload?.groupAdmin != null) return workerGroupAdminRequired();
             return jsonResponse2(activeGroup, activeGroup.status || 404);
           }
+          const refusal2 = await this.workerGroupAdminRefusal(payload, mutation, activeGroup.state);
+          if (refusal2) return refusal2;
           if (mutation.operation === "update") {
             if (Object.prototype.hasOwnProperty.call(mutation.input, "memberLimit")) {
               const requestedMemberLimit = Number(mutation.input.memberLimit);
@@ -86404,6 +86584,11 @@ ${expiry}`);
                   reason: "worker_group_member_limit_below_current"
                 }, 409);
               }
+            }
+            const heldAdmins = activeGroup.state.adminAddresses;
+            if (Array.isArray(heldAdmins) && !["adminAddresses", "adminAddress"].some((key) => Object.hasOwn(mutation.input, key))) {
+              mutation.input = { ...mutation.input, adminAddresses: heldAdmins };
+              intent.input = pickWorkerGroupInput(mutation.input);
             }
             updateReservation = await this.beginWorkerGroupUpdate(mutation.groupId, intent);
             if (!updateReservation.ok) {
@@ -86514,7 +86699,9 @@ ${expiry}`);
         const settled2 = await this.settleWorkerGroupReservations({ slug, sessionId, groupIds: [groupId] });
         if (!settled2.ok) return jsonResponse2(settled2, settled2.status || 503);
         const active = await this.getActiveWorkerGroupCapacity(groupId);
-        if (!active.ok) return jsonResponse2(active, active.status || 404);
+        if (!active.ok) return payload?.groupAdmin != null ? workerGroupAdminRequired() : jsonResponse2(active, active.status || 404);
+        const refusal2 = await this.workerGroupAdminRefusal(payload, { slug, sessionId, groupId }, active.state);
+        if (refusal2) return refusal2;
         const groupKey2 = workerGroupCapacityGroupKey(groupId);
         const nowIso4 = new Date(Number(this.now())).toISOString();
         const needsMode = (joinMode) => active.state.joinMode === joinMode ? null : refuse5(409, "worker_group_join_mode_mismatch");
@@ -87494,6 +87681,9 @@ ${expiry}`);
           }
         }
         if (url.pathname === "/session-config/worker-groups/mutate") return this.executeAuthorizedWorkerGroupMutation(payload);
+        if (url.pathname === "/session-config/worker-groups/mutate-as-group-admin") {
+          return payload?.groupAdmin ? this.executeAuthorizedWorkerGroupMutation(payload) : workerGroupAdminRequired();
+        }
         if (url.pathname === "/session-config/current") return this.executeSessionConfigCurrent(payload);
         if (url.pathname === "/session-config/diagnostics") return this.executeSessionDiagnostics(payload);
         if (url.pathname === "/session-config/recovery-key/export") {
@@ -87641,6 +87831,9 @@ ${expiry}`);
         }
         if (url.pathname === "/worker-groups/mutate") {
           return this.executeWorkerGroupMutation(payload);
+        }
+        if (url.pathname === "/worker-groups/mutate-as-group-admin") {
+          return payload?.groupAdmin ? this.executeWorkerGroupMutation(payload) : workerGroupAdminRequired();
         }
         if (url.pathname === "/deploy-helper") return this.executeDirectDeploy(payload);
         if (url.pathname === "/sponsored-faucet/reserve") {
@@ -108658,7 +108851,7 @@ var FEATURES = Object.freeze([
   "worker_groups"
 ]);
 var WORKERS_AI_FEATURE = "workers_ai_v1";
-var workerRelease = () => "0.9.47" ? "0.9.47" : null;
+var workerRelease = () => "0.9.48" ? "0.9.48" : null;
 var dispatchWorkerCapabilities = async ({ request, env = {}, headers: headers2 = {} }) => {
   const deployed = FEATURES.filter((feature) => feature !== WORKER_GROUP_READ_CODE_FEATURE || workerGroupCodeReadsOn(env));
   const body = {
@@ -108863,7 +109056,7 @@ var text8 = (value) => typeof value === "string" ? value.trim() : "";
 var clip4 = (value, max) => value.length <= max ? value : `${value.slice(0, Math.max(0, max - 1)).trimEnd()}\u2026`;
 var byCodePoint = (a, b2) => a < b2 ? -1 : a > b2 ? 1 : 0;
 var OPEN_RULE = { match: "any", conditions: [] };
-var ADDRESS6 = /^0x[0-9a-f]{40}$/;
+var ADDRESS7 = /^0x[0-9a-f]{40}$/;
 var ADDRESS_ON_ITEMS = true;
 var IDENTITY_PATTERNS = [
   /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i,
@@ -108911,7 +109104,7 @@ var buildSessionAgentExport = async ({
   const withoutAddress = new Set([...unattributed].map((address3) => text8(address3).toLowerCase()));
   const by = (writer) => {
     const address3 = text8(writer).toLowerCase();
-    return ADDRESS_ON_ITEMS && ADDRESS6.test(address3) && !withoutAddress.has(address3) ? { by: address3 } : {};
+    return ADDRESS_ON_ITEMS && ADDRESS7.test(address3) && !withoutAddress.has(address3) ? { by: address3 } : {};
   };
   questions.filter(isRecord8).forEach((question) => {
     const prompt = text8(question.prompt);
@@ -111780,7 +111973,7 @@ var refuse4 = (status, error, reason) => ({ ok: false, status, body: { error, re
 var OPEN_RULE2 = Object.freeze({ match: "any", conditions: [] });
 var UNKNOWN_RULE = Object.freeze({ match: "all", conditions: [{ kind: "unknown" }] });
 var UNKNOWN = Object.freeze({ kind: "unknown" });
-var ADDRESS7 = /^0x[0-9a-f]{40}$/;
+var ADDRESS8 = /^0x[0-9a-f]{40}$/;
 var has = (rule, ...fields2) => fields2.some((field) => rule[field] !== void 0);
 var groupsOf2 = (ids) => [...new Set((Array.isArray(ids) ? ids : [ids]).map(normalizeWorkerGroupId).filter(Boolean))].sort();
 var signInConditionOf = (rule) => {
@@ -111801,7 +111994,7 @@ var readConditionOf = (rule) => {
   }
   if (kind === "sbt_onchain") {
     const anyOrAll = rule.anyOrAll === void 0 ? "any" : lower15(rule.anyOrAll);
-    return !has(rule, "sbtAddresses", "address", "mode", "match", "networkChainId") && Number.isSafeInteger(rule.chainId) && rule.chainId > 0 && ADDRESS7.test(lower15(rule.contract)) && ["any", "all"].includes(anyOrAll) ? { kind, chainId: rule.chainId, contract: lower15(rule.contract), anyOrAll } : { ...UNKNOWN };
+    return !has(rule, "sbtAddresses", "address", "mode", "match", "networkChainId") && Number.isSafeInteger(rule.chainId) && rule.chainId > 0 && ADDRESS8.test(lower15(rule.contract)) && ["any", "all"].includes(anyOrAll) ? { kind, chainId: rule.chainId, contract: lower15(rule.contract), anyOrAll } : { ...UNKNOWN };
   }
   return { ...UNKNOWN };
 };
@@ -111982,6 +112175,11 @@ var RESULTS_BUILDER_ACTIONS = /* @__PURE__ */ new Set([
   "results-analysis/generate"
 ]);
 var toTrimmedString16 = (value) => typeof value === "string" ? value.trim() : value == null ? "" : String(value).trim();
+var refusedAsGroupAdmin = async (response3) => {
+  if (response3?.status !== 403) return false;
+  const body = typeof response3.clone === "function" ? await response3.clone().json().catch(() => null) : response3.body;
+  return body?.reason === "worker_group_admin_required";
+};
 var recordAuthFailure2 = async ({ env, deps } = {}) => {
   try {
     await (deps?.recordAbuseEvent || recordAbuseEvent)({
@@ -112059,6 +112257,8 @@ var dispatchAdminRequest = async ({
   } catch {
     return deps?.json?.({ error: "Invalid JSON." }, 400, baseHeaders);
   }
+  const groupAdminAction = WORKER_GROUP_ADMIN_ACTIONS.has(action);
+  const validateAdmin2 = RESULTS_BUILDER_ACTIONS.has(action) ? (args) => canBuildResults({ ...args, validateAdmin: deps?.validateAdmin }) : groupAdminAction ? async () => true : deps?.validateAdmin;
   const authorityResult = await (deps?.resolveAdminRequestAuthority || resolveAdminRequestAuthority)({
     env,
     request,
@@ -112081,7 +112281,7 @@ var dispatchAdminRequest = async ({
       validateBootstrapAdmin: deps?.validateBootstrapAdmin,
       // Co-admins and results admins may build atlases, risk matrices and AI
       // Views, and do nothing else here.
-      validateAdmin: RESULTS_BUILDER_ACTIONS.has(action) ? (args) => canBuildResults({ ...args, validateAdmin: deps?.validateAdmin }) : deps?.validateAdmin,
+      validateAdmin: validateAdmin2,
       MISSING_SLUG_ERROR: deps?.MISSING_SLUG_ERROR
     }
   });
@@ -112096,6 +112296,13 @@ var dispatchAdminRequest = async ({
     expectedAuthority
   } = authorityResult;
   if (action?.startsWith?.("groups/")) {
+    const sessionAdmin = !groupAdminAction || await deps?.validateAdmin?.({
+      env,
+      slug: targetSlug,
+      address: authorityResult.address,
+      config: existingConfig,
+      body
+    }) === true;
     const response3 = await (deps?.dispatchAdminWorkerGroupRequest || dispatchAdminWorkerGroupRequest)({
       action,
       body,
@@ -112103,6 +112310,7 @@ var dispatchAdminRequest = async ({
       env,
       slug: targetSlug,
       adminAddress: authorityResult.address || body?.address,
+      asGroupAdmin: !sessionAdmin,
       expectedAuthority,
       headers: headers2,
       deps: {
@@ -112116,6 +112324,7 @@ var dispatchAdminRequest = async ({
         reconcileCoordinatedWorkerGroupCapacity: deps?.reconcileCoordinatedWorkerGroupCapacity
       }
     });
+    if (!sessionAdmin && await refusedAsGroupAdmin(response3)) await recordAuthFailure2({ env, deps });
     if (response3) return response3;
   }
   if (action === "results-analysis/generate") {

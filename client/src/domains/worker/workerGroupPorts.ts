@@ -14,6 +14,7 @@ export {
   subscribeWorkerSessionToken,
 } from '../../utilities/worker/workerAuth.js';
 import { groupReadHeaders } from '../../utilities/worker/workerGroupReadProof';
+import { WORKER_GROUP_ADMINS_MAX, readWorkerGroupAdminAddresses } from '../../../../shared/workerGroupAdmins.mjs';
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -33,7 +34,8 @@ export type WorkerGroup = {
   documentURLs?: string[];
   memberLimit?: number;
   joinEndsAt?: string;
-  adminAddress?: string;
+  /** Those who run the group; a Worker before several admins sends one, read here as a list of one. */
+  adminAddresses?: string[];
   joinMode: WorkerGroupJoinMode;
   /** Shown in the group list; a Worker before join choices sends none (see isWorkerGroupListed). */
   listed?: boolean;
@@ -47,6 +49,11 @@ export type WorkerGroup = {
   invites?: WorkerGroupInviteCounts;
 };
 export type WorkerGroupInviteCounts = { unused: number; used: number; revoked: number };
+/** A group to make. A Worker before several admins takes one, as `adminAddress`. */
+export type WorkerGroupCreateInput = Omit<WorkerGroup, 'groupId' | 'sessionSlug'> & {
+  groupId?: string;
+  adminAddress?: string;
+};
 
 /**
  * A group shown in the group list. Public URL groups always are; with no setting, as the Worker resolves it, so
@@ -162,6 +169,7 @@ const SAFE_REMOTE_WORKER_GROUP_REASONS = new Set([
   'invalid_group_description',
   'invalid_group_document_urls',
   'invalid_group_admin_address',
+  'too_many_group_admins',
   'invalid_group_image_url',
   'invalid_group_join_end',
   'invalid_group_label',
@@ -179,6 +187,7 @@ const SAFE_REMOTE_WORKER_GROUP_REASONS = new Set([
   'private_session_invite_invalid',
   'private_session_invite_required',
   'unsupported_principal_kind',
+  'worker_group_admin_required',
   'worker_group_authorization_invalid',
   'worker_group_capacity_identity_conflict',
   'worker_group_capacity_reconciliation_required',
@@ -197,6 +206,7 @@ const SAFE_REMOTE_WORKER_GROUP_REASONS = new Set([
   'worker_group_join_ended',
   'worker_group_join_mode_mismatch',
   'worker_group_join_refused',
+  'worker_group_last_admin',
   'worker_group_leave_denied',
   'worker_group_member_cap_exceeded',
   'worker_group_member_limit_above_ceiling',
@@ -353,7 +363,7 @@ const normalizeGroup = (
   const documentURLs = Array.isArray(source.documentURLs) ? source.documentURLs.map(toStringValue).filter(Boolean) : [];
   const memberLimit = Number(source.memberLimit);
   const joinEndsAt = toStringValue(source.joinEndsAt);
-  const adminAddress = toStringValue(source.adminAddress);
+  const adminAddresses = readWorkerGroupAdminAddresses(source);
   const hasMemberCount = Object.prototype.hasOwnProperty.call(source, 'memberCount');
   const memberCount =
     includeMemberCount && hasMemberCount ? normalizeWorkerGroupMemberCount(source.memberCount) : undefined;
@@ -377,7 +387,11 @@ const normalizeGroup = (
     (source.memberLimit != null &&
       (!Number.isSafeInteger(memberLimit) || memberLimit < 1 || memberLimit > WORKER_GROUP_MEMBER_CEILING_MAX)) ||
     (source.joinEndsAt != null && (!joinEndsAt || !Number.isFinite(Date.parse(joinEndsAt)))) ||
-    (source.adminAddress != null && !/^0x[0-9a-fA-F]{40}$/.test(adminAddress))
+    (source.adminAddresses != null &&
+      (!Array.isArray(source.adminAddresses) ||
+        adminAddresses.length !== source.adminAddresses.length ||
+        adminAddresses.length > WORKER_GROUP_ADMINS_MAX)) ||
+    (source.adminAddresses == null && source.adminAddress != null && !adminAddresses.length)
   ) {
     return null;
   }
@@ -395,7 +409,7 @@ const normalizeGroup = (
     documentURLs: documentURLs.length ? documentURLs : undefined,
     memberLimit: Number.isSafeInteger(memberLimit) && memberLimit > 0 ? memberLimit : undefined,
     joinEndsAt: joinEndsAt || undefined,
-    adminAddress: adminAddress || undefined,
+    adminAddresses: adminAddresses.length ? adminAddresses : undefined,
     joinMode: joinMode as WorkerGroupJoinMode,
     ...(typeof source.listed === 'boolean' ? { listed: source.listed } : {}),
     memberVisibility: memberVisibility as WorkerGroupMemberVisibility,
@@ -821,7 +835,7 @@ export const createWorkerGroupAsParticipant = async ({
         | 'documentURLs'
         | 'memberLimit'
         | 'joinEndsAt'
-        | 'adminAddress'
+        | 'adminAddresses'
         | 'removalAuth'
       >
     >;
@@ -931,7 +945,7 @@ export const createWorkerGroup = ({
   sessionSlug,
   postSignedRequest,
 }: {
-  group: Omit<WorkerGroup, 'groupId' | 'sessionSlug'> & { groupId?: string };
+  group: WorkerGroupCreateInput;
   sessionId: unknown;
   sessionSlug: unknown;
   postSignedRequest: PostSignedWorkerGroupRequest;
@@ -952,7 +966,8 @@ export const updateWorkerGroup = ({
   postSignedRequest,
 }: {
   groupId: unknown;
-  group: Partial<Omit<WorkerGroup, 'sessionSlug'>>;
+  // Admins change one at a time, with addWorkerGroupAdmin and removeWorkerGroupAdmin.
+  group: Partial<Omit<WorkerGroup, 'sessionSlug' | 'adminAddresses'>>;
   sessionId: unknown;
   sessionSlug: unknown;
   postSignedRequest: PostSignedWorkerGroupRequest;
@@ -968,6 +983,40 @@ export const updateWorkerGroup = ({
     if (!updated) throw new WorkerGroupRequestError('worker_group_response_group_invalid');
     return { ...payload, group: updated };
   });
+
+// Adds or removes one of a group's admins. The Worker keeps the last one and answers with the group.
+const changeWorkerGroupAdmin = (
+  action: 'groups/admins/add' | 'groups/admins/remove',
+  {
+    groupId,
+    admin,
+    sessionId,
+    sessionSlug,
+    postSignedRequest,
+  }: {
+    groupId: unknown;
+    admin: string;
+    sessionId: unknown;
+    sessionSlug: unknown;
+    postSignedRequest: PostSignedWorkerGroupRequest;
+  },
+): Promise<UnknownRecord & { group: WorkerGroup }> =>
+  runAdminAction({
+    action,
+    body: { groupId: toStringValue(groupId), admin: toStringValue(admin) },
+    sessionId,
+    sessionSlug,
+    postSignedRequest,
+  }).then((payload) => {
+    const group = normalizeGroup(payload.group, sessionSlug);
+    if (!group) throw new WorkerGroupRequestError('worker_group_response_group_invalid');
+    return { ...payload, group };
+  });
+
+export const addWorkerGroupAdmin = (request: Parameters<typeof changeWorkerGroupAdmin>[1]) =>
+  changeWorkerGroupAdmin('groups/admins/add', request);
+export const removeWorkerGroupAdmin = (request: Parameters<typeof changeWorkerGroupAdmin>[1]) =>
+  changeWorkerGroupAdmin('groups/admins/remove', request);
 
 export const deleteWorkerGroup = ({
   groupId,

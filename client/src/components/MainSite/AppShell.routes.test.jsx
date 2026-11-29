@@ -32,6 +32,7 @@ import { createLitHooks, setGlobalLitHooks } from '../../utilities/crypto/litPro
 import { getDecryptCacheGeneration } from '../../utilities/crypto/cryptography.js';
 import { SESSION_MODE_PRESET_IDS, cloneSessionModePreset } from '../../utilities/session/sessionModeProfile.js';
 import { getWorkerCanonicalRouteController } from './workerCanonicalRouteController';
+import { SESSION_LINK_HANDLED_STATE } from './sessionEntryRedirect';
 import {
   markWorkerCanonicalSessionBootstrapVerified,
   upsertWorkerCanonicalSessionBootstrap,
@@ -2120,6 +2121,24 @@ describe('AppShell route render smoke', () => {
     expect(mockOnePageSession).not.toHaveBeenCalled();
   });
 
+  it('leaves a bare EDDY address alone once its page has taken a link’s request out of it', async () => {
+    const subject = createSubject({ path: '/session/eddy26' });
+    window.history.replaceState({ [SESSION_LINK_HANDLED_STATE]: true }, '', '/session/eddy26');
+    const LocationProbe = () => {
+      const location = useLocation();
+      return <output data-testid="entry-location">{`${location.pathname}${location.search}`}</output>;
+    };
+    render(
+      <MemoryRouter initialEntries={['/session/eddy26']}>
+        {subject.render()}
+        <LocationProbe />
+      </MemoryRouter>,
+    );
+    // It goes on to load the session, at the address as it is.
+    expect(await screen.findByText(/Resolving eddy26 Session/)).toBeInTheDocument();
+    expect(screen.getByTestId('entry-location')).toHaveTextContent(/^\/session\/eddy26$/);
+  });
+
   it('renders the sponsor root and forwards session query params to SponsorPage', async () => {
     const subject = createSubject({
       path: '/sponsor',
@@ -2152,7 +2171,7 @@ describe('AppShell route render smoke', () => {
     render(subject.render());
 
     expect(await screen.findByText('Page not found')).toBeInTheDocument();
-    expect(screen.getByText(/This URL is not part of the supported public surface/i)).toBeInTheDocument();
+    expect(screen.getByText('This address doesn’t match any page here.')).toBeInTheDocument();
     expect(screen.getByText((_, node) => node?.textContent === 'Path: /telegram-demo-setup')).toBeInTheDocument();
   });
 
@@ -2216,7 +2235,7 @@ describe('AppShell route render smoke', () => {
     render(subject.render());
 
     expect(await screen.findByRole('heading', { name: /page not found/i })).toBeInTheDocument();
-    expect(screen.getByText(/not part of the supported public surface/i)).toBeInTheDocument();
+    expect(screen.getByText('This address doesn’t match any page here.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /back to home/i })).toHaveAttribute('href', '/');
   });
 

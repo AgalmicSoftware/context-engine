@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { Wallet } from 'ethers';
 
 import { formatWorkerGroupReadInvite, workerGroupJoinStatement, workerGroupReadStatement } from '../../shared/workerGroupJoin.mjs';
+import { WORKER_SUPPORT_FIELDS } from '../../shared/workerSessionPublicConfig.mjs';
 import { ADMIN, SESSION_ID, createFixture, principal } from './workerGroupTestFixture.mjs';
 import { dispatchSessionAgentInstructionsRequest, dispatchSessionConfigBootstrapRequest } from './sessionConfigBootstrapDispatch.js';
 import { dispatchAnonymousRoute } from './anonymousRouteDispatch.js';
@@ -218,7 +219,8 @@ test('session-config gives a visitor the rule does not admit only the shell, and
     for (const hidden of ['sessionName', 'sessionInfo', 'sessionContext', 'agentInstructions', 'adminAddress']) {
       assert.equal(hidden in body.config, false, hidden);
     }
-    assert.deepEqual(Object.keys(body.config).filter((field) => !shellKeys.includes(field) && !/Ready|Choices|Results|Atlas|Matrix|Merges/.test(field)), []);
+    // Besides the shell, only what this Worker can do.
+    assert.deepEqual(Object.keys(body.config).filter((field) => !shellKeys.includes(field) && !WORKER_SUPPORT_FIELDS.includes(field)), []);
   }
   for (const options of [{ invite: await readInvite(key) }, { requester: { address: principal(1).address } }, { requester: { address: ADMIN } }]) {
     const { status, body } = await readConfig(f.env, config, options);

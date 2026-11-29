@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { WorkerGroupRemovalAuth } from '../../domains/worker/workerGroupPorts';
+import { WORKER_GROUP_ADMINS_MAX } from '@ce-shared/workerGroupAdmins.mjs';
 import { readCompactImageClipboard } from './compactImageClipboard';
 import WorkerGroupCreateForm from './WorkerGroupCreateForm';
 
@@ -18,19 +19,27 @@ const Harness = ({
   onImageFileUpload = async () => 'https://demo-sh-worker.example/storage/read?id=cf_group_image',
   onSubmit = () => {},
   submitLabel,
+  initialAdmins = [],
+  fixedAdminAddress,
+  offersGroupAdmins,
+  editableAdmins = true,
 }: {
   memberLimitMax?: number;
   deferImageUpload?: boolean;
   onImageFileUpload?: (file: Blob) => Promise<string>;
   onSubmit?: (preparedImageUrl?: string) => void;
   submitLabel?: string;
+  initialAdmins?: string[];
+  fixedAdminAddress?: string;
+  offersGroupAdmins?: boolean;
+  editableAdmins?: boolean;
 }) => {
   const [imageUrl, setImageUrl] = useState('');
   const [tags, setTags] = useState<string[]>([]);
   const [documentURLs, setDocumentURLs] = useState<string[]>([]);
   const [memberLimit, setMemberLimit] = useState('');
   const [joinEndsAt, setJoinEndsAt] = useState('');
-  const [adminAddress, setAdminAddress] = useState('');
+  const [adminAddresses, setAdminAddresses] = useState<string[]>(initialAdmins);
   return (
     <WorkerGroupCreateForm
       busy={false}
@@ -44,7 +53,9 @@ const Harness = ({
       memberLimit={memberLimit}
       memberLimitMax={memberLimitMax}
       joinEndsAt={joinEndsAt}
-      adminAddress={adminAddress}
+      adminAddresses={adminAddresses}
+      fixedAdminAddress={fixedAdminAddress}
+      offersGroupAdmins={offersGroupAdmins}
       label=""
       labelTestId="label"
       sessionName="Demo Session"
@@ -58,7 +69,7 @@ const Harness = ({
       onJoinEndsAtChange={setJoinEndsAt}
       onLabelChange={() => {}}
       onMemberLimitChange={setMemberLimit}
-      onAdminAddressChange={setAdminAddress}
+      onAdminAddressesChange={editableAdmins ? setAdminAddresses : undefined}
       onTagsChange={setTags}
       onReset={() => {
         setImageUrl('');
@@ -66,7 +77,7 @@ const Harness = ({
         setDocumentURLs([]);
         setMemberLimit('');
         setJoinEndsAt('');
-        setAdminAddress('');
+        setAdminAddresses(initialAdmins);
       }}
       onSubmit={onSubmit}
     />
@@ -181,8 +192,71 @@ describe('WorkerGroupCreateForm image chooser', () => {
     fireEvent.change(screen.getByLabelText('Member limit'), { target: { value: '1001' } });
     expect(screen.getByRole('button', { name: 'Create Group' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Member limit'), { target: { value: '25' } });
-    fireEvent.change(screen.getByLabelText('Group admin address'), { target: { value: 'not-an-address' } });
+    expect(screen.getByRole('button', { name: 'Create Group' })).toBeEnabled();
+    // An address typed but not added holds the form, so no one is left out by mistake.
+    fireEvent.change(screen.getByLabelText('Admin address'), { target: { value: 'not-an-address' } });
+    expect(screen.getByText('Enter a whole 0x address.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add admin' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Create Group' })).toBeDisabled();
+  });
+
+  describe('admins', () => {
+    const MAKER = '0x00000000000000000000000000000000000000a1';
+    const OTHER = '0x00000000000000000000000000000000000000B2';
+    const addAdmin = (address: string) => {
+      fireEvent.change(screen.getByLabelText('Admin address'), { target: { value: address } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add admin' }));
+    };
+
+    it('names several admins when the Worker takes them, once each, and keeps whoever makes the group', () => {
+      render(<Harness offersGroupAdmins initialAdmins={[MAKER]} fixedAdminAddress={MAKER} />);
+      expect(screen.getByRole('button', { name: 'About group admins' })).toBeInTheDocument();
+      expect(screen.getByText(/\(you\)/)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: `Remove admin ${MAKER}` })).not.toBeInTheDocument();
+
+      fireEvent.change(screen.getByLabelText('Admin address'), { target: { value: OTHER } });
+      expect(screen.getByText('Add it with +, or clear it.')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Create Group' })).toBeDisabled();
+      fireEvent.click(screen.getByRole('button', { name: 'Add admin' }));
+      expect(screen.getByLabelText('Admin address')).toHaveValue('');
+      expect(screen.getByRole('button', { name: 'Create Group' })).toBeEnabled();
+      // The same address in other letters is the same admin.
+      addAdmin(OTHER.toLowerCase());
+      addAdmin(MAKER.toUpperCase().replace('0X', '0x'));
+      expect(screen.getAllByRole('button', { name: /^Remove admin / })).toHaveLength(1);
+
+      fireEvent.click(screen.getByRole('button', { name: `Remove admin ${OTHER}` }));
+      expect(screen.queryByRole('button', { name: /^Remove admin / })).not.toBeInTheDocument();
+      expect(screen.getByText(/\(you\)/)).toBeInTheDocument();
+    });
+
+    it('stops taking addresses at the shared most admins a group has', () => {
+      const admins = Array.from(
+        { length: WORKER_GROUP_ADMINS_MAX - 1 },
+        (_, index) => `0x${(index + 1).toString(16).padStart(40, '0')}`,
+      );
+      render(<Harness offersGroupAdmins initialAdmins={admins} />);
+      addAdmin(OTHER);
+      expect(screen.getAllByRole('button', { name: /^Remove admin / })).toHaveLength(WORKER_GROUP_ADMINS_MAX);
+      expect(screen.queryByLabelText('Admin address')).not.toBeInTheDocument();
+    });
+
+    it('takes one admin for a Worker from before groups had several', () => {
+      render(<Harness />);
+      addAdmin(OTHER);
+      expect(screen.queryByLabelText('Admin address')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: `Remove admin ${OTHER}` }));
+      expect(screen.getByLabelText('Admin address')).toBeInTheDocument();
+    });
+
+    it('shows only the admins it is given when they can’t be changed here, and no row when there are none', () => {
+      const { unmount } = render(<Harness editableAdmins={false} initialAdmins={[MAKER]} fixedAdminAddress={MAKER} />);
+      expect(screen.getByText(/\(you\)/)).toBeInTheDocument();
+      expect(screen.queryByLabelText('Admin address')).not.toBeInTheDocument();
+      unmount();
+      render(<Harness editableAdmins={false} />);
+      expect(screen.queryByRole('button', { name: 'About group admins' })).not.toBeInTheDocument();
+    });
   });
 
   it("bounds the member limit by the session's most members in a group, and says so when blank", () => {

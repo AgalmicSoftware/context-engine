@@ -83,12 +83,14 @@ import {
   isAddressShapedWorkerGroupId,
   normalizeWorkerGroupId,
   normalizeWorkerGroupPrincipal,
+  readWorkerGroupRecordAdmins,
   resolveWorkerGroupBootstrap,
   resolveWorkerGroupCaps,
   resolveWorkerGroupMemberCeiling,
   resolveWorkerGroupListed,
   workerGroupRemovalRefusal,
 } from './workerGroups.js';
+import { WORKER_GROUP_ADMINS_MAX, readWorkerGroupAdminAddresses } from '../../shared/workerGroupAdmins.mjs';
 
 const SPONSORED_DEPLOY_RECORD_KEY = 'sponsored-deploy';
 const STORAGE_LEGACY_SCAN_KEY_PREFIX = 'storage-legacy-scan:';
@@ -378,7 +380,11 @@ const WORKER_GROUP_MUTATIONS = new Set([
   'add-member',
   'remove-member',
   'join',
+  'admins-add',
+  'admins-remove',
 ]);
+// Adding or removing one admin, each saved as an update of the group's whole list.
+const WORKER_GROUP_ADMIN_LIST_OPERATIONS = new Set(['admins-add', 'admins-remove']);
 const workerGroupBackupPendingKey = (mutation, reservation) =>
   `${WORKER_GROUP_BACKUP_PENDING_PREFIX}${encodeURIComponent(reservation?.memberKey || mutation.groupId)}`;
 
@@ -405,6 +411,7 @@ const DEFINITELY_PREWRITE_WORKER_GROUP_CREATE_FAILURES = new Set([
   'invalid_group_member_limit',
   'invalid_group_join_end',
   'invalid_group_admin_address',
+  'too_many_group_admins',
   'invalid_worker_group_id',
 ]);
 
@@ -412,7 +419,7 @@ const DEFINITELY_PREWRITE_WORKER_GROUP_CREATE_FAILURES = new Set([
 // there and must not inflate the durable intent past its storage limit.
 const WORKER_GROUP_INPUT_FIELDS = Object.freeze([
   'groupId', 'label', 'description', 'imageUrl', 'tags', 'documentURLs',
-  'memberLimit', 'joinEndsAt', 'joinMode', 'memberVisibility', 'listed', 'removalAuth', 'adminAddress',
+  'memberLimit', 'joinEndsAt', 'joinMode', 'memberVisibility', 'listed', 'removalAuth', 'adminAddresses', 'adminAddress',
 ]);
 const WORKER_GROUP_INTENT_MAX_BYTES = 32 * 1024;
 
@@ -434,6 +441,13 @@ const withoutPendingMutation = (state) => {
 };
 
 const workerGroupJoinRefused = () => ({ ok: false, status: 403, reason: WORKER_GROUP_JOIN_REFUSED });
+
+// A group's admins as this object holds them beside its other access settings: lower case, each once.
+const workerGroupStateAdmins = (group) => readWorkerGroupAdminAddresses(group).map((address) => address.toLowerCase());
+const sameWorkerGroupAdmin = (left, right) => !!toTrimmedString(left) &&
+  toTrimmedString(left).toLowerCase() === toTrimmedString(right).toLowerCase();
+// Refused alike whether the group is missing or isn't theirs, so no one learns which groups exist.
+const workerGroupAdminRequired = () => jsonResponse({ ok: false, status: 403, reason: 'worker_group_admin_required' }, 403);
 
 // Whether a join may take a seat, checked inside the seat's transaction: an
 // open group admits anyone; otherwise only an unused, unexpired code or the
@@ -500,6 +514,11 @@ const normalizeWorkerGroupMutation = (payload) => {
     const remover = toTrimmedString(payload?.remover).toLowerCase();
     if (remover !== 'admin' && remover !== 'member') return null;
     normalized.remover = remover;
+  }
+  if (WORKER_GROUP_ADMIN_LIST_OPERATIONS.has(operation)) {
+    const admin = normalizeWorkerGroupPrincipal({ kind: 'evm_address', address: normalized.input.address });
+    if (!admin.ok) return null;
+    normalized.admin = admin.principal.address.toLowerCase();
   }
   return normalized;
 };
@@ -1604,6 +1623,7 @@ export class SessionWriteCoordinator {
         removalAuth: toTrimmedString(group?.removalAuth).toLowerCase() || 'both',
         memberLimit: normalizePositiveSafeInteger(group?.memberLimit),
         joinEndsAt: toTrimmedString(group?.joinEndsAt),
+        adminAddresses: workerGroupStateAdmins(group),
       });
     });
   }
@@ -1663,6 +1683,7 @@ export class SessionWriteCoordinator {
         removalAuth: toTrimmedString(group?.removalAuth).toLowerCase() || 'both',
         memberLimit: normalizePositiveSafeInteger(group?.memberLimit),
         joinEndsAt: toTrimmedString(group?.joinEndsAt),
+        adminAddresses: workerGroupStateAdmins(group),
       });
     });
   }
@@ -1954,7 +1975,7 @@ export class SessionWriteCoordinator {
       return { ok: false, status: 503, reason: 'worker_group_mutation_ambiguous' };
     }
     await this.completeWorkerGroupReservation(mutation, result, reservation, { replay: true });
-    return { ok: true, replayed: { operation, input: mutation.input, result } };
+    return { ok: true, replayed: { operation, input: mutation.input, actor: mutation.actorPrincipal?.address, result } };
   }
 
   // A thrown KV mutation may or may not have been applied, so its reservation
@@ -2219,6 +2240,10 @@ export class SessionWriteCoordinator {
           listed: resolveWorkerGroupListed(group.state),
           memberCount: Number(group.state.memberCount || 0),
           isMember,
+          ...(payload?.groupAdmin == null ? {} : {
+            isAdmin: (await this.readWorkerGroupAdmins({ slug, sessionId, groupId }, group.state))
+              .some((admin) => sameWorkerGroupAdmin(admin, payload.groupAdmin)),
+          }),
           // For admins only: whether a password is set and how many codes
           // there are, never the password's signer or a code.
           ...(payload?.admin === true ? {
@@ -2349,11 +2374,63 @@ export class SessionWriteCoordinator {
     if (WORKER_GROUP_SECRET_OPERATIONS.has(toTrimmedString(payload?.operation).toLowerCase())) {
       return this.serializeWorkerGroupOperation(() => this.applyWorkerGroupSecretOperation(payload));
     }
+    if (WORKER_GROUP_ADMIN_LIST_OPERATIONS.has(toTrimmedString(payload?.operation).toLowerCase())) {
+      return this.serializeWorkerGroupOperation(() => this.applyWorkerGroupAdminChange(payload));
+    }
     if (WORKER_GROUP_MEMBER_MUTATIONS.has(toTrimmedString(payload?.operation).toLowerCase())) {
       const principalKey = normalizeWorkerGroupPrincipal(payload?.principal).key || '';
       return this.runWorkerGroupMemberOperation(principalKey, (shared) => this.applyWorkerGroupMutation(payload, shared));
     }
     return this.serializeWorkerGroupOperation(() => this.applyWorkerGroupMutation(payload, false));
+  }
+
+  // A group's admins: as this object holds them, or, for a group saved before
+  // it held them, as the group's record names them.
+  async readWorkerGroupAdmins({ slug, sessionId, groupId }, state) {
+    return Array.isArray(state?.adminAddresses)
+      ? state.adminAddresses
+      : readWorkerGroupRecordAdmins({ env: this.env, slug, sessionId, groupId });
+  }
+
+  // Whether a change only the group's own admins may make comes from one of
+  // them. Checked as the change is made, so a removed admin can't make it.
+  async workerGroupAdminRefusal(payload, mutation, state) {
+    if (payload?.groupAdmin == null) return null;
+    const admins = await this.readWorkerGroupAdmins(mutation, state);
+    return admins.some((admin) => sameWorkerGroupAdmin(admin, payload.groupAdmin)) ? null : workerGroupAdminRequired();
+  }
+
+  // One admin added or removed, saved as an update of the group's whole list,
+  // worked out here while no other change to the group can run. The last admin
+  // stays; adding one already there, or removing one who isn't, changes nothing.
+  async applyWorkerGroupAdminChange(payload) {
+    const mutation = normalizeWorkerGroupMutation(payload);
+    if (!mutation) return jsonResponse({ ok: false, status: 400, reason: 'worker_group_mutation_invalid' }, 400);
+    const initialized = await this.initializeWorkerGroupCapacity(mutation.slug, mutation.sessionId);
+    if (!initialized.ok) return jsonResponse(initialized, initialized.status || 503);
+    const settled = await this.settleWorkerGroupReservations({
+      slug: mutation.slug,
+      sessionId: mutation.sessionId,
+      groupIds: [mutation.groupId],
+    });
+    if (!settled.ok) return jsonResponse(settled, settled.status || 503);
+    const active = await this.getActiveWorkerGroupCapacity(mutation.groupId);
+    if (!active.ok) return payload?.groupAdmin != null ? workerGroupAdminRequired() : jsonResponse(active, active.status || 404);
+    const refusal = await this.workerGroupAdminRefusal(payload, mutation, active.state);
+    if (refusal) return refusal;
+    const admins = await this.readWorkerGroupAdmins(mutation, active.state);
+    const listed = admins.includes(mutation.admin);
+    let adminAddresses = admins;
+    if (mutation.operation === 'admins-add' && !listed) {
+      if (admins.length >= WORKER_GROUP_ADMINS_MAX) {
+        return jsonResponse({ ok: false, status: 409, reason: 'too_many_group_admins' }, 409);
+      }
+      adminAddresses = [...admins, mutation.admin];
+    } else if (mutation.operation === 'admins-remove' && listed) {
+      if (admins.length === 1) return jsonResponse({ ok: false, status: 409, reason: 'worker_group_last_admin' }, 409);
+      adminAddresses = admins.filter((admin) => admin !== mutation.admin);
+    }
+    return this.applyWorkerGroupMutation({ ...payload, operation: 'update', input: { adminAddresses } }, false);
   }
 
   async applyWorkerGroupMutation(payload, shared) {
@@ -2362,6 +2439,10 @@ export class SessionWriteCoordinator {
       isAddressShapedWorkerGroupId(payload?.input?.groupId)
     ) {
       return jsonResponse({ ok: false, status: 400, reason: 'invalid_worker_group_id' }, 400);
+    }
+    // A group's admins run that group; making a group is the session's to allow.
+    if (toTrimmedString(payload?.operation).toLowerCase() === 'create' && payload?.groupAdmin != null) {
+      return jsonResponse({ ok: false, status: 403, reason: 'worker_group_admin_required' }, 403);
     }
     const mutation = normalizeWorkerGroupMutation(payload);
     if (!mutation) {
@@ -2412,7 +2493,10 @@ export class SessionWriteCoordinator {
       // already-exists or not-found for its own effect. Updates still apply.
       // A pending member slot always replays as add-member, so it also finishes
       // a resent join, even if joining has closed since the first attempt.
-      const finished = settled.replayed.find((entry) => entry.result.ok && (entry.operation === mutation.operation &&
+      const finished = settled.replayed.find((entry) => entry.result.ok &&
+        // A group's own admin gets the outcome of their own request only.
+        (payload?.groupAdmin == null || sameWorkerGroupAdmin(entry.actor, payload.groupAdmin)) &&
+        (entry.operation === mutation.operation &&
         (mutation.operation === 'delete' ||
           (mutation.operation === 'remove-member' && entry.principalKey === mutation.principalKey) ||
           (mutation.operation === 'create' && sameWorkerGroupInput(entry.input, intent.input))) ||
@@ -2449,8 +2533,11 @@ export class SessionWriteCoordinator {
         if (mutation.operation === 'join' && activeGroup.status === 404) {
           return jsonResponse(workerGroupJoinRefused(), 403);
         }
+        if (payload?.groupAdmin != null) return workerGroupAdminRequired();
         return jsonResponse(activeGroup, activeGroup.status || 404);
       }
+      const refusal = await this.workerGroupAdminRefusal(payload, mutation, activeGroup.state);
+      if (refusal) return refusal;
       if (mutation.operation === 'update') {
         if (Object.prototype.hasOwnProperty.call(mutation.input, 'memberLimit')) {
           const requestedMemberLimit = Number(mutation.input.memberLimit);
@@ -2465,6 +2552,13 @@ export class SessionWriteCoordinator {
               reason: 'worker_group_member_limit_below_current',
             }, 409);
           }
+        }
+        // The admins this object holds are the group's; the KV record the update
+        // starts from may lag behind them. An update that names none keeps them.
+        const heldAdmins = activeGroup.state.adminAddresses;
+        if (Array.isArray(heldAdmins) && !['adminAddresses', 'adminAddress'].some((key) => Object.hasOwn(mutation.input, key))) {
+          mutation.input = { ...mutation.input, adminAddresses: heldAdmins };
+          intent.input = pickWorkerGroupInput(mutation.input);
         }
         updateReservation = await this.beginWorkerGroupUpdate(mutation.groupId, intent);
         if (!updateReservation.ok) {
@@ -2582,7 +2676,9 @@ export class SessionWriteCoordinator {
     const settled = await this.settleWorkerGroupReservations({ slug, sessionId, groupIds: [groupId] });
     if (!settled.ok) return jsonResponse(settled, settled.status || 503);
     const active = await this.getActiveWorkerGroupCapacity(groupId);
-    if (!active.ok) return jsonResponse(active, active.status || 404);
+    if (!active.ok) return payload?.groupAdmin != null ? workerGroupAdminRequired() : jsonResponse(active, active.status || 404);
+    const refusal = await this.workerGroupAdminRefusal(payload, { slug, sessionId, groupId }, active.state);
+    if (refusal) return refusal;
     const groupKey = workerGroupCapacityGroupKey(groupId);
     const nowIso = new Date(Number(this.now())).toISOString();
     const needsMode = (joinMode) => active.state.joinMode === joinMode ? null : refuse(409, 'worker_group_join_mode_mismatch');
@@ -3642,6 +3738,10 @@ export class SessionWriteCoordinator {
       catch (error) { return jsonResponse({ ok: false, reason: 'wrapped_coordinator_unavailable', retryable: true }, error.status || 503); }
     }
     if (url.pathname === '/session-config/worker-groups/mutate') return this.executeAuthorizedWorkerGroupMutation(payload);
+    // A group admin's change, on a path only code that checks group admins knows.
+    if (url.pathname === '/session-config/worker-groups/mutate-as-group-admin') {
+      return payload?.groupAdmin ? this.executeAuthorizedWorkerGroupMutation(payload) : workerGroupAdminRequired();
+    }
     if (url.pathname === '/session-config/current') return this.executeSessionConfigCurrent(payload);
     if (url.pathname === '/session-config/diagnostics') return this.executeSessionDiagnostics(payload);
     if (url.pathname === '/session-config/recovery-key/export') {
@@ -3779,6 +3879,9 @@ export class SessionWriteCoordinator {
     }
     if (url.pathname === '/worker-groups/mutate') {
       return this.executeWorkerGroupMutation(payload);
+    }
+    if (url.pathname === '/worker-groups/mutate-as-group-admin') {
+      return payload?.groupAdmin ? this.executeWorkerGroupMutation(payload) : workerGroupAdminRequired();
     }
     if (url.pathname === '/deploy-helper') return this.executeDirectDeploy(payload);
     if (url.pathname === '/sponsored-faucet/reserve') {

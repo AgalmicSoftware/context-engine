@@ -173,6 +173,14 @@ type OnePageSessionStandardShellProps = {
   onViewSessionResults?: () => void;
   onViewSessionGroups?: () => void;
   resultsSectionRef?: React.Ref<HTMLDivElement>;
+  contextSectionRef?: React.Ref<HTMLDivElement>;
+  groupsSectionRef?: React.Ref<HTMLDivElement>;
+  /** A link's ?open=agent: the dialog opens once this viewer may ask the Session Agent. */
+  sessionAgentRequested?: boolean;
+  onSessionAgentRequestHandled?: () => void;
+  /** A link's ?open=groups&group=: that group's page opens once the list shows it. */
+  requestedGroupId?: string;
+  onRequestedGroupHandled?: () => void;
   onPileSubmitRailVisibilityChange: (visible: unknown) => void;
   onResultsModalClose: () => void;
   onResultsModeChange: (resultsViewMode: string) => void;
@@ -341,6 +349,12 @@ export default function OnePageSessionStandardShell({
   onViewSessionResults,
   onViewSessionGroups,
   resultsSectionRef,
+  contextSectionRef,
+  groupsSectionRef,
+  sessionAgentRequested = false,
+  onSessionAgentRequestHandled,
+  requestedGroupId = '',
+  onRequestedGroupHandled,
   onPileSubmitRailVisibilityChange,
   onResultsModalClose,
   onResultsModeChange,
@@ -492,6 +506,13 @@ export default function OnePageSessionStandardShell({
   React.useEffect(() => {
     setSessionAgentOpen(false);
   }, [showSessionAgent, viewerAccount]);
+  // A link's ?open=agent opens the dialog for whoever may ask. Until someone signed in has it open it is still
+  // asked for, so a sign-in restored after the page opened opens it again, as a new dialog for them.
+  React.useEffect(() => {
+    if (!sessionAgentRequested || !showSessionAgent) return;
+    setSessionAgentOpen(true);
+    if (viewerAccount) onSessionAgentRequestHandled?.();
+  }, [onSessionAgentRequestHandled, sessionAgentRequested, showSessionAgent, viewerAccount]);
   // Where the Context section's Add and View go, in its header beside the title.
   const [contextActions, setContextActions] = React.useState<HTMLDivElement | null>(null);
   const showContextSection =
@@ -574,13 +595,19 @@ export default function OnePageSessionStandardShell({
           {showSessionAgent && sessionAgentOpen ? (
             <Suspense fallback={null}>
               <SessionAgentModal
+                // Kept open across a sign-in only by a link's request: a new dialog, so an answer still on its
+                // way to the person before never shows as this one's.
+                key={viewerAccount}
                 sessionSlug={effectiveSlug}
                 sessionConfig={resolvedSessionConfig}
                 account={viewerAccount}
                 onOpenResults={() => {
                   if (!showResults) onToggleResults();
                 }}
-                onClose={() => setSessionAgentOpen(false)}
+                onClose={() => {
+                  setSessionAgentOpen(false);
+                  onSessionAgentRequestHandled?.();
+                }}
               />
             </Suspense>
           ) : null}
@@ -718,6 +745,9 @@ export default function OnePageSessionStandardShell({
       <div className={sectionsGridClassName}>
         <Suspense fallback={<WorkerGroupsLoading />}>
           <OnePageSessionGroupsSection
+            sectionRef={groupsSectionRef}
+            requestedGroupId={requestedGroupId}
+            onRequestedGroupHandled={onRequestedGroupHandled}
             account={account}
             autoMintingMode={autoMintingMode}
             blockLimits={blockLimits}
@@ -750,6 +780,7 @@ export default function OnePageSessionStandardShell({
 
         {showContextSection && (
           <div
+            ref={contextSectionRef}
             className={`${styles.sectionContainer} ${showDocuments ? styles.sectionExpanded : ''}`}
             data-testid="ce-demo-documents-section"
           >

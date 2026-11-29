@@ -2867,9 +2867,10 @@ export class CommunityTab extends Component<any, any> {
         // A Worker session never opened here has no identity: its groups are not read, nor counted.
         if (!scopeEntry.workerCanonicalIdentity) return;
         const status = scopeEntry.workerGroupsStatus;
-        // A failed re-read keeps the groups it last had, and the tile still counts them: so does the dialog.
-        const heldThroughError = status === 'error' && scopeEntry.workerGroups.length > 0;
-        if (status !== 'ready' && !heldThroughError) {
+        // A re-read that failed, or was refused for want of a sign-in, keeps the groups this account last read, and
+        // the tile still counts them: so does the dialog. Counts are kept per account, so they are the viewer's own.
+        const held = ['error', 'unavailable'].includes(status) && scopeEntry.workerGroups.length > 0;
+        if (status !== 'ready' && !held) {
           const state = status === 'unavailable' ? 'private' : status === 'error' ? 'unread' : 'loading';
           sessions.push({ slug, name, count: 0, state });
           return;
@@ -2877,7 +2878,8 @@ export class CommunityTab extends Component<any, any> {
         groups = scopeEntry.workerGroups.map(({ groupId, label, open }) => {
           counted.add(`${slug}:${groupId}`);
           const href = this._sessionGroupsHref(scopeEntry, groupId);
-          return { key: groupId, name: label || `Unnamed ${t('sbtLower')}`, open, href };
+          // Whether a held group can be joined is as it was at that read, which may have changed: say nothing.
+          return { key: groupId, name: label || `Unnamed ${t('sbtLower')}`, open: held ? undefined : open, href };
         });
       } else {
         const sbtList = (scopeEntry.sbtCache?.sbtList || {}) as Record<string, CommunitySbtCacheEntry>;

@@ -487,9 +487,10 @@ test('a stale authority proof never changes membership in a separate group coord
   let resume;
   const admission = new Promise((resolve) => { admitted = resolve; });
   const blocked = new Promise((resolve) => { resume = resolve; });
+  // Both sign as session admins.
   const pending = dispatchAdminRequest({ env: f.env, action: 'groups/add-member',
     request: { json: async () => ({ sessionId: f.sessionId, groupId: 'reviewers', principal: f.args.principal }) },
-    deps: { json, resolveAdminRequestAuthority: async () => {
+    deps: { json, validateAdmin: async () => true, resolveAdminRequestAuthority: async () => {
       const authority = await adminAuthority(f, ACTOR_A);
       admitted(); await blocked; return authority;
     } },
@@ -504,7 +505,7 @@ test('a stale authority proof never changes membership in a separate group coord
   assert.equal(f.writes.length, before.writes);
   const fresh = await dispatchAdminRequest({ env: f.env, action: 'groups/add-member',
     request: { json: async () => ({ sessionId: f.sessionId, groupId: 'reviewers', principal: f.args.principal }) },
-    deps: { json, resolveAdminRequestAuthority: () => adminAuthority(f, ACTOR_B) },
+    deps: { json, validateAdmin: async () => true, resolveAdminRequestAuthority: () => adminAuthority(f, ACTOR_B) },
   });
   assert.equal(fresh.status, 200);
   assert.equal((await isWorkerGroupMember(f.args)).ok, true);

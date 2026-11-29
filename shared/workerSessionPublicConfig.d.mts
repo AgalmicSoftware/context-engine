@@ -15,5 +15,7 @@ export const SESSION_AGENT_READY_FIELD: 'sessionAgentReady';
 export const GROUP_JOIN_CHOICES_FIELD: 'groupJoinChoices';
 /** The public config field a Worker sets when its atlas builds may summarise each topic question. */
 export const DEBATE_ATLAS_QUESTION_ANALYSIS_FIELD: 'debateAtlasQuestionAnalysis';
+/** The public config field a Worker sets when it keeps several admins per group and lets each run that group. */
+export const GROUP_ADMINS_FIELD: 'groupAdmins';
 /** Every "this Worker supports X" field: set on each public config read. */
 export const WORKER_SUPPORT_FIELDS: readonly string[];

@@ -127,6 +127,20 @@ describe('CommunityGroupsSession', () => {
     );
   });
 
+  it('marks no group whose joining is not known, to the eye or to a screen reader', () => {
+    render(
+      <CommunityGroupsSession
+        session={session('alpha', 1)}
+        groups={[{ key: 'g1', name: 'Breakout 1', href: '/group/g1' }]}
+        href="/groups/alpha"
+        noun="group"
+      />,
+    );
+    const [row] = within(screen.getByRole('list')).getAllByRole('link');
+    expect(row).toHaveAccessibleName('Breakout 1');
+    expect(row).not.toHaveTextContent(/Open to join|Closed/);
+  });
+
   it('says so where a session has no groups', () => {
     render(<CommunityGroupsSession session={session('alpha', 0)} groups={[]} href="/groups/alpha" noun="group" />);
     expect(screen.getByText('No groups in this session yet.')).toBeInTheDocument();

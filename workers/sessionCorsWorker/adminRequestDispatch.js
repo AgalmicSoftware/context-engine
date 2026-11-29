@@ -42,6 +42,7 @@ import {
   exportCloudflareEncryptedPayloadEnvelopes,
 } from './storageRouteExecution.js';
 import {
+  WORKER_GROUP_ADMIN_ACTIONS,
   dispatchAdminWorkerGroupRequest,
 } from './workerGroups.js';
 import {
@@ -76,6 +77,17 @@ const toTrimmedString = (value) => (
       ? ''
       : String(value).trim()
 );
+
+// Whether a group's action was refused because its signer isn't one of the group's
+// admins: a refusal for any other reason, such as the group's removal setting, isn't
+// a failed sign-in. Tests pass plain { body, status } objects for responses.
+const refusedAsGroupAdmin = async (response) => {
+  if (response?.status !== 403) return false;
+  const body = typeof response.clone === 'function'
+    ? await response.clone().json().catch(() => null)
+    : response.body;
+  return body?.reason === 'worker_group_admin_required';
+};
 
 const recordAuthFailure = async ({ env, deps } = {}) => {
   try {
@@ -167,6 +179,14 @@ export const dispatchAdminRequest = async ({
     return deps?.json?.({ error: 'Invalid JSON.' }, 400, baseHeaders);
   }
 
+  // A group's own admins may take a group's actions for their groups: anyone who
+  // signs one passes here, and below, unless a session admin signed it, the
+  // group's coordinator refuses it when they aren't one of that group's admins.
+  const groupAdminAction = WORKER_GROUP_ADMIN_ACTIONS.has(action);
+  const validateAdmin = RESULTS_BUILDER_ACTIONS.has(action)
+    ? (args) => canBuildResults({ ...args, validateAdmin: deps?.validateAdmin })
+    : groupAdminAction ? async () => true : deps?.validateAdmin;
+
   const authorityResult = await (
     deps?.resolveAdminRequestAuthority || resolveAdminRequestAuthority
   )({
@@ -191,9 +211,7 @@ export const dispatchAdminRequest = async ({
       validateBootstrapAdmin: deps?.validateBootstrapAdmin,
       // Co-admins and results admins may build atlases, risk matrices and AI
       // Views, and do nothing else here.
-      validateAdmin: RESULTS_BUILDER_ACTIONS.has(action)
-        ? (args) => canBuildResults({ ...args, validateAdmin: deps?.validateAdmin })
-        : deps?.validateAdmin,
+      validateAdmin,
       MISSING_SLUG_ERROR: deps?.MISSING_SLUG_ERROR,
     },
   });
@@ -210,6 +228,9 @@ export const dispatchAdminRequest = async ({
   } = authorityResult;
 
   if (action?.startsWith?.('groups/')) {
+    const sessionAdmin = !groupAdminAction || await deps?.validateAdmin?.({
+      env, slug: targetSlug, address: authorityResult.address, config: existingConfig, body,
+    }) === true;
     const response = await (deps?.dispatchAdminWorkerGroupRequest || dispatchAdminWorkerGroupRequest)({
       action,
       body,
@@ -217,6 +238,7 @@ export const dispatchAdminRequest = async ({
       env,
       slug: targetSlug,
       adminAddress: authorityResult.address || body?.address,
+      asGroupAdmin: !sessionAdmin,
       expectedAuthority,
       headers,
       deps: {
@@ -230,6 +252,8 @@ export const dispatchAdminRequest = async ({
         reconcileCoordinatedWorkerGroupCapacity: deps?.reconcileCoordinatedWorkerGroupCapacity,
       },
     });
+    // A failed admin sign-in only when the signer runs neither the session nor this group.
+    if (!sessionAdmin && await refusedAsGroupAdmin(response)) await recordAuthFailure({ env, deps });
     if (response) return response;
   }
 

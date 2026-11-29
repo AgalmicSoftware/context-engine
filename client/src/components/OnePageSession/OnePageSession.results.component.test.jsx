@@ -12,6 +12,7 @@ import { loadDemoSessionFixtures } from '../SurveyTool/demoSessionFixtureLoader'
 import OnePageSessionStandardShell, { DEFAULT_CORPUS_VIEWER_LOAD_STATE } from './OnePageSessionStandardShell';
 import styles from './OnePageSession.module.scss';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
+import { SESSION_LINK_HANDLED_STATE } from '../MainSite/sessionEntryRedirect';
 import contractScripts from '../../utilities/web3/chainGateway.js';
 import * as contractScriptsModule from '../../utilities/web3/chainGateway.js';
 import * as cacheScripts from '../../utilities/cache/cacheScripts.js';
@@ -1481,6 +1482,243 @@ describe('OnePageSession results routing', () => {
       });
     },
   );
+
+  describe('links that open a section', () => {
+    const originalScroll = window.HTMLElement.prototype.scrollIntoView;
+    const scroll = jest.fn();
+    const link = {
+      id: 'link-1',
+      kind: 'link',
+      title: 'Essay',
+      url: 'https://example.org/essay',
+      mime: '',
+      size: 1,
+      createdAt: '2026-10-31T10:00:00.000Z',
+      adminsOnly: false,
+      lockedGroupIds: [],
+      fetchedAt: '',
+      reading: null,
+    };
+    const sessionAgent = {
+      audiences: [
+        { who: { match: 'any', conditions: [{ kind: 'agent_grant_scope', scope: 'ai' }] }, answers: 'general' },
+      ],
+    };
+    beforeEach(() => {
+      window.HTMLElement.prototype.scrollIntoView = scroll;
+      mockContextSources.current = { ...emptyContextSources(), supported: true, sources: [link] };
+      mockSessionAgentStatus.mockResolvedValue({ on: true, answers: 'general', audience: 0, optedOut: false });
+    });
+    afterEach(() => {
+      window.HTMLElement.prototype.scrollIntoView = originalScroll;
+      mockContextSources.current = null;
+      window.history.replaceState({}, '', '/');
+    });
+    const page = (props, ref) => (
+      <MemoryRouter initialEntries={['/session/edge']}>
+        <OnePageSession slug="edge" {...props} ref={ref} />
+      </MemoryRouter>
+    );
+    const openLink = async (address, overrides = {}) => {
+      window.history.replaceState({}, '', address);
+      const ref = React.createRef();
+      const props = { ...buildProps(), ...overrides };
+      const view = render(page(props, ref));
+      expect(await screen.findByTestId('survey-page-pile')).toBeInTheDocument();
+      const show = (next) => view.rerender(page({ ...props, ...next }, ref));
+      return { ref, show };
+    };
+    const scrolledTo = () => scroll.mock.instances;
+
+    it('opens Context and scrolls to it, and leaves the rest of the address', async () => {
+      const { ref } = await openLink('/session/edge?src=event&open=context');
+      expect(window.location.search).toBe('?src=event');
+      expect(await screen.findByTestId('ce-session-context-sources')).toBeInTheDocument();
+      expect(scrolledTo()).toContain(screen.getByTestId('ce-demo-documents-section'));
+      expect(ref.current.state).toMatchObject({ showDocuments: true, requestedSessionAgent: false });
+      // The entry is marked, so an address left bare is not read as the event link that redirects.
+      expect(window.history.state).toMatchObject({ [SESSION_LINK_HANDLED_STATE]: true });
+      // A section toggle restores the recorded address, which never held the link's open, and keeps the mark.
+      fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_GROUPS_TOGGLE));
+      expect(window.location.search).toBe('?src=event');
+      expect(window.history.state).toEqual({ [SESSION_LINK_HANDLED_STATE]: true });
+    });
+
+    it('opens Context and the Session Agent for someone who may ask it', async () => {
+      await openLink('/session/edge?open=agent', {
+        account: '0xabc',
+        loginComplete: true,
+        sessionConfig: { ...buildProps().sessionConfig, sessionAgent },
+      });
+      expect(window.location.search).toBe('');
+      const dialog = await screen.findByRole('dialog', { name: 'Session Agent' });
+      expect(await within(dialog).findByText('You get General answers.')).toBeInTheDocument();
+      expect(screen.getByTestId('ce-session-context-sources')).toBeInTheDocument();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    });
+
+    it('opens only Context where the Session Agent is off', async () => {
+      const { ref } = await openLink('/session/edge?open=agent', { account: '0xabc', loginComplete: true });
+      expect(await screen.findByTestId('ce-session-context-sources')).toBeInTheDocument();
+      expect(screen.queryByTestId('ce-session-agent-open')).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(window.location.search).toBe('');
+      expect(ref.current.state.showDocuments).toBe(true);
+    });
+
+    it('opens the Session Agent at the sign-in it needs, once', async () => {
+      const signedIn = {
+        account: '0xabc',
+        loginComplete: true,
+        sessionConfig: { ...buildProps().sessionConfig, sessionAgent: { ...sessionAgent, anyoneCanAsk: false } },
+      };
+      const { ref, show } = await openLink('/session/edge?open=agent', { sessionConfig: signedIn.sessionConfig });
+      expect(await screen.findByTestId('ce-session-context-sources')).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      // A sign-in restored after the page opened.
+      show(signedIn);
+      const dialog = await screen.findByRole('dialog', { name: 'Session Agent' });
+      expect(ref.current.state.requestedSessionAgent).toBe(false);
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      // Signing out and in again does not open it again.
+      show({ ...signedIn, loginComplete: false });
+      show(signedIn);
+      expect(await screen.findByTestId('ce-session-agent-open')).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('opens a new Session Agent dialog when a sign-in lands while the link keeps it open', async () => {
+      const { askSessionAgent } = jest.requireMock('./sessionAgentRequests');
+      let answer;
+      askSessionAgent.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      );
+      const sessionConfig = { ...buildProps().sessionConfig, sessionAgent };
+      const { ref, show } = await openLink('/session/edge?open=agent', { sessionConfig });
+      const dialog = await screen.findByRole('dialog', { name: 'Session Agent' });
+      fireEvent.change(await within(dialog).findByLabelText('Your question'), { target: { value: 'Who came?' } });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Ask' }));
+      expect(askSessionAgent).toHaveBeenCalledTimes(1);
+      expect(ref.current.state.requestedSessionAgent).toBe(true);
+      show({ account: '0xabc', loginComplete: true, sessionConfig });
+      const next = await screen.findByRole('dialog', { name: 'Session Agent' });
+      expect(ref.current.state.requestedSessionAgent).toBe(false);
+      // The answer to the question asked before the sign-in never shows as this account's.
+      await act(async () =>
+        answer({
+          answer: 'Ten people came.',
+          answers: 'general',
+          read: { context: 0, results: false, answers: 0 },
+          sources: null,
+          questions: [],
+          questionsFrom: 'answers',
+          note: '',
+          stored: null,
+        }),
+      );
+      expect(within(next).queryByText('Ten people came.')).not.toBeInTheDocument();
+      expect(within(next).getByLabelText('Your question')).toHaveValue('');
+    });
+
+    it('drops what a link asked for when the page moves to another session', async () => {
+      const sessionConfig = { ...buildProps().sessionConfig, sessionAgent: { ...sessionAgent, anyoneCanAsk: false } };
+      const { ref, show } = await openLink('/session/edge?open=agent', { sessionConfig });
+      expect(ref.current.state.requestedSessionAgent).toBe(true);
+      show({ slug: 'second', sessionConfig: { ...sessionConfig, slug: 'second' } });
+      expect(ref.current.state.requestedSessionAgent).toBe(false);
+      show({
+        slug: 'second',
+        sessionConfig: { ...sessionConfig, slug: 'second' },
+        account: '0xabc',
+        loginComplete: true,
+      });
+      expect(await screen.findByTestId('ce-session-agent-open')).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('drops the Session Agent request when the person closes Context first', async () => {
+      const { ref } = await openLink('/session/edge?open=agent', {
+        sessionConfig: { ...buildProps().sessionConfig, sessionAgent: { ...sessionAgent, anyoneCanAsk: false } },
+      });
+      expect(ref.current.state.requestedSessionAgent).toBe(true);
+      fireEvent.click(screen.getByTestId('ce-demo-documents-toggle'));
+      expect(ref.current.state).toMatchObject({ showDocuments: false, requestedSessionAgent: false });
+    });
+
+    it('opens Groups and scrolls to it, with the group asked for, until Groups is closed', async () => {
+      const { ref } = await openLink('/session/edge?open=groups&group=Table-3&src=event');
+      expect(window.location.search).toBe('?src=event');
+      expect(ref.current.state).toMatchObject({ showGroups: true, requestedGroupId: 'table-3' });
+      await waitFor(() => expect(scrolledTo()).toContain(document.getElementById('session-groups')));
+      fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_GROUPS_TOGGLE));
+      expect(ref.current.state).toMatchObject({ showGroups: false, requestedGroupId: '' });
+    });
+
+    it('opens the Report as #report does', async () => {
+      const { ref } = await openLink('/session/edge?open=report');
+      expect(await screen.findByTestId('polis-report')).toBeVisible();
+      expect(ref.current.state).toMatchObject({ showResults: true, resultsViewMode: 'polis' });
+      expect(scrolledTo()).toContain(ref.current.resultsSectionRef.current);
+      expect(window.location.search).toBe('');
+    });
+
+    it('opens the atlas as ?atlas=1 does', async () => {
+      const { ref } = await openLink('/session/edge?open=atlas');
+      expect(ref.current.state).toMatchObject({
+        showResults: true,
+        resultsViewMode: 'debateAtlas',
+        requestedAtlasNodeId: null,
+      });
+      expect(window.location.search).toBe('');
+    });
+
+    it('drops an unknown value from the address and opens nothing', async () => {
+      const { ref } = await openLink('/session/edge?open=results&group=a&src=event');
+      expect(window.location.search).toBe('?src=event');
+      expect(ref.current.state).toMatchObject({
+        showDocuments: false,
+        showGroups: false,
+        showResults: false,
+        requestedGroupId: '',
+      });
+    });
+
+    it.each([
+      ['/session/edge?open=groups&group=a&joinGroup=b', 'joinGroup', 'b'],
+      ['/session/edge?mode=interview&open=agent', 'mode', 'interview'],
+    ])('lets a join or interview link win over open: %s', async (address, key, value) => {
+      const { ref } = await openLink(address);
+      const query = new URLSearchParams(window.location.search);
+      expect(query.get(key)).toBe(value);
+      expect(query.has('open')).toBe(false);
+      expect(query.has('group')).toBe(false);
+      expect(ref.current.state).toMatchObject({
+        showDocuments: false,
+        showGroups: false,
+        requestedGroupId: '',
+        requestedSessionAgent: false,
+      });
+    });
+
+    it('keeps open and group out of the stored auto-mint query', async () => {
+      const sbt = '0x00000000000000000000000000000000000000be';
+      await openLink(`/session/edge?open=groups&group=table-3&auto=1&sbt=${sbt}`, {
+        sessionConfig: {
+          ...buildProps().sessionConfig,
+          __registry: { registryChainId: 84532, sessionIdHex: '0x00112233445566778899aabbccddeeff' },
+        },
+      });
+      const stored = window.sessionStorage.getItem('dg:autoHash:edge');
+      expect(stored).toContain(`sbt=${sbt}`);
+      expect(stored).not.toMatch(/(^|[?&])(open|group)=/);
+      expect(window.location.search).not.toMatch(/(^|[?&])(open|group)=/);
+    });
+  });
 
   describe('built debate atlases', () => {
     const atlasBuild = {

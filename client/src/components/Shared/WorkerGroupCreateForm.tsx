@@ -13,6 +13,7 @@ import { readCompactImageClipboard } from './compactImageClipboard';
 import WorkerGroupRemovalAuthHelp, { WorkerGroupRemovalAuthOptions } from './WorkerGroupRemovalAuthHelp';
 import {
   BASIC_WORKER_GROUP_JOIN_MODES,
+  WorkerGroupAdminsHelp,
   WorkerGroupJoinDeadlineHelp,
   WorkerGroupJoinModeHelp,
   WorkerGroupJoinModeOptions,
@@ -21,6 +22,8 @@ import {
 } from './WorkerGroupJoinChoiceHelp';
 import { generateWorkerGroupPassphrase } from '../SBTs/createSbtGroupPasswordHelpers';
 import { workerGroupPasswordProblem } from '../../../../shared/workerGroupJoin.mjs';
+import { WORKER_GROUP_ADMINS_MAX } from '../../../../shared/workerGroupAdmins.mjs';
+import { getShortenedAddress } from '../../utilities/ui/displayHelpers.js';
 import styles from './WorkerGroupCreateForm.module.scss';
 
 type WorkerGroupCreateFormProps = {
@@ -35,8 +38,12 @@ type WorkerGroupCreateFormProps = {
   documentURLs?: string[];
   memberLimit?: string;
   joinEndsAt?: string;
-  adminAddress?: string;
-  adminAddressReadOnly?: boolean;
+  /** The group's admins, in order. */
+  adminAddresses?: string[];
+  /** One of them who stays: the participant making the group. */
+  fixedAdminAddress?: string;
+  /** The session's Worker keeps several admins per group and lets them run it; one before keeps one. */
+  offersGroupAdmins?: boolean;
   sessionName?: string;
   sessionSlug: string;
   status?: string;
@@ -75,7 +82,7 @@ type WorkerGroupCreateFormProps = {
   onMemberLimitChange?: (value: string) => void;
   onMemberVisibilityChange?: (value: WorkerGroupMemberVisibility) => void;
   onRemovalAuthChange?: (value: WorkerGroupRemovalAuth) => void;
-  onAdminAddressChange?: (value: string) => void;
+  onAdminAddressesChange?: (value: string[]) => void;
   onTagsChange?: (value: string[]) => void;
   onReset: () => void;
   onSubmit: (preparedImageUrl?: string) => void;
@@ -84,6 +91,9 @@ type WorkerGroupCreateFormProps = {
   submitLabel?: string;
   rootTestId?: string;
 };
+
+const sameAddress = (left: string, right: string): boolean =>
+  !!left.trim() && left.trim().toLowerCase() === right.trim().toLowerCase();
 
 type WorkerGroupCreateMessageProps = {
   actionLabel?: string;
@@ -144,8 +154,9 @@ const WorkerGroupCreateForm = ({
   documentURLs = [],
   memberLimit = '',
   joinEndsAt = '',
-  adminAddress = '',
-  adminAddressReadOnly = false,
+  adminAddresses = [],
+  fixedAdminAddress = '',
+  offersGroupAdmins = false,
   joinMode = 'open',
   joinModeTestId,
   joinModes = BASIC_WORKER_GROUP_JOIN_MODES,
@@ -172,7 +183,7 @@ const WorkerGroupCreateForm = ({
   onMemberLimitChange,
   onMemberVisibilityChange,
   onRemovalAuthChange,
-  onAdminAddressChange,
+  onAdminAddressesChange,
   onTagsChange,
   onReset,
   onSubmit,
@@ -192,6 +203,7 @@ const WorkerGroupCreateForm = ({
   const [imageUploadBusy, setImageUploadBusy] = useState(false);
   const [tagInput, setTagInput] = useState('');
   const [documentUrlInput, setDocumentUrlInput] = useState('');
+  const [adminInput, setAdminInput] = useState('');
   const imageFileInputRef = useRef<HTMLInputElement | null>(null);
   const imageRequestIdRef = useRef(0);
   const previousImageUrlRef = useRef(imageUrl);
@@ -371,7 +383,7 @@ const WorkerGroupCreateForm = ({
     documentURLs.length ||
     memberLimit ||
     joinEndsAt ||
-    adminAddress,
+    adminAddresses.some((address) => !sameAddress(address, fixedAdminAddress)),
   );
   const imageUrlInvalid = Boolean(imageUrl.trim() && !/^https:\/\//i.test(imageUrl.trim()));
   const imageSelectionPending = Boolean(selectedImageFile && !imageUrl.trim());
@@ -382,7 +394,17 @@ const WorkerGroupCreateForm = ({
   );
   const joinEndsAtTime = joinEndsAt ? new Date(joinEndsAt).getTime() : 0;
   const joinEndsAtInvalid = Boolean(joinEndsAt && (!Number.isFinite(joinEndsAtTime) || joinEndsAtTime <= Date.now()));
-  const adminAddressInvalid = Boolean(adminAddress.trim() && !/^0x[0-9a-fA-F]{40}$/.test(adminAddress.trim()));
+  // An address typed but not yet added holds the form back, so no one is left out by mistake.
+  const pendingAdmin = adminInput.trim();
+  const pendingAdminValid = /^0x[0-9a-fA-F]{40}$/.test(pendingAdmin);
+  const adminsFull = adminAddresses.length >= (offersGroupAdmins ? WORKER_GROUP_ADMINS_MAX : 1);
+  const addAdmin = () => {
+    if (!pendingAdminValid || adminsFull) return;
+    if (!adminAddresses.some((address) => sameAddress(address, pendingAdmin))) {
+      onAdminAddressesChange?.([...adminAddresses, pendingAdmin]);
+    }
+    setAdminInput('');
+  };
   const fieldId = idPrefix || labelTestId;
   const descriptionId = idPrefix ? `${idPrefix}-description-input` : `${descriptionTestId}-input`;
   const asksPassword = joinMode === 'group_password' && !!onGroupPasswordChange;
@@ -654,26 +676,65 @@ const WorkerGroupCreateForm = ({
               />
             </div>
 
-            <div className={styles.accessRow}>
-              <div className={styles.accessCopy}>
-                <span className={styles.accessLabel}>Group admin address</span>
-                <span className={styles.accessHelp}>
-                  {adminAddressReadOnly
-                    ? 'This signed participant will be recorded as the group administrator.'
-                    : 'Identifies the Ethereum address responsible for this group. Session admins retain control.'}
-                </span>
+            {adminAddresses.length || onAdminAddressesChange ? (
+              <div className={styles.accessRow}>
+                <div className={styles.accessCopy}>
+                  <span className={styles.accessLabel}>
+                    Admins
+                    <WorkerGroupAdminsHelp runGroup={offersGroupAdmins} />
+                  </span>
+                  {pendingAdmin ? (
+                    <span className={styles.accessHelp}>
+                      {pendingAdminValid ? 'Add it with +, or clear it.' : 'Enter a whole 0x address.'}
+                    </span>
+                  ) : null}
+                </div>
+                <div className={styles.adminsControl}>
+                  <div className={styles.pillList}>
+                    {adminAddresses.map((address) => (
+                      <span key={address.toLowerCase()} className={styles.tagPill} title={address}>
+                        {getShortenedAddress(address, false)}
+                        {sameAddress(address, fixedAdminAddress) ? (
+                          ' (you)'
+                        ) : (
+                          <button
+                            type="button"
+                            aria-label={`Remove admin ${address}`}
+                            onClick={() =>
+                              onAdminAddressesChange?.(adminAddresses.filter((candidate) => candidate !== address))
+                            }
+                          >
+                            <FontAwesomeIcon icon={faTimes} />
+                          </button>
+                        )}
+                      </span>
+                    ))}
+                  </div>
+                  {adminsFull || !onAdminAddressesChange ? null : (
+                    <div className={styles.inlineInputRow}>
+                      <input
+                        id={`${fieldId}-admin`}
+                        type="text"
+                        value={adminInput}
+                        maxLength={42}
+                        placeholder="0x…"
+                        aria-label="Admin address"
+                        onChange={(event) => setAdminInput(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') {
+                            event.preventDefault();
+                            addAdmin();
+                          }
+                        }}
+                      />
+                      <button type="button" aria-label="Add admin" disabled={!pendingAdminValid} onClick={addAdmin}>
+                        <FontAwesomeIcon icon={faPlus} />
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
-              <input
-                className={styles.accessInput}
-                type="text"
-                value={adminAddress}
-                maxLength={42}
-                placeholder="0x…"
-                aria-label="Group admin address"
-                readOnly={adminAddressReadOnly}
-                onChange={(event) => onAdminAddressChange?.(event.target.value)}
-              />
-            </div>
+            ) : null}
 
             <div className={styles.accessRow}>
               <div className={styles.accessCopy}>
@@ -808,7 +869,7 @@ const WorkerGroupCreateForm = ({
               (imageSelectionPending && !deferImageUpload && !onImageFileUpload) ||
               memberLimitInvalid ||
               joinEndsAtInvalid ||
-              adminAddressInvalid ||
+              Boolean(pendingAdmin) ||
               passwordInvalid ||
               submitDisabled
             }

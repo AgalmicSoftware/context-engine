@@ -181,6 +181,28 @@ describe('WorkerSessionGroupsPanel', () => {
     }
   });
 
+  it('hands a link’s group to the membership panel', async () => {
+    mockGetWorkerSessionToken.mockResolvedValue('worker-session-token');
+    const onRequestedGroupHandled = jest.fn();
+    render(
+      <WorkerSessionGroupsPanel
+        account={ADMIN}
+        provider="wagmi"
+        networkChainId={11155420}
+        sessionConfig={sessionConfig}
+        sessionSlug="demo-sh"
+        showCreate={false}
+        inlineDetails
+        requestedGroupId="table-3"
+        onRequestedGroupHandled={onRequestedGroupHandled}
+      />,
+    );
+    expect(await screen.findByTestId('membership-panel')).toBeInTheDocument();
+    expect(mockMembershipPanel).toHaveBeenLastCalledWith(
+      expect.objectContaining({ inlineDetails: true, requestedGroupId: 'table-3', onRequestedGroupHandled }),
+    );
+  });
+
   it('loads the worker credential and creates through the real native admin component for the exact session', async () => {
     mockGetWorkerSessionToken.mockResolvedValue('worker-session-token');
 
@@ -245,6 +267,60 @@ describe('WorkerSessionGroupsPanel', () => {
       }),
     );
     expect(screen.queryByLabelText(/network|contract address|rpc|gas|mint/i)).not.toBeInTheDocument();
+  });
+
+  it('offers Manage group on a group’s page to its admins and the session’s, where the Worker lets them run it', async () => {
+    const MEMBER = '0x00000000000000000000000000000000000000bb';
+    const GROUP_ADMIN = '0x00000000000000000000000000000000000000cc';
+    const group = {
+      groupId: 'hosts',
+      sessionSlug: 'demo-sh',
+      label: 'Hosts',
+      joinMode: 'open',
+      memberVisibility: 'session',
+      adminAddresses: [GROUP_ADMIN],
+    };
+    mockGetWorkerSessionToken.mockResolvedValue('worker-session-token');
+    const toolsFor = async (account: string, config: Record<string, unknown>) => {
+      mockMembershipPanel.mockClear();
+      const view = render(
+        <WorkerSessionGroupsPanel
+          account={account}
+          provider="wagmi"
+          networkChainId={11155420}
+          sessionConfig={config}
+          sessionSlug="demo-sh"
+          showCreate={false}
+        />,
+      );
+      await waitFor(() =>
+        expect(mockMembershipPanel).toHaveBeenLastCalledWith(
+          expect.objectContaining({ workerToken: 'worker-session-token' }),
+        ),
+      );
+      const { renderGroupAdminTools } = mockMembershipPanel.mock.calls[mockMembershipPanel.mock.calls.length - 1][0];
+      const tools = renderGroupAdminTools(group);
+      view.unmount();
+      return tools;
+    };
+    const offered = { ...sessionConfig, groupAdmins: true };
+    expect(await toolsFor(MEMBER, offered)).toBeNull();
+    // A Worker from before groups had several admins gives them no powers.
+    expect(await toolsFor(GROUP_ADMIN, sessionConfig)).toBeNull();
+    expect(await toolsFor(ADMIN, offered)).not.toBeNull();
+    const tools = await toolsFor(GROUP_ADMIN.replace('cc', 'CC'), offered);
+
+    mockPostSignedAdminWorkerRequest.mockClear();
+    render(<div>{tools}</div>);
+    // Viewing the page asks for no signature.
+    expect(mockPostSignedAdminWorkerRequest).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Manage Hosts' }));
+    expect(screen.getByRole('button', { name: 'Close managing Hosts' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Manage Hosts')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(mockPostSignedAdminWorkerRequest).toHaveBeenCalledWith(expect.objectContaining({ action: 'groups/list' })),
+    );
+    expect(screen.queryByTestId('ce-admin-worker-group-create-label')).not.toBeInTheDocument();
   });
 
   it('forwards the session header refresh state to the membership list', async () => {
