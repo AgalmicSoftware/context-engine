@@ -401,6 +401,13 @@ h1 {
   justify-content: space-between;
   gap: 10px;
   width: 100%;
+
+  // With the language switcher in it, the row wraps on a narrow screen rather than squeezing the session pill:
+  // the pill keeps its line, and the switcher stays beside the gear.
+  &:has(> .languageSelect) {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
 }
 
 .preLoginSessionSummary {
