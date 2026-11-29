@@ -1,4 +1,5 @@
 import { buildResponseGatePolicy } from './litGatePolicy.js';
+import { readFixturePath } from './crypto.testUtils';
 
 const ADDR_ONE = '0x00000000000000000000000000000000000000a1';
 const ADDR_TWO = '0x00000000000000000000000000000000000000a2';
@@ -58,7 +59,7 @@ describe('litGatePolicy', () => {
 
     expect(policy.recipients).toHaveLength(1);
     expect(policy.gates[0]?.mode).toBe('all');
-    expect(policy.recipients[0]?.accessControlConditions?.[1]).toEqual({ operator: 'and' });
+    expect(readFixturePath(policy.recipients[0], ['accessControlConditions', 1])).toEqual({ operator: 'and' });
   });
 
   it('ignores non-string gate label/id payloads instead of emitting [object Object]', () => {

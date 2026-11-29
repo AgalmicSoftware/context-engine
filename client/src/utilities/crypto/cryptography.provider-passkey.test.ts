@@ -1,12 +1,13 @@
 import { cryptoUtils } from './cryptography.js';
 
-const mockCreatePasskeyProvider = jest.fn();
+type PasskeyFactory = typeof import('../../wallet/passkeyWallet.js').createPasskeyEip1193Provider;
+const mockCreatePasskeyProvider = jest.fn<Partial<ReturnType<PasskeyFactory>>, Parameters<PasskeyFactory>>();
 
 jest.mock('../../wallet/passkeyWallet.js', () => ({
-  createPasskeyEip1193Provider: (...args) => mockCreatePasskeyProvider(...args),
+  createPasskeyEip1193Provider: (...args: Parameters<PasskeyFactory>) => mockCreatePasskeyProvider(...args),
 }));
 
-const setWindowProvider = (key, value) => {
+const setWindowProvider = (key: PropertyKey, value: unknown) => {
   Object.defineProperty(window, key, {
     configurable: true,
     writable: true,

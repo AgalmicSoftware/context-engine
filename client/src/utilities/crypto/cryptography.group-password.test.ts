@@ -1,5 +1,6 @@
 import { pbkdf2Sync } from 'crypto';
 import { ethers } from 'ethers';
+import { presentFixture } from './crypto.testUtils';
 import { cryptoUtils } from './cryptography.js';
 import groupPasswordDerivation from '@ce-shared/crypto/groupPasswordDerivation.cjs';
 import { isGroupPasswordUnverifiableError } from './sbtAuthorization';
@@ -16,7 +17,7 @@ const KAT_PASSWORD = 'orbit-maple-signal-tunnel-quartz';
 const KAT_SIGNER = '0xf49eCc54682aa8B38c45D571922fF284170e1AeB';
 const KAT_HASH = ethers.utils.solidityKeccak256(['address'], [KAT_SIGNER]);
 
-const signerHashOf = (messageHash, signature) =>
+const signerHashOf = (messageHash: string, signature: string) =>
   ethers.utils.solidityKeccak256(
     ['address'],
     [ethers.utils.verifyMessage(ethers.utils.arrayify(messageHash), signature)],
@@ -94,7 +95,7 @@ describe('group password derivation v4 inputs', () => {
 
   it('treats NFKC-equivalent passwords as the same password', async () => {
     useFastKdf();
-    const hash = (password) => cryptoUtils.computeGroupPasswordHash({ password, sbtAddress: SBT_A });
+    const hash = (password: string) => cryptoUtils.computeGroupPasswordHash({ password, sbtAddress: SBT_A });
 
     expect(await hash('café-pass')).toBe(await hash('café-pass'));
     expect(await hash('ｐａｓｓｗｏｒｄ')).toBe(await hash('password'));
@@ -130,7 +131,7 @@ describe('group password derivation v4 inputs', () => {
         'WebCrypto',
       );
     } finally {
-      Object.defineProperty(globalThis.crypto, 'subtle', original);
+      Object.defineProperty(globalThis.crypto, 'subtle', presentFixture(original));
     }
   });
 
@@ -291,7 +292,7 @@ describe('SBT authorization signing', () => {
       expect(cryptoUtils.isGroupPasswordMismatchError(error)).toBe(false);
       expect(error.message).toMatch(/WebCrypto/);
     } finally {
-      Object.defineProperty(globalThis.crypto, 'subtle', original);
+      Object.defineProperty(globalThis.crypto, 'subtle', presentFixture(original));
     }
   });
 
@@ -317,13 +318,19 @@ describe('SBT authorization signing', () => {
 
   it.each([undefined, 0, -1, 1.5, 'invalid'])('rejects invalid signing chain %s before deriving', async (chainId) => {
     const { importKey } = useFastKdf();
-    await expect(cryptoUtils.signInvites({ ...input, nonces: ['2'], chainId })).rejects.toThrow();
+    // Omit the on-chain hash deliberately: chain validation must run before derivation.
+    const invalidInput: Partial<Parameters<typeof cryptoUtils.signInvites>[0]> = { ...input, nonces: ['2'], chainId };
+    await expect(Reflect.apply(cryptoUtils.signInvites, cryptoUtils, [invalidInput])).rejects.toThrow();
     expect(importKey).not.toHaveBeenCalled();
   });
 
   it('requires at least one invite slot', async () => {
     useFastKdf();
-    await expect(cryptoUtils.signInvites({ ...input, nonces: [] })).rejects.toThrow('at least one slot');
+    // Omit the on-chain hash deliberately: slot validation must run before derivation.
+    const invalidInput: Partial<Parameters<typeof cryptoUtils.signInvites>[0]> = { ...input, nonces: [] };
+    await expect(Reflect.apply(cryptoUtils.signInvites, cryptoUtils, [invalidInput])).rejects.toThrow(
+      'at least one slot',
+    );
   });
 
   it('decodes only scoped signed invite payloads and rejects reusable secrets', async () => {

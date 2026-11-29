@@ -1,5 +1,12 @@
 import { webcrypto } from 'crypto';
 import { ethers } from 'ethers';
+import {
+  parseEnvelopeFixture,
+  fixtureString,
+  presentFixture,
+  type WalletRequest,
+  type TypedDataFixture,
+} from './crypto.testUtils';
 import { cryptoUtils } from './cryptography.js';
 import { buildSbtAccessControlConditions } from './litProtocol.js';
 
@@ -13,12 +20,12 @@ const SURVEY_ID = `0x${'12'.repeat(32)}`;
 const GATE_A = '0x0000000000000000000000000000000000000101';
 const GATE_B = '0x0000000000000000000000000000000000000102';
 
-const makeProvider = (wallet) => ({
-  request: jest.fn(async ({ method, params }) => {
+const makeProvider = (wallet: ethers.Wallet) => ({
+  request: jest.fn(async ({ method, params }: WalletRequest) => {
     if (method === 'eth_accounts' || method === 'eth_requestAccounts') return [ACCOUNT];
     if (method === 'eth_chainId') return '0x14a34';
     if (method === 'eth_signTypedData_v4') {
-      const { domain, types, message } = JSON.parse(params[1]);
+      const { domain, types, message }: TypedDataFixture = JSON.parse(fixtureString(params?.[1]));
       delete types.EIP712Domain;
       return wallet._signTypedData(domain, types, message);
     }
@@ -27,7 +34,7 @@ const makeProvider = (wallet) => ({
 });
 
 const makeRejectingSignerProvider = () => ({
-  request: jest.fn(async ({ method }) => {
+  request: jest.fn(async ({ method }: WalletRequest) => {
     if (method === 'eth_accounts' || method === 'eth_requestAccounts') return [ACCOUNT];
     if (method === 'eth_chainId') return '0x14a34';
     if (method === 'eth_signTypedData_v4') throw new Error('user rejected signing');
@@ -35,7 +42,7 @@ const makeRejectingSignerProvider = () => ({
   }),
 });
 
-const makeEnvelopeJson = async (overrides = {}) => {
+const makeEnvelopeJson = async (overrides: Record<string, unknown> = {}) => {
   const envelopeJson = await cryptoUtils.encryptEnvelopeValue('secret-value', {
     providerKind: makeProvider(SIG_A),
     account: ACCOUNT,
@@ -51,8 +58,8 @@ const makeEnvelopeJson = async (overrides = {}) => {
 };
 
 describe('cryptoUtils Lit multi-gate envelopes', () => {
-  let infoSpy;
-  let errorSpy;
+  let infoSpy: jest.SpyInstance<ReturnType<typeof console.info>, Parameters<typeof console.info>>;
+  let errorSpy: jest.SpyInstance<ReturnType<typeof console.error>, Parameters<typeof console.error>>;
 
   beforeAll(() => {
     if (typeof window !== 'undefined' && (!window.crypto || !window.crypto.subtle)) {
@@ -82,7 +89,7 @@ describe('cryptoUtils Lit multi-gate envelopes', () => {
     });
     expect(Array.isArray(acc)).toBe(true);
     expect(acc).toHaveLength(3);
-    expect(acc[1]).toEqual({ operator: 'and' });
+    expect(presentFixture(acc)[1]).toEqual({ operator: 'and' });
   });
 
   it('encrypts/decrypts question results across multiple Lit gate recipients', async () => {
@@ -117,9 +124,9 @@ describe('cryptoUtils Lit multi-gate envelopes', () => {
       chain: 'baseSepolia',
     };
 
-    const cekByCiphertext = new Map();
+    const cekByCiphertext = new Map<unknown, Uint8Array>();
     let saveCounter = 0;
-    const saveKey = jest.fn(async (cekRaw) => {
+    const saveKey = jest.fn(async (cekRaw: Uint8Array) => {
       saveCounter += 1;
       const ciphertext = `cipher-${saveCounter}`;
       cekByCiphertext.set(ciphertext, new Uint8Array(cekRaw));
@@ -145,8 +152,8 @@ describe('cryptoUtils Lit multi-gate envelopes', () => {
     expect(encrypted.additionalComments.q1.value).toBe('*');
     expect(saveKey).toHaveBeenCalledTimes(4);
 
-    const answerEnv = JSON.parse(encrypted.answers.q1.encryptedPortion);
-    const commentEnv = JSON.parse(encrypted.additionalComments.q1.encryptedPortion);
+    const answerEnv = parseEnvelopeFixture(encrypted.answers.q1.encryptedPortion);
+    const commentEnv = parseEnvelopeFixture(encrypted.additionalComments.q1.encryptedPortion);
     const answerLitRecipients = answerEnv.recipients.filter((entry) => entry.type === 'lit-sbt-v1');
     const commentLitRecipients = commentEnv.recipients.filter((entry) => entry.type === 'lit-sbt-v1');
 
@@ -164,7 +171,7 @@ describe('cryptoUtils Lit multi-gate envelopes', () => {
       answerLitRecipients[0].lit.ciphertext,
       commentLitRecipients[0].lit.ciphertext,
     ]);
-    const getKey = jest.fn(async ({ ciphertext }) => {
+    const getKey = jest.fn(async ({ ciphertext }: { ciphertext?: unknown }) => {
       if (firstGateCiphertexts.has(ciphertext)) {
         throw new Error('first gate denied');
       }
@@ -215,8 +222,8 @@ describe('cryptoUtils Lit multi-gate envelopes', () => {
       }),
       chain: 'baseSepolia',
     };
-    const cekByCiphertext = new Map();
-    const saveKey = jest.fn(async (cekRaw) => {
+    const cekByCiphertext = new Map<unknown, Uint8Array>();
+    const saveKey = jest.fn(async (cekRaw: Uint8Array) => {
       const ciphertext = `${fixture.question.id}-cek-${cekByCiphertext.size + 1}`;
       cekByCiphertext.set(ciphertext, new Uint8Array(cekRaw));
       return {
@@ -243,7 +250,7 @@ describe('cryptoUtils Lit multi-gate envelopes', () => {
       questionPool: [fixture.question],
       lit: { saveKey, recipients: [recipient] },
     });
-    const answerEnvelope = JSON.parse(encrypted.answers[fixture.question.id].encryptedPortion);
+    const answerEnvelope = parseEnvelopeFixture(encrypted.answers[fixture.question.id].encryptedPortion);
 
     expect(encrypted.answers[fixture.question.id]).toEqual(
       expect.objectContaining({
@@ -255,12 +262,14 @@ describe('cryptoUtils Lit multi-gate envelopes', () => {
     expect(answerEnvelope.meta.kind).toBe(fixture.question.type);
     expect(answerEnvelope.recipients.some((entry) => entry.type === 'lit-sbt-v1')).toBe(true);
     if (fixture.additional !== undefined) {
-      const additionalEnvelope = JSON.parse(encrypted.additionalComments[fixture.question.id].encryptedPortion);
+      const additionalEnvelope = parseEnvelopeFixture(
+        encrypted.additionalComments[fixture.question.id].encryptedPortion,
+      );
       expect(encrypted.additionalComments[fixture.question.id].value).toBe('*');
       expect(additionalEnvelope.meta.kind).toBe('freeform');
     }
 
-    const getKey = jest.fn(async ({ ciphertext }) => {
+    const getKey = jest.fn(async ({ ciphertext }: { ciphertext?: unknown }) => {
       const key = cekByCiphertext.get(ciphertext);
       if (!key) throw new Error('missing CEK');
       return key;
@@ -304,9 +313,9 @@ describe('cryptoUtils Lit multi-gate envelopes', () => {
       chain: 'baseSepolia',
     };
 
-    const cekByCiphertext = new Map();
+    const cekByCiphertext = new Map<unknown, Uint8Array>();
     let saveCounter = 0;
-    const saveKey = jest.fn(async (cekRaw) => {
+    const saveKey = jest.fn(async (cekRaw: Uint8Array) => {
       saveCounter += 1;
       const ciphertext = `fallback-cipher-${saveCounter}`;
       cekByCiphertext.set(ciphertext, new Uint8Array(cekRaw));
@@ -328,9 +337,9 @@ describe('cryptoUtils Lit multi-gate envelopes', () => {
       },
     });
 
-    const answerEnv = JSON.parse(encrypted.answers.q1.encryptedPortion);
+    const answerEnv = parseEnvelopeFixture(encrypted.answers.q1.encryptedPortion);
     const litEntry = answerEnv.recipients.find((entry) => entry.type === 'lit-sbt-v1');
-    const getKey = jest.fn(async ({ ciphertext }) => {
+    const getKey = jest.fn(async ({ ciphertext }: { ciphertext?: unknown }) => {
       const key = cekByCiphertext.get(ciphertext);
       if (!key) throw new Error('missing CEK');
       return key;
@@ -352,8 +361,8 @@ describe('cryptoUtils Lit multi-gate envelopes', () => {
   it('can prefer Lit recipients without first asking the self signer', async () => {
     const providerEncrypt = makeProvider(SIG_A);
     const providerDecrypt = makeProvider(SIG_B);
-    const cekByCiphertext = new Map();
-    const saveKey = jest.fn(async (cekRaw) => {
+    const cekByCiphertext = new Map<unknown, Uint8Array>();
+    const saveKey = jest.fn(async (cekRaw: Uint8Array) => {
       const ciphertext = 'preferred-lit-cipher';
       cekByCiphertext.set(ciphertext, new Uint8Array(cekRaw));
       return {
@@ -382,7 +391,7 @@ describe('cryptoUtils Lit multi-gate envelopes', () => {
         ],
       },
     });
-    const getKey = jest.fn(async ({ ciphertext }) => {
+    const getKey = jest.fn(async ({ ciphertext }: { ciphertext?: unknown }) => {
       const key = cekByCiphertext.get(ciphertext);
       if (!key) throw new Error('missing CEK');
       return key;

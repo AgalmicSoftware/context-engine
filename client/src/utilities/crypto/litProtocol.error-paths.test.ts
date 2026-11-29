@@ -1,3 +1,4 @@
+import { requireLitHooks, readFixturePath, type WorkerFetchFixture } from './crypto.testUtils';
 const TEST_ADDRESS = '0x00000000000000000000000000000000000000aa';
 const ACCESS_CONTROL_CONDITIONS = [
   {
@@ -20,7 +21,14 @@ const CHIPOTLE_RUNTIME = {
   },
 };
 
-const loadLitHarness = ({ workerAuth } = {}) => {
+const loadLitHarness = ({
+  workerAuth,
+}: {
+  workerAuth?: Partial<{
+    fetchWorkerWithAuth: WorkerFetchFixture;
+    normalizeWorkerUrl: typeof import('../worker/workerAuth').normalizeWorkerUrl;
+  }>;
+} = {}) => {
   jest.resetModules();
 
   jest.doMock('../logging', () => ({
@@ -44,9 +52,11 @@ const loadLitHarness = ({ workerAuth } = {}) => {
     ...(workerAuth || {}),
   }));
 
+  const litProtocol: typeof import('./litProtocol') = require('./litProtocol.js');
+  const workerAuthModule: typeof import('../worker/workerAuth') = require('../worker/workerAuth.js');
   return {
-    litProtocol: require('./litProtocol.js'),
-    workerAuthModule: require('../worker/workerAuth.js'),
+    litProtocol,
+    workerAuthModule,
   };
 };
 
@@ -87,6 +97,7 @@ describe('litProtocol chipotle error paths', () => {
       chipotle: CHIPOTLE_RUNTIME,
     });
 
+    requireLitHooks(hooks);
     await expect(
       hooks.getKey({
         requesterAddress: TEST_ADDRESS,
@@ -115,6 +126,7 @@ describe('litProtocol chipotle error paths', () => {
       chipotle: CHIPOTLE_RUNTIME,
     });
 
+    requireLitHooks(hooks);
     await expect(
       hooks.getKey({
         requesterAddress: TEST_ADDRESS,
@@ -156,6 +168,7 @@ describe('litProtocol chipotle error paths', () => {
       chipotle: CHIPOTLE_RUNTIME,
     });
 
+    requireLitHooks(hooks);
     await expect(
       hooks.saveKey(new Uint8Array(32).fill(7), {
         rpcUrl: 'https://rpc.example.test',
@@ -166,10 +179,14 @@ describe('litProtocol chipotle error paths', () => {
   it('does not return a stale key when a cache miss also hits a worker failure', async () => {
     const { litProtocol } = loadLitHarness();
     const cachedKey = new Uint8Array(32).fill(7);
-    const getKeyUncached = jest.fn(async ({ resourceId }) => {
-      if (resourceId?.path === '/resource-a') return cachedKey;
-      throw new Error('worker timeout');
-    });
+    const getKeyUncached = jest.fn(
+      async ({
+        resourceId,
+      }: NonNullable<Parameters<Parameters<typeof litProtocol.__test__wrapLitGetKeyWithCache>[0]>[0]> = {}) => {
+        if (readFixturePath(resourceId, ['path']) === '/resource-a') return cachedKey;
+        throw new Error('worker timeout');
+      },
+    );
     const { getKey } = litProtocol.__test__wrapLitGetKeyWithCache(getKeyUncached, {
       account: TEST_ADDRESS,
       litNetwork: 'chipotle',

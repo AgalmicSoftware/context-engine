@@ -1,6 +1,7 @@
 import { resolveEncryptedFieldValue, resolveEncryptedValue } from './encryptedFields.js';
 
-var mockDecryptEnvelopeValue = jest.fn();
+type DecryptEnvelope = typeof import('./cryptography').cryptoUtils.decryptEnvelopeValue;
+var mockDecryptEnvelopeValue = jest.fn<ReturnType<DecryptEnvelope>, Parameters<DecryptEnvelope>>();
 
 jest.mock('../../store.js', () => ({
   __esModule: true,
@@ -11,7 +12,7 @@ jest.mock('../../store.js', () => ({
 
 jest.mock('./cryptography.js', () => ({
   cryptoUtils: {
-    decryptEnvelopeValue: (...args) => mockDecryptEnvelopeValue(...args),
+    decryptEnvelopeValue: (...args: Parameters<DecryptEnvelope>) => mockDecryptEnvelopeValue(...args),
   },
 }));
 

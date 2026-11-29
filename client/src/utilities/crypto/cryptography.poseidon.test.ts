@@ -1,4 +1,6 @@
 import { cryptoUtils } from './cryptography.js';
+import { presentFixture } from './crypto.testUtils';
+type PoseidonField = Parameters<typeof cryptoUtils.addTopLevelPoseidonIfRequired>[0];
 
 const SURVEY_ID = `0x${'34'.repeat(32)}`;
 const EXPECTED_POSEIDON_HEX = `0x${'0'.repeat(63)}5`;
@@ -18,7 +20,7 @@ describe('cryptoUtils poseidon helpers', () => {
   });
 
   it('does not fabricate a poseidon hash when no hasher is available', async () => {
-    const field = { value: 'hello world' };
+    const field: PoseidonField = { value: 'hello world' };
 
     await cryptoUtils.addTopLevelPoseidonIfRequired(field, {
       kind: 'freeform',
@@ -31,8 +33,8 @@ describe('cryptoUtils poseidon helpers', () => {
   });
 
   it('awaits async poseidon hashers before populating the top-level field hash', async () => {
-    const field = { value: 'hello world' };
-    const hasher = jest.fn(async () => {
+    const field: PoseidonField = { value: 'hello world' };
+    const hasher = jest.fn(async (_inputs: bigint[]) => {
       await new Promise((resolve) => setTimeout(resolve, 0));
       return 5n;
     });
@@ -46,7 +48,7 @@ describe('cryptoUtils poseidon helpers', () => {
     });
 
     // Each input's limbs are folded in first; the last call hashes the two inputs.
-    expect(hasher.mock.calls.at(-1)[0]).toHaveLength(2);
+    expect(presentFixture(hasher.mock.calls.at(-1))[0]).toHaveLength(2);
     expect(field.poseidon).toBe(EXPECTED_POSEIDON_HEX);
   });
 
@@ -54,7 +56,7 @@ describe('cryptoUtils poseidon helpers', () => {
     const emptyValues = ['', '   ', null, undefined];
 
     for (const value of emptyValues) {
-      const field = { value };
+      const field: PoseidonField = { value };
       const hasher = jest.fn(() => 5n);
 
       await cryptoUtils.addTopLevelPoseidonIfRequired(field, {
@@ -72,7 +74,7 @@ describe('cryptoUtils poseidon helpers', () => {
 
   it('keeps explicit zero rating values eligible for poseidon', async () => {
     for (const value of [0, '0']) {
-      const field = { value };
+      const field: PoseidonField = { value };
       const hasher = jest.fn(() => 5n);
 
       await cryptoUtils.addTopLevelPoseidonIfRequired(field, {

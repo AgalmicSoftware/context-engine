@@ -1,9 +1,24 @@
-const mockFetchWorkerWithAuth = jest.fn();
-const mockUploadDataToArweave = jest.fn();
-const mockDownloadDataFromArweave = jest.fn();
-const { webcrypto } = require('crypto');
-const { ethers } = require('ethers');
-const { buildLitChipotlePolicy, fingerprintLitChipotlePolicy } = require('./litChipotlePolicy.js');
+import {
+  requireLitHooks,
+  fixtureRecord,
+  fixtureBytes,
+  fixtureString,
+  readFixturePath,
+  type WalletRequest,
+  type TypedDataFixture,
+  type WorkerFetchFixture,
+} from './crypto.testUtils';
+const mockFetchWorkerWithAuth = jest.fn<ReturnType<WorkerFetchFixture>, Parameters<WorkerFetchFixture>>();
+type UploadArweave = typeof import('../arweave/arweaveClient').arweaveClient.uploadDataToArweave;
+const mockUploadDataToArweave = jest.fn<Promise<string>, Parameters<UploadArweave>>();
+type DownloadArweave = typeof import('../arweave/arweaveClient').arweaveClient.downloadDataFromArweave;
+const mockDownloadDataFromArweave = jest.fn<Promise<string>, Parameters<DownloadArweave>>();
+const { webcrypto }: typeof import('crypto') = require('crypto');
+const { ethers }: typeof import('ethers') = require('ethers');
+const {
+  buildLitChipotlePolicy,
+  fingerprintLitChipotlePolicy,
+}: typeof import('./litChipotlePolicy') = require('./litChipotlePolicy.js');
 
 const TEST_ACTION_CID = 'QmAction123';
 const TEST_PKP_ID = '0xpkp123';
@@ -15,7 +30,7 @@ const makePolicy = ({
   sbtAddresses = [TEST_GATE_ADDRESS],
   litActionCid = TEST_ACTION_CID,
   litPkpId = TEST_PKP_ID,
-} = {}) =>
+}: Parameters<typeof buildLitChipotlePolicy>[0] = {}) =>
   buildLitChipotlePolicy({
     chainId,
     gateMode,
@@ -25,9 +40,9 @@ const makePolicy = ({
   });
 
 jest.mock('../worker/workerAuth.js', () => ({
-  fetchWorkerWithAuth: (...args) => mockFetchWorkerWithAuth(...args),
+  fetchWorkerWithAuth: (...args: Parameters<WorkerFetchFixture>) => mockFetchWorkerWithAuth(...args),
   buildSignedBootstrapAdminAuth: jest.fn(),
-  normalizeWorkerUrl: (value) => {
+  normalizeWorkerUrl: (value: unknown) => {
     const raw = typeof value === 'string' ? value.trim() : '';
     return raw.replace(/\/+$/, '');
   },
@@ -35,9 +50,9 @@ jest.mock('../worker/workerAuth.js', () => ({
 
 jest.mock('../arweave/arweaveClient.js', () => ({
   arweaveClient: {
-    uploadDataToArweave: (...args) => mockUploadDataToArweave(...args),
-    downloadDataFromArweave: (...args) => mockDownloadDataFromArweave(...args),
-    buildArweaveGatewayUrl: (txId) => `https://arweave.example.test/${txId}`,
+    uploadDataToArweave: (...args: Parameters<UploadArweave>) => mockUploadDataToArweave(...args),
+    downloadDataFromArweave: (...args: Parameters<DownloadArweave>) => mockDownloadDataFromArweave(...args),
+    buildArweaveGatewayUrl: (txId: unknown) => `https://arweave.example.test/${txId}`,
   },
 }));
 
@@ -53,7 +68,9 @@ describe('litProtocol Chipotle hooks', () => {
   });
 
   it('extracts SBT gate details from ACCs', () => {
-    const { __test__extractSbtGateFromAccessControlConditions: extractGate } = require('./litProtocol.js');
+    const {
+      __test__extractSbtGateFromAccessControlConditions: extractGate,
+    }: typeof import('./litProtocol') = require('./litProtocol.js');
 
     const result = extractGate([
       {
@@ -75,6 +92,7 @@ describe('litProtocol Chipotle hooks', () => {
       },
     ]);
 
+    if (!result) throw new Error('Expected a fixture gate');
     expect(result.gateMode).toBe('all');
     expect(result.litChain).toBe('optimismSepolia');
     expect(result.chainId).toBe(11155420);
@@ -85,10 +103,10 @@ describe('litProtocol Chipotle hooks', () => {
   });
 
   it('uses worker-mediated Chipotle hooks to wrap and unwrap a CEK', async () => {
-    const { createLitHooks } = require('./litProtocol.js');
+    const { createLitHooks }: typeof import('./litProtocol') = require('./litProtocol.js');
 
     mockFetchWorkerWithAuth.mockImplementation(async (_url, options) => {
-      const body = JSON.parse(options.body);
+      const body = JSON.parse(fixtureString(options?.body));
       if (body.op === 'encrypt') {
         const policy = makePolicy({
           chainId: body.chainId,
@@ -164,8 +182,9 @@ describe('litProtocol Chipotle hooks', () => {
       },
     });
 
+    requireLitHooks(hooks);
     const keyBytes = new Uint8Array(32).fill(0x11);
-    const wrapped = await hooks.saveKey(keyBytes, { accessControlConditions });
+    const wrapped = fixtureRecord(await hooks.saveKey(keyBytes, { accessControlConditions }));
     expect(mockFetchWorkerWithAuth.mock.calls[0][0]).toBe('https://worker.example.test/lit/chipotle-action');
     expect(wrapped).toEqual(
       expect.objectContaining({
@@ -184,16 +203,16 @@ describe('litProtocol Chipotle hooks', () => {
         sbtAddresses: [TEST_GATE_ADDRESS.toLowerCase()],
       }),
     );
-    expect(wrapped.chipotle.rpcUrl).toBeUndefined();
+    expect(readFixturePath(wrapped, ['chipotle', 'rpcUrl'])).toBeUndefined();
 
     const unwrapped = await hooks.getKey({
       accessControlConditions,
       ciphertext: wrapped.ciphertext,
       chipotle: wrapped.chipotle,
     });
-    expect(Array.from(unwrapped)).toEqual(Array.from(keyBytes));
+    expect(Array.from(fixtureBytes(unwrapped))).toEqual(Array.from(keyBytes));
     expect(mockFetchWorkerWithAuth).toHaveBeenCalledTimes(2);
-    expect(JSON.parse(mockFetchWorkerWithAuth.mock.calls[0][1].body)).toEqual(
+    expect(JSON.parse(fixtureString(mockFetchWorkerWithAuth.mock.calls[0][1]?.body))).toEqual(
       expect.objectContaining({
         action: 'lit_chipotle_execute',
         op: 'encrypt',
@@ -202,14 +221,14 @@ describe('litProtocol Chipotle hooks', () => {
         message: '0x' + '11'.repeat(32),
       }),
     );
-    expect(JSON.parse(mockFetchWorkerWithAuth.mock.calls[0][1].body).rpcUrl).toBeUndefined();
+    expect(JSON.parse(fixtureString(mockFetchWorkerWithAuth.mock.calls[0][1]?.body)).rpcUrl).toBeUndefined();
   });
 
   it('initializes worker-mediated Chipotle hooks when Lit credentials stay server-side', async () => {
-    const { createLitHooks } = require('./litProtocol.js');
+    const { createLitHooks }: typeof import('./litProtocol') = require('./litProtocol.js');
 
     mockFetchWorkerWithAuth.mockImplementation(async (_url, options) => {
-      const body = JSON.parse(options.body);
+      const body = JSON.parse(fixtureString(options?.body));
       expect(body.op).toBe('encrypt');
       const policy = makePolicy({
         chainId: body.chainId,
@@ -266,6 +285,7 @@ describe('litProtocol Chipotle hooks', () => {
       }),
     );
 
+    requireLitHooks(hooks);
     const wrapped = await hooks.saveKey(new Uint8Array(32).fill(0x22), { accessControlConditions });
     expect(mockFetchWorkerWithAuth.mock.calls[0][0]).toBe('https://worker.example.test/lit/chipotle-action');
     expect(wrapped).toEqual(
@@ -289,8 +309,8 @@ describe('litProtocol Chipotle hooks', () => {
   it('round-trips encrypted document payloads through the Chipotle hooks used by lit-arweave docs', async () => {
     const stored = { envelope: '' };
     const chipotleState = { ciphertext: '', plaintext: '' };
-    const makeProvider = (signer) => ({
-      request: async ({ method, params }) => {
+    const makeProvider = (signer: InstanceType<typeof ethers.Wallet>) => ({
+      request: async ({ method, params }: WalletRequest) => {
         if (method === 'eth_accounts' || method === 'eth_requestAccounts') {
           return [signer.address];
         }
@@ -299,7 +319,8 @@ describe('litProtocol Chipotle hooks', () => {
         }
         if (method === 'eth_signTypedData_v4') {
           const [, payload] = Array.isArray(params) ? params : [];
-          const parsed = typeof payload === 'string' ? JSON.parse(payload) : payload || {};
+          const parsed: Partial<TypedDataFixture> =
+            typeof payload === 'string' ? JSON.parse(payload) : fixtureRecord(payload || {});
           const { domain = {}, message = {} } = parsed;
           const types = { ...(parsed.types || {}) };
           delete types.EIP712Domain;
@@ -317,10 +338,10 @@ describe('litProtocol Chipotle hooks', () => {
       decodeLitPayloadToText,
       downloadEncryptedArweaveData,
       uploadEncryptedArweaveData,
-    } = require('./litProtocol.js');
+    }: typeof import('./litProtocol') = require('./litProtocol.js');
 
     mockFetchWorkerWithAuth.mockImplementation(async (_url, options) => {
-      const body = JSON.parse(options.body);
+      const body = JSON.parse(fixtureString(options?.body));
       if (body.op === 'encrypt') {
         const policy = makePolicy({
           chainId: body.chainId,
@@ -430,6 +451,8 @@ describe('litProtocol Chipotle hooks', () => {
       },
     });
 
+    requireLitHooks(uploaderHooks);
+    requireLitHooks(viewerHooks);
     const uploadResult = await uploadEncryptedArweaveData({
       data: 'hello chipotle doc',
       name: 'hello.txt',

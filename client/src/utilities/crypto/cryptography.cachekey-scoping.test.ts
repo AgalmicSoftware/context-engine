@@ -1,5 +1,6 @@
 import { webcrypto } from 'crypto';
 import { ethers } from 'ethers';
+import { parseEnvelopeFixture, fixtureString, type WalletRequest, type TypedDataFixture } from './crypto.testUtils';
 import { clearDecryptCaches, cryptoUtils } from './cryptography.js';
 
 const SIG_A = new ethers.Wallet(`0x${'11'.repeat(32)}`);
@@ -8,12 +9,12 @@ const CHAIN_ID = 84532;
 const SURVEY_ID = `0x${'34'.repeat(32)}`;
 const OTHER_SURVEY_ID = `0x${'56'.repeat(32)}`;
 
-const makeProvider = (wallet) => ({
-  request: jest.fn(async ({ method, params }) => {
+const makeProvider = (wallet: ethers.Wallet) => ({
+  request: jest.fn(async ({ method, params }: WalletRequest) => {
     if (method === 'eth_accounts' || method === 'eth_requestAccounts') return [ACCOUNT];
     if (method === 'eth_chainId') return '0x14a34';
     if (method === 'eth_signTypedData_v4') {
-      const { domain, types, message } = JSON.parse(params[1]);
+      const { domain, types, message }: TypedDataFixture = JSON.parse(fixtureString(params?.[1]));
       delete types.EIP712Domain;
       return wallet._signTypedData(domain, types, message);
     }
@@ -265,7 +266,7 @@ it('checks the expected survey and question bindings on envelope values', async 
     kind: 'rating',
     qId: 'importance:q1',
   });
-  const decrypt = (binding) =>
+  const decrypt = (binding: Parameters<typeof cryptoUtils.decryptEnvelopeValue>[1]) =>
     cryptoUtils.decryptEnvelopeValue(envelope, {
       providerLike: provider,
       account: ACCOUNT,
@@ -322,7 +323,7 @@ it('round-trips signed quadratic allocations through self-encrypted response env
     questionPool,
   });
   expect(encrypted.answers['quadratic-q'].value).toBe('*');
-  expect(JSON.parse(encrypted.answers['quadratic-q'].encryptedPortion).meta.kind).toBe('quadratic');
+  expect(parseEnvelopeFixture(encrypted.answers['quadratic-q'].encryptedPortion).meta.kind).toBe('quadratic');
   const decrypted = await cryptoUtils.decryptMultipleAnswers(encrypted, questionPool, {
     provider,
     account: ACCOUNT,

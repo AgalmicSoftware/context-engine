@@ -1,3 +1,4 @@
+export {};
 const {
   CHIPOTLE_POLICY_VERSION,
   CHIPOTLE_WRAPPED_KEY_VERSION,
@@ -10,15 +11,16 @@ const {
   normalizeChipotleSbtAddresses,
   normalizeLitChipotleMetadataVersion,
   stableChipotleStringify,
-} = require('./litChipotlePolicy.js');
-const { ethers } = require('ethers');
-const { DEFAULT_CHIPOTLE_ACTION_CODE } = require('./litChipotleCatalog');
+}: typeof import('./litChipotlePolicy.js') = require('./litChipotlePolicy.js');
+const { ethers }: typeof import('ethers') = require('ethers');
+const { DEFAULT_CHIPOTLE_ACTION_CODE }: typeof import('./litChipotleCatalog') = require('./litChipotleCatalog');
 
 // Wrapped keys are parsed only inside the Lit action, so test its parser.
-const parseWrappedPlaintext = new Function('ethers', `${DEFAULT_CHIPOTLE_ACTION_CODE}\nreturn parseWrappedPlaintext;`)(
-  ethers,
-);
-const parseWrapped = (value) => parseWrappedPlaintext(JSON.stringify(value));
+const parseWrappedPlaintext: (value: string) => unknown = new Function(
+  'ethers',
+  `${DEFAULT_CHIPOTLE_ACTION_CODE}\nreturn parseWrappedPlaintext;`,
+)(ethers);
+const parseWrapped = (value: unknown) => parseWrappedPlaintext(JSON.stringify(value));
 
 const SBT_A = '0x00000000000000000000000000000000000000aa';
 const SBT_B = '0x00000000000000000000000000000000000000bb';
@@ -26,7 +28,7 @@ const LIT_ACTION_CID = 'bafybeiactioncid';
 const LIT_PKP_ID = 'pkp-session-key';
 const CEK_HEX = `0x${'ab'.repeat(32)}`;
 
-const makePolicyInput = (overrides = {}) => ({
+const makePolicyInput = (overrides: Parameters<typeof buildLitChipotlePolicy>[0] = {}) => ({
   chainId: '11155420',
   gateMode: 'ALL',
   sbtAddresses: [SBT_B, SBT_A, SBT_B],

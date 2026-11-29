@@ -1,19 +1,21 @@
 import { uploadSelfRecipientEncryptedDocData } from '../docLibrary/uploads.js';
 import { uploadEncryptedArweaveData } from './litProtocol.js';
 
-var mockEncryptEnvelopeValue = jest.fn();
-var mockUploadDataToArweave = jest.fn();
+type EncryptEnvelope = typeof import('./cryptography').cryptoUtils.encryptEnvelopeValue;
+var mockEncryptEnvelopeValue = jest.fn<ReturnType<EncryptEnvelope>, Parameters<EncryptEnvelope>>();
+type UploadArweave = typeof import('../arweave/arweaveClient').arweaveClient.uploadDataToArweave;
+var mockUploadDataToArweave = jest.fn<Promise<string>, Parameters<UploadArweave>>();
 
 jest.mock('./cryptography.js', () => ({
   cryptoUtils: {
-    encryptEnvelopeValue: (...args) => mockEncryptEnvelopeValue(...args),
+    encryptEnvelopeValue: (...args: Parameters<EncryptEnvelope>) => mockEncryptEnvelopeValue(...args),
   },
 }));
 
 jest.mock('../arweave/arweaveClient.js', () => ({
   arweaveClient: {
-    uploadDataToArweave: (...args) => mockUploadDataToArweave(...args),
-    buildArweaveGatewayUrl: (txId) => `https://arweave.example.test/${txId}`,
+    uploadDataToArweave: (...args: Parameters<UploadArweave>) => mockUploadDataToArweave(...args),
+    buildArweaveGatewayUrl: (txId: unknown) => `https://arweave.example.test/${txId}`,
   },
 }));
 
@@ -23,7 +25,7 @@ jest.mock('../storage/storageClient.js', () => ({
 
 jest.mock('../worker/workerAuth.js', () => ({
   fetchWorkerWithAuth: jest.fn(),
-  normalizeWorkerUrl: (value) => String(value || '').replace(/\/+$/, ''),
+  normalizeWorkerUrl: (value: unknown) => String(value || '').replace(/\/+$/, ''),
 }));
 
 const account = '0x1111111111111111111111111111111111111111';
@@ -34,7 +36,12 @@ const lit = {
   accessControlConditions: [],
 };
 
-const captureBothPayloads = async ({ data, format, name, mime }) => {
+const captureBothPayloads = async ({
+  data,
+  format,
+  name,
+  mime,
+}: Pick<NonNullable<Parameters<typeof uploadEncryptedArweaveData>[0]>, 'data' | 'format' | 'name' | 'mime'>) => {
   mockEncryptEnvelopeValue.mockResolvedValue('{}');
   mockUploadDataToArweave.mockResolvedValueOnce('doc-library-tx').mockResolvedValueOnce('lit-upload-tx');
 

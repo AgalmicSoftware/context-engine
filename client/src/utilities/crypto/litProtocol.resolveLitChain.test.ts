@@ -1,3 +1,4 @@
+export {};
 describe('resolveLitChain', () => {
   const loadLitProtocol = () => {
     jest.resetModules();
@@ -14,9 +15,10 @@ describe('resolveLitChain', () => {
       }),
     }));
 
+    const litProtocol: typeof import('./litProtocol.js') = require('./litProtocol.js');
     return {
       warn,
-      litProtocol: require('./litProtocol.js'),
+      litProtocol,
     };
   };
 

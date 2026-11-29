@@ -1,4 +1,5 @@
 import { attachLitDevTools } from './litProtocol.js';
+import { presentFixture } from './crypto.testUtils';
 
 describe('attachLitDevTools', () => {
   const originalNodeEnv = process.env.NODE_ENV;
@@ -21,6 +22,6 @@ describe('attachLitDevTools', () => {
     const tools = attachLitDevTools({ account: '0x00000000000000000000000000000000000000aa' });
 
     expect(window.__litTools).toBe(tools);
-    expect(Object.keys(tools).sort()).toEqual(['decryptEnvelope', 'encryptForSbt']);
+    expect(Object.keys(presentFixture(tools)).sort()).toEqual(['decryptEnvelope', 'encryptForSbt']);
   });
 });
