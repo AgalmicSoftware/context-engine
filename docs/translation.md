@@ -45,6 +45,10 @@ shown in English. The language comes from a link's `lang=` tag for that visit,
 else the choice stored in the browser (`ce:language`), else English; changing it
 reloads the page.
 
+| Code | Language | State |
+| --- | --- | --- |
+| `es` | Spanish | Machine-drafted for the converted directories; not yet reviewed by a speaker. Not offered in the interface; reachable only with `lang=es`. |
+
 To add a language: add its file, register it in
 `client/src/utilities/i18n/language.ts`, then run
 `node scripts/check-client-i18n.mjs --sync-catalogues` to fill it with blank
