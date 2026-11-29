@@ -38,7 +38,7 @@ describe('contract script group-password methods', () => {
     const groupPasswordHash = await cryptoUtils.computeGroupPasswordHash({ password: 'group-pass', sbtAddress: SBT });
     deriveBits.mockClear();
 
-    const invites: { nonce: string; inviteCode: string; signature: string }[] = await methods.generateInvitePayloads({
+    const invites = await methods.generateInvitePayloads({
       password: ' group-pass ',
       sbtAddress: SBT,
       chainId: CHAIN_ID,
@@ -75,7 +75,7 @@ describe('contract script group-password methods', () => {
         nonces: ['1'],
         groupPasswordHash: otherHash,
       })
-      .catch((error: unknown) => error);
+      .catch((error) => error);
     const mintError = await methods
       .signGroupMintAuthorization({
         password: 'group-pass',
@@ -84,7 +84,7 @@ describe('contract script group-password methods', () => {
         chainId: CHAIN_ID,
         groupPasswordHash: otherHash,
       })
-      .catch((error: unknown) => error);
+      .catch((error) => error);
 
     expect(cryptoUtils.isGroupPasswordMismatchError(inviteError)).toBe(true);
     expect(cryptoUtils.isGroupPasswordMismatchError(mintError)).toBe(true);

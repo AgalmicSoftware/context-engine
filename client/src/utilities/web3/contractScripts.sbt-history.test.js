@@ -1,5 +1,3 @@
-import { readFixturePath } from './web3.testUtils';
-import { web3Runtime } from './web3.testUtils';
 import { ethers } from 'ethers';
 import { __test__contractScriptsSbtHistory } from './chainGateway.js';
 import { createContractScriptsSbtMintMethods } from './contractScripts.sbtMintMethods';
@@ -78,7 +76,7 @@ describe('SBT history summary chain isolation', () => {
     currentHolderCount: '2',
     historicalHolderCount: '3',
   };
-  const setup = (readFails: boolean) => {
+  const setup = (readFails) => {
     const sessionProvider = { chainId: 1 };
     const walletProvider = { chainId: 2, request: jest.fn() };
     const sessionRead = readFails
@@ -95,7 +93,7 @@ describe('SBT history summary chain isolation', () => {
         })),
       },
       getLocalAwareReadProviderForGroup: jest.fn(() => sessionProvider),
-      callWithRetry: <T>(call: () => T): T => call(),
+      callWithRetry: (call) => call(),
       normalizeSbtHistorySummary: __test__contractScriptsSbtHistory.normalizeSbtHistorySummary,
       inviteLog: { warn: jest.fn() },
     });
@@ -106,15 +104,15 @@ describe('SBT history summary chain isolation', () => {
     'never substitutes wallet-chain counts when the session read fails (%s)',
     async (providerName) => {
       const { methods, walletProvider, walletRead, Web3Provider } = setup(true);
-      const previous = web3Runtime.ethereum;
-      web3Runtime.ethereum = walletProvider;
+      const previous = window.ethereum;
+      window.ethereum = walletProvider;
       try {
         await expect(methods.getSbtHistorySummary(providerName, address, { networkChainId: 1 })).resolves.toBeNull();
         expect(Web3Provider).not.toHaveBeenCalled();
         expect(walletRead).not.toHaveBeenCalled();
         expect(walletProvider.request).not.toHaveBeenCalled();
       } finally {
-        web3Runtime.ethereum = previous;
+        window.ethereum = previous;
       }
     },
   );

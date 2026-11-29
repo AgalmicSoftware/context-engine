@@ -1,5 +1,3 @@
-import { readFixturePath } from './web3.testUtils';
-import { presentFixture } from './web3.testUtils';
 import { ethers } from 'ethers';
 import { createContractScriptsSurveyWriteMethods } from './contractScripts.surveyWriteMethods';
 import { createContractScriptsSurveyPayloadReadMethods } from './contractScripts.surveyPayloadReadMethods';
@@ -18,8 +16,8 @@ const SID = ethers.utils.id('snapshot-survey');
 const Q1 = ethers.utils.id('snapshot-question-1');
 const Q2 = ethers.utils.id('snapshot-question-2');
 const ACCOUNT = '0x00000000000000000000000000000000000000aa';
-const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
-const row = (id: string, value: unknown) => ({ questionID: id, answer: { value }, conviction: 0 });
+const clone = (value) => JSON.parse(JSON.stringify(value));
+const row = (id, value) => ({ questionID: id, answer: { value }, conviction: 0 });
 
 const setup = () => {
   const cfg = {
@@ -27,14 +25,11 @@ const setup = () => {
     networkChainId: 11155420,
     sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.TRUSTLESS_PUBLIC_DECENTRALIZED),
   };
-  const pointers = new Map<string, string>();
-  const payloads = new Map<string, string>();
-  const inflight = new Map<string, Promise<unknown>>();
-  const logs: { args: { responder: string; surveyId: string; questionIds: string[] }; blockNumber: number }[] = [];
-  const readPointer = jest.fn<Promise<string | undefined>, [unknown, string, Record<string, unknown>?]>(
-    async (_account: unknown, id: string, _options?: Record<string, unknown>) =>
-      pointers.get(id) || ethers.constants.HashZero,
-  );
+  const pointers = new Map();
+  const payloads = new Map();
+  const inflight = new Map();
+  const logs = [];
+  const readPointer = jest.fn(async (_account, id) => pointers.get(id) || ethers.constants.HashZero);
   class Contract {
     getResponse = readPointer;
     filters = { ResponsesSubmitted: () => ({}) };
@@ -44,23 +39,23 @@ const setup = () => {
       return { getAddress: async () => ACCOUNT };
     }
   }
-  const upload = jest.fn(async ({ payload }: { payload: unknown }) => {
+  const upload = jest.fn(async ({ payload }) => {
     const pointerBytes = ethers.utils.id(JSON.stringify(payload));
     payloads.set(pointerBytes, JSON.stringify(payload));
     return { pointerBytes };
   });
-  const send = jest.fn(async ({ args: [ids, hashes, sid, hash] }: { args: [string[], string[], string, string] }) => {
+  const send = jest.fn(async ({ args: [ids, hashes, sid, hash] }) => {
     ids.forEach((id, i) => pointers.set(id, hashes[i]));
     pointers.set(sid, hash);
     logs.push({ args: { responder: ACCOUNT, surveyId: sid, questionIds: ids }, blockNumber: logs.length + 1 });
     return { receipt: { status: 1, transactionHash: ethers.utils.id(`tx-${logs.length}`) } };
   });
-  const readPayload = jest.fn(async ({ pointerId }: { pointerId: string }) => ({ text: payloads.get(pointerId) }));
+  const readPayload = jest.fn(async ({ pointerId }) => ({ text: payloads.get(pointerId) }));
   const deps = {
     ethers: { ...ethers, Contract, providers: { Web3Provider } },
     utils: ethers.utils,
     SURVEYS: [],
-    SURVEYS_INTERFACE: { parseLog: (log: unknown) => log },
+    SURVEYS_INTERFACE: { parseLog: (log) => log },
     ARWEAVE_ACTIVE: true,
     STORAGE_RESOURCE_KEYS: { RESPONSES: 'responses' },
     STORAGE_BACKENDS: { ARWEAVE: 'arweave' },
@@ -78,18 +73,15 @@ const setup = () => {
     clearReadCachesForGroup: jest.fn(),
     contractsLog: { error: jest.fn(), warn: jest.fn(), log: jest.fn() },
     rpcLog: jest.fn(),
-    normalizeSessionNameFields: (value: Record<string, unknown>) => {
+    normalizeSessionNameFields: (value) => {
       value.readerNormalized = true;
     },
-    normalizeConvictionImportance: (value: unknown) => value,
-    attachPayloadPointerFields: (value: Record<string, unknown>, pointer: unknown) => ({
-      ...value,
-      readerPointer: pointer,
-    }),
+    normalizeConvictionImportance: (value) => value,
+    attachPayloadPointerFields: (value, pointer) => ({ ...value, readerPointer: pointer }),
     cloneJsonSafe: clone,
     resolveReadContext: () => ({ baseKey: 'snapshot' }),
     READ_INFLIGHT: { response: inflight },
-    runInFlightCoalesced: async (map: Map<string, Promise<unknown>>, key: string, fn: () => Promise<unknown>) => {
+    runInFlightCoalesced: async (map, key, fn) => {
       if (!map.has(key))
         map.set(
           key,
@@ -97,12 +89,12 @@ const setup = () => {
         );
       return map.get(key);
     },
-    arweaveClient: { hexToBase64url: (value: unknown) => value },
-    callWithRetry: <T>(fn: () => T): T => fn(),
+    arweaveClient: { hexToBase64url: (value) => value },
+    callWithRetry: (fn) => fn(),
     readPayloadPointerTextForGroup: readPayload,
     buildArweaveDebugContext: () => ({}),
-    buildHashUnavailableMetadataError: (message: string) => new Error(message),
-    recordTerminalArweaveInvalidFailure: async ({ message }: { message: string }) => new Error(message),
+    buildHashUnavailableMetadataError: (message) => new Error(message),
+    recordTerminalArweaveInvalidFailure: async ({ message }) => new Error(message),
     logArweaveMetadataFetchFailure: jest.fn(),
     notifyUserFacingTransactionError: jest.fn(),
     fetchLogsSmartWithProvider: async () => logs,
@@ -116,10 +108,7 @@ const setup = () => {
     getRelevantBlockWindowForFilter: async () => ({ fromBlock: 0, toBlock: 100 }),
     getBlockWithCaching: async () => ({ timestamp: 1 }),
   };
-  const submit = (
-    responses: { questionID: string; answer: Record<string, unknown>; conviction: number | null; envelope?: unknown }[],
-    containerRows = responses,
-  ) =>
+  const submit = (responses, containerRows = responses) =>
     methods.submitResponses(
       'wagmi',
       responses.map((r) => r.questionID),
@@ -128,8 +117,8 @@ const setup = () => {
       { surveyId: SID, responses: containerRows },
       cfg,
     );
-  const latest = (opts: Record<string, unknown> = {}) => methods.getSurveyResponse('none', ACCOUNT, SID, cfg, opts);
-  const stored = () => JSON.parse(presentFixture(payloads.get(presentFixture(pointers.get(SID)))));
+  const latest = (opts = {}) => methods.getSurveyResponse('none', ACCOUNT, SID, cfg, opts);
+  const stored = () => JSON.parse(payloads.get(pointers.get(SID)));
   return { methods, cfg, pointers, payloads, upload, send, readPointer, readPayload, submit, latest, stored };
 };
 
@@ -142,24 +131,22 @@ test('a partial edit keeps all answers in fresh reads, another respondent view, 
   expect(h.send.mock.calls[1][0].args[0]).toEqual([Q1]);
   expect(h.stored()).not.toHaveProperty('readerPointer');
   expect(h.stored()).not.toHaveProperty('readerNormalized');
-  let viewed: Record<string, unknown> = {};
+  let viewed = {};
   const runtime = createSurveyQuestionsDataRuntime({
     inst: { _isMounted: true },
     propsRef: { current: { displayAnswerMode: true, viewAddress: ACCOUNT, surveyId: SID } },
-    getSurveyResponse: (account: unknown, id: unknown) => h.methods.getSurveyResponse('none', account, id, h.cfg),
-    setResponseHydrationState: (
-      update: Record<string, unknown> | ((previous: Record<string, unknown>) => Record<string, unknown>),
-    ) => {
+    getSurveyResponse: (account, id) => h.methods.getSurveyResponse('none', account, id, h.cfg),
+    setResponseHydrationState: (update) => {
       viewed = { ...viewed, ...(typeof update === 'function' ? update(viewed) : update) };
     },
     buildViewedSurveyResponseState,
     buildSurveyResponseFetchLoadingState,
     buildResponseHydrationInvalidatedState,
-    mergeDecryptedViewedResponse: (_previous: unknown, next: unknown) => next,
+    mergeDecryptedViewedResponse: (_previous, next) => next,
     surveyLog: { error: jest.fn() },
   });
   await runtime.fetchSurveyResponse();
-  expect(readFixturePath(viewed, ['parsedViewAddressAnswers', 'responses'])).toEqual(expected);
+  expect(viewed.parsedViewAddressAnswers.responses).toEqual(expected);
   const scan = await h.methods.fetchAllSurveyResponses('none', SID, 0, 'latest', h.cfg);
   expect(scan.hadPartialFailure).toBe(false);
   expect(scan.responses[0].response.responses).toEqual(expected);
@@ -191,10 +178,10 @@ test.each(['rpc', 'payload', 'json', 'shape', 'null payload', 'invalid row', 'mi
     if (failure === 'rpc') h.readPointer.mockRejectedValue(new Error('RPC down'));
     if (failure === 'missing pointer') h.readPointer.mockResolvedValue(undefined);
     if (failure === 'payload') h.readPayload.mockRejectedValue(new Error('gateway down'));
-    if (failure === 'json') h.payloads.set(presentFixture(h.pointers.get(SID)), '{');
-    if (failure === 'shape') h.payloads.set(presentFixture(h.pointers.get(SID)), '{"unexpected":true}');
-    if (failure === 'null payload') h.payloads.set(presentFixture(h.pointers.get(SID)), 'null');
-    if (failure === 'invalid row') h.payloads.set(presentFixture(h.pointers.get(SID)), '{"responses":[{}]}');
+    if (failure === 'json') h.payloads.set(h.pointers.get(SID), '{');
+    if (failure === 'shape') h.payloads.set(h.pointers.get(SID), '{"unexpected":true}');
+    if (failure === 'null payload') h.payloads.set(h.pointers.get(SID), 'null');
+    if (failure === 'invalid row') h.payloads.set(h.pointers.get(SID), '{"responses":[{}]}');
     await expect(h.submit([row(Q1, 'A2')])).rejects.toThrow(/retry/i);
     expect(h.upload).not.toHaveBeenCalled();
     expect(h.send).not.toHaveBeenCalled();
@@ -235,5 +222,5 @@ test('the submission receipt retains the complete snapshot for cache updates', a
     deepClone: clone,
   });
   expect(receipt.__ceQuestionResponses).toEqual(changes);
-  expect(presentFixture(receipt.__ceSurveyResponse).responses).toEqual([row(Q1, 'A2'), row(Q2, 'B1')]);
+  expect(receipt.__ceSurveyResponse.responses).toEqual([row(Q1, 'A2'), row(Q2, 'B1')]);
 });

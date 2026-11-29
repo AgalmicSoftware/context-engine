@@ -5,7 +5,7 @@ import { sendContractWriteViaProvider } from './contractWrites';
 const address = '0x00000000000000000000000000000000000000a1';
 const account = '0x00000000000000000000000000000000000000b2';
 const hash = `0x${'11'.repeat(32)}`;
-const writes: [string, unknown[]][] = [
+const writes = [
   ['startClaim', [hash]],
   ['claimWithPassword', ['fixture-password']],
   ['claimWithInvite', ['1', '0x1234']],
@@ -14,7 +14,7 @@ const writes: [string, unknown[]][] = [
   ['addHashedPasswords', [[hash]]],
   ['burnToken', ['1']],
 ];
-const setup = (walletChainId: number) => {
+const setup = (walletChainId) => {
   const iface = new ethers.utils.Interface([
     'function startClaim(bytes32)',
     'function claimWithPassword(string)',
