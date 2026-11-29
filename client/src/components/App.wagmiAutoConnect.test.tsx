@@ -24,7 +24,7 @@ const buildMockJsonRpcProvider =
       provider,
     };
   };
-const mockCreateClient = jest.fn(() => ({}));
+const mockCreateClient = jest.fn<(arg0?: unknown) => {}>(() => ({}));
 const mockConfigureChains = jest.fn(buildMockConfigureChainsResult);
 const mockConnectorsForWallets = jest.fn(() => []);
 const mockJsonRpcProvider = jest.fn(buildMockJsonRpcProvider);
@@ -32,7 +32,15 @@ const mockWrapEthersJsonRpcSend = jest.fn((provider: any, _meta: any) => provide
 const mockMetaMaskWalletCreateConnector = jest.fn(() => ({
   connector: { id: 'walletConnect-fallback' },
 }));
-const mockMetaMaskWallet = jest.fn(() => ({
+const mockMetaMaskWallet = jest.fn<
+  (arg0?: unknown) => {
+    id: string;
+    name: string;
+    iconUrl: string;
+    iconBackground: string;
+    createConnector: jest.MockedFunction<() => { connector: { id: string } }>;
+  }
+>(() => ({
   id: 'metaMask',
   name: 'MetaMask',
   iconUrl: 'metamask-icon',
@@ -545,7 +553,8 @@ describe('App wagmi auto-connect persistence', () => {
   });
 
   it('mounts App when localStorage getter throws', () => {
-    const localStorageGetterSpy = jest.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+    const storageWindow: { readonly localStorage: Storage } = window;
+    const localStorageGetterSpy = jest.spyOn(storageWindow, 'localStorage', 'get').mockImplementation(() => {
       throw new Error('localStorage unavailable');
     });
 

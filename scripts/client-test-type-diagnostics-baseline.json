@@ -19,14 +19,6 @@
       "count": 1
     },
     {
-      "signature": "src/components/App.wagmiAutoConnect.test.tsx|TS2345|Argument of type '\"localStorage\"' is not assignable to parameter of type 'never'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/App.wagmiAutoConnect.test.tsx|TS2554|Expected 0 arguments, but got 1.",
-      "count": 4
-    },
-    {
       "signature": "src/components/Bookmarks/BookmarksPage.test.tsx|TS2345|Argument of type '(namespace: string) => { key: string; slug: string; value: { surveys: string[]; questions: string[]; }; }[]' is not assignable to parameter of type '(...args: unknown[]) => unknown'.",
       "count": 1
     },
