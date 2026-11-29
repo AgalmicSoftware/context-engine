@@ -1,3 +1,6 @@
+import type { OverviewGatewayFixture, OverviewLists } from './overviewFixtures.testUtils';
+import type { CachePeek } from './filterFixtures.testUtils';
+import { fixtureString, presentFixture } from './sbtFixtures.testUtils';
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { SBTsPage } from './SBTsPage';
@@ -8,39 +11,50 @@ import { readSessionScanScope, readSessionScanSlugs } from '../../utilities/sess
 import { sbtsListPath, t } from '../../utilities/ui/terminology.js';
 import { SESSION_MODE_PRESET_IDS, cloneSessionModePreset } from '../../utilities/session/sessionModeProfile';
 
-const mockSBTPage = jest.fn();
-const mockSBTsList = jest.fn();
-const mockCreateGroup = jest.fn();
-const mockWorkerGroupCreate = jest.fn();
-const mockIsCryptoMode = jest.fn(() => true);
+const mockSBTPage: jest.MockedFunction<(props: React.ComponentProps<typeof import('./SBTPage').default>) => void> =
+  jest.fn();
+const mockSBTsList: jest.MockedFunction<(props: React.ComponentProps<typeof import('./SBTsList').default>) => void> =
+  jest.fn();
+const mockCreateGroup: jest.MockedFunction<
+  (props: React.ComponentProps<typeof import('./CreateSBTGroup').default>) => void
+> = jest.fn();
+const mockWorkerGroupCreate: jest.MockedFunction<
+  (props: React.ComponentProps<typeof import('../OnePageSession/WorkerSessionGroupsPanel').default>) => void
+> = jest.fn();
+const mockIsCryptoMode: jest.MockedFunction<(typeof import('../../utilities/ui/terminology'))['isCryptoMode']> =
+  jest.fn(() => true);
 
-jest.mock('./SBTsList', () => (props) => {
+jest.mock('./SBTsList', () => (props: React.ComponentProps<typeof import('./SBTsList').default>) => {
   mockSBTsList(props);
   return null;
 });
-jest.mock('./CreateSBTGroup', () => (props) => {
+jest.mock('./CreateSBTGroup', () => (props: React.ComponentProps<typeof import('./CreateSBTGroup').default>) => {
+  const { readCacheFixture }: typeof import('./sbtFixtures.testUtils') = require('./sbtFixtures.testUtils');
   mockCreateGroup(props);
   return (
-    <div data-testid="create-group-panel" data-network-name={props.network?.name || ''}>
+    <div data-testid="create-group-panel" data-network-name={readCacheFixture(props.network, [['name', true]]) || ''}>
       Create Group Panel
     </div>
   );
 });
-jest.mock('../OnePageSession/WorkerSessionGroupsPanel', () => (props) => {
-  mockWorkerGroupCreate(props);
-  return (
-    <div data-testid="worker-group-create-panel">
-      <span>Active session</span>
-      <span>{props.sessionName}</span>
-      <span>/{props.sessionSlug}</span>
-    </div>
-  );
-});
+jest.mock(
+  '../OnePageSession/WorkerSessionGroupsPanel',
+  () => (props: React.ComponentProps<typeof import('../OnePageSession/WorkerSessionGroupsPanel').default>) => {
+    mockWorkerGroupCreate(props);
+    return (
+      <div data-testid="worker-group-create-panel">
+        <span>Active session</span>
+        <span>{props.sessionName}</span>
+        <span>/{props.sessionSlug}</span>
+      </div>
+    );
+  },
+);
 jest.mock('./SBTPage', () => {
-  const React = require('react');
+  const React: typeof import('react') = require('react');
   return {
     __esModule: true,
-    default: (props) => {
+    default: (props: React.ComponentProps<typeof import('./SBTPage').default>) => {
       mockSBTPage(props);
       return React.createElement('div', { 'data-testid': 'mock-sbt-page' });
     },
@@ -57,16 +71,20 @@ jest.mock('../../utilities/session/sessionScanScope.js', () => ({
 }));
 
 jest.mock('../../utilities/ui/terminology.js', () => {
-  const actual = jest.requireActual('../../utilities/ui/terminology.js');
+  const actual = jest.requireActual<typeof import('../../utilities/ui/terminology.js')>(
+    '../../utilities/ui/terminology.js',
+  );
   return {
     __esModule: true,
     ...actual,
-    isCryptoMode: (...args) => mockIsCryptoMode(...args),
+    isCryptoMode: (...args: Parameters<typeof mockIsCryptoMode>) => mockIsCryptoMode(...args),
   };
 });
 
 jest.mock('../../utilities/web3/chainGateway.js', () => {
-  const actual = jest.requireActual('../../utilities/web3/chainGateway.js');
+  const actual = jest.requireActual<typeof import('../../utilities/web3/chainGateway.js')>(
+    '../../utilities/web3/chainGateway.js',
+  );
   return {
     __esModule: true,
     ...actual,
@@ -78,7 +96,7 @@ jest.mock('../../utilities/web3/chainGateway.js', () => {
   };
 });
 
-const createSubject = (props = {}) =>
+const createSubject = (props: Partial<React.ComponentProps<typeof SBTsPage>> = {}) =>
   new SBTsPage({
     sbtCacheRevision: 0,
     ...props,
@@ -96,20 +114,22 @@ describe('SBTsPage auto-feature flag', () => {
     }
     window.sessionStorage.clear();
     window.history.replaceState({}, '', '/');
-    getSessionLists.mockReturnValue({ featured_SBTs_LIST: [], ignored_SBTs_LIST: [] });
-    getDemoSessionConfigBySlug.mockReturnValue(null);
-    readSessionScanScope.mockReturnValue('active');
-    readSessionScanSlugs.mockReturnValue([]);
+    jest.mocked<OverviewLists>(getSessionLists).mockReturnValue({ featured_SBTs_LIST: [], ignored_SBTs_LIST: [] });
+    jest.mocked(getDemoSessionConfigBySlug).mockReturnValue(null);
+    jest.mocked(readSessionScanScope).mockReturnValue('active');
+    jest.mocked(readSessionScanSlugs).mockReturnValue([]);
     mockIsCryptoMode.mockReturnValue(true);
   });
 
   it('keeps demo-only list-route slugs instead of collapsing back to general', () => {
-    const contractScripts = jest.requireMock('../../utilities/web3/chainGateway.js');
+    const contractScripts = jest.requireMock<OverviewGatewayFixture>('../../utilities/web3/chainGateway.js');
     contractScripts.getSessionConfigBySlug.mockImplementation((slug) =>
       String(slug || '') === '' ? { slug: '' } : null,
     );
     contractScripts.getSessionConfigBySlugOrDefault.mockReturnValue({ slug: '' });
-    getDemoSessionConfigBySlug.mockImplementation((slug) => (String(slug || '') === 'edge' ? { slug: 'edge' } : null));
+    jest
+      .mocked(getDemoSessionConfigBySlug)
+      .mockImplementation((slug) => (String(slug || '') === 'edge' ? { slug: 'edge' } : null));
     window.history.replaceState({}, '', `${sbtsListPath()}/edge`);
 
     const subject = createSubject();
@@ -133,14 +153,14 @@ describe('SBTsPage auto-feature flag', () => {
   ])(
     'honors an explicit embedded General session without changing referrer fallback (%s, %p)',
     (embeddedWorkerGroups, sessionSlug, expectedSlug) => {
-      const contractScripts = jest.requireMock('../../utilities/web3/chainGateway.js');
+      const contractScripts = jest.requireMock<OverviewGatewayFixture>('../../utilities/web3/chainGateway.js');
       contractScripts.getSessionConfigBySlug.mockImplementation((slug) => ({ slug: String(slug || '') }));
       const referrer = jest.spyOn(document, 'referrer', 'get').mockReturnValue('https://example.test/session/edge');
       try {
         const subject = createSubject({ embeddedWorkerGroups, sessionSlug, activeSessionSlug: '' });
         const resolved = subject.getResolvedRouting();
         expect(resolved.canonicalSlug).toBe(expectedSlug);
-        expect(resolved.activeGroup.slug).toBe(expectedSlug);
+        expect(presentFixture(resolved.activeGroup).slug).toBe(expectedSlug);
       } finally {
         referrer.mockRestore();
       }
@@ -148,13 +168,13 @@ describe('SBTsPage auto-feature flag', () => {
   );
 
   it('keeps an explicit demo alias as the cache slug when display config falls back to general', () => {
-    const contractScripts = jest.requireMock('../../utilities/web3/chainGateway.js');
+    const contractScripts = jest.requireMock<OverviewGatewayFixture>('../../utilities/web3/chainGateway.js');
     const demoAutoAddress = '0x0000000000000000000000000000000000000d0a';
     contractScripts.getSessionConfigBySlug.mockImplementation((slug) =>
       String(slug || '') === '' ? { slug: '' } : null,
     );
     contractScripts.getSessionConfigBySlugOrDefault.mockReturnValue({ slug: '' });
-    getDemoSessionConfigBySlug.mockImplementation((slug) =>
+    jest.mocked(getDemoSessionConfigBySlug).mockImplementation((slug) =>
       String(slug || '') === 'demo'
         ? {
             slug: '',
@@ -162,7 +182,7 @@ describe('SBTsPage auto-feature flag', () => {
           }
         : null,
     );
-    peekCacheSync.mockImplementation((cacheName, slug) => {
+    jest.mocked<CachePeek>(peekCacheSync).mockImplementation((cacheName, slug) => {
       if (cacheName !== 'sbtCache' || slug !== 'demo') return null;
       return {
         84532: {
@@ -204,7 +224,7 @@ describe('SBTsPage auto-feature flag', () => {
   });
 
   it('uses explicit active session slugs when the list route rewrites to a session slug', () => {
-    const contractScripts = jest.requireMock('../../utilities/web3/chainGateway.js');
+    const contractScripts = jest.requireMock<OverviewGatewayFixture>('../../utilities/web3/chainGateway.js');
     contractScripts.getSessionConfigBySlug.mockImplementation((slug) => {
       const normalized = String(slug || '');
       if (normalized === '') return { slug: '' };
@@ -231,7 +251,7 @@ describe('SBTsPage auto-feature flag', () => {
   });
 
   it('recognizes and canonicalizes PUBLIC_URL-prefixed groups routes', () => {
-    const contractScripts = jest.requireMock('../../utilities/web3/chainGateway.js');
+    const contractScripts = jest.requireMock<OverviewGatewayFixture>('../../utilities/web3/chainGateway.js');
     process.env.PUBLIC_URL = '/ce/';
     contractScripts.getSessionConfigBySlug.mockImplementation((slug) => {
       const normalized = String(slug || '');
@@ -259,7 +279,7 @@ describe('SBTsPage auto-feature flag', () => {
   });
 
   it('uses an explicitly supplied Worker session for session-scoped group creation', () => {
-    const contractScripts = jest.requireMock('../../utilities/web3/chainGateway.js');
+    const contractScripts = jest.requireMock<OverviewGatewayFixture>('../../utilities/web3/chainGateway.js');
     const workerSessionConfig = {
       slug: 'demo-sh',
       groupCreationPolicy: 'participants',
@@ -270,7 +290,7 @@ describe('SBTsPage auto-feature flag', () => {
       String(slug || '') === '' ? { slug: '' } : null,
     );
     contractScripts.getSessionConfigBySlugOrDefault.mockReturnValue({ slug: '' });
-    getDemoSessionConfigBySlug.mockReturnValue(null);
+    jest.mocked(getDemoSessionConfigBySlug).mockReturnValue(null);
     window.history.replaceState({}, '', '/groups/new');
 
     render(
@@ -302,7 +322,7 @@ describe('SBTsPage auto-feature flag', () => {
   });
 
   it('normalizes a legacy hash-scoped Worker detail route before asynchronous session discovery completes', () => {
-    const contractScripts = jest.requireMock('../../utilities/web3/chainGateway.js');
+    const contractScripts = jest.requireMock<OverviewGatewayFixture>('../../utilities/web3/chainGateway.js');
     const workerSessionConfig = {
       slug: 'demo-sh',
       sessionId: '0xb822b3eca85bdc35cf83cb947bceb6b2',
@@ -312,9 +332,9 @@ describe('SBTsPage auto-feature flag', () => {
     };
     contractScripts.getSessionConfigBySlug.mockReturnValue(null);
     contractScripts.getSessionConfigBySlugOrDefault.mockReturnValue({ slug: '' });
-    getDemoSessionConfigBySlug.mockImplementation((slug) =>
-      String(slug || '') === 'demo-sh' ? workerSessionConfig : null,
-    );
+    jest
+      .mocked(getDemoSessionConfigBySlug)
+      .mockImplementation((slug) => (String(slug || '') === 'demo-sh' ? workerSessionConfig : null));
     window.history.replaceState({}, '', '/groups?sessionName=demo-sh#group-public-reviewers');
 
     render(
@@ -348,7 +368,7 @@ describe('SBTsPage auto-feature flag', () => {
   });
 
   it('preserves a legacy address-shaped Worker detail hash instead of canonicalizing it as an SBT', () => {
-    const contractScripts = jest.requireMock('../../utilities/web3/chainGateway.js');
+    const contractScripts = jest.requireMock<OverviewGatewayFixture>('../../utilities/web3/chainGateway.js');
     const legacyAddressGroupId = '0x1234567890abcdef1234567890abcdef12345678';
     const workerSessionConfig = {
       slug: 'demo-sh',
@@ -359,9 +379,9 @@ describe('SBTsPage auto-feature flag', () => {
     };
     contractScripts.getSessionConfigBySlug.mockReturnValue(null);
     contractScripts.getSessionConfigBySlugOrDefault.mockReturnValue({ slug: '' });
-    getDemoSessionConfigBySlug.mockImplementation((slug) =>
-      String(slug || '') === 'demo-sh' ? workerSessionConfig : null,
-    );
+    jest
+      .mocked(getDemoSessionConfigBySlug)
+      .mockImplementation((slug) => (String(slug || '') === 'demo-sh' ? workerSessionConfig : null));
     window.history.replaceState({}, '', `/groups?sessionName=demo-sh#group-${legacyAddressGroupId}`);
 
     render(
@@ -395,7 +415,7 @@ describe('SBTsPage auto-feature flag', () => {
   it.each(['sessionSlug', 'sessionName'])(
     'opens and canonicalizes the owning Worker detail session from %s while another session is active',
     (queryKey) => {
-      const contractScripts = jest.requireMock('../../utilities/web3/chainGateway.js');
+      const contractScripts = jest.requireMock<OverviewGatewayFixture>('../../utilities/web3/chainGateway.js');
       const workerSessionConfig = {
         slug: 'demo-sh',
         sessionId: '0xb822b3eca85bdc35cf83cb947bceb6b2',
@@ -405,9 +425,9 @@ describe('SBTsPage auto-feature flag', () => {
       };
       contractScripts.getSessionConfigBySlug.mockReturnValue(null);
       contractScripts.getSessionConfigBySlugOrDefault.mockReturnValue({ slug: '' });
-      getDemoSessionConfigBySlug.mockImplementation((slug) =>
-        String(slug || '') === 'demo-sh' ? workerSessionConfig : null,
-      );
+      jest
+        .mocked(getDemoSessionConfigBySlug)
+        .mockImplementation((slug) => (String(slug || '') === 'demo-sh' ? workerSessionConfig : null));
       window.history.replaceState(
         {},
         '',
@@ -446,7 +466,7 @@ describe('SBTsPage auto-feature flag', () => {
   );
 
   it('fails closed instead of re-resolving a mismatched explicit standalone session config', () => {
-    const contractScripts = jest.requireMock('../../utilities/web3/chainGateway.js');
+    const contractScripts = jest.requireMock<OverviewGatewayFixture>('../../utilities/web3/chainGateway.js');
     const workerSessionConfig = {
       slug: 'other-session',
       networkChainId: 11155420,
@@ -489,7 +509,7 @@ describe('SBTsPage auto-feature flag', () => {
     ['missing', { slug: 'broken-session', networkChainId: 84532 }],
     ['invalid', { slug: 'broken-session', sessionModeProfile: { authority: { mode: 'worker_canonical' } } }],
   ])('fails closed for an explicit concrete %s-profile standalone context', (_label, sessionConfig) => {
-    const contractScripts = jest.requireMock('../../utilities/web3/chainGateway.js');
+    const contractScripts = jest.requireMock<OverviewGatewayFixture>('../../utilities/web3/chainGateway.js');
     contractScripts.getSessionConfigBySlug.mockImplementation((slug) =>
       String(slug || '') === '' ? { slug: '' } : null,
     );
@@ -514,7 +534,7 @@ describe('SBTsPage auto-feature flag', () => {
   });
 
   it('keeps the unscoped global standalone SBT tool available without a session profile', () => {
-    const contractScripts = jest.requireMock('../../utilities/web3/chainGateway.js');
+    const contractScripts = jest.requireMock<OverviewGatewayFixture>('../../utilities/web3/chainGateway.js');
     contractScripts.getSessionConfigBySlug.mockImplementation((slug) =>
       String(slug || '') === '' ? { slug: '' } : null,
     );
@@ -542,7 +562,7 @@ describe('SBTsPage auto-feature flag', () => {
   });
 
   it('accepts an explicitly supplied legacy registry config for standalone authoring', () => {
-    const contractScripts = jest.requireMock('../../utilities/web3/chainGateway.js');
+    const contractScripts = jest.requireMock<OverviewGatewayFixture>('../../utilities/web3/chainGateway.js');
     const registrySessionConfig = {
       slug: 'legacy-session',
       networkChainId: 84532,
@@ -583,7 +603,7 @@ describe('SBTsPage auto-feature flag', () => {
     const matchingTopLevelAddress = '0x00000000000000000000000000000000000000a2';
     const otherSessionAddress = '0x00000000000000000000000000000000000000b1';
 
-    peekCacheSync.mockReturnValue({
+    jest.mocked<CachePeek>(peekCacheSync).mockReturnValue({
       84532: {
         sbtList: {
           [matchingInfoAddress.toLowerCase()]: {
@@ -621,7 +641,7 @@ describe('SBTsPage auto-feature flag', () => {
     const generalAddress = '0x00000000000000000000000000000000000000c1';
     const otherSessionAddress = '0x00000000000000000000000000000000000000c2';
 
-    peekCacheSync.mockReturnValue({
+    jest.mocked<CachePeek>(peekCacheSync).mockReturnValue({
       84532: {
         sbtList: {
           [generalAddress.toLowerCase()]: {
@@ -658,7 +678,7 @@ describe('SBTsPage auto-feature flag', () => {
     const sourceBucketOnlyAddress = '0x00000000000000000000000000000000000000d3';
     const explicitOtherSessionAddress = '0x00000000000000000000000000000000000000d4';
 
-    peekCacheSync.mockReturnValue({
+    jest.mocked<CachePeek>(peekCacheSync).mockReturnValue({
       84532: {
         sbtList: {
           [legacySlugAddress.toLowerCase()]: {
@@ -707,7 +727,7 @@ describe('SBTsPage auto-feature flag', () => {
     const legacySlugAddress = '0x0000000000000000000000000000000000000e13';
     const inferredAddress = '0x0000000000000000000000000000000000000e14';
 
-    peekCacheSync.mockReturnValue({
+    jest.mocked<CachePeek>(peekCacheSync).mockReturnValue({
       84532: {
         sbtList: {
           [explicitAddress.toLowerCase()]: {
@@ -756,7 +776,7 @@ describe('SBTsPage auto-feature flag', () => {
     const visibleAddress = '0x0000000000000000000000000000000000000d11';
     const fixtureAddress = '0x0000000000000000000000000000000000000d12';
 
-    peekCacheSync.mockReturnValue({
+    jest.mocked<CachePeek>(peekCacheSync).mockReturnValue({
       84532: {
         sbtList: {
           [visibleAddress.toLowerCase()]: {
@@ -794,7 +814,7 @@ describe('SBTsPage auto-feature flag', () => {
     const inferredMatchAddress = '0x00000000000000000000000000000000000000e1';
     const bucketOnlyAddress = '0x00000000000000000000000000000000000000e2';
 
-    peekCacheSync.mockReturnValue({
+    jest.mocked<CachePeek>(peekCacheSync).mockReturnValue({
       84532: {
         sbtList: {
           [inferredMatchAddress.toLowerCase()]: {
@@ -837,7 +857,7 @@ describe('SBTsPage auto-feature flag', () => {
   it('does not render embedded featured cards from inferred session cache bindings', () => {
     const inferredAddress = '0x00000000000000000000000000000000000000e3';
 
-    peekCacheSync.mockReturnValue({
+    jest.mocked<CachePeek>(peekCacheSync).mockReturnValue({
       84532: {
         sbtList: {
           [inferredAddress.toLowerCase()]: {
@@ -888,13 +908,13 @@ describe('SBTsPage auto-feature flag', () => {
   });
 
   it('keeps configured featured cards when strict embedded auto-feature filtering is enabled', () => {
-    const contractScripts = jest.requireMock('../../utilities/web3/chainGateway.js');
+    const contractScripts = jest.requireMock<OverviewGatewayFixture>('../../utilities/web3/chainGateway.js');
     const configuredAddress = '0x000000000000000000000000000000000000d001';
     contractScripts.getSessionConfigBySlug.mockImplementation((slug) =>
       String(slug || '') === 'demo-1' ? { slug: 'demo-1' } : null,
     );
     contractScripts.getSessionConfigBySlugOrDefault.mockReturnValue({ slug: '' });
-    peekCacheSync.mockReturnValue({});
+    jest.mocked<CachePeek>(peekCacheSync).mockReturnValue({});
 
     render(
       <SBTsPage
@@ -923,7 +943,7 @@ describe('SBTsPage auto-feature flag', () => {
   });
 
   it('does not auto-feature session matches when the flag is disabled', () => {
-    peekCacheSync.mockReturnValue({
+    jest.mocked<CachePeek>(peekCacheSync).mockReturnValue({
       84532: {
         sbtList: {
           '0x00000000000000000000000000000000000000a1': {
@@ -951,7 +971,7 @@ describe('SBTsPage auto-feature flag', () => {
   it('keeps cache-backed auto-feature matches available while readiness is still false', () => {
     const cachedAddress = '0x00000000000000000000000000000000000000f0';
 
-    peekCacheSync.mockReturnValue({
+    jest.mocked<CachePeek>(peekCacheSync).mockReturnValue({
       84532: {
         sbtList: {
           [cachedAddress.toLowerCase()]: {
@@ -976,7 +996,7 @@ describe('SBTsPage auto-feature flag', () => {
   });
 
   it('uses per-session auto-feature toggles when aggregating list-scope featured entries', () => {
-    const contractScripts = jest.requireMock('../../utilities/web3/chainGateway.js');
+    const contractScripts = jest.requireMock<OverviewGatewayFixture>('../../utilities/web3/chainGateway.js');
     const alphaManualAddress = '0x00000000000000000000000000000000000000a1';
     const alphaAutoAddress = '0x00000000000000000000000000000000000000a2';
     const betaManualAddress = '0x00000000000000000000000000000000000000b1';
@@ -1018,7 +1038,7 @@ describe('SBTsPage auto-feature flag', () => {
       return null;
     });
 
-    peekCacheSync.mockImplementation((cacheName, slug) => {
+    jest.mocked<CachePeek>(peekCacheSync).mockImplementation((cacheName, slug) => {
       if (cacheName !== 'sbtCache') return null;
       if (slug === 'alpha') {
         return {
@@ -1096,7 +1116,11 @@ describe('SBTsPage auto-feature flag', () => {
       { address: gammaAutoAddress, sessionSlug: 'gamma' },
       { address: deltaAutoAddress, sessionSlug: 'delta' },
     ]);
-    expect(peekCacheSync.mock.calls.map((args) => args[1])).toEqual(['alpha', 'gamma', 'delta']);
+    expect(jest.mocked<CachePeek>(peekCacheSync).mock.calls.map((args) => args[1])).toEqual([
+      'alpha',
+      'gamma',
+      'delta',
+    ]);
   });
 
   it('supports externally controlled embedded create state while hiding the mini action row', () => {
@@ -1177,7 +1201,7 @@ describe('SBTsPage auto-feature flag', () => {
   });
 
   it('routes an unregistered Worker /groups/:slug list directly to the active Worker session', () => {
-    const contractScripts = jest.requireMock('../../utilities/web3/chainGateway.js');
+    const contractScripts = jest.requireMock<OverviewGatewayFixture>('../../utilities/web3/chainGateway.js');
     contractScripts.getSessionConfigBySlug.mockReturnValue(null);
     contractScripts.getSessionConfigBySlugOrDefault.mockReturnValue({ slug: '' });
     const workerSessionConfig = {
@@ -1224,7 +1248,7 @@ describe('SBTsPage auto-feature flag', () => {
   });
 
   it('prefers an exact Worker route config over a same-slug registry config', () => {
-    const contractScripts = jest.requireMock('../../utilities/web3/chainGateway.js');
+    const contractScripts = jest.requireMock<OverviewGatewayFixture>('../../utilities/web3/chainGateway.js');
     const workerSessionConfig = {
       slug: 'shared-slug',
       groupCreationPolicy: 'participants',
@@ -1274,7 +1298,7 @@ describe('SBTsPage auto-feature flag', () => {
   });
 
   it('enforces the selected registry-session creation policy in Context Engine routes', () => {
-    const contractScripts = jest.requireMock('../../utilities/web3/chainGateway.js');
+    const contractScripts = jest.requireMock<OverviewGatewayFixture>('../../utilities/web3/chainGateway.js');
     const adminAddress = '0x00000000000000000000000000000000000000aa';
     const participantAddress = '0x00000000000000000000000000000000000000bb';
     const registryConfig = {
@@ -1392,13 +1416,13 @@ describe('SBTsPage auto-feature flag', () => {
   });
 
   it('uses demo-only featured SBT lists for embedded display readers when registry config is missing', () => {
-    const contractScripts = jest.requireMock('../../utilities/web3/chainGateway.js');
+    const contractScripts = jest.requireMock<OverviewGatewayFixture>('../../utilities/web3/chainGateway.js');
     const demoFeaturedAddress = '0x00000000000000000000000000000000000000de';
     contractScripts.getSessionConfigBySlug.mockImplementation((slug) =>
       String(slug || '') === '' ? { slug: '' } : null,
     );
     contractScripts.getSessionConfigBySlugOrDefault.mockReturnValue({ slug: '' });
-    getDemoSessionConfigBySlug.mockImplementation((slug) =>
+    jest.mocked(getDemoSessionConfigBySlug).mockImplementation((slug) =>
       String(slug || '') === 'edge'
         ? {
             slug: 'edge',
@@ -1406,7 +1430,7 @@ describe('SBTsPage auto-feature flag', () => {
           }
         : null,
     );
-    getSessionLists.mockReturnValue({ featured_SBTs_LIST: [], ignored_SBTs_LIST: [] });
+    jest.mocked<OverviewLists>(getSessionLists).mockReturnValue({ featured_SBTs_LIST: [], ignored_SBTs_LIST: [] });
 
     render(
       <SBTsPage
@@ -1434,7 +1458,7 @@ describe('SBTsPage auto-feature flag', () => {
 
   it('renders interactive mini SBT readers once cache-backed featured cards are ready', () => {
     const featuredAddress = '0x00000000000000000000000000000000000000ab';
-    peekCacheSync.mockReturnValue({
+    jest.mocked<CachePeek>(peekCacheSync).mockReturnValue({
       84532: {
         sbtList: {
           [featuredAddress.toLowerCase()]: {
@@ -1479,7 +1503,7 @@ describe('SBTsPage auto-feature flag', () => {
 
   it('falls back to mini SBT readers immediately when cache-backed featured cards are unavailable on cold start', () => {
     const featuredAddress = '0x00000000000000000000000000000000000000ac';
-    peekCacheSync.mockReturnValue({});
+    jest.mocked<CachePeek>(peekCacheSync).mockReturnValue({});
 
     render(
       <SBTsPage
@@ -1509,7 +1533,7 @@ describe('SBTsPage auto-feature flag', () => {
 
   it('keeps cache-backed featured cards visible without a readiness spinner once they are already cached', () => {
     const featuredAddress = '0x00000000000000000000000000000000000000ad';
-    peekCacheSync.mockReturnValue({
+    jest.mocked<CachePeek>(peekCacheSync).mockReturnValue({
       84532: {
         sbtList: {
           [featuredAddress.toLowerCase()]: {
@@ -1550,13 +1574,13 @@ describe('SBTsPage auto-feature flag', () => {
   });
 
   it('falls back to mini SBT readers when cached featured metadata is missing its image', () => {
-    const contractScripts = jest.requireMock('../../utilities/web3/chainGateway.js');
+    const contractScripts = jest.requireMock<OverviewGatewayFixture>('../../utilities/web3/chainGateway.js');
     const featuredAddress = '0x00000000000000000000000000000000000000b2';
     contractScripts.getSessionConfigBySlug.mockImplementation((slug) =>
       String(slug || '') === 'alpha' ? { slug: 'alpha' } : null,
     );
     contractScripts.getSessionConfigBySlugOrDefault.mockReturnValue({ slug: '' });
-    peekCacheSync.mockReturnValue({
+    jest.mocked<CachePeek>(peekCacheSync).mockReturnValue({
       84532: {
         sbtList: {
           [featuredAddress.toLowerCase()]: {
@@ -1602,9 +1626,9 @@ describe('SBTsPage auto-feature flag', () => {
   it('hides cache-backed featured card addresses in plain mode', () => {
     const featuredAddress = '0x00000000000000000000000000000000000000b3';
     mockIsCryptoMode.mockReturnValue(false);
-    const shortenedAddress = getShortenedAddress(featuredAddress, false);
+    const shortenedAddress = fixtureString(getShortenedAddress(featuredAddress, false));
 
-    peekCacheSync.mockReturnValue({
+    jest.mocked<CachePeek>(peekCacheSync).mockReturnValue({
       84532: {
         sbtList: {
           [featuredAddress.toLowerCase()]: {
@@ -1644,9 +1668,9 @@ describe('SBTsPage auto-feature flag', () => {
   it('shows cache-backed featured card addresses in crypto mode', () => {
     const featuredAddress = '0x00000000000000000000000000000000000000b4';
     mockIsCryptoMode.mockReturnValue(true);
-    const shortenedAddress = getShortenedAddress(featuredAddress, false);
+    const shortenedAddress = fixtureString(getShortenedAddress(featuredAddress, false));
 
-    peekCacheSync.mockReturnValue({
+    jest.mocked<CachePeek>(peekCacheSync).mockReturnValue({
       84532: {
         sbtList: {
           [featuredAddress.toLowerCase()]: {
@@ -1685,7 +1709,7 @@ describe('SBTsPage auto-feature flag', () => {
 
   it('uses terminology-aware ended minting aria labels on cache-backed featured cards', () => {
     const featuredAddress = '0x00000000000000000000000000000000000000b0';
-    peekCacheSync.mockReturnValue({
+    jest.mocked<CachePeek>(peekCacheSync).mockReturnValue({
       84532: {
         sbtList: {
           [featuredAddress.toLowerCase()]: {
@@ -1723,7 +1747,7 @@ describe('SBTsPage auto-feature flag', () => {
 
   it('uses terminology-aware fallback names for unnamed cache-backed featured cards', () => {
     const featuredAddress = '0x00000000000000000000000000000000000000af';
-    peekCacheSync.mockReturnValue({
+    jest.mocked<CachePeek>(peekCacheSync).mockReturnValue({
       84532: {
         sbtList: {
           [featuredAddress.toLowerCase()]: {
@@ -1766,7 +1790,7 @@ describe('SBTsPage auto-feature flag', () => {
   it('recomputes cache-backed featured cards when scan progress advances even without a cache revision bump', () => {
     const featuredAddress = '0x00000000000000000000000000000000000000ae';
     let cacheSnapshot = {};
-    peekCacheSync.mockImplementation(() => cacheSnapshot);
+    jest.mocked<CachePeek>(peekCacheSync).mockImplementation(() => cacheSnapshot);
     const subject = createSubject({ sbtCacheRevision: 0 });
     const featuredEntries = [{ address: featuredAddress, sessionSlug: 'alpha' }];
 
@@ -1819,13 +1843,13 @@ describe('SBTsPage auto-feature flag', () => {
   });
 
   it('aggregates embedded featured cards across all listed sessions in list scope', () => {
-    const contractScripts = jest.requireMock('../../utilities/web3/chainGateway.js');
+    const contractScripts = jest.requireMock<OverviewGatewayFixture>('../../utilities/web3/chainGateway.js');
     const alphaAddress = '0x00000000000000000000000000000000000000a1';
     const betaAddress = '0x00000000000000000000000000000000000000b2';
 
     window.history.replaceState({}, '', '/explorer');
-    readSessionScanScope.mockReturnValue('list');
-    readSessionScanSlugs.mockReturnValue(['alpha', 'beta']);
+    jest.mocked(readSessionScanScope).mockReturnValue('list');
+    jest.mocked(readSessionScanSlugs).mockReturnValue(['alpha', 'beta']);
     contractScripts.getSessionConfigBySlug.mockImplementation((slug) => {
       const normalized = String(slug || '');
       if (normalized === 'alpha') {
@@ -1837,7 +1861,7 @@ describe('SBTsPage auto-feature flag', () => {
       return null;
     });
     contractScripts.getSessionConfigBySlugOrDefault.mockReturnValue({ slug: '' });
-    getSessionLists.mockReturnValue({ featured_SBTs_LIST: [], ignored_SBTs_LIST: [] });
+    jest.mocked<OverviewLists>(getSessionLists).mockReturnValue({ featured_SBTs_LIST: [], ignored_SBTs_LIST: [] });
 
     render(
       <SBTsPage
@@ -1866,13 +1890,13 @@ describe('SBTsPage auto-feature flag', () => {
   });
 
   it('keeps mini embedded SBT views scoped to the active session even when explorer list scope is active', () => {
-    const contractScripts = jest.requireMock('../../utilities/web3/chainGateway.js');
+    const contractScripts = jest.requireMock<OverviewGatewayFixture>('../../utilities/web3/chainGateway.js');
     const alphaAddress = '0x00000000000000000000000000000000000000c1';
     const betaAddress = '0x00000000000000000000000000000000000000d2';
 
     window.history.replaceState({}, '', '/explorer');
-    readSessionScanScope.mockReturnValue('list');
-    readSessionScanSlugs.mockReturnValue(['alpha', 'beta']);
+    jest.mocked(readSessionScanScope).mockReturnValue('list');
+    jest.mocked(readSessionScanSlugs).mockReturnValue(['alpha', 'beta']);
     contractScripts.getSessionConfigBySlug.mockImplementation((slug) => {
       const normalized = String(slug || '');
       if (normalized === 'alpha') {
@@ -1884,7 +1908,7 @@ describe('SBTsPage auto-feature flag', () => {
       return null;
     });
     contractScripts.getSessionConfigBySlugOrDefault.mockReturnValue({ slug: '' });
-    getSessionLists.mockReturnValue({ featured_SBTs_LIST: [], ignored_SBTs_LIST: [] });
+    jest.mocked<OverviewLists>(getSessionLists).mockReturnValue({ featured_SBTs_LIST: [], ignored_SBTs_LIST: [] });
 
     render(
       <SBTsPage
@@ -1912,7 +1936,7 @@ describe('SBTsPage auto-feature flag', () => {
 
   it('keeps discovered embedded cards visible and shows a corner spinner during background refreshes', () => {
     const visibleAddress = '0x00000000000000000000000000000000000000f1';
-    const contractScripts = jest.requireMock('../../utilities/web3/chainGateway.js');
+    const contractScripts = jest.requireMock<OverviewGatewayFixture>('../../utilities/web3/chainGateway.js');
     contractScripts.getSessionConfigBySlug.mockImplementation((slug) => {
       const normalized = String(slug || '');
       if (normalized === 'alpha') return { slug: 'alpha' };

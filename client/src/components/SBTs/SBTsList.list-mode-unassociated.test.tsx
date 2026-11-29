@@ -1,3 +1,4 @@
+import { presentFixture } from './sbtFixtures.testUtils';
 import {
   React,
   act,
@@ -313,7 +314,7 @@ describe('SBTsList list-mode routing and filtering', () => {
     };
 
     let alphaReadCount = 0;
-    let resolveSecondRead;
+    let resolveSecondRead: ((value: unknown) => void) | undefined;
     const secondRead = new Promise((resolve) => {
       resolveSecondRead = resolve;
     });
@@ -377,7 +378,7 @@ describe('SBTsList list-mode routing and filtering', () => {
     });
 
     await act(async () => {
-      resolveSecondRead(emptyCache);
+      presentFixture<(value: unknown) => void>(resolveSecondRead)(emptyCache);
       await Promise.resolve();
     });
 

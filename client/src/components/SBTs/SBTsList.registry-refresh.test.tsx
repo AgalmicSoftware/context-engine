@@ -1,33 +1,42 @@
+import { presentFixture } from './sbtFixtures.testUtils';
+import type { SbtListMockTypes } from './SBTsList.loadingStatus.testUtils';
+import { readCacheFixture } from './sbtFixtures.testUtils';
+const testGlobal: typeof globalThis & { CE_SBT_SYNC_BAR_RESEARCH_BLOCK_STEP?: number } = globalThis;
 // Focused SBTsList registry-refresh coverage owns list-mode pending state, refresh re-arming, and registry cache update handling.
 import React, { act } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import SBTsList from './SBTsList';
 
-var mockGetRelevantBlockWindowForFilter = jest.fn();
-var mockGetGroupPasswordHash = jest.fn();
-var mockGetAllSessionEntries = jest.fn();
-var mockGetDemoSessionConfigBySlug = jest.fn();
-var mockGetSessionChainId = jest.fn();
-var mockGetSessionConfigBySlug = jest.fn();
-var mockGetSessionLists = jest.fn();
-var mockGetSessionSlugByName = jest.fn();
-var mockNormalizeSessionSlug = jest.fn();
-var mockSessionRegistryGetAllSessionEntries = jest.fn();
-var mockSessionRegistryReadCache = jest.fn();
-var mockReadSessionScanScope = jest.fn();
-var mockReadSessionScanSlugs = jest.fn();
-var mockCreateGroup = jest.fn();
-const mockSBTPage = jest.fn();
-const mockTagModal = jest.fn();
+var mockGetRelevantBlockWindowForFilter: SbtListMockTypes['mockGetRelevantBlockWindowForFilter'] = jest.fn();
+var mockGetGroupPasswordHash: SbtListMockTypes['mockGetGroupPasswordHash'] = jest.fn();
+var mockGetAllSessionEntries: SbtListMockTypes['mockGetAllSessionEntries'] = jest.fn();
+var mockGetDemoSessionConfigBySlug: SbtListMockTypes['mockGetDemoSessionConfigBySlug'] = jest.fn();
+var mockGetSessionChainId: SbtListMockTypes['mockGetSessionChainId'] = jest.fn();
+var mockGetSessionConfigBySlug: SbtListMockTypes['mockGetSessionConfigBySlug'] = jest.fn();
+var mockGetSessionLists: SbtListMockTypes['mockGetSessionLists'] = jest.fn();
+var mockGetSessionSlugByName: SbtListMockTypes['mockGetSessionSlugByName'] = jest.fn();
+var mockNormalizeSessionSlug: SbtListMockTypes['mockNormalizeSessionSlug'] = jest.fn();
+var mockSessionRegistryGetAllSessionEntries: SbtListMockTypes['mockSessionRegistryGetAllSessionEntries'] = jest.fn();
+var mockSessionRegistryReadCache: SbtListMockTypes['mockSessionRegistryReadCache'] = jest.fn();
+var mockReadSessionScanScope: SbtListMockTypes['mockReadSessionScanScope'] = jest.fn();
+var mockReadSessionScanSlugs: SbtListMockTypes['mockReadSessionScanSlugs'] = jest.fn();
+var mockCreateGroup: jest.MockedFunction<
+  (props: React.ComponentProps<typeof import('./CreateSBTGroup').default>) => void
+> = jest.fn();
+const mockSBTPage: jest.MockedFunction<(props: React.ComponentProps<typeof import('./SBTPage').default>) => void> =
+  jest.fn();
+const mockTagModal: jest.MockedFunction<
+  (props: React.ComponentProps<typeof import('../TagPage/TagModal').default>) => void
+> = jest.fn();
 
-var mockPeekCacheSync = jest.fn();
-var mockReadCache = jest.fn();
-var mockRemoveCache = jest.fn();
-var mockWriteCache = jest.fn();
-var mockListNamespaceEntriesSync = jest.fn();
-const ORIGINAL_SBT_SYNC_BAR_RESEARCH_BLOCK_STEP = globalThis.CE_SBT_SYNC_BAR_RESEARCH_BLOCK_STEP;
+var mockPeekCacheSync: SbtListMockTypes['mockPeekCacheSync'] = jest.fn();
+var mockReadCache: SbtListMockTypes['mockReadCache'] = jest.fn();
+var mockRemoveCache: SbtListMockTypes['mockRemoveCache'] = jest.fn();
+var mockWriteCache: SbtListMockTypes['mockWriteCache'] = jest.fn();
+var mockListNamespaceEntriesSync: SbtListMockTypes['mockListNamespaceEntriesSync'] = jest.fn();
+const ORIGINAL_SBT_SYNC_BAR_RESEARCH_BLOCK_STEP = testGlobal.CE_SBT_SYNC_BAR_RESEARCH_BLOCK_STEP;
 
-jest.mock('./SBTPage', () => (props) => {
+jest.mock('./SBTPage', () => (props: React.ComponentProps<typeof import('./SBTPage').default>) => {
   mockSBTPage(props);
   return (
     <div data-testid="mock-sbt-page">
@@ -41,13 +50,13 @@ jest.mock('./SBTPage', () => (props) => {
   );
 });
 jest.mock('./CreateSBTGroup', () => {
-  const React = require('react');
-  return function MockCreateGroup(props) {
+  const React: typeof import('react') = require('react');
+  return function MockCreateGroup(props: React.ComponentProps<typeof import('./CreateSBTGroup').default>) {
     mockCreateGroup(props);
     return React.createElement('div', { 'data-testid': 'create-group-panel' }, 'Create Group Panel');
   };
 });
-jest.mock('../TagPage/TagModal', () => (props) => {
+jest.mock('../TagPage/TagModal', () => (props: React.ComponentProps<typeof import('../TagPage/TagModal').default>) => {
   mockTagModal(props);
   if (!props.isOpen) return null;
   return <div data-testid="mock-tag-modal">{props.activeTag}</div>;
@@ -56,23 +65,28 @@ jest.mock('../TagPage/TagModal', () => (props) => {
 jest.mock('../../utilities/web3/chainGateway.js', () => ({
   __esModule: true,
   default: {
-    getRelevantBlockWindowForFilter: (...args) => mockGetRelevantBlockWindowForFilter(...args),
-    getGroupPasswordHash: (...args) => mockGetGroupPasswordHash(...args),
+    getRelevantBlockWindowForFilter: (...args: Parameters<typeof mockGetRelevantBlockWindowForFilter>) =>
+      mockGetRelevantBlockWindowForFilter(...args),
+    getGroupPasswordHash: (...args: Parameters<typeof mockGetGroupPasswordHash>) => mockGetGroupPasswordHash(...args),
   },
-  getAllSessionEntries: (...args) => mockGetAllSessionEntries(...args),
-  getDemoSessionConfigBySlug: (...args) => mockGetDemoSessionConfigBySlug(...args),
-  getSessionChainId: (...args) => mockGetSessionChainId(...args),
-  getSessionConfigBySlug: (...args) => mockGetSessionConfigBySlug(...args),
-  getSessionLists: (...args) => mockGetSessionLists(...args),
-  getSessionSlugByName: (...args) => mockGetSessionSlugByName(...args),
-  normalizeSessionSlug: (...args) => mockNormalizeSessionSlug(...args),
+  getAllSessionEntries: (...args: Parameters<typeof mockGetAllSessionEntries>) => mockGetAllSessionEntries(...args),
+  getDemoSessionConfigBySlug: (...args: Parameters<typeof mockGetDemoSessionConfigBySlug>) =>
+    mockGetDemoSessionConfigBySlug(...args),
+  getSessionChainId: (...args: Parameters<typeof mockGetSessionChainId>) => mockGetSessionChainId(...args),
+  getSessionConfigBySlug: (...args: Parameters<typeof mockGetSessionConfigBySlug>) =>
+    mockGetSessionConfigBySlug(...args),
+  getSessionLists: (...args: Parameters<typeof mockGetSessionLists>) => mockGetSessionLists(...args),
+  getSessionSlugByName: (...args: Parameters<typeof mockGetSessionSlugByName>) => mockGetSessionSlugByName(...args),
+  normalizeSessionSlug: (...args: Parameters<typeof mockNormalizeSessionSlug>) => mockNormalizeSessionSlug(...args),
 }));
 
 jest.mock('../../utilities/session/sessionNaming.js', () => {
-  const actual = jest.requireActual('../../utilities/session/sessionNaming.js');
+  const actual = jest.requireActual<typeof import('../../utilities/session/sessionNaming.js')>(
+    '../../utilities/session/sessionNaming.js',
+  );
   return {
     ...actual,
-    normalizeSessionSlug: (...args) =>
+    normalizeSessionSlug: (...args: Parameters<typeof mockNormalizeSessionSlug>) =>
       typeof mockNormalizeSessionSlug === 'function'
         ? mockNormalizeSessionSlug(...args)
         : actual.normalizeSessionSlug(...args),
@@ -80,11 +94,12 @@ jest.mock('../../utilities/session/sessionNaming.js', () => {
 });
 
 jest.mock('../../utilities/cache/cacheScripts.js', () => ({
-  listNamespaceEntriesSync: (...args) => mockListNamespaceEntriesSync(...args),
-  peekCacheSync: (...args) => mockPeekCacheSync(...args),
-  readCache: (...args) => mockReadCache(...args),
-  removeCache: (...args) => mockRemoveCache(...args),
-  writeCache: (...args) => mockWriteCache(...args),
+  listNamespaceEntriesSync: (...args: Parameters<typeof mockListNamespaceEntriesSync>) =>
+    mockListNamespaceEntriesSync(...args),
+  peekCacheSync: (...args: Parameters<typeof mockPeekCacheSync>) => mockPeekCacheSync(...args),
+  readCache: (...args: Parameters<typeof mockReadCache>) => mockReadCache(...args),
+  removeCache: (...args: Parameters<typeof mockRemoveCache>) => mockRemoveCache(...args),
+  writeCache: (...args: Parameters<typeof mockWriteCache>) => mockWriteCache(...args),
 }));
 
 jest.mock('../../utilities/arweave/arweaveUrls.js', () => ({
@@ -95,15 +110,16 @@ jest.mock('../../utilities/arweave/arweaveUrls.js', () => ({
 jest.mock('../../utilities/web3/sessionRegistry.js', () => ({
   SESSION_REGISTRY_CACHE_UPDATED_EVENT: 'ce:session-registry-cache-updated',
   sessionRegistryStore: {
-    getAllSessionEntries: (...args) => mockSessionRegistryGetAllSessionEntries(...args),
-    getSessionConfig: (...args) => mockGetSessionConfigBySlug(...args),
-    readCache: (...args) => mockSessionRegistryReadCache(...args),
+    getAllSessionEntries: (...args: Parameters<typeof mockSessionRegistryGetAllSessionEntries>) =>
+      mockSessionRegistryGetAllSessionEntries(...args),
+    getSessionConfig: (...args: Parameters<typeof mockGetSessionConfigBySlug>) => mockGetSessionConfigBySlug(...args),
+    readCache: (...args: Parameters<typeof mockSessionRegistryReadCache>) => mockSessionRegistryReadCache(...args),
   },
 }));
 
 jest.mock('../../utilities/session/sessionScanScope.js', () => ({
-  readSessionScanScope: (...args) => mockReadSessionScanScope(...args),
-  readSessionScanSlugs: (...args) => mockReadSessionScanSlugs(...args),
+  readSessionScanScope: (...args: Parameters<typeof mockReadSessionScanScope>) => mockReadSessionScanScope(...args),
+  readSessionScanSlugs: (...args: Parameters<typeof mockReadSessionScanSlugs>) => mockReadSessionScanSlugs(...args),
 }));
 
 jest.mock('../../variables/demo/demo_sessions.json', () => ({
@@ -116,7 +132,9 @@ jest.mock('../../variables/demo/demo_sessions.json', () => ({
 }));
 
 jest.mock('../../utilities/session/sessionDemoCompat.js', () => {
-  const actual = jest.requireActual('../../utilities/session/sessionDemoCompat.js');
+  const actual = jest.requireActual<typeof import('../../utilities/session/sessionDemoCompat.js')>(
+    '../../utilities/session/sessionDemoCompat.js',
+  );
   const demoSessionMap = {
     general: { slug: '', sessionName: 'Context Engine' },
     legacyReading: { slug: 'reading-group', sessionName: 'Reading Group' },
@@ -238,14 +256,18 @@ const setupGroupMocks = () => {
     },
   });
   mockListNamespaceEntriesSync.mockReturnValue([]);
-  mockGetRelevantBlockWindowForFilter.mockImplementation(async (slugInput) => {
-    const normalized = String(slugInput && typeof slugInput === 'object' ? slugInput.slug || '' : slugInput || '')
-      .trim()
-      .toLowerCase();
-    if (normalized === 'alpha') return { fromBlock: 1000, toBlock: 1100 };
-    if (normalized === 'beta') return { fromBlock: 2000, toBlock: 2200 };
-    return { fromBlock: 1, toBlock: 1 };
-  });
+  mockGetRelevantBlockWindowForFilter.mockImplementation(
+    async (slugInput: Parameters<typeof mockGetRelevantBlockWindowForFilter>[0]) => {
+      const normalized = String(
+        slugInput && typeof slugInput === 'object' ? readCacheFixture(slugInput, ['slug']) || '' : slugInput || '',
+      )
+        .trim()
+        .toLowerCase();
+      if (normalized === 'alpha') return { fromBlock: 1000, toBlock: 1100 };
+      if (normalized === 'beta') return { fromBlock: 2000, toBlock: 2200 };
+      return { fromBlock: 1, toBlock: 1 };
+    },
+  );
 };
 
 const SESSION_SELECTOR_PANEL_TEST_ID = 'session-selector-panel';
@@ -271,7 +293,7 @@ describe('SBTsList registry refresh coordination', () => {
     jest.clearAllMocks();
     mockCreateGroup.mockReset();
     setupGroupMocks();
-    globalThis.CE_SBT_SYNC_BAR_RESEARCH_BLOCK_STEP = 50;
+    testGlobal.CE_SBT_SYNC_BAR_RESEARCH_BLOCK_STEP = 50;
     localStorage.clear();
     sessionStorage.clear();
     localStorage.setItem('dg:lastActiveSbtGroup', 'alpha');
@@ -286,15 +308,17 @@ describe('SBTsList registry refresh coordination', () => {
   afterAll(() => {
     if (typeof ORIGINAL_SBT_SYNC_BAR_RESEARCH_BLOCK_STEP === 'undefined') {
       try {
-        delete globalThis.CE_SBT_SYNC_BAR_RESEARCH_BLOCK_STEP;
+        delete testGlobal.CE_SBT_SYNC_BAR_RESEARCH_BLOCK_STEP;
       } catch (_) {}
     } else {
-      globalThis.CE_SBT_SYNC_BAR_RESEARCH_BLOCK_STEP = ORIGINAL_SBT_SYNC_BAR_RESEARCH_BLOCK_STEP;
+      testGlobal.CE_SBT_SYNC_BAR_RESEARCH_BLOCK_STEP = ORIGINAL_SBT_SYNC_BAR_RESEARCH_BLOCK_STEP;
     }
   });
 
   it('refresh in all-groups mode re-syncs universe slugs and calls universe discovery hook', async () => {
-    let dynamicRegistryEntries = [['alpha', { slug: 'alpha' }]];
+    let dynamicRegistryEntries: ReturnType<typeof mockSessionRegistryGetAllSessionEntries> = [
+      ['alpha', { slug: 'alpha' }],
+    ];
     mockSessionRegistryGetAllSessionEntries.mockImplementation(() => dynamicRegistryEntries);
     const ensureLightSbtUniverse = jest.fn().mockResolvedValue(undefined);
     const refreshSessionUniverseRegistryCache = jest.fn().mockImplementation(async () => {
@@ -355,7 +379,7 @@ describe('SBTsList registry refresh coordination', () => {
     mockReadSessionScanScope.mockReturnValue('list');
     mockReadSessionScanSlugs.mockReturnValue(['alpha']);
 
-    let dynamicRegistryEntries = [];
+    let dynamicRegistryEntries: ReturnType<typeof mockSessionRegistryGetAllSessionEntries> = [];
     mockSessionRegistryGetAllSessionEntries.mockImplementation(() => dynamicRegistryEntries);
 
     const refreshSessionUniverseRegistryCache = jest.fn().mockResolvedValue(undefined);
@@ -410,7 +434,7 @@ describe('SBTsList registry refresh coordination', () => {
     mockReadSessionScanScope.mockReturnValue('list');
     mockReadSessionScanSlugs.mockReturnValue(['alpha']);
 
-    let registryCache = null;
+    let registryCache: ReturnType<typeof mockSessionRegistryReadCache> = null;
     mockSessionRegistryGetAllSessionEntries.mockReturnValue([]);
     mockSessionRegistryReadCache.mockImplementation(() => registryCache);
 
@@ -545,9 +569,9 @@ describe('SBTsList registry refresh coordination', () => {
     mockReadSessionScanScope.mockReturnValue('list');
     mockReadSessionScanSlugs.mockReturnValue(['alpha']);
 
-    let registryCache = null;
-    let resolveRefresh;
-    const refreshPromise = new Promise((resolve) => {
+    let registryCache: ReturnType<typeof mockSessionRegistryReadCache> = null;
+    let resolveRefresh: (() => void) | undefined;
+    const refreshPromise = new Promise<void>((resolve) => {
       resolveRefresh = resolve;
     });
     mockSessionRegistryGetAllSessionEntries.mockReturnValue([]);
@@ -588,7 +612,7 @@ describe('SBTsList registry refresh coordination', () => {
     });
 
     await act(async () => {
-      resolveRefresh();
+      presentFixture<() => void>(resolveRefresh)();
       await refreshPromise;
       await Promise.resolve();
     });
@@ -637,8 +661,8 @@ describe('SBTsList registry refresh coordination', () => {
   });
 
   it('refresh keeps cached view visible while all-groups sync runs', async () => {
-    let resolveUniverseSync;
-    const pendingUniverseSync = new Promise((resolve) => {
+    let resolveUniverseSync: (() => void) | undefined;
+    const pendingUniverseSync = new Promise<void>((resolve) => {
       resolveUniverseSync = resolve;
     });
     const ensureLightSbtUniverse = jest.fn().mockImplementation(() => pendingUniverseSync);
@@ -672,7 +696,7 @@ describe('SBTsList registry refresh coordination', () => {
     expect(screen.queryByText(/Loading Groups/i)).not.toBeInTheDocument();
 
     await act(async () => {
-      resolveUniverseSync();
+      presentFixture<() => void>(resolveUniverseSync)();
       await Promise.resolve();
     });
   });
@@ -711,7 +735,7 @@ describe('SBTsList registry refresh coordination', () => {
   });
 
   it('re-syncs session universe chips immediately on registry cache update events', async () => {
-    let dynamicGroupEntries = [['alpha', { slug: 'alpha' }]];
+    let dynamicGroupEntries: ReturnType<typeof mockGetAllSessionEntries> = [['alpha', { slug: 'alpha' }]];
     mockGetAllSessionEntries.mockImplementation(() => dynamicGroupEntries);
     mockSessionRegistryGetAllSessionEntries.mockImplementation(() => dynamicGroupEntries);
 
