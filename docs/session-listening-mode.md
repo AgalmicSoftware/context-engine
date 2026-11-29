@@ -446,7 +446,7 @@ identifiers are forbidden and the exact JSON is also given in a code block.
 An AI that can't encode the link exactly links the review page with
 `#prefill=paste`, which opens the review on the paste box, without an error;
 a link that fails to open shows the same box. The packet also names the
-prompt's wording, `promptRevision` (now `ce-prefill-prompt-6`), which the
+prompt's wording, `promptRevision` (now `ce-prefill-prompt-7`), which the
 page keeps with the AI provenance; the catalog version below is the Worker's
 and does not change with the wording. The current catalog prompt version is
 `ce-interview-brief-v6`. The copied request accepts a catalog with type
