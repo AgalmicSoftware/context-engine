@@ -1,11 +1,13 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 
-const getToggleCheckbox = (labelText) =>
-  screen.getByText(labelText).closest('label').querySelector('input[type="checkbox"]');
+const getToggleCheckbox = (labelText: string | RegExp) =>
+  screen.getByText(labelText).closest('label')!.querySelector<HTMLInputElement>('input[type="checkbox"]');
 
-const getFieldInputByLabel = (labelText) =>
-  screen.getByText(labelText).parentElement.querySelector('input,textarea,select');
+const getFieldInputByLabel = (labelText: string | RegExp) =>
+  screen
+    .getByText(labelText)
+    .parentElement!.querySelector<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('input,textarea,select');
 
 // Every setup section but Basics starts closed behind its More button.
 const openSetupSection = (key: string) => {
@@ -28,13 +30,13 @@ const selectLitEncryption = () => {
   fireEvent.change(screen.getByTestId('ce-setup-encryption'), { target: { value: 'lit' } });
 };
 
-const setCloudflareTokenValue = (value) => {
+const setCloudflareTokenValue = (value: string) => {
   const input = screen.getByTestId(E2E_TESTIDS.WIZARD_CLOUDFLARE_API_TOKEN);
   fireEvent.change(input, { target: { value } });
   return input;
 };
 
-const expectSponsoredStatus = async (message) => {
+const expectSponsoredStatus = async (message: string | RegExp) => {
   await waitFor(
     () => {
       if (message instanceof RegExp) {

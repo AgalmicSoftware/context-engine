@@ -1,5 +1,5 @@
 const createDefaultFetchMock = () =>
-  jest.fn(async (url) => {
+  jest.fn(async (url: unknown) => {
     const normalizedUrl = String(url);
     if (
       normalizedUrl === 'test-file-stub' ||
@@ -8,19 +8,21 @@ const createDefaultFetchMock = () =>
     ) {
       return {
         ok: true,
-        text: async () => 'export default { fetch() { return new Response("ok"); } };',
+        text: async (): Promise<string> => 'export default { fetch() { return new Response("ok"); } };',
         headers: { get: jest.fn(() => 'application/javascript') },
       };
     }
     return {
       ok: true,
       json: async () => ({ ok: true }),
-      text: async () => '',
+      text: async (): Promise<string> => '',
       headers: { get: jest.fn(() => 'application/json') },
     };
   });
 
-const buildDecryptedSponsoredBundle = (overrides = {}) => {
+const buildDecryptedSponsoredBundle = (
+  overrides: Record<string, unknown> & { meta?: Record<string, unknown> } = {},
+) => {
   const base = {
     openaiKey: 'sponsored-openai',
     anthropicKey: 'sponsored-anthropic',
@@ -96,7 +98,9 @@ const createDeferred = () => {
   return { promise, resolve, reject };
 };
 
-const buildMockContractViewerContracts = ({ sessionContracts = {} } = {}) =>
+const buildMockContractViewerContracts = ({
+  sessionContracts = {},
+}: { sessionContracts?: Record<string, { address?: string; chainId?: number }> } = {}) =>
   Object.keys(sessionContracts).map((contractKey) => ({
     key: contractKey,
     name:
