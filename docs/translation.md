@@ -5,6 +5,11 @@ English in the source and goes through three small functions in
 `client/src/utilities/i18n/`. There is no library and no English catalogue: the
 English sentence is the message's key.
 
+The English stays beside the code that shows it, so each page loads only its own
+text. Every language file lists all the sentences in one place, and changing an
+English sentence fails [the check](#the-check) until each language translates it
+again.
+
 | Function | Use |
 | --- | --- |
 | `tr('Save changes')` | A sentence. `tr('{count} of {total} answered', { count, total })` fills named placeholders; a missing or misnamed placeholder fails type-check. |
