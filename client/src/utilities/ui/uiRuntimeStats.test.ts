@@ -7,7 +7,29 @@ import {
   stopCeRuntimeStats,
 } from './uiRuntimeStats.js';
 
-const setGlobalValue = (key, value) => {
+const runtimeGlobals: {
+  __CE_PERF_COUNTERS__?: unknown;
+  __CE_UI_PERF__?: unknown;
+} = globalThis;
+const runtimePerformance: Performance & {
+  memory?: unknown;
+  measureUserAgentSpecificMemory?: unknown;
+} = performance;
+type ObserverEntries = { getEntries: () => Array<Pick<PerformanceEntry, 'duration'>> };
+type ObserverCallback = (entries: ObserverEntries) => void;
+type ObserverFixture = { observe: (options?: PerformanceObserverInit) => void; disconnect: () => void };
+
+const readNumberAtPath = (value: unknown, path: PropertyKey[]): number => {
+  let current: unknown = value;
+  for (const key of path) {
+    if (current === null || typeof current !== 'object') throw new Error('Expected a statistics record');
+    current = Reflect.get(current, key);
+  }
+  if (typeof current !== 'number') throw new Error('Expected a numeric statistic');
+  return current;
+};
+
+const setGlobalValue = (key: PropertyKey, value: unknown) => {
   Object.defineProperty(globalThis, key, {
     configurable: true,
     writable: true,
@@ -19,15 +41,15 @@ describe('uiRuntimeStats', () => {
   const originalPerformanceObserver = globalThis.PerformanceObserver;
   const originalRaf = globalThis.requestAnimationFrame;
   const originalCancelRaf = globalThis.cancelAnimationFrame;
-  const originalPerfMemory = performance.memory;
-  const originalUaMemory = performance.measureUserAgentSpecificMemory;
+  const originalPerfMemory = runtimePerformance.memory;
+  const originalUaMemory = runtimePerformance.measureUserAgentSpecificMemory;
 
   beforeEach(() => {
     jest.useFakeTimers();
     stopCeRuntimeStats();
     resetCeRuntimeStats();
-    delete globalThis.__CE_PERF_COUNTERS__;
-    delete globalThis.__CE_UI_PERF__;
+    delete runtimeGlobals.__CE_PERF_COUNTERS__;
+    delete runtimeGlobals.__CE_UI_PERF__;
   });
 
   afterEach(() => {
@@ -57,14 +79,16 @@ describe('uiRuntimeStats', () => {
   it('starts/stops cleanly without duplicate timers or observers', () => {
     const setIntervalSpy = jest.spyOn(globalThis, 'setInterval');
     const clearIntervalSpy = jest.spyOn(globalThis, 'clearInterval');
-    const observeSpy = jest.fn();
-    const disconnectSpy = jest.fn();
+    const observeSpy = jest.fn<void, [PerformanceObserverInit?]>();
+    const disconnectSpy = jest.fn<void, []>();
 
-    const PerformanceObserverMock = jest.fn(function PerformanceObserverMock() {
-      this.observe = observeSpy;
-      this.disconnect = disconnectSpy;
-    });
-    PerformanceObserverMock.supportedEntryTypes = ['longtask'];
+    const PerformanceObserverMock = Object.assign(
+      jest.fn(function PerformanceObserverMock(this: ObserverFixture) {
+        this.observe = observeSpy;
+        this.disconnect = disconnectSpy;
+      }),
+      { supportedEntryTypes: ['longtask'] },
+    );
     setGlobalValue('PerformanceObserver', PerformanceObserverMock);
     setGlobalValue(
       'requestAnimationFrame',
@@ -98,7 +122,9 @@ describe('uiRuntimeStats', () => {
     const snapshot = snapshotCeRuntimeStats();
 
     expect(snapshot.recentSamples).toHaveLength(3);
-    expect(snapshot.recentSamples[2].seq).toBeGreaterThan(snapshot.recentSamples[0].seq);
+    expect(readNumberAtPath(snapshot.recentSamples, [2, 'seq'])).toBeGreaterThan(
+      readNumberAtPath(snapshot.recentSamples, [0, 'seq']),
+    );
   });
 
   it('falls back safely when browser APIs are missing', () => {
@@ -123,25 +149,27 @@ describe('uiRuntimeStats', () => {
 
     expect(snapshot.capabilities.longTaskObserver).toBe(false);
     expect(snapshot.capabilities.requestAnimationFrame).toBe(false);
-    expect(snapshot.latestSample.memory.heap.supported).toBe(false);
+    expect(snapshot.latestSample).toHaveProperty(['memory', 'heap', 'supported'], false);
     expect(() => JSON.stringify(snapshot)).not.toThrow();
   });
 
   it('updates long-task and jank counters when simulated', () => {
-    let observerCallback = null;
-    const observeSpy = jest.fn();
-    const PerformanceObserverMock = jest.fn(function PerformanceObserverMock(cb) {
-      observerCallback = cb;
-      this.observe = observeSpy;
-      this.disconnect = jest.fn();
-    });
-    PerformanceObserverMock.supportedEntryTypes = ['longtask'];
+    const observerState: { callback: ObserverCallback | null } = { callback: null };
+    const observeSpy = jest.fn<void, [PerformanceObserverInit?]>();
+    const PerformanceObserverMock = Object.assign(
+      jest.fn(function PerformanceObserverMock(this: ObserverFixture, cb: ObserverCallback) {
+        observerState.callback = cb;
+        this.observe = observeSpy;
+        this.disconnect = jest.fn<void, []>();
+      }),
+      { supportedEntryTypes: ['longtask'] },
+    );
     setGlobalValue('PerformanceObserver', PerformanceObserverMock);
 
-    const rafQueue = [];
+    const rafQueue: FrameRequestCallback[] = [];
     setGlobalValue(
       'requestAnimationFrame',
-      jest.fn((cb) => {
+      jest.fn((cb: FrameRequestCallback) => {
         rafQueue.push(cb);
         return rafQueue.length;
       }),
@@ -151,33 +179,35 @@ describe('uiRuntimeStats', () => {
     startCeRuntimeStats({ sampleIntervalMs: 1000, maxSamples: 10 });
     expect(observeSpy).toHaveBeenCalledTimes(1);
 
-    const runNextFrame = (ts) => {
+    const runNextFrame = (ts: number) => {
       const cb = rafQueue.shift();
+      if (!cb) throw new Error('Expected a queued animation frame');
       cb(ts);
     };
     runNextFrame(0);
     runNextFrame(16);
     runNextFrame(96);
 
-    observerCallback({
+    if (!observerState.callback) throw new Error('Expected a performance observer callback');
+    observerState.callback({
       getEntries: () => [{ duration: 60 }, { duration: 140 }],
     });
 
     jest.advanceTimersByTime(1000);
     const latest = snapshotCeRuntimeStats().latestSample;
 
-    expect(latest.longTasks.sinceLast.count).toBe(2);
-    expect(latest.longTasks.sinceLast.totalDurationMs).toBe(200);
-    expect(latest.frame.sinceLast.stalledFrames).toBeGreaterThanOrEqual(1);
-    expect(latest.frame.sinceLast.maxDeltaMs).toBeGreaterThanOrEqual(80);
+    expect(latest).toHaveProperty(['longTasks', 'sinceLast', 'count'], 2);
+    expect(latest).toHaveProperty(['longTasks', 'sinceLast', 'totalDurationMs'], 200);
+    expect(readNumberAtPath(latest, ['frame', 'sinceLast', 'stalledFrames'])).toBeGreaterThanOrEqual(1);
+    expect(readNumberAtPath(latest, ['frame', 'sinceLast', 'maxDeltaMs'])).toBeGreaterThanOrEqual(80);
   });
 
   it('returns a stable serializable snapshot shape', () => {
-    globalThis.__CE_PERF_COUNTERS__ = {
+    runtimeGlobals.__CE_PERF_COUNTERS__ = {
       onePageDemo: { renderPasses: 4 },
       surveyTool: { filterRecomputes: 2 },
     };
-    globalThis.__CE_UI_PERF__ = {
+    runtimeGlobals.__CE_UI_PERF__ = {
       snapshot: jest.fn(() => ({
         enabled: true,
         byLabel: {
@@ -188,7 +218,20 @@ describe('uiRuntimeStats', () => {
 
     startCeRuntimeStats({ sampleIntervalMs: 1000, maxSamples: 10 });
 
-    globalThis.__CE_PERF_COUNTERS__.onePageDemo.renderPasses += 3;
+    const counters = runtimeGlobals.__CE_PERF_COUNTERS__;
+    if (!counters || typeof counters !== 'object' || !('onePageDemo' in counters)) {
+      throw new Error('Expected the performance counter store');
+    }
+    const onePageDemo = counters.onePageDemo;
+    if (
+      !onePageDemo ||
+      typeof onePageDemo !== 'object' ||
+      !('renderPasses' in onePageDemo) ||
+      typeof onePageDemo.renderPasses !== 'number'
+    ) {
+      throw new Error('Expected the render pass counter');
+    }
+    onePageDemo.renderPasses += 3;
     recordCeRuntimeCacheEvent({ namespace: 'questionsCache' });
     recordCeRuntimeCacheEvent({ namespace: 'questionsCache' });
     recordCeRuntimeCacheEvent({ namespace: 'sbtCache' });
@@ -207,8 +250,8 @@ describe('uiRuntimeStats', () => {
         recentSamples: expect.any(Array),
       }),
     );
-    expect(latest.perfCounterDelta['onePageDemo.renderPasses']).toBe(3);
-    expect(latest.uiPerf).toEqual(expect.objectContaining({ enabled: true }));
+    expect(latest).toHaveProperty(['perfCounterDelta', 'onePageDemo.renderPasses'], 3);
+    expect(latest).toHaveProperty('uiPerf', expect.objectContaining({ enabled: true }));
     expect(snapshot.cachePressure.perMinute.questionsCache).toBeGreaterThanOrEqual(2);
     expect(() => JSON.stringify(snapshot)).not.toThrow();
   });

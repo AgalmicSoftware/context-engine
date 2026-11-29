@@ -1,11 +1,11 @@
-const React = require('react');
-const { render, screen } = require('@testing-library/react');
-const {
+import React from 'react';
+import { render, screen } from '@testing-library/react';
+import {
   getShortenedAddress,
   getShortenedQuestionID,
   getShortenedSurveyID,
   getShortenedTransactionHash,
-} = require('./displayHelpers.js');
+} from './displayHelpers.js';
 
 const ADDRESS = '0x1234567890abcdef1234567890abcdef12345678';
 const SURVEY_ID = `0x123${'a'.repeat(58)}xyz`;
@@ -37,6 +37,7 @@ describe('displayHelpers', () => {
 
     const { container } = render(<>{getShortenedSurveyID(SURVEY_ID, true, '/custom-survey')}</>);
     const link = container.querySelector('a');
+    if (!link) throw new Error('Expected the survey link');
 
     expect(link).toHaveAttribute('href', '/custom-survey');
     expect(link).toHaveAttribute('target', '_blank');
