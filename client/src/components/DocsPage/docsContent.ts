@@ -1,6 +1,6 @@
 import { SESSION_AGENT_LIMITS } from '@ce-shared/sessionAgent.mjs';
 import { t } from '../../utilities/ui/terminology.js';
-import { tr } from '../../utilities/i18n/translate';
+import { getActiveLanguage, tr } from '../../utilities/i18n/translate';
 
 export type QuickstartLink = Readonly<{
   href: string;
@@ -264,7 +264,7 @@ export const SESSION_AGENT_TOPICS: readonly SessionAgentTopic[] = Object.freeze(
           'While it is on, a robot shows by the session’s title, and anyone signed in can open it from the session’s Context.',
         ),
         tr('It takes one question at a time and answers in at most {words} words.', {
-          words: SESSION_AGENT_LIMITS.answerWords.toLocaleString('en-US'),
+          words: SESSION_AGENT_LIMITS.answerWords.toLocaleString(getActiveLanguage()),
         }),
       ],
       link: { href: SESSION_AGENT_DOC_PATH, label: tr('Full Session Agent docs') },
