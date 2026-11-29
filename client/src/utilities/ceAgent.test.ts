@@ -1,3 +1,4 @@
+import { presentFixture } from './utilities.testUtils';
 import { installCeAgent, resolvePolisReportSessionSlug } from './ceAgent.js';
 
 describe('ceAgent PolisReport contract', () => {
@@ -57,7 +58,8 @@ describe('ceAgent PolisReport contract', () => {
 
     expect(installCeAgent()).toBe(true);
 
-    const contract = window.__ceAgent.describe();
+    const agent = presentFixture(window.__ceAgent);
+    const contract = presentFixture(presentFixture(agent.describe)());
     expect(contract).toEqual(
       expect.objectContaining({
         version: 1,
@@ -68,7 +70,7 @@ describe('ceAgent PolisReport contract', () => {
         }),
       }),
     );
-    expect(contract.actions.map((action) => action.type)).toEqual([
+    expect(presentFixture(contract.actions).map((action) => action.type)).toEqual([
       'navigate',
       'fill',
       'click',
@@ -76,7 +78,7 @@ describe('ceAgent PolisReport contract', () => {
       'invokeAi',
     ]);
 
-    await expect(window.__ceAgent.run(null)).resolves.toEqual({
+    await expect(Reflect.apply(presentFixture(agent.run), agent, [null])).resolves.toEqual({
       ok: false,
       results: [
         expect.objectContaining({
@@ -86,7 +88,7 @@ describe('ceAgent PolisReport contract', () => {
         }),
       ],
     });
-    await expect(window.__ceAgent.perform({})).resolves.toEqual(
+    await expect(presentFixture(agent.perform)({})).resolves.toEqual(
       expect.objectContaining({
         ok: false,
         error: 'Missing action.type',

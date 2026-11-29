@@ -1,15 +1,17 @@
+import type { Root } from 'react-dom/client';
+import {
+  deferred,
+  presentFixture,
+  actRuntime,
+  mockGetUserMedia,
+  type Deferred,
+  type WhisperHook,
+  type RecorderConstructor,
+  type MonitorFactory,
+} from './utilities.testUtils';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 
-const deferred = () => {
-  let resolve;
-  let reject;
-  const promise = new Promise((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
-};
 const microphone = () => {
   const track = { stop: jest.fn(), readyState: 'live' };
   return { active: true, getAudioTracks: () => [track], getTracks: () => [track], track };
@@ -33,22 +35,22 @@ class TestAudioContext {
 }
 
 describe('useWhisper startup ownership', () => {
-  let root;
-  let container;
-  let hook;
-  let useHook;
-  let loadRecorder;
-  let recorderStart;
-  let recorderDestroy;
-  let recorderResume;
-  let recorderStop;
-  let onRecordingStop;
-  let loadHark;
-  let silenceDetection;
-  let monitorFactory;
-  let originalMediaDevices;
-  let originalAudioContext;
-  let originalActEnvironment;
+  let root: Root | null;
+  let container: HTMLDivElement;
+  let hook: WhisperHook;
+  let useHook: typeof import('./useWhisper').useWhisper;
+  let loadRecorder: Deferred<RecorderConstructor> & { Recorder?: RecorderConstructor };
+  let recorderStart: jest.Mock<void, []>;
+  let recorderDestroy: jest.Mock<void, []>;
+  let recorderResume: jest.Mock<void | Promise<void>, []>;
+  let recorderStop: jest.Mock<unknown, [() => unknown]>;
+  let onRecordingStop: jest.Mock<void, []>;
+  let loadHark: Deferred<MonitorFactory>;
+  let silenceDetection: boolean;
+  let monitorFactory: MonitorFactory;
+  let originalMediaDevices: MediaDevices;
+  let originalAudioContext: typeof window.AudioContext;
+  let originalActEnvironment: boolean | undefined;
 
   const Harness = () => {
     hook = useHook({ silenceDetection, onRecordingStop });
@@ -56,19 +58,19 @@ describe('useWhisper startup ownership', () => {
   };
 
   beforeEach(() => {
-    originalActEnvironment = globalThis.IS_REACT_ACT_ENVIRONMENT;
-    globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+    originalActEnvironment = actRuntime.IS_REACT_ACT_ENVIRONMENT;
+    actRuntime.IS_REACT_ACT_ENVIRONMENT = true;
     originalMediaDevices = navigator.mediaDevices;
     originalAudioContext = window.AudioContext;
     Object.defineProperty(window, 'AudioContext', { configurable: true, value: TestAudioContext });
     Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: jest.fn() } });
-    loadRecorder = deferred();
+    loadRecorder = deferred<RecorderConstructor>();
     recorderStart = jest.fn();
     recorderDestroy = jest.fn();
     recorderResume = jest.fn();
     recorderStop = jest.fn((callback) => callback());
     onRecordingStop = jest.fn();
-    loadHark = deferred();
+    loadHark = deferred<MonitorFactory>();
     silenceDetection = false;
     monitorFactory = jest.fn(() => ({ on: jest.fn(), stop: jest.fn() }));
     class Recorder {
@@ -87,33 +89,33 @@ describe('useWhisper startup ownership', () => {
     jest.doMock('./worker/corsProxy.js', () => ({ getCorsProxyUrlOrThrow: jest.fn() }));
     jest.doMock('./worker/workerAuth.js', () => ({ fetchWorkerWithAuth: jest.fn() }));
     jest.doMock('./worker/workerSessionResolution.js', () => ({ defaultStrictAllowDemoFallback: jest.fn() }));
-    useHook = jest.requireActual('./useWhisper').useWhisper;
+    useHook = jest.requireActual<typeof import('./useWhisper')>('./useWhisper').useWhisper;
     loadRecorder.Recorder = Recorder;
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
-    act(() => root.render(<Harness />));
+    act(() => presentFixture(root).render(<Harness />));
   });
 
   afterEach(() => {
-    if (root) act(() => root.unmount());
+    if (root) act(() => presentFixture(root).unmount());
     container.remove();
     Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: originalMediaDevices });
     Object.defineProperty(window, 'AudioContext', { configurable: true, value: originalAudioContext });
-    globalThis.IS_REACT_ACT_ENVIRONMENT = originalActEnvironment;
+    actRuntime.IS_REACT_ACT_ENVIRONMENT = originalActEnvironment;
     jest.restoreAllMocks();
   });
 
   it('stops permission granted after unmount without starting a recorder', async () => {
-    const permission = deferred();
+    const permission = deferred<ReturnType<typeof microphone>>();
     const stream = microphone();
-    navigator.mediaDevices.getUserMedia.mockReturnValue(permission.promise);
-    loadRecorder.resolve(loadRecorder.Recorder);
-    let starting;
+    mockGetUserMedia().mockReturnValue(permission.promise);
+    loadRecorder.resolve(presentFixture(loadRecorder.Recorder));
+    let starting: ReturnType<WhisperHook['startRecording']> | undefined;
     act(() => {
       starting = hook.startRecording();
     });
-    act(() => root.unmount());
+    act(() => presentFixture(root).unmount());
     root = null;
     await act(async () => {
       permission.resolve(stream);
@@ -125,18 +127,18 @@ describe('useWhisper startup ownership', () => {
   });
 
   it('allows only one start before React can commit the requesting state', async () => {
-    const permission = deferred();
+    const permission = deferred<ReturnType<typeof microphone>>();
     const stream = microphone();
-    navigator.mediaDevices.getUserMedia.mockReturnValue(permission.promise);
-    loadRecorder.resolve(loadRecorder.Recorder);
-    let starts;
+    mockGetUserMedia().mockReturnValue(permission.promise);
+    loadRecorder.resolve(presentFixture(loadRecorder.Recorder));
+    let starts: ReturnType<WhisperHook['startRecording']>[] | undefined;
     act(() => {
       starts = [hook.startRecording(), hook.startRecording()];
     });
-    expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(1);
+    expect(mockGetUserMedia()).toHaveBeenCalledTimes(1);
     await act(async () => {
       permission.resolve(stream);
-      await Promise.all(starts);
+      await Promise.all(presentFixture(starts));
     });
     expect(recorderStart).toHaveBeenCalledTimes(1);
   });
@@ -144,12 +146,12 @@ describe('useWhisper startup ownership', () => {
   it.each(['resolve', 'reject'])(
     'ignores an older permission %s after cancellation and a newer start',
     async (outcome) => {
-      const permission = deferred();
+      const permission = deferred<ReturnType<typeof microphone>>();
       const oldStream = microphone();
       const newStream = microphone();
-      navigator.mediaDevices.getUserMedia.mockReturnValueOnce(permission.promise).mockResolvedValueOnce(newStream);
-      loadRecorder.resolve(loadRecorder.Recorder);
-      let oldStart;
+      mockGetUserMedia().mockReturnValueOnce(permission.promise).mockResolvedValueOnce(newStream);
+      loadRecorder.resolve(presentFixture(loadRecorder.Recorder));
+      let oldStart: ReturnType<WhisperHook['startRecording']> | undefined;
       act(() => {
         oldStart = hook.startRecording();
       });
@@ -175,8 +177,8 @@ describe('useWhisper startup ownership', () => {
 
   it('cancels a start while the recorder module is still loading', async () => {
     const stream = microphone();
-    navigator.mediaDevices.getUserMedia.mockResolvedValue(stream);
-    let starting;
+    mockGetUserMedia().mockResolvedValue(stream);
+    let starting: ReturnType<WhisperHook['startRecording']> | undefined;
     await act(async () => {
       starting = hook.startRecording();
       await settle();
@@ -186,7 +188,7 @@ describe('useWhisper startup ownership', () => {
       await hook.stopRecording();
     });
     await act(async () => {
-      loadRecorder.resolve(loadRecorder.Recorder);
+      loadRecorder.resolve(presentFixture(loadRecorder.Recorder));
       await starting;
     });
     expect(stream.track.stop).toHaveBeenCalledTimes(1);
@@ -204,9 +206,9 @@ describe('useWhisper startup ownership', () => {
     hook.audioContextRef.current = oldContext;
     const oldStream = microphone();
     const newStream = microphone();
-    navigator.mediaDevices.getUserMedia.mockResolvedValueOnce(oldStream).mockResolvedValueOnce(newStream);
-    loadRecorder.resolve(loadRecorder.Recorder);
-    let starting;
+    mockGetUserMedia().mockResolvedValueOnce(oldStream).mockResolvedValueOnce(newStream);
+    loadRecorder.resolve(presentFixture(loadRecorder.Recorder));
+    let starting: ReturnType<WhisperHook['startRecording']> | undefined;
     await act(async () => {
       starting = hook.startRecording();
       await settle();
@@ -234,15 +236,15 @@ describe('useWhisper startup ownership', () => {
 
   it('can start after StrictMode repeats effect setup and cleanup', async () => {
     act(() =>
-      root.render(
+      presentFixture(root).render(
         <React.StrictMode>
           <Harness />
         </React.StrictMode>,
       ),
     );
     const stream = microphone();
-    navigator.mediaDevices.getUserMedia.mockResolvedValue(stream);
-    loadRecorder.resolve(loadRecorder.Recorder);
+    mockGetUserMedia().mockResolvedValue(stream);
+    loadRecorder.resolve(presentFixture(loadRecorder.Recorder));
     await act(async () => {
       await hook.startRecording();
     });
@@ -252,11 +254,11 @@ describe('useWhisper startup ownership', () => {
 
   it.each(['resolve', 'reject'])('ignores a silence detector import %s after cancellation', async (outcome) => {
     silenceDetection = true;
-    act(() => root.render(<Harness />));
+    act(() => presentFixture(root).render(<Harness />));
     const stream = microphone();
-    navigator.mediaDevices.getUserMedia.mockResolvedValue(stream);
-    loadRecorder.resolve(loadRecorder.Recorder);
-    let starting;
+    mockGetUserMedia().mockResolvedValue(stream);
+    loadRecorder.resolve(presentFixture(loadRecorder.Recorder));
+    let starting: ReturnType<WhisperHook['startRecording']> | undefined;
     await act(async () => {
       starting = hook.startRecording();
       await settle();
@@ -276,8 +278,8 @@ describe('useWhisper startup ownership', () => {
   });
 
   it('ignores a recorder resume that finishes after unmount', async () => {
-    navigator.mediaDevices.getUserMedia.mockResolvedValue(microphone());
-    loadRecorder.resolve(loadRecorder.Recorder);
+    mockGetUserMedia().mockResolvedValue(microphone());
+    loadRecorder.resolve(presentFixture(loadRecorder.Recorder));
     await act(async () => {
       await hook.startRecording();
     });
@@ -288,11 +290,11 @@ describe('useWhisper startup ownership', () => {
     recorderResume.mockReturnValue(resuming.promise);
     const audioContext = hook.audioContextRef.current;
     audioContext.state = 'suspended';
-    let resume;
+    let resume: ReturnType<WhisperHook['resumeRecording']> | undefined;
     act(() => {
       resume = hook.resumeRecording();
     });
-    act(() => root.unmount());
+    act(() => presentFixture(root).unmount());
     root = null;
     await act(async () => {
       resuming.resolve();
@@ -304,11 +306,11 @@ describe('useWhisper startup ownership', () => {
 
   it('ignores a silence detector failure after a completed recording', async () => {
     silenceDetection = true;
-    act(() => root.render(<Harness />));
+    act(() => presentFixture(root).render(<Harness />));
     const now = jest.spyOn(Date, 'now').mockReturnValue(1000);
-    navigator.mediaDevices.getUserMedia.mockResolvedValue(microphone());
-    loadRecorder.resolve(loadRecorder.Recorder);
-    let starting;
+    mockGetUserMedia().mockResolvedValue(microphone());
+    loadRecorder.resolve(presentFixture(loadRecorder.Recorder));
+    let starting: ReturnType<WhisperHook['startRecording']> | undefined;
     await act(async () => {
       starting = hook.startRecording();
       await settle();
@@ -327,8 +329,8 @@ describe('useWhisper startup ownership', () => {
   });
 
   it('does not resume the context of a newer recording when an old recorder resume finishes', async () => {
-    navigator.mediaDevices.getUserMedia.mockResolvedValue(microphone());
-    loadRecorder.resolve(loadRecorder.Recorder);
+    mockGetUserMedia().mockResolvedValue(microphone());
+    loadRecorder.resolve(presentFixture(loadRecorder.Recorder));
     await act(async () => {
       await hook.startRecording();
     });
@@ -337,7 +339,7 @@ describe('useWhisper startup ownership', () => {
     });
     const resuming = deferred();
     recorderResume.mockReturnValue(resuming.promise);
-    let resume;
+    let resume: ReturnType<WhisperHook['resumeRecording']> | undefined;
     act(() => {
       resume = hook.resumeRecording();
     });
@@ -359,25 +361,25 @@ describe('useWhisper startup ownership', () => {
 
   it('ignores a recorder stop callback after unmount', async () => {
     const now = jest.spyOn(Date, 'now').mockReturnValue(1000);
-    navigator.mediaDevices.getUserMedia.mockResolvedValue(microphone());
-    loadRecorder.resolve(loadRecorder.Recorder);
+    mockGetUserMedia().mockResolvedValue(microphone());
+    loadRecorder.resolve(presentFixture(loadRecorder.Recorder));
     await act(async () => {
       await hook.startRecording();
     });
     now.mockReturnValue(2000);
     hook.audioContextRef.current.state = 'closed';
-    let stopped;
+    let stopped: (() => unknown) | undefined;
     recorderStop.mockImplementation((callback) => {
       stopped = callback;
     });
-    let stopping;
+    let stopping: ReturnType<WhisperHook['stopRecording']> | undefined;
     act(() => {
       stopping = hook.stopRecording();
     });
-    act(() => root.unmount());
+    act(() => presentFixture(root).unmount());
     root = null;
     await act(async () => {
-      await expect(stopped()).resolves.toBeUndefined();
+      await expect(presentFixture(stopped)()).resolves.toBeUndefined();
       await stopping;
     });
     expect(onRecordingStop).not.toHaveBeenCalled();
@@ -385,8 +387,8 @@ describe('useWhisper startup ownership', () => {
 
   it('ignores audio context closure after unmount during stop', async () => {
     const now = jest.spyOn(Date, 'now').mockReturnValue(1000);
-    navigator.mediaDevices.getUserMedia.mockResolvedValue(microphone());
-    loadRecorder.resolve(loadRecorder.Recorder);
+    mockGetUserMedia().mockResolvedValue(microphone());
+    loadRecorder.resolve(presentFixture(loadRecorder.Recorder));
     await act(async () => {
       await hook.startRecording();
     });
@@ -394,11 +396,11 @@ describe('useWhisper startup ownership', () => {
     const closing = deferred();
     hook.audioContextRef.current.state = 'suspended';
     hook.audioContextRef.current.close.mockReturnValue(closing.promise);
-    let stopping;
+    let stopping: ReturnType<WhisperHook['stopRecording']> | undefined;
     act(() => {
       stopping = hook.stopRecording();
     });
-    act(() => root.unmount());
+    act(() => presentFixture(root).unmount());
     root = null;
     await act(async () => {
       closing.resolve();
@@ -409,10 +411,10 @@ describe('useWhisper startup ownership', () => {
 
   it('retains one silence monitor when startup and resume share a delayed import', async () => {
     silenceDetection = true;
-    act(() => root.render(<Harness />));
-    navigator.mediaDevices.getUserMedia.mockResolvedValue(microphone());
-    loadRecorder.resolve(loadRecorder.Recorder);
-    let starting;
+    act(() => presentFixture(root).render(<Harness />));
+    mockGetUserMedia().mockResolvedValue(microphone());
+    loadRecorder.resolve(presentFixture(loadRecorder.Recorder));
+    let starting: ReturnType<WhisperHook['startRecording']> | undefined;
     await act(async () => {
       starting = hook.startRecording();
       await settle();
@@ -420,7 +422,7 @@ describe('useWhisper startup ownership', () => {
     await act(async () => {
       await hook.pauseRecording();
     });
-    let resuming;
+    let resuming: ReturnType<WhisperHook['resumeRecording']> | undefined;
     await act(async () => {
       resuming = hook.resumeRecording();
       await settle();
@@ -429,12 +431,17 @@ describe('useWhisper startup ownership', () => {
       loadHark.resolve(monitorFactory);
       await Promise.all([starting, resuming]);
     });
-    expect(monitorFactory.mock.results.filter(({ value }) => !value.stop.mock.calls.length)).toHaveLength(1);
+    expect(
+      monitorFactory.mock.results.filter((result) => {
+        if (result.type !== 'return') throw new Error('Expected a returned monitor');
+        return !result.value.stop.mock.calls.length;
+      }),
+    ).toHaveLength(1);
   });
 
   it('ignores a resume rejection after stop enters processing in the same attempt', async () => {
-    navigator.mediaDevices.getUserMedia.mockResolvedValue(microphone());
-    loadRecorder.resolve(loadRecorder.Recorder);
+    mockGetUserMedia().mockResolvedValue(microphone());
+    loadRecorder.resolve(presentFixture(loadRecorder.Recorder));
     await act(async () => {
       await hook.startRecording();
     });
@@ -443,14 +450,14 @@ describe('useWhisper startup ownership', () => {
     });
     const resuming = deferred();
     recorderResume.mockReturnValue(resuming.promise);
-    let resume;
+    let resume: ReturnType<WhisperHook['resumeRecording']> | undefined;
     act(() => {
       resume = hook.resumeRecording();
     });
     const closing = deferred();
     hook.audioContextRef.current.state = 'suspended';
     hook.audioContextRef.current.close.mockReturnValue(closing.promise);
-    let stopping;
+    let stopping: ReturnType<WhisperHook['stopRecording']> | undefined;
     act(() => {
       stopping = hook.stopRecording();
     });
