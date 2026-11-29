@@ -86,7 +86,7 @@ describe('createSbtLiveProgressController', () => {
     });
 
     controller.clearSbtLiveProgress('alpha', token);
-    expect(host.getState().sbtScanProgressBySlug?.alpha).toBeUndefined();
+    expect(host.getState().sbtScanProgressBySlug).not.toHaveProperty('alpha');
   });
 
   it('does not commit throttled updates when the progress helper declines the write', () => {
