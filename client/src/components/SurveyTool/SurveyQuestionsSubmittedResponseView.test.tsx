@@ -1,11 +1,16 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 
 import SurveyQuestionsSubmittedResponseView from './SurveyQuestionsSubmittedResponseView';
 
 describe('SurveyQuestionsSubmittedResponseView', () => {
-  const renderQuestionAnswer = jest.fn(() => <div data-testid="single-submitted">single submitted</div>);
-  const renderSurveyAnswers = jest.fn(() => <div data-testid="survey-submitted">survey submitted</div>);
+  const renderQuestionAnswer = mockWithArgs<[unknown?, unknown?, unknown?, unknown?]>()(() => (
+    <div data-testid="single-submitted">single submitted</div>
+  ));
+  const renderSurveyAnswers = mockWithArgs<[unknown?, unknown?]>()(() => (
+    <div data-testid="survey-submitted">survey submitted</div>
+  ));
 
   beforeEach(() => {
     renderQuestionAnswer.mockClear();

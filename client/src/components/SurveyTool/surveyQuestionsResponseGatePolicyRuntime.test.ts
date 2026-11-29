@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import { createSurveyQuestionsResponseGatePolicyRuntime } from './surveyQuestionsResponseGatePolicyRuntime';
 
 const normalizeSessionSlugValue = (value: unknown) =>
@@ -15,8 +16,8 @@ describe('surveyQuestionsResponseGatePolicyRuntime', () => {
         },
       },
     };
-    const buildResponseGateConfigSignature = jest.fn(() => 'sig:edge');
-    const buildResponseGatePolicy = jest.fn(() => ({
+    const buildResponseGateConfigSignature = mockWithArgs<[unknown?]>()(() => 'sig:edge');
+    const buildResponseGatePolicy = mockWithArgs<[unknown?]>()(() => ({
       recipients: [{ chain: 'optimismSepolia' }],
       allowFallbackConditions: false,
     }));

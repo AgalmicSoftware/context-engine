@@ -1,8 +1,9 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import { bindSurveyResultsAnalysisGenerationPort } from './surveyResultsAnalysisGenerationPort';
 
 describe('surveyResultsAnalysisGenerationPort', () => {
   it('calls AI with the existing analysis request options', async () => {
-    const callAI = jest.fn(async () => ({ ok: true }));
+    const callAI = mockWithArgs<[unknown?, unknown?]>()(async () => ({ ok: true }));
     const port = bindSurveyResultsAnalysisGenerationPort({
       aiClient: () => ({ callAI }),
     });
@@ -25,8 +26,8 @@ describe('surveyResultsAnalysisGenerationPort', () => {
   });
 
   it('performs call-time AI lookup so module mocks keep intercepting', async () => {
-    const firstCallAI = jest.fn(async () => 'first');
-    const secondCallAI = jest.fn(async () => 'second');
+    const firstCallAI = mockWithArgs<[unknown?, unknown?]>()(async () => 'first');
+    const secondCallAI = mockWithArgs<[unknown?, unknown?]>()(async () => 'second');
     const aiClient = {
       callAI: firstCallAI,
     };

@@ -395,38 +395,6 @@
       "count": 1
     },
     {
-      "signature": "src/components/SurveyTool/surveyQuestionsResponseEditingRuntime.test.ts|TS2554|Expected 0 arguments, but got 4.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsResponseGatePolicyRuntime.test.ts|TS2554|Expected 0 arguments, but got 1.",
-      "count": 2
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyQuestionsResponseRouteSection.test.tsx|TS2554|Expected 0 arguments, but got 2.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyQuestionsResponseView.test.tsx|TS2554|Expected 0 arguments, but got 2.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyQuestionsResponseView.test.tsx|TS2554|Expected 0 arguments, but got 4.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyQuestionsRouteBodySection.test.tsx|TS2554|Expected 0 arguments, but got 2.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsRouteRuntime.test.tsx|TS2554|Expected 0 arguments, but got 1.",
-      "count": 2
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsRouteRuntime.test.tsx|TS2554|Expected 0 arguments, but got 3.",
-      "count": 1
-    },
-    {
       "signature": "src/components/SurveyTool/SurveyQuestionsRouteSurface.test.tsx|TS2554|Expected 0 arguments, but got 2.",
       "count": 1
     },
@@ -435,31 +403,11 @@
       "count": 1
     },
     {
-      "signature": "src/components/SurveyTool/surveyQuestionsRuntimeStateRuntime.test.ts|TS2554|Expected 0 arguments, but got 1.",
-      "count": 1
-    },
-    {
       "signature": "src/components/SurveyTool/surveyQuestionsSubmitController.test.ts|TS2339|Property 'mockImplementation' does not exist on type '() => void'.",
       "count": 1
     },
     {
       "signature": "src/components/SurveyTool/surveyQuestionsSubmitController.test.ts|TS2339|Property 'mockImplementation' does not exist on type 'SurveyQuestionsSubmitDispatchPort'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsSubmitController.test.ts|TS2554|Expected 0 arguments, but got 1.",
-      "count": 4
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsSubmitController.test.ts|TS2554|Expected 0 arguments, but got 2.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyQuestionsSubmittedResponseView.test.tsx|TS2554|Expected 0 arguments, but got 2.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyQuestionsSubmittedResponseView.test.tsx|TS2554|Expected 0 arguments, but got 4.",
       "count": 1
     },
     {
@@ -579,32 +527,12 @@
       "count": 1
     },
     {
-      "signature": "src/components/SurveyTool/surveyResultsAnalysisArtifactReadController.test.ts|TS2554|Expected 0 arguments, but got 1.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyResultsAnalysisArtifactReadController.test.ts|TS2554|Expected 0 arguments, but got 3.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyResultsAnalysisGenerationPort.test.ts|TS2554|Expected 0 arguments, but got 2.",
-      "count": 3
-    },
-    {
       "signature": "src/components/SurveyTool/SurveyResultsDemoSurface.test.tsx|TS2322|Type '{ id: string; }[]' is not assignable to type 'UnknownRecord | PolisQuestionResponses | null | undefined'.",
       "count": 1
     },
     {
       "signature": "src/components/SurveyTool/SurveyResultsDemoSurface.test.tsx|TS2322|Type 'never[]' is not assignable to type 'UnknownRecord | PolisQuestionResponses | null | undefined'.",
       "count": 3
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyResultsDemoSurfaceProps.test.ts|TS2554|Expected 0 arguments, but got 1.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyResultsDemoSurfaceProps.test.ts|TS2554|Expected 0 arguments, but got 2.",
-      "count": 2
     },
     {
       "signature": "src/components/SurveyTool/SurveyResultsDisplayPanels.test.tsx|TS2345|Argument of type '{ account: string; activeToggles: { 'survey-1:0xabc': boolean; }; applyDecryptedOverrideToResponse: Mock<({ response }: any) => any>; getLockedResponseKey: Mock<() => string>; getResponseCardProps: Mock<...>; ... 25 more ...; surveyAggregateEntries: never[]; }' is not assignable to parameter of type 'SurveyResultsDisplayPanelsArgs'.",

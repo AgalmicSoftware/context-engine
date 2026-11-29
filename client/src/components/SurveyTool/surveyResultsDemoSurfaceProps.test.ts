@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import {
   buildSurveyResultsDemoSurfaceProps,
   createSurveyResultsDemoSurfaceParentProps,
@@ -25,7 +26,7 @@ describe('surveyResultsDemoSurfaceProps', () => {
     const aggregateQuestionResponses = { q1: [{ responder: '0x1' }] };
     const questionResponses = { q1: [{ responder: '0x1', response: 'yes' }] };
     const getIndividualsAggregator = jest.fn();
-    const getPolisQuestionResponses = jest.fn(() => questionResponses);
+    const getPolisQuestionResponses = mockWithArgs<[unknown?, unknown?]>()(() => questionResponses);
     const onAtlasModalClose = jest.fn();
     const onAtlasNodeOpen = jest.fn();
 
@@ -80,8 +81,8 @@ describe('surveyResultsDemoSurfaceProps', () => {
     const filteredResponses = [{ responder: '0x2' }];
     const individualAggregator = { q2: [{ responder: '0x2' }] };
     const questionResponses = { q2: [{ responder: '0x2', response: 'no' }] };
-    const getIndividualsAggregator = jest.fn(() => individualAggregator);
-    const getPolisQuestionResponses = jest.fn(() => questionResponses);
+    const getIndividualsAggregator = mockWithArgs<[unknown?]>()(() => individualAggregator);
+    const getPolisQuestionResponses = mockWithArgs<[unknown?, unknown?]>()(() => questionResponses);
 
     const props = buildSurveyResultsDemoSurfaceProps({
       activeSlug: 'demo-session',

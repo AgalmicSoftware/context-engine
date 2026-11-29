@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import { runSurveyResultsAnalysisArtifactReadController } from './surveyResultsAnalysisArtifactReadController';
 import type {
   SurveyResultsAnalysisArtifactCacheReadRequest,
@@ -78,8 +79,8 @@ describe('surveyResultsAnalysisArtifactReadController', () => {
         [target.cacheKey]: artifact,
       },
     };
-    const readAnalysisArtifactCache = jest.fn(() => cacheValue);
-    const selectAnalysisArtifact = jest.fn(() => artifact);
+    const readAnalysisArtifactCache = mockWithArgs<[unknown?, unknown?, unknown?]>()(() => cacheValue);
+    const selectAnalysisArtifact = mockWithArgs<[unknown?]>()(() => artifact);
 
     expect(
       runSurveyResultsAnalysisArtifactReadController({
