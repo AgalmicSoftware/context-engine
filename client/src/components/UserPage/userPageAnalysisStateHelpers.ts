@@ -2,6 +2,7 @@ import { isAiRequestWithoutReply } from '../../utilities/ai/aiClientQueue';
 import { normalizeUserAnalysisBreakdown } from '../../utilities/ai/userAnalysisBreakdown';
 import { normalizeAnalysisCard } from '../../utilities/analysisCard/analysisCardModel';
 import { isPlainAnalysisObject, toAnalysisRecord, type UserPageUnknownRecord } from './userPageCoreHelpers';
+import { tr } from '../../utilities/i18n/translate';
 
 export type UserPageAnalysisFingerprintInput = {
   address?: unknown;
@@ -109,7 +110,7 @@ export type UserPageTooltipTargetIds = {
   surveysCreatedSpinnerId: string;
 };
 
-export const getUserPageErrorMessage = (error: unknown, fallback = 'Unknown error'): string => {
+export const getUserPageErrorMessage = (error: unknown, fallback = tr('Unknown error')): string => {
   if (error && typeof error === 'object' && 'message' in error) {
     const message = (error as UserPageErrorLike).message;
     if (typeof message === 'string') return message;
@@ -122,18 +123,19 @@ const AI_KEY_ERROR_RE =
 
 export const buildUserPageAnalysisErrorPresentation = (error: unknown): UserPageAnalysisErrorPresentation => {
   const rawMessage = getUserPageErrorMessage(error, '').trim();
-  const normalizedMessage = rawMessage || 'Unable to generate analysis right now. Please try again later.';
+  const normalizedMessage = rawMessage || tr('Unable to generate analysis right now. Please try again later.');
   if (AI_KEY_ERROR_RE.test(normalizedMessage)) {
     return {
       action: 'add-ai-key',
-      message:
+      message: tr(
         'AI analysis needs a configured AI provider key. Add an AI key in Account Settings, then refresh this analysis.',
+      ),
     };
   }
   if (isAiRequestWithoutReply(normalizedMessage)) {
     return {
       action: 'open-ai-settings',
-      message: 'Unable to reach the AI service. Check your connection or AI settings, then try again.',
+      message: tr('Unable to reach the AI service. Check your connection or AI settings, then try again.'),
     };
   }
   return {
@@ -206,10 +208,10 @@ export const formatAnalysisCacheAge = (cachedAt: unknown): string => {
   const minute = 60 * 1000;
   const hour = 60 * minute;
   const day = 24 * hour;
-  if (ageMs < minute) return 'just now';
-  if (ageMs < hour) return `${Math.max(1, Math.floor(ageMs / minute))}m ago`;
-  if (ageMs < day) return `${Math.max(1, Math.floor(ageMs / hour))}h ago`;
-  return `${Math.max(1, Math.floor(ageMs / day))}d ago`;
+  if (ageMs < minute) return tr('just now');
+  if (ageMs < hour) return tr('{count}m ago', { count: Math.max(1, Math.floor(ageMs / minute)) });
+  if (ageMs < day) return tr('{count}h ago', { count: Math.max(1, Math.floor(ageMs / hour)) });
+  return tr('{count}d ago', { count: Math.max(1, Math.floor(ageMs / day)) });
 };
 
 export const resolveUserPageAnalysisCacheStatusState = ({
@@ -302,7 +304,7 @@ export const normalizeUserAnalysisResult = (result: unknown = {}) => {
     : null;
   return {
     ...(generation ? { generation } : {}),
-    name: resultRecord.name || 'User Analysis',
+    name: resultRecord.name || tr('User Analysis'),
     summary: resultRecord.summary || '',
     details: resultRecord.details || '',
     historicalAlignment: {
@@ -379,8 +381,8 @@ export const ANALYSIS_EXPECTED_SECONDS = 19;
 export const formatUserPageAnalysisWait = (elapsedMs: unknown): string => {
   const seconds = Math.max(0, Math.floor(Number(elapsedMs || 0) / 1000));
   return seconds <= ANALYSIS_EXPECTED_SECONDS
-    ? `${seconds} of about ${ANALYSIS_EXPECTED_SECONDS} seconds`
-    : `${seconds} seconds, longer than usual`;
+    ? tr('{seconds} of about {total} seconds', { seconds, total: ANALYSIS_EXPECTED_SECONDS })
+    : tr('{seconds} seconds, longer than usual', { seconds });
 };
 
 // The quick first read, shown while the analysis is written. It sits in the summary's and the details' own places,
@@ -424,10 +426,10 @@ export const buildUserPageAnalysisAiOptions = ({
 
 export const buildUserPageAnalysisErrorStatePatch = ({
   action = '',
-  message = 'Unable to generate analysis right now. Please try again later.',
+  message = tr('Unable to generate analysis right now. Please try again later.'),
 }: BuildUserPageAnalysisErrorStatePatchArgs = {}): UserPageUnknownRecord => ({
   analyzing: false,
-  analysisError: String(message || 'Unable to generate analysis right now. Please try again later.'),
+  analysisError: String(message || tr('Unable to generate analysis right now. Please try again later.')),
   analysisErrorAction: action || '',
   showAnalysisModal: true,
   analysisServedFromCache: false,

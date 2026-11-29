@@ -8,6 +8,7 @@ import { resolveSbtDisplayLabel } from '../../utilities/sbt/sbtDisplayNames.js';
 import { buildSbtDetailPath } from '../../utilities/sbt/sbtDetailPath.js';
 import { toStr } from '../../utilities/shared/primitives.js';
 import { t } from '../../utilities/ui/terminology.js';
+import { tr } from '../../utilities/i18n/translate';
 
 type GateOption = {
   id?: unknown;
@@ -166,11 +167,11 @@ const GateMultiSelectLock = ({
   const canEditGateLock = options.length > 0 && !disabled;
   const lockButtonLabel = canEditGateLock
     ? locked
-      ? `Edit locked ${t('gateLower')}`
-      : `Choose ${t('gateLower')}`
+      ? tr('Edit locked {gate}', { gate: t('gateLower') })
+      : tr('Choose {gate}', { gate: t('gateLower') })
     : locked
-      ? `${t('gate')} unavailable`
-      : `No ${t('gateLower')} available`;
+      ? tr('{gate} unavailable', { gate: t('gate') })
+      : tr('No {gate} available', { gate: t('gateLower') });
 
   return (
     <div
@@ -206,7 +207,7 @@ const GateMultiSelectLock = ({
         <div
           className={styles.popover}
           role="dialog"
-          aria-label={`Select ${t('gatesLower')}`}
+          aria-label={tr('Select {gates}', { gates: t('gatesLower') })}
           data-testid={E2E_TESTIDS.GATE_LOCK_POPOVER}
         >
           {options.map((opt) => {
@@ -220,8 +221,8 @@ const GateMultiSelectLock = ({
             const modeLabel =
               sbtAddresses.length > 0
                 ? normalizeGateMode(opt) === 'all'
-                  ? `All selected ${t('sbts')} required`
-                  : `Any one selected ${t('sbt')} unlocks`
+                  ? tr('All selected {groups} required', { groups: t('sbts') })
+                  : tr('Any one selected {group} unlocks', { group: t('sbt') })
                 : '';
             const secondaryLabel = toStr(opt?.secondaryLabel || '');
             return (
@@ -272,7 +273,7 @@ const GateMultiSelectLock = ({
                           target="_blank"
                           rel="noopener noreferrer"
                           className={styles.sbtLink}
-                          aria-label={`Open ${t('sbt')} ${item.label}`}
+                          aria-label={tr('Open {group} {name}', { group: t('sbt'), name: item.label })}
                           onClick={(event) => event.stopPropagation()}
                           onMouseDown={(event) => event.stopPropagation()}
                         >

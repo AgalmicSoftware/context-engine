@@ -1,4 +1,5 @@
 import { normalizeSessionSlug, resolveSessionSlugFromPathname } from '../../utilities/session/sessionNaming.js';
+import { tr } from '../../utilities/i18n/translate';
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -33,7 +34,7 @@ const isUnknownRecord = (value: unknown): value is UnknownRecord =>
   Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 
 export const resolveCompareRunLabel = (sessionCachesReady?: boolean): string =>
-  sessionCachesReady === false ? 'Loading session data…' : 'Comparing';
+  sessionCachesReady === false ? tr('Loading session data…') : tr('Comparing');
 
 export const runCompareSectionTasks = (tasks: CompareSectionTask[] = []): Promise<PromiseSettledResult<void>[]> => {
   const pending = (Array.isArray(tasks) ? tasks : []).map((task) => {

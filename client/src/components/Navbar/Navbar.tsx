@@ -8,6 +8,7 @@ import AccountSectionRaw from './AccountSection';
 import withRouter from '../HooksHOC/withRouterBridge';
 import { createLogger } from 'utilities/logging.js';
 import { readPublicUrlBasePath } from '../../utilities/ui/publicUrl.js';
+import { tr } from '../../utilities/i18n/translate';
 
 const uiLog = createLogger('ui');
 const AccountSection = AccountSectionRaw as React.ComponentType<any>;
@@ -84,7 +85,7 @@ export class Navbar extends Component<NavbarProps> {
             <a
               href={logoHref}
               className={styles.logoHomeLink}
-              aria-label="Context Engine home"
+              aria-label={tr('Context Engine home')}
               onClick={this.handleLogoLinkClick}
             >
               <img id={styles.mainLogo} src={Logo} alt="" aria-hidden="true" />
@@ -109,7 +110,7 @@ export class Navbar extends Component<NavbarProps> {
             <a
               href={logoHref}
               className={styles.logoHomeLink}
-              aria-label="Context Engine home"
+              aria-label={tr('Context Engine home')}
               onClick={this.handleLogoLinkClick}
             >
               <img id={styles.mainLogoLoggedIn} src={Logo} alt="" aria-hidden="true" />

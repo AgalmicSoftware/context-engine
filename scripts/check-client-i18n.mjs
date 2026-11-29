@@ -10,7 +10,7 @@
 // What counts as user-visible is a heuristic over the syntax tree (markup text, text attributes, sentence-like
 // literals). Text that is not interface text (an AI prompt, a wire format, a developer-only message) is marked
 // where it stands:
-//   // i18n-ignore: <reason>          on the string's first line or the line above it
+//   // i18n-ignore: <reason>          on the string's first line or the line above it ({/* ... */} in markup)
 //   // i18n-ignore-file: <reason>     anywhere in a file, for the whole file
 
 import fs from 'node:fs';
@@ -33,7 +33,7 @@ const TEXT_PROPERTY_PATTERN =
   /(^|[a-z])(label|title|text|placeholder|alt|help|heading|description|message|tooltip|reason|eyebrow|caption|hint|summary)$/i;
 const NON_TEXT_ATTRIBUTE_PATTERN = /^(data-|className$|id$|key$|href$|src$|to$|type$|role$|style$|name$|htmlFor$|value$)/;
 const FILE_IGNORE_PATTERN = /\/\/\s*i18n-ignore-file:\s*(\S.*)$/m;
-const LINE_IGNORE_PATTERN = /\/\/\s*i18n-ignore:\s*(\S.*)$/;
+const LINE_IGNORE_PATTERN = /(?:\/\/|\/\*)\s*i18n-ignore:\s*(\S.*?)\s*(?:\*\/.*)?$/;
 // Calls whose string arguments are never shown to a person: logs, and tests against text that arrives from elsewhere.
 const NON_UI_CALL_PATTERN =
   /(^|\.)(log|debug|info|warn|error|trace|includes|startsWith|endsWith|indexOf|match|test|replace|replaceAll|split|querySelector|querySelectorAll|getElementById|addEventListener|removeEventListener|getItem|setItem|removeItem|createElement|setAttribute|getAttribute)$|^(console\.|require$|import$|RegExp$|jest\.)/;
@@ -83,7 +83,7 @@ export function pluralKey(one, other) {
   return `${one} | ${other}`;
 }
 
-// Returns { hardCoded: [{ line, kind, text }], ignored: [{ line, reason, text }], messages: Set, fileIgnore }.
+// Returns { hardCoded: [{ line, kind, text, start, end }], ignored: [{ line, reason, text }], messages: Set, fileIgnore }.
 export function scanSource(sourceText, fileName, ts = loadTypeScript(DEFAULT_ROOT_DIR)) {
   const result = { hardCoded: [], ignored: [], messages: new Set(), fileIgnore: null };
   const fileIgnore = sourceText.match(FILE_IGNORE_PATTERN);
@@ -98,7 +98,7 @@ export function scanSource(sourceText, fileName, ts = loadTypeScript(DEFAULT_ROO
     const ignore = (lines[line] || '').match(LINE_IGNORE_PATTERN) || (lines[line - 1] || '').match(LINE_IGNORE_PATTERN);
     if (result.fileIgnore) return;
     if (ignore) result.ignored.push({ line: line + 1, reason: ignore[1].trim(), text: shown });
-    else result.hardCoded.push({ line: line + 1, kind: kindName, text: shown });
+    else result.hardCoded.push({ line: line + 1, kind: kindName, text: shown, start: node.getStart(source), end: node.end });
   };
 
   const calleeName = (call) => call.expression.getText(source);

@@ -223,6 +223,7 @@ import {
 } from '../../utilities/session/sessionNames';
 import { getUsableSessionWorkerUrl } from '../../utilities/session/sessionWorkerAvailability';
 import { subscribeWorkerSessionToken } from '../../domains/worker/workerGroupPorts';
+import { tr } from '../../utilities/i18n/translate';
 
 const accountLog = createLogger('account');
 const CompareAddressSection = React.lazy(() => import('./CompareAddresses'));
@@ -1509,7 +1510,9 @@ class UserPage extends Component<any, any> {
       // focus the input when it shows (best-effort via microtask)
       setTimeout(() => {
         try {
-          const el = document.querySelector('input[aria-label="Private label"]') as HTMLInputElement | null;
+          const el = document.querySelector(
+            'input[aria-describedby="ce-private-label-note"]',
+          ) as HTMLInputElement | null;
           if (el) {
             el.focus();
             el.select();
@@ -2327,6 +2330,7 @@ class UserPage extends Component<any, any> {
             combinedQuestions[questionIDLower] || {
               id: normalizedResponse.questionID || 'unknown_question_id',
               type: normalizedResponse.type || 'unknown',
+              // i18n-ignore: fallback text sent to the AI with the answers
               prompt: normalizedResponse.prompt || 'Unknown Question',
             },
           );
@@ -2381,6 +2385,7 @@ class UserPage extends Component<any, any> {
         const fallbackQuestionCount = detailedQuestionArray.length;
         const surveyQuestionCount = Array.isArray(surveyData?.questionIDs) ? surveyData.questionIDs.length : 0;
         userSurveyResponses.push({
+          // i18n-ignore: fallback text sent to the AI with the answers
           title: surveyData.title || 'Untitled Survey',
           questionsCount: surveyQuestionCount > 0 ? surveyQuestionCount : fallbackQuestionCount,
           id: surveyIdLower,
@@ -2404,6 +2409,7 @@ class UserPage extends Component<any, any> {
             };
           });
           userCreatedSurveys.push({
+            // i18n-ignore: fallback text sent to the AI with the answers
             title: surveyData.title || 'Untitled Survey',
             questionsCount: questionIDs.length,
             id: surveyIdLower,
@@ -2462,6 +2468,7 @@ class UserPage extends Component<any, any> {
             if (!visibility.visible) return;
           }
           userCreatedQuestions.push({
+            // i18n-ignore: fallback text sent to the AI with the answers
             prompt: qData.prompt || 'Unknown Prompt',
             type: qData.type || 'unknown',
             ...(qData.type === 'quadratic' ? { options: qData.options, voiceCredits: qData.voiceCredits } : {}),
@@ -2521,6 +2528,7 @@ class UserPage extends Component<any, any> {
           combinedQuestions[qid] || {
             id: qid,
             type: userResponseObject?.type || 'unknown',
+            // i18n-ignore: fallback text sent to the AI with the answers
             prompt: userResponseObject?.prompt || 'Unknown Prompt',
           },
         );
@@ -2573,6 +2581,7 @@ class UserPage extends Component<any, any> {
         const responseRecency = extractUserPageResponseRecency(userResponseObject, responseMeta);
 
         userQuestionResponsesInfo.push({
+          // i18n-ignore: fallback text sent to the AI with the answers
           prompt: qData.prompt || 'Unknown Prompt',
           type: qData.type || 'unknown',
           ...(qData.type === 'quadratic' ? { options: qData.options, voiceCredits: qData.voiceCredits } : {}),
@@ -2908,10 +2917,10 @@ class UserPage extends Component<any, any> {
   copyToClipboard = async (): Promise<void> => {
     if (!(await copyText(this.props.viewAddress))) {
       // The full address is not on screen, so there is nothing to select instead.
-      notify.error("Copying isn't allowed here, so the address could not be copied.");
+      notify.error(tr("Copying isn't allowed here, so the address could not be copied."));
       return;
     }
-    notify.success('Copied to clipboard');
+    notify.success(tr('Copied to clipboard'));
     if (this._isMounted) {
       this.setState(buildUserPageCopiedStatePatch({ copied: true }), () => {
         setTimeout(() => {
@@ -2955,7 +2964,7 @@ class UserPage extends Component<any, any> {
       // focus the input when it shows (best-effort via microtask)
       setTimeout(() => {
         try {
-          const el = document.querySelector('input[aria-label="Set username"]') as HTMLInputElement | null;
+          const el = document.querySelector('input[aria-describedby="ce-username-note"]') as HTMLInputElement | null;
           if (el) {
             el.focus();
             el.select();
@@ -2998,7 +3007,7 @@ class UserPage extends Component<any, any> {
         accountLog.error('Error saving username to localStorage:', error);
         if (this._isMounted) {
           this.setState({
-            ...buildUserPageUsernameErrorStatePatch({ usernameError: 'Failed to save username locally.' }),
+            ...buildUserPageUsernameErrorStatePatch({ usernameError: tr('Failed to save username locally.') }),
             isEditingUsername: true,
           });
         }
@@ -3010,7 +3019,7 @@ class UserPage extends Component<any, any> {
     } else {
       if (this._isMounted) {
         this.setState(
-          buildUserPageUsernameErrorStatePatch({ usernameError: 'Can only set username for your own account.' }),
+          buildUserPageUsernameErrorStatePatch({ usernameError: tr('Can only set username for your own account.') }),
         );
       }
     }
@@ -3036,7 +3045,7 @@ class UserPage extends Component<any, any> {
         if (!this._isMounted) return;
         this.setState({
           ...buildUserPageUsernameErrorStatePatch({
-            usernameError: error instanceof Error && error.message ? error.message : "The name couldn't be saved.",
+            usernameError: error instanceof Error && error.message ? error.message : tr("The name couldn't be saved."),
           }),
           isEditingUsername: true,
         });
@@ -3747,7 +3756,11 @@ class UserPage extends Component<any, any> {
           addressDisplay={addressDisplay}
           accountMenuRows={this.props.accountMenuRows}
           privateLabelTag={
-            !isOwner && nicknameToUse ? (theirSessionName ? `your label: ${nicknameToUse}` : 'your label') : ''
+            !isOwner && nicknameToUse
+              ? theirSessionName
+                ? tr('your label: {label}', { label: nicknameToUse })
+                : tr('your label')
+              : ''
           }
           usernameSavedTo={this.state.sessionNamesSource?.enabled ? 'session' : 'device'}
           analyzeButtonDisplayState={analyzeButtonDisplayState}

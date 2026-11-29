@@ -6,6 +6,7 @@ import CETooltip from '../Shared/CETooltip';
 import UserPageDeepScanProgressPanel from './UserPageDeepScanProgressPanel';
 import type { UserPageDeepScanProgressRow } from './userPageDeepScanHelpers';
 import styles from './UserPage.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type UserPageDeepScanStatusIndicatorProps = {
   onSpinnerEvent?: (event: React.MouseEvent<HTMLElement | SVGSVGElement>) => unknown;
@@ -22,7 +23,7 @@ const renderDeepScanTooltipContent = (
   if (Array.isArray(progressRows) && progressRows.length > 0) {
     return (
       <UserPageDeepScanProgressPanel
-        headerText="Deep scan in progress"
+        headerText={tr('Deep scan in progress')}
         progressRows={progressRows}
         showScannedText={true}
         styles={styles}

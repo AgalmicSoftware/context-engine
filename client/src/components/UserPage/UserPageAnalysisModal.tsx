@@ -10,6 +10,8 @@ import styles from './UserPage.module.scss';
 import type { UserPageAnalysisCardPicture } from './UserPageAnalysisCard';
 import UserPageAnalysisViews, { type UserPageAnalysisCardPublish } from './UserPageAnalysisViews';
 import { formatUserPageAnalysisWait, type UserAnalysisGeneration } from './userPageAnalysisStateHelpers';
+import { tr } from '../../utilities/i18n/translate';
+import { trRich } from '../../utilities/i18n/translateRich';
 
 type UserPageAnalysisCacheStatusState = {
   analysisCacheAge?: React.ReactNode;
@@ -59,7 +61,7 @@ type UserPageAnalysisModalProps = {
 // the same two places hold its summary and details, so this is drawn only when the analysis itself is not.
 const AnalysisFirstRead = ({ headline, lines }: { headline: React.ReactNode; lines: React.ReactNode }) => (
   <div className={styles.analysisFirstRead} data-testid="analysis-first-read" role="status">
-    <p className={styles.analysisFirstReadLabel}>First read</p>
+    <p className={styles.analysisFirstReadLabel}>{tr('First read')}</p>
     <p className={styles.analysisFirstReadHeadline}>{headline}</p>
     {typeof lines === 'string' && lines ? (
       <ul>
@@ -116,7 +118,7 @@ const UserPageAnalysisModal = ({
             type="button"
             className={styles.analysisCloseButton}
             data-ce-control-appearance="frameless"
-            aria-label="Close"
+            aria-label={tr('Close')}
             onClick={onToggle}
           >
             <span aria-hidden="true">×</span>
@@ -124,22 +126,22 @@ const UserPageAnalysisModal = ({
         }
       >
         <div className={styles.modalTitleRow}>
-          Analyze user
+          {tr('Analyze user')}
           <button
             type="button"
             className={styles.refreshIconButton}
             data-ce-control-appearance="frameless"
             onClick={onRefreshAnalysis}
-            title="Refresh analysis"
+            title={tr('Refresh analysis')}
             disabled={analyzing}
-            aria-label="Refresh analysis"
+            aria-label={tr('Refresh analysis')}
           >
             <FontAwesomeIcon icon={faSync} spin={analyzing} id={styles.refreshAnalysisIcon} />
           </button>
         </div>
         {analysisCacheStatusState.shouldRenderAnalysisCacheStatus && (
           <div className={styles.analysisCacheStatus}>
-            Cached analysis from {analysisCacheStatusState.analysisCacheAge}
+            {trRich('Cached analysis from {age}', { age: analysisCacheStatusState.analysisCacheAge })}
           </div>
         )}
       </ModalHeader>
@@ -149,8 +151,11 @@ const UserPageAnalysisModal = ({
             <div className={styles.analyzingContainer}>
               <FontAwesomeIcon icon={faSpinner} spin />
               <span>
-                {firstRead ? 'Writing the full analysis… ' : 'Generating insights… '}
-                {formatUserPageAnalysisWait(analysisElapsedMs)}
+                {firstRead
+                  ? tr('Writing the full analysis… {elapsed}', {
+                      elapsed: formatUserPageAnalysisWait(analysisElapsedMs),
+                    })
+                  : tr('Generating insights… {elapsed}', { elapsed: formatUserPageAnalysisWait(analysisElapsedMs) })}
               </span>
             </div>
             {firstRead}
@@ -161,18 +166,19 @@ const UserPageAnalysisModal = ({
             {firstRead}
             <div className={styles.analysisErrorNotice} role="alert">
               <p className={styles.placeholderNote}>
-                {firstRead ? 'The full analysis did not arrive. ' : ''}
-                {analysisError}
+                {firstRead
+                  ? trRich('The full analysis did not arrive. {error}', { error: analysisError })
+                  : analysisError}
               </p>
               {analysisErrorAction !== 'add-ai-key' ? (
                 <button type="button" className={styles.analysisSettingsLink} onClick={onRefreshAnalysis}>
-                  Try again
+                  {tr('Try again')}
                 </button>
               ) : null}
               {(analysisErrorAction === 'add-ai-key' || analysisErrorAction === 'open-ai-settings') &&
               onOpenAiSettings ? (
                 <button type="button" className={styles.analysisSettingsLink} onClick={onOpenAiSettings}>
-                  {analysisErrorAction === 'add-ai-key' ? 'Add AI key' : 'Open AI settings'}
+                  {analysisErrorAction === 'add-ai-key' ? tr('Add AI key') : tr('Open AI settings')}
                 </button>
               ) : null}
             </div>

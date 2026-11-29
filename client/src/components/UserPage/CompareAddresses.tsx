@@ -73,6 +73,8 @@ import {
   resolveCompareSubjects,
   type CompareSubjectCompatibility,
 } from './compareSubjectAdapters';
+import { tr } from '../../utilities/i18n/translate';
+import { trRich } from '../../utilities/i18n/translateRich';
 
 const accountLog = createLogger('account');
 
@@ -189,12 +191,12 @@ interface CompareAddressProps {
   scanSpecificUserProfile?: (address: string) => Promise<unknown> | unknown;
 }
 
-const AI_REPLY_UNREADABLE = 'The AI reply could not be read.';
+const AI_REPLY_UNREADABLE = tr('The AI reply could not be read.');
 
 /** Why the AI summary is missing, in the words the profile analysis uses for the same failures. */
 export const describeCompareAiFailure = (error: unknown): string => {
   const { message } = buildUserPageAnalysisErrorPresentation(error);
-  return /worker url is not configured/i.test(message) ? 'This page has no AI service for this session.' : message;
+  return /worker url is not configured/i.test(message) ? tr('This page has no AI service for this session.') : message;
 };
 
 const EMPTY_SUBJECT_COMPATIBILITY: CompareSubjectCompatibility = {
@@ -471,7 +473,7 @@ const CompareAddress = ({
       setLoading(false);
       setBulletsLoading(false);
       setCompassLoading(false);
-      setComparisonError('Enter at least two valid subjects (wallet, Worker, or simulated).');
+      setComparisonError(tr('Enter at least two valid subjects (wallet, Worker, or simulated).'));
       return;
     }
 
@@ -507,7 +509,7 @@ const CompareAddress = ({
       } catch (error) {
         if (isStale()) return;
         pendingComparisonRef.current = null;
-        setComparisonError(error instanceof Error ? error.message : 'Could not load session data. Please retry.');
+        setComparisonError(error instanceof Error ? error.message : tr('Could not load session data. Please retry.'));
         setLoading(false);
         setBulletsLoading(false);
         setCompassLoading(false);
@@ -545,7 +547,7 @@ const CompareAddress = ({
     if (users.length < 2) {
       if (!isStale()) {
         setComparisonError(
-          resolution.errors.map((error) => error.message).join(' ') || 'Fewer than two subjects resolved.',
+          resolution.errors.map((error) => error.message).join(' ') || tr('Fewer than two subjects resolved.'),
         );
         setBulletsLoading(false);
         setCompassLoading(false);
@@ -702,7 +704,7 @@ const CompareAddress = ({
     if (isSelf) {
       const short = getShortenedAddress(walletId, false);
       const blockieUrl = generateBlockieDataUrl(walletId.toLowerCase(), 8, 4);
-      const title = `You (${short})`;
+      const title = tr('You ({address})', { address: String(short) });
       return (
         <div className={styles.youPill} title={title} aria-label={title}>
           <span style={resolveCompareAddressPillContentStyle()}>
@@ -714,16 +716,14 @@ const CompareAddress = ({
               style={resolveCompareAddressBlockieStyle()}
               aria-hidden="true"
             />
-            <span>
-              You <span className={styles.pillAddress}>({short})</span>
-            </span>
+            <span>{trRich('You {address}', { address: <span className={styles.pillAddress}>({short})</span> })}</span>
           </span>
           <button
             type="button"
             className={styles.youPillClear}
             onClick={() => clearAddressAt(index)}
             data-compare-clear={index}
-            aria-label="Clear this subject"
+            aria-label={tr('Clear this subject')}
           >
             ×
           </button>
@@ -740,7 +740,11 @@ const CompareAddress = ({
 
     if (walletId) {
       const shortened = String(getShortenedAddress(walletId, false) || '').replace('...', '…');
-      const title = nickname ? `${nickname} (${shortened})${privateLabel ? ', your private label' : ''}` : shortened;
+      const title = !nickname
+        ? shortened
+        : privateLabel
+          ? tr('{name} ({address}), your private label', { name: nickname, address: shortened })
+          : `${nickname} (${shortened})`;
       const blockieUrl = generateBlockieDataUrl(walletId.toLowerCase(), 8, 4);
       return (
         <div className={styles.youPill} title={title} aria-label={title}>
@@ -755,7 +759,7 @@ const CompareAddress = ({
             />
             <span>
               {nickname || shortened} {nickname && <span className={styles.pillAddress}>({shortened})</span>}
-              {privateLabel && <span className={styles.visuallyHidden}>, your private label</span>}
+              {privateLabel && <span className={styles.visuallyHidden}>{tr(', your private label')}</span>}
             </span>
           </span>
           <button
@@ -763,7 +767,7 @@ const CompareAddress = ({
             className={styles.youPillClear}
             onClick={() => clearAddressAt(index)}
             data-compare-clear={index}
-            aria-label="Clear this subject"
+            aria-label={tr('Clear this subject')}
           >
             ×
           </button>
@@ -799,10 +803,10 @@ const CompareAddress = ({
   return (
     <div className={styles.compareSection} ref={sectionRef}>
       <details className={presentationStyles.participantControls} open={!showComparison || !!comparisonError}>
-        <summary>Change participants</summary>
+        <summary>{tr('Change participants')}</summary>
         {bookmarks.length > 0 && (
           <div className={styles.bookmarkedUsersSection}>
-            <div style={resolveCompareBookmarksHeaderStyle()}>Bookmarked Users:</div>
+            <div style={resolveCompareBookmarksHeaderStyle()}>{tr('Bookmarked Users:')}</div>
             <div style={resolveCompareBookmarksListStyle()}>
               {bookmarks.map((b) => {
                 const short = getShortenedAddress(b.address, false);
@@ -824,7 +828,10 @@ const CompareAddress = ({
                       if (b.address) onBookmarkClick(b.address);
                     }}
                     title={title}
-                    aria-label={`Insert ${labelForTitle} (${short})`}
+                    aria-label={tr('Insert {name} ({address})', {
+                      name: String(labelForTitle),
+                      address: String(short),
+                    })}
                     style={resolveCompareAddressPillContentStyle()}
                   >
                     <img
@@ -860,16 +867,19 @@ const CompareAddress = ({
           {loading ? (
             <>
               <FontAwesomeIcon icon={faSpinner} spin />
+              {/* i18n-ignore: spacing only */}
               &nbsp;
               <ElapsedLoadingLabel
                 key={compareRunIdRef.current}
                 label={
-                  pendingComparisonRef.current ? resolveCompareRunLabel(sessionCachesReady) : 'Comparing subjects...'
+                  pendingComparisonRef.current
+                    ? resolveCompareRunLabel(sessionCachesReady)
+                    : tr('Comparing subjects...')
                 }
               />
             </>
           ) : (
-            'Compare Views & Activity'
+            tr('Compare Views & Activity')
           )}
         </button>
       </details>
@@ -883,7 +893,7 @@ const CompareAddress = ({
           {comparisonError}
           {!loading && currentUsers.length === 0 && (
             <button type="button" className={styles.addAddressBtn} onClick={performComparison} disabled={loading}>
-              Retry loading session data
+              {tr('Retry loading session data')}
             </button>
           )}
         </div>

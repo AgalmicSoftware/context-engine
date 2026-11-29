@@ -5,6 +5,8 @@ import { Input } from 'reactstrap';
 import { adminArweavePort } from '../../domains/storage/adminArweavePorts.js';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import styles from '../Admin/AdminPage.module.scss';
+import { tr } from '../../utilities/i18n/translate';
+import { trRich } from '../../utilities/i18n/translateRich';
 
 type SponsorHandoffResultProps = {
   shareKey: string;
@@ -51,14 +53,14 @@ export const SponsorHandoffResult = ({ shareKey, shareTxId, shareUrl, onCopy }: 
           value={shareUrl}
           readOnly
           className={styles.heroCardInput}
-          aria-label="Sponsored share URL"
+          aria-label={tr('Sponsored share URL')}
           data-testid={E2E_TESTIDS.SPONSOR_SHARE_URL}
         />
         <div className={styles.heroCardInputActions}>
           <CopyButton
-            onClick={() => onCopy(shareUrl, 'Copied sponsored URL')}
-            title="Copy sponsored URL"
-            ariaLabel="Copy sponsored URL"
+            onClick={() => onCopy(shareUrl, tr('Copied sponsored URL'))}
+            title={tr('Copy sponsored URL')}
+            ariaLabel={tr('Copy sponsored URL')}
           />
         </div>
       </div>
@@ -70,28 +72,31 @@ export const SponsorHandoffResult = ({ shareKey, shareTxId, shareUrl, onCopy }: 
           readOnly
           autoComplete="off"
           className={styles.heroCardInput}
-          aria-label="Sponsored decryption key"
+          aria-label={tr('Sponsored decryption key')}
           data-testid={E2E_TESTIDS.SPONSOR_SHARE_KEY}
         />
         <div className={styles.heroCardInputActions}>
           <CopyButton
             onClick={async () => {
-              if (!(await onCopy(shareKey, 'Copied sponsored decryption key'))) setShownKey(shareKey);
+              if (!(await onCopy(shareKey, tr('Copied sponsored decryption key')))) setShownKey(shareKey);
             }}
-            title="Copy sponsored decryption key"
-            ariaLabel="Copy sponsored decryption key"
+            title={tr('Copy sponsored decryption key')}
+            ariaLabel={tr('Copy sponsored decryption key')}
           />
         </div>
       </div>
       <div className={styles.panelHint}>
-        Send this key through a separate channel. The recipient enters it after opening the sponsored URL.
+        {tr('Send this key through a separate channel. The recipient enters it after opening the sponsored URL.')}
       </div>
       {shareTxId ? (
         <div className={styles.statusNote} data-testid={E2E_TESTIDS.SPONSOR_TX_ID}>
-          Arweave tx:{' '}
-          <a href={shareTxUrl} target="_blank" rel="noreferrer">
-            {shareTxId}
-          </a>
+          {trRich('Arweave tx: {txLink}', {
+            txLink: (
+              <a href={shareTxUrl} target="_blank" rel="noreferrer">
+                {shareTxId}
+              </a>
+            ),
+          })}
         </div>
       ) : null}
     </>

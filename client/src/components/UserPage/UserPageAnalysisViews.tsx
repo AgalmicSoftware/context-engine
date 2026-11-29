@@ -14,6 +14,7 @@ import UserPageAnalysisCard, { type UserPageAnalysisCardPicture } from './UserPa
 import UserPageAnalysisCardSkeleton from './UserPageAnalysisCardSkeleton';
 import type { UserAnalysisGeneration } from './userPageAnalysisStateHelpers';
 import ElapsedLoadingLabel from '../Shared/ElapsedLoadingLabel';
+import { tr } from '../../utilities/i18n/translate';
 
 // On my own page: whether my card is shown on it, while a change is being saved, and why one failed.
 export type UserPageAnalysisCardPublish = { shown: boolean; saving: boolean; note: string };
@@ -38,21 +39,21 @@ export type UserPageAnalysisViewsProps = {
 
 type View = 'breakdown' | 'card';
 const VIEW_LABELS: ReadonlyArray<[View, string]> = [
-  ['breakdown', 'Breakdown'],
-  ['card', 'Card'],
+  ['breakdown', tr('Breakdown')],
+  ['card', tr('Card')],
 ];
 
 const BREAKDOWN_LINES: ReadonlyArray<[keyof UserAnalysisBreakdown, string]> = [
-  ['holds', 'Holds most strongly'],
-  ['openTo', 'Open to'],
-  ['unsure', 'Least sure about'],
+  ['holds', tr('Holds most strongly')],
+  ['openTo', tr('Open to')],
+  ['unsure', tr('Least sure about')],
 ];
 
 // The historical figure and why, written as the analysis writes it, in a panel of the Breakdown.
 const HistoricalAlignment = ({ figure, reasoning }: { figure: React.ReactNode; reasoning: React.ReactNode }) =>
   figure || reasoning ? (
     <div className={viewStyles.panel}>
-      <h5 className={viewStyles.label}>Historical Alignment</h5>
+      <h5 className={viewStyles.label}>{tr('Historical Alignment')}</h5>
       {figure ? <p className={viewStyles.figure}>{figure}</p> : null}
       {reasoning ? <p>{reasoning}</p> : null}
     </div>
@@ -87,7 +88,7 @@ const UserPageAnalysisViews = ({
   return (
     <>
       {views.length > 1 ? (
-        <div className={viewStyles.switch} role="group" aria-label="How to show the analysis">
+        <div className={viewStyles.switch} role="group" aria-label={tr('How to show the analysis')}>
           {views.map(([id, label]) => (
             <button
               key={id}
@@ -122,7 +123,7 @@ const UserPageAnalysisViews = ({
           <div className={viewStyles.pair}>
             {analysisBreakdown?.ownWords ? (
               <figure className={viewStyles.panel}>
-                <figcaption className={viewStyles.label}>Own words</figcaption>
+                <figcaption className={viewStyles.label}>{tr('Own words')}</figcaption>
                 <blockquote className={viewStyles.quote}>“{analysisBreakdown.ownWords}”</blockquote>
               </figure>
             ) : null}
@@ -142,7 +143,7 @@ const UserPageAnalysisViews = ({
           />
           {analysisCardSavedAt ? (
             <p className={styles.placeholderNote}>
-              Their saved card, from {formatSavedAnalysisCardDate(analysisCardSavedAt)}
+              {tr('Their saved card, from {date}', { date: formatSavedAnalysisCardDate(analysisCardSavedAt) })}
             </p>
           ) : null}
           {analysisCardPublish && onAnalysisCardShownChange ? (
@@ -154,20 +155,21 @@ const UserPageAnalysisViews = ({
                   disabled={analysisCardPublish.saving}
                   onChange={(event) => onAnalysisCardShownChange(event.target.checked)}
                 />{' '}
-                Show this card on my page
+                {tr('Show this card on my page')}
               </label>{' '}
               <button
                 type="button"
                 id="analysisCardPublishHelp"
                 className={cardStyles.publishHelp}
                 data-ce-control-appearance="frameless"
-                aria-label="About showing this card on your page"
+                aria-label={tr('About showing this card on your page')}
               >
                 <FontAwesomeIcon icon={faQuestionCircle} />
               </button>
               <UncontrolledTooltip target="analysisCardPublishHelp" trigger="hover focus" autohide={false}>
-                Anyone signed in to this session who may use its AI and read your answers sees this card on your page,
-                with up to three of those answers. Untick to remove it.
+                {tr(
+                  'Anyone signed in to this session who may use its AI and read your answers sees this card on your page, with up to three of those answers. Untick to remove it.',
+                )}
               </UncontrolledTooltip>
               {analysisCardPublish.note ? (
                 <p className={styles.placeholderNote} role="status">
@@ -180,15 +182,16 @@ const UserPageAnalysisViews = ({
       ) : view === 'card' ? (
         <>
           <p className={cardStyles.skeletonStatus} role="status">
-            <ElapsedLoadingLabel label="Making the card…" since={analysisCardStartedAt} />
+            <ElapsedLoadingLabel label={tr('Making the card…')} since={analysisCardStartedAt} />
           </p>
           <UserPageAnalysisCardSkeleton />
         </>
       ) : null}
 
       <p className={viewStyles.model}>
-        {analysisGeneration?.source === 'requested' ? 'Requested AI model: ' : 'AI model: '}
-        {analysisGeneration?.model || 'not recorded'}
+        {analysisGeneration?.source === 'requested'
+          ? tr('Requested AI model: {model}', { model: analysisGeneration.model || tr('not recorded') })
+          : tr('AI model: {model}', { model: analysisGeneration?.model || tr('not recorded') })}
         {analysisGeneration?.provider ? ` (${analysisGeneration.provider})` : ''}
       </p>
     </>

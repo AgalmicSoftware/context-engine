@@ -1,6 +1,7 @@
 import React from 'react';
 
 import styles from './UserPage.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type UserPageSimulatedActionsProps = {
   isSimulated?: boolean;
@@ -15,7 +16,7 @@ const UserPageSimulatedActions = ({
 
   return (
     <div className={styles.simulatedUserActions}>
-      <button onClick={onViewResponses}>View Simulated Responses</button>
+      <button onClick={onViewResponses}>{tr('View Simulated Responses')}</button>
     </div>
   );
 };

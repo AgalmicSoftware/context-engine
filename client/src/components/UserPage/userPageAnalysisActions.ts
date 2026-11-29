@@ -37,6 +37,7 @@ import {
   buildUserPageAnalysisErrorPresentation,
 } from './userPageHelpers';
 import { buildUserPageAnalysisFirstReadStatePatch } from './userPageAnalysisStateHelpers';
+import { tr } from '../../utilities/i18n/translate';
 
 const accountLog = createLogger('account');
 type CacheContext = Awaited<ReturnType<UserPage['_buildAnalysisCacheContext']>>;
@@ -166,9 +167,9 @@ const publishCard = async (
     const message = getUserPageErrorMessage(error, '');
     accountLog.warn('[UserPage] saved analysis card not changed:', message);
     let note = published
-      ? 'The card could not be saved to your page. Try again.'
-      : 'The card could not be taken off your page. Try again.';
-    if (message === 'invalid_card') note = 'This card cannot be saved to your page.';
+      ? tr('The card could not be saved to your page. Try again.')
+      : tr('The card could not be taken off your page. Try again.');
+    if (message === 'invalid_card') note = tr('This card cannot be saved to your page.');
     // The session now keeps answers to their author and its admins, which this page had not heard: no card is
     // saved there, so there is nothing to tick or to try again.
     if (message === 'analysis_card_answers_private') {
@@ -491,13 +492,13 @@ export async function analyzeUser(this: UserPage, forceRefresh = false): Promise
     // The Analyze button counts what the page lists, which may all be from other sessions: nothing is asked of
     // the AI about a person with nothing in this one.
     if (![sbts, questions, surveys, questionsCreated, surveysCreated].some((list) => list.length > 0)) {
-      throw new Error('There is nothing from this session to analyze for this account.');
+      throw new Error(tr('There is nothing from this session to analyze for this account.'));
     }
 
     const analysisSession = await this.resolveAnalysisSessionContext();
     if (!isCurrent()) return;
     if (!analysisSession?.sessionConfig) {
-      throw new Error('No valid AI session configuration available for this profile context.');
+      throw new Error(tr('No valid AI session configuration available for this profile context.'));
     }
     let cacheContext = await this._buildAnalysisCacheContext({
       userData,

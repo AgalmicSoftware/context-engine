@@ -21,6 +21,7 @@ import {
   buildSimUserVoteIndicatorClassName,
   resolveSimUserStanceMarkerStyle,
 } from './simUserPageHelpers';
+import { tr } from '../../utilities/i18n/translate';
 
 type SimUserPageProps = {
   simUsername?: string;
@@ -173,32 +174,32 @@ const computeStance = (username: string) => {
 
   const dimensions = [
     {
-      label: 'Safety vs Speed',
+      label: tr('Safety vs Speed'),
       positive: ['0x20', '0x21', '0x22', '0x23'],
       negative: ['0x10', '0x11', '0x12', '0x13'],
-      leftLabel: 'Cautious',
-      rightLabel: 'Accelerate',
+      leftLabel: tr('Cautious'),
+      rightLabel: tr('Accelerate'),
     },
     {
-      label: 'Control vs Openness',
+      label: tr('Control vs Openness'),
       positive: ['0x32'],
       negative: ['0x31', '0x33'],
-      leftLabel: 'Tight control',
-      rightLabel: 'Open access',
+      leftLabel: tr('Tight control'),
+      rightLabel: tr('Open access'),
     },
     {
-      label: 'Regulation vs Freedom',
+      label: tr('Regulation vs Freedom'),
       positive: ['0x32', '0x33'],
       negative: ['0x30', '0x31'],
-      leftLabel: 'Regulate',
-      rightLabel: 'Self-govern',
+      leftLabel: tr('Regulate'),
+      rightLabel: tr('Self-govern'),
     },
     {
-      label: 'Protection vs Automation',
+      label: tr('Protection vs Automation'),
       positive: ['0x20', '0x22'],
       negative: ['0x41'],
-      leftLabel: 'Protect workers',
-      rightLabel: 'Embrace automation',
+      leftLabel: tr('Protect workers'),
+      rightLabel: tr('Embrace automation'),
     },
   ];
 
@@ -247,7 +248,7 @@ class SimUserPage extends Component<SimUserPageProps, SimUserPageState> {
     question: {
       ...(Array.isArray(question.options) ? { options: question.options } : {}),
       ...(question.voiceCredits !== undefined ? { voiceCredits: question.voiceCredits } : {}),
-      prompt: String(question?.question || '').trim() || 'Untitled question',
+      prompt: String(question?.question || '').trim() || tr('Untitled question'),
       type:
         String(question?.questionType || 'freeform')
           .trim()
@@ -295,7 +296,7 @@ class SimUserPage extends Component<SimUserPageProps, SimUserPageState> {
     const { minimized } = this.props;
 
     if (!userInfo) {
-      return <div className={styles.loadingState}>Loading...</div>;
+      return <div className={styles.loadingState}>{tr('Loading...')}</div>;
     }
 
     const resolvedAvatar = getHistoricalFigureAvatarOrBlockie(userInfo.username, {
@@ -340,10 +341,10 @@ class SimUserPage extends Component<SimUserPageProps, SimUserPageState> {
                 <div className={styles.heroMeta}>
                   {userInfo.era && <span className={styles.eraBadge}>{userInfo.era}</span>}
                   <span className={styles.simulatedBadge} id="simulatedUserTooltip">
-                    <FontAwesomeIcon icon={faExclamationTriangle} /> Simulated
+                    <FontAwesomeIcon icon={faExclamationTriangle} /> {tr('Simulated')}
                   </span>
                   <UncontrolledTooltip placement="right" target="simulatedUserTooltip">
-                    AI-generated historical perspective — not a real user account.
+                    {tr('AI-generated historical perspective — not a real user account.')}
                   </UncontrolledTooltip>
                 </div>
                 <h1 className={styles.heroName}>{userInfo.name}</h1>
@@ -356,7 +357,7 @@ class SimUserPage extends Component<SimUserPageProps, SimUserPageState> {
             <div className={styles.quoteSection}>
               <FontAwesomeIcon icon={faQuoteLeft} className={styles.quoteIcon} />
               <blockquote className={styles.featuredQuote}>{userInfo.featuredQuote}</blockquote>
-              <cite className={styles.quoteAttribution}>— {userInfo.name}, on AI policy</cite>
+              <cite className={styles.quoteAttribution}>{tr('— {name}, on AI policy', { name: userInfo.name })}</cite>
             </div>
           )}
         </div>
@@ -366,7 +367,7 @@ class SimUserPage extends Component<SimUserPageProps, SimUserPageState> {
             {/* === STANCE SUMMARY === */}
             {stance.length > 0 && (
               <div className={styles.stanceSection}>
-                <span className={styles.sectionEyebrow}>Ideological Profile</span>
+                <span className={styles.sectionEyebrow}>{tr('Ideological Profile')}</span>
                 <div className={styles.stanceGrid}>
                   {stance.map((dim, i) => (
                     <div key={i} className={styles.stanceRow}>
@@ -393,11 +394,12 @@ class SimUserPage extends Component<SimUserPageProps, SimUserPageState> {
                 {/* Atlas Positions */}
                 {atlasPositions.length > 0 && (
                   <div className={styles.atlasSection}>
-                    <span className={styles.sectionEyebrow}>Atlas Positions</span>
-                    <h2>Where They Stand</h2>
+                    <span className={styles.sectionEyebrow}>{tr('Atlas Positions')}</span>
+                    <h2>{tr('Where They Stand')}</h2>
                     <p className={styles.sectionDescription}>
-                      Strongest convictions across AI policy topics. Positive = agrees with the topic&apos;s framing,
-                      negative = challenges it.
+                      {tr(
+                        "Strongest convictions across AI policy topics. Positive = agrees with the topic's framing, negative = challenges it.",
+                      )}
                     </p>
                     <div className={styles.positionList}>
                       {atlasPositions.map((pos) => {
@@ -407,15 +409,15 @@ class SimUserPage extends Component<SimUserPageProps, SimUserPageState> {
                         });
                         const voteDisplay = pos.vote > 0 ? `+${pos.vote}` : pos.vote;
                         const voteMeaning =
-                          pos.vote > 0 ? 'Agrees with the topic framing' : 'Challenges the topic framing';
+                          pos.vote > 0 ? tr('Agrees with the topic framing') : tr('Challenges the topic framing');
 
                         return (
                           <a
                             key={pos.nodeId}
                             href={atlasHref}
                             className={styles.positionItem}
-                            title={`Open ${pos.nodeName} in the atlas`}
-                            aria-label={`Open ${pos.nodeName} in the atlas`}
+                            title={tr('Open {topic} in the atlas', { topic: pos.nodeName })}
+                            aria-label={tr('Open {topic} in the atlas', { topic: pos.nodeName })}
                           >
                             <span
                               className={buildSimUserVoteIndicatorClassName({
@@ -439,7 +441,7 @@ class SimUserPage extends Component<SimUserPageProps, SimUserPageState> {
 
                 {/* Survey Responses */}
                 <div className={styles.surveySection}>
-                  <h2 className={styles.screenReaderOnly}>Question Responses</h2>
+                  <h2 className={styles.screenReaderOnly}>{tr('Question Responses')}</h2>
                   <div className={styles.questionDeck}>
                     {userInfo.questions.map((question, index) => this.renderQuestionResponse(question, index))}
                   </div>
@@ -451,10 +453,10 @@ class SimUserPage extends Component<SimUserPageProps, SimUserPageState> {
                 {/* Related Figures */}
                 {(allies.length > 0 || opponents.length > 0) && (
                   <div className={styles.relatedSection}>
-                    <span className={styles.sectionEyebrow}>Related Figures</span>
+                    <span className={styles.sectionEyebrow}>{tr('Related Figures')}</span>
                     {allies.length > 0 && (
                       <div className={styles.relatedGroup}>
-                        <h3 className={styles.relatedLabel}>Most Agreement</h3>
+                        <h3 className={styles.relatedLabel}>{tr('Most Agreement')}</h3>
                         {allies.map((a) => {
                           const allyInfo = historicalFiguresData.find((f) => f.username === a.username);
                           return (
@@ -472,7 +474,7 @@ class SimUserPage extends Component<SimUserPageProps, SimUserPageState> {
                     )}
                     {opponents.length > 0 && (
                       <div className={styles.relatedGroup}>
-                        <h3 className={styles.relatedLabel}>Most Disagreement</h3>
+                        <h3 className={styles.relatedLabel}>{tr('Most Disagreement')}</h3>
                         {opponents.map((o) => {
                           const oppInfo = historicalFiguresData.find((f) => f.username === o.username);
                           return (
@@ -493,18 +495,18 @@ class SimUserPage extends Component<SimUserPageProps, SimUserPageState> {
                 )}
 
                 <div className={styles.adviceSection}>
-                  <h2 className={styles.screenReaderOnly}>Summarized Advice</h2>
+                  <h2 className={styles.screenReaderOnly}>{tr('Summarized Advice')}</h2>
                   <div className={styles.adviceDeck}>
                     <div className={styles.adviceItem}>
-                      <div className={styles.adviceLabel}>Biggest Hope</div>
+                      <div className={styles.adviceLabel}>{tr('Biggest Hope')}</div>
                       <p className={styles.highlightedText}>{userInfo.biggestHope}</p>
                     </div>
                     <div className={styles.adviceItem}>
-                      <div className={styles.adviceLabel}>Biggest Fear</div>
+                      <div className={styles.adviceLabel}>{tr('Biggest Fear')}</div>
                       <p className={styles.highlightedText}>{userInfo.biggestFear}</p>
                     </div>
                     <div className={styles.adviceItem}>
-                      <div className={styles.adviceLabel}>Highlighted Advice</div>
+                      <div className={styles.adviceLabel}>{tr('Highlighted Advice')}</div>
                       <p className={styles.highlightedText}>{userInfo.highlightedAdvice}</p>
                     </div>
                   </div>
@@ -521,15 +523,15 @@ class SimUserPage extends Component<SimUserPageProps, SimUserPageState> {
           className={styles.modalContent}
         >
           <ModalHeader toggle={this.closeFullProfileModal} className={styles.modalHeader}>
-            Full User Profile
+            {tr('Full User Profile')}
           </ModalHeader>
           <ModalBody className={styles.modalBody}>
             <div className={styles.modalSummary}>
-              <h3>User Summary</h3>
+              <h3>{tr('User Summary')}</h3>
               <p className={styles.modalText}>{userInfo.highlightedAdvice}</p>
             </div>
             <div className={styles.modalQuestions}>
-              <h3>Question Responses</h3>
+              <h3>{tr('Question Responses')}</h3>
               <div className={styles.modalQuestionDeck}>
                 {userInfo.questions.map((question, index) =>
                   this.renderQuestionResponse(question, index, 'fullscreen'),

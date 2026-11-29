@@ -1,20 +1,28 @@
 import { toStr } from '../../utilities/shared/primitives.js';
 import { t } from '../../utilities/ui/terminology.js';
 import { buildPublicRoute } from '../../utilities/ui/publicUrl.js';
+import { tr } from '../../utilities/i18n/translate';
 
 export const CONTRACT_NAME_MAPPING = Object.freeze({
-  surveys: 'Questions and Surveys',
-  sbtFactory: `${t('sbt')} Factory`,
-  sessionRegistry: 'Session Registry',
-  customSBT: `Custom ${t('sbt')} (Template)`,
+  surveys: tr('Questions and Surveys'),
+  sbtFactory: tr('{group} Factory', { group: t('sbt') }),
+  sessionRegistry: tr('Session Registry'),
+  customSBT: tr('Custom {group} (Template)', { group: t('sbt') }),
 });
 
 export const CONTRACT_EXPLAINERS = Object.freeze({
-  surveys: 'Keeps track of questions / surveys (+ responses) storage hashes on Arweave.',
-  sbtFactory: `Allows anyone to easily create ${t('sbtFull')}s (Non-transferrable NFTs) to signify event participation, ${t('sbtLower')} membership, or public belief / association.`,
-  sessionRegistry:
+  surveys: tr('Keeps track of questions / surveys (+ responses) storage hashes on Arweave.'),
+  sbtFactory: tr(
+    'Allows anyone to easily create {groupFull}s (Non-transferrable NFTs) to signify event participation, {groupLower} membership, or public belief / association.',
+    { groupFull: t('sbtFull'), groupLower: t('sbtLower') },
+  ),
+  sessionRegistry: tr(
     'On-chain registry mapping session slugs to their contract addresses and configuration. One per chain.',
-  customSBT: `${t('sbtFull')} contract template deployed by ${t('sbt')} Factory for each ${t('sbtLower')}. Non-transferable ERC-721.`,
+  ),
+  customSBT: tr(
+    '{groupFull} contract template deployed by {group} Factory for each {groupLower}. Non-transferable ERC-721.',
+    { groupFull: t('sbtFull'), group: t('sbt'), groupLower: t('sbtLower') },
+  ),
 });
 
 export const CONTRACT_SOURCE_FILES = Object.freeze({
@@ -39,7 +47,8 @@ export const getContractDisplayName = (contractKey = ''): string =>
   (CONTRACT_NAME_MAPPING as Record<string, string>)[contractKey] || contractKey;
 
 export const getContractExplainer = (contractKey = ''): string =>
-  (CONTRACT_EXPLAINERS as Record<string, string>)[contractKey] || `Core contract for ${contractKey}.`;
+  (CONTRACT_EXPLAINERS as Record<string, string>)[contractKey] ||
+  tr('Core contract for {contractKey}.', { contractKey });
 
 export const getContractSourceFileName = (contractKey = ''): string =>
   (CONTRACT_SOURCE_FILES as Record<string, string>)[contractKey] || '';

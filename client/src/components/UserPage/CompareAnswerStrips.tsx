@@ -4,12 +4,14 @@ import {
   binaryAnswerLabel,
   groupAnswersByQuestion,
   normalizeQuestionType,
+  stanceText,
   unwrapAnswer,
   type BinaryStance,
   type ComparisonUser,
 } from './compareAnswers';
 import { ParticipantDot, joinNames, participantName } from './CompareParticipantDot';
 import styles from './CompareResult.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 export type AnswerStrip = {
   id: string;
@@ -37,9 +39,12 @@ export const buildAnswerStrips = (users: ComparisonUser[]): AnswerStrip[] => {
     if (stances.length < 2) return [];
     const split = new Set(stances.map(({ stance }) => stance)).size > 1;
     // Everyone unsure is not agreement on the statement; and where only some answered, the tag says how many.
-    const shared = stances[0].stance === 'Unsure' ? 'all unsure' : 'agree';
-    const some = stances.length < users.length ? `, ${stances.length} of ${users.length} answered` : '';
-    return [{ id, prompt: question.prompt || 'Question', stances, split, tag: `${split ? 'split' : shared}${some}` }];
+    const state = split ? tr('split') : stances[0].stance === 'Unsure' ? tr('all unsure') : tr('agree');
+    const tag =
+      stances.length < users.length
+        ? tr('{state}, {count} of {total} answered', { state, count: stances.length, total: users.length })
+        : state;
+    return [{ id, prompt: question.prompt || tr('Question'), stances, split, tag }];
   });
   // Splits first; the sort is stable, so each group keeps the questions' own order.
   return strips.sort((a, b) => Number(b.split) - Number(a.split));
@@ -53,12 +58,11 @@ export default function CompareAnswerStrips({ users, labels, viewerCompared = fa
   const strips = useMemo(() => buildAnswerStrips(users), [users]);
   const [showAll, setShowAll] = useState(false);
   if (!strips.length) return null;
-  const who = viewerCompared ? 'you' : 'they';
   const nameOf = (index: number) => participantName(labels, index);
   return (
     <section className={styles.block} aria-labelledby={headingId}>
       <h3 id={headingId}>
-        Where {who} agree, where {who} split
+        {viewerCompared ? tr('Where you agree, where you split') : tr('Where they agree, where they split')}
       </h3>
       <ul className={styles.strips}>
         {(showAll ? strips : strips.slice(0, SHOWN_AT_FIRST)).map((strip) => (
@@ -70,7 +74,7 @@ export default function CompareAnswerStrips({ users, labels, viewerCompared = fa
             <div className={styles.stops} aria-hidden="true">
               {BINARY_STANCES.map((stance) => (
                 <div key={stance} className={styles.stop}>
-                  <span className={styles.stopName}>{stance}</span>
+                  <span className={styles.stopName}>{stanceText(stance)}</span>
                   <span className={styles.stopDots}>
                     {strip.stances
                       .filter((entry) => entry.stance === stance)
@@ -86,7 +90,7 @@ export default function CompareAnswerStrips({ users, labels, viewerCompared = fa
                 const people = strip.stances
                   .filter((entry) => entry.stance === stance)
                   .map(({ index }) => nameOf(index));
-                return people.length ? [`${stance}: ${joinNames(people)}.`] : [];
+                return people.length ? [`${stanceText(stance)}: ${joinNames(people)}.`] : [];
               }).join(' ')}
             </p>
           </li>
@@ -94,7 +98,7 @@ export default function CompareAnswerStrips({ users, labels, viewerCompared = fa
       </ul>
       {strips.length > SHOWN_AT_FIRST && (
         <button type="button" className={styles.showAll} aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
-          {showAll ? 'Show fewer' : `Show all ${strips.length}`}
+          {showAll ? tr('Show fewer') : tr('Show all {count}', { count: strips.length })}
         </button>
       )}
     </section>

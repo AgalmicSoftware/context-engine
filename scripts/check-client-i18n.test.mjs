@@ -65,12 +65,16 @@ test('ignore marks need a reason and cover a line or a file', () => {
   `);
   assert.deepEqual(lineMarked.ignored, [{ line: 3, reason: 'prompt for the model', text: 'Summarise the answers below' }]);
   assert.equal(lineMarked.hardCoded.length, 1);
+  assert.equal(lineMarked.hardCoded[0].line, 4);
 
   const fileMarked = scan(`// i18n-ignore-file: demo data\nconst a = 'Shown to a person';`);
   assert.equal(fileMarked.fileIgnore, 'demo data');
   assert.deepEqual(fileMarked.hardCoded, []);
 
   assert.equal(scan(`// i18n-ignore:\nconst a = 'Shown to a person';`).hardCoded.length, 1);
+
+  const inMarkup = scan(`const a = (\n<p>\n{/* i18n-ignore: company name */}\n<b>Agalmic Software</b>\n</p>);`);
+  assert.deepEqual(inMarkup.ignored, [{ line: 4, reason: 'company name', text: 'Agalmic Software' }]);
 });
 
 test('directories group by feature folder', () => {

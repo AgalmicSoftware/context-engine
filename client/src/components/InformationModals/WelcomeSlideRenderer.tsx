@@ -5,6 +5,7 @@ import {
   type WelcomeSlideMediaButtonVariant,
 } from '../MainContent/welcomeSlides.js';
 import styles from './Modals.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type WelcomeSlideRendererProps = {
   slideIndex?: number;
@@ -70,7 +71,7 @@ const WelcomeSlideRenderer = ({ slideIndex = 0, onSlideClick = null, className =
       >
         <img
           src={currentSlide.image}
-          alt={currentSlide.imageAlt || currentSlide.overlayTitle || currentSlide.title || 'Welcome slide'}
+          alt={currentSlide.imageAlt || currentSlide.overlayTitle || currentSlide.title || tr('Welcome slide')}
           className={imageClassName}
           data-testid="ce-welcome-slide-image"
           data-slide-layout={slideLayout}

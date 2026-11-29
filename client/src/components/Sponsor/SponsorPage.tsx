@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, FormGroup, Input, Label } from 'reactstrap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faClipboard, faLock, faLockOpen, faPen } from '@fortawesome/free-solid-svg-icons';
@@ -19,6 +19,8 @@ import { notify } from '../../utilities/ui/notify.js';
 import { copyText } from '../../utilities/ui/copyText';
 import { buildPublicRepoBlobUrl } from '../../variables/publicRepoMetadata.js';
 import { SponsorHandoffResult } from './SponsorHandoffResult';
+import { tr } from '../../utilities/i18n/translate';
+import { trRich } from '../../utilities/i18n/translateRich';
 
 const SPONSORED_DEPLOY_RELEASE_GUIDE_URL = buildPublicRepoBlobUrl(
   'docs/session-cors-worker.md#sponsored-deploy-release',
@@ -26,8 +28,22 @@ const SPONSORED_DEPLOY_RELEASE_GUIDE_URL = buildPublicRepoBlobUrl(
 // The Worker refuses a deploy grant it could not honor: redeeming one deploys
 // the release recorded on it, and it has none.
 const SPONSORED_RELEASE_MISSING_REASON = 'sponsored_release_missing';
-const SPONSORED_RELEASE_MISSING_MESSAGE =
-  'No grant was issued: your session Worker has no recorded release for deploy grants to install. Set WORKER_BUNDLE_URL and WORKER_BUNDLE_MANIFEST_URL on it, then create the URL again.';
+const SPONSORED_RELEASE_MISSING_MESSAGE = tr(
+  'No grant was issued: your session Worker has no recorded release for deploy grants to install. Set WORKER_BUNDLE_URL and WORKER_BUNDLE_MANIFEST_URL on it, then create the URL again.',
+);
+const releaseGuideLink = (text: ReactNode) => (
+  <a href={SPONSORED_DEPLOY_RELEASE_GUIDE_URL} target="_blank" rel="noreferrer">
+    {text}
+  </a>
+);
+// A refused copy selects the field; the notice names it, by the label its caller passes.
+const COPY_REFUSED_MESSAGES: Record<string, string> = {
+  [tr('Copied worker URL')]: tr("Copying isn't allowed here, so the worker URL is selected. Copy it yourself."),
+  [tr('Copied sponsored URL')]: tr("Copying isn't allowed here, so the sponsored URL is selected. Copy it yourself."),
+  [tr('Copied sponsored decryption key')]: tr(
+    "Copying isn't allowed here, so the sponsored decryption key is selected. Copy it yourself.",
+  ),
+};
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -131,7 +147,7 @@ type SponsoredFieldGroup = {
 const isRecord = (value: unknown): value is UnknownRecord =>
   !!value && typeof value === 'object' && !Array.isArray(value);
 
-const getErrorMessage = (error: unknown, fallback = 'Unknown error') => {
+const getErrorMessage = (error: unknown, fallback = tr('Unknown error')) => {
   if (error instanceof Error && error.message) return error.message;
   if (isRecord(error) && error.message) return String(error.message);
   return String(error || fallback);
@@ -199,15 +215,15 @@ const normalizeExpiryToIso = (raw: unknown) => {
   const now = Date.now();
   if (raw instanceof Date) {
     const ts = raw.getTime();
-    if (!Number.isFinite(ts)) throw new Error('Expiry must be a valid date/time.');
-    if (ts < now) throw new Error('Expiry must be in the future.');
+    if (!Number.isFinite(ts)) throw new Error(tr('Expiry must be a valid date/time.'));
+    if (ts < now) throw new Error(tr('Expiry must be in the future.'));
     return new Date(ts).toISOString();
   }
   const trimmed = toStr(raw).trim();
   if (!trimmed) return '';
   const ts = Date.parse(trimmed);
-  if (!Number.isFinite(ts)) throw new Error('Expiry must be a valid date/time.');
-  if (ts < now) throw new Error('Expiry must be in the future.');
+  if (!Number.isFinite(ts)) throw new Error(tr('Expiry must be a valid date/time.'));
+  if (ts < now) throw new Error(tr('Expiry must be in the future.'));
   return new Date(ts).toISOString();
 };
 const normalizeRestoredExpiryDate = (raw: unknown) => {
@@ -293,9 +309,16 @@ const getCurrentOrigin = () =>
   typeof window !== 'undefined' && window.location ? toStr(window.location.origin).trim() : '';
 const buildSponsorGrantCorsMessage = (workerBase: unknown, detail: unknown = '') => {
   const origin = getCurrentOrigin() || '<current-origin>';
-  const worker = toStr(workerBase).trim() || 'sponsoring worker';
-  const suffix = detail ? ` (${detail})` : '';
-  return `Sponsored grant request could not reach ${worker}${suffix}. This is usually CORS or worker availability; ensure ${origin} is in that worker session's allowOrigins and retry.`;
+  const worker = toStr(workerBase).trim() || tr('sponsoring worker');
+  return detail
+    ? tr(
+        "Sponsored grant request could not reach {worker} ({detail}). This is usually CORS or worker availability; ensure {origin} is in that worker session's allowOrigins and retry.",
+        { worker, detail: String(detail), origin },
+      )
+    : tr(
+        "Sponsored grant request could not reach {worker}. This is usually CORS or worker availability; ensure {origin} is in that worker session's allowOrigins and retry.",
+        { worker, origin },
+      );
 };
 const normalizeSponsorGrantErrorMessage = ({
   error,
@@ -316,7 +339,7 @@ const normalizeSponsorGrantErrorMessage = ({
     (Number(responseStatus || 0) === 403 && detailLower.includes('origin')) ||
     detailLower.includes('origin not allowed')
   ) {
-    return buildSponsorGrantCorsMessage(workerBase, detail || 'Origin not allowed');
+    return buildSponsorGrantCorsMessage(workerBase, detail || tr('Origin not allowed'));
   }
   if (lowered.includes('origin not allowed')) {
     return buildSponsorGrantCorsMessage(workerBase, raw);
@@ -326,61 +349,71 @@ const normalizeSponsorGrantErrorMessage = ({
   }
   if (raw) return raw;
   if (Number(responseStatus || 0) > 0) {
-    return `Failed to issue sponsored bootstrap grants (${responseStatus}).`;
+    return tr('Failed to issue sponsored bootstrap grants ({status}).', { status: responseStatus });
   }
-  return 'Failed to issue sponsored bootstrap grants.';
+  return tr('Failed to issue sponsored bootstrap grants.');
 };
 
 const SPONSORED_FIELD_GROUPS: readonly SponsoredFieldGroup[] = Object.freeze([
   {
     key: 'ai',
-    label: 'AI',
+    label: tr('AI'),
     fields: [
-      { key: 'openaiKey', label: 'OpenAI key', type: 'password', placeholder: 'sk-...' },
-      { key: 'anthropicKey', label: 'Anthropic key', type: 'password', placeholder: 'sk-ant-...' },
-      { key: 'openrouterKey', label: 'OpenRouter key', type: 'password', placeholder: 'sk-or-...' },
+      { key: 'openaiKey', label: tr('OpenAI key'), type: 'password', placeholder: 'sk-...' },
+      { key: 'anthropicKey', label: tr('Anthropic key'), type: 'password', placeholder: 'sk-ant-...' },
+      { key: 'openrouterKey', label: tr('OpenRouter key'), type: 'password', placeholder: 'sk-or-...' },
     ],
   },
   {
     key: 'arweave',
+    // i18n-ignore: brand name
     label: 'Arweave',
     fields: [
-      { key: 'arweaveJwk', label: 'Arweave JWK', type: 'textarea', rows: 5, placeholder: '{ "kty": "RSA", ... }' },
+      // i18n-ignore: JSON sample placeholder
+      { key: 'arweaveJwk', label: tr('Arweave JWK'), type: 'textarea', rows: 5, placeholder: '{ "kty": "RSA", ... }' },
     ],
   },
   {
     key: 'faucet',
-    label: 'Faucet',
-    fields: [{ key: 'faucetPrivateKey', label: 'Faucet private key', type: 'password', placeholder: '0x...' }],
+    label: tr('Faucet'),
+    fields: [{ key: 'faucetPrivateKey', label: tr('Faucet private key'), type: 'password', placeholder: '0x...' }],
   },
   {
     key: 'rpc',
-    label: 'RPC',
+    label: tr('RPC'),
     fields: [
       // Intentionally omit customRpcKey until sponsored bundles support PATH auth.
-      { key: 'customRpcUrl', label: 'Custom RPC URL', type: 'text', placeholder: 'https://...' },
+      { key: 'customRpcUrl', label: tr('Custom RPC URL'), type: 'text', placeholder: 'https://...' },
     ],
   },
   {
     key: 'lit',
+    // i18n-ignore: brand name
     label: 'Lit',
-    notice:
+    notice: tr(
       'Account API keys are authority for bundle-owned Lit accounts. Usage API keys are scoped runtime secrets. Group, PKP, and Lit Action identifiers are operational config.',
+    ),
     fields: [
-      { key: 'litApiBase', label: 'Lit API base', type: 'text', placeholder: 'https://api.chipotle.litprotocol.com' },
-      { key: 'litGroupId', label: 'Lit group ID', type: 'text', placeholder: 'group_...' },
-      { key: 'litPkpId', label: 'Lit PKP ID', type: 'text', placeholder: 'pkp_...' },
-      { key: 'litActionCid', label: 'Lit Action CID', type: 'text', placeholder: 'bafy...' },
-      { key: 'litAccountApiKey', label: 'Lit account API key', type: 'password', placeholder: 'lit-account-...' },
-      { key: 'litUsageApiKey', label: 'Lit usage API key', type: 'password', placeholder: 'lit-usage-...' },
+      {
+        key: 'litApiBase',
+        label: tr('Lit API base'),
+        type: 'text',
+        placeholder: 'https://api.chipotle.litprotocol.com',
+      },
+      { key: 'litGroupId', label: tr('Lit group ID'), type: 'text', placeholder: 'group_...' },
+      { key: 'litPkpId', label: tr('Lit PKP ID'), type: 'text', placeholder: 'pkp_...' },
+      { key: 'litActionCid', label: tr('Lit Action CID'), type: 'text', placeholder: 'bafy...' },
+      { key: 'litAccountApiKey', label: tr('Lit account API key'), type: 'password', placeholder: 'lit-account-...' },
+      { key: 'litUsageApiKey', label: tr('Lit usage API key'), type: 'password', placeholder: 'lit-usage-...' },
     ],
   },
   {
     key: 'deploy',
-    label: 'Deploy (sponsoring session)',
-    notice:
+    label: tr('Deploy (sponsoring session)'),
+    notice: tr(
       'Issue one-time deploy grants through the selected sponsoring session worker instead of writing raw deploy credentials into the bundle.',
-    fields: [{ key: 'cloudflareApiToken', label: 'Cloudflare API token', type: 'password', placeholder: 'cf-...' }],
+    ),
+    fields: [{ key: 'cloudflareApiToken', label: tr('Cloudflare API token'), type: 'password', placeholder: 'cf-...' }],
   },
 ]);
 
@@ -484,7 +517,7 @@ const SponsorPage = ({
       const finalMeta = isRecord(finalResult.__loadMeta) ? finalResult.__loadMeta : null;
       if (typeof finalMeta?.hasOlder === 'boolean') setHasOlderSessions(finalMeta.hasOlder);
       if (loadOlder && (finalResult.__error || finalMeta?.hadLoadErrors)) {
-        throw new Error('Unable to load older sessions. Try again.');
+        throw new Error(tr('Unable to load older sessions. Try again.'));
       }
       return refreshed;
     },
@@ -495,9 +528,9 @@ const SponsorPage = ({
     setSessionsRefreshBusy(true);
     try {
       await loadSessions({ forceOnChain: true, loadOlder: true });
-      setSessionsRefreshStatus('Session list updated.');
+      setSessionsRefreshStatus(tr('Session list updated.'));
     } catch (error) {
-      setSessionsRefreshStatus(getErrorMessage(error, 'Failed to load older sessions.'));
+      setSessionsRefreshStatus(getErrorMessage(error, tr('Failed to load older sessions.')));
     } finally {
       setSessionsRefreshBusy(false);
     }
@@ -505,7 +538,7 @@ const SponsorPage = ({
 
   const handleRefreshSessions = useCallback(async () => {
     setSessionsRefreshBusy(true);
-    setSessionsRefreshStatus('Refreshing sessions…');
+    setSessionsRefreshStatus(tr('Refreshing sessions…'));
     try {
       requestedFetchKeyRef.current = '';
       await loadSessions({ forceOnChain: true });
@@ -526,9 +559,9 @@ const SponsorPage = ({
           setSelectedSlug(normalizeSlug(isRecord(config) ? config.slug : ''));
         }
       }
-      setSessionsRefreshStatus('Session list updated.');
+      setSessionsRefreshStatus(tr('Session list updated.'));
     } catch (error) {
-      setSessionsRefreshStatus(getErrorMessage(error, 'Failed to refresh sessions.'));
+      setSessionsRefreshStatus(getErrorMessage(error, tr('Failed to refresh sessions.')));
     } finally {
       setSessionsRefreshBusy(false);
     }
@@ -604,7 +637,13 @@ const SponsorPage = ({
       if (!requestedChainId) {
         const label = requestedSessionIdHex ? 'sessionId' : 'slug';
         const chainLabel = requestedChainId || 'default';
-        setSessionLookupStatus(`Session not found for ${label} on chain ${chainLabel}: ${requestedSessionRaw}`);
+        setSessionLookupStatus(
+          tr('Session not found for {label} on chain {chain}: {session}', {
+            label,
+            chain: chainLabel,
+            session: requestedSessionRaw,
+          }),
+        );
         return;
       }
       return;
@@ -632,7 +671,7 @@ const SponsorPage = ({
     requestedFetchKeyRef.current = lookupKey;
     let cancelled = false;
     const run = async () => {
-      setSessionLookupStatus(`Fetching session from chain ${requestedChainId}…`);
+      setSessionLookupStatus(tr('Fetching session from chain {chain}…', { chain: requestedChainId }));
       try {
         const config = await sessionRegistryReadsPort.fetchSessionFromRegistry({
           chainId: requestedChainId,
@@ -644,7 +683,12 @@ const SponsorPage = ({
           bootstrapRpc: true,
         });
         if (!config) {
-          throw new Error(`Session not found on chain ${requestedChainId}: ${requestedSessionRaw}`);
+          throw new Error(
+            tr('Session not found on chain {chain}: {session}', {
+              chain: requestedChainId,
+              session: requestedSessionRaw,
+            }),
+          );
         }
         sessionRegistryReadsPort.upsertSessionRegistryCache({ config });
         const refreshed = normalizeSessionEntries(sessionRegistryReadsPort.getAllSessionEntries());
@@ -656,7 +700,10 @@ const SponsorPage = ({
         if (!cancelled) {
           const message = getErrorMessage(
             error,
-            `Session not found on chain ${requestedChainId}: ${requestedSessionRaw}`,
+            tr('Session not found on chain {chain}: {session}', {
+              chain: requestedChainId,
+              session: requestedSessionRaw,
+            }),
           );
           setSessionLookupStatus(message);
           notify.error(message);
@@ -803,18 +850,19 @@ const SponsorPage = ({
     async ({ workerUrl: overrideWorkerUrl }: WorkerUrlOverride = {}) => {
       if (!account) {
         if (toggleLoginModal) toggleLoginModal(true);
-        throw new Error('Connect a wallet to sign admin requests.');
+        throw new Error(tr('Connect a wallet to sign admin requests.'));
       }
       const slug = normalizeSlug(selectedSlug);
       const baseUrl = adminWorkerPorts.workerUrl.normalizeWorkerUrl(
         overrideWorkerUrl || workerUrl || selectedConfigWorkerUrl,
       );
-      if (!baseUrl) throw new Error('Worker URL is missing.');
+      if (!baseUrl) throw new Error(tr('Worker URL is missing.'));
       const chainId =
         Number(selectedConfig?.__registry?.chainId || selectedConfig?.networkChainId || network?.id || 1) || 1;
       return adminWorkerPorts.adminAuth.buildSignedBootstrapAdminAuth({
         slug,
         workerUrl: baseUrl,
+        // i18n-ignore: signed admin statement sent to the Worker
         statement: 'Admin request: bootstrap arweave upload',
         context: {
           account,
@@ -839,13 +887,13 @@ const SponsorPage = ({
     async ({ workerUrl: overrideWorkerUrl, body }: GrantIssueAuthArgs = {}) => {
       if (!account) {
         if (toggleLoginModal) toggleLoginModal(true);
-        throw new Error('Connect a wallet to sign admin requests.');
+        throw new Error(tr('Connect a wallet to sign admin requests.'));
       }
       const slug = normalizeSlug(selectedSlug);
       const baseUrl = adminWorkerPorts.workerUrl.normalizeWorkerUrl(
         overrideWorkerUrl || workerUrl || selectedConfigWorkerUrl,
       );
-      if (!baseUrl) throw new Error('Worker URL is missing.');
+      if (!baseUrl) throw new Error(tr('Worker URL is missing.'));
       const chainId =
         Number(selectedConfig?.__registry?.chainId || selectedConfig?.networkChainId || network?.id || 1) || 1;
       return adminWorkerPorts.adminAuth.buildSignedAdminActionAuth({
@@ -888,15 +936,15 @@ const SponsorPage = ({
     setShareKey('');
     setShareTxId('');
     try {
-      if (!selectedConfig) throw new Error('Select a session.');
+      if (!selectedConfig) throw new Error(tr('Select a session.'));
       if (missingSupportedAdminConfig) {
-        throw new Error('Sponsored uploads currently require a session with a direct adminAddress.');
+        throw new Error(tr('Sponsored uploads currently require a session with a direct adminAddress.'));
       }
-      if (!canAdmin) throw new Error('Connect the admin wallet for the selected session.');
+      if (!canAdmin) throw new Error(tr('Connect the admin wallet for the selected session.'));
       const label = toStr(bundleForm.label).trim();
-      if (!label) throw new Error('Label is required.');
+      if (!label) throw new Error(tr('Label is required.'));
       const resolvedWorkerUrl = adminWorkerPorts.workerUrl.normalizeWorkerUrl(workerUrl || selectedConfigWorkerUrl);
-      if (!resolvedWorkerUrl) throw new Error('Worker URL is missing.');
+      if (!resolvedWorkerUrl) throw new Error(tr('Worker URL is missing.'));
       const normalizedExpiry = normalizeExpiryToIso(expiresAt);
       const cloudflareApiToken = toStr(bundleForm.cloudflareApiToken).trim();
 
@@ -922,7 +970,7 @@ const SponsorPage = ({
       let faucetGrantToken = '';
       let resolvedGrantWorkerUrl = resolvedWorkerUrl;
       if (grantRequest.deploy || grantRequest.faucet) {
-        setCreateStatusIfCurrent('Issuing sponsored bootstrap grants…');
+        setCreateStatusIfCurrent(tr('Issuing sponsored bootstrap grants…'));
         const grantRequestBody: UnknownRecord = {
           sessionSlug: selectedSlug,
           grantRequest,
@@ -959,7 +1007,9 @@ const SponsorPage = ({
           }
           throw new Error(
             normalizeSponsorGrantErrorMessage({
-              error: grantData?.error || `Failed to issue sponsored bootstrap grants (${grantResponse.status}).`,
+              error:
+                grantData?.error ||
+                tr('Failed to issue sponsored bootstrap grants ({status}).', { status: grantResponse.status }),
               workerBase: resolvedWorkerUrl,
               responseStatus: grantResponse.status,
               responseError: grantData?.error || '',
@@ -972,10 +1022,10 @@ const SponsorPage = ({
           grantData?.bootstrapWorkerUrl || resolvedWorkerUrl,
         );
         if (grantRequest.deploy && !deployGrantToken) {
-          throw new Error('Sponsored deploy grant issuance did not return a deploy token.');
+          throw new Error(tr('Sponsored deploy grant issuance did not return a deploy token.'));
         }
         if (grantRequest.faucet && !faucetGrantToken) {
-          throw new Error('Sponsored faucet grant issuance did not return a faucet token.');
+          throw new Error(tr('Sponsored faucet grant issuance did not return a faucet token.'));
         }
       }
 
@@ -1001,11 +1051,11 @@ const SponsorPage = ({
         },
       });
       if (!sponsoredBundlePort.hasSponsoredBundleFields(sponsoredBundlePayload)) {
-        throw new Error('Add at least one sponsored credential before creating a URL.');
+        throw new Error(tr('Add at least one sponsored credential before creating a URL.'));
       }
 
       const secret = sponsoredBundlePort.generateSponsoredBundleSecret();
-      setCreateStatusIfCurrent('Uploading sponsored bundle…');
+      setCreateStatusIfCurrent(tr('Uploading sponsored bundle…'));
 
       const adminAuth = await buildBootstrapUploadAuth({ workerUrl: resolvedWorkerUrl });
       if (!isCurrentCreateRequest()) return;
@@ -1031,10 +1081,10 @@ const SponsorPage = ({
       setShareUrl(result.url);
       setShareKey(secret);
       setShareTxId(result.txId);
-      setCreateStatus('Sponsored URL ready.');
+      setCreateStatus(tr('Sponsored URL ready.'));
     } catch (error) {
       if (isCurrentCreateRequest()) {
-        setCreateStatus(getErrorMessage(error, 'Failed to create sponsored URL.'));
+        setCreateStatus(getErrorMessage(error, tr('Failed to create sponsored URL.')));
       }
     } finally {
       if (isCurrentCreateRequest()) setCreateBusy(false);
@@ -1068,14 +1118,12 @@ const SponsorPage = ({
       .map((testId) => document.querySelector<HTMLInputElement>(`[data-testid="${testId}"]`))
       .find((input) => toStr(input?.value).trim() === text);
     if (!field) {
-      notify.error("Copying isn't allowed here.");
+      notify.error(tr("Copying isn't allowed here."));
       return false;
     }
     field.focus();
     field.select();
-    notify.error(
-      `Copying isn't allowed here, so the ${successLabel.replace(/^Copied /, '')} is selected. Copy it yourself.`,
-    );
+    notify.error(COPY_REFUSED_MESSAGES[successLabel] || tr("Copying isn't allowed here."));
     return false;
   }, []);
 
@@ -1086,17 +1134,17 @@ const SponsorPage = ({
           <div className={styles.heroTopRow}>
             <div className={styles.heroTitleBlock}>
               <div className={styles.heroTitleRow}>
-                <h1>Sponsor Session URL</h1>
+                <h1>{tr('Sponsor Session URL')}</h1>
               </div>
-              <div className={styles.subtitle}>Create a one-click setup link for future session creation.</div>
+              <div className={styles.subtitle}>{tr('Create a one-click setup link for future session creation.')}</div>
             </div>
             {account ? (
               <div className={`${styles.connectionBadge} ${styles.connectionBadgeActive}`}>
-                Connected · {shortAddress(account)}
+                {tr('Connected · {address}', { address: shortAddress(account) })}
               </div>
             ) : (
               <div className={`${styles.connectionBadge} ${styles.connectionBadgeIdle}`}>
-                Connect an admin wallet to sign uploads
+                {tr('Connect an admin wallet to sign uploads')}
               </div>
             )}
           </div>
@@ -1104,7 +1152,7 @@ const SponsorPage = ({
             <div className={`${styles.heroStat} ${styles.heroStatReady}`}>
               <div className={styles.heroSessionPrimaryRow}>
                 <div className={styles.heroCardHeaderWithTooltip}>
-                  <span className={styles.heroSessionDetailLabel}>Session</span>
+                  <span className={styles.heroSessionDetailLabel}>{tr('Session')}</span>
                 </div>
                 <div className={styles.heroSessionPrimaryBody}>
                   {sessionsForChain.length ? (
@@ -1120,17 +1168,17 @@ const SponsorPage = ({
                     >
                       {!selectedSlug && requestedSessionRaw ? (
                         <option value="" disabled>
-                          Requested: {requestedSessionRaw}
+                          {tr('Requested: {session}', { session: requestedSessionRaw })}
                         </option>
                       ) : null}
                       {sessionsForChain.map(([slug, cfg]) => (
                         <option key={slug || 'general'} value={slug}>
-                          {toStr(cfg?.sessionName || slug || 'General session').trim() || 'Untitled session'}
+                          {toStr(cfg?.sessionName || slug || tr('General session')).trim() || tr('Untitled session')}
                         </option>
                       ))}
                     </Input>
                   ) : (
-                    <div className={styles.heroStatValue}>No sessions found.</div>
+                    <div className={styles.heroStatValue}>{tr('No sessions found.')}</div>
                   )}
                 </div>
                 {hasOlderSessions && (
@@ -1143,7 +1191,7 @@ const SponsorPage = ({
                     disabled={sessionsRefreshBusy}
                     data-testid="ce-sponsor-load-older"
                   >
-                    Load older
+                    {tr('Load older')}
                   </Button>
                 )}
                 <Button
@@ -1154,7 +1202,7 @@ const SponsorPage = ({
                   onClick={handleRefreshSessions}
                   disabled={sessionsRefreshBusy}
                 >
-                  {sessionsRefreshBusy ? 'Refreshing…' : 'Refresh sessions'}
+                  {sessionsRefreshBusy ? tr('Refreshing…') : tr('Refresh sessions')}
                 </Button>
               </div>
             </div>
@@ -1164,20 +1212,24 @@ const SponsorPage = ({
             {sessionsRefreshStatus ? <div className={styles.statusNote}>{sessionsRefreshStatus}</div> : null}
             {!canCreateSponsoredUrl && selectedConfig ? (
               <div className={styles.warningNote}>
-                Select a session with a usable worker-backed config before creating a sponsored link.
+                {tr('Select a session with a usable worker-backed config before creating a sponsored link.')}
               </div>
             ) : null}
             {selectedConfig && missingSupportedAdminConfig ? (
               <div className={styles.warningNote}>
-                Sponsor uploads currently require a session with a direct `adminAddress`.
+                {tr('Sponsor uploads currently require a session with a direct `adminAddress`.')}
               </div>
             ) : null}
             {selectedConfig && !missingSupportedAdminConfig && !canAdmin && account ? (
-              <div className={styles.warningNote}>Connected wallet is not the admin for the selected session.</div>
+              <div className={styles.warningNote}>
+                {tr('Connected wallet is not the admin for the selected session.')}
+              </div>
             ) : null}
             {selectedConfig && deploySponsoringWorkerUrl && selectedSessionSupportsEmbeddedDeploy === false ? (
               <div className={styles.warningNote}>
-                Deploy grants are unavailable until embedded deploy-helper is enabled on the sponsoring session worker.
+                {tr(
+                  'Deploy grants are unavailable until embedded deploy-helper is enabled on the sponsoring session worker.',
+                )}
               </div>
             ) : null}
           </div>
@@ -1188,9 +1240,9 @@ const SponsorPage = ({
         <section className={`${styles.panel} ${styles.secretsPanel}`}>
           <div className={styles.panelHeader}>
             <div className={styles.panelTitleGroup}>
-              <div className={styles.panelTitle}>Sponsored bundle fields</div>
+              <div className={styles.panelTitle}>{tr('Sponsored bundle fields')}</div>
               <div className={styles.panelHint}>
-                Paste credentials directly. This page never reads back worker KV secrets.
+                {tr('Paste credentials directly. This page never reads back worker KV secrets.')}
               </div>
               <Label className={styles.workerToggle}>
                 <Input
@@ -1198,11 +1250,12 @@ const SponsorPage = ({
                   checked={persistBundleDraft}
                   onChange={(e) => setPersistBundleDraft(!!e.target.checked)}
                 />
-                <span>Remember non-secret draft fields</span>
+                <span>{tr('Remember non-secret draft fields')}</span>
               </Label>
               <div className={styles.panelHint}>
-                Stores only non-secret metadata such as label and expiry in localStorage. API keys, private keys,
-                tokens, JWKs, and RPC URLs are never restored.
+                {tr(
+                  'Stores only non-secret metadata such as label and expiry in localStorage. API keys, private keys, tokens, JWKs, and RPC URLs are never restored.',
+                )}
               </div>
             </div>
           </div>
@@ -1218,7 +1271,7 @@ const SponsorPage = ({
                     />
                     <span className={styles.secretOptionText}>
                       <span>{group.label}</span>
-                      <span className={styles.secretOptionMeta}>{hasValue ? 'Ready to bundle' : 'Empty'}</span>
+                      <span className={styles.secretOptionMeta}>{hasValue ? tr('Ready to bundle') : tr('Empty')}</span>
                     </span>
                   </div>
                   <div className={styles.secretOptionBody}>
@@ -1241,19 +1294,15 @@ const SponsorPage = ({
                     {group.key === 'deploy' ? (
                       <>
                         <div className={styles.statusNote}>
-                          Uses sponsoring worker:{' '}
-                          {deploySponsoringWorkerUrl || 'Select a session with a usable worker URL.'}
+                          {tr('Uses sponsoring worker: {worker}', {
+                            worker: deploySponsoringWorkerUrl || tr('Select a session with a usable worker URL.'),
+                          })}
                         </div>
                         <div className={styles.statusNote}>
-                          Grant deploys install the release recorded on your session Worker, but only Worker code from
-                          0.6.8 or later enforces this: an older Worker still deploys whatever code the redeemer sends,
-                          so update it first. On 0.6.8 or later, every deploy grant needs WORKER_BUNDLE_URL and
-                          WORKER_BUNDLE_MANIFEST_URL on that Worker. Agents HTTP uses that same Session Worker release.
-                          See the{' '}
-                          <a href={SPONSORED_DEPLOY_RELEASE_GUIDE_URL} target="_blank" rel="noreferrer">
-                            sponsored deploy release guide
-                          </a>
-                          .
+                          {trRich(
+                            'Grant deploys install the release recorded on your session Worker, but only Worker code from 0.6.8 or later enforces this: an older Worker still deploys whatever code the redeemer sends, so update it first. On 0.6.8 or later, every deploy grant needs WORKER_BUNDLE_URL and WORKER_BUNDLE_MANIFEST_URL on that Worker. Agents HTTP uses that same Session Worker release. See the <link>sponsored deploy release guide</link>.',
+                            { link: releaseGuideLink },
+                          )}
                         </div>
                       </>
                     ) : null}
@@ -1268,24 +1317,25 @@ const SponsorPage = ({
         <section className={`${styles.panel} ${styles.metadataPanel}`}>
           <div className={styles.panelHeader}>
             <div className={styles.panelTitleGroup}>
-              <div className={styles.panelTitle}>Create sponsored handoff</div>
+              <div className={styles.panelTitle}>{tr('Create sponsored handoff')}</div>
               <div className={styles.panelHint}>
-                The URL contains only the opaque bundle ID. Share the decryption key separately; it stays in memory and
-                is never added to the URL or browser storage.
+                {tr(
+                  'The URL contains only the opaque bundle ID. Share the decryption key separately; it stays in memory and is never added to the URL or browser storage.',
+                )}
               </div>
             </div>
           </div>
 
           <FormGroup>
-            <Label>Label</Label>
+            <Label>{tr('Label')}</Label>
             <Input
               value={bundleForm.label}
-              placeholder="Launch week sponsor bundle"
+              placeholder={tr('Launch week sponsor bundle')}
               onChange={(e) => updateBundleField('label', e.target.value)}
             />
           </FormGroup>
           <FormGroup>
-            <Label>Expiry</Label>
+            <Label>{tr('Expiry')}</Label>
             <CEDateTimeInput
               data-testid="ce-sponsor-expiry-input"
               selected={expiresAt}
@@ -1295,13 +1345,14 @@ const SponsorPage = ({
               showTimeSelect
               timeFormat="HH:mm"
               timeIntervals={15}
-              timeCaption="time"
+              timeCaption={tr('time')}
+              // i18n-ignore: date-fns format pattern
               dateFormat="MMMM d, yyyy h:mm aa"
-              placeholderText="No expiry"
+              placeholderText={tr('No expiry')}
               className={`form-control ${styles.sponsorDatePickerInput}`}
             />
             <div className={styles.panelHint}>
-              Optional. If set, the wizard rejects the link after this date and time.
+              {tr('Optional. If set, the wizard rejects the link after this date and time.')}
             </div>
           </FormGroup>
 
@@ -1316,7 +1367,7 @@ const SponsorPage = ({
                 onClick={() => setWorkerUrlEditable((prev) => !prev)}
                 data-testid={E2E_TESTIDS.SPONSOR_WORKER_URL_TOGGLE}
               >
-                {workerUrlEditable ? 'Hide upload worker' : 'Edit upload worker URL'}
+                {workerUrlEditable ? tr('Hide upload worker') : tr('Edit upload worker URL')}
               </Button>
             </div>
           ) : null}
@@ -1343,9 +1394,9 @@ const SponsorPage = ({
                 <button
                   type="button"
                   className={`${styles.heroCardInputActionButton} ${styles.heroCardInputIconButton}`}
-                  onClick={() => handleCopy(workerUrl, 'Copied worker URL')}
-                  title="Copy worker URL"
-                  aria-label="Copy worker URL"
+                  onClick={() => handleCopy(workerUrl, tr('Copied worker URL'))}
+                  title={tr('Copy worker URL')}
+                  aria-label={tr('Copy worker URL')}
                   disabled={!workerUrl}
                 >
                   <FontAwesomeIcon icon={faClipboard} />
@@ -1354,8 +1405,8 @@ const SponsorPage = ({
                   type="button"
                   className={`${styles.heroCardInputActionButton} ${styles.heroCardInputIconButton}`}
                   onClick={() => setWorkerUrlEditable(false)}
-                  title="Lock worker URL"
-                  aria-label="Lock worker URL"
+                  title={tr('Lock worker URL')}
+                  aria-label={tr('Lock worker URL')}
                 >
                   <FontAwesomeIcon icon={faPen} />
                 </button>
@@ -1370,21 +1421,14 @@ const SponsorPage = ({
             disabled={createBusy || !canCreateSponsoredUrl}
             data-testid={E2E_TESTIDS.SPONSOR_CREATE}
           >
-            {createBusy ? 'Creating…' : 'Create sponsored URL'}
+            {createBusy ? tr('Creating…') : tr('Create sponsored URL')}
           </Button>
 
           {createStatus ? (
             <div className={styles.statusNote} data-testid={E2E_TESTIDS.SPONSOR_STATUS}>
               {createStatus}
               {createStatus === SPONSORED_RELEASE_MISSING_MESSAGE ? (
-                <>
-                  {' '}
-                  See the{' '}
-                  <a href={SPONSORED_DEPLOY_RELEASE_GUIDE_URL} target="_blank" rel="noreferrer">
-                    sponsored deploy release guide
-                  </a>
-                  .
-                </>
+                <> {trRich('See the <link>sponsored deploy release guide</link>.', { link: releaseGuideLink })}</>
               ) : null}
             </div>
           ) : null}

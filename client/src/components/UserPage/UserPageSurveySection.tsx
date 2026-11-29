@@ -15,6 +15,8 @@ import {
   shortenUserPageQuestionId,
 } from './userPageHelpers';
 import styles from './UserPage.module.scss';
+import { tr } from '../../utilities/i18n/translate';
+import { trRich } from '../../utilities/i18n/translateRich';
 
 type SingleQuestionResponseProps = React.ComponentProps<typeof SingleQuestionResponse>;
 
@@ -135,12 +137,12 @@ const UserPageSurveySection = ({
             className={styles.switchWordInactive}
             data-ce-control-appearance="frameless"
             onClick={onShowQuestionsTab}
-            aria-label="Show Questions"
+            aria-label={tr('Show Questions')}
           >
-            Questions
+            {tr('Questions')}
           </button>
           <span className={styles.switchDivider}>/</span>
-          <span className={styles.switchWordActive}>Survey Responses</span>
+          <span className={styles.switchWordActive}>{tr('Survey Responses')}</span>
         </span>
         {isSurveyLoadingAny && surveyResponsesLoadingIndicator}
       </h2>
@@ -170,13 +172,15 @@ const UserPageSurveySection = ({
                   style={surveyResponsePreviewDisplayState.style}
                 >
                   <div className={styles.surveyTitle}>{survey.title}</div>
-                  <div className={styles.surveyInfo}>Questions: {survey.questionsCount}</div>
+                  <div className={styles.surveyInfo}>
+                    {trRich('Questions: {count}', { count: survey.questionsCount })}
+                  </div>
                   {responderAddress && (
                     <button
                       type="button"
                       className={styles.surveyExpandIcon}
-                      title="Open full survey page"
-                      aria-label="Open full survey page"
+                      title={tr('Open full survey page')}
+                      aria-label={tr('Open full survey page')}
                       onClick={(event: React.MouseEvent<HTMLElement>) => onOpenSurveyResponse(survey, event)}
                     >
                       <FontAwesomeIcon icon={faExpand} />
@@ -196,7 +200,7 @@ const UserPageSurveySection = ({
                   <div className={styles.responsesContainer}>
                     {surveyResponseCardState.hasTags && (
                       <div className={styles.surveyDetailRow}>
-                        <span className={styles.surveyDetailLabel}>Tags:</span>{' '}
+                        <span className={styles.surveyDetailLabel}>{tr('Tags:')}</span>{' '}
                         {survey.tags.map((tag: React.ReactNode, tagIndex: number) => (
                           <span key={tagIndex} className={styles.surveyTag}>
                             {tag}
@@ -206,7 +210,7 @@ const UserPageSurveySection = ({
                     )}
                     {surveyResponseCardState.hasDocURLs && (
                       <div className={styles.surveyDetailRow}>
-                        <span className={styles.surveyDetailLabel}>Documents:</span>
+                        <span className={styles.surveyDetailLabel}>{tr('Documents:')}</span>
                         {renderSurveyDocumentLinks(survey.documentURLs)}
                       </div>
                     )}
@@ -233,13 +237,13 @@ const UserPageSurveySection = ({
                   </div>
                 )}
                 {surveyResponseCardToggleState.isOpen && !surveyResponseCardState.hasResponses && (
-                  <div className={styles.noResponsesMsg}>No non-empty responses recorded for this survey.</div>
+                  <div className={styles.noResponsesMsg}>{tr('No non-empty responses recorded for this survey.')}</div>
                 )}
               </div>
             );
           })
         ) : surveySectionDisplayState.shouldRenderSurveyResponsesEmptyText ? (
-          <p>No survey responses found.</p>
+          <p>{tr('No survey responses found.')}</p>
         ) : null}
       </Collapse>
 
@@ -256,12 +260,12 @@ const UserPageSurveySection = ({
             className={styles.switchWordInactive}
             data-ce-control-appearance="frameless"
             onClick={onShowQuestionsTab}
-            aria-label="Show Questions"
+            aria-label={tr('Show Questions')}
           >
-            Questions
+            {tr('Questions')}
           </button>
           <span className={styles.switchDivider}>/</span>
-          <span className={styles.switchWordActive}>Surveys Created</span>
+          <span className={styles.switchWordActive}>{tr('Surveys Created')}</span>
         </span>
         {isSurveyLoadingAny && surveysCreatedLoadingIndicator}
       </h2>
@@ -323,7 +327,7 @@ const UserPageSurveySection = ({
                   <div className={styles.responsesContainer}>
                     {hasTags && (
                       <div className={styles.surveyDetailRow}>
-                        <span className={styles.surveyDetailLabel}>Tags:</span>{' '}
+                        <span className={styles.surveyDetailLabel}>{tr('Tags:')}</span>{' '}
                         {survey.tags.map((tag: React.ReactNode, tagIndex: number) => (
                           <span key={tagIndex} className={styles.surveyTag}>
                             {tag}
@@ -333,13 +337,13 @@ const UserPageSurveySection = ({
                     )}
                     {hasDocURLs && (
                       <div className={styles.surveyDetailRow}>
-                        <span className={styles.surveyDetailLabel}>Documents:</span>
+                        <span className={styles.surveyDetailLabel}>{tr('Documents:')}</span>
                         {renderSurveyDocumentLinks(survey.documentURLs)}
                       </div>
                     )}
                     {hasQuestionIDs && (
                       <div className={styles.surveyDetailRow}>
-                        <span className={styles.surveyDetailLabel}>Questions:</span>
+                        <span className={styles.surveyDetailLabel}>{tr('Questions:')}</span>
                         <ul className={styles.surveyQuestionList}>
                           {(questionPreviewEntries as UserPageSurveyPreviewEntry[]).map(
                             (entry, questionIndex: number) => {
@@ -367,7 +371,7 @@ const UserPageSurveySection = ({
             );
           })
         ) : surveySectionDisplayState.shouldRenderSurveysCreatedEmptyText ? (
-          <p>No surveys created.</p>
+          <p>{tr('No surveys created.')}</p>
         ) : null}
       </Collapse>
     </div>

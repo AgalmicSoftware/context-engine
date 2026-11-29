@@ -2,6 +2,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faExternalLinkAlt } from '@fortawesome/free-solid-svg-icons';
 import styles from './UserPage.module.scss';
 import { ParticipantDot } from './CompareParticipantDot';
+import { tr } from '../../utilities/i18n/translate';
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -31,20 +32,20 @@ const CompareSubjectParticipants = ({
   <div
     style={{ alignItems: 'center', display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}
     role="list"
-    aria-label="Comparison subjects"
+    aria-label={tr('Comparison subjects')}
   >
     {users.map((user, index) => {
       const subjectToken = String(user?.subjectToken || user?.address || '');
-      const label = labels[index] || `User ${index + 1}`;
+      const label = labels[index] || tr('User {number}', { number: index + 1 });
       const provenance = asRecord(user?.provenance);
       const source = String(provenance.source || '');
       const provenanceSession = String(provenance.sessionSlug || activeSessionSlug || '').trim();
       const provenanceLabel =
         source === 'shipped_simulation'
-          ? 'shipped simulation'
+          ? tr('shipped simulation')
           : provenanceSession
-            ? `${user.subjectKind || 'subject'} · ${provenanceSession}`
-            : `${user.subjectKind || 'subject'} · active session cache`;
+            ? `${user.subjectKind || tr('subject')} · ${provenanceSession}`
+            : tr('{kind} · active session cache', { kind: String(user.subjectKind || tr('subject')) });
       const profileHref = String(user?.profileHref || '').trim();
       return (
         <div
@@ -63,8 +64,8 @@ const CompareSubjectParticipants = ({
               href={profileHref}
               target="_blank"
               rel="noopener noreferrer"
-              aria-label={`Open profile for ${label}`}
-              title="Open user profile"
+              aria-label={tr('Open profile for {name}', { name: label })}
+              title={tr('Open user profile')}
               style={{ alignItems: 'center', display: 'inline-flex', marginLeft: 6 }}
             >
               <FontAwesomeIcon icon={faExternalLinkAlt} />

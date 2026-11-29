@@ -16,6 +16,7 @@ import styles from './Footer.module.scss';
 
 // reactstrap components
 import { NavLink } from 'reactstrap';
+import { tr } from '../../utilities/i18n/translate';
 
 type FooterProps = {
   toggleLoginModal: (isOpen: boolean) => void;
@@ -124,7 +125,7 @@ class Footer extends React.Component<FooterProps, FooterState> {
             aria-expanded={startMenuOpen}
             aria-controls="ce-footer-start-menu"
             aria-haspopup="menu"
-            aria-label="Open Start menu"
+            aria-label={tr('Open Start menu')}
             data-testid={E2E_TESTIDS.FOOTER_START_BUTTON}
             hidden={!isDesktopWindowTheme}
           >
@@ -138,7 +139,7 @@ class Footer extends React.Component<FooterProps, FooterState> {
           <nav
             id="ce-footer-start-menu"
             className={`${styles.startMenu} ${startMenuOpen ? styles.startMenuOpen : ''}`}
-            aria-label={isDesktopWindowTheme ? 'Start menu' : 'Footer navigation'}
+            aria-label={isDesktopWindowTheme ? tr('Start menu') : tr('Footer navigation')}
             role={menuRole}
             data-testid={E2E_TESTIDS.FOOTER_START_MENU}
             hidden={isDesktopWindowTheme && !startMenuOpen}
@@ -152,7 +153,7 @@ class Footer extends React.Component<FooterProps, FooterState> {
                   role={menuItemRole}
                   onClick={() => this.closeStartMenu()}
                 >
-                  NEW
+                  {tr('NEW')}
                 </NavLink>
               </li>
               <li>
@@ -165,7 +166,7 @@ class Footer extends React.Component<FooterProps, FooterState> {
                   className={styles.footerLink}
                   role={menuItemRole}
                 >
-                  ABOUT
+                  {tr('ABOUT')}
                 </NavLink>
               </li>
               <li>
@@ -176,7 +177,7 @@ class Footer extends React.Component<FooterProps, FooterState> {
                   role={menuItemRole}
                   onClick={() => this.closeStartMenu()}
                 >
-                  POSTS
+                  {tr('POSTS')}
                 </NavLink>
               </li>
               <li>
@@ -187,7 +188,7 @@ class Footer extends React.Component<FooterProps, FooterState> {
                   className={styles.footerLink}
                   role={menuItemRole}
                 >
-                  SETTINGS
+                  {tr('SETTINGS')}
                 </NavLink>
               </li>
               {/* <li>
@@ -207,7 +208,7 @@ class Footer extends React.Component<FooterProps, FooterState> {
                   className={`ml-1 ${styles.footerLink}`}
                   role={menuItemRole}
                 >
-                  DOCS
+                  {tr('DOCS')}
                 </NavLink>
               </li>
               <li id={FOOTER_SESSION_ACTIONS_IDS[0]} className={styles.sessionActions} hidden={isDesktopWindowTheme} />
@@ -225,9 +226,10 @@ class Footer extends React.Component<FooterProps, FooterState> {
                   rel="noopener noreferrer"
                   className={styles.githubLink}
                   data-testid="ce-footer-link-github"
-                  aria-label="Agalmic Software: view Context Engine on GitHub"
-                  title="Agalmic Software: view Context Engine on GitHub"
+                  aria-label={tr('Agalmic Software: view Context Engine on GitHub')}
+                  title={tr('Agalmic Software: view Context Engine on GitHub')}
                 >
+                  {/* i18n-ignore: company name */}
                   <span className={styles.copyrightText}>Agalmic Software</span>
                   <FontAwesomeIcon icon={faGithub} className={styles.githubIcon} />
                 </a>

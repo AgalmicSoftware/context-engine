@@ -2,6 +2,7 @@ import {
   buildUserPageDeepScanProgressRowDisplayState,
   type UserPageDeepScanProgressRow,
 } from './userPageDeepScanHelpers';
+import { tr } from '../../utilities/i18n/translate';
 
 type UserPageDeepScanProgressPanelStyles = Record<string, string>;
 
@@ -16,7 +17,7 @@ type UserPageDeepScanProgressPanelProps = UserPageDeepScanProgressPanelOptions &
 };
 
 export const UserPageDeepScanProgressPanel = ({
-  headerText = 'Deep scan in progress',
+  headerText = tr('Deep scan in progress'),
   progressRows,
   showScannedText = true,
   styles,
