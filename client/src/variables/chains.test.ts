@@ -1,3 +1,4 @@
+const registryRuntime: { document: Document; CE_INCLUDE_LOCAL_SESSION_REGISTRY?: unknown } = globalThis;
 import {
   baseSepolia,
   chainHttpRpcNoPath,
@@ -27,7 +28,7 @@ const OP_SEPOLIA_PUBLIC_RPC_URLS = Object.freeze([
   'https://sepolia.optimism.io', // intentional: production RPC fallback snapshot
 ]);
 
-const withoutLeadingOptionalRpcUrls = (urls, optionalUrls = []) => {
+const withoutLeadingOptionalRpcUrls = (urls: readonly string[] | undefined, optionalUrls: readonly string[] = []) => {
   const remaining = [...(Array.isArray(urls) ? urls : [])];
   optionalUrls.forEach((optionalUrl) => {
     if (optionalUrl && remaining[0] === optionalUrl) {
@@ -38,20 +39,20 @@ const withoutLeadingOptionalRpcUrls = (urls, optionalUrls = []) => {
 };
 
 describe('chains RPC defaults', () => {
-  const prevIncludeLocalRegistry = globalThis.CE_INCLUDE_LOCAL_SESSION_REGISTRY;
+  const prevIncludeLocalRegistry = registryRuntime.CE_INCLUDE_LOCAL_SESSION_REGISTRY;
   const configuredPaidBaseSepoliaRpcUrl = String(process.env.REACT_APP_CE_BASE_SEPOLIA_PAID_RPC_URL_HTTP || '').trim();
   const configuredPaidOpSepoliaRpcUrl = String(process.env.REACT_APP_CE_OP_SEPOLIA_PAID_RPC_URL_HTTP || '').trim();
 
   beforeEach(() => {
-    delete globalThis.CE_INCLUDE_LOCAL_SESSION_REGISTRY;
+    delete registryRuntime.CE_INCLUDE_LOCAL_SESSION_REGISTRY;
   });
 
   afterEach(() => {
     if (typeof prevIncludeLocalRegistry === 'undefined') {
-      delete globalThis.CE_INCLUDE_LOCAL_SESSION_REGISTRY;
+      delete registryRuntime.CE_INCLUDE_LOCAL_SESSION_REGISTRY;
       return;
     }
-    globalThis.CE_INCLUDE_LOCAL_SESSION_REGISTRY = prevIncludeLocalRegistry;
+    registryRuntime.CE_INCLUDE_LOCAL_SESSION_REGISTRY = prevIncludeLocalRegistry;
   });
 
   it('keeps Base Sepolia PATH-first while retaining public non-base.org fallbacks', () => {
@@ -155,7 +156,7 @@ describe('chains RPC defaults', () => {
     const localChainId = Number(localContracts?.chainId || 0);
     expect(localChainId).toBe(31337);
 
-    globalThis.CE_INCLUDE_LOCAL_SESSION_REGISTRY = false;
+    registryRuntime.CE_INCLUDE_LOCAL_SESSION_REGISTRY = false;
     expect(getSessionRegistryAddress(localChainId)).toBe('');
     expect(getSessionContractsForChain(localChainId)).toEqual({});
   });
@@ -163,7 +164,7 @@ describe('chains RPC defaults', () => {
   it('returns generated local contract defaults for direct 31337 lookups when explicitly enabled', () => {
     const localChainId = Number(localContracts?.chainId || 0);
 
-    globalThis.CE_INCLUDE_LOCAL_SESSION_REGISTRY = true;
+    registryRuntime.CE_INCLUDE_LOCAL_SESSION_REGISTRY = true;
     expect(getSessionRegistryAddress(localChainId)).toBe(localContracts.SessionRegistry);
     expect(getSessionContractsForChain(localChainId)).toEqual(
       expect.objectContaining({
@@ -176,10 +177,10 @@ describe('chains RPC defaults', () => {
   it('keeps generated local contracts out of the default registry scan list unless explicitly enabled', () => {
     const localChainId = Number(localContracts?.chainId || 0);
 
-    globalThis.CE_INCLUDE_LOCAL_SESSION_REGISTRY = false;
+    registryRuntime.CE_INCLUDE_LOCAL_SESSION_REGISTRY = false;
     expect(getSessionRegistryChainIds()).not.toContain(localChainId);
 
-    globalThis.CE_INCLUDE_LOCAL_SESSION_REGISTRY = true;
+    registryRuntime.CE_INCLUDE_LOCAL_SESSION_REGISTRY = true;
     expect(getSessionRegistryChainIds()).toContain(localChainId);
   });
 
