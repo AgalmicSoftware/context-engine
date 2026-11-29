@@ -1,3 +1,4 @@
+import { readCacheFixture } from '../../utilities/survey/survey.testUtils';
 import fs from 'fs';
 import path from 'path';
 
@@ -8,6 +9,11 @@ import demoAnalysisData from './demo_analysis_data.json';
 import demoPolisData from './demo_polis_data.json';
 import loopholeHistoricalCases from './loophole_historical_cases.json';
 import loopholeHistoricalFigurePrinciples from './loophole_historical_figure_principles.json';
+
+type DemoTreeNode = { id: string; children?: DemoTreeNode[] };
+const corpusFixtures: { corpuses: Record<string, (typeof corpusSample.corpuses)[keyof typeof corpusSample.corpuses]> } =
+  corpusSample;
+const principleFixtures: Record<string, string[]> = loopholeHistoricalFigurePrinciples;
 
 describe('demo data fixture cleanup', () => {
   it('keeps the canonical Polis fixture at the snake_case path', () => {
@@ -102,7 +108,7 @@ describe('demo data fixture cleanup', () => {
     };
 
     Object.entries(expectedVisibleCounts).forEach(([corpusKey, expectedCount]) => {
-      const entries = corpusSample?.corpuses?.[corpusKey]?.entries;
+      const entries = corpusFixtures?.corpuses?.[corpusKey]?.entries;
 
       expect(Array.isArray(entries)).toBe(true);
       expect(entries).toHaveLength(expectedCount);
@@ -116,18 +122,20 @@ describe('demo data fixture cleanup', () => {
     Object.entries(expectedFeaturedLeads)
       .filter(([corpusKey]) => corpusKey !== 'tweets')
       .forEach(([corpusKey, expectedIds]) => {
-        expect(corpusSample.corpuses[corpusKey].entries.slice(0, expectedIds.length).map((entry) => entry.id)).toEqual(
-          expectedIds,
-        );
+        expect(
+          corpusFixtures.corpuses[corpusKey].entries
+            .slice(0, expectedIds.length)
+            .map((entry) => readCacheFixture(entry, ['id'])),
+        ).toEqual(expectedIds);
       });
   });
 
   it('keeps the canonical demo fixtures internally consistent with normalized UTC datetimes', () => {
-    const formatDemoUtcDateTime = (timestamp) => {
+    const formatDemoUtcDateTime = (timestamp: unknown) => {
       const date = new Date(Number(timestamp));
       const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
       const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-      const pad = (value) => String(value).padStart(2, '0');
+      const pad = (value: number) => String(value).padStart(2, '0');
       return [
         weekdays[date.getUTCDay()],
         months[date.getUTCMonth()],
@@ -154,14 +162,14 @@ describe('demo data fixture cleanup', () => {
   });
 
   it('covers every atlas leaf node with at least one Loophole historical case', () => {
-    const leafNodeIds = [];
+    const leafNodeIds: string[] = [];
     const coveredNodeIds = new Set(
       (Array.isArray(loopholeHistoricalCases) ? loopholeHistoricalCases : []).flatMap((entry) =>
         Array.isArray(entry?.debate_map_issues) ? entry.debate_map_issues : [],
       ),
     );
 
-    const visit = (nodes) => {
+    const visit = (nodes: DemoTreeNode[] | null | undefined) => {
       (nodes || []).forEach((node) => {
         if (Array.isArray(node.children) && node.children.length > 0) {
           visit(node.children);
@@ -178,7 +186,7 @@ describe('demo data fixture cleanup', () => {
   });
 
   it('keeps every Loophole historical case on the enriched schema contract', () => {
-    const requiredExploitFields = ['institution', 'actor', 'action', 'victims', 'why_legal', 'why_immoral'];
+    const requiredExploitFields = ['institution', 'actor', 'action', 'victims', 'why_legal', 'why_immoral'] as const;
     const requiredOverreachFields = [
       'institution',
       'actor',
@@ -186,7 +194,7 @@ describe('demo data fixture cleanup', () => {
       'who_gets_harmed',
       'why_illegal',
       'why_moral',
-    ];
+    ] as const;
 
     expect(Array.isArray(loopholeHistoricalCases)).toBe(true);
     expect(loopholeHistoricalCases.length).toBeGreaterThan(0);
@@ -238,11 +246,7 @@ describe('demo data fixture cleanup', () => {
     ).sort();
 
     expect(caseAuthors).toHaveLength(38);
-    expect(
-      caseAuthors.filter((authorName) => !Array.isArray(loopholeHistoricalFigurePrinciples?.[authorName])),
-    ).toEqual([]);
-    expect(
-      caseAuthors.filter((authorName) => (loopholeHistoricalFigurePrinciples?.[authorName] || []).length < 2),
-    ).toEqual([]);
+    expect(caseAuthors.filter((authorName) => !Array.isArray(principleFixtures?.[authorName]))).toEqual([]);
+    expect(caseAuthors.filter((authorName) => (principleFixtures?.[authorName] || []).length < 2)).toEqual([]);
   });
 });

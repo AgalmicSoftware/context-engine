@@ -1,15 +1,17 @@
+import { presentFixture } from '../../utilities/web3/web3.testUtils';
+import { readCacheFixture } from '../../utilities/survey/survey.testUtils';
 import allQuestions from './all_300_questions.json';
 import demoPolisData from './demo_polis_data.json';
 import historicalFigureUsers from './historical_figure_users.json';
 import treeVotesByUser from './historical_figures_tree_qs_and_votes.json';
 import reconciliationConfig from './sim_profile_answer_reconciliation.json';
 
-const VOTE_TO_ANSWER = { 1: 'Agree', 0: 'Unsure', '-1': 'Disagree' };
+const VOTE_TO_ANSWER: Record<string, string> = { 1: 'Agree', 0: 'Unsure', '-1': 'Disagree' };
 
 const policyQuestions = allQuestions.questions.filter((question) => question.list === 'policy');
 
 const buildKeyTensionCommentIndex = () => {
-  const byKeyTension = new Map();
+  const byKeyTension = new Map<string, number>();
   demoPolisData.comments.forEach((comment, index) => {
     const keyTension = String(comment?.key_tension || '').trim();
     if (keyTension) byKeyTension.set(keyTension, index);
@@ -30,19 +32,24 @@ describe('simulated profile answer consistency', () => {
 
   it('keeps every POLIS-linked profile binary answer consistent with the figure vote fixture', () => {
     const commentIndexByKeyTension = buildKeyTensionCommentIndex();
-    const polisVotesByXid = new Map(
+    const polisVotesByXid = new Map<string, Record<string, number | undefined>>(
       demoPolisData.participantsVotes.map((participant) => [participant.xid, participant.votes || {}]),
     );
-    const polarityByPolicyIndex = reconciliationConfig.polisLinkPolarityByPolicyIndex || {};
-    const mismatches = [];
+    const polarityByPolicyIndex: Record<string, number> = reconciliationConfig.polisLinkPolarityByPolicyIndex || {};
+    const mismatches: string[] = [];
 
     historicalFigureUsers.forEach((figure) => {
       const votes = polisVotesByXid.get(figure.username) || {};
       (figure.questions || []).forEach((question) => {
         if (question?.questionType !== 'binary') return;
         const policyIndex = question?.commentIndex;
-        if (!Number.isInteger(policyIndex) || policyIndex < 0 || policyIndex >= policyQuestions.length) return;
-        const keyTension = String(policyQuestions[policyIndex]?.key_tension || '').trim();
+        if (
+          !Number.isInteger(policyIndex) ||
+          presentFixture(policyIndex) < 0 ||
+          presentFixture(policyIndex) >= policyQuestions.length
+        )
+          return;
+        const keyTension = String(policyQuestions[presentFixture(policyIndex)]?.key_tension || '').trim();
         const linkedCommentIndex = keyTension ? commentIndexByKeyTension.get(keyTension) : undefined;
         if (linkedCommentIndex === undefined) return;
         const polarity = Number(polarityByPolicyIndex[String(policyIndex)]);
@@ -73,7 +80,7 @@ describe('simulated profile answer consistency', () => {
     Object.values(treeVotesByUser).forEach((figure) => {
       Object.keys(figure?.votes || {}).forEach((nodeId) => knownNodeIds.add(nodeId));
     });
-    const polisVotesByXid = new Map(
+    const polisVotesByXid = new Map<string, Record<string, number | undefined>>(
       demoPolisData.participantsVotes.map((participant) => [participant.xid, participant.votes || {}]),
     );
     const agreeMin = Number(reconciliationConfig.treeScoreThresholds?.agreeMin ?? 2);
@@ -95,7 +102,12 @@ describe('simulated profile answer consistency', () => {
       let directionalAgreements = 0;
       let directionalSamples = 0;
       Object.entries(treeVotesByUser).forEach(([username, figure]) => {
-        const treeScore = Number(figure?.votes?.[mapping.nodeId]);
+        const treeScore = Number(
+          readCacheFixture(figure, [
+            ['votes', true],
+            [mapping.nodeId, true],
+          ]),
+        );
         if (!Number.isFinite(treeScore) || Math.abs(treeScore) < agreeMin) return;
         const votes = polisVotesByXid.get(username) || {};
         mapping.anchorCommentIndexes.forEach((anchorIndex) => {
@@ -112,7 +124,7 @@ describe('simulated profile answer consistency', () => {
   });
 
   it('keeps the simulated profile binary answers away from the monotone all-Agree regression', () => {
-    const distribution = {};
+    const distribution: Record<string, number> = {};
     historicalFigureUsers.forEach((figure) => {
       (figure.questions || []).forEach((question) => {
         if (question?.questionType !== 'binary') return;
