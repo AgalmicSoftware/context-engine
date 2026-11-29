@@ -4,7 +4,7 @@ import * as chainGateway from '../../utilities/web3/chainGateway';
 import * as cacheScripts from '../../utilities/cache/cacheScripts';
 import { surveyQuestionReadsPort } from '../../domains/surveys/surveyQuestionReadsPort';
 
-const config = (slug) => ({
+const config = (slug: unknown) => ({
   slug,
   networkChainId: 84532,
   __registry: { registryChainId: 84532, sessionIdHex: '0x00112233445566778899aabbccddeeff' },

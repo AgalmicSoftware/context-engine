@@ -23,7 +23,7 @@ const setupUnresolvedSessionLookup = () => {
     slug: '',
     networkChainId: 84532,
   };
-  const strictLookup = jest.fn((slug) =>
+  const strictLookup = jest.fn((slug: unknown) =>
     String(slug || '')
       .trim()
       .toLowerCase() === ''

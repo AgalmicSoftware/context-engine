@@ -39,7 +39,7 @@ describe('SurveyTool auto-decrypt state', () => {
     expect(decideAutoDecryptBlocked('passkey-eoa', passkeyReady)).toBe(true);
     expect(decideAutomaticPromptDecryptByKind('passkey-eoa', passkeyReady)).toBe(false);
 
-    passkeyWallet.isPasskeyWalletAutoSignReady.mockReturnValue(true);
+    jest.mocked(passkeyWallet.isPasskeyWalletAutoSignReady).mockReturnValue(true);
     expect(decideAutoDecryptBlocked('passkey-eoa', passkeyReady)).toBe(false);
     expect(decideAutomaticPromptDecryptByKind('passkey-eoa', passkeyReady)).toBe(true);
   });

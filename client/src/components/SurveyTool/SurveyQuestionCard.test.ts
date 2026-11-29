@@ -1,3 +1,6 @@
+import { presentFixture, readCacheFixture } from './surveyQuestions.testUtils';
+import type { SurveyQuestionsRuntimeEngine } from './surveyQuestionsTypes';
+import type { SurveyQuestionCardEpoch } from './SurveyQuestionCard';
 import { act, waitFor } from '@testing-library/react';
 import { renderSurveyQuestions } from './surveyQuestionsTestHarness';
 import * as fullQuestionDisplay from './SurveyQuestionsFullQuestionDisplay';
@@ -17,13 +20,13 @@ afterEach(() => {
 });
 
 it('renders only the edited card on a keystroke, none on an empty render, and every card on any other change', async () => {
-  const rendered = [];
+  const rendered: unknown[] = [];
   const display = fullQuestionDisplay.renderSurveyQuestionsFullQuestionDisplay;
   jest.spyOn(fullQuestionDisplay, 'renderSurveyQuestionsFullQuestionDisplay').mockImplementation((args) => {
     rendered.push(args.question.id);
     return display(args);
   });
-  let engine;
+  let engine: SurveyQuestionsRuntimeEngine | undefined;
   const view = renderSurveyQuestions({
     account,
     loginComplete: true,
@@ -42,11 +45,13 @@ it('renders only the edited card on a keystroke, none on an empty render, and ev
   await act(async () => new Promise((resolve) => setTimeout(resolve, 300)));
 
   // The first edit also marks the form edited, which every card shows.
-  act(() => engine.handleAnswer(0, 'Q1', 'type'));
+  act(() => presentFixture(engine).handleAnswer(0, 'Q1', 'type'));
   await act(async () => new Promise((resolve) => setTimeout(resolve, 300)));
   rendered.length = 0;
-  act(() => engine.handleAnswer(0, 'Q1', 'typed'));
-  expect(engine.state.surveysResponseState[0].answers.q1.value).toBe('typed');
+  act(() => presentFixture(engine).handleAnswer(0, 'Q1', 'typed'));
+  expect(readCacheFixture(presentFixture(engine).state.surveysResponseState, [0, 'answers', 'q1', 'value'])).toBe(
+    'typed',
+  );
   expect([...new Set(rendered)]).toEqual(['Q1']);
 
   // A parent's render that changes nothing, as while answers load.
@@ -60,7 +65,7 @@ it('renders only the edited card on a keystroke, none on an empty render, and ev
 });
 
 it('advances the epoch on any change but the answers', () => {
-  const tracker = { props: null, state: null, epoch: 0 };
+  const tracker: SurveyQuestionCardEpoch = { props: null, state: null, epoch: 0 };
   const props = { a: 1 };
   const state = { surveysResponseState: [{}], other: 1 };
   const first = advanceSurveyQuestionCardEpoch(tracker, props, state);
