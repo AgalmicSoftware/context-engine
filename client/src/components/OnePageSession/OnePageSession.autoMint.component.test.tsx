@@ -1,3 +1,13 @@
+import { presentFixture as mockPresentFixture } from '../../utilities/web3/web3.testUtils';
+import {
+  onePageFixture,
+  sessionConfigFixture,
+  type OnePageFixture,
+  type MockChildProps,
+  type MockResultsBuild,
+} from './onePageFixtures.testUtils';
+import { presentFixture, fixtureRecord, fixtureString } from '../../utilities/web3/web3.testUtils';
+import { readCacheFixture, cacheFixtureArray } from '../../utilities/survey/survey.testUtils';
 /** @file OnePageSession.component.test.jsx */
 import fs from 'fs';
 import path from 'path';
@@ -19,18 +29,19 @@ import { t } from '../../utilities/ui/terminology.js';
 import { SBT_GROUP_PASSWORD_MISMATCH_MESSAGE } from '../SBTs/sbtClaimUrlSafety';
 import { useFastGroupPasswordKdf } from '../../utilities/crypto/groupPasswordKdf.testUtils';
 
-const mockSurveyPage = jest.fn();
-const mockPolisReport = jest.fn();
-const mockSBTsPage = jest.fn();
-const mockDebateMap = jest.fn();
-const mockRiskMatrix = jest.fn();
-const mockDemoAnalysisWorkspace = jest.fn();
+const mockSurveyPage: jest.MockedFunction<(props: MockChildProps['mockSurveyPage']) => void> = jest.fn();
+const mockPolisReport: jest.MockedFunction<(props: MockChildProps['mockPolisReport']) => void> = jest.fn();
+const mockSBTsPage: jest.MockedFunction<(props: MockChildProps['mockSBTsPage']) => void> = jest.fn();
+const mockDebateMap: jest.MockedFunction<(props: MockChildProps['mockDebateMap']) => void> = jest.fn();
+const mockRiskMatrix: jest.MockedFunction<(props: MockChildProps['mockRiskMatrix']) => void> = jest.fn();
+const mockDemoAnalysisWorkspace: jest.MockedFunction<(props: MockChildProps['mockDemoAnalysisWorkspace']) => void> =
+  jest.fn();
 const originalFetch = global.fetch;
 const fullCrossCorpusPayload = JSON.parse(
   fs.readFileSync(path.join(__dirname, '../../../../ai-discourse-corpus/corpuses/cross-corpus-debates.json'), 'utf8'),
 );
 
-const extractMediaBlock = (scss, query, requiredSnippet = '') => {
+const extractMediaBlock = (scss: string, query: string, requiredSnippet = '') => {
   let searchFrom = 0;
 
   while (searchFrom < scss.length) {
@@ -63,7 +74,7 @@ const extractMediaBlock = (scss, query, requiredSnippet = '') => {
   return null;
 };
 
-jest.mock('../SurveyTool/SurveyPage', () => (props) => {
+jest.mock('../SurveyTool/SurveyPage', () => (props: MockChildProps['mockSurveyPage']) => {
   mockSurveyPage(props);
   if (props.minifiedMode === 'pile') {
     return (
@@ -77,17 +88,17 @@ jest.mock('../SurveyTool/SurveyPage', () => (props) => {
   return <div data-testid="survey-page-full">Full Questions</div>;
 });
 
-jest.mock('../SBTs/SBTsPage', () => (props) => {
+jest.mock('../SBTs/SBTsPage', () => (props: MockChildProps['mockSBTsPage']) => {
   mockSBTsPage(props);
   return <div data-testid="sbts-page">{props.showCreateGroupExternal ? 'Create Open' : 'Create Closed'}</div>;
 });
-jest.mock('../PolisReport/PolisReport', () => (props) => {
+jest.mock('../PolisReport/PolisReport', () => (props: MockChildProps['mockPolisReport']) => {
   mockPolisReport(props);
   return <div data-testid="polis-report">Polis</div>;
 });
 jest.mock('../DebateMap/DebateMap', () => ({
   __esModule: true,
-  default: (props) => {
+  default: (props: MockChildProps['mockDebateMap']) => {
     mockDebateMap(props);
     return (
       <div data-testid="ai-policy-atlas">
@@ -103,7 +114,7 @@ jest.mock('../DebateMap/DebateMap', () => ({
 }));
 jest.mock('../MainContent/RiskMatrix', () => ({
   __esModule: true,
-  default: (props) => {
+  default: (props: MockChildProps['mockRiskMatrix']) => {
     mockRiskMatrix(props);
     return (
       <div data-testid="risk-matrix-view">
@@ -113,23 +124,26 @@ jest.mock('../MainContent/RiskMatrix', () => ({
             type="button"
             data-testid="risk-matrix-open-atlas-node"
             onClick={() =>
-              props.onOpenAtlasNode('0x4110000000000000000000000000000000000000000000000000000000000000', {
-                modal: true,
-                selectedCellId: 'Capabilities_vs_Labor',
-                activeCategoryX: 'Capabilities',
-                activeCategoryY: 'Labor',
-                comment: 'Return here after checking the atlas node.',
-                valence: 'risk',
-                intensity: 6,
-                comments: [
-                  {
-                    cell: 'Capabilities.Reasoning.Labor.Productivity',
-                    comment: 'Capability gains can compress reporting, research, and drafting cycles.',
-                    valence: 'opportunity',
-                    intensity: 5,
-                  },
-                ],
-              })
+              mockPresentFixture(props.onOpenAtlasNode)(
+                '0x4110000000000000000000000000000000000000000000000000000000000000',
+                {
+                  modal: true,
+                  selectedCellId: 'Capabilities_vs_Labor',
+                  activeCategoryX: 'Capabilities',
+                  activeCategoryY: 'Labor',
+                  comment: 'Return here after checking the atlas node.',
+                  valence: 'risk',
+                  intensity: 6,
+                  comments: [
+                    {
+                      cell: 'Capabilities.Reasoning.Labor.Productivity',
+                      comment: 'Capability gains can compress reporting, research, and drafting cycles.',
+                      valence: 'opportunity',
+                      intensity: 5,
+                    },
+                  ],
+                },
+              )
             }
           >
             Open linked atlas node
@@ -141,7 +155,7 @@ jest.mock('../MainContent/RiskMatrix', () => ({
 }));
 jest.mock('../DemoViews/DemoAnalysis/DemoAnalysisWorkspace', () => ({
   __esModule: true,
-  default: (props) => {
+  default: (props: MockChildProps['mockDemoAnalysisWorkspace']) => {
     mockDemoAnalysisWorkspace(props);
     return <div data-testid="demo-analysis-workspace-view">Demo Analysis</div>;
   },
@@ -163,7 +177,7 @@ describe('OnePageSession auto-mint queue', () => {
     provider: 'wagmi',
     account: '',
     loginComplete: false,
-    toggleLoginModal: jest.fn(),
+    toggleLoginModal: jest.fn<void, Parameters<OnePageSession['props']['toggleLoginModal']>>(),
     isQuestionCacheReady: false,
     isResponsesCacheReady: false,
     isSBTCacheReady: false,
@@ -172,12 +186,12 @@ describe('OnePageSession auto-mint queue', () => {
     sbtScanProgressBySlug: {},
     questionResponsesNonce: 0,
     questionScanProgress: null,
-    refreshSurveyResponsesByID: jest.fn(),
-    refreshQuestionMetadata: jest.fn(),
-    refreshQuestionResponses: jest.fn(),
-    refreshSbtData: jest.fn(),
+    refreshSurveyResponsesByID: jest.fn<void, Parameters<OnePageSession['props']['refreshSurveyResponsesByID']>>(),
+    refreshQuestionMetadata: jest.fn<void, Parameters<OnePageSession['props']['refreshQuestionMetadata']>>(),
+    refreshQuestionResponses: jest.fn<void, Parameters<OnePageSession['props']['refreshQuestionResponses']>>(),
+    refreshSbtData: jest.fn<void, Parameters<OnePageSession['props']['refreshSbtData']>>(),
     defaultFilterState: { includedSBTs: [], excludedSBTs: [], onlyVerifiedHumans: false },
-    sessionConfig: {
+    sessionConfig: sessionConfigFixture({
       slug: 'edge',
       sessionName: 'Edge Session',
       sessionInfo: 'Edge info',
@@ -191,12 +205,12 @@ describe('OnePageSession auto-mint queue', () => {
         registryChainId: 84532,
         sessionIdHex: '0x00112233445566778899aabbccddeeff',
       },
-    },
+    }),
   });
 
-  const createSubject = (props = {}) => {
+  const createSubject = (props: Partial<import('react').ComponentProps<typeof OnePageSession>> = {}) => {
     const mergedProps = { ...buildProps(), ...props };
-    const subject = new OnePageSession(mergedProps);
+    const subject = onePageFixture(new OnePageSession(mergedProps));
     subject._isMounted = true;
     subject.setState = jest.fn((next, cb) => {
       const patch = typeof next === 'function' ? next(subject.state, subject.props) : next;
@@ -207,7 +221,7 @@ describe('OnePageSession auto-mint queue', () => {
     return subject;
   };
 
-  const getAutoMintStorageKey = (account, sbtAddress, chainId = 84532) =>
+  const getAutoMintStorageKey = (account: unknown, sbtAddress: unknown, chainId = 84532) =>
     `autoMint:${String(account || '').toLowerCase()}:${chainId}:${String(sbtAddress || '').toLowerCase()}`;
 
   it('notes an access change after a confirmed mint so earlier Worker tokens can gain its scopes', () => {
@@ -274,7 +288,7 @@ describe('OnePageSession auto-mint queue', () => {
     const subject = createSubject({
       account: '0x00000000000000000000000000000000000000b2',
       loginComplete: true,
-      refreshSbtData: jest.fn(),
+      refreshSbtData: jest.fn<void, Parameters<OnePageSession['props']['refreshSbtData']>>(),
       slug: 'edge',
     });
     subject.state = {
@@ -311,7 +325,7 @@ describe('OnePageSession auto-mint queue', () => {
     const subject = createSubject({
       account,
       loginComplete: true,
-      refreshSbtData: jest.fn(),
+      refreshSbtData: jest.fn<void, Parameters<OnePageSession['props']['refreshSbtData']>>(),
       slug: 'edge',
     });
     subject.state = {
@@ -381,7 +395,7 @@ describe('OnePageSession auto-mint queue', () => {
     const sbtAddress = '0x00000000000000000000000000000000000000c4';
     const accountA = '0x00000000000000000000000000000000000000c5';
     const accountB = '0x00000000000000000000000000000000000000c6';
-    let resolveMetadata;
+    let resolveMetadata: ((value: unknown) => void) | undefined;
     const metadataPromise = new Promise((resolve) => {
       resolveMetadata = resolve;
     });
@@ -407,7 +421,7 @@ describe('OnePageSession auto-mint queue', () => {
     const queueRun = subject.runAutoMintQueue();
     expect(metadataSpy).toHaveBeenCalledTimes(1);
     subject.props = { ...subject.props, account: accountB };
-    resolveMetadata({
+    presentFixture<(value: unknown) => void>(resolveMetadata)({
       name: 'Identity-bound Badge',
       tokenURI: 'ar://identity-bound-badge',
       hasPasswordMint: false,
@@ -431,7 +445,7 @@ describe('OnePageSession auto-mint queue', () => {
     const sbtAddress = '0x00000000000000000000000000000000000000c7';
     const accountA = '0x00000000000000000000000000000000000000c8';
     const accountB = '0x00000000000000000000000000000000000000c9';
-    let resolveBalanceGate;
+    let resolveBalanceGate: ((value: unknown) => void) | undefined;
     const balanceGatePromise = new Promise((resolve) => {
       resolveBalanceGate = resolve;
     });
@@ -467,7 +481,7 @@ describe('OnePageSession auto-mint queue', () => {
       ),
     );
     subject.props = { ...subject.props, account: accountB };
-    resolveBalanceGate(true);
+    presentFixture<(value: unknown) => void>(resolveBalanceGate)(true);
     await queueRun;
 
     expect(claimSpy).not.toHaveBeenCalled();
@@ -486,7 +500,7 @@ describe('OnePageSession auto-mint queue', () => {
     const subject = createSubject({
       account,
       loginComplete: true,
-      refreshSbtData: jest.fn(),
+      refreshSbtData: jest.fn<void, Parameters<OnePageSession['props']['refreshSbtData']>>(),
       slug: 'edge',
     });
     subject.state = {
@@ -530,7 +544,7 @@ describe('OnePageSession auto-mint queue', () => {
     const subject = createSubject({
       account,
       loginComplete: true,
-      refreshSbtData: jest.fn(),
+      refreshSbtData: jest.fn<void, Parameters<OnePageSession['props']['refreshSbtData']>>(),
       slug: 'edge',
     });
     const persistedIntent = ['auto=1', `sbt=${firstSbtAddress}`, `sbt1=${secondSbtAddress}`, 'auto1=1'].join('&');
@@ -593,7 +607,7 @@ describe('OnePageSession auto-mint queue', () => {
     const subject = createSubject({
       account,
       loginComplete: true,
-      refreshSbtData: jest.fn(),
+      refreshSbtData: jest.fn<void, Parameters<OnePageSession['props']['refreshSbtData']>>(),
       slug: 'edge',
     });
     subject.state = {
@@ -636,13 +650,13 @@ describe('OnePageSession auto-mint queue', () => {
     const subjectA = createSubject({
       account: accountA,
       loginComplete: true,
-      refreshSbtData: jest.fn(),
+      refreshSbtData: jest.fn<void, Parameters<OnePageSession['props']['refreshSbtData']>>(),
       slug: 'edge',
     });
     const subjectB = createSubject({
       account: accountB,
       loginComplete: true,
-      refreshSbtData: jest.fn(),
+      refreshSbtData: jest.fn<void, Parameters<OnePageSession['props']['refreshSbtData']>>(),
       slug: 'edge',
     });
     subjectA.state = {
@@ -682,7 +696,7 @@ describe('OnePageSession auto-mint queue', () => {
     const subjectSepolia = createSubject({
       account,
       loginComplete: true,
-      refreshSbtData: jest.fn(),
+      refreshSbtData: jest.fn<void, Parameters<OnePageSession['props']['refreshSbtData']>>(),
       slug: 'edge',
       network: { id: 84532, name: 'Base Sepolia' },
       sessionConfig: {
@@ -693,7 +707,7 @@ describe('OnePageSession auto-mint queue', () => {
     const subjectBase = createSubject({
       account,
       loginComplete: true,
-      refreshSbtData: jest.fn(),
+      refreshSbtData: jest.fn<void, Parameters<OnePageSession['props']['refreshSbtData']>>(),
       slug: 'edge',
       network: { id: 8453, name: 'Base' },
       sessionConfig: {
@@ -873,7 +887,7 @@ describe('OnePageSession auto-mint queue', () => {
       autoMintTargets: [{ sbt: sbtAddress, gp: 'shared-secret' }],
     };
     subject.waitForSufficientBalance = jest.fn().mockResolvedValue(true);
-    const statusesDuringMint = [];
+    const statusesDuringMint: unknown[] = [];
     subject.mintUnlimitedSBTWithGroupPassword = jest.fn(async (...args) => {
       statusesDuringMint.push(subject.state.autoMintStatuses[sbtAddress.toLowerCase()]?.name);
       args[4]();
@@ -970,7 +984,7 @@ describe('OnePageSession auto-mint queue', () => {
     try {
       await subject.runAutoMintQueue();
     } finally {
-      Object.defineProperty(globalThis.crypto, 'subtle', original);
+      Object.defineProperty(globalThis.crypto, 'subtle', presentFixture(original));
     }
 
     expect(sendSpy).not.toHaveBeenCalled();
@@ -993,9 +1007,12 @@ describe('OnePageSession auto-mint queue', () => {
     };
 
     const queueGroupPasswordJoin = (
-      sbtAddress,
-      account,
-      { target = { gp: 'shared-secret' }, info = PASSWORD_BADGE } = {},
+      sbtAddress: string,
+      account: string,
+      {
+        target = { gp: 'shared-secret' },
+        info = PASSWORD_BADGE,
+      }: { target?: Record<string, unknown>; info?: Awaited<ReturnType<typeof contractScripts.getSbtMetadata>> } = {},
     ) => {
       const subject = createSubject({ account, loginComplete: true, slug: 'edge' });
       subject.state = { ...subject.state, autoMintTargets: [{ sbt: sbtAddress, ...target }] };
@@ -1131,7 +1148,7 @@ describe('OnePageSession auto-mint queue', () => {
     const account = '0x00000000000000000000000000000000000000e6';
     const subject = createSubject({ account, loginComplete: true, slug: 'edge' });
     const onchainHash = `0x${'44'.repeat(32)}`;
-    const order = [];
+    const order: string[] = [];
     jest.spyOn(contractScripts, 'getGroupPasswordHash').mockResolvedValue(onchainHash);
     const signSpy = jest.spyOn(contractScripts, 'signGroupMintAuthorization').mockImplementation(async () => {
       order.push('sign');
@@ -1167,7 +1184,7 @@ describe('OnePageSession auto-mint queue', () => {
       account,
       loginComplete: true,
       slug: 'edge',
-      refreshSbtData: jest.fn(),
+      refreshSbtData: jest.fn<void, Parameters<OnePageSession['props']['refreshSbtData']>>(),
     });
     subject.state = {
       ...subject.state,
@@ -1218,7 +1235,7 @@ describe('OnePageSession auto-mint queue', () => {
       account,
       loginComplete: true,
       slug: 'edge',
-      refreshSbtData: jest.fn(),
+      refreshSbtData: jest.fn<void, Parameters<OnePageSession['props']['refreshSbtData']>>(),
     });
     subject.state = {
       ...subject.state,

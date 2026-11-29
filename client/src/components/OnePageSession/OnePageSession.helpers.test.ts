@@ -1,3 +1,5 @@
+import { presentFixture, fixtureRecord } from '../../utilities/web3/web3.testUtils';
+import { readCacheFixture, cacheFixtureArray } from '../../utilities/survey/survey.testUtils';
 import {
   buildAggregatorFromLocalCache,
   computeAggregatorSourceSnapshotSignature,
@@ -274,7 +276,9 @@ describe('OnePageSession helpers', () => {
     it('waits for the demo fixtures instead of building unscoped demo rows', () => {
       jest.isolateModules(() => {
         // A fresh runtime whose fixture chunk has not loaded yet.
-        const runtime = jest.requireActual('./onePageSessionAggregatorCacheRuntime');
+        const runtime = jest.requireActual<typeof import('./onePageSessionAggregatorCacheRuntime')>(
+          './onePageSessionAggregatorCacheRuntime',
+        );
         const readQuestionsCache = jest.fn(() => ({ 84532: { questions: {}, questionResponses: {} } }));
         expect(runtime.buildDemoFixtureAggregatorRows('demo-2', 'demo-2')).toBeNull();
         const result = runtime.buildOnePageSessionAggregatorCacheResult({
@@ -308,10 +312,10 @@ describe('OnePageSession helpers', () => {
         const rows = buildDemoFixtureAggregatorRows('demo-2', 'demo-2');
 
         expect(rows).not.toBeNull();
-        expect(Object.keys(rows)).toHaveLength(40);
-        expect(Object.values(rows).flat().length).toBeGreaterThan(1000);
+        expect(Object.keys(presentFixture(rows))).toHaveLength(40);
+        expect(Object.values(presentFixture(rows)).flat().length).toBeGreaterThan(1000);
         expect(
-          Object.values(rows)
+          Object.values(presentFixture(rows))
             .flat()
             .every((row) => JSON.parse(row.response).source === 'demo-polis-data'),
         ).toBe(true);
@@ -341,8 +345,8 @@ describe('OnePageSession helpers', () => {
 
       it('returns demo-2 fixture rows without a cache scope and overlays live cache rows by responder', () => {
         const fixtureRows = buildDemoFixtureAggregatorRows('demo-2', 'demo-2');
-        const questionId = Object.keys(fixtureRows)[0];
-        const fixtureResponder = fixtureRows[questionId][0].responder;
+        const questionId = Object.keys(presentFixture(fixtureRows))[0];
+        const fixtureResponder = presentFixture(fixtureRows)[questionId][0].responder;
         const readQuestionsCache = jest.fn(() => ({
           84532: {
             questions: {

@@ -40,7 +40,7 @@ const buildSessionConfig = () => {
   };
 };
 
-const mockQuestionCache = (sessionConfig) => {
+const mockQuestionCache = (sessionConfig: ReturnType<typeof buildSessionConfig>) => {
   jest
     .spyOn(contractScriptsModule, 'getSessionConfigBySlug')
     .mockImplementation((slug) => (slug === 'edge' ? sessionConfig : null));

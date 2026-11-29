@@ -1,3 +1,13 @@
+import { presentFixture as mockPresentFixture } from '../../utilities/web3/web3.testUtils';
+import {
+  onePageFixture,
+  sessionConfigFixture,
+  type OnePageFixture,
+  type MockChildProps,
+  type MockResultsBuild,
+} from './onePageFixtures.testUtils';
+import { presentFixture, fixtureRecord, fixtureString } from '../../utilities/web3/web3.testUtils';
+import { readCacheFixture, cacheFixtureArray } from '../../utilities/survey/survey.testUtils';
 /** @file OnePageSession.component.test.jsx */
 import fs from 'fs';
 import path from 'path';
@@ -23,19 +33,22 @@ import { captureSessionRecruitmentSource, readSessionRecruitmentSource } from '.
 import { writeAgentClientLoginEnvelope } from '../../utilities/session/agentClientLogin';
 import { cloneSessionModePreset, SESSION_MODE_PRESET_IDS } from '../../utilities/session/sessionModeProfile';
 
-const mockSurveyPage = jest.fn();
-const mockPolisReport = jest.fn();
-const mockSBTsPage = jest.fn();
-const mockDebateMap = jest.fn();
-const mockRiskMatrix = jest.fn();
-const mockDemoAnalysisWorkspace = jest.fn();
-const mockWorkerSessionGroupsPanel = jest.fn();
+const mockSurveyPage: jest.MockedFunction<(props: MockChildProps['mockSurveyPage']) => void> = jest.fn();
+const mockPolisReport: jest.MockedFunction<(props: MockChildProps['mockPolisReport']) => void> = jest.fn();
+const mockSBTsPage: jest.MockedFunction<(props: MockChildProps['mockSBTsPage']) => void> = jest.fn();
+const mockDebateMap: jest.MockedFunction<(props: MockChildProps['mockDebateMap']) => void> = jest.fn();
+const mockRiskMatrix: jest.MockedFunction<(props: MockChildProps['mockRiskMatrix']) => void> = jest.fn();
+const mockDemoAnalysisWorkspace: jest.MockedFunction<(props: MockChildProps['mockDemoAnalysisWorkspace']) => void> =
+  jest.fn();
+const mockWorkerSessionGroupsPanel: jest.MockedFunction<
+  (props: MockChildProps['mockWorkerSessionGroupsPanel']) => void
+> = jest.fn();
 const originalFetch = global.fetch;
 const fullCrossCorpusPayload = JSON.parse(
   fs.readFileSync(path.join(__dirname, '../../../../ai-discourse-corpus/corpuses/cross-corpus-debates.json'), 'utf8'),
 );
 
-const extractMediaBlock = (scss, query, requiredSnippet = '') => {
+const extractMediaBlock = (scss: string, query: string, requiredSnippet = '') => {
   let searchFrom = 0;
 
   while (searchFrom < scss.length) {
@@ -68,7 +81,7 @@ const extractMediaBlock = (scss, query, requiredSnippet = '') => {
   return null;
 };
 
-jest.mock('../SurveyTool/SurveyPage', () => (props) => {
+jest.mock('../SurveyTool/SurveyPage', () => (props: MockChildProps['mockSurveyPage']) => {
   mockSurveyPage(props);
   if (props.minifiedMode === 'pile') {
     return (
@@ -82,21 +95,21 @@ jest.mock('../SurveyTool/SurveyPage', () => (props) => {
   return <div data-testid="survey-page-full">Full Questions</div>;
 });
 
-jest.mock('../SBTs/SBTsPage', () => (props) => {
+jest.mock('../SBTs/SBTsPage', () => (props: MockChildProps['mockSBTsPage']) => {
   mockSBTsPage(props);
   return <div data-testid="sbts-page">{props.showCreateGroupExternal ? 'Create Open' : 'Create Closed'}</div>;
 });
-jest.mock('./WorkerSessionGroupsPanel', () => (props) => {
+jest.mock('./WorkerSessionGroupsPanel', () => (props: MockChildProps['mockWorkerSessionGroupsPanel']) => {
   mockWorkerSessionGroupsPanel(props);
   return <div data-testid="worker-session-groups-panel">Worker-native groups</div>;
 });
-jest.mock('../PolisReport/PolisReport', () => (props) => {
+jest.mock('../PolisReport/PolisReport', () => (props: MockChildProps['mockPolisReport']) => {
   mockPolisReport(props);
   return <div data-testid="polis-report">Polis</div>;
 });
 jest.mock('../DebateMap/DebateMap', () => ({
   __esModule: true,
-  default: (props) => {
+  default: (props: MockChildProps['mockDebateMap']) => {
     mockDebateMap(props);
     return (
       <div data-testid="ai-policy-atlas">
@@ -112,7 +125,7 @@ jest.mock('../DebateMap/DebateMap', () => ({
 }));
 jest.mock('../MainContent/RiskMatrix', () => ({
   __esModule: true,
-  default: (props) => {
+  default: (props: MockChildProps['mockRiskMatrix']) => {
     mockRiskMatrix(props);
     return (
       <div data-testid="risk-matrix-view">
@@ -122,23 +135,26 @@ jest.mock('../MainContent/RiskMatrix', () => ({
             type="button"
             data-testid="risk-matrix-open-atlas-node"
             onClick={() =>
-              props.onOpenAtlasNode('0x4110000000000000000000000000000000000000000000000000000000000000', {
-                modal: true,
-                selectedCellId: 'Capabilities_vs_Labor',
-                activeCategoryX: 'Capabilities',
-                activeCategoryY: 'Labor',
-                comment: 'Return here after checking the atlas node.',
-                valence: 'risk',
-                intensity: 6,
-                comments: [
-                  {
-                    cell: 'Capabilities.Reasoning.Labor.Productivity',
-                    comment: 'Capability gains can compress reporting, research, and drafting cycles.',
-                    valence: 'opportunity',
-                    intensity: 5,
-                  },
-                ],
-              })
+              mockPresentFixture(props.onOpenAtlasNode)(
+                '0x4110000000000000000000000000000000000000000000000000000000000000',
+                {
+                  modal: true,
+                  selectedCellId: 'Capabilities_vs_Labor',
+                  activeCategoryX: 'Capabilities',
+                  activeCategoryY: 'Labor',
+                  comment: 'Return here after checking the atlas node.',
+                  valence: 'risk',
+                  intensity: 6,
+                  comments: [
+                    {
+                      cell: 'Capabilities.Reasoning.Labor.Productivity',
+                      comment: 'Capability gains can compress reporting, research, and drafting cycles.',
+                      valence: 'opportunity',
+                      intensity: 5,
+                    },
+                  ],
+                },
+              )
             }
           >
             Open linked atlas node
@@ -150,7 +166,7 @@ jest.mock('../MainContent/RiskMatrix', () => ({
 }));
 jest.mock('../DemoViews/DemoAnalysis/DemoAnalysisWorkspace', () => ({
   __esModule: true,
-  default: (props) => {
+  default: (props: MockChildProps['mockDemoAnalysisWorkspace']) => {
     mockDemoAnalysisWorkspace(props);
     return <div data-testid="demo-analysis-workspace-view">Demo Analysis</div>;
   },
@@ -179,7 +195,7 @@ describe('OnePageSession view gating', () => {
     provider: 'wagmi',
     account: '',
     loginComplete: false,
-    toggleLoginModal: jest.fn(),
+    toggleLoginModal: jest.fn<void, Parameters<OnePageSession['props']['toggleLoginModal']>>(),
     isQuestionCacheReady: false,
     isResponsesCacheReady: false,
     isSBTCacheReady: false,
@@ -188,12 +204,12 @@ describe('OnePageSession view gating', () => {
     sbtScanProgressBySlug: {},
     questionResponsesNonce: 0,
     questionScanProgress: null,
-    refreshSurveyResponsesByID: jest.fn(),
-    refreshQuestionMetadata: jest.fn(),
-    refreshQuestionResponses: jest.fn(),
-    refreshSbtData: jest.fn(),
+    refreshSurveyResponsesByID: jest.fn<void, Parameters<OnePageSession['props']['refreshSurveyResponsesByID']>>(),
+    refreshQuestionMetadata: jest.fn<void, Parameters<OnePageSession['props']['refreshQuestionMetadata']>>(),
+    refreshQuestionResponses: jest.fn<void, Parameters<OnePageSession['props']['refreshQuestionResponses']>>(),
+    refreshSbtData: jest.fn<void, Parameters<OnePageSession['props']['refreshSbtData']>>(),
     defaultFilterState: { includedSBTs: [], excludedSBTs: [], onlyVerifiedHumans: false },
-    sessionConfig: {
+    sessionConfig: sessionConfigFixture({
       slug: 'edge',
       sessionName: 'Edge Session',
       sessionInfo: 'Edge info',
@@ -204,12 +220,12 @@ describe('OnePageSession view gating', () => {
       blockLimits: {},
       networkChainId: 84532,
       sessionModeProfile: buildTrustlessProfile(),
-    },
+    }),
   });
 
-  const createSubject = (props = {}) => {
+  const createSubject = (props: Partial<import('react').ComponentProps<typeof OnePageSession>> = {}) => {
     const mergedProps = { ...buildProps(), ...props };
-    const subject = new OnePageSession(mergedProps);
+    const subject = onePageFixture(new OnePageSession(mergedProps));
     subject._isMounted = true;
     subject.setState = jest.fn((next, cb) => {
       const patch = typeof next === 'function' ? next(subject.state, subject.props) : next;
@@ -220,7 +236,7 @@ describe('OnePageSession view gating', () => {
     return subject;
   };
 
-  const getAutoMintStorageKey = (account, sbtAddress, chainId = 84532) =>
+  const getAutoMintStorageKey = (account: unknown, sbtAddress: unknown, chainId = 84532) =>
     `autoMint:${String(account || '').toLowerCase()}:${chainId}:${String(sbtAddress || '').toLowerCase()}`;
 
   it.each(['registry', 'worker_canonical'])(
@@ -572,7 +588,7 @@ describe('OnePageSession view gating', () => {
     litProfile.preset = SESSION_MODE_PRESET_IDS.CUSTOM;
     litProfile.evm.registryChainId = 11155420;
     litProfile.encryption = { mode: 'lit' };
-    litProfile.storage.payloadAccessControl.encryption = 'lit';
+    presentFixture(litProfile.storage.payloadAccessControl).encryption = 'lit';
 
     render(
       <OnePageSession
@@ -692,13 +708,13 @@ describe('OnePageSession view gating', () => {
     expect(titleContainer).not.toHaveClass(styles.titleContainerWithPileSubmitRail);
 
     act(() => {
-      latestSurveyPageProps.onPileSubmitRailVisibilityChange(true);
+      presentFixture(latestSurveyPageProps.onPileSubmitRailVisibilityChange)(true);
     });
 
     expect(titleContainer).toHaveClass(styles.titleContainerWithPileSubmitRail);
 
     act(() => {
-      latestSurveyPageProps.onPileSubmitRailVisibilityChange(false);
+      presentFixture(latestSurveyPageProps.onPileSubmitRailVisibilityChange)(false);
     });
 
     expect(titleContainer).not.toHaveClass(styles.titleContainerWithPileSubmitRail);
@@ -810,7 +826,7 @@ describe('OnePageSession view gating', () => {
     const button = await screen.findByRole('button', { name: 'Session info' });
     act(() => button.focus());
     const tooltip = await screen.findByRole('tooltip');
-    expect(tooltip.textContent.trim()).not.toBe('');
+    expect(presentFixture(tooltip.textContent).trim()).not.toBe('');
     expect(button.closest(`.${styles.titleContainer}`)).not.toContainElement(tooltip);
   });
 
@@ -838,7 +854,7 @@ describe('OnePageSession view gating', () => {
     act(() => button.focus());
     const tooltip = await screen.findByRole('tooltip');
 
-    expect(tooltip.textContent.trim()).toBe(sessionSlug === 'rxc-ra-test' ? description : sessionInfo);
+    expect(presentFixture(tooltip.textContent).trim()).toBe(sessionSlug === 'rxc-ra-test' ? description : sessionInfo);
   });
 
   it('keeps the mobile title tooltip inside the viewport', () => {
@@ -924,7 +940,9 @@ describe('OnePageSession view gating', () => {
   });
 
   it('lets the embedded report retry a failed saved-response load', async () => {
-    const refreshQuestionResponses = jest.fn(async () => {});
+    const refreshQuestionResponses: jest.MockedFunction<
+      (...args: Parameters<OnePageSession['props']['refreshQuestionResponses']>) => Promise<void>
+    > = jest.fn(async () => {});
     render(
       <OnePageSession {...buildProps()} cacheInitializationError refreshQuestionResponses={refreshQuestionResponses} />,
     );
@@ -935,8 +953,8 @@ describe('OnePageSession view gating', () => {
     });
 
     const reportProps = mockPolisReport.mock.calls.map((args) => args[0]).at(-1);
-    expect(reportProps.cacheInitializationError).toBe(true);
-    await act(async () => reportProps.onRetryLoad());
+    expect(presentFixture(reportProps).cacheInitializationError).toBe(true);
+    await act(async () => presentFixture(presentFixture(reportProps).onRetryLoad)());
     expect(refreshQuestionResponses).toHaveBeenCalledWith(null, { slug: 'edge' });
   });
 
@@ -947,24 +965,29 @@ describe('OnePageSession view gating', () => {
     await waitFor(() => {
       expect(screen.getByTestId('polis-report')).toBeInTheDocument();
     });
-    const latest = (match) =>
+    const latest = (match: (props: MockChildProps['mockSurveyPage']) => boolean) =>
       mockSurveyPage.mock.calls
         .map((args) => args[0])
         .filter(match)
         .at(-1);
-    const reportSays = (shown) => act(() => mockPolisReport.mock.calls.at(-1)[0].onAnswersRetryShown(shown));
-    expect(latest((childProps) => childProps?.minifiedMode === 'pile').answersRetryInResults).toBe(false);
+    const reportSays = (shown: boolean) =>
+      act(() => presentFixture(presentFixture(mockPolisReport.mock.calls.at(-1))[0].onAnswersRetryShown)(shown));
+    expect(presentFixture(latest((childProps) => childProps?.minifiedMode === 'pile')).answersRetryInResults).toBe(
+      false,
+    );
 
     reportSays(true);
-    expect(latest((childProps) => childProps?.minifiedMode === 'pile').answersRetryInResults).toBe(true);
+    expect(presentFixture(latest((childProps) => childProps?.minifiedMode === 'pile')).answersRetryInResults).toBe(
+      true,
+    );
     fireEvent.click(screen.getByTestId('pile-view-all'));
     await waitFor(() => {
       expect(screen.getByTestId('survey-page-full')).toBeInTheDocument();
     });
-    expect(latest((childProps) => childProps?.miniMode === true).answersRetryInResults).toBe(true);
+    expect(presentFixture(latest((childProps) => childProps?.miniMode === true)).answersRetryInResults).toBe(true);
 
     reportSays(false);
-    expect(latest((childProps) => childProps?.miniMode === true).answersRetryInResults).toBe(false);
+    expect(presentFixture(latest((childProps) => childProps?.miniMode === true)).answersRetryInResults).toBe(false);
   });
 
   it('lets the embedded report open the login dialog', async () => {
@@ -978,7 +1001,7 @@ describe('OnePageSession view gating', () => {
     toggleLoginModal.mockClear();
 
     const reportProps = mockPolisReport.mock.calls.map((args) => args[0]).at(-1);
-    reportProps.onRequestLogin();
+    presentFixture(presentFixture(reportProps).onRequestLogin)();
     expect(toggleLoginModal).toHaveBeenCalledWith(true);
   });
 
@@ -1443,7 +1466,9 @@ describe('OnePageSession view gating', () => {
   });
 
   it('uses shared session-universe discovery when bootstrapping embedded groups', () => {
-    const ensureLightSbtUniverse = jest.fn(() => Promise.resolve());
+    const ensureLightSbtUniverse: jest.MockedFunction<
+      (...args: Parameters<OnePageSession['props']['ensureLightSbtUniverse']>) => Promise<void>
+    > = jest.fn(() => Promise.resolve());
     const subject = createSubject({
       ensureLightSbtUniverse,
       sessionConfig: {
@@ -1470,7 +1495,9 @@ describe('OnePageSession view gating', () => {
   });
 
   it('skips embedded group bootstrapping when shared universe discovery is unavailable', () => {
-    const ensureLightSbtUniverse = jest.fn(() => Promise.resolve());
+    const ensureLightSbtUniverse: jest.MockedFunction<
+      (...args: Parameters<OnePageSession['props']['ensureLightSbtUniverse']>) => Promise<void>
+    > = jest.fn(() => Promise.resolve());
     const subject = createSubject();
     const priorUrl = window.location.href;
 
@@ -1595,13 +1622,14 @@ describe('OnePageSession view gating', () => {
       .map(([props]) => props)
       .filter((props) => !props.minifiedMode)
       .at(-1);
-    expect(fullProps.questionCountTarget).toBeInstanceOf(HTMLElement);
+    expect(presentFixture(fullProps).questionCountTarget).toBeInstanceOf(HTMLElement);
+    if (fullProps?.questionCountTarget == null) throw new Error('Expected the full questions title target');
     expect(within(fullHeader).getByRole('heading', { name: questionsHeaderName })).toContainElement(
       fullProps.questionCountTarget,
     );
     fireEvent.click(within(fullHeader).getByTestId(E2E_TESTIDS.SESSION_PILE_BACK));
     await screen.findByTestId('survey-page-pile');
-    expect(fullProps.questionCountTarget.isConnected).toBe(false);
+    expect(presentFixture(presentFixture(fullProps).questionCountTarget).isConnected).toBe(false);
   });
 
   it('keeps the full-question back arrow fully opaque while the label remains muted', () => {
@@ -1662,7 +1690,7 @@ describe('OnePageSession view gating', () => {
     expect(contextTitle).toHaveClass(styles.sectionHeaderTitle);
     expect(contextSubtitle).toHaveClass(styles.sectionHeaderSubtitle);
     expect(contextTextWrap).toBeTruthy();
-    expect(contextTextWrap.parentElement).toBe(contextHeader);
+    expect(presentFixture(contextTextWrap).parentElement).toBe(contextHeader);
   });
 
   it('hides section subtitles while expanded and restores them when collapsed', async () => {
@@ -2137,7 +2165,12 @@ describe('OnePageSession view gating', () => {
         slug: 'demo',
       }),
     );
-    expect(latestSbtProps?.sessionConfig?.autoFeatureSBTsBySessionSlug).not.toBe(true);
+    expect(
+      readCacheFixture(latestSbtProps, [
+        ['sessionConfig', true],
+        ['autoFeatureSBTsBySessionSlug', true],
+      ]),
+    ).not.toBe(true);
   });
 
   it('preserves demo-1 embedded groups featured list and auto-feature policy', async () => {
