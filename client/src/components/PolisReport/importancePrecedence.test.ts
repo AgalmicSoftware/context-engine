@@ -5,7 +5,7 @@ jest.mock('../../utilities/cache/cacheScripts.js', () => ({
   peekCacheSync: jest.fn(() => ({})),
 }));
 
-const row = (responder, questionID, importance, conviction) => ({
+const row = (responder: string, questionID: string, importance: number, conviction?: number) => ({
   responder,
   response: JSON.stringify({ questionID, answer: { value: 5 }, importance, conviction, timestamp: 1700000000000 }),
 });
