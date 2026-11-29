@@ -13,15 +13,26 @@ import SurveyResultsQuestionSummariesPanel from './SurveyResultsQuestionSummarie
 import SurveyResultsStatusMessages from './SurveyResultsStatusMessages';
 import SurveyResultsSurveyViewModeToggle from './SurveyResultsSurveyViewModeToggle';
 
-const RESOLVABLE_COMPONENTS = new Set([
+const RESOLVABLE_COMPONENTS = new Set<React.ReactElement['type']>([
   SurveyResultsIndividualResponseBody,
   SurveyResultsQuestionListPanel,
   SurveyResultsQuestionSummariesPanel,
 ]);
-const resolvedComponentCache = new WeakMap();
+const resolvedComponentCache = new WeakMap<React.ReactElement<unknown>, React.ReactNode>();
+const isResolvableComponent = (
+  type: React.ReactElement['type'],
+): type is React.FunctionComponent<Record<string, unknown>> => RESOLVABLE_COMPONENTS.has(type);
 
-const findFirstNodeByType = (node, type) => {
-  const stack = [node];
+const matchesElementType = <T extends React.ElementType>(
+  node: React.ReactNode,
+  type: T,
+): node is React.ReactElement<React.ComponentProps<T>> => React.isValidElement(node) && node.type === type;
+
+const findFirstNodeByType = <T extends React.ElementType>(
+  node: React.ReactNode,
+  type: T,
+): React.ReactElement<React.ComponentProps<T>> | null => {
+  const stack: React.ReactNode[] = [node];
   while (stack.length > 0) {
     const current = stack.pop();
     if (!current) continue;
@@ -31,9 +42,9 @@ const findFirstNodeByType = (node, type) => {
       }
       continue;
     }
-    if (typeof current !== 'object') continue;
-    if (current.type === type) return current;
-    if (RESOLVABLE_COMPONENTS.has(current.type)) {
+    if (matchesElementType(current, type)) return current;
+    if (!React.isValidElement<{ children?: React.ReactNode }>(current)) continue;
+    if (isResolvableComponent(current.type)) {
       if (!resolvedComponentCache.has(current)) {
         resolvedComponentCache.set(current, current.type(current.props || {}));
       }
@@ -126,7 +137,9 @@ const baseProps = {
   effectiveSlug: 'session-one',
   filterControlsNode: <div data-testid="filters">Filters</div>,
   filterLoading: false,
-  getFallbackQuestion: jest.fn((questionId) => ({ id: questionId, prompt: 'Fallback', type: 'freeform' })),
+  getFallbackQuestion: mockWithArgs<Parameters<SurveyResultsDisplayPanelsArgs['getFallbackQuestion']>>()(
+    (questionId) => ({ id: questionId, prompt: 'Fallback', type: 'freeform' }),
+  ),
   getLockedResponseKey: jest.fn(() => 'locked-key'),
   getResponseCardProps: jest.fn(() => ({
     containerClassName: 'response-card',
@@ -142,7 +155,9 @@ const baseProps = {
   questionModeEntries: [],
   questionResponsesNonce: 1,
   questionsCacheNonce: 2,
-  renderQuestionSummary: jest.fn((questionId) => <div>{questionId}</div>),
+  renderQuestionSummary: mockWithArgs<Parameters<SurveyResultsDisplayPanelsArgs['renderQuestionSummary']>>()(
+    (questionId) => <div>{questionId}</div>,
+  ),
   renderQuestionTable: jest.fn(() => (
     <table>
       <tbody />
@@ -162,7 +177,9 @@ describe('SurveyResultsDisplayPanels', () => {
   });
 
   it('renders the status, toggle, question-list, filter, and aggregate panels', () => {
-    const renderQuestionSummary = jest.fn((questionId) => <div>{questionId}</div>);
+    const renderQuestionSummary = mockWithArgs<Parameters<SurveyResultsDisplayPanelsArgs['renderQuestionSummary']>>()(
+      (questionId) => <div>{questionId}</div>,
+    );
     const renderQuestionTable = jest.fn(() => (
       <table>
         <tbody />
@@ -200,7 +217,10 @@ describe('SurveyResultsDisplayPanels', () => {
     expect(status?.props?.styleMap).toBe(defaultStyleMap);
     expect(toggle?.props?.isAggregate).toBe(true);
     expect(questionList?.props?.title).toBe(' View & Sort Questions');
-    expect(questionList?.props?.questionTableNode.type).toBe('table');
+    if (!questionList || !React.isValidElement(questionList.props.questionTableNode)) {
+      throw new Error('Expected the question table');
+    }
+    expect(questionList.props.questionTableNode.type).toBe('table');
     expect(filterSummary?.props).toEqual(
       expect.objectContaining({
         displayedTotalQuestionsCount: 2,
@@ -212,6 +232,7 @@ describe('SurveyResultsDisplayPanels', () => {
     );
     expect(summaries?.props?.entries).toEqual([['q1', [{ answer: 'yes' }]]]);
 
+    if (!summaries) throw new Error('Expected the question summaries');
     questionList.props.onToggle();
     summaries.props.renderQuestionSummary('q1', [{ answer: 'yes' }]);
 
@@ -278,12 +299,13 @@ describe('SurveyResultsDisplayPanels', () => {
       viewMode: 'survey',
     });
     const individualList = findFirstNodeByType(tree, SurveyResultsIndividualResponsesList);
+    if (!individualList?.props.responses) throw new Error('Expected individual responses');
     const responseBody = individualList.props.renderResponseBody(individualList.props.responses[0], 0);
     const responseCard = findFirstNodeByType(responseBody, SingleQuestionResponse);
 
     expect(individualList?.props?.responses).toHaveLength(1);
-    expect(responseCard?.props?.question.prompt).toBe('Question one');
-    expect(responseCard?.props?.response.answer.value).toBe('Decrypted answer');
+    expect(responseCard?.props?.question?.prompt).toBe('Question one');
+    expect(responseCard?.props?.response?.answer?.value).toBe('Decrypted answer');
     expect(responseCard?.props?.isOwnResponse).toBe(true);
     expect(responseCard?.props?.activeSessionSlug).toBe('question-session');
     expect(responseCard?.props?.containerClassName).toBe('response-card');
@@ -308,11 +330,13 @@ describe('SurveyResultsDisplayPanels', () => {
 
   it('renders cached response rows with fallback question metadata when the question cache is missing', () => {
     const applyDecryptedOverrideToResponse = jest.fn(({ response }) => response);
-    const getFallbackQuestion = jest.fn((questionId) => ({
-      id: questionId,
-      prompt: `Fallback ${questionId}`,
-      type: 'freeform',
-    }));
+    const getFallbackQuestion = mockWithArgs<Parameters<SurveyResultsDisplayPanelsArgs['getFallbackQuestion']>>()(
+      (questionId) => ({
+        id: questionId,
+        prompt: `Fallback ${questionId}`,
+        type: 'freeform',
+      }),
+    );
     const getLockedResponseKey = mockWithArgs<[unknown?]>()(() => 'fallback-response-key');
     const getResponseCardProps = jest.fn(() => ({
       containerClassName: 'response-card',
@@ -345,6 +369,7 @@ describe('SurveyResultsDisplayPanels', () => {
       viewMode: 'survey',
     });
     const individualList = findFirstNodeByType(tree, SurveyResultsIndividualResponsesList);
+    if (!individualList?.props.responses) throw new Error('Expected individual responses');
     const responseBody = individualList.props.renderResponseBody(individualList.props.responses[0], 0);
     const responseCard = findFirstNodeByType(responseBody, SingleQuestionResponse);
 
@@ -354,7 +379,7 @@ describe('SurveyResultsDisplayPanels', () => {
       prompt: 'Fallback q-missing',
       type: 'freeform',
     });
-    expect(responseCard?.props?.response.answer.value).toBe('Cached answer');
+    expect(responseCard?.props?.response?.answer?.value).toBe('Cached answer');
     expect(responseCard?.props?.activeSessionSlug).toBe('session-one');
     expect(getFallbackQuestion).toHaveBeenCalledWith('q-missing', 'individual');
     expect(getLockedResponseKey).toHaveBeenCalledWith({
@@ -400,6 +425,7 @@ describe('SurveyResultsDisplayPanels', () => {
       viewMode: 'survey',
     });
     const individualList = findFirstNodeByType(tree, SurveyResultsIndividualResponsesList);
+    if (!individualList?.props.responses) throw new Error('Expected individual responses');
     const responseBody = individualList.props.renderResponseBody(individualList.props.responses[0], 0);
     const emptyMessage = findFirstNodeByType(responseBody, 'p');
 
@@ -451,16 +477,17 @@ describe('SurveyResultsDisplayPanels', () => {
       viewMode: 'survey',
     });
     const individualList = findFirstNodeByType(tree, SurveyResultsIndividualResponsesList);
+    if (!individualList?.props.responses) throw new Error('Expected individual responses');
     const responseBody = individualList.props.renderResponseBody(individualList.props.responses[0], 0);
     const responseCard = findFirstNodeByType(responseBody, SingleQuestionResponse);
 
-    expect(responseCard?.props?.question.prompt).toBe('Locked question');
-    expect(responseCard?.props?.response.answer).toEqual({
+    expect(responseCard?.props?.question?.prompt).toBe('Locked question');
+    expect(responseCard?.props?.response?.answer).toEqual({
       encrypted: true,
       hash: 'answer-hash',
       value: '[locked]',
     });
-    expect(responseCard?.props?.response.additional).toEqual({
+    expect(responseCard?.props?.response?.additional).toEqual({
       encrypted: true,
       hash: 'additional-hash',
       value: '[locked note]',

@@ -311,26 +311,6 @@
       "count": 2
     },
     {
-      "signature": "src/components/SurveyTool/SurveyQuestionsFullQuestionContentSections.test.tsx|TS7006|Parameter 'node' implicitly has an 'any' type.",
-      "count": 2
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyQuestionsFullQuestionContentSections.test.tsx|TS7006|Parameter 'text' implicitly has an 'any' type.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyQuestionsFullQuestionContentSections.test.tsx|TS7006|Parameter 'type' implicitly has an 'any' type.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyQuestionsFullQuestionContentSections.test.tsx|TS7023|'treeHasText' implicitly has return type 'any' because it does not have a return type annotation and is referenced directly or indirectly in one of its return expressions.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyQuestionsFullQuestionContentSections.test.tsx|TS7024|Function implicitly has return type 'any' because it does not have a return type annotation and is referenced directly or indirectly in one of its return expressions.",
-      "count": 1
-    },
-    {
       "signature": "src/components/SurveyTool/surveyQuestionsResponseEditingRuntime.test.ts|TS2339|Property 'answerEncryptionUpdated' does not exist on type '{ displayAnswerMode: boolean; showJson: boolean; submittedSinceLastEdit: boolean; surveysResponseState: { additionalComments: {}; answers: {}; conviction: {}; importance: {}; }[]; }'.",
       "count": 1
     },
@@ -365,18 +345,6 @@
     {
       "signature": "src/components/SurveyTool/SurveyResultsDemoSurface.test.tsx|TS2322|Type 'never[]' is not assignable to type 'UnknownRecord | PolisQuestionResponses | null | undefined'.",
       "count": 3
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyResultsDisplayPanels.test.tsx|TS2554|Expected 1 arguments, but got 2.",
-      "count": 2
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyResultsDisplayPanels.test.tsx|TS7006|Parameter 'node' implicitly has an 'any' type.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyResultsDisplayPanels.test.tsx|TS7006|Parameter 'type' implicitly has an 'any' type.",
-      "count": 1
     },
     {
       "signature": "src/components/SurveyTool/surveyResultsExportController.test.ts|TS18048|'blob' is possibly 'undefined'.",
