@@ -1,3 +1,4 @@
+import { presentFixture } from '../../utilities/web3/web3.testUtils';
 import {
   E2E_TESTIDS,
   createPendingFeaturedDraft,
@@ -187,7 +188,7 @@ describe('SessionWizard pending featured SBT rendering', () => {
       return button;
     });
 
-    fireEvent.click(featuredCreateButton);
+    fireEvent.click(presentFixture(featuredCreateButton));
     fireEvent.click(await screen.findByRole('button', { name: 'Save pending SBT' }));
 
     await waitFor(() => {

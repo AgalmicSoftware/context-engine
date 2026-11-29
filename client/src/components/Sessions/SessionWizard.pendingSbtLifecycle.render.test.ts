@@ -1,3 +1,4 @@
+import { presentFixture } from '../../utilities/web3/web3.testUtils';
 import {
   E2E_TESTIDS,
   fireEvent,
@@ -55,14 +56,14 @@ describe('SessionWizard pending SBT lifecycle rendering', () => {
     });
 
     // The registry network select sits under Hosting's More, already open for the registry path.
-    const chainSelect = document.getElementById('ce-setup-chain');
+    const chainSelect = document.querySelector<HTMLSelectElement>('#ce-setup-chain');
     expect(chainSelect).toBeTruthy();
-    const alternateOption = Array.from(chainSelect.querySelectorAll('option')).find(
-      (option) => option.value && option.value !== chainSelect.value,
+    const alternateOption = Array.from(presentFixture(chainSelect).querySelectorAll('option')).find(
+      (option) => option.value && option.value !== presentFixture(chainSelect).value,
     );
     expect(alternateOption).toBeTruthy();
 
-    fireEvent.change(chainSelect, { target: { value: alternateOption.value } });
+    fireEvent.change(presentFixture(chainSelect), { target: { value: presentFixture(alternateOption).value } });
 
     await waitFor(() => {
       expect(screen.queryByTestId(E2E_TESTIDS.WIZARD_PENDING_SBT)).not.toBeInTheDocument();

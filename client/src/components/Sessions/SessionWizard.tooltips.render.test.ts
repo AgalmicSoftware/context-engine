@@ -1,3 +1,4 @@
+import { presentFixture } from '../../utilities/web3/web3.testUtils';
 import {
   E2E_TESTIDS,
   TEST_ADMIN_ADDRESS,
@@ -13,14 +14,16 @@ const CONTROLS = 'input:not([type="hidden"]):not([readonly]), select, textarea:n
 const HELP = '[role="button"][aria-label^="About "], [role="button"][aria-label$=" info"]';
 
 // A radio or checkbox group shares one "?", so it counts as one option.
-const optionOf = (control) => control.closest('[role="radiogroup"], [role="group"]') || control;
+const optionOf = (control: Element) => control.closest('[role="radiogroup"], [role="group"]') || control;
 
-const nameOf = (option) =>
-  option.labels?.[0]?.textContent.trim() ||
+const textOf = (element: Element | null | undefined) =>
+  element == null ? undefined : presentFixture(element.textContent).trim();
+const nameOf = (option: Element & { labels?: NodeListOf<HTMLLabelElement> | null }) =>
+  textOf(option.labels?.[0]) ||
   option.getAttribute('aria-label') ||
   (option.getAttribute('aria-labelledby') || '')
     .split(/\s+/)
-    .map((id) => document.getElementById(id)?.textContent.trim())
+    .map((id) => textOf(document.getElementById(id)))
     .join(' ') ||
   option.getAttribute('data-testid') ||
   option.outerHTML.slice(0, 80);
@@ -33,7 +36,7 @@ const optionsWithoutHelp = () => {
   ];
   return options
     .filter((option) => {
-      let node = option;
+      let node: Element | null = option;
       while (node && !node.querySelector(HELP)) node = node.parentElement;
       if (!node) return true;
       const sharing = new Set([...node.querySelectorAll(CONTROLS)].map(optionOf));
@@ -53,8 +56,12 @@ const renderNewSession = async () => {
 };
 
 describe('every option on /new has its own "?"', () => {
-  beforeEach(() => jest.spyOn(console, 'warn').mockImplementation(() => {}));
-  afterEach(() => jest.restoreAllMocks());
+  beforeEach(() => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
 
   it('on a Centralized session, with the options that appear once others are set', async () => {
     await renderNewSession();

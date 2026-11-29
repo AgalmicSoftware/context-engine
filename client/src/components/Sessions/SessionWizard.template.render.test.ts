@@ -1,3 +1,4 @@
+import { presentFixture } from '../../utilities/web3/web3.testUtils';
 import { encodeLinkJson } from '@ce-shared/linkPayload.mjs';
 import { SESSION_TEMPLATE_FORMAT, validateSessionTemplate } from '@ce-shared/sessionTemplate.mjs';
 import { decodeSessionTemplateLink, encodeSessionTemplateLink } from '@ce-shared/sessionTemplateLink.mjs';
@@ -13,9 +14,12 @@ import {
   within,
 } from './SessionWizard.workerPanel.testUtils';
 
-const linkFor = async (fields) => {
-  const { template } = validateSessionTemplate({ format: SESSION_TEMPLATE_FORMAT, ...fields });
+const linkFor = async (fields: Record<string, unknown>) => {
+  const checked = validateSessionTemplate({ format: SESSION_TEMPLATE_FORMAT, ...fields });
+  if (!checked.ok) throw new Error('Expected a valid template fixture');
+  const { template } = checked;
   const encoded = await encodeSessionTemplateLink(template);
+  if (!encoded.ok) throw new Error('Expected an encoded template fixture');
   return encoded.fragment;
 };
 
@@ -52,7 +56,7 @@ describe('SessionWizard template links', () => {
     expect(screen.getByTestId('ce-template-share')).toHaveTextContent('Copy link with my changes');
     expect(screen.getByTestId('ce-setup-summary-questions')).toHaveTextContent('1 question');
 
-    const writeText = jest.fn(async () => undefined);
+    const writeText: jest.MockedFunction<Navigator['clipboard']['writeText']> = jest.fn(async () => undefined);
     Object.assign(navigator, { clipboard: { writeText } });
     fireEvent.change(screen.getByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME), {
       target: { value: 'Reverse Alignment II' },
@@ -64,7 +68,8 @@ describe('SessionWizard template links', () => {
     const shared = String(writeText.mock.calls[0][0]);
     expect(shared).toContain('/new#template=');
     // The link is compressed, so look for keys in what it carries.
-    const decoded = await decodeSessionTemplateLink(new URL(shared).hash);
+    const decoded = presentFixture(await decodeSessionTemplateLink(new URL(shared).hash));
+    if (!decoded.ok) throw new Error('Expected a decoded template fixture');
     expect(decoded.template.sessionName).toBe('Reverse Alignment II');
     expect(JSON.stringify(decoded.template)).not.toMatch(/cf-|sk-/);
   });

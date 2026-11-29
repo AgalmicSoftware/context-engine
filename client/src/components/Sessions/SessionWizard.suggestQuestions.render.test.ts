@@ -1,4 +1,11 @@
 import {
+  fetchRuntime,
+  presentFixture,
+  fixtureRecord,
+  fixtureString,
+  type FetchFixture,
+} from '../../utilities/web3/web3.testUtils';
+import {
   E2E_TESTIDS,
   TEST_ADMIN_ADDRESS,
   fireEvent,
@@ -32,12 +39,12 @@ describe('SessionWizard Suggest questions', () => {
   });
 
   it('drafts questions from the page’s context with the typed OpenAI key and adds them to the list', async () => {
-    const fetchMock = jest.fn(async (url) =>
+    const fetchMock: jest.MockedFunction<FetchFixture> = jest.fn(async (url) =>
       String(url) === OPENAI_RESPONSES
         ? { ok: true, status: 200, json: async () => ({ output_text: JSON.stringify({ questions: drafts }) }) }
         : { ok: true, status: 200, json: async () => ({ ok: true }) },
     );
-    global.fetch = fetchMock;
+    fetchRuntime.fetch = fetchMock;
     renderSessionWizard({ account: TEST_ADMIN_ADDRESS, loginComplete: true, toggleLoginModal: jest.fn() });
     fireEvent.change(await screen.findByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME), { target: { value: 'Library' } });
 
@@ -67,8 +74,8 @@ describe('SessionWizard Suggest questions', () => {
 
     const calls = fetchMock.mock.calls.filter(([url]) => String(url) === OPENAI_RESPONSES);
     expect(calls).toHaveLength(1);
-    expect(calls[0][1].headers.authorization).toBe('Bearer sk-suggest');
-    const prompt = JSON.parse(calls[0][1].body).input[0].content.at(-1).text;
+    expect(fixtureRecord(presentFixture(calls[0][1]).headers).authorization).toBe('Bearer sk-suggest');
+    const prompt = JSON.parse(fixtureString(presentFixture(calls[0][1]).body)).input[0].content.at(-1).text;
     expect(prompt).toContain('Members want longer hours.');
     expect(prompt).toContain('- Open on Sundays.');
   }, 20000);

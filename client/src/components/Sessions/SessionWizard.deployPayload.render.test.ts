@@ -1,4 +1,12 @@
 import {
+  fetchRuntime,
+  partialEthers,
+  presentFixture,
+  fixtureString,
+  type FetchFixture,
+  type WalletRequest,
+} from '../../utilities/web3/web3.testUtils';
+import {
   E2E_TESTIDS,
   TEST_ADMIN_ADDRESS,
   ethers,
@@ -37,9 +45,11 @@ describe('SessionWizard deploy payload rendering', () => {
 
   it('ignores a stale cached Cloudflare account id in the deploy-helper payload', async () => {
     const originalFetch = global.fetch;
-    const workerAuth = require('../../utilities/worker/workerAuth.js');
+    const workerAuth = jest.mocked(
+      require('../../utilities/worker/workerAuth.js') as typeof import('../../utilities/worker/workerAuth'),
+    );
     const originalNormalizeWorkerUrl = workerAuth.normalizeWorkerUrl.getMockImplementation();
-    const web3ProviderSpy = jest.spyOn(ethers.providers, 'Web3Provider').mockImplementation(() => ({
+    const web3ProviderSpy = jest.spyOn(partialEthers(ethers).providers, 'Web3Provider').mockImplementation(() => ({
       getSigner: () => ({
         getAddress: jest.fn().mockResolvedValue(TEST_ADMIN_ADDRESS),
         signMessage: jest.fn().mockResolvedValue('0xsigned-admin-request'),
@@ -58,7 +68,7 @@ describe('SessionWizard deploy payload rendering', () => {
       const trimmed = String(value || '').trim();
       return trimmed || 'https://deploy-helper.example.test';
     });
-    global.fetch = jest.fn(async (url) => {
+    const fetchMock: jest.MockedFunction<FetchFixture> = jest.fn(async (url) => {
       const normalizedUrl = String(url);
       if (normalizedUrl.endsWith('/deploy')) {
         return {
@@ -80,10 +90,14 @@ describe('SessionWizard deploy payload rendering', () => {
       return { ok: true, json: async () => ({ ok: true }) };
     });
 
+    fetchRuntime.fetch = fetchMock;
+
     try {
       renderLoggedInSessionWizard({
         provider: {
-          request: jest.fn(async ({ method }) => (method === 'eth_accounts' ? [TEST_ADMIN_ADDRESS] : [])),
+          request: jest.fn(async ({ method }: WalletRequest) =>
+            method === 'eth_accounts' ? [TEST_ADMIN_ADDRESS] : [],
+          ),
         },
         toggleLoginModal: jest.fn(),
       });
@@ -103,18 +117,20 @@ describe('SessionWizard deploy payload rendering', () => {
 
       fireEvent.click(screen.getByTestId(E2E_TESTIDS.WIZARD_DEPLOY_WORKER));
 
-      let deployCall;
+      let deployCall: Parameters<FetchFixture> | undefined;
       await waitFor(() => {
-        deployCall = global.fetch.mock.calls.find(([url]) => String(url).endsWith('/deploy'));
+        deployCall = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/deploy'));
         expect(deployCall).toBeTruthy();
       });
 
-      const deployPayload = JSON.parse(deployCall[1].body);
+      const deployPayload = JSON.parse(
+        fixtureString(presentFixture(presentFixture<Parameters<FetchFixture>>(deployCall)[1]).body),
+      );
       expect(deployPayload.accountId).toBeUndefined();
-      expect(global.fetch.mock.calls.some(([url]) => String(url).endsWith('/account'))).toBe(false);
+      expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/account'))).toBe(false);
     } finally {
       global.fetch = originalFetch;
-      workerAuth.normalizeWorkerUrl.mockImplementation(originalNormalizeWorkerUrl);
+      workerAuth.normalizeWorkerUrl.mockImplementation(presentFixture(originalNormalizeWorkerUrl));
       web3ProviderSpy.mockRestore();
       verifyMessageSpy.mockRestore();
     }

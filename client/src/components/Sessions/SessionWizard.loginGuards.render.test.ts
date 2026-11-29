@@ -1,4 +1,10 @@
 import {
+  fetchRuntime,
+  presentFixture,
+  type FetchFixture,
+  type WalletRequest,
+} from '../../utilities/web3/web3.testUtils';
+import {
   E2E_TESTIDS,
   TEST_ADMIN_ADDRESS,
   deployVerifiedWorkerForCurrentDraft,
@@ -17,9 +23,11 @@ describe('SessionWizard login guard rendering', () => {
   beforeEach(resetSessionWizardWorkerPanelTestState);
 
   it('prompts for login instead of attempting publish when publish is available but no wallet is connected', async () => {
-    const { cryptoUtils } = require('../../utilities/crypto/cryptography.js');
+    const { cryptoUtils } = jest.mocked(
+      require('../../utilities/crypto/cryptography.js') as typeof import('../../utilities/crypto/cryptography'),
+    );
     const originalGetProvider = cryptoUtils._getProvider.getMockImplementation();
-    const providerRequest = jest.fn(async ({ method }) => {
+    const providerRequest = jest.fn(async ({ method }: WalletRequest) => {
       if (method === 'eth_accounts') return [];
       if (method === 'eth_chainId') return '0x14a34';
       if (method === 'net_version') return '84532';
@@ -72,14 +80,18 @@ describe('SessionWizard login guard rendering', () => {
       expect(providerRequest.mock.calls.map(([payload]) => payload?.method)).not.toContain('eth_requestAccounts');
       expect(mockRegisterSessionOnChain).not.toHaveBeenCalled();
     } finally {
-      cryptoUtils._getProvider.mockImplementation(originalGetProvider);
+      cryptoUtils._getProvider.mockImplementation(presentFixture(originalGetProvider));
     }
   });
 
   it('prompts for login before direct worker deploy starts when no wallet session is active', async () => {
     const toggleLoginModal = jest.fn();
     const originalFetch = global.fetch;
-    global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ ok: true }) }));
+    const fetchMock: jest.MockedFunction<FetchFixture> = jest.fn(async () => ({
+      ok: true,
+      json: async () => ({ ok: true }),
+    }));
+    fetchRuntime.fetch = fetchMock;
 
     try {
       renderSessionWizard({
@@ -105,7 +117,7 @@ describe('SessionWizard login guard rendering', () => {
           'Connect your wallet to set the admin address.',
         );
       });
-      expect(global.fetch.mock.calls.find(([url]) => String(url).endsWith('/deploy'))).toBeUndefined();
+      expect(fetchMock.mock.calls.find(([url]) => String(url).endsWith('/deploy'))).toBeUndefined();
     } finally {
       global.fetch = originalFetch;
     }
