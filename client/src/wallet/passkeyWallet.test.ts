@@ -812,8 +812,9 @@ describe('PasskeyEoaWalletClient', () => {
     });
 
     const selectedAddress = await returning.unlockWallet({ selectCredential: true });
-    const request = (chooserCredentials.get as jest.Mock).mock.calls[0][0];
+    const request = jest.mocked(chooserCredentials.get).mock.calls[0][0];
 
+    if (!request) throw new Error('Expected the chooser credential request');
     expect(request.publicKey).not.toHaveProperty('allowCredentials');
     expect(selectedAddress).not.toBe(firstAddress);
     expect(await storage.read()).toEqual(
@@ -907,7 +908,7 @@ describe('PasskeyEoaWalletClient', () => {
     const readProvider = {
       getBalance: jest.fn().mockResolvedValue(ethers.BigNumber.from(5)),
     };
-    const readProviderFactory = jest.fn(() => readProvider);
+    const readProviderFactory = jest.fn((_chainId?: number) => readProvider);
     const client = new PasskeyEoaWalletClient({
       config: derivedConfig,
       storage: createMemoryWalletStorage(),

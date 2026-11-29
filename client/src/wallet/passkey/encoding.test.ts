@@ -15,12 +15,10 @@ describe('bufferSourceToWebCryptoBufferSource', () => {
     expect(ArrayBuffer.isView(normalized) || normalized instanceof ArrayBuffer).toBe(true);
     expect(toBytes(normalized)).toEqual([1, 2, 3]);
 
-    if ((globalThis as typeof globalThis & { Buffer?: { isBuffer?: (value: unknown) => boolean } }).Buffer?.isBuffer) {
-      expect(
-        (globalThis as typeof globalThis & { Buffer: { isBuffer: (value: unknown) => boolean } }).Buffer.isBuffer(
-          normalized,
-        ),
-      ).toBe(true);
+    const globalWithBuffer: { Buffer?: { isBuffer?: (value: unknown) => boolean } } = globalThis;
+    const buffer = globalWithBuffer.Buffer;
+    if (buffer?.isBuffer) {
+      expect(buffer.isBuffer(normalized)).toBe(true);
     }
   });
 });

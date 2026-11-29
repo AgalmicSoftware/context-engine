@@ -25,34 +25,6 @@
     {
       "signature": "src/variables/demo/riskMatrixCommentContext.test.ts|TS2558|Expected 0 type arguments, but got 1.",
       "count": 4
-    },
-    {
-      "signature": "src/wallet/keystore/derivePrivateKey.test.ts|TS2339|Property 'info' does not exist on type 'AlgorithmIdentifier | EcdhKeyDeriveParams | HkdfParams | Pbkdf2Params'.",
-      "count": 1
-    },
-    {
-      "signature": "src/wallet/keystore/derivePrivateKey.test.ts|TS2339|Property 'salt' does not exist on type 'AlgorithmIdentifier | EcdhKeyDeriveParams | HkdfParams | Pbkdf2Params'.",
-      "count": 1
-    },
-    {
-      "signature": "src/wallet/passkey/encoding.test.ts|TS2774|This condition will always return true since this function is always defined. Did you mean to call it instead?",
-      "count": 1
-    },
-    {
-      "signature": "src/wallet/passkey/prf.test.ts|TS2339|Property 'info' does not exist on type 'AlgorithmIdentifier | EcdhKeyDeriveParams | HkdfParams | Pbkdf2Params'.",
-      "count": 1
-    },
-    {
-      "signature": "src/wallet/passkey/prf.test.ts|TS2339|Property 'salt' does not exist on type 'AlgorithmIdentifier | EcdhKeyDeriveParams | HkdfParams | Pbkdf2Params'.",
-      "count": 1
-    },
-    {
-      "signature": "src/wallet/passkeyWallet.test.ts|TS18046|'request' is of type 'unknown'.",
-      "count": 1
-    },
-    {
-      "signature": "src/wallet/passkeyWallet.test.ts|TS2554|Expected 0 arguments, but got 1.",
-      "count": 1
     }
   ]
 }
