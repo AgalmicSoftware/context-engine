@@ -19,14 +19,6 @@
       "count": 1
     },
     {
-      "signature": "src/components/TagPage/TagPage.test.tsx|TS2556|A spread argument must either have a tuple type or be passed to a rest parameter.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/TagPage/TagPage.test.tsx|TS2698|Spread types may only be created from object types.",
-      "count": 1
-    },
-    {
       "signature": "src/index.runtimeConfig.test.tsx|TS2554|Expected 0 arguments, but got 1.",
       "count": 1
     },
