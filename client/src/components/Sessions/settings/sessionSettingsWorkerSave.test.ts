@@ -1,3 +1,6 @@
+import { cacheFixtureObject, cacheFixtureArray } from '../../../utilities/survey/survey.testUtils';
+import { spreadFixture } from './settingsFixtures.testUtils';
+import { readCacheFixture } from '../../../utilities/survey/survey.testUtils';
 import { applySessionConfigMutation } from '../../../../../workers/sessionCorsWorker/sessionConfigMutation.js';
 import { resolveAiDailyLimit } from '../../../../../workers/sessionCorsWorker/aiRateLimitPolicy.js';
 import { projectPublicWorkerSessionConfig } from '../../../../../workers/shared/workerSessionConfig.mjs';
@@ -24,10 +27,10 @@ const SLUG = 'edit-salon';
 const ADMIN = '0x00000000000000000000000000000000000000aa';
 const WORKER_URL = 'https://edit-salon.example.workers.dev';
 
-const workerSave = (existingConfig, incomingConfig) =>
+const workerSave = (existingConfig: unknown, incomingConfig: unknown) =>
   applySessionConfigMutation({ existingConfig, mutation: { kind: 'set-config', incomingConfig }, slug: SLUG });
 // saveSessionSettings sends limits to set-limits, which merges them, and the rest to set-config.
-const workerSaveLimits = (existingConfig, incomingLimits) =>
+const workerSaveLimits = (existingConfig: unknown, incomingLimits: unknown) =>
   applySessionConfigMutation({ existingConfig, mutation: { kind: 'set-limits', incomingLimits }, slug: SLUG });
 
 // A Worker-hosted session stored the way the setup page publishes it.
@@ -42,7 +45,11 @@ const publishedSession = () => {
     slug: SLUG,
     sessionName: 'Edit salon',
     sessionInfo: 'Before the salon.',
-    interviewMode: { ...draft.interviewMode, openingMode: 'owner', openingPrompt: 'Where do you see the gap?' },
+    interviewMode: {
+      ...spreadFixture(draft.interviewMode),
+      openingMode: 'owner',
+      openingPrompt: 'Where do you see the gap?',
+    },
   });
   const config = buildSessionWizardWorkerConfigPayload({
     slug: SLUG,
@@ -54,11 +61,11 @@ const publishedSession = () => {
   });
   const created = workerSave(null, config);
   expect(created).toMatchObject({ ok: true });
-  return created.config;
+  return cacheFixtureObject(readCacheFixture(created, ['config']));
 };
 
 // The edit page reads the public config, edits it, and saves only the changes.
-const editAndSave = (stored, edit) => {
+const editAndSave = (stored: unknown, edit: (draft: ReturnType<typeof buildSessionSettingsDraft>) => void) => {
   const before = projectPublicWorkerSessionConfig(stored);
   const draft = buildSessionSettingsDraft(before);
   edit(draft);
@@ -82,8 +89,11 @@ describe('saving the edit page through the Session Worker', () => {
       signsParticipantsOut: false,
     });
     expect(result).toMatchObject({ ok: true });
-    expect(result.config).toMatchObject({ sessionName: 'Reverse Alignment', sessionContext: { title: 'Context' } });
-    expect(result.config.authzEpoch).toBe(stored.authzEpoch);
+    expect(readCacheFixture(result, ['config'])).toMatchObject({
+      sessionName: 'Reverse Alignment',
+      sessionContext: { title: 'Context' },
+    });
+    expect(readCacheFixture(result, ['config', 'authzEpoch'])).toBe(stored.authzEpoch);
   });
 
   it('saves an uploaded HTML context as content, and a blank one in the draft is no change', () => {
@@ -95,7 +105,12 @@ describe('saving the edit page through the Session Worker', () => {
     expect(Object.keys(save.patch)).toEqual(['sessionContext']);
     expect(save.classification.signsParticipantsOut).toBe(false);
     expect(result).toMatchObject({ ok: true });
-    expect(result.config.sessionContext).toEqual({ title: 'Atlas', html, paragraphs: [], links: [] });
+    expect(readCacheFixture(result, ['config', 'sessionContext'])).toEqual({
+      title: 'Atlas',
+      html,
+      paragraphs: [],
+      links: [],
+    });
 
     // A page with no title is still the stored context, so another edit doesn't resend it.
     const untitled = { ...stored, sessionContext: { title: '', html, paragraphs: [], links: [] } };
@@ -105,7 +120,7 @@ describe('saving the edit page through the Session Worker', () => {
     expect(Object.keys(renamed.save.patch)).toEqual(['sessionName']);
 
     const blank = editAndSave(stored, (draft) => {
-      draft.sessionContext = { ...draft.sessionContext, html: '' };
+      draft.sessionContext = { ...spreadFixture(draft.sessionContext), html: '' };
     });
     expect(blank.save.patch).not.toHaveProperty('sessionContext');
   });
@@ -115,30 +130,30 @@ describe('saving the edit page through the Session Worker', () => {
     const stored = publishedSession();
     expect(stored.interviewMode).not.toHaveProperty('realtimeModel');
     const toOne = editAndSave(stored, (draft) => {
-      draft.interviewMode = { ...draft.interviewMode, realtimeModel: 'gpt-live-1' };
+      draft.interviewMode = { ...spreadFixture(draft.interviewMode), realtimeModel: 'gpt-live-1' };
     });
-    expect(toOne.save.patch.interviewMode.realtimeModel).toBe('gpt-live-1');
+    expect(readCacheFixture(toOne, ['save', 'patch', 'interviewMode', 'realtimeModel'])).toBe('gpt-live-1');
     expect(toOne.save.classification.signsParticipantsOut).toBe(false);
-    expect(toOne.result.config.interviewMode.realtimeModel).toBe('gpt-live-1');
+    expect(readCacheFixture(toOne, ['result', 'config', 'interviewMode', 'realtimeModel'])).toBe('gpt-live-1');
     // An unrelated edit leaves the chosen model alone.
-    const renamed = editAndSave(toOne.result.config, (draft) => {
+    const renamed = editAndSave(readCacheFixture(toOne, ['result', 'config']), (draft) => {
       draft.sessionName = 'Renamed';
     });
     expect(Object.keys(renamed.save.patch)).toEqual(['sessionName']);
-    expect(renamed.result.config.interviewMode.realtimeModel).toBe('gpt-live-1');
+    expect(readCacheFixture(renamed, ['result', 'config', 'interviewMode', 'realtimeModel'])).toBe('gpt-live-1');
     // Choosing gpt-live-1.1, the default, clears the stored model.
-    const toDefault = editAndSave(renamed.result.config, (draft) => {
-      draft.interviewMode = { ...draft.interviewMode, realtimeModel: 'gpt-live-1.1' };
+    const toDefault = editAndSave(readCacheFixture(renamed, ['result', 'config']), (draft) => {
+      draft.interviewMode = { ...spreadFixture(draft.interviewMode), realtimeModel: 'gpt-live-1.1' };
     });
     expect(toDefault.save.patch.interviewMode).not.toHaveProperty('realtimeModel');
     expect(toDefault.result).toMatchObject({ ok: true });
-    expect(toDefault.result.config.interviewMode).not.toHaveProperty('realtimeModel');
+    expect(readCacheFixture(toDefault, ['result', 'config', 'interviewMode'])).not.toHaveProperty('realtimeModel');
   });
 
   it('clears a stored gpt-live-1.1 or a model no Worker takes on the next save, so a Worker too old for it saves again', () => {
     for (const realtimeModel of ['gpt-live-1.1', 'GPT-LIVE-1']) {
       const stored = publishedSession();
-      stored.interviewMode = { ...stored.interviewMode, realtimeModel };
+      stored.interviewMode = { ...spreadFixture(stored.interviewMode), realtimeModel };
       const before = projectPublicWorkerSessionConfig(stored);
       const draft = buildSessionSettingsDraft(before);
       draft.sessionName = 'Renamed';
@@ -152,7 +167,7 @@ describe('saving the edit page through the Session Worker', () => {
   it('keeps an opening-question edit as content, as the Worker does', () => {
     const stored = publishedSession();
     const { save, result } = editAndSave(stored, (draft) => {
-      draft.interviewMode = { ...draft.interviewMode, openingPrompt: 'What would you pilot first?' };
+      draft.interviewMode = { ...spreadFixture(draft.interviewMode), openingPrompt: 'What would you pilot first?' };
     });
 
     expect(save.patch).toEqual({
@@ -160,14 +175,14 @@ describe('saving the edit page through the Session Worker', () => {
     });
     expect(save.classification.signsParticipantsOut).toBe(false);
     expect(result).toMatchObject({ ok: true });
-    expect(result.config.authzEpoch).toBe(stored.authzEpoch);
+    expect(readCacheFixture(result, ['config', 'authzEpoch'])).toBe(stored.authzEpoch);
   });
 
   it('keeps every interview setting edit as content, even turning interviews off', () => {
     const stored = publishedSession();
     const groups = editAndSave(stored, (draft) => {
       draft.interviewMode = {
-        ...draft.interviewMode,
+        ...spreadFixture(draft.interviewMode),
         ...normalizeInterviewSettings(draft.interviewMode),
         followNewQuestions: true,
         joinMatchingGroups: true,
@@ -183,21 +198,21 @@ describe('saving the edit page through the Session Worker', () => {
       authority: [],
       signsParticipantsOut: false,
     });
-    expect(groups.result.config.authzEpoch).toBe(stored.authzEpoch);
+    expect(readCacheFixture(groups, ['result', 'config', 'authzEpoch'])).toBe(stored.authzEpoch);
 
     const off = editAndSave(stored, (draft) => {
       draft.interviewModeEnabled = false;
     });
     expect(off.save.patch).toMatchObject({ interviewModeEnabled: false });
     expect(off.save.classification).toMatchObject({ authority: [], signsParticipantsOut: false });
-    expect(off.result.config.authzEpoch).toBe(stored.authzEpoch);
+    expect(readCacheFixture(off, ['result', 'config', 'authzEpoch'])).toBe(stored.authzEpoch);
   });
 
   it('previews the sign-out the Worker applies for authority edits', () => {
     const stored = publishedSession();
     const { save, result } = editAndSave(stored, (draft) => {
       draft.groupCreationPolicy = 'admin_only';
-      draft.interviewMode = { ...draft.interviewMode, followNewQuestions: true };
+      draft.interviewMode = { ...spreadFixture(draft.interviewMode), followNewQuestions: true };
       draft.defaultTags = 'democracy, ai';
     });
 
@@ -207,7 +222,7 @@ describe('saving the edit page through the Session Worker', () => {
       signsParticipantsOut: true,
     });
     expect(result).toMatchObject({ ok: true });
-    expect(result.config.authzEpoch).not.toBe(stored.authzEpoch);
+    expect(readCacheFixture(result, ['config', 'authzEpoch'])).not.toBe(stored.authzEpoch);
   });
 
   it('saves a profile edit with its storage profile, which the Worker accepts', () => {
@@ -222,7 +237,9 @@ describe('saving the edit page through the Session Worker', () => {
     expect(Object.keys(save.patch).sort()).toEqual(['sessionModeProfile', 'storageProfile']);
     expect(save.classification.signsParticipantsOut).toBe(true);
     expect(result).toMatchObject({ ok: true });
-    expect(result.config.sessionModeProfile.results.visibility).toBe('public_full_if_storage_public');
+    expect(readCacheFixture(result, ['config', 'sessionModeProfile', 'results', 'visibility'])).toBe(
+      'public_full_if_storage_public',
+    );
   });
 
   it('sends only fields the Worker accepts, even when every section changes', () => {
@@ -240,8 +257,8 @@ describe('saving the edit page through the Session Worker', () => {
         questionsGenPrompt: 'Prefer concrete next steps.',
         groupCreationPolicy: 'admin_only',
         interviewModeEnabled: false,
-        resultsAnalysis: { ...draft.resultsAnalysis, mode: 'manual' },
-        ai: { ...draft.ai, reasoningEffort: 'high' },
+        resultsAnalysis: { ...spreadFixture(draft.resultsAnalysis), mode: 'manual' },
+        ai: { ...spreadFixture(draft.ai), reasoningEffort: 'high' },
       });
     });
 
@@ -249,24 +266,33 @@ describe('saving the edit page through the Session Worker', () => {
     expect(save.patch).not.toHaveProperty('slug');
     expect(save.patch).not.toHaveProperty('corsWorkerUrl');
     expect(result).toMatchObject({ ok: true });
-    expect(result.config).toMatchObject({ sessionName: 'All changed', interviewModeEnabled: false });
+    expect(readCacheFixture(result, ['config'])).toMatchObject({
+      sessionName: 'All changed',
+      interviewModeEnabled: false,
+    });
   });
 
   it('saves only the AI parts the admin changed, and the Worker keeps the parts the page cannot see', () => {
     const created = publishedSession();
-    const stored = workerSave(created, {
-      ai: {
-        ...created.ai,
-        reasoningEffort: 'high',
-        taskReasoningEffort: { generate: 'medium' },
-        providers: { custom: { functions: '[{"name":"lookup"}]' } },
-      },
-    }).config;
+    const stored = readCacheFixture(
+      workerSave(created, {
+        ai: {
+          ...spreadFixture(created.ai),
+          reasoningEffort: 'high',
+          taskReasoningEffort: { generate: 'medium' },
+          providers: { custom: { functions: '[{"name":"lookup"}]' } },
+        },
+      }),
+      ['config'],
+    );
     const before = projectPublicWorkerSessionConfig(stored);
     expect(before.ai).not.toHaveProperty('providers');
     const { save, result } = editAndSave(stored, (draft) => {
-      draft.ai.reasoningEffort = 'medium';
-      draft.ai.taskReasoningEffort = { generate: 'medium', 'interview-map': 'high' };
+      cacheFixtureObject(readCacheFixture(draft, ['ai'])).reasoningEffort = 'medium';
+      cacheFixtureObject(readCacheFixture(draft, ['ai'])).taskReasoningEffort = {
+        generate: 'medium',
+        'interview-map': 'high',
+      };
     });
 
     expect(save.patch).toEqual({
@@ -274,29 +300,32 @@ describe('saving the edit page through the Session Worker', () => {
     });
     expect(save.classification).toEqual({ content: [], authority: ['ai'], signsParticipantsOut: true });
     expect(result).toMatchObject({ ok: true });
-    expect(result.config.ai).toEqual({
-      ...stored.ai,
+    expect(readCacheFixture(result, ['config', 'ai'])).toEqual({
+      ...spreadFixture(readCacheFixture(stored, ['ai'])),
       reasoningEffort: 'medium',
       taskReasoningEffort: { generate: 'medium', 'interview-map': 'high' },
     });
-    expect(result.config.authzEpoch).not.toBe(stored.authzEpoch);
+    expect(readCacheFixture(result, ['config', 'authzEpoch'])).not.toBe(readCacheFixture(stored, ['authzEpoch']));
 
     // A model edit sends the models alone; a model outside the list is kept as saved.
-    const models = editAndSave(result.config, (draft) => {
-      draft.ai.models.fast.model = 'gpt-legacy-fast';
+    const models = editAndSave(readCacheFixture(result, ['config']), (draft) => {
+      cacheFixtureObject(readCacheFixture(draft, ['ai', 'models', 'fast'])).model = 'gpt-legacy-fast';
     });
-    expect(Object.keys(models.save.patch.ai)).toEqual(['models']);
-    expect(models.result.config.ai.reasoningEffort).toBe('medium');
-    expect(models.result.config.ai.models.fast.model).toBe('gpt-legacy-fast');
+    expect(Object.keys(cacheFixtureObject(models.save.patch.ai))).toEqual(['models']);
+    expect(readCacheFixture(models, ['result', 'config', 'ai', 'reasoningEffort'])).toBe('medium');
+    expect(readCacheFixture(models, ['result', 'config', 'ai', 'models', 'fast', 'model'])).toBe('gpt-legacy-fast');
   });
 
   it('leaves AI alone on an older Worker, which replaces ai whole and shows only the models', () => {
-    const stored = workerSave(publishedSession(), { ai: { ...publishedSession().ai, reasoningEffort: 'high' } }).config;
+    const stored = readCacheFixture(
+      workerSave(publishedSession(), { ai: { ...spreadFixture(publishedSession().ai), reasoningEffort: 'high' } }),
+      ['config'],
+    );
     const before = projectPublicWorkerSessionConfig(stored);
     delete before.setConfigMergesAi;
     before.ai = { models: before.ai.models };
     const draft = buildSessionSettingsDraft(before);
-    draft.ai.models.fast.model = 'claude-sonnet-5-5';
+    cacheFixtureObject(readCacheFixture(draft, ['ai', 'models', 'fast'])).model = 'claude-sonnet-5-5';
     expect(buildSessionSettingsSave(before, draft).patch).toEqual({});
   });
 
@@ -305,7 +334,7 @@ describe('saving the edit page through the Session Worker', () => {
     delete before.setConfigMergesAi;
     const draft = buildSessionSettingsDraft(before);
     draft.sessionName = 'Renamed';
-    draft.lists.BLOCKED_QUESTION_IDS = 'q-1';
+    cacheFixtureObject(readCacheFixture(draft, ['lists'])).BLOCKED_QUESTION_IDS = 'q-1';
     expect(buildSessionSettingsSave(before, draft).patch).toEqual({ sessionName: 'Renamed' });
   });
 
@@ -318,21 +347,21 @@ describe('saving the edit page through the Session Worker', () => {
     draft.sessionName = 'Renamed';
     expect(buildSessionSettingsSave(before, draft).patch).toEqual({ sessionName: 'Renamed' });
 
-    draft.sessionContext = { ...draft.sessionContext, title: 'Edited' };
+    draft.sessionContext = { ...spreadFixture(draft.sessionContext), title: 'Edited' };
     expect(() => buildSessionSettingsSave(before, draft)).toThrow('looks like a key, token or password');
   });
 
   it('saves an interview voice model edit, but not an unknown model', () => {
     const stored = publishedSession();
     const { save, result } = editAndSave(stored, (draft) => {
-      draft.interviewMode = { ...draft.interviewMode, realtimeModel: 'gpt-realtime-2.1' };
+      draft.interviewMode = { ...spreadFixture(draft.interviewMode), realtimeModel: 'gpt-realtime-2.1' };
     });
     expect(save.patch.interviewMode).toMatchObject({ realtimeModel: 'gpt-realtime-2.1' });
     expect(result).toMatchObject({ ok: true });
-    expect(result.config.interviewMode.realtimeModel).toBe('gpt-realtime-2.1');
+    expect(readCacheFixture(result, ['config', 'interviewMode', 'realtimeModel'])).toBe('gpt-realtime-2.1');
 
     const unknown = editAndSave(stored, (draft) => {
-      draft.interviewMode = { ...draft.interviewMode, realtimeModel: 'not-a-voice-model' };
+      draft.interviewMode = { ...spreadFixture(draft.interviewMode), realtimeModel: 'not-a-voice-model' };
     });
     expect(unknown.save.patch).toEqual({});
   });
@@ -343,7 +372,7 @@ describe('saving the edit page through the Session Worker', () => {
       draft.sessionModeProfile = editSessionSetupProfile(draft.sessionModeProfile, () => {}).profile;
     });
     expect(save.patch).toEqual({});
-    expect(result.config.authzEpoch).toBe(stored.authzEpoch);
+    expect(readCacheFixture(result, ['config', 'authzEpoch'])).toBe(stored.authzEpoch);
   });
 
   it('exports a session saved without results analysis settings', () => {
@@ -365,7 +394,9 @@ describe('saving the edit page through the Session Worker', () => {
       format: SESSION_TEMPLATE_FORMAT,
       sessionModeProfile: profile,
     });
-    expect(draft.sessionModeProfile.surfaces.agentHttp).toBe(before.sessionModeProfile.surfaces.agentHttp);
+    expect(readCacheFixture(draft, ['sessionModeProfile', 'surfaces', 'agentHttp'])).toBe(
+      before.sessionModeProfile.surfaces.agentHttp,
+    );
     expect(buildSessionSettingsSave(before, draft).patch).not.toHaveProperty('sessionModeProfile');
   });
 
@@ -384,7 +415,7 @@ describe('saving the edit page through the Session Worker', () => {
     expect(save.patch).toEqual({ contextAdditionPolicy: 'admin_only' });
     expect(save.classification.signsParticipantsOut).toBe(false);
     expect(result).toMatchObject({ ok: true });
-    expect(result.config.contextAdditionPolicy).toBe('admin_only');
+    expect(readCacheFixture(result, ['config', 'contextAdditionPolicy'])).toBe('admin_only');
   });
 
   it('saves the most members in a group, and blank puts the default back', () => {
@@ -397,9 +428,9 @@ describe('saving the edit page through the Session Worker', () => {
     expect(raised.save.patch).toEqual({ groupMemberCeiling: 2500 });
     expect(raised.save.classification.signsParticipantsOut).toBe(false);
     expect(raised.result).toMatchObject({ ok: true });
-    expect(raised.result.config.groupMemberCeiling).toBe(2500);
+    expect(readCacheFixture(raised, ['result', 'config', 'groupMemberCeiling'])).toBe(2500);
 
-    const cleared = editAndSave(raised.result.config, (draft) => {
+    const cleared = editAndSave(readCacheFixture(raised, ['result', 'config']), (draft) => {
       expect(draft.groupMemberCeiling).toBe('2500');
       draft.groupMemberCeiling = '';
     });
@@ -418,7 +449,7 @@ describe('saving the edit page through the Session Worker', () => {
   });
 
   it('saves only the AI daily limit, signing no one out and keeping newer limits; blank goes back to the daily limit', () => {
-    const stored = workerSave(publishedSession(), { limits: { perWalletPerDay: 300 } }).config;
+    const stored = readCacheFixture(workerSave(publishedSession(), { limits: { perWalletPerDay: 300 } }), ['config']);
     const before = projectPublicWorkerSessionConfig(stored);
     const draft = buildSessionSettingsDraft(before);
     expect(buildSessionSettingsSave(before, draft).patch).not.toHaveProperty('limits');
@@ -431,21 +462,23 @@ describe('saving the edit page through the Session Worker', () => {
     expect(save.classification.content.map(describeSessionSettingsPath)).toEqual(['AI requests per person a day']);
 
     // Another admin raised the request limit after this page loaded; the AI limit merges in without undoing it.
-    const raised = workerSave(stored, { limits: { perWalletPerDay: 500 } }).config;
+    const raised = readCacheFixture(workerSave(stored, { limits: { perWalletPerDay: 500 } }), ['config']);
     const set = workerSaveLimits(raised, save.patch.limits);
     expect(set).toMatchObject({ ok: true });
-    expect(set.config.limits).toMatchObject({ perWalletPerDay: 500, aiPerWalletPerDay: 40 });
-    expect(set.config.authzEpoch).toBe(raised.authzEpoch);
-    expect(resolveAiDailyLimit(set.config)).toBe(40);
+    expect(readCacheFixture(set, ['config', 'limits'])).toMatchObject({ perWalletPerDay: 500, aiPerWalletPerDay: 40 });
+    expect(readCacheFixture(set, ['config', 'authzEpoch'])).toBe(readCacheFixture(raised, ['authzEpoch']));
+    expect(resolveAiDailyLimit(cacheFixtureObject(readCacheFixture(set, ['config'])))).toBe(40);
 
-    const after = projectPublicWorkerSessionConfig(set.config);
+    const after = projectPublicWorkerSessionConfig(readCacheFixture(set, ['config']));
     const clearing = buildSessionSettingsDraft(after);
     expect(clearing.aiPerWalletPerDay).toBe('40');
     clearing.aiPerWalletPerDay = '';
     const cleared = buildSessionSettingsSave(after, clearing);
     expect(cleared.patch).toEqual({ limits: { aiPerWalletPerDay: null } });
-    const clearedConfig = workerSaveLimits(set.config, cleared.patch.limits).config;
-    expect(resolveAiDailyLimit(clearedConfig)).toBe(500);
+    const clearedConfig = readCacheFixture(workerSaveLimits(readCacheFixture(set, ['config']), cleared.patch.limits), [
+      'config',
+    ]);
+    expect(resolveAiDailyLimit(cacheFixtureObject(clearedConfig))).toBe(500);
     expect(buildSessionSettingsDraft(projectPublicWorkerSessionConfig(clearedConfig)).aiPerWalletPerDay).toBe('');
 
     // 0 and blank are the same setting, so neither is a change.
@@ -461,8 +494,9 @@ describe('saving the edit page through the Session Worker', () => {
     const stored = publishedSession();
     const questionId = `0x${'ab'.repeat(32)}`;
     const { save, result } = editAndSave(stored, (draft) => {
-      draft.lists.HIGHLIGHTED_QUESTION_IDS = `${questionId}\n\n ${questionId.toUpperCase()} \nq-2`;
-      draft.lists.BLOCKED_SURVEY_IDS = 'survey-1, survey-2';
+      cacheFixtureObject(readCacheFixture(draft, ['lists'])).HIGHLIGHTED_QUESTION_IDS =
+        `${questionId}\n\n ${questionId.toUpperCase()} \nq-2`;
+      cacheFixtureObject(readCacheFixture(draft, ['lists'])).BLOCKED_SURVEY_IDS = 'survey-1, survey-2';
     });
 
     expect(save.patch).toEqual({
@@ -471,12 +505,12 @@ describe('saving the edit page through the Session Worker', () => {
     });
     expect(save.classification.signsParticipantsOut).toBe(false);
     expect(result).toMatchObject({ ok: true });
-    expect(result.config.authzEpoch).toBe(stored.authzEpoch);
+    expect(readCacheFixture(result, ['config', 'authzEpoch'])).toBe(stored.authzEpoch);
 
-    const before = projectPublicWorkerSessionConfig(result.config);
+    const before = projectPublicWorkerSessionConfig(readCacheFixture(result, ['config']));
     const draft = buildSessionSettingsDraft(before);
-    expect(draft.lists.HIGHLIGHTED_QUESTION_IDS).toBe(`${questionId}\nq-2`);
-    draft.lists.BLOCKED_QUESTION_IDS = 'not an id';
+    expect(readCacheFixture(draft, ['lists', 'HIGHLIGHTED_QUESTION_IDS'])).toBe(`${questionId}\nq-2`);
+    cacheFixtureObject(readCacheFixture(draft, ['lists'])).BLOCKED_QUESTION_IDS = 'not an id';
     expect(() => buildSessionSettingsSave(before, draft)).toThrow('Hidden questions: up to 500 IDs, one per line');
   });
 
@@ -488,7 +522,7 @@ describe('saving the edit page through the Session Worker', () => {
     expect(object.save.patch).toEqual({ defaultFilterState: { selectedTags: ['housing'] } });
     expect(object.result).toMatchObject({ ok: true });
 
-    const query = editAndSave(object.result.config, (draft) => {
+    const query = editAndSave(readCacheFixture(object, ['result', 'config']), (draft) => {
       draft.defaultFilterState = 'tag=housing&sort=importance';
     });
     expect(query.save.patch).toEqual({ defaultFilterState: 'tag=housing&sort=importance' });
@@ -512,7 +546,7 @@ describe('saving the edit page through the Session Worker', () => {
     });
     expect(Object.keys(save.patch)).toEqual(['pileAutoAdvanceEnabled']);
     expect(result).toMatchObject({ ok: true });
-    expect(result.config.pileAutoAdvanceEnabled).toBe(save.patch.pileAutoAdvanceEnabled);
+    expect(readCacheFixture(result, ['config', 'pileAutoAdvanceEnabled'])).toBe(save.patch.pileAutoAdvanceEnabled);
   });
 
   it('saves the Feedback box choice only when it changes, and signs no one out', () => {
@@ -526,9 +560,9 @@ describe('saving the edit page through the Session Worker', () => {
     expect(off.save.classification).toMatchObject({ content: ['feedbackEnabled'], signsParticipantsOut: false });
     expect(describeSessionSettingsPath('feedbackEnabled')).toBe('Feedback box');
     expect(off.result).toMatchObject({ ok: true });
-    expect(projectPublicWorkerSessionConfig(off.result.config).feedbackEnabled).toBe(false);
+    expect(projectPublicWorkerSessionConfig(readCacheFixture(off, ['result', 'config'])).feedbackEnabled).toBe(false);
 
-    const on = editAndSave(off.result.config, (draft) => {
+    const on = editAndSave(readCacheFixture(off, ['result', 'config']), (draft) => {
       expect(draft.feedbackEnabled).toBe(false);
       draft.feedbackEnabled = true;
     });
@@ -566,18 +600,22 @@ describe('saving the edit page through the Session Worker', () => {
       signsParticipantsOut: false,
     });
     expect(linksOn.result).toMatchObject({ ok: true });
-    expect(projectPublicWorkerSessionConfig(linksOn.result.config).agentSignInLinksEnabled).toBe(true);
+    expect(
+      projectPublicWorkerSessionConfig(readCacheFixture(linksOn, ['result', 'config'])).agentSignInLinksEnabled,
+    ).toBe(true);
     // Turned off again from on, and left alone when untouched.
-    const linksOff = editAndSave(linksOn.result.config, (draft) => {
+    const linksOff = editAndSave(readCacheFixture(linksOn, ['result', 'config']), (draft) => {
       expect(draft.agentSignInLinksEnabled).toBe(true);
       draft.agentSignInLinksEnabled = false;
     });
     expect(linksOff.save.patch).toEqual({ agentSignInLinksEnabled: false });
     expect(linksOff.result).toMatchObject({ ok: true });
     expect(off.result).toMatchObject({ ok: true });
-    expect(projectPublicWorkerSessionConfig(off.result.config).agentParticipationEnabled).toBe(false);
+    expect(
+      projectPublicWorkerSessionConfig(readCacheFixture(off, ['result', 'config'])).agentParticipationEnabled,
+    ).toBe(false);
 
-    const on = editAndSave(off.result.config, (draft) => {
+    const on = editAndSave(readCacheFixture(off, ['result', 'config']), (draft) => {
       expect(draft.agentParticipationEnabled).toBe(false);
       draft.agentParticipationEnabled = true;
     });
@@ -602,9 +640,9 @@ describe('saving the edit page through the Session Worker', () => {
     expect(on.save.classification).toMatchObject({ content: ['contextCardsEnabled'], signsParticipantsOut: false });
     expect(describeSessionSettingsPath('contextCardsEnabled')).toBe('Context cards');
     expect(on.result).toMatchObject({ ok: true });
-    expect(projectPublicWorkerSessionConfig(on.result.config).contextCardsEnabled).toBe(true);
+    expect(projectPublicWorkerSessionConfig(readCacheFixture(on, ['result', 'config'])).contextCardsEnabled).toBe(true);
 
-    const off = editAndSave(on.result.config, (draft) => {
+    const off = editAndSave(readCacheFixture(on, ['result', 'config']), (draft) => {
       expect(draft.contextCardsEnabled).toBe(true);
       draft.contextCardsEnabled = false;
     });
@@ -621,7 +659,8 @@ describe('saving the edit page through the Session Worker', () => {
   it('saves SBT defaults only where SBTs grant access, as the Worker requires', () => {
     const plain = editAndSave(publishedSession(), (draft) => {
       draft.defaultSbtTags = 'members';
-      draft.lists.defaultFeaturedSBTs = '0x00000000000000000000000000000000000000f1';
+      cacheFixtureObject(readCacheFixture(draft, ['lists'])).defaultFeaturedSBTs =
+        '0x00000000000000000000000000000000000000f1';
     });
     expect(plain.save.patch).toEqual({});
 
@@ -634,14 +673,19 @@ describe('saving the edit page through the Session Worker', () => {
         { kind: 'sbt_onchain', chainId: 11155420, contract: `0x${'01'.repeat(20)}`, anyOrAll: 'any' },
       ],
     };
-    stored.sessionModeProfile.preset = 'custom';
-    stored.sessionModeProfile.evm.registryChainId = 11155420;
-    stored.sessionModeProfile.authorization.mechanisms.push('sbt_onchain');
-    stored.sessionModeProfile.storage.payloadAccessControl.accessConditions = rules;
-    stored.storageProfile.payloadAccessControl.accessConditions = rules;
+    cacheFixtureObject(readCacheFixture(stored, ['sessionModeProfile'])).preset = 'custom';
+    cacheFixtureObject(readCacheFixture(stored, ['sessionModeProfile', 'evm'])).registryChainId = 11155420;
+    cacheFixtureArray(readCacheFixture(stored, ['sessionModeProfile', 'authorization', 'mechanisms'])).push(
+      'sbt_onchain',
+    );
+    cacheFixtureObject(
+      readCacheFixture(stored, ['sessionModeProfile', 'storage', 'payloadAccessControl']),
+    ).accessConditions = rules;
+    cacheFixtureObject(readCacheFixture(stored, ['storageProfile', 'payloadAccessControl'])).accessConditions = rules;
     const { save, result } = editAndSave(stored, (draft) => {
       draft.defaultSbtTags = 'members';
-      draft.lists.defaultFeaturedSBTs = '0x00000000000000000000000000000000000000f1';
+      cacheFixtureObject(readCacheFixture(draft, ['lists'])).defaultFeaturedSBTs =
+        '0x00000000000000000000000000000000000000f1';
       draft.autoFeatureSBTsBySessionSlug = false;
     });
     expect(save.patch).toEqual({
@@ -656,7 +700,7 @@ describe('saving the edit page through the Session Worker', () => {
     const before = projectPublicWorkerSessionConfig(publishedSession());
     const draft = buildSessionSettingsDraft(before);
     draft.sessionName = 'Typed name';
-    draft.ai.reasoningEffort = 'high';
+    cacheFixtureObject(readCacheFixture(draft, ['ai'])).reasoningEffort = 'high';
     const fresh = {
       ...before,
       sessionInfo: 'Changed elsewhere',
@@ -683,9 +727,9 @@ describe('saving the edit page through the Session Worker', () => {
     expect(save.classification).toEqual({ content: ['agentInstructions'], authority: [], signsParticipantsOut: false });
     expect(describeSessionSettingsPath('agentInstructions')).toBe('Instructions for AI agents');
     expect(result).toMatchObject({ ok: true, config: { agentInstructions: instructions } });
-    expect(result.config.authzEpoch).toBe(stored.authzEpoch);
+    expect(readCacheFixture(result, ['config', 'authzEpoch'])).toBe(stored.authzEpoch);
 
-    const cleared = editAndSave(result.config, (draft) => {
+    const cleared = editAndSave(readCacheFixture(result, ['config']), (draft) => {
       expect(draft.agentInstructions).toBe(instructions);
       draft.agentInstructions = '';
     });
@@ -704,7 +748,7 @@ describe('saving the edit page through the Session Worker', () => {
     const draft = buildSessionSettingsDraft(before);
     // As Interview settings writes an edit: every setting, then the one changed.
     draft.interviewMode = {
-      ...draft.interviewMode,
+      ...spreadFixture(draft.interviewMode),
       ...normalizeInterviewSettings(draft.interviewMode),
       steeringPrompt: 'Listen first.',
     };
@@ -718,8 +762,12 @@ describe('saving the edit page through the Session Worker', () => {
 
   it('saves what the AI may use for group suggestions only while they are on and it is not the default', () => {
     // As Interview settings writes an edit: every setting, then the ones changed.
-    const edit = (changes) => (draft) => {
-      draft.interviewMode = { ...draft.interviewMode, ...normalizeInterviewSettings(draft.interviewMode), ...changes };
+    const edit = (changes: Record<string, unknown>) => (draft: ReturnType<typeof buildSessionSettingsDraft>) => {
+      draft.interviewMode = {
+        ...spreadFixture(draft.interviewMode),
+        ...normalizeInterviewSettings(draft.interviewMode),
+        ...changes,
+      };
     };
     const stored = publishedSession();
     const on = editAndSave(stored, edit({ joinMatchingGroups: true }));
@@ -727,69 +775,88 @@ describe('saving the edit page through the Session Worker', () => {
     expect(on.save.patch.interviewMode).not.toHaveProperty('groupSuggestionData');
 
     const town = editAndSave(stored, edit({ joinMatchingGroups: true, groupSuggestionData: ['town'] }));
-    expect(town.save.patch.interviewMode.groupSuggestionData).toEqual(['town']);
+    expect(readCacheFixture(town, ['save', 'patch', 'interviewMode', 'groupSuggestionData'])).toEqual(['town']);
     expect(town.result).toMatchObject({ ok: true });
     expect(editAndSave(stored, edit({ groupSuggestionData: ['town'] })).save.patch).toEqual({});
 
-    const back = editAndSave(town.result.config, edit({ groupSuggestionData: ['country', 'work', 'interests'] }));
+    const back = editAndSave(
+      readCacheFixture(town, ['result', 'config']),
+      edit({ groupSuggestionData: ['country', 'work', 'interests'] }),
+    );
     expect(back.save.patch.interviewMode).not.toHaveProperty('groupSuggestionData');
-    expect(back.result.config.interviewMode).not.toHaveProperty('groupSuggestionData');
+    expect(readCacheFixture(back, ['result', 'config', 'interviewMode'])).not.toHaveProperty('groupSuggestionData');
 
-    const off = editAndSave(town.result.config, edit({ joinMatchingGroups: false }));
+    const off = editAndSave(readCacheFixture(town, ['result', 'config']), edit({ joinMatchingGroups: false }));
     expect(off.save.patch.interviewMode).not.toHaveProperty('groupSuggestionData');
-    expect(off.result.config.interviewMode).not.toHaveProperty('groupSuggestionData');
+    expect(readCacheFixture(off, ['result', 'config', 'interviewMode'])).not.toHaveProperty('groupSuggestionData');
   });
 
   it('saves how many questions a group recording drafts, and when, and the Worker refuses values out of range', () => {
-    const edit = (changes) => (draft) => {
-      draft.interviewMode = { ...draft.interviewMode, ...normalizeInterviewSettings(draft.interviewMode), ...changes };
+    const edit = (changes: Record<string, unknown>) => (draft: ReturnType<typeof buildSessionSettingsDraft>) => {
+      draft.interviewMode = {
+        ...spreadFixture(draft.interviewMode),
+        ...normalizeInterviewSettings(draft.interviewMode),
+        ...changes,
+      };
     };
     const stored = publishedSession();
     expect(stored.interviewMode).not.toHaveProperty('recordingQuestionCount');
     expect(stored.interviewMode).not.toHaveProperty('recordingQuestionTiming');
     const perChunk = editAndSave(stored, edit({ recordingQuestionCount: 5, recordingQuestionTiming: 'chunk' }));
     expect(perChunk.result).toMatchObject({ ok: true });
-    expect(perChunk.result.config.interviewMode).toMatchObject({
+    expect(readCacheFixture(perChunk, ['result', 'config', 'interviewMode'])).toMatchObject({
       recordingQuestionCount: 5,
       recordingQuestionTiming: 'chunk',
     });
     expect(
-      normalizeInterviewSettings(projectPublicWorkerSessionConfig(perChunk.result.config).interviewMode),
+      normalizeInterviewSettings(
+        projectPublicWorkerSessionConfig(readCacheFixture(perChunk, ['result', 'config'])).interviewMode,
+      ),
     ).toMatchObject({ recordingQuestionCount: 5, recordingQuestionTiming: 'chunk' });
     for (const wrong of [
       { recordingQuestionCount: 11 },
       { recordingQuestionCount: 2.5 },
       { recordingQuestionTiming: 'sometimes' },
     ]) {
-      const result = workerSave(stored, { interviewMode: { ...stored.interviewMode, ...wrong } });
+      const result = workerSave(stored, { interviewMode: { ...spreadFixture(stored.interviewMode), ...wrong } });
       expect(result).toMatchObject({ ok: false });
     }
     const back = editAndSave(
-      perChunk.result.config,
+      readCacheFixture(perChunk, ['result', 'config']),
       edit({ recordingQuestionCount: 3, recordingQuestionTiming: 'end' }),
     );
     expect(back.save.patch.interviewMode).not.toHaveProperty('recordingQuestionCount');
-    expect(back.result.config.interviewMode).not.toHaveProperty('recordingQuestionTiming');
+    expect(readCacheFixture(back, ['result', 'config', 'interviewMode'])).not.toHaveProperty('recordingQuestionTiming');
   });
 
   it('saves the interview question order only when it is not newest first, and the Worker refuses other orders', () => {
-    const edit = (changes) => (draft) => {
-      draft.interviewMode = { ...draft.interviewMode, ...normalizeInterviewSettings(draft.interviewMode), ...changes };
+    const edit = (changes: Record<string, unknown>) => (draft: ReturnType<typeof buildSessionSettingsDraft>) => {
+      draft.interviewMode = {
+        ...spreadFixture(draft.interviewMode),
+        ...normalizeInterviewSettings(draft.interviewMode),
+        ...changes,
+      };
     };
     const stored = publishedSession();
     expect(stored.interviewMode).not.toHaveProperty('questionOrder');
     const arranged = editAndSave(stored, edit({ questionOrder: 'arranged' }));
     expect(arranged.result).toMatchObject({ ok: true });
-    expect(arranged.result.config.interviewMode).toMatchObject({ questionOrder: 'arranged' });
+    expect(readCacheFixture(arranged, ['result', 'config', 'interviewMode'])).toMatchObject({
+      questionOrder: 'arranged',
+    });
     expect(
-      normalizeInterviewSettings(projectPublicWorkerSessionConfig(arranged.result.config).interviewMode).questionOrder,
+      normalizeInterviewSettings(
+        projectPublicWorkerSessionConfig(readCacheFixture(arranged, ['result', 'config'])).interviewMode,
+      ).questionOrder,
     ).toBe('arranged');
-    expect(workerSave(stored, { interviewMode: { ...stored.interviewMode, questionOrder: 'oldest' } })).toMatchObject({
+    expect(
+      workerSave(stored, { interviewMode: { ...spreadFixture(stored.interviewMode), questionOrder: 'oldest' } }),
+    ).toMatchObject({
       ok: false,
     });
-    const back = editAndSave(arranged.result.config, edit({ questionOrder: 'newest' }));
+    const back = editAndSave(readCacheFixture(arranged, ['result', 'config']), edit({ questionOrder: 'newest' }));
     expect(back.save.patch.interviewMode).not.toHaveProperty('questionOrder');
-    expect(back.result.config.interviewMode).not.toHaveProperty('questionOrder');
+    expect(readCacheFixture(back, ['result', 'config', 'interviewMode'])).not.toHaveProperty('questionOrder');
   });
 
   it('saves the Session Agent as the Worker stores it, without signing anyone out, and turns it off with null', () => {
@@ -800,7 +867,7 @@ describe('saving the edit page through the Session Worker', () => {
       who: { match: 'any', conditions: [{ kind: 'agent_grant_scope', scope: 'ai' }] },
       answers: 'general',
     };
-    const salon = (groupId) => ({
+    const salon = (groupId: string) => ({
       who: { match: 'any', conditions: [{ kind: 'worker_group', groupIds: [groupId] }] },
       answers: 'detailed',
     });
@@ -814,16 +881,16 @@ describe('saving the edit page through the Session Worker', () => {
     expect(save.patch).toEqual({ sessionAgent });
     expect(save.classification.signsParticipantsOut).toBe(false);
     expect(result).toMatchObject({ ok: true });
-    expect(result.config.sessionAgent).toEqual(sessionAgent);
+    expect(readCacheFixture(result, ['config', 'sessionAgent'])).toEqual(sessionAgent);
     // The page sent the stored form, so reading it back shows no change.
-    const reread = projectPublicWorkerSessionConfig(result.config);
+    const reread = projectPublicWorkerSessionConfig(readCacheFixture(result, ['config']));
     expect(buildSessionSettingsSave(reread, buildSessionSettingsDraft(reread)).patch).toEqual({});
 
-    const off = editAndSave(result.config, (draft) => {
+    const off = editAndSave(readCacheFixture(result, ['config']), (draft) => {
       draft.sessionAgent = null;
     });
     expect(off.save.patch).toEqual({ sessionAgent: null });
-    expect(off.result.config).not.toHaveProperty('sessionAgent');
+    expect(readCacheFixture(off, ['result', 'config'])).not.toHaveProperty('sessionAgent');
   });
 
   it('says what to fix in a Session Agent setting before saving', () => {
@@ -850,9 +917,9 @@ describe('saving the edit page through the Session Worker', () => {
     expect(on.save.classification).toMatchObject({ content: ['analysisCardEnabled'], signsParticipantsOut: false });
     expect(describeSessionSettingsPath('analysisCardEnabled')).toBe('Analysis card');
     expect(on.result).toMatchObject({ ok: true });
-    expect(projectPublicWorkerSessionConfig(on.result.config).analysisCardEnabled).toBe(true);
+    expect(projectPublicWorkerSessionConfig(readCacheFixture(on, ['result', 'config'])).analysisCardEnabled).toBe(true);
 
-    const off = editAndSave(on.result.config, (draft) => {
+    const off = editAndSave(readCacheFixture(on, ['result', 'config']), (draft) => {
       expect(draft.analysisCardEnabled).toBe(true);
       draft.analysisCardEnabled = false;
     });

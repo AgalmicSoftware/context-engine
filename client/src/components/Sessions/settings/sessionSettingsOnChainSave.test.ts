@@ -1,34 +1,57 @@
+type StepEvent = Parameters<NonNullable<Parameters<typeof saveOnChainSessionSettings>[0]['onStep']>>;
+import { cacheFixtureObject } from '../../../utilities/survey/survey.testUtils';
+import { spreadFixture } from './settingsFixtures.testUtils';
+import { presentFixture } from '../../../utilities/web3/web3.testUtils';
+import { readCacheFixture } from '../../../utilities/survey/survey.testUtils';
 import { cloneSessionModePreset, compileSessionModeProfile } from '../../../utilities/session/sessionModeProfile';
 import { normalizeSessionStorageProfileConfig } from '../sessionWizardStorageProfile';
 import { buildSessionSettingsDraft, buildSessionSettingsSave } from './sessionSettingsEdits';
 import { buildOnChainSessionMetadata, contractsNeedChecking } from './sessionSettingsChain';
 import { saveOnChainSessionSettings, syncOnChainSessionWorker } from './sessionSettingsSave';
 
-const mockUpload = jest.fn();
-const mockUpdateOnChain = jest.fn();
-const mockUpsertCache = jest.fn();
-const mockPostWorker = jest.fn();
-const mockReadWallet = jest.fn();
+const mockUpload: jest.MockedFunction<
+  (typeof import('../../../domains/sessions/registry/sessionRegistryAdminPorts'))['adminSessionRegistryPorts']['writes']['uploadSessionMetadata']
+> = jest.fn();
+const mockUpdateOnChain: jest.MockedFunction<
+  (typeof import('../../../domains/sessions/registry/sessionRegistryAdminPorts'))['adminSessionRegistryPorts']['writes']['updateSessionMetadataOnChain']
+> = jest.fn();
+const mockUpsertCache: jest.MockedFunction<
+  (typeof import('../../../domains/sessions/registry/sessionRegistryAdminPorts'))['adminSessionRegistryPorts']['reads']['upsertSessionRegistryCache']
+> = jest.fn();
+const mockPostWorker: jest.MockedFunction<
+  (
+    ...args: Parameters<
+      typeof import('../../../utilities/worker/signedAdminWorkerRequest').postSignedAdminWorkerRequest
+    >
+  ) => Promise<
+    Partial<
+      Awaited<
+        ReturnType<typeof import('../../../utilities/worker/signedAdminWorkerRequest').postSignedAdminWorkerRequest>
+      >
+    >
+  >
+> = jest.fn();
+const mockReadWallet: jest.MockedFunction<typeof import('./sessionSettingsWallet').readSigningWallet> = jest.fn();
 
 jest.mock('../../../domains/sessions/registry/sessionRegistryAdminPorts', () => ({
   adminSessionRegistryPorts: {
-    reads: { upsertSessionRegistryCache: (...args) => mockUpsertCache(...args) },
+    reads: { upsertSessionRegistryCache: (...args: Parameters<typeof mockUpsertCache>) => mockUpsertCache(...args) },
     writes: {
-      uploadSessionMetadata: (...args) => mockUpload(...args),
-      updateSessionMetadataOnChain: (...args) => mockUpdateOnChain(...args),
+      uploadSessionMetadata: (...args: Parameters<typeof mockUpload>) => mockUpload(...args),
+      updateSessionMetadataOnChain: (...args: Parameters<typeof mockUpdateOnChain>) => mockUpdateOnChain(...args),
     },
   },
 }));
 jest.mock('../../../utilities/worker/signedAdminWorkerRequest', () => ({
-  postSignedAdminWorkerRequest: (...args) => mockPostWorker(...args),
+  postSignedAdminWorkerRequest: (...args: Parameters<typeof mockPostWorker>) => mockPostWorker(...args),
 }));
 jest.mock('./sessionSettingsWallet', () => ({
-  readSigningWallet: (...args) => mockReadWallet(...args),
+  readSigningWallet: (...args: Parameters<typeof mockReadWallet>) => mockReadWallet(...args),
 }));
 
 const ADMIN = '0x00000000000000000000000000000000000000aa';
 const WORKER = 'https://chain-salon.example.workers.dev';
-const address = (byte) => `0x${byte.repeat(20)}`;
+const address = (byte: string) => `0x${byte.repeat(20)}`;
 
 // A registry session as the registry cache serves it: metadata fields, the
 // chain-default contracts, on-chain fields and the __registry record.
@@ -76,7 +99,7 @@ const registryConfig = (registry = {}) => {
   };
 };
 
-const edit = (config, change) => {
+const edit = (config: unknown, change: (draft: ReturnType<typeof buildSessionSettingsDraft>) => void) => {
   const draft = buildSessionSettingsDraft(config);
   change(draft);
   return buildSessionSettingsSave(config, draft, { onChain: true });
@@ -104,12 +127,12 @@ describe('editing an on-chain session', () => {
     const config = registryConfig();
     const { patch } = edit(config, (draft) => {
       draft.sessionName = 'Chain salon, part 2';
-      draft.ai.models.thinking.model = 'gpt-6.1-sol';
-      draft.contracts.surveys = address('e1');
+      cacheFixtureObject(readCacheFixture(draft, ['ai', 'models', 'thinking'])).model = 'gpt-6.1-sol';
+      cacheFixtureObject(readCacheFixture(draft, ['contracts'])).surveys = address('e1');
       draft.blockLimits = { start: '200', end: '900' };
-      draft.faucet.amountEth = '0.0005';
-      draft.lists.featured_SBTs_LIST = address('a1');
-      draft.lists.HIGHLIGHTED_QUESTION_IDS = 'q1';
+      cacheFixtureObject(readCacheFixture(draft, ['faucet'])).amountEth = '0.0005';
+      cacheFixtureObject(readCacheFixture(draft, ['lists'])).featured_SBTs_LIST = address('a1');
+      cacheFixtureObject(readCacheFixture(draft, ['lists'])).HIGHLIGHTED_QUESTION_IDS = 'q1';
       // Worker sessions only, for now: on-chain metadata never carries them.
       draft.agentInstructions = 'Join the Reviewers group.';
     });
@@ -172,8 +195,14 @@ describe('editing an on-chain session', () => {
       draft.sessionName = 'Renamed';
     });
     const metadata = buildOnChainSessionMetadata({ ...config, ...patch });
-    expect(metadata.ai.models.fast).toEqual({ provider: 'anthropic', model: 'claude-sonnet-5-5' });
-    expect(metadata.ai.models.thinking).toEqual({ provider: 'anthropic', model: 'claude-opus-5-5' });
+    expect(readCacheFixture(metadata, ['ai', 'models', 'fast'])).toEqual({
+      provider: 'anthropic',
+      model: 'claude-sonnet-5-5',
+    });
+    expect(readCacheFixture(metadata, ['ai', 'models', 'thinking'])).toEqual({
+      provider: 'anthropic',
+      model: 'claude-opus-5-5',
+    });
     expect(metadata.ai).not.toHaveProperty('mode');
   });
 
@@ -183,7 +212,7 @@ describe('editing an on-chain session', () => {
     expect(() => edit(config, () => {})).toThrow('Set the start block');
     expect(() =>
       edit(registryConfig(), (draft) => {
-        draft.blockLimits.end = '50';
+        cacheFixtureObject(readCacheFixture(draft, ['blockLimits'])).end = '50';
       }),
     ).toThrow('The end block must be a block number after the start block.');
   });
@@ -196,9 +225,12 @@ describe('editing an on-chain session', () => {
     const draft = buildSessionSettingsDraft(config);
     expect(contractsNeedChecking(config, draft)).toBe(true);
     expect(contractsNeedChecking(config, { ...draft, contractsChecked: true })).toBe(false);
-    expect(contractsNeedChecking(config, { ...draft, contracts: { ...draft.contracts, surveys: address('e1') } })).toBe(
-      false,
-    );
+    expect(
+      contractsNeedChecking(config, {
+        ...draft,
+        contracts: { ...spreadFixture(draft.contracts), surveys: address('e1') },
+      }),
+    ).toBe(false);
     expect(contractsNeedChecking(registryConfig(), draft)).toBe(false);
   });
 
@@ -206,9 +238,9 @@ describe('editing an on-chain session', () => {
     const config = registryConfig();
     const { patch, after } = edit(config, (draft) => {
       draft.sessionName = 'Renamed on chain';
-      draft.ai.reasoningEffort = 'high';
+      cacheFixtureObject(readCacheFixture(draft, ['ai'])).reasoningEffort = 'high';
     });
-    const steps = [];
+    const steps: (string | StepEvent)[] = [];
     const result = await saveOnChainSessionSettings({
       before: config,
       after,
@@ -243,9 +275,9 @@ describe('editing an on-chain session', () => {
       metadataURI: 'ar://new-metadata',
       encryptedMetadataURI: 'ar://encrypted-metadata',
     });
-    const cached = mockUpsertCache.mock.calls[0][0].config;
-    expect(cached.sessionName).toBe('Renamed on chain');
-    expect(cached.__registry).toMatchObject({
+    const cached = presentFixture(mockUpsertCache.mock.calls[0][0]).config;
+    expect(readCacheFixture(cached, ['sessionName'])).toBe('Renamed on chain');
+    expect(readCacheFixture(cached, ['__registry'])).toMatchObject({
       metadataURI: 'ar://new-metadata',
       encryptedMetadataURI: 'ar://encrypted-metadata',
       metadataLoadState: 'loaded',
@@ -254,7 +286,7 @@ describe('editing an on-chain session', () => {
     // The Worker gets the runtime fields, the edits, and all of the new ai.
     const sync = mockPostWorker.mock.calls[0][0];
     expect(sync).toMatchObject({ action: 'set-config', path: '/admin/set-config', workerUrl: WORKER });
-    expect(sync.body.config).toMatchObject({
+    expect(presentFixture(sync.body).config).toMatchObject({
       sessionName: 'Renamed on chain',
       ai: uploaded.ai,
       blockLimits: { start: 100, end: null },
@@ -265,7 +297,7 @@ describe('editing an on-chain session', () => {
       txHash: '0xmetadatahash',
       nextConfig: cached,
       workerError: '',
-      workerSync: expect.objectContaining({ workerOrigin: WORKER, patch: sync.body.config }),
+      workerSync: expect.objectContaining({ workerOrigin: WORKER, patch: presentFixture(sync.body).config }),
     });
   });
 
@@ -275,7 +307,7 @@ describe('editing an on-chain session', () => {
       draft.sessionInfo = 'After.';
     });
     const save = () => {
-      const steps = [];
+      const steps: (string | StepEvent)[] = [];
       return {
         steps,
         done: saveOnChainSessionSettings({
@@ -313,7 +345,7 @@ describe('editing an on-chain session', () => {
     const { patch, after } = edit(config, (draft) => {
       draft.sessionInfo = 'After.';
     });
-    const steps = [];
+    const steps: (string | StepEvent)[] = [];
     const result = await saveOnChainSessionSettings({
       before: config,
       after,
@@ -330,10 +362,10 @@ describe('editing an on-chain session', () => {
 
     // The kept sync is sent again as it was; nothing is uploaded again.
     mockPostWorker.mockResolvedValue({ data: { ok: true } });
-    await syncOnChainSessionWorker(result.workerSync);
+    await syncOnChainSessionWorker(presentFixture(result.workerSync));
     expect(mockPostWorker).toHaveBeenCalledTimes(2);
     expect(mockPostWorker.mock.calls[1][0].body).toEqual(mockPostWorker.mock.calls[0][0].body);
-    expect(mockPostWorker.mock.calls[1][0].body.config).toMatchObject({ sessionInfo: 'After.' });
+    expect(presentFixture(mockPostWorker.mock.calls[1][0].body).config).toMatchObject({ sessionInfo: 'After.' });
     expect(mockUpload).toHaveBeenCalledTimes(1);
   });
 
@@ -342,8 +374,8 @@ describe('editing an on-chain session', () => {
     const { patch, after } = edit(config, (draft) => {
       draft.sessionInfo = 'After.';
     });
-    const run = (workerOrigin) => {
-      const steps = [];
+    const run = (workerOrigin: string) => {
+      const steps: (string | StepEvent)[] = [];
       return {
         steps,
         done: saveOnChainSessionSettings({
