@@ -1,3 +1,18 @@
+import { spreadFixture, type UserPagePropsFixture } from './userPageFixtures.testUtils';
+import {
+  userPageFixture,
+  userPageGlobals,
+  opinionFixture,
+  pictureFixture,
+  readCardFixture,
+  publishCardFixture,
+  type AnalysisCacheLocation,
+  type UserPageFixture,
+  type UserPageTreeNode,
+} from './userPageFixtures.testUtils';
+import { presentFixture, fixtureRecord, fixtureString } from '../../utilities/web3/web3.testUtils';
+import { readCacheFixture, cacheFixtureObject, cacheFixtureArray } from '../../utilities/survey/survey.testUtils';
+import { cryptoFixture } from '../SurveyTool/surveyQuestions.testUtils';
 /** @file UserPage.deepScanRefresh.test.jsx */
 import UserPage from './UserPage';
 import { checkSponsoredAccess } from '../../utilities/web3/sponsoredAccess.js';
@@ -25,18 +40,20 @@ jest.mock('utilities/ai/aiClient.js', () => ({
   })),
 }));
 
-const makeInstance = (props = {}) => {
-  const instance = new UserPage({
-    viewAddress: '0x00000000000000000000000000000000000000aa',
-    network: { id: 84532 },
-    isSurveyCacheReady: true,
-    isQuestionCacheReady: true,
-    isResponsesCacheReady: true,
-    isSBTCacheReady: true,
-    sbtCacheRevision: 0,
-    questionResponsesNonce: 0,
-    ...props,
-  });
+const makeInstance = (props: UserPagePropsFixture = {}) => {
+  const instance = userPageFixture(
+    new UserPage({
+      viewAddress: '0x00000000000000000000000000000000000000aa',
+      network: { id: 84532 },
+      isSurveyCacheReady: true,
+      isQuestionCacheReady: true,
+      isResponsesCacheReady: true,
+      isSBTCacheReady: true,
+      sbtCacheRevision: 0,
+      questionResponsesNonce: 0,
+      ...props,
+    }),
+  );
 
   instance._isMounted = true;
   instance.setState = jest.fn((update, cb) => {
@@ -50,19 +67,23 @@ const makeInstance = (props = {}) => {
   return instance;
 };
 
-const createDeferred = () => {
-  let resolve;
-  let reject;
-  const promise = new Promise((res, rej) => {
+const createDeferred = <T = unknown>() => {
+  let resolve: ((value: T | PromiseLike<T>) => void) | undefined;
+  let reject: ((reason?: unknown) => void) | undefined;
+  const promise = new Promise<T>((res, rej) => {
     resolve = res;
     reject = rej;
   });
-  return { promise, resolve, reject };
+  return {
+    promise,
+    resolve: presentFixture<(value: T | PromiseLike<T>) => void>(resolve),
+    reject: presentFixture<(reason?: unknown) => void>(reject),
+  };
 };
 
 describe('UserPage deep scan refresh state', () => {
   beforeEach(() => {
-    checkSponsoredAccess.mockResolvedValue({
+    jest.mocked(checkSponsoredAccess).mockResolvedValue({
       status: 'unknown',
       gate: null,
       resourceKey: 'default',
@@ -73,19 +94,19 @@ describe('UserPage deep scan refresh state', () => {
     jest.clearAllMocks();
     jest.useRealTimers();
     try {
-      delete globalThis.CE_USER_PROFILE_DEEP_SCAN_LOADING;
+      delete userPageGlobals.CE_USER_PROFILE_DEEP_SCAN_LOADING;
     } catch (_) {}
     try {
-      delete globalThis.CE_USER_PROFILE_SCAN_ALL_SESSIONS_SURVEYS;
+      delete userPageGlobals.CE_USER_PROFILE_SCAN_ALL_SESSIONS_SURVEYS;
     } catch (_) {}
     try {
-      delete globalThis.CE_USER_PROFILE_SCAN_ALL_SESSIONS_QUESTIONS;
+      delete userPageGlobals.CE_USER_PROFILE_SCAN_ALL_SESSIONS_QUESTIONS;
     } catch (_) {}
     try {
-      delete globalThis.CE_SESSION_SCAN_SCOPE;
+      delete userPageGlobals.CE_SESSION_SCAN_SCOPE;
     } catch (_) {}
     try {
-      delete globalThis.CE_SESSION_SCAN_SLUGS;
+      delete userPageGlobals.CE_SESSION_SCAN_SLUGS;
     } catch (_) {}
     try {
       localStorage.removeItem('ce:aiSettings:v1');

@@ -1,3 +1,18 @@
+import { spreadFixture, type UserPagePropsFixture } from './userPageFixtures.testUtils';
+import {
+  userPageFixture,
+  userPageGlobals,
+  opinionFixture,
+  pictureFixture,
+  readCardFixture,
+  publishCardFixture,
+  type AnalysisCacheLocation,
+  type UserPageFixture,
+  type UserPageTreeNode,
+} from './userPageFixtures.testUtils';
+import { presentFixture, fixtureRecord, fixtureString } from '../../utilities/web3/web3.testUtils';
+import { readCacheFixture, cacheFixtureObject, cacheFixtureArray } from '../../utilities/survey/survey.testUtils';
+import { cryptoFixture } from '../SurveyTool/surveyQuestions.testUtils';
 /** @file UserPage.encryptedVisibility.test.jsx */
 import UserPage from './UserPage';
 import { buildUserPageGateAccessCacheKey } from './userPageHelpers';
@@ -27,18 +42,20 @@ jest.mock('utilities/ai/aiClient.js', () => ({
   })),
 }));
 
-const makeInstance = (props = {}) => {
-  const instance = new UserPage({
-    viewAddress: '0x00000000000000000000000000000000000000aa',
-    network: { id: 84532 },
-    isSurveyCacheReady: true,
-    isQuestionCacheReady: true,
-    isResponsesCacheReady: true,
-    isSBTCacheReady: true,
-    sbtCacheRevision: 0,
-    questionResponsesNonce: 0,
-    ...props,
-  });
+const makeInstance = (props: UserPagePropsFixture = {}) => {
+  const instance = userPageFixture(
+    new UserPage({
+      viewAddress: '0x00000000000000000000000000000000000000aa',
+      network: { id: 84532 },
+      isSurveyCacheReady: true,
+      isQuestionCacheReady: true,
+      isResponsesCacheReady: true,
+      isSBTCacheReady: true,
+      sbtCacheRevision: 0,
+      questionResponsesNonce: 0,
+      ...props,
+    }),
+  );
 
   instance._isMounted = true;
   instance.setState = jest.fn((update, cb) => {
@@ -52,7 +69,7 @@ const makeInstance = (props = {}) => {
   return instance;
 };
 
-const buildGateAccessCacheKey = (instance, { slug = '', resourceKey = '' } = {}) =>
+const buildGateAccessCacheKey = (instance: UserPageFixture, { slug = '', resourceKey = '' } = {}) =>
   buildUserPageGateAccessCacheKey({
     account: instance.props.account,
     networkID: instance.props.network?.id,
@@ -63,7 +80,7 @@ const buildGateAccessCacheKey = (instance, { slug = '', resourceKey = '' } = {})
 
 describe('UserPage encrypted response visibility', () => {
   beforeEach(() => {
-    checkSponsoredAccess.mockResolvedValue({
+    jest.mocked(checkSponsoredAccess).mockResolvedValue({
       status: 'unknown',
       gate: null,
       resourceKey: 'default',
@@ -84,7 +101,7 @@ describe('UserPage encrypted response visibility', () => {
     instance._responseGateAccessStatusByKey.set(deniedKey, { status: 'denied', ts: Date.now() });
     instance._responseGateAccessStatusByKey.set(defaultNoGateKey, { status: 'no-gate', ts: Date.now() });
 
-    const dataByNamespace = {
+    const dataByNamespace: Record<PropertyKey, ReturnType<UserPage['_dgReadAll']>> = {
       surveysCache: [],
       sbtCache: [],
       userCache: [],
@@ -116,7 +133,10 @@ describe('UserPage encrypted response visibility', () => {
     };
 
     instance._dgHasAny = jest.fn(() => true);
-    instance._dgReadAll = jest.fn((name) => dataByNamespace[name] || []);
+    instance._dgReadAll = jest.fn(
+      (name: Parameters<UserPage['_dgReadAll']>[0]) =>
+        dataByNamespace[typeof name === 'symbol' ? name : String(name)] || [],
+    );
 
     instance._refreshAllDataFromCache({ force: true, markLoading: true });
 
@@ -131,7 +151,7 @@ describe('UserPage encrypted response visibility', () => {
     const networkID = '84532';
     const instance = makeInstance({ viewAddress, account: '' });
 
-    const dataByNamespace = {
+    const dataByNamespace: Record<PropertyKey, ReturnType<UserPage['_dgReadAll']>> = {
       surveysCache: [],
       sbtCache: [],
       userCache: [],
@@ -168,7 +188,10 @@ describe('UserPage encrypted response visibility', () => {
     };
 
     instance._dgHasAny = jest.fn(() => true);
-    instance._dgReadAll = jest.fn((name) => dataByNamespace[name] || []);
+    instance._dgReadAll = jest.fn(
+      (name: Parameters<UserPage['_dgReadAll']>[0]) =>
+        dataByNamespace[typeof name === 'symbol' ? name : String(name)] || [],
+    );
 
     instance._refreshAllDataFromCache({ force: true, markLoading: true });
 
@@ -189,7 +212,7 @@ describe('UserPage encrypted response visibility', () => {
     instance._responseGateAccessStatusByKey.set(deniedKey, { status: 'denied', ts: Date.now() });
     instance._responseGateAccessStatusByKey.set(defaultNoGateKey, { status: 'no-gate', ts: Date.now() });
 
-    const dataByNamespace = {
+    const dataByNamespace: Record<PropertyKey, ReturnType<UserPage['_dgReadAll']>> = {
       surveysCache: [],
       sbtCache: [],
       userCache: [],
@@ -221,7 +244,10 @@ describe('UserPage encrypted response visibility', () => {
     };
 
     instance._dgHasAny = jest.fn(() => true);
-    instance._dgReadAll = jest.fn((name) => dataByNamespace[name] || []);
+    instance._dgReadAll = jest.fn(
+      (name: Parameters<UserPage['_dgReadAll']>[0]) =>
+        dataByNamespace[typeof name === 'symbol' ? name : String(name)] || [],
+    );
 
     instance._refreshAllDataFromCache({ force: true, markLoading: true });
 
@@ -244,7 +270,7 @@ describe('UserPage encrypted response visibility', () => {
     instance._responseGateAccessStatusByKey.set(deniedKey, { status: 'denied', ts: Date.now() });
     instance._responseGateAccessStatusByKey.set(defaultNoGateKey, { status: 'no-gate', ts: Date.now() });
 
-    const dataByNamespace = {
+    const dataByNamespace: Record<PropertyKey, ReturnType<UserPage['_dgReadAll']>> = {
       surveysCache: [
         {
           slug: 'edge',
@@ -298,7 +324,10 @@ describe('UserPage encrypted response visibility', () => {
     };
 
     instance._dgHasAny = jest.fn(() => true);
-    instance._dgReadAll = jest.fn((name) => dataByNamespace[name] || []);
+    instance._dgReadAll = jest.fn(
+      (name: Parameters<UserPage['_dgReadAll']>[0]) =>
+        dataByNamespace[typeof name === 'symbol' ? name : String(name)] || [],
+    );
 
     instance._refreshAllDataFromCache({ force: true, markLoading: true });
 
@@ -320,7 +349,7 @@ describe('UserPage encrypted response visibility', () => {
     const grantedKey = buildGateAccessCacheKey(instance, { slug: 'edge', resourceKey: 'questionResponses' });
     instance._responseGateAccessStatusByKey.set(grantedKey, { status: 'granted', ts: Date.now() });
 
-    const dataByNamespace = {
+    const dataByNamespace: Record<PropertyKey, ReturnType<UserPage['_dgReadAll']>> = {
       surveysCache: [],
       sbtCache: [],
       userCache: [],
@@ -357,7 +386,10 @@ describe('UserPage encrypted response visibility', () => {
     };
 
     instance._dgHasAny = jest.fn(() => true);
-    instance._dgReadAll = jest.fn((name) => dataByNamespace[name] || []);
+    instance._dgReadAll = jest.fn(
+      (name: Parameters<UserPage['_dgReadAll']>[0]) =>
+        dataByNamespace[typeof name === 'symbol' ? name : String(name)] || [],
+    );
 
     instance._refreshAllDataFromCache({ force: true, markLoading: true });
 
@@ -393,7 +425,7 @@ describe('UserPage encrypted response visibility', () => {
     instance._responseGateAccessStatusByKey.set(closedDeniedKey, { status: 'denied', ts: Date.now() });
     instance._responseGateAccessStatusByKey.set(closedDefaultKey, { status: 'no-gate', ts: Date.now() });
 
-    const dataByNamespace = {
+    const dataByNamespace: Record<PropertyKey, ReturnType<UserPage['_dgReadAll']>> = {
       surveysCache: [],
       sbtCache: [],
       userCache: [],
@@ -448,7 +480,10 @@ describe('UserPage encrypted response visibility', () => {
     };
 
     instance._dgHasAny = jest.fn(() => true);
-    instance._dgReadAll = jest.fn((name) => dataByNamespace[name] || []);
+    instance._dgReadAll = jest.fn(
+      (name: Parameters<UserPage['_dgReadAll']>[0]) =>
+        dataByNamespace[typeof name === 'symbol' ? name : String(name)] || [],
+    );
 
     instance._refreshAllDataFromCache({ force: true, markLoading: true });
 
@@ -473,7 +508,7 @@ describe('UserPage encrypted response visibility', () => {
     instance._responseGateAccessStatusByKey.set(closedDeniedKey, { status: 'denied', ts: Date.now() });
     instance._responseGateAccessStatusByKey.set(closedDefaultKey, { status: 'no-gate', ts: Date.now() });
 
-    const dataByNamespace = {
+    const dataByNamespace: Record<PropertyKey, ReturnType<UserPage['_dgReadAll']>> = {
       surveysCache: [
         {
           slug: 'closed-session',
@@ -547,7 +582,10 @@ describe('UserPage encrypted response visibility', () => {
     };
 
     instance._dgHasAny = jest.fn(() => true);
-    instance._dgReadAll = jest.fn((name) => dataByNamespace[name] || []);
+    instance._dgReadAll = jest.fn(
+      (name: Parameters<UserPage['_dgReadAll']>[0]) =>
+        dataByNamespace[typeof name === 'symbol' ? name : String(name)] || [],
+    );
 
     instance._refreshAllDataFromCache({ force: true, markLoading: true });
 
@@ -566,13 +604,13 @@ describe('UserPage encrypted response visibility', () => {
     const defaultNoGateKey = buildGateAccessCacheKey(instance, { slug: 'edge', resourceKey: 'default' });
     instance._responseGateAccessStatusByKey.set(grantedKey, { status: 'granted', ts: staleTs });
     instance._responseGateAccessStatusByKey.set(defaultNoGateKey, { status: 'no-gate', ts: staleTs });
-    checkSponsoredAccess.mockResolvedValue({
+    jest.mocked(checkSponsoredAccess).mockResolvedValue({
       status: 'granted',
       gate: null,
       resourceKey: 'questionResponses',
     });
 
-    const dataByNamespace = {
+    const dataByNamespace: Record<PropertyKey, ReturnType<UserPage['_dgReadAll']>> = {
       surveysCache: [],
       sbtCache: [],
       userCache: [],
@@ -604,7 +642,10 @@ describe('UserPage encrypted response visibility', () => {
     };
 
     instance._dgHasAny = jest.fn(() => true);
-    instance._dgReadAll = jest.fn((name) => dataByNamespace[name] || []);
+    instance._dgReadAll = jest.fn(
+      (name: Parameters<UserPage['_dgReadAll']>[0]) =>
+        dataByNamespace[typeof name === 'symbol' ? name : String(name)] || [],
+    );
 
     instance._refreshAllDataFromCache({ force: true, markLoading: true });
 
@@ -615,7 +656,7 @@ describe('UserPage encrypted response visibility', () => {
     expect(instance.state.hasUncertainGateAccess).toBe(false);
     expect(cryptoUtils.decryptSingleField).not.toHaveBeenCalled();
     expect(checkSponsoredAccess).toHaveBeenCalled();
-    const requestedResources = checkSponsoredAccess.mock.calls.map(([arg]) => arg?.resourceKey);
+    const requestedResources = jest.mocked(checkSponsoredAccess).mock.calls.map(([arg]) => arg?.resourceKey);
     expect(requestedResources).toEqual(expect.arrayContaining(['questionResponses', 'default']));
   });
 
@@ -628,7 +669,7 @@ describe('UserPage encrypted response visibility', () => {
     instance._responseGateAccessStatusByKey.set(defaultGrantedKey, { status: 'granted', ts: Date.now() });
     instance._responseGateAccessStatusByKey.set(resourceNoGateKey, { status: 'no-gate', ts: Date.now() });
 
-    const dataByNamespace = {
+    const dataByNamespace: Record<PropertyKey, ReturnType<UserPage['_dgReadAll']>> = {
       surveysCache: [],
       sbtCache: [],
       userCache: [],
@@ -660,7 +701,10 @@ describe('UserPage encrypted response visibility', () => {
     };
 
     instance._dgHasAny = jest.fn(() => true);
-    instance._dgReadAll = jest.fn((name) => dataByNamespace[name] || []);
+    instance._dgReadAll = jest.fn(
+      (name: Parameters<UserPage['_dgReadAll']>[0]) =>
+        dataByNamespace[typeof name === 'symbol' ? name : String(name)] || [],
+    );
 
     instance._refreshAllDataFromCache({ force: true, markLoading: true });
 
@@ -677,7 +721,7 @@ describe('UserPage encrypted response visibility', () => {
     const unknownKey = buildGateAccessCacheKey(instance, { slug: 'edge', resourceKey: 'questionResponses' });
     instance._responseGateAccessStatusByKey.set(unknownKey, { status: 'unknown', ts: Date.now() - 31000 });
 
-    const dataByNamespace = {
+    const dataByNamespace: Record<PropertyKey, ReturnType<UserPage['_dgReadAll']>> = {
       surveysCache: [],
       sbtCache: [],
       userCache: [],
@@ -709,7 +753,10 @@ describe('UserPage encrypted response visibility', () => {
     };
 
     instance._dgHasAny = jest.fn(() => true);
-    instance._dgReadAll = jest.fn((name) => dataByNamespace[name] || []);
+    instance._dgReadAll = jest.fn(
+      (name: Parameters<UserPage['_dgReadAll']>[0]) =>
+        dataByNamespace[typeof name === 'symbol' ? name : String(name)] || [],
+    );
 
     instance._refreshAllDataFromCache({ force: true, markLoading: true });
 
@@ -718,7 +765,7 @@ describe('UserPage encrypted response visibility', () => {
     expect(instance.state.loadingQuestions).toBe(true);
     expect(instance.state.hasUncertainGateAccess).toBe(true);
     expect(
-      checkSponsoredAccess.mock.calls.map(([arg]) => ({
+      jest.mocked(checkSponsoredAccess).mock.calls.map(([arg]) => ({
         resourceKey: arg?.resourceKey,
         sessionSlug: arg?.sessionSlug,
       })),
@@ -742,7 +789,7 @@ describe('UserPage encrypted response visibility', () => {
     const unknownKey = buildGateAccessCacheKey(instance, { slug: 'edge', resourceKey: 'questionResponses' });
     instance._responseGateAccessStatusByKey.set(unknownKey, { status: 'unknown', ts: Date.now() });
 
-    const dataByNamespace = {
+    const dataByNamespace: Record<PropertyKey, ReturnType<UserPage['_dgReadAll']>> = {
       surveysCache: [],
       sbtCache: [],
       userCache: [],
@@ -774,7 +821,10 @@ describe('UserPage encrypted response visibility', () => {
     };
 
     instance._dgHasAny = jest.fn(() => true);
-    instance._dgReadAll = jest.fn((name) => dataByNamespace[name] || []);
+    instance._dgReadAll = jest.fn(
+      (name: Parameters<UserPage['_dgReadAll']>[0]) =>
+        dataByNamespace[typeof name === 'symbol' ? name : String(name)] || [],
+    );
 
     instance._refreshAllDataFromCache({ force: true, markLoading: true });
 

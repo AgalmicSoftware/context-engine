@@ -1,3 +1,19 @@
+import { noopProfileFixture } from './userPageFixtures.testUtils';
+import { spreadFixture, type UserPagePropsFixture } from './userPageFixtures.testUtils';
+import {
+  userPageFixture,
+  userPageGlobals,
+  opinionFixture,
+  pictureFixture,
+  readCardFixture,
+  publishCardFixture,
+  type AnalysisCacheLocation,
+  type UserPageFixture,
+  type UserPageTreeNode,
+} from './userPageFixtures.testUtils';
+import { presentFixture, fixtureRecord, fixtureString } from '../../utilities/web3/web3.testUtils';
+import { readCacheFixture, cacheFixtureObject, cacheFixtureArray } from '../../utilities/survey/survey.testUtils';
+import { cryptoFixture } from '../SurveyTool/surveyQuestions.testUtils';
 /** @file UserPage.analysisCache.test.jsx */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import UserPage from './UserPage';
@@ -50,10 +66,11 @@ jest.mock('utilities/ai/userFirstRead', () => ({
 let mockWorkerHasCard = true;
 jest.mock('utilities/analysisCard/analysisCardSaved', () => ({
   analysisCardAvailableFor: jest.fn(
-    async (opts) =>
+    async (opts: Parameters<typeof import('utilities/ai/aiClientRequestOptions').resolveAiSessionOptions>[0]) =>
       mockWorkerHasCard &&
-      jest.requireActual('utilities/ai/aiClientRequestOptions').resolveAiSessionOptions(opts).sessionConfig
-        ?.analysisCardEnabled === true,
+      jest
+        .requireActual<typeof import('utilities/ai/aiClientRequestOptions')>('utilities/ai/aiClientRequestOptions')
+        .resolveAiSessionOptions(opts).sessionConfig?.analysisCardEnabled === true,
   ),
   readSavedAnalysisCard: jest.fn(),
   publishSavedAnalysisCard: jest.fn(),
@@ -61,18 +78,20 @@ jest.mock('utilities/analysisCard/analysisCardSaved', () => ({
   formatSavedAnalysisCardDate: jest.fn(() => '18 Nov 2026'),
 }));
 
-const makeInstance = (props = {}) => {
-  const instance = new UserPage({
-    viewAddress: '0x00000000000000000000000000000000000000aa',
-    network: { id: 84532 },
-    isSurveyCacheReady: true,
-    isQuestionCacheReady: true,
-    isResponsesCacheReady: true,
-    isSBTCacheReady: true,
-    sbtCacheRevision: 0,
-    questionResponsesNonce: 0,
-    ...props,
-  });
+const makeInstance = (props: UserPagePropsFixture = {}) => {
+  const instance = userPageFixture(
+    new UserPage({
+      viewAddress: '0x00000000000000000000000000000000000000aa',
+      network: { id: 84532 },
+      isSurveyCacheReady: true,
+      isQuestionCacheReady: true,
+      isResponsesCacheReady: true,
+      isSBTCacheReady: true,
+      sbtCacheRevision: 0,
+      questionResponsesNonce: 0,
+      ...props,
+    }),
+  );
 
   instance._isMounted = true;
   // These tests are about what Analyze does with a session's entries, which they set in state. Which entries a
@@ -98,8 +117,8 @@ const ENTRY_LISTS = [
   'questionCreationInfo',
   'surveyCreationInfo',
 ];
-const tagSession = (instance, slug = instance.props.activeSessionSlug ?? '') => {
-  const tag = (entry) => ({ ...entry, slug, sessionSlug: slug });
+const tagSession = (instance: UserPageFixture, slug = instance.props.activeSessionSlug ?? '') => {
+  const tag = (entry: Record<string, unknown>) => ({ ...entry, slug, sessionSlug: slug });
   instance.state = {
     ...instance.state,
     ...Object.fromEntries(ENTRY_LISTS.map((key) => [key, (instance.state[key] || []).map(tag)])),
@@ -107,7 +126,7 @@ const tagSession = (instance, slug = instance.props.activeSessionSlug ?? '') => 
   return instance;
 };
 // One group in the page's session, for tests about which session's AI is asked: there must be something to ask about.
-const withAnEntry = (instance) => {
+const withAnEntry = (instance: UserPageFixture) => {
   instance.state = {
     ...instance.state,
     sbtList: [{ sbtInfo: { name: 'Session Badge', sbtAddress: '0x00000000000000000000000000000000000000cc' } }],
@@ -118,9 +137,10 @@ const withAnEntry = (instance) => {
 let analysisCacheTestSeq = 0;
 
 // The page's header element; the session switch, where shown, comes before it.
-const renderedHeader = (instance) => instance.render().props.children.find((child) => child?.type === UserPageHeader);
+const renderedHeader = (instance: UserPageFixture) =>
+  instance.render().props.children.find((child: UserPageTreeNode | null | undefined) => child?.type === UserPageHeader);
 
-const makeAnalysisCacheInstance = (props = {}) => {
+const makeAnalysisCacheInstance = (props: UserPagePropsFixture = {}) => {
   analysisCacheTestSeq += 1;
   const slug = props.activeSessionSlug ?? `analysis-cache-test-${analysisCacheTestSeq}`;
   const viewAddress = props.viewAddress || '0x00000000000000000000000000000000000000aa';
@@ -189,7 +209,7 @@ const makeAnalysisCacheInstance = (props = {}) => {
         }
       : null,
   );
-  checkSponsoredAccess.mockResolvedValue({
+  jest.mocked(checkSponsoredAccess).mockResolvedValue({
     status: 'no-gate',
     gate: null,
     resourceKey: 'ai',
@@ -203,21 +223,32 @@ const makeAnalysisCacheInstance = (props = {}) => {
   };
 };
 
-const getSingleAnalysisCacheEntry = ({ slug, networkID, addressLower }) => {
-  const cacheObj = cacheScripts.peekCacheSync('analysisCache', slug, { clone: false });
-  const bucket = cacheObj?.[networkID]?.[addressLower] || {};
-  const [[fingerprint, entry] = []] = Object.entries(bucket);
+const getSingleAnalysisCacheEntry = ({ slug, networkID, addressLower }: AnalysisCacheLocation) => {
+  const cacheObj = cacheScripts.peekCacheSync<Record<PropertyKey, unknown>>('analysisCache', slug, { clone: false });
+  const bucket =
+    readCacheFixture(cacheObj, [
+      [networkID, true],
+      [addressLower, true],
+    ]) || {};
+  const [[fingerprint, entry] = []] = Object.entries(cacheFixtureObject(bucket));
   return { cacheObj, fingerprint, entry };
 };
 
-const writeSingleAnalysisCacheEntry = async ({ slug, networkID, addressLower, fingerprint, entry }) => {
-  const current = cacheScripts.peekCacheSync('analysisCache', slug, { clone: false }) || {};
+const writeSingleAnalysisCacheEntry = async ({
+  slug,
+  networkID,
+  addressLower,
+  fingerprint,
+  entry,
+}: AnalysisCacheLocation & { fingerprint: string; entry: unknown }) => {
+  const current =
+    cacheScripts.peekCacheSync<Record<PropertyKey, unknown>>('analysisCache', slug, { clone: false }) || {};
   await cacheScripts.writeCache('analysisCache', slug, {
     ...current,
     [networkID]: {
       ...(current[networkID] || {}),
       [addressLower]: {
-        ...(current[networkID]?.[addressLower] || {}),
+        ...(readCacheFixture(current, [networkID, [addressLower, true]]) || {}),
         [fingerprint]: entry,
       },
     },
@@ -229,21 +260,26 @@ const REGISTRY_CACHE_KEY = 'dg:sessionRegistryCache:v1';
 describe('UserPage analysis cache and routing', () => {
   beforeEach(() => {
     mockWorkerHasCard = true;
-    analyzeUserOpinions
+    jest
+      .mocked(opinionFixture(analyzeUserOpinions))
       .mockReset()
       .mockResolvedValue({ summary: 'summary', details: 'details', name: 'name', historicalAlignment: {} });
     // Unless a test says otherwise, the card request returns nothing usable and no picture can be drawn.
-    analyzeUserCard.mockReset().mockResolvedValue({});
-    fetchAnalysisCardPicture.mockReset().mockRejectedValue(new Error('picture_unavailable'));
+    jest.mocked(analyzeUserCard).mockReset().mockResolvedValue({});
+    jest
+      .mocked(pictureFixture(fetchAnalysisCardPicture))
+      .mockReset()
+      .mockRejectedValue(new Error('picture_unavailable'));
     // Unless a test says otherwise, the person's saved card cannot be read (an older Worker): the card is made
     // for the viewer as before, and nothing is saved.
-    readSavedAnalysisCard.mockReset().mockResolvedValue(null);
-    publishSavedAnalysisCard
+    jest.mocked(readCardFixture(readSavedAnalysisCard)).mockReset().mockResolvedValue(null);
+    jest
+      .mocked(publishCardFixture(publishSavedAnalysisCard))
       .mockReset()
       .mockImplementation(async (_account, published, card) =>
-        published ? { status: 'ready', card, savedAt: 1763460000000 } : { status: 'withdrawn' },
+        published ? { status: 'ready', card: fixtureRecord(card), savedAt: 1763460000000 } : { status: 'withdrawn' },
       );
-    checkSponsoredAccess.mockResolvedValue({
+    jest.mocked(checkSponsoredAccess).mockResolvedValue({
       status: 'unknown',
       gate: null,
       resourceKey: 'default',
@@ -254,10 +290,10 @@ describe('UserPage analysis cache and routing', () => {
     jest.clearAllMocks();
     jest.restoreAllMocks();
     try {
-      delete globalThis.CE_SESSION_SCAN_SCOPE;
+      delete userPageGlobals.CE_SESSION_SCAN_SCOPE;
     } catch (_) {}
     try {
-      delete globalThis.CE_SESSION_SCAN_SLUGS;
+      delete userPageGlobals.CE_SESSION_SCAN_SLUGS;
     } catch (_) {}
     try {
       localStorage.removeItem(REGISTRY_CACHE_KEY);
@@ -270,19 +306,23 @@ describe('UserPage analysis cache and routing', () => {
       activeSessionSlug: 'active-slug',
     });
     withAnEntry(instance);
-    analyzeUserOpinions.mockResolvedValueOnce({
+    jest.mocked(opinionFixture(analyzeUserOpinions)).mockResolvedValueOnce({
       summary: 'summary',
       details: 'details',
       name: 'name',
       historicalAlignment: {},
     });
     jest.spyOn(instance, '_getAiSessionSlugCandidates').mockReturnValue(['active-slug', 'open-slug']);
-    jest.spyOn(instance, '_getSessionConfigForSlugExact').mockImplementation((slug) => ({ slug }));
-    checkSponsoredAccess.mockImplementation(async ({ sessionSlug }) =>
-      sessionSlug === 'open-slug'
-        ? { status: 'no-gate', gate: null, resourceKey: 'ai' }
-        : { status: 'denied', gate: { type: 'sbt' }, resourceKey: 'ai' },
-    );
+    jest
+      .spyOn(instance, '_getSessionConfigForSlugExact')
+      .mockImplementation((slug: Parameters<UserPage['_getSessionConfigForSlugExact']>[0]) => ({ slug }));
+    jest
+      .mocked(checkSponsoredAccess)
+      .mockImplementation(async (options) =>
+        presentFixture(options).sessionSlug === 'open-slug'
+          ? { status: 'no-gate', gate: null, resourceKey: 'ai' }
+          : { status: 'denied', gate: { type: 'sbt' }, resourceKey: 'ai' },
+      );
 
     await instance.analyzeUser();
 
@@ -304,12 +344,35 @@ describe('UserPage analysis cache and routing', () => {
         await cacheScripts.clearCacheNamespace(store);
       }
     });
-    const publicField = (value) => ({ value, encrypted: false, encryptionAudience: 'self', encryptedPortion: '' });
-    const answer = (value, comment = '') => ({ answer: publicField(value), additional: publicField(comment) });
-    const question = (id, prompt, sessionSlug) => ({ id, type: 'freeform', prompt, creator: '0xother', sessionSlug });
+    const publicField = (value: string) => ({
+      value,
+      encrypted: false,
+      encryptionAudience: 'self',
+      encryptedPortion: '',
+    });
+    const answer = (value: string, comment = '') => ({ answer: publicField(value), additional: publicField(comment) });
+    const question = (id: string, prompt: string, sessionSlug: string) => ({
+      id,
+      type: 'freeform',
+      prompt,
+      creator: '0xother',
+      sessionSlug,
+    });
     // Two sessions kept in this browser. The same slate is seeded in both, so "q-shared" has one id in both.
-    const seedStores = async ({ page, elsewhere, networkID, pageAnswers, elsewhereAnswers }) => {
-      const store = (slug, answers, extra = {}) =>
+    const seedStores = async ({
+      page,
+      elsewhere,
+      networkID,
+      pageAnswers,
+      elsewhereAnswers,
+    }: {
+      page: string;
+      elsewhere: string;
+      networkID: string;
+      pageAnswers: Record<string, unknown>;
+      elsewhereAnswers: Record<string, unknown>;
+    }) => {
+      const store = (slug: string, answers: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
         cacheScripts.writeCache('questionsCache', slug, {
           [networkID]: {
             questions: {
@@ -327,19 +390,19 @@ describe('UserPage analysis cache and routing', () => {
         'q-there': question('q-there', 'A question only in the private session', elsewhere),
       });
     };
-    const realInstance = (slug, props = {}) => {
+    const realInstance = (slug: string, props: UserPagePropsFixture = {}) => {
       const { instance, networkID } = makeAnalysisCacheInstance({
         viewAddress: mine,
         account: mine,
         activeSessionSlug: slug,
         ...props,
       });
-      instance.deriveSessionSources = instance.readSessionSourcesFromStores;
+      instance.deriveSessionSources = presentFixture(instance.readSessionSourcesFromStores);
       return { instance, networkID };
     };
     // Everything one session can hold for me: an answer with a comment, a survey answer, a question and a survey
     // I made, and a group I am in.
-    const seedWholeSession = async (slug, networkID, word) => {
+    const seedWholeSession = async (slug: string, networkID: string, word: string) => {
       await cacheScripts.writeCache('questionsCache', slug, {
         [networkID]: {
           questions: {
@@ -366,9 +429,9 @@ describe('UserPage analysis cache and routing', () => {
     };
     // The group store keeps only what its own checks accept, so each session's group list is handed to the
     // page as that store would return it: one source per session, under the session's name.
-    const withGroups = (instance, networkID, bySlug) => {
+    const withGroups = (instance: UserPageFixture, networkID: string, bySlug: Record<string, string>) => {
       const readStores = instance._dgReadAll;
-      instance._dgReadAll = (name) =>
+      instance._dgReadAll = (name: Parameters<UserPage['_dgReadAll']>[0]) =>
         name !== 'sbtCache'
           ? readStores(name)
           : Object.entries(bySlug).map(([slug, word], index) => {
@@ -381,10 +444,10 @@ describe('UserPage analysis cache and routing', () => {
               return { slug, data: { [networkID]: { sbtList: { [group]: entry } } } };
             });
     };
-    const sentToTheAi = async (instance) => {
+    const sentToTheAi = async (instance: UserPageFixture) => {
       await instance.analyzeUser();
       expect(analyzeUserOpinions).toHaveBeenCalledTimes(1);
-      return JSON.stringify(analyzeUserOpinions.mock.calls[0][0]);
+      return JSON.stringify(jest.mocked(opinionFixture(analyzeUserOpinions)).mock.calls[0][0]);
     };
     const ALL_OF_IT = [
       'MY ANSWER',
@@ -397,15 +460,15 @@ describe('UserPage analysis cache and routing', () => {
     ];
 
     it.each([
-      ['its plain link', (slug) => ({ slug, props: {} })],
+      ['its plain link', (slug: string) => ({ slug, props: {} })],
       [
         'a link that names its Worker',
-        (slug) => ({ slug, props: { sessionConfig: { slug, corsWorkerUrl: 'https://worker.example' } } }),
+        (slug: string) => ({ slug, props: { sessionConfig: { slug, corsWorkerUrl: 'https://worker.example' } } }),
       ],
       // The route's name is not the session's own: its stores sit under the name in its config.
       [
         'an alias route',
-        (slug) => ({
+        (slug: string) => ({
           slug: `${slug}-alias`,
           props: { sessionConfig: { slug, corsWorkerUrl: 'https://worker.example' } },
         }),
@@ -444,23 +507,25 @@ describe('UserPage analysis cache and routing', () => {
       // The page's own merge of every session does hold the private answer under the shared question's id,
       // which is why the analysis cannot be sorted out of the page's lists afterwards.
       const merged = instance._collectUnifiedCacheData({ networkID, viewAddressLower: mine });
-      expect(JSON.stringify(merged.combinedQuestionResponses['q-shared'])).toContain('SAID IN PRIVATE');
+      expect(JSON.stringify(readCacheFixture(merged, ['combinedQuestionResponses', 'q-shared']))).toContain(
+        'SAID IN PRIVATE',
+      );
       const alone = instance._collectUnifiedCacheData({ networkID, viewAddressLower: mine, onlySlugs: [page] });
-      expect(alone.combinedQuestionResponses['q-shared']).toBeUndefined();
+      expect(readCacheFixture(alone, ['combinedQuestionResponses', 'q-shared'])).toBeUndefined();
 
       const own = instance.deriveSessionSources();
-      expect(own.questionResponseInfo.map((entry) => entry.id)).toEqual(['q-here']);
-      expect(Object.keys(own.detailedQuestionResponses)).toEqual(['q-here']);
+      expect(presentFixture(own.questionResponseInfo).map((entry) => entry.id)).toEqual(['q-here']);
+      expect(Object.keys(presentFixture(own.detailedQuestionResponses))).toEqual(['q-here']);
 
-      readSavedAnalysisCard.mockResolvedValue({ status: 'none' });
-      analyzeUserOpinions.mockResolvedValueOnce({
+      jest.mocked(readCardFixture(readSavedAnalysisCard)).mockResolvedValue({ status: 'none' });
+      jest.mocked(opinionFixture(analyzeUserOpinions)).mockResolvedValueOnce({
         summary: 'summary',
         details: 'details',
         name: 'name',
         historicalAlignment: { figure: 'Elinor Ostrom (1933–2012)', reasoning: 'r' },
       });
       // A model that, against its brief, names the shared question for the card.
-      analyzeUserCard.mockResolvedValueOnce({
+      jest.mocked(analyzeUserCard).mockResolvedValueOnce({
         title: 'A title',
         matchNote: '',
         tastes: {},
@@ -471,14 +536,23 @@ describe('UserPage analysis cache and routing', () => {
       await waitFor(() => expect(instance.state.analysisCardPending).toBe(false));
 
       for (const call of [analyzeUserOpinions, analyzeUserFirstRead, analyzeUserCard]) {
-        const text = JSON.stringify(call.mock.calls[0][0]);
+        const text = JSON.stringify(jest.mocked(call).mock.calls[0][0]);
         expect(text).toContain('SAID HERE');
         expect(text).toContain('a comment made here');
         expect(text).not.toMatch(/PRIVATE|private session/);
-        expect(call.mock.calls[0][0].questions.map((entry) => entry.id)).toEqual(['q-here']);
+        expect(
+          cacheFixtureArray(readCacheFixture(jest.mocked(call).mock.calls[0][0], ['questions'])).map((entry) =>
+            readCacheFixture(entry, ['id']),
+          ),
+        ).toEqual(['q-here']);
       }
       // Neither the card on screen nor the one saved to my page holds any of it.
-      expect(JSON.stringify([instance.state.analysisCard, publishSavedAnalysisCard.mock.calls])).not.toMatch(/PRIVATE/);
+      expect(
+        JSON.stringify([
+          instance.state.analysisCard,
+          jest.mocked(publishCardFixture(publishSavedAnalysisCard)).mock.calls,
+        ]),
+      ).not.toMatch(/PRIVATE/);
     });
 
     it('reads my answer to a shared question from this session, whichever session answered last', async () => {
@@ -493,11 +567,13 @@ describe('UserPage analysis cache and routing', () => {
         elsewhereAnswers: { 'q-shared': { ...answer('WHAT I SAID IN PRIVATE'), ts: 2000 } },
       });
       const merged = instance._collectUnifiedCacheData({ networkID, viewAddressLower: mine });
-      expect(JSON.stringify(merged.combinedQuestionResponses['q-shared'])).toContain('WHAT I SAID IN PRIVATE');
+      expect(JSON.stringify(readCacheFixture(merged, ['combinedQuestionResponses', 'q-shared']))).toContain(
+        'WHAT I SAID IN PRIVATE',
+      );
       const own = instance.deriveSessionSources();
-      expect(own.questionResponseInfo.map((entry) => entry.id)).toEqual(['q-shared']);
+      expect(presentFixture(own.questionResponseInfo).map((entry) => entry.id)).toEqual(['q-shared']);
       await instance.analyzeUser();
-      const text = JSON.stringify(analyzeUserOpinions.mock.calls[0][0]);
+      const text = JSON.stringify(jest.mocked(opinionFixture(analyzeUserOpinions)).mock.calls[0][0]);
       expect(text).toContain('WHAT I SAID HERE');
       expect(text).not.toContain('PRIVATE');
     });
@@ -559,7 +635,7 @@ describe('UserPage analysis cache and routing', () => {
       detailedQuestionResponses: { ...instance.state.detailedQuestionResponses, q2: lockedResponse },
     };
     tagSession(instance);
-    cryptoUtils.decryptSingleField.mockResolvedValue({
+    jest.mocked(cryptoFixture(cryptoUtils).decryptSingleField).mockResolvedValue({
       answers: { q2: { value: 'private plaintext' } },
       additionalComments: {},
       importance: {},
@@ -570,8 +646,10 @@ describe('UserPage analysis cache and routing', () => {
     await instance.analyzeUser();
 
     expect(analyzeUserOpinions).toHaveBeenCalledTimes(1);
-    const [userData] = analyzeUserOpinions.mock.calls[0];
-    expect(userData.questions).toEqual([expect.objectContaining({ id: 'q1', answer: 'A deterministic answer' })]);
+    const [userData] = jest.mocked(opinionFixture(analyzeUserOpinions)).mock.calls[0];
+    expect(readCacheFixture(userData, ['questions'])).toEqual([
+      expect.objectContaining({ id: 'q1', answer: 'A deterministic answer' }),
+    ]);
     expect(JSON.stringify(userData)).not.toContain('private plaintext');
     const { entry } = getSingleAnalysisCacheEntry({ slug, networkID, addressLower });
     expect(entry).toBeTruthy();
@@ -580,7 +658,7 @@ describe('UserPage analysis cache and routing', () => {
 
   it('sends public comments but never a comment this browser decrypted', async () => {
     const { instance, slug, networkID, addressLower } = makeAnalysisCacheInstance({ provider: 'wagmi' });
-    const writerField = (value, overrides = {}) => ({
+    const writerField = (value: string, overrides: Record<string, unknown> = {}) => ({
       value,
       encrypted: false,
       encryptionAudience: 'self',
@@ -607,7 +685,7 @@ describe('UserPage analysis cache and routing', () => {
       },
     };
     tagSession(instance);
-    cryptoUtils.decryptSingleField.mockResolvedValue({
+    jest.mocked(cryptoFixture(cryptoUtils).decryptSingleField).mockResolvedValue({
       answers: {},
       additionalComments: { q2: { value: 'only-me remark' } },
       importance: {},
@@ -617,8 +695,8 @@ describe('UserPage analysis cache and routing', () => {
     expect(instance.state.detailedQuestionResponses.q2.additional.value).toBe('only-me remark');
     await instance.analyzeUser();
 
-    const [userData] = analyzeUserOpinions.mock.calls[0];
-    expect(userData.questions).toEqual([
+    const [userData] = jest.mocked(opinionFixture(analyzeUserOpinions)).mock.calls[0];
+    expect(readCacheFixture(userData, ['questions'])).toEqual([
       expect.objectContaining({ id: 'q1', additionalComment: 'Public context' }),
       expect.objectContaining({ id: 'q2', answer: 'A second public answer', additionalComment: undefined }),
     ]);
@@ -632,7 +710,7 @@ describe('UserPage analysis cache and routing', () => {
     const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(now);
     const { instance, slug, networkID, addressLower } = makeAnalysisCacheInstance();
     const result = {
-      generation: { provider: 'openrouter', model: 'provider/resolved-model', source: 'reported' },
+      generation: { provider: 'openrouter', model: 'provider/resolved-model', source: 'reported' as const },
       summary: 'fresh summary',
       details: 'fresh details',
       name: 'Fresh Analysis',
@@ -641,7 +719,7 @@ describe('UserPage analysis cache and routing', () => {
         reasoning: 'Analytical framing.',
       },
     };
-    analyzeUserOpinions.mockResolvedValueOnce(result);
+    jest.mocked(opinionFixture(analyzeUserOpinions)).mockResolvedValueOnce(result);
 
     try {
       await instance.analyzeUser();
@@ -664,18 +742,18 @@ describe('UserPage analysis cache and routing', () => {
         result,
       });
       expect(instance.state.analysisGeneration).toEqual(result.generation);
-      instance._hydrateAnalysisFromCache(entry);
+      instance._hydrateAnalysisFromCache(cacheFixtureObject(entry));
       expect(instance.state.analysisGeneration).toEqual(result.generation);
       expect(instance.state.analysisServedFromCache).toBe(true);
       expect(instance.state.analysisCachedAt).toBe(now);
-      entry.version = 1;
+      cacheFixtureObject(entry).version = 1;
       expect(
         instance._readAnalysisCacheEntry({
           action: 'read',
           addressLower,
           networkId: networkID,
           sessionSlug: slug,
-          fingerprint,
+          fingerprint: presentFixture(fingerprint),
         }),
       ).toBeNull();
     } finally {
@@ -691,7 +769,7 @@ describe('UserPage analysis cache and routing', () => {
     const writeSpy = jest
       .spyOn(instance, '_writeAnalysisCacheEntry')
       .mockRejectedValue(new Error('analysis write failed'));
-    analyzeUserOpinions.mockResolvedValueOnce({
+    jest.mocked(opinionFixture(analyzeUserOpinions)).mockResolvedValueOnce({
       summary: 'fresh summary despite write failure',
       details: 'fresh details despite write failure',
       name: 'Fresh Despite Write Failure',
@@ -726,15 +804,15 @@ describe('UserPage analysis cache and routing', () => {
     const mine = '0x00000000000000000000000000000000000000a1';
     const { instance, slug, networkID, addressLower } = makeAnalysisCacheInstance({ viewAddress: mine, account: mine });
     const picture = { dataUrl: 'data:image/jpeg;base64,AAAA', accentHex: '#aa3311' };
-    analyzeUserOpinions.mockResolvedValueOnce({
+    jest.mocked(opinionFixture(analyzeUserOpinions)).mockResolvedValueOnce({
       summary: 'summary',
       details: 'details',
       name: 'name',
       historicalAlignment: { figure: 'Grace Hopper (1906–1992)', reasoning: 'Reasoning.' },
     });
     let finishCard;
-    analyzeUserCard.mockReturnValueOnce(new Promise((resolve) => (finishCard = resolve)));
-    fetchAnalysisCardPicture.mockResolvedValueOnce(picture);
+    jest.mocked(analyzeUserCard).mockReturnValueOnce(new Promise((resolve) => (finishCard = resolve)));
+    jest.mocked(pictureFixture(fetchAnalysisCardPicture)).mockResolvedValueOnce(picture);
 
     await instance.analyzeUser();
 
@@ -750,8 +828,8 @@ describe('UserPage analysis cache and routing', () => {
     expect(instance.state.analysisCardPending).toBe(true);
     // Someone else's page: no box, and nothing saved.
     expect(instance.state.analysisCardPublish).toBeNull();
-    const [cardData, cardAnalysis, cardOptions] = analyzeUserCard.mock.calls[0];
-    expect(cardData).toBe(analyzeUserOpinions.mock.calls[0][0]);
+    const [cardData, cardAnalysis, cardOptions] = jest.mocked(analyzeUserCard).mock.calls[0];
+    expect(cardData).toBe(jest.mocked(opinionFixture(analyzeUserOpinions)).mock.calls[0][0]);
     expect(cardAnalysis).toEqual({
       name: 'name',
       summary: 'summary',
@@ -759,15 +837,17 @@ describe('UserPage analysis cache and routing', () => {
       figure: 'Grace Hopper (1906–1992)',
       reasoning: 'Reasoning.',
     });
-    expect(cardOptions.sessionSlug).toBe(slug);
+    expect(readCacheFixture(cardOptions, ['sessionSlug'])).toBe(slug);
     // The picture request carries the figure and the session to ask, and nothing the person wrote.
-    const [figure, options] = fetchAnalysisCardPicture.mock.calls[0];
+    const [figure, options] = jest.mocked(pictureFixture(fetchAnalysisCardPicture)).mock.calls[0];
     expect(figure).toBe('Grace Hopper (1906–1992)');
-    expect(options.sessionSlug).toBe(slug);
-    expect(JSON.stringify(fetchAnalysisCardPicture.mock.calls[0])).not.toContain('A deterministic answer');
+    expect(readCacheFixture(options, ['sessionSlug'])).toBe(slug);
+    expect(JSON.stringify(jest.mocked(pictureFixture(fetchAnalysisCardPicture)).mock.calls[0])).not.toContain(
+      'A deterministic answer',
+    );
     await waitFor(() => expect(instance.state.analysisCardPicture).toEqual({ status: 'ready', ...picture }));
 
-    finishCard({
+    presentFixture<(value: Awaited<ReturnType<typeof analyzeUserCard>>) => void>(finishCard)({
       title: 'Trusts plain tools over grand plans',
       matchNote: 'Made machines speak plainly.',
       tastes: { book: { title: 'A Book', by: 'An Author, 1950' } },
@@ -784,16 +864,21 @@ describe('UserPage analysis cache and routing', () => {
       answers: { ownWords: { text: 'A deterministic answer', trimmed: true } },
     });
     await waitFor(() =>
-      expect(getSingleAnalysisCacheEntry({ slug, networkID, addressLower }).entry.result.card?.title).toBe(
-        'Trusts plain tools over grand plans',
-      ),
+      expect(
+        readCacheFixture(getSingleAnalysisCacheEntry({ slug, networkID, addressLower }), [
+          'entry',
+          'result',
+          'card',
+          ['title', true],
+        ]),
+      ).toBe('Trusts plain tools over grand plans'),
     );
 
     // Opened again, the analysis and the card come from the cache: only the picture is asked for. A session
     // that cannot draw leaves the card without one.
-    analyzeUserOpinions.mockClear();
-    analyzeUserCard.mockClear();
-    fetchAnalysisCardPicture.mockRejectedValueOnce(new Error('picture_needs_openai_key'));
+    jest.mocked(opinionFixture(analyzeUserOpinions)).mockClear();
+    jest.mocked(analyzeUserCard).mockClear();
+    jest.mocked(pictureFixture(fetchAnalysisCardPicture)).mockRejectedValueOnce(new Error('picture_needs_openai_key'));
     await instance.analyzeUser();
     await waitFor(() => expect(instance.state.analysisCardPicture).toEqual({ status: 'none' }));
     expect(analyzeUserOpinions).not.toHaveBeenCalled();
@@ -811,7 +896,7 @@ describe('UserPage analysis cache and routing', () => {
     answers: { yesNo: null, ownWords: null, vote: null },
   };
   const matchedAnalysis = () =>
-    analyzeUserOpinions.mockResolvedValueOnce({
+    jest.mocked(opinionFixture(analyzeUserOpinions)).mockResolvedValueOnce({
       summary: 'summary',
       details: 'details',
       name: 'name',
@@ -821,8 +906,12 @@ describe('UserPage analysis cache and routing', () => {
   it("on someone else's page shows the card they saved, without writing another", async () => {
     const { instance, slug, addressLower } = makeAnalysisCacheInstance();
     matchedAnalysis();
-    readSavedAnalysisCard.mockResolvedValueOnce({ status: 'ready', card: SAVED_CARD, savedAt: 1763460000000 });
-    fetchAnalysisCardPicture.mockResolvedValueOnce({ dataUrl: 'data:image/jpeg;base64,AAAA', accentHex: '' });
+    jest
+      .mocked(readCardFixture(readSavedAnalysisCard))
+      .mockResolvedValueOnce({ status: 'ready', card: SAVED_CARD, savedAt: 1763460000000 });
+    jest
+      .mocked(pictureFixture(fetchAnalysisCardPicture))
+      .mockResolvedValueOnce({ dataUrl: 'data:image/jpeg;base64,AAAA', accentHex: '' });
 
     await instance.analyzeUser();
     await waitFor(() => expect(instance.state.analysisCardPending).toBe(false));
@@ -839,7 +928,9 @@ describe('UserPage analysis cache and routing', () => {
     expect(instance.state.analysisCardSavedAt).toBe(1763460000000);
     expect(analyzeUserCard).not.toHaveBeenCalled();
     // The picture is of their card's figure, not of the one this analysis matched.
-    expect(fetchAnalysisCardPicture.mock.calls.map(([figure]) => figure)).toEqual(['Elinor Ostrom (1933–2012)']);
+    expect(jest.mocked(pictureFixture(fetchAnalysisCardPicture)).mock.calls.map(([figure]) => figure)).toEqual([
+      'Elinor Ostrom (1933–2012)',
+    ]);
     await waitFor(() => expect(instance.state.analysisCardPicture?.status).toBe('ready'));
     expect(publishSavedAnalysisCard).not.toHaveBeenCalled();
     expect(instance.state.analysisCardPublish).toBeNull();
@@ -849,10 +940,10 @@ describe('UserPage analysis cache and routing', () => {
     ['they saved none', { status: 'none' }, '0x00000000000000000000000000000000000000bb'],
     ['their saved card cannot be read', null, '0x00000000000000000000000000000000000000bb'],
     ['nobody is signed in', { status: 'none' }, ''],
-  ])("on someone else's page makes no card when %s", async (_why, saved, account) => {
+  ] as const)("on someone else's page makes no card when %s", async (_why, saved, account) => {
     const { instance } = makeAnalysisCacheInstance({ account });
     matchedAnalysis();
-    readSavedAnalysisCard.mockResolvedValueOnce(saved);
+    jest.mocked(readCardFixture(readSavedAnalysisCard)).mockResolvedValueOnce(saved);
 
     await instance.analyzeUser();
     await waitFor(() => expect(instance.state.aiAnalysis).toBe('summary'));
@@ -871,14 +962,14 @@ describe('UserPage analysis cache and routing', () => {
   it("on someone else's page shows no card kept with an earlier analysis", async () => {
     // As an analysis cached before cards were own-page only, with the card a visitor's Analyze then made.
     const { instance } = makeAnalysisCacheInstance();
-    analyzeUserOpinions.mockResolvedValueOnce({
+    jest.mocked(opinionFixture(analyzeUserOpinions)).mockResolvedValueOnce({
       summary: 'summary',
       details: 'details',
       name: 'name',
       historicalAlignment: { figure: 'Grace Hopper (1906–1992)', reasoning: 'Reasoning.' },
       card: { title: 'A card made for a visitor', figure: 'Grace Hopper (1906–1992)' },
     });
-    readSavedAnalysisCard.mockResolvedValueOnce({ status: 'none' });
+    jest.mocked(readCardFixture(readSavedAnalysisCard)).mockResolvedValueOnce({ status: 'none' });
 
     await instance.analyzeUser();
     await waitFor(() => expect(readSavedAnalysisCard).toHaveBeenCalledTimes(1));
@@ -893,7 +984,7 @@ describe('UserPage analysis cache and routing', () => {
   it("on someone else's page shows no card when they withdrew theirs", async () => {
     const { instance } = makeAnalysisCacheInstance();
     matchedAnalysis();
-    readSavedAnalysisCard.mockResolvedValueOnce({ status: 'withdrawn' });
+    jest.mocked(readCardFixture(readSavedAnalysisCard)).mockResolvedValueOnce({ status: 'withdrawn' });
 
     await instance.analyzeUser();
     await waitFor(() => expect(instance.state.analysisCardPending).toBe(false));
@@ -909,33 +1000,37 @@ describe('UserPage analysis cache and routing', () => {
     const own = '0x00000000000000000000000000000000000000bb';
     const { instance, slug } = makeAnalysisCacheInstance({ viewAddress: own, account: own });
     matchedAnalysis();
-    readSavedAnalysisCard.mockResolvedValueOnce({ status: 'none' });
-    analyzeUserCard.mockResolvedValueOnce({ title: 'Trusts plain tools over grand plans' });
+    jest.mocked(readCardFixture(readSavedAnalysisCard)).mockResolvedValueOnce({ status: 'none' });
+    jest.mocked(analyzeUserCard).mockResolvedValueOnce({ title: 'Trusts plain tools over grand plans' });
 
     await instance.analyzeUser();
     await waitFor(() => expect(publishSavedAnalysisCard).toHaveBeenCalledTimes(1));
 
-    const [account, published, card, options] = publishSavedAnalysisCard.mock.calls[0];
-    expect([account, published, options.sessionSlug]).toEqual([own, true, slug]);
+    const [account, published, card, options] = jest.mocked(publishCardFixture(publishSavedAnalysisCard)).mock.calls[0];
+    expect([account, published, readCacheFixture(options, ['sessionSlug'])]).toEqual([own, true, slug]);
     expect(card).toBe(instance.state.analysisCard);
     expect(card).toMatchObject({ own: true, title: 'Trusts plain tools over grand plans' });
     await waitFor(() => expect(instance.state.analysisCardPublish).toEqual({ shown: true, saving: false, note: '' }));
 
     // A failure puts the box back to what is saved, and says so.
-    publishSavedAnalysisCard.mockRejectedValueOnce(new Error('card_store_unavailable'));
+    jest
+      .mocked(publishCardFixture(publishSavedAnalysisCard))
+      .mockRejectedValueOnce(new Error('card_store_unavailable'));
     instance.setAnalysisCardShown(false);
     await waitFor(() => expect(instance.state.analysisCardPublish.note).toMatch(/could not be taken off/));
     expect(instance.state.analysisCardPublish).toMatchObject({ shown: true, saving: false });
     // Unticked: withdrawn.
     instance.setAnalysisCardShown(false);
     await waitFor(() => expect(instance.state.analysisCardPublish).toEqual({ shown: false, saving: false, note: '' }));
-    expect(publishSavedAnalysisCard.mock.calls[2].slice(0, 2)).toEqual([own, false]);
-    publishSavedAnalysisCard.mockRejectedValueOnce(new Error('card_store_unavailable'));
+    expect(jest.mocked(publishCardFixture(publishSavedAnalysisCard)).mock.calls[2].slice(0, 2)).toEqual([own, false]);
+    jest
+      .mocked(publishCardFixture(publishSavedAnalysisCard))
+      .mockRejectedValueOnce(new Error('card_store_unavailable'));
     instance.setAnalysisCardShown(true);
     await waitFor(() => expect(instance.state.analysisCardPublish.note).toMatch(/could not be saved/));
     expect(instance.state.analysisCardPublish).toMatchObject({ shown: false, saving: false });
     // A card the Worker would refuse says so, without asking to try again.
-    publishSavedAnalysisCard.mockRejectedValueOnce(new Error('invalid_card'));
+    jest.mocked(publishCardFixture(publishSavedAnalysisCard)).mockRejectedValueOnce(new Error('invalid_card'));
     instance.setAnalysisCardShown(true);
     await waitFor(() =>
       expect(instance.state.analysisCardPublish.note).toBe('This card cannot be saved to your page.'),
@@ -947,18 +1042,18 @@ describe('UserPage analysis cache and routing', () => {
     const own = '0x00000000000000000000000000000000000000ee';
     const { instance, slug, networkID, addressLower } = makeAnalysisCacheInstance({ viewAddress: own, account: own });
     matchedAnalysis();
-    readSavedAnalysisCard.mockResolvedValueOnce({ status: 'none' });
-    analyzeUserCard.mockResolvedValueOnce({ title: 'Trusts plain tools over grand plans' });
-    publishSavedAnalysisCard.mockReturnValueOnce(new Promise(() => {}));
+    jest.mocked(readCardFixture(readSavedAnalysisCard)).mockResolvedValueOnce({ status: 'none' });
+    jest.mocked(analyzeUserCard).mockResolvedValueOnce({ title: 'Trusts plain tools over grand plans' });
+    jest.mocked(publishCardFixture(publishSavedAnalysisCard)).mockReturnValueOnce(new Promise(() => {}));
     // The cache write that keeps the card is held until the test lets it go.
     const write = instance._writeAnalysisCacheEntry;
-    let release;
+    let release: (() => void) | undefined;
     let atCard;
     jest.spyOn(instance, '_writeAnalysisCacheEntry').mockImplementation(async (entry) => {
-      if (entry.result?.card) {
+      if (readCacheFixture(entry, ['result', ['card', true]])) {
         // What the box shows once the run that put the card up has finished.
         queueMicrotask(() => (atCard = instance.state.analysisCardPublish));
-        await new Promise((resolve) => (release = resolve));
+        await new Promise<void>((resolve) => (release = resolve));
       }
       return write(entry);
     });
@@ -971,11 +1066,16 @@ describe('UserPage analysis cache and routing', () => {
     expect(publishSavedAnalysisCard).toHaveBeenCalledTimes(1);
     expect(atCard).toMatchObject({ shown: true, saving: true });
     // A save that never answers does not hold up the cache.
-    release();
+    presentFixture<() => void>(release)();
     await waitFor(() =>
-      expect(getSingleAnalysisCacheEntry({ slug, networkID, addressLower }).entry.result.card?.title).toBe(
-        'Trusts plain tools over grand plans',
-      ),
+      expect(
+        readCacheFixture(getSingleAnalysisCacheEntry({ slug, networkID, addressLower }), [
+          'entry',
+          'result',
+          'card',
+          ['title', true],
+        ]),
+      ).toBe('Trusts plain tools over grand plans'),
     );
   });
 
@@ -983,15 +1083,17 @@ describe('UserPage analysis cache and routing', () => {
     const own = '0x00000000000000000000000000000000000000bb';
     const { instance } = makeAnalysisCacheInstance({ viewAddress: own, account: own });
     matchedAnalysis();
-    readSavedAnalysisCard.mockResolvedValueOnce({ status: 'none' });
+    jest.mocked(readCardFixture(readSavedAnalysisCard)).mockResolvedValueOnce({ status: 'none' });
     let finishCard;
-    analyzeUserCard.mockReturnValueOnce(new Promise((resolve) => (finishCard = resolve)));
+    jest.mocked(analyzeUserCard).mockReturnValueOnce(new Promise((resolve) => (finishCard = resolve)));
 
     await instance.analyzeUser();
     await waitFor(() => expect(analyzeUserCard).toHaveBeenCalledTimes(1));
     // The account changes while the card is being written.
     instance.props = { ...instance.props, account: '0x00000000000000000000000000000000000000cc' };
-    finishCard({ title: 'Trusts plain tools over grand plans' });
+    presentFixture<(value: Awaited<ReturnType<typeof analyzeUserCard>>) => void>(finishCard)({
+      title: 'Trusts plain tools over grand plans',
+    });
     await waitFor(() => expect(instance.state.analysisCardPending).toBe(false));
     // The box was for the account that was: it goes, and changing it saves nothing.
     await waitFor(() => expect(instance.state.analysisCardPublish).toBeNull());
@@ -1006,23 +1108,34 @@ describe('UserPage analysis cache and routing', () => {
     withAnEntry(instance);
     matchedAnalysis();
     // The Worker that will write the card is asked whether the card is on; a card saved there is not this page's.
-    readSavedAnalysisCard.mockResolvedValueOnce({ status: 'ready', card: SAVED_CARD, savedAt: 1763460000000 });
-    analyzeUserCard.mockResolvedValueOnce({ title: 'Trusts plain tools over grand plans' });
+    jest
+      .mocked(readCardFixture(readSavedAnalysisCard))
+      .mockResolvedValueOnce({ status: 'ready', card: SAVED_CARD, savedAt: 1763460000000 });
+    jest.mocked(analyzeUserCard).mockResolvedValueOnce({ title: 'Trusts plain tools over grand plans' });
     jest.spyOn(instance, '_getAiSessionSlugCandidates').mockReturnValue(['active-slug', 'open-slug']);
     jest
       .spyOn(instance, '_getSessionConfigForSlugExact')
-      .mockImplementation((slug) => ({ slug, analysisCardEnabled: true }));
-    checkSponsoredAccess.mockImplementation(async ({ sessionSlug }) =>
-      sessionSlug === 'open-slug'
-        ? { status: 'no-gate', gate: null, resourceKey: 'ai' }
-        : { status: 'denied', gate: { type: 'sbt' }, resourceKey: 'ai' },
-    );
+      .mockImplementation((slug: Parameters<UserPage['_getSessionConfigForSlugExact']>[0]) => ({
+        slug,
+        analysisCardEnabled: true,
+      }));
+    jest
+      .mocked(checkSponsoredAccess)
+      .mockImplementation(async (options) =>
+        presentFixture(options).sessionSlug === 'open-slug'
+          ? { status: 'no-gate', gate: null, resourceKey: 'ai' }
+          : { status: 'denied', gate: { type: 'sbt' }, resourceKey: 'ai' },
+      );
 
     await instance.analyzeUser();
     await waitFor(() => expect(instance.state.analysisCard?.title).toBe('Trusts plain tools over grand plans'));
 
-    expect(analyzeUserCard.mock.calls[0][2].sessionSlug).toBe('open-slug');
-    expect(readSavedAnalysisCard.mock.calls.map(([, options]) => options.sessionSlug)).toEqual(['open-slug']);
+    expect(readCacheFixture(jest.mocked(analyzeUserCard).mock.calls[0][2], ['sessionSlug'])).toBe('open-slug');
+    expect(
+      jest
+        .mocked(readCardFixture(readSavedAnalysisCard))
+        .mock.calls.map(([, options]) => readCacheFixture(options, ['sessionSlug'])),
+    ).toEqual(['open-slug']);
     expect(instance.state.analysisCardSavedAt).toBeNull();
     expect(publishSavedAnalysisCard).not.toHaveBeenCalled();
     expect(instance.state.analysisCardPublish).toBeNull();
@@ -1044,8 +1157,8 @@ describe('UserPage analysis cache and routing', () => {
         );
       matchedAnalysis();
       // Nothing is saved yet: in a session with public answers this is where my card would be saved.
-      readSavedAnalysisCard.mockResolvedValueOnce({ status: 'none' });
-      analyzeUserCard.mockResolvedValueOnce({ title: 'Trusts plain tools over grand plans' });
+      jest.mocked(readCardFixture(readSavedAnalysisCard)).mockResolvedValueOnce({ status: 'none' });
+      jest.mocked(analyzeUserCard).mockResolvedValueOnce({ title: 'Trusts plain tools over grand plans' });
 
       await instance.analyzeUser();
       await waitFor(() => expect(instance.state.analysisCard).toMatchObject({ own: true }));
@@ -1067,7 +1180,7 @@ describe('UserPage analysis cache and routing', () => {
     tagSession(instance);
     matchedAnalysis();
     // This page's copy of the session still says the card is on; the Worker knows better.
-    readSavedAnalysisCard.mockResolvedValueOnce({ status: 'off' });
+    jest.mocked(readCardFixture(readSavedAnalysisCard)).mockResolvedValueOnce({ status: 'off' });
 
     await instance.analyzeUser();
     await waitFor(() => expect(instance.state.aiAnalysis).toBe('summary'));
@@ -1075,7 +1188,7 @@ describe('UserPage analysis cache and routing', () => {
 
     // Asked afresh: what the page read when it opened is from before the card was turned off.
     expect(readSavedAnalysisCard).toHaveBeenCalledTimes(1);
-    expect(readSavedAnalysisCard.mock.calls[0][2]).toEqual({ fresh: true });
+    expect(jest.mocked(readCardFixture(readSavedAnalysisCard)).mock.calls[0][2]).toEqual({ fresh: true });
     // Neither the card's words (an AI call on the session's key) nor its picture is asked for.
     expect(analyzeUserCard).not.toHaveBeenCalled();
     expect(fetchAnalysisCardPicture).not.toHaveBeenCalled();
@@ -1088,10 +1201,10 @@ describe('UserPage analysis cache and routing', () => {
     const own = '0x00000000000000000000000000000000000000f6';
     const { instance } = makeAnalysisCacheInstance({ viewAddress: own, account: own });
     matchedAnalysis();
-    readSavedAnalysisCard.mockResolvedValueOnce(null);
-    fetchAnalysisCardPicture.mockReset().mockRejectedValue(new Error('analysis_card_off'));
-    let finishWords = () => {};
-    analyzeUserCard.mockReturnValueOnce(new Promise((resolve) => (finishWords = resolve)));
+    jest.mocked(readCardFixture(readSavedAnalysisCard)).mockResolvedValueOnce(null);
+    jest.mocked(pictureFixture(fetchAnalysisCardPicture)).mockReset().mockRejectedValue(new Error('analysis_card_off'));
+    let finishWords: (value: Awaited<ReturnType<typeof analyzeUserCard>>) => void = () => {};
+    jest.mocked(analyzeUserCard).mockReturnValueOnce(new Promise((resolve) => (finishWords = resolve)));
 
     await instance.analyzeUser();
     await waitFor(() => expect(fetchAnalysisCardPicture).toHaveBeenCalled());
@@ -1111,18 +1224,25 @@ describe('UserPage analysis cache and routing', () => {
     jest.spyOn(instance, '_getAiSessionSlugCandidates').mockReturnValue(['active-slug', 'open-slug']);
     jest
       .spyOn(instance, '_getSessionConfigForSlugExact')
-      .mockImplementation((slug) => ({ slug, analysisCardEnabled: slug !== 'active-slug' }));
-    checkSponsoredAccess.mockImplementation(async ({ sessionSlug }) =>
-      sessionSlug === 'open-slug'
-        ? { status: 'no-gate', gate: null, resourceKey: 'ai' }
-        : { status: 'denied', gate: { type: 'sbt' }, resourceKey: 'ai' },
-    );
+      .mockImplementation((slug: Parameters<UserPage['_getSessionConfigForSlugExact']>[0]) => ({
+        slug,
+        analysisCardEnabled: slug !== 'active-slug',
+      }));
+    jest
+      .mocked(checkSponsoredAccess)
+      .mockImplementation(async (options) =>
+        presentFixture(options).sessionSlug === 'open-slug'
+          ? { status: 'no-gate', gate: null, resourceKey: 'ai' }
+          : { status: 'denied', gate: { type: 'sbt' }, resourceKey: 'ai' },
+      );
 
     await instance.analyzeUser();
     await waitFor(() => expect(instance.state.aiAnalysis).toBe('summary'));
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    expect(analyzeUserOpinions.mock.calls.at(-1)[1].sessionSlug).toBe('open-slug');
+    expect(
+      readCacheFixture(jest.mocked(opinionFixture(analyzeUserOpinions)).mock.calls.at(-1), [1, 'sessionSlug']),
+    ).toBe('open-slug');
     for (const mock of [analyzeUserCard, fetchAnalysisCardPicture, readSavedAnalysisCard, publishSavedAnalysisCard]) {
       expect(mock).not.toHaveBeenCalled();
     }
@@ -1135,18 +1255,23 @@ describe('UserPage analysis cache and routing', () => {
     const instance = makeInstance({ viewAddress: own, account: own, activeSessionSlug: '' });
     withAnEntry(instance);
     matchedAnalysis();
-    readSavedAnalysisCard.mockResolvedValueOnce({ status: 'ready', card: SAVED_CARD, savedAt: 1763460000000 });
-    analyzeUserCard.mockResolvedValueOnce({ title: 'Trusts plain tools over grand plans' });
+    jest
+      .mocked(readCardFixture(readSavedAnalysisCard))
+      .mockResolvedValueOnce({ status: 'ready', card: SAVED_CARD, savedAt: 1763460000000 });
+    jest.mocked(analyzeUserCard).mockResolvedValueOnce({ title: 'Trusts plain tools over grand plans' });
     jest.spyOn(instance, '_getAiSessionSlugCandidates').mockReturnValue(['open-slug']);
     jest
       .spyOn(instance, '_getSessionConfigForSlugExact')
-      .mockImplementation((slug) => ({ slug, analysisCardEnabled: true }));
-    checkSponsoredAccess.mockResolvedValue({ status: 'no-gate', gate: null, resourceKey: 'ai' });
+      .mockImplementation((slug: Parameters<UserPage['_getSessionConfigForSlugExact']>[0]) => ({
+        slug,
+        analysisCardEnabled: true,
+      }));
+    jest.mocked(checkSponsoredAccess).mockResolvedValue({ status: 'no-gate', gate: null, resourceKey: 'ai' });
 
     await instance.analyzeUser();
     await waitFor(() => expect(instance.state.analysisCard?.title).toBe('Trusts plain tools over grand plans'));
 
-    expect(analyzeUserCard.mock.calls[0][2].sessionSlug).toBe('open-slug');
+    expect(readCacheFixture(jest.mocked(analyzeUserCard).mock.calls[0][2], ['sessionSlug'])).toBe('open-slug');
     expect(instance.state.analysisCardSavedAt).toBeNull();
     expect(publishSavedAnalysisCard).not.toHaveBeenCalled();
     await expect(instance.resolveSavedAnalysisCardOptions()).resolves.toBeNull();
@@ -1155,7 +1280,7 @@ describe('UserPage analysis cache and routing', () => {
   it('makes, draws, reads, saves and shows no card where it is off or the Worker is too old, a kept card included', async () => {
     const own = '0x00000000000000000000000000000000000000f1';
     const { instance, slug } = makeAnalysisCacheInstance({ viewAddress: own, account: own });
-    const on = instance._getSessionConfigForSlugExact(slug);
+    const on = presentFixture(instance._getSessionConfigForSlugExact(slug));
     expect(on.analysisCardEnabled).toBe(true);
     const { analysisCardEnabled: _unused, ...absent } = on;
     let config = on;
@@ -1164,8 +1289,8 @@ describe('UserPage analysis cache and routing', () => {
       .mockImplementation((candidate) => (candidate === slug ? config : null));
     // With the card on, as in a session made on /new: a card is made, saved and kept with the analysis.
     matchedAnalysis();
-    readSavedAnalysisCard.mockResolvedValueOnce({ status: 'none' });
-    analyzeUserCard.mockResolvedValueOnce({ title: 'Trusts plain tools over grand plans' });
+    jest.mocked(readCardFixture(readSavedAnalysisCard)).mockResolvedValueOnce({ status: 'none' });
+    jest.mocked(analyzeUserCard).mockResolvedValueOnce({ title: 'Trusts plain tools over grand plans' });
     await instance.analyzeUser();
     await waitFor(() => expect(publishSavedAnalysisCard).toHaveBeenCalledTimes(1));
     expect(instance.state.analysisCard?.title).toBe('Trusts plain tools over grand plans');
@@ -1183,10 +1308,10 @@ describe('UserPage analysis cache and routing', () => {
       [{ ...on, analysisCardEnabled: false }, true],
       [absent, true],
       [on, false],
-    ]) {
+    ] as const) {
       config = off;
       mockWorkerHasCard = workerHasCard;
-      cardCalls.forEach((mock) => mock.mockClear());
+      cardCalls.forEach((mock) => jest.mocked(mock).mockClear());
       await instance.analyzeUser();
       expect(instance.state.aiAnalysis).toBe('summary');
       await waitFor(() =>
@@ -1211,7 +1336,7 @@ describe('UserPage analysis cache and routing', () => {
       .spyOn(other.instance, '_getSessionConfigForSlugExact')
       .mockImplementation((candidate) => (candidate === other.slug ? offConfig : null));
     matchedAnalysis();
-    cardCalls.forEach((mock) => mock.mockClear());
+    cardCalls.forEach((mock) => jest.mocked(mock).mockClear());
     await other.instance.analyzeUser();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(analyzeUserOpinions).toHaveBeenCalledTimes(1);
@@ -1224,19 +1349,19 @@ describe('UserPage analysis cache and routing', () => {
     const own = '0x00000000000000000000000000000000000000f3';
     const { instance } = makeAnalysisCacheInstance({ viewAddress: own, account: own });
     matchedAnalysis();
-    analyzeUserCard.mockResolvedValueOnce({ title: 'Trusts plain tools over grand plans' });
+    jest.mocked(analyzeUserCard).mockResolvedValueOnce({ title: 'Trusts plain tools over grand plans' });
     await instance.analyzeUser();
     await waitFor(() => expect(instance.state.analysisCard?.title).toBe('Trusts plain tools over grand plans'));
 
     // Read back from the cache while the Worker is still being asked: the analysis shows, its card does not yet.
     let answer;
-    analysisCardAvailableFor.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
-    analyzeUserCard.mockClear();
+    jest.mocked(analysisCardAvailableFor).mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    jest.mocked(analyzeUserCard).mockClear();
     await instance.analyzeUser();
     expect(instance.state.aiAnalysis).toBe('summary');
     expect(instance.state.analysisServedFromCache).toBe(true);
     expect(instance.state.analysisCard).toBeNull();
-    answer(true);
+    presentFixture<(value: boolean) => void>(answer)(true);
     await waitFor(() => expect(instance.state.analysisCard?.title).toBe('Trusts plain tools over grand plans'));
     expect(analyzeUserCard).not.toHaveBeenCalled();
   });
@@ -1245,8 +1370,8 @@ describe('UserPage analysis cache and routing', () => {
     const own = '0x00000000000000000000000000000000000000bb';
     const withdrawn = makeAnalysisCacheInstance({ viewAddress: own, account: own });
     matchedAnalysis();
-    readSavedAnalysisCard.mockResolvedValueOnce({ status: 'withdrawn' });
-    analyzeUserCard.mockResolvedValueOnce({ title: 'Trusts plain tools over grand plans' });
+    jest.mocked(readCardFixture(readSavedAnalysisCard)).mockResolvedValueOnce({ status: 'withdrawn' });
+    jest.mocked(analyzeUserCard).mockResolvedValueOnce({ title: 'Trusts plain tools over grand plans' });
     await withdrawn.instance.analyzeUser();
     await waitFor(() =>
       expect(withdrawn.instance.state.analysisCard?.title).toBe('Trusts plain tools over grand plans'),
@@ -1255,7 +1380,7 @@ describe('UserPage analysis cache and routing', () => {
 
     const unreadable = makeAnalysisCacheInstance({ viewAddress: own, account: own });
     matchedAnalysis();
-    analyzeUserCard.mockResolvedValueOnce({ title: 'Trusts plain tools over grand plans' });
+    jest.mocked(analyzeUserCard).mockResolvedValueOnce({ title: 'Trusts plain tools over grand plans' });
     await unreadable.instance.analyzeUser();
     await waitFor(() =>
       expect(unreadable.instance.state.analysisCard?.title).toBe('Trusts plain tools over grand plans'),
@@ -1270,9 +1395,12 @@ describe('UserPage analysis cache and routing', () => {
     const own = '0x00000000000000000000000000000000000000a7';
     const { instance } = makeAnalysisCacheInstance({ viewAddress: own, account: own });
     matchedAnalysis();
-    readSavedAnalysisCard.mockResolvedValueOnce({ status: 'none' });
-    publishSavedAnalysisCard.mockReset().mockRejectedValue(new Error('analysis_card_answers_private'));
-    analyzeUserCard.mockResolvedValueOnce({ title: 'Trusts plain tools over grand plans' });
+    jest.mocked(readCardFixture(readSavedAnalysisCard)).mockResolvedValueOnce({ status: 'none' });
+    jest
+      .mocked(publishCardFixture(publishSavedAnalysisCard))
+      .mockReset()
+      .mockRejectedValue(new Error('analysis_card_answers_private'));
+    jest.mocked(analyzeUserCard).mockResolvedValueOnce({ title: 'Trusts plain tools over grand plans' });
 
     await instance.analyzeUser();
     await waitFor(() => expect(publishSavedAnalysisCard).toHaveBeenCalledTimes(1));
@@ -1287,13 +1415,13 @@ describe('UserPage analysis cache and routing', () => {
   it('keeps the analysis when the card cannot be written, and tries the card again next time', async () => {
     const mine = '0x00000000000000000000000000000000000000a2';
     const { instance, slug, networkID, addressLower } = makeAnalysisCacheInstance({ viewAddress: mine, account: mine });
-    analyzeUserOpinions.mockResolvedValueOnce({
+    jest.mocked(opinionFixture(analyzeUserOpinions)).mockResolvedValueOnce({
       summary: 'summary',
       details: 'details',
       name: 'name',
       historicalAlignment: { figure: 'Grace Hopper (1906–1992)', reasoning: 'Reasoning.' },
     });
-    analyzeUserCard.mockRejectedValueOnce(new Error('Rate limit exceeded.'));
+    jest.mocked(analyzeUserCard).mockRejectedValueOnce(new Error('Rate limit exceeded.'));
 
     await instance.analyzeUser();
     await waitFor(() => expect(instance.state.analysisCardPending).toBe(false));
@@ -1301,11 +1429,13 @@ describe('UserPage analysis cache and routing', () => {
     expect(instance.state.aiAnalysis).toBe('summary');
     expect(instance.state.analysisError).toBe('');
     expect(instance.state.analysisCard).toBeNull();
-    expect(getSingleAnalysisCacheEntry({ slug, networkID, addressLower }).entry.result.card).toBeNull();
+    expect(
+      readCacheFixture(getSingleAnalysisCacheEntry({ slug, networkID, addressLower }), ['entry', 'result', 'card']),
+    ).toBeNull();
 
     // The cached analysis has no card yet, so opening it again asks for the card only.
-    analyzeUserOpinions.mockClear();
-    analyzeUserCard.mockResolvedValueOnce({ title: 'Trusts plain tools over grand plans' });
+    jest.mocked(opinionFixture(analyzeUserOpinions)).mockClear();
+    jest.mocked(analyzeUserCard).mockResolvedValueOnce({ title: 'Trusts plain tools over grand plans' });
     await instance.analyzeUser();
     await waitFor(() => expect(instance.state.analysisCard?.title).toBe('Trusts plain tools over grand plans'));
     expect(analyzeUserOpinions).not.toHaveBeenCalled();
@@ -1328,7 +1458,7 @@ describe('UserPage analysis cache and routing', () => {
     const cachedAt = 1710000000000;
     const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(cachedAt);
     const { instance, slug, networkID, addressLower } = makeAnalysisCacheInstance();
-    analyzeUserOpinions.mockResolvedValueOnce({
+    jest.mocked(opinionFixture(analyzeUserOpinions)).mockResolvedValueOnce({
       summary: 'seed summary',
       details: 'seed details',
       name: 'Seed Analysis',
@@ -1351,14 +1481,14 @@ describe('UserPage analysis cache and routing', () => {
         slug,
         networkID,
         addressLower,
-        fingerprint: seeded.fingerprint,
+        fingerprint: presentFixture(seeded.fingerprint),
         entry: {
-          ...seeded.entry,
+          ...spreadFixture(seeded.entry),
           result: cachedResult,
         },
       });
 
-      analyzeUserOpinions.mockClear();
+      jest.mocked(opinionFixture(analyzeUserOpinions)).mockClear();
       nowSpy.mockReturnValue(cachedAt + 2 * 60 * 60 * 1000);
 
       await instance.analyzeUser();
@@ -1384,14 +1514,18 @@ describe('UserPage analysis cache and routing', () => {
     'reuses %s analysis on header clicks after reopening, but regenerates when an answer changes',
     async (_, props, networkID) => {
       const { instance, slug, addressLower } = makeAnalysisCacheInstance(props);
-      analyzeUserOpinions.mockResolvedValueOnce({ summary: 'Original analysis' });
+      jest.mocked(opinionFixture(analyzeUserOpinions)).mockResolvedValueOnce({ summary: 'Original analysis' });
       const view = render(renderedHeader(instance));
 
       fireEvent.click(screen.getByRole('button', { name: 'Analyze' }));
       await waitFor(() => {
-        expect(getSingleAnalysisCacheEntry({ slug, networkID, addressLower }).entry?.result.summary).toBe(
-          'Original analysis',
-        );
+        expect(
+          readCacheFixture(getSingleAnalysisCacheEntry({ slug, networkID, addressLower }), [
+            'entry',
+            ['result', true],
+            'summary',
+          ]),
+        ).toBe('Original analysis');
       });
       expect(analyzeUserOpinions).toHaveBeenCalledTimes(1);
 
@@ -1403,16 +1537,18 @@ describe('UserPage analysis cache and routing', () => {
       expect(analyzeUserOpinions).toHaveBeenCalledTimes(1);
 
       reopened.state.detailedQuestionResponses.q1.answer.value = 'A changed answer';
-      analyzeUserOpinions.mockResolvedValueOnce({ summary: 'Updated analysis' });
+      jest.mocked(opinionFixture(analyzeUserOpinions)).mockResolvedValueOnce({ summary: 'Updated analysis' });
       view.rerender(renderedHeader(reopened));
       fireEvent.click(screen.getByRole('button', { name: 'Analyze' }));
       await waitFor(() => expect(reopened.state.aiAnalysis).toBe('Updated analysis'));
       expect(reopened.state.analysisServedFromCache).toBe(false);
       expect(analyzeUserOpinions).toHaveBeenCalledTimes(2);
-      expect(analyzeUserOpinions.mock.lastCall[0].questions[0].answer).toBe('A changed answer');
+      expect(
+        readCacheFixture(jest.mocked(opinionFixture(analyzeUserOpinions)).mock.lastCall, [0, 'questions', 0, 'answer']),
+      ).toBe('A changed answer');
       await waitFor(() => {
-        const cache = cacheScripts.peekCacheSync('analysisCache', slug, { clone: false });
-        expect(Object.values(cache[networkID][addressLower])).toEqual(
+        const cache = cacheScripts.peekCacheSync<Record<PropertyKey, unknown>>('analysisCache', slug, { clone: false });
+        expect(Object.values(cacheFixtureObject(readCacheFixture(cache, [networkID, addressLower])))).toEqual(
           expect.arrayContaining([
             expect.objectContaining({ result: expect.objectContaining({ summary: 'Updated analysis' }) }),
           ]),
@@ -1431,7 +1567,7 @@ describe('UserPage analysis cache and routing', () => {
     const cachedAt = 1710000000000;
     const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(cachedAt);
     const { instance, slug, networkID, addressLower } = makeAnalysisCacheInstance();
-    analyzeUserOpinions.mockResolvedValueOnce({
+    jest.mocked(opinionFixture(analyzeUserOpinions)).mockResolvedValueOnce({
       summary: 'seed summary',
       details: 'seed details',
       name: 'Seed Analysis',
@@ -1445,15 +1581,15 @@ describe('UserPage analysis cache and routing', () => {
         slug,
         networkID,
         addressLower,
-        fingerprint: seeded.fingerprint,
+        fingerprint: presentFixture(seeded.fingerprint),
         entry: {
-          ...seeded.entry,
+          ...spreadFixture(seeded.entry),
           expiresAt: cachedAt - 1,
         },
       });
 
-      analyzeUserOpinions.mockClear();
-      analyzeUserOpinions.mockResolvedValueOnce({
+      jest.mocked(opinionFixture(analyzeUserOpinions)).mockClear();
+      jest.mocked(opinionFixture(analyzeUserOpinions)).mockResolvedValueOnce({
         summary: 'new summary after expiry',
         details: 'new details after expiry',
         name: 'Fresh After Expiry',
@@ -1474,8 +1610,8 @@ describe('UserPage analysis cache and routing', () => {
       expect(instance.state.analysisServedFromCache).toBe(false);
       expect(instance.state.analysisCachedAt).toBeNull();
       const refreshed = getSingleAnalysisCacheEntry({ slug, networkID, addressLower });
-      expect(refreshed.entry.cachedAt).toBe(cachedAt);
-      expect(refreshed.entry.result.summary).toBe('new summary after expiry');
+      expect(readCacheFixture(refreshed, ['entry', 'cachedAt'])).toBe(cachedAt);
+      expect(readCacheFixture(refreshed, ['entry', 'result', 'summary'])).toBe('new summary after expiry');
     } finally {
       nowSpy.mockRestore();
     }
@@ -1495,7 +1631,7 @@ describe('UserPage analysis cache and routing', () => {
       return realPeekCache(namespace, slug, options);
     });
     const { instance } = makeAnalysisCacheInstance();
-    analyzeUserOpinions.mockResolvedValueOnce({
+    jest.mocked(opinionFixture(analyzeUserOpinions)).mockResolvedValueOnce({
       summary: 'fallback summary after cache read error',
       details: 'fallback details',
       name: 'Fallback Analysis',
@@ -1522,7 +1658,7 @@ describe('UserPage analysis cache and routing', () => {
     const refreshedAt = cachedAt + 5000;
     const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(cachedAt);
     const { instance, slug, networkID, addressLower } = makeAnalysisCacheInstance();
-    analyzeUserOpinions.mockResolvedValueOnce({
+    jest.mocked(opinionFixture(analyzeUserOpinions)).mockResolvedValueOnce({
       summary: 'seed summary',
       details: 'seed details',
       name: 'Seed Analysis',
@@ -1533,8 +1669,8 @@ describe('UserPage analysis cache and routing', () => {
       await instance.analyzeUser();
       const seeded = getSingleAnalysisCacheEntry({ slug, networkID, addressLower });
 
-      analyzeUserOpinions.mockClear();
-      analyzeUserOpinions.mockResolvedValueOnce({
+      jest.mocked(opinionFixture(analyzeUserOpinions)).mockClear();
+      jest.mocked(opinionFixture(analyzeUserOpinions)).mockResolvedValueOnce({
         summary: 'force refreshed summary',
         details: 'force refreshed details',
         name: 'Force Refreshed Analysis',
@@ -1552,8 +1688,8 @@ describe('UserPage analysis cache and routing', () => {
       expect(instance.state.analysisServedFromCache).toBe(false);
       const refreshed = getSingleAnalysisCacheEntry({ slug, networkID, addressLower });
       expect(refreshed.fingerprint).toBe(seeded.fingerprint);
-      expect(refreshed.entry.cachedAt).toBe(refreshedAt);
-      expect(refreshed.entry.result.summary).toBe('force refreshed summary');
+      expect(readCacheFixture(refreshed, ['entry', 'cachedAt'])).toBe(refreshedAt);
+      expect(readCacheFixture(refreshed, ['entry', 'result', 'summary'])).toBe('force refreshed summary');
     } finally {
       nowSpy.mockRestore();
     }
@@ -1564,8 +1700,8 @@ describe('UserPage analysis cache and routing', () => {
     const secondaryScopeSlug = 'in-scope-secondary-session';
     const staleCacheSlug = 'stale-cache-session';
 
-    globalThis.CE_SESSION_SCAN_SCOPE = 'list';
-    globalThis.CE_SESSION_SCAN_SLUGS = [inScopeSlug, secondaryScopeSlug];
+    userPageGlobals.CE_SESSION_SCAN_SCOPE = 'list';
+    userPageGlobals.CE_SESSION_SCAN_SLUGS = [inScopeSlug, secondaryScopeSlug];
     const instance = makeInstance({
       account: '0x00000000000000000000000000000000000000bb',
       activeSessionSlug: inScopeSlug,
@@ -1574,8 +1710,10 @@ describe('UserPage analysis cache and routing', () => {
     jest
       .spyOn(cacheScripts, 'listNamespaceSlugsSync')
       .mockImplementation((namespace) => (namespace === 'userCache' ? [staleCacheSlug, inScopeSlug] : []));
-    jest.spyOn(instance, '_getSessionConfigForSlugExact').mockImplementation((slug) => ({ slug }));
-    checkSponsoredAccess.mockResolvedValue({
+    jest
+      .spyOn(instance, '_getSessionConfigForSlugExact')
+      .mockImplementation((slug: Parameters<UserPage['_getSessionConfigForSlugExact']>[0]) => ({ slug }));
+    jest.mocked(checkSponsoredAccess).mockResolvedValue({
       status: 'no-gate',
       gate: null,
       resourceKey: 'ai',
@@ -1606,8 +1744,8 @@ describe('UserPage analysis cache and routing', () => {
     const outOfScopeActiveSlug = 'active-out-of-scope-session';
     const staleCacheSlug = 'stale-cache-session';
 
-    globalThis.CE_SESSION_SCAN_SCOPE = 'list';
-    globalThis.CE_SESSION_SCAN_SLUGS = [inScopeSlug];
+    userPageGlobals.CE_SESSION_SCAN_SCOPE = 'list';
+    userPageGlobals.CE_SESSION_SCAN_SLUGS = [inScopeSlug];
     const instance = makeInstance({
       account: '0x00000000000000000000000000000000000000bb',
       activeSessionSlug: outOfScopeActiveSlug,
@@ -1622,8 +1760,8 @@ describe('UserPage analysis cache and routing', () => {
   });
 
   it('uses the active primary session for single-session behavior while preserving the full list scope for deep-scan ordering', () => {
-    globalThis.CE_SESSION_SCAN_SCOPE = 'list';
-    globalThis.CE_SESSION_SCAN_SLUGS = ['', 'edge'];
+    userPageGlobals.CE_SESSION_SCAN_SCOPE = 'list';
+    userPageGlobals.CE_SESSION_SCAN_SLUGS = ['', 'edge'];
     const instance = makeInstance({
       activeSessionSlug: 'primary-session',
     });
@@ -1635,7 +1773,9 @@ describe('UserPage analysis cache and routing', () => {
   it('turns Worker missing AI key failures into an AI settings recovery action', async () => {
     const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
     const { instance } = makeAnalysisCacheInstance();
-    analyzeUserOpinions.mockRejectedValueOnce(new Error('Server misconfigured: openaiKey is missing.'));
+    jest
+      .mocked(opinionFixture(analyzeUserOpinions))
+      .mockRejectedValueOnce(new Error('Server misconfigured: openaiKey is missing.'));
 
     try {
       await instance.analyzeUser();
@@ -1652,14 +1792,18 @@ describe('UserPage analysis cache and routing', () => {
 
   describe('the first read shown while the analysis is written', () => {
     const firstRead = { headline: 'Wants decisions made close to home.', points: ['One', 'Two'] };
-    const pending = () => {
-      let resolve;
-      let reject;
-      const promise = new Promise((res, rej) => {
+    const pending = <T = Awaited<ReturnType<ReturnType<typeof opinionFixture>>>>() => {
+      let resolve: ((value: T | PromiseLike<T>) => void) | undefined;
+      let reject: ((reason?: unknown) => void) | undefined;
+      const promise = new Promise<T>((res, rej) => {
         resolve = res;
         reject = rej;
       });
-      return { promise, resolve, reject };
+      return {
+        promise,
+        resolve: presentFixture<(value: T | PromiseLike<T>) => void>(resolve),
+        reject: presentFixture<(reason?: unknown) => void>(reject),
+      };
     };
     // The steps before the request (finding the session, the fingerprint) are not all microtasks.
     const settle = async () => {
@@ -1669,8 +1813,8 @@ describe('UserPage analysis cache and routing', () => {
     it('shows it while the analysis is under way, and the analysis then takes its place', async () => {
       const { instance } = makeAnalysisCacheInstance();
       const full = pending();
-      analyzeUserOpinions.mockReturnValueOnce(full.promise);
-      analyzeUserFirstRead.mockResolvedValueOnce(firstRead);
+      jest.mocked(opinionFixture(analyzeUserOpinions)).mockReturnValueOnce(full.promise);
+      jest.mocked(analyzeUserFirstRead).mockResolvedValueOnce(firstRead);
 
       const run = instance.analyzeUser();
       await settle();
@@ -1678,7 +1822,9 @@ describe('UserPage analysis cache and routing', () => {
       expect(instance.state.analyzing).toBe(true);
       expect(instance.state.aiAnalysis).toBe('Wants decisions made close to home.');
       expect(instance.state.analysisDetails).toBe('One\nTwo');
-      expect(analyzeUserFirstRead.mock.calls[0]).toEqual(analyzeUserOpinions.mock.calls[0]);
+      expect(jest.mocked(analyzeUserFirstRead).mock.calls[0]).toEqual(
+        jest.mocked(opinionFixture(analyzeUserOpinions)).mock.calls[0],
+      );
 
       full.resolve({ name: 'The Careful Federalist', summary: 'The full summary.', details: 'The full details.' });
       await run;
@@ -1693,8 +1839,8 @@ describe('UserPage analysis cache and routing', () => {
       const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
       const { instance } = makeAnalysisCacheInstance();
       const full = pending();
-      analyzeUserOpinions.mockReturnValueOnce(full.promise);
-      analyzeUserFirstRead.mockResolvedValueOnce(firstRead);
+      jest.mocked(opinionFixture(analyzeUserOpinions)).mockReturnValueOnce(full.promise);
+      jest.mocked(analyzeUserFirstRead).mockResolvedValueOnce(firstRead);
 
       try {
         const run = instance.analyzeUser();
@@ -1714,20 +1860,22 @@ describe('UserPage analysis cache and routing', () => {
     it('drops one that arrives after the analysis, or after the analysis has failed', async () => {
       const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
       try {
-        const late = pending();
+        const late = pending<Awaited<ReturnType<typeof analyzeUserFirstRead>>>();
         const { instance } = makeAnalysisCacheInstance();
-        analyzeUserFirstRead.mockReturnValueOnce(late.promise);
-        analyzeUserOpinions.mockResolvedValueOnce({ name: 'n', summary: 'The full summary.', details: 'd' });
+        jest.mocked(analyzeUserFirstRead).mockReturnValueOnce(late.promise);
+        jest
+          .mocked(opinionFixture(analyzeUserOpinions))
+          .mockResolvedValueOnce({ name: 'n', summary: 'The full summary.', details: 'd' });
         await instance.analyzeUser();
         late.resolve(firstRead);
         await settle();
         expect(instance.state.aiAnalysis).toBe('The full summary.');
         instance.clearAnalysisTimer();
 
-        const lateAgain = pending();
+        const lateAgain = pending<Awaited<ReturnType<typeof analyzeUserFirstRead>>>();
         const { instance: other } = makeAnalysisCacheInstance();
-        analyzeUserFirstRead.mockReturnValueOnce(lateAgain.promise);
-        analyzeUserOpinions.mockRejectedValueOnce(new Error('It failed.'));
+        jest.mocked(analyzeUserFirstRead).mockReturnValueOnce(lateAgain.promise);
+        jest.mocked(opinionFixture(analyzeUserOpinions)).mockRejectedValueOnce(new Error('It failed.'));
         await other.analyzeUser();
         lateAgain.resolve(firstRead);
         await settle();
@@ -1742,13 +1890,13 @@ describe('UserPage analysis cache and routing', () => {
       const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
       try {
         const { instance } = makeAnalysisCacheInstance();
-        const fromFirstPress = pending();
-        analyzeUserFirstRead.mockReturnValueOnce(fromFirstPress.promise);
-        analyzeUserOpinions.mockRejectedValueOnce(new Error('It failed.'));
+        const fromFirstPress = pending<Awaited<ReturnType<typeof analyzeUserFirstRead>>>();
+        jest.mocked(analyzeUserFirstRead).mockReturnValueOnce(fromFirstPress.promise);
+        jest.mocked(opinionFixture(analyzeUserOpinions)).mockRejectedValueOnce(new Error('It failed.'));
         await instance.analyzeUser();
 
         const full = pending();
-        analyzeUserOpinions.mockReturnValueOnce(full.promise);
+        jest.mocked(opinionFixture(analyzeUserOpinions)).mockReturnValueOnce(full.promise);
         const again = instance.analyzeUser(true);
         await settle();
         expect(instance.state.analyzing).toBe(true);
@@ -1768,7 +1916,9 @@ describe('UserPage analysis cache and routing', () => {
 
     it('asks for none when the analysis is served from this browser', async () => {
       const { instance } = makeAnalysisCacheInstance();
-      analyzeUserOpinions.mockResolvedValueOnce({ name: 'n', summary: 'Kept.', details: 'd' });
+      jest
+        .mocked(opinionFixture(analyzeUserOpinions))
+        .mockResolvedValueOnce({ name: 'n', summary: 'Kept.', details: 'd' });
       await instance.analyzeUser();
       instance.clearAnalysisTimer();
       expect(analyzeUserFirstRead).toHaveBeenCalledTimes(1);
@@ -1783,7 +1933,7 @@ describe('UserPage analysis cache and routing', () => {
   it('keeps network fetch failures distinct from missing AI key recovery', async () => {
     const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
     const { instance } = makeAnalysisCacheInstance();
-    analyzeUserOpinions.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    jest.mocked(opinionFixture(analyzeUserOpinions)).mockRejectedValueOnce(new TypeError('Failed to fetch'));
 
     try {
       await instance.analyzeUser();
@@ -1874,7 +2024,7 @@ describe('UserPage analysis cache and routing', () => {
     });
     withAnEntry(instance);
     jest.spyOn(instance, '_getAiSessionSlugCandidates').mockReturnValue(['demo-interview']);
-    checkSponsoredAccess.mockResolvedValue({
+    jest.mocked(checkSponsoredAccess).mockResolvedValue({
       status: 'no-gate',
       gate: null,
       resourceKey: 'ai',
@@ -1938,7 +2088,7 @@ describe('UserPage analysis cache and routing', () => {
       }
     }
   });
-  const switchAnalysisProfile = (instance, patch) => {
+  const switchAnalysisProfile = (instance: UserPageFixture, patch: Partial<UserPagePropsFixture>) => {
     for (const method of [
       'loadPersistedUsername',
       'loadDataFromCache',
@@ -1946,22 +2096,26 @@ describe('UserPage analysis cache and routing', () => {
       'loadNicknameFromCache',
       'startProfileDeepScan',
       '_checkAiAvailability',
-    ]) {
-      jest.spyOn(instance, method).mockImplementation(() => {});
+    ] as const) {
+      jest.spyOn(noopProfileFixture(instance), method).mockImplementation(() => {});
     }
     const prevProps = instance.props;
     const prevState = instance.state;
     instance.props = { ...prevProps, ...patch };
     instance.componentDidUpdate(prevProps, prevState);
   };
-  const deferredAnalysis = () => {
-    let resolve;
-    let reject;
-    const promise = new Promise((yes, no) => {
+  const deferredAnalysis = <T = Awaited<ReturnType<ReturnType<typeof opinionFixture>>>>() => {
+    let resolve: ((value: T | PromiseLike<T>) => void) | undefined;
+    let reject: ((reason?: unknown) => void) | undefined;
+    const promise = new Promise<T>((yes, no) => {
       resolve = yes;
       reject = no;
     });
-    return { promise, resolve, reject };
+    return {
+      promise,
+      resolve: presentFixture<(value: T | PromiseLike<T>) => void>(resolve),
+      reject: presentFixture<(reason?: unknown) => void>(reject),
+    };
   };
 
   it.each([
@@ -1970,7 +2124,7 @@ describe('UserPage analysis cache and routing', () => {
     { network: { id: 11155420 } },
   ])('completed analysis never follows a changed profile context: %j', async (patch) => {
     const { instance } = makeAnalysisCacheInstance();
-    analyzeUserOpinions.mockResolvedValueOnce({
+    jest.mocked(opinionFixture(analyzeUserOpinions)).mockResolvedValueOnce({
       name: 'First profile',
       summary: 'first-only',
       details: 'private-to-first',
@@ -1993,7 +2147,10 @@ describe('UserPage analysis cache and routing', () => {
     const { instance } = owner;
     const first = deferredAnalysis();
     const second = deferredAnalysis();
-    analyzeUserOpinions.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    jest
+      .mocked(opinionFixture(analyzeUserOpinions))
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
     const firstRun = instance.analyzeUser();
     await waitFor(() => expect(analyzeUserOpinions).toHaveBeenCalledTimes(1));
     switchAnalysisProfile(instance, { viewAddress: '0x00000000000000000000000000000000000000dd' });
@@ -2003,7 +2160,9 @@ describe('UserPage analysis cache and routing', () => {
     const secondTimer = instance.analysisTimer;
     first.resolve({ name: 'First', summary: 'first-only', details: 'first details' });
     await firstRun;
-    expect(getSingleAnalysisCacheEntry(owner).entry?.result.details).toBe('first details');
+    expect(readCacheFixture(getSingleAnalysisCacheEntry(owner), ['entry', ['result', true], 'details'])).toBe(
+      'first details',
+    );
     expect(instance.state).toMatchObject({ analysisDetails: '', analyzing: true });
     expect(instance.analysisTimer).toBe(secondTimer);
     second.resolve({ name: 'Second', summary: 'second-only', details: 'second details' });
@@ -2015,7 +2174,10 @@ describe('UserPage analysis cache and routing', () => {
   it('a superseded request cannot replace a newer result or its cache reuse on the same profile', async () => {
     const { instance } = makeAnalysisCacheInstance();
     const first = deferredAnalysis();
-    analyzeUserOpinions.mockReturnValueOnce(first.promise).mockResolvedValueOnce({ details: 'new result' });
+    jest
+      .mocked(opinionFixture(analyzeUserOpinions))
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce({ details: 'new result' });
     const firstRun = instance.analyzeUser();
     await waitFor(() => expect(analyzeUserOpinions).toHaveBeenCalledTimes(1));
     await instance.analyzeUser(true);
@@ -2029,10 +2191,12 @@ describe('UserPage analysis cache and routing', () => {
 
   it("sends no username to the AI, and a name change doesn't count as new input", async () => {
     const { instance } = makeAnalysisCacheInstance();
-    analyzeUserOpinions.mockResolvedValueOnce({ details: 'result' });
+    jest.mocked(opinionFixture(analyzeUserOpinions)).mockResolvedValueOnce({ details: 'result' });
     await instance.analyzeUser();
-    expect(analyzeUserOpinions.mock.calls[0][0]).not.toHaveProperty('username');
-    expect(JSON.stringify(analyzeUserOpinions.mock.calls[0][0])).not.toContain('Cache Test User');
+    expect(jest.mocked(opinionFixture(analyzeUserOpinions)).mock.calls[0][0]).not.toHaveProperty('username');
+    expect(JSON.stringify(jest.mocked(opinionFixture(analyzeUserOpinions)).mock.calls[0][0])).not.toContain(
+      'Cache Test User',
+    );
     const previous = instance.state;
     instance.state = { ...previous, username: 'Renamed' };
     instance.componentDidUpdate(instance.props, previous);
@@ -2041,7 +2205,7 @@ describe('UserPage analysis cache and routing', () => {
 
   it('keeps a closed analysis dialog closed when the same profile refreshes', async () => {
     const { instance } = makeAnalysisCacheInstance();
-    analyzeUserOpinions.mockResolvedValueOnce({ details: 'old input result' });
+    jest.mocked(opinionFixture(analyzeUserOpinions)).mockResolvedValueOnce({ details: 'old input result' });
     await instance.analyzeUser();
     instance.setState({ showAnalysisModal: false });
     const previous = instance.state;
@@ -2053,7 +2217,7 @@ describe('UserPage analysis cache and routing', () => {
 
   it('keeps the analysis open when the same profile receives refreshed inputs', async () => {
     const { instance } = makeAnalysisCacheInstance();
-    analyzeUserOpinions.mockResolvedValueOnce({ details: 'old input result' });
+    jest.mocked(opinionFixture(analyzeUserOpinions)).mockResolvedValueOnce({ details: 'old input result' });
     await instance.analyzeUser();
     expect(instance.state.showAnalysisModal).toBe(true);
     const previous = instance.state;
@@ -2067,7 +2231,7 @@ describe('UserPage analysis cache and routing', () => {
   it('changed analysis inputs invalidate a pending result without applying it', async () => {
     const { instance } = makeAnalysisCacheInstance();
     const pending = deferredAnalysis();
-    analyzeUserOpinions.mockReturnValueOnce(pending.promise);
+    jest.mocked(opinionFixture(analyzeUserOpinions)).mockReturnValueOnce(pending.promise);
     const run = instance.analyzeUser();
     await waitFor(() => expect(analyzeUserOpinions).toHaveBeenCalledTimes(1));
     const previous = instance.state;
@@ -2110,7 +2274,7 @@ describe('UserPage analysis cache and routing', () => {
   it('a delayed cache lookup cannot hydrate a different profile', async () => {
     const { instance } = makeAnalysisCacheInstance();
     await instance.analyzeUser();
-    const lookup = deferredAnalysis();
+    const lookup = deferredAnalysis<void>();
     const original = instance._buildAnalysisCacheContext.bind(instance);
     jest.spyOn(instance, '_buildAnalysisCacheContext').mockImplementation(async (args) => {
       const value = await original(args);
