@@ -1,3 +1,4 @@
+import { presentFixture } from '../utilities/web3/web3.testUtils';
 describe('Worker response stream test harness', () => {
   it.each(['buffer', 'view', 'arrayBuffer', 'blob'])(
     'preserves binary %s bytes without UTF-8 conversion',
@@ -10,8 +11,8 @@ describe('Worker response stream test harness', () => {
         blob: new Blob([bytes]),
       }[kind];
       const response = new Response(body);
-      const reader = response.body.getReader();
-      expect(Array.from((await reader.read()).value)).toEqual(Array.from(bytes));
+      const reader = presentFixture(response.body).getReader();
+      expect(Array.from(presentFixture((await reader.read()).value))).toEqual(Array.from(bytes));
       expect((await reader.read()).done).toBe(true);
       reader.releaseLock();
     },
