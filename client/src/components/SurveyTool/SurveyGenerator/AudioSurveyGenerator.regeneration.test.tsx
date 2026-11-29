@@ -18,7 +18,7 @@ jest.mock(
     ({ value, updateFunction }: React.ComponentProps<typeof import('../../Shared/AudioInput/AudioInput').default>) => (
       <textarea
         aria-label="Source text"
-        value={value || ''}
+        value={value ? String(value) : ''}
         onChange={(event) => {
           if (typeof updateFunction !== 'function') throw new TypeError('Expected an audio input update callback');
           updateFunction(event.target.value);

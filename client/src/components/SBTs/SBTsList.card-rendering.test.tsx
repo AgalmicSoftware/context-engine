@@ -1,3 +1,4 @@
+import { fixtureRecord } from '../../utilities/web3/web3.testUtils';
 import { presentFixture } from './sbtFixtures.testUtils';
 import type { SbtListMockTypes } from './SBTsList.loadingStatus.testUtils';
 import { readCacheFixture } from './sbtFixtures.testUtils';
@@ -190,7 +191,7 @@ const setupGroupMocks = () => {
   mockSessionRegistryReadCache.mockImplementation(() => {
     const entries = mockSessionRegistryGetAllSessionEntries();
     if (!Array.isArray(entries) || entries.length <= 0) return null;
-    const sessions = Object.fromEntries(entries);
+    const sessions = Object.fromEntries(entries.map(([slug, config]) => [slug, fixtureRecord(config)]));
     return {
       sessions,
       groups: sessions,

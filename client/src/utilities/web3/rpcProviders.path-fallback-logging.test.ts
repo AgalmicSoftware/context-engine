@@ -1,5 +1,4 @@
-import type { RpcProviderConfigFixture } from './web3.testUtils';
-import { web3Runtime } from './web3.testUtils';
+import { optionalFixtureField, web3Runtime } from './web3.testUtils';
 import { ethers } from 'ethers';
 import { getReadProviderForGroup } from './rpcProviders.js';
 
@@ -40,6 +39,12 @@ const { __mockRpcLogger: mockRpcLogger } = jest.requireMock<{
 }>('../logging.js');
 
 const PATH_DEFAULT_OP_SEPOLIA = 'https://op-sepolia-testnet.api.pocket.network';
+const configUrl = (entry: { provider?: unknown } | null | undefined) =>
+  optionalFixtureField(optionalFixtureField(entry?.provider, 'connection'), 'url');
+const jsonRpcFixture = (provider: unknown): ethers.providers.JsonRpcProvider => {
+  if (!(provider instanceof ethers.providers.JsonRpcProvider)) throw new Error('Expected a JSON-RPC provider');
+  return provider;
+};
 
 const buildGroupCfg = () => ({
   slug: 'path-fallback-log-test',
@@ -88,7 +93,7 @@ describe('rpcProviders PATH fallback logging', () => {
     );
 
     const provider = getReadProviderForGroup(buildGroupCfg());
-    const pathProvider = provider?.providerConfigs?.[0]?.provider;
+    const pathProvider = jsonRpcFixture(provider?.providerConfigs?.[0]?.provider);
 
     await expect(pathProvider.perform('getLogs', {})).rejects.toThrow('bad response');
 
@@ -111,9 +116,7 @@ describe('rpcProviders PATH fallback logging', () => {
       contractKey: 'sbtFactory',
       skipGlobalPreferred: true,
     });
-    const urls = (provider?.providerConfigs || [])
-      .map((entry: RpcProviderConfigFixture) => entry?.provider?.connection?.url)
-      .filter(Boolean);
+    const urls = (provider?.providerConfigs || []).map(configUrl).filter(Boolean);
 
     expect(urls[0]).not.toBe(PATH_DEFAULT_OP_SEPOLIA);
     expect(urls).not.toContain(PATH_DEFAULT_OP_SEPOLIA);

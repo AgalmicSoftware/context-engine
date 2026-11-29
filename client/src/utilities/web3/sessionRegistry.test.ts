@@ -5,6 +5,7 @@ import {
   presentFixture,
   returnedFixture,
   readFixturePath,
+  optionalFixtureField,
   type WalletRequest,
   type ReceiptFixture,
   type WalletFixture,
@@ -46,11 +47,18 @@ import { arweaveClient } from '../arweave/arweaveClient.js';
 import { cryptoUtils } from '../crypto/cryptography.js';
 import { getChainById, getDefaultGasPriceGwei, getSessionRegistryAddress } from '../../variables/chains.js';
 import { upsertCachedSessionWorkerConfig } from '../session/sessionWorkerConfigCache.js';
+import type { RegistryCache, RegistryConfig, RegistryGateSnapshot } from './contractScripts.types.js';
 
 const TEST_SIGNER_ADDRESS = '0x00000000000000000000000000000000000000aa';
 const CONFIGURED_REGISTRY_CHAIN_ID = DEFAULT_CHAIN_ID;
 const CONFIGURED_REGISTRY_CHAIN_NAME =
   getChainById(CONFIGURED_REGISTRY_CHAIN_ID)?.name || `Chain ${CONFIGURED_REGISTRY_CHAIN_ID}`;
+
+const sessionsOf = (cache: Partial<RegistryCache> | null) => presentFixture(presentFixture(cache).sessions);
+const loadMetaOf = (cache: Partial<RegistryCache> | null) => presentFixture(presentFixture(cache).__loadMeta);
+const registryOf = (config: RegistryConfig | null | undefined) => presentFixture(presentFixture(config).__registry);
+const optionalFixturePath = (value: unknown, path: PropertyKey[]): unknown =>
+  path.reduce<unknown>((current, key) => optionalFixtureField(current, key), value);
 
 const installPublicRpcFeeMocks = ({
   feeData = {
@@ -424,11 +432,11 @@ describe('loadSessionRegistryCache persistence', () => {
     expect(contractMock.getSessionSlugByIndex).not.toHaveBeenCalled();
     expect(contractMock.getSessionBySlug).toHaveBeenCalledTimes(1);
     expect(contractMock.getSessionBySlug).toHaveBeenCalledWith('demo-1');
-    expect(presentFixture(cache).sessions['demo-1']).toEqual(
+    expect(sessionsOf(cache)['demo-1']).toEqual(
       expect.objectContaining({ corsWorkerUrl: 'https://demo-1-worker.example' }),
     );
-    expect(presentFixture(cache).sessions['demo-1']?.__registry?.createdAt).toBe(1);
-    expect(presentFixture(cache).sessions['cached-session']).toBeDefined();
+    expect(sessionsOf(cache)['demo-1']?.__registry?.createdAt).toBe(1);
+    expect(sessionsOf(cache)['cached-session']).toBeDefined();
   });
 });
 
@@ -496,7 +504,7 @@ describe('refreshSessionRegistryFieldsCache', () => {
   it('updates worker fields without clearing cached metadata or gates', async () => {
     jest.mocked(arweaveClient.downloadDataFromArweave).mockClear();
     const sessionIdHex = '0x00000000000000000000000000000033';
-    const txGasGate = {
+    const txGasGate: RegistryGateSnapshot = {
       lookupStatus: 'ok',
       sbtAddresses: ['0x2222222222222222222222222222222222222222'],
       chainId: CONFIGURED_REGISTRY_CHAIN_ID,
@@ -581,8 +589,8 @@ describe('refreshSessionRegistryFieldsCache', () => {
         }),
       }),
     );
-    expect(presentFixture(refreshed).__registry.gatesByResource.txGas).toEqual(txGasGate);
-    expect(presentFixture(refreshed).__registry.fields).toEqual(
+    expect(presentFixture(registryOf(refreshed).gatesByResource).txGas).toEqual(txGasGate);
+    expect(registryOf(refreshed).fields).toEqual(
       expect.objectContaining({
         corsWorkerUrl: 'https://demo-worker.example',
         sponsored_faucet: 'true',
@@ -657,7 +665,7 @@ describe('targeted registry field clear semantics', () => {
     });
     const full = () => fetchSessionFromRegistry({ chainId: CONFIGURED_REGISTRY_CHAIN_ID, slug: 'field-refresh' });
     const initial = presentFixture(await full());
-    if (!cacheMetadata) delete presentFixture(initial).__registry.metadata;
+    if (!cacheMetadata) delete registryOf(initial).metadata;
     upsertSessionRegistryCache({ config: initial });
     jest.mocked(arweaveClient.downloadDataFromArweave).mockClear();
     return {
@@ -678,10 +686,10 @@ describe('targeted registry field clear semantics', () => {
       for (const key of ['corsWorkerUrl', 'rpcUrl', 'sponsored_faucet']) f.fields[key] = '';
       const refreshed = await f.refresh();
       expect(presentFixture(refreshed).corsWorkerUrl).toBeUndefined();
-      expect(presentFixture(refreshed).rpc?.providers?.path?.rpcUrl).toBeUndefined();
-      expect(presentFixture(refreshed).sponsoredKeys?.faucet).toBeUndefined();
+      expect(optionalFixturePath(presentFixture(refreshed), ['rpc', 'providers', 'path', 'rpcUrl'])).toBeUndefined();
+      expect(optionalFixturePath(presentFixture(refreshed), ['sponsoredKeys', 'faucet'])).toBeUndefined();
       for (const key of ['corsWorkerUrl', 'rpcUrl', 'sponsored_faucet'])
-        expect(presentFixture(refreshed).__registry.fields).not.toHaveProperty(key);
+        expect(registryOf(refreshed).fields).not.toHaveProperty(key);
       expect(refreshed).toEqual(await f.full());
     },
   );
@@ -693,8 +701,10 @@ describe('targeted registry field clear semantics', () => {
       for (const key of ['corsWorkerUrl', 'rpcUrl', 'sponsored_faucet']) f.fields[key] = '';
       const refreshed = await f.refresh();
       expect(presentFixture(refreshed).corsWorkerUrl).toBe('https://metadata-worker.example');
-      expect(presentFixture(refreshed).rpc.providers.path.rpcUrl).toBe('https://metadata-rpc.example');
-      expect(presentFixture(refreshed).sponsoredKeys.faucet).toBe(false);
+      expect(readFixturePath(presentFixture(refreshed), ['rpc', 'providers', 'path', 'rpcUrl'])).toBe(
+        'https://metadata-rpc.example',
+      );
+      expect(readFixturePath(presentFixture(refreshed), ['sponsoredKeys', 'faucet'])).toBe(false);
       expect(arweaveClient.downloadDataFromArweave).toHaveBeenCalledTimes(cacheMetadata ? 0 : 1);
       expect(refreshed).toEqual(await f.full());
     },
@@ -708,15 +718,17 @@ describe('targeted registry field clear semantics', () => {
     f.failures.add('sponsored_faucet');
     const refreshed = await f.refresh(['corsWorkerUrl', 'sponsored_faucet']);
     expect(presentFixture(refreshed).corsWorkerUrl).toBeUndefined();
-    expect(presentFixture(refreshed).rpc.providers.path.rpcUrl).toBe('https://field-rpc.example');
-    expect(presentFixture(refreshed).sponsoredKeys.faucet).toBe(true);
-    expect(presentFixture(refreshed).__registry.fields).toEqual({
+    expect(readFixturePath(presentFixture(refreshed), ['rpc', 'providers', 'path', 'rpcUrl'])).toBe(
+      'https://field-rpc.example',
+    );
+    expect(readFixturePath(presentFixture(refreshed), ['sponsoredKeys', 'faucet'])).toBe(true);
+    expect(registryOf(refreshed).fields).toEqual({
       rpcUrl: 'https://field-rpc.example',
       sponsored_faucet: 'true',
       sponsored_ai: 'false',
     });
     expect(presentFixture(refreshed).sessionName).toBe(f.initial.sessionName);
-    expect(presentFixture(refreshed).__registry.gatesByResource).toEqual(f.initial.__registry.gatesByResource);
+    expect(registryOf(refreshed).gatesByResource).toEqual(registryOf(f.initial).gatesByResource);
   });
 
   it('keeps missing batch results distinct from successful empty field reads', async () => {
@@ -724,8 +736,10 @@ describe('targeted registry field clear semantics', () => {
     presentFixture(f.contract.getSessionFields).mockResolvedValue(['']);
     const refreshed = await f.refresh(['corsWorkerUrl', 'rpcUrl']);
     expect(presentFixture(refreshed).corsWorkerUrl).toBeUndefined();
-    expect(presentFixture(refreshed).rpc.providers.path.rpcUrl).toBe('https://field-rpc.example');
-    expect(presentFixture(refreshed).__registry.fields.rpcUrl).toBe('https://field-rpc.example');
+    expect(readFixturePath(presentFixture(refreshed), ['rpc', 'providers', 'path', 'rpcUrl'])).toBe(
+      'https://field-rpc.example',
+    );
+    expect(presentFixture(registryOf(refreshed).fields).rpcUrl).toBe('https://field-rpc.example');
   });
 });
 
@@ -770,7 +784,7 @@ describe('targeted registry refresh when the metadata cannot load', () => {
     const full = () => fetchSessionFromRegistry({ chainId: CONFIGURED_REGISTRY_CHAIN_ID, slug: 'outage' });
     const initial = presentFixture(await full());
     // An entry saved before cached entries kept their metadata document.
-    if (!keepDocument) delete presentFixture(initial).__registry.metadata;
+    if (!keepDocument) delete registryOf(initial).metadata;
     upsertSessionRegistryCache({ config: initial });
     fields.rpcUrl = 'https://new-rpc.example';
     jest.mocked(arweaveClient.downloadDataFromArweave).mockReset();
@@ -824,7 +838,7 @@ describe('targeted registry refresh when the metadata cannot load', () => {
     change(f);
     const refreshed = await f.refresh();
     expectLastUsableCopy(refreshed);
-    expectLastUsableCopy(sessionRegistryStore.readCache().sessions.outage);
+    expectLastUsableCopy(sessionsOf(sessionRegistryStore.readCache()).outage);
   });
 
   it('rebuilds from the cached entry, not its Worker config overlay, then reloads the document', async () => {
@@ -837,7 +851,7 @@ describe('targeted registry refresh when the metadata cannot load', () => {
       'https://worker-kv-cache.example',
     );
     await f.refresh();
-    expectLastUsableCopy(sessionRegistryStore.readCache().sessions.outage);
+    expectLastUsableCopy(sessionsOf(sessionRegistryStore.readCache()).outage);
     jest.mocked(arweaveClient.downloadDataFromArweave).mockReset();
     jest.mocked(arweaveClient.downloadDataFromArweave).mockResolvedValue(JSON.stringify(metadata));
     const recovered = await f.refresh();
@@ -851,7 +865,7 @@ describe('targeted registry refresh when the metadata cannot load', () => {
 
   it.each([
     ['a single-session read', (f: Awaited<ReturnType<typeof fixture>>) => f.full()],
-    ['a registry listing', async () => presentFixture(await listOutage()).sessions.outage],
+    ['a registry listing', async () => sessionsOf(await listOutage()).outage],
   ])('keeps the last usable copy through repeated failures of %s', async (_label, load) => {
     const f = await fixture({ keepDocument: true });
     const first = await load(f);
@@ -863,9 +877,9 @@ describe('targeted registry refresh when the metadata cannot load', () => {
   it('reports an unreadable document on its row, not as a listing error', async () => {
     await fixture({ keepDocument: true });
     const listing = await listOutage();
-    expect(presentFixture(listing).__loadMeta.hadLoadErrors).toBe(false);
-    expect(sessionRegistryStore.readCache().__hadLoadErrors).toBe(false);
-    expectLastUsableCopy(presentFixture(listing).sessions.outage);
+    expect(loadMetaOf(listing).hadLoadErrors).toBe(false);
+    expect(presentFixture(sessionRegistryStore.readCache()).__hadLoadErrors).toBe(false);
+    expectLastUsableCopy(sessionsOf(listing).outage);
   });
 });
 
@@ -2020,16 +2034,16 @@ describe('sessionRegistry contract defaults', () => {
       metadataLoadState: 'loaded',
     });
 
-    expect(config.contracts.sessionRegistry).toEqual({
+    expect(presentFixture(config.contracts).sessionRegistry).toEqual({
       address: getSessionRegistryAddress(CONFIGURED_REGISTRY_CHAIN_ID),
       chainId: CONFIGURED_REGISTRY_CHAIN_ID,
     });
-    expect(config.contracts.xp).toBeUndefined();
-    expect(config.__registry.metadataLoadState).toBe('loaded');
-    expect(config.__registry.metadataDefaultedContractKeys).toEqual(
+    expect(optionalFixtureField(presentFixture(config.contracts), 'xp')).toBeUndefined();
+    expect(registryOf(config).metadataLoadState).toBe('loaded');
+    expect(registryOf(config).metadataDefaultedContractKeys).toEqual(
       expect.arrayContaining(['sessionRegistry', 'sbtFactory']),
     );
-    expect(config.__registry.metadataDefaultedContractKeys).not.toContain('surveys');
+    expect(registryOf(config).metadataDefaultedContractKeys).not.toContain('surveys');
   });
 
   it('derives sponsored gates without reintroducing the legacy sponsoredSbtAddress root field', () => {
@@ -2081,7 +2095,7 @@ describe('sessionRegistry contract defaults', () => {
         }),
       }),
     );
-    expect(config.sponsored.gates['registry-default']).toEqual(
+    expect(readFixturePath(config, ['sponsored', 'gates', 'registry-default'])).toEqual(
       expect.objectContaining({
         sbtAddress: '0x00000000000000000000000000000000000000f1',
         sbtAddresses: ['0x00000000000000000000000000000000000000f1'],
@@ -2120,8 +2134,8 @@ describe('sessionRegistry contract defaults', () => {
     });
 
     expect(readFixturePath(config, ['rpc', 'providers', 'path', 'rpcUrl'])).toBe('https://browser-safe-rpc.example');
-    expect(config.sponsoredKeys.rpc).toBe(true);
-    expect(config.__registry.gatesByResource.rpc.lookupStatus).toBe('ok');
+    expect(readFixturePath(config, ['sponsoredKeys', 'rpc'])).toBe(true);
+    expect(presentFixture(presentFixture(registryOf(config).gatesByResource).rpc).lookupStatus).toBe('ok');
   });
 
   it('marks synthesized contract defaults when registry metadata could not be loaded', () => {
@@ -2143,8 +2157,8 @@ describe('sessionRegistry contract defaults', () => {
       metadataLoadState: 'unavailable',
     });
 
-    expect(config.__registry.metadataLoadState).toBe('unavailable');
-    expect(config.__registry.metadataDefaultedContractKeys).toEqual(
+    expect(registryOf(config).metadataLoadState).toBe('unavailable');
+    expect(registryOf(config).metadataDefaultedContractKeys).toEqual(
       expect.arrayContaining(['surveys', 'sbtFactory', 'sessionRegistry']),
     );
   });
@@ -2329,7 +2343,7 @@ describe('registry listing pages', () => {
     expect(contract.getSessionSlugByIndex.mock.calls.map(([index]) => index)).toEqual(
       Array.from({ length: 100 }, (_, i) => 300 - i),
     );
-    expect(presentFixture(first).__loadMeta.hasOlder).toBe(true);
+    expect(loadMetaOf(first).hasOlder).toBe(true);
     contract.getSessionSlugByIndex.mockClear();
     await load({ pageSize: 10000 });
     expect(contract.getSessionSlugByIndex).toHaveBeenCalledTimes(250);
@@ -2341,15 +2355,15 @@ describe('registry listing pages', () => {
     contract.getSessionSlugByIndex.mockClear();
     contract.getSessionBySlug.mockRejectedValueOnce(new Error('temporary RPC failure'));
     const failed = await load({ pageSize: 2, loadOlder: true });
-    expect(presentFixture(failed).__loadMeta.hadLoadErrors).toBe(true);
-    expect(presentFixture(failed).sessions['fixture-4']).toBeDefined();
+    expect(loadMetaOf(failed).hadLoadErrors).toBe(true);
+    expect(sessionsOf(failed)['fixture-4']).toBeDefined();
     expect(contract.getSessionSlugByIndex.mock.calls.map(([index]) => index)).toEqual([2, 1]);
     contract.getSessionSlugByIndex.mockClear();
     await load({ pageSize: 2, loadOlder: true });
     expect(contract.getSessionSlugByIndex.mock.calls.map(([index]) => index)).toEqual([2, 1]);
     const complete = await load({ pageSize: 2, loadOlder: true });
-    expect(Object.keys(presentFixture(complete).sessions)).toHaveLength(5);
-    expect(presentFixture(complete).__loadMeta.hasOlder).toBe(false);
+    expect(Object.keys(sessionsOf(complete))).toHaveLength(5);
+    expect(loadMetaOf(complete).hasOlder).toBe(false);
     contract.getSessionSlugByIndex.mockClear();
     await load({ pageSize: 2, loadOlder: true });
     expect(contract.getSessionSlugByIndex).not.toHaveBeenCalled();
@@ -2369,8 +2383,8 @@ describe('registry listing pages', () => {
     ]);
     await load({ pageSize: 2 });
     const older = await load({ pageSize: 2, loadOlder: true });
-    expect(presentFixture(older).__loadMeta.hadLoadErrors).toBe(false);
-    expect(presentFixture(older).sessions['fixture-2'].__registry.metadataLoadState).toBe('unavailable');
+    expect(loadMetaOf(older).hadLoadErrors).toBe(false);
+    expect(registryOf(sessionsOf(older)['fixture-2']).metadataLoadState).toBe('unavailable');
     contract.getSessionSlugByIndex.mockClear();
     await load({ pageSize: 2, loadOlder: true });
     expect(contract.getSessionSlugByIndex.mock.calls.map(([index]) => index)).toEqual([0]);

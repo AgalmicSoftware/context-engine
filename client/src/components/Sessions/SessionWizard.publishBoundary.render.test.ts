@@ -747,7 +747,8 @@ describe('SessionWizard publish boundary rendering', () => {
   it('passes manual metadata through the register boundary with pinned register args', async () => {
     const manualMetadataUri = `ar://${'b'.repeat(43)}`;
     mockRegisterSessionOnChain.mockImplementation(async (args) => {
-      presentFixture(args).onTxHash({ action: 'createSession', hash: '0xregister-start' });
+      const registerStart = { action: 'createSession', hash: '0xregister-start' };
+      presentFixture(presentFixture(args).onTxHash)(registerStart, [registerStart]);
       return { txs: [{ action: 'createSession', hash: '0xregister-final' }] };
     });
 

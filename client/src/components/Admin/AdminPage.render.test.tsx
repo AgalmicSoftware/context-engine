@@ -24,6 +24,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import { SESSION_MODE_PRESET_IDS, cloneSessionModePreset } from '../../utilities/session/sessionModeProfile';
 import styles from './AdminPage.module.scss';
+import type { RegistryCache } from '../../utilities/web3/contractScripts.types';
 
 const ADMIN_ADDRESS = '0x00000000000000000000000000000000000000aa';
 const SESSION_REGISTRY_CACHE_UPDATED_EVENT = 'ce:session-registry-cache-updated';
@@ -35,6 +36,11 @@ const AGENT_SESSION_WRAPPED_CAPABILITY = {
   revision: 'wrapped-edge-revision',
   verifiedAt: '2026-07-20T18:00:00.000Z',
 };
+
+type RegistryCacheFixture = Omit<Partial<RegistryCache>, '__loadMeta'> & {
+  __loadMeta?: Partial<NonNullable<RegistryCache['__loadMeta']>>;
+};
+type LoadSessionRegistryCache = (typeof import('../../utilities/web3/sessionRegistry'))['loadSessionRegistryCache'];
 
 const buildSessionConfig = (overrides: AdminConfigOverrides = {}): AdminConfigFixture => ({
   slug: 'edge',
@@ -52,7 +58,9 @@ const buildSessionConfig = (overrides: AdminConfigOverrides = {}): AdminConfigFi
 });
 
 const mockResolveCorsProxyUrl: jest.MockedFunction<AdminMockTypes['mockResolveCorsProxyUrl']> = jest.fn();
-const mockLoadSessionRegistryCache: jest.MockedFunction<AdminMockTypes['mockLoadSessionRegistryCache']> = jest.fn();
+const mockLoadSessionRegistryCache: jest.MockedFunction<
+  (...args: Parameters<LoadSessionRegistryCache>) => Promise<RegistryCacheFixture | null | undefined>
+> = jest.fn();
 const mockGetAllSessionEntries: jest.MockedFunction<AdminMockTypes['mockGetAllSessionEntries']> = jest.fn();
 const mockBuildSignedAdminActionAuth: jest.MockedFunction<AdminMockTypes['mockBuildSignedAdminActionAuth']> = jest.fn();
 const mockFetchWorkerWithAuth: jest.MockedFunction<AdminMockTypes['mockFetchWorkerWithAuth']> = jest.fn();
@@ -1043,7 +1051,7 @@ describe('AdminPage rendered interactions', () => {
     });
     mockFetchSessionFromRegistry.mockResolvedValue(requestedConfig);
     mockUpsertSessionRegistryCache.mockImplementation((adminFixtureOptions) => {
-      const { config } = presentFixture(adminFixtureOptions);
+      const config = presentFixture(presentFixture(adminFixtureOptions).config);
       sessionEntries = [[fixtureString(config.slug), config]];
     });
 

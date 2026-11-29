@@ -138,6 +138,12 @@ class MockAudioContext {
   }
 }
 
+// The hook builds its context from window.AudioContext, which these tests replace with MockAudioContext.
+const mockAudioContext = (value: unknown): MockAudioContext => {
+  if (value instanceof MockAudioContext) return value;
+  throw new Error('Expected the hook to hold a MockAudioContext');
+};
+
 describe('useWhisper', () => {
   let container: HTMLDivElement | null;
   let root: Root | null;
@@ -276,10 +282,11 @@ describe('useWhisper', () => {
       await currentHook().startRecording();
     });
 
-    if (!currentHook().audioContextRef.current) {
-      currentHook().audioContextRef.current = new MockAudioContext();
+    const contextRef: { current: unknown } = currentHook().audioContextRef;
+    if (!contextRef.current) {
+      contextRef.current = new MockAudioContext();
     }
-    currentHook().audioContextRef.current.state = 'closed';
+    mockAudioContext(contextRef.current).state = 'closed';
     setNow(2000);
 
     await act(async () => {
@@ -335,8 +342,9 @@ describe('useWhisper', () => {
     await act(async () => {
       await currentHook().startRecording();
     });
-    if (!currentHook().audioContextRef.current) currentHook().audioContextRef.current = new MockAudioContext();
-    currentHook().audioContextRef.current.state = 'closed';
+    const contextRef: { current: unknown } = currentHook().audioContextRef;
+    if (!contextRef.current) contextRef.current = new MockAudioContext();
+    mockAudioContext(contextRef.current).state = 'closed';
     setNow(2000);
     await act(async () => {
       await currentHook().stopRecording();
@@ -413,7 +421,7 @@ describe('useWhisper', () => {
         await act(async () => {
           await currentHook().startRecording();
         });
-        currentHook().audioContextRef.current.state = 'closed';
+        mockAudioContext(currentHook().audioContextRef.current).state = 'closed';
         setNow(2000);
         await act(async () => {
           await currentHook().stopRecording();
@@ -512,10 +520,11 @@ describe('useWhisper', () => {
       await currentHook().startRecording();
     });
 
-    if (!currentHook().audioContextRef.current) {
-      currentHook().audioContextRef.current = new MockAudioContext();
+    const contextRef: { current: unknown } = currentHook().audioContextRef;
+    if (!contextRef.current) {
+      contextRef.current = new MockAudioContext();
     }
-    currentHook().audioContextRef.current.state = 'closed';
+    mockAudioContext(contextRef.current).state = 'closed';
     setNow(2000);
 
     await act(async () => {
@@ -559,10 +568,11 @@ describe('useWhisper', () => {
       await currentHook().startRecording();
     });
 
-    if (!currentHook().audioContextRef.current) {
-      currentHook().audioContextRef.current = new MockAudioContext();
+    const contextRef: { current: unknown } = currentHook().audioContextRef;
+    if (!contextRef.current) {
+      contextRef.current = new MockAudioContext();
     }
-    currentHook().audioContextRef.current.state = 'closed';
+    mockAudioContext(contextRef.current).state = 'closed';
     setNow(2000);
 
     await act(async () => {
@@ -617,10 +627,11 @@ describe('useWhisper', () => {
         await currentHook().startRecording();
       });
 
-      if (!currentHook().audioContextRef.current) {
-        currentHook().audioContextRef.current = new MockAudioContext();
+      const contextRef: { current: unknown } = currentHook().audioContextRef;
+      if (!contextRef.current) {
+        contextRef.current = new MockAudioContext();
       }
-      currentHook().audioContextRef.current.state = 'closed';
+      mockAudioContext(contextRef.current).state = 'closed';
       setNow(2000);
 
       await act(async () => {
@@ -728,7 +739,7 @@ describe('useWhisper', () => {
     await act(async () => {
       await currentHook().startRecording();
     });
-    currentHook().audioContextRef.current.state = 'closed';
+    mockAudioContext(currentHook().audioContextRef.current).state = 'closed';
     setNow(2000);
     await act(async () => {
       await currentHook().stopRecording();
@@ -758,7 +769,7 @@ describe('useWhisper', () => {
     expect(fetchWorkerWithAuth).not.toHaveBeenCalled();
     expect(onComplete).not.toHaveBeenCalled();
     expect(currentHook().status).toBe(RECORDING_STATUS.RECORDING);
-    currentHook().audioContextRef.current.state = 'closed';
+    mockAudioContext(currentHook().audioContextRef.current).state = 'closed';
     setNow(3000);
     await act(async () => {
       await currentHook().stopRecording();
@@ -796,7 +807,7 @@ describe('useWhisper', () => {
     await act(async () => {
       await currentHook().startRecording();
     });
-    currentHook().audioContextRef.current.state = 'closed';
+    mockAudioContext(currentHook().audioContextRef.current).state = 'closed';
     setNow(2000);
     await act(async () => {
       await currentHook().stopRecording();
@@ -831,7 +842,7 @@ describe('useWhisper', () => {
     await act(async () => {
       await currentHook().startRecording();
     });
-    currentHook().audioContextRef.current.state = 'closed';
+    mockAudioContext(currentHook().audioContextRef.current).state = 'closed';
     setNow(2000);
     await act(async () => {
       await currentHook().stopRecording();
@@ -869,7 +880,7 @@ describe('useWhisper', () => {
     await act(async () => {
       await currentHook().startRecording();
     });
-    currentHook().audioContextRef.current.state = 'closed';
+    mockAudioContext(currentHook().audioContextRef.current).state = 'closed';
     setNow(2000);
     await act(async () => {
       await currentHook().stopRecording();

@@ -1,3 +1,4 @@
+import { fixtureRecord } from '../../utilities/web3/web3.testUtils';
 import React, { act } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import SBTsList from './SBTsList';
@@ -174,7 +175,7 @@ const setupGroupMocks = () => {
   mockSessionRegistryReadCache.mockImplementation(() => {
     const entries = mockSessionRegistryGetAllSessionEntries();
     if (!Array.isArray(entries) || entries.length <= 0) return null;
-    const sessions = Object.fromEntries(entries);
+    const sessions = Object.fromEntries(entries.map(([slug, config]) => [slug, fixtureRecord(config)]));
     return {
       sessions,
       groups: sessions,

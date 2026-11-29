@@ -98,7 +98,7 @@ jest.mock('../../Shared/AudioInput/AudioInput', () => (props: AudioInputProps) =
       data-testid="audio-input"
       data-enable-downloads={String(!!props.enableDownloads)}
       placeholder={props.placeholder}
-      value={props.value || ''}
+      value={props.value ? String(props.value) : ''}
       onChange={(event) => props.updateFunction?.(event.target.value)}
     />
   );

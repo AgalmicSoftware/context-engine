@@ -15,6 +15,7 @@ import {
   resolveSessionWizardSelectorSourceConfig,
   TEST_ADMIN_ADDRESS,
 } from './SessionWizard.workerPanel.testUtils';
+import { optionalFixtureField } from '../../utilities/web3/web3.testUtils';
 
 describe('SessionWizard pending SBT utilities', () => {
   beforeEach(resetSessionWizardWorkerPanelTestState);
@@ -277,6 +278,6 @@ describe('SessionWizard pending SBT utilities', () => {
         }),
       }),
     );
-    expect(selectorConfig?.blockLimits?.start).not.toBe(latestBlock);
+    expect(optionalFixtureField(optionalFixtureField(selectorConfig, 'blockLimits'), 'start')).not.toBe(latestBlock);
   });
 });

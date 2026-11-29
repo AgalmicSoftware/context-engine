@@ -1,5 +1,5 @@
-import type { RpcProviderConfigFixture } from './web3.testUtils';
-import { partialStore } from './web3.testUtils';
+import { ethers } from 'ethers';
+import { optionalFixtureField, partialStore, presentFixture } from './web3.testUtils';
 import { web3Runtime } from './web3.testUtils';
 import store from '../../store.js';
 import contractScripts from './chainGateway.js';
@@ -20,6 +20,13 @@ const RESTRICTED_SBT = '0x0000000000000000000000000000000000000A11';
 const OTHER_RESTRICTED_SBT = '0x0000000000000000000000000000000000000A12';
 const CUSTOM_PATH_RPC_URL = 'https://custom-path.example/rpc';
 const BASE_SEPOLIA_NETWORK = { chainId: 84532, name: 'base-sepolia' };
+type ProviderConfigEntry = { provider?: unknown } | null | undefined;
+const configUrl = (entry: ProviderConfigEntry) =>
+  optionalFixtureField(optionalFixtureField(entry?.provider, 'connection'), 'url');
+const jsonRpcFixture = (provider: unknown): ethers.providers.JsonRpcProvider => {
+  if (!(provider instanceof ethers.providers.JsonRpcProvider)) throw new Error('Expected a JSON-RPC provider');
+  return provider;
+};
 
 const buildGroupCfg = (
   overrides: Record<string, unknown> & {
@@ -187,26 +194,29 @@ describe('rpcProviders session-sponsored reads', () => {
     });
 
     const provider = getReadProviderForGroup(cfg);
-    const rootConfig = provider.providerConfigs.find(
-      (entry: RpcProviderConfigFixture) => entry?.provider?.connection?.url === FAILING_ROOT_RPC_URL,
+    const providerConfigs = presentFixture(provider.providerConfigs);
+    const rootConfig = presentFixture(
+      providerConfigs.find((entry: ProviderConfigEntry) => configUrl(entry) === FAILING_ROOT_RPC_URL),
     );
-    const pathConfig = provider.providerConfigs.find(
-      (entry: RpcProviderConfigFixture) => entry?.provider?.connection?.url === PATH_DEFAULT_BASE_SEPOLIA,
+    const pathConfig = presentFixture(
+      providerConfigs.find((entry: ProviderConfigEntry) => configUrl(entry) === PATH_DEFAULT_BASE_SEPOLIA),
     );
+    const rootProvider = jsonRpcFixture(rootConfig.provider);
+    const pathProvider = jsonRpcFixture(pathConfig.provider);
     pinMockProviderNetwork(provider);
-    pinMockProviderNetwork(rootConfig.provider);
-    pinMockProviderNetwork(pathConfig.provider);
+    pinMockProviderNetwork(rootProvider);
+    pinMockProviderNetwork(pathProvider);
 
     const sponsoredError = new Error(
       'missing revert data in call exception; Transaction reverted without a reason string',
     );
     Object.assign(sponsoredError, { code: 'CALL_EXCEPTION' });
-    rootConfig.provider.send = jest.fn(async (method) => {
+    rootProvider.send = jest.fn(async (method) => {
       if (method === 'eth_chainId') return '0x14a34';
       if (method === 'net_version') return '84532';
       throw sponsoredError;
     });
-    pathConfig.provider.send = jest.fn(async (method) => {
+    pathProvider.send = jest.fn(async (method) => {
       if (method === 'eth_chainId') return '0x14a34';
       if (method === 'net_version') return '84532';
       if (method === 'eth_blockNumber') return '0x64';
@@ -214,8 +224,8 @@ describe('rpcProviders session-sponsored reads', () => {
     });
 
     await expect(provider.getBlockNumber()).resolves.toBe(100);
-    expect(rootConfig.provider.send).toHaveBeenCalledWith('eth_blockNumber', []);
-    expect(pathConfig.provider.send).toHaveBeenCalledWith('eth_blockNumber', []);
+    expect(rootProvider.send).toHaveBeenCalledWith('eth_blockNumber', []);
+    expect(pathProvider.send).toHaveBeenCalledWith('eth_blockNumber', []);
   });
 
   it('keeps a truly custom PATH override ahead of sponsored session root RPC', () => {
@@ -308,7 +318,7 @@ describe('rpcProviders session-sponsored reads', () => {
 
     const pref = resolveGroupPathRpcPreference(cfg, 84532);
     const provider = getReadProviderForGroup(cfg);
-    const diagnostics = getReadProviderDiagnostics(84532, pref || {});
+    const diagnostics = getReadProviderDiagnostics(84532, presentFixture(pref));
 
     expect(provider?.__CE_RPC_META).toEqual(
       expect.objectContaining({

@@ -34,6 +34,12 @@ class TestAudioContext {
   });
 }
 
+// The hook builds its context from window.AudioContext, which these tests replace with TestAudioContext.
+const testAudioContext = (value: unknown): TestAudioContext => {
+  if (value instanceof TestAudioContext) return value;
+  throw new Error('Expected the hook to hold a TestAudioContext');
+};
+
 describe('useWhisper startup ownership', () => {
   let root: Root | null;
   let container: HTMLDivElement;
@@ -203,7 +209,8 @@ describe('useWhisper startup ownership', () => {
     oldContext.state = 'suspended';
     oldContext.resume.mockImplementation(() => resume.promise);
     oldContext.close.mockImplementation(() => close.promise);
-    hook.audioContextRef.current = oldContext;
+    const contextRef: { current: unknown } = hook.audioContextRef;
+    contextRef.current = oldContext;
     const oldStream = microphone();
     const newStream = microphone();
     mockGetUserMedia().mockResolvedValueOnce(oldStream).mockResolvedValueOnce(newStream);
@@ -288,7 +295,7 @@ describe('useWhisper startup ownership', () => {
     });
     const resuming = deferred();
     recorderResume.mockReturnValue(resuming.promise);
-    const audioContext = hook.audioContextRef.current;
+    const audioContext = testAudioContext(hook.audioContextRef.current);
     audioContext.state = 'suspended';
     let resume: ReturnType<WhisperHook['resumeRecording']> | undefined;
     act(() => {
@@ -316,7 +323,7 @@ describe('useWhisper startup ownership', () => {
       await settle();
     });
     now.mockReturnValue(2000);
-    hook.audioContextRef.current.state = 'closed';
+    testAudioContext(hook.audioContextRef.current).state = 'closed';
     await act(async () => {
       await hook.stopRecording();
     });
@@ -343,14 +350,14 @@ describe('useWhisper startup ownership', () => {
     act(() => {
       resume = hook.resumeRecording();
     });
-    hook.audioContextRef.current.state = 'closed';
+    testAudioContext(hook.audioContextRef.current).state = 'closed';
     await act(async () => {
       await hook.stopRecording();
     });
     await act(async () => {
       await hook.startRecording();
     });
-    const newContext = hook.audioContextRef.current;
+    const newContext = testAudioContext(hook.audioContextRef.current);
     newContext.state = 'suspended';
     await act(async () => {
       resuming.resolve();
@@ -367,7 +374,7 @@ describe('useWhisper startup ownership', () => {
       await hook.startRecording();
     });
     now.mockReturnValue(2000);
-    hook.audioContextRef.current.state = 'closed';
+    testAudioContext(hook.audioContextRef.current).state = 'closed';
     let stopped: (() => unknown) | undefined;
     recorderStop.mockImplementation((callback) => {
       stopped = callback;
@@ -394,8 +401,8 @@ describe('useWhisper startup ownership', () => {
     });
     now.mockReturnValue(2000);
     const closing = deferred();
-    hook.audioContextRef.current.state = 'suspended';
-    hook.audioContextRef.current.close.mockReturnValue(closing.promise);
+    testAudioContext(hook.audioContextRef.current).state = 'suspended';
+    testAudioContext(hook.audioContextRef.current).close.mockReturnValue(closing.promise);
     let stopping: ReturnType<WhisperHook['stopRecording']> | undefined;
     act(() => {
       stopping = hook.stopRecording();
@@ -455,8 +462,8 @@ describe('useWhisper startup ownership', () => {
       resume = hook.resumeRecording();
     });
     const closing = deferred();
-    hook.audioContextRef.current.state = 'suspended';
-    hook.audioContextRef.current.close.mockReturnValue(closing.promise);
+    testAudioContext(hook.audioContextRef.current).state = 'suspended';
+    testAudioContext(hook.audioContextRef.current).close.mockReturnValue(closing.promise);
     let stopping: ReturnType<WhisperHook['stopRecording']> | undefined;
     act(() => {
       stopping = hook.stopRecording();
