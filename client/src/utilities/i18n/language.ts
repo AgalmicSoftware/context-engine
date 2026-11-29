@@ -1,4 +1,23 @@
+import csCatalogueUrl from '../../locales/cs.json?url';
+import deCatalogueUrl from '../../locales/de.json?url';
 import esCatalogueUrl from '../../locales/es.json?url';
+import frCatalogueUrl from '../../locales/fr.json?url';
+import hiCatalogueUrl from '../../locales/hi.json?url';
+import idCatalogueUrl from '../../locales/id.json?url';
+import itCatalogueUrl from '../../locales/it.json?url';
+import jaCatalogueUrl from '../../locales/ja.json?url';
+import koCatalogueUrl from '../../locales/ko.json?url';
+import nlCatalogueUrl from '../../locales/nl.json?url';
+import plCatalogueUrl from '../../locales/pl.json?url';
+import ptBrCatalogueUrl from '../../locales/pt-BR.json?url';
+import ruCatalogueUrl from '../../locales/ru.json?url';
+import svCatalogueUrl from '../../locales/sv.json?url';
+import thCatalogueUrl from '../../locales/th.json?url';
+import trCatalogueUrl from '../../locales/tr.json?url';
+import ukCatalogueUrl from '../../locales/uk.json?url';
+import viCatalogueUrl from '../../locales/vi.json?url';
+import zhHansCatalogueUrl from '../../locales/zh-Hans.json?url';
+import zhHantCatalogueUrl from '../../locales/zh-Hant.json?url';
 import { activateCatalogue, SOURCE_LANGUAGE, type Catalogue } from './translate';
 
 // Which language the interface is shown in. It is settled once, before the app's modules run, and a change
@@ -11,7 +30,26 @@ export const CATALOGUE_TIMEOUT_MS = 8000;
 // One file per language, fetched only when that language is chosen: it is data beside the app, not part of its
 // code. English is the text in the source.
 const CATALOGUE_URLS: Record<string, string> = {
+  cs: csCatalogueUrl,
+  de: deCatalogueUrl,
   es: esCatalogueUrl,
+  fr: frCatalogueUrl,
+  hi: hiCatalogueUrl,
+  id: idCatalogueUrl,
+  it: itCatalogueUrl,
+  ja: jaCatalogueUrl,
+  ko: koCatalogueUrl,
+  nl: nlCatalogueUrl,
+  pl: plCatalogueUrl,
+  'pt-BR': ptBrCatalogueUrl,
+  ru: ruCatalogueUrl,
+  sv: svCatalogueUrl,
+  th: thCatalogueUrl,
+  tr: trCatalogueUrl,
+  uk: ukCatalogueUrl,
+  vi: viCatalogueUrl,
+  'zh-Hans': zhHansCatalogueUrl,
+  'zh-Hant': zhHantCatalogueUrl,
 };
 
 // Languages that cover every page and that a speaker has reviewed. Only these appear in the language switcher,
