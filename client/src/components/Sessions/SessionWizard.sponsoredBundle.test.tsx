@@ -1,16 +1,35 @@
+import { contractViewerFixture } from './wizardRenderFixtures.testUtils';
+import { browserCryptoFixture, type MockWizardProps } from './wizardRenderFixtures.testUtils';
+import {
+  fetchRuntime,
+  presentFixture,
+  fixtureString,
+  fixtureRecord,
+  partialEthers,
+  type FetchFixture,
+  type WalletRequest,
+} from '../../utilities/web3/web3.testUtils';
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import { buildContractViewerContracts } from '../DocsPage/contractViewerUtils.js';
 
-const mockDownloadDataFromArweave = jest.fn();
-const mockDecryptWithPassword = jest.fn();
-const mockUploadDataToArweave = jest.fn();
-const mockRegisterSessionOnChain = jest.fn();
-const mockSessionExists = jest.fn(async () => false);
+const mockDownloadDataFromArweave: jest.MockedFunction<
+  (typeof import('../../utilities/arweave/arweaveClient'))['arweaveClient']['downloadDataFromArweave']
+> = jest.fn();
+const mockDecryptWithPassword: jest.MockedFunction<
+  (typeof import('../../utilities/crypto/cryptography'))['cryptoUtils']['decryptWithPassword']
+> = jest.fn();
+const mockUploadDataToArweave: jest.MockedFunction<
+  (typeof import('../../utilities/arweave/arweaveClient'))['arweaveClient']['uploadDataToArweave']
+> = jest.fn();
+const mockRegisterSessionOnChain: jest.MockedFunction<
+  typeof import('../../utilities/web3/sessionRegistry').registerSessionOnChain
+> = jest.fn();
+const mockSessionExists: jest.MockedFunction<(sessionId: string) => Promise<boolean>> = jest.fn(async () => false);
 const TEST_ADMIN_ADDRESS = '0x00000000000000000000000000000000000000aa';
-const defaultNormalizeWorkerUrl = (value = '') => String(value || '').trim();
-const testWebCrypto = require('crypto').webcrypto;
+const defaultNormalizeWorkerUrl = (value: unknown = '') => String(value || '').trim();
+const testWebCrypto = (require('crypto') as typeof import('node:crypto')).webcrypto;
 const originalCrypto = global.crypto;
 const originalFetch = global.fetch;
 
@@ -39,14 +58,15 @@ jest.mock('../../utilities/crypto/litProtocol.js', () => ({
 jest.mock('../../utilities/crypto/cryptography.js', () => ({
   cryptoUtils: {
     _getProvider: jest.fn(() => ({})),
-    decryptWithPassword: (...args) => mockDecryptWithPassword(...args),
+    decryptWithPassword: (...args: Parameters<typeof mockDecryptWithPassword>) => mockDecryptWithPassword(...args),
   },
 }));
 
 jest.mock('../../utilities/arweave/arweaveClient.js', () => ({
   arweaveClient: {
-    uploadDataToArweave: (...args) => mockUploadDataToArweave(...args),
-    downloadDataFromArweave: (...args) => mockDownloadDataFromArweave(...args),
+    uploadDataToArweave: (...args: Parameters<typeof mockUploadDataToArweave>) => mockUploadDataToArweave(...args),
+    downloadDataFromArweave: (...args: Parameters<typeof mockDownloadDataFromArweave>) =>
+      mockDownloadDataFromArweave(...args),
     buildArweaveGatewayUrl: jest.fn((txId) => `https://arweave.example.test/${txId}`),
   },
 }));
@@ -56,7 +76,8 @@ jest.mock('../../utilities/session/resourceKeys.js', () => ({
 }));
 
 jest.mock('../../utilities/web3/sessionRegistry.js', () => ({
-  registerSessionOnChain: (...args) => mockRegisterSessionOnChain(...args),
+  registerSessionOnChain: (...args: Parameters<typeof mockRegisterSessionOnChain>) =>
+    mockRegisterSessionOnChain(...args),
   sessionRegistryUtils: {
     normalizeSlug: jest.fn((value = '') =>
       String(value || '')
@@ -67,7 +88,7 @@ jest.mock('../../utilities/web3/sessionRegistry.js', () => ({
     normalizeSessionIdHex: jest.fn((value = '') => String(value || '').trim()),
     toRegistrySlug: jest.fn((value = '') => String(value || '').trim()),
     getRegistryContract: jest.fn(() => ({
-      sessionExists: (...args) => mockSessionExists(...args),
+      sessionExists: (...args: Parameters<typeof mockSessionExists>) => mockSessionExists(...args),
     })),
   },
 }));
@@ -146,7 +167,7 @@ jest.mock('../../utilities/web3/rpcReadCache.js', () => ({
 }));
 
 jest.mock('../../variables/appConfig.js', () => {
-  const actual = jest.requireActual('../../variables/appConfig.js');
+  const actual = jest.requireActual<typeof import('../../variables/appConfig')>('../../variables/appConfig.js');
   return {
     ...actual,
   };
@@ -176,8 +197,9 @@ import {
   seedWizardCache,
 } from './SessionWizard.sponsoredBundleFixtures.testUtils';
 
-const renderSessionWizard = (props = {}) => render(<SessionWizard network={{ id: 84532 }} {...props} />);
-const renderLoggedInSessionWizard = (props = {}) =>
+const renderSessionWizard = (props: MockWizardProps = {}) =>
+  render(<SessionWizard network={{ id: 84532 }} {...props} />);
+const renderLoggedInSessionWizard = (props: MockWizardProps = {}) =>
   renderSessionWizard({
     account: TEST_ADMIN_ADDRESS,
     loginComplete: true,
@@ -189,8 +211,8 @@ describe('SessionWizard sponsored bundle flow', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     __test__resetSessionWizardSponsoredBundleCacheKey();
-    global.crypto = global.crypto?.subtle ? global.crypto : testWebCrypto;
-    global.fetch = createDefaultFetchMock();
+    browserCryptoFixture.crypto = global.crypto?.subtle ? global.crypto : testWebCrypto;
+    fetchRuntime.fetch = createDefaultFetchMock();
     localStorage.clear();
     sessionStorage.clear();
     clearSponsoredBootstrapFundingContext();
@@ -198,13 +220,15 @@ describe('SessionWizard sponsored bundle flow', () => {
     mockDownloadDataFromArweave.mockResolvedValue(buildEnvelope());
     mockUploadDataToArweave.mockResolvedValue('a'.repeat(43));
     mockRegisterSessionOnChain.mockResolvedValue({ txs: [] });
-    buildContractViewerContracts.mockImplementation(buildMockContractViewerContracts);
+    jest
+      .mocked(contractViewerFixture(buildContractViewerContracts))
+      .mockImplementation(buildMockContractViewerContracts);
     mockDecryptWithPassword.mockResolvedValue(buildDecryptedSponsoredBundle());
   });
 
   afterAll(() => {
     global.fetch = originalFetch;
-    global.crypto = originalCrypto;
+    browserCryptoFixture.crypto = originalCrypto;
   });
 
   it('auto-applies sponsored bundle secrets, re-enables worker secrets, and disables secret persistence', async () => {
@@ -438,8 +462,10 @@ describe('SessionWizard sponsored bundle flow', () => {
         { timeout: 8000 },
       ),
     ).toBeInTheDocument();
-    expect(global.fetch.mock.calls.some(([url]) => String(url).endsWith('/deploy'))).toBe(false);
-    expect(global.fetch.mock.calls.some(([url]) => String(url).endsWith('/sponsored/redeem-deploy'))).toBe(false);
+    expect(jest.mocked(fetchRuntime.fetch).mock.calls.some(([url]) => String(url).endsWith('/deploy'))).toBe(false);
+    expect(
+      jest.mocked(fetchRuntime.fetch).mock.calls.some(([url]) => String(url).endsWith('/sponsored/redeem-deploy')),
+    ).toBe(false);
     expect(mockUploadDataToArweave).not.toHaveBeenCalled();
     expect(mockRegisterSessionOnChain).not.toHaveBeenCalled();
   }, 15000);
@@ -536,10 +562,10 @@ describe('SessionWizard sponsored bundle flow', () => {
     await expectSponsoredStatus('Loading sponsored bundle…');
     selectRegistryHosting();
 
-    fireEvent.change(getFieldInputByLabel('OpenAI key *'), {
+    fireEvent.change(presentFixture(getFieldInputByLabel('OpenAI key *')), {
       target: { value: 'edited-openai' },
     });
-    fireEvent.click(getToggleCheckbox('Require users to pay for usage'));
+    fireEvent.click(presentFixture(getToggleCheckbox('Require users to pay for usage')));
 
     rerender(
       <SessionWizard
@@ -673,8 +699,11 @@ describe('SessionWizard sponsored bundle flow', () => {
   });
 
   it('surfaces release URL deploy failures without retrying a client-served local bundle', async () => {
-    const { WORKER_BUNDLE_URL } = require('../../variables/publicDeploymentConfig.js');
-    const workerAuth = require('../../utilities/worker/workerAuth.js');
+    const { WORKER_BUNDLE_URL } =
+      require('../../variables/publicDeploymentConfig.js') as typeof import('../../variables/publicDeploymentConfig');
+    const workerAuth = jest.mocked(
+      require('../../utilities/worker/workerAuth.js') as typeof import('../../utilities/worker/workerAuth'),
+    );
     const originalNormalizeWorkerUrl = workerAuth.normalizeWorkerUrl.getMockImplementation();
     seedWizardCache({
       draft: {
@@ -690,7 +719,7 @@ describe('SessionWizard sponsored bundle flow', () => {
       const trimmed = String(value || '').trim();
       return trimmed || 'https://deploy-helper.example.test';
     });
-    global.fetch = jest.fn(async (url, options = {}) => {
+    fetchRuntime.fetch = jest.fn(async (url: Parameters<FetchFixture>[0], options: RequestInit = {}) => {
       const normalizedUrl = String(url);
       if (normalizedUrl.endsWith('/deploy')) {
         return {
@@ -729,16 +758,18 @@ describe('SessionWizard sponsored bundle flow', () => {
         { timeout: 8000 },
       );
 
-      const deployCalls = global.fetch.mock.calls.filter(([url]) => String(url).endsWith('/deploy'));
+      const deployCalls = jest.mocked(fetchRuntime.fetch).mock.calls.filter(([url]) => String(url).endsWith('/deploy'));
       expect(deployCalls).toHaveLength(1);
 
-      const firstPayload = JSON.parse(deployCalls[0][1].body);
+      const firstPayload = JSON.parse(fixtureString(presentFixture(deployCalls[0][1]).body));
       expect(firstPayload.bundleUrl).toBe(WORKER_BUNDLE_URL);
       expect(firstPayload.bundleText).toBeUndefined();
 
-      expect(global.fetch.mock.calls.some(([url]) => String(url).includes('/worker/sessionCorsWorker.bundle.js'))).toBe(
-        false,
-      );
+      expect(
+        jest
+          .mocked(fetchRuntime.fetch)
+          .mock.calls.some(([url]) => String(url).includes('/worker/sessionCorsWorker.bundle.js')),
+      ).toBe(false);
       openSetupSection('hosting');
       expect(screen.getByTestId(E2E_TESTIDS.WIZARD_BUNDLE_URL)).toHaveValue(WORKER_BUNDLE_URL);
     } finally {

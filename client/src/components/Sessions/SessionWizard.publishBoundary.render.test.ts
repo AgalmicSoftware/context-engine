@@ -1,3 +1,14 @@
+import { readCacheFixture } from '../../utilities/survey/survey.testUtils';
+import type { MockResourceKeys } from './wizardRenderFixtures.testUtils';
+import {
+  fetchRuntime,
+  presentFixture,
+  fixtureString,
+  fixtureRecord,
+  partialEthers,
+  type FetchFixture,
+  type WalletRequest,
+} from '../../utilities/web3/web3.testUtils';
 import {
   E2E_TESTIDS,
   act,
@@ -26,7 +37,7 @@ import { readSessionWizardPendingSbtDraftsCache } from './hooks/usePendingSbtDra
 // jsdom can't decode pictures; the shrinking itself is tested on its own.
 const SHRUNK_HEADER = 'data:image/webp;base64,c2hydW5r';
 jest.mock('./sessionHeaderInlineImage', () => ({
-  ...jest.requireActual('./sessionHeaderInlineImage'),
+  ...jest.requireActual<typeof import('./sessionHeaderInlineImage')>('./sessionHeaderInlineImage'),
   shrinkHeaderImageToDataUrl: jest.fn(async () => SHRUNK_HEADER),
 }));
 
@@ -36,15 +47,23 @@ const MISSING_WORKER_MESSAGE =
 // The Create section holds the publish button and, for on-chain sessions, the metadata settings.
 const getCreateButton = () => screen.findByTestId(E2E_TESTIDS.WIZARD_PUBLISH);
 
-const setManualMetadataUri = (value) => {
+const setManualMetadataUri = (value: string) => {
   fireEvent.change(screen.getByPlaceholderText(/ar:\/\/<txId>/i), { target: { value } });
 };
 
 const countConfigWrites = () =>
-  global.fetch.mock.calls.filter(([url]) => String(url).endsWith('/admin/set-config')).length;
+  jest.mocked(fetchRuntime.fetch).mock.calls.filter(([url]) => String(url).endsWith('/admin/set-config')).length;
 
 // New drafts are Worker-hosted: deploy with the page's token and the AI quick area's key.
-const deployVerifiedCustomWorker = async ({ sessionName, sessionInfo, openaiKey }) => {
+const deployVerifiedCustomWorker = async ({
+  sessionName,
+  sessionInfo,
+  openaiKey,
+}: {
+  sessionName: string;
+  sessionInfo: string;
+  openaiKey: string;
+}) => {
   fireEvent.change(await screen.findByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME), {
     target: { value: sessionName },
   });
@@ -96,9 +115,9 @@ const readWizardCache = () => JSON.parse(sessionStorage.getItem('ce:sessionWizar
 // A Worker that deploys and keeps the config Create writes, for the Centralized picture tests.
 const mockPictureSessionWorker = () => {
   const workerUrl = 'https://picture-session-worker.example.test';
-  const written = { config: null };
+  const written: { config: Record<string, unknown> | null } = { config: null };
   window.history.replaceState({}, '', '/new');
-  global.fetch = jest.fn(async (url, init = {}) => {
+  fetchRuntime.fetch = jest.fn(async (url: Parameters<FetchFixture>[0], init: RequestInit = {}) => {
     const normalizedUrl = String(url);
     if (normalizedUrl.endsWith('/deploy')) {
       return {
@@ -119,7 +138,7 @@ const mockPictureSessionWorker = () => {
     }
     if (normalizedUrl.endsWith('/session-config')) {
       const { litCredentials: _privateLitDescriptor, ...publicConfig } = written.config || {};
-      if (publicConfig.ai) publicConfig.ai = { models: publicConfig.ai.models };
+      if (publicConfig.ai) publicConfig.ai = { models: fixtureRecord(publicConfig.ai).models };
       return { ok: true, status: 200, json: async () => ({ config: publicConfig }) };
     }
     return { ok: true, status: 200, json: async () => ({ ok: true }) };
@@ -131,7 +150,9 @@ describe('SessionWizard publish boundary rendering', () => {
   beforeEach(resetSessionWizardWorkerPanelTestState);
 
   it('keeps an initially invalid session mode profile fail-closed before publish side effects', async () => {
-    const { arweaveClient } = require('../../utilities/arweave/arweaveClient.js');
+    const { arweaveClient } = jest.mocked(
+      require('../../utilities/arweave/arweaveClient.js') as typeof import('../../utilities/arweave/arweaveClient'),
+    );
     const profile = cloneSessionModePreset(SESSION_MODE_PRESET_IDS.TRUSTLESS_PUBLIC_DECENTRALIZED);
     profile.preset = SESSION_MODE_PRESET_IDS.CUSTOM;
     profile.results.visibility = 'private_admin';
@@ -158,7 +179,9 @@ describe('SessionWizard publish boundary rendering', () => {
   });
 
   it('revalidates the live session mode profile after an asynchronous publish preflight', async () => {
-    const { arweaveClient } = require('../../utilities/arweave/arweaveClient.js');
+    const { arweaveClient } = jest.mocked(
+      require('../../utilities/arweave/arweaveClient.js') as typeof import('../../utilities/arweave/arweaveClient'),
+    );
     const profile = cloneSessionModePreset(SESSION_MODE_PRESET_IDS.TRUSTLESS_PUBLIC_DECENTRALIZED);
     sessionStorage.setItem(
       'ce:sessionWizardDraft:v1',
@@ -172,8 +195,8 @@ describe('SessionWizard publish boundary rendering', () => {
       }),
     );
     let publishStarted = false;
-    let resolveDuplicateCheck = () => {};
-    const duplicateCheck = new Promise((resolve) => {
+    let resolveDuplicateCheck: (value: boolean) => void = () => {};
+    const duplicateCheck = new Promise<boolean>((resolve) => {
       resolveDuplicateCheck = resolve;
     });
     mockSessionExists.mockImplementation(async () => (publishStarted ? duplicateCheck : false));
@@ -214,7 +237,9 @@ describe('SessionWizard publish boundary rendering', () => {
   });
 
   it('keeps publish disabled and inert when metadata upload has no verified worker', async () => {
-    const { arweaveClient } = require('../../utilities/arweave/arweaveClient.js');
+    const { arweaveClient } = jest.mocked(
+      require('../../utilities/arweave/arweaveClient.js') as typeof import('../../utilities/arweave/arweaveClient'),
+    );
 
     renderLoggedInSessionWizard();
 
@@ -262,7 +287,9 @@ describe('SessionWizard publish boundary rendering', () => {
   });
 
   it('keeps blank manual metadata blocked and inert without upload or registry execution', async () => {
-    const { arweaveClient } = require('../../utilities/arweave/arweaveClient.js');
+    const { arweaveClient } = jest.mocked(
+      require('../../utilities/arweave/arweaveClient.js') as typeof import('../../utilities/arweave/arweaveClient'),
+    );
 
     renderLoggedInSessionWizard();
 
@@ -291,8 +318,8 @@ describe('SessionWizard publish boundary rendering', () => {
 
   it('renders parent-derived register progress during manual metadata publish', async () => {
     const manualMetadataUri = `ar://${'c'.repeat(43)}`;
-    let resolveRegister = () => {};
-    const registerPromise = new Promise((resolve) => {
+    let resolveRegister: (value: Awaited<ReturnType<typeof mockRegisterSessionOnChain>>) => void = () => {};
+    const registerPromise = new Promise<Awaited<ReturnType<typeof mockRegisterSessionOnChain>>>((resolve) => {
       resolveRegister = resolve;
     });
     mockRegisterSessionOnChain.mockImplementation(async () => registerPromise);
@@ -334,8 +361,8 @@ describe('SessionWizard publish boundary rendering', () => {
 
   it('ignores same-tick publish re-entry while registration is already in flight', async () => {
     const manualMetadataUri = `ar://${'e'.repeat(43)}`;
-    let resolveRegister = () => {};
-    const registerPromise = new Promise((resolve) => {
+    let resolveRegister: (value: Awaited<ReturnType<typeof mockRegisterSessionOnChain>>) => void = () => {};
+    const registerPromise = new Promise<Awaited<ReturnType<typeof mockRegisterSessionOnChain>>>((resolve) => {
       resolveRegister = resolve;
     });
     mockRegisterSessionOnChain.mockImplementation(async () => registerPromise);
@@ -374,8 +401,8 @@ describe('SessionWizard publish boundary rendering', () => {
 
   it('keeps stale legacy shared residue isolated from tab autosave after decentralized completion', async () => {
     const manualMetadataUri = `ar://${'f'.repeat(43)}`;
-    let resolveRegister = () => {};
-    const registerPromise = new Promise((resolve) => {
+    let resolveRegister: (value: Awaited<ReturnType<typeof mockRegisterSessionOnChain>>) => void = () => {};
+    const registerPromise = new Promise<Awaited<ReturnType<typeof mockRegisterSessionOnChain>>>((resolve) => {
       resolveRegister = resolve;
     });
     mockRegisterSessionOnChain.mockImplementation(async () => registerPromise);
@@ -463,8 +490,8 @@ describe('SessionWizard publish boundary rendering', () => {
   it('blocks the actual worker-canonical publish action after secret, provider, or profile requirement edits', async () => {
     const originalFetch = global.fetch;
     const workerUrl = 'https://requirement-proof-worker.example.test';
-    let persistedConfig = null;
-    global.fetch = jest.fn(async (url, init = {}) => {
+    let persistedConfig: Record<string, unknown> | null = null;
+    fetchRuntime.fetch = jest.fn(async (url: Parameters<FetchFixture>[0], init: RequestInit = {}) => {
       const normalizedUrl = String(url);
       if (normalizedUrl.endsWith('/deploy')) {
         return {
@@ -485,7 +512,7 @@ describe('SessionWizard publish boundary rendering', () => {
       }
       if (normalizedUrl.endsWith('/session-config')) {
         const { litCredentials: _privateLitDescriptor, ...publicConfig } = persistedConfig || {};
-        if (publicConfig.ai) publicConfig.ai = { models: publicConfig.ai.models };
+        if (publicConfig.ai) publicConfig.ai = { models: fixtureRecord(publicConfig.ai).models };
         return { ok: true, status: 200, json: async () => ({ config: publicConfig }) };
       }
       return { ok: true, status: 200, json: async () => ({ ok: true, nonce: 'wizard-admin-nonce' }) };
@@ -541,7 +568,7 @@ describe('SessionWizard publish boundary rendering', () => {
       renderLoggedInSessionWizard();
       const imageBar = await screen.findByTestId(E2E_TESTIDS.WIZARD_SESSION_HEADER_INLINE_BAR);
       fireEvent.click(within(imageBar).getByRole('button', { name: 'Upload image' }));
-      fireEvent.change(imageBar.querySelector('input[type="file"]'), {
+      fireEvent.change(presentFixture(imageBar.querySelector('input[type="file"]')), {
         target: { files: [new File(['header'], 'header.png', { type: 'image/png' })] },
       });
       await waitFor(() =>
@@ -559,7 +586,7 @@ describe('SessionWizard publish boundary rendering', () => {
       await waitFor(() => expect(publishButton).not.toBeDisabled());
       fireEvent.click(publishButton);
       await waitFor(() => expect(publishButton).toHaveTextContent('Session created'), { timeout: 8000 });
-      expect(written.config.sessionHeaderImg).toBe(SHRUNK_HEADER);
+      expect(presentFixture(written.config).sessionHeaderImg).toBe(SHRUNK_HEADER);
     } finally {
       global.fetch = originalFetch;
     }
@@ -579,9 +606,9 @@ describe('SessionWizard publish boundary rendering', () => {
       });
       fireEvent.click(within(imageBar).getByRole('button', { name: 'Upload image' }));
       // Some browsers report a closed chooser as a change with no file.
-      fireEvent.change(imageBar.querySelector('input[type="file"]'), { target: { files: [] } });
+      fireEvent.change(presentFixture(imageBar.querySelector('input[type="file"]')), { target: { files: [] } });
       fireEvent.click(within(imageBar).getByRole('button', { name: 'Upload image' }));
-      fireEvent.change(imageBar.querySelector('input[type="file"]'), {
+      fireEvent.change(presentFixture(imageBar.querySelector('input[type="file"]')), {
         target: { files: [new File(['notes'], 'notes.txt', { type: 'text/plain' })] },
       });
       expect(within(imageBar).getByRole('button', { name: 'Upload image' })).toHaveAttribute('aria-pressed', 'false');
@@ -595,7 +622,7 @@ describe('SessionWizard publish boundary rendering', () => {
       await waitFor(() => expect(publishButton).not.toBeDisabled());
       fireEvent.click(publishButton);
       await waitFor(() => expect(publishButton).toHaveTextContent('Session created'), { timeout: 8000 });
-      expect(written.config.sessionHeaderImg).toBe(link);
+      expect(presentFixture(written.config).sessionHeaderImg).toBe(link);
     } finally {
       global.fetch = originalFetch;
     }
@@ -604,9 +631,9 @@ describe('SessionWizard publish boundary rendering', () => {
   it('locks a completed worker-canonical session against a second publish to the same worker', async () => {
     const originalFetch = global.fetch;
     const workerUrl = 'https://single-session-worker.example.test';
-    let persistedConfig = null;
+    let persistedConfig: Record<string, unknown> | null = null;
     window.history.replaceState({}, '', '/new');
-    global.fetch = jest.fn(async (url, init = {}) => {
+    fetchRuntime.fetch = jest.fn(async (url: Parameters<FetchFixture>[0], init: RequestInit = {}) => {
       const normalizedUrl = String(url);
       if (normalizedUrl.endsWith('/deploy')) {
         return {
@@ -627,7 +654,7 @@ describe('SessionWizard publish boundary rendering', () => {
       }
       if (normalizedUrl.endsWith('/session-config')) {
         const { litCredentials: _privateLitDescriptor, ...publicConfig } = persistedConfig || {};
-        if (publicConfig.ai) publicConfig.ai = { models: publicConfig.ai.models };
+        if (publicConfig.ai) publicConfig.ai = { models: fixtureRecord(publicConfig.ai).models };
         return { ok: true, status: 200, json: async () => ({ config: publicConfig }) };
       }
       return { ok: true, status: 200, json: async () => ({ ok: true }) };
@@ -663,7 +690,7 @@ describe('SessionWizard publish boundary rendering', () => {
       setCloudflareApiToken('cf-test-token');
       expect(screen.getByTestId(E2E_TESTIDS.WIZARD_DEPLOY_WORKER)).toBeDisabled();
       expect(screen.getByRole('button', { name: 'Create another session' })).toBeInTheDocument();
-      const publishedSessionId = persistedConfig.sessionId;
+      const publishedSessionId = presentFixture<Record<string, unknown>>(persistedConfig).sessionId;
       const expectedSettlement = {
         workerUrl,
         slug: 'single-worker-session',
@@ -700,12 +727,12 @@ describe('SessionWizard publish boundary rendering', () => {
       });
       const adminUrlRow = screen.getByTestId(E2E_TESTIDS.WIZARD_ADMIN_URL).parentElement;
       await act(async () => {
-        fireEvent.click(within(adminUrlRow).getByRole('button', { name: /Copy/ }));
+        fireEvent.click(within(presentFixture(adminUrlRow)).getByRole('button', { name: /Copy/ }));
       });
       expect(
         await screen.findByText("Copying isn't allowed here, so the admin URL is selected. Copy it yourself."),
       ).toBeInTheDocument();
-      expect(window.getSelection().toString()).toBe(restoredAdminUrl);
+      expect(presentFixture(window.getSelection()).toString()).toBe(restoredAdminUrl);
       fireEvent.click(reloadedPublishButton);
       expect(countConfigWrites()).toBe(configWritesAfterDeploy + 1);
       expect(readWizardCache()).toEqual({
@@ -720,7 +747,7 @@ describe('SessionWizard publish boundary rendering', () => {
   it('passes manual metadata through the register boundary with pinned register args', async () => {
     const manualMetadataUri = `ar://${'b'.repeat(43)}`;
     mockRegisterSessionOnChain.mockImplementation(async (args) => {
-      args.onTxHash({ action: 'createSession', hash: '0xregister-start' });
+      presentFixture(args).onTxHash({ action: 'createSession', hash: '0xregister-start' });
       return { txs: [{ action: 'createSession', hash: '0xregister-final' }] };
     });
 
@@ -749,7 +776,7 @@ describe('SessionWizard publish boundary rendering', () => {
       expect(mockRegisterSessionOnChain).toHaveBeenCalledTimes(1);
     });
     const registerArgs = mockRegisterSessionOnChain.mock.calls[0][0];
-    expect(Object.keys(registerArgs)).toEqual([
+    expect(Object.keys(presentFixture(registerArgs))).toEqual([
       'providerLike',
       'chainId',
       'registryAddress',
@@ -794,24 +821,28 @@ describe('SessionWizard publish boundary rendering', () => {
   });
 
   it('passes uploaded metadata through the register boundary without custom deploy execution', async () => {
-    const { arweaveClient } = require('../../utilities/arweave/arweaveClient.js');
-    const { getEffectiveArweaveKey } = require('../../utilities/session/resourceKeys.js');
+    const { arweaveClient } = jest.mocked(
+      require('../../utilities/arweave/arweaveClient.js') as typeof import('../../utilities/arweave/arweaveClient'),
+    );
+    const { getEffectiveArweaveKey } = jest.mocked(
+      require('../../utilities/session/resourceKeys.js') as MockResourceKeys,
+    );
     const uploadedTxId = 'd'.repeat(43);
-    const uploadEvents = [];
+    const uploadEvents: string[] = [];
     const restoreLogging = enableGeneralInfoLogging();
     const consoleInfoSpy = jest.spyOn(console, 'info').mockImplementation((...args) => {
       const message = args.find((arg) => typeof arg === 'string' && arg.includes('[arweave][ui]'));
-      const payload = args.find((arg) => arg && typeof arg === 'object' && arg.requestId);
+      const payload: unknown = args.find((arg) => arg && typeof arg === 'object' && arg.requestId);
       if (message) {
-        uploadEvents.push(`log:${message}:${payload?.requestId || ''}`);
+        uploadEvents.push(`log:${message}:${(payload == null ? undefined : fixtureRecord(payload).requestId) || ''}`);
       }
     });
     arweaveClient.uploadDataToArweave.mockImplementation(async (_payload, format, uploadOptions = {}) => {
-      uploadEvents.push(`upload:${format}:${uploadOptions.requestId || ''}`);
+      uploadEvents.push(`upload:${format}:${fixtureRecord(uploadOptions).requestId || ''}`);
       return uploadedTxId;
     });
-    let resolveRegister = () => {};
-    const registerPromise = new Promise((resolve) => {
+    let resolveRegister: (value: Awaited<ReturnType<typeof mockRegisterSessionOnChain>>) => void = () => {};
+    const registerPromise = new Promise<Awaited<ReturnType<typeof mockRegisterSessionOnChain>>>((resolve) => {
       resolveRegister = resolve;
     });
     mockRegisterSessionOnChain.mockImplementation(async () => registerPromise);
@@ -858,9 +889,9 @@ describe('SessionWizard publish boundary rendering', () => {
         }),
       );
       const metadataLogIndex = uploadEvents.indexOf(
-        `log:[arweave][ui] metadata upload start:${uploadOptions.requestId}`,
+        `log:[arweave][ui] metadata upload start:${readCacheFixture(uploadOptions, ['requestId'])}`,
       );
-      const metadataUploadIndex = uploadEvents.indexOf(`upload:json:${uploadOptions.requestId}`);
+      const metadataUploadIndex = uploadEvents.indexOf(`upload:json:${readCacheFixture(uploadOptions, ['requestId'])}`);
       expect(metadataLogIndex).toBeGreaterThanOrEqual(0);
       expect(metadataUploadIndex).toBeGreaterThan(metadataLogIndex);
 
@@ -887,21 +918,25 @@ describe('SessionWizard publish boundary rendering', () => {
   });
 
   it('uploads a session header before metadata with request-scoped logs', async () => {
-    const { arweaveClient } = require('../../utilities/arweave/arweaveClient.js');
-    const { getEffectiveArweaveKey } = require('../../utilities/session/resourceKeys.js');
+    const { arweaveClient } = jest.mocked(
+      require('../../utilities/arweave/arweaveClient.js') as typeof import('../../utilities/arweave/arweaveClient'),
+    );
+    const { getEffectiveArweaveKey } = jest.mocked(
+      require('../../utilities/session/resourceKeys.js') as MockResourceKeys,
+    );
     const headerTxId = 'h'.repeat(43);
     const metadataTxId = 'm'.repeat(43);
-    const uploadEvents = [];
+    const uploadEvents: string[] = [];
     const restoreLogging = enableGeneralInfoLogging();
     const consoleInfoSpy = jest.spyOn(console, 'info').mockImplementation((...args) => {
       const message = args.find((arg) => typeof arg === 'string' && arg.includes('[arweave][ui]'));
-      const payload = args.find((arg) => arg && typeof arg === 'object' && arg.requestId);
+      const payload: unknown = args.find((arg) => arg && typeof arg === 'object' && arg.requestId);
       if (message) {
-        uploadEvents.push(`log:${message}:${payload?.requestId || ''}`);
+        uploadEvents.push(`log:${message}:${(payload == null ? undefined : fixtureRecord(payload).requestId) || ''}`);
       }
     });
     arweaveClient.uploadDataToArweave.mockImplementation(async (_payload, format, uploadOptions = {}) => {
-      uploadEvents.push(`upload:${format}:${uploadOptions.requestId || ''}`);
+      uploadEvents.push(`upload:${format}:${fixtureRecord(uploadOptions).requestId || ''}`);
       return format === 'json' ? metadataTxId : headerTxId;
     });
     getEffectiveArweaveKey.mockResolvedValue({
@@ -922,7 +957,7 @@ describe('SessionWizard publish boundary rendering', () => {
       fireEvent.click(within(imageBar).getByRole('button', { name: 'Upload image' }));
       const fileInput = imageBar.querySelector('input[type="file"]');
       expect(fileInput).toBeTruthy();
-      fireEvent.change(fileInput, {
+      fireEvent.change(presentFixture(fileInput), {
         target: { files: [new File(['header-image'], 'header.png', { type: 'image/png' })] },
       });
 
@@ -963,9 +998,13 @@ describe('SessionWizard publish boundary rendering', () => {
           sessionSlug: 'header-upload-boundary-session',
         }),
       );
-      const headerLogIndex = uploadEvents.indexOf(`log:[arweave][ui] header upload start:${headerOptions.requestId}`);
-      const headerUploadIndex = uploadEvents.indexOf(`upload:png:${headerOptions.requestId}`);
-      const metadataUploadIndex = uploadEvents.indexOf(`upload:json:${metadataOptions.requestId}`);
+      const headerLogIndex = uploadEvents.indexOf(
+        `log:[arweave][ui] header upload start:${readCacheFixture(headerOptions, ['requestId'])}`,
+      );
+      const headerUploadIndex = uploadEvents.indexOf(`upload:png:${readCacheFixture(headerOptions, ['requestId'])}`);
+      const metadataUploadIndex = uploadEvents.indexOf(
+        `upload:json:${readCacheFixture(metadataOptions, ['requestId'])}`,
+      );
       expect(headerLogIndex).toBeGreaterThanOrEqual(0);
       expect(headerUploadIndex).toBeGreaterThan(headerLogIndex);
       expect(metadataUploadIndex).toBeGreaterThan(headerUploadIndex);
@@ -978,7 +1017,9 @@ describe('SessionWizard publish boundary rendering', () => {
   });
 
   it('blocks cached secret field gates before metadata upload', async () => {
-    const { arweaveClient } = require('../../utilities/arweave/arweaveClient.js');
+    const { arweaveClient } = jest.mocked(
+      require('../../utilities/arweave/arweaveClient.js') as typeof import('../../utilities/arweave/arweaveClient'),
+    );
     sessionStorage.setItem(
       'ce:sessionWizardDraft:v1',
       JSON.stringify({ encryptedFieldGates: { 'arweave.jwk': 'gate-1' } }),
@@ -1011,11 +1052,17 @@ describe('SessionWizard publish boundary rendering', () => {
   });
 
   it('resets progress and keeps publish retryable after metadata upload failure', async () => {
-    const { arweaveClient } = require('../../utilities/arweave/arweaveClient.js');
-    const { getEffectiveArweaveKey } = require('../../utilities/session/resourceKeys.js');
+    const { arweaveClient } = jest.mocked(
+      require('../../utilities/arweave/arweaveClient.js') as typeof import('../../utilities/arweave/arweaveClient'),
+    );
+    const { getEffectiveArweaveKey } = jest.mocked(
+      require('../../utilities/session/resourceKeys.js') as MockResourceKeys,
+    );
     const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
-    let rejectUpload = () => {};
-    const uploadPromise = new Promise((_, reject) => {
+    let rejectUpload: (reason?: unknown) => void = () => {};
+    const uploadPromise = new Promise<
+      Awaited<ReturnType<typeof import('../../utilities/arweave/arweaveClient').arweaveClient.uploadDataToArweave>>
+    >((_, reject) => {
       rejectUpload = reject;
     });
     arweaveClient.uploadDataToArweave.mockReturnValue(uploadPromise);

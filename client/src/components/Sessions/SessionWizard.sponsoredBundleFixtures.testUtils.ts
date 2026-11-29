@@ -1,3 +1,4 @@
+import { presentFixture } from '../../utilities/web3/web3.testUtils';
 const createDefaultFetchMock = () =>
   jest.fn(async (url: unknown) => {
     const normalizedUrl = String(url);
@@ -88,20 +89,24 @@ const buildEnvelope = () =>
     encryptedData: 'encrypted-base64',
   });
 
-const createDeferred = () => {
-  let resolve;
-  let reject;
-  const promise = new Promise((res, rej) => {
+const createDeferred = <T = unknown>() => {
+  let resolve: ((value: T | PromiseLike<T>) => void) | undefined;
+  let reject: ((reason?: unknown) => void) | undefined;
+  const promise = new Promise<T>((res, rej) => {
     resolve = res;
     reject = rej;
   });
-  return { promise, resolve, reject };
+  return {
+    promise,
+    resolve: presentFixture<(value: T | PromiseLike<T>) => void>(resolve),
+    reject: presentFixture<(reason?: unknown) => void>(reject),
+  };
 };
 
 const buildMockContractViewerContracts = ({
   sessionContracts = {},
-}: { sessionContracts?: Record<string, { address?: string; chainId?: number }> } = {}) =>
-  Object.keys(sessionContracts).map((contractKey) => ({
+}: NonNullable<Parameters<typeof import('../DocsPage/contractViewerUtils').buildContractViewerContracts>[0]> = {}) =>
+  Object.keys(presentFixture(sessionContracts)).map((contractKey) => ({
     key: contractKey,
     name:
       contractKey === 'surveys'
@@ -121,11 +126,11 @@ const buildMockContractViewerContracts = ({
             ? 'SessionRegistry.sol'
             : 'Contract.sol',
     source: `contract ${contractKey} {}`,
-    addresses: sessionContracts[contractKey]?.address
+    addresses: presentFixture(sessionContracts)[contractKey]?.address
       ? [
           {
-            address: sessionContracts[contractKey].address,
-            id: sessionContracts[contractKey].chainId || 84532,
+            address: presentFixture(presentFixture(sessionContracts)[contractKey].address),
+            id: presentFixture(sessionContracts)[contractKey].chainId || 84532,
             testnet: true,
             explorerUrl: `https://example.example.test/${contractKey}`,
           },

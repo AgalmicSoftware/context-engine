@@ -1,3 +1,20 @@
+import { contractViewerFixture } from './wizardRenderFixtures.testUtils';
+import type {
+  MockSelectorProps,
+  MockCreateGroupProps,
+  MockWizardProps,
+  MockDraftOverrides,
+  MockTooltipAction,
+} from './wizardRenderFixtures.testUtils';
+import {
+  fetchRuntime,
+  presentFixture,
+  fixtureString,
+  fixtureRecord,
+  partialEthers,
+  type FetchFixture,
+  type WalletRequest,
+} from '../../utilities/web3/web3.testUtils';
 import fs from 'fs';
 import React from 'react';
 import { ethers } from 'ethers';
@@ -14,14 +31,27 @@ import {
 } from '../DocsPage/contractMetadata.js';
 import { buildContractViewerContracts } from '../DocsPage/contractViewerUtils.js';
 
-const mockRegisterSessionOnChain = jest.fn();
-const mockFetchSessionFromRegistry = jest.fn();
-const mockUpsertSessionRegistryCache = jest.fn();
-const mockSessionExists = jest.fn(async () => false);
-const mockCreateSBT = jest.fn();
-const mockFinalizeDeferredCreateSbtDraftUpload = jest.fn();
-const mockDownloadDataFromArweave = jest.fn();
-const mockDecryptWithPassword = jest.fn();
+const mockRegisterSessionOnChain: jest.MockedFunction<
+  typeof import('../../utilities/web3/sessionRegistry').registerSessionOnChain
+> = jest.fn();
+const mockFetchSessionFromRegistry: jest.MockedFunction<
+  typeof import('../../utilities/web3/sessionRegistry').fetchSessionFromRegistry
+> = jest.fn();
+const mockUpsertSessionRegistryCache: jest.MockedFunction<
+  typeof import('../../utilities/web3/sessionRegistry').upsertSessionRegistryCache
+> = jest.fn();
+const mockSessionExists: jest.MockedFunction<(sessionId: string) => Promise<boolean>> = jest.fn(async () => false);
+const mockCreateSBT: jest.MockedFunction<(typeof import('../../utilities/web3/chainGateway'))['default']['createSBT']> =
+  jest.fn();
+const mockFinalizeDeferredCreateSbtDraftUpload: jest.MockedFunction<
+  typeof import('../SBTs/CreateSBTGroup').finalizeDeferredCreateSbtDraftUpload
+> = jest.fn();
+const mockDownloadDataFromArweave: jest.MockedFunction<
+  (typeof import('../../utilities/arweave/arweaveClient'))['arweaveClient']['downloadDataFromArweave']
+> = jest.fn();
+const mockDecryptWithPassword: jest.MockedFunction<
+  (typeof import('../../utilities/crypto/cryptography'))['cryptoUtils']['decryptWithPassword']
+> = jest.fn();
 const mockPendingSbtAddress = ethers.utils.getAddress('0x5fbdb2315678afecb367f032d93f642f64180aa3');
 const mockReplacementSbtAddress = ethers.utils.getAddress('0x8ba1f109551bd432803012645ac136ddd64dba72');
 const mockTestAdminAddress = '0x00000000000000000000000000000000000000aa';
@@ -64,7 +94,7 @@ const buildMockPendingSbtDraft = ({
   groupPassword = 'shared-secret',
   usesInviteCodes = false,
   deployed = false,
-} = {}) => ({
+}: MockDraftOverrides = {}) => ({
   id: `pending-${predictedAddress.toLowerCase()}`,
   predictedAddress,
   displayName,
@@ -88,9 +118,9 @@ const buildMockPendingSbtDraft = ({
   usesInviteCodes,
   deployed,
 });
-let mockCreateSbtDraftQueue = [];
+let mockCreateSbtDraftQueue: ReturnType<typeof buildMockPendingSbtDraft>[] = [];
 
-jest.mock('../SBTs/SBTSelector', () => (props) => {
+jest.mock('../SBTs/SBTSelector', () => (props: MockSelectorProps) => {
   const selectedEntries = Array.isArray(props.selectedSBTs) ? props.selectedSBTs : [];
   return (
     <div
@@ -131,7 +161,7 @@ jest.mock('../SBTs/SBTSelector', () => (props) => {
 });
 jest.mock('../SBTs/CreateSBTGroup', () => ({
   __esModule: true,
-  default: (props) => (
+  default: (props: MockCreateGroupProps) => (
     <div
       data-testid="mock-create-sbt-group"
       data-session-slug={props.sessionSlug || ''}
@@ -151,7 +181,8 @@ jest.mock('../SBTs/CreateSBTGroup', () => ({
       </button>
     </div>
   ),
-  finalizeDeferredCreateSbtDraftUpload: (...args) => mockFinalizeDeferredCreateSbtDraftUpload(...args),
+  finalizeDeferredCreateSbtDraftUpload: (...args: Parameters<typeof mockFinalizeDeferredCreateSbtDraftUpload>) =>
+    mockFinalizeDeferredCreateSbtDraftUpload(...args),
 }));
 jest.mock('../Gates/GateMultiSelectLock', () => () => <div data-testid="mock-wizard-gate-lock" />);
 jest.mock('../Shared/Json/JsonControls', () => ({
@@ -174,14 +205,15 @@ jest.mock('../../utilities/crypto/litProtocol.js', () => ({
 jest.mock('../../utilities/crypto/cryptography.js', () => ({
   cryptoUtils: {
     _getProvider: jest.fn(() => ({})),
-    decryptWithPassword: (...args) => mockDecryptWithPassword(...args),
+    decryptWithPassword: (...args: Parameters<typeof mockDecryptWithPassword>) => mockDecryptWithPassword(...args),
   },
 }));
 
 jest.mock('../../utilities/arweave/arweaveClient.js', () => ({
   arweaveClient: {
     uploadDataToArweave: jest.fn(),
-    downloadDataFromArweave: (...args) => mockDownloadDataFromArweave(...args),
+    downloadDataFromArweave: (...args: Parameters<typeof mockDownloadDataFromArweave>) =>
+      mockDownloadDataFromArweave(...args),
     buildArweaveGatewayUrl: jest.fn((txId) => `https://arweave.example.test/${txId}`),
   },
 }));
@@ -191,7 +223,8 @@ jest.mock('../../utilities/session/resourceKeys.js', () => ({
 }));
 
 jest.mock('../../utilities/web3/sessionRegistry.js', () => ({
-  registerSessionOnChain: (...args) => mockRegisterSessionOnChain(...args),
+  registerSessionOnChain: (...args: Parameters<typeof mockRegisterSessionOnChain>) =>
+    mockRegisterSessionOnChain(...args),
   sessionRegistryUtils: {
     normalizeSlug: jest.fn((value = '') =>
       String(value || '')
@@ -202,17 +235,19 @@ jest.mock('../../utilities/web3/sessionRegistry.js', () => ({
     normalizeSessionIdHex: jest.fn((value = '') => String(value || '').trim()),
     toRegistrySlug: jest.fn((value = '') => String(value || '').trim()),
     getRegistryContract: jest.fn(() => ({
-      sessionExists: (...args) => mockSessionExists(...args),
+      sessionExists: (...args: Parameters<typeof mockSessionExists>) => mockSessionExists(...args),
     })),
-    fetchSessionFromRegistry: (...args) => mockFetchSessionFromRegistry(...args),
-    upsertSessionRegistryCache: (...args) => mockUpsertSessionRegistryCache(...args),
+    fetchSessionFromRegistry: (...args: Parameters<typeof mockFetchSessionFromRegistry>) =>
+      mockFetchSessionFromRegistry(...args),
+    upsertSessionRegistryCache: (...args: Parameters<typeof mockUpsertSessionRegistryCache>) =>
+      mockUpsertSessionRegistryCache(...args),
   },
 }));
 
 jest.mock('../../utilities/web3/chainGateway.js', () => ({
   __esModule: true,
   default: {
-    createSBT: (...args) => mockCreateSBT(...args),
+    createSBT: (...args: Parameters<typeof mockCreateSBT>) => mockCreateSBT(...args),
     getSbtMetadata: jest.fn(async () => ({})),
   },
   getSessionConfigBySlugOrDefault: jest.fn((slug = '') => {
@@ -286,15 +321,16 @@ jest.mock('../../utilities/web3/rpcReadCache.js', () => ({
 }));
 
 jest.mock('../../variables/appConfig.js', () => {
-  const actual = jest.requireActual('../../variables/appConfig.js');
+  const actual = jest.requireActual<typeof import('../../variables/appConfig')>('../../variables/appConfig.js');
   return { ...actual };
 });
 
 import SessionWizard from './SessionWizard';
 
-const renderSessionWizard = (props = {}) => render(<SessionWizard network={{ id: 84532 }} {...props} />);
+const renderSessionWizard = (props: MockWizardProps = {}) =>
+  render(<SessionWizard network={{ id: 84532 }} {...props} />);
 const createTooltipStore = (tooltipsEnabled = true) =>
-  createStore((state = { sessionState: { tooltipsEnabled } }, action) => {
+  createStore((state = { sessionState: { tooltipsEnabled } }, action: MockTooltipAction) => {
     if (action.type === 'SET_TOOLTIPS') {
       return {
         sessionState: {
@@ -304,7 +340,10 @@ const createTooltipStore = (tooltipsEnabled = true) =>
     }
     return state;
   });
-const renderSessionWizardWithTooltipStore = ({ tooltipsEnabled = true, props = {} } = {}) => {
+const renderSessionWizardWithTooltipStore = ({
+  tooltipsEnabled = true,
+  props = {},
+}: { tooltipsEnabled?: boolean; props?: MockWizardProps } = {}) => {
   const store = createTooltipStore(tooltipsEnabled);
   const view = render(
     <Provider store={store}>
@@ -313,18 +352,18 @@ const renderSessionWizardWithTooltipStore = ({ tooltipsEnabled = true, props = {
   );
   return { store, ...view };
 };
-const renderLoggedInSessionWizard = (props = {}) =>
+const renderLoggedInSessionWizard = (props: MockWizardProps = {}) =>
   renderSessionWizard({
     account: TEST_ADMIN_ADDRESS,
     loginComplete: true,
     toggleLoginModal: jest.fn(),
     ...props,
   });
-const getWizardResourceCard = (resourceKey) =>
+const getWizardResourceCard = (resourceKey: string) =>
   screen
     .getAllByTestId(E2E_TESTIDS.WIZARD_RESOURCE_CARD)
     .find((card) => card.getAttribute('data-ce-resource-key') === resourceKey);
-const openSetupSection = (key) => {
+const openSetupSection = (key: string) => {
   const toggle = screen.queryByTestId(`ce-setup-more-${key}`);
   if (toggle && toggle.getAttribute('aria-expanded') !== 'true') fireEvent.click(toggle);
 };
@@ -334,7 +373,9 @@ const selectRegistryHosting = () => {
   fireEvent.click(screen.getByRole('radio', { name: 'Decentralized' }));
 };
 const getGateCreateSbtButton = () =>
-  within(document.getElementById('session-wizard-section-encryption')).getByTestId(E2E_TESTIDS.WIZARD_CREATE_SBT);
+  within(presentFixture(document.getElementById('session-wizard-section-encryption'))).getByTestId(
+    E2E_TESTIDS.WIZARD_CREATE_SBT,
+  );
 describe('SessionWizard pending SBT login rendering', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -353,39 +394,41 @@ describe('SessionWizard pending SBT login rendering', () => {
     window.history.replaceState({}, '', '/');
     localStorage.clear();
     sessionStorage.clear();
-    buildContractViewerContracts.mockImplementation(({ sessionContracts = {} } = {}) =>
-      Object.keys(sessionContracts).map((contractKey) => ({
-        key: contractKey,
-        name:
-          contractKey === 'surveys'
-            ? 'Questions and Surveys'
-            : contractKey === 'sbtFactory'
-              ? 'SBT Factory'
-              : contractKey === 'sessionRegistry'
-                ? 'Session Registry'
-                : contractKey,
-        explainer: `Explainer for ${contractKey}`,
-        sourceFile:
-          contractKey === 'surveys'
-            ? 'Surveys.sol'
-            : contractKey === 'sbtFactory'
-              ? 'SBTFactory.sol'
-              : contractKey === 'sessionRegistry'
-                ? 'SessionRegistry.sol'
-                : 'Contract.sol',
-        source: `contract ${contractKey} {}`,
-        addresses: sessionContracts[contractKey]?.address
-          ? [
-              {
-                address: sessionContracts[contractKey].address,
-                id: sessionContracts[contractKey].chainId || 84532,
-                testnet: true,
-                explorerUrl: `https://example.example.test/${contractKey}`,
-              },
-            ]
-          : [],
-      })),
-    );
+    jest
+      .mocked(contractViewerFixture(buildContractViewerContracts))
+      .mockImplementation(({ sessionContracts = {} } = {}) =>
+        Object.keys(presentFixture(sessionContracts)).map((contractKey) => ({
+          key: contractKey,
+          name:
+            contractKey === 'surveys'
+              ? 'Questions and Surveys'
+              : contractKey === 'sbtFactory'
+                ? 'SBT Factory'
+                : contractKey === 'sessionRegistry'
+                  ? 'Session Registry'
+                  : contractKey,
+          explainer: `Explainer for ${contractKey}`,
+          sourceFile:
+            contractKey === 'surveys'
+              ? 'Surveys.sol'
+              : contractKey === 'sbtFactory'
+                ? 'SBTFactory.sol'
+                : contractKey === 'sessionRegistry'
+                  ? 'SessionRegistry.sol'
+                  : 'Contract.sol',
+          source: `contract ${contractKey} {}`,
+          addresses: presentFixture(sessionContracts)[contractKey]?.address
+            ? [
+                {
+                  address: presentFixture(presentFixture(sessionContracts)[contractKey].address),
+                  id: presentFixture(sessionContracts)[contractKey].chainId || 84532,
+                  testnet: true,
+                  explorerUrl: `https://example.example.test/${contractKey}`,
+                },
+              ]
+            : [],
+        })),
+      );
   });
 
   it('prompts for login before opening create-SBT and auto-resumes once the wallet account is available', async () => {

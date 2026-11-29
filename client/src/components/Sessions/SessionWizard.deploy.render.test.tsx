@@ -1,3 +1,20 @@
+import { contractViewerFixture } from './wizardRenderFixtures.testUtils';
+import type {
+  MockSelectorProps,
+  MockCreateGroupProps,
+  MockWizardProps,
+  MockDraftOverrides,
+  MockTooltipAction,
+} from './wizardRenderFixtures.testUtils';
+import {
+  fetchRuntime,
+  presentFixture,
+  fixtureString,
+  fixtureRecord,
+  partialEthers,
+  type FetchFixture,
+  type WalletRequest,
+} from '../../utilities/web3/web3.testUtils';
 // SessionWizard deploy render coverage owns worker deploy, post-deploy sync, and Lit provisioning.
 import fs from 'fs';
 import React from 'react';
@@ -17,14 +34,27 @@ import { buildContractViewerContracts } from '../DocsPage/contractViewerUtils.js
 import { buildSbtDetailPath } from '../../utilities/sbt/sbtDetailPath.js';
 import { SESSION_MODE_PRESET_IDS, cloneSessionModePreset } from '../../utilities/session/sessionModeProfile';
 
-const mockRegisterSessionOnChain = jest.fn();
-const mockFetchSessionFromRegistry = jest.fn();
-const mockUpsertSessionRegistryCache = jest.fn();
-const mockSessionExists = jest.fn(async () => false);
-const mockCreateSBT = jest.fn();
-const mockFinalizeDeferredCreateSbtDraftUpload = jest.fn();
-const mockDownloadDataFromArweave = jest.fn();
-const mockDecryptWithPassword = jest.fn();
+const mockRegisterSessionOnChain: jest.MockedFunction<
+  typeof import('../../utilities/web3/sessionRegistry').registerSessionOnChain
+> = jest.fn();
+const mockFetchSessionFromRegistry: jest.MockedFunction<
+  typeof import('../../utilities/web3/sessionRegistry').fetchSessionFromRegistry
+> = jest.fn();
+const mockUpsertSessionRegistryCache: jest.MockedFunction<
+  typeof import('../../utilities/web3/sessionRegistry').upsertSessionRegistryCache
+> = jest.fn();
+const mockSessionExists: jest.MockedFunction<(sessionId: string) => Promise<boolean>> = jest.fn(async () => false);
+const mockCreateSBT: jest.MockedFunction<(typeof import('../../utilities/web3/chainGateway'))['default']['createSBT']> =
+  jest.fn();
+const mockFinalizeDeferredCreateSbtDraftUpload: jest.MockedFunction<
+  typeof import('../SBTs/CreateSBTGroup').finalizeDeferredCreateSbtDraftUpload
+> = jest.fn();
+const mockDownloadDataFromArweave: jest.MockedFunction<
+  (typeof import('../../utilities/arweave/arweaveClient'))['arweaveClient']['downloadDataFromArweave']
+> = jest.fn();
+const mockDecryptWithPassword: jest.MockedFunction<
+  (typeof import('../../utilities/crypto/cryptography'))['cryptoUtils']['decryptWithPassword']
+> = jest.fn();
 const mockPendingSbtAddress = ethers.utils.getAddress('0x5fbdb2315678afecb367f032d93f642f64180aa3');
 const mockSecondPendingSbtAddress = ethers.utils.getAddress('0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512');
 const mockReplacementSbtAddress = ethers.utils.getAddress('0x8ba1f109551bd432803012645ac136ddd64dba72');
@@ -33,8 +63,8 @@ const TEST_ADMIN_ADDRESS = mockTestAdminAddress;
 const ORIGINAL_PUBLIC_URL = process.env.PUBLIC_URL;
 const mockSelectorSourceFactory = '0x538A48BC439A36D2A86e63114DCD9c429d2ddEcA';
 const mockSelectorSourceStartBlock = 30297069;
-let mockPersistedPublicWorkerConfig = null;
-const maybeHandlePublicWorkerVerificationRequest = (url, init = {}) => {
+let mockPersistedPublicWorkerConfig: Record<string, unknown> | null = null;
+const maybeHandlePublicWorkerVerificationRequest = (url: Parameters<FetchFixture>[0], init: RequestInit = {}) => {
   const normalizedUrl = String(url);
   if (normalizedUrl.endsWith('/admin/set-config')) {
     mockPersistedPublicWorkerConfig = JSON.parse(String(init.body || '{}')).config;
@@ -42,7 +72,7 @@ const maybeHandlePublicWorkerVerificationRequest = (url, init = {}) => {
   }
   if (normalizedUrl.includes('/session-config')) {
     const { litCredentials: _privateLitDescriptor, ...publicConfig } = mockPersistedPublicWorkerConfig || {};
-    if (publicConfig.ai) publicConfig.ai = { models: publicConfig.ai.models };
+    if (publicConfig.ai) publicConfig.ai = { models: fixtureRecord(publicConfig.ai).models };
     return { ok: true, status: 200, json: async () => ({ config: publicConfig }) };
   }
   return null;
@@ -82,7 +112,7 @@ const buildMockPendingSbtDraft = ({
   groupPassword = 'shared-secret',
   usesInviteCodes = false,
   deployed = false,
-} = {}) => ({
+}: MockDraftOverrides = {}) => ({
   id: `pending-${predictedAddress.toLowerCase()}`,
   predictedAddress,
   displayName,
@@ -106,9 +136,9 @@ const buildMockPendingSbtDraft = ({
   usesInviteCodes,
   deployed,
 });
-let mockCreateSbtDraftQueue = [];
+let mockCreateSbtDraftQueue: ReturnType<typeof buildMockPendingSbtDraft>[] = [];
 
-jest.mock('../SBTs/SBTSelector', () => (props) => {
+jest.mock('../SBTs/SBTSelector', () => (props: MockSelectorProps) => {
   const selectedEntries = Array.isArray(props.selectedSBTs) ? props.selectedSBTs : [];
   return (
     <div
@@ -149,7 +179,7 @@ jest.mock('../SBTs/SBTSelector', () => (props) => {
 });
 jest.mock('../SBTs/CreateSBTGroup', () => ({
   __esModule: true,
-  default: (props) => (
+  default: (props: MockCreateGroupProps) => (
     <div
       data-testid="mock-create-sbt-group"
       data-session-slug={props.sessionSlug || ''}
@@ -169,7 +199,8 @@ jest.mock('../SBTs/CreateSBTGroup', () => ({
       </button>
     </div>
   ),
-  finalizeDeferredCreateSbtDraftUpload: (...args) => mockFinalizeDeferredCreateSbtDraftUpload(...args),
+  finalizeDeferredCreateSbtDraftUpload: (...args: Parameters<typeof mockFinalizeDeferredCreateSbtDraftUpload>) =>
+    mockFinalizeDeferredCreateSbtDraftUpload(...args),
 }));
 jest.mock('../Gates/GateMultiSelectLock', () => () => <div data-testid="mock-wizard-gate-lock" />);
 jest.mock('../Shared/Json/JsonControls', () => ({
@@ -192,14 +223,15 @@ jest.mock('../../utilities/crypto/litProtocol.js', () => ({
 jest.mock('../../utilities/crypto/cryptography.js', () => ({
   cryptoUtils: {
     _getProvider: jest.fn(() => ({})),
-    decryptWithPassword: (...args) => mockDecryptWithPassword(...args),
+    decryptWithPassword: (...args: Parameters<typeof mockDecryptWithPassword>) => mockDecryptWithPassword(...args),
   },
 }));
 
 jest.mock('../../utilities/arweave/arweaveClient.js', () => ({
   arweaveClient: {
     uploadDataToArweave: jest.fn(),
-    downloadDataFromArweave: (...args) => mockDownloadDataFromArweave(...args),
+    downloadDataFromArweave: (...args: Parameters<typeof mockDownloadDataFromArweave>) =>
+      mockDownloadDataFromArweave(...args),
     buildArweaveGatewayUrl: jest.fn((txId) => `https://arweave.example.test/${txId}`),
   },
 }));
@@ -209,7 +241,8 @@ jest.mock('../../utilities/session/resourceKeys.js', () => ({
 }));
 
 jest.mock('../../utilities/web3/sessionRegistry.js', () => ({
-  registerSessionOnChain: (...args) => mockRegisterSessionOnChain(...args),
+  registerSessionOnChain: (...args: Parameters<typeof mockRegisterSessionOnChain>) =>
+    mockRegisterSessionOnChain(...args),
   sessionRegistryUtils: {
     normalizeSlug: jest.fn((value = '') =>
       String(value || '')
@@ -220,17 +253,19 @@ jest.mock('../../utilities/web3/sessionRegistry.js', () => ({
     normalizeSessionIdHex: jest.fn((value = '') => String(value || '').trim()),
     toRegistrySlug: jest.fn((value = '') => String(value || '').trim()),
     getRegistryContract: jest.fn(() => ({
-      sessionExists: (...args) => mockSessionExists(...args),
+      sessionExists: (...args: Parameters<typeof mockSessionExists>) => mockSessionExists(...args),
     })),
-    fetchSessionFromRegistry: (...args) => mockFetchSessionFromRegistry(...args),
-    upsertSessionRegistryCache: (...args) => mockUpsertSessionRegistryCache(...args),
+    fetchSessionFromRegistry: (...args: Parameters<typeof mockFetchSessionFromRegistry>) =>
+      mockFetchSessionFromRegistry(...args),
+    upsertSessionRegistryCache: (...args: Parameters<typeof mockUpsertSessionRegistryCache>) =>
+      mockUpsertSessionRegistryCache(...args),
   },
 }));
 
 jest.mock('../../utilities/web3/chainGateway.js', () => ({
   __esModule: true,
   default: {
-    createSBT: (...args) => mockCreateSBT(...args),
+    createSBT: (...args: Parameters<typeof mockCreateSBT>) => mockCreateSBT(...args),
     getSbtMetadata: jest.fn(async () => ({})),
   },
   getSessionConfigBySlugOrDefault: jest.fn((slug = '') => {
@@ -304,7 +339,7 @@ jest.mock('../../utilities/web3/rpcReadCache.js', () => ({
 }));
 
 jest.mock('../../variables/appConfig.js', () => {
-  const actual = jest.requireActual('../../variables/appConfig.js');
+  const actual = jest.requireActual<typeof import('../../variables/appConfig')>('../../variables/appConfig.js');
   return { ...actual };
 });
 
@@ -322,9 +357,10 @@ import SessionWizard, {
 } from './SessionWizard';
 import { resolveSessionWizardChipotleHookConfig } from './sessionWizardWorkerSecretSupport';
 
-const renderSessionWizard = (props = {}) => render(<SessionWizard network={{ id: 84532 }} {...props} />);
+const renderSessionWizard = (props: MockWizardProps = {}) =>
+  render(<SessionWizard network={{ id: 84532 }} {...props} />);
 const createTooltipStore = (tooltipsEnabled = true) =>
-  createStore((state = { sessionState: { tooltipsEnabled } }, action) => {
+  createStore((state = { sessionState: { tooltipsEnabled } }, action: MockTooltipAction) => {
     if (action.type === 'SET_TOOLTIPS') {
       return {
         sessionState: {
@@ -334,7 +370,10 @@ const createTooltipStore = (tooltipsEnabled = true) =>
     }
     return state;
   });
-const renderSessionWizardWithTooltipStore = ({ tooltipsEnabled = true, props = {} } = {}) => {
+const renderSessionWizardWithTooltipStore = ({
+  tooltipsEnabled = true,
+  props = {},
+}: { tooltipsEnabled?: boolean; props?: MockWizardProps } = {}) => {
   const store = createTooltipStore(tooltipsEnabled);
   const view = render(
     <Provider store={store}>
@@ -343,14 +382,14 @@ const renderSessionWizardWithTooltipStore = ({ tooltipsEnabled = true, props = {
   );
   return { store, ...view };
 };
-const renderLoggedInSessionWizard = (props = {}) =>
+const renderLoggedInSessionWizard = (props: MockWizardProps = {}) =>
   renderSessionWizard({
     account: TEST_ADMIN_ADDRESS,
     loginComplete: true,
     toggleLoginModal: jest.fn(),
     ...props,
   });
-const getWizardResourceCard = (resourceKey) =>
+const getWizardResourceCard = (resourceKey: string) =>
   screen
     .getAllByTestId(E2E_TESTIDS.WIZARD_RESOURCE_CARD)
     .find((card) => card.getAttribute('data-ce-resource-key') === resourceKey);
@@ -375,17 +414,17 @@ const seedDecentralizedProfile = ({ usesLit = false } = {}) => {
   );
 };
 // Every setup section but Basics starts closed behind its More button.
-const openSetupSection = (key) => {
+const openSetupSection = (key: string) => {
   const toggle = screen.queryByTestId(`ce-setup-more-${key}`);
   if (!toggle || toggle.getAttribute('aria-expanded') === 'true') return;
   fireEvent.click(toggle);
 };
 // The registry network moved from the header into Hosting's More (on-chain profiles).
-const selectRegistryNetwork = (chainId) => {
+const selectRegistryNetwork = (chainId: string | number) => {
   openSetupSection('hosting');
-  fireEvent.change(document.getElementById('ce-setup-chain'), { target: { value: String(chainId) } });
+  fireEvent.change(presentFixture(document.getElementById('ce-setup-chain')), { target: { value: String(chainId) } });
 };
-const setCloudflareApiToken = (value) => {
+const setCloudflareApiToken = (value: string) => {
   fireEvent.change(screen.getByTestId(E2E_TESTIDS.WIZARD_CLOUDFLARE_API_TOKEN), { target: { value } });
 };
 
@@ -408,46 +447,50 @@ describe('SessionWizard deploy render validation', () => {
     localStorage.clear();
     sessionStorage.clear();
     mockPersistedPublicWorkerConfig = null;
-    buildContractViewerContracts.mockImplementation(({ sessionContracts = {} } = {}) =>
-      Object.keys(sessionContracts).map((contractKey) => ({
-        key: contractKey,
-        name:
-          contractKey === 'surveys'
-            ? 'Questions and Surveys'
-            : contractKey === 'sbtFactory'
-              ? 'SBT Factory'
-              : contractKey === 'sessionRegistry'
-                ? 'Session Registry'
-                : contractKey,
-        explainer: `Explainer for ${contractKey}`,
-        sourceFile:
-          contractKey === 'surveys'
-            ? 'Surveys.sol'
-            : contractKey === 'sbtFactory'
-              ? 'SBTFactory.sol'
-              : contractKey === 'sessionRegistry'
-                ? 'SessionRegistry.sol'
-                : 'Contract.sol',
-        source: `contract ${contractKey} {}`,
-        addresses: sessionContracts[contractKey]?.address
-          ? [
-              {
-                address: sessionContracts[contractKey].address,
-                id: sessionContracts[contractKey].chainId || 84532,
-                testnet: true,
-                explorerUrl: `https://example.example.test/${contractKey}`,
-              },
-            ]
-          : [],
-      })),
-    );
+    jest
+      .mocked(contractViewerFixture(buildContractViewerContracts))
+      .mockImplementation(({ sessionContracts = {} } = {}) =>
+        Object.keys(presentFixture(sessionContracts)).map((contractKey) => ({
+          key: contractKey,
+          name:
+            contractKey === 'surveys'
+              ? 'Questions and Surveys'
+              : contractKey === 'sbtFactory'
+                ? 'SBT Factory'
+                : contractKey === 'sessionRegistry'
+                  ? 'Session Registry'
+                  : contractKey,
+          explainer: `Explainer for ${contractKey}`,
+          sourceFile:
+            contractKey === 'surveys'
+              ? 'Surveys.sol'
+              : contractKey === 'sbtFactory'
+                ? 'SBTFactory.sol'
+                : contractKey === 'sessionRegistry'
+                  ? 'SessionRegistry.sol'
+                  : 'Contract.sol',
+          source: `contract ${contractKey} {}`,
+          addresses: presentFixture(sessionContracts)[contractKey]?.address
+            ? [
+                {
+                  address: presentFixture(presentFixture(sessionContracts)[contractKey].address),
+                  id: presentFixture(sessionContracts)[contractKey].chainId || 84532,
+                  testnet: true,
+                  explorerUrl: `https://example.example.test/${contractKey}`,
+                },
+              ]
+            : [],
+        })),
+      );
   });
 
   it('excludes cached legacy Lit payer secrets from deploy payloads', async () => {
     const originalFetch = global.fetch;
-    const workerAuth = require('../../utilities/worker/workerAuth.js');
+    const workerAuth = jest.mocked(
+      require('../../utilities/worker/workerAuth.js') as typeof import('../../utilities/worker/workerAuth'),
+    );
     const originalNormalizeWorkerUrl = workerAuth.normalizeWorkerUrl.getMockImplementation();
-    const web3ProviderSpy = jest.spyOn(ethers.providers, 'Web3Provider').mockImplementation(() => ({
+    const web3ProviderSpy = jest.spyOn(partialEthers(ethers).providers, 'Web3Provider').mockImplementation(() => ({
       getSigner: () => ({
         getAddress: jest.fn().mockResolvedValue(TEST_ADMIN_ADDRESS),
         signMessage: jest.fn().mockResolvedValue('0xsigned-admin-request'),
@@ -477,7 +520,7 @@ describe('SessionWizard deploy render validation', () => {
       const trimmed = String(value || '').trim();
       return trimmed || 'https://deploy-helper.example.test';
     });
-    global.fetch = jest.fn(async (url, init = {}) => {
+    fetchRuntime.fetch = jest.fn(async (url: Parameters<FetchFixture>[0], init: RequestInit = {}) => {
       const normalizedUrl = String(url);
       const publicVerificationResponse = maybeHandlePublicWorkerVerificationRequest(normalizedUrl, init);
       if (publicVerificationResponse) return publicVerificationResponse;
@@ -534,16 +577,18 @@ describe('SessionWizard deploy render validation', () => {
 
       fireEvent.click(screen.getByTestId(E2E_TESTIDS.WIZARD_DEPLOY_WORKER));
 
-      let deployCall;
+      let deployCall: Parameters<FetchFixture> | undefined;
       await waitFor(
         () => {
-          deployCall = global.fetch.mock.calls.find(([url]) => String(url).endsWith('/deploy'));
+          deployCall = jest.mocked(fetchRuntime.fetch).mock.calls.find(([url]) => String(url).endsWith('/deploy'));
           expect(deployCall).toBeTruthy();
         },
         { timeout: 8000 },
       );
 
-      const deployPayload = JSON.parse(deployCall[1].body);
+      const deployPayload = JSON.parse(
+        fixtureString(presentFixture(presentFixture<Parameters<FetchFixture>>(deployCall)[1]).body),
+      );
       expect(deployPayload.secrets).toEqual(
         expect.objectContaining({
           openaiKey: 'sk-latest',
@@ -562,7 +607,7 @@ describe('SessionWizard deploy render validation', () => {
       );
     } finally {
       global.fetch = originalFetch;
-      workerAuth.normalizeWorkerUrl.mockImplementation(originalNormalizeWorkerUrl);
+      workerAuth.normalizeWorkerUrl.mockImplementation(presentFixture(originalNormalizeWorkerUrl));
       web3ProviderSpy.mockRestore();
       verifyMessageSpy.mockRestore();
     }
@@ -570,9 +615,11 @@ describe('SessionWizard deploy render validation', () => {
 
   it('sends the latest worker secret snapshot in the deploy payload', async () => {
     const originalFetch = global.fetch;
-    const workerAuth = require('../../utilities/worker/workerAuth.js');
+    const workerAuth = jest.mocked(
+      require('../../utilities/worker/workerAuth.js') as typeof import('../../utilities/worker/workerAuth'),
+    );
     const originalNormalizeWorkerUrl = workerAuth.normalizeWorkerUrl.getMockImplementation();
-    const web3ProviderSpy = jest.spyOn(ethers.providers, 'Web3Provider').mockImplementation(() => ({
+    const web3ProviderSpy = jest.spyOn(partialEthers(ethers).providers, 'Web3Provider').mockImplementation(() => ({
       getSigner: () => ({
         getAddress: jest.fn().mockResolvedValue(TEST_ADMIN_ADDRESS),
         signMessage: jest.fn().mockResolvedValue('0xsigned-admin-request'),
@@ -583,7 +630,7 @@ describe('SessionWizard deploy render validation', () => {
       const trimmed = String(value || '').trim();
       return trimmed || 'https://deploy-helper.example.test';
     });
-    global.fetch = jest.fn(async (url, init = {}) => {
+    fetchRuntime.fetch = jest.fn(async (url: Parameters<FetchFixture>[0], init: RequestInit = {}) => {
       const normalizedUrl = String(url);
       const publicVerificationResponse = maybeHandlePublicWorkerVerificationRequest(normalizedUrl, init);
       if (publicVerificationResponse) return publicVerificationResponse;
@@ -659,10 +706,10 @@ describe('SessionWizard deploy render validation', () => {
 
       fireEvent.click(screen.getByTestId(E2E_TESTIDS.WIZARD_DEPLOY_WORKER));
 
-      let deployCall;
+      let deployCall: Parameters<FetchFixture> | undefined;
       await waitFor(
         () => {
-          deployCall = global.fetch.mock.calls.find(([url]) => String(url).endsWith('/deploy'));
+          deployCall = jest.mocked(fetchRuntime.fetch).mock.calls.find(([url]) => String(url).endsWith('/deploy'));
           if (!deployCall) {
             const deployStatus = screen.queryByTestId(E2E_TESTIDS.WIZARD_DEPLOY_STATUS)?.textContent || '<none>';
             throw new Error(`Deploy call not found. Status: ${deployStatus}`);
@@ -671,7 +718,9 @@ describe('SessionWizard deploy render validation', () => {
         { timeout: 8000 },
       );
 
-      const deployPayload = JSON.parse(deployCall[1].body);
+      const deployPayload = JSON.parse(
+        fixtureString(presentFixture(presentFixture<Parameters<FetchFixture>>(deployCall)[1]).body),
+      );
       expect(deployPayload.embeddedDeployHelperEnabled).toBe(true);
       expect(deployPayload.secrets).toEqual(
         expect.objectContaining({
@@ -701,8 +750,10 @@ describe('SessionWizard deploy render validation', () => {
           }),
         }),
       );
-      const secretsSyncCall = global.fetch.mock.calls.find(([url]) => String(url).endsWith('/admin/set-secrets'));
-      const secretsSyncPayload = JSON.parse(secretsSyncCall[1].body);
+      const secretsSyncCall = jest
+        .mocked(fetchRuntime.fetch)
+        .mock.calls.find(([url]) => String(url).endsWith('/admin/set-secrets'));
+      const secretsSyncPayload = JSON.parse(fixtureString(presentFixture(presentFixture(secretsSyncCall)[1]).body));
       expect(secretsSyncPayload.secrets).toEqual(
         expect.objectContaining({
           openaiKey: 'sk-latest',
@@ -727,10 +778,10 @@ describe('SessionWizard deploy render validation', () => {
         },
         { timeout: 8000 },
       );
-      expect(global.fetch.mock.calls.some(([url]) => String(url).endsWith('/account'))).toBe(false);
+      expect(jest.mocked(fetchRuntime.fetch).mock.calls.some(([url]) => String(url).endsWith('/account'))).toBe(false);
     } finally {
       global.fetch = originalFetch;
-      workerAuth.normalizeWorkerUrl.mockImplementation(originalNormalizeWorkerUrl);
+      workerAuth.normalizeWorkerUrl.mockImplementation(presentFixture(originalNormalizeWorkerUrl));
       web3ProviderSpy.mockRestore();
       verifyMessageSpy.mockRestore();
     }
@@ -738,9 +789,11 @@ describe('SessionWizard deploy render validation', () => {
 
   it('rejects stale partial Lit runtime instead of auto-provisioning with cached secrets', async () => {
     const originalFetch = global.fetch;
-    const workerAuth = require('../../utilities/worker/workerAuth.js');
+    const workerAuth = jest.mocked(
+      require('../../utilities/worker/workerAuth.js') as typeof import('../../utilities/worker/workerAuth'),
+    );
     const originalNormalizeWorkerUrl = workerAuth.normalizeWorkerUrl.getMockImplementation();
-    const web3ProviderSpy = jest.spyOn(ethers.providers, 'Web3Provider').mockImplementation(() => ({
+    const web3ProviderSpy = jest.spyOn(partialEthers(ethers).providers, 'Web3Provider').mockImplementation(() => ({
       getSigner: () => ({
         getAddress: jest.fn().mockResolvedValue(TEST_ADMIN_ADDRESS),
         signMessage: jest.fn().mockResolvedValue('0xsigned-admin-request'),
@@ -751,7 +804,7 @@ describe('SessionWizard deploy render validation', () => {
       const trimmed = String(value || '').trim();
       return trimmed || 'https://deploy-helper.example.test';
     });
-    global.fetch = jest.fn(async (url, init = {}) => {
+    fetchRuntime.fetch = jest.fn(async (url: Parameters<FetchFixture>[0], init: RequestInit = {}) => {
       const normalizedUrl = String(url);
       const publicVerificationResponse = maybeHandlePublicWorkerVerificationRequest(normalizedUrl, init);
       if (publicVerificationResponse) return publicVerificationResponse;
@@ -838,13 +891,15 @@ describe('SessionWizard deploy render validation', () => {
         },
         { timeout: 8000 },
       );
-      expect(global.fetch.mock.calls.some(([url]) => String(url).endsWith('/deploy'))).toBe(false);
-      expect(global.fetch.mock.calls.some(([url]) => String(url).endsWith('/admin/lit-chipotle-provision'))).toBe(
-        false,
-      );
+      expect(jest.mocked(fetchRuntime.fetch).mock.calls.some(([url]) => String(url).endsWith('/deploy'))).toBe(false);
+      expect(
+        jest
+          .mocked(fetchRuntime.fetch)
+          .mock.calls.some(([url]) => String(url).endsWith('/admin/lit-chipotle-provision')),
+      ).toBe(false);
     } finally {
       global.fetch = originalFetch;
-      workerAuth.normalizeWorkerUrl.mockImplementation(originalNormalizeWorkerUrl);
+      workerAuth.normalizeWorkerUrl.mockImplementation(presentFixture(originalNormalizeWorkerUrl));
       web3ProviderSpy.mockRestore();
       verifyMessageSpy.mockRestore();
     }
@@ -852,11 +907,15 @@ describe('SessionWizard deploy render validation', () => {
 
   it('auto-bootstraps Lit runtime from the Lit API key and ignores stale hidden runtime fields', async () => {
     const originalFetch = global.fetch;
-    const workerAuth = require('../../utilities/worker/workerAuth.js');
-    const litProtocol = require('../../utilities/crypto/litProtocol.js');
+    const workerAuth = jest.mocked(
+      require('../../utilities/worker/workerAuth.js') as typeof import('../../utilities/worker/workerAuth'),
+    );
+    const litProtocol = require('../../utilities/crypto/litProtocol.js') as jest.Mocked<
+      typeof import('../../utilities/crypto/litProtocol')
+    >;
     const originalNormalizeWorkerUrl = workerAuth.normalizeWorkerUrl.getMockImplementation();
     litProtocol.createLitHooks.mockClear();
-    const web3ProviderSpy = jest.spyOn(ethers.providers, 'Web3Provider').mockImplementation(() => ({
+    const web3ProviderSpy = jest.spyOn(partialEthers(ethers).providers, 'Web3Provider').mockImplementation(() => ({
       getSigner: () => ({
         getAddress: jest.fn().mockResolvedValue(TEST_ADMIN_ADDRESS),
         signMessage: jest.fn().mockResolvedValue('0xsigned-admin-request'),
@@ -867,7 +926,7 @@ describe('SessionWizard deploy render validation', () => {
       const trimmed = String(value || '').trim();
       return trimmed || 'https://deploy-helper.example.test';
     });
-    global.fetch = jest.fn(async (url, init = {}) => {
+    fetchRuntime.fetch = jest.fn(async (url: Parameters<FetchFixture>[0], init: RequestInit = {}) => {
       const normalizedUrl = String(url);
       const publicVerificationResponse = maybeHandlePublicWorkerVerificationRequest(normalizedUrl, init);
       if (publicVerificationResponse) return publicVerificationResponse;
@@ -964,8 +1023,10 @@ describe('SessionWizard deploy render validation', () => {
         { timeout: 8000 },
       );
 
-      const deployCall = global.fetch.mock.calls.find(([url]) => String(url).endsWith('/deploy'));
-      const deployPayload = JSON.parse(deployCall[1].body);
+      const deployCall = jest.mocked(fetchRuntime.fetch).mock.calls.find(([url]) => String(url).endsWith('/deploy'));
+      const deployPayload = JSON.parse(
+        fixtureString(presentFixture(presentFixture<Parameters<FetchFixture>>(deployCall)[1]).body),
+      );
       expect(deployPayload.secrets).toEqual(
         expect.objectContaining({
           litAccountApiKey: 'lit-account-key',
@@ -986,12 +1047,12 @@ describe('SessionWizard deploy render validation', () => {
       const bootstrapAuthCall = workerAuth.buildSignedAdminActionAuth.mock.calls.find(
         ([arg]) => arg?.action === 'lit-chipotle-bootstrap-session',
       );
-      expect(bootstrapAuthCall[0].body.litApiBase).toBeUndefined();
-      expect(bootstrapAuthCall[0].body.litUsageApiKey).toBeUndefined();
-      const bootstrapCall = global.fetch.mock.calls.find(([url]) =>
-        String(url).endsWith('/admin/lit-chipotle-bootstrap-session'),
-      );
-      const bootstrapPayload = JSON.parse(bootstrapCall[1].body);
+      expect(fixtureRecord(presentFixture(presentFixture(bootstrapAuthCall)[0]).body).litApiBase).toBeUndefined();
+      expect(fixtureRecord(presentFixture(presentFixture(bootstrapAuthCall)[0]).body).litUsageApiKey).toBeUndefined();
+      const bootstrapCall = jest
+        .mocked(fetchRuntime.fetch)
+        .mock.calls.find(([url]) => String(url).endsWith('/admin/lit-chipotle-bootstrap-session'));
+      const bootstrapPayload = JSON.parse(fixtureString(presentFixture(presentFixture(bootstrapCall)[1]).body));
       expect(bootstrapPayload.litAccountApiKey).toBe('lit-account-key');
       expect(bootstrapPayload.litUsageApiKey).toBeUndefined();
       expect(bootstrapPayload.litGroupId).toBeUndefined();
@@ -1014,12 +1075,14 @@ describe('SessionWizard deploy render validation', () => {
         },
         { timeout: 8000 },
       );
-      expect(global.fetch.mock.calls.some(([url]) => String(url).endsWith('/admin/lit-chipotle-provision'))).toBe(
-        false,
-      );
+      expect(
+        jest
+          .mocked(fetchRuntime.fetch)
+          .mock.calls.some(([url]) => String(url).endsWith('/admin/lit-chipotle-provision')),
+      ).toBe(false);
     } finally {
       global.fetch = originalFetch;
-      workerAuth.normalizeWorkerUrl.mockImplementation(originalNormalizeWorkerUrl);
+      workerAuth.normalizeWorkerUrl.mockImplementation(presentFixture(originalNormalizeWorkerUrl));
       web3ProviderSpy.mockRestore();
       verifyMessageSpy.mockRestore();
     }
@@ -1027,9 +1090,11 @@ describe('SessionWizard deploy render validation', () => {
 
   it('skips browser secret sync when the deploy helper confirms it already wrote worker secrets', async () => {
     const originalFetch = global.fetch;
-    const workerAuth = require('../../utilities/worker/workerAuth.js');
+    const workerAuth = jest.mocked(
+      require('../../utilities/worker/workerAuth.js') as typeof import('../../utilities/worker/workerAuth'),
+    );
     const originalNormalizeWorkerUrl = workerAuth.normalizeWorkerUrl.getMockImplementation();
-    const web3ProviderSpy = jest.spyOn(ethers.providers, 'Web3Provider').mockImplementation(() => ({
+    const web3ProviderSpy = jest.spyOn(partialEthers(ethers).providers, 'Web3Provider').mockImplementation(() => ({
       getSigner: () => ({
         getAddress: jest.fn().mockResolvedValue(TEST_ADMIN_ADDRESS),
         signMessage: jest.fn().mockResolvedValue('0xsigned-admin-request'),
@@ -1040,7 +1105,7 @@ describe('SessionWizard deploy render validation', () => {
       const trimmed = String(value || '').trim();
       return trimmed || 'https://deploy-helper.example.test';
     });
-    global.fetch = jest.fn(async (url, init = {}) => {
+    fetchRuntime.fetch = jest.fn(async (url: Parameters<FetchFixture>[0], init: RequestInit = {}) => {
       const normalizedUrl = String(url);
       const publicVerificationResponse = maybeHandlePublicWorkerVerificationRequest(normalizedUrl, init);
       if (publicVerificationResponse) return publicVerificationResponse;
@@ -1103,11 +1168,13 @@ describe('SessionWizard deploy render validation', () => {
         },
         { timeout: 8000 },
       );
-      expect(global.fetch.mock.calls.some(([url]) => String(url).endsWith('/account'))).toBe(false);
-      expect(global.fetch.mock.calls.some(([url]) => String(url).endsWith('/admin/set-secrets'))).toBe(false);
+      expect(jest.mocked(fetchRuntime.fetch).mock.calls.some(([url]) => String(url).endsWith('/account'))).toBe(false);
+      expect(
+        jest.mocked(fetchRuntime.fetch).mock.calls.some(([url]) => String(url).endsWith('/admin/set-secrets')),
+      ).toBe(false);
     } finally {
       global.fetch = originalFetch;
-      workerAuth.normalizeWorkerUrl.mockImplementation(originalNormalizeWorkerUrl);
+      workerAuth.normalizeWorkerUrl.mockImplementation(presentFixture(originalNormalizeWorkerUrl));
       web3ProviderSpy.mockRestore();
       verifyMessageSpy.mockRestore();
     }
@@ -1115,15 +1182,19 @@ describe('SessionWizard deploy render validation', () => {
 
   it('backfills the deploy admin address from the connected wallet provider when account props lag behind', async () => {
     const originalFetch = global.fetch;
-    const workerAuth = require('../../utilities/worker/workerAuth.js');
-    const { cryptoUtils } = require('../../utilities/crypto/cryptography.js');
+    const workerAuth = jest.mocked(
+      require('../../utilities/worker/workerAuth.js') as typeof import('../../utilities/worker/workerAuth'),
+    );
+    const { cryptoUtils } = require('../../utilities/crypto/cryptography.js') as jest.Mocked<
+      typeof import('../../utilities/crypto/cryptography')
+    >;
     const originalNormalizeWorkerUrl = workerAuth.normalizeWorkerUrl.getMockImplementation();
     const originalGetProvider = cryptoUtils._getProvider.getMockImplementation();
     workerAuth.normalizeWorkerUrl.mockImplementation((value = '') => {
       const trimmed = String(value || '').trim();
       return trimmed || 'https://deploy-helper.example.test';
     });
-    const providerRequest = jest.fn(async ({ method }) => {
+    const providerRequest = jest.fn(async ({ method }: WalletRequest) => {
       if (method === 'eth_accounts' || method === 'eth_requestAccounts') {
         return [TEST_ADMIN_ADDRESS];
       }
@@ -1132,7 +1203,7 @@ describe('SessionWizard deploy render validation', () => {
     cryptoUtils._getProvider.mockImplementation(() => ({
       request: providerRequest,
     }));
-    global.fetch = jest.fn(async (url, init = {}) => {
+    fetchRuntime.fetch = jest.fn(async (url: Parameters<FetchFixture>[0], init: RequestInit = {}) => {
       const normalizedUrl = String(url);
       const publicVerificationResponse = maybeHandlePublicWorkerVerificationRequest(normalizedUrl, init);
       if (publicVerificationResponse) return publicVerificationResponse;
@@ -1183,16 +1254,18 @@ describe('SessionWizard deploy render validation', () => {
 
       fireEvent.click(screen.getByTestId(E2E_TESTIDS.WIZARD_DEPLOY_WORKER));
 
-      let deployCall;
+      let deployCall: Parameters<FetchFixture> | undefined;
       await waitFor(
         () => {
-          deployCall = global.fetch.mock.calls.find(([url]) => String(url).endsWith('/deploy'));
+          deployCall = jest.mocked(fetchRuntime.fetch).mock.calls.find(([url]) => String(url).endsWith('/deploy'));
           expect(deployCall).toBeTruthy();
         },
         { timeout: 8000 },
       );
 
-      const deployPayload = JSON.parse(deployCall[1].body);
+      const deployPayload = JSON.parse(
+        fixtureString(presentFixture(presentFixture<Parameters<FetchFixture>>(deployCall)[1]).body),
+      );
       expect(deployPayload.adminAddress).toBe(TEST_ADMIN_ADDRESS);
       expect(providerRequest.mock.calls.map(([payload]) => payload?.method)).not.toContain('eth_requestAccounts');
       await waitFor(
@@ -1201,11 +1274,11 @@ describe('SessionWizard deploy render validation', () => {
         },
         { timeout: 8000 },
       );
-      expect(global.fetch.mock.calls.some(([url]) => String(url).endsWith('/account'))).toBe(false);
+      expect(jest.mocked(fetchRuntime.fetch).mock.calls.some(([url]) => String(url).endsWith('/account'))).toBe(false);
     } finally {
       global.fetch = originalFetch;
-      workerAuth.normalizeWorkerUrl.mockImplementation(originalNormalizeWorkerUrl);
-      cryptoUtils._getProvider.mockImplementation(originalGetProvider);
+      workerAuth.normalizeWorkerUrl.mockImplementation(presentFixture(originalNormalizeWorkerUrl));
+      cryptoUtils._getProvider.mockImplementation(presentFixture(originalGetProvider));
     }
   });
 });
