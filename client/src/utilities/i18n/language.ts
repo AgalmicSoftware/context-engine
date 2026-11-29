@@ -14,6 +14,10 @@ const CATALOGUE_URLS: Record<string, string> = {
   es: esCatalogueUrl,
 };
 
+// Languages that cover every page and that a speaker has reviewed. Only these appear in the language switcher,
+// which stays hidden while the list is empty; every language above can still be opened with a lang= link.
+export const OFFERED_LANGUAGES: readonly string[] = [];
+
 export function isSupportedLanguage(language: string | null | undefined): language is string {
   return language === SOURCE_LANGUAGE || (!!language && Object.prototype.hasOwnProperty.call(CATALOGUE_URLS, language));
 }
@@ -70,6 +74,12 @@ export function chooseLanguage(language: string, reload: () => void = () => wind
   } catch {
     // Restricted storage: the choice cannot be kept, and the page stays as it is.
     return;
+  }
+  // A lang= tag in the address would win over the new choice after the reload, so it is taken out first.
+  const url = new URL(window.location.href);
+  if (url.searchParams.has(LANGUAGE_URL_TAG)) {
+    url.searchParams.delete(LANGUAGE_URL_TAG);
+    window.history.replaceState(window.history.state, '', url.toString());
   }
   reload();
 }

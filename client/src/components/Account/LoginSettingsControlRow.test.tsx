@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { getThemeMetadata } from '../../utilities/ui/themeRegistry';
@@ -7,10 +7,19 @@ import { clearStoredThemePreference, setStoredThemePreference } from '../../util
 
 import { LoginSettingsConfigToggleControl, LoginSettingsControlRow } from './LoginSettingsControlRow';
 
+const mockOffered: string[] = [];
+jest.mock('../../utilities/i18n/language', () => ({
+  ...jest.requireActual<typeof import('../../utilities/i18n/language')>('../../utilities/i18n/language'),
+  get OFFERED_LANGUAGES() {
+    return mockOffered;
+  },
+}));
+
 describe('LoginSettingsControlRow', () => {
   afterEach(() => {
     jest.restoreAllMocks();
     clearStoredThemePreference();
+    mockOffered.length = 0;
   });
 
   it('renders the config toggle state and click handler', () => {
@@ -126,6 +135,20 @@ describe('LoginSettingsControlRow', () => {
     renderStrip({ showAppearance: false });
     expect(screen.queryByRole('button', { name: /^Appearance/ })).not.toBeInTheDocument();
     expect(screen.getByTestId('ce-settings-quick-controls').children).toHaveLength(3);
+  });
+
+  it('adds a Language cell after Appearance once a language is offered', () => {
+    mockOffered.push('es');
+    renderStrip();
+    const strip = screen.getByTestId('ce-settings-quick-controls');
+    expect(Array.from(strip.children).map((cell) => cell.getAttribute('data-cell'))).toEqual([
+      'config',
+      'session',
+      'explainers',
+      'appearance',
+      'language',
+    ]);
+    expect(within(strip).getByRole('combobox', { name: 'Language' })).toHaveValue('en');
   });
 
   it('can omit the session summary from a settings-only control row', () => {

@@ -2,6 +2,7 @@ import React from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCog } from '@fortawesome/free-solid-svg-icons';
 import styles from './Account.module.scss';
+import LanguageSelect from './LanguageSelect';
 import LoginThemeQuickControl from './LoginThemeQuickControl';
 
 type LoginSettingsOverview = {
@@ -51,6 +52,7 @@ const LoginPreLoginSettingsDisplay = ({
     <div className={styles.preLoginSettingsShell}>
       <div className={styles.preLoginSettingsTopRow}>
         <div className={styles.preLoginSessionSummary}>{sessionControl}</div>
+        <LanguageSelect />
         <button
           type="button"
           aria-label="Toggle pre-login settings"

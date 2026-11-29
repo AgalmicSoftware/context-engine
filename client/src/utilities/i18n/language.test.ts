@@ -2,7 +2,9 @@ import {
   activateLanguage,
   CATALOGUE_TIMEOUT_MS,
   chooseLanguage,
+  isSupportedLanguage,
   LANGUAGE_STORAGE_KEY,
+  OFFERED_LANGUAGES,
   resolveLanguage,
 } from './language';
 import { activateCatalogue, getActiveLanguage, tr } from './translate';
@@ -55,6 +57,18 @@ describe('language choice', () => {
     expect(window.localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBeNull();
   });
 
+  it("takes a link's lang tag out before reloading, so the new choice is the one shown", () => {
+    window.history.replaceState({ step: 2 }, '', '/session/demo?open=3&lang=es#report');
+    const reload = jest.fn();
+    chooseLanguage('en', reload);
+    expect(window.location.pathname).toBe('/session/demo');
+    expect(window.location.search).toBe('?open=3');
+    expect(window.location.hash).toBe('#report');
+    expect(window.history.state).toEqual({ step: 2 });
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(resolveLanguage()).toBe('en');
+  });
+
   it('stays in English when the catalogue cannot be fetched', async () => {
     answerFetch({ ok: false, status: 404 });
     const logged = jest.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -88,6 +102,10 @@ describe('language choice', () => {
     await activateLanguage('es');
     expect(document.documentElement.lang).toBe('en');
     logged.mockRestore();
+  });
+
+  it('offers only languages it has a catalogue for', () => {
+    expect(OFFERED_LANGUAGES.every((language) => isSupportedLanguage(language))).toBe(true);
   });
 
   it('ignores a language it has no catalogue for', () => {

@@ -6,8 +6,10 @@ import { faCaretDown, faCaretUp } from '@fortawesome/free-solid-svg-icons';
 import styles from './Account.module.scss';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import { CE_THEME_SELECTOR_ENABLED } from '../../variables/appConfig.js';
+import { tr } from '../../utilities/i18n/translate';
 import AppThemeSelector, { useThemeChoiceLabel } from './AppThemeSelector';
 import ColorBlindModeControl from './ColorBlindModeControl';
+import LanguageSelect, { switcherLanguages } from './LanguageSelect';
 
 type DisclosureButtonProps = {
   expanded?: boolean;
@@ -121,6 +123,8 @@ const LoginSettingsStrip = ({
           )
         : null,
     },
+    // Present only once a language is offered; the strip's layout makes room for it then.
+    { key: 'language', label: tr('Language'), control: switcherLanguages().length ? <LanguageSelect /> : null },
   ];
   return (
     <>
