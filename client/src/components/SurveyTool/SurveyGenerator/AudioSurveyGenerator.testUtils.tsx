@@ -1,46 +1,69 @@
 import React, { act } from 'react';
-import { createRoot } from 'react-dom/client';
+import { createRoot, type Root } from 'react-dom/client';
 
-const mockCallAI = jest.fn();
-const mockProcessAdditionalSources = jest.fn();
-const mockFetchContentFromURL = jest.fn();
-const mockAnalyzePhotoForQuestionGeneration = jest.fn();
-const mockGetAllSessionSlugs = jest.fn();
-const mockGetSessionConfigBySlug = jest.fn();
+type AiClient = typeof import('../../../utilities/ai/aiClient');
+type ChainGateway = typeof import('../../../utilities/web3/chainGateway');
+type DocUploads = typeof import('../../../utilities/docLibrary/uploads');
+type PartialUpload<T extends (...args: never[]) => Promise<unknown>> = (
+  ...args: Parameters<T>
+) => Promise<Partial<Awaited<ReturnType<T>>>>;
+type AudioInputProps = React.ComponentProps<typeof import('../../Shared/AudioInput/AudioInput').default>;
+type DocumentLibraryPanelProps = React.ComponentProps<
+  typeof import('../../DocumentLibrary/DocumentLibraryPanel').default
+>;
+
+const testGlobal: typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean } = globalThis;
+
+const mockCallAI: jest.MockedFunction<AiClient['callAI']> = jest.fn();
+const mockProcessAdditionalSources: jest.MockedFunction<AiClient['processAdditionalSources']> = jest.fn();
+const mockFetchContentFromURL: jest.MockedFunction<AiClient['fetchContentFromURL']> = jest.fn();
+const mockAnalyzePhotoForQuestionGeneration: jest.MockedFunction<AiClient['analyzePhotoForQuestionGeneration']> =
+  jest.fn();
+const mockGetAllSessionSlugs: jest.MockedFunction<ChainGateway['getAllSessionSlugs']> = jest.fn();
+const mockGetSessionConfigBySlug: jest.MockedFunction<ChainGateway['getSessionConfigBySlug']> = jest.fn();
 const mockDocumentLibraryPanel = jest.fn();
 const mockCorpusViewer = jest.fn();
 const mockAudioInput = jest.fn();
-const mockUploadDocLibraryFile = jest.fn();
-const mockUploadDocLibraryUrlRecord = jest.fn();
-const mockFetchImageFromURL = jest.fn();
-const mockReadCompactImageClipboard = jest.fn();
+const mockUploadDocLibraryFile: jest.MockedFunction<PartialUpload<DocUploads['uploadDocLibraryFile']>> = jest.fn();
+const mockUploadDocLibraryUrlRecord: jest.MockedFunction<PartialUpload<DocUploads['uploadDocLibraryUrlRecord']>> =
+  jest.fn();
+const mockFetchImageFromURL: jest.MockedFunction<
+  (typeof import('../../../utilities/ui/imageFetchClient'))['fetchImageFromURL']
+> = jest.fn();
+const mockReadCompactImageClipboard: jest.MockedFunction<
+  (typeof import('../../Shared/compactImageClipboard'))['readCompactImageClipboard']
+> = jest.fn();
 let mockCorpusViewerModuleLoadCount = 0;
-let originalCreateObjectURL;
-let originalRevokeObjectURL;
+let originalCreateObjectURL: typeof URL.createObjectURL | undefined;
+let originalRevokeObjectURL: typeof URL.revokeObjectURL | undefined;
 let previewUrlCounter = 0;
 
 jest.mock('../../../utilities/ai/aiClient.js', () => ({
-  callAI: (...args) => mockCallAI(...args),
+  callAI: (...args: Parameters<typeof mockCallAI>) => mockCallAI(...args),
   transcribeAudio: jest.fn(),
   generateAudioDiscussionSummary: jest.fn(),
   uploadMarkdownSummaryToArweave: jest.fn(),
-  processAdditionalSources: (...args) => mockProcessAdditionalSources(...args),
-  fetchContentFromURL: (...args) => mockFetchContentFromURL(...args),
-  analyzePhotoForQuestionGeneration: (...args) => mockAnalyzePhotoForQuestionGeneration(...args),
+  processAdditionalSources: (...args: Parameters<typeof mockProcessAdditionalSources>) =>
+    mockProcessAdditionalSources(...args),
+  fetchContentFromURL: (...args: Parameters<typeof mockFetchContentFromURL>) => mockFetchContentFromURL(...args),
+  analyzePhotoForQuestionGeneration: (...args: Parameters<typeof mockAnalyzePhotoForQuestionGeneration>) =>
+    mockAnalyzePhotoForQuestionGeneration(...args),
 }));
 
 jest.mock('../../../utilities/ui/imageFetchClient.js', () => ({
-  fetchImageFromURL: (...args) => mockFetchImageFromURL(...args),
+  fetchImageFromURL: (...args: Parameters<typeof mockFetchImageFromURL>) => mockFetchImageFromURL(...args),
 }));
 
 jest.mock('../../Shared/compactImageClipboard.js', () => ({
-  readCompactImageClipboard: (...args) => mockReadCompactImageClipboard(...args),
+  readCompactImageClipboard: (...args: Parameters<typeof mockReadCompactImageClipboard>) =>
+    mockReadCompactImageClipboard(...args),
 }));
 
 jest.mock('../../../utilities/web3/chainGateway.js', () => ({
   __esModule: true,
-  getAllSessionSlugs: (...args) => mockGetAllSessionSlugs(...args),
-  getSessionConfigBySlug: (...args) => mockGetSessionConfigBySlug(...args),
+  getAllSessionSlugs: (...args: Parameters<typeof mockGetAllSessionSlugs>) => mockGetAllSessionSlugs(...args),
+  getSessionConfigBySlug: (...args: Parameters<typeof mockGetSessionConfigBySlug>) =>
+    mockGetSessionConfigBySlug(...args),
 }));
 
 jest.mock('../../../utilities/session/sessionCatalog', () => ({
@@ -48,19 +71,20 @@ jest.mock('../../../utilities/session/sessionCatalog', () => ({
 }));
 
 jest.mock('../../../utilities/docLibrary/uploads.js', () => {
-  const actual = jest.requireActual('../../../utilities/docLibrary/uploads.js');
+  const actual = jest.requireActual<DocUploads>('../../../utilities/docLibrary/uploads.js');
   return {
     __esModule: true,
     ...actual,
-    uploadDocLibraryFile: (...args) => mockUploadDocLibraryFile(...args),
-    uploadDocLibraryUrlRecord: (...args) => mockUploadDocLibraryUrlRecord(...args),
+    uploadDocLibraryFile: (...args: Parameters<typeof mockUploadDocLibraryFile>) => mockUploadDocLibraryFile(...args),
+    uploadDocLibraryUrlRecord: (...args: Parameters<typeof mockUploadDocLibraryUrlRecord>) =>
+      mockUploadDocLibraryUrlRecord(...args),
   };
 });
 
 import AudioSurveyGenerator from './SurveyGenerator';
 import { E2E_TESTIDS } from '../../../utilities/e2eTestIds.js';
 
-jest.mock('../../Shared/AudioInput/AudioInput', () => (props) => {
+jest.mock('../../Shared/AudioInput/AudioInput', () => (props: AudioInputProps) => {
   mockAudioInput(props);
   return (
     <textarea
@@ -77,7 +101,7 @@ jest.mock('../CreateQuestionsAndSurveys', () => () => <div data-testid="create-q
 
 jest.mock('../../DocumentLibrary/DocumentLibraryPanel', () => ({
   __esModule: true,
-  default: (props) => {
+  default: (props: DocumentLibraryPanelProps) => {
     mockDocumentLibraryPanel(props);
     return <div data-testid="mock-document-library-panel" />;
   },
@@ -94,74 +118,77 @@ jest.mock('../../DemoViews/CorpusViewer', () => ({
   })(),
 }));
 
-export let container;
-export let root;
-let previousActEnvironment;
+export let container: HTMLDivElement | null;
+export let root: Root | null;
+let previousActEnvironment: boolean | undefined;
 export const findGenerateQuestionsButton = () =>
-  Array.from(container.querySelectorAll('button')).find((node) => node.textContent.includes('Generate Questions'));
+  Array.from(container!.querySelectorAll('button')).find((node) => node.textContent!.includes('Generate Questions'));
 export const getPhotoCards = () =>
-  Array.from(container.querySelectorAll(`[data-testid="${E2E_TESTIDS.DATABASE_PHOTO_SOURCE_CARD}"]`));
-export const getPhotoCardByName = (name) => getPhotoCards().find((node) => node.textContent.includes(name));
-export const getPhotoSourceId = (node) => node?.getAttribute('data-ce-source-id') || '';
-export const getPhotoAnalysisToggleBySourceId = (sourceId) =>
-  container.querySelector(
+  Array.from(container!.querySelectorAll<HTMLElement>(`[data-testid="${E2E_TESTIDS.DATABASE_PHOTO_SOURCE_CARD}"]`));
+export const getPhotoCardByName = (name: string) => getPhotoCards().find((node) => node.textContent!.includes(name));
+export const getPhotoSourceId = (node: Element | null | undefined) => node?.getAttribute('data-ce-source-id') || '';
+export const getPhotoAnalysisToggleBySourceId = (sourceId: string) =>
+  container!.querySelector<HTMLElement>(
     `[data-testid="${E2E_TESTIDS.DATABASE_PHOTO_SOURCE_ANALYSIS_TOGGLE}"][data-ce-source-id="${sourceId}"]`,
   );
-export const getPhotoAnalysisBodyBySourceId = (sourceId) =>
-  container.querySelector(
+export const getPhotoAnalysisBodyBySourceId = (sourceId: string) =>
+  container!.querySelector<HTMLElement>(
     `[data-testid="${E2E_TESTIDS.DATABASE_PHOTO_SOURCE_ANALYSIS_BODY}"][data-ce-source-id="${sourceId}"]`,
   );
-export const toggleCheckbox = (element) => {
+export const toggleCheckbox = (element: HTMLElement) => {
   act(() => {
     element.click();
   });
 };
-export const setInputValue = (selector, value) => {
-  const input = container.querySelector(selector);
+export const setInputValue = (selector: string, value: string) => {
+  const input = container!.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector)!;
   const proto =
     input instanceof HTMLTextAreaElement ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
-  const setValue = Object.getOwnPropertyDescriptor(proto, 'value').set;
+  const setValue = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+  if (!setValue) throw new Error('Expected a native input value setter.');
   act(() => {
     setValue.call(input, value);
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
 };
-export const setAudioInputValue = (value) => {
+export const setAudioInputValue = (value: string) => {
   setInputValue('textarea[data-testid="audio-input"]', value);
 };
 export const addAdditionalUrl = async (value = 'https://example.com/article') => {
   setInputValue('input[placeholder="Add URL"]', value);
-  const addUrlButton = container.querySelector('button[title="Add URL"]');
+  const addUrlButton = container!.querySelector('button[title="Add URL"]')!;
   await act(async () => {
     addUrlButton.dispatchEvent(new MouseEvent('click', { bubbles: true }));
   });
 };
 export const addAdditionalFile = (file = new File(['file-source'], 'notes.txt', { type: 'text/plain' })) => {
-  const fileInput = container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_IMAGE_FILE_INPUT}"]`);
+  const fileInput = container!.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_IMAGE_FILE_INPUT}"]`);
   Object.defineProperty(fileInput, 'files', {
     configurable: true,
     value: [file],
   });
   act(() => {
-    fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+    fileInput!.dispatchEvent(new Event('change', { bubbles: true }));
   });
   return file;
 };
-export const addAdditionalPhoto = (files = [new File(['photo-source'], 'memo.png', { type: 'image/png' })]) => {
+export const addAdditionalPhoto = (
+  files: File | File[] = [new File(['photo-source'], 'memo.png', { type: 'image/png' })],
+) => {
   const normalizedFiles = Array.isArray(files) ? files : [files];
-  const fileInput = container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_IMAGE_FILE_INPUT}"]`);
+  const fileInput = container!.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_IMAGE_FILE_INPUT}"]`);
   Object.defineProperty(fileInput, 'files', {
     configurable: true,
     value: normalizedFiles,
   });
   act(() => {
-    fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+    fileInput!.dispatchEvent(new Event('change', { bubbles: true }));
   });
   return normalizedFiles;
 };
-export const renderSubject = async (node) => {
+export const renderSubject = async (node: React.ReactNode) => {
   await act(async () => {
-    root.render(node);
+    root!.render(node);
   });
 };
 export const makeSessionConfig = ({
@@ -190,7 +217,7 @@ export const makeSessionConfig = ({
     },
   },
 });
-export const buildAiQuestions = (count) =>
+export const buildAiQuestions = (count: number) =>
   Array.from({ length: count }, (_, index) => ({
     prompt: `Generated question ${index + 1}?`,
     questionType: 'binary',
@@ -201,14 +228,14 @@ export const getMockCorpusViewerModuleLoadCount = () => mockCorpusViewerModuleLo
 
 export const setupAudioSurveyGeneratorTestLifecycle = () => {
   beforeAll(() => {
-    previousActEnvironment = globalThis.IS_REACT_ACT_ENVIRONMENT;
-    globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+    previousActEnvironment = testGlobal.IS_REACT_ACT_ENVIRONMENT;
+    testGlobal.IS_REACT_ACT_ENVIRONMENT = true;
     originalCreateObjectURL = URL.createObjectURL;
     originalRevokeObjectURL = URL.revokeObjectURL;
     Object.defineProperty(URL, 'createObjectURL', {
       configurable: true,
       writable: true,
-      value: jest.fn((file) => {
+      value: jest.fn((file?: File) => {
         previewUrlCounter += 1;
         return `blob:audio-survey-${previewUrlCounter}-${file?.name || 'preview'}`;
       }),
@@ -222,8 +249,8 @@ export const setupAudioSurveyGeneratorTestLifecycle = () => {
 
   beforeEach(() => {
     previewUrlCounter = 0;
-    URL.createObjectURL.mockClear();
-    URL.revokeObjectURL.mockClear();
+    jest.mocked(URL.createObjectURL).mockClear();
+    jest.mocked(URL.revokeObjectURL).mockClear();
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -287,12 +314,13 @@ export const setupAudioSurveyGeneratorTestLifecycle = () => {
     delete window.__litHooks;
     delete window.litHooks;
     if (root) {
+      const mountedRoot = root;
       act(() => {
-        root.unmount();
+        mountedRoot.unmount();
       });
       root = null;
     }
-    container.remove();
+    container!.remove();
     container = null;
   });
 
@@ -304,7 +332,7 @@ export const setupAudioSurveyGeneratorTestLifecycle = () => {
         value: originalCreateObjectURL,
       });
     } else {
-      delete URL.createObjectURL;
+      Reflect.deleteProperty(URL, 'createObjectURL');
     }
     if (typeof originalRevokeObjectURL === 'function') {
       Object.defineProperty(URL, 'revokeObjectURL', {
@@ -313,13 +341,13 @@ export const setupAudioSurveyGeneratorTestLifecycle = () => {
         value: originalRevokeObjectURL,
       });
     } else {
-      delete URL.revokeObjectURL;
+      Reflect.deleteProperty(URL, 'revokeObjectURL');
     }
     if (typeof previousActEnvironment === 'undefined') {
-      delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+      delete testGlobal.IS_REACT_ACT_ENVIRONMENT;
       return;
     }
-    globalThis.IS_REACT_ACT_ENVIRONMENT = previousActEnvironment;
+    testGlobal.IS_REACT_ACT_ENVIRONMENT = previousActEnvironment;
   });
 };
 
