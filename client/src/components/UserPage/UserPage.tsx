@@ -3920,7 +3920,7 @@ class UserPage extends Component<any, any> {
               savedCard: savedAnalysisCard,
               sessionConfig: this.props.sessionConfig,
               sbtSectionProps: {
-                heading: `${t('minted')} ${t('sbts')}:`,
+                heading: `${t('mintedSbts')}:`,
                 isLoading: isSbtLoadingAny,
                 isSBTCacheReady: this.props.isSBTCacheReady,
                 loadingIndicator: renderDeepScanIndicator(isSbtLoadingAny, sbtSpinnerId),
@@ -3985,7 +3985,7 @@ class UserPage extends Component<any, any> {
           isOpen={showFullProfileModal}
           isSBTCacheReady={this.props.isSBTCacheReady}
           loginComplete={loginComplete}
-          mintedSbtsHeading={`${t('minted')} ${t('sbts')}`}
+          mintedSbtsHeading={t('mintedSbts')}
           network={network}
           onRefreshSbtData={this.dispatchSbtDataRefresh}
           onStatsCollapseToggle={this.toggleCollapse}
