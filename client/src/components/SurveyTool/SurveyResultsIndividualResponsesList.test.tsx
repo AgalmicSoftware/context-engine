@@ -80,7 +80,9 @@ describe('SurveyResultsIndividualResponsesList', () => {
   });
 
   it('keeps the expanded responder open when filtering changes response indexes', () => {
-    const renderResponseBody = jest.fn((response) => <div data-testid="response-body">{response.responder}</div>);
+    const renderResponseBody = mockWithArgs<
+      Parameters<React.ComponentProps<typeof SurveyResultsIndividualResponsesList>['renderResponseBody']>
+    >()((response) => <div data-testid="response-body">{response.responder}</div>);
     const { rerender } = render(
       <SurveyResultsIndividualResponsesList
         activeToggles={{ 'survey-1:0xbbb': true }}
@@ -166,7 +168,9 @@ describe('SurveyResultsIndividualResponsesList', () => {
   });
 
   it('keeps an active responder visible when the open row lands past the initial window', () => {
-    const renderResponseBody = jest.fn((response) => <div data-testid="response-body">{response.responder}</div>);
+    const renderResponseBody = mockWithArgs<
+      Parameters<React.ComponentProps<typeof SurveyResultsIndividualResponsesList>['renderResponseBody']>
+    >()((response) => <div data-testid="response-body">{response.responder}</div>);
     const responses = Array.from({ length: 5 }, (_, index) => ({
       responder: `0x${String(index).padStart(4, '0')}`,
       surveyId: 'survey-1',

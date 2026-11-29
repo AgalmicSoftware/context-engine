@@ -96,16 +96,17 @@ describe('SurveyResultsIndividualResponseBody', () => {
     const getLockedResponseKey = jest.fn(() => 'unused-key');
     const getResponseCardProps = jest.fn(() => ({ containerClassName: 'response-card' }));
 
+    const malformedResponse = { responder: '0xempty', response: { responses: [] } };
+    // Model a malformed payload at the runtime data boundary.
+    Object.defineProperty(malformedResponse.response, 'responses', { value: null });
+
     render(
       <SurveyResultsIndividualResponseBody
         applyDecryptedOverrideToResponse={applyDecryptedOverrideToResponse}
         getFallbackQuestion={getFallbackQuestion}
         getLockedResponseKey={getLockedResponseKey}
         getResponseCardProps={getResponseCardProps}
-        response={{
-          responder: '0xempty',
-          response: { responses: null },
-        }}
+        response={malformedResponse}
         styleMap={styleMap}
       />,
     );

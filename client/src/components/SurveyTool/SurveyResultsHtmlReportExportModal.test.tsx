@@ -5,8 +5,10 @@ import {
   buildSurveyResultsHtmlReportDownloadLabel,
   buildSurveyResultsHtmlReportExportModalDisplayPlan,
   renderSurveyResultsHtmlReportExportModal,
+  type SurveyResultsHtmlReportExportModalProps,
 } from './SurveyResultsHtmlReportExportModal';
 import {
+  buildSessionResultsSnapshot,
   SESSION_RESULTS_EXPORT_FORMAT_PDF,
   SESSION_RESULTS_EXPORT_FORMAT_SINGLE_HTML,
   SESSION_RESULTS_EXPORT_FORMAT_VIEWER,
@@ -73,18 +75,19 @@ const baseProps = {
     argumentMap: false,
     report: true,
   },
-  snapshot: {
+  snapshot: buildSessionResultsSnapshot({
     exportedAt: '2026-05-25T18:30:00.000Z',
     exportedBy: {
+      address: '0xabc',
       displayAddress: '0xabc...def',
     },
     session: {
       name: 'Demo Session',
       slug: 'demo',
     },
-  },
+  }),
   styleMap,
-};
+} satisfies SurveyResultsHtmlReportExportModalProps;
 
 describe('SurveyResultsHtmlReportExportModal', () => {
   beforeEach(() => {
@@ -145,10 +148,10 @@ describe('SurveyResultsHtmlReportExportModal', () => {
         isDemoMode: false,
         isDemoSession: false,
         needsAnalysisGeneration: true,
-        snapshot: {
+        snapshot: buildSessionResultsSnapshot({
           exportedAt: '2026-05-25T18:30:00.000Z',
           session: {},
-        },
+        }),
       }),
     );
 
@@ -205,10 +208,10 @@ describe('SurveyResultsHtmlReportExportModal', () => {
         analysisProgress: '',
         exportFormat: SESSION_RESULTS_EXPORT_FORMAT_SINGLE_HTML,
         isAuthorized: false,
-        snapshot: {
+        snapshot: buildSessionResultsSnapshot({
           exportedAt: '2026-05-25T18:30:00.000Z',
           session: {},
-        },
+        }),
       }),
     ).toEqual(
       expect.objectContaining({

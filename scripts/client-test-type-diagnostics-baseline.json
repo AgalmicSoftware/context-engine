@@ -339,78 +339,6 @@
       "count": 1
     },
     {
-      "signature": "src/components/SurveyTool/SurveyResultsDemoSurface.test.tsx|TS2322|Type '{ id: string; }[]' is not assignable to type 'UnknownRecord | PolisQuestionResponses | null | undefined'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyResultsDemoSurface.test.tsx|TS2322|Type 'never[]' is not assignable to type 'UnknownRecord | PolisQuestionResponses | null | undefined'.",
-      "count": 3
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyResultsExportController.test.ts|TS18048|'blob' is possibly 'undefined'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyResultsExportController.test.ts|TS2339|Property 'getAttribute' does not exist on type 'never'.",
-      "count": 3
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyResultsExportController.test.ts|TS2345|Argument of type 'undefined' is not assignable to parameter of type 'Blob'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyResultsExportController.test.ts|TS2493|Tuple type '[]' of length '0' has no element at index '0'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyResultsExportController.test.ts|TS2790|The operand of a 'delete' operator must be optional.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyResultsHtmlReportExportModal.test.tsx|TS2345|Argument of type '{ analysisGenerating: boolean; analysisPayload: { eligibility: { counts: { participants: number; questions: number; responses: number; }; eligible: boolean; reasons: never[]; }; }; analysisProgress: string; ... 17 more ...; styleMap: { ...; }; }' is not assignable to parameter of type 'SurveyResultsHtmlReportExportModalDisplayPlanInput'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyResultsHtmlReportExportModal.test.tsx|TS2345|Argument of type '{ analysisGenerating: boolean; analysisPayload: { eligibility: { counts: { participants: number; questions: number; responses: number; }; eligible: boolean; reasons: never[]; }; }; analysisProgress: string; ... 17 more ...; styleMap: { ...; }; }' is not assignable to parameter of type 'SurveyResultsHtmlReportExportModalProps'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyResultsHtmlReportExportModal.test.tsx|TS2345|Argument of type '{ isDemoMode: true; analysisGenerating: boolean; analysisPayload: { eligibility: { counts: { participants: number; questions: number; responses: number; }; eligible: boolean; reasons: never[]; }; }; ... 17 more ...; styleMap: { ...; }; }' is not assignable to parameter of type 'SurveyResultsHtmlReportExportModalDisplayPlanInput'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyResultsHtmlReportExportModal.test.tsx|TS2739|Type '{}' is missing the following properties from type 'SessionResultsSnapshotSession': chainId, latestKnownBlock, name, networkLabel, slug",
-      "count": 2
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyResultsIndividualResponseBody.test.tsx|TS2322|Type 'null' is not assignable to type 'SurveyResultsIndividualAnswerRecord[] | undefined'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyResultsIndividualResponsesList.test.tsx|TS2554|Expected 1 arguments, but got 2.",
-      "count": 3
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyResultsQuestionListPanel.test.tsx|TS2322|Type '{ surveyViewMode: string; viewMode: string; activeQuestionToggles: { __questionList__: boolean; }; onToggleQuestionList: Mock<any, any[]>; questionListDisplay: { shouldRenderQuestionTable: boolean; showEmptyState: boolean; }; renderQuestionTable: Mock<...>; styleMap: { ...; }; }' is not assignable to type 'SurveyResultsQuestionListPanelProps'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyResultsQuestionListPanel.test.tsx|TS2345|Argument of type '{ surveyViewMode: string; tableWrapperRef: React.RefObject<HTMLDivElement>; viewMode: string; activeQuestionToggles: { __questionList__: boolean; }; onToggleQuestionList: jest.Mock<...>; questionListDisplay: { ...; }; renderQuestionTable: Mock<...>; styleMap: { ...; }; }' is not assignable to parameter of type 'SurveyResultsQuestionListPanelProps'.",
-      "count": 2
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyResultsQuestionNetworkReadController.test.ts|TS2554|Expected 1 arguments, but got 2.",
-      "count": 7
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyResultsReportSurface.test.tsx|TS2322|Type '{ displayPanelsProps: { account: string; activeQuestionToggles: {}; activeToggles: {}; alertMessage: string; applyDecryptedOverrideToResponse: Mock<({ response }: any) => any>; cacheReadinessDisplay: { ...; }; ... 24 more ...; viewMode: string; }; ... 5 more ...; styleMap: { ...; }; }' is not assignable to type 'SurveyResultsReportSurfaceDisplayProps'.",
-      "count": 2
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyResultsReportSurface.test.tsx|TS2769|No overload matches this call.",
-      "count": 1
-    },
-    {
       "signature": "src/components/SurveyTool/SurveySelector.questionCounts.test.tsx|TS2345|Argument of type '(namespace?: string, slug?: string) => Promise<{ 84532?: undefined; } | { '84532': { questions: { q1: { id: string; prompt: string; }; q2?: undefined; }; }; } | { '84532': { questions: { q1: { id: string; prompt: string; }; q2: { ...; }; }; }; }>' is not assignable to parameter of type '(namespace: unknown, slug?: unknown) => Promise<unknown>'.",
       "count": 1
     },
@@ -433,22 +361,6 @@
     {
       "signature": "src/components/SurveyTool/surveyToolDecryptHostContract.test.ts|TS2322|Type '(snapshot: { account?: unknown; sessionSlug?: unknown; } | null) => string' is not assignable to type 'BuildSurveyDecryptContextKey'.",
       "count": 2
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyToolResponseGateController.test.ts|TS2322|Type 'Mock<(address: string) => \"\" | \"VIP Pass\">' is not assignable to type 'Mock<unknown, unknown[]>'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyToolResponseGateController.test.ts|TS2322|Type 'Mock<(address: string) => string>' is not assignable to type 'Mock<unknown, unknown[]>'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyToolResponseGateController.test.ts|TS2322|Type 'Mock<(key: string) => \"gate\" | \"SBT\">' is not assignable to type 'Mock<unknown, unknown[]>'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyToolResponseGateController.test.ts|TS2345|Argument of type '{ normalizeGateLabelText: (value: any) => string; resolveSbtGateLabel: Mock<unknown, unknown[]>; getShortenedAddress: Mock<unknown, unknown[]>; t: Mock<unknown, unknown[]>; }' is not assignable to parameter of type 'Pick<ResponseGateDeps, \"t\" | \"getShortenedAddress\" | \"normalizeGateLabelText\" | \"resolveSbtGateLabel\">'.",
-      "count": 4
     },
     {
       "signature": "src/components/SurveyTool/surveyToolSingleQuestionCacheBootstrapController.test.ts|TS2322|Type '{ status: \"missing-cache-state\"; }' is not assignable to type 'CacheBootstrapResult | null | undefined'.",
