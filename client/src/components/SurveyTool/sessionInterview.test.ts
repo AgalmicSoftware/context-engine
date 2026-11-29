@@ -302,8 +302,8 @@ describe('session interview protocol', () => {
   it('keeps the prompt revision a packet names, and only a well-formed one', () => {
     const read = (promptRevision: unknown) =>
       decodeInterviewPrefill(encodeLinkJson({ ...packet, promptRevision })).packet?.promptRevision;
-    expect(read(PREFILL_PROMPT_REVISION)).toBe('ce-prefill-prompt-5');
-    expect(read(`${PREFILL_PROMPT_REVISION}+arranged`)).toBe('ce-prefill-prompt-5+arranged');
+    expect(read(PREFILL_PROMPT_REVISION)).toBe('ce-prefill-prompt-6');
+    expect(read(`${PREFILL_PROMPT_REVISION}+arranged`)).toBe('ce-prefill-prompt-6+arranged');
     expect(read('anything else')).toBeUndefined();
     expect(read(`${PREFILL_PROMPT_REVISION}+anything`)).toBeUndefined();
     expect(decodeInterviewPrefill(encodeLinkJson(packet)).packet).not.toHaveProperty('promptRevision');
@@ -451,9 +451,10 @@ describe('session interview protocol', () => {
     );
     // A weak basis is drafted and marked, never left out; nothing is invented.
     expect(kickoff).toContain(
-      'Draft every question you have any basis for, at most 15, a weak basis included: give that one a confidence under .4 and evidence that says it is an inference. Never invent a position; skip only what you have nothing for.',
+      'Draft every question you have any basis for, a weak basis included: give that one a confidence under .4 and evidence that says it is an inference. Never invent a position; skip only what you have nothing for.',
     );
     expect(kickoff).not.toContain('Draft only where you have a real basis');
+    expect(kickoff).not.toContain('at most 15');
     expect(kickoff).toContain(
       '3. With drafts, reply with only: one research-coverage line; the review link; what I do next (open the link, check each draft answer, press Submit), naming any weak drafts; and the packet as single-line JSON in a code block. No table.',
     );
