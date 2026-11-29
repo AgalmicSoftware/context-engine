@@ -1,3 +1,22 @@
+import { imageRuntime } from './adminFixtures.testUtils';
+import type {
+  AdminMockTypes,
+  AdminRenderOptions,
+  AdminConfigFixture,
+  AdminConfigOverrides,
+  Web3ProviderSpy,
+  ReadProviderMock,
+} from './adminFixtures.testUtils';
+import {
+  fetchRuntime,
+  partialEthers,
+  presentFixture,
+  fixtureRecord,
+  fixtureString,
+  type FetchFixture,
+  type ResponseFixture,
+} from '../../utilities/web3/web3.testUtils';
+import { readCacheFixture, cacheFixtureArray, cacheFixtureObject } from '../../utilities/survey/survey.testUtils';
 /** @file AdminPage.workerSecrets.test.jsx */
 import React, { act } from 'react';
 import { ethers } from 'ethers';
@@ -23,7 +42,7 @@ const buildRegistryLitProfile = () => {
 };
 const buildWorkerProfile = () => cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE);
 
-const buildSessionConfig = (overrides = {}) => ({
+const buildSessionConfig = (overrides: AdminConfigOverrides = {}): AdminConfigFixture => ({
   slug: 'edge',
   sessionName: 'Edge Session',
   corsWorkerUrl: 'https://worker.example.test',
@@ -38,14 +57,15 @@ const buildSessionConfig = (overrides = {}) => ({
   ...overrides,
 });
 
-const mockResolveCorsProxyUrl = jest.fn();
-const mockLoadSessionRegistryCache = jest.fn();
-const mockGetAllSessionEntries = jest.fn();
-const mockBuildSignedAdminActionAuth = jest.fn();
-const mockSetSessionFieldsOnChain = jest.fn();
-const mockUploadSessionMetadata = jest.fn();
-const mockUpdateSessionMetadataOnChain = jest.fn();
-const mockUpsertSessionRegistryCache = jest.fn();
+const mockResolveCorsProxyUrl: jest.MockedFunction<AdminMockTypes['mockResolveCorsProxyUrl']> = jest.fn();
+const mockLoadSessionRegistryCache: jest.MockedFunction<AdminMockTypes['mockLoadSessionRegistryCache']> = jest.fn();
+const mockGetAllSessionEntries: jest.MockedFunction<AdminMockTypes['mockGetAllSessionEntries']> = jest.fn();
+const mockBuildSignedAdminActionAuth: jest.MockedFunction<AdminMockTypes['mockBuildSignedAdminActionAuth']> = jest.fn();
+const mockSetSessionFieldsOnChain: jest.MockedFunction<AdminMockTypes['mockSetSessionFieldsOnChain']> = jest.fn();
+const mockUploadSessionMetadata: jest.MockedFunction<AdminMockTypes['mockUploadSessionMetadata']> = jest.fn();
+const mockUpdateSessionMetadataOnChain: jest.MockedFunction<AdminMockTypes['mockUpdateSessionMetadataOnChain']> =
+  jest.fn();
+const mockUpsertSessionRegistryCache: jest.MockedFunction<AdminMockTypes['mockUpsertSessionRegistryCache']> = jest.fn();
 
 // These UI tests do not exercise chain transport. Mock background metadata reads
 // so teardown cannot leave live RPC requests running in the test process.
@@ -58,13 +78,14 @@ jest.mock('../../domains/chain/rpcProvidersChainReadsPort', () => ({
 
 jest.mock('../../utilities/worker/corsProxy.js', () => ({
   corsProxyUtils: {
-    resolveCorsProxyUrl: (...args) => mockResolveCorsProxyUrl(...args),
+    resolveCorsProxyUrl: (...args: Parameters<typeof mockResolveCorsProxyUrl>) => mockResolveCorsProxyUrl(...args),
   },
 }));
 
 jest.mock('../../utilities/worker/workerAuth.js', () => ({
   buildSiweMessage: jest.fn(() => 'siwe-message'),
-  buildSignedAdminActionAuth: (...args) => mockBuildSignedAdminActionAuth(...args),
+  buildSignedAdminActionAuth: (...args: Parameters<typeof mockBuildSignedAdminActionAuth>) =>
+    mockBuildSignedAdminActionAuth(...args),
   fetchWorkerWithAuth: jest.fn(),
 }));
 
@@ -91,17 +112,21 @@ jest.mock('../../utilities/crypto/encryptedFields.js', () => ({
 }));
 
 jest.mock('../../utilities/web3/sessionRegistry.js', () => ({
-  loadSessionRegistryCache: (...args) => mockLoadSessionRegistryCache(...args),
+  loadSessionRegistryCache: (...args: Parameters<typeof mockLoadSessionRegistryCache>) =>
+    mockLoadSessionRegistryCache(...args),
   SESSION_REGISTRY_CACHE_UPDATED_EVENT,
   sessionRegistryStore: {
-    getAllSessionEntries: (...args) => mockGetAllSessionEntries(...args),
+    getAllSessionEntries: (...args: Parameters<typeof mockGetAllSessionEntries>) => mockGetAllSessionEntries(...args),
   },
-  setSessionFieldsOnChain: (...args) => mockSetSessionFieldsOnChain(...args),
+  setSessionFieldsOnChain: (...args: Parameters<typeof mockSetSessionFieldsOnChain>) =>
+    mockSetSessionFieldsOnChain(...args),
   setResourceGatesOnChain: jest.fn(),
   fetchSessionFromRegistry: jest.fn(),
-  upsertSessionRegistryCache: (...args) => mockUpsertSessionRegistryCache(...args),
-  uploadSessionMetadata: (...args) => mockUploadSessionMetadata(...args),
-  updateSessionMetadataOnChain: (...args) => mockUpdateSessionMetadataOnChain(...args),
+  upsertSessionRegistryCache: (...args: Parameters<typeof mockUpsertSessionRegistryCache>) =>
+    mockUpsertSessionRegistryCache(...args),
+  uploadSessionMetadata: (...args: Parameters<typeof mockUploadSessionMetadata>) => mockUploadSessionMetadata(...args),
+  updateSessionMetadataOnChain: (...args: Parameters<typeof mockUpdateSessionMetadataOnChain>) =>
+    mockUpdateSessionMetadataOnChain(...args),
   sessionRegistryUtils: {
     normalizeSessionIdHex: jest.fn(() => ''),
   },
@@ -117,15 +142,15 @@ jest.mock('../../utilities/crypto/litProtocol.js', () => ({
 jest.mock('../Shared/AudioInput/AudioInput', () => () => <div data-testid="mock-admin-audio-input" />);
 jest.mock('../SBTs/SBTSelector', () => () => <div data-testid="mock-admin-sbt-selector" />);
 
-const AdminPage = require('./AdminPage').default;
+const AdminPage = (require('./AdminPage') as typeof import('./AdminPage')).default;
 
 const renderAdminPage = async ({
   account = ADMIN_ADDRESS,
   initialSessionId,
   initialRegistryChainId,
   initialSessionConfig,
-} = {}) => {
-  let utils;
+}: AdminRenderOptions = {}) => {
+  let utils: ReturnType<typeof render> | undefined;
   await act(async () => {
     utils = render(
       <AdminPage
@@ -141,13 +166,17 @@ const renderAdminPage = async ({
     await Promise.resolve();
     await Promise.resolve();
   });
-  return utils;
+  return presentFixture<ReturnType<typeof render>>(utils);
 };
 
-const getWorkerSecretsPanel = () => screen.getByText('Worker secrets').closest('section');
-const getSecretCardButton = (panel, label) => within(panel).getByRole('button', { name: label });
-const getSecretInputByLabel = (labelText) => screen.getByText(labelText).parentElement.querySelector('input,textarea');
-const clickAndSettle = async (element) => {
+const getWorkerSecretsPanel = () => screen.getByText('Worker secrets').closest<HTMLElement>('section');
+const getSecretCardButton = (panel: HTMLElement, label: string | RegExp) =>
+  within(panel).getByRole('button', { name: label });
+const getSecretInputByLabel = (labelText: string | RegExp) =>
+  presentFixture(screen.getByText(labelText).parentElement).querySelector<HTMLInputElement | HTMLTextAreaElement>(
+    'input,textarea',
+  );
+const clickAndSettle = async (element: Parameters<typeof fireEvent.click>[0]) => {
   await act(async () => {
     fireEvent.click(element);
     await Promise.resolve();
@@ -156,18 +185,18 @@ const clickAndSettle = async (element) => {
 const waitForResolvedWorkerUrl = () => screen.findByDisplayValue('https://worker.example.test');
 const openWorkerSecretsPanel = async () => {
   const panel = getWorkerSecretsPanel();
-  await clickAndSettle(within(panel).getByRole('button', { name: 'Toggle Worker secrets section' }));
+  await clickAndSettle(within(presentFixture(panel)).getByRole('button', { name: 'Toggle Worker secrets section' }));
   return panel;
 };
 
 describe('AdminPage worker secrets controls', () => {
   const originalFetch = global.fetch;
-  let web3ProviderSpy;
-  let sessionEntries;
+  let web3ProviderSpy: Web3ProviderSpy;
+  let sessionEntries: [string, AdminConfigFixture][];
 
   beforeEach(() => {
     jest.clearAllMocks();
-    global.fetch = jest.fn((url) =>
+    fetchRuntime.fetch = jest.fn((url: Parameters<FetchFixture>[0]) =>
       Promise.resolve(
         String(url).endsWith('/auth/nonce')
           ? { ok: true, json: async () => ({ nonce: 'test-admin-nonce' }) }
@@ -190,17 +219,20 @@ describe('AdminPage worker secrets controls', () => {
       ok: true,
       txHash: '0xmetadatahash',
     });
-    mockBuildSignedAdminActionAuth.mockImplementation(async ({ action, slug }) => ({
-      address: ADMIN_ADDRESS,
-      signature: '0xtyped-admin-request',
-      action,
-      slug,
-      bodyHash: '0xbodyhash',
-      nonce: 'typed-admin-nonce',
-      audience: 'http://localhost:3000',
-      expiration: 1700000000,
-    }));
-    web3ProviderSpy = jest.spyOn(ethers.providers, 'Web3Provider').mockImplementation(() => ({
+    mockBuildSignedAdminActionAuth.mockImplementation(async (adminFixtureOptions) => {
+      const { action, slug } = presentFixture(adminFixtureOptions);
+      return {
+        address: ADMIN_ADDRESS,
+        signature: '0xtyped-admin-request',
+        action,
+        slug,
+        bodyHash: '0xbodyhash',
+        nonce: 'typed-admin-nonce',
+        audience: 'http://localhost:3000',
+        expiration: 1700000000,
+      };
+    });
+    web3ProviderSpy = jest.spyOn(partialEthers(ethers).providers, 'Web3Provider').mockImplementation(() => ({
       getSigner: () => ({
         signMessage: jest.fn().mockResolvedValue('0xsigned-admin-request'),
       }),
@@ -218,12 +250,22 @@ describe('AdminPage worker secrets controls', () => {
 
     const workerSecretsPanel = await openWorkerSecretsPanel();
 
-    expect(within(getSecretCardButton(workerSecretsPanel, 'AI')).getByText('Unknown')).toBeInTheDocument();
-    expect(within(getSecretCardButton(workerSecretsPanel, 'RPC')).getByText('Unknown')).toBeInTheDocument();
-    expect(within(getSecretCardButton(workerSecretsPanel, 'Arweave')).getByText('Unknown')).toBeInTheDocument();
-    expect(within(getSecretCardButton(workerSecretsPanel, 'Faucet')).getByText('Unknown')).toBeInTheDocument();
-    expect(within(getSecretCardButton(workerSecretsPanel, 'Lit')).getByText('Unknown')).toBeInTheDocument();
-    expect(within(workerSecretsPanel).queryByText('Empty')).not.toBeInTheDocument();
+    expect(
+      within(getSecretCardButton(presentFixture(workerSecretsPanel), 'AI')).getByText('Unknown'),
+    ).toBeInTheDocument();
+    expect(
+      within(getSecretCardButton(presentFixture(workerSecretsPanel), 'RPC')).getByText('Unknown'),
+    ).toBeInTheDocument();
+    expect(
+      within(getSecretCardButton(presentFixture(workerSecretsPanel), 'Arweave')).getByText('Unknown'),
+    ).toBeInTheDocument();
+    expect(
+      within(getSecretCardButton(presentFixture(workerSecretsPanel), 'Faucet')).getByText('Unknown'),
+    ).toBeInTheDocument();
+    expect(
+      within(getSecretCardButton(presentFixture(workerSecretsPanel), 'Lit')).getByText('Unknown'),
+    ).toBeInTheDocument();
+    expect(within(presentFixture(workerSecretsPanel)).queryByText('Empty')).not.toBeInTheDocument();
   });
 
   it('saves worker-canonical secrets without requiring or mutating an on-chain registry entry', async () => {
@@ -249,13 +291,17 @@ describe('AdminPage worker secrets controls', () => {
     expect(screen.queryByText(/Register in \/new before using worker actions/i)).not.toBeInTheDocument();
 
     const workerSecretsPanel = await openWorkerSecretsPanel();
-    expect(within(workerSecretsPanel).getByRole('button', { name: 'AI' })).toBeInTheDocument();
-    expect(within(workerSecretsPanel).queryByRole('button', { name: 'RPC' })).not.toBeInTheDocument();
-    expect(within(workerSecretsPanel).queryByRole('button', { name: 'Arweave' })).not.toBeInTheDocument();
-    expect(within(workerSecretsPanel).queryByRole('button', { name: 'Faucet' })).not.toBeInTheDocument();
-    expect(within(workerSecretsPanel).queryByRole('button', { name: 'Lit' })).not.toBeInTheDocument();
-    fireEvent.click(within(workerSecretsPanel).getByRole('button', { name: 'AI' }));
-    fireEvent.change(getSecretInputByLabel('OpenAI API key'), {
+    expect(within(presentFixture(workerSecretsPanel)).getByRole('button', { name: 'AI' })).toBeInTheDocument();
+    expect(within(presentFixture(workerSecretsPanel)).queryByRole('button', { name: 'RPC' })).not.toBeInTheDocument();
+    expect(
+      within(presentFixture(workerSecretsPanel)).queryByRole('button', { name: 'Arweave' }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(presentFixture(workerSecretsPanel)).queryByRole('button', { name: 'Faucet' }),
+    ).not.toBeInTheDocument();
+    expect(within(presentFixture(workerSecretsPanel)).queryByRole('button', { name: 'Lit' })).not.toBeInTheDocument();
+    fireEvent.click(within(presentFixture(workerSecretsPanel)).getByRole('button', { name: 'AI' }));
+    fireEvent.change(presentFixture(getSecretInputByLabel('OpenAI API key')), {
       target: { value: 'test-openai-key' },
     });
     await clickAndSettle(await screen.findByRole('button', { name: 'Save worker secrets' }));
@@ -263,9 +309,11 @@ describe('AdminPage worker secrets controls', () => {
     await waitFor(() => {
       expect(screen.getByText(/Worker secrets saved for worker-admin/)).toBeInTheDocument();
     });
-    const workerWrite = global.fetch.mock.calls.find(([url]) => String(url).endsWith('/admin/set-secrets'));
+    const workerWrite = jest
+      .mocked(fetchRuntime.fetch)
+      .mock.calls.find(([url]) => String(url).endsWith('/admin/set-secrets'));
     expect(workerWrite).toBeTruthy();
-    expect(JSON.parse(workerWrite[1].body)).toEqual(
+    expect(JSON.parse(fixtureString(presentFixture(presentFixture(presentFixture(workerWrite)[1]).body)))).toEqual(
       expect.objectContaining({
         sessionSlug: 'worker-admin',
         secrets: { openaiKey: 'test-openai-key' },
@@ -308,7 +356,7 @@ describe('AdminPage worker secrets controls', () => {
   });
 
   it('loads worker secret presence through a signed admin action without exposing secret values', async () => {
-    global.fetch = jest.fn((url) => {
+    fetchRuntime.fetch = jest.fn((url: Parameters<FetchFixture>[0]) => {
       if (String(url).endsWith('/auth/nonce')) {
         return Promise.resolve({ ok: true, json: async () => ({ nonce: 'test-admin-nonce' }) });
       }
@@ -339,20 +387,34 @@ describe('AdminPage worker secrets controls', () => {
     await waitForResolvedWorkerUrl();
 
     const workerSecretsPanel = await openWorkerSecretsPanel();
-    await clickAndSettle(within(workerSecretsPanel).getByRole('button', { name: 'Refresh secret status' }));
+    await clickAndSettle(
+      within(presentFixture(workerSecretsPanel)).getByRole('button', { name: 'Refresh secret status' }),
+    );
 
     await waitFor(() => {
-      expect(within(getSecretCardButton(workerSecretsPanel, 'AI')).getByText('Configured')).toBeInTheDocument();
-      expect(within(getSecretCardButton(workerSecretsPanel, 'RPC')).getByText('Configured')).toBeInTheDocument();
-      expect(within(getSecretCardButton(workerSecretsPanel, 'Arweave')).getByText('Empty')).toBeInTheDocument();
-      expect(within(getSecretCardButton(workerSecretsPanel, 'Faucet')).getByText('Configured')).toBeInTheDocument();
-      expect(within(getSecretCardButton(workerSecretsPanel, 'Lit')).getByText('Configured')).toBeInTheDocument();
+      expect(
+        within(getSecretCardButton(presentFixture(workerSecretsPanel), 'AI')).getByText('Configured'),
+      ).toBeInTheDocument();
+      expect(
+        within(getSecretCardButton(presentFixture(workerSecretsPanel), 'RPC')).getByText('Configured'),
+      ).toBeInTheDocument();
+      expect(
+        within(getSecretCardButton(presentFixture(workerSecretsPanel), 'Arweave')).getByText('Empty'),
+      ).toBeInTheDocument();
+      expect(
+        within(getSecretCardButton(presentFixture(workerSecretsPanel), 'Faucet')).getByText('Configured'),
+      ).toBeInTheDocument();
+      expect(
+        within(getSecretCardButton(presentFixture(workerSecretsPanel), 'Lit')).getByText('Configured'),
+      ).toBeInTheDocument();
     });
     expect(screen.getByText('Stored secret status refreshed.')).toBeInTheDocument();
 
-    const adminCall = global.fetch.mock.calls.find(([url]) => String(url).endsWith('/admin/secret-presence'));
+    const adminCall = jest
+      .mocked(fetchRuntime.fetch)
+      .mock.calls.find(([url]) => String(url).endsWith('/admin/secret-presence'));
     expect(adminCall).toBeDefined();
-    const payload = JSON.parse(adminCall[1].body);
+    const payload = JSON.parse(fixtureString(presentFixture(presentFixture(adminCall)[1]).body));
     expect(payload).toEqual(
       expect.objectContaining({
         action: 'secret-presence',
@@ -365,7 +427,7 @@ describe('AdminPage worker secrets controls', () => {
   });
 
   it('resets worker secret presence when the worker URL changes', async () => {
-    global.fetch = jest.fn((url) => {
+    fetchRuntime.fetch = jest.fn((url: Parameters<FetchFixture>[0]) => {
       if (String(url).endsWith('/auth/nonce')) {
         return Promise.resolve({ ok: true, json: async () => ({ nonce: 'test-admin-nonce' }) });
       }
@@ -386,9 +448,13 @@ describe('AdminPage worker secrets controls', () => {
     await waitForResolvedWorkerUrl();
 
     const workerSecretsPanel = await openWorkerSecretsPanel();
-    await clickAndSettle(within(workerSecretsPanel).getByRole('button', { name: 'Refresh secret status' }));
+    await clickAndSettle(
+      within(presentFixture(workerSecretsPanel)).getByRole('button', { name: 'Refresh secret status' }),
+    );
     await waitFor(() => {
-      expect(within(getSecretCardButton(workerSecretsPanel, 'AI')).getByText('Configured')).toBeInTheDocument();
+      expect(
+        within(getSecretCardButton(presentFixture(workerSecretsPanel), 'AI')).getByText('Configured'),
+      ).toBeInTheDocument();
     });
 
     await clickAndSettle(screen.getByRole('button', { name: 'Edit worker URL' }));
@@ -400,7 +466,9 @@ describe('AdminPage worker secrets controls', () => {
     });
 
     await waitFor(() => {
-      expect(within(getSecretCardButton(workerSecretsPanel, 'AI')).getByText('Unknown')).toBeInTheDocument();
+      expect(
+        within(getSecretCardButton(presentFixture(workerSecretsPanel), 'AI')).getByText('Unknown'),
+      ).toBeInTheDocument();
       expect(screen.getByText(/Stored secret status not checked/)).toBeInTheDocument();
     });
   });
@@ -415,7 +483,7 @@ describe('AdminPage worker secrets controls', () => {
         }),
       ],
     ];
-    global.fetch = jest.fn((url) => {
+    fetchRuntime.fetch = jest.fn((url: Parameters<FetchFixture>[0]) => {
       if (String(url).endsWith('/auth/nonce')) {
         return Promise.resolve({ ok: true, json: async () => ({ nonce: 'test-admin-nonce' }) });
       }
@@ -436,9 +504,13 @@ describe('AdminPage worker secrets controls', () => {
     await waitForResolvedWorkerUrl();
 
     const workerSecretsPanel = await openWorkerSecretsPanel();
-    await clickAndSettle(within(workerSecretsPanel).getByRole('button', { name: 'Refresh secret status' }));
+    await clickAndSettle(
+      within(presentFixture(workerSecretsPanel)).getByRole('button', { name: 'Refresh secret status' }),
+    );
     await waitFor(() => {
-      expect(within(getSecretCardButton(workerSecretsPanel, 'AI')).getByText('Configured')).toBeInTheDocument();
+      expect(
+        within(getSecretCardButton(presentFixture(workerSecretsPanel), 'AI')).getByText('Configured'),
+      ).toBeInTheDocument();
     });
 
     await clickAndSettle(screen.getByRole('button', { name: 'Edit worker URL' }));
@@ -450,17 +522,19 @@ describe('AdminPage worker secrets controls', () => {
     });
 
     await waitFor(() => {
-      expect(within(getSecretCardButton(workerSecretsPanel, 'AI')).getByText('Unknown')).toBeInTheDocument();
+      expect(
+        within(getSecretCardButton(presentFixture(workerSecretsPanel), 'AI')).getByText('Unknown'),
+      ).toBeInTheDocument();
       expect(screen.getByText(/Stored secret status not checked/)).toBeInTheDocument();
     });
   });
 
   it('ignores stale worker secret presence responses after the worker URL changes', async () => {
-    let resolvePresence;
-    const presencePromise = new Promise((resolve) => {
+    let resolvePresence: ((value: ResponseFixture) => void) | undefined;
+    const presencePromise = new Promise<ResponseFixture>((resolve) => {
       resolvePresence = resolve;
     });
-    global.fetch = jest.fn((url) => {
+    fetchRuntime.fetch = jest.fn((url: Parameters<FetchFixture>[0]) => {
       if (String(url).endsWith('/auth/nonce')) {
         return Promise.resolve({ ok: true, json: async () => ({ nonce: 'test-admin-nonce' }) });
       }
@@ -474,7 +548,9 @@ describe('AdminPage worker secrets controls', () => {
     await waitForResolvedWorkerUrl();
 
     const workerSecretsPanel = await openWorkerSecretsPanel();
-    await clickAndSettle(within(workerSecretsPanel).getByRole('button', { name: 'Refresh secret status' }));
+    await clickAndSettle(
+      within(presentFixture(workerSecretsPanel)).getByRole('button', { name: 'Refresh secret status' }),
+    );
     await waitFor(() => {
       expect(screen.getByText('Checking stored secret status…')).toBeInTheDocument();
     });
@@ -484,7 +560,7 @@ describe('AdminPage worker secrets controls', () => {
       fireEvent.change(screen.getByDisplayValue('https://worker.example.test'), {
         target: { value: 'https://other-worker.example.test' },
       });
-      resolvePresence({
+      presentFixture<(value: ResponseFixture) => void>(resolvePresence)({
         ok: true,
         json: async () => ({
           ok: true,
@@ -497,17 +573,19 @@ describe('AdminPage worker secrets controls', () => {
     });
 
     await waitFor(() => {
-      expect(within(getSecretCardButton(workerSecretsPanel, 'AI')).getByText('Unknown')).toBeInTheDocument();
+      expect(
+        within(getSecretCardButton(presentFixture(workerSecretsPanel), 'AI')).getByText('Unknown'),
+      ).toBeInTheDocument();
       expect(screen.queryByText('Stored secret status refreshed.')).not.toBeInTheDocument();
     });
   });
 
   it('keeps saved worker secret presence when a stale refresh returns after save', async () => {
-    let resolvePresence;
-    const presencePromise = new Promise((resolve) => {
+    let resolvePresence: ((value: ResponseFixture) => void) | undefined;
+    const presencePromise = new Promise<ResponseFixture>((resolve) => {
       resolvePresence = resolve;
     });
-    global.fetch = jest.fn((url) => {
+    fetchRuntime.fetch = jest.fn((url: Parameters<FetchFixture>[0]) => {
       if (String(url).endsWith('/auth/nonce')) {
         return Promise.resolve({ ok: true, json: async () => ({ nonce: 'test-admin-nonce' }) });
       }
@@ -521,13 +599,15 @@ describe('AdminPage worker secrets controls', () => {
     await waitForResolvedWorkerUrl();
 
     const workerSecretsPanel = await openWorkerSecretsPanel();
-    await clickAndSettle(within(workerSecretsPanel).getByRole('button', { name: 'Refresh secret status' }));
+    await clickAndSettle(
+      within(presentFixture(workerSecretsPanel)).getByRole('button', { name: 'Refresh secret status' }),
+    );
     await waitFor(() => {
       expect(screen.getByText('Checking stored secret status…')).toBeInTheDocument();
     });
 
-    fireEvent.click(within(workerSecretsPanel).getByRole('button', { name: 'AI' }));
-    fireEvent.change(getSecretInputByLabel('OpenAI API key'), {
+    fireEvent.click(within(presentFixture(workerSecretsPanel)).getByRole('button', { name: 'AI' }));
+    fireEvent.change(presentFixture(getSecretInputByLabel('OpenAI API key')), {
       target: { value: 'sk-saved-after-refresh' },
     });
 
@@ -536,12 +616,14 @@ describe('AdminPage worker secrets controls', () => {
       expect(screen.getByText(/Worker secrets saved for edge/)).toBeInTheDocument();
     });
     await waitFor(() => {
-      expect(within(getSecretCardButton(workerSecretsPanel, 'AI')).getByText('Configured')).toBeInTheDocument();
+      expect(
+        within(getSecretCardButton(presentFixture(workerSecretsPanel), 'AI')).getByText('Configured'),
+      ).toBeInTheDocument();
       expect(screen.getByText('Stored secret status updated from saved changes.')).toBeInTheDocument();
     });
 
     await act(async () => {
-      resolvePresence({
+      presentFixture<(value: ResponseFixture) => void>(resolvePresence)({
         ok: true,
         json: async () => ({
           ok: true,
@@ -554,13 +636,15 @@ describe('AdminPage worker secrets controls', () => {
     });
 
     await waitFor(() => {
-      expect(within(getSecretCardButton(workerSecretsPanel, 'AI')).getByText('Configured')).toBeInTheDocument();
+      expect(
+        within(getSecretCardButton(presentFixture(workerSecretsPanel), 'AI')).getByText('Configured'),
+      ).toBeInTheDocument();
       expect(screen.queryByText('Stored secret status refreshed.')).not.toBeInTheDocument();
     });
   });
 
   it('saves worker secrets through the signed admin route and reports success', async () => {
-    global.fetch = jest.fn((url) =>
+    fetchRuntime.fetch = jest.fn((url: Parameters<FetchFixture>[0]) =>
       Promise.resolve(
         String(url).endsWith('/auth/nonce')
           ? { ok: true, json: async () => ({ nonce: 'test-admin-nonce' }) }
@@ -572,9 +656,9 @@ describe('AdminPage worker secrets controls', () => {
     await waitForResolvedWorkerUrl();
 
     const workerSecretsPanel = await openWorkerSecretsPanel();
-    fireEvent.click(within(workerSecretsPanel).getByRole('button', { name: 'AI' }));
+    fireEvent.click(within(presentFixture(workerSecretsPanel)).getByRole('button', { name: 'AI' }));
 
-    fireEvent.change(getSecretInputByLabel('OpenAI API key'), {
+    fireEvent.change(presentFixture(getSecretInputByLabel('OpenAI API key')), {
       target: { value: '  sk-live-test  ' },
     });
 
@@ -584,16 +668,16 @@ describe('AdminPage worker secrets controls', () => {
       expect(screen.getByText(/Worker secrets saved for edge/)).toBeInTheDocument();
     });
     expect(
-      within(within(workerSecretsPanel).getByRole('button', { name: 'AI' })).getByText('Configured'),
+      within(within(presentFixture(workerSecretsPanel)).getByRole('button', { name: 'AI' })).getByText('Configured'),
     ).toBeInTheDocument();
     expect(
-      within(within(workerSecretsPanel).getByRole('button', { name: 'RPC' })).getByText('Unknown'),
+      within(within(presentFixture(workerSecretsPanel)).getByRole('button', { name: 'RPC' })).getByText('Unknown'),
     ).toBeInTheDocument();
     expect(
-      within(within(workerSecretsPanel).getByRole('button', { name: 'Arweave' })).getByText('Unknown'),
+      within(within(presentFixture(workerSecretsPanel)).getByRole('button', { name: 'Arweave' })).getByText('Unknown'),
     ).toBeInTheDocument();
     expect(
-      within(within(workerSecretsPanel).getByRole('button', { name: 'Faucet' })).getByText('Unknown'),
+      within(within(presentFixture(workerSecretsPanel)).getByRole('button', { name: 'Faucet' })).getByText('Unknown'),
     ).toBeInTheDocument();
 
     expect(global.fetch).toHaveBeenCalledWith(
@@ -617,8 +701,10 @@ describe('AdminPage worker secrets controls', () => {
       }),
     );
 
-    const adminCall = global.fetch.mock.calls.find(([url]) => String(url).endsWith('/admin/set-secrets'));
-    const payload = JSON.parse(adminCall[1].body);
+    const adminCall = jest
+      .mocked(fetchRuntime.fetch)
+      .mock.calls.find(([url]) => String(url).endsWith('/admin/set-secrets'));
+    const payload = JSON.parse(fixtureString(presentFixture(presentFixture(adminCall)[1]).body));
     expect(payload).toEqual({
       address: ADMIN_ADDRESS,
       signature: '0xtyped-admin-request',
@@ -655,7 +741,7 @@ describe('AdminPage worker secrets controls', () => {
         }),
       ],
     ];
-    global.fetch = jest.fn((url) =>
+    fetchRuntime.fetch = jest.fn((url: Parameters<FetchFixture>[0]) =>
       Promise.resolve(
         String(url).endsWith('/auth/nonce')
           ? { ok: true, json: async () => ({ nonce: 'test-admin-nonce' }) }
@@ -667,9 +753,9 @@ describe('AdminPage worker secrets controls', () => {
     await waitForResolvedWorkerUrl();
 
     const workerSecretsPanel = await openWorkerSecretsPanel();
-    fireEvent.click(within(workerSecretsPanel).getByRole('button', { name: 'AI' }));
+    fireEvent.click(within(presentFixture(workerSecretsPanel)).getByRole('button', { name: 'AI' }));
 
-    fireEvent.change(getSecretInputByLabel('OpenAI API key'), {
+    fireEvent.change(presentFixture(getSecretInputByLabel('OpenAI API key')), {
       target: { value: 'sk-live-test' },
     });
 
@@ -683,14 +769,16 @@ describe('AdminPage worker secrets controls', () => {
       );
     });
 
-    const adminCall = global.fetch.mock.calls.find(([url]) => String(url).endsWith('/admin/set-secrets'));
-    const payload = JSON.parse(adminCall[1].body);
+    const adminCall = jest
+      .mocked(fetchRuntime.fetch)
+      .mock.calls.find(([url]) => String(url).endsWith('/admin/set-secrets'));
+    const payload = JSON.parse(fixtureString(presentFixture(presentFixture(adminCall)[1]).body));
     expect(payload.sessionSlug).toBe('test_a');
     expect(payload.slug).toBe('test_a');
   });
 
   it('saves Lit account API keys and updates the sponsored_lit session flag', async () => {
-    global.fetch = jest.fn((url) =>
+    fetchRuntime.fetch = jest.fn((url: Parameters<FetchFixture>[0]) =>
       Promise.resolve(
         String(url).endsWith('/auth/nonce')
           ? { ok: true, json: async () => ({ nonce: 'test-admin-nonce' }) }
@@ -702,9 +790,9 @@ describe('AdminPage worker secrets controls', () => {
     await waitForResolvedWorkerUrl();
 
     const workerSecretsPanel = await openWorkerSecretsPanel();
-    fireEvent.click(within(workerSecretsPanel).getByRole('button', { name: 'Lit' }));
+    fireEvent.click(within(presentFixture(workerSecretsPanel)).getByRole('button', { name: 'Lit' }));
 
-    fireEvent.change(getSecretInputByLabel('Lit account API key'), {
+    fireEvent.change(presentFixture(getSecretInputByLabel('Lit account API key')), {
       target: { value: 'account-secret' },
     });
 
@@ -714,8 +802,10 @@ describe('AdminPage worker secrets controls', () => {
       expect(screen.getByText(/Worker secrets saved for edge/)).toBeInTheDocument();
     });
 
-    const adminCall = global.fetch.mock.calls.find(([url]) => String(url).endsWith('/admin/set-secrets'));
-    const payload = JSON.parse(adminCall[1].body);
+    const adminCall = jest
+      .mocked(fetchRuntime.fetch)
+      .mock.calls.find(([url]) => String(url).endsWith('/admin/set-secrets'));
+    const payload = JSON.parse(fixtureString(presentFixture(presentFixture(adminCall)[1]).body));
     expect(payload.secrets).toEqual(
       expect.objectContaining({
         litAccountApiKey: 'account-secret',
@@ -733,7 +823,7 @@ describe('AdminPage worker secrets controls', () => {
   });
 
   it('saves Lit usage API keys and updates the sponsored_lit session flag', async () => {
-    global.fetch = jest.fn((url) =>
+    fetchRuntime.fetch = jest.fn((url: Parameters<FetchFixture>[0]) =>
       Promise.resolve(
         String(url).endsWith('/auth/nonce')
           ? { ok: true, json: async () => ({ nonce: 'test-admin-nonce' }) }
@@ -745,9 +835,9 @@ describe('AdminPage worker secrets controls', () => {
     await waitForResolvedWorkerUrl();
 
     const workerSecretsPanel = await openWorkerSecretsPanel();
-    fireEvent.click(within(workerSecretsPanel).getByRole('button', { name: 'Lit' }));
+    fireEvent.click(within(presentFixture(workerSecretsPanel)).getByRole('button', { name: 'Lit' }));
 
-    fireEvent.change(getSecretInputByLabel('Lit usage API key'), {
+    fireEvent.change(presentFixture(getSecretInputByLabel('Lit usage API key')), {
       target: { value: 'lit-secret' },
     });
 
@@ -757,8 +847,10 @@ describe('AdminPage worker secrets controls', () => {
       expect(screen.getByText(/Worker secrets saved for edge/)).toBeInTheDocument();
     });
 
-    const adminCall = global.fetch.mock.calls.find(([url]) => String(url).endsWith('/admin/set-secrets'));
-    const payload = JSON.parse(adminCall[1].body);
+    const adminCall = jest
+      .mocked(fetchRuntime.fetch)
+      .mock.calls.find(([url]) => String(url).endsWith('/admin/set-secrets'));
+    const payload = JSON.parse(fixtureString(presentFixture(presentFixture(adminCall)[1]).body));
     expect(payload.secrets).toEqual(
       expect.objectContaining({
         litUsageApiKey: 'lit-secret',
@@ -789,9 +881,9 @@ describe('AdminPage worker secrets controls', () => {
     await waitForResolvedWorkerUrl();
 
     const workerSecretsPanel = await openWorkerSecretsPanel();
-    fireEvent.click(within(workerSecretsPanel).getByRole('button', { name: 'AI' }));
+    fireEvent.click(within(presentFixture(workerSecretsPanel)).getByRole('button', { name: 'AI' }));
 
-    fireEvent.change(getSecretInputByLabel('OpenAI API key'), {
+    fireEvent.change(presentFixture(getSecretInputByLabel('OpenAI API key')), {
       target: { value: 'sk-live-test' },
     });
 
@@ -829,7 +921,7 @@ describe('AdminPage worker secrets controls', () => {
         }),
       ],
     ];
-    global.fetch = jest.fn((url) =>
+    fetchRuntime.fetch = jest.fn((url: Parameters<FetchFixture>[0]) =>
       Promise.resolve(
         String(url).endsWith('/admin/lit-chipotle-status')
           ? {
@@ -861,10 +953,12 @@ describe('AdminPage worker secrets controls', () => {
         mockBuildSignedAdminActionAuth.mock.calls.find(([args]) => args?.action === 'lit-chipotle-status'),
       ).toBeUndefined();
     });
-    expect(global.fetch.mock.calls.find(([url]) => String(url).endsWith('/admin/lit-chipotle-status'))).toBeUndefined();
+    expect(
+      jest.mocked(fetchRuntime.fetch).mock.calls.find(([url]) => String(url).endsWith('/admin/lit-chipotle-status')),
+    ).toBeUndefined();
 
     const workerSecretsPanel = await openWorkerSecretsPanel();
-    fireEvent.click(within(workerSecretsPanel).getByRole('button', { name: 'Lit' }));
+    fireEvent.click(within(presentFixture(workerSecretsPanel)).getByRole('button', { name: 'Lit' }));
 
     expect(await screen.findByText('Lit Chipotle status')).toBeInTheDocument();
 
@@ -900,7 +994,7 @@ describe('AdminPage worker secrets controls', () => {
         }),
       ],
     ];
-    global.fetch = jest.fn((url) =>
+    fetchRuntime.fetch = jest.fn((url: Parameters<FetchFixture>[0]) =>
       Promise.resolve(
         String(url).endsWith('/admin/lit-chipotle-status')
           ? {
@@ -926,9 +1020,9 @@ describe('AdminPage worker secrets controls', () => {
     await waitForResolvedWorkerUrl();
 
     const workerSecretsPanel = await openWorkerSecretsPanel();
-    fireEvent.click(within(workerSecretsPanel).getByRole('button', { name: 'Lit' }));
+    fireEvent.click(within(presentFixture(workerSecretsPanel)).getByRole('button', { name: 'Lit' }));
 
-    fireEvent.change(getSecretInputByLabel('Lit usage API key'), {
+    fireEvent.change(presentFixture(getSecretInputByLabel('Lit usage API key')), {
       target: { value: 'lit-inline-test-key' },
     });
 
@@ -936,9 +1030,11 @@ describe('AdminPage worker secrets controls', () => {
     await clickAndSettle(refreshButton);
 
     await waitFor(() => {
-      const adminCall = global.fetch.mock.calls.find(([url]) => String(url).endsWith('/admin/lit-chipotle-status'));
+      const adminCall = jest
+        .mocked(fetchRuntime.fetch)
+        .mock.calls.find(([url]) => String(url).endsWith('/admin/lit-chipotle-status'));
       expect(adminCall).toBeDefined();
-      const payload = JSON.parse(adminCall[1].body);
+      const payload = JSON.parse(fixtureString(presentFixture(presentFixture(adminCall)[1]).body));
       expect(payload.litUsageApiKey).toBe('lit-inline-test-key');
       expect(payload.sessionSlug).toBe('edge');
     });
@@ -946,7 +1042,7 @@ describe('AdminPage worker secrets controls', () => {
 
   it('shows legacy authority status and requires acknowledgement before signing fresh-authority provisioning', async () => {
     let provisioned = false;
-    global.fetch = jest.fn((url) =>
+    fetchRuntime.fetch = jest.fn((url: Parameters<FetchFixture>[0]) =>
       Promise.resolve({
         ok: true,
         json: async () => {
@@ -961,23 +1057,30 @@ describe('AdminPage worker secrets controls', () => {
     await renderAdminPage();
     await waitForResolvedWorkerUrl();
     const panel = await openWorkerSecretsPanel();
-    fireEvent.click(within(panel).getByRole('button', { name: 'Lit' }));
+    fireEvent.click(within(presentFixture(panel)).getByRole('button', { name: 'Lit' }));
     await clickAndSettle(screen.getByRole('button', { name: 'Refresh Lit status' }));
     expect(await screen.findByText('Fresh authority required')).toBeInTheDocument();
     expect(screen.getByText(/before updating the Worker/i)).toBeInTheDocument();
     const create = screen.getByRole('button', { name: 'Create fresh Lit authority' });
     expect(create).toBeDisabled();
-    expect(mockBuildSignedAdminActionAuth.mock.calls.some(([args]) => args.action === 'lit-chipotle-provision')).toBe(
-      false,
-    );
+    expect(
+      mockBuildSignedAdminActionAuth.mock.calls.some(
+        ([args]) => presentFixture(args).action === 'lit-chipotle-provision',
+      ),
+    ).toBe(false);
     fireEvent.click(screen.getByRole('checkbox', { name: /I preserved.*old ciphertext/i }));
     await clickAndSettle(create);
     expect(await screen.findByText(/Fresh Lit authority created/)).toBeInTheDocument();
     await clickAndSettle(screen.getByRole('button', { name: 'Refresh Lit status' }));
     await waitFor(() => expect(screen.getByText('Ready')).toBeInTheDocument());
-    const requests = global.fetch.mock.calls.filter(([url]) => String(url).endsWith('/admin/lit-chipotle-provision'));
+    const requests = jest
+      .mocked(fetchRuntime.fetch)
+      .mock.calls.filter(([url]) => String(url).endsWith('/admin/lit-chipotle-provision'));
     expect(requests).toHaveLength(1);
-    expect(JSON.parse(requests[0][1].body)).toMatchObject({ sessionSlug: 'edge', freshAuthority: true });
+    expect(JSON.parse(fixtureString(presentFixture(presentFixture(requests[0][1]).body)))).toMatchObject({
+      sessionSlug: 'edge',
+      freshAuthority: true,
+    });
     expect(mockBuildSignedAdminActionAuth).toHaveBeenCalledWith(
       expect.objectContaining({
         action: 'lit-chipotle-provision',
@@ -989,7 +1092,7 @@ describe('AdminPage worker secrets controls', () => {
   });
 
   it('reports a missing Lit account key without automatically repeating a fresh-authority request', async () => {
-    global.fetch = jest.fn((url) =>
+    fetchRuntime.fetch = jest.fn((url: Parameters<FetchFixture>[0]) =>
       Promise.resolve(
         String(url).endsWith('/admin/lit-chipotle-provision')
           ? { ok: false, status: 502, json: async () => ({ error: 'Lit account API key not configured.' }) }
@@ -999,45 +1102,49 @@ describe('AdminPage worker secrets controls', () => {
     await renderAdminPage();
     await waitForResolvedWorkerUrl();
     const panel = await openWorkerSecretsPanel();
-    fireEvent.click(within(panel).getByRole('button', { name: 'Lit' }));
+    fireEvent.click(within(presentFixture(panel)).getByRole('button', { name: 'Lit' }));
     await clickAndSettle(screen.getByRole('button', { name: 'Refresh Lit status' }));
     const create = screen.getByRole('button', { name: 'Create fresh Lit authority' });
     fireEvent.click(screen.getByRole('checkbox', { name: /I preserved.*old ciphertext/i }));
     await clickAndSettle(create);
     expect(await screen.findByRole('alert')).toHaveTextContent(/Save a Lit account API key/);
     expect(
-      global.fetch.mock.calls.filter(([url]) => String(url).endsWith('/admin/lit-chipotle-provision')),
+      jest
+        .mocked(fetchRuntime.fetch)
+        .mock.calls.filter(([url]) => String(url).endsWith('/admin/lit-chipotle-provision')),
     ).toHaveLength(1);
     expect(create).toBeDisabled();
     expect(screen.getByRole('checkbox', { name: /I preserved.*old ciphertext/i })).not.toBeChecked();
   });
 
   it('does not offer a fresh-authority reset to an old Worker that reports ready without authorization status', async () => {
-    global.fetch = jest.fn(() => Promise.resolve({ ok: true, json: async () => ({ ok: true, ready: true }) }));
+    fetchRuntime.fetch = jest.fn(() => Promise.resolve({ ok: true, json: async () => ({ ok: true, ready: true }) }));
     await renderAdminPage();
     await waitForResolvedWorkerUrl();
     const panel = await openWorkerSecretsPanel();
-    fireEvent.click(within(panel).getByRole('button', { name: 'Lit' }));
+    fireEvent.click(within(presentFixture(panel)).getByRole('button', { name: 'Lit' }));
     await clickAndSettle(screen.getByRole('button', { name: 'Refresh Lit status' }));
     expect(await screen.findByText('Worker update required')).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: /I preserved.*old ciphertext/i })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Create fresh Lit authority' })).toBeDisabled();
-    expect(mockBuildSignedAdminActionAuth.mock.calls.some(([args]) => args.action === 'lit-chipotle-provision')).toBe(
-      false,
-    );
+    expect(
+      mockBuildSignedAdminActionAuth.mock.calls.some(
+        ([args]) => presentFixture(args).action === 'lit-chipotle-provision',
+      ),
+    ).toBe(false);
   });
 
   it.each(['session', 'worker', 'account'])(
     'clears the fresh-authority acknowledgement when the %s changes',
     async (identity) => {
       sessionEntries.push(['other', buildSessionConfig({ slug: 'other', sessionName: 'Other Session' })]);
-      global.fetch = jest.fn(() =>
+      fetchRuntime.fetch = jest.fn(() =>
         Promise.resolve({ ok: true, json: async () => ({ ok: true, needsFreshAuthority: true }) }),
       );
       const { rerender } = await renderAdminPage();
       await waitForResolvedWorkerUrl();
       const panel = await openWorkerSecretsPanel();
-      fireEvent.click(within(panel).getByRole('button', { name: 'Lit' }));
+      fireEvent.click(within(presentFixture(panel)).getByRole('button', { name: 'Lit' }));
       await clickAndSettle(screen.getByRole('button', { name: 'Refresh Lit status' }));
       fireEvent.click(screen.getByRole('checkbox', { name: /I preserved.*old ciphertext/i }));
       expect(screen.getByRole('checkbox', { name: /I preserved.*old ciphertext/i })).toBeChecked();
@@ -1060,9 +1167,11 @@ describe('AdminPage worker secrets controls', () => {
       await waitFor(() =>
         expect(screen.getByRole('checkbox', { name: /I preserved.*old ciphertext/i })).not.toBeChecked(),
       );
-      expect(mockBuildSignedAdminActionAuth.mock.calls.some(([args]) => args.action === 'lit-chipotle-provision')).toBe(
-        false,
-      );
+      expect(
+        mockBuildSignedAdminActionAuth.mock.calls.some(
+          ([args]) => presentFixture(args).action === 'lit-chipotle-provision',
+        ),
+      ).toBe(false);
     },
   );
 
@@ -1071,14 +1180,14 @@ describe('AdminPage worker secrets controls', () => {
     profile.preset = SESSION_MODE_PRESET_IDS.CUSTOM;
     profile.evm.registryChainId = 11155420;
     profile.encryption = { mode: 'lit' };
-    profile.storage.payloadAccessControl.encryption = 'lit';
-    const makeConfig = (sessionId) =>
+    presentFixture(profile.storage.payloadAccessControl).encryption = 'lit';
+    const makeConfig = (sessionId: string) =>
       buildSessionConfig({ sessionId, adminAddress: ADMIN_ADDRESS, sessionModeProfile: profile });
     sessionEntries = [['edge', makeConfig('0x11111111111111111111111111111111')]];
-    let finish;
-    global.fetch = jest.fn((url) =>
+    let finish: ((value: ResponseFixture) => void) | undefined;
+    fetchRuntime.fetch = jest.fn((url: Parameters<FetchFixture>[0]) =>
       String(url).endsWith('/admin/lit-chipotle-provision')
-        ? new Promise((resolve) => {
+        ? new Promise<ResponseFixture>((resolve) => {
             finish = resolve;
           })
         : Promise.resolve({ ok: true, json: async () => ({ ok: true, needsFreshAuthority: true }) }),
@@ -1086,7 +1195,7 @@ describe('AdminPage worker secrets controls', () => {
     await renderAdminPage();
     await waitForResolvedWorkerUrl();
     const panel = await openWorkerSecretsPanel();
-    fireEvent.click(within(panel).getByRole('button', { name: 'Lit' }));
+    fireEvent.click(within(presentFixture(panel)).getByRole('button', { name: 'Lit' }));
     await clickAndSettle(screen.getByRole('button', { name: 'Refresh Lit status' }));
     fireEvent.click(screen.getByRole('checkbox', { name: /I preserved.*old ciphertext/i }));
     await clickAndSettle(screen.getByRole('button', { name: 'Create fresh Lit authority' }));
@@ -1096,17 +1205,17 @@ describe('AdminPage worker secrets controls', () => {
       window.dispatchEvent(new Event(SESSION_REGISTRY_CACHE_UPDATED_EVENT));
     });
     await act(async () => {
-      finish({ ok: true, json: async () => FRESH_LIT_AUTHORITY });
+      presentFixture<(value: ResponseFixture) => void>(finish)({ ok: true, json: async () => FRESH_LIT_AUTHORITY });
     });
     expect(screen.queryByText(/Fresh Lit authority created/)).not.toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: /I preserved.*old ciphertext/i })).not.toBeChecked();
   });
 
   it('preserves Lit keys edited while a fresh-authority request is pending', async () => {
-    let finish;
-    global.fetch = jest.fn((url) =>
+    let finish: ((value: ResponseFixture) => void) | undefined;
+    fetchRuntime.fetch = jest.fn((url: Parameters<FetchFixture>[0]) =>
       String(url).endsWith('/admin/lit-chipotle-provision')
-        ? new Promise((resolve) => {
+        ? new Promise<ResponseFixture>((resolve) => {
             finish = resolve;
           })
         : Promise.resolve({ ok: true, json: async () => ({ ok: true, needsFreshAuthority: true }) }),
@@ -1114,16 +1223,18 @@ describe('AdminPage worker secrets controls', () => {
     await renderAdminPage();
     await waitForResolvedWorkerUrl();
     const panel = await openWorkerSecretsPanel();
-    fireEvent.click(within(panel).getByRole('button', { name: 'Lit' }));
+    fireEvent.click(within(presentFixture(panel)).getByRole('button', { name: 'Lit' }));
     await clickAndSettle(screen.getByRole('button', { name: 'Refresh Lit status' }));
     fireEvent.click(screen.getByRole('checkbox', { name: /I preserved.*old ciphertext/i }));
     await clickAndSettle(screen.getByRole('button', { name: 'Create fresh Lit authority' }));
-    fireEvent.change(getSecretInputByLabel('Lit account API key'), {
+    fireEvent.change(presentFixture(getSecretInputByLabel('Lit account API key')), {
       target: { value: 'replacement-account-fixture' },
     });
-    fireEvent.change(getSecretInputByLabel('Lit usage API key'), { target: { value: 'replacement-usage-fixture' } });
+    fireEvent.change(presentFixture(getSecretInputByLabel('Lit usage API key')), {
+      target: { value: 'replacement-usage-fixture' },
+    });
     await act(async () => {
-      finish({ ok: true, json: async () => FRESH_LIT_AUTHORITY });
+      presentFixture<(value: ResponseFixture) => void>(finish)({ ok: true, json: async () => FRESH_LIT_AUTHORITY });
     });
     expect(getSecretInputByLabel('Lit account API key')).toHaveValue('replacement-account-fixture');
     expect(getSecretInputByLabel('Lit usage API key')).toHaveValue('replacement-usage-fixture');

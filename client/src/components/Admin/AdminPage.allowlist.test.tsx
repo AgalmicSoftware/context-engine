@@ -1,3 +1,22 @@
+import { imageRuntime } from './adminFixtures.testUtils';
+import type {
+  AdminMockTypes,
+  AdminRenderOptions,
+  AdminConfigFixture,
+  AdminConfigOverrides,
+  Web3ProviderSpy,
+  ReadProviderMock,
+} from './adminFixtures.testUtils';
+import {
+  fetchRuntime,
+  partialEthers,
+  presentFixture,
+  fixtureRecord,
+  fixtureString,
+  type FetchFixture,
+  type ResponseFixture,
+} from '../../utilities/web3/web3.testUtils';
+import { readCacheFixture, cacheFixtureArray, cacheFixtureObject } from '../../utilities/survey/survey.testUtils';
 /** @file AdminPage.allowlist.test.jsx */
 import React, { act } from 'react';
 import { ethers } from 'ethers';
@@ -9,7 +28,7 @@ import { CLOUDFLARE_CORS_WORKER_URL } from '../../variables/appConfig.js';
 const ADMIN_ADDRESS = '0x00000000000000000000000000000000000000aa';
 const SESSION_REGISTRY_CACHE_UPDATED_EVENT = 'ce:session-registry-cache-updated';
 
-const buildSessionConfig = (overrides = {}) => ({
+const buildSessionConfig = (overrides: AdminConfigOverrides = {}): AdminConfigFixture => ({
   slug: 'edge',
   sessionName: 'Edge Session',
   corsWorkerUrl: 'https://worker.example.test',
@@ -23,14 +42,15 @@ const buildSessionConfig = (overrides = {}) => ({
   ...overrides,
 });
 
-const mockResolveCorsProxyUrl = jest.fn();
-const mockLoadSessionRegistryCache = jest.fn();
-const mockGetAllSessionEntries = jest.fn();
-const mockBuildSignedAdminActionAuth = jest.fn();
-const mockSetSessionFieldsOnChain = jest.fn();
-const mockUploadSessionMetadata = jest.fn();
-const mockUpdateSessionMetadataOnChain = jest.fn();
-const mockUpsertSessionRegistryCache = jest.fn();
+const mockResolveCorsProxyUrl: jest.MockedFunction<AdminMockTypes['mockResolveCorsProxyUrl']> = jest.fn();
+const mockLoadSessionRegistryCache: jest.MockedFunction<AdminMockTypes['mockLoadSessionRegistryCache']> = jest.fn();
+const mockGetAllSessionEntries: jest.MockedFunction<AdminMockTypes['mockGetAllSessionEntries']> = jest.fn();
+const mockBuildSignedAdminActionAuth: jest.MockedFunction<AdminMockTypes['mockBuildSignedAdminActionAuth']> = jest.fn();
+const mockSetSessionFieldsOnChain: jest.MockedFunction<AdminMockTypes['mockSetSessionFieldsOnChain']> = jest.fn();
+const mockUploadSessionMetadata: jest.MockedFunction<AdminMockTypes['mockUploadSessionMetadata']> = jest.fn();
+const mockUpdateSessionMetadataOnChain: jest.MockedFunction<AdminMockTypes['mockUpdateSessionMetadataOnChain']> =
+  jest.fn();
+const mockUpsertSessionRegistryCache: jest.MockedFunction<AdminMockTypes['mockUpsertSessionRegistryCache']> = jest.fn();
 
 // Allowlist controls do not exercise chain transport. Keep background metadata
 // reads deterministic so this suite cannot retain live RPC sockets after teardown.
@@ -43,13 +63,14 @@ jest.mock('../../domains/chain/rpcProvidersChainReadsPort', () => ({
 
 jest.mock('../../utilities/worker/corsProxy.js', () => ({
   corsProxyUtils: {
-    resolveCorsProxyUrl: (...args) => mockResolveCorsProxyUrl(...args),
+    resolveCorsProxyUrl: (...args: Parameters<typeof mockResolveCorsProxyUrl>) => mockResolveCorsProxyUrl(...args),
   },
 }));
 
 jest.mock('../../utilities/worker/workerAuth.js', () => ({
   buildSiweMessage: jest.fn(() => 'siwe-message'),
-  buildSignedAdminActionAuth: (...args) => mockBuildSignedAdminActionAuth(...args),
+  buildSignedAdminActionAuth: (...args: Parameters<typeof mockBuildSignedAdminActionAuth>) =>
+    mockBuildSignedAdminActionAuth(...args),
   fetchWorkerWithAuth: jest.fn(),
 }));
 
@@ -76,17 +97,21 @@ jest.mock('../../utilities/crypto/encryptedFields.js', () => ({
 }));
 
 jest.mock('../../utilities/web3/sessionRegistry.js', () => ({
-  loadSessionRegistryCache: (...args) => mockLoadSessionRegistryCache(...args),
+  loadSessionRegistryCache: (...args: Parameters<typeof mockLoadSessionRegistryCache>) =>
+    mockLoadSessionRegistryCache(...args),
   SESSION_REGISTRY_CACHE_UPDATED_EVENT,
   sessionRegistryStore: {
-    getAllSessionEntries: (...args) => mockGetAllSessionEntries(...args),
+    getAllSessionEntries: (...args: Parameters<typeof mockGetAllSessionEntries>) => mockGetAllSessionEntries(...args),
   },
-  setSessionFieldsOnChain: (...args) => mockSetSessionFieldsOnChain(...args),
+  setSessionFieldsOnChain: (...args: Parameters<typeof mockSetSessionFieldsOnChain>) =>
+    mockSetSessionFieldsOnChain(...args),
   setResourceGatesOnChain: jest.fn(),
   fetchSessionFromRegistry: jest.fn(),
-  upsertSessionRegistryCache: (...args) => mockUpsertSessionRegistryCache(...args),
-  uploadSessionMetadata: (...args) => mockUploadSessionMetadata(...args),
-  updateSessionMetadataOnChain: (...args) => mockUpdateSessionMetadataOnChain(...args),
+  upsertSessionRegistryCache: (...args: Parameters<typeof mockUpsertSessionRegistryCache>) =>
+    mockUpsertSessionRegistryCache(...args),
+  uploadSessionMetadata: (...args: Parameters<typeof mockUploadSessionMetadata>) => mockUploadSessionMetadata(...args),
+  updateSessionMetadataOnChain: (...args: Parameters<typeof mockUpdateSessionMetadataOnChain>) =>
+    mockUpdateSessionMetadataOnChain(...args),
   sessionRegistryUtils: {
     normalizeSessionIdHex: jest.fn(() => ''),
   },
@@ -102,15 +127,15 @@ jest.mock('../../utilities/crypto/litProtocol.js', () => ({
 jest.mock('../Shared/AudioInput/AudioInput', () => () => <div data-testid="mock-admin-audio-input" />);
 jest.mock('../SBTs/SBTSelector', () => () => <div data-testid="mock-admin-sbt-selector" />);
 
-const AdminPage = require('./AdminPage').default;
+const AdminPage = (require('./AdminPage') as typeof import('./AdminPage')).default;
 
 const renderAdminPage = async ({
   account = ADMIN_ADDRESS,
   initialSessionId,
   initialRegistryChainId,
   initialSessionConfig,
-} = {}) => {
-  let utils;
+}: AdminRenderOptions = {}) => {
+  let utils: ReturnType<typeof render> | undefined;
   await act(async () => {
     utils = render(
       <AdminPage
@@ -126,11 +151,11 @@ const renderAdminPage = async ({
     await Promise.resolve();
     await Promise.resolve();
   });
-  return utils;
+  return presentFixture<ReturnType<typeof render>>(utils);
 };
 
-const getAllowOriginsInput = () => screen.getByLabelText('CORS allowlist');
-const clickAndSettle = async (element) => {
+const getAllowOriginsInput = () => screen.getByLabelText<HTMLTextAreaElement>('CORS allowlist');
+const clickAndSettle = async (element: Parameters<typeof fireEvent.click>[0]) => {
   await act(async () => {
     fireEvent.click(element);
     await Promise.resolve();
@@ -144,12 +169,12 @@ const waitForResolvedWorkerUrl = () => screen.findByDisplayValue('https://worker
 
 describe('AdminPage allowlist controls', () => {
   const originalFetch = global.fetch;
-  let web3ProviderSpy;
-  let sessionEntries;
+  let web3ProviderSpy: Web3ProviderSpy;
+  let sessionEntries: [string, AdminConfigFixture][];
 
   beforeEach(() => {
     jest.clearAllMocks();
-    global.fetch = jest.fn((url) =>
+    fetchRuntime.fetch = jest.fn((url: Parameters<FetchFixture>[0]) =>
       Promise.resolve(
         String(url).endsWith('/auth/nonce')
           ? { ok: true, json: async () => ({ nonce: 'test-admin-nonce' }) }
@@ -172,17 +197,20 @@ describe('AdminPage allowlist controls', () => {
       ok: true,
       txHash: '0xmetadatahash',
     });
-    mockBuildSignedAdminActionAuth.mockImplementation(async ({ action, slug }) => ({
-      address: ADMIN_ADDRESS,
-      signature: '0xtyped-admin-request',
-      action,
-      slug,
-      bodyHash: '0xbodyhash',
-      nonce: 'typed-admin-nonce',
-      audience: 'http://localhost:3000',
-      expiration: 1700000000,
-    }));
-    web3ProviderSpy = jest.spyOn(ethers.providers, 'Web3Provider').mockImplementation(() => ({
+    mockBuildSignedAdminActionAuth.mockImplementation(async (adminFixtureOptions) => {
+      const { action, slug } = presentFixture(adminFixtureOptions);
+      return {
+        address: ADMIN_ADDRESS,
+        signature: '0xtyped-admin-request',
+        action,
+        slug,
+        bodyHash: '0xbodyhash',
+        nonce: 'typed-admin-nonce',
+        audience: 'http://localhost:3000',
+        expiration: 1700000000,
+      };
+    });
+    web3ProviderSpy = jest.spyOn(partialEthers(ethers).providers, 'Web3Provider').mockImplementation(() => ({
       getSigner: () => ({
         signMessage: jest.fn().mockResolvedValue('0xsigned-admin-request'),
       }),
@@ -195,7 +223,7 @@ describe('AdminPage allowlist controls', () => {
   });
 
   it('hydrates the allowlist editor from the cached worker config overlay', async () => {
-    global.fetch = jest.fn((url) =>
+    fetchRuntime.fetch = jest.fn((url: Parameters<FetchFixture>[0]) =>
       Promise.resolve(
         String(url).endsWith('/auth/nonce')
           ? { ok: true, json: async () => ({ nonce: 'test-admin-nonce' }) }
@@ -271,8 +299,10 @@ describe('AdminPage allowlist controls', () => {
         }),
       }),
     );
-    const adminCall = global.fetch.mock.calls.find(([url]) => String(url).endsWith('/admin/set-config'));
-    const payload = JSON.parse(adminCall[1].body);
+    const adminCall = jest
+      .mocked(fetchRuntime.fetch)
+      .mock.calls.find(([url]) => String(url).endsWith('/admin/set-config'));
+    const payload = JSON.parse(fixtureString(presentFixture(presentFixture(adminCall)[1]).body));
     expect(payload.sessionSlug).toBe('edge');
     expect(payload.adminAddress).toBe(ADMIN_ADDRESS);
     expect(payload.action).toBe('set-config');
@@ -315,8 +345,10 @@ describe('AdminPage allowlist controls', () => {
     await waitFor(() => {
       expect(screen.getByText(/allowOrigins saved \(1 origins\)/)).toBeInTheDocument();
     });
-    const adminCall = global.fetch.mock.calls.find(([url]) => String(url).endsWith('/admin/set-config'));
-    expect(JSON.parse(adminCall[1].body).config).toEqual({
+    const adminCall = jest
+      .mocked(fetchRuntime.fetch)
+      .mock.calls.find(([url]) => String(url).endsWith('/admin/set-config'));
+    expect(JSON.parse(fixtureString(presentFixture(presentFixture(adminCall)[1]).body)).config).toEqual({
       allowOrigins: ['https://participant.example.test'],
     });
     expect(mockSetSessionFieldsOnChain).not.toHaveBeenCalled();
@@ -337,35 +369,43 @@ describe('AdminPage allowlist controls', () => {
       expect(screen.getByText(/allowOrigins saved \(2 origins\)/)).toBeInTheDocument();
     });
 
-    const adminCall = global.fetch.mock.calls.find(([url]) => String(url).endsWith('/admin/set-config'));
-    const payload = JSON.parse(adminCall[1].body);
+    const adminCall = jest
+      .mocked(fetchRuntime.fetch)
+      .mock.calls.find(([url]) => String(url).endsWith('/admin/set-config'));
+    const payload = JSON.parse(fixtureString(presentFixture(presentFixture(adminCall)[1]).body));
     expect(payload.config.allowOrigins).toEqual(['https://alpha.example.test', 'http://localhost:7391']);
   });
 
   it('retries allowlist saves when the worker reports a nonce mismatch', async () => {
     let setConfigCalls = 0;
     mockBuildSignedAdminActionAuth
-      .mockImplementationOnce(async ({ action, slug }) => ({
-        address: ADMIN_ADDRESS,
-        signature: '0xtyped-admin-request-1',
-        action,
-        slug,
-        bodyHash: '0xbodyhash-1',
-        nonce: 'typed-admin-nonce-1',
-        audience: 'http://localhost:3000',
-        expiration: 1700000000,
-      }))
-      .mockImplementationOnce(async ({ action, slug }) => ({
-        address: ADMIN_ADDRESS,
-        signature: '0xtyped-admin-request-2',
-        action,
-        slug,
-        bodyHash: '0xbodyhash-2',
-        nonce: 'typed-admin-nonce-2',
-        audience: 'http://localhost:3000',
-        expiration: 1700000001,
-      }));
-    global.fetch = jest.fn((url) => {
+      .mockImplementationOnce(async (adminFixtureOptions) => {
+        const { action, slug } = presentFixture(adminFixtureOptions);
+        return {
+          address: ADMIN_ADDRESS,
+          signature: '0xtyped-admin-request-1',
+          action,
+          slug,
+          bodyHash: '0xbodyhash-1',
+          nonce: 'typed-admin-nonce-1',
+          audience: 'http://localhost:3000',
+          expiration: 1700000000,
+        };
+      })
+      .mockImplementationOnce(async (adminFixtureOptions) => {
+        const { action, slug } = presentFixture(adminFixtureOptions);
+        return {
+          address: ADMIN_ADDRESS,
+          signature: '0xtyped-admin-request-2',
+          action,
+          slug,
+          bodyHash: '0xbodyhash-2',
+          nonce: 'typed-admin-nonce-2',
+          audience: 'http://localhost:3000',
+          expiration: 1700000001,
+        };
+      });
+    fetchRuntime.fetch = jest.fn((url: Parameters<FetchFixture>[0]) => {
       if (String(url).endsWith('/auth/nonce')) {
         return Promise.resolve({ ok: true, json: async () => ({ nonce: 'test-admin-nonce' }) });
       }
@@ -396,9 +436,13 @@ describe('AdminPage allowlist controls', () => {
     });
 
     expect(mockBuildSignedAdminActionAuth).toHaveBeenCalledTimes(2);
-    expect(global.fetch.mock.calls.filter(([url]) => String(url).endsWith('/admin/set-config'))).toHaveLength(2);
-    const [, secondRequest] = global.fetch.mock.calls.filter(([url]) => String(url).endsWith('/admin/set-config'))[1];
-    expect(JSON.parse(secondRequest.body).nonce).toBe('typed-admin-nonce-2');
+    expect(
+      jest.mocked(fetchRuntime.fetch).mock.calls.filter(([url]) => String(url).endsWith('/admin/set-config')),
+    ).toHaveLength(2);
+    const [, secondRequest] = jest
+      .mocked(fetchRuntime.fetch)
+      .mock.calls.filter(([url]) => String(url).endsWith('/admin/set-config'))[1];
+    expect(JSON.parse(fixtureString(presentFixture(secondRequest).body)).nonce).toBe('typed-admin-nonce-2');
   });
 
   it('saving an empty allowlist keeps CORS open and surfaces a warning', async () => {
@@ -434,8 +478,10 @@ describe('AdminPage allowlist controls', () => {
       expect(screen.getByText(/allowOrigins saved with open CORS/)).toBeInTheDocument();
     });
 
-    const adminCall = global.fetch.mock.calls.find(([url]) => String(url).endsWith('/admin/set-config'));
-    const payload = JSON.parse(adminCall[1].body);
+    const adminCall = jest
+      .mocked(fetchRuntime.fetch)
+      .mock.calls.find(([url]) => String(url).endsWith('/admin/set-config'));
+    const payload = JSON.parse(fixtureString(presentFixture(presentFixture(adminCall)[1]).body));
     expect(payload.config.allowOrigins).toEqual([]);
     expect(getCachedSessionWorkerConfig('edge')).toEqual(
       expect.objectContaining({
@@ -483,11 +529,13 @@ describe('AdminPage allowlist controls', () => {
     );
     expect(values).not.toContain('https://contextengine.xyz');
     expect(values.filter((entry) => entry === 'http://localhost:7391')).toHaveLength(1);
-    expect(global.fetch.mock.calls.find(([url]) => String(url).endsWith('/admin/set-config'))).toBeUndefined();
+    expect(
+      jest.mocked(fetchRuntime.fetch).mock.calls.find(([url]) => String(url).endsWith('/admin/set-config')),
+    ).toBeUndefined();
   });
 
   it('turns worker allowlist save fetch failures into a stale-worker/CORS hint', async () => {
-    global.fetch = jest.fn((url) =>
+    fetchRuntime.fetch = jest.fn((url: Parameters<FetchFixture>[0]) =>
       Promise.resolve(
         String(url).endsWith('/auth/nonce')
           ? { ok: true, json: async () => ({ nonce: 'test-admin-nonce' }) }
@@ -533,10 +581,11 @@ describe('AdminPage allowlist controls', () => {
   });
 
   it('prefills the worker hero card from the cached worker-config replica while async resolution is pending', async () => {
-    let resolveWorkerLookup;
+    let resolveWorkerLookup:
+      ((value: Awaited<ReturnType<AdminMockTypes['mockResolveCorsProxyUrl']>>) => void) | undefined;
     mockResolveCorsProxyUrl.mockImplementation(
       () =>
-        new Promise((resolve) => {
+        new Promise<Awaited<ReturnType<AdminMockTypes['mockResolveCorsProxyUrl']>>>((resolve) => {
           resolveWorkerLookup = resolve;
         }),
     );
@@ -560,7 +609,9 @@ describe('AdminPage allowlist controls', () => {
     expect(screen.getByRole('button', { name: 'Save allowlist' })).toBeDisabled();
 
     await act(async () => {
-      resolveWorkerLookup({
+      presentFixture<(value: Awaited<ReturnType<AdminMockTypes['mockResolveCorsProxyUrl']>>) => void>(
+        resolveWorkerLookup,
+      )({
         url: 'https://worker-kv-cache.example.test',
         source: 'worker-config-cache',
         status: 'plain',
@@ -569,10 +620,11 @@ describe('AdminPage allowlist controls', () => {
   });
 
   it('prefills the worker hero card with the shared fallback for the general session', async () => {
-    let resolveWorkerLookup;
+    let resolveWorkerLookup:
+      ((value: Awaited<ReturnType<AdminMockTypes['mockResolveCorsProxyUrl']>>) => void) | undefined;
     mockResolveCorsProxyUrl.mockImplementation(
       () =>
-        new Promise((resolve) => {
+        new Promise<Awaited<ReturnType<AdminMockTypes['mockResolveCorsProxyUrl']>>>((resolve) => {
           resolveWorkerLookup = resolve;
         }),
     );
@@ -593,15 +645,17 @@ describe('AdminPage allowlist controls', () => {
     expect(workerInput).toHaveValue(CLOUDFLARE_CORS_WORKER_URL);
     expect(screen.getByRole('link', { name: 'Open session' })).toHaveAttribute('href', 'http://localhost/session');
 
-    const metadataPanel = screen.getByText('Session metadata').closest('section');
-    fireEvent.click(within(metadataPanel).getAllByRole('button')[0]);
-    expect(within(metadataPanel).getByRole('link', { name: 'general' })).toHaveAttribute(
+    const metadataPanel = screen.getByText('Session metadata').closest<HTMLElement>('section');
+    fireEvent.click(within(presentFixture(metadataPanel)).getAllByRole('button')[0]);
+    expect(within(presentFixture(metadataPanel)).getByRole('link', { name: 'general' })).toHaveAttribute(
       'href',
       'http://localhost/session',
     );
 
     await act(async () => {
-      resolveWorkerLookup({
+      presentFixture<(value: Awaited<ReturnType<AdminMockTypes['mockResolveCorsProxyUrl']>>) => void>(
+        resolveWorkerLookup,
+      )({
         url: '',
         source: 'missing',
         status: 'missing',

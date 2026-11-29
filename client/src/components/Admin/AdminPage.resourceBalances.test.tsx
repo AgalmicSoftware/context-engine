@@ -1,3 +1,22 @@
+import { imageRuntime } from './adminFixtures.testUtils';
+import type {
+  AdminMockTypes,
+  AdminRenderOptions,
+  AdminConfigFixture,
+  AdminConfigOverrides,
+  Web3ProviderSpy,
+  ReadProviderMock,
+} from './adminFixtures.testUtils';
+import {
+  fetchRuntime,
+  partialEthers,
+  presentFixture,
+  fixtureRecord,
+  fixtureString,
+  type FetchFixture,
+  type ResponseFixture,
+} from '../../utilities/web3/web3.testUtils';
+import { readCacheFixture, cacheFixtureArray, cacheFixtureObject } from '../../utilities/survey/survey.testUtils';
 /** @file AdminPage.resourceBalances.test.jsx */
 import React, { act } from 'react';
 import { ethers } from 'ethers';
@@ -8,7 +27,7 @@ const SESSION_REGISTRY_CACHE_UPDATED_EVENT = 'ce:session-registry-cache-updated'
 const MOCK_ARWEAVE_ADDRESS = 'arweave-address-for-resource-balance-test-01';
 const MOCK_ARWEAVE_JWK = { mocked: 'arweave-jwk' };
 
-const buildSessionConfig = (overrides = {}) => ({
+const buildSessionConfig = (overrides: AdminConfigOverrides = {}): AdminConfigFixture => ({
   slug: 'edge',
   sessionName: 'Edge Session',
   corsWorkerUrl: 'https://worker.example.test',
@@ -22,31 +41,35 @@ const buildSessionConfig = (overrides = {}) => ({
   ...overrides,
 });
 
-const mockResolveCorsProxyUrl = jest.fn();
-const mockLoadSessionRegistryCache = jest.fn();
-const mockGetAllSessionEntries = jest.fn();
-const mockBuildSignedAdminActionAuth = jest.fn();
-const mockSetSessionFieldsOnChain = jest.fn();
-const mockUploadSessionMetadata = jest.fn();
-const mockUpdateSessionMetadataOnChain = jest.fn();
-const mockUpsertSessionRegistryCache = jest.fn();
-const mockReadArweaveWalletBalance = jest.fn();
-const mockFormatWinstonToAr = jest.fn();
-const mockReadProvider = {
+const mockResolveCorsProxyUrl: jest.MockedFunction<AdminMockTypes['mockResolveCorsProxyUrl']> = jest.fn();
+const mockLoadSessionRegistryCache: jest.MockedFunction<AdminMockTypes['mockLoadSessionRegistryCache']> = jest.fn();
+const mockGetAllSessionEntries: jest.MockedFunction<AdminMockTypes['mockGetAllSessionEntries']> = jest.fn();
+const mockBuildSignedAdminActionAuth: jest.MockedFunction<AdminMockTypes['mockBuildSignedAdminActionAuth']> = jest.fn();
+const mockSetSessionFieldsOnChain: jest.MockedFunction<AdminMockTypes['mockSetSessionFieldsOnChain']> = jest.fn();
+const mockUploadSessionMetadata: jest.MockedFunction<AdminMockTypes['mockUploadSessionMetadata']> = jest.fn();
+const mockUpdateSessionMetadataOnChain: jest.MockedFunction<AdminMockTypes['mockUpdateSessionMetadataOnChain']> =
+  jest.fn();
+const mockUpsertSessionRegistryCache: jest.MockedFunction<AdminMockTypes['mockUpsertSessionRegistryCache']> = jest.fn();
+const mockReadArweaveWalletBalance: jest.MockedFunction<AdminMockTypes['mockReadArweaveWalletBalance']> = jest.fn();
+const mockFormatWinstonToAr: jest.MockedFunction<AdminMockTypes['mockFormatWinstonToAr']> = jest.fn();
+const mockReadProvider: ReadProviderMock = {
   getBalance: jest.fn(),
   getBlockNumber: jest.fn(),
 };
-const mockGetReadProviderForChain = jest.fn(() => mockReadProvider);
+const mockGetReadProviderForChain: jest.MockedFunction<AdminMockTypes['mockGetReadProviderForChain']> = jest.fn(
+  () => mockReadProvider,
+);
 
 jest.mock('../../utilities/worker/corsProxy.js', () => ({
   corsProxyUtils: {
-    resolveCorsProxyUrl: (...args) => mockResolveCorsProxyUrl(...args),
+    resolveCorsProxyUrl: (...args: Parameters<typeof mockResolveCorsProxyUrl>) => mockResolveCorsProxyUrl(...args),
   },
 }));
 
 jest.mock('../../utilities/worker/workerAuth.js', () => ({
   buildSiweMessage: jest.fn(() => 'siwe-message'),
-  buildSignedAdminActionAuth: (...args) => mockBuildSignedAdminActionAuth(...args),
+  buildSignedAdminActionAuth: (...args: Parameters<typeof mockBuildSignedAdminActionAuth>) =>
+    mockBuildSignedAdminActionAuth(...args),
   fetchWorkerWithAuth: jest.fn(),
 }));
 
@@ -60,8 +83,9 @@ jest.mock('../../utilities/arweave/arweaveClient.js', () => {
   const arweaveClient = {
     uploadDataToArweave: jest.fn(),
     downloadDataFromArweave: jest.fn(),
-    readArweaveWalletBalance: (...args) => mockReadArweaveWalletBalance(...args),
-    formatWinstonToAr: (...args) => mockFormatWinstonToAr(...args),
+    readArweaveWalletBalance: (...args: Parameters<typeof mockReadArweaveWalletBalance>) =>
+      mockReadArweaveWalletBalance(...args),
+    formatWinstonToAr: (...args: Parameters<typeof mockFormatWinstonToAr>) => mockFormatWinstonToAr(...args),
   };
   return { arweaveClient };
 });
@@ -73,21 +97,26 @@ jest.mock('../../utilities/crypto/encryptedFields.js', () => ({
 }));
 
 jest.mock('../../utilities/web3/rpcProviders.js', () => ({
-  getReadProviderForChain: (...args) => mockGetReadProviderForChain(...args),
+  getReadProviderForChain: (...args: Parameters<typeof mockGetReadProviderForChain>) =>
+    mockGetReadProviderForChain(...args),
 }));
 
 jest.mock('../../utilities/web3/sessionRegistry.js', () => ({
-  loadSessionRegistryCache: (...args) => mockLoadSessionRegistryCache(...args),
+  loadSessionRegistryCache: (...args: Parameters<typeof mockLoadSessionRegistryCache>) =>
+    mockLoadSessionRegistryCache(...args),
   SESSION_REGISTRY_CACHE_UPDATED_EVENT,
   sessionRegistryStore: {
-    getAllSessionEntries: (...args) => mockGetAllSessionEntries(...args),
+    getAllSessionEntries: (...args: Parameters<typeof mockGetAllSessionEntries>) => mockGetAllSessionEntries(...args),
   },
-  setSessionFieldsOnChain: (...args) => mockSetSessionFieldsOnChain(...args),
+  setSessionFieldsOnChain: (...args: Parameters<typeof mockSetSessionFieldsOnChain>) =>
+    mockSetSessionFieldsOnChain(...args),
   setResourceGatesOnChain: jest.fn(),
   fetchSessionFromRegistry: jest.fn(),
-  upsertSessionRegistryCache: (...args) => mockUpsertSessionRegistryCache(...args),
-  uploadSessionMetadata: (...args) => mockUploadSessionMetadata(...args),
-  updateSessionMetadataOnChain: (...args) => mockUpdateSessionMetadataOnChain(...args),
+  upsertSessionRegistryCache: (...args: Parameters<typeof mockUpsertSessionRegistryCache>) =>
+    mockUpsertSessionRegistryCache(...args),
+  uploadSessionMetadata: (...args: Parameters<typeof mockUploadSessionMetadata>) => mockUploadSessionMetadata(...args),
+  updateSessionMetadataOnChain: (...args: Parameters<typeof mockUpdateSessionMetadataOnChain>) =>
+    mockUpdateSessionMetadataOnChain(...args),
   sessionRegistryUtils: {
     normalizeSessionIdHex: jest.fn(() => ''),
   },
@@ -103,10 +132,14 @@ jest.mock('../../utilities/crypto/litProtocol.js', () => ({
 jest.mock('../Shared/AudioInput/AudioInput', () => () => <div data-testid="mock-admin-audio-input" />);
 jest.mock('../SBTs/SBTSelector', () => () => <div data-testid="mock-admin-sbt-selector" />);
 
-const AdminPage = require('./AdminPage').default;
+const AdminPage = (require('./AdminPage') as typeof import('./AdminPage')).default;
 
-const renderAdminPage = async ({ account = ADMIN_ADDRESS, initialSessionId, initialRegistryChainId } = {}) => {
-  let utils;
+const renderAdminPage = async ({
+  account = ADMIN_ADDRESS,
+  initialSessionId,
+  initialRegistryChainId,
+}: AdminRenderOptions = {}) => {
+  let utils: ReturnType<typeof render> | undefined;
   await act(async () => {
     utils = render(
       <AdminPage
@@ -121,12 +154,15 @@ const renderAdminPage = async ({ account = ADMIN_ADDRESS, initialSessionId, init
     await Promise.resolve();
     await Promise.resolve();
   });
-  return utils;
+  return presentFixture<ReturnType<typeof render>>(utils);
 };
 
-const getWorkerSecretsPanel = () => screen.getByText('Worker secrets').closest('section');
-const getSecretInputByLabel = (labelText) => screen.getByText(labelText).parentElement.querySelector('input,textarea');
-const clickAndSettle = async (element) => {
+const getWorkerSecretsPanel = () => screen.getByText('Worker secrets').closest<HTMLElement>('section');
+const getSecretInputByLabel = (labelText: string | RegExp) =>
+  presentFixture(screen.getByText(labelText).parentElement).querySelector<HTMLInputElement | HTMLTextAreaElement>(
+    'input,textarea',
+  );
+const clickAndSettle = async (element: Parameters<typeof fireEvent.click>[0]) => {
   await act(async () => {
     fireEvent.click(element);
     await Promise.resolve();
@@ -135,21 +171,21 @@ const clickAndSettle = async (element) => {
 const waitForResolvedWorkerUrl = () => screen.findByDisplayValue('https://worker.example.test');
 const openWorkerSecretsPanel = async () => {
   const panel = getWorkerSecretsPanel();
-  if (!within(panel).queryByRole('button', { name: 'Arweave' })) {
-    await clickAndSettle(within(panel).getByRole('button', { name: 'Toggle Worker secrets section' }));
+  if (!within(presentFixture(panel)).queryByRole('button', { name: 'Arweave' })) {
+    await clickAndSettle(within(presentFixture(panel)).getByRole('button', { name: 'Toggle Worker secrets section' }));
   }
-  await within(panel).findByRole('button', { name: 'Arweave' });
+  await within(presentFixture(panel)).findByRole('button', { name: 'Arweave' });
   return panel;
 };
 
 describe('AdminPage resource balance previews', () => {
   const originalFetch = global.fetch;
-  let web3ProviderSpy;
-  let sessionEntries;
+  let web3ProviderSpy: Web3ProviderSpy;
+  let sessionEntries: [string, AdminConfigFixture][];
 
   beforeEach(() => {
     jest.clearAllMocks();
-    global.fetch = jest.fn((url) =>
+    fetchRuntime.fetch = jest.fn((url: Parameters<FetchFixture>[0]) =>
       Promise.resolve(
         String(url).endsWith('/auth/nonce')
           ? { ok: true, json: async () => ({ nonce: 'test-admin-nonce' }) }
@@ -180,17 +216,20 @@ describe('AdminPage resource balance previews', () => {
       ok: true,
       txHash: '0xmetadatahash',
     });
-    mockBuildSignedAdminActionAuth.mockImplementation(async ({ action, slug }) => ({
-      address: ADMIN_ADDRESS,
-      signature: '0xtyped-admin-request',
-      action,
-      slug,
-      bodyHash: '0xbodyhash',
-      nonce: 'typed-admin-nonce',
-      audience: 'http://localhost:3000',
-      expiration: 1700000000,
-    }));
-    web3ProviderSpy = jest.spyOn(ethers.providers, 'Web3Provider').mockImplementation(() => ({
+    mockBuildSignedAdminActionAuth.mockImplementation(async (adminFixtureOptions) => {
+      const { action, slug } = presentFixture(adminFixtureOptions);
+      return {
+        address: ADMIN_ADDRESS,
+        signature: '0xtyped-admin-request',
+        action,
+        slug,
+        bodyHash: '0xbodyhash',
+        nonce: 'typed-admin-nonce',
+        audience: 'http://localhost:3000',
+        expiration: 1700000000,
+      };
+    });
+    web3ProviderSpy = jest.spyOn(partialEthers(ethers).providers, 'Web3Provider').mockImplementation(() => ({
       getSigner: () => ({
         signMessage: jest.fn().mockResolvedValue('0xsigned-admin-request'),
       }),
@@ -221,13 +260,13 @@ describe('AdminPage resource balance previews', () => {
     await waitForResolvedWorkerUrl();
 
     const workerSecretsPanel = await openWorkerSecretsPanel();
-    fireEvent.click(within(workerSecretsPanel).getByRole('button', { name: 'Arweave' }));
-    fireEvent.click(within(workerSecretsPanel).getByRole('button', { name: 'Faucet' }));
+    fireEvent.click(within(presentFixture(workerSecretsPanel)).getByRole('button', { name: 'Arweave' }));
+    fireEvent.click(within(presentFixture(workerSecretsPanel)).getByRole('button', { name: 'Faucet' }));
 
-    fireEvent.change(getSecretInputByLabel('Arweave JWK (JSON)'), {
+    fireEvent.change(presentFixture(getSecretInputByLabel('Arweave JWK (JSON)')), {
       target: { value: JSON.stringify(MOCK_ARWEAVE_JWK) },
     });
-    fireEvent.change(getSecretInputByLabel('Faucet private key'), {
+    fireEvent.change(presentFixture(getSecretInputByLabel('Faucet private key')), {
       target: { value: faucetPrivateKey },
     });
 
@@ -235,10 +274,12 @@ describe('AdminPage resource balance previews', () => {
       expect(mockReadArweaveWalletBalance).toHaveBeenCalledTimes(1);
       expect(mockReadProvider.getBalance).toHaveBeenCalledTimes(1);
     });
-    expect(await within(workerSecretsPanel).findByText('12.345678 AR')).toBeInTheDocument();
-    expect(within(workerSecretsPanel).getByText('0.1842 ETH')).toBeInTheDocument();
-    expect(within(workerSecretsPanel).getByText(arweaveShort)).toBeInTheDocument();
-    expect(within(workerSecretsPanel).getByText(`${faucetShort} • Base Sepolia (84532)`)).toBeInTheDocument();
+    expect(await within(presentFixture(workerSecretsPanel)).findByText('12.345678 AR')).toBeInTheDocument();
+    expect(within(presentFixture(workerSecretsPanel)).getByText('0.1842 ETH')).toBeInTheDocument();
+    expect(within(presentFixture(workerSecretsPanel)).getByText(arweaveShort)).toBeInTheDocument();
+    expect(
+      within(presentFixture(workerSecretsPanel)).getByText(`${faucetShort} • Base Sepolia (84532)`),
+    ).toBeInTheDocument();
     expect(screen.queryByText('Resources')).not.toBeInTheDocument();
 
     expect(workerSecretsPanel).not.toHaveTextContent(faucetPrivateKey);
@@ -263,18 +304,20 @@ describe('AdminPage resource balance previews', () => {
     await waitForResolvedWorkerUrl();
 
     const workerSecretsPanel = await openWorkerSecretsPanel();
-    fireEvent.click(within(workerSecretsPanel).getByRole('button', { name: 'Faucet' }));
+    fireEvent.click(within(presentFixture(workerSecretsPanel)).getByRole('button', { name: 'Faucet' }));
 
-    fireEvent.change(getSecretInputByLabel('Faucet private key'), {
+    fireEvent.change(presentFixture(getSecretInputByLabel('Faucet private key')), {
       target: { value: faucetPrivateKey },
     });
 
     await waitFor(() => {
       expect(mockReadProvider.getBalance).toHaveBeenCalledTimes(1);
     });
-    expect(await within(workerSecretsPanel).findByText('0.1842 ETH')).toBeInTheDocument();
-    expect(within(workerSecretsPanel).getByText(`${faucetShort} • Base Sepolia (84532)`)).toBeInTheDocument();
-    expect(within(workerSecretsPanel).queryByText('Invalid key')).not.toBeInTheDocument();
+    expect(await within(presentFixture(workerSecretsPanel)).findByText('0.1842 ETH')).toBeInTheDocument();
+    expect(
+      within(presentFixture(workerSecretsPanel)).getByText(`${faucetShort} • Base Sepolia (84532)`),
+    ).toBeInTheDocument();
+    expect(within(presentFixture(workerSecretsPanel)).queryByText('Invalid key')).not.toBeInTheDocument();
   });
 
   it('hides zero-balance resource summaries in worker secrets', async () => {
@@ -291,23 +334,23 @@ describe('AdminPage resource balance previews', () => {
     await waitForResolvedWorkerUrl();
 
     const workerSecretsPanel = await openWorkerSecretsPanel();
-    fireEvent.click(within(workerSecretsPanel).getByRole('button', { name: 'Arweave' }));
-    fireEvent.click(within(workerSecretsPanel).getByRole('button', { name: 'Faucet' }));
+    fireEvent.click(within(presentFixture(workerSecretsPanel)).getByRole('button', { name: 'Arweave' }));
+    fireEvent.click(within(presentFixture(workerSecretsPanel)).getByRole('button', { name: 'Faucet' }));
 
-    fireEvent.change(getSecretInputByLabel('Arweave JWK (JSON)'), {
+    fireEvent.change(presentFixture(getSecretInputByLabel('Arweave JWK (JSON)')), {
       target: { value: JSON.stringify(MOCK_ARWEAVE_JWK) },
     });
-    fireEvent.change(getSecretInputByLabel('Faucet private key'), {
+    fireEvent.change(presentFixture(getSecretInputByLabel('Faucet private key')), {
       target: { value: faucetWallet.privateKey },
     });
 
     await waitFor(() => {
       expect(mockReadArweaveWalletBalance).toHaveBeenCalledTimes(1);
       expect(mockReadProvider.getBalance).toHaveBeenCalledTimes(1);
-      expect(within(workerSecretsPanel).queryByText('Arweave balance')).not.toBeInTheDocument();
-      expect(within(workerSecretsPanel).queryByText('Faucet balance')).not.toBeInTheDocument();
-      expect(within(workerSecretsPanel).queryByText('0.000000 AR')).not.toBeInTheDocument();
-      expect(within(workerSecretsPanel).queryByText('0.0000 ETH')).not.toBeInTheDocument();
+      expect(within(presentFixture(workerSecretsPanel)).queryByText('Arweave balance')).not.toBeInTheDocument();
+      expect(within(presentFixture(workerSecretsPanel)).queryByText('Faucet balance')).not.toBeInTheDocument();
+      expect(within(presentFixture(workerSecretsPanel)).queryByText('0.000000 AR')).not.toBeInTheDocument();
+      expect(within(presentFixture(workerSecretsPanel)).queryByText('0.0000 ETH')).not.toBeInTheDocument();
     });
   }, 15000);
 
@@ -316,18 +359,18 @@ describe('AdminPage resource balance previews', () => {
     await waitForResolvedWorkerUrl();
 
     const workerSecretsPanel = await openWorkerSecretsPanel();
-    fireEvent.click(within(workerSecretsPanel).getByRole('button', { name: 'Arweave' }));
-    fireEvent.click(within(workerSecretsPanel).getByRole('button', { name: 'Faucet' }));
+    fireEvent.click(within(presentFixture(workerSecretsPanel)).getByRole('button', { name: 'Arweave' }));
+    fireEvent.click(within(presentFixture(workerSecretsPanel)).getByRole('button', { name: 'Faucet' }));
 
-    fireEvent.change(getSecretInputByLabel('Arweave JWK (JSON)'), {
+    fireEvent.change(presentFixture(getSecretInputByLabel('Arweave JWK (JSON)')), {
       target: { value: '{' },
     });
-    fireEvent.change(getSecretInputByLabel('Faucet private key'), {
+    fireEvent.change(presentFixture(getSecretInputByLabel('Faucet private key')), {
       target: { value: 'not-a-private-key' },
     });
 
-    expect(await within(workerSecretsPanel).findByText('Invalid JWK')).toBeInTheDocument();
-    expect(await within(workerSecretsPanel).findByText('Invalid key')).toBeInTheDocument();
+    expect(await within(presentFixture(workerSecretsPanel)).findByText('Invalid JWK')).toBeInTheDocument();
+    expect(await within(presentFixture(workerSecretsPanel)).findByText('Invalid key')).toBeInTheDocument();
     expect(mockReadArweaveWalletBalance).not.toHaveBeenCalled();
     expect(mockReadProvider.getBalance).not.toHaveBeenCalled();
   });

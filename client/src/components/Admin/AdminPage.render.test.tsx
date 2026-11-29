@@ -1,3 +1,22 @@
+import { imageRuntime } from './adminFixtures.testUtils';
+import type {
+  AdminMockTypes,
+  AdminRenderOptions,
+  AdminConfigFixture,
+  AdminConfigOverrides,
+  Web3ProviderSpy,
+  ReadProviderMock,
+} from './adminFixtures.testUtils';
+import {
+  fetchRuntime,
+  partialEthers,
+  presentFixture,
+  fixtureRecord,
+  fixtureString,
+  type FetchFixture,
+  type ResponseFixture,
+} from '../../utilities/web3/web3.testUtils';
+import { readCacheFixture, cacheFixtureArray, cacheFixtureObject } from '../../utilities/survey/survey.testUtils';
 /** @file AdminPage.render.test.jsx */
 import React, { act } from 'react';
 import { ethers } from 'ethers';
@@ -17,7 +36,7 @@ const AGENT_SESSION_WRAPPED_CAPABILITY = {
   verifiedAt: '2026-07-20T18:00:00.000Z',
 };
 
-const buildSessionConfig = (overrides = {}) => ({
+const buildSessionConfig = (overrides: AdminConfigOverrides = {}): AdminConfigFixture => ({
   slug: 'edge',
   sessionId: '0x55555555555555555555555555555555',
   sessionName: 'Edge Session',
@@ -32,20 +51,23 @@ const buildSessionConfig = (overrides = {}) => ({
   ...overrides,
 });
 
-const mockResolveCorsProxyUrl = jest.fn();
-const mockLoadSessionRegistryCache = jest.fn();
-const mockGetAllSessionEntries = jest.fn();
-const mockBuildSignedAdminActionAuth = jest.fn();
-const mockFetchWorkerWithAuth = jest.fn();
-const mockBuildSiweMessage = jest.fn(() => 'siwe-message');
-const mockSetSessionFieldsOnChain = jest.fn();
-const mockUploadSessionMetadata = jest.fn();
-const mockUpdateSessionMetadataOnChain = jest.fn();
-const mockUpsertSessionRegistryCache = jest.fn();
-const mockFetchSessionFromRegistry = jest.fn();
-const mockUploadDataToArweave = jest.fn();
-const mockBuildArweaveGatewayUrl = jest.fn();
-const mockNormalizeSessionMediaUrl = jest.fn((value) => String(value || '').trim());
+const mockResolveCorsProxyUrl: jest.MockedFunction<AdminMockTypes['mockResolveCorsProxyUrl']> = jest.fn();
+const mockLoadSessionRegistryCache: jest.MockedFunction<AdminMockTypes['mockLoadSessionRegistryCache']> = jest.fn();
+const mockGetAllSessionEntries: jest.MockedFunction<AdminMockTypes['mockGetAllSessionEntries']> = jest.fn();
+const mockBuildSignedAdminActionAuth: jest.MockedFunction<AdminMockTypes['mockBuildSignedAdminActionAuth']> = jest.fn();
+const mockFetchWorkerWithAuth: jest.MockedFunction<AdminMockTypes['mockFetchWorkerWithAuth']> = jest.fn();
+const mockBuildSiweMessage: jest.MockedFunction<AdminMockTypes['mockBuildSiweMessage']> = jest.fn(() => 'siwe-message');
+const mockSetSessionFieldsOnChain: jest.MockedFunction<AdminMockTypes['mockSetSessionFieldsOnChain']> = jest.fn();
+const mockUploadSessionMetadata: jest.MockedFunction<AdminMockTypes['mockUploadSessionMetadata']> = jest.fn();
+const mockUpdateSessionMetadataOnChain: jest.MockedFunction<AdminMockTypes['mockUpdateSessionMetadataOnChain']> =
+  jest.fn();
+const mockUpsertSessionRegistryCache: jest.MockedFunction<AdminMockTypes['mockUpsertSessionRegistryCache']> = jest.fn();
+const mockFetchSessionFromRegistry: jest.MockedFunction<AdminMockTypes['mockFetchSessionFromRegistry']> = jest.fn();
+const mockUploadDataToArweave: jest.MockedFunction<AdminMockTypes['mockUploadDataToArweave']> = jest.fn();
+const mockBuildArweaveGatewayUrl: jest.MockedFunction<AdminMockTypes['mockBuildArweaveGatewayUrl']> = jest.fn();
+const mockNormalizeSessionMediaUrl: jest.MockedFunction<AdminMockTypes['mockNormalizeSessionMediaUrl']> = jest.fn(
+  (value) => String(value || '').trim(),
+);
 
 // These UI tests do not exercise chain transport. Mock background metadata reads
 // so teardown cannot leave live RPC requests running in the test process.
@@ -58,14 +80,15 @@ jest.mock('../../domains/chain/rpcProvidersChainReadsPort', () => ({
 
 jest.mock('../../utilities/worker/corsProxy.js', () => ({
   corsProxyUtils: {
-    resolveCorsProxyUrl: (...args) => mockResolveCorsProxyUrl(...args),
+    resolveCorsProxyUrl: (...args: Parameters<typeof mockResolveCorsProxyUrl>) => mockResolveCorsProxyUrl(...args),
   },
 }));
 
 jest.mock('../../utilities/worker/workerAuth.js', () => ({
-  buildSiweMessage: (...args) => mockBuildSiweMessage(...args),
-  buildSignedAdminActionAuth: (...args) => mockBuildSignedAdminActionAuth(...args),
-  fetchWorkerWithAuth: (...args) => mockFetchWorkerWithAuth(...args),
+  buildSiweMessage: (...args: Parameters<typeof mockBuildSiweMessage>) => mockBuildSiweMessage(...args),
+  buildSignedAdminActionAuth: (...args: Parameters<typeof mockBuildSignedAdminActionAuth>) =>
+    mockBuildSignedAdminActionAuth(...args),
+  fetchWorkerWithAuth: (...args: Parameters<typeof mockFetchWorkerWithAuth>) => mockFetchWorkerWithAuth(...args),
 }));
 
 jest.mock('../../utilities/crypto/cryptography.js', () => ({
@@ -76,8 +99,9 @@ jest.mock('../../utilities/crypto/cryptography.js', () => ({
 
 jest.mock('../../utilities/arweave/arweaveClient.js', () => {
   const arweaveClient = {
-    uploadDataToArweave: (...args) => mockUploadDataToArweave(...args),
-    buildArweaveGatewayUrl: (...args) => mockBuildArweaveGatewayUrl(...args),
+    uploadDataToArweave: (...args: Parameters<typeof mockUploadDataToArweave>) => mockUploadDataToArweave(...args),
+    buildArweaveGatewayUrl: (...args: Parameters<typeof mockBuildArweaveGatewayUrl>) =>
+      mockBuildArweaveGatewayUrl(...args),
     downloadDataFromArweave: jest.fn(),
     readArweaveWalletBalance: jest.fn(),
     formatWinstonToAr: jest.fn(),
@@ -86,7 +110,8 @@ jest.mock('../../utilities/arweave/arweaveClient.js', () => {
 });
 
 jest.mock('../../domains/sessions/sessionMediaUrls.js', () => ({
-  normalizeSessionMediaUrl: (...args) => mockNormalizeSessionMediaUrl(...args),
+  normalizeSessionMediaUrl: (...args: Parameters<typeof mockNormalizeSessionMediaUrl>) =>
+    mockNormalizeSessionMediaUrl(...args),
 }));
 
 jest.mock('../../utilities/crypto/encryptedFields.js', () => ({
@@ -96,21 +121,28 @@ jest.mock('../../utilities/crypto/encryptedFields.js', () => ({
 }));
 
 jest.mock('../../utilities/web3/sessionRegistry.js', () => ({
-  loadSessionRegistryCache: (...args) => mockLoadSessionRegistryCache(...args),
+  loadSessionRegistryCache: (...args: Parameters<typeof mockLoadSessionRegistryCache>) =>
+    mockLoadSessionRegistryCache(...args),
   SESSION_REGISTRY_CACHE_UPDATED_EVENT,
   sessionRegistryStore: {
-    getAllSessionEntries: (...args) => mockGetAllSessionEntries(...args),
+    getAllSessionEntries: (...args: Parameters<typeof mockGetAllSessionEntries>) => mockGetAllSessionEntries(...args),
   },
-  setSessionFieldsOnChain: (...args) => mockSetSessionFieldsOnChain(...args),
+  setSessionFieldsOnChain: (...args: Parameters<typeof mockSetSessionFieldsOnChain>) =>
+    mockSetSessionFieldsOnChain(...args),
   setResourceGatesOnChain: jest.fn(),
-  fetchSessionFromRegistry: (...args) => mockFetchSessionFromRegistry(...args),
-  upsertSessionRegistryCache: (...args) => mockUpsertSessionRegistryCache(...args),
-  uploadSessionMetadata: (...args) => mockUploadSessionMetadata(...args),
-  updateSessionMetadataOnChain: (...args) => mockUpdateSessionMetadataOnChain(...args),
+  fetchSessionFromRegistry: (...args: Parameters<typeof mockFetchSessionFromRegistry>) =>
+    mockFetchSessionFromRegistry(...args),
+  upsertSessionRegistryCache: (...args: Parameters<typeof mockUpsertSessionRegistryCache>) =>
+    mockUpsertSessionRegistryCache(...args),
+  uploadSessionMetadata: (...args: Parameters<typeof mockUploadSessionMetadata>) => mockUploadSessionMetadata(...args),
+  updateSessionMetadataOnChain: (...args: Parameters<typeof mockUpdateSessionMetadataOnChain>) =>
+    mockUpdateSessionMetadataOnChain(...args),
   sessionRegistryUtils: {
     SESSION_REGISTRY_CACHE_UPDATED_EVENT,
-    fetchSessionFromRegistry: (...args) => mockFetchSessionFromRegistry(...args),
-    upsertSessionRegistryCache: (...args) => mockUpsertSessionRegistryCache(...args),
+    fetchSessionFromRegistry: (...args: Parameters<typeof mockFetchSessionFromRegistry>) =>
+      mockFetchSessionFromRegistry(...args),
+    upsertSessionRegistryCache: (...args: Parameters<typeof mockUpsertSessionRegistryCache>) =>
+      mockUpsertSessionRegistryCache(...args),
     normalizeSessionIdHex: jest.fn(() => ''),
     toRegistrySlug: jest.fn((value) =>
       String(value || '')
@@ -130,15 +162,15 @@ jest.mock('../../utilities/crypto/litProtocol.js', () => ({
 jest.mock('../Shared/AudioInput/AudioInput', () => () => <div data-testid="mock-admin-audio-input" />);
 jest.mock('../SBTs/SBTSelector', () => () => <div data-testid="mock-admin-sbt-selector" />);
 
-const AdminPage = require('./AdminPage').default;
+const AdminPage = (require('./AdminPage') as typeof import('./AdminPage')).default;
 
 const renderAdminPage = async ({
   account = ADMIN_ADDRESS,
   initialSessionId,
   initialRegistryChainId,
   initialSessionConfig,
-} = {}) => {
-  let utils;
+}: AdminRenderOptions = {}) => {
+  let utils: ReturnType<typeof render> | undefined;
   await act(async () => {
     utils = render(
       <AdminPage
@@ -154,12 +186,12 @@ const renderAdminPage = async ({
     await Promise.resolve();
     await Promise.resolve();
   });
-  return utils;
+  return presentFixture<ReturnType<typeof render>>(utils);
 };
 
-const getGatePanel = () => screen.getByText('On-chain default gate').closest('section');
+const getGatePanel = () => screen.getByText('On-chain default gate').closest<HTMLElement>('section');
 
-const clickAndSettle = async (element) => {
+const clickAndSettle = async (element: Parameters<typeof fireEvent.click>[0]) => {
   await act(async () => {
     fireEvent.click(element);
     await Promise.resolve();
@@ -168,18 +200,20 @@ const clickAndSettle = async (element) => {
 const waitForResolvedWorkerUrl = () => screen.findByDisplayValue('https://worker.example.test');
 const openGatePanel = async () => {
   const panel = getGatePanel();
-  await clickAndSettle(within(panel).getByRole('button', { name: 'Toggle On-chain default gate section' }));
+  await clickAndSettle(
+    within(presentFixture(panel)).getByRole('button', { name: 'Toggle On-chain default gate section' }),
+  );
   return panel;
 };
 
 describe('AdminPage rendered interactions', () => {
   const originalFetch = global.fetch;
-  let web3ProviderSpy;
-  let sessionEntries;
+  let web3ProviderSpy: Web3ProviderSpy;
+  let sessionEntries: [string, AdminConfigFixture][];
 
   beforeEach(() => {
     jest.clearAllMocks();
-    global.fetch = jest.fn((url) =>
+    fetchRuntime.fetch = jest.fn((url: Parameters<FetchFixture>[0]) =>
       Promise.resolve(
         String(url).endsWith('/auth/nonce')
           ? { ok: true, json: async () => ({ nonce: 'test-admin-nonce' }) }
@@ -212,17 +246,20 @@ describe('AdminPage rendered interactions', () => {
       ok: true,
       txHash: '0xmetadatahash',
     });
-    mockBuildSignedAdminActionAuth.mockImplementation(async ({ action, slug }) => ({
-      address: ADMIN_ADDRESS,
-      signature: '0xtyped-admin-request',
-      action,
-      slug,
-      bodyHash: '0xbodyhash',
-      nonce: 'typed-admin-nonce',
-      audience: 'http://localhost:3000',
-      expiration: 1700000000,
-    }));
-    web3ProviderSpy = jest.spyOn(ethers.providers, 'Web3Provider').mockImplementation(() => ({
+    mockBuildSignedAdminActionAuth.mockImplementation(async (adminFixtureOptions) => {
+      const { action, slug } = presentFixture(adminFixtureOptions);
+      return {
+        address: ADMIN_ADDRESS,
+        signature: '0xtyped-admin-request',
+        action,
+        slug,
+        bodyHash: '0xbodyhash',
+        nonce: 'typed-admin-nonce',
+        audience: 'http://localhost:3000',
+        expiration: 1700000000,
+      };
+    });
+    web3ProviderSpy = jest.spyOn(partialEthers(ethers).providers, 'Web3Provider').mockImplementation(() => ({
       getSigner: () => ({
         signMessage: jest.fn().mockResolvedValue('0xsigned-admin-request'),
       }),
@@ -319,15 +356,17 @@ describe('AdminPage rendered interactions', () => {
     expect(await screen.findByDisplayValue(initialSessionConfig.corsWorkerUrl)).toBeInTheDocument();
     expect(mockLoadSessionRegistryCache).not.toHaveBeenCalled();
     expect(mockFetchSessionFromRegistry).not.toHaveBeenCalled();
-    const metadataPanel = screen.getByText('Session metadata').closest('section');
-    fireEvent.click(within(metadataPanel).getByRole('button', { name: 'Toggle Session metadata section' }));
+    const metadataPanel = screen.getByText('Session metadata').closest<HTMLElement>('section');
+    fireEvent.click(
+      within(presentFixture(metadataPanel)).getByRole('button', { name: 'Toggle Session metadata section' }),
+    );
     expect(screen.getByText('Cloudflare Session Worker')).toBeInTheDocument();
     expect(screen.getByText('worker-admin-revision')).toBeInTheDocument();
     expect(screen.getByText('Not reported')).toBeInTheDocument();
     expect(screen.queryByText('Chain / Registry')).not.toBeInTheDocument();
     expect(screen.queryByText('Metadata URI')).not.toBeInTheDocument();
     expect(screen.queryByText('On-chain default gate')).not.toBeInTheDocument();
-    expect(within(metadataPanel).getByRole('link', { name: 'Edit settings' })).toHaveAttribute(
+    expect(within(presentFixture(metadataPanel)).getByRole('link', { name: 'Edit settings' })).toHaveAttribute(
       'href',
       expect.stringContaining('/session/worker-admin/settings?worker='),
     );
@@ -380,7 +419,7 @@ describe('AdminPage rendered interactions', () => {
     const sessionModeProfile = cloneSessionModePreset(SESSION_MODE_PRESET_IDS.TRUSTLESS_PUBLIC_DECENTRALIZED);
     sessionModeProfile.preset = SESSION_MODE_PRESET_IDS.CUSTOM;
     sessionModeProfile.surfaces.agentHttp = true;
-    global.fetch = jest.fn(async (url) => ({
+    fetchRuntime.fetch = jest.fn(async (url: Parameters<FetchFixture>[0]) => ({
       ok: true,
       status: 200,
       json: async () =>
@@ -417,14 +456,14 @@ describe('AdminPage rendered interactions', () => {
 
   it('rebinds worker actions across route-only worker session navigation A to B to A', async () => {
     sessionEntries = [];
-    global.fetch = jest.fn((url) =>
+    fetchRuntime.fetch = jest.fn((url: Parameters<FetchFixture>[0]) =>
       Promise.resolve(
         String(url).endsWith('/health')
           ? { ok: false, status: 401, json: async () => ({ error: 'auth required' }) }
           : { ok: true, status: 200, json: async () => ({ ok: true }) },
       ),
     );
-    const buildWorkerConfig = (slug) => ({
+    const buildWorkerConfig = (slug: string) => ({
       slug,
       sessionId: slug === 'worker-a' ? '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' : '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
       sessionName: `Session ${slug}`,
@@ -452,12 +491,12 @@ describe('AdminPage rendered interactions', () => {
 
     const view = render(<AdminPage {...props} initialSessionConfig={buildWorkerConfig('worker-a')} />);
 
-    const probeCurrentSession = async (slug) => {
+    const probeCurrentSession = async (slug: string) => {
       expect(await screen.findByTestId(E2E_TESTIDS.ADMIN_SESSION_SELECT)).toHaveValue(slug);
       expect(await screen.findByDisplayValue(`https://${slug}.example.test`)).toBeInTheDocument();
       await clickAndSettle(screen.getByRole('button', { name: 'Test' }));
-      const testsPanel = screen.getByText('Tests').closest('section');
-      await clickAndSettle(within(testsPanel).getByTitle('Click to test /health'));
+      const testsPanel = screen.getByText('Tests').closest<HTMLElement>('section');
+      await clickAndSettle(within(presentFixture(testsPanel)).getByTitle('Click to test /health'));
       await waitFor(() =>
         expect(mockFetchWorkerWithAuth).toHaveBeenLastCalledWith(
           `https://${slug}.example.test/health`,
@@ -551,7 +590,7 @@ describe('AdminPage rendered interactions', () => {
   });
 
   it('runs worker health, AI, and faucet probes through authenticated worker fetches', async () => {
-    global.fetch = jest.fn((url) =>
+    fetchRuntime.fetch = jest.fn((url: Parameters<FetchFixture>[0]) =>
       Promise.resolve(
         String(url).endsWith('/health')
           ? { ok: false, status: 401, json: async () => ({ error: 'auth required' }) }
@@ -571,19 +610,19 @@ describe('AdminPage rendered interactions', () => {
     await renderAdminPage();
     await waitForResolvedWorkerUrl();
     await clickAndSettle(screen.getByRole('button', { name: 'Test' }));
-    const testsPanel = screen.getByText('Tests').closest('section');
+    const testsPanel = screen.getByText('Tests').closest<HTMLElement>('section');
 
-    await clickAndSettle(within(testsPanel).getByTitle('Click to test /health'));
+    await clickAndSettle(within(presentFixture(testsPanel)).getByTitle('Click to test /health'));
     await waitFor(() => {
       expect(screen.getByText('OK (2026-01-02T03:04:05.000Z)')).toBeInTheDocument();
     });
 
-    await clickAndSettle(within(testsPanel).getByTitle('Click to test AI'));
+    await clickAndSettle(within(presentFixture(testsPanel)).getByTitle('Click to test AI'));
     await waitFor(() => {
       expect(screen.getByText('OK (pong from worker)')).toBeInTheDocument();
     });
 
-    await clickAndSettle(within(testsPanel).getByTitle('Click to test faucet (0.0000001)'));
+    await clickAndSettle(within(presentFixture(testsPanel)).getByTitle('Click to test faucet (0.0000001)'));
     await waitFor(() => {
       expect(screen.getByText('OK (tx 0x1234567890…)')).toBeInTheDocument();
     });
@@ -623,14 +662,14 @@ describe('AdminPage rendered interactions', () => {
   });
 
   it('keeps worker probe requests exclusive while a probe is in flight', async () => {
-    global.fetch = jest.fn((url) =>
+    fetchRuntime.fetch = jest.fn((url: Parameters<FetchFixture>[0]) =>
       Promise.resolve(
         String(url).endsWith('/health')
           ? { ok: false, status: 401, json: async () => ({ error: 'auth required' }) }
           : { ok: true, status: 200, json: async () => ({ ok: true }) },
       ),
     );
-    let resolveHealth;
+    let resolveHealth: (() => void) | undefined;
     mockFetchWorkerWithAuth.mockImplementation((url) => {
       if (String(url).endsWith('/health')) {
         return new Promise((resolve) => {
@@ -652,17 +691,17 @@ describe('AdminPage rendered interactions', () => {
     await renderAdminPage();
     await waitForResolvedWorkerUrl();
     await clickAndSettle(screen.getByRole('button', { name: 'Test' }));
-    const testsPanel = screen.getByText('Tests').closest('section');
+    const testsPanel = screen.getByText('Tests').closest<HTMLElement>('section');
 
-    fireEvent.click(within(testsPanel).getByTitle('Click to test /health'));
+    fireEvent.click(within(presentFixture(testsPanel)).getByTitle('Click to test /health'));
     await screen.findAllByText('Testing…');
 
-    fireEvent.click(within(testsPanel).getByTitle('Click to test AI'));
+    fireEvent.click(within(presentFixture(testsPanel)).getByTitle('Click to test AI'));
 
     expect(mockFetchWorkerWithAuth).toHaveBeenCalledTimes(1);
 
     await act(async () => {
-      resolveHealth();
+      presentFixture<() => void>(resolveHealth)();
       await Promise.resolve();
     });
 
@@ -678,9 +717,9 @@ describe('AdminPage rendered interactions', () => {
     await renderAdminPage();
     await waitForResolvedWorkerUrl();
     await clickAndSettle(screen.getByRole('button', { name: 'Test' }));
-    const testsPanel = screen.getByText('Tests').closest('section');
+    const testsPanel = screen.getByText('Tests').closest<HTMLElement>('section');
 
-    await clickAndSettle(within(testsPanel).getByTitle('Click to test Arweave upload'));
+    await clickAndSettle(within(presentFixture(testsPanel)).getByTitle('Click to test Arweave upload'));
 
     await waitFor(() => {
       expect(mockUploadDataToArweave).toHaveBeenCalledTimes(1);
@@ -709,7 +748,7 @@ describe('AdminPage rendered interactions', () => {
       getSigner: () => ({ signMessage }),
     }));
     mockBuildSiweMessage.mockReturnValue('rendered-byte-exact-siwe-message');
-    global.fetch = jest.fn((url, init) => {
+    fetchRuntime.fetch = jest.fn((url: Parameters<FetchFixture>[0], init: RequestInit | undefined) => {
       if (String(url).endsWith('/auth/nonce')) {
         return Promise.resolve({
           ok: true,
@@ -718,7 +757,7 @@ describe('AdminPage rendered interactions', () => {
         });
       }
       if (String(url).endsWith('/auth/login')) {
-        const submittedLogin = JSON.parse(init?.body || '{}');
+        const submittedLogin = JSON.parse(fixtureString(init?.body || '{}'));
         return Promise.resolve({
           ok: false,
           status: 403,
@@ -742,12 +781,12 @@ describe('AdminPage rendered interactions', () => {
     await waitFor(() => {
       expect(signMessage).toHaveBeenCalledWith('rendered-byte-exact-siwe-message');
     });
-    const loginCall = global.fetch.mock.calls.find(([url]) => String(url).endsWith('/auth/login'));
+    const loginCall = jest.mocked(fetchRuntime.fetch).mock.calls.find(([url]) => String(url).endsWith('/auth/login'));
     expect(loginCall?.[1]).toMatchObject({
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
     });
-    expect(JSON.parse(loginCall[1].body)).toEqual({
+    expect(JSON.parse(fixtureString(presentFixture(presentFixture(loginCall)[1]).body))).toEqual({
       address: ADMIN_ADDRESS,
       message: 'rendered-byte-exact-siwe-message',
       signature: '0xrendered-siwe-signature',
@@ -791,13 +830,14 @@ describe('AdminPage rendered interactions', () => {
   it('does not reserve hero media space when the session header image fails to load', async () => {
     const OriginalImage = global.Image;
     class BrokenImageMock {
-      set src(_value) {
+      onerror?: (...args: unknown[]) => void;
+      set src(_value: string) {
         setTimeout(() => {
           if (typeof this.onerror === 'function') this.onerror(new Error('load failed'));
         }, 0);
       }
     }
-    global.Image = BrokenImageMock;
+    imageRuntime.Image = BrokenImageMock;
     sessionEntries = [
       [
         'edge',
@@ -817,20 +857,21 @@ describe('AdminPage rendered interactions', () => {
       });
       expect(screen.queryByAltText('edge header')).not.toBeInTheDocument();
     } finally {
-      global.Image = OriginalImage;
+      imageRuntime.Image = OriginalImage;
     }
   });
 
   it('normalizes the session header image through the session media domain helper', async () => {
     const OriginalImage = global.Image;
     class LoadedImageMock {
-      set src(_value) {
+      onload?: (...args: unknown[]) => void;
+      set src(_value: string) {
         setTimeout(() => {
           if (typeof this.onload === 'function') this.onload();
         }, 0);
       }
     }
-    global.Image = LoadedImageMock;
+    imageRuntime.Image = LoadedImageMock;
     mockNormalizeSessionMediaUrl.mockReturnValue('https://media.example.test/session-header.png');
     sessionEntries = [
       [
@@ -855,7 +896,7 @@ describe('AdminPage rendered interactions', () => {
         contextLabel: 'session_header_image',
       });
     } finally {
-      global.Image = OriginalImage;
+      imageRuntime.Image = OriginalImage;
     }
   });
 
@@ -1001,8 +1042,9 @@ describe('AdminPage rendered interactions', () => {
       sessionName: 'Requested Edge Session',
     });
     mockFetchSessionFromRegistry.mockResolvedValue(requestedConfig);
-    mockUpsertSessionRegistryCache.mockImplementation(({ config }) => {
-      sessionEntries = [[config.slug, config]];
+    mockUpsertSessionRegistryCache.mockImplementation((adminFixtureOptions) => {
+      const { config } = presentFixture(adminFixtureOptions);
+      sessionEntries = [[fixtureString(config.slug), config]];
     });
 
     await renderAdminPage({
@@ -1044,7 +1086,10 @@ describe('AdminPage rendered interactions', () => {
 
       unmount();
 
-      expect(removeEventListenerSpy).toHaveBeenCalledWith(SESSION_REGISTRY_CACHE_UPDATED_EVENT, addCall[1]);
+      expect(removeEventListenerSpy).toHaveBeenCalledWith(
+        SESSION_REGISTRY_CACHE_UPDATED_EVENT,
+        presentFixture(addCall)[1],
+      );
     } finally {
       addEventListenerSpy.mockRestore();
       removeEventListenerSpy.mockRestore();
@@ -1052,7 +1097,9 @@ describe('AdminPage rendered interactions', () => {
   });
 
   it('preserves decrypted encrypted fields across equivalent registry cache refreshes', async () => {
-    const { encryptedFieldsUtils } = require('../../utilities/crypto/encryptedFields.js');
+    const { encryptedFieldsUtils } = jest.mocked(
+      require('../../utilities/crypto/encryptedFields.js') as typeof import('../../utilities/crypto/encryptedFields'),
+    );
     const firstEnvelope = {
       ciphertext: 'cipher-openai',
       metadata: {
@@ -1107,7 +1154,7 @@ describe('AdminPage rendered interactions', () => {
       (button) => button.getAttribute('title') === 'Decrypt fields (wallet signature prompts)',
     );
     expect(decryptButton).toBeTruthy();
-    fireEvent.click(decryptButton);
+    fireEvent.click(presentFixture(decryptButton));
 
     expect(await screen.findByText('admin-openai-secret')).toBeInTheDocument();
     expect(encryptedFieldsUtils.resolveEncryptedValue).toHaveBeenCalledTimes(1);
