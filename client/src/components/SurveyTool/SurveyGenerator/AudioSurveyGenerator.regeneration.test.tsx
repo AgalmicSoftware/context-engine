@@ -1,3 +1,4 @@
+import { presentFixture } from '../../../utilities/web3/web3.testUtils';
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import SurveyGenerator from './SurveyGenerator';
@@ -11,12 +12,23 @@ jest.mock('../../../utilities/web3/chainGateway.js', () => ({
   getSessionConfigBySlug: () => ({}),
 }));
 jest.mock('../../../utilities/session/sessionCatalog', () => ({ readKnownSessionCatalog: () => [] }));
-jest.mock('../../Shared/AudioInput/AudioInput', () => ({ value, updateFunction }) => (
-  <textarea aria-label="Source text" value={value || ''} onChange={(event) => updateFunction(event.target.value)} />
-));
+jest.mock(
+  '../../Shared/AudioInput/AudioInput',
+  () =>
+    ({ value, updateFunction }: React.ComponentProps<typeof import('../../Shared/AudioInput/AudioInput').default>) => (
+      <textarea
+        aria-label="Source text"
+        value={value || ''}
+        onChange={(event) => {
+          if (typeof updateFunction !== 'function') throw new TypeError('Expected an audio input update callback');
+          updateFunction(event.target.value);
+        }}
+      />
+    ),
+);
 jest.mock('../../DocumentLibrary/DocumentLibraryPanel', () => () => null);
 
-const batch = (prefix) =>
+const batch = (prefix: string) =>
   JSON.stringify({
     questions: Array.from({ length: 10 }, (_, index) => ({
       prompt: `${prefix} question ${index + 1}?`,
@@ -28,15 +40,19 @@ const generate = () => fireEvent.click(screen.getByRole('button', { name: /Gener
 const source = 'A synthetic source with enough detail to generate questions about community decisions.';
 
 beforeEach(() => {
-  callAI.mockReset();
+  jest.mocked(callAI).mockReset();
   localStorage.clear();
   jest.spyOn(window, 'confirm').mockReturnValue(true);
   // Keep the real authoring constructor, edit handlers and update lifecycle,
   // while replacing its large presentation and network-loading mount hook.
-  jest.spyOn(CreateQuestionsAndSurveys.prototype, 'componentDidMount').mockImplementation(function () {
+  jest.spyOn(CreateQuestionsAndSurveys.prototype, 'componentDidMount').mockImplementation(function (
+    this: CreateQuestionsAndSurveys,
+  ) {
     this._isMounted = true;
   });
-  jest.spyOn(CreateQuestionsAndSurveys.prototype, 'render').mockImplementation(function () {
+  jest.spyOn(CreateQuestionsAndSurveys.prototype, 'render').mockImplementation(function (
+    this: CreateQuestionsAndSurveys,
+  ) {
     return (
       <div data-testid="authoring-editor">
         {this.state.questions.map((question, index) => (
@@ -51,10 +67,12 @@ beforeEach(() => {
     );
   });
 });
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => {
+  jest.restoreAllMocks();
+});
 
 const firstGeneration = async (edited = true) => {
-  callAI.mockResolvedValueOnce(batch('Original'));
+  jest.mocked(callAI).mockResolvedValueOnce(batch('Original'));
   render(<SurveyGenerator account="" loginComplete={false} />);
   fireEvent.change(screen.getByLabelText('Source text'), { target: { value: source } });
   generate();
@@ -67,10 +85,10 @@ it('keeps the mounted edited questions and saved drafts throughout failed regene
   await firstGeneration();
   localStorage.setItem('unfinishedSurvey', 'saved draft');
   localStorage.setItem('unfinishedSurvey:fixture', 'saved scoped draft');
-  let rejectRequest;
-  callAI.mockImplementationOnce(
+  let rejectRequest: ((reason?: unknown) => void) | undefined;
+  jest.mocked(callAI).mockImplementationOnce(
     () =>
-      new Promise((_resolve, reject) => {
+      new Promise<string>((_resolve, reject) => {
         rejectRequest = reject;
       }),
   );
@@ -79,7 +97,7 @@ it('keeps the mounted edited questions and saved drafts throughout failed regene
   await waitFor(() => expect(callAI).toHaveBeenCalledTimes(2));
   expect(screen.getByTestId('authoring-editor')).toBe(editor);
   expect(screen.getByDisplayValue('My edited question?')).toBeVisible();
-  rejectRequest(new Error('Model request failed'));
+  presentFixture(rejectRequest)(new Error('Model request failed'));
   await screen.findByText(/Model request failed/);
   expect(screen.getByTestId('authoring-editor')).toBe(editor);
   expect(screen.getByDisplayValue('My edited question?')).toBeVisible();
@@ -92,8 +110,8 @@ it.each([false, true])(
   'asks only when a usable replacement for edited questions arrives (accept=%s)',
   async (accept) => {
     await firstGeneration();
-    window.confirm.mockReturnValue(accept);
-    callAI.mockResolvedValueOnce(batch('Replacement'));
+    jest.mocked(window.confirm).mockReturnValue(accept);
+    jest.mocked(callAI).mockResolvedValueOnce(batch('Replacement'));
     generate();
     await waitFor(() => expect(window.confirm).toHaveBeenCalledTimes(1));
     if (accept) expect(screen.getByDisplayValue('Replacement question 1?')).toBeVisible();
@@ -103,7 +121,7 @@ it.each([false, true])(
 
 it('replaces unedited questions without asking', async () => {
   await firstGeneration(false);
-  callAI.mockResolvedValueOnce(batch('Replacement'));
+  jest.mocked(callAI).mockResolvedValueOnce(batch('Replacement'));
   generate();
   await screen.findByDisplayValue('Replacement question 1?');
   expect(window.confirm).not.toHaveBeenCalled();
@@ -111,7 +129,7 @@ it('replaces unedited questions without asking', async () => {
 
 it('keeps edited questions, and says so plainly, when the source supports no new questions', async () => {
   await firstGeneration();
-  callAI.mockResolvedValueOnce(JSON.stringify({ questions: [] }));
+  jest.mocked(callAI).mockResolvedValueOnce(JSON.stringify({ questions: [] }));
   generate();
   expect(await screen.findByText('No questions: nothing in this source clearly supports one.')).toHaveAttribute(
     'role',
@@ -124,11 +142,11 @@ it('keeps edited questions, and says so plainly, when the source supports no new
 
 it('checks edits made while a replacement request is pending', async () => {
   await firstGeneration(false);
-  window.confirm.mockReturnValue(false);
-  let resolveRequest;
-  callAI.mockImplementationOnce(
+  jest.mocked(window.confirm).mockReturnValue(false);
+  let resolveRequest: ((value: string) => void) | undefined;
+  jest.mocked(callAI).mockImplementationOnce(
     () =>
-      new Promise((resolve) => {
+      new Promise<string>((resolve) => {
         resolveRequest = resolve;
       }),
   );
@@ -136,7 +154,7 @@ it('checks edits made while a replacement request is pending', async () => {
   await waitFor(() => expect(callAI).toHaveBeenCalledTimes(2));
   fireEvent.change(screen.getByLabelText('Draft question 1'), { target: { value: 'Edited while waiting?' } });
   expect(window.confirm).not.toHaveBeenCalled();
-  resolveRequest(batch('Replacement'));
+  presentFixture(resolveRequest)(batch('Replacement'));
   await waitFor(() => expect(window.confirm).toHaveBeenCalledTimes(1));
   expect(screen.getByDisplayValue('Edited while waiting?')).toBeVisible();
 });
@@ -150,13 +168,15 @@ it('requires a selected question type before a request can start', () => {
   expect(button).toBeDisabled();
   expect(button).toHaveAccessibleDescription('Select at least one question type before generating.');
   fireEvent.click(button);
-  fireEvent.submit(button.closest('form'));
+  fireEvent.submit(presentFixture(button.closest('form')));
   expect(callAI).not.toHaveBeenCalled();
 });
 
 it('uses the one selected type for both the prompt and the resulting questions', async () => {
-  const onQuestionsGenerated = jest.fn();
-  callAI.mockResolvedValueOnce(
+  const onQuestionsGenerated: jest.MockedFunction<
+    NonNullable<NonNullable<React.ComponentProps<typeof SurveyGenerator>>['onQuestionsGenerated']>
+  > = jest.fn();
+  jest.mocked(callAI).mockResolvedValueOnce(
     JSON.stringify({
       questions: [
         { prompt: 'Keep the binary question?', questionType: 'binary' },
@@ -171,11 +191,11 @@ it('uses the one selected type for both the prompt and the resulting questions',
   await screen.findByDisplayValue('Keep the binary question?');
   expect(screen.queryByDisplayValue('Drop the other type?')).not.toBeInTheDocument();
   expect(onQuestionsGenerated.mock.calls[0][0].map((question) => question.type)).toEqual(['binary']);
-  expect(callAI.mock.calls[0][0]).toContain('using only these types: binary.');
+  expect(jest.mocked(callAI).mock.calls[0][0]).toContain('using only these types: binary.');
 });
 
 it('explains when a model response has no usable questions', async () => {
-  callAI.mockResolvedValueOnce(JSON.stringify({ questions: [{ prompt: ' ', questionType: 'binary' }] }));
+  jest.mocked(callAI).mockResolvedValueOnce(JSON.stringify({ questions: [{ prompt: ' ', questionType: 'binary' }] }));
   render(<SurveyGenerator account="" loginComplete={false} />);
   fireEvent.change(screen.getByLabelText('Source text'), { target: { value: source } });
   generate();

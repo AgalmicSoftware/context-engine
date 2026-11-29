@@ -1,3 +1,5 @@
+import { htmlFixture } from './AudioSurveyGenerator.dom.testUtils';
+import { presentFixture } from '../../../utilities/web3/web3.testUtils';
 import {
   React,
   act,
@@ -28,52 +30,54 @@ describe('AudioSurveyGenerator input and question generation', () => {
 
   it('shows transcript mode only when text input exists and toggles placeholder text', () => {
     act(() => {
-      root.render(
+      presentFixture(root).render(
         <AudioSurveyGenerator provider={{}} network={{}} account="0x123" loginComplete toggleLoginModal={jest.fn()} />,
       );
     });
 
-    const textarea = container.querySelector('textarea[data-testid="audio-input"]');
-    expect(textarea.placeholder).toBe('Speak or type text here...');
-    expect(textarea.getAttribute('data-enable-downloads')).toBe('false');
-    expect(container.querySelector('[data-testid="transcript-mode-toggle"]')).toBeNull();
+    const textarea = presentFixture(container).querySelector<HTMLTextAreaElement>(
+      'textarea[data-testid="audio-input"]',
+    );
+    expect(presentFixture(textarea).placeholder).toBe('Speak or type text here...');
+    expect(presentFixture(textarea).getAttribute('data-enable-downloads')).toBe('false');
+    expect(presentFixture(container).querySelector('[data-testid="transcript-mode-toggle"]')).toBeNull();
 
     setAudioInputValue('Transcript source notes');
 
-    const toggle = container.querySelector('[data-testid="transcript-mode-toggle"]');
+    const toggle = presentFixture(container).querySelector('[data-testid="transcript-mode-toggle"]');
     expect(toggle).not.toBeNull();
     act(() => {
-      toggle.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      presentFixture(toggle).dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
 
-    expect(textarea.placeholder).toBe('Speak to capture transcript or Paste Text...');
-    expect(textarea.getAttribute('data-enable-downloads')).toBe('true');
-    expect(container.textContent).toContain('Upload Summary');
+    expect(presentFixture(textarea).placeholder).toBe('Speak to capture transcript or Paste Text...');
+    expect(presentFixture(textarea).getAttribute('data-enable-downloads')).toBe('true');
+    expect(presentFixture(container).textContent).toContain('Upload Summary');
 
     setAudioInputValue('   ');
 
-    expect(container.querySelector('[data-testid="transcript-mode-toggle"]')).toBeNull();
-    expect(textarea.placeholder).toBe('Speak or type text here...');
-    expect(textarea.getAttribute('data-enable-downloads')).toBe('false');
+    expect(presentFixture(container).querySelector('[data-testid="transcript-mode-toggle"]')).toBeNull();
+    expect(presentFixture(textarea).placeholder).toBe('Speak or type text here...');
+    expect(presentFixture(textarea).getAttribute('data-enable-downloads')).toBe('false');
   });
 
   it('shows transcript mode when a URL source is typed', () => {
     act(() => {
-      root.render(
+      presentFixture(root).render(
         <AudioSurveyGenerator provider={{}} network={{}} account="0x123" loginComplete toggleLoginModal={jest.fn()} />,
       );
     });
 
-    expect(container.querySelector('[data-testid="transcript-mode-toggle"]')).toBeNull();
+    expect(presentFixture(container).querySelector('[data-testid="transcript-mode-toggle"]')).toBeNull();
 
     setInputValue('input[placeholder="Add URL"]', 'https://example.com/source');
 
-    expect(container.querySelector('[data-testid="transcript-mode-toggle"]')).not.toBeNull();
+    expect(presentFixture(container).querySelector('[data-testid="transcript-mode-toggle"]')).not.toBeNull();
   });
 
   it('hides the generate questions button until the full-size database tool has content', () => {
     act(() => {
-      root.render(
+      presentFixture(root).render(
         <AudioSurveyGenerator provider={{}} network={{}} account="0x123" loginComplete toggleLoginModal={jest.fn()} />,
       );
     });
@@ -89,7 +93,7 @@ describe('AudioSurveyGenerator input and question generation', () => {
 
   it('hides the generate questions button in minified mode until content exists', () => {
     act(() => {
-      root.render(
+      presentFixture(root).render(
         <AudioSurveyGenerator
           provider={{}}
           network={{}}
@@ -121,11 +125,13 @@ describe('AudioSurveyGenerator input and question generation', () => {
     await act(async () => {});
 
     expect(getPhotoCards()).toHaveLength(2);
-    expect(container.querySelectorAll(`[data-testid="${E2E_TESTIDS.DATABASE_PHOTO_SOURCE_PREVIEW}"]`)).toHaveLength(2);
+    expect(
+      presentFixture(container).querySelectorAll(`[data-testid="${E2E_TESTIDS.DATABASE_PHOTO_SOURCE_PREVIEW}"]`),
+    ).toHaveLength(2);
     expect(URL.createObjectURL).toHaveBeenCalledTimes(2);
-    expect(container.textContent).toContain('memo.png');
-    expect(container.textContent).toContain('diagram.webp');
-    expect(container.textContent).toContain('Queued for analysis');
+    expect(presentFixture(container).textContent).toContain('memo.png');
+    expect(presentFixture(container).textContent).toContain('diagram.webp');
+    expect(presentFixture(container).textContent).toContain('Queued for analysis');
     expect(findGenerateQuestionsButton()).toBeTruthy();
   });
 
@@ -142,12 +148,12 @@ describe('AudioSurveyGenerator input and question generation', () => {
     addAdditionalPhoto([validPng, validPdf, validGif, invalidSvg]);
 
     expect(getPhotoCards()).toHaveLength(2);
-    expect(container.textContent).toContain(
+    expect(presentFixture(container).textContent).toContain(
       'Skipped 2 unsupported files. Use md, txt, csv, json, png, jpg, jpeg, webp, or gif.',
     );
-    expect(container.textContent).toContain('memo.png');
-    expect(container.textContent).toContain('diagram.gif');
-    expect(container.textContent).toContain('notes.pdf');
+    expect(presentFixture(container).textContent).toContain('memo.png');
+    expect(presentFixture(container).textContent).toContain('diagram.gif');
+    expect(presentFixture(container).textContent).toContain('notes.pdf');
   });
 
   it('does not expose inline photo analysis while a queued photo is not ready', async () => {
@@ -161,160 +167,189 @@ describe('AudioSurveyGenerator input and question generation', () => {
     const sourceId = getPhotoSourceId(photoCard);
 
     expect(photoCard).toBeTruthy();
-    expect(photoCard.textContent).toContain('Queued for analysis');
+    expect(presentFixture(photoCard).textContent).toContain('Queued for analysis');
     expect(getPhotoAnalysisToggleBySourceId(sourceId)).toBeNull();
     expect(getPhotoAnalysisBodyBySourceId(sourceId)).toBeNull();
   });
 
   it('uses simplified section headings in the generator surface', async () => {
     act(() => {
-      root.render(
+      presentFixture(root).render(
         <AudioSurveyGenerator provider={{}} network={{}} account="0x123" loginComplete toggleLoginModal={jest.fn()} />,
       );
     });
 
     await act(async () => {
-      const urlInput = container.querySelector('input[type="url"][placeholder="Add URL"]');
-      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(
-        urlInput,
-        'https://example.com/seed-source',
+      const urlInput = presentFixture(container).querySelector<HTMLInputElement>(
+        'input[type="url"][placeholder="Add URL"]',
       );
-      urlInput.dispatchEvent(new Event('input', { bubbles: true }));
+      presentFixture(
+        presentFixture(Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')).set,
+      ).call(urlInput, 'https://example.com/seed-source');
+      presentFixture(urlInput).dispatchEvent(new Event('input', { bubbles: true }));
     });
 
     await act(async () => {
-      const addButton = container.querySelector('button[title="Add URL"]');
-      addButton.click();
+      const addButton = presentFixture(container).querySelector<HTMLButtonElement>('button[title="Add URL"]');
+      presentFixture(addButton).click();
     });
     setAudioInputValue('Question-generation context for the simplified authoring sections.');
 
-    const sectionHeadings = Array.from(container.querySelectorAll('h3')).map((node) => node.textContent.trim());
+    const sectionHeadings = Array.from(presentFixture(container).querySelectorAll('h3')).map((node) =>
+      presentFixture(node.textContent).trim(),
+    );
     expect(sectionHeadings).toContain('Types');
     expect(sectionHeadings).not.toContain('Content');
     expect(sectionHeadings).not.toContain('Question Types');
 
-    const anyHeading = Array.from(container.querySelectorAll('h1, h2, h3, h4, h5, h6')).map((node) =>
-      node.textContent.trim(),
+    const anyHeading = Array.from(presentFixture(container).querySelectorAll('h1, h2, h3, h4, h5, h6')).map((node) =>
+      presentFixture(node.textContent).trim(),
     );
     expect(anyHeading).not.toContain('Content');
     expect(anyHeading).not.toContain('Question Types');
     expect(anyHeading).not.toContain('Additional Context (URL / File)');
 
-    const form = container.querySelector('form');
-    const addSourceControls = form.querySelector(`[class*="addSourceControls"]`);
+    const form = presentFixture(container).querySelector<HTMLFormElement>('form');
+    const addSourceControls = presentFixture(form).querySelector(`[class*="addSourceControls"]`);
     expect(addSourceControls).toBeTruthy();
-    const additionalContextSection = form.querySelector(`[class*="additionalContextSection"]`);
+    const additionalContextSection = presentFixture(form).querySelector(`[class*="additionalContextSection"]`);
     expect(additionalContextSection).toBeTruthy();
-    expect(additionalContextSection.contains(addSourceControls)).toBe(false);
+    expect(presentFixture(additionalContextSection).contains(addSourceControls)).toBe(false);
   });
 
   it('shows question configuration only when the text box has content', () => {
     act(() => {
-      root.render(
+      presentFixture(root).render(
         <AudioSurveyGenerator provider={{}} network={{}} account="0x123" loginComplete toggleLoginModal={jest.fn()} />,
       );
     });
 
-    expect(Array.from(container.querySelectorAll('h3')).some((node) => node.textContent.trim() === 'Types')).toBe(
-      false,
-    );
-    expect(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_QUESTION_COUNT_VALUE}"]`)).toBeNull();
+    expect(
+      Array.from(presentFixture(container).querySelectorAll('h3')).some(
+        (node) => presentFixture(node.textContent).trim() === 'Types',
+      ),
+    ).toBe(false);
+    expect(
+      presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_QUESTION_COUNT_VALUE}"]`),
+    ).toBeNull();
 
     setAudioInputValue('   ');
 
-    expect(Array.from(container.querySelectorAll('h3')).some((node) => node.textContent.trim() === 'Types')).toBe(
-      false,
-    );
-    expect(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_QUESTION_COUNT_VALUE}"]`)).toBeNull();
+    expect(
+      Array.from(presentFixture(container).querySelectorAll('h3')).some(
+        (node) => presentFixture(node.textContent).trim() === 'Types',
+      ),
+    ).toBe(false);
+    expect(
+      presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_QUESTION_COUNT_VALUE}"]`),
+    ).toBeNull();
 
     setAudioInputValue('Context that should reveal question configuration.');
 
-    expect(Array.from(container.querySelectorAll('h3')).some((node) => node.textContent.trim() === 'Types')).toBe(true);
-    expect(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_QUESTION_COUNT_VALUE}"]`)).toBeTruthy();
+    expect(
+      Array.from(presentFixture(container).querySelectorAll('h3')).some(
+        (node) => presentFixture(node.textContent).trim() === 'Types',
+      ),
+    ).toBe(true);
+    expect(
+      presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_QUESTION_COUNT_VALUE}"]`),
+    ).toBeTruthy();
 
     setAudioInputValue('');
 
-    expect(Array.from(container.querySelectorAll('h3')).some((node) => node.textContent.trim() === 'Types')).toBe(
-      false,
-    );
-    expect(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_QUESTION_COUNT_VALUE}"]`)).toBeNull();
+    expect(
+      Array.from(presentFixture(container).querySelectorAll('h3')).some(
+        (node) => presentFixture(node.textContent).trim() === 'Types',
+      ),
+    ).toBe(false);
+    expect(
+      presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_QUESTION_COUNT_VALUE}"]`),
+    ).toBeNull();
   });
 
   it('shows a visual preview for every question type after text is entered', () => {
     act(() => {
-      root.render(
+      presentFixture(root).render(
         <AudioSurveyGenerator provider={{}} network={{}} account="0x123" loginComplete toggleLoginModal={jest.fn()} />,
       );
     });
     setAudioInputValue('Context that should reveal all question-type previews.');
 
-    const typeCards = Array.from(container.querySelectorAll(`[class*="typeButton"]`));
-    const cardFor = (title) => typeCards.find((card) => card.textContent.includes(title));
+    const typeCards = Array.from(presentFixture(container).querySelectorAll(`[class*="typeButton"]`));
+    const cardFor = (title: string) => typeCards.find((card) => presentFixture(card.textContent).includes(title));
 
-    expect(cardFor('Binary').textContent).toContain('Agree');
-    expect(cardFor('Multichoice').textContent).toContain('Opt 1');
-    expect(cardFor('Rating').textContent).toContain('1');
-    expect(cardFor('Rating').textContent).toContain('10');
-    expect(cardFor('Freeform').textContent).toContain('Write an answer...');
+    expect(presentFixture(cardFor('Binary')).textContent).toContain('Agree');
+    expect(presentFixture(cardFor('Multichoice')).textContent).toContain('Opt 1');
+    expect(presentFixture(cardFor('Rating')).textContent).toContain('1');
+    expect(presentFixture(cardFor('Rating')).textContent).toContain('10');
+    expect(presentFixture(cardFor('Freeform')).textContent).toContain('Write an answer...');
   });
 
   it('shows the question count readout with the default value', () => {
     act(() => {
-      root.render(
+      presentFixture(root).render(
         <AudioSurveyGenerator provider={{}} network={{}} account="0x123" loginComplete toggleLoginModal={jest.fn()} />,
       );
     });
     setAudioInputValue('Context that should reveal the default question count.');
 
-    expect(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_QUESTION_COUNT_VALUE}"]`).textContent).toBe(
-      '10',
-    );
-    expect(container.textContent).toContain('# Questions');
-    expect(container.textContent).not.toContain('Number of Questions');
+    expect(
+      presentFixture(
+        presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_QUESTION_COUNT_VALUE}"]`),
+      ).textContent,
+    ).toBe('10');
+    expect(presentFixture(container).textContent).toContain('# Questions');
+    expect(presentFixture(container).textContent).not.toContain('Number of Questions');
   });
 
   it('decrements the question count by five and clamps at five', () => {
     act(() => {
-      root.render(
+      presentFixture(root).render(
         <AudioSurveyGenerator provider={{}} network={{}} account="0x123" loginComplete toggleLoginModal={jest.fn()} />,
       );
     });
     setAudioInputValue('Context that should reveal the decrement controls.');
 
-    const countValue = () => container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_QUESTION_COUNT_VALUE}"]`);
-    const decrementButton = container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_QUESTION_COUNT_DECREMENT}"]`);
+    const countValue = () =>
+      presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_QUESTION_COUNT_VALUE}"]`);
+    const decrementButton = presentFixture(container).querySelector<HTMLButtonElement>(
+      `[data-testid="${E2E_TESTIDS.DATABASE_QUESTION_COUNT_DECREMENT}"]`,
+    );
 
-    expect(countValue().textContent).toBe('10');
-    expect(decrementButton.disabled).toBe(false);
+    expect(presentFixture(countValue()).textContent).toBe('10');
+    expect(presentFixture(decrementButton).disabled).toBe(false);
 
-    toggleCheckbox(decrementButton);
-    expect(countValue().textContent).toBe('5');
-    expect(decrementButton.disabled).toBe(true);
+    toggleCheckbox(htmlFixture(presentFixture(decrementButton)));
+    expect(presentFixture(countValue()).textContent).toBe('5');
+    expect(presentFixture(decrementButton).disabled).toBe(true);
 
-    toggleCheckbox(decrementButton);
-    expect(countValue().textContent).toBe('5');
+    toggleCheckbox(htmlFixture(presentFixture(decrementButton)));
+    expect(presentFixture(countValue()).textContent).toBe('5');
   });
 
   it('increments the question count by five and clamps at fifty', () => {
     act(() => {
-      root.render(
+      presentFixture(root).render(
         <AudioSurveyGenerator provider={{}} network={{}} account="0x123" loginComplete toggleLoginModal={jest.fn()} />,
       );
     });
     setAudioInputValue('Context that should reveal the increment controls.');
 
-    const countValue = () => container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_QUESTION_COUNT_VALUE}"]`);
-    const incrementButton = container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_QUESTION_COUNT_INCREMENT}"]`);
+    const countValue = () =>
+      presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_QUESTION_COUNT_VALUE}"]`);
+    const incrementButton = presentFixture(container).querySelector<HTMLButtonElement>(
+      `[data-testid="${E2E_TESTIDS.DATABASE_QUESTION_COUNT_INCREMENT}"]`,
+    );
 
     for (let index = 0; index < 8; index += 1) {
-      toggleCheckbox(incrementButton);
+      toggleCheckbox(htmlFixture(presentFixture(incrementButton)));
     }
 
-    expect(countValue().textContent).toBe('50');
-    expect(incrementButton.disabled).toBe(true);
+    expect(presentFixture(countValue()).textContent).toBe('50');
+    expect(presentFixture(incrementButton).disabled).toBe(true);
 
-    toggleCheckbox(incrementButton);
-    expect(countValue().textContent).toBe('50');
+    toggleCheckbox(htmlFixture(presentFixture(incrementButton)));
+    expect(presentFixture(countValue()).textContent).toBe('50');
   });
 
   it('passes the adjusted question count through to the AI prompt on submit', async () => {
@@ -330,17 +365,25 @@ describe('AudioSurveyGenerator input and question generation', () => {
     );
 
     setAudioInputValue('This database tool content is comfortably longer than fifty characters for generation.');
-    toggleCheckbox(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_QUESTION_COUNT_INCREMENT}"]`));
+    toggleCheckbox(
+      htmlFixture(
+        presentFixture(
+          presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_QUESTION_COUNT_INCREMENT}"]`),
+        ),
+      ),
+    );
 
-    const form = container.querySelector('form');
+    const form = presentFixture(container).querySelector<HTMLFormElement>('form');
     await act(async () => {
-      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      presentFixture(form).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
 
     expect(mockCallAI).toHaveBeenCalledTimes(1);
-    expect(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_QUESTION_COUNT_VALUE}"]`).textContent).toBe(
-      '15',
-    );
+    expect(
+      presentFixture(
+        presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_QUESTION_COUNT_VALUE}"]`),
+      ).textContent,
+    ).toBe('15');
     expect(mockCallAI.mock.calls[0][0]).toMatch(/Write at most 15 questions/);
   });
 
@@ -366,27 +409,27 @@ describe('AudioSurveyGenerator input and question generation', () => {
     );
 
     await act(async () => {
-      root.render(
+      presentFixture(root).render(
         <AudioSurveyGenerator provider={{}} network={{}} account="0x123" loginComplete toggleLoginModal={jest.fn()} />,
       );
     });
 
-    const urlInput = container.querySelector('input[placeholder="Add URL"]');
+    const urlInput = presentFixture(container).querySelector<HTMLInputElement>('input[placeholder="Add URL"]');
     act(() => {
-      const setValue = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
-      setValue.call(urlInput, 'https://example.com/article');
-      urlInput.dispatchEvent(new Event('input', { bubbles: true }));
+      const setValue = presentFixture(Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')).set;
+      presentFixture(setValue).call(urlInput, 'https://example.com/article');
+      presentFixture(urlInput).dispatchEvent(new Event('input', { bubbles: true }));
     });
 
-    const addUrlButton = container.querySelector('button[title="Add URL"]');
+    const addUrlButton = presentFixture(container).querySelector<HTMLButtonElement>('button[title="Add URL"]');
     await act(async () => {
-      addUrlButton.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      presentFixture(addUrlButton).dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
-    expect(container.textContent).toContain('[url]');
+    expect(presentFixture(container).textContent).toContain('[url]');
 
-    const form = container.querySelector('form');
+    const form = presentFixture(container).querySelector<HTMLFormElement>('form');
     await act(async () => {
-      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      presentFixture(form).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
 
     expect(mockProcessAdditionalSources).toHaveBeenCalledTimes(1);
@@ -399,15 +442,17 @@ describe('AudioSurveyGenerator input and question generation', () => {
       <AudioSurveyGenerator provider={{}} network={{}} account="0x123" loginComplete toggleLoginModal={jest.fn()} />,
     );
     addAdditionalPhoto([new File(['PDF_BINARY_MARKER'], 'memo.pdf', { type: 'application/pdf' })]);
-    expect(container.textContent).toContain('memo.pdf');
-    expect(container.textContent).toMatch(/unsupported|cannot extract/i);
-    expect(container.textContent).toMatch(/txt|paste/i);
+    expect(presentFixture(container).textContent).toContain('memo.pdf');
+    expect(presentFixture(container).textContent).toMatch(/unsupported|cannot extract/i);
+    expect(presentFixture(container).textContent).toMatch(/txt|paste/i);
     expect(findGenerateQuestionsButton()).toBeUndefined();
     expect(mockCallAI).not.toHaveBeenCalled();
   });
 
   it.each([true, false])('generates only from extracted TXT text with mixed PDF=%s', async (includePdf) => {
-    const { processAdditionalSources } = jest.requireActual('../../../utilities/ai/aiClientSourceFetch');
+    const { processAdditionalSources } = jest.requireActual<typeof import('../../../utilities/ai/aiClientSourceFetch')>(
+      '../../../utilities/ai/aiClientSourceFetch',
+    );
     mockProcessAdditionalSources.mockImplementation(processAdditionalSources);
     mockCallAI.mockResolvedValue(JSON.stringify({ questions: buildAiQuestions(5) }));
     await renderSubject(
@@ -419,32 +464,38 @@ describe('AudioSurveyGenerator input and question generation', () => {
       new File([text], 'notes.txt', { type: 'text/plain' }),
     ]);
     if (includePdf) {
-      expect(container.textContent).toContain('memo.pdf');
-      expect(container.textContent).toContain('Skipped');
+      expect(presentFixture(container).textContent).toContain('memo.pdf');
+      expect(presentFixture(container).textContent).toContain('Skipped');
     }
     await act(async () => {
-      container.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      presentFixture(presentFixture(container).querySelector<HTMLFormElement>('form')).dispatchEvent(
+        new Event('submit', { bubbles: true, cancelable: true }),
+      );
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
     expect(mockCallAI).toHaveBeenCalledTimes(1);
     expect(mockCallAI.mock.calls[0][0]).toContain(text);
     expect(mockCallAI.mock.calls[0][0]).not.toMatch(/PDF_BINARY_MARKER|memo.pdf|not currently supported/);
-    expect(container.textContent.includes('memo.pdf')).toBe(includePdf);
-    expect(container.textContent.includes('Skipped')).toBe(includePdf);
+    expect(presentFixture(presentFixture(container).textContent).includes('memo.pdf')).toBe(includePdf);
+    expect(presentFixture(presentFixture(container).textContent).includes('Skipped')).toBe(includePdf);
   });
 
   it('does not count source headings toward minimum extracted text', async () => {
-    const { processAdditionalSources } = jest.requireActual('../../../utilities/ai/aiClientSourceFetch');
+    const { processAdditionalSources } = jest.requireActual<typeof import('../../../utilities/ai/aiClientSourceFetch')>(
+      '../../../utilities/ai/aiClientSourceFetch',
+    );
     mockProcessAdditionalSources.mockImplementation(processAdditionalSources);
     await renderSubject(
       <AudioSurveyGenerator provider={{}} network={{}} account="0x123" loginComplete toggleLoginModal={jest.fn()} />,
     );
     addAdditionalPhoto([new File(['short'], 'a-very-long-source-name-which-would-pass-fifty-characters.txt')]);
     await act(async () => {
-      container.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      presentFixture(presentFixture(container).querySelector<HTMLFormElement>('form')).dispatchEvent(
+        new Event('submit', { bubbles: true, cancelable: true }),
+      );
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
     expect(mockCallAI).not.toHaveBeenCalled();
-    expect(container.textContent).toContain('min 50');
+    expect(presentFixture(container).textContent).toContain('min 50');
   });
 });

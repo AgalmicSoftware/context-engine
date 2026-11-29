@@ -1,3 +1,5 @@
+import { htmlFixture } from './AudioSurveyGenerator.dom.testUtils';
+import { presentFixture } from '../../../utilities/web3/web3.testUtils';
 import {
   React,
   act,
@@ -33,38 +35,40 @@ describe('AudioSurveyGenerator photo and extra source handling', () => {
     await renderSubject(<AudioSurveyGenerator activeSessionSlug="edge" sessionConfig={makeSessionConfig()} />);
     addAdditionalPhoto(new File(['fixture'], 'memo.pdf', { type: 'application/pdf' }));
     setAudioInputValue('A long discussion about shared priorities and practical ways to improve public decisions.');
-    expect(container.textContent).toContain('Skipped: memo.pdf');
+    expect(presentFixture(container).textContent).toContain('Skipped: memo.pdf');
     mockCallAI.mockImplementationOnce(() => new Promise(() => {}));
     await act(async () => {
-      container.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      presentFixture(presentFixture(container).querySelector<HTMLFormElement>('form')).dispatchEvent(
+        new Event('submit', { bubbles: true, cancelable: true }),
+      );
     });
     expect(mockCallAI).toHaveBeenCalled();
-    expect(container.textContent).toContain('Skipped: memo.pdf');
+    expect(presentFixture(container).textContent).toContain('Skipped: memo.pdf');
   });
 
   it('repeats a selection-time rejection for the next generation only', async () => {
     await renderSubject(<AudioSurveyGenerator activeSessionSlug="edge" sessionConfig={makeSessionConfig()} />);
     addAdditionalPhoto(new File(['fixture'], 'memo.pdf', { type: 'application/pdf' }));
     setAudioInputValue('A long discussion about shared priorities and practical ways to improve public decisions.');
-    const form = container.querySelector('form');
+    const form = presentFixture(container).querySelector<HTMLFormElement>('form');
     mockCallAI.mockRejectedValueOnce(new Error('Provider unavailable.'));
     await act(async () => {
-      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      presentFixture(form).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
-    expect(container.textContent).toContain('Skipped: memo.pdf');
+    expect(presentFixture(container).textContent).toContain('Skipped: memo.pdf');
 
     mockCallAI.mockImplementationOnce(() => new Promise(() => {}));
     await act(async () => {
-      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      presentFixture(form).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
     expect(mockCallAI).toHaveBeenCalledTimes(2);
-    expect(container.textContent).not.toContain('Skipped: memo.pdf');
+    expect(presentFixture(container).textContent).not.toContain('Skipped: memo.pdf');
   });
 
   it('leaves a selection-time rejection out of generation once the sources change', async () => {
     await renderSubject(<AudioSurveyGenerator activeSessionSlug="edge" sessionConfig={makeSessionConfig()} />);
     addAdditionalPhoto(new File(['fixture'], 'memo.pdf', { type: 'application/pdf' }));
-    expect(container.textContent).toContain('Skipped: memo.pdf');
+    expect(presentFixture(container).textContent).toContain('Skipped: memo.pdf');
     addAdditionalFile(new File(['notes'], 'memo.txt', { type: 'text/plain' }));
     setAudioInputValue('A long discussion about shared priorities and practical ways to improve public decisions.');
     mockProcessAdditionalSources.mockResolvedValueOnce({
@@ -74,10 +78,12 @@ describe('AudioSurveyGenerator photo and extra source handling', () => {
     });
     mockCallAI.mockImplementationOnce(() => new Promise(() => {}));
     await act(async () => {
-      container.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      presentFixture(presentFixture(container).querySelector<HTMLFormElement>('form')).dispatchEvent(
+        new Event('submit', { bubbles: true, cancelable: true }),
+      );
     });
     expect(mockCallAI).toHaveBeenCalled();
-    expect(container.textContent).not.toContain('Skipped: memo.pdf');
+    expect(presentFixture(container).textContent).not.toContain('Skipped: memo.pdf');
   });
 
   it('clears source warnings when a new generation successfully reads the source', async () => {
@@ -91,22 +97,22 @@ describe('AudioSurveyGenerator photo and extra source handling', () => {
     );
     await renderSubject(<AudioSurveyGenerator activeSessionSlug="edge" sessionConfig={makeSessionConfig()} />);
     await addAdditionalUrl();
-    const form = container.querySelector('form');
+    const form = presentFixture(container).querySelector<HTMLFormElement>('form');
     await act(async () => {
-      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      presentFixture(form).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
-    expect(container.textContent).toContain('Skipped Retry source: Temporarily unreadable');
+    expect(presentFixture(container).textContent).toContain('Skipped Retry source: Temporarily unreadable');
     mockProcessAdditionalSources.mockResolvedValueOnce({
       text: 'A readable source about public decision making and shared priorities.',
       extractedCharacters: 70,
       skipped: [],
     });
     await act(async () => {
-      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      presentFixture(form).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
     expect(mockProcessAdditionalSources).toHaveBeenCalledTimes(2);
     expect(mockCallAI).toHaveBeenCalledTimes(1);
-    expect(container.textContent).not.toContain('Skipped Retry source: Temporarily unreadable');
+    expect(presentFixture(container).textContent).not.toContain('Skipped Retry source: Temporarily unreadable');
   });
 
   it('blocks question generation when photo analysis is unsupported by the configured AI provider or model', async () => {
@@ -128,18 +134,18 @@ describe('AudioSurveyGenerator photo and extra source handling', () => {
 
     addAdditionalPhoto();
 
-    const form = container.querySelector('form');
+    const form = presentFixture(container).querySelector<HTMLFormElement>('form');
     await act(async () => {
-      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      presentFixture(form).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
 
     expect(mockAnalyzePhotoForQuestionGeneration).toHaveBeenCalledTimes(1);
     expect(mockCallAI).not.toHaveBeenCalled();
     expect(mockUploadDocLibraryFile).not.toHaveBeenCalled();
-    expect(container.textContent).toContain(
+    expect(presentFixture(container).textContent).toContain(
       'Photo analysis requires a vision-capable OpenAI, Anthropic, or OpenRouter model.',
     );
-    expect(container.textContent).toContain('Photo analysis failed for memo.png');
+    expect(presentFixture(container).textContent).toContain('Photo analysis failed for memo.png');
   });
 
   it('injects successful photo analysis into the question-generation prompt without calling generic file processing', async () => {
@@ -174,9 +180,9 @@ describe('AudioSurveyGenerator photo and extra source handling', () => {
 
     addAdditionalPhoto(photo);
 
-    const form = container.querySelector('form');
+    const form = presentFixture(container).querySelector<HTMLFormElement>('form');
     await act(async () => {
-      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      presentFixture(form).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
 
     expect(mockAnalyzePhotoForQuestionGeneration).toHaveBeenCalledWith(
@@ -189,8 +195,8 @@ describe('AudioSurveyGenerator photo and extra source handling', () => {
     expect(mockCallAI).toHaveBeenCalledTimes(1);
     expect(mockCallAI.mock.calls[0][0]).toContain('Photo Source: whiteboard.png');
     expect(mockCallAI.mock.calls[0][0]).toContain('phase in disclosure requirements over six months');
-    expect(container.textContent).toContain('Analysis complete');
-    expect(container.textContent).not.toContain('Analysis ready');
+    expect(presentFixture(container).textContent).toContain('Analysis complete');
+    expect(presentFixture(container).textContent).not.toContain('Analysis ready');
   });
 
   it('expands and collapses inline photo analysis from the Analysis complete toggle', async () => {
@@ -225,9 +231,9 @@ describe('AudioSurveyGenerator photo and extra source handling', () => {
 
     addAdditionalPhoto(photo);
 
-    const form = container.querySelector('form');
+    const form = presentFixture(container).querySelector<HTMLFormElement>('form');
     await act(async () => {
-      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      presentFixture(form).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
 
     const photoCard = getPhotoCardByName('whiteboard.png');
@@ -235,18 +241,18 @@ describe('AudioSurveyGenerator photo and extra source handling', () => {
     const analysisToggle = getPhotoAnalysisToggleBySourceId(sourceId);
 
     expect(analysisToggle).toBeTruthy();
-    expect(analysisToggle.textContent).toContain('Analysis complete');
-    expect(analysisToggle.getAttribute('aria-expanded')).toBe('false');
+    expect(presentFixture(analysisToggle).textContent).toContain('Analysis complete');
+    expect(presentFixture(analysisToggle).getAttribute('aria-expanded')).toBe('false');
     expect(getPhotoAnalysisBodyBySourceId(sourceId)).toBeNull();
 
-    toggleCheckbox(analysisToggle);
-    expect(getPhotoAnalysisToggleBySourceId(sourceId).getAttribute('aria-expanded')).toBe('true');
-    expect(getPhotoAnalysisBodyBySourceId(sourceId).textContent).toContain(
+    toggleCheckbox(htmlFixture(presentFixture(analysisToggle)));
+    expect(presentFixture(getPhotoAnalysisToggleBySourceId(sourceId)).getAttribute('aria-expanded')).toBe('true');
+    expect(presentFixture(getPhotoAnalysisBodyBySourceId(sourceId)).textContent).toContain(
       'phase in disclosure requirements over six months',
     );
 
-    toggleCheckbox(getPhotoAnalysisToggleBySourceId(sourceId));
-    expect(getPhotoAnalysisToggleBySourceId(sourceId).getAttribute('aria-expanded')).toBe('false');
+    toggleCheckbox(htmlFixture(presentFixture(getPhotoAnalysisToggleBySourceId(sourceId))));
+    expect(presentFixture(getPhotoAnalysisToggleBySourceId(sourceId)).getAttribute('aria-expanded')).toBe('false');
     expect(getPhotoAnalysisBodyBySourceId(sourceId)).toBeNull();
   });
 
@@ -263,23 +269,37 @@ describe('AudioSurveyGenerator photo and extra source handling', () => {
       />,
     );
 
-    expect(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}"]`)).toBeNull();
-    expect(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_ADD_LIBRARY_BUTTON}"]`)).toBeNull();
+    expect(
+      presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}"]`),
+    ).toBeNull();
+    expect(
+      presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_ADD_LIBRARY_BUTTON}"]`),
+    ).toBeNull();
 
     setInputValue('input[placeholder="Add URL"]', 'https://example.com/source');
 
-    expect(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}"]`)).toBeTruthy();
-    expect(container.textContent).toContain('Add to Edge Session when generating questions');
-    expect(container.textContent).not.toContain('Session Doc Library');
-    expect(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_ADD_LIBRARY_BUTTON}"]`)).toBeTruthy();
-    expect(container.textContent).toContain('Add to Edge Session');
+    expect(
+      presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}"]`),
+    ).toBeTruthy();
+    expect(presentFixture(container).textContent).toContain('Add to Edge Session when generating questions');
+    expect(presentFixture(container).textContent).not.toContain('Session Doc Library');
+    expect(
+      presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_ADD_LIBRARY_BUTTON}"]`),
+    ).toBeTruthy();
+    expect(presentFixture(container).textContent).toContain('Add to Edge Session');
 
     await act(async () => {
-      container.querySelector('button[title="Add URL"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      presentFixture(
+        presentFixture(container).querySelector<HTMLButtonElement>('button[title="Add URL"]'),
+      ).dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
 
-    expect(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}"]`)).toBeTruthy();
-    expect(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_ADD_LIBRARY_BUTTON}"]`)).toBeTruthy();
+    expect(
+      presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}"]`),
+    ).toBeTruthy();
+    expect(
+      presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_ADD_LIBRARY_BUTTON}"]`),
+    ).toBeTruthy();
   });
 
   it('queues image URLs through the shared Add URL field', async () => {
@@ -297,12 +317,14 @@ describe('AudioSurveyGenerator photo and extra source handling', () => {
     setInputValue('input[placeholder="Add URL"]', 'https://example.com/context.png');
 
     await act(async () => {
-      container.querySelector('button[title="Add URL"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      presentFixture(
+        presentFixture(container).querySelector<HTMLButtonElement>('button[title="Add URL"]'),
+      ).dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
 
     expect(mockFetchImageFromURL).toHaveBeenCalledWith('https://example.com/context.png');
     expect(getPhotoCards()).toHaveLength(1);
-    expect(container.textContent).toContain('remote_image.png');
+    expect(presentFixture(container).textContent).toContain('remote_image.png');
   });
 
   it('keeps unsupported fetched image subtypes as URL sources', async () => {
@@ -322,15 +344,19 @@ describe('AudioSurveyGenerator photo and extra source handling', () => {
     setInputValue('input[placeholder="Add URL"]', 'https://example.com/context.png');
 
     await act(async () => {
-      container.querySelector('button[title="Add URL"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      presentFixture(
+        presentFixture(container).querySelector<HTMLButtonElement>('button[title="Add URL"]'),
+      ).dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
 
     expect(mockFetchImageFromURL).toHaveBeenCalledWith('https://example.com/context.png');
     expect(getPhotoCards()).toHaveLength(0);
-    expect(container.textContent).toContain('[url]');
-    expect(container.textContent).toContain('https://example.com/context.png');
-    expect(container.textContent).not.toContain('unsupported photo');
-    expect(container.querySelector('input[placeholder="Add URL"]').value).toBe('');
+    expect(presentFixture(container).textContent).toContain('[url]');
+    expect(presentFixture(container).textContent).toContain('https://example.com/context.png');
+    expect(presentFixture(container).textContent).not.toContain('unsupported photo');
+    expect(
+      presentFixture(presentFixture(container).querySelector<HTMLInputElement>('input[placeholder="Add URL"]')).value,
+    ).toBe('');
   });
 
   it('adds extensionless URLs directly without speculative image fetches', async () => {
@@ -347,13 +373,15 @@ describe('AudioSurveyGenerator photo and extra source handling', () => {
     setInputValue('input[placeholder="Add URL"]', 'https://example.com/assets/render?id=123');
 
     await act(async () => {
-      container.querySelector('button[title="Add URL"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      presentFixture(
+        presentFixture(container).querySelector<HTMLButtonElement>('button[title="Add URL"]'),
+      ).dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
 
     expect(mockFetchImageFromURL).not.toHaveBeenCalled();
     expect(getPhotoCards()).toHaveLength(0);
-    expect(container.textContent).toContain('[url]');
-    expect(container.textContent).toContain('https://example.com/assets/render?id=123');
+    expect(presentFixture(container).textContent).toContain('[url]');
+    expect(presentFixture(container).textContent).toContain('https://example.com/assets/render?id=123');
   });
 
   it('does not download ordinary article URLs through the image worker', async () => {
@@ -370,13 +398,15 @@ describe('AudioSurveyGenerator photo and extra source handling', () => {
     setInputValue('input[placeholder="Add URL"]', 'https://example.com/articles/policy-context');
 
     await act(async () => {
-      container.querySelector('button[title="Add URL"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      presentFixture(
+        presentFixture(container).querySelector<HTMLButtonElement>('button[title="Add URL"]'),
+      ).dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
 
     expect(mockFetchImageFromURL).not.toHaveBeenCalled();
     expect(getPhotoCards()).toHaveLength(0);
-    expect(container.textContent).toContain('[url]');
-    expect(container.textContent).toContain('https://example.com/articles/policy-context');
+    expect(presentFixture(container).textContent).toContain('[url]');
+    expect(presentFixture(container).textContent).toContain('https://example.com/articles/policy-context');
   });
 
   it('keeps Add mode on a single URL entry path', async () => {
@@ -390,9 +420,13 @@ describe('AudioSurveyGenerator photo and extra source handling', () => {
       />,
     );
 
-    expect(container.querySelectorAll('input[placeholder="Add URL"]')).toHaveLength(1);
+    expect(presentFixture(container).querySelectorAll<HTMLInputElement>('input[placeholder="Add URL"]')).toHaveLength(
+      1,
+    );
     expect(
-      Array.from(container.querySelectorAll('button')).filter((node) => node.textContent.trim() === 'URL'),
+      Array.from(presentFixture(container).querySelectorAll<HTMLButtonElement>('button')).filter(
+        (node) => presentFixture(node.textContent).trim() === 'URL',
+      ),
     ).toHaveLength(0);
   });
 
@@ -407,17 +441,21 @@ describe('AudioSurveyGenerator photo and extra source handling', () => {
       />,
     );
 
-    const urlInput = container.querySelector('input[placeholder="Add URL"]');
-    const urlControl = urlInput.parentElement;
-    const chooser = container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_IMAGE_CHOOSER}"]`);
-    const pasteButton = container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_IMAGE_PASTE}"]`);
-    const uploadButton = container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_IMAGE_UPLOAD}"]`);
-    const addButton = container.querySelector('button[title="Add URL"]');
+    const urlInput = presentFixture(container).querySelector<HTMLInputElement>('input[placeholder="Add URL"]');
+    const urlControl = presentFixture(urlInput).parentElement;
+    const chooser = presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_IMAGE_CHOOSER}"]`);
+    const pasteButton = presentFixture(container).querySelector<HTMLButtonElement>(
+      `[data-testid="${E2E_TESTIDS.DATABASE_IMAGE_PASTE}"]`,
+    );
+    const uploadButton = presentFixture(container).querySelector<HTMLButtonElement>(
+      `[data-testid="${E2E_TESTIDS.DATABASE_IMAGE_UPLOAD}"]`,
+    );
+    const addButton = presentFixture(container).querySelector<HTMLButtonElement>('button[title="Add URL"]');
 
-    expect(chooser.parentElement).toBe(urlControl);
+    expect(presentFixture(chooser).parentElement).toBe(urlControl);
     expect(urlControl).toContainElement(pasteButton);
     expect(urlControl).toContainElement(uploadButton);
-    expect(urlControl.lastElementChild).toBe(addButton);
+    expect(presentFixture(urlControl).lastElementChild).toBe(addButton);
   });
 
   it('shows the title field only after an uploaded file source is queued', async () => {
@@ -431,11 +469,11 @@ describe('AudioSurveyGenerator photo and extra source handling', () => {
       />,
     );
 
-    expect(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_TITLE_INPUT}"]`)).toBeNull();
+    expect(presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_TITLE_INPUT}"]`)).toBeNull();
 
     addAdditionalPhoto(new File(['photo-source'], 'briefing.jpeg', { type: 'image/jpeg' }));
 
-    expect(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_TITLE_INPUT}"]`)).toBeTruthy();
+    expect(presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_TITLE_INPUT}"]`)).toBeTruthy();
   });
 
   it('accepts both docs and jpeg images in the shared upload chooser', async () => {
@@ -449,12 +487,14 @@ describe('AudioSurveyGenerator photo and extra source handling', () => {
       />,
     );
 
-    const fileInput = container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_IMAGE_FILE_INPUT}"]`);
-    expect(fileInput.getAttribute('accept')).not.toContain('.pdf');
-    expect(fileInput.getAttribute('accept')).not.toContain('.ppt');
-    expect(fileInput.getAttribute('accept')).toContain('.txt');
-    expect(fileInput.getAttribute('accept')).toContain('.jpeg');
-    expect(fileInput.getAttribute('accept')).toContain('.jpg');
+    const fileInput = presentFixture(container).querySelector(
+      `[data-testid="${E2E_TESTIDS.DATABASE_IMAGE_FILE_INPUT}"]`,
+    );
+    expect(presentFixture(fileInput).getAttribute('accept')).not.toContain('.pdf');
+    expect(presentFixture(fileInput).getAttribute('accept')).not.toContain('.ppt');
+    expect(presentFixture(fileInput).getAttribute('accept')).toContain('.txt');
+    expect(presentFixture(fileInput).getAttribute('accept')).toContain('.jpeg');
+    expect(presentFixture(fileInput).getAttribute('accept')).toContain('.jpg');
   });
 
   it('does not expose direct session-context upload controls for pasted text-only input', async () => {
@@ -473,16 +513,20 @@ describe('AudioSurveyGenerator photo and extra source handling', () => {
       />,
     );
 
-    expect(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_TITLE_INPUT}"]`)).toBeNull();
+    expect(presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_TITLE_INPUT}"]`)).toBeNull();
     setAudioInputValue(
       'These are durable context notes that should generate questions without exposing a direct context upload action.',
     );
 
     expect(findGenerateQuestionsButton()).toBeTruthy();
-    expect(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_ADD_LIBRARY_BUTTON}"]`)).toBeNull();
-    expect(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}"]`)).toBeNull();
-    expect(container.textContent).not.toContain('Add to Library');
-    expect(container.textContent).not.toContain('when generating questions');
+    expect(
+      presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_ADD_LIBRARY_BUTTON}"]`),
+    ).toBeNull();
+    expect(
+      presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}"]`),
+    ).toBeNull();
+    expect(presentFixture(container).textContent).not.toContain('Add to Library');
+    expect(presentFixture(container).textContent).not.toContain('when generating questions');
     expect(mockUploadDocLibraryFile).not.toHaveBeenCalled();
   });
 });

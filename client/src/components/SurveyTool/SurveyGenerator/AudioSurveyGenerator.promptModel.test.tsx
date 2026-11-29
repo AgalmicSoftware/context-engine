@@ -1,3 +1,5 @@
+import { presentFixture } from '../../../utilities/web3/web3.testUtils';
+import { fixtureRecord } from '../../../utilities/web3/web3.testUtils';
 import {
   React,
   act,
@@ -42,17 +44,19 @@ describe('Context AI prompt model preview', () => {
     );
     setAudioInputValue('Synthetic context with enough source text to generate useful questions for this session.');
     await act(async () => {
-      Array.from(container.querySelectorAll('button'))
-        .find((button) => button.textContent === 'Show AI Prompt')
-        .click();
+      presentFixture(
+        Array.from(presentFixture(container).querySelectorAll<HTMLButtonElement>('button')).find(
+          (button) => button.textContent === 'Show AI Prompt',
+        ),
+      ).click();
     });
-    expect(container.textContent).toContain(`AI Prompt — OpenAI ${expectedModel}`);
-    await act(async () => findGenerateQuestionsButton().click());
+    expect(presentFixture(container).textContent).toContain(`AI Prompt — OpenAI ${expectedModel}`);
+    await act(async () => presentFixture(findGenerateQuestionsButton()).click());
     expect(mockCallAI).toHaveBeenCalledTimes(1);
-    const requestOptions = mockCallAI.mock.calls[0][1];
+    const requestOptions = fixtureRecord(mockCallAI.mock.calls[0][1]);
     // The task is named, so an edited prompt keeps the generation token ceiling and effort.
     expect(requestOptions.taskType).toBe('generate');
-    expect(requestOptions.sessionConfig.ai).toEqual(sessionConfig.ai);
+    expect(fixtureRecord(requestOptions.sessionConfig).ai).toEqual(sessionConfig.ai);
     expect(await getEffectiveAiConfig({ ...requestOptions, resolveSecrets: false })).toMatchObject({
       provider: 'openai',
       model: expectedModel,
@@ -68,20 +72,29 @@ describe('Context AI prompt copy', () => {
       value: { writeText: jest.fn().mockRejectedValue(new Error('denied')) },
       configurable: true,
     });
-    const notifyError = jest.spyOn(notify, 'error').mockImplementation(() => undefined);
+    const notifyFixture: {
+      error: (...args: Parameters<typeof notify.error>) => ReturnType<typeof notify.error> | void;
+    } = notify;
+    const notifyError = jest.spyOn(notifyFixture, 'error').mockImplementation(() => undefined);
     await renderSubject(
       <AudioSurveyGenerator provider={{}} network={{}} account="" loginComplete={false} toggleLoginModal={jest.fn()} />,
     );
     await act(async () => {
-      Array.from(container.querySelectorAll('button'))
-        .find((button) => button.textContent === 'Show AI Prompt')
-        .click();
+      presentFixture(
+        Array.from(presentFixture(container).querySelectorAll<HTMLButtonElement>('button')).find(
+          (button) => button.textContent === 'Show AI Prompt',
+        ),
+      ).click();
     });
-    await act(async () => container.querySelector('button[title="Copy prompt"]').click());
+    await act(async () =>
+      presentFixture(presentFixture(container).querySelector<HTMLButtonElement>('button[title="Copy prompt"]')).click(),
+    );
     expect(notifyError).toHaveBeenCalledWith(
       "Copying isn't allowed here, so the prompt is selected. Copy it yourself.",
     );
-    expect(window.getSelection().toString()).toBe(container.querySelector('pre').textContent);
+    expect(presentFixture(window.getSelection()).toString()).toBe(
+      presentFixture(presentFixture(container).querySelector('pre')).textContent,
+    );
     notifyError.mockRestore();
   });
 });
@@ -111,7 +124,7 @@ describe('Context AI session context', () => {
       />,
     );
     setAudioInputValue('Synthetic context with enough source text to generate useful questions for this session.');
-    await act(async () => findGenerateQuestionsButton().click());
+    await act(async () => presentFixture(findGenerateQuestionsButton()).click());
     const prompt = mockCallAI.mock.calls[0][0];
     expect(prompt).toContain('Synthetic context with enough source text');
     expect(prompt).toMatch(

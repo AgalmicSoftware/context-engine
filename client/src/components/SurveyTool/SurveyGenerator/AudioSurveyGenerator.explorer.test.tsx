@@ -1,3 +1,5 @@
+import { htmlFixture } from './AudioSurveyGenerator.dom.testUtils';
+import { fixtureRecord, fixtureString, presentFixture } from '../../../utilities/web3/web3.testUtils';
 import {
   React,
   act,
@@ -25,7 +27,7 @@ describe('AudioSurveyGenerator explorer view and session selector', () => {
     const globalConfig = makeSessionConfig({ slug: 'edge', corsWorkerUrl: 'https://global.example' });
     const localConfig = makeSessionConfig({ slug: 'rxc', corsWorkerUrl: 'https://context.example' });
     mockGetSessionConfigBySlug.mockImplementation((slug) => (slug === 'rxc' ? localConfig : {}));
-    const renderContext = (sessionOverrideSlug, sessionOverrideTouched) =>
+    const renderContext = (sessionOverrideSlug: string | null, sessionOverrideTouched: boolean) =>
       renderSubject(
         <AudioSurveyGenerator
           provider={provider}
@@ -38,7 +40,7 @@ describe('AudioSurveyGenerator explorer view and session selector', () => {
           hideInternalSessionSelector
         />,
       );
-    const expectVoiceSession = (slug, corsWorkerUrl) => {
+    const expectVoiceSession = (slug: string, corsWorkerUrl: string | undefined) => {
       expect(mockAudioInput).toHaveBeenLastCalledWith(
         expect.objectContaining({
           sessionSlug: slug,
@@ -46,7 +48,9 @@ describe('AudioSurveyGenerator explorer view and session selector', () => {
           context: { account: '0x123', providerLike: provider, chainId: 11155420 },
         }),
       );
-      expect(mockAudioInput.mock.calls.at(-1)[0].sessionConfig.corsWorkerUrl).toBe(corsWorkerUrl);
+      expect(fixtureRecord(presentFixture(mockAudioInput.mock.calls.at(-1))[0].sessionConfig).corsWorkerUrl).toBe(
+        corsWorkerUrl,
+      );
     };
 
     await renderContext(null, false);
@@ -54,7 +58,9 @@ describe('AudioSurveyGenerator explorer view and session selector', () => {
     setAudioInputValue('Keep this draft while switching sessions.');
     await renderContext('rxc', true);
     expectVoiceSession('rxc', 'https://context.example');
-    expect(container.querySelector('textarea').value).toBe('Keep this draft while switching sessions.');
+    expect(presentFixture(presentFixture(container).querySelector<HTMLTextAreaElement>('textarea')).value).toBe(
+      'Keep this draft while switching sessions.',
+    );
     await renderContext('no-worker', true);
     expectVoiceSession('no-worker', undefined);
     await renderContext(null, false);
@@ -64,7 +70,7 @@ describe('AudioSurveyGenerator explorer view and session selector', () => {
   it('updates voice input when the standalone session selector changes', async () => {
     mockGetSessionConfigBySlug.mockImplementation((slug) =>
       makeSessionConfig({
-        slug,
+        slug: fixtureString(slug),
         corsWorkerUrl: `https://${slug}.example`,
       }),
     );
@@ -74,8 +80,16 @@ describe('AudioSurveyGenerator explorer view and session selector', () => {
         sessionConfig={makeSessionConfig({ slug: 'edge', corsWorkerUrl: 'https://edge.example' })}
       />,
     );
-    toggleCheckbox(container.querySelector('[data-testid="ce-database-session-selector-toggle"]'));
-    toggleCheckbox(container.querySelector('[data-testid="ce-database-session-chip-rxc"]'));
+    toggleCheckbox(
+      htmlFixture(
+        presentFixture(presentFixture(container).querySelector('[data-testid="ce-database-session-selector-toggle"]')),
+      ),
+    );
+    toggleCheckbox(
+      htmlFixture(
+        presentFixture(presentFixture(container).querySelector('[data-testid="ce-database-session-chip-rxc"]')),
+      ),
+    );
     expect(mockAudioInput).toHaveBeenLastCalledWith(
       expect.objectContaining({
         sessionSlug: 'rxc',
@@ -121,8 +135,8 @@ describe('AudioSurveyGenerator explorer view and session selector', () => {
 
     expect(getMockCorpusViewerModuleLoadCount()).toBe(0);
     expect(mockCorpusViewer).not.toHaveBeenCalled();
-    expect(container.querySelector('[data-testid="mock-corpus-viewer"]')).toBeNull();
-    expect(container.querySelector('[data-testid="mock-document-library-panel"]')).toBeTruthy();
+    expect(presentFixture(container).querySelector('[data-testid="mock-corpus-viewer"]')).toBeNull();
+    expect(presentFixture(container).querySelector('[data-testid="mock-document-library-panel"]')).toBeTruthy();
   });
 
   it('does not render the removed open-full-page link in view mode', async () => {
@@ -144,10 +158,10 @@ describe('AudioSurveyGenerator explorer view and session selector', () => {
       />,
     );
 
-    expect(container.textContent).not.toContain('Open full page');
-    expect(Array.from(container.querySelectorAll('a')).some((node) => node.textContent === 'Open full page')).toBe(
-      false,
-    );
+    expect(presentFixture(container).textContent).not.toContain('Open full page');
+    expect(
+      Array.from(presentFixture(container).querySelectorAll('a')).some((node) => node.textContent === 'Open full page'),
+    ).toBe(false);
   });
 
   it('shows the session doc library in explorer view mode, with no demo corpus switch', async () => {
@@ -172,11 +186,11 @@ describe('AudioSurveyGenerator explorer view and session selector', () => {
       />,
     );
 
-    expect(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_VIEW_PANEL}"]`)).toBeTruthy();
-    expect(container.querySelector('input[type="checkbox"]')).toBeNull();
-    expect(container.textContent).not.toContain('Demo corpus');
-    expect(container.querySelector('[data-testid="mock-corpus-viewer"]')).toBeNull();
-    expect(container.querySelector('[data-testid="mock-document-library-panel"]')).toBeTruthy();
+    expect(presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_VIEW_PANEL}"]`)).toBeTruthy();
+    expect(presentFixture(container).querySelector<HTMLInputElement>('input[type="checkbox"]')).toBeNull();
+    expect(presentFixture(container).textContent).not.toContain('Demo corpus');
+    expect(presentFixture(container).querySelector('[data-testid="mock-corpus-viewer"]')).toBeNull();
+    expect(presentFixture(container).querySelector('[data-testid="mock-document-library-panel"]')).toBeTruthy();
     expect(mockDocumentLibraryPanel).toHaveBeenLastCalledWith(
       expect.objectContaining({
         sessionSlug: 'edge',
@@ -200,13 +214,15 @@ describe('AudioSurveyGenerator explorer view and session selector', () => {
       />,
     );
 
-    expect(container.textContent).toContain('Select a session with docs to view the session library here.');
-    expect(container.querySelector('[data-testid="mock-document-library-panel"]')).toBeNull();
+    expect(presentFixture(container).textContent).toContain(
+      'Select a session with docs to view the session library here.',
+    );
+    expect(presentFixture(container).querySelector('[data-testid="mock-document-library-panel"]')).toBeNull();
   });
 
   it('keeps Tool Explorer view controls out of minified mode', () => {
     act(() => {
-      root.render(
+      presentFixture(root).render(
         <AudioSurveyGenerator
           provider={{}}
           network={{ id: 84532 }}
@@ -219,13 +235,13 @@ describe('AudioSurveyGenerator explorer view and session selector', () => {
       );
     });
 
-    expect(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_VIEW_PANEL}"]`)).toBeNull();
-    expect(container.querySelector('[data-testid="mock-document-library-panel"]')).toBeNull();
+    expect(presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_VIEW_PANEL}"]`)).toBeNull();
+    expect(presentFixture(container).querySelector('[data-testid="mock-document-library-panel"]')).toBeNull();
   });
 
   it('keeps the standalone AudioSurveyGenerator session selector behind a gear toggle and can locally override/reset', () => {
     act(() => {
-      root.render(
+      presentFixture(root).render(
         <AudioSurveyGenerator
           provider={{}}
           network={{ id: 84532 }}
@@ -238,46 +254,46 @@ describe('AudioSurveyGenerator explorer view and session selector', () => {
       );
     });
 
-    expect(container.querySelector('[data-testid="ce-database-session-selector"]')).toBeTruthy();
-    expect(container.querySelector('[data-testid="ce-database-session-selector-toggle"]')).toBeTruthy();
-    expect(container.querySelector('[data-testid="ce-database-session-selector-panel"]')).toBeNull();
+    expect(presentFixture(container).querySelector('[data-testid="ce-database-session-selector"]')).toBeTruthy();
+    expect(presentFixture(container).querySelector('[data-testid="ce-database-session-selector-toggle"]')).toBeTruthy();
+    expect(presentFixture(container).querySelector('[data-testid="ce-database-session-selector-panel"]')).toBeNull();
 
     act(() => {
-      container
-        .querySelector('[data-testid="ce-database-session-selector-toggle"]')
-        .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      presentFixture(
+        presentFixture(container).querySelector('[data-testid="ce-database-session-selector-toggle"]'),
+      ).dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
 
-    expect(container.querySelector('[data-testid="ce-database-session-selector-panel"]')).toBeTruthy();
-    expect(container.querySelector('[data-testid="ce-database-session-chip-edge"]')).toHaveAttribute(
+    expect(presentFixture(container).querySelector('[data-testid="ce-database-session-selector-panel"]')).toBeTruthy();
+    expect(presentFixture(container).querySelector('[data-testid="ce-database-session-chip-edge"]')).toHaveAttribute(
       'data-session-selected',
       'true',
     );
 
     act(() => {
-      container
-        .querySelector('[data-testid="ce-database-session-chip-rxc"]')
-        .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      presentFixture(
+        presentFixture(container).querySelector('[data-testid="ce-database-session-chip-rxc"]'),
+      ).dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
 
-    expect(container.querySelector('[data-testid="ce-database-session-chip-rxc"]')).toHaveAttribute(
+    expect(presentFixture(container).querySelector('[data-testid="ce-database-session-chip-rxc"]')).toHaveAttribute(
       'data-session-selected',
       'true',
     );
-    expect(container.textContent).toContain('Using a local AudioSurveyGenerator override.');
+    expect(presentFixture(container).textContent).toContain('Using a local AudioSurveyGenerator override.');
 
     act(() => {
-      const resetButton = Array.from(container.querySelectorAll('button')).find((node) =>
-        node.textContent.includes('Use global default'),
+      const resetButton = Array.from(presentFixture(container).querySelectorAll<HTMLButtonElement>('button')).find(
+        (node) => presentFixture(node.textContent).includes('Use global default'),
       );
-      resetButton.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      presentFixture(resetButton).dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
 
-    expect(container.querySelector('[data-testid="ce-database-session-chip-edge"]')).toHaveAttribute(
+    expect(presentFixture(container).querySelector('[data-testid="ce-database-session-chip-edge"]')).toHaveAttribute(
       'data-session-selected',
       'true',
     );
-    expect(container.textContent).toContain('Using the global primary session by default.');
+    expect(presentFixture(container).textContent).toContain('Using the global primary session by default.');
   });
 
   it('suppresses the internal selector when a parent controls the session override and uses that session in view mode', async () => {
@@ -301,8 +317,8 @@ describe('AudioSurveyGenerator explorer view and session selector', () => {
       />,
     );
 
-    expect(container.querySelector('[data-testid="ce-database-session-selector"]')).toBeNull();
-    expect(container.querySelector('[data-testid="mock-document-library-panel"]')).toBeTruthy();
+    expect(presentFixture(container).querySelector('[data-testid="ce-database-session-selector"]')).toBeNull();
+    expect(presentFixture(container).querySelector('[data-testid="mock-document-library-panel"]')).toBeTruthy();
     expect(mockDocumentLibraryPanel).toHaveBeenLastCalledWith(
       expect.objectContaining({
         sessionSlug: 'rxc',

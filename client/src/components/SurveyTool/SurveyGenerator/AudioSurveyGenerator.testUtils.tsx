@@ -15,15 +15,22 @@ type DocumentLibraryPanelProps = React.ComponentProps<
 const testGlobal: typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean } = globalThis;
 
 const mockCallAI: jest.MockedFunction<AiClient['callAI']> = jest.fn();
-const mockProcessAdditionalSources: jest.MockedFunction<AiClient['processAdditionalSources']> = jest.fn();
+type SourcesResult = Awaited<ReturnType<AiClient['processAdditionalSources']>>;
+type SourcesFixture = Omit<SourcesResult, 'skipped'> & { skipped: Partial<SourcesResult['skipped'][number]>[] };
+const mockProcessAdditionalSources: jest.MockedFunction<
+  (...args: Parameters<AiClient['processAdditionalSources']>) => Promise<SourcesFixture>
+> = jest.fn();
 const mockFetchContentFromURL: jest.MockedFunction<AiClient['fetchContentFromURL']> = jest.fn();
-const mockAnalyzePhotoForQuestionGeneration: jest.MockedFunction<AiClient['analyzePhotoForQuestionGeneration']> =
-  jest.fn();
+const mockAnalyzePhotoForQuestionGeneration: jest.MockedFunction<
+  (
+    ...args: Parameters<AiClient['analyzePhotoForQuestionGeneration']>
+  ) => Promise<string | Partial<Awaited<ReturnType<AiClient['analyzePhotoForQuestionGeneration']>>>>
+> = jest.fn();
 const mockGetAllSessionSlugs: jest.MockedFunction<ChainGateway['getAllSessionSlugs']> = jest.fn();
 const mockGetSessionConfigBySlug: jest.MockedFunction<ChainGateway['getSessionConfigBySlug']> = jest.fn();
-const mockDocumentLibraryPanel = jest.fn();
+const mockDocumentLibraryPanel: jest.MockedFunction<(props: DocumentLibraryPanelProps) => void> = jest.fn();
 const mockCorpusViewer = jest.fn();
-const mockAudioInput = jest.fn();
+const mockAudioInput: jest.MockedFunction<(props: AudioInputProps) => void> = jest.fn();
 const mockUploadDocLibraryFile: jest.MockedFunction<PartialUpload<DocUploads['uploadDocLibraryFile']>> = jest.fn();
 const mockUploadDocLibraryUrlRecord: jest.MockedFunction<PartialUpload<DocUploads['uploadDocLibraryUrlRecord']>> =
   jest.fn();
@@ -204,6 +211,14 @@ export const makeSessionConfig = ({
     chainId: 84532,
     mode: 0,
   },
+}: {
+  slug?: string;
+  sessionName?: string;
+  sessionIdHex?: string;
+  sessionId?: string;
+  corsWorkerUrl?: string;
+  lit?: Record<string, unknown>;
+  docUploadsGate?: { lookupStatus: string; sbtAddresses: string[]; chainId: number; mode: number } | null;
 } = {}) => ({
   slug,
   sessionName,

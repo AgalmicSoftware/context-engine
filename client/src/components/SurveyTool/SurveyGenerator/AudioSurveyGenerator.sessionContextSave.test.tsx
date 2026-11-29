@@ -1,3 +1,5 @@
+import { htmlFixture } from './AudioSurveyGenerator.dom.testUtils';
+import { presentFixture } from '../../../utilities/web3/web3.testUtils';
 import {
   React,
   act,
@@ -58,12 +60,20 @@ describe('AudioSurveyGenerator session context saves', () => {
     );
 
     addAdditionalPhoto(photo);
-    toggleCheckbox(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_LIBRARY_ANALYZE_TOGGLE}"]`));
-    const addButton = container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_ADD_LIBRARY_BUTTON}"]`);
-    expect(addButton.textContent).toContain('Add to Demo Session');
+    toggleCheckbox(
+      htmlFixture(
+        presentFixture(
+          presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_LIBRARY_ANALYZE_TOGGLE}"]`),
+        ),
+      ),
+    );
+    const addButton = presentFixture(container).querySelector(
+      `[data-testid="${E2E_TESTIDS.DATABASE_ADD_LIBRARY_BUTTON}"]`,
+    );
+    expect(presentFixture(addButton).textContent).toContain('Add to Demo Session');
 
     await act(async () => {
-      addButton.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      presentFixture(addButton).dispatchEvent(new MouseEvent('click', { bubbles: true }));
       await Promise.resolve();
     });
 
@@ -79,13 +89,17 @@ describe('AudioSurveyGenerator session context saves', () => {
     expect(mockUploadDocLibraryFile.mock.calls[0][0]).not.toHaveProperty('encryption');
     expect(mockAnalyzePhotoForQuestionGeneration).not.toHaveBeenCalled();
     expect(mockCallAI).not.toHaveBeenCalled();
-    expect(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_PHOTO_SOURCE_CARD}"]`)).toBeNull();
+    expect(
+      presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_PHOTO_SOURCE_CARD}"]`),
+    ).toBeNull();
   });
 
   it('defaults generate-time OP Sepolia session context saves to the session doc gate', async () => {
     delete window.__litHooks;
     const scopedSaveKey = jest.fn(async () => ({ ciphertext: 'ciphertext', dataToEncryptHash: 'hash' }));
-    const onQuestionsGenerated = jest.fn();
+    const onQuestionsGenerated: jest.MockedFunction<
+      NonNullable<NonNullable<React.ComponentProps<typeof AudioSurveyGenerator>>['onQuestionsGenerated']>
+    > = jest.fn();
     mockProcessAdditionalSources.mockResolvedValue({
       text: 'This additional source content is long enough to drive question generation on its own.',
       extractedCharacters: 'This additional source content is long enough to drive question generation on its own.'
@@ -128,19 +142,29 @@ describe('AudioSurveyGenerator session context saves', () => {
     );
 
     await addAdditionalUrl('https://example.com/private-context');
-    toggleCheckbox(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}"]`));
+    toggleCheckbox(
+      htmlFixture(
+        presentFixture(
+          presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}"]`),
+        ),
+      ),
+    );
 
-    const audienceButton = container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_AUDIENCE_BUTTON}"]`);
-    expect(audienceButton.getAttribute('data-ce-doc-save-audience')).toBe('session');
-    expect(audienceButton.getAttribute('aria-label')).toContain('Edge Session');
-    expect(audienceButton.textContent).not.toContain('Edge Session');
+    const audienceButton = presentFixture(container).querySelector(
+      `[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_AUDIENCE_BUTTON}"]`,
+    );
+    expect(presentFixture(audienceButton).getAttribute('data-ce-doc-save-audience')).toBe('session');
+    expect(presentFixture(audienceButton).getAttribute('aria-label')).toContain('Edge Session');
+    expect(presentFixture(audienceButton).textContent).not.toContain('Edge Session');
 
     await act(async () => {
-      container.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      presentFixture(presentFixture(container).querySelector<HTMLFormElement>('form')).dispatchEvent(
+        new Event('submit', { bubbles: true, cancelable: true }),
+      );
     });
 
     expect(mockUploadDocLibraryUrlRecord).toHaveBeenCalledTimes(1);
-    expect(mockUploadDocLibraryUrlRecord.mock.calls[0][0].encryption).toEqual(
+    expect(presentFixture(mockUploadDocLibraryUrlRecord.mock.calls[0][0]).encryption).toEqual(
       expect.objectContaining({
         enabled: true,
         saveKey: scopedSaveKey,
@@ -149,16 +173,20 @@ describe('AudioSurveyGenerator session context saves', () => {
         contextLabel: 'doc-link:edge',
       }),
     );
-    expect(mockUploadDocLibraryUrlRecord.mock.calls[0][0].encryption.accessControlConditions).toEqual(
-      expect.any(Array),
+    expect(
+      presentFixture(presentFixture(mockUploadDocLibraryUrlRecord.mock.calls[0][0]).encryption).accessControlConditions,
+    ).toEqual(expect.any(Array));
+    expect(presentFixture(mockUploadDocLibraryUrlRecord.mock.calls[0][0]).encryption).not.toHaveProperty(
+      'selfRecipient',
     );
-    expect(mockUploadDocLibraryUrlRecord.mock.calls[0][0].encryption).not.toHaveProperty('selfRecipient');
     expect(onQuestionsGenerated).toHaveBeenCalledTimes(1);
   });
 
   it('can skip photo-analysis sidecar uploads when adding images to session context during generation', async () => {
     const photo = new File(['photo-source'], 'briefing.png', { type: 'image/png' });
-    const onQuestionsGenerated = jest.fn();
+    const onQuestionsGenerated: jest.MockedFunction<
+      NonNullable<NonNullable<React.ComponentProps<typeof AudioSurveyGenerator>>['onQuestionsGenerated']>
+    > = jest.fn();
     mockAnalyzePhotoForQuestionGeneration.mockResolvedValue('Briefing image analysis for generated questions.');
     mockCallAI.mockResolvedValue(
       JSON.stringify({
@@ -192,20 +220,36 @@ describe('AudioSurveyGenerator session context saves', () => {
       'This primary source text is long enough to generate questions while a photo source is also saved as context.',
     );
     addAdditionalPhoto(photo);
-    toggleCheckbox(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}"]`));
-    toggleCheckbox(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_LIBRARY_ANALYZE_TOGGLE}"]`));
+    toggleCheckbox(
+      htmlFixture(
+        presentFixture(
+          presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}"]`),
+        ),
+      ),
+    );
+    toggleCheckbox(
+      htmlFixture(
+        presentFixture(
+          presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_LIBRARY_ANALYZE_TOGGLE}"]`),
+        ),
+      ),
+    );
 
     await act(async () => {
-      container.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      presentFixture(presentFixture(container).querySelector<HTMLFormElement>('form')).dispatchEvent(
+        new Event('submit', { bubbles: true, cancelable: true }),
+      );
     });
 
     expect(mockUploadDocLibraryFile).toHaveBeenCalledTimes(1);
-    expect(mockUploadDocLibraryFile.mock.calls[0][0].file).toBe(photo);
+    expect(presentFixture(mockUploadDocLibraryFile.mock.calls[0][0]).file).toBe(photo);
     expect(onQuestionsGenerated).toHaveBeenCalledTimes(1);
   });
 
   it('resolves the active session config by slug before saving extra doc sources', async () => {
-    const onQuestionsGenerated = jest.fn();
+    const onQuestionsGenerated: jest.MockedFunction<
+      NonNullable<NonNullable<React.ComponentProps<typeof AudioSurveyGenerator>>['onQuestionsGenerated']>
+    > = jest.fn();
     mockGetSessionConfigBySlug.mockImplementation((slug) => {
       const normalized = String(slug || '');
       if (normalized === 'edge') {
@@ -248,11 +292,17 @@ describe('AudioSurveyGenerator session context saves', () => {
     );
 
     await addAdditionalUrl('https://example.com/slug-only');
-    toggleCheckbox(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}"]`));
+    toggleCheckbox(
+      htmlFixture(
+        presentFixture(
+          presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}"]`),
+        ),
+      ),
+    );
 
-    const form = container.querySelector('form');
+    const form = presentFixture(container).querySelector<HTMLFormElement>('form');
     await act(async () => {
-      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      presentFixture(form).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
 
     expect(mockUploadDocLibraryUrlRecord).toHaveBeenCalledTimes(1);
@@ -262,7 +312,9 @@ describe('AudioSurveyGenerator session context saves', () => {
   });
 
   it('saves queued file sources through the shared doc-library upload helper', async () => {
-    const onQuestionsGenerated = jest.fn();
+    const onQuestionsGenerated: jest.MockedFunction<
+      NonNullable<NonNullable<React.ComponentProps<typeof AudioSurveyGenerator>>['onQuestionsGenerated']>
+    > = jest.fn();
     const file = new File(['file-source-content'], 'notes.txt', { type: 'text/plain' });
     mockProcessAdditionalSources.mockResolvedValue({
       text: 'This uploaded file contributes enough content for question generation.',
@@ -299,11 +351,17 @@ describe('AudioSurveyGenerator session context saves', () => {
     );
 
     addAdditionalFile(file);
-    toggleCheckbox(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}"]`));
+    toggleCheckbox(
+      htmlFixture(
+        presentFixture(
+          presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}"]`),
+        ),
+      ),
+    );
 
-    const form = container.querySelector('form');
+    const form = presentFixture(container).querySelector<HTMLFormElement>('form');
     await act(async () => {
-      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      presentFixture(form).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
 
     expect(mockUploadDocLibraryFile).toHaveBeenCalledTimes(1);
@@ -317,14 +375,16 @@ describe('AudioSurveyGenerator session context saves', () => {
   });
 
   it('stops queued doc-library uploads after unmount aborts generation', async () => {
-    let resolveFirstUpload;
-    const onQuestionsGenerated = jest.fn();
+    let resolveFirstUpload: ((value: Awaited<ReturnType<typeof mockUploadDocLibraryFile>>) => void) | undefined;
+    const onQuestionsGenerated: jest.MockedFunction<
+      NonNullable<NonNullable<React.ComponentProps<typeof AudioSurveyGenerator>>['onQuestionsGenerated']>
+    > = jest.fn();
     const firstFile = new File(['first-source-content'], 'first-notes.txt', { type: 'text/plain' });
     const secondFile = new File(['second-source-content'], 'second-notes.txt', { type: 'text/plain' });
 
     mockUploadDocLibraryFile.mockImplementationOnce(
       () =>
-        new Promise((resolve) => {
+        new Promise<Awaited<ReturnType<typeof mockUploadDocLibraryFile>>>((resolve) => {
           resolveFirstUpload = resolve;
         }),
     );
@@ -360,19 +420,27 @@ describe('AudioSurveyGenerator session context saves', () => {
     setAudioInputValue('This primary context is long enough to generate questions after source uploads finish.');
     addAdditionalFile(firstFile);
     addAdditionalFile(secondFile);
-    toggleCheckbox(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}"]`));
+    toggleCheckbox(
+      htmlFixture(
+        presentFixture(
+          presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}"]`),
+        ),
+      ),
+    );
 
     await act(async () => {
-      container.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      presentFixture(presentFixture(container).querySelector<HTMLFormElement>('form')).dispatchEvent(
+        new Event('submit', { bubbles: true, cancelable: true }),
+      );
     });
 
     expect(mockUploadDocLibraryFile).toHaveBeenCalledTimes(1);
-    expect(mockUploadDocLibraryFile.mock.calls[0][0].file).toBe(firstFile);
+    expect(presentFixture(mockUploadDocLibraryFile.mock.calls[0][0]).file).toBe(firstFile);
 
     await renderSubject(null);
 
     await act(async () => {
-      resolveFirstUpload({
+      presentFixture(resolveFirstUpload)({
         txId: 'E'.repeat(43),
         url: `https://example.com/${'E'.repeat(43)}`,
         storage: 'lit-arweave',
@@ -420,9 +488,9 @@ describe('AudioSurveyGenerator session context saves', () => {
 
     addAdditionalPhoto();
 
-    const form = container.querySelector('form');
+    const form = presentFixture(container).querySelector<HTMLFormElement>('form');
     await act(async () => {
-      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      presentFixture(form).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
 
     expect(mockUploadDocLibraryFile).not.toHaveBeenCalled();
@@ -430,7 +498,9 @@ describe('AudioSurveyGenerator session context saves', () => {
   });
 
   it('saves queued photo sources as both the original image and a paired analysis sidecar', async () => {
-    const onQuestionsGenerated = jest.fn();
+    const onQuestionsGenerated: jest.MockedFunction<
+      NonNullable<NonNullable<React.ComponentProps<typeof AudioSurveyGenerator>>['onQuestionsGenerated']>
+    > = jest.fn();
     const photo = new File(['photo-source'], 'policy-note.png', { type: 'image/png' });
     mockAnalyzePhotoForQuestionGeneration.mockResolvedValueOnce({
       text: 'This screenshot shows a policy note with enough text to generate several concrete survey questions about implementation timing and risk tradeoffs.',
@@ -482,11 +552,17 @@ describe('AudioSurveyGenerator session context saves', () => {
     );
 
     addAdditionalPhoto(photo);
-    toggleCheckbox(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}"]`));
+    toggleCheckbox(
+      htmlFixture(
+        presentFixture(
+          presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}"]`),
+        ),
+      ),
+    );
 
-    const form = container.querySelector('form');
+    const form = presentFixture(container).querySelector<HTMLFormElement>('form');
     await act(async () => {
-      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      presentFixture(form).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
 
     expect(mockUploadDocLibraryFile).toHaveBeenCalledTimes(2);
@@ -537,7 +613,13 @@ describe('AudioSurveyGenerator session context saves', () => {
     expect(firstCard).toBeTruthy();
     expect(secondCard).toBeTruthy();
 
-    toggleCheckbox(firstCard.querySelector('button[aria-label="Remove photo memo.png"]'));
+    toggleCheckbox(
+      htmlFixture(
+        presentFixture(
+          presentFixture(firstCard).querySelector<HTMLButtonElement>('button[aria-label="Remove photo memo.png"]'),
+        ),
+      ),
+    );
 
     expect(getPhotoCards()).toHaveLength(1);
     expect(getPhotoCardByName('memo.png')).toBeUndefined();

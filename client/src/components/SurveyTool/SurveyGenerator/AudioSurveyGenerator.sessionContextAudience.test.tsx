@@ -1,3 +1,5 @@
+import { htmlFixture } from './AudioSurveyGenerator.dom.testUtils';
+import { presentFixture } from '../../../utilities/web3/web3.testUtils';
 import {
   React,
   act,
@@ -32,19 +34,31 @@ describe('AudioSurveyGenerator session context audience and failures', () => {
     );
 
     await addAdditionalUrl('https://example.com/source');
-    toggleCheckbox(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}"]`));
+    toggleCheckbox(
+      htmlFixture(
+        presentFixture(
+          presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}"]`),
+        ),
+      ),
+    );
 
-    const audienceButton = container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_AUDIENCE_BUTTON}"]`);
-    expect(audienceButton.getAttribute('data-ce-doc-save-audience')).toBe('session');
-    expect(audienceButton.getAttribute('aria-label')).toContain('Edge Session');
-    expect(audienceButton.textContent).not.toContain('Edge Session');
+    const audienceButton = presentFixture(container).querySelector(
+      `[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_AUDIENCE_BUTTON}"]`,
+    );
+    expect(presentFixture(audienceButton).getAttribute('data-ce-doc-save-audience')).toBe('session');
+    expect(presentFixture(audienceButton).getAttribute('aria-label')).toContain('Edge Session');
+    expect(presentFixture(audienceButton).textContent).not.toContain('Edge Session');
 
     act(() => {
-      audienceButton.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      presentFixture(audienceButton).dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
 
-    expect(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_AUDIENCE_SELF}"]`)).toBeTruthy();
-    expect(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_AUDIENCE_SESSION}"]`)).toBeTruthy();
+    expect(
+      presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_AUDIENCE_SELF}"]`),
+    ).toBeTruthy();
+    expect(
+      presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_AUDIENCE_SESSION}"]`),
+    ).toBeTruthy();
   });
 
   it('falls back to only-me audience behind the lock when the session docUploads gate is unavailable', async () => {
@@ -61,21 +75,33 @@ describe('AudioSurveyGenerator session context audience and failures', () => {
     );
 
     await addAdditionalUrl('https://example.com/private');
-    toggleCheckbox(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}"]`));
+    toggleCheckbox(
+      htmlFixture(
+        presentFixture(
+          presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}"]`),
+        ),
+      ),
+    );
 
-    const audienceButton = container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_AUDIENCE_BUTTON}"]`);
-    expect(audienceButton.getAttribute('data-ce-doc-save-audience')).toBe('self');
-    expect(audienceButton.getAttribute('aria-label')).toContain('only me');
-    expect(audienceButton.textContent).not.toContain('only me');
+    const audienceButton = presentFixture(container).querySelector(
+      `[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_AUDIENCE_BUTTON}"]`,
+    );
+    expect(presentFixture(audienceButton).getAttribute('data-ce-doc-save-audience')).toBe('self');
+    expect(presentFixture(audienceButton).getAttribute('aria-label')).toContain('only me');
+    expect(presentFixture(audienceButton).textContent).not.toContain('only me');
 
     act(() => {
-      audienceButton.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      presentFixture(audienceButton).dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
 
-    expect(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_AUDIENCE_SELF}"]`)).toBeTruthy();
-    expect(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_AUDIENCE_SESSION}"]`)).toBeNull();
-    expect(container.textContent).toContain('Edge Session has no shared document audience');
-    expect(container.textContent).toContain('Saves stay private to your wallet');
+    expect(
+      presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_AUDIENCE_SELF}"]`),
+    ).toBeTruthy();
+    expect(
+      presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_AUDIENCE_SESSION}"]`),
+    ).toBeNull();
+    expect(presentFixture(container).textContent).toContain('Edge Session has no shared document audience');
+    expect(presentFixture(container).textContent).toContain('Saves stay private to your wallet');
   });
 
   it('shows the real session name and fixed session audience for Worker-native document storage', async () => {
@@ -104,11 +130,13 @@ describe('AudioSurveyGenerator session context audience and failures', () => {
 
     await addAdditionalUrl('https://example.com/worker-context');
 
-    const audience = container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_AUDIENCE_BUTTON}"]`);
-    expect(audience.getAttribute('data-ce-doc-save-audience')).toBe('session');
-    expect(audience.getAttribute('aria-label')).toContain('Demo Session');
-    expect(audience.textContent).toContain('Demo Session');
-    expect(container.textContent).not.toContain('docUploads gate unavailable');
+    const audience = presentFixture(container).querySelector(
+      `[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_AUDIENCE_BUTTON}"]`,
+    );
+    expect(presentFixture(audience).getAttribute('data-ce-doc-save-audience')).toBe('session');
+    expect(presentFixture(audience).getAttribute('aria-label')).toContain('Demo Session');
+    expect(presentFixture(audience).textContent).toContain('Demo Session');
+    expect(presentFixture(container).textContent).not.toContain('docUploads gate unavailable');
   });
 
   it('recomputes the default saved-doc audience when the session doc gate loads later', async () => {
@@ -128,12 +156,18 @@ describe('AudioSurveyGenerator session context audience and failures', () => {
     );
 
     await addAdditionalUrl('https://example.com/delayed-gate');
-    toggleCheckbox(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}"]`));
+    toggleCheckbox(
+      htmlFixture(
+        presentFixture(
+          presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}"]`),
+        ),
+      ),
+    );
 
     expect(
-      container
-        .querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_AUDIENCE_BUTTON}"]`)
-        .getAttribute('aria-label'),
+      presentFixture(
+        presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_AUDIENCE_BUTTON}"]`),
+      ).getAttribute('aria-label'),
     ).toContain('only me');
 
     await renderSubject(
@@ -157,14 +191,16 @@ describe('AudioSurveyGenerator session context audience and failures', () => {
     );
 
     expect(
-      container
-        .querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_AUDIENCE_BUTTON}"]`)
-        .getAttribute('aria-label'),
+      presentFixture(
+        presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_AUDIENCE_BUTTON}"]`),
+      ).getAttribute('aria-label'),
     ).toContain('Edge Session');
   });
 
   it('saves queued extra sources into the session doc library before generating questions', async () => {
-    const onQuestionsGenerated = jest.fn();
+    const onQuestionsGenerated: jest.MockedFunction<
+      NonNullable<NonNullable<React.ComponentProps<typeof AudioSurveyGenerator>>['onQuestionsGenerated']>
+    > = jest.fn();
     mockProcessAdditionalSources.mockResolvedValue({
       text: 'This additional source content is long enough to drive question generation on its own.',
       extractedCharacters: 'This additional source content is long enough to drive question generation on its own.'
@@ -201,11 +237,17 @@ describe('AudioSurveyGenerator session context audience and failures', () => {
     );
 
     await addAdditionalUrl('https://example.com/to-save');
-    toggleCheckbox(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}"]`));
+    toggleCheckbox(
+      htmlFixture(
+        presentFixture(
+          presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}"]`),
+        ),
+      ),
+    );
 
-    const form = container.querySelector('form');
+    const form = presentFixture(container).querySelector<HTMLFormElement>('form');
     await act(async () => {
-      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      presentFixture(form).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
 
     expect(mockUploadDocLibraryUrlRecord).toHaveBeenCalledTimes(1);
@@ -221,7 +263,9 @@ describe('AudioSurveyGenerator session context audience and failures', () => {
   });
 
   it('saves a typed URL source into session context during generation without requiring the add-url click', async () => {
-    const onQuestionsGenerated = jest.fn();
+    const onQuestionsGenerated: jest.MockedFunction<
+      NonNullable<NonNullable<React.ComponentProps<typeof AudioSurveyGenerator>>['onQuestionsGenerated']>
+    > = jest.fn();
     mockProcessAdditionalSources.mockResolvedValue({
       text: 'This typed URL source content is long enough to drive question generation on its own.',
       extractedCharacters: 'This typed URL source content is long enough to drive question generation on its own.'
@@ -258,11 +302,17 @@ describe('AudioSurveyGenerator session context audience and failures', () => {
     );
 
     setInputValue('input[placeholder="Add URL"]', 'https://example.com/typed-to-save');
-    toggleCheckbox(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}"]`));
+    toggleCheckbox(
+      htmlFixture(
+        presentFixture(
+          presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}"]`),
+        ),
+      ),
+    );
 
-    const form = container.querySelector('form');
+    const form = presentFixture(container).querySelector<HTMLFormElement>('form');
     await act(async () => {
-      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      presentFixture(form).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
 
     expect(mockUploadDocLibraryUrlRecord).toHaveBeenCalledTimes(1);
@@ -276,13 +326,17 @@ describe('AudioSurveyGenerator session context audience and failures', () => {
     expect(onQuestionsGenerated.mock.calls[0][1]).toEqual([expect.stringContaining('/session/0xSessionToken/docs?')]);
     expect(onQuestionsGenerated.mock.calls[0][1][0]).toContain(`__ceDocTx=${'A'.repeat(43)}`);
     expect(onQuestionsGenerated.mock.calls[0][1][0]).not.toBe('https://example.com/typed-to-save');
-    expect(container.querySelector('input[placeholder="Add URL"]').value).toBe('');
+    expect(
+      presentFixture(presentFixture(container).querySelector<HTMLInputElement>('input[placeholder="Add URL"]')).value,
+    ).toBe('');
   });
 
   it('uses scoped Lit hooks for OP Sepolia session-context saves when Chipotle credentials stay server-side', async () => {
     delete window.__litHooks;
     const scopedSaveKey = jest.fn(async () => ({ ciphertext: 'ciphertext', dataToEncryptHash: 'hash' }));
-    const onQuestionsGenerated = jest.fn();
+    const onQuestionsGenerated: jest.MockedFunction<
+      NonNullable<NonNullable<React.ComponentProps<typeof AudioSurveyGenerator>>['onQuestionsGenerated']>
+    > = jest.fn();
     mockProcessAdditionalSources.mockResolvedValue({
       text: 'This additional source content is long enough to drive question generation on its own.',
       extractedCharacters: 'This additional source content is long enough to drive question generation on its own.'
@@ -327,17 +381,23 @@ describe('AudioSurveyGenerator session context audience and failures', () => {
     );
 
     await addAdditionalUrl('https://example.com/to-save-with-worker-runtime');
-    toggleCheckbox(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}"]`));
+    toggleCheckbox(
+      htmlFixture(
+        presentFixture(
+          presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}"]`),
+        ),
+      ),
+    );
 
     expect(
-      container
-        .querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_AUDIENCE_BUTTON}"]`)
-        .getAttribute('aria-label'),
+      presentFixture(
+        presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_AUDIENCE_BUTTON}"]`),
+      ).getAttribute('aria-label'),
     ).toContain('Edge Session');
 
-    const form = container.querySelector('form');
+    const form = presentFixture(container).querySelector<HTMLFormElement>('form');
     await act(async () => {
-      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      presentFixture(form).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
 
     expect(mockUploadDocLibraryUrlRecord).toHaveBeenCalledWith(
@@ -353,7 +413,9 @@ describe('AudioSurveyGenerator session context audience and failures', () => {
   });
 
   it('keeps raw extra-source URLs when doc-library saving is not enabled', async () => {
-    const onQuestionsGenerated = jest.fn();
+    const onQuestionsGenerated: jest.MockedFunction<
+      NonNullable<NonNullable<React.ComponentProps<typeof AudioSurveyGenerator>>['onQuestionsGenerated']>
+    > = jest.fn();
     mockProcessAdditionalSources.mockResolvedValue({
       text: 'This additional source content is long enough to drive question generation on its own.',
       extractedCharacters: 'This additional source content is long enough to drive question generation on its own.'
@@ -388,9 +450,9 @@ describe('AudioSurveyGenerator session context audience and failures', () => {
 
     await addAdditionalUrl('https://example.com/raw-source');
 
-    const form = container.querySelector('form');
+    const form = presentFixture(container).querySelector<HTMLFormElement>('form');
     await act(async () => {
-      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      presentFixture(form).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
 
     expect(mockUploadDocLibraryUrlRecord).not.toHaveBeenCalled();
@@ -416,23 +478,33 @@ describe('AudioSurveyGenerator session context audience and failures', () => {
     );
 
     setInputValue('input[placeholder="Add URL"]', 'https://example.com/auth-required');
-    toggleCheckbox(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}"]`));
+    toggleCheckbox(
+      htmlFixture(
+        presentFixture(
+          presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}"]`),
+        ),
+      ),
+    );
 
     await act(async () => {
-      container.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      presentFixture(presentFixture(container).querySelector<HTMLFormElement>('form')).dispatchEvent(
+        new Event('submit', { bubbles: true, cancelable: true }),
+      );
     });
 
     expect(toggleLoginModal).toHaveBeenCalledWith(true);
     expect(mockUploadDocLibraryUrlRecord).not.toHaveBeenCalled();
     expect(mockProcessAdditionalSources).not.toHaveBeenCalled();
     expect(mockCallAI).not.toHaveBeenCalled();
-    expect(container.textContent).not.toContain('Connect a wallet to save sources to the session doc library');
-    expect(container.textContent).not.toContain('Generation failed');
+    expect(presentFixture(container).textContent).not.toContain(
+      'Connect a wallet to save sources to the session doc library',
+    );
+    expect(presentFixture(container).textContent).not.toContain('Generation failed');
   });
 
   it('lazy-loads the authoring panel after standalone generation instead of importing it back', async () => {
-    const fs = jest.requireActual('fs');
-    const path = jest.requireActual('path');
+    const fs = jest.requireActual<typeof import('fs')>('fs');
+    const path = jest.requireActual<typeof import('path')>('path');
     const source = fs.readFileSync(path.join(__dirname, 'SurveyGenerator.tsx'), 'utf8');
     // CreateQuestionsAndSurveys embeds the generator, so a static import here is a cycle.
     expect(source).not.toMatch(/^import .* from '\.\.\/CreateQuestionsAndSurveys';$/m);
@@ -461,15 +533,15 @@ describe('AudioSurveyGenerator session context audience and failures', () => {
       />,
     );
     await addAdditionalUrl('https://example.com/lazy');
-    const form = container.querySelector('form');
+    const form = presentFixture(container).querySelector<HTMLFormElement>('form');
     await act(async () => {
-      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      presentFixture(form).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
-    expect(container.querySelector('[data-testid="create-questions-and-surveys"]')).not.toBeNull();
+    expect(presentFixture(container).querySelector('[data-testid="create-questions-and-surveys"]')).not.toBeNull();
   });
 
   it('blocks question generation when saving queued doc sources fails', async () => {
@@ -500,15 +572,21 @@ describe('AudioSurveyGenerator session context audience and failures', () => {
     );
 
     await addAdditionalUrl('https://example.com/fails');
-    toggleCheckbox(container.querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}"]`));
+    toggleCheckbox(
+      htmlFixture(
+        presentFixture(
+          presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}"]`),
+        ),
+      ),
+    );
 
-    const form = container.querySelector('form');
+    const form = presentFixture(container).querySelector<HTMLFormElement>('form');
     await act(async () => {
-      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      presentFixture(form).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
 
     expect(mockCallAI).not.toHaveBeenCalled();
-    expect(container.textContent).toContain('Save failed.');
-    expect(container.querySelector('[data-testid="create-questions-and-surveys"]')).toBeNull();
+    expect(presentFixture(container).textContent).toContain('Save failed.');
+    expect(presentFixture(container).querySelector('[data-testid="create-questions-and-surveys"]')).toBeNull();
   });
 });
