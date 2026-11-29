@@ -776,6 +776,7 @@ $card-shadow: var(--ce-card-shadow);
   border: 1px solid color-mix(in srgb, var(--ce-text-inverse) 8%, transparent);
   font-size: 0.82rem;
   line-height: 1.5;
+  word-break: break-word;
 }
 
 .statusNote {
