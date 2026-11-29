@@ -1,4 +1,10 @@
-import { activateLanguage, chooseLanguage, LANGUAGE_STORAGE_KEY, resolveLanguage } from './language';
+import {
+  activateLanguage,
+  CATALOGUE_TIMEOUT_MS,
+  chooseLanguage,
+  LANGUAGE_STORAGE_KEY,
+  resolveLanguage,
+} from './language';
 import { activateCatalogue, getActiveLanguage, tr } from './translate';
 
 const originalFetch = global.fetch;
@@ -55,6 +61,31 @@ describe('language choice', () => {
     await activateLanguage('es');
     expect(tr('Save changes')).toBe('Save changes');
     expect(getActiveLanguage()).toBe('en');
+    expect(document.documentElement.lang).toBe('en');
+    logged.mockRestore();
+  });
+
+  it('gives up on a stalled catalogue request and opens in English', async () => {
+    jest.useFakeTimers();
+    Object.assign(global, {
+      fetch: jest.fn(
+        (_url: string, init: { signal: AbortSignal }) =>
+          new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted')))),
+      ),
+    });
+    const logged = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const activation = activateLanguage('es');
+    jest.advanceTimersByTime(CATALOGUE_TIMEOUT_MS);
+    await activation;
+    expect(getActiveLanguage()).toBe('en');
+    logged.mockRestore();
+    jest.useRealTimers();
+  });
+
+  it('treats a catalogue that is not an object as a failure', async () => {
+    answerFetch({ ok: true, json: async () => null });
+    const logged = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    await activateLanguage('es');
     expect(document.documentElement.lang).toBe('en');
     logged.mockRestore();
   });

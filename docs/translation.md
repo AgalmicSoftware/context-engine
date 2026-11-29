@@ -24,12 +24,18 @@ Rules:
 
 Each language is one file, `client/src/locales/<code>.json`, mapping every
 English sentence to its translation. A plural entry's key is
-`"<one form> | <other form>"` and its value holds the language's own forms:
+`"<one form> | <other form>"` and its value holds exactly the forms that
+language's plural rules use (Spanish: `one`, `many`, `other`; Polish: `one`,
+`few`, `many`, `other`; Japanese: `other`):
 
 ```json
 {
   "Save changes": "Guardar cambios",
-  "{count} answer | {count} answers": { "one": "{count} respuesta", "other": "{count} respuestas" }
+  "{count} answer | {count} answers": {
+    "one": "{count} respuesta",
+    "many": "{count} de respuestas",
+    "other": "{count} respuestas"
+  }
 }
 ```
 
@@ -53,7 +59,11 @@ entries and translate them.
   with `node scripts/check-client-i18n.mjs --update`. CI's baseline
   monotonicity gate rejects a raised count.
 - a language file is missing a sentence, holds one the source no longer has,
-  leaves one blank, or changes its `{placeholders}` or `<tags>`.
+  leaves one blank, changes its `{placeholders}` or `<tags>`, or gives a plural
+  entry other forms than the language's own.
+
+`--sync-catalogues` adds every missing sentence, and every missing plural form,
+as a blank for a translator to fill.
 
 `node scripts/check-client-i18n.mjs --list <directory>` prints what is left.
 The detector is a heuristic over markup text, text attributes and sentence-like

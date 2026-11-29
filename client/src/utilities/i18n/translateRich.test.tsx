@@ -16,6 +16,12 @@ describe('trRich', () => {
     expect(container.innerHTML).toBe('<p>Ask <strong>Ana</strong> or <a href="/docs">read the guide</a> first.</p>');
   });
 
+  it('draws nothing for a placeholder whose node is undefined', () => {
+    const count: number | undefined = undefined;
+    const { container } = render(<p>{trRich('Questions: {count}', { count })}</p>);
+    expect(container.innerHTML).toBe('<p>Questions: </p>');
+  });
+
   it('lets a translation reorder the markup', () => {
     activateCatalogue('es', {
       'Ask {name} or <link>read the guide</link> first.': 'Primero <link>lee la guía</link> o pregunta a {name}.',

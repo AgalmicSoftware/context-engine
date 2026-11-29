@@ -569,7 +569,7 @@
   "The Collective Intelligence Project studies and builds ways for people to make decisions together about transformative technology. Its work brings public input and democratic participation into the development and governance of AI.": "The Collective Intelligence Project estudia y crea formas para que las personas tomen decisiones juntas sobre la tecnología transformadora. Su trabajo lleva la opinión pública y la participación democrática al desarrollo y la gobernanza de la IA.",
   "The Session Agent": "El Session Agent",
   "The URL contains only the opaque bundle ID. Share the decryption key separately; it stays in memory and is never added to the URL or browser storage.": "La URL solo contiene el ID opaco del paquete. Comparte la clave de descifrado por separado; permanece en memoria y nunca se añade a la URL ni al almacenamiento del navegador.",
-  "The `/sponsor` flow creates grant-backed bundles that can prefill eligible setup resources for a new session.": "El flujo `/sponsor` crea paquetes respaldados por subvenciones que pueden rellenar de antemano los recursos de configuración admitidos para una sesión nueva.",
+  "The `/sponsor` flow creates grant-backed bundles that can prefill eligible setup resources for a new session.": "El flujo `/sponsor` crea paquetes respaldados por concesiones que pueden rellenar de antemano los recursos de configuración admitidos para una sesión nueva.",
   "The `docUploads` gate can supply the default encrypted audience; private “only me” saves use the connected wallet.": "La regla de acceso `docUploads` puede definir el público cifrado predeterminado; los guardados privados “solo yo” usan la billetera conectada.",
   "The admin lists who may ask: everyone signed in, members of chosen groups, or SBT holders. The first entry that matches you sets how you are answered.": "El administrador indica quién puede preguntar: todos los que han iniciado sesión, los miembros de los grupos elegidos o los titulares de SBT. La primera entrada que coincide contigo determina cómo se te responde.",
   "The card could not be drawn in this browser.": "No se pudo dibujar la tarjeta en este navegador.",
@@ -748,6 +748,7 @@
   "{name} logo": "Logotipo de {name}",
   "{name} overview": "Presentación de {name}",
   "{people} people, {count} shared question | {people} people, {count} shared questions": {
+    "many": "{people} personas, {count} de preguntas en común",
     "one": "{people} personas, {count} pregunta en común",
     "other": "{people} personas, {count} preguntas en común"
   },

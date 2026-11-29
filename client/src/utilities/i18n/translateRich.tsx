@@ -27,7 +27,7 @@ export function trRich<Message extends string>(message: Message, parts: RichPart
     const index = match.index ?? 0;
     if (index > last) nodes.push(text.slice(last, index));
     const part = lookup[tag || placeholder];
-    const node = typeof part === 'function' ? part(children ?? '') : part === undefined ? whole : part;
+    const node = typeof part === 'function' ? part(children ?? '') : part;
     nodes.push(<Fragment key={index}>{node}</Fragment>);
     last = index + whole.length;
   }

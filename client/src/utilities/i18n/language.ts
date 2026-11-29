@@ -6,6 +6,7 @@ import { activateCatalogue, SOURCE_LANGUAGE, type Catalogue } from './translate'
 
 export const LANGUAGE_STORAGE_KEY = 'ce:language';
 export const LANGUAGE_URL_TAG = 'lang';
+export const CATALOGUE_TIMEOUT_MS = 8000;
 
 // One file per language, fetched only when that language is chosen: it is data beside the app, not part of its
 // code. English is the text in the source.
@@ -41,14 +42,23 @@ export async function activateLanguage(language: string): Promise<void> {
     activateCatalogue(SOURCE_LANGUAGE, null);
     return;
   }
+  // A request that stalls must not keep the app from starting: it is given up and the app opens in English.
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), CATALOGUE_TIMEOUT_MS);
   try {
-    const response = await fetch(url);
+    const response = await fetch(url, { signal: abort.signal });
+    // i18n-ignore: logged for developers, never shown
     if (!response.ok) throw new Error(`Language catalogue request failed with ${response.status}`);
-    activateCatalogue(language, (await response.json()) as Catalogue);
+    const catalogue: unknown = await response.json();
+    // i18n-ignore: logged for developers, never shown
+    if (!catalogue || typeof catalogue !== 'object') throw new Error('Language catalogue is not an object');
+    activateCatalogue(language, catalogue as Catalogue);
     document.documentElement.lang = language;
   } catch (error) {
     console.error('[boot] Language catalogue failed to load', error);
     activateCatalogue(SOURCE_LANGUAGE, null);
+  } finally {
+    clearTimeout(timer);
   }
 }
 

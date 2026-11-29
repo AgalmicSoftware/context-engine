@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "total": 8185,
+  "total": 8184,
   "directories": {
     "(root)": 12,
     "app": 2,
@@ -44,7 +44,6 @@
     "utilities/crypto": 78,
     "utilities/demo": 16,
     "utilities/docLibrary": 21,
-    "utilities/i18n": 1,
     "utilities/query": 4,
     "utilities/sbt": 6,
     "utilities/session": 207,

@@ -5,6 +5,7 @@ import {
   checkCatalogue,
   compareWithBaseline,
   directoryOf,
+  pluralFormsOf,
   pluralKey,
   scanSource,
   syncCatalogue,
@@ -67,6 +68,7 @@ test('ignore marks need a reason and cover a line or a file', () => {
   assert.equal(lineMarked.hardCoded.length, 1);
   assert.equal(lineMarked.hardCoded[0].line, 4);
 
+  assert.equal(scan(`const a = 'Mark it with // i18n-ignore-file: demo data';`).fileIgnore, null);
   const fileMarked = scan(`// i18n-ignore-file: demo data\nconst a = 'Shown to a person';`);
   assert.equal(fileMarked.fileIgnore, 'demo data');
   assert.deepEqual(fileMarked.hardCoded, []);
@@ -100,7 +102,7 @@ test('a language file must hold exactly the source sentences, translated, with t
     Save: 'Guardar',
     'Hello {name}': 'Hola {name}',
     'Read the <link>guide</link>': 'Lee la <link>guía</link>',
-    [plural]: { one: 'una respuesta', other: '{count} respuestas' },
+    [plural]: { one: 'una respuesta', many: '{count} de respuestas', other: '{count} respuestas' },
   };
   assert.deepEqual(checkCatalogue('es', complete, messages), []);
 
@@ -118,16 +120,32 @@ test('a language file must hold exactly the source sentences, translated, with t
     'es: placeholders differ in "Hello {name}"',
     'es: missing "Read the <link>guide</link>"',
     'es: not translated "Save"',
+    `es: "${plural}" needs exactly the plural forms many, one, other`,
     `es: plural form "other" is wrong in "${plural}"`,
     'es: "Stale" is not in the source',
   ]);
+  // A misnamed form ("ones"), or a form the language has left out, would fall back to "other": "1 respuestas".
+  const misnamed = { [plural]: { ones: 'una', many: '{count} de respuestas', other: '{count} respuestas' } };
+  assert.deepEqual(checkCatalogue('es', misnamed, new Set([plural])), [
+    `es: "${plural}" needs exactly the plural forms many, one, other`,
+  ]);
+  // Each language has its own forms: Polish has four, Japanese one.
+  assert.deepEqual(pluralFormsOf('pl'), ['few', 'many', 'one', 'other']);
+  assert.deepEqual(checkCatalogue('ja', { [plural]: { other: '{count} 件の回答' } }, new Set([plural])), []);
 });
 
 test('syncing a language file adds blanks, keeps translations and drops stale entries', () => {
   const plural = pluralKey('{count} file', '{count} files');
-  assert.deepEqual(syncCatalogue({ Save: 'Guardar', Stale: 'Viejo' }, new Set(['Save', 'Open', plural])), {
+  const folders = pluralKey('{count} folder', '{count} folders');
+  const synced = syncCatalogue(
+    { Save: 'Guardar', Stale: 'Viejo', [folders]: { one: 'una carpeta', other: '{count} carpetas' } },
+    new Set(['Save', 'Open', plural, folders]),
+    'es',
+  );
+  assert.deepEqual(synced, {
     Open: '',
     Save: 'Guardar',
-    [plural]: { other: '' },
+    [folders]: { many: '', one: 'una carpeta', other: '{count} carpetas' },
+    [plural]: { many: '', one: '', other: '' },
   });
 });

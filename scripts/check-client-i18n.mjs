@@ -32,7 +32,7 @@ const TEXT_ATTRIBUTES = new Set(['aria-label', 'aria-description', 'aria-roledes
 const TEXT_PROPERTY_PATTERN =
   /(^|[a-z])(label|title|text|placeholder|alt|help|heading|description|message|tooltip|reason|eyebrow|caption|hint|summary)$/i;
 const NON_TEXT_ATTRIBUTE_PATTERN = /^(data-|className$|id$|key$|href$|src$|to$|type$|role$|style$|name$|htmlFor$|value$)/;
-const FILE_IGNORE_PATTERN = /\/\/\s*i18n-ignore-file:\s*(\S.*)$/m;
+const FILE_IGNORE_PATTERN = /^\s*\/\/\s*i18n-ignore-file:\s*(\S.*)$/m;
 const LINE_IGNORE_PATTERN = /(?:\/\/|\/\*)\s*i18n-ignore:\s*(\S.*?)\s*(?:\*\/.*)?$/;
 // Calls whose string arguments are never shown to a person: logs, and tests against text that arrives from elsewhere.
 const NON_UI_CALL_PATTERN =
@@ -41,7 +41,7 @@ const NON_UI_CALL_PATTERN =
 let typescript;
 function loadTypeScript(rootDir) {
   const require = createRequire(import.meta.url);
-  typescript ||= require(path.join(rootDir, 'client/node_modules/typescript/lib/typescript.js'));
+  typescript ||= require(path.resolve(rootDir, 'client/node_modules/typescript/lib/typescript.js'));
   return typescript;
 }
 
@@ -262,6 +262,9 @@ export function compareWithBaseline(directories, baseline) {
   return { failures, improved };
 }
 
+// The plural forms a language's rules choose among ("one", "few", "many", "other", ...), sorted.
+export const pluralFormsOf = (language) => [...new Intl.PluralRules(language).resolvedOptions().pluralCategories].sort();
+
 const markersOf = (text) => [...text.matchAll(/\{\w+\}|<\/?\w+>/g)].map((match) => match[0]).sort();
 const sameMarkers = (source, translation) => markersOf(source).join(' ') === markersOf(translation).join(' ');
 
@@ -279,6 +282,11 @@ export function checkCatalogue(language, catalogue, messages) {
       failures.push(`${language}: "${message}" needs ${isPlural ? 'plural forms with an "other" form' : 'a string'}`);
     } else {
       const other = message.split(' | ')[1];
+      // Exactly the language's own plural forms: a missing or misnamed one would silently fall back to "other".
+      const forms = pluralFormsOf(language);
+      if (Object.keys(translation).sort().join(',') !== forms.join(',')) {
+        failures.push(`${language}: "${message}" needs exactly the plural forms ${forms.join(', ')}`);
+      }
       for (const [category, form] of Object.entries(translation)) {
         // A form may drop the count ("one file"), never add or rename a placeholder.
         const extra = markersOf(String(form)).filter((marker) => !markersOf(other).includes(marker));
@@ -306,12 +314,20 @@ export function readCatalogues(rootDir = DEFAULT_ROOT_DIR) {
   );
 }
 
-// Adds each missing sentence as an empty entry and drops entries the source no longer has, keeping source order
-// stable (sorted), so a translator fills in the blanks.
-export function syncCatalogue(catalogue, messages) {
+// Adds each missing sentence, and each missing plural form, as a blank and drops entries the source no longer
+// has, keeping source order stable (sorted), so a translator fills in the blanks.
+export function syncCatalogue(catalogue, messages, language) {
   const next = {};
   for (const message of [...messages].sort()) {
-    next[message] = catalogue[message] ?? (message.includes(' | ') ? { other: '' } : '');
+    const existing = catalogue[message];
+    if (!message.includes(' | ')) {
+      next[message] = existing ?? '';
+    } else if (existing === undefined || (existing && typeof existing === 'object')) {
+      const blanks = Object.fromEntries(pluralFormsOf(language).map((form) => [form, '']));
+      next[message] = { ...blanks, ...existing };
+    } else {
+      next[message] = existing;
+    }
   }
   return next;
 }
@@ -375,7 +391,7 @@ export function main(argv = process.argv.slice(2), rootDir = DEFAULT_ROOT_DIR) {
   if (option === '--sync-catalogues') {
     for (const [language, catalogue] of Object.entries(readCatalogues(rootDir))) {
       const file = path.join(rootDir, LOCALES_ROOT, `${language}.json`);
-      fs.writeFileSync(file, `${JSON.stringify(syncCatalogue(catalogue, scan.messages), null, 2)}\n`);
+      fs.writeFileSync(file, `${JSON.stringify(syncCatalogue(catalogue, scan.messages, language), null, 2)}\n`);
     }
     return 0;
   }
