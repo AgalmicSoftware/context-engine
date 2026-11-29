@@ -403,11 +403,19 @@ h1 {
   width: 100%;
 
   // With the language switcher in it, the row wraps on a narrow screen rather than squeezing the session pill:
-  // the pill keeps its line, and the switcher stays beside the gear.
-  &:has(> .languageSelect) {
+  // the pill keeps its line, and the switcher and the gear, one item, move together.
+  &:has(> .preLoginLanguageAndGear) {
     flex-wrap: wrap;
     justify-content: flex-end;
   }
+}
+
+.preLoginLanguageAndGear {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
 
 .preLoginSessionSummary {

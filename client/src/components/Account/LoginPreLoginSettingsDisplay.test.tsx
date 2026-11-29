@@ -53,6 +53,9 @@ describe('LoginPreLoginSettingsDisplay', () => {
     renderDisplay();
     const select = screen.getByRole('combobox', { name: 'Language' });
     const gear = screen.getByRole('button', { name: 'Toggle pre-login settings' });
-    expect(select.closest('label')?.nextElementSibling).toBe(gear);
+    // The switcher and the gear are one item of the row, so a wrapping row keeps them together.
+    const pair = gear.parentElement;
+    expect(Array.from(pair?.children ?? [])).toEqual([select.closest('label'), gear]);
+    expect(Array.from(pair?.parentElement?.children ?? [])).toEqual([screen.getByText('General').parentElement, pair]);
   });
 });
