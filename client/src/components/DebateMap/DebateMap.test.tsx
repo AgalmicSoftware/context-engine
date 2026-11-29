@@ -38,7 +38,7 @@ jest.setTimeout(30000);
 const mockNavigate = jest.fn();
 
 jest.mock('react-router-dom', () => {
-  const actual = jest.requireActual('react-router-dom');
+  const actual = jest.requireActual<typeof import('react-router-dom')>('react-router-dom');
   return {
     ...actual,
     useNavigate: () => mockNavigate,
@@ -750,7 +750,7 @@ describe('DebateMap', () => {
       { title: 'Expanded case', summary: 'Expanded summary.' },
       { name: 'Liability Frameworks' },
     );
-    const buildBrief = jest.fn(() => brief);
+    const buildBrief = jest.fn((_case?: unknown, _node?: unknown) => brief);
     const historicalCases = [
       { id: 'collapsed-case', title: 'Collapsed case', summary: 'Collapsed summary.' },
       { id: 'expanded-case', title: 'Expanded case', summary: 'Expanded summary.' },

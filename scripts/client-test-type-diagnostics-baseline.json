@@ -15,14 +15,6 @@
       "count": 1
     },
     {
-      "signature": "src/components/DebateMap/DebateMap.test.tsx|TS2554|Expected 0 arguments, but got 2.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/DebateMap/DebateMap.test.tsx|TS2698|Spread types may only be created from object types.",
-      "count": 1
-    },
-    {
       "signature": "src/components/DemoViews/CorpusViewer.test.tsx|TS2532|Object is possibly 'undefined'.",
       "count": 2
     },
