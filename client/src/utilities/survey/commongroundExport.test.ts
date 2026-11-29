@@ -29,6 +29,7 @@ describe('CommonGround deliberation snapshot export', () => {
     });
 
     expect(snapshot).not.toBeNull();
+    if (!snapshot) throw new Error('Expected a CommonGround snapshot');
     expect(snapshot).toEqual(
       expect.objectContaining({
         session_id: 'ce-demo',
@@ -108,6 +109,7 @@ describe('CommonGround deliberation snapshot export', () => {
     });
 
     expect(snapshot).not.toBeNull();
+    if (!snapshot) throw new Error('Expected a CommonGround snapshot');
     expect(snapshot.statements).toEqual([
       { index: 0, text: 'The ethereum.org documentation is safe to export' },
       { index: 1, text: 'Safe statement text' },

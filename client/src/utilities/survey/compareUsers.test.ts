@@ -473,6 +473,7 @@ describe('compare user pure helpers', () => {
       return;
     }
 
+    if (!stance) throw new Error('Expected a rating stance');
     expect(stance.sign).toBe(expectedValue > 0 ? 1 : -1);
     expect(stance.weight).toBeCloseTo(Math.abs(expectedValue));
   });
@@ -492,6 +493,7 @@ describe('compare user pure helpers', () => {
       expect(stance).toBeUndefined();
       return;
     }
+    if (!stance) throw new Error('Expected a rating stance');
     expect(stance.sign).toBe(sign);
     expect(stance.weight).toBeCloseTo(weight);
   });
@@ -603,7 +605,7 @@ it('retains quadratic option labels and budgets when preparing comparison analys
 
 it('leaves cleared allocations out of the comparison and the surveys list', () => {
   const question = { id: 'q1', type: 'quadratic', prompt: 'Priorities', options: ['Parks', 'Transit'] };
-  const cleared = (questionID, value) => ({ questionID, type: 'quadratic', answer: { value } });
+  const cleared = (questionID: string, value: number[]) => ({ questionID, type: 'quadratic', answer: { value } });
   const users = buildUsersFromCaches(
     [ADDRESS_A, ADDRESS_B],
     [],
@@ -643,7 +645,7 @@ it('lists a survey only for an answer the comparison would show', () => {
     options: ['Parks', 'Transit'],
     voiceCredits: 4,
   };
-  const answer = (value) => ({ questionID: 'q1', type: 'quadratic', answer: { value } });
+  const answer = (value: number[]) => ({ questionID: 'q1', type: 'quadratic', answer: { value } });
   const users = buildUsersFromCaches(
     [ADDRESS_A, ADDRESS_B],
     [],
@@ -675,6 +677,7 @@ test('preserves generated axis endpoints without inventing missing labels', () =
     ],
     points: [],
   });
+  if (!result) throw new Error('Expected compass coordinates');
   expect(result.axes[0]).toEqual(
     expect.objectContaining({ negativeLabel: 'Assist people', positiveLabel: 'Delegate decisions' }),
   );
