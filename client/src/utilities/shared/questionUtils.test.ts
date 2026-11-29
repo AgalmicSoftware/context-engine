@@ -25,14 +25,15 @@ describe('questionUtils', () => {
   });
 
   it('does not rely on a global Buffer runtime', () => {
-    const originalBuffer = global.Buffer;
+    const bufferRuntime: { Buffer: typeof global.Buffer | undefined } = global;
+    const originalBuffer = bufferRuntime.Buffer;
 
     try {
-      global.Buffer = undefined;
+      bufferRuntime.Buffer = undefined;
       expect(hexToBase64url('0x1234abcd')).toBe('EjSrzQ');
       expect(base64urlToHex('EjSrzQ')).toBe('0x1234abcd');
     } finally {
-      global.Buffer = originalBuffer;
+      bufferRuntime.Buffer = originalBuffer;
     }
   });
 });
