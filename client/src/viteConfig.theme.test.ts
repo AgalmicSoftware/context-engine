@@ -1,5 +1,6 @@
-const fs = require('fs');
-const path = require('path');
+import type * as Fs from 'fs';
+const fs: typeof Fs = require('fs');
+const path: typeof import('path') = require('path');
 
 describe('Vite theme bootstrap contract', () => {
   const clientRoot = path.join(__dirname, '..');

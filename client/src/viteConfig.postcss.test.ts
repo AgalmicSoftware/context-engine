@@ -1,9 +1,10 @@
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
-const { execFileSync } = require('node:child_process');
-let renderPostSocialPreviewHtml;
-let writePostSocialPreviewHtml;
+import type * as Fs from 'fs';
+const fs: typeof Fs = require('fs');
+const os: typeof import('os') = require('os');
+const path: typeof import('path') = require('path');
+const { execFileSync }: typeof import('node:child_process') = require('node:child_process');
+let renderPostSocialPreviewHtml: (typeof import('../scripts/post-social-preview.mjs'))['renderPostSocialPreviewHtml'];
+let writePostSocialPreviewHtml: (typeof import('../scripts/post-social-preview.mjs'))['writePostSocialPreviewHtml'];
 
 describe('vite PostCSS compatibility', () => {
   const clientRoot = path.join(__dirname, '..');

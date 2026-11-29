@@ -1,3 +1,4 @@
+import { presentFixture } from './utilities/web3/web3.testUtils';
 import {
   STALE_CHUNK_RELOAD_WINDOW_MS,
   clearBootReloadMarker,
@@ -11,15 +12,15 @@ import {
 } from './bootRecovery.js';
 
 const createMemoryStorage = () => {
-  const values = new Map();
+  const values = new Map<string, string>();
   return {
-    getItem: jest.fn((key) => (values.has(key) ? values.get(key) : null)),
-    setItem: jest.fn((key, value) => values.set(key, String(value))),
-    removeItem: jest.fn((key) => values.delete(key)),
+    getItem: jest.fn((key: string) => (values.has(key) ? presentFixture(values.get(key)) : null)),
+    setItem: jest.fn((key: string, value: string) => values.set(key, String(value))),
+    removeItem: jest.fn((key: string) => values.delete(key)),
   };
 };
 
-const screenButton = (label) =>
+const screenButton = (label: string) =>
   Array.from(document.querySelectorAll('button')).find((button) => button.textContent === label);
 
 describe('bootRecovery', () => {
@@ -108,7 +109,7 @@ describe('bootRecovery', () => {
     expect(document.querySelectorAll('button')).toHaveLength(1);
     expect(document.querySelector('button')).toHaveTextContent('Reload');
 
-    document.querySelector('button').click();
+    presentFixture(document.querySelector('button')).click();
     await Promise.resolve();
 
     expect(clearCaches).not.toHaveBeenCalled();
@@ -126,7 +127,7 @@ describe('bootRecovery', () => {
     });
 
     const refreshButton = screenButton('Reload');
-    refreshButton.click();
+    presentFixture(refreshButton).click();
     await Promise.resolve();
 
     expect(clearCaches).toHaveBeenCalledTimes(1);
@@ -212,7 +213,7 @@ describe('bootRecovery', () => {
     await Promise.resolve();
     expect(reload).not.toHaveBeenCalled();
 
-    screenButton('Reload').click();
+    presentFixture(screenButton('Reload')).click();
     await Promise.resolve();
     expect(reload).toHaveBeenCalledTimes(1);
   });
@@ -252,7 +253,7 @@ describe('bootRecovery', () => {
 
     expect(assign).toHaveBeenCalledWith('http://localhost:3000/session/demo-1?existing=1&ceBootReload=123456');
 
-    Date.now.mockRestore();
+    jest.mocked(Date.now).mockRestore();
   });
 
   it('clears Cache API entries while preserving drafts, settings, and recovery sentinels', async () => {
@@ -260,11 +261,13 @@ describe('bootRecovery', () => {
       localStorage: { clear: jest.fn() },
       sessionStorage: { clear: jest.fn() },
       caches: {
-        keys: jest.fn(function () {
+        keys: jest.fn(function (this: NonNullable<Parameters<typeof clearBootCaches>[0]>['caches']) {
           expect(this).toBe(fakeWindow.caches);
           return Promise.resolve(['app-v1', 'app-v2']);
         }),
-        delete: jest.fn(function () {
+        delete: jest.fn<Promise<boolean>, [string]>(function (
+          this: NonNullable<Parameters<typeof clearBootCaches>[0]>['caches'],
+        ) {
           expect(this).toBe(fakeWindow.caches);
           return Promise.resolve(true);
         }),
@@ -349,7 +352,7 @@ describe('bootRecovery', () => {
       location: { href: 'https://app.example.test/session/alpha' },
       sessionStorage: storage,
     };
-    const recover = (chunk) =>
+    const recover = (chunk: string) =>
       recoverFromStaleChunkLoadError(
         new TypeError(`Failed to fetch dynamically imported module: https://app.example.test/assets/${chunk}.js`),
         { window: fakeWindow, storage, reload },
@@ -378,7 +381,7 @@ describe('bootRecovery', () => {
       location: { href: 'https://app.example.test/session/alpha' },
       sessionStorage: storage,
     };
-    const recover = (message) =>
+    const recover = (message: string) =>
       recoverFromStaleChunkLoadError(new TypeError(message), { window: fakeWindow, storage, reload });
     const blocked = 'Failed to fetch dynamically imported module: https://app.example.test/assets/Blocked-1.js';
 
@@ -399,7 +402,7 @@ describe('bootRecovery', () => {
 
   describe('when a deploy changes the running build', () => {
     // One tab whose session storage survives reloads; each reload lands on the live build.
-    const createTab = (entry) => {
+    const createTab = (entry: string) => {
       const storage = createMemoryStorage();
       const reload = jest.fn();
       const fakeWindow = {
@@ -412,14 +415,15 @@ describe('bootRecovery', () => {
         location: { href: 'https://app.example.test/session/alpha' },
         sessionStorage: storage,
       };
-      const runBuild = (src) => {
+      const runBuild = (src: string) => {
         document.head.innerHTML = `<script type="module" crossorigin src="${src}"></script>`;
       };
       runBuild(entry);
       return {
         reload,
-        fail: (message) => recoverFromStaleChunkLoadError(new TypeError(message), { window: fakeWindow, reload }),
-        reloadInto: (src) => {
+        fail: (message: string) =>
+          recoverFromStaleChunkLoadError(new TypeError(message), { window: fakeWindow, reload }),
+        reloadInto: (src: string) => {
           runBuild(src);
           fakeWindow.location.href = 'https://app.example.test/session/alpha?ceChunkReload=123';
           clearStaleChunkReloadMarker(fakeWindow);
@@ -427,7 +431,7 @@ describe('bootRecovery', () => {
       };
     };
     const HOUR_MS = 60 * 60 * 1000;
-    let now;
+    let now: jest.SpyInstance<ReturnType<typeof Date.now>, Parameters<typeof Date.now>>;
 
     beforeEach(() => {
       now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000);
@@ -455,7 +459,7 @@ describe('bootRecovery', () => {
     });
 
     it('reloads again for a chunk that failed before a rollback and a fix-forward', () => {
-      const chunkFailure = (chunk) =>
+      const chunkFailure = (chunk: string) =>
         `Failed to fetch dynamically imported module: https://app.example.test/assets/${chunk}.js`;
       const tab = createTab('/assets/index-aaaa1111.js');
 
@@ -547,7 +551,7 @@ describe('bootRecovery', () => {
     reloadForStaleChunk({ location: { href: 'http://localhost:3000/session/demo-1?existing=1', assign } });
 
     expect(assign).toHaveBeenCalledWith('http://localhost:3000/session/demo-1?existing=1&ceChunkReload=123456');
-    Date.now.mockRestore();
+    jest.mocked(Date.now).mockRestore();
   });
 
   it('recovers from stale chunk errors with a single cache-busted reload', () => {
@@ -617,7 +621,7 @@ for (const error of [new Error('configuration missing'), new TypeError('Cannot r
     renderBootFailure(error, { window: fakeWindow });
     jest.advanceTimersByTime(10000);
     expect(fakeWindow.location.reload).not.toHaveBeenCalled();
-    screenButton('Reload').click();
+    presentFixture(screenButton('Reload')).click();
     await Promise.resolve();
     expect(fakeWindow.location.reload).toHaveBeenCalledTimes(1);
     expect(fakeWindow.location.assign).not.toHaveBeenCalled();
