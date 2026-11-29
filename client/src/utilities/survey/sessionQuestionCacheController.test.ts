@@ -1,3 +1,121 @@
+import type {
+  WorkerCanonicalMetadataListing,
+  WorkerCanonicalMetadataRow,
+  WorkerCanonicalMetadataHydrationPort,
+} from '../../domains/surveys/workerCanonicalMetadataHydrationPort';
+import type { SessionQuestionCacheHost } from './sessionQuestionCacheController';
+import type { QuestionDecryptLitHooks } from '../session/sessionQuestionDecryption';
+import { fixtureRecord, presentFixture, deferred } from '../web3/web3.testUtils';
+import { readCacheFixture, cacheFixtureObject } from './survey.testUtils';
+type CacheRecord = Record<string, unknown>;
+type NativeQuestionsCache = NonNullable<
+  Parameters<Parameters<SessionQuestionCacheHost['updateQuestionsCacheAtomic']>[1]>[0]
+>;
+type NativeUserCache = NonNullable<Parameters<Parameters<SessionQuestionCacheHost['updateUserCacheAtomic']>[1]>[0]>;
+type QuestionNode = NativeQuestionsCache[string];
+type QuestionMetadata = QuestionNode['questions'][string];
+type CacheSchema = { questionsCache: NativeQuestionsCache; userCache: NativeUserCache };
+type StorageKey = keyof CacheSchema;
+type FixtureStorage = { [K in StorageKey]?: Record<string, CacheSchema[K] | null> };
+type State = ReturnType<NonNullable<SessionQuestionCacheHost['getState']>> & {
+  questionCacheInitializationError: boolean;
+  questionResponsesNonce: number;
+  isQuestionCacheReady: boolean;
+};
+type HostOverrides = Partial<
+  Pick<
+    SessionQuestionCacheHost,
+    | 'getSessionCfg'
+    | 'getAccount'
+    | 'getProviderLike'
+    | 'getNetwork'
+    | 'getSessionChainId'
+    | 'getActiveSessionSlug'
+    | 'getSessionScanScope'
+    | 'scanScopeNoop'
+    | 'setState'
+    | 'setReadinessStateIfChanged'
+    | 'updateQuestionsCacheAtomic'
+    | 'updateUserCacheAtomic'
+    | 'workerCanonicalMetadataHydrationPort'
+    | 'writeQuestionMetadataToCache'
+    | 'buildMetadataSessionCacheEnvelope'
+  >
+> & {
+  initialState?: Partial<State>;
+  initialStorage?: FixtureStorage;
+  mounted?: boolean;
+  activeSlug?: string;
+  chainId?: string | number | null;
+  sessionCfg?: CacheRecord | null;
+  sessionScanScope?: string;
+  account?: string | null;
+  providerLike?: unknown;
+  network?: ReturnType<NonNullable<SessionQuestionCacheHost['getNetwork']>>;
+};
+type BlockWindow = { fromBlock: number; toBlock: number };
+type QuestionIdRow = { questionId?: string; creationBlock?: number };
+type GatewayFixture = {
+  getRelevantBlockWindowForFilter: (ref: unknown) => Promise<BlockWindow>;
+  fetchUserSubmittedQuestionIDs: (provider: string, from: number, to: number, slug: string) => Promise<QuestionIdRow[]>;
+  getAllQuestionIDsChunkedWithCallback: (
+    provider: string,
+    from: number,
+    to: number,
+    progress: (value: CacheRecord) => void,
+    partial: (rows: unknown, chunkTo: number) => void,
+    slug: string,
+    opts?: CacheRecord,
+  ) => Promise<unknown>;
+  getQuestionDataById: (
+    provider: string,
+    id: string,
+    slug: string,
+    opts?: CacheRecord,
+  ) => Promise<QuestionMetadata | null>;
+  getQuestionData: (provider: string, id: string, slug: string, opts?: CacheRecord) => Promise<QuestionMetadata | null>;
+  getQuestionResponsesChunkedWithCallback: (...args: unknown[]) => Promise<unknown>;
+  decryptQuestionPayloadInPlace: (question: QuestionMetadata, slug: string, opts?: CacheRecord) => Promise<void>;
+};
+type MockFixture<F extends (...args: never[]) => unknown, Result = ReturnType<F>> = jest.MockedFunction<
+  (...args: Parameters<F>) => Result
+>;
+type ArweaveModule = typeof import('../arweave/arweaveRetryHelpers.js');
+type CacheBranchMocks = {
+  ensureQuestionArweaveCacheBranches: MockFixture<ArweaveModule['ensureQuestionArweaveCacheBranches'], void>;
+  mergeQuestionArweaveCacheBranches: MockFixture<ArweaveModule['mergeQuestionArweaveCacheBranches'], void>;
+  normalizeArweaveFailureMeta: MockFixture<
+    ArweaveModule['normalizeArweaveFailureMeta'],
+    Partial<ReturnType<ArweaveModule['normalizeArweaveFailureMeta']>>
+  >;
+  shouldStopPendingMetadataRetry: MockFixture<
+    ArweaveModule['shouldStopPendingMetadataRetry'],
+    Partial<ReturnType<ArweaveModule['shouldStopPendingMetadataRetry']>>
+  >;
+};
+type ScanModule = typeof import('../session/sessionScanScope.js');
+type ProgressModule = typeof import('../session/mainSiteProgressHelpers.js');
+type ProgressMocks = {
+  buildQuestionReadyStatePatch: jest.MockedFunction<
+    (
+      opts: NonNullable<Parameters<ProgressModule['buildQuestionReadyStatePatch']>[0]>,
+    ) => Partial<ReturnType<ProgressModule['buildQuestionReadyStatePatch']>>
+  >;
+  shouldClearQuestionProgressInFinalize: MockFixture<ProgressModule['shouldClearQuestionProgressInFinalize']>;
+  shouldCommitThrottledProgress: jest.MockedFunction<
+    (opts: NonNullable<Parameters<ProgressModule['shouldCommitThrottledProgress']>[0]>) => boolean
+  >;
+  shouldFlushCoalescedRun: jest.MockedFunction<
+    (opts: NonNullable<Parameters<ProgressModule['shouldFlushCoalescedRun']>[0]>) => boolean
+  >;
+};
+type DecryptModule = typeof import('../session/sessionQuestionDecryption.js');
+type DecryptArgs = Omit<
+  NonNullable<Parameters<DecryptModule['buildQuestionDecryptContextForSession']>[0]>,
+  'litHooks'
+> & { litHooks?: QuestionDecryptLitHooks | null };
+export {};
+
 jest.mock('utilities/logging.js', () => ({
   __esModule: true,
   createLogger: () => ({
@@ -78,41 +196,77 @@ jest.mock('./questionRouting.js', () => ({
   pickBetterQuestionPayload: jest.fn(),
 }));
 
-const metadataListing = (rows) => ({ rows, listedStorageRefIds: new Set(rows.map((row) => row.storageRefId)) });
+const metadataListing = (rows: WorkerCanonicalMetadataRow[]): WorkerCanonicalMetadataListing => ({
+  rows,
+  listedStorageRefIds: new Set(rows.map((row) => row.storageRefId)),
+});
 
 const {
   createSessionQuestionCacheController,
   mayHaveTemporaryDemoQuestionFixtures,
-} = require('./sessionQuestionCacheController.js');
-const contractScriptsModule = require('../web3/chainGateway.js');
+}: typeof import('./sessionQuestionCacheController.js') = require('./sessionQuestionCacheController.js');
+const contractScriptsModule: { default: jest.Mocked<GatewayFixture> } = require('../web3/chainGateway.js');
 const contractScripts = contractScriptsModule.default;
-const { canonicalizeSessionSlug: normalizeSessionSlug } = require('../session/sessionSlug.js');
+const {
+  canonicalizeSessionSlug: normalizeSessionSlug,
+}: jest.Mocked<typeof import('../session/sessionSlug.js')> = require('../session/sessionSlug.js');
 const {
   ensureQuestionArweaveCacheBranches,
   mergeQuestionArweaveCacheBranches,
   normalizeArweaveFailureMeta,
   shouldStopPendingMetadataRetry,
-} = require('../arweave/arweaveRetryHelpers.js');
+}: CacheBranchMocks = require('../arweave/arweaveRetryHelpers.js');
 const {
   DEFAULT_SESSION_SCAN_MAX_BLOCK_RANGE,
   readSessionScanMaxBlockRange,
   resolveValidatedSessionScanWindow,
+}: {
+  DEFAULT_SESSION_SCAN_MAX_BLOCK_RANGE: number;
+  readSessionScanMaxBlockRange: jest.MockedFunction<(fallback: number) => number>;
+  resolveValidatedSessionScanWindow: jest.MockedFunction<
+    (
+      opts: Omit<NonNullable<Parameters<ScanModule['resolveValidatedSessionScanWindow']>[0]>, 'maxBlockRange'> & {
+        maxBlockRange?: number;
+      },
+    ) => Partial<ReturnType<ScanModule['resolveValidatedSessionScanWindow']>>
+  >;
 } = require('../session/sessionScanScope.js');
-const { getTemporaryDemoSessionQuestionFixtures } = require('../session/demoSessionQuestionFixtures.js');
-const { getGlobalLitHooks } = require('../crypto/litProtocol.js');
+const {
+  getTemporaryDemoSessionQuestionFixtures,
+}: jest.Mocked<
+  typeof import('../session/demoSessionQuestionFixtures.js')
+> = require('../session/demoSessionQuestionFixtures.js');
+const {
+  getGlobalLitHooks,
+}: {
+  getGlobalLitHooks: jest.MockedFunction<() => QuestionDecryptLitHooks | null>;
+} = require('../crypto/litProtocol.js');
 const {
   buildQuestionDecryptContextForSession,
   hasMaskedQuestionPayloadImproved,
+}: {
+  buildQuestionDecryptContextForSession: jest.MockedFunction<
+    (args?: DecryptArgs) => ReturnType<DecryptModule['buildQuestionDecryptContextForSession']>
+  >;
+  hasMaskedQuestionPayloadImproved: MockFixture<DecryptModule['hasMaskedQuestionPayloadImproved']>;
 } = require('../session/sessionQuestionDecryption.js');
 const {
   buildQuestionReadyStatePatch,
   shouldClearQuestionProgressInFinalize,
   shouldCommitThrottledProgress,
   shouldFlushCoalescedRun,
-} = require('../session/mainSiteProgressHelpers.js');
-const { isMaskedQuestionPayload, pickBetterQuestionPayload } = require('./questionRouting.js');
-const { resolveWorkerCanonicalCacheIdentity } = require('./workerCanonicalCacheIdentity.js');
-const { clearDecryptCaches } = require('../crypto/cryptography.js');
+}: ProgressMocks = require('../session/mainSiteProgressHelpers.js');
+const {
+  isMaskedQuestionPayload,
+  pickBetterQuestionPayload,
+}: {
+  isMaskedQuestionPayload: jest.MockedFunction<(question: unknown) => boolean>;
+  pickBetterQuestionPayload: MockFixture<typeof import('./questionRouting.js').pickBetterQuestionPayload, unknown>;
+} = require('./questionRouting.js');
+const {
+  resolveWorkerCanonicalCacheIdentity,
+}: typeof import('./workerCanonicalCacheIdentity.js') = require('./workerCanonicalCacheIdentity.js');
+const { clearDecryptCaches }: typeof import('../crypto/cryptography.js') = require('../crypto/cryptography.js');
 
 const NETWORK_ID = '11155420';
 const SESSION_SLUG = 'alpha';
@@ -185,17 +339,9 @@ const createWorkerCanonicalSessionConfig = ({
   },
 });
 
-const deepClone = (value) => (value == null ? value : JSON.parse(JSON.stringify(value)));
+const deepClone = <T>(value: T): T => (value == null ? value : JSON.parse(JSON.stringify(value)));
 
-const createDeferred = () => {
-  let resolve;
-  let reject;
-  const promise = new Promise((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-};
+const createDeferred = deferred;
 
 const flushMicrotasks = async (count = 6) => {
   for (let index = 0; index < count; index += 1) {
@@ -203,7 +349,7 @@ const flushMicrotasks = async (count = 6) => {
   }
 };
 
-const createQuestionCacheNetworkNode = (overrides = {}) => ({
+const createQuestionCacheNetworkNode = (overrides: Partial<QuestionNode> = {}): QuestionNode => ({
   questionsLatestBlock: 9,
   questionsDiscoveryCheckpointBlock: 9,
   questions: {},
@@ -217,7 +363,7 @@ const createQuestionCacheNetworkNode = (overrides = {}) => ({
   ...deepClone(overrides),
 });
 
-const createMaskedQuestion = (id, overrides = {}) => ({
+const createMaskedQuestion = (id: string, overrides: Partial<QuestionMetadata> = {}): QuestionMetadata => ({
   id,
   prompt: '[encrypted]',
   masked: true,
@@ -225,7 +371,7 @@ const createMaskedQuestion = (id, overrides = {}) => ({
   ...deepClone(overrides),
 });
 
-const createPlainQuestion = (id, overrides = {}) => ({
+const createPlainQuestion = (id: string, overrides: Partial<QuestionMetadata> = {}): QuestionMetadata => ({
   id,
   prompt: 'Open question',
   masked: false,
@@ -233,14 +379,17 @@ const createPlainQuestion = (id, overrides = {}) => ({
   ...deepClone(overrides),
 });
 
-const createQuestionsCacheEnvelope = (questions = {}, overrides = {}) => ({
+const createQuestionsCacheEnvelope = (
+  questions: QuestionNode['questions'] = {},
+  overrides: Partial<QuestionNode> = {},
+): NativeQuestionsCache => ({
   [NETWORK_ID]: createQuestionCacheNetworkNode({
     questions,
     ...overrides,
   }),
 });
 
-const createMockHost = (overrides = {}) => {
+const createMockHost = (overrides: HostOverrides = {}) => {
   const {
     initialState,
     initialStorage,
@@ -255,17 +404,17 @@ const createMockHost = (overrides = {}) => {
     ...rest
   } = overrides;
 
-  const state = {
+  const state: State = {
     questionCacheInitializationError: false,
     questionResponsesNonce: 0,
     isQuestionCacheReady: false,
     ...(initialState || {}),
   };
-  const storage = deepClone(initialStorage || {});
-  let atomicUpdateTail = Promise.resolve();
+  const storage: FixtureStorage = deepClone(initialStorage || {});
+  let atomicUpdateTail: Promise<unknown> = Promise.resolve();
 
-  const createAtomicUpdater = (key) =>
-    jest.fn((slug, updater) => {
+  const createAtomicUpdater = <K extends StorageKey>(key: K) =>
+    jest.fn((slug: string, updater: (current: CacheSchema[K] | null) => CacheSchema[K] | Promise<CacheSchema[K]>) => {
       const operation = atomicUpdateTail.then(async () => {
         const current = storage[key]?.[slug] ?? null;
         const next = await updater(deepClone(current));
@@ -281,21 +430,22 @@ const createMockHost = (overrides = {}) => {
   const updateUserCacheAtomic = createAtomicUpdater('userCache');
 
   return {
-    setState: jest.fn((updater, cb) => {
+    setState: jest.fn((updater: Parameters<NonNullable<SessionQuestionCacheHost['setState']>>[0], cb?: () => void) => {
       const patch = typeof updater === 'function' ? updater(state) : updater;
       if (patch) Object.assign(state, patch);
       if (typeof cb === 'function') cb();
     }),
     getState: jest.fn(() => state),
     isMounted: jest.fn(() => mounted !== false),
-    dgRead: jest.fn((key, slug) => {
+    dgRead: jest.fn((key: string, slug: string) => {
+      if (key !== 'questionsCache' && key !== 'userCache') return null;
       const bucket = storage[key];
       if (!bucket || !Object.prototype.hasOwnProperty.call(bucket, slug)) {
         return null;
       }
       return deepClone(bucket[slug]);
     }),
-    dgWrite: jest.fn((key, slug, value) => {
+    dgWrite: jest.fn(<K extends StorageKey>(key: K, slug: string, value: CacheSchema[K] | null) => {
       if (!storage[key]) storage[key] = {};
       storage[key][slug] = deepClone(value);
       return true;
@@ -318,22 +468,22 @@ const createMockHost = (overrides = {}) => {
     ),
     getNetwork: jest.fn(() => (Object.prototype.hasOwnProperty.call(overrides, 'network') ? network : { id: 84532 })),
     scanScopeNoop: jest.fn(() => false),
-    setReadinessStateIfChanged: jest.fn((patch) => {
+    setReadinessStateIfChanged: jest.fn((patch: CacheRecord | null | undefined) => {
       if (patch) Object.assign(state, patch);
     }),
     checkAllCachesReady: jest.fn(),
     mergeLegacyNumericNetworkKey: jest.fn(() => false),
     queueLocalRevisionUpdate: jest.fn(),
-    writeQuestionMetadataToCache: jest.fn(() => true),
+    writeQuestionMetadataToCache: jest.fn(async () => true),
     getStateSnapshot: () => deepClone(state),
-    getStored: (key, slug) => {
+    getStored: <K extends StorageKey>(key: K, slug: string): CacheSchema[K] | null => {
       const bucket = storage[key];
       if (!bucket || !Object.prototype.hasOwnProperty.call(bucket, slug)) {
         return null;
       }
       return deepClone(bucket[slug]);
     },
-    setStored: (key, slug, value) => {
+    setStored: <K extends StorageKey>(key: K, slug: string, value: CacheSchema[K] | null) => {
       if (!storage[key]) storage[key] = {};
       storage[key][slug] = deepClone(value);
     },
@@ -341,7 +491,7 @@ const createMockHost = (overrides = {}) => {
   };
 };
 
-let globalLitHooks;
+let globalLitHooks: QuestionDecryptLitHooks | null;
 
 describe('createSessionQuestionCacheController', () => {
   beforeEach(() => {
@@ -372,20 +522,23 @@ describe('createSessionQuestionCacheController', () => {
     contractScripts.decryptQuestionPayloadInPlace.mockImplementation(async () => undefined);
     ensureQuestionArweaveCacheBranches.mockImplementation((node) => {
       if (!node || typeof node !== 'object') return;
-      if (!node.arweaveTxCache || typeof node.arweaveTxCache !== 'object') node.arweaveTxCache = {};
-      if (!node.arweaveTxFailureCache || typeof node.arweaveTxFailureCache !== 'object') {
-        node.arweaveTxFailureCache = {};
+      const record = fixtureRecord(node);
+      if (!record.arweaveTxCache || typeof record.arweaveTxCache !== 'object') record.arweaveTxCache = {};
+      if (!record.arweaveTxFailureCache || typeof record.arweaveTxFailureCache !== 'object') {
+        record.arweaveTxFailureCache = {};
       }
     });
     mergeQuestionArweaveCacheBranches.mockImplementation((target, source) => {
       if (!target || typeof target !== 'object' || !source || typeof source !== 'object') return;
-      target.arweaveTxCache = {
-        ...(source.arweaveTxCache || {}),
-        ...(target.arweaveTxCache || {}),
+      const targetRecord = fixtureRecord(target);
+      const sourceRecord = fixtureRecord(source);
+      targetRecord.arweaveTxCache = {
+        ...fixtureRecord(sourceRecord.arweaveTxCache || {}),
+        ...fixtureRecord(targetRecord.arweaveTxCache || {}),
       };
-      target.arweaveTxFailureCache = {
-        ...(source.arweaveTxFailureCache || {}),
-        ...(target.arweaveTxFailureCache || {}),
+      targetRecord.arweaveTxFailureCache = {
+        ...fixtureRecord(sourceRecord.arweaveTxFailureCache || {}),
+        ...fixtureRecord(targetRecord.arweaveTxFailureCache || {}),
       };
     });
     normalizeArweaveFailureMeta.mockImplementation(() => ({
@@ -409,7 +562,7 @@ describe('createSessionQuestionCacheController', () => {
         toBlock,
         requestedToBlock: toBlock,
         requestedRangeBlocks: fromBlock <= toBlock ? toBlock - fromBlock + 1 : 0,
-        maxBlockRange: maxBlockRange || DEFAULT_SESSION_SCAN_MAX_BLOCK_RANGE,
+        maxBlockRange: presentFixture(maxBlockRange || DEFAULT_SESSION_SCAN_MAX_BLOCK_RANGE),
         wasCapped: false,
       };
     });
@@ -435,7 +588,9 @@ describe('createSessionQuestionCacheController', () => {
     getTemporaryDemoSessionQuestionFixtures.mockReturnValue([]);
     isMaskedQuestionPayload.mockImplementation(
       (question) =>
-        !!question?.masked || String(question?.prompt || '') === '[encrypted]' || question?.promptDecrypted === false,
+        !!readCacheFixture(question, [['masked', true]]) ||
+        String(readCacheFixture(question, [['prompt', true]]) || '') === '[encrypted]' ||
+        readCacheFixture(question, [['promptDecrypted', true]]) === false,
     );
     pickBetterQuestionPayload.mockImplementation((prev, next) => next);
   });
@@ -457,7 +612,7 @@ describe('createSessionQuestionCacheController', () => {
     it('an earlier session finishing late does not mark the newer load ready', async () => {
       const host = createMockHost();
       const controller = createSessionQuestionCacheController(host);
-      const [alphaWindow, betaWindow] = [createDeferred(), createDeferred()];
+      const [alphaWindow, betaWindow] = [createDeferred<BlockWindow>(), createDeferred<BlockWindow>()];
       contractScripts.getRelevantBlockWindowForFilter
         .mockReturnValueOnce(alphaWindow.promise)
         .mockReturnValueOnce(betaWindow.promise);
@@ -505,7 +660,7 @@ describe('createSessionQuestionCacheController', () => {
         }),
       });
       const controller = createSessionQuestionCacheController(host);
-      const alphaWindow = createDeferred();
+      const alphaWindow = createDeferred<BlockWindow>();
       contractScripts.getRelevantBlockWindowForFilter.mockReturnValueOnce(alphaWindow.promise);
 
       const alpha = controller.initializeQuestionCacheForGroup('alpha');
@@ -522,7 +677,11 @@ describe('createSessionQuestionCacheController', () => {
       contractScripts.getRelevantBlockWindowForFilter.mockClear();
       const host = createMockHost();
       const controller = createSessionQuestionCacheController(host);
-      const [alphaWindow, betaWindow, rerunWindow] = [createDeferred(), createDeferred(), createDeferred()];
+      const [alphaWindow, betaWindow, rerunWindow] = [
+        createDeferred<BlockWindow>(),
+        createDeferred<BlockWindow>(),
+        createDeferred<BlockWindow>(),
+      ];
       contractScripts.getRelevantBlockWindowForFilter
         .mockReturnValueOnce(alphaWindow.promise)
         .mockReturnValueOnce(betaWindow.promise)
@@ -551,7 +710,7 @@ describe('createSessionQuestionCacheController', () => {
       const clearTimeoutSpy = jest.spyOn(global, 'clearTimeout');
       const host = createMockHost();
       const controller = createSessionQuestionCacheController(host);
-      const deferred = createDeferred();
+      const deferred = createDeferred<BlockWindow>();
 
       contractScripts.getRelevantBlockWindowForFilter
         .mockReturnValueOnce(deferred.promise)
@@ -578,7 +737,7 @@ describe('createSessionQuestionCacheController', () => {
     it('resets all in-flight tracking', async () => {
       const host = createMockHost();
       const controller = createSessionQuestionCacheController(host);
-      const deferred = createDeferred();
+      const deferred = createDeferred<BlockWindow>();
 
       contractScripts.getRelevantBlockWindowForFilter.mockReturnValue(deferred.promise);
 
@@ -671,12 +830,13 @@ describe('createSessionQuestionCacheController', () => {
         sessionSlug: SESSION_SLUG,
         reader: ACCOUNT,
       });
-      const delayedA = createDeferred();
-      const delayedB = createDeferred();
-      const workerALoaderStarted = createDeferred();
-      const workerBLoaderStarted = createDeferred();
+      const delayedA = createDeferred<WorkerCanonicalMetadataListing>();
+      const delayedB = createDeferred<WorkerCanonicalMetadataListing>();
+      const workerALoaderStarted = createDeferred<void>();
+      const workerBLoaderStarted = createDeferred<void>();
       let currentSessionConfig = sessionConfigA;
-      const loadQuestions = jest.fn(({ sessionConfig }) => {
+      const loadQuestions = jest.fn((input: Parameters<WorkerCanonicalMetadataHydrationPort['loadQuestions']>[0]) => {
+        const { sessionConfig } = presentFixture(input);
         if (sessionConfig === sessionConfigA) {
           workerALoaderStarted.resolve();
           return delayedA.promise;
@@ -717,7 +877,7 @@ describe('createSessionQuestionCacheController', () => {
       await workerBLoaderStarted.promise;
 
       expect(loadQuestions).toHaveBeenCalledTimes(2);
-      expect(host.getStored('questionsCache', SESSION_SLUG).worker).toMatchObject({
+      expect(presentFixture(host.getStored('questionsCache', SESSION_SLUG)).worker).toMatchObject({
         questions: {},
         workerCanonicalIdentity: identityB,
       });
@@ -746,7 +906,7 @@ describe('createSessionQuestionCacheController', () => {
       );
       await runA;
 
-      expect(host.getStored('questionsCache', SESSION_SLUG).worker).toMatchObject({
+      expect(presentFixture(host.getStored('questionsCache', SESSION_SLUG)).worker).toMatchObject({
         questions: {},
         workerCanonicalIdentity: identityB,
       });
@@ -772,7 +932,7 @@ describe('createSessionQuestionCacheController', () => {
     it('deduplicates concurrent calls for the same slug', async () => {
       const host = createMockHost();
       const controller = createSessionQuestionCacheController(host);
-      const deferred = createDeferred();
+      const deferred = createDeferred<BlockWindow>();
 
       contractScripts.getRelevantBlockWindowForFilter.mockReturnValueOnce(deferred.promise);
 
@@ -792,7 +952,7 @@ describe('createSessionQuestionCacheController', () => {
       jest.useFakeTimers();
       const host = createMockHost();
       const controller = createSessionQuestionCacheController(host);
-      const deferred = createDeferred();
+      const deferred = createDeferred<BlockWindow>();
 
       contractScripts.getRelevantBlockWindowForFilter
         .mockReturnValueOnce(deferred.promise)
@@ -932,10 +1092,12 @@ describe('createSessionQuestionCacheController', () => {
     });
 
     it('treats every configured session with demo question fixtures as a demo slug', () => {
-      const { getTemporaryDemoSessionQuestionFixtures: buildDemoFixtures } = jest.requireActual(
-        '../session/demoSessionQuestionFixtures.js',
+      const { getTemporaryDemoSessionQuestionFixtures: buildDemoFixtures } = jest.requireActual<
+        typeof import('../session/demoSessionQuestionFixtures.js')
+      >('../session/demoSessionQuestionFixtures.js');
+      const demoSessions = jest.requireActual<typeof import('../../variables/demo/demo_sessions.json')>(
+        '../../variables/demo/demo_sessions.json',
       );
-      const demoSessions = jest.requireActual('../../variables/demo/demo_sessions.json');
       const fixtureSlugs = Object.values(demoSessions)
         .filter((config) => buildDemoFixtures(config.slug, config).length > 0)
         .map((config) => config.slug);
@@ -947,7 +1109,7 @@ describe('createSessionQuestionCacheController', () => {
     });
 
     it('publishes temporary demo fixtures before block window resolution settles', async () => {
-      const windowDeferred = createDeferred();
+      const windowDeferred = createDeferred<BlockWindow>();
       const host = createMockHost({
         activeSlug: 'demo-1',
         sessionCfg: {
@@ -998,7 +1160,7 @@ describe('createSessionQuestionCacheController', () => {
     });
 
     it('does not replace concurrently hydrated metadata with a temporary demo fixture', async () => {
-      const windowDeferred = createDeferred();
+      const windowDeferred = createDeferred<BlockWindow>();
       const host = createMockHost({
         activeSlug: 'demo-1',
         sessionCfg: {
@@ -1033,7 +1195,7 @@ describe('createSessionQuestionCacheController', () => {
       const initPromise = controller.initializeQuestionCacheForGroup('demo-1');
       await flushMicrotasks(6);
 
-      expect(host.getStored('questionsCache', 'demo-1')[NETWORK_ID].questions['0xabcdef']).toEqual(
+      expect(presentFixture(host.getStored('questionsCache', 'demo-1'))[NETWORK_ID].questions['0xabcdef']).toEqual(
         expect.objectContaining({ prompt: 'Hydrated chain metadata', temporaryDemoSeed: false }),
       );
 
@@ -1043,7 +1205,7 @@ describe('createSessionQuestionCacheController', () => {
     });
 
     it('refreshes cached temporary demo metadata when fixture tags change', async () => {
-      const windowDeferred = createDeferred();
+      const windowDeferred = createDeferred<BlockWindow>();
       const staleQuestion = {
         id: '0xabcdef',
         type: 'binary',
@@ -1090,7 +1252,7 @@ describe('createSessionQuestionCacheController', () => {
     });
 
     it('publishes temporary demo fixtures before chain discovery settles', async () => {
-      const discoveryDeferred = createDeferred();
+      const discoveryDeferred = createDeferred<unknown[]>();
       const host = createMockHost({
         activeSlug: 'demo-1',
         sessionCfg: {
@@ -1156,7 +1318,7 @@ describe('createSessionQuestionCacheController', () => {
     it('persists discovered question IDs as pending before slow metadata hydration completes', async () => {
       const host = createMockHost();
       const controller = createSessionQuestionCacheController(host);
-      const metadataDeferred = createDeferred();
+      const metadataDeferred = createDeferred<QuestionMetadata>();
 
       contractScripts.fetchUserSubmittedQuestionIDs.mockResolvedValue([{ questionId: 'Q1', creationBlock: 11 }]);
       contractScripts.getQuestionDataById.mockReturnValue(metadataDeferred.promise);
@@ -1194,8 +1356,8 @@ describe('createSessionQuestionCacheController', () => {
     it('publishes the first hydrated question before the rest of the metadata batch settles', async () => {
       const host = createMockHost();
       const controller = createSessionQuestionCacheController(host);
-      const firstMetadata = createDeferred();
-      const secondMetadata = createDeferred();
+      const firstMetadata = createDeferred<QuestionMetadata>();
+      const secondMetadata = createDeferred<QuestionMetadata>();
 
       contractScripts.fetchUserSubmittedQuestionIDs.mockResolvedValue([
         { questionId: 'Q1', creationBlock: 11 },
@@ -1273,7 +1435,7 @@ describe('createSessionQuestionCacheController', () => {
         lastStatus: 503,
         message: 'retry later',
       });
-      expect(pendingEntry.nextRetryAtMs).toBe(2000);
+      expect(presentFixture(pendingEntry).nextRetryAtMs).toBe(2000);
       expect(host.getStored('questionsCache', SESSION_SLUG)?.[NETWORK_ID]?.questions?.q1).toMatchObject({
         id: 'q1',
         prompt: '[encrypted]',
@@ -1301,7 +1463,7 @@ describe('createSessionQuestionCacheController', () => {
         },
       });
       const controller = createSessionQuestionCacheController(host);
-      const metadataDeferred = createDeferred();
+      const metadataDeferred = createDeferred<QuestionMetadata>();
 
       contractScripts.fetchUserSubmittedQuestionIDs.mockResolvedValue([{ questionId: 'Q1', creationBlock: 11 }]);
       contractScripts.getQuestionDataById.mockReturnValue(metadataDeferred.promise);
@@ -1346,7 +1508,7 @@ describe('createSessionQuestionCacheController', () => {
         },
       });
       const controller = createSessionQuestionCacheController(host);
-      const metadata = createDeferred();
+      const metadata = createDeferred<QuestionMetadata>();
 
       contractScripts.fetchUserSubmittedQuestionIDs.mockResolvedValue([{ questionId: 'Q1', creationBlock: 11 }]);
       contractScripts.getQuestionDataById.mockReturnValue(metadata.promise);
@@ -1383,7 +1545,7 @@ describe('createSessionQuestionCacheController', () => {
         },
       });
       const controller = createSessionQuestionCacheController(host);
-      const metadata = createDeferred();
+      const metadata = createDeferred<QuestionMetadata>();
 
       contractScripts.fetchUserSubmittedQuestionIDs.mockResolvedValue([{ questionId: 'Q1', creationBlock: 11 }]);
       contractScripts.getQuestionDataById.mockReturnValue(metadata.promise);
@@ -1419,13 +1581,13 @@ describe('createSessionQuestionCacheController', () => {
         },
       });
       const controller = createSessionQuestionCacheController(host);
-      const metadata = createDeferred();
+      const metadata = createDeferred<QuestionMetadata>();
       contractScripts.fetchUserSubmittedQuestionIDs.mockResolvedValue([{ questionId: 'Q1', creationBlock: 11 }]);
       contractScripts.getQuestionDataById.mockReturnValue(metadata.promise);
 
       const initPromise = controller.initializeQuestionCacheForGroup(SESSION_SLUG);
       await flushMicrotasks();
-      const concurrent = host.getStored('questionsCache', SESSION_SLUG);
+      const concurrent = presentFixture(host.getStored('questionsCache', SESSION_SLUG));
       concurrent['84532'] = createQuestionCacheNetworkNode({
         questions: { other: createPlainQuestion('other', { prompt: 'Other network question' }) },
       });
@@ -1433,7 +1595,7 @@ describe('createSessionQuestionCacheController', () => {
       metadata.resolve({ creator: '0xCreator', prompt: 'Hydrated question' });
       await initPromise;
 
-      expect(host.getStored('questionsCache', SESSION_SLUG)['84532'].questions.other).toEqual(
+      expect(presentFixture(host.getStored('questionsCache', SESSION_SLUG))['84532'].questions.other).toEqual(
         expect.objectContaining({ prompt: 'Other network question' }),
       );
     });
@@ -1447,19 +1609,19 @@ describe('createSessionQuestionCacheController', () => {
         },
       });
       const controller = createSessionQuestionCacheController(host);
-      const metadata = createDeferred();
+      const metadata = createDeferred<QuestionMetadata>();
       contractScripts.fetchUserSubmittedQuestionIDs.mockResolvedValue([{ questionId: 'Q1', creationBlock: 11 }]);
       contractScripts.getQuestionDataById.mockReturnValue(metadata.promise);
 
       const initPromise = controller.initializeQuestionCacheForGroup(SESSION_SLUG);
       await flushMicrotasks();
-      const concurrent = host.getStored('questionsCache', SESSION_SLUG);
+      const concurrent = presentFixture(host.getStored('questionsCache', SESSION_SLUG));
       concurrent[NETWORK_ID].questionHydrationMeta = { concurrent: { status: 'ready' } };
       host.setStored('questionsCache', SESSION_SLUG, concurrent);
       metadata.resolve({ creator: '0xCreator', prompt: 'Hydrated question' });
       await initPromise;
 
-      expect(host.getStored('questionsCache', SESSION_SLUG)[NETWORK_ID].questionHydrationMeta).toEqual({
+      expect(presentFixture(host.getStored('questionsCache', SESSION_SLUG))[NETWORK_ID].questionHydrationMeta).toEqual({
         concurrent: { status: 'ready' },
       });
     });
@@ -1473,7 +1635,7 @@ describe('createSessionQuestionCacheController', () => {
         },
       });
       const controller = createSessionQuestionCacheController(host);
-      const metadata = createDeferred();
+      const metadata = createDeferred<QuestionMetadata>();
       contractScripts.fetchUserSubmittedQuestionIDs.mockResolvedValue([{ questionId: 'Q1', creationBlock: 11 }]);
       contractScripts.getQuestionDataById.mockReturnValue(metadata.promise);
 
@@ -1497,7 +1659,7 @@ describe('createSessionQuestionCacheController', () => {
       metadata.resolve({ creator: '0xCreator', prompt: 'Hydrated question' });
       await initPromise;
 
-      const userData = host.getStored('userCache', SESSION_SLUG)['0xcreator'][NETWORK_ID].data;
+      const userData = presentFixture(host.getStored('userCache', SESSION_SLUG))['0xcreator'][NETWORK_ID].data;
       expect(userData.sbts).toEqual([{ address: '0xsbt' }]);
       expect(userData.createdSurveys).toEqual([{ id: 'survey-kept' }]);
       expect(userData.createdQuestions).toEqual([expect.objectContaining({ id: 'q1' })]);
@@ -1520,7 +1682,7 @@ describe('createSessionQuestionCacheController', () => {
       const nowRef = { value: 1000 };
       jest.spyOn(Date, 'now').mockImplementation(() => nowRef.value);
       const host = createMockHost();
-      const checkpointSnapshots = [];
+      const checkpointSnapshots: { slug: string; value: NativeQuestionsCache }[] = [];
       const baseAtomicUpdate = host.updateQuestionsCacheAtomic;
       host.updateQuestionsCacheAtomic = jest.fn((slug, updater) => {
         return baseAtomicUpdate(slug, async (current) => {
@@ -1602,7 +1764,7 @@ describe('createSessionQuestionCacheController', () => {
         __ceQuestionMetadataPending: true,
       });
 
-      nowRef.value = firstPending.nextRetryAtMs + 1;
+      nowRef.value = presentFixture(presentFixture(firstPending).nextRetryAtMs) + 1;
       await controller.initializeQuestionCacheForGroup(SESSION_SLUG, {
         skipDiscoveryScan: true,
       });
@@ -1643,7 +1805,9 @@ describe('createSessionQuestionCacheController', () => {
       host.updateQuestionsCacheAtomic = jest
         .fn()
         .mockResolvedValueOnce(false)
-        .mockImplementation((...args) => baseAtomicUpdate(...args));
+        .mockImplementation((...args: Parameters<SessionQuestionCacheHost['updateQuestionsCacheAtomic']>) =>
+          baseAtomicUpdate(...args),
+        );
       const controller = createSessionQuestionCacheController(host);
       contractScripts.getQuestionDataById.mockResolvedValue({ creator: '0xRecovered', prompt: 'Recovered prompt' });
 
@@ -1917,7 +2081,7 @@ describe('createSessionQuestionCacheController', () => {
     it('preserves backoff entries created across multiple refresh batches', async () => {
       const nowRef = { value: 1000 };
       jest.spyOn(Date, 'now').mockImplementation(() => nowRef.value);
-      const questions = {};
+      const questions: QuestionNode['questions'] = {};
       for (let index = 1; index <= 5; index += 1) {
         questions[`q${index}`] = createMaskedQuestion(`q${index}`);
       }
@@ -2027,7 +2191,7 @@ describe('createSessionQuestionCacheController', () => {
     it('evicts the oldest backoff entries once the memo exceeds MASKED_Q_DECRYPT_BACKOFF_MAX', async () => {
       const nowRef = { value: 1000 };
       jest.spyOn(Date, 'now').mockImplementation(() => nowRef.value);
-      const questions = {};
+      const questions: QuestionNode['questions'] = {};
       for (let index = 1; index <= 15; index += 1) {
         questions[`q${index}`] = createMaskedQuestion(`q${index}`);
       }
