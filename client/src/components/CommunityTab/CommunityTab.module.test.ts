@@ -1,3 +1,4 @@
+import { presentFixture } from '../../utilities/web3/web3.testUtils';
 import fs from 'fs';
 import path from 'path';
 import * as sass from 'sass';
@@ -14,7 +15,7 @@ describe('CommunityTab module styles', () => {
     const recipes = sass.compile(path.join(__dirname, '../../scss/themes/_recipes.scss')).css;
     const recipeSelector = ':root[data-ce-theme] select';
     expect(recipes).toContain(recipeSelector);
-    const classSpecificity = (value) => (value.match(/\.[\w-]+|\[[^\]]+\]|:[\w-]+/g) || []).length;
+    const classSpecificity = (value: string) => (value.match(/\.[\w-]+|\[[^\]]+\]|:[\w-]+/g) || []).length;
     expect(classSpecificity(controlSelector)).toBeGreaterThan(classSpecificity(recipeSelector));
     expect(selector).toContain('color: var(--ce-control-text)');
     expect(selector).toContain('background: var(--ce-control-face)');
@@ -78,7 +79,7 @@ describe('CommunityTab module styles', () => {
 
   it('centres the stat tiles, however many a row holds', () => {
     const scss = fs.readFileSync(path.join(__dirname, 'CommunityTab.module.scss'), 'utf8');
-    const grid = scss.match(/\n {2}\.statsGrid\s*{[\s\S]*?\n {2}}\n/)[0];
+    const grid = presentFixture(scss.match(/\n {2}\.statsGrid\s*{[\s\S]*?\n {2}}\n/))[0];
 
     expect(grid).toMatch(/--stat-columns:\s*5;/);
     expect(grid).toMatch(/display:\s*flex;[\s\S]*?flex-wrap:\s*wrap;[\s\S]*?justify-content:\s*center;/);
