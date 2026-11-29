@@ -309,6 +309,50 @@ describe('WorkerGroupMembershipPanel', () => {
     });
   });
 
+  it('names each of a group’s admins on its page, with the tools for those who run it beneath', async () => {
+    const admins = ['0x00000000000000000000000000000000000000aa', '0x00000000000000000000000000000000000000bb'];
+    const fetchImpl = jest.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            ok: true,
+            sessionId: SESSION_ID,
+            sessionSlug: 'alpha',
+            groups: [
+              {
+                groupId: 'hosts',
+                sessionSlug: 'alpha',
+                label: 'Hosts',
+                adminAddresses: admins,
+                joinMode: 'open',
+                memberVisibility: 'session',
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+    );
+    const renderGroupAdminTools = jest.fn((group: { label: string }) => <div>Tools for {group.label}</div>);
+    render(
+      <WorkerGroupMembershipPanel
+        allowAnonymousGroupDiscovery={true}
+        canReadGroups={true}
+        workerUrl="https://session-worker.example"
+        sessionId={SESSION_ID}
+        sessionSlug="alpha"
+        selectedGroupId="hosts"
+        fetchImpl={fetchImpl as typeof fetch}
+        renderGroupAdminTools={renderGroupAdminTools}
+      />,
+    );
+    expect(await screen.findByText('Tools for Hosts')).toBeInTheDocument();
+    expect(screen.getByTestId('ce-worker-group-admins')).toHaveTextContent(/^Admins:0x000\.\.\.00aa, 0x000\.\.\.00bb$/);
+    admins.forEach((address) =>
+      expect(screen.getByRole('link', { name: `View admin profile ${address}` })).toHaveAttribute('title', address),
+    );
+    expect(screen.getByTestId('ce-worker-group-detail')).toContainElement(screen.getByText('Tools for Hosts'));
+  });
+
   it('shows public groups without a credential and asks for sign-in only when joining', async () => {
     const onSignIn = jest.fn();
     const fetchImpl = jest.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
@@ -628,6 +672,8 @@ describe('WorkerGroupMembershipPanel', () => {
     );
     expect(adminLink).toHaveAttribute('title', '0x00000000000000000000000000000000000000aa');
     expect(adminLink).toHaveAttribute('rel', 'noopener noreferrer');
+    // A Worker from before groups had several names one admin.
+    expect(screen.getByTestId('ce-worker-group-admins')).toHaveTextContent(/^Admin:/);
     expect(screen.queryByText('Relevant documents and tags for this group.')).not.toBeInTheDocument();
     const moreInfo = screen.getByRole('button', { name: 'About group documents and tags' });
     expect(moreInfo.parentElement).toContainElement(screen.getByRole('heading', { name: 'MORE' }));

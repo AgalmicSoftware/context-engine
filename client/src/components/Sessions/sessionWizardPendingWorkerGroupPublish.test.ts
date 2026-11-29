@@ -171,6 +171,39 @@ describe('publishPendingWorkerGroupDrafts', () => {
     }
   });
 
+  it('reuses a retried group whether its Worker names its one admin or lists them, unless they differ', async () => {
+    const OTHER = `0x${'56'.repeat(20)}`;
+    const retryAgainst = (existing: Record<string, unknown>) =>
+      publishPendingWorkerGroupDrafts({
+        drafts: [draft],
+        sessionConfig: { defaultGroupTags: ['research'] },
+        sessionId: SESSION_ID,
+        sessionSlug: 'test-session',
+        signerAccount: ADMIN_ADDRESS,
+        workerUrl: 'https://worker.example',
+        signTypedAdminAction: jest.fn(),
+        postSignedRequestImpl: jest
+          .fn()
+          .mockRejectedValueOnce(
+            Object.assign(new Error('already exists'), { reason: 'worker_group_exists', status: 409 }),
+          )
+          .mockResolvedValueOnce(
+            workerRequestResult({ sessionSlug: 'test-session', sessionId: SESSION_ID, groups: [existing] }),
+          ),
+      });
+    const { adminAddress: _adminAddress, ...listed } = payloadGroup;
+
+    await expect(retryAgainst({ ...listed, adminAddresses: [ADMIN_ADDRESS] })).resolves.toEqual({
+      created: 0,
+      reused: 1,
+    });
+    for (const adminAddresses of [[ADMIN_ADDRESS, OTHER], [OTHER]]) {
+      await expect(retryAgainst({ ...listed, adminAddresses })).rejects.toThrow(
+        'Queued Group "Research team" conflicts with an existing Worker Group.',
+      );
+    }
+  });
+
   it('reuses a group when the Worker canonicalizes host-only URLs', async () => {
     const postSignedRequestImpl: jest.MockedFunction<typeof postSignedAdminWorkerRequest> = jest
       .fn()

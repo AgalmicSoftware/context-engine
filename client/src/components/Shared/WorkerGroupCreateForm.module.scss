@@ -256,6 +256,13 @@
   gap: 10px;
 }
 
+.adminsControl {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
 .passwordRow {
   display: flex;
   gap: 8px;

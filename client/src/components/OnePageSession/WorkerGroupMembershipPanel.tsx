@@ -87,6 +87,8 @@ export type WorkerGroupMembershipPanelProps = {
   showEmptyState?: boolean;
   showLoadingState?: boolean;
   membershipsOnly?: boolean;
+  /** Shown under a group's page: tools for those who run that group, or nothing. */
+  renderGroupAdminTools?: (group: WorkerGroup) => React.ReactNode;
 };
 
 const emptyOverview: WorkerGroupOverview = { groups: [], memberships: [] };
@@ -193,6 +195,7 @@ type WorkerGroupDetailViewProps = {
   sessionSlug: string;
   workerToken: string;
   workerUrl: string;
+  adminTools?: React.ReactNode;
 };
 
 const WorkerGroupDetailView = ({
@@ -214,6 +217,7 @@ const WorkerGroupDetailView = ({
   sessionSlug,
   workerToken,
   workerUrl,
+  adminTools,
 }: WorkerGroupDetailViewProps) => {
   const sessionLabel = sessionName && sessionName !== sessionSlug ? `${sessionName} (${sessionSlug})` : sessionSlug;
   const moreInfoId = `worker-group-more-info-${React.useId().replace(/:/g, '')}`;
@@ -395,21 +399,28 @@ const WorkerGroupDetailView = ({
                 <span>{WORKER_GROUP_REMOVAL_AUTH_LABELS[group.removalAuth || 'both']}</span>
                 <WorkerGroupRemovalAuthHelp removalAuth={group.removalAuth || 'both'} />
               </p>
-              {group.adminAddress ? (
-                <p>
-                  <span className={sbtPageStyles.label}>Admin:</span>
-                  <a
-                    href={withCurrentWorkerHint(
-                      buildPublicRoute(`/u/${group.adminAddress}?session=${encodeURIComponent(sessionSlug)}`),
-                    )}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={styles.workerGroupDetailAddress}
-                    title={group.adminAddress}
-                    aria-label={`View admin profile ${group.adminAddress}`}
-                  >
-                    {nameLabels[group.adminAddress.toLowerCase()] || getShortenedAddress(group.adminAddress, false)}
-                  </a>
+              {group.adminAddresses?.length ? (
+                <p data-testid="ce-worker-group-admins">
+                  <span className={sbtPageStyles.label}>{group.adminAddresses.length > 1 ? 'Admins:' : 'Admin:'}</span>
+                  <span>
+                    {group.adminAddresses.map((adminAddress, index) => (
+                      <React.Fragment key={adminAddress}>
+                        {index ? ', ' : null}
+                        <a
+                          href={withCurrentWorkerHint(
+                            buildPublicRoute(`/u/${adminAddress}?session=${encodeURIComponent(sessionSlug)}`),
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={styles.workerGroupDetailAddress}
+                          title={adminAddress}
+                          aria-label={`View admin profile ${adminAddress}`}
+                        >
+                          {nameLabels[adminAddress.toLowerCase()] || getShortenedAddress(adminAddress, false)}
+                        </a>
+                      </React.Fragment>
+                    ))}
+                  </span>
                 </p>
               ) : null}
             </div>
@@ -460,6 +471,7 @@ const WorkerGroupDetailView = ({
           ) : null}
         </div>
       </article>
+      {adminTools}
       <WorkerGroupMembersModal
         error={memberListState.error}
         group={group}
@@ -506,6 +518,7 @@ const WorkerGroupMembershipPanel = ({
   showEmptyState = true,
   showLoadingState = true,
   membershipsOnly = false,
+  renderGroupAdminTools,
 }: WorkerGroupMembershipPanelProps) => {
   const canReadGroups = canReadGroupsProp ?? envelope?.capabilities?.readGroups === true;
   const workerUrl = normalizeWorkerUrl(workerUrlProp || envelope?.workerUrl || '');
@@ -1115,6 +1128,7 @@ const WorkerGroupMembershipPanel = ({
             onLoadMoreMembers={handleLoadMoreMembers}
             onOpenMembers={handleOpenMembers}
             onBack={inlineGroupId && !selectedGroupIdProp ? closeInlineDetails : undefined}
+            adminTools={renderGroupAdminTools?.(selectedGroup)}
           >
             {renderMembershipAction(selectedGroup, Boolean(selectedMembership))}
             <WorkerGroupAutoJoinLink group={selectedGroup} sessionSlug={sessionSlug} workerUrl={workerUrl} />

@@ -928,6 +928,19 @@
   }
 }
 
+// Under a group's card, as wide as it, for those who run the group.
+.workerGroupManage {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  max-width: 900px;
+  margin-bottom: 20px;
+
+  > button {
+    justify-self: start;
+  }
+}
+
 .agentPileFooter {
   display: flex;
   align-items: center;

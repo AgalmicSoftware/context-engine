@@ -1,4 +1,5 @@
 import {
+  addWorkerGroupAdmin,
   addWorkerGroupMember,
   createWorkerGroup,
   createWorkerGroupAsParticipant,
@@ -12,6 +13,7 @@ import {
   loadWorkerGroupOverview,
   normalizeWorkerGroupDefaultTags,
   normalizeWorkerGroupsAdminPayload,
+  removeWorkerGroupAdmin,
   removeWorkerGroupMember,
   updateWorkerGroup,
   workerGroupAdminsMayRemove,
@@ -24,6 +26,8 @@ import {
   setWorkerGroupPassword,
   workerGroupNeedsSecret,
   WorkerGroupRequestError,
+  type SignedWorkerGroupRequestArgs,
+  type WorkerGroup,
 } from './workerGroupPorts';
 import { forgetGroupReadHeader, saveGroupReadHeader } from '../../utilities/worker/workerGroupReadProof';
 import * as workerAuth from '../../utilities/worker/workerAuth.js';
@@ -914,7 +918,7 @@ describe('worker group ports', () => {
           documentURLs: ['https://docs.example.test/brief'],
           memberLimit: 25,
           joinEndsAt: '2030-01-01T12:00:00.000Z',
-          adminAddress: '0x00000000000000000000000000000000000000aa',
+          adminAddresses: ['0x00000000000000000000000000000000000000bb'],
         },
         fetchImpl,
       }),
@@ -925,6 +929,8 @@ describe('worker group ports', () => {
         memberVisibility: 'session',
         tags: ['reviewers'],
         memberLimit: 25,
+        // A Worker from before groups had several names one admin, read as a list of one.
+        adminAddresses: ['0x00000000000000000000000000000000000000aa'],
       },
     });
     expect(fetchImpl).toHaveBeenCalledWith(`${WORKER_URL}/groups/create`, {
@@ -942,7 +948,7 @@ describe('worker group ports', () => {
           documentURLs: ['https://docs.example.test/brief'],
           memberLimit: 25,
           joinEndsAt: '2030-01-01T12:00:00.000Z',
-          adminAddress: '0x00000000000000000000000000000000000000aa',
+          adminAddresses: ['0x00000000000000000000000000000000000000bb'],
         },
         sessionId: SESSION_ID,
       }),
@@ -1143,6 +1149,102 @@ describe('worker group ports', () => {
       action: 'groups/delete',
       path: '/admin/groups/delete',
       body: { groupId: 'reviewers', sessionId: SESSION_ID },
+    });
+  });
+
+  describe('a group’s admins', () => {
+    const FIRST = '0x00000000000000000000000000000000000000Aa';
+    const SECOND = '0x00000000000000000000000000000000000000bb';
+    const listed = (groups: Record<string, unknown>[]) =>
+      listWorkerGroupsAdmin({
+        sessionId: SESSION_ID,
+        sessionSlug: SESSION_SLUG,
+        postSignedRequest: async () => ({
+          data: {
+            ok: true,
+            sessionId: SESSION_ID,
+            sessionSlug: SESSION_SLUG,
+            groups: groups.map((group, index) => ({
+              groupId: `g${index}`,
+              sessionSlug: SESSION_SLUG,
+              label: `G${index}`,
+              joinMode: 'open',
+              memberVisibility: 'session',
+              ...group,
+            })),
+          },
+        }),
+      }).then(({ groups }) => (groups as WorkerGroup[]).map((group) => [group.groupId, group.adminAddresses]));
+
+    it('reads several admins, or an older Worker’s one, and drops a group whose admins can’t be read', async () => {
+      await expect(
+        listed([
+          { adminAddresses: [FIRST, SECOND] },
+          { adminAddress: FIRST },
+          {},
+          { adminAddresses: FIRST },
+          { adminAddresses: [FIRST, 'not-an-address'] },
+          { adminAddresses: [FIRST, FIRST.toLowerCase()] },
+          { adminAddress: '' },
+          { adminAddresses: Array.from({ length: 21 }, (_, index) => `0x${String(index + 1).padStart(40, '0')}`) },
+        ]),
+      ).resolves.toEqual([
+        ['g0', [FIRST, SECOND]],
+        ['g1', [FIRST]],
+        ['g2', undefined],
+      ]);
+    });
+
+    it('adds and removes one through its signed action and returns the group as saved', async () => {
+      const postSignedRequest = jest.fn(async (request: SignedWorkerGroupRequestArgs) => ({
+        data: {
+          ok: true,
+          sessionId: SESSION_ID,
+          sessionSlug: SESSION_SLUG,
+          group: {
+            groupId: 'reviewers',
+            sessionSlug: SESSION_SLUG,
+            label: 'Reviewers',
+            joinMode: 'open',
+            memberVisibility: 'session',
+            adminAddresses: request.action === 'groups/admins/add' ? [FIRST, SECOND] : [FIRST],
+          },
+        },
+      }));
+      const request = { groupId: 'reviewers', admin: SECOND, sessionId: SESSION_ID, sessionSlug: SESSION_SLUG };
+      await expect(addWorkerGroupAdmin({ ...request, postSignedRequest })).resolves.toMatchObject({
+        group: { groupId: 'reviewers', adminAddresses: [FIRST, SECOND] },
+      });
+      await expect(removeWorkerGroupAdmin({ ...request, postSignedRequest })).resolves.toMatchObject({
+        group: { groupId: 'reviewers', adminAddresses: [FIRST] },
+      });
+      expect(postSignedRequest.mock.calls.map(([call]) => call)).toEqual([
+        {
+          action: 'groups/admins/add',
+          path: '/admin/groups/admins/add',
+          body: { groupId: 'reviewers', admin: SECOND, sessionId: SESSION_ID },
+        },
+        {
+          action: 'groups/admins/remove',
+          path: '/admin/groups/admins/remove',
+          body: { groupId: 'reviewers', admin: SECOND, sessionId: SESSION_ID },
+        },
+      ]);
+    });
+
+    it('rejects a reply without a group it can read', async () => {
+      const postSignedRequest = async () => ({
+        data: { ok: true, sessionId: SESSION_ID, sessionSlug: SESSION_SLUG, group: { groupId: 'reviewers' } },
+      });
+      await expect(
+        addWorkerGroupAdmin({
+          groupId: 'reviewers',
+          admin: SECOND,
+          sessionId: SESSION_ID,
+          sessionSlug: SESSION_SLUG,
+          postSignedRequest,
+        }),
+      ).rejects.toThrow('worker_group_response_group_invalid');
     });
   });
 

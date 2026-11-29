@@ -1,3 +1,4 @@
+import { readWorkerGroupAdminAddresses } from '@ce-shared/workerGroupAdmins.mjs';
 import { normalizeWorkerGroupUrl } from '@ce-shared/workerGroupUrl.mjs';
 import {
   createWorkerGroup,
@@ -5,6 +6,7 @@ import {
   normalizeWorkerGroupDefaultTags,
   type PostSignedWorkerGroupRequest,
   type WorkerGroup,
+  type WorkerGroupCreateInput,
 } from '../../domains/worker/workerGroupPorts';
 import { uploadWorkerGroupImage } from '../../domains/worker/workerGroupImageUpload';
 import { resolveSessionStorageBackend } from '../../utilities/storage/sessionStorageConfig';
@@ -42,7 +44,7 @@ type PublishPendingWorkerGroupsInput = {
   postSignedRequestImpl?: typeof postSignedAdminWorkerRequest;
   uploadImageImpl?: typeof uploadWorkerGroupImage;
 };
-const comparableGroup = (group: Partial<WorkerGroup>) => ({
+const comparableGroup = (group: Partial<WorkerGroupCreateInput>) => ({
   groupId: String(group.groupId || '').trim(),
   label: String(group.label || '').trim(),
   description: String(group.description || '').trim(),
@@ -51,15 +53,14 @@ const comparableGroup = (group: Partial<WorkerGroup>) => ({
   documentURLs: Array.isArray(group.documentURLs) ? [...new Set(group.documentURLs.map(normalizeWorkerGroupUrl))] : [],
   memberLimit: Number(group.memberLimit || 0),
   joinEndsAt: String(group.joinEndsAt || '').trim(),
-  adminAddress: String(group.adminAddress || '')
-    .trim()
-    .toLowerCase(),
+  // A queued group names one admin; the Worker lists a group's admins.
+  adminAddresses: readWorkerGroupAdminAddresses(group).map((address) => address.toLowerCase()),
   joinMode: group.joinMode || 'open',
   memberVisibility: group.memberVisibility || 'session',
   removalAuth: group.removalAuth || 'both',
 });
 
-const matchesQueuedGroup = (existing: WorkerGroup, expected: Partial<WorkerGroup>): boolean => {
+const matchesQueuedGroup = (existing: WorkerGroup, expected: Partial<WorkerGroupCreateInput>): boolean => {
   // A Worker from before the setting omits it and saved the queued group without it.
   const saved = existing.removalAuth ? expected : { ...expected, removalAuth: undefined };
   return JSON.stringify(comparableGroup(existing)) === JSON.stringify(comparableGroup(saved));

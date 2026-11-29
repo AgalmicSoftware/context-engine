@@ -148,7 +148,7 @@ const SessionWorkerGroupDraftsPanel = ({
                     memberLimit={draft.memberLimit}
                     memberLimitMax={memberCeiling}
                     joinEndsAt={draft.joinEndsAt}
-                    adminAddress={draft.adminAddress}
+                    adminAddresses={draft.adminAddress ? [draft.adminAddress] : []}
                     joinMode={draft.joinMode}
                     joinModeTestId="ce-new-worker-group-draft-join-mode"
                     label={draft.label}
@@ -173,7 +173,7 @@ const SessionWorkerGroupDraftsPanel = ({
                     onMemberLimitChange={(memberLimit) => onUpdate(draft.groupId, { memberLimit })}
                     onMemberVisibilityChange={(memberVisibility) => onUpdate(draft.groupId, { memberVisibility })}
                     onRemovalAuthChange={(removalAuth) => onUpdate(draft.groupId, { removalAuth })}
-                    onAdminAddressChange={(adminAddress) => onUpdate(draft.groupId, { adminAddress })}
+                    onAdminAddressesChange={(admins) => onUpdate(draft.groupId, { adminAddress: admins[0] || '' })}
                     onTagsChange={(tags) => onUpdate(draft.groupId, { tags })}
                     onReset={() => undefined}
                     onSubmit={() => undefined}
