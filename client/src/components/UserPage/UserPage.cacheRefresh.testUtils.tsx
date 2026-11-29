@@ -1,3 +1,5 @@
+import { userPageFixture } from './userPageFixtures.testUtils';
+import { presentFixture } from '../../utilities/web3/web3.testUtils';
 /** @file UserPage.cacheRefresh.testUtils.tsx */
 import type { ComponentProps, ComponentType, FunctionComponent, ReactElement, ReactNode } from 'react';
 import UserPage from './UserPage';
@@ -59,17 +61,21 @@ export const makeInstance = (props: Partial<ComponentProps<typeof UserPage>> = {
     if (typeof cb === 'function') cb();
   });
 
-  return instance;
+  return userPageFixture(instance);
 };
 
-export const createDeferred = () => {
-  let resolve;
-  let reject;
-  const promise = new Promise((res, rej) => {
+export const createDeferred = <T = unknown,>() => {
+  let resolve: ((value: T | PromiseLike<T>) => void) | undefined;
+  let reject: ((reason?: unknown) => void) | undefined;
+  const promise = new Promise<T>((res, rej) => {
     resolve = res;
     reject = rej;
   });
-  return { promise, resolve, reject };
+  return {
+    promise,
+    resolve: presentFixture<(value: T | PromiseLike<T>) => void>(resolve),
+    reject: presentFixture<(reason?: unknown) => void>(reject),
+  };
 };
 
 export const REGISTRY_CACHE_KEY = 'dg:sessionRegistryCache:v1';

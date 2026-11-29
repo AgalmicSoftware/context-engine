@@ -1,3 +1,14 @@
+import { cryptoFixture } from '../SurveyTool/surveyQuestions.testUtils';
+import { presentFixture, fixtureRecord, fixtureString } from '../../utilities/web3/web3.testUtils';
+import { readCacheFixture, cacheFixtureArray } from '../../utilities/survey/survey.testUtils';
+import {
+  userPageFixture,
+  userPageGlobals,
+  renderAnalyzeButtonFixture,
+  sbtRefreshFixture,
+  type UserPageFixture,
+  type UserPageTreeNode,
+} from './userPageFixtures.testUtils';
 import { ethers } from 'ethers';
 
 import UserPage from './UserPage';
@@ -26,18 +37,20 @@ jest.mock('utilities/ai/aiClient.js', () => ({
   })),
 }));
 
-const makeInstance = (props = {}) => {
-  const instance = new UserPage({
-    viewAddress: '0x00000000000000000000000000000000000000aa',
-    network: { id: 84532 },
-    isSurveyCacheReady: true,
-    isQuestionCacheReady: true,
-    isResponsesCacheReady: true,
-    isSBTCacheReady: true,
-    sbtCacheRevision: 0,
-    questionResponsesNonce: 0,
-    ...props,
-  });
+const makeInstance = (props: Partial<import('react').ComponentProps<typeof UserPage>> = {}) => {
+  const instance = userPageFixture(
+    new UserPage({
+      viewAddress: '0x00000000000000000000000000000000000000aa',
+      network: { id: 84532 },
+      isSurveyCacheReady: true,
+      isQuestionCacheReady: true,
+      isResponsesCacheReady: true,
+      isSBTCacheReady: true,
+      sbtCacheRevision: 0,
+      questionResponsesNonce: 0,
+      ...props,
+    }),
+  );
 
   instance._isMounted = true;
   instance.setState = jest.fn((update, cb) => {
@@ -113,7 +126,7 @@ describe('UserPage response decrypt helpers', () => {
         ],
       },
     };
-    cryptoUtils.decryptSingleField.mockResolvedValue({
+    jest.mocked(cryptoFixture(cryptoUtils).decryptSingleField).mockResolvedValue({
       answers: {
         q1: { value: 'clear text answer' },
       },
@@ -170,7 +183,7 @@ describe('UserPage response decrypt helpers', () => {
         ],
       },
     };
-    cryptoUtils.decryptSingleField.mockResolvedValue({
+    jest.mocked(cryptoFixture(cryptoUtils).decryptSingleField).mockResolvedValue({
       answers: {
         q1: { value: 'clear text answer' },
       },
@@ -180,24 +193,27 @@ describe('UserPage response decrypt helpers', () => {
 
     await instance.handleDecryptQuestionAnswer('q1', 'answer', encryptedResponse);
 
-    expect(cryptoUtils.decryptSingleField).toHaveBeenCalledWith(
-      {
-        answers: {
-          q1: {
-            value: '*',
-            encrypted: true,
-            encryptedPortion: '{"v":2}',
-          },
+    const expectedDecryptSlice: NonNullable<Parameters<typeof cryptoUtils.decryptSingleField>[0]> & {
+      conviction: Record<string, unknown>;
+    } = {
+      answers: {
+        q1: {
+          value: '*',
+          encrypted: true,
+          encryptedPortion: '{"v":2}',
         },
-        additionalComments: {
-          q1: {
-            value: '',
-            encrypted: false,
-          },
-        },
-        importance: {},
-        conviction: {},
       },
+      additionalComments: {
+        q1: {
+          value: '',
+          encrypted: false,
+        },
+      },
+      importance: {},
+      conviction: {},
+    };
+    expect(cryptoUtils.decryptSingleField).toHaveBeenCalledWith(
+      expectedDecryptSlice,
       'q1',
       'answer',
       expect.objectContaining({
@@ -226,7 +242,9 @@ describe('UserPage response decrypt helpers', () => {
       instance.state.questionResponseInfo = kind === 'question' ? [{ id: 'q1', sessionSlug: 'source' }] : [];
       instance.state.surveyResponseInfo = [{ id: 's1', slug: 'source' }];
       instance.state.detailedSurveyResponses = { s1: [{ questionData: { id: 'q1' }, responseData: response }] };
-      cryptoUtils.decryptSingleField.mockResolvedValue({ answers: { q1: { value: 'clear' } } });
+      jest
+        .mocked(cryptoFixture(cryptoUtils).decryptSingleField)
+        .mockResolvedValue({ answers: { q1: { value: 'clear' } } });
       await instance.handleDecryptQuestionAnswer('q1', 'answer', response);
       expect(cryptoUtils.decryptSingleField).toHaveBeenCalledWith(
         expect.anything(),
@@ -269,7 +287,7 @@ describe('UserPage response decrypt helpers', () => {
         ],
       },
     };
-    cryptoUtils.decryptSingleField.mockRejectedValue(new Error('lit unavailable'));
+    jest.mocked(cryptoFixture(cryptoUtils).decryptSingleField).mockRejectedValue(new Error('lit unavailable'));
 
     const didDecrypt = await instance.handleDecryptQuestionAnswer('q1', 'answer', encryptedResponse);
 
@@ -321,7 +339,7 @@ describe('UserPage response decrypt helpers', () => {
         ],
       },
     };
-    cryptoUtils.decryptSingleField.mockResolvedValue({
+    jest.mocked(cryptoFixture(cryptoUtils).decryptSingleField).mockResolvedValue({
       answers: {
         q1: { value: 'clear text answer' },
       },
@@ -349,8 +367,9 @@ describe('UserPage response decrypt helpers', () => {
       };
       instance.state.questionResponseInfo = [{ id: 'q1', sessionSlug: 'source' }];
       instance.state.detailedQuestionResponses = { q1: response };
-      let finish;
-      cryptoUtils.decryptSingleField.mockImplementation(
+      let finish:
+        ((value: Awaited<ReturnType<ReturnType<typeof cryptoFixture>['decryptSingleField']>>) => void) | undefined;
+      jest.mocked(cryptoFixture(cryptoUtils).decryptSingleField).mockImplementation(
         () =>
           new Promise((resolve) => {
             finish = resolve;
@@ -373,7 +392,9 @@ describe('UserPage response decrypt helpers', () => {
       if (change === 'unmount') instance._isMounted = false;
       if (change === 'generation') instance._resetResponseGateAccess();
       const current = instance.state.detailedQuestionResponses.q1;
-      finish({ answers: { q1: { value: 'old decrypted answer' } } });
+      presentFixture<(value: Awaited<ReturnType<ReturnType<typeof cryptoFixture>['decryptSingleField']>>) => void>(
+        finish,
+      )({ answers: { q1: { value: 'old decrypted answer' } } });
       await expect(pending).resolves.toBe(false);
       expect(instance.state.detailedQuestionResponses.q1).toBe(current);
     },
@@ -387,8 +408,9 @@ describe('UserPage response decrypt helpers', () => {
       answer: { value: '*', encrypted: true, encryptedPortion: '{"v":2}' },
     };
     instance.state.detailedQuestionResponses = { q1: response };
-    let finish;
-    cryptoUtils.decryptSingleField.mockImplementation(
+    let finish:
+      ((value: Awaited<ReturnType<ReturnType<typeof cryptoFixture>['decryptSingleField']>>) => void) | undefined;
+    jest.mocked(cryptoFixture(cryptoUtils).decryptSingleField).mockImplementation(
       () =>
         new Promise((resolve) => {
           finish = resolve;
@@ -396,7 +418,9 @@ describe('UserPage response decrypt helpers', () => {
     );
     const pending = instance.handleDecryptQuestionAnswer('q1', 'answer', response);
     instance.state.detailedQuestionResponses = { q1: { ...response } };
-    finish({ answers: { q1: { value: 'clear answer' } } });
+    presentFixture<(value: Awaited<ReturnType<ReturnType<typeof cryptoFixture>['decryptSingleField']>>) => void>(
+      finish,
+    )({ answers: { q1: { value: 'clear answer' } } });
     await expect(pending).resolves.toBe(true);
     expect(instance.state.detailedQuestionResponses.q1.answer.value).toBe('clear answer');
   });
@@ -409,8 +433,8 @@ describe('UserPage response decrypt helpers', () => {
 
     expect(Object.getPrototypeOf(parsed)).toBe(Object.prototype);
     expect(Object.prototype.hasOwnProperty.call(parsed, '__proto__')).toBe(true);
-    expect(parsed.__proto__).toEqual({ polluted: 'yes' });
-    expect(parsed.answer.value).toBe('safe');
-    expect(parsed.polluted).toBeUndefined();
+    expect(readCacheFixture(parsed, ['__proto__'])).toEqual({ polluted: 'yes' });
+    expect(readCacheFixture(parsed, ['answer', 'value'])).toBe('safe');
+    expect(readCacheFixture(parsed, ['polluted'])).toBeUndefined();
   });
 });

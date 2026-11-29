@@ -1,3 +1,13 @@
+import { presentFixture, fixtureRecord, fixtureString } from '../../utilities/web3/web3.testUtils';
+import { readCacheFixture, cacheFixtureArray } from '../../utilities/survey/survey.testUtils';
+import {
+  userPageFixture,
+  userPageGlobals,
+  renderAnalyzeButtonFixture,
+  sbtRefreshFixture,
+  type UserPageFixture,
+  type UserPageTreeNode,
+} from './userPageFixtures.testUtils';
 import {
   UserPage,
   cacheScripts,
@@ -66,7 +76,7 @@ describe('UserPage cache refresh memoization and cache helpers', () => {
       account: '0x00000000000000000000000000000000000000bb',
     });
 
-    const dataByNamespace = {
+    const dataByNamespace: Record<PropertyKey, ReturnType<UserPage['_dgReadAll']>> = {
       surveysCache: [],
       sbtCache: [],
       userCache: [],
@@ -97,7 +107,10 @@ describe('UserPage cache refresh memoization and cache helpers', () => {
     };
 
     instance._dgHasAny = jest.fn(() => true);
-    instance._dgReadAll = jest.fn((name) => dataByNamespace[name] || []);
+    instance._dgReadAll = jest.fn(
+      (name: Parameters<UserPage['_dgReadAll']>[0]) =>
+        dataByNamespace[typeof name === 'symbol' ? name : String(name)] || [],
+    );
     const queueGateChecksSpy = jest.spyOn(instance, '_queueResponseGateAccessChecks');
     const deriveQuestionSpy = jest.spyOn(instance, '_deriveQuestionSection');
 
@@ -115,7 +128,7 @@ describe('UserPage cache refresh memoization and cache helpers', () => {
     expect(instance.state.loadingQuestions).toBe(true);
     expect(queueGateChecksSpy).toHaveBeenCalledTimes(1);
     const pendingSet = queueGateChecksSpy.mock.calls[0][0];
-    expect(Array.from(pendingSet)).toContain('edge::questionResponses');
+    expect(Array.from(presentFixture(pendingSet))).toContain('edge::questionResponses');
   });
 
   it('does not force the initial cache refresh in loadDataFromCache', () => {
@@ -178,7 +191,7 @@ describe('UserPage cache refresh memoization and cache helpers', () => {
     instance._refreshAllDataFromCache({ force: true, markLoading: false });
 
     expect(instance._dgHasAny).toHaveBeenCalledTimes(4);
-    expect(instance._dgHasAny.mock.calls.map(([name]) => name)).toEqual([
+    expect(jest.mocked(instance._dgHasAny).mock.calls.map(([name]) => name)).toEqual([
       'surveysCache',
       'questionsCache',
       'sbtCache',
@@ -198,7 +211,7 @@ describe('UserPage cache refresh memoization and cache helpers', () => {
       answer: { value: 'value' },
     });
 
-    const dataByNamespace = {
+    const dataByNamespace: Record<PropertyKey, ReturnType<UserPage['_dgReadAll']>> = {
       surveysCache: [
         {
           slug: 'edge',
@@ -250,7 +263,10 @@ describe('UserPage cache refresh memoization and cache helpers', () => {
     };
 
     instance._dgHasAny = jest.fn(() => true);
-    instance._dgReadAll = jest.fn((name) => dataByNamespace[name] || []);
+    instance._dgReadAll = jest.fn(
+      (name: Parameters<UserPage['_dgReadAll']>[0]) =>
+        dataByNamespace[typeof name === 'symbol' ? name : String(name)] || [],
+    );
 
     const parseSpy = jest.spyOn(JSON, 'parse');
     instance._refreshAllDataFromCache({ force: true, markLoading: true });

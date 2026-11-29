@@ -1,3 +1,14 @@
+import { fixtureSet } from './userPageFixtures.testUtils';
+import { presentFixture, fixtureRecord, fixtureString } from '../../utilities/web3/web3.testUtils';
+import { readCacheFixture, cacheFixtureArray } from '../../utilities/survey/survey.testUtils';
+import {
+  userPageFixture,
+  userPageGlobals,
+  renderAnalyzeButtonFixture,
+  sbtRefreshFixture,
+  type UserPageFixture,
+  type UserPageTreeNode,
+} from './userPageFixtures.testUtils';
 /** @file UserPage.sbtOwnershipCache.test.jsx */
 import UserPage from './UserPage';
 
@@ -24,18 +35,20 @@ jest.mock('utilities/ai/aiClient.js', () => ({
   })),
 }));
 
-const makeInstance = (props = {}) => {
-  const instance = new UserPage({
-    viewAddress: '0x00000000000000000000000000000000000000aa',
-    network: { id: 84532 },
-    isSurveyCacheReady: true,
-    isQuestionCacheReady: true,
-    isResponsesCacheReady: true,
-    isSBTCacheReady: true,
-    sbtCacheRevision: 0,
-    questionResponsesNonce: 0,
-    ...props,
-  });
+const makeInstance = (props: Partial<import('react').ComponentProps<typeof UserPage>> = {}) => {
+  const instance = userPageFixture(
+    new UserPage({
+      viewAddress: '0x00000000000000000000000000000000000000aa',
+      network: { id: 84532 },
+      isSurveyCacheReady: true,
+      isQuestionCacheReady: true,
+      isResponsesCacheReady: true,
+      isSBTCacheReady: true,
+      sbtCacheRevision: 0,
+      questionResponsesNonce: 0,
+      ...props,
+    }),
+  );
 
   instance._isMounted = true;
   instance.setState = jest.fn((update, cb) => {
@@ -56,7 +69,7 @@ describe('UserPage SBT ownership cache fallback', () => {
     const networkID = '84532';
     const instance = makeInstance({ viewAddress });
 
-    const dataByNamespace = {
+    const dataByNamespace: Record<PropertyKey, ReturnType<UserPage['_dgReadAll']>> = {
       surveysCache: [],
       questionsCache: [],
       sbtCache: [
@@ -82,7 +95,10 @@ describe('UserPage SBT ownership cache fallback', () => {
     };
 
     instance._dgHasAny = jest.fn(() => true);
-    instance._dgReadAll = jest.fn((name) => dataByNamespace[name] || []);
+    instance._dgReadAll = jest.fn(
+      (name: Parameters<UserPage['_dgReadAll']>[0]) =>
+        dataByNamespace[typeof name === 'symbol' ? name : String(name)] || [],
+    );
 
     instance._refreshAllDataFromCache({ force: true, markLoading: true });
 
@@ -136,7 +152,7 @@ describe('UserPage SBT ownership cache fallback', () => {
         },
       },
     };
-    const dataByNamespace = {
+    const dataByNamespace: Record<PropertyKey, ReturnType<UserPage['_dgReadAll']>> = {
       surveysCache: [],
       questionsCache: [],
       sbtCache: [legacyEntry, authoritativeEntry],
@@ -144,7 +160,10 @@ describe('UserPage SBT ownership cache fallback', () => {
     };
 
     instance._dgHasAny = jest.fn(() => true);
-    instance._dgReadAll = jest.fn((name) => dataByNamespace[name] || []);
+    instance._dgReadAll = jest.fn(
+      (name: Parameters<UserPage['_dgReadAll']>[0]) =>
+        dataByNamespace[typeof name === 'symbol' ? name : String(name)] || [],
+    );
 
     instance._refreshAllDataFromCache({ force: true, markLoading: true });
 
@@ -189,7 +208,7 @@ describe('UserPage SBT ownership cache fallback', () => {
         },
       },
     };
-    const dataByNamespace = {
+    const dataByNamespace: Record<PropertyKey, ReturnType<UserPage['_dgReadAll']>> = {
       surveysCache: [],
       questionsCache: [],
       sbtCache: [authoritativeEntry, legacyEntry],
@@ -197,7 +216,10 @@ describe('UserPage SBT ownership cache fallback', () => {
     };
 
     instance._dgHasAny = jest.fn(() => true);
-    instance._dgReadAll = jest.fn((name) => dataByNamespace[name] || []);
+    instance._dgReadAll = jest.fn(
+      (name: Parameters<UserPage['_dgReadAll']>[0]) =>
+        dataByNamespace[typeof name === 'symbol' ? name : String(name)] || [],
+    );
 
     instance._refreshAllDataFromCache({ force: true, markLoading: true });
 
@@ -209,7 +231,7 @@ describe('UserPage SBT ownership cache fallback', () => {
     const networkID = '84532';
     const instance = makeInstance({ viewAddress });
 
-    const dataByNamespace = {
+    const dataByNamespace: Record<PropertyKey, ReturnType<UserPage['_dgReadAll']>> = {
       surveysCache: [],
       questionsCache: [],
       sbtCache: [
@@ -236,7 +258,10 @@ describe('UserPage SBT ownership cache fallback', () => {
     };
 
     instance._dgHasAny = jest.fn(() => true);
-    instance._dgReadAll = jest.fn((name) => dataByNamespace[name] || []);
+    instance._dgReadAll = jest.fn(
+      (name: Parameters<UserPage['_dgReadAll']>[0]) =>
+        dataByNamespace[typeof name === 'symbol' ? name : String(name)] || [],
+    );
 
     instance._refreshAllDataFromCache({ force: true, markLoading: true });
 
@@ -257,7 +282,7 @@ describe('UserPage SBT ownership cache fallback', () => {
     const networkID = '84532';
     const instance = makeInstance({ viewAddress });
 
-    const dataByNamespace = {
+    const dataByNamespace: Record<PropertyKey, ReturnType<UserPage['_dgReadAll']>> = {
       surveysCache: [],
       questionsCache: [],
       sbtCache: [
@@ -281,7 +306,10 @@ describe('UserPage SBT ownership cache fallback', () => {
     };
 
     instance._dgHasAny = jest.fn(() => true);
-    instance._dgReadAll = jest.fn((name) => dataByNamespace[name] || []);
+    instance._dgReadAll = jest.fn(
+      (name: Parameters<UserPage['_dgReadAll']>[0]) =>
+        dataByNamespace[typeof name === 'symbol' ? name : String(name)] || [],
+    );
 
     instance._refreshAllDataFromCache({ force: true, markLoading: true });
 
@@ -294,7 +322,7 @@ describe('UserPage SBT ownership cache fallback', () => {
     const networkID = '84532';
     const instance = makeInstance({ viewAddress });
 
-    const dataByNamespace = {
+    const dataByNamespace: Record<PropertyKey, ReturnType<UserPage['_dgReadAll']>> = {
       surveysCache: [],
       questionsCache: [],
       sbtCache: [
@@ -337,7 +365,10 @@ describe('UserPage SBT ownership cache fallback', () => {
     };
 
     instance._dgHasAny = jest.fn(() => true);
-    instance._dgReadAll = jest.fn((name) => dataByNamespace[name] || []);
+    instance._dgReadAll = jest.fn(
+      (name: Parameters<UserPage['_dgReadAll']>[0]) =>
+        dataByNamespace[typeof name === 'symbol' ? name : String(name)] || [],
+    );
 
     instance._refreshAllDataFromCache({ force: true, markLoading: true });
 
@@ -350,7 +381,7 @@ describe('UserPage SBT ownership cache fallback', () => {
     const networkID = '84532';
     const instance = makeInstance({ viewAddress });
 
-    const dataByNamespace = {
+    const dataByNamespace: Record<PropertyKey, ReturnType<UserPage['_dgReadAll']>> = {
       surveysCache: [],
       questionsCache: [],
       sbtCache: [],
@@ -378,13 +409,16 @@ describe('UserPage SBT ownership cache fallback', () => {
       ],
     };
 
-    instance._dgReadAll = jest.fn((name) => dataByNamespace[name] || []);
+    instance._dgReadAll = jest.fn(
+      (name: Parameters<UserPage['_dgReadAll']>[0]) =>
+        dataByNamespace[typeof name === 'symbol' ? name : String(name)] || [],
+    );
 
     const aggregate = instance._collectUnifiedCacheData({ networkID, viewAddressLower: viewLower });
-    const sbtEntry = aggregate.sbtAggregate[`${networkID}:0x100`];
+    const sbtEntry = readCacheFixture(aggregate, ['sbtAggregate', `${networkID}:0x100`]);
 
-    expect(sbtEntry.burnedSet.has(viewLower)).toBe(true);
-    expect(sbtEntry.mintedSet.has(viewLower)).toBe(false);
-    expect(instance._deriveSbtSection(aggregate, viewLower).sbtList).toHaveLength(0);
+    expect(fixtureSet(readCacheFixture(sbtEntry, ['burnedSet'])).has(viewLower)).toBe(true);
+    expect(fixtureSet(readCacheFixture(sbtEntry, ['mintedSet'])).has(viewLower)).toBe(false);
+    expect(readCacheFixture(instance._deriveSbtSection(aggregate, viewLower), ['sbtList'])).toHaveLength(0);
   });
 });

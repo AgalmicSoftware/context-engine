@@ -1,3 +1,13 @@
+import { presentFixture, fixtureRecord, fixtureString } from '../../utilities/web3/web3.testUtils';
+import { readCacheFixture, cacheFixtureArray } from '../../utilities/survey/survey.testUtils';
+import {
+  userPageFixture,
+  userPageGlobals,
+  renderAnalyzeButtonFixture,
+  sbtRefreshFixture,
+  type UserPageFixture,
+  type UserPageTreeNode,
+} from './userPageFixtures.testUtils';
 import { UserPage, makeInstance, setupUserPageCacheRefreshTestLifecycle } from './UserPage.cacheRefresh.testUtils';
 
 describe('UserPage cache refresh response hydration', () => {
@@ -8,7 +18,7 @@ describe('UserPage cache refresh response hydration', () => {
     const networkID = '84532';
     const instance = makeInstance({ viewAddress });
 
-    const dataByNamespace = {
+    const dataByNamespace: Record<PropertyKey, ReturnType<UserPage['_dgReadAll']>> = {
       surveysCache: [],
       sbtCache: [],
       questionsCache: [],
@@ -38,7 +48,10 @@ describe('UserPage cache refresh response hydration', () => {
     };
 
     instance._dgHasAny = jest.fn(() => true);
-    instance._dgReadAll = jest.fn((name) => dataByNamespace[name] || []);
+    instance._dgReadAll = jest.fn(
+      (name: Parameters<UserPage['_dgReadAll']>[0]) =>
+        dataByNamespace[typeof name === 'symbol' ? name : String(name)] || [],
+    );
 
     instance._refreshAllDataFromCache({ force: true, markLoading: true });
 
@@ -91,7 +104,7 @@ describe('UserPage cache refresh response hydration', () => {
     const cachedSurvey = { id: 's-cache-only', title: 'Cached survey', questionIDs: [] };
     const cachedQuestion = { id: 'q-cache-only', prompt: 'Cached question', type: 'freeform' };
 
-    const dataByNamespace = {
+    const dataByNamespace: Record<PropertyKey, ReturnType<UserPage['_dgReadAll']>> = {
       surveysCache: [],
       sbtCache: [],
       questionsCache: [],
@@ -113,7 +126,10 @@ describe('UserPage cache refresh response hydration', () => {
     };
 
     instance._dgHasAny = jest.fn(() => true);
-    instance._dgReadAll = jest.fn((name) => dataByNamespace[name] || []);
+    instance._dgReadAll = jest.fn(
+      (name: Parameters<UserPage['_dgReadAll']>[0]) =>
+        dataByNamespace[typeof name === 'symbol' ? name : String(name)] || [],
+    );
 
     instance._refreshAllDataFromCache({ force: true, markLoading: true });
 
@@ -132,7 +148,7 @@ describe('UserPage cache refresh response hydration', () => {
       activeSessionSlug: 'demo',
     });
 
-    const dataByNamespace = {
+    const dataByNamespace: Record<PropertyKey, ReturnType<UserPage['_dgReadAll']>> = {
       surveysCache: [],
       sbtCache: [],
       userCache: [],
@@ -164,7 +180,10 @@ describe('UserPage cache refresh response hydration', () => {
     };
 
     instance._dgHasAny = jest.fn(() => true);
-    instance._dgReadAll = jest.fn((name) => dataByNamespace[name] || []);
+    instance._dgReadAll = jest.fn(
+      (name: Parameters<UserPage['_dgReadAll']>[0]) =>
+        dataByNamespace[typeof name === 'symbol' ? name : String(name)] || [],
+    );
 
     instance._refreshAllDataFromCache({ force: true, markLoading: true });
 
@@ -189,7 +208,7 @@ describe('UserPage cache refresh response hydration', () => {
     const networkID = '84532';
     const instance = makeInstance({ viewAddress });
 
-    const dataByNamespace = {
+    const dataByNamespace: Record<PropertyKey, ReturnType<UserPage['_dgReadAll']>> = {
       surveysCache: [],
       sbtCache: [],
       userCache: [
@@ -220,7 +239,10 @@ describe('UserPage cache refresh response hydration', () => {
     };
 
     instance._dgHasAny = jest.fn(() => true);
-    instance._dgReadAll = jest.fn((name) => dataByNamespace[name] || []);
+    instance._dgReadAll = jest.fn(
+      (name: Parameters<UserPage['_dgReadAll']>[0]) =>
+        dataByNamespace[typeof name === 'symbol' ? name : String(name)] || [],
+    );
 
     instance._refreshAllDataFromCache({ force: true, markLoading: true });
 
@@ -235,7 +257,7 @@ describe('UserPage cache refresh response hydration', () => {
     const networkID = '84532';
     const instance = makeInstance({ viewAddress });
 
-    const dataByNamespace = {
+    const dataByNamespace: Record<PropertyKey, ReturnType<UserPage['_dgReadAll']>> = {
       surveysCache: [],
       sbtCache: [],
       questionsCache: [],
@@ -268,7 +290,10 @@ describe('UserPage cache refresh response hydration', () => {
     };
 
     instance._dgHasAny = jest.fn(() => true);
-    instance._dgReadAll = jest.fn((name) => dataByNamespace[name] || []);
+    instance._dgReadAll = jest.fn(
+      (name: Parameters<UserPage['_dgReadAll']>[0]) =>
+        dataByNamespace[typeof name === 'symbol' ? name : String(name)] || [],
+    );
 
     instance._refreshAllDataFromCache({ force: true, markLoading: true });
 
@@ -283,7 +308,7 @@ describe('UserPage cache refresh response hydration', () => {
     const networkID = '84532';
     const instance = makeInstance({ viewAddress });
 
-    const dataByNamespace = {
+    const dataByNamespace: Record<PropertyKey, ReturnType<UserPage['_dgReadAll']>> = {
       surveysCache: [],
       sbtCache: [],
       questionsCache: [
@@ -334,7 +359,10 @@ describe('UserPage cache refresh response hydration', () => {
     };
 
     instance._dgHasAny = jest.fn(() => true);
-    instance._dgReadAll = jest.fn((name) => dataByNamespace[name] || []);
+    instance._dgReadAll = jest.fn(
+      (name: Parameters<UserPage['_dgReadAll']>[0]) =>
+        dataByNamespace[typeof name === 'symbol' ? name : String(name)] || [],
+    );
 
     instance._refreshAllDataFromCache({ force: true, markLoading: true });
 
@@ -348,7 +376,7 @@ describe('UserPage cache refresh response hydration', () => {
     const networkID = '84532';
     const instance = makeInstance({ viewAddress });
 
-    const dataByNamespace = {
+    const dataByNamespace: Record<PropertyKey, ReturnType<UserPage['_dgReadAll']>> = {
       surveysCache: [
         {
           slug: 'stale',
@@ -420,7 +448,10 @@ describe('UserPage cache refresh response hydration', () => {
     };
 
     instance._dgHasAny = jest.fn(() => true);
-    instance._dgReadAll = jest.fn((name) => dataByNamespace[name] || []);
+    instance._dgReadAll = jest.fn(
+      (name: Parameters<UserPage['_dgReadAll']>[0]) =>
+        dataByNamespace[typeof name === 'symbol' ? name : String(name)] || [],
+    );
 
     instance._refreshAllDataFromCache({ force: true, markLoading: true });
 
@@ -434,7 +465,7 @@ describe('UserPage cache refresh response hydration', () => {
     const networkID = '84532';
     const instance = makeInstance({ viewAddress });
 
-    const dataByNamespace = {
+    const dataByNamespace: Record<PropertyKey, ReturnType<UserPage['_dgReadAll']>> = {
       surveysCache: [],
       sbtCache: [],
       questionsCache: [
@@ -493,7 +524,10 @@ describe('UserPage cache refresh response hydration', () => {
     };
 
     instance._dgHasAny = jest.fn(() => true);
-    instance._dgReadAll = jest.fn((name) => dataByNamespace[name] || []);
+    instance._dgReadAll = jest.fn(
+      (name: Parameters<UserPage['_dgReadAll']>[0]) =>
+        dataByNamespace[typeof name === 'symbol' ? name : String(name)] || [],
+    );
 
     instance._refreshAllDataFromCache({ force: true, markLoading: true });
 
@@ -506,7 +540,7 @@ describe('UserPage cache refresh response hydration', () => {
     const networkID = '84532';
     const instance = makeInstance({ viewAddress });
 
-    const dataByNamespace = {
+    const dataByNamespace: Record<PropertyKey, ReturnType<UserPage['_dgReadAll']>> = {
       surveysCache: [],
       sbtCache: [],
       userCache: [],
@@ -534,7 +568,10 @@ describe('UserPage cache refresh response hydration', () => {
     };
 
     instance._dgHasAny = jest.fn(() => true);
-    instance._dgReadAll = jest.fn((name) => dataByNamespace[name] || []);
+    instance._dgReadAll = jest.fn(
+      (name: Parameters<UserPage['_dgReadAll']>[0]) =>
+        dataByNamespace[typeof name === 'symbol' ? name : String(name)] || [],
+    );
 
     instance._refreshAllDataFromCache({ force: true, markLoading: true });
 
@@ -547,7 +584,7 @@ describe('UserPage cache refresh response hydration', () => {
     const networkID = '84532';
     const instance = makeInstance({ viewAddress });
 
-    const dataByNamespace = {
+    const dataByNamespace: Record<PropertyKey, ReturnType<UserPage['_dgReadAll']>> = {
       surveysCache: [],
       sbtCache: [],
       userCache: [],
@@ -578,7 +615,10 @@ describe('UserPage cache refresh response hydration', () => {
     };
 
     instance._dgHasAny = jest.fn(() => true);
-    instance._dgReadAll = jest.fn((name) => dataByNamespace[name] || []);
+    instance._dgReadAll = jest.fn(
+      (name: Parameters<UserPage['_dgReadAll']>[0]) =>
+        dataByNamespace[typeof name === 'symbol' ? name : String(name)] || [],
+    );
 
     instance._refreshAllDataFromCache({ force: true, markLoading: true });
 
@@ -592,7 +632,7 @@ describe('UserPage cache refresh response hydration', () => {
     const networkID = '84532';
     const instance = makeInstance({ viewAddress });
 
-    const dataByNamespace = {
+    const dataByNamespace: Record<PropertyKey, ReturnType<UserPage['_dgReadAll']>> = {
       surveysCache: [],
       sbtCache: [],
       userCache: [],
@@ -623,7 +663,10 @@ describe('UserPage cache refresh response hydration', () => {
     };
 
     instance._dgHasAny = jest.fn(() => true);
-    instance._dgReadAll = jest.fn((name) => dataByNamespace[name] || []);
+    instance._dgReadAll = jest.fn(
+      (name: Parameters<UserPage['_dgReadAll']>[0]) =>
+        dataByNamespace[typeof name === 'symbol' ? name : String(name)] || [],
+    );
 
     instance._refreshAllDataFromCache({ force: true, markLoading: true });
 

@@ -1,3 +1,13 @@
+import { presentFixture, fixtureRecord, fixtureString } from '../../utilities/web3/web3.testUtils';
+import { readCacheFixture, cacheFixtureArray } from '../../utilities/survey/survey.testUtils';
+import {
+  userPageFixture,
+  userPageGlobals,
+  renderAnalyzeButtonFixture,
+  sbtRefreshFixture,
+  type UserPageFixture,
+  type UserPageTreeNode,
+} from './userPageFixtures.testUtils';
 import { UserPage, makeInstance, setupUserPageCacheRefreshTestLifecycle } from './UserPage.cacheRefresh.testUtils';
 
 describe('UserPage cache refresh aggregation and scheduling', () => {
@@ -21,7 +31,7 @@ describe('UserPage cache refresh aggregation and scheduling', () => {
       answer: { value: 'value' },
     });
 
-    const dataByNamespace = {
+    const dataByNamespace: Record<PropertyKey, ReturnType<UserPage['_dgReadAll']>> = {
       surveysCache: [
         {
           slug: 'edge',
@@ -101,7 +111,10 @@ describe('UserPage cache refresh aggregation and scheduling', () => {
     };
 
     instance._dgHasAny = jest.fn(() => true);
-    instance._dgReadAll = jest.fn((name) => dataByNamespace[name] || []);
+    instance._dgReadAll = jest.fn(
+      (name: Parameters<UserPage['_dgReadAll']>[0]) =>
+        dataByNamespace[typeof name === 'symbol' ? name : String(name)] || [],
+    );
 
     instance._refreshAllDataFromCache({ force: true, markLoading: true });
 

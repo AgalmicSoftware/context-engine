@@ -1,3 +1,13 @@
+import { presentFixture, fixtureRecord, fixtureString } from '../../utilities/web3/web3.testUtils';
+import { readCacheFixture, cacheFixtureArray } from '../../utilities/survey/survey.testUtils';
+import {
+  userPageFixture,
+  userPageGlobals,
+  renderAnalyzeButtonFixture,
+  sbtRefreshFixture,
+  type UserPageFixture,
+  type UserPageTreeNode,
+} from './userPageFixtures.testUtils';
 import {
   UserPage,
   checkSponsoredAccess,
@@ -9,7 +19,7 @@ import {
 } from './UserPage.cacheRefresh.testUtils';
 import { buildUserPageGateAccessCacheKey, buildUserPageGatePendingKey } from './userPageHelpers';
 
-const buildGateAccessCacheKey = (instance, { slug = '', resourceKey = '' } = {}) =>
+const buildGateAccessCacheKey = (instance: UserPageFixture, { slug = '', resourceKey = '' } = {}) =>
   buildUserPageGateAccessCacheKey({
     account: instance.props.account,
     networkID: instance.props.network?.id,
@@ -33,7 +43,7 @@ describe('UserPage cache refresh gate access', () => {
       status: 'granted',
       ts: Date.now() - 61 * 1000,
     });
-    checkSponsoredAccess.mockResolvedValue({
+    jest.mocked(checkSponsoredAccess).mockResolvedValue({
       status: 'denied',
       gate: null,
       resourceKey: 'questionResponses',
@@ -59,7 +69,7 @@ describe('UserPage cache refresh gate access', () => {
       slug: 'edge',
       resourceKey: 'questionResponses',
     });
-    checkSponsoredAccess.mockResolvedValue({
+    jest.mocked(checkSponsoredAccess).mockResolvedValue({
       status: 'error',
       gate: null,
       resourceKey: 'questionResponses',
@@ -86,7 +96,7 @@ describe('UserPage cache refresh gate access', () => {
       slug: 'edge',
       resourceKey: 'questionResponses',
     });
-    checkSponsoredAccess.mockRejectedValue(new Error('gate unavailable'));
+    jest.mocked(checkSponsoredAccess).mockRejectedValue(new Error('gate unavailable'));
 
     instance._queueResponseGateAccessChecks(
       new Set([buildUserPageGatePendingKey({ slug: 'edge', resourceKey: 'questionResponses' })]),
@@ -119,7 +129,7 @@ describe('UserPage cache refresh gate access', () => {
       slug: 'rxc',
       resourceKey: 'questionResponses',
     });
-    checkSponsoredAccess.mockResolvedValue({
+    jest.mocked(checkSponsoredAccess).mockResolvedValue({
       status: 'denied',
       gate: null,
       resourceKey: 'questionResponses',
@@ -157,8 +167,8 @@ describe('UserPage cache refresh gate access', () => {
   it('ignores stale gate access promises after a reset', async () => {
     const account = '0x00000000000000000000000000000000000000bb';
     const instance = makeInstance({ account });
-    const deferred = createDeferred();
-    checkSponsoredAccess.mockImplementation(() => deferred.promise);
+    const deferred = createDeferred<Awaited<ReturnType<typeof checkSponsoredAccess>>>();
+    jest.mocked(checkSponsoredAccess).mockImplementation(() => deferred.promise);
     const queueSpy = jest.spyOn(instance, 'queueCacheRefresh').mockImplementation(() => {});
     const retrySpy = jest.spyOn(instance, 'scheduleResponseGateRetry').mockImplementation(() => {});
     const pendingKey = buildUserPageGatePendingKey({
@@ -294,7 +304,7 @@ describe('UserPage cache refresh gate access', () => {
     instance.state.hasUncertainUserData = true;
     const retrySpy = jest.spyOn(instance, 'scheduleResponseGateRetry').mockImplementation(() => {});
 
-    const dataByNamespace = {
+    const dataByNamespace: Record<PropertyKey, ReturnType<UserPage['_dgReadAll']>> = {
       surveysCache: [],
       sbtCache: [],
       userCache: [],
@@ -319,7 +329,10 @@ describe('UserPage cache refresh gate access', () => {
     };
 
     instance._dgHasAny = jest.fn(() => true);
-    instance._dgReadAll = jest.fn((name) => dataByNamespace[name] || []);
+    instance._dgReadAll = jest.fn(
+      (name: Parameters<UserPage['_dgReadAll']>[0]) =>
+        dataByNamespace[typeof name === 'symbol' ? name : String(name)] || [],
+    );
 
     instance._refreshAllDataFromCache({ force: true, markLoading: true });
 

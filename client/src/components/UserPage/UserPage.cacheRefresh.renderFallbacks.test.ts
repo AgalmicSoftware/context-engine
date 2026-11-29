@@ -1,3 +1,13 @@
+import { presentFixture, fixtureRecord, fixtureString } from '../../utilities/web3/web3.testUtils';
+import { readCacheFixture, cacheFixtureArray } from '../../utilities/survey/survey.testUtils';
+import {
+  userPageFixture,
+  userPageGlobals,
+  renderAnalyzeButtonFixture,
+  sbtRefreshFixture,
+  type UserPageFixture,
+  type UserPageTreeNode,
+} from './userPageFixtures.testUtils';
 import {
   UserPage,
   cacheScripts,
@@ -12,9 +22,9 @@ import { NOTHING_TO_ANALYZE_TITLE } from './userPageLoadingStateHelpers';
 import { cloneSessionModePreset, SESSION_MODE_PRESET_IDS } from '../../utilities/session/sessionModeProfile';
 
 // The Analyze button is drawn by the "Analyze me" arrival, which tells it whether a press is waiting to start.
-const analyzeButtonOf = (tree) => {
+const analyzeButtonOf = (tree: import('react').ReactNode) => {
   const arrival = collectTreeNodes(tree, (node) => getNodeTypeName(node) === 'AnalyzeLinkArrival')[0];
-  const button = arrival.props.children(false, () => {});
+  const button = renderAnalyzeButtonFixture(arrival);
   expect(button.type).toBe('button');
   expect(treeHasText(button, 'Analyze')).toBe(true);
   return button;
@@ -134,7 +144,7 @@ describe('UserPage cache refresh render and SBT fallbacks', () => {
     const retrySpy = jest.spyOn(instance, 'scheduleResponseGateRetry').mockImplementation(() => {});
     const toDataUrlSpy = jest.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,');
     try {
-      const dataByNamespace = {
+      const dataByNamespace: Record<PropertyKey, ReturnType<UserPage['_dgReadAll']>> = {
         surveysCache: [],
         sbtCache: [],
         userCache: [],
@@ -164,7 +174,10 @@ describe('UserPage cache refresh render and SBT fallbacks', () => {
       };
 
       instance._dgHasAny = jest.fn(() => true);
-      instance._dgReadAll = jest.fn((name) => dataByNamespace[name] || []);
+      instance._dgReadAll = jest.fn(
+        (name: Parameters<UserPage['_dgReadAll']>[0]) =>
+          dataByNamespace[typeof name === 'symbol' ? name : String(name)] || [],
+      );
 
       instance._refreshAllDataFromCache({ force: true, markLoading: true });
 
@@ -251,7 +264,7 @@ describe('UserPage cache refresh render and SBT fallbacks', () => {
         sessionSlug: 'edge',
       });
 
-      sbtCards[0].props.refreshSbtData('0x0000000000000000000000000000000000000def');
+      presentFixture(sbtRefreshFixture(sbtCards[0]).refreshSbtData)('0x0000000000000000000000000000000000000def');
 
       expect(refreshSbtData).toHaveBeenCalledTimes(1);
       expect(refreshSbtData).toHaveBeenCalledWith('0x0000000000000000000000000000000000000def', 'edge');
@@ -280,7 +293,7 @@ describe('UserPage cache refresh render and SBT fallbacks', () => {
   });
 
   it('allows survey/question sections to resolve while deep scan is running when deep-scan loading is disabled globally', () => {
-    globalThis.CE_USER_PROFILE_DEEP_SCAN_LOADING = false;
+    userPageGlobals.CE_USER_PROFILE_DEEP_SCAN_LOADING = false;
     const instance = makeInstance();
     instance.state = {
       ...instance.state,
@@ -300,7 +313,7 @@ describe('UserPage cache refresh render and SBT fallbacks', () => {
   });
 
   it('suppresses "No surveys created." while a deep scan is still running', () => {
-    globalThis.CE_USER_PROFILE_DEEP_SCAN_LOADING = false;
+    userPageGlobals.CE_USER_PROFILE_DEEP_SCAN_LOADING = false;
     const instance = makeInstance({
       viewAddress: '0x00000000000000000000000000000000000000aa',
     });
@@ -519,7 +532,7 @@ describe('UserPage cache refresh render and SBT fallbacks', () => {
     const viewLower = viewAddress.toLowerCase();
     const instance = makeInstance({ viewAddress });
 
-    const dataByNamespace = {
+    const dataByNamespace: Record<PropertyKey, ReturnType<UserPage['_dgReadAll']>> = {
       surveysCache: [],
       questionsCache: [],
       userCache: [],
@@ -549,15 +562,22 @@ describe('UserPage cache refresh render and SBT fallbacks', () => {
     };
 
     instance._dgHasAny = jest.fn(() => true);
-    instance._dgReadAll = jest.fn((name) => dataByNamespace[name] || []);
+    instance._dgReadAll = jest.fn(
+      (name: Parameters<UserPage['_dgReadAll']>[0]) =>
+        dataByNamespace[typeof name === 'symbol' ? name : String(name)] || [],
+    );
     instance._refreshAllDataFromCache({ force: true, markLoading: true });
     const tree = instance.render();
     const [sbtSection] = collectTreeNodes(tree, (node) => getNodeTypeName(node) === 'UserPageSbtSection');
 
     expect(sbtSection).toBeTruthy();
     expect(sbtSection.props.sbtEntries).toHaveLength(1);
-    expect(sbtSection.props.sbtEntries[0].sbtInfo.sbtAddress).toBe('0x1000000000000000000000000000000000000001');
-    expect(String(sbtSection.props.sbtEntries[0].sbtInfo.name || '')).toContain('Group');
+    expect(readCacheFixture(sbtSection, ['props', 'sbtEntries', 0, 'sbtInfo', 'sbtAddress'])).toBe(
+      '0x1000000000000000000000000000000000000001',
+    );
+    expect(String(readCacheFixture(sbtSection, ['props', 'sbtEntries', 0, 'sbtInfo', 'name']) || '')).toContain(
+      'Group',
+    );
   });
 
   it('renders masked display text for held SBTs with locked names', () => {
@@ -565,7 +585,7 @@ describe('UserPage cache refresh render and SBT fallbacks', () => {
     const viewLower = viewAddress.toLowerCase();
     const instance = makeInstance({ viewAddress });
 
-    const dataByNamespace = {
+    const dataByNamespace: Record<PropertyKey, ReturnType<UserPage['_dgReadAll']>> = {
       surveysCache: [],
       questionsCache: [],
       userCache: [],
@@ -594,14 +614,17 @@ describe('UserPage cache refresh render and SBT fallbacks', () => {
     };
 
     instance._dgHasAny = jest.fn(() => true);
-    instance._dgReadAll = jest.fn((name) => dataByNamespace[name] || []);
+    instance._dgReadAll = jest.fn(
+      (name: Parameters<UserPage['_dgReadAll']>[0]) =>
+        dataByNamespace[typeof name === 'symbol' ? name : String(name)] || [],
+    );
     instance._refreshAllDataFromCache({ force: true, markLoading: true });
     const tree = instance.render();
     const [sbtSection] = collectTreeNodes(tree, (node) => getNodeTypeName(node) === 'UserPageSbtSection');
 
     expect(sbtSection).toBeTruthy();
     expect(sbtSection.props.sbtEntries).toHaveLength(1);
-    expect(sbtSection.props.sbtEntries[0].sbtInfo.name).toBe('[encrypted]');
+    expect(readCacheFixture(sbtSection, ['props', 'sbtEntries', 0, 'sbtInfo', 'name'])).toBe('[encrypted]');
   });
 
   it('carries the profile session and Hosted readiness into comparison', () => {
