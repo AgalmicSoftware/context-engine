@@ -83,7 +83,7 @@ const actGlobal = globalThis as typeof globalThis & {
 };
 
 jest.mock('../../../utilities/ai/aiClient', () => {
-  const actual = jest.requireActual('../../../utilities/ai/aiClient');
+  const actual = jest.requireActual<typeof import('../../../utilities/ai/aiClient')>('../../../utilities/ai/aiClient');
   return {
     ...actual,
     requestAiRewrite: jest.fn(),
@@ -91,7 +91,7 @@ jest.mock('../../../utilities/ai/aiClient', () => {
 });
 
 jest.mock('../../../utilities/useWhisper', () => {
-  const actual = jest.requireActual('../../../utilities/useWhisper');
+  const actual = jest.requireActual<typeof import('../../../utilities/useWhisper')>('../../../utilities/useWhisper');
   return { ...actual, useWhisper: jest.fn() };
 });
 
@@ -574,15 +574,16 @@ describe('AudioInput', () => {
   it('keeps AI waiting text out of parent updates during rerenders', () => {
     mockRequestAiRewrite.mockImplementation(() => new Promise(() => {}));
     let waitingTick: (() => void) | null = null;
-    const setIntervalMock: typeof window.setInterval = (handler: TimerHandler) => {
+    const browserTimers: Pick<Window, 'setInterval' | 'clearInterval'> = window;
+    const setIntervalMock: Window['setInterval'] = (handler: TimerHandler) => {
       if (typeof handler === 'function') {
         waitingTick = () => handler();
       }
       return 1;
     };
     const clearIntervalMock: typeof window.clearInterval = () => {};
-    jest.spyOn(window, 'setInterval').mockImplementation(setIntervalMock);
-    jest.spyOn(window, 'clearInterval').mockImplementation(clearIntervalMock);
+    jest.spyOn(browserTimers, 'setInterval').mockImplementation(setIntervalMock);
+    jest.spyOn(browserTimers, 'clearInterval').mockImplementation(clearIntervalMock);
     const updateFns = [jest.fn(), jest.fn(), jest.fn(), jest.fn()];
 
     act(() => {

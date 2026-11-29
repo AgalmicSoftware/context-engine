@@ -47,18 +47,6 @@
       "count": 1
     },
     {
-      "signature": "src/components/Shared/AudioInput/AudioInput.test.tsx|TS2322|Type '(handler: TimerHandler) => number' is not assignable to type '((handler: TimerHandler, timeout?: number | undefined, ...arguments: any[]) => number) & { (handler: TimerHandler, timeout?: number | undefined, ...arguments: any[]): number; <TArgs extends any[]>(callback: (...args: TArgs) => void, delay?: number | undefined, ...args: TArgs): Timeout; (callback: (_: void) => void, ...'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/Shared/AudioInput/AudioInput.test.tsx|TS2698|Spread types may only be created from object types.",
-      "count": 2
-    },
-    {
-      "signature": "src/components/Shared/CETooltip.reactstrapDefaults.test.ts|TS18048|'transition' is possibly 'undefined'.",
-      "count": 1
-    },
-    {
       "signature": "src/components/TagPage/TagPage.test.tsx|TS2556|A spread argument must either have a tuple type or be passed to a rest parameter.",
       "count": 1
     },
