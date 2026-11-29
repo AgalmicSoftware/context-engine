@@ -1,3 +1,6 @@
+import { presentFixture } from './sbtFixtures.testUtils';
+import { createGroupFixture } from './createGroupFixtures.testUtils';
+import type { ComponentProps } from 'react';
 import { act } from '@testing-library/react';
 import { ethers } from 'ethers';
 
@@ -9,7 +12,7 @@ const SBT_FACTORY_RECEIPT_TEST_IFACE = new ethers.utils.Interface([
   'event SBTCreatedDeterministic(address indexed sbtAddress, bytes32 indexed salt)',
 ]);
 
-const makeFactoryReceiptLog = (eventName, args) => {
+const makeFactoryReceiptLog = (eventName: string, args: readonly unknown[]) => {
   const encoded = SBT_FACTORY_RECEIPT_TEST_IFACE.encodeEventLog(
     SBT_FACTORY_RECEIPT_TEST_IFACE.getEvent(eventName),
     args,
@@ -21,14 +24,14 @@ const makeFactoryReceiptLog = (eventName, args) => {
   };
 };
 
-const makeInstance = (props = {}) => {
+const makeInstance = (props: Partial<ComponentProps<typeof CreateSBTGroup>> = {}) => {
   const instance = new CreateSBTGroup(props);
   instance.setState = (update, cb) => {
     const next = typeof update === 'function' ? update(instance.state) : update;
     instance.state = { ...instance.state, ...next };
     if (cb) cb();
   };
-  return instance;
+  return createGroupFixture(instance);
 };
 
 describe('CreateSBTGroup deterministic deploy payloads', () => {
@@ -225,12 +228,12 @@ describe('CreateSBTGroup deterministic deploy payloads', () => {
       },
     }));
 
-    let resolveFirstPrediction;
-    let resolveSecondPrediction;
-    const firstPrediction = new Promise((resolve) => {
+    let resolveFirstPrediction: ((value: string) => void) | undefined;
+    let resolveSecondPrediction: ((value: string) => void) | undefined;
+    const firstPrediction = new Promise<string>((resolve) => {
       resolveFirstPrediction = resolve;
     });
-    const secondPrediction = new Promise((resolve) => {
+    const secondPrediction = new Promise<string>((resolve) => {
       resolveSecondPrediction = resolve;
     });
 
@@ -246,11 +249,11 @@ describe('CreateSBTGroup deterministic deploy payloads', () => {
     };
     const secondRefresh = instance.refreshPredictedAddress();
 
-    resolveSecondPrediction('0x00000000000000000000000000000000000000b2');
+    presentFixture<(value: string) => void>(resolveSecondPrediction)('0x00000000000000000000000000000000000000b2');
     await secondRefresh;
     expect(instance.state.predictedAddress).toBe('0x00000000000000000000000000000000000000b2');
 
-    resolveFirstPrediction('0x00000000000000000000000000000000000000a1');
+    presentFixture<(value: string) => void>(resolveFirstPrediction)('0x00000000000000000000000000000000000000a1');
     await firstRefresh;
 
     expect(instance.state.predictedAddress).toBe('0x00000000000000000000000000000000000000b2');

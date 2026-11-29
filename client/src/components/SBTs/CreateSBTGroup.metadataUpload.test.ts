@@ -1,3 +1,8 @@
+import type { BootstrapSigner } from './createGroupFixtures.testUtils';
+import { arweaveKeysFixture, envelopeCryptoFixture } from './createGroupFixtures.testUtils';
+import { readCacheFixture } from './sbtFixtures.testUtils';
+import { createGroupFixture } from './createGroupFixtures.testUtils';
+import type { ComponentProps } from 'react';
 import { ethers } from 'ethers';
 
 import CreateSBTGroup from './CreateSBTGroup';
@@ -5,22 +10,22 @@ import { arweaveClient } from '../../utilities/arweave/arweaveClient.js';
 import * as resourceKeys from '../../utilities/session/resourceKeys.js';
 import { cryptoUtils } from '../../utilities/crypto/cryptography.js';
 
-const makeInstance = (props = {}) => {
+const makeInstance = (props: Partial<ComponentProps<typeof CreateSBTGroup>> = {}) => {
   const instance = new CreateSBTGroup(props);
   instance.setState = (update, cb) => {
     const next = typeof update === 'function' ? update(instance.state) : update;
     instance.state = { ...instance.state, ...next };
     if (cb) cb();
   };
-  return instance;
+  return createGroupFixture(instance);
 };
 
-const expectUploadFailureLog = (consoleErrorSpy, messagePattern) => {
+const expectUploadFailureLog = (consoleErrorSpy: jest.SpyInstance<void, unknown[]>, messagePattern: RegExp) => {
   const loggedError = consoleErrorSpy.mock.calls.find(
     ([prefix, label]) => prefix === '[sbt]' && label === 'uploadTokenUriToArweave failed:',
   )?.[2];
   expect(loggedError).toBeInstanceOf(Error);
-  expect(loggedError.message).toMatch(messagePattern);
+  expect(readCacheFixture(loggedError, ['message'])).toMatch(messagePattern);
 };
 
 describe('CreateSBTGroup metadata and deferred upload helpers', () => {
@@ -150,9 +155,9 @@ describe('CreateSBTGroup metadata and deferred upload helpers', () => {
       }),
     );
     expect(preview.adminRecovery).toBeUndefined();
-    expect(preview.encryptedFields.image).not.toHaveProperty('url');
-    expect(preview.encryptedFields.image).not.toHaveProperty('mime');
-    expect(preview.encryptedFields.image).not.toHaveProperty('name');
+    expect(readCacheFixture(preview, ['encryptedFields', 'image'])).not.toHaveProperty('url');
+    expect(readCacheFixture(preview, ['encryptedFields', 'image'])).not.toHaveProperty('mime');
+    expect(readCacheFixture(preview, ['encryptedFields', 'image'])).not.toHaveProperty('name');
   });
 
   it('refreshes memoized render metadata when document hashes or creator account change', () => {
@@ -222,7 +227,7 @@ describe('CreateSBTGroup metadata and deferred upload helpers', () => {
   it('stores only the Lit-Arweave txId in public locked-image metadata', () => {
     const instance = makeInstance();
 
-    const asset = instance.buildEncryptedImageAsset({
+    const assetFixture = {
       uploadResult: {
         txId: 'hi0eoC7jCAz4A0LFsBW_SYo02OWdXTfg3iIfMO9_2kw',
         url: 'lit://arweave/hi0eoC7jCAz4A0LFsBW_SYo02OWdXTfg3iIfMO9_2kw',
@@ -230,7 +235,8 @@ describe('CreateSBTGroup metadata and deferred upload helpers', () => {
         name: 'face6.jpeg',
       },
       file: new File(['image'], 'face6.jpeg', { type: 'image/jpeg' }),
-    });
+    };
+    const asset = instance.buildEncryptedImageAsset(assetFixture);
 
     expect(asset).toEqual({
       storage: 'lit-arweave',
@@ -261,7 +267,9 @@ describe('CreateSBTGroup metadata and deferred upload helpers', () => {
 
   it('uses scoped Lit hooks for locked metadata encryption when global hooks are absent', async () => {
     const scopedSaveKey = jest.fn();
-    const encryptSpy = jest.spyOn(cryptoUtils, 'encryptEnvelopeValue').mockResolvedValue({ encrypted: true });
+    const encryptSpy = jest
+      .spyOn(envelopeCryptoFixture(cryptoUtils), 'encryptEnvelopeValue')
+      .mockResolvedValue({ encrypted: true });
     const instance = makeInstance({
       provider: 'mock-provider',
       account: '0xCreator',
@@ -356,7 +364,9 @@ describe('CreateSBTGroup metadata and deferred upload helpers', () => {
       },
     };
 
-    jest.spyOn(resourceKeys, 'getEffectiveArweaveKey').mockResolvedValue({ arweaveJwk: 'test-jwk' });
+    jest
+      .spyOn(arweaveKeysFixture(resourceKeys), 'getEffectiveArweaveKey')
+      .mockResolvedValue({ arweaveJwk: 'test-jwk' });
     const uploadSpy = jest.spyOn(arweaveClient, 'uploadDataToArweave').mockImplementation(async (data) => {
       const parsed = JSON.parse(data);
       expect(parsed.adminRecovery).toBeUndefined();
@@ -396,7 +406,9 @@ describe('CreateSBTGroup metadata and deferred upload helpers', () => {
     const preview = instance.buildMetadataPreview();
     expect(preview.image).toBe(`ar://${rawImageTxId}`);
 
-    jest.spyOn(resourceKeys, 'getEffectiveArweaveKey').mockResolvedValue({ arweaveJwk: 'test-jwk' });
+    jest
+      .spyOn(arweaveKeysFixture(resourceKeys), 'getEffectiveArweaveKey')
+      .mockResolvedValue({ arweaveJwk: 'test-jwk' });
     const uploadSpy = jest.spyOn(arweaveClient, 'uploadDataToArweave').mockImplementation(async (data) => {
       const parsed = JSON.parse(data);
       expect(parsed.image).toBe(`ar://${rawImageTxId}`);
@@ -457,7 +469,9 @@ describe('CreateSBTGroup metadata and deferred upload helpers', () => {
       },
     };
 
-    jest.spyOn(resourceKeys, 'getEffectiveArweaveKey').mockResolvedValue({ arweaveJwk: 'test-jwk' });
+    jest
+      .spyOn(arweaveKeysFixture(resourceKeys), 'getEffectiveArweaveKey')
+      .mockResolvedValue({ arweaveJwk: 'test-jwk' });
     const uploadSpy = jest.spyOn(arweaveClient, 'uploadDataToArweave').mockImplementation(async (data) => {
       const parsed = JSON.parse(data);
       expect(parsed.image).toBe('');
@@ -477,7 +491,7 @@ describe('CreateSBTGroup metadata and deferred upload helpers', () => {
   });
 
   it('passes the session wizard Arweave JWK override through deferred uploads for fallback handling', async () => {
-    const signAdminAction = jest.fn(async () => ({
+    const signAdminAction = jest.fn<BootstrapSigner>(async () => ({
       address: '0xCreator',
       message: 'signed-message',
       signature: '0xsigned',
@@ -504,17 +518,19 @@ describe('CreateSBTGroup metadata and deferred upload helpers', () => {
       },
     };
 
-    const resourceSpy = jest.spyOn(resourceKeys, 'getEffectiveArweaveKey');
+    const resourceSpy = jest.spyOn(arweaveKeysFixture(resourceKeys), 'getEffectiveArweaveKey');
     const uploadSpy = jest
       .spyOn(arweaveClient, 'uploadDataToArweave')
-      .mockImplementation(async (_data, _format, opts = {}) => {
-        expect(opts.arweaveJwk).toBe('{"kty":"RSA"}');
-        expect(opts.sessionSlug).toBe('local-test');
-        expect(opts.skipAuth).toBe(true);
-        expect(opts.forceDirectArweaveUpload).toBe(false);
-        expect(opts.adminAuth).toBeNull();
-        return 'test-token-uri';
-      });
+      .mockImplementation(
+        async (_data, _format, opts: NonNullable<Parameters<typeof arweaveClient.uploadDataToArweave>[2]> = {}) => {
+          expect(readCacheFixture(opts, ['arweaveJwk'])).toBe('{"kty":"RSA"}');
+          expect(readCacheFixture(opts, ['sessionSlug'])).toBe('local-test');
+          expect(readCacheFixture(opts, ['skipAuth'])).toBe(true);
+          expect(readCacheFixture(opts, ['forceDirectArweaveUpload'])).toBe(false);
+          expect(readCacheFixture(opts, ['adminAuth'])).toBeNull();
+          return 'test-token-uri';
+        },
+      );
 
     await instance.uploadTokenUriToArweave();
 
@@ -527,7 +543,7 @@ describe('CreateSBTGroup metadata and deferred upload helpers', () => {
   });
 
   it('falls back to direct image upload when worker bootstrap auth fetch fails and a wizard JWK is available', async () => {
-    const signAdminAction = jest.fn(async () => {
+    const signAdminAction = jest.fn<BootstrapSigner>(async () => {
       throw new TypeError('Failed to fetch');
     });
     const instance = makeInstance({
@@ -558,13 +574,15 @@ describe('CreateSBTGroup metadata and deferred upload helpers', () => {
 
     const uploadSpy = jest
       .spyOn(arweaveClient, 'uploadDataToArweave')
-      .mockImplementation(async (_data, _format, opts = {}) => {
-        expect(opts.forceDirectArweaveUpload).toBe(true);
-        expect(opts.arweaveJwk).toBe('{"kty":"RSA"}');
-        expect(opts.skipAuth).toBe(true);
-        expect(opts.adminAuth).toBeNull();
-        return 'test-image-uri';
-      });
+      .mockImplementation(
+        async (_data, _format, opts: NonNullable<Parameters<typeof arweaveClient.uploadDataToArweave>[2]> = {}) => {
+          expect(readCacheFixture(opts, ['forceDirectArweaveUpload'])).toBe(true);
+          expect(readCacheFixture(opts, ['arweaveJwk'])).toBe('{"kty":"RSA"}');
+          expect(readCacheFixture(opts, ['skipAuth'])).toBe(true);
+          expect(readCacheFixture(opts, ['adminAuth'])).toBeNull();
+          return 'test-image-uri';
+        },
+      );
 
     const result = await instance.uploadImageToArweave();
 
@@ -584,7 +602,7 @@ describe('CreateSBTGroup metadata and deferred upload helpers', () => {
   });
 
   it('falls back to direct tokenURI upload when worker bootstrap auth fetch fails and a wizard JWK is available', async () => {
-    const signAdminAction = jest.fn(async () => {
+    const signAdminAction = jest.fn<BootstrapSigner>(async () => {
       throw new TypeError('Failed to fetch');
     });
     const instance = makeInstance({
@@ -614,13 +632,15 @@ describe('CreateSBTGroup metadata and deferred upload helpers', () => {
 
     const uploadSpy = jest
       .spyOn(arweaveClient, 'uploadDataToArweave')
-      .mockImplementation(async (_data, _format, opts = {}) => {
-        expect(opts.forceDirectArweaveUpload).toBe(true);
-        expect(opts.arweaveJwk).toBe('{"kty":"RSA"}');
-        expect(opts.skipAuth).toBe(true);
-        expect(opts.adminAuth).toBeNull();
-        return 'test-token-uri';
-      });
+      .mockImplementation(
+        async (_data, _format, opts: NonNullable<Parameters<typeof arweaveClient.uploadDataToArweave>[2]> = {}) => {
+          expect(readCacheFixture(opts, ['forceDirectArweaveUpload'])).toBe(true);
+          expect(readCacheFixture(opts, ['arweaveJwk'])).toBe('{"kty":"RSA"}');
+          expect(readCacheFixture(opts, ['skipAuth'])).toBe(true);
+          expect(readCacheFixture(opts, ['adminAuth'])).toBeNull();
+          return 'test-token-uri';
+        },
+      );
 
     await instance.uploadTokenUriToArweave();
 
@@ -671,7 +691,9 @@ describe('CreateSBTGroup metadata and deferred upload helpers', () => {
   });
 
   it('saves a pending-upload draft when no worker or immediate Arweave upload path is available', async () => {
-    const onSaveDraft = jest.fn(async () => {});
+    const onSaveDraft = jest.fn<
+      (draft: Awaited<ReturnType<CreateSBTGroup['buildDeferredDraftPayload']>>) => Promise<void>
+    >(async () => {});
     const instance = makeInstance({
       account: '0xCreator',
       network: { id: 84532, name: 'Base Sepolia' },
@@ -715,7 +737,7 @@ describe('CreateSBTGroup metadata and deferred upload helpers', () => {
     };
 
     const uploadSpy = jest.spyOn(arweaveClient, 'uploadDataToArweave');
-    const getKeySpy = jest.spyOn(resourceKeys, 'getEffectiveArweaveKey').mockResolvedValue({});
+    const getKeySpy = jest.spyOn(arweaveKeysFixture(resourceKeys), 'getEffectiveArweaveKey').mockResolvedValue({});
 
     const result = await instance.handleDeferredSave();
 
@@ -741,12 +763,14 @@ describe('CreateSBTGroup metadata and deferred upload helpers', () => {
         }),
       }),
     );
-    expect(result.authoringPayload._imageDataUrl).toMatch(/^data:image\/png;base64,/);
+    expect(readCacheFixture(result, ['authoringPayload', '_imageDataUrl'])).toMatch(/^data:image\/png;base64,/);
     getKeySpy.mockRestore();
   });
 
   it('keeps wizard deferred drafts pending until publish when immediate draft upload is disabled', async () => {
-    const onSaveDraft = jest.fn(async () => {});
+    const onSaveDraft = jest.fn<
+      (draft: Awaited<ReturnType<CreateSBTGroup['buildDeferredDraftPayload']>>) => Promise<void>
+    >(async () => {});
     const instance = makeInstance({
       account: '0x1111111111111111111111111111111111111111',
       network: { id: 84532, name: 'Base Sepolia' },
@@ -813,7 +837,9 @@ describe('CreateSBTGroup metadata and deferred upload helpers', () => {
   });
 
   it('auto-commits a pending document URL when submit saves a deferred draft', async () => {
-    const onSaveDraft = jest.fn(async () => {});
+    const onSaveDraft = jest.fn<
+      (draft: Awaited<ReturnType<CreateSBTGroup['buildDeferredDraftPayload']>>) => Promise<void>
+    >(async () => {});
     const instance = makeInstance({
       account: '0x1111111111111111111111111111111111111111',
       network: { id: 84532, name: 'Base Sepolia' },
@@ -858,7 +884,7 @@ describe('CreateSBTGroup metadata and deferred upload helpers', () => {
       },
     };
 
-    jest.spyOn(resourceKeys, 'getEffectiveArweaveKey').mockResolvedValue({});
+    jest.spyOn(arweaveKeysFixture(resourceKeys), 'getEffectiveArweaveKey').mockResolvedValue({});
 
     await instance.handleMintClick();
 
@@ -878,7 +904,9 @@ describe('CreateSBTGroup metadata and deferred upload helpers', () => {
   });
 
   it('falls back to a pending-upload draft when deferred metadata upload fails with worker auth address errors', async () => {
-    const onSaveDraft = jest.fn(async () => {});
+    const onSaveDraft = jest.fn<
+      (draft: Awaited<ReturnType<CreateSBTGroup['buildDeferredDraftPayload']>>) => Promise<void>
+    >(async () => {});
     const instance = makeInstance({
       account: '0x1111111111111111111111111111111111111111',
       network: { id: 84532, name: 'Base Sepolia' },
@@ -923,7 +951,7 @@ describe('CreateSBTGroup metadata and deferred upload helpers', () => {
       },
     };
 
-    jest.spyOn(resourceKeys, 'getEffectiveArweaveKey').mockResolvedValue({});
+    jest.spyOn(arweaveKeysFixture(resourceKeys), 'getEffectiveArweaveKey').mockResolvedValue({});
     jest.spyOn(instance, 'uploadImageToArweave').mockResolvedValue({
       imageUploaded: true,
       sbtImageUrl: '',
@@ -950,7 +978,7 @@ describe('CreateSBTGroup metadata and deferred upload helpers', () => {
   });
 
   it('prefers worker-backed deferred uploads for JWK-backed drafts when a worker URL is available', async () => {
-    const signAdminAction = jest.fn(async () => ({
+    const signAdminAction = jest.fn<BootstrapSigner>(async () => ({
       address: '0xCreator',
       message: 'signed-message',
       signature: '0xsigned',
@@ -1069,7 +1097,9 @@ describe('CreateSBTGroup metadata and deferred upload helpers', () => {
       },
     };
 
-    jest.spyOn(resourceKeys, 'getEffectiveArweaveKey').mockResolvedValue({ arweaveJwk: 'test-jwk' });
+    jest
+      .spyOn(arweaveKeysFixture(resourceKeys), 'getEffectiveArweaveKey')
+      .mockResolvedValue({ arweaveJwk: 'test-jwk' });
     const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
 
     try {

@@ -8,8 +8,10 @@ export type SbtTestElement = ReactElement<Record<string, unknown> & { children?:
 export type SbtTestTree = SbtTestElement | string | number | boolean | null | undefined | SbtTestTree[];
 
 type NotificationApi = typeof notify;
-type NotificationFixture = Omit<NotificationApi, 'error'> & {
-  error: (...args: Parameters<NotificationApi['error']>) => ReturnType<NotificationApi['error']> | undefined;
+type NotificationFixture = Omit<NotificationApi, 'error' | 'warn'> & {
+  [Key in 'error' | 'warn']: (
+    ...args: Parameters<NotificationApi[Key]>
+  ) => ReturnType<NotificationApi[Key]> | undefined;
 };
 
 // A muted toast mock returns no id. Spy on the same object and retain its real inputs.

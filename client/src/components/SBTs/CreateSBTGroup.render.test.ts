@@ -1,3 +1,6 @@
+import { presentFixture } from './sbtFixtures.testUtils';
+import { createGroupFixture } from './createGroupFixtures.testUtils';
+import type { ComponentProps } from 'react';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import fs from 'fs';
 import path from 'path';
@@ -6,25 +9,29 @@ import styles from './CreateSBTGroup.module.scss';
 import { normalizeArweaveUrl } from '../../utilities/arweave/arweaveUrls.js';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 
-const mockFetchImageFromURL = jest.fn();
+const mockFetchImageFromURL: jest.MockedFunction<
+  (typeof import('../../utilities/ui/imageFetchClient'))['fetchImageFromURL']
+> = jest.fn();
 
 jest.mock('../../utilities/ui/imageFetchClient.js', () => {
-  const actual = jest.requireActual('../../utilities/ui/imageFetchClient.js');
+  const actual = jest.requireActual<typeof import('../../utilities/ui/imageFetchClient.js')>(
+    '../../utilities/ui/imageFetchClient.js',
+  );
   return {
     __esModule: true,
     ...actual,
-    fetchImageFromURL: (...args) => mockFetchImageFromURL(...args),
+    fetchImageFromURL: (...args: Parameters<typeof mockFetchImageFromURL>) => mockFetchImageFromURL(...args),
   };
 });
 
-const makeInstance = (props = {}) => {
+const makeInstance = (props: Partial<ComponentProps<typeof CreateSBTGroup>> = {}) => {
   const instance = new CreateSBTGroup(props);
   instance.setState = (update, cb) => {
     const next = typeof update === 'function' ? update(instance.state) : update;
     instance.state = { ...instance.state, ...next };
     if (cb) cb();
   };
-  return instance;
+  return createGroupFixture(instance);
 };
 
 describe('CreateSBTGroup render and image authoring', () => {
@@ -82,13 +89,13 @@ describe('CreateSBTGroup render and image authoring', () => {
 
     render(instance.render());
 
-    const tokenInfoHeader = document.querySelector(
+    const tokenInfoHeader = document.querySelector<HTMLElement>(
       `[data-testid="${E2E_TESTIDS.SBT_CREATE_SECTION_HEADER}"][data-ce-section-key="tokenInfoCollapsed"]`,
     );
-    const mintOptionsHeader = document.querySelector(
+    const mintOptionsHeader = document.querySelector<HTMLElement>(
       `[data-testid="${E2E_TESTIDS.SBT_CREATE_SECTION_HEADER}"][data-ce-section-key="mintOptionsCollapsed"]`,
     );
-    const distributionHeader = document.querySelector(
+    const distributionHeader = document.querySelector<HTMLElement>(
       `[data-testid="${E2E_TESTIDS.SBT_CREATE_SECTION_HEADER}"][data-ce-section-key="distributionOptionsCollapsed"]`,
     );
 
@@ -129,20 +136,20 @@ describe('CreateSBTGroup render and image authoring', () => {
 
     render(instance.render());
 
-    const tokenInfoHeader = document.querySelector(
+    const tokenInfoHeader = document.querySelector<HTMLElement>(
       `[data-testid="${E2E_TESTIDS.SBT_CREATE_SECTION_HEADER}"][data-ce-section-key="tokenInfoCollapsed"]`,
     );
-    const mintOptionsHeader = document.querySelector(
+    const mintOptionsHeader = document.querySelector<HTMLElement>(
       `[data-testid="${E2E_TESTIDS.SBT_CREATE_SECTION_HEADER}"][data-ce-section-key="mintOptionsCollapsed"]`,
     );
 
     expect(tokenInfoHeader).toHaveAttribute('aria-expanded', 'true');
-    expect(within(tokenInfoHeader).queryByText('Info')).not.toBeInTheDocument();
+    expect(within(presentFixture(tokenInfoHeader)).queryByText('Info')).not.toBeInTheDocument();
     expect(screen.getByTestId(E2E_TESTIDS.SBT_CREATE_NAME_INPUT)).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Name')).toBeInTheDocument();
     expect(screen.getByText('Image')).toBeInTheDocument();
     expect(mintOptionsHeader).toHaveAttribute('aria-expanded', 'false');
-    expect(within(mintOptionsHeader).getByText('Create Options')).toBeInTheDocument();
+    expect(within(presentFixture(mintOptionsHeader)).getByText('Create Options')).toBeInTheDocument();
   });
 
   it('groups the compact token info controls into shared desktop rows', () => {

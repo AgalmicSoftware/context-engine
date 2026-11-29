@@ -1,10 +1,14 @@
+import { presentFixture } from './sbtFixtures.testUtils';
+import { createGroupFixture } from './createGroupFixtures.testUtils';
 import {
   CreateSBTGroup,
   contractScripts,
   REGISTRY_CACHE_KEY,
-  makeInstance,
+  makeInstance as makeActualInstance,
   setupCreateSBTGroupTestLifecycle,
 } from './CreateSBTGroup.testUtils';
+const makeInstance = (...args: Parameters<typeof makeActualInstance>) =>
+  createGroupFixture(makeActualInstance(...args));
 
 describe('CreateSBTGroup scoped lock routing', () => {
   setupCreateSBTGroupTestLifecycle();
@@ -65,11 +69,11 @@ describe('CreateSBTGroup scoped lock routing', () => {
     instance.getSelectedAuthoringChain = jest.fn(() => ({ id: 84532, name: 'Base Sepolia' }));
 
     const { gateOptions, gateMap, defaultGateId } = instance.resolveLockGateOptions();
-    const alphaGate = gateOptions.find((gate) => gate.label === 'Alpha');
-    const betaGate = gateOptions.find((gate) => gate.label === 'Beta');
+    const alphaGate = presentFixture(gateOptions).find((gate) => gate.label === 'Alpha');
+    const betaGate = presentFixture(gateOptions).find((gate) => gate.label === 'Beta');
 
     expect(gateOptions).toHaveLength(2);
-    expect(new Set(gateOptions.map((gate) => gate.id)).size).toBe(2);
+    expect(new Set(presentFixture(gateOptions).map((gate) => gate.id)).size).toBe(2);
     expect(alphaGate).toEqual(
       expect.objectContaining({
         id: expect.stringMatching(/^session:alpha::default_gate$/),
@@ -86,13 +90,13 @@ describe('CreateSBTGroup scoped lock routing', () => {
         sbtAddress: '0x2222222222222222222222222222222222222222',
       }),
     );
-    expect(defaultGateId).toBe(betaGate.id);
-    expect(gateMap[alphaGate.id]).toEqual(
+    expect(defaultGateId).toBe(presentFixture(betaGate).id);
+    expect(presentFixture(gateMap)[presentFixture(alphaGate).id]).toEqual(
       expect.objectContaining({
         sourceSessionSlug: 'alpha',
       }),
     );
-    expect(gateMap[betaGate.id]).toEqual(
+    expect(presentFixture(gateMap)[presentFixture(betaGate).id]).toEqual(
       expect.objectContaining({
         sourceSessionSlug: 'beta',
       }),
@@ -103,7 +107,7 @@ describe('CreateSBTGroup scoped lock routing', () => {
       sbtDescription: 'Hidden details',
       metadataLockGateIds: {
         ...instance.state.metadataLockGateIds,
-        description: [betaGate.id],
+        description: [presentFixture(betaGate).id],
       },
     };
 
@@ -111,17 +115,17 @@ describe('CreateSBTGroup scoped lock routing', () => {
 
     expect(preview.encryptedFieldGates).toEqual(
       expect.objectContaining({
-        description: betaGate.id,
+        description: presentFixture(betaGate).id,
       }),
     );
     expect(preview.encryption).toEqual(
       expect.objectContaining({
         enabled: true,
-        defaultGateId: betaGate.id,
-        gateIds: [betaGate.id],
+        defaultGateId: presentFixture(betaGate).id,
+        gateIds: [presentFixture(betaGate).id],
         gates: [
           expect.objectContaining({
-            gateId: betaGate.id,
+            gateId: presentFixture(betaGate).id,
             sbtAddress: '0x2222222222222222222222222222222222222222',
           }),
         ],

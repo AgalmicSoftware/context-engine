@@ -1,3 +1,8 @@
+import { presentFixture } from './sbtFixtures.testUtils';
+import { web3Runtime } from '../../utilities/web3/web3.testUtils';
+const sbtTestGlobal: { document: Document; CE_INCLUDE_LOCAL_SESSION_REGISTRY?: boolean } = globalThis;
+import { createGroupFixture } from './createGroupFixtures.testUtils';
+import type { ComponentProps } from 'react';
 import { act, render, screen, within } from '@testing-library/react';
 
 import CreateSBTGroup from './CreateSBTGroup';
@@ -5,14 +10,14 @@ import styles from './CreateSBTGroup.module.scss';
 import { getDemoSessionConfigBySlug } from '../../utilities/web3/chainGateway.js';
 import { getSessionContractsForChain, getSessionRegistryChains } from '../../variables/chains.js';
 
-const makeInstance = (props = {}) => {
+const makeInstance = (props: Partial<ComponentProps<typeof CreateSBTGroup>> = {}) => {
   const instance = new CreateSBTGroup(props);
   instance.setState = (update, cb) => {
     const next = typeof update === 'function' ? update(instance.state) : update;
     instance.state = { ...instance.state, ...next };
     if (cb) cb();
   };
-  return instance;
+  return createGroupFixture(instance);
 };
 
 describe('CreateSBTGroup authoring chain selection', () => {
@@ -30,7 +35,7 @@ describe('CreateSBTGroup authoring chain selection', () => {
       network: { id: 1, name: 'Ethereum Mainnet' },
       sessionConfigOverride: {
         slug: 'test',
-        networkChainId: authoringChain.id,
+        networkChainId: presentFixture(authoringChain).id,
       },
     });
     instance.state = {
@@ -40,15 +45,15 @@ describe('CreateSBTGroup authoring chain selection', () => {
 
     render(instance.render());
 
-    const networkRow = screen.getByText('Network').closest(`.${styles.settingRow}`);
+    const networkRow = screen.getByText('Network').closest<HTMLElement>(`.${styles.settingRow}`);
     expect(networkRow).toBeInTheDocument();
-    const networkSelect = within(networkRow).getByRole('combobox');
+    const networkSelect = within(presentFixture(networkRow)).getByRole('combobox');
     const options = within(networkSelect)
       .getAllByRole('option')
       .map((option) => option.textContent);
 
-    expect(networkSelect).toHaveValue(String(authoringChain.id));
-    expect(options).toContain(`${authoringChain.name} (${authoringChain.id})`);
+    expect(networkSelect).toHaveValue(String(presentFixture(authoringChain).id));
+    expect(options).toContain(`${presentFixture(authoringChain).name} (${presentFixture(authoringChain).id})`);
     expect(options.some((option) => /\(1\)$/.test(option || ''))).toBe(false);
     expect(options).not.toContain('Ethereum Mainnet (1)');
   });
@@ -58,12 +63,12 @@ describe('CreateSBTGroup authoring chain selection', () => {
       (chain) => getSessionContractsForChain(chain.id)?.sbtFactory,
     );
     expect(authoringChain).toBeTruthy();
-    const sessionContracts = getSessionContractsForChain(authoringChain.id);
+    const sessionContracts = getSessionContractsForChain(presentFixture(authoringChain).id);
     const instance = makeInstance({
       network: { id: 1, name: 'Ethereum Mainnet' },
       sessionConfigOverride: {
         slug: 'test',
-        networkChainId: authoringChain.id,
+        networkChainId: presentFixture(authoringChain).id,
       },
     });
 
@@ -72,14 +77,14 @@ describe('CreateSBTGroup authoring chain selection', () => {
     expect(resolved).toEqual(
       expect.objectContaining({
         slug: 'test',
-        networkChainId: authoringChain.id,
+        networkChainId: presentFixture(authoringChain).id,
         sbtFactoryAddress: sessionContracts.sbtFactory,
       }),
     );
-    expect(resolved.contracts.sbtFactory).toEqual(
+    expect(presentFixture(resolved.contracts).sbtFactory).toEqual(
       expect.objectContaining({
         address: sessionContracts.sbtFactory,
-        chainId: authoringChain.id,
+        chainId: presentFixture(authoringChain).id,
       }),
     );
   });
@@ -126,8 +131,8 @@ describe('CreateSBTGroup authoring chain selection', () => {
   });
 
   it('swaps authoring contracts to the selected registry chain instead of relabeling the session defaults', () => {
-    const priorIncludeLocalRegistry = globalThis.CE_INCLUDE_LOCAL_SESSION_REGISTRY;
-    globalThis.CE_INCLUDE_LOCAL_SESSION_REGISTRY = true;
+    const priorIncludeLocalRegistry = sbtTestGlobal.CE_INCLUDE_LOCAL_SESSION_REGISTRY;
+    sbtTestGlobal.CE_INCLUDE_LOCAL_SESSION_REGISTRY = true;
 
     try {
       const localChainContracts = getSessionContractsForChain(31337);
@@ -164,13 +169,13 @@ describe('CreateSBTGroup authoring chain selection', () => {
           sbtFactoryAddress: localChainContracts.sbtFactory,
         }),
       );
-      expect(resolved.contracts.sbtFactory).toEqual(
+      expect(presentFixture(resolved.contracts).sbtFactory).toEqual(
         expect.objectContaining({
           address: localChainContracts.sbtFactory,
           chainId: 31337,
         }),
       );
-      expect(resolved.contracts.surveys).toEqual(
+      expect(presentFixture(resolved.contracts).surveys).toEqual(
         expect.objectContaining({
           address: localChainContracts.surveys,
           chainId: 31337,
@@ -178,9 +183,9 @@ describe('CreateSBTGroup authoring chain selection', () => {
       );
     } finally {
       if (typeof priorIncludeLocalRegistry === 'undefined') {
-        delete globalThis.CE_INCLUDE_LOCAL_SESSION_REGISTRY;
+        delete sbtTestGlobal.CE_INCLUDE_LOCAL_SESSION_REGISTRY;
       } else {
-        globalThis.CE_INCLUDE_LOCAL_SESSION_REGISTRY = priorIncludeLocalRegistry;
+        sbtTestGlobal.CE_INCLUDE_LOCAL_SESSION_REGISTRY = priorIncludeLocalRegistry;
       }
     }
   });
@@ -212,7 +217,7 @@ describe('CreateSBTGroup authoring chain selection', () => {
     ]);
 
     const request = jest.fn().mockRejectedValue(switchError);
-    window.ethereum = { request };
+    web3Runtime.ethereum = { request };
 
     try {
       await act(async () => {

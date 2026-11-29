@@ -1,3 +1,5 @@
+import { presentFixture } from './sbtFixtures.testUtils';
+import { createGroupFixture } from './createGroupFixtures.testUtils';
 import {
   fireEvent,
   render,
@@ -6,9 +8,11 @@ import {
   CreateSBTGroup,
   gateLockStyles,
   E2E_TESTIDS,
-  makeInstance,
+  makeInstance as makeActualInstance,
   setupCreateSBTGroupTestLifecycle,
 } from './CreateSBTGroup.testUtils';
+const makeInstance = (...args: Parameters<typeof makeActualInstance>) =>
+  createGroupFixture(makeActualInstance(...args));
 
 describe('CreateSBTGroup authoring UI rendering', () => {
   setupCreateSBTGroupTestLifecycle();
@@ -152,7 +156,7 @@ describe('CreateSBTGroup authoring UI rendering', () => {
     expect(input).toBeInTheDocument();
     expect(input).toHaveValue('2026-04-06T12:30');
 
-    fireEvent.change(input, { target: { value: '2026-04-06T13:45' } });
+    fireEvent.change(presentFixture(input), { target: { value: '2026-04-06T13:45' } });
 
     expect(instance.state.sbtDistribution.mintingEndTime).toBeInstanceOf(Date);
     expect(instance.state.sbtDistribution.mintingEndTime.getFullYear()).toBe(2026);

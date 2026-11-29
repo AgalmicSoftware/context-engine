@@ -1,3 +1,5 @@
+import { presentFixture } from './sbtFixtures.testUtils';
+import { createGroupFixture, lifecycleStateFixture, type CreateGroupFixture } from './createGroupFixtures.testUtils';
 import { cryptoUtils } from '../../utilities/crypto/cryptography';
 import { useFastGroupPasswordKdf } from '../../utilities/crypto/groupPasswordKdf.testUtils';
 import {
@@ -7,9 +9,11 @@ import {
   getScopedCreateSbtFormCacheKey,
   SBT_PASSWORD_RECOVERY_STORAGE_KEY,
   makeFactoryReceiptLog,
-  makeInstance,
+  makeInstance as makeActualInstance,
   setupCreateSBTGroupTestLifecycle,
 } from './CreateSBTGroup.testUtils';
+const makeInstance = (...args: Parameters<typeof makeActualInstance>) =>
+  createGroupFixture(makeActualInstance(...args));
 
 describe('CreateSBTGroup deploy and persistence flows', () => {
   setupCreateSBTGroupTestLifecycle();
@@ -136,7 +140,7 @@ describe('CreateSBTGroup deploy and persistence flows', () => {
     expect(sessionStorage.getItem(scopedKey)).toBeNull();
     expect(instance._suppressFormCachePersistence).toBe(true);
 
-    instance.componentDidUpdate(prevProps, prevState);
+    instance.componentDidUpdate(prevProps, lifecycleStateFixture(prevState));
 
     expect(sessionStorage.getItem(scopedKey)).toBeNull();
   });
@@ -248,10 +252,10 @@ describe('CreateSBTGroup deploy and persistence flows', () => {
   describe('uploads after an account switch', () => {
     const CREATOR = '0x00000000000000000000000000000000000000c1';
     const OTHER = '0x00000000000000000000000000000000000000c2';
-    const switchAccount = (instance) => {
+    const switchAccount = (instance: CreateGroupFixture) => {
       instance.props = { ...instance.props, account: OTHER };
     };
-    const stubUploads = (instance, switchBetweenUploads) => {
+    const stubUploads = (instance: CreateGroupFixture, switchBetweenUploads: boolean) => {
       instance.uploadImageToArweave = jest.fn(async () => {
         if (switchBetweenUploads) switchAccount(instance);
       });
@@ -305,11 +309,11 @@ describe('CreateSBTGroup deploy and persistence flows', () => {
     const instance = makeInstance({ sessionSlug: 'edge' });
     instance.state.bookmarkedSbtsSet = new Set();
     // Another tab saved 0xaaa after this page loaded its bookmarks.
-    let saved = { sbts: ['0xaaa'], questions: ['q1'] };
+    let saved: unknown = { sbts: ['0xaaa'], questions: ['q1'] };
     const updateSpy = jest
       .spyOn(cacheScripts, 'updateCacheAtomic')
       .mockImplementation(async (_namespace, _slug, update) => {
-        saved = update(saved);
+        saved = presentFixture(update)(saved);
         return saved;
       });
 

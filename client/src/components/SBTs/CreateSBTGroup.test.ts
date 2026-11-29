@@ -1,10 +1,15 @@
+import { qrBrowserFixture, qrCanvasFixture, clipboardNavigatorFixture } from './createGroupFixtures.testUtils';
+import { notificationFixture } from './sbtFixtures.testUtils';
+import { createGroupFixture } from './createGroupFixtures.testUtils';
 import {
   CreateSBTGroup,
   getScopedCreateSbtFormCacheKey,
   SBT_PASSWORD_RECOVERY_STORAGE_KEY,
-  makeInstance,
+  makeInstance as makeActualInstance,
   setupCreateSBTGroupTestLifecycle,
 } from './CreateSBTGroup.testUtils';
+const makeInstance = (...args: Parameters<typeof makeActualInstance>) =>
+  createGroupFixture(makeActualInstance(...args));
 import { notify } from '../../utilities/ui/notify.js';
 
 describe('CreateSBTGroup cache helpers', () => {
@@ -159,7 +164,7 @@ describe('CreateSBTGroup cache helpers', () => {
     document.body.innerHTML = '<svg id="hidden-page-qr" xmlns="http://www.w3.org/2000/svg"></svg>';
     const qrBlob = new Blob(['qr'], { type: 'image/png' });
     const originalCreateElement = document.createElement.bind(document);
-    const originalImage = global.Image;
+    const originalImage = qrBrowserFixture.Image;
     const canvasContext = {
       fillStyle: '',
       fillRect: jest.fn(),
@@ -168,33 +173,37 @@ describe('CreateSBTGroup cache helpers', () => {
     const createElementSpy = jest.spyOn(document, 'createElement').mockImplementation((tagName, options) => {
       const element = originalCreateElement(tagName, options);
       if (String(tagName).toLowerCase() === 'canvas') {
-        element.getContext = jest.fn(() => canvasContext);
-        element.toBlob = jest.fn((callback) => callback(qrBlob));
+        const canvas = qrCanvasFixture(element as HTMLCanvasElement);
+        canvas.getContext = jest.fn(() => canvasContext);
+        canvas.toBlob = jest.fn((callback) => callback(qrBlob));
       }
       return element;
     });
     class MockImage {
+      width: number;
+      height: number;
+      onload: (() => void) | null;
       constructor() {
         this.width = 24;
         this.height = 24;
         this.onload = null;
       }
 
-      set src(_value) {
+      set src(_value: string) {
         setTimeout(() => {
           if (this.onload) this.onload();
         }, 0);
       }
     }
 
-    global.Image = MockImage;
+    qrBrowserFixture.Image = MockImage;
     try {
       await expect(instance.processQrImage('hidden-page-qr')).resolves.toBe(qrBlob);
       expect(canvasContext.fillRect).toHaveBeenCalledWith(0, 0, 24, 24);
       expect(canvasContext.drawImage).toHaveBeenCalled();
     } finally {
       createElementSpy.mockRestore();
-      global.Image = originalImage;
+      qrBrowserFixture.Image = originalImage;
       document.body.innerHTML = '';
     }
   });
@@ -203,34 +212,38 @@ describe('CreateSBTGroup cache helpers', () => {
     const instance = makeInstance();
     document.body.innerHTML = '<svg id="hidden-page-qr" xmlns="http://www.w3.org/2000/svg"></svg>';
     const originalCreateElement = document.createElement.bind(document);
-    const originalImage = global.Image;
+    const originalImage = qrBrowserFixture.Image;
     const createElementSpy = jest.spyOn(document, 'createElement').mockImplementation((tagName, options) => {
       const element = originalCreateElement(tagName, options);
       if (String(tagName).toLowerCase() === 'canvas') {
-        element.getContext = jest.fn(() => null);
+        const canvas = qrCanvasFixture(element as HTMLCanvasElement);
+        canvas.getContext = jest.fn(() => null);
       }
       return element;
     });
     class MockImage {
+      width: number;
+      height: number;
+      onload: (() => void) | null;
       constructor() {
         this.width = 24;
         this.height = 24;
         this.onload = null;
       }
 
-      set src(_value) {
+      set src(_value: string) {
         setTimeout(() => {
           if (this.onload) this.onload();
         }, 0);
       }
     }
 
-    global.Image = MockImage;
+    qrBrowserFixture.Image = MockImage;
     try {
       await expect(instance.processQrImage('hidden-page-qr')).rejects.toThrow('QR canvas context unavailable');
     } finally {
       createElementSpy.mockRestore();
-      global.Image = originalImage;
+      qrBrowserFixture.Image = originalImage;
       document.body.innerHTML = '';
     }
   });
@@ -239,7 +252,7 @@ describe('CreateSBTGroup cache helpers', () => {
     const instance = makeInstance();
     document.body.innerHTML = '<svg id="hidden-page-qr" xmlns="http://www.w3.org/2000/svg"></svg>';
     const originalCreateElement = document.createElement.bind(document);
-    const originalImage = global.Image;
+    const originalImage = qrBrowserFixture.Image;
     const canvasContext = {
       fillStyle: '',
       fillRect: jest.fn(),
@@ -248,31 +261,35 @@ describe('CreateSBTGroup cache helpers', () => {
     const createElementSpy = jest.spyOn(document, 'createElement').mockImplementation((tagName, options) => {
       const element = originalCreateElement(tagName, options);
       if (String(tagName).toLowerCase() === 'canvas') {
-        element.getContext = jest.fn(() => canvasContext);
-        element.toBlob = jest.fn((callback) => callback(null));
+        const canvas = qrCanvasFixture(element as HTMLCanvasElement);
+        canvas.getContext = jest.fn(() => canvasContext);
+        canvas.toBlob = jest.fn((callback) => callback(null));
       }
       return element;
     });
     class MockImage {
+      width: number;
+      height: number;
+      onload: (() => void) | null;
       constructor() {
         this.width = 24;
         this.height = 24;
         this.onload = null;
       }
 
-      set src(_value) {
+      set src(_value: string) {
         setTimeout(() => {
           if (this.onload) this.onload();
         }, 0);
       }
     }
 
-    global.Image = MockImage;
+    qrBrowserFixture.Image = MockImage;
     try {
       await expect(instance.processQrImage('hidden-page-qr')).rejects.toThrow('QR image export failed');
     } finally {
       createElementSpy.mockRestore();
-      global.Image = originalImage;
+      qrBrowserFixture.Image = originalImage;
       document.body.innerHTML = '';
     }
   });
@@ -280,7 +297,7 @@ describe('CreateSBTGroup cache helpers', () => {
   it('warns when QR download receives an invalid export blob', async () => {
     const instance = makeInstance();
     instance.processQrImage = jest.fn().mockResolvedValue(null);
-    const warnSpy = jest.spyOn(notify, 'warn').mockImplementation(() => undefined);
+    const warnSpy = jest.spyOn(notificationFixture(notify), 'warn').mockImplementation(() => undefined);
 
     await instance.downloadQR('hidden-page-qr', 'qr.png');
 
@@ -291,12 +308,13 @@ describe('CreateSBTGroup cache helpers', () => {
     const instance = makeInstance();
     instance._isMounted = true;
     instance.processQrImage = jest.fn().mockResolvedValue(new Blob(['qr'], { type: 'image/png' }));
-    const warnSpy = jest.spyOn(notify, 'warn').mockImplementation(() => undefined);
-    const originalClipboardItem = global.ClipboardItem;
+    const warnSpy = jest.spyOn(notificationFixture(notify), 'warn').mockImplementation(() => undefined);
+    const originalClipboardItem = qrBrowserFixture.ClipboardItem;
     const originalClipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
     const write = jest.fn().mockRejectedValue(new Error('clipboard denied'));
-    global.ClipboardItem = class ClipboardItem {
-      constructor(items) {
+    qrBrowserFixture.ClipboardItem = class ClipboardItem {
+      items: ConstructorParameters<typeof globalThis.ClipboardItem>[0];
+      constructor(items: ConstructorParameters<typeof globalThis.ClipboardItem>[0]) {
         this.items = items;
       }
     };
@@ -312,19 +330,19 @@ describe('CreateSBTGroup cache helpers', () => {
       expect(instance.state.copiedLinkIndex).not.toBe('copy-key');
       // The write starts inside the tap, before the image is drawn, as Safari requires.
       write.mockClear();
-      instance.processQrImage = jest.fn(() => new Promise(() => undefined));
+      instance.processQrImage = jest.fn(() => new Promise<Blob>(() => undefined));
       void instance.copyQRImage('hidden-page-qr', 'copy-key');
       expect(write).toHaveBeenCalledTimes(1);
     } finally {
       if (originalClipboardItem) {
-        global.ClipboardItem = originalClipboardItem;
+        qrBrowserFixture.ClipboardItem = originalClipboardItem;
       } else {
-        delete global.ClipboardItem;
+        delete qrBrowserFixture.ClipboardItem;
       }
       if (originalClipboardDescriptor) {
         Object.defineProperty(navigator, 'clipboard', originalClipboardDescriptor);
       } else {
-        delete navigator.clipboard;
+        delete clipboardNavigatorFixture.clipboard;
       }
     }
   });
