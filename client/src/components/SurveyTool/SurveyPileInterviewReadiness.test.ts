@@ -1,3 +1,8 @@
+import { presentFixture, readCacheFixture } from './surveyTool.testUtils';
+import { returnedFixture } from '../../utilities/web3/web3.testUtils';
+type WorkerRows = Awaited<ReturnType<typeof workerHydration.loadWorkerResponses>>;
+import { cryptoFixture } from './surveyQuestions.testUtils';
+import type { SurveyQuestionsRuntimeEngine } from './surveyQuestionsTypes';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { surveyQuestionReadsPort } from '../../domains/surveys/surveyQuestionReadsPort';
 import * as workerHydration from '../../utilities/survey/workerResponseHydration';
@@ -12,7 +17,7 @@ jest.mock('./SessionListeningPanel', () => ({
   __esModule: true,
   default: () => null,
   SessionListeningWaveform: () => null,
-  formatSessionRecordingElapsed: (seconds) => `0:${seconds}`,
+  formatSessionRecordingElapsed: (seconds: unknown) => `0:${seconds}`,
 }));
 jest.mock('./SessionInterviewRecommendedGroups', () => ({ __esModule: true, default: () => null }));
 jest.mock('./useSessionInterviewGroupRecommendations', () => ({
@@ -25,7 +30,7 @@ jest.mock('./useInterviewOpening', () => ({
   useInterviewOpening: () => ({ opening: '', notice: '', loading: false }),
 }));
 jest.mock('./sessionInterview', () => {
-  const actual = jest.requireActual('./sessionInterview');
+  const actual = jest.requireActual<typeof import('./sessionInterview')>('./sessionInterview');
   return {
     ...actual,
     hashInterviewQuestions: jest.fn(async () => 'a'.repeat(64)),
@@ -33,7 +38,7 @@ jest.mock('./sessionInterview', () => {
   };
 });
 jest.mock('../../utilities/worker/corsProxy.js', () => ({
-  ...jest.requireActual('../../utilities/worker/corsProxy.js'),
+  ...jest.requireActual<typeof import('../../utilities/worker/corsProxy.js')>('../../utilities/worker/corsProxy.js'),
   getCorsProxyUrlOrThrow: jest.fn(async () => 'https://worker.example'),
 }));
 jest.mock('../../utilities/audio/realtimeInterviewClient', () => ({ startSessionRealtimeInterview: jest.fn() }));
@@ -45,7 +50,7 @@ const SESSION_CONFIG = {
   corsWorkerUrl: 'https://worker.example',
   __registry: { registryChainId: 11155420, sessionIdHex: '0x00112233445566778899aabbccddeeff' },
 };
-const packet = (responderContext, answer = 'Agree') => ({
+const packet = (responderContext: Record<string, unknown>, answer = 'Agree') => ({
   version: 1,
   sessionSlug: 'edge',
   questionSetHash: 'a'.repeat(64),
@@ -74,7 +79,10 @@ const ownAnswersLoad = () => {
   jest.spyOn(workerHydration, 'isWorkerCanonicalSessionConfig').mockReturnValue(true);
   return jest.spyOn(workerHydration, 'loadWorkerResponses').mockResolvedValue([]);
 };
-const { cryptoUtils } = require('../../utilities/crypto/cryptography.js');
+const {
+  cryptoUtils: actualCryptoUtils,
+}: typeof import('../../utilities/crypto/cryptography.js') = require('../../utilities/crypto/cryptography.js');
+const cryptoUtils = cryptoFixture(actualCryptoUtils);
 const mockSubmit = () => {
   jest.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Unexpected network access'));
   jest.spyOn(surveyQuestionReadsPort, 'getResponse').mockResolvedValue(null);
@@ -93,13 +101,23 @@ afterEach(() => {
   localStorage.clear();
 });
 
-const mount = async ({ ready, account = A, loginComplete = true, toggleLoginModal = jest.fn() }) => {
-  let engine = null;
+const mount = async ({
+  ready,
+  account = A,
+  loginComplete = true,
+  toggleLoginModal = jest.fn(),
+}: {
+  ready: boolean;
+  account?: string;
+  loginComplete?: boolean;
+  toggleLoginModal?: jest.MockedFunction<(open: boolean) => void>;
+}) => {
+  let engine: SurveyQuestionsRuntimeEngine | null = null;
   const strategy = createPileViewRuntimeStrategy();
   const renderPile = strategy.render;
   strategy.render = (current) => {
     engine = current;
-    return renderPile(current);
+    return presentFixture(renderPile)(current);
   };
   const view = renderSurveyPileViewMode({
     minifiedMode: 'pile',
@@ -126,9 +144,12 @@ const mount = async ({ ready, account = A, loginComplete = true, toggleLoginModa
   await settle();
   return { getEngine: () => engine, view };
 };
-const openModal = async (getEngine, prefillPacket) => {
+const openModal = async (
+  getEngine: () => SurveyQuestionsRuntimeEngine | null,
+  prefillPacket: ReturnType<typeof packet>,
+) => {
   await act(async () =>
-    getEngine().setState({
+    presentFixture(getEngine()).setState({
       showVoiceModeModal: true,
       sessionVoiceMode: 'interview',
       interviewPrefillPacket: prefillPacket,
@@ -150,8 +171,10 @@ const apply = async () => {
   await act(async () => fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_APPLY)));
 };
 const deferred = () => {
-  let resolve;
-  const promise = new Promise((done) => {
+  let resolve: (value: WorkerRows | PromiseLike<WorkerRows>) => void = () => {
+    throw new Error('Expected a pending fixture');
+  };
+  const promise = new Promise<WorkerRows>((done) => {
     resolve = done;
   });
   return { promise, resolve };
@@ -161,7 +184,7 @@ it('submits reviewed own answers while global sync is pending without leaving a 
   const h = await prepare();
   await apply();
   await waitFor(() => expect(h.upload).toHaveBeenCalledTimes(1));
-  expect(h.upload.mock.calls[0][2][0].answer.value).toBe('Disagree');
+  expect(readCacheFixture(h, ['upload', 'mock', 'calls', 0, 2, 0, 'answer', 'value'])).toBe('Disagree');
   expect(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_STATUS)).toHaveTextContent('Responses submitted');
   expect(screen.queryByText('Loading your saved answers…')).not.toBeInTheDocument();
   await act(async () => h.view.rerenderSurveyQuestions({ isResponsesCacheReady: true, questionResponsesNonce: 3 }));
@@ -172,14 +195,14 @@ it('submits reviewed own answers while global sync is pending without leaving a 
 it('continues one Apply when the strict own-answer submit read resolves', async () => {
   const h = await prepare();
   const gate = deferred();
-  const rows = h.ownLoad.mock.results[0].value;
+  const rows = returnedFixture<ReturnType<typeof workerHydration.loadWorkerResponses>>(h.ownLoad.mock.results[0]);
   const loadsBeforeApply = h.ownLoad.mock.calls.length;
   h.ownLoad.mockImplementationOnce(() => gate.promise);
   await apply();
   expect(h.upload).not.toHaveBeenCalled();
   expect(h.ownLoad).toHaveBeenCalledTimes(loadsBeforeApply + 1);
   expect(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_STATUS)).toHaveTextContent('Submitting');
-  await act(async () => gate.resolve(await rows));
+  await act(async () => presentFixture(gate.resolve)(await rows));
   await waitFor(() => expect(h.upload).toHaveBeenCalledTimes(1));
   expect(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_STATUS)).toHaveTextContent('Responses submitted');
 });
@@ -205,7 +228,7 @@ it.each([
 ])('drops an in-flight interview submission after the %s changes', async (_label, changes) => {
   const h = await prepare();
   const gate = deferred();
-  const rows = h.ownLoad.mock.results[0].value;
+  const rows = returnedFixture<ReturnType<typeof workerHydration.loadWorkerResponses>>(h.ownLoad.mock.results[0]);
   const loadsBeforeApply = h.ownLoad.mock.calls.length;
   h.ownLoad.mockImplementationOnce(() => gate.promise);
   await apply();
@@ -214,7 +237,7 @@ it.each([
   await act(async () =>
     h.view.rerenderSurveyQuestions({ ...changes, isResponsesCacheReady: true, questionResponsesNonce: 3 }),
   );
-  await act(async () => gate.resolve(await rows));
+  await act(async () => presentFixture(gate.resolve)(await rows));
   await settle();
   expect(h.upload).not.toHaveBeenCalled();
 });

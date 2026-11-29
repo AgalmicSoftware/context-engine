@@ -1,3 +1,7 @@
+import { cacheFixtureArray, cacheFixtureObject, presentFixture, readCacheFixture } from './surveyTool.testUtils';
+import { optionalArrayFixture } from './surveyPile.testUtils';
+import { cryptoFixture } from './surveyQuestions.testUtils';
+import type { SurveyQuestionsRuntimeEngine } from './surveyQuestionsTypes';
 // Interview drafts and the pile share one response slice. These tests drive the real
 // pile and interview modal to check that drafts only reach the pile for an upload.
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
@@ -5,7 +9,9 @@ import { surveyQuestionReadsPort } from '../../domains/surveys/surveyQuestionRea
 import * as workerHydration from '../../utilities/survey/workerResponseHydration';
 import * as cacheScripts from '../../utilities/cache/cacheScripts.js';
 import * as contractScriptsModule from '../../utilities/web3/chainGateway.js';
-import { startSessionRealtimeInterview } from '../../utilities/audio/realtimeInterviewClient';
+import { startSessionRealtimeInterview as actualStartSessionRealtimeInterview } from '../../utilities/audio/realtimeInterviewClient';
+import { realtimeInterviewFixture } from './surveyPile.testUtils';
+const startSessionRealtimeInterview = realtimeInterviewFixture(actualStartSessionRealtimeInterview);
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import { mapInterviewEvidenceToResponses } from './sessionInterview';
 import * as savedAnswersLoader from './sessionInterviewSavedAnswers';
@@ -21,7 +27,7 @@ jest.mock('./SessionListeningPanel', () => ({
   __esModule: true,
   default: () => null,
   SessionListeningWaveform: () => null,
-  formatSessionRecordingElapsed: (seconds) => `0:${seconds}`,
+  formatSessionRecordingElapsed: (seconds: unknown) => `0:${seconds}`,
 }));
 jest.mock('./SessionInterviewRecommendedGroups', () => ({ __esModule: true, default: () => null }));
 jest.mock('./useSessionInterviewGroupRecommendations', () => ({
@@ -34,7 +40,7 @@ jest.mock('./useInterviewOpening', () => ({
   useInterviewOpening: () => ({ opening: '', notice: '', loading: false }),
 }));
 jest.mock('./sessionInterview', () => {
-  const actual = jest.requireActual('./sessionInterview');
+  const actual = jest.requireActual<typeof import('./sessionInterview')>('./sessionInterview');
   return {
     ...actual,
     hashInterviewQuestions: jest.fn(async () => 'a'.repeat(64)),
@@ -42,7 +48,7 @@ jest.mock('./sessionInterview', () => {
   };
 });
 jest.mock('../../utilities/worker/corsProxy.js', () => ({
-  ...jest.requireActual('../../utilities/worker/corsProxy.js'),
+  ...jest.requireActual<typeof import('../../utilities/worker/corsProxy.js')>('../../utilities/worker/corsProxy.js'),
   getCorsProxyUrlOrThrow: jest.fn(async () => 'https://worker.example'),
 }));
 jest.mock('../../utilities/audio/realtimeInterviewClient', () => ({ startSessionRealtimeInterview: jest.fn() }));
@@ -54,7 +60,7 @@ const SESSION_CONFIG = {
   corsWorkerUrl: 'https://worker.example',
   __registry: { registryChainId: 11155420, sessionIdHex: '0x00112233445566778899aabbccddeeff' },
 };
-let sessionConfig = SESSION_CONFIG;
+let sessionConfig: Record<string, unknown> = SESSION_CONFIG;
 const WORKER_STORED = {
   storageProfile: {
     backend: 'cloudflare',
@@ -62,7 +68,7 @@ const WORKER_STORED = {
     payloadAccessControl: { gate: 'none', encryption: 'none' },
   },
 };
-const packet = (responses) => ({
+const packet = (responses: Awaited<ReturnType<typeof mapInterviewEvidenceToResponses>>) => ({
   version: 1,
   sessionSlug: 'edge',
   questionSetHash: 'a'.repeat(64),
@@ -71,7 +77,7 @@ const packet = (responses) => ({
   responderContext: {},
   responses,
 });
-const field = (value) => ({
+const field = (value: unknown) => ({
   value,
   encrypted: false,
   encryptionAudience: 'self',
@@ -104,7 +110,7 @@ let questionIds = DEFAULT_QUESTION_IDS;
 let savedLoaded = true;
 let releaseOwnRead = () => {};
 let ownRead = Promise.resolve();
-const mockSession = (saved = [], { late = false } = {}) => {
+const mockSession = (saved: (Record<string, unknown> & { questionID: string })[] = [], { late = false } = {}) => {
   savedLoaded = !late;
   ownRead = late
     ? new Promise((resolve) => {
@@ -141,7 +147,10 @@ const mockSession = (saved = [], { late = false } = {}) => {
   jest.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Unexpected network access'));
   jest.spyOn(surveyQuestionReadsPort, 'getResponse').mockResolvedValue(null);
   jest.spyOn(surveyQuestionReadsPort, 'getSurveyResponse').mockResolvedValue(null);
-  const { cryptoUtils } = require('../../utilities/crypto/cryptography.js');
+  const {
+    cryptoUtils: actualCryptoUtils,
+  }: typeof import('../../utilities/crypto/cryptography.js') = require('../../utilities/crypto/cryptography.js');
+  const cryptoUtils = cryptoFixture(actualCryptoUtils);
   jest.spyOn(cryptoUtils, 'getProviderKind').mockReturnValue('browser');
   jest.spyOn(cryptoUtils, 'hashIdentifier').mockImplementation((value) => `hashed:${String(value)}`);
   return jest
@@ -161,13 +170,16 @@ afterEach(() => {
 
 // `edit` runs on the pile before the interview opens; drafts arrive after the own-answer read.
 // Without a prefill the pile mounts without opening the interview.
-const mountWithInterview = async (prefill, edit = null) => {
-  let engine = null;
+const mountWithInterview = async (
+  prefill: ReturnType<typeof packet> | null,
+  edit: ((engine: SurveyQuestionsRuntimeEngine) => unknown) | null = null,
+) => {
+  let engine: SurveyQuestionsRuntimeEngine | null = null;
   const strategy = createPileViewRuntimeStrategy();
   const renderPile = strategy.render;
   strategy.render = (current) => {
     engine = current;
-    return renderPile(current);
+    return presentFixture(renderPile)(current);
   };
   const view = renderSurveyPileViewMode({
     minifiedMode: 'pile',
@@ -192,17 +204,24 @@ const mountWithInterview = async (prefill, edit = null) => {
   });
   await waitFor(() => expect(engine?.state?.pileQuestions?.length).toBe(questionIds.length), { timeout: 8000 });
   await settle();
-  if (edit) await run(() => edit(engine));
+  if (edit) await run(() => edit(presentFixture<SurveyQuestionsRuntimeEngine>(engine)));
   if (!prefill) return { engine: () => engine, view };
-  await act(async () => engine.setState({ showVoiceModeModal: true, sessionVoiceMode: 'interview' }));
+  await act(async () =>
+    presentFixture<SurveyQuestionsRuntimeEngine>(engine).setState({
+      showVoiceModeModal: true,
+      sessionVoiceMode: 'interview',
+    }),
+  );
   await settle();
-  await act(async () => engine.setState({ interviewPrefillPacket: prefill }));
+  await act(async () =>
+    presentFixture<SurveyQuestionsRuntimeEngine>(engine).setState({ interviewPrefillPacket: prefill }),
+  );
   await screen.findByTestId(E2E_TESTIDS.SESSION_INTERVIEW_REVIEW);
   await settle();
   return { engine: () => engine, view };
 };
-const run = async (fn) => {
-  let promise;
+const run = async (fn: () => unknown) => {
+  let promise: unknown;
   await act(async () => {
     promise = fn();
   });
@@ -210,12 +229,12 @@ const run = async (fn) => {
     await promise;
   });
 };
-const typeInPile = (fields) => (engine) =>
+const typeInPile = (fields: Record<string, unknown>) => (engine: SurveyQuestionsRuntimeEngine) =>
   Object.entries(fields).reduce(
     (previous, [key, value]) =>
       previous.then(
         () =>
-          new Promise((resolve) =>
+          new Promise<void>((resolve) =>
             key === 'answer'
               ? engine.handleAnswerPile('q1', value, { afterUpdate: resolve })
               : engine.handleAdditionalPile('q1', value, { afterUpdate: resolve }),
@@ -225,12 +244,12 @@ const typeInPile = (fields) => (engine) =>
   );
 // The person changes the AI's drafts before their saved answers load, so the drafts stay in review,
 // chosen, each saying which saved answer it changes.
-const answerBeforeSavedAnswersLoad = async (answers) => {
+const answerBeforeSavedAnswersLoad = async (answers: Record<string, string>) => {
   for (const [questionId, answer] of Object.entries(answers)) {
     const card = screen
       .getAllByTestId(E2E_TESTIDS.SESSION_INTERVIEW_DRAFT)
       .find((element) => element.dataset.ceQuestionId === questionId);
-    fireEvent.click(within(card).getByRole('radio', { name: answer }));
+    fireEvent.click(within(presentFixture(card)).getByRole('radio', { name: answer }));
   }
   savedLoaded = true;
   await act(async () => releaseOwnRead());
@@ -245,15 +264,21 @@ const draftText = () =>
     .filter((key) => key.startsWith('dg:surveyDraft:'))
     .map((key) => sessionStorage.getItem(key))
     .join('\n');
-const uploadedRows = (upload, call) => upload.mock.calls[call][2].map((row) => [row.questionID, row.answer?.value]);
+const uploadedRows = (upload: ReturnType<typeof mockSession>, call: number) =>
+  cacheFixtureArray(presentFixture(upload.mock.calls[call])[2]).map((row) => [
+    readCacheFixture(row, ['questionID']),
+    readCacheFixture(row, ['answer', ['value', true]]),
+  ]);
 const draftIds = () =>
   screen.getAllByTestId(E2E_TESTIDS.SESSION_INTERVIEW_DRAFT).map((card) => card.getAttribute('data-ce-question-id'));
-const openInterview = async (pile) => {
-  await act(async () => pile.engine().setState({ showVoiceModeModal: true, sessionVoiceMode: 'interview' }));
+const openInterview = async (pile: Awaited<ReturnType<typeof mountWithInterview>>) => {
+  await act(async () =>
+    presentFixture(pile.engine()).setState({ showVoiceModeModal: true, sessionVoiceMode: 'interview' }),
+  );
   await settle();
 };
 // One voice round whose mapper returns these drafts; resolves to the interviewer's instructions.
-const speak = async (drafts) => {
+const speak = async (drafts: Awaited<ReturnType<typeof mapInterviewEvidenceToResponses>>) => {
   const transcript = 'Responder: Here is what I think now.';
   let instructions = '';
   jest.mocked(mapInterviewEvidenceToResponses).mockResolvedValue(drafts);
@@ -291,8 +316,11 @@ it('does not upload a draft removed after a failed interview submit', async () =
   await submitDrafts();
   expect(within(screen.getByRole('dialog')).getByRole('alert')).toHaveTextContent('User rejected the request.');
   // The failed upload leaves nothing from the interview pending in the pile.
-  expect(pile.engine().getPendingEditStats().total).toBe(0);
-  expect(pile.engine().state.surveysResponseState[0].answers?.q3?.value ?? '').toBe('');
+  expect(presentFixture(pile.engine()).getPendingEditStats().total).toBe(0);
+  expect(
+    readCacheFixture(pile.engine(), ['state', 'surveysResponseState', 0, 'answers', ['q3', true], ['value', true]]) ??
+      '',
+  ).toBe('');
   // Nor in stored drafts, which a page reload would restore.
   expect(draftText()).not.toMatch(/Agree|Disagree/);
 
@@ -301,7 +329,7 @@ it('does not upload a draft removed after a failed interview submit', async () =
 
   expect(upload).toHaveBeenCalledTimes(2);
   expect(uploadedRows(upload, 1)).toEqual([['q1', 'Agree']]);
-  expect(pile.engine().getPendingEditStats().total).toBe(0);
+  expect(presentFixture(pile.engine()).getPendingEditStats().total).toBe(0);
 });
 
 it('shows the responder’s own words beside a translated draft, and never uploads them', async () => {
@@ -342,9 +370,13 @@ it('shows the responder’s own words beside a translated draft, and never uploa
   expect(kept.join('\n')).toMatch(/Too slow/);
   expect(kept.join('\n')).not.toMatch(/Seulement|spokenOriginal/);
   await submitDrafts();
-  const rows = upload.mock.calls[1][2];
-  expect(rows[0].additional.value).toBe('Only with outside audits (translated from French)');
-  expect(rows[0].interviewProvenance.unselectedPredictions?.map((entry) => entry.questionId)).toEqual(['q3']);
+  const rows = cacheFixtureArray(presentFixture(upload.mock.calls[1])[2]);
+  expect(readCacheFixture(rows, [0, 'additional', 'value'])).toBe('Only with outside audits (translated from French)');
+  expect(
+    optionalArrayFixture(readCacheFixture(rows, [0, 'interviewProvenance', 'unselectedPredictions']))?.map((entry) =>
+      readCacheFixture(entry, ['questionId']),
+    ),
+  ).toEqual(['q3']);
   // Not in the answer, nor with the research sharing kept beside it.
   expect(JSON.stringify(rows)).not.toMatch(/Seulement|spokenOriginal/);
 });
@@ -366,7 +398,9 @@ const whileTranscriptOffered = TRANSCRIPT_SHARING_OFFERED ? it : it.skip;
     fireEvent.click(screen.getByText('AI submission info'));
     expect(screen.queryByLabelText('Let admins read this interview’s transcript')).not.toBeInTheDocument();
     await submitDrafts();
-    const records = upload.mock.calls[0][2].map((row) => row.interviewProvenance);
+    const records = cacheFixtureArray(presentFixture(upload.mock.calls[0])[2]).map((row) =>
+      readCacheFixture(row, ['interviewProvenance']),
+    );
     expect(JSON.stringify(records)).not.toMatch(/transcript|interviewId|Here is what I think now/);
   },
   40000,
@@ -394,16 +428,18 @@ whileTranscriptOffered.each([false, true])(
 
     await submitDrafts();
 
-    const records = upload.mock.calls[0][2].map((row) => row.interviewProvenance);
-    const carrying = records.filter((record) => record.transcript);
+    const records = cacheFixtureArray(presentFixture(upload.mock.calls[0])[2]).map((row) =>
+      readCacheFixture(row, ['interviewProvenance']),
+    );
+    const carrying = records.filter((record) => readCacheFixture(record, ['transcript']));
     if (!ticked) {
       expect(JSON.stringify(records)).not.toMatch(/transcript|interviewId|Here is what I think now/);
       return;
     }
     expect(carrying).toHaveLength(1);
-    expect(carrying[0].transcript).toContain('Here is what I think now.');
-    expect(new Set(records.map((record) => record.interviewId)).size).toBe(1);
-    expect(records[0].interviewId).toMatch(/^interview-/);
+    expect(readCacheFixture(carrying, [0, 'transcript'])).toContain('Here is what I think now.');
+    expect(new Set(records.map((record) => readCacheFixture(record, ['interviewId']))).size).toBe(1);
+    expect(readCacheFixture(records, [0, 'interviewId'])).toMatch(/^interview-/);
     // Another round asks again: the earlier tick doesn't share the longer transcript.
     await speak([{ questionId: 'q1', answer: 'Disagree', confidence: 0.9 }]);
     if (!screen.queryByLabelText('Let admins read this interview’s transcript'))
@@ -427,9 +463,9 @@ whileTranscriptOffered(
       fireEvent.click(screen.getByText('AI submission info'));
     fireEvent.click(screen.getByLabelText('Let admins read this interview’s transcript'));
     await submitDrafts();
-    const rows = upload.mock.calls[1][2];
-    expect(rows.map((row) => row.questionID)).toEqual(['q3']);
-    expect(rows[0].interviewProvenance.transcript).toContain('Here is what I think now.');
+    const rows = cacheFixtureArray(presentFixture(upload.mock.calls[1])[2]);
+    expect(rows.map((row) => readCacheFixture(row, ['questionID']))).toEqual(['q3']);
+    expect(readCacheFixture(rows, [0, 'interviewProvenance', 'transcript'])).toContain('Here is what I think now.');
   },
   40000,
 );
@@ -458,9 +494,9 @@ it('keeps an unsaved pile comment when the AI proposes no comment', async () => 
   await submitDrafts();
 
   expect(upload).toHaveBeenCalledTimes(1);
-  const [row] = upload.mock.calls[0][2];
-  expect(row.answer.value).toBe('Agree');
-  expect(row.additional.value).toBe('My unsaved note');
+  const [row] = cacheFixtureArray(presentFixture(upload.mock.calls[0])[2]);
+  expect(readCacheFixture(row, ['answer', 'value'])).toBe('Agree');
+  expect(readCacheFixture(row, ['additional', 'value'])).toBe('My unsaved note');
 });
 
 it('uploads an unsaved pile comment with the AI’s comment after it', async () => {
@@ -473,9 +509,9 @@ it('uploads an unsaved pile comment with the AI’s comment after it', async () 
   await submitDrafts();
 
   expect(upload).toHaveBeenCalledTimes(1);
-  const [row] = upload.mock.calls[0][2];
-  expect(row.answer.value).toBe('Agree');
-  expect(row.additional.value).toBe('My unsaved note\n\nAnd keep it short');
+  const [row] = cacheFixtureArray(presentFixture(upload.mock.calls[0])[2]);
+  expect(readCacheFixture(row, ['answer', 'value'])).toBe('Agree');
+  expect(readCacheFixture(row, ['additional', 'value'])).toBe('My unsaved note\n\nAnd keep it short');
 });
 
 it('treats an unsaved pile answer as answered, so the interview leaves its draft out', async () => {
@@ -497,15 +533,20 @@ it('treats an unsaved pile answer as answered, so the interview leaves its draft
   await submitDrafts();
   // Only the selected interview draft is uploaded; the page answer stays pending.
   expect(uploadedRows(upload, 0)).toEqual([['q3', 'Agree']]);
-  expect(pile.engine().state.surveysResponseState[0].answers.q1.value).toBe('Disagree');
-  expect(pile.engine().getPendingEditStats().total).toBe(1);
+  expect(
+    readCacheFixture(presentFixture(presentFixture(pile.engine()).state.surveysResponseState[0].answers), [
+      'q1',
+      'value',
+    ]),
+  ).toBe('Disagree');
+  expect(presentFixture(pile.engine()).getPendingEditStats().total).toBe(1);
   expect(screen.getByText("1 answer on the page isn't submitted yet.")).toBeInTheDocument();
   expect(screen.getByTestId(E2E_TESTIDS.SURVEY_SUBMIT)).toBeEnabled();
   await act(async () => {
-    await pile.engine().handlePileSubmitClick();
+    await presentFixture(pile.engine()).handlePileSubmitClick();
   });
   expect(uploadedRows(upload, 1)).toEqual([['q1', 'Disagree']]);
-  expect(pile.engine().getPendingEditStats().total).toBe(0);
+  expect(presentFixture(pile.engine()).getPendingEditStats().total).toBe(0);
   expect(screen.queryByText(/answer.*on the page.*submitted yet/)).not.toBeInTheDocument();
 });
 
@@ -525,7 +566,11 @@ it('writes no name into submitted responses and withdraws a saved one', async ()
   await submitDrafts();
 
   expect(upload).toHaveBeenCalledTimes(1);
-  expect(upload.mock.calls[0][2].map((row) => [row.questionID, 'responderName' in row]).sort()).toEqual([
+  expect(
+    cacheFixtureArray(presentFixture(upload.mock.calls[0])[2])
+      .map((row) => [readCacheFixture(row, ['questionID']), 'responderName' in cacheFixtureObject(row)])
+      .sort(),
+  ).toEqual([
     ['q1', false],
     ['q3', false],
   ]);
@@ -539,21 +584,21 @@ it('undoes a rejected draft but keeps its name withdrawal for the next pile Subm
   expect(screen.getByText('Changes your earlier answer: Agree')).toBeInTheDocument();
 
   await submitDrafts();
-  await act(async () => pile.engine().closeSessionVoiceModeModal());
+  await act(async () => presentFixture(pile.engine()).closeSessionVoiceModeModal());
   await settle(300);
 
-  const slice = pile.engine().state.surveysResponseState[0];
+  const slice = presentFixture(pile.engine()).state.surveysResponseState[0];
   // The draft answer is undone; the withdrawal stays and is the only pending change.
-  expect(slice.answers.q1.value).toBe('Agree');
-  expect(slice.interviewProvenance.q1).not.toHaveProperty('responderName');
-  expect(Array.from(pile.engine().getChangedQidsAndFields(0).changedQids)).toEqual(['q1']);
+  expect(readCacheFixture(slice, ['answers', 'q1', 'value'])).toBe('Agree');
+  expect(readCacheFixture(slice, ['interviewProvenance', 'q1'])).not.toHaveProperty('responderName');
+  expect(Array.from(presentFixture(pile.engine()).getChangedQidsAndFields(0).changedQids)).toEqual(['q1']);
 
   await act(async () => {
-    await pile.engine().handlePileSubmitClick();
+    await presentFixture(pile.engine()).handlePileSubmitClick();
   });
   await settle();
-  const [row] = upload.mock.calls.at(-1)[2];
-  expect(row.answer.value).toBe('Agree');
+  const [row] = cacheFixtureArray(presentFixture(upload.mock.calls.at(-1))[2]);
+  expect(readCacheFixture(row, ['answer', 'value'])).toBe('Agree');
   expect(row).not.toHaveProperty('responderName');
 });
 
@@ -566,17 +611,19 @@ it('keeps a saved comment that loads during a rejected interview upload', async 
   expect(screen.getByText('Changes your earlier answer: Agree')).toBeInTheDocument();
   // Another device saves a comment while this upload waits for its own-answer read.
   const newer = { ...saved, additional: field('Note from another device') };
-  workerHydration.loadWorkerResponses.mockResolvedValue([
-    { questionId: 'q1', responder: A, timestamp: 2000, storageRefId: 'ref-q1-b', response: newer },
-  ]);
+  jest
+    .mocked(workerHydration.loadWorkerResponses)
+    .mockResolvedValue([
+      { questionId: 'q1', responder: A, timestamp: 2000, storageRefId: 'ref-q1-b', response: newer },
+    ]);
   await act(async () => pile.view.rerenderSurveyQuestions({ isResponsesCacheReady: false }));
 
   await submitDrafts();
 
-  const slice = pile.engine().state.surveysResponseState[0];
-  expect(slice.answers.q1.value).toBe('Agree');
-  expect(slice.additionalComments.q1.value).toBe('Note from another device');
-  expect(pile.engine().getPendingEditStats().total).toBe(0);
+  const slice = presentFixture(pile.engine()).state.surveysResponseState[0];
+  expect(readCacheFixture(slice, ['answers', 'q1', 'value'])).toBe('Agree');
+  expect(readCacheFixture(slice, ['additionalComments', 'q1', 'value'])).toBe('Note from another device');
+  expect(presentFixture(pile.engine()).getPendingEditStats().total).toBe(0);
 });
 
 it('keeps omitted saved fields after the pile resets to another window during interview review', async () => {
@@ -589,18 +636,27 @@ it('keeps omitted saved fields after the pile resets to another window during in
   expect(screen.getByText('Changes your earlier answer: Agree')).toBeInTheDocument();
 
   // Rebuilding a different card window leaves the reviewed question outside the form.
-  await act(async () => pile.engine().setState({ activePileIndex: 7 }));
-  await run(() => new Promise((resolve) => pile.engine().initializeResponseState(resolve)));
-  expect(pile.engine().state.surveysResponseState[0].additionalComments.q1?.value ?? '').toBe('');
-  expect(pile.engine().props.isResponsesCacheReady).toBe(true);
+  await act(async () => presentFixture(pile.engine()).setState({ activePileIndex: 7 }));
+  await run(() => new Promise((resolve) => presentFixture(pile.engine()).initializeResponseState(resolve)));
+  expect(
+    readCacheFixture(pile.engine(), [
+      'state',
+      'surveysResponseState',
+      0,
+      'additionalComments',
+      'q1',
+      ['value', true],
+    ]) ?? '',
+  ).toBe('');
+  expect(presentFixture(pile.engine()).props.isResponsesCacheReady).toBe(true);
 
   await submitDrafts();
 
   expect(upload).toHaveBeenCalledTimes(1);
-  const [row] = upload.mock.calls[0][2];
-  expect(row.answer.value).toBe('Disagree');
-  expect(row.additional.value).toBe('Keep this saved comment');
-  expect(row.importance).toBe(7);
+  const [row] = cacheFixtureArray(presentFixture(upload.mock.calls[0])[2]);
+  expect(readCacheFixture(row, ['answer', 'value'])).toBe('Disagree');
+  expect(readCacheFixture(row, ['additional', 'value'])).toBe('Keep this saved comment');
+  expect(readCacheFixture(row, ['importance'])).toBe(7);
 });
 
 it.each(['', 'My edited comment'])(
@@ -612,12 +668,12 @@ it.each(['', 'My edited comment'])(
       packet([{ questionId: 'q1', answer: 'Disagree', confidence: 0.8 }]),
       typeInPile({ comment }),
     );
-    pile.engine()._savedAnswersLoadedQids.clear();
+    presentFixture(pile.engine())._savedAnswersLoadedQids.clear();
 
     await submitDrafts();
 
     expect(upload).toHaveBeenCalledTimes(1);
-    expect(upload.mock.calls[0][2][0].additional.value).toBe(comment);
+    expect(readCacheFixture(upload, ['mock', 'calls', 0, 2, 0, 'additional', 'value'])).toBe(comment);
   },
 );
 
@@ -628,26 +684,26 @@ it('keeps a withdrawal from a rejected interview upload through Clear changes', 
   await answerBeforeSavedAnswersLoad({ q1: 'Disagree' });
   expect(screen.getByText('Changes your earlier answer: Agree')).toBeInTheDocument();
   await submitDrafts();
-  await act(async () => pile.engine().closeSessionVoiceModeModal());
+  await act(async () => presentFixture(pile.engine()).closeSessionVoiceModeModal());
   await settle(300);
-  await act(async () => pile.engine().handleAnswerPile('q3', 'Agree'));
+  await act(async () => presentFixture(pile.engine()).handleAnswerPile('q3', 'Agree'));
   await settle(300);
-  expect(pile.engine().getPendingEditStats().total).toBe(2);
+  expect(presentFixture(pile.engine()).getPendingEditStats().total).toBe(2);
 
-  await act(async () => pile.engine().handleRevertPendingChanges());
+  await act(async () => presentFixture(pile.engine()).handleRevertPendingChanges());
   await settle(300);
 
-  const slice = pile.engine().state.surveysResponseState[0];
-  expect(slice.answers.q3?.value ?? '').toBe('');
-  expect(slice.interviewProvenance.q1).not.toHaveProperty('responderName');
-  expect(Array.from(pile.engine().getChangedQidsAndFields(0).changedQids)).toEqual(['q1']);
+  const slice = presentFixture(pile.engine()).state.surveysResponseState[0];
+  expect(readCacheFixture(slice, ['answers', 'q3', ['value', true]]) ?? '').toBe('');
+  expect(readCacheFixture(slice, ['interviewProvenance', 'q1'])).not.toHaveProperty('responderName');
+  expect(Array.from(presentFixture(pile.engine()).getChangedQidsAndFields(0).changedQids)).toEqual(['q1']);
   expect(draftText()).toContain('"includeAiProvenance":true');
   await act(async () => {
-    await pile.engine().handlePileSubmitClick();
+    await presentFixture(pile.engine()).handlePileSubmitClick();
   });
   await settle();
-  const [row] = upload.mock.calls.at(-1)[2];
-  expect(row.answer.value).toBe('Agree');
+  const [row] = cacheFixtureArray(presentFixture(upload.mock.calls.at(-1))[2]);
+  expect(readCacheFixture(row, ['answer', 'value'])).toBe('Agree');
   expect(row).not.toHaveProperty('responderName');
 });
 
@@ -664,12 +720,12 @@ it('stores every kept withdrawal on Clear changes, not only the cards near the c
   await answerBeforeSavedAnswersLoad(Object.fromEntries(questionIds.map((id) => [id, 'Disagree'])));
   expect(screen.getAllByText('Changes your earlier answer: Agree')).toHaveLength(questionIds.length);
   await submitDrafts();
-  await act(async () => pile.engine().closeSessionVoiceModeModal());
+  await act(async () => presentFixture(pile.engine()).closeSessionVoiceModeModal());
   await settle(300);
 
-  await act(async () => pile.engine().handleRevertPendingChanges());
+  await act(async () => presentFixture(pile.engine()).handleRevertPendingChanges());
   await settle(300);
-  expect(pile.engine().getPendingEditStats().total).toBe(questionIds.length);
+  expect(presentFixture(pile.engine()).getPendingEditStats().total).toBe(questionIds.length);
 
   // The pile shows only a few cards around the current one, but every withdrawal is stored,
   // and a reload keeps them all; each comes back as its card comes into view.
@@ -677,15 +733,19 @@ it('stores every kept withdrawal on Clear changes, not only the cards near the c
     Object.keys(sessionStorage)
       .filter((key) => key.startsWith('dg:surveyDraft:'))
       .flatMap((key) =>
-        Object.entries(JSON.parse(sessionStorage.getItem(key)).answers || {})
-          .filter(([, entry]) => entry?.interviewProvenance && !('responderName' in entry.interviewProvenance))
+        Object.entries(JSON.parse(presentFixture(sessionStorage.getItem(key))).answers || {})
+          .filter(
+            ([, entry]) =>
+              readCacheFixture(entry, [['interviewProvenance', true]]) &&
+              !('responderName' in cacheFixtureObject(readCacheFixture(entry, ['interviewProvenance']))),
+          )
           .map(([id]) => id),
       )
       .sort();
   expect(storedWithdrawals()).toEqual(questionIds);
   pile.view.unmount();
   const reloaded = await mountWithInterview(null);
-  await act(async () => reloaded.engine().handleAnswerPile('q1', 'Agree'));
+  await act(async () => presentFixture(reloaded.engine()).handleAnswerPile('q1', 'Agree'));
   await settle(300);
   expect(storedWithdrawals()).toEqual(questionIds);
 }, 40000);
@@ -703,30 +763,30 @@ it('makes every stored withdrawal pending after a reload, and uploads them all',
   await answerBeforeSavedAnswersLoad(Object.fromEntries(questionIds.map((id) => [id, 'Disagree'])));
   expect(screen.getAllByText('Changes your earlier answer: Agree')).toHaveLength(questionIds.length);
   await submitDrafts();
-  await act(async () => pile.engine().closeSessionVoiceModeModal());
+  await act(async () => presentFixture(pile.engine()).closeSessionVoiceModeModal());
   await settle(300);
-  await act(async () => pile.engine().handleRevertPendingChanges());
+  await act(async () => presentFixture(pile.engine()).handleRevertPendingChanges());
   await settle(300);
   pile.view.unmount();
 
   // The reloaded pile shows a few cards around the first one, but all eight withdrawals are pending.
   const reloaded = await mountWithInterview(null);
-  expect(reloaded.engine().getPendingEditStats().total).toBe(questionIds.length);
+  expect(presentFixture(reloaded.engine()).getPendingEditStats().total).toBe(questionIds.length);
   await act(async () => {
-    await reloaded.engine().handlePileSubmitClick();
+    await presentFixture(reloaded.engine()).handlePileSubmitClick();
   });
   await settle();
-  const rows = upload.mock.calls.at(-1)[2];
-  expect(rows.map((row) => row.questionID).sort()).toEqual(questionIds);
+  const rows = cacheFixtureArray(presentFixture(upload.mock.calls.at(-1))[2]);
+  expect(rows.map((row) => readCacheFixture(row, ['questionID'])).sort()).toEqual(questionIds);
   rows.forEach((row) => {
-    expect(row.answer.value).toBe('Agree');
+    expect(readCacheFixture(row, ['answer', 'value'])).toBe('Agree');
     expect(row).not.toHaveProperty('responderName');
   });
 }, 60000);
 
 it('loads a card that scrolls into view after a Submit, before a rating-only change uploads it', async () => {
   questionIds = ['q1', 'q2', 'q3', 'q4', 'q5', 'q6', 'q7', 'q8'];
-  const saved = (id) => ({
+  const saved = (id: string) => ({
     ...savedNamedQ1,
     questionID: id,
     prompt: id.toUpperCase(),
@@ -734,33 +794,33 @@ it('loads a card that scrolls into view after a Submit, before a rating-only cha
   });
   const upload = mockSession(questionIds.map(saved));
   const pile = await mountWithInterview(null);
-  await act(async () => pile.engine().handleAnswerPile('q1', 'Disagree'));
+  await act(async () => presentFixture(pile.engine()).handleAnswerPile('q1', 'Disagree'));
   await settle(300);
   await act(async () => {
-    await pile.engine().handlePileSubmitClick();
+    await presentFixture(pile.engine()).handlePileSubmitClick();
   });
   await settle();
-  expect(pile.engine().state.submissionComplete).toBe(true);
+  expect(presentFixture(pile.engine()).state.submissionComplete).toBe(true);
   for (let step = 0; step < 4; step += 1) {
-    await act(async () => pile.engine().handleNext());
+    await act(async () => presentFixture(pile.engine()).handleNext());
     await settle(250);
   }
-  const slice = pile.engine().state.surveysResponseState[0];
-  expect(slice.answers.q5).toMatchObject({ value: 'Agree' });
-  expect(slice.additionalComments.q5).toMatchObject({ value: 'Saved comment q5' });
-  await act(async () => pile.engine().handleImportance(0, 'q5', 7));
+  const slice = presentFixture(pile.engine()).state.surveysResponseState[0];
+  expect(presentFixture(slice.answers).q5).toMatchObject({ value: 'Agree' });
+  expect(presentFixture(slice.additionalComments).q5).toMatchObject({ value: 'Saved comment q5' });
+  await act(async () => presentFixture(pile.engine()).handleImportance(0, 'q5', 7));
   await settle(400);
   await act(async () => {
-    await pile.engine().handlePileSubmitClick();
+    await presentFixture(pile.engine()).handlePileSubmitClick();
   });
   await settle();
-  const [row] = upload.mock.calls.at(-1)[2];
+  const [row] = cacheFixtureArray(presentFixture(upload.mock.calls.at(-1))[2]);
   expect(row).toMatchObject({
     questionID: 'q5',
     answer: { value: 'Agree' },
     additional: { value: 'Saved comment q5' },
   });
-  expect(row.importance).toBe(7);
+  expect(readCacheFixture(row, ['importance'])).toBe(7);
 }, 60000);
 
 it('leaves out an AI draft for an answer saved outside the card window when the Worker lists no own answers', async () => {
@@ -774,7 +834,7 @@ it('leaves out an AI draft for an answer saved outside the card window when the 
     ]),
   );
   // The pile puts answered questions last, so q1's saved answer sits outside its card window.
-  expect(pile.engine().state.surveysResponseState[0].answers.q1).toBeUndefined();
+  expect(presentFixture(presentFixture(pile.engine()).state.surveysResponseState[0].answers).q1).toBeUndefined();
   expect(draftIds()).toEqual(['q2']);
   expect(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_MAPPING_NOTICE)).toHaveTextContent(
     'Left out 1 draft for a question you’ve already answered.',
@@ -791,10 +851,13 @@ it('reads answers saved outside a rebuilt card window for the voice interviewer,
   const pile = await mountWithInterview(null);
   await openInterview(pile);
   // Moving the card window drops the saved answers the interview loaded from the form.
-  await act(async () => pile.engine().setState({ activePileIndex: 3 }));
-  await run(() => new Promise((resolve) => pile.engine().initializeResponseState(resolve)));
-  const form = pile.engine().state.surveysResponseState[0].answers;
-  expect([form.q1?.value ?? '', form.q2?.value ?? '']).toEqual(['', '']);
+  await act(async () => presentFixture(pile.engine()).setState({ activePileIndex: 3 }));
+  await run(() => new Promise((resolve) => presentFixture(pile.engine()).initializeResponseState(resolve)));
+  const form = presentFixture(pile.engine()).state.surveysResponseState[0].answers;
+  expect([
+    readCacheFixture(form, ['q1', ['value', true]]) ?? '',
+    readCacheFixture(form, ['q2', ['value', true]]) ?? '',
+  ]).toEqual(['', '']);
 
   const instructions = await speak([
     { questionId: 'q1', answer: 'Agree', confidence: 0.9 },
@@ -839,16 +902,22 @@ it.each([
 
     await submitDrafts();
 
-    const rows = upload.mock.calls[0][2];
-    expect(rows.map((row) => [row.questionID, row.answer.value])).toEqual([['q1', 'Disagree']]);
-    expect(rows[0].interviewProvenance).toMatchObject({
+    const rows = cacheFixtureArray(presentFixture(upload.mock.calls[0])[2]);
+    expect(
+      rows.map((row) => [readCacheFixture(row, ['questionID']), readCacheFixture(row, ['answer', 'value'])]),
+    ).toEqual([['q1', 'Disagree']]);
+    expect(readCacheFixture(rows, [0, 'interviewProvenance'])).toMatchObject({
       predictionCondition: 'shown',
       draftOrigin: 'voice_interview',
       voiceModel: 'gpt-live-1.1',
       voiceBriefRevision: 'ce-voice-brief-6',
       mappingPromptVersion: 'ce-interview-mapping-v3',
     });
-    expect(rows[0].interviewProvenance.unselectedPredictions?.map((entry) => entry.questionId)).toEqual(unselected);
+    expect(
+      optionalArrayFixture(readCacheFixture(rows, [0, 'interviewProvenance', 'unselectedPredictions']))?.map((entry) =>
+        readCacheFixture(entry, ['questionId']),
+      ),
+    ).toEqual(unselected);
   },
   40000,
 );
@@ -864,7 +933,7 @@ it('records drafts from a claimed part of a group recording apart from a solo vo
       { questionId: 'q1', answer: 'Agree', confidence: 0.7, ...(reconsideration ? { origin: 'group_recording' } : {}) },
     ]);
   await act(async () =>
-    receiveTranscriptClaim(pile.engine(), {
+    receiveTranscriptClaim(presentFixture(pile.engine()), {
       sessionSlug: 'edge',
       person: 'Person 2',
       transcript: 'Other person: Do you agree?\nResponder: I agree.',
@@ -875,9 +944,14 @@ it('records drafts from a claimed part of a group recording apart from a solo vo
 
   await submitDrafts();
 
-  const rows = upload.mock.calls[0][2];
-  expect(rows.map((row) => [row.questionID, row.answer.value])).toEqual([['q1', 'Agree']]);
-  expect(rows[0].interviewProvenance).toMatchObject({ draftOrigin: 'group_recording', predictionCondition: 'shown' });
+  const rows = cacheFixtureArray(presentFixture(upload.mock.calls[0])[2]);
+  expect(
+    rows.map((row) => [readCacheFixture(row, ['questionID']), readCacheFixture(row, ['answer', 'value'])]),
+  ).toEqual([['q1', 'Agree']]);
+  expect(readCacheFixture(rows, [0, 'interviewProvenance'])).toMatchObject({
+    draftOrigin: 'group_recording',
+    predictionCondition: 'shown',
+  });
 }, 40000);
 
 it('submits each question’s type and prompt while the question cache refills, as after a sign-in', async () => {
@@ -886,20 +960,20 @@ it('submits each question’s type and prompt while the question cache refills, 
   // The cache reads empty for a moment while it refills, so the pile clears its cards and keeps loading.
   questionIds = [];
   await act(async () => pile.view.rerenderSurveyQuestions({ isQuestionCacheReady: false, questionsCacheNonce: 3 }));
-  await waitFor(() => expect(pile.engine().state.pileQuestions).toEqual([]));
-  expect(pile.engine().state.loading).toBe(true);
+  await waitFor(() => expect(presentFixture(pile.engine()).state.pileQuestions).toEqual([]));
+  expect(presentFixture(pile.engine()).state.loading).toBe(true);
   expect(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_DRAFT_REMOVE).getAttribute('aria-label')).toBe(
     'Remove draft for Q1',
   );
 
   await submitDrafts();
   expect(upload).toHaveBeenCalledTimes(1);
-  expect(upload.mock.calls[0][2]).toEqual([
+  expect(cacheFixtureArray(presentFixture(upload.mock.calls[0])[2])).toEqual([
     expect.objectContaining({ questionID: 'q1', type: 'binary', prompt: 'Q1' }),
   ]);
 
   // The questions show again once they load, though the submit has finished.
   questionIds = DEFAULT_QUESTION_IDS;
   await act(async () => pile.view.rerenderSurveyQuestions({ isQuestionCacheReady: true, questionsCacheNonce: 4 }));
-  await waitFor(() => expect(pile.engine().state.pileQuestions).toHaveLength(2));
+  await waitFor(() => expect(presentFixture(pile.engine()).state.pileQuestions).toHaveLength(2));
 });

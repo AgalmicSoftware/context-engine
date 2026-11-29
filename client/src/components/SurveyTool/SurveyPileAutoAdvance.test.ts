@@ -1,3 +1,6 @@
+import { presentFixture, readCacheFixture } from './surveyTool.testUtils';
+import type { PileQuestionFixture } from './surveyPile.testUtils';
+import type { SurveyQuestionsRuntimeEngine } from './surveyQuestionsTypes';
 // Auto-advance follows session configuration and only direct, committed choices.
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -11,14 +14,14 @@ jest.mock('./SessionListeningPanel', () => ({ __esModule: true, default: () => n
 jest.mock('./SessionVoiceModeModal', () => ({ __esModule: true, default: () => null }));
 // The owner's switch for agree/unsure/disagree cards: a delay moves on after it (shortened here); null stays on the card.
 const TEST_DELAY_MS = 60;
-let mockChoiceDelay = TEST_DELAY_MS;
+let mockChoiceDelay: number | null = TEST_DELAY_MS;
 jest.mock('./surveyPileNavigation', () => ({
-  ...jest.requireActual('./surveyPileNavigation'),
+  ...jest.requireActual<typeof import('./surveyPileNavigation')>('./surveyPileNavigation'),
   get CHOICE_ADVANCE_DELAY_MS() {
     return mockChoiceDelay;
   },
 }));
-const pause = (ms) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
+const pause = (ms: number) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
 
 const SESSION_CONFIG = {
   slug: 'edge',
@@ -35,7 +38,10 @@ const questions = [
   { id: 'q6', type: 'binary', prompt: 'Last binary' },
 ];
 
-const mountPile = async (sessionConfig = SESSION_CONFIG, questionList = questions) => {
+const mountPile = async (
+  sessionConfig: Record<string, unknown> = SESSION_CONFIG,
+  questionList: PileQuestionFixture[] = questions,
+) => {
   jest.spyOn(contractScriptsModule, 'getSessionConfigBySlug').mockReturnValue(SESSION_CONFIG);
   const cache = {
     84532: {
@@ -46,12 +52,12 @@ const mountPile = async (sessionConfig = SESSION_CONFIG, questionList = question
   };
   jest.spyOn(cacheScripts, 'readCache').mockImplementation(async (ns) => (ns === 'questionsCache' ? cache : {}));
   jest.spyOn(cacheScripts, 'peekCacheSync').mockImplementation((ns) => (ns === 'questionsCache' ? cache : null));
-  let engine;
+  let engine: SurveyQuestionsRuntimeEngine | undefined;
   const strategy = createPileViewRuntimeStrategy();
   const renderPile = strategy.render;
   strategy.render = (current) => {
     engine = current;
-    return renderPile(current);
+    return presentFixture(renderPile)(current);
   };
   const harness = renderSurveyPileViewMode({
     minifiedMode: 'pile',
@@ -72,12 +78,16 @@ const mountPile = async (sessionConfig = SESSION_CONFIG, questionList = question
   });
   await waitFor(() => expect(engine?.state?.pileQuestions?.length).toBe(questionList.length), { timeout: 8000 });
   await act(async () => new Promise((resolve) => setTimeout(resolve, 400)));
-  await act(async () => engine.setState({ pileQuestions: questionList, activePileIndex: 0 }));
+  await act(async () =>
+    presentFixture<SurveyQuestionsRuntimeEngine>(engine).setState({ pileQuestions: questionList, activePileIndex: 0 }),
+  );
   return { engine: () => engine, ...harness };
 };
 const card = () => screen.getByTestId('ce-pile-active-question');
-const choose = (role, name) => fireEvent.click(within(card()).getByRole(role, { name }));
-const answer = (pile, id) => pile.engine().state.surveysResponseState[0].answers[id]?.value;
+const choose = (role: Parameters<typeof screen.getByRole>[0], name: string | RegExp) =>
+  fireEvent.click(within(card()).getByRole(role, { name }));
+const answer = (pile: Awaited<ReturnType<typeof mountPile>>, id: string) =>
+  readCacheFixture(pile.engine(), ['state', 'surveysResponseState', 0, 'answers', id, ['value', true]]);
 const next = () => screen.getByRole('button', { name: 'Next Question' });
 beforeEach(() => {
   mockChoiceDelay = TEST_DELAY_MS;
@@ -106,7 +116,7 @@ it('moves on from agree/disagree after a ticked beat, keeps a single choice on i
   await pause(TEST_DELAY_MS * 2);
   expect(card()).toHaveAccessibleName('Question 2 of 6');
   expect(answer(pile, 'q2')).toEqual(['Beta']);
-  await act(async () => pile.engine().handlePrev());
+  await act(async () => presentFixture(pile.engine()).handlePrev());
   choose('radio', 'Agree');
   expect(answer(pile, 'q1')).toBe('');
   await pause(TEST_DELAY_MS * 2);
@@ -118,7 +128,7 @@ it('stays on a one-choice card until Next when the move-on is switched off', asy
   mockChoiceDelay = null;
   const pile = await mountPile();
   choose('radio', 'Agree');
-  await act(async () => pile.engine().handleNext());
+  await act(async () => presentFixture(pile.engine()).handleNext());
   choose('checkbox', 'Beta');
   await pause(TEST_DELAY_MS * 2);
   expect(answer(pile, 'q1')).toBe('Agree');
@@ -128,10 +138,12 @@ it('stays on a one-choice card until Next when the move-on is switched off', asy
 
 it('never moves on from a tap that ended a scroll, or once the person scrolls the card during the beat', async () => {
   const pile = await mountPile();
-  const drag = (distance) => {
+  const drag = (distance: number) => {
     const target = within(card()).getAllByRole('radio')[0].closest('div');
-    fireEvent.touchStart(target, { changedTouches: [{ identifier: 0, clientX: 100, clientY: 300 }] });
-    fireEvent.touchMove(target, { changedTouches: [{ identifier: 0, clientX: 100, clientY: 300 - distance }] });
+    fireEvent.touchStart(presentFixture(target), { changedTouches: [{ identifier: 0, clientX: 100, clientY: 300 }] });
+    fireEvent.touchMove(presentFixture(target), {
+      changedTouches: [{ identifier: 0, clientX: 100, clientY: 300 - distance }],
+    });
   };
   const scrollCard = () => drag(30);
   scrollCard();
@@ -150,8 +162,8 @@ it('never moves on from a tap that ended a scroll, or once the person scrolls th
 it('moves on after a tap whose finger drifted a few pixels', async () => {
   await mountPile();
   const target = within(card()).getByRole('radio', { name: 'Agree' }).closest('label');
-  fireEvent.touchStart(target, { changedTouches: [{ identifier: 0, clientX: 100, clientY: 300 }] });
-  fireEvent.touchMove(target, { changedTouches: [{ identifier: 0, clientX: 103, clientY: 296 }] });
+  fireEvent.touchStart(presentFixture(target), { changedTouches: [{ identifier: 0, clientX: 100, clientY: 300 }] });
+  fireEvent.touchMove(presentFixture(target), { changedTouches: [{ identifier: 0, clientX: 103, clientY: 296 }] });
   choose('radio', 'Agree');
   await waitFor(() => expect(card()).toHaveAccessibleName('Question 2 of 6'));
 });
@@ -159,9 +171,9 @@ it('moves on after a tap whose finger drifted a few pixels', async () => {
 it('counts a scroll made by a second finger while the first rests', async () => {
   const pile = await mountPile();
   const target = within(card()).getByRole('radio', { name: 'Agree' }).closest('label');
-  fireEvent.touchStart(target, { changedTouches: [{ identifier: 0, clientX: 100, clientY: 300 }] });
-  fireEvent.touchStart(target, { changedTouches: [{ identifier: 1, clientX: 200, clientY: 300 }] });
-  fireEvent.touchMove(target, { changedTouches: [{ identifier: 1, clientX: 200, clientY: 200 }] });
+  fireEvent.touchStart(presentFixture(target), { changedTouches: [{ identifier: 0, clientX: 100, clientY: 300 }] });
+  fireEvent.touchStart(presentFixture(target), { changedTouches: [{ identifier: 1, clientX: 200, clientY: 300 }] });
+  fireEvent.touchMove(presentFixture(target), { changedTouches: [{ identifier: 1, clientX: 200, clientY: 200 }] });
   choose('radio', 'Agree');
   await pause(TEST_DELAY_MS * 2);
   expect(answer(pile, 'q1')).toBe('Agree');
@@ -177,23 +189,23 @@ it('uses updated session config and leaves multi-select and final questions in p
   pile.rerenderSurveyQuestions({ sessionConfig: { ...SESSION_CONFIG, pileAutoAdvanceEnabled: true } });
   choose('radio', 'Disagree');
   await waitFor(() => expect(card()).toHaveAccessibleName('Question 2 of 6'));
-  await act(async () => pile.engine().handleNext());
+  await act(async () => presentFixture(pile.engine()).handleNext());
   choose('checkbox', 'Alpha');
   choose('checkbox', 'Beta');
   expect(answer(pile, 'q3')).toEqual(['Alpha', 'Beta']);
   expect(card()).toHaveAccessibleName('Question 3 of 6');
-  await act(async () => pile.engine().setState({ activePileIndex: 5 }));
+  await act(async () => presentFixture(pile.engine()).setState({ activePileIndex: 5 }));
   choose('radio', 'Agree');
   expect(answer(pile, 'q6')).toBe('Agree');
   expect(card()).toHaveAccessibleName('Question 6 of 6');
-  expect(pile.engine().state.isSubmitting).toBeFalsy();
+  expect(presentFixture(pile.engine()).state.isSubmitting).toBeFalsy();
 });
 
 it('does not advance when an interview draft or programmatic response updates the current question', async () => {
   const pile = await mountPile();
   let applied;
   await act(async () => {
-    applied = applySessionInterviewAnswer(pile.engine(), 'q1', 'Agree');
+    applied = applySessionInterviewAnswer(presentFixture(pile.engine()), 'q1', 'Agree');
   });
   await applied;
   expect(answer(pile, 'q1')).toBe('Agree');
@@ -206,18 +218,18 @@ it('ignores the second physical press after auto-advance, including a label-forw
     questions.slice(0, 3).map((q) => ({ ...q, type: 'binary' })),
   );
   const first = within(card()).getByRole('radio', { name: 'Agree' });
-  fireEvent.mouseDown(first.closest('label'), { detail: 1 });
+  fireEvent.mouseDown(presentFixture(first.closest('label')), { detail: 1 });
   fireEvent.click(first, { detail: 0 });
   await waitFor(() => expect(card()).toHaveAccessibleName('Question 2 of 3'));
   const second = within(card()).getByRole('radio', { name: 'Agree' });
   // Native labels forward clicks with detail=0 even when their mouse/touch press has detail=2.
-  fireEvent.mouseDown(second.closest('label'), { detail: 2 });
+  fireEvent.mouseDown(presentFixture(second.closest('label')), { detail: 2 });
   fireEvent.click(second, { detail: 0 });
   expect(answer(pile, 'q1')).toBe('Agree');
   expect(answer(pile, 'q2') || '').toBe('');
   expect(card()).toHaveAccessibleName('Question 2 of 3');
   const deliberate = within(card()).getByRole('radio', { name: 'Disagree' });
-  fireEvent.mouseDown(deliberate.closest('label'), { detail: 1 });
+  fireEvent.mouseDown(presentFixture(deliberate.closest('label')), { detail: 1 });
   fireEvent.click(deliberate);
   expect(answer(pile, 'q2')).toBe('Disagree');
   await waitFor(() => expect(card()).toHaveAccessibleName('Question 3 of 3'));
@@ -226,9 +238,9 @@ it('ignores the second physical press after auto-advance, including a label-forw
 it('keeps a double tap on one option as one choice while the card waits to move on', async () => {
   const pile = await mountPile();
   const agree = within(card()).getByRole('radio', { name: 'Agree' });
-  fireEvent.mouseDown(agree.closest('label'), { detail: 1 });
+  fireEvent.mouseDown(presentFixture(agree.closest('label')), { detail: 1 });
   fireEvent.click(agree, { detail: 0 });
-  fireEvent.mouseDown(agree.closest('label'), { detail: 2 });
+  fireEvent.mouseDown(presentFixture(agree.closest('label')), { detail: 2 });
   fireEvent.click(agree, { detail: 0 });
   expect(answer(pile, 'q1')).toBe('Agree');
   await waitFor(() => expect(card()).toHaveAccessibleName('Question 2 of 6'));
@@ -237,16 +249,16 @@ it('keeps a double tap on one option as one choice while the card waits to move 
 
 it('keeps a double tap on a single choice as one choice', async () => {
   const pile = await mountPile();
-  await act(async () => pile.engine().handleNext());
+  await act(async () => presentFixture(pile.engine()).handleNext());
   const beta = within(card()).getByRole('checkbox', { name: 'Beta' });
-  fireEvent.mouseDown(beta.closest('label'), { detail: 1 });
+  fireEvent.mouseDown(presentFixture(beta.closest('label')), { detail: 1 });
   fireEvent.click(beta, { detail: 0 });
-  fireEvent.mouseDown(beta.closest('label'), { detail: 2 });
+  fireEvent.mouseDown(presentFixture(beta.closest('label')), { detail: 2 });
   fireEvent.click(beta, { detail: 0 });
   expect(answer(pile, 'q2')).toEqual(['Beta']);
   expect(within(card()).getByRole('checkbox', { name: 'Beta' })).toBeChecked();
   // A deliberate second press later still unticks it.
-  fireEvent.mouseDown(beta.closest('label'), { detail: 1 });
+  fireEvent.mouseDown(presentFixture(beta.closest('label')), { detail: 1 });
   fireEvent.click(beta, { detail: 0 });
   expect(answer(pile, 'q2')).toEqual([]);
 });
@@ -255,9 +267,9 @@ it('takes a quick press on another option while the card waits as the new choice
   const pile = await mountPile();
   const agree = within(card()).getByRole('radio', { name: 'Agree' });
   const disagree = within(card()).getByRole('radio', { name: 'Disagree' });
-  fireEvent.mouseDown(agree.closest('label'), { detail: 1 });
+  fireEvent.mouseDown(presentFixture(agree.closest('label')), { detail: 1 });
   fireEvent.click(agree, { detail: 0 });
-  fireEvent.mouseDown(disagree.closest('label'), { detail: 2 });
+  fireEvent.mouseDown(presentFixture(disagree.closest('label')), { detail: 2 });
   fireEvent.click(disagree, { detail: 0 });
   expect(answer(pile, 'q1')).toBe('Disagree');
   await waitFor(() => expect(card()).toHaveAccessibleName('Question 2 of 6'));
@@ -290,10 +302,10 @@ it('accepts every quadratic step in a new double or triple click after auto-adva
   };
   const pile = await mountPile(SESSION_CONFIG, [questions[0], allocation, questions[5]]);
   const first = within(card()).getByRole('radio', { name: 'Agree' });
-  fireEvent.mouseDown(first.closest('label'), { detail: 1 });
+  fireEvent.mouseDown(presentFixture(first.closest('label')), { detail: 1 });
   fireEvent.click(first, { detail: 0 });
   await waitFor(() => expect(card()).toHaveAccessibleName('Question 2 of 3'));
-  const step = (direction, detail) => {
+  const step = (direction: string, detail: number) => {
     const button = within(card()).getByTestId(`ce-quadratic-${direction}-0`);
     fireEvent.mouseDown(button, { detail });
     fireEvent.click(button, { detail });
@@ -315,7 +327,7 @@ it('accepts every quadratic step in a new double or triple click after auto-adva
 
 it('keeps an open comment editor mounted while choosing an answer so pending dictation can finish', async () => {
   const pile = await mountPile();
-  await act(async () => pile.engine().toggleComments('q1'));
+  await act(async () => presentFixture(pile.engine()).toggleComments('q1'));
   const editor = await within(card()).findByPlaceholderText('Additional comments...');
   fireEvent.change(editor, { target: { value: 'Partial comment' } });
   choose('radio', 'Agree');
@@ -324,13 +336,16 @@ it('keeps an open comment editor mounted while choosing an answer so pending dic
   expect(within(card()).getByRole('textbox')).toBe(editor);
   fireEvent.change(editor, { target: { value: 'Partial comment with final dictated words' } });
   await waitFor(() =>
-    expect(pile.engine().state.surveysResponseState[0].additionalComments.q1.value).toBe(
-      'Partial comment with final dictated words',
-    ),
+    expect(
+      readCacheFixture(presentFixture(presentFixture(pile.engine()).state.surveysResponseState[0].additionalComments), [
+        'q1',
+        'value',
+      ]),
+    ).toBe('Partial comment with final dictated words'),
   );
-  await act(async () => pile.engine().handleNext());
+  await act(async () => presentFixture(pile.engine()).handleNext());
   expect(card()).toHaveAccessibleName('Question 2 of 6');
-  await act(async () => pile.engine().handlePrev());
+  await act(async () => presentFixture(pile.engine()).handlePrev());
   expect(within(card()).getByRole('textbox')).toHaveValue('Partial comment with final dictated words');
 });
 
@@ -355,8 +370,8 @@ it('does not move on later when the person moved by hand within the delay', asyn
   mockChoiceDelay = 200;
   const pile = await mountPile();
   choose('radio', 'Disagree');
-  await act(async () => pile.engine().handleNext());
-  await act(async () => pile.engine().handlePrev());
+  await act(async () => presentFixture(pile.engine()).handleNext());
+  await act(async () => presentFixture(pile.engine()).handlePrev());
   expect(card()).toHaveAccessibleName('Question 1 of 6');
   await act(async () => new Promise((resolve) => setTimeout(resolve, 300)));
   expect(card()).toHaveAccessibleName('Question 1 of 6');
@@ -372,16 +387,16 @@ it('pulses Next once a card that stays is answered, for that visit only', async 
   choose('checkbox', 'Beta');
   expect(next()).toHaveClass('pileNavArrowPrimary', 'pileNavArrowNudge');
   // Moving on ends it, and coming back to the answered card does not start it again.
-  await act(async () => pile.engine().handleNext());
+  await act(async () => presentFixture(pile.engine()).handleNext());
   expect(next()).not.toHaveClass('pileNavArrowNudge');
-  await act(async () => pile.engine().handlePrev());
+  await act(async () => presentFixture(pile.engine()).handlePrev());
   expect(next()).toHaveClass('pileNavArrowPrimary');
   expect(next()).not.toHaveClass('pileNavArrowNudge');
-  await act(async () => pile.engine().handleNext());
+  await act(async () => presentFixture(pile.engine()).handleNext());
   choose('checkbox', 'Alpha');
   expect(next()).toHaveClass('pileNavArrowNudge');
   // A rating starts it once the slider is let go.
-  await act(async () => pile.engine().handleNext());
+  await act(async () => presentFixture(pile.engine()).handleNext());
   const slider = within(card()).getByRole('slider');
   fireEvent.change(slider, { target: { value: '3' } });
   fireEvent.mouseUp(slider, { target: { value: '3' } });
@@ -390,7 +405,7 @@ it('pulses Next once a card that stays is answered, for that visit only', async 
 
 it('waits for the person to leave a free-text field before pulsing Next', async () => {
   const pile = await mountPile();
-  await act(async () => pile.engine().setState({ activePileIndex: 4 }));
+  await act(async () => presentFixture(pile.engine()).setState({ activePileIndex: 4 }));
   const field = within(card()).getByPlaceholderText('Your response...');
   await act(async () => field.focus());
   fireEvent.change(field, { target: { value: 'A typed answer' } });
@@ -406,7 +421,7 @@ it('pulses Next on agree/disagree when the session stays put, but never on the l
   choose('radio', 'Unsure');
   expect(card()).toHaveAccessibleName('Question 1 of 6');
   expect(next()).toHaveClass('pileNavArrowNudge');
-  await act(async () => pile.engine().setState({ activePileIndex: 5 }));
+  await act(async () => presentFixture(pile.engine()).setState({ activePileIndex: 5 }));
   choose('radio', 'Agree');
   expect(answer(pile, 'q6')).toBe('Agree');
   expect(next()).toHaveClass('pileNavArrowPrimary');
@@ -415,14 +430,14 @@ it('pulses Next on agree/disagree when the session stays put, but never on the l
 
 it('pulses Next for dictated text, and not for leaving a comment on a card answered earlier', async () => {
   const pile = await mountPile();
-  await act(async () => pile.engine().setState({ activePileIndex: 4 }));
+  await act(async () => presentFixture(pile.engine()).setState({ activePileIndex: 4 }));
   // Text that arrives while no field has focus, as dictation does, is a finished answer.
   fireEvent.change(within(card()).getByPlaceholderText('Your response...'), { target: { value: 'Dictated' } });
   await waitFor(() => expect(next()).toHaveClass('pileNavArrowNudge'));
-  await act(async () => pile.engine().handlePrev());
-  await act(async () => pile.engine().handleNext());
+  await act(async () => presentFixture(pile.engine()).handlePrev());
+  await act(async () => presentFixture(pile.engine()).handleNext());
   expect(next()).not.toHaveClass('pileNavArrowNudge');
-  await act(async () => pile.engine().toggleComments('q5'));
+  await act(async () => presentFixture(pile.engine()).toggleComments('q5'));
   const comment = await within(card()).findByPlaceholderText('Additional comments...');
   await act(async () => comment.focus());
   await act(async () => comment.blur());

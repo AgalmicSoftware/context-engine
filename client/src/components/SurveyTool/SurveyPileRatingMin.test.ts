@@ -3,15 +3,15 @@ import { createPileViewRuntimeStrategy } from './SurveyPileViewMode';
 import { renderSurveyPileViewMode } from './surveyQuestionsTestHarness';
 
 jest.mock('./CreateQuestionsAndSurveys', () => {
-  const React = require('react');
+  const React: typeof import('react') = require('react');
   return { __esModule: true, default: () => React.createElement('div') };
 });
 jest.mock('./SessionListeningPanel', () => {
-  const React = require('react');
+  const React: typeof import('react') = require('react');
   return { __esModule: true, default: () => React.createElement('div') };
 });
 
-const renderPile = (scale) =>
+const renderPile = (scale: Record<string, unknown>) =>
   renderSurveyPileViewMode({
     minifiedMode: 'pile',
     network: { id: 84532 },

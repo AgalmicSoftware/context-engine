@@ -1,3 +1,5 @@
+import type { SurveyQuestionsRuntimeEngine, SurveyQuestionsState } from './surveyQuestionsTypes';
+import { presentFixture, readCacheFixture } from './surveyTool.testUtils';
 // Account transitions must never save decrypted owner fields under the next identity.
 import { act, waitFor } from '@testing-library/react';
 import * as savedAnswersLoader from './sessionInterviewSavedAnswers';
@@ -7,11 +9,11 @@ import { createPileViewRuntimeStrategy } from './SurveyPileViewMode';
 import { renderSurveyPileViewMode } from './surveyQuestionsTestHarness';
 
 jest.mock('./CreateQuestionsAndSurveys', () => {
-  const React = require('react');
+  const React: typeof import('react') = require('react');
   return { __esModule: true, default: () => React.createElement('div') };
 });
 jest.mock('./SessionListeningPanel', () => {
-  const React = require('react');
+  const React: typeof import('react') = require('react');
   return { __esModule: true, default: () => React.createElement('div') };
 });
 jest.mock('./SessionVoiceModeModal', () => ({ __esModule: true, default: () => null }));
@@ -79,12 +81,12 @@ const mockCaches = (response = savedResponse(), extraQuestions = {}) => {
 };
 
 const mountPile = (overrides = {}) => {
-  let engine = null;
+  let engine: SurveyQuestionsRuntimeEngine | null = null;
   const strategy = createPileViewRuntimeStrategy();
   const renderPile = strategy.render;
   strategy.render = (current) => {
     engine = current;
-    return renderPile(current);
+    return presentFixture(renderPile)(current);
   };
   const view = renderSurveyPileViewMode({
     minifiedMode: 'pile',
@@ -108,12 +110,12 @@ const mountPile = (overrides = {}) => {
   return { view, getEngine: () => engine };
 };
 
-const run = async (fn) => {
-  let promise;
+const run = async (fn: () => unknown) => {
+  let promise: unknown;
   await act(async () => {
     promise = fn();
   });
-  let value;
+  let value: unknown;
   await act(async () => {
     value = await promise;
   });
@@ -163,8 +165,8 @@ it.each([
     await run(
       () =>
         new Promise((resolve) =>
-          engine.setState(
-            (prev) =>
+          presentFixture<SurveyQuestionsRuntimeEngine>(engine).setState(
+            (prev: SurveyQuestionsState) =>
               buildSelfQuestionDecryptSuccessState(
                 prev,
                 {
@@ -175,13 +177,18 @@ it.each([
                   baselineSlice: prev.editBaseline,
                   decryptedStateSlice: { answers: { q1: { value: PLAINTEXT } }, additionalComments: {} },
                 },
-                (v) => JSON.parse(JSON.stringify(v)),
+                <T>(v: T): T => JSON.parse(JSON.stringify(v)),
               ),
             resolve,
           ),
         ),
     );
-    expect(pile.getEngine().state.surveysResponseState[0].answers.q1.value).toBe(PLAINTEXT);
+    expect(
+      readCacheFixture(presentFixture(presentFixture(pile.getEngine()).state.surveysResponseState[0].answers), [
+        'q1',
+        'value',
+      ]),
+    ).toBe(PLAINTEXT);
     await act(async () => {
       pile.view.rerenderSurveyQuestions(next);
     });
@@ -193,7 +200,7 @@ it.each([
     const fresh = mountPile(next);
     await waitFor(() => expect(fresh.getEngine()?.state?.pileQuestions?.length).toBe(1), { timeout: 8000 });
     await settle();
-    const leaked = drafts.filter(([k, v]) => k.includes(keyPart) && String(v).includes(PLAINTEXT));
+    const leaked = drafts.filter(([k, v]) => presentFixture(k).includes(keyPart) && String(v).includes(PLAINTEXT));
     expect(leaked).toEqual([]);
   },
   40000,
@@ -209,7 +216,10 @@ it('drops the previous account saved answers when another account takes over the
   await run(
     () =>
       new Promise((resolve) =>
-        pile.getEngine().setState({ userAnswers: { responses: [savedResponse()] }, userHasResponse: true }, resolve),
+        presentFixture(pile.getEngine()).setState(
+          { userAnswers: { responses: [savedResponse()] }, userHasResponse: true },
+          resolve,
+        ),
       ),
   );
 
@@ -219,12 +229,14 @@ it('drops the previous account saved answers when another account takes over the
   await settle();
 
   const engine = pile.getEngine();
-  expect(engine.state.userAnswers).toBeNull();
-  expect(engine.state.userHasResponse).toBe(false);
-  expect(engine.getPendingEditStats().total).toBe(0);
-  await act(async () => engine.handleRevertPendingChanges());
+  expect(presentFixture<SurveyQuestionsRuntimeEngine>(engine).state.userAnswers).toBeNull();
+  expect(presentFixture<SurveyQuestionsRuntimeEngine>(engine).state.userHasResponse).toBe(false);
+  expect(presentFixture<SurveyQuestionsRuntimeEngine>(engine).getPendingEditStats().total).toBe(0);
+  await act(async () => presentFixture<SurveyQuestionsRuntimeEngine>(engine).handleRevertPendingChanges());
   await settle();
-  expect(pile.getEngine().state.surveysResponseState[0].answers.q1?.value ?? '').toBe('');
+  expect(
+    readCacheFixture(pile.getEngine(), ['state', 'surveysResponseState', 0, 'answers', 'q1', ['value', true]]) ?? '',
+  ).toBe('');
 });
 
 it.each([
@@ -238,9 +250,11 @@ it.each([
   await settle();
   await run(
     () =>
-      new Promise((resolve) => pile.getEngine().handleAdditionalPile('q1', 'Unsaved note', { afterUpdate: resolve })),
+      new Promise((resolve) =>
+        presentFixture(pile.getEngine()).handleAdditionalPile('q1', 'Unsaved note', { afterUpdate: resolve }),
+      ),
   );
-  await act(async () => pile.getEngine().persistDraft());
+  await act(async () => presentFixture(pile.getEngine()).persistDraft());
   const ownerDraftKeys = () =>
     Object.keys(sessionStorage).filter((key) => key.startsWith('dg:surveyDraft:edge:') && key.includes(`:${ACCOUNT}:`));
   expect(ownerDraftKeys()).not.toEqual([]);

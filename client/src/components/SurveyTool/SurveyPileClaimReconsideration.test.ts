@@ -1,3 +1,6 @@
+import { presentFixture, readCacheFixture } from './surveyTool.testUtils';
+import { fixtureString } from '../../utilities/web3/web3.testUtils';
+import type { SurveyQuestionsRuntimeEngine } from './surveyQuestionsTypes';
 // What a claim's AI is told about the person's earlier answers, through the real pile and interview modal:
 // the saved-answer read, its merge into the form beside an unsent draft restored on load, and the prompt.
 // Only the network reads and the AI call itself are replaced.
@@ -17,7 +20,7 @@ jest.mock('./SessionListeningPanel', () => ({
   __esModule: true,
   default: () => null,
   SessionListeningWaveform: () => null,
-  formatSessionRecordingElapsed: (seconds) => `0:${seconds}`,
+  formatSessionRecordingElapsed: (seconds: unknown) => `0:${seconds}`,
 }));
 jest.mock('./SessionInterviewRecommendedGroups', () => ({ __esModule: true, default: () => null }));
 jest.mock('./useSessionInterviewGroupRecommendations', () => ({
@@ -30,12 +33,12 @@ jest.mock('./useInterviewOpening', () => ({
   useInterviewOpening: () => ({ opening: '', notice: '', loading: false }),
 }));
 jest.mock('../../utilities/worker/corsProxy.js', () => ({
-  ...jest.requireActual('../../utilities/worker/corsProxy.js'),
+  ...jest.requireActual<typeof import('../../utilities/worker/corsProxy.js')>('../../utilities/worker/corsProxy.js'),
   getCorsProxyUrlOrThrow: jest.fn(async () => 'https://worker.example'),
 }));
 jest.mock('../../utilities/audio/realtimeInterviewClient', () => ({ startSessionRealtimeInterview: jest.fn() }));
 jest.mock('../../utilities/ai/aiClient.js', () => ({
-  ...jest.requireActual('../../utilities/ai/aiClient.js'),
+  ...jest.requireActual<typeof import('../../utilities/ai/aiClient.js')>('../../utilities/ai/aiClient.js'),
   callAI: jest.fn(),
 }));
 
@@ -46,7 +49,7 @@ const SESSION_CONFIG = {
   corsWorkerUrl: 'https://worker.example',
   __registry: { registryChainId: 11155420, sessionIdHex: '0x00112233445566778899aabbccddeeff' },
 };
-const field = (value) => ({
+const field = (value: unknown) => ({
   value,
   encrypted: false,
   encryptionAudience: 'self',
@@ -54,7 +57,7 @@ const field = (value) => ({
   hash: '',
   encryptedPortion: '',
 });
-const saved = (questionID, answer, comment = '') => ({
+const saved = (questionID: string, answer: unknown, comment = '') => ({
   questionID,
   type: 'binary',
   prompt: questionID.toUpperCase(),
@@ -64,7 +67,8 @@ const saved = (questionID, answer, comment = '') => ({
   conviction: null,
 });
 
-const mockSession = (saved) => {
+type SavedFixture = ReturnType<typeof saved>;
+const mockSession = (saved: SavedFixture[]) => {
   jest
     .spyOn(contractScriptsModule, 'getSessionConfigBySlug')
     .mockImplementation((slug) => (slug === 'edge' ? SESSION_CONFIG : null));
@@ -98,12 +102,12 @@ const mockSession = (saved) => {
 };
 const settle = (ms = 600) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
 const mountPile = async () => {
-  let engine = null;
+  let engine: SurveyQuestionsRuntimeEngine | null = null;
   const strategy = createPileViewRuntimeStrategy();
   const renderPile = strategy.render;
   strategy.render = (current) => {
     engine = current;
-    return renderPile(current);
+    return presentFixture(renderPile)(current);
   };
   const view = renderSurveyPileViewMode({
     minifiedMode: 'pile',
@@ -131,11 +135,13 @@ const mountPile = async () => {
   return { engine: () => engine, view };
 };
 // The JSON list the prompt gives under its heading.
-const earlierAnswersIn = (prompt) => {
+const earlierAnswersIn = (prompt: string) => {
   const start = prompt.indexOf('Earlier answers to reconsider:\n');
   expect(start).toBeGreaterThan(-1);
   const list = prompt.slice(start).split('\n')[1];
-  return JSON.parse(list).sort((left, right) => left.questionId.localeCompare(right.questionId));
+  return JSON.parse(list).sort((left: { questionId: string }, right: { questionId: string }) =>
+    left.questionId.localeCompare(right.questionId),
+  );
 };
 
 afterEach(() => {
@@ -151,23 +157,32 @@ it('tells a claim’s AI the saved answers it read, and marks an unsent draft re
   // A change to a submitted answer, typed but not submitted, is kept as a draft that the next page load restores.
   const first = await mountPile();
   // Started in one act and awaited in another, so the pile can commit the edit it waits on.
-  let typed;
+  let typed: unknown;
   await act(async () => {
-    typed = new Promise((resolve) => first.engine().handleAnswerPile('q2', 'Disagree', { afterUpdate: resolve }));
+    typed = new Promise((resolve) =>
+      presentFixture(first.engine()).handleAnswerPile('q2', 'Disagree', { afterUpdate: resolve }),
+    );
   });
   await act(async () => {
     await typed;
   });
   await settle();
-  expect(Object.keys(sessionStorage).filter((key) => sessionStorage.getItem(key).includes('Disagree'))).toHaveLength(1);
+  expect(
+    Object.keys(sessionStorage).filter((key) => presentFixture(sessionStorage.getItem(key)).includes('Disagree')),
+  ).toHaveLength(1);
   first.view.unmount();
 
   const pile = await mountPile();
-  expect(pile.engine().state.surveysResponseState[0].answers.q2.value).toBe('Disagree');
-  expect(pile.engine().getChangedQidsAndFields(0).changedMap.q2).toMatchObject({ answer: 1 });
+  expect(
+    readCacheFixture(presentFixture(presentFixture(pile.engine()).state.surveysResponseState[0].answers), [
+      'q2',
+      'value',
+    ]),
+  ).toBe('Disagree');
+  expect(presentFixture(pile.engine()).getChangedQidsAndFields(0).changedMap.q2).toMatchObject({ answer: 1 });
 
   await act(async () =>
-    receiveTranscriptClaim(pile.engine(), {
+    receiveTranscriptClaim(presentFixture(pile.engine()), {
       sessionSlug: 'edge',
       person: 'Person 2',
       transcript: 'Other person: Do you agree?\nResponder: I still agree, and I disagree with the second one.',
@@ -178,8 +193,13 @@ it('tells a claim’s AI the saved answers it read, and marks an unsent draft re
   // The claim waited for the person's own saved answers and merged them into the form, where the restored draft
   // stays in place of the submitted "Agree", and only then drafted.
   expect(ownRead).toHaveBeenCalledWith(expect.objectContaining({ account: A, ownResponses: true }));
-  expect(pile.engine().state.surveysResponseState[0].answers.q2.value).toBe('Disagree');
-  expect(earlierAnswersIn(jest.mocked(callAI).mock.calls[0][0])).toEqual([
+  expect(
+    readCacheFixture(presentFixture(presentFixture(pile.engine()).state.surveysResponseState[0].answers), [
+      'q2',
+      'value',
+    ]),
+  ).toBe('Disagree');
+  expect(earlierAnswersIn(fixtureString(jest.mocked(callAI).mock.calls[0][0]))).toEqual([
     { questionId: 'q1', answer: 'Agree', additionalComments: 'Saved note' },
     { questionId: 'q2', answer: 'Disagree', unsubmitted: ['answer'] },
   ]);

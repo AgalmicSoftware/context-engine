@@ -1,3 +1,4 @@
+import { readCacheFixture } from './surveyTool.testUtils';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 
 import { renderSurveyPileViewMode } from './surveyQuestionsTestHarness';
@@ -27,7 +28,7 @@ const defaultNetworkCache = {
   pendingQuestionMetadata: {},
 };
 
-const mockQuestionsCache = (networkCache = defaultNetworkCache) =>
+const mockQuestionsCache = (networkCache: Partial<typeof defaultNetworkCache> = defaultNetworkCache) =>
   jest
     .spyOn(cacheScripts, 'readCache')
     .mockImplementation(async (namespace) =>
@@ -80,8 +81,10 @@ const createDefaultGatedSessionConfig = () => ({
 const mockSbtLabels = () =>
   jest
     .spyOn(sbtDisplayNameUtils, 'resolveSbtDisplayLabel')
-    .mockImplementation(({ address }) =>
-      String(address || '').toLowerCase() === SESSION_SBT.toLowerCase() ? 'Session SBT' : 'VIP SBT',
+    .mockImplementation((options) =>
+      String(readCacheFixture(options, [['address', true]]) || '').toLowerCase() === SESSION_SBT.toLowerCase()
+        ? 'Session SBT'
+        : 'VIP SBT',
     );
 
 describe('SurveyPileViewMode gated empty states', () => {
@@ -119,7 +122,7 @@ describe('SurveyPileViewMode gated empty states', () => {
   it('keeps a default-gated empty pile fail-closed after the cache reports ready', async () => {
     mockQuestionsCache();
     mockSbtLabels();
-    const refreshQuestionMetadata = jest.fn(() => Promise.resolve());
+    const refreshQuestionMetadata = jest.fn<Promise<void>, [unknown]>(() => Promise.resolve());
     const { rerenderSurveyQuestions } = renderPile({
       account: WALLET,
       loginComplete: true,

@@ -1,3 +1,6 @@
+import type { PileQuestionFixture } from './surveyPile.testUtils';
+import { presentFixture } from './surveyTool.testUtils';
+import type { SurveyQuestionsRuntimeEngine } from './surveyQuestionsTypes';
 // A card the responder can see must not change under them when response counts arrive.
 import { act, waitFor } from '@testing-library/react';
 import * as cacheScripts from '../../utilities/cache/cacheScripts.js';
@@ -16,7 +19,7 @@ const SESSION_CONFIG = {
 };
 const QUESTION_IDS = ['q1', 'q2', 'q3', 'q4'];
 let responses = {};
-const respondents = (count) =>
+const respondents = (count: number) =>
   Object.fromEntries(
     Array.from({ length: count }, (_, index) => [
       `0x${String(index + 1).padStart(40, '0')}`,
@@ -42,12 +45,12 @@ const mockCaches = () => {
 const settle = (ms = 600) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
 
 const mountPile = async () => {
-  let engine = null;
+  let engine: SurveyQuestionsRuntimeEngine | null = null;
   const strategy = createPileViewRuntimeStrategy();
   const renderPile = strategy.render;
   strategy.render = (current) => {
     engine = current;
-    return renderPile(current);
+    return presentFixture(renderPile)(current);
   };
   const view = renderSurveyPileViewMode({
     minifiedMode: 'pile',
@@ -71,8 +74,9 @@ const mountPile = async () => {
   return { view, engine: () => engine };
 };
 
-const currentCard = (engine) => engine.state.pileQuestions[engine.state.activePileIndex]?.id;
-const loadResponses = async (view) => {
+const currentCard = (engine: SurveyQuestionsRuntimeEngine) =>
+  engine.state.pileQuestions[engine.state.activePileIndex]?.id;
+const loadResponses = async (view: Awaited<ReturnType<typeof mountPile>>['view']) => {
   responses = { q3: respondents(5), q4: respondents(3) };
   await act(async () => view.rerenderSurveyQuestions({ isResponsesCacheReady: true, questionResponsesNonce: 2 }));
   await settle();
@@ -91,37 +95,34 @@ afterEach(() => {
 it('keeps the first card when response counts arrive after it is shown', async () => {
   mockCaches();
   const pile = await mountPile();
-  const shown = currentCard(pile.engine());
+  const shown = currentCard(presentFixture(pile.engine()));
 
   await loadResponses(pile.view);
 
-  expect(pile.engine().state.activePileIndex).toBe(0);
-  expect(currentCard(pile.engine())).toBe(shown);
+  expect(presentFixture(pile.engine()).state.activePileIndex).toBe(0);
+  expect(currentCard(presentFixture(pile.engine()))).toBe(shown);
   // Cards not reached yet still follow the response-count order.
   expect(
-    pile
-      .engine()
+    presentFixture(pile.engine())
       .state.pileQuestions.slice(1, 3)
-      .map((question) => question.id),
+      .map((question: PileQuestionFixture) => question.id),
   ).toEqual(['q3', 'q4']);
 });
 
 it('keeps the place of a responder who already moved on', async () => {
   mockCaches();
   const pile = await mountPile();
-  await act(async () => pile.engine().setState({ activePileIndex: 2 }));
-  const reached = pile
-    .engine()
+  await act(async () => presentFixture(pile.engine()).setState({ activePileIndex: 2 }));
+  const reached = presentFixture(pile.engine())
     .state.pileQuestions.slice(0, 3)
-    .map((question) => question.id);
+    .map((question: PileQuestionFixture) => question.id);
 
   await loadResponses(pile.view);
 
-  expect(pile.engine().state.activePileIndex).toBe(2);
+  expect(presentFixture(pile.engine()).state.activePileIndex).toBe(2);
   expect(
-    pile
-      .engine()
+    presentFixture(pile.engine())
       .state.pileQuestions.slice(0, 3)
-      .map((question) => question.id),
+      .map((question: PileQuestionFixture) => question.id),
   ).toEqual(reached);
 });

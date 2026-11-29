@@ -13,7 +13,7 @@ const mockEmptyQuestionsCache = () =>
         : {},
     );
 
-const questionReads = (readCache) =>
+const questionReads = (readCache: ReturnType<typeof mockEmptyQuestionsCache>) =>
   readCache.mock.calls.filter(([namespace]) => namespace === 'questionsCache').length;
 
 // A session with no questions gets no later cache nonce, so nothing else re-reads it.
@@ -39,7 +39,7 @@ const renderEmptyPile = (props = {}) =>
   });
 
 // One act per second, so React renders between timers as the browser does.
-const advance = async (ms) => {
+const advance = async (ms: number) => {
   for (let elapsed = 0; elapsed < ms; elapsed += 1000) {
     await act(async () => {
       await jest.advanceTimersByTimeAsync(Math.min(1000, ms - elapsed));
@@ -47,7 +47,7 @@ const advance = async (ms) => {
   }
 };
 
-const expectSettledEmpty = async (readCache) => {
+const expectSettledEmpty = async (readCache: ReturnType<typeof mockEmptyQuestionsCache>) => {
   expect(screen.getByText('No questions available.')).toBeInTheDocument();
   expect(screen.queryByText(/Loading/)).toBeNull();
   const settledReads = questionReads(readCache);
