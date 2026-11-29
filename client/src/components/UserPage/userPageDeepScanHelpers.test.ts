@@ -566,7 +566,13 @@ describe('userPageDeepScanHelpers', () => {
   it('builds deep-scan tooltip input signatures from cache progress', () => {
     const viewAddress = '0x00000000000000000000000000000000000000AA';
     const viewLower = viewAddress.toLowerCase();
-    const peekCache = jest.fn((namespace: string, slug: string) => ({
+    const peekCache = jest.fn<
+      (
+        arg0: string,
+        arg1: string,
+        arg2?: unknown,
+      ) => { [x: string]: { '84532': { lastBlockScanned: number; lastScanTimestamp: number } } }
+    >((namespace: string, slug: string) => ({
       [viewLower]: {
         '84532': {
           lastBlockScanned: slug === '' ? 10 : 12,
@@ -640,8 +646,12 @@ describe('userPageDeepScanHelpers', () => {
 
   it('resolves deep-scan session display config with default and demo fallbacks', () => {
     const getSessionConfigBySlug = jest.fn((slug: string) => (slug === 'edge' ? { sessionName: 'Edge' } : null));
-    const getSessionConfigBySlugOrDefault = jest.fn(() => ({ sessionName: 'General' }));
-    const getDemoSessionConfigBySlug = jest.fn((slug: string) => (slug === 'demo' ? { sessionName: 'Demo' } : null));
+    const getSessionConfigBySlugOrDefault = jest.fn<(arg0?: unknown) => { sessionName: string }>(() => ({
+      sessionName: 'General',
+    }));
+    const getDemoSessionConfigBySlug = jest.fn<(arg0: string, arg1?: unknown) => { sessionName: string } | null>(
+      (slug: string) => (slug === 'demo' ? { sessionName: 'Demo' } : null),
+    );
 
     expect(
       resolveUserPageDeepScanSessionDisplayConfig({

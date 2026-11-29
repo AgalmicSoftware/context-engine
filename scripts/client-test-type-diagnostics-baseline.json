@@ -103,46 +103,6 @@
       "count": 1
     },
     {
-      "signature": "src/components/UserPage/SimUserPage.test.tsx|TS2554|Expected 0 arguments, but got 1.",
-      "count": 2
-    },
-    {
-      "signature": "src/components/UserPage/userPageAnalysisSessionHelpers.test.ts|TS2554|Expected 0 arguments, but got 1.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/UserPage/userPageDeepScanHelpers.test.ts|TS2554|Expected 0 arguments, but got 1.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/UserPage/userPageDeepScanHelpers.test.ts|TS2554|Expected 1 arguments, but got 2.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/UserPage/userPageDeepScanHelpers.test.ts|TS2554|Expected 2 arguments, but got 3.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/UserPage/UserPageDeepScanStatusIndicator.test.tsx|TS2322|Type 'Mock<(event: MouseEvent<HTMLElement, MouseEvent>) => void>' is not assignable to type '(event: MouseEvent<HTMLElement | SVGSVGElement, MouseEvent>) => unknown'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/UserPage/userPageGateHelpers.test.ts|TS2554|Expected 0 arguments, but got 1.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/UserPage/userPageHelpers.analysisCache.test.ts|TS2554|Expected 0 arguments, but got 3.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/UserPage/userPageHelpers.analysisSessions.test.ts|TS2554|Expected 0 arguments, but got 1.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/UserPage/userPageHelpers.cacheSources.test.ts|TS2554|Expected 2 arguments, but got 3.",
-      "count": 2
-    },
-    {
       "signature": "src/domains/chain/rpcProvidersChainReadsPort.test.ts|TS2554|Expected 0 arguments, but got 1.",
       "count": 1
     },

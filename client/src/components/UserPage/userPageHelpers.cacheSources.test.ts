@@ -39,7 +39,13 @@ describe('userPageHelpers cache source helpers', () => {
     const listNamespaceSlugs = jest.fn((namespace: unknown) =>
       namespace === 'userCache' ? ['Alpha', '', 'Beta', 'ArrayNode'] : 'bad',
     );
-    const peekCache = jest.fn((namespace: string, slug: string) => {
+    const peekCache = jest.fn<
+      (
+        arg0: string,
+        arg1: string,
+        arg2?: unknown,
+      ) => string[] | { alpha: boolean; general?: undefined } | { general: boolean; alpha?: undefined } | null
+    >((namespace: string, slug: string) => {
       if (namespace !== 'userCache') return null;
       if (slug === 'Alpha') return { alpha: true };
       if (slug === '') return { general: true };
