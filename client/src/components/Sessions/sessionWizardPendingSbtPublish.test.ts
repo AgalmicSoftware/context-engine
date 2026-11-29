@@ -110,7 +110,24 @@ describe('sessionWizardPendingSbtPublish', () => {
       groupPassword: 'shared-secret',
     };
 
-    const createSBT = jest.fn(async () => ({ transactionHash: '0xreceipt' }));
+    const createSBT = jest.fn<
+      (
+        arg0?: unknown,
+        arg1?: unknown,
+        arg2?: unknown,
+        arg3?: unknown,
+        arg4?: unknown,
+        arg5?: unknown,
+        arg6?: unknown,
+        arg7?: unknown,
+        arg8?: unknown,
+        arg9?: unknown,
+        arg10?: unknown,
+        arg11?: unknown,
+        arg12?: unknown,
+        arg13?: unknown,
+      ) => Promise<{ transactionHash: string }>
+    >(async () => ({ transactionHash: '0xreceipt' }));
     await deploySessionWizardPendingSbtDraft({
       sbtDraft: finalizedDraft,
       providerLike: 'mock-provider',

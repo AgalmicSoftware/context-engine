@@ -1,3 +1,4 @@
+import type { SetStateAction } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import useSessionWizardPendingSbtController from './useSessionWizardPendingSbtController';
 import type { PendingSbtDraft } from './usePendingSbtDrafts.js';
@@ -19,15 +20,15 @@ const buildGate = (id = 'gate-1', sbts: unknown[] = []) => ({
   sbts,
 });
 
-const applySetter = <T>(setter: jest.Mock, previous: T): T => {
+const applySetter = <T extends unknown[]>(setter: jest.Mock<void, [SetStateAction<T>]>, previous: NoInfer<T>): T => {
   const nextValueOrUpdater = setter.mock.calls[0][0];
   return typeof nextValueOrUpdater === 'function' ? nextValueOrUpdater(previous) : nextValueOrUpdater;
 };
 
 const createControllerHarness = (overrides: Record<string, unknown> = {}) => {
-  const setEncryptionGates = jest.fn();
+  const setEncryptionGates = jest.fn<void, [SetStateAction<ReturnType<typeof buildGate>[]>]>();
   const setFeaturedDraftGateAutoLink = jest.fn();
-  const setPendingSbtDrafts = jest.fn();
+  const setPendingSbtDrafts = jest.fn<void, [SetStateAction<PendingSbtDraft[]>]>();
   const setStatus = jest.fn();
   const updateDraftValue = jest.fn();
   const closeCreateSbtModal = jest.fn();

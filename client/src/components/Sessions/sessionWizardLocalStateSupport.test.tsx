@@ -218,10 +218,13 @@ describe('sessionWizardLocalStateSupport', () => {
 
   it('does not navigate when durable cache clearing fails', () => {
     const navigate = jest.fn();
-    const clearCache = jest.fn(() => ({
+    const clearCache = jest.fn<typeof clearSessionWizardCache>(() => ({
       ok: false as const,
       removed: 0,
       failed: 1,
+      draft: { ok: false, removed: 0, failed: 1, status: 'partial-failure' },
+      pendingSbtDrafts: { ok: true, removed: 0, failed: 0, status: 'ok' },
+      poisoned: false,
       status: 'partial-failure' as const,
     }));
 
@@ -233,10 +236,13 @@ describe('sessionWizardLocalStateSupport', () => {
 
   it('fails closed on missing cache storage instead of navigating', () => {
     const navigate = jest.fn();
-    const clearCache = jest.fn(() => ({
+    const clearCache = jest.fn<typeof clearSessionWizardCache>(() => ({
       ok: false as const,
       removed: 0,
       failed: 2,
+      draft: { ok: false, removed: 0, failed: 1, status: 'missing-storage' },
+      pendingSbtDrafts: { ok: false, removed: 0, failed: 1, status: 'missing-storage' },
+      poisoned: false,
       status: 'missing-storage' as const,
     }));
 
@@ -248,8 +254,18 @@ describe('sessionWizardLocalStateSupport', () => {
 
   it('does not navigate when the durable settlement marker cannot be cleared', () => {
     const navigate = jest.fn();
-    const clearCache = jest.fn(() => ({ ok: true as const, removed: 1, failed: 0, status: 'ok' as const }));
-    const clearWorkerSettlement = jest.fn(() => ({
+    const clearCache = jest.fn<typeof clearSessionWizardCache>(() => ({
+      ok: true,
+      removed: 1,
+      failed: 0,
+      status: 'ok',
+      draft: { ok: true, removed: 1, failed: 0, status: 'ok' },
+      pendingSbtDrafts: { ok: true, removed: 0, failed: 0, status: 'ok' },
+      poisoned: false,
+    }));
+    const clearWorkerSettlement = jest.fn<
+      (arg0?: unknown) => { ok: false; removed: number; failed: number; status: 'partial-failure' }
+    >(() => ({
       ok: false as const,
       removed: 0,
       failed: 1,

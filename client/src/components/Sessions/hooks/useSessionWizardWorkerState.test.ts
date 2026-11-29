@@ -102,7 +102,7 @@ describe('useSessionWizardWorkerState', () => {
       workerName: 'worker',
       adminAddress: '0xAdmin',
     });
-    expect(result.current.deployForm.accountId).toBeUndefined();
+    expect(Reflect.get(result.current.deployForm, 'accountId')).toBeUndefined();
     expect(result.current.provisionedSponsoredContext).toEqual({
       sessionSlug: 'cached-session',
       workerUrl: 'https://cached-worker.example',

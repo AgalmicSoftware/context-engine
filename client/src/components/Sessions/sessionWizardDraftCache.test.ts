@@ -176,7 +176,10 @@ describe('sessionWizardDraftCache', () => {
     const legacyDraft = { sessionId: 'legacy-id', draft: { slug: 'legacy-session' } };
     localStorage.setItem(SESSION_WIZARD_CACHE_KEY, JSON.stringify(legacyDraft));
     const originalRemoveItem = Storage.prototype.removeItem;
-    const removeSpy = jest.spyOn(Storage.prototype, 'removeItem').mockImplementation(function removeItem(key) {
+    const removeSpy = jest.spyOn(Storage.prototype, 'removeItem').mockImplementation(function removeItem(
+      this: Storage,
+      key,
+    ) {
       if (this === localStorage && key === SESSION_WIZARD_CACHE_KEY) throw new Error('storage denied');
       return originalRemoveItem.call(this, key);
     });

@@ -200,7 +200,7 @@ jest.mock('../../utilities/web3/rpcReadCache.js', () => ({
 }));
 
 jest.mock('../../variables/appConfig.js', () => {
-  const actual = jest.requireActual('../../variables/appConfig.js');
+  const actual = jest.requireActual<typeof import('../../variables/appConfig.js')>('../../variables/appConfig.js');
   return {
     ...actual,
     CLOUDFLARE_WORKER_BUNDLE_URL: '',

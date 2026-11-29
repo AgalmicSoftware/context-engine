@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { SESSION_WIZARD_CACHE_KEY, clearSessionWizardDraftCache } from '../sessionWizardDraftCache';
-import { readSessionWizardCache } from '../sessionWizardLocalStateSupport';
+import { startFreshSessionWizard, readSessionWizardCache } from '../sessionWizardLocalStateSupport';
 import {
   getSessionWizardWorkerSettlementStorageKey,
   writeSessionWizardWorkerSettlement,
@@ -61,7 +61,12 @@ describe('useSessionWizardWorkerSettlementLifecycle', () => {
   });
 
   it('guards only worker-canonical published state and creates another session with its fallback identity', () => {
-    const startFreshSession = jest.fn(() => ({ ok: true }));
+    const startFreshSession = jest.fn<typeof startFreshSessionWizard>(() => ({
+      ok: true,
+      removed: 0,
+      failed: 0,
+      status: 'ok',
+    }));
     const { result, rerender } = renderHook(
       ({ isWorkerCanonical }) =>
         useSessionWizardWorkerSettlementLifecycle(cachedWizard, {
@@ -100,7 +105,12 @@ describe('useSessionWizardWorkerSettlementLifecycle', () => {
     const terminalCachedWizard = {
       terminalWorkerSettlement: { version: 2, ...identity, settledAt: 1 },
     };
-    const startFreshSession = jest.fn(() => ({ ok: true }));
+    const startFreshSession = jest.fn<typeof startFreshSessionWizard>(() => ({
+      ok: true,
+      removed: 0,
+      failed: 0,
+      status: 'ok',
+    }));
     const { result } = renderHook(() =>
       useSessionWizardWorkerSettlementLifecycle(terminalCachedWizard, {
         currentIdentity: {
@@ -121,7 +131,12 @@ describe('useSessionWizardWorkerSettlementLifecycle', () => {
 
   it('keeps the completed publication identity pinned when the form rotates to its next session ID', async () => {
     const nextIdentity = { ...identity, sessionId: 'next-session-id' };
-    const startFreshSession = jest.fn(() => ({ ok: true }));
+    const startFreshSession = jest.fn<typeof startFreshSessionWizard>(() => ({
+      ok: true,
+      removed: 0,
+      failed: 0,
+      status: 'ok',
+    }));
     const { result, rerender } = renderHook(
       ({ currentIdentity, publishStatus }) =>
         useSessionWizardWorkerSettlementLifecycle(cachedWizard, {

@@ -141,7 +141,7 @@ describe('sessionWizardChipotleLitSupport', () => {
         litGroupId: '7',
       });
     const ensureSessionConfig = jest.fn(async () => ({}));
-    const applyProvisionedConfig = jest.fn(async () => ({}));
+    const applyProvisionedConfig = jest.fn<(arg0?: unknown) => Promise<{}>>(async () => ({}));
 
     const result = await syncWorkerLitActionProvisionAfterDeploy({
       workerUrl: 'https://worker.example',
@@ -200,7 +200,7 @@ describe('sessionWizardChipotleLitSupport', () => {
         litPkpId: '0xpkp123',
       });
     const ensureSessionConfig = jest.fn(async () => ({}));
-    const applyBootstrappedConfig = jest.fn(async () => ({}));
+    const applyBootstrappedConfig = jest.fn<(arg0?: unknown) => Promise<{}>>(async () => ({}));
 
     const result = await syncWorkerLitSessionBootstrapAfterDeploy({
       workerUrl: 'https://worker.example',
@@ -264,7 +264,7 @@ describe('sessionWizardChipotleLitSupport', () => {
       litGroupId: '7',
       litPkpId: '0xpkp123',
     });
-    const wait = jest.fn(async () => {});
+    const wait = jest.fn<(arg0?: unknown) => Promise<void>>(async () => {});
 
     const result = await syncWorkerLitSessionBootstrapAfterDeploy({
       workerUrl: 'https://worker.example',

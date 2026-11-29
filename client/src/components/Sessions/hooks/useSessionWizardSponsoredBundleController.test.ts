@@ -167,6 +167,8 @@ describe('useSessionWizardSponsoredBundleController', () => {
     const deployForm = { workerName: 'patched-worker' };
     const workerRequirementProof = {
       version: 1 as const,
+      secretFingerprintSalt: 'd'.repeat(32),
+      litRuntimeFingerprint: '',
       verificationKind: 'remote-deploy-verification' as const,
       workerIdentityFingerprint: 'a'.repeat(64),
       requirementsFingerprint: 'b'.repeat(64),

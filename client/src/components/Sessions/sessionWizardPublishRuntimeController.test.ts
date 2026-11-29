@@ -1,5 +1,8 @@
 import { createSessionWizardPublishRuntimeController } from './sessionWizardPublishRuntimeController';
 
+type PublishOptions = Parameters<typeof createSessionWizardPublishRuntimeController>[0];
+type PublishCallbacks = PublishOptions['callbacks'];
+
 const SESSION_ID = '0x00112233445566778899aabbccddeeff';
 const ADMIN_ADDRESS = '0x1111111111111111111111111111111111111111';
 const WORKER_ORIGIN = 'https://session-worker.example.test';
@@ -14,7 +17,7 @@ const createControllerHarness = () => {
     sessionModeProfile: { authority: { mode: 'worker_canonical' } },
     allowOrigins: input.deployPayload.allowOrigins,
   }));
-  const persistWorkerConfig = jest.fn(async () => {
+  const persistWorkerConfig = jest.fn<NonNullable<PublishOptions['persistWorkerConfig']>>(async () => {
     events.push('persist');
     return {
       workerOrigin: WORKER_ORIGIN,
@@ -26,8 +29,8 @@ const createControllerHarness = () => {
     setSessionUrl: jest.fn((value: string) => events.push(`session-url:${value}`)),
     setAdminUrl: jest.fn((value: string) => events.push(`admin-url:${value}`)),
     setAdminUrlStatus: jest.fn((value: string) => events.push(`admin-status:${value}`)),
-    setWorkerCanonicalPublishSettled: jest.fn(() => events.push('publish-settled')),
-    clearSessionWizardCache: jest.fn(() => {
+    setWorkerCanonicalPublishSettled: jest.fn<(arg0?: unknown) => number>(() => events.push('publish-settled')),
+    clearSessionWizardCache: jest.fn<PublishCallbacks['clearSessionWizardCache']>(() => {
       events.push('clear-cache');
       return {
         ok: true,
@@ -39,16 +42,16 @@ const createControllerHarness = () => {
         poisoned: false,
       };
     }),
-    writeSessionWizardWorkerSettlement: jest.fn(() => {
+    writeSessionWizardWorkerSettlement: jest.fn<PublishCallbacks['writeSessionWizardWorkerSettlement']>(() => {
       events.push('write-settlement');
       return { ok: true, bytes: 1, key: 'settlement', status: 'ok' };
     }),
     setSessionId: jest.fn((value: string) => events.push(`session-id:${value}`)),
   };
-  const handleRegisterGroup = jest.fn(async () => {
+  const handleRegisterGroup = jest.fn<PublishOptions['handleRegisterGroup']>(async () => {
     events.push('register');
   });
-  const deployPendingSbts = jest.fn(async () => []);
+  const deployPendingSbts = jest.fn<PublishOptions['deployPendingSbts']>(async () => []);
   const createPendingWorkerGroups = jest.fn(async (_input: unknown) => {
     events.push('create-groups');
     return { created: 1, reused: 0 };
@@ -76,7 +79,7 @@ const createControllerHarness = () => {
       workerLimitPerWallet: 7,
     },
   };
-  const getWorkerPublishEvidence = jest.fn(() => {
+  const getWorkerPublishEvidence = jest.fn<NonNullable<PublishOptions['getWorkerPublishEvidence']>>(() => {
     const draft = JSON.parse(JSON.stringify(runtimeRef.current.draft));
     const runtime = { ...runtimeRef.current, draft };
     return {
@@ -315,7 +318,8 @@ describe('sessionWizardPublishRuntimeController', () => {
 
   it('revalidates live evidence after an awaited pre-persist step', async () => {
     const harness = createControllerHarness();
-    let resolvePendingSbts: ((value: unknown[]) => void) | undefined;
+    let resolvePendingSbts:
+      ((value: NonNullable<Awaited<ReturnType<PublishOptions['deployPendingSbts']>>>) => void) | undefined;
     harness.deployPendingSbts.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
@@ -408,7 +412,7 @@ describe('sessionWizardPublishRuntimeController', () => {
       runTrackedPublishEffect: harness.runTrackedPublishEffect,
     });
     harness.events.splice(0);
-    harness.runtimeRef.current.draft.sessionName = 'Edited after readback';
+    Object.assign(harness.runtimeRef.current.draft, { sessionName: 'Edited after readback' });
 
     await expect(
       harness.controller.settleRegistration({

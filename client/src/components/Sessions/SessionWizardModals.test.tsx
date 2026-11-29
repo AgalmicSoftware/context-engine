@@ -135,7 +135,7 @@ describe('SessionWizardModals', () => {
           selectedWizardContract: {
             key: 'surveys',
             name: 'Surveys',
-            address: '0x0000000000000000000000000000000000000001',
+            addresses: [{ address: '0x0000000000000000000000000000000000000001' }],
           },
         })}
       />,
