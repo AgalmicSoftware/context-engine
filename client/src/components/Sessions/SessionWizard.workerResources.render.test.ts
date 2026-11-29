@@ -1,3 +1,4 @@
+import { presentFixture } from '../../utilities/web3/web3.testUtils';
 import {
   E2E_TESTIDS,
   act,
@@ -210,7 +211,7 @@ describe('SessionWizard worker resource rendering', () => {
 
     const litCard = await waitFor(() => getWizardResourceCard('lit'));
     expect(litCard).toBeTruthy();
-    expect(within(litCard).getByText('Lit API key')).toBeInTheDocument();
+    expect(within(presentFixture(litCard)).getByText('Lit API key')).toBeInTheDocument();
   });
 
   it('disables worker secret inputs when user-paid mode is enabled and restores them when turned off', async () => {
@@ -296,20 +297,28 @@ describe('SessionWizard worker resource rendering', () => {
     renderSessionWizard();
 
     selectDecentralizedLitProfile();
-    const litCard = (await screen.findByText('LIT')).closest(`[data-testid="${E2E_TESTIDS.WIZARD_RESOURCE_CARD}"]`);
+    const litCard = (await screen.findByText('LIT')).closest<HTMLElement>(
+      `[data-testid="${E2E_TESTIDS.WIZARD_RESOURCE_CARD}"]`,
+    );
 
     expect(litCard).not.toBeNull();
-    expect(within(litCard).getByText('Lit API key')).toBeInTheDocument();
-    expect(within(litCard).queryByText('Lit API base')).not.toBeInTheDocument();
-    expect(within(litCard).queryByText('Lit group ID')).not.toBeInTheDocument();
-    expect(within(litCard).queryByText('Lit PKP ID')).not.toBeInTheDocument();
-    expect(within(litCard).queryByText('Lit Action CID')).not.toBeInTheDocument();
-    expect(within(litCard).queryByText('Lit usage API key')).not.toBeInTheDocument();
-    expect(within(litCard).queryByText('Private key')).not.toBeInTheDocument();
+    expect(within(presentFixture(litCard)).getByText('Lit API key')).toBeInTheDocument();
+    expect(within(presentFixture(litCard)).queryByText('Lit API base')).not.toBeInTheDocument();
+    expect(within(presentFixture(litCard)).queryByText('Lit group ID')).not.toBeInTheDocument();
+    expect(within(presentFixture(litCard)).queryByText('Lit PKP ID')).not.toBeInTheDocument();
+    expect(within(presentFixture(litCard)).queryByText('Lit Action CID')).not.toBeInTheDocument();
+    expect(within(presentFixture(litCard)).queryByText('Lit usage API key')).not.toBeInTheDocument();
+    expect(within(presentFixture(litCard)).queryByText('Private key')).not.toBeInTheDocument();
   });
 
   it('does not enable Chipotle wizard hooks while only bootstrap authority fields are present', async () => {
-    const litProtocol = require('../../utilities/crypto/litProtocol.js');
+    const litProtocol = jest.mocked(
+      jest.mocked(
+        jest.mocked(
+          require('../../utilities/crypto/litProtocol.js') as typeof import('../../utilities/crypto/litProtocol'),
+        ) as typeof import('../../utilities/crypto/litProtocol'),
+      ) as typeof import('../../utilities/crypto/litProtocol'),
+    );
     litProtocol.createLitHooks.mockClear();
     renderSessionWizard();
     selectDecentralizedLitProfile();
@@ -324,7 +333,13 @@ describe('SessionWizard worker resource rendering', () => {
   });
 
   it('waits for a worker URL before enabling Chipotle wizard hooks', async () => {
-    const litProtocol = require('../../utilities/crypto/litProtocol.js');
+    const litProtocol = jest.mocked(
+      jest.mocked(
+        jest.mocked(
+          require('../../utilities/crypto/litProtocol.js') as typeof import('../../utilities/crypto/litProtocol'),
+        ) as typeof import('../../utilities/crypto/litProtocol'),
+      ) as typeof import('../../utilities/crypto/litProtocol'),
+    );
     litProtocol.createLitHooks.mockClear();
     sessionStorage.setItem(
       'ce:sessionWizardDraft:v1',
@@ -468,15 +483,23 @@ describe('SessionWizard worker resource rendering', () => {
       expect(card).toBeTruthy();
       return card;
     });
-    const rpcInput = within(rpcCard).getByRole('textbox');
+    const rpcInput = within(presentFixture(rpcCard)).getByRole('textbox');
 
     expect(rpcInput).toHaveValue('');
     expect(rpcInput).toHaveAttribute('placeholder', defaultPocketRpcUrl);
-    expect(within(rpcCard).queryByText(`Default worker RPC: ${defaultPocketRpcUrl}`)).not.toBeInTheDocument();
+    expect(
+      within(presentFixture(rpcCard)).queryByText(`Default worker RPC: ${defaultPocketRpcUrl}`),
+    ).not.toBeInTheDocument();
   });
 
   it('keeps Chipotle Lit UI visible while stripping cached legacy payer secrets from saved drafts', async () => {
-    const litProtocol = require('../../utilities/crypto/litProtocol.js');
+    const litProtocol = jest.mocked(
+      jest.mocked(
+        jest.mocked(
+          require('../../utilities/crypto/litProtocol.js') as typeof import('../../utilities/crypto/litProtocol'),
+        ) as typeof import('../../utilities/crypto/litProtocol'),
+      ) as typeof import('../../utilities/crypto/litProtocol'),
+    );
     const cachedLitKey = '0x59c6995e998f97a5a0044976f84ce7de5d9d7f17b2f6a6a5f76f8864c8ad88f5';
     sessionStorage.setItem(
       'ce:sessionWizardDraft:v1',
@@ -521,8 +544,9 @@ describe('SessionWizard worker resource rendering', () => {
     selectRegistryHosting();
 
     const customRpcLabel = await screen.findByText('Custom RPC URL');
-    const customRpcGroup = customRpcLabel.closest('.resourceInput') || customRpcLabel.parentElement?.parentElement;
-    const customRpcInput = within(customRpcGroup).getByRole('textbox');
+    const customRpcGroup =
+      customRpcLabel.closest<HTMLElement>('.resourceInput') || customRpcLabel.parentElement?.parentElement;
+    const customRpcInput = within(presentFixture(customRpcGroup)).getByRole('textbox');
 
     expect(customRpcInput).toHaveValue('');
   });

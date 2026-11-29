@@ -1,3 +1,10 @@
+import { presentFixture } from '../../utilities/web3/web3.testUtils';
+import type {
+  SessionModeStorageBackend,
+  SessionModeEncryptionMode,
+  SessionModeResultsVisibility,
+  SessionModeExportScope,
+} from '../../utilities/session/sessionModeProfile';
 import {
   cloneSessionModePreset,
   compileSessionModeProfile,
@@ -12,11 +19,24 @@ import { validateDeploymentModeValues } from '../../../../workers/shared/workerC
 import { applySessionConfigMutation } from '../../../../workers/sessionCorsWorker/sessionConfigMutation.js';
 
 const ADMIN = '0x00000000000000000000000000000000000000a1';
-const cases = [];
-for (const backend of ['cloudflare', 'arweave']) {
-  for (const encryption of ['none', 'worker_envelope', 'lit']) {
-    for (const visibility of ['participant_aggregate', 'session_member_aggregate', 'public_full_if_storage_public']) {
-      for (const scope of ['admin_raw', 'all_session', 'encrypted_envelopes_only']) {
+type MatrixCase = {
+  name: string;
+  backend: SessionModeStorageBackend;
+  encryption: SessionModeEncryptionMode;
+  visibility: SessionModeResultsVisibility;
+  scope: SessionModeExportScope;
+  agentHttp: boolean;
+  valid: boolean;
+};
+const cases: MatrixCase[] = [];
+for (const backend of ['cloudflare', 'arweave'] as const) {
+  for (const encryption of ['none', 'worker_envelope', 'lit'] as const) {
+    for (const visibility of [
+      'participant_aggregate',
+      'session_member_aggregate',
+      'public_full_if_storage_public',
+    ] as const) {
+      for (const scope of ['admin_raw', 'all_session', 'encrypted_envelopes_only'] as const) {
         for (const agentHttp of [false, true]) {
           const valid =
             !(backend === 'arweave' && encryption === 'worker_envelope') &&
@@ -37,7 +57,7 @@ for (const backend of ['cloudflare', 'arweave']) {
   }
 }
 
-const profileFor = ({ backend, encryption, visibility, scope, agentHttp }) => {
+const profileFor = ({ backend, encryption, visibility, scope, agentHttp }: MatrixCase) => {
   const profile = cloneSessionModePreset(
     backend === 'cloudflare'
       ? SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE
@@ -50,7 +70,7 @@ const profileFor = ({ backend, encryption, visibility, scope, agentHttp }) => {
   };
   profile.evm.registryChainId = backend === 'arweave' || encryption === 'lit' ? 11155420 : null;
   if (backend === 'cloudflare') {
-    profile.storage.payloadAccessControl.encryption = encryption;
+    presentFixture(profile.storage.payloadAccessControl).encryption = encryption;
     if (visibility === 'public_full_if_storage_public')
       profile.storage.payloadAccessControl = { gate: 'none', encryption };
   }
@@ -81,7 +101,7 @@ describe('session setup option compatibility across publication boundaries', () 
       ).toBe(false);
       return;
     }
-    let draft = applySessionModeProfileSelectionToDraft(
+    let draft: ReturnType<typeof normalizeSessionWizardDraftShape> = applySessionModeProfileSelectionToDraft(
       {
         networkChainId: 11155420,
         sessionName: 'Matrix session',
@@ -112,6 +132,7 @@ describe('session setup option compatibility across publication boundaries', () 
       slug: 'matrix',
     });
     expect(written).toMatchObject({ ok: true });
+    if (!('config' in written)) throw new Error('Expected a written config fixture');
     expect(written.config.sessionModeProfile).toMatchObject({
       storage: { backend: entry.backend },
       encryption: { mode: entry.encryption },

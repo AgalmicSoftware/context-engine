@@ -1,3 +1,4 @@
+import { fetchRuntime, presentFixture, fixtureString, type FetchFixture } from '../../utilities/web3/web3.testUtils';
 import {
   E2E_TESTIDS,
   fireEvent,
@@ -15,14 +16,25 @@ describe('SessionWizard worker panel retry rendering', () => {
 
   it('reveals manual URL and upload fallbacks in normal mode after a release-asset deploy failure', async () => {
     const originalFetch = global.fetch;
-    const { WORKER_BUNDLE_URL } = require('../../variables/publicDeploymentConfig.js');
-    const workerAuth = require('../../utilities/worker/workerAuth.js');
+    const { WORKER_BUNDLE_URL } =
+      require('../../variables/publicDeploymentConfig.js') as typeof import('../../variables/publicDeploymentConfig') as typeof import('../../variables/publicDeploymentConfig') as typeof import('../../variables/publicDeploymentConfig') as typeof import('../../variables/publicDeploymentConfig') as typeof import('../../variables/publicDeploymentConfig');
+    const workerAuth = jest.mocked(
+      jest.mocked(
+        jest.mocked(
+          jest.mocked(
+            jest.mocked(
+              require('../../utilities/worker/workerAuth.js') as typeof import('../../utilities/worker/workerAuth'),
+            ) as typeof import('../../utilities/worker/workerAuth'),
+          ) as typeof import('../../utilities/worker/workerAuth'),
+        ) as typeof import('../../utilities/worker/workerAuth'),
+      ) as typeof import('../../utilities/worker/workerAuth'),
+    );
     const originalNormalizeWorkerUrl = workerAuth.normalizeWorkerUrl.getMockImplementation();
     workerAuth.normalizeWorkerUrl.mockImplementation((value = '') => String(value || '').trim());
-    global.fetch = jest.fn(async (url, options = {}) => {
+    fetchRuntime.fetch = jest.fn(async (url: Parameters<FetchFixture>[0], options: RequestInit = {}) => {
       const normalizedUrl = String(url);
       if (normalizedUrl.endsWith('/deploy')) {
-        const payload = JSON.parse(options.body);
+        const payload = JSON.parse(fixtureString(options.body));
         expect(payload.bundleUrl).toBe(WORKER_BUNDLE_URL);
         expect(payload.bundleText).toBeUndefined();
         return {
@@ -68,25 +80,36 @@ describe('SessionWizard worker panel retry rendering', () => {
       ).toBeInTheDocument();
     } finally {
       global.fetch = originalFetch;
-      workerAuth.normalizeWorkerUrl.mockImplementation(originalNormalizeWorkerUrl);
+      workerAuth.normalizeWorkerUrl.mockImplementation(presentFixture(originalNormalizeWorkerUrl));
     }
   });
 
   it('retries normal-mode deploys with a manual bundle URL override after a release-asset fetch failure', async () => {
     const originalFetch = global.fetch;
-    const { WORKER_BUNDLE_URL } = require('../../variables/publicDeploymentConfig.js');
-    const workerAuth = require('../../utilities/worker/workerAuth.js');
+    const { WORKER_BUNDLE_URL } =
+      require('../../variables/publicDeploymentConfig.js') as typeof import('../../variables/publicDeploymentConfig') as typeof import('../../variables/publicDeploymentConfig') as typeof import('../../variables/publicDeploymentConfig') as typeof import('../../variables/publicDeploymentConfig') as typeof import('../../variables/publicDeploymentConfig');
+    const workerAuth = jest.mocked(
+      jest.mocked(
+        jest.mocked(
+          jest.mocked(
+            jest.mocked(
+              require('../../utilities/worker/workerAuth.js') as typeof import('../../utilities/worker/workerAuth'),
+            ) as typeof import('../../utilities/worker/workerAuth'),
+          ) as typeof import('../../utilities/worker/workerAuth'),
+        ) as typeof import('../../utilities/worker/workerAuth'),
+      ) as typeof import('../../utilities/worker/workerAuth'),
+    );
     const originalNormalizeWorkerUrl = workerAuth.normalizeWorkerUrl.getMockImplementation();
     const manualBundleUrl = 'https://assets.example.test/sessionCorsWorker.bundle.js';
     let deployCallCount = 0;
 
     workerAuth.normalizeWorkerUrl.mockImplementation((value = '') => String(value || '').trim());
     const respondToPublicWorkerVerification = createPublicWorkerVerificationResponder();
-    global.fetch = jest.fn(async (url, options = {}) => {
+    fetchRuntime.fetch = jest.fn(async (url: Parameters<FetchFixture>[0], options: RequestInit = {}) => {
       const normalizedUrl = String(url);
       if (normalizedUrl.endsWith('/deploy')) {
         deployCallCount += 1;
-        const payload = JSON.parse(options.body);
+        const payload = JSON.parse(fixtureString(options.body));
         if (deployCallCount === 2) {
           expect(payload.bundleUrl).toBe(manualBundleUrl);
           expect(payload.bundleText).toBeUndefined();
@@ -158,23 +181,34 @@ describe('SessionWizard worker panel retry rendering', () => {
       expect(deployCallCount).toBe(2);
     } finally {
       global.fetch = originalFetch;
-      workerAuth.normalizeWorkerUrl.mockImplementation(originalNormalizeWorkerUrl);
+      workerAuth.normalizeWorkerUrl.mockImplementation(presentFixture(originalNormalizeWorkerUrl));
     }
   });
 
   it('keeps the hosted release bundle authoritative until the normal-mode override is a valid https URL', async () => {
     const originalFetch = global.fetch;
-    const { WORKER_BUNDLE_URL } = require('../../variables/publicDeploymentConfig.js');
-    const workerAuth = require('../../utilities/worker/workerAuth.js');
+    const { WORKER_BUNDLE_URL } =
+      require('../../variables/publicDeploymentConfig.js') as typeof import('../../variables/publicDeploymentConfig') as typeof import('../../variables/publicDeploymentConfig') as typeof import('../../variables/publicDeploymentConfig') as typeof import('../../variables/publicDeploymentConfig') as typeof import('../../variables/publicDeploymentConfig');
+    const workerAuth = jest.mocked(
+      jest.mocked(
+        jest.mocked(
+          jest.mocked(
+            jest.mocked(
+              require('../../utilities/worker/workerAuth.js') as typeof import('../../utilities/worker/workerAuth'),
+            ) as typeof import('../../utilities/worker/workerAuth'),
+          ) as typeof import('../../utilities/worker/workerAuth'),
+        ) as typeof import('../../utilities/worker/workerAuth'),
+      ) as typeof import('../../utilities/worker/workerAuth'),
+    );
     const originalNormalizeWorkerUrl = workerAuth.normalizeWorkerUrl.getMockImplementation();
     const invalidManualBundleUrl = 'http://assets.example.test/sessionCorsWorker.bundle.js';
-    const deployPayloads = [];
+    const deployPayloads: Record<string, unknown>[] = [];
 
     workerAuth.normalizeWorkerUrl.mockImplementation((value = '') => String(value || '').trim());
-    global.fetch = jest.fn(async (url, options = {}) => {
+    fetchRuntime.fetch = jest.fn(async (url: Parameters<FetchFixture>[0], options: RequestInit = {}) => {
       const normalizedUrl = String(url);
       if (normalizedUrl.endsWith('/deploy')) {
-        const payload = JSON.parse(options.body);
+        const payload = JSON.parse(fixtureString(options.body));
         deployPayloads.push(payload);
         return {
           ok: false,
@@ -233,27 +267,38 @@ describe('SessionWizard worker panel retry rendering', () => {
       expect(screen.getByText('Manual bundle URL override must use an https:// URL.')).toBeInTheDocument();
     } finally {
       global.fetch = originalFetch;
-      workerAuth.normalizeWorkerUrl.mockImplementation(originalNormalizeWorkerUrl);
+      workerAuth.normalizeWorkerUrl.mockImplementation(presentFixture(originalNormalizeWorkerUrl));
     }
   });
 
   it('lets users clear a normal-mode manual bundle retry before redeploying', async () => {
     const originalFetch = global.fetch;
-    const { WORKER_BUNDLE_URL } = require('../../variables/publicDeploymentConfig.js');
-    const workerAuth = require('../../utilities/worker/workerAuth.js');
+    const { WORKER_BUNDLE_URL } =
+      require('../../variables/publicDeploymentConfig.js') as typeof import('../../variables/publicDeploymentConfig') as typeof import('../../variables/publicDeploymentConfig') as typeof import('../../variables/publicDeploymentConfig') as typeof import('../../variables/publicDeploymentConfig') as typeof import('../../variables/publicDeploymentConfig');
+    const workerAuth = jest.mocked(
+      jest.mocked(
+        jest.mocked(
+          jest.mocked(
+            jest.mocked(
+              require('../../utilities/worker/workerAuth.js') as typeof import('../../utilities/worker/workerAuth'),
+            ) as typeof import('../../utilities/worker/workerAuth'),
+          ) as typeof import('../../utilities/worker/workerAuth'),
+        ) as typeof import('../../utilities/worker/workerAuth'),
+      ) as typeof import('../../utilities/worker/workerAuth'),
+    );
     const originalNormalizeWorkerUrl = workerAuth.normalizeWorkerUrl.getMockImplementation();
     const bundleFile = {
       name: 'sessionCorsWorker.bundle.js',
       type: 'text/javascript',
       text: async () => 'export default { async fetch() { return new Response("clear-me"); } };',
     };
-    const deployPayloads = [];
+    const deployPayloads: Record<string, unknown>[] = [];
 
     workerAuth.normalizeWorkerUrl.mockImplementation((value = '') => String(value || '').trim());
-    global.fetch = jest.fn(async (url, options = {}) => {
+    fetchRuntime.fetch = jest.fn(async (url: Parameters<FetchFixture>[0], options: RequestInit = {}) => {
       const normalizedUrl = String(url);
       if (normalizedUrl.endsWith('/deploy')) {
-        const payload = JSON.parse(options.body);
+        const payload = JSON.parse(fixtureString(options.body));
         deployPayloads.push(payload);
         return {
           ok: false,
@@ -319,14 +364,25 @@ describe('SessionWizard worker panel retry rendering', () => {
       expect(deployPayloads[1].bundleText).toBeUndefined();
     } finally {
       global.fetch = originalFetch;
-      workerAuth.normalizeWorkerUrl.mockImplementation(originalNormalizeWorkerUrl);
+      workerAuth.normalizeWorkerUrl.mockImplementation(presentFixture(originalNormalizeWorkerUrl));
     }
   });
 
   it('clears the one-off manual bundle retry after a successful normal-mode fallback deploy', async () => {
     const originalFetch = global.fetch;
-    const { WORKER_BUNDLE_URL } = require('../../variables/publicDeploymentConfig.js');
-    const workerAuth = require('../../utilities/worker/workerAuth.js');
+    const { WORKER_BUNDLE_URL } =
+      require('../../variables/publicDeploymentConfig.js') as typeof import('../../variables/publicDeploymentConfig') as typeof import('../../variables/publicDeploymentConfig') as typeof import('../../variables/publicDeploymentConfig') as typeof import('../../variables/publicDeploymentConfig') as typeof import('../../variables/publicDeploymentConfig');
+    const workerAuth = jest.mocked(
+      jest.mocked(
+        jest.mocked(
+          jest.mocked(
+            jest.mocked(
+              require('../../utilities/worker/workerAuth.js') as typeof import('../../utilities/worker/workerAuth'),
+            ) as typeof import('../../utilities/worker/workerAuth'),
+          ) as typeof import('../../utilities/worker/workerAuth'),
+        ) as typeof import('../../utilities/worker/workerAuth'),
+      ) as typeof import('../../utilities/worker/workerAuth'),
+    );
     const originalNormalizeWorkerUrl = workerAuth.normalizeWorkerUrl.getMockImplementation();
     const bundleFile = {
       name: 'sessionCorsWorker.bundle.js',
@@ -337,11 +393,11 @@ describe('SessionWizard worker panel retry rendering', () => {
 
     workerAuth.normalizeWorkerUrl.mockImplementation((value = '') => String(value || '').trim());
     const respondToPublicWorkerVerification = createPublicWorkerVerificationResponder();
-    global.fetch = jest.fn(async (url, options = {}) => {
+    fetchRuntime.fetch = jest.fn(async (url: Parameters<FetchFixture>[0], options: RequestInit = {}) => {
       const normalizedUrl = String(url);
       if (normalizedUrl.endsWith('/deploy')) {
         deployCallCount += 1;
-        const payload = JSON.parse(options.body);
+        const payload = JSON.parse(fixtureString(options.body));
         if (deployCallCount === 2) {
           expect(payload.bundleUrl).toBeUndefined();
           expect(payload.bundleText).toContain('new Response("ok")');
@@ -428,7 +484,7 @@ describe('SessionWizard worker panel retry rendering', () => {
       expect(deployCallCount).toBe(3);
     } finally {
       global.fetch = originalFetch;
-      workerAuth.normalizeWorkerUrl.mockImplementation(originalNormalizeWorkerUrl);
+      workerAuth.normalizeWorkerUrl.mockImplementation(presentFixture(originalNormalizeWorkerUrl));
     }
   });
 });

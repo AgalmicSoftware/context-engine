@@ -1,3 +1,4 @@
+import { presentFixture } from '../../utilities/web3/web3.testUtils';
 import {
   E2E_TESTIDS,
   act,
@@ -16,7 +17,7 @@ import { HEADER_INLINE_TOO_LARGE_MESSAGE, shrinkHeaderImageToDataUrl } from './s
 // jsdom can't decode pictures; the shrinking itself is tested on its own.
 const SHRUNK_HEADER = 'data:image/webp;base64,c2hydW5r';
 jest.mock('./sessionHeaderInlineImage', () => ({
-  ...jest.requireActual('./sessionHeaderInlineImage'),
+  ...jest.requireActual<typeof import('./sessionHeaderInlineImage')>('./sessionHeaderInlineImage'),
   shrinkHeaderImageToDataUrl: jest.fn(),
 }));
 
@@ -56,7 +57,7 @@ describe('SessionWizard session header image controls', () => {
     expect(within(imageBar).getByRole('button', { name: 'Paste' })).toBeInTheDocument();
     fireEvent.click(within(imageBar).getByRole('button', { name: 'Upload image' }));
     const file = new File(['header'], 'header.png', { type: 'image/png' });
-    fireEvent.change(imageBar.querySelector('input[type="file"]'), { target: { files: [file] } });
+    fireEvent.change(presentFixture(imageBar.querySelector('input[type="file"]')), { target: { files: [file] } });
     await waitFor(() =>
       expect(screen.getByRole('img', { name: 'Session header preview' })).toHaveAttribute('src', SHRUNK_HEADER),
     );
@@ -77,7 +78,7 @@ describe('SessionWizard session header image controls', () => {
     renderSessionWizard();
     const imageBar = await screen.findByTestId(E2E_TESTIDS.WIZARD_SESSION_HEADER_INLINE_BAR);
     fireEvent.click(within(imageBar).getByRole('button', { name: 'Upload image' }));
-    fireEvent.change(imageBar.querySelector('input[type="file"]'), {
+    fireEvent.change(presentFixture(imageBar.querySelector('input[type="file"]')), {
       target: { files: [new File(['huge'], 'huge.png', { type: 'image/png' })] },
     });
     expect(await screen.findByText(HEADER_INLINE_TOO_LARGE_MESSAGE)).toBeInTheDocument();
@@ -108,7 +109,7 @@ describe('SessionWizard session header image controls', () => {
       fireEvent.click(within(imageBar).getByRole('button', { name: 'Upload image' }));
       const fileInput = imageBar.querySelector('input[type="file"]');
       expect(fileInput).toBeTruthy();
-      fireEvent.change(fileInput, {
+      fireEvent.change(presentFixture(fileInput), {
         target: { files: [new File(['header'], 'header.png', { type: 'image/png' })] },
       });
       await waitFor(
@@ -353,7 +354,7 @@ describe('SessionWizard session header image controls', () => {
       expect(fileInput).toBeTruthy();
 
       const file = new File(['header-image'], 'header.png', { type: 'image/png' });
-      fireEvent.change(fileInput, { target: { files: [file] } });
+      fireEvent.change(presentFixture(fileInput), { target: { files: [file] } });
 
       await waitFor(
         () => {

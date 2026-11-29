@@ -90,7 +90,9 @@ describe('SessionWizard pending SBT utilities', () => {
   });
 
   it('persists published pending SBT recovery codes to the scoped recovery store', () => {
-    const writeRecoveryCodes = jest.fn(() => ({ ok: true, status: 'ok' }));
+    const writeRecoveryCodes: jest.MockedFunction<
+      NonNullable<NonNullable<Parameters<typeof persistSessionWizardSbtRecoveryCodes>[0]>['writeRecoveryCodes']>
+    > = jest.fn(() => ({ ok: true, status: 'ok' }));
 
     const result = persistSessionWizardSbtRecoveryCodes({
       finalizedDraft: {
@@ -117,7 +119,11 @@ describe('SessionWizard pending SBT utilities', () => {
   });
 
   it('finalizes pending-upload SBT drafts before deterministic deploy during publish', async () => {
-    const finalizeDeferredDraftUpload = jest.fn(async () => ({
+    const finalizeDeferredDraftUpload: jest.MockedFunction<
+      NonNullable<
+        NonNullable<Parameters<typeof finalizeSessionWizardPendingSbtDraft>[0]>['finalizeDeferredDraftUpload']
+      >
+    > = jest.fn(async () => ({
       tokenURI: 'ar://finalized-pending-sbt',
       metadataPreview: { name: 'Pending SBT' },
       authoringPayload: { sbtName: 'Pending SBT', _sessionSlug: 'publish-test' },

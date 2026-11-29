@@ -1,3 +1,5 @@
+import type { WorkerPanelGatewayMock } from './workerPanelFixtures.testUtils';
+import { fetchRuntime, presentFixture, fixtureString, type FetchFixture } from '../../utilities/web3/web3.testUtils';
 import {
   E2E_TESTIDS,
   TEST_ADMIN_ADDRESS,
@@ -39,9 +41,11 @@ describe('SessionWizard worker panel rendering', () => {
 
     // Access also holds the featured-SBT field's own Create Group button.
     fireEvent.click(
-      screen
-        .getAllByTestId(E2E_TESTIDS.WIZARD_CREATE_SBT)
-        .find((button) => button.getAttribute('data-ce-sbt-target') === 'gate-1'),
+      presentFixture(
+        screen
+          .getAllByTestId(E2E_TESTIDS.WIZARD_CREATE_SBT)
+          .find((button) => button.getAttribute('data-ce-sbt-target') === 'gate-1'),
+      ),
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Save pending SBT' }));
 
@@ -58,7 +62,7 @@ describe('SessionWizard worker panel rendering', () => {
   });
 
   it('hydrates the embedded deploy-helper toggle from the default-session source config', async () => {
-    const contractScriptsModule = require('../../utilities/web3/chainGateway.js');
+    const contractScriptsModule = require('../../utilities/web3/chainGateway.js') as WorkerPanelGatewayMock;
     const originalStrictConfig = contractScriptsModule.getSessionConfigBySlugOrDefault.getMockImplementation();
 
     contractScriptsModule.getSessionConfigBySlugOrDefault.mockImplementation((slug = '') => {
@@ -85,12 +89,12 @@ describe('SessionWizard worker panel rendering', () => {
         expect(screen.getByTestId(E2E_TESTIDS.WIZARD_EMBEDDED_DEPLOY_HELPER_ENABLED)).not.toBeChecked();
       });
     } finally {
-      contractScriptsModule.getSessionConfigBySlugOrDefault.mockImplementation(originalStrictConfig);
+      contractScriptsModule.getSessionConfigBySlugOrDefault.mockImplementation(presentFixture(originalStrictConfig));
     }
   });
 
   it('does not refetch default sponsored SBT metadata after unrelated draft edits once seeded', async () => {
-    const contractScriptsModule = require('../../utilities/web3/chainGateway.js');
+    const contractScriptsModule = require('../../utilities/web3/chainGateway.js') as WorkerPanelGatewayMock;
     const sponsoredAddress = ethers.utils.getAddress('0x1111111111111111111111111111111111111111');
     const getSbtMetadataMock = contractScriptsModule.default.getSbtMetadata;
     getSbtMetadataMock.mockResolvedValue({
@@ -227,15 +231,22 @@ describe('SessionWizard worker panel rendering', () => {
 
   it('keeps the verified worker URL and publish readiness after a normal-mode deploy in /new', async () => {
     const originalFetch = global.fetch;
-    const { WORKER_BUNDLE_URL } = require('../../variables/publicDeploymentConfig.js');
-    const workerAuth = require('../../utilities/worker/workerAuth.js');
+    const { WORKER_BUNDLE_URL } =
+      require('../../variables/publicDeploymentConfig.js') as typeof import('../../variables/publicDeploymentConfig') as typeof import('../../variables/publicDeploymentConfig');
+    const workerAuth = jest.mocked(
+      jest.mocked(
+        jest.mocked(
+          require('../../utilities/worker/workerAuth.js') as typeof import('../../utilities/worker/workerAuth'),
+        ) as typeof import('../../utilities/worker/workerAuth'),
+      ) as typeof import('../../utilities/worker/workerAuth'),
+    );
     const originalNormalizeWorkerUrl = workerAuth.normalizeWorkerUrl.getMockImplementation();
     workerAuth.normalizeWorkerUrl.mockImplementation((value = '') => {
       const trimmed = String(value || '').trim();
       return trimmed;
     });
     const respondToPublicWorkerVerification = createPublicWorkerVerificationResponder();
-    global.fetch = jest.fn(async (url, options = {}) => {
+    fetchRuntime.fetch = jest.fn(async (url: Parameters<FetchFixture>[0], options: RequestInit = {}) => {
       const normalizedUrl = String(url);
       if (normalizedUrl.endsWith('/deploy')) {
         return {
@@ -285,8 +296,8 @@ describe('SessionWizard worker panel rendering', () => {
         },
         { timeout: 8000 },
       );
-      const deployCall = global.fetch.mock.calls.find(([url]) => String(url).endsWith('/deploy'));
-      const deployPayload = JSON.parse(deployCall[1].body);
+      const deployCall = jest.mocked(fetchRuntime.fetch).mock.calls.find(([url]) => String(url).endsWith('/deploy'));
+      const deployPayload = JSON.parse(fixtureString(presentFixture(presentFixture(deployCall)[1]).body));
       expect(deployPayload.bundleUrl).toBe(WORKER_BUNDLE_URL);
       expect(deployPayload.bundleText).toBeUndefined();
       expect(await screen.findByTestId(E2E_TESTIDS.WIZARD_WORKER_URL)).toHaveValue('https://deployed.example.test');
@@ -302,18 +313,25 @@ describe('SessionWizard worker panel rendering', () => {
       expect(await screen.findByTestId(E2E_TESTIDS.WIZARD_WORKER_URL)).toHaveValue('https://deployed.example.test');
     } finally {
       global.fetch = originalFetch;
-      workerAuth.normalizeWorkerUrl.mockImplementation(originalNormalizeWorkerUrl);
+      workerAuth.normalizeWorkerUrl.mockImplementation(presentFixture(originalNormalizeWorkerUrl));
     }
   });
 
   it('surfaces worker activation details after deploy-helper succeeds', async () => {
     const originalFetch = global.fetch;
-    const { WORKER_BUNDLE_URL } = require('../../variables/publicDeploymentConfig.js');
-    const workerAuth = require('../../utilities/worker/workerAuth.js');
+    const { WORKER_BUNDLE_URL } =
+      require('../../variables/publicDeploymentConfig.js') as typeof import('../../variables/publicDeploymentConfig') as typeof import('../../variables/publicDeploymentConfig');
+    const workerAuth = jest.mocked(
+      jest.mocked(
+        jest.mocked(
+          require('../../utilities/worker/workerAuth.js') as typeof import('../../utilities/worker/workerAuth'),
+        ) as typeof import('../../utilities/worker/workerAuth'),
+      ) as typeof import('../../utilities/worker/workerAuth'),
+    );
     const originalNormalizeWorkerUrl = workerAuth.normalizeWorkerUrl.getMockImplementation();
     workerAuth.normalizeWorkerUrl.mockImplementation((value = '') => String(value || '').trim());
     const respondToPublicWorkerVerification = createPublicWorkerVerificationResponder();
-    global.fetch = jest.fn(async (url, options = {}) => {
+    fetchRuntime.fetch = jest.fn(async (url: Parameters<FetchFixture>[0], options: RequestInit = {}) => {
       const normalizedUrl = String(url);
       if (normalizedUrl.endsWith('/deploy')) {
         return {
@@ -364,19 +382,25 @@ describe('SessionWizard worker panel rendering', () => {
         },
         { timeout: 8000 },
       );
-      const deployCall = global.fetch.mock.calls.find(([url]) => String(url).endsWith('/deploy'));
-      const deployPayload = JSON.parse(deployCall[1].body);
+      const deployCall = jest.mocked(fetchRuntime.fetch).mock.calls.find(([url]) => String(url).endsWith('/deploy'));
+      const deployPayload = JSON.parse(fixtureString(presentFixture(presentFixture(deployCall)[1]).body));
       expect(deployPayload.bundleUrl).toBe(WORKER_BUNDLE_URL);
       expect(deployPayload.bundleText).toBeUndefined();
       expect(await screen.findByTestId(E2E_TESTIDS.WIZARD_WORKER_URL)).toHaveValue('https://deployed.example.test');
     } finally {
       global.fetch = originalFetch;
-      workerAuth.normalizeWorkerUrl.mockImplementation(originalNormalizeWorkerUrl);
+      workerAuth.normalizeWorkerUrl.mockImplementation(presentFixture(originalNormalizeWorkerUrl));
     }
   });
 
   it('only falls back to the shared worker URL when the wizard is explicitly in default mode', () => {
-    const workerAuth = require('../../utilities/worker/workerAuth.js');
+    const workerAuth = jest.mocked(
+      jest.mocked(
+        jest.mocked(
+          require('../../utilities/worker/workerAuth.js') as typeof import('../../utilities/worker/workerAuth'),
+        ) as typeof import('../../utilities/worker/workerAuth'),
+      ) as typeof import('../../utilities/worker/workerAuth'),
+    );
     workerAuth.normalizeWorkerUrl.mockImplementation((value = '') => String(value || '').trim());
 
     expect(

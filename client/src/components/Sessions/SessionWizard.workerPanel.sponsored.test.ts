@@ -1,3 +1,4 @@
+import { fetchRuntime, presentFixture, fixtureString, type FetchFixture } from '../../utilities/web3/web3.testUtils';
 import {
   E2E_TESTIDS,
   TEST_ADMIN_ADDRESS,
@@ -22,11 +23,11 @@ import {
 } from './SessionWizard.workerPanel.testUtils';
 
 const createPublicWorkerVerificationResponder = () => {
-  let publicConfig = {};
+  let publicConfig: Record<string, unknown> = {};
 
-  return (normalizedUrl, options = {}) => {
+  return (normalizedUrl: string, options: RequestInit = {}) => {
     if (normalizedUrl.endsWith('/admin/set-config')) {
-      const payload = JSON.parse(options.body || '{}');
+      const payload = JSON.parse(fixtureString(options.body || '{}'));
       publicConfig = payload.config || publicConfig;
       return { ok: true, json: async () => ({ ok: true }) };
     }
@@ -51,14 +52,27 @@ describe('SessionWizard worker panel rendering', () => {
 
   it('redeems with the configured release after a hosted-bundle fetch failure', async () => {
     const originalFetch = global.fetch;
-    const { WORKER_BUNDLE_URL, WORKER_RELEASE_MANIFEST_URL } = require('../../variables/publicDeploymentConfig.js');
-    const { arweaveClient } = require('../../utilities/arweave/arweaveClient.js');
-    const workerAuth = require('../../utilities/worker/workerAuth.js');
+    const { WORKER_BUNDLE_URL, WORKER_RELEASE_MANIFEST_URL } =
+      require('../../variables/publicDeploymentConfig.js') as typeof import('../../variables/publicDeploymentConfig') as typeof import('../../variables/publicDeploymentConfig') as typeof import('../../variables/publicDeploymentConfig');
+    const { arweaveClient } = jest.mocked(
+      jest.mocked(
+        jest.mocked(
+          require('../../utilities/arweave/arweaveClient.js') as typeof import('../../utilities/arweave/arweaveClient'),
+        ) as typeof import('../../utilities/arweave/arweaveClient'),
+      ) as typeof import('../../utilities/arweave/arweaveClient'),
+    );
+    const workerAuth = jest.mocked(
+      jest.mocked(
+        jest.mocked(
+          require('../../utilities/worker/workerAuth.js') as typeof import('../../utilities/worker/workerAuth'),
+        ) as typeof import('../../utilities/worker/workerAuth'),
+      ) as typeof import('../../utilities/worker/workerAuth'),
+    );
     const originalUploadDataToArweave = arweaveClient.uploadDataToArweave.getMockImplementation();
     const originalRegisterSessionOnChain = mockRegisterSessionOnChain.getMockImplementation();
     const originalNormalizeWorkerUrl = workerAuth.normalizeWorkerUrl.getMockImplementation();
-    let resolveSponsoredBundle;
-    const sponsoredBundleReady = new Promise((resolve) => {
+    let resolveSponsoredBundle: ((value: ReturnType<typeof buildMockSponsoredBundle>) => void) | undefined;
+    const sponsoredBundleReady = new Promise<ReturnType<typeof buildMockSponsoredBundle>>((resolve) => {
       resolveSponsoredBundle = resolve;
     });
 
@@ -69,10 +83,10 @@ describe('SessionWizard worker panel rendering', () => {
     workerAuth.normalizeWorkerUrl.mockImplementation((value = '') => String(value || '').trim());
     const respondToPublicWorkerVerification = createPublicWorkerVerificationResponder();
 
-    global.fetch = jest.fn(async (url, options = {}) => {
+    fetchRuntime.fetch = jest.fn(async (url: Parameters<FetchFixture>[0], options: RequestInit = {}) => {
       const normalizedUrl = String(url);
       if (normalizedUrl.endsWith('/deploy')) {
-        const payload = JSON.parse(options.body);
+        const payload = JSON.parse(fixtureString(options.body));
         expect(payload.bundleUrl).toBe(WORKER_BUNDLE_URL);
         expect(payload.bundleText).toBeUndefined();
         return {
@@ -82,7 +96,7 @@ describe('SessionWizard worker panel rendering', () => {
         };
       }
       if (normalizedUrl.endsWith('/sponsored/redeem-deploy')) {
-        const payload = JSON.parse(options.body);
+        const payload = JSON.parse(fixtureString(options.body));
         // Sponsors running code older than 0.6.8 deploy the release a grant names.
         expect(payload.deployPayload.bundleUrl).toBe(WORKER_BUNDLE_URL);
         expect(payload.deployPayload.bundleManifestUrl).toBe(WORKER_RELEASE_MANIFEST_URL);
@@ -165,7 +179,9 @@ describe('SessionWizard worker panel rendering', () => {
       expect(screen.getByTestId(E2E_TESTIDS.WIZARD_BUNDLE_FILE_INPUT)).toBeInTheDocument();
 
       await act(async () => {
-        resolveSponsoredBundle(buildMockSponsoredBundle());
+        presentFixture<(value: ReturnType<typeof buildMockSponsoredBundle>) => void>(resolveSponsoredBundle)(
+          buildMockSponsoredBundle(),
+        );
         await sponsoredBundleReady;
       });
 
@@ -193,13 +209,19 @@ describe('SessionWizard worker panel rendering', () => {
 
       await waitFor(
         () => {
-          expect(global.fetch.mock.calls.some(([url]) => String(url).endsWith('/sponsored/redeem-deploy'))).toBe(true);
+          expect(
+            jest
+              .mocked(fetchRuntime.fetch)
+              .mock.calls.some(([url]) => String(url).endsWith('/sponsored/redeem-deploy')),
+          ).toBe(true);
         },
         { timeout: 8000 },
       );
-      expect(global.fetch.mock.calls.some(([url]) => String(url).includes('/worker/sessionCorsWorker.bundle.js'))).toBe(
-        false,
-      );
+      expect(
+        jest
+          .mocked(fetchRuntime.fetch)
+          .mock.calls.some(([url]) => String(url).includes('/worker/sessionCorsWorker.bundle.js')),
+      ).toBe(false);
       await waitFor(
         () => {
           expect(arweaveClient.uploadDataToArweave).toHaveBeenCalled();
@@ -228,15 +250,28 @@ describe('SessionWizard worker panel rendering', () => {
       } else {
         mockRegisterSessionOnChain.mockReset();
       }
-      workerAuth.normalizeWorkerUrl.mockImplementation(originalNormalizeWorkerUrl);
+      workerAuth.normalizeWorkerUrl.mockImplementation(presentFixture(originalNormalizeWorkerUrl));
     }
   });
 
   it('sends the configured release, not an uploaded file, with a sponsored retry', async () => {
     const originalFetch = global.fetch;
-    const { WORKER_BUNDLE_URL } = require('../../variables/publicDeploymentConfig.js');
-    const { arweaveClient } = require('../../utilities/arweave/arweaveClient.js');
-    const workerAuth = require('../../utilities/worker/workerAuth.js');
+    const { WORKER_BUNDLE_URL } =
+      require('../../variables/publicDeploymentConfig.js') as typeof import('../../variables/publicDeploymentConfig') as typeof import('../../variables/publicDeploymentConfig') as typeof import('../../variables/publicDeploymentConfig');
+    const { arweaveClient } = jest.mocked(
+      jest.mocked(
+        jest.mocked(
+          require('../../utilities/arweave/arweaveClient.js') as typeof import('../../utilities/arweave/arweaveClient'),
+        ) as typeof import('../../utilities/arweave/arweaveClient'),
+      ) as typeof import('../../utilities/arweave/arweaveClient'),
+    );
+    const workerAuth = jest.mocked(
+      jest.mocked(
+        jest.mocked(
+          require('../../utilities/worker/workerAuth.js') as typeof import('../../utilities/worker/workerAuth'),
+        ) as typeof import('../../utilities/worker/workerAuth'),
+      ) as typeof import('../../utilities/worker/workerAuth'),
+    );
     const originalUploadDataToArweave = arweaveClient.uploadDataToArweave.getMockImplementation();
     const originalRegisterSessionOnChain = mockRegisterSessionOnChain.getMockImplementation();
     const originalNormalizeWorkerUrl = workerAuth.normalizeWorkerUrl.getMockImplementation();
@@ -245,8 +280,8 @@ describe('SessionWizard worker panel rendering', () => {
       type: 'text/javascript',
       text: async () => 'export default { async fetch() { return new Response("publish-ok"); } };',
     };
-    let resolveSponsoredBundle;
-    const sponsoredBundleReady = new Promise((resolve) => {
+    let resolveSponsoredBundle: ((value: ReturnType<typeof buildMockSponsoredBundle>) => void) | undefined;
+    const sponsoredBundleReady = new Promise<ReturnType<typeof buildMockSponsoredBundle>>((resolve) => {
       resolveSponsoredBundle = resolve;
     });
 
@@ -257,10 +292,10 @@ describe('SessionWizard worker panel rendering', () => {
     workerAuth.normalizeWorkerUrl.mockImplementation((value = '') => String(value || '').trim());
     const respondToPublicWorkerVerification = createPublicWorkerVerificationResponder();
 
-    global.fetch = jest.fn(async (url, options = {}) => {
+    fetchRuntime.fetch = jest.fn(async (url: Parameters<FetchFixture>[0], options: RequestInit = {}) => {
       const normalizedUrl = String(url);
       if (normalizedUrl.endsWith('/deploy')) {
-        const payload = JSON.parse(options.body);
+        const payload = JSON.parse(fixtureString(options.body));
         expect(payload.bundleUrl).toBe(WORKER_BUNDLE_URL);
         expect(payload.bundleText).toBeUndefined();
         return {
@@ -270,7 +305,7 @@ describe('SessionWizard worker panel rendering', () => {
         };
       }
       if (normalizedUrl.endsWith('/sponsored/redeem-deploy')) {
-        const payload = JSON.parse(options.body);
+        const payload = JSON.parse(fixtureString(options.body));
         expect(payload.deployPayload.bundleUrl).toBe(WORKER_BUNDLE_URL);
         expect(payload.deployPayload.bundleText).toBeUndefined();
         expect(payload.deployPayload.bundleSha256).toBeUndefined();
@@ -354,7 +389,9 @@ describe('SessionWizard worker panel rendering', () => {
       });
 
       await act(async () => {
-        resolveSponsoredBundle(buildMockSponsoredBundle());
+        presentFixture<(value: ReturnType<typeof buildMockSponsoredBundle>) => void>(resolveSponsoredBundle)(
+          buildMockSponsoredBundle(),
+        );
         await sponsoredBundleReady;
       });
 
@@ -378,7 +415,11 @@ describe('SessionWizard worker panel rendering', () => {
 
       await waitFor(
         () => {
-          expect(global.fetch.mock.calls.some(([url]) => String(url).endsWith('/sponsored/redeem-deploy'))).toBe(true);
+          expect(
+            jest
+              .mocked(fetchRuntime.fetch)
+              .mock.calls.some(([url]) => String(url).endsWith('/sponsored/redeem-deploy')),
+          ).toBe(true);
         },
         { timeout: 8000 },
       );
@@ -401,21 +442,34 @@ describe('SessionWizard worker panel rendering', () => {
       } else {
         mockRegisterSessionOnChain.mockReset();
       }
-      workerAuth.normalizeWorkerUrl.mockImplementation(originalNormalizeWorkerUrl);
+      workerAuth.normalizeWorkerUrl.mockImplementation(presentFixture(originalNormalizeWorkerUrl));
     }
   });
 
   it('sends the configured release, not a manual URL override, with a sponsored retry', async () => {
     const originalFetch = global.fetch;
-    const { WORKER_BUNDLE_URL } = require('../../variables/publicDeploymentConfig.js');
-    const { arweaveClient } = require('../../utilities/arweave/arweaveClient.js');
-    const workerAuth = require('../../utilities/worker/workerAuth.js');
+    const { WORKER_BUNDLE_URL } =
+      require('../../variables/publicDeploymentConfig.js') as typeof import('../../variables/publicDeploymentConfig') as typeof import('../../variables/publicDeploymentConfig') as typeof import('../../variables/publicDeploymentConfig');
+    const { arweaveClient } = jest.mocked(
+      jest.mocked(
+        jest.mocked(
+          require('../../utilities/arweave/arweaveClient.js') as typeof import('../../utilities/arweave/arweaveClient'),
+        ) as typeof import('../../utilities/arweave/arweaveClient'),
+      ) as typeof import('../../utilities/arweave/arweaveClient'),
+    );
+    const workerAuth = jest.mocked(
+      jest.mocked(
+        jest.mocked(
+          require('../../utilities/worker/workerAuth.js') as typeof import('../../utilities/worker/workerAuth'),
+        ) as typeof import('../../utilities/worker/workerAuth'),
+      ) as typeof import('../../utilities/worker/workerAuth'),
+    );
     const originalUploadDataToArweave = arweaveClient.uploadDataToArweave.getMockImplementation();
     const originalRegisterSessionOnChain = mockRegisterSessionOnChain.getMockImplementation();
     const originalNormalizeWorkerUrl = workerAuth.normalizeWorkerUrl.getMockImplementation();
     const manualBundleUrl = 'https://assets.example.test/sponsored-sessionCorsWorker.bundle.js';
-    let resolveSponsoredBundle;
-    const sponsoredBundleReady = new Promise((resolve) => {
+    let resolveSponsoredBundle: ((value: ReturnType<typeof buildMockSponsoredBundle>) => void) | undefined;
+    const sponsoredBundleReady = new Promise<ReturnType<typeof buildMockSponsoredBundle>>((resolve) => {
       resolveSponsoredBundle = resolve;
     });
 
@@ -426,10 +480,10 @@ describe('SessionWizard worker panel rendering', () => {
     workerAuth.normalizeWorkerUrl.mockImplementation((value = '') => String(value || '').trim());
     const respondToPublicWorkerVerification = createPublicWorkerVerificationResponder();
 
-    global.fetch = jest.fn(async (url, options = {}) => {
+    fetchRuntime.fetch = jest.fn(async (url: Parameters<FetchFixture>[0], options: RequestInit = {}) => {
       const normalizedUrl = String(url);
       if (normalizedUrl.endsWith('/deploy')) {
-        const payload = JSON.parse(options.body);
+        const payload = JSON.parse(fixtureString(options.body));
         expect(payload.bundleUrl).toBe(WORKER_BUNDLE_URL);
         expect(payload.bundleText).toBeUndefined();
         return {
@@ -439,7 +493,7 @@ describe('SessionWizard worker panel rendering', () => {
         };
       }
       if (normalizedUrl.endsWith('/sponsored/redeem-deploy')) {
-        const payload = JSON.parse(options.body);
+        const payload = JSON.parse(fixtureString(options.body));
         expect(payload.deployPayload.bundleUrl).toBe(WORKER_BUNDLE_URL);
         expect(payload.deployPayload.bundleUrl).not.toBe(manualBundleUrl);
         expect(payload.deployPayload.bundleText).toBeUndefined();
@@ -523,7 +577,9 @@ describe('SessionWizard worker panel rendering', () => {
       });
 
       await act(async () => {
-        resolveSponsoredBundle(buildMockSponsoredBundle());
+        presentFixture<(value: ReturnType<typeof buildMockSponsoredBundle>) => void>(resolveSponsoredBundle)(
+          buildMockSponsoredBundle(),
+        );
         await sponsoredBundleReady;
       });
 
@@ -547,7 +603,11 @@ describe('SessionWizard worker panel rendering', () => {
 
       await waitFor(
         () => {
-          expect(global.fetch.mock.calls.some(([url]) => String(url).endsWith('/sponsored/redeem-deploy'))).toBe(true);
+          expect(
+            jest
+              .mocked(fetchRuntime.fetch)
+              .mock.calls.some(([url]) => String(url).endsWith('/sponsored/redeem-deploy')),
+          ).toBe(true);
         },
         { timeout: 8000 },
       );
@@ -571,7 +631,7 @@ describe('SessionWizard worker panel rendering', () => {
       } else {
         mockRegisterSessionOnChain.mockReset();
       }
-      workerAuth.normalizeWorkerUrl.mockImplementation(originalNormalizeWorkerUrl);
+      workerAuth.normalizeWorkerUrl.mockImplementation(presentFixture(originalNormalizeWorkerUrl));
     }
   });
 });

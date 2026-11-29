@@ -1,3 +1,4 @@
+import { fetchRuntime, presentFixture, fixtureString, type FetchFixture } from '../../utilities/web3/web3.testUtils';
 import {
   E2E_TESTIDS,
   TEST_ADMIN_ADDRESS,
@@ -18,7 +19,8 @@ describe('SessionWizard worker panel rendering', () => {
   beforeEach(resetSessionWizardWorkerPanelTestState);
 
   it('lets a fresh decentralized session attach its required Worker before deployment', async () => {
-    const { WORKER_BUNDLE_URL } = require('../../variables/publicDeploymentConfig.js');
+    const { WORKER_BUNDLE_URL } =
+      require('../../variables/publicDeploymentConfig.js') as typeof import('../../variables/publicDeploymentConfig') as typeof import('../../variables/publicDeploymentConfig');
 
     renderSessionWizard();
 
@@ -100,7 +102,11 @@ describe('SessionWizard worker panel rendering', () => {
   });
 
   it('builds Chipotle worker config for global Lit hooks when Lit v3 worker secrets are present', () => {
-    const workerAuth = require('../../utilities/worker/workerAuth.js');
+    const workerAuth = jest.mocked(
+      jest.mocked(
+        require('../../utilities/worker/workerAuth.js') as typeof import('../../utilities/worker/workerAuth'),
+      ) as typeof import('../../utilities/worker/workerAuth'),
+    );
     const originalNormalizeWorkerUrl = workerAuth.normalizeWorkerUrl.getMockImplementation();
     workerAuth.normalizeWorkerUrl.mockImplementation((value = '') =>
       String(value || '')
@@ -160,18 +166,23 @@ describe('SessionWizard worker panel rendering', () => {
         }),
       ).toBeNull();
     } finally {
-      workerAuth.normalizeWorkerUrl.mockImplementation(originalNormalizeWorkerUrl);
+      workerAuth.normalizeWorkerUrl.mockImplementation(presentFixture(originalNormalizeWorkerUrl));
     }
   });
 
   it('deploys the configured release bundle URL instead of a cached custom bundle URL', async () => {
     const originalFetch = global.fetch;
-    const { WORKER_BUNDLE_URL } = require('../../variables/publicDeploymentConfig.js');
-    const workerAuth = require('../../utilities/worker/workerAuth.js');
+    const { WORKER_BUNDLE_URL } =
+      require('../../variables/publicDeploymentConfig.js') as typeof import('../../variables/publicDeploymentConfig') as typeof import('../../variables/publicDeploymentConfig');
+    const workerAuth = jest.mocked(
+      jest.mocked(
+        require('../../utilities/worker/workerAuth.js') as typeof import('../../utilities/worker/workerAuth'),
+      ) as typeof import('../../utilities/worker/workerAuth'),
+    );
     const originalNormalizeWorkerUrl = workerAuth.normalizeWorkerUrl.getMockImplementation();
     workerAuth.normalizeWorkerUrl.mockImplementation((value = '') => String(value || '').trim());
     const respondToPublicWorkerVerification = createPublicWorkerVerificationResponder();
-    global.fetch = jest.fn(async (url, options = {}) => {
+    fetchRuntime.fetch = jest.fn(async (url: Parameters<FetchFixture>[0], options: RequestInit = {}) => {
       const normalizedUrl = String(url);
       if (normalizedUrl.endsWith('/deploy')) {
         return {
@@ -225,13 +236,13 @@ describe('SessionWizard worker panel rendering', () => {
         },
         { timeout: 8000 },
       );
-      const deployCall = global.fetch.mock.calls.find(([url]) => String(url).endsWith('/deploy'));
-      const deployPayload = JSON.parse(deployCall[1].body);
+      const deployCall = jest.mocked(fetchRuntime.fetch).mock.calls.find(([url]) => String(url).endsWith('/deploy'));
+      const deployPayload = JSON.parse(fixtureString(presentFixture(presentFixture(deployCall)[1]).body));
       expect(deployPayload.bundleUrl).toBe(WORKER_BUNDLE_URL);
       expect(deployPayload.bundleUrl).not.toBe(customBundleUrl);
     } finally {
       global.fetch = originalFetch;
-      workerAuth.normalizeWorkerUrl.mockImplementation(originalNormalizeWorkerUrl);
+      workerAuth.normalizeWorkerUrl.mockImplementation(presentFixture(originalNormalizeWorkerUrl));
     }
   });
 
