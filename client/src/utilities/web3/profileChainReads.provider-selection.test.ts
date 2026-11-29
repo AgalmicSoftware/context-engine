@@ -28,8 +28,9 @@ const makeCreatedLog = (address: string, blockNumber = 0): ethers.providers.Log 
   return {
     address: GROUP_CFG.contracts.sbtFactory.address,
     blockNumber,
-    blockHash: ethers.constants.HashZero,
-    transactionHash: ethers.constants.HashZero,
+    // Empty hashes keep the block-number fallback of the log key under test.
+    blockHash: '',
+    transactionHash: '',
     transactionIndex: 0,
     logIndex: 0,
     removed: false,
