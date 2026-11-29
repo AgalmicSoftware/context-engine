@@ -49,11 +49,13 @@ describe('imageFetchClient worker auth options', () => {
   });
 
   it('uses the strict demo-fallback policy for worker-backed image fetches', async () => {
-    (getCorsProxyUrlOrThrow as jest.Mock).mockResolvedValue('https://worker.example.test/base/');
-    (fetchWorkerWithAuth as jest.Mock).mockResolvedValue({
-      ok: true,
-      blob: async () => new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' }),
-    });
+    jest.mocked(getCorsProxyUrlOrThrow).mockResolvedValue('https://worker.example.test/base/');
+    jest
+      .mocked<(...args: Parameters<typeof fetchWorkerWithAuth>) => Promise<Partial<Response>>>(fetchWorkerWithAuth)
+      .mockResolvedValue({
+        ok: true,
+        blob: async () => new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' }),
+      });
 
     const result = await fetchImageFromURL('https://image.example.test/some-image');
 

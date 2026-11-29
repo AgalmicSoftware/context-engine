@@ -148,7 +148,7 @@ describe('useRollingTranscriptionRecorder', () => {
     instances.length = 0;
     MockMediaRecorder.failNextStart = false;
     MockMediaRecorder.silent = false;
-    (transcribeAudio as jest.Mock).mockImplementation(async (_blob: Blob) => `transcript ${instances.length}`);
+    jest.mocked(transcribeAudio).mockImplementation(async (_blob: Blob) => `transcript ${instances.length}`);
 
     originalMediaRecorder = (globalThis as any).MediaRecorder;
     originalMediaDevices = navigator.mediaDevices;

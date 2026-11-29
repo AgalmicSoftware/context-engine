@@ -14,13 +14,13 @@ describe('historicalFigureAvatars', () => {
   };
   const createMockCanvas = (dataUrl: string) => {
     const getContext = jest.fn(
-      () =>
+      (_contextId?: string) =>
         ({
           fillStyle: '',
           fillRect: jest.fn(),
         }) as unknown as CanvasRenderingContext2D,
     );
-    const toDataURL = jest.fn(() => dataUrl);
+    const toDataURL = jest.fn((_type?: string) => dataUrl);
     const canvas = {
       width: 0,
       height: 0,

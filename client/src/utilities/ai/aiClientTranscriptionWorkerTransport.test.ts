@@ -83,12 +83,13 @@ describe('aiClientTranscriptionWorkerTransport', () => {
   });
 
   it('reports a JSON parse failure to its callback and uses worker error messages', async () => {
-    mockedFetchWorkerWithAuth.mockResolvedValueOnce({
+    const invalidJsonResponse: Partial<Response> = {
       ok: true,
       json: async () => {
         throw new Error('not json');
       },
-    } as Response);
+    };
+    mockedFetchWorkerWithAuth.mockResolvedValueOnce(invalidJsonResponse as Response);
     const onJsonParseError = jest.fn();
 
     await expect(

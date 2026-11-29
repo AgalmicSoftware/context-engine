@@ -613,7 +613,7 @@ describe('sessionResultsExport utilities', () => {
     const appendChildSpy = jest.spyOn(document.body, 'appendChild');
     const removeChildSpy = jest.spyOn(document.body, 'removeChild');
     const urlApi = {
-      createObjectURL: jest.fn(() => 'blob:session-report'),
+      createObjectURL: jest.fn<(arg0?: unknown) => string>(() => 'blob:session-report'),
       revokeObjectURL: jest.fn(),
     };
 
@@ -628,8 +628,10 @@ describe('sessionResultsExport utilities', () => {
     expect(anchor.getAttribute('href')).toBe('blob:session-report');
     expect(anchor.getAttribute('download')).toBe('report.html');
     expect(clickSpy).toHaveBeenCalledTimes(1);
-    expect(appendChildSpy).toHaveBeenCalledWith(anchor);
-    expect(removeChildSpy).toHaveBeenCalledWith(anchor);
+    const appendCalls: ReadonlyArray<readonly unknown[]> = appendChildSpy.mock.calls;
+    const removeCalls: ReadonlyArray<readonly unknown[]> = removeChildSpy.mock.calls;
+    expect(appendCalls).toContainEqual([anchor]);
+    expect(removeCalls).toContainEqual([anchor]);
     expect(urlApi.revokeObjectURL).toHaveBeenCalledWith('blob:session-report');
 
     removeChildSpy.mockRestore();

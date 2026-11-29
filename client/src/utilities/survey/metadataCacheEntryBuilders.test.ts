@@ -3,7 +3,9 @@ import { normalizeSessionSlug } from '../session/sessionNaming.js';
 import { prepareQuestionMetadataCacheEntry, prepareSurveyMetadataCacheEntry } from './metadataCacheEntryBuilders.js';
 
 jest.mock('../web3/sessionConfigResolvers.js', () => {
-  const actual = jest.requireActual('../web3/sessionConfigResolvers.js');
+  const actual = jest.requireActual<typeof import('../web3/sessionConfigResolvers.js')>(
+    '../web3/sessionConfigResolvers.js',
+  );
   return {
     __esModule: true,
     ...actual,

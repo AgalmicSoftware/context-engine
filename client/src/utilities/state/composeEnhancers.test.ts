@@ -14,13 +14,11 @@ const makeDispatchLogEnhancer =
   (next) =>
   (reducer, preloadedState) => {
     const store = next(reducer, preloadedState);
-    return {
-      ...store,
-      dispatch(action: AnyAction) {
-        calls.push(label);
-        return store.dispatch(action);
-      },
+    const dispatch: typeof store.dispatch = (action) => {
+      calls.push(label);
+      return store.dispatch(action);
     };
+    return { ...store, dispatch };
   };
 
 describe('composeWithOptionalDevTools', () => {
