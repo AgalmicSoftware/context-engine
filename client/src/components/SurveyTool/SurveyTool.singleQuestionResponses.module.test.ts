@@ -1,3 +1,22 @@
+import { cacheFixtureObject } from './surveyTool.testUtils';
+type QuestionsCacheFixture = ReturnType<
+  NonNullable<NonNullable<Parameters<typeof resolveSingleQuestionCacheBootstrap>[0]>['ensureQuestionsNet']>
+>;
+const isQuestionsCache = (value: Record<string, unknown>): value is QuestionsCacheFixture =>
+  Object.values(value).every((node) => {
+    if (!node || typeof node !== 'object' || Array.isArray(node)) return false;
+    const questions = readCacheFixture(node, ['questions']);
+    if (!questions || typeof questions !== 'object' || Array.isArray(questions)) return false;
+    return Object.values(questions).every(
+      (question) =>
+        !!question &&
+        typeof question === 'object' &&
+        !Array.isArray(question) &&
+        (readCacheFixture(question, ['id']) === undefined || typeof readCacheFixture(question, ['id']) === 'string'),
+    );
+  });
+import { readCacheFixture } from './surveyTool.testUtils';
+import type { SurveyStateRef, SurveyStateUpdate } from './surveyTool.testUtils';
 import {
   buildSingleQuestionSeededHydrationState,
   buildSingleQuestionSourceRestoreContextPlan,
@@ -10,22 +29,24 @@ import {
   executeViewedSingleQuestionResponseBootstrap,
 } from './surveyToolSingleQuestionController';
 
-const clone = (value) => JSON.parse(JSON.stringify(value));
+const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 
-const applyStateUpdate = (stateRef, update) => {
+const applyStateUpdate = (stateRef: SurveyStateRef, update: SurveyStateUpdate) => {
   const patch = typeof update === 'function' ? update(stateRef.current) : update;
   stateRef.current = { ...stateRef.current, ...(patch || {}) };
   return patch;
 };
 
-const ensureQuestionsNet = (cache, netId) => {
-  const nextCache = {
+const ensureQuestionsNet = (cache: unknown, netId: string) => {
+  const nextCache: Record<string, unknown> = {
     ...(cache && typeof cache === 'object' ? cache : {}),
   };
   nextCache[netId] = nextCache[netId] || {};
-  nextCache[netId].questions = nextCache[netId].questions || {};
-  nextCache[netId].questionResponses = nextCache[netId].questionResponses || {};
-  nextCache[netId].questionResponsesMeta = nextCache[netId].questionResponsesMeta || {};
+  const node = cacheFixtureObject(nextCache[netId]);
+  node.questions = node.questions || {};
+  node.questionResponses = node.questionResponses || {};
+  node.questionResponsesMeta = node.questionResponsesMeta || {};
+  if (!isQuestionsCache(nextCache)) throw new TypeError('Expected a questions cache fixture');
   return nextCache;
 };
 
@@ -73,7 +94,7 @@ describe('SurveyTool single-question response bootstrap', () => {
       additional: { value: '', encrypted: false },
       timestamp: 1700000000,
     };
-    const stateRef = {
+    const stateRef: SurveyStateRef = {
       current: {
         parsedViewAddressAnswers: null,
         noResponse: false,
@@ -155,6 +176,7 @@ describe('SurveyTool single-question response bootstrap', () => {
     const flowPlan = resolveSingleQuestionCacheBootstrapFlowPlan({
       cacheBootstrapResult: bootstrapResult,
     });
+    if (!('questionData' in bootstrapResult)) throw new Error('Expected the bootstrap question fixture');
     const seededState = buildSingleQuestionSeededHydrationState({
       questionData: bootstrapResult.questionData,
       isLoadingResponse: flowPlan.seededHydration?.isLoadingResponse,
@@ -172,7 +194,7 @@ describe('SurveyTool single-question response bootstrap', () => {
 
     expect(seededState.questionPool[0]).toEqual(expect.objectContaining({ id: 'q1' }));
     expect(retryPlan.action).toBe('retry');
-    expect(retryPlan.retryOutcome).toEqual(
+    expect(readCacheFixture(retryPlan, ['retryOutcome'])).toEqual(
       expect.objectContaining({
         shouldClearRetry: true,
         exhaustedStatePatch: expect.objectContaining({
@@ -220,7 +242,15 @@ describe('SurveyTool single-question response bootstrap', () => {
 
     expect(updateCacheAtomic).toHaveBeenCalledWith('questionsCache', 'edge', expect.any(Function));
     expect(bootstrapResult.status).toBe('seeded-from-recent');
-    expect(bootstrapResult.cacheState?.questionsCache?.['84532']?.questions?.q1).toEqual(
+    expect(
+      readCacheFixture(bootstrapResult, [
+        'cacheState',
+        ['questionsCache', true],
+        ['84532', true],
+        ['questions', true],
+        ['q1', true],
+      ]),
+    ).toEqual(
       expect.objectContaining({
         id: 'q1',
         prompt: 'Prompt from recent payload',
@@ -273,6 +303,7 @@ describe('SurveyTool single-question response bootstrap', () => {
     const flowPlan = resolveSingleQuestionCacheBootstrapFlowPlan({
       cacheBootstrapResult: bootstrapResult,
     });
+    if (!('questionData' in bootstrapResult)) throw new Error('Expected the bootstrap question fixture');
     const seededState = buildSingleQuestionSeededHydrationState({
       questionData: bootstrapResult.questionData,
       isLoadingResponse: flowPlan.seededHydration?.isLoadingResponse,
@@ -288,7 +319,7 @@ describe('SurveyTool single-question response bootstrap', () => {
     });
 
     expect(bootstrapResult.status).toBe('seeded-from-recent');
-    expect(bootstrapResult.cacheState).toBeNull();
+    expect(readCacheFixture(bootstrapResult, ['cacheState'])).toBeNull();
     expect(seededState.questionPool[0]).toEqual(expect.objectContaining({ id: 'q1' }));
     expect(fallbackPlan).toEqual(
       expect.objectContaining({
@@ -334,7 +365,7 @@ describe('SurveyTool single-question response bootstrap', () => {
     const flowPlan = resolveSingleQuestionCacheBootstrapFlowPlan({
       cacheBootstrapResult: bootstrapResult,
     });
-    const stateRef = {
+    const stateRef: SurveyStateRef = {
       current: {
         submissionComplete: false,
         startFresh: false,

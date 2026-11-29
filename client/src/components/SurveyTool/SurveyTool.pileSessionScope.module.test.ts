@@ -13,7 +13,7 @@ const defaultCacheNode = {
   pendingQuestionMetadata: {},
 };
 
-const makeLegacySessionConfig = (slug, blockedQuestionIds = []) => ({
+const makeLegacySessionConfig = (slug: unknown, blockedQuestionIds: string[] = []) => ({
   slug,
   networkChainId: 84532,
   BLOCKED_QUESTION_IDS: blockedQuestionIds,
@@ -23,11 +23,11 @@ const makeLegacySessionConfig = (slug, blockedQuestionIds = []) => ({
   },
 });
 
-const setupListScope = (blockedAlpha = []) => {
+const setupListScope = (blockedAlpha: string[] = []) => {
   jest.spyOn(sessionScanScope, 'readSessionScanScope').mockReturnValue('list');
   jest.spyOn(sessionScanScope, 'readSessionScanSlugs').mockReturnValue(['edge', 'alpha', 'beta']);
 
-  const strictLookup = (slug) => {
+  const strictLookup = (slug: unknown) => {
     if (slug === 'alpha') return makeLegacySessionConfig(slug, blockedAlpha);
     return makeLegacySessionConfig(slug);
   };
@@ -36,14 +36,14 @@ const setupListScope = (blockedAlpha = []) => {
   jest.spyOn(contractScriptsModule, 'getSessionConfigBySlugOrDefault').mockImplementation(strictLookup);
 };
 
-const mockQuestionCaches = (questionCachesBySlug = {}) => {
+const mockQuestionCaches = (questionCachesBySlug: Record<string, unknown> = {}) => {
   const readSpy = jest.spyOn(cacheScripts, 'readCache').mockImplementation(async (namespace, slug) => {
     if (namespace !== 'questionsCache') return {};
-    return questionCachesBySlug[slug] || {};
+    return questionCachesBySlug[String(slug)] || {};
   });
   const peekSpy = jest.spyOn(cacheScripts, 'peekCacheSync').mockImplementation((namespace, slug) => {
     if (namespace !== 'questionsCache') return {};
-    return questionCachesBySlug[slug] || {};
+    return questionCachesBySlug[String(slug)] || {};
   });
   return { readSpy, peekSpy };
 };

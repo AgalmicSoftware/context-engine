@@ -1,3 +1,10 @@
+type PileState = ReturnType<
+  NonNullable<NonNullable<Parameters<typeof executeEnsureVisiblePileResponseState>[0]>['getState']>
+>;
+type PileStateUpdate = Parameters<
+  NonNullable<NonNullable<Parameters<typeof executeEnsureVisiblePileResponseState>[0]>['setState']>
+>[0];
+import type { SurveyStateRef } from './surveyTool.testUtils';
 import {
   executeEnsureVisiblePileResponseState,
   executePileInitializeResponseState,
@@ -5,25 +12,26 @@ import {
 } from './surveyPileResponseController';
 import { buildPileComponentUpdatePlan, buildPileQuestionProgressSignals } from './surveyPileLifecycle';
 
-const cloneValue = (value) => JSON.parse(JSON.stringify(value));
+const cloneValue = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 
-const buildEmptyResponseFieldState = (questionId = null, fieldKey = 'answer') => ({
+const buildEmptyResponseFieldState = (questionId: unknown = null, fieldKey: string = 'answer') => ({
   value: '',
   encrypted: false,
   questionId,
   fieldKey,
 });
 
-const buildSynchronousSetState = (stateRef) => (update, callback) => {
-  const patch = typeof update === 'function' ? update(stateRef.current) : update;
-  if (patch && typeof patch === 'object') {
-    stateRef.current = { ...stateRef.current, ...patch };
-  }
-  if (typeof callback === 'function') callback();
-  return patch;
-};
+const buildSynchronousSetState =
+  (stateRef: SurveyStateRef<PileState>) => (update: PileStateUpdate, callback?: () => void) => {
+    const patch = typeof update === 'function' ? update(stateRef.current) : update;
+    if (patch && typeof patch === 'object') {
+      stateRef.current = { ...stateRef.current, ...patch };
+    }
+    if (typeof callback === 'function') callback();
+    return patch;
+  };
 
-const createPileQuestions = (count) =>
+const createPileQuestions = (count: number) =>
   Array.from({ length: count }, (_, idx) => ({
     id: `q${idx + 1}`,
     type: 'freeform',
@@ -38,7 +46,7 @@ describe('SurveyTool pile visible window hydration', () => {
   });
 
   it('backfills newly visible pile response slots without clearing the current auto-decrypt ledger', () => {
-    const stateRef = {
+    const stateRef: SurveyStateRef<PileState> = {
       current: {
         pileQuestions: createPileQuestions(3),
         activePileIndex: 0,

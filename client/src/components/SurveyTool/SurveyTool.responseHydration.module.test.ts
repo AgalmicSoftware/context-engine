@@ -1,25 +1,30 @@
+import { fixtureBoolean } from './surveyTool.testUtils';
+import { cacheFixtureObject } from './surveyTool.testUtils';
+import { readCacheFixture } from './surveyTool.testUtils';
+import type { SurveyResponseFixture, SurveyStateRef, SurveyStateUpdate } from './surveyTool.testUtils';
 import { executeSurveyResponsePrefill } from './surveyToolHydrationController';
 import { buildResponseHydrationInvalidatedState, buildResponseLoadingResetState } from './surveyQuestionsTypes';
 import { buildSurveyStartFreshStatePatch } from './surveyToolResponseResetController';
 import { prepareLocalCacheRehydrateRun, shouldSkipDraftHydrationRun } from './surveyToolHydrationFlow';
 
-const cloneValue = (value) => JSON.parse(JSON.stringify(value));
+const cloneValue = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 
-const buildEmptySlice = () => ({
+const buildEmptySlice = (): SurveyResponseFixture => ({
   answers: {},
   importance: {},
   conviction: {},
   additionalComments: {},
 });
 
-const buildSynchronousSetState = (stateRef) => (update, callback) => {
-  const patch = typeof update === 'function' ? update(stateRef.current) : update;
-  if (patch && typeof patch === 'object') {
-    stateRef.current = { ...stateRef.current, ...patch };
-  }
-  if (typeof callback === 'function') callback();
-  return patch;
-};
+const buildSynchronousSetState =
+  (stateRef: SurveyStateRef<Record<string, unknown>>) => (update: SurveyStateUpdate, callback?: () => void) => {
+    const patch = typeof update === 'function' ? update(stateRef.current) : update;
+    if (patch && typeof patch === 'object') {
+      stateRef.current = { ...stateRef.current, ...patch };
+    }
+    if (typeof callback === 'function') callback();
+    return patch;
+  };
 
 describe('SurveyTool response hydration', () => {
   afterEach(() => {
@@ -33,7 +38,7 @@ describe('SurveyTool response hydration', () => {
       ...buildEmptySlice(),
       answers: { q1: { value: '' } },
     };
-    const stateRef = {
+    const stateRef: SurveyStateRef<Record<string, unknown>> = {
       current: {
         surveysResponseState: [
           {
@@ -67,10 +72,10 @@ describe('SurveyTool response hydration', () => {
     expect(stateRef.current.suppressPrefill).toBe(true);
     expect(stateRef.current.isLoadingResponse).toBe(false);
     expect(stateRef.current.userAnswers).toBeNull();
-    expect(stateRef.current.surveysResponseState[0].answers.q1.value).toBe('');
+    expect(readCacheFixture(stateRef, ['current', 'surveysResponseState', 0, 'answers', 'q1', 'value'])).toBe('');
     expect(
       shouldSkipDraftHydrationRun({
-        suppressPrefill: stateRef.current.suppressPrefill,
+        suppressPrefill: fixtureBoolean(stateRef.current.suppressPrefill),
         draft: { answers: { q1: { value: 'late draft' } } },
       }),
     ).toBe(true);
@@ -103,7 +108,7 @@ describe('SurveyTool response hydration', () => {
         },
       ],
     };
-    const stateRef = {
+    const stateRef: SurveyStateRef<Record<string, unknown>> = {
       current: {
         surveysResponseState: [buildEmptySlice()],
         editBaseline: buildEmptySlice(),
@@ -126,8 +131,12 @@ describe('SurveyTool response hydration', () => {
         additionalComments: { q1: { value: 'baseline note' } },
       }),
       applyResponseHydrationListToSlice: ({ targetSlice, responses }) => {
-        targetSlice.answers.q1 = { value: responses[0].answer.value };
-        targetSlice.additionalComments.q1 = { value: responses[0].additional.value };
+        cacheFixtureObject(readCacheFixture(targetSlice, ['answers']))['q1'] = {
+          value: readCacheFixture(responses, [0, 'answer', 'value']),
+        };
+        cacheFixtureObject(readCacheFixture(targetSlice, ['additionalComments']))['q1'] = {
+          value: readCacheFixture(responses, [0, 'additional', 'value']),
+        };
         return true;
       },
       setState: buildSynchronousSetState(stateRef),
@@ -140,17 +149,16 @@ describe('SurveyTool response hydration', () => {
       reason: 'applied',
     });
     expect(stateRef.current.userAnswers).toBe(userAnswers);
-    expect(stateRef.current.surveysResponseState[0].answers.q1.value).toBe('chain answer');
-    expect(stateRef.current.editBaseline.answers.q1.value).toBe('baseline answer');
+    expect(readCacheFixture(stateRef, ['current', 'surveysResponseState', 0, 'answers', 'q1', 'value'])).toBe(
+      'chain answer',
+    );
+    expect(readCacheFixture(stateRef.current.editBaseline, ['answers', 'q1', 'value'])).toBe('baseline answer');
     expect(updateJsonPreview).toHaveBeenCalledTimes(1);
     expect(recalculateEditStats).toHaveBeenCalledTimes(1);
   });
 
   it('clears the response loading flag when canceling active hydration runs', () => {
-    expect({
-      isLoadingResponse: true,
-      ...buildResponseHydrationInvalidatedState(),
-    }).toEqual({
+    expect(Object.assign({ isLoadingResponse: true }, buildResponseHydrationInvalidatedState())).toEqual({
       isLoadingResponse: false,
     });
   });

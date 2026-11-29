@@ -1,3 +1,7 @@
+import { readCacheFixture } from './surveyTool.testUtils';
+import { fixtureString } from '../../utilities/web3/web3.testUtils';
+import { presentFixture } from './surveyTool.testUtils';
+import type { SurveyResponseFixture } from './surveyTool.testUtils';
 import {
   resolveSurveyQuestionsSubmittedResponseUrl,
   runSurveyQuestionsSubmitSuccessController,
@@ -12,9 +16,9 @@ import { getConvictionFromSlice, getImportanceFromSlice } from './surveyToolResp
 const HASH_ZERO = `0x${'0'.repeat(64)}`;
 const TX_HASH = `0x${'9'.repeat(64)}`;
 
-const deepClone = (value) => JSON.parse(JSON.stringify(value));
+const deepClone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 
-const buildQuestionResponse = (overrides = {}) => ({
+const buildQuestionResponse = (overrides: Record<string, unknown> = {}) => ({
   questionID: 'q1',
   responder: '0xabc',
   type: 'freeform',
@@ -24,7 +28,10 @@ const buildQuestionResponse = (overrides = {}) => ({
   ...overrides,
 });
 
-const buildSurveyResponse = (response = buildQuestionResponse(), overrides = {}) => ({
+const buildSurveyResponse = (
+  response: ReturnType<typeof buildQuestionResponse> = buildQuestionResponse(),
+  overrides: Record<string, unknown> = {},
+) => ({
   surveyID: '0xsurvey',
   responder: '0xabc',
   surveyTitle: 'Survey 1',
@@ -32,7 +39,7 @@ const buildSurveyResponse = (response = buildQuestionResponse(), overrides = {})
   ...overrides,
 });
 
-const createSubmitContext = (overrides = {}) => ({
+const createSubmitContext = (overrides: Record<string, unknown> = {}) => ({
   account: '0xabc',
   effectiveDraftSlug: 'edge',
   isStandalone: false,
@@ -45,7 +52,7 @@ const createSubmitContext = (overrides = {}) => ({
   ...overrides,
 });
 
-const createSubmitContextKey = (context = {}) =>
+const createSubmitContextKey = (context: Record<string, unknown> = {}) =>
   [
     String(context.account || '')
       .trim()
@@ -65,7 +72,7 @@ const createSubmitContextKey = (context = {}) =>
       .toLowerCase(),
   ].join('|');
 
-const buildSubmitState = (overrides = {}) => ({
+const buildSubmitState = (overrides: Partial<SurveyResponseFixture> = {}): SurveyResponseFixture => ({
   answers: { q1: { value: 'yes', encrypted: false } },
   additionalComments: { q1: { value: '', encrypted: false } },
   conviction: {},
@@ -73,7 +80,7 @@ const buildSubmitState = (overrides = {}) => ({
   ...overrides,
 });
 
-const buildSurveyPayload = (slice = buildSubmitState()) =>
+const buildSurveyPayload = (slice: SurveyResponseFixture = buildSubmitState()) =>
   buildResponsePayload({
     account: '0xabc',
     isStandalone: false,
@@ -94,7 +101,7 @@ const buildSurveyPayload = (slice = buildSubmitState()) =>
     resolveSessionContext: () => ({ sessionName: 'Edge Session' }),
     getConvictionFromSlice,
     getImportanceFromSlice,
-    sanitizeQuestionPromptForResponsePayload: (question) => question.prompt || '',
+    sanitizeQuestionPromptForResponsePayload: (question) => fixtureString(question.prompt || ''),
   });
 
 const runPostSubmitFollowup = async ({
@@ -115,11 +122,30 @@ const runPostSubmitFollowup = async ({
   writeSubmittedResponsesToLocalCaches = jest.fn().mockResolvedValue(cacheWriteResult),
   refreshQuestionResponses = jest.fn().mockResolvedValue(undefined),
   refreshSurveyResponsesByID = jest.fn().mockResolvedValue(undefined),
+}: {
+  cacheWriteResult?: { questionCacheWritten: boolean; surveyCacheWritten: boolean };
+  changedQids?: Set<string>;
+  receipt?: Awaited<ReturnType<typeof normalizeSubmitReceipt>>;
+  submitContext?: ReturnType<typeof createSubmitContext>;
+  submittedCacheSlug?: string;
+  contextCurrentChecks?: boolean[];
+  writeSubmittedResponsesToLocalCaches?: jest.MockedFunction<
+    (
+      payload: Record<string, unknown>,
+      context: ReturnType<typeof createSubmitContext>,
+    ) => Promise<{ questionCacheWritten: boolean; surveyCacheWritten: boolean }>
+  >;
+  refreshQuestionResponses?: jest.MockedFunction<
+    (ids: string[], options: { slug: string; responder: string }) => Promise<void>
+  >;
+  refreshSurveyResponsesByID?: jest.MockedFunction<(id: string) => Promise<void>>;
 } = {}) => {
   const currentChecks = [...contextCurrentChecks];
-  const isSubmitContextCurrent = jest.fn(() => (currentChecks.length > 0 ? currentChecks.shift() : true));
-  const events = [];
-  let afterStateAppliedPromise = null;
+  const isSubmitContextCurrent = jest.fn<boolean, [typeof submitContext]>(() =>
+    currentChecks.length > 0 ? presentFixture(currentChecks.shift()) : true,
+  );
+  const events: unknown[] = [];
+  const followupRef: { value: unknown } = { value: null };
 
   const result = runSurveyQuestionsSubmitSuccessController({
     editBaseline: buildSubmitState(),
@@ -142,7 +168,7 @@ const runPostSubmitFollowup = async ({
       finishSubmitAttempt: (submitAttemptId) => events.push(`finish-submit-attempt:${submitAttemptId}`),
       setSubmitSuccessState: (statePatch, afterStateApplied) => {
         events.push(`set-success:${statePatch.responseUrl}`);
-        afterStateAppliedPromise = afterStateApplied?.();
+        followupRef.value = afterStateApplied?.();
       },
     },
     afterStateApplied: async () => {
@@ -162,7 +188,8 @@ const runPostSubmitFollowup = async ({
       }));
       if (!isSubmitContextCurrent(submitContext)) return;
 
-      const shouldRefreshQuestionResponses = !writeResult?.questionCacheWritten || !!submitContext.workerTargetKey;
+      const shouldRefreshQuestionResponses =
+        !writeResult?.questionCacheWritten || !!readCacheFixture(submitContext, ['workerTargetKey']);
       if (shouldRefreshQuestionResponses) {
         const ids = Array.from(changedQids)
           .map((id) => normalizeQuestionIdKey(id))
@@ -182,8 +209,8 @@ const runPostSubmitFollowup = async ({
     },
   });
 
-  if (afterStateAppliedPromise && typeof afterStateAppliedPromise.then === 'function') {
-    await afterStateAppliedPromise;
+  if (followupRef.value && typeof readCacheFixture(followupRef.value, ['then']) === 'function') {
+    await followupRef.value;
   }
 
   return {
@@ -362,7 +389,7 @@ describe('SurveyTool post-submit refresh', () => {
         encryptedPortion: 'answer-env',
       }),
     );
-    expect(receipt.__ceSurveyResponse.responses[0].additional).toEqual(
+    expect(presentFixture(presentFixture(receipt.__ceSurveyResponse).responses)[0].additional).toEqual(
       expect.objectContaining({
         encryptedPortion: 'additional-env',
       }),

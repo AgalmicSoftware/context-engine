@@ -1,3 +1,6 @@
+import { presentFixture } from './surveyTool.testUtils';
+import { readCacheFixture } from './surveyTool.testUtils';
+import type { SurveyStateRef, SurveyStateUpdate } from './surveyTool.testUtils';
 import {
   buildSingleQuestionPreservedPoolState,
   buildSingleQuestionSourceRestoreContextPlan,
@@ -26,8 +29,12 @@ const RESPONDER = '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 const ACCOUNT = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 
 const createDeferred = () => {
-  let resolve;
-  let reject;
+  let resolve: (value?: unknown) => void = () => {
+    throw new Error('Expected a pending fixture');
+  };
+  let reject: (reason?: unknown) => void = () => {
+    throw new Error('Expected a pending fixture');
+  };
   const promise = new Promise((res, rej) => {
     resolve = res;
     reject = rej;
@@ -35,61 +42,79 @@ const createDeferred = () => {
   return { promise, resolve, reject };
 };
 
-const applyStateUpdate = (stateRef, update) => {
+const applyStateUpdate = (stateRef: SurveyStateRef, update: SurveyStateUpdate) => {
   const patch = typeof update === 'function' ? update(stateRef.current) : update;
   stateRef.current = { ...stateRef.current, ...(patch || {}) };
   return patch;
 };
 
-const mergeSurveyResponseState = (previous, questionPool, surveyIndex) => ({
+const mergeSurveyResponseState = (previous: unknown, questionPool: unknown, surveyIndex: unknown) => ({
   previous,
   questionPool,
   surveyIndex,
 });
 
 const shouldHydrateGateLabelsAfterUpdate = ({ prevProps = {}, nextProps = {}, prevState = {}, nextState = {} } = {}) =>
-  prevProps.sbtCacheRevision !== nextProps.sbtCacheRevision ||
-  prevProps.network?.id !== nextProps.network?.id ||
-  prevProps.networkChainId !== nextProps.networkChainId ||
-  prevState.questionPool !== nextState.questionPool ||
-  prevState.pileQuestions !== nextState.pileQuestions ||
-  prevProps.questionPool !== nextProps.questionPool ||
-  prevProps.questionsCacheNonce !== nextProps.questionsCacheNonce ||
-  prevProps.questionResponsesNonce !== nextProps.questionResponsesNonce;
+  readCacheFixture(prevProps, ['sbtCacheRevision']) !== readCacheFixture(nextProps, ['sbtCacheRevision']) ||
+  readCacheFixture(prevProps, ['network', ['id', true]]) !== readCacheFixture(nextProps, ['network', ['id', true]]) ||
+  readCacheFixture(prevProps, ['networkChainId']) !== readCacheFixture(nextProps, ['networkChainId']) ||
+  readCacheFixture(prevState, ['questionPool']) !== readCacheFixture(nextState, ['questionPool']) ||
+  readCacheFixture(prevState, ['pileQuestions']) !== readCacheFixture(nextState, ['pileQuestions']) ||
+  readCacheFixture(prevProps, ['questionPool']) !== readCacheFixture(nextProps, ['questionPool']) ||
+  readCacheFixture(prevProps, ['questionsCacheNonce']) !== readCacheFixture(nextProps, ['questionsCacheNonce']) ||
+  readCacheFixture(prevProps, ['questionResponsesNonce']) !== readCacheFixture(nextProps, ['questionResponsesNonce']);
 
 const shouldRetryViewedBootstrapOnReadiness = ({ prevProps = {}, nextProps = {}, nextState = {} } = {}) => {
-  const prevNetId = String(prevProps.network?.id ?? prevProps.networkChainId ?? '');
-  const currNetId = String(nextProps.network?.id ?? nextProps.networkChainId ?? '');
+  const prevNetId = String(
+    readCacheFixture(prevProps, ['network', ['id', true]]) ?? readCacheFixture(prevProps, ['networkChainId']) ?? '',
+  );
+  const currNetId = String(
+    readCacheFixture(nextProps, ['network', ['id', true]]) ?? readCacheFixture(nextProps, ['networkChainId']) ?? '',
+  );
   const authOrProviderBecameReady =
-    (!prevProps.loginComplete && !!nextProps.loginComplete) ||
-    (!prevProps.account && !!nextProps.account) ||
-    (!prevProps.provider && !!nextProps.provider);
+    (!readCacheFixture(prevProps, ['loginComplete']) && !!readCacheFixture(nextProps, ['loginComplete'])) ||
+    (!readCacheFixture(prevProps, ['account']) && !!readCacheFixture(nextProps, ['account'])) ||
+    (!readCacheFixture(prevProps, ['provider']) && !!readCacheFixture(nextProps, ['provider']));
   const networkBecameReady = prevNetId !== currNetId && !!currNetId;
   const waitingForViewedResponseBootstrap =
-    !!nextProps.responderAddress && !nextState.parsedViewAddressAnswers && nextState.noResponse !== true;
+    !!readCacheFixture(nextProps, ['responderAddress']) &&
+    !readCacheFixture(nextState, ['parsedViewAddressAnswers']) &&
+    readCacheFixture(nextState, ['noResponse']) !== true;
   const singleQuestionBootstrapPending =
     waitingForViewedResponseBootstrap ||
-    (!nextState.displayAnswerMode &&
-      !nextState.parsedViewAddressAnswers &&
-      (!Array.isArray(nextState.questionPool) || nextState.questionPool.length === 0));
+    (!readCacheFixture(nextState, ['displayAnswerMode']) &&
+      !readCacheFixture(nextState, ['parsedViewAddressAnswers']) &&
+      (!Array.isArray(readCacheFixture(nextState, ['questionPool'])) ||
+        readCacheFixture(nextState, ['questionPool', 'length']) === 0));
   return singleQuestionBootstrapPending && (authOrProviderBecameReady || networkBecameReady);
 };
 
 const shouldRehydrateStandaloneLocalResponses = ({ prevProps = {}, nextProps = {} } = {}) => {
   const cacheTick = !!(
-    (prevProps.isQuestionCacheReady !== nextProps.isQuestionCacheReady && nextProps.isQuestionCacheReady) ||
-    (prevProps.isResponsesCacheReady !== nextProps.isResponsesCacheReady && nextProps.isResponsesCacheReady) ||
-    (nextProps.isQuestionCacheReady && prevProps.questionsCacheNonce !== nextProps.questionsCacheNonce) ||
-    (nextProps.isResponsesCacheReady && prevProps.questionResponsesNonce !== nextProps.questionResponsesNonce)
+    (readCacheFixture(prevProps, ['isQuestionCacheReady']) !== readCacheFixture(nextProps, ['isQuestionCacheReady']) &&
+      readCacheFixture(nextProps, ['isQuestionCacheReady'])) ||
+    (readCacheFixture(prevProps, ['isResponsesCacheReady']) !==
+      readCacheFixture(nextProps, ['isResponsesCacheReady']) &&
+      readCacheFixture(nextProps, ['isResponsesCacheReady'])) ||
+    (readCacheFixture(nextProps, ['isQuestionCacheReady']) &&
+      readCacheFixture(prevProps, ['questionsCacheNonce']) !== readCacheFixture(nextProps, ['questionsCacheNonce'])) ||
+    (readCacheFixture(nextProps, ['isResponsesCacheReady']) &&
+      readCacheFixture(prevProps, ['questionResponsesNonce']) !==
+        readCacheFixture(nextProps, ['questionResponsesNonce']))
   );
   const standaloneAuthBecameReady =
-    (!prevProps.loginComplete && !!nextProps.loginComplete) ||
-    (!prevProps.account && !!nextProps.account) ||
-    (!prevProps.provider && !!nextProps.provider);
+    (!readCacheFixture(prevProps, ['loginComplete']) && !!readCacheFixture(nextProps, ['loginComplete'])) ||
+    (!readCacheFixture(prevProps, ['account']) && !!readCacheFixture(nextProps, ['account'])) ||
+    (!readCacheFixture(prevProps, ['provider']) && !!readCacheFixture(nextProps, ['provider']));
   return {
     cacheTick,
-    shouldResetForAuth: prevProps.account !== nextProps.account || standaloneAuthBecameReady,
-    shouldRehydrateLocal: cacheTick || prevProps.account !== nextProps.account || standaloneAuthBecameReady,
+    shouldResetForAuth:
+      readCacheFixture(prevProps, ['account']) !== readCacheFixture(nextProps, ['account']) ||
+      standaloneAuthBecameReady,
+    shouldRehydrateLocal:
+      cacheTick ||
+      readCacheFixture(prevProps, ['account']) !== readCacheFixture(nextProps, ['account']) ||
+      standaloneAuthBecameReady,
   };
 };
 
@@ -326,7 +351,7 @@ describe('SurveyTool single-question bootstrap cache', () => {
     await Promise.resolve();
     jest.advanceTimersByTime(3000);
     await Promise.resolve();
-    deferred.resolve({
+    presentFixture(deferred.resolve)({
       id: 'q1',
       type: 'binary',
       prompt: 'Recovered prompt',
@@ -346,7 +371,9 @@ describe('SurveyTool single-question bootstrap cache', () => {
 
   it('does not clear a newer pending retry when an older metadata fetch resolves stale', async () => {
     const clearRetry = jest.fn();
-    const stateRef = { current: { questionPool: [] } };
+    const stateRef: SurveyStateRef = {
+      current: { questionPool: [] },
+    };
     const metadataResult = await resolveSingleQuestionMetadataBootstrap({
       questionId: 'q1',
       questionData: null,
@@ -370,7 +397,7 @@ describe('SurveyTool single-question bootstrap cache', () => {
     const staleRun = true;
     if (!staleRun && metadataResult.status !== 'missing-cache-state') {
       clearRetry();
-      applyStateUpdate(stateRef, { questionPool: [metadataResult.questionData] });
+      applyStateUpdate(stateRef, { questionPool: [readCacheFixture(metadataResult, ['questionData'])] });
     }
 
     expect(metadataResult.status).toBe('ready');
@@ -526,7 +553,7 @@ describe('SurveyTool single-question bootstrap cache', () => {
     expect(fetchOptions).toEqual({ bootstrapRetryAttempt: 3 });
     expect(
       resolveSingleQuestionCacheBootstrapStopHandlingPlan({
-        bootstrapRetryAttempt: fetchOptions.bootstrapRetryAttempt,
+        bootstrapRetryAttempt: presentFixture(fetchOptions).bootstrapRetryAttempt,
         cacheBootstrapPlan: {
           action: 'stop',
           debugPhase: '',
@@ -576,7 +603,7 @@ describe('SurveyTool single-question bootstrap cache', () => {
   });
 
   it('falls back to a deterministic warning state when viewed response payload shape is malformed', async () => {
-    const stateRef = {
+    const stateRef: SurveyStateRef = {
       current: {
         parsedViewAddressAnswers: null,
         noResponse: false,
@@ -618,7 +645,7 @@ describe('SurveyTool single-question bootstrap cache', () => {
   });
 
   it('marks viewed response as no-response when response payload retries are exhausted', async () => {
-    const stateRef = {
+    const stateRef: SurveyStateRef = {
       current: {
         parsedViewAddressAnswers: null,
         noResponse: false,

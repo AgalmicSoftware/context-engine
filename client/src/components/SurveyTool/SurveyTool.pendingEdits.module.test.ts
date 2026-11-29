@@ -1,3 +1,15 @@
+import { fixtureString } from '../../utilities/web3/web3.testUtils';
+import type { SurveyStateUpdate } from './surveyTool.testUtils';
+import { readCacheFixture } from './surveyTool.testUtils';
+import type {
+  ChangedFieldsOrchestrationDeps,
+  ChangedFieldsDiffCache,
+  ChangedFieldsOrchestrationResult,
+  PendingEditStatsDeps,
+} from './surveyToolChangedFieldsController';
+import type { MutationDeps } from './surveyToolResponseMutationController';
+import type { SurveyStateFixture } from './surveyTool.testUtils';
+import type { SurveyFieldFixture, SurveyResponseFixture } from './surveyTool.testUtils';
 import {
   buildIndexedQuestionEntryKeys,
   computePendingEditStats,
@@ -16,16 +28,16 @@ import { buildSurveyResponseSliceSignature, normalizeQuestionIdKey } from './sur
 import { executeSurveyExitEditing, executeSurveyPendingRevert } from './surveyToolResponseResetController';
 import { getConvictionFromSlice, getImportanceFromSlice } from './surveyToolResponseState';
 
-const cloneValue = (value) => JSON.parse(JSON.stringify(value));
+const cloneValue = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 
-const emptyField = (value = '', overrides = {}) => ({
+const emptyField = (value: unknown = '', overrides: Partial<SurveyFieldFixture> = {}): SurveyFieldFixture => ({
   value,
   encrypted: false,
   encryptionAudience: 'self',
   ...overrides,
 });
 
-const createSlice = (overrides = {}) => ({
+const createSlice = (overrides: Partial<SurveyResponseFixture> = {}): SurveyResponseFixture => ({
   answers: {},
   importance: {},
   conviction: {},
@@ -33,32 +45,36 @@ const createSlice = (overrides = {}) => ({
   ...overrides,
 });
 
-const valuesEqual = (left, right) => {
+const valuesEqual = (left: unknown, right: unknown) => {
   if (Array.isArray(left) || Array.isArray(right)) {
     return JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
   }
   return left === right;
 };
 
-const hasMeaningfulFieldValue = (value) => {
+const hasMeaningfulFieldValue = (value: unknown) => {
   if (!value || typeof value !== 'object') {
     if (Array.isArray(value)) return value.length > 0;
     return value !== undefined && value !== null && value !== '';
   }
-  if (value.encrypted || value.encryptedPortion) return true;
-  const fieldValue = value.value;
+  if (readCacheFixture(value, ['encrypted']) || readCacheFixture(value, ['encryptedPortion'])) return true;
+  const fieldValue = readCacheFixture(value, ['value']);
   if (Array.isArray(fieldValue)) return fieldValue.length > 0;
   return fieldValue !== undefined && fieldValue !== null && fieldValue !== '';
 };
 
-const buildChangedDeps = (baselineSlice, overrides = {}) => ({
+const buildChangedDeps = (
+  baselineSlice: SurveyResponseFixture,
+  overrides: Partial<ChangedFieldsOrchestrationDeps> = {},
+): ChangedFieldsOrchestrationDeps => ({
   resolveDiffBaselineSlice: () => baselineSlice,
   getIndexedQuestionEntryKeys: (source) => buildIndexedQuestionEntryKeys(source, normalizeQuestionIdKey),
   getDefaultResponseEncryptionAudience: () => 'self',
   normalizeResponseEncryptionAudience: (audience) => audience || 'self',
   getDefaultResponseEncryptionAudienceForQid: () => 'self',
   resolveFieldEncryptionGateId: (field) => field?.encryptionGateId || null,
-  normalizeFieldAudienceMode: (mode, fieldKey) => mode || (fieldKey === 'additional' ? 'inherit' : 'explicit'),
+  normalizeFieldAudienceMode: (mode, fieldKey) =>
+    fixtureString(mode || (fieldKey === 'additional' ? 'inherit' : 'explicit')),
   valuesEqual,
   buildSurveyResponseSliceSignature,
   buildRatingEnvelopeQidSetFromUserAnswers: () => new Set(),
@@ -74,6 +90,13 @@ const runChangedQids = ({
   scopedIds = null,
   userAnswers = null,
   depsOverrides = {},
+}: {
+  baselineSlice: SurveyResponseFixture;
+  currentSlice: SurveyResponseFixture;
+  existingCache?: ChangedFieldsDiffCache | null;
+  scopedIds?: Set<string> | null;
+  userAnswers?: unknown;
+  depsOverrides?: Partial<ChangedFieldsOrchestrationDeps>;
 }) => {
   const deps = buildChangedDeps(baselineSlice, depsOverrides);
   const outcome = orchestrateGetChangedQidsAndFields(
@@ -109,6 +132,13 @@ const pendingStatsFromChanged = ({
   pileQuestions = [],
   userAnswers = null,
   depsOverrides = {},
+}: {
+  currentSlice: SurveyResponseFixture;
+  changedResult: ChangedFieldsOrchestrationResult['result'];
+  questionPool?: unknown[];
+  pileQuestions?: unknown[];
+  userAnswers?: unknown;
+  depsOverrides?: Partial<PendingEditStatsDeps>;
 }) =>
   computePendingEditStats(
     {
@@ -129,13 +159,14 @@ const pendingStatsFromChanged = ({
     },
   ).result;
 
-const mutationDeps = (questions = []) => ({
+const mutationDeps = (questions: Record<string, unknown>[] = []): MutationDeps => ({
   buildEmptyResponseFieldState: (qid, fieldKey = 'answer') => emptyField('', { questionId: qid, fieldKey }),
   resolveFieldEncryptionAudience: (field) => field?.encryptionAudience || 'self',
   resolveFieldEncryptionGateId: (field) => field?.encryptionGateId || null,
   isQuestionLockedForResponse: () => false,
   getEffectiveRecipientsForQid: jest.fn(() => []),
-  normalizeFieldAudienceMode: (mode, fieldKey) => mode || (fieldKey === 'additional' ? 'inherit' : 'explicit'),
+  normalizeFieldAudienceMode: (mode, fieldKey) =>
+    fixtureString(mode || (fieldKey === 'additional' ? 'inherit' : 'explicit')),
   buildInheritedAdditionalFieldState: (additionalField, answerField) => ({
     ...additionalField,
     encrypted: !!answerField.encrypted,
@@ -162,23 +193,24 @@ const responsePayload = (overrides = {}) =>
     resolveFieldEncryptionAudience: (field) => field?.encryptionAudience || 'self',
     getQuestionEncryptionGates: (question) => (question?.promptEncrypted ? ['gate'] : []),
     resolveFieldEncryptionGateId: (field) => field?.encryptionGateId || null,
-    normalizeFieldAudienceMode: (mode, fieldKey) => mode || (fieldKey === 'additional' ? 'inherit' : 'explicit'),
+    normalizeFieldAudienceMode: (mode, fieldKey) =>
+      fixtureString(mode || (fieldKey === 'additional' ? 'inherit' : 'explicit')),
     getSurveyMetadataForJson: () => null,
     resolveSessionContext: () => ({ sessionName: '' }),
     getConvictionFromSlice,
     getImportanceFromSlice,
     sanitizeQuestionPromptForResponsePayload: (question, { isLocked }) =>
-      isLocked ? '[encrypted]' : question.prompt || '',
+      isLocked ? '[encrypted]' : fixtureString(question.prompt || ''),
     ...overrides,
   });
 
-const createStateHarness = (initialState) => {
+const createStateHarness = (initialState: SurveyStateFixture) => {
   let currentState = initialState;
   return {
     get state() {
       return currentState;
     },
-    setState: (update, callback) => {
+    setState: (update: SurveyStateUpdate, callback?: () => void) => {
       const patch = typeof update === 'function' ? update(currentState) : update;
       currentState = { ...currentState, ...(patch || {}) };
       if (typeof callback === 'function') callback();
@@ -443,7 +475,7 @@ describe('SurveyTool pending edit accounting', () => {
 
   it('gates deferred json preview updates when response preview is hidden', () => {
     const updateJsonPreview = jest.fn();
-    const scheduleIfVisible = (state, force = false) => {
+    const scheduleIfVisible = (state: { showResponseJson: boolean }, force = false) => {
       if (!force && !state.showResponseJson) return;
       updateJsonPreview(force);
     };
@@ -612,7 +644,13 @@ describe('SurveyTool pending edit accounting', () => {
     });
 
     const reverted = stateHarness.state.surveysResponseState?.[0];
-    expect(reverted?.answers?.q1?.value).toBe('saved');
+    expect(
+      readCacheFixture(reverted, [
+        ['answers', true],
+        ['q1', true],
+        ['value', true],
+      ]),
+    ).toBe('saved');
     expect(reverted?.answers?.q2).toBeUndefined();
     expect(reverted?.additionalComments?.q2).toBeUndefined();
     expect(clearDraft).toHaveBeenCalledTimes(1);
@@ -683,7 +721,7 @@ describe('SurveyTool pending edit accounting', () => {
       userAnswers: { answer: { value: 'self' } },
       submittedSinceLastEdit: true,
     });
-    const buildSliceFromUserAnswers = jest.fn(() =>
+    const buildSliceFromUserAnswers = jest.fn<SurveyResponseFixture, [unknown]>(() =>
       createSlice({
         answers: { q1: { value: 'viewed' } },
       }),

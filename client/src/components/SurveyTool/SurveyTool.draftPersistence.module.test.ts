@@ -1,3 +1,18 @@
+import type { SurveyStateUpdate } from './surveyTool.testUtils';
+import { nullableRecordFixture } from './surveyTool.testUtils';
+import { fixtureString } from '../../utilities/web3/web3.testUtils';
+import { fixtureRecord } from './surveyTool.testUtils';
+import type { ResponseSlice } from './surveyToolTypes';
+type DraftApplyArgs = Parameters<
+  NonNullable<NonNullable<Parameters<typeof buildDraftHydrationState>[0]>['applyDraftEntryToSlice']>
+>[0];
+type HydrationApplyArgs = Parameters<
+  NonNullable<NonNullable<Parameters<typeof buildHydratedResponseSlice>[0]>['applyResponseHydrationListToSlice']>
+>[0];
+import { presentFixture } from './surveyTool.testUtils';
+import { readCacheFixture } from './surveyTool.testUtils';
+import type { SurveyResponseFixture, SurveyStateRef } from './surveyTool.testUtils';
+import type { SurveyQuestionsRuntimeEngine } from './surveyQuestionsTypes';
 import { cloneSessionModePreset, SESSION_MODE_PRESET_IDS } from '../../utilities/session/sessionModeProfile';
 import {
   resolveWorkerCanonicalCacheIdentity,
@@ -35,16 +50,16 @@ import { buildQuestionResponseHydrationPatch } from './surveyToolResponseState';
 import { buildSurveyQuestionsPrimarySubmitPlan } from './surveyQuestionsTypes';
 import { renderSurveyQuestions } from './surveyQuestionsTestHarness';
 
-const buildEmptySlice = () => ({
+const buildEmptySlice = (): SurveyResponseFixture => ({
   answers: {},
   importance: {},
   conviction: {},
   additionalComments: {},
 });
 
-const normalizeResponseEncryptionAudience = (audience) => (audience === 'gate' ? 'self' : audience || 'self');
+const normalizeResponseEncryptionAudience = (audience: unknown) => (audience === 'gate' ? 'self' : audience || 'self');
 
-const normalizeFieldAudienceMode = (audienceMode) => audienceMode || 'explicit';
+const normalizeFieldAudienceMode = (audienceMode: unknown) => audienceMode || 'explicit';
 
 const buildEmptyResponseFieldState = (questionId = '', fieldKey = 'answer') => ({
   value: '',
@@ -54,17 +69,21 @@ const buildEmptyResponseFieldState = (questionId = '', fieldKey = 'answer') => (
   fieldKey,
 });
 
-const buildInheritedAdditionalFieldState = (additionalState) => ({
+const buildInheritedAdditionalFieldState = (additionalState: Record<string, unknown>) => ({
   ...additionalState,
   audienceMode: 'inherit',
 });
 
-const areEnvelopesEquivalent = (incomingEnvelope, currentEnvelope, incomingEncrypted, currentEncrypted) =>
-  String(incomingEnvelope || '') === String(currentEnvelope || '') && !!incomingEncrypted === !!currentEncrypted;
+const areEnvelopesEquivalent = (
+  incomingEnvelope: unknown,
+  currentEnvelope: unknown,
+  incomingEncrypted: unknown,
+  currentEncrypted: unknown,
+) => String(incomingEnvelope || '') === String(currentEnvelope || '') && !!incomingEncrypted === !!currentEncrypted;
 
 const draftEntryResolvers = {
-  resolveFieldEncryptionAudience: (field) => field.encryptionAudience || 'self',
-  resolveFieldEncryptionGateId: (field) => field.encryptionGateId || null,
+  resolveFieldEncryptionAudience: (field: Record<string, unknown>) => field.encryptionAudience || 'self',
+  resolveFieldEncryptionGateId: (field: Record<string, unknown>) => field.encryptionGateId || null,
   normalizeFieldAudienceMode,
 };
 
@@ -73,13 +92,13 @@ const applyDraftEntryToSlice = ({
   questionId = '',
   draftEntry = null,
   allowOverwrite = false,
-} = {}) => {
+}: DraftApplyArgs = {}) => {
   if (!targetSlice || !questionId || !draftEntry) return false;
   const patch = buildDraftHydrationPatchForQuestion({
     questionId,
     draftEntry,
-    currentAnswer: targetSlice.answers?.[questionId],
-    currentAdditional: targetSlice.additionalComments?.[questionId],
+    currentAnswer: nullableRecordFixture(targetSlice.answers?.[questionId]),
+    currentAdditional: nullableRecordFixture(targetSlice.additionalComments?.[questionId]),
     hasCurrentImportance: Object.prototype.hasOwnProperty.call(targetSlice.importance || {}, questionId),
     hasCurrentConviction: Object.prototype.hasOwnProperty.call(targetSlice.conviction || {}, questionId),
     allowOverwrite,
@@ -90,14 +109,14 @@ const applyDraftEntryToSlice = ({
       buildEmptyResponseFieldState,
     },
   });
-  if (patch.answerState) targetSlice.answers[questionId] = patch.answerState;
-  if (patch.additionalState) targetSlice.additionalComments[questionId] = patch.additionalState;
-  if (patch.importanceChanged) targetSlice.importance[questionId] = patch.importanceValue;
-  if (patch.convictionChanged) targetSlice.conviction[questionId] = patch.convictionValue;
+  if (patch.answerState) presentFixture(targetSlice.answers)[questionId] = patch.answerState;
+  if (patch.additionalState) presentFixture(targetSlice.additionalComments)[questionId] = patch.additionalState;
+  if (patch.importanceChanged) presentFixture(targetSlice.importance)[questionId] = patch.importanceValue;
+  if (patch.convictionChanged) presentFixture(targetSlice.conviction)[questionId] = patch.convictionValue;
   return !!patch.changed;
 };
 
-const parseValue = (value) => {
+const parseValue = (value: unknown) => {
   try {
     if (typeof value === 'string' && (value.startsWith('{') || value.startsWith('['))) {
       return JSON.parse(value);
@@ -114,14 +133,20 @@ const applyResponseHydrationEntryToSlice = ({
   questionId = '',
   response = null,
   allowOverwrite = false,
+}: {
+  targetSlice?: ResponseSlice | null;
+  currentSlice?: ResponseSlice | null;
+  questionId?: string;
+  response?: unknown;
+  allowOverwrite?: boolean;
 } = {}) => {
   if (!targetSlice || !questionId || !response) return false;
   const sourceSlice = currentSlice || targetSlice;
   const patch = buildQuestionResponseHydrationPatch({
     questionId,
-    response,
-    currentAnswer: sourceSlice?.answers?.[questionId],
-    currentAdditional: sourceSlice?.additionalComments?.[questionId],
+    response: fixtureRecord(response),
+    currentAnswer: nullableRecordFixture(sourceSlice?.answers?.[questionId]),
+    currentAdditional: nullableRecordFixture(sourceSlice?.additionalComments?.[questionId]),
     hasCurrentImportance: Object.prototype.hasOwnProperty.call(sourceSlice?.importance || {}, questionId),
     hasCurrentConviction: Object.prototype.hasOwnProperty.call(sourceSlice?.conviction || {}, questionId),
     allowOverwrite,
@@ -130,16 +155,16 @@ const applyResponseHydrationEntryToSlice = ({
       areEnvelopesEquivalent,
       normalizeResponseEncryptionAudience,
       getDefaultResponseEncryptionAudienceForQid: () => 'gate',
-      resolveFieldEncryptionGateId: (field) => field.encryptionGateId || null,
+      resolveFieldEncryptionGateId: (field: Record<string, unknown>) => field.encryptionGateId || null,
       normalizeFieldAudienceMode,
       buildInheritedAdditionalFieldState,
       buildEmptyResponseFieldState,
     },
   });
-  if (patch.answerState) targetSlice.answers[questionId] = patch.answerState;
-  if (patch.additionalState) targetSlice.additionalComments[questionId] = patch.additionalState;
-  if (patch.importanceChanged) targetSlice.importance[questionId] = patch.importanceValue;
-  if (patch.convictionChanged) targetSlice.conviction[questionId] = patch.convictionValue;
+  if (patch.answerState) presentFixture(targetSlice.answers)[questionId] = patch.answerState;
+  if (patch.additionalState) presentFixture(targetSlice.additionalComments)[questionId] = patch.additionalState;
+  if (patch.importanceChanged) presentFixture(targetSlice.importance)[questionId] = patch.importanceValue;
+  if (patch.convictionChanged) presentFixture(targetSlice.conviction)[questionId] = patch.convictionValue;
   return !!patch.changed;
 };
 
@@ -148,13 +173,16 @@ const applyResponseHydrationListToSlice = ({
   currentSlice = null,
   responses = [],
   allowOverwrite = false,
-  questionIdResolver = (response) => response?.questionID || response?.questionId,
+  questionIdResolver = (response: unknown) =>
+    readCacheFixture(response, [['questionID', true]]) || readCacheFixture(response, [['questionId', true]]),
+}: Omit<HydrationApplyArgs, 'questionIdResolver'> & {
+  questionIdResolver?: ((response: unknown) => unknown) | null;
 } = {}) => {
   if (!targetSlice) return false;
   const list = Array.isArray(responses) ? responses : [responses];
   let changed = false;
   list.forEach((response) => {
-    const questionId = String(questionIdResolver(response) || '').toLowerCase();
+    const questionId = String(presentFixture(questionIdResolver)(response) || '').toLowerCase();
     if (!questionId) return;
     if (
       applyResponseHydrationEntryToSlice({
@@ -171,7 +199,7 @@ const applyResponseHydrationListToSlice = ({
   return changed;
 };
 
-const buildSliceFromUserAnswers = (userAnswers, prevSlice = null) =>
+const buildSliceFromUserAnswers = (userAnswers: unknown, prevSlice: ResponseSlice | null = null) =>
   buildHydratedResponseSlice({
     userAnswers,
     prevSlice,
@@ -204,7 +232,7 @@ describe('SurveyTool draft persistence', () => {
     'resets live edits across a same-slug Worker change (%s)',
     async (mode) => {
       const singleQuestionMode = mode === 'single';
-      const makeConfig = (corsWorkerUrl) => ({
+      const makeConfig = (corsWorkerUrl: string) => ({
         slug: 'edge',
         corsWorkerUrl,
         sessionId: '0x00112233445566778899aabbccddeeff',
@@ -226,14 +254,18 @@ describe('SurveyTool draft persistence', () => {
       });
       jest
         .spyOn(cacheScripts, 'readCache')
-        .mockImplementation(async (name) => (['questionsCache', 'surveysCache'].includes(name) ? cache() : {}));
+        .mockImplementation(async (name) =>
+          ['questionsCache', 'surveysCache'].includes(fixtureString(name)) ? cache() : {},
+        );
       jest
         .spyOn(cacheScripts, 'peekCacheSync')
-        .mockImplementation((name) => (['questionsCache', 'surveysCache'].includes(name) ? cache() : {}));
+        .mockImplementation((name) =>
+          ['questionsCache', 'surveysCache'].includes(fixtureString(name)) ? cache() : {},
+        );
       jest.spyOn(surveyQuestionReadsPort, 'getQuestionData').mockResolvedValue(question);
       jest.spyOn(surveyQuestionReadsPort, 'getResponse').mockResolvedValue(null);
       jest.spyOn(surveyQuestionReadsPort, 'getSurveyResponse').mockResolvedValue(null);
-      let engine;
+      let engine: SurveyQuestionsRuntimeEngine | undefined;
       const view = renderSurveyQuestions({
         account: '0x00000000000000000000000000000000000000a1',
         loginComplete: true,
@@ -256,40 +288,54 @@ describe('SurveyTool draft persistence', () => {
       });
       await waitFor(() => expect(engine?.state?.surveysResponseState?.[0]?.answers?.q1).toBeDefined());
       await act(async () => {
-        engine.handleAnswer(0, 'q1', 'A saved answer');
+        presentFixture<SurveyQuestionsRuntimeEngine>(engine).handleAnswer(0, 'q1', 'A saved answer');
       });
       await act(async () => {
-        engine.persistDraft();
+        presentFixture<SurveyQuestionsRuntimeEngine>(engine).persistDraft();
       });
-      const keyA = engine.getDraftKey();
+      const keyA = presentFixture<SurveyQuestionsRuntimeEngine>(engine).getDraftKey();
       const rawA = sessionStorage.getItem(keyA);
       await act(async () => {
-        engine.handleAnswer(0, 'q1', 'A-only answer');
+        presentFixture<SurveyQuestionsRuntimeEngine>(engine).handleAnswer(0, 'q1', 'A-only answer');
       });
-      expect(engine.state.surveysResponseState[0].answers.q1.value).toBe('A-only answer');
-      expect(engine._persistTimer).toBeTruthy();
+      expect(readCacheFixture(engine, ['state', 'surveysResponseState', 0, 'answers', 'q1', 'value'])).toBe(
+        'A-only answer',
+      );
+      expect(presentFixture<SurveyQuestionsRuntimeEngine>(engine)._persistTimer).toBeTruthy();
       config = makeConfig('https://b.example.com');
       await act(async () => {
         view.rerenderSurveyQuestions({ sessionConfig: config });
       });
-      await waitFor(() => expect(engine.state.surveysResponseState[0].answers.q1.value).toBe(''));
-      expect(engine.getDraftKey()).toContain(encodeURIComponent('https://b.example.com'));
+      await waitFor(() =>
+        expect(readCacheFixture(engine, ['state', 'surveysResponseState', 0, 'answers', 'q1', 'value'])).toBe(''),
+      );
+      expect(presentFixture<SurveyQuestionsRuntimeEngine>(engine).getDraftKey()).toContain(
+        encodeURIComponent('https://b.example.com'),
+      );
       await act(async () => {
-        engine.handleAdditional(0, 'q1', 'B-only comment');
+        presentFixture<SurveyQuestionsRuntimeEngine>(engine).handleAdditional(0, 'q1', 'B-only comment');
       });
       await act(async () => {
-        engine.persistDraft();
+        presentFixture<SurveyQuestionsRuntimeEngine>(engine).persistDraft();
       });
-      const persisted = JSON.parse(sessionStorage.getItem(engine.getDraftKey()));
+      const persisted = JSON.parse(
+        presentFixture(sessionStorage.getItem(presentFixture<SurveyQuestionsRuntimeEngine>(engine).getDraftKey())),
+      );
       expect(persisted.answers.q1.additional).toBe('B-only comment');
       expect(JSON.stringify(persisted)).not.toContain('A-only answer');
-      expect(engine.getChangedQidsAndFields(0).changedMap.q1.answer).toBeFalsy();
+      expect(
+        presentFixture<SurveyQuestionsRuntimeEngine>(engine).getChangedQidsAndFields(0).changedMap.q1.answer,
+      ).toBeFalsy();
       expect(sessionStorage.getItem(keyA)).toBe(rawA);
       config = makeConfig('https://a.example.com');
       await act(async () => {
         view.rerenderSurveyQuestions({ sessionConfig: config });
       });
-      await waitFor(() => expect(engine.state.surveysResponseState[0].answers.q1.value).toBe('A saved answer'));
+      await waitFor(() =>
+        expect(readCacheFixture(engine, ['state', 'surveysResponseState', 0, 'answers', 'q1', 'value'])).toBe(
+          'A saved answer',
+        ),
+      );
       view.unmount();
     },
   );
@@ -344,7 +390,7 @@ describe('SurveyTool draft persistence', () => {
       account: '0xabc',
       surveyScope: 'questions',
     });
-    let runtimeEngine = null;
+    let runtimeEngine: SurveyQuestionsRuntimeEngine | null = null;
     const view = renderSurveyQuestions({
       account: '0xabc',
       activeSessionSlug: 'edge',
@@ -365,17 +411,17 @@ describe('SurveyTool draft persistence', () => {
 
     await waitFor(() => expect(runtimeEngine).not.toBeNull());
     await act(async () => {
-      runtimeEngine.handleAnswer(0, 'q1', 'carry');
+      presentFixture<SurveyQuestionsRuntimeEngine>(runtimeEngine).handleAnswer(0, 'q1', 'carry');
       await Promise.resolve();
     });
-    await waitFor(() => expect(runtimeEngine._persistTimer).toBeTruthy());
+    await waitFor(() => expect(presentFixture<SurveyQuestionsRuntimeEngine>(runtimeEngine)._persistTimer).toBeTruthy());
     expect(sessionStorage.getItem(key)).toBeNull();
 
     view.unmount();
 
-    const parsed = JSON.parse(sessionStorage.getItem(key));
+    const parsed = JSON.parse(presentFixture(sessionStorage.getItem(key)));
     expect(parsed?.answers?.q1?.value).toBe('carry');
-    expect(runtimeEngine._persistTimer).toBeNull();
+    expect(presentFixture<SurveyQuestionsRuntimeEngine>(runtimeEngine)._persistTimer).toBeNull();
   });
 
   it('keeps unresolved draft storage scoped to __pending__ instead of inheriting the general network key', () => {
@@ -409,13 +455,15 @@ describe('SurveyTool draft persistence', () => {
     });
     const hit = plan.find(({ readKey }) => sessionStorage.getItem(readKey));
     const parsed = parsePersistedDraftStorageValue({
-      raw: sessionStorage.getItem(hit?.readKey) || '',
+      raw: sessionStorage.getItem(presentFixture(hit?.readKey)) || '',
     });
 
     expect(variants.primaryAccountKey).toBe(pendingKey);
     expect(variants.primaryAccountKey).not.toBe(legacyGeneralKey);
     expect(hit?.readKey).toBe(pendingKey);
-    expect(parsed.payload?.answers?.q1?.value).toBe('pending-draft');
+    expect(readCacheFixture(parsed, ['payload', ['answers', true], ['q1', true], ['value', true]])).toBe(
+      'pending-draft',
+    );
   });
 
   it('drops invalid persisted draft payloads during loadDraft', () => {
@@ -489,10 +537,16 @@ describe('SurveyTool draft persistence', () => {
     });
 
     expect(Object.keys(loaded?.answers || {})).toHaveLength(10);
-    expect(loaded?.answers?.q10?.value).toBe('anon q10');
+    expect(
+      readCacheFixture(loaded, [
+        ['answers', true],
+        ['q10', true],
+        ['value', true],
+      ]),
+    ).toBe('anon q10');
     expect(Object.keys(answersObj)).toHaveLength(10);
-    expect(answersObj.q1.value).toBe('live q1');
-    expect(answersObj.q10.value).toBe('anon q10');
+    expect(readCacheFixture(answersObj, ['q1', 'value'])).toBe('live q1');
+    expect(readCacheFixture(answersObj, ['q10', 'value'])).toBe('anon q10');
     expect(writePlan.staleAnonKeys).toContain('dg:surveyDraft:edge:84532:anon:questions');
   });
 
@@ -691,17 +745,20 @@ describe('SurveyTool draft persistence', () => {
       applyDraftEntryToSlice,
     });
 
-    expect(draft.answers.q1).toMatchObject({ value: 'edited answer', answerEncryptedPortion: 'ans-base-1' });
-    expect(draft.answers.q1).not.toHaveProperty('additional');
-    expect(draft.baseline.q1).toEqual({
+    expect(presentFixture(draft.answers).q1).toMatchObject({
+      value: 'edited answer',
+      answerEncryptedPortion: 'ans-base-1',
+    });
+    expect(presentFixture(draft.answers).q1).not.toHaveProperty('additional');
+    expect(presentFixture(draft.baseline).q1).toEqual({
       value: '*',
       answerEncryptedPortion: 'ans-base-1',
       additional: '*',
       additionalEncryptedPortion: 'add-base-1',
     });
     expect(JSON.stringify(draft)).not.toContain('decrypted');
-    expect(hydrated.nextSlice.answers.q1.value).toBe('edited answer');
-    expect(hydrated.nextSlice.additionalComments.q1.value).toBe('*');
+    expect(readCacheFixture(hydrated, ['nextSlice', 'answers', 'q1', 'value'])).toBe('edited answer');
+    expect(readCacheFixture(hydrated, ['nextSlice', 'additionalComments', 'q1', 'value'])).toBe('*');
     expect(hydrated).not.toHaveProperty('nextBaseline');
   });
 
@@ -736,11 +793,11 @@ describe('SurveyTool draft persistence', () => {
       now: 2000,
     });
 
-    expect(firstPayload.answers.q1.value).toBe('stable-answer');
-    expect(firstPayload.baseline.q1.value).toBe('baseline-v1');
-    expect(secondPayload.answers.q1.value).toBe('stable-answer');
-    expect(secondPayload.baseline.q1.value).toBe('baseline-v2');
-    expect(secondPayload.baseline.q1.answerEncryptedPortion).toBe('ans-base-2');
+    expect(readCacheFixture(firstPayload, ['answers', 'q1', 'value'])).toBe('stable-answer');
+    expect(readCacheFixture(firstPayload, ['baseline', 'q1', 'value'])).toBe('baseline-v1');
+    expect(readCacheFixture(secondPayload, ['answers', 'q1', 'value'])).toBe('stable-answer');
+    expect(readCacheFixture(secondPayload, ['baseline', 'q1', 'value'])).toBe('baseline-v2');
+    expect(readCacheFixture(secondPayload, ['baseline', 'q1', 'answerEncryptedPortion'])).toBe('ans-base-2');
     expect(buildSurveyDraftSemanticSignature(secondPayload)).not.toBe(buildSurveyDraftSemanticSignature(firstPayload));
   });
 
@@ -768,7 +825,7 @@ describe('SurveyTool draft persistence', () => {
       answers: { q1: { additional: 'draft comment' } },
       baseline: { q1: { value: 'Agree', additional: 'old comment' } },
     };
-    const restore = (savedAnswer, savedComment) =>
+    const restore = (savedAnswer: string, savedComment: string) =>
       buildDraftHydrationState({
         renderedQuestionIds: ['q1'],
         draft,
@@ -788,15 +845,17 @@ describe('SurveyTool draft persistence', () => {
         applyDraftEntryToSlice,
       });
 
-    expect(restore('Agree', 'old comment').nextSlice.additionalComments.q1.value).toBe('draft comment');
+    expect(readCacheFixture(restore('Agree', 'old comment'), ['nextSlice', 'additionalComments', 'q1', 'value'])).toBe(
+      'draft comment',
+    );
     // Only the answer changed elsewhere: the comment draft does not conflict with it.
     const answerChanged = restore('Disagree', 'old comment');
-    expect(answerChanged.nextSlice.answers.q1.value).toBe('Disagree');
-    expect(answerChanged.nextSlice.additionalComments.q1.value).toBe('draft comment');
+    expect(readCacheFixture(answerChanged, ['nextSlice', 'answers', 'q1', 'value'])).toBe('Disagree');
+    expect(readCacheFixture(answerChanged, ['nextSlice', 'additionalComments', 'q1', 'value'])).toBe('draft comment');
     // The comment itself changed elsewhere: its older draft is dropped.
     const commentChanged = restore('Agree', 'newer comment');
     expect(commentChanged.changed).toBe(false);
-    expect(commentChanged.nextSlice.additionalComments.q1.value).toBe('newer comment');
+    expect(readCacheFixture(commentChanged, ['nextSlice', 'additionalComments', 'q1', 'value'])).toBe('newer comment');
   });
 
   it('keeps decrypted-empty answer aligned when masked response has encrypted=true without envelope', () => {
@@ -826,12 +885,12 @@ describe('SurveyTool draft persistence', () => {
       prevSlice,
     );
 
-    expect(nextSlice.answers.q1.value).toBe('');
-    expect(nextSlice.additionalComments.q1.value).toBe('*');
+    expect(readCacheFixture(nextSlice, ['answers', 'q1', 'value'])).toBe('');
+    expect(readCacheFixture(nextSlice, ['additionalComments', 'q1', 'value'])).toBe('*');
   });
 
   it('prefills single-question responses into ensured survey slots', () => {
-    const stateRef = {
+    const stateRef: SurveyStateRef = {
       current: {
         surveysResponseState: [],
         editBaseline: null,
@@ -863,7 +922,7 @@ describe('SurveyTool draft persistence', () => {
 
     expect(result).toEqual({ applied: true, reason: 'applied' });
     expect(stateRef.current.surveysResponseState).toHaveLength(1);
-    expect(stateRef.current.surveysResponseState[0]).toMatchObject({
+    expect(presentFixture(stateRef.current.surveysResponseState)[0]).toMatchObject({
       answers: { q1: { value: 'hydrated answer' } },
       additionalComments: { q1: { value: 'hydrated notes' } },
     });
@@ -876,7 +935,7 @@ describe('SurveyTool draft persistence', () => {
   });
 
   it('prefills multi-question responses into ensured survey slots', () => {
-    const stateRef = {
+    const stateRef: SurveyStateRef = {
       current: {
         surveysResponseState: [
           { answers: { keep: { value: 'persisted' } }, importance: {}, conviction: {}, additionalComments: {} },
@@ -916,13 +975,13 @@ describe('SurveyTool draft persistence', () => {
 
     expect(result).toEqual({ applied: true, reason: 'applied' });
     expect(stateRef.current.surveysResponseState).toHaveLength(2);
-    expect(stateRef.current.surveysResponseState[0]).toEqual({
+    expect(presentFixture(stateRef.current.surveysResponseState)[0]).toEqual({
       answers: { keep: { value: 'persisted' } },
       importance: {},
       conviction: {},
       additionalComments: {},
     });
-    expect(stateRef.current.surveysResponseState[1]).toMatchObject({
+    expect(presentFixture(stateRef.current.surveysResponseState)[1]).toMatchObject({
       answers: { q1: { value: 'hydrated answer' } },
       importance: { q1: 4 },
       conviction: { q1: 7 },
@@ -1076,8 +1135,8 @@ describe('SurveyTool draft persistence', () => {
         conviction: {},
       },
       changedFieldsByQid: { q1: { answer: 1 } },
-      prevAnswers: removalPlan.nextPayload?.answers,
-      prevBaseline: removalPlan.nextPayload?.baseline,
+      prevAnswers: nullableRecordFixture(removalPlan.nextPayload?.answers),
+      prevBaseline: nullableRecordFixture(removalPlan.nextPayload?.baseline),
       resolvers: draftEntryResolvers,
     });
     const persisted = buildPersistedDraftPayload({
@@ -1088,17 +1147,17 @@ describe('SurveyTool draft persistence', () => {
     });
 
     expect(removalPlan.action).toBe('update-storage');
-    expect(removalPlan.nextPayload?.answers?.q2).toBeUndefined();
-    expect(removalPlan.nextPayload?.baseline?.q2).toBeUndefined();
+    expect(readCacheFixture(removalPlan, ['nextPayload', ['answers', true], ['q2', true]])).toBeUndefined();
+    expect(readCacheFixture(removalPlan, ['nextPayload', ['baseline', true], ['q2', true]])).toBeUndefined();
     expect(tracking.draftParseCache).toBeNull();
-    expect(persisted.answers.q2).toBeUndefined();
-    expect(persisted.baseline.q2).toBeUndefined();
-    expect(persisted.answers.q1.value).toBe('keep');
-    expect(persisted.baseline.q1.value).toBe('keep-baseline');
+    expect(presentFixture(persisted.answers).q2).toBeUndefined();
+    expect(presentFixture(persisted.baseline).q2).toBeUndefined();
+    expect(readCacheFixture(persisted, ['answers', 'q1', 'value'])).toBe('keep');
+    expect(readCacheFixture(persisted, ['baseline', 'q1', 'value'])).toBe('keep-baseline');
   });
 });
 
-const applyState = (stateRef) => (update, callback) => {
+const applyState = (stateRef: SurveyStateRef) => (update: SurveyStateUpdate, callback?: () => void) => {
   const patch = typeof update === 'function' ? update(stateRef.current) : update;
   stateRef.current = { ...stateRef.current, ...(patch || {}) };
   if (typeof callback === 'function') callback();

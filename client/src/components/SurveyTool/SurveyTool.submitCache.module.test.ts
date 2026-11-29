@@ -1,3 +1,5 @@
+import { presentFixture } from './surveyTool.testUtils';
+import { readCacheFixture } from './surveyTool.testUtils';
 import { writeSubmittedResponsesToLocalCaches } from './surveyToolPostSubmitCacheController';
 import { mergeWorkerQuestionResponses } from '../../utilities/survey/workerResponseHydration';
 import { normalizeSubmitReceipt } from './surveyToolSubmitTransactionController';
@@ -13,8 +15,8 @@ import {
 
 const TX_HASH = `0x${'6'.repeat(64)}`;
 
-const deepClone = (value) => JSON.parse(JSON.stringify(value));
-const resolveLegacyBySlug = (slug) =>
+const deepClone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
+const resolveLegacyBySlug = (slug: string) =>
   slug
     ? {
         slug,
@@ -25,7 +27,7 @@ const resolveLegacyBySlug = (slug) =>
         },
       }
     : null;
-const makeWorkerConfig = (workerOrigin, sessionId) => ({
+const makeWorkerConfig = (workerOrigin: string, sessionId: string) => ({
   slug: 'edge-worker-submit',
   sessionId,
   corsWorkerUrl: workerOrigin,
@@ -53,13 +55,24 @@ const makeCacheDeps = ({
   networkChainId = undefined,
   resolveBySlug = undefined,
   currentResolveBySlug = resolveBySlug,
+}: {
+  account?: string;
+  effectiveDraftSlug?: string;
+  singleQuestionMode?: boolean;
+  isStandalone?: boolean;
+  network?: { id: number } | null;
+  networkChainId?: string | number | null;
+  resolveBySlug?: NonNullable<Parameters<typeof resolveSurveyToolSubmittedCacheWriteContext>[0]>['resolveBySlug'];
+  currentResolveBySlug?: NonNullable<
+    Parameters<typeof resolveSurveyToolSubmittedCacheWriteContext>[0]
+  >['resolveBySlug'];
 } = {}) => ({
   account,
   effectiveDraftSlug,
   singleQuestionMode,
   isStandalone,
   deepClone,
-  resolveSubmittedCacheWriteContext: (sessionSlug, current = false) =>
+  resolveSubmittedCacheWriteContext: (sessionSlug: string, current = false) =>
     resolveSurveyToolSubmittedCacheWriteContext({
       sessionSlug,
       network,
@@ -68,7 +81,7 @@ const makeCacheDeps = ({
     }),
 });
 
-const buildSubmitContextKey = (context = {}) =>
+const buildSubmitContextKey = (context: Record<string, unknown> = {}) =>
   [
     String(context.account || '')
       .trim()
@@ -474,7 +487,7 @@ describe('SurveyTool submit cache writes', () => {
       slug: '',
       networkChainId: 84532,
     };
-    const strictLookup = (inputSlug) =>
+    const strictLookup = (inputSlug: string) =>
       String(inputSlug || '')
         .trim()
         .toLowerCase() === ''
@@ -616,9 +629,25 @@ describe('SurveyTool submit cache writes', () => {
       );
       expect(result.questionCacheWritten).toBe(true);
       const cache = await cacheScripts.readCache('questionsCache', slug);
-      expect(cache.worker.questionResponses.q1[responder].answer.value).toBe('new');
-      expect(cache.worker.questionResponsesMeta.q1[responder]).toMatchObject({ ts: late, storageRefId: 'new-q1' });
-      expect(cache.worker.questionResponsesMeta.q2[responder]).toMatchObject({ ts: early, storageRefId: 'new-q2' });
+      expect(
+        presentFixture(
+          presentFixture(
+            presentFixture(presentFixture(presentFixture(presentFixture(cache).worker).questionResponses).q1)[
+              responder
+            ],
+          ).answer,
+        ).value,
+      ).toBe('new');
+      expect(
+        presentFixture(presentFixture(presentFixture(presentFixture(cache).worker).questionResponsesMeta).q1)[
+          responder
+        ],
+      ).toMatchObject({ ts: late, storageRefId: 'new-q1' });
+      expect(
+        presentFixture(presentFixture(presentFixture(presentFixture(cache).worker).questionResponsesMeta).q2)[
+          responder
+        ],
+      ).toMatchObject({ ts: early, storageRefId: 'new-q2' });
       const reloaded = mergeWorkerQuestionResponses(
         cache,
         [
@@ -633,7 +662,9 @@ describe('SurveyTool submit cache writes', () => {
         slug,
         identity,
       );
-      expect(reloaded.worker.questionResponses.q1[responder].answer.value).toBe('new');
+      expect(readCacheFixture(reloaded, ['worker', 'questionResponses', 'q1', responder, 'answer', 'value'])).toBe(
+        'new',
+      );
     } finally {
       now.mockRestore();
       await cacheScripts.removeCache('questionsCache', slug);
@@ -648,7 +679,7 @@ describe('SurveyTool submit cache writes', () => {
     const configB = makeWorkerConfig('https://b.example.com', '0xffeeddccbbaa99887766554433221100');
     const identityA = resolveWorkerCanonicalCacheIdentity({ sessionConfig: configA, sessionSlug: slug });
     const identityB = resolveWorkerCanonicalCacheIdentity({ sessionConfig: configB, sessionSlug: slug });
-    const resolveB = (requestedSlug) => (requestedSlug === slug ? configB : null);
+    const resolveB = (requestedSlug: string) => (requestedSlug === slug ? configB : null);
 
     await cacheScripts.writeCache('questionsCache', slug, {
       worker: withWorkerCanonicalCacheIdentity(
@@ -694,12 +725,20 @@ describe('SurveyTool submit cache writes', () => {
       expect(result).toEqual({ questionCacheWritten: true, surveyCacheWritten: true });
       const questionsCache = await cacheScripts.readCache('questionsCache', slug);
       const surveysCache = await cacheScripts.readCache('surveysCache', slug);
-      expect(questionsCache.worker.workerCanonicalIdentity).toEqual(identityB);
-      expect(questionsCache.worker.questions.old).toBeUndefined();
-      expect(questionsCache.worker.questionResponses.q1[responder]).toBeDefined();
-      expect(surveysCache.worker.workerCanonicalIdentity).toEqual(identityB);
-      expect(surveysCache.worker.surveys.old).toBeUndefined();
-      expect(surveysCache.worker.surveyResponses[surveyId][responder]).toBeDefined();
+      expect(presentFixture(presentFixture(questionsCache).worker).workerCanonicalIdentity).toEqual(identityB);
+      expect(presentFixture(presentFixture(presentFixture(questionsCache).worker).questions).old).toBeUndefined();
+      expect(
+        presentFixture(presentFixture(presentFixture(presentFixture(questionsCache).worker).questionResponses).q1)[
+          responder
+        ],
+      ).toBeDefined();
+      expect(presentFixture(presentFixture(surveysCache).worker).workerCanonicalIdentity).toEqual(identityB);
+      expect(presentFixture(presentFixture(presentFixture(surveysCache).worker).surveys).old).toBeUndefined();
+      expect(
+        presentFixture(presentFixture(presentFixture(presentFixture(surveysCache).worker).surveyResponses)[surveyId])[
+          responder
+        ],
+      ).toBeDefined();
     } finally {
       await cacheScripts.removeCache('questionsCache', slug).catch(() => null);
       await cacheScripts.removeCache('surveysCache', slug).catch(() => null);
@@ -711,8 +750,8 @@ describe('SurveyTool submit cache writes', () => {
     const configA = makeWorkerConfig('https://a.example.com', '0x00112233445566778899aabbccddeeff');
     const configB = makeWorkerConfig('https://b.example.com', '0xffeeddccbbaa99887766554433221100');
     const identityA = resolveWorkerCanonicalCacheIdentity({ sessionConfig: configA, sessionSlug: slug });
-    const resolveA = (requestedSlug) => (requestedSlug === slug ? configA : null);
-    const resolveB = (requestedSlug) => (requestedSlug === slug ? configB : null);
+    const resolveA = (requestedSlug: string) => (requestedSlug === slug ? configA : null);
+    const resolveB = (requestedSlug: string) => (requestedSlug === slug ? configB : null);
 
     await cacheScripts.writeCache('questionsCache', slug, {
       worker: withWorkerCanonicalCacheIdentity(
@@ -742,9 +781,11 @@ describe('SurveyTool submit cache writes', () => {
       ).resolves.toEqual({ questionCacheWritten: false, surveyCacheWritten: false });
 
       const questionsCache = await cacheScripts.readCache('questionsCache', slug);
-      expect(questionsCache.worker.workerCanonicalIdentity).toEqual(identityA);
-      expect(questionsCache.worker.questions.existing).toEqual({ id: 'existing' });
-      expect(questionsCache.worker.questions.stale).toBeUndefined();
+      expect(presentFixture(presentFixture(questionsCache).worker).workerCanonicalIdentity).toEqual(identityA);
+      expect(presentFixture(presentFixture(presentFixture(questionsCache).worker).questions).existing).toEqual({
+        id: 'existing',
+      });
+      expect(presentFixture(presentFixture(presentFixture(questionsCache).worker).questions).stale).toBeUndefined();
     } finally {
       await cacheScripts.removeCache('questionsCache', slug).catch(() => null);
       await cacheScripts.removeCache('surveysCache', slug).catch(() => null);

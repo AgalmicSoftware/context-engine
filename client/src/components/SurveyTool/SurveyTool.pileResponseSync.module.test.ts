@@ -1,3 +1,8 @@
+import { presentFixture, recordMapFixture } from './surveyTool.testUtils';
+type DraftApplyArgs = Parameters<
+  NonNullable<NonNullable<Parameters<typeof buildDraftHydrationRunPlan>[0]>['applyDraftEntryToSlice']>
+>[0];
+import { readCacheFixture } from './surveyTool.testUtils';
 import {
   buildAutoDecryptDisabledState,
   buildSurveyQuestionsAuthoringPanelDisplayState,
@@ -17,9 +22,9 @@ import {
 } from './surveyPileBaselineSync';
 import { buildDraftHydrationRunPlan } from './surveyToolHydrationFlow.js';
 
-const cloneValue = (value) => JSON.parse(JSON.stringify(value));
+const cloneValue = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 
-const createQuestion = (id) => ({
+const createQuestion = (id: string) => ({
   id,
   type: 'freeform',
   prompt: id.toUpperCase(),
@@ -33,21 +38,24 @@ const createResponseSlice = (overrides = {}) => ({
   ...overrides,
 });
 
-const applyDraftEntryToSlice = ({ targetSlice, questionId, draftEntry }) => {
-  targetSlice.answers[questionId] = {
-    value: draftEntry?.value || '',
-    encrypted: !!draftEntry?.answerEncrypted,
+const applyDraftEntryToSlice = ({ targetSlice, questionId, draftEntry }: DraftApplyArgs) => {
+  const target = presentFixture(targetSlice);
+  const qid = presentFixture(questionId);
+  presentFixture(target.answers)[qid] = {
+    value: readCacheFixture(draftEntry, [['value', true]]) || '',
+    encrypted: !!readCacheFixture(draftEntry, [['answerEncrypted', true]]),
   };
-  targetSlice.additionalComments[questionId] = {
-    value: draftEntry?.additional || '',
-    encrypted: !!draftEntry?.additionalEncrypted,
+  presentFixture(target.additionalComments)[qid] = {
+    value: readCacheFixture(draftEntry, [['additional', true]]) || '',
+    encrypted: !!readCacheFixture(draftEntry, [['additionalEncrypted', true]]),
   };
-  targetSlice.importance[questionId] = draftEntry?.importance ?? null;
-  targetSlice.conviction[questionId] = draftEntry?.conviction ?? null;
+  presentFixture(target.importance)[qid] = readCacheFixture(draftEntry, [['importance', true]]) ?? null;
+  presentFixture(target.conviction)[qid] = readCacheFixture(draftEntry, [['conviction', true]]) ?? null;
   return true;
 };
 
-const mergeScopedQuestionResponses = (target = {}, source = {}) => mergeQuestionResponses(target, source);
+const mergeScopedQuestionResponses = (target = {}, source = {}) =>
+  recordMapFixture(mergeQuestionResponses(target, source));
 
 describe('SurveyTool pile response sync and JSON controls', () => {
   afterEach(() => {
@@ -342,7 +350,7 @@ describe('SurveyTool pile response sync and JSON controls', () => {
         },
       },
     };
-    const plan = buildDraftHydrationRunPlan({
+    const hydrationFixture = {
       hydrationQuestionIds: ['q1', 'q2', 'q3'],
       pileQuestions,
       forceOverwrite: true,
@@ -360,11 +368,21 @@ describe('SurveyTool pile response sync and JSON controls', () => {
       prevBaseline: createResponseSlice(),
       cloneBaseline: cloneValue,
       applyDraftEntryToSlice,
-    });
+    };
+    const plan = buildDraftHydrationRunPlan(hydrationFixture);
 
     expect(plan.renderedQuestionIds).toEqual(['q1', 'q2', 'q3', 'q4', 'q5', 'q6']);
     expect(plan.allowOverwrite).toBe(true);
-    expect(plan.updates.surveysResponseState?.[0]?.answers?.q6?.value).toBe('off-screen draft');
+    expect(
+      readCacheFixture(plan, [
+        'updates',
+        'surveysResponseState',
+        [0, true],
+        ['answers', true],
+        ['q6', true],
+        ['value', true],
+      ]),
+    ).toBe('off-screen draft');
     // port note: the old test invoked the class draft rehydrate method; this
     // asserts the shared run plan expands full pile ids before applying drafts.
   });
