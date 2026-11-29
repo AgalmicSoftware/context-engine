@@ -1,3 +1,14 @@
+import { discoveryOptionsFixture } from './selectorFixtures.testUtils';
+import type { EnsureLightSbtUniverse } from './sbtSelectorRuntimePorts';
+import {
+  selectorRuntime,
+  sessionListsFixture,
+  displayHydrationFixture,
+  type HydrationFixtureOutput,
+} from './selectorFixtures.testUtils';
+import { presentFixture, fixtureRecord } from '../../utilities/web3/web3.testUtils';
+import type { ComponentProps } from 'react';
+import { readCacheFixture, cacheFixtureObject } from '../../utilities/survey/survey.testUtils';
 import SBTSelector from './SBTSelector';
 import * as sbtDisplayNameUtils from '../../utilities/sbt/sbtDisplayNames.js';
 import * as contractScriptsUtils from '../../utilities/web3/chainGateway.js';
@@ -7,27 +18,27 @@ import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import { cloneSessionModePreset, SESSION_MODE_PRESET_IDS } from '../../utilities/session/sessionModeProfile';
 import { makeInstance as makeBaseInstance, findElement, createDeferred, flushAsync } from './SBTSelector.testUtils';
 
-const buildLegacyRegistryConfig = (slug, config = {}) => ({
+const buildLegacyRegistryConfig = (slug: unknown, config: Record<PropertyKey, unknown> = {}) => ({
   slug,
   ...config,
   __registry: {
     registryChainId: 84532,
     sessionIdHex: '0x00112233445566778899aabbccddeeff',
-    ...(config.__registry || {}),
+    ...cacheFixtureObject(config.__registry || {}),
   },
 });
 
-const makeInstance = (props = {}) => {
+const makeInstance = (props: Partial<ComponentProps<typeof SBTSelector>> = {}) => {
   const slug = props.sessionSlug || 'edge';
   const instance = makeBaseInstance({
     ...props,
-    sessionConfig: buildLegacyRegistryConfig(slug, props.sessionConfig || {}),
+    sessionConfig: buildLegacyRegistryConfig(slug, cacheFixtureObject(props.sessionConfig || {})),
   });
   const readDisplayConfig = instance.getDisplayLookupSessionConfig;
   instance.getDisplayLookupSessionConfig = (targetSlug) => {
     const config = readDisplayConfig(targetSlug);
     if (Object.prototype.hasOwnProperty.call(config || {}, 'sessionModeProfile')) return config;
-    return buildLegacyRegistryConfig(targetSlug, config || {});
+    return buildLegacyRegistryConfig(targetSlug, cacheFixtureObject(config || {}));
   };
   return instance;
 };
@@ -39,10 +50,10 @@ describe('SBTSelector scoped options', () => {
     SBTSelector._sharedLightUniverseKickoffMemo = {};
     localStorage.clear();
     sessionStorage.clear();
-    globalThis.CE_SESSION_SCAN_SCOPE = 'active';
-    globalThis.CE_SESSION_SCAN_SLUGS = [];
+    selectorRuntime.CE_SESSION_SCAN_SCOPE = 'active';
+    selectorRuntime.CE_SESSION_SCAN_SLUGS = [];
     try {
-      delete globalThis.CE_SBT_SELECTOR_AUTO_SEARCH_OTHER_SESSIONS;
+      delete selectorRuntime.CE_SBT_SELECTOR_AUTO_SEARCH_OTHER_SESSIONS;
     } catch (_) {}
   });
 
@@ -51,7 +62,7 @@ describe('SBTSelector scoped options', () => {
     const cachedLower = cachedAddress.toLowerCase();
     const registryProfile = cloneSessionModePreset(SESSION_MODE_PRESET_IDS.TRUSTLESS_PUBLIC_DECENTRALIZED);
     const pureWorkerProfile = cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE);
-    const deferredCacheRead = createDeferred();
+    const deferredCacheRead = createDeferred<Awaited<ReturnType<SBTSelector['readSbtCacheBySlug']>>>();
     const instance = makeInstance({
       sessionSlug: 'edge',
       defaultFeaturedSBTs: [],
@@ -64,7 +75,7 @@ describe('SBTSelector scoped options', () => {
     instance.readSbtCacheBySlug = jest.fn(() => deferredCacheRead.promise);
 
     const groupListsSpy = jest
-      .spyOn(contractScriptsUtils, 'getSessionLists')
+      .spyOn(sessionListsFixture(contractScriptsUtils), 'getSessionLists')
       .mockReturnValue({ featured_SBTs_LIST: [], ignored_SBTs_LIST: [] });
 
     try {
@@ -194,7 +205,7 @@ describe('SBTSelector scoped options', () => {
     });
 
     const groupListsSpy = jest
-      .spyOn(contractScriptsUtils, 'getSessionLists')
+      .spyOn(sessionListsFixture(contractScriptsUtils), 'getSessionLists')
       .mockReturnValue({ featured_SBTs_LIST: [], ignored_SBTs_LIST: [] });
     const scopeSpy = jest.spyOn(sessionScanScopeUtils, 'readSessionScanScope').mockReturnValue('all');
     const allSlugsSpy = jest
@@ -259,7 +270,7 @@ describe('SBTSelector scoped options', () => {
     });
 
     const groupListsSpy = jest
-      .spyOn(contractScriptsUtils, 'getSessionLists')
+      .spyOn(sessionListsFixture(contractScriptsUtils), 'getSessionLists')
       .mockReturnValue({ featured_SBTs_LIST: [], ignored_SBTs_LIST: [] });
     const scopeSpy = jest.spyOn(sessionScanScopeUtils, 'readSessionScanScope').mockReturnValue('general');
 
@@ -290,7 +301,10 @@ describe('SBTSelector scoped options', () => {
       await instance.ensureSbtUniverse({ force: true });
 
       expect(discoverSpy).toHaveBeenCalledTimes(2);
-      expect(discoverSpy.mock.calls.map(([, cfg]) => cfg?.slug)).toEqual(['alpha', 'beta']);
+      expect(discoverSpy.mock.calls.map(([, cfg]) => readCacheFixture(cfg, [['slug', true]]))).toEqual([
+        'alpha',
+        'beta',
+      ]);
     } finally {
       discoverSpy.mockRestore();
       slugsSpy.mockRestore();
@@ -299,7 +313,7 @@ describe('SBTSelector scoped options', () => {
   });
 
   it('kicks off shared light-universe discovery once for the current list-scope session set when available', async () => {
-    const ensureLightSbtUniverse = jest.fn().mockResolvedValue(undefined);
+    const ensureLightSbtUniverse: jest.MockedFunction<EnsureLightSbtUniverse> = jest.fn().mockResolvedValue(undefined);
     const instance = makeInstance({
       sessionSlug: 'edge',
       ensureLightSbtUniverse,
@@ -326,7 +340,7 @@ describe('SBTSelector scoped options', () => {
   });
 
   it('does not re-kick shared light-universe discovery when unrelated session slugs change', async () => {
-    const ensureLightSbtUniverse = jest.fn().mockResolvedValue(undefined);
+    const ensureLightSbtUniverse: jest.MockedFunction<EnsureLightSbtUniverse> = jest.fn().mockResolvedValue(undefined);
     const instance = makeInstance({
       sessionSlug: 'edge',
       ensureLightSbtUniverse,
@@ -352,7 +366,7 @@ describe('SBTSelector scoped options', () => {
   });
 
   it('keeps selector discovery state active while the shared list-scope universe kickoff is still pending', async () => {
-    const kickoff = createDeferred();
+    const kickoff = createDeferred<void>();
     const instance = makeInstance({
       sessionSlug: 'demo',
       ensureLightSbtUniverse: jest.fn(() => kickoff.promise),
@@ -387,9 +401,9 @@ describe('SBTSelector scoped options', () => {
     const address = '0x8181818181818181818181818181818181818181';
     const lower = address.toLowerCase();
     const factoryAddress = '0x00000000000000000000000000000000000000aa';
-    const discovery = createDeferred();
-    const nameHydration = createDeferred();
-    const cacheStore = {
+    const discovery = createDeferred<void>();
+    const nameHydration = createDeferred<HydrationFixtureOutput>();
+    const cacheStore: Record<PropertyKey, unknown> = {
       edge: {
         84532: {
           sbtList: {},
@@ -429,28 +443,32 @@ describe('SBTSelector scoped options', () => {
     instance.getResolvedTargetSlugs = jest.fn(() => ['edge']);
     instance.resolveSbtLabel = jest.fn((sbtInfo, value) => sbtInfo?.name || value);
     instance.scheduleProgressiveOptionsReload = jest.fn();
-    instance.readSbtCacheBySlug = jest.fn(async (slug) => cacheStore[slug] || {});
+    instance.readSbtCacheBySlug = jest.fn(async (slug) =>
+      fixtureRecord(cacheStore[typeof slug === 'symbol' ? slug : String(slug)] || {}),
+    );
 
     const groupListsSpy = jest
-      .spyOn(contractScriptsUtils, 'getSessionLists')
+      .spyOn(sessionListsFixture(contractScriptsUtils), 'getSessionLists')
       .mockReturnValue({ featured_SBTs_LIST: [], ignored_SBTs_LIST: [] });
     const writeSpy = jest
       .spyOn(cacheScriptsUtils, 'updateCacheAtomic')
       .mockImplementation(async (_namespace, slug, updater) => {
-        const value = await updater(cacheStore[slug] || null);
-        cacheStore[slug] = value;
+        const key = typeof slug === 'symbol' ? slug : String(slug);
+        const value = await presentFixture(updater)(cacheStore[key] || null);
+        cacheStore[key] = value;
         return value;
       });
     const discoverSpy = jest
       .spyOn(contractScriptsUtils.default, 'getAllSbtAddressesCached')
       .mockImplementation(async (_provider, _cfg, options = {}) => {
-        options.onDiscoveredAddresses?.({ addresses: [address] });
+        discoveryOptionsFixture(options).onDiscoveredAddresses?.({ addresses: [address] });
         await discovery.promise;
         return [address];
       });
     const hydrateSpy = jest
-      .spyOn(sbtDisplayNameUtils, 'hydrateSbtDisplayNameTargeted')
-      .mockImplementation(async ({ address: candidate }) => {
+      .spyOn(displayHydrationFixture(sbtDisplayNameUtils), 'hydrateSbtDisplayNameTargeted')
+      .mockImplementation(async (args) => {
+        const { address: candidate } = presentFixture(args);
         if (String(candidate || '').toLowerCase() !== lower) {
           return { info: null };
         }
@@ -512,7 +530,7 @@ describe('SBTSelector scoped options', () => {
     const address = '0x8282828282828282828282828282828282828282';
     const lower = address.toLowerCase();
     const factoryAddress = '0x00000000000000000000000000000000000000bb';
-    const cacheStore = {
+    const cacheStore: Record<PropertyKey, unknown> = {
       edge: {
         84532: {
           sbtList: {},
@@ -520,7 +538,7 @@ describe('SBTSelector scoped options', () => {
         },
       },
     };
-    const ensureLightSbtUniverse = jest.fn(async () => {
+    const ensureLightSbtUniverse: jest.MockedFunction<EnsureLightSbtUniverse> = jest.fn(async () => {
       cacheStore.edge = {
         84532: {
           sbtList: {
@@ -564,30 +582,35 @@ describe('SBTSelector scoped options', () => {
     instance.getMetadataLookupConfig = jest.fn(() => ({ slug: 'edge', networkChainId: 84532 }));
     instance.resolveSbtLabel = jest.fn((sbtInfo, value) => sbtInfo?.name || value);
     instance.scheduleProgressiveOptionsReload = jest.fn(({ force = false } = {}) => instance.loadSBTOptions({ force }));
-    instance.readSbtCacheBySlug = jest.fn(async (slug) => cacheStore[slug] || {});
+    instance.readSbtCacheBySlug = jest.fn(async (slug) =>
+      fixtureRecord(cacheStore[typeof slug === 'symbol' ? slug : String(slug)] || {}),
+    );
 
     const groupListsSpy = jest
-      .spyOn(contractScriptsUtils, 'getSessionLists')
+      .spyOn(sessionListsFixture(contractScriptsUtils), 'getSessionLists')
       .mockReturnValue({ featured_SBTs_LIST: [], ignored_SBTs_LIST: [] });
     const writeSpy = jest
       .spyOn(cacheScriptsUtils, 'updateCacheAtomic')
       .mockImplementation(async (_namespace, slug, updater) => {
-        const value = await updater(cacheStore[slug] || null);
-        cacheStore[slug] = value;
+        const key = typeof slug === 'symbol' ? slug : String(slug);
+        const value = await presentFixture(updater)(cacheStore[key] || null);
+        cacheStore[key] = value;
         return value;
       });
     const discoverSpy = jest
       .spyOn(contractScriptsUtils.default, 'getAllSbtAddressesCached')
       .mockImplementation(async (_provider, _cfg, options = {}) => {
-        options.onDiscoveredAddresses?.({ addresses: [address] });
+        discoveryOptionsFixture(options).onDiscoveredAddresses?.({ addresses: [address] });
         return [address];
       });
-    const hydrateSpy = jest.spyOn(sbtDisplayNameUtils, 'hydrateSbtDisplayNameTargeted').mockResolvedValue({
-      info: {
-        name: 'Shared Progressive Badge',
-        unlisted: false,
-      },
-    });
+    const hydrateSpy = jest
+      .spyOn(displayHydrationFixture(sbtDisplayNameUtils), 'hydrateSbtDisplayNameTargeted')
+      .mockResolvedValue({
+        info: {
+          name: 'Shared Progressive Badge',
+          unlisted: false,
+        },
+      });
 
     try {
       await instance.ensureSbtUniverse({ force: true });
@@ -635,19 +658,20 @@ describe('SBTSelector scoped options', () => {
       },
     }));
 
-    const featuredLookup = createDeferred();
+    const featuredLookup = createDeferred<HydrationFixtureOutput>();
     const scopeSpy = jest.spyOn(sessionScanScopeUtils, 'readSessionScanScope').mockReturnValue('list');
     const slugsSpy = jest.spyOn(sessionScanScopeUtils, 'readSessionScanSlugs').mockReturnValue(['alpha']);
     const groupListsSpy = jest
-      .spyOn(contractScriptsUtils, 'getSessionLists')
+      .spyOn(sessionListsFixture(contractScriptsUtils), 'getSessionLists')
       .mockImplementation((slug) =>
         slug === 'alpha'
           ? { featured_SBTs_LIST: [featuredAddress], ignored_SBTs_LIST: [] }
           : { featured_SBTs_LIST: [], ignored_SBTs_LIST: [] },
       );
     const hydrateSpy = jest
-      .spyOn(sbtDisplayNameUtils, 'hydrateSbtDisplayNameTargeted')
-      .mockImplementation(async ({ address }) => {
+      .spyOn(displayHydrationFixture(sbtDisplayNameUtils), 'hydrateSbtDisplayNameTargeted')
+      .mockImplementation(async (args) => {
+        const { address } = presentFixture(args);
         if (String(address).toLowerCase() === featuredLower) {
           return featuredLookup.promise;
         }
@@ -726,7 +750,7 @@ describe('SBTSelector scoped options', () => {
     });
 
     const groupListsSpy = jest
-      .spyOn(contractScriptsUtils, 'getSessionLists')
+      .spyOn(sessionListsFixture(contractScriptsUtils), 'getSessionLists')
       .mockReturnValue({ featured_SBTs_LIST: [], ignored_SBTs_LIST: [] });
     const scopeSpy = jest.spyOn(sessionScanScopeUtils, 'readSessionScanScope').mockReturnValue('list');
     const slugsSpy = jest.spyOn(sessionScanScopeUtils, 'readSessionScanSlugs').mockReturnValue(['general']);
@@ -805,7 +829,7 @@ describe('SBTSelector scoped options', () => {
     });
 
     const groupListsSpy = jest
-      .spyOn(contractScriptsUtils, 'getSessionLists')
+      .spyOn(sessionListsFixture(contractScriptsUtils), 'getSessionLists')
       .mockReturnValue({ featured_SBTs_LIST: [], ignored_SBTs_LIST: [] });
     const scopeSpy = jest.spyOn(sessionScanScopeUtils, 'readSessionScanScope').mockReturnValue('list');
     const slugsSpy = jest.spyOn(sessionScanScopeUtils, 'readSessionScanSlugs').mockReturnValue(['alpha', 'beta']);
@@ -820,9 +844,9 @@ describe('SBTSelector scoped options', () => {
         `10:${sharedLower}`,
         `84532:${sharedLower}`,
       ]);
-      expect(instance.state.sbtOptions.map((entry) => entry.chainId).sort((left, right) => left - right)).toEqual([
-        10, 84532,
-      ]);
+      expect(
+        instance.state.sbtOptions.map((entry) => entry.chainId).sort((left, right) => Number(left) - Number(right)),
+      ).toEqual([10, 84532]);
     } finally {
       namespaceSpy.mockRestore();
       slugsSpy.mockRestore();
@@ -872,7 +896,7 @@ describe('SBTSelector scoped options', () => {
     });
 
     const groupListsSpy = jest
-      .spyOn(contractScriptsUtils, 'getSessionLists')
+      .spyOn(sessionListsFixture(contractScriptsUtils), 'getSessionLists')
       .mockImplementation((slug) =>
         slug === 'beta'
           ? { featured_SBTs_LIST: [], ignored_SBTs_LIST: [ignoredAddress] }
@@ -914,7 +938,7 @@ describe('SBTSelector scoped options', () => {
     }));
 
     const groupListsSpy = jest
-      .spyOn(contractScriptsUtils, 'getSessionLists')
+      .spyOn(sessionListsFixture(contractScriptsUtils), 'getSessionLists')
       .mockReturnValue({ featured_SBTs_LIST: [], ignored_SBTs_LIST: [] });
     const scopeSpy = jest.spyOn(sessionScanScopeUtils, 'readSessionScanScope').mockReturnValue('list');
     const slugsSpy = jest.spyOn(sessionScanScopeUtils, 'readSessionScanSlugs').mockReturnValue(['demo']);
@@ -981,7 +1005,7 @@ describe('SBTSelector scoped options', () => {
     }));
 
     const groupListsSpy = jest
-      .spyOn(contractScriptsUtils, 'getSessionLists')
+      .spyOn(sessionListsFixture(contractScriptsUtils), 'getSessionLists')
       .mockReturnValue({ featured_SBTs_LIST: [], ignored_SBTs_LIST: [] });
     const scopeSpy = jest.spyOn(sessionScanScopeUtils, 'readSessionScanScope').mockReturnValue('list');
     const slugsSpy = jest.spyOn(sessionScanScopeUtils, 'readSessionScanSlugs').mockReturnValue(['demo']);
@@ -1065,7 +1089,7 @@ describe('SBTSelector scoped options', () => {
     });
 
     const groupListsSpy = jest
-      .spyOn(contractScriptsUtils, 'getSessionLists')
+      .spyOn(sessionListsFixture(contractScriptsUtils), 'getSessionLists')
       .mockReturnValue({ featured_SBTs_LIST: [], ignored_SBTs_LIST: [] });
     const scopeSpy = jest.spyOn(sessionScanScopeUtils, 'readSessionScanScope').mockReturnValue('list');
     const slugsSpy = jest.spyOn(sessionScanScopeUtils, 'readSessionScanSlugs').mockReturnValue(['demo']);
@@ -1117,11 +1141,13 @@ describe('SBTSelector scoped options', () => {
     });
 
     const groupListsSpy = jest
-      .spyOn(contractScriptsUtils, 'getSessionLists')
+      .spyOn(sessionListsFixture(contractScriptsUtils), 'getSessionLists')
       .mockReturnValue({ featured_SBTs_LIST: [], ignored_SBTs_LIST: [] });
     const scopeSpy = jest.spyOn(sessionScanScopeUtils, 'readSessionScanScope').mockReturnValue('list');
     const slugsSpy = jest.spyOn(sessionScanScopeUtils, 'readSessionScanSlugs').mockReturnValue(['demo']);
-    const hydrateSpy = jest.spyOn(sbtDisplayNameUtils, 'hydrateSbtDisplayNameTargeted').mockResolvedValue(null);
+    const hydrateSpy = jest
+      .spyOn(displayHydrationFixture(sbtDisplayNameUtils), 'hydrateSbtDisplayNameTargeted')
+      .mockResolvedValue(null);
 
     try {
       await instance.loadSBTOptions({ force: true });
@@ -1192,7 +1218,7 @@ describe('SBTSelector scoped options', () => {
     });
 
     const groupListsSpy = jest
-      .spyOn(contractScriptsUtils, 'getSessionLists')
+      .spyOn(sessionListsFixture(contractScriptsUtils), 'getSessionLists')
       .mockImplementation((slug) =>
         slug === 'alpha'
           ? { featured_SBTs_LIST: [featuredAddress], ignored_SBTs_LIST: [] }
@@ -1236,7 +1262,7 @@ describe('SBTSelector scoped options', () => {
     const scopeSpy = jest.spyOn(sessionScanScopeUtils, 'readSessionScanScope').mockReturnValue('list');
     const slugsSpy = jest.spyOn(sessionScanScopeUtils, 'readSessionScanSlugs').mockReturnValue(['edge']);
     const listsSpy = jest
-      .spyOn(contractScriptsUtils, 'getSessionLists')
+      .spyOn(sessionListsFixture(contractScriptsUtils), 'getSessionLists')
       .mockReturnValue({ featured_SBTs_LIST: [], ignored_SBTs_LIST: [] });
     const strictSpy = jest.spyOn(contractScriptsUtils, 'getSessionConfigBySlugOrDefault').mockImplementation((slug) => {
       const normalized = String(slug || '')
@@ -1271,10 +1297,11 @@ describe('SBTSelector scoped options', () => {
     });
     const demoSpy = jest.spyOn(contractScriptsUtils, 'getDemoSessionConfigBySlug').mockReturnValue(null);
     const hydrateSpy = jest
-      .spyOn(sbtDisplayNameUtils, 'hydrateSbtDisplayNameTargeted')
-      .mockImplementation(async ({ address }) => ({
+      .spyOn(displayHydrationFixture(sbtDisplayNameUtils), 'hydrateSbtDisplayNameTargeted')
+      .mockImplementation(async (args) => ({
         info: {
-          name: String(address).toLowerCase() === featuredLower ? 'Scoped Default Featured' : 'Other',
+          name:
+            String(presentFixture(args).address).toLowerCase() === featuredLower ? 'Scoped Default Featured' : 'Other',
           sessionSlug: 'edge',
           sessionSlugExplicit: true,
           unlisted: false,
