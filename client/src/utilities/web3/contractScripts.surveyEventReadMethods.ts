@@ -1,5 +1,8 @@
 import { responsePairKey, responseReadWindowOptions, type ResponseReadWindow } from './responseReadWindow.js';
-import type { ContractScriptsMethodMap, ContractScriptsRuntimeDeps } from './contractScripts.runtimeDeps.js';
+import type { providers, utils } from 'ethers';
+import type { SurveyPayloadReadOptions } from './contractScripts.types.js';
+import type { SurveyEventReadDeps, SurveyEventReadContext } from './contractScripts.types.js';
+type EventReadMethods = ThisType<SurveyEventReadContext> & Record<string, (...args: never[]) => unknown>;
 
 type ProviderName = string;
 type AddressInput = string;
@@ -8,20 +11,29 @@ type BlockRangeInput = number | 'latest' | string | null | undefined;
 type GroupKeyOrConfig = string | Record<string, unknown> | null | undefined;
 type ScanOptions = Record<string, unknown> | null;
 type ProgressCallback = ((progress: Record<string, unknown>) => void) | null;
-type PartialDataCallback = ((data: Record<string, unknown>, cursor?: number) => void) | null;
-type ParsedSurveyEvent = {
-  args: {
+type QuestionResponseRow = Omit<LatestQuestionPair, 'qId'> & {
+  questionId: string;
+  response: unknown;
+  timestamp: number;
+};
+type QuestionResponseProgress = {
+  chunkFrom: number;
+  chunkTo: number;
+  doneSoFarBlocks: number;
+  totalRangeBlocks: number;
+  remainingBlocks: number;
+  chunkEventCount: number;
+  overallEventCount: number;
+};
+type PartialDataCallback = ((data: Record<string, QuestionResponseRow[]>, cursor: number) => void) | null;
+type ParsedSurveyEvent = utils.LogDescription & {
+  args: utils.Result & {
     responder: string;
     surveyId: string;
     questionIds?: string[];
   };
 };
-type ContractLogLike = {
-  blockNumber?: number | string | null;
-  transactionIndex?: number | string | null;
-  logIndex?: number | string | null;
-  [key: string]: unknown;
-};
+type ContractLogLike = providers.Log;
 type ParsedEventWithPosition = {
   event: ParsedSurveyEvent;
   blockNumber: number;
@@ -45,9 +57,7 @@ type LatestResponder = {
 // RPC nodes behind a load balancer can lag the head they report, so unchanged pairs read a little below it.
 const UNCHANGED_READ_MARGIN_BLOCKS = 16;
 
-export const createContractScriptsSurveyEventReadMethods = (
-  deps: ContractScriptsRuntimeDeps,
-): ContractScriptsMethodMap => {
+export const createContractScriptsSurveyEventReadMethods = (deps: SurveyEventReadDeps) => {
   const {
     SURVEYS,
     SURVEYS_INTERFACE,
@@ -71,7 +81,7 @@ export const createContractScriptsSurveyEventReadMethods = (
   return {
     async getBoundedResponseReadWindow(
       groupKeyOrCfg: GroupKeyOrConfig,
-      opts: Record<string, unknown> = {},
+      opts: SurveyPayloadReadOptions = {},
     ): Promise<ResponseReadWindow> {
       const cfg = opts._resolvedCfg || resolveSession(groupKeyOrCfg || '');
       const rawEnd = cfg?.blockLimits?.end;
@@ -95,7 +105,7 @@ export const createContractScriptsSurveyEventReadMethods = (
           head,
         );
         for (const log of logs) {
-          const { args } = SURVEYS_INTERFACE.parseLog(log);
+          const { args } = SURVEYS_INTERFACE.parseLog(log) as ParsedSurveyEvent;
           for (const id of [...(args.questionIds || []), args.surveyId]) {
             if (id && id !== ethers.constants.HashZero) laterPairs.add(responsePairKey(args.responder, id));
           }
@@ -119,7 +129,7 @@ export const createContractScriptsSurveyEventReadMethods = (
       fromBlock: BlockRangeInput = 0,
       toBlock: BlockRangeInput = 'latest',
       onChunkProgress: ProgressCallback = null,
-      onPartialData: PartialDataCallback = null,
+      onPartialData: ((questionIds: string[], scannedToBlock: number) => void) | null = null,
       groupKeyOrCfg: GroupKeyOrConfig,
       scanOptions: ScanOptions = null,
     ) {
@@ -173,7 +183,7 @@ export const createContractScriptsSurveyEventReadMethods = (
       providerName: ProviderName,
       fromCustomBlock: BlockRangeInput = 0,
       toCustomBlock: BlockRangeInput = 'latest',
-      onChunkProgress: ProgressCallback = null,
+      onChunkProgress: ((progress: QuestionResponseProgress) => void) | null = null,
       onPartialData: PartialDataCallback = null,
       groupKeyOrCfg: GroupKeyOrConfig,
       opts: { forceArweaveFetch?: boolean } = {},
@@ -197,7 +207,7 @@ export const createContractScriptsSurveyEventReadMethods = (
 
         const provider = getSurveysReadProviderForSession(groupKeyOrCfg, cfg, chId);
 
-        const contract = new ethers.Contract(addr, SURVEYS, provider as any);
+        const contract = new ethers.Contract(addr, SURVEYS, provider);
         const responsesSubmittedEventFilter = contract.filters.ResponsesSubmitted(null, null, null);
 
         // Per-group base window + clamp caller overrides
@@ -231,7 +241,7 @@ export const createContractScriptsSurveyEventReadMethods = (
           resolvedToBlockNum,
         );
         const parsedEvents: ParsedEventWithPosition[] = rawLogs.map((log: ContractLogLike) => ({
-          event: SURVEYS_INTERFACE.parseLog(log),
+          event: SURVEYS_INTERFACE.parseLog(log) as ParsedSurveyEvent,
           blockNumber: Number(log?.blockNumber || 0),
           transactionIndex: Number(log?.transactionIndex || 0),
           logIndex: Number(log?.logIndex || 0),
@@ -265,7 +275,7 @@ export const createContractScriptsSurveyEventReadMethods = (
           ? await this.getBoundedResponseReadWindow(groupKeyOrCfg, { _resolvedCfg: cfg })
           : null;
         const failedResponses: Record<string, unknown>[] = [];
-        const fullRangeAggregator: Record<string, unknown[]> = {};
+        const fullRangeAggregator: Record<string, QuestionResponseRow[]> = {};
         let lowestRetryableFailedBlock: number | null = null;
         await Promise.all(
           uniquePairs.map(async ({ responder, qId, blockNumber, transactionIndex, logIndex }) => {
@@ -376,7 +386,7 @@ export const createContractScriptsSurveyEventReadMethods = (
       fromBlock: BlockRangeInput = null,
       toBlock: BlockRangeInput = null,
       groupKeyOrCfg: GroupKeyOrConfig = null,
-      opts: Record<string, unknown> = {},
+      opts: SurveyPayloadReadOptions = {},
     ) {
       return contractEventScanMethods.getQuestionResponsesByAddress(
         this,
@@ -411,7 +421,7 @@ export const createContractScriptsSurveyEventReadMethods = (
       // Provider resolution: group → chain provider; otherwise defaultProvider/Infura (no signer)
       const provider = getSurveysReadProviderForSession(groupKeyOrCfg, cfg, chId);
 
-      const SurveyContract = new ethers.Contract(addr, SURVEYS, provider as any);
+      const SurveyContract = new ethers.Contract(addr, SURVEYS, provider);
       const surveyAddedEventFilter = SurveyContract.filters.SurveyAdded(null, null);
 
       // Per-group base window + clamp caller overrides
@@ -433,7 +443,7 @@ export const createContractScriptsSurveyEventReadMethods = (
       });
       const rawLogs = await fetchLogsSmartWithProvider(provider, surveyAddedEventFilter, fromBlockNum, toBlockNum);
       const events: Pick<ParsedEventWithPosition, 'event' | 'blockNumber'>[] = rawLogs.map((log: ContractLogLike) => ({
-        event: SURVEYS_INTERFACE.parseLog(log),
+        event: SURVEYS_INTERFACE.parseLog(log) as ParsedSurveyEvent,
         blockNumber: Number(log.blockNumber),
       }));
 
@@ -468,7 +478,7 @@ export const createContractScriptsSurveyEventReadMethods = (
 
       const provider = getSurveysReadProviderForSession(groupKeyOrCfg, cfg, chId);
 
-      const SurveyContract = new ethers.Contract(addr, SURVEYS, provider as any);
+      const SurveyContract = new ethers.Contract(addr, SURVEYS, provider);
 
       // 🔐 Normalize
       const ensureHash = (v: Bytes32Input) => {
@@ -512,7 +522,7 @@ export const createContractScriptsSurveyEventReadMethods = (
       });
       const rawLogs = await fetchLogsSmartWithProvider(provider, responseSubmittedEventTopic, fromBlockNum, toBlockNum);
       const parsedEvents: ParsedEventWithPosition[] = rawLogs.map((log: ContractLogLike) => ({
-        event: SURVEYS_INTERFACE.parseLog(log),
+        event: SURVEYS_INTERFACE.parseLog(log) as ParsedSurveyEvent,
         blockNumber: Number(log?.blockNumber || 0),
         transactionIndex: Number(log?.transactionIndex || 0),
         logIndex: Number(log?.logIndex || 0),
@@ -613,5 +623,5 @@ export const createContractScriptsSurveyEventReadMethods = (
     },
 
     // === CHANGED: +groupKeyOrCfg (optional). Threads group to getSurveyHash.
-  };
+  } satisfies EventReadMethods;
 };

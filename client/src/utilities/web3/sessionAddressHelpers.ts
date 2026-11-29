@@ -9,14 +9,16 @@ import { resolveDemoSessionBySlug } from './sessionConfigResolvers.js';
 import { resolveSessionContractRef } from '../session/sessionNaming.js';
 import { getSessionContractsForChain } from '../../variables/chains.js';
 
-type AnyRecord = Record<string, any>;
+type UnknownRecord = Record<string, unknown>;
+const hasOptionalFields = (value: unknown): value is Readonly<UnknownRecord> => value !== null && value !== undefined;
+const readOptionalField = (value: unknown, key: string): unknown => (hasOptionalFields(value) ? value[key] : undefined);
 type ContractRef = {
   address: string;
   chainId?: number;
 };
 
-function getSessionAddresses(cfg: AnyRecord | null | undefined): Record<string, ContractRef> {
-  if (cfg && cfg.__unresolved) {
+function getSessionAddresses(cfg: unknown): Record<string, ContractRef> {
+  if (cfg && readOptionalField(cfg, '__unresolved')) {
     return {};
   }
   const normalizeContractRef = (value: unknown): Partial<ContractRef> => {
@@ -26,7 +28,7 @@ function getSessionAddresses(cfg: AnyRecord | null | undefined): Record<string, 
       return address ? { address } : {};
     }
     if (typeof value !== 'object') return {};
-    const source = value as AnyRecord;
+    const source = value as UnknownRecord;
     const address = String(source.address ?? source.contractAddress ?? source.addr ?? source.target ?? '').trim();
     const chainId = Number(source.chainId || source.chainID || source.networkChainId || source.chain || 0) || undefined;
     return {
@@ -37,13 +39,14 @@ function getSessionAddresses(cfg: AnyRecord | null | undefined): Record<string, 
   const out: Record<string, ContractRef> = {};
   // Temporary migration guard: registry cache can contain partial metadata before contracts are hydrated.
   // Do not implicitly fall back to "general" when cfg is missing/unknown.
-  const hasExplicitSlug = typeof cfg?.slug === 'string';
-  const fallbackCfg = hasExplicitSlug ? resolveDemoSessionBySlug(cfg.slug) : null;
-  const declared = (cfg && cfg.contracts) || {};
+  const hasExplicitSlug = typeof readOptionalField(cfg, 'slug') === 'string';
+  const fallbackCfg = hasExplicitSlug ? resolveDemoSessionBySlug(readOptionalField(cfg, 'slug')) : null;
+  const declared = (cfg && readOptionalField(cfg, 'contracts')) || {};
   const fallbackContracts = (fallbackCfg && fallbackCfg.contracts) || {};
-  const fallbackChainId = Number(cfg?.networkChainId || fallbackCfg?.networkChainId || 0) || undefined;
-  const chainDefaultContracts: AnyRecord = fallbackChainId
-    ? ((getSessionContractsForChain(fallbackChainId) || {}) as AnyRecord)
+  const fallbackChainId =
+    Number(readOptionalField(cfg, 'networkChainId') || fallbackCfg?.networkChainId || 0) || undefined;
+  const chainDefaultContracts: UnknownRecord = fallbackChainId
+    ? getSessionContractsForChain(fallbackChainId) || {}
     : {};
 
   // 1) Copy all contract keys with per-field fallback to demo session config.
@@ -53,7 +56,7 @@ function getSessionAddresses(cfg: AnyRecord | null | undefined): Record<string, 
     ...Object.keys(declared),
   ]);
   keys.forEach((key) => {
-    const primary = normalizeContractRef(declared[key]);
+    const primary = normalizeContractRef(readOptionalField(declared, key));
     const secondary = normalizeContractRef(fallbackContracts[key]);
     const tertiary = normalizeContractRef((chainDefaultContracts || {})[key]);
     const address = primary.address || secondary.address || tertiary.address || '';
@@ -86,15 +89,15 @@ function getSessionAddresses(cfg: AnyRecord | null | undefined): Record<string, 
 }
 
 function getSessionBlockWindow(
-  cfg: AnyRecord | null,
+  cfg: unknown,
   fromBlock: unknown,
   toBlock: unknown,
 ): { fromBlock: number; toBlock: number } {
   let f = Number(fromBlock || 0);
   let t = Number(toBlock || 0);
-  const lim = cfg && cfg.blockLimits;
-  if (lim && lim.start != null) f = Math.max(f, Number(lim.start));
-  if (lim && lim.end != null) t = Math.min(t, Number(lim.end));
+  const lim = cfg && readOptionalField(cfg, 'blockLimits');
+  if (lim && readOptionalField(lim, 'start') != null) f = Math.max(f, Number(readOptionalField(lim, 'start')));
+  if (lim && readOptionalField(lim, 'end') != null) t = Math.min(t, Number(readOptionalField(lim, 'end')));
   return { fromBlock: f, toBlock: t };
 }
 

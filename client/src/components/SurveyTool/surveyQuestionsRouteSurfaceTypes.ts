@@ -10,14 +10,14 @@ import type {
   SurveyQuestionsSubmitFooterDisplayState,
 } from './surveyQuestionsTypes.js';
 
-type SurveyQuestionsRouteAnswerRenderer = (
-  question: any,
-  answers: any,
+export type SurveyQuestionsRouteAnswerRenderer = (
+  question: unknown,
+  answers: unknown,
   index: number,
   isOwnResponse: unknown,
 ) => React.ReactNode;
 
-type SurveyQuestionsRouteSurveyAnswersRenderer = (responses: any[], isOwnResponse: unknown) => React.ReactNode;
+export type SurveyQuestionsRouteSurveyAnswersRenderer = (responses: unknown, isOwnResponse: unknown) => React.ReactNode;
 
 export type SurveyQuestionsRouteTopStripProps = {
   topRef?: React.Ref<HTMLDivElement>;
@@ -37,15 +37,15 @@ export type SurveyQuestionsRouteTopStripProps = {
 export type SurveyQuestionsRouteResponseViewProps = {
   isLoadingResponse?: boolean;
   noResponse?: boolean;
-  parsedViewAddressAnswers?: any;
-  questionPool?: any[];
+  parsedViewAddressAnswers?: unknown;
+  questionPool?: unknown;
   questionPoolReady?: unknown;
   renderQuestionAnswer?: SurveyQuestionsRouteAnswerRenderer;
   renderSurveyAnswers?: SurveyQuestionsRouteSurveyAnswersRenderer;
   responderAddress?: string;
   responseLookupWarning?: React.ReactNode;
   singleQuestionMode?: unknown;
-  userAnswers?: any;
+  userAnswers?: unknown;
   viewAddress?: string;
 };
 
@@ -60,12 +60,12 @@ export type SurveyQuestionsRouteAuthoringPanelProps = {
 export type SurveyQuestionsRouteSubmittedResponseViewProps = {
   isOwnResponse?: unknown;
   isVisible?: boolean;
-  questionPool?: any[];
+  questionPool?: unknown;
   questionPoolReady?: unknown;
   renderQuestionAnswer?: SurveyQuestionsRouteAnswerRenderer;
   renderSurveyAnswers?: SurveyQuestionsRouteSurveyAnswersRenderer;
   singleQuestionMode?: unknown;
-  userAnswers?: any;
+  userAnswers?: unknown;
 };
 
 export type SurveyQuestionsRouteSubmitFooterProps = {

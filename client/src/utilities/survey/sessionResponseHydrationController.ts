@@ -128,23 +128,24 @@ interface HandlePartialResponseDataOptions {
 
 const RECENT_RESPONSE_PREFETCH_WINDOW_COUNT = 12;
 
-interface ResponseHydrationContractScripts {
-  getRelevantBlockWindowForFilter: (sessionRef: unknown) => Promise<{ fromBlock: number; toBlock: number }>;
-  getQuestionResponsesChunkedWithCallback: (
-    providerName: string,
-    fromBlock: number,
-    toBlock: number,
-    handleProgress: unknown,
-    handlePartialData: unknown,
-    slug: string,
-    opts?: CacheRecord,
-  ) => Promise<unknown>;
-  getResponse: (providerName: string, responder: string, questionId: string, slug: string) => Promise<unknown>;
-}
-
-interface ResponseHydrationCryptoUtils {
-  hashIdentifier?: (value: unknown) => string;
-}
+type ResponseHydrationContractScripts = {
+  getRelevantBlockWindowForFilter: OmitThisParameter<
+    ReturnType<
+      typeof import('../web3/contractHelpers.js').createContractHelperMethods
+    >['getRelevantBlockWindowForFilter']
+  >;
+} & Pick<
+  ReturnType<
+    typeof import('../web3/contractScripts.surveyEventReadMethods.js').createContractScriptsSurveyEventReadMethods
+  >,
+  'getQuestionResponsesChunkedWithCallback'
+> &
+  Pick<
+    ReturnType<
+      typeof import('../web3/contractScripts.surveyPayloadReadMethods.js').createContractScriptsSurveyPayloadReadMethods
+    >,
+    'getResponse'
+  >;
 
 export interface SessionResponseHydrationHost {
   [key: string]: unknown;
@@ -189,8 +190,8 @@ interface SessionResponseHydrationControllerRuntime {
 }
 
 const mainSiteLog = createLogger('mainSite');
-const responseHydrationContractScripts = contractScripts as unknown as ResponseHydrationContractScripts;
-const responseHydrationCryptoUtils = cryptoUtils as unknown as ResponseHydrationCryptoUtils;
+const responseHydrationContractScripts: ResponseHydrationContractScripts = contractScripts;
+const responseHydrationCryptoUtils: Pick<typeof cryptoUtils, 'hashIdentifier'> = cryptoUtils;
 
 class ResponseCachePersistenceError extends Error {}
 
@@ -387,7 +388,9 @@ const buildAllowedResponseSessionIdentities = (slug: string): Set<string> => {
   addSessionIdentityCandidate(allowed, slug);
 
   const normalizedSlug = normalizeSessionIdentity(slug);
-  const scriptsAny = contractScripts as unknown as Record<string, unknown>;
+  const scriptsAny: Partial<
+    Pick<typeof import('../web3/chainGateway.js'), 'getSessionConfigBySlug' | 'getDemoSessionConfigBySlug'>
+  > = contractScripts;
 
   const addConfigIdentities = (cfg: unknown): void => {
     if (!isRecord(cfg)) return;

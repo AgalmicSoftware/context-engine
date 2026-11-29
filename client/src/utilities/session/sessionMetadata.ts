@@ -7,6 +7,30 @@
  */
 import type { SessionMetadata, UnknownRecord } from './sessionTypes.js';
 
+type WithoutAuthoritativeGates<T> = T extends UnknownRecord
+  ? { [Key in keyof T as Key extends 'sponsored' | 'sponsoredSbtAddress' | 'gates' ? never : Key]: T[Key] }
+  : unknown;
+type WithNormalizedSessionNames<T> = T extends UnknownRecord
+  ? {
+      [
+        Key in keyof T as Key extends
+          | 'sessionName'
+          | 'sessionInfo'
+          | 'sessionInfoEncrypted'
+          | 'orgName'
+          | 'orgInfo'
+          | 'orgInfoEncrypted'
+          | 'encryptedOrgInfo'
+          ? never
+          : Key
+      ]: T[Key];
+    } & {
+      sessionName?: string;
+      sessionInfo?: string;
+      sessionInfoEncrypted?: unknown;
+    }
+  : unknown;
+
 const DEFAULT_LIT_NETWORK = 'chipotle';
 const LEGACY_LIT_NETWORK_ALIASES = Object.freeze({
   chipotle: 'chipotle',
@@ -37,13 +61,13 @@ const resolveCanonicalLitNetwork = (value: unknown): string => {
  * @param {unknown} metadata
  * @returns {unknown}
  */
-export const stripAuthoritativeSessionGateFields = (metadata: unknown): unknown => {
-  if (!isObj(metadata)) return metadata;
+export const stripAuthoritativeSessionGateFields = <T>(metadata: T): WithoutAuthoritativeGates<T> => {
+  if (!isObj(metadata)) return metadata as WithoutAuthoritativeGates<T>;
   const next = cloneMetadata(metadata);
   delete next.sponsored;
   delete next.sponsoredSbtAddress;
   delete next.gates;
-  return next;
+  return next as WithoutAuthoritativeGates<T>;
 };
 
 /**
@@ -51,8 +75,8 @@ export const stripAuthoritativeSessionGateFields = (metadata: unknown): unknown 
  * @param {unknown} metadata
  * @returns {unknown}
  */
-export const normalizeSessionNaming = (metadata: unknown): unknown => {
-  if (!isObj(metadata)) return metadata;
+export const normalizeSessionNaming = <T>(metadata: T): WithNormalizedSessionNames<T> => {
+  if (!isObj(metadata)) return metadata as WithNormalizedSessionNames<T>;
   const next = cloneMetadata(metadata);
 
   const sessionName = readTrimmedString(next.sessionName);
@@ -81,7 +105,7 @@ export const normalizeSessionNaming = (metadata: unknown): unknown => {
   delete next.orgInfoEncrypted;
   delete next.encryptedOrgInfo;
 
-  return next;
+  return next as WithNormalizedSessionNames<T>;
 };
 
 /**

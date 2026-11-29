@@ -1,14 +1,15 @@
 import { describeHostedFaucetSetup, faucetAddressFromKey } from './sessionWizardHostedFaucet';
 import { toStr } from '../../utilities/shared/primitives.js';
 import { normalizeOriginList } from '../../utilities/urlUtils.js';
-import type { SessionModeProfile } from '../../utilities/session/sessionModeProfile';
-import type { AnyRecord, WorkerSecretsLike } from '../shellTypes';
+import type { WorkerSecretsLike } from '../shellTypes';
 import { normalizeAiModels, normalizeAiProvider } from './sessionWizardAiConfig';
 import { resolveSessionWizardModeRequirements } from './sessionWizardModeRequirements';
 import { resolveSessionWizardResourceSecretFields } from './sessionWizardResourceConfig';
 import { CHIPOTLE_LIT_CONFIG_FIELDS } from './sessionWizardWorkerSecretSupport';
 import { normalizeSessionWizardSlug, normalizeSessionWizardWorkerUrl } from './sessionWizardUrlSupport';
 import { canonicalizeSessionWizardJson, fingerprintSessionWizardJson } from './sessionWizardCanonicalJson';
+
+type UnknownRecord = Record<string, unknown>;
 
 const PROOF_VERSION = 1 as const;
 const FINGERPRINT_PATTERN = /^[a-f0-9]{64}$/;
@@ -29,7 +30,7 @@ export type SessionWizardWorkerRequirementProof = {
 
 type RequirementContext = {
   sessionConfig?: unknown;
-  sessionModeProfile?: SessionModeProfile | null;
+  sessionModeProfile?: unknown;
   sessionAi?: unknown;
   workerAllowOrigins?: unknown;
 };
@@ -41,16 +42,16 @@ type WorkerIdentityInput = {
 };
 
 type SecretSelectionInput = RequirementContext & {
-  workerSecrets?: WorkerSecretsLike | AnyRecord;
+  workerSecrets?: WorkerSecretsLike | UnknownRecord;
   fallbackRequiredSecretFields?: readonly string[];
 };
 
 type BuildProofInput = RequirementContext &
   WorkerIdentityInput & {
-    workerSecrets?: WorkerSecretsLike | AnyRecord;
+    workerSecrets?: WorkerSecretsLike | UnknownRecord;
     requiredSecretFields?: readonly string[];
     remoteManagedSecretFields?: readonly string[];
-    litRuntimeConfig?: WorkerSecretsLike | AnyRecord;
+    litRuntimeConfig?: WorkerSecretsLike | UnknownRecord;
     workerConfig?: unknown;
   };
 
@@ -75,7 +76,7 @@ const createSecretFingerprintSalt = (): string => {
   }
 };
 
-const normalizeFieldList = (fields: readonly string[] = []): string[] =>
+const normalizeFieldList = (fields: readonly unknown[] = []): string[] =>
   Array.from(new Set(fields.map((field) => toStr(field).trim()).filter(Boolean))).sort();
 
 const normalizeWorkerAllowOrigins = (value: unknown): string[] => {
@@ -85,7 +86,7 @@ const normalizeWorkerAllowOrigins = (value: unknown): string[] => {
   return Array.from(new Set(normalizeOriginList(entries))).sort();
 };
 
-const uniqueFieldList = (fields: readonly string[] = []): string[] =>
+const uniqueFieldList = (fields: readonly unknown[] = []): string[] =>
   Array.from(new Set(fields.map((field) => toStr(field).trim()).filter(Boolean)));
 
 const normalizeSessionId = (value: unknown): string => {
@@ -96,10 +97,10 @@ const normalizeSessionId = (value: unknown): string => {
 
 const buildWorkerConfigFingerprint = (value: unknown): string => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return '';
-  const source = value as AnyRecord;
+  const source = value as UnknownRecord;
   const normalized = Object.keys(source)
     .sort()
-    .reduce<AnyRecord>((result, field) => {
+    .reduce<UnknownRecord>((result, field) => {
       if (SERVER_MANAGED_WORKER_CONFIG_FIELDS.has(field)) return result;
       const entry = source[field];
       if (field === 'adminAddress' || field === 'registryAddress') {
@@ -119,7 +120,7 @@ const buildWorkerConfigFingerprint = (value: unknown): string => {
 };
 
 const normalizeLitRuntimeConfig = (value: unknown): Record<string, string> => {
-  const source = value && typeof value === 'object' && !Array.isArray(value) ? (value as AnyRecord) : {};
+  const source = value && typeof value === 'object' && !Array.isArray(value) ? (value as UnknownRecord) : {};
   return CHIPOTLE_LIT_CONFIG_FIELDS.reduce<Record<string, string>>((result, field) => {
     result[field] = toStr(source[field]).trim();
     return result;
@@ -138,17 +139,19 @@ const buildWorkerIdentityFingerprint = ({ workerUrl, sessionSlug, sessionId }: W
 };
 
 const normalizeAiModelAssignments = (value: unknown): Record<string, { provider: string; model: string }> => {
-  const ai = value && typeof value === 'object' && !Array.isArray(value) ? (value as AnyRecord) : {};
+  const ai = value && typeof value === 'object' && !Array.isArray(value) ? (value as UnknownRecord) : {};
   const fallbackProvider = normalizeAiProvider(ai.mode || ai.provider || 'openai');
   const models = normalizeAiModels(
-    ai.models && typeof ai.models === 'object' ? (ai.models as AnyRecord) : {},
+    ai.models && typeof ai.models === 'object' ? (ai.models as UnknownRecord) : {},
     fallbackProvider,
-    ai.transcription && typeof ai.transcription === 'object' ? (ai.transcription as AnyRecord) : undefined,
+    ai.transcription && typeof ai.transcription === 'object' ? (ai.transcription as UnknownRecord) : undefined,
   );
   return ['fast', 'thinking', 'transcription'].reduce<Record<string, { provider: string; model: string }>>(
     (result, key) => {
       const assignment =
-        models[key] && typeof models[key] === 'object' && !Array.isArray(models[key]) ? (models[key] as AnyRecord) : {};
+        models[key] && typeof models[key] === 'object' && !Array.isArray(models[key])
+          ? (models[key] as UnknownRecord)
+          : {};
       result[key] = {
         provider: normalizeAiProvider(assignment.provider, key === 'transcription' ? 'openai' : fallbackProvider),
         model: toStr(assignment.model).trim(),
@@ -184,7 +187,7 @@ const buildRequirementsFingerprint = ({
   });
 };
 
-const pickPresentFields = (fields: readonly string[], secrets: AnyRecord): string[] =>
+const pickPresentFields = (fields: readonly string[], secrets: UnknownRecord): string[] =>
   fields.filter((field) => !!toStr(secrets[field]).trim());
 
 export const resolveSessionWizardWorkerSecretSelection = ({
@@ -196,7 +199,7 @@ export const resolveSessionWizardWorkerSecretSelection = ({
   fallbackRequiredSecretFields = [],
 }: SecretSelectionInput = {}) => {
   const requirements = resolveSessionWizardModeRequirements(sessionModeProfile, { sessionConfig });
-  const secrets = workerSecrets && typeof workerSecrets === 'object' ? (workerSecrets as AnyRecord) : {};
+  const secrets = workerSecrets && typeof workerSecrets === 'object' ? (workerSecrets as UnknownRecord) : {};
   const fallbackFields = new Set(normalizeFieldList(fallbackRequiredSecretFields));
   const selectedAiSecretFields = resolveSessionWizardResourceSecretFields('ai', sessionAi).map((field) => field.key);
   const includeFaucetPrivateKey =
@@ -255,7 +258,7 @@ export const resolveSessionWizardWorkerSecretSelection = ({
 };
 
 const normalizeProof = (value: unknown): SessionWizardWorkerRequirementProof | null => {
-  const proof = value && typeof value === 'object' && !Array.isArray(value) ? (value as AnyRecord) : {};
+  const proof = value && typeof value === 'object' && !Array.isArray(value) ? (value as UnknownRecord) : {};
   if (
     proof.version !== PROOF_VERSION ||
     !FINGERPRINT_PATTERN.test(toStr(proof.secretFingerprintSalt)) ||
@@ -268,9 +271,9 @@ const normalizeProof = (value: unknown): SessionWizardWorkerRequirementProof | n
   ) {
     return null;
   }
-  const requiredSecretFields = normalizeFieldList(proof.requiredSecretFields as string[]);
+  const requiredSecretFields = normalizeFieldList(proof.requiredSecretFields);
   const secretValueFingerprints = requiredSecretFields.reduce<Record<string, string>>((result, field) => {
-    const valueFingerprint = toStr((proof.secretValueFingerprints as AnyRecord)[field]).trim();
+    const valueFingerprint = toStr((proof.secretValueFingerprints as UnknownRecord)[field]).trim();
     if (FINGERPRINT_PATTERN.test(valueFingerprint)) result[field] = valueFingerprint;
     return result;
   }, {});
@@ -280,7 +283,7 @@ const normalizeProof = (value: unknown): SessionWizardWorkerRequirementProof | n
   const workerConfigFingerprint = toStr(proof.workerConfigFingerprint).trim();
   if (workerConfigFingerprint && !FINGERPRINT_PATTERN.test(workerConfigFingerprint)) return null;
   const remoteManagedSecretFields = normalizeFieldList(
-    Array.isArray(proof.remoteManagedSecretFields) ? (proof.remoteManagedSecretFields as string[]) : [],
+    Array.isArray(proof.remoteManagedSecretFields) ? proof.remoteManagedSecretFields : [],
   ).filter((field) => requiredSecretFields.includes(field));
   return {
     version: PROOF_VERSION,
@@ -322,7 +325,7 @@ export const buildSessionWizardWorkerRequirementProof = ({
   });
   const normalizedRequiredFields = normalizeFieldList(requiredSecretFields || selection.requiredSecretFields);
   if (!selection.requirements.usesWorkerRuntime) return null;
-  const secretValues = workerSecrets && typeof workerSecrets === 'object' ? (workerSecrets as AnyRecord) : {};
+  const secretValues = workerSecrets && typeof workerSecrets === 'object' ? (workerSecrets as UnknownRecord) : {};
   const secretValueFingerprints = normalizedRequiredFields.reduce<Record<string, string>>((result, field) => {
     const value = toStr(secretValues[field]).trim();
     if (value) {
@@ -401,7 +404,7 @@ export const resolveSessionWizardWorkerRequirementReadiness = ({
   if (!workerSecretsEnabled && proof.requiredSecretFields.length) {
     return { verified: false, reason: 'secret-values-changed' };
   }
-  const secrets = workerSecrets && typeof workerSecrets === 'object' ? (workerSecrets as AnyRecord) : {};
+  const secrets = workerSecrets && typeof workerSecrets === 'object' ? (workerSecrets as UnknownRecord) : {};
   const secretValuesMatch = proof.requiredSecretFields.every((field) => {
     const value = toStr(secrets[field]).trim();
     if (!value) return proof.remoteManagedSecretFields.includes(field);

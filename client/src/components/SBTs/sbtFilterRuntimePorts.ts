@@ -14,11 +14,9 @@ export type SbtFilterContractScriptsBoundary = {
   getSbtMintBurnCountsByAddress: (...args: unknown[]) => Promise<SbtMintBurnCountsResult>;
 };
 
-type SbtFilterRuntimePortGetter = () => unknown;
-
 type BindSbtFilterRuntimePortsArgs = {
-  contractScripts: SbtFilterRuntimePortGetter;
-  writeCache: SbtFilterRuntimePortGetter;
+  contractScripts: () => SbtFilterContractScriptsBoundary;
+  writeCache: () => SbtFilterCacheWriter;
 };
 
 export type SbtFilterRuntimePorts = {
@@ -30,9 +28,8 @@ export const bindSbtFilterRuntimePorts = ({
   contractScripts,
   writeCache,
 }: BindSbtFilterRuntimePortsArgs): SbtFilterRuntimePorts => {
-  const readContractScripts = (): SbtFilterContractScriptsBoundary =>
-    contractScripts() as unknown as SbtFilterContractScriptsBoundary;
-  const readWriteCache = (): SbtFilterCacheWriter => writeCache() as unknown as SbtFilterCacheWriter;
+  const readContractScripts = (): SbtFilterContractScriptsBoundary => contractScripts();
+  const readWriteCache = (): SbtFilterCacheWriter => writeCache();
 
   return {
     contractScripts: {

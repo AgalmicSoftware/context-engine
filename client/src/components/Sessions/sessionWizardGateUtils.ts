@@ -7,7 +7,35 @@ import { t } from '../../utilities/ui/terminology.js';
 import { toStr } from '../../utilities/shared/primitives.js';
 import { SESSION_WIZARD_ONCHAIN_COMPAT_FIELD_PATHS } from '../../domains/sessions/registry/sessionRegistryWriteNormalization.js';
 import { normalizeSbtSelection } from './sessionWizardSbtSelections';
-import type { AnyRecord, ChainIdLike, NetworkLike, SessionConfigLike } from '../shellTypes';
+import type { ChainIdLike, NetworkLike } from '../shellTypes';
+import type { SessionContractsConfig } from '../../utilities/session/sessionTypes.js';
+type UnknownRecord = Record<string, unknown>;
+type SessionConfigLike = UnknownRecord & {
+  slug?: string;
+  networkChainId?: unknown;
+  contracts?: SessionContractsConfig;
+  __unresolved?: unknown;
+};
+type SelectorSourceConfig = UnknownRecord & {
+  slug: string;
+  networkChainId: number | null;
+  contracts: SessionContractsConfig;
+};
+type GateState<T> = { sbts: unknown[]; mode: string; chainId: T | null; perMemberLimit: unknown };
+type EncryptionGate = UnknownRecord & {
+  id: string;
+  label: string;
+  color: string;
+  type: string;
+  sbts: unknown[];
+  mode: string;
+};
+const hasOptionalFields = (value: unknown): value is Readonly<UnknownRecord> => value !== null && value !== undefined;
+const readOptionalField = (value: unknown, key: string): unknown => (hasOptionalFields(value) ? value[key] : undefined);
+const fields = (value: unknown): UnknownRecord => {
+  if (!hasOptionalFields(value)) throw new TypeError('Cannot access fields of a nullish value.');
+  return value;
+};
 
 export const DEFAULT_GATE_KEYS = [
   'default',
@@ -31,8 +59,8 @@ const ENCRYPTION_GATE_COLORS = [
 ];
 const ONCHAIN_FIELD_PATHS = SESSION_WIZARD_ONCHAIN_COMPAT_FIELD_PATHS;
 
-export const buildDefaultGateState = (chainId: ChainIdLike): AnyRecord => {
-  const gates: AnyRecord = {};
+export const buildDefaultGateState = <T>(chainId: T): Record<string, GateState<T>> => {
+  const gates: Record<string, GateState<T>> = {};
   DEFAULT_GATE_KEYS.forEach((key) => {
     gates[key] = {
       sbts: [],
@@ -44,9 +72,12 @@ export const buildDefaultGateState = (chainId: ChainIdLike): AnyRecord => {
   return gates;
 };
 
-export const buildResourceGateMap = (gates: AnyRecord[] = [], fallbackId = ''): Record<string, string> => {
+export const buildResourceGateMap = <T>(
+  gates: Array<UnknownRecord & { id?: T }> = [],
+  fallbackId = '',
+): Record<string, T | string> => {
   const firstId = fallbackId || gates[0]?.id || '';
-  return DEFAULT_GATE_KEYS.reduce<Record<string, string>>((acc, key) => {
+  return DEFAULT_GATE_KEYS.reduce<Record<string, T | string>>((acc, key) => {
     acc[key] = firstId;
     return acc;
   }, {});
@@ -57,7 +88,7 @@ export const areSbtSelectionsEqual = (a: unknown[] = [], b: unknown[] = []): boo
   if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
   const normalize = (arr: unknown[]) =>
     normalizeSbtSelection(arr)
-      .map((sbt) => toStr(sbt?.address).toLowerCase())
+      .map((sbt: unknown) => toStr(readOptionalField(sbt, 'address')).toLowerCase())
       .filter(Boolean)
       .sort();
   const normA = normalize(a);
@@ -69,25 +100,26 @@ export const areSbtSelectionsEqual = (a: unknown[] = [], b: unknown[] = []): boo
   return true;
 };
 
-export const getValueAtPath = (obj: AnyRecord | null | undefined, path: string[]): unknown => {
+export const getValueAtPath = (obj: unknown, path: string[]): unknown => {
   let cur: unknown = obj;
   for (const key of path) {
     if (!cur || typeof cur !== 'object') return undefined;
-    cur = (cur as AnyRecord)[key];
+    cur = (cur as UnknownRecord)[key];
   }
   return cur;
 };
 
-export const setValueAtPath = (obj: AnyRecord, path: string[], value: unknown): void => {
-  let cur: AnyRecord = obj;
+export const setValueAtPath = (obj: unknown, path: string[], value: unknown): void => {
+  let cur: unknown = obj;
   path.forEach((key, idx) => {
+    const row = fields(cur);
     if (idx === path.length - 1) {
-      cur[key] = value;
+      row[key] = value;
     } else {
-      if (!cur[key] || typeof cur[key] !== 'object') {
-        cur[key] = {};
+      if (!row[key] || typeof row[key] !== 'object') {
+        row[key] = {};
       }
-      cur = cur[key];
+      cur = row[key];
     }
   });
 };
@@ -135,17 +167,21 @@ export const parseListInput = (raw: string): string[] =>
     .map((line) => line.trim())
     .filter(Boolean);
 
-export const buildEmptyProvisionedSponsoredContext = (): AnyRecord => ({
+export const buildEmptyProvisionedSponsoredContext = (): {
+  sessionSlug: string;
+  workerUrl: string;
+  fields: Partial<ReturnType<typeof normalizeSponsoredFieldSnapshot>>;
+} => ({
   sessionSlug: '',
   workerUrl: '',
   fields: normalizeSponsoredFieldSnapshot({}),
 });
 
-export const getNextGateIndex = (gates: AnyRecord[] = []): number => {
-  const used = new Set();
+export const getNextGateIndex = (gates: unknown[] = []): number => {
+  const used = new Set<number>();
   let sawNumeric = false;
   (Array.isArray(gates) ? gates : []).forEach((gate) => {
-    const match = /^gate-(\d+)$/.exec(toStr(gate?.id).trim());
+    const match = /^gate-(\d+)$/.exec(toStr(readOptionalField(gate, 'id')).trim());
     if (!match) return;
     const numericId = Number.parseInt(match[1], 10);
     if (!Number.isFinite(numericId) || numericId <= 0) return;
@@ -158,7 +194,7 @@ export const getNextGateIndex = (gates: AnyRecord[] = []): number => {
   return idx;
 };
 
-export const buildEncryptionGate = (index: number): AnyRecord => ({
+export const buildEncryptionGate = (index: number): EncryptionGate => ({
   id: `gate-${index + 1}`,
   label: `${t('gate')} ${String.fromCharCode(65 + index)}`,
   color: ENCRYPTION_GATE_COLORS[index % ENCRYPTION_GATE_COLORS.length],
@@ -185,22 +221,22 @@ export const resolveSessionWizardSelectorSourceConfig = ({
   resolveStrictConfig?: ((slug: string) => SessionConfigLike | null | undefined) | null;
   resolveDisplayConfig?: ((slug: string) => SessionConfigLike | null | undefined) | null;
   defaultChainId?: ChainIdLike;
-} = {}): SessionConfigLike => {
+} = {}): SelectorSourceConfig => {
   const activeSlug =
     typeof normalizeSlug === 'function'
       ? normalizeSlug(activeSessionSlug || '')
       : toStr(activeSessionSlug).trim().toLowerCase();
   const fallbackChainId =
     Number(registryChainId || draftNetworkChainId || network?.id || network?.chainId || defaultChainId || 0) || null;
-  const normalizeSourceConfig = (cfg: SessionConfigLike | null | undefined): SessionConfigLike | null => {
+  const normalizeSourceConfig = (cfg: SessionConfigLike | null | undefined): SelectorSourceConfig | null => {
     if (!cfg || typeof cfg !== 'object') return null;
-    const normalizedCfg = normalizeSessionNaming(cfg) as AnyRecord;
+    const normalizedCfg = normalizeSessionNaming(cfg);
     return {
       ...normalizedCfg,
       slug: activeSlug || normalizedCfg?.slug || '',
       networkChainId: Number(normalizedCfg?.networkChainId || fallbackChainId || 0) || fallbackChainId,
       contracts: normalizedCfg?.contracts && typeof normalizedCfg.contracts === 'object' ? normalizedCfg.contracts : {},
-    } as SessionConfigLike;
+    };
   };
 
   const strictConfig = typeof resolveStrictConfig === 'function' ? resolveStrictConfig(activeSlug) : null;

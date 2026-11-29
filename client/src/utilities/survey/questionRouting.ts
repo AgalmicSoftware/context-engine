@@ -218,7 +218,7 @@ export const resolveQuestionPayloadAccessMode = (question: unknown, sessionConfi
     normalizePayloadAccessModeValue(storageRef.payloadAccessMode) ||
     normalizePayloadAccessModeValue(storageRef.accessControlMode);
   if (explicitMode) return explicitMode;
-  const cfg = normalizeSessionStorageConfig(sessionConfig as any);
+  const cfg = normalizeSessionStorageConfig(sessionConfig);
   return cfg.payloadAccessControl.mode;
 };
 

@@ -25,7 +25,7 @@ type BuildCanDecryptSnapshotFn = (args: {
   cfg: CanDecryptSessionConfig | null;
 }) => CanDecryptSnapshot;
 
-const buildCanDecryptSnapshot = buildCanDecryptOtherResponsesSnapshot as unknown as BuildCanDecryptSnapshotFn;
+const buildCanDecryptSnapshot: BuildCanDecryptSnapshotFn = buildCanDecryptOtherResponsesSnapshot;
 
 export interface CanDecryptContextInputs {
   getEffectiveDraftSlug: () => string;

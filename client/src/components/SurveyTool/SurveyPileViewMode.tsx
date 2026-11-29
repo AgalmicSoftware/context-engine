@@ -243,6 +243,83 @@ import {
 import { SurveyQuestions } from './SurveyQuestions';
 import KeptRecordingProbe from './KeptRecordingProbe';
 
+type PileInputProps = NonNullable<Parameters<typeof resolveEffectiveSlug>[0]> & {
+  account?: string;
+  runtimeStrategy?: SurveyQuestionsRuntimeStrategy;
+  questionPool?: unknown[];
+};
+type PileState = Record<string, unknown> & {
+  activePileIndex: number;
+  pileQuestions?: EarlyVisiblePileQuestion[];
+  questionPool?: unknown[];
+  showConviction: Record<string, unknown>;
+};
+type PileQuestion = PileQuestionRecord & { id: string };
+type PileQuestionInput = {
+  id?: unknown;
+  type?: unknown;
+  options?: unknown;
+  singleSelect?: unknown;
+  singleChoice?: unknown;
+};
+type PileScanProgress = NonNullable<Parameters<typeof buildQuestionScanProgressDisplay>[0]> & {
+  phase?: unknown;
+  slug?: string;
+  startedAtMs?: unknown;
+  fromBlock?: unknown;
+};
+type PileField = { value?: unknown; encrypted?: boolean };
+type PileResponseInput = {
+  question: PileQuestion;
+  answer: PileField;
+  glowAnswer?: boolean;
+  maskedAnswer?: boolean;
+  allowDecryptAnswer?: boolean;
+  decryptTooltip?: string;
+  isAnswerDecrypting?: boolean;
+  onAnswerChange?: (value: unknown) => void;
+  answerResetValue?: unknown;
+  inputNamePrefix?: string;
+  enableAiRewrite?: boolean;
+};
+type PileSliderInput = {
+  questionId: string;
+  showSlider?: boolean;
+  convictionValue?: number;
+  importanceValue?: number;
+  activeSliderValue?: number;
+  sliderMode?: React.ComponentProps<typeof SurveyQuestionsFullQuestionSliderSection>['sliderMode'];
+  hasConvictionImportanceValue?: boolean;
+};
+type PileAdditionalInput = {
+  questionId: string;
+  additional: PileField;
+  glowAdditional?: boolean;
+  onChange?: (value: string) => void;
+  enableAiRewrite?: boolean;
+};
+type PileCommentsInput = PileAdditionalInput & {
+  showComments: boolean;
+  maskedAdditional: boolean;
+  allowDecryptAdditional?: boolean;
+  decryptTooltip?: string;
+  isAdditionalDecrypting?: boolean;
+};
+type PileIconsInput = {
+  questionId: string;
+  answer: PileField;
+  glowAnswer?: boolean;
+  maskedAnswer?: boolean;
+  hasAdditionalContent: boolean;
+};
+type PileFooterInput = Omit<PileSliderInput & PileCommentsInput & PileIconsInput, 'questionId'> & {
+  question: PileQuestion;
+};
+type PileHydrationOptions = NonNullable<Parameters<typeof executePileQuestionSetHydration>[0]>;
+const hasPileFields = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  value !== null && value !== undefined;
+const readPileField = (value: unknown, key: string): unknown => (hasPileFields(value) ? value[key] : undefined);
+
 export const LazyPileCreateQuestionsAndSurveys = React.lazy(() => import('./CreateQuestionsAndSurveys'));
 export const LazySessionListeningPanel = React.lazy(() => import('./SessionListeningPanel'));
 export const LazySessionVoiceModeModal = React.lazy(() => import('./SessionVoiceModeModal'));
@@ -461,13 +538,15 @@ export const createPileViewRuntimeStrategy = (): SurveyQuestionsRuntimeStrategy 
   },
 });
 
-const mergeQuestionResponsesForPile = (
-  target: PileQuestionResponsesMap = {},
+function mergeQuestionResponsesForPile(target?: PileQuestionResponsesMap, source?: unknown): PileQuestionResponsesMap;
+function mergeQuestionResponsesForPile(target: Record<string, unknown>, source?: unknown): Record<string, unknown>;
+function mergeQuestionResponsesForPile(
+  target: Record<string, unknown> = {},
   source: unknown = {},
-): PileQuestionResponsesMap => {
+): Record<string, unknown> {
   mergeQuestionResponses(target, source && typeof source === 'object' ? (source as Record<string, unknown>) : {});
   return target;
-};
+}
 
 const doesQuestionProgressMatchSlugForPile = (progressSlugValue: unknown, currentSlug: string): boolean =>
   doesQuestionProgressMatchSlug(String(progressSlugValue || ''), currentSlug);
@@ -559,7 +638,7 @@ const attachPileViewRuntimeEngine = (engine: PileViewModeEngine): PileViewModeEn
   return engine;
 };
 
-function buildWarmPileSeedState(engine: PileViewModeEngine, propsIn: any = engine.props) {
+function buildWarmPileSeedState(engine: PileViewModeEngine, propsIn: PileInputProps = engine.props) {
   try {
     if (!propsIn?.isQuestionCacheReady) return null;
     const slug = resolveEffectiveSlug(propsIn);
@@ -573,15 +652,15 @@ function buildWarmPileSeedState(engine: PileViewModeEngine, propsIn: any = engin
     const hlSet = new Set<string>();
     const allQuestions: PileQuestionRecord[] = [];
     const allResponses: PileQuestionResponsesMap = {};
-    scopeSlugs.forEach((scopeSlug: any) => {
+    scopeSlugs.forEach((scopeSlug) => {
       const questionsCache = readQuestionsCacheRef(scopeSlug) || {};
       const networkCache = questionsCache?.[networkID] || {};
       const blockedQuestionIds = getBlockedQuestionIdsSet(scopeSlug);
-      getHighlightedQuestionIdsSet(scopeSlug).forEach((questionId: any) => {
+      getHighlightedQuestionIdsSet(scopeSlug).forEach((questionId) => {
         hlSet.add(String(questionId || '').toLowerCase());
       });
       mergeQuestionResponsesForPile(allResponses, networkCache.questionResponses || {});
-      Object.keys(networkCache.questions || {}).forEach((questionId: any) => {
+      Object.keys(networkCache.questions || {}).forEach((questionId) => {
         const question = networkCache.questions?.[questionId];
         if (isPendingQuestionMetadataPlaceholder(question)) return;
         const normalizedQuestionId = normalizeQuestionIdKey(question?.id || questionId);
@@ -610,9 +689,11 @@ function buildWarmPileSeedState(engine: PileViewModeEngine, propsIn: any = engin
     for (const qId in allResponses) {
       responseCounts[qId] = Object.keys(allResponses[qId] || {}).length;
     }
-    const byCountDesc = (a: any, b: any) => {
-      const aCount = responseCounts[a.id?.toLowerCase?.()] || 0;
-      const bCount = responseCounts[b.id?.toLowerCase?.()] || 0;
+    const byCountDesc = (a: PileQuestionRecord, b: PileQuestionRecord) => {
+      const aId = a.id?.toLowerCase?.();
+      const aCount = responseCounts[aId === undefined ? 'undefined' : aId] || 0;
+      const bId = b.id?.toLowerCase?.();
+      const bCount = responseCounts[bId === undefined ? 'undefined' : bId] || 0;
       return bCount - aCount;
     };
 
@@ -642,11 +723,9 @@ function buildWarmPileSeedState(engine: PileViewModeEngine, propsIn: any = engin
     unanswered.sort(byCountDesc);
     answered.sort(byCountDesc);
     const sorted = isLoggedIn ? [...highlighted, ...unanswered, ...answered] : [...highlighted, ...unanswered];
-    const hiddenGated = sorted.filter(
-      (q: any) => q && isSurveyQuestionsMaskedPromptText(q?.prompt) && !q?.promptDecrypted,
-    );
+    const hiddenGated = sorted.filter((q) => q && isSurveyQuestionsMaskedPromptText(q?.prompt) && !q?.promptDecrypted);
     const sortedVisible = sorted.filter(
-      (q: any) => !(q && isSurveyQuestionsMaskedPromptText(q?.prompt) && !q?.promptDecrypted),
+      (q) => !(q && isSurveyQuestionsMaskedPromptText(q?.prompt) && !q?.promptDecrypted),
     );
     return {
       pileQuestions: sortedVisible,
@@ -660,13 +739,13 @@ function buildWarmPileSeedState(engine: PileViewModeEngine, propsIn: any = engin
   }
 }
 
-const getQuestionOptionsForInput = (question: any): string[] => {
+const getQuestionOptionsForInput = (question: PileQuestionInput | null | undefined): string[] => {
   const labels = extractSingleQuestionOptionsFromCandidate(question);
   if (labels.length > 0) return labels;
-  return Array.isArray(question?.options) ? question.options.map((option: any) => String(option)) : [];
+  return Array.isArray(question?.options) ? question.options.map((option: unknown) => String(option)) : [];
 };
 
-const normalizePileQuestionInputType = (question: any): string => {
+const normalizePileQuestionInputType = (question: PileQuestionInput | null | undefined): string => {
   const type = String(question?.type || '')
     .trim()
     .toLowerCase();
@@ -674,7 +753,7 @@ const normalizePileQuestionInputType = (question: any): string => {
   return type;
 };
 
-const isPollSingleSelectQuestion = (question: any): boolean => {
+const isPollSingleSelectQuestion = (question: PileQuestionInput | null | undefined): boolean => {
   if (
     String(question?.type || '')
       .trim()
@@ -690,16 +769,16 @@ const pileChoiceKind = (question: Parameters<typeof isSingleSelectMultichoice>[0
     ? choiceKindLabel(isSingleSelectMultichoice(question) || isPollSingleSelectQuestion(question))
     : '';
 
-const buildQuestionOptionsDigest = (engine: PileViewModeEngine, options: any) => {
+const buildQuestionOptionsDigest = (engine: PileViewModeEngine, options: unknown) => {
   if (!Array.isArray(options) || options.length === 0) return '0:0';
   let hash = 2166136261;
-  options.forEach((option: any) => {
+  options.forEach((option: unknown) => {
     const normalized =
       typeof option === 'string'
         ? option
         : option && typeof option === 'object'
-          ? (typeof option.value === 'string' && option.value) ||
-            (typeof option.label === 'string' && option.label) ||
+          ? (typeof readPileField(option, 'value') === 'string' && readPileField(option, 'value')) ||
+            (typeof readPileField(option, 'label') === 'string' && readPileField(option, 'label')) ||
             ''
           : String(option ?? '');
     hash = engine.mixQuestionListHash(hash, normalized);
@@ -707,7 +786,11 @@ const buildQuestionOptionsDigest = (engine: PileViewModeEngine, options: any) =>
   return `${options.length}:${hash >>> 0}`;
 };
 
-const getPileLoadingScanDisplay = (engine: PileViewModeEngine, questionScanProgress: any, scanProgressDisplay: any) => {
+const getPileLoadingScanDisplay = (
+  engine: PileViewModeEngine,
+  questionScanProgress: PileScanProgress | null | undefined,
+  scanProgressDisplay: ReturnType<typeof buildQuestionScanProgressDisplay> | null,
+) => {
   const baseDisplay =
     scanProgressDisplay && typeof scanProgressDisplay === 'object'
       ? scanProgressDisplay
@@ -723,8 +806,8 @@ const getPileLoadingScanDisplay = (engine: PileViewModeEngine, questionScanProgr
   const baselineKey = [
     normalizeQuestionProgressSlug(questionScanProgress?.slug || resolveEffectiveSlug(engine.props)),
     String(questionScanProgress?.phase || ''),
-    Number(questionScanProgress?.startedAtMs || 0),
-    Number(questionScanProgress?.fromBlock || 0),
+    Number(readPileField(questionScanProgress, 'startedAtMs') || 0),
+    Number(readPileField(questionScanProgress, 'fromBlock') || 0),
     Number(questionScanProgress?.requestedTotalBlocks || questionScanProgress?.totalBlocks || 0),
   ].join('|');
 
@@ -752,7 +835,7 @@ const getPileLoadingScanDisplay = (engine: PileViewModeEngine, questionScanProgr
   };
 };
 
-const getQuestionObjectSignature = (engine: PileViewModeEngine, question: any) => {
+const getQuestionObjectSignature = (engine: PileViewModeEngine, question: unknown) => {
   if (!question || typeof question !== 'object') return String(question ?? '');
   try {
     const cached = engine._questionObjectSignatureCache.get(question);
@@ -761,15 +844,15 @@ const getQuestionObjectSignature = (engine: PileViewModeEngine, question: any) =
     surveyLog.warn('SurveyTool: fallback', e);
   }
   const sig = [
-    String(question.id || '')
+    String(readPileField(question, 'id') || '')
       .trim()
       .toLowerCase(),
-    String(question.type || '')
+    String(readPileField(question, 'type') || '')
       .trim()
       .toLowerCase(),
-    String(question.prompt || ''),
-    question.promptDecrypted ? '1' : '0',
-    String(resolvePayloadStorageRef(question)?.id || question.arweaveTxId || ''),
+    String(readPileField(question, 'prompt') || ''),
+    readPileField(question, 'promptDecrypted') ? '1' : '0',
+    String(resolvePayloadStorageRef(question)?.id || readPileField(question, 'arweaveTxId') || ''),
     engine.buildQuestionOptionsDigest(engine.getQuestionOptionsForInput(question)),
   ].join('|');
   try {
@@ -780,7 +863,7 @@ const getQuestionObjectSignature = (engine: PileViewModeEngine, question: any) =
   return sig;
 };
 
-const mixQuestionListHash = (seed: any, text: any) => {
+const mixQuestionListHash = (seed: unknown, text: unknown) => {
   let h = Number(seed) >>> 0;
   const str = String(text || '');
   for (let i = 0; i < str.length; i += 1) {
@@ -789,7 +872,7 @@ const mixQuestionListHash = (seed: any, text: any) => {
   return h >>> 0;
 };
 
-const buildQuestionListSignature = (engine: PileViewModeEngine, list: any = []) => {
+const buildQuestionListSignature = (engine: PileViewModeEngine, list: unknown = []) => {
   if (!Array.isArray(list) || list.length === 0) return '0:0';
   try {
     const cached = engine._questionListSignatureCache.get(list);
@@ -798,7 +881,7 @@ const buildQuestionListSignature = (engine: PileViewModeEngine, list: any = []) 
     surveyLog.warn('SurveyTool: fallback', e);
   }
   let hash = 2166136261;
-  list.forEach((question: any) => {
+  list.forEach((question: unknown) => {
     hash = engine.mixQuestionListHash(hash, engine.getQuestionObjectSignature(question));
   });
   const signature = `${list.length}:${hash >>> 0}`;
@@ -810,7 +893,7 @@ const buildQuestionListSignature = (engine: PileViewModeEngine, list: any = []) 
   return signature;
 };
 
-const getPileVisibleQuestionIds = (_engine: PileViewModeEngine, listIn: any = [], activeIndexIn: any = 0) =>
+const getPileVisibleQuestionIds = (_engine: PileViewModeEngine, listIn: unknown = [], activeIndexIn: unknown = 0) =>
   buildPileVisibleQuestionIds({
     activePileIndex: activeIndexIn,
     normalizeQuestionIdKey,
@@ -819,9 +902,9 @@ const getPileVisibleQuestionIds = (_engine: PileViewModeEngine, listIn: any = []
 
 const buildPileVisibleResponseSignature = (
   engine: PileViewModeEngine,
-  questionResponses: any = {},
-  visibleIds: any = [],
-  accountIn: any = engine.props?.account,
+  questionResponses: unknown = {},
+  visibleIds: unknown = [],
+  accountIn: unknown = engine.props?.account,
 ) =>
   buildPileVisibleResponseSignatureHelper({
     account: accountIn,
@@ -834,7 +917,10 @@ const buildPileVisibleResponseSignature = (
     visibleIds,
   });
 
-const syncCurrentPileQuestionsSignature = (engine: PileViewModeEngine, listIn: any = engine.state?.pileQuestions) => {
+const syncCurrentPileQuestionsSignature = (
+  engine: PileViewModeEngine,
+  listIn: unknown = engine.state?.pileQuestions,
+) => {
   const list = Array.isArray(listIn) ? listIn : [];
   if (
     engine._currentPileQuestionsSignatureListRef === list &&
@@ -849,7 +935,7 @@ const syncCurrentPileQuestionsSignature = (engine: PileViewModeEngine, listIn: a
   return signature;
 };
 
-const areQuestionListsEquivalent = (engine: PileViewModeEngine, left: any = [], right: any = []) =>
+const areQuestionListsEquivalent = (engine: PileViewModeEngine, left: unknown = [], right: unknown = []) =>
   arePileQuestionListsEquivalent({
     getQuestionObjectSignature: engine.getQuestionObjectSignature,
     left,
@@ -883,12 +969,15 @@ const scheduleRateLimitRecheck = (engine: PileViewModeEngine) => {
   }, remainingMs);
 };
 
-const getEffectivePileSessionConfig = (engine: PileViewModeEngine, propsIn: any = engine.props) => {
+const getEffectivePileSessionConfig = (engine: PileViewModeEngine, propsIn: PileInputProps = engine.props) => {
   const slug = resolveEffectiveSlug(propsIn);
   const context = resolvePileLoadContext(propsIn, slug);
   const resolvedConfig =
     context?.sessionConfig && typeof context.sessionConfig === 'object' ? context.sessionConfig : {};
-  const propConfig = propsIn?.sessionConfig && typeof propsIn.sessionConfig === 'object' ? propsIn.sessionConfig : {};
+  const propConfig =
+    propsIn?.sessionConfig && typeof propsIn.sessionConfig === 'object'
+      ? (propsIn.sessionConfig as Record<string, unknown>)
+      : {};
   return {
     ...resolvedConfig,
     ...propConfig,
@@ -904,16 +993,16 @@ const getEffectivePileSessionConfig = (engine: PileViewModeEngine, propsIn: any 
           : {}),
         ...(propConfig.__registry &&
         typeof propConfig.__registry === 'object' &&
-        propConfig.__registry.gatesByResource &&
-        typeof propConfig.__registry.gatesByResource === 'object'
-          ? propConfig.__registry.gatesByResource
+        readPileField(propConfig.__registry, 'gatesByResource') &&
+        typeof readPileField(propConfig.__registry, 'gatesByResource') === 'object'
+          ? (readPileField(propConfig.__registry, 'gatesByResource') as Record<string, unknown>)
           : {}),
       },
     },
   };
 };
 
-const hasRestrictedSessionQuestionGate = (engine: PileViewModeEngine, propsIn: any = engine.props) => {
+const hasRestrictedSessionQuestionGate = (engine: PileViewModeEngine, propsIn: PileInputProps = engine.props) => {
   const cfg = engine.getEffectivePileSessionConfig(propsIn);
   const primaryState = resolveSponsoredGateStateForResource(cfg, 'questionResponses');
   if (primaryState?.status === SPONSORED_GATE_STATES.OPEN) return false;
@@ -926,12 +1015,12 @@ const hasRestrictedSessionQuestionGate = (engine: PileViewModeEngine, propsIn: a
   return getGateSbtAddresses(legacyGate).length > 0;
 };
 
-const buildPileSessionGateDetails = (engine: PileViewModeEngine, questionCount: any = 1) => {
+const buildPileSessionGateDetails = (engine: PileViewModeEngine, questionCount: unknown = 1) => {
   const cfg = engine.getEffectivePileSessionConfig(engine.props);
   const primaryState = resolveSponsoredGateStateForResource(cfg, 'questionResponses');
   const defaultState = resolveSponsoredGateStateForResource(cfg, 'default');
   const restrictedState = [primaryState, defaultState].find(
-    (state: any) => state?.status === SPONSORED_GATE_STATES.RESTRICTED && state.gate,
+    (state) => state?.status === SPONSORED_GATE_STATES.RESTRICTED && state.gate,
   );
   const gate = restrictedState?.gate || resolveEncryptionGate(cfg);
   const sbtAddresses = getGateSbtAddresses(gate);
@@ -945,7 +1034,7 @@ const buildPileSessionGateDetails = (engine: PileViewModeEngine, questionCount: 
   const gateId = String(gate?.gateId || restrictedState?.resourceKey || 'session-gate').trim();
   const label = String(gate?.label || t('gate')).trim() || t('gate');
   const id = `session:${gateId}:${sbtAddresses
-    .map((address: any) => address.toLowerCase())
+    .map((address) => address.toLowerCase())
     .sort()
     .join('|')}`;
 
@@ -957,7 +1046,7 @@ const buildPileSessionGateDetails = (engine: PileViewModeEngine, questionCount: 
       questionIds: new Set(),
       questionCount: count,
       sessionSlug,
-      sbts: sbtAddresses.map((address: any) => ({
+      sbts: sbtAddresses.map((address) => ({
         address,
         label: engine.resolveSbtGateLabel?.(address) || getShortenedAddress(address, false),
         href: buildSbtDetailPath(address, sessionSlug),
@@ -1005,7 +1094,7 @@ const maybeRecoverUnhydratedGatedPile = (engine: PileViewModeEngine) => {
       forceDiscoveryRescan,
     });
     if (maybePromise && typeof maybePromise.catch === 'function') {
-      maybePromise.catch((err: any) => {
+      maybePromise.catch((err: unknown) => {
         surveyLog.warn('[pile] gated empty metadata recovery failed', err);
       });
     }
@@ -1089,7 +1178,13 @@ const shouldPreferGatedEmptyState = (
     firstBoot = false,
     recentRateLimit = false,
     hasPendingMetadataRetries = false,
-  }: any = {},
+  }: {
+    hasConcreteHiddenQuestions?: boolean;
+    hasVisibleQuestions?: boolean;
+    firstBoot?: boolean;
+    recentRateLimit?: boolean;
+    hasPendingMetadataRetries?: boolean;
+  } = {},
 ) => {
   return shouldPreferPileGatedEmptyState({
     hasConcreteHiddenQuestions,
@@ -1127,7 +1222,7 @@ const syncLoadingElapsedTimer = (engine: PileViewModeEngine) => {
   }
 };
 
-const scheduleLoadAndSortQuestions = (engine: PileViewModeEngine, delayMs: any = 80) => {
+const scheduleLoadAndSortQuestions = (engine: PileViewModeEngine, delayMs: unknown = 80) => {
   if (engine._loadAndSortDebounceTimer) {
     clearTimeout(engine._loadAndSortDebounceTimer);
     engine._loadAndSortDebounceTimer = null;
@@ -1343,7 +1438,7 @@ const runPileComponentDidMount = (engine: PileViewModeEngine) => {
   }, 10000);
 };
 
-const runPileComponentDidUpdate = (engine: PileViewModeEngine, prevProps: any, prevState: any) => {
+const runPileComponentDidUpdate = (engine: PileViewModeEngine, prevProps: PileInputProps, prevState: PileState) => {
   consumeInterviewPrefillHashIfPresent(engine);
   consumeTranscriptClaimHashIfPresent(engine);
   if (engine.props.isResponsesCacheReady) engine._savedAnswersSeenReady = true;
@@ -1546,7 +1641,7 @@ const runPileComponentDidUpdate = (engine: PileViewModeEngine, prevProps: any, p
     }
   }
 
-  updatePlan.queueAutoDecryptReasons.forEach((reason: any) => {
+  updatePlan.queueAutoDecryptReasons.forEach((reason) => {
     engine.queueAutoDecryptVisibleSweep(reason);
   });
 
@@ -1666,7 +1761,7 @@ const isPileSetEndShown = (state: PileSetPosition, props: PileQuestionPoolProps)
 };
 
 /** Agree/unsure/disagree moves to the next question by itself where the session moves on; every other card stays. */
-const pileCardMovesOnByItself = (engine: PileViewModeEngine, question: unknown): boolean =>
+const pileCardMovesOnByItself = (engine: PileViewModeEngine, question: PileQuestionInput | null | undefined): boolean =>
   CHOICE_ADVANCE_DELAY_MS !== null &&
   normalizePileQuestionInputType(question) === 'binary' &&
   resolvePileAutoAdvanceEnabled(engine.getEffectivePileSessionConfig());
@@ -1709,7 +1804,7 @@ const handleNext = (engine: PileViewModeEngine, focusQuestion = false) => {
     engine.persistDraft();
   }
   engine.setState(
-    (prev: any, props: PileQuestionPoolProps = engine.props) => {
+    (prev: PileState, props: PileQuestionPoolProps = engine.props) => {
       const fallbackQuestionPool =
         Array.isArray(prev.questionPool) && prev.questionPool.length > 0
           ? prev.questionPool
@@ -1756,7 +1851,7 @@ const handlePrev = (engine: PileViewModeEngine) => {
     engine.persistDraft();
   }
   engine.setState(
-    (prev: any, props: PileQuestionPoolProps = engine.props) =>
+    (prev: PileState, props: PileQuestionPoolProps = engine.props) =>
       // Back from the end of the set returns to the last question.
       isPileSetEndShown(prev, props)
         ? { pileSetEndQuestionId: null }
@@ -1774,7 +1869,7 @@ const handlePrev = (engine: PileViewModeEngine) => {
 
 const toggleCreate = (engine: PileViewModeEngine) => {
   engine.setState(
-    (prev: any) => ({ showCreate: !prev.showCreate }),
+    (prev: PileState) => ({ showCreate: !prev.showCreate }),
     () => {
       // Auto-scroll to the create section if it was just opened
       if (engine.state.showCreate && engine.createSectionRef.current) {
@@ -1788,7 +1883,7 @@ const toggleCreate = (engine: PileViewModeEngine) => {
   );
 };
 
-const syncListeningModeQuery = (enabled: any) => {
+const syncListeningModeQuery = (enabled: boolean) => {
   if (typeof window === 'undefined' || !window.history?.replaceState) return;
   try {
     const nextSearch = buildListeningModeSearch(window.location.search || '', enabled);
@@ -2112,7 +2207,7 @@ const shouldUseMobileListeningScroll = () => {
   return Number(window.innerWidth || 0) > 0 && Number(window.innerWidth || 0) <= 1100;
 };
 
-const scrollListeningPanelIntoViewIfNeeded = (engine: PileViewModeEngine, behavior: any = 'smooth') => {
+const scrollListeningPanelIntoViewIfNeeded = (engine: PileViewModeEngine, behavior: ScrollBehavior = 'smooth') => {
   if (!engine.state.showListeningPanel || !engine.shouldUseMobileListeningScroll()) return;
   const target = engine.listeningPanelRef?.current;
   if (!target || typeof target.scrollIntoView !== 'function') return;
@@ -2125,7 +2220,7 @@ const scrollListeningPanelIntoViewIfNeeded = (engine: PileViewModeEngine, behavi
 
 const toggleListeningPanel = (engine: PileViewModeEngine) => {
   engine.setState(
-    (prev: any) => ({ showListeningPanel: !prev.showListeningPanel }),
+    (prev: PileState) => ({ showListeningPanel: !prev.showListeningPanel }),
     () => {
       engine.syncListeningModeQuery(!!engine.state.showListeningPanel);
       engine.scrollListeningPanelIntoViewIfNeeded('smooth');
@@ -2140,8 +2235,8 @@ const closeListeningPanel = (engine: PileViewModeEngine) => {
   });
 };
 
-const toggleConviction = (engine: PileViewModeEngine, questionId: any) => {
-  return engine.setState((prev: any) => ({
+const toggleConviction = (engine: PileViewModeEngine, questionId: string) => {
+  return engine.setState((prev: PileState) => ({
     showConviction: {
       ...prev.showConviction,
       [questionId]: !prev.showConviction[questionId],
@@ -2149,10 +2244,10 @@ const toggleConviction = (engine: PileViewModeEngine, questionId: any) => {
   }));
 };
 
-const openConvictionSlider = (engine: PileViewModeEngine, questionId: any, mode: any) => {
+const openConvictionSlider = (engine: PileViewModeEngine, questionId: string, mode: unknown) => {
   const nextMode = mode === 'importance' || mode === 'conviction' ? mode : engine.getSliderMode(questionId);
   engine.setSliderMode(questionId, nextMode);
-  engine.setState((prev: any) => ({
+  engine.setState((prev: PileState) => ({
     showConviction: {
       ...prev.showConviction,
       [questionId]: true,
@@ -2207,7 +2302,7 @@ const loadAndSortQuestions = async (engine: PileViewModeEngine) => {
   const slug = resolveEffectiveSlug(engine.props);
   const extraSlugs = getExtraQuestionReadSlugs(engine.props, slug);
   const scopeSlugs = [slug, ...extraSlugs];
-  const scopeSignature = scopeSlugs.map((value: any) => normalizeSessionSlugValue(value)).join(',');
+  const scopeSignature = scopeSlugs.map((value) => normalizeSessionSlugValue(value)).join(',');
   const pileLoadContext = resolvePileLoadContext(engine.props, slug);
   const networkID = pileLoadContext.networkIdStr || '';
   const progressSlug = normalizeQuestionProgressSlug(slug);
@@ -2265,7 +2360,7 @@ const loadAndSortQuestions = async (engine: PileViewModeEngine) => {
       readQuestionsCacheAsync,
       ensureQuestionsNet,
       getHighlightedQuestionIdsSet,
-      mergeQuestionResponses: mergeQuestionResponsesForPile as any,
+      mergeQuestionResponses: mergeQuestionResponsesForPile,
       getBlockedQuestionIdsSet,
       normalizeQuestionIdKey,
     });
@@ -2430,13 +2525,17 @@ const loadAndSortQuestions = async (engine: PileViewModeEngine) => {
   }
 };
 
-const shouldAbortPileHydrationRequest = (engine: PileViewModeEngine, requestEpoch: any = null) => {
+const shouldAbortPileHydrationRequest = (engine: PileViewModeEngine, requestEpoch: unknown = null) => {
   return requestEpoch !== null && requestEpoch !== undefined && requestEpoch !== engine._loadAndSortQuestionsEpoch;
 };
 
 const resetPileAutoDecryptLedger = (
   engine: PileViewModeEngine,
-  { requestEpoch = null, queueReason = 'pile-hydration', resetQueueReason = 'pile-hydration-reset' }: any = {},
+  {
+    requestEpoch = null,
+    queueReason = 'pile-hydration',
+    resetQueueReason = 'pile-hydration-reset',
+  }: { requestEpoch?: unknown; queueReason?: string; resetQueueReason?: string } = {},
 ) => {
   if (engine.shouldAbortPileHydrationRequest(requestEpoch)) return;
   engine._autoDecQueue = [];
@@ -2478,7 +2577,7 @@ const rehydrateVisiblePileWindow = (
     resetAutoDecryptLedger = false,
     autoDecryptReason = 'pile-hydration',
     autoDecryptResetReason = 'pile-hydration-reset',
-  }: any = {},
+  }: PileHydrationOptions = {},
 ) => {
   if (engine.shouldAbortPileHydrationRequest(requestEpoch)) return;
   engine.rehydrateLocalCacheAnswersForRenderedIds(() => {
@@ -2505,7 +2604,7 @@ const runPileQuestionSetHydration = (
     resetAutoDecryptLedger = false,
     autoDecryptReason = 'pile-hydration',
     autoDecryptResetReason = 'pile-hydration-reset',
-  }: any = {},
+  }: PileHydrationOptions = {},
 ) => {
   executePileQuestionSetHydration({
     requestEpoch,
@@ -2516,19 +2615,19 @@ const runPileQuestionSetHydration = (
     resetAutoDecryptLedger,
     autoDecryptReason,
     autoDecryptResetReason,
-    shouldAbortRequest: (nextRequestEpoch: any) => engine.shouldAbortPileHydrationRequest(nextRequestEpoch),
-    setLastResultSignature: (nextResultSignature: any) => {
+    shouldAbortRequest: (nextRequestEpoch) => engine.shouldAbortPileHydrationRequest(nextRequestEpoch),
+    setLastResultSignature: (nextResultSignature) => {
       engine._lastLoadAndSortResultSignature = nextResultSignature;
     },
-    initializeResponseState: (callback: any) => engine.initializeResponseState(callback),
-    rehydrateVisiblePileWindow: (options: any) => engine.rehydrateVisiblePileWindow(options),
+    initializeResponseState: (callback) => engine.initializeResponseState(callback),
+    rehydrateVisiblePileWindow: (options) => engine.rehydrateVisiblePileWindow(options),
     onNoop: () => {
       bumpSurveyPerfCounter('noopSkipCount');
     },
   });
 };
 
-const initializeResponseState = (engine: PileViewModeEngine, cb: any) => {
+const initializeResponseState = (engine: PileViewModeEngine, cb: unknown) => {
   executePileInitializeResponseState({
     isDirty: engine.state.isDirty,
     modifiedCount: engine.state.modifiedCount,
@@ -2569,14 +2668,14 @@ const ensureVisiblePileResponseState = (engine: PileViewModeEngine) => {
   });
 };
 
-const handleAnswerPile = (engine: PileViewModeEngine, questionId: any, answer: any, options: any = {}) => {
+const handleAnswerPile = (engine: PileViewModeEngine, questionId: string, answer: unknown, options: unknown = {}) => {
   engine.handleAnswer(0, questionId, answer, options);
 };
 
 const handleAdditionalPile = (
   engine: PileViewModeEngine,
-  questionId: any,
-  comments: any,
+  questionId: string,
+  comments: unknown,
   options: Record<string, unknown> = {},
 ) => {
   engine.handleAdditional(0, questionId, comments, options);
@@ -2727,7 +2826,7 @@ const getSubmitCount = (engine: PileViewModeEngine) => {
   return Number(stats.total || 0);
 };
 
-const showNoPendingPileSubmitFeedback = (engine: PileViewModeEngine, pileSubmitLabel: any = '') => {
+const showNoPendingPileSubmitFeedback = (engine: PileViewModeEngine, pileSubmitLabel: string | null = '') => {
   if (engine._pileSubmitTimer) {
     clearTimeout(engine._pileSubmitTimer);
     engine._pileSubmitTimer = null;
@@ -2935,7 +3034,7 @@ const getPileFilterQuestionResponses = (engine: PileViewModeEngine) => {
 
   try {
     const mergedResponses: PileQuestionResponsesMap = {};
-    scopeSlugs.forEach((scopeSlug: any) => {
+    scopeSlugs.forEach((scopeSlug) => {
       const questionsCache = readQuestionsCacheRef(scopeSlug) || {};
       mergeQuestionResponsesForPile(mergedResponses, questionsCache?.[networkID]?.questionResponses || {});
     });
@@ -2947,20 +3046,20 @@ const getPileFilterQuestionResponses = (engine: PileViewModeEngine) => {
 };
 
 const toggleFilterModal = (engine: PileViewModeEngine) => {
-  return engine.setState((prev: any) => ({ filterModalOpen: !prev.filterModalOpen }));
+  return engine.setState((prev: PileState) => ({ filterModalOpen: !prev.filterModalOpen }));
 };
 
-const handlePileFilterActivityChange = (engine: PileViewModeEngine, isActive: any) => {
+const handlePileFilterActivityChange = (engine: PileViewModeEngine, isActive: unknown) => {
   if (!!engine.state.isFilterActive === !!isActive) return;
   engine.setState(buildPileFilterActivePatch(isActive));
 };
 
-const handleFilter = (engine: PileViewModeEngine, filteredQsOrCombined: any, newFilterState: any) => {
+const handleFilter = (engine: PileViewModeEngine, filteredQsOrCombined: unknown, newFilterState: unknown) => {
   let filteredArray = [];
   if (Array.isArray(filteredQsOrCombined)) {
     filteredArray = filteredQsOrCombined;
-  } else if (filteredQsOrCombined && Array.isArray(filteredQsOrCombined.filteredQuestions)) {
-    filteredArray = filteredQsOrCombined.filteredQuestions;
+  } else if (filteredQsOrCombined && Array.isArray(readPileField(filteredQsOrCombined, 'filteredQuestions'))) {
+    filteredArray = readPileField(filteredQsOrCombined, 'filteredQuestions') as unknown[];
   } else {
     filteredArray = engine.state.allQuestionsForFilter;
   }
@@ -2971,13 +3070,14 @@ const handleFilter = (engine: PileViewModeEngine, filteredQsOrCombined: any, new
   const effectiveSlug = pileFilterContext.sessionSlug || slug;
   const scopeSlugs = [effectiveSlug, ...getExtraQuestionReadSlugs(engine.props, effectiveSlug)];
   const BLOCKED_QUESTION_IDS_SET = new Set<string>();
-  scopeSlugs.forEach((scopeSlug: any) => {
-    getBlockedQuestionIdsSet(scopeSlug).forEach((questionId: any) => {
+  scopeSlugs.forEach((scopeSlug) => {
+    getBlockedQuestionIdsSet(scopeSlug).forEach((questionId) => {
       BLOCKED_QUESTION_IDS_SET.add(String(questionId || '').toLowerCase());
     });
   });
   filteredArray = (filteredArray || []).filter(
-    (q: any) => q && q.id && !BLOCKED_QUESTION_IDS_SET.has(String(q.id).toLowerCase()),
+    (q: unknown) =>
+      q && readPileField(q, 'id') && !BLOCKED_QUESTION_IDS_SET.has(String(readPileField(q, 'id')).toLowerCase()),
   );
 
   // Re-apply grouping/sorting for the filtered set
@@ -2985,11 +3085,11 @@ const handleFilter = (engine: PileViewModeEngine, filteredQsOrCombined: any, new
 
   let allResponses: PileQuestionResponsesMap = {};
   let responseCounts: Record<string, number> = {};
-  const scopeSignature = scopeSlugs.map((value: any) => normalizeSessionSlugValue(value)).join(',');
+  const scopeSignature = scopeSlugs.map((value) => normalizeSessionSlugValue(value)).join(',');
   const responseCountsCacheKey = `${scopeSignature}|${networkID}|${Number(engine.props.questionResponsesNonce || 0)}`;
   try {
     if (networkID) {
-      scopeSlugs.forEach((scopeSlug: any) => {
+      scopeSlugs.forEach((scopeSlug) => {
         const qObj = readQuestionsCacheRef(scopeSlug) || {};
         const qNet = qObj?.[networkID] || {};
         mergeQuestionResponsesForPile(allResponses, qNet?.questionResponses || {});
@@ -3009,8 +3109,8 @@ const handleFilter = (engine: PileViewModeEngine, filteredQsOrCombined: any, new
   }
 
   const hlSet = new Set<string>();
-  scopeSlugs.forEach((scopeSlug: any) => {
-    getHighlightedQuestionIdsSet(scopeSlug).forEach((questionId: any) => {
+  scopeSlugs.forEach((scopeSlug) => {
+    getHighlightedQuestionIdsSet(scopeSlug).forEach((questionId) => {
       hlSet.add(String(questionId || '').toLowerCase());
     });
   });
@@ -3104,11 +3204,11 @@ const renderPileResponseInput = (
     answerResetValue,
     inputNamePrefix = 'q',
     enableAiRewrite = true,
-  }: any,
+  }: PileResponseInput,
 ) => {
   const updateAnswer =
     onAnswerChange ||
-    ((value: unknown) => {
+    ((value) => {
       const questionId = normalizeQuestionIdKey(question.id);
       // A label forwards click detail=0; retain the physical press count so a
       // double-click/tap cannot answer the card the first press just revealed.
@@ -3285,7 +3385,7 @@ const renderPileResponseInput = (
           placeholder={'Your response...'}
           value={answer.value || ''}
           updateFunction={updateAnswer}
-          toggleEncryption={(newState: any) => engine.toggleAnswerEncryption(0, question.id, newState)}
+          toggleEncryption={(newState) => engine.toggleAnswerEncryption(0, question.id, newState)}
           disabled={engine.state.isSubmitting}
           forceGlow={glowAnswer}
           disableEncryption={true}
@@ -3306,7 +3406,7 @@ const renderPileSliderSection = (
     activeSliderValue,
     sliderMode,
     hasConvictionImportanceValue,
-  }: any,
+  }: PileSliderInput,
 ) => {
   return (
     <SurveyQuestionsFullQuestionSliderSection
@@ -3317,8 +3417,14 @@ const renderPileSliderSection = (
       importanceToggleEnabled={ENABLE_IMPORTANCE_SLIDER_TOGGLE}
       importanceValue={importanceValue}
       isSubmitting={engine.state.isSubmitting}
-      onChange={(value: any, event: any) =>
-        engine.handleConvictionImportanceChange(0, questionId, sliderMode, value, buildSliderPersistOptions(event))
+      onChange={(value: unknown, event: unknown) =>
+        engine.handleConvictionImportanceChange(
+          0,
+          questionId,
+          sliderMode,
+          value,
+          buildSliderPersistOptions(hasPileFields(event) ? event : undefined),
+        )
       }
       onChangeComplete={engine.flushDraftPersistAfterSliderChange}
       onClear={() => {
@@ -3327,7 +3433,7 @@ const renderPileSliderSection = (
           showConviction: { ...prev.showConviction, [questionId]: false },
         }));
       }}
-      onSelectMode={(nextMode: any) => {
+      onSelectMode={(nextMode) => {
         if (ENABLE_IMPORTANCE_SLIDER_TOGGLE) {
           engine.openConvictionSlider(questionId, nextMode);
           return;
@@ -3344,15 +3450,15 @@ const renderPileSliderSection = (
 
 const renderPileAdditionalInput = (
   engine: PileViewModeEngine,
-  { questionId, additional, glowAdditional, onChange, enableAiRewrite = true }: any,
+  { questionId, additional, glowAdditional, onChange, enableAiRewrite = true }: PileAdditionalInput,
 ) => {
   return (
     <SurveyAudioFieldInput
       {...engine.getAudioInputWorkerProps()}
       placeholder="Additional comments..."
       value={additional.value || ''}
-      updateFunction={onChange || ((val: any) => engine.handleAdditionalPile(questionId, val))}
-      toggleEncryption={(newState: any) => engine.toggleAdditionalCommentsEncryption(0, questionId, newState)}
+      updateFunction={onChange || ((val: unknown) => engine.handleAdditionalPile(questionId, val))}
+      toggleEncryption={(newState) => engine.toggleAdditionalCommentsEncryption(0, questionId, newState)}
       dataTestId={E2E_TESTIDS.SURVEY_ADDITIONAL_INPUT}
       dataCeQuestionId={String(questionId || '')
         .trim()
@@ -3367,7 +3473,10 @@ const renderPileAdditionalInput = (
   );
 };
 
-const renderPileAdditionalEditorRow = (engine: PileViewModeEngine, { questionId, additional, glowAdditional }: any) => {
+const renderPileAdditionalEditorRow = (
+  engine: PileViewModeEngine,
+  { questionId, additional, glowAdditional }: PileAdditionalInput,
+) => {
   return renderPileAdditionalEditorRowView({
     input: engine.renderPileAdditionalInput({
       questionId,
@@ -3395,7 +3504,7 @@ const renderPileCommentsSection = (
     allowDecryptAdditional,
     decryptTooltip,
     isAdditionalDecrypting,
-  }: any,
+  }: PileCommentsInput,
 ) => {
   return renderPileCommentsSectionView({
     showComments,
@@ -3419,7 +3528,7 @@ const renderPileCommentsSection = (
 
 const renderPileQuestionIcons = (
   engine: PileViewModeEngine,
-  { questionId, answer, glowAnswer, maskedAnswer, hasAdditionalContent }: any,
+  { questionId, answer, glowAnswer, maskedAnswer, hasAdditionalContent }: PileIconsInput,
 ) => {
   return renderPileQuestionIconsView({
     questionId,
@@ -3460,7 +3569,7 @@ const renderPileFooterSection = (
     allowDecryptAdditional,
     decryptTooltip,
     isAdditionalDecrypting,
-  }: any,
+  }: PileFooterInput,
 ) => {
   return renderPileFooterSectionView({
     sliderSection: engine.renderPileSliderSection({
@@ -3494,7 +3603,17 @@ const renderPileFooterSection = (
 
 const renderPileCardShell = (
   engine: PileViewModeEngine,
-  { question, questionComponent, questionContainerClass, footerSection }: any,
+  {
+    question,
+    questionComponent,
+    questionContainerClass,
+    footerSection,
+  }: {
+    question: PileQuestion;
+    questionComponent: React.ReactNode;
+    questionContainerClass: string;
+    footerSection?: React.ReactNode;
+  },
 ) => {
   return renderPileCardShellView({
     promptHeader: engine.renderPromptWithManualDecrypt(question, pileChoiceKind(question)),
@@ -3505,7 +3624,7 @@ const renderPileCardShell = (
   });
 };
 
-const renderPileGatedPromptCard = (engine: PileViewModeEngine, { question }: any) => {
+const renderPileGatedPromptCard = (engine: PileViewModeEngine, { question }: { question: PileQuestion }) => {
   return renderPileGatedPromptCardView({
     promptHeader: engine.renderPromptWithManualDecrypt(question),
     gatedPromptNotice: engine.renderGatedPromptNotice({
@@ -3515,7 +3634,7 @@ const renderPileGatedPromptCard = (engine: PileViewModeEngine, { question }: any
   });
 };
 
-const renderActiveQuestion = (engine: PileViewModeEngine, question: any) => {
+const renderActiveQuestion = (engine: PileViewModeEngine, question: PileQuestion) => {
   const { surveysResponseState, showComments, showConviction } = engine.state;
   const slice = surveysResponseState[0] || {
     answers: {},
@@ -4101,7 +4220,7 @@ const renderPileViewMode = (engine: PileViewModeEngine) => {
   );
 };
 
-export function PileViewMode(props: any): React.ReactElement {
+export function PileViewMode(props: PileInputProps): React.ReactElement {
   return <SurveyQuestions {...props} runtimeStrategy={props?.runtimeStrategy || createPileViewRuntimeStrategy()} />;
 }
 

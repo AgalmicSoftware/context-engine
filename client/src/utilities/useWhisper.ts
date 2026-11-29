@@ -17,21 +17,27 @@ import { createLogger } from './logging.js';
 import { requestPreferredSpeechMicrophone } from './audio/microphoneSelection.js';
 import { mergeTranscript } from './audio/mergeTranscript.js';
 
-type WhisperLegacyValue = any;
-type WhisperCallback = (...args: WhisperLegacyValue[]) => void;
+type TranscriptionOptions = NonNullable<Parameters<typeof getEffectiveTranscriptionConfig>[0]>;
+type RecordRtcConstructor = typeof import('recordrtc');
+type HarkFactory = typeof import('hark');
+type RecordRtcModule = RecordRtcConstructor | { default: RecordRtcConstructor };
+type HarkModule = HarkFactory | { default: HarkFactory };
+const hasWhisperFields = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  value !== null && value !== undefined;
+const readWhisperField = (value: unknown, key: string): unknown => (hasWhisperFields(value) ? value[key] : undefined);
 type UseWhisperOptions = {
   apiKey?: string;
   model?: string;
-  sessionSlug?: WhisperLegacyValue;
-  sessionConfig?: WhisperLegacyValue;
-  context?: WhisperLegacyValue;
+  sessionSlug?: TranscriptionOptions['sessionSlug'];
+  sessionConfig?: TranscriptionOptions['sessionConfig'];
+  context?: TranscriptionOptions['context'];
   workerUrl?: string;
   silenceDetection?: boolean;
   timeSlice?: number;
-  onTranscriptionUpdate?: WhisperCallback;
-  onTranscriptionComplete?: WhisperCallback;
-  onError?: WhisperCallback;
-  onRecordingStop?: WhisperCallback;
+  onTranscriptionUpdate?: (transcript: string) => void;
+  onTranscriptionComplete?: (transcript: string) => void;
+  onError?: (error: unknown) => void;
+  onRecordingStop?: (blob: Blob | null, mimeType: string) => void;
   silenceThresholdDb?: number;
   silenceDurationMs?: number;
   /**
@@ -45,14 +51,18 @@ const whisperLog = createLogger('whisper');
 
 // Heavy audio deps are dynamically imported so they don't inflate initial bundle size.
 // Each is cached so it only loads once per session.
-const pickDefaultExport = (mod: WhisperLegacyValue): WhisperLegacyValue => (mod && (mod.default || mod)) || mod;
+function pickDefaultExport(mod: RecordRtcModule): RecordRtcConstructor;
+function pickDefaultExport(mod: HarkModule): HarkFactory;
+function pickDefaultExport(mod: unknown): unknown {
+  return (mod && (readWhisperField(mod, 'default') || mod)) || mod;
+}
 
-let _recordRtc: WhisperLegacyValue = null;
-let _recordRtcPromise: Promise<WhisperLegacyValue> | null = null;
+let _recordRtc: RecordRtcConstructor | null = null;
+let _recordRtcPromise: Promise<RecordRtcConstructor> | null = null;
 const loadRecordRTC = async () => {
   if (_recordRtc) return _recordRtc;
   if (!_recordRtcPromise) {
-    _recordRtcPromise = import('recordrtc').then(pickDefaultExport).catch((err) => {
+    _recordRtcPromise = import('recordrtc').then<RecordRtcConstructor>(pickDefaultExport).catch((err) => {
       // If the chunk fails to load once (transient network/cache issue), allow a later retry.
       _recordRtcPromise = null;
       throw err;
@@ -62,12 +72,12 @@ const loadRecordRTC = async () => {
   return _recordRtc;
 };
 
-let _hark: WhisperLegacyValue = null;
-let _harkPromise: Promise<WhisperLegacyValue> | null = null;
+let _hark: HarkFactory | null = null;
+let _harkPromise: Promise<HarkFactory> | null = null;
 const loadHark = async () => {
   if (_hark) return _hark;
   if (!_harkPromise) {
-    _harkPromise = import('hark').then(pickDefaultExport).catch((err) => {
+    _harkPromise = import('hark').then<HarkFactory>(pickDefaultExport).catch((err) => {
       _harkPromise = null;
       throw err;
     });
@@ -96,7 +106,7 @@ export const RECORDING_STATUS = {
   ERROR: 'error',
 };
 
-const resolveAudioExtension = (blob: WhisperLegacyValue): string => {
+const resolveAudioExtension = (blob: { type?: unknown } | null | undefined): string => {
   const type = String(blob?.type || '').toLowerCase();
   if (type.includes('wav')) return 'wav';
   if (type.includes('webm')) return 'webm';
@@ -158,12 +168,12 @@ export const useWhisper = ({
   const [errorMessage, setErrorMessage] = useState('');
 
   // refs
-  const streamRef = useRef<WhisperLegacyValue>(null);
-  const recorderRef = useRef<WhisperLegacyValue>(null);
-  const audioContextRef = useRef<WhisperLegacyValue>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const recorderRef = useRef<InstanceType<RecordRtcConstructor> | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
   const silenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const speechMonitorRef = useRef<WhisperLegacyValue>(null);
-  const fadeGainNodeRef = useRef<WhisperLegacyValue>(null);
+  const speechMonitorRef = useRef<ReturnType<HarkFactory> | null>(null);
+  const fadeGainNodeRef = useRef<GainNode | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const streamAbortControllerRef = useRef<AbortController | null>(null);
   // NEW: expose last session's raw recording (native recorder format)
@@ -193,7 +203,7 @@ export const useWhisper = ({
   }, [isProcessing]);
 
   // NEW: keep latest stopRecording for timeouts/handlers to avoid stale closures
-  const stopRecordingRef = useRef<WhisperLegacyValue>(null);
+  const stopRecordingRef = useRef<(() => Promise<void>) | null>(null);
 
   const speechSinceLastSliceRef = useRef(false);
   const lastStreamAtRef = useRef(0);
@@ -266,7 +276,7 @@ export const useWhisper = ({
 
       if (speechMonitorRef.current) {
         try {
-          speechMonitorRef.current.stop();
+          speechMonitorRef.current.stop!();
         } catch (e) {
           whisperLog.warn('useWhisper: cleanup', e);
         }
@@ -284,7 +294,7 @@ export const useWhisper = ({
       }
       if (streamRef.current) {
         try {
-          streamRef.current.getTracks().forEach((t: WhisperLegacyValue) => t.stop());
+          streamRef.current.getTracks().forEach((t) => t.stop());
         } catch (e) {
           whisperLog.warn('useWhisper: cleanup', e);
         }
@@ -293,7 +303,7 @@ export const useWhisper = ({
       const closingContext = audioContextRef.current;
       audioContextRef.current = null;
       if (closingContext && closingContext.state !== 'closed') {
-        closingContext.close().catch((e: WhisperLegacyValue) => {
+        closingContext.close().catch((e: unknown) => {
           whisperLog.warn('useWhisper: cleanup', e);
         });
       }
@@ -326,18 +336,18 @@ export const useWhisper = ({
 
     if (streamRef.current && streamRef.current.active) {
       const tracks = streamRef.current.getAudioTracks();
-      if (tracks.length > 0 && tracks.every((t: WhisperLegacyValue) => t.readyState === 'live')) {
+      if (tracks.length > 0 && tracks.every((t) => t.readyState === 'live')) {
         return streamRef.current;
       }
       try {
-        streamRef.current.getTracks().forEach((t: WhisperLegacyValue) => t.stop());
+        streamRef.current.getTracks().forEach((t) => t.stop());
       } catch (e) {
         whisperLog.warn('useWhisper: cleanup', e);
       }
       streamRef.current = null;
     } else if (streamRef.current && !streamRef.current.active) {
       try {
-        streamRef.current.getTracks().forEach((t: WhisperLegacyValue) => t.stop());
+        streamRef.current.getTracks().forEach((t) => t.stop());
       } catch (e) {
         whisperLog.warn('useWhisper: cleanup', e);
       }
@@ -375,7 +385,7 @@ export const useWhisper = ({
   };
 
   const setupSilenceDetection = useCallback(
-    async (stream: WhisperLegacyValue, attempt: number) => {
+    async (stream: MediaStream, attempt: number) => {
       let hark;
       try {
         hark = await loadHark();
@@ -386,7 +396,7 @@ export const useWhisper = ({
       if (!ownsRecordingAttempt(attempt) || statusRef.current !== RECORDING_STATUS.RECORDING) return;
       if (speechMonitorRef.current) {
         try {
-          speechMonitorRef.current.stop();
+          speechMonitorRef.current.stop!();
         } catch (e) {
           whisperLog.warn('useWhisper: cleanup', e);
         }
@@ -806,7 +816,7 @@ export const useWhisper = ({
 
           if (speechMonitorRef.current) {
             try {
-              speechMonitorRef.current.stop();
+              speechMonitorRef.current.stop!();
             } catch (e) {
               whisperLog.warn('useWhisper: cleanup', e);
             }
@@ -814,7 +824,7 @@ export const useWhisper = ({
           }
           if (streamRef.current) {
             try {
-              streamRef.current.getTracks().forEach((track: WhisperLegacyValue) => track.stop());
+              streamRef.current.getTracks().forEach((track) => track.stop());
             } catch (e) {
               whisperLog.warn('useWhisper: cleanup', e);
             }
@@ -940,7 +950,7 @@ export const useWhisper = ({
 
       if (speechMonitorRef.current) {
         try {
-          speechMonitorRef.current.stop();
+          speechMonitorRef.current.stop!();
         } catch (e) {
           whisperLog.warn('useWhisper: cleanup', e);
         }

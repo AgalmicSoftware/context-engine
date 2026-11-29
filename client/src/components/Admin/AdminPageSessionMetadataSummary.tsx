@@ -4,8 +4,12 @@ import { toStr } from '../../utilities/shared/primitives.js';
 import styles from './AdminPage.module.scss';
 import { buildAdminChainRegistryDisplay, shortAddress } from './adminPageSessionDisplayHelpers';
 
+const hasMetadataFields = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  value !== null && value !== undefined;
+const readMetadataField = (value: unknown, key: string): unknown => (hasMetadataFields(value) ? value[key] : undefined);
+
 type AdminPageSessionMetadataSummaryProps = {
-  groupMetadata: Record<string, any>;
+  groupMetadata: Record<string, unknown>;
   isWorkerCanonical: boolean;
   workerUrl: string;
   allowedOriginCount: number;
@@ -91,8 +95,14 @@ const AdminPageSessionMetadataSummary = ({
         <div className={styles.metadataItem}>
           <span>Storage / encryption</span>
           <span>
-            {toStr(groupMetadata.sessionModeProfile?.storage?.backend || 'cloudflare')} /{' '}
-            {toStr(groupMetadata.sessionModeProfile?.encryption?.mode || 'none')}
+            {toStr(
+              readMetadataField(readMetadataField(groupMetadata.sessionModeProfile, 'storage'), 'backend') ||
+                'cloudflare',
+            )}{' '}
+            /{' '}
+            {toStr(
+              readMetadataField(readMetadataField(groupMetadata.sessionModeProfile, 'encryption'), 'mode') || 'none',
+            )}
           </span>
         </div>
       </>
@@ -101,8 +111,9 @@ const AdminPageSessionMetadataSummary = ({
         <span>Chain / Registry</span>
         <span>
           {buildAdminChainRegistryDisplay({
-            chainId: groupMetadata.networkChainId || groupMetadata.__registry?.chainId || '',
-            registryChainId: groupMetadata.__registry?.registryChainId || groupMetadata.registryChainId || '',
+            chainId: groupMetadata.networkChainId || readMetadataField(groupMetadata.__registry, 'chainId') || '',
+            registryChainId:
+              readMetadataField(groupMetadata.__registry, 'registryChainId') || groupMetadata.registryChainId || '',
           })}
         </span>
       </div>

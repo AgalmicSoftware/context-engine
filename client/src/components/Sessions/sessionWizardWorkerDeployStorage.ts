@@ -1,8 +1,9 @@
 import { resolveSessionWizardWorkerStorageProfilePayload } from './sessionWizardWriteNormalization.js';
 import { toStr } from '../../utilities/shared/primitives.js';
-import type { AnyRecord } from '../shellTypes';
+type UnknownRecord = Record<string, unknown>;
 
-const isRecord = (value: unknown): value is AnyRecord => !!value && typeof value === 'object' && !Array.isArray(value);
+const isRecord = (value: unknown): value is UnknownRecord =>
+  !!value && typeof value === 'object' && !Array.isArray(value);
 
 const firstTrimmed = (...values: unknown[]): string => {
   for (const value of values) {
@@ -12,7 +13,7 @@ const firstTrimmed = (...values: unknown[]): string => {
   return '';
 };
 
-const resolveDeployOnlyR2BucketName = (draft: AnyRecord, deployPayload: AnyRecord): string => {
+const resolveDeployOnlyR2BucketName = (draft: UnknownRecord, deployPayload: UnknownRecord): string => {
   const rawStorageProfile = isRecord(draft.storageProfile)
     ? draft.storageProfile
     : isRecord(deployPayload.storageProfile)
@@ -35,9 +36,9 @@ const resolveDeployOnlyR2BucketName = (draft: AnyRecord, deployPayload: AnyRecor
 };
 
 export const buildSessionWizardDeployStorageProfilePayload = (
-  draft: AnyRecord,
-  deployPayload: AnyRecord,
-): AnyRecord | null => {
+  draft: UnknownRecord,
+  deployPayload: UnknownRecord,
+): UnknownRecord | null => {
   const { storageProfile, sessionModeProfile } = resolveSessionWizardWorkerStorageProfilePayload({
     draft,
     deployPayload,

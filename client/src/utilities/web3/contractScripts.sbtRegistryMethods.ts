@@ -1,6 +1,26 @@
-import type { ContractScriptsMethodMap, ContractScriptsRuntimeDeps } from './contractScripts.runtimeDeps.js';
+import type { BigNumberish, providers, utils } from 'ethers';
+import type {
+  BlockInput,
+  CountMap,
+  DeterministicSbtOptions,
+  SessionInput,
+  SbtCreationBlockOptions,
+  SbtFactoryContract,
+  SbtMetadata,
+  SbtReadContract,
+  SbtRegistryContext,
+  SbtRegistryDeps,
+  SbtScanOptions,
+  SbtScanResumeInput,
+  UriNormalizationOptions,
+} from './contractScripts.types.js';
 
-export const createContractScriptsSbtRegistryMethods = (deps: ContractScriptsRuntimeDeps): ContractScriptsMethodMap => {
+const hasErrorDetails = (value: unknown): value is { message?: unknown; receiptUnknown?: unknown } => value != null;
+const isMetadataObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object';
+const isLegacyScanOptions = (value: SessionInput): value is SbtScanOptions =>
+  !!value && typeof value === 'object' && typeof value.onProgress === 'function';
+
+export const createContractScriptsSbtRegistryMethods = (deps: SbtRegistryDeps) => {
   const {
     CUSTOM_SBT_ABI,
     CUSTOM_SBT_INTERFACE,
@@ -44,20 +64,21 @@ export const createContractScriptsSbtRegistryMethods = (deps: ContractScriptsRun
 
   return {
     predictSBTAddress: async function (
-      providerName: any,
-      name: any,
-      symbol: any,
-      limitedNumber: any,
-      adminAddress: any,
-      mintingEndTime: any,
-      hasPasswordMint: any,
-      burnAuth: any,
-      hashedPasswords: any,
-      tokenURI: any,
-      groupPasswordHash: any = ethers.constants.HashZero,
-      groupKeyOrCfg: any = null,
-      create2Salt: any = '',
-      predictOptions: any = {},
+      this: SbtRegistryContext,
+      providerName: string,
+      name: string,
+      symbol: string,
+      limitedNumber: BigNumberish,
+      adminAddress: string,
+      mintingEndTime: BigNumberish,
+      hasPasswordMint: boolean,
+      burnAuth: BigNumberish,
+      hashedPasswords: string[],
+      tokenURI: string,
+      groupPasswordHash: string = ethers.constants.HashZero,
+      groupKeyOrCfg: SessionInput = null,
+      create2Salt: string = '',
+      predictOptions: DeterministicSbtOptions = {},
     ) {
       const create2SaltNormalized = normalizeCreate2Salt(create2Salt);
       if (!create2SaltNormalized) {
@@ -78,7 +99,7 @@ export const createContractScriptsSbtRegistryMethods = (deps: ContractScriptsRun
         return '';
       }
 
-      let provider = null;
+      let provider: providers.Provider | null = null;
       const chainId = Number(cfg?.networkChainId || 0) || null;
       if (chainId) {
         try {
@@ -89,10 +110,10 @@ export const createContractScriptsSbtRegistryMethods = (deps: ContractScriptsRun
       }
       if (!provider) {
         const providerLocation = this.getProviderLocation(providerName);
-        provider = new ethers.providers.Web3Provider(providerLocation as any);
+        provider = new ethers.providers.Web3Provider(providerLocation);
       }
 
-      const SBTFactory = new ethers.Contract(addr, SBT_FACTORY_ABI, provider as any);
+      const SBTFactory = new ethers.Contract(addr, SBT_FACTORY_ABI, provider) as SbtFactoryContract;
       try {
         if (useConfiguredDeterministic) {
           return await SBTFactory.predictConfiguredSBTAddress(
@@ -121,36 +142,40 @@ export const createContractScriptsSbtRegistryMethods = (deps: ContractScriptsRun
           tokenURI,
           groupPasswordHash,
         );
-      } catch (err: any) {
+      } catch (err) {
         const normalizedError = useConfiguredDeterministic
           ? maybeWrapUnsupportedConfiguredDeterministicFactoryError(err, addr)
           : err;
-        contractsLog.error('[predictSBTAddress] failed:', normalizedError?.message || normalizedError);
+        contractsLog.error(
+          '[predictSBTAddress] failed:',
+          (hasErrorDetails(normalizedError) && normalizedError.message) || normalizedError,
+        );
         throw normalizedError;
       }
     },
 
     createSBT: async function (
-      providerName: any,
-      name: any,
-      symbol: any,
-      limitedNumber: any,
-      adminAddress: any,
-      mintingEndTime: any,
-      hasPasswordMint: any,
-      burnAuth: any,
-      hashedPasswords: any,
-      tokenURI: any,
-      groupPasswordHash: any = ethers.constants.HashZero, // <-- ADDED (default = 0)
-      groupKeyOrCfg: any = null,
-      create2Salt: any = '',
-      createOptions: any = {},
+      this: SbtRegistryContext,
+      providerName: string,
+      name: string,
+      symbol: string,
+      limitedNumber: BigNumberish,
+      adminAddress: string,
+      mintingEndTime: BigNumberish,
+      hasPasswordMint: boolean,
+      burnAuth: BigNumberish,
+      hashedPasswords: string[],
+      tokenURI: string,
+      groupPasswordHash: string = ethers.constants.HashZero, // <-- ADDED (default = 0)
+      groupKeyOrCfg: SessionInput = null,
+      create2Salt: string = '',
+      createOptions: DeterministicSbtOptions = {},
     ) {
       if (providerName === 'none') {
         throw new Error('createSBT: read-only provider is not allowed here. Connect a wallet first.');
       }
       const providerLocation = this.getProviderLocation(providerName);
-      const ethersProvider = new ethers.providers.Web3Provider(providerLocation as any, 'any');
+      const ethersProvider = new ethers.providers.Web3Provider(providerLocation, 'any');
       const signer = ethersProvider.getSigner();
 
       // === Address resolution (group-aware; no constant fallback)
@@ -162,7 +187,7 @@ export const createContractScriptsSbtRegistryMethods = (deps: ContractScriptsRun
         contractsLog.log('No SBT factory address in group config:', slugOrEmpty);
         return; // early return, no tx
       }
-      const SBTFactory = new ethers.Contract(addr, SBT_FACTORY_ABI, signer as any);
+      const SBTFactory = new ethers.Contract(addr, SBT_FACTORY_ABI, signer) as SbtFactoryContract;
 
       const create2SaltNormalized = normalizeCreate2Salt(create2Salt);
       const useCreate2 = !!create2SaltNormalized;
@@ -270,7 +295,7 @@ export const createContractScriptsSbtRegistryMethods = (deps: ContractScriptsRun
           logLabel: 'CREATE_SBT',
           preferFallbackGasLimit: true,
         });
-      } catch (error: any) {
+      } catch (error) {
         throw useConfiguredDeterministic ? maybeWrapUnsupportedConfiguredDeterministicFactoryError(error, addr) : error;
       }
       contractsLog.log(
@@ -305,10 +330,10 @@ export const createContractScriptsSbtRegistryMethods = (deps: ContractScriptsRun
             : null,
         });
         return receipt;
-      } catch (error: any) {
+      } catch (error) {
         // A sent deploy whose result is unknown may have succeeded, so a retry could
         // deploy a second SBT: keep its hash and its fixed, cause-free wording.
-        if (error?.receiptUnknown === true) {
+        if (hasErrorDetails(error) && error.receiptUnknown === true) {
           notify.error(error.message);
           throw error;
         }
@@ -332,7 +357,7 @@ export const createContractScriptsSbtRegistryMethods = (deps: ContractScriptsRun
       }
     },
 
-    countSBTCreated: async function (providerName: any, groupKeyOrCfg: any = null) {
+    countSBTCreated: async function (providerName: string, groupKeyOrCfg: SessionInput = null) {
       try {
         // Read-only: use group-aware read provider; no signer.
         const cfg = memoizedResolveSession(groupKeyOrCfg === undefined ? '' : groupKeyOrCfg);
@@ -346,21 +371,22 @@ export const createContractScriptsSbtRegistryMethods = (deps: ContractScriptsRun
         }
 
         const provider = getLocalAwareReadProviderForGroup(groupKeyOrCfg, SBT_READ_PROVIDER_OPTIONS);
-        const SBTFactory = new ethers.Contract(addr, SBT_FACTORY_ABI, provider as any);
+        const SBTFactory = new ethers.Contract(addr, SBT_FACTORY_ABI, provider) as SbtFactoryContract;
         const sbtCount = await SBTFactory.sbtCount();
         return (ethers.BigNumber.isBigNumber(sbtCount) ? sbtCount.toNumber() : Number(sbtCount || 0)) || 0;
-      } catch (error: any) {
+      } catch (error) {
         contractsLog.error('Error in countSBTCreated function:', error);
         throw error;
       }
     },
 
     async getSbtsCreated(
-      providerName: any,
-      fromCustomBlock: any = 0,
-      toCustomBlock: any = 'latest',
-      groupKeyOrCfg: any,
-      options: any = null,
+      this: SbtRegistryContext,
+      providerName: string,
+      fromCustomBlock: BlockInput = 0,
+      toCustomBlock: BlockInput = 'latest',
+      groupKeyOrCfg: SessionInput,
+      options: SbtScanOptions | null = null,
     ) {
       const cfg = resolveSession(groupKeyOrCfg || '');
       const slugOrEmpty = cfg && typeof cfg.slug !== 'undefined' ? cfg.slug : '';
@@ -374,7 +400,7 @@ export const createContractScriptsSbtRegistryMethods = (deps: ContractScriptsRun
       }
 
       const provider = getLocalAwareReadProviderForGroup(groupKeyOrCfg, SBT_READ_PROVIDER_OPTIONS);
-      const SBTFactory = new ethers.Contract(addr, SBT_FACTORY_ABI, provider as any);
+      const SBTFactory = new ethers.Contract(addr, SBT_FACTORY_ABI, provider) as SbtFactoryContract;
       const sbtCreatedEventFilter = SBTFactory.filters.SBTCreated();
 
       // Per-group base window + clamp caller overrides
@@ -420,21 +446,21 @@ export const createContractScriptsSbtRegistryMethods = (deps: ContractScriptsRun
           : null,
       );
       const sbtCreatedEvents = rawLogs
-        .map((log: any) => {
+        .map((log) => {
           let parsed = null;
           try {
             parsed = SBT_FACTORY_INTERFACE.parseLog(log);
           } catch {
             return null;
           }
-          const sbtAddress = parsed?.args?.sbtAddress || parsed?.args?.[0] || parsed?.args?.['0'];
+          const sbtAddress: string = parsed?.args?.sbtAddress || parsed?.args?.[0] || parsed?.args?.['0'];
           if (!sbtAddress) return null;
           return { sbtAddress, blockNumber: log?.blockNumber };
         })
-        .filter(Boolean);
+        .filter((event): event is NonNullable<typeof event> => Boolean(event));
 
-      const creationByAddress = new Map();
-      for (const ev of sbtCreatedEvents as any[]) {
+      const creationByAddress = new Map<string, { sbtAddress: string; creationBlock: number | null }>();
+      for (const ev of sbtCreatedEvents) {
         const key = String(ev.sbtAddress || '').toLowerCase();
         if (!key) continue;
         const bn = Number(ev.blockNumber);
@@ -448,8 +474,8 @@ export const createContractScriptsSbtRegistryMethods = (deps: ContractScriptsRun
       const discovered = Array.from(creationByAddress.values());
 
       const results = await Promise.all(
-        discovered.map(async ({ sbtAddress, creationBlock }: any) => {
-          let meta = null;
+        discovered.map(async ({ sbtAddress, creationBlock }) => {
+          let meta: SbtMetadata | null = null;
           try {
             // IMPORTANT: pass through the SAME groupKeyOrCfg, not a transformed cfg
             meta = await this.getSbtMetadata(providerName, sbtAddress, groupKeyOrCfg);
@@ -472,10 +498,11 @@ export const createContractScriptsSbtRegistryMethods = (deps: ContractScriptsRun
     // Fetch a single SBT's creation block by scanning factory logs.
     // Attempts the full range first; falls back to split queries if the provider rejects wide ranges.
     async getSbtCreationBlockByAddress(
-      providerName: any,
-      sbtAddress: any,
-      groupKeyOrCfg: any = null,
-      options: any = {},
+      this: SbtRegistryContext,
+      providerName: string,
+      sbtAddress: string,
+      groupKeyOrCfg: SessionInput = null,
+      options: SbtCreationBlockOptions = {},
     ) {
       try {
         if (!sbtAddress || !ethers.utils.isAddress(sbtAddress)) return null;
@@ -500,7 +527,7 @@ export const createContractScriptsSbtRegistryMethods = (deps: ContractScriptsRun
         if (!addr) return null;
 
         const provider = getLocalAwareReadProviderForGroup(cfg || groupKeyOrCfg, SBT_READ_PROVIDER_OPTIONS);
-        const SBTFactory = new ethers.Contract(addr, SBT_FACTORY_ABI, provider as any);
+        const SBTFactory = new ethers.Contract(addr, SBT_FACTORY_ABI, provider) as SbtFactoryContract;
         const sbtCreatedEventFilter = SBTFactory.filters.SBTCreated(sbtAddress);
 
         const { fromBlock: baseFrom, toBlock: baseTo } = await this.getRelevantBlockWindowForFilter(
@@ -522,24 +549,25 @@ export const createContractScriptsSbtRegistryMethods = (deps: ContractScriptsRun
           if (Number.isFinite(bn) && (best == null || bn < best)) best = bn;
         }
         return best;
-      } catch (e: any) {
-        contractsLog.warn('[getSbtCreationBlockByAddress] failed:', e?.message || e);
+      } catch (e) {
+        contractsLog.warn('[getSbtCreationBlockByAddress] failed:', (hasErrorDetails(e) && e.message) || e);
         return null;
       }
     },
 
     getSbtMintBurnCountsByAddress: async function (
-      providerName: any,
-      sbtAddress: any,
-      fromBlock: any = 0,
-      toBlock: any = 'latest',
-      groupKeyOrCfg: any = null,
-      options: any = null,
+      this: SbtRegistryContext,
+      providerName: string,
+      sbtAddress: string,
+      fromBlock: BlockInput = 0,
+      toBlock: BlockInput = 'latest',
+      groupKeyOrCfg: SessionInput = null,
+      options: SbtScanOptions | null = null,
     ) {
       try {
         let groupCfg = groupKeyOrCfg;
         let opts = options;
-        if (groupCfg && typeof groupCfg === 'object' && opts == null && typeof groupCfg.onProgress === 'function') {
+        if (groupCfg && typeof groupCfg === 'object' && opts == null && isLegacyScanOptions(groupCfg)) {
           opts = groupCfg;
           groupCfg = null;
         }
@@ -579,11 +607,11 @@ export const createContractScriptsSbtRegistryMethods = (deps: ContractScriptsRun
           };
         }
 
-        const sbt = new ethers.Contract(sbtAddress, CUSTOM_SBT_ABI, provider as any);
+        const sbt = new ethers.Contract(sbtAddress, CUSTOM_SBT_ABI, provider) as SbtReadContract;
         const totalBlocks = Math.max(0, Number(t) - Number(f) + 1);
-        const normalizeCountMap = (value: any) => {
-          const out = Object.create(null);
-          Object.entries(value || {}).forEach(([addrRaw, countRaw]: any) => {
+        const normalizeCountMap = (value: Record<string, unknown> | null | undefined): CountMap => {
+          const out: CountMap = Object.create(null);
+          Object.entries(value || {}).forEach(([addrRaw, countRaw]) => {
             const addr = String(addrRaw || '').toLowerCase();
             if (!addr) return;
             const count = Math.max(0, Math.floor(Number(countRaw || 0)));
@@ -592,13 +620,13 @@ export const createContractScriptsSbtRegistryMethods = (deps: ContractScriptsRun
           });
           return out;
         };
-        const sumCountMap = (value: any) =>
-          Object.values(value || {}).reduce((sum: any, count: any) => {
+        const sumCountMap = (value: CountMap) =>
+          Object.values(value || {}).reduce((sum, count) => {
             const n = Math.max(0, Math.floor(Number(count || 0)));
             return sum + n;
           }, 0);
-        const phaseOrder: any = { activity: 0 };
-        const normalizeResumeState = (resumeIn: any) => {
+        const phaseOrder: Record<string, number> = { activity: 0 };
+        const normalizeResumeState = (resumeIn: SbtScanResumeInput | null | undefined) => {
           if (!resumeIn || typeof resumeIn !== 'object') return null;
           const phase = String(resumeIn.phase || '').trim();
           if (!Object.prototype.hasOwnProperty.call(phaseOrder, phase)) return null;
@@ -626,23 +654,23 @@ export const createContractScriptsSbtRegistryMethods = (deps: ContractScriptsRun
           Number(resumeState?.mintedEventCount || 0) || (sumCountMap(mintedCountByAddress) as number);
         let burnedEventCount: number =
           Number(resumeState?.burnedEventCount || 0) || (sumCountMap(burnedCountByAddress) as number);
-        const addCount = (bucket: any, addressRaw: any) => {
+        const addCount = (bucket: CountMap, addressRaw: string) => {
           const address = String(addressRaw || '').toLowerCase();
           if (!address) return false;
           bucket[address] = (bucket[address] || 0) + 1;
           return true;
         };
-        const addMintedToken = (accountRaw: any) => {
+        const addMintedToken = (accountRaw: string) => {
           if (addCount(mintedCountByAddress, accountRaw)) {
             mintedEventCount += 1;
           }
         };
-        const addBurnedToken = (accountRaw: any) => {
+        const addBurnedToken = (accountRaw: string) => {
           if (addCount(burnedCountByAddress, accountRaw)) {
             burnedEventCount += 1;
           }
         };
-        const emitCheckpoint = (phase: any, blockNumber: any) => {
+        const emitCheckpoint = (phase: string, blockNumber: number | undefined) => {
           if (!onCheckpoint) return;
           try {
             onCheckpoint({
@@ -655,11 +683,14 @@ export const createContractScriptsSbtRegistryMethods = (deps: ContractScriptsRun
               mintedEventCount,
               burnedEventCount,
             });
-          } catch (err: any) {
-            contractsLog.warn('[getSbtMintBurnCountsByAddress] checkpoint callback failed:', err?.message || err);
+          } catch (err) {
+            contractsLog.warn(
+              '[getSbtMintBurnCountsByAddress] checkpoint callback failed:',
+              (hasErrorDetails(err) && err.message) || err,
+            );
           }
         };
-        const getPassResumeState = (passName: any = 'activity') => {
+        const getPassResumeState = (passName = 'activity') => {
           const passIndex = phaseOrder[passName];
           const resumePhase = resumeState?.phase || '';
           const resumeIndex = Object.prototype.hasOwnProperty.call(phaseOrder, resumePhase)
@@ -691,16 +722,16 @@ export const createContractScriptsSbtRegistryMethods = (deps: ContractScriptsRun
             20,
             createSbtEventScanProgressState({
               onProgress,
-              onLogs: ({ logs = [], scanTo }: any) => {
-                logs.forEach((lg: any) => {
+              onLogs: ({ logs = [], scanTo }) => {
+                logs.forEach((lg) => {
                   let parsed;
                   try {
                     parsed = CUSTOM_SBT_INTERFACE.parseLog(lg);
                   } catch {
                     return;
                   }
-                  const account = parsed?.args?.account ?? parsed?.args?.[0];
-                  const burned = parsed?.args?.burned ?? parsed?.args?.[2];
+                  const account: string = parsed?.args?.account ?? parsed?.args?.[0];
+                  const burned: boolean = parsed?.args?.burned ?? parsed?.args?.[2];
                   if (burned === true) {
                     addBurnedToken(account);
                   } else {
@@ -729,7 +760,7 @@ export const createContractScriptsSbtRegistryMethods = (deps: ContractScriptsRun
           scannedToBlock: Number.isFinite(Number(t)) ? Number(t) : null,
           ok: true,
         };
-      } catch (e: any) {
+      } catch (e) {
         contractsLog.error('[getSbtMintBurnCountsByAddress] failed:', e);
         return {
           mintedCountByAddress: {},
@@ -742,7 +773,11 @@ export const createContractScriptsSbtRegistryMethods = (deps: ContractScriptsRun
       }
     },
 
-    async getSbtMetadata(providerName: any, sbtAddress: any, groupKeyOrCfg: any = null) {
+    async getSbtMetadata(
+      providerName: string,
+      sbtAddress: string,
+      groupKeyOrCfg: SessionInput = null,
+    ): Promise<SbtMetadata | null> {
       try {
         if (!sbtAddress || !ethers.utils.isAddress(sbtAddress)) {
           contractsLog.warn('[getSbtMetadata] invalid SBT address:', sbtAddress);
@@ -755,7 +790,7 @@ export const createContractScriptsSbtRegistryMethods = (deps: ContractScriptsRun
         const chId = extractChainId(cfg, SBT_READ_PROVIDER_OPTIONS);
 
         // Helpers (local scope)
-        const normalizeUri = (u: any, options: any = {}) => {
+        const normalizeUri = (u: unknown, options: UriNormalizationOptions = {}) => {
           if (!u) return null;
           const s = String(u).trim();
           if (!s) return null;
@@ -764,26 +799,26 @@ export const createContractScriptsSbtRegistryMethods = (deps: ContractScriptsRun
           if (/^ipfs:\/\//i.test(s)) return `https://ipfs.io/ipfs/${s.replace(/^ipfs:\/\//i, '')}`;
           return s;
         };
-        const toSeconds = (v: any) => {
+        const toSeconds = (v: unknown) => {
           if (v == null) return undefined;
           const n = Number(v);
           if (!Number.isFinite(n)) return undefined;
           if (n <= 0) return 0;
           return n > 1e12 ? Math.floor(n / 1000) : Math.floor(n);
         };
-        const toBlockNumber = (v: any) => {
+        const toBlockNumber = (v: unknown) => {
           if (v == null) return undefined;
           const n = Number(v);
           if (!Number.isFinite(n) || n < 0) return undefined;
           return Math.floor(n);
         };
-        const mapBurnAuth = (raw: any) => {
-          const MAP: any = { AdminOnly: 0, OwnerOnly: 1, Both: 2, Neither: 3 };
+        const mapBurnAuth = (raw: unknown) => {
+          const MAP: Record<string, number> = { AdminOnly: 0, OwnerOnly: 1, Both: 2, Neither: 3 };
           if (typeof raw === 'number') return raw;
           if (typeof raw === 'string' && Object.prototype.hasOwnProperty.call(MAP, raw)) return MAP[raw];
           return raw;
         };
-        const inferDirectImageUrl = (uriIn: any) => {
+        const inferDirectImageUrl = (uriIn: unknown) => {
           const normalized = normalizeUri(uriIn);
           if (!normalized) return null;
           if (/^data:image\//i.test(normalized)) return normalized;
@@ -798,19 +833,14 @@ export const createContractScriptsSbtRegistryMethods = (deps: ContractScriptsRun
           return null;
         };
 
-        const extractSbtMetadataTokenURI = (metadata: unknown) => {
+        const extractSbtMetadataTokenURI = (metadata: utils.Result | null) => {
           if (!metadata) return null;
           const indexedTokenUri = Array.isArray(metadata) ? metadata[8] : null;
-          const namedTokenUri =
-            typeof metadata === 'object'
-              ? (metadata as { tokenURI_?: unknown; tokenURI?: unknown }).tokenURI_ ||
-                (metadata as { tokenURI_?: unknown; tokenURI?: unknown }).tokenURI ||
-                null
-              : null;
+          const namedTokenUri = typeof metadata === 'object' ? metadata.tokenURI_ || metadata.tokenURI || null : null;
           return namedTokenUri || indexedTokenUri || null;
         };
 
-        const sbt = new ethers.Contract(sbtAddress, CUSTOM_SBT_ABI, provider as any);
+        const sbt = new ethers.Contract(sbtAddress, CUSTOM_SBT_ABI, provider) as SbtReadContract;
         const readCollectionTokenURI = async () => {
           try {
             const metadata = await callWithRetry(() => sbt.getSBTMetadata(), 'SBT.getSBTMetadata');
@@ -838,7 +868,7 @@ export const createContractScriptsSbtRegistryMethods = (deps: ContractScriptsRun
 
         const tokenURI = normalizeUri(tokenURI_raw);
 
-        const out: any = {
+        const out: SbtMetadata = {
           contractName: name || null,
           name: name || null,
           symbol: symbol || null,
@@ -852,14 +882,14 @@ export const createContractScriptsSbtRegistryMethods = (deps: ContractScriptsRun
         // Merge tokenURI JSON (fail-soft)
         if (tokenURI) {
           try {
-            const tokenUriLogMeta: any = {
+            const tokenUriLogMeta = {
               sbtAddress: String(sbtAddress || '').toLowerCase(),
               tokenURI,
             };
             const tokenUriArweaveTxId = parseArweaveTxId(tokenURI);
             let tokenUriMetadataTimedOut = false;
-            const tokenUriOut: any = {};
-            const tokenUriMetadataTask = (async () => {
+            const tokenUriOut: { image?: string } = {};
+            const tokenUriMetadataTask = (async (): Promise<unknown> => {
               if (tokenUriArweaveTxId) {
                 const tokenUriText = await downloadArweaveTextForGroup({
                   txId: tokenUriArweaveTxId,
@@ -898,7 +928,7 @@ export const createContractScriptsSbtRegistryMethods = (deps: ContractScriptsRun
               return null;
             })();
             const json = await runWithSoftTimeout(
-              tokenUriMetadataTask.then((result: any) => {
+              tokenUriMetadataTask.then((result) => {
                 if (!tokenUriMetadataTimedOut && Object.keys(tokenUriOut).length > 0) {
                   Object.assign(out, tokenUriOut);
                   out.tokenUriMetadataFetched = true;
@@ -919,19 +949,20 @@ export const createContractScriptsSbtRegistryMethods = (deps: ContractScriptsRun
               },
             );
 
-            if (!tokenUriMetadataTimedOut && json && typeof json === 'object') {
+            if (!tokenUriMetadataTimedOut && isMetadataObject(json)) {
               out.tokenUriMetadataFetched = true;
               const MASKED_SBT_FIELD_VALUE = '[encrypted]';
-              const hasJsonField = (fieldKey: any) => Object.prototype.hasOwnProperty.call(json, fieldKey);
+              const hasJsonField = (fieldKey: string) => Object.prototype.hasOwnProperty.call(json, fieldKey);
               const encryptedFields = isObj(json.encryptedFields) ? json.encryptedFields : null;
-              const targets = isObj(json?.encryption?.targets) ? json.encryption.targets : {};
-              const legacyEncryptedFieldKeys: any = {
+              const encryptionTargets = isObj(json.encryption) ? json.encryption.targets : null;
+              const targets = isObj(encryptionTargets) ? encryptionTargets : {};
+              const legacyEncryptedFieldKeys: Record<string, string[]> = {
                 name: ['nameEncrypted', 'encryptedName'],
                 description: ['descriptionEncrypted', 'encryptedDescription'],
                 tags: ['tagsEncrypted', 'encryptedTags'],
                 documentURLs: ['documentURLsEncrypted', 'docUrlsEncrypted'],
               };
-              const isLockedField = (fieldKey: any) => {
+              const isLockedField = (fieldKey: string) => {
                 if (
                   encryptedFields &&
                   Object.prototype.hasOwnProperty.call(encryptedFields, fieldKey) &&
@@ -940,7 +971,7 @@ export const createContractScriptsSbtRegistryMethods = (deps: ContractScriptsRun
                   return true;
                 }
                 if (targets?.[fieldKey] === true) return true;
-                return (legacyEncryptedFieldKeys[fieldKey] || []).some((legacyKey: any) => !!json?.[legacyKey]);
+                return (legacyEncryptedFieldKeys[fieldKey] || []).some((legacyKey) => !!json?.[legacyKey]);
               };
 
               if (hasJsonField('name')) {
@@ -1026,10 +1057,10 @@ export const createContractScriptsSbtRegistryMethods = (deps: ContractScriptsRun
                 out.documentURLs = [documentUrlValue.trim()];
               } else if (Array.isArray(json.documents)) {
                 out.documentURLs = json.documents
-                  .map((entry: any) => {
+                  .map((entry: unknown) => {
                     if (typeof entry === 'string') return entry.trim();
-                    if (entry && typeof entry === 'object') {
-                      const record = entry as Record<string, unknown>;
+                    if (isMetadataObject(entry)) {
+                      const record = entry;
                       return String(
                         record.url ||
                           record.href ||
@@ -1070,14 +1101,14 @@ export const createContractScriptsSbtRegistryMethods = (deps: ContractScriptsRun
 
         // Always prefer on-chain mint flags over tokenURI hints when the reads succeed.
         {
-          const FRAG: any[] = [
+          const FRAG: string[] = [
             'function maxTokens() view returns (uint256)',
             'function collectionBurnAuth() view returns (uint8)',
             'function mintingEndTime() view returns (uint256)',
             'function hasPasswordMint() view returns (bool)',
             'function mintMode() view returns (uint8)',
           ];
-          const c = new ethers.Contract(sbtAddress, FRAG, provider as any);
+          const c = new ethers.Contract(sbtAddress, FRAG, provider) as SbtReadContract;
           const mintModeRead =
             typeof c.mintMode === 'function' ? c.mintMode().catch(() => null) : Promise.resolve(null);
           const [max, burn, end, hasPw, mintMode] = await Promise.all([
@@ -1125,7 +1156,7 @@ export const createContractScriptsSbtRegistryMethods = (deps: ContractScriptsRun
         normalizeSessionNameFields(out, fallbackSessionName);
 
         return out;
-      } catch (e: any) {
+      } catch (e) {
         contractsLog.error('[getSbtMetadata] failed:', e);
         return null;
       }

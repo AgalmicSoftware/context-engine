@@ -39,7 +39,7 @@ type ResourceKeyStore = {
 };
 type ResourceKeyResolutionContext = {
   account?: string;
-  chainId?: number | string | null;
+  chainId?: unknown;
   providerLike?: ResourceKeyProviderLike;
   lit?: UnknownRecord | null;
 };
@@ -48,7 +48,7 @@ type WorkerKeyMeta<TKey extends 'apiKey' | 'jwk' | 'privateKey'> = Record<TKey, 
   encryptedAvailable: boolean;
 };
 type EffectiveResourceKeyOptions = {
-  sessionSlug?: string;
+  sessionSlug?: unknown;
   sessionConfig?: SessionConfig | null;
   preferLocal?: boolean;
   context?: ResourceKeyResolutionContext;

@@ -8,7 +8,6 @@ import {
   type SessionPublishErrorMessageReader,
 } from '../../domains/sessions/publish/sessionPublishDispatch.js';
 import type { SessionPublishEffect } from '../../domains/sessions/publish/sessionPublishReducer.js';
-import type { AnyRecord } from '../shellTypes';
 import {
   resolveSessionWizardRegisterStepRequest,
   resolveSessionWizardWorkerPublishSuccessSettlementDescriptor,
@@ -32,6 +31,8 @@ import {
 import { canonicalizeSessionWizardJson, fingerprintSessionWizardJson } from './sessionWizardCanonicalJson';
 import { buildSessionWizardWorkerLimits, validateSessionWizardWorkerLimits } from './sessionWizardWorkerRuntimeSupport';
 
+type UnknownRecord = Record<string, unknown>;
+
 type PublishExecutionPlan = SessionWizardPublishExecutionPlanLike & {
   shouldRegisterSession?: boolean;
   shouldRefreshRegistryCache?: boolean;
@@ -45,7 +46,7 @@ type PublishRuntimeCallbacks = {
   setAdminUrlStatus: (value: string) => unknown;
   setWorkerCanonicalPublishSettled: (value: SessionWizardWorkerSettlementInput | false) => unknown;
   clearSessionWizardCache: (options?: {
-    preservedPendingSbtDrafts?: AnyRecord[];
+    preservedPendingSbtDrafts?: UnknownRecord[];
     workerSettlement?: SessionWizardWorkerSettlementInput | null;
   }) => unknown;
   writeSessionWizardWorkerSettlement: (input: SessionWizardWorkerSettlementInput) => unknown;
@@ -76,8 +77,10 @@ type PublishRuntimeControllerOptions = {
   resolveWorkerRpcUrl: () => string;
   resolveWorkerRpcUrlMap: () => Record<string, string[]>;
   parseAllowOriginsInput: () => string[];
-  resolveWorkerFaucetConfig: () => AnyRecord;
-  signTypedAdminAction: (input: SessionWizardWorkerConfigSignInput & { accountOverride: string }) => Promise<AnyRecord>;
+  resolveWorkerFaucetConfig: () => UnknownRecord;
+  signTypedAdminAction: (
+    input: SessionWizardWorkerConfigSignInput & { accountOverride: string },
+  ) => Promise<UnknownRecord>;
   handleRegisterGroup: (args?: SessionWizardRegisterGroupArgs) => Promise<unknown>;
   generateSessionId: () => string;
   callbacks: PublishRuntimeCallbacks;
@@ -85,7 +88,7 @@ type PublishRuntimeControllerOptions = {
   persistWorkerConfig?: typeof persistAndVerifySessionWizardWorkerConfig;
   createPendingWorkerGroups?: (input: {
     drafts: PendingWorkerGroupDraft[];
-    sessionConfig: AnyRecord;
+    sessionConfig: UnknownRecord;
     sessionId: string;
     sessionSlug: string;
     signerAccount: string;
@@ -102,9 +105,9 @@ type RunPreparationInput = {
 };
 
 type SettleRegistrationInput = {
-  preservedPendingSbtDrafts?: AnyRecord[];
+  preservedPendingSbtDrafts?: UnknownRecord[];
   publishExecutionPlan: PublishExecutionPlan;
-  uploadResult: AnyRecord | null;
+  uploadResult: UnknownRecord | null;
   publishControllerResult: SessionWizardPublishControllerResult;
   runTrackedPublishEffect: RunTrackedPublishEffect;
 };
@@ -158,7 +161,7 @@ export const createSessionWizardPublishRuntimeController = ({
     evidence: SessionWizardWorkerPublishEvidence;
     signerAccount: string;
     workerUrl: string;
-  }): AnyRecord => {
+  }): UnknownRecord => {
     const evidenceRuntime = evidence.runtime;
     const evidenceDraft = evidence.draft;
     const limitValidationError = validateSessionWizardWorkerLimits({

@@ -11,50 +11,66 @@ import { toStr } from '../shared/primitives.js';
 import { logVerboseRpcError } from './rpcErrorSummarization.js';
 import { rpcDebugPopProviderContext, rpcDebugPushProviderContextWithToken } from './rpcDebugStats.js';
 
-type AnyRecord = Record<string, any>;
+import type { providers } from 'ethers';
+import type { ScanProgressState } from './contractScripts.types.js';
+
+type RpcErrorFields = {
+  code?: unknown;
+  message?: unknown;
+  reason?: unknown;
+  body?: unknown;
+  error?: unknown;
+  cause?: unknown;
+  errors?: unknown;
+  results?: unknown;
+  data?: unknown;
+  __ce_range_too_large?: unknown;
+  __ce_non_recoverable_getlogs?: boolean;
+  __ce_range_too_large_unsplittable?: boolean;
+  __ce_getlogs_segment?: { fromBlock: number; toBlock: number; depth: number; maxDepth: number };
+};
+const hasRpcErrorFields = (value: unknown): value is RpcErrorFields => value != null;
+const readRpcErrorField = (value: unknown, key: keyof RpcErrorFields): unknown =>
+  hasRpcErrorFields(value) ? value[key] : undefined;
+const isRpcErrorObject = (value: unknown): value is RpcErrorFields => typeof value === 'object' && value !== null;
+
+type RpcRuntimeGlobals = typeof globalThis & {
+  CE_GETLOGS_MAX_CONCURRENCY?: unknown;
+  CE_GETLOGS_MAX_RETRIES?: unknown;
+};
 type RpcDebugContext = {
   fnTag?: string;
   scopeTag?: string;
   method?: string;
   fromBlock?: number | string;
   toBlock?: number | string;
-  [key: string]: any;
+  [key: string]: unknown;
 };
 type BlockRangeSegment = {
   fromBlock: number;
   toBlock: number;
   depth: number;
 };
-type FetchLogsProgressState = AnyRecord & {
-  maxConcurrency?: unknown;
-  onProgress?: ((payload: AnyRecord) => unknown) | null;
-  totalBlocks?: unknown;
-  scannedBlocks?: number;
-  phase?: unknown;
-  fromBlock?: unknown;
-  toBlock?: unknown;
-  onLogs?: ((payload: AnyRecord) => Promise<unknown> | unknown) | null;
-};
-type ProviderLike = AnyRecord & {
-  getLogs?: (filter: AnyRecord) => Promise<AnyRecord[]>;
-  __CE_RPC_META?: AnyRecord;
+type ProviderLike = {
+  getLogs?: (filter: providers.Filter) => Promise<providers.Log[]>;
+  __CE_RPC_META?: { providerLabel?: string; preferPath?: boolean; preferredUrls?: string[] };
 };
 type FetchLogsWithProviderFn = (
   providerForLogs: ProviderLike,
-  filter: AnyRecord,
+  filter: providers.Filter,
   fromBlock: number,
   toBlock: number,
   depth?: number,
   maxDepth?: number,
-  progressState?: FetchLogsProgressState | null,
+  progressState?: ScanProgressState | null,
   rpcDebugContext?: RpcDebugContext | null,
-) => Promise<AnyRecord[]>;
+) => Promise<providers.Log[]>;
 type CallWithRetryFn = (
-  fn: () => Promise<AnyRecord[]>,
+  fn: () => Promise<providers.Log[] | undefined>,
   label: string,
-  meta: AnyRecord,
-  opts: AnyRecord,
-) => Promise<AnyRecord[]>;
+  meta: { op: string; address: string | null; fromBlock: number; toBlock: number },
+  opts: { maxRetries: number; initialDelayMs: number; delayMultiplier: number },
+) => Promise<providers.Log[] | undefined>;
 
 const rpcLogger = createLogger('rpc', { prefix: '[RPC_DEBUG]' });
 const rpcLog = (...args: unknown[]): void => {
@@ -71,7 +87,7 @@ const GETLOGS_DEFAULT_MAX_RETRIES = Math.max(0, Number(CE_GETLOGS_MAX_RETRIES ||
 const readGetLogsMaxConcurrency = (): number => {
   try {
     if (typeof globalThis !== 'undefined') {
-      const runtimeGlobal = globalThis as AnyRecord;
+      const runtimeGlobal = globalThis as RpcRuntimeGlobals;
       if (typeof runtimeGlobal.CE_GETLOGS_MAX_CONCURRENCY !== 'undefined') {
         const n = Number(runtimeGlobal.CE_GETLOGS_MAX_CONCURRENCY);
         if (Number.isFinite(n) && n > 0) return Math.min(6, Math.max(1, Math.floor(n)));
@@ -84,7 +100,7 @@ const readGetLogsMaxConcurrency = (): number => {
 const readGetLogsMaxRetries = (): number => {
   try {
     if (typeof globalThis !== 'undefined') {
-      const runtimeGlobal = globalThis as AnyRecord;
+      const runtimeGlobal = globalThis as RpcRuntimeGlobals;
       if (typeof runtimeGlobal.CE_GETLOGS_MAX_RETRIES !== 'undefined') {
         const n = Number(runtimeGlobal.CE_GETLOGS_MAX_RETRIES);
         if (Number.isFinite(n) && n >= 0) return Math.min(6, Math.max(0, Math.floor(n)));
@@ -98,24 +114,24 @@ const readGetLogsMaxRetries = (): number => {
 export function isLogsRangeTooLargeError(err: unknown): boolean {
   if (!err) return false;
 
-  const candidates: AnyRecord[] = [];
+  const candidates: unknown[] = [];
   const stack: unknown[] = [err];
-  const seen = new Set<AnyRecord>();
+  const seen = new Set<unknown>();
 
   while (stack.length) {
     const current = stack.pop();
     if (!current) continue;
 
-    if (typeof current === 'object' && current !== null) {
-      const currentRecord = current as AnyRecord;
+    if (isRpcErrorObject(current)) {
+      const currentRecord = current;
       if (seen.has(currentRecord)) continue;
       seen.add(currentRecord);
     }
 
-    candidates.push(current as AnyRecord);
+    candidates.push(current);
 
-    if (typeof current === 'object' && current !== null) {
-      const currentRecord = current as AnyRecord;
+    if (isRpcErrorObject(current)) {
+      const currentRecord = current;
       if (currentRecord.error && currentRecord.error !== current) stack.push(currentRecord.error);
       if (currentRecord.cause && currentRecord.cause !== current) stack.push(currentRecord.cause);
       if (Array.isArray(currentRecord.errors)) {
@@ -136,21 +152,22 @@ export function isLogsRangeTooLargeError(err: unknown): boolean {
     }
   }
 
-  const matchesRangeTooLarge = (candidate: AnyRecord): boolean => {
-    if (candidate && candidate.__ce_range_too_large) return true;
-    const primaryCode = candidate?.code ?? candidate?.error?.code;
+  const matchesRangeTooLarge = (candidate: unknown): boolean => {
+    if (candidate && readRpcErrorField(candidate, '__ce_range_too_large')) return true;
+    const primaryCode =
+      readRpcErrorField(candidate, 'code') ?? readRpcErrorField(readRpcErrorField(candidate, 'error'), 'code');
     const stringMsg = typeof candidate === 'string' ? candidate : '';
     const primaryMsg = (
-      candidate?.message ||
-      candidate?.error?.message ||
-      candidate?.reason ||
-      candidate?.error?.reason ||
+      readRpcErrorField(candidate, 'message') ||
+      readRpcErrorField(readRpcErrorField(candidate, 'error'), 'message') ||
+      readRpcErrorField(candidate, 'reason') ||
+      readRpcErrorField(readRpcErrorField(candidate, 'error'), 'reason') ||
       stringMsg ||
       ''
     )
       .toString()
       .toLowerCase();
-    const body = typeof candidate?.body === 'string' ? candidate.body.toLowerCase() : '';
+    const body = hasRpcErrorFields(candidate) && typeof candidate.body === 'string' ? candidate.body.toLowerCase() : '';
 
     const combined = `${primaryMsg} ${body}`;
 
@@ -182,14 +199,26 @@ export function isLogsRangeTooLargeError(err: unknown): boolean {
     if (hasMoreThanResults || hasResponseTooLarge) return true;
 
     // PublicNode-style max range errors
-    if ((primaryCode === -32701 || candidate?.error?.code === -32701) && hasExceedMaxRange) return true;
+    if (
+      (primaryCode === -32701 || readRpcErrorField(readRpcErrorField(candidate, 'error'), 'code') === -32701) &&
+      hasExceedMaxRange
+    )
+      return true;
 
     // Free-tier range errors (e.g., drpc.org)
-    if ((primaryCode === 35 || candidate?.error?.code === 35) && hasRangesOverBlocks) return true;
+    if (
+      (primaryCode === 35 || readRpcErrorField(readRpcErrorField(candidate, 'error'), 'code') === 35) &&
+      hasRangesOverBlocks
+    )
+      return true;
 
     // Public/base providers often use this wording:
     // "eth_getLogs is limited to a 10,000 range"
-    if ((primaryCode === -32614 || candidate?.error?.code === -32614) && hasLimitedToRange) return true;
+    if (
+      (primaryCode === -32614 || readRpcErrorField(readRpcErrorField(candidate, 'error'), 'code') === -32614) &&
+      hasLimitedToRange
+    )
+      return true;
 
     // Fallback: if the text clearly says the range is too large, treat as chunkable
     if (hasExceedMaxRange || hasRangesOverBlocks || hasLimitedToRange) return true;
@@ -236,7 +265,7 @@ export const normalizeRpcDebugBlockTagValue = (value: unknown): number | string 
 
 export const normalizeRpcDebugContext = (contextIn: unknown): RpcDebugContext | null => {
   if (!contextIn || typeof contextIn !== 'object') return null;
-  const context = contextIn as AnyRecord;
+  const context: Record<string, unknown> = contextIn as Record<string, unknown>;
   const fnTag = normalizeRpcDebugTagValue(context.fnTag || context.fn || '');
   const scopeTag = normalizeRpcDebugTagValue(context.scopeTag || context.scope || '');
   const method = normalizeRpcDebugTagValue(context.method || context.rpcMethod || '');
@@ -252,11 +281,11 @@ export const normalizeRpcDebugContext = (contextIn: unknown): RpcDebugContext | 
   };
 };
 
-export const withProviderRpcDebugContext = async (
+export const withProviderRpcDebugContext = async <T>(
   provider: unknown,
   contextIn: unknown,
-  fn: (() => Promise<unknown>) | (() => unknown),
-): Promise<unknown> => {
+  fn: () => Promise<T> | T,
+): Promise<T | undefined> => {
   if (typeof fn !== 'function') return undefined;
   const context = normalizeRpcDebugContext(contextIn);
   if (!provider || typeof provider !== 'object' || !context) return await fn();
@@ -273,9 +302,13 @@ export const withProviderRpcDebugContext = async (
 };
 
 export const isNonRecoverableGetLogsError = (err: unknown): boolean => {
-  const errorLike = err as AnyRecord;
+  const errorLike = err;
   const msg = toLower(
-    errorLike?.message || errorLike?.error?.message || errorLike?.reason || errorLike?.error?.reason || '',
+    readRpcErrorField(errorLike, 'message') ||
+      readRpcErrorField(readRpcErrorField(errorLike, 'error'), 'message') ||
+      readRpcErrorField(errorLike, 'reason') ||
+      readRpcErrorField(readRpcErrorField(errorLike, 'error'), 'reason') ||
+      '',
   );
   if (!msg) return false;
   return (
@@ -335,7 +368,7 @@ export function createFetchLogsSmartWithProvider({
     const queue: BlockRangeSegment[] = [
       { fromBlock: Number(fromBlock), toBlock: Number(toBlock), depth: Number(depth) || 0 },
     ];
-    const collectedLogs: AnyRecord[] = [];
+    const collectedLogs: providers.Log[] = [];
     let didLogPreSplit = false;
     let didLogSplitOnError = false;
 
@@ -360,7 +393,7 @@ export function createFetchLogsSmartWithProvider({
 
     const processSegment = async (
       segment: BlockRangeSegment,
-    ): Promise<{ logs: AnyRecord[]; splits: BlockRangeSegment[] }> => {
+    ): Promise<{ logs: providers.Log[]; splits: BlockRangeSegment[] }> => {
       const segFrom = Number(segment?.fromBlock);
       const segTo = Number(segment?.toBlock);
       const segDepth = Number(segment?.depth || 0);
@@ -402,12 +435,9 @@ export function createFetchLogsSmartWithProvider({
             : rpcDebugContext;
         const logs = await callWithRetry(
           () =>
-            withProviderRpcDebugContext(
-              providerForLogs,
-              requestRpcDebugContext,
-              () =>
-                providerForLogs.getLogs?.({ ...filter, fromBlock: segFrom, toBlock: segTo }) as Promise<AnyRecord[]>,
-            ) as Promise<AnyRecord[]>,
+            withProviderRpcDebugContext(providerForLogs, requestRpcDebugContext, () =>
+              providerForLogs.getLogs?.({ ...filter, fromBlock: segFrom, toBlock: segTo }),
+            ),
           `getLogs [${segFrom}-${segTo}]`,
           { op: 'getLogs', address: addr || null, fromBlock: segFrom, toBlock: segTo },
           {
@@ -429,7 +459,7 @@ export function createFetchLogsSmartWithProvider({
         emitProgress(segFrom, segTo);
         return { logs: Array.isArray(logs) ? logs : [], splits: [] };
       } catch (err) {
-        const errorLike = err as AnyRecord;
+        const errorLike = err;
         logVerboseRpcError('RPC getLogs error detail', err, {
           function: 'fetchLogsSmartWithProvider',
           op: 'getLogs',
@@ -446,13 +476,13 @@ export function createFetchLogsSmartWithProvider({
         if (shouldSplit && segDepth < maxDepth) {
           const splits = splitBlockRange(segFrom, segTo, segDepth);
           if (!splits.length) {
-            const unsplittableRangeError =
+            const unsplittableRangeError: Error & RpcErrorFields =
               err instanceof Error
                 ? err
                 : new Error(`RPC getLogs range too large and cannot split further [${segFrom}-${segTo}]`);
-            (unsplittableRangeError as AnyRecord).__ce_non_recoverable_getlogs = true;
-            (unsplittableRangeError as AnyRecord).__ce_range_too_large_unsplittable = true;
-            (unsplittableRangeError as AnyRecord).__ce_getlogs_segment = {
+            unsplittableRangeError.__ce_non_recoverable_getlogs = true;
+            unsplittableRangeError.__ce_range_too_large_unsplittable = true;
+            unsplittableRangeError.__ce_getlogs_segment = {
               fromBlock: segFrom,
               toBlock: segTo,
               depth: segDepth,
@@ -468,8 +498,13 @@ export function createFetchLogsSmartWithProvider({
               address: addr || null,
               fromBlock: segFrom,
               toBlock: segTo,
-              code: errorLike?.code ?? errorLike?.error?.code,
-              message: errorLike?.message || errorLike?.error?.message || '',
+              code:
+                readRpcErrorField(errorLike, 'code') ??
+                readRpcErrorField(readRpcErrorField(errorLike, 'error'), 'code'),
+              message:
+                readRpcErrorField(errorLike, 'message') ||
+                readRpcErrorField(readRpcErrorField(errorLike, 'error'), 'message') ||
+                '',
               maxConcurrency,
             });
           }
@@ -477,7 +512,7 @@ export function createFetchLogsSmartWithProvider({
         }
 
         if (isNonRecoverableGetLogsError(err)) {
-          errorLike.__ce_non_recoverable_getlogs = true;
+          if (hasRpcErrorFields(errorLike)) errorLike.__ce_non_recoverable_getlogs = true;
         }
         throw err;
       }

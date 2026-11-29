@@ -4,20 +4,28 @@ import { faSpinner } from '@fortawesome/free-solid-svg-icons';
 
 import styles from './SurveyTool.module.scss';
 import type {
+  SurveyQuestionsRouteAnswerRenderer,
+  SurveyQuestionsRouteSurveyAnswersRenderer,
+} from './surveyQuestionsRouteSurfaceTypes';
+import type {
   SurveyQuestionsLayoutDisplayState,
   SurveyQuestionsRouteViewDisplayState,
 } from './surveyQuestionsTypes.js';
 import { withCurrentWorkerHint } from '../../utilities/ui/currentWorkerHint';
 
+const hasAnswerFields = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  value !== null && value !== undefined;
+const readAnswerField = (value: unknown, key: string): unknown => (hasAnswerFields(value) ? value[key] : undefined);
+
 type SurveyQuestionsResponseViewProps = {
   isLoadingResponse?: boolean;
   layoutDisplayState?: Pick<SurveyQuestionsLayoutDisplayState, 'responseViewClassName'>;
   noResponse?: boolean;
-  parsedViewAddressAnswers?: any;
-  questionPool?: any[];
+  parsedViewAddressAnswers?: unknown;
+  questionPool?: unknown;
   questionPoolReady?: unknown;
-  renderQuestionAnswer: (question: any, answers: any, index: number, isOwnResponse: unknown) => React.ReactNode;
-  renderSurveyAnswers: (responses: any[], isOwnResponse: unknown) => React.ReactNode;
+  renderQuestionAnswer: SurveyQuestionsRouteAnswerRenderer;
+  renderSurveyAnswers: SurveyQuestionsRouteSurveyAnswersRenderer;
   responderAddress?: string;
   responseLookupWarning?: React.ReactNode;
   routeViewDisplayState?: Pick<
@@ -25,7 +33,7 @@ type SurveyQuestionsResponseViewProps = {
     'isOwnResponse' | 'shortenedViewAddress' | 'viewedAddressLower' | 'viewedAddressRaw'
   >;
   singleQuestionMode?: unknown;
-  userAnswers?: any;
+  userAnswers?: unknown;
   viewAddress?: string;
 };
 
@@ -101,7 +109,9 @@ const SurveyQuestionsResponseView = ({
               isOwnResponse,
             )
           : renderSurveyAnswers(
-              isOwnResponse ? userAnswers?.responses || [] : parsedViewAddressAnswers?.responses || [],
+              isOwnResponse
+                ? readAnswerField(userAnswers, 'responses') || []
+                : readAnswerField(parsedViewAddressAnswers, 'responses') || [],
               isOwnResponse,
             )
         : !noResponse && (

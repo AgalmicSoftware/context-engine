@@ -1,27 +1,31 @@
 import { toStr } from '../../utilities/shared/primitives.js';
 import { normalizePendingSbtDrafts } from './hooks/usePendingSbtDrafts.js';
-import type { AnyRecord, ChainIdLike } from '../shellTypes';
+import type { ChainIdLike } from '../shellTypes';
 
-export type SbtSelection = AnyRecord & {
+type UnknownRecord = Record<string, unknown>;
+type SerializedPendingSbtSelection = { address: string; name: string; pending: true };
+
+export type SbtSelection = UnknownRecord & {
   address?: string;
-  sbtAddress?: string;
-  value?: string;
-  name?: string;
-  label?: string;
-  pending?: boolean;
-  metadataPreview?: AnyRecord | null;
+  sbtAddress?: unknown;
+  value?: unknown;
+  name?: unknown;
+  label?: unknown;
+  pending?: unknown;
+  metadataPreview?: unknown;
 };
 
-export type PendingSbtDraftLike = AnyRecord & {
+export type PendingSbtDraftLike = UnknownRecord & {
   predictedAddress?: string;
   deployedAddress?: string;
-  address?: string;
+  address?: unknown;
   displayName?: string;
-  name?: string;
-  metadataPreview?: AnyRecord | null;
-  authoringPayload?: AnyRecord | null;
-  sessionConfigOverride?: AnyRecord | null;
+  name?: unknown;
+  metadataPreview?: unknown;
+  authoringPayload?: unknown;
+  sessionConfigOverride?: unknown;
   tokenURI?: string;
+  metadataUploadStatus?: string;
   contractName?: string;
   symbol?: string;
   limitedNumber?: number | string;
@@ -33,7 +37,7 @@ export type PendingSbtDraftLike = AnyRecord & {
   hashedPasswords?: string[];
   finalGroupPasswordHash?: string;
   create2Salt?: string;
-  createOptions?: AnyRecord;
+  createOptions?: UnknownRecord;
   usesInviteCodes?: boolean;
   groupPassword?: string;
   passwordList?: string[];
@@ -43,7 +47,7 @@ export type PendingSbtDraftLike = AnyRecord & {
 export const normalizeSbtSelection = (value: unknown): SbtSelection[] => {
   if (Array.isArray(value)) {
     return value
-      .map((entry) => {
+      .map((entry: unknown): SbtSelection | null => {
         if (!entry) return null;
         if (typeof entry === 'string') {
           const address = entry.trim();
@@ -51,9 +55,10 @@ export const normalizeSbtSelection = (value: unknown): SbtSelection[] => {
           return { address, name: address };
         }
         if (typeof entry === 'object') {
-          const address = toStr(entry.address || entry.sbtAddress || entry.value).trim();
+          const row = entry as UnknownRecord;
+          const address = toStr(row.address || row.sbtAddress || row.value).trim();
           if (!address) return null;
-          return { ...entry, address, name: entry.name || entry.label || address } as SbtSelection;
+          return { ...row, address, name: row.name || row.label || address };
         }
         return null;
       })
@@ -69,12 +74,14 @@ export const normalizeSbtSelection = (value: unknown): SbtSelection[] => {
   return [];
 };
 
-export const serializeDefaultFeaturedSbtSelections = (value: unknown = []): Array<string | AnyRecord> => {
-  const seen = new Set();
+export const serializeDefaultFeaturedSbtSelections = (
+  value: unknown = [],
+): Array<string | SerializedPendingSbtSelection> => {
+  const seen = new Set<string>();
   // A public placeholder may remain selected, but the pending draft that can
   // authorize its deployment exists only in the mounted wizard's memory.
   return normalizeSbtSelection(value)
-    .map((entry) => {
+    .map((entry): string | SerializedPendingSbtSelection | null => {
       const address = toStr(entry?.address).trim();
       if (!address) return null;
       const lower = address.toLowerCase();
@@ -89,11 +96,11 @@ export const serializeDefaultFeaturedSbtSelections = (value: unknown = []): Arra
       }
       return address;
     })
-    .filter(Boolean) as Array<string | AnyRecord>;
+    .filter((entry): entry is string | SerializedPendingSbtSelection => !!entry);
 };
 
 export const dedupeSbtSelection = (value: unknown = []): SbtSelection[] => {
-  const seen = new Set();
+  const seen = new Set<string>();
   return normalizeSbtSelection(value).filter((entry) => {
     const address = toStr(entry?.address).trim();
     if (!address) return false;

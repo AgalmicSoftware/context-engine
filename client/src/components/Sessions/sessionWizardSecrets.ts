@@ -1,20 +1,24 @@
 import { toStr } from '../../utilities/shared/primitives.js';
 import { WORKER_SECRET_PERSISTED_FIELDS } from './sessionWizardWorkerSecretSupport';
-import type { AnyRecord, WorkerSecretSyncResult, WorkerSecretsLike, WorkerSecretsRefLike } from '../shellTypes';
+import type { WorkerSecretSyncResult, WorkerSecretsLike, WorkerSecretsRefLike } from '../shellTypes';
 
-type AsyncShellCallback<TInput extends AnyRecord = AnyRecord, TResult = any> = (input: TInput) => Promise<TResult>;
+type UnknownRecord = Record<string, unknown>;
+type AsyncShellCallback<TInput = UnknownRecord, TResult = unknown> = (input: TInput) => Promise<TResult>;
+type WorkerSecretsRequestBody = { sessionSlug: string; sessionId?: string; secrets: WorkerSecretsLike };
+const hasFields = (value: unknown): value is Readonly<UnknownRecord> => value !== null && value !== undefined;
+const readOptionalField = (value: unknown, key: string): unknown => (hasFields(value) ? value[key] : undefined);
 
 type SignAdminActionInput = {
   action: string;
-  body: AnyRecord;
+  body: WorkerSecretsRequestBody;
   targetSlug: string;
   workerUrl: string;
 };
 
 type PostWorkerSecretsInput = {
-  auth: AnyRecord;
-  secrets: AnyRecord;
-  body: AnyRecord;
+  auth: UnknownRecord;
+  secrets: WorkerSecretsLike;
+  body: WorkerSecretsRequestBody;
   workerUrl: string;
   slug: string;
 };
@@ -73,7 +77,7 @@ const TRANSIENT_SYNC_ERROR_PATTERNS = [
 
 const defaultWait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-const toErrorMessage = (err: unknown) => toStr((err as AnyRecord)?.message || err).trim();
+const toErrorMessage = (err: unknown) => toStr(readOptionalField(err, 'message') || err).trim();
 
 export const isTransientSecretsSyncError = (err: unknown): boolean => {
   const message = toErrorMessage(err).toLowerCase();
@@ -105,7 +109,7 @@ export const syncWorkerSecretsAfterDeploy = async ({
   slug?: string;
   sessionId?: string;
   deploySecrets?: WorkerSecretsLike | null;
-  signAdminAction?: AsyncShellCallback<SignAdminActionInput, AnyRecord>;
+  signAdminAction?: AsyncShellCallback<SignAdminActionInput, UnknownRecord>;
   postSecrets?: AsyncShellCallback<PostWorkerSecretsInput>;
   ensureSessionConfig?: AsyncShellCallback<EnsureSessionConfigInput>;
   helperWritesSecrets?: boolean;
@@ -150,7 +154,7 @@ export const syncWorkerSecretsAfterDeploy = async ({
   const attemptCount = delays.length + 1;
   for (let attempt = 0; attempt < attemptCount; attempt += 1) {
     try {
-      const requestBody: AnyRecord = {
+      const requestBody: WorkerSecretsRequestBody = {
         sessionSlug: slug,
         ...(toStr(sessionId).trim() ? { sessionId: toStr(sessionId).trim() } : {}),
         secrets,
@@ -202,7 +206,7 @@ export const syncWorkerConfigAfterPartialDeploy = async ({
   slug = '',
   ensureSessionConfig,
 }: {
-  deployResponse?: AnyRecord | null;
+  deployResponse?: UnknownRecord | null;
   workerUrl?: string;
   account?: string;
   slug?: string;

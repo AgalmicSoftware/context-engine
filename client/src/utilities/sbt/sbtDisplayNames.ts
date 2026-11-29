@@ -47,10 +47,10 @@ type SbtCacheBucket = UnknownRecord & {
   sbtList: Record<string, unknown>;
 };
 type SbtDisplayMemoValue = UnknownRecord & {
-  name?: unknown;
+  name: string;
 };
 type SbtDisplayMemoEntry = {
-  value?: unknown;
+  value?: SbtDisplayMemoValue;
   ts?: number;
 };
 type SbtRetryStateEntry = {
@@ -178,10 +178,10 @@ const readDisplayLabelMemoEntry = (memoKey: unknown) => {
   }
   displayLabelMemoByKey.delete(key);
   displayLabelMemoByKey.set(key, entry);
-  return isRecord(entry.value) ? (entry.value as SbtDisplayMemoValue) : null;
+  return isRecord(entry.value) ? entry.value : null;
 };
 
-const writeDisplayLabelMemoEntry = (memoKey: unknown, value: unknown) => {
+const writeDisplayLabelMemoEntry = (memoKey: unknown, value: SbtDisplayMemoValue) => {
   const key = toStr(memoKey).trim();
   if (!shouldWriteSbtDisplayLabelMemoEntry({ memoKey: key, value })) return;
   displayLabelMemoByKey.delete(key);

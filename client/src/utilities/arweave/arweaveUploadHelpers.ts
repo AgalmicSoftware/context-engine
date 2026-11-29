@@ -11,7 +11,10 @@ import { getEffectiveArweaveKey } from '../session/resourceKeys.js';
 import { getSessionConfigBySlugOrDefault, normalizeSessionSlug } from '../web3/sessionConfigResolvers.js';
 import { buildArweaveUploadBootstrapAuth } from '../web3/contractArweaveUploadRuntime.js';
 
-type LooseRecord = Record<string, any>;
+type UnknownRecord = Record<string, unknown>;
+const isObjectRecord = (value: unknown): value is UnknownRecord => !!value && typeof value === 'object';
+const hasOptionalFields = (value: unknown): value is Readonly<UnknownRecord> => value !== null && value !== undefined;
+const readOptionalField = (value: unknown, key: string): unknown => (hasOptionalFields(value) ? value[key] : undefined);
 
 export interface ArweaveUploadTag {
   name: string;
@@ -38,17 +41,19 @@ export const buildArweaveUploadTags = (
   cfg: Record<string, unknown> | null | undefined,
   slugOrEmpty = '',
 ): ArweaveUploadTag[] => {
-  const cfgAny = cfg as LooseRecord | null | undefined;
+  const cfgAny = cfg;
   const slug = normalizeSessionSlug(slugOrEmpty);
   const rawChainId = Number(
-    cfgAny?.networkChainId || cfgAny?.network?.chainId || cfgAny?.chainID || cfgAny?.chainId || 0,
+    cfgAny?.networkChainId || readOptionalField(cfgAny?.network, 'chainId') || cfgAny?.chainID || cfgAny?.chainId || 0,
   );
   const chainId = Number.isFinite(rawChainId) && rawChainId > 0 ? rawChainId : 0;
-  const surveysRef = cfgAny?.contracts?.surveys || {};
-  const rawAddress = String(surveysRef?.address || cfgAny?.contractAddress || cfgAny?.address || '').trim();
+  const surveysRef = readOptionalField(cfgAny?.contracts, 'surveys') || {};
+  const rawAddress = String(
+    readOptionalField(surveysRef, 'address') || cfgAny?.contractAddress || cfgAny?.address || '',
+  ).trim();
   const contractAddress = /^0x[0-9a-fA-F]{40}$/.test(rawAddress) ? rawAddress : '';
   const chain = chainId > 0 ? getChainById(chainId) : null;
-  const networkName = String(cfgAny?.network?.name || chain?.name || '').trim();
+  const networkName = String(readOptionalField(cfgAny?.network, 'name') || chain?.name || '').trim();
   const tags: ArweaveUploadTag[] = [];
 
   if (slug) tags.push({ name: 'CE-SessionSlug', value: slug });
@@ -60,26 +65,24 @@ export const buildArweaveUploadTags = (
 };
 
 export const resolveArweaveUploadOpts = async (
-  groupKeyOrCfg?: string | Record<string, unknown> | null,
+  groupKeyOrCfg?: unknown,
   {
     providerLike = null,
     signer = null,
     refreshSessionConfig = null,
   }: { providerLike?: unknown; signer?: unknown; refreshSessionConfig?: RefreshSessionConfig | null } = {},
 ): Promise<ArweaveUploadOpts> => {
-  let cfg = (
-    groupKeyOrCfg && typeof groupKeyOrCfg === 'object'
-      ? groupKeyOrCfg
-      : getSessionConfigBySlugOrDefault(groupKeyOrCfg === undefined ? '' : groupKeyOrCfg)
-  ) as Record<string, unknown> | null;
-  let cfgAny = cfg as LooseRecord | null;
+  let cfg: UnknownRecord | null = isObjectRecord(groupKeyOrCfg)
+    ? groupKeyOrCfg
+    : getSessionConfigBySlugOrDefault(groupKeyOrCfg === undefined ? '' : groupKeyOrCfg);
+  let cfgAny = cfg;
   const slug = normalizeSessionSlug(typeof groupKeyOrCfg === 'string' ? groupKeyOrCfg : cfgAny?.slug || '');
   if (slug && typeof groupKeyOrCfg === 'string' && typeof refreshSessionConfig === 'function') {
     try {
       const refreshed = await refreshSessionConfig({ slug, sessionConfig: cfg, providerLike });
       if (refreshed && typeof refreshed === 'object') {
         cfg = refreshed;
-        cfgAny = refreshed as LooseRecord;
+        cfgAny = refreshed;
       }
     } catch (_) {
       // Uploads retain the cached config when a targeted registry refresh is unavailable.
@@ -104,7 +107,7 @@ export const resolveArweaveUploadOpts = async (
   const bootstrapAuth =
     arweaveJwk && !forceDirectArweaveUpload
       ? await buildArweaveUploadBootstrapAuth({
-          signer: signer as LooseRecord | null,
+          signer,
           providerLike,
           sessionSlug: slug,
           sessionConfig: cfg,
@@ -114,7 +117,7 @@ export const resolveArweaveUploadOpts = async (
   return {
     arweaveJwk,
     sessionSlug: slug,
-    sessionConfig: cfg as Record<string, unknown>,
+    sessionConfig: cfg,
     tags,
     ...(forceDirectArweaveUpload ? { forceDirectArweaveUpload: true, skipAuth: true } : {}),
     ...(bootstrapAuth ? { adminAuth: bootstrapAuth, skipAuth: true } : {}),

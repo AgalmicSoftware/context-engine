@@ -332,7 +332,7 @@ export {
 const ignoreSessionPublishStep = (_publishStep: number): void => {};
 
 const log = createLogger('general');
-const DEFAULT_TEMPLATE: DraftState = SESSION_WIZARD_DEFAULT_TEMPLATE as DraftState;
+const DEFAULT_TEMPLATE: DraftState = SESSION_WIZARD_DEFAULT_TEMPLATE;
 const pathKey = (path: string[]): string => path.join('.');
 
 const resolveSessionWizardLimitHydrationKey = (limits: unknown): string => {
@@ -540,7 +540,7 @@ const SessionWizard = ({
   );
   const [defaultGateId, setDefaultGateId] = useState(() => cachedInitialState.initialDefaultGateId);
   const [createSbtTargetGateId, setCreateSbtTargetGateId] = useState(() => cachedInitialState.initialDefaultGateId);
-  const [featuredDraftGateAutoLink, setFeaturedDraftGateAutoLink] = useState(
+  const [featuredDraftGateAutoLink, setFeaturedDraftGateAutoLink] = useState<Record<string, unknown> | null>(
     () => cachedInitialState.initialFeaturedDraftGateAutoLink,
   );
   // Gate selection is always per-resource when multiple gates exist (no toggle needed).
@@ -1612,7 +1612,7 @@ const SessionWizard = ({
     sessionSlugOverride = '',
     workerUrlOverride = '',
     accountOverride = '',
-  } = {}) =>
+  }: { sessionSlugOverride?: unknown; workerUrlOverride?: string; accountOverride?: string } = {}) =>
     buildSessionWizardDeferredCreateSbtComponentProps({
       account,
       accountOverride,

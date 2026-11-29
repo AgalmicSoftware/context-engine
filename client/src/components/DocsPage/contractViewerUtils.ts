@@ -3,7 +3,6 @@ import { toStr } from '../../utilities/shared/primitives.js';
 import { getContractDisplayName, getContractExplainer, getContractSourceFileName } from './contractMetadata.js';
 import { getContractSourceDefinitions } from './contractSourceLoader.js';
 import type {
-  AnyRecord,
   ChainIdLike,
   ContractViewerAddressLike,
   ContractViewerContractLike,
@@ -73,7 +72,7 @@ export const buildContractViewerContracts = ({
   includeAdvancedSourceTemplates?: boolean;
   includeCustomSBT?: boolean;
 } = {}): ContractViewerContractLike[] => {
-  const sourceDefinitions = getContractSourceDefinitions() as Record<string, AnyRecord>;
+  const sourceDefinitions = getContractSourceDefinitions();
   const normalizedContracts = sessionContracts && typeof sessionContracts === 'object' ? sessionContracts : {};
   const entries: ContractViewerContractLike[] = Object.entries(normalizedContracts).map(
     ([contractKey, contractInfo]) => {

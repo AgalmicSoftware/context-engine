@@ -1,7 +1,6 @@
 import { toStr } from '../../utilities/shared/primitives.js';
-import type { SessionModeProfile } from '../../utilities/session/sessionModeProfile';
-import type { AnyRecord, WorkerSecretsLike } from '../shellTypes';
-import type { SessionWizardWorkerDeployRuntime } from './hooks/useSessionWizardWorkerDeploy';
+import type { WorkerSecretsLike } from '../shellTypes';
+import type { DraftLike, SessionWizardWorkerDeployRuntime } from './hooks/useSessionWizardWorkerDeploy.types';
 import {
   resolveSessionWizardWorkerRequirementReadiness,
   type SessionWizardWorkerRequirementProof,
@@ -15,7 +14,7 @@ export type SessionWizardWorkerPublishEvidence = {
   reason: string;
   workerUrl: string;
   runtime: SessionWizardWorkerDeployRuntime;
-  draft: AnyRecord;
+  draft: DraftLike;
   workerSecrets: WorkerSecretsLike;
   settlementIdentity: {
     workerUrl: string;
@@ -25,7 +24,8 @@ export type SessionWizardWorkerPublishEvidence = {
   publishInputFingerprint: string;
 };
 
-const cloneRecord = <T extends AnyRecord>(value: T): T => JSON.parse(JSON.stringify(value || {})) as T;
+const cloneRecord = <T extends DraftLike | WorkerSecretsLike>(value: T): T =>
+  JSON.parse(JSON.stringify(value || {})) as T;
 
 const buildPublishInputFingerprint = ({
   runtime,
@@ -35,7 +35,7 @@ const buildPublishInputFingerprint = ({
   proof,
 }: {
   runtime: SessionWizardWorkerDeployRuntime;
-  draft: AnyRecord;
+  draft: DraftLike;
   workerSecrets: WorkerSecretsLike;
   workerUrl: string;
   proof?: SessionWizardWorkerRequirementProof | null;
@@ -90,8 +90,8 @@ export const resolveSessionWizardWorkerPublishEvidence = ({
   defaultWorkerUrl?: unknown;
 } = {}): SessionWizardWorkerPublishEvidence | null => {
   if (!runtime?.draft || typeof runtime.draft !== 'object') return null;
-  const draft = cloneRecord(runtime.draft as AnyRecord);
-  const secrets = cloneRecord(workerSecrets as AnyRecord) as WorkerSecretsLike;
+  const draft = cloneRecord(runtime.draft);
+  const secrets = cloneRecord(workerSecrets);
   const configuredWorkerUrl = normalizeSessionWizardWorkerUrl(draft.corsWorkerUrl);
   const normalizedDefaultWorkerUrl = normalizeSessionWizardWorkerUrl(defaultWorkerUrl);
   const deployedWorkerUrl = normalizeSessionWizardWorkerUrl(deployWorkerUrl);
@@ -138,7 +138,7 @@ export const resolveSessionWizardWorkerPublishEvidence = ({
       sessionSlug: draft.slug,
       sessionId: runtime.sessionIdHex || runtime.sessionId,
       sessionConfig: draft,
-      sessionModeProfile: draft.sessionModeProfile as SessionModeProfile,
+      sessionModeProfile: draft.sessionModeProfile,
       sessionAi: draft.ai,
       workerAllowOrigins: runtime.workerAllowOrigins,
       workerSecrets: secrets,

@@ -6,9 +6,12 @@ import {
   normalizeSparseSponsoredBundlePayload,
 } from '../../utilities/arweave/sponsoredBundles.js';
 import { normalizeWorkerUrl as normalizeWorkerAuthUrl } from '../../utilities/worker/workerAuth.js';
-import type { AnyRecord } from '../shellTypes';
 import type { SessionModeProfile } from '../../utilities/session/sessionModeProfile';
+import type { WorkerSecretsLike } from '../shellTypes';
 import { resolveSessionWizardModeRequirements } from './sessionWizardModeRequirements';
+
+type UnknownRecord = Record<string, unknown>;
+type SponsoredBundleInput = UnknownRecord & { meta?: UnknownRecord };
 
 export const LOCAL_WORKER_BUNDLE_FALLBACK_FILE_PATH = '/dist/sessionCorsWorker.bundle.js';
 export const CLOUDFLARE_MISSING_HANDLER_ERROR = 'no registered event handlers';
@@ -33,7 +36,7 @@ export const getSessionWizardNormalModeBundleUrlOverrideValidationError = (value
 const getValidSessionWizardNormalModeBundleUrlOverride = (value: unknown = ''): string =>
   getSessionWizardNormalModeBundleUrlOverrideValidationError(value) ? '' : toStr(value).trim();
 
-const resolveSponsoredBundleBootstrapWorkerUrl = (bundle: AnyRecord = {}): string =>
+const resolveSponsoredBundleBootstrapWorkerUrl = (bundle: SponsoredBundleInput = {}): string =>
   normalizeWorkerAuthUrl(toStr(bundle?.bootstrapWorkerUrl || bundle?.meta?.sourceWorkerUrl || '').trim());
 
 export const resolveSessionWizardShouldAutoDeployWorker = ({
@@ -101,12 +104,12 @@ export const resolveSponsoredBundleDeployReadiness = ({
   workerSecretsEnabled = true,
   missingWorkerSecrets = [],
 }: {
-  sponsoredBundle?: AnyRecord | null;
-  deployForm?: AnyRecord;
+  sponsoredBundle?: UnknownRecord | null;
+  deployForm?: UnknownRecord;
   workerSecretsEnabled?: boolean;
   missingWorkerSecrets?: unknown[];
 } = {}) => {
-  const normalizedBundle = normalizeSparseSponsoredBundlePayload(sponsoredBundle) as AnyRecord;
+  const normalizedBundle = normalizeSparseSponsoredBundlePayload(sponsoredBundle) as SponsoredBundleInput;
   const hasAppliedSponsoredBundle = hasSponsoredBundleFields(normalizedBundle);
   const workerName = toStr(deployForm?.workerName || '').trim();
   const bootstrapWorkerUrl = resolveSponsoredBundleBootstrapWorkerUrl(normalizedBundle);
@@ -128,7 +131,9 @@ export const resolveSponsoredBundleDeployReadiness = ({
   };
 };
 
-export const buildSessionWizardPublishStepNumbers = (options: AnyRecord = {}): Record<string, number> =>
+export const buildSessionWizardPublishStepNumbers = (
+  options: Parameters<typeof buildSessionWizardPublishPlan>[0] = {},
+): Record<string, number> =>
   buildSessionWizardPublishPlan(options).reduce<Record<string, number>>((acc, stepKey, index) => {
     acc[stepKey] = index + 1;
     return acc;
@@ -203,11 +208,11 @@ export const resolveSessionWizardSponsoredAutoDeployReadiness = ({
   currentWorkerSecrets = {},
   getMissingWorkerSecretsForDeploy = () => [],
 }: {
-  sponsoredBundle?: AnyRecord | null;
-  deployForm?: AnyRecord;
+  sponsoredBundle?: UnknownRecord | null;
+  deployForm?: UnknownRecord;
   workerSecretsEnabled?: boolean;
-  currentWorkerSecrets?: AnyRecord;
-  getMissingWorkerSecretsForDeploy?: ((secretsSnapshot?: AnyRecord) => string[]) | null;
+  currentWorkerSecrets?: WorkerSecretsLike;
+  getMissingWorkerSecretsForDeploy?: ((secretsSnapshot?: WorkerSecretsLike) => string[]) | null;
 } = {}) => {
   const resolveMissingWorkerSecrets =
     typeof getMissingWorkerSecretsForDeploy === 'function' ? getMissingWorkerSecretsForDeploy : () => [];
@@ -450,7 +455,7 @@ const isSessionWizardRemoteBundleUrlFetchFailure = ({
   if (effectiveBundleMode !== 'url') {
     return false;
   }
-  const error = err && typeof err === 'object' ? (err as AnyRecord) : {};
+  const error = err && typeof err === 'object' ? (err as UnknownRecord) : {};
   const combined = `${toStr(
     error?.message || (typeof err === 'string' || typeof err === 'number' ? err : ''),
   ).trim()} ${toStr(error?.responseError).trim()}`.toLowerCase();
@@ -467,7 +472,7 @@ const isSessionWizardRemoteBundleUrlMissingHandlerFailure = ({
   if (effectiveBundleMode !== 'url') {
     return false;
   }
-  const error = err && typeof err === 'object' ? (err as AnyRecord) : {};
+  const error = err && typeof err === 'object' ? (err as UnknownRecord) : {};
   const combined = `${toStr(
     error?.message || (typeof err === 'string' || typeof err === 'number' ? err : ''),
   ).trim()} ${toStr(error?.responseError).trim()}`.toLowerCase();

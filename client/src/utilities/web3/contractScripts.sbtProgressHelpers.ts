@@ -3,6 +3,8 @@
  * @description Helpers for tracking SBT event scan progress across holder refresh passes.
  */
 
+import type { ScanLogBatch } from './contractScripts.types.js';
+
 type SbtScanProgressRecord = Record<string, unknown>;
 type SbtScanProgressEvent = SbtScanProgressRecord & {
   phase?: unknown;
@@ -20,7 +22,7 @@ type SbtScanProgressState = SbtScanProgressRecord & {
   totalBlocks: number;
   scannedBlocks: number;
   maxConcurrency: number | null;
-  onLogs: ((payload: SbtScanProgressRecord) => Promise<unknown> | unknown) | null;
+  onLogs: ((payload: ScanLogBatch) => Promise<unknown> | unknown) | null;
   onProgress: ((progress?: SbtScanProgressEvent) => void) | null;
 };
 
@@ -40,7 +42,7 @@ export const createSbtEventScanProgressState = ({
   maxConcurrency = null,
 }: {
   onProgress?: ((payload: SbtScanProgressEvent) => unknown) | null;
-  onLogs?: ((payload: SbtScanProgressRecord) => Promise<unknown> | unknown) | null;
+  onLogs?: ((payload: ScanLogBatch) => Promise<unknown> | unknown) | null;
   phase?: unknown;
   fromBlock?: unknown;
   toBlock?: unknown;

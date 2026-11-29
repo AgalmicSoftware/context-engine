@@ -548,7 +548,7 @@ const getProviderKind = (providerLike: ProviderLike): ProviderKind => {
 /**
  * Normalize to an EIP-1193 provider (best effort).
  */
-const _getProvider = (providerLike: ProviderLike): Eip1193Provider => {
+const _getProvider = (providerLike: unknown): Eip1193Provider => {
   const providerRecord = isRecord(providerLike) ? providerLike : null;
   const candidate = ((providerRecord && providerRecord.provider) || providerLike) as
     (UnknownRecord & { provider?: unknown; request?: Eip1193Provider['request']; isPasskeyEoa?: boolean }) | null;

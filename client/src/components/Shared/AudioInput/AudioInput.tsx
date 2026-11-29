@@ -78,7 +78,7 @@ type AudioInputProps = {
   placeholder?: string;
   updateFunction?: (text: string) => void;
   toggleEncryption?: (encrypted: boolean) => void;
-  value?: string | number | null;
+  value?: unknown;
   encrypted?: boolean;
   dataTestId?: string;
   dataCeQuestionId?: string;

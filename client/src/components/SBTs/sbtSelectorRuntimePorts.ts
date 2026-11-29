@@ -20,7 +20,7 @@ export type SbtDisplayNameTargetedArgs = {
 export type SbtDisplayNameTargetedResult = UnknownRecord & {
   address?: unknown;
   image?: unknown;
-  info?: UnknownRecord | null;
+  info?: unknown;
   name?: unknown;
 };
 
@@ -35,11 +35,11 @@ export type ResolveSbtDisplayLabelTyped = (args: ResolveSbtDisplayLabelArgs) => 
 
 export type HydrateSbtDisplayNameTargeted = (
   args?: SbtDisplayNameTargetedArgs,
-) => Promise<SbtDisplayNameTargetedResult | null>;
+) => Promise<SbtDisplayNameTargetedResult | null | undefined>;
 
 export type WarmSbtDisplayNamesTargeted = (
   args?: SbtDisplayNameTargetedArgs,
-) => Promise<SbtDisplayNameTargetedResult[] | null | undefined>;
+) => Promise<Array<SbtDisplayNameTargetedResult | null | undefined> | null | undefined>;
 
 export type WriteCacheTyped = (namespace: string, slug?: string, value?: unknown) => Promise<unknown>;
 
@@ -53,15 +53,13 @@ export type ContractScriptsSbtAddressLoader = UnknownRecord & {
   ) => Promise<unknown>;
 };
 
-type SbtSelectorRuntimePortGetter = () => unknown;
-
 type BindSbtSelectorRuntimePortsArgs = {
-  contractScripts: SbtSelectorRuntimePortGetter;
-  hydrateSbtDisplayNameTargeted: SbtSelectorRuntimePortGetter;
-  logger: SbtSelectorRuntimePortGetter;
-  resolveSbtDisplayLabel: SbtSelectorRuntimePortGetter;
-  warmSbtDisplayNamesTargeted: SbtSelectorRuntimePortGetter;
-  writeCache: SbtSelectorRuntimePortGetter;
+  contractScripts: () => ContractScriptsSbtAddressLoader;
+  hydrateSbtDisplayNameTargeted: () => HydrateSbtDisplayNameTargeted;
+  logger: () => SbtSelectorLogger;
+  resolveSbtDisplayLabel: () => ResolveSbtDisplayLabelTyped;
+  warmSbtDisplayNamesTargeted: () => WarmSbtDisplayNamesTargeted;
+  writeCache: () => WriteCacheTyped;
 };
 
 export type SbtSelectorRuntimePorts = {
@@ -81,15 +79,11 @@ export const bindSbtSelectorRuntimePorts = ({
   warmSbtDisplayNamesTargeted,
   writeCache,
 }: BindSbtSelectorRuntimePortsArgs): SbtSelectorRuntimePorts => {
-  const readContractScripts = (): ContractScriptsSbtAddressLoader =>
-    contractScripts() as unknown as ContractScriptsSbtAddressLoader;
-  const readHydrateSbtDisplayNameTargeted = (): HydrateSbtDisplayNameTargeted =>
-    hydrateSbtDisplayNameTargeted() as unknown as HydrateSbtDisplayNameTargeted;
-  const readResolveSbtDisplayLabel = (): ResolveSbtDisplayLabelTyped =>
-    resolveSbtDisplayLabel() as unknown as ResolveSbtDisplayLabelTyped;
-  const readWarmSbtDisplayNamesTargeted = (): WarmSbtDisplayNamesTargeted =>
-    warmSbtDisplayNamesTargeted() as unknown as WarmSbtDisplayNamesTargeted;
-  const readWriteCache = (): WriteCacheTyped => writeCache() as unknown as WriteCacheTyped;
+  const readContractScripts = (): ContractScriptsSbtAddressLoader => contractScripts();
+  const readHydrateSbtDisplayNameTargeted = (): HydrateSbtDisplayNameTargeted => hydrateSbtDisplayNameTargeted();
+  const readResolveSbtDisplayLabel = (): ResolveSbtDisplayLabelTyped => resolveSbtDisplayLabel();
+  const readWarmSbtDisplayNamesTargeted = (): WarmSbtDisplayNamesTargeted => warmSbtDisplayNamesTargeted();
+  const readWriteCache = (): WriteCacheTyped => writeCache();
 
   return {
     contractScripts: {
@@ -97,7 +91,7 @@ export const bindSbtSelectorRuntimePorts = ({
         readContractScripts().getAllSbtAddressesCached(mode, discoveryRef, options),
     },
     hydrateSbtDisplayNameTargeted: (args) => readHydrateSbtDisplayNameTargeted()(args),
-    logger: logger() as unknown as SbtSelectorLogger,
+    logger: logger(),
     resolveSbtDisplayLabel: (args) => readResolveSbtDisplayLabel()(args),
     warmSbtDisplayNamesTargeted: (args) => readWarmSbtDisplayNamesTargeted()(args),
     writeCache: (namespace, slug, value) => readWriteCache()(namespace, slug, value),

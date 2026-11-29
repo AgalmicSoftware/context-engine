@@ -295,7 +295,7 @@ type SbtSelectorHydrationResult = {
   address: string;
   context: SbtSelectorCacheContext;
   lower: string;
-  sbtInfo: UnknownRecord | null;
+  sbtInfo: unknown;
   slug: string;
 };
 type SbtSelectorEnsureUniverseForSlugArgs = {
@@ -352,8 +352,10 @@ type SbtSelectorDiscoveredAddressesPayload = {
 };
 type SbtSelectorAddressHydrationResult = {
   address: string;
-  sbtInfo: UnknownRecord | null;
+  sbtInfo: unknown;
 };
+const hasSbtInfoFields = (value: unknown): value is Readonly<UnknownRecord> => value !== null && value !== undefined;
+const readSbtInfoField = (value: unknown, key: string): unknown => (hasSbtInfoFields(value) ? value[key] : undefined);
 const isRecord = (value: unknown): value is UnknownRecord => !!value && typeof value === 'object';
 const sbtSelectorRuntimePorts = bindSbtSelectorRuntimePorts({
   contractScripts: () => contractScripts,
@@ -1684,12 +1686,12 @@ class SBTSelector extends React.Component<SbtSelectorProps, SbtSelectorState> {
           });
           const sbtInfo = lookup?.info || null;
           const resolvedSession = resolveSbtSelectorSelectedSessionContext({
-            sessionName: sbtInfo?.sessionName,
+            sessionName: readSbtInfoField(sbtInfo, 'sessionName'),
             activeSessionSlug: this.getEffectiveSessionSlug(),
             resolveSessionSlugByName: getSessionSlugByName,
           });
           const resolvedSlug = resolvedSession.sessionSlug;
-          const resolvedChainId = sbtInfo?.chainID || sbtInfo?.chainId || null;
+          const resolvedChainId = readSbtInfoField(sbtInfo, 'chainID') || readSbtInfoField(sbtInfo, 'chainId') || null;
           const sessionBindingSlug = pickOptionalNormalizedSessionSlug(
             resolveConcreteSbtSessionBindingSlug({
               sbtInfo,
@@ -1700,7 +1702,7 @@ class SBTSelector extends React.Component<SbtSelectorProps, SbtSelectorState> {
           selectedSBT = {
             address: selectedAddress,
             name: this.resolveSbtLabel(sbtInfo, selectedAddress, resolvedSlug),
-            image: sbtInfo?.image || null,
+            image: readSbtInfoField(sbtInfo, 'image') || null,
             sessionSlug: resolvedSlug,
             sessionName: resolvedSession.sessionName,
             chainId: resolvedChainId,
@@ -1771,7 +1773,7 @@ class SBTSelector extends React.Component<SbtSelectorProps, SbtSelectorState> {
       // Fetch metadata
       let sbtName = customAddressLower;
       let sbtImage: unknown = null;
-      let sbtInfo: UnknownRecord | null = null;
+      let sbtInfo: unknown = null;
       let resolvedSlug = this.getEffectiveSessionSlug();
       try {
         const lookup = await hydrateSbtDisplayNameTargetedTyped({
@@ -1783,12 +1785,12 @@ class SBTSelector extends React.Component<SbtSelectorProps, SbtSelectorState> {
         });
         sbtInfo = lookup?.info || null;
         resolvedSlug = resolveSbtSelectorSelectedSessionContext({
-          sessionName: sbtInfo?.sessionName,
+          sessionName: readSbtInfoField(sbtInfo, 'sessionName'),
           activeSessionSlug: resolvedSlug,
           resolveSessionSlugByName: getSessionSlugByName,
         }).sessionSlug;
         sbtName = this.resolveSbtLabel(sbtInfo, customAddressLower, resolvedSlug);
-        sbtImage = sbtInfo?.image || null;
+        sbtImage = readSbtInfoField(sbtInfo, 'image') || null;
       } catch (error) {
         sbtLog.error('Error fetching SBT metadata:', error);
       }

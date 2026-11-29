@@ -65,7 +65,7 @@ function isEffectivelyEmpty(filterStateObj: FilterStateRecord): boolean {
   return Object.keys(filterStateObj).every((key) =>
     key === 'workerGroupFilter'
       ? filterStateObj[key] == null
-      : hasOwn(defaultEmptyFilterState as unknown as FilterStateRecord, key) &&
+      : hasOwn(defaultEmptyFilterState, key) &&
         JSON.stringify(filterStateObj[key]) === JSON.stringify(defaultEmptyFilterState[key as keyof SurveyFilterState]),
   );
 }

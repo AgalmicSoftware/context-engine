@@ -3,16 +3,24 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faSpinner } from '@fortawesome/free-solid-svg-icons';
 
 import styles from './SurveyTool.module.scss';
+import type {
+  SurveyQuestionsRouteAnswerRenderer,
+  SurveyQuestionsRouteSurveyAnswersRenderer,
+} from './surveyQuestionsRouteSurfaceTypes';
+
+const hasAnswerFields = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  value !== null && value !== undefined;
+const readAnswerField = (value: unknown, key: string): unknown => (hasAnswerFields(value) ? value[key] : undefined);
 
 type SurveyQuestionsSubmittedResponseViewProps = {
   isOwnResponse?: unknown;
   isVisible?: boolean;
-  questionPool?: any[];
+  questionPool?: unknown;
   questionPoolReady?: unknown;
-  renderQuestionAnswer: (question: any, answers: any, index: number, isOwnResponse: unknown) => React.ReactNode;
-  renderSurveyAnswers: (responses: any[], isOwnResponse: unknown) => React.ReactNode;
+  renderQuestionAnswer: SurveyQuestionsRouteAnswerRenderer;
+  renderSurveyAnswers: SurveyQuestionsRouteSurveyAnswersRenderer;
   singleQuestionMode?: unknown;
-  userAnswers?: any;
+  userAnswers?: unknown;
 };
 
 const SurveyQuestionsSubmittedResponseView = ({
@@ -38,8 +46,8 @@ const SurveyQuestionsSubmittedResponseView = ({
           ) : (
             <div>Loading question...</div>
           )
-        ) : userAnswers.responses ? (
-          renderSurveyAnswers(userAnswers.responses, isOwnResponse)
+        ) : readAnswerField(userAnswers, 'responses') ? (
+          renderSurveyAnswers(readAnswerField(userAnswers, 'responses'), isOwnResponse)
         ) : (
           <div>Loading answers...</div>
         )

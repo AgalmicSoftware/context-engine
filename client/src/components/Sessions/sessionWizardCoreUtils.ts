@@ -4,7 +4,9 @@ import { createLogger } from '../../utilities/logging';
 import { toStr } from '../../utilities/shared/primitives.js';
 import { t } from '../../utilities/ui/terminology.js';
 import { sessionRegistryUtils } from '../../utilities/web3/sessionRegistry.js';
-import type { AnyRecord, ChainIdLike } from '../shellTypes';
+import type { ChainIdLike } from '../shellTypes';
+
+type UnknownRecord = Record<string, unknown>;
 
 const log = createLogger('general');
 
@@ -77,8 +79,8 @@ export const buildSponsoredSbtLookupContextKey = ({
   slug?: unknown;
   sessionName?: unknown;
   networkChainId?: ChainIdLike;
-  contracts?: AnyRecord;
-  registry?: AnyRecord;
+  contracts?: UnknownRecord;
+  registry?: UnknownRecord;
 } = {}): string => {
   const payload = {
     address: toStr(address).trim().toLowerCase(),
@@ -97,11 +99,12 @@ export const buildSponsoredSbtLookupContextKey = ({
 
 export const deepClone = <T>(obj: T): T => JSON.parse(JSON.stringify(obj ?? {}));
 
-export const mergeDeep = (target: AnyRecord, source: AnyRecord): AnyRecord => {
-  const out: AnyRecord = { ...(target || {}) };
-  Object.entries(source || {}).forEach(([key, value]) => {
+export const mergeDeep = (target: unknown, source: unknown): UnknownRecord => {
+  const out: UnknownRecord = { ...(target || {}) };
+  const entries: Array<[string, unknown]> = Object.entries(source || {});
+  entries.forEach(([key, value]) => {
     if (value && typeof value === 'object' && !Array.isArray(value)) {
-      out[key] = mergeDeep(out[key] || {}, value as AnyRecord);
+      out[key] = mergeDeep(out[key] || {}, value as UnknownRecord);
     } else {
       out[key] = value;
     }

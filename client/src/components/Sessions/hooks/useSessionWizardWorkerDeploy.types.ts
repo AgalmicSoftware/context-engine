@@ -1,28 +1,30 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { SessionWizardWorkerRequirementProof } from '../sessionWizardWorkerRequirementProof';
-import type { AnyRecord, ChainIdLike, NetworkLike, WorkerSecretsLike } from '../../shellTypes';
+import type { ChainIdLike, NetworkLike, WorkerSecretsLike } from '../../shellTypes';
 import type { verifySessionWizardWorkerPublicDeployment } from '../sessionWizardWorkerPublicVerification';
 
-export type DeployFormLike = AnyRecord & {
+type UnknownRecord = Record<string, unknown>;
+
+export type DeployFormLike = UnknownRecord & {
   apiToken?: string;
   workerName?: string;
   adminAddress?: string;
 };
 
-export type DraftLike = AnyRecord & {
+export type DraftLike = UnknownRecord & {
   slug?: string;
   corsWorkerUrl?: string;
   networkChainId?: ChainIdLike;
-  blockLimits?: AnyRecord;
-  contracts?: AnyRecord;
-  rpc?: AnyRecord;
-  faucet?: AnyRecord;
+  blockLimits?: UnknownRecord;
+  contracts?: UnknownRecord;
+  rpc?: UnknownRecord & { providers?: Readonly<UnknownRecord> };
+  faucet?: UnknownRecord;
 };
 
 export type SessionWizardWorkerDeployRuntime = {
   account?: string;
   resolvedAdminAddress?: string;
-  provider?: AnyRecord | null;
+  provider?: UnknownRecord | null;
   network?: NetworkLike | null;
   loginComplete?: boolean;
   loginInProgress?: boolean;
@@ -59,7 +61,7 @@ export type SessionWizardWorkerDeployStateUpdate = {
   workerMode?: string;
   deployWorkerUrl?: string;
   workerRequirementProof?: SessionWizardWorkerRequirementProof | null;
-  provisionedSponsoredContext?: AnyRecord;
+  provisionedSponsoredContext?: UnknownRecord;
   forceManualBundleFile?: boolean;
   normalModeBundleUrlOverride?: string;
 };
@@ -68,22 +70,22 @@ export type UseSessionWizardWorkerDeployOptions = {
   refs?: {
     runtimeRef?: MutableRefObject<SessionWizardWorkerDeployRuntime | null>;
     resolvedWalletAccountRef?: MutableRefObject<string>;
-    sponsoredBundleAppliedBundleRef?: MutableRefObject<AnyRecord | null>;
+    sponsoredBundleAppliedBundleRef?: MutableRefObject<UnknownRecord | null>;
   };
   getCurrentWorkerSecrets?: () => WorkerSecretsLike;
   applyWorkerSecretsUpdate?: (nextValueOrUpdater: unknown) => unknown;
   getMissingWorkerSecretsForDeploy?: (secretsSnapshot?: WorkerSecretsLike) => string[];
   resolveWorkerRpcUrl?: () => string;
   resolveWorkerRpcUrlMap?: () => Record<string, string[]>;
-  resolveWorkerFaucetConfig?: () => AnyRecord;
+  resolveWorkerFaucetConfig?: () => UnknownRecord;
   parseAllowOriginsInput?: () => string[];
   signTypedAdminAction?: (options?: {
     action?: string;
-    body?: AnyRecord;
+    body?: UnknownRecord;
     targetSlug?: string;
     workerUrl?: string;
     accountOverride?: string;
-  }) => Promise<AnyRecord>;
+  }) => Promise<UnknownRecord>;
   setDeployForm?: Dispatch<SetStateAction<DeployFormLike>>;
   updateDraftValue?: (path: string[], value: unknown) => void;
   updateDeploymentState?: (nextState?: SessionWizardWorkerDeployStateUpdate) => void;

@@ -1,7 +1,24 @@
 import { getReadProviderForChain, getReadProviderForGroup } from './rpcProviders.js';
 import { agentLinkProvider, isAgentLinkProvider } from '../session/agentLinkAccount';
 
-type AnyRecord = Record<string, any>;
+import type { providers } from 'ethers';
+import type { InjectedProviderWindow } from './contractScripts.types.js';
+
+type AdapterWindow = InjectedProviderWindow & {
+  ethereum?: providers.ExternalProvider;
+  web3authProvider?: unknown;
+  __passkeyEoaProvider?: unknown;
+};
+type AdapterFieldCarrier = {
+  message?: unknown;
+  reason?: unknown;
+  __CE_RPC_META?: unknown;
+  sessionAccessStatus?: unknown;
+  sessionRpcSource?: unknown;
+};
+const hasAdapterFields = (value: unknown): value is AdapterFieldCarrier => value != null;
+const readAdapterField = (value: unknown, key: keyof AdapterFieldCarrier): unknown =>
+  hasAdapterFields(value) ? value[key] : undefined;
 
 type ProviderSource =
   'configured-read' | 'session-sponsored' | 'injected-wallet' | 'passkey-eoa' | 'web3auth' | 'agent-link';
@@ -15,14 +32,14 @@ type AdapterResult<T = unknown> = {
   status?: string;
 };
 
-type ResolveReadProviderOptions = {
+type ResolveReadProviderOptions<TRead = unknown, TInjected = unknown> = {
   chainId?: unknown;
   groupKeyOrCfg?: unknown;
   purpose?: string;
-  readOptions?: AnyRecord | null;
+  readOptions?: Record<string, unknown> | null;
   allowInjectedReadFallback?: boolean;
-  injectedProvider?: unknown;
-  readProviderFactory?: (options: ResolveReadProviderOptions) => unknown;
+  injectedProvider?: TInjected;
+  readProviderFactory?: (options: ResolveReadProviderOptions<TRead, TInjected>) => TRead;
 };
 
 type ResolveSignerProviderOptions = {
@@ -34,7 +51,28 @@ type ResolveSignerProviderOptions = {
   passkeyProviderFactory?: () => unknown;
 };
 
-const getWindowLike = (): AnyRecord | null => (typeof window !== 'undefined' ? (window as AnyRecord) : null);
+type AdapterSuccess<T, Source extends ProviderSource> = {
+  ok: true;
+  provider: T;
+  source: Source;
+  error?: undefined;
+  recoverable?: boolean;
+  status?: string;
+};
+type AdapterFailure = {
+  ok: false;
+  provider?: undefined;
+  source?: undefined;
+  error: string;
+  recoverable: boolean;
+  status: string;
+};
+type InjectedResult<T> = AdapterSuccess<T | providers.ExternalProvider, 'injected-wallet'> | AdapterFailure;
+type ReadResult<TRead, TInjected> =
+  | AdapterSuccess<TRead | ReturnType<typeof getReadProviderForChain>, 'configured-read' | 'session-sponsored'>
+  | InjectedResult<TInjected>;
+
+const getWindowLike = (): AdapterWindow | null => (typeof window !== 'undefined' ? (window as AdapterWindow) : null);
 
 const normalizeProviderName = (providerName: unknown): string =>
   String(providerName || '')
@@ -43,11 +81,16 @@ const normalizeProviderName = (providerName: unknown): string =>
 
 const errorMessage = (error: unknown): string => {
   if (error instanceof Error && error.message) return error.message;
-  const record = error as AnyRecord;
-  return String(record?.message || record?.reason || error || 'Wallet provider request failed.');
+  const record = error;
+  return String(
+    readAdapterField(record, 'message') ||
+      readAdapterField(record, 'reason') ||
+      error ||
+      'Wallet provider request failed.',
+  );
 };
 
-const getInjectedProvider = (injectedProvider?: unknown): unknown => {
+const getInjectedProvider = <T>(injectedProvider?: T): T | providers.ExternalProvider | null => {
   if (injectedProvider) return injectedProvider;
   const win = getWindowLike();
   return win?.ethereum || null;
@@ -66,20 +109,21 @@ const createPasskeyProvider = (factory?: () => unknown): unknown => {
 
   // Keep the dependency lazy so read-only adapter imports do not eagerly load wallet code.
 
-  const wallet = require('../../wallet/passkeyWallet.js');
+  const wallet: typeof import('../../wallet/passkeyWallet.js') = require('../../wallet/passkeyWallet.js');
   if (wallet && typeof wallet.createPasskeyEip1193Provider === 'function') {
     return wallet.createPasskeyEip1193Provider();
   }
   return null;
 };
 
-const classifyReadSource = (provider: unknown): ProviderSource => {
-  const meta = (provider as AnyRecord)?.__CE_RPC_META || {};
-  if (meta?.sessionAccessStatus || meta?.sessionRpcSource) return 'session-sponsored';
+const classifyReadSource = (provider: unknown): 'configured-read' | 'session-sponsored' => {
+  const meta = readAdapterField(provider, '__CE_RPC_META') || {};
+  if (readAdapterField(meta, 'sessionAccessStatus') || readAdapterField(meta, 'sessionRpcSource'))
+    return 'session-sponsored';
   return 'configured-read';
 };
 
-export const resolveInjectedProvider = (injectedProvider?: unknown): AdapterResult => {
+export const resolveInjectedProvider = <T = unknown>(injectedProvider?: T): InjectedResult<T> => {
   const provider = getInjectedProvider(injectedProvider);
   if (!provider) {
     return {
@@ -96,13 +140,15 @@ export const resolveInjectedProvider = (injectedProvider?: unknown): AdapterResu
   };
 };
 
-export const resolveReadProvider = (options: ResolveReadProviderOptions = {}): AdapterResult => {
+export const resolveReadProvider = <TRead = unknown, TInjected = unknown>(
+  options: ResolveReadProviderOptions<TRead, TInjected> = {},
+): ReadResult<TRead, TInjected> => {
   try {
     const provider =
       typeof options.readProviderFactory === 'function'
         ? options.readProviderFactory(options)
         : options.groupKeyOrCfg !== undefined
-          ? getReadProviderForGroup(options.groupKeyOrCfg as any, options.readOptions || null)
+          ? getReadProviderForGroup(options.groupKeyOrCfg, options.readOptions || null)
           : getReadProviderForChain(options.chainId);
 
     return {

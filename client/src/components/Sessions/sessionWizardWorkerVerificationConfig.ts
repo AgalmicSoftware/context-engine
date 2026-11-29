@@ -1,6 +1,6 @@
 import { toStr } from '../../utilities/shared/primitives.js';
-import type { AnyRecord, WorkerSecretsLike } from '../shellTypes';
-import type { SessionWizardWorkerDeployRuntime } from './hooks/useSessionWizardWorkerDeploy';
+import type { WorkerSecretsLike } from '../shellTypes';
+import type { DraftLike, SessionWizardWorkerDeployRuntime } from './hooks/useSessionWizardWorkerDeploy.types';
 import {
   parseSessionWizardAllowOriginsInput,
   resolveSessionWizardWorkerFaucetConfigFromDraft,
@@ -9,6 +9,8 @@ import {
   buildSessionWizardWorkerLimits,
 } from './sessionWizardWorkerRuntimeSupport';
 import { buildSessionWizardWorkerConfigPayload } from './sessionWizardWriteNormalization.js';
+
+type UnknownRecord = Record<string, unknown>;
 
 export const buildSessionWizardWorkerVerificationConfig = ({
   runtime,
@@ -19,12 +21,12 @@ export const buildSessionWizardWorkerVerificationConfig = ({
   allowOrigins = parseSessionWizardAllowOriginsInput(runtime?.workerAllowOrigins),
 }: {
   runtime?: SessionWizardWorkerDeployRuntime | null;
-  draft?: AnyRecord;
+  draft?: DraftLike;
   adminAddress?: unknown;
   workerUrl?: unknown;
   workerSecrets?: WorkerSecretsLike;
   allowOrigins?: unknown;
-} = {}): AnyRecord => {
+} = {}): UnknownRecord => {
   const resolvedRuntime = runtime && typeof runtime === 'object' ? runtime : {};
   const resolvedDraft = draft && typeof draft === 'object' ? draft : {};
   const resolvedAllowOrigins = Array.isArray(allowOrigins) ? allowOrigins : [];
