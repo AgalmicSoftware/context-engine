@@ -11,7 +11,7 @@ it('names the AI daily limit feature the Session Worker lists', () => {
 
 it('names the Workers AI feature the Session Worker lists when it has the AI binding', async () => {
   expect(WORKERS_AI_FEATURE).toBe(WORKER_LISTS);
-  const reply = (features) => async () =>
+  const reply = (features: string[]) => async () =>
     new Response(JSON.stringify({ type: 'ce_worker_capabilities', version: 1, apiVersion: 1, features }), {
       status: 200,
     });

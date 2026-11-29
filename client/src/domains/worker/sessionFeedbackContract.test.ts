@@ -4,6 +4,9 @@
 // read and deletes reach the routes the Worker has. Either side changing a path, a field or how the session is
 // named fails here.
 import { Wallet } from 'ethers';
+import { presentFixture } from '../../utilities/web3/web3.testUtils';
+import { sessionWorkerFixture, signedRequestFixture } from './workerContractFixtures.testUtils';
+import type { FeedbackDraft } from './sessionFeedbackPorts';
 
 import {
   SESSION_ID,
@@ -36,7 +39,7 @@ jest.mock('../../utilities/worker/workerAuth', () => ({
 jest.mock('../../utilities/worker/signedAdminWorkerRequest', () => ({ postSignedAdminWorkerRequest: jest.fn() }));
 
 const WORKER = 'https://worker.example';
-const draft = (extra = {}) => ({
+const draft = (extra: Partial<FeedbackDraft> = {}): FeedbackDraft => ({
   text: 'The map was hard to read.',
   view: 'questions',
   theme: 'civic',
@@ -46,31 +49,37 @@ const draft = (extra = {}) => ({
 
 // One Worker and the page's three ways of reaching it: a plain request, one with a sign-in, and a signed admin
 // action. Each hands the page's own address and body to the Worker unchanged.
-const connect = ({ pinned = true, configOverrides } = {}) => {
-  const { admin, env } = createSessionEnv({ configOverrides });
+const connect = ({
+  pinned = true,
+  configOverrides,
+}: {
+  pinned?: boolean;
+  configOverrides?: NonNullable<Parameters<typeof createSessionEnv>[0]>['configOverrides'];
+} = {}) => {
+  const { admin, env } = sessionWorkerFixture(createSessionEnv({ configOverrides }));
   // The fixture signs as ethers 6 does; the client's ethers names the same call differently.
   admin.signTypedData ||= admin._signTypedData.bind(admin);
   // A Worker that serves many sessions knows which one only from the request.
   if (!pinned) delete env.DEFAULT_SESSION_SLUG;
   const state = { token: '' };
-  const toWorker = (url, init = {}, token = '') => {
-    const { pathname, search, origin } = new URL(url);
+  const toWorker = (url: Parameters<typeof fetch>[0], init: RequestInit = {}, token = '') => {
+    const { pathname, search, origin } = new URL(String(url));
     expect(origin).toBe(WORKER);
     return fetchWorker(
       makeRequest(`${pathname}${search}`, {
         method: init.method,
         token,
-        ...(init.body === undefined ? {} : { body: JSON.parse(init.body) }),
+        ...(init.body === undefined ? {} : { body: JSON.parse(String(init.body)) }),
       }),
       env,
     );
   };
   jest.mocked(getCorsProxyUrlOrThrow).mockResolvedValue(WORKER);
-  global.fetch = jest.fn((url, init) => toWorker(url, init));
+  global.fetch = jest.fn((url: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => toWorker(url, init));
   jest.mocked(fetchWorkerWithAuth).mockImplementation((url, init) => toWorker(url, init, state.token));
-  jest.mocked(postSignedAdminWorkerRequest).mockImplementation(async ({ action, path, body }) => {
+  jest.mocked(signedRequestFixture(postSignedAdminWorkerRequest)).mockImplementation(async ({ action, path, body }) => {
     expect(path).toBe(`/admin/${action}`);
-    const { sessionId, ...rest } = body;
+    const { sessionId, ...rest } = presentFixture(body);
     expect(sessionId).toBe(SESSION_ID);
     const answer = await signedAdminRequest({ env, wallet: admin, action, body: rest });
     if (answer.status !== 200) throw new Error(answer.body.error || `Refused (${answer.status}).`);
@@ -124,7 +133,7 @@ describe('feedback: the page and the Session Worker agree', () => {
       appRelease: '0.9.8',
       signedIn: false,
     });
-    expect(messages.at(-1).workerRelease).toEqual(expect.any(String));
+    expect(presentFixture(messages.at(-1)).workerRelease).toEqual(expect.any(String));
     // What was an address arrives as letters only: no path, query or fragment survives.
     expect(messages[0].view).toBe('https:xexamplesessionsjoinGroupggroupInvitei');
     expect(messages.every((message) => message.id && !Number.isNaN(Date.parse(message.createdAt)))).toBe(true);
