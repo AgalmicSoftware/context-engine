@@ -5,14 +5,5 @@
   "policy": "Every tracked typed test/helper is compiled. Existing diagnostics are a monotonic migration baseline; new signatures or counts fail.",
   "typedTestFileCount": 931,
   "typedTestInventorySha256": "2816f4003f134e98436afde356b918d47572d48f1e33f6ae9fc499baf1cb5132",
-  "diagnostics": [
-    {
-      "signature": "src/index.runtimeConfig.test.tsx|TS2554|Expected 0 arguments, but got 1.",
-      "count": 1
-    },
-    {
-      "signature": "src/index.runtimeConfig.test.tsx|TS2556|A spread argument must either have a tuple type or be passed to a rest parameter.",
-      "count": 1
-    }
-  ]
+  "diagnostics": []
 }

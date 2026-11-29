@@ -1,10 +1,13 @@
 import React from 'react';
 
 const mockRender = jest.fn();
-const mockCreateRoot = jest.fn(() => ({ render: mockRender }));
+const mockCreateRoot = jest.fn<(typeof import('react-dom/client'))['createRoot']>(() => ({
+  render: mockRender,
+  unmount: jest.fn(),
+}));
 
 jest.mock('react-dom/client', () => ({
-  createRoot: (...args: unknown[]) => mockCreateRoot(...args),
+  createRoot: (...args: Parameters<typeof mockCreateRoot>) => mockCreateRoot(...args),
 }));
 
 jest.mock('react-router-dom', () => ({
@@ -67,7 +70,8 @@ describe('browser runtime config entrypoint', () => {
       require('./index');
     });
 
-    expect(mockCreateRoot).toHaveBeenCalledWith(document.getElementById('root'));
+    const rootCalls: ReadonlyArray<readonly unknown[]> = mockCreateRoot.mock.calls;
+    expect(rootCalls).toContainEqual([document.getElementById('root')]);
     expect(runtimeAtRender).toEqual({
       CE_RPC_TESTING_MODE: true,
       CE_SESSION_SCAN_SCOPE: 'list',
