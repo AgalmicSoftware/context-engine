@@ -1,3 +1,75 @@
+import { readCacheFixture, cacheFixtureObject } from './survey.testUtils';
+import type { WorkerCanonicalResponseRow } from './workerResponseHydration';
+import type { SessionResponseHydrationHost } from './sessionResponseHydrationController';
+import { fixtureRecord, presentFixture, deferred } from '../web3/web3.testUtils';
+type CacheEnvelope = Record<string, unknown>;
+type BlockWindow = { fromBlock: number; toBlock: number };
+type GatewayFixture = {
+  getSessionConfigBySlug: (slug: string) => CacheEnvelope | null;
+  getDemoSessionConfigBySlug: (slug: string, opts?: { allowDemoFallback?: boolean }) => CacheEnvelope | null;
+  getRelevantBlockWindowForFilter: (sessionRef: unknown) => Promise<BlockWindow>;
+  getQuestionResponsesChunkedWithCallback: (
+    provider: string,
+    fromBlock: number,
+    toBlock: number,
+    onProgress: (info: CacheEnvelope) => void,
+    onData: (rows: CacheEnvelope, chunkToBlock?: number) => void,
+    slug: string,
+    opts?: CacheEnvelope,
+  ) => Promise<unknown>;
+  getResponse: (provider: string, responder: string, questionId: string, slug: string) => Promise<unknown>;
+};
+type CacheBranchMocks = {
+  ensureQuestionArweaveCacheBranches: jest.MockedFunction<(node: unknown) => void>;
+  mergeQuestionArweaveCacheBranches: jest.MockedFunction<(target: unknown, source: unknown) => void>;
+};
+
+type FixtureStorage = Record<string, Record<string, CacheEnvelope | null>>;
+type State = Record<string, unknown> & {
+  questionResponsesNonce: number;
+  isQuestionCacheReady: boolean;
+  isResponsesCacheReady: boolean;
+};
+type WriteAttempt = {
+  key: string;
+  slug: string;
+  value: CacheEnvelope | null;
+  writeAttemptCount: number;
+  storage?: FixtureStorage;
+  shouldPersist?: boolean;
+};
+type HostOverrides = Partial<
+  Pick<
+    SessionResponseHydrationHost,
+    | 'getSessionCfg'
+    | 'getAccount'
+    | 'getActiveSessionSlug'
+    | 'getSessionChainId'
+    | 'getProviderLike'
+    | 'getProvider'
+    | 'setState'
+    | 'scanScopeNoop'
+    | 'updateQuestionsCacheAtomic'
+    | 'updateUserCacheAtomic'
+    | 'setReadinessStateIfChanged'
+    | 'checkAllCachesReady'
+    | 'mergeLegacyNumericNetworkKey'
+    | 'queueLocalRevisionUpdate'
+    | 'loadWorkerResponses'
+  >
+> & {
+  initialState?: Partial<State>;
+  initialStorage?: FixtureStorage;
+  mounted?: boolean;
+  activeSlug?: string;
+  chainId?: string | number | null;
+  account?: string | null;
+  providerLike?: unknown;
+  shouldPersistWrite?: (attempt: WriteAttempt) => boolean;
+  onWriteAttempt?: (attempt: WriteAttempt) => void;
+};
+export {};
+
 jest.mock('utilities/logging.js', () => ({
   __esModule: true,
   createLogger: () => ({
@@ -64,20 +136,47 @@ jest.mock('../session/mainSiteProgressHelpers.js', () => ({
   shouldFlushCoalescedRun: jest.fn(),
 }));
 
-const { createSessionResponseHydrationController } = require('./sessionResponseHydrationController.js');
-const { ethers } = require('ethers');
-const contractScriptsModule = require('../web3/chainGateway.js');
+const {
+  createSessionResponseHydrationController,
+}: typeof import('./sessionResponseHydrationController.js') = require('./sessionResponseHydrationController.js');
+const {
+  ethers,
+}: {
+  ethers: { utils: jest.Mocked<Pick<typeof import('ethers').ethers.utils, 'id' | 'isHexString'>> };
+} = require('ethers');
+const contractScriptsModule: { default: jest.Mocked<GatewayFixture> } = require('../web3/chainGateway.js');
 const contractScripts = contractScriptsModule.default;
-const { canonicalizeSessionSlug: normalizeSessionSlug } = require('../session/sessionSlug.js');
-const { cryptoUtils } = require('../crypto/cryptography.js');
+const {
+  canonicalizeSessionSlug: normalizeSessionSlug,
+}: jest.Mocked<typeof import('../session/sessionSlug.js')> = require('../session/sessionSlug.js');
+const {
+  cryptoUtils,
+}: {
+  cryptoUtils: jest.Mocked<typeof import('../crypto/cryptography.js').cryptoUtils>;
+} = require('../crypto/cryptography.js');
 const {
   ensureQuestionArweaveCacheBranches,
   mergeQuestionArweaveCacheBranches,
-} = require('../arweave/arweaveRetryHelpers.js');
-const { resolvePersistedQuestionResponsesWatermark } = require('./questionResponsesWatermark.js');
-const { shouldFlushCoalescedRun } = require('../session/mainSiteProgressHelpers.js');
-const { cloneSessionModePreset, SESSION_MODE_PRESET_IDS } = require('../session/sessionModeProfile.js');
-const { resolveWorkerCanonicalCacheIdentity } = require('./workerCanonicalCacheIdentity.js');
+}: CacheBranchMocks = require('../arweave/arweaveRetryHelpers.js');
+const {
+  resolvePersistedQuestionResponsesWatermark,
+}: jest.Mocked<typeof import('./questionResponsesWatermark.js')> = require('./questionResponsesWatermark.js');
+const {
+  shouldFlushCoalescedRun,
+}: {
+  shouldFlushCoalescedRun: jest.MockedFunction<
+    (
+      opts: NonNullable<Parameters<typeof import('../session/mainSiteProgressHelpers.js').shouldFlushCoalescedRun>[0]>,
+    ) => boolean
+  >;
+} = require('../session/mainSiteProgressHelpers.js');
+const {
+  cloneSessionModePreset,
+  SESSION_MODE_PRESET_IDS,
+}: typeof import('../session/sessionModeProfile.js') = require('../session/sessionModeProfile.js');
+const {
+  resolveWorkerCanonicalCacheIdentity,
+}: typeof import('./workerCanonicalCacheIdentity.js') = require('./workerCanonicalCacheIdentity.js');
 
 const NETWORK_ID = '11155420';
 const SESSION_SLUG = 'alpha';
@@ -111,17 +210,9 @@ const createWorkerCanonicalSessionConfig = ({
   },
 });
 
-const deepClone = (value) => (value == null ? value : JSON.parse(JSON.stringify(value)));
+const deepClone = <T>(value: T): T => (value == null ? value : JSON.parse(JSON.stringify(value)));
 
-const createDeferred = () => {
-  let resolve;
-  let reject;
-  const promise = new Promise((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-};
+const createDeferred = deferred;
 
 const flushMicrotasks = async (count = 6) => {
   for (let index = 0; index < count; index += 1) {
@@ -143,7 +234,7 @@ const createQuestionCacheNetworkNode = (overrides = {}) => ({
   ...deepClone(overrides),
 });
 
-const createMockHost = (overrides = {}) => {
+const createMockHost = (overrides: HostOverrides = {}) => {
   const {
     initialState,
     initialStorage,
@@ -157,16 +248,16 @@ const createMockHost = (overrides = {}) => {
     ...rest
   } = overrides;
 
-  const state = {
+  const state: State = {
     questionResponsesNonce: 0,
     isQuestionCacheReady: false,
     isResponsesCacheReady: false,
     ...deepClone(initialState || {}),
   };
-  const storage = deepClone(initialStorage || {});
+  const storage: FixtureStorage = deepClone(initialStorage || {});
   let writeAttemptCount = 0;
 
-  const dgWrite = jest.fn((key, slug, value) => {
+  const dgWrite = jest.fn((key: string, slug: string, value: CacheEnvelope | null) => {
     writeAttemptCount += 1;
     const nextValue = deepClone(value);
     const shouldPersist =
@@ -196,21 +287,25 @@ const createMockHost = (overrides = {}) => {
     return true;
   });
 
-  const createAtomicUpdater = (key) =>
-    jest.fn(async (slug, updater) => {
-      const current = storage[key]?.[slug] ?? null;
-      const next = await updater(deepClone(current));
-      return dgWrite(key, slug, next);
-    });
+  const createAtomicUpdater = (key: string) =>
+    jest.fn(
+      async (slug: string, updater: Parameters<SessionResponseHydrationHost['updateQuestionsCacheAtomic']>[1]) => {
+        const current = storage[key]?.[slug] ?? null;
+        const next = await updater(deepClone(current));
+        return dgWrite(key, slug, next);
+      },
+    );
 
   return {
-    setState: jest.fn((updater, cb) => {
-      const patch = typeof updater === 'function' ? updater(state) : updater;
-      if (patch) Object.assign(state, patch);
-      if (typeof cb === 'function') cb();
-    }),
+    setState: jest.fn(
+      (updater: Parameters<NonNullable<SessionResponseHydrationHost['setState']>>[0], cb?: () => void) => {
+        const patch = typeof updater === 'function' ? updater(state) : updater;
+        if (patch) Object.assign(state, patch);
+        if (typeof cb === 'function') cb();
+      },
+    ),
     isMounted: jest.fn(() => mounted !== false),
-    dgRead: jest.fn((key, slug) => {
+    dgRead: jest.fn((key: string, slug: string) => {
       const bucket = storage[key];
       if (!bucket || !Object.prototype.hasOwnProperty.call(bucket, slug)) {
         return null;
@@ -221,7 +316,7 @@ const createMockHost = (overrides = {}) => {
     updateQuestionsCacheAtomic: createAtomicUpdater('questionsCache'),
     updateUserCacheAtomic: createAtomicUpdater('userCache'),
     getActiveSessionSlug: jest.fn(() => activeSlug || SESSION_SLUG),
-    getSessionCfg: jest.fn((slug) => ({
+    getSessionCfg: jest.fn((slug: string): CacheEnvelope => ({
       slug,
       networkChainId: NETWORK_ID,
       blockLimits: { start: 10, end: null },
@@ -234,7 +329,7 @@ const createMockHost = (overrides = {}) => {
       Object.prototype.hasOwnProperty.call(overrides, 'providerLike') ? providerLike : 'provider-like',
     ),
     scanScopeNoop: jest.fn(() => false),
-    setReadinessStateIfChanged: jest.fn((patch) => {
+    setReadinessStateIfChanged: jest.fn((patch: CacheEnvelope | null | undefined) => {
       if (patch) Object.assign(state, patch);
     }),
     checkAllCachesReady: jest.fn(),
@@ -242,14 +337,14 @@ const createMockHost = (overrides = {}) => {
     queueLocalRevisionUpdate: jest.fn(),
     getStateSnapshot: () => deepClone(state),
     getWriteAttemptCount: () => writeAttemptCount,
-    getStored: (key, slug) => {
+    getStored: (key: string, slug: string) => {
       const bucket = storage[key];
       if (!bucket || !Object.prototype.hasOwnProperty.call(bucket, slug)) {
         return null;
       }
       return deepClone(bucket[slug]);
     },
-    setStored: (key, slug, value) => {
+    setStored: (key: string, slug: string, value: CacheEnvelope | null) => {
       if (!storage[key]) storage[key] = {};
       storage[key][slug] = deepClone(value);
     },
@@ -281,20 +376,23 @@ describe('createSessionResponseHydrationController', () => {
     });
     ensureQuestionArweaveCacheBranches.mockImplementation((node) => {
       if (!node || typeof node !== 'object') return;
-      if (!node.arweaveTxCache || typeof node.arweaveTxCache !== 'object') node.arweaveTxCache = {};
-      if (!node.arweaveTxFailureCache || typeof node.arweaveTxFailureCache !== 'object') {
-        node.arweaveTxFailureCache = {};
+      const record = fixtureRecord(node);
+      if (!record.arweaveTxCache || typeof record.arweaveTxCache !== 'object') record.arweaveTxCache = {};
+      if (!record.arweaveTxFailureCache || typeof record.arweaveTxFailureCache !== 'object') {
+        record.arweaveTxFailureCache = {};
       }
     });
     mergeQuestionArweaveCacheBranches.mockImplementation((target, source) => {
       if (!target || typeof target !== 'object' || !source || typeof source !== 'object') return;
-      target.arweaveTxCache = {
-        ...(source.arweaveTxCache || {}),
-        ...(target.arweaveTxCache || {}),
+      const targetRecord = fixtureRecord(target);
+      const sourceRecord = fixtureRecord(source);
+      targetRecord.arweaveTxCache = {
+        ...fixtureRecord(sourceRecord.arweaveTxCache || {}),
+        ...fixtureRecord(targetRecord.arweaveTxCache || {}),
       };
-      target.arweaveTxFailureCache = {
-        ...(source.arweaveTxFailureCache || {}),
-        ...(target.arweaveTxFailureCache || {}),
+      targetRecord.arweaveTxFailureCache = {
+        ...fixtureRecord(sourceRecord.arweaveTxFailureCache || {}),
+        ...fixtureRecord(targetRecord.arweaveTxFailureCache || {}),
       };
     });
     resolvePersistedQuestionResponsesWatermark.mockImplementation(({ floorBlock, processedToBlock } = {}) =>
@@ -314,7 +412,7 @@ describe('createSessionResponseHydrationController', () => {
       chainId: null,
       getSessionCfg: () => sessionConfig,
       loadWorkerResponses: async ({ onPartial }) => {
-        onPartial();
+        presentFixture(onPartial)();
         return [
           {
             questionId: QUESTION_ID_A,
@@ -329,21 +427,28 @@ describe('createSessionResponseHydrationController', () => {
     const controller = createSessionResponseHydrationController(host);
     await controller.fetchQuestionResponsesChunkedForGroup('demo-sh');
     expect(
-      host.getStored('questionsCache', 'demo-sh').worker.questionResponses[QUESTION_ID_A][RESPONDER_LOWER].answer.value,
+      readCacheFixture(host.getStored('questionsCache', 'demo-sh'), [
+        'worker',
+        'questionResponses',
+        QUESTION_ID_A,
+        RESPONDER_LOWER,
+        'answer',
+        'value',
+      ]),
     ).toBe(true);
     expect(host.getStateSnapshot()).toMatchObject({ isResponsesCacheReady: false, questionResponsesNonce: 1 });
-    expect(Object.values(host.getStateSnapshot().partialWorkerResponseRuns)).toEqual([true]);
+    expect(Object.values(fixtureRecord(host.getStateSnapshot().partialWorkerResponseRuns))).toEqual([true]);
     host.loadWorkerResponses = async () => [];
     await controller.fetchQuestionResponsesChunkedForGroup('demo-sh');
     expect(host.getStateSnapshot().isResponsesCacheReady).toBe(true);
-    expect(Object.values(host.getStateSnapshot().partialWorkerResponseRuns)).toEqual([false]);
+    expect(Object.values(fixtureRecord(host.getStateSnapshot().partialWorkerResponseRuns))).toEqual([false]);
   });
 
   it.each(['initial', 'readiness-reset', 'worker-changed', 'session-changed'])(
     'does not restore unavailable response readiness after a failed %s run',
     async (scenario) => {
       let sessionConfig = createWorkerCanonicalSessionConfig();
-      const response = createDeferred();
+      const response = createDeferred<WorkerCanonicalResponseRow[]>();
       const host = createMockHost({
         getSessionCfg: () => sessionConfig,
         loadWorkerResponses: jest.fn().mockResolvedValue([]),
@@ -351,14 +456,15 @@ describe('createSessionResponseHydrationController', () => {
       const controller = createSessionResponseHydrationController(host);
       if (scenario !== 'initial') await controller.fetchQuestionResponsesChunkedForGroup(SESSION_SLUG);
       if (scenario === 'readiness-reset') host.setState({ isResponsesCacheReady: false });
-      host.loadWorkerResponses.mockImplementation(() => response.promise);
+      jest.mocked(presentFixture(host.loadWorkerResponses)).mockImplementation(() => response.promise);
       const run = controller.fetchQuestionResponsesChunkedForGroup(SESSION_SLUG);
       const rejection = expect(run).rejects.toThrow('Read failed');
       await flushMicrotasks(20);
       if (scenario === 'worker-changed') {
         sessionConfig = createWorkerCanonicalSessionConfig({ workerUrl: 'https://other-worker.example.test' });
       }
-      if (scenario === 'session-changed') host.getActiveSessionSlug.mockReturnValue('another-session');
+      if (scenario === 'session-changed')
+        jest.mocked(presentFixture(host.getActiveSessionSlug)).mockReturnValue('another-session');
       response.reject(new Error('Read failed'));
       await rejection;
       expect(host.getStateSnapshot().isResponsesCacheReady).toBe(false);
@@ -430,7 +536,14 @@ describe('createSessionResponseHydrationController', () => {
         cachedStorageRefIds: new Set(['worker-response-ref']),
       }),
     );
-    expect(host.getStored('userCache', 'demo-sh')[RESPONDER_LOWER].worker.data.questionResponses).toEqual([
+    expect(
+      readCacheFixture(host.getStored('userCache', 'demo-sh'), [
+        RESPONDER_LOWER,
+        'worker',
+        'data',
+        'questionResponses',
+      ]),
+    ).toEqual([
       expect.objectContaining({
         questionId: QUESTION_ID_A,
         response: expect.objectContaining({ answer: { value: true } }),
@@ -463,7 +576,9 @@ describe('createSessionResponseHydrationController', () => {
     await controller.refreshQuestionResponses([QUESTION_ID_B], { slug: 'demo-sh', responder: RESPONDER_LOWER });
     expect(loadWorkerResponses).toHaveBeenCalledTimes(1);
     expect(loadWorkerResponses).toHaveBeenCalledWith(expect.objectContaining({ ownResponses: true }));
-    expect(host.getStored('questionsCache', 'demo-sh').worker.questionResponses[QUESTION_ID_B]).toEqual({
+    expect(
+      readCacheFixture(host.getStored('questionsCache', 'demo-sh'), ['worker', 'questionResponses', QUESTION_ID_B]),
+    ).toEqual({
       [RESPONDER_LOWER]: expect.objectContaining({ answer: { value: false } }),
     });
     expect(host.getStateSnapshot()).toMatchObject({ isResponsesCacheReady: true, questionResponsesNonce: nonce + 1 });
@@ -495,10 +610,10 @@ describe('createSessionResponseHydrationController', () => {
       sessionSlug: SESSION_SLUG,
       reader: RESPONDER,
     });
-    const delayedA = createDeferred();
-    const delayedB = createDeferred();
-    const workerALoaderStarted = createDeferred();
-    const workerBLoaderStarted = createDeferred();
+    const delayedA = createDeferred<WorkerCanonicalResponseRow[]>();
+    const delayedB = createDeferred<WorkerCanonicalResponseRow[]>();
+    const workerALoaderStarted = createDeferred<void>();
+    const workerBLoaderStarted = createDeferred<void>();
     let currentSessionConfig = sessionConfigA;
     const loadWorkerResponses = jest.fn(({ sessionConfig }) => {
       if (sessionConfig === sessionConfigA) {
@@ -564,12 +679,12 @@ describe('createSessionResponseHydrationController', () => {
     await workerBLoaderStarted.promise;
 
     expect(loadWorkerResponses).toHaveBeenCalledTimes(2);
-    expect(host.getStored('questionsCache', SESSION_SLUG).worker).toMatchObject({
+    expect(readCacheFixture(host.getStored('questionsCache', SESSION_SLUG), ['worker'])).toMatchObject({
       questions: {},
       questionResponses: {},
       workerCanonicalIdentity: identityB,
     });
-    expect(host.getStored('userCache', SESSION_SLUG)[RESPONDER_LOWER].worker).toBeUndefined();
+    expect(readCacheFixture(host.getStored('userCache', SESSION_SLUG), [RESPONDER_LOWER, 'worker'])).toBeUndefined();
 
     delayedB.resolve([]);
     await runB;
@@ -588,12 +703,12 @@ describe('createSessionResponseHydrationController', () => {
     ]);
     await runA;
 
-    expect(host.getStored('questionsCache', SESSION_SLUG).worker).toMatchObject({
+    expect(readCacheFixture(host.getStored('questionsCache', SESSION_SLUG), ['worker'])).toMatchObject({
       questions: {},
       questionResponses: {},
       workerCanonicalIdentity: identityB,
     });
-    expect(host.getStored('userCache', SESSION_SLUG)[RESPONDER_LOWER].worker).toBeUndefined();
+    expect(readCacheFixture(host.getStored('userCache', SESSION_SLUG), [RESPONDER_LOWER, 'worker'])).toBeUndefined();
     expect(controller.isInitInFlight(SESSION_SLUG)).toBe(false);
   });
 
@@ -616,7 +731,7 @@ describe('createSessionResponseHydrationController', () => {
       const clearTimeoutSpy = jest.spyOn(global, 'clearTimeout');
       const host = createMockHost();
       const controller = createSessionResponseHydrationController(host);
-      const firstRun = createDeferred();
+      const firstRun = createDeferred<void>();
 
       contractScripts.getQuestionResponsesChunkedWithCallback
         .mockImplementationOnce(() => firstRun.promise)
@@ -644,7 +759,7 @@ describe('createSessionResponseHydrationController', () => {
     it('resets in-flight tracking', async () => {
       const host = createMockHost();
       const controller = createSessionResponseHydrationController(host);
-      const deferred = createDeferred();
+      const deferred = createDeferred<BlockWindow>();
 
       contractScripts.getRelevantBlockWindowForFilter.mockReturnValue(deferred.promise);
 
@@ -684,7 +799,7 @@ describe('createSessionResponseHydrationController', () => {
     it('deduplicates concurrent calls for the same slug', async () => {
       const host = createMockHost();
       const controller = createSessionResponseHydrationController(host);
-      const deferred = createDeferred();
+      const deferred = createDeferred<BlockWindow>();
 
       contractScripts.getRelevantBlockWindowForFilter.mockReturnValueOnce(deferred.promise);
 
@@ -703,7 +818,7 @@ describe('createSessionResponseHydrationController', () => {
     it('an earlier session finishing late does not mark the newer load ready', async () => {
       const host = createMockHost();
       const controller = createSessionResponseHydrationController(host);
-      const [alphaWindow, betaWindow] = [createDeferred(), createDeferred()];
+      const [alphaWindow, betaWindow] = [createDeferred<BlockWindow>(), createDeferred<BlockWindow>()];
       contractScripts.getRelevantBlockWindowForFilter
         .mockReturnValueOnce(alphaWindow.promise)
         .mockReturnValueOnce(betaWindow.promise);
@@ -724,13 +839,16 @@ describe('createSessionResponseHydrationController', () => {
     });
 
     it('an earlier Worker load finishing late does not mark the newer load ready', async () => {
-      const [alphaLoad, betaLoad] = [createDeferred(), createDeferred()];
+      const [alphaLoad, betaLoad] = [
+        createDeferred<WorkerCanonicalResponseRow[]>(),
+        createDeferred<WorkerCanonicalResponseRow[]>(),
+      ];
       const loadWorkerResponses = jest.fn(
         ({ sessionSlug }) => (sessionSlug === 'alpha' ? alphaLoad : betaLoad).promise,
       );
       const host = createMockHost({
         chainId: null,
-        getSessionCfg: jest.fn((slug) => createWorkerCanonicalSessionConfig({ slug })),
+        getSessionCfg: jest.fn((slug: string): CacheEnvelope => createWorkerCanonicalSessionConfig({ slug })),
         scanScopeNoop: jest.fn(() => true),
         loadWorkerResponses,
       });
@@ -752,7 +870,7 @@ describe('createSessionResponseHydrationController', () => {
     it('an earlier session finishing after the newer load failed does not mark it ready', async () => {
       const host = createMockHost();
       const controller = createSessionResponseHydrationController(host);
-      const [alphaWindow, betaWindow] = [createDeferred(), createDeferred()];
+      const [alphaWindow, betaWindow] = [createDeferred<BlockWindow>(), createDeferred<BlockWindow>()];
       contractScripts.getRelevantBlockWindowForFilter
         .mockReturnValueOnce(alphaWindow.promise)
         .mockReturnValueOnce(betaWindow.promise);
@@ -769,17 +887,17 @@ describe('createSessionResponseHydrationController', () => {
     });
 
     it('an earlier Worker load ending partial after the newer one finished leaves it ready', async () => {
-      const alphaLoad = createDeferred();
+      const alphaLoad = createDeferred<void>();
       const loadWorkerResponses = jest.fn(({ sessionSlug, onPartial }) => {
         if (sessionSlug === 'beta') return Promise.resolve([]);
         return alphaLoad.promise.then(() => {
-          onPartial();
+          presentFixture(onPartial)();
           return [];
         });
       });
       const host = createMockHost({
         chainId: null,
-        getSessionCfg: jest.fn((slug) => createWorkerCanonicalSessionConfig({ slug })),
+        getSessionCfg: jest.fn((slug: string): CacheEnvelope => createWorkerCanonicalSessionConfig({ slug })),
         scanScopeNoop: jest.fn(() => true),
         loadWorkerResponses,
       });
@@ -805,7 +923,11 @@ describe('createSessionResponseHydrationController', () => {
       contractScripts.getRelevantBlockWindowForFilter.mockClear();
       const host = createMockHost();
       const controller = createSessionResponseHydrationController(host);
-      const [alphaWindow, betaWindow, rerunWindow] = [createDeferred(), createDeferred(), createDeferred()];
+      const [alphaWindow, betaWindow, rerunWindow] = [
+        createDeferred<BlockWindow>(),
+        createDeferred<BlockWindow>(),
+        createDeferred<BlockWindow>(),
+      ];
       contractScripts.getRelevantBlockWindowForFilter
         .mockReturnValueOnce(alphaWindow.promise)
         .mockReturnValueOnce(betaWindow.promise)
@@ -831,7 +953,7 @@ describe('createSessionResponseHydrationController', () => {
     it('settles concurrent calls after the shared in-flight run completes', async () => {
       const host = createMockHost();
       const controller = createSessionResponseHydrationController(host);
-      const deferred = createDeferred();
+      const deferred = createDeferred<BlockWindow>();
       const firstSettled = jest.fn();
       const secondSettled = jest.fn();
 
@@ -860,7 +982,7 @@ describe('createSessionResponseHydrationController', () => {
       jest.useFakeTimers();
       const host = createMockHost();
       const controller = createSessionResponseHydrationController(host);
-      const deferred = createDeferred();
+      const deferred = createDeferred<BlockWindow>();
 
       contractScripts.getRelevantBlockWindowForFilter
         .mockReturnValueOnce(deferred.promise)
@@ -890,7 +1012,7 @@ describe('createSessionResponseHydrationController', () => {
       jest.useFakeTimers();
       const host = createMockHost();
       const controller = createSessionResponseHydrationController(host);
-      const deferred = createDeferred();
+      const deferred = createDeferred<BlockWindow>();
       contractScripts.getRelevantBlockWindowForFilter.mockReturnValueOnce(deferred.promise);
       const first = controller.fetchQuestionResponsesChunkedForGroup(SESSION_SLUG);
       const forced = controller.fetchQuestionResponsesChunkedForGroup(SESSION_SLUG, { forceFull: true });
@@ -976,15 +1098,19 @@ describe('createSessionResponseHydrationController', () => {
       const LATE_RESPONDER = `0x${'c'.repeat(40)}`;
       const UNDATED_RESPONDER = `0x${'d'.repeat(40)}`;
       const late = { bn: 15, txi: 0, li: 0, ts: 2 };
-      const userBucket = (questionResponses) => ({
+      const userBucket = (questionResponses: unknown[]) => ({
         [NETWORK_ID]: {
           lastBlockScanned: 15,
           lastScanTimestamp: 1,
           data: { sbts: [], createdSurveys: [], createdQuestions: [], surveyResponses: [], questionResponses },
         },
       });
-      const sessionConfigWith = (blockLimits) => (slug) => ({ slug, networkChainId: NETWORK_ID, blockLimits });
-      const createHostWithLateAnswers = (blockLimits) =>
+      const sessionConfigWith = (blockLimits: { start?: number; end?: number | null }) => (slug: string) => ({
+        slug,
+        networkChainId: NETWORK_ID,
+        blockLimits,
+      });
+      const createHostWithLateAnswers = (blockLimits: { start?: number; end?: number | null }) =>
         createMockHost({
           getSessionCfg: jest.fn(sessionConfigWith(blockLimits)),
           initialStorage: {
@@ -1019,19 +1145,24 @@ describe('createSessionResponseHydrationController', () => {
             },
           },
         });
-      const respondersByQuestion = (map) =>
-        Object.fromEntries(Object.entries(map).map(([qid, byResponder]) => [qid, Object.keys(byResponder).sort()]));
-      const storedAnswers = (host) => {
-        const net = host.getStored('questionsCache', SESSION_SLUG)[NETWORK_ID];
+      const respondersByQuestion = (map: unknown) =>
+        Object.fromEntries(
+          Object.entries(fixtureRecord(map)).map(([qid, byResponder]) => [
+            qid,
+            Object.keys(fixtureRecord(byResponder)).sort(),
+          ]),
+        );
+      const storedAnswers = (host: ReturnType<typeof createMockHost>) => {
+        const net = readCacheFixture(host.getStored('questionsCache', SESSION_SLUG), [NETWORK_ID]);
         const users = host.getStored('userCache', SESSION_SLUG);
         return {
-          responders: respondersByQuestion(net.questionResponses),
-          metaResponders: respondersByQuestion(net.questionResponsesMeta),
-          watermark: net.questionResponsesLatestBlock,
+          responders: respondersByQuestion(readCacheFixture(net, ['questionResponses'])),
+          metaResponders: respondersByQuestion(readCacheFixture(net, ['questionResponsesMeta'])),
+          watermark: readCacheFixture(net, ['questionResponsesLatestBlock']),
           userRowCounts: Object.fromEntries(
-            Object.entries(users).map(([address, byNetwork]) => [
+            Object.entries(presentFixture(users)).map(([address, byNetwork]) => [
               address,
-              byNetwork[NETWORK_ID].data.questionResponses.length,
+              readCacheFixture(byNetwork, [NETWORK_ID, 'data', 'questionResponses', 'length']),
             ]),
           ),
         };
@@ -1054,7 +1185,7 @@ describe('createSessionResponseHydrationController', () => {
         });
         expect(host.getStateSnapshot()).toMatchObject({ isResponsesCacheReady: true, questionResponsesNonce: 1 });
 
-        host.getSessionCfg.mockImplementation(sessionConfigWith({ start: 10, end: 20 }));
+        jest.mocked(presentFixture(host.getSessionCfg)).mockImplementation(sessionConfigWith({ start: 10, end: 20 }));
         contractScripts.getRelevantBlockWindowForFilter.mockResolvedValueOnce({ fromBlock: 10, toBlock: 20 });
         await controller.fetchQuestionResponsesChunkedForGroup(SESSION_SLUG);
 
@@ -1092,9 +1223,11 @@ describe('createSessionResponseHydrationController', () => {
         await controller.fetchQuestionResponsesChunkedForGroup(SESSION_SLUG);
 
         expect(scannedRanges()).toEqual([[10, 12]]);
-        const net = host.getStored('questionsCache', SESSION_SLUG)[NETWORK_ID];
-        expect(net.questionResponses[QUESTION_ID_A]).toEqual({ [RESPONDER_LOWER]: 'answer at 11' });
-        expect(net.questionResponsesLatestBlock).toBe(12);
+        const net = readCacheFixture(host.getStored('questionsCache', SESSION_SLUG), [NETWORK_ID]);
+        expect(readCacheFixture(net, ['questionResponses', QUESTION_ID_A])).toEqual({
+          [RESPONDER_LOWER]: 'answer at 11',
+        });
+        expect(readCacheFixture(net, ['questionResponsesLatestBlock'])).toBe(12);
       });
 
       it('only moves the watermark back to a lowered end block with no answers past it', async () => {
@@ -1111,7 +1244,12 @@ describe('createSessionResponseHydrationController', () => {
         await controller.fetchQuestionResponsesChunkedForGroup(SESSION_SLUG);
 
         expect(scannedRanges()).toEqual([]);
-        expect(host.getStored('questionsCache', SESSION_SLUG)[NETWORK_ID].questionResponsesLatestBlock).toBe(12);
+        expect(
+          readCacheFixture(host.getStored('questionsCache', SESSION_SLUG), [
+            NETWORK_ID,
+            'questionResponsesLatestBlock',
+          ]),
+        ).toBe(12);
       });
 
       it.each([
@@ -1159,7 +1297,7 @@ describe('createSessionResponseHydrationController', () => {
 
       const stored = host.getStored('questionsCache', SESSION_SLUG);
 
-      expect(stored?.[NETWORK_ID]).toEqual(
+      expect(readCacheFixture(stored, [[NETWORK_ID, true]])).toEqual(
         expect.objectContaining({
           questionsLatestBlock: 9,
           questionsDiscoveryCheckpointBlock: 9,
@@ -1241,21 +1379,30 @@ describe('createSessionResponseHydrationController', () => {
       await controller.fetchQuestionResponsesChunkedForGroup(SESSION_SLUG);
 
       const questionResponses =
-        host.getStored('questionsCache', SESSION_SLUG)?.[NETWORK_ID]?.questionResponses?.[QUESTION_ID_A] || {};
-      expect(questionResponses[RESPONDER_LOWER]).toEqual(
+        readCacheFixture(host.getStored('questionsCache', SESSION_SLUG), [
+          [NETWORK_ID, true],
+          ['questionResponses', true],
+          [QUESTION_ID_A, true],
+        ]) || {};
+      expect(readCacheFixture(questionResponses, [RESPONDER_LOWER])).toEqual(
         expect.objectContaining({
           sessionName: 'Alpha Session',
         }),
       );
-      expect(questionResponses['0xlegacy']).toEqual(
+      expect(readCacheFixture(questionResponses, ['0xlegacy'])).toEqual(
         expect.objectContaining({
           type: 'binary',
         }),
       );
-      expect(questionResponses['0xforeign']).toBeUndefined();
-      expect(questionResponses['0xstringforeign']).toBeUndefined();
+      expect(readCacheFixture(questionResponses, ['0xforeign'])).toBeUndefined();
+      expect(readCacheFixture(questionResponses, ['0xstringforeign'])).toBeUndefined();
       expect(
-        host.getStored('userCache', SESSION_SLUG)?.['0xforeign']?.[NETWORK_ID]?.data?.questionResponses,
+        readCacheFixture(host.getStored('userCache', SESSION_SLUG), [
+          ['0xforeign', true],
+          [NETWORK_ID, true],
+          ['data', true],
+          ['questionResponses', true],
+        ]),
       ).toBeUndefined();
     });
 
@@ -1319,15 +1466,28 @@ describe('createSessionResponseHydrationController', () => {
       await controller.fetchQuestionResponsesChunkedForGroup('');
 
       const questionResponses =
-        host.getStored('questionsCache', '')?.[NETWORK_ID]?.questionResponses?.[QUESTION_ID_A] || {};
-      expect(questionResponses['0xcontext']).toEqual(
+        readCacheFixture(host.getStored('questionsCache', ''), [
+          [NETWORK_ID, true],
+          ['questionResponses', true],
+          [QUESTION_ID_A, true],
+        ]) || {};
+      expect(readCacheFixture(questionResponses, ['0xcontext'])).toEqual(
         expect.objectContaining({
           sessionName: 'Context Engine',
         }),
       );
-      expect(questionResponses['0xdemoslug']).toEqual(expect.stringContaining('"sessionSlug":"demo"'));
-      expect(questionResponses['0xforeign']).toBeUndefined();
-      expect(host.getStored('userCache', '')?.['0xforeign']?.[NETWORK_ID]?.data?.questionResponses).toBeUndefined();
+      expect(readCacheFixture(questionResponses, ['0xdemoslug'])).toEqual(
+        expect.stringContaining('"sessionSlug":"demo"'),
+      );
+      expect(readCacheFixture(questionResponses, ['0xforeign'])).toBeUndefined();
+      expect(
+        readCacheFixture(host.getStored('userCache', ''), [
+          ['0xforeign', true],
+          [NETWORK_ID, true],
+          ['data', true],
+          ['questionResponses', true],
+        ]),
+      ).toBeUndefined();
     });
 
     it('splits broad response scans into bounded persisted windows', async () => {
@@ -1357,7 +1517,12 @@ describe('createSessionResponseHydrationController', () => {
         floorBlock: 9,
         processedToBlock: 20015,
       });
-      expect(host.getStored('questionsCache', SESSION_SLUG)?.[NETWORK_ID]?.questionResponsesLatestBlock).toBe(20015);
+      expect(
+        readCacheFixture(host.getStored('questionsCache', SESSION_SLUG), [
+          [NETWORK_ID, true],
+          ['questionResponsesLatestBlock', true],
+        ]),
+      ).toBe(20015);
     });
 
     it('advances the response watermark when a completed scan emits no partial data callback', async () => {
@@ -1378,7 +1543,12 @@ describe('createSessionResponseHydrationController', () => {
         floorBlock: 9,
         processedToBlock: 12,
       });
-      expect(host.getStored('questionsCache', SESSION_SLUG)?.[NETWORK_ID]?.questionResponsesLatestBlock).toBe(12);
+      expect(
+        readCacheFixture(host.getStored('questionsCache', SESSION_SLUG), [
+          [NETWORK_ID, true],
+          ['questionResponsesLatestBlock', true],
+        ]),
+      ).toBe(12);
     });
 
     it('scans the first historical response window before recent prefetch', async () => {
@@ -1427,11 +1597,19 @@ describe('createSessionResponseHydrationController', () => {
         processedToBlock: 10009,
       });
       expect(
-        host.getStored('questionsCache', SESSION_SLUG)?.[NETWORK_ID]?.questionResponses?.[QUESTION_ID_A]?.[
-          RESPONDER_LOWER
-        ],
+        readCacheFixture(host.getStored('questionsCache', SESSION_SLUG), [
+          [NETWORK_ID, true],
+          ['questionResponses', true],
+          [QUESTION_ID_A, true],
+          [RESPONDER_LOWER, true],
+        ]),
       ).toBe('early-live-response');
-      expect(host.getStored('questionsCache', SESSION_SLUG)?.[NETWORK_ID]?.questionResponsesLatestBlock).toBe(10009);
+      expect(
+        readCacheFixture(host.getStored('questionsCache', SESSION_SLUG), [
+          [NETWORK_ID, true],
+          ['questionResponsesLatestBlock', true],
+        ]),
+      ).toBe(10009);
       expect(host.getStateSnapshot()).toMatchObject({
         isResponsesCacheReady: true,
         questionResponsesNonce: 2,
@@ -1465,15 +1643,20 @@ describe('createSessionResponseHydrationController', () => {
         floorBlock: 9,
         processedToBlock: 12,
       });
-      expect(host.getStored('questionsCache', SESSION_SLUG)?.[NETWORK_ID]?.questionResponsesLatestBlock).toBe(12);
+      expect(
+        readCacheFixture(host.getStored('questionsCache', SESSION_SLUG), [
+          [NETWORK_ID, true],
+          ['questionResponsesLatestBlock', true],
+        ]),
+      ).toBe(12);
     });
 
     it('flushes intermediate partial chunks and preserves merged cache state across later chunks', async () => {
       const host = createMockHost();
       const controller = createSessionResponseHydrationController(host);
-      const deferred = createDeferred();
+      const deferred = createDeferred<void>();
       let partialFlushChecks = 0;
-      let intermediateWriteKeys = [];
+      let intermediateWriteKeys: string[] = [];
 
       shouldFlushCoalescedRun.mockImplementation(({ force }) => {
         if (force) return true;
@@ -1513,8 +1696,8 @@ describe('createSessionResponseHydrationController', () => {
             11,
           );
           intermediateWriteKeys = [
-            ...(host.updateQuestionsCacheAtomic.mock.calls.length ? ['questionsCache'] : []),
-            ...(host.updateUserCacheAtomic.mock.calls.length ? ['userCache'] : []),
+            ...(jest.mocked(host.updateQuestionsCacheAtomic).mock.calls.length ? ['questionsCache'] : []),
+            ...(jest.mocked(host.updateUserCacheAtomic).mock.calls.length ? ['userCache'] : []),
           ];
           await deferred.promise;
         },
@@ -1532,7 +1715,12 @@ describe('createSessionResponseHydrationController', () => {
       const storedQuestionsCache = host.getStored('questionsCache', SESSION_SLUG);
       const storedUserCache = host.getStored('userCache', SESSION_SLUG);
 
-      expect(storedQuestionsCache?.[NETWORK_ID]?.questionResponses).toMatchObject({
+      expect(
+        readCacheFixture(storedQuestionsCache, [
+          [NETWORK_ID, true],
+          ['questionResponses', true],
+        ]),
+      ).toMatchObject({
         [QUESTION_ID_A]: {
           [RESPONDER_LOWER]: 'chunk-one',
         },
@@ -1540,8 +1728,20 @@ describe('createSessionResponseHydrationController', () => {
           [RESPONDER_LOWER]: 'chunk-two',
         },
       });
-      expect(storedQuestionsCache?.[NETWORK_ID]?.questionResponsesLatestBlock).toBe(12);
-      expect(storedUserCache?.[RESPONDER_LOWER]?.[NETWORK_ID]?.data?.questionResponses).toEqual(
+      expect(
+        readCacheFixture(storedQuestionsCache, [
+          [NETWORK_ID, true],
+          ['questionResponsesLatestBlock', true],
+        ]),
+      ).toBe(12);
+      expect(
+        readCacheFixture(storedUserCache, [
+          [RESPONDER_LOWER, true],
+          [NETWORK_ID, true],
+          ['data', true],
+          ['questionResponses', true],
+        ]),
+      ).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
             questionId: QUESTION_ID_A,
@@ -1555,10 +1755,20 @@ describe('createSessionResponseHydrationController', () => {
           }),
         ]),
       );
-      expect(storedQuestionsCache?.[NETWORK_ID]?.pendingQuestionMetadata?.[QUESTION_ID_A]).toEqual(
-        expect.objectContaining({ state: 'discovered-from-response' }),
-      );
-      expect(storedQuestionsCache?.[NETWORK_ID]?.questions?.[QUESTION_ID_A]).toBeUndefined();
+      expect(
+        readCacheFixture(storedQuestionsCache, [
+          [NETWORK_ID, true],
+          ['pendingQuestionMetadata', true],
+          [QUESTION_ID_A, true],
+        ]),
+      ).toEqual(expect.objectContaining({ state: 'discovered-from-response' }));
+      expect(
+        readCacheFixture(storedQuestionsCache, [
+          [NETWORK_ID, true],
+          ['questions', true],
+          [QUESTION_ID_A, true],
+        ]),
+      ).toBeUndefined();
     });
 
     it('seeds provisional question metadata from live response payloads with prompt and type', async () => {
@@ -1592,9 +1802,20 @@ describe('createSessionResponseHydrationController', () => {
 
       await controller.fetchQuestionResponsesChunkedForGroup(SESSION_SLUG);
 
-      const storedNet = host.getStored('questionsCache', SESSION_SLUG)?.[NETWORK_ID];
-      expect(storedNet?.questionResponses?.[QUESTION_ID_A]?.[RESPONDER_LOWER]).toEqual(responsePayload);
-      expect(storedNet?.questions?.[QUESTION_ID_A]).toEqual(
+      const storedNet = readCacheFixture(host.getStored('questionsCache', SESSION_SLUG), [[NETWORK_ID, true]]);
+      expect(
+        readCacheFixture(storedNet, [
+          ['questionResponses', true],
+          [QUESTION_ID_A, true],
+          [RESPONDER_LOWER, true],
+        ]),
+      ).toEqual(responsePayload);
+      expect(
+        readCacheFixture(storedNet, [
+          ['questions', true],
+          [QUESTION_ID_A, true],
+        ]),
+      ).toEqual(
         expect.objectContaining({
           id: QUESTION_ID_A,
           prompt: responsePayload.prompt,
@@ -1606,7 +1827,12 @@ describe('createSessionResponseHydrationController', () => {
           __ceQuestionMetadataFromResponse: true,
         }),
       );
-      expect(storedNet?.pendingQuestionMetadata?.[QUESTION_ID_A]).toBeUndefined();
+      expect(
+        readCacheFixture(storedNet, [
+          ['pendingQuestionMetadata', true],
+          [QUESTION_ID_A, true],
+        ]),
+      ).toBeUndefined();
     });
 
     it('does not resurrect a concurrent pending row after response-backed metadata is produced', async () => {
@@ -1649,15 +1875,23 @@ describe('createSessionResponseHydrationController', () => {
 
       await controller.fetchQuestionResponsesChunkedForGroup(SESSION_SLUG);
 
-      const storedNet = host.getStored('questionsCache', SESSION_SLUG)?.[NETWORK_ID];
-      expect(storedNet?.questions?.[QUESTION_ID_A]).toEqual(
-        expect.objectContaining({ prompt: responsePayload.prompt, __ceQuestionMetadataFromResponse: true }),
-      );
-      expect(storedNet?.pendingQuestionMetadata?.[QUESTION_ID_A]).toBeUndefined();
+      const storedNet = readCacheFixture(host.getStored('questionsCache', SESSION_SLUG), [[NETWORK_ID, true]]);
+      expect(
+        readCacheFixture(storedNet, [
+          ['questions', true],
+          [QUESTION_ID_A, true],
+        ]),
+      ).toEqual(expect.objectContaining({ prompt: responsePayload.prompt, __ceQuestionMetadataFromResponse: true }));
+      expect(
+        readCacheFixture(storedNet, [
+          ['pendingQuestionMetadata', true],
+          [QUESTION_ID_A, true],
+        ]),
+      ).toBeUndefined();
     });
 
     it('preserves a network branch added while response hydration is in flight', async () => {
-      const deferred = createDeferred();
+      const deferred = createDeferred<void>();
       const host = createMockHost();
       const controller = createSessionResponseHydrationController(host);
       contractScripts.getQuestionResponsesChunkedWithCallback.mockImplementationOnce(
@@ -1684,20 +1918,20 @@ describe('createSessionResponseHydrationController', () => {
       const hydrationPromise = controller.fetchQuestionResponsesChunkedForGroup(SESSION_SLUG);
       await flushMicrotasks();
       const current = host.getStored('questionsCache', SESSION_SLUG) || {};
-      current['84532'] = createQuestionCacheNetworkNode({
+      cacheFixtureObject(current)['84532'] = createQuestionCacheNetworkNode({
         questions: { other: { id: 'other', prompt: 'Other network question' } },
       });
       host.setStored('questionsCache', SESSION_SLUG, current);
       deferred.resolve();
       await hydrationPromise;
 
-      expect(host.getStored('questionsCache', SESSION_SLUG)['84532'].questions.other).toEqual(
+      expect(readCacheFixture(host.getStored('questionsCache', SESSION_SLUG), ['84532', 'questions', 'other'])).toEqual(
         expect.objectContaining({ prompt: 'Other network question' }),
       );
     });
 
     it('preserves independent concurrent user scan flags during response hydration', async () => {
-      const deferred = createDeferred();
+      const deferred = createDeferred<void>();
       const host = createMockHost({
         initialStorage: {
           userCache: {
@@ -1746,22 +1980,23 @@ describe('createSessionResponseHydrationController', () => {
       const hydrationPromise = controller.fetchQuestionResponsesChunkedForGroup(SESSION_SLUG);
       await flushMicrotasks();
       const concurrentUserCache = host.getStored('userCache', SESSION_SLUG);
-      concurrentUserCache[RESPONDER_LOWER][NETWORK_ID].scanIncomplete = true;
-      concurrentUserCache[RESPONDER_LOWER][NETWORK_ID].sbtLastBlockScanned = 50;
+      cacheFixtureObject(readCacheFixture(concurrentUserCache, [RESPONDER_LOWER, NETWORK_ID]))['scanIncomplete'] = true;
+      cacheFixtureObject(readCacheFixture(concurrentUserCache, [RESPONDER_LOWER, NETWORK_ID]))['sbtLastBlockScanned'] =
+        50;
       host.setStored('userCache', SESSION_SLUG, concurrentUserCache);
       deferred.resolve();
       await hydrationPromise;
 
-      const storedNode = host.getStored('userCache', SESSION_SLUG)[RESPONDER_LOWER][NETWORK_ID];
-      expect(storedNode.scanIncomplete).toBe(true);
-      expect(storedNode.sbtLastBlockScanned).toBe(50);
-      expect(storedNode.data.questionResponses).toEqual([
+      const storedNode = readCacheFixture(host.getStored('userCache', SESSION_SLUG), [RESPONDER_LOWER, NETWORK_ID]);
+      expect(readCacheFixture(storedNode, ['scanIncomplete'])).toBe(true);
+      expect(readCacheFixture(storedNode, ['sbtLastBlockScanned'])).toBe(50);
+      expect(readCacheFixture(storedNode, ['data', 'questionResponses'])).toEqual([
         expect.objectContaining({ questionId: QUESTION_ID_A, response: 'response' }),
       ]);
     });
 
     it('preserves a concurrent unorderable response over an older pending snapshot', async () => {
-      const deferred = createDeferred();
+      const deferred = createDeferred<void>();
       const host = createMockHost({
         initialStorage: {
           questionsCache: {
@@ -1826,19 +2061,35 @@ describe('createSessionResponseHydrationController', () => {
       const hydrationPromise = controller.fetchQuestionResponsesChunkedForGroup(SESSION_SLUG);
       await flushMicrotasks();
       const concurrent = host.getStored('questionsCache', SESSION_SLUG);
-      concurrent[NETWORK_ID].questionResponses[QUESTION_ID_A][RESPONDER_LOWER] = 'concurrent-unorderable';
+      cacheFixtureObject(readCacheFixture(concurrent, [NETWORK_ID, 'questionResponses', QUESTION_ID_A]))[
+        RESPONDER_LOWER
+      ] = 'concurrent-unorderable';
       host.setStored('questionsCache', SESSION_SLUG, concurrent);
       const concurrentUser = host.getStored('userCache', SESSION_SLUG);
-      concurrentUser[RESPONDER_LOWER][NETWORK_ID].data.questionResponses[0].response = 'concurrent-unorderable';
+      cacheFixtureObject(
+        readCacheFixture(concurrentUser, [RESPONDER_LOWER, NETWORK_ID, 'data', 'questionResponses', 0]),
+      )['response'] = 'concurrent-unorderable';
       host.setStored('userCache', SESSION_SLUG, concurrentUser);
       deferred.resolve();
       await hydrationPromise;
 
       expect(
-        host.getStored('questionsCache', SESSION_SLUG)[NETWORK_ID].questionResponses[QUESTION_ID_A][RESPONDER_LOWER],
+        readCacheFixture(host.getStored('questionsCache', SESSION_SLUG), [
+          NETWORK_ID,
+          'questionResponses',
+          QUESTION_ID_A,
+          RESPONDER_LOWER,
+        ]),
       ).toBe('concurrent-unorderable');
       expect(
-        host.getStored('userCache', SESSION_SLUG)[RESPONDER_LOWER][NETWORK_ID].data.questionResponses[0].response,
+        readCacheFixture(host.getStored('userCache', SESSION_SLUG), [
+          RESPONDER_LOWER,
+          NETWORK_ID,
+          'data',
+          'questionResponses',
+          0,
+          'response',
+        ]),
       ).toBe('concurrent-unorderable');
     });
 
@@ -1873,8 +2124,13 @@ describe('createSessionResponseHydrationController', () => {
 
       await controller.fetchQuestionResponsesChunkedForGroup('');
 
-      const storedNet = host.getStored('questionsCache', '')?.[NETWORK_ID];
-      expect(storedNet?.questions?.[QUESTION_ID_A]).toEqual(
+      const storedNet = readCacheFixture(host.getStored('questionsCache', ''), [[NETWORK_ID, true]]);
+      expect(
+        readCacheFixture(storedNet, [
+          ['questions', true],
+          [QUESTION_ID_A, true],
+        ]),
+      ).toEqual(
         expect.objectContaining({
           id: QUESTION_ID_A,
           prompt: responsePayload.prompt,
@@ -1886,7 +2142,12 @@ describe('createSessionResponseHydrationController', () => {
           __ceQuestionMetadataFromResponse: true,
         }),
       );
-      expect(storedNet?.pendingQuestionMetadata?.[QUESTION_ID_A]).toBeUndefined();
+      expect(
+        readCacheFixture(storedNet, [
+          ['pendingQuestionMetadata', true],
+          [QUESTION_ID_A, true],
+        ]),
+      ).toBeUndefined();
     });
 
     it('rejects and keeps responses unready when an atomic questionsCache write returns false', async () => {
@@ -1894,7 +2155,12 @@ describe('createSessionResponseHydrationController', () => {
       let failedQuestionsWrites = 0;
       const host = createMockHost({
         shouldPersistWrite: ({ key, value }) => {
-          const shouldFail = key === 'questionsCache' && value?.[NETWORK_ID]?.questionResponsesLatestBlock === 12;
+          const shouldFail =
+            key === 'questionsCache' &&
+            readCacheFixture(value, [
+              [NETWORK_ID, true],
+              ['questionResponsesLatestBlock', true],
+            ]) === 12;
           if (shouldFail) failedQuestionsWrites += 1;
           return !shouldFail;
         },
@@ -1951,7 +2217,12 @@ describe('createSessionResponseHydrationController', () => {
         questionResponsesNonce: 0,
       });
       expect(resolvePersistedQuestionResponsesWatermark).not.toHaveBeenCalled();
-      expect(host.getStored('questionsCache', SESSION_SLUG)?.[NETWORK_ID]?.questionResponsesLatestBlock).toBe(10);
+      expect(
+        readCacheFixture(host.getStored('questionsCache', SESSION_SLUG), [
+          [NETWORK_ID, true],
+          ['questionResponsesLatestBlock', true],
+        ]),
+      ).toBe(10);
     });
 
     it('marks responses ready when chunk fetching rejects after emitting partial data', async () => {
@@ -1989,11 +2260,19 @@ describe('createSessionResponseHydrationController', () => {
         floorBlock: 9,
         processedToBlock: 12,
       });
-      expect(host.getStored('questionsCache', SESSION_SLUG)?.[NETWORK_ID]?.questionResponsesLatestBlock).toBe(12);
       expect(
-        host.getStored('questionsCache', SESSION_SLUG)?.[NETWORK_ID]?.questionResponses?.[QUESTION_ID_A]?.[
-          RESPONDER_LOWER
-        ],
+        readCacheFixture(host.getStored('questionsCache', SESSION_SLUG), [
+          [NETWORK_ID, true],
+          ['questionResponsesLatestBlock', true],
+        ]),
+      ).toBe(12);
+      expect(
+        readCacheFixture(host.getStored('questionsCache', SESSION_SLUG), [
+          [NETWORK_ID, true],
+          ['questionResponses', true],
+          [QUESTION_ID_A, true],
+          [RESPONDER_LOWER, true],
+        ]),
       ).toBe('partial-before-error');
     });
 
@@ -2033,7 +2312,7 @@ describe('createSessionResponseHydrationController', () => {
     it("a targeted refresh of another session leaves the current load's readiness alone", async () => {
       const host = createMockHost();
       const controller = createSessionResponseHydrationController(host);
-      const pendingWindow = createDeferred();
+      const pendingWindow = createDeferred<BlockWindow>();
       contractScripts.getRelevantBlockWindowForFilter.mockReturnValueOnce(pendingWindow.promise);
       const current = controller.fetchQuestionResponsesChunkedForGroup('current');
       contractScripts.getRelevantBlockWindowForFilter.mockResolvedValue({ fromBlock: 1, toBlock: 12 });
@@ -2086,15 +2365,20 @@ describe('createSessionResponseHydrationController', () => {
         const controller = createSessionResponseHydrationController(host);
         await controller.refreshQuestionResponses(null, { forceFull });
         expect(contractScripts.getQuestionResponsesChunkedWithCallback.mock.calls[0]?.[1]).toBe(1);
-        expect(host.getStored('questionsCache', SESSION_SLUG)[NETWORK_ID].questionResponsesLatestBlock).toBe(6);
+        expect(
+          readCacheFixture(host.getStored('questionsCache', SESSION_SLUG), [
+            NETWORK_ID,
+            'questionResponsesLatestBlock',
+          ]),
+        ).toBe(6);
 
         available = true;
         contractScripts.getQuestionResponsesChunkedWithCallback.mockClear();
         await controller.refreshQuestionResponses();
         expect(contractScripts.getQuestionResponsesChunkedWithCallback.mock.calls[0][1]).toBe(7);
-        const network = host.getStored('questionsCache', SESSION_SLUG)[NETWORK_ID];
-        expect(network.questionResponses[QUESTION_ID_A][RESPONDER_LOWER]).toEqual(payload);
-        expect(network.questionResponsesLatestBlock).toBe(12);
+        const network = readCacheFixture(host.getStored('questionsCache', SESSION_SLUG), [NETWORK_ID]);
+        expect(readCacheFixture(network, ['questionResponses', QUESTION_ID_A, RESPONDER_LOWER])).toEqual(payload);
+        expect(readCacheFixture(network, ['questionResponsesLatestBlock'])).toBe(12);
       },
     );
 
@@ -2227,15 +2511,36 @@ describe('createSessionResponseHydrationController', () => {
 
       const storedQuestionsCache = host.getStored('questionsCache', SESSION_SLUG);
       const storedUserCache = host.getStored('userCache', SESSION_SLUG);
-      const userResponses = storedUserCache?.[RESPONDER_LOWER]?.[NETWORK_ID]?.data?.questionResponses || [];
+      const userResponses =
+        readCacheFixture(storedUserCache, [
+          [RESPONDER_LOWER, true],
+          [NETWORK_ID, true],
+          ['data', true],
+          ['questionResponses', true],
+        ]) || [];
 
-      expect(storedQuestionsCache?.[NETWORK_ID]?.questionResponses?.[QUESTION_ID_A]?.[RESPONDER_LOWER]).toEqual(
-        responseValue,
-      );
-      expect(storedQuestionsCache?.[NETWORK_ID]?.pendingQuestionMetadata?.[QUESTION_ID_A]).toEqual(
-        expect.objectContaining({ state: 'discovered-from-response' }),
-      );
-      expect(storedQuestionsCache?.[NETWORK_ID]?.questions?.[QUESTION_ID_A]).toBeUndefined();
+      expect(
+        readCacheFixture(storedQuestionsCache, [
+          [NETWORK_ID, true],
+          ['questionResponses', true],
+          [QUESTION_ID_A, true],
+          [RESPONDER_LOWER, true],
+        ]),
+      ).toEqual(responseValue);
+      expect(
+        readCacheFixture(storedQuestionsCache, [
+          [NETWORK_ID, true],
+          ['pendingQuestionMetadata', true],
+          [QUESTION_ID_A, true],
+        ]),
+      ).toEqual(expect.objectContaining({ state: 'discovered-from-response' }));
+      expect(
+        readCacheFixture(storedQuestionsCache, [
+          [NETWORK_ID, true],
+          ['questions', true],
+          [QUESTION_ID_A, true],
+        ]),
+      ).toBeUndefined();
       expect(userResponses).toContainEqual({
         questionId: QUESTION_ID_A,
         responder: RESPONDER_LOWER,
@@ -2248,7 +2553,7 @@ describe('createSessionResponseHydrationController', () => {
     });
 
     it('preserves an ordered response written while a targeted RPC read is in flight', async () => {
-      const responseDeferred = createDeferred();
+      const responseDeferred = createDeferred<string>();
       const host = createMockHost();
       const controller = createSessionResponseHydrationController(host);
       contractScripts.getResponse.mockReturnValueOnce(responseDeferred.promise);
@@ -2299,10 +2604,22 @@ describe('createSessionResponseHydrationController', () => {
       await refreshPromise;
 
       expect(
-        host.getStored('questionsCache', SESSION_SLUG)[NETWORK_ID].questionResponses[QUESTION_ID_A][RESPONDER_LOWER],
+        readCacheFixture(host.getStored('questionsCache', SESSION_SLUG), [
+          NETWORK_ID,
+          'questionResponses',
+          QUESTION_ID_A,
+          RESPONDER_LOWER,
+        ]),
       ).toBe('concurrent-newer');
       expect(
-        host.getStored('userCache', SESSION_SLUG)[RESPONDER_LOWER][NETWORK_ID].data.questionResponses[0].response,
+        readCacheFixture(host.getStored('userCache', SESSION_SLUG), [
+          RESPONDER_LOWER,
+          NETWORK_ID,
+          'data',
+          'questionResponses',
+          0,
+          'response',
+        ]),
       ).toBe('concurrent-newer');
     });
 
@@ -2321,8 +2638,13 @@ describe('createSessionResponseHydrationController', () => {
         responder: RESPONDER,
       });
 
-      const storedNet = host.getStored('questionsCache', SESSION_SLUG)?.[NETWORK_ID];
-      expect(storedNet?.questions?.[QUESTION_ID_A]).toEqual(
+      const storedNet = readCacheFixture(host.getStored('questionsCache', SESSION_SLUG), [[NETWORK_ID, true]]);
+      expect(
+        readCacheFixture(storedNet, [
+          ['questions', true],
+          [QUESTION_ID_A, true],
+        ]),
+      ).toEqual(
         expect.objectContaining({
           id: QUESTION_ID_A,
           prompt: responseValue.prompt,
@@ -2334,8 +2656,19 @@ describe('createSessionResponseHydrationController', () => {
           __ceQuestionMetadataFromResponse: true,
         }),
       );
-      expect(storedNet?.pendingQuestionMetadata?.[QUESTION_ID_A]).toBeUndefined();
-      expect(storedNet?.questionResponses?.[QUESTION_ID_A]?.[RESPONDER_LOWER]).toEqual(responseValue);
+      expect(
+        readCacheFixture(storedNet, [
+          ['pendingQuestionMetadata', true],
+          [QUESTION_ID_A, true],
+        ]),
+      ).toBeUndefined();
+      expect(
+        readCacheFixture(storedNet, [
+          ['questionResponses', true],
+          [QUESTION_ID_A, true],
+          [RESPONDER_LOWER, true],
+        ]),
+      ).toEqual(responseValue);
     });
 
     it('clamps legacy synthetic logIndex values', async () => {
@@ -2374,8 +2707,19 @@ describe('createSessionResponseHydrationController', () => {
 
       const storedQuestionsCache = host.getStored('questionsCache', SESSION_SLUG);
       const storedUserCache = host.getStored('userCache', SESSION_SLUG);
-      const storedMeta = storedQuestionsCache?.[NETWORK_ID]?.questionResponsesMeta?.[QUESTION_ID_B]?.[RESPONDER_LOWER];
-      const userEntry = storedUserCache?.[RESPONDER_LOWER]?.[NETWORK_ID]?.data?.questionResponses?.[0];
+      const storedMeta = readCacheFixture(storedQuestionsCache, [
+        [NETWORK_ID, true],
+        ['questionResponsesMeta', true],
+        [QUESTION_ID_B, true],
+        [RESPONDER_LOWER, true],
+      ]);
+      const userEntry = readCacheFixture(storedUserCache, [
+        [RESPONDER_LOWER, true],
+        [NETWORK_ID, true],
+        ['data', true],
+        ['questionResponses', true],
+        [0, true],
+      ]);
 
       expect(storedMeta).toEqual({ bn: 0, txi: 0, li: 0, ts: 0 });
       expect(userEntry).toMatchObject({
