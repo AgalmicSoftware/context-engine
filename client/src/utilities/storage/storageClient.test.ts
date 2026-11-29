@@ -8,17 +8,23 @@ import {
 } from './storageClient.js';
 import { normalizeSessionStorageConfig } from './sessionStorageConfig.js';
 import { buildResponsePayload } from '../../components/SurveyTool/surveyToolResponsePayloadController';
-import { readWorkerCapabilities } from '../worker/workerCapabilities';
+import {
+  readWorkerCapabilities as readWorkerCapabilitiesImpl,
+  type WorkerCapabilities,
+} from '../worker/workerCapabilities';
+import { arweaveClient as arweaveClientImpl } from '../arweave/arweaveClient.js';
+import { getCorsProxyUrlOrThrow as getCorsProxyUrlOrThrowImpl } from '../worker/corsProxy.js';
+import { fetchWorkerWithAuth as fetchWorkerWithAuthImpl } from '../worker/workerAuth.js';
 
 jest.mock('../worker/workerCapabilities', () => ({
-  ...jest.requireActual('../worker/workerCapabilities'),
+  ...jest.requireActual<typeof import('../worker/workerCapabilities')>('../worker/workerCapabilities'),
   readWorkerCapabilities: jest.fn(),
 }));
 
 jest.mock('../arweave/arweaveClient.js', () => ({
   arweaveClient: {
     uploadDataToArweave: jest.fn(),
-    buildArweaveGatewayUrl: jest.fn((id) => `https://arweave.net/${id}`),
+    buildArweaveGatewayUrl: jest.fn((id: unknown) => `https://arweave.net/${id}`),
   },
 }));
 
@@ -30,9 +36,17 @@ jest.mock('../worker/workerAuth.js', () => ({
   fetchWorkerWithAuth: jest.fn(),
 }));
 
-const { arweaveClient } = require('../arweave/arweaveClient.js');
-const { getCorsProxyUrlOrThrow } = require('../worker/corsProxy.js');
-const { fetchWorkerWithAuth } = require('../worker/workerAuth.js');
+type CapabilityFixture = Omit<WorkerCapabilities, 'session'> & {
+  session?: Partial<NonNullable<WorkerCapabilities['session']>>;
+};
+const readWorkerCapabilities =
+  jest.mocked<(...args: Parameters<typeof readWorkerCapabilitiesImpl>) => Promise<CapabilityFixture>>(
+    readWorkerCapabilitiesImpl,
+  );
+const arweaveClient =
+  jest.mocked<Pick<typeof arweaveClientImpl, 'uploadDataToArweave' | 'buildArweaveGatewayUrl'>>(arweaveClientImpl);
+const getCorsProxyUrlOrThrow = jest.mocked(getCorsProxyUrlOrThrowImpl);
+const fetchWorkerWithAuth = jest.mocked(fetchWorkerWithAuthImpl);
 
 const TX_ID = 'abc123abc123abc123abc123abc123abc123abc1230';
 
@@ -69,7 +83,8 @@ describe('Worker capability upload gates', () => {
   });
   test('pressing Submit again recovers immediately after a transient coordinator failure', async () => {
     readWorkerCapabilities.mockImplementation(
-      jest.requireActual('../worker/workerCapabilities').readWorkerCapabilities,
+      jest.requireActual<typeof import('../worker/workerCapabilities')>('../worker/workerCapabilities')
+        .readWorkerCapabilities,
     );
     const capabilities = {
       type: 'ce_worker_capabilities',
@@ -79,7 +94,7 @@ describe('Worker capability upload gates', () => {
       session: { readiness: {}, unavailable: [{ operation: 'submit', reason: 'coordinator_unavailable' }] },
     };
     const fetchImpl = jest
-      .fn()
+      .fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>()
       .mockResolvedValueOnce(new Response(JSON.stringify(capabilities)))
       .mockResolvedValueOnce(
         new Response(JSON.stringify({ ...capabilities, session: { readiness: {}, unavailable: [] } })),
@@ -148,7 +163,20 @@ describe('Worker capability upload gates', () => {
   });
 });
 
-const buildSingleQuestionResponsePayload = ({ answer, additional, questionType, options, voiceCredits }) =>
+type ResponseFixtureInput = {
+  answer?: unknown;
+  additional?: unknown;
+  questionType?: unknown;
+  options?: unknown;
+  voiceCredits?: unknown;
+};
+const buildSingleQuestionResponsePayload = ({
+  answer,
+  additional,
+  questionType,
+  options,
+  voiceCredits,
+}: ResponseFixtureInput) =>
   buildResponsePayload({
     isStandalone: false,
     singleQuestionMode: true,
@@ -171,7 +199,10 @@ const buildSingleQuestionResponsePayload = ({ answer, additional, questionType, 
     resolveSessionContext: () => ({ sessionName: 'matrix-session' }),
     getConvictionFromSlice: () => null,
     getImportanceFromSlice: () => null,
-    sanitizeQuestionPromptForResponsePayload: (question) => question.prompt,
+    sanitizeQuestionPromptForResponsePayload: (question) => {
+      if (typeof question.prompt !== 'string') throw new Error('Expected the fixture question prompt');
+      return question.prompt;
+    },
   });
 
 describe('storageClient', () => {
@@ -256,7 +287,7 @@ describe('storageClient', () => {
     expect(arweaveClient.uploadDataToArweave).not.toHaveBeenCalled();
     expect(fetchWorkerWithAuth).toHaveBeenCalledTimes(1);
     expect(String(fetchWorkerWithAuth.mock.calls[0][0])).toBe('https://worker.example/storage/upload');
-    expect(JSON.parse(fetchWorkerWithAuth.mock.calls[0][1].body)).toEqual(
+    expect(JSON.parse(String(fetchWorkerWithAuth.mock.calls[0][1]?.body))).toEqual(
       expect.objectContaining({
         backend: 'cloudflare',
         resource: 'docsContext',
@@ -264,7 +295,7 @@ describe('storageClient', () => {
       }),
     );
     expect(JSON.stringify(result)).not.toMatch(/account|bucket|token|secret|r2:\/\//i);
-    expect(result.storageRef.backend).toBe('cloudflare');
+    expect(result.storageRef).toHaveProperty('backend', 'cloudflare');
   });
 
   test('routes persisted Worker session-mode profiles through Cloudflare instead of requiring Arweave scope', async () => {
@@ -351,7 +382,7 @@ describe('storageClient', () => {
       resource: 'responses',
     });
 
-    const requestBody = JSON.parse(fetchWorkerWithAuth.mock.calls[0][1].body);
+    const requestBody = JSON.parse(String(fetchWorkerWithAuth.mock.calls[0][1]?.body));
     expect(requestBody).toEqual(
       expect.objectContaining({
         resource: 'responses',
@@ -372,11 +403,11 @@ describe('storageClient', () => {
         answer: [3, -4],
         additional: '',
       });
-      expect(response.answer.value).toEqual([3, -4]);
+      expect(response.answer).toHaveProperty('value', [3, -4]);
       for (const [resource, payload] of [
         ['questions', question],
         ['responses', response],
-      ]) {
+      ] as const) {
         await uploadDataToSessionStorage(payload, 'json', {
           resource,
           sessionSlug: 'matrix-session',
@@ -385,7 +416,7 @@ describe('storageClient', () => {
         if (backend === 'arweave') {
           expect(arweaveClient.uploadDataToArweave).toHaveBeenLastCalledWith(payload, 'json', expect.any(Object));
         } else {
-          const request = JSON.parse(fetchWorkerWithAuth.mock.calls.at(-1)[1].body);
+          const request = JSON.parse(String(fetchWorkerWithAuth.mock.calls.at(-1)?.[1]?.body));
           expect(request.data).toEqual(payload);
           expect(request.resource).toBe(resource);
         }
@@ -394,7 +425,7 @@ describe('storageClient', () => {
   );
 
   test('uses an existing Worker credential for Cloudflare file uploads without triggering another auth flow', async () => {
-    const fetchImpl = jest.fn().mockResolvedValue(
+    const fetchImpl = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>().mockResolvedValue(
       new Response(
         JSON.stringify({
           id: 'cf_01j7safeopaqueid',
@@ -431,11 +462,15 @@ describe('storageClient', () => {
         body: expect.any(FormData),
       }),
     );
-    const requestHeaders = fetchImpl.mock.calls[0][1].headers;
-    expect(fetchImpl.mock.calls[0][1].body.get('requestId')).toBe('answer:v1:form');
+    const request = fetchImpl.mock.calls[0][1];
+    if (!request || !(request.headers instanceof Headers) || !(request.body instanceof FormData)) {
+      throw new Error('Expected multipart upload headers and body');
+    }
+    const requestHeaders = request.headers;
+    expect(request.body.get('requestId')).toBe('answer:v1:form');
     expect(requestHeaders.get('Authorization')).toBe('Bearer existing-worker-token');
     expect(requestHeaders.get('X-Group-Slug')).toBe('alpha');
-    expect(result.storageRef.resource).toBe('images');
+    expect(result.storageRef).toHaveProperty('resource', 'images');
   });
 
   test('keeps the Worker status and reason on a rejected upload', async () => {
@@ -543,7 +578,7 @@ describe('storageClient', () => {
 
   test('keeps a list or a read signed out when asked to, so a refusal stays a refusal', async () => {
     const config = { storageProfile: { backend: 'cloudflare' } };
-    const reply = (body) =>
+    const reply = (body: unknown) =>
       new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
     fetchWorkerWithAuth.mockResolvedValueOnce(reply({ items: [], cursor: null, listComplete: true }));
     await listSessionStorageRefsPage({ sessionSlug: 'alpha', sessionConfig: config, anonymousOnly: true });
@@ -557,7 +592,7 @@ describe('storageClient', () => {
       anonymousOnly: true,
     });
     expect(
-      fetchWorkerWithAuth.mock.calls.map(([url, , options]) => [new URL(url).pathname, options.anonymousOnly]),
+      fetchWorkerWithAuth.mock.calls.map(([url, , options]) => [new URL(String(url)).pathname, options?.anonymousOnly]),
     ).toEqual([
       ['/storage/list', true],
       ['/storage/read-batch', true],
@@ -567,7 +602,9 @@ describe('storageClient', () => {
     fetchWorkerWithAuth.mockClear();
     fetchWorkerWithAuth.mockResolvedValueOnce(reply({ items: [], cursor: null, listComplete: true }));
     await listSessionStorageRefsPage({ sessionSlug: 'alpha', sessionConfig: config });
-    expect('anonymousOnly' in fetchWorkerWithAuth.mock.calls[0][2]).toBe(false);
+    const requestContext = fetchWorkerWithAuth.mock.calls[0][2];
+    if (!requestContext) throw new Error('Expected a Worker request context');
+    expect('anonymousOnly' in requestContext).toBe(false);
   });
 
   test('lets a list the page loads by itself refuse to ask for a sign-in', async () => {
