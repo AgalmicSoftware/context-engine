@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react';
 import SBTPage from './SBTPage';
 import contractScripts from '../../utilities/web3/chainGateway.js';
 import * as sbtEncryptedRecoveryUi from './SbtEncryptedRecoveryControl';
@@ -7,14 +8,17 @@ import {
   upsertSbtPasswordRecoveryCodes,
 } from '../../utilities/sbt/sbtPasswordRecoveryStore.js';
 
-const mockIsCryptoMode = jest.fn(() => true);
+const mockIsCryptoMode: jest.MockedFunction<(typeof import('../../utilities/ui/terminology'))['isCryptoMode']> =
+  jest.fn(() => true);
 
 jest.mock('../../utilities/ui/terminology.js', () => {
-  const actual = jest.requireActual('../../utilities/ui/terminology.js');
+  const actual = jest.requireActual<typeof import('../../utilities/ui/terminology.js')>(
+    '../../utilities/ui/terminology.js',
+  );
   return {
     __esModule: true,
     ...actual,
-    isCryptoMode: (...args) => mockIsCryptoMode(...args),
+    isCryptoMode: (...args: Parameters<typeof mockIsCryptoMode>) => mockIsCryptoMode(...args),
   };
 });
 
@@ -22,7 +26,7 @@ jest.mock('utilities/ui/blockieAvatars.js', () => ({
   generateBlockieDataUrl: jest.fn(() => ''),
 }));
 
-const createSubject = (props = {}) => {
+const createSubject = (props: Partial<ComponentProps<typeof SBTPage>> = {}) => {
   const subject = new SBTPage({
     network: { id: 84532, name: 'Base Sepolia' },
     provider: 'mock',

@@ -1,14 +1,19 @@
+import type { SbtTestElement, SbtTestTree } from './sbtFixtures.testUtils';
+import type { ComponentProps } from 'react';
 import SBTPage from './SBTPage';
 import styles from './SBTPage.module.scss';
 
-const mockIsCryptoMode = jest.fn(() => true);
+const mockIsCryptoMode: jest.MockedFunction<(typeof import('../../utilities/ui/terminology'))['isCryptoMode']> =
+  jest.fn(() => true);
 
 jest.mock('../../utilities/ui/terminology.js', () => {
-  const actual = jest.requireActual('../../utilities/ui/terminology.js');
+  const actual = jest.requireActual<typeof import('../../utilities/ui/terminology.js')>(
+    '../../utilities/ui/terminology.js',
+  );
   return {
     __esModule: true,
     ...actual,
-    isCryptoMode: (...args) => mockIsCryptoMode(...args),
+    isCryptoMode: (...args: Parameters<typeof mockIsCryptoMode>) => mockIsCryptoMode(...args),
   };
 });
 
@@ -16,7 +21,7 @@ jest.mock('utilities/ui/blockieAvatars.js', () => ({
   generateBlockieDataUrl: jest.fn(() => ''),
 }));
 
-const createSubject = (props = {}) => {
+const createSubject = (props: Partial<ComponentProps<typeof SBTPage>> = {}) => {
   const subject = new SBTPage({
     network: { id: 84532, name: 'Base Sepolia' },
     provider: 'mock',
@@ -32,10 +37,11 @@ const createSubject = (props = {}) => {
   return subject;
 };
 
-const findElementInTree = (node, predicate) => {
+const findElementInTree = (node: SbtTestTree, predicate: (node: SbtTestElement) => boolean): SbtTestElement | null => {
   if (!node || typeof node !== 'object') return null;
-  if (predicate(node)) return node;
-  const children = node?.props?.children;
+  const element = node as SbtTestElement;
+  if (predicate(element)) return element;
+  const children = element?.props?.children;
   if (Array.isArray(children)) {
     for (const child of children) {
       const found = findElementInTree(child, predicate);
@@ -47,7 +53,7 @@ const findElementInTree = (node, predicate) => {
   return null;
 };
 
-const treeIncludesText = (node, text) => {
+const treeIncludesText = (node: SbtTestTree, text: string): boolean => {
   if (node == null) return false;
   if (typeof node === 'string' || typeof node === 'number') {
     return String(node).includes(text);
@@ -56,20 +62,20 @@ const treeIncludesText = (node, text) => {
     return node.some((entry) => treeIncludesText(entry, text));
   }
   if (typeof node === 'object') {
-    return treeIncludesText(node?.props?.children, text);
+    return treeIncludesText((node as SbtTestElement)?.props?.children, text);
   }
   return false;
 };
 
-const flattenText = (node) => {
+const flattenText = (node: SbtTestTree): string => {
   if (node == null) return '';
   if (typeof node === 'string' || typeof node === 'number') return String(node);
   if (Array.isArray(node)) return node.map((entry) => flattenText(entry)).join('');
-  if (typeof node === 'object') return flattenText(node?.props?.children);
+  if (typeof node === 'object') return flattenText((node as SbtTestElement)?.props?.children);
   return '';
 };
 
-const setRenderableSbtState = (subject, overrides = {}) => {
+const setRenderableSbtState = (subject: SBTPage, overrides: Partial<SBTPage['state']> = {}) => {
   subject.state = {
     ...subject.state,
     sbtInfo: {

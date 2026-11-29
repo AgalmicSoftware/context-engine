@@ -1,9 +1,10 @@
+import type { ComponentProps } from 'react';
 import fs from 'fs';
 import path from 'path';
 
 import CreateSBTGroup from './CreateSBTGroup';
 
-const makeInstance = (props = {}) => {
+const makeInstance = (props: Partial<ComponentProps<typeof CreateSBTGroup>> = {}) => {
   const instance = new CreateSBTGroup(props);
   instance.setState = (update, cb) => {
     const next = typeof update === 'function' ? update(instance.state) : update;

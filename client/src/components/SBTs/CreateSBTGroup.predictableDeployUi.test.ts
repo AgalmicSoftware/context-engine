@@ -1,9 +1,10 @@
+import type { ComponentProps } from 'react';
 import { render, screen } from '@testing-library/react';
 
 import CreateSBTGroup from './CreateSBTGroup';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 
-const makeInstance = (props = {}) => {
+const makeInstance = (props: Partial<ComponentProps<typeof CreateSBTGroup>> = {}) => {
   const instance = new CreateSBTGroup(props);
   instance.setState = (update, cb) => {
     const next = typeof update === 'function' ? update(instance.state) : update;

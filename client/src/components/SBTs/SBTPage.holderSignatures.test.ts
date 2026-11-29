@@ -1,6 +1,7 @@
+import type { ComponentProps } from 'react';
 import SBTPage from './SBTPage';
 
-const createSubject = (props = {}) => {
+const createSubject = (props: Partial<ComponentProps<typeof SBTPage>> = {}) => {
   const subject = new SBTPage({
     network: { id: 84532, name: 'Base Sepolia' },
     provider: 'mock',

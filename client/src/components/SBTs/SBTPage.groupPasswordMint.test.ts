@@ -1,3 +1,5 @@
+import { presentFixture, notificationFixture } from './sbtFixtures.testUtils';
+import type { ComponentProps } from 'react';
 import { ethers } from 'ethers';
 import SBTPage from './SBTPage';
 import * as sessionConfig from '../../domains/sessions/sessionConfig';
@@ -16,7 +18,7 @@ import { SBT_GROUP_PASSWORD_MISMATCH_MESSAGE } from './sbtClaimUrlSafety';
 const SBT_ADDRESS = '0x0000000000000000000000000000000000000114';
 const ACCOUNT = '0x0000000000000000000000000000000000000abc';
 
-const createSubject = (props = {}) => {
+const createSubject = (props: Partial<ComponentProps<typeof SBTPage>> = {}) => {
   const subject = new SBTPage({
     network: { id: 84532, name: 'Base Sepolia' },
     provider: 'mock',
@@ -50,7 +52,7 @@ describe('SBTPage group-password mint', () => {
     const subject = createSubject();
     const onchainHash = `0x${'22'.repeat(32)}`;
     jest.spyOn(contractScripts, 'getGroupPasswordHash').mockResolvedValue(onchainHash);
-    const checkingDuringSign = [];
+    const checkingDuringSign: SBTPage['state']['groupPasswordChecking'][] = [];
     const sign = jest.spyOn(contractScripts, 'signGroupMintAuthorization').mockImplementation(async () => {
       checkingDuringSign.push(subject.state.groupPasswordChecking);
       return '0xsig';
@@ -101,7 +103,7 @@ describe('SBTPage group-password mint', () => {
     useFastGroupPasswordKdf();
     const subject = createSubject({ miniaturized: true });
     jest.spyOn(contractScripts, 'getGroupPasswordHash').mockResolvedValue(`0x${'33'.repeat(32)}`);
-    const toast = jest.spyOn(notify, 'error').mockImplementation(() => undefined);
+    const toast = jest.spyOn(notificationFixture(notify), 'error').mockImplementation(() => undefined);
 
     await expect(subject.mintUnlimitedWithGroupPassword({ passwordOverride: 'wrong-password' })).resolves.toBe(false);
 
@@ -117,7 +119,7 @@ describe('SBTPage group-password mint', () => {
     try {
       await expect(subject.mintUnlimitedWithGroupPassword({ passwordOverride: 'any-password' })).resolves.toBe(false);
     } finally {
-      Object.defineProperty(globalThis.crypto, 'subtle', original);
+      Object.defineProperty(globalThis.crypto, 'subtle', presentFixture(original));
     }
 
     expect(mint).not.toHaveBeenCalled();

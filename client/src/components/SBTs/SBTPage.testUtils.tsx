@@ -148,7 +148,8 @@ export const createReadCachePayload = ({
   blockNumber?: number;
   netId?: string;
   lastBlock?: number;
-  sbtInfoOverrides?: Partial<ReturnType<typeof createCachedSbtInfo>>;
+  sbtInfoOverrides?: Partial<ReturnType<typeof createCachedSbtInfo>> &
+    Partial<NonNullable<SBTPage['state']['sbtInfo']>>;
 }) => {
   const sbtLower = sbtAddress.toLowerCase();
   return {

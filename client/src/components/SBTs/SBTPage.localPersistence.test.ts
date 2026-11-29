@@ -1,7 +1,9 @@
+import { presentFixture, readCacheFixture } from './sbtFixtures.testUtils';
+import type { ComponentProps } from 'react';
 import SBTPage from './SBTPage';
 import * as cacheScripts from '../../utilities/cache/cacheScripts.js';
 
-const createSubject = (props = {}) => {
+const createSubject = (props: Partial<ComponentProps<typeof SBTPage>> = {}) => {
   const subject = new SBTPage({
     network: { id: 84532, name: 'Base Sepolia' },
     provider: 'mock',
@@ -30,11 +32,11 @@ describe('SBTPage local persistence', () => {
     jest.useFakeTimers();
     jest.spyOn(cacheScripts, 'peekCacheSync').mockReturnValue({ sbts: [] });
     const saved = Object.freeze({ sbts: Object.freeze(['0xother']), questions: Object.freeze(['q-other-tab']) });
-    let persisted;
+    let persisted: unknown;
     const updateSpy = jest
       .spyOn(cacheScripts, 'updateCacheAtomic')
       .mockImplementation(async (_namespace, _slug, update) => {
-        persisted = update(saved);
+        persisted = presentFixture(update)(saved);
         return persisted;
       });
     const subject = createSubject({
@@ -51,7 +53,7 @@ describe('SBTPage local persistence', () => {
       questions: ['q-other-tab'],
     });
     expect(saved.sbts).toEqual(['0xother']);
-    expect(JSON.parse(localStorage.getItem('bookmarks'))?.sbts || []).toContain(
+    expect(JSON.parse(presentFixture(localStorage.getItem('bookmarks')))?.sbts || []).toContain(
       '0xAbC0000000000000000000000000000000000000',
     );
   });
@@ -69,7 +71,7 @@ describe('SBTPage local persistence', () => {
     jest.runOnlyPendingTimers();
 
     expect(updateSpy).toHaveBeenCalledWith('bookmarksCache', 'route-slug', expect.any(Function));
-    expect(updateSpy.mock.calls[0][2]({})).toEqual(
+    expect(presentFixture(updateSpy.mock.calls[0][2])({})).toEqual(
       expect.objectContaining({
         sbts: expect.arrayContaining(['0xabd0000000000000000000000000000000000000']),
       }),
@@ -81,9 +83,9 @@ describe('SBTPage local persistence', () => {
     jest.spyOn(cacheScripts, 'peekCacheSync').mockReturnValue({ sbts: [] });
     const address = '0xAbD0000000000000000000000000000000000000';
     const saved = Object.freeze({ sbts: Object.freeze([address]), surveys: Object.freeze(['s-other-tab']) });
-    let persisted;
+    let persisted: unknown;
     jest.spyOn(cacheScripts, 'updateCacheAtomic').mockImplementation(async (_namespace, _slug, update) => {
-      persisted = update(saved);
+      persisted = presentFixture(update)(saved);
       return persisted;
     });
 
@@ -91,7 +93,7 @@ describe('SBTPage local persistence', () => {
     jest.runOnlyPendingTimers();
 
     expect(persisted).toEqual(saved);
-    expect(persisted.sbts).not.toBe(saved.sbts);
+    expect(readCacheFixture(persisted, ['sbts'])).not.toBe(saved.sbts);
   });
 
   it('coalesces repeated sbtDetails writes when payload is unchanged', () => {

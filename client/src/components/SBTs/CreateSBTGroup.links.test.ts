@@ -1,10 +1,11 @@
+import type { ComponentProps } from 'react';
 import { render, screen } from '@testing-library/react';
 
 import CreateSBTGroup from './CreateSBTGroup';
 import { buildSbtDetailPath } from '../../utilities/sbt/sbtDetailPath.js';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 
-const makeInstance = (props = {}) => {
+const makeInstance = (props: Partial<ComponentProps<typeof CreateSBTGroup>> = {}) => {
   const instance = new CreateSBTGroup(props);
   instance.setState = (update, cb) => {
     const next = typeof update === 'function' ? update(instance.state) : update;
@@ -114,7 +115,7 @@ describe('CreateSBTGroup success links', () => {
 
   it('canonicalizes reserved session aliases when building limited invite links', async () => {
     const sbtAddress = '0x00000000000000000000000000000000000000b1';
-    const buildInviteInstance = (sessionSlug) => {
+    const buildInviteInstance = (sessionSlug: string) => {
       const instance = makeInstance({ sessionSlug });
       instance.state = {
         ...instance.state,
