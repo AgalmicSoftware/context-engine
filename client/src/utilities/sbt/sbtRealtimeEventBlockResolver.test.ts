@@ -1,8 +1,13 @@
-const { resolveSbtRealtimeEventBlockNumber } = require('./sbtRealtimeEventBlockResolver.js');
+export {};
+const {
+  resolveSbtRealtimeEventBlockNumber,
+}: typeof import('./sbtRealtimeEventBlockResolver.js') = require('./sbtRealtimeEventBlockResolver.js');
 
-const createDeps = (overrides = {}) => ({
-  getReadProviderForSession: jest.fn(() => null),
-  getRelevantBlockWindowForFilter: jest.fn(async () => ({ fromBlock: 10, toBlock: 42 })),
+const createDeps = (
+  overrides: Partial<Omit<NonNullable<Parameters<typeof resolveSbtRealtimeEventBlockNumber>[0]>, 'log'>> = {},
+) => ({
+  getReadProviderForSession: jest.fn((_slug: unknown) => null),
+  getRelevantBlockWindowForFilter: jest.fn(async (_slug: unknown) => ({ fromBlock: 10, toBlock: 42 })),
   log: {
     error: jest.fn(),
     warn: jest.fn(),
@@ -28,7 +33,7 @@ describe('resolveSbtRealtimeEventBlockNumber', () => {
 
   it('resolves the block from a transaction receipt when a read provider is available', async () => {
     const readProvider = {
-      getTransactionReceipt: jest.fn(async () => ({ blockNumber: 30 })),
+      getTransactionReceipt: jest.fn(async (_hash: unknown) => ({ blockNumber: 30 })),
     };
     const deps = createDeps({
       getReadProviderForSession: jest.fn(() => readProvider),
@@ -49,7 +54,7 @@ describe('resolveSbtRealtimeEventBlockNumber', () => {
   it('falls back to the current block window when receipt lookup fails', async () => {
     const error = new Error('receipt failed');
     const readProvider = {
-      getTransactionReceipt: jest.fn(async () => {
+      getTransactionReceipt: jest.fn(async (_hash: unknown) => {
         throw error;
       }),
     };

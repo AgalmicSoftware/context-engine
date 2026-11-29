@@ -1,3 +1,8 @@
+import type { SessionSbtCacheHost } from './sessionSbtCacheControllerHostTypes';
+import { readFixturePath, cacheRecord, fixtureRecord, fixtureArray } from './sbt.testUtils';
+import type { HostOverrides, SbtState, ProgressArgs } from './sbt.testUtils';
+import { sbtRuntime } from './sbt.testUtils';
+export {};
 jest.mock('utilities/logging', () => ({
   __esModule: true,
   createLogger: () => ({
@@ -40,7 +45,7 @@ jest.mock('../web3/chainGateway.js', () => {
 
 jest.mock('../session/sessionNaming.js', () => ({
   __esModule: true,
-  normalizeSessionSlug: jest.fn((s) => String(s || '')),
+  normalizeSessionSlug: jest.fn((s: unknown) => String(s || '')),
 }));
 
 jest.mock('../session/mainSiteUtils', () => ({
@@ -70,22 +75,41 @@ jest.mock('../session/mainSiteProgressHelpers', () => ({
   shouldCommitThrottledProgress: jest.fn(() => true),
 }));
 
-const { createSessionSbtCacheController } = require('./sessionSbtCacheController.js');
-const contractScriptsModule = require('../web3/chainGateway.js');
-const contractScripts = contractScriptsModule.default;
-const { normalizeSessionSlug } = require('../session/sessionNaming.js');
 const {
-  emitMainSiteSbtDebug,
-  hasCoreSbtMetadata,
-  isForcedSbtSelectorDebugEnabled,
-} = require('../session/mainSiteUtils');
-const { mergeSbtLiveProgressEntry, shouldCommitThrottledProgress } = require('../session/mainSiteProgressHelpers');
+  createSessionSbtCacheController,
+}: typeof import('./sessionSbtCacheController.js') = require('./sessionSbtCacheController.js');
+const contractScriptsModule: typeof import('../web3/chainGateway.js') = require('../web3/chainGateway.js');
+const contractScripts = jest.mocked(contractScriptsModule.default);
+const {
+  normalizeSessionSlug: normalizeSessionSlugImpl,
+}: typeof import('../session/sessionNaming.js') = require('../session/sessionNaming.js');
+const normalizeSessionSlug = jest.mocked(normalizeSessionSlugImpl);
+const {
+  emitMainSiteSbtDebug: emitMainSiteSbtDebugImpl,
+  hasCoreSbtMetadata: hasCoreSbtMetadataImpl,
+  isForcedSbtSelectorDebugEnabled: isForcedSbtSelectorDebugEnabledImpl,
+}: typeof import('../session/mainSiteUtils') = require('../session/mainSiteUtils');
+const isForcedSbtSelectorDebugEnabled = jest.mocked(isForcedSbtSelectorDebugEnabledImpl);
+const hasCoreSbtMetadata = jest.mocked(hasCoreSbtMetadataImpl);
+const emitMainSiteSbtDebug = jest.mocked(emitMainSiteSbtDebugImpl);
+const {
+  mergeSbtLiveProgressEntry: mergeSbtLiveProgressEntryImpl,
+  shouldCommitThrottledProgress: shouldCommitThrottledProgressImpl,
+}: typeof import('../session/mainSiteProgressHelpers') = require('../session/mainSiteProgressHelpers');
+const shouldCommitThrottledProgress = jest.mocked(shouldCommitThrottledProgressImpl);
+const mergeSbtLiveProgressEntry = jest.mocked(mergeSbtLiveProgressEntryImpl);
 
-const { buildSbtActivityCacheEntry, applySbtActivityCacheEntryUpdate } = require('./sbtActivityCacheEntry.js');
+const {
+  buildSbtActivityCacheEntry,
+  applySbtActivityCacheEntryUpdate,
+  hydrateSbtActivityCacheEntry,
+}: typeof import('./sbtActivityCacheEntry.js') = require('./sbtActivityCacheEntry.js');
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 
-const createCompleteSbtMetadata = (overrides = {}) => ({
+const createCompleteSbtMetadata = (
+  overrides: Record<string, unknown> = {},
+): NonNullable<import('./sbtActivityCacheEntry').SbtActivityCacheEntry['sbtInfo']> => ({
   name: 'Mock SBT',
   tokenURI: 'ar://mock-sbt',
   tokenUri: 'ar://mock-sbt',
@@ -97,11 +121,12 @@ const createCompleteSbtMetadata = (overrides = {}) => ({
   ...overrides,
 });
 
-const hasMockCoreSbtMetadata = jest.requireActual('../session/mainSiteUtils').hasCoreSbtMetadata;
+const hasMockCoreSbtMetadata =
+  jest.requireActual<typeof import('../session/mainSiteUtils')>('../session/mainSiteUtils').hasCoreSbtMetadata;
 
-const deepClone = (value) => (value == null ? value : JSON.parse(JSON.stringify(value)));
+const deepClone = <T>(value: T): T => (value == null ? value : JSON.parse(JSON.stringify(value)));
 
-const buildSbtLiveProgressEntryForTests = (input = {}) => {
+const buildSbtLiveProgressEntryForTests = (input: ProgressArgs = {}) => {
   const { prevEntry = null, nextPatch = null, nowMs = Date.now() } = input && typeof input === 'object' ? input : {};
   const prev = prevEntry && typeof prevEntry === 'object' ? prevEntry : {};
   const patch = nextPatch && typeof nextPatch === 'object' ? nextPatch : {};
@@ -125,17 +150,21 @@ const buildSbtLiveProgressEntryForTests = (input = {}) => {
   };
 };
 
-const createDeferred = () => {
-  let resolve;
-  let reject;
-  const promise = new Promise((res, rej) => {
+const createDeferred = <T = unknown>() => {
+  let resolve: (value: T | PromiseLike<T>) => void = () => {
+    throw new Error('Deferred not initialized');
+  };
+  let reject: (reason?: unknown) => void = () => {
+    throw new Error('Deferred not initialized');
+  };
+  const promise = new Promise<T>((res, rej) => {
     resolve = res;
     reject = rej;
   });
   return { promise, resolve, reject };
 };
 
-const waitForMockCall = async (mockFn, attempts = 40) => {
+const waitForMockCall = async (mockFn: { mock: { calls: readonly (readonly unknown[])[] } }, attempts = 40) => {
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     if (mockFn.mock.calls.length > 0) return;
     await new Promise((resolve) => setTimeout(resolve, 10));
@@ -143,22 +172,24 @@ const waitForMockCall = async (mockFn, attempts = 40) => {
   throw new Error('Expected mocked boundary to be called.');
 };
 
-const createMockHost = (overrides = {}) => {
+const createMockHost = (overrides: HostOverrides = {}) => {
   const { initialState, initialStorage, activeSlug, chainId, sessionScanScope, currentPath, account, ...rest } =
     overrides;
 
-  let state = {
+  let state: SbtState = {
     isSBTCacheReady: false,
     sbtCacheRevision: 0,
     sbtScanProgressBySlug: {},
     sbtRealtimeCoverageBySlug: {},
     ...(deepClone(initialState) || {}),
   };
-  const storage = deepClone(initialStorage || {});
+  const fixtureStorage = deepClone(initialStorage || {});
+  const storage: Record<string, Record<string, unknown>> = fixtureStorage;
   // The fixture shorthand describes covered counts in the current cache shape.
-  for (const cache of Object.values(storage.sbtCache || {})) {
+  for (const cache of Object.values(fixtureStorage.sbtCache || {})) {
     for (const bucket of Object.values(cache)) {
-      for (const [address, entry] of Object.entries(bucket.sbtList || {})) {
+      if (!bucket.sbtList) continue;
+      for (const [address, entry] of Object.entries(bucket.sbtList)) {
         if (entry.schemaVersion) continue;
         bucket.sbtList[address] = {
           ...buildSbtActivityCacheEntry({ sbtAddress: address }),
@@ -173,7 +204,7 @@ const createMockHost = (overrides = {}) => {
       }
     }
   }
-  const applyStatePatch = (patch) => {
+  const applyStatePatch = (patch: unknown) => {
     if (!patch || typeof patch !== 'object') return;
     state = {
       ...state,
@@ -182,58 +213,68 @@ const createMockHost = (overrides = {}) => {
   };
 
   return {
-    setState: jest.fn((updater, cb) => {
+    setState: jest.fn((updater: Parameters<NonNullable<SessionSbtCacheHost['setState']>>[0], cb?: () => void) => {
       const patch = typeof updater === 'function' ? updater(state) : updater;
       applyStatePatch(patch);
       if (typeof cb === 'function') cb();
     }),
-    dgRead: jest.fn((key, slug) => {
+    dgRead: jest.fn((...args: unknown[]) => {
+      const [key, slug] = args;
+      if (typeof key !== 'string' || typeof slug !== 'string') throw new Error('Expected cache keys');
       const bucket = storage[key];
       if (!bucket || !Object.prototype.hasOwnProperty.call(bucket, slug)) {
         return null;
       }
       return deepClone(bucket[slug]);
     }),
-    dgWrite: jest.fn((key, slug, value) => {
+    dgWrite: jest.fn((...args: unknown[]) => {
+      const [key, slug, value] = args;
+      if (typeof key !== 'string' || typeof slug !== 'string') throw new Error('Expected cache keys');
       if (!storage[key]) storage[key] = {};
       storage[key][slug] = deepClone(value);
       return true;
     }),
-    updateSbtCacheAtomic: jest.fn(async (slug, updater) => {
-      const current = storage.sbtCache?.[slug] ?? null;
-      const next = await updater(deepClone(current));
-      if (!storage.sbtCache) storage.sbtCache = {};
-      storage.sbtCache[slug] = deepClone(next);
-      return deepClone(next);
-    }),
-    updateUserCacheAtomic: jest.fn(async (slug, updater) => {
-      const current = storage.userCache?.[slug] ?? null;
-      const next = await updater(deepClone(current));
-      if (!storage.userCache) storage.userCache = {};
-      storage.userCache[slug] = deepClone(next);
-      return deepClone(next);
-    }),
+    updateSbtCacheAtomic: jest.fn(
+      async (slug: string, updater: Parameters<SessionSbtCacheHost['updateSbtCacheAtomic']>[1]) => {
+        const current = storage.sbtCache?.[slug] ?? null;
+        const next = await updater(cacheRecord(deepClone(current)));
+        if (!storage.sbtCache) storage.sbtCache = {};
+        storage.sbtCache[slug] = deepClone(next);
+        return deepClone(next);
+      },
+    ),
+    updateUserCacheAtomic: jest.fn(
+      async (slug: string, updater: Parameters<SessionSbtCacheHost['updateUserCacheAtomic']>[1]) => {
+        const current = storage.userCache?.[slug] ?? null;
+        const next = await updater(cacheRecord(deepClone(current)));
+        if (!storage.userCache) storage.userCache = {};
+        storage.userCache[slug] = deepClone(next);
+        return deepClone(next);
+      },
+    ),
     getActiveSessionSlug: jest.fn(() => activeSlug || 'alpha'),
-    getSessionCfg: jest.fn((slug) => {
+    getSessionCfg: jest.fn((slug: string) => {
       if (slug === 'general') {
         return { featured_SBTs_LIST: [] };
       }
       return { ignored_SBTs_LIST: [], featured_SBTs_LIST: [] };
     }),
-    getSessionChainId: jest.fn(() =>
+    getSessionChainId: jest.fn((_slug?: string) =>
       Object.prototype.hasOwnProperty.call(overrides, 'chainId') ? chainId : '11155420',
     ),
-    getSessionScanScope: jest.fn(() => sessionScanScope || 'session'),
-    getSessionScanScopeContext: jest.fn((scope) => ({
+    getSessionScanScope: jest.fn((_scope?: unknown) => sessionScanScope || 'session'),
+    getSessionScanScopeContext: jest.fn((scope: unknown) => ({
       scope: String(scope || ''),
       list: [activeSlug || 'alpha'],
       activeSlug: activeSlug || 'alpha',
       activeSlugFromRoute: true,
     })),
-    getAccount: jest.fn(() => (Object.prototype.hasOwnProperty.call(overrides, 'account') ? account : '0xUser')),
+    getAccount: jest.fn((_slug?: string) =>
+      Object.prototype.hasOwnProperty.call(overrides, 'account') ? account : '0xUser',
+    ),
     getCurrentPath: jest.fn(() => currentPath || '/session/alpha'),
     getEffectiveRoutePath: jest.fn((pathIn = '') => pathIn),
-    getScopeFilteredSlugs: jest.fn((slugs = []) => slugs),
+    getScopeFilteredSlugs: jest.fn((slugs: string[] = []) => slugs),
     getScopedSessionSlugs: jest.fn(() => [activeSlug || 'alpha']),
     shouldSkipSessionScanForSlug: jest.fn(() => false),
     scanScopeNoop: jest.fn(() => false),
@@ -242,7 +283,7 @@ const createMockHost = (overrides = {}) => {
     isSbtHistoryScanEnabled: jest.fn(() => true),
     shouldAutoRunFullSbtScan: jest.fn(() => true),
     checkAllCachesReady: jest.fn(),
-    setReadinessStateIfChanged: jest.fn((patch, cb) => {
+    setReadinessStateIfChanged: jest.fn((patch: unknown, cb?: () => void) => {
       applyStatePatch(patch);
       if (typeof cb === 'function') cb();
       return true;
@@ -252,7 +293,7 @@ const createMockHost = (overrides = {}) => {
     readFlag: jest.fn(() => false),
     writeFlag: jest.fn(),
     refreshEncryptedQuestionPayloadsForGroup: jest.fn(() => Promise.resolve()),
-    runWithGeneralSessionBackfill: jest.fn(({ runPrimary, slugIn }) =>
+    runWithGeneralSessionBackfill: jest.fn(({ runPrimary, slugIn }: Record<string, unknown>) =>
       Promise.resolve(
         typeof runPrimary === 'function'
           ? runPrimary(normalizeSessionSlug(slugIn || activeSlug || 'alpha'))
@@ -260,7 +301,7 @@ const createMockHost = (overrides = {}) => {
       ),
     ),
     getStateSnapshot: () => deepClone(state),
-    getStored: (key, slug) => {
+    getStored: (key: string, slug: string) => {
       const bucket = storage[key];
       if (!bucket || !Object.prototype.hasOwnProperty.call(bucket, slug)) {
         return null;
@@ -298,16 +339,16 @@ describe('createSessionSbtCacheController', () => {
     mergeSbtLiveProgressEntry.mockImplementation(buildSbtLiveProgressEntryForTests);
     shouldCommitThrottledProgress.mockReturnValue(true);
     if (typeof window !== 'undefined') {
-      window.ENABLE_RPC_DEBUG_LOGGING = false;
-      delete window.MAX_SBT_INSTANCE_LISTENERS;
+      sbtRuntime.ENABLE_RPC_DEBUG_LOGGING = false;
+      delete sbtRuntime.MAX_SBT_INSTANCE_LISTENERS;
     }
   });
 
   afterEach(() => {
     jest.useRealTimers();
     if (typeof window !== 'undefined') {
-      window.ENABLE_RPC_DEBUG_LOGGING = false;
-      delete window.MAX_SBT_INSTANCE_LISTENERS;
+      sbtRuntime.ENABLE_RPC_DEBUG_LOGGING = false;
+      delete sbtRuntime.MAX_SBT_INSTANCE_LISTENERS;
     }
   });
 
@@ -782,7 +823,7 @@ describe('createSessionSbtCacheController', () => {
       const host = createMockHost({
         activeSlug: 'demo-1',
         currentPath: '/session/demo-1',
-        getSessionCfg: jest.fn((slug) => (slug === 'demo-1' ? demoCfg : null)),
+        getSessionCfg: jest.fn((slug: string) => (slug === 'demo-1' ? demoCfg : null)),
       });
       const controller = createSessionSbtCacheController(host);
 
@@ -822,7 +863,7 @@ describe('createSessionSbtCacheController', () => {
         activeSlug: 'demo',
         currentPath: '/session/demo',
         getSessionChainId: jest.fn((slug) => (slug === 'demo' ? '11155420' : '')),
-        getSessionCfg: jest.fn((slug) => (slug === 'demo' ? displayCfg : null)),
+        getSessionCfg: jest.fn((slug: string) => (slug === 'demo' ? displayCfg : null)),
       });
       const controller = createSessionSbtCacheController(host);
 
@@ -1069,7 +1110,7 @@ describe('createSessionSbtCacheController', () => {
         }),
       );
       await controller.ensureLightSbtDiscovery('alpha');
-      expect(host.getStored('sbtCache', 'alpha')[11155420].lastBlock).toBe(12);
+      expect(readFixturePath(host.getStored('sbtCache', 'alpha'), [11155420, 'lastBlock'])).toBe(12);
       await controller.ensureLightSbtDiscovery('alpha');
       expect(contractScripts.getSbtMetadata).toHaveBeenCalledTimes(1);
     });
@@ -1094,8 +1135,8 @@ describe('createSessionSbtCacheController', () => {
       await controller.ensureLightSbtDiscovery('alpha');
 
       const afterFailure = host.getStored('sbtCache', 'alpha');
-      expect(afterFailure[11155420].lastBlock).toBe(9);
-      expect(afterFailure[11155420].sbtList[sbtAddress.toLowerCase()]).toEqual(
+      expect(readFixturePath(afterFailure, [11155420, 'lastBlock'])).toBe(9);
+      expect(readFixturePath(afterFailure, [11155420, 'sbtList', sbtAddress.toLowerCase()])).toEqual(
         expect.objectContaining({
           sbtAddress,
           sbtInfo: null,
@@ -1173,8 +1214,11 @@ describe('createSessionSbtCacheController', () => {
       const fullScanRun = controller.initializeSbtCacheForGroup('alpha', { mode: 'full' });
       await waitForMockCall(contractScripts.getSbtMintBurnCountsByAddress);
       await host.updateUserCacheAtomic('alpha', (current) => {
-        const next = deepClone(current);
-        next[holder][11155420].data.questionResponses.push({ questionID: 'q-live', response: 'kept' });
+        const next = fixtureRecord(deepClone(current));
+        fixtureArray(readFixturePath(next, [holder, 11155420, 'data', 'questionResponses'])).push({
+          questionID: 'q-live',
+          response: 'kept',
+        });
         return next;
       });
       countsDeferred.resolve({
@@ -1191,7 +1235,7 @@ describe('createSessionSbtCacheController', () => {
       const storedUserCache = host.getStored('userCache', 'alpha');
       const storedSbtCache = host.getStored('sbtCache', 'alpha');
 
-      expect(storedSbtCache[11155420]).toEqual(
+      expect(readFixturePath(storedSbtCache, [11155420])).toEqual(
         expect.objectContaining({
           lastBlock: 12,
           sbtList: expect.objectContaining({
@@ -1202,14 +1246,14 @@ describe('createSessionSbtCacheController', () => {
           }),
         }),
       );
-      expect(storedUserCache[holder][11155420].data.sbts).toEqual([
+      expect(readFixturePath(storedUserCache, [holder, 11155420, 'data', 'sbts'])).toEqual([
         { sbtInfo: { name: 'legacy row without address' } },
         {
           sbtAddress,
           sbtInfo: expect.objectContaining({ name: 'Full Scan Holder SBT' }),
         },
       ]);
-      expect(storedUserCache[holder][11155420].data.questionResponses).toEqual([
+      expect(readFixturePath(storedUserCache, [holder, 11155420, 'data', 'questionResponses'])).toEqual([
         { questionID: 'q-live', response: 'kept' },
       ]);
       expect(host.writeFlag).toHaveBeenCalledWith('sbt:fullScanInProgress', 'alpha', false);
@@ -1264,7 +1308,7 @@ describe('createSessionSbtCacheController', () => {
         'alpha',
         expect.objectContaining({ onProgress: expect.any(Function) }),
       );
-      expect(storedSbtCache[11155420]).toEqual(
+      expect(readFixturePath(storedSbtCache, [11155420])).toEqual(
         expect.objectContaining({
           lastBlock: 9,
           sbtList: expect.objectContaining({
@@ -1313,7 +1357,7 @@ describe('createSessionSbtCacheController', () => {
 
       const storedSbtCache = host.getStored('sbtCache', 'alpha');
       expect(contractScripts.getSbtsCreated).not.toHaveBeenCalled();
-      expect(storedSbtCache[11155420]).toEqual(
+      expect(readFixturePath(storedSbtCache, [11155420])).toEqual(
         expect.objectContaining({
           lastBlock: 35,
           sbtList: expect.objectContaining({
@@ -1346,7 +1390,7 @@ describe('createSessionSbtCacheController', () => {
 
       await controller.initializeSbtCacheForGroup('alpha', { mode: 'full' });
 
-      expect(host.getStored('sbtCache', 'alpha')[11155420]).toEqual(
+      expect(readFixturePath(host.getStored('sbtCache', 'alpha'), [11155420])).toEqual(
         expect.objectContaining({
           lastBlock: 12,
           sbtList: {},
@@ -1393,30 +1437,33 @@ describe('createSessionSbtCacheController', () => {
 
       const hydrationRun = controller.ensureLightSbtDiscovery('alpha');
       await waitForMockCall(contractScripts.getSbtMetadata);
-      await host.updateSbtCacheAtomic('alpha', (current) => ({
-        ...current,
-        11155420: {
-          ...(current?.[11155420] || {}),
-          lastBlock: 9,
-          sbtList: {
-            ...(current?.[11155420]?.sbtList || {}),
-            [realtimeAddress.toLowerCase()]: {
-              sbtAddress: realtimeAddress,
-              sbtInfo: createCompleteSbtMetadata({ name: 'Realtime SBT' }),
-              blockNumber: 12,
-              mintedCountByAddress: { '0xholder': 1 },
-              mintedEventCount: 1,
-              countsLoaded: true,
+      await host.updateSbtCacheAtomic('alpha', (current) => {
+        const network = cacheRecord(current?.[11155420]) || {};
+        return {
+          ...current,
+          11155420: {
+            ...network,
+            lastBlock: 9,
+            sbtList: {
+              ...(cacheRecord(network.sbtList) || {}),
+              [realtimeAddress.toLowerCase()]: {
+                sbtAddress: realtimeAddress,
+                sbtInfo: createCompleteSbtMetadata({ name: 'Realtime SBT' }),
+                blockNumber: 12,
+                mintedCountByAddress: { '0xholder': 1 },
+                mintedEventCount: 1,
+                countsLoaded: true,
+              },
             },
           },
-        },
-      }));
+        };
+      });
       metadataDeferred.resolve(createCompleteSbtMetadata({ name: 'Hydrated SBT' }));
       await hydrationRun;
 
       const stored = host.getStored('sbtCache', 'alpha');
-      expect(stored[84532].sbtList.preserved).toMatchObject({ marker: true });
-      expect(stored[11155420].sbtList).toEqual(
+      expect(readFixturePath(stored, [84532, 'sbtList', 'preserved'])).toMatchObject({ marker: true });
+      expect(readFixturePath(stored, [11155420, 'sbtList'])).toEqual(
         expect.objectContaining({
           [hydratedAddress.toLowerCase()]: expect.objectContaining({
             sbtInfo: expect.objectContaining({ name: 'Hydrated SBT' }),
@@ -1532,7 +1579,9 @@ describe('createSessionSbtCacheController', () => {
       contractScripts.getSbtHistorySummary.mockResolvedValue(null);
       await createSessionSbtCacheController(host).refreshSbtDataForGroup('alpha', '0xSBT');
       expect(contractScripts.getSbtHistorySummary).toHaveBeenCalledWith('none', '0xSBT', 'alpha');
-      expect(host.getStored('sbtCache', 'alpha')[11155420].sbtList['0xsbt'].historySummary).toEqual(summary);
+      expect(
+        readFixturePath(host.getStored('sbtCache', 'alpha'), [11155420, 'sbtList', '0xsbt', 'historySummary']),
+      ).toEqual(summary);
     });
 
     it('stores the summary read from the chain for an SBT not cached yet', async () => {
@@ -1547,14 +1596,17 @@ describe('createSessionSbtCacheController', () => {
       contractScripts.getSbtHistorySummary.mockResolvedValue(summary);
       await createSessionSbtCacheController(host).refreshSbtDataForGroup('alpha', '0xSBT');
       // Counts are not loaded, so the SBT page shows this summary instead of zero holders.
-      expect(host.getStored('sbtCache', 'alpha')[11155420].sbtList['0xsbt']).toMatchObject({
+      expect(readFixturePath(host.getStored('sbtCache', 'alpha'), [11155420, 'sbtList', '0xsbt'])).toMatchObject({
         countsLoaded: false,
         historySummary: summary,
       });
     });
 
     it('fills a gap before a live mint without skipping or double-counting holders', async () => {
-      const { buildSbtActivityCacheEntry, mergeSbtActivityCacheEntryCounts } = require('./sbtActivityCacheEntry.js');
+      const {
+        buildSbtActivityCacheEntry,
+        mergeSbtActivityCacheEntryCounts,
+      }: typeof import('./sbtActivityCacheEntry.js') = require('./sbtActivityCacheEntry.js');
       const entry = mergeSbtActivityCacheEntryCounts(
         buildSbtActivityCacheEntry({
           sbtAddress: '0xSBT',
@@ -1581,13 +1633,15 @@ describe('createSessionSbtCacheController', () => {
         transactionIndex: 0,
         logIndex: 0,
       });
-      contractScripts.getSbtMintBurnCountsByAddress.mockImplementation(async (_p, _sbt, from) => ({
-        ok: true,
-        mintedCountByAddress: from <= 15 ? { '0xbbb': 1, '0xccc': 1 } : {},
-        burnedCountByAddress: {},
-        mintedEventCount: from <= 15 ? 2 : 0,
-        burnedEventCount: 0,
-      }));
+      contractScripts.getSbtMintBurnCountsByAddress.mockImplementation(
+        async (_p: unknown, _sbt: unknown, from: number) => ({
+          ok: true,
+          mintedCountByAddress: from <= 15 ? { '0xbbb': 1, '0xccc': 1 } : {},
+          burnedCountByAddress: {},
+          mintedEventCount: from <= 15 ? 2 : 0,
+          burnedEventCount: 0,
+        }),
+      );
       await controller.refreshSbtDataForGroup('alpha', '0xSBT', { forceCounts: true, countsOnly: true });
       expect(contractScripts.getSbtMintBurnCountsByAddress).toHaveBeenCalledWith(
         'none',
@@ -1597,8 +1651,8 @@ describe('createSessionSbtCacheController', () => {
         'alpha',
         null,
       );
-      const result = host.getStored('sbtCache', 'alpha')[11155420].sbtList['0xsbt'];
-      expect(result.mintedCountByAddress).toEqual({ '0xaaa': 1, '0xbbb': 1, '0xccc': 1 });
+      const result = readFixturePath(host.getStored('sbtCache', 'alpha'), [11155420, 'sbtList', '0xsbt']);
+      expect(readFixturePath(result, ['mintedCountByAddress'])).toEqual({ '0xaaa': 1, '0xbbb': 1, '0xccc': 1 });
       expect(result).toMatchObject({ blockNumber: 30, mintedEventCount: 3, pendingActivity: {} });
     });
 
@@ -1639,9 +1693,11 @@ describe('createSessionSbtCacheController', () => {
       });
       await waitForMockCall(contractScripts.getSbtMintBurnCountsByAddress);
       await host.updateSbtCacheAtomic('alpha', (current) => {
-        const next = deepClone(current);
-        next[11155420].lastRealtimeEventCursor = { blockNumber: 13, transactionIndex: 0, logIndex: 1 };
-        applySbtActivityCacheEntryUpdate(next[11155420].sbtList['0xsbt'], {
+        const next = fixtureRecord(deepClone(current));
+        fixtureRecord(next[11155420]).lastRealtimeEventCursor = { blockNumber: 13, transactionIndex: 0, logIndex: 1 };
+        const entry = hydrateSbtActivityCacheEntry(readFixturePath(next, [11155420, 'sbtList', '0xsbt']));
+        if (!entry) throw new Error('Expected a hydrated SBT entry');
+        applySbtActivityCacheEntryUpdate(entry, {
           account: '0xholder',
           burned: false,
           eventBlockNumber: 13,
@@ -1658,7 +1714,7 @@ describe('createSessionSbtCacheController', () => {
       });
       await refreshRun;
 
-      expect(host.getStored('sbtCache', 'alpha')[11155420]).toEqual(
+      expect(readFixturePath(host.getStored('sbtCache', 'alpha'), [11155420])).toEqual(
         expect.objectContaining({
           lastRealtimeEventCursor: { blockNumber: 13, transactionIndex: 0, logIndex: 1 },
           sbtList: expect.objectContaining({
@@ -1809,16 +1865,20 @@ describe('createSessionSbtCacheController', () => {
       olderMetadata.resolve(createCompleteSbtMetadata({ name: 'Older event SBT' }));
       await olderRun;
 
-      const networkCache = host.getStored('sbtCache', 'alpha')[11155420];
-      expect(networkCache.lastBlock).toBe(100);
-      expect(networkCache.lastRealtimeEventCursor).toEqual({ blockNumber: 11, transactionIndex: 0, logIndex: 1 });
-      expect(networkCache.recentRealtimeEventCursors).toEqual(
+      const networkCache = readFixturePath(host.getStored('sbtCache', 'alpha'), [11155420]);
+      expect(readFixturePath(networkCache, ['lastBlock'])).toBe(100);
+      expect(readFixturePath(networkCache, ['lastRealtimeEventCursor'])).toEqual({
+        blockNumber: 11,
+        transactionIndex: 0,
+        logIndex: 1,
+      });
+      expect(readFixturePath(networkCache, ['recentRealtimeEventCursors'])).toEqual(
         expect.arrayContaining([
           { blockNumber: 10, transactionIndex: 0, logIndex: 1 },
           { blockNumber: 11, transactionIndex: 0, logIndex: 1 },
         ]),
       );
-      expect(networkCache.sbtList).toEqual(
+      expect(readFixturePath(networkCache, ['sbtList'])).toEqual(
         expect.objectContaining({
           '0xoldersbt': expect.objectContaining({ mintedCountByAddress: { '0xolderholder': 1 } }),
           '0xnewersbt': expect.objectContaining({ mintedCountByAddress: { '0xnewerholder': 1 } }),
@@ -1854,7 +1914,8 @@ describe('createSessionSbtCacheController', () => {
         },
       });
       const defaultAtomicWrite = host.updateSbtCacheAtomic.getMockImplementation();
-      const retryCompleted = createDeferred();
+      if (!defaultAtomicWrite) throw new Error('Expected the atomic cache writer fixture');
+      const retryCompleted = createDeferred<void>();
       host.updateSbtCacheAtomic
         .mockRejectedValueOnce(new Error('IndexedDB temporarily unavailable'))
         .mockImplementation(async (...args) => {
@@ -1879,7 +1940,7 @@ describe('createSessionSbtCacheController', () => {
       await retryCompleted.promise;
 
       expect(host.updateSbtCacheAtomic).toHaveBeenCalledTimes(2);
-      expect(host.getStored('sbtCache', 'alpha')[11155420].sbtList['0xsbt']).toMatchObject({
+      expect(readFixturePath(host.getStored('sbtCache', 'alpha'), [11155420, 'sbtList', '0xsbt'])).toMatchObject({
         mintedCountByAddress: { '0xholder': 1 },
         mintedEventCount: 1,
       });
@@ -1895,7 +1956,7 @@ describe('createSessionSbtCacheController', () => {
         listenForSBTInstanceEvents: jest.fn(),
         removeSBTInstanceEventsListener: jest.fn(),
       };
-      const writeDeferred = createDeferred();
+      const writeDeferred = createDeferred<never>();
       const host = createMockHost({
         sbtEventStreamsPort: eventStreamsPort,
         initialStorage: {

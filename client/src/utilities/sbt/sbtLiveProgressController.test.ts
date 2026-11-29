@@ -1,40 +1,53 @@
+import type { ProgressArgs } from './sbt.testUtils';
+export {};
 jest.mock('../session/sessionNaming.js', () => ({
   __esModule: true,
-  normalizeSessionSlug: jest.fn((s) => String(s || '')),
+  normalizeSessionSlug: jest.fn((s: unknown) => String(s || '')),
 }));
 
-const { buildSbtCountsInitialProgress, createSbtLiveProgressController } = require('./sbtLiveProgressController.js');
-const { normalizeSessionSlug } = require('../session/sessionNaming.js');
+const {
+  buildSbtCountsInitialProgress,
+  createSbtLiveProgressController,
+}: typeof import('./sbtLiveProgressController.js') = require('./sbtLiveProgressController.js');
+const {
+  normalizeSessionSlug: normalizeSessionSlugImpl,
+}: typeof import('../session/sessionNaming.js') = require('../session/sessionNaming.js');
+const normalizeSessionSlug = jest.mocked(normalizeSessionSlugImpl);
+
+type StateSetter = NonNullable<NonNullable<Parameters<typeof createSbtLiveProgressController>[0]>['setState']>;
+type State = NonNullable<Parameters<Parameters<StateSetter>[0]>[0]>;
 
 const createStateHost = () => {
-  let state = {
+  let state: State = {
     sbtScanProgressBySlug: {},
   };
   return {
     getState: () => state,
-    setState: jest.fn((updater, cb) => {
+    setState: jest.fn((updater: Parameters<StateSetter>[0], cb?: Parameters<StateSetter>[1]) => {
       const patch = typeof updater === 'function' ? updater(state) : updater;
-      if (patch && typeof patch === 'object') {
-        state = {
-          ...state,
-          ...patch,
-        };
-      }
+      if (patch && typeof patch === 'object') state = { ...state, ...patch };
       if (typeof cb === 'function') cb();
     }),
   };
 };
 
 const createProgressDeps = () => ({
-  mergeProgressEntry: jest.fn(({ prevEntry = null, nextPatch = null, nowMs = Date.now() } = {}) => ({
-    ...(prevEntry && typeof prevEntry === 'object' ? prevEntry : {}),
-    ...(nextPatch && typeof nextPatch === 'object' ? nextPatch : {}),
-    updatedAtMs: Math.max(0, Math.floor(Number(nextPatch?.updatedAtMs || nowMs) || 0)),
-  })),
+  mergeProgressEntry: jest.fn(({ prevEntry = null, nextPatch = null, nowMs = Date.now() }: ProgressArgs = {}) => {
+    const merged = {
+      ...(prevEntry && typeof prevEntry === 'object' ? prevEntry : {}),
+      ...(nextPatch && typeof nextPatch === 'object' ? nextPatch : {}),
+      updatedAtMs: Math.max(0, Math.floor(Number(nextPatch?.updatedAtMs || nowMs) || 0)),
+    };
+    const { currentBlock, latestBlock } = merged;
+    if (typeof currentBlock !== 'number' || typeof latestBlock !== 'number')
+      throw new Error('Expected progress block fixtures');
+    return { ...merged, currentBlock, latestBlock };
+  }),
   shouldCommitProgress: jest.fn(() => true),
 });
 
-const getOnlyProgressEntry = (host) => Object.values(host.getState().sbtScanProgressBySlug || {})[0];
+const getOnlyProgressEntry = (host: ReturnType<typeof createStateHost>) =>
+  Object.values(host.getState().sbtScanProgressBySlug || {})[0];
 
 describe('createSbtLiveProgressController', () => {
   beforeEach(() => {
@@ -73,7 +86,7 @@ describe('createSbtLiveProgressController', () => {
     });
 
     controller.clearSbtLiveProgress('alpha', token);
-    expect(host.getState().sbtScanProgressBySlug.alpha).toBeUndefined();
+    expect(host.getState().sbtScanProgressBySlug?.alpha).toBeUndefined();
   });
 
   it('does not commit throttled updates when the progress helper declines the write', () => {

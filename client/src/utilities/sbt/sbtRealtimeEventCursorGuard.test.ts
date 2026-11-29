@@ -1,4 +1,7 @@
-const { getSbtRealtimeEventCursorGuard } = require('./sbtRealtimeEventCursorGuard.js');
+export {};
+const {
+  getSbtRealtimeEventCursorGuard,
+}: typeof import('./sbtRealtimeEventCursorGuard.js') = require('./sbtRealtimeEventCursorGuard.js');
 
 describe('getSbtRealtimeEventCursorGuard', () => {
   it('allows a distinct older event because listener callbacks may finish out of order', () => {
@@ -30,16 +33,12 @@ describe('getSbtRealtimeEventCursorGuard', () => {
   });
 
   it('does not treat the discovery watermark as realtime activity coverage', () => {
-    expect(
-      getSbtRealtimeEventCursorGuard({
-        eventBlockNumber: 8,
-        // Kept as an unknown legacy option to prove it cannot gate the event.
-        overallLastBlockProcessedByNetwork: 9,
-      }),
-    ).toMatchObject({
-      reason: '',
-      shouldSkip: false,
-    });
+    const legacyOptions = {
+      eventBlockNumber: 8,
+      // Kept as an unknown legacy option to prove it cannot gate the event.
+      overallLastBlockProcessedByNetwork: 9,
+    };
+    expect(getSbtRealtimeEventCursorGuard(legacyOptions)).toMatchObject({ reason: '', shouldSkip: false });
   });
 
   it('skips only an exact cursor already recorded in the bounded dedupe window', () => {

@@ -1,10 +1,16 @@
+export {};
 jest.mock('../session/sessionNaming.js', () => ({
   __esModule: true,
-  normalizeSessionSlug: jest.fn((s) => String(s || '')),
+  normalizeSessionSlug: jest.fn((s: unknown) => String(s || '')),
 }));
 
-const { createSbtRealtimeListenerCleanupController } = require('./sbtRealtimeListenerCleanupController.js');
-const { normalizeSessionSlug } = require('../session/sessionNaming.js');
+const {
+  createSbtRealtimeListenerCleanupController,
+}: typeof import('./sbtRealtimeListenerCleanupController.js') = require('./sbtRealtimeListenerCleanupController.js');
+const {
+  normalizeSessionSlug: normalizeSessionSlugImpl,
+}: typeof import('../session/sessionNaming.js') = require('../session/sessionNaming.js');
+const normalizeSessionSlug = jest.mocked(normalizeSessionSlugImpl);
 
 describe('createSbtRealtimeListenerCleanupController', () => {
   beforeEach(() => {

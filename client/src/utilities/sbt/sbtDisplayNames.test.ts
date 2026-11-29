@@ -1,3 +1,4 @@
+import { sbtRuntime } from './sbt.testUtils';
 import { buildSbtActivityCacheEntry } from './sbtActivityCacheEntry.js';
 import {
   __test__getSbtDisplayNameLookupStats,
@@ -10,7 +11,10 @@ import {
   resolveSbtDisplayNameFromCaches,
   resolveSbtDisplayLabel,
 } from './sbtDisplayNames.js';
-import contractScripts, { getDemoSessionConfigBySlug, getSessionConfigBySlugOrDefault } from '../web3/chainGateway.js';
+import contractScriptsImpl, {
+  getDemoSessionConfigBySlug as getDemoSessionConfigBySlugImpl,
+  getSessionConfigBySlugOrDefault as getSessionConfigBySlugOrDefaultImpl,
+} from '../web3/chainGateway.js';
 import { initCacheManager, clearCacheNamespace, writeCache, readCache } from '../cache/cacheScripts.js';
 
 jest.mock('../web3/chainGateway.js', () => ({
@@ -21,6 +25,10 @@ jest.mock('../web3/chainGateway.js', () => ({
   getSessionConfigBySlugOrDefault: jest.fn(() => ({})),
   getDemoSessionConfigBySlug: jest.fn(() => null),
 }));
+
+const contractScripts = jest.mocked(contractScriptsImpl);
+const getDemoSessionConfigBySlug = jest.mocked(getDemoSessionConfigBySlugImpl);
+const getSessionConfigBySlugOrDefault = jest.mocked(getSessionConfigBySlugOrDefaultImpl);
 
 const clearSbtCache = async () => {
   await initCacheManager();
@@ -36,9 +44,9 @@ describe('sbtDisplayNames helpers', () => {
     await clearSbtCache();
     __test__resetSbtDisplayNameLookups();
     try {
-      delete globalThis.ENABLE_TARGETED_SBT_METADATA_LOOKUP;
+      delete sbtRuntime.ENABLE_TARGETED_SBT_METADATA_LOOKUP;
     } catch (_) {
-      globalThis.ENABLE_TARGETED_SBT_METADATA_LOOKUP = undefined;
+      sbtRuntime.ENABLE_TARGETED_SBT_METADATA_LOOKUP = undefined;
     }
   });
 
@@ -242,7 +250,7 @@ describe('sbtDisplayNames helpers', () => {
   });
 
   it('hydrates missing display name from targeted metadata lookup when enabled', async () => {
-    globalThis.ENABLE_TARGETED_SBT_METADATA_LOOKUP = true;
+    sbtRuntime.ENABLE_TARGETED_SBT_METADATA_LOOKUP = true;
     contractScripts.getSbtMetadata.mockResolvedValue({
       name: 'Beta Group',
       chainID: 84532,
@@ -262,7 +270,7 @@ describe('sbtDisplayNames helpers', () => {
   });
 
   it('ignores cross-slug cache names from other chains', async () => {
-    globalThis.ENABLE_TARGETED_SBT_METADATA_LOOKUP = true;
+    sbtRuntime.ENABLE_TARGETED_SBT_METADATA_LOOKUP = true;
     await writeCache('sbtCache', 'other', {
       10: {
         sbtList: {
@@ -297,7 +305,7 @@ describe('sbtDisplayNames helpers', () => {
   });
 
   it('writes metadata into the preferred chain bucket when address exists on another chain', async () => {
-    globalThis.ENABLE_TARGETED_SBT_METADATA_LOOKUP = true;
+    sbtRuntime.ENABLE_TARGETED_SBT_METADATA_LOOKUP = true;
     await writeCache('sbtCache', 'edge', {
       10: {
         sbtList: {
@@ -331,7 +339,7 @@ describe('sbtDisplayNames helpers', () => {
   });
 
   it('uses explicit chain context for targeted lookup when strict shared config is missing in live mode', async () => {
-    globalThis.ENABLE_TARGETED_SBT_METADATA_LOOKUP = true;
+    sbtRuntime.ENABLE_TARGETED_SBT_METADATA_LOOKUP = true;
     getSessionConfigBySlugOrDefault.mockReturnValue(null);
     getDemoSessionConfigBySlug.mockReturnValue({
       slug: 'edge',
@@ -363,7 +371,7 @@ describe('sbtDisplayNames helpers', () => {
   });
 
   it('skips targeted metadata lookup when policy is disabled', async () => {
-    globalThis.ENABLE_TARGETED_SBT_METADATA_LOOKUP = false;
+    sbtRuntime.ENABLE_TARGETED_SBT_METADATA_LOOKUP = false;
 
     const result = await hydrateSbtDisplayNameTargeted({
       address: addrB,
@@ -376,7 +384,7 @@ describe('sbtDisplayNames helpers', () => {
   });
 
   it('prunes stale retry-state entries during later lookups', async () => {
-    globalThis.ENABLE_TARGETED_SBT_METADATA_LOOKUP = true;
+    sbtRuntime.ENABLE_TARGETED_SBT_METADATA_LOOKUP = true;
     contractScripts.getSbtMetadata.mockRejectedValue(new Error('metadata failed'));
     const nowSpy = jest.spyOn(Date, 'now');
     try {

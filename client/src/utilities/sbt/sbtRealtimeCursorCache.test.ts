@@ -1,8 +1,11 @@
-const { updateSbtRealtimeCursorForNetworkCache } = require('./sbtRealtimeCursorCache.js');
+export {};
+const {
+  updateSbtRealtimeCursorForNetworkCache,
+}: typeof import('./sbtRealtimeCursorCache.js') = require('./sbtRealtimeCursorCache.js');
 
 describe('updateSbtRealtimeCursorForNetworkCache', () => {
   it('writes the normalized cursor when the cache has no previous cursor', () => {
-    const networkCache = {};
+    const networkCache: { lastRealtimeEventCursor?: unknown; recentRealtimeEventCursors?: unknown } = {};
 
     expect(
       updateSbtRealtimeCursorForNetworkCache(networkCache, {
@@ -20,7 +23,7 @@ describe('updateSbtRealtimeCursorForNetworkCache', () => {
   });
 
   it('updates the cache when the incoming cursor is newer', () => {
-    const networkCache = {
+    const networkCache: { lastRealtimeEventCursor?: unknown; recentRealtimeEventCursors?: unknown } = {
       lastRealtimeEventCursor: {
         blockNumber: 10,
         transactionIndex: 2,
@@ -48,7 +51,7 @@ describe('updateSbtRealtimeCursorForNetworkCache', () => {
       transactionIndex: 2,
       logIndex: 3,
     };
-    const networkCache = {
+    const networkCache: { lastRealtimeEventCursor?: unknown; recentRealtimeEventCursors?: unknown } = {
       lastRealtimeEventCursor: previous,
     };
 
@@ -65,7 +68,7 @@ describe('updateSbtRealtimeCursorForNetworkCache', () => {
 
   it('rejects an exact duplicate from the recent cursor window', () => {
     const cursor = { blockNumber: 10, transactionIndex: 2, logIndex: 2 };
-    const networkCache = {
+    const networkCache: { lastRealtimeEventCursor?: unknown; recentRealtimeEventCursors?: unknown } = {
       lastRealtimeEventCursor: { blockNumber: 11, transactionIndex: 0, logIndex: 0 },
       recentRealtimeEventCursors: [cursor],
     };
@@ -75,7 +78,7 @@ describe('updateSbtRealtimeCursorForNetworkCache', () => {
   });
 
   it('ignores invalid cursors', () => {
-    const networkCache = {};
+    const networkCache: { lastRealtimeEventCursor?: unknown; recentRealtimeEventCursors?: unknown } = {};
 
     expect(
       updateSbtRealtimeCursorForNetworkCache(networkCache, {

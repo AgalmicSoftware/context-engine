@@ -1,7 +1,10 @@
-const { getSbtInstanceListenerPlan } = require('./sbtRealtimeListenerPlan.js');
+export {};
+const {
+  getSbtInstanceListenerPlan,
+}: typeof import('./sbtRealtimeListenerPlan.js') = require('./sbtRealtimeListenerPlan.js');
 
-const createSbtList = (addresses = []) =>
-  addresses.reduce((acc, address) => {
+const createSbtList = (addresses: string[] = []) =>
+  addresses.reduce<Record<string, { sbtAddress: string }>>((acc, address) => {
     acc[String(address).toLowerCase()] = { sbtAddress: address };
     return acc;
   }, {});

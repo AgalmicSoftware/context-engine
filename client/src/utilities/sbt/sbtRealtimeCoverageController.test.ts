@@ -1,25 +1,29 @@
+export {};
 jest.mock('../session/sessionNaming.js', () => ({
   __esModule: true,
-  normalizeSessionSlug: jest.fn((s) => String(s || '')),
+  normalizeSessionSlug: jest.fn((s: unknown) => String(s || '')),
 }));
 
-const { createSbtRealtimeCoverageController } = require('./sbtRealtimeCoverageController.js');
-const { normalizeSessionSlug } = require('../session/sessionNaming.js');
+const {
+  createSbtRealtimeCoverageController,
+}: typeof import('./sbtRealtimeCoverageController.js') = require('./sbtRealtimeCoverageController.js');
+const {
+  normalizeSessionSlug: normalizeSessionSlugImpl,
+}: typeof import('../session/sessionNaming.js') = require('../session/sessionNaming.js');
+const normalizeSessionSlug = jest.mocked(normalizeSessionSlugImpl);
+
+type StateSetter = NonNullable<NonNullable<Parameters<typeof createSbtRealtimeCoverageController>[0]>['setState']>;
+type State = NonNullable<Parameters<Parameters<StateSetter>[0]>[0]>;
 
 const createStateHost = () => {
-  let state = {
+  let state: State = {
     sbtRealtimeCoverageBySlug: {},
   };
   return {
     getState: () => state,
-    setState: jest.fn((updater, cb) => {
+    setState: jest.fn((updater: Parameters<StateSetter>[0], cb?: Parameters<StateSetter>[1]) => {
       const patch = typeof updater === 'function' ? updater(state) : updater;
-      if (patch && typeof patch === 'object') {
-        state = {
-          ...state,
-          ...patch,
-        };
-      }
+      if (patch && typeof patch === 'object') state = { ...state, ...patch };
       if (typeof cb === 'function') cb();
     }),
   };
