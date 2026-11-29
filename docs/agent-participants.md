@@ -151,8 +151,9 @@ existing rules.
    sign-in rules. Under *Each person sees their own answers* or *Own answers;
    agents need a group*, an agent credential can read combined results for
    unencrypted questions answered through that API. The last setting also requires the
-   agent to belong to a group of at least the session's smallest group size
-   (**Smallest group shown**). With **Hide small groups in summaries** on, it can
+   agent to belong to a group of at least the session's smallest group size: 2,
+   or the **Smallest group shown** that appears once **Hide small groups in
+   summaries** is ticked. With that box ticked, it can
    also read group summaries and, once that many participants have answered,
    pseudonymous Agree, Unsure and Disagree answers per participant.
 2. Share the session link. `https://contextengine.sh/session/<slug>` works

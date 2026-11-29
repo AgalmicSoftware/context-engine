@@ -59,7 +59,7 @@ const VISIBILITY_LABELS: Partial<Record<SessionModeResultsVisibility, string>> =
 const VISIBILITY_HELP = [
   'Session members: everyone signed in to the session sees every answer, and the Session Agent may tell them about the results as a whole; signed-out visitors see none. Needs the Session Worker; an older one must be redeployed first.',
   'Each person: people see only their own answers.',
-  'Own answers; agents need a group: as Each person, and agents get summaries only for accounts in a group at least the smallest group size.',
+  'Own answers; agents need a group: as Each person, and agents get summaries only for accounts in a group of at least 2 people, or of the size set with Hide small groups in summaries.',
   'Anyone: everyone sees every answer, signed in or not. Needs answers stored unencrypted.',
   'Admins always see every answer.',
 ].join(' ');
@@ -195,7 +195,7 @@ export const SetupResultsSection = ({
           <SetupCheck
             id="ce-setup-hide-small-groups"
             label="Hide small groups in summaries"
-            help="Group summaries show only groups with at least the smallest size below."
+            help="Leaves a group out of group summaries when it has fewer members than a size you set."
             checked={profile.results.exposure?.anonymizedGroupsEnabled === true}
             onChange={(checked) =>
               editProfile((next) => {

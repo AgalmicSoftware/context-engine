@@ -4,10 +4,10 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { listSessionModeConflicts } from '../../../utilities/session/sessionModeRuleMessages';
 import type { SessionModeProfile } from '../../../utilities/session/sessionModeProfile';
 import { defaultSessionSetupProfile, editSessionSetupProfile, setHosting } from './sessionSetupProfile';
-import { SetupAccessSection, SetupHostingSection } from './SetupPolicySections';
+import { SetupAccessSection, SetupHostingSection, SetupResultsSection } from './SetupPolicySections';
 
-// Access and Hosting on /new, editing one profile as the page does.
-const Harness = ({ initial }: { initial: SessionModeProfile }) => {
+// Access and Hosting on /new, or Results visibility, editing one profile as the page does.
+const Harness = ({ initial, results = false }: { initial: SessionModeProfile; results?: boolean }) => {
   const [profile, setProfile] = useState(initial);
   const props = {
     draft: { sessionModeProfile: profile },
@@ -20,7 +20,9 @@ const Harness = ({ initial }: { initial: SessionModeProfile }) => {
       setProfile((prev) => editSessionSetupProfile(prev, edit).profile),
     registryChainId: null,
   };
-  return (
+  return results ? (
+    <SetupResultsSection {...props} />
+  ) : (
     <>
       <SetupAccessSection {...props} />
       <SetupHostingSection {...props} />
@@ -85,5 +87,23 @@ describe('settings Runs on decides', () => {
     expect(screen.queryByRole('button', { name: 'Match Runs on' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByLabelText('SBTs grant permissions'));
     expect(screen.queryByTestId('ce-setup-conflict-sbt_authorization_requires_condition')).not.toBeInTheDocument();
+  });
+});
+
+describe('Hide small groups in summaries', () => {
+  // The size field shows only while the box is ticked, so no "?" may point at it unticked.
+  it('explains itself with no size field on screen, and shows the size once ticked', () => {
+    render(<Harness initial={defaultSessionSetupProfile()} results />);
+    const box = screen.getByLabelText('Hide small groups in summaries');
+    expect(box).not.toBeChecked();
+    expect(screen.queryByLabelText('Smallest group shown')).not.toBeInTheDocument();
+    expect(box).toHaveAccessibleDescription(
+      'Leaves a group out of group summaries when it has fewer members than a size you set.',
+    );
+    expect(screen.getByLabelText('Who sees results')).toHaveAccessibleDescription(
+      /a group of at least 2 people, or of the size set with Hide small groups in summaries\./,
+    );
+    fireEvent.click(box);
+    expect(screen.getByLabelText('Smallest group shown')).toHaveValue(2);
   });
 });
