@@ -67,18 +67,6 @@
       "count": 1
     },
     {
-      "signature": "src/components/Sponsor/SponsorPage.render.test.tsx|TS18048|'grantCall' is possibly 'undefined'.",
-      "count": 2
-    },
-    {
-      "signature": "src/components/Sponsor/SponsorPage.render.test.tsx|TS2532|Object is possibly 'undefined'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/Sponsor/SponsorPage.render.test.tsx|TS2571|Object is of type 'unknown'.",
-      "count": 3
-    },
-    {
       "signature": "src/components/TagPage/TagPage.test.tsx|TS2556|A spread argument must either have a tuple type or be passed to a rest parameter.",
       "count": 1
     },
