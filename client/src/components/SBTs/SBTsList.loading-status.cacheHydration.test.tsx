@@ -1,3 +1,4 @@
+import { presentFixture } from './sbtFixtures.testUtils';
 import {
   React,
   act,
@@ -19,8 +20,8 @@ describe('SBTsList cache hydration loading status', () => {
     localStorage.removeItem('dg:sbt:deferredFullScanNeeded:alpha');
     localStorage.removeItem('dg:sbt:deferredFullScanNeeded:beta');
 
-    let resolveReadCache;
-    const pendingReadCache = new Promise((resolve) => {
+    let resolveReadCache: ((value: unknown) => void) | undefined;
+    const pendingReadCache = new Promise<unknown>((resolve) => {
       resolveReadCache = resolve;
     });
     mockReadCache.mockImplementation(() => pendingReadCache);
@@ -79,7 +80,7 @@ describe('SBTsList cache hydration loading status', () => {
     expect(screen.queryByText(/Loading Groups/i)).not.toBeInTheDocument();
 
     await act(async () => {
-      resolveReadCache({
+      presentFixture<(value: unknown) => void>(resolveReadCache)({
         84532: {
           sbtList: {},
           lastBlock: 0,
@@ -94,7 +95,9 @@ describe('SBTsList cache hydration loading status', () => {
     const alphaLower = alphaAddress.toLowerCase();
     let exposePrimedCard = false;
     const pendingDiscovery = new Promise(() => {});
-    const ensureLightSbtDiscovery = jest.fn(() => pendingDiscovery);
+    const ensureLightSbtDiscovery: jest.MockedFunction<
+      NonNullable<React.ComponentProps<typeof SBTsList>['ensureLightSbtDiscovery']>
+    > = jest.fn(() => pendingDiscovery);
 
     mockPeekCacheSync.mockImplementation((_namespace, slug) => {
       const normalized = String(slug || '')
@@ -185,7 +188,9 @@ describe('SBTsList cache hydration loading status', () => {
     const alphaLower = alphaAddress.toLowerCase();
     let cacheState = 'empty';
     const pendingDiscovery = new Promise(() => {});
-    const ensureLightSbtDiscovery = jest.fn(() => pendingDiscovery);
+    const ensureLightSbtDiscovery: jest.MockedFunction<
+      NonNullable<React.ComponentProps<typeof SBTsList>['ensureLightSbtDiscovery']>
+    > = jest.fn(() => pendingDiscovery);
 
     mockPeekCacheSync.mockImplementation((_namespace, slug) => {
       const normalized = String(slug || '')

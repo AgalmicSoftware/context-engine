@@ -1,3 +1,4 @@
+import { presentFixture } from './sbtFixtures.testUtils';
 import {
   areSbtListArraysEqual as __test__areSbtListArraysEqual,
   buildSbtListRenderBuckets as __test__buildSbtRenderBuckets,
@@ -44,7 +45,7 @@ jest.mock('../../utilities/cache/cacheScripts.js', () => ({
 describe('SBTsList cache watermark reads', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    normalizeSessionSlug.mockImplementation((value = '') =>
+    jest.mocked(normalizeSessionSlug).mockImplementation((value = '') =>
       String(value || '')
         .trim()
         .toLowerCase(),
@@ -52,7 +53,7 @@ describe('SBTsList cache watermark reads', () => {
   });
 
   it('reads managed sbt cache without cloning for meta lookups', () => {
-    cacheScripts.peekCacheSync.mockReturnValue({
+    jest.mocked(cacheScripts.peekCacheSync).mockReturnValue({
       84532: {
         lastBlock: 123,
         sbtList: {
@@ -141,8 +142,8 @@ describe('SBTsList cache watermark reads', () => {
       getSessionListsForSlug: jest.fn(),
       ignoredSbtAddressesLower: [ignoredAddress.toLowerCase()],
       isListModeScopeEnabled: false,
-      isMintingLive: (sbt) => sbt.sbtInfo.mintingEndTime === 0,
-      isPasswordLocked: (sbt) => !!sbt.sbtInfo.hasPasswordMint,
+      isMintingLive: (sbt) => presentFixture(sbt.sbtInfo).mintingEndTime === 0,
+      isPasswordLocked: (sbt) => !!presentFixture(sbt.sbtInfo).hasPasswordMint,
       listSlug: 'alpha',
       resolveSbtSessionSlug: (sbt) => String(sbt.slug || ''),
       sbtList: [

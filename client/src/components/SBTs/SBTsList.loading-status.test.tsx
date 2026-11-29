@@ -1,3 +1,4 @@
+import { presentFixture, readCacheFixture } from './sbtFixtures.testUtils';
 import {
   React,
   act,
@@ -131,13 +132,15 @@ describe('SBTsList selector and initial loading status', () => {
   });
 
   it('keeps all-groups shell visible while multi-session discovery is still loading', async () => {
-    let resolveReadCache;
-    const pendingReadCache = new Promise((resolve) => {
+    let resolveReadCache: ((value: unknown) => void) | undefined;
+    const pendingReadCache = new Promise<unknown>((resolve) => {
       resolveReadCache = resolve;
     });
     mockReadCache.mockImplementation(() => pendingReadCache);
 
-    const ensureLightSbtDiscovery = jest.fn();
+    const ensureLightSbtDiscovery: jest.MockedFunction<
+      NonNullable<React.ComponentProps<typeof SBTsList>['ensureLightSbtDiscovery']>
+    > = jest.fn();
 
     renderSBTsList({
       isSBTCacheReady: false,
@@ -152,8 +155,9 @@ describe('SBTsList selector and initial loading status', () => {
     });
 
     await waitFor(() => {
-      const calledSlugs = mockGetRelevantBlockWindowForFilter.mock.calls.map(([arg]) =>
-        arg && typeof arg === 'object' ? arg.slug : arg,
+      const calledSlugs = mockGetRelevantBlockWindowForFilter.mock.calls.map(
+        ([arg]: Parameters<typeof mockGetRelevantBlockWindowForFilter>) =>
+          arg && typeof arg === 'object' ? readCacheFixture(arg, ['slug']) : arg,
       );
       expect(calledSlugs).toEqual(expect.arrayContaining(['alpha', 'beta']));
     });
@@ -174,7 +178,7 @@ describe('SBTsList selector and initial loading status', () => {
     expect(screen.getByTestId('section-spinner-expired')).toBeInTheDocument();
 
     await act(async () => {
-      resolveReadCache({
+      presentFixture<(value: unknown) => void>(resolveReadCache)({
         84532: {
           sbtList: {},
           lastBlock: 0,
@@ -240,7 +244,9 @@ describe('SBTsList selector and initial loading status', () => {
     mockSessionRegistryGetAllSessionEntries.mockReturnValue([]);
     mockGetSessionChainId.mockImplementation((slug) => (String(slug || '').trim() ? 84532 : null));
 
-    const ensureLightSbtDiscovery = jest.fn();
+    const ensureLightSbtDiscovery: jest.MockedFunction<
+      NonNullable<React.ComponentProps<typeof SBTsList>['ensureLightSbtDiscovery']>
+    > = jest.fn();
 
     renderSBTsList({
       isSBTCacheReady: false,
@@ -280,7 +286,9 @@ describe('SBTsList selector and initial loading status', () => {
         },
       },
     };
-    const ensureLightSbtDiscovery = jest.fn().mockResolvedValue(undefined);
+    const ensureLightSbtDiscovery: jest.MockedFunction<
+      NonNullable<React.ComponentProps<typeof SBTsList>['ensureLightSbtDiscovery']>
+    > = jest.fn().mockResolvedValue(undefined);
 
     mockGetSessionChainId.mockImplementation((slug) => {
       const normalized = String(slug || '')
@@ -358,7 +366,9 @@ describe('SBTsList selector and initial loading status', () => {
       },
     };
     const pendingDiscovery = new Promise(() => {});
-    const ensureLightSbtDiscovery = jest.fn(() => pendingDiscovery);
+    const ensureLightSbtDiscovery: jest.MockedFunction<
+      NonNullable<React.ComponentProps<typeof SBTsList>['ensureLightSbtDiscovery']>
+    > = jest.fn(() => pendingDiscovery);
 
     mockReadSessionScanScope.mockReturnValue('list');
     mockReadSessionScanSlugs.mockReturnValue(['demo']);
@@ -442,7 +452,9 @@ describe('SBTsList selector and initial loading status', () => {
       },
     };
     const pendingDiscovery = new Promise(() => {});
-    const ensureLightSbtDiscovery = jest.fn(() => pendingDiscovery);
+    const ensureLightSbtDiscovery: jest.MockedFunction<
+      NonNullable<React.ComponentProps<typeof SBTsList>['ensureLightSbtDiscovery']>
+    > = jest.fn(() => pendingDiscovery);
 
     mockReadSessionScanScope.mockReturnValue('list');
     mockReadSessionScanSlugs.mockReturnValue(['demo']);
@@ -516,7 +528,9 @@ describe('SBTsList selector and initial loading status', () => {
     mockSessionRegistryGetAllSessionEntries.mockReturnValue([]);
     mockGetSessionChainId.mockImplementation((slug) => (String(slug || '').trim() ? 84532 : null));
 
-    const ensureLightSbtDiscovery = jest.fn();
+    const ensureLightSbtDiscovery: jest.MockedFunction<
+      NonNullable<React.ComponentProps<typeof SBTsList>['ensureLightSbtDiscovery']>
+    > = jest.fn();
 
     renderSBTsList({
       isSBTCacheReady: false,
@@ -578,7 +592,9 @@ describe('SBTsList selector and initial loading status', () => {
       return { 84532: { lastBlock: 0, sbtList: {} } };
     });
 
-    const ensureLightSbtDiscovery = jest.fn();
+    const ensureLightSbtDiscovery: jest.MockedFunction<
+      NonNullable<React.ComponentProps<typeof SBTsList>['ensureLightSbtDiscovery']>
+    > = jest.fn();
     const { unmount } = renderSBTsList({
       isSBTCacheReady: false,
       ensureLightSbtDiscovery,
@@ -657,7 +673,9 @@ describe('SBTsList selector and initial loading status', () => {
       return { 84532: { sbtList: {}, lastBlock: 0 } };
     });
 
-    const ensureLightSbtDiscovery = jest.fn().mockResolvedValue(undefined);
+    const ensureLightSbtDiscovery: jest.MockedFunction<
+      NonNullable<React.ComponentProps<typeof SBTsList>['ensureLightSbtDiscovery']>
+    > = jest.fn().mockResolvedValue(undefined);
     renderSBTsList({ ensureLightSbtDiscovery });
 
     await waitFor(() => {
@@ -708,13 +726,15 @@ describe('SBTsList selector and initial loading status', () => {
     localStorage.setItem('dg:sbt:fullScanInProgress:alpha', 'true');
     localStorage.setItem(`dg:sbt:fullScanInProgress:${privateSessionIdSlug}`, 'true');
 
-    let resolveReadCache;
-    const pendingReadCache = new Promise((resolve) => {
+    let resolveReadCache: ((value: unknown) => void) | undefined;
+    const pendingReadCache = new Promise<unknown>((resolve) => {
       resolveReadCache = resolve;
     });
     mockReadCache.mockImplementation(() => pendingReadCache);
 
-    const ensureLightSbtDiscovery = jest.fn();
+    const ensureLightSbtDiscovery: jest.MockedFunction<
+      NonNullable<React.ComponentProps<typeof SBTsList>['ensureLightSbtDiscovery']>
+    > = jest.fn();
 
     renderSBTsList({
       isSBTCacheReady: false,
@@ -722,20 +742,22 @@ describe('SBTsList selector and initial loading status', () => {
     });
 
     await waitFor(() => {
-      const calledSlugs = mockGetRelevantBlockWindowForFilter.mock.calls.map(([arg]) =>
-        arg && typeof arg === 'object' ? arg.slug : arg,
+      const calledSlugs = mockGetRelevantBlockWindowForFilter.mock.calls.map(
+        ([arg]: Parameters<typeof mockGetRelevantBlockWindowForFilter>) =>
+          arg && typeof arg === 'object' ? readCacheFixture(arg, ['slug']) : arg,
       );
       expect(calledSlugs).toEqual(expect.arrayContaining(['alpha']));
     });
 
-    const calledSlugs = mockGetRelevantBlockWindowForFilter.mock.calls.map(([arg]) =>
-      arg && typeof arg === 'object' ? arg.slug : arg,
+    const calledSlugs = mockGetRelevantBlockWindowForFilter.mock.calls.map(
+      ([arg]: Parameters<typeof mockGetRelevantBlockWindowForFilter>) =>
+        arg && typeof arg === 'object' ? readCacheFixture(arg, ['slug']) : arg,
     );
     expect(calledSlugs).not.toContain(privateSessionIdSlug);
     expect(ensureLightSbtDiscovery).toHaveBeenCalledWith('alpha', expect.objectContaining({ forceScopeSlug: 'alpha' }));
 
     await act(async () => {
-      resolveReadCache({
+      presentFixture<(value: unknown) => void>(resolveReadCache)({
         84532: {
           sbtList: {},
           lastBlock: 0,
@@ -748,7 +770,7 @@ describe('SBTsList selector and initial loading status', () => {
   it('clears stale cards immediately when switching slug scope before next cache read resolves', async () => {
     const alphaAddress = '0x00000000000000000000000000000000000000a1';
     const betaAddress = '0x00000000000000000000000000000000000000b1';
-    const buildCache = (address, name) => ({
+    const buildCache = (address: string, name: string) => ({
       84532: {
         sbtList: {
           [address.toLowerCase()]: {
@@ -770,7 +792,7 @@ describe('SBTsList selector and initial loading status', () => {
       },
     });
 
-    let resolveBetaRead;
+    let resolveBetaRead: ((value: unknown) => void) | undefined;
     const pendingBetaRead = new Promise((resolve) => {
       resolveBetaRead = resolve;
     });
@@ -783,7 +805,9 @@ describe('SBTsList selector and initial loading status', () => {
       return Promise.resolve({ 84532: { sbtList: {}, lastBlock: 0 } });
     });
 
-    const ensureLightSbtDiscovery = jest.fn();
+    const ensureLightSbtDiscovery: jest.MockedFunction<
+      NonNullable<React.ComponentProps<typeof SBTsList>['ensureLightSbtDiscovery']>
+    > = jest.fn();
     const { rerender } = renderSBTsList({
       sessionSlug: 'alpha',
       allSessionsMode: undefined,
@@ -809,7 +833,7 @@ describe('SBTsList selector and initial loading status', () => {
     });
 
     await act(async () => {
-      resolveBetaRead(buildCache(betaAddress, 'Beta Badge'));
+      presentFixture<(value: unknown) => void>(resolveBetaRead)(buildCache(betaAddress, 'Beta Badge'));
       await Promise.resolve();
     });
   });

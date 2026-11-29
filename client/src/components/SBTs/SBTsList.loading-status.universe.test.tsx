@@ -1,3 +1,4 @@
+import { presentFixture } from './sbtFixtures.testUtils';
 import {
   React,
   act,
@@ -204,7 +205,7 @@ describe('SBTsList create group and session universe loading status', () => {
   });
 
   it('refreshes session universe chips when available slugs change after mount', async () => {
-    let dynamicRegistryEntries = [
+    let dynamicRegistryEntries: ReturnType<typeof mockSessionRegistryGetAllSessionEntries> = [
       ['fallback1', { slug: 'context-engine' }],
       ['fallback2', { slug: 'reading-group' }],
     ];
@@ -266,8 +267,8 @@ describe('SBTsList create group and session universe loading status', () => {
   });
 
   it('shows session universe promptly (without big loader) while cache readiness is still pending', async () => {
-    let resolveReadCache;
-    const pendingReadCache = new Promise((resolve) => {
+    let resolveReadCache: ((value: unknown) => void) | undefined;
+    const pendingReadCache = new Promise<unknown>((resolve) => {
       resolveReadCache = resolve;
     });
     mockReadCache.mockImplementation(() => pendingReadCache);
@@ -302,7 +303,7 @@ describe('SBTsList create group and session universe loading status', () => {
     expect(screen.getByTestId('session-universe-spinner')).toBeInTheDocument();
 
     await act(async () => {
-      resolveReadCache({
+      presentFixture<(value: unknown) => void>(resolveReadCache)({
         84532: {
           sbtList: {},
           lastBlock: 0,

@@ -30,9 +30,14 @@ var mockSessionRegistryGetAllSessionEntries: jest.MockedFunction<SessionRegistry
 var mockSessionRegistryReadCache: jest.MockedFunction<SessionRegistryStore['readCache']> = jest.fn();
 var mockReadSessionScanScope: jest.MockedFunction<ScanScope['readSessionScanScope']> = jest.fn();
 var mockReadSessionScanSlugs: jest.MockedFunction<ScanScope['readSessionScanSlugs']> = jest.fn();
-var mockCreateGroup = jest.fn();
-const mockSBTPage = jest.fn();
-const mockTagModal = jest.fn();
+var mockCreateGroup: jest.MockedFunction<
+  (props: React.ComponentProps<typeof import('./CreateSBTGroup').default>) => void
+> = jest.fn();
+const mockSBTPage: jest.MockedFunction<(props: React.ComponentProps<typeof import('./SBTPage').default>) => void> =
+  jest.fn();
+const mockTagModal: jest.MockedFunction<
+  (props: React.ComponentProps<typeof import('../TagPage/TagModal').default>) => void
+> = jest.fn();
 
 var mockPeekCacheSync: jest.MockedFunction<ConcreteFunction<CacheScripts['peekCacheSync']>> = jest.fn();
 var mockReadCache: jest.MockedFunction<ConcreteFunction<CacheScripts['readCache']>> = jest.fn();
@@ -361,4 +366,25 @@ export {
   mockPeekCacheSync,
   mockReadCache,
   mockListNamespaceEntriesSync,
+};
+
+export type SbtListMockTypes = {
+  mockGetRelevantBlockWindowForFilter: typeof mockGetRelevantBlockWindowForFilter;
+  mockGetGroupPasswordHash: typeof mockGetGroupPasswordHash;
+  mockGetAllSessionEntries: typeof mockGetAllSessionEntries;
+  mockGetDemoSessionConfigBySlug: typeof mockGetDemoSessionConfigBySlug;
+  mockGetSessionChainId: typeof mockGetSessionChainId;
+  mockGetSessionConfigBySlug: typeof mockGetSessionConfigBySlug;
+  mockGetSessionLists: typeof mockGetSessionLists;
+  mockGetSessionSlugByName: typeof mockGetSessionSlugByName;
+  mockNormalizeSessionSlug: typeof mockNormalizeSessionSlug;
+  mockSessionRegistryGetAllSessionEntries: typeof mockSessionRegistryGetAllSessionEntries;
+  mockSessionRegistryReadCache: typeof mockSessionRegistryReadCache;
+  mockReadSessionScanScope: typeof mockReadSessionScanScope;
+  mockReadSessionScanSlugs: typeof mockReadSessionScanSlugs;
+  mockPeekCacheSync: typeof mockPeekCacheSync;
+  mockReadCache: typeof mockReadCache;
+  mockRemoveCache: typeof mockRemoveCache;
+  mockWriteCache: typeof mockWriteCache;
+  mockListNamespaceEntriesSync: typeof mockListNamespaceEntriesSync;
 };
