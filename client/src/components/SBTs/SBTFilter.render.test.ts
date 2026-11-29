@@ -1,9 +1,17 @@
+import { readCacheFixture } from './sbtFixtures.testUtils';
+const addressSelectorIds: readonly unknown[] = ['includeAddresses', 'excludeAddresses'];
+import type { SbtTestElement, SbtTestTree } from './sbtFixtures.testUtils';
+import { filterFixture } from './filterFixtures.testUtils';
+import type { ComponentProps } from 'react';
 import SBTFilter from './SBTFilter';
 
 jest.mock('./SBTSelector', () => () => null);
 
-const createSubject = (props = {}, stateOverrides = {}) => {
-  const mergedProps = {
+const createSubject = (
+  props: Partial<ComponentProps<typeof SBTFilter>> = {},
+  stateOverrides: Partial<SBTFilter['state']> = {},
+) => {
+  const mergedProps: ComponentProps<typeof SBTFilter> = {
     items: [],
     mode: 'addresses',
     provider: 'mock',
@@ -27,13 +35,18 @@ const createSubject = (props = {}, stateOverrides = {}) => {
     ...subject.state,
     ...stateOverrides,
   };
-  return subject;
+  return filterFixture(subject);
 };
 
-const findElementsInTree = (node, predicate, acc = []) => {
+const findElementsInTree = (
+  node: SbtTestTree,
+  predicate: (node: SbtTestElement) => boolean,
+  acc: SbtTestElement[] = [],
+): SbtTestElement[] => {
   if (!node || typeof node !== 'object') return acc;
-  if (predicate(node)) acc.push(node);
-  const children = node?.props?.children;
+  const element = node as SbtTestElement;
+  if (predicate(element)) acc.push(element);
+  const children = element?.props?.children;
   if (Array.isArray(children)) {
     children.forEach((child) => findElementsInTree(child, predicate, acc));
     return acc;
@@ -63,9 +76,7 @@ describe('SBTFilter render guards', () => {
     });
 
     const tree = subject.render();
-    const addressSelectors = findElementsInTree(tree, (element) =>
-      ['includeAddresses', 'excludeAddresses'].includes(element?.props?.id),
-    );
+    const addressSelectors = findElementsInTree(tree, (element) => addressSelectorIds.includes(element?.props?.id));
 
     expect(addressSelectors).toHaveLength(2);
     addressSelectors.forEach((selectorNode) => {
@@ -86,9 +97,7 @@ describe('SBTFilter render guards', () => {
     });
 
     const tree = subject.render();
-    const addressSelectors = findElementsInTree(tree, (element) =>
-      ['includeAddresses', 'excludeAddresses'].includes(element?.props?.id),
-    );
+    const addressSelectors = findElementsInTree(tree, (element) => addressSelectorIds.includes(element?.props?.id));
 
     expect(addressSelectors).toHaveLength(2);
     addressSelectors.forEach((selectorNode) => {
@@ -125,11 +134,21 @@ describe('SBTFilter render guards', () => {
 
     const spinnerNodesWithOverlay = findElementsInTree(
       withOverlay,
-      (element) => element?.props?.icon?.iconName === 'spinner',
+      (element) =>
+        readCacheFixture(element, [
+          ['props', true],
+          ['icon', true],
+          ['iconName', true],
+        ]) === 'spinner',
     );
     const spinnerNodesWithoutOverlay = findElementsInTree(
       withoutOverlay,
-      (element) => element?.props?.icon?.iconName === 'spinner',
+      (element) =>
+        readCacheFixture(element, [
+          ['props', true],
+          ['icon', true],
+          ['iconName', true],
+        ]) === 'spinner',
     );
     const [filterOptions] = findElementsInTree(
       withoutOverlay,

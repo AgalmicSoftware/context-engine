@@ -1,3 +1,7 @@
+import { presentFixture } from './sbtFixtures.testUtils';
+import { cachePeekFixture, type CachePeek as MockCachePeek } from './filterFixtures.testUtils';
+import { filterFixture } from './filterFixtures.testUtils';
+import type { ComponentProps } from 'react';
 import SBTFilter from './SBTFilter';
 import contractScripts from '../../utilities/web3/chainGateway.js';
 import * as cacheScripts from '../../utilities/cache/cacheScripts.js';
@@ -15,7 +19,7 @@ jest.mock('../../utilities/web3/chainGateway.js', () => ({
 
 jest.mock('../../utilities/session/sessionNaming.js', () => ({
   __esModule: true,
-  normalizeSessionSlug: jest.fn((value) =>
+  normalizeSessionSlug: jest.fn((value: unknown) =>
     String(value || '')
       .trim()
       .toLowerCase(),
@@ -23,21 +27,32 @@ jest.mock('../../utilities/session/sessionNaming.js', () => ({
 }));
 
 jest.mock('../../utilities/cache/cacheScripts.js', () => {
-  const peekCacheSync = jest.fn();
-  const writeCache = jest.fn(() => Promise.resolve(true));
+  type MockCacheApi = typeof import('../../utilities/cache/cacheScripts');
+  const peekCacheSync: jest.MockedFunction<MockCachePeek> = jest.fn();
+  const writeCache: jest.MockedFunction<MockCacheApi['writeCache']> = jest.fn(() => Promise.resolve(true));
   return {
     peekCacheSync,
     writeCache,
-    updateCacheAtomic: jest.fn(async (namespace, slug, updater) => {
-      const next = await updater(peekCacheSync(namespace, slug));
-      await writeCache(namespace, slug, next);
-      return next;
-    }),
+    updateCacheAtomic: jest.fn(
+      async (
+        namespace: Parameters<MockCacheApi['updateCacheAtomic']>[0],
+        slug: Parameters<MockCacheApi['updateCacheAtomic']>[1],
+        updater: Parameters<MockCacheApi['updateCacheAtomic']>[2],
+      ) => {
+        if (!updater) throw new Error('Expected a cache updater');
+        const next = await updater(peekCacheSync(namespace, slug));
+        await writeCache(namespace, slug, next);
+        return next;
+      },
+    ),
   };
 });
 
-const createSubject = (props = {}, stateOverrides = {}) => {
-  const mergedProps = {
+const createSubject = (
+  props: Partial<ComponentProps<typeof SBTFilter>> = {},
+  stateOverrides: Partial<SBTFilter['state']> = {},
+) => {
+  const mergedProps: ComponentProps<typeof SBTFilter> = {
     items: [],
     mode: 'addresses',
     provider: 'mock',
@@ -61,7 +76,7 @@ const createSubject = (props = {}, stateOverrides = {}) => {
     ...subject.state,
     ...stateOverrides,
   };
-  return subject;
+  return filterFixture(subject);
 };
 
 const flushMicrotasks = async (cycles = 3) => {
@@ -89,7 +104,7 @@ describe('SBTFilter performance guards', () => {
   });
 
   it('uses net-holder set diff for address filtering and updates parent loading state', async () => {
-    cacheScripts.peekCacheSync.mockImplementation((namespace) => {
+    jest.mocked(cachePeekFixture(cacheScripts).peekCacheSync).mockImplementation((namespace) => {
       if (namespace !== 'sbtCache') return {};
       return {
         84532: {
@@ -163,7 +178,7 @@ describe('SBTFilter performance guards', () => {
   });
 
   it('accepts a network prop shaped with chainId when resolving filter network', async () => {
-    cacheScripts.peekCacheSync.mockImplementation((namespace) => {
+    jest.mocked(cachePeekFixture(cacheScripts).peekCacheSync).mockImplementation((namespace) => {
       if (namespace !== 'sbtCache') return {};
       return {
         84532: {
@@ -199,7 +214,7 @@ describe('SBTFilter performance guards', () => {
   });
 
   it('prefers count maps over unique holder arrays so reburn/remint holders stay included', async () => {
-    cacheScripts.peekCacheSync.mockImplementation((namespace) => {
+    jest.mocked(cachePeekFixture(cacheScripts).peekCacheSync).mockImplementation((namespace) => {
       if (namespace !== 'sbtCache') return {};
       return {
         84532: {
@@ -235,7 +250,7 @@ describe('SBTFilter performance guards', () => {
   });
 
   it('ignores checkpoint-backed partial count maps and refetches holders before filtering', async () => {
-    cacheScripts.peekCacheSync.mockImplementation((namespace) => {
+    jest.mocked(cachePeekFixture(cacheScripts).peekCacheSync).mockImplementation((namespace) => {
       if (namespace !== 'sbtCache') return {};
       return {
         84532: {
@@ -258,7 +273,7 @@ describe('SBTFilter performance guards', () => {
         },
       };
     });
-    contractScripts.getSbtMintBurnCountsByAddress.mockResolvedValue({
+    jest.mocked(contractScripts.getSbtMintBurnCountsByAddress).mockResolvedValue({
       mintedCountByAddress: { '0xa': 1 },
       burnedCountByAddress: { '0xa': 1 },
       mintedEventCount: 1,
@@ -284,7 +299,7 @@ describe('SBTFilter performance guards', () => {
   });
 
   it('expands address-mode results to selected SBT holders even when input items are missing', async () => {
-    cacheScripts.peekCacheSync.mockImplementation((namespace) => {
+    jest.mocked(cachePeekFixture(cacheScripts).peekCacheSync).mockImplementation((namespace) => {
       if (namespace !== 'sbtCache') return {};
       return {
         84532: {
@@ -319,7 +334,7 @@ describe('SBTFilter performance guards', () => {
   });
 
   it('does not treat empty placeholder holder arrays as authoritative before counts load', async () => {
-    cacheScripts.peekCacheSync.mockImplementation((namespace) => {
+    jest.mocked(cachePeekFixture(cacheScripts).peekCacheSync).mockImplementation((namespace) => {
       if (namespace !== 'sbtCache') return {};
       return {
         84532: {
@@ -334,7 +349,7 @@ describe('SBTFilter performance guards', () => {
         },
       };
     });
-    contractScripts.getSbtMintBurnCountsByAddress.mockResolvedValue({
+    jest.mocked(contractScripts.getSbtMintBurnCountsByAddress).mockResolvedValue({
       mintedCountByAddress: { '0xa': 1 },
       burnedCountByAddress: {},
       mintedEventCount: 1,
@@ -359,7 +374,7 @@ describe('SBTFilter performance guards', () => {
   });
 
   it('deduplicates in-flight holder fetches across overlapping apply runs', async () => {
-    cacheScripts.peekCacheSync.mockImplementation((namespace) => {
+    jest.mocked(cachePeekFixture(cacheScripts).peekCacheSync).mockImplementation((namespace) => {
       if (namespace !== 'sbtCache') return {};
       return {
         84532: {
@@ -372,11 +387,12 @@ describe('SBTFilter performance guards', () => {
       };
     });
 
-    let resolveMinted;
+    let resolveMinted:
+      ((value: Awaited<ReturnType<typeof contractScripts.getSbtMintBurnCountsByAddress>>) => void) | undefined;
     const countsPromise = new Promise((resolve) => {
       resolveMinted = resolve;
     });
-    contractScripts.getSbtMintBurnCountsByAddress.mockImplementation(() => countsPromise);
+    jest.mocked(contractScripts.getSbtMintBurnCountsByAddress).mockImplementation(() => countsPromise);
 
     const onFilter = jest.fn();
     const subject = createSubject(
@@ -397,7 +413,9 @@ describe('SBTFilter performance guards', () => {
 
     const firstRun = subject.runApplyFilter('first');
     const secondRun = subject.runApplyFilter('second');
-    resolveMinted({
+    presentFixture<(value: Awaited<ReturnType<typeof contractScripts.getSbtMintBurnCountsByAddress>>) => void>(
+      resolveMinted,
+    )({
       mintedCountByAddress: { '0xholder': 1 },
       burnedCountByAddress: {},
     });

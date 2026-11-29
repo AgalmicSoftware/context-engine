@@ -1,3 +1,6 @@
+import { cachePeekFixture, type CachePeek as MockCachePeek } from './filterFixtures.testUtils';
+import { filterFixture } from './filterFixtures.testUtils';
+import type { ComponentProps } from 'react';
 import SBTFilter from './SBTFilter';
 import * as cacheScripts from '../../utilities/cache/cacheScripts.js';
 
@@ -14,7 +17,7 @@ jest.mock('../../utilities/web3/chainGateway.js', () => ({
 
 jest.mock('../../utilities/session/sessionNaming.js', () => ({
   __esModule: true,
-  normalizeSessionSlug: jest.fn((value) =>
+  normalizeSessionSlug: jest.fn((value: unknown) =>
     String(value || '')
       .trim()
       .toLowerCase(),
@@ -22,21 +25,32 @@ jest.mock('../../utilities/session/sessionNaming.js', () => ({
 }));
 
 jest.mock('../../utilities/cache/cacheScripts.js', () => {
-  const peekCacheSync = jest.fn();
-  const writeCache = jest.fn(() => Promise.resolve(true));
+  type MockCacheApi = typeof import('../../utilities/cache/cacheScripts');
+  const peekCacheSync: jest.MockedFunction<MockCachePeek> = jest.fn();
+  const writeCache: jest.MockedFunction<MockCacheApi['writeCache']> = jest.fn(() => Promise.resolve(true));
   return {
     peekCacheSync,
     writeCache,
-    updateCacheAtomic: jest.fn(async (namespace, slug, updater) => {
-      const next = await updater(peekCacheSync(namespace, slug));
-      await writeCache(namespace, slug, next);
-      return next;
-    }),
+    updateCacheAtomic: jest.fn(
+      async (
+        namespace: Parameters<MockCacheApi['updateCacheAtomic']>[0],
+        slug: Parameters<MockCacheApi['updateCacheAtomic']>[1],
+        updater: Parameters<MockCacheApi['updateCacheAtomic']>[2],
+      ) => {
+        if (!updater) throw new Error('Expected a cache updater');
+        const next = await updater(peekCacheSync(namespace, slug));
+        await writeCache(namespace, slug, next);
+        return next;
+      },
+    ),
   };
 });
 
-const createSubject = (props = {}, stateOverrides = {}) => {
-  const mergedProps = {
+const createSubject = (
+  props: Partial<ComponentProps<typeof SBTFilter>> = {},
+  stateOverrides: Partial<SBTFilter['state']> = {},
+) => {
+  const mergedProps: ComponentProps<typeof SBTFilter> = {
     items: [],
     mode: 'addresses',
     provider: 'mock',
@@ -60,7 +74,7 @@ const createSubject = (props = {}, stateOverrides = {}) => {
     ...subject.state,
     ...stateOverrides,
   };
-  return subject;
+  return filterFixture(subject);
 };
 
 describe('SBTFilter signature guards', () => {
@@ -188,7 +202,7 @@ describe('SBTFilter signature guards', () => {
 
   it('reapplies in large aggregator objects when middle-key values change', async () => {
     const onFilter = jest.fn();
-    const items = {};
+    const items: Record<string, { responder: string; response: string }[]> = {};
     for (let i = 0; i < 300; i += 1) {
       items[`q${i}`] = [{ responder: '0xA', response: `r-${i}` }];
     }
@@ -506,7 +520,7 @@ describe('SBTFilter signature guards', () => {
 
   it('reruns active filtering when network becomes available after a no-network pass', async () => {
     const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
-    cacheScripts.peekCacheSync.mockImplementation((namespace) => {
+    jest.mocked(cachePeekFixture(cacheScripts).peekCacheSync).mockImplementation((namespace) => {
       if (namespace !== 'sbtCache') return {};
       return {
         84532: {

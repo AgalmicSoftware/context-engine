@@ -1,3 +1,6 @@
+import { cachePeekFixture, type CachePeek as MockCachePeek } from './filterFixtures.testUtils';
+import { filterFixture } from './filterFixtures.testUtils';
+import type { ComponentProps } from 'react';
 import SBTFilter from './SBTFilter';
 import contractScripts, { getSessionChainId, getSessionSlugByName } from '../../utilities/web3/chainGateway.js';
 import { normalizeSessionSlug } from '../../utilities/session/sessionNaming.js';
@@ -16,7 +19,7 @@ jest.mock('../../utilities/web3/chainGateway.js', () => ({
 
 jest.mock('../../utilities/session/sessionNaming.js', () => ({
   __esModule: true,
-  normalizeSessionSlug: jest.fn((value) =>
+  normalizeSessionSlug: jest.fn((value: unknown) =>
     String(value || '')
       .trim()
       .toLowerCase(),
@@ -24,21 +27,32 @@ jest.mock('../../utilities/session/sessionNaming.js', () => ({
 }));
 
 jest.mock('../../utilities/cache/cacheScripts.js', () => {
-  const peekCacheSync = jest.fn();
-  const writeCache = jest.fn(() => Promise.resolve(true));
+  type MockCacheApi = typeof import('../../utilities/cache/cacheScripts');
+  const peekCacheSync: jest.MockedFunction<MockCachePeek> = jest.fn();
+  const writeCache: jest.MockedFunction<MockCacheApi['writeCache']> = jest.fn(() => Promise.resolve(true));
   return {
     peekCacheSync,
     writeCache,
-    updateCacheAtomic: jest.fn(async (namespace, slug, updater) => {
-      const next = await updater(peekCacheSync(namespace, slug));
-      await writeCache(namespace, slug, next);
-      return next;
-    }),
+    updateCacheAtomic: jest.fn(
+      async (
+        namespace: Parameters<MockCacheApi['updateCacheAtomic']>[0],
+        slug: Parameters<MockCacheApi['updateCacheAtomic']>[1],
+        updater: Parameters<MockCacheApi['updateCacheAtomic']>[2],
+      ) => {
+        if (!updater) throw new Error('Expected a cache updater');
+        const next = await updater(peekCacheSync(namespace, slug));
+        await writeCache(namespace, slug, next);
+        return next;
+      },
+    ),
   };
 });
 
-const createSubject = (props = {}, stateOverrides = {}) => {
-  const mergedProps = {
+const createSubject = (
+  props: Partial<ComponentProps<typeof SBTFilter>> = {},
+  stateOverrides: Partial<SBTFilter['state']> = {},
+) => {
+  const mergedProps: ComponentProps<typeof SBTFilter> = {
     items: [],
     mode: 'addresses',
     provider: 'mock',
@@ -62,7 +76,7 @@ const createSubject = (props = {}, stateOverrides = {}) => {
     ...subject.state,
     ...stateOverrides,
   };
-  return subject;
+  return filterFixture(subject);
 };
 
 describe('SBTFilter holder cache guards', () => {
@@ -95,7 +109,7 @@ describe('SBTFilter holder cache guards', () => {
         },
       },
     };
-    cacheScripts.peekCacheSync.mockImplementation((namespace) => {
+    jest.mocked(cachePeekFixture(cacheScripts).peekCacheSync).mockImplementation((namespace) => {
       if (namespace !== 'sbtCache') return {};
       return sbtCache;
     });
@@ -155,12 +169,12 @@ describe('SBTFilter holder cache guards', () => {
         },
       },
     };
-    cacheScripts.peekCacheSync.mockImplementation((namespace) => {
+    jest.mocked(cachePeekFixture(cacheScripts).peekCacheSync).mockImplementation((namespace) => {
       if (namespace === 'sbtCache') return sbtCache;
       if (namespace === 'questionsCache') return questionsCache;
       return {};
     });
-    contractScripts.getSbtMintBurnCountsByAddress.mockResolvedValue({
+    jest.mocked(contractScripts.getSbtMintBurnCountsByAddress).mockResolvedValue({
       mintedCountByAddress: {},
       burnedCountByAddress: {},
     });
@@ -191,18 +205,18 @@ describe('SBTFilter holder cache guards', () => {
   });
 
   it('keeps unresolved non-general selected SBT slugs scoped to their explicit cache bucket and fetch slug', async () => {
-    getSessionChainId.mockImplementation((slug) => (slug === '' ? 84532 : null));
-    getSessionSlugByName.mockReturnValue('');
-    normalizeSessionSlug.mockImplementation((value) =>
+    jest.mocked(getSessionChainId).mockImplementation((slug) => (slug === '' ? 84532 : null));
+    jest.mocked(getSessionSlugByName).mockReturnValue('');
+    jest.mocked(normalizeSessionSlug).mockImplementation((value) =>
       String(value || '')
         .trim()
         .toLowerCase(),
     );
-    cacheScripts.peekCacheSync.mockImplementation((namespace) => {
+    jest.mocked(cachePeekFixture(cacheScripts).peekCacheSync).mockImplementation((namespace) => {
       if (namespace !== 'sbtCache') return {};
       return {};
     });
-    contractScripts.getSbtMintBurnCountsByAddress.mockResolvedValue({
+    jest.mocked(contractScripts.getSbtMintBurnCountsByAddress).mockResolvedValue({
       mintedCountByAddress: { '0xa': 1 },
       burnedCountByAddress: {},
       scannedToBlock: 99,
@@ -234,7 +248,9 @@ describe('SBTFilter holder cache guards', () => {
     expect(contractScripts.getSbtMintBurnCountsByAddress).toHaveBeenCalledWith('none', '0xsbt', 0, 'latest', 'edge');
     expect(cacheScripts.peekCacheSync).toHaveBeenCalledWith('sbtCache', 'edge', { clone: false });
     expect(
-      cacheScripts.peekCacheSync.mock.calls.some(([namespace, slug]) => namespace === 'sbtCache' && slug === ''),
+      jest
+        .mocked(cachePeekFixture(cacheScripts).peekCacheSync)
+        .mock.calls.some(([namespace, slug]) => namespace === 'sbtCache' && slug === ''),
     ).toBe(false);
     expect(cacheScripts.writeCache).toHaveBeenCalledWith(
       'sbtCache',
@@ -268,7 +284,7 @@ describe('SBTFilter holder cache guards', () => {
 
   it('does not mark holder counts loaded when the count scan fails', async () => {
     const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
-    cacheScripts.peekCacheSync.mockImplementation((namespace) => {
+    jest.mocked(cachePeekFixture(cacheScripts).peekCacheSync).mockImplementation((namespace) => {
       if (namespace !== 'sbtCache') return {};
       return {
         84532: {
@@ -280,7 +296,7 @@ describe('SBTFilter holder cache guards', () => {
         },
       };
     });
-    contractScripts.getSbtMintBurnCountsByAddress.mockResolvedValue({
+    jest.mocked(contractScripts.getSbtMintBurnCountsByAddress).mockResolvedValue({
       mintedCountByAddress: {},
       burnedCountByAddress: {},
       ok: false,
