@@ -14,7 +14,8 @@ import { isExecutionRevertDuringEstimate, extractEstimateErrorMessage } from './
 type ContractWriteReceipt = {
   [K in keyof ethers.providers.TransactionReceipt]: ethers.providers.TransactionReceipt[K];
 };
-type WriteContract = Pick<ethers.Contract, 'address' | 'interface' | 'estimateGas' | 'callStatic'> & {
+type WriteContract = Partial<Pick<ethers.Contract, 'address' | 'estimateGas' | 'callStatic'>> & {
+  interface?: Pick<ethers.utils.Interface, 'encodeFunctionData'> & Partial<Pick<ethers.utils.Interface, 'parseLog'>>;
   target?: string;
 };
 type WriteProvider = Partial<Pick<ethers.providers.JsonRpcProvider, 'call' | 'getCode'>> & {
@@ -359,7 +360,7 @@ const sendContractWriteViaProvider = async ({
     !(receipt.logs || []).some((entry) => {
       if (String(entry?.address || '').toLowerCase() !== String(to).toLowerCase()) return false;
       try {
-        return contract.interface.parseLog(entry)?.name === expectedEvent;
+        return contract.interface?.parseLog?.(entry)?.name === expectedEvent;
       } catch {
         return false;
       }

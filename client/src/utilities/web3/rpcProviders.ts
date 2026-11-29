@@ -69,6 +69,7 @@ type UnknownRecord = Record<string, unknown>;
 type EthersProvider = ethers.providers.BaseProvider & {
   __CE_RPC_META?: RpcProviderMeta;
   __CE_RPC_CACHE_KEY?: string;
+  providerConfigs?: ReadonlyArray<ethers.providers.FallbackProviderConfig>;
 };
 type SessionConfigLike = SessionConfig;
 type ReadProviderGroupOptions = {
