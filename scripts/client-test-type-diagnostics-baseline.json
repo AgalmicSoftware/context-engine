@@ -1099,42 +1099,6 @@
       "count": 2
     },
     {
-      "signature": "src/components/UserPage/UserPage.cacheRefresh.testUtils.tsx|TS2339|Property 'mockResolvedValue' does not exist on type '(args?: { sessionConfig?: SessionConfigLike | null | undefined; sessionSlug?: string | undefined; account?: string | undefined; resourceKey?: SponsoredResource; }) => Promise<...>'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/UserPage/UserPage.cacheRefresh.testUtils.tsx|TS2345|Argument of type 'any' is not assignable to parameter of type 'never'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/UserPage/UserPage.cacheRefresh.testUtils.tsx|TS7006|Parameter 'node' implicitly has an 'any' type.",
-      "count": 4
-    },
-    {
-      "signature": "src/components/UserPage/UserPage.cacheRefresh.testUtils.tsx|TS7006|Parameter 'predicate' implicitly has an 'any' type.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/UserPage/UserPage.cacheRefresh.testUtils.tsx|TS7006|Parameter 'text' implicitly has an 'any' type.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/UserPage/UserPage.cacheRefresh.testUtils.tsx|TS7017|Element implicitly has an 'any' type because type 'typeof globalThis' has no index signature.",
-      "count": 5
-    },
-    {
-      "signature": "src/components/UserPage/UserPage.cacheRefresh.testUtils.tsx|TS7023|'collectTreeNodes' implicitly has return type 'any' because it does not have a return type annotation and is referenced directly or indirectly in one of its return expressions.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/UserPage/UserPage.cacheRefresh.testUtils.tsx|TS7023|'treeHasText' implicitly has return type 'any' because it does not have a return type annotation and is referenced directly or indirectly in one of its return expressions.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/UserPage/UserPage.cacheRefresh.testUtils.tsx|TS7024|Function implicitly has return type 'any' because it does not have a return type annotation and is referenced directly or indirectly in one of its return expressions.",
-      "count": 1
-    },
-    {
       "signature": "src/components/UserPage/userPageAnalysisSessionHelpers.test.ts|TS2554|Expected 0 arguments, but got 1.",
       "count": 1
     },
