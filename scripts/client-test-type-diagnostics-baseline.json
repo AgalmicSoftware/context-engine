@@ -55,22 +55,6 @@
       "count": 1
     },
     {
-      "signature": "src/components/MainSite/routeSessionResolution.test.ts|TS2554|Expected 0 arguments, but got 1.",
-      "count": 2
-    },
-    {
-      "signature": "src/components/MainSite/sessionDisplayHelpers.test.ts|TS2554|Expected 0 arguments, but got 2.",
-      "count": 3
-    },
-    {
-      "signature": "src/components/MainSite/sessionDisplayHelpers.test.ts|TS2554|Expected 1 arguments, but got 2.",
-      "count": 2
-    },
-    {
-      "signature": "src/components/MainSite/sessionFallbackRedirect.test.ts|TS2554|Expected 0 arguments, but got 2.",
-      "count": 1
-    },
-    {
       "signature": "src/components/Shared/AudioInput/AudioInput.test.tsx|TS2322|Type '(handler: TimerHandler) => number' is not assignable to type '((handler: TimerHandler, timeout?: number | undefined, ...arguments: any[]) => number) & { (handler: TimerHandler, timeout?: number | undefined, ...arguments: any[]): number; <TArgs extends any[]>(callback: (...args: TArgs) => void, delay?: number | undefined, ...args: TArgs): Timeout; (callback: (_: void) => void, ...'.",
       "count": 1
     },
