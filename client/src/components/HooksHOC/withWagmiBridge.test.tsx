@@ -55,7 +55,7 @@ jest.mock('utilities/logging.js', () => ({
   }),
 }));
 
-const mockGetSessionNetwork = getSessionNetwork as jest.Mock;
+const mockGetSessionNetwork = jest.mocked(getSessionNetwork);
 const mockLogoutPasskeyWallet = logoutPasskeyWallet as jest.Mock;
 const mockClearUserExplicitlyDisconnected = clearUserExplicitlyDisconnected as jest.Mock;
 const mockWasUserExplicitlyDisconnected = wasUserExplicitlyDisconnected as jest.Mock;
@@ -355,7 +355,7 @@ describe('WagmiHooksHOC explicit disconnect flag handling', () => {
 
   it('keeps provider selection strict when active session slug is unresolved', async () => {
     configureWagmiMocks({ address: undefined });
-    mockGetSessionNetwork.mockImplementation((slug: string) => {
+    mockGetSessionNetwork.mockImplementation((slug: unknown) => {
       if (slug === 'missing-session-slug') return null;
       if (slug === '') {
         return { id: 8453, chainId: 8453, name: 'Base' };
