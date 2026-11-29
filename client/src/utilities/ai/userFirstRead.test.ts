@@ -1,22 +1,34 @@
 import { analyzeUserOpinions } from './aiClient.js';
-import { getEffectiveAiConfig } from './aiSettings.js';
+import { getEffectiveAiConfig as getEffectiveAiConfigImpl } from './aiSettings.js';
 import { analyzeUserFirstRead } from './userFirstRead';
-import { getCorsProxyUrlOrThrow } from '../worker/corsProxy.js';
-import { fetchWorkerWithAuth } from '../worker/workerAuth.js';
+import { getCorsProxyUrlOrThrow as getCorsProxyUrlOrThrowImpl } from '../worker/corsProxy.js';
+import { fetchWorkerWithAuth as fetchWorkerWithAuthImpl } from '../worker/workerAuth.js';
 
 jest.mock('./aiSettings.js', () => ({ getEffectiveAiConfig: jest.fn(), getEffectiveTranscriptionConfig: jest.fn() }));
 jest.mock('../worker/corsProxy.js', () => ({ getCorsProxyUrlOrThrow: jest.fn() }));
 jest.mock('../worker/workerAuth.js', () => ({ fetchWorkerWithAuth: jest.fn() }));
 jest.mock('../logging.js', () => ({ createLogger: () => ({ log: jest.fn(), warn: jest.fn(), error: jest.fn() }) }));
 
-const reply = (value) => ({ ok: true, json: async () => ({ completion: JSON.stringify(value) }) });
+const getEffectiveAiConfig =
+  jest.mocked<
+    (
+      ...args: Parameters<typeof getEffectiveAiConfigImpl>
+    ) => Promise<Partial<Awaited<ReturnType<typeof getEffectiveAiConfigImpl>>>>
+  >(getEffectiveAiConfigImpl);
+const getCorsProxyUrlOrThrow = jest.mocked(getCorsProxyUrlOrThrowImpl);
+const fetchWorkerWithAuth =
+  jest.mocked<(...args: Parameters<typeof fetchWorkerWithAuthImpl>) => Promise<Partial<Response>>>(
+    fetchWorkerWithAuthImpl,
+  );
+
+const reply = (value: unknown) => ({ ok: true, json: async () => ({ completion: JSON.stringify(value) }) });
 const options = { sessionSlug: 'session-a', throwOnError: true };
 
 describe('the quick first read of a person', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     // The session's fast model unless the thinking one is asked for.
-    getEffectiveAiConfig.mockImplementation(async ({ thinking }) => ({
+    getEffectiveAiConfig.mockImplementation(async ({ thinking } = {}) => ({
       provider: 'openai',
       model: thinking ? 'gpt-6.1-sol' : 'gpt-6.1-terra',
       apiKeySource: 'session',
@@ -36,7 +48,7 @@ describe('the quick first read of a person', () => {
     });
 
     expect(getEffectiveAiConfig).toHaveBeenCalledWith(expect.objectContaining({ thinking: false }));
-    const body = JSON.parse(fetchWorkerWithAuth.mock.calls[0][1].body);
+    const body = JSON.parse(String(fetchWorkerWithAuth.mock.calls[0][1]?.body));
     expect(body).toMatchObject({ model: 'gpt-6.1-terra', taskType: 'summarize', max_output_tokens: 800 });
     expect(body.response_format).toMatchObject({ type: 'json_schema', name: 'user_first_read' });
     expect(body.messages[0].content).toContain('"headline": one sentence of at most 20 words');
@@ -46,7 +58,9 @@ describe('the quick first read of a person', () => {
     fetchWorkerWithAuth.mockResolvedValue(
       reply({ headline: `Long ${'x'.repeat(400)}`, points: ['Two\n\nlines', { text: 'not a line' }, 'y'.repeat(300)] }),
     );
-    const { headline, points } = await analyzeUserFirstRead({}, options);
+    const firstRead = await analyzeUserFirstRead({}, options);
+    if (!firstRead) throw new Error('Expected a first read');
+    const { headline, points } = firstRead;
     expect(headline).toHaveLength(200);
     expect(points).toEqual(['Two lines', 'y'.repeat(140)]);
 
@@ -69,7 +83,7 @@ describe('the quick first read of a person', () => {
   it('does not wait for the analysis: it has its own lane beside the shared AI queue', async () => {
     let finishAnalysis = () => {};
     fetchWorkerWithAuth.mockImplementation((_url, init) =>
-      JSON.parse(init.body).model === 'gpt-6.1-sol'
+      JSON.parse(String(init?.body)).model === 'gpt-6.1-sol'
         ? new Promise((resolve) => {
             finishAnalysis = () => resolve(reply({ summary: 'The full analysis.' }));
           })

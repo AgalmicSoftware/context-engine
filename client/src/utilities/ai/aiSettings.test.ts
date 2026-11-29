@@ -37,7 +37,7 @@ describe('aiSettings secret resolution', () => {
     jest.restoreAllMocks();
   });
 
-  const seedSessionAiSettings = (ai = {}) => {
+  const seedSessionAiSettings = (ai: unknown = {}) => {
     localStorage.setItem(
       REGISTRY_CACHE_KEY,
       JSON.stringify({
@@ -68,9 +68,9 @@ describe('aiSettings secret resolution', () => {
   });
 
   it('names no model for a lane the session leaves empty, so each Worker applies its own fallback', async () => {
-    const requestModels = async (ai) => {
+    const requestModels = async (ai: unknown) => {
       seedSessionAiSettings(ai);
-      const config = (thinking) =>
+      const config = (thinking: boolean) =>
         getEffectiveAiConfig({ sessionSlug: '', preferLocal: false, thinking, resolveSecrets: false });
       return [(await config(false)).requestModel, (await config(true)).requestModel];
     };
@@ -91,7 +91,7 @@ describe('aiSettings secret resolution', () => {
   });
 
   it('moves a saved preset to its current models, and a removed preset to the default', () => {
-    const save = (settings) =>
+    const save = (settings: unknown) =>
       localStorage.setItem(
         AI_SETTINGS_STORAGE_KEY,
         JSON.stringify({ v: 1, kind: AI_SETTINGS_ENVELOPE_KIND, settings }),
@@ -155,7 +155,7 @@ describe('aiSettings secret resolution', () => {
 
     const settings = getLocalAiSettings();
     const storedRaw = localStorage.getItem(AI_SETTINGS_STORAGE_KEY);
-    const stored = JSON.parse(storedRaw);
+    const stored = JSON.parse(String(storedRaw));
     const persisted = readLocalAiSettingsEnvelope();
 
     expect(saved.providers.anthropic.apiKey).toBe('sk-ant-test');
@@ -165,7 +165,7 @@ describe('aiSettings secret resolution', () => {
     expect(stored.kind).toBe(AI_SETTINGS_ENVELOPE_KIND);
     expect(stored.settings.providers.anthropic.apiKey).toBe('');
     expect(stored.settings.providers.anthropic.encryptedApiKey).toBe('{"v":1,"ciphertext":"enc"}');
-    expect(persisted.settings.providers.anthropic.apiKey).toBe('');
+    expect(persisted).toHaveProperty(['settings', 'providers', 'anthropic', 'apiKey'], '');
   });
 
   it('does not downgrade an existing local AI envelope during normal saves', () => {
@@ -182,7 +182,7 @@ describe('aiSettings secret resolution', () => {
       useLocal: false,
       reasoningEffort: 'high',
     });
-    const stored = JSON.parse(localStorage.getItem(AI_SETTINGS_STORAGE_KEY));
+    const stored = JSON.parse(String(localStorage.getItem(AI_SETTINGS_STORAGE_KEY)));
 
     expect(saved.useLocal).toBe(false);
     expect(saved.reasoningEffort).toBe('high');
@@ -251,7 +251,7 @@ describe('aiSettings secret resolution', () => {
     );
     const storedRaw = localStorage.getItem(AI_SETTINGS_STORAGE_KEY);
     expect(storedRaw).not.toContain('sk-open-test');
-    const stored = JSON.parse(storedRaw);
+    const stored = JSON.parse(String(storedRaw));
     expect(stored.settings.providers.openai.apiKey).toBe('');
     expect(stored.settings.providers.openai.encryptedApiKey).toBe('{"v":1,"ciphertext":"enc"}');
     expect(stored.metadata).toEqual(
