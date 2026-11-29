@@ -12,7 +12,7 @@ describe('RpcProvidersChainReadsPort', () => {
     const balanceWei: BigNumberish = '420000000000000000';
     const provider = {
       getBlockNumber: jest.fn(async () => latestBlock),
-      getBalance: jest.fn(async () => balanceWei),
+      getBalance: jest.fn<(arg0?: unknown) => Promise<string>>(async () => balanceWei),
       providerMarker: 'low-level-provider',
     };
     const getReadProviderForChain = jest

@@ -33,13 +33,13 @@ describe('surveyResultsFetchResponsesRuntime', () => {
 
   it('queues exactly one follow-up flush when a request arrives in flight', async () => {
     const microtasks: VoidFunction[] = [];
-    let resolveFirstFetch: (() => void) | null = null;
+    const firstFetch = { resolve: null as (() => void) | null };
     const fetchResponses = jest
       .fn()
       .mockImplementationOnce(
         () =>
           new Promise<void>((resolve) => {
-            resolveFirstFetch = resolve;
+            firstFetch.resolve = resolve;
           }),
       )
       .mockResolvedValue(undefined);
@@ -61,7 +61,7 @@ describe('surveyResultsFetchResponsesRuntime', () => {
       requestScheduled: false,
     });
 
-    resolveFirstFetch?.();
+    firstFetch.resolve?.();
     await Promise.resolve();
     await Promise.resolve();
 

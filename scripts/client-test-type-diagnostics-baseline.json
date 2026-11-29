@@ -87,50 +87,6 @@
       "count": 1
     },
     {
-      "signature": "src/domains/chain/rpcProvidersChainReadsPort.test.ts|TS2554|Expected 0 arguments, but got 1.",
-      "count": 1
-    },
-    {
-      "signature": "src/domains/sbts/sbtMetadataReadsPort.test.ts|TS2554|Expected 0 arguments, but got 2.",
-      "count": 1
-    },
-    {
-      "signature": "src/domains/sbts/sbtMetadataReadsPort.test.ts|TS2554|Expected 0 arguments, but got 3.",
-      "count": 3
-    },
-    {
-      "signature": "src/domains/sbts/sbtMetadataReadsPort.test.ts|TS2554|Expected 0 arguments, but got 4.",
-      "count": 2
-    },
-    {
-      "signature": "src/domains/surveys/questionArweaveCacheBranches.test.ts|TS18046|'localNode.arweaveTxCache' is of type 'unknown'.",
-      "count": 2
-    },
-    {
-      "signature": "src/domains/surveys/questionArweaveCacheBranches.test.ts|TS18046|'localNode.arweaveTxFailureCache' is of type 'unknown'.",
-      "count": 2
-    },
-    {
-      "signature": "src/domains/surveys/surveyResultsFetchResponsesRuntime.test.ts|TS2349|This expression is not callable.",
-      "count": 1
-    },
-    {
-      "signature": "src/domains/worker/adminWorkerPorts.test.ts|TS2322|Type 'Mock<() => Promise<{ ok: boolean; status: number; }>>' is not assignable to type '(url: string, options?: RequestInit | undefined, context?: AdminWorkerFetchContext | undefined) => Promise<AdminWorkerFetchResponse>'.",
-      "count": 2
-    },
-    {
-      "signature": "src/domains/worker/adminWorkerPorts.test.ts|TS2554|Expected 0 arguments, but got 1.",
-      "count": 1
-    },
-    {
-      "signature": "src/domains/worker/adminWorkerPorts.test.ts|TS2554|Expected 0 arguments, but got 2.",
-      "count": 1
-    },
-    {
-      "signature": "src/domains/worker/workerGroupPorts.test.ts|TS2554|Expected 0 arguments, but got 2.",
-      "count": 1
-    },
-    {
       "signature": "src/index.runtimeConfig.test.tsx|TS2554|Expected 0 arguments, but got 1.",
       "count": 1
     },
