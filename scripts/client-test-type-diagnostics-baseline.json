@@ -303,18 +303,6 @@
       "count": 3
     },
     {
-      "signature": "src/components/SurveyTool/CreateQuestionsAndSurveys.cache.test.ts|TS2339|Property 'flushNow' does not exist on type 'CacheUpdateCoalescerLike'.",
-      "count": 2
-    },
-    {
-      "signature": "src/components/SurveyTool/CreateQuestionsAndSurveys.cache.test.ts|TS2339|Property 'props' does not exist on type '{}'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/CreateQuestionsAndSurveys.cache.test.ts|TS2345|Argument of type '(handler: (event: any) => void) => () => void' is not assignable to parameter of type '(...args: unknown[]) => unknown'.",
-      "count": 1
-    },
-    {
       "signature": "src/components/SurveyTool/CreateQuestionsAndSurveys.litSubmit.test.ts|TS2322|Type 'Mock<() => { gateMap: { default_gate: { id: string; gateId: string; label: string; sbtAddress: string; chainId: number; mode: string; }; }; gateOptions: { id: string; label: string; badgeLabel: string; color: string; }[]; defaultGateId: string; }>' is not assignable to type '(cfgIn?: unknown, { isStandaloneQuestion }?: CreateSurveyGateOptionsArgs) => CreateSurveyGateOptionsResult'.",
       "count": 2
     },
@@ -351,14 +339,6 @@
       "count": 2
     },
     {
-      "signature": "src/components/SurveyTool/CreateQuestionsAndSurveys.questionCache.test.ts|TS2345|Argument of type 'Error' is not assignable to parameter of type 'never'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/CreateQuestionsAndSurveys.questionCache.test.ts|TS2345|Argument of type 'undefined' is not assignable to parameter of type 'never'.",
-      "count": 5
-    },
-    {
       "signature": "src/components/SurveyTool/CreateQuestionsAndSurveys.questionCache.test.ts|TS2571|Object is of type 'unknown'.",
       "count": 1
     },
@@ -379,24 +359,8 @@
       "count": 3
     },
     {
-      "signature": "src/components/SurveyTool/CreateQuestionsAndSurveys.surveyCacheSubmit.test.ts|TS2345|Argument of type 'undefined' is not assignable to parameter of type 'never'.",
-      "count": 2
-    },
-    {
       "signature": "src/components/SurveyTool/CreateQuestionsAndSurveys.surveyCacheSubmit.test.ts|TS2769|No overload matches this call.",
       "count": 2
-    },
-    {
-      "signature": "src/components/SurveyTool/QuestionFilter.aiRanking.test.ts|TS2322|Type '{ apiKey: string; }' is not assignable to type 'NormalizedAiProviderSettings'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/QuestionFilter.aiRanking.test.ts|TS2322|Type 'Promise<unknown>' is not assignable to type 'Promise<string[]>'.",
-      "count": 5
-    },
-    {
-      "signature": "src/components/SurveyTool/QuestionFilter.aiRanking.test.ts|TS2345|Argument of type '{ providers: {}; }' is not assignable to parameter of type 'NormalizedAiSettings'.",
-      "count": 14
     },
     {
       "signature": "src/components/SurveyTool/QuestionsDashboard.test.tsx|TS2345|Argument of type '(namespace?: string, slug?: string) => any' is not assignable to parameter of type '(namespace: unknown, slug?: unknown, options?: CachePeekOptions | undefined) => unknown'.",
@@ -452,30 +416,6 @@
     },
     {
       "signature": "src/components/SurveyTool/surveyQuestionsDraftPersistenceRuntime.test.ts|TS2554|Expected 0 arguments, but got 2.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsEditDiffRuntime.test.ts|TS18048|'helpers' is possibly 'undefined'.",
-      "count": 13
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsEditDiffRuntime.test.ts|TS18048|'inputs' is possibly 'undefined'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsEditDiffRuntime.test.ts|TS2493|Tuple type '[]' of length '0' has no element at index '0'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsEditDiffRuntime.test.ts|TS2493|Tuple type '[]' of length '0' has no element at index '1'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsEditDiffRuntime.test.ts|TS2493|Tuple type '[]' of length '0' has no element at index '2'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsEditDiffRuntime.test.ts|TS2554|Expected 0 arguments, but got 1.",
       "count": 1
     },
     {
@@ -608,82 +548,6 @@
     },
     {
       "signature": "src/components/SurveyTool/SurveyQuestionsSurveyAnswersView.test.tsx|TS2554|Expected 1 arguments, but got 4.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsTypes.test.ts|TS2322|Type '({ prevSurveysResponseState }: { prevSurveysResponseState: any; }) => any[]' is not assignable to type '(args: UnknownRecord) => unknown[]'.",
-      "count": 2
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsTypes.test.ts|TS2554|Expected 4 arguments, but got 5.",
-      "count": 2
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsTypes.test.ts|TS7005|Variable 'answerAudiencePlanInputs' implicitly has an 'any[]' type.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsTypes.test.ts|TS7005|Variable 'calls' implicitly has an 'any[]' type.",
-      "count": 2
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsTypes.test.ts|TS7005|Variable 'encryptionPlanInputs' implicitly has an 'any[]' type.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsTypes.test.ts|TS7006|Parameter '_existing' implicitly has an 'any' type.",
-      "count": 2
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsTypes.test.ts|TS7006|Parameter 'currentState' implicitly has an 'any' type.",
-      "count": 2
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsTypes.test.ts|TS7006|Parameter 'incoming' implicitly has an 'any' type.",
-      "count": 2
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsTypes.test.ts|TS7006|Parameter 'left' implicitly has an 'any' type.",
-      "count": 2
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsTypes.test.ts|TS7006|Parameter 'pool' implicitly has an 'any' type.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsTypes.test.ts|TS7006|Parameter 'prompt' implicitly has an 'any' type.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsTypes.test.ts|TS7006|Parameter 'qid' implicitly has an 'any' type.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsTypes.test.ts|TS7006|Parameter 'questionPool' implicitly has an 'any' type.",
-      "count": 2
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsTypes.test.ts|TS7006|Parameter 'right' implicitly has an 'any' type.",
-      "count": 2
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsTypes.test.ts|TS7006|Parameter 'surveyIndex' implicitly has an 'any' type.",
-      "count": 2
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsTypes.test.ts|TS7031|Binding element 'prevSurveysResponseState' implicitly has an 'any' type.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsTypes.test.ts|TS7034|Variable 'answerAudiencePlanInputs' implicitly has type 'any[]' in some locations where its type cannot be determined.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsTypes.test.ts|TS7034|Variable 'calls' implicitly has type 'any[]' in some locations where its type cannot be determined.",
-      "count": 2
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsTypes.test.ts|TS7034|Variable 'encryptionPlanInputs' implicitly has type 'any[]' in some locations where its type cannot be determined.",
       "count": 1
     },
     {

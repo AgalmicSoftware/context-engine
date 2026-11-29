@@ -170,7 +170,7 @@ describe('QuestionFilter AI ranking lifecycle', () => {
     const instance = new QuestionFilter({ activeSessionSlug: 'edge' });
 
     gateSpy.mockReturnValue({ status: sponsoredAccess.SPONSORED_GATE_STATES.UNAVAILABLE });
-    localSpy.mockReturnValue({ providers: {} });
+    localSpy.mockReturnValue(aiSettings.normalizeAiSettings({ providers: {} }));
     expect(instance.getAiAccessState()).toMatchObject({
       enabled: false,
       sponsoredAvailable: false,
@@ -178,14 +178,14 @@ describe('QuestionFilter AI ranking lifecycle', () => {
     });
 
     gateSpy.mockReturnValue({ status: sponsoredAccess.SPONSORED_GATE_STATES.UNAVAILABLE });
-    localSpy.mockReturnValue({ providers: { openai: { apiKey: 'sk-local' } } });
+    localSpy.mockReturnValue(aiSettings.normalizeAiSettings({ providers: { openai: { apiKey: 'sk-local' } } }));
     expect(instance.getAiAccessState()).toMatchObject({
       enabled: true,
       localKeyAvailable: true,
     });
 
     gateSpy.mockReturnValue({ status: sponsoredAccess.SPONSORED_GATE_STATES.RESTRICTED });
-    localSpy.mockReturnValue({ providers: {} });
+    localSpy.mockReturnValue(aiSettings.normalizeAiSettings({ providers: {} }));
     expect(instance.getAiAccessState()).toMatchObject({
       enabled: true,
       sponsoredAvailable: true,
@@ -199,7 +199,9 @@ describe('QuestionFilter AI ranking lifecycle', () => {
     const gateSpy = jest
       .spyOn(sponsoredAccessAny, 'resolveSponsoredGateStateForResource')
       .mockReturnValue({ status: sponsoredAccess.SPONSORED_GATE_STATES.OPEN });
-    const localSpy = jest.spyOn(aiSettings, 'getLocalAiSettings').mockReturnValue({ providers: {} });
+    const localSpy = jest
+      .spyOn(aiSettings, 'getLocalAiSettings')
+      .mockReturnValue(aiSettings.normalizeAiSettings({ providers: {} }));
     const rankSpy = jest.spyOn(aiClient, 'rankQuestionsAI').mockResolvedValue(['q3', 'q1']);
 
     const questions = [
@@ -274,7 +276,9 @@ describe('QuestionFilter AI ranking lifecycle', () => {
     const gateSpy = jest
       .spyOn(sponsoredAccessAny, 'resolveSponsoredGateStateForResource')
       .mockReturnValue({ status: sponsoredAccess.SPONSORED_GATE_STATES.OPEN });
-    const localSpy = jest.spyOn(aiSettings, 'getLocalAiSettings').mockReturnValue({ providers: {} });
+    const localSpy = jest
+      .spyOn(aiSettings, 'getLocalAiSettings')
+      .mockReturnValue(aiSettings.normalizeAiSettings({ providers: {} }));
     const rankSpy = jest.spyOn(aiClient, 'rankQuestionsAI').mockResolvedValue(['q3', 'q1']);
 
     const questions = [
@@ -515,7 +519,7 @@ describe('QuestionFilter AI ranking lifecycle', () => {
     jest
       .spyOn(sponsoredAccessAny, 'resolveSponsoredGateStateForResource')
       .mockReturnValue({ status: sponsoredAccess.SPONSORED_GATE_STATES.OPEN });
-    jest.spyOn(aiSettings, 'getLocalAiSettings').mockReturnValue({ providers: {} });
+    jest.spyOn(aiSettings, 'getLocalAiSettings').mockReturnValue(aiSettings.normalizeAiSettings({ providers: {} }));
     const rankSpy = jest.spyOn(aiClient, 'rankQuestionsAI').mockResolvedValue(['q4']);
     const onFilter = jest.fn();
     const questions = [
@@ -784,7 +788,7 @@ describe('QuestionFilter AI ranking lifecycle', () => {
     jest
       .spyOn(sponsoredAccessAny, 'resolveSponsoredGateStateForResource')
       .mockReturnValue({ status: sponsoredAccess.SPONSORED_GATE_STATES.OPEN });
-    jest.spyOn(aiSettings, 'getLocalAiSettings').mockReturnValue({ providers: {} });
+    jest.spyOn(aiSettings, 'getLocalAiSettings').mockReturnValue(aiSettings.normalizeAiSettings({ providers: {} }));
     const rankSpy = jest.spyOn(aiClient, 'rankQuestionsAI').mockResolvedValue(['q1']);
 
     const questions = [{ id: 'q1', type: 'binary', tags: [], prompt: 'Q1' }];
@@ -850,7 +854,9 @@ describe('QuestionFilter AI ranking lifecycle', () => {
     const gateSpy = jest
       .spyOn(sponsoredAccessAny, 'resolveSponsoredGateStateForResource')
       .mockReturnValue({ status: sponsoredAccess.SPONSORED_GATE_STATES.OPEN });
-    const localSpy = jest.spyOn(aiSettings, 'getLocalAiSettings').mockReturnValue({ providers: {} });
+    const localSpy = jest
+      .spyOn(aiSettings, 'getLocalAiSettings')
+      .mockReturnValue(aiSettings.normalizeAiSettings({ providers: {} }));
     const rankSpy = jest
       .spyOn(aiClient, 'rankQuestionsAI')
       .mockResolvedValueOnce(['q1'])
@@ -924,7 +930,9 @@ describe('QuestionFilter AI ranking lifecycle', () => {
     const gateSpy = jest
       .spyOn(sponsoredAccessAny, 'resolveSponsoredGateStateForResource')
       .mockReturnValue({ status: sponsoredAccess.SPONSORED_GATE_STATES.OPEN });
-    const localSpy = jest.spyOn(aiSettings, 'getLocalAiSettings').mockReturnValue({ providers: {} });
+    const localSpy = jest
+      .spyOn(aiSettings, 'getLocalAiSettings')
+      .mockReturnValue(aiSettings.normalizeAiSettings({ providers: {} }));
     const rankSpy = jest.spyOn(aiClient, 'rankQuestionsAI').mockResolvedValue(['q2']);
 
     const questions = [
@@ -993,7 +1001,9 @@ describe('QuestionFilter AI ranking lifecycle', () => {
     const gateSpy = jest
       .spyOn(sponsoredAccessAny, 'resolveSponsoredGateStateForResource')
       .mockReturnValue({ status: sponsoredAccess.SPONSORED_GATE_STATES.OPEN });
-    const localSpy = jest.spyOn(aiSettings, 'getLocalAiSettings').mockReturnValue({ providers: {} });
+    const localSpy = jest
+      .spyOn(aiSettings, 'getLocalAiSettings')
+      .mockReturnValue(aiSettings.normalizeAiSettings({ providers: {} }));
     const rankSpy = jest.spyOn(aiClient, 'rankQuestionsAI').mockResolvedValue(['q1']);
 
     const instance = new QuestionFilter({
@@ -1077,10 +1087,12 @@ describe('QuestionFilter AI ranking lifecycle', () => {
     const gateSpy = jest
       .spyOn(sponsoredAccessAny, 'resolveSponsoredGateStateForResource')
       .mockReturnValue({ status: sponsoredAccess.SPONSORED_GATE_STATES.OPEN });
-    const localSpy = jest.spyOn(aiSettings, 'getLocalAiSettings').mockReturnValue({ providers: {} });
+    const localSpy = jest
+      .spyOn(aiSettings, 'getLocalAiSettings')
+      .mockReturnValue(aiSettings.normalizeAiSettings({ providers: {} }));
 
     let resolveRank: ((value: any) => void) | null = null;
-    const rankPromise = new Promise((resolve) => {
+    const rankPromise = new Promise<string[]>((resolve) => {
       resolveRank = resolve as (value: any) => void;
     });
     const rankSpy = jest.spyOn(aiClient, 'rankQuestionsAI').mockImplementationOnce(() => rankPromise);
@@ -1153,14 +1165,16 @@ describe('QuestionFilter AI ranking lifecycle', () => {
     const gateSpy = jest
       .spyOn(sponsoredAccessAny, 'resolveSponsoredGateStateForResource')
       .mockReturnValue({ status: sponsoredAccess.SPONSORED_GATE_STATES.OPEN });
-    const localSpy = jest.spyOn(aiSettings, 'getLocalAiSettings').mockReturnValue({ providers: {} });
+    const localSpy = jest
+      .spyOn(aiSettings, 'getLocalAiSettings')
+      .mockReturnValue(aiSettings.normalizeAiSettings({ providers: {} }));
 
     let resolveFirst: ((value: any) => void) | null = null;
     let resolveSecond: ((value: any) => void) | null = null;
-    const firstPromise = new Promise((resolve) => {
+    const firstPromise = new Promise<string[]>((resolve) => {
       resolveFirst = resolve as (value: any) => void;
     });
-    const secondPromise = new Promise((resolve) => {
+    const secondPromise = new Promise<string[]>((resolve) => {
       resolveSecond = resolve as (value: any) => void;
     });
     const rankSpy = jest
@@ -1228,10 +1242,12 @@ describe('QuestionFilter AI ranking lifecycle', () => {
     const gateSpy = jest
       .spyOn(sponsoredAccessAny, 'resolveSponsoredGateStateForResource')
       .mockReturnValue({ status: sponsoredAccess.SPONSORED_GATE_STATES.OPEN });
-    const localSpy = jest.spyOn(aiSettings, 'getLocalAiSettings').mockReturnValue({ providers: {} });
+    const localSpy = jest
+      .spyOn(aiSettings, 'getLocalAiSettings')
+      .mockReturnValue(aiSettings.normalizeAiSettings({ providers: {} }));
 
     let resolveRank: ((value: any) => void) | null = null;
-    const rankPromise = new Promise((resolve) => {
+    const rankPromise = new Promise<string[]>((resolve) => {
       resolveRank = resolve as (value: any) => void;
     });
     const rankSpy = jest.spyOn(aiClient, 'rankQuestionsAI').mockImplementationOnce(() => rankPromise);
@@ -1304,10 +1320,12 @@ describe('QuestionFilter AI ranking lifecycle', () => {
     const gateSpy = jest
       .spyOn(sponsoredAccessAny, 'resolveSponsoredGateStateForResource')
       .mockReturnValue({ status: sponsoredAccess.SPONSORED_GATE_STATES.OPEN });
-    const localSpy = jest.spyOn(aiSettings, 'getLocalAiSettings').mockReturnValue({ providers: {} });
+    const localSpy = jest
+      .spyOn(aiSettings, 'getLocalAiSettings')
+      .mockReturnValue(aiSettings.normalizeAiSettings({ providers: {} }));
 
     let resolveRank: ((value: any) => void) | null = null;
-    const rankPromise = new Promise((resolve) => {
+    const rankPromise = new Promise<string[]>((resolve) => {
       resolveRank = resolve as (value: any) => void;
     });
     const rankSpy = jest.spyOn(aiClient, 'rankQuestionsAI').mockImplementationOnce(() => rankPromise);
@@ -1372,7 +1390,9 @@ describe('QuestionFilter AI ranking lifecycle', () => {
     const gateSpy = jest
       .spyOn(sponsoredAccessAny, 'resolveSponsoredGateStateForResource')
       .mockReturnValue({ status: sponsoredAccess.SPONSORED_GATE_STATES.OPEN });
-    const localSpy = jest.spyOn(aiSettings, 'getLocalAiSettings').mockReturnValue({ providers: {} });
+    const localSpy = jest
+      .spyOn(aiSettings, 'getLocalAiSettings')
+      .mockReturnValue(aiSettings.normalizeAiSettings({ providers: {} }));
     const rankingError = new Error('boom');
     const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
     const rankSpy = jest.spyOn(aiClient, 'rankQuestionsAI').mockRejectedValue(rankingError);

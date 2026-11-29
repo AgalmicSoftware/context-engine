@@ -5,7 +5,7 @@ import CreateQuestionsAndSurveys, {
   sanitizeDocumentUrls,
   selectManagedNetBucketSnapshot,
 } from './CreateQuestionsAndSurveys';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactElement, ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as cacheScripts from '../../utilities/cache/cacheScripts.js';
 import { arweaveClient } from '../../utilities/arweave/arweaveClient';
@@ -24,12 +24,7 @@ type CreateQuestionsAndSurveysHarness = InstanceType<typeof CreateQuestionsAndSu
   state: Record<string, unknown>;
   setState: (update: unknown, cb?: () => void) => void;
 };
-type TreeElement = Record<string, unknown> & {
-  props?: Record<string, unknown> & {
-    children?: unknown;
-    className?: unknown;
-  };
-};
+type TreeElement = ReactElement<Record<string, unknown> & { children?: ReactNode; className?: unknown }>;
 type TreeNode = unknown;
 type TreePredicate = (node: TreeElement) => boolean;
 
@@ -43,8 +38,9 @@ jest.mock('../../utilities/cache/cacheScripts.js', () => ({
 
 const REGISTRY_CACHE_KEY = 'dg:sessionRegistryCache:v1';
 const peekCacheSyncMock = cacheScripts.peekCacheSync as jest.Mock;
-const subscribeCacheUpdatesMock = cacheScripts.subscribeCacheUpdates as jest.Mock;
-const writeCacheOptimisticMock = cacheScripts.writeCacheOptimistic as jest.Mock;
+const subscribeCacheUpdatesMock = jest.mocked(cacheScripts.subscribeCacheUpdates);
+type CacheWriteFixture = (...args: Parameters<typeof cacheScripts.writeCacheOptimistic>) => Promise<unknown>;
+const writeCacheOptimisticMock = cacheScripts.writeCacheOptimistic as jest.MockedFunction<CacheWriteFixture>;
 
 const asTreeElement = (node: unknown): TreeElement | null =>
   node !== null && typeof node === 'object' ? (node as TreeElement) : null;
@@ -72,7 +68,7 @@ const makeInstance = (props: Partial<CreateQuestionsAndSurveysProps> = {}): Crea
   return instance;
 };
 
-const collectTreeNodes = (node: TreeNode, predicate: TreePredicate, acc: TreeNode[] = []): TreeNode[] => {
+const collectTreeNodes = (node: TreeNode, predicate: TreePredicate, acc: TreeElement[] = []): TreeElement[] => {
   if (node == null) return acc;
   if (Array.isArray(node)) {
     node.forEach((child) => collectTreeNodes(child, predicate, acc));

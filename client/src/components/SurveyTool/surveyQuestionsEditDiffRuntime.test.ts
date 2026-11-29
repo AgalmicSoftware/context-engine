@@ -1,5 +1,22 @@
 import { createSurveyQuestionsEditDiffRuntime } from './surveyQuestionsEditDiffRuntime';
 import type { SurveyQuestionsLegacyRecord } from './surveyQuestionsTypes';
+import type {
+  ChangedFieldsOrchestrationParams,
+  ChangedFieldsOrchestrationDeps,
+  ResponseSlice,
+} from './surveyToolChangedFieldsController';
+type DiffHelpersFixture = Omit<
+  ChangedFieldsOrchestrationDeps,
+  'resolveDiffBaselineSlice' | 'getIndexedQuestionEntryKeys'
+> & {
+  resolveDiffBaselineSlice: (allowLocalCache: boolean) => Partial<ResponseSlice>;
+  getIndexedQuestionEntryKeys: (source: unknown) => unknown;
+};
+type DiffInputsFixture = [
+  inputs: ChangedFieldsOrchestrationParams,
+  helpers: DiffHelpersFixture,
+  previousCache: unknown,
+];
 
 const normalizeQuestionIdKey = (value: unknown) =>
   String(value || '')
@@ -7,7 +24,7 @@ const normalizeQuestionIdKey = (value: unknown) =>
     .toLowerCase();
 
 const createContext = (overrides: SurveyQuestionsLegacyRecord = {}) => ({
-  areSurveyResponsesConsistent: jest.fn(() => true),
+  areSurveyResponsesConsistent: jest.fn((_options: unknown) => true),
   buildIndexedQuestionEntryKeys: jest.fn((source) => ({
     source,
     byId: new Map([['q1', 'Q1']]),
@@ -30,7 +47,7 @@ const createContext = (overrides: SurveyQuestionsLegacyRecord = {}) => ({
   normalizeFieldAudienceMode: jest.fn((mode) => mode || 'default'),
   normalizeQuestionIdKey: jest.fn(normalizeQuestionIdKey),
   normalizeResponseEncryptionAudience: jest.fn((audience, qid) => ({ audience, qid })),
-  orchestrateGetChangedQidsAndFields: jest.fn(() => ({
+  orchestrateGetChangedQidsAndFields: jest.fn((..._args: DiffInputsFixture) => ({
     result: {
       changedMap: { q1: ['answer'] },
       changedQids: ['q1'],
