@@ -1,5 +1,8 @@
 import { mockWithArgs } from './mockFunction.testUtils';
-import { runSurveyResultsAnalysisArtifactReadController } from './surveyResultsAnalysisArtifactReadController';
+import {
+  runSurveyResultsAnalysisArtifactReadController,
+  type SurveyResultsAnalysisArtifactReadControllerPorts,
+} from './surveyResultsAnalysisArtifactReadController';
 import type {
   SurveyResultsAnalysisArtifactCacheReadRequest,
   SurveyResultsAnalysisArtifactCacheTarget,
@@ -108,7 +111,9 @@ describe('surveyResultsAnalysisArtifactReadController', () => {
   });
 
   it('returns a read result with no artifact when stale or partial cache values are rejected', () => {
-    const readAnalysisArtifactCache = jest.fn(() => ({
+    const readAnalysisArtifactCache = jest.fn<
+      NonNullable<SurveyResultsAnalysisArtifactReadControllerPorts['readAnalysisArtifactCache']>
+    >(() => ({
       sessionResultsAnalysis: {
         [target.cacheKey]: {
           ...artifact,

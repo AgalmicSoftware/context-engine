@@ -17,7 +17,7 @@ jest.mock('../../utilities/cache/cacheScripts.js', () => ({
 const mockedGetAllSessionSlugs = getAllSessionSlugs as jest.MockedFunction<typeof getAllSessionSlugs>;
 const mockedGetSessionConfigBySlug = getSessionConfigBySlug as jest.MockedFunction<typeof getSessionConfigBySlug>;
 const mockedGetSessionSlugByName = getSessionSlugByName as jest.MockedFunction<typeof getSessionSlugByName>;
-const mockedPeekCacheSync = peekCacheSync as jest.MockedFunction<typeof peekCacheSync>;
+const mockedPeekCacheSync = jest.mocked(peekCacheSync<unknown>);
 
 describe('surveyToolSlugLookup', () => {
   beforeEach(() => {

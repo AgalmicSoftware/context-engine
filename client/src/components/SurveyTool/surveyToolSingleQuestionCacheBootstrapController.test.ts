@@ -6,6 +6,7 @@ import {
   resolveSingleQuestionCacheBootstrap,
   resolveSingleQuestionCacheBootstrapFlowPlan,
   resolveSingleQuestionCacheBootstrapStopHandlingPlan,
+  type SingleQuestionCacheBootstrapTarget,
 } from './surveyToolSingleQuestionCacheBootstrapController';
 
 type TestQuestionsCache = Record<
@@ -24,6 +25,13 @@ const ensureQuestionsNet = (cache: unknown, netId: string): TestQuestionsCache =
   nextCache[netId].questions = nextCache[netId].questions || {};
 
   return nextCache;
+};
+
+const bootstrapTarget: SingleQuestionCacheBootstrapTarget = {
+  account: '',
+  effectiveSingleSlug: '',
+  questionId: 'q1',
+  responderAddress: '',
 };
 
 describe('surveyToolSingleQuestionCacheBootstrapController', () => {
@@ -160,6 +168,7 @@ describe('surveyToolSingleQuestionCacheBootstrapController', () => {
     expect(
       resolveSingleQuestionCacheBootstrapFlowPlan({
         cacheBootstrapResult: {
+          target: bootstrapTarget,
           status: 'ready',
           cacheState,
           questionData: { id: 'q1', prompt: 'cached' },
@@ -179,6 +188,7 @@ describe('surveyToolSingleQuestionCacheBootstrapController', () => {
     expect(
       resolveSingleQuestionCacheBootstrapFlowPlan({
         cacheBootstrapResult: {
+          target: bootstrapTarget,
           status: 'seeded-from-recent',
           cacheState: null,
           questionData: { id: 'q1', prompt: 'recent' },
@@ -216,6 +226,7 @@ describe('surveyToolSingleQuestionCacheBootstrapController', () => {
     expect(
       resolveSingleQuestionCacheBootstrapFlowPlan({
         cacheBootstrapResult: {
+          target: bootstrapTarget,
           status: 'seeded-from-recent',
           cacheState: null,
           questionData: { id: 'q1', prompt: 'recent' },
@@ -241,7 +252,7 @@ describe('surveyToolSingleQuestionCacheBootstrapController', () => {
   it('plans missing cache state stops without creating parent side effects', () => {
     expect(
       resolveSingleQuestionCacheBootstrapFlowPlan({
-        cacheBootstrapResult: { status: 'missing-cache-state' },
+        cacheBootstrapResult: { status: 'missing-cache-state', target: bootstrapTarget },
       }),
     ).toEqual({
       action: 'stop',
@@ -337,6 +348,7 @@ describe('surveyToolSingleQuestionCacheBootstrapController', () => {
   it('plans retry stop handling without scheduling retries or applying state', () => {
     const cacheBootstrapPlan = resolveSingleQuestionCacheBootstrapFlowPlan({
       cacheBootstrapResult: {
+        target: bootstrapTarget,
         status: 'seeded-from-recent',
         cacheState: null,
         questionData: { id: 'q1', prompt: 'recent' },
@@ -407,6 +419,7 @@ describe('surveyToolSingleQuestionCacheBootstrapController', () => {
   it('plans fallback stop handling without logging or mutating parent state', () => {
     const cacheBootstrapPlan = resolveSingleQuestionCacheBootstrapFlowPlan({
       cacheBootstrapResult: {
+        target: bootstrapTarget,
         status: 'seeded-from-recent',
         cacheState: null,
         questionData: { id: 'q1', prompt: 'recent' },
@@ -528,7 +541,11 @@ describe('surveyToolSingleQuestionCacheBootstrapController', () => {
       prompt: 'current',
       tags: ['stable'],
     };
-    const pickBetterQuestionPayload = jest.fn((current) => current);
+    const pickBetterQuestionPayload = mockWithArgs<
+      Parameters<
+        NonNullable<NonNullable<Parameters<typeof resolveSingleQuestionCacheBootstrap>[0]>['pickBetterQuestionPayload']>
+      >
+    >()((current) => current);
     const areQuestionPayloadsEquivalent = mockWithArgs<[unknown?, unknown?]>()(() => true);
 
     const result = await resolveSingleQuestionCacheBootstrap({
@@ -569,6 +586,7 @@ describe('surveyToolSingleQuestionCacheBootstrapController', () => {
       questionId: 'q1',
       responderAddress: '',
     });
+    if (!result.recentPayloadForAccount) throw new Error('Expected the recent question payload');
     expect(pickBetterQuestionPayload).toHaveBeenCalledWith(cachedQuestion, result.recentPayloadForAccount);
     expect(areQuestionPayloadsEquivalent).toHaveBeenCalledWith(cachedQuestion, cachedQuestion);
     expect(writeQuestionsCache).not.toHaveBeenCalled();

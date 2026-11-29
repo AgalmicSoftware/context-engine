@@ -9,6 +9,8 @@ import {
   splitPileMaskedQuestions,
 } from './surveyPileQuestionFlow.js';
 
+const pendingQuestion = () => ({ id: 'qpending', prompt: '[encrypted]', __ceQuestionMetadataPending: true });
+
 describe('surveyPileQuestionFlow', () => {
   it('sorts highlighted questions first, unanswered second, and answered last', () => {
     expect(
@@ -38,7 +40,7 @@ describe('surveyPileQuestionFlow', () => {
         questions: [
           { id: 'q1', prompt: '[encrypted]', promptDecrypted: false },
           { id: 'q2', prompt: 'Visible question', promptDecrypted: true },
-          { id: 'qpending', prompt: '[encrypted]', __ceQuestionMetadataPending: true },
+          pendingQuestion(),
         ],
       }),
     ).toEqual({
@@ -55,7 +57,7 @@ describe('surveyPileQuestionFlow', () => {
           { id: 'q1', prompt: 'Q1' },
           { id: 'q2', prompt: '[encrypted]', promptDecrypted: false },
           { id: 'q3', prompt: 'Q3' },
-          { id: 'qpending', prompt: '[encrypted]', __ceQuestionMetadataPending: true },
+          pendingQuestion(),
         ],
         questionResponses: {
           q1: { '0xabc': { answer: { value: 'yes' } } },

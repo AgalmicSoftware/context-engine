@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 
@@ -51,7 +52,9 @@ const renderSurface = (overrides = {}) => {
   const onCopySurveyJson = jest.fn();
   const onToggleDisplayAnswerMode = jest.fn();
   const renderJsonTree = jest.fn((json) => <pre data-testid="json-tree">{JSON.stringify(json)}</pre>);
-  const renderSurveyAnswers = jest.fn(() => <div data-testid="survey-answers">Survey answers</div>);
+  const renderSurveyAnswers = mockWithArgs<[unknown?, unknown?]>()(() => (
+    <div data-testid="survey-answers">Survey answers</div>
+  ));
 
   const result = render(
     <SurveyQuestionsRouteSurface

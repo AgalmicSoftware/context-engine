@@ -91,7 +91,8 @@ describe('surveyToolSubmitPrepController', () => {
         slice,
         new Set(['q1']),
         makeDeps({
-          resolveFieldEncryptionAudience: (field) => field.encryptionAudience || 'self',
+          resolveFieldEncryptionAudience: (field) =>
+            typeof field.encryptionAudience === 'string' ? field.encryptionAudience : 'self',
           getEffectiveRecipientsForField,
         }),
       );

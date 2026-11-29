@@ -352,6 +352,7 @@ describe('surveyQuestionsResponseEditingRuntime', () => {
         resolveFieldEncryptionAudience: expect.any(Function),
       }),
     );
+    if (!('answerEncryptionUpdated' in stateRef.current)) throw new Error('Expected the encryption state patch');
     expect(stateRef.current.answerEncryptionUpdated).toBe(true);
     expect(context.invalidateDiffCaches).toHaveBeenCalledTimes(1);
     expect(context.scheduleJsonPreviewUpdate).toHaveBeenCalledTimes(1);

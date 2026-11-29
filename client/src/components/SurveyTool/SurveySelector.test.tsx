@@ -75,8 +75,11 @@ describe('SurveySelector', () => {
     subject.componentDidUpdate(prevProps, subject.state);
 
     expect(subject.setState).toHaveBeenCalledTimes(1);
-    const patch = (subject.setState as jest.Mock).mock.calls[0][0];
+    const setState = jest.mocked(subject.setState);
+    const patch = setState.mock.calls[0][0];
     expect(patch).toMatchObject({ showResults: true });
+    if (!patch || typeof patch !== 'object' || !('filterState' in patch))
+      throw new Error('Expected the filter state patch');
     expect(patch.filterState).toEqual(normalizeSurveyToolFilterState({ questionTypes: ['rating'] }));
   });
 
@@ -96,7 +99,7 @@ describe('SurveySelector', () => {
       .spyOn(contractScriptsModule, 'getSessionConfigBySlugOrDefault')
       .mockImplementation((slug: any) => (strictLookup(slug) || generalCfg) as any);
     jest.spyOn(console, 'error').mockImplementation(() => {});
-    const readCacheSpy = jest.spyOn(cacheScripts, 'readCache').mockImplementation(async (namespace: string) => {
+    const readCacheSpy = jest.spyOn(cacheScripts, 'readCache').mockImplementation(async (namespace: unknown) => {
       if (namespace === 'surveysCache') {
         return {
           '84532': {

@@ -13,7 +13,7 @@ import {
 } from './surveyQuestionsSubmitController';
 import type { SurveyQuestionsPrimarySubmitPlan } from './surveyQuestionsTypes';
 
-const createPorts = (): Required<SurveyQuestionsSubmitControllerPorts> => ({
+const createPorts = (): jest.Mocked<Required<SurveyQuestionsSubmitControllerPorts>> => ({
   activateSubmitGuard: jest.fn(),
   dispatchSubmit: jest.fn(),
   navigateToResponse: jest.fn(),

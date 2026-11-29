@@ -55,7 +55,7 @@ const createContext = (overrides: SurveyQuestionsLegacyRecord = {}) => ({
     _autoDecryptVisibleSweepCache: { previous: true },
     _autoDecProcessing: true,
     _autoDecQueue: ['q1'],
-    _canDecryptOtherResponsesInFlight: null,
+    _canDecryptOtherResponsesInFlight: null as Promise<boolean> | null,
     _canDecryptOtherResponsesKey: '',
     _canDecryptOtherResponsesRunId: 0,
     _canDecryptOtherResponsesSig: '',

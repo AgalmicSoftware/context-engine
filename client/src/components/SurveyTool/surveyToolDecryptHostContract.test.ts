@@ -6,6 +6,7 @@ import {
   isDecryptContextCurrentForHost,
   replaceQuestionDecryptBusyTokens,
   startSurveyDecryptAttemptOnHost,
+  type BuildSurveyDecryptContextKey,
 } from './surveyToolDecryptHostContract';
 
 describe('surveyToolDecryptHostContract', () => {
@@ -30,7 +31,7 @@ describe('surveyToolDecryptHostContract', () => {
 
   it('pins mounted snapshot freshness to the current context key', () => {
     const host = { _isMounted: true };
-    const buildDecryptContextKey = (snapshot: { account?: unknown; sessionSlug?: unknown } | null) =>
+    const buildDecryptContextKey: BuildSurveyDecryptContextKey = (snapshot) =>
       `${snapshot?.account || ''}|${snapshot?.sessionSlug || ''}`;
     const snapshot = { account: '0xabc', mounted: true, sessionSlug: 'edge' };
 
