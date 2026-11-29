@@ -7,10 +7,6 @@
   "typedTestInventorySha256": "2816f4003f134e98436afde356b918d47572d48f1e33f6ae9fc499baf1cb5132",
   "diagnostics": [
     {
-      "signature": "src/app/runtime/appQueryClient.test.tsx|TS2339|Property 'QueryClient' does not exist on type 'unknown'.",
-      "count": 1
-    },
-    {
       "signature": "src/index.runtimeConfig.test.tsx|TS2554|Expected 0 arguments, but got 1.",
       "count": 1
     },
