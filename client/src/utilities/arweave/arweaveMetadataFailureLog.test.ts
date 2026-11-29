@@ -4,8 +4,14 @@ const loadSubject = () => {
   const mockWarn = jest.fn();
   const mockDebug = jest.fn();
   const mockError = jest.fn();
-  const normalizeArweaveFailureMeta = jest.fn();
-  const isTerminalArweaveFailureState = jest.fn();
+  const normalizeArweaveFailureMeta = jest.fn<
+    Partial<ReturnType<typeof import('./arweaveFailureClassifiers').normalizeArweaveFailureMeta>>,
+    Parameters<typeof import('./arweaveFailureClassifiers').normalizeArweaveFailureMeta>
+  >();
+  const isTerminalArweaveFailureState = jest.fn<
+    ReturnType<typeof import('./arweaveFailureClassifiers').isTerminalArweaveFailureState>,
+    Parameters<typeof import('./arweaveFailureClassifiers').isTerminalArweaveFailureState>
+  >();
 
   jest.doMock('../logging.js', () => ({
     __esModule: true,
@@ -25,7 +31,7 @@ const loadSubject = () => {
     isTerminalArweaveFailureState,
   }));
 
-  const subject = require('./arweaveMetadataFailureLog.js');
+  const subject: typeof import('./arweaveMetadataFailureLog.js') = require('./arweaveMetadataFailureLog.js');
 
   return {
     ...subject,

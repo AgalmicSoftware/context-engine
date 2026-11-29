@@ -1,3 +1,4 @@
+import { arweaveRuntime } from './arweaveClient.testUtils';
 import { arweaveClient } from './arweaveClient.js';
 
 describe('arweaveClient base64url conversion', () => {
@@ -10,12 +11,12 @@ describe('arweaveClient base64url conversion', () => {
     try {
       global.atob = (value) => nodeBuffer.from(value, 'base64').toString('binary');
       global.btoa = (value) => nodeBuffer.from(value, 'binary').toString('base64');
-      global.Buffer = undefined;
+      arweaveRuntime.Buffer = undefined;
 
       expect(arweaveClient.hexToBase64url('0x1234abcd')).toBe('EjSrzQ');
       expect(arweaveClient.base64urlToHex('EjSrzQ')).toBe('0x1234abcd');
     } finally {
-      global.Buffer = originalBuffer;
+      arweaveRuntime.Buffer = originalBuffer;
       global.atob = originalAtob;
       global.btoa = originalBtoa;
     }

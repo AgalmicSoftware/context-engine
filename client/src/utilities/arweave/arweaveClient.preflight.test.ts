@@ -1,7 +1,18 @@
+import {
+  arweaveRuntime,
+  fetchMock,
+  type ResponseFixture,
+  type FetchFixture,
+  type CorsResolutionOptions,
+  type CorsResolutionFixture,
+} from './arweaveClient.testUtils';
 /** @file arweaveClient.preflight.test.js */
-import { fetchWorkerWithAuth } from '../worker/workerAuth.js';
-import { getCorsProxyUrlOrThrow, resolveCorsProxyUrl } from '../worker/corsProxy.js';
-import { readSessionScanSlugs } from '../session/sessionScanScope.js';
+import { fetchWorkerWithAuth as fetchWorkerWithAuthImpl } from '../worker/workerAuth.js';
+import {
+  getCorsProxyUrlOrThrow as getCorsProxyUrlOrThrowImpl,
+  resolveCorsProxyUrl as resolveCorsProxyUrlImpl,
+} from '../worker/corsProxy.js';
+import { readSessionScanSlugs as readSessionScanSlugsImpl } from '../session/sessionScanScope.js';
 import { arweaveClient } from './arweaveClient.js';
 
 jest.mock('../worker/workerAuth.js', () => ({
@@ -17,11 +28,20 @@ jest.mock('../session/sessionScanScope.js', () => ({
   readSessionScanSlugs: jest.fn(() => []),
 }));
 
+const fetchWorkerWithAuth =
+  jest.mocked<(...args: Parameters<typeof fetchWorkerWithAuthImpl>) => Promise<ResponseFixture>>(
+    fetchWorkerWithAuthImpl,
+  );
+const getCorsProxyUrlOrThrow = jest.mocked(getCorsProxyUrlOrThrowImpl);
+const resolveCorsProxyUrl =
+  jest.mocked<(options?: CorsResolutionOptions) => Promise<CorsResolutionFixture | null>>(resolveCorsProxyUrlImpl);
+const readSessionScanSlugs = jest.mocked(readSessionScanSlugsImpl);
+
 jest.setTimeout(20000);
 
-const jsonResp = (status, payload = {}) => {
+const jsonResp = (status: number, payload: unknown = {}) => {
   const textBody = JSON.stringify(payload);
-  const buildResponse = () => ({
+  const buildResponse = (): ResponseFixture => ({
     ok: status >= 200 && status < 300,
     status,
     json: async () => payload,
@@ -37,10 +57,10 @@ const G8WAY_GRAPHQL_URL = 'https://g8way.io/graphql'; // intentional: real URL -
 
 describe('arweaveClient.downloadDataFromArweave preflight routing', () => {
   beforeEach(() => {
-    global.fetch = jest.fn();
-    globalThis.CE_ARWEAVE_DIRECT_TO_AR_IO = false;
+    arweaveRuntime.fetch = jest.fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>();
+    arweaveRuntime.CE_ARWEAVE_DIRECT_TO_AR_IO = false;
     getCorsProxyUrlOrThrow.mockResolvedValue('https://selected.worker.example.test');
-    resolveCorsProxyUrl.mockImplementation(async ({ sessionSlug }) => {
+    resolveCorsProxyUrl.mockImplementation(async ({ sessionSlug } = {}) => {
       const slug = typeof sessionSlug === 'string' ? sessionSlug.trim() : '';
       return {
         url: 'https://selected.worker.example.test',
@@ -58,46 +78,46 @@ describe('arweaveClient.downloadDataFromArweave preflight routing', () => {
     readSessionScanSlugs.mockReturnValue([]);
     fetchWorkerWithAuth.mockResolvedValue(jsonResp(200, { id: 'tx-default' }));
     try {
-      delete globalThis.__CE_ARWEAVE_UPLOAD_FALLBACK__;
+      delete arweaveRuntime.__CE_ARWEAVE_UPLOAD_FALLBACK__;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_GATEWAYS;
+      delete arweaveRuntime.CE_ARWEAVE_GATEWAYS;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_GATEWAY_URL;
+      delete arweaveRuntime.CE_ARWEAVE_GATEWAY_URL;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_AR_IO_URL;
+      delete arweaveRuntime.CE_ARWEAVE_AR_IO_URL;
     } catch (_) {}
   });
 
   afterEach(() => {
     jest.clearAllMocks();
     try {
-      delete globalThis.CE_ARWEAVE_GATEWAYS;
+      delete arweaveRuntime.CE_ARWEAVE_GATEWAYS;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_GATEWAY_URL;
+      delete arweaveRuntime.CE_ARWEAVE_GATEWAY_URL;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_AR_IO_URL;
+      delete arweaveRuntime.CE_ARWEAVE_AR_IO_URL;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_DIRECT_TO_AR_IO;
+      delete arweaveRuntime.CE_ARWEAVE_DIRECT_TO_AR_IO;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_PREFLIGHT_SESSION_METADATA;
+      delete arweaveRuntime.CE_ARWEAVE_PREFLIGHT_SESSION_METADATA;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_PREFLIGHT_SBT_METADATA;
+      delete arweaveRuntime.CE_ARWEAVE_PREFLIGHT_SBT_METADATA;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_PREFLIGHT_RESPONSE_PAYLOADS;
+      delete arweaveRuntime.CE_ARWEAVE_PREFLIGHT_RESPONSE_PAYLOADS;
     } catch (_) {}
   });
 
   it('honors preflightTxExistence=false and skips graphql precheck even for response payload categories', async () => {
-    global.fetch.mockResolvedValue({
+    fetchMock().mockResolvedValue({
       ok: true,
       status: 200,
       text: async () => '{"ok":true}',
@@ -113,12 +133,12 @@ describe('arweaveClient.downloadDataFromArweave preflight routing', () => {
 
     expect(text).toBe('{"ok":true}');
     expect(global.fetch).toHaveBeenCalledTimes(1);
-    const calledUrl = String(global.fetch.mock.calls[0]?.[0] || '');
+    const calledUrl = String(fetchMock().mock.calls[0]?.[0] || '');
     expect(calledUrl).not.toContain('/graphql');
   });
 
   it('skips graphql precheck by default for session metadata reads and goes straight to the gateway', async () => {
-    global.fetch.mockResolvedValue({
+    fetchMock().mockResolvedValue({
       ok: true,
       status: 200,
       text: async () => '{"session":"ok"}',
@@ -133,12 +153,12 @@ describe('arweaveClient.downloadDataFromArweave preflight routing', () => {
 
     expect(text).toBe('{"session":"ok"}');
     expect(global.fetch).toHaveBeenCalledTimes(1);
-    expect(String(global.fetch.mock.calls[0]?.[0] || '')).not.toContain('/graphql');
+    expect(String(fetchMock().mock.calls[0]?.[0] || '')).not.toContain('/graphql');
   });
 
   it('honors runtime overrides that enable session-metadata GraphQL precheck', async () => {
-    globalThis.CE_ARWEAVE_PREFLIGHT_SESSION_METADATA = true;
-    global.fetch.mockResolvedValueOnce(
+    arweaveRuntime.CE_ARWEAVE_PREFLIGHT_SESSION_METADATA = true;
+    fetchMock().mockResolvedValueOnce(
       jsonResp(200, {
         data: { transactions: { edges: [] } },
       }),
@@ -158,11 +178,11 @@ describe('arweaveClient.downloadDataFromArweave preflight routing', () => {
     });
 
     expect(global.fetch).toHaveBeenCalledTimes(1);
-    expect(String(global.fetch.mock.calls[0]?.[0] || '')).toBe(PERMAGATE_GRAPHQL_URL);
+    expect(String(fetchMock().mock.calls[0]?.[0] || '')).toBe(PERMAGATE_GRAPHQL_URL);
   });
 
   it('skips graphql precheck by default for sbt metadata reads and goes straight to the gateway', async () => {
-    global.fetch.mockResolvedValue({
+    fetchMock().mockResolvedValue({
       ok: true,
       status: 200,
       text: async () => '{"name":"badge"}',
@@ -177,12 +197,12 @@ describe('arweaveClient.downloadDataFromArweave preflight routing', () => {
 
     expect(text).toBe('{"name":"badge"}');
     expect(global.fetch).toHaveBeenCalledTimes(1);
-    expect(String(global.fetch.mock.calls[0]?.[0] || '')).not.toContain('/graphql');
+    expect(String(fetchMock().mock.calls[0]?.[0] || '')).not.toContain('/graphql');
   });
 
   it('honors runtime overrides that disable response-payload GraphQL precheck', async () => {
-    globalThis.CE_ARWEAVE_PREFLIGHT_RESPONSE_PAYLOADS = false;
-    global.fetch.mockResolvedValue({
+    arweaveRuntime.CE_ARWEAVE_PREFLIGHT_RESPONSE_PAYLOADS = false;
+    fetchMock().mockResolvedValue({
       ok: true,
       status: 200,
       text: async () => '{"response":"ok"}',
@@ -197,12 +217,12 @@ describe('arweaveClient.downloadDataFromArweave preflight routing', () => {
 
     expect(text).toBe('{"response":"ok"}');
     expect(global.fetch).toHaveBeenCalledTimes(1);
-    expect(String(global.fetch.mock.calls[0]?.[0] || '')).not.toContain('/graphql');
+    expect(String(fetchMock().mock.calls[0]?.[0] || '')).not.toContain('/graphql');
   });
 
   it('prefers healthy GraphQL endpoints before legacy gateway prechecks', async () => {
-    globalThis.CE_ARWEAVE_PREFLIGHT_SBT_METADATA = true;
-    global.fetch.mockResolvedValueOnce(
+    arweaveRuntime.CE_ARWEAVE_PREFLIGHT_SBT_METADATA = true;
+    fetchMock().mockResolvedValueOnce(
       jsonResp(200, {
         data: { transactions: { edges: [] } },
       }),
@@ -222,12 +242,12 @@ describe('arweaveClient.downloadDataFromArweave preflight routing', () => {
     });
 
     expect(global.fetch).toHaveBeenCalledTimes(1);
-    expect(String(global.fetch.mock.calls[0]?.[0] || '')).toBe(PERMAGATE_GRAPHQL_URL);
+    expect(String(fetchMock().mock.calls[0]?.[0] || '')).toBe(PERMAGATE_GRAPHQL_URL);
   });
 
   it('falls back to secondary GraphQL endpoints when the primary precheck is unhealthy', async () => {
-    globalThis.CE_ARWEAVE_PREFLIGHT_SBT_METADATA = true;
-    global.fetch
+    arweaveRuntime.CE_ARWEAVE_PREFLIGHT_SBT_METADATA = true;
+    fetchMock()
       .mockResolvedValueOnce({
         ok: false,
         status: 502,
@@ -254,7 +274,7 @@ describe('arweaveClient.downloadDataFromArweave preflight routing', () => {
     });
 
     expect(global.fetch).toHaveBeenCalledTimes(2);
-    expect(String(global.fetch.mock.calls[0]?.[0] || '')).toBe(PERMAGATE_GRAPHQL_URL);
-    expect(String(global.fetch.mock.calls[1]?.[0] || '')).toBe(G8WAY_GRAPHQL_URL);
+    expect(String(fetchMock().mock.calls[0]?.[0] || '')).toBe(PERMAGATE_GRAPHQL_URL);
+    expect(String(fetchMock().mock.calls[1]?.[0] || '')).toBe(G8WAY_GRAPHQL_URL);
   });
 });

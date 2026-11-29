@@ -1,11 +1,25 @@
+import {
+  arweaveRuntime,
+  fetchMock,
+  type ResponseFixture,
+  type FetchFixture,
+  type CorsResolutionOptions,
+  type CorsResolutionFixture,
+  type SdkBoundary,
+} from './arweaveClient.testUtils';
 /** @file arweaveClient.resilience.test.js */
 import Arweave from 'arweave';
-import { fetchWorkerWithAuth } from '../worker/workerAuth.js';
-import { getCorsProxyUrlOrThrow, resolveCorsProxyUrl } from '../worker/corsProxy.js';
-import { readSessionScanSlugs } from '../session/sessionScanScope.js';
-import { readSponsoredBootstrapFundingContext } from '../session/sponsoredBootstrapFunding.js';
-import { getSharedFallbackWorkerUrl } from '../session/sessionWorkerAvailability.js';
-import { __mockLogger as mockLogger } from '../logging';
+import { fetchWorkerWithAuth as fetchWorkerWithAuthImpl } from '../worker/workerAuth.js';
+import {
+  getCorsProxyUrlOrThrow as getCorsProxyUrlOrThrowImpl,
+  resolveCorsProxyUrl as resolveCorsProxyUrlImpl,
+} from '../worker/corsProxy.js';
+import { readSessionScanSlugs as readSessionScanSlugsImpl } from '../session/sessionScanScope.js';
+import { readSponsoredBootstrapFundingContext as readSponsoredBootstrapFundingContextImpl } from '../session/sponsoredBootstrapFunding.js';
+import { getSharedFallbackWorkerUrl as getSharedFallbackWorkerUrlImpl } from '../session/sessionWorkerAvailability.js';
+const { __mockLogger: mockLogger } = jest.requireMock<{
+  __mockLogger: Record<'log' | 'info' | 'warn' | 'error' | 'debug', jest.Mock<void, unknown[]>>;
+}>('../logging');
 import { ARWEAVE_CHUNK_UPLOAD_TIMEOUT_MS, arweaveClient } from './arweaveClient.js';
 
 jest.mock('arweave', () => ({
@@ -50,6 +64,23 @@ jest.mock('../logging', () => {
   };
 });
 
+const fetchWorkerWithAuth =
+  jest.mocked<(...args: Parameters<typeof fetchWorkerWithAuthImpl>) => Promise<ResponseFixture>>(
+    fetchWorkerWithAuthImpl,
+  );
+const getCorsProxyUrlOrThrow = jest.mocked(getCorsProxyUrlOrThrowImpl);
+const resolveCorsProxyUrl =
+  jest.mocked<(options?: CorsResolutionOptions) => Promise<CorsResolutionFixture | null>>(resolveCorsProxyUrlImpl);
+const readSessionScanSlugs = jest.mocked(readSessionScanSlugsImpl);
+const readSponsoredBootstrapFundingContext = jest.mocked<
+  (
+    ...args: Parameters<typeof readSponsoredBootstrapFundingContextImpl>
+  ) => Partial<NonNullable<ReturnType<typeof readSponsoredBootstrapFundingContextImpl>>> | null
+>(readSponsoredBootstrapFundingContextImpl);
+const getSharedFallbackWorkerUrl = jest.mocked(getSharedFallbackWorkerUrlImpl);
+
+const arweaveSdk: SdkBoundary = Arweave;
+
 const TEST_ARWEAVE_GATEWAY = 'https://arweave.example.test';
 
 const flushMicrotasks = async (count = 5) => {
@@ -58,16 +89,16 @@ const flushMicrotasks = async (count = 5) => {
   }
 };
 
-const textResp = (status, textBody = '', contentType = 'text/plain') => ({
+const textResp = (status: number, textBody = '', contentType = 'text/plain') => ({
   ok: status >= 200 && status < 300,
   status,
   text: async () => textBody,
   headers: {
-    get: (name) => (String(name || '').toLowerCase() === 'content-type' ? contentType : null),
+    get: (name: string) => (String(name || '').toLowerCase() === 'content-type' ? contentType : null),
   },
 });
 
-const malformedJsonResp = (status, body) => ({
+const malformedJsonResp = (status: number, body: string) => ({
   ok: status >= 200 && status < 300,
   status,
   json: async () => {
@@ -81,12 +112,12 @@ const malformedJsonResp = (status, body) => ({
 
 describe('arweaveClient upload/download resilience', () => {
   beforeEach(() => {
-    global.fetch = jest.fn();
-    globalThis.CE_ARWEAVE_DIRECT_TO_AR_IO = false;
-    Arweave.init.mockReset();
+    arweaveRuntime.fetch = jest.fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>();
+    arweaveRuntime.CE_ARWEAVE_DIRECT_TO_AR_IO = false;
+    jest.mocked(arweaveSdk.init).mockReset();
     fetchWorkerWithAuth.mockReset();
     getCorsProxyUrlOrThrow.mockResolvedValue('https://selected.worker.example');
-    resolveCorsProxyUrl.mockImplementation(async ({ sessionSlug }) => ({
+    resolveCorsProxyUrl.mockImplementation(async ({ sessionSlug } = {}) => ({
       url: 'https://selected.worker.example',
       session: {
         slug: String(sessionSlug || 'selected'),
@@ -105,16 +136,16 @@ describe('arweaveClient upload/download resilience', () => {
       if (typeof fn?.mockClear === 'function') fn.mockClear();
     });
     try {
-      delete globalThis.__CE_ARWEAVE_UPLOAD_FALLBACK__;
+      delete arweaveRuntime.__CE_ARWEAVE_UPLOAD_FALLBACK__;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_GATEWAYS;
+      delete arweaveRuntime.CE_ARWEAVE_GATEWAYS;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_GATEWAY_URL;
+      delete arweaveRuntime.CE_ARWEAVE_GATEWAY_URL;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_AR_IO_URL;
+      delete arweaveRuntime.CE_ARWEAVE_AR_IO_URL;
     } catch (_) {}
   });
 
@@ -122,7 +153,7 @@ describe('arweaveClient upload/download resilience', () => {
     jest.useRealTimers();
     jest.clearAllMocks();
     try {
-      delete globalThis.CE_ARWEAVE_DIRECT_TO_AR_IO;
+      delete arweaveRuntime.CE_ARWEAVE_DIRECT_TO_AR_IO;
     } catch (_) {}
   });
 
@@ -134,7 +165,7 @@ describe('arweaveClient upload/download resilience', () => {
     };
     const uploadChunk = jest.fn(() => new Promise(() => {}));
     const post = jest.fn().mockResolvedValue({ status: 200 });
-    Arweave.init.mockReturnValue({
+    jest.mocked(arweaveSdk.init).mockReturnValue({
       createTransaction: jest.fn().mockResolvedValue(tx),
       transactions: {
         sign: jest.fn().mockResolvedValue(undefined),
@@ -176,7 +207,7 @@ describe('arweaveClient upload/download resilience', () => {
       includeTxDataRoute: false,
       useWayfinder: false,
     };
-    global.fetch
+    fetchMock()
       .mockResolvedValueOnce(textResp(200, '   ', 'application/json'))
       .mockResolvedValueOnce(textResp(200, '{"ok":true}', 'application/json'));
 
@@ -211,7 +242,11 @@ describe('arweaveClient upload/download resilience', () => {
         bodyPreview: htmlBody.slice(0, 200),
       }),
     );
-    expect(parseLog[1].bodyPreview.length).toBeLessThanOrEqual(200);
+    const detail = parseLog?.[1];
+    if (!detail || typeof detail !== 'object') throw new Error('Expected the parse failure detail');
+    const bodyPreview = Reflect.get(detail, 'bodyPreview');
+    if (typeof bodyPreview !== 'string') throw new Error('Expected the logged body preview');
+    expect(bodyPreview.length).toBeLessThanOrEqual(200);
   });
 
   it('uses status-aware failure for non-ok malformed worker upload JSON responses', async () => {

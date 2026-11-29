@@ -1,3 +1,4 @@
+import { arweaveRuntime } from './arweaveClient.testUtils';
 import { arweaveClient } from './arweaveClient';
 
 let mockAttempts = 0;
@@ -7,10 +8,12 @@ jest.mock('arweave', () => {
   return { __esModule: true, default: { init: () => ({ wallets: { jwkToAddress: async () => 'fixture-address' } }) } };
 });
 
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => {
+  jest.restoreAllMocks();
+});
 
 it('retries a failed SDK chunk before reading the wallet balance', async () => {
-  jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, text: async () => '42' });
+  jest.spyOn(arweaveRuntime, 'fetch').mockResolvedValue({ ok: true, text: async () => '42' });
   const result = await arweaveClient.readArweaveWalletBalance({}, { gateway: 'https://arweave.example.test' });
   expect(result).toMatchObject({ address: 'fixture-address', winston: '42' });
   expect(mockAttempts).toBe(3);

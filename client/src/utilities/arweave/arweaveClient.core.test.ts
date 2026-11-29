@@ -1,7 +1,19 @@
+import {
+  arweaveRuntime,
+  readRetryTime,
+  fetchMock,
+  type ResponseFixture,
+  type FetchFixture,
+  type CorsResolutionOptions,
+  type CorsResolutionFixture,
+} from './arweaveClient.testUtils';
 /** @file arweaveClient.test.js */
-import { fetchWorkerWithAuth } from '../worker/workerAuth.js';
-import { getCorsProxyUrlOrThrow, resolveCorsProxyUrl } from '../worker/corsProxy.js';
-import { readSessionScanSlugs } from '../session/sessionScanScope.js';
+import { fetchWorkerWithAuth as fetchWorkerWithAuthImpl } from '../worker/workerAuth.js';
+import {
+  getCorsProxyUrlOrThrow as getCorsProxyUrlOrThrowImpl,
+  resolveCorsProxyUrl as resolveCorsProxyUrlImpl,
+} from '../worker/corsProxy.js';
+import { readSessionScanSlugs as readSessionScanSlugsImpl } from '../session/sessionScanScope.js';
 import { arweaveClient } from './arweaveClient.js';
 
 jest.mock('../worker/workerAuth.js', () => ({
@@ -17,11 +29,20 @@ jest.mock('../session/sessionScanScope.js', () => ({
   readSessionScanSlugs: jest.fn(() => []),
 }));
 
+const fetchWorkerWithAuth =
+  jest.mocked<(...args: Parameters<typeof fetchWorkerWithAuthImpl>) => Promise<ResponseFixture>>(
+    fetchWorkerWithAuthImpl,
+  );
+const getCorsProxyUrlOrThrow = jest.mocked(getCorsProxyUrlOrThrowImpl);
+const resolveCorsProxyUrl =
+  jest.mocked<(options?: CorsResolutionOptions) => Promise<CorsResolutionFixture | null>>(resolveCorsProxyUrlImpl);
+const readSessionScanSlugs = jest.mocked(readSessionScanSlugsImpl);
+
 jest.setTimeout(20000);
 
-const jsonResp = (status, payload = {}) => {
+const jsonResp = (status: number, payload: unknown = {}) => {
   const textBody = JSON.stringify(payload);
-  const buildResponse = () => ({
+  const buildResponse = (): ResponseFixture => ({
     ok: status >= 200 && status < 300,
     status,
     json: async () => payload,
@@ -31,12 +52,12 @@ const jsonResp = (status, payload = {}) => {
   return buildResponse();
 };
 
-const textResp = (status, textBody = '', contentType = 'text/plain') => ({
+const textResp = (status: number, textBody = '', contentType = 'text/plain') => ({
   ok: status >= 200 && status < 300,
   status,
   text: async () => textBody,
   headers: {
-    get: (name) => (String(name || '').toLowerCase() === 'content-type' ? contentType : null),
+    get: (name: string) => (String(name || '').toLowerCase() === 'content-type' ? contentType : null),
   },
 });
 
@@ -46,10 +67,10 @@ const TEST_AR_IO_GATEWAY = 'https://unit.ar-io.dev'; // intentional: real URL - 
 
 describe('arweaveClient.downloadDataFromArweave', () => {
   beforeEach(() => {
-    global.fetch = jest.fn();
-    globalThis.CE_ARWEAVE_DIRECT_TO_AR_IO = false;
+    arweaveRuntime.fetch = jest.fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>();
+    arweaveRuntime.CE_ARWEAVE_DIRECT_TO_AR_IO = false;
     getCorsProxyUrlOrThrow.mockResolvedValue('https://selected.worker.example.test');
-    resolveCorsProxyUrl.mockImplementation(async ({ sessionSlug }) => {
+    resolveCorsProxyUrl.mockImplementation(async ({ sessionSlug } = {}) => {
       const slug = typeof sessionSlug === 'string' ? sessionSlug.trim() : '';
       if (slug === 'open') {
         return {
@@ -96,46 +117,46 @@ describe('arweaveClient.downloadDataFromArweave', () => {
     readSessionScanSlugs.mockReturnValue([]);
     fetchWorkerWithAuth.mockResolvedValue(jsonResp(200, { id: 'tx-default' }));
     try {
-      delete globalThis.__CE_ARWEAVE_UPLOAD_FALLBACK__;
+      delete arweaveRuntime.__CE_ARWEAVE_UPLOAD_FALLBACK__;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_GATEWAYS;
+      delete arweaveRuntime.CE_ARWEAVE_GATEWAYS;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_GATEWAY_URL;
+      delete arweaveRuntime.CE_ARWEAVE_GATEWAY_URL;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_AR_IO_URL;
+      delete arweaveRuntime.CE_ARWEAVE_AR_IO_URL;
     } catch (_) {}
   });
 
   afterEach(() => {
     jest.clearAllMocks();
     try {
-      delete globalThis.CE_ARWEAVE_GATEWAYS;
+      delete arweaveRuntime.CE_ARWEAVE_GATEWAYS;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_GATEWAY_URL;
+      delete arweaveRuntime.CE_ARWEAVE_GATEWAY_URL;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_AR_IO_URL;
+      delete arweaveRuntime.CE_ARWEAVE_AR_IO_URL;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_DIRECT_TO_AR_IO;
+      delete arweaveRuntime.CE_ARWEAVE_DIRECT_TO_AR_IO;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_PREFLIGHT_SESSION_METADATA;
+      delete arweaveRuntime.CE_ARWEAVE_PREFLIGHT_SESSION_METADATA;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_PREFLIGHT_SBT_METADATA;
+      delete arweaveRuntime.CE_ARWEAVE_PREFLIGHT_SBT_METADATA;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_PREFLIGHT_RESPONSE_PAYLOADS;
+      delete arweaveRuntime.CE_ARWEAVE_PREFLIGHT_RESPONSE_PAYLOADS;
     } catch (_) {}
   });
 
   it('returns text and reuses in-memory cache', async () => {
-    global.fetch.mockResolvedValue({
+    fetchMock().mockResolvedValue({
       ok: true,
       status: 200,
       text: async () => '{"ok":true}',
@@ -157,7 +178,7 @@ describe('arweaveClient.downloadDataFromArweave', () => {
   });
 
   it('throws typed not_found errors for 404', async () => {
-    global.fetch.mockResolvedValue({
+    fetchMock().mockResolvedValue({
       ok: false,
       status: 404,
       text: async () => '',
@@ -179,7 +200,7 @@ describe('arweaveClient.downloadDataFromArweave', () => {
   });
 
   it('memoizes missing tx failures and avoids immediate refetch loops', async () => {
-    global.fetch.mockResolvedValue({
+    fetchMock().mockResolvedValue({
       ok: false,
       status: 404,
       text: async () => '',
@@ -213,7 +234,7 @@ describe('arweaveClient.downloadDataFromArweave', () => {
   });
 
   it('ignores corrupted far-future failure cooldown entries', async () => {
-    global.fetch.mockResolvedValue({
+    fetchMock().mockResolvedValue({
       ok: false,
       status: 404,
       text: async () => '',
@@ -239,7 +260,7 @@ describe('arweaveClient.downloadDataFromArweave', () => {
       nowSpy.mockRestore();
     }
 
-    let err = null;
+    let err: unknown = null;
     try {
       await arweaveClient.downloadDataFromArweave(txId, {
         gateways: [TEST_ARWEAVE_GATEWAY],
@@ -254,13 +275,13 @@ describe('arweaveClient.downloadDataFromArweave', () => {
       status: 404,
       kind: 'not_found',
     });
-    expect(Number(err?.nextRetryAtMs || 0) - Date.now()).toBeLessThan(24 * 60 * 60 * 1000);
+    expect(Number(readRetryTime(err) || 0) - Date.now()).toBeLessThan(24 * 60 * 60 * 1000);
     // A poisoned far-future cooldown should be cleared, forcing a real refetch.
     expect(global.fetch).toHaveBeenCalledTimes(6);
   });
 
   it('allows explicit failure-cache bypass for manual rechecks', async () => {
-    global.fetch.mockResolvedValue({
+    fetchMock().mockResolvedValue({
       ok: false,
       status: 404,
       text: async () => '',
@@ -295,7 +316,7 @@ describe('arweaveClient.downloadDataFromArweave', () => {
   });
 
   it('does not repeat full retry loops when all gateways return 404', async () => {
-    global.fetch.mockResolvedValue({
+    fetchMock().mockResolvedValue({
       ok: false,
       status: 404,
       text: async () => '',
@@ -318,7 +339,7 @@ describe('arweaveClient.downloadDataFromArweave', () => {
   });
 
   it('fans out metadata 404s across gateways before classifying not_found', async () => {
-    global.fetch.mockResolvedValue({
+    fetchMock().mockResolvedValue({
       ok: false,
       status: 404,
       text: async () => '',
@@ -343,7 +364,7 @@ describe('arweaveClient.downloadDataFromArweave', () => {
   });
 
   it('does not downgrade mixed 5xx+404 gateway failures into not_found', async () => {
-    global.fetch
+    fetchMock()
       .mockResolvedValueOnce({
         ok: false,
         status: 502,
@@ -376,16 +397,16 @@ describe('arweaveClient.downloadDataFromArweave', () => {
     });
 
     expect(global.fetch).toHaveBeenCalledTimes(3);
-    const firstUrl = String(global.fetch.mock.calls[0]?.[0] || '');
+    const firstUrl = String(fetchMock().mock.calls[0]?.[0] || '');
     expect(firstUrl).toContain('/mixed-gateway-error');
     expect(firstUrl).not.toContain('/raw/mixed-gateway-error');
     expect(firstUrl).not.toContain('/tx/mixed-gateway-error/data');
   });
 
   it('uses runtime fallback gateways when default routing is active', async () => {
-    globalThis.CE_ARWEAVE_GATEWAY_URL = 'https://transition-primary.example.test';
-    globalThis.CE_ARWEAVE_GATEWAYS = 'https://ario-transition.example.test';
-    global.fetch
+    arweaveRuntime.CE_ARWEAVE_GATEWAY_URL = 'https://transition-primary.example.test';
+    arweaveRuntime.CE_ARWEAVE_GATEWAYS = 'https://ario-transition.example.test';
+    fetchMock()
       .mockResolvedValueOnce({
         ok: false,
         status: 502,
@@ -416,10 +437,10 @@ describe('arweaveClient.downloadDataFromArweave', () => {
 
     expect(text).toBe('{"ok":"runtime-fallback-hit"}');
     expect(global.fetch).toHaveBeenCalledTimes(4);
-    const firstUrl = String(global.fetch.mock.calls[0]?.[0] || '');
-    const secondUrl = String(global.fetch.mock.calls[1]?.[0] || '');
-    const thirdUrl = String(global.fetch.mock.calls[2]?.[0] || '');
-    const fourthUrl = String(global.fetch.mock.calls[3]?.[0] || '');
+    const firstUrl = String(fetchMock().mock.calls[0]?.[0] || '');
+    const secondUrl = String(fetchMock().mock.calls[1]?.[0] || '');
+    const thirdUrl = String(fetchMock().mock.calls[2]?.[0] || '');
+    const fourthUrl = String(fetchMock().mock.calls[3]?.[0] || '');
     expect(firstUrl).toContain('transition-primary.example.test');
     expect(secondUrl).toContain('transition-primary.example.test');
     expect(thirdUrl).toContain('transition-primary.example.test');
@@ -428,7 +449,7 @@ describe('arweaveClient.downloadDataFromArweave', () => {
 
   it('canonicalizes tx ids from non-gateway URLs when downloading', async () => {
     const txId = 'A'.repeat(43);
-    global.fetch.mockResolvedValueOnce({
+    fetchMock().mockResolvedValueOnce({
       ok: true,
       status: 200,
       text: async () => '{"ok":"canonicalized"}',
@@ -443,13 +464,13 @@ describe('arweaveClient.downloadDataFromArweave', () => {
 
     expect(text).toBe('{"ok":"canonicalized"}');
     expect(global.fetch).toHaveBeenCalledTimes(1);
-    const firstUrl = String(global.fetch.mock.calls[0]?.[0] || '');
+    const firstUrl = String(fetchMock().mock.calls[0]?.[0] || '');
     expect(firstUrl).toContain(`/${txId}`);
     expect(firstUrl).not.toContain(`/tx/${txId}/data`);
   });
 
   it('retries transient gateway failures on later retry rounds', async () => {
-    global.fetch
+    fetchMock()
       .mockResolvedValueOnce({
         ok: false,
         status: 503,
@@ -483,14 +504,14 @@ describe('arweaveClient.downloadDataFromArweave', () => {
 
     expect(text).toBe('{"ok":"retry-hit"}');
     expect(global.fetch).toHaveBeenCalledTimes(4);
-    const fourthUrl = String(global.fetch.mock.calls[3]?.[0] || '');
+    const fourthUrl = String(fetchMock().mock.calls[3]?.[0] || '');
     expect(fourthUrl).toContain('/retryable-roundtrip');
     expect(fourthUrl).not.toContain('/raw/retryable-roundtrip');
     expect(fourthUrl).not.toContain('/tx/retryable-roundtrip/data');
   });
 
   it('tries direct then /raw on the same gateway before cross-gateway fanout', async () => {
-    global.fetch
+    fetchMock()
       .mockResolvedValueOnce({
         ok: false,
         status: 404,
@@ -513,8 +534,8 @@ describe('arweaveClient.downloadDataFromArweave', () => {
 
     expect(text).toBe('{"ok":"fallback-hit"}');
     expect(global.fetch).toHaveBeenCalledTimes(2);
-    const firstUrl = String(global.fetch.mock.calls[0]?.[0] || '');
-    const secondUrl = String(global.fetch.mock.calls[1]?.[0] || '');
+    const firstUrl = String(fetchMock().mock.calls[0]?.[0] || '');
+    const secondUrl = String(fetchMock().mock.calls[1]?.[0] || '');
     expect(firstUrl).toContain('/response-fallback-404');
     expect(firstUrl).not.toContain('/raw/response-fallback-404');
     expect(firstUrl).not.toContain('/tx/response-fallback-404/data');
@@ -524,7 +545,7 @@ describe('arweaveClient.downloadDataFromArweave', () => {
   });
 
   it('falls back to /raw/<txid> when direct route fails on the same gateway', async () => {
-    global.fetch
+    fetchMock()
       .mockResolvedValueOnce({
         ok: false,
         status: 502,
@@ -547,8 +568,8 @@ describe('arweaveClient.downloadDataFromArweave', () => {
 
     expect(text).toBe('{"ok":"raw-hit"}');
     expect(global.fetch).toHaveBeenCalledTimes(2);
-    const firstUrl = String(global.fetch.mock.calls[0]?.[0] || '');
-    const secondUrl = String(global.fetch.mock.calls[1]?.[0] || '');
+    const firstUrl = String(fetchMock().mock.calls[0]?.[0] || '');
+    const secondUrl = String(fetchMock().mock.calls[1]?.[0] || '');
     expect(firstUrl).toContain('/raw-route-fallback');
     expect(firstUrl).not.toContain('/raw/raw-route-fallback');
     expect(firstUrl).not.toContain('/tx/raw-route-fallback/data');
@@ -558,7 +579,7 @@ describe('arweaveClient.downloadDataFromArweave', () => {
   });
 
   it('treats html error pages from 200 responses as retryable gateway failures', async () => {
-    global.fetch
+    fetchMock()
       .mockResolvedValueOnce(textResp(200, '<html><title>404 - Page not found.</title></html>', 'text/html'))
       .mockResolvedValueOnce(textResp(200, '{"ok":"html-fallback-hit"}', 'application/json'));
 
@@ -573,15 +594,15 @@ describe('arweaveClient.downloadDataFromArweave', () => {
 
     expect(text).toBe('{"ok":"html-fallback-hit"}');
     expect(global.fetch).toHaveBeenCalledTimes(2);
-    const firstUrl = String(global.fetch.mock.calls[0]?.[0] || '');
-    const secondUrl = String(global.fetch.mock.calls[1]?.[0] || '');
+    const firstUrl = String(fetchMock().mock.calls[0]?.[0] || '');
+    const secondUrl = String(fetchMock().mock.calls[1]?.[0] || '');
     expect(firstUrl).toContain('/html-payload-fallback');
     expect(firstUrl).not.toContain('/raw/html-payload-fallback');
     expect(secondUrl).toContain('/raw/html-payload-fallback');
   });
 
   it('returns valid html payloads without treating them as gateway failures', async () => {
-    global.fetch.mockResolvedValueOnce(
+    fetchMock().mockResolvedValueOnce(
       textResp(200, '<!doctype html><html><body><h1>Valid document</h1></body></html>', 'text/html'),
     );
 
@@ -596,11 +617,11 @@ describe('arweaveClient.downloadDataFromArweave', () => {
 
     expect(text).toContain('<h1>Valid document</h1>');
     expect(global.fetch).toHaveBeenCalledTimes(1);
-    expect(String(global.fetch.mock.calls[0]?.[0] || '')).toContain('/html-document-hit');
+    expect(String(fetchMock().mock.calls[0]?.[0] || '')).toContain('/html-document-hit');
   });
 
   it('falls back across routes and gateways when the first gateway keeps returning 502', async () => {
-    global.fetch
+    fetchMock()
       .mockResolvedValueOnce({
         ok: false,
         status: 502,
@@ -632,10 +653,10 @@ describe('arweaveClient.downloadDataFromArweave', () => {
 
     expect(text).toBe('{"ok":"gateway-fallback-hit"}');
     expect(global.fetch).toHaveBeenCalledTimes(4);
-    const firstUrl = String(global.fetch.mock.calls[0]?.[0] || '');
-    const secondUrl = String(global.fetch.mock.calls[1]?.[0] || '');
-    const thirdUrl = String(global.fetch.mock.calls[2]?.[0] || '');
-    const fourthUrl = String(global.fetch.mock.calls[3]?.[0] || '');
+    const firstUrl = String(fetchMock().mock.calls[0]?.[0] || '');
+    const secondUrl = String(fetchMock().mock.calls[1]?.[0] || '');
+    const thirdUrl = String(fetchMock().mock.calls[2]?.[0] || '');
+    const fourthUrl = String(fetchMock().mock.calls[3]?.[0] || '');
     expect(firstUrl).toContain(TEST_ARWEAVE_GATEWAY);
     expect(secondUrl).toContain(TEST_ARWEAVE_GATEWAY);
     expect(thirdUrl).toContain(TEST_ARWEAVE_GATEWAY);
@@ -643,12 +664,14 @@ describe('arweaveClient.downloadDataFromArweave', () => {
     expect(firstUrl).toContain('/gateway-route-fallback');
     expect(secondUrl).toContain('/raw/gateway-route-fallback');
     expect(thirdUrl).toContain('/tx/gateway-route-fallback/data');
-    expect(global.fetch.mock.calls[0]?.[1]).toEqual(expect.objectContaining({ redirect: 'follow' }));
+    expect(fetchMock().mock.calls[0]?.[1]).toEqual(expect.objectContaining({ redirect: 'follow' }));
   });
 
   it('uses wayfinder fallback when all configured gateways fail', async () => {
-    const wayfinderResolver = jest.fn(async () => 'https://wf-gateway.example.test/wayfinder-fallback-hit');
-    global.fetch
+    const wayfinderResolver = jest.fn(
+      async (_options: unknown) => 'https://wf-gateway.example.test/wayfinder-fallback-hit',
+    );
+    fetchMock()
       .mockResolvedValueOnce({
         ok: false,
         status: 502,
@@ -686,7 +709,7 @@ describe('arweaveClient.downloadDataFromArweave', () => {
       }),
     );
     expect(global.fetch).toHaveBeenCalledTimes(4);
-    const fallbackUrl = String(global.fetch.mock.calls[3]?.[0] || '');
+    const fallbackUrl = String(fetchMock().mock.calls[3]?.[0] || '');
     expect(fallbackUrl).toContain('wf-gateway.example.test');
   });
 });

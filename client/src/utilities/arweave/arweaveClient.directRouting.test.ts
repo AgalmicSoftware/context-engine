@@ -1,7 +1,18 @@
+import {
+  arweaveRuntime,
+  fetchMock,
+  type ResponseFixture,
+  type FetchFixture,
+  type CorsResolutionOptions,
+  type CorsResolutionFixture,
+} from './arweaveClient.testUtils';
 /** @file arweaveClient.directRouting.test.js */
-import { fetchWorkerWithAuth } from '../worker/workerAuth.js';
-import { getCorsProxyUrlOrThrow, resolveCorsProxyUrl } from '../worker/corsProxy.js';
-import { readSessionScanSlugs } from '../session/sessionScanScope.js';
+import { fetchWorkerWithAuth as fetchWorkerWithAuthImpl } from '../worker/workerAuth.js';
+import {
+  getCorsProxyUrlOrThrow as getCorsProxyUrlOrThrowImpl,
+  resolveCorsProxyUrl as resolveCorsProxyUrlImpl,
+} from '../worker/corsProxy.js';
+import { readSessionScanSlugs as readSessionScanSlugsImpl } from '../session/sessionScanScope.js';
 import { arweaveClient } from './arweaveClient.js';
 
 jest.mock('../worker/workerAuth.js', () => ({
@@ -17,11 +28,20 @@ jest.mock('../session/sessionScanScope.js', () => ({
   readSessionScanSlugs: jest.fn(() => []),
 }));
 
+const fetchWorkerWithAuth =
+  jest.mocked<(...args: Parameters<typeof fetchWorkerWithAuthImpl>) => Promise<ResponseFixture>>(
+    fetchWorkerWithAuthImpl,
+  );
+const getCorsProxyUrlOrThrow = jest.mocked(getCorsProxyUrlOrThrowImpl);
+const resolveCorsProxyUrl =
+  jest.mocked<(options?: CorsResolutionOptions) => Promise<CorsResolutionFixture | null>>(resolveCorsProxyUrlImpl);
+const readSessionScanSlugs = jest.mocked(readSessionScanSlugsImpl);
+
 jest.setTimeout(20000);
 
-const jsonResp = (status, payload = {}) => {
+const jsonResp = (status: number, payload: unknown = {}) => {
   const textBody = JSON.stringify(payload);
-  const buildResponse = () => ({
+  const buildResponse = (): ResponseFixture => ({
     ok: status >= 200 && status < 300,
     status,
     json: async () => payload,
@@ -31,12 +51,12 @@ const jsonResp = (status, payload = {}) => {
   return buildResponse();
 };
 
-const textResp = (status, textBody = '', contentType = 'text/plain') => ({
+const textResp = (status: number, textBody = '', contentType = 'text/plain') => ({
   ok: status >= 200 && status < 300,
   status,
   text: async () => textBody,
   headers: {
-    get: (name) => (String(name || '').toLowerCase() === 'content-type' ? contentType : null),
+    get: (name: string) => (String(name || '').toLowerCase() === 'content-type' ? contentType : null),
   },
 });
 
@@ -46,8 +66,8 @@ const TEST_IRYS_GATEWAY = 'https://gateway-irys.example.test';
 
 describe('arweaveClient.downloadDataFromArweave direct routing', () => {
   beforeEach(() => {
-    global.fetch = jest.fn();
-    globalThis.CE_ARWEAVE_DIRECT_TO_AR_IO = false;
+    arweaveRuntime.fetch = jest.fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>();
+    arweaveRuntime.CE_ARWEAVE_DIRECT_TO_AR_IO = false;
     getCorsProxyUrlOrThrow.mockResolvedValue('https://selected.worker.example.test');
     resolveCorsProxyUrl.mockResolvedValue({
       url: 'https://selected.worker.example.test',
@@ -64,48 +84,48 @@ describe('arweaveClient.downloadDataFromArweave direct routing', () => {
     readSessionScanSlugs.mockReturnValue([]);
     fetchWorkerWithAuth.mockResolvedValue(jsonResp(200, { id: 'tx-default' }));
     try {
-      delete globalThis.__CE_ARWEAVE_UPLOAD_FALLBACK__;
+      delete arweaveRuntime.__CE_ARWEAVE_UPLOAD_FALLBACK__;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_GATEWAYS;
+      delete arweaveRuntime.CE_ARWEAVE_GATEWAYS;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_GATEWAY_URL;
+      delete arweaveRuntime.CE_ARWEAVE_GATEWAY_URL;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_AR_IO_URL;
+      delete arweaveRuntime.CE_ARWEAVE_AR_IO_URL;
     } catch (_) {}
   });
 
   afterEach(() => {
     jest.clearAllMocks();
     try {
-      delete globalThis.CE_ARWEAVE_GATEWAYS;
+      delete arweaveRuntime.CE_ARWEAVE_GATEWAYS;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_GATEWAY_URL;
+      delete arweaveRuntime.CE_ARWEAVE_GATEWAY_URL;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_AR_IO_URL;
+      delete arweaveRuntime.CE_ARWEAVE_AR_IO_URL;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_DIRECT_TO_AR_IO;
+      delete arweaveRuntime.CE_ARWEAVE_DIRECT_TO_AR_IO;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_PREFLIGHT_SESSION_METADATA;
+      delete arweaveRuntime.CE_ARWEAVE_PREFLIGHT_SESSION_METADATA;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_PREFLIGHT_SBT_METADATA;
+      delete arweaveRuntime.CE_ARWEAVE_PREFLIGHT_SBT_METADATA;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_PREFLIGHT_RESPONSE_PAYLOADS;
+      delete arweaveRuntime.CE_ARWEAVE_PREFLIGHT_RESPONSE_PAYLOADS;
     } catch (_) {}
   });
 
   it('prefers AR.IO direct hits without probing legacy gateways when direct-to-AR.IO mode is enabled', async () => {
-    globalThis.CE_ARWEAVE_DIRECT_TO_AR_IO = true;
-    globalThis.CE_ARWEAVE_AR_IO_URL = TEST_AR_IO_GATEWAY;
-    global.fetch.mockResolvedValueOnce({
+    arweaveRuntime.CE_ARWEAVE_DIRECT_TO_AR_IO = true;
+    arweaveRuntime.CE_ARWEAVE_AR_IO_URL = TEST_AR_IO_GATEWAY;
+    fetchMock().mockResolvedValueOnce({
       ok: true,
       status: 200,
       text: async () => '{"ok":"ar-io-primary-hit"}',
@@ -122,7 +142,7 @@ describe('arweaveClient.downloadDataFromArweave direct routing', () => {
 
     expect(text).toBe('{"ok":"ar-io-primary-hit"}');
     expect(global.fetch).toHaveBeenCalledTimes(1);
-    const calledUrls = global.fetch.mock.calls.map((call) => String(call?.[0] || ''));
+    const calledUrls = fetchMock().mock.calls.map((call) => String(call?.[0] || ''));
     expect(calledUrls.every((url) => url.includes(TEST_AR_IO_GATEWAY))).toBe(true);
     expect(calledUrls.some((url) => url.includes(TEST_ARWEAVE_GATEWAY))).toBe(false);
     expect(calledUrls.some((url) => url.includes(TEST_IRYS_GATEWAY))).toBe(false);
@@ -131,9 +151,9 @@ describe('arweaveClient.downloadDataFromArweave direct routing', () => {
   });
 
   it('keeps display-critical metadata on AR.IO when direct-to-AR.IO mode is enabled', async () => {
-    globalThis.CE_ARWEAVE_DIRECT_TO_AR_IO = true;
-    globalThis.CE_ARWEAVE_AR_IO_URL = TEST_AR_IO_GATEWAY;
-    global.fetch.mockResolvedValueOnce(textResp(200, '{"ok":"metadata-ar-io-hit"}', 'application/json'));
+    arweaveRuntime.CE_ARWEAVE_DIRECT_TO_AR_IO = true;
+    arweaveRuntime.CE_ARWEAVE_AR_IO_URL = TEST_AR_IO_GATEWAY;
+    fetchMock().mockResolvedValueOnce(textResp(200, '{"ok":"metadata-ar-io-hit"}', 'application/json'));
 
     const text = await arweaveClient.downloadDataFromArweave('session-meta-ar-io', {
       gateways: [TEST_ARWEAVE_GATEWAY],
@@ -145,15 +165,15 @@ describe('arweaveClient.downloadDataFromArweave direct routing', () => {
 
     expect(text).toBe('{"ok":"metadata-ar-io-hit"}');
     expect(global.fetch).toHaveBeenCalledTimes(1);
-    const calledUrls = global.fetch.mock.calls.map((call) => String(call?.[0] || ''));
+    const calledUrls = fetchMock().mock.calls.map((call) => String(call?.[0] || ''));
     expect(calledUrls[0]).toContain(`${TEST_AR_IO_GATEWAY}/session-meta-ar-io`);
     expect(calledUrls.some((url) => url.includes(TEST_ARWEAVE_GATEWAY))).toBe(false);
   });
 
   it('does not fall back to legacy gateways after an AR.IO html miss', async () => {
-    globalThis.CE_ARWEAVE_DIRECT_TO_AR_IO = true;
-    globalThis.CE_ARWEAVE_AR_IO_URL = TEST_AR_IO_GATEWAY;
-    global.fetch.mockResolvedValueOnce(textResp(200, '<html><title>404 - Page not found.</title></html>', 'text/html'));
+    arweaveRuntime.CE_ARWEAVE_DIRECT_TO_AR_IO = true;
+    arweaveRuntime.CE_ARWEAVE_AR_IO_URL = TEST_AR_IO_GATEWAY;
+    fetchMock().mockResolvedValueOnce(textResp(200, '<html><title>404 - Page not found.</title></html>', 'text/html'));
 
     await expect(
       arweaveClient.downloadDataFromArweave('ar-io-html-fallback', {
@@ -170,7 +190,7 @@ describe('arweaveClient.downloadDataFromArweave direct routing', () => {
     });
 
     expect(global.fetch).toHaveBeenCalledTimes(1);
-    const calledUrl = String(global.fetch.mock.calls[0]?.[0] || '');
+    const calledUrl = String(fetchMock().mock.calls[0]?.[0] || '');
     expect(calledUrl).toContain(TEST_AR_IO_GATEWAY);
     expect(calledUrl).toContain('/ar-io-html-fallback');
     expect(calledUrl).not.toContain(TEST_ARWEAVE_GATEWAY);
@@ -180,9 +200,9 @@ describe('arweaveClient.downloadDataFromArweave direct routing', () => {
   });
 
   it('retries only against AR.IO when direct-to-AR.IO mode is enabled', async () => {
-    globalThis.CE_ARWEAVE_DIRECT_TO_AR_IO = true;
-    globalThis.CE_ARWEAVE_AR_IO_URL = TEST_AR_IO_GATEWAY;
-    global.fetch
+    arweaveRuntime.CE_ARWEAVE_DIRECT_TO_AR_IO = true;
+    arweaveRuntime.CE_ARWEAVE_AR_IO_URL = TEST_AR_IO_GATEWAY;
+    fetchMock()
       .mockResolvedValueOnce({
         ok: false,
         status: 503,
@@ -205,7 +225,7 @@ describe('arweaveClient.downloadDataFromArweave direct routing', () => {
 
     expect(text).toBe('{"ok":"ar-io-retry-hit"}');
     expect(global.fetch).toHaveBeenCalledTimes(2);
-    const calledUrls = global.fetch.mock.calls.map((call) => String(call?.[0] || ''));
+    const calledUrls = fetchMock().mock.calls.map((call) => String(call?.[0] || ''));
     expect(calledUrls[0]).toContain(TEST_AR_IO_GATEWAY);
     expect(calledUrls[1]).toContain(TEST_AR_IO_GATEWAY);
     expect(calledUrls.some((url) => url.includes(TEST_ARWEAVE_GATEWAY))).toBe(false);
@@ -217,10 +237,10 @@ describe('arweaveClient.downloadDataFromArweave direct routing', () => {
   });
 
   it('default routing stays on AR.IO only when direct-to-AR.IO mode is enabled', async () => {
-    globalThis.CE_ARWEAVE_DIRECT_TO_AR_IO = true;
-    globalThis.CE_ARWEAVE_AR_IO_URL = TEST_AR_IO_GATEWAY;
-    globalThis.CE_ARWEAVE_GATEWAY_URL = TEST_ARWEAVE_GATEWAY;
-    global.fetch.mockResolvedValue({
+    arweaveRuntime.CE_ARWEAVE_DIRECT_TO_AR_IO = true;
+    arweaveRuntime.CE_ARWEAVE_AR_IO_URL = TEST_AR_IO_GATEWAY;
+    arweaveRuntime.CE_ARWEAVE_GATEWAY_URL = TEST_ARWEAVE_GATEWAY;
+    fetchMock().mockResolvedValue({
       ok: false,
       status: 404,
       text: async () => '',
@@ -239,7 +259,7 @@ describe('arweaveClient.downloadDataFromArweave direct routing', () => {
     });
 
     expect(global.fetch).toHaveBeenCalledTimes(1);
-    const calledUrls = global.fetch.mock.calls.map((call) => String(call?.[0] || ''));
+    const calledUrls = fetchMock().mock.calls.map((call) => String(call?.[0] || ''));
     expect(calledUrls.every((url) => url.includes(TEST_AR_IO_GATEWAY))).toBe(true);
     expect(calledUrls.some((url) => url.includes(TEST_ARWEAVE_GATEWAY))).toBe(false);
     expect(calledUrls.some((url) => url.includes(TEST_IRYS_GATEWAY))).toBe(false);
@@ -248,10 +268,10 @@ describe('arweaveClient.downloadDataFromArweave direct routing', () => {
   });
 
   it('honors per-call gateway fanout when app-wide direct-to-AR.IO mode is enabled', async () => {
-    globalThis.CE_ARWEAVE_DIRECT_TO_AR_IO = true;
-    globalThis.CE_ARWEAVE_AR_IO_URL = TEST_AR_IO_GATEWAY;
-    globalThis.CE_ARWEAVE_GATEWAYS = [TEST_ARWEAVE_GATEWAY, TEST_IRYS_GATEWAY];
-    global.fetch
+    arweaveRuntime.CE_ARWEAVE_DIRECT_TO_AR_IO = true;
+    arweaveRuntime.CE_ARWEAVE_AR_IO_URL = TEST_AR_IO_GATEWAY;
+    arweaveRuntime.CE_ARWEAVE_GATEWAYS = [TEST_ARWEAVE_GATEWAY, TEST_IRYS_GATEWAY];
+    fetchMock()
       .mockResolvedValueOnce({
         ok: false,
         status: 404,
@@ -274,7 +294,7 @@ describe('arweaveClient.downloadDataFromArweave direct routing', () => {
 
     expect(text).toBe('{"ok":"gateway-fanout-hit"}');
     expect(global.fetch).toHaveBeenCalledTimes(2);
-    const calledUrls = global.fetch.mock.calls.map((call) => String(call?.[0] || ''));
+    const calledUrls = fetchMock().mock.calls.map((call) => String(call?.[0] || ''));
     expect(calledUrls[0]).toContain(TEST_AR_IO_GATEWAY);
     expect(calledUrls[0]).toContain('/response-gateway-fanout');
     expect(calledUrls[0]).not.toContain('/raw/response-gateway-fanout');
@@ -284,9 +304,9 @@ describe('arweaveClient.downloadDataFromArweave direct routing', () => {
   });
 
   it('skips /raw and /tx-data probes while staying on AR.IO in direct-to-AR.IO mode', async () => {
-    globalThis.CE_ARWEAVE_DIRECT_TO_AR_IO = true;
-    globalThis.CE_ARWEAVE_AR_IO_URL = TEST_AR_IO_GATEWAY;
-    global.fetch.mockResolvedValue({
+    arweaveRuntime.CE_ARWEAVE_DIRECT_TO_AR_IO = true;
+    arweaveRuntime.CE_ARWEAVE_AR_IO_URL = TEST_AR_IO_GATEWAY;
+    fetchMock().mockResolvedValue({
       ok: false,
       status: 404,
       text: async () => '',
@@ -307,7 +327,7 @@ describe('arweaveClient.downloadDataFromArweave direct routing', () => {
     });
 
     expect(global.fetch).toHaveBeenCalledTimes(1);
-    const calledUrls = global.fetch.mock.calls.map((call) => String(call?.[0] || ''));
+    const calledUrls = fetchMock().mock.calls.map((call) => String(call?.[0] || ''));
     expect(calledUrls[0]).toContain('/ar-io-no-tx-data');
     expect(calledUrls[0]).toContain(TEST_AR_IO_GATEWAY);
     expect(calledUrls.some((url) => url.includes(TEST_ARWEAVE_GATEWAY))).toBe(false);

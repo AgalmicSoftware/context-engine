@@ -1,7 +1,19 @@
+import {
+  arweaveRuntime,
+  readRetryTime,
+  fetchMock,
+  type ResponseFixture,
+  type FetchFixture,
+  type CorsResolutionOptions,
+  type CorsResolutionFixture,
+} from './arweaveClient.testUtils';
 /** @file arweaveClient.failurePolicy.test.js */
-import { fetchWorkerWithAuth } from '../worker/workerAuth.js';
-import { getCorsProxyUrlOrThrow, resolveCorsProxyUrl } from '../worker/corsProxy.js';
-import { readSessionScanSlugs } from '../session/sessionScanScope.js';
+import { fetchWorkerWithAuth as fetchWorkerWithAuthImpl } from '../worker/workerAuth.js';
+import {
+  getCorsProxyUrlOrThrow as getCorsProxyUrlOrThrowImpl,
+  resolveCorsProxyUrl as resolveCorsProxyUrlImpl,
+} from '../worker/corsProxy.js';
+import { readSessionScanSlugs as readSessionScanSlugsImpl } from '../session/sessionScanScope.js';
 import { arweaveClient } from './arweaveClient.js';
 
 jest.mock('../worker/workerAuth.js', () => ({
@@ -17,11 +29,20 @@ jest.mock('../session/sessionScanScope.js', () => ({
   readSessionScanSlugs: jest.fn(() => []),
 }));
 
+const fetchWorkerWithAuth =
+  jest.mocked<(...args: Parameters<typeof fetchWorkerWithAuthImpl>) => Promise<ResponseFixture>>(
+    fetchWorkerWithAuthImpl,
+  );
+const getCorsProxyUrlOrThrow = jest.mocked(getCorsProxyUrlOrThrowImpl);
+const resolveCorsProxyUrl =
+  jest.mocked<(options?: CorsResolutionOptions) => Promise<CorsResolutionFixture | null>>(resolveCorsProxyUrlImpl);
+const readSessionScanSlugs = jest.mocked(readSessionScanSlugsImpl);
+
 jest.setTimeout(20000);
 
-const jsonResp = (status, payload = {}) => {
+const jsonResp = (status: number, payload: unknown = {}) => {
   const textBody = JSON.stringify(payload);
-  const buildResponse = () => ({
+  const buildResponse = (): ResponseFixture => ({
     ok: status >= 200 && status < 300,
     status,
     json: async () => payload,
@@ -35,8 +56,8 @@ const TEST_ARWEAVE_GATEWAY = 'https://arweave.example.test';
 
 describe('arweaveClient failure policy', () => {
   beforeEach(() => {
-    global.fetch = jest.fn();
-    globalThis.CE_ARWEAVE_DIRECT_TO_AR_IO = false;
+    arweaveRuntime.fetch = jest.fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>();
+    arweaveRuntime.CE_ARWEAVE_DIRECT_TO_AR_IO = false;
     getCorsProxyUrlOrThrow.mockResolvedValue('https://selected.worker.example.test');
     resolveCorsProxyUrl.mockResolvedValue({
       url: 'https://selected.worker.example.test',
@@ -53,46 +74,46 @@ describe('arweaveClient failure policy', () => {
     readSessionScanSlugs.mockReturnValue([]);
     fetchWorkerWithAuth.mockResolvedValue(jsonResp(200, { id: 'tx-default' }));
     try {
-      delete globalThis.__CE_ARWEAVE_UPLOAD_FALLBACK__;
+      delete arweaveRuntime.__CE_ARWEAVE_UPLOAD_FALLBACK__;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_GATEWAYS;
+      delete arweaveRuntime.CE_ARWEAVE_GATEWAYS;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_GATEWAY_URL;
+      delete arweaveRuntime.CE_ARWEAVE_GATEWAY_URL;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_AR_IO_URL;
+      delete arweaveRuntime.CE_ARWEAVE_AR_IO_URL;
     } catch (_) {}
   });
 
   afterEach(() => {
     jest.clearAllMocks();
     try {
-      delete globalThis.CE_ARWEAVE_GATEWAYS;
+      delete arweaveRuntime.CE_ARWEAVE_GATEWAYS;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_GATEWAY_URL;
+      delete arweaveRuntime.CE_ARWEAVE_GATEWAY_URL;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_AR_IO_URL;
+      delete arweaveRuntime.CE_ARWEAVE_AR_IO_URL;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_DIRECT_TO_AR_IO;
+      delete arweaveRuntime.CE_ARWEAVE_DIRECT_TO_AR_IO;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_PREFLIGHT_SESSION_METADATA;
+      delete arweaveRuntime.CE_ARWEAVE_PREFLIGHT_SESSION_METADATA;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_PREFLIGHT_SBT_METADATA;
+      delete arweaveRuntime.CE_ARWEAVE_PREFLIGHT_SBT_METADATA;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_PREFLIGHT_RESPONSE_PAYLOADS;
+      delete arweaveRuntime.CE_ARWEAVE_PREFLIGHT_RESPONSE_PAYLOADS;
     } catch (_) {}
   });
 
   it('uses short not-found cooldowns for response payload categories', async () => {
-    global.fetch.mockResolvedValue({
+    fetchMock().mockResolvedValue({
       ok: false,
       status: 404,
       text: async () => '',
@@ -112,7 +133,7 @@ describe('arweaveClient failure policy', () => {
       kind: 'not_found',
     });
 
-    let cooldownErr = null;
+    let cooldownErr: unknown = null;
     try {
       await arweaveClient.downloadDataFromArweave(txId, {
         gateways: [TEST_ARWEAVE_GATEWAY],
@@ -125,14 +146,14 @@ describe('arweaveClient failure policy', () => {
     }
 
     expect(cooldownErr).toBeTruthy();
-    const remainingMs = Number(cooldownErr?.nextRetryAtMs || 0) - Date.now();
+    const remainingMs = Number(readRetryTime(cooldownErr) || 0) - Date.now();
     expect(remainingMs).toBeGreaterThan(1000);
     expect(remainingMs).toBeLessThan(60 * 1000);
     expect(global.fetch).toHaveBeenCalledTimes(3);
   });
 
   it('uses short not-found cooldowns for gateway-first session metadata categories', async () => {
-    global.fetch.mockResolvedValue({
+    fetchMock().mockResolvedValue({
       ok: false,
       status: 404,
       text: async () => '',
@@ -151,7 +172,7 @@ describe('arweaveClient failure policy', () => {
       kind: 'not_found',
     });
 
-    let cooldownErr = null;
+    let cooldownErr: unknown = null;
     try {
       await arweaveClient.downloadDataFromArweave(txId, {
         gateways: [TEST_ARWEAVE_GATEWAY],
@@ -163,14 +184,14 @@ describe('arweaveClient failure policy', () => {
     }
 
     expect(cooldownErr).toBeTruthy();
-    const remainingMs = Number(cooldownErr?.nextRetryAtMs || 0) - Date.now();
+    const remainingMs = Number(readRetryTime(cooldownErr) || 0) - Date.now();
     expect(remainingMs).toBeGreaterThan(1000);
     expect(remainingMs).toBeLessThan(60 * 1000);
     expect(global.fetch).toHaveBeenCalledTimes(3);
   });
 
   it('skips GraphQL existence checks when SBT metadata preflight is disabled', async () => {
-    globalThis.CE_ARWEAVE_PREFLIGHT_SBT_METADATA = false;
+    arweaveRuntime.CE_ARWEAVE_PREFLIGHT_SBT_METADATA = false;
 
     const exists = await arweaveClient.checkTxExists('sbt-image-no-preflight', {
       debugContext: { category: 'sbt_metadata' },
@@ -181,7 +202,7 @@ describe('arweaveClient failure policy', () => {
   });
 
   it('throws typed invalid errors for non-retryable 4xx', async () => {
-    global.fetch.mockResolvedValue({
+    fetchMock().mockResolvedValue({
       ok: false,
       status: 400,
       text: async () => '',

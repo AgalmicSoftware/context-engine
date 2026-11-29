@@ -1,10 +1,22 @@
+import {
+  arweaveRuntime,
+  type ResponseFixture,
+  type FetchFixture,
+  type CorsResolutionOptions,
+  type CorsResolutionFixture,
+  type SdkBoundary,
+  type CreateTransactionFixture,
+} from './arweaveClient.testUtils';
 /** @file arweaveClient.uploadFallback.test.js */
 import Arweave from 'arweave';
-import { fetchWorkerWithAuth } from '../worker/workerAuth.js';
-import { getCorsProxyUrlOrThrow, resolveCorsProxyUrl } from '../worker/corsProxy.js';
-import { readSessionScanSlugs } from '../session/sessionScanScope.js';
-import { readSponsoredBootstrapFundingContext } from '../session/sponsoredBootstrapFunding.js';
-import { getSharedFallbackWorkerUrl } from '../session/sessionWorkerAvailability.js';
+import { fetchWorkerWithAuth as fetchWorkerWithAuthImpl } from '../worker/workerAuth.js';
+import {
+  getCorsProxyUrlOrThrow as getCorsProxyUrlOrThrowImpl,
+  resolveCorsProxyUrl as resolveCorsProxyUrlImpl,
+} from '../worker/corsProxy.js';
+import { readSessionScanSlugs as readSessionScanSlugsImpl } from '../session/sessionScanScope.js';
+import { readSponsoredBootstrapFundingContext as readSponsoredBootstrapFundingContextImpl } from '../session/sponsoredBootstrapFunding.js';
+import { getSharedFallbackWorkerUrl as getSharedFallbackWorkerUrlImpl } from '../session/sessionWorkerAvailability.js';
 import { arweaveClient } from './arweaveClient.js';
 
 jest.mock('../worker/workerAuth.js', () => ({
@@ -28,11 +40,28 @@ jest.mock('../session/sessionWorkerAvailability.js', () => ({
   getSharedFallbackWorkerUrl: jest.fn(() => ''),
 }));
 
+const fetchWorkerWithAuth =
+  jest.mocked<(...args: Parameters<typeof fetchWorkerWithAuthImpl>) => Promise<ResponseFixture>>(
+    fetchWorkerWithAuthImpl,
+  );
+const getCorsProxyUrlOrThrow = jest.mocked(getCorsProxyUrlOrThrowImpl);
+const resolveCorsProxyUrl =
+  jest.mocked<(options?: CorsResolutionOptions) => Promise<CorsResolutionFixture | null>>(resolveCorsProxyUrlImpl);
+const readSessionScanSlugs = jest.mocked(readSessionScanSlugsImpl);
+const readSponsoredBootstrapFundingContext = jest.mocked<
+  (
+    ...args: Parameters<typeof readSponsoredBootstrapFundingContextImpl>
+  ) => Partial<NonNullable<ReturnType<typeof readSponsoredBootstrapFundingContextImpl>>> | null
+>(readSponsoredBootstrapFundingContextImpl);
+const getSharedFallbackWorkerUrl = jest.mocked(getSharedFallbackWorkerUrlImpl);
+
+const arweaveSdk: SdkBoundary = Arweave;
+
 jest.setTimeout(20000);
 
-const jsonResp = (status, payload = {}) => {
+const jsonResp = (status: number, payload: unknown = {}) => {
   const textBody = JSON.stringify(payload);
-  const buildResponse = () => ({
+  const buildResponse = (): ResponseFixture => ({
     ok: status >= 200 && status < 300,
     status,
     json: async () => payload,
@@ -44,11 +73,11 @@ const jsonResp = (status, payload = {}) => {
 
 describe('arweaveClient.uploadDataToArweave fallback routing', () => {
   beforeEach(() => {
-    global.fetch = jest.fn();
+    arweaveRuntime.fetch = jest.fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>();
     readSponsoredBootstrapFundingContext.mockReturnValue(null);
     getSharedFallbackWorkerUrl.mockReturnValue('');
     getCorsProxyUrlOrThrow.mockResolvedValue('https://selected.worker.example.test');
-    resolveCorsProxyUrl.mockImplementation(async ({ sessionSlug }) => {
+    resolveCorsProxyUrl.mockImplementation(async ({ sessionSlug } = {}) => {
       const slug = typeof sessionSlug === 'string' ? sessionSlug.trim() : '';
       if (slug === 'open') {
         return {
@@ -93,7 +122,7 @@ describe('arweaveClient.uploadDataToArweave fallback routing', () => {
       };
     });
     try {
-      delete globalThis.__CE_ARWEAVE_UPLOAD_FALLBACK__;
+      delete arweaveRuntime.__CE_ARWEAVE_UPLOAD_FALLBACK__;
     } catch (_) {}
   });
 
@@ -178,8 +207,8 @@ describe('arweaveClient.uploadDataToArweave fallback routing', () => {
       expect.objectContaining({ sessionSlug: 'open', workerUrl: 'https://open.worker.example.test' }),
     );
 
-    const telemetry = Array.isArray(globalThis.__CE_ARWEAVE_UPLOAD_FALLBACK__)
-      ? globalThis.__CE_ARWEAVE_UPLOAD_FALLBACK__
+    const telemetry = Array.isArray(arweaveRuntime.__CE_ARWEAVE_UPLOAD_FALLBACK__)
+      ? arweaveRuntime.__CE_ARWEAVE_UPLOAD_FALLBACK__
       : [];
     expect(telemetry).toHaveLength(2);
     expect(telemetry[0]).toEqual(
@@ -207,7 +236,7 @@ describe('arweaveClient.uploadDataToArweave fallback routing', () => {
       targetSessionSlug: 'selected',
     });
     readSessionScanSlugs.mockReturnValue(['open']);
-    resolveCorsProxyUrl.mockImplementation(async ({ sessionSlug }) => {
+    resolveCorsProxyUrl.mockImplementation(async ({ sessionSlug } = {}) => {
       const slug = typeof sessionSlug === 'string' ? sessionSlug.trim() : '';
       if (slug === 'open') {
         return {
@@ -247,8 +276,8 @@ describe('arweaveClient.uploadDataToArweave fallback routing', () => {
     expect(txId).toBe('tx-source');
     expect(fetchWorkerWithAuth).toHaveBeenCalledTimes(2);
     expect(String(fetchWorkerWithAuth.mock.calls[1][0])).toBe('https://source.worker.example.test/arweave/upload');
-    const telemetry = Array.isArray(globalThis.__CE_ARWEAVE_UPLOAD_FALLBACK__)
-      ? globalThis.__CE_ARWEAVE_UPLOAD_FALLBACK__
+    const telemetry = Array.isArray(arweaveRuntime.__CE_ARWEAVE_UPLOAD_FALLBACK__)
+      ? arweaveRuntime.__CE_ARWEAVE_UPLOAD_FALLBACK__
       : [];
     expect(telemetry[1]).toEqual(
       expect.objectContaining({
@@ -263,7 +292,7 @@ describe('arweaveClient.uploadDataToArweave fallback routing', () => {
   it('tries the shared fallback worker before generic scope-list sessions', async () => {
     getSharedFallbackWorkerUrl.mockReturnValue('https://shared.worker.example.test');
     readSessionScanSlugs.mockReturnValue(['open']);
-    resolveCorsProxyUrl.mockImplementation(async ({ sessionSlug }) => {
+    resolveCorsProxyUrl.mockImplementation(async ({ sessionSlug } = {}) => {
       const slug = typeof sessionSlug === 'string' ? sessionSlug.trim() : '';
       if (slug === '') {
         return {
@@ -321,7 +350,7 @@ describe('arweaveClient.uploadDataToArweave fallback routing', () => {
 
   it('falls back to scoped worker candidates when the selected worker does not support auth routes', async () => {
     readSessionScanSlugs.mockReturnValue(['supported', 'open']);
-    resolveCorsProxyUrl.mockImplementation(async ({ sessionSlug }) => {
+    resolveCorsProxyUrl.mockImplementation(async ({ sessionSlug } = {}) => {
       const slug = typeof sessionSlug === 'string' ? sessionSlug.trim() : '';
       if (slug === 'supported') {
         return {
@@ -402,7 +431,7 @@ describe('arweaveClient.uploadDataToArweave fallback routing', () => {
 
   it('prefers scoped sessions that advertise sponsored Arweave keys after missing-key upload failures', async () => {
     readSessionScanSlugs.mockReturnValue(['open', 'supported']);
-    resolveCorsProxyUrl.mockImplementation(async ({ sessionSlug }) => {
+    resolveCorsProxyUrl.mockImplementation(async ({ sessionSlug } = {}) => {
       const slug = typeof sessionSlug === 'string' ? sessionSlug.trim() : '';
       if (slug === 'open') {
         return {
@@ -501,12 +530,14 @@ describe('arweaveClient.uploadDataToArweave fallback routing', () => {
   });
 
   it('falls back to a direct Arweave upload when authenticated provided-jwk retries still hit missing session secrets', async () => {
-    const originalInit = Arweave.init;
+    const originalInit = arweaveSdk.init;
     const tx = {
       id: 'tx-direct',
       addTag: jest.fn(),
     };
-    const createTransaction = jest.fn().mockResolvedValue(tx);
+    const createTransaction = jest
+      .fn<ReturnType<CreateTransactionFixture>, Parameters<CreateTransactionFixture>>()
+      .mockResolvedValue(tx);
     const sign = jest.fn().mockResolvedValue(undefined);
     const getUploader = jest.fn().mockRejectedValue(new Error('chunk upload unavailable'));
     const post = jest.fn().mockResolvedValue({ status: 200 });
@@ -515,7 +546,7 @@ describe('arweaveClient.uploadDataToArweave fallback routing', () => {
       .mockResolvedValueOnce(jsonResp(401, { error: 'Session secrets not configured.' }))
       .mockResolvedValueOnce(jsonResp(401, { error: 'Session secrets not configured.' }));
 
-    Arweave.init = jest.fn(() => ({
+    arweaveSdk.init = jest.fn(() => ({
       createTransaction,
       transactions: {
         sign,
@@ -533,8 +564,8 @@ describe('arweaveClient.uploadDataToArweave fallback routing', () => {
       expect(txId).toBe('tx-direct');
       expect(fetchWorkerWithAuth).toHaveBeenCalledTimes(2);
       expect(global.fetch).not.toHaveBeenCalled();
-      expect(Arweave.init).toHaveBeenCalledTimes(1);
-      expect(Arweave.init).toHaveBeenCalledWith(
+      expect(arweaveSdk.init).toHaveBeenCalledTimes(1);
+      expect(arweaveSdk.init).toHaveBeenCalledWith(
         expect.objectContaining({
           host: 'arweave.net',
           port: 443,
@@ -544,23 +575,26 @@ describe('arweaveClient.uploadDataToArweave fallback routing', () => {
       );
       expect(createTransaction).toHaveBeenCalledTimes(1);
       const createTxPayload = createTransaction.mock.calls[0]?.[0] || {};
+      if (typeof createTxPayload.data === 'string') throw new Error('Expected encoded transaction bytes');
       expect(new TextDecoder().decode(createTxPayload.data)).toBe('{"ok":true}');
       expect(sign).toHaveBeenCalledWith(tx, { kty: 'RSA' });
       expect(post).toHaveBeenCalledWith(tx);
       expect(tx.addTag).toHaveBeenCalledWith('Content-Type', 'application/json');
       expect(tx.addTag).toHaveBeenCalledWith('App-Name', 'ContextEngine');
     } finally {
-      Arweave.init = originalInit;
+      arweaveSdk.init = originalInit;
     }
   });
 
   it('uploads directly when a provided JWK is available but no worker candidates can be resolved', async () => {
-    const originalInit = Arweave.init;
+    const originalInit = arweaveSdk.init;
     const tx = {
       id: 'tx-direct-no-worker',
       addTag: jest.fn(),
     };
-    const createTransaction = jest.fn().mockResolvedValue(tx);
+    const createTransaction = jest
+      .fn<ReturnType<CreateTransactionFixture>, Parameters<CreateTransactionFixture>>()
+      .mockResolvedValue(tx);
     const sign = jest.fn().mockResolvedValue(undefined);
     const getUploader = jest.fn().mockRejectedValue(new Error('chunk upload unavailable'));
     const post = jest.fn().mockResolvedValue({ status: 200 });
@@ -568,7 +602,7 @@ describe('arweaveClient.uploadDataToArweave fallback routing', () => {
     getCorsProxyUrlOrThrow.mockRejectedValueOnce(new Error('Worker URL is missing for Arweave upload.'));
     resolveCorsProxyUrl.mockResolvedValue(null);
 
-    Arweave.init = jest.fn(() => ({
+    arweaveSdk.init = jest.fn(() => ({
       createTransaction,
       transactions: {
         sign,
@@ -590,22 +624,24 @@ describe('arweaveClient.uploadDataToArweave fallback routing', () => {
       expect(sign).toHaveBeenCalledWith(tx, { kty: 'RSA' });
       expect(post).toHaveBeenCalledWith(tx);
     } finally {
-      Arweave.init = originalInit;
+      arweaveSdk.init = originalInit;
     }
   });
 
   it('honors forceDirectArweaveUpload when a provided JWK is available even if a worker URL exists', async () => {
-    const originalInit = Arweave.init;
+    const originalInit = arweaveSdk.init;
     const tx = {
       id: 'tx-direct-forced',
       addTag: jest.fn(),
     };
-    const createTransaction = jest.fn().mockResolvedValue(tx);
+    const createTransaction = jest
+      .fn<ReturnType<CreateTransactionFixture>, Parameters<CreateTransactionFixture>>()
+      .mockResolvedValue(tx);
     const sign = jest.fn().mockResolvedValue(undefined);
     const getUploader = jest.fn().mockRejectedValue(new Error('chunk upload unavailable'));
     const post = jest.fn().mockResolvedValue({ status: 200 });
 
-    Arweave.init = jest.fn(() => ({
+    arweaveSdk.init = jest.fn(() => ({
       createTransaction,
       transactions: {
         sign,
@@ -629,7 +665,7 @@ describe('arweaveClient.uploadDataToArweave fallback routing', () => {
       expect(sign).toHaveBeenCalledWith(tx, { kty: 'RSA' });
       expect(post).toHaveBeenCalledWith(tx);
     } finally {
-      Arweave.init = originalInit;
+      arweaveSdk.init = originalInit;
     }
   });
 

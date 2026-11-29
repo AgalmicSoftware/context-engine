@@ -1,6 +1,17 @@
-import { fetchWorkerWithAuth } from '../worker/workerAuth.js';
-import { getCorsProxyUrlOrThrow, resolveCorsProxyUrl } from '../worker/corsProxy.js';
-import { readSessionScanSlugs } from '../session/sessionScanScope.js';
+import {
+  arweaveRuntime,
+  fetchMock,
+  type ResponseFixture,
+  type FetchFixture,
+  type CorsResolutionOptions,
+  type CorsResolutionFixture,
+} from './arweaveClient.testUtils';
+import { fetchWorkerWithAuth as fetchWorkerWithAuthImpl } from '../worker/workerAuth.js';
+import {
+  getCorsProxyUrlOrThrow as getCorsProxyUrlOrThrowImpl,
+  resolveCorsProxyUrl as resolveCorsProxyUrlImpl,
+} from '../worker/corsProxy.js';
+import { readSessionScanSlugs as readSessionScanSlugsImpl } from '../session/sessionScanScope.js';
 import { arweaveClient } from './arweaveClient.js';
 
 jest.mock('../worker/workerAuth.js', () => ({
@@ -26,14 +37,23 @@ jest.mock('../logging', () => ({
   }),
 }));
 
+const fetchWorkerWithAuth =
+  jest.mocked<(...args: Parameters<typeof fetchWorkerWithAuthImpl>) => Promise<ResponseFixture>>(
+    fetchWorkerWithAuthImpl,
+  );
+const getCorsProxyUrlOrThrow = jest.mocked(getCorsProxyUrlOrThrowImpl);
+const resolveCorsProxyUrl =
+  jest.mocked<(options?: CorsResolutionOptions) => Promise<CorsResolutionFixture | null>>(resolveCorsProxyUrlImpl);
+const readSessionScanSlugs = jest.mocked(readSessionScanSlugsImpl);
+
 const TX_ID_404 = 'C'.repeat(43);
 const TX_ID_TIMEOUT = 'D'.repeat(43);
 const TEST_ARWEAVE_GATEWAY = 'https://arweave.example.test';
 const TEST_AR_IO_GATEWAY = 'https://unit.ar-io.dev';
 
-const jsonResp = (status, payload = {}) => {
+const jsonResp = (status: number, payload: unknown = {}) => {
   const textBody = JSON.stringify(payload);
-  const buildResponse = () => ({
+  const buildResponse = (): ResponseFixture => ({
     ok: status >= 200 && status < 300,
     status,
     json: async () => payload,
@@ -45,10 +65,10 @@ const jsonResp = (status, payload = {}) => {
 
 describe('error paths', () => {
   beforeEach(() => {
-    global.fetch = jest.fn();
-    globalThis.CE_ARWEAVE_DIRECT_TO_AR_IO = false;
+    arweaveRuntime.fetch = jest.fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>();
+    arweaveRuntime.CE_ARWEAVE_DIRECT_TO_AR_IO = false;
     getCorsProxyUrlOrThrow.mockResolvedValue('https://selected.worker.example');
-    resolveCorsProxyUrl.mockImplementation(async ({ sessionSlug }) => ({
+    resolveCorsProxyUrl.mockImplementation(async ({ sessionSlug } = {}) => ({
       url: `https://${String(sessionSlug || 'selected')}.worker.example`,
       session: {
         slug: String(sessionSlug || 'selected'),
@@ -63,7 +83,7 @@ describe('error paths', () => {
     readSessionScanSlugs.mockReturnValue([]);
     fetchWorkerWithAuth.mockReset();
     try {
-      delete globalThis.__CE_ARWEAVE_UPLOAD_FALLBACK__;
+      delete arweaveRuntime.__CE_ARWEAVE_UPLOAD_FALLBACK__;
     } catch (_) {}
   });
 
@@ -71,10 +91,10 @@ describe('error paths', () => {
     jest.clearAllMocks();
     jest.useRealTimers();
     try {
-      delete globalThis.CE_ARWEAVE_DIRECT_TO_AR_IO;
+      delete arweaveRuntime.CE_ARWEAVE_DIRECT_TO_AR_IO;
     } catch (_) {}
     try {
-      delete globalThis.__CE_ARWEAVE_UPLOAD_FALLBACK__;
+      delete arweaveRuntime.__CE_ARWEAVE_UPLOAD_FALLBACK__;
     } catch (_) {}
   });
 
@@ -88,7 +108,7 @@ describe('error paths', () => {
     ).rejects.toThrow('Arweave upload network error');
 
     expect(fetchWorkerWithAuth).toHaveBeenCalledTimes(1);
-    expect(globalThis.__CE_ARWEAVE_UPLOAD_FALLBACK__).toEqual([
+    expect(arweaveRuntime.__CE_ARWEAVE_UPLOAD_FALLBACK__).toEqual([
       expect.objectContaining({
         sessionSlug: 'selected',
         workerUrl: 'https://selected.worker.example',
@@ -98,7 +118,7 @@ describe('error paths', () => {
   });
 
   it('throws typed not_found errors for missing Arweave content', async () => {
-    global.fetch.mockResolvedValue({
+    fetchMock().mockResolvedValue({
       ok: false,
       status: 404,
       text: async () => '',
@@ -121,7 +141,7 @@ describe('error paths', () => {
   });
 
   it('throws typed network errors for download timeouts instead of caching corrupt data', async () => {
-    global.fetch.mockRejectedValue(new Error('gateway timeout'));
+    fetchMock().mockRejectedValue(new Error('gateway timeout'));
 
     await expect(
       arweaveClient.downloadDataFromArweave(TX_ID_TIMEOUT, {
@@ -140,9 +160,9 @@ describe('error paths', () => {
   });
 
   it('forces hung gateway fetches to reject on timeout even if the fetch promise never settles', async () => {
-    let capturedSignal = null;
-    global.fetch.mockImplementation((_url, options = {}) => {
-      capturedSignal = options?.signal || null;
+    const captured: { signal: AbortSignal | null } = { signal: null };
+    fetchMock().mockImplementation((_url, options = {}) => {
+      captured.signal = options?.signal || null;
       return new Promise(() => {});
     });
 
@@ -160,7 +180,7 @@ describe('error paths', () => {
       retryable: true,
       txId: TX_ID_TIMEOUT,
     });
-    expect(capturedSignal?.aborted).toBe(true);
+    expect(captured.signal?.aborted).toBe(true);
   });
 
   it('treats malformed upload responses as controlled failures', async () => {
@@ -173,7 +193,7 @@ describe('error paths', () => {
     ).rejects.toThrow('Arweave upload succeeded but no tx id was returned by worker.');
 
     expect(fetchWorkerWithAuth).toHaveBeenCalledTimes(1);
-    expect(globalThis.__CE_ARWEAVE_UPLOAD_FALLBACK__).toEqual([
+    expect(arweaveRuntime.__CE_ARWEAVE_UPLOAD_FALLBACK__).toEqual([
       expect.objectContaining({
         sessionSlug: 'selected',
         responseStatus: 200,
