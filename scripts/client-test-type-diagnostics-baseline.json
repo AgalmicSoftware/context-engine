@@ -11,14 +11,6 @@
       "count": 1
     },
     {
-      "signature": "src/components/Agent/AgentPage.test.tsx|TS2345|Argument of type 'AsymmetricMatcher_2' is not assignable to parameter of type 'string | number | string[] | null | undefined'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/Agent/AgentPage.test.tsx|TS2554|Expected 0 arguments, but got 1.",
-      "count": 1
-    },
-    {
       "signature": "src/components/Bookmarks/BookmarksPage.test.tsx|TS2345|Argument of type '(namespace: string) => { key: string; slug: string; value: { surveys: string[]; questions: string[]; }; }[]' is not assignable to parameter of type '(...args: unknown[]) => unknown'.",
       "count": 1
     },
