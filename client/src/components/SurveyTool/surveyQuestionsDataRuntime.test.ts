@@ -1,9 +1,10 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import { createSurveyQuestionsDataRuntime } from './surveyQuestionsDataRuntime';
 import type { SurveyQuestionsLegacyRecord } from './surveyQuestionsTypes';
 
 const createContext = (overrides: SurveyQuestionsLegacyRecord = {}) => ({
   buildEmptyResponseFieldState: jest.fn(() => ({ value: '' })),
-  buildMergedSurveyResponseState: jest.fn(() => ({ merged: true })),
+  buildMergedSurveyResponseState: mockWithArgs<[unknown?]>()(() => ({ merged: true })),
   ensureQuestionsNet: jest.fn((cache, netId) => ({
     ...cache,
     [netId]: {
@@ -23,7 +24,7 @@ const createContext = (overrides: SurveyQuestionsLegacyRecord = {}) => ({
       provider: { id: 'provider' },
     },
   },
-  readQuestionsCache: jest.fn(() => ({
+  readQuestionsCache: mockWithArgs<[unknown?]>()(() => ({
     '11155420': {
       questions: {
         q1: {
@@ -33,7 +34,7 @@ const createContext = (overrides: SurveyQuestionsLegacyRecord = {}) => ({
       },
     },
   })),
-  readQuestionsCacheAsync: jest.fn(async () => ({
+  readQuestionsCacheAsync: mockWithArgs<[unknown?]>()(async () => ({
     '11155420': {
       questionResponses: {
         q1: {
@@ -49,7 +50,7 @@ const createContext = (overrides: SurveyQuestionsLegacyRecord = {}) => ({
     },
   })),
   resolveEffectiveSlug: jest.fn(() => 'edge'),
-  resolveQuestionReadCacheContext: jest.fn(() => ({
+  resolveQuestionReadCacheContext: mockWithArgs<[unknown?, unknown?]>()(() => ({
     networkIdStr: '11155420',
     sessionSlug: 'edge',
   })),
@@ -58,13 +59,13 @@ const createContext = (overrides: SurveyQuestionsLegacyRecord = {}) => ({
     warn: jest.fn(),
   },
   surveyQuestionReadsPort: {
-    getResponse: jest.fn(async () => ({
+    getResponse: mockWithArgs<[unknown?, unknown?, unknown?, unknown?]>()(async () => ({
       answer: 'latest',
       blockNumber: 5,
       logIndex: 2,
     })),
   },
-  writeQuestionsCache: jest.fn(async () => undefined),
+  writeQuestionsCache: mockWithArgs<[unknown?, unknown?]>()(async () => undefined),
   ...overrides,
 });
 

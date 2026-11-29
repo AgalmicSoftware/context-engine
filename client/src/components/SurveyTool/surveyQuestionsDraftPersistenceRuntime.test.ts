@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import { createSurveyQuestionsDraftPersistenceRuntime } from './surveyQuestionsDraftPersistenceRuntime';
 import type { SurveyQuestionsLegacyRecord } from './surveyQuestionsTypes';
 import * as draftState from './surveyToolDraftState';
@@ -62,7 +63,7 @@ const createContext = (overrides: SurveyQuestionsLegacyRecord = {}) => ({
     shouldResetDraftTracking: false,
   })),
   measureSync: jest.fn((label, callback) => callback()),
-  mergePersistedDraftPayloads: jest.fn(() => null),
+  mergePersistedDraftPayloads: mockWithArgs<[unknown?]>()(() => null),
   normalizeFieldAudienceMode: jest.fn((value) => value || 'self'),
   parsePersistedDraftStorageValue: jest.fn(({ raw }) => ({
     payload: JSON.parse(raw),
@@ -76,7 +77,7 @@ const createContext = (overrides: SurveyQuestionsLegacyRecord = {}) => ({
       singleQuestionMode: true,
     },
   },
-  resolveDraftStorageContext: jest.fn(() => ({
+  resolveDraftStorageContext: mockWithArgs<[unknown?, unknown?]>()(() => ({
     networkIdStr: '11155420',
     sessionSlug: 'edge',
   })),

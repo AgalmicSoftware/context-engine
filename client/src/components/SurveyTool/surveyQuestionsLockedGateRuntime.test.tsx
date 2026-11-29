@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import { createSurveyQuestionsLockedGateRuntime } from './surveyQuestionsLockedGateRuntime';
 import type { SurveyQuestionsLegacyRecord } from './surveyQuestionsTypes';
 
@@ -11,7 +12,7 @@ const createContext = (overrides: SurveyQuestionsLegacyRecord = {}) => ({
   buildLockedQuestionGateDetailsFromPool: jest.fn(() => []),
   buildSbtDetailPath: jest.fn((address, slug) => `/sbt/${slug}/${address}`),
   clearGateSbtHydrationRetry: jest.fn(),
-  collectGateSbtAddressesForHydrationFromSources: jest.fn(() => [ADDRESS]),
+  collectGateSbtAddressesForHydrationFromSources: mockWithArgs<[unknown?]>()(() => [ADDRESS]),
   ethers: {
     utils: {
       getAddress: jest.fn((value) => String(value).toUpperCase()),
@@ -67,7 +68,7 @@ const createContext = (overrides: SurveyQuestionsLegacyRecord = {}) => ({
     },
   },
   t: jest.fn((key) => key),
-  warmSbtDisplayNamesTargeted: jest.fn(() => Promise.resolve([{ address: ADDRESS }])),
+  warmSbtDisplayNamesTargeted: mockWithArgs<[unknown?]>()(() => Promise.resolve([{ address: ADDRESS }])),
   ...overrides,
 });
 

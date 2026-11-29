@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import { createSurveyQuestionsProgressRuntime } from './surveyQuestionsProgressRuntime';
 import type { SurveyQuestionsLegacyRecord } from './surveyQuestionsTypes';
 
@@ -6,7 +7,7 @@ const createContext = (overrides: SurveyQuestionsLegacyRecord = {}) => ({
   buildClearedTransientSubmitFeedbackState: jest.fn(() => ({ submissionError: null })),
   buildEditStatsState: jest.fn((input) => ({ editStats: input })),
   buildEmptyResponseFieldState: jest.fn(() => ({ value: '' })),
-  buildInitialSurveyResponseQuestionIds: jest.fn(() => ['q1']),
+  buildInitialSurveyResponseQuestionIds: mockWithArgs<[unknown?]>()(() => ['q1']),
   buildInitializedSurveyResponseState: jest.fn((input) => [{ answers: { q1: { value: '' } }, input }]),
   buildQuestionPoolPendingSubmitFeedbackMessage: jest.fn(({ pendingCount }) => `Waiting on ${pendingCount} questions`),
   buildSurveyQuestionPoolLoadState: jest.fn(() => ({ isIncomplete: false, pendingCount: 0 })),
@@ -23,7 +24,7 @@ const createContext = (overrides: SurveyQuestionsLegacyRecord = {}) => ({
     _isMounted: true,
   },
   normalizeTransientSubmitFeedbackDurationMs: jest.fn((value) => value),
-  peekCacheSync: jest.fn(() => null),
+  peekCacheSync: mockWithArgs<[unknown?, unknown?]>()(() => null),
   propsRef: {
     current: {
       isStandalone: false,
@@ -33,7 +34,7 @@ const createContext = (overrides: SurveyQuestionsLegacyRecord = {}) => ({
       surveyIndex: 0,
     },
   },
-  readCache: jest.fn(() => Promise.resolve({ questions: ['q1'] })),
+  readCache: mockWithArgs<[unknown?, unknown?]>()(() => Promise.resolve({ questions: ['q1'] })),
   readRenderedQuestionIds: jest.fn(({ getRenderedQuestionIds }) => getRenderedQuestionIds()),
   resolveDiffBaselineSlice: jest.fn(() => ({ answers: {} })),
   resolveEffectiveSlug: jest.fn(() => 'edge'),

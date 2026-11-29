@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import { createSurveyQuestionsRenderRuntime } from './surveyQuestionsRenderRuntime';
 import type { SurveyQuestionsLegacyRecord } from './surveyQuestionsTypes';
 
@@ -6,7 +7,7 @@ const createContext = (overrides: SurveyQuestionsLegacyRecord = {}) => ({
   SurveyQuestionsSurveyAnswersView: () => null,
   getActiveSessionSlugFromProps: jest.fn(() => 'active-edge'),
   getCommentsOpen: jest.fn(() => true),
-  getQuestionRenderDisplayState: jest.fn(() => ({
+  getQuestionRenderDisplayState: mockWithArgs<[unknown?]>()(() => ({
     answer: { value: 'answer' },
     hasAdditionalContent: true,
   })),
@@ -32,7 +33,7 @@ const createContext = (overrides: SurveyQuestionsLegacyRecord = {}) => ({
     },
   },
   renderFullQuestionAdditionalInput: jest.fn(),
-  renderFullQuestionCardIcons: jest.fn(() => 'icons'),
+  renderFullQuestionCardIcons: mockWithArgs<[unknown?]>()(() => 'icons'),
   renderFullQuestionCardShell: jest.fn(),
   renderFullQuestionFooterIcons: jest.fn(),
   renderFullQuestionResponseInput: jest.fn(),
@@ -40,10 +41,10 @@ const createContext = (overrides: SurveyQuestionsLegacyRecord = {}) => ({
   renderQuestionAdditionalLockControl: jest.fn(),
   renderQuestionAnswerLockControl: jest.fn(),
   renderQuestionFieldDecryptControl: jest.fn(),
-  renderQuestionMaskedPromptCard: jest.fn(() => 'masked-card'),
-  renderSurveyQuestionsFullQuestionDisplay: jest.fn(() => 'full-card'),
+  renderQuestionMaskedPromptCard: mockWithArgs<[unknown?]>()(() => 'masked-card'),
+  renderSurveyQuestionsFullQuestionDisplay: mockWithArgs<[unknown?]>()(() => 'full-card'),
   resolveEffectiveSlug: jest.fn(() => 'fallback-edge'),
-  shouldShowSingleQuestionResponseLookupSpinner: jest.fn(() => false),
+  shouldShowSingleQuestionResponseLookupSpinner: mockWithArgs<[unknown?]>()(() => false),
   stateRef: {
     current: {
       bookmarkedQuestions: new Set(['q1']),

@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 
@@ -58,7 +59,9 @@ describe('SurveyQuestionsAuthoringRouteSection', () => {
   });
 
   it('renders the submitted response slot from parent-provided answer renderers', () => {
-    const renderSurveyAnswers = jest.fn(() => <div data-testid="submitted-answers">Submitted answers</div>);
+    const renderSurveyAnswers = mockWithArgs<[unknown?, unknown?]>()(() => (
+      <div data-testid="submitted-answers">Submitted answers</div>
+    ));
 
     render(
       <SurveyQuestionsAuthoringRouteSection

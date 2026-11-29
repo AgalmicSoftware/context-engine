@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import React from 'react';
 import { render } from '@testing-library/react';
 
@@ -114,7 +115,9 @@ describe('surveyPileActiveQuestionCard', () => {
   });
 
   it('delegates masked prompts through the shared masked-card callback', () => {
-    const renderQuestionMaskedPromptCard = jest.fn(() => <div data-testid="masked-card">Masked</div>);
+    const renderQuestionMaskedPromptCard = mockWithArgs<[unknown?]>()(() => (
+      <div data-testid="masked-card">Masked</div>
+    ));
     const question: PileActiveQuestionLike = { id: 'q1' };
 
     const tree = renderPileActiveQuestionCard({

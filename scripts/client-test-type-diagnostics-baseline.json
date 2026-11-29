@@ -367,56 +367,8 @@
       "count": 1
     },
     {
-      "signature": "src/components/SurveyTool/surveyPileActiveQuestionCard.test.tsx|TS2554|Expected 0 arguments, but got 1.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyPileBaselineSync.test.ts|TS2554|Expected 0 arguments, but got 1.",
-      "count": 1
-    },
-    {
       "signature": "src/components/SurveyTool/surveyPileQuestionFlow.test.ts|TS2353|Object literal may only specify known properties, and '__ceQuestionMetadataPending' does not exist in type 'PileQuestionLike'.",
       "count": 2
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyQuestionsAuthoringRouteSection.test.tsx|TS2554|Expected 0 arguments, but got 2.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsDataRuntime.test.ts|TS2554|Expected 0 arguments, but got 1.",
-      "count": 3
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsDataRuntime.test.ts|TS2554|Expected 0 arguments, but got 2.",
-      "count": 2
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsDataRuntime.test.ts|TS2554|Expected 0 arguments, but got 4.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsDecryptRuntime.test.ts|TS2554|Expected 0 arguments, but got 2.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsDecryptRuntime.test.ts|TS2554|Expected 0 arguments, but got 3.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsDecryptRuntime.test.ts|TS2554|Expected 0 arguments, but got 4.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsDecryptRuntime.test.ts|TS2554|Expected 0 arguments, but got 5.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsDraftPersistenceRuntime.test.ts|TS2554|Expected 0 arguments, but got 1.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsDraftPersistenceRuntime.test.ts|TS2554|Expected 0 arguments, but got 2.",
-      "count": 1
     },
     {
       "signature": "src/components/SurveyTool/SurveyQuestionsFullQuestionContentSections.test.tsx|TS7006|Parameter 'node' implicitly has an 'any' type.",
@@ -437,42 +389,6 @@
     {
       "signature": "src/components/SurveyTool/SurveyQuestionsFullQuestionContentSections.test.tsx|TS7024|Function implicitly has return type 'any' because it does not have a return type annotation and is referenced directly or indirectly in one of its return expressions.",
       "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyQuestionsFullQuestionDisplay.test.tsx|TS2554|Expected 0 arguments, but got 1.",
-      "count": 5
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsLockedGateRuntime.test.tsx|TS2554|Expected 0 arguments, but got 1.",
-      "count": 2
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsProgressRuntime.test.ts|TS2554|Expected 0 arguments, but got 1.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsProgressRuntime.test.ts|TS2554|Expected 0 arguments, but got 2.",
-      "count": 2
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsQuestionDisplayRuntime.test.tsx|TS2554|Expected 0 arguments, but got 1.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsRenderedHydrationRuntime.test.ts|TS18048|'signatureInput' is possibly 'undefined'.",
-      "count": 2
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsRenderedHydrationRuntime.test.ts|TS2493|Tuple type '[]' of length '0' has no element at index '0'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsRenderedHydrationRuntime.test.ts|TS2554|Expected 0 arguments, but got 1.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyQuestionsRenderRuntime.test.tsx|TS2554|Expected 0 arguments, but got 1.",
-      "count": 5
     },
     {
       "signature": "src/components/SurveyTool/surveyQuestionsResponseEditingRuntime.test.ts|TS2339|Property 'answerEncryptionUpdated' does not exist on type '{ displayAnswerMode: boolean; showJson: boolean; submittedSinceLastEdit: boolean; surveysResponseState: { additionalComments: {}; answers: {}; conviction: {}; importance: {}; }[]; }'.",
