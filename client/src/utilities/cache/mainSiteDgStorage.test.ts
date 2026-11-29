@@ -1,3 +1,4 @@
+export {};
 const mockLogger = {
   log: jest.fn(),
   info: jest.fn(),
@@ -33,10 +34,23 @@ jest.mock('../session/mainSiteUtils', () => ({
   isMainSitePerfCountersEnabled: jest.fn(),
 }));
 
-const { createMainSiteDgStorage } = require('./mainSiteDgStorage.js');
-const cacheScripts = require('../../utilities/cache/cacheScripts');
-const storageEviction = require('./sessionCacheEviction');
-const mainSiteUtils = require('../session/mainSiteUtils');
+const { createMainSiteDgStorage }: typeof import('./mainSiteDgStorage.js') = require('./mainSiteDgStorage.js');
+const cacheModule = jest.requireMock<typeof import('../../utilities/cache/cacheScripts')>(
+  '../../utilities/cache/cacheScripts',
+);
+const cacheScripts = {
+  peekCacheSync: jest.mocked(cacheModule.peekCacheSync<unknown>),
+  writeCacheOptimistic: jest.mocked(cacheModule.writeCacheOptimistic),
+  removeCache: jest.mocked<(...args: Parameters<typeof cacheModule.removeCache>) => Promise<boolean | undefined>>(
+    cacheModule.removeCache,
+  ),
+};
+const storageEviction = jest.mocked(
+  jest.requireMock<typeof import('./sessionCacheEviction')>('./sessionCacheEviction'),
+);
+const mainSiteUtils = jest.mocked(
+  jest.requireMock<typeof import('../session/mainSiteUtils')>('../session/mainSiteUtils'),
+);
 
 describe('createMainSiteDgStorage', () => {
   beforeEach(() => {
@@ -119,7 +133,7 @@ describe('createMainSiteDgStorage', () => {
     mainSiteUtils.isMainSitePerfCountersEnabled.mockReturnValue(true);
     mainSiteUtils.getMainSitePerfNow.mockReturnValueOnce(10).mockReturnValue(16);
     storageEviction.trimLargeArrays.mockImplementation((obj) => {
-      if (Array.isArray(obj?.items)) {
+      if (obj && typeof obj === 'object' && 'items' in obj && Array.isArray(obj.items)) {
         obj.items = obj.items.slice(-2);
       }
     });
@@ -129,7 +143,7 @@ describe('createMainSiteDgStorage', () => {
         attempts += 1;
         const error = new Error('quota');
         error.name = 'QuotaExceededError';
-        error.code = 22;
+        Object.assign(error, { code: 22 });
         throw error;
       }
       attempts += 1;
@@ -140,7 +154,7 @@ describe('createMainSiteDgStorage', () => {
 
     expect(storageEviction.evictOldDgEntries).toHaveBeenCalledTimes(1);
     expect(storageEviction.trimLargeArrays).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(localStorage.getItem(storageKey))).toEqual({ items: [3, 4] });
+    expect(JSON.parse(String(localStorage.getItem(storageKey)))).toEqual({ items: [3, 4] });
     expect(mainSiteUtils.bumpMainSitePerfCounter).toHaveBeenCalledWith('dgWriteNonManagedCalls');
     expect(mainSiteUtils.bumpMainSitePerfCounter).toHaveBeenCalledWith(
       'dgWriteNonManagedSerializedBytes',

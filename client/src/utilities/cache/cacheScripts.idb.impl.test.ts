@@ -1,3 +1,11 @@
+import {
+  cacheRuntime,
+  fireFixtureHandler,
+  type TransactionFixture,
+  type DatabaseFixture,
+  type RequestFixture,
+  type CursorRequestFixture,
+} from './cache.testUtils';
 import { IDB_STALL_MS, createStore, entries, get, set } from './cacheScripts.idb.impl.js';
 
 const originalIndexedDbDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
@@ -7,7 +15,7 @@ describe('cacheScripts.idb.impl', () => {
     if (originalIndexedDbDescriptor) {
       Object.defineProperty(globalThis, 'indexedDB', originalIndexedDbDescriptor);
     } else {
-      delete globalThis.indexedDB;
+      delete cacheRuntime.indexedDB;
     }
   });
 
@@ -23,7 +31,7 @@ describe('cacheScripts.idb.impl', () => {
   });
 
   it('rejects reads when IndexedDB is unavailable without falling back silently', async () => {
-    delete globalThis.indexedDB;
+    delete cacheRuntime.indexedDB;
 
     await expect(get('key', createStore('missing-idb', 'records'))).rejects.toThrow('IndexedDB not available');
     await expect(entries(createStore('missing-idb-entries', 'records'))).rejects.toThrow('IndexedDB not available');
@@ -39,24 +47,24 @@ describe('cacheScripts.idb.impl', () => {
         transaction: () => {
           // WebKit after iOS suspends the page: the connection to the IndexedDB server is gone.
           if (lost) throw new Error('Connection to Indexed Database server lost. Refresh the page to try again');
-          const tx = {};
+          const tx: TransactionFixture = {};
           return Object.assign(tx, {
             objectStore: () => ({
               get: () => {
-                const request = { result: 'stored' };
-                setTimeout(() => tx.oncomplete(), 0);
+                const request: RequestFixture = { result: 'stored' };
+                setTimeout(() => fireFixtureHandler(tx, 'oncomplete'), 0);
                 return request;
               },
               put: () => {
-                setTimeout(() => tx.oncomplete(), 0);
+                setTimeout(() => fireFixtureHandler(tx, 'oncomplete'), 0);
                 return {};
               },
             }),
           });
         },
       };
-      const request = { result: db };
-      setTimeout(() => request.onsuccess(), 0);
+      const request: RequestFixture = { result: db };
+      setTimeout(() => fireFixtureHandler(request, 'onsuccess'), 0);
       return request;
     };
     Object.defineProperty(globalThis, 'indexedDB', { value: { open }, configurable: true, writable: true });
@@ -69,14 +77,18 @@ describe('cacheScripts.idb.impl', () => {
   });
 
   describe('an operation that makes no progress', () => {
-    beforeEach(() => jest.useFakeTimers());
-    afterEach(() => jest.useRealTimers());
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+    afterEach(() => {
+      jest.useRealTimers();
+    });
 
-    const installDatabase = (transaction) => {
+    const installDatabase = (transaction: () => TransactionFixture) => {
       const db = { objectStoreNames: { contains: () => true }, transaction, close: jest.fn() };
       const open = jest.fn(() => {
-        const request = { result: db };
-        setTimeout(() => request.onsuccess(), 0);
+        const request: RequestFixture = { result: db };
+        setTimeout(() => fireFixtureHandler(request, 'onsuccess'), 0);
         return request;
       });
       Object.defineProperty(globalThis, 'indexedDB', { value: { open }, configurable: true, writable: true });
@@ -84,14 +96,14 @@ describe('cacheScripts.idb.impl', () => {
     };
 
     it('fails, aborting its transaction and closing its connection, when another tab holds the store', async () => {
-      const aborts = [];
+      const aborts: TransactionFixture[] = [];
       // The write waits behind another tab's write that never ends (a tab the phone suspended mid-write).
       const { db } = installDatabase(() => {
-        const tx = {
+        const tx: TransactionFixture = {
           objectStore: () => ({ put: () => ({}) }),
           abort: jest.fn(() => {
             aborts.push(tx);
-            setTimeout(() => tx.onabort(), 0);
+            setTimeout(() => fireFixtureHandler(tx, 'onabort'), 0);
           }),
         };
         return tx;
@@ -116,12 +128,12 @@ describe('cacheScripts.idb.impl', () => {
       const step = IDB_STALL_MS - 1000;
       let queueEndsAt = 0;
       const { db } = installDatabase(() => {
-        const tx = { abort: jest.fn() };
+        const tx: TransactionFixture = { abort: jest.fn() };
         tx.objectStore = () => ({
           put: () => {
             // IndexedDB runs one write at a time: each ends a step after the one before it.
             queueEndsAt = Math.max(queueEndsAt, Date.now()) + step;
-            setTimeout(() => tx.oncomplete(), queueEndsAt - Date.now());
+            setTimeout(() => fireFixtureHandler(tx, 'oncomplete'), queueEndsAt - Date.now());
             return {};
           },
         });
@@ -139,12 +151,12 @@ describe('cacheScripts.idb.impl', () => {
 
     it('keeps reading a large store for as long as its entries keep coming', async () => {
       const step = IDB_STALL_MS - 1000;
-      let tx;
+      const transaction: { value?: TransactionFixture } = {};
       installDatabase(() => {
-        tx = { abort: jest.fn() };
+        const tx: TransactionFixture = { abort: jest.fn() };
         tx.objectStore = () => ({
           openCursor: () => {
-            const cursorRequest = {};
+            const cursorRequest: CursorRequestFixture = {};
             let at = 0;
             const next = () =>
               setTimeout(() => {
@@ -153,14 +165,15 @@ describe('cacheScripts.idb.impl', () => {
                   cursorRequest.result = { key: `k${at}`, value: at, continue: next };
                 } else {
                   cursorRequest.result = null;
-                  setTimeout(() => tx.oncomplete(), 0);
+                  setTimeout(() => fireFixtureHandler(tx, 'oncomplete'), 0);
                 }
-                cursorRequest.onsuccess();
+                fireFixtureHandler(cursorRequest, 'onsuccess');
               }, step);
             next();
             return cursorRequest;
           },
         });
+        transaction.value = tx;
         return tx;
       });
       const read = entries(createStore('slow-store', 'records'));
@@ -172,31 +185,31 @@ describe('cacheScripts.idb.impl', () => {
         ['k2', 2],
         ['k3', 3],
       ]);
-      expect(tx.abort).not.toHaveBeenCalled();
+      expect(transaction.value?.abort).not.toHaveBeenCalled();
     });
 
     it('fails an open that is never answered, and the next operation opens again', async () => {
       const db = {
         objectStoreNames: { contains: () => true },
         transaction: () => {
-          const tx = {};
+          const tx: TransactionFixture = {};
           return Object.assign(tx, {
             objectStore: () => ({
               get: () => {
-                setTimeout(() => tx.oncomplete(), 0);
+                setTimeout(() => fireFixtureHandler(tx, 'oncomplete'), 0);
                 return { result: 'stored' };
               },
             }),
           });
         },
       };
-      const unanswered = {};
+      const unanswered: RequestFixture = {};
       let opened = 0;
       const open = () => {
         opened += 1;
         if (opened === 1) return unanswered;
-        const request = { result: db };
-        setTimeout(() => request.onsuccess(), 0);
+        const request: RequestFixture = { result: db };
+        setTimeout(() => fireFixtureHandler(request, 'onsuccess'), 0);
         return request;
       };
       Object.defineProperty(globalThis, 'indexedDB', { value: { open }, configurable: true, writable: true });
@@ -214,22 +227,22 @@ describe('cacheScripts.idb.impl', () => {
       // Answered at last: nothing uses that connection, so it is closed.
       const late = { close: jest.fn() };
       unanswered.result = late;
-      unanswered.onsuccess();
+      fireFixtureHandler(unanswered, 'onsuccess');
       expect(late.close).toHaveBeenCalledTimes(1);
     });
 
     it('keeps the newer connection when one given up on is told to close', async () => {
-      const connections = [];
+      const connections: DatabaseFixture[] = [];
       const open = jest.fn(() => {
         const stalls = connections.length === 0;
         const db = {
           objectStoreNames: { contains: () => true },
           close: jest.fn(),
           transaction: () => {
-            const tx = { abort: () => setTimeout(() => tx.onabort(), 0) };
+            const tx: TransactionFixture = { abort: () => setTimeout(() => fireFixtureHandler(tx, 'onabort'), 0) };
             tx.objectStore = () => ({
               get: () => {
-                if (!stalls) setTimeout(() => tx.oncomplete(), 0);
+                if (!stalls) setTimeout(() => fireFixtureHandler(tx, 'oncomplete'), 0);
                 return { result: 'stored' };
               },
             });
@@ -237,8 +250,8 @@ describe('cacheScripts.idb.impl', () => {
           },
         };
         connections.push(db);
-        const request = { result: db };
-        setTimeout(() => request.onsuccess(), 0);
+        const request: RequestFixture = { result: db };
+        setTimeout(() => fireFixtureHandler(request, 'onsuccess'), 0);
         return request;
       });
       Object.defineProperty(globalThis, 'indexedDB', { value: { open }, configurable: true, writable: true });
@@ -252,7 +265,7 @@ describe('cacheScripts.idb.impl', () => {
       await expect(read()).resolves.toMatch('made no progress');
       await expect(read()).resolves.toBe('stored');
       // Another tab upgrades or deletes the database: the first connection hears of it late.
-      connections[0].onversionchange();
+      fireFixtureHandler(connections[0], 'onversionchange');
       await expect(read()).resolves.toBe('stored');
       expect(open).toHaveBeenCalledTimes(2);
     });

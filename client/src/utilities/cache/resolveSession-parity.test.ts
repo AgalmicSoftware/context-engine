@@ -1,3 +1,5 @@
+import { deepClone } from './cache.testUtils';
+export {};
 const APP_CONFIG_MODULE = '../../variables/appConfig.js';
 const SESSION_REGISTRY_MODULE = '../web3/sessionRegistry.js';
 const SESSION_WORKER_CONFIG_CACHE_MODULE = '../session/sessionWorkerConfigCache.js';
@@ -35,7 +37,7 @@ const REGISTRY_POPULATED_CACHE = {
   },
 };
 
-let mockRegistryCache = null;
+let mockRegistryCache: typeof REGISTRY_POPULATED_CACHE | null = null;
 
 const RAW_ALPHA_REGISTRY_SESSION = REGISTRY_POPULATED_CACHE.sessions.alpha;
 const NORMALIZED_ALPHA_REGISTRY_SESSION = {
@@ -59,9 +61,7 @@ const NORMALIZED_GENERAL_REGISTRY_SESSION = {
   },
 };
 
-const deepClone = (value) => (typeof value === 'undefined' ? value : JSON.parse(JSON.stringify(value)));
-
-const setRegistryCacheState = (registryState) => {
+const setRegistryCacheState = (registryState: string) => {
   if (registryState === 'populated') {
     mockRegistryCache = deepClone(REGISTRY_POPULATED_CACHE);
     return;
@@ -69,7 +69,7 @@ const setRegistryCacheState = (registryState) => {
   mockRegistryCache = null;
 };
 
-const canonicalizeMockSlug = (rawSlug) => {
+const canonicalizeMockSlug = (rawSlug: unknown) => {
   const slug = String(rawSlug ?? '').trim();
   if (!slug) return '';
   return slug.toLowerCase() === 'general' ? '' : slug;
@@ -81,12 +81,15 @@ const readMockRegistryCache = () => {
 
 const getMockRegistrySessions = () => {
   const cache = readMockRegistryCache();
-  const sessions = Object.create(null);
+  const sessions: Record<
+    string,
+    (typeof REGISTRY_POPULATED_CACHE.sessions)[keyof typeof REGISTRY_POPULATED_CACHE.sessions]
+  > = Object.create(null);
   if (!cache?.sessions || typeof cache.sessions !== 'object' || Array.isArray(cache.sessions)) {
     return sessions;
   }
   Object.keys(cache.sessions).forEach((key) => {
-    sessions[key] = cache.sessions[key];
+    sessions[key] = cache.sessions[key as keyof typeof cache.sessions];
   });
   return sessions;
 };
@@ -124,9 +127,9 @@ const resetResolverMockImplementations = () => {
   mockOverlayCachedSessionWorkerConfig.mockImplementation(({ sessionConfig }) => sessionConfig);
 };
 
-const installResolverMocks = ({ useOnchainRegistry }) => {
+const installResolverMocks = ({ useOnchainRegistry }: { useOnchainRegistry: boolean }) => {
   jest.doMock(APP_CONFIG_MODULE, () => {
-    const actual = jest.requireActual(APP_CONFIG_MODULE);
+    const actual = jest.requireActual<typeof import('../../variables/appConfig.js')>(APP_CONFIG_MODULE);
     return {
       ...actual,
       USE_ONCHAIN_SESSION_REGISTRY: useOnchainRegistry,
@@ -152,27 +155,39 @@ const installResolverMocks = ({ useOnchainRegistry }) => {
   }));
 };
 
-const loadScenarioBranchModules = () => {
-  let modules = null;
+type ScenarioModules = {
+  localModule: typeof import('./contractScriptsCache');
+  exportedModule: typeof import('../web3/sessionConfigResolvers');
+  sessionSourceResolverModule: typeof import('../session/sessionSourceResolver');
+};
+type CallerModules = {
+  contractScriptsImplModule: typeof import('../web3/contractScripts.impl');
+  rpcProvidersModule: typeof import('../web3/rpcProviders');
+};
+
+const loadScenarioBranchModules = (): ScenarioModules => {
+  const captured: { modules?: ScenarioModules } = {};
   jest.isolateModules(() => {
-    modules = {
+    captured.modules = {
       localModule: require(LOCAL_RESOLVER_MODULE),
       exportedModule: require(EXPORTED_RESOLVER_MODULE),
       sessionSourceResolverModule: require(SESSION_SOURCE_RESOLVER_MODULE),
     };
   });
-  return modules;
+  if (!captured.modules) throw new Error('Expected the isolated resolver modules');
+  return captured.modules;
 };
 
-const loadNullSafetyCallerModules = () => {
-  let modules = null;
+const loadNullSafetyCallerModules = (): CallerModules => {
+  const captured: { modules?: CallerModules } = {};
   jest.isolateModules(() => {
-    modules = {
+    captured.modules = {
       contractScriptsImplModule: require(CONTRACT_SCRIPTS_IMPL_MODULE),
       rpcProvidersModule: require(RPC_PROVIDERS_MODULE),
     };
   });
-  return modules;
+  if (!captured.modules) throw new Error('Expected the isolated caller modules');
+  return captured.modules;
 };
 
 const clearResolverMocks = () => {
@@ -182,13 +197,13 @@ const clearResolverMocks = () => {
   jest.dontMock(SESSION_WORKER_CONFIG_CACHE_MODULE);
 };
 
-const unresolvedSession = (slug) => ({
+const unresolvedSession = (slug: unknown) => ({
   slug,
   contracts: {},
   __unresolved: true,
 });
 
-const expectNormalizedRegistrySession = (actual, expected) => {
+const expectNormalizedRegistrySession = (actual: Record<string, unknown> | null, expected: unknown) => {
   expect(actual).toEqual(expected);
   expect(actual?.orgName).toBeUndefined();
   expect(actual?.orgInfo).toBeUndefined();
@@ -356,7 +371,7 @@ const MODULE_PRIVATE_NULL_SAFE_CALLERS = new Set([
   'getLocalAwareReadProviderForGroup',
 ]);
 
-const CALLER_EXPORT_RESOLVERS = {
+const CALLER_EXPORT_RESOLVERS: Partial<Record<string, (modules: CallerModules) => unknown>> = {
   predictSBTAddress: ({ contractScriptsImplModule }) => contractScriptsImplModule.default?.predictSBTAddress,
   addSurveyWithQuestions: ({ contractScriptsImplModule }) => contractScriptsImplModule.default?.addSurveyWithQuestions,
   addQuestions: ({ contractScriptsImplModule }) => contractScriptsImplModule.default?.addQuestions,
@@ -387,9 +402,9 @@ describe('resolveSession parity characterization', () => {
 
   [true, false].forEach((useOnchainRegistry) => {
     describe(`USE_ONCHAIN_SESSION_REGISTRY=${String(useOnchainRegistry)}`, () => {
-      let localModule;
-      let exportedModule;
-      let sessionSourceResolverModule;
+      let localModule: ScenarioModules['localModule'];
+      let exportedModule: ScenarioModules['exportedModule'];
+      let sessionSourceResolverModule: ScenarioModules['sessionSourceResolverModule'];
 
       beforeAll(() => {
         jest.resetModules();
@@ -500,7 +515,7 @@ describe('resolveSession parity characterization', () => {
   });
 
   describe('per-caller null-safety when memoizedResolveSession returns null', () => {
-    let modules;
+    let modules: CallerModules;
 
     beforeAll(() => {
       jest.resetModules();

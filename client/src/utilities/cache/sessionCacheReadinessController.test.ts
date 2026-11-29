@@ -1,3 +1,6 @@
+import { frameRuntime } from './cache.testUtils';
+import type { SessionCacheReadinessHost } from './sessionCacheReadinessController';
+export {};
 jest.mock(
   'utilities/logging.js',
   () => ({
@@ -18,18 +21,27 @@ jest.mock('../session/sessionSlug.js', () => ({
   canonicalizeSessionSlug: jest.fn(),
 }));
 
-const { createSessionCacheReadinessController } = require('./sessionCacheReadinessController.js');
+const {
+  createSessionCacheReadinessController,
+}: typeof import('./sessionCacheReadinessController.js') = require('./sessionCacheReadinessController.js');
 const {
   resetCeRuntimeStats,
   snapshotCeRuntimeStats,
   startCeRuntimeStats,
   stopCeRuntimeStats,
-} = require('../../utilities/ui/uiRuntimeStats.js');
-const sessionSlugModule = require('../session/sessionSlug.js');
+}: typeof import('../../utilities/ui/uiRuntimeStats.js') = require('../../utilities/ui/uiRuntimeStats.js');
+const sessionSlugModule = jest.mocked(
+  jest.requireMock<typeof import('../session/sessionSlug.js')>('../session/sessionSlug.js'),
+);
 
-const createMockHost = (overrides = {}) => {
+type HostOptions = Partial<SessionCacheReadinessHost> & {
+  initialState?: Record<string, unknown>;
+  mounted?: boolean;
+  activeSlug?: string;
+};
+const createMockHost = (overrides: HostOptions = {}) => {
   const { initialState, mounted, activeSlug, ...rest } = overrides;
-  const state = {
+  const state: Record<string, unknown> = {
     sbtCacheRevision: 0,
     questionResponsesNonce: 0,
     isSBTCacheReady: false,
@@ -37,7 +49,7 @@ const createMockHost = (overrides = {}) => {
   };
   return {
     getState: jest.fn(() => ({ ...state })),
-    setState: jest.fn((updater, cb) => {
+    setState: jest.fn((updater: Parameters<NonNullable<SessionCacheReadinessHost['setState']>>[0], cb?: () => void) => {
       const patch = typeof updater === 'function' ? updater(state) : updater;
       if (patch) Object.assign(state, patch);
       if (typeof cb === 'function') cb();
@@ -57,15 +69,16 @@ const createMockHost = (overrides = {}) => {
   };
 };
 
-const createAsyncSetStateHost = (overrides = {}) => {
+const createAsyncSetStateHost = (overrides: HostOptions = {}) => {
   const { initialState, mounted, activeSlug, ...rest } = overrides;
-  const state = {
+  const state: Record<string, unknown> = {
     sbtCacheRevision: 0,
     questionResponsesNonce: 0,
     isSBTCacheReady: false,
     ...initialState,
   };
-  const queue = [];
+  const queue: Array<{ updater: Parameters<NonNullable<SessionCacheReadinessHost['setState']>>[0]; cb?: () => void }> =
+    [];
 
   const flushNextSetState = () => {
     const next = queue.shift();
@@ -77,7 +90,7 @@ const createAsyncSetStateHost = (overrides = {}) => {
 
   return {
     getState: jest.fn(() => ({ ...state })),
-    setState: jest.fn((updater, cb) => {
+    setState: jest.fn((updater: Parameters<NonNullable<SessionCacheReadinessHost['setState']>>[0], cb?: () => void) => {
       queue.push({ updater, cb });
     }),
     isMounted: jest.fn(() => mounted !== false),
@@ -102,18 +115,18 @@ const installRafTimers = () => {
   Object.defineProperty(window, 'requestAnimationFrame', {
     configurable: true,
     writable: true,
-    value: (cb) => setTimeout(cb, 0),
+    value: (cb: () => void) => setTimeout(cb, 0),
   });
   Object.defineProperty(window, 'cancelAnimationFrame', {
     configurable: true,
     writable: true,
-    value: (id) => clearTimeout(id),
+    value: (id: ReturnType<typeof setTimeout>) => clearTimeout(id),
   });
 };
 
 describe('createSessionCacheReadinessController', () => {
-  let originalRequestAnimationFrame;
-  let originalCancelAnimationFrame;
+  let originalRequestAnimationFrame: typeof window.requestAnimationFrame | undefined;
+  let originalCancelAnimationFrame: typeof window.cancelAnimationFrame | undefined;
 
   beforeAll(() => {
     originalRequestAnimationFrame = window.requestAnimationFrame;
@@ -133,7 +146,7 @@ describe('createSessionCacheReadinessController', () => {
 
   afterEach(() => {
     if (originalRequestAnimationFrame === undefined) {
-      delete window.requestAnimationFrame;
+      delete frameRuntime.requestAnimationFrame;
     } else {
       Object.defineProperty(window, 'requestAnimationFrame', {
         configurable: true,
@@ -142,7 +155,7 @@ describe('createSessionCacheReadinessController', () => {
       });
     }
     if (originalCancelAnimationFrame === undefined) {
-      delete window.cancelAnimationFrame;
+      delete frameRuntime.cancelAnimationFrame;
     } else {
       Object.defineProperty(window, 'cancelAnimationFrame', {
         configurable: true,
@@ -201,7 +214,7 @@ describe('createSessionCacheReadinessController', () => {
         initialState: { isResponsesCacheReady: false },
       });
       const controller = createSessionCacheReadinessController(host);
-      const order = [];
+      const order: string[] = [];
 
       expect(controller.setReadinessStateIfChanged({ isResponsesCacheReady: true }, () => order.push('first'))).toBe(
         true,

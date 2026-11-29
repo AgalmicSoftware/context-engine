@@ -1,7 +1,26 @@
-const deepClone = (value) => {
-  if (value == null) return value;
-  return JSON.parse(JSON.stringify(value));
-};
+import { optionalFixtureField } from './cache.testUtils';
+import {
+  presentFixture,
+  fixtureRecord,
+  readFixturePath,
+  fireFixtureHandler,
+  type CacheData,
+  type CacheUpdateFixture,
+  type TabBroadcastFixture,
+  type SentFixture,
+  type TransactionFixture,
+  type RequestFixture,
+} from './cache.testUtils';
+import {
+  cacheRuntime,
+  navigatorRuntime,
+  type StoreFixture,
+  type BroadcastFixture,
+  type MessageFixture,
+  type MessageHandler,
+} from './cache.testUtils';
+import { deepClone } from './cache.testUtils';
+export {};
 
 const makeLogger = () => ({
   log: jest.fn(),
@@ -11,19 +30,19 @@ const makeLogger = () => ({
   debug: jest.fn(),
 });
 
-const { installFakeWebLocks } = require('../audio/webLocks.testUtils');
+const { installFakeWebLocks }: typeof import('../audio/webLocks.testUtils') = require('../audio/webLocks.testUtils');
 
 const BROADCAST_CHANNEL_NAME = 'ce_dg_cache_updates_v1';
 const BASELINE_BROADCAST_CHANNEL = global.BroadcastChannel;
 
-const shouldFail = (counterMap = {}, key = '') => {
+const shouldFail = (counterMap: Record<string, number> = {}, key = '') => {
   const raw = Number(counterMap[key] || 0);
   if (!Number.isFinite(raw) || raw <= 0) return false;
   counterMap[key] = raw - 1;
   return true;
 };
 
-const waitForCondition = async (predicate, label = 'condition') => {
+const waitForCondition = async (predicate: () => boolean, label = 'condition') => {
   for (let i = 0; i < 100; i += 1) {
     if (predicate()) return;
     await Promise.resolve();
@@ -37,35 +56,47 @@ const loadCacheScripts = ({
   failGetByKey = {},
   failDelByKey = {},
   withBroadcastChannel = false,
+}: {
+  failProbe?: boolean;
+  failSetByKey?: Record<string, number>;
+  failGetByKey?: Record<string, number>;
+  failDelByKey?: Record<string, number>;
+  withBroadcastChannel?: boolean;
 } = {}) => {
   jest.resetModules();
-  const idbStatesByStore = new Map();
+  const idbStatesByStore = new Map<string, Map<string, unknown>>();
   const setFailures = { ...failSetByKey };
   const getFailures = { ...failGetByKey };
   const delFailures = { ...failDelByKey };
-  const broadcastChannels = [];
-  let idbState = null;
-  let defaultStore = null;
+  const broadcastChannels: BroadcastFixture[] = [];
+  let idbState: Map<string, unknown> | null = null;
+  let defaultStore: StoreFixture | null = null;
 
-  const resolveStoreKey = (store) => {
+  const resolveStoreKey = (store?: StoreFixture) => {
     const effectiveStore = store || defaultStore;
     const dbName = String(effectiveStore?.dbName || 'default');
     const storeName = String(effectiveStore?.storeName || 'default');
     return `${dbName}::${storeName}`;
   };
-  const getStoreState = (store) => {
+  const getStoreState = (store?: StoreFixture) => {
     const key = resolveStoreKey(store);
     if (!idbStatesByStore.has(key)) {
-      const next = new Map();
+      const next = new Map<string, unknown>();
       idbStatesByStore.set(key, next);
       if (!idbState) idbState = next;
     }
-    return idbStatesByStore.get(key);
+    const state = idbStatesByStore.get(key);
+    if (!state) throw new Error('Expected the fixture store');
+    return state;
   };
 
   if (withBroadcastChannel) {
     class MockBroadcastChannel {
-      constructor(name) {
+      name: string;
+      listeners: Set<MessageHandler>;
+      onmessage: MessageHandler | null;
+      postMessage: jest.Mock<void, [unknown]>;
+      constructor(name: string) {
         this.name = name;
         this.listeners = new Set();
         this.onmessage = null;
@@ -73,17 +104,17 @@ const loadCacheScripts = ({
         broadcastChannels.push(this);
       }
 
-      addEventListener(type, handler) {
+      addEventListener(type: string, handler: MessageHandler) {
         if (type !== 'message' || typeof handler !== 'function') return;
         this.listeners.add(handler);
       }
 
-      removeEventListener(type, handler) {
+      removeEventListener(type: string, handler: MessageHandler) {
         if (type !== 'message' || typeof handler !== 'function') return;
         this.listeners.delete(handler);
       }
 
-      emitMessage(data) {
+      emitMessage(data: unknown) {
         const evt = { data };
         this.listeners.forEach((handler) => {
           try {
@@ -98,26 +129,26 @@ const loadCacheScripts = ({
       close() {}
     }
 
-    global.BroadcastChannel = MockBroadcastChannel;
+    cacheRuntime.BroadcastChannel = MockBroadcastChannel;
   } else {
-    global.BroadcastChannel = BASELINE_BROADCAST_CHANNEL;
+    cacheRuntime.BroadcastChannel = BASELINE_BROADCAST_CHANNEL;
   }
 
   const idb = {
-    createStore: jest.fn((dbName, storeName) => {
+    createStore: jest.fn((dbName: string, storeName: string) => {
       const store = { dbName, storeName };
       if (!defaultStore) defaultStore = store;
       getStoreState(store);
       return store;
     }),
-    get: jest.fn(async (key, store) => {
+    get: jest.fn(async (key: string, store?: StoreFixture) => {
       if (shouldFail(getFailures, key)) {
         throw new Error(`IDB get failed for ${key}`);
       }
       const state = getStoreState(store);
       return state.has(key) ? deepClone(state.get(key)) : undefined;
     }),
-    set: jest.fn(async (key, value, store) => {
+    set: jest.fn(async (key: string, value: unknown, store?: StoreFixture) => {
       if (failProbe && key === '__dg_cache_probe__') {
         throw new Error('IDB probe failed');
       }
@@ -127,18 +158,18 @@ const loadCacheScripts = ({
       const state = getStoreState(store);
       state.set(key, deepClone(value));
     }),
-    del: jest.fn(async (key, store) => {
+    del: jest.fn(async (key: string, store?: StoreFixture) => {
       if (shouldFail(delFailures, key)) {
         throw new Error(`IDB del failed for ${key}`);
       }
       const state = getStoreState(store);
       state.delete(key);
     }),
-    entries: jest.fn(async (store) => {
+    entries: jest.fn(async (store?: StoreFixture) => {
       const state = getStoreState(store);
       return Array.from(state.entries()).map(([key, value]) => [key, deepClone(value)]);
     }),
-    getStoreState: (dbName, storeName) => getStoreState({ dbName, storeName }),
+    getStoreState: (dbName: string, storeName: string) => getStoreState({ dbName, storeName }),
   };
 
   jest.doMock('./cacheScripts.idb.impl.js', () => ({
@@ -152,28 +183,34 @@ const loadCacheScripts = ({
     createLogger: () => makeLogger(),
   }));
 
-  const cacheScripts = require('./cacheScripts.js');
-  const emitBroadcastMessage = (data, name = BROADCAST_CHANNEL_NAME) => {
+  const cacheScripts: typeof import('./cacheScripts.js') = require('./cacheScripts.js');
+  const emitBroadcastMessage = (data: unknown, name = BROADCAST_CHANNEL_NAME) => {
     broadcastChannels
       .filter((channel) => channel && channel.name === name)
       .forEach((channel) => channel.emitMessage(data));
   };
-  return { cacheScripts, idb, idbState, broadcastChannels, emitBroadcastMessage };
+  const initialState = (): Map<string, unknown> => {
+    if (!idbState) throw new Error('Expected the initial fixture store');
+    return idbState;
+  };
+  return { cacheScripts, idb, idbState: initialState(), broadcastChannels, emitBroadcastMessage };
 };
 
 describe('cacheScripts', () => {
   beforeEach(() => {
     localStorage.clear();
-    global.BroadcastChannel = BASELINE_BROADCAST_CHANNEL;
+    cacheRuntime.BroadcastChannel = BASELINE_BROADCAST_CHANNEL;
   });
 
   afterEach(() => {
-    global.BroadcastChannel = BASELINE_BROADCAST_CHANNEL;
+    cacheRuntime.BroadcastChannel = BASELINE_BROADCAST_CHANNEL;
   });
 
   it('discards old SBT entries and resets discovery before reads and atomic updates', async () => {
     const { cacheScripts, idbState } = loadCacheScripts();
-    const { buildSbtActivityCacheEntry } = require('../sbt/sbtActivityCacheEntry.js');
+    const {
+      buildSbtActivityCacheEntry,
+    }: typeof import('../sbt/sbtActivityCacheEntry.js') = require('../sbt/sbtActivityCacheEntry.js');
     const valid = buildSbtActivityCacheEntry({ sbtAddress: '0xcurrent' });
     idbState.set('dg:sbtCache:old-shape', {
       1: {
@@ -187,16 +224,19 @@ describe('cacheScripts', () => {
     });
     const expected = { 1: { lastBlock: 0, sbtList: { '0xcurrent': valid } } };
     await cacheScripts.initCacheManager();
-    expect(cacheScripts.peekCacheSync('sbtCache', 'old-shape')).toEqual(expected);
-    expect(await cacheScripts.readCache('sbtCache', 'old-shape')).toEqual(expected);
-    const updater = jest.fn((current) => current);
-    await cacheScripts.updateCacheAtomic('sbtCache', 'old-shape', updater);
+    expect(cacheScripts.peekCacheSync<CacheData>('sbtCache', 'old-shape')).toEqual(expected);
+    expect(await cacheScripts.readCache<CacheData>('sbtCache', 'old-shape')).toEqual(expected);
+    const updater = jest.fn((current) => {
+      if (!current) throw new Error('Expected an existing cache fixture');
+      return current;
+    });
+    await cacheScripts.updateCacheAtomic<CacheData>('sbtCache', 'old-shape', updater);
     expect(updater).toHaveBeenCalledWith(expected);
     expect(idbState.get('dg:sbtCache:old-shape')).toEqual(expected);
   });
 
   it('reconciles managed namespace dg keys from localStorage into IDB and mirror during init', async () => {
-    const seed = {
+    const seed: Record<string, unknown> = {
       'dg:questionsCache:alpha': { 1: { questions: { q1: { id: 'q1' } } } },
       'dg:surveysCache:alpha': { 1: { surveys: { s1: { id: 's1' } } } },
       'dg:bookmarksCache:alpha': { users: [{ address: '0xabc' }] },
@@ -217,8 +257,8 @@ describe('cacheScripts', () => {
       expect(idbState.get(key)).toEqual(seed[key]);
     });
 
-    expect(cacheScripts.peekCacheSync('questionsCache', 'alpha')).toEqual(seed['dg:questionsCache:alpha']);
-    expect(cacheScripts.listNamespaceEntriesSync('sbtCache')).toEqual(
+    expect(cacheScripts.peekCacheSync<CacheData>('questionsCache', 'alpha')).toEqual(seed['dg:questionsCache:alpha']);
+    expect(cacheScripts.listNamespaceEntriesSync<CacheData>('sbtCache')).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           namespace: 'sbtCache',
@@ -229,7 +269,7 @@ describe('cacheScripts', () => {
       ]),
     );
 
-    expect(await cacheScripts.readCache('questionsCache', 'alpha')).toEqual(seed['dg:questionsCache:alpha']);
+    expect(await cacheScripts.readCache<CacheData>('questionsCache', 'alpha')).toEqual(seed['dg:questionsCache:alpha']);
     expect(idbState.get('dg:questionsCache:alpha')).toEqual(seed['dg:questionsCache:alpha']);
     expect(localStorage.getItem('dg:questionsCache:alpha')).toBeNull();
   });
@@ -272,8 +312,8 @@ describe('cacheScripts', () => {
     idbState.set(key, deepClone(idbSeed));
     await cacheScripts.initCacheManager();
 
-    expect(cacheScripts.peekCacheSync('questionsCache', 'alpha')).toEqual(merged);
-    expect(await cacheScripts.readCache('questionsCache', 'alpha')).toEqual(merged);
+    expect(cacheScripts.peekCacheSync<CacheData>('questionsCache', 'alpha')).toEqual(merged);
+    expect(await cacheScripts.readCache<CacheData>('questionsCache', 'alpha')).toEqual(merged);
     expect(localStorage.getItem(key)).toBeNull();
     expect(idbState.get(key)).toEqual(merged);
   });
@@ -292,14 +332,14 @@ describe('cacheScripts', () => {
     const { cacheScripts, idbState } = loadCacheScripts();
     await cacheScripts.initCacheManager();
 
-    expect(await cacheScripts.readCache('bookmarksCache', '')).toBeNull();
-    expect(await cacheScripts.readCache('filters', '')).toEqual({ existing: true });
+    expect(await cacheScripts.readCache<CacheData>('bookmarksCache', '')).toBeNull();
+    expect(await cacheScripts.readCache<CacheData>('filters', '')).toEqual({ existing: true });
     expect(idbState.get('dg:bookmarksCache:')).toBeUndefined();
     expect(idbState.get('dg:filters:')).toEqual({ existing: true });
-    expect(JSON.parse(localStorage.getItem('bookmarksCache'))).toEqual(legacyBookmarks);
-    expect(JSON.parse(localStorage.getItem('questionFilterState_questions'))).toEqual({ sort: 'newest' });
-    expect(JSON.parse(localStorage.getItem('questionFilterState_results'))).toEqual({ openOnly: true });
-    expect(JSON.parse(localStorage.getItem('bookmarkedFilters'))).toEqual(['a', 'b']);
+    expect(JSON.parse(String(localStorage.getItem('bookmarksCache')))).toEqual(legacyBookmarks);
+    expect(JSON.parse(String(localStorage.getItem('questionFilterState_questions')))).toEqual({ sort: 'newest' });
+    expect(JSON.parse(String(localStorage.getItem('questionFilterState_results')))).toEqual({ openOnly: true });
+    expect(JSON.parse(String(localStorage.getItem('bookmarkedFilters')))).toEqual(['a', 'b']);
   });
 
   it('does not merge legacy namespace keys into managed namespace keys', async () => {
@@ -317,15 +357,15 @@ describe('cacheScripts', () => {
 
     await cacheScripts.initCacheManager();
 
-    expect(cacheScripts.peekCacheSync('bookmarksCache', '')).toEqual({
+    expect(cacheScripts.peekCacheSync<CacheData>('bookmarksCache', '')).toEqual({
       notes: { keep: true },
       surveys: ['idb-survey'],
     });
-    expect(await cacheScripts.readCache('bookmarksCache', '')).toEqual({
+    expect(await cacheScripts.readCache<CacheData>('bookmarksCache', '')).toEqual({
       notes: { keep: true },
       surveys: ['idb-survey'],
     });
-    expect(JSON.parse(localStorage.getItem('bookmarksCache'))).toEqual(legacyBookmarks);
+    expect(JSON.parse(String(localStorage.getItem('bookmarksCache')))).toEqual(legacyBookmarks);
     expect(idbState.get('dg:bookmarksCache:')).toEqual({
       notes: { keep: true },
       surveys: ['idb-survey'],
@@ -343,10 +383,10 @@ describe('cacheScripts', () => {
     await cacheScripts.initCacheManager();
 
     // Startup hydration should retain a mirror copy from localStorage fallback data.
-    expect(cacheScripts.peekCacheSync('questionsCache', 'alpha')).toEqual(seed);
+    expect(cacheScripts.peekCacheSync<CacheData>('questionsCache', 'alpha')).toEqual(seed);
 
     // First read self-heals by promoting the fallback key into IDB.
-    expect(await cacheScripts.readCache('questionsCache', 'alpha')).toEqual(seed);
+    expect(await cacheScripts.readCache<CacheData>('questionsCache', 'alpha')).toEqual(seed);
     expect(idbState.get(key)).toEqual(seed);
     expect(localStorage.getItem(key)).toBeNull();
   });
@@ -359,13 +399,13 @@ describe('cacheScripts', () => {
     const { cacheScripts } = loadCacheScripts({ failProbe: true });
     await cacheScripts.initCacheManager();
 
-    expect(cacheScripts.peekCacheSync('questionsCache', 'beta')).toEqual(seed);
-    expect(JSON.parse(localStorage.getItem(key))).toEqual(seed);
+    expect(cacheScripts.peekCacheSync<CacheData>('questionsCache', 'beta')).toEqual(seed);
+    expect(JSON.parse(String(localStorage.getItem(key)))).toEqual(seed);
 
     const next = { 1: { questions: { q2: { id: 'q2' } } } };
     await cacheScripts.writeCache('questionsCache', 'beta', next);
-    expect(JSON.parse(localStorage.getItem(key))).toEqual(next);
-    expect(await cacheScripts.readCache('questionsCache', 'beta')).toEqual(next);
+    expect(JSON.parse(String(localStorage.getItem(key)))).toEqual(next);
+    expect(await cacheScripts.readCache<CacheData>('questionsCache', 'beta')).toEqual(next);
 
     await cacheScripts.removeCache('questionsCache', 'beta');
     expect(localStorage.getItem(key)).toBeNull();
@@ -403,8 +443,8 @@ describe('cacheScripts', () => {
     const { cacheScripts } = loadCacheScripts();
     await cacheScripts.writeCache('questionsCache', 'queue', { counter: 0, items: [] });
 
-    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-    const p1 = cacheScripts.updateCacheAtomic('questionsCache', 'queue', async (current) => {
+    const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    const p1 = cacheScripts.updateCacheAtomic<CacheData>('questionsCache', 'queue', async (current) => {
       await wait(20);
       return {
         ...current,
@@ -412,19 +452,19 @@ describe('cacheScripts', () => {
         items: [...(current?.items || []), 'a'],
       };
     });
-    const p2 = cacheScripts.updateCacheAtomic('questionsCache', 'queue', async (current) => ({
+    const p2 = cacheScripts.updateCacheAtomic<CacheData>('questionsCache', 'queue', async (current) => ({
       ...current,
       counter: Number(current?.counter || 0) + 1,
       items: [...(current?.items || []), 'b'],
     }));
-    const p3 = cacheScripts.updateCacheAtomic('questionsCache', 'queue', async (current) => ({
+    const p3 = cacheScripts.updateCacheAtomic<CacheData>('questionsCache', 'queue', async (current) => ({
       ...current,
       counter: Number(current?.counter || 0) + 1,
       items: [...(current?.items || []), 'c'],
     }));
 
     await Promise.all([p1, p2, p3]);
-    const finalValue = await cacheScripts.readCache('questionsCache', 'queue');
+    const finalValue = await cacheScripts.readCache<CacheData>('questionsCache', 'queue');
     expect(finalValue).toEqual({ counter: 3, items: ['a', 'b', 'c'] });
   });
 
@@ -433,14 +473,16 @@ describe('cacheScripts', () => {
     const { cacheScripts, idb, idbState } = loadCacheScripts();
     await cacheScripts.initCacheManager();
 
-    const baseSet = idb.set.getMockImplementation();
-    let releaseBlockedWrite;
+    const baseSet = presentFixture(idb.set.getMockImplementation());
+    let releaseBlockedWrite: (value?: unknown) => void = () => {
+      throw new Error('Expected a deferred fixture callback');
+    };
     const blockedWriteGate = new Promise((resolve) => {
       releaseBlockedWrite = resolve;
     });
     let blockedOnce = false;
     idb.set.mockImplementation(async (storageKey, value) => {
-      if (!blockedOnce && storageKey === key && Number(value?.value) === 1) {
+      if (!blockedOnce && storageKey === key && Number(optionalFixtureField(value, 'value')) === 1) {
         blockedOnce = true;
         await blockedWriteGate;
       }
@@ -456,7 +498,7 @@ describe('cacheScripts', () => {
     await expect(writeA).resolves.toBe(true);
     await expect(writeB).resolves.toBe(true);
     expect(idbState.get(key)).toEqual({ value: 2 });
-    expect(await cacheScripts.readCache('questionsCache', 'write-race')).toEqual({ value: 2 });
+    expect(await cacheScripts.readCache<CacheData>('questionsCache', 'write-race')).toEqual({ value: 2 });
   });
 
   it('serializes remove after pending write for the same key', async () => {
@@ -464,14 +506,16 @@ describe('cacheScripts', () => {
     const { cacheScripts, idb, idbState } = loadCacheScripts();
     await cacheScripts.initCacheManager();
 
-    const baseSet = idb.set.getMockImplementation();
-    let releaseBlockedWrite;
+    const baseSet = presentFixture(idb.set.getMockImplementation());
+    let releaseBlockedWrite: (value?: unknown) => void = () => {
+      throw new Error('Expected a deferred fixture callback');
+    };
     const blockedWriteGate = new Promise((resolve) => {
       releaseBlockedWrite = resolve;
     });
     let blockedOnce = false;
     idb.set.mockImplementation(async (storageKey, value) => {
-      if (!blockedOnce && storageKey === key && Number(value?.value) === 5) {
+      if (!blockedOnce && storageKey === key && Number(optionalFixtureField(value, 'value')) === 5) {
         blockedOnce = true;
         await blockedWriteGate;
       }
@@ -487,8 +531,8 @@ describe('cacheScripts', () => {
     await expect(writePending).resolves.toBe(true);
     await expect(removePending).resolves.toBe(true);
     expect(idbState.has(key)).toBe(false);
-    expect(await cacheScripts.readCache('questionsCache', 'remove-race')).toBeNull();
-    expect(cacheScripts.peekCacheSync('questionsCache', 'remove-race')).toBeNull();
+    expect(await cacheScripts.readCache<CacheData>('questionsCache', 'remove-race')).toBeNull();
+    expect(cacheScripts.peekCacheSync<CacheData>('questionsCache', 'remove-race')).toBeNull();
   });
 
   it('updateCacheAtomic rejects when persistence fails', async () => {
@@ -499,19 +543,19 @@ describe('cacheScripts', () => {
     await cacheScripts.initCacheManager();
 
     await expect(
-      cacheScripts.updateCacheAtomic('questionsCache', 'atomic-fail', (current) => ({
+      cacheScripts.updateCacheAtomic<CacheData>('questionsCache', 'atomic-fail', (current) => ({
         ...(current || {}),
         value: 1,
       })),
     ).rejects.toThrow('Failed to persist atomic update');
-    expect(cacheScripts.peekCacheSync('questionsCache', 'atomic-fail')).toBeNull();
+    expect(cacheScripts.peekCacheSync<CacheData>('questionsCache', 'atomic-fail')).toBeNull();
     expect(idbState.has(key)).toBe(false);
     expect(localStorage.getItem(key)).toBeNull();
   });
 
   it('emits subscribeCacheUpdates events for writes and removals', async () => {
     const { cacheScripts } = loadCacheScripts();
-    const updates = [];
+    const updates: CacheUpdateFixture[] = [];
     const unsubscribe = cacheScripts.subscribeCacheUpdates((payload) => {
       updates.push(payload);
     });
@@ -547,17 +591,19 @@ describe('cacheScripts', () => {
     localStorage.setItem('dg:questionsCache:hidden-local', JSON.stringify({ old: true }));
     idbState.set('dg:questionsCache:hidden-idb', { old: true });
     await expect(cacheScripts.clearCacheNamespace('questionsCache')).resolves.toBe(true);
-    expect(cacheScripts.listNamespaceEntriesSync('questionsCache')).toEqual([]);
+    expect(cacheScripts.listNamespaceEntriesSync<CacheData>('questionsCache')).toEqual([]);
     expect([...idbState.keys()].some((key) => key.startsWith('dg:questionsCache:'))).toBe(false);
     expect(localStorage.getItem('dg:questionsCache:hidden-local')).toBeNull();
-    expect(await cacheScripts.readCache('surveysCache', 'keep')).toEqual({ keep: true });
+    expect(await cacheScripts.readCache<CacheData>('surveysCache', 'keep')).toEqual({ keep: true });
   });
 
   it('does not retry a pre-clear write into the new cache generation', async () => {
     const { cacheScripts, idb, idbState } = loadCacheScripts();
     await cacheScripts.initCacheManager();
-    const baseSet = idb.set.getMockImplementation();
-    let release;
+    const baseSet = presentFixture(idb.set.getMockImplementation());
+    let release: (value?: unknown) => void = () => {
+      throw new Error('Expected a deferred fixture callback');
+    };
     const gate = new Promise((resolve) => {
       release = resolve;
     });
@@ -574,19 +620,21 @@ describe('cacheScripts', () => {
     await cacheScripts.clearCacheNamespace('questionsCache');
     release();
     await expect(pending).resolves.toBe(false);
-    expect(await cacheScripts.readCache('questionsCache', 'pending-clear')).toBeNull();
+    expect(await cacheScripts.readCache<CacheData>('questionsCache', 'pending-clear')).toBeNull();
     expect([...idbState.keys()].some((key) => key.startsWith('dg:questionsCache:'))).toBe(false);
   });
 
   it('discards an atomic update whose updater was still running when the namespace was cleared', async () => {
     const { cacheScripts, idbState } = loadCacheScripts();
     await cacheScripts.writeCache('questionsCache', 'atomic-clear', { old: true });
-    let release;
+    let release: (value?: unknown) => void = () => {
+      throw new Error('Expected a deferred fixture callback');
+    };
     const gate = new Promise((resolve) => {
       release = resolve;
     });
     let started = false;
-    const pending = cacheScripts.updateCacheAtomic('questionsCache', 'atomic-clear', async (current) => {
+    const pending = cacheScripts.updateCacheAtomic<CacheData>('questionsCache', 'atomic-clear', async (current) => {
       started = true;
       await gate;
       return { ...(current || {}), touched: true };
@@ -595,16 +643,18 @@ describe('cacheScripts', () => {
     await expect(cacheScripts.clearCacheNamespace('questionsCache')).resolves.toBe(true);
     release();
     await expect(pending).rejects.toThrow('Failed to persist atomic update');
-    expect(cacheScripts.peekCacheSync('questionsCache', 'atomic-clear')).toBeNull();
-    expect(await cacheScripts.readCache('questionsCache', 'atomic-clear')).toBeNull();
+    expect(cacheScripts.peekCacheSync<CacheData>('questionsCache', 'atomic-clear')).toBeNull();
+    expect(await cacheScripts.readCache<CacheData>('questionsCache', 'atomic-clear')).toBeNull();
     expect([...idbState.keys()].some((key) => key.startsWith('dg:questionsCache:'))).toBe(false);
   });
 
-  it.each(['writeCache', 'writeCacheOptimistic'])('discards a %s queued before a clear', async (method) => {
+  it.each(['writeCache', 'writeCacheOptimistic'] as const)('discards a %s queued before a clear', async (method) => {
     const { cacheScripts, idb, idbState } = loadCacheScripts();
     await cacheScripts.initCacheManager();
-    const baseSet = idb.set.getMockImplementation();
-    let release;
+    const baseSet = presentFixture(idb.set.getMockImplementation());
+    let release: (value?: unknown) => void = () => {
+      throw new Error('Expected a deferred fixture callback');
+    };
     const gate = new Promise((resolve) => {
       release = resolve;
     });
@@ -622,11 +672,11 @@ describe('cacheScripts', () => {
     await expect(cacheScripts.clearCacheNamespace('questionsCache')).resolves.toBe(true);
     release();
     await expect(Promise.all([first, queued])).resolves.toEqual([false, false]);
-    expect(cacheScripts.peekCacheSync('questionsCache', 'queued-clear')).toBeNull();
-    expect(await cacheScripts.readCache('questionsCache', 'queued-clear')).toBeNull();
+    expect(cacheScripts.peekCacheSync<CacheData>('questionsCache', 'queued-clear')).toBeNull();
+    expect(await cacheScripts.readCache<CacheData>('questionsCache', 'queued-clear')).toBeNull();
     expect([...idbState.keys()].some((key) => key.startsWith('dg:questionsCache:'))).toBe(false);
     await expect(cacheScripts.writeCache('questionsCache', 'queued-clear', { fresh: true })).resolves.toBe(true);
-    expect(await cacheScripts.readCache('questionsCache', 'queued-clear')).toEqual({ fresh: true });
+    expect(await cacheScripts.readCache<CacheData>('questionsCache', 'queued-clear')).toEqual({ fresh: true });
   });
 
   it('keeps all cleared namespaces empty when IndexedDB recovers', async () => {
@@ -635,22 +685,22 @@ describe('cacheScripts', () => {
     for (const namespace of namespaces) {
       await cacheScripts.writeCache(namespace, 'clear-outage', { old: true });
     }
-    const baseDel = idb.del.getMockImplementation();
+    const baseDel = presentFixture(idb.del.getMockImplementation());
     idb.del.mockImplementation(async () => {
       throw new Error('IDB offline');
     });
     for (const namespace of namespaces) {
       await expect(cacheScripts.clearCacheNamespace(namespace)).resolves.toBe(false);
-      expect(cacheScripts.peekCacheSync(namespace, 'clear-outage')).toBeNull();
+      expect(cacheScripts.peekCacheSync<CacheData>(namespace, 'clear-outage')).toBeNull();
     }
     idb.del.mockImplementation(baseDel);
     for (const namespace of namespaces) {
-      expect(await cacheScripts.readCache(namespace, 'clear-outage')).toBeNull();
-      expect(cacheScripts.listNamespaceEntriesSync(namespace)).toEqual([]);
+      expect(await cacheScripts.readCache<CacheData>(namespace, 'clear-outage')).toBeNull();
+      expect(cacheScripts.listNamespaceEntriesSync<CacheData>(namespace)).toEqual([]);
       expect(idbState.has(`dg:${namespace}:clear-outage`)).toBe(false);
     }
     await expect(cacheScripts.writeCache('questionsCache', 'clear-outage', { fresh: true })).resolves.toBe(true);
-    expect(await cacheScripts.readCache('questionsCache', 'clear-outage')).toEqual({ fresh: true });
+    expect(await cacheScripts.readCache<CacheData>('questionsCache', 'clear-outage')).toEqual({ fresh: true });
   });
 
   it('clears IDB-only entries after an outage hides them from the mirror', async () => {
@@ -658,12 +708,12 @@ describe('cacheScripts', () => {
     idbState.set('dg:questionsCache:hidden', { stale: true });
     await cacheScripts.initCacheManager();
     await expect(cacheScripts.clearCacheNamespace('questionsCache')).resolves.toBe(false);
-    const baseSet = idb.set.getMockImplementation();
+    const baseSet = presentFixture(idb.set.getMockImplementation());
     idb.set.mockImplementation(async (key, value, store) => {
       if (key === '__dg_cache_probe__') return;
       return baseSet(key, value, store);
     });
-    expect(await cacheScripts.readCache('questionsCache', 'hidden')).toBeNull();
+    expect(await cacheScripts.readCache<CacheData>('questionsCache', 'hidden')).toBeNull();
     expect(idbState.has('dg:questionsCache:hidden')).toBe(false);
   });
 
@@ -691,10 +741,10 @@ describe('cacheScripts', () => {
     await cacheScripts.writeCache('questionsCache', 'marker-denied', { value: 1 });
     const get = denyLocalStorageReads();
     try {
-      expect(cacheScripts.peekCacheSync('questionsCache', 'marker-denied')).toEqual({ value: 1 });
-      expect(await cacheScripts.readCache('questionsCache', 'marker-denied')).toEqual({ value: 1 });
+      expect(cacheScripts.peekCacheSync<CacheData>('questionsCache', 'marker-denied')).toEqual({ value: 1 });
+      expect(await cacheScripts.readCache<CacheData>('questionsCache', 'marker-denied')).toEqual({ value: 1 });
       await expect(cacheScripts.writeCache('questionsCache', 'marker-denied', { value: 2 })).resolves.toBe(true);
-      expect(await cacheScripts.readCache('questionsCache', 'marker-denied')).toEqual({ value: 2 });
+      expect(await cacheScripts.readCache<CacheData>('questionsCache', 'marker-denied')).toEqual({ value: 2 });
     } finally {
       get.mockRestore();
     }
@@ -708,8 +758,8 @@ describe('cacheScripts', () => {
     idbState.set('dg:questionsCache:marker-cleared', { old: true });
     const get = denyLocalStorageReads();
     try {
-      expect(cacheScripts.peekCacheSync('questionsCache', 'marker-cleared')).toBeNull();
-      expect(await cacheScripts.readCache('questionsCache', 'marker-cleared')).toBeNull();
+      expect(cacheScripts.peekCacheSync<CacheData>('questionsCache', 'marker-cleared')).toBeNull();
+      expect(await cacheScripts.readCache<CacheData>('questionsCache', 'marker-cleared')).toBeNull();
     } finally {
       get.mockRestore();
     }
@@ -723,7 +773,7 @@ describe('cacheScripts', () => {
     });
     try {
       await expect(cacheScripts.clearCacheNamespace('questionsCache')).resolves.toBe(false);
-      expect(await cacheScripts.readCache('questionsCache', 'clear-marker-failure')).toEqual({ old: true });
+      expect(await cacheScripts.readCache<CacheData>('questionsCache', 'clear-marker-failure')).toEqual({ old: true });
     } finally {
       set.mockRestore();
     }
@@ -742,18 +792,18 @@ describe('cacheScripts', () => {
     expect(firstWriteOk).toBe(true);
     expect(idbState.get(key)).toEqual({ value: 1 });
     expect(localStorage.getItem(key)).toBeNull();
-    expect(cacheScripts.peekCacheSync('questionsCache', 'transient')).toEqual({ value: 1 });
+    expect(cacheScripts.peekCacheSync<CacheData>('questionsCache', 'transient')).toEqual({ value: 1 });
 
     const secondWriteOk = await cacheScripts.writeCache('questionsCache', 'transient', { value: 2 });
     expect(secondWriteOk).toBe(true);
     expect(idbState.get(key)).toEqual({ value: 2 });
     expect(localStorage.getItem(key)).toBeNull();
 
-    const firstRead = await cacheScripts.readCache('questionsCache', 'transient');
+    const firstRead = await cacheScripts.readCache<CacheData>('questionsCache', 'transient');
     expect(firstRead).toEqual({ value: 2 });
-    expect(cacheScripts.peekCacheSync('questionsCache', 'transient')).toEqual({ value: 2 });
+    expect(cacheScripts.peekCacheSync<CacheData>('questionsCache', 'transient')).toEqual({ value: 2 });
 
-    const secondRead = await cacheScripts.readCache('questionsCache', 'transient');
+    const secondRead = await cacheScripts.readCache<CacheData>('questionsCache', 'transient');
     expect(secondRead).toEqual({ value: 2 });
 
     const firstRemoveOk = await cacheScripts.removeCache('questionsCache', 'transient');
@@ -808,12 +858,12 @@ describe('cacheScripts', () => {
     expect(second).toBe(false);
     expect(fallback).toBe(true);
     expect(idbState.get(key)).toEqual(idbSeed);
-    expect(JSON.parse(localStorage.getItem(key))).toEqual(fallbackSeed);
-    expect(cacheScripts.peekCacheSync('questionsCache', 'recover')).toEqual(fallbackSeed);
+    expect(JSON.parse(String(localStorage.getItem(key)))).toEqual(fallbackSeed);
+    expect(cacheScripts.peekCacheSync<CacheData>('questionsCache', 'recover')).toEqual(fallbackSeed);
 
-    const recovered = await cacheScripts.readCache('questionsCache', 'recover');
+    const recovered = await cacheScripts.readCache<CacheData>('questionsCache', 'recover');
     expect(recovered).toEqual(merged);
-    expect(cacheScripts.peekCacheSync('questionsCache', 'recover')).toEqual(merged);
+    expect(cacheScripts.peekCacheSync<CacheData>('questionsCache', 'recover')).toEqual(merged);
     expect(idbState.get(key)).toEqual(merged);
     expect(localStorage.getItem(key)).toBeNull();
   });
@@ -833,10 +883,12 @@ describe('cacheScripts', () => {
     await expect(cacheScripts.writeCache('questionsCache', 'force-recovery', { attempt: 2 })).resolves.toBe(false);
     await expect(cacheScripts.writeCache('questionsCache', 'force-recovery', { attempt: 3 })).resolves.toBe(true);
 
-    const baseEntries = idb.entries.getMockImplementation();
-    const baseSet = idb.set.getMockImplementation();
+    const baseEntries = presentFixture(idb.entries.getMockImplementation());
+    const baseSet = presentFixture(idb.set.getMockImplementation());
     let recoveryEntriesRead = false;
-    let releaseOptimisticPersist;
+    let releaseOptimisticPersist: (value?: unknown) => void = () => {
+      throw new Error('Expected a deferred fixture callback');
+    };
     const optimisticPersistGate = new Promise((resolve) => {
       releaseOptimisticPersist = resolve;
     });
@@ -846,20 +898,20 @@ describe('cacheScripts', () => {
       return result;
     });
     idb.set.mockImplementation(async (storageKey, value, store) => {
-      if (storageKey === optimisticKey && Number(value?.value) === 1) {
+      if (storageKey === optimisticKey && Number(optionalFixtureField(value, 'value')) === 1) {
         await optimisticPersistGate;
       }
       return baseSet(storageKey, value, store);
     });
 
     const pending = cacheScripts.writeCacheOptimistic('questionsCache', 'optimistic-recovery', { value: 1 });
-    expect(cacheScripts.peekCacheSync('questionsCache', 'optimistic-recovery')).toEqual({ value: 1 });
+    expect(cacheScripts.peekCacheSync<CacheData>('questionsCache', 'optimistic-recovery')).toEqual({ value: 1 });
 
     await waitForCondition(() => recoveryEntriesRead, 'recovery IDB entries read');
     await Promise.resolve();
 
-    expect(cacheScripts.peekCacheSync('questionsCache', 'optimistic-recovery')).toEqual({ value: 1 });
-    expect(cacheScripts.listNamespaceEntriesSync('sbtCache')).toEqual(
+    expect(cacheScripts.peekCacheSync<CacheData>('questionsCache', 'optimistic-recovery')).toEqual({ value: 1 });
+    expect(cacheScripts.listNamespaceEntriesSync<CacheData>('sbtCache')).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           namespace: 'sbtCache',
@@ -879,11 +931,11 @@ describe('cacheScripts', () => {
     await cacheScripts.initCacheManager();
 
     const pending = cacheScripts.writeCacheOptimistic('sbtCache', 'optimistic', { value: 1 });
-    expect(cacheScripts.peekCacheSync('sbtCache', 'optimistic')).toEqual({ value: 1 });
+    expect(cacheScripts.peekCacheSync<CacheData>('sbtCache', 'optimistic')).toEqual({ value: 1 });
 
     const ok = await pending;
     expect(ok).toBe(true);
-    expect(await cacheScripts.readCache('sbtCache', 'optimistic')).toEqual({ value: 1 });
+    expect(await cacheScripts.readCache<CacheData>('sbtCache', 'optimistic')).toEqual({ value: 1 });
   });
 
   it('preserves optimistic mirror while persistence is still pending', async () => {
@@ -892,8 +944,10 @@ describe('cacheScripts', () => {
     await cacheScripts.initCacheManager();
     await cacheScripts.writeCache('questionsCache', 'optimistic-pending-read', { value: 0 });
 
-    const baseSet = idb.set.getMockImplementation();
-    let releasePendingWrite;
+    const baseSet = presentFixture(idb.set.getMockImplementation());
+    let releasePendingWrite: (value?: unknown) => void = () => {
+      throw new Error('Expected a deferred fixture callback');
+    };
     const pendingWriteGate = new Promise((resolve) => {
       releasePendingWrite = resolve;
     });
@@ -907,11 +961,11 @@ describe('cacheScripts', () => {
     });
 
     const pendingWrite = cacheScripts.writeCacheOptimistic('questionsCache', 'optimistic-pending-read', { value: 1 });
-    expect(cacheScripts.peekCacheSync('questionsCache', 'optimistic-pending-read')).toEqual({ value: 1 });
+    expect(cacheScripts.peekCacheSync<CacheData>('questionsCache', 'optimistic-pending-read')).toEqual({ value: 1 });
 
-    const readWhilePending = await cacheScripts.readCache('questionsCache', 'optimistic-pending-read');
+    const readWhilePending = await cacheScripts.readCache<CacheData>('questionsCache', 'optimistic-pending-read');
     expect(readWhilePending).toEqual({ value: 1 });
-    expect(cacheScripts.peekCacheSync('questionsCache', 'optimistic-pending-read')).toEqual({ value: 1 });
+    expect(cacheScripts.peekCacheSync<CacheData>('questionsCache', 'optimistic-pending-read')).toEqual({ value: 1 });
 
     releasePendingWrite();
     await expect(pendingWrite).resolves.toBe(true);
@@ -927,7 +981,7 @@ describe('cacheScripts', () => {
 
     const ok = await cacheScripts.writeCacheOptimistic('questionsCache', 'optimistic-fail', { value: 1 });
     expect(ok).toBe(false);
-    expect(cacheScripts.peekCacheSync('questionsCache', 'optimistic-fail')).toBeNull();
+    expect(cacheScripts.peekCacheSync<CacheData>('questionsCache', 'optimistic-fail')).toBeNull();
     expect(localStorage.getItem(key)).toBeNull();
   });
 
@@ -936,9 +990,9 @@ describe('cacheScripts', () => {
     const { cacheScripts, idb, idbState } = loadCacheScripts();
     await cacheScripts.initCacheManager();
 
-    const baseSet = idb.set.getMockImplementation();
+    const baseSet = presentFixture(idb.set.getMockImplementation());
     idb.set.mockImplementation(async (storageKey, value) => {
-      if (storageKey === key && Number(value?.value) === 1) {
+      if (storageKey === key && Number(optionalFixtureField(value, 'value')) === 1) {
         throw new Error('forced stale write failure');
       }
       return baseSet(storageKey, value);
@@ -947,11 +1001,11 @@ describe('cacheScripts', () => {
     const staleWrite = cacheScripts.writeCacheOptimistic('questionsCache', 'optimistic-ordering', { value: 1 });
     const latestWrite = cacheScripts.writeCacheOptimistic('questionsCache', 'optimistic-ordering', { value: 2 });
 
-    expect(cacheScripts.peekCacheSync('questionsCache', 'optimistic-ordering')).toEqual({ value: 2 });
+    expect(cacheScripts.peekCacheSync<CacheData>('questionsCache', 'optimistic-ordering')).toEqual({ value: 2 });
     await expect(staleWrite).resolves.toBe(false);
     await expect(latestWrite).resolves.toBe(true);
 
-    expect(cacheScripts.peekCacheSync('questionsCache', 'optimistic-ordering')).toEqual({ value: 2 });
+    expect(cacheScripts.peekCacheSync<CacheData>('questionsCache', 'optimistic-ordering')).toEqual({ value: 2 });
     expect(idbState.get(key)).toEqual({ value: 2 });
   });
 
@@ -960,13 +1014,13 @@ describe('cacheScripts', () => {
     const { cacheScripts, idb, idbState } = loadCacheScripts();
     await cacheScripts.initCacheManager();
 
-    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-    const baseSet = idb.set.getMockImplementation();
+    const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    const baseSet = presentFixture(idb.set.getMockImplementation());
     idb.set.mockImplementation(async (storageKey, value) => {
-      if (storageKey === key && Number(value?.value) === 1) {
+      if (storageKey === key && Number(optionalFixtureField(value, 'value')) === 1) {
         await wait(30);
       }
-      if (storageKey === key && Number(value?.value) === 2) {
+      if (storageKey === key && Number(optionalFixtureField(value, 'value')) === 2) {
         await wait(5);
       }
       return baseSet(storageKey, value);
@@ -977,7 +1031,7 @@ describe('cacheScripts', () => {
 
     await expect(staleWrite).resolves.toBe(true);
     await expect(latestWrite).resolves.toBe(true);
-    expect(cacheScripts.peekCacheSync('questionsCache', 'optimistic-stale-success')).toEqual({ value: 2 });
+    expect(cacheScripts.peekCacheSync<CacheData>('questionsCache', 'optimistic-stale-success')).toEqual({ value: 2 });
     expect(idbState.get(key)).toEqual({ value: 2 });
   });
 
@@ -987,10 +1041,13 @@ describe('cacheScripts', () => {
     await cacheScripts.initCacheManager();
     await cacheScripts.writeCache('questionsCache', 'optimistic-double-fail', { value: 0 });
 
-    const baseSet = idb.set.getMockImplementation();
+    const baseSet = presentFixture(idb.set.getMockImplementation());
     idb.set.mockImplementation(async (storageKey, value) => {
-      if (storageKey === key && (Number(value?.value) === 1 || Number(value?.value) === 2)) {
-        throw new Error(`forced failure for value=${value?.value}`);
+      if (
+        storageKey === key &&
+        (Number(optionalFixtureField(value, 'value')) === 1 || Number(optionalFixtureField(value, 'value')) === 2)
+      ) {
+        throw new Error(`forced failure for value=${optionalFixtureField(value, 'value')}`);
       }
       return baseSet(storageKey, value);
     });
@@ -998,13 +1055,13 @@ describe('cacheScripts', () => {
     const writeA = cacheScripts.writeCacheOptimistic('questionsCache', 'optimistic-double-fail', { value: 1 });
     const writeB = cacheScripts.writeCacheOptimistic('questionsCache', 'optimistic-double-fail', { value: 2 });
 
-    expect(cacheScripts.peekCacheSync('questionsCache', 'optimistic-double-fail')).toEqual({ value: 2 });
+    expect(cacheScripts.peekCacheSync<CacheData>('questionsCache', 'optimistic-double-fail')).toEqual({ value: 2 });
     await expect(writeA).resolves.toBe(false);
     await expect(writeB).resolves.toBe(false);
 
     expect(idbState.get(key)).toEqual({ value: 0 });
-    expect(cacheScripts.peekCacheSync('questionsCache', 'optimistic-double-fail')).toEqual({ value: 0 });
-    expect(await cacheScripts.readCache('questionsCache', 'optimistic-double-fail')).toEqual({ value: 0 });
+    expect(cacheScripts.peekCacheSync<CacheData>('questionsCache', 'optimistic-double-fail')).toEqual({ value: 0 });
+    expect(await cacheScripts.readCache<CacheData>('questionsCache', 'optimistic-double-fail')).toEqual({ value: 0 });
   });
 
   it('writeCacheOptimistic restores previous optimistic mirror when storage snapshot is empty', async () => {
@@ -1012,10 +1069,13 @@ describe('cacheScripts', () => {
     const { cacheScripts, idb, idbState } = loadCacheScripts();
     await cacheScripts.initCacheManager();
 
-    const baseSet = idb.set.getMockImplementation();
+    const baseSet = presentFixture(idb.set.getMockImplementation());
     idb.set.mockImplementation(async (storageKey, value) => {
-      if (storageKey === key && (Number(value?.value) === 1 || Number(value?.value) === 2)) {
-        throw new Error(`forced failure for value=${value?.value}`);
+      if (
+        storageKey === key &&
+        (Number(optionalFixtureField(value, 'value')) === 1 || Number(optionalFixtureField(value, 'value')) === 2)
+      ) {
+        throw new Error(`forced failure for value=${optionalFixtureField(value, 'value')}`);
       }
       return baseSet(storageKey, value);
     });
@@ -1023,12 +1083,12 @@ describe('cacheScripts', () => {
     const writeA = cacheScripts.writeCacheOptimistic('questionsCache', 'optimistic-empty-snapshot', { value: 1 });
     const writeB = cacheScripts.writeCacheOptimistic('questionsCache', 'optimistic-empty-snapshot', { value: 2 });
 
-    expect(cacheScripts.peekCacheSync('questionsCache', 'optimistic-empty-snapshot')).toEqual({ value: 2 });
+    expect(cacheScripts.peekCacheSync<CacheData>('questionsCache', 'optimistic-empty-snapshot')).toEqual({ value: 2 });
     await expect(writeA).resolves.toBe(false);
     await expect(writeB).resolves.toBe(false);
 
     expect(idbState.has(key)).toBe(false);
-    expect(cacheScripts.peekCacheSync('questionsCache', 'optimistic-empty-snapshot')).toEqual({ value: 1 });
+    expect(cacheScripts.peekCacheSync<CacheData>('questionsCache', 'optimistic-empty-snapshot')).toEqual({ value: 1 });
   });
 
   it('does not update mirror when persistence fails after retries', async () => {
@@ -1042,17 +1102,25 @@ describe('cacheScripts', () => {
     expect(ok).toBe(false);
     expect(idbState.has(key)).toBe(false);
     expect(localStorage.getItem(key)).toBeNull();
-    expect(cacheScripts.peekCacheSync('questionsCache', 'hard-fail')).toBeNull();
+    expect(cacheScripts.peekCacheSync<CacheData>('questionsCache', 'hard-fail')).toBeNull();
   });
 
   it('keeps an optimistic write started while a cross-tab reload is reading storage', async () => {
     const { cacheScripts, idb, emitBroadcastMessage } = loadCacheScripts({ withBroadcastChannel: true });
     await cacheScripts.initCacheManager();
     await cacheScripts.writeCache('filters', 'shared', { value: 'saved' });
-    let releaseRead;
-    let releaseWrite;
-    let readStarted;
-    let writeStarted;
+    let releaseRead: (value?: unknown) => void = () => {
+      throw new Error('Expected a deferred fixture callback');
+    };
+    let releaseWrite: (value?: unknown) => void = () => {
+      throw new Error('Expected a deferred fixture callback');
+    };
+    let readStarted: (value?: unknown) => void = () => {
+      throw new Error('Expected a deferred fixture callback');
+    };
+    let writeStarted: (value?: unknown) => void = () => {
+      throw new Error('Expected a deferred fixture callback');
+    };
     const reading = new Promise((resolve) => {
       readStarted = resolve;
     });
@@ -1079,7 +1147,7 @@ describe('cacheScripts', () => {
     releaseRead({ value: 'saved' });
     await writing;
     try {
-      expect(cacheScripts.peekCacheSync('filters', 'shared')).toEqual({ value: 'pending' });
+      expect(cacheScripts.peekCacheSync<CacheData>('filters', 'shared')).toEqual({ value: 'pending' });
     } finally {
       releaseWrite();
       await pending;
@@ -1093,7 +1161,7 @@ describe('cacheScripts', () => {
     });
     await cacheScripts.initCacheManager();
 
-    const updates = [];
+    const updates: CacheUpdateFixture[] = [];
     const unsubscribe = cacheScripts.subscribeCacheUpdates((payload) => {
       updates.push(payload);
     });
@@ -1156,15 +1224,21 @@ describe('cacheScripts', () => {
       nested: { count: 1 },
     });
 
-    const cloned = cacheScripts.peekCacheSync('questionsCache', 'alpha');
+    const cloned = cacheScripts.peekCacheSync<{ nested: { count: number } }>('questionsCache', 'alpha');
+    if (!cloned) throw new Error('Expected a cached clone');
     cloned.nested.count = 99;
-    expect(cacheScripts.peekCacheSync('questionsCache', 'alpha')).toEqual({
+    expect(cacheScripts.peekCacheSync<{ nested: { count: number } }>('questionsCache', 'alpha')).toEqual({
       nested: { count: 1 },
     });
 
-    const refValue = cacheScripts.peekCacheSync('questionsCache', 'alpha', { clone: false });
+    const refValue = cacheScripts.peekCacheSync<{ nested: { count: number } }>('questionsCache', 'alpha', {
+      clone: false,
+    });
+    if (!refValue) throw new Error('Expected the cached reference');
     refValue.nested.count = 42;
-    expect(cacheScripts.peekCacheSync('questionsCache', 'alpha', { clone: false })).toEqual({
+    expect(
+      cacheScripts.peekCacheSync<{ nested: { count: number } }>('questionsCache', 'alpha', { clone: false }),
+    ).toEqual({
       nested: { count: 42 },
     });
   });
@@ -1176,22 +1250,31 @@ describe('cacheScripts', () => {
       byMode: { questions: { active: true } },
     });
 
-    const clonedEntries = cacheScripts.listNamespaceEntriesSync('filters');
+    const clonedEntries = cacheScripts.listNamespaceEntriesSync<{ byMode: { questions: { active: boolean } } }>(
+      'filters',
+    );
     const clonedEntry = clonedEntries.find((entry) => entry.slug === 'alpha');
     expect(clonedEntry).toBeTruthy();
+    if (!clonedEntry) throw new Error('Expected the cloned entry');
     clonedEntry.value.byMode.questions.active = false;
 
-    const stillStored = cacheScripts.peekCacheSync('filters', 'alpha');
+    const stillStored = cacheScripts.peekCacheSync<{ byMode: { questions: { active: boolean } } }>('filters', 'alpha');
     expect(stillStored).toEqual({
       byMode: { questions: { active: true } },
     });
 
-    const refEntries = cacheScripts.listNamespaceEntriesSync('filters', { cloneValues: false });
+    const refEntries = cacheScripts.listNamespaceEntriesSync<{ byMode: { questions: { active: boolean } } }>(
+      'filters',
+      { cloneValues: false },
+    );
     const refEntry = refEntries.find((entry) => entry.slug === 'alpha');
     expect(refEntry).toBeTruthy();
+    if (!refEntry) throw new Error('Expected the referenced entry');
     refEntry.value.byMode.questions.active = false;
 
-    const rawStored = cacheScripts.peekCacheSync('filters', 'alpha', { clone: false });
+    const rawStored = cacheScripts.peekCacheSync<{ byMode: { questions: { active: boolean } } }>('filters', 'alpha', {
+      clone: false,
+    });
     expect(rawStored).toEqual({
       byMode: { questions: { active: false } },
     });
@@ -1217,19 +1300,19 @@ describe('cacheScripts', () => {
     // Each tab is its own module instance; they share IndexedDB, Web Locks and
     // BroadcastChannel delivery, which the test releases by hand.
     const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
-    let sent;
+    let sent: SentFixture[];
     afterEach(() => {
-      delete global.navigator.locks;
+      delete navigatorRuntime.locks;
     });
     const openTabs = () => {
-      const stores = new Map();
-      const channels = [];
+      const stores = new Map<string, Map<string, unknown>>();
+      const channels: TabBroadcastFixture[] = [];
       sent = [];
-      const tails = new Map();
+      const tails = new Map<string, Promise<unknown>>();
       Object.defineProperty(global.navigator, 'locks', {
         configurable: true,
         value: {
-          request: (name, _options, task) => {
+          request: (name: string, _options: unknown, task: () => unknown) => {
             const run = (tails.get(name) || Promise.resolve()).then(() => task());
             tails.set(
               name,
@@ -1239,42 +1322,45 @@ describe('cacheScripts', () => {
           },
         },
       });
-      global.BroadcastChannel = class {
-        constructor(name) {
+      cacheRuntime.BroadcastChannel = class {
+        name: string;
+        listeners: import('./cache.testUtils').MessageHandler[];
+        constructor(name: string) {
           this.name = name;
           this.listeners = [];
           channels.push(this);
         }
-        addEventListener(_type, handler) {
+        addEventListener(_type: string, handler: import('./cache.testUtils').MessageHandler) {
           this.listeners.push(handler);
         }
-        postMessage(data) {
+        postMessage(data: unknown) {
           sent.push({ from: this, data: deepClone(data) });
         }
         close() {}
       };
-      const store = (name) => {
+      const store = (name: string) => {
         if (!stores.has(name)) stores.set(name, new Map());
-        return stores.get(name);
+        return presentFixture(stores.get(name));
       };
       const open = () => {
         jest.resetModules();
         jest.doMock('./cacheScripts.idb.impl.js', () => ({
-          createStore: (dbName, storeName) => `${dbName}::${storeName}`,
-          get: async (key, name) => deepClone(store(name).get(key)),
-          set: async (key, value, name) => {
+          createStore: (dbName: string, storeName: string) => `${dbName}::${storeName}`,
+          get: async (key: string, name: string) => deepClone(store(name).get(key)),
+          set: async (key: string, value: unknown, name: string) => {
             store(name).set(key, deepClone(value));
           },
-          del: async (key, name) => {
+          del: async (key: string, name: string) => {
             store(name).delete(key);
           },
-          entries: async (name) => Array.from(store(name).entries()).map(([key, value]) => [key, deepClone(value)]),
+          entries: async (name: string) =>
+            Array.from(store(name).entries()).map(([key, value]) => [key, deepClone(value)]),
         }));
         jest.doMock('../logging.js', () => ({ createLogger: () => makeLogger() }));
-        return require('./cacheScripts.js');
+        return jest.requireActual<typeof import('./cacheScripts.js')>('./cacheScripts.js');
       };
       const tabs = [open(), open()];
-      const deliver = (message) =>
+      const deliver = (message: SentFixture) =>
         channels
           .filter((channel) => channel !== message.from && channel.name === BROADCAST_CHANNEL_NAME)
           .forEach((channel) => channel.listeners.forEach((handler) => handler({ data: message.data })));
@@ -1284,16 +1370,20 @@ describe('cacheScripts', () => {
     it('keeps disjoint atomic updates from both tabs', async () => {
       const { tabs, saved } = openTabs();
       await Promise.all(tabs.map((tab) => tab.initCacheManager()));
-      const add = (id) => (current) => ({ questions: [...(current?.questions || []), id] });
-      let release;
+      const add = (id: string) => (current: { questions?: string[] } | null) => ({
+        questions: [...(current?.questions || []), id],
+      });
+      let release: (value?: unknown) => void = () => {
+        throw new Error('Expected a deferred fixture callback');
+      };
       const held = new Promise((resolve) => {
         release = resolve;
       });
-      const first = tabs[0].updateCacheAtomic('bookmarksCache', 's', async (current) => {
+      const first = tabs[0].updateCacheAtomic<CacheData>('bookmarksCache', 's', async (current) => {
         await held;
         return add('q1')(current);
       });
-      const second = tabs[1].updateCacheAtomic('bookmarksCache', 's', add('q2'));
+      const second = tabs[1].updateCacheAtomic<CacheData>('bookmarksCache', 's', add('q2'));
       await settle();
       release();
       await Promise.all([first, second]);
@@ -1304,28 +1394,34 @@ describe('cacheScripts', () => {
       const { tabs, deliver, saved } = openTabs();
       await Promise.all(tabs.map((tab) => tab.initCacheManager()));
       await tabs[0].writeCache('bookmarksCache', 's', { questions: ['q1'] });
-      await tabs[1].updateCacheAtomic('bookmarksCache', 's', (current) => ({
+      await tabs[1].updateCacheAtomic<CacheData>('bookmarksCache', 's', (current) => ({
         questions: [...(current?.questions || []), 'q2'],
       }));
       // The second tab's message arrives first, then the first tab's older one.
       [...sent].reverse().forEach(deliver);
       await settle();
       expect(saved()).toEqual({ questions: ['q1', 'q2'] });
-      tabs.forEach((tab) => expect(tab.peekCacheSync('bookmarksCache', 's')).toEqual({ questions: ['q1', 'q2'] }));
+      tabs.forEach((tab) =>
+        expect(tab.peekCacheSync<CacheData>('bookmarksCache', 's')).toEqual({ questions: ['q1', 'q2'] }),
+      );
     });
   });
 
   // A phone can suspend a background tab in the middle of a cache write, and what that tab holds stays held while it
   // sleeps. The other tabs carry on after a wait instead of loading nothing.
   describe('another tab that never lets go', () => {
-    beforeEach(() => jest.useFakeTimers());
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
     afterEach(() => {
       jest.useRealTimers();
-      delete globalThis.indexedDB;
+      delete cacheRuntime.indexedDB;
     });
     // Another tab's hold on a cache key's lock, until it lets go.
-    const holdLock = (key) => {
-      let release;
+    const holdLock = (key: string) => {
+      let release: (value?: unknown) => void = () => {
+        throw new Error('Expected a deferred fixture callback');
+      };
       void navigator.locks.request(
         `ce-cache:${key}`,
         {},
@@ -1339,12 +1435,15 @@ describe('cacheScripts', () => {
 
     it('loads on the fallback when another tab holds the cache store', async () => {
       const key = 'dg:questionsCache:held-store';
-      const stalled = [];
+      const stalled: TransactionFixture[] = [];
       // The real IndexedDB helper, over a store another tab's write holds: no transaction here ever ends.
       const db = {
         objectStoreNames: { contains: () => true },
         transaction: () => {
-          const tx = { objectStore: () => ({ put: () => ({}) }), abort: () => setTimeout(() => tx.onabort(), 0) };
+          const tx = {
+            objectStore: () => ({ put: () => ({}) }),
+            abort: () => setTimeout(() => fireFixtureHandler(tx, 'onabort'), 0),
+          };
           stalled.push(tx);
           return tx;
         },
@@ -1354,8 +1453,8 @@ describe('cacheScripts', () => {
         writable: true,
         value: {
           open: () => {
-            const request = { result: db };
-            setTimeout(() => request.onsuccess(), 0);
+            const request: RequestFixture = { result: db };
+            setTimeout(() => fireFixtureHandler(request, 'onsuccess'), 0);
             return request;
           },
         },
@@ -1363,8 +1462,8 @@ describe('cacheScripts', () => {
       jest.resetModules();
       jest.dontMock('./cacheScripts.idb.impl.js');
       jest.doMock('../logging.js', () => ({ createLogger: () => makeLogger() }));
-      const cacheScripts = require('./cacheScripts.js');
-      const { IDB_STALL_MS } = require('./cacheScripts.idb.impl.js');
+      const cacheScripts: typeof import('./cacheScripts.js') = require('./cacheScripts.js');
+      const { IDB_STALL_MS }: typeof import('./cacheScripts.idb.impl.js') = require('./cacheScripts.idb.impl.js');
 
       const ready = jest.fn();
       const init = cacheScripts.initCacheManager().then(ready);
@@ -1379,8 +1478,8 @@ describe('cacheScripts', () => {
 
       // The page's own writes and reads now go ahead at once, without trying the held store again.
       await expect(cacheScripts.writeCache('questionsCache', 'held-store', { answers: 1 })).resolves.toBe(true);
-      expect(JSON.parse(localStorage.getItem(key))).toEqual({ answers: 1 });
-      await expect(cacheScripts.readCache('questionsCache', 'held-store')).resolves.toEqual({ answers: 1 });
+      expect(JSON.parse(String(localStorage.getItem(key)))).toEqual({ answers: 1 });
+      await expect(cacheScripts.readCache<CacheData>('questionsCache', 'held-store')).resolves.toEqual({ answers: 1 });
       expect(stalled).toHaveLength(1);
       localStorage.removeItem(key);
     });
@@ -1454,7 +1553,7 @@ describe('cacheScripts question and survey text decrypted for one account', () =
     options: [],
     optionsEncrypted: 'envelope',
   };
-  const questionFor = (reader) => ({
+  const questionFor = (reader?: string) => ({
     ...lockedQuestion,
     prompt: 'Private prompt',
     promptDecrypted: true,
@@ -1469,7 +1568,7 @@ describe('cacheScripts question and survey text decrypted for one account', () =
     documentURLs: [],
     documentURLsEncrypted: 'envelope',
   };
-  const surveyFor = (reader) => ({
+  const surveyFor = (reader?: string) => ({
     ...lockedSurvey,
     title: 'Private title',
     titleDecrypted: true,
@@ -1478,10 +1577,18 @@ describe('cacheScripts question and survey text decrypted for one account', () =
     ...(reader === undefined ? {} : { decryptedFor: reader }),
   });
 
+  type QuestionCacheFixture = Record<
+    string,
+    { questions: Record<string, Partial<ReturnType<typeof questionFor>>>; questionResponses?: Record<string, unknown> }
+  >;
+  type SurveyCacheFixture = Record<string, { surveys: Record<string, Partial<ReturnType<typeof surveyFor>>> }>;
+
   // Each load is a fresh page: storage is seeded before the cache starts.
   const openPage = ({ reader = '', seed = {} } = {}) => {
     const loaded = loadCacheScripts();
-    const { setWorkerCanonicalCacheReader } = require('../survey/workerCanonicalCacheReader');
+    const {
+      setWorkerCanonicalCacheReader,
+    }: typeof import('../survey/workerCanonicalCacheReader') = require('../survey/workerCanonicalCacheReader');
     setWorkerCanonicalCacheReader(reader);
     Object.entries(seed).forEach(([key, value]) => loaded.idbState.set(key, value));
     return { ...loaded, setReader: setWorkerCanonicalCacheReader };
@@ -1506,64 +1613,90 @@ describe('cacheScripts question and survey text decrypted for one account', () =
     await cacheScripts.initCacheManager();
 
     const lockedQuestions = { admin: lockedQuestion, legacy: lockedQuestion, blank: lockedQuestion };
-    expect(cacheScripts.peekCacheSync('questionsCache', 's1')[NET]).toEqual({
+    expect(presentFixture(cacheScripts.peekCacheSync<QuestionCacheFixture>('questionsCache', 's1'))[NET]).toEqual({
       questions: lockedQuestions,
       questionResponses: { admin: {} },
     });
-    expect(cacheScripts.peekCacheSync('questionsCache', 's1', { clone: false })[NET].questions).toEqual(
-      lockedQuestions,
-    );
-    expect((await cacheScripts.readCache('questionsCache', 's1'))[NET].questions).toEqual(lockedQuestions);
-    expect(cacheScripts.listNamespaceEntriesSync('surveysCache', { cloneValues: false })[0].value).toEqual({
+    expect(
+      presentFixture(cacheScripts.peekCacheSync<QuestionCacheFixture>('questionsCache', 's1', { clone: false }))[NET]
+        .questions,
+    ).toEqual(lockedQuestions);
+    expect(
+      presentFixture(await cacheScripts.readCache<QuestionCacheFixture>('questionsCache', 's1'))[NET].questions,
+    ).toEqual(lockedQuestions);
+    expect(
+      cacheScripts.listNamespaceEntriesSync<SurveyCacheFixture>('surveysCache', { cloneValues: false })[0].value,
+    ).toEqual({
       [NET]: { surveys: { admin: lockedSurvey } },
     });
     // Worker nodes carry their own reader check; storage keeps the text for its account.
-    expect(cacheScripts.peekCacheSync('questionsCache', 's1').worker.questions.w).toEqual(questionFor('0xworker'));
-    expect(idbState.get('dg:questionsCache:s1')[NET].questions.admin).toEqual(questionFor('0xadmin'));
+    expect(
+      presentFixture(cacheScripts.peekCacheSync<QuestionCacheFixture>('questionsCache', 's1')).worker.questions.w,
+    ).toEqual(questionFor('0xworker'));
+    expect(readFixturePath(idbState.get('dg:questionsCache:s1'), [NET, 'questions', 'admin'])).toEqual(
+      questionFor('0xadmin'),
+    );
   });
 
   it('shows the account that decrypted the text its own text, and only that account', async () => {
     const { cacheScripts, setReader } = openPage({ reader: '0xadmin', seed: seeded() });
     await cacheScripts.initCacheManager();
-    expect(cacheScripts.peekCacheSync('questionsCache', 's1')[NET].questions.admin).toEqual(questionFor('0xadmin'));
-    expect(cacheScripts.peekCacheSync('surveysCache', 's1')[NET].surveys.admin).toEqual(surveyFor('0xadmin'));
+    expect(
+      presentFixture(cacheScripts.peekCacheSync<QuestionCacheFixture>('questionsCache', 's1'))[NET].questions.admin,
+    ).toEqual(questionFor('0xadmin'));
+    expect(
+      presentFixture(cacheScripts.peekCacheSync<SurveyCacheFixture>('surveysCache', 's1'))[NET].surveys.admin,
+    ).toEqual(surveyFor('0xadmin'));
 
     setReader('0xother');
-    expect(cacheScripts.peekCacheSync('questionsCache', 's1')[NET].questions.admin).toEqual(lockedQuestion);
+    expect(
+      presentFixture(cacheScripts.peekCacheSync<QuestionCacheFixture>('questionsCache', 's1'))[NET].questions.admin,
+    ).toEqual(lockedQuestion);
     setReader('0xADMIN');
-    expect(cacheScripts.peekCacheSync('questionsCache', 's1')[NET].questions.admin).toEqual(questionFor('0xadmin'));
+    expect(
+      presentFixture(cacheScripts.peekCacheSync<QuestionCacheFixture>('questionsCache', 's1'))[NET].questions.admin,
+    ).toEqual(questionFor('0xadmin'));
   });
 
   it('keeps the text a writer saw locked when it saves what it read', async () => {
     const { cacheScripts, idbState } = openPage({ seed: seeded() });
     await cacheScripts.initCacheManager();
 
-    const read = cacheScripts.peekCacheSync('questionsCache', 's1');
+    const read = presentFixture(cacheScripts.peekCacheSync<QuestionCacheFixture>('questionsCache', 's1'));
     read[NET].questions.added = { id: 'added', prompt: 'Open prompt' };
     await cacheScripts.writeCache('questionsCache', 's1', read);
-    expect(idbState.get('dg:questionsCache:s1')[NET].questions).toEqual({
+    expect(readFixturePath(idbState.get('dg:questionsCache:s1'), [NET, 'questions'])).toEqual({
       admin: questionFor('0xadmin'),
       legacy: questionFor(),
       blank: questionFor(''),
       added: { id: 'added', prompt: 'Open prompt' },
     });
 
-    const surveys = cacheScripts.peekCacheSync('surveysCache', 's1');
+    const surveys = presentFixture(cacheScripts.peekCacheSync<SurveyCacheFixture>('surveysCache', 's1'));
     surveys[NET].surveys.open = { id: 'open', title: 'Open title' };
     await cacheScripts.writeCacheOptimistic('surveysCache', 's1', surveys);
-    expect(idbState.get('dg:surveysCache:s1')[NET].surveys.admin).toEqual(surveyFor('0xadmin'));
+    expect(readFixturePath(idbState.get('dg:surveysCache:s1'), [NET, 'surveys', 'admin'])).toEqual(
+      surveyFor('0xadmin'),
+    );
 
     // An updater reads the text locked too, keeps it, and gets it back locked.
-    let seenByUpdater = null;
-    const returned = await cacheScripts.updateCacheAtomic('questionsCache', 's1', (current) => {
-      seenByUpdater = { ...current[NET].questions };
-      current[NET].questions.added = { id: 'added', prompt: 'Changed prompt' };
-      return current;
-    });
-    expect(seenByUpdater.admin).toEqual(lockedQuestion);
-    expect(seenByUpdater.blank).toEqual(lockedQuestion);
-    expect(idbState.get('dg:questionsCache:s1')[NET].questions.admin).toEqual(questionFor('0xadmin'));
-    expect(idbState.get('dg:questionsCache:s1')[NET].questions.added.prompt).toBe('Changed prompt');
+    let seenByUpdater: unknown = null;
+    const returned = presentFixture(
+      await cacheScripts.updateCacheAtomic<QuestionCacheFixture>('questionsCache', 's1', (current) => {
+        if (!current) throw new Error('Expected an existing cache fixture');
+        seenByUpdater = { ...current[NET].questions };
+        current[NET].questions.added = { id: 'added', prompt: 'Changed prompt' };
+        return current;
+      }),
+    );
+    expect(readFixturePath(seenByUpdater, ['admin'])).toEqual(lockedQuestion);
+    expect(readFixturePath(seenByUpdater, ['blank'])).toEqual(lockedQuestion);
+    expect(readFixturePath(idbState.get('dg:questionsCache:s1'), [NET, 'questions', 'admin'])).toEqual(
+      questionFor('0xadmin'),
+    );
+    expect(readFixturePath(idbState.get('dg:questionsCache:s1'), [NET, 'questions', 'added', 'prompt'])).toBe(
+      'Changed prompt',
+    );
     expect(returned[NET].questions.admin).toEqual(lockedQuestion);
   });
 
@@ -1571,33 +1704,44 @@ describe('cacheScripts question and survey text decrypted for one account', () =
     const { cacheScripts, idbState } = openPage({ reader: '0xnext', seed: seeded() });
     await cacheScripts.initCacheManager();
 
-    await cacheScripts.updateCacheAtomic('questionsCache', 's1', (current) => ({
-      ...current,
-      [NET]: { ...current[NET], questions: { admin: questionFor('0xnext') } },
-    }));
-    expect(idbState.get('dg:questionsCache:s1')[NET].questions).toEqual({ admin: questionFor('0xnext') });
+    await cacheScripts.updateCacheAtomic<QuestionCacheFixture>('questionsCache', 's1', (current) => {
+      if (!current) throw new Error('Expected an existing cache fixture');
+      return {
+        ...current,
+        [NET]: { ...current[NET], questions: { admin: questionFor('0xnext') } },
+      };
+    });
+    expect(readFixturePath(idbState.get('dg:questionsCache:s1'), [NET, 'questions'])).toEqual({
+      admin: questionFor('0xnext'),
+    });
   });
 
   it("keeps an account's text when it signs in between a read and its write", async () => {
     const { cacheScripts, idbState, setReader } = openPage({ seed: seeded() });
     await cacheScripts.initCacheManager();
-    const questions = cacheScripts.peekCacheSync('questionsCache', 's1');
-    const surveys = cacheScripts.peekCacheSync('surveysCache', 's1');
+    const questions = presentFixture(cacheScripts.peekCacheSync<QuestionCacheFixture>('questionsCache', 's1'));
+    const surveys = presentFixture(cacheScripts.peekCacheSync<SurveyCacheFixture>('surveysCache', 's1'));
 
     setReader('0xadmin');
     await cacheScripts.writeCache('questionsCache', 's1', questions);
-    await cacheScripts.updateCacheAtomic('questionsCache', 's1', () => questions);
+    await cacheScripts.updateCacheAtomic<QuestionCacheFixture>('questionsCache', 's1', () => questions);
     await cacheScripts.writeCacheOptimistic('surveysCache', 's1', surveys);
-    expect(idbState.get('dg:questionsCache:s1')[NET].questions.admin).toEqual(questionFor('0xadmin'));
-    expect(idbState.get('dg:surveysCache:s1')[NET].surveys.admin).toEqual(surveyFor('0xadmin'));
-    expect(cacheScripts.peekCacheSync('questionsCache', 's1')[NET].questions.admin).toEqual(questionFor('0xadmin'));
+    expect(readFixturePath(idbState.get('dg:questionsCache:s1'), [NET, 'questions', 'admin'])).toEqual(
+      questionFor('0xadmin'),
+    );
+    expect(readFixturePath(idbState.get('dg:surveysCache:s1'), [NET, 'surveys', 'admin'])).toEqual(
+      surveyFor('0xadmin'),
+    );
+    expect(
+      presentFixture(cacheScripts.peekCacheSync<QuestionCacheFixture>('questionsCache', 's1'))[NET].questions.admin,
+    ).toEqual(questionFor('0xadmin'));
   });
 
   it('never saves text the current reader may not see', async () => {
     const { cacheScripts, idbState, setReader } = openPage({ reader: '0xadmin', seed: seeded() });
     await cacheScripts.initCacheManager();
-    const questions = cacheScripts.peekCacheSync('questionsCache', 's1');
-    const surveys = cacheScripts.peekCacheSync('surveysCache', 's1');
+    const questions = presentFixture(cacheScripts.peekCacheSync<QuestionCacheFixture>('questionsCache', 's1'));
+    const surveys = presentFixture(cacheScripts.peekCacheSync<SurveyCacheFixture>('surveysCache', 's1'));
 
     setReader('');
     await cacheScripts.lockChainTextHiddenFromReader();
@@ -1605,12 +1749,15 @@ describe('cacheScripts question and survey text decrypted for one account', () =
     await cacheScripts.writeCache('questionsCache', 's1', questions);
     await cacheScripts.writeCacheOptimistic('surveysCache', 's1', surveys);
     // So is text decrypted for it that lands late, added in place by an updater.
-    const returned = await cacheScripts.updateCacheAtomic('questionsCache', 's1', (current) => {
-      current[NET].questions.late = questionFor('0xadmin');
-      return current;
-    });
+    const returned = presentFixture(
+      await cacheScripts.updateCacheAtomic<QuestionCacheFixture>('questionsCache', 's1', (current) => {
+        if (!current) throw new Error('Expected an existing cache fixture');
+        current[NET].questions.late = questionFor('0xadmin');
+        return current;
+      }),
+    );
     expect(returned[NET].questions.late).toEqual(lockedQuestion);
-    expect(JSON.stringify(idbState.get('dg:questionsCache:s1')[NET])).not.toContain('Private');
+    expect(JSON.stringify(readFixturePath(idbState.get('dg:questionsCache:s1'), [NET]))).not.toContain('Private');
     expect(JSON.stringify(idbState.get('dg:surveysCache:s1'))).not.toContain('Private');
   });
 
@@ -1619,11 +1766,13 @@ describe('cacheScripts question and survey text decrypted for one account', () =
     await cacheScripts.initCacheManager();
     setReader('');
     // Storage answers reads only after the write below has been issued.
-    let answerReads;
+    let answerReads: (value?: unknown) => void = () => {
+      throw new Error('Expected the deferred read callback');
+    };
     const reading = new Promise((resolve) => {
       answerReads = resolve;
     });
-    const get = idb.get.getMockImplementation();
+    const get = presentFixture(idb.get.getMockImplementation());
     idb.get.mockImplementation(async (...args) => {
       await reading;
       return get(...args);
@@ -1631,21 +1780,21 @@ describe('cacheScripts question and survey text decrypted for one account', () =
 
     const lock = cacheScripts.lockChainTextHiddenFromReader();
     await new Promise((resolve) => setTimeout(resolve, 0));
-    const read = cacheScripts.peekCacheSync('questionsCache', 's1');
+    const read = presentFixture(cacheScripts.peekCacheSync<QuestionCacheFixture>('questionsCache', 's1'));
     const write = cacheScripts.writeCacheOptimistic('questionsCache', 's1', read);
     answerReads();
     await Promise.all([lock, write]);
-    expect(JSON.stringify(idbState.get('dg:questionsCache:s1')[NET])).not.toContain('Private');
+    expect(JSON.stringify(readFixturePath(idbState.get('dg:questionsCache:s1'), [NET]))).not.toContain('Private');
   });
 
   it('puts kept text back only on the envelope it was decrypted from', async () => {
     const { cacheScripts, idbState } = openPage({ seed: seeded() });
     await cacheScripts.initCacheManager();
 
-    const surveys = cacheScripts.peekCacheSync('surveysCache', 's1');
+    const surveys = presentFixture(cacheScripts.peekCacheSync<SurveyCacheFixture>('surveysCache', 's1'));
     surveys[NET].surveys.admin = { ...surveys[NET].surveys.admin, titleEncrypted: 'edited envelope' };
     await cacheScripts.writeCache('surveysCache', 's1', surveys);
-    expect(idbState.get('dg:surveysCache:s1')[NET].surveys.admin).toEqual({
+    expect(readFixturePath(idbState.get('dg:surveysCache:s1'), [NET, 'surveys', 'admin'])).toEqual({
       ...lockedSurvey,
       titleEncrypted: 'edited envelope',
     });
@@ -1654,12 +1803,16 @@ describe('cacheScripts question and survey text decrypted for one account', () =
   it("sends each update as the reader's view", async () => {
     const { cacheScripts } = openPage({ seed: seeded() });
     await cacheScripts.initCacheManager();
-    const updates = [];
+    const updates: CacheUpdateFixture[] = [];
     cacheScripts.subscribeCacheUpdates((update) => updates.push(update));
 
     // The write keeps the account's text, and its update shows that text locked.
-    await cacheScripts.writeCache('surveysCache', 's1', cacheScripts.peekCacheSync('surveysCache', 's1'));
-    expect(updates.at(-1).value[NET].surveys.admin).toEqual(lockedSurvey);
+    await cacheScripts.writeCache(
+      'surveysCache',
+      's1',
+      presentFixture(cacheScripts.peekCacheSync<SurveyCacheFixture>('surveysCache', 's1')),
+    );
+    expect(readFixturePath(updates.at(-1), ['value', NET, 'surveys', 'admin'])).toEqual(lockedSurvey);
   });
 
   it('locks the text in storage on an account change and tells every view to read again', async () => {
@@ -1675,7 +1828,7 @@ describe('cacheScripts question and survey text decrypted for one account', () =
       },
     });
     await cacheScripts.initCacheManager();
-    const updates = [];
+    const updates: CacheUpdateFixture[] = [];
     cacheScripts.subscribeCacheUpdates((update) => updates.push(update));
 
     await cacheScripts.lockChainTextHiddenFromReader();
@@ -1683,7 +1836,7 @@ describe('cacheScripts question and survey text decrypted for one account', () =
       [NET]: { questions: { admin: lockedQuestion, own: questionFor('0xnext'), legacy: lockedQuestion } },
       worker: { questions: { w: questionFor('0xnext') } },
     });
-    expect(idbState.get('dg:surveysCache:s1')[NET].surveys).toEqual({
+    expect(readFixturePath(idbState.get('dg:surveysCache:s1'), [NET, 'surveys'])).toEqual({
       admin: lockedSurvey,
       own: surveyFor('0xnext'),
     });
@@ -1701,7 +1854,7 @@ describe('cacheScripts question and survey text decrypted for one account', () =
     await cacheScripts.initCacheManager();
 
     await cacheScripts.lockChainTextHiddenFromReader();
-    expect(JSON.stringify(idbState.get('dg:questionsCache:s1')[NET])).not.toContain('Private');
+    expect(JSON.stringify(readFixturePath(idbState.get('dg:questionsCache:s1'), [NET]))).not.toContain('Private');
     expect(JSON.stringify(idbState.get('dg:surveysCache:s1'))).not.toContain('Private');
   });
 });

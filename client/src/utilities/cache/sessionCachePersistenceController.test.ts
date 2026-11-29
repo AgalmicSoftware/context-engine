@@ -1,3 +1,5 @@
+import type { SessionCachePersistenceHost } from './sessionCachePersistenceController';
+export {};
 jest.mock('utilities/logging', () => ({
   __esModule: true,
   createLogger: jest.fn(() => ({
@@ -22,28 +24,45 @@ jest.mock('../session/sessionSlug.js', () => ({
   canonicalizeSessionSlug: jest.fn(),
 }));
 
-const { createSessionCachePersistenceController } = require('./sessionCachePersistenceController.js');
-const { readCache } = require('../../utilities/cache/cacheScripts');
-const sessionSlugModule = require('../session/sessionSlug.js');
+const {
+  createSessionCachePersistenceController,
+}: typeof import('./sessionCachePersistenceController.js') = require('./sessionCachePersistenceController.js');
+const {
+  readCache: readCacheImpl,
+}: typeof import('../../utilities/cache/cacheScripts') = require('../../utilities/cache/cacheScripts');
+const readCache = jest.mocked(readCacheImpl<unknown>);
+const sessionSlugModule = jest.mocked(
+  jest.requireMock<typeof import('../session/sessionSlug.js')>('../session/sessionSlug.js'),
+);
 
-const createMockHost = (opts = {}) => {
-  const state = { cacheHasLoaded: false, ...opts.initialState };
+const createMockHost = (
+  opts: { initialState?: Record<string, unknown>; mounted?: boolean; activeSlug?: string } = {},
+) => {
+  const state: Record<string, unknown> = { cacheHasLoaded: false, ...opts.initialState };
   return {
-    dgRead: jest.fn(() => null),
-    dgWrite: jest.fn(() => Promise.resolve(true)),
+    dgRead: jest.fn<unknown, Parameters<NonNullable<SessionCachePersistenceHost['dgRead']>>>(() => null),
+    dgWrite: jest.fn<Promise<boolean>, Parameters<NonNullable<SessionCachePersistenceHost['dgWrite']>>>(() =>
+      Promise.resolve(true),
+    ),
     isMounted: jest.fn(() => opts.mounted !== false),
     getActiveSlug: jest.fn(() => opts.activeSlug || 'test'),
-    setState: jest.fn((updater, cb) => {
-      const p = typeof updater === 'function' ? updater(state) : updater;
-      if (p) Object.assign(state, p);
-      if (typeof cb === 'function') cb();
-    }),
+    setState: jest.fn(
+      (updater: Parameters<NonNullable<SessionCachePersistenceHost['setState']>>[0], cb?: () => void) => {
+        const p = typeof updater === 'function' ? updater(state) : updater;
+        if (p) Object.assign(state, p);
+        if (typeof cb === 'function') cb();
+      },
+    ),
   };
 };
 
 const createDeferred = () => {
-  let resolve;
-  let reject;
+  let resolve: (value?: unknown) => void = () => {
+    throw new Error('Expected a deferred resolver');
+  };
+  let reject: (error?: unknown) => void = () => {
+    throw new Error('Expected a deferred rejecter');
+  };
   const promise = new Promise((res, rej) => {
     resolve = res;
     reject = rej;

@@ -1,3 +1,4 @@
+import { readFixturePath, fixtureRecord } from './cache.testUtils';
 import { ethers } from 'ethers';
 import {
   ARWEAVE_TX_CACHE_MAX_ENTRIES,
@@ -10,15 +11,15 @@ import {
   setTimedMemoValue,
 } from './contractScriptsCache.js';
 
-const deepClone = (value) => JSON.parse(JSON.stringify(value));
+const deepClone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 
-const buildTimestampedCacheEntries = (count, buildEntry) =>
+const buildTimestampedCacheEntries = <T>(count: number, buildEntry: (index: number) => T) =>
   Object.fromEntries(Array.from({ length: count }, (_, index) => [`tx-${index}`, buildEntry(index)]));
 
-const buildSubjectConfig = () => ({
+const buildSubjectConfig = (): Parameters<typeof createContractScriptsCache>[0] => ({
   resolveSession: (groupKeyOrCfg) =>
     groupKeyOrCfg && typeof groupKeyOrCfg === 'object'
-      ? groupKeyOrCfg
+      ? fixtureRecord(groupKeyOrCfg)
       : {
           slug: String(groupKeyOrCfg || ''),
           networkChainId: 84532,
@@ -57,14 +58,19 @@ const buildSubjectConfig = () => ({
 
 const createSubject = (factory = createContractScriptsCache) => factory(buildSubjectConfig());
 
+type AtomicFixture = (
+  namespace: unknown,
+  slug: unknown,
+  updater: NonNullable<Parameters<typeof import('./cacheScripts').updateCacheAtomic<Record<string, unknown>>>[2]>,
+) => Promise<Record<string, unknown> | null>;
 const loadIsolatedModule = ({
   readCacheValue = {},
   updateCacheAtomicImpl = async (_namespace, _slug, updater) => updater({}),
-} = {}) => {
+}: { readCacheValue?: unknown; updateCacheAtomicImpl?: AtomicFixture } = {}) => {
   jest.resetModules();
-  const readCache = jest.fn(async () => deepClone(readCacheValue));
+  const readCache = jest.fn(async (_namespace: unknown, _slug?: unknown) => deepClone(readCacheValue));
   const updateCacheAtomic = jest.fn(updateCacheAtomicImpl);
-  let isolated = null;
+  const captured: { module?: typeof import('./contractScriptsCache') } = {};
 
   jest.doMock('./cacheScripts.js', () => ({
     readCache,
@@ -72,12 +78,13 @@ const loadIsolatedModule = ({
   }));
 
   jest.isolateModules(() => {
-    isolated = require('./contractScriptsCache.js');
+    captured.module = require('./contractScriptsCache.js');
   });
 
   jest.dontMock('./cacheScripts.js');
+  if (!captured.module) throw new Error('Expected the isolated cache module');
   return {
-    ...isolated,
+    ...captured.module,
     readCache,
     updateCacheAtomic,
   };
@@ -95,7 +102,7 @@ describe('contractScriptsCache helpers', () => {
   });
 
   it('dedupes hash revert log keys and prunes oldest entries', () => {
-    const logged = new Set();
+    const logged = new Set<string>();
 
     expect(markHashRevertLoggedOnce(logged, '')).toBe(false);
     expect(markHashRevertLoggedOnce(logged, 'q1', 2)).toBe(true);
@@ -108,7 +115,7 @@ describe('contractScriptsCache helpers', () => {
 
   it('stores timed memo entries with TTL expiry and LRU refresh', () => {
     const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(1000);
-    const memo = new Map();
+    const memo: Parameters<typeof setTimedMemoValue>[0] = new Map();
 
     try {
       setTimedMemoValue(memo, 'a', 'first', 2);
@@ -213,11 +220,12 @@ describe('contractScriptsCache helpers', () => {
         },
       },
     };
-    let updatedCache = null;
+    let updatedCache: unknown = null;
     const { createContractScriptsCache: isolatedFactory, updateCacheAtomic } = loadIsolatedModule({
       updateCacheAtomicImpl: async (_namespace, _slug, updater) => {
-        updatedCache = updater(deepClone(startingCache));
-        return updatedCache;
+        const next = updater(deepClone(startingCache));
+        updatedCache = next;
+        return next;
       },
     });
     const subject = createSubject(isolatedFactory);
@@ -225,8 +233,8 @@ describe('contractScriptsCache helpers', () => {
     await subject.writeArweaveTxCacheEntry({ groupKeyOrCfg: '', txId: 'tx-1', text: 'fresh payload' });
 
     expect(updateCacheAtomic).toHaveBeenCalledWith('questionsCache', '', expect.any(Function));
-    expect(updatedCache['084532']).toEqual(startingCache['084532']);
-    expect(updatedCache['84532'].arweaveTxCache['tx-1']).toMatchObject({
+    expect(readFixturePath(updatedCache, ['084532'])).toEqual(startingCache['084532']);
+    expect(readFixturePath(updatedCache, ['84532', 'arweaveTxCache', 'tx-1'])).toMatchObject({
       text: 'fresh payload',
       contentType: 'application/json',
     });
@@ -243,11 +251,12 @@ describe('contractScriptsCache helpers', () => {
         })),
       },
     };
-    let updatedCache = null;
+    let updatedCache: unknown = null;
     const { createContractScriptsCache: isolatedFactory } = loadIsolatedModule({
       updateCacheAtomicImpl: async (_namespace, _slug, updater) => {
-        updatedCache = updater(deepClone(startingCache));
-        return updatedCache;
+        const next = updater(deepClone(startingCache));
+        updatedCache = next;
+        return next;
       },
     });
     const subject = createSubject(isolatedFactory);
@@ -263,13 +272,15 @@ describe('contractScriptsCache helpers', () => {
       nowSpy.mockRestore();
     }
 
-    expect(Object.keys(updatedCache['84532'].arweaveTxCache)).toHaveLength(ARWEAVE_TX_CACHE_MAX_ENTRIES);
-    expect(updatedCache['84532'].arweaveTxCache['tx-0']).toBeUndefined();
-    expect(updatedCache['84532'].arweaveTxCache['tx-1']).toMatchObject({
+    expect(Object.keys(fixtureRecord(readFixturePath(updatedCache, ['84532', 'arweaveTxCache'])))).toHaveLength(
+      ARWEAVE_TX_CACHE_MAX_ENTRIES,
+    );
+    expect(readFixturePath(updatedCache, ['84532', 'arweaveTxCache', 'tx-0'])).toBeUndefined();
+    expect(readFixturePath(updatedCache, ['84532', 'arweaveTxCache', 'tx-1'])).toMatchObject({
       text: 'payload-1',
       savedAtMs: 2,
     });
-    expect(updatedCache['84532'].arweaveTxCache['tx-new']).toMatchObject({
+    expect(readFixturePath(updatedCache, ['84532', 'arweaveTxCache', 'tx-new'])).toMatchObject({
       text: 'fresh payload',
       contentType: 'application/json',
       savedAtMs: 5000,
@@ -290,11 +301,12 @@ describe('contractScriptsCache helpers', () => {
         })),
       },
     };
-    let updatedCache = null;
+    let updatedCache: unknown = null;
     const { createContractScriptsCache: isolatedFactory } = loadIsolatedModule({
       updateCacheAtomicImpl: async (_namespace, _slug, updater) => {
-        updatedCache = updater(deepClone(startingCache));
-        return updatedCache;
+        const next = updater(deepClone(startingCache));
+        updatedCache = next;
+        return next;
       },
     });
     const subject = createSubject(isolatedFactory);
@@ -313,13 +325,15 @@ describe('contractScriptsCache helpers', () => {
       },
     });
 
-    expect(Object.keys(updatedCache['84532'].arweaveTxFailureCache)).toHaveLength(ARWEAVE_TX_FAILURE_CACHE_MAX_ENTRIES);
-    expect(updatedCache['84532'].arweaveTxFailureCache['tx-0']).toBeUndefined();
-    expect(updatedCache['84532'].arweaveTxFailureCache['tx-1']).toMatchObject({
+    expect(Object.keys(fixtureRecord(readFixturePath(updatedCache, ['84532', 'arweaveTxFailureCache'])))).toHaveLength(
+      ARWEAVE_TX_FAILURE_CACHE_MAX_ENTRIES,
+    );
+    expect(readFixturePath(updatedCache, ['84532', 'arweaveTxFailureCache', 'tx-0'])).toBeUndefined();
+    expect(readFixturePath(updatedCache, ['84532', 'arweaveTxFailureCache', 'tx-1'])).toMatchObject({
       message: 'failure-1',
       lastFailedAtMs: 2,
     });
-    expect(updatedCache['84532'].arweaveTxFailureCache['tx-new']).toMatchObject({
+    expect(readFixturePath(updatedCache, ['84532', 'arweaveTxFailureCache', 'tx-new'])).toMatchObject({
       attempts: 2,
       firstFailedAtMs: 4000,
       lastFailedAtMs: 5000,
