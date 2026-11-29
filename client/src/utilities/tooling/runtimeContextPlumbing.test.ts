@@ -1,9 +1,10 @@
-const fs = require('fs');
-const path = require('path');
+import fs from 'node:fs';
+import path from 'node:path';
 
-const readClientFile = (relativePath) => fs.readFileSync(path.resolve(__dirname, '../..', relativePath), 'utf8');
+const readClientFile = (relativePath: string) =>
+  fs.readFileSync(path.resolve(__dirname, '../..', relativePath), 'utf8');
 
-const findUnusedSimpleBindings = (relativePath, sourceName) => {
+const findUnusedSimpleBindings = (relativePath: string, sourceName: string) => {
   const source = readClientFile(relativePath);
   const start = source.indexOf('  const {');
   const closeMarker = `  } = ${sourceName};`;
@@ -29,7 +30,7 @@ describe('runtime context plumbing', () => {
     ['utilities/web3/contractScripts.surveyWriteMethods.ts', 'deps'],
     ['utilities/web3/contractScripts.sbtRegistryMethods.ts', 'deps'],
     ['utilities/web3/contractScripts.surveyPayloadReadMethods.ts', 'deps'],
-  ])('%s does not retain unused dependency bindings', (relativePath, sourceName) => {
+  ])('%s does not retain unused dependency bindings', (relativePath: string, sourceName: string) => {
     expect(findUnusedSimpleBindings(relativePath, sourceName)).toEqual([]);
   });
 });
