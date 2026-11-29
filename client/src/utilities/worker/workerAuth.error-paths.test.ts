@@ -1,14 +1,24 @@
+import {
+  fetchRuntime,
+  mockFetch,
+  fetchInit,
+  loadStore,
+  type FetchFixture,
+  type ResponseFixture,
+  type WalletRequest,
+} from './worker.testUtils';
 import { clearAllWorkerSessionTokens, getWorkerSessionToken, normalizeWorkerUrl } from './workerAuth.js';
 
 const TEST_ADDRESS = '0x00000000000000000000000000000000000000aa';
 
 jest.mock('ethers', () => {
   class MockWeb3Provider {
-    constructor(provider) {
+    provider: unknown;
+    constructor(provider: unknown) {
       this.provider = provider;
     }
 
-    getSigner(address) {
+    getSigner(address?: string) {
       return {
         getAddress: jest.fn(async () => address || TEST_ADDRESS),
         signMessage: jest.fn(async () => '0xsigned'),
@@ -47,7 +57,7 @@ jest.mock('../../variables/appConfig.js', () => ({
   USE_ONCHAIN_SESSION_REGISTRY: false,
 }));
 
-const mockProviderRequest = jest.fn(async ({ method }) => {
+const mockProviderRequest = jest.fn(async ({ method }: WalletRequest) => {
   if (method === 'eth_accounts') return [TEST_ADDRESS];
   if (method === 'eth_requestAccounts') return [TEST_ADDRESS];
   return [];
@@ -66,7 +76,7 @@ jest.mock('../urlUtils.js', () => ({
 }));
 
 jest.mock('../session/sessionNaming.js', () => {
-  const actual = jest.requireActual('../session/sessionNaming.js');
+  const actual = jest.requireActual<typeof import('../session/sessionNaming.js')>('../session/sessionNaming.js');
   return {
     ...actual,
     resolveActiveSessionSlug: jest.fn(() => ''),
@@ -81,7 +91,7 @@ jest.mock('../logging.js', () => ({
   }),
 }));
 
-const jsonResp = (status, payload = {}) => ({
+const jsonResp = (status: number, payload: unknown = {}): ResponseFixture => ({
   ok: status >= 200 && status < 300,
   status,
   json: async () => payload,
@@ -89,7 +99,7 @@ const jsonResp = (status, payload = {}) => ({
 });
 
 describe('error paths', () => {
-  const originalFetch = global.fetch;
+  const originalFetch = fetchRuntime.fetch;
   const authContext = {
     account: TEST_ADDRESS,
     providerLike: 'wagmi',
@@ -98,7 +108,7 @@ describe('error paths', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    const mockStore = require('../../store.js').default;
+    const mockStore = loadStore();
     mockStore.getState.mockReturnValue({
       profile: {
         account: TEST_ADDRESS,
@@ -108,7 +118,7 @@ describe('error paths', () => {
       sessionState: {},
     });
     mockProviderRequest.mockClear();
-    mockProviderRequest.mockImplementation(async ({ method }) => {
+    mockProviderRequest.mockImplementation(async ({ method }: WalletRequest) => {
       if (method === 'eth_accounts') return [TEST_ADDRESS];
       if (method === 'eth_requestAccounts') return [TEST_ADDRESS];
       return [];
@@ -118,17 +128,19 @@ describe('error paths', () => {
   });
 
   afterEach(() => {
-    global.fetch = originalFetch;
+    fetchRuntime.fetch = originalFetch;
   });
 
   it('propagates transport failures when the worker URL is unreachable', async () => {
-    global.fetch = jest.fn().mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'));
 
     await expect(getWorkerSessionToken({ workerUrl: 'https://worker.example', context: authContext })).rejects.toThrow(
       'Failed to fetch',
     );
 
-    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(1);
   });
 
   it('does not reuse a still-live bearer from legacy persistent storage', async () => {
@@ -140,8 +152,8 @@ describe('error paths', () => {
         exp: Math.floor(Date.now() / 1000) + 3600,
       }),
     );
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockResolvedValueOnce(jsonResp(200, { nonce: 'nonce-1' }))
       .mockResolvedValueOnce(jsonResp(200, {}));
 
@@ -151,11 +163,11 @@ describe('error paths', () => {
 
     // The nonce and login requests prove the persisted bearer was ignored. Token reads
     // stay memory-only; start-up and token writes purge legacy storage records.
-    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(2);
   });
 
   it('treats malformed nonce responses as controlled failures instead of crashing', async () => {
-    global.fetch = jest.fn().mockResolvedValueOnce({
+    fetchRuntime.fetch = jest.fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>().mockResolvedValueOnce({
       ok: true,
       status: 200,
       json: async () => {
@@ -168,13 +180,13 @@ describe('error paths', () => {
       'Worker nonce response missing nonce.',
     );
 
-    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(1);
   });
 
   it('maps arbitrary nonce errors without disclosing remote credential text', async () => {
     const canaryCredential = 'nonce-credential-canary-never-render';
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockResolvedValueOnce(jsonResp(401, { error: `Authorization: Bearer ${canaryCredential}` }));
 
     const error = await getWorkerSessionToken({
@@ -192,8 +204,8 @@ describe('error paths', () => {
 
   it('maps arbitrary login errors without disclosing the submitted SIWE signature or message', async () => {
     const canarySignature = '0xsigned';
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockResolvedValueOnce(jsonResp(200, { nonce: 'nonce-1' }))
       .mockImplementationOnce(async (_url, init) => {
         const submittedLogin = JSON.parse(String(init?.body || '{}'));
@@ -219,8 +231,8 @@ describe('error paths', () => {
   });
 
   it('shows a plain message when the Worker refuses another sign-in nonce', async () => {
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockResolvedValueOnce(jsonResp(429, { error: 'Too many nonce requests. Try again shortly.' }));
 
     const error = await getWorkerSessionToken({
@@ -233,12 +245,12 @@ describe('error paths', () => {
       reason: 'worker_auth_rate_limited',
       status: 429,
     });
-    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(1);
   });
 
   it('signs in again with a fresh nonce once when the Worker refuses the nonce', async () => {
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockResolvedValueOnce(jsonResp(200, { nonce: 'oldnonce1' }))
       .mockResolvedValueOnce(jsonResp(400, { error: 'Malformed SIWE message: invalid nonce.' }))
       .mockResolvedValueOnce(jsonResp(200, { nonce: 'freshnonce2' }))
@@ -248,13 +260,13 @@ describe('error paths', () => {
       'token-1',
     );
 
-    expect(global.fetch).toHaveBeenCalledTimes(4);
-    expect(JSON.parse(global.fetch.mock.calls[3][1].body).message).toContain('Nonce: freshnonce2');
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(4);
+    expect(JSON.parse(String(fetchInit(3).body)).message).toContain('Nonce: freshnonce2');
   });
 
   it('retries a refused nonce only once', async () => {
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockResolvedValueOnce(jsonResp(200, { nonce: 'nonce1' }))
       .mockResolvedValueOnce(jsonResp(400, { error: 'Nonce mismatch or expired.' }))
       .mockResolvedValueOnce(jsonResp(200, { nonce: 'nonce2' }))
@@ -264,6 +276,6 @@ describe('error paths', () => {
       getWorkerSessionToken({ workerUrl: 'https://worker.example', context: authContext }),
     ).rejects.toMatchObject({ reason: 'worker_auth_nonce_mismatch', status: 400 });
 
-    expect(global.fetch).toHaveBeenCalledTimes(4);
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(4);
   });
 });

@@ -1,4 +1,17 @@
 import {
+  broadcastRuntime,
+  fixtureString,
+  fetchRuntime,
+  mockFetch,
+  fetchInit,
+  presentFixture,
+  loadStore,
+  type FetchFixture,
+  type ResponseFixture,
+  type StoreFixture,
+  type WalletRequest,
+} from './worker.testUtils';
+import {
   buildSiweMessage,
   buildSignedAdminActionAuth,
   buildSignedBootstrapAdminAuth,
@@ -32,11 +45,12 @@ const NEXT_CANONICAL_SESSION_ID = '0xfedcba0987654321fedcba0987654321';
 const mockSignMessage = jest.fn(async () => '0xsigned');
 jest.mock('ethers', () => {
   class MockWeb3Provider {
-    constructor(provider) {
+    provider: unknown;
+    constructor(provider: unknown) {
       this.provider = provider;
     }
 
-    getSigner(address) {
+    getSigner(address?: string) {
       return {
         getAddress: jest.fn(async () => address || TEST_ADDRESS),
         signMessage: mockSignMessage,
@@ -85,7 +99,7 @@ jest.mock('../session/sessionRegistryReader.js', () => ({
   getRegistrySessionConfig: jest.fn(() => null),
 }));
 
-const defaultProviderRequest = async ({ method }) => {
+const defaultProviderRequest = async ({ method }: WalletRequest) => {
   if (method === 'eth_accounts') return [TEST_ADDRESS];
   if (method === 'eth_requestAccounts') return [TEST_ADDRESS];
   if (method === 'eth_signTypedData_v4') return '0xtyped-signed';
@@ -106,7 +120,7 @@ jest.mock('../urlUtils.js', () => ({
 }));
 
 jest.mock('../session/sessionNaming.js', () => {
-  const actual = jest.requireActual('../session/sessionNaming.js');
+  const actual = jest.requireActual<typeof import('../session/sessionNaming.js')>('../session/sessionNaming.js');
   return {
     ...actual,
     resolveActiveSessionSlug: jest.fn(() => ''),
@@ -117,9 +131,9 @@ jest.mock('../logging.js', () => ({
   createLogger: () => ({ log: jest.fn(), warn: jest.fn(), error: jest.fn() }),
 }));
 
-const jsonResp = (status, payload = {}) => {
+const jsonResp = (status: number, payload: unknown = {}): ResponseFixture => {
   const bodyText = JSON.stringify(payload);
-  const buildResponse = () => ({
+  const buildResponse = (): ResponseFixture => ({
     ok: status >= 200 && status < 300,
     status,
     json: async () => payload,
@@ -154,8 +168,10 @@ describe('workerAuth normalizeWorkerUrl', () => {
   });
 
   it('auto-prefixes protocol-less worker hosts before auth paths', () => {
-    const { ensureHttpUrl } = require('../urlUtils.js');
-    ensureHttpUrl.mockImplementationOnce((value) => `https://${value}`);
+    const { ensureHttpUrl } = jest.requireMock<{
+      ensureHttpUrl: jest.MockedFunction<typeof import('../urlUtils').ensureHttpUrl>;
+    }>('../urlUtils.js');
+    ensureHttpUrl.mockImplementationOnce((value: unknown) => `https://${value}`);
 
     expect(normalizeWorkerUrl('worker.example/auth/login')).toBe('https://worker.example');
   });
@@ -315,7 +331,7 @@ describe('workerAuth token cache envelopes', () => {
 });
 
 describe('workerAuth canonical session resolution', () => {
-  const originalFetch = global.fetch;
+  const originalFetch = fetchRuntime.fetch;
   const authContext = {
     account: TEST_ADDRESS,
     providerLike: 'wagmi',
@@ -323,7 +339,7 @@ describe('workerAuth canonical session resolution', () => {
   };
 
   beforeEach(() => {
-    const mockStore = require('../../store.js').default;
+    const mockStore = loadStore();
     mockStore.getState.mockReturnValue({
       profile: {
         account: TEST_ADDRESS,
@@ -340,12 +356,12 @@ describe('workerAuth canonical session resolution', () => {
   });
 
   afterEach(() => {
-    global.fetch = originalFetch;
+    fetchRuntime.fetch = originalFetch;
   });
 
   it('passes canonical general-session context into cors proxy lookup when sessionConfig supplies the alias', async () => {
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockResolvedValueOnce(jsonResp(200, { nonce: 'nonce-1' }))
       .mockResolvedValueOnce(jsonResp(200, { token: 'token-1', exp: Math.floor(Date.now() / 1000) + 3600 }));
 
@@ -355,8 +371,8 @@ describe('workerAuth canonical session resolution', () => {
     });
 
     expect(token).toBe('token-1');
-    const signedLogin = global.fetch.mock.calls.find(([url]) => String(url).endsWith('/auth/login'));
-    expect(JSON.parse(signedLogin[1].body).message).toContain(
+    const signedLogin = mockFetch().mock.calls.find(([url]) => String(url).endsWith('/auth/login'));
+    expect(JSON.parse(String(presentFixture(presentFixture(signedLogin)[1]).body)).message).toContain(
       '\nResources:\n- https://worker.example\n- urn:context-engine:session:',
     );
     expect(getCorsProxyUrlOrThrow).toHaveBeenCalledWith({
@@ -366,7 +382,7 @@ describe('workerAuth canonical session resolution', () => {
       allowDemoFallback: false,
     });
 
-    const nonceBody = JSON.parse(global.fetch.mock.calls[0][1].body);
+    const nonceBody = JSON.parse(String(fetchInit(0).body));
     expect(nonceBody.sessionSlug).toBe('');
   });
 
@@ -393,9 +409,9 @@ describe('workerAuth canonical session resolution', () => {
       }),
     ).toBe(true);
     window.history.replaceState({}, '', `/session/unregistered-worker?worker=${encodeURIComponent(workerOrigin)}`);
-    getCorsProxyUrlOrThrow.mockResolvedValueOnce(workerOrigin);
-    global.fetch = jest
-      .fn()
+    jest.mocked(getCorsProxyUrlOrThrow).mockResolvedValueOnce(workerOrigin);
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockResolvedValueOnce(
         jsonResp(200, {
           nonce: 'worker-nonce',
@@ -422,17 +438,17 @@ describe('workerAuth canonical session resolution', () => {
       context: authContext,
       allowDemoFallback: false,
     });
-    expect(global.fetch.mock.calls.map(([url]) => url)).toEqual([
+    expect(mockFetch().mock.calls.map(([url]) => url)).toEqual([
       `${workerOrigin}/auth/nonce`,
       `${workerOrigin}/auth/login`,
     ]);
-    expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual(
+    expect(JSON.parse(String(fetchInit(0).body))).toEqual(
       expect.objectContaining({
         sessionSlug: 'unregistered-worker',
         sessionId,
       }),
     );
-    expect(JSON.parse(global.fetch.mock.calls[1][1].body)).toEqual(
+    expect(JSON.parse(String(fetchInit(1).body))).toEqual(
       expect.objectContaining({
         sessionSlug: 'unregistered-worker',
         sessionId,
@@ -455,18 +471,18 @@ describe('workerAuth canonical session resolution', () => {
       upsertWorkerCanonicalSessionBootstrap({ slug, sessionIdHex: sessionId, workerOrigin, config: workerConfig });
       markWorkerCanonicalSessionBootstrapVerified({ slug, sessionIdHex: sessionId, workerOrigin });
       window.history.replaceState({}, '', `/session/${slug}?worker=${encodeURIComponent(workerOrigin)}`);
-      getCorsProxyUrlOrThrow.mockResolvedValueOnce(workerOrigin);
+      jest.mocked(getCorsProxyUrlOrThrow).mockResolvedValueOnce(workerOrigin);
       const lost = new TypeError('Load failed');
-      global.fetch = jest.fn();
+      fetchRuntime.fetch = jest.fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>();
       if (lostStep === 'login') {
-        global.fetch.mockResolvedValueOnce(jsonResp(200, { nonce: 'worker-nonce', sessionSlug: slug, sessionId }));
+        mockFetch().mockResolvedValueOnce(jsonResp(200, { nonce: 'worker-nonce', sessionSlug: slug, sessionId }));
       }
-      global.fetch.mockRejectedValueOnce(lost);
+      mockFetch().mockRejectedValueOnce(lost);
 
       await expect(getWorkerSessionToken({ sessionSlug: slug, context: authContext })).rejects.toBe(lost);
 
       expect(isSignInRequestFailure(lost)).toBe(true);
-      expect(String(global.fetch.mock.calls.at(-1)[0])).toBe(`${workerOrigin}/auth/${lostStep}`);
+      expect(String(presentFixture(mockFetch().mock.calls.at(-1))[0])).toBe(`${workerOrigin}/auth/${lostStep}`);
     },
   );
 
@@ -477,7 +493,7 @@ describe('workerAuth canonical session resolution', () => {
       corsWorkerUrl: 'https://worker.example',
       sessionModeProfile: { authority: { mode: 'worker_canonical' } },
     };
-    global.fetch = jest.fn().mockResolvedValueOnce(
+    fetchRuntime.fetch = jest.fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>().mockResolvedValueOnce(
       jsonResp(200, {
         nonce: 'worker-nonce',
         sessionSlug: 'edge',
@@ -493,7 +509,7 @@ describe('workerAuth canonical session resolution', () => {
       }),
     ).rejects.toThrow('Worker nonce returned a different canonical session identity.');
 
-    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(1);
   });
 
   it('fails before auth requests when a worker-canonical session lacks an exact session ID', async () => {
@@ -502,7 +518,7 @@ describe('workerAuth canonical session resolution', () => {
       corsWorkerUrl: 'https://worker.example',
       sessionModeProfile: { authority: { mode: 'worker_canonical' } },
     };
-    global.fetch = jest.fn();
+    fetchRuntime.fetch = jest.fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>();
 
     await expect(
       getWorkerSessionToken({
@@ -512,7 +528,7 @@ describe('workerAuth canonical session resolution', () => {
       }),
     ).rejects.toThrow('Worker-canonical authentication requires an exact session identity.');
 
-    expect(global.fetch).not.toHaveBeenCalled();
+    expect(fetchRuntime.fetch).not.toHaveBeenCalled();
   });
 
   it('rejects a worker-canonical login response for a different exact session slug', async () => {
@@ -522,8 +538,8 @@ describe('workerAuth canonical session resolution', () => {
       corsWorkerUrl: 'https://worker.example',
       sessionModeProfile: { authority: { mode: 'worker_canonical' } },
     };
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockResolvedValueOnce(
         jsonResp(200, {
           nonce: 'worker-nonce',
@@ -548,7 +564,7 @@ describe('workerAuth canonical session resolution', () => {
       }),
     ).rejects.toThrow('Worker login returned a different canonical session slug.');
 
-    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(2);
   });
 
   it('preserves registry-session auth without imposing the Worker-canonical response envelope', async () => {
@@ -558,8 +574,8 @@ describe('workerAuth canonical session resolution', () => {
       corsWorkerUrl: 'https://worker.example',
       sessionModeProfile: { authority: { mode: 'evm_registry_canonical' } },
     };
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockResolvedValueOnce(jsonResp(200, { nonce: 'registry-nonce' }))
       .mockResolvedValueOnce(
         jsonResp(200, {
@@ -576,8 +592,8 @@ describe('workerAuth canonical session resolution', () => {
       }),
     ).resolves.toBe('registry-token');
 
-    expect(JSON.parse(global.fetch.mock.calls[0][1].body)).not.toHaveProperty('sessionId');
-    expect(JSON.parse(global.fetch.mock.calls[1][1].body)).not.toHaveProperty('sessionId');
+    expect(JSON.parse(String(fetchInit(0).body))).not.toHaveProperty('sessionId');
+    expect(JSON.parse(String(fetchInit(1).body))).not.toHaveProperty('sessionId');
   });
 
   it.each([
@@ -592,8 +608,8 @@ describe('workerAuth canonical session resolution', () => {
       const busy = (extra = {}) =>
         jsonResp(503, { error: 'Session config coordination is unavailable; retry.', ...extra });
       mockSignMessage.mockClear();
-      global.fetch = jest
-        .fn()
+      fetchRuntime.fetch = jest
+        .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
         // A busy nonce request as the Worker sends it: safe to send again, under its own sentence.
         .mockResolvedValueOnce(busy({ error: AUTH_STATE_BUSY, retryable: true }))
         .mockResolvedValueOnce(jsonResp(200, { nonce: 'nonce-1' }))
@@ -607,7 +623,7 @@ describe('workerAuth canonical session resolution', () => {
           context: authContext,
         }),
       ).resolves.toBe('token-1');
-      expect(global.fetch.mock.calls.map(([url]) => String(url).split('/').pop())).toEqual([
+      expect(mockFetch().mock.calls.map(([url]) => String(url).split('/').pop())).toEqual([
         'nonce',
         'nonce',
         'login',
@@ -615,15 +631,15 @@ describe('workerAuth canonical session resolution', () => {
         'login',
       ]);
       // The busy login's nonce may be spent: the second login signs the new one.
-      expect(JSON.parse(global.fetch.mock.calls[4][1].body).message).toContain('nonce-2');
+      expect(JSON.parse(String(fetchInit(4).body)).message).toContain('nonce-2');
       expect(mockSignMessage).toHaveBeenCalledTimes(2);
     },
   );
 
   it('starts a busy sign-in over only once, then says the session is busy', async () => {
     const busyLogin = () => jsonResp(503, { error: AUTH_STATE_BUSY, retryable: false });
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockResolvedValueOnce(jsonResp(200, { nonce: 'nonce-1' }))
       .mockResolvedValueOnce(busyLogin())
       .mockResolvedValueOnce(jsonResp(200, { nonce: 'nonce-2' }))
@@ -635,12 +651,12 @@ describe('workerAuth canonical session resolution', () => {
         context: authContext,
       }),
     ).rejects.toThrow('The session is busy. Try signing in again in a moment.');
-    expect(global.fetch).toHaveBeenCalledTimes(4);
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(4);
   });
 
   it('says whether a Worker token is already held, without asking anyone to sign', async () => {
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockResolvedValueOnce(jsonResp(200, { nonce: 'nonce-1' }))
       .mockResolvedValueOnce(jsonResp(200, { token: 'token-1', exp: Math.floor(Date.now() / 1000) + 3600 }));
     const options = { sessionConfig: { slug: 'debate' }, context: authContext, workerUrl: 'https://worker.example' };
@@ -648,7 +664,7 @@ describe('workerAuth canonical session resolution', () => {
     const heard = jest.fn();
     const stopHearing = subscribeWorkerSessionToken(heard);
     expect(await hasCachedWorkerSessionToken(options)).toBe(false);
-    expect(global.fetch).not.toHaveBeenCalled();
+    expect(fetchRuntime.fetch).not.toHaveBeenCalled();
     await getWorkerSessionToken(options);
     expect(heard).toHaveBeenCalledTimes(1);
     expect(await hasCachedWorkerSessionToken(options)).toBe(true);
@@ -661,28 +677,31 @@ describe('workerAuth canonical session resolution', () => {
 
   describe('across reloads', () => {
     const options = { sessionConfig: { slug: 'debate' }, context: authContext, workerUrl: 'https://worker.example' };
-    const profileFor = (account) => ({ account, provider: 'wagmi', network: { id: 84532 } });
+    const profileFor = (account: string) => ({ account, provider: 'wagmi', network: { id: 84532 } });
     // A reload starts with empty page memory. The account arrives once the saved login is restored,
     // unless the store already holds it when this module loads.
     const reload = ({ accountAtLoad = '' } = {}) => {
-      let page;
-      let store;
+      let page: typeof import('./workerAuth') | undefined;
+      let store: StoreFixture | undefined;
       jest.isolateModules(() => {
-        store = require('../../store.js').default;
-        store.getState.mockReturnValue({ profile: accountAtLoad ? profileFor(accountAtLoad) : {}, sessionState: {} });
+        store = loadStore();
+        presentFixture(store).getState.mockReturnValue({
+          profile: accountAtLoad ? profileFor(accountAtLoad) : {},
+          sessionState: {},
+        });
         page = require('./workerAuth.js');
       });
-      const setAccount = (account) => {
-        store.getState.mockReturnValue({ profile: profileFor(account), sessionState: {} });
-        store.subscribe.mock.calls.forEach(([listener]) => listener());
+      const setAccount = (account: string) => {
+        presentFixture(store).getState.mockReturnValue({ profile: profileFor(account), sessionState: {} });
+        presentFixture(store).subscribe.mock.calls.forEach(([listener]) => listener());
       };
       if (!accountAtLoad) setAccount(TEST_ADDRESS);
-      return { page, setAccount };
+      return { page: presentFixture(page), setAccount };
     };
 
     beforeEach(() => {
-      global.fetch = jest
-        .fn()
+      fetchRuntime.fetch = jest
+        .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
         .mockResolvedValueOnce(jsonResp(200, { nonce: 'nonce-1' }))
         .mockResolvedValueOnce(jsonResp(200, { token: 'token-1', exp: Math.floor(Date.now() / 1000) + 3600 }));
     });
@@ -691,7 +710,7 @@ describe('workerAuth canonical session resolution', () => {
       await getWorkerSessionToken(options);
       const { page } = reload();
       expect(await page.getCachedWorkerSessionToken(options)).toBe('token-1');
-      expect(global.fetch).toHaveBeenCalledTimes(2);
+      expect(fetchRuntime.fetch).toHaveBeenCalledTimes(2);
       page.clearAllWorkerSessionTokens();
       expect(await reload().page.getCachedWorkerSessionToken(options)).toBe('');
     });
@@ -699,7 +718,7 @@ describe('workerAuth canonical session resolution', () => {
     it('keeps a Worker sign-in made when the account was known as the page loaded', async () => {
       await reload({ accountAtLoad: TEST_ADDRESS }).page.getWorkerSessionToken(options);
       expect(await reload().page.getCachedWorkerSessionToken(options)).toBe('token-1');
-      expect(global.fetch).toHaveBeenCalledTimes(2);
+      expect(fetchRuntime.fetch).toHaveBeenCalledTimes(2);
     });
 
     it('never saves a Worker sign-in that outlasts a sign-out in another tab', async () => {
@@ -714,23 +733,26 @@ describe('workerAuth canonical session resolution', () => {
       const here = reload();
       await here.page.getWorkerSessionToken(options);
       // Another tab signed in as the same person keeps this copy in its own sessionStorage.
-      const otherTab = Object.keys(sessionStorage).map((key) => [key, sessionStorage.getItem(key)]);
+      const otherTab = Object.keys(sessionStorage).map((key): [string, string | null] => [
+        key,
+        sessionStorage.getItem(key),
+      ]);
       expect(otherTab).toHaveLength(1);
       here.setAccount(NEXT_TEST_ADDRESS);
-      otherTab.forEach(([key, value]) => sessionStorage.setItem(key, value));
+      otherTab.forEach(([key, value]) => sessionStorage.setItem(key, String(value)));
       expect(await reload().page.getCachedWorkerSessionToken(options)).toBe('');
     });
   });
 
   it('reads a held Worker token without asking anyone to sign, and none once it lapses', async () => {
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockResolvedValueOnce(jsonResp(200, { nonce: 'nonce-1' }))
       .mockResolvedValueOnce(jsonResp(200, { token: 'token-1', exp: Math.floor(Date.now() / 1000) + 3600 }));
     const options = { sessionConfig: { slug: 'debate' }, context: authContext, workerUrl: 'https://worker.example' };
 
     expect(await getCachedWorkerSessionToken(options)).toBe('');
-    expect(global.fetch).not.toHaveBeenCalled();
+    expect(fetchRuntime.fetch).not.toHaveBeenCalled();
     await getWorkerSessionToken(options);
     expect(await getCachedWorkerSessionToken(options)).toBe('token-1');
 
@@ -742,12 +764,12 @@ describe('workerAuth canonical session resolution', () => {
       clock.mockRestore();
     }
     // Only the one sign-in reached the Worker: its nonce, then its token.
-    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(2);
   });
 
   it('does not inject demo general config into worker lookup for implicit default session in on-chain mode', async () => {
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockResolvedValueOnce(jsonResp(200, { nonce: 'nonce-1' }))
       .mockResolvedValueOnce(jsonResp(200, { token: 'token-1', exp: Math.floor(Date.now() / 1000) + 3600 }));
 
@@ -763,13 +785,13 @@ describe('workerAuth canonical session resolution', () => {
       allowDemoFallback: false,
     });
 
-    const nonceBody = JSON.parse(global.fetch.mock.calls[0][1].body);
+    const nonceBody = JSON.parse(String(fetchInit(0).body));
     expect(nonceBody.sessionSlug).toBe('');
   });
 
   it('preserves explicit session slugs from sessionConfig and strips auth suffixes from explicit worker urls', async () => {
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockResolvedValueOnce(jsonResp(200, { nonce: 'nonce-1' }))
       .mockResolvedValueOnce(jsonResp(200, { token: 'token-1', exp: Math.floor(Date.now() / 1000) + 3600 }));
 
@@ -783,16 +805,16 @@ describe('workerAuth canonical session resolution', () => {
       Authorization: 'Bearer token-1',
       'X-Group-Slug': 'debate',
     });
-    expect(String(global.fetch.mock.calls[0][0])).toBe('https://worker.example/custom-prefix/auth/nonce');
-    expect(String(global.fetch.mock.calls[1][0])).toBe('https://worker.example/custom-prefix/auth/login');
+    expect(String(mockFetch().mock.calls[0][0])).toBe('https://worker.example/custom-prefix/auth/nonce');
+    expect(String(mockFetch().mock.calls[1][0])).toBe('https://worker.example/custom-prefix/auth/login');
 
-    const nonceBody = JSON.parse(global.fetch.mock.calls[0][1].body);
+    const nonceBody = JSON.parse(String(fetchInit(0).body));
     expect(nonceBody.sessionSlug).toBe('debate');
   });
 
   it('does not silently inject demo session config for non-general auth slugs in on-chain mode', async () => {
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockResolvedValueOnce(jsonResp(200, { nonce: 'nonce-1' }))
       .mockResolvedValueOnce(jsonResp(200, { token: 'token-1', exp: Math.floor(Date.now() / 1000) + 3600 }));
 
@@ -812,8 +834,8 @@ describe('workerAuth canonical session resolution', () => {
 
   it('reuses scoped token envelopes from page memory, never writing the bearer to localStorage', async () => {
     const exp = Math.floor(Date.now() / 1000) + 3600;
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockResolvedValueOnce(jsonResp(200, { nonce: 'nonce-1' }))
       .mockResolvedValueOnce(jsonResp(200, { token: 'token-1', exp }));
 
@@ -833,11 +855,9 @@ describe('workerAuth canonical session resolution', () => {
       }),
     ).resolves.toBe('token-1');
 
-    expect(new Headers(global.fetch.mock.calls[0][1].headers).get('X-Anonymous-Client-Id')).toMatch(
-      /^[a-z0-9_-]{8,128}$/,
-    );
-    expect(new Headers(global.fetch.mock.calls[1][1].headers).get('X-Anonymous-Client-Id')).toBeNull();
-    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(new Headers(fetchInit(0).headers).get('X-Anonymous-Client-Id')).toMatch(/^[a-z0-9_-]{8,128}$/);
+    expect(new Headers(fetchInit(1).headers).get('X-Anonymous-Client-Id')).toBeNull();
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(2);
 
     const cacheKey = __test__workerAuthTokenCache.buildTokenCacheKey({
       workerUrl: 'https://worker.example',
@@ -849,8 +869,8 @@ describe('workerAuth canonical session resolution', () => {
   });
 
   it('keeps explicit demo fallback opt-in fail-closed when no shipped demo session exists', async () => {
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockResolvedValueOnce(jsonResp(200, { nonce: 'nonce-1' }))
       .mockResolvedValueOnce(jsonResp(200, { token: 'token-1', exp: Math.floor(Date.now() / 1000) + 3600 }));
 
@@ -868,20 +888,19 @@ describe('workerAuth canonical session resolution', () => {
         allowDemoFallback: true,
       }),
     );
-    expect(getCorsProxyUrlOrThrow.mock.calls[0][0].sessionConfig).toBeNull();
+    expect(jest.mocked(getCorsProxyUrlOrThrow).mock.calls[0][0].sessionConfig).toBeNull();
   });
 
   it('aborts in-flight auth and rejects late login completion after logout clears tokens', async () => {
-    let loginSignal = null;
-    let resolveLogin = null;
-    global.fetch = jest.fn((url, options = {}) => {
+    const login: { signal?: AbortSignal | null; resolve?: (response: ResponseFixture) => void } = {};
+    fetchRuntime.fetch = jest.fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>((url, options = {}) => {
       if (String(url).endsWith('/auth/nonce')) {
         return Promise.resolve(jsonResp(200, { nonce: 'nonce-1' }));
       }
       if (String(url).endsWith('/auth/login')) {
-        loginSignal = options.signal;
-        return new Promise((resolve) => {
-          resolveLogin = resolve;
+        login.signal = options.signal;
+        return new Promise<ResponseFixture>((resolve) => {
+          login.resolve = resolve;
         });
       }
       throw new Error(`Unexpected fetch url: ${url}`);
@@ -895,11 +914,11 @@ describe('workerAuth canonical session resolution', () => {
     await flushPromises();
     await flushPromises();
 
-    expect(loginSignal).toBeTruthy();
+    expect(login.signal).toBeTruthy();
     clearAllWorkerSessionTokens();
-    expect(loginSignal.aborted).toBe(true);
+    expect(presentFixture(login.signal).aborted).toBe(true);
 
-    resolveLogin(
+    presentFixture(login.resolve)(
       jsonResp(200, {
         token: 'late-token',
         exp: Math.floor(Date.now() / 1000) + 3600,
@@ -914,7 +933,7 @@ describe('workerAuth canonical session resolution', () => {
 
   it('a quiet request never waits on a sign-in the page started and the person has not finished', async () => {
     // The sign-in started on load (a passkey or wallet asked to sign) is never completed.
-    global.fetch = jest.fn((url) => {
+    fetchRuntime.fetch = jest.fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>((url) => {
       if (String(url).endsWith('/auth/nonce')) return Promise.resolve(jsonResp(200, { nonce: 'nonce-1' }));
       if (String(url).endsWith('/auth/login')) return new Promise(() => {});
       throw new Error(`Unexpected fetch url: ${url}`);
@@ -936,11 +955,11 @@ describe('workerAuth canonical session resolution', () => {
   });
 
   it('new request after logout/account-switch with stale context cannot reach /auth/login', async () => {
-    const mockStore = require('../../store.js').default;
+    const mockStore = loadStore();
     const staleAuthContext = {
       ...authContext,
     };
-    global.fetch = jest.fn();
+    fetchRuntime.fetch = jest.fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>();
 
     mockStore.getState.mockReturnValue({
       profile: {
@@ -959,15 +978,15 @@ describe('workerAuth canonical session resolution', () => {
       }),
     ).rejects.toMatchObject({ name: 'AbortError' });
 
-    expect(global.fetch).not.toHaveBeenCalled();
+    expect(fetchRuntime.fetch).not.toHaveBeenCalled();
   });
 });
 
 describe('workerAuth bootstrap admin signing', () => {
-  const originalFetch = global.fetch;
+  const originalFetch = fetchRuntime.fetch;
 
   beforeEach(() => {
-    const mockStore = require('../../store.js').default;
+    const mockStore = loadStore();
     mockStore.getState.mockReturnValue({
       profile: {
         account: TEST_ADDRESS,
@@ -983,15 +1002,21 @@ describe('workerAuth bootstrap admin signing', () => {
   });
 
   afterEach(() => {
-    global.fetch = originalFetch;
+    fetchRuntime.fetch = originalFetch;
   });
 
   it('marks admin action nonce requests for trusted-origin recovery', async () => {
-    const { ethers } = require('ethers');
-    const { cryptoUtils } = require('../crypto/cryptography.js');
+    const { ethers } = jest.requireMock<{
+      ethers: { utils: Pick<jest.Mocked<typeof import('ethers').ethers.utils>, 'verifyTypedData'> };
+    }>('ethers');
+    const { cryptoUtils } = jest.requireMock<{
+      cryptoUtils: Pick<jest.Mocked<typeof import('../crypto/cryptography').cryptoUtils>, '_getProvider'>;
+    }>('../crypto/cryptography.js');
     cryptoUtils._getProvider.mockReturnValue({ request: mockProviderRequest });
     ethers.utils.verifyTypedData.mockReturnValueOnce(NEXT_TEST_ADDRESS);
-    global.fetch = jest.fn(async () => jsonResp(200, { nonce: 'nonce-admin-1' }));
+    fetchRuntime.fetch = jest.fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>(async () =>
+      jsonResp(200, { nonce: 'nonce-admin-1' }),
+    );
 
     await expect(
       buildSignedAdminActionAuth({
@@ -1010,15 +1035,13 @@ describe('workerAuth bootstrap admin signing', () => {
       }),
     ).rejects.toThrow('Typed data signature does not match signer address');
 
-    expect(String(global.fetch.mock.calls[0][0])).toBe('https://worker.example/auth/nonce');
-    expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({
+    expect(String(mockFetch().mock.calls[0][0])).toBe('https://worker.example/auth/nonce');
+    expect(JSON.parse(String(fetchInit(0).body))).toEqual({
       address: TEST_ADDRESS,
       sessionSlug: 'edge',
       adminAction: true,
     });
-    expect(new Headers(global.fetch.mock.calls[0][1].headers).get('X-Anonymous-Client-Id')).toMatch(
-      /^[a-z0-9_-]{8,128}$/,
-    );
+    expect(new Headers(fetchInit(0).headers).get('X-Anonymous-Client-Id')).toMatch(/^[a-z0-9_-]{8,128}$/);
     expect(mockProviderRequest).toHaveBeenCalledWith(
       expect.objectContaining({
         method: 'eth_signTypedData_v4',
@@ -1028,7 +1051,9 @@ describe('workerAuth bootstrap admin signing', () => {
   });
 
   it('does not require Worker-canonical nonce identity for a registry config write', async () => {
-    global.fetch = jest.fn(async () => jsonResp(200, { nonce: 'nonce-registry-1' }));
+    fetchRuntime.fetch = jest.fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>(async () =>
+      jsonResp(200, { nonce: 'nonce-registry-1' }),
+    );
 
     await expect(
       buildSignedAdminActionAuth({
@@ -1051,7 +1076,7 @@ describe('workerAuth bootstrap admin signing', () => {
       }),
     ).resolves.toEqual(expect.objectContaining({ nonce: 'nonce-registry-1', signature: '0xtyped-signed' }));
 
-    expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({
+    expect(JSON.parse(String(fetchInit(0).body))).toEqual({
       address: TEST_ADDRESS,
       sessionSlug: 'edge',
       adminAction: true,
@@ -1059,7 +1084,9 @@ describe('workerAuth bootstrap admin signing', () => {
   });
 
   it('uses explicit registry authority for a group action with a top-level session ID', async () => {
-    global.fetch = jest.fn(async () => jsonResp(200, { nonce: 'nonce-registry-groups-1' }));
+    fetchRuntime.fetch = jest.fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>(async () =>
+      jsonResp(200, { nonce: 'nonce-registry-groups-1' }),
+    );
 
     await expect(
       buildSignedAdminActionAuth({
@@ -1077,7 +1104,7 @@ describe('workerAuth bootstrap admin signing', () => {
       }),
     ).resolves.toEqual(expect.objectContaining({ nonce: 'nonce-registry-groups-1', signature: '0xtyped-signed' }));
 
-    expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({
+    expect(JSON.parse(String(fetchInit(0).body))).toEqual({
       address: TEST_ADDRESS,
       sessionSlug: 'edge',
       adminAction: true,
@@ -1086,7 +1113,7 @@ describe('workerAuth bootstrap admin signing', () => {
 
   it.each(['set-config', 'import-session-backup'])('requests exact identity bootstrap for %s', async (action) => {
     const sessionId = '0x12121212121212121212121212121212';
-    global.fetch = jest.fn(async () =>
+    fetchRuntime.fetch = jest.fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>(async () =>
       jsonResp(200, {
         nonce: 'nonce-worker-bootstrap-1',
         sessionSlug: 'edge',
@@ -1117,7 +1144,7 @@ describe('workerAuth bootstrap admin signing', () => {
       }),
     ).resolves.toEqual(expect.objectContaining({ nonce: 'nonce-worker-bootstrap-1', signature: '0xtyped-signed' }));
 
-    expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({
+    expect(JSON.parse(String(fetchInit(0).body))).toEqual({
       address: TEST_ADDRESS,
       sessionSlug: 'edge',
       sessionId,
@@ -1127,12 +1154,16 @@ describe('workerAuth bootstrap admin signing', () => {
   });
 
   it('binds Worker-canonical admin nonces to the exact session identity', async () => {
-    const { ethers } = require('ethers');
-    const { cryptoUtils } = require('../crypto/cryptography.js');
+    const { ethers } = jest.requireMock<{
+      ethers: { utils: Pick<jest.Mocked<typeof import('ethers').ethers.utils>, 'verifyTypedData'> };
+    }>('ethers');
+    const { cryptoUtils } = jest.requireMock<{
+      cryptoUtils: Pick<jest.Mocked<typeof import('../crypto/cryptography').cryptoUtils>, '_getProvider'>;
+    }>('../crypto/cryptography.js');
     const sessionId = '0x12121212121212121212121212121212';
     cryptoUtils._getProvider.mockReturnValue({ request: mockProviderRequest });
     ethers.utils.verifyTypedData.mockReturnValueOnce(NEXT_TEST_ADDRESS);
-    global.fetch = jest.fn(async () =>
+    fetchRuntime.fetch = jest.fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>(async () =>
       jsonResp(200, {
         nonce: 'nonce-worker-session-1',
         sessionSlug: 'edge',
@@ -1157,7 +1188,7 @@ describe('workerAuth bootstrap admin signing', () => {
       }),
     ).rejects.toThrow('Typed data signature does not match signer address');
 
-    expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({
+    expect(JSON.parse(String(fetchInit(0).body))).toEqual({
       address: TEST_ADDRESS,
       sessionSlug: 'edge',
       sessionId,
@@ -1172,7 +1203,7 @@ describe('workerAuth bootstrap admin signing', () => {
 
   it('rejects a Worker-canonical admin nonce response for another session identity before signing', async () => {
     const sessionId = '0x12121212121212121212121212121212';
-    global.fetch = jest.fn(async () =>
+    fetchRuntime.fetch = jest.fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>(async () =>
       jsonResp(200, {
         nonce: 'nonce-worker-session-wrong',
         sessionSlug: 'edge',
@@ -1207,7 +1238,9 @@ describe('workerAuth bootstrap admin signing', () => {
   });
 
   it('signs legacy bootstrap auth against the worker nonce route', async () => {
-    global.fetch = jest.fn(async () => jsonResp(200, { nonce: 'nonce-bootstrap-1' }));
+    fetchRuntime.fetch = jest.fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>(async () =>
+      jsonResp(200, { nonce: 'nonce-bootstrap-1' }),
+    );
 
     const auth = await buildSignedBootstrapAdminAuth({
       slug: 'edge',
@@ -1221,15 +1254,13 @@ describe('workerAuth bootstrap admin signing', () => {
     });
 
     expect(auth.message).toContain('Resources:\n- https://worker.example\n- urn:context-engine:session:slug:edge');
-    expect(String(global.fetch.mock.calls[0][0])).toBe('https://worker.example/auth/nonce');
-    expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({
+    expect(String(mockFetch().mock.calls[0][0])).toBe('https://worker.example/auth/nonce');
+    expect(JSON.parse(String(fetchInit(0).body))).toEqual({
       address: TEST_ADDRESS,
       sessionSlug: 'edge',
       adminAction: true,
     });
-    expect(new Headers(global.fetch.mock.calls[0][1].headers).get('X-Anonymous-Client-Id')).toMatch(
-      /^[a-z0-9_-]{8,128}$/,
-    );
+    expect(new Headers(fetchInit(0).headers).get('X-Anonymous-Client-Id')).toMatch(/^[a-z0-9_-]{8,128}$/);
     expect(auth).toEqual({
       address: TEST_ADDRESS,
       message: expect.stringContaining('Admin request: bootstrap arweave upload'),
@@ -1239,7 +1270,7 @@ describe('workerAuth bootstrap admin signing', () => {
   });
 
   it('normalizes bootstrap auth fetch reachability errors with an allowOrigins hint', async () => {
-    global.fetch = jest.fn(async () => {
+    fetchRuntime.fetch = jest.fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>(async () => {
       throw new TypeError('Failed to fetch');
     });
 
@@ -1260,7 +1291,7 @@ describe('workerAuth bootstrap admin signing', () => {
   });
 
   it('fails cleanly without prompting wallet connect when no authorized account is available', async () => {
-    const mockStore = require('../../store.js').default;
+    const mockStore = loadStore();
     mockStore.getState.mockReturnValue({
       profile: {
         account: '',
@@ -1269,7 +1300,7 @@ describe('workerAuth bootstrap admin signing', () => {
       },
       sessionState: {},
     });
-    mockProviderRequest.mockImplementation(async ({ method }) => {
+    mockProviderRequest.mockImplementation(async ({ method }: WalletRequest) => {
       if (method === 'eth_accounts') return [];
       if (method === 'eth_requestAccounts') return [TEST_ADDRESS];
       return [];
@@ -1289,17 +1320,19 @@ describe('workerAuth bootstrap admin signing', () => {
     ).rejects.toThrow('Connect a wallet to sign admin requests.');
 
     expect(mockProviderRequest.mock.calls.map(([payload]) => payload?.method)).not.toContain('eth_requestAccounts');
-    expect(global.fetch).toBe(originalFetch);
+    expect(fetchRuntime.fetch).toBe(originalFetch);
   });
 });
 
 describe('workerAuth fetchWorkerWithAuth', () => {
-  const originalFetch = global.fetch;
+  const originalFetch = fetchRuntime.fetch;
 
   beforeEach(() => {
     jest.clearAllMocks();
-    const mockStore = require('../../store.js').default;
-    const { cryptoUtils } = require('../crypto/cryptography.js');
+    const mockStore = loadStore();
+    const { cryptoUtils } = jest.requireMock<{
+      cryptoUtils: Pick<jest.Mocked<typeof import('../crypto/cryptography').cryptoUtils>, '_getProvider'>;
+    }>('../crypto/cryptography.js');
     mockStore.getState.mockReturnValue({
       profile: {
         account: TEST_ADDRESS,
@@ -1317,12 +1350,14 @@ describe('workerAuth fetchWorkerWithAuth', () => {
   });
 
   afterEach(() => {
-    global.fetch = originalFetch;
+    fetchRuntime.fetch = originalFetch;
   });
 
   it('sends with requireAccount only as that account, never asking another to sign', async () => {
     const OTHER = '0x00000000000000000000000000000000000000bb';
-    global.fetch = jest.fn(async () => jsonResp(200, { ok: true }));
+    fetchRuntime.fetch = jest.fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>(async () =>
+      jsonResp(200, { ok: true }),
+    );
     // Another account is signed in on the page.
     await expect(
       fetchWorkerWithAuth(
@@ -1331,13 +1366,13 @@ describe('workerAuth fetchWorkerWithAuth', () => {
         { sessionSlug: 'edge', workerUrl: 'https://worker.example', requireAccount: OTHER },
       ),
     ).rejects.toThrow('A different account is signed in now.');
-    expect(global.fetch).not.toHaveBeenCalled();
+    expect(fetchRuntime.fetch).not.toHaveBeenCalled();
     expect(mockProviderRequest.mock.calls.map(([payload]) => payload?.method)).not.toContain('personal_sign');
   });
 
   it('refuses a requireAccount request when the page and wallet switch account during sign-in', async () => {
     const OTHER = '0x00000000000000000000000000000000000000bb';
-    const mockStore = require('../../store.js').default;
+    const mockStore = loadStore();
     mockProviderRequest.mockImplementation(async (payload) => {
       if (payload?.method !== 'eth_accounts') return defaultProviderRequest(payload);
       mockStore.getState.mockReturnValue({
@@ -1346,8 +1381,8 @@ describe('workerAuth fetchWorkerWithAuth', () => {
       });
       return [OTHER];
     });
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockResolvedValueOnce(jsonResp(200, { nonce: 'nonce-1' }))
       .mockResolvedValueOnce(jsonResp(200, { token: 'token-b', exp: Math.floor(Date.now() / 1000) + 3600 }))
       .mockResolvedValue(jsonResp(200, { ok: true }));
@@ -1358,7 +1393,7 @@ describe('workerAuth fetchWorkerWithAuth', () => {
         { sessionSlug: 'edge', workerUrl: 'https://worker.example', requireAccount: TEST_ADDRESS },
       ),
     ).rejects.toThrow('A different account is signed in now.');
-    expect(global.fetch.mock.calls.map(([url]) => String(url))).not.toContain(
+    expect(mockFetch().mock.calls.map(([url]) => String(url))).not.toContain(
       'https://worker.example/storage/draft-text/delete',
     );
   });
@@ -1372,18 +1407,20 @@ describe('workerAuth fetchWorkerWithAuth', () => {
       header: proofHeader,
     });
     try {
-      global.fetch = jest.fn(async () => jsonResp(200, { ok: true }));
+      fetchRuntime.fetch = jest.fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>(async () =>
+        jsonResp(200, { ok: true }),
+      );
       await fetchWorkerWithAuth(
         'https://worker.example/storage/list?resource=questions',
         {},
         { sessionSlug: 'edge', workerUrl: 'https://worker.example', anonymousOnly: true },
       );
-      const signedOut = new Headers(global.fetch.mock.calls[0][1].headers);
+      const signedOut = new Headers(fetchInit(0).headers);
       expect(signedOut.get('X-CE-Group-Invite')).toBe(proofHeader);
       expect(signedOut.get('Authorization')).toBeNull();
 
-      global.fetch = jest
-        .fn()
+      fetchRuntime.fetch = jest
+        .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
         .mockResolvedValueOnce(jsonResp(200, { nonce: 'nonce-1' }))
         .mockResolvedValueOnce(jsonResp(200, { token: 'token-a', exp: Math.floor(Date.now() / 1000) + 3600 }))
         .mockResolvedValue(jsonResp(200, { ok: true }));
@@ -1392,8 +1429,10 @@ describe('workerAuth fetchWorkerWithAuth', () => {
         { method: 'POST', body: '{"questionIds":["q1"]}' },
         { sessionSlug: 'edge', workerUrl: 'https://worker.example' },
       );
-      const [, init] = global.fetch.mock.calls.find(([url]) => String(url).endsWith('/storage/draft-text/delete'));
-      const signedIn = new Headers(init.headers);
+      const [, init] = presentFixture(
+        mockFetch().mock.calls.find(([url]) => String(url).endsWith('/storage/draft-text/delete')),
+      );
+      const signedIn = new Headers(presentFixture(init).headers);
       expect(signedIn.get('Authorization')).toMatch(/^Bearer /);
       expect(signedIn.get('X-CE-Group-Invite')).toBe(proofHeader);
     } finally {
@@ -1402,7 +1441,9 @@ describe('workerAuth fetchWorkerWithAuth', () => {
   });
 
   it('sends anonymous-first request with X-Group-Slug general for default session', async () => {
-    global.fetch = jest.fn(async () => jsonResp(200, { ok: true }));
+    fetchRuntime.fetch = jest.fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>(async () =>
+      jsonResp(200, { ok: true }),
+    );
 
     const response = await fetchWorkerWithAuth(
       'https://worker.example/ai',
@@ -1423,17 +1464,17 @@ describe('workerAuth fetchWorkerWithAuth', () => {
     );
 
     expect(response.status).toBe(200);
-    expect(global.fetch).toHaveBeenCalledTimes(1);
-    const [, fetchOpts] = global.fetch.mock.calls[0];
-    const headers = new Headers(fetchOpts.headers);
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(1);
+    const [, fetchOpts] = mockFetch().mock.calls[0];
+    const headers = new Headers(presentFixture(fetchOpts).headers);
     expect(headers.get('X-Group-Slug')).toBe('general');
     expect(headers.get('X-Anonymous-Client-Id')).toMatch(/^[a-z0-9_-]{8,128}$/);
     expect(headers.get('Authorization')).toBeNull();
   });
 
   it('returns an anonymous denial without opening an interactive authentication flow when anonymous-only is required', async () => {
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockResolvedValueOnce(
         jsonResp(403, {
           error: 'Anonymous access denied: AI/transcribe require open default+ai gates or a request apiKey.',
@@ -1461,13 +1502,13 @@ describe('workerAuth fetchWorkerWithAuth', () => {
     );
 
     expect(response.status).toBe(403);
-    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(1);
     expect(mockProviderRequest).not.toHaveBeenCalled();
   });
 
   it('retries anonymous request without X-Anonymous-Client-Id only after compatibility probe', async () => {
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockRejectedValueOnce(new TypeError('Failed to fetch')) // anonymous request with rate id header
       .mockRejectedValueOnce(new TypeError('Failed to fetch')) // /health probe with rate id header
       .mockResolvedValueOnce(jsonResp(200, { ok: true })) // /health probe without rate id header
@@ -1492,27 +1533,27 @@ describe('workerAuth fetchWorkerWithAuth', () => {
     );
 
     expect(response.status).toBe(200);
-    expect(global.fetch).toHaveBeenCalledTimes(4);
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(4);
 
-    const firstHeaders = new Headers(global.fetch.mock.calls[0][1].headers);
+    const firstHeaders = new Headers(fetchInit(0).headers);
     expect(firstHeaders.get('X-Anonymous-Client-Id')).toMatch(/^[a-z0-9_-]{8,128}$/);
 
-    expect(String(global.fetch.mock.calls[1][0])).toBe('https://worker.example/health');
-    const probeHeadersWithRateId = new Headers(global.fetch.mock.calls[1][1].headers);
+    expect(String(mockFetch().mock.calls[1][0])).toBe('https://worker.example/health');
+    const probeHeadersWithRateId = new Headers(fetchInit(1).headers);
     expect(probeHeadersWithRateId.get('X-Anonymous-Client-Id')).toMatch(/^[a-z0-9_-]{8,128}$/);
 
-    expect(String(global.fetch.mock.calls[2][0])).toBe('https://worker.example/health');
-    const probeHeadersWithoutRateId = new Headers(global.fetch.mock.calls[2][1].headers);
+    expect(String(mockFetch().mock.calls[2][0])).toBe('https://worker.example/health');
+    const probeHeadersWithoutRateId = new Headers(fetchInit(2).headers);
     expect(probeHeadersWithoutRateId.get('X-Anonymous-Client-Id')).toBeNull();
 
-    const retryHeaders = new Headers(global.fetch.mock.calls[3][1].headers);
+    const retryHeaders = new Headers(fetchInit(3).headers);
     expect(retryHeaders.get('X-Anonymous-Client-Id')).toBeNull();
     expect(retryHeaders.get('X-Group-Slug')).toBe('general');
   });
 
   it('does not replay anonymous request when with-rate probe returns non-2xx', async () => {
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockRejectedValueOnce(new TypeError('Failed to fetch')) // anonymous request with rate id header
       .mockResolvedValueOnce(jsonResp(401, { error: 'unauthorized' })); // /health probe with rate id header (transport ok)
 
@@ -1536,13 +1577,13 @@ describe('workerAuth fetchWorkerWithAuth', () => {
       ),
     ).rejects.toThrow('Failed to fetch');
 
-    expect(global.fetch).toHaveBeenCalledTimes(2);
-    expect(String(global.fetch.mock.calls[1][0])).toBe('https://worker.example/health');
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(2);
+    expect(String(mockFetch().mock.calls[1][0])).toBe('https://worker.example/health');
   });
 
   it('retries anonymous request when compatibility probe without rate id returns 401', async () => {
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockRejectedValueOnce(new TypeError('Failed to fetch')) // anonymous request with rate id header
       .mockRejectedValueOnce(new TypeError('Failed to fetch')) // /health probe with rate id header
       .mockResolvedValueOnce(jsonResp(401, { error: 'unauthorized' })) // /health probe without rate id header (transport ok)
@@ -1567,18 +1608,18 @@ describe('workerAuth fetchWorkerWithAuth', () => {
     );
 
     expect(response.status).toBe(200);
-    expect(global.fetch).toHaveBeenCalledTimes(4);
-    expect(String(global.fetch.mock.calls[1][0])).toBe('https://worker.example/health');
-    expect(String(global.fetch.mock.calls[2][0])).toBe('https://worker.example/health');
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(4);
+    expect(String(mockFetch().mock.calls[1][0])).toBe('https://worker.example/health');
+    expect(String(mockFetch().mock.calls[2][0])).toBe('https://worker.example/health');
 
-    const retryHeaders = new Headers(global.fetch.mock.calls[3][1].headers);
+    const retryHeaders = new Headers(fetchInit(3).headers);
     expect(retryHeaders.get('X-Anonymous-Client-Id')).toBeNull();
     expect(retryHeaders.get('X-Group-Slug')).toBe('general');
   });
 
   it('derives auth endpoints from path-prefixed worker routes when workerUrl is omitted', async () => {
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockResolvedValueOnce(
         jsonResp(403, { error: 'Anonymous access denied: route scope disabled in session config.' }),
       ) // anonymous
@@ -1605,13 +1646,15 @@ describe('workerAuth fetchWorkerWithAuth', () => {
     );
 
     expect(response.status).toBe(200);
-    expect(String(global.fetch.mock.calls[1][0])).toBe('https://worker.example/custom-prefix/auth/nonce');
-    expect(String(global.fetch.mock.calls[2][0])).toBe('https://worker.example/custom-prefix/auth/login');
-    expect(String(global.fetch.mock.calls[3][0])).toBe('https://worker.example/custom-prefix/ai');
+    expect(String(mockFetch().mock.calls[1][0])).toBe('https://worker.example/custom-prefix/auth/nonce');
+    expect(String(mockFetch().mock.calls[2][0])).toBe('https://worker.example/custom-prefix/auth/login');
+    expect(String(mockFetch().mock.calls[3][0])).toBe('https://worker.example/custom-prefix/ai');
   });
 
   it('preserves an object-valued passkey provider through worker authentication', async () => {
-    const { cryptoUtils } = require('../crypto/cryptography.js');
+    const { cryptoUtils } = jest.requireMock<{
+      cryptoUtils: Pick<jest.Mocked<typeof import('../crypto/cryptography').cryptoUtils>, '_getProvider'>;
+    }>('../crypto/cryptography.js');
     const passkeyProvider = {
       isPasskeyEoa: true,
       request: mockProviderRequest,
@@ -1626,8 +1669,8 @@ describe('workerAuth fetchWorkerWithAuth', () => {
         },
       };
     });
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockResolvedValueOnce(jsonResp(200, { nonce: 'nonce-1' }))
       .mockResolvedValueOnce(jsonResp(200, { token: 'token-1', exp: Math.floor(Date.now() / 1000) + 3600 }))
       .mockResolvedValueOnce(jsonResp(200, { ok: true }));
@@ -1653,8 +1696,8 @@ describe('workerAuth fetchWorkerWithAuth', () => {
   });
 
   it('does not replay anonymous POST when compatibility probe is not confirmed', async () => {
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockRejectedValueOnce(new TypeError('Failed to fetch')) // anonymous request with rate id header
       .mockResolvedValueOnce(jsonResp(200, { ok: true })); // /health probe with rate id header succeeds
 
@@ -1678,13 +1721,13 @@ describe('workerAuth fetchWorkerWithAuth', () => {
       ),
     ).rejects.toThrow('Failed to fetch');
 
-    expect(global.fetch).toHaveBeenCalledTimes(2);
-    expect(String(global.fetch.mock.calls[1][0])).toBe('https://worker.example/health');
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(2);
+    expect(String(mockFetch().mock.calls[1][0])).toBe('https://worker.example/health');
   });
 
   it('falls back to authenticated flow after anonymous preflight compatibility retry', async () => {
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockRejectedValueOnce(new TypeError('Failed to fetch')) // anonymous with rate id header
       .mockRejectedValueOnce(new TypeError('Failed to fetch')) // /health probe with rate id header
       .mockResolvedValueOnce(jsonResp(200, { ok: true })) // /health probe without rate id header
@@ -1714,24 +1757,24 @@ describe('workerAuth fetchWorkerWithAuth', () => {
     );
 
     expect(response.status).toBe(200);
-    expect(global.fetch).toHaveBeenCalledTimes(7);
-    expect(String(global.fetch.mock.calls[4][0])).toMatch(/\/auth\/nonce$/);
-    expect(String(global.fetch.mock.calls[5][0])).toMatch(/\/auth\/login$/);
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(7);
+    expect(String(mockFetch().mock.calls[4][0])).toMatch(/\/auth\/nonce$/);
+    expect(String(mockFetch().mock.calls[5][0])).toMatch(/\/auth\/login$/);
 
-    const firstHeaders = new Headers(global.fetch.mock.calls[0][1].headers);
+    const firstHeaders = new Headers(fetchInit(0).headers);
     expect(firstHeaders.get('X-Anonymous-Client-Id')).toMatch(/^[a-z0-9_-]{8,128}$/);
 
-    expect(String(global.fetch.mock.calls[1][0])).toBe('https://worker.example/health');
-    const retryHeaders = new Headers(global.fetch.mock.calls[3][1].headers);
+    expect(String(mockFetch().mock.calls[1][0])).toBe('https://worker.example/health');
+    const retryHeaders = new Headers(fetchInit(3).headers);
     expect(retryHeaders.get('X-Anonymous-Client-Id')).toBeNull();
 
-    const authedHeaders = new Headers(global.fetch.mock.calls[6][1].headers);
+    const authedHeaders = new Headers(fetchInit(6).headers);
     expect(authedHeaders.get('Authorization')).toBe('Bearer token-1');
   });
 
   it('falls back to authenticated flow after anonymous 403 and preserves auth retry', async () => {
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockResolvedValueOnce(
         jsonResp(403, {
           error: 'Anonymous access denied: AI/transcribe require open default+ai gates or a request apiKey.',
@@ -1763,37 +1806,40 @@ describe('workerAuth fetchWorkerWithAuth', () => {
     );
 
     expect(response.status).toBe(200);
-    expect(global.fetch).toHaveBeenCalledTimes(7);
-    expect(String(global.fetch.mock.calls[1][0])).toMatch(/\/auth\/nonce$/);
-    expect(String(global.fetch.mock.calls[2][0])).toMatch(/\/auth\/login$/);
-    expect(String(global.fetch.mock.calls[4][0])).toMatch(/\/auth\/nonce$/);
-    expect(String(global.fetch.mock.calls[5][0])).toMatch(/\/auth\/login$/);
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(7);
+    expect(String(mockFetch().mock.calls[1][0])).toMatch(/\/auth\/nonce$/);
+    expect(String(mockFetch().mock.calls[2][0])).toMatch(/\/auth\/login$/);
+    expect(String(mockFetch().mock.calls[4][0])).toMatch(/\/auth\/nonce$/);
+    expect(String(mockFetch().mock.calls[5][0])).toMatch(/\/auth\/login$/);
 
-    const anonHeaders = new Headers(global.fetch.mock.calls[0][1].headers);
+    const anonHeaders = new Headers(fetchInit(0).headers);
     expect(anonHeaders.get('X-Group-Slug')).toBe('general');
     expect(anonHeaders.get('Authorization')).toBeNull();
 
-    const firstAuthedHeaders = new Headers(global.fetch.mock.calls[3][1].headers);
+    const firstAuthedHeaders = new Headers(fetchInit(3).headers);
     expect(firstAuthedHeaders.get('Authorization')).toBe('Bearer token-1');
 
-    const retryAuthedHeaders = new Headers(global.fetch.mock.calls[6][1].headers);
+    const retryAuthedHeaders = new Headers(fetchInit(6).headers);
     expect(retryAuthedHeaders.get('Authorization')).toBe('Bearer token-2');
     expect(mockProviderRequest.mock.calls.filter(([payload]) => payload?.method === 'eth_accounts')).toHaveLength(1);
   });
 
   it('sends a route refused signed out signed in from then on, until sign-in state changes', async () => {
     const exp = Math.floor(Date.now() / 1000) + 3600;
-    global.fetch = jest.fn(async (url, init = {}) => {
+    fetchRuntime.fetch = jest.fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>(async (url, init = {}) => {
       const path = new URL(String(url)).pathname;
       if (path === '/auth/nonce') return jsonResp(200, { nonce: 'nonce-1' });
       if (path === '/auth/login') return jsonResp(200, { token: 'token-1', exp });
       if (path === '/auth/logout') return jsonResp(200, { ok: true });
-      return new Headers(init.headers).get('Authorization')
+      return new Headers(presentFixture(init).headers).get('Authorization')
         ? jsonResp(200, { refs: [] })
         : jsonResp(401, { error: 'Missing Authorization header.' });
     });
     const context = { account: TEST_ADDRESS, providerLike: 'wagmi', chainId: 84532 };
-    const list = (url, extra = {}) =>
+    const list = (
+      url: Parameters<typeof fetchWorkerWithAuth>[0],
+      extra: Parameters<typeof fetchWorkerWithAuth>[2] = {},
+    ) =>
       fetchWorkerWithAuth(
         url,
         { method: 'GET' },
@@ -1806,11 +1852,11 @@ describe('workerAuth fetchWorkerWithAuth', () => {
         },
       );
     const sent = () =>
-      global.fetch.mock.calls
-        .filter(([url]) => /\/storage\//.test(String(url)))
+      mockFetch()
+        .mock.calls.filter(([url]) => /\/storage\//.test(String(url)))
         .map(([url, init]) => {
           const { pathname, search } = new URL(String(url));
-          return `${pathname}${search} ${new Headers(init.headers).has('Authorization')}`;
+          return `${pathname}${search} ${new Headers(presentFixture(init).headers).has('Authorization')}`;
         });
 
     await list('https://worker.example/storage/list?resource=responses');
@@ -1828,7 +1874,7 @@ describe('workerAuth fetchWorkerWithAuth', () => {
     // Once the sign-in has expired and the request may not ask for another, it goes signed out as before.
     const later = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 2 * 3600 * 1000);
     try {
-      global.fetch.mockClear();
+      mockFetch().mockClear();
       const expired = await list('https://worker.example/storage/list?resource=responses', { prompt: false });
       expect(expired.status).toBe(401);
       expect(sent()).toEqual(['/storage/list?resource=responses false']);
@@ -1838,37 +1884,37 @@ describe('workerAuth fetchWorkerWithAuth', () => {
 
     // Signing out ends what this tab learned.
     clearAllWorkerSessionTokens();
-    global.fetch.mockClear();
+    mockFetch().mockClear();
     await list('https://worker.example/storage/list?resource=responses');
     expect(sent()).toEqual(['/storage/list?resource=responses false', '/storage/list?resource=responses true']);
   });
 
   describe('a remembered route', () => {
     const context = { account: TEST_ADDRESS, providerLike: 'wagmi', chainId: 84532 };
-    const read = (url) =>
+    const read = (url: Parameters<typeof fetchWorkerWithAuth>[0]) =>
       fetchWorkerWithAuth(
         url,
         { method: 'GET' },
         { sessionSlug: 'mixed', workerUrl: 'https://worker.example', preferAnonymous: true, context },
       );
     const sent = () =>
-      global.fetch.mock.calls.map(([url, init]) => {
+      mockFetch().mock.calls.map(([url, init]) => {
         const { pathname, search } = new URL(String(url));
-        return `${pathname}${search} ${new Headers(init.headers).has('Authorization')}`;
+        return `${pathname}${search} ${new Headers(presentFixture(init).headers).has('Authorization')}`;
       });
-    const serve = (anonymous) =>
-      jest.fn(async (url, init = {}) => {
+    const serve = (anonymous: (path: string) => ResponseFixture) =>
+      jest.fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>(async (url, init = {}) => {
         const { pathname, search } = new URL(String(url));
         if (pathname === '/auth/nonce') return jsonResp(200, { nonce: 'nonce-1' });
         if (pathname === '/auth/login')
           return jsonResp(200, { token: 'token-1', exp: Math.floor(Date.now() / 1000) + 3600 });
-        if (new Headers(init.headers).get('Authorization')) return jsonResp(200, { ok: true });
+        if (new Headers(presentFixture(init).headers).get('Authorization')) return jsonResp(200, { ok: true });
         return anonymous(`${pathname}${search}`);
       });
 
     // Blob reads share one key whatever their id, so a public blob is not held to a private one's sign-in.
     it('is tried signed out again once its token has lapsed', async () => {
-      global.fetch = serve((path) =>
+      fetchRuntime.fetch = serve((path) =>
         path === '/storage/read?id=public'
           ? jsonResp(200, { ok: true })
           : jsonResp(401, { error: 'Missing Authorization header.' }),
@@ -1876,7 +1922,7 @@ describe('workerAuth fetchWorkerWithAuth', () => {
       await read('https://worker.example/storage/read?id=private');
       const later = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 2 * 3600 * 1000);
       try {
-        global.fetch.mockClear();
+        mockFetch().mockClear();
         expect((await read('https://worker.example/storage/read?id=public')).ok).toBe(true);
         expect(sent()).toEqual(['/storage/read?id=public false']);
       } finally {
@@ -1891,14 +1937,14 @@ describe('workerAuth fetchWorkerWithAuth', () => {
           ? jsonResp(200, { ok: true })
           : jsonResp(401, { error: 'Missing Authorization header.' }),
       );
-      global.fetch = jest.fn(async (url, init = {}) =>
-        revoked && new Headers(init.headers).get('Authorization')
+      fetchRuntime.fetch = jest.fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>(async (url, init = {}) =>
+        revoked && new Headers(presentFixture(init).headers).get('Authorization')
           ? jsonResp(401, { error: 'Invalid or expired token.' })
           : served(url, init),
       );
       await read('https://worker.example/storage/read?id=private');
       revoked = true;
-      global.fetch.mockClear();
+      mockFetch().mockClear();
       const response = await fetchWorkerWithAuth(
         'https://worker.example/storage/read?id=public',
         { method: 'GET' },
@@ -1909,31 +1955,31 @@ describe('workerAuth fetchWorkerWithAuth', () => {
     });
 
     it('is not learned from a rate limit', async () => {
-      global.fetch = serve(() => jsonResp(429, { error: 'Rate limit exceeded.' }));
+      fetchRuntime.fetch = serve(() => jsonResp(429, { error: 'Rate limit exceeded.' }));
       await read('https://worker.example/storage/list?resource=responses');
-      global.fetch.mockClear();
+      mockFetch().mockClear();
       await read('https://worker.example/storage/list?resource=responses');
       expect(sent()[0]).toBe('/storage/list?resource=responses false');
     });
 
     it('is not learned when sign-in state changed during the request', async () => {
       const served = serve(() => jsonResp(401, { error: 'Missing Authorization header.' }));
-      global.fetch = jest.fn(async (url, init = {}) => {
-        if (/\/storage\//.test(String(url)) && new Headers(init.headers).get('Authorization')) {
+      fetchRuntime.fetch = jest.fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>(async (url, init = {}) => {
+        if (/\/storage\//.test(String(url)) && new Headers(presentFixture(init).headers).get('Authorization')) {
           invalidateClientAuthGeneration();
         }
         return served(url, init);
       });
       await read('https://worker.example/storage/list?resource=responses');
-      global.fetch.mockClear();
+      mockFetch().mockClear();
       await read('https://worker.example/storage/list?resource=responses');
       expect(sent()[0]).toBe('/storage/list?resource=responses false');
     });
   });
 
   it('does not retry worker login when authenticated storage read is denied by SBT gate', async () => {
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockResolvedValueOnce(jsonResp(200, { nonce: 'nonce-1' })) // auth/nonce
       .mockResolvedValueOnce(jsonResp(200, { token: 'token-1', exp: Math.floor(Date.now() / 1000) + 3600 })) // auth/login
       .mockResolvedValueOnce(jsonResp(403, { error: 'Access denied: Cloudflare worker SBT gate failed.' })); // authed fetch
@@ -1952,18 +1998,18 @@ describe('workerAuth fetchWorkerWithAuth', () => {
     );
 
     expect(response.status).toBe(403);
-    expect(global.fetch).toHaveBeenCalledTimes(3);
-    const authedHeaders = new Headers(global.fetch.mock.calls[2][1].headers);
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(3);
+    const authedHeaders = new Headers(fetchInit(2).headers);
     expect(authedHeaders.get('Authorization')).toBe('Bearer token-1');
   });
 
   it('returns the anonymous denial for a signed-out app even when the injected wallet is unlocked', async () => {
-    require('../../store.js').default.getState.mockReturnValue({
+    loadStore().getState.mockReturnValue({
       profile: { account: '', provider: 'wagmi' },
       sessionState: {},
     });
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockResolvedValueOnce(
         jsonResp(403, { error: 'Anonymous access denied: gated route requires authenticated worker token.' }),
       );
@@ -1973,13 +2019,13 @@ describe('workerAuth fetchWorkerWithAuth', () => {
       { preferAnonymous: true, sessionSlug: 'alpha' },
     );
     expect(response.status).toBe(403);
-    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(1);
     expect(mockProviderRequest).not.toHaveBeenCalled();
   });
 
   it('keeps a valid token after a terminal scope denial without asking for another signature', async () => {
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockResolvedValueOnce(jsonResp(200, { nonce: 'nonce-1' }))
       .mockResolvedValueOnce(jsonResp(200, { token: 'token-1', exp: Math.floor(Date.now() / 1000) + 3600 }))
       .mockResolvedValueOnce(jsonResp(403, { error: 'Token missing transcribe scope.' }));
@@ -1993,7 +2039,7 @@ describe('workerAuth fetchWorkerWithAuth', () => {
     expect(await getWorkerSessionToken({ workerUrl: 'https://worker.example', sessionSlug: 'alpha', context })).toBe(
       'token-1',
     );
-    expect(global.fetch).toHaveBeenCalledTimes(3);
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(3);
   });
 
   describe('scope denials after access changes', () => {
@@ -2005,11 +2051,17 @@ describe('workerAuth fetchWorkerWithAuth', () => {
         { preferAnonymous: true, sessionSlug: 'alpha', context },
       );
     // The Worker evaluates gates at sign-in, so each token carries the scopes held then.
-    const gatedTranscriptionWorker = ({ holdsGate, afterSignIn = () => {} }) => {
-      const logins = [];
-      global.fetch = jest.fn(async (url, options = {}) => {
-        if (url.endsWith('/auth/nonce')) return jsonResp(200, { nonce: `nonce-${logins.length + 1}` });
-        if (url.endsWith('/auth/login')) {
+    const gatedTranscriptionWorker = ({
+      holdsGate,
+      afterSignIn = () => {},
+    }: {
+      holdsGate: () => boolean;
+      afterSignIn?: (count: number) => void;
+    }) => {
+      const logins: string[] = [];
+      fetchRuntime.fetch = jest.fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>(async (url, options = {}) => {
+        if (fixtureString(url).endsWith('/auth/nonce')) return jsonResp(200, { nonce: `nonce-${logins.length + 1}` });
+        if (fixtureString(url).endsWith('/auth/login')) {
           const token = `token-${logins.length + 1}-${holdsGate() ? 'scoped' : 'unscoped'}`;
           logins.push(token);
           afterSignIn(logins.length);
@@ -2073,17 +2125,19 @@ describe('workerAuth fetchWorkerWithAuth', () => {
       holds = true;
       noteWorkerAccessChanged();
       // Deliver the second stale-token denial only after the first request has signed in again.
-      const workerFetch = global.fetch;
-      let releaseHeldDenial;
-      const firstRetrySent = new Promise((resolve) => {
+      const workerFetch = fetchRuntime.fetch;
+      let releaseHeldDenial: () => void = () => {
+        throw new Error('Expected a pending denial');
+      };
+      const firstRetrySent = new Promise<void>((resolve) => {
         releaseHeldDenial = resolve;
       });
       let staleDenials = 0;
-      global.fetch = jest.fn(async (url, options = {}) => {
+      fetchRuntime.fetch = jest.fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>(async (url, options = {}) => {
         const response = await workerFetch(url, options);
         const authorization = new Headers(options.headers).get('Authorization') || '';
-        if (url.endsWith('/transcribe') && authorization.endsWith('-scoped')) releaseHeldDenial();
-        if (url.endsWith('/transcribe') && authorization.endsWith('token-1-unscoped')) {
+        if (fixtureString(url).endsWith('/transcribe') && authorization.endsWith('-scoped')) releaseHeldDenial();
+        if (fixtureString(url).endsWith('/transcribe') && authorization.endsWith('token-1-unscoped')) {
           staleDenials += 1;
           if (staleDenials === 2) await firstRetrySent;
         }
@@ -2104,22 +2158,24 @@ describe('workerAuth fetchWorkerWithAuth', () => {
     });
 
     it('treats an access change noted in another tab as a change here', async () => {
-      const channels = [];
+      const channels: FakeBroadcastChannel[] = [];
       class FakeBroadcastChannel {
-        constructor(name) {
+        name: string;
+        onmessage?: (event: { data: unknown }) => void;
+        constructor(name: string) {
           this.name = name;
           channels.push(this);
         }
 
-        postMessage(data) {
+        postMessage(data: unknown) {
           channels
             .filter((other) => other !== this && other.name === this.name)
             .forEach((other) => other.onmessage?.({ data }));
         }
       }
-      let thisTab;
-      let otherTab;
-      global.BroadcastChannel = FakeBroadcastChannel;
+      let thisTab: typeof import('./workerAuth') | undefined;
+      let otherTab: typeof import('./workerAuth') | undefined;
+      broadcastRuntime.BroadcastChannel = FakeBroadcastChannel;
       try {
         jest.isolateModules(() => {
           thisTab = require('./workerAuth.js');
@@ -2128,19 +2184,19 @@ describe('workerAuth fetchWorkerWithAuth', () => {
           otherTab = require('./workerAuth.js');
         });
       } finally {
-        delete global.BroadcastChannel;
+        delete broadcastRuntime.BroadcastChannel;
       }
       let holds = false;
       const logins = gatedTranscriptionWorker({ holdsGate: () => holds });
       const transcribeHere = () =>
-        thisTab.fetchWorkerWithAuth(
+        presentFixture(thisTab).fetchWorkerWithAuth(
           'https://worker.example/transcribe',
           { method: 'POST' },
           { preferAnonymous: true, sessionSlug: 'alpha', context },
         );
       expect((await transcribeHere()).status).toBe(403);
       holds = true;
-      otherTab.noteWorkerAccessChanged(); // e.g. the participant claims the gate SBT in another tab
+      presentFixture(otherTab).noteWorkerAccessChanged(); // e.g. the participant claims the gate SBT in another tab
       expect((await transcribeHere()).status).toBe(200);
       expect(logins).toEqual(['token-1-unscoped', 'token-2-scoped']);
     });
@@ -2162,7 +2218,7 @@ describe('workerAuth fetchWorkerWithAuth', () => {
   });
 
   it('clears the active token cache entry and aborts auth retry when the store account switches', async () => {
-    const mockStore = require('../../store.js').default;
+    const mockStore = loadStore();
     const cacheKey = `ce:workerToken:v1:${normalizeWorkerUrl('https://worker.example')}::${TEST_ADDRESS}`;
     mockStore.getState.mockReturnValue({
       profile: {
@@ -2174,7 +2230,7 @@ describe('workerAuth fetchWorkerWithAuth', () => {
     });
 
     let fetchCallCount = 0;
-    global.fetch = jest.fn(() => {
+    fetchRuntime.fetch = jest.fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>(() => {
       fetchCallCount += 1;
       if (fetchCallCount === 1) {
         return Promise.resolve(jsonResp(200, { nonce: 'nonce-1' })); // auth/nonce
@@ -2220,18 +2276,18 @@ describe('workerAuth fetchWorkerWithAuth', () => {
       ),
     ).rejects.toMatchObject({ name: 'AbortError' });
 
-    expect(global.fetch).toHaveBeenCalledTimes(3);
-    expect(String(global.fetch.mock.calls[0][0])).toMatch(/\/auth\/nonce$/);
-    expect(String(global.fetch.mock.calls[1][0])).toMatch(/\/auth\/login$/);
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(3);
+    expect(String(mockFetch().mock.calls[0][0])).toMatch(/\/auth\/nonce$/);
+    expect(String(mockFetch().mock.calls[1][0])).toMatch(/\/auth\/login$/);
 
-    const firstAuthedHeaders = new Headers(global.fetch.mock.calls[2][1].headers);
+    const firstAuthedHeaders = new Headers(fetchInit(2).headers);
     expect(firstAuthedHeaders.get('Authorization')).toBe('Bearer token-1');
     expect(localStorage.getItem(cacheKey)).toBeNull();
   });
 
   it('falls back to authenticated flow when anonymous deny wording changes', async () => {
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockResolvedValueOnce(
         jsonResp(403, { error: 'Anonymous access denied: gated route requires authenticated worker token.' }),
       ) // anonymous
@@ -2258,9 +2314,9 @@ describe('workerAuth fetchWorkerWithAuth', () => {
     );
 
     expect(response.status).toBe(200);
-    expect(global.fetch).toHaveBeenCalledTimes(4);
-    expect(String(global.fetch.mock.calls[1][0])).toMatch(/\/auth\/nonce$/);
-    expect(String(global.fetch.mock.calls[2][0])).toMatch(/\/auth\/login$/);
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(4);
+    expect(String(mockFetch().mock.calls[1][0])).toMatch(/\/auth\/nonce$/);
+    expect(String(mockFetch().mock.calls[2][0])).toMatch(/\/auth\/login$/);
   });
 
   it.each([
@@ -2274,8 +2330,8 @@ describe('workerAuth fetchWorkerWithAuth', () => {
       },
     ],
   ])('signs in for a Cloudflare storage denial that requires a principal (%s)', async (status, denial) => {
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockResolvedValueOnce(jsonResp(status, denial)) // anonymous storage read
       .mockResolvedValueOnce(jsonResp(200, { nonce: 'nonce-1' })) // auth/nonce
       .mockResolvedValueOnce(jsonResp(200, { token: 'token-1', exp: Math.floor(Date.now() / 1000) + 3600 })) // auth/login
@@ -2296,17 +2352,19 @@ describe('workerAuth fetchWorkerWithAuth', () => {
     );
 
     expect(response.status).toBe(200);
-    expect(global.fetch).toHaveBeenCalledTimes(4);
-    expect(new Headers(global.fetch.mock.calls[0][1].headers).get('Authorization')).toBeNull();
-    expect(String(global.fetch.mock.calls[1][0])).toMatch(/\/auth\/nonce$/);
-    expect(String(global.fetch.mock.calls[2][0])).toMatch(/\/auth\/login$/);
-    expect(new Headers(global.fetch.mock.calls[3][1].headers).get('Authorization')).toBe('Bearer token-1');
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(4);
+    expect(new Headers(fetchInit(0).headers).get('Authorization')).toBeNull();
+    expect(String(mockFetch().mock.calls[1][0])).toMatch(/\/auth\/nonce$/);
+    expect(String(mockFetch().mock.calls[2][0])).toMatch(/\/auth\/login$/);
+    expect(new Headers(fetchInit(3).headers).get('Authorization')).toBe('Bearer token-1');
   });
 
   it('asks again signed in when the caller says a signed-out reply was refused for want of a sign-in', async () => {
     const refused = { items: [{ id: 'cf_a', status: 403, reason: 'private_response_owner_required' }] };
     const served = { items: [{ id: 'cf_a', status: 200, text: '{}' }] };
-    const anonymousRefused = jest.fn(async (reply) => (await reply.json()).items.some((item) => item.status === 403));
+    const anonymousRefused = jest.fn(async (reply: Pick<Response, 'json'>) =>
+      (await reply.json()).items.some((item: { status?: number }) => item.status === 403),
+    );
     const read = () =>
       fetchWorkerWithAuth(
         'https://worker.example/storage/read-batch',
@@ -2318,26 +2376,28 @@ describe('workerAuth fetchWorkerWithAuth', () => {
           context: { account: TEST_ADDRESS, providerLike: 'wagmi', chainId: 84532 },
         },
       );
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockResolvedValueOnce(jsonResp(200, refused)) // signed-out batch, each item refused
       .mockResolvedValueOnce(jsonResp(200, { nonce: 'nonce-1' })) // auth/nonce
       .mockResolvedValueOnce(jsonResp(200, { token: 'token-1', exp: Math.floor(Date.now() / 1000) + 3600 })) // auth/login
       .mockResolvedValueOnce(jsonResp(200, served)); // signed-in batch
 
     expect(await (await read()).json()).toEqual(served);
-    expect(global.fetch).toHaveBeenCalledTimes(4);
-    expect(new Headers(global.fetch.mock.calls[0][1].headers).get('Authorization')).toBeNull();
-    expect(new Headers(global.fetch.mock.calls[3][1].headers).get('Authorization')).toBe('Bearer token-1');
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(4);
+    expect(new Headers(fetchInit(0).headers).get('Authorization')).toBeNull();
+    expect(new Headers(fetchInit(3).headers).get('Authorization')).toBe('Bearer token-1');
 
     // A signed-out reply the caller accepts is returned as it is.
-    global.fetch = jest.fn().mockResolvedValueOnce(jsonResp(200, served));
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
+      .mockResolvedValueOnce(jsonResp(200, served));
     expect(await (await read()).json()).toEqual(served);
-    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(1);
   });
 
   it('does not initiate sign-in for a storage condition failure with an existing principal', async () => {
-    global.fetch = jest.fn().mockResolvedValueOnce(
+    fetchRuntime.fetch = jest.fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>().mockResolvedValueOnce(
       jsonResp(403, {
         error: 'Access denied: Cloudflare storage conditions failed.',
         reason: 'condition_failed',
@@ -2349,12 +2409,12 @@ describe('workerAuth fetchWorkerWithAuth', () => {
       { sessionSlug: 'alpha', preferAnonymous: true },
     );
     expect(response.status).toBe(403);
-    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(1);
   });
 
   it('falls back to authenticated flow after anonymous 429 worker rate-limit denial', async () => {
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockResolvedValueOnce(jsonResp(429, { error: 'Rate limit exceeded.' })) // anonymous
       .mockResolvedValueOnce(jsonResp(200, { nonce: 'nonce-1' })) // auth/nonce
       .mockResolvedValueOnce(jsonResp(200, { token: 'token-1', exp: Math.floor(Date.now() / 1000) + 3600 })) // auth/login
@@ -2379,16 +2439,18 @@ describe('workerAuth fetchWorkerWithAuth', () => {
     );
 
     expect(response.status).toBe(200);
-    expect(global.fetch).toHaveBeenCalledTimes(4);
-    expect(String(global.fetch.mock.calls[1][0])).toMatch(/\/auth\/nonce$/);
-    expect(String(global.fetch.mock.calls[2][0])).toMatch(/\/auth\/login$/);
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(4);
+    expect(String(mockFetch().mock.calls[1][0])).toMatch(/\/auth\/nonce$/);
+    expect(String(mockFetch().mock.calls[2][0])).toMatch(/\/auth\/login$/);
 
-    const firstAuthedHeaders = new Headers(global.fetch.mock.calls[3][1].headers);
+    const firstAuthedHeaders = new Headers(fetchInit(3).headers);
     expect(firstAuthedHeaders.get('Authorization')).toBe('Bearer token-1');
   });
 
   it('does not fall back to wallet auth when anonymous 429 happens with request apiKey', async () => {
-    global.fetch = jest.fn().mockResolvedValueOnce(jsonResp(429, { error: 'Rate limit exceeded.' }));
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
+      .mockResolvedValueOnce(jsonResp(429, { error: 'Rate limit exceeded.' }));
 
     const response = await fetchWorkerWithAuth(
       'https://worker.example/ai',
@@ -2409,11 +2471,13 @@ describe('workerAuth fetchWorkerWithAuth', () => {
     );
 
     expect(response.status).toBe(429);
-    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(1);
   });
 
   it('does not fall back to wallet auth when anonymous path returns provider 401', async () => {
-    global.fetch = jest.fn().mockResolvedValueOnce(jsonResp(401, { error: 'Incorrect API key provided: sk-bad' }));
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
+      .mockResolvedValueOnce(jsonResp(401, { error: 'Incorrect API key provided: sk-bad' }));
 
     const response = await fetchWorkerWithAuth(
       'https://worker.example/ai',
@@ -2434,11 +2498,13 @@ describe('workerAuth fetchWorkerWithAuth', () => {
     );
 
     expect(response.status).toBe(401);
-    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(1);
   });
 
   it('does not fall back to wallet auth when provider 401 contains "invalid token"', async () => {
-    global.fetch = jest.fn().mockResolvedValueOnce(jsonResp(401, { error: 'Invalid token provided: sk-bad' }));
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
+      .mockResolvedValueOnce(jsonResp(401, { error: 'Invalid token provided: sk-bad' }));
 
     const response = await fetchWorkerWithAuth(
       'https://worker.example/ai',
@@ -2459,12 +2525,12 @@ describe('workerAuth fetchWorkerWithAuth', () => {
     );
 
     expect(response.status).toBe(401);
-    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(1);
   });
 
   it('falls back to wallet auth when anonymous path is scope-disabled', async () => {
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockResolvedValueOnce(
         jsonResp(403, { error: 'Anonymous access denied: route scope disabled in session config.' }),
       ) // anonymous
@@ -2491,20 +2557,20 @@ describe('workerAuth fetchWorkerWithAuth', () => {
     );
 
     expect(response.status).toBe(200);
-    expect(global.fetch).toHaveBeenCalledTimes(4);
-    expect(String(global.fetch.mock.calls[1][0])).toMatch(/\/auth\/nonce$/);
-    expect(String(global.fetch.mock.calls[2][0])).toMatch(/\/auth\/login$/);
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(4);
+    expect(String(mockFetch().mock.calls[1][0])).toMatch(/\/auth\/nonce$/);
+    expect(String(mockFetch().mock.calls[2][0])).toMatch(/\/auth\/login$/);
 
-    const anonHeaders = new Headers(global.fetch.mock.calls[0][1].headers);
+    const anonHeaders = new Headers(fetchInit(0).headers);
     expect(anonHeaders.get('Authorization')).toBeNull();
 
-    const authedHeaders = new Headers(global.fetch.mock.calls[3][1].headers);
+    const authedHeaders = new Headers(fetchInit(3).headers);
     expect(authedHeaders.get('Authorization')).toBe('Bearer token-1');
   });
 
   it('does not fall back to wallet auth when anonymous path reports gate authority unavailable', async () => {
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockResolvedValueOnce(jsonResp(403, { error: 'Access denied: on-chain gate data unavailable.' }));
 
     const response = await fetchWorkerWithAuth(
@@ -2526,12 +2592,12 @@ describe('workerAuth fetchWorkerWithAuth', () => {
     );
 
     expect(response.status).toBe(403);
-    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(1);
   });
 
   it('falls back to wallet auth when gate authority fallback is explicitly enabled', async () => {
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockResolvedValueOnce(jsonResp(403, { error: 'Access denied: on-chain gate data unavailable.' })) // anonymous
       .mockResolvedValueOnce(jsonResp(200, { nonce: 'nonce-1' })) // auth/nonce
       .mockResolvedValueOnce(jsonResp(200, { token: 'token-1', exp: Math.floor(Date.now() / 1000) + 3600 })) // auth/login
@@ -2557,16 +2623,18 @@ describe('workerAuth fetchWorkerWithAuth', () => {
     );
 
     expect(response.status).toBe(200);
-    expect(global.fetch).toHaveBeenCalledTimes(4);
-    expect(String(global.fetch.mock.calls[1][0])).toMatch(/\/auth\/nonce$/);
-    expect(String(global.fetch.mock.calls[2][0])).toMatch(/\/auth\/login$/);
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(4);
+    expect(String(mockFetch().mock.calls[1][0])).toMatch(/\/auth\/nonce$/);
+    expect(String(mockFetch().mock.calls[2][0])).toMatch(/\/auth\/login$/);
 
-    const firstAuthedHeaders = new Headers(global.fetch.mock.calls[3][1].headers);
+    const firstAuthedHeaders = new Headers(fetchInit(3).headers);
     expect(firstAuthedHeaders.get('Authorization')).toBe('Bearer token-1');
   });
 
   it('attempts anonymous-first for multipart transcribe requests', async () => {
-    global.fetch = jest.fn().mockResolvedValueOnce(jsonResp(200, { text: 'ok' })); // anonymous transcribe
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
+      .mockResolvedValueOnce(jsonResp(200, { text: 'ok' })); // anonymous transcribe
 
     const form = new FormData();
     form.append('file', new Blob([new Uint8Array([1, 2, 3])], { type: 'audio/wav' }), 'sample.wav');
@@ -2589,17 +2657,17 @@ describe('workerAuth fetchWorkerWithAuth', () => {
     );
 
     expect(response.status).toBe(200);
-    expect(global.fetch).toHaveBeenCalledTimes(1);
-    expect(String(global.fetch.mock.calls[0][0])).toBe('https://worker.example/transcribe');
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(1);
+    expect(String(mockFetch().mock.calls[0][0])).toBe('https://worker.example/transcribe');
 
-    const anonHeaders = new Headers(global.fetch.mock.calls[0][1].headers);
+    const anonHeaders = new Headers(fetchInit(0).headers);
     expect(anonHeaders.get('X-Group-Slug')).toBe('general');
     expect(anonHeaders.get('Authorization')).toBeNull();
   });
 
   it('retries auth login when on-chain gate reads are temporarily unavailable', async () => {
-    global.fetch = jest
-      .fn()
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockResolvedValueOnce(jsonResp(200, { nonce: 'nonce-1' })) // auth/nonce attempt 1
       .mockResolvedValueOnce(jsonResp(403, { error: 'Access denied: on-chain gate data unavailable.' })) // auth/login attempt 1
       .mockResolvedValueOnce(jsonResp(200, { nonce: 'nonce-2' })) // auth/nonce attempt 2
@@ -2624,27 +2692,29 @@ describe('workerAuth fetchWorkerWithAuth', () => {
     );
 
     expect(response.status).toBe(200);
-    expect(global.fetch).toHaveBeenCalledTimes(5);
-    expect(String(global.fetch.mock.calls[0][0])).toMatch(/\/auth\/nonce$/);
-    expect(String(global.fetch.mock.calls[1][0])).toMatch(/\/auth\/login$/);
-    expect(String(global.fetch.mock.calls[2][0])).toMatch(/\/auth\/nonce$/);
-    expect(String(global.fetch.mock.calls[3][0])).toMatch(/\/auth\/login$/);
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(5);
+    expect(String(mockFetch().mock.calls[0][0])).toMatch(/\/auth\/nonce$/);
+    expect(String(mockFetch().mock.calls[1][0])).toMatch(/\/auth\/login$/);
+    expect(String(mockFetch().mock.calls[2][0])).toMatch(/\/auth\/nonce$/);
+    expect(String(mockFetch().mock.calls[3][0])).toMatch(/\/auth\/login$/);
 
-    const authedHeaders = new Headers(global.fetch.mock.calls[4][1].headers);
+    const authedHeaders = new Headers(fetchInit(4).headers);
     expect(authedHeaders.get('Authorization')).toBe('Bearer token-2');
   });
 });
 
 describe('workerAuth sign-ins the page starts by itself', () => {
-  const originalFetch = global.fetch;
+  const originalFetch = fetchRuntime.fetch;
   const context = { account: TEST_ADDRESS, providerLike: 'passkey_eoa', chainId: 84532 };
   const options = { sessionConfig: { slug: 'debate' }, context, workerUrl: 'https://worker.example' };
-  const nonceCalls = () => global.fetch.mock.calls.filter(([url]) => /\/auth\/nonce$/.test(String(url))).length;
+  const nonceCalls = () => mockFetch().mock.calls.filter(([url]) => /\/auth\/nonce$/.test(String(url))).length;
   let unlocked = false;
   let unlockLeftMs = Infinity;
   // A passkey wallet signs without a prompt only while unlocked; any other wallet always asks.
-  const pickWallet = (wallet) => {
-    const { cryptoUtils } = require('../crypto/cryptography.js');
+  const pickWallet = (wallet: string) => {
+    const { cryptoUtils } = jest.requireMock<{
+      cryptoUtils: Pick<jest.Mocked<typeof import('../crypto/cryptography').cryptoUtils>, '_getProvider'>;
+    }>('../crypto/cryptography.js');
     cryptoUtils._getProvider.mockImplementation(() =>
       wallet === 'passkey'
         ? {
@@ -2657,7 +2727,7 @@ describe('workerAuth sign-ins the page starts by itself', () => {
   };
   const signIns = () =>
     jest
-      .fn()
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockResolvedValueOnce(jsonResp(200, { nonce: 'nonce-1' }))
       .mockResolvedValueOnce(jsonResp(200, { token: 'token-1', exp: Math.floor(Date.now() / 1000) + 3600 }));
 
@@ -2670,24 +2740,24 @@ describe('workerAuth sign-ins the page starts by itself', () => {
   });
 
   afterEach(() => {
-    global.fetch = originalFetch;
+    fetchRuntime.fetch = originalFetch;
   });
 
   it('never signs in when that would ask, for a locked passkey wallet or any other wallet', async () => {
-    global.fetch = signIns();
+    fetchRuntime.fetch = signIns();
     for (const wallet of ['passkey', 'extension']) {
       pickWallet(wallet);
       const failure = await getWorkerSessionToken({ ...options, prompt: false }).catch((error) => error);
       expect(isWorkerSignInNeededError(failure)).toBe(true);
     }
-    expect(global.fetch).not.toHaveBeenCalled();
+    expect(fetchRuntime.fetch).not.toHaveBeenCalled();
     // Something the person does may still ask.
     await expect(getWorkerSessionToken(options)).resolves.toBe('token-1');
     expect(nonceCalls()).toBe(1);
   });
 
   it('signs in silently while the passkey wallet is unlocked, and uses a held token once it locks', async () => {
-    global.fetch = signIns();
+    fetchRuntime.fetch = signIns();
     unlocked = true;
     await expect(getWorkerSessionToken({ ...options, prompt: false })).resolves.toBe('token-1');
     unlocked = false;
@@ -2699,24 +2769,26 @@ describe('workerAuth sign-ins the page starts by itself', () => {
     const denial = {
       error: 'Anonymous access denied: AI/transcribe require open default+ai gates or a request apiKey.',
     };
-    global.fetch = jest.fn().mockResolvedValueOnce(jsonResp(403, denial));
+    fetchRuntime.fetch = jest
+      .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
+      .mockResolvedValueOnce(jsonResp(403, denial));
     const anonymous = await fetchWorkerWithAuth(
       'https://worker.example/storage/list',
       { method: 'GET' },
       { ...options, preferAnonymous: true, prompt: false },
     );
     expect(anonymous.status).toBe(403);
-    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(1);
 
     const failure = await fetchWorkerWithAuth('https://worker.example/groups/list', {}, { ...options, prompt: false })
       .then(() => null)
       .catch((error) => error);
     expect(isWorkerSignInNeededError(failure)).toBe(true);
-    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(fetchRuntime.fetch).toHaveBeenCalledTimes(1);
   });
 
   it('reports a lapsed sign-in as refused instead of asking the person to sign in again', async () => {
-    global.fetch = signIns().mockResolvedValueOnce(jsonResp(401, { error: 'Invalid token.' }));
+    fetchRuntime.fetch = signIns().mockResolvedValueOnce(jsonResp(401, { error: 'Invalid token.' }));
     unlocked = true;
     await getWorkerSessionToken(options);
     unlocked = false;
@@ -2727,17 +2799,17 @@ describe('workerAuth sign-ins the page starts by itself', () => {
   });
 
   it('leaves a sign-in the unlock may not outlast to something the person does', async () => {
-    global.fetch = signIns();
+    fetchRuntime.fetch = signIns();
     unlocked = true;
     unlockLeftMs = 5 * 1000; // locks before a nonce round trip and its retries surely finish
     const failure = await getWorkerSessionToken({ ...options, prompt: false }).catch((error) => error);
     expect(isWorkerSignInNeededError(failure)).toBe(true);
-    expect(global.fetch).not.toHaveBeenCalled();
+    expect(fetchRuntime.fetch).not.toHaveBeenCalled();
   });
 
   it('keeps a token refused only a newer scope, unless a new one signs in without asking', async () => {
     let logins = 0;
-    global.fetch = jest.fn(async (url) => {
+    fetchRuntime.fetch = jest.fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>(async (url) => {
       if (String(url).endsWith('/auth/nonce')) return jsonResp(200, { nonce: `nonce-${logins + 1}` });
       if (String(url).endsWith('/auth/login')) {
         logins += 1;

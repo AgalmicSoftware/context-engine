@@ -1,3 +1,4 @@
+export {};
 describe('adminTypedData compat import shapes', () => {
   afterEach(() => {
     jest.resetModules();
@@ -7,7 +8,7 @@ describe('adminTypedData compat import shapes', () => {
   it('hashes admin action bodies when ethers is exposed through a default-wrapped compat shape', () => {
     jest.resetModules();
     jest.doMock('ethers', () => {
-      const actual = jest.requireActual('ethers');
+      const actual = jest.requireActual<typeof import('ethers')>('ethers');
       const compat = actual?.ethers || actual;
       return {
         __esModule: true,
@@ -17,9 +18,9 @@ describe('adminTypedData compat import shapes', () => {
       };
     });
 
-    const actual = jest.requireActual('ethers');
+    const actual = jest.requireActual<typeof import('ethers')>('ethers');
     const compat = actual?.ethers || actual;
-    const { buildAdminActionBodyHash } = require('./adminTypedData.mjs');
+    const { buildAdminActionBodyHash }: typeof import('./adminTypedData.mjs') = require('./adminTypedData.mjs');
     const unsignedBody = {
       slug: 'edge',
       config: {
@@ -43,7 +44,7 @@ describe('adminTypedData compat import shapes', () => {
   it('hashes admin action bodies when ethers exposes hashing primitives at the top level without utils', () => {
     jest.resetModules();
     jest.doMock('ethers', () => {
-      const actual = jest.requireActual('ethers');
+      const actual = jest.requireActual<typeof import('ethers')>('ethers');
       const compat = actual?.ethers || actual;
       return {
         __esModule: true,
@@ -56,9 +57,9 @@ describe('adminTypedData compat import shapes', () => {
       };
     });
 
-    const actual = jest.requireActual('ethers');
+    const actual = jest.requireActual<typeof import('ethers')>('ethers');
     const compat = actual?.ethers || actual;
-    const { buildAdminActionBodyHash } = require('./adminTypedData.mjs');
+    const { buildAdminActionBodyHash }: typeof import('./adminTypedData.mjs') = require('./adminTypedData.mjs');
     const unsignedBody = {
       slug: 'edge',
       config: {
