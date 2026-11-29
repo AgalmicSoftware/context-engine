@@ -1,5 +1,5 @@
-// Survey view of another responder's answers (displayAnswerMode + viewAddress):
-// an admin decrypts a "Me + admin" field, then signs out / switches account.
+import { presentFixture, readCacheFixture } from './surveyQuestions.testUtils';
+import type { SurveyQuestionsRuntimeEngine, SurveyQuestionsState } from './surveyQuestionsTypes';
 import { act, waitFor } from '@testing-library/react';
 
 import { renderSurveyQuestions } from './surveyQuestionsTestHarness';
@@ -35,13 +35,13 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-const run = async (nextProps) => {
+const run = async (nextProps: import('./surveyQuestionsTypes').SurveyQuestionsProps) => {
   const reads = jest
     .spyOn(surveyQuestionReadsPort, 'getSurveyResponse')
     .mockImplementation(async (_provider, responder) =>
       String(responder).toLowerCase() === RESPONDER ? maskedResponse() : null,
     );
-  let engine = null;
+  let engine: SurveyQuestionsRuntimeEngine | null = null;
   const harness = renderSurveyQuestions({
     account: ADMIN,
     loginComplete: true,
@@ -57,10 +57,21 @@ const run = async (nextProps) => {
       },
     },
   });
-  await waitFor(() => expect(engine?.state?.parsedViewAddressAnswers?.responses?.[0]?.answer?.value).toBe('*'));
+  await waitFor(() =>
+    expect(
+      readCacheFixture(engine, [
+        ['state', true],
+        ['parsedViewAddressAnswers', true],
+        ['responses', true],
+        [0, true],
+        ['answer', true],
+        ['value', true],
+      ]),
+    ).toBe('*'),
+  );
   // Same state transition the viewed-response decrypt handler applies after the Worker released the key to the admin.
   await act(async () => {
-    engine.setState((prev) =>
+    presentFixture<SurveyQuestionsRuntimeEngine>(engine).setState((prev: SurveyQuestionsState) =>
       buildViewedResponseDecryptSuccessState(prev, {
         questionId: 'q1',
         clearMode: 'answer',
@@ -69,7 +80,16 @@ const run = async (nextProps) => {
       }),
     );
   });
-  expect(engine.state.parsedViewAddressAnswers.responses[0].answer.value).toBe('admin-only plaintext');
+  expect(
+    readCacheFixture(presentFixture<SurveyQuestionsRuntimeEngine>(engine), [
+      'state',
+      'parsedViewAddressAnswers',
+      'responses',
+      0,
+      'answer',
+      'value',
+    ]),
+  ).toBe('admin-only plaintext');
   const callsBefore = reads.mock.calls.length;
   await act(async () => {
     harness.rerenderSurveyQuestions(nextProps);
@@ -78,16 +98,34 @@ const run = async (nextProps) => {
   await waitFor(() =>
     expect(reads.mock.calls.slice(callsBefore).some(([, responder]) => responder === RESPONDER)).toBe(true),
   );
-  await waitFor(() => expect(engine.state.isLoadingResponse).toBe(false));
+  await waitFor(() => expect(presentFixture<SurveyQuestionsRuntimeEngine>(engine).state.isLoadingResponse).toBe(false));
   return engine;
 };
 
-it("signing out removes another responder's Worker-decrypted plaintext from the view", async () => {
+it("C1: signing out removes another responder's Worker-decrypted plaintext from the view", async () => {
   const engine = await run({ account: '', loginComplete: false });
-  expect(engine.state.parsedViewAddressAnswers.responses[0].answer.value).toBe('*');
+  expect(
+    readCacheFixture(presentFixture<SurveyQuestionsRuntimeEngine>(engine), [
+      'state',
+      'parsedViewAddressAnswers',
+      'responses',
+      0,
+      'answer',
+      'value',
+    ]),
+  ).toBe('*');
 });
 
-it('switching to a non-admin account removes the admin-decrypted plaintext from the view', async () => {
+it('C2: switching to a non-admin account removes the admin-decrypted plaintext from the view', async () => {
   const engine = await run({ account: OTHER });
-  expect(engine.state.parsedViewAddressAnswers.responses[0].answer.value).toBe('*');
+  expect(
+    readCacheFixture(presentFixture<SurveyQuestionsRuntimeEngine>(engine), [
+      'state',
+      'parsedViewAddressAnswers',
+      'responses',
+      0,
+      'answer',
+      'value',
+    ]),
+  ).toBe('*');
 });

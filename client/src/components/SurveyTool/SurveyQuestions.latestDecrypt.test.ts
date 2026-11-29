@@ -1,3 +1,6 @@
+import { cacheFixtureArray, cryptoFixture, presentFixture, readCacheFixture } from './surveyQuestions.testUtils';
+import type { CryptoOutput } from './surveyQuestions.testUtils';
+import type { SurveyQuestionsRuntimeEngine } from './surveyQuestionsTypes';
 import { responseEnvelopeFixture } from '../../testUtils/responseEnvelopeFixture';
 import { act, waitFor } from '@testing-library/react';
 
@@ -19,7 +22,10 @@ jest.mock('./SessionListeningPanel', () => {
 });
 jest.mock('./SessionVoiceModeModal', () => ({ __esModule: true, default: () => null }));
 
-const { cryptoUtils } = require('../../utilities/crypto/cryptography.js');
+const {
+  cryptoUtils: actualCryptoUtils,
+}: typeof import('../../utilities/crypto/cryptography.js') = require('../../utilities/crypto/cryptography.js');
+const cryptoUtils = cryptoFixture(actualCryptoUtils);
 
 const OWNER = '0x3333333333333333333333333333333333333333';
 const SESSION_CONFIG = {
@@ -42,7 +48,7 @@ const FRESH_ADMIN = envelope('fresh-ciphertext-admin', [
 ]);
 const PLAINTEXT = { [E0]: 'P0 older secret', [E1]: 'P1 newer secret', [E1_ADMIN]: 'P1 newer secret' };
 
-const field = (env, hash, audience = 'self') => ({
+const field = (env: string, hash: string, audience = 'self') => ({
   value: '*',
   encrypted: true,
   encryptedPortion: env,
@@ -56,7 +62,7 @@ const plainComment = {
   encryptionAudience: 'self',
   audienceMode: 'explicit',
 };
-const questionResponse = (env, hash, audience) => ({
+const questionResponse = (env: string, hash: string, audience?: string) => ({
   questionID: 'q1',
   type: 'freeform',
   prompt: 'Question one',
@@ -65,7 +71,9 @@ const questionResponse = (env, hash, audience) => ({
   importance: null,
   conviction: null,
 });
-const surveyResponse = (env, hash, audience) => ({ responses: [questionResponse(env, hash, audience)] });
+const surveyResponse = (env: string, hash: string, audience?: string) => ({
+  responses: [questionResponse(env, hash, audience)],
+});
 
 afterEach(() => {
   jest.restoreAllMocks();
@@ -73,7 +81,13 @@ afterEach(() => {
   localStorage.clear();
 });
 
-const mockCommon = ({ latestPerQuestion, cachedPerQuestion }) => {
+const mockCommon = ({
+  latestPerQuestion,
+  cachedPerQuestion,
+}: {
+  latestPerQuestion: ReturnType<typeof questionResponse> | null;
+  cachedPerQuestion?: ReturnType<typeof questionResponse> | null;
+}) => {
   const cache = {
     84532: {
       questions: { q1: { id: 'q1', type: 'freeform', prompt: 'Question one' } },
@@ -101,15 +115,15 @@ const mockCommon = ({ latestPerQuestion, cachedPerQuestion }) => {
     .mockImplementation(async (slice, qid, selected) => {
       const key = selected === 'additional' ? 'additionalComments' : 'answers';
       const env = slice?.[key]?.[qid]?.encryptedPortion;
-      return PLAINTEXT[env]
-        ? { answers: {}, additionalComments: {}, [key]: { [qid]: { value: PLAINTEXT[env], zkSalt: '0x01' } } }
+      return PLAINTEXT[String(env)]
+        ? { answers: {}, additionalComments: {}, [key]: { [qid]: { value: PLAINTEXT[String(env)], zkSalt: '0x01' } } }
         : { answers: {}, additionalComments: {} };
     });
   jest.spyOn(cryptoUtils, 'decryptMultipleAnswers').mockImplementation(async (slice) => {
-    const out = { answers: {}, additionalComments: {}, importance: {} };
+    const out: CryptoOutput = { answers: {}, additionalComments: {}, importance: {} };
     for (const [qid, f] of Object.entries(slice?.answers || {})) {
-      if (f?.value === '*' && PLAINTEXT[f.encryptedPortion])
-        out.answers[qid] = { value: PLAINTEXT[f.encryptedPortion], zkSalt: '0x01' };
+      if (f?.value === '*' && PLAINTEXT[String(f.encryptedPortion)])
+        out.answers[qid] = { value: PLAINTEXT[String(f.encryptedPortion)], zkSalt: '0x01' };
     }
     return out;
   });
@@ -117,7 +131,7 @@ const mockCommon = ({ latestPerQuestion, cachedPerQuestion }) => {
     .spyOn(cryptoUtils, 'encryptMultipleAnswers')
     .mockImplementation(async (slice) => ({
       answers: Object.fromEntries(
-        Object.entries(slice.answers || {}).map(([qid, f]) => [
+        Object.entries(presentFixture(slice).answers || {}).map(([qid, f]) => [
           qid,
           {
             ...f,
@@ -137,13 +151,23 @@ const mockCommon = ({ latestPerQuestion, cachedPerQuestion }) => {
   return { getResponse, decryptSingleField, encryptMultipleAnswers, submitResponses };
 };
 
-const mountFull = async ({ hydrate, latest, latestPerQuestion, cachedPerQuestion }) => {
+const mountFull = async ({
+  hydrate,
+  latest,
+  latestPerQuestion,
+  cachedPerQuestion,
+}: {
+  hydrate: ReturnType<typeof surveyResponse>;
+  latest: ReturnType<typeof surveyResponse>;
+  latestPerQuestion: ReturnType<typeof questionResponse>;
+  cachedPerQuestion?: ReturnType<typeof questionResponse> | null;
+}) => {
   let current = hydrate;
   jest
     .spyOn(surveyQuestionReadsPort, 'getSurveyResponse')
     .mockImplementation(async (_p, responder) => (String(responder).toLowerCase() === OWNER ? current : null));
   const mocks = mockCommon({ latestPerQuestion, cachedPerQuestion });
-  let engine = null;
+  let engine: SurveyQuestionsRuntimeEngine | null = null;
   renderSurveyQuestions({
     account: OWNER,
     loginComplete: true,
@@ -165,50 +189,67 @@ const mountFull = async ({ hydrate, latest, latestPerQuestion, cachedPerQuestion
     networkChainId: 84532,
     runtimeStrategy: { render: (e) => ((engine = e), null) },
   });
-  await waitFor(() => expect(engine?.state?.surveysResponseState?.[0]?.answers?.q1?.value).toBe('*'));
-  await waitFor(() => expect(engine.state.isLoadingResponse).toBe(false));
+  await waitFor(() =>
+    expect(
+      readCacheFixture(engine, [
+        ['state', true],
+        ['surveysResponseState', true],
+        [0, true],
+        ['answers', true],
+        ['q1', true],
+        ['value', true],
+      ]),
+    ).toBe('*'),
+  );
+  await waitFor(() => expect(presentFixture<SurveyQuestionsRuntimeEngine>(engine).state.isLoadingResponse).toBe(false));
   current = latest;
   return { engine: () => engine, ...mocks };
 };
 
-const run = async (fn) => {
-  let promise;
+const run = async (fn: () => unknown) => {
+  let promise: unknown;
   await act(async () => {
     promise = fn();
   });
-  let value;
+  let value: unknown;
   await act(async () => {
     value = await promise;
   });
   return value;
 };
 
-const submit = async (fn) => {
-  let outcome;
+const submit = async (fn: () => unknown) => {
+  let outcome: unknown;
   await act(async () => {
     try {
       outcome = await fn();
     } catch (error) {
-      outcome = { threw: String(error?.message || error) };
+      outcome = { threw: String(readCacheFixture(error, [['message', true]]) || error) };
     }
   });
   return outcome;
 };
 
-const guard = (uploaded) => {
+const guard = (uploaded: unknown[]) => {
   try {
     if (uploaded[4])
       validateNoLockedPlaintextInPayload(uploaded[4], { family: 'survey_response_payload', path: 'survey response' });
-    (uploaded[2] || []).forEach((r) =>
+    cacheFixtureArray(uploaded[2] || []).forEach((r) =>
       validateNoLockedPlaintextInPayload(r, { family: 'question_response_payload', path: 'question response' }),
     );
     return 'passed';
   } catch (error) {
-    return `threw: ${error.message}`;
+    return `threw: ${readCacheFixture(error, ['message'])}`;
   }
 };
 
-const mountPile = async ({ cached, latestPerQuestion }) => {
+const mountPile = async ({
+  cached,
+  latestPerQuestion,
+}: {
+  cached: ReturnType<typeof questionResponse>;
+  latestPerQuestion: ReturnType<typeof questionResponse>;
+}) => {
   const mocks = mockCommon({ latestPerQuestion });
   const cache = () => ({
     84532: {
@@ -220,12 +261,12 @@ const mountPile = async ({ cached, latestPerQuestion }) => {
   jest.spyOn(cacheScripts, 'readCache').mockImplementation(async (ns) => (ns === 'questionsCache' ? cache() : {}));
   jest.spyOn(cacheScripts, 'peekCacheSync').mockImplementation((ns) => (ns === 'questionsCache' ? cache() : null));
   jest.spyOn(savedAnswersLoader, 'loadSessionInterviewSavedAnswers').mockResolvedValue(null);
-  let engine = null;
+  let engine: SurveyQuestionsRuntimeEngine | null = null;
   const strategy = createPileViewRuntimeStrategy();
   const renderPile = strategy.render;
   strategy.render = (current) => {
     engine = current;
-    return renderPile(current);
+    return presentFixture(renderPile)(current);
   };
   renderSurveyPileViewMode({
     minifiedMode: 'pile',
@@ -264,9 +305,12 @@ describe.each(['full', 'pile'])('%s own-answer decrypt', (mode) => {
               latestPerQuestion: latest,
             })
           : await mountPile({ cached: questionResponse(E0, '0xh0'), latestPerQuestion: latest });
-      expect(await run(() => h.engine().handleDecryptQuestionAnswer('q1', 'answer'))).toBe(true);
-      expect(h.engine().state.submissionError || '').not.toContain('deepClone');
-      for (const slice of [h.engine().state.surveysResponseState[0], h.engine().state.editBaseline]) {
+      expect(await run(() => presentFixture(h.engine()).handleDecryptQuestionAnswer('q1', 'answer'))).toBe(true);
+      expect(presentFixture(h.engine()).state.submissionError || '').not.toContain('deepClone');
+      for (const slice of [
+        presentFixture(h.engine()).state.surveysResponseState[0],
+        presentFixture(h.engine()).state.editBaseline,
+      ]) {
         expect(slice.answers.q1).toMatchObject({
           value: 'P1 newer secret',
           encryptedPortion: latestEnvelope,
@@ -276,14 +320,18 @@ describe.each(['full', 'pile'])('%s own-answer decrypt', (mode) => {
       }
       await act(async () =>
         mode === 'full'
-          ? h.engine().handleAdditional(0, 'q1', 'new public comment')
-          : h.engine().handleAdditionalPile('q1', 'new public comment'),
+          ? presentFixture(h.engine()).handleAdditional(0, 'q1', 'new public comment')
+          : presentFixture(h.engine()).handleAdditionalPile('q1', 'new public comment'),
       );
-      await submit(() => (mode === 'full' ? h.engine().encryptAndUpload() : h.engine().handlePileSubmitClick()));
-      expect(h.engine().state.submissionError).toBeFalsy();
+      await submit(() =>
+        mode === 'full'
+          ? presentFixture(h.engine()).encryptAndUpload()
+          : presentFixture(h.engine()).handlePileSubmitClick(),
+      );
+      expect(presentFixture(h.engine()).state.submissionError).toBeFalsy();
       const uploaded = h.submitResponses.mock.calls[0];
       expect(uploaded).toBeDefined();
-      expect(uploaded[2][0].answer).toMatchObject({
+      expect(readCacheFixture(uploaded, [2, 0, 'answer'])).toMatchObject({
         value: '*',
         encryptedPortion: latestEnvelope,
         hash: '0xh1',
@@ -308,8 +356,11 @@ describe.each(['full', 'pile'])('%s own-comment decrypt', (mode) => {
             latestPerQuestion: latest,
           })
         : await mountPile({ cached, latestPerQuestion: latest });
-    expect(await run(() => h.engine().handleDecryptQuestionAnswer('q1', 'additional'))).toBe(true);
-    for (const slice of [h.engine().state.surveysResponseState[0], h.engine().state.editBaseline]) {
+    expect(await run(() => presentFixture(h.engine()).handleDecryptQuestionAnswer('q1', 'additional'))).toBe(true);
+    for (const slice of [
+      presentFixture(h.engine()).state.surveysResponseState[0],
+      presentFixture(h.engine()).state.editBaseline,
+    ]) {
       expect(slice.additionalComments.q1).toMatchObject({
         value: 'P1 newer secret',
         encryptedPortion: E1_ADMIN,
@@ -342,18 +393,21 @@ it.each([false, true])(
       latestPerQuestion: latest,
     });
     const ratings = { [oldImportance]: 3, [latestImportance]: 9, [oldConviction]: 2, [latestConviction]: 8 };
-    jest.spyOn(cryptoUtils, 'decryptEnvelopeValue').mockImplementation(async (value) => ratings[value]);
+    jest.spyOn(cryptoUtils, 'decryptEnvelopeValue').mockImplementation(async (value) => ratings[String(value)]);
     const encryptRating = jest
       .spyOn(cryptoUtils, 'encryptEnvelopeValue')
       .mockImplementation(async (value) => envelope(`new-rating-${value}`));
-    await run(() => h.engine().handleDecryptEdit());
-    expect(h.engine().state.surveysResponseState[0]).toMatchObject({ importance: { q1: 9 }, conviction: { q1: 8 } });
-    await act(async () => h.engine().handleAdditional(0, 'q1', 'new public comment'));
-    await submit(() => h.engine().encryptAndUpload());
+    await run(() => presentFixture(h.engine()).handleDecryptEdit());
+    expect(presentFixture(h.engine()).state.surveysResponseState[0]).toMatchObject({
+      importance: { q1: 9 },
+      conviction: { q1: 8 },
+    });
+    await act(async () => presentFixture(h.engine()).handleAdditional(0, 'q1', 'new public comment'));
+    await submit(() => presentFixture(h.engine()).encryptAndUpload());
     const uploaded = h.submitResponses.mock.calls[0];
     expect(uploaded).toBeDefined();
     const survey = typeof uploaded[4] === 'string' ? JSON.parse(uploaded[4]) : uploaded[4];
-    for (const response of [uploaded[2][0], survey.responses[0]]) {
+    for (const response of [readCacheFixture(uploaded, [2, 0]), survey.responses[0]]) {
       expect(response.importanceEncrypted).toBe(latestImportance);
       expect(response.convictionEncrypted).toBe(latestConviction);
       expect(response.importance).toBeNull();
@@ -384,20 +438,25 @@ it.each(['decrypt', 'exit'])(
       latestPerQuestion: response,
       cachedPerQuestion: response,
     });
-    const consent = h.engine().state.editBaseline.interviewProvenance;
+    const consent = presentFixture(h.engine()).state.editBaseline.interviewProvenance;
     expect(consent.q1.responderName).toBe('Participant A');
     if (action === 'exit') {
-      await run(() => h.engine().handleExitEditing());
-      expect(h.engine().state.editBaseline.interviewProvenance).toEqual(consent);
+      await run(() => presentFixture(h.engine()).handleExitEditing());
+      expect(presentFixture(h.engine()).state.editBaseline.interviewProvenance).toEqual(consent);
     }
-    await run(() => h.engine().handleDecryptEdit());
-    expect(h.engine().state.editBaseline.interviewProvenance).toEqual(consent);
-    expect(h.engine().state.surveysResponseState[0].interviewProvenance).toBeUndefined();
-    await act(async () => h.engine().handleAdditional(0, 'q1', 'new public comment'));
-    await submit(() => h.engine().encryptAndUpload());
-    const responseUploaded = h.submitResponses.mock.calls[0]?.[2]?.[0];
-    expect(responseUploaded?.responderName).toBe('Participant A');
-    expect(responseUploaded?.interviewProvenance?.source).toEqual(consentSource);
+    await run(() => presentFixture(h.engine()).handleDecryptEdit());
+    expect(presentFixture(h.engine()).state.editBaseline.interviewProvenance).toEqual(consent);
+    expect(presentFixture(h.engine()).state.surveysResponseState[0].interviewProvenance).toBeUndefined();
+    await act(async () => presentFixture(h.engine()).handleAdditional(0, 'q1', 'new public comment'));
+    await submit(() => presentFixture(h.engine()).encryptAndUpload());
+    const responseUploaded = readCacheFixture(h, ['submitResponses', 'mock', 'calls', 0, [2, true], [0, true]]);
+    expect(readCacheFixture(responseUploaded, [['responderName', true]])).toBe('Participant A');
+    expect(
+      readCacheFixture(responseUploaded, [
+        ['interviewProvenance', true],
+        ['source', true],
+      ]),
+    ).toEqual(consentSource);
   },
   40000,
 );
@@ -416,15 +475,15 @@ it('uses the latest saved withdrawal when decrypting in a stale full view', asyn
     latestPerQuestion: latest,
     cachedPerQuestion: latest,
   });
-  await run(() => h.engine().handleDecryptEdit());
-  expect(h.engine().state.editBaseline.interviewProvenance.q1).toEqual({
+  await run(() => presentFixture(h.engine()).handleDecryptEdit());
+  expect(presentFixture(h.engine()).state.editBaseline.interviewProvenance.q1).toEqual({
     responderName: '',
     consentSavedAt: 2000000,
     consentStorageRefId: '',
   });
-  await act(async () => h.engine().handleAdditional(0, 'q1', 'new public comment'));
-  await submit(() => h.engine().encryptAndUpload());
-  const responseUploaded = h.submitResponses.mock.calls[0]?.[2]?.[0];
+  await act(async () => presentFixture(h.engine()).handleAdditional(0, 'q1', 'new public comment'));
+  await submit(() => presentFixture(h.engine()).encryptAndUpload());
+  const responseUploaded = readCacheFixture(h, ['submitResponses', 'mock', 'calls', 0, [2, true], [0, true]]);
   expect(responseUploaded).toBeDefined();
   expect(responseUploaded).not.toHaveProperty('responderName');
   expect(responseUploaded).not.toHaveProperty('interviewProvenance');

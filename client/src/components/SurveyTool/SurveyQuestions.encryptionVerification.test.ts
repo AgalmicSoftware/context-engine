@@ -1,8 +1,10 @@
+import { presentFixture } from './surveyQuestions.testUtils';
+import type { SurveyQuestionsRuntimeEngine } from './surveyQuestionsTypes';
 import { act } from '@testing-library/react';
 import { renderSurveyQuestions } from './surveyQuestionsTestHarness';
 
-const verifyAudience = async (audience) => {
-  let engine;
+const verifyAudience = async (audience: string) => {
+  let engine: SurveyQuestionsRuntimeEngine | undefined;
   await act(async () => {
     renderSurveyQuestions({
       runtimeStrategy: {
@@ -13,7 +15,7 @@ const verifyAudience = async (audience) => {
       },
     });
   });
-  return engine.verifyEncryption(new Set(['q1']), {
+  return presentFixture<SurveyQuestionsRuntimeEngine>(engine).verifyEncryption(new Set(['q1']), {
     answers: {
       q1: {
         encrypted: true,

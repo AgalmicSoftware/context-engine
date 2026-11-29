@@ -1,3 +1,4 @@
+import { presentFixture } from './surveyQuestions.testUtils';
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 
@@ -14,20 +15,22 @@ import {
   runSurveyQuestionsSubmitController,
 } from './surveyQuestionsSubmitController';
 
-const mockSurveyAudioFieldInputProps = [];
+type AudioFieldProps = NonNullable<React.ComponentProps<typeof import('./SurveyAudioFieldInput').default>>;
+const mockSurveyAudioFieldInputProps: AudioFieldProps[] = [];
 
 jest.mock('./SurveyAudioFieldInput', () => {
-  const React = require('react');
+  const React: typeof import('react') = require('react');
+  const { readCacheFixture }: typeof import('./surveyQuestions.testUtils') = require('./surveyQuestions.testUtils');
 
   return {
     __esModule: true,
-    default: (props) => {
+    default: (props: AudioFieldProps) => {
       mockSurveyAudioFieldInputProps.push(props);
       return (
         <div
           data-testid="mock-survey-audio-field-input"
           data-session-slug={props.sessionSlug || ''}
-          data-chain-id={String(props.context?.chainId || '')}
+          data-chain-id={String(readCacheFixture(props.context, [['chainId', true]]) || '')}
         />
       );
     },
@@ -91,7 +94,7 @@ const submitPlan = (overrides = {}) =>
     ...overrides,
   });
 
-const runPlan = (plan) => {
+const runPlan = (plan: Parameters<typeof runSurveyQuestionsSubmitController>[0]['plan']) => {
   const ports = {
     activateSubmitGuard: jest.fn(),
     dispatchSubmit: jest.fn(),
@@ -119,7 +122,7 @@ describe('SurveyQuestions controls', () => {
     });
 
     expect(screen.getByTestId('mock-survey-audio-field-input')).toHaveAttribute('data-session-slug', 'edge');
-    expect(mockSurveyAudioFieldInputProps.at(-1).sessionSlug).toBe('edge');
+    expect(presentFixture(mockSurveyAudioFieldInputProps.at(-1)).sessionSlug).toBe('edge');
     // port note: the old test spied on the private `_getEffectiveDraftSlug()`
     // fallback. The portable contract is the rendered audio field receiving the
     // explicit route/session slug instead of the active-session fallback.
@@ -184,24 +187,20 @@ describe('SurveyQuestions controls', () => {
 
   it('keeps submit controls hidden until a survey has pending edits or submitted state', () => {
     const pendingStats = { total: 0, encrypted: 0 };
-    const readiness = buildSurveyQuestionsSubmitReadinessDescriptor({
-      currentStep: 0,
-      isSubmitting: false,
-      pendingStats,
-      singleQuestionMode: false,
-    });
+    const readinessFixture = { currentStep: 0, isSubmitting: false, pendingStats, singleQuestionMode: false };
+    const readiness = buildSurveyQuestionsSubmitReadinessDescriptor(readinessFixture);
 
-    expect(
-      buildSurveyQuestionsSubmitFooterDisplayState({
-        currentStep: readiness.currentStep,
-        hasEncryptedAnswers: readiness.hasEncryptedAnswers,
-        hasMaskedCurrentQuestionPayload: readiness.hasMaskedCurrentQuestionPayload,
-        isDirty: false,
-        isSubmitting: false,
-        pendingEditCount: readiness.pendingEditCount,
-        submittedSinceLastEdit: false,
-      }),
-    ).toEqual(
+    const footerFixture = {
+      currentStep: readiness.currentStep,
+      hasEncryptedAnswers: readiness.hasEncryptedAnswers,
+      hasMaskedCurrentQuestionPayload: readiness.hasMaskedCurrentQuestionPayload,
+      isDirty: false,
+      isSubmitting: false,
+      pendingEditCount: readiness.pendingEditCount,
+      submittedSinceLastEdit: false,
+    };
+
+    expect(buildSurveyQuestionsSubmitFooterDisplayState(footerFixture)).toEqual(
       expect.objectContaining({
         showInlineSubmit: false,
         showTopInlineSubmit: false,

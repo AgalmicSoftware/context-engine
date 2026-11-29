@@ -4,7 +4,7 @@ import { renderSurveyQuestions } from './surveyQuestionsTestHarness';
 import { resendPendingDraftTextDeletes } from './sessionInterviewDraftText';
 
 jest.mock('./sessionInterviewDraftText', () => ({
-  ...jest.requireActual('./sessionInterviewDraftText'),
+  ...jest.requireActual<typeof import('./sessionInterviewDraftText')>('./sessionInterviewDraftText'),
   resendPendingDraftTextDeletes: jest.fn(async () => undefined),
 }));
 

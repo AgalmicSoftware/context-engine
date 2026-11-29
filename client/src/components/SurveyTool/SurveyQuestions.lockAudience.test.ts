@@ -31,7 +31,7 @@ const getAnswerLockIconName = () =>
 const getAdditionalLockIconName = () =>
   screen.getByTestId(E2E_TESTIDS.SURVEY_ADDITIONAL_LOCK).querySelector('svg')?.getAttribute('data-icon');
 
-const normalizeQuestionIdKey = (value) =>
+const normalizeQuestionIdKey = (value: unknown) =>
   String(value || '')
     .trim()
     .toLowerCase();
@@ -56,8 +56,8 @@ const createResponseGateOptionDeps = () => ({
   resolveGateDisplayLabel: () => 'Registry default gate',
   buildGateAudienceSbtItems: () => [],
   resolveSbtGateLabel: () => '',
-  getShortenedAddress: (address) => `${address.slice(0, 6)}...${address.slice(-4)}`,
-  t: (key) => (key === 'gate' ? 'gate' : key),
+  getShortenedAddress: (address: string) => `${address.slice(0, 6)}...${address.slice(-4)}`,
+  t: (key: string) => (key === 'gate' ? 'gate' : key),
   getEffectiveDraftSlug: () => '',
   resolveEffectiveSlug: () => '',
 });

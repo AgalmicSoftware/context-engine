@@ -1,3 +1,6 @@
+import { cacheFixtureArray, cryptoFixture, presentFixture, readCacheFixture } from './surveyQuestions.testUtils';
+import type { CryptoOutput } from './surveyQuestions.testUtils';
+import type { SurveyQuestionsRuntimeEngine } from './surveyQuestionsTypes';
 // Decrypt-edit resubmits keep the ciphertext paired with the displayed answer.
 // real handleDecryptEdit / encryptAndUpload; only crypto primitives and the upload are mocked.
 // Question: can a resubmit after "Decrypt & edit" upload plaintext, or an envelope that no
@@ -10,7 +13,10 @@ import { surveyQuestionReadsPort } from '../../domains/surveys/surveyQuestionRea
 import * as contractScriptsModule from '../../utilities/web3/chainGateway.js';
 import { validateNoLockedPlaintextInPayload } from '../../utilities/arweave/noLeakPayloads';
 
-const { cryptoUtils } = require('../../utilities/crypto/cryptography.js');
+const {
+  cryptoUtils: actualCryptoUtils,
+}: typeof import('../../utilities/crypto/cryptography.js') = require('../../utilities/crypto/cryptography.js');
+const cryptoUtils = cryptoFixture(actualCryptoUtils);
 
 const OWNER = '0x3333333333333333333333333333333333333333';
 const SESSION_CONFIG = {
@@ -25,7 +31,7 @@ const E1 = envelope('ciphertext-of-P1'); // the latest saved version (e.g. submi
 const FRESH = envelope('fresh-ciphertext');
 const PLAINTEXT = { [E0]: 'P0 older secret', [E1]: 'P1 newer secret' };
 
-const maskedResponse = (env, hash) => ({
+const maskedResponse = (env: string, hash: string) => ({
   responses: [
     {
       questionID: 'q1',
@@ -53,7 +59,13 @@ afterEach(() => {
   localStorage.clear();
 });
 
-const mount = async ({ hydrate, latest }) => {
+const mount = async ({
+  hydrate,
+  latest,
+}: {
+  hydrate: ReturnType<typeof maskedResponse>;
+  latest: ReturnType<typeof maskedResponse>;
+}) => {
   let current = hydrate;
   const reads = jest
     .spyOn(surveyQuestionReadsPort, 'getSurveyResponse')
@@ -64,10 +76,10 @@ const mount = async ({ hydrate, latest }) => {
   jest.spyOn(cryptoUtils, 'getProviderKind').mockReturnValue('browser');
   jest.spyOn(cryptoUtils, 'hashIdentifier').mockImplementation((value) => `hashed:${String(value)}`);
   jest.spyOn(cryptoUtils, 'decryptMultipleAnswers').mockImplementation(async (slice) => {
-    const out = { answers: {}, additionalComments: {}, importance: {} };
+    const out: CryptoOutput = { answers: {}, additionalComments: {}, importance: {} };
     for (const [qid, field] of Object.entries(slice?.answers || {})) {
-      if (field?.value === '*' && PLAINTEXT[field.encryptedPortion])
-        out.answers[qid] = { value: PLAINTEXT[field.encryptedPortion], zkSalt: '0x01' };
+      if (field?.value === '*' && PLAINTEXT[String(field.encryptedPortion)])
+        out.answers[qid] = { value: PLAINTEXT[String(field.encryptedPortion)], zkSalt: '0x01' };
     }
     return out;
   });
@@ -75,7 +87,7 @@ const mount = async ({ hydrate, latest }) => {
     .spyOn(cryptoUtils, 'encryptMultipleAnswers')
     .mockImplementation(async (slice) => ({
       answers: Object.fromEntries(
-        Object.entries(slice.answers || {}).map(([qid, field]) => [
+        Object.entries(presentFixture(slice).answers || {}).map(([qid, field]) => [
           qid,
           { ...field, value: '*', encrypted: true, encryptedPortion: FRESH, hash: '0xfresh' },
         ]),
@@ -86,7 +98,7 @@ const mount = async ({ hydrate, latest }) => {
   const submitResponses = jest
     .spyOn(contractScriptsModule.default, 'submitResponses')
     .mockImplementation(async () => ({ hash: '0xabc', wait: async () => ({ status: 1, blockNumber: 42 }) }));
-  let engine = null;
+  let engine: SurveyQuestionsRuntimeEngine | null = null;
   renderSurveyQuestions({
     account: OWNER,
     loginComplete: true,
@@ -102,86 +114,101 @@ const mount = async ({ hydrate, latest }) => {
     networkChainId: 84532,
     runtimeStrategy: { render: (e) => ((engine = e), null) },
   });
-  await waitFor(() => expect(engine?.state?.surveysResponseState?.[0]?.answers?.q1?.value).toBe('*'));
-  await waitFor(() => expect(engine.state.isLoadingResponse).toBe(false));
+  await waitFor(() =>
+    expect(
+      readCacheFixture(engine, [
+        ['state', true],
+        ['surveysResponseState', true],
+        [0, true],
+        ['answers', true],
+        ['q1', true],
+        ['value', true],
+      ]),
+    ).toBe('*'),
+  );
+  await waitFor(() => expect(presentFixture<SurveyQuestionsRuntimeEngine>(engine).state.isLoadingResponse).toBe(false));
   current = latest; // what "Decrypt & edit" fetches as the latest saved response
   await act(async () => {
-    await engine.handleDecryptEdit();
+    await presentFixture<SurveyQuestionsRuntimeEngine>(engine).handleDecryptEdit();
   });
   await new Promise((r) => setTimeout(r, 50));
   return { engine: () => engine, reads, submitResponses, encryptMultipleAnswers };
 };
 
-const submit = async (engine) => {
-  let outcome;
+const submit = async (engine: SurveyQuestionsRuntimeEngine) => {
+  let outcome: unknown;
   await act(async () => {
     try {
       outcome = await engine.encryptAndUpload();
     } catch (error) {
-      outcome = { threw: String(error?.message || error) };
+      outcome = { threw: String(readCacheFixture(error, [['message', true]]) || error) };
     }
   });
   return outcome;
 };
 
-const guard = (uploaded) => {
+const guard = (uploaded: unknown[]) => {
   try {
     if (uploaded[4])
       validateNoLockedPlaintextInPayload(uploaded[4], { family: 'survey_response_payload', path: 'survey response' });
-    uploaded[2].forEach((r) =>
+    cacheFixtureArray(uploaded[2]).forEach((r) =>
       validateNoLockedPlaintextInPayload(r, { family: 'question_response_payload', path: 'question response' }),
     );
     return 'passed';
   } catch (error) {
-    return `threw: ${error.message}`;
+    return `threw: ${readCacheFixture(error, ['message'])}`;
   }
 };
 
 it('T1 control: comment-only resubmit after Decrypt & edit re-sends the saved envelope, no plaintext', async () => {
   const h = await mount({ hydrate: maskedResponse(E1, '0xh1'), latest: maskedResponse(E1, '0xh1') });
-  expect(h.engine().state.surveysResponseState[0].answers.q1.value).toBe('P1 newer secret');
-  await act(async () => h.engine().handleAdditional(0, 'q1', 'new public comment'));
-  const outcome = await submit(h.engine());
+  expect(
+    readCacheFixture(presentFixture(presentFixture(h.engine()).state.surveysResponseState[0].answers), ['q1', 'value']),
+  ).toBe('P1 newer secret');
+  await act(async () => presentFixture(h.engine()).handleAdditional(0, 'q1', 'new public comment'));
+  const outcome = await submit(presentFixture(h.engine()));
   const uploaded = h.submitResponses.mock.calls[0] || [];
   expect(outcome).toMatchObject({ status: 'submitted' });
   expect(guard(uploaded)).toBe('passed');
   expect(JSON.stringify(uploaded)).not.toContain('secret');
-  expect(uploaded[2][0].answer).toMatchObject({ value: '*', encryptedPortion: E1 });
+  expect(readCacheFixture(uploaded, [2, 0, 'answer'])).toMatchObject({ value: '*', encryptedPortion: E1 });
 }, 30000);
 
 it('T2 changed value: the edit is re-encrypted (fresh envelope), never the stale saved envelope', async () => {
   const h = await mount({ hydrate: maskedResponse(E1, '0xh1'), latest: maskedResponse(E1, '0xh1') });
-  await act(async () => h.engine().handleAnswer(0, 'q1', 'NEW edited secret'));
-  await act(async () => h.engine().handleAdditional(0, 'q1', 'new public comment'));
-  const outcome = await submit(h.engine());
+  await act(async () => presentFixture(h.engine()).handleAnswer(0, 'q1', 'NEW edited secret'));
+  await act(async () => presentFixture(h.engine()).handleAdditional(0, 'q1', 'new public comment'));
+  const outcome = await submit(presentFixture(h.engine()));
   const uploaded = h.submitResponses.mock.calls[0] || [];
   expect(outcome).toMatchObject({ status: 'submitted' });
   expect(guard(uploaded)).toBe('passed');
   expect(JSON.stringify(uploaded)).not.toContain('secret');
-  expect(h.encryptMultipleAnswers.mock.calls[0][0].answers.q1.value).toBe('NEW edited secret');
-  expect(uploaded[2][0].answer).toMatchObject({ value: '*', encryptedPortion: FRESH });
+  expect(presentFixture(presentFixture(h.encryptMultipleAnswers.mock.calls[0][0]).answers).q1.value).toBe(
+    'NEW edited secret',
+  );
+  expect(readCacheFixture(uploaded, [2, 0, 'answer'])).toMatchObject({ value: '*', encryptedPortion: FRESH });
 }, 30000);
 
 it('T3 changed then typed back to the decrypted value: no plaintext, envelope still encodes that value', async () => {
   const h = await mount({ hydrate: maskedResponse(E1, '0xh1'), latest: maskedResponse(E1, '0xh1') });
-  await act(async () => h.engine().handleAnswer(0, 'q1', 'NEW edited secret'));
-  await act(async () => h.engine().handleAnswer(0, 'q1', 'P1 newer secret'));
-  await act(async () => h.engine().handleAdditional(0, 'q1', 'new public comment'));
-  const outcome = await submit(h.engine());
+  await act(async () => presentFixture(h.engine()).handleAnswer(0, 'q1', 'NEW edited secret'));
+  await act(async () => presentFixture(h.engine()).handleAnswer(0, 'q1', 'P1 newer secret'));
+  await act(async () => presentFixture(h.engine()).handleAdditional(0, 'q1', 'new public comment'));
+  const outcome = await submit(presentFixture(h.engine()));
   const uploaded = h.submitResponses.mock.calls[0] || [];
   expect(guard(uploaded)).toBe('passed');
   expect(JSON.stringify(uploaded)).not.toContain('secret');
-  expect([E1, FRESH]).toContain(uploaded[2][0].answer.encryptedPortion);
+  expect([E1, FRESH]).toContain(readCacheFixture(uploaded, [2, 0, 'answer', 'encryptedPortion']));
 }, 30000);
 
 it('T4 stale tab: Decrypt & edit shows the latest value, but a comment-only resubmit must not upload the older envelope', async () => {
   const h = await mount({ hydrate: maskedResponse(E0, '0xh0'), latest: maskedResponse(E1, '0xh1') });
-  const shown = h.engine().state.surveysResponseState[0].answers.q1;
-  expect(shown.value).toBe('P1 newer secret');
-  await act(async () => h.engine().handleAdditional(0, 'q1', 'new public comment'));
-  const outcome = await submit(h.engine());
+  const shown = presentFixture(presentFixture(h.engine()).state.surveysResponseState[0].answers).q1;
+  expect(readCacheFixture(shown, ['value'])).toBe('P1 newer secret');
+  await act(async () => presentFixture(h.engine()).handleAdditional(0, 'q1', 'new public comment'));
+  const outcome = await submit(presentFixture(h.engine()));
   const uploaded = h.submitResponses.mock.calls[0] || [];
   expect(JSON.stringify(uploaded)).not.toContain('secret');
   // The owner saw and kept "P1 newer secret"; uploading E0 silently reverts the answer to P0.
-  expect(uploaded[2]?.[0]?.answer?.encryptedPortion).not.toBe(E0);
+  expect(readCacheFixture(uploaded, [2, [0, true], ['answer', true], ['encryptedPortion', true]])).not.toBe(E0);
 }, 30000);

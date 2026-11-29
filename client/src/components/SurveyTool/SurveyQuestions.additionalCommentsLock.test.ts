@@ -1,3 +1,4 @@
+import { presentFixture } from './surveyQuestions.testUtils';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderSurveyQuestions } from './surveyQuestionsTestHarness';
 import styles from './SurveyTool.module.scss';
@@ -28,7 +29,7 @@ const openAdditionalComments = async () => {
 };
 
 const getAdditionalCommentsContainer = () =>
-  screen.getByTestId(E2E_TESTIDS.SURVEY_ADDITIONAL_INPUT).closest(`.${styles.fullQuestionComments}`);
+  screen.getByTestId(E2E_TESTIDS.SURVEY_ADDITIONAL_INPUT).closest<HTMLElement>(`.${styles.fullQuestionComments}`);
 
 const getAdditionalLockIconName = () =>
   screen.getByTestId(E2E_TESTIDS.SURVEY_ADDITIONAL_LOCK).querySelector('svg')?.getAttribute('data-icon');
@@ -83,12 +84,14 @@ describe('SurveyQuestions additional comment locks', () => {
     const commentsContainer = getAdditionalCommentsContainer();
 
     expect(commentsContainer).not.toBeNull();
-    expect(commentsContainer.querySelector(`.${styles.additionalCommentsHeader}`)).toBeNull();
+    expect(presentFixture(commentsContainer).querySelector(`.${styles.additionalCommentsHeader}`)).toBeNull();
     expect(commentsContainer).not.toHaveTextContent('Additional comments');
     expect(additionalInput).toHaveAttribute('placeholder', 'related thoughts or URLs (optional)');
     expect(additionalInput).toHaveAttribute('data-ce-question-id', 'q1');
-    expect(commentsContainer.querySelector(`.${styles.additionalCommentsInputWrap}`)).not.toBeNull();
-    expect(commentsContainer.querySelector(`.${styles.additionalCommentsLockSlot}`)).not.toBeNull();
-    expect(within(commentsContainer).getByTestId(E2E_TESTIDS.SURVEY_ADDITIONAL_LOCK)).toBeInTheDocument();
+    expect(presentFixture(commentsContainer).querySelector(`.${styles.additionalCommentsInputWrap}`)).not.toBeNull();
+    expect(presentFixture(commentsContainer).querySelector(`.${styles.additionalCommentsLockSlot}`)).not.toBeNull();
+    expect(
+      within(presentFixture(commentsContainer)).getByTestId(E2E_TESTIDS.SURVEY_ADDITIONAL_LOCK),
+    ).toBeInTheDocument();
   });
 });

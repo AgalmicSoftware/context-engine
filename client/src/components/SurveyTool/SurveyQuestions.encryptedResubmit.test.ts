@@ -1,3 +1,5 @@
+import { cacheFixtureArray, cryptoFixture, presentFixture, readCacheFixture } from './surveyQuestions.testUtils';
+import type { SurveyQuestionsRuntimeEngine, SurveyQuestionsState } from './surveyQuestionsTypes';
 // After "Decrypt & edit", the owner changes only the public comment
 // of a question whose answer is encrypted. What does the real submit path upload?
 import { responseEnvelopeFixture } from '../../testUtils/responseEnvelopeFixture';
@@ -14,7 +16,10 @@ import {
 
 import { validateNoLockedPlaintextInPayload } from '../../utilities/arweave/noLeakPayloads';
 
-const { cryptoUtils } = require('../../utilities/crypto/cryptography.js');
+const {
+  cryptoUtils: actualCryptoUtils,
+}: typeof import('../../utilities/crypto/cryptography.js') = require('../../utilities/crypto/cryptography.js');
+const cryptoUtils = cryptoFixture(actualCryptoUtils);
 
 const OWNER = '0x3333333333333333333333333333333333333333';
 const SESSION_CONFIG = {
@@ -58,7 +63,7 @@ afterEach(() => {
 });
 
 // Per-question "Decrypt" button (unchanged by the branch; same code on dev).
-const perQuestionTransition = (prev) =>
+const perQuestionTransition = (prev: import('./surveyQuestionsTypes').SurveyQuestionsState) =>
   buildSelfQuestionDecryptSuccessState(prev, {
     surveyIndex: 0,
     questionId: 'q1',
@@ -71,7 +76,7 @@ const perQuestionTransition = (prev) =>
 it.each([
   ['branch (merge)', buildSurveyDecryptSuccessState],
   ['per-question decrypt (same code on base)', 'perQuestion'],
-])(
+] as const)(
   '%s: editing only the public comment after "Decrypt & edit"',
   async (label, transition) => {
     jest
@@ -89,7 +94,7 @@ it.each([
       .spyOn(contractScriptsModule.default, 'submitResponses')
       .mockImplementation(async () => ({ hash: '0xabc', wait: async () => ({ status: 1, blockNumber: 42 }) }));
 
-    let engine = null;
+    let engine: SurveyQuestionsRuntimeEngine | null = null;
     renderSurveyQuestions({
       account: OWNER,
       loginComplete: true,
@@ -105,10 +110,21 @@ it.each([
       networkChainId: 84532,
       runtimeStrategy: { render: (e) => ((engine = e), null) },
     });
-    await waitFor(() => expect(engine?.state?.surveysResponseState?.[0]?.answers?.q1?.value).toBe('*'));
+    await waitFor(() =>
+      expect(
+        readCacheFixture(engine, [
+          ['state', true],
+          ['surveysResponseState', true],
+          [0, true],
+          ['answers', true],
+          ['q1', true],
+          ['value', true],
+        ]),
+      ).toBe('*'),
+    );
     // What handleDecryptEdit applies after decryptMultipleAnswers returned { value, zkSalt }.
     await act(async () => {
-      engine.setState((prev) => {
+      presentFixture<SurveyQuestionsRuntimeEngine>(engine).setState((prev: SurveyQuestionsState) => {
         const previousStateSlice = prev.surveysResponseState[0];
         const decryptedSlice = normalizeBulkDecryptedSliceForSurveyState(
           { answers: { q1: { value: 'SECRET owner answer', zkSalt: '0x01' } }, additionalComments: {} },
@@ -119,16 +135,16 @@ it.each([
       });
     });
     await act(async () => {
-      engine.handleAdditional(0, 'q1', 'new public comment');
+      presentFixture<SurveyQuestionsRuntimeEngine>(engine).handleAdditional(0, 'q1', 'new public comment');
     });
     await new Promise((r) => setTimeout(r, 50));
-    const stats = engine.getPendingEditStats();
+    const stats = presentFixture<SurveyQuestionsRuntimeEngine>(engine).getPendingEditStats();
     let outcome;
     await act(async () => {
       try {
-        outcome = await engine.encryptAndUpload();
+        outcome = await presentFixture<SurveyQuestionsRuntimeEngine>(engine).encryptAndUpload();
       } catch (error) {
-        outcome = { threw: String(error?.message || error) };
+        outcome = { threw: String(readCacheFixture(error, [['message', true]]) || error) };
       }
     });
     const uploaded = submitResponses.mock.calls[0] || [];
@@ -139,19 +155,23 @@ it.each([
     if (uploaded.length) {
       try {
         validateNoLockedPlaintextInPayload(uploaded[4], { family: 'survey_response_payload', path: 'survey response' });
-        uploaded[2].forEach((r) =>
+        cacheFixtureArray(uploaded[2]).forEach((r) =>
           validateNoLockedPlaintextInPayload(r, { family: 'question_response_payload', path: 'question response' }),
         );
         guard = 'passed';
       } catch (error) {
-        guard = `threw: ${error.message}`;
+        guard = `threw: ${readCacheFixture(error, ['message'])}`;
       }
     }
 
     // Either the client verification or the chainGateway guard must stop the plaintext.
     expect(outcome).toMatchObject({ status: 'submitted' });
     expect(guard).toBe('passed');
-    expect(uploaded[2][0].answer).toMatchObject({ value: '*', encryptedPortion: OLD_ENVELOPE, hash: '0xoldhash' });
+    expect(readCacheFixture(uploaded, [2, 0, 'answer'])).toMatchObject({
+      value: '*',
+      encryptedPortion: OLD_ENVELOPE,
+      hash: '0xoldhash',
+    });
     expect(encryptMultipleAnswers).not.toHaveBeenCalled();
   },
   30000,
