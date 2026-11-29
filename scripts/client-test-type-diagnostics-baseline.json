@@ -535,36 +535,8 @@
       "count": 3
     },
     {
-      "signature": "src/components/SurveyTool/SurveyResultsDisplayPanels.test.tsx|TS2345|Argument of type '{ account: string; activeToggles: { 'survey-1:0xabc': boolean; }; applyDecryptedOverrideToResponse: Mock<({ response }: any) => any>; getLockedResponseKey: Mock<() => string>; getResponseCardProps: Mock<...>; ... 25 more ...; surveyAggregateEntries: never[]; }' is not assignable to parameter of type 'SurveyResultsDisplayPanelsArgs'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyResultsDisplayPanels.test.tsx|TS2345|Argument of type '{ account: string; applyDecryptedOverrideToResponse: Mock<({ response }: any) => any>; currentSurveyId: string; getLockedResponseKey: Mock<() => string>; preNetworkQuestions: { 'q-locked': { ...; }; }; ... 25 more ...; surveyAggregateEntries: never[]; }' is not assignable to parameter of type 'SurveyResultsDisplayPanelsArgs'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyResultsDisplayPanels.test.tsx|TS2345|Argument of type '{ applyDecryptedOverrideToResponse: Mock<({ response }: any) => any>; getFallbackQuestion: Mock<(questionId: any) => { id: any; prompt: string; type: string; }>; getLockedResponseKey: Mock<...>; ... 27 more ...; surveyAggregateEntries: never[]; }' is not assignable to parameter of type 'SurveyResultsDisplayPanelsArgs'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyResultsDisplayPanels.test.tsx|TS2345|Argument of type '{ applyDecryptedOverrideToResponse: Mock<({ response }: any) => any>; getLockedResponseKey: Mock<() => string>; getResponseCardProps: Mock<() => { containerClassName: string; bodyClassName: string; }>; ... 27 more ...; surveyAggregateEntries: never[]; }' is not assignable to parameter of type 'SurveyResultsDisplayPanelsArgs'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyResultsDisplayPanels.test.tsx|TS2345|Argument of type '{ questionModeEntries: [string, { answer: string; }[]][]; viewMode: string; surveyViewMode: string; account: string; activeQuestionToggles: {}; activeToggles: {}; alertMessage: string; applyDecryptedOverrideToResponse: Mock<...>; ... 22 more ...; surveyAggregateEntries: never[]; }' is not assignable to parameter of type 'SurveyResultsDisplayPanelsArgs'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyResultsDisplayPanels.test.tsx|TS2554|Expected 0 arguments, but got 1.",
-      "count": 3
-    },
-    {
       "signature": "src/components/SurveyTool/SurveyResultsDisplayPanels.test.tsx|TS2554|Expected 1 arguments, but got 2.",
       "count": 2
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyResultsDisplayPanels.test.tsx|TS2741|Property 'isInert' is missing in type '{ shouldRenderQuestionTable: true; showEmptyState: false; }' but required in type 'SurveyResultsQuestionListDisplayPlan'.",
-      "count": 1
     },
     {
       "signature": "src/components/SurveyTool/SurveyResultsDisplayPanels.test.tsx|TS7006|Parameter 'node' implicitly has an 'any' type.",
@@ -595,22 +567,6 @@
       "count": 1
     },
     {
-      "signature": "src/components/SurveyTool/surveyResultsFallbackQuestionWriteController.test.ts|TS2554|Expected 0 arguments, but got 3.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyResultsHtmlReportDownloadPort.test.ts|TS2554|Expected 0 arguments, but got 1.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyResultsHtmlReportExporterPort.test.ts|TS2554|Expected 0 arguments, but got 1.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyResultsHtmlReportExporterPort.test.ts|TS2554|Expected 0 arguments, but got 2.",
-      "count": 2
-    },
-    {
       "signature": "src/components/SurveyTool/SurveyResultsHtmlReportExportModal.test.tsx|TS2345|Argument of type '{ analysisGenerating: boolean; analysisPayload: { eligibility: { counts: { participants: number; questions: number; responses: number; }; eligible: boolean; reasons: never[]; }; }; analysisProgress: string; ... 17 more ...; styleMap: { ...; }; }' is not assignable to parameter of type 'SurveyResultsHtmlReportExportModalDisplayPlanInput'.",
       "count": 1
     },
@@ -631,18 +587,6 @@
       "count": 1
     },
     {
-      "signature": "src/components/SurveyTool/SurveyResultsIndividualResponseBody.test.tsx|TS2554|Expected 0 arguments, but got 1.",
-      "count": 2
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyResultsIndividualResponseCard.test.tsx|TS2554|Expected 0 arguments, but got 2.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyResultsIndividualResponsesList.test.tsx|TS2554|Expected 0 arguments, but got 2.",
-      "count": 1
-    },
-    {
       "signature": "src/components/SurveyTool/SurveyResultsIndividualResponsesList.test.tsx|TS2554|Expected 1 arguments, but got 2.",
       "count": 3
     },
@@ -655,24 +599,8 @@
       "count": 2
     },
     {
-      "signature": "src/components/SurveyTool/surveyResultsQuestionMetadataReadController.test.ts|TS2554|Expected 0 arguments, but got 1.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyResultsQuestionNetworkReadController.test.ts|TS2554|Expected 0 arguments, but got 2.",
-      "count": 1
-    },
-    {
       "signature": "src/components/SurveyTool/surveyResultsQuestionNetworkReadController.test.ts|TS2554|Expected 1 arguments, but got 2.",
       "count": 7
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyResultsQuestionSummariesList.test.tsx|TS2554|Expected 1 arguments, but got 2.",
-      "count": 2
-    },
-    {
-      "signature": "src/components/SurveyTool/SurveyResultsQuestionSummary.test.tsx|TS2554|Expected 0 arguments, but got 1.",
-      "count": 1
     },
     {
       "signature": "src/components/SurveyTool/SurveyResultsReportSurface.test.tsx|TS2322|Type '{ displayPanelsProps: { account: string; activeQuestionToggles: {}; activeToggles: {}; alertMessage: string; applyDecryptedOverrideToResponse: Mock<({ response }: any) => any>; cacheReadinessDisplay: { ...; }; ... 24 more ...; viewMode: string; }; ... 5 more ...; styleMap: { ...; }; }' is not assignable to type 'SurveyResultsReportSurfaceDisplayProps'.",
@@ -703,28 +631,8 @@
       "count": 1
     },
     {
-      "signature": "src/components/SurveyTool/surveyToolAudienceDerivationController.test.ts|TS2554|Expected 0 arguments, but got 2.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyToolChangedFieldsController.test.ts|TS2554|Expected 0 arguments, but got 1.",
-      "count": 2
-    },
-    {
       "signature": "src/components/SurveyTool/surveyToolDecryptHostContract.test.ts|TS2322|Type '(snapshot: { account?: unknown; sessionSlug?: unknown; } | null) => string' is not assignable to type 'BuildSurveyDecryptContextKey'.",
       "count": 2
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyToolDecryptSurveySource.test.ts|TS2554|Expected 0 arguments, but got 1.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyToolHydrationResponseLookup.test.ts|TS2554|Expected 0 arguments, but got 1.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyToolHydrationResponseLookup.test.ts|TS2554|Expected 0 arguments, but got 2.",
-      "count": 1
     },
     {
       "signature": "src/components/SurveyTool/surveyToolResponseGateController.test.ts|TS2322|Type 'Mock<(address: string) => \"\" | \"VIP Pass\">' is not assignable to type 'Mock<unknown, unknown[]>'.",
@@ -743,18 +651,6 @@
       "count": 4
     },
     {
-      "signature": "src/components/SurveyTool/surveyToolResponseGateController.test.ts|TS2554|Expected 0 arguments, but got 1.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyToolResponseGateController.test.ts|TS2554|Expected 0 arguments, but got 2.",
-      "count": 2
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyToolResponseSourceController.test.ts|TS2554|Expected 0 arguments, but got 1.",
-      "count": 2
-    },
-    {
       "signature": "src/components/SurveyTool/surveyToolSingleQuestionCacheBootstrapController.test.ts|TS2322|Type '{ status: \"missing-cache-state\"; }' is not assignable to type 'CacheBootstrapResult | null | undefined'.",
       "count": 1
     },
@@ -769,14 +665,6 @@
     {
       "signature": "src/components/SurveyTool/surveyToolSingleQuestionCacheBootstrapController.test.ts|TS2322|Type '{ status: \"seeded-from-recent\"; cacheState: null; questionData: { id: string; prompt: string; }; recentPayloadForAccount: { id: string; prompt: string; }; shouldBootstrapViewedResponse: true; fallbackNetId: string; }' is not assignable to type 'CacheBootstrapResult | null | undefined'.",
       "count": 2
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyToolSingleQuestionCacheBootstrapController.test.ts|TS2554|Expected 0 arguments, but got 2.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SurveyTool/surveyToolSingleQuestionCacheBootstrapController.test.ts|TS2554|Expected 0 arguments, but got 3.",
-      "count": 1
     },
     {
       "signature": "src/components/SurveyTool/surveyToolSingleQuestionCacheBootstrapController.test.ts|TS2554|Expected 1 arguments, but got 2.",

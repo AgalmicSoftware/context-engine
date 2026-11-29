@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 
@@ -42,7 +43,9 @@ describe('SurveyResultsIndividualResponsesList', () => {
 
   it('renders response links, body content, and toggle wiring', () => {
     const onToggleResponse = jest.fn();
-    const renderResponseBody = jest.fn(() => <div data-testid="response-body">Response body</div>);
+    const renderResponseBody = mockWithArgs<[unknown?, unknown?]>()(() => (
+      <div data-testid="response-body">Response body</div>
+    ));
     render(
       <SurveyResultsIndividualResponsesList
         activeToggles={{ 'survey id/with spaces:0xabc123/def456': true }}

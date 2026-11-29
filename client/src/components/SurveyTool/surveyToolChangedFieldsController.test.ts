@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import {
   buildIndexedQuestionEntryKeys,
   computePendingEditStats,
@@ -424,7 +425,7 @@ describe('surveyToolChangedFieldsController', () => {
       const diffCacheRef = {};
       const questionPool = {};
       const pileQuestions = {};
-      const getChangedQidsAndFields = jest.fn(() => ({
+      const getChangedQidsAndFields = mockWithArgs<[unknown?]>()(() => ({
         changedQids: new Set(['q1']),
         changedMap: { q1: { additional: 1 } },
       }));
@@ -495,7 +496,7 @@ describe('surveyToolChangedFieldsController', () => {
     it('counts rating edits as encrypted when the question is locked or baseline ratings are encrypted', () => {
       const currentSlice = buildEmptySlice();
       const isQuestionLockedForResponse = jest.fn((qid: string) => qid === 'Q1');
-      const buildRatingEnvelopeQidSetFromUserAnswers = jest.fn(() => new Set(['q2']));
+      const buildRatingEnvelopeQidSetFromUserAnswers = mockWithArgs<[unknown?]>()(() => new Set(['q2']));
 
       const stats = computePendingEditStats(
         {

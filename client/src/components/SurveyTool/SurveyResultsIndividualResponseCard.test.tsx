@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 
@@ -16,7 +17,9 @@ const styleMap = {
 
 describe('SurveyResultsIndividualResponseCard', () => {
   it('renders encoded response links and expanded body content', () => {
-    const renderResponseBody = jest.fn(() => <div data-testid="response-body">Response body</div>);
+    const renderResponseBody = mockWithArgs<[unknown?, unknown?]>()(() => (
+      <div data-testid="response-body">Response body</div>
+    ));
 
     render(
       <SurveyResultsIndividualResponseCard

@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import {
   buildEmptyResponseFieldState,
   buildInheritedAdditionalFieldState,
@@ -115,7 +116,7 @@ describe('surveyToolAudienceDerivationController', () => {
 
   describe('resolveFieldEncryptionAudience', () => {
     it('uses field.encryptionAudience when present', () => {
-      const normalizeAudience = jest.fn(() => 'gate');
+      const normalizeAudience = mockWithArgs<[unknown?, unknown?]>()(() => 'gate');
 
       const result = resolveFieldEncryptionAudience({ encryptionAudience: 'gate' }, 'q1', 'answer', {
         normalizeAudience,

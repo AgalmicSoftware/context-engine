@@ -1,7 +1,8 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import React from 'react';
 
 import SingleQuestionResponse from './SingleQuestionResponse';
-import { renderSurveyResultsDisplayPanels } from './SurveyResultsDisplayPanels';
+import { renderSurveyResultsDisplayPanels, type SurveyResultsDisplayPanelsArgs } from './SurveyResultsDisplayPanels';
 import SurveyResultsFilterSummary from './SurveyResultsFilterSummary';
 import SurveyResultsIndividualResponseBody from './SurveyResultsIndividualResponseBody';
 import SurveyResultsIndividualResponsesList from './SurveyResultsIndividualResponsesList';
@@ -86,6 +87,7 @@ const baseProps = {
       showFilteredCountSpinner: false,
     },
     questionListDisplay: {
+      isInert: false,
       shouldRenderQuestionTable: false,
       showEmptyState: true,
     },
@@ -152,7 +154,7 @@ const baseProps = {
   surveyAggregateEntries: [],
   surveyViewMode: 'aggregate',
   viewMode: 'survey',
-};
+} satisfies SurveyResultsDisplayPanelsArgs;
 
 describe('SurveyResultsDisplayPanels', () => {
   beforeEach(() => {
@@ -178,6 +180,7 @@ describe('SurveyResultsDisplayPanels', () => {
           displayedTotalResponsesCount: 4,
         },
         questionListDisplay: {
+          isInert: false,
           shouldRenderQuestionTable: true,
           showEmptyState: false,
         },
@@ -237,7 +240,7 @@ describe('SurveyResultsDisplayPanels', () => {
       ...response,
       answer: { value: 'Decrypted answer' },
     }));
-    const getLockedResponseKey = jest.fn(() => 'response-key');
+    const getLockedResponseKey = mockWithArgs<[unknown?]>()(() => 'response-key');
     const getResponseCardProps = jest.fn(() => ({
       containerClassName: 'response-card',
       bodyClassName: 'response-body',
@@ -310,7 +313,7 @@ describe('SurveyResultsDisplayPanels', () => {
       prompt: `Fallback ${questionId}`,
       type: 'freeform',
     }));
-    const getLockedResponseKey = jest.fn(() => 'fallback-response-key');
+    const getLockedResponseKey = mockWithArgs<[unknown?]>()(() => 'fallback-response-key');
     const getResponseCardProps = jest.fn(() => ({
       containerClassName: 'response-card',
       bodyClassName: 'response-body',
@@ -421,7 +424,7 @@ describe('SurveyResultsDisplayPanels', () => {
       },
     };
     const applyDecryptedOverrideToResponse = jest.fn(({ response }) => response);
-    const getLockedResponseKey = jest.fn(() => 'locked-response-key');
+    const getLockedResponseKey = mockWithArgs<[unknown?]>()(() => 'locked-response-key');
     const tree = renderSurveyResultsDisplayPanels({
       ...baseProps,
       account: '0xowner',

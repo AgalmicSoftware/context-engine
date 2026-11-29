@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import {
   buildSurveyResultsFallbackQuestionWritePlan,
   createSurveyResultsFallbackQuestionBuckets,
@@ -83,7 +84,7 @@ describe('surveyResultsFallbackQuestionWriteController', () => {
     const buckets = createSurveyResultsFallbackQuestionBuckets();
     const plan = buildSurveyResultsFallbackQuestionWritePlan(buckets, 'Q-Plan', 'summary');
     const error = new Error('fallback write failed');
-    const writeFallbackQuestion = jest.fn(() => {
+    const writeFallbackQuestion = mockWithArgs<[unknown?, unknown?, unknown?]>()(() => {
       throw error;
     });
 

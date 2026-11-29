@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 const mockBuildSbtAccessControlConditions = jest.fn();
 const mockResolveLitChain = jest.fn();
 
@@ -172,7 +173,7 @@ describe('surveyToolResponseGateController', () => {
 
   describe('resolveFieldEncryptionGateId', () => {
     it('returns the matching gate id when the field audience is gate', () => {
-      const getResponseGateOptionById = jest.fn(() => ({ gateId: 'gate-1' }));
+      const getResponseGateOptionById = mockWithArgs<[unknown?, unknown?]>()(() => ({ gateId: 'gate-1' }));
 
       const result = resolveFieldEncryptionGateId(
         {
@@ -213,7 +214,7 @@ describe('surveyToolResponseGateController', () => {
         .toLowerCase();
 
     it('returns the locked-question recipients immediately', () => {
-      const getEffectiveRecipientsForQid = jest.fn(() => ['0xLocked']);
+      const getEffectiveRecipientsForQid = mockWithArgs<[unknown?]>()(() => ['0xLocked']);
 
       const result = getEffectiveRecipientsForField(
         {
@@ -236,7 +237,7 @@ describe('surveyToolResponseGateController', () => {
     });
 
     it('returns gate-specific recipients for gate audiences', () => {
-      const getResponseGateOptionById = jest.fn(() => ({
+      const getResponseGateOptionById = mockWithArgs<[unknown?, unknown?]>()(() => ({
         gateId: 'gate-2',
         recipients: ['0xA', '0xB'],
       }));

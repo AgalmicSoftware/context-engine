@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import {
   areSurveyResponsesConsistent,
   resolveSurveyBaselineSourceSlice,
@@ -39,7 +40,7 @@ describe('surveyToolResponseSourceController', () => {
       conviction: {},
       additionalComments: {},
     };
-    const buildSliceFromUserAnswers = jest.fn(() => builtSlice);
+    const buildSliceFromUserAnswers = mockWithArgs<[unknown?]>()(() => builtSlice);
     const buildSliceFromLocalCache = jest.fn(() => ({
       answers: { q1: { value: 'from-cache' } },
       importance: {},
@@ -84,7 +85,7 @@ describe('surveyToolResponseSourceController', () => {
       conviction: {},
       additionalComments: {},
     };
-    const buildSliceFromUserAnswers = jest.fn(() => recentSlice);
+    const buildSliceFromUserAnswers = mockWithArgs<[unknown?]>()(() => recentSlice);
     const buildSliceFromLocalCache = jest.fn(() => ({
       answers: { q1: { value: 'stale local cache' } },
       importance: {},

@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 
@@ -9,7 +10,7 @@ const styleMap = {
 
 describe('SurveyResultsQuestionSummariesList', () => {
   it('renders question summaries through the supplied renderer', () => {
-    const renderQuestionSummary = jest.fn((questionId: string) => (
+    const renderQuestionSummary = mockWithArgs<[string, unknown?]>()((questionId: string) => (
       <div data-testid={`summary-${questionId}`}>{questionId}</div>
     ));
 

@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 
@@ -33,11 +34,11 @@ describe('SurveyResultsIndividualResponseBody', () => {
       questionID: 'Q1',
       answer: { encrypted: true, value: '[locked]' },
     };
-    const applyDecryptedOverrideToResponse = jest.fn(() => ({
+    const applyDecryptedOverrideToResponse = mockWithArgs<[unknown?]>()(() => ({
       ...answerRow,
       answer: { encrypted: true, value: 'Visible answer' },
     }));
-    const getLockedResponseKey = jest.fn(() => 'survey|responder|q1|hash');
+    const getLockedResponseKey = mockWithArgs<[unknown?]>()(() => 'survey|responder|q1|hash');
     const rows = buildSurveyResultsIndividualResponseDisplayRows({
       account: '0xABC',
       applyDecryptedOverrideToResponse,

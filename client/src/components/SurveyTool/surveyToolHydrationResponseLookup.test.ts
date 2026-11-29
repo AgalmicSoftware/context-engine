@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import {
   applyDraftHydrationEffects,
   applyLocalCacheRehydrateAppliedEffects,
@@ -550,7 +551,7 @@ describe('surveyToolHydrationResponseLookup', () => {
         .toLowerCase(),
     );
     const getExtraScopeSlugs = jest.fn(() => ['alpha']);
-    const resolveQuestionSlugMapForIds = jest.fn(
+    const resolveQuestionSlugMapForIds = mockWithArgs<[unknown?, unknown?]>()(
       () =>
         new Map([
           ['q1', 'alpha'],
@@ -909,7 +910,7 @@ describe('surveyToolHydrationResponseLookup', () => {
         .trim()
         .toLowerCase(),
     );
-    const getExtraScopeSlugs = jest.fn(() => ['alpha']);
+    const getExtraScopeSlugs = mockWithArgs<[unknown?]>()(() => ['alpha']);
 
     expect(
       resolveLocalCacheHydrationSignatureLookup({

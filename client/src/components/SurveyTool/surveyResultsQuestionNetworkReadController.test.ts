@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import {
   runSurveyResultsQuestionNetworkAsyncReadController,
   runSurveyResultsQuestionNetworkReadController,
@@ -164,7 +165,7 @@ describe('surveyResultsQuestionNetworkReadController', () => {
   });
 
   it('normalizes ready cached responses with the scoped read identity args', () => {
-    const readQuestionBucket = jest.fn(() => ({
+    const readQuestionBucket = mockWithArgs<[unknown?, unknown?]>()(() => ({
       questionsLatestBlock: 12,
       questionResponsesLatestBlock: 13,
       questions: {

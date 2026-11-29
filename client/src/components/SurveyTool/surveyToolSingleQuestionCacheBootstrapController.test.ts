@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import {
   buildSingleQuestionPreservedPoolState,
   buildSingleQuestionSourceRestoreContextPlan,
@@ -55,7 +56,11 @@ describe('surveyToolSingleQuestionCacheBootstrapController', () => {
   });
 
   it('plans source slug candidates and retry cleanup without clearing retries in the helper', () => {
-    const getQuestionFetchCandidateSlugs = jest.fn(() => ['edge', 'fallback', '']);
+    const getQuestionFetchCandidateSlugs = mockWithArgs<[unknown?, unknown?, unknown?]>()(() => [
+      'edge',
+      'fallback',
+      '',
+    ]);
 
     expect(
       buildSingleQuestionSourceRestoreContextPlan({
@@ -524,7 +529,7 @@ describe('surveyToolSingleQuestionCacheBootstrapController', () => {
       tags: ['stable'],
     };
     const pickBetterQuestionPayload = jest.fn((current) => current);
-    const areQuestionPayloadsEquivalent = jest.fn(() => true);
+    const areQuestionPayloadsEquivalent = mockWithArgs<[unknown?, unknown?]>()(() => true);
 
     const result = await resolveSingleQuestionCacheBootstrap({
       questionId: 'q1',

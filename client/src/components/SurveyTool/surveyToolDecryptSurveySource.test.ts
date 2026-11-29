@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import { webcrypto } from 'crypto';
 import { ethers } from 'ethers';
 import { cryptoUtils } from '../../utilities/crypto/cryptography';
@@ -12,7 +13,7 @@ import { processRatingEnvelopesForSubmit } from './surveyToolRatingEnvelopeSubmi
 
 describe('surveyToolDecryptSurveySource', () => {
   it('normalizes latest responses into a typed source slice and rating envelope map', () => {
-    const buildSliceFromUserAnswers = jest.fn(() => ({
+    const buildSliceFromUserAnswers = mockWithArgs<[unknown?]>()(() => ({
       answers: { q1: { value: '*' } },
       importance: { q1: null },
       conviction: {},
