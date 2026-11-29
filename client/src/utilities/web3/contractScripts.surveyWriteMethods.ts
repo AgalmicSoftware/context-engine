@@ -29,8 +29,9 @@ export const WORKER_ANSWER_UPLOAD_CONCURRENCY = 4;
 export const createContractScriptsSurveyWriteMethods = <
   TContract extends SurveyWriteContract,
   TSigner extends SurveyWriteSigner,
+  TReadProvider = never,
 >(
-  deps: SurveyWriteDeps<TContract, TSigner>,
+  deps: SurveyWriteDeps<TContract, TSigner, TReadProvider>,
 ) => {
   const {
     ARWEAVE_ACTIVE,
@@ -63,8 +64,8 @@ export const createContractScriptsSurveyWriteMethods = <
   } = deps;
 
   // The host can supply wallet adapters; the configured constructor validates them.
-  const createSurveyContract = (address: string, provider: unknown): TContract =>
-    Reflect.construct(ethers.Contract, [address, SURVEYS, provider]);
+  const createSurveyContract = (address: string, provider: TSigner | TReadProvider): TContract =>
+    new ethers.Contract(address, SURVEYS, provider);
 
   const assertNonZeroBytes32 = (value: unknown, label: string): void => {
     if (!utils.isHexString(value, 32)) {

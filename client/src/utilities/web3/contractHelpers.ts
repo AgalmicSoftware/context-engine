@@ -287,7 +287,7 @@ const normalizeFundingErrorMessage = (error: unknown): string =>
     .toLowerCase();
 
 const createFundingError = (message: unknown, extra: Partial<FundingError> = {}): FundingError =>
-  Object.assign(Reflect.construct(Error, [message]), extra);
+  Object.assign(new Error(message === undefined ? undefined : String(message)), extra);
 
 const hasOptionalFields = (value: unknown): value is Readonly<Record<string, unknown>> =>
   value !== null && value !== undefined;

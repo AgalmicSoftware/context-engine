@@ -580,7 +580,11 @@ type SurveyWriteReceipt = Partial<Awaited<ReturnType<typeof sendContractWriteVia
 type SurveyWriteGasOptions = Parameters<typeof resolveTxGasOverrides>[0];
 type SurveyWriteSendOptions = Parameters<typeof sendContractWriteViaProvider>[0];
 // Each method resolves its callbacks when needed, so partial adapters can stop at validation.
-export type SurveyWriteDeps<TContract extends SurveyWriteContract, TSigner extends SurveyWriteSigner> = {
+export type SurveyWriteDeps<
+  TContract extends SurveyWriteContract,
+  TSigner extends SurveyWriteSigner,
+  TReadProvider = never,
+> = {
   ARWEAVE_ACTIVE: boolean;
   GAS_FALLBACKS?: Partial<Pick<typeof GAS_FALLBACKS, 'addSurvey' | 'addQuestions' | 'submitResponses'>>;
   STORAGE_RESOURCE_KEYS: Pick<
@@ -594,7 +598,7 @@ export type SurveyWriteDeps<TContract extends SurveyWriteContract, TSigner exten
   ): unknown;
   clearReadCachesForGroup?(group: unknown): void;
   getSessionAddresses?: typeof import('./sessionAddressHelpers.js').getSessionAddresses;
-  getSurveysReadProviderForSession?(group: unknown, cfg: unknown, chain: unknown): unknown;
+  getSurveysReadProviderForSession?(group: unknown, cfg: unknown, chain: unknown): TReadProvider | null | undefined;
   resolveArweaveUploadOpts(
     group?: unknown,
     options?: Parameters<typeof import('../arweave/arweaveUploadHelpers.js').resolveArweaveUploadOpts>[1],
@@ -604,7 +608,11 @@ export type SurveyWriteDeps<TContract extends SurveyWriteContract, TSigner exten
     Partial<Pick<ReturnType<typeof createLogger>, 'log' | 'error'>>;
   cryptoUtils: Partial<Pick<typeof cryptoUtils, 'hashIdentifier'>> | null;
   ethers: Pick<typeof ethers, 'constants'> & {
-    Contract: new (...args: never[]) => TContract;
+    Contract: new (
+      address: string,
+      contractInterface: ethers.ContractInterface,
+      signerOrProvider?: TSigner | TReadProvider,
+    ) => TContract;
     providers: {
       Web3Provider: new (
         provider: ConstructorParameters<typeof providers.Web3Provider>[0],

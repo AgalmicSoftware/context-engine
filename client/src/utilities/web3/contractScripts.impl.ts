@@ -926,7 +926,9 @@ const contractScripts: any = {
   ...createContractEventListenerMethods(contractEventListenerDeps),
 
   ...createContractScriptsSurveyEventReadMethods(contractScriptsRuntimeDeps),
-  ...createContractScriptsSurveyWriteMethods(contractScriptsRuntimeDeps),
+  ...createContractScriptsSurveyWriteMethods<ethers.Contract, ethers.Signer, ethers.providers.Provider>(
+    contractScriptsRuntimeDeps,
+  ),
   ...createContractScriptsSbtRegistryMethods(contractScriptsRuntimeDeps),
   ...createContractScriptsSurveyPayloadReadMethods(contractScriptsRuntimeDeps),
   ...createContractScriptsSbtMintMethods(contractScriptsRuntimeDeps),
