@@ -1,3 +1,4 @@
+import { presentFixture } from './session.testUtils';
 import {
   CORRUPT_METADATA_TYPES,
   VALID_ARWEAVE_METADATA,
@@ -60,8 +61,8 @@ describe('sessionParsers', () => {
     expect(parsed.metadata.sessionName).toBe('Alpha Session');
     expect(parsed.metadata.sessionInfo).toBe('Fixture metadata for parser tests.');
     expect(parsed.metadata.tags).toEqual(['alpha', 'beta']);
-    expect(parsed.metadata.lit.network).toBe('chipotle');
-    expect(parsed.metadata.lit.userMaxPrice).toBe('123');
+    expect(presentFixture(parsed.metadata.lit).network).toBe('chipotle');
+    expect(presentFixture(parsed.metadata.lit).userMaxPrice).toBe('123');
     expect(parsed.metadata.sponsored).toBeUndefined();
     expect(parsed.metadata.sponsoredSbtAddress).toBeUndefined();
     expect(raw).toEqual(original);

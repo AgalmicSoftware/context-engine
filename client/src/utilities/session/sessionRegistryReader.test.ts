@@ -1,3 +1,4 @@
+import { readFixturePath, windowRuntime } from './session.testUtils';
 import { readRegistryCache, getRegistrySessionConfig } from './sessionRegistryReader.js';
 import { upsertCachedSessionWorkerConfig } from './sessionWorkerConfigCache.js';
 
@@ -20,8 +21,8 @@ describe('sessionRegistryReader', () => {
     localStorage.setItem('dg:sessionRegistryCache:v1', JSON.stringify(cache));
 
     const result = readRegistryCache();
-    expect(result.sessions.alpha.sessionName).toBe('Alpha');
-    expect(result.groups.alpha.sessionName).toBe('Alpha');
+    expect(readFixturePath(result, ['sessions', 'alpha', 'sessionName'])).toBe('Alpha');
+    expect(readFixturePath(result, ['groups', 'alpha', 'sessionName'])).toBe('Alpha');
   });
 
   it('resolves session config by slug', () => {
@@ -112,7 +113,7 @@ describe('sessionRegistryReader', () => {
 
   it('returns null when window is undefined (SSR guard)', () => {
     const origWindow = global.window;
-    delete global.window;
+    delete windowRuntime.window;
     try {
       expect(readRegistryCache()).toBeNull();
       expect(getRegistrySessionConfig('alpha')).toBeNull();

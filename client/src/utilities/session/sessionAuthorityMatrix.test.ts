@@ -1,3 +1,4 @@
+import { presentFixture } from './session.testUtils';
 import {
   AUTHORITY_MATRIX,
   AUTHORITY_SOURCES,
@@ -60,7 +61,7 @@ describe('sessionAuthorityMatrix', () => {
         allowedFallbacks: [],
       }),
     );
-    expect(resolveSessionAuthorityGroup('textMetadata', 'worker_canonical').authoritativeSource).toBe(
+    expect(presentFixture(resolveSessionAuthorityGroup('textMetadata', 'worker_canonical')).authoritativeSource).toBe(
       AUTHORITY_SOURCES.WORKER_KV,
     );
     expect(resolveSessionAuthorityGroup('gates', 'worker_canonical')).toEqual(
@@ -69,9 +70,9 @@ describe('sessionAuthorityMatrix', () => {
         fields: expect.arrayContaining(['gates', 'sponsored', 'sponsoredSbtAddress']),
       }),
     );
-    expect(resolveSessionAuthorityGroup('slugNormalization', 'worker_canonical').authoritativeSource).toBe(
-      AUTHORITY_SOURCES.WORKER_KV,
-    );
+    expect(
+      presentFixture(resolveSessionAuthorityGroup('slugNormalization', 'worker_canonical')).authoritativeSource,
+    ).toBe(AUTHORITY_SOURCES.WORKER_KV);
   });
 
   it('preserves registry and Arweave authority for every non-worker-canonical mode', () => {

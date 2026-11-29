@@ -1,3 +1,4 @@
+import type { SessionModeProfile, SessionModeAccessConditionDocument } from './sessionModeProfile';
 import {
   SESSION_MODE_PRESET_IDS,
   cloneSessionModePreset,
@@ -12,10 +13,17 @@ import {
   workerConfigAllowsAnonymousGroupDiscovery,
 } from '../../../../workers/shared/workerConfigModeValidation.mjs';
 
-const expectValidatorParity = (profile, expectedValid) => {
+const requireModeProfile = (profile: unknown): SessionModeProfile => {
+  if (!validateSessionModeProfile(profile).valid) throw new Error('Expected a valid mode profile fixture');
+  return profile as SessionModeProfile;
+};
+
+const expectValidatorParity = (profile: unknown, expectedValid: boolean) => {
   expect(validateSessionModeProfile(profile).valid).toBe(expectedValid);
   const expectedWorkerResult = expectedValid ? { ok: true } : expect.objectContaining({ ok: false });
-  const storageProfile = expectedValid ? compileSessionModeProfile(profile).storageProfile : undefined;
+  const storageProfile = expectedValid
+    ? compileSessionModeProfile(requireModeProfile(profile)).storageProfile
+    : undefined;
   const profileBearingRecord = {
     sessionModeProfile: profile,
     ...(storageProfile ? { storageProfile } : {}),
@@ -118,7 +126,7 @@ describe('session mode profile client/Worker validator parity', () => {
   });
 
   it('enforces the same 128-character access-condition text boundary', () => {
-    const withCondition = (condition) => {
+    const withCondition = (condition: SessionModeAccessConditionDocument['conditions'][number]) => {
       const profile = cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE);
       profile.preset = SESSION_MODE_PRESET_IDS.CUSTOM;
       profile.encryption.accessConditions = {
@@ -129,14 +137,14 @@ describe('session mode profile client/Worker validator parity', () => {
     };
 
     for (const condition of [
-      { kind: 'worker_role', role: 'r'.repeat(128) },
-      { kind: 'agent_grant_scope', scope: 's'.repeat(128) },
+      { kind: 'worker_role', role: 'r'.repeat(128) } as const,
+      { kind: 'agent_grant_scope', scope: 's'.repeat(128) } as const,
     ]) {
       expectValidatorParity(withCondition(condition), true);
     }
     for (const condition of [
-      { kind: 'worker_role', role: 'r'.repeat(129) },
-      { kind: 'agent_grant_scope', scope: 's'.repeat(129) },
+      { kind: 'worker_role', role: 'r'.repeat(129) } as const,
+      { kind: 'agent_grant_scope', scope: 's'.repeat(129) } as const,
     ]) {
       expectValidatorParity(withCondition(condition), false);
     }

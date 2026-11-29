@@ -1,3 +1,4 @@
+import { returnedFixture } from './session.testUtils';
 import {
   getCachedSessionWorkerConfig,
   getSessionWorkerConfigReplicaState,
@@ -76,9 +77,12 @@ describe('sessionWorkerConfigCache', () => {
     try {
       write();
       expect(readDuringNotification).toHaveBeenCalledTimes(1);
-      expect(Object.values(readDuringNotification.mock.results[0].value.bySession)).toEqual([
-        expect.objectContaining({ slug: 'cloud' }),
-      ]);
+      expect(
+        Object.values(
+          returnedFixture<ReturnType<typeof readSessionWorkerConfigCache>>(readDuringNotification.mock.results[0])
+            .bySession,
+        ),
+      ).toEqual([expect.objectContaining({ slug: 'cloud' })]);
       storageFailure = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
         throw new Error('Storage unavailable');
       });

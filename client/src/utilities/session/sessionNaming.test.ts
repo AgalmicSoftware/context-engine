@@ -10,7 +10,7 @@ import {
   validateRegistrySessionSlugForWrite,
 } from './sessionNaming.js';
 
-const collectSourceFiles = (directory) =>
+const collectSourceFiles = (directory: string): string[] =>
   fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const entryPath = path.join(directory, entry.name);
     if (entry.isDirectory()) return collectSourceFiles(entryPath);

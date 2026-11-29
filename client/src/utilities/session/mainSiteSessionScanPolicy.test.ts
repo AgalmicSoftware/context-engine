@@ -1,3 +1,6 @@
+import type { SessionScanPolicyHost } from './mainSiteSessionScanPolicy';
+export {};
+
 jest.mock('utilities/logging.js', () => ({
   __esModule: true,
   createLogger: jest.fn(),
@@ -31,7 +34,7 @@ jest.mock('../../utilities/sbt/sbtFullScanPolicy.js', () => ({
   readSbtFullScanPolicy: jest.fn(),
 }));
 
-const makeHost = (overrides = {}) => ({
+const makeHost = (overrides: Partial<jest.Mocked<SessionScanPolicyHost>> = {}) => ({
   getActiveSessionSlug: jest.fn().mockReturnValue(''),
   getCurrentPath: jest.fn().mockReturnValue(''),
   getSessionSlugHintFromSearch: jest.fn().mockReturnValue(null),
@@ -41,7 +44,7 @@ const makeHost = (overrides = {}) => ({
   ...overrides,
 });
 
-const setWindowValue = (value) => {
+const setWindowValue = (value: unknown) => {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'window');
   if (descriptor && descriptor.configurable === false) return;
   Object.defineProperty(globalThis, 'window', {
@@ -51,16 +54,16 @@ const setWindowValue = (value) => {
   });
 };
 
-let contractScriptsModule;
-let sessionSlugModule;
-let scanScopeModule;
-let listenersModule;
-let fullScanModule;
-let loggingModule;
-let createSessionScanPolicy;
-let mockLogger;
-let originalWindow;
-let consoleInfoSpy;
+let contractScriptsModule: jest.Mocked<typeof import('../../utilities/web3/chainGateway.js')>;
+let sessionSlugModule: jest.Mocked<typeof import('./sessionSlug.js')>;
+let scanScopeModule: jest.Mocked<typeof import('./sessionScanScope.js')>;
+let listenersModule: jest.Mocked<typeof import('../sbt/sbtInstanceListenersMode.js')>;
+let fullScanModule: jest.Mocked<typeof import('../sbt/sbtFullScanPolicy.js')>;
+let loggingModule: jest.Mocked<typeof import('../logging.js')>;
+let createSessionScanPolicy: typeof import('./mainSiteSessionScanPolicy.js').createSessionScanPolicy;
+let mockLogger: ReturnType<typeof import('../logging.js').createLogger>;
+let originalWindow: Window;
+let consoleInfoSpy: jest.SpyInstance<ReturnType<typeof console.info>, Parameters<typeof console.info>>;
 
 describe('createSessionScanPolicy', () => {
   beforeAll(() => {

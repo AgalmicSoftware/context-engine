@@ -1,3 +1,5 @@
+export {};
+
 jest.mock('./sessionSlug.js', () => ({
   __esModule: true,
   canonicalizeSessionSlug: jest.fn((value = '') =>

@@ -1,3 +1,4 @@
+import { sessionRuntime } from './session.testUtils';
 import {
   DEFAULT_SESSION_SCAN_MAX_BLOCK_RANGE,
   getAllowedSessionSlugs,
@@ -26,13 +27,13 @@ describe('sessionScanScope helpers', () => {
       localStorage.removeItem('ce:sessionScanSlugs');
     } catch (_) {}
     try {
-      delete globalThis.CE_SESSION_SCAN_SCOPE;
+      delete sessionRuntime.CE_SESSION_SCAN_SCOPE;
     } catch (_) {}
     try {
-      delete globalThis.CE_SESSION_SCAN_SLUGS;
+      delete sessionRuntime.CE_SESSION_SCAN_SLUGS;
     } catch (_) {}
     try {
-      delete globalThis.CE_SESSION_SCAN_RESOLVE_DEMO_SESSION_ALIASES;
+      delete sessionRuntime.CE_SESSION_SCAN_RESOLVE_DEMO_SESSION_ALIASES;
     } catch (_) {}
     try {
       delete process.env.REACT_APP_SESSION_SCAN_MAX_BLOCK_RANGE;
@@ -95,18 +96,18 @@ describe('sessionScanScope helpers', () => {
   });
 
   it('resolves the shipped general demo aliases in list mode when enabled', () => {
-    globalThis.CE_SESSION_SCAN_RESOLVE_DEMO_SESSION_ALIASES = true;
+    sessionRuntime.CE_SESSION_SCAN_RESOLVE_DEMO_SESSION_ALIASES = true;
     expect(normalizeSessionScanSlugs(['general', 'Context Engine', 'general'])).toEqual(['']);
   });
 
   it('keeps unknown aliases literal when demoSessions alias resolution is disabled', () => {
-    globalThis.CE_SESSION_SCAN_RESOLVE_DEMO_SESSION_ALIASES = false;
+    sessionRuntime.CE_SESSION_SCAN_RESOLVE_DEMO_SESSION_ALIASES = false;
     expect(normalizeSessionScanSlugs(['Context Engine'])).toEqual(['Context Engine']);
   });
 
   it('prefers URL param over localStorage and globalThis', () => {
     localStorage.setItem('ce:sessionScanScope', 'general');
-    globalThis.CE_SESSION_SCAN_SCOPE = 'all';
+    sessionRuntime.CE_SESSION_SCAN_SCOPE = 'all';
 
     window.history.replaceState({}, '', '/?ceSessionScanScope=active');
     expect(readSessionScanScope()).toBe('active');
@@ -117,7 +118,7 @@ describe('sessionScanScope helpers', () => {
   });
 
   it('falls back to localStorage then globalThis', () => {
-    globalThis.CE_SESSION_SCAN_SCOPE = 'general';
+    sessionRuntime.CE_SESSION_SCAN_SCOPE = 'general';
     expect(readSessionScanScope()).toBe('general');
 
     localStorage.setItem('ce:sessionScanScope', 'active');
@@ -134,14 +135,14 @@ describe('sessionScanScope helpers', () => {
 
   it('readSessionScanSlugs prefers URL param over localStorage and globalThis', () => {
     localStorage.setItem('ce:sessionScanSlugs', 'alpha,beta');
-    globalThis.CE_SESSION_SCAN_SLUGS = ['gamma'];
+    sessionRuntime.CE_SESSION_SCAN_SLUGS = ['gamma'];
 
     window.history.replaceState({}, '', '/?ceSessionScanSlugs=general,delta');
     expect(readSessionScanSlugs()).toEqual(['', 'delta']);
   });
 
   it('readSessionScanSlugs falls back to localStorage then globalThis', () => {
-    globalThis.CE_SESSION_SCAN_SLUGS = ['gamma'];
+    sessionRuntime.CE_SESSION_SCAN_SLUGS = ['gamma'];
     expect(readSessionScanSlugs()).toEqual(['gamma']);
 
     localStorage.setItem('ce:sessionScanSlugs', JSON.stringify(['general', 'alpha', 'ALPHA']));
@@ -149,7 +150,7 @@ describe('sessionScanScope helpers', () => {
   });
 
   it('readSessionScanSlugs resolves demoSessions aliases from stored list values', () => {
-    globalThis.CE_SESSION_SCAN_RESOLVE_DEMO_SESSION_ALIASES = true;
+    sessionRuntime.CE_SESSION_SCAN_RESOLVE_DEMO_SESSION_ALIASES = true;
     localStorage.setItem('ce:sessionScanSlugs', JSON.stringify(['Context Engine', 'general']));
     expect(readSessionScanSlugs()).toEqual(['']);
   });
@@ -212,6 +213,7 @@ describe('sessionScanScope helpers', () => {
       maxBlockRange: 10000,
     });
     expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error('Unexpected scan-window result');
     expect(result.fromBlock).toBe(100);
     expect(result.toBlock).toBe(10099);
     expect(result.wasCapped).toBe(true);
@@ -225,6 +227,7 @@ describe('sessionScanScope helpers', () => {
       resolvedWindow: { fromBlock: 10, toBlock: 20 },
     });
     expect(openEnded.ok).toBe(true);
+    if (!openEnded.ok) throw new Error('Unexpected scan-window result');
     expect(openEnded.fromBlock).toBe(10);
     expect(openEnded.requestedToBlock).toBe(20);
     expect(openEnded.toBlock).toBe(20);
@@ -238,6 +241,7 @@ describe('sessionScanScope helpers', () => {
       resolvedWindow: { fromBlock: 10, toBlock: 20 },
     });
     expect(missingStart.ok).toBe(true);
+    if (!missingStart.ok) throw new Error('Unexpected scan-window result');
     expect(missingStart.fromBlock).toBe(10);
     expect(missingStart.toBlock).toBe(20);
   });
@@ -249,6 +253,7 @@ describe('sessionScanScope helpers', () => {
       resolvedWindow: { toBlock: 20 },
     });
     expect(missingStartEverywhere.ok).toBe(false);
+    if (missingStartEverywhere.ok) throw new Error('Unexpected scan-window result');
     expect(missingStartEverywhere.code).toBe('invalid_block_limits');
   });
 
@@ -259,6 +264,7 @@ describe('sessionScanScope helpers', () => {
       resolvedWindow: { fromBlock: 30, toBlock: 30 },
     });
     expect(inverted.ok).toBe(false);
+    if (inverted.ok) throw new Error('Unexpected scan-window result');
     expect(inverted.code).toBe('invalid_block_limits');
   });
 
@@ -269,6 +275,7 @@ describe('sessionScanScope helpers', () => {
       resolvedWindow: { fromBlock: 1, toBlock: 1000000 },
     });
     expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error('Unexpected scan-window result');
     expect(result.toBlock).toBe(DEFAULT_SESSION_SCAN_MAX_BLOCK_RANGE);
     expect(result.maxBlockRange).toBe(DEFAULT_SESSION_SCAN_MAX_BLOCK_RANGE);
   });
@@ -285,6 +292,7 @@ describe('sessionScanScope helpers', () => {
     });
 
     expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error('Unexpected scan-window result');
     expect(result.toBlock).toBe(75000);
     expect(result.maxBlockRange).toBe(75000);
   });

@@ -1,3 +1,5 @@
+import { presentFixture } from './session.testUtils';
+import { sessionRuntime } from './session.testUtils';
 import {
   DEFAULT_GLOBAL_SESSION_SCOPE,
   normalizeGlobalSessionSelection,
@@ -7,17 +9,17 @@ import {
 } from './globalSessionState.js';
 import { CE_SESSION_SCAN_SCOPE, CE_SESSION_SCAN_SLUGS } from '../../variables/appConfig.js';
 
-const ORIGINAL_RUNTIME_SCOPE = globalThis.CE_SESSION_SCAN_SCOPE;
-const ORIGINAL_RUNTIME_SLUGS = globalThis.CE_SESSION_SCAN_SLUGS;
+const ORIGINAL_RUNTIME_SCOPE = sessionRuntime.CE_SESSION_SCAN_SCOPE;
+const ORIGINAL_RUNTIME_SLUGS = sessionRuntime.CE_SESSION_SCAN_SLUGS;
 
 describe('globalSessionState helpers', () => {
   beforeEach(() => {
     localStorage.clear();
     try {
-      delete globalThis.CE_SESSION_SCAN_SCOPE;
+      delete sessionRuntime.CE_SESSION_SCAN_SCOPE;
     } catch (_) {}
     try {
-      delete globalThis.CE_SESSION_SCAN_SLUGS;
+      delete sessionRuntime.CE_SESSION_SCAN_SLUGS;
     } catch (_) {}
   });
 
@@ -169,8 +171,8 @@ describe('globalSessionState helpers', () => {
   });
 
   it('mirrors the saved selection into legacy runtime scan globals', () => {
-    globalThis.CE_SESSION_SCAN_SCOPE = 'active';
-    globalThis.CE_SESSION_SCAN_SLUGS = ['edge'];
+    sessionRuntime.CE_SESSION_SCAN_SCOPE = 'active';
+    sessionRuntime.CE_SESSION_SCAN_SLUGS = ['edge'];
 
     const selection = writeGlobalSessionSelection({
       primarySessionSlug: 'edge',
@@ -178,8 +180,8 @@ describe('globalSessionState helpers', () => {
       selectedSessionSlugs: ['general', 'alpha'],
     });
 
-    expect(globalThis.CE_SESSION_SCAN_SCOPE).toBe('list');
-    expect(globalThis.CE_SESSION_SCAN_SLUGS).toEqual(selection.selectedSessionSlugs);
+    expect(sessionRuntime.CE_SESSION_SCAN_SCOPE).toBe('list');
+    expect(sessionRuntime.CE_SESSION_SCAN_SLUGS).toEqual(selection.selectedSessionSlugs);
   });
 
   it('starts on the default when the remembered session has been retired from the lists', () => {
@@ -208,7 +210,7 @@ describe('globalSessionState helpers', () => {
       primarySessionSlug: 'eddy26',
       selectedSessionSlugs: ['eddy26'],
     });
-    expect(JSON.parse(localStorage.getItem('ce:sessionScanSlugs'))).toEqual(['eddy26']);
+    expect(JSON.parse(presentFixture(localStorage.getItem('ce:sessionScanSlugs')))).toEqual(['eddy26']);
 
     // A list holding only the retired session becomes the site's default list.
     localStorage.setItem('ce:primarySessionSlug', 'rxc-ra-test');
@@ -321,17 +323,17 @@ describe('globalSessionState helpers', () => {
   afterAll(() => {
     if (typeof ORIGINAL_RUNTIME_SCOPE === 'undefined') {
       try {
-        delete globalThis.CE_SESSION_SCAN_SCOPE;
+        delete sessionRuntime.CE_SESSION_SCAN_SCOPE;
       } catch (_) {}
     } else {
-      globalThis.CE_SESSION_SCAN_SCOPE = ORIGINAL_RUNTIME_SCOPE;
+      sessionRuntime.CE_SESSION_SCAN_SCOPE = ORIGINAL_RUNTIME_SCOPE;
     }
     if (typeof ORIGINAL_RUNTIME_SLUGS === 'undefined') {
       try {
-        delete globalThis.CE_SESSION_SCAN_SLUGS;
+        delete sessionRuntime.CE_SESSION_SCAN_SLUGS;
       } catch (_) {}
     } else {
-      globalThis.CE_SESSION_SCAN_SLUGS = ORIGINAL_RUNTIME_SLUGS;
+      sessionRuntime.CE_SESSION_SCAN_SLUGS = ORIGINAL_RUNTIME_SLUGS;
     }
   });
 });

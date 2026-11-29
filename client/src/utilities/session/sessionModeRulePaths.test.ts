@@ -1,3 +1,5 @@
+import type { SessionModeProfile } from './sessionModeProfile';
+import { presentFixture } from './session.testUtils';
 import { validateSessionModeProfile } from './sessionModeProfile';
 import { RULE_FIXTURES, registry } from './sessionModeRuleFixtures.testUtils';
 import { validateWorkerConfigModeValues } from '../../../../workers/shared/workerConfigModeValidation.mjs';
@@ -7,13 +9,17 @@ import {
   ruleCodeForWorkerModePath,
 } from '@ce-shared/sessionModeRulePaths.mjs';
 
-const workerPath = (profile) =>
-  validateWorkerConfigModeValues({ sessionModeProfile: profile }, { allowPartialProfileStorage: true }).path;
+const workerPath = (profile: SessionModeProfile): string => {
+  const result = validateWorkerConfigModeValues({ sessionModeProfile: profile }, { allowPartialProfileStorage: true });
+  if (!('path' in result) || typeof result.path !== 'string')
+    throw new Error('Expected a rejected Worker mode with a path');
+  return result.path;
+};
 
 describe('Worker mode paths map to rules-table codes', () => {
   it.each(Object.entries(RULE_FIXTURES))('%s', (code, profile) => {
     const { issues } = validateSessionModeProfile(profile);
-    const issue = issues.find((entry) => entry.code === code);
+    const issue = presentFixture(issues.find((entry) => entry.code === code));
     expect(issue).toBeDefined();
     const path = workerPath(profile);
     expect(path).toBe(`sessionModeProfile.${issue.path}`);

@@ -1,3 +1,4 @@
+import { presentFixture, fixtureRecord } from './session.testUtils';
 import demoSessions from '../../variables/demo/demo_sessions.json';
 import { KNOWN_SESSION_CONFIGS, KNOWN_SESSIONS } from './knownSessionsFile';
 import {
@@ -43,7 +44,7 @@ describe('sessionDemoCompat', () => {
 
   it('keeps the demo data of a listed demo session and takes its Worker from the list', () => {
     const { worker, sessionId } = KNOWN_SESSIONS['demo-sh'];
-    const config = getDemoSessionConfigByKey('demo-sh');
+    const config = presentFixture(getDemoSessionConfigByKey('demo-sh'));
 
     // /about checks the allowed origins before preloading it; fixtures read its seed.
     expect(config.allowOrigins).toEqual(demoSessions['demo-sh'].allowOrigins);
@@ -94,8 +95,8 @@ describe('sessionDemoCompat', () => {
     expect(seed.ai).not.toBe(demoSessions.general.ai);
     expect(seed.contracts).not.toBe(demoSessions.general.contracts);
 
-    seed.ai.models.fast.model = 'gpt-test';
-    seed.contracts.surveys = { address: '0x123' };
+    fixtureRecord(fixtureRecord(fixtureRecord(seed.ai).models).fast).model = 'gpt-test';
+    fixtureRecord(seed.contracts).surveys = { address: '0x123' };
 
     expect(demoSessions.general.ai.models.fast.model).toBe(originalModel);
     expect(demoSessions.general.contracts).toBe(originalContracts);

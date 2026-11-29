@@ -1,3 +1,5 @@
+import type { SessionModeProfile, SessionModeAccessConditionDocument } from './sessionModeProfile';
+import { presentFixture, fixtureRecord } from './session.testUtils';
 import { classifySessionModeProfileSupport, compileSessionModeProfile } from './sessionModeProfile';
 import {
   SESSION_MODE_DECLARED_SUPPORT,
@@ -9,16 +11,21 @@ import {
   validateWorkerConfigModeValues,
 } from '../../../../workers/shared/workerConfigModeValidation.mjs';
 
-const emptyObservedSupport = () =>
-  Object.fromEntries(Object.keys(SESSION_MODE_DECLARED_SUPPORT).map((dimension) => [dimension, new Set()]));
+type ObservedSupport = Record<string, Set<string>>;
 
-const addAccessConditions = (observed, accessConditions) => {
+const emptyObservedSupport = (): ObservedSupport =>
+  Object.fromEntries(Object.keys(SESSION_MODE_DECLARED_SUPPORT).map((dimension) => [dimension, new Set<string>()]));
+
+const addAccessConditions = (
+  observed: ObservedSupport,
+  accessConditions: SessionModeAccessConditionDocument | undefined,
+) => {
   if (!accessConditions) return;
   observed.accessMatch.add(accessConditions.match);
   accessConditions.conditions.forEach((condition) => observed.accessCondition.add(condition.kind));
 };
 
-const observeReachableProfile = (observed, profile) => {
+const observeReachableProfile = (observed: ObservedSupport, profile: SessionModeProfile) => {
   observed.preset.add(profile.preset);
   observed.authority.add(profile.authority.mode);
   observed.storage.add(profile.storage.backend);
@@ -54,8 +61,8 @@ describe('canonical session mode assurance fixtures', () => {
       expect(validateDeploymentModeValues(config)).toEqual({ ok: true });
       expect(validateWorkerConfigModeValues(config)).toEqual({ ok: true });
       if (id === 'cloudflare-lit') {
-        expect(profile.storage.payloadAccessControl.gate).toBe('role_gate');
-        expect(storageProfile.payloadAccessControl.gate).toBe('none');
+        expect(presentFixture(profile.storage.payloadAccessControl).gate).toBe('role_gate');
+        expect(fixtureRecord(storageProfile.payloadAccessControl).gate).toBe('none');
       }
     }
   });
@@ -92,7 +99,7 @@ describe('canonical session mode assurance fixtures', () => {
 
     expect(actualSentinels).toEqual(expectedSentinels);
     for (const { dimension, value, expectedStatus, expectedIssueCode, profile } of sentinels) {
-      expect(SESSION_MODE_DECLARED_SUPPORT[dimension][value]).toBe(expectedStatus);
+      expect(fixtureRecord(SESSION_MODE_DECLARED_SUPPORT[dimension])[value]).toBe(expectedStatus);
       const support = classifySessionModeProfileSupport(profile);
       expect({ dimension, value, status: support.status }).toEqual({ dimension, value, status: expectedStatus });
       expect(support.validation.issues.map(({ code }) => code)).toContain(expectedIssueCode);

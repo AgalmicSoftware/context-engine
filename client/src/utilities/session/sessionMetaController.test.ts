@@ -1,3 +1,5 @@
+import type { SessionMetaRefreshHost, SessionMetaRefreshController } from './sessionMetaController';
+import { requireError, presentFixture } from './session.testUtils';
 import {
   createSessionMetaRefreshController,
   refreshSessionInfoForSlug,
@@ -136,7 +138,7 @@ describe('sessionMetaController', () => {
     expect(result.errors).toHaveLength(1);
     expect(result.errors[0].fieldKey).toBe('sessionName');
     expect(result.errors[0].error).toBeInstanceOf(Error);
-    expect(result.errors[0].error.message).toBe('not authorized');
+    expect(requireError(result.errors[0].error).message).toBe('not authorized');
   });
 
   it('refresh controller applies session info once per slug/account/envelope and resets on destroy', async () => {
@@ -248,14 +250,29 @@ describe('sessionMetaController account changes', () => {
     sessionInfoEncrypted: 'session-info-env',
     encryptedFields: { sessionName: 'name-env', sessionHeader: 'header-env' },
   };
-  const DECRYPTED = {
+  const DECRYPTED: Record<string, string> = {
     'session-info-env': 'Private session info',
     'name-env': 'Private Session Name',
     'header-env': 'ar://private-header',
   };
 
-  const createHarness = ({ decryptEnvelopeValue = jest.fn(async (encrypted) => DECRYPTED[encrypted]) } = {}) => {
-    const harness = {
+  type DecryptMock = jest.MockedFunction<SessionMetaRefreshHost['decryptEnvelopeValue']>;
+  type Harness = {
+    account: string;
+    state: {
+      sessionInfoOverrides: Record<string, string>;
+      sessionNameOverrides: Record<string, string>;
+      sessionHeaderOverrides: Record<string, string>;
+    };
+    decryptEnvelopeValue: DecryptMock;
+    controller?: SessionMetaRefreshController;
+    refresh?: () => Promise<void>;
+  };
+
+  const createHarness = ({
+    decryptEnvelopeValue = jest.fn(async (encrypted: unknown) => DECRYPTED[String(encrypted)]),
+  }: { decryptEnvelopeValue?: DecryptMock } = {}) => {
+    const harness: Harness = {
       account: ACCOUNT,
       state: { sessionInfoOverrides: {}, sessionNameOverrides: {}, sessionHeaderOverrides: {} },
       decryptEnvelopeValue,
@@ -273,10 +290,11 @@ describe('sessionMetaController account changes', () => {
       warn: jest.fn(),
     });
     harness.refresh = async () => {
-      await harness.controller.refreshSessionInfo();
-      await harness.controller.refreshSessionMetaFields();
+      await presentFixture(harness.controller).refreshSessionInfo();
+      await presentFixture(harness.controller).refreshSessionMetaFields();
     };
-    return harness;
+    if (!harness.controller || !harness.refresh) throw new Error('Expected an initialized controller harness');
+    return Object.assign(harness, { controller: harness.controller, refresh: harness.refresh });
   };
 
   it('clears decrypted session name, info, and header after logout', async () => {
@@ -305,7 +323,7 @@ describe('sessionMetaController account changes', () => {
     expect(harness.state).toEqual({ sessionInfoOverrides: {}, sessionNameOverrides: {}, sessionHeaderOverrides: {} });
     expect(harness.decryptEnvelopeValue).toHaveBeenCalledTimes(6);
 
-    harness.decryptEnvelopeValue.mockImplementation(async (encrypted) => DECRYPTED[encrypted]);
+    harness.decryptEnvelopeValue.mockImplementation(async (encrypted) => DECRYPTED[String(encrypted)]);
     harness.account = ACCOUNT;
     await harness.refresh();
 
@@ -313,16 +331,16 @@ describe('sessionMetaController account changes', () => {
   });
 
   it('drops a decrypt that finishes after the account changed', async () => {
-    let finishDecrypt = () => undefined;
+    let finishDecrypt: () => void = () => undefined;
     const decryptEnvelopeValue = jest.fn(
-      (encrypted) =>
-        new Promise((resolve) => {
-          finishDecrypt = () => resolve(DECRYPTED[encrypted]);
+      (encrypted: unknown) =>
+        new Promise<unknown>((resolve) => {
+          finishDecrypt = () => resolve(DECRYPTED[String(encrypted)]);
         }),
     );
     const harness = createHarness({ decryptEnvelopeValue });
 
-    const pending = harness.controller.refreshSessionInfo();
+    const pending = presentFixture(harness.controller).refreshSessionInfo();
     harness.account = '';
     finishDecrypt();
     await pending;

@@ -1,3 +1,7 @@
+import { presentFixture } from './session.testUtils';
+import { fixtureString } from '../web3/web3.testUtils';
+export {};
+
 jest.mock('../../utilities/web3/chainGateway.js', () => ({
   __esModule: true,
   getSessionConfigBySlug: jest.fn(),
@@ -16,10 +20,21 @@ jest.mock('../../utilities/survey/questionRouting.js', () => ({
   resolveStrictSessionValue: jest.fn(),
 }));
 
-const { getSessionCfg, getSessionChainId, getSessionNetwork } = require('./mainSiteSessionConfig.js');
-const contractScriptsModule = require('../../utilities/web3/chainGateway.js');
-const sessionSlugModule = require('./sessionSlug.js');
-const questionRoutingModule = require('../../utilities/survey/questionRouting.js');
+const {
+  getSessionCfg,
+  getSessionChainId,
+  getSessionNetwork,
+}: typeof import('./mainSiteSessionConfig.js') = require('./mainSiteSessionConfig.js');
+const contractScriptsModule: {
+  getSessionConfigBySlug: jest.MockedFunction<(slug: unknown) => unknown>;
+  getSessionConfigBySlugOrDefault: jest.MockedFunction<(slug: unknown) => unknown>;
+  getSessionChainId: jest.MockedFunction<(slug: string) => unknown>;
+  getSessionNetwork: jest.MockedFunction<(slug: string) => unknown>;
+} = require('../../utilities/web3/chainGateway.js');
+const sessionSlugModule: jest.Mocked<typeof import('./sessionSlug.js')> = require('./sessionSlug.js');
+const questionRoutingModule: jest.Mocked<
+  typeof import('../../utilities/survey/questionRouting.js')
+> = require('../../utilities/survey/questionRouting.js');
 
 describe('mainSiteSessionConfig', () => {
   beforeEach(() => {
@@ -34,7 +49,7 @@ describe('mainSiteSessionConfig', () => {
       source: 'default',
     }));
     questionRoutingModule.resolveStrictSessionValue.mockImplementation((slug, _strictLookup, resolver) =>
-      resolver(slug),
+      presentFixture(resolver)(fixtureString(slug)),
     );
   });
 
@@ -56,7 +71,7 @@ describe('mainSiteSessionConfig', () => {
       }));
       questionRoutingModule.resolveStrictSessionValue.mockImplementation((slug, strictLookup, resolver) => {
         expect(strictLookup).toBe(contractScriptsModule.getSessionConfigBySlug);
-        return resolver(slug);
+        return presentFixture(resolver)(fixtureString(slug));
       });
 
       const result = getSessionCfg(' Edge ');

@@ -1,3 +1,4 @@
+import { fixtureRecord } from './session.testUtils';
 import {
   normalizeLitMetadataNetwork,
   normalizeSessionNaming,
@@ -21,7 +22,7 @@ describe('sessionMetadata gate handling', () => {
       },
     };
 
-    const stripped = stripAuthoritativeSessionGateFields(metadata);
+    const stripped = fixtureRecord(stripAuthoritativeSessionGateFields(metadata));
 
     expect(stripped.slug).toBe('demo');
     expect(stripped.sessionName).toBe('Demo');
@@ -42,10 +43,10 @@ describe('sessionMetadata gate handling', () => {
       },
     };
 
-    const normalized = normalizeLitMetadataNetwork(metadata);
+    const normalized = fixtureRecord(normalizeLitMetadataNetwork(metadata));
 
-    expect(normalized.lit.network).toBe('chipotle');
-    expect(normalized.lit.defaultGateId).toBe('gate-1');
+    expect(fixtureRecord(normalized.lit).network).toBe('chipotle');
+    expect(fixtureRecord(normalized.lit).defaultGateId).toBe('gate-1');
     expect(metadata.lit.network).toBe('NAGA_DEV');
   });
 
@@ -57,11 +58,11 @@ describe('sessionMetadata gate handling', () => {
       },
     };
 
-    const normalized = normalizeLitMetadataNetwork(metadata);
+    const normalized = fixtureRecord(normalizeLitMetadataNetwork(metadata));
 
     expect(normalized.litNetwork).toBeUndefined();
-    expect(normalized.lit.network).toBe('chipotle');
-    expect(normalized.lit.defaultGateId).toBe('gate-2');
+    expect(fixtureRecord(normalized.lit).network).toBe('chipotle');
+    expect(fixtureRecord(normalized.lit).defaultGateId).toBe('gate-2');
     expect(metadata.litNetwork).toBe('naga_test');
   });
 
@@ -73,7 +74,7 @@ describe('sessionMetadata gate handling', () => {
       orgInfoEncrypted: '{"v":1}',
     };
 
-    const normalized = normalizeSessionNaming(metadata);
+    const normalized = fixtureRecord(normalizeSessionNaming(metadata));
 
     expect(normalized.sessionName).toBe('Modern Session');
     expect(normalized.orgName).toBeUndefined();
@@ -91,8 +92,8 @@ describe('sessionMetadata gate handling', () => {
       litNetwork: { also: 'bad' },
     };
 
-    const naming = normalizeSessionNaming(metadata);
-    const lit = normalizeLitMetadataNetwork(metadata);
+    const naming = fixtureRecord(normalizeSessionNaming(metadata));
+    const lit = fixtureRecord(normalizeLitMetadataNetwork(metadata));
 
     expect(naming.sessionName).toBeUndefined();
     expect(naming.sessionInfo).toBeUndefined();
