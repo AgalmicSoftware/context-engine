@@ -17,12 +17,20 @@ import {
   setupDocumentLibraryPanelTestLifecycle,
 } from './DocumentLibraryPanel.testUtils';
 
+type ViewerResponseFixture = {
+  ok?: boolean;
+  blob: () => Promise<Pick<Blob, 'type' | 'text'>>;
+  headers: Pick<Headers, 'get'>;
+};
+const mockViewerFetch = () =>
+  jest.mocked<(input: RequestInfo | URL, init?: RequestInit) => Promise<ViewerResponseFixture>>(global.fetch);
+
 describe('DocumentLibraryPanel viewer race guards', () => {
   setupDocumentLibraryPanelTestLifecycle();
 
   it('keeps image documents previewable and downloadable in the viewer', async () => {
     const imageBlob = new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' });
-    (global.fetch as jest.Mock).mockResolvedValue({
+    mockViewerFetch().mockResolvedValue({
       ok: true,
       blob: async () => imageBlob,
       headers: {
@@ -64,7 +72,7 @@ describe('DocumentLibraryPanel viewer race guards', () => {
     fireEvent.click(viewButton);
 
     await waitFor(() => {
-      expect(global.fetch as jest.Mock).toHaveBeenCalled();
+      expect(mockViewerFetch()).toHaveBeenCalled();
       expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
     });
     expect(await screen.findByTestId(E2E_TESTIDS.DOC_VIEWER_IMAGE)).toBeInTheDocument();
@@ -134,8 +142,8 @@ describe('DocumentLibraryPanel viewer race guards', () => {
   it('keeps late document open requests from replacing the current viewer', async () => {
     const slowTxId = 'S'.repeat(43);
     const fastTxId = 'F'.repeat(43);
-    const slowFetch = createDeferred<any>();
-    (global.fetch as jest.Mock).mockImplementation((url: string) => {
+    const slowFetch = createDeferred<ViewerResponseFixture>();
+    mockViewerFetch().mockImplementation((url: RequestInfo | URL) => {
       if (String(url).includes(slowTxId)) return slowFetch.promise;
       if (String(url).includes(fastTxId)) {
         return Promise.resolve({
@@ -215,9 +223,9 @@ describe('DocumentLibraryPanel viewer race guards', () => {
 
   it('cancels in-flight document open requests when the panel unmounts', async () => {
     const slowTxId = 'U'.repeat(43);
-    const slowFetch = createDeferred<any>();
+    const slowFetch = createDeferred<ViewerResponseFixture>();
     const blobReader = jest.fn(async () => new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' }));
-    (global.fetch as jest.Mock).mockImplementation((url: string) => {
+    mockViewerFetch().mockImplementation((url: RequestInfo | URL) => {
       if (String(url).includes(slowTxId)) return slowFetch.promise;
       return Promise.reject(new Error(`Unexpected fetch: ${url}`));
     });
@@ -261,7 +269,7 @@ describe('DocumentLibraryPanel viewer race guards', () => {
     });
 
     await waitFor(() => {
-      expect(global.fetch as jest.Mock).toHaveBeenCalled();
+      expect(mockViewerFetch()).toHaveBeenCalled();
     });
     await Promise.resolve();
 
@@ -271,7 +279,7 @@ describe('DocumentLibraryPanel viewer race guards', () => {
 
   it('ignores in-flight document open requests after the panel context changes', async () => {
     mockResolveDocLibraryProvider.mockReturnValue('cloudflare');
-    const slowRead = createDeferred<any>();
+    const slowRead = createDeferred<ViewerResponseFixture>();
     mockListSessionStorageRefs.mockResolvedValueOnce([
       {
         storageRef: {
@@ -341,7 +349,7 @@ describe('DocumentLibraryPanel viewer race guards', () => {
 
   it('ignores in-flight document open requests after a same-slug session id refresh', async () => {
     mockResolveDocLibraryProvider.mockReturnValue('cloudflare');
-    const slowRead = createDeferred<any>();
+    const slowRead = createDeferred<ViewerResponseFixture>();
     mockListSessionStorageRefs
       .mockResolvedValueOnce([
         {
@@ -402,7 +410,7 @@ describe('DocumentLibraryPanel viewer race guards', () => {
 
   it('ignores in-flight document open requests resolved immediately after a context rerender', async () => {
     mockResolveDocLibraryProvider.mockReturnValue('cloudflare');
-    const slowRead = createDeferred<any>();
+    const slowRead = createDeferred<ViewerResponseFixture>();
     mockListSessionStorageRefs
       .mockResolvedValueOnce([
         {
@@ -470,7 +478,7 @@ describe('DocumentLibraryPanel viewer race guards', () => {
 
   it('ignores in-flight document open requests after the storage config changes', async () => {
     mockResolveDocLibraryProvider.mockImplementation((config: any) => config?.storageProfile?.backend || 'arweave');
-    const slowRead = createDeferred<any>();
+    const slowRead = createDeferred<ViewerResponseFixture>();
     mockListSessionStorageRefs.mockResolvedValueOnce([
       {
         storageRef: {
