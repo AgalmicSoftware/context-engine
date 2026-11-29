@@ -1,4 +1,5 @@
 // Shared harness for SBTPage coverage.
+import type { ReactElement } from 'react';
 import SBTPage from './SBTPage';
 import * as sessionConfig from '../../domains/sessions/sessionConfig';
 import { ethers } from 'ethers';
@@ -10,14 +11,25 @@ import { cryptoUtils } from 'utilities/crypto/cryptography.js';
 import { litStorage } from 'utilities/crypto/litProtocol.js';
 import { render, screen } from '@testing-library/react';
 
-const mockIsCryptoMode = jest.fn(() => true);
+type TestElement = ReactElement<Record<string, unknown> & { children?: TestTree }>;
+type TestTree = TestElement | string | number | boolean | null | undefined | TestTree[];
+
+const testGlobal: typeof globalThis & {
+  CE_ARWEAVE_GATEWAY_URL?: unknown;
+  CE_ARWEAVE_AR_IO_URL?: unknown;
+  CE_ARWEAVE_DIRECT_TO_AR_IO?: unknown;
+} = globalThis;
+const mockIsCryptoMode: jest.MockedFunction<(typeof import('../../utilities/ui/terminology'))['isCryptoMode']> =
+  jest.fn(() => true);
 
 jest.mock('../../utilities/ui/terminology.js', () => {
-  const actual = jest.requireActual('../../utilities/ui/terminology.js');
+  const actual = jest.requireActual<typeof import('../../utilities/ui/terminology')>(
+    '../../utilities/ui/terminology.js',
+  );
   return {
     __esModule: true,
     ...actual,
-    isCryptoMode: (...args) => mockIsCryptoMode(...args),
+    isCryptoMode: (...args: Parameters<typeof mockIsCryptoMode>) => mockIsCryptoMode(...args),
   };
 });
 
@@ -41,10 +53,11 @@ export const createSubject = (props = {}) => {
   return subject;
 };
 
-export const findElementInTree = (node, predicate) => {
+export const findElementInTree = (node: TestTree, predicate: (node: TestElement) => boolean): TestElement | null => {
   if (!node || typeof node !== 'object') return null;
-  if (predicate(node)) return node;
-  const children = node?.props?.children;
+  const element = node as TestElement;
+  if (predicate(element)) return element;
+  const children = element?.props?.children;
   if (Array.isArray(children)) {
     for (const child of children) {
       const found = findElementInTree(child, predicate);
@@ -56,7 +69,7 @@ export const findElementInTree = (node, predicate) => {
   return null;
 };
 
-export const treeIncludesText = (node, text) => {
+export const treeIncludesText = (node: TestTree, text: string): boolean => {
   if (node == null) return false;
   if (typeof node === 'string' || typeof node === 'number') {
     return String(node).includes(text);
@@ -65,16 +78,16 @@ export const treeIncludesText = (node, text) => {
     return node.some((entry) => treeIncludesText(entry, text));
   }
   if (typeof node === 'object') {
-    return treeIncludesText(node?.props?.children, text);
+    return treeIncludesText((node as TestElement)?.props?.children, text);
   }
   return false;
 };
 
-export const flattenText = (node) => {
+export const flattenText = (node: TestTree): string => {
   if (node == null) return '';
   if (typeof node === 'string' || typeof node === 'number') return String(node);
   if (Array.isArray(node)) return node.map((entry) => flattenText(entry)).join('');
-  if (typeof node === 'object') return flattenText(node?.props?.children);
+  if (typeof node === 'object') return flattenText((node as TestElement)?.props?.children);
   return '';
 };
 
@@ -127,6 +140,15 @@ export const createReadCachePayload = ({
   netId = '84532',
   lastBlock = blockNumber,
   sbtInfoOverrides = {},
+}: {
+  sbtAddress: string;
+  mintedAddresses?: string[];
+  burnedAddresses?: string[];
+  countsLoaded?: boolean;
+  blockNumber?: number;
+  netId?: string;
+  lastBlock?: number;
+  sbtInfoOverrides?: Partial<ReturnType<typeof createCachedSbtInfo>>;
 }) => {
   const sbtLower = sbtAddress.toLowerCase();
   return {
@@ -157,13 +179,13 @@ export const setupSBTPageTestLifecycle = () => {
 
   afterEach(() => {
     try {
-      delete globalThis.CE_ARWEAVE_GATEWAY_URL;
+      delete testGlobal.CE_ARWEAVE_GATEWAY_URL;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_AR_IO_URL;
+      delete testGlobal.CE_ARWEAVE_AR_IO_URL;
     } catch (_) {}
     try {
-      delete globalThis.CE_ARWEAVE_DIRECT_TO_AR_IO;
+      delete testGlobal.CE_ARWEAVE_DIRECT_TO_AR_IO;
     } catch (_) {}
     try {
       delete window.__litHooks;

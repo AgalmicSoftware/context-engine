@@ -71,22 +71,6 @@
       "count": 1
     },
     {
-      "signature": "src/components/SBTs/CreateSBTGroup.testUtils.tsx|TS2698|Spread types may only be created from object types.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SBTs/CreateSBTGroup.testUtils.tsx|TS7006|Parameter 'args' implicitly has an 'any' type.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SBTs/CreateSBTGroup.testUtils.tsx|TS7006|Parameter 'eventName' implicitly has an 'any' type.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SBTs/CreateSBTGroup.testUtils.tsx|TS7019|Rest parameter 'args' implicitly has an 'any[]' type.",
-      "count": 1
-    },
-    {
       "signature": "src/components/SBTs/createSbtGroupHelpers.routing.test.ts|TS2554|Expected 0 arguments, but got 1.",
       "count": 1
     },
@@ -135,62 +119,6 @@
       "count": 1
     },
     {
-      "signature": "src/components/SBTs/SBTPage.testUtils.tsx|TS2556|A spread argument must either have a tuple type or be passed to a rest parameter.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SBTs/SBTPage.testUtils.tsx|TS2698|Spread types may only be created from object types.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SBTs/SBTPage.testUtils.tsx|TS7006|Parameter 'node' implicitly has an 'any' type.",
-      "count": 3
-    },
-    {
-      "signature": "src/components/SBTs/SBTPage.testUtils.tsx|TS7006|Parameter 'predicate' implicitly has an 'any' type.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SBTs/SBTPage.testUtils.tsx|TS7006|Parameter 'text' implicitly has an 'any' type.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SBTs/SBTPage.testUtils.tsx|TS7017|Element implicitly has an 'any' type because type 'typeof globalThis' has no index signature.",
-      "count": 3
-    },
-    {
-      "signature": "src/components/SBTs/SBTPage.testUtils.tsx|TS7019|Rest parameter 'args' implicitly has an 'any[]' type.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SBTs/SBTPage.testUtils.tsx|TS7022|'blockNumber' implicitly has type 'any' because it does not have a type annotation and is referenced directly or indirectly in its own initializer.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SBTs/SBTPage.testUtils.tsx|TS7022|'found' implicitly has type 'any' because it does not have a type annotation and is referenced directly or indirectly in its own initializer.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SBTs/SBTPage.testUtils.tsx|TS7023|'findElementInTree' implicitly has return type 'any' because it does not have a return type annotation and is referenced directly or indirectly in one of its return expressions.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SBTs/SBTPage.testUtils.tsx|TS7023|'flattenText' implicitly has return type 'any' because it does not have a return type annotation and is referenced directly or indirectly in one of its return expressions.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SBTs/SBTPage.testUtils.tsx|TS7023|'treeIncludesText' implicitly has return type 'any' because it does not have a return type annotation and is referenced directly or indirectly in one of its return expressions.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SBTs/SBTPage.testUtils.tsx|TS7024|Function implicitly has return type 'any' because it does not have a return type annotation and is referenced directly or indirectly in one of its return expressions.",
-      "count": 2
-    },
-    {
-      "signature": "src/components/SBTs/SBTPage.testUtils.tsx|TS7031|Binding element 'sbtAddress' implicitly has an 'any' type.",
-      "count": 1
-    },
-    {
       "signature": "src/components/SBTs/sbtPageHelpers.mintDisplay.test.ts|TS2554|Expected 0 arguments, but got 1.",
       "count": 1
     },
@@ -221,50 +149,6 @@
     {
       "signature": "src/components/SBTs/SBTSelector.asyncSearch.test.tsx|TS2345|Argument of type 'null' is not assignable to parameter of type 'never'.",
       "count": 1
-    },
-    {
-      "signature": "src/components/SBTs/SBTSelector.testUtils.ts|TS2345|Argument of type '{ selectedSBTs: never[]; sessionSlug: string; network: { id: number; }; }' is not assignable to parameter of type 'SbtSelectorProps'.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SBTs/SBTSelector.testUtils.ts|TS7006|Parameter 'node' implicitly has an 'any' type.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SBTs/SBTSelector.testUtils.ts|TS7006|Parameter 'predicate' implicitly has an 'any' type.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SBTs/SBTsList.listModeRouting.testUtils.tsx|TS2698|Spread types may only be created from object types.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SBTs/SBTsList.listModeRouting.testUtils.tsx|TS7006|Parameter 'props' implicitly has an 'any' type.",
-      "count": 3
-    },
-    {
-      "signature": "src/components/SBTs/SBTsList.listModeRouting.testUtils.tsx|TS7017|Element implicitly has an 'any' type because type 'typeof globalThis' has no index signature.",
-      "count": 4
-    },
-    {
-      "signature": "src/components/SBTs/SBTsList.listModeRouting.testUtils.tsx|TS7019|Rest parameter 'args' implicitly has an 'any[]' type.",
-      "count": 18
-    },
-    {
-      "signature": "src/components/SBTs/SBTsList.loadingStatus.testUtils.tsx|TS2698|Spread types may only be created from object types.",
-      "count": 1
-    },
-    {
-      "signature": "src/components/SBTs/SBTsList.loadingStatus.testUtils.tsx|TS7006|Parameter 'props' implicitly has an 'any' type.",
-      "count": 3
-    },
-    {
-      "signature": "src/components/SBTs/SBTsList.loadingStatus.testUtils.tsx|TS7017|Element implicitly has an 'any' type because type 'typeof globalThis' has no index signature.",
-      "count": 4
-    },
-    {
-      "signature": "src/components/SBTs/SBTsList.loadingStatus.testUtils.tsx|TS7019|Rest parameter 'args' implicitly has an 'any[]' type.",
-      "count": 18
     },
     {
       "signature": "src/components/Sessions/ContractsSection.test.tsx|TS2554|Expected 1 arguments, but got 3.",

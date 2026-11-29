@@ -1,10 +1,15 @@
+import type { ComponentProps, ReactElement } from 'react';
 import SBTSelector from './SBTSelector';
 
-export const makeInstance = (props = {}) => {
+type TestElement = ReactElement<Record<string, unknown> & { children?: TestTree }>;
+type TestTree = TestElement | string | number | boolean | null | undefined | TestTree[];
+
+export const makeInstance = (props: Partial<ComponentProps<typeof SBTSelector>> = {}) => {
   const instance = new SBTSelector({
     selectedSBTs: [],
     sessionSlug: 'edge',
     network: { id: 84532 },
+    onAddSBT: jest.fn(),
     ...props,
   });
   instance.setState = (update, cb) => {
@@ -15,7 +20,7 @@ export const makeInstance = (props = {}) => {
   return instance;
 };
 
-export const findElement = (node, predicate) => {
+export const findElement = (node: TestTree, predicate: (node: TestElement) => boolean): TestElement | null => {
   const stack = [node];
   while (stack.length > 0) {
     const current = stack.pop();
