@@ -3,16 +3,16 @@ import test from 'node:test';
 
 import { Wallet } from 'ethers';
 import {
-  SLUG, createSessionEnv, fetchWorker, login, makeRequest, readJson, signedAdminRequest,
+  SLUG, createSessionEnv, fetchWorker, login, makeRequest, readJson, signedAdminRequest, withoutNonceLimit,
 } from './sessionWorkerRuntimeFixture.mjs';
 import { DEBATE_ATLAS_BUILD_ACTION } from './debateAtlasBuild.js';
 import { RISK_MATRIX_BUILD_ACTION } from './riskMatrixBuild.js';
 
 const AUTH_FAILED = 'Admin authorization failed.';
 
-const setup = () => {
+const setup = (configOverrides = {}) => {
   const resultsAdmin = Wallet.createRandom();
-  const session = createSessionEnv({ configOverrides: { resultsAdminAddresses: [resultsAdmin.address.toLowerCase()] } });
+  const session = createSessionEnv({ configOverrides: { resultsAdminAddresses: [resultsAdmin.address.toLowerCase()], ...configOverrides } });
   return { ...session, resultsAdmin, stranger: Wallet.createRandom() };
 };
 
@@ -56,17 +56,7 @@ const ADMIN_ONLY_ACTIONS = [
   ['secret-presence', {}],
   ['storage/set-hidden', { resource: 'questions', id: `0x${'7'.repeat(64)}`, hidden: true }],
   ['groups/create', { group: { groupId: 'taken', label: 'Taken' } }],
-  ['groups/update', { group: { groupId: 'taken', label: 'Taken' } }],
-  ['groups/delete', { groupId: 'taken' }],
-  ['groups/list', {}],
-  ['groups/list-members', { groupId: 'taken' }],
-  ['groups/add-member', { groupId: 'taken', member: '0x00000000000000000000000000000000000000ee' }],
-  ['groups/remove-member', { groupId: 'taken', member: '0x00000000000000000000000000000000000000ee' }],
   ['groups/reconcile-empty', {}],
-  ['groups/invites/add', { groupId: 'taken', hashes: ['a'.repeat(64)] }],
-  ['groups/invites/list', { groupId: 'taken' }],
-  ['groups/invites/revoke', { groupId: 'taken', hashes: ['a'.repeat(64)] }],
-  ['groups/password/set', { groupId: 'taken' }],
   ['feedback/delete', {}],
   ['session-agent/export', {}],
   ['session-agent/chats/delete', {}],
@@ -89,6 +79,33 @@ test('a results admin is refused every admin action but the three that build res
     const refused = await signedAdminRequest({ env, wallet: resultsAdmin, action, body });
     assert.equal(refused.status, 403, `${action}: ${JSON.stringify(refused.body)}`);
     assert.equal(refused.body.error, AUTH_FAILED, action);
+  }
+});
+
+// What a group's own admins may also do, for their groups: a results admin who runs no group is refused
+// these by the group, as anyone else is.
+const GROUP_ADMIN_ACTIONS = [
+  ['groups/update', { groupId: 'taken', group: { label: 'Taken' } }],
+  ['groups/delete', { groupId: 'taken' }],
+  ['groups/list-members', { groupId: 'taken' }],
+  ['groups/add-member', { groupId: 'taken', member: '0x00000000000000000000000000000000000000ee' }],
+  ['groups/remove-member', { groupId: 'taken', member: '0x00000000000000000000000000000000000000ee' }],
+  ['groups/invites/add', { groupId: 'taken', hashes: ['a'.repeat(64)] }],
+  ['groups/invites/list', { groupId: 'taken' }],
+  ['groups/invites/revoke', { groupId: 'taken', hashes: ['a'.repeat(64)] }],
+  ['groups/password/set', { groupId: 'taken' }],
+  ['groups/admins/add', { groupId: 'taken', admin: '0x00000000000000000000000000000000000000ee' }],
+  ['groups/admins/remove', { groupId: 'taken', admin: '0x00000000000000000000000000000000000000ee' }],
+];
+
+test('a results admin who runs no group is refused its actions and the group list', async () => {
+  const { admin, env, resultsAdmin } = setup({ workerGroupsBootstrap: { version: 2, state: 'fresh_empty', bootstrapId: 'b0'.repeat(32) } });
+  withoutNonceLimit(env);
+  const created = await signedAdminRequest({ env, wallet: admin, action: 'groups/create', body: { group: { groupId: 'taken', label: 'Taken', joinMode: 'open' } } });
+  assert.equal(created.status, 200, JSON.stringify(created.body));
+  for (const [action, body] of [...GROUP_ADMIN_ACTIONS, ['groups/list', {}]]) {
+    const refused = await signedAdminRequest({ env, wallet: resultsAdmin, action, body });
+    assert.deepEqual([refused.status, refused.body.reason], [403, 'worker_group_admin_required'], `${action}: ${JSON.stringify(refused.body)}`);
   }
 });
 

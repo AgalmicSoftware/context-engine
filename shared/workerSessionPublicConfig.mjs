@@ -94,6 +94,10 @@ export const GROUP_JOIN_CHOICES_FIELD = 'groupJoinChoices';
 // build holds it; this only says new builds may.
 export const DEBATE_ATLAS_QUESTION_ANALYSIS_FIELD = 'debateAtlasQuestionAnalysis';
 
+// Set the same way: this Worker keeps several admins per group and lets each
+// run that group, which older Workers refuse.
+export const GROUP_ADMINS_FIELD = 'groupAdmins';
+
 // Every "this Worker supports X" field above, in one list: the Worker sets
 // each on every public config read, and Create's readback check skips them.
 export const WORKER_SUPPORT_FIELDS = Object.freeze([
@@ -104,4 +108,5 @@ export const WORKER_SUPPORT_FIELDS = Object.freeze([
   SESSION_AGENT_READY_FIELD,
   GROUP_JOIN_CHOICES_FIELD,
   DEBATE_ATLAS_QUESTION_ANALYSIS_FIELD,
+  GROUP_ADMINS_FIELD,
 ]);

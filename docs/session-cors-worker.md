@@ -1816,14 +1816,14 @@ Group records and membership rows are stored separately in KV and stamped with
 the canonical session ID. A group record has a generated `groupId`, label,
 optional description and HTTPS `imageUrl`, join mode, and member visibility; it
 may also carry up to 20 unique tags, up to 10 public HTTPS `documentURLs`, a
-per-group `memberLimit`, a UTC `joinEndsAt`, and a normalized EVM
-`adminAddress`. A group-specific member limit is enforced inside the Durable
+per-group `memberLimit`, a UTC `joinEndsAt`, and up to 20 normalized EVM
+`adminAddresses`; a group saved with a single `adminAddress` reads as a list of
+one. A group-specific member limit is enforced inside the Durable
 Object in addition to the deployment-wide safety cap. `joinEndsAt` closes
-participant self-join, while signed session admins retain explicit membership
-management. Participant-created records derive `adminAddress` from the signed
-principal. The address identifies responsibility for the group; the current
-mutation authority remains the configured session admin. The record has no
-contract address. Image and document URLs are limited to 2,048 characters, must use
+participant self-join, while signed admins retain explicit membership
+management. Whoever creates a group is its admin unless the request names
+others, and each admin runs the group (see **A group's own admins** below).
+The record has no contract address. Image and document URLs are limited to 2,048 characters, must use
 HTTPS, and cannot contain URL credentials. The client group creator offers the
 same compact URL, clipboard-paste, upload, and preview controls as the SBT
 creator. Pasted or selected image files are uploaded through the active session
@@ -1918,12 +1918,20 @@ Implemented routes:
 - `POST /admin/groups/create`: admin-signed create. Alongside label,
   description, and image, records accept `tags` (maximum 20),
   `documentURLs` (maximum 10 public HTTPS URLs), `memberLimit` (1 to the session's `groupMemberCeiling`),
-  future `joinEndsAt`, `adminAddress`, and `removalAuth` (below). `joinMode` is
+  future `joinEndsAt`, `adminAddresses` (or, from an older site, one
+  `adminAddress`; with neither, the signer), and `removalAuth` (below). `joinMode` is
   `open`, `one_use`, `group_password` or `admin_add` (see **How people join**
   below); anything else is refused 400 `invalid_join_mode`.
 - `POST /admin/groups/update`: admin-signed update for group metadata,
   membership limit/deadline, join mode, member visibility, and `removalAuth`. A
-  limit cannot be reduced below the current authoritative member count.
+  limit cannot be reduced below the current authoritative member count. Admin
+  fields are ignored here; the two routes below change a group's admins.
+- `POST /admin/groups/admins/add` / `POST /admin/groups/admins/remove`
+  `{ groupId, admin }`: adds or removes one admin and returns the group. Adding
+  one already there, or removing one who isn't, changes nothing. A group keeps at
+  least one admin (409 `worker_group_last_admin`) and at most 20 (409
+  `too_many_group_admins`); an invalid address is 400
+  `invalid_group_admin_address`.
 - `POST /admin/groups/invites/add` `{ groupId, hashes, expiresAt? }`: adds
   1 to 500 one-use codes to a `one_use` group as their SHA-256 hashes (64 hex);
   the code itself never reaches the Worker. A batch with a hash already stored
@@ -1959,7 +1967,7 @@ Implemented routes:
   unencrypted Cloudflare storage with `gate: "none"` and no access conditions.
   On any other session it is allowed only with one `joinGroup=<groupId>` naming
   a listed group, as a join link does; the response is then the listed groups,
-  less each group's `adminAddress`. A link to an unlisted or unknown group gets
+  less each group's admins. A link to an unlisted or unknown group gets
   the same 403 `worker_group_discovery_not_public` as any other request. It
   returns only redacted, listed group metadata. The request must
   include the exact session slug header and canonical session ID. With a Worker
@@ -1982,8 +1990,9 @@ Implemented routes:
 - `POST /groups/create`: authenticated participant create, available only when
   `groupCreationPolicy: "participants"`. The Worker generates the group ID and
   forces `joinMode: "open"` plus `memberVisibility: "session"`. It accepts the
-  safe metadata and limit/deadline fields above and `removalAuth`, but derives
-  `adminAddress` from the authenticated principal.
+  safe metadata and limit/deadline fields above and `removalAuth`. The
+  authenticated principal is always an admin, with any other `adminAddresses`
+  the request names, up to 20 in all.
 - `POST /groups/join` `{ sessionId, groupId, secret?, proof? }`: authenticated
   self-join, as **How people join** below describes, before `joinEndsAt` and
   while the group's `memberLimit` and the session's `groupMemberCeiling` have
@@ -2034,6 +2043,31 @@ is still settling comes back revoked if that join fails. Backups also carry a
 password group's signer, from which the password could be guessed offline, so
 keep them as private as the session's keys. Every public config
 read sets `groupJoinChoices: true`; older Workers lack it and refuse these modes.
+
+**A group's own admins.** Each of a group's admins may sign that group's admin
+routes as a session admin would: `update`, `delete`, `add-member`,
+`remove-member`, `list-members`, `invites/*`, `password/set` and
+`admins/add`/`admins/remove`. `groups/list` shows them only the groups they
+run, and refuses someone who runs none. Creating groups and `reconcile-empty`
+stay with the session's admins. The group's coordinator checks the signer
+against the group's saved admins inside the same serialized write, so a removed
+admin's request already in flight is refused. A group that doesn't exist and one
+the signer doesn't run are refused alike, 403 `worker_group_admin_required`,
+which the abuse summary counts as a failed admin sign-in; a group admin's other
+refusals, such as a removal the group's setting forbids, aren't counted. A group
+admin's changes reach the coordinators on paths of their own
+(`/session-config/worker-groups/mutate-as-group-admin`, then
+`/worker-groups/mutate-as-group-admin`). While a deploy rolls out, old and new
+code can briefly run side by side, and a coordinator still on older code answers
+those paths 404 rather than make the change as a session admin's. A details
+save keeps the admins the coordinator holds, even if the KV copy of the record
+it starts from is behind them. In the participant `GET /groups/list`, an
+unlisted group also shows to the admins its record names. Admins are equals: any
+of them can add or remove the others, and themselves while another remains. A
+group saved with one `adminAddress` keeps that admin, who can add more; the
+first change saves the list. Every public config read sets `groupAdmins: true`;
+on an older Worker a group's recorded admin has no powers. On-chain (SBT) groups
+keep their one contract admin.
 
 **Who can remove members.** Each group's `removalAuth` says who can end a
 membership, like an SBT's burn auth: `both` (the default) lets the member leave

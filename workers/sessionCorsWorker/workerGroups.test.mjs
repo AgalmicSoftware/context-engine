@@ -322,9 +322,9 @@ test('a join link to a listed group shows a private session its listed groups; o
 		assert.deepEqual(ids(invited), ids(memberView));
 		assert.equal(invited.body.sessionId, sessionId);
 		// Never counts, and never who runs a group, which for a participant's group is a participant.
-		assert.ok(invited.body.groups.every((group) => !('memberCount' in group) && !('adminAddress' in group)));
+		assert.ok(invited.body.groups.every((group) => !('memberCount' in group) && !('adminAddresses' in group)));
 	}
-	assert.ok(memberView.body.groups.some((group) => group.adminAddress === actor.address.toLowerCase() || group.adminAddress === actor.address));
+	assert.ok(memberView.body.groups.some((group) => group.adminAddresses?.some((address) => address.toLowerCase() === actor.address.toLowerCase())));
 	// A link to an unlisted group, or to none, shows nothing: an unlisted group's
 	// link doesn't even tell a visitor it exists.
 	for (const query of [
@@ -846,7 +846,7 @@ test('worker group metadata is validated, persisted and projected', async () => 
 			documentURLs: ['https://docs.example.test/brief'],
 			memberLimit: 1,
 			joinEndsAt: '2026-03-03T04:05:06.000Z',
-			adminAddress: actor.address,
+			adminAddresses: [actor.address],
 			joinMode: 'open',
 			memberVisibility: 'session',
 		},
@@ -858,7 +858,7 @@ test('worker group metadata is validated, persisted and projected', async () => 
 	assert.deepEqual(created.group.documentURLs, ['https://docs.example.test/brief']);
 	assert.equal(created.group.memberLimit, 1);
 	assert.equal(created.group.joinEndsAt, '2026-03-03T04:05:06.000Z');
-	assert.equal(created.group.adminAddress, actor.address.toLowerCase());
+	assert.deepEqual(created.group.adminAddresses, [actor.address.toLowerCase()]);
 
 	const first = await addWorkerGroupMember({
 		env,
@@ -2182,7 +2182,9 @@ test('participant group creation requires the explicit policy and forces an open
 	assert.deepEqual(mutation.input.documentURLs, ['https://docs.example.test/review']);
 	assert.equal(mutation.input.memberLimit, 12);
 	assert.equal(mutation.input.joinEndsAt, '2030-02-03T04:05:06.000Z');
-	assert.equal(mutation.input.adminAddress, member.address);
+	// The participant is the group's first admin, whatever the request names as `adminAddress`.
+	assert.deepEqual(mutation.input.adminAddresses, [member.address]);
+	assert.equal(mutation.input.adminAddress, undefined);
 	// Who can remove members is the participant's own choice.
 	assert.equal(mutation.input.removalAuth, 'member_only');
 	assert.deepEqual(mutation.actorPrincipal, member);
