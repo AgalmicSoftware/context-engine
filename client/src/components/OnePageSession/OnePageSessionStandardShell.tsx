@@ -34,7 +34,7 @@ import SessionAgentUseOption from './SessionAgentUseOption';
 import SessionAgentNotice from './SessionAgentNotice';
 import { normalizeInterviewSettings } from '@ce-shared/interviewSettings.mjs';
 import { useSessionContextSources } from '../../utilities/docLibrary/useSessionContextSources';
-import { sessionAgentOpenToAnyone, sessionAgentSettingOf } from '@ce-shared/sessionAgent.mjs';
+import { sessionAgentSettingOf } from '@ce-shared/sessionAgent.mjs';
 
 const SurveyPage = React.lazy(() => import('../SurveyTool/SurveyPage'));
 const MemoSurveyPage = React.memo((props: Record<string, unknown>) => <SurveyPage {...props} />);
@@ -175,7 +175,7 @@ type OnePageSessionStandardShellProps = {
   resultsSectionRef?: React.Ref<HTMLDivElement>;
   contextSectionRef?: React.Ref<HTMLDivElement>;
   groupsSectionRef?: React.Ref<HTMLDivElement>;
-  /** A link's ?open=agent: the dialog opens once this viewer may ask the Session Agent. */
+  /** A link's ?open=agent: the dialog opens; it asks a visitor who must sign in first to do so. */
   sessionAgentRequested?: boolean;
   onSessionAgentRequestHandled?: () => void;
   /** A link's ?open=groups&group=: that group's page opens once the list shows it. */
@@ -497,7 +497,9 @@ export default function OnePageSessionStandardShell({
     (agentUpdateAdmin && !agentUpdateCanCheck && agentUpdate.canGenerate !== true);
   const agentUpdateHelpId = `session-agent-update-help-${React.useId().replace(/:/g, '')}`;
   const viewerAccount = loginComplete && typeof account === 'string' ? account : '';
-  const showSessionAgent = sessionAgentOn && (!!viewerAccount || sessionAgentOpenToAnyone(sessionAgentSetting));
+  // Shown to everyone while the Session Agent is on: its dialog asks a visitor who must sign in first to do so,
+  // and the Session Worker decides who may ask.
+  const showSessionAgent = sessionAgentOn;
   const [sessionAgentOpen, setSessionAgentOpen] = React.useState(false);
   // While the Report shows its own Retry for answers that did not load, the questions do not repeat it.
   const [answersRetryInResults, setAnswersRetryInResults] = React.useState(false);
@@ -506,8 +508,9 @@ export default function OnePageSessionStandardShell({
   React.useEffect(() => {
     setSessionAgentOpen(false);
   }, [showSessionAgent, viewerAccount]);
-  // A link's ?open=agent opens the dialog for whoever may ask. Until someone signed in has it open it is still
-  // asked for, so a sign-in restored after the page opened opens it again, as a new dialog for them.
+  // A link's ?open=agent opens the dialog, which asks a visitor who must sign in first to do so. Until someone
+  // signed in has it open it is still asked for, so a sign-in after the page opened opens it again, as a new
+  // dialog for them.
   React.useEffect(() => {
     if (!sessionAgentRequested || !showSessionAgent) return;
     setSessionAgentOpen(true);
@@ -582,7 +585,6 @@ export default function OnePageSessionStandardShell({
             {sessionInfoTooltip || 'Share input; your responses help generate a collective intelligence map.'}
           </CETooltip>
           {sessionAgentOn ? (
-            // Opens the Session Agent for whoever can ask it; for anyone else it stays the link to how it works.
             <SessionAgentNotice
               id={`${sessionInfoTooltipId}-agent`}
               className={styles.sessionInfoButton}
@@ -604,6 +606,7 @@ export default function OnePageSessionStandardShell({
                 onOpenResults={() => {
                   if (!showResults) onToggleResults();
                 }}
+                onSignIn={typeof toggleLoginModal === 'function' ? () => toggleLoginModal(true) : undefined}
                 onClose={() => {
                   setSessionAgentOpen(false);
                   onSessionAgentRequestHandled?.();

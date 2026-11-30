@@ -260,8 +260,11 @@ each person's choices apply to it.
 
 A "?" by each box says what it changes, on hover, focus, click or tap. A robot
 by the session's title while the Session Agent is on says what it may read: it
-opens the dialog for whoever may ask, whose "?" links here through the README,
-and links there itself for anyone else. The robot's notice and the address
+opens the dialog, whose "?" links here through the README. The robot, the
+Context section's "Session Agent" button and a link with `?open=agent` open
+the dialog for everyone, signed in or not. Where a visitor must sign in before
+asking, the dialog says so, with a "Log in" button; after a link, it opens
+anew for them once they have signed in. The robot's notice and the address
 box's "?" also say who is shown a person's answers with
 their address, by the session's results setting: anyone with its link, its
 organisers and signed-in members, or its organisers alone. The robot's notice

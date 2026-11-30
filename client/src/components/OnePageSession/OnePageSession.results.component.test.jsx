@@ -1567,18 +1567,31 @@ describe('OnePageSession results routing', () => {
       expect(ref.current.state.showDocuments).toBe(true);
     });
 
-    it('opens the Session Agent at the sign-in it needs, once', async () => {
+    it('opens the Session Agent for a visitor who must sign in, then anew at the sign-in, once', async () => {
       const signedIn = {
         account: '0xabc',
         loginComplete: true,
         sessionConfig: { ...buildProps().sessionConfig, sessionAgent: { ...sessionAgent, anyoneCanAsk: false } },
       };
-      const { ref, show } = await openLink('/session/edge?open=agent', { sessionConfig: signedIn.sessionConfig });
+      const signedOutStatus = { on: true, answers: null, audience: null, optedOut: false, signedOut: true };
+      mockSessionAgentStatus.mockResolvedValueOnce(signedOutStatus);
+      const toggleLoginModal = jest.fn();
+      const { ref, show } = await openLink('/session/edge?open=agent', {
+        sessionConfig: signedIn.sessionConfig,
+        toggleLoginModal,
+      });
       expect(await screen.findByTestId('ce-session-context-sources')).toBeInTheDocument();
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-      // A sign-in restored after the page opened.
-      show(signedIn);
+      // The dialog opens and asks them to sign in; nothing can be asked yet.
+      const asking = await screen.findByRole('dialog', { name: 'Session Agent' });
+      expect(await within(asking).findByText('Sign in to ask the Session Agent.')).toBeInTheDocument();
+      expect(within(asking).queryByLabelText('Your question')).not.toBeInTheDocument();
+      expect(ref.current.state.requestedSessionAgent).toBe(true);
+      fireEvent.click(within(asking).getByRole('button', { name: 'Log in' }));
+      expect(toggleLoginModal).toHaveBeenCalledWith(true);
+      // The sign-in lands.
+      show({ ...signedIn, toggleLoginModal });
       const dialog = await screen.findByRole('dialog', { name: 'Session Agent' });
+      expect(await within(dialog).findByLabelText('Your question')).toBeInTheDocument();
       expect(ref.current.state.requestedSessionAgent).toBe(false);
       fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -1637,6 +1650,20 @@ describe('OnePageSession results routing', () => {
         account: '0xabc',
         loginComplete: true,
       });
+      expect(await screen.findByTestId('ce-session-agent-open')).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('does not open the dialog again at a sign-in after a signed-out visitor closed it', async () => {
+      const sessionConfig = { ...buildProps().sessionConfig, sessionAgent: { ...sessionAgent, anyoneCanAsk: false } };
+      mockSessionAgentStatus.mockResolvedValueOnce({ on: true, answers: null, audience: null, signedOut: true });
+      const { ref, show } = await openLink('/session/edge?open=agent', { sessionConfig });
+      const dialog = await screen.findByRole('dialog', { name: 'Session Agent' });
+      expect(await within(dialog).findByText('Sign in to ask the Session Agent.')).toBeInTheDocument();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(ref.current.state.requestedSessionAgent).toBe(false);
+      show({ account: '0xabc', loginComplete: true, sessionConfig });
       expect(await screen.findByTestId('ce-session-agent-open')).toBeInTheDocument();
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
@@ -2332,18 +2359,18 @@ describe('OnePageSession results routing', () => {
       );
     });
 
-    it('hides the Session Agent from someone signed out once the admins turned that off', async () => {
+    it('shows the Session Agent to someone signed out who must sign in to ask, and asks them to', async () => {
+      mockSessionAgentStatus.mockResolvedValue({ on: true, answers: null, audience: null, signedOut: true });
       await renderSession([file, link], false, {
         sessionConfig: { ...buildProps().sessionConfig, sessionAgent: { ...sessionAgent, anyoneCanAsk: false } },
       });
       fireEvent.click(screen.getByTestId('ce-demo-documents-toggle'));
-      // Someone who can't ask it still learns how it works from the robot.
-      expect(screen.getByTestId('ce-session-agent-notice-page')).toHaveAttribute(
-        'href',
-        expect.stringMatching(/README\.md#session-agent$/),
-      );
-      expect(screen.queryByRole('button', { name: 'Open the Session Agent' })).not.toBeInTheDocument();
-      expect(screen.queryByTestId('ce-session-agent-open')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Open the Session Agent' })).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('ce-session-agent-open'));
+      const dialog = await screen.findByRole('dialog', { name: 'Session Agent' });
+      expect(await within(dialog).findByText('Sign in to ask the Session Agent.')).toBeInTheDocument();
+      expect(within(dialog).getByRole('button', { name: 'Log in' })).toBeInTheDocument();
+      expect(within(dialog).queryByLabelText('Your question')).not.toBeInTheDocument();
     });
 
     it('reads the session’s own note on where its data goes after the notice, as plain text', async () => {

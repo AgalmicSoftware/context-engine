@@ -40,6 +40,8 @@ type Props = SessionAgentRequestOptions & {
   onClose: () => void;
   /** Opens the page's Results; left out where the page has none to open. */
   onOpenResults?: () => void;
+  /** Opens the log-in dialog, for a visitor who must sign in before asking. */
+  onSignIn?: () => void;
 };
 
 const LEVEL = { general: 'General', detailed: 'Detailed' };
@@ -246,7 +248,14 @@ const AgentPrompt = ({ id, options }: { id: string; options: SessionAgentRequest
 
 // The dialog shows only the latest answer. A chat is kept only where the
 // session stores chats and the asker leaves "Store this chat" ticked.
-export default function SessionAgentModal({ sessionSlug, sessionConfig, account, onClose, onOpenResults }: Props) {
+export default function SessionAgentModal({
+  sessionSlug,
+  sessionConfig,
+  account,
+  onClose,
+  onOpenResults,
+  onSignIn,
+}: Props) {
   const baseId = `ce-session-agent-${useId().replace(/:/g, '')}`;
   const options = { sessionSlug, sessionConfig, account };
   const [attempt, setAttempt] = useState(0);
@@ -389,6 +398,13 @@ export default function SessionAgentModal({ sessionSlug, sessionConfig, account,
             ? 'Sign in to ask the Session Agent.'
             : 'The Session Agent isn’t open to you in this session.'}
         </p>
+        {status.signedOut && onSignIn ? (
+          <div>
+            <button type="button" className={styles.ask} data-testid="ce-session-agent-sign-in" onClick={onSignIn}>
+              Log in
+            </button>
+          </div>
+        ) : null}
       </>
     );
   } else {
