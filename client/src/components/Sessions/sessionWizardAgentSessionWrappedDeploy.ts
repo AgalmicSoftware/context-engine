@@ -1,5 +1,6 @@
 import { normalizeAgentSessionWrappedCapability } from '../../utilities/session/agentSessionWrapped.js';
 import type { ChainIdLike } from '../shellTypes';
+import { tr } from '../../utilities/i18n/translate';
 
 type UnknownRecord = Record<string, unknown>;
 const hasFields = (value: unknown): value is Readonly<UnknownRecord> => value !== null && value !== undefined;
@@ -36,7 +37,7 @@ export const requireSessionWizardAgentSessionWrappedCapability = ({
   if (!requested) return null;
   const capability = normalizeAgentSessionWrappedCapability(value);
   if (!capability) {
-    throw new Error('Agent Session Wrapped deployment did not return a verified capability.');
+    throw new Error(tr('Agent Session Wrapped deployment did not return a verified capability.'));
   }
   let workerOrigin = '';
   try {
@@ -46,7 +47,9 @@ export const requireSessionWizardAgentSessionWrappedCapability = ({
   }
   if (capability.origin !== workerOrigin) {
     throw new Error(
-      'Agent capability must use the Session Worker origin. Upgrade the deployment helper or sponsor before retrying.',
+      tr(
+        'Agent capability must use the Session Worker origin. Upgrade the deployment helper or sponsor before retrying.',
+      ),
     );
   }
   return capability;

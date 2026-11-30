@@ -4,6 +4,7 @@ import { MAX_RESULTS_ADMINS } from '@ce-shared/sessionConfigEdits.mjs';
 
 import { SetupField, setupHelpId } from '../setup/SetupPrimitives';
 import styles from '../setup/SessionSetup.module.scss';
+import { tr } from '../../../utilities/i18n/translate';
 
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 const ID = 'ce-setting-results-admins';
@@ -22,11 +23,11 @@ export default function SettingsResultsAdminsField({
   const add = () => {
     const next = address.trim().toLowerCase();
     const problem = !ADDRESS.test(next)
-      ? 'Enter an address: 0x and 40 hex digits.'
+      ? tr('Enter an address: 0x and 40 hex digits.')
       : value.includes(next)
-        ? 'That address is already a results admin.'
+        ? tr('That address is already a results admin.')
         : value.length >= MAX_RESULTS_ADMINS
-          ? `A session has at most ${MAX_RESULTS_ADMINS} results admins.`
+          ? tr('A session has at most {max} results admins.', { max: MAX_RESULTS_ADMINS })
           : '';
     setError(problem);
     if (problem) return;
@@ -37,21 +38,27 @@ export default function SettingsResultsAdminsField({
   return (
     <SetupField
       id={ID}
-      label="Results admins"
-      help="They can build the debate atlas and the risk matrix, and update the Session Agent, in Results. Only this session's admins change its settings, this list included."
+      label={tr('Results admins')}
+      help={tr(
+        "They can build the debate atlas and the risk matrix, and update the Session Agent, in Results. Only this session's admins change its settings, this list included.",
+      )}
     >
       {value.length ? (
-        <ul className={styles.listRowBody} aria-label="Results admins" data-testid="ce-setting-results-admins-list">
+        <ul
+          className={styles.listRowBody}
+          aria-label={tr('Results admins')}
+          data-testid="ce-setting-results-admins-list"
+        >
           {value.map((entry) => (
             <li key={entry} className={styles.listRow}>
               <span className={`${styles.listRowBody} ${styles.readOnlyValue}`}>{entry}</span>
               <button
                 type="button"
                 className={styles.button}
-                aria-label={`Remove ${entry}`}
+                aria-label={tr('Remove {address}', { address: entry })}
                 onClick={() => onChange(value.filter((other) => other !== entry))}
               >
-                Remove
+                {tr('Remove')}
               </button>
             </li>
           ))}
@@ -75,7 +82,7 @@ export default function SettingsResultsAdminsField({
           }}
         />
         <button type="button" className={styles.button} data-testid={`${ID}-add`} onClick={add}>
-          Add
+          {tr('Add')}
         </button>
       </div>
       {error ? (

@@ -6,20 +6,21 @@ import { E2E_TESTIDS } from '../../../utilities/e2eTestIds.js';
 import type { SessionSetupConflict } from '../../../utilities/session/sessionModeRuleMessages';
 import { setupSectionDomId, type SetupSectionKey } from './SetupPrimitives';
 import styles from './SessionSetup.module.scss';
+import { tr } from '../../../utilities/i18n/translate';
 
 export type SetupCreateStage = 'idle' | 'sign-in' | 'deploy' | 'publish';
 
 const STAGE_LABELS: Record<SetupCreateStage, string> = {
   idle: '',
-  'sign-in': 'Confirm with your passkey to create the session…',
-  deploy: 'Deploying your Session Worker…',
-  publish: 'Saving the session…',
+  'sign-in': tr('Confirm with your passkey to create the session…'),
+  deploy: tr('Deploying your Session Worker…'),
+  publish: tr('Saving the session…'),
 };
 
 const SECTION_TITLES: Record<SessionSetupConflict['section'], string> = {
-  results: 'Results visibility',
-  access: 'Access and identity',
-  hosting: 'Hosting and storage',
+  results: tr('Results visibility'),
+  access: tr('Access and identity'),
+  hosting: tr('Hosting and storage'),
 };
 
 type SetupCreatePanelProps = {
@@ -61,7 +62,7 @@ const SetupCreatePanel = ({
   return (
     <section className={styles.section} aria-labelledby="ce-setup-create-title" data-testid={E2E_TESTIDS.SETUP_CREATE}>
       <h2 id="ce-setup-create-title" className={styles.sectionTitle}>
-        Create
+        {tr('Create')}
       </h2>
       {!completed && missing.length ? (
         <ul className={styles.hint} data-testid={E2E_TESTIDS.SETUP_CREATE_MISSING}>
@@ -93,17 +94,17 @@ const SetupCreatePanel = ({
         >
           {working ? (
             <>
-              <FontAwesomeIcon icon={faSpinner} spin aria-hidden="true" /> Creating…
+              <FontAwesomeIcon icon={faSpinner} spin aria-hidden="true" /> {tr('Creating…')}
             </>
           ) : completed ? (
-            'Session created'
+            tr('Session created')
           ) : (
-            'Create session'
+            tr('Create session')
           )}
         </button>
         {stage === 'sign-in' ? (
           <button type="button" className={styles.button} onClick={onCancel}>
-            Cancel
+            {tr('Cancel')}
           </button>
         ) : null}
       </div>

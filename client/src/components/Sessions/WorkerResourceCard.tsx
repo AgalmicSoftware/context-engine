@@ -4,6 +4,7 @@ import styles from './SessionWizard.module.scss';
 import GateMultiSelectLock from '../Gates/GateMultiSelectLock';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import type { SessionWizardTooltipRenderOptions } from './SessionWizardInfoTooltip';
+import { tr } from '../../utilities/i18n/translate';
 
 type GateLockProps = React.ComponentProps<typeof GateMultiSelectLock>;
 
@@ -54,7 +55,7 @@ const WorkerResourceCard = ({
             content: tooltipText,
             placement: 'right',
             testId: `ce-wizard-resource-tooltip-${resourceKey}`,
-            ariaLabel: `${label} info`,
+            ariaLabel: tr('{label} info', { label }),
           })}
         </div>
         <GateMultiSelectLock

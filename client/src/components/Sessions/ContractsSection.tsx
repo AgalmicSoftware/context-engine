@@ -3,6 +3,7 @@ import React from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCaretDown, faCaretUp } from '@fortawesome/free-solid-svg-icons';
 import styles from './SessionWizard.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type ContractRecord = Record<string, unknown>;
 
@@ -31,7 +32,7 @@ const ContractsSection = ({
   defaults = null,
   visibleKeys = [],
   childNodes = [],
-  emptyMessage = 'No contract defaults available for this chain.',
+  emptyMessage = tr('No contract defaults available for this chain.'),
   isCollapsed = false,
   onToggleCollapsed,
   toggleAriaLabel,

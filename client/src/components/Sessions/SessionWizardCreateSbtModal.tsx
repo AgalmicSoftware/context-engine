@@ -2,6 +2,7 @@ import { Modal, ModalBody, ModalHeader } from 'reactstrap';
 
 import styles from './SessionWizard.module.scss';
 import CreateSBTGroup from '../SBTs/CreateSBTGroup';
+import { tr } from '../../utilities/i18n/translate';
 
 type GateLike = {
   id?: string;
@@ -73,7 +74,7 @@ const SessionWizardCreateSbtModal = ({
       scrollable
     >
       <ModalHeader toggle={closeCreateSbtModal} className={styles.createSbtModalHeader}>
-        {`Add ${t('sbt')} to Session`}
+        {tr('Add {sbt} to Session', { sbt: t('sbt') })}
       </ModalHeader>
       <ModalBody className={styles.createSbtModalBody}>
         <CreateSBTGroup

@@ -13,6 +13,7 @@ import { resolveSessionStorageBackend } from '../../utilities/storage/sessionSto
 import { STORAGE_BACKENDS } from '../../utilities/storage/storageRefs';
 import { getWorkerSessionToken } from '../../utilities/worker/workerAuth';
 import { postSignedAdminWorkerRequest } from '../../utilities/worker/signedAdminWorkerRequest';
+import { tr } from '../../utilities/i18n/translate';
 import {
   buildPendingWorkerGroupInput,
   normalizePendingWorkerGroupDrafts,
@@ -159,7 +160,7 @@ export const publishPendingWorkerGroupDrafts = async ({
       const groups = Array.isArray(payload.groups) ? (payload.groups as WorkerGroup[]) : [];
       const existing = groups.find((entry) => entry.groupId === draft.groupId);
       if (!existing || !matchesQueuedGroup(existing, group)) {
-        throw new Error(`Queued Group "${draft.label}" conflicts with an existing Worker Group.`);
+        throw new Error(tr('Queued Group "{name}" conflicts with an existing Worker Group.', { name: draft.label }));
       }
       reused += 1;
     }

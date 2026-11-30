@@ -8,6 +8,7 @@ import SessionJoinPanel from './SessionJoinPanel';
 import type { SessionWizardPublishMetadataDisplayState } from './sessionWizardPublishReadiness';
 import type { PublishedPendingSbtLink } from './sessionWizardPublishLinks';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
+import { tr } from '../../utilities/i18n/translate';
 
 type RegisterTxEntry = {
   hash: string;
@@ -46,12 +47,12 @@ const SessionPublishResultLinks = ({
       const failed = !!result && typeof result === 'object' && (result as { ok?: unknown }).ok === false;
       setCreateAnotherError(
         failed
-          ? 'Could not clear the completed session from this browser. Check browser storage access and try again.'
+          ? tr('Could not clear the completed session from this browser. Check browser storage access and try again.')
           : '',
       );
     } catch (_) {
       setCreateAnotherError(
-        'Could not clear the completed session from this browser. Check browser storage access and try again.',
+        tr('Could not clear the completed session from this browser. Check browser storage access and try again.'),
       );
     }
   };
@@ -66,13 +67,13 @@ const SessionPublishResultLinks = ({
       ) : null}
       {publishMetadataDisplayState.showManualMetadataUri ? (
         <div className={styles.linkRow}>
-          <span className={styles.linkLabel}>Manual metadata URI:</span>
+          <span className={styles.linkLabel}>{tr('Manual metadata URI:')}</span>
           <span>{publishMetadataDisplayState.manualMetadataDisplayUri}</span>
         </div>
       ) : null}
       {publishMetadataDisplayState.showArweaveTx ? (
         <div className={styles.linkRow}>
-          <span className={styles.linkLabel}>Arweave tx:</span>
+          <span className={styles.linkLabel}>{tr('Arweave tx:')}</span>
           <a href={publishMetadataDisplayState.effectiveMetadataGatewayUrl} target="_blank" rel="noopener noreferrer">
             {publishMetadataDisplayState.effectiveMetadataGatewayUrl}
           </a>
@@ -81,7 +82,7 @@ const SessionPublishResultLinks = ({
       {registerTxs.length > 0 ? (
         <div>
           <div className={styles.linkRow}>
-            <span className={styles.linkLabel}>Register txs:</span>
+            <span className={styles.linkLabel}>{tr('Register txs:')}</span>
             <span>{registerTxs.length}</span>
           </div>
           {registerTxs.map((entry) => {
@@ -109,7 +110,7 @@ const SessionPublishResultLinks = ({
       ) : null}
       {sessionUrl ? (
         <div className={styles.linkRow}>
-          <span className={styles.linkLabel}>Session URL:</span>
+          <span className={styles.linkLabel}>{tr('Session URL:')}</span>
           <a href={sessionUrl} target="_blank" rel="noopener noreferrer">
             {sessionUrl}
           </a>
@@ -119,7 +120,7 @@ const SessionPublishResultLinks = ({
       {onCreateAnotherSession ? (
         <div className={styles.linkRow}>
           <Button type="button" className={styles.secondaryButton} onClick={handleCreateAnotherSession}>
-            Create another session
+            {tr('Create another session')}
           </Button>
           {createAnotherError ? (
             <div role="alert" className={styles.copyStatus}>
@@ -130,12 +131,12 @@ const SessionPublishResultLinks = ({
       ) : null}
       {adminUrl ? (
         <div className={styles.linkRow}>
-          <span className={styles.linkLabel}>Admin URL:</span>
+          <span className={styles.linkLabel}>{tr('Admin URL:')}</span>
           <a href={adminUrl} target="_blank" rel="noopener noreferrer" data-testid={E2E_TESTIDS.WIZARD_ADMIN_URL}>
             {adminUrl}
           </a>
           <Button type="button" size="sm" className={styles.actionButton} onClick={onCopyAdminUrl}>
-            <FontAwesomeIcon icon={faCopy} /> Copy
+            <FontAwesomeIcon icon={faCopy} /> {tr('Copy')}
           </Button>
         </div>
       ) : null}
@@ -146,7 +147,7 @@ const SessionPublishResultLinks = ({
           data-testid="ce-wizard-published-sbt-link"
           data-ce-sbt-address={entry.address}
         >
-          <span className={styles.linkLabel}>SBT:</span>
+          <span className={styles.linkLabel}>{tr('SBT:')}</span>
           <a href={entry.href} target="_blank" rel="noopener noreferrer">
             {entry.label}
           </a>

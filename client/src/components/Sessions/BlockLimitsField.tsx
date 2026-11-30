@@ -2,6 +2,7 @@
 import React from 'react';
 import { FormGroup, Input, Label } from 'reactstrap';
 import styles from './SessionWizard.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type BlockNumberValue = number | string | null | undefined;
 
@@ -46,19 +47,21 @@ const BlockLimitsField = ({
       </div>
       <div className={styles.blockLimitsGrid}>
         <FormGroup>
-          <Label>Start block</Label>
+          <Label>{tr('Start block')}</Label>
           <Input
             type="number"
             value={startValue == null ? '' : startValue}
             onChange={(e: React.ChangeEvent<HTMLInputElement>) => onStartChange(e.target.value)}
           />
           {latestChainBlock != null && (
-            <div className={styles.helperText}>Latest block: {Number(latestChainBlock).toLocaleString()}</div>
+            <div className={styles.helperText}>
+              {tr('Latest block: {block}', { block: Number(latestChainBlock).toLocaleString() })}
+            </div>
           )}
           {latestBlockStatus && <div className={styles.helperText}>{latestBlockStatus}</div>}
         </FormGroup>
         <FormGroup>
-          <Label>End after</Label>
+          <Label>{tr('End after')}</Label>
           <div className={styles.blockLimitInline}>
             <Input
               type="number"
@@ -72,13 +75,15 @@ const BlockLimitsField = ({
               value={blockLimitUnit}
               onChange={(e: React.ChangeEvent<HTMLInputElement>) => onUnitChange(e.target.value)}
             >
-              <option value="minutes">minutes</option>
-              <option value="hours">hours</option>
-              <option value="days">days</option>
+              <option value="minutes">{tr('minutes')}</option>
+              <option value="hours">{tr('hours')}</option>
+              <option value="days">{tr('days')}</option>
             </Input>
           </div>
           <div className={styles.helperText}>
-            {endValue ? `Ends at block ${Number(endValue).toLocaleString()}.` : 'No end block set.'}
+            {endValue
+              ? tr('Ends at block {block}.', { block: Number(endValue).toLocaleString() })
+              : tr('No end block set.')}
           </div>
         </FormGroup>
       </div>

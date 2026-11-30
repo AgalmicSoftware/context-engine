@@ -14,6 +14,7 @@ import {
   readInterviewKickoffCatalog,
 } from '../SurveyTool/sessionInterviewCatalogValidation';
 import styles from './SessionJoinPanel.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type Props = {
   sessionUrl?: string;
@@ -90,7 +91,7 @@ export default function SessionJoinPanel({
       if (!activeWorker) {
         const worker = await getCorsProxyUrlOrThrow({ sessionSlug: slug, sessionConfig, allowDemoFallback: false });
         if (!normalizeShareableWorkerOrigin(worker))
-          throw new Error('This session needs a Worker before its join links are available.');
+          throw new Error(tr('This session needs a Worker before its join links are available.'));
         if (current) setResolvedWorker({ session: slug, url: worker });
         return;
       }
@@ -107,10 +108,12 @@ export default function SessionJoinPanel({
           key: checked,
           error:
             error instanceof InterviewCatalogSignInError
-              ? 'This session’s questions need a sign-in, so each person copies their own prompt from the session page once signed in.'
+              ? tr(
+                  'This session’s questions need a sign-in, so each person copies their own prompt from the session page once signed in.',
+                )
               : error instanceof Error
                 ? error.message
-                : 'Could not check this session.',
+                : tr('Could not check this session.'),
         });
     });
     return () => {
@@ -124,7 +127,7 @@ export default function SessionJoinPanel({
       setCopyState({
         key: returnUrl,
         text,
-        error: "Copying isn't allowed here, so the text below is selected. Copy it yourself.",
+        error: tr("Copying isn't allowed here, so the text below is selected. Copy it yourself."),
       });
     }
   };
@@ -133,32 +136,37 @@ export default function SessionJoinPanel({
   return (
     <section className={styles.panel} data-testid="ce-session-join">
       <button type="button" className={styles.toggle} aria-expanded={open} onClick={() => setOpen(!open)}>
-        Interview & share
+        {tr('Interview & share')}
       </button>
       {open ? (
         <div className={styles.content}>
           <div className={styles.heading}>
-            Voice interview{' '}
-            <button type="button" id={helpId} className={styles.help} aria-label="About interview and sharing links">
+            {tr('Voice interview')}{' '}
+            <button
+              type="button"
+              id={helpId}
+              className={styles.help}
+              aria-label={tr('About interview and sharing links')}
+            >
               <FontAwesomeIcon icon={faQuestionCircle} />
             </button>
           </div>
           <UncontrolledTooltip target={helpId} trigger="hover focus" autohide={false}>
-            Scan to join on your own device. Your AI can also draft answers for you to review before submitting.
+            {tr('Scan to join on your own device. Your AI can also draft answers for you to review before submitting.')}
           </UncontrolledTooltip>
           {voiceUrl ? (
             <>
-              <QRCodeSVG value={voiceUrl} level="M" size={168} marginSize={4} title="Join the voice interview" />
+              <QRCodeSVG value={voiceUrl} level="M" size={168} marginSize={4} title={tr('Join the voice interview')} />
               <div>
-                <a href={voiceUrl}>Open voice interview</a>{' '}
+                <a href={voiceUrl}>{tr('Open voice interview')}</a>{' '}
                 <button
                   type="button"
-                  aria-label="Copy voice link"
+                  aria-label={tr('Copy voice link')}
                   onClick={() => {
                     void copy(voiceUrl);
                   }}
                 >
-                  Copy link
+                  {tr('Copy link')}
                 </button>
               </div>
             </>
@@ -171,10 +179,10 @@ export default function SessionJoinPanel({
                 void copy(groupRecorderUrl);
               }}
             >
-              Copy group recorder link
+              {tr('Copy group recorder link')}
             </button>
           ) : null}
-          <div className={styles.heading}>For your AI</div>
+          <div className={styles.heading}>{tr('For your AI')}</div>
           <button
             type="button"
             disabled={!compatible}
@@ -182,23 +190,23 @@ export default function SessionJoinPanel({
               void copy(kickoff);
             }}
           >
-            {validation.error || compatible ? 'Copy AI prompt' : 'Loading questions…'}
+            {validation.error || compatible ? tr('Copy AI prompt') : tr('Loading questions…')}
           </button>
           {validation.error ? (
             <div role="alert">
               {validation.error}{' '}
               <button type="button" onClick={() => setAttempt(attempt + 1)}>
-                Retry
+                {tr('Retry')}
               </button>
             </div>
           ) : !compatible ? (
-            <div role="status">Loading the session’s questions…</div>
+            <div role="status">{tr('Loading the session’s questions…')}</div>
           ) : null}
           {returnUrl && copyState.key === returnUrl ? (
             <div role={copyState.error ? 'alert' : 'status'}>
-              {copyState.error || 'Copied.'}
+              {copyState.error || tr('Copied.')}
               {copyState.text ? (
-                <textarea ref={copyFieldRef} aria-label="Text to copy" value={copyState.text} readOnly rows={5} />
+                <textarea ref={copyFieldRef} aria-label={tr('Text to copy')} value={copyState.text} readOnly rows={5} />
               ) : null}
             </div>
           ) : null}

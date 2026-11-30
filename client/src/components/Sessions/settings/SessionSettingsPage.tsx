@@ -94,6 +94,8 @@ import {
 } from './SettingsListFields';
 import { AnalysisCardChoice } from '../setup/SetupAiSection';
 import SettingsResultsAdminsField from './SettingsResultsAdminsField';
+import { tr } from '../../../utilities/i18n/translate';
+import { trRich } from '../../../utilities/i18n/translateRich';
 
 type SessionSettingsPageProps = {
   account?: string;
@@ -119,12 +121,15 @@ const CLOSED: Record<SetupSectionKey, boolean> = {
   ai: false,
 };
 
-const AI_LOCKED_REASON =
-  'They are read-only here: this Session Worker is older and would drop the AI settings this page can’t see. Update the Worker to edit them.';
-const SESSION_AGENT_LOCKED_REASON =
-  'The Session Agent can’t be turned on here yet: this Session Worker is older and refuses it. Update the Worker to use it.';
-const LISTS_LOCKED_REASON =
-  'The ID lists are read-only here: this Session Worker is older and refuses them. Update the Worker to edit them.';
+const AI_LOCKED_REASON = tr(
+  'They are read-only here: this Session Worker is older and would drop the AI settings this page can’t see. Update the Worker to edit them.',
+);
+const SESSION_AGENT_LOCKED_REASON = tr(
+  'The Session Agent can’t be turned on here yet: this Session Worker is older and refuses it. Update the Worker to use it.',
+);
+const LISTS_LOCKED_REASON = tr(
+  'The ID lists are read-only here: this Session Worker is older and refuses them. Update the Worker to edit them.',
+);
 
 // Settings a template changes only when it names them (see importTemplate).
 const CARD_SWITCHES = ['contextCardsEnabled', 'analysisCardEnabled'] as const;
@@ -156,11 +161,11 @@ const ChangeList = ({ title, paths, testId }: { title: string; paths: string[]; 
 
 type StepView = { step: OnChainSaveStep; state: OnChainSaveStepState | 'waiting'; detail?: string };
 const STATE_LABELS: Record<StepView['state'], string> = {
-  waiting: 'Waiting',
-  running: 'Running…',
-  done: 'Done',
-  failed: 'Failed',
-  skipped: 'Skipped',
+  waiting: tr('Waiting'),
+  running: tr('Running…'),
+  done: tr('Done'),
+  failed: tr('Failed'),
+  skipped: tr('Skipped'),
 };
 
 // /session/<slug>/settings: a published session's settings in the setup
@@ -233,7 +238,7 @@ const SessionSettingsPage = ({
   useEffect(() => {
     let stale = false;
     refresh(true, () => stale).catch(() => {
-      if (!stale) setStatus('Couldn’t load the latest settings from the Session Worker.');
+      if (!stale) setStatus(tr('Couldn’t load the latest settings from the Session Worker.'));
     });
     return () => {
       stale = true;
@@ -343,7 +348,7 @@ const SessionSettingsPage = ({
     try {
       return { save: buildSessionSettingsSave(saved, draft, { onChain }), error: '' };
     } catch (error) {
-      return { save: null, error: error instanceof Error ? error.message : 'Check the settings.' };
+      return { save: null, error: error instanceof Error ? error.message : tr('Check the settings.') };
     }
   }, [draft, saved, onChain]);
   const facts = readRegistryFacts(saved);
@@ -351,9 +356,9 @@ const SessionSettingsPage = ({
   const chainBlocker = !onChain
     ? ''
     : !facts.registryChainId
-      ? 'This session’s registry network is unknown, so it can’t be saved here.'
+      ? tr('This session’s registry network is unknown, so it can’t be saved here.')
       : needsContractCheck
-        ? 'Correct the contract addresses or confirm them before saving.'
+        ? tr('Correct the contract addresses or confirm them before saving.')
         : '';
 
   const updateDraft = (path: string[], value: unknown) =>
@@ -382,15 +387,15 @@ const SessionSettingsPage = ({
   const groupRecorderLink = buildGroupRecorderLink(sessionUrl);
   const copyGroupRecorderLink = async () => {
     if (await copyText(groupRecorderLink)) {
-      notify.success('Copied to clipboard');
-      setStatus('Group recorder link copied.');
-    } else setStatus(`Copying isn't allowed here. Copy the link yourself: ${groupRecorderLink}`);
+      notify.success(tr('Copied to clipboard'));
+      setStatus(tr('Group recorder link copied.'));
+    } else setStatus(tr("Copying isn't allowed here. Copy the link yourself: {link}", { link: groupRecorderLink }));
   };
 
   // The page's limits (the AI one) merge through set-limits, so a limit
   // changed since this page loaded stays.
   const saveToWorker = async ({ limits, ...patch }: Record<string, unknown>) => {
-    setStatus('Saving…');
+    setStatus(tr('Saving…'));
     const limitsError = await saveSessionSettings({
       workerOrigin,
       sessionSlug,
@@ -401,14 +406,16 @@ const SessionSettingsPage = ({
       provider,
       chainId: Number(network?.id || 1) || 1,
     });
-    const outcome = limitsError ? `Other settings saved. The AI limit wasn’t: ${limitsError}` : 'Settings saved.';
+    const outcome = limitsError
+      ? tr('Other settings saved. The AI limit wasn’t: {error}', { error: limitsError })
+      : tr('Settings saved.');
     try {
       // On a partial save the unsaved AI limit stays as typed, ready to save again.
       await refresh(!!limitsError);
       setStatus(outcome);
     } catch (error) {
-      const reason = error instanceof Error && error.message ? error.message : 'reload the page';
-      setStatus(`${outcome} Reloading them failed: ${reason}`);
+      const reason = error instanceof Error && error.message ? error.message : tr('reload the page');
+      setStatus(`${outcome} ${tr('Reloading them failed: {reason}', { reason })}`);
     }
   };
 
@@ -419,7 +426,7 @@ const SessionSettingsPage = ({
     setTxUrl('');
     setRetrySync(null);
     setSteps(ON_CHAIN_SAVE_STEPS.map((step) => ({ step, state: 'waiting' })));
-    setStatus('Saving on chain…');
+    setStatus(tr('Saving on chain…'));
     const result = await saveOnChainSessionSettings({
       before: saved || {},
       after,
@@ -435,7 +442,9 @@ const SessionSettingsPage = ({
     setTxUrl(buildTxExplorerUrl(result.txHash, facts.registryChainId));
     if (result.workerError) setRetrySync(result.workerSync);
     setStatus(
-      result.workerError ? `Saved on chain. The Session Worker didn’t sync: ${result.workerError}` : 'Saved on chain.',
+      result.workerError
+        ? tr('Saved on chain. The Session Worker didn’t sync: {error}', { error: result.workerError })
+        : tr('Saved on chain.'),
     );
   };
 
@@ -448,11 +457,11 @@ const SessionSettingsPage = ({
       await syncOnChainSessionWorker(retrySync);
       showStep('worker', 'done');
       setRetrySync(null);
-      setStatus('Saved on chain. The Session Worker is synced now.');
+      setStatus(tr('Saved on chain. The Session Worker is synced now.'));
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'The Session Worker sync failed.';
+      const message = error instanceof Error ? error.message : tr('The Session Worker sync failed.');
       showStep('worker', 'failed', message);
-      setStatus(`Saved on chain. The Session Worker still didn’t sync: ${message}`);
+      setStatus(tr('Saved on chain. The Session Worker still didn’t sync: {error}', { error: message }));
     } finally {
       setSaving(false);
     }
@@ -465,7 +474,7 @@ const SessionSettingsPage = ({
     try {
       await (onChain ? saveOnChain(result) : saveToWorker(result.patch));
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Saving failed.';
+      const message = error instanceof Error ? error.message : tr('Saving failed.');
       setStatus(describeWorkerModeError(message, draft.sessionModeProfile) || message);
     } finally {
       setSaving(false);
@@ -487,14 +496,14 @@ const SessionSettingsPage = ({
     setDraft(next);
     setStatus(
       keptHosting
-        ? 'Template applied. Its hosting differs from this session’s, which is fixed, so the session keeps its own.'
-        : 'Template applied. Review the changes, then save.',
+        ? tr('Template applied. Its hosting differs from this session’s, which is fixed, so the session keeps its own.')
+        : tr('Template applied. Review the changes, then save.'),
     );
   };
   const editable = capabilities.isWorkerCanonical || onChain;
   const header = (
     <header className={styles.pageHeader}>
-      <h1 className={styles.pageTitle}>Session settings</h1>
+      <h1 className={styles.pageTitle}>{tr('Session settings')}</h1>
       {editable && isSessionAdmin(saved, account) ? (
         <SessionTemplateActions
           buildTemplate={() =>
@@ -519,7 +528,7 @@ const SessionSettingsPage = ({
         <div className={styles.page}>
           {header}
           <p className={styles.hint} data-testid="ce-settings-unsupported">
-            This session’s mode profile is missing or not supported, so its settings can’t be edited here.
+            {tr('This session’s mode profile is missing or not supported, so its settings can’t be edited here.')}
           </p>
         </div>
       </div>
@@ -528,32 +537,40 @@ const SessionSettingsPage = ({
 
   if (!isSessionAdmin(saved, account)) {
     const signedIn = loginComplete && !!account;
-    const registryAdmin = onChain && facts.adminAddress ? `, ${facts.adminAddress},` : '';
+    const address = onChain ? facts.adminAddress : '';
+    const signIn = (words: string) => (
+      <button
+        type="button"
+        className={`${styles.button} ${styles.primaryButton} ${styles.inlineButton}`}
+        onClick={() => toggleLoginModal?.(true)}
+      >
+        {words}
+      </button>
+    );
     return (
       <div className={wizardStyles.groupWizard} data-testid={E2E_TESTIDS.SESSION_SETTINGS_PAGE}>
         <div className={styles.page}>
           {header}
           <p className={styles.hint} data-testid="ce-settings-admin-only">
-            {signedIn ? (
-              `${
-                onChain
-                  ? `Only this session’s registry admin${registryAdmin} can change its settings.`
-                  : 'Only this session’s admins can change its settings.'
-              } You’re signed in as ${account}.`
-            ) : (
-              <>
-                <button
-                  type="button"
-                  className={`${styles.button} ${styles.primaryButton} ${styles.inlineButton}`}
-                  onClick={() => toggleLoginModal?.(true)}
-                >
-                  Sign in
-                </button>{' '}
-                {onChain
-                  ? `with the session’s registry admin wallet${registryAdmin} to change its settings.`
-                  : 'as a session admin to change its settings.'}
-              </>
-            )}
+            {signedIn
+              ? `${
+                  address
+                    ? tr('Only this session’s registry admin, {address}, can change its settings.', { address })
+                    : onChain
+                      ? tr('Only this session’s registry admin can change its settings.')
+                      : tr('Only this session’s admins can change its settings.')
+                } ${tr('You’re signed in as {account}.', { account })}`
+              : address
+                ? trRich(
+                    '<signIn>Sign in</signIn> with the session’s registry admin wallet, {address}, to change its settings.',
+                    { signIn, address },
+                  )
+                : onChain
+                  ? trRich(
+                      '<signIn>Sign in</signIn> with the session’s registry admin wallet to change its settings.',
+                      { signIn },
+                    )
+                  : trRich('<signIn>Sign in</signIn> as a session admin to change its settings.', { signIn })}
           </p>
         </div>
       </div>
@@ -565,11 +582,11 @@ const SessionSettingsPage = ({
   const registryChain = describeChain(facts.registryChainId);
   const stepLabel = (step: OnChainSaveStep) =>
     ({
-      wallet: `Check the wallet: the registry admin, on ${registryChain}`,
-      upload: 'Upload the new metadata to Arweave',
-      registry: `Update the SessionRegistry on ${registryChain}`,
-      cache: 'Update this browser’s copy',
-      worker: 'Sync the Session Worker',
+      wallet: tr('Check the wallet: the registry admin, on {chain}', { chain: registryChain }),
+      upload: tr('Upload the new metadata to Arweave'),
+      registry: tr('Update the SessionRegistry on {chain}', { chain: registryChain }),
+      cache: tr('Update this browser’s copy'),
+      worker: tr('Sync the Session Worker'),
     })[step];
 
   return (
@@ -578,7 +595,7 @@ const SessionSettingsPage = ({
         {header}
         <div className={styles.buttonRow}>
           <a className={styles.button} data-ce-control-appearance="raised" href={sessionUrl}>
-            Open the session
+            {tr('Open the session')}
           </a>
           <button
             type="button"
@@ -586,7 +603,7 @@ const SessionSettingsPage = ({
             data-testid={E2E_TESTIDS.SESSION_SETTINGS_GROUP_RECORDER_LINK}
             onClick={() => void copyGroupRecorderLink()}
           >
-            Copy group recorder link
+            {tr('Copy group recorder link')}
           </button>
         </div>
         <SetupBasicsSection
@@ -594,14 +611,17 @@ const SessionSettingsPage = ({
           onChange={updateDraft}
           link={
             <p className={styles.hint}>
-              Link: <span className={styles.readOnlyValue}>{sessionUrl}</span>
+              {trRich('Link: {url}', { url: <span className={styles.readOnlyValue}>{sessionUrl}</span> })}
               {workerRelease ? (
                 <>
                   <br />
-                  Session Worker release:{' '}
-                  <span className={styles.readOnlyValue} data-testid="ce-settings-worker-release">
-                    {workerRelease}
-                  </span>
+                  {trRich('Session Worker release: {release}', {
+                    release: (
+                      <span className={styles.readOnlyValue} data-testid="ce-settings-worker-release">
+                        {workerRelease}
+                      </span>
+                    ),
+                  })}
                 </>
               ) : null}
             </p>
@@ -615,8 +635,8 @@ const SessionSettingsPage = ({
             <>
               <SetupField
                 id="ce-setting-context-addition"
-                label="Who can add files"
-                help="Each file shows who added it, and admins can remove any of them. Only admins add links."
+                label={tr('Who can add files')}
+                help={tr('Each file shows who added it, and admins can remove any of them. Only admins add links.')}
               >
                 <Input
                   id="ce-setting-context-addition"
@@ -625,8 +645,8 @@ const SessionSettingsPage = ({
                   data-testid="ce-setting-context-addition"
                   onChange={(event) => updateDraft(['contextAdditionPolicy'], event.target.value)}
                 >
-                  <option value="participants">Anyone in the session</option>
-                  <option value="admin_only">Admins only</option>
+                  <option value="participants">{tr('Anyone in the session')}</option>
+                  <option value="admin_only">{tr('Admins only')}</option>
                 </Input>
               </SetupField>
               {workerKeepsCards && !onChain ? <SettingsContextCardsField draft={draft} onChange={updateDraft} /> : null}
@@ -645,7 +665,9 @@ const SessionSettingsPage = ({
             <>
               {onChain ? (
                 <p className={styles.hint}>
-                  An on-chain session’s questions are added and edited on its <a href={sessionUrl}>session page</a>.
+                  {trRich('An on-chain session’s questions are added and edited on its <link>session page</link>.', {
+                    link: (words) => <a href={sessionUrl}>{words}</a>,
+                  })}
                 </p>
               ) : (
                 <>
@@ -663,7 +685,9 @@ const SessionSettingsPage = ({
                     }
                   />
                   <p className={styles.hint}>
-                    Questions already in the session are edited on the <a href={sessionUrl}>session page</a>.
+                    {trRich('Questions already in the session are edited on the <link>session page</link>.', {
+                      link: (words) => <a href={sessionUrl}>{words}</a>,
+                    })}
                   </p>
                 </>
               )}
@@ -721,14 +745,14 @@ const SessionSettingsPage = ({
               <SettingsChainFacts config={saved} sessionSlug={sessionSlug} workerOrigin={workerOrigin} />
             ) : (
               <dl className={styles.hint} data-testid="ce-settings-locked">
-                <dt>Link name</dt>
+                <dt>{tr('Link name')}</dt>
                 <dd className={styles.readOnlyValue}>{sessionSlug}</dd>
-                <dt>Session ID</dt>
+                <dt>{tr('Session ID')}</dt>
                 <dd className={styles.readOnlyValue}>{resolveWorkerCanonicalSessionIdHex(saved)}</dd>
-                <dt>Session Worker</dt>
+                <dt>{tr('Session Worker')}</dt>
                 <dd className={styles.readOnlyValue}>{workerOrigin}</dd>
-                <dt>Runs on</dt>
-                <dd className={styles.readOnlyValue}>Session Worker (fixed once published)</dd>
+                <dt>{tr('Runs on')}</dt>
+                <dd className={styles.readOnlyValue}>{tr('Session Worker (fixed once published)')}</dd>
               </dl>
             )
           }
@@ -774,8 +798,9 @@ const SessionSettingsPage = ({
           }
           keys={
             <p className={styles.hint}>
-              API keys live on the Session Worker. Change them in{' '}
-              <a href={buildSessionWizardAdminUrl({ sessionSlug, workerOrigin })}>Admin</a>.
+              {trRich('API keys live on the Session Worker. Change them in <link>Admin</link>.', {
+                link: (words) => <a href={buildSessionWizardAdminUrl({ sessionSlug, workerOrigin })}>{words}</a>,
+              })}
             </p>
           }
         />
@@ -786,7 +811,7 @@ const SessionSettingsPage = ({
             data-testid="ce-settings-agents"
           >
             <h2 id="ce-settings-agents-title" className={styles.sectionTitle}>
-              AI agents
+              {tr('AI agents')}
             </h2>
             <SettingsAgentParticipationField draft={draft} onChange={updateDraft} />
             {draft.agentParticipationEnabled !== false ? (
@@ -812,31 +837,35 @@ const SessionSettingsPage = ({
         ) : null}
         <section className={styles.section} aria-labelledby="ce-settings-save-title" data-testid="ce-settings-save">
           <h2 id="ce-settings-save-title" className={styles.sectionTitle}>
-            Save
+            {tr('Save')}
           </h2>
           {pending.error ? <p className={styles.errorText}>{pending.error}</p> : null}
-          {conflicts.length ? <p className={styles.conflict}>Resolve the conflicts above before saving.</p> : null}
+          {conflicts.length ? (
+            <p className={styles.conflict}>{tr('Resolve the conflicts above before saving.')}</p>
+          ) : null}
           {chainBlocker ? <p className={styles.conflict}>{chainBlocker}</p> : null}
           {hasChanges && changes ? (
             <>
               <ChangeList
-                title="Keeps everyone signed in"
+                title={tr('Keeps everyone signed in')}
                 paths={changes.content}
                 testId={E2E_TESTIDS.SESSION_SETTINGS_CONTENT_CHANGES}
               />
               <ChangeList
-                title="Signs participants out: they sign in again"
+                title={tr('Signs participants out: they sign in again')}
                 paths={changes.authority}
                 testId={E2E_TESTIDS.SESSION_SETTINGS_AUTHORITY_CHANGES}
               />
             </>
           ) : (
-            <p className={styles.hint}>No changes yet.</p>
+            <p className={styles.hint}>{tr('No changes yet.')}</p>
           )}
           {onChain ? (
             <p className={styles.hint} data-testid="ce-settings-chain-needs">
-              Saving uploads new metadata to Arweave, then asks the registry admin’s wallet to sign a transaction on{' '}
-              {registryChain}.
+              {tr(
+                'Saving uploads new metadata to Arweave, then asks the registry admin’s wallet to sign a transaction on {chain}.',
+                { chain: registryChain },
+              )}
             </p>
           ) : null}
           <div className={styles.buttonRow}>
@@ -847,7 +876,11 @@ const SessionSettingsPage = ({
               data-testid={E2E_TESTIDS.SESSION_SETTINGS_SAVE}
               onClick={() => void save()}
             >
-              {saving ? 'Saving…' : changes?.signsParticipantsOut ? 'Save and sign participants out' : 'Save'}
+              {saving
+                ? tr('Saving…')
+                : changes?.signsParticipantsOut
+                  ? tr('Save and sign participants out')
+                  : tr('Save')}
             </button>
             {retrySync ? (
               <button
@@ -857,7 +890,7 @@ const SessionSettingsPage = ({
                 data-testid="ce-settings-retry-sync"
                 onClick={() => void retryWorkerSync()}
               >
-                Retry the Worker sync
+                {tr('Retry the Worker sync')}
               </button>
             ) : null}
           </div>
@@ -865,8 +898,8 @@ const SessionSettingsPage = ({
             <ol className={styles.hint} data-testid="ce-settings-chain-steps">
               {steps.map(({ step, state, detail }) => (
                 <li key={step} data-state={state}>
-                  {stepLabel(step)}: {STATE_LABELS[state]}
-                  {step === 'registry' && state === 'running' ? ' Confirm in your wallet.' : ''}
+                  {tr('{step}: {state}', { step: stepLabel(step), state: STATE_LABELS[state] })}
+                  {step === 'registry' && state === 'running' ? ` ${tr('Confirm in your wallet.')}` : ''}
                   {detail ? ` ${detail}` : ''}
                 </li>
               ))}
@@ -879,7 +912,7 @@ const SessionSettingsPage = ({
                 <>
                   {' '}
                   <a href={txUrl} target="_blank" rel="noreferrer" data-testid="ce-settings-chain-tx">
-                    View the transaction
+                    {tr('View the transaction')}
                   </a>
                 </>
               ) : null}

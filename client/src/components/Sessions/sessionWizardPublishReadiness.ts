@@ -7,6 +7,7 @@ import {
 } from './sessionWizardPublishFlow';
 import type { SessionModeProfile } from '../../utilities/session/sessionModeProfile';
 import { resolveSessionWizardModeRequirements } from './sessionWizardModeRequirements';
+import { tr } from '../../utilities/i18n/translate';
 
 export type SessionWizardPublishReadinessInput = {
   resolvedWorkerBaseUrl: string;
@@ -52,7 +53,7 @@ export type SessionWizardPublishMetadataDisplayState = {
   effectiveMetadataTxId: string;
   manualMetadataDisplayUri: string;
   metadataUri: string;
-  metadataUriLabel: 'Metadata URI' | 'Uploaded metadata URI' | '';
+  metadataUriLabel: string;
   showArweaveTx: boolean;
   showManualMetadataUri: boolean;
   showMetadataUri: boolean;
@@ -115,12 +116,14 @@ export function resolveSessionWizardPublishReadiness({
     ((workerMode === 'default' && usesDefaultWorkerUrl) || (deployVerifiedInUi && deployWorkerMatchesConfiguredUrl));
   const canUploadMetadataNow = hasCompatibleWorkerRuntime;
   const uploadBlockedReason = !resolvedWorkerBaseUrl
-    ? 'Set a worker URL before uploading metadata.'
+    ? tr('Set a worker URL before uploading metadata.')
     : workerMode !== 'default' && !deployVerifiedInUi
-      ? 'Custom worker mode requires a successful deploy in this run before metadata upload.'
+      ? tr('Custom worker mode requires a successful deploy in this run before metadata upload.')
       : workerMode !== 'default' && deployVerifiedInUi && !deployWorkerMatchesConfiguredUrl
-        ? 'Configured worker URL differs from the last successful deploy URL; re-deploy or reset to the verified URL.'
-        : 'Deploy the worker and ensure the worker URL is set before uploading metadata.';
+        ? tr(
+            'Configured worker URL differs from the last successful deploy URL; re-deploy or reset to the verified URL.',
+          )
+        : tr('Deploy the worker and ensure the worker URL is set before uploading metadata.');
   const hasManualMetadata = !!normalizeSessionWizardArweaveUri(manualMetadataUrl);
   const hasUploadedMetadata = !!normalizeSessionWizardArweaveUri(metadataUrl);
   // Regression guard: a URL only proves where a custom worker lives. It does
@@ -246,7 +249,7 @@ export function resolveSessionWizardPublishMetadataDisplayState({
     effectiveMetadataTxId: normalizedTxId,
     manualMetadataDisplayUri: normalizedManualMetadataUri,
     metadataUri: normalizedMetadataUri || String(metadataUrl || '').trim(),
-    metadataUriLabel: showMetadataUri ? (showManualMetadataUri ? 'Uploaded metadata URI' : 'Metadata URI') : '',
+    metadataUriLabel: showMetadataUri ? (showManualMetadataUri ? tr('Uploaded metadata URI') : tr('Metadata URI')) : '',
     showArweaveTx: !!normalizedTxId && !!normalizedGatewayUrl,
     showManualMetadataUri,
     showMetadataUri,

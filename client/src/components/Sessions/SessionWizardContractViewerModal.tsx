@@ -5,6 +5,7 @@ import { faExternalLinkAlt } from '@fortawesome/free-solid-svg-icons';
 import styles from './SessionWizard.module.scss';
 import ContractViewer, { type ContractViewerContract } from '../DocsPage/ContractViewer';
 import { WIZARD_CONTRACT_MODAL_TESTID } from '../DocsPage/contractMetadata.js';
+import { tr } from '../../utilities/i18n/translate';
 
 type ContractViewerModalState = {
   open?: boolean;
@@ -42,12 +43,12 @@ const SessionWizardContractViewerModal = ({
               target="_blank"
               rel="noopener noreferrer"
               className={styles.contractViewerFullPageLink}
-              aria-label={`Open ${contract.name} in Docs`}
-              title={`Open ${contract.name} in Docs`}
+              aria-label={tr('Open {contract} in Docs', { contract: contract.name })}
+              title={tr('Open {contract} in Docs', { contract: contract.name })}
               data-testid="ce-wizard-contract-modal-full-link"
             >
               <FontAwesomeIcon icon={faExternalLinkAlt} />
-              <span>Full page</span>
+              <span>{tr('Full page')}</span>
             </a>
           )}
         />

@@ -1,4 +1,5 @@
 import { toStr } from '../../utilities/shared/primitives.js';
+import { tr } from '../../utilities/i18n/translate';
 import { WORKER_SECRET_PERSISTED_FIELDS } from './sessionWizardWorkerSecretSupport';
 import type { WorkerSecretSyncResult, WorkerSecretsLike, WorkerSecretsRefLike } from '../shellTypes';
 
@@ -124,7 +125,7 @@ export const syncWorkerSecretsAfterDeploy = async ({
   if (helperWritesSecrets) {
     return {
       warning: '',
-      note: 'Deploy helper already wrote secrets; skipped browser post-deploy secret sync.',
+      note: tr('Deploy helper already wrote secrets; skipped browser post-deploy secret sync.'),
       synced: false,
       deferred: true,
       skipped: true,
@@ -134,7 +135,7 @@ export const syncWorkerSecretsAfterDeploy = async ({
   const resolvedWorkerUrl = toStr(workerUrl).trim();
   if (!resolvedWorkerUrl) {
     return {
-      warning: 'Worker URL unavailable; unable to verify or sync worker secrets.',
+      warning: tr('Worker URL unavailable; unable to verify or sync worker secrets.'),
       note: '',
       synced: false,
     };
@@ -142,7 +143,7 @@ export const syncWorkerSecretsAfterDeploy = async ({
 
   if (!toStr(account).trim()) {
     return {
-      warning: 'Connect a wallet, then save worker secrets from /admin.',
+      warning: tr('Connect a wallet, then save worker secrets from /admin.'),
       note: '',
       synced: false,
     };
@@ -195,7 +196,7 @@ export const syncWorkerSecretsAfterDeploy = async ({
     }
   }
 
-  const message = toErrorMessage(lastErr) || 'Failed to sync worker secrets after deploy.';
+  const message = toErrorMessage(lastErr) || tr('Failed to sync worker secrets after deploy.');
   return { warning: message, note: '', synced: false };
 };
 
@@ -218,7 +219,7 @@ export const syncWorkerConfigAfterPartialDeploy = async ({
 
   if (typeof ensureSessionConfig !== 'function') {
     return {
-      warning: 'Worker config sync callback unavailable after partial deploy.',
+      warning: tr('Worker config sync callback unavailable after partial deploy.'),
       note: '',
       synced: false,
     };
@@ -230,7 +231,7 @@ export const syncWorkerConfigAfterPartialDeploy = async ({
   } catch (err) {
     const deployWriteMessage = toErrorMessage(deployResponse?.configWriteError);
     return {
-      warning: toErrorMessage(err) || deployWriteMessage || 'Failed to sync worker config after deploy.',
+      warning: toErrorMessage(err) || deployWriteMessage || tr('Failed to sync worker config after deploy.'),
       note: '',
       synced: false,
     };
@@ -241,14 +242,16 @@ export const withSecretsSyncWarning = (baseStatus = '', warning = ''): string =>
   const status = toStr(baseStatus).trim();
   const note = toStr(warning).trim();
   if (!note) return status;
-  return `${status || 'Worker deployed.'} Secrets sync warning: ${note}`;
+  // i18n-ignore: resolveSessionWizardDeployStatusDisplayState finds 'worker deployed' to tell success from error
+  return `${status || 'Worker deployed.'} ${tr('Secrets sync warning: {warning}', { warning: note })}`;
 };
 
 export const withWorkerConfigSyncWarning = (baseStatus = '', warning = ''): string => {
   const status = toStr(baseStatus).trim();
   const note = toStr(warning).trim();
   if (!note) return status;
-  return `${status || 'Worker deployed.'} Config sync warning: ${note}`;
+  // i18n-ignore: resolveSessionWizardDeployStatusDisplayState finds 'worker deployed' to tell success from error
+  return `${status || 'Worker deployed.'} ${tr('Config sync warning: {warning}', { warning: note })}`;
 };
 
 export const withSecretsSyncStatus = (
@@ -258,8 +261,9 @@ export const withSecretsSyncStatus = (
   const status = toStr(baseStatus).trim();
   const warningText = toStr(warning).trim();
   const noteText = toStr(note).trim();
+  // i18n-ignore: resolveSessionWizardDeployStatusDisplayState finds 'worker deployed' to tell success from error
   const prefix = status || 'Worker deployed.';
   if (warningText) return withSecretsSyncWarning(prefix, warningText);
-  if (noteText) return `${prefix} Secrets sync note: ${noteText}`;
+  if (noteText) return `${prefix} ${tr('Secrets sync note: {note}', { note: noteText })}`;
   return prefix;
 };

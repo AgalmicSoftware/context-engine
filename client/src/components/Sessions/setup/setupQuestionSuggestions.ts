@@ -8,6 +8,7 @@ import {
   buildGeneratedSurveyStatements,
   buildSingleGenerationPrompt,
 } from '../../SurveyTool/SurveyGenerator/surveyGeneratorHelpers';
+import { tr } from '../../../utilities/i18n/translate';
 import type { PendingContextFiles } from './SetupContextSources';
 import { SETUP_QUESTION_TYPES, asRecord, text, type SetupDraft, type SetupQuestion } from './setupSectionTypes';
 
@@ -32,6 +33,7 @@ const readFile = (file: File, as: 'readAsText' | 'readAsDataURL') =>
   new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    // i18n-ignore: never shown; the caller lists the file as not sent.
     reader.onerror = () => reject(reader.error || new Error('The file could not be read.'));
     reader[as](file);
   });
@@ -80,9 +82,12 @@ export const buildSuggestionPrompt = (
     .filter(Boolean)
     .slice(0, 50);
   const source = [
+    // i18n-ignore: part of the prompt sent to the AI
     text(draft.sessionName).trim() && `Session name: ${text(draft.sessionName).trim()}`,
+    // i18n-ignore: part of the prompt sent to the AI
     text(draft.sessionInfo).trim() && `Session description: ${text(draft.sessionInfo).trim()}`,
     contextBlock,
+    // i18n-ignore: part of the prompt sent to the AI
     pdfNames.length && `Attached PDF files, part of this context: ${pdfNames.join(', ')}.`,
   ]
     .filter(Boolean)
@@ -91,6 +96,7 @@ export const buildSuggestionPrompt = (
     text(draft.questionsGenPrompt).trim(),
     drafted.length &&
       [
+        // i18n-ignore: part of the prompt sent to the AI
         'Questions already drafted, which the new ones must not repeat:',
         ...drafted.map((prompt) => `- ${prompt}`),
       ].join('\n'),
@@ -158,12 +164,12 @@ export const readSuggestedQuestions = (
   count: number = SUGGESTED_QUESTION_COUNT,
 ): SetupQuestion[] => {
   const match = outputText(data).match(/\{[\s\S]*\}/);
-  if (!match) throw new Error('The AI sent no questions. Try again.');
+  if (!match) throw new Error(tr('The AI sent no questions. Try again.'));
   const aiData = JSON.parse(match[0]);
   const { statements } = buildGeneratedSurveyStatements({ aiData, selectedTypes: QUESTION_TYPES, count });
   // None is an answer, as the AI writes only what the context supports; only unusable ones are an error.
   if (!statements.length && Array.isArray(aiData?.questions) && aiData.questions.length) {
-    throw new Error('The AI sent no usable questions. Try again.');
+    throw new Error(tr('The AI sent no usable questions. Try again.'));
   }
   return statements.map(({ type, prompt, options, voiceCredits, tags }) => ({
     prompt,
@@ -202,10 +208,15 @@ export const suggestSetupQuestions = async ({
   });
   const data = asRecord(await response.json().catch(() => ({})));
   // OpenAI's message for a bad key quotes part of it, so that one is replaced.
-  if (response.status === 401) throw new Error('OpenAI didn’t accept the key. Check the OpenAI key under AI.');
+  if (response.status === 401) throw new Error(tr('OpenAI didn’t accept the key. Check the OpenAI key under AI.'));
   if (!response.ok) {
     const message = text(asRecord(data.error).message).trim();
-    throw new Error(`OpenAI couldn’t draft questions (${response.status})${message ? `: ${message}` : '.'}`);
+    const { status } = response;
+    throw new Error(
+      message
+        ? tr('OpenAI couldn’t draft questions ({status}): {message}', { status, message })
+        : tr('OpenAI couldn’t draft questions ({status}).', { status }),
+    );
   }
   return { questions: readSuggestedQuestions(data), skipped };
 };

@@ -6,18 +6,19 @@ import { buildQuestionFilterTypePillClassName } from '../../SurveyTool/questionF
 import tiles from '../../SurveyTool/QuestionFilter.module.scss';
 import { SETUP_QUESTION_TYPES } from './setupSectionTypes';
 import styles from './SessionSetup.module.scss';
+import { tr } from '../../../utilities/i18n/translate';
 
 const PREVIEWS: Record<string, React.ReactNode> = {
   binary: (
     <span className={tiles.typePreviewRow} aria-hidden="true">
-      <span className={buildQuestionFilterTypePillClassName(tiles, 'agree')}>Agree</span>
-      <span className={buildQuestionFilterTypePillClassName(tiles, 'unsure')}>Unsure</span>
-      <span className={buildQuestionFilterTypePillClassName(tiles, 'disagree')}>Disagree</span>
+      <span className={buildQuestionFilterTypePillClassName(tiles, 'agree')}>{tr('Agree')}</span>
+      <span className={buildQuestionFilterTypePillClassName(tiles, 'unsure')}>{tr('Unsure')}</span>
+      <span className={buildQuestionFilterTypePillClassName(tiles, 'disagree')}>{tr('Disagree')}</span>
     </span>
   ),
   freeform: (
     <span className={tiles.freeformPreview} aria-hidden="true">
-      Write an answer...
+      {tr('Write an answer...')}
     </span>
   ),
   rating: (
@@ -32,9 +33,9 @@ const PREVIEWS: Record<string, React.ReactNode> = {
   ),
   multichoice: (
     <span className={tiles.typePreviewRow} aria-hidden="true">
-      <span className={tiles.typePill}>Opt 1</span>
-      <span className={tiles.typePill}>Opt 2</span>
-      <span className={tiles.typePill}>Opt 3</span>
+      <span className={tiles.typePill}>{tr('Opt 1')}</span>
+      <span className={tiles.typePill}>{tr('Opt 2')}</span>
+      <span className={tiles.typePill}>{tr('Opt 3')}</span>
     </span>
   ),
   quadratic: (
@@ -56,7 +57,7 @@ const SetupQuestionTypes = ({ value, onChange, describedBy }: Props): React.Reac
   <div
     className={styles.typeTiles}
     role="group"
-    aria-label="New question type"
+    aria-label={tr('New question type')}
     aria-describedby={describedBy}
     data-testid="ce-setup-question-types"
   >

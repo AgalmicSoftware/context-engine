@@ -14,6 +14,7 @@ import ContractsSection from './ContractsSection';
 import type { SessionWizardTooltipRenderOptions } from './SessionWizardInfoTooltip';
 import { formatContractLabel } from './sessionWizardCoreUtils';
 import styles from './SessionWizard.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type ContractRecord = Record<string, unknown>;
 
@@ -59,7 +60,7 @@ const SessionWizardContractsField = ({
     visibleKeys={visibleKeys}
     isCollapsed={isCollapsed}
     onToggleCollapsed={onToggleCollapsed}
-    toggleAriaLabel={`${title} ${isCollapsed ? 'expand' : 'collapse'}`}
+    toggleAriaLabel={isCollapsed ? tr('{label} expand', { label: title }) : tr('{label} collapse', { label: title })}
     renderContractEntry={(contractKey, sectionContracts, sectionDefaults) => {
       const contractTooltipId = `gw-contract-tooltip-${contractKey}`;
       const contractLabel = formatContractLabel(contractKey);
@@ -79,14 +80,14 @@ const SessionWizardContractsField = ({
                   content: getContractExplainer(contractKey),
                   placement: 'right',
                   testId: getSessionWizardContractTooltipTestId(contractKey),
-                  ariaLabel: `${contractLabel} contract info`,
+                  ariaLabel: tr('{contract} contract info', { contract: contractLabel }),
                 })}
                 <button
                   type="button"
                   className={`${styles.iconButton} ${styles.contractActionButton}`}
                   onClick={() => onOpenContractViewer(contractKey)}
-                  aria-label={`Open ${contractLabel} contract details`}
-                  title={`Open ${contractLabel} contract details`}
+                  aria-label={tr('Open {contract} contract details', { contract: contractLabel })}
+                  title={tr('Open {contract} contract details', { contract: contractLabel })}
                   data-testid={getSessionWizardContractModalTriggerTestId(contractKey)}
                 >
                   <FontAwesomeIcon icon={faExternalLinkAlt} />

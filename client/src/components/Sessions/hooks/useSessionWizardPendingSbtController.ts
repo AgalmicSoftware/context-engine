@@ -16,6 +16,7 @@ import {
 import { getSessionWizardGateById } from '../sessionWizardCreateSbtSupport';
 import { normalizePendingSbtDrafts, type PendingSbtDraft } from './usePendingSbtDrafts.js';
 import type { ChainIdLike, NetworkLike } from '../../shellTypes';
+import { tr } from '../../../utilities/i18n/translate';
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -352,11 +353,11 @@ const useSessionWizardPendingSbtController = <TGate extends EncryptionGateLike =
             }
           : null;
       if (!nextDraft) {
-        throw new Error('Unable to prepare the pending SBT draft.');
+        throw new Error(tr('Unable to prepare the pending SBT draft.'));
       }
       const pendingSelection = buildPendingSbtSelection(nextDraft);
       if (!pendingSelection) {
-        throw new Error('Unable to build the pending SBT selector entry.');
+        throw new Error(tr('Unable to build the pending SBT selector entry.'));
       }
 
       setPendingSbtDrafts((prev) => {
@@ -394,7 +395,7 @@ const useSessionWizardPendingSbtController = <TGate extends EncryptionGateLike =
         }
       }
 
-      notifySuccess(`Prepared ${nextDraft.displayName} for deploy.`);
+      notifySuccess(tr('Prepared {name} for deploy.', { name: String(nextDraft.displayName) }));
       closeCreateSbtModal();
     },
     [
@@ -426,7 +427,9 @@ const useSessionWizardPendingSbtController = <TGate extends EncryptionGateLike =
     if (!normalizedDrafts.length) return;
     clearPendingSbtDrafts(
       normalizedDrafts,
-      'Pending SBT drafts were cleared because the session chain or SBT factory changed. Recreate them before publishing.',
+      tr(
+        'Pending SBT drafts were cleared because the session chain or SBT factory changed. Recreate them before publishing.',
+      ),
     );
     pruneAllPendingSbtSelections();
   }, [clearPendingSbtDrafts, pendingSbtDeployContextSignature, pendingSbtDrafts, pruneAllPendingSbtSelections]);

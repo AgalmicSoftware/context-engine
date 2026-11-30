@@ -8,6 +8,7 @@ import {
 } from '../../../utilities/crypto/litProtocol.js';
 import { buildSponsoredFlagFields as buildSponsoredSessionFlagFields } from '../../../utilities/session/sponsoredFlags.js';
 import { toStr } from '../../../utilities/shared/primitives.js';
+import { tr } from '../../../utilities/i18n/translate';
 import { resolveSessionWizardModeRequirements } from '../sessionWizardModeRequirements';
 import {
   arweavePublishAdapter,
@@ -191,23 +192,23 @@ const useSessionWizardWorkerSecretsController = ({
       });
       const missing = [];
       if (describeHostedFaucetSetup(draft).enabled && !faucetAddressFromKey(secretsSnapshot.faucetPrivateKey)) {
-        missing.push('Valid faucet private key');
+        missing.push(tr('Valid faucet private key'));
       }
       if (modeRequirements.selected) {
         resolveSessionWizardResourceSecretFields('ai', draft?.ai).forEach((field) => {
           if (!toStr(secretsSnapshot?.[field.key]).trim()) missing.push(field.label);
         });
       } else if (!toStr(secretsSnapshot.openaiKey).trim()) {
-        missing.push('OpenAI key');
+        missing.push(tr('OpenAI key'));
       }
       if (
         (!modeRequirements.selected || modeRequirements.requiresArweave) &&
         !toStr(secretsSnapshot.arweaveJwk).trim()
       ) {
-        missing.push('Arweave JWK');
+        missing.push(tr('Arweave JWK'));
       }
       const rpcUrl = resolveWorkerRpcUrl();
-      if ((!modeRequirements.selected || modeRequirements.requiresRpc) && !rpcUrl) missing.push('Worker RPC URL');
+      if ((!modeRequirements.selected || modeRequirements.requiresRpc) && !rpcUrl) missing.push(tr('Worker RPC URL'));
       const litCredentialPath = resolveSessionWizardLitCredentialPathReadiness(secretsSnapshot);
       const hasAnyChipotleField =
         CHIPOTLE_LIT_CONFIG_FIELDS.some((key) => !!toStr(secretsSnapshot?.[key]).trim()) ||
@@ -224,12 +225,12 @@ const useSessionWizardWorkerSecretsController = ({
       if (modeRequirements.selected && modeRequirements.requiresLit && !litCredentialPath.hasDeployCredentialPath) {
         // The account key can create the runtime; without it, all public tuple
         // fields plus a usage key must already exist as one credential path.
-        missing.push('Lit API key or complete Lit runtime credentials');
+        missing.push(tr('Lit API key or complete Lit runtime credentials'));
       } else if (!modeRequirements.selected && hasAnyChipotleField && !bootstrapOnlyChipotleConfig) {
         const requiredChipotleFields = [
-          ['litApiBase', 'Lit API base'],
-          ['litGroupId', 'Lit group ID'],
-          ['litPkpId', 'Lit PKP ID'],
+          ['litApiBase', tr('Lit API base')],
+          ['litGroupId', tr('Lit group ID')],
+          ['litPkpId', tr('Lit PKP ID')],
         ];
         requiredChipotleFields.forEach(([key, label]) => {
           if (!toStr(secretsSnapshot?.[key]).trim()) missing.push(label);
@@ -337,6 +338,7 @@ const useSessionWizardWorkerSecretsController = ({
       accountOverride = '',
     }: BootstrapAdminActionInput = {}) => {
       const baseUrl = workerAuthPublishAdapter.normalizeWorkerUrl(toStr(workerUrl || resolveWorkerBaseUrl()).trim());
+      // i18n-ignore: publishUploadAuth matches 'worker url is missing' to tell an unreachable Worker
       if (!baseUrl) throw new Error('Worker URL is missing.');
       const authAccount = toStr(accountOverride || resolvedWalletAccountRef.current || account).trim();
       return workerAuthPublishAdapter.buildSignedBootstrapAdminAuth({
@@ -377,7 +379,7 @@ const useSessionWizardWorkerSecretsController = ({
         modeRequirements.publish.uploadMetadata;
       const resolvedArweaveJwk = toStr(arweaveJwk).trim();
       if (requiresDirectRegistryUpload && !resolvedArweaveJwk) {
-        throw new Error('An Arweave JWK is required for registry-canonical metadata uploads.');
+        throw new Error(tr('An Arweave JWK is required for registry-canonical metadata uploads.'));
       }
       return arweavePublishAdapter.resolveUploadOptions({
         arweaveJwk: resolvedArweaveJwk,
@@ -387,6 +389,7 @@ const useSessionWizardWorkerSecretsController = ({
         requireAdminAuthWithoutJwk: !requiresDirectRegistryUpload,
         buildAdminAuth: ({ workerUrl: resolvedWorkerUrl }) =>
           signBootstrapAdminAction({
+            // i18n-ignore: statement the wallet signs and sends to the Worker
             statement: 'Admin request: bootstrap arweave upload',
             targetSlug: sessionSlug,
             workerUrl: resolvedWorkerUrl,
@@ -406,6 +409,7 @@ const useSessionWizardWorkerSecretsController = ({
       accountOverride = '',
     }: TypedAdminActionInput = {}) => {
       const baseUrl = workerAuthPublishAdapter.normalizeWorkerUrl(toStr(workerUrl || resolveWorkerBaseUrl()).trim());
+      // i18n-ignore: publishUploadAuth matches 'worker url is missing' to tell an unreachable Worker
       if (!baseUrl) throw new Error('Worker URL is missing.');
       const authAccount = toStr(accountOverride || resolvedWalletAccountRef.current || account).trim();
       return workerAuthPublishAdapter.buildSignedAdminActionAuth({

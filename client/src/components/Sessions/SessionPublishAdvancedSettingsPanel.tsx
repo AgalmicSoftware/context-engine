@@ -3,6 +3,7 @@ import { FormGroup, Input, Label } from 'reactstrap';
 
 import styles from './SessionWizard.module.scss';
 import type { SessionWizardModeRequirements } from './sessionWizardModeRequirements';
+import { tr } from '../../utilities/i18n/translate';
 
 export type SessionPublishAdvancedSettingsPanelProps = {
   manualGasLimit: string;
@@ -45,25 +46,29 @@ const SessionPublishAdvancedSettingsPanel = ({
       {showArweaveMetadataControls ? (
         <>
           <div className={styles.statusNote}>
-            Arweave upload worker: {resolvedWorkerBaseUrl || 'Not set'} ({workerUrlSource})
+            {tr('Arweave upload worker: {url} ({source})', {
+              url: resolvedWorkerBaseUrl || tr('Not set'),
+              source: workerUrlSource,
+            })}
           </div>
           <FormGroup className={styles.fieldGroup}>
             <Label for="ce-wizard-manual-metadata-uri" className={styles.fieldLabelRow}>
-              <span>Manual metadata URI (optional)</span>
+              <span>{tr('Manual metadata URI (optional)')}</span>
               {renderInfoTooltip({
                 id: 'gw-tip-manual-metadata-uri',
-                content:
+                content: tr(
                   'The ar:// or arweave.net address of this session’s metadata, if it is already on Arweave. The registry entry then points to it instead of the metadata Create uploads.',
+                ),
                 placement: 'right',
                 testId: 'ce-wizard-worker-tooltip-gw-tip-manual-metadata-uri',
-                ariaLabel: 'Manual metadata URI info',
+                ariaLabel: tr('Manual metadata URI info'),
               })}
             </Label>
             <Input
               id="ce-wizard-manual-metadata-uri"
               type="text"
               value={manualMetadataUrl}
-              placeholder="ar://<txId> or https://arweave.net/<txId>"
+              placeholder={tr('ar://<txId> or https://arweave.net/<txId>')}
               onChange={(e) => onManualMetadataUrlChange(e.target.value)}
             />
           </FormGroup>
@@ -73,13 +78,15 @@ const SessionPublishAdvancedSettingsPanel = ({
         <>
           <FormGroup className={styles.fieldGroup}>
             <Label className={styles.fieldLabelRow}>
-              <span>Gas limit override</span>
+              <span>{tr('Gas limit override')}</span>
               {renderInfoTooltip({
                 id: 'gw-tip-gas-limit',
-                content: 'Optional. Observed gas: createSession ~350k, setSessionFields ~275k (gates vary with count).',
+                content: tr(
+                  'Optional. Observed gas: createSession ~350k, setSessionFields ~275k (gates vary with count).',
+                ),
                 placement: 'right',
                 testId: 'ce-wizard-worker-tooltip-gw-tip-gas-limit',
-                ariaLabel: 'Gas limit override info',
+                ariaLabel: tr('Gas limit override info'),
               })}
             </Label>
             <Input
@@ -91,60 +98,64 @@ const SessionPublishAdvancedSettingsPanel = ({
           </FormGroup>
           <FormGroup className={styles.fieldGroup}>
             <Label className={styles.fieldLabelRow}>
-              <span>Gas price override (gwei, legacy)</span>
+              <span>{tr('Gas price override (gwei, legacy)')}</span>
               {renderInfoTooltip({
                 id: 'gw-tip-gas-price',
-                content:
+                content: tr(
                   'Optional. Forces a legacy gas price (type 0). Some wallets may ignore this on EIP-1559 networks.',
+                ),
                 placement: 'right',
                 testId: 'ce-wizard-worker-tooltip-gw-tip-gas-price',
-                ariaLabel: 'Gas price override info',
+                ariaLabel: tr('Gas price override info'),
               })}
             </Label>
             <Input
               type="number"
               step="any"
               value={manualGasPriceGwei}
-              placeholder="(leave blank)"
+              placeholder={tr('(leave blank)')}
               onChange={(e) => onManualGasPriceGweiChange(e.target.value)}
             />
           </FormGroup>
           <FormGroup className={styles.fieldGroup}>
             <Label className={styles.fieldLabelRow}>
-              <span>Max fee per gas (gwei)</span>
+              <span>{tr('Max fee per gas (gwei)')}</span>
               {renderInfoTooltip({
                 id: 'gw-tip-max-fee',
-                content:
+                content: tr(
                   'Optional. EIP-1559 maxFeePerGas override. Use this (and priority fee) to bump a stuck/pending tx when you hit "replacement fee too low". Leave blank to use wallet defaults.',
+                ),
                 placement: 'right',
                 testId: 'ce-wizard-worker-tooltip-gw-tip-max-fee',
-                ariaLabel: 'Max fee per gas info',
+                ariaLabel: tr('Max fee per gas info'),
               })}
             </Label>
             <Input
               type="number"
               step="any"
               value={manualMaxFeePerGasGwei}
-              placeholder="(leave blank)"
+              placeholder={tr('(leave blank)')}
               onChange={(e) => onManualMaxFeePerGasGweiChange(e.target.value)}
             />
           </FormGroup>
           <FormGroup className={styles.fieldGroup}>
             <Label className={styles.fieldLabelRow}>
-              <span>Max priority fee per gas (gwei)</span>
+              <span>{tr('Max priority fee per gas (gwei)')}</span>
               {renderInfoTooltip({
                 id: 'gw-tip-max-priority',
-                content: 'Optional. EIP-1559 maxPriorityFeePerGas override (tip). Leave blank to use wallet defaults.',
+                content: tr(
+                  'Optional. EIP-1559 maxPriorityFeePerGas override (tip). Leave blank to use wallet defaults.',
+                ),
                 placement: 'right',
                 testId: 'ce-wizard-worker-tooltip-gw-tip-max-priority',
-                ariaLabel: 'Max priority fee per gas info',
+                ariaLabel: tr('Max priority fee per gas info'),
               })}
             </Label>
             <Input
               type="number"
               step="any"
               value={manualMaxPriorityFeePerGasGwei}
-              placeholder="(leave blank)"
+              placeholder={tr('(leave blank)')}
               onChange={(e) => onManualMaxPriorityFeePerGasGweiChange(e.target.value)}
             />
           </FormGroup>

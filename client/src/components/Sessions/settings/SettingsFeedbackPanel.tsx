@@ -10,6 +10,7 @@ import {
 } from '../../../domains/worker/sessionFeedbackPorts';
 import styles from '../setup/SessionSetup.module.scss';
 import panel from './SettingsFeedbackPanel.module.scss';
+import { tr, trPlural } from '../../../utilities/i18n/translate';
 
 type Props = {
   admin: FeedbackAdmin;
@@ -40,9 +41,9 @@ const details = (message: FeedbackMessage): string =>
     message.view,
     message.theme,
     message.screen,
-    message.appRelease && `app ${message.appRelease}`,
-    message.workerRelease && `Worker ${message.workerRelease}`,
-    message.signedIn ? 'signed in' : 'not signed in',
+    message.appRelease && tr('app {release}', { release: message.appRelease }),
+    message.workerRelease && tr('Worker {release}', { release: message.workerRelease }),
+    message.signedIn ? tr('signed in') : tr('not signed in'),
   ]
     .filter(Boolean)
     .join(' · ');
@@ -69,7 +70,8 @@ export default function SettingsFeedbackPanel({ admin, children = null }: Props)
     }
   };
 
-  const load = () => run(async () => setMessages(await listFeedback(admin)), 'Couldn’t read the feedback. Try again.');
+  const load = () =>
+    run(async () => setMessages(await listFeedback(admin)), tr('Couldn’t read the feedback. Try again.'));
   // All of them is everything up to the newest one listed: a message that arrived since stays, unread.
   const remove = (listed: FeedbackMessage[], all = false) =>
     run(async () => {
@@ -77,12 +79,12 @@ export default function SettingsFeedbackPanel({ admin, children = null }: Props)
       await deleteFeedback(admin, all ? { through: ids[0] } : { ids });
       setConfirmingAll(false);
       setMessages((current) => (current || []).filter((message) => !ids.includes(message.id)));
-    }, 'Not deleted. Try again.');
+    }, tr('Not deleted. Try again.'));
 
   return (
     <section className={styles.section} aria-labelledby="ce-settings-feedback-title" data-testid="ce-settings-feedback">
       <h2 id="ce-settings-feedback-title" className={styles.sectionTitle}>
-        Feedback
+        {tr('Feedback')}
       </h2>
       {children}
       <div className={styles.buttonRow}>
@@ -93,7 +95,7 @@ export default function SettingsFeedbackPanel({ admin, children = null }: Props)
           data-testid="ce-settings-feedback-load"
           onClick={() => void load()}
         >
-          {messages ? 'Refresh' : 'Show messages'}
+          {messages ? tr('Refresh') : tr('Show messages')}
         </button>
         {messages?.length ? (
           <>
@@ -104,7 +106,7 @@ export default function SettingsFeedbackPanel({ admin, children = null }: Props)
               data-testid="ce-settings-feedback-csv"
               onClick={() => download(feedbackCsv(messages), `${admin.sessionSlug}_feedback.csv`)}
             >
-              Download CSV
+              {tr('Download CSV')}
             </button>
             <button
               type="button"
@@ -113,17 +115,17 @@ export default function SettingsFeedbackPanel({ admin, children = null }: Props)
               data-testid="ce-settings-feedback-delete-all"
               onClick={() => setConfirmingAll(true)}
             >
-              Delete all
+              {tr('Delete all')}
             </button>
           </>
         ) : null}
       </div>
       {confirmingAll && messages ? (
         <p className={styles.conflict} role="alert">
-          {messages.length === 1
-            ? 'Delete the message listed?'
-            : `Delete the ${messages.length.toLocaleString('en-US')} messages listed?`}{' '}
-          This can’t be undone.{' '}
+          {trPlural(messages.length, 'Delete the message listed?', 'Delete the {count} messages listed?', {
+            count: messages.length.toLocaleString('en-US'),
+          })}{' '}
+          {tr('This can’t be undone.')}{' '}
           <button
             type="button"
             className={styles.button}
@@ -131,10 +133,10 @@ export default function SettingsFeedbackPanel({ admin, children = null }: Props)
             data-testid="ce-settings-feedback-delete-all-confirm"
             onClick={() => void remove(messages, true)}
           >
-            Delete all
+            {tr('Delete all')}
           </button>{' '}
           <button type="button" className={styles.button} disabled={busy} onClick={() => setConfirmingAll(false)}>
-            Keep them
+            {tr('Keep them')}
           </button>
         </p>
       ) : null}
@@ -143,7 +145,7 @@ export default function SettingsFeedbackPanel({ admin, children = null }: Props)
           {error}
         </p>
       ) : null}
-      {messages && !messages.length ? <p className={styles.hint}>No feedback yet.</p> : null}
+      {messages && !messages.length ? <p className={styles.hint}>{tr('No feedback yet.')}</p> : null}
       {messages?.length ? (
         <ul className={panel.list} data-testid="ce-settings-feedback-list">
           {messages.map((message) => (
@@ -154,10 +156,10 @@ export default function SettingsFeedbackPanel({ admin, children = null }: Props)
                 type="button"
                 className={styles.button}
                 disabled={busy}
-                aria-label={`Delete the message sent ${sentAt(message.createdAt)}`}
+                aria-label={tr('Delete the message sent {time}', { time: sentAt(message.createdAt) })}
                 onClick={() => void remove([message])}
               >
-                Delete
+                {tr('Delete')}
               </button>
             </li>
           ))}

@@ -1,6 +1,7 @@
 import { normalizeLitMetadataNetwork, normalizeSessionNaming } from '../../utilities/session/sessionMetadata.js';
 import { toStr } from '../../utilities/shared/primitives.js';
 import { sessionRegistryUtils } from '../../utilities/web3/sessionRegistry.js';
+import { tr } from '../../utilities/i18n/translate';
 import { resolveSessionWizardAutoFeatureBySessionSlug } from './sessionWizardAiConfig';
 import { deepClone } from './sessionWizardCoreUtils';
 import { isSecretFieldPath } from './sessionWizardGateUtils';
@@ -133,8 +134,12 @@ export const getSessionWizardMetadataSecretFieldGateKeys = (metadata: unknown): 
 
 export const buildSessionWizardSecretFieldGateErrorMessage = (keys: unknown): string => {
   const list = Array.isArray(keys) ? keys.map((key) => toStr(key).trim()).filter(Boolean) : [];
-  const suffix = list.length ? `: ${list.join(', ')}.` : '.';
-  return `Worker secret fields cannot be locked in public metadata${suffix} Store secrets in the Worker panel instead.`;
+  return list.length
+    ? tr(
+        'Worker secret fields cannot be locked in public metadata: {fields}. Store secrets in the Worker panel instead.',
+        { fields: list.join(', ') },
+      )
+    : tr('Worker secret fields cannot be locked in public metadata. Store secrets in the Worker panel instead.');
 };
 
 export const applySessionWizardMetadataUploadGuards = ({

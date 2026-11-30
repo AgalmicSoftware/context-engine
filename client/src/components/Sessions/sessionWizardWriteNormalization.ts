@@ -70,6 +70,7 @@ import type {
   SessionContractsLike,
   WorkerSecretsLike,
 } from '../shellTypes';
+import { tr } from '../../utilities/i18n/translate';
 
 const WORKER_METADATA_ALIAS_KEYS = Object.freeze([
   ...SESSION_WORKER_METADATA_ALIAS_KEYS,
@@ -81,15 +82,26 @@ const WORKER_METADATA_ALIAS_KEYS = Object.freeze([
 
 export { SESSION_WIZARD_ONCHAIN_COMPAT_FIELD_PATHS, buildSessionWizardRegistrySessionFields };
 
-function assertReachableSessionModeProfile(profile: unknown, context: string): asserts profile is SessionModeProfile {
+// The first issue is "<path>: <code>", or '' when there is none.
+const unreachableProfileMessages = {
+  metadata: (issue: string) =>
+    issue
+      ? tr('Session metadata publication requires a reachable session mode profile ({issue}).', { issue })
+      : tr('Session metadata publication requires a reachable session mode profile.'),
+  workerConfig: (issue: string) =>
+    issue
+      ? tr('Worker config publication requires a reachable session mode profile ({issue}).', { issue })
+      : tr('Worker config publication requires a reachable session mode profile.'),
+};
+
+function assertReachableSessionModeProfile(
+  profile: unknown,
+  describe: (issue: string) => string,
+): asserts profile is SessionModeProfile {
   const support = classifySessionModeProfileSupport(profile);
   if (support.status === 'reachable') return;
   const firstIssue = support.validation.issues[0];
-  throw new Error(
-    `${context} requires a reachable session mode profile${
-      firstIssue ? ` (${firstIssue.path || 'profile'}: ${firstIssue.code})` : ''
-    }.`,
-  );
+  throw new Error(describe(firstIssue ? `${firstIssue.path || 'profile'}: ${firstIssue.code}` : ''));
 }
 
 const orderMetadataFields = (metadata: AnyRecord, fieldOrder: string[] = []): AnyRecord => {
@@ -129,7 +141,7 @@ const defaultNormalizeAiModelForProvider = (_modelType: string, _providerValue: 
 
 const assertValidResultsAnalysisSettings = (value: unknown): void => {
   if (!validResultsAnalysisSettings(value)) {
-    throw new Error('Session results analysis settings are invalid.');
+    throw new Error(tr('Session results analysis settings are invalid.'));
   }
 };
 
@@ -259,14 +271,14 @@ export const sanitizeSessionWizardMetadataPayload = (
   }
 
   if (Object.prototype.hasOwnProperty.call(next, 'sessionModeProfile') && !isObj(next.sessionModeProfile)) {
-    throw new Error('Session metadata publication requires a reachable session mode profile.');
+    throw new Error(unreachableProfileMessages.metadata(''));
   }
   if (isObj(next.sessionModeProfile)) {
     const sessionModeProfile = mergeSessionModeProfileStorageAccess(
       next.sessionModeProfile as SessionModeProfile,
       next.storageProfile,
     );
-    assertReachableSessionModeProfile(sessionModeProfile, 'Session metadata publication');
+    assertReachableSessionModeProfile(sessionModeProfile, unreachableProfileMessages.metadata);
     next.sessionModeProfile = sessionModeProfile;
     const compiled = compileSessionModeProfile(sessionModeProfile);
     next.storageProfile = normalizeSessionStorageProfileConfig(compiled.storageProfile);
@@ -293,12 +305,12 @@ export const sanitizeSessionWizardMetadataPayload = (
     const endRaw = next.blockLimits.end;
     const end = endRaw == null || endRaw === '' ? null : Number(endRaw);
     if (!Number.isFinite(start) || start <= 0) {
-      throw new Error('Session config requires blockLimits.start (positive block number).');
+      throw new Error(tr('Session config requires blockLimits.start (positive block number).'));
     }
     next.blockLimits.start = start;
     next.blockLimits.end = typeof end === 'number' && Number.isFinite(end) && end > 0 && end >= start ? end : null;
   } else if (Object.prototype.hasOwnProperty.call(next, 'blockLimits')) {
-    throw new Error('Session config requires blockLimits.start (positive block number).');
+    throw new Error(tr('Session config requires blockLimits.start (positive block number).'));
   }
 
   if (isObj(next.contracts)) {
@@ -325,7 +337,7 @@ export const resolveSessionWizardWorkerStorageProfilePayload = ({
     Object.prototype.hasOwnProperty.call(resolvedDraft, 'sessionModeProfile') &&
     !isObj(resolvedDraft.sessionModeProfile)
   ) {
-    throw new Error('Worker config publication requires a reachable session mode profile.');
+    throw new Error(unreachableProfileMessages.workerConfig(''));
   }
   const sessionModeProfile = isObj(resolvedDraft.sessionModeProfile)
     ? (resolvedDraft.sessionModeProfile as SessionModeProfile)
@@ -334,7 +346,7 @@ export const resolveSessionWizardWorkerStorageProfilePayload = ({
     ? mergeSessionModeProfileStorageAccess(normalizeSessionModeProfileForWrite(sessionModeProfile), rawStorageProfile)
     : null;
   if (effectiveSessionModeProfile) {
-    assertReachableSessionModeProfile(effectiveSessionModeProfile, 'Worker config publication');
+    assertReachableSessionModeProfile(effectiveSessionModeProfile, unreachableProfileMessages.workerConfig);
   }
   const compiledProfile = effectiveSessionModeProfile ? compileSessionModeProfile(effectiveSessionModeProfile) : null;
   const storageProfile = normalizeSessionStorageProfileConfig(compiledProfile?.storageProfile || rawStorageProfile);
@@ -505,7 +517,9 @@ export const buildSessionWizardWorkerConfigPayload = ({
     // as older Workers refuse the field; the config writers send null when the
     // Worker's config already has one.
     const sessionAgent = validateSessionAgent(resolvedDraft.sessionAgent ?? null);
-    if (!sessionAgent.ok) throw new Error(`Fix the Session Agent: ${sessionAgent.errors[0].message}`);
+    if (!sessionAgent.ok) {
+      throw new Error(tr('Fix the Session Agent: {problem}', { problem: sessionAgent.errors[0].message }));
+    }
     if (sessionAgent.value) next.sessionAgent = sessionAgent.value;
     // Context cards. Off is left out, as older Workers refuse the field; the
     // config writers then keep whatever the Worker's config already holds.
@@ -515,7 +529,9 @@ export const buildSessionWizardWorkerConfigPayload = ({
     if (ceiling && Number(ceiling) !== WORKER_GROUP_MEMBER_CEILING_DEFAULT) {
       if (!isWorkerGroupMemberCeiling(Number(ceiling))) {
         throw new Error(
-          `Most members in a group: a whole number from 1 to ${WORKER_GROUP_MEMBER_CEILING_MAX.toLocaleString('en-US')}.`,
+          tr('Most members in a group: a whole number from 1 to {max}.', {
+            max: WORKER_GROUP_MEMBER_CEILING_MAX.toLocaleString('en-US'),
+          }),
         );
       }
       next.groupMemberCeiling = Number(ceiling);

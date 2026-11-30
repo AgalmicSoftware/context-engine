@@ -4,6 +4,7 @@ import { CONTEXT_CARDS_HELP } from '../setup/ContextSourcesPanel';
 import { SetupCheck, SetupField, setupHelpId } from '../setup/SetupPrimitives';
 import { asRecord, text, type SetupDraft } from '../setup/setupSectionTypes';
 import styles from '../setup/SessionSetup.module.scss';
+import { tr } from '../../../utilities/i18n/translate';
 
 type FieldsProps = {
   draft: SetupDraft;
@@ -46,19 +47,22 @@ export const SettingsQuestionListFields = ({
   listsLockedReason?: string;
 }) => (
   <>
-    <h3 className={styles.subheading}>Question list</h3>
+    <h3 className={styles.subheading}>{tr('Question list')}</h3>
     <SetupCheck
       id="ce-settings-pile-auto-advance"
-      label="Next question after an answer"
-      help="After an agree, unsure or disagree answer, the question pile moves on by itself."
+      label={tr('Next question after an answer')}
+      help={tr('After an agree, unsure or disagree answer, the question pile moves on by itself.')}
       checked={draft.pileAutoAdvanceEnabled === true}
       testId="ce-settings-pile-auto-advance"
       onChange={(checked) => onChange(['pileAutoAdvanceEnabled'], checked)}
     />
     <SetupField
       id="ce-settings-default-filters"
-      label="Default filters"
-      help='What the question list starts filtered by: a JSON object such as {"selectedTags":["housing"]}, or a query such as tag=housing&sort=importance.'
+      label={tr('Default filters')}
+      help={tr(
+        'What the question list starts filtered by: a JSON object such as {sample}, or a query such as tag=housing&sort=importance.',
+        { sample: '{"selectedTags":["housing"]}' },
+      )}
     >
       <Input
         id="ce-settings-default-filters"
@@ -79,32 +83,32 @@ export const SettingsQuestionListFields = ({
       draft={draft}
       onChange={onChange}
       listKey="HIGHLIGHTED_QUESTION_IDS"
-      label="Highlighted questions"
-      help="Question IDs shown first, one per line."
+      label={tr('Highlighted questions')}
+      help={tr('Question IDs shown first, one per line.')}
       readOnly={!!listsLockedReason}
     />
     <ListField
       draft={draft}
       onChange={onChange}
       listKey="BLOCKED_QUESTION_IDS"
-      label="Hidden questions"
-      help="Question IDs left out of the question list, Results and exports, one per line."
+      label={tr('Hidden questions')}
+      help={tr('Question IDs left out of the question list, Results and exports, one per line.')}
       readOnly={!!listsLockedReason}
     />
     <ListField
       draft={draft}
       onChange={onChange}
       listKey="HIGHLIGHTED_SURVEY_IDS"
-      label="Highlighted surveys"
-      help="Survey IDs shown first, one per line."
+      label={tr('Highlighted surveys')}
+      help={tr('Survey IDs shown first, one per line.')}
       readOnly={!!listsLockedReason}
     />
     <ListField
       draft={draft}
       onChange={onChange}
       listKey="BLOCKED_SURVEY_IDS"
-      label="Hidden surveys"
-      help="Survey IDs participants don’t see, one per line."
+      label={tr('Hidden surveys')}
+      help={tr('Survey IDs participants don’t see, one per line.')}
       readOnly={!!listsLockedReason}
     />
   </>
@@ -114,8 +118,12 @@ export const SettingsQuestionListFields = ({
 // on-chain sessions' metadata.
 export const SettingsSbtFields = ({ draft, onChange, onChain }: FieldsProps & { onChain: boolean }) => (
   <>
-    <h3 className={styles.subheading}>SBTs</h3>
-    <SetupField id="ce-settings-sbt-tags" label="SBT tags" help="Suggested tags for new SBTs. Separate with commas.">
+    <h3 className={styles.subheading}>{tr('SBTs')}</h3>
+    <SetupField
+      id="ce-settings-sbt-tags"
+      label={tr('SBT tags')}
+      help={tr('Suggested tags for new SBTs. Separate with commas.')}
+    >
       <Input
         id="ce-settings-sbt-tags"
         value={text(draft.defaultSbtTags)}
@@ -128,13 +136,13 @@ export const SettingsSbtFields = ({ draft, onChange, onChain }: FieldsProps & { 
       draft={draft}
       onChange={onChange}
       listKey="defaultFeaturedSBTs"
-      label="Featured SBTs"
-      help="SBT contract addresses featured in this session, one per line."
+      label={tr('Featured SBTs')}
+      help={tr('SBT contract addresses featured in this session, one per line.')}
     />
     <SetupCheck
       id="ce-settings-sbt-auto-feature"
-      label="Feature this session’s SBTs"
-      help="SBTs made for this session are featured without being listed above."
+      label={tr('Feature this session’s SBTs')}
+      help={tr('SBTs made for this session are featured without being listed above.')}
       checked={draft.autoFeatureSBTsBySessionSlug !== false}
       testId="ce-settings-sbt-auto-feature"
       onChange={(checked) => onChange(['autoFeatureSBTsBySessionSlug'], checked)}
@@ -145,15 +153,15 @@ export const SettingsSbtFields = ({ draft, onChange, onChain }: FieldsProps & { 
           draft={draft}
           onChange={onChange}
           listKey="featured_SBTs_LIST"
-          label="SBT list: featured"
-          help="SBT addresses shown first in the session’s SBT lists, one per line."
+          label={tr('SBT list: featured')}
+          help={tr('SBT addresses shown first in the session’s SBT lists, one per line.')}
         />
         <ListField
           draft={draft}
           onChange={onChange}
           listKey="ignored_SBTs_LIST"
-          label="SBT list: ignored"
-          help="SBT addresses left out of the session’s SBT lists, one per line."
+          label={tr('SBT list: ignored')}
+          help={tr('SBT addresses left out of the session’s SBT lists, one per line.')}
         />
       </>
     ) : null}
@@ -164,7 +172,7 @@ export const SettingsSbtFields = ({ draft, onChange, onChain }: FieldsProps & { 
 export const SettingsContextCardsField = ({ draft, onChange }: FieldsProps) => (
   <SetupCheck
     id="ce-settings-context-cards"
-    label="Context cards"
+    label={tr('Context cards')}
     help={CONTEXT_CARDS_HELP}
     checked={draft.contextCardsEnabled === true}
     testId="ce-settings-context-cards"
@@ -176,8 +184,10 @@ export const SettingsContextCardsField = ({ draft, onChange }: FieldsProps) => (
 export const SettingsAgentParticipationField = ({ draft, onChange }: FieldsProps) => (
   <SetupCheck
     id="ce-settings-agent-participation"
-    label="Agent access (MCP and Agent HTTP)"
-    help="The session Worker’s functions for AI agents: its Agent HTTP API and the keys made for it, sign-ins and answers from the Context Engine MCP, and sign-in links from agents. Turned off, the Worker answers none of them; nobody is signed out. An agent that uses the website as a person does is a visitor like any other."
+    label={tr('Agent access (MCP and Agent HTTP)')}
+    help={tr(
+      'The session Worker’s functions for AI agents: its Agent HTTP API and the keys made for it, sign-ins and answers from the Context Engine MCP, and sign-in links from agents. Turned off, the Worker answers none of them; nobody is signed out. An agent that uses the website as a person does is a visitor like any other.',
+    )}
     checked={draft.agentParticipationEnabled !== false}
     testId="ce-settings-agent-participation"
     onChange={(checked) => onChange(['agentParticipationEnabled'], checked)}
@@ -188,8 +198,10 @@ export const SettingsAgentParticipationField = ({ draft, onChange }: FieldsProps
 export const SettingsAgentSignInLinksField = ({ draft, onChange }: FieldsProps) => (
   <SetupCheck
     id="ce-settings-agent-sign-in-links"
-    label="Sign-in links from agents"
-    help="Lets a person open the session signed in to the account their AI agent used, from a one-time link the agent makes, and attach a passkey of their own to it. Off unless you turn it on. Turned off again, no new link works; a passkey already attached keeps working. Changing it signs nobody out."
+    label={tr('Sign-in links from agents')}
+    help={tr(
+      'Lets a person open the session signed in to the account their AI agent used, from a one-time link the agent makes, and attach a passkey of their own to it. Off unless you turn it on. Turned off again, no new link works; a passkey already attached keeps working. Changing it signs nobody out.',
+    )}
     checked={draft.agentSignInLinksEnabled === true}
     testId="ce-settings-agent-sign-in-links"
     onChange={(checked) => onChange(['agentSignInLinksEnabled'], checked)}
@@ -200,8 +212,10 @@ export const SettingsAgentSignInLinksField = ({ draft, onChange }: FieldsProps) 
 export const SettingsFeedbackField = ({ draft, onChange }: FieldsProps) => (
   <SetupCheck
     id="ce-settings-feedback-enabled"
-    label="Feedback box"
-    help="Shows a Feedback button in the session page’s footer, where anyone can say what worked in the app and what didn’t. Messages come to this session’s admins, here, and aren’t part of anyone’s answers."
+    label={tr('Feedback box')}
+    help={tr(
+      'Shows a Feedback button in the session page’s footer, where anyone can say what worked in the app and what didn’t. Messages come to this session’s admins, here, and aren’t part of anyone’s answers.',
+    )}
     checked={draft.feedbackEnabled !== false}
     testId="ce-settings-feedback-enabled"
     onChange={(checked) => onChange(['feedbackEnabled'], checked)}

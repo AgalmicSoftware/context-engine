@@ -6,6 +6,8 @@ import {
   type SessionModeResourceKey,
 } from '../../utilities/session/sessionModeProfile';
 
+// i18n-ignore-file: nothing here is shown; only tests read presetKeyChips, and the rest are ids
+
 const SESSION_WIZARD_REQUIREMENT_IDS = Object.freeze({
   CLOUDFLARE_ACCOUNT: 'cloudflareAccount',
   CLOUDFLARE_API_TOKEN: 'cloudflareApiToken',

@@ -6,6 +6,7 @@ import {
   normalizeSparseSponsoredBundlePayload,
 } from '../../utilities/arweave/sponsoredBundles.js';
 import { normalizeWorkerUrl as normalizeWorkerAuthUrl } from '../../utilities/worker/workerAuth.js';
+import { tr } from '../../utilities/i18n/translate';
 import type { SessionModeProfile } from '../../utilities/session/sessionModeProfile';
 import type { WorkerSecretsLike } from '../shellTypes';
 import { resolveSessionWizardModeRequirements } from './sessionWizardModeRequirements';
@@ -16,8 +17,9 @@ type SponsoredBundleInput = UnknownRecord & { meta?: UnknownRecord };
 export const LOCAL_WORKER_BUNDLE_FALLBACK_FILE_PATH = '/dist/sessionCorsWorker.bundle.js';
 export const CLOUDFLARE_MISSING_HANDLER_ERROR = 'no registered event handlers';
 export const DEPLOY_HELPER_BUNDLE_FETCH_ERROR = 'failed to fetch bundle';
-export const NORMAL_MODE_HOSTED_BUNDLE_HELP_MESSAGE =
-  'Guided deploys use the GitHub-hosted worker bundle automatically. If a retry needs a different source, keep this Git URL as the default and add a manual bundle URL or upload below after a fetch failure.';
+export const NORMAL_MODE_HOSTED_BUNDLE_HELP_MESSAGE = tr(
+  'Guided deploys use the GitHub-hosted worker bundle automatically. If a retry needs a different source, keep this Git URL as the default and add a manual bundle URL or upload below after a fetch failure.',
+);
 
 export const getSessionWizardNormalModeBundleUrlOverrideValidationError = (value: unknown = ''): string => {
   const raw = toStr(value).trim();
@@ -25,10 +27,10 @@ export const getSessionWizardNormalModeBundleUrlOverrideValidationError = (value
   try {
     const parsed = new URL(raw);
     if (parsed.protocol !== 'https:') {
-      return 'Manual bundle URL override must use an https:// URL.';
+      return tr('Manual bundle URL override must use an https:// URL.');
     }
   } catch (_) {
-    return 'Manual bundle URL override must use an https:// URL.';
+    return tr('Manual bundle URL override must use an https:// URL.');
   }
   return '';
 };
@@ -118,11 +120,11 @@ export const resolveSponsoredBundleDeployReadiness = ({
     ? missingWorkerSecrets.map((value) => toStr(value).trim()).filter(Boolean)
     : [];
   const missing: string[] = [];
-  if (!hasAppliedSponsoredBundle) missing.push('Sponsored bundle');
-  if (!workerSecretsEnabled) missing.push('Worker secrets mode');
-  if (!workerName) missing.push('Worker name');
-  if (!bootstrapWorkerUrl) missing.push('Bootstrap worker URL');
-  if (!deployGrantToken) missing.push('Deploy grant token');
+  if (!hasAppliedSponsoredBundle) missing.push('Sponsored bundle'); // i18n-ignore: never shown; only counted
+  if (!workerSecretsEnabled) missing.push('Worker secrets mode'); // i18n-ignore: never shown; only counted
+  if (!workerName) missing.push('Worker name'); // i18n-ignore: never shown; only counted
+  if (!bootstrapWorkerUrl) missing.push('Bootstrap worker URL'); // i18n-ignore: never shown; only counted
+  if (!deployGrantToken) missing.push('Deploy grant token'); // i18n-ignore: never shown; only counted
   missing.push(...normalizedMissingWorkerSecrets);
   return {
     active: hasAppliedSponsoredBundle,
@@ -251,7 +253,9 @@ const looksLikeWrappedWorkerBundleStringModule = (value: unknown = ''): boolean 
 
 export const readSessionWizardBundleFileText = async (
   bundleFile: File | null | undefined,
-  emptyError = `Selected worker bundle file was empty. Choose ${LOCAL_WORKER_BUNDLE_FALLBACK_FILE_PATH} and retry.`,
+  emptyError = tr('Selected worker bundle file was empty. Choose {path} and retry.', {
+    path: LOCAL_WORKER_BUNDLE_FALLBACK_FILE_PATH,
+  }),
 ): Promise<string> => {
   const rawBundleText = toStr(bundleFile ? await bundleFile.text() : '');
   const normalizedBundleText = rawBundleText.trim();
@@ -260,17 +264,24 @@ export const readSessionWizardBundleFileText = async (
   }
   if (looksLikeHtmlDocument(normalizedBundleText)) {
     throw new Error(
-      `Selected worker bundle file resolved to HTML instead of a worker script. Choose ${LOCAL_WORKER_BUNDLE_FALLBACK_FILE_PATH} and retry.`,
+      tr('Selected worker bundle file resolved to HTML instead of a worker script. Choose {path} and retry.', {
+        path: LOCAL_WORKER_BUNDLE_FALLBACK_FILE_PATH,
+      }),
     );
   }
   if (looksLikeWrappedWorkerBundleStringModule(normalizedBundleText)) {
     throw new Error(
-      `Selected worker bundle file resolved to a JavaScript string wrapper instead of raw worker bytes. Choose ${LOCAL_WORKER_BUNDLE_FALLBACK_FILE_PATH} and retry.`,
+      tr(
+        'Selected worker bundle file resolved to a JavaScript string wrapper instead of raw worker bytes. Choose {path} and retry.',
+        { path: LOCAL_WORKER_BUNDLE_FALLBACK_FILE_PATH },
+      ),
     );
   }
   if (!looksLikeWorkerBundleText(normalizedBundleText)) {
     throw new Error(
-      `Selected worker bundle file is missing the expected worker module export. Choose ${LOCAL_WORKER_BUNDLE_FALLBACK_FILE_PATH} and retry.`,
+      tr('Selected worker bundle file is missing the expected worker module export. Choose {path} and retry.', {
+        path: LOCAL_WORKER_BUNDLE_FALLBACK_FILE_PATH,
+      }),
     );
   }
   return rawBundleText;
@@ -379,7 +390,7 @@ export const resolveSessionWizardDeployBundlePayload = async ({
 } = {}) => {
   if (effectiveBundleMode === 'upload') {
     const bundleText = bundleFile
-      ? await readSessionWizardBundleFileText(bundleFile, 'Selected worker bundle file was empty.')
+      ? await readSessionWizardBundleFileText(bundleFile, tr('Selected worker bundle file was empty.'))
       : '';
     return {
       bundleText,
@@ -409,7 +420,7 @@ export const resolveSessionWizardDeployBundlePayload = async ({
       bundleManifestUrl = undefined;
     }
     if (!bundleManifestUrl) {
-      throw new Error('Worker bundle URL must use HTTPS and provide a release manifest binding.');
+      throw new Error(tr('Worker bundle URL must use HTTPS and provide a release manifest binding.'));
     }
   }
   return {
@@ -537,7 +548,7 @@ export type SessionWizardPublishProgressStep = {
 export type SessionWizardPublishProgressDisplayState = {
   activePublishProgressStepLabel: string;
   publishProgressAriaValueText: string;
-  publishProgressEyebrow: 'Publish Complete' | 'Publishing Session';
+  publishProgressEyebrow: string;
   publishStep: number;
   publishProgressPercent: number;
   publishProgressPercentRounded: number;
@@ -567,18 +578,18 @@ export const buildSessionWizardPublishProgressSteps = ({
       key,
       label:
         key === 'deploy-worker'
-          ? 'Deploy Worker'
+          ? tr('Deploy Worker')
           : key === 'deploy-sbts'
-            ? `Deploy ${normalizedSbtLabel}`
+            ? tr('Deploy {groups}', { groups: normalizedSbtLabel })
             : key === 'upload-metadata'
-              ? 'Upload Arweave'
+              ? tr('Upload Arweave')
               : key === 'persist-worker-config'
-                ? 'Verify Worker Config'
+                ? tr('Verify Worker Config')
                 : key === 'create-worker-groups'
-                  ? 'Create Groups'
+                  ? tr('Create Groups')
                   : key === 'register-session'
-                    ? 'Register On-chain'
-                    : 'Done',
+                    ? tr('Register On-chain')
+                    : tr('Done'),
       state: isActive ? 'active' : isComplete ? 'complete' : 'pending',
     };
   });
@@ -617,12 +628,15 @@ export const resolveSessionWizardPublishProgressDisplayState = ({
     elapsedMs,
   });
   const publishProgressPercentRounded = Math.round(publishProgressPercent);
-  const activePublishProgressStepLabel = activePublishProgressStep?.label || 'Preparing';
+  const activePublishProgressStepLabel = activePublishProgressStep?.label || tr('Preparing');
 
   return {
     activePublishProgressStepLabel,
-    publishProgressAriaValueText: `${publishProgressPercentRounded}% ${activePublishProgressStepLabel}`,
-    publishProgressEyebrow: publishBusy ? 'Publishing Session' : 'Publish Complete',
+    publishProgressAriaValueText: tr('{percent}% {step}', {
+      percent: publishProgressPercentRounded,
+      step: activePublishProgressStepLabel,
+    }),
+    publishProgressEyebrow: publishBusy ? tr('Publishing Session') : tr('Publish Complete'),
     publishStep: currentPublishStep,
     publishProgressPercent,
     publishProgressPercentRounded,

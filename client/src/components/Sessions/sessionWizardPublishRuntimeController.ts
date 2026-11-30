@@ -30,6 +30,7 @@ import {
 } from './sessionWizardWorkerPublishEvidence';
 import { canonicalizeSessionWizardJson, fingerprintSessionWizardJson } from './sessionWizardCanonicalJson';
 import { buildSessionWizardWorkerLimits, validateSessionWizardWorkerLimits } from './sessionWizardWorkerRuntimeSupport';
+import { tr } from '../../utilities/i18n/translate';
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -53,13 +54,16 @@ type PublishRuntimeCallbacks = {
   setSessionId: (value: string) => unknown;
 };
 
-const requireSuccessfulDurableStorageOperation = (result: unknown, message: string): void => {
+const requireSuccessfulDurableStorageOperation = (
+  result: unknown,
+  describeFailure: (status: string) => string,
+): void => {
   if (result && typeof result === 'object' && (result as { ok?: unknown }).ok === true) return;
   const status =
     result && typeof result === 'object' && 'status' in result
       ? toStr((result as { status?: unknown }).status).trim()
       : '';
-  throw new Error(status ? `${message} (${status}).` : `${message}.`);
+  throw new Error(describeFailure(status));
 };
 
 const hasSameCanonicalValue = (left: unknown, right: unknown): boolean =>
@@ -169,7 +173,7 @@ export const createSessionWizardPublishRuntimeController = ({
       perAnonymousIpPerDay: evidenceRuntime.workerLimitPerAnonymousIp,
     });
     if (limitValidationError) {
-      throw new Error(`Fix Worker request limits before publishing: ${limitValidationError}`);
+      throw new Error(tr('Fix Worker request limits before publishing: {error}', { error: limitValidationError }));
     }
     return buildWorkerConfig({
       slug: evidenceDraft.slug,
@@ -229,7 +233,9 @@ export const createSessionWizardPublishRuntimeController = ({
               const evidence = getWorkerPublishEvidence({ workerUrlOverride });
               if (!evidence?.verified) {
                 throw new Error(
-                  'Worker verification is out of date: session settings changed or the page was reloaded. Verify the Worker again before publishing.',
+                  tr(
+                    'Worker verification is out of date: session settings changed or the page was reloaded. Verify the Worker again before publishing.',
+                  ),
                 );
               }
               const runtime = evidence.runtime;
@@ -238,7 +244,7 @@ export const createSessionWizardPublishRuntimeController = ({
                 workerAuthPublishAdapter.normalizeWorkerUrl(toStr(workerUrlOverride).trim()) || evidence.workerUrl;
               if (!workerUrl || workerUrl !== workerAuthPublishAdapter.normalizeWorkerUrl(evidence.workerUrl)) {
                 throw new Error(
-                  'The Worker URL changed after verification. Verify the Worker again before publishing.',
+                  tr('The Worker URL changed after verification. Verify the Worker again before publishing.'),
                 );
               }
               const sessionId = toStr(runtime.sessionId).trim();
@@ -262,8 +268,14 @@ export const createSessionWizardPublishRuntimeController = ({
                   workerOrigin: workerUrl,
                 });
                 throw new Error(
-                  `This session is already published${sessionUrl ? ` at ${sessionUrl}` : ''}. ` +
-                    'Its earlier settings are live; later edits were not applied.',
+                  sessionUrl
+                    ? tr(
+                        'This session is already published at {url}. Its earlier settings are live; later edits were not applied.',
+                        { url: sessionUrl },
+                      )
+                    : tr(
+                        'This session is already published. Its earlier settings are live; later edits were not applied.',
+                      ),
                 );
               });
               const liveEvidence = getWorkerPublishEvidence({ workerUrlOverride: verified.workerOrigin });
@@ -271,13 +283,13 @@ export const createSessionWizardPublishRuntimeController = ({
               // readback still belongs to the exact draft, identity, profile, AI, and secrets that initiated it.
               if (!liveEvidence || !matchesSessionWizardWorkerPublishEvidence(evidence, liveEvidence)) {
                 throw new Error(
-                  'Session inputs changed while worker config was being verified. Review and publish again.',
+                  tr('Session inputs changed while worker config was being verified. Review and publish again.'),
                 );
               }
               const liveConfig = buildConfigForEvidence({ evidence: liveEvidence, signerAccount, workerUrl });
               if (!hasSameCanonicalValue(config, liveConfig)) {
                 throw new Error(
-                  'Session config inputs changed while worker config was being verified. Review and publish again.',
+                  tr('Session config inputs changed while worker config was being verified. Review and publish again.'),
                 );
               }
               return {
@@ -302,7 +314,7 @@ export const createSessionWizardPublishRuntimeController = ({
     const settlementIdentity = evidence?.settlementIdentity;
     const workerUrl = toStr(verifiedWorkerConfig?.workerUrl).trim();
     if (!createPendingWorkerGroups || !settlementIdentity || !workerUrl) {
-      throw new Error('Queued Groups require verified Worker session identity before creation.');
+      throw new Error(tr('Queued Groups require verified Worker session identity before creation.'));
     }
     await runEffect({
       effect: 'createWorkerGroups',
@@ -357,11 +369,11 @@ export const createSessionWizardPublishRuntimeController = ({
       !settlementIdentity.slug ||
       !settlementIdentity.sessionId
     ) {
-      throw new Error('Worker-canonical publish requires verified worker config persistence.');
+      throw new Error(tr('Worker-canonical publish requires verified worker config persistence.'));
     }
     const liveEvidence = getWorkerPublishEvidence({ workerUrlOverride: verifiedWorkerUrl });
     if (!liveEvidence || !matchesSessionWizardWorkerPublishEvidence(workerPublishEvidence, liveEvidence)) {
-      throw new Error('Session inputs changed before worker publication could settle. Review and publish again.');
+      throw new Error(tr('Session inputs changed before worker publication could settle. Review and publish again.'));
     }
     const liveConfig = buildConfigForEvidence({
       evidence: liveEvidence,
@@ -373,7 +385,7 @@ export const createSessionWizardPublishRuntimeController = ({
       fingerprintCanonicalValue(liveConfig) !== verifiedWorkerConfig.workerConfigFingerprint
     ) {
       throw new Error(
-        'Session config inputs changed before worker publication could settle. Review and publish again.',
+        tr('Session config inputs changed before worker publication could settle. Review and publish again.'),
       );
     }
     const workerSettlement = resolveSessionWizardWorkerPublishSuccessSettlementDescriptor({
@@ -393,7 +405,10 @@ export const createSessionWizardPublishRuntimeController = ({
     callbacks.setWorkerCanonicalPublishSettled(durableSettlementIdentity);
     requireSuccessfulDurableStorageOperation(
       callbacks.writeSessionWizardWorkerSettlement(durableSettlementIdentity),
-      'Could not durably record the published worker identity',
+      (status) =>
+        status
+          ? tr('Could not durably record the published worker identity ({status}).', { status })
+          : tr('Could not durably record the published worker identity.'),
     );
     // Remote persistence is terminal. Record the per-identity marker before touching
     // the legacy singleton cache: if tombstone storage fails, the retained matching
@@ -403,7 +418,10 @@ export const createSessionWizardPublishRuntimeController = ({
         ...(Array.isArray(preservedPendingSbtDrafts) ? { preservedPendingSbtDrafts } : {}),
         workerSettlement: durableSettlementIdentity,
       }),
-      'Could not durably clear the published session draft',
+      (status) =>
+        status
+          ? tr('Could not durably clear the published session draft ({status}).', { status })
+          : tr('Could not durably clear the published session draft.'),
     );
     callbacks.setSessionId(generateSessionId());
   };

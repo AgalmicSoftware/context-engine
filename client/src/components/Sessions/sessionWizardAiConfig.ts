@@ -10,15 +10,16 @@ import {
   WORKERS_AI_TASK,
 } from '../../../../shared/workersAiModels.mjs';
 import { toStr } from '../../utilities/shared/primitives.js';
+import { tr } from '../../utilities/i18n/translate';
 import type { AnyRecord } from '../shellTypes';
 
 export const DEFAULT_AI_MODELS = SHARED_AI_MODELS;
 
 export const AI_PROVIDER_OPTIONS = [
-  { value: 'openai', label: 'OpenAI' },
-  { value: 'anthropic', label: 'Anthropic' },
-  { value: 'openrouter', label: 'OpenRouter', disabled: true },
-  { value: 'custom', label: 'Custom', disabled: true },
+  { value: 'openai', label: 'OpenAI' }, // i18n-ignore: brand name
+  { value: 'anthropic', label: 'Anthropic' }, // i18n-ignore: brand name
+  { value: 'openrouter', label: 'OpenRouter', disabled: true }, // i18n-ignore: brand name
+  { value: 'custom', label: tr('Custom'), disabled: true },
 ];
 
 // The one model list for setup, editing and the admin AI test. The first entry

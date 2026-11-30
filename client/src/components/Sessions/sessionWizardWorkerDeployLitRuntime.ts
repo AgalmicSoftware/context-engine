@@ -1,5 +1,6 @@
 import { isWorkerAuthorizedLitConfig } from '../../../../shared/litChipotleAction.mjs';
 import { toStr } from '../../utilities/shared/primitives.js';
+import { tr } from '../../utilities/i18n/translate';
 import type { AnyRecord, WorkerSecretSyncResult, WorkerSecretsLike } from '../shellTypes';
 import { CHIPOTLE_LIT_CONFIG_FIELDS, LIT_RUNTIME_RECOVERY_MARKER_FIELD } from './sessionWizardWorkerSecretSupport';
 import { normalizeSessionWizardSlug, normalizeSessionWizardWorkerUrl } from './sessionWizardUrlSupport';
@@ -51,7 +52,7 @@ export const createSessionWizardEnsureWorkerSessionConfig =
       }),
     });
     const configData = await configRes.json().catch(() => ({}));
-    if (!configRes.ok) throw new Error(configData?.error || 'Failed to sync worker config after deploy.');
+    if (!configRes.ok) throw new Error(configData?.error || tr('Failed to sync worker config after deploy.'));
   };
 
 export const resolveCompleteSessionWizardLitRuntime = (value: unknown): Record<string, string> | null => {
@@ -135,10 +136,10 @@ export const syncSessionWizardLitRuntimeConfigAfterDeploy = async ({
   }
   try {
     await ensureSessionConfig?.({ workerUrl, slug });
-    return { warning: '', note: 'Lit runtime config verified.', synced: true };
+    return { warning: '', note: tr('Lit runtime config verified.'), synced: true };
   } catch (err) {
     return {
-      warning: toStr((err as AnyRecord)?.message || err).trim() || 'Failed to verify the Lit runtime config.',
+      warning: toStr((err as AnyRecord)?.message || err).trim() || tr('Failed to verify the Lit runtime config.'),
       note: '',
       synced: false,
     };

@@ -8,6 +8,7 @@ import {
 } from '../../utilities/ui/sessionColorSchemes';
 import CollapsibleFieldGroup from './CollapsibleFieldGroup';
 import styles from './SessionWizard.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 export interface SessionColorSchemeFieldProps {
   isCollapsed: boolean;
@@ -27,13 +28,17 @@ const SessionColorSchemeField = ({
 
   return (
     <CollapsibleFieldGroup
-      title="Session colors"
+      title={tr('Session colors')}
       isCollapsed={isCollapsed}
       onToggleCollapsed={onToggleCollapsed}
-      toggleAriaLabel={`Session colors ${isCollapsed ? 'expand' : 'collapse'}`}
+      toggleAriaLabel={
+        isCollapsed
+          ? tr('{label} expand', { label: tr('Session colors') })
+          : tr('{label} collapse', { label: tr('Session colors') })
+      }
     >
       <FormGroup>
-        <Label for="ce-session-color-scheme">Color scheme</Label>
+        <Label for="ce-session-color-scheme">{tr('Color scheme')}</Label>
         <Input
           id="ce-session-color-scheme"
           type="select"
@@ -48,7 +53,7 @@ const SessionColorSchemeField = ({
           ))}
         </Input>
         <div className={styles.helperText}>
-          Choose the accent colors used for this session. This does not change your app theme.
+          {tr('Choose the accent colors used for this session. This does not change your app theme.')}
         </div>
       </FormGroup>
 
@@ -58,14 +63,14 @@ const SessionColorSchemeField = ({
         data-ce-session-color-scheme={colorSchemeId}
         data-ce-color-scheme-id={colorSchemeId}
         role="img"
-        aria-label={`Color scheme preview: ${scheme.label}`}
+        aria-label={tr('Color scheme preview: {scheme}', { scheme: scheme.label })}
       >
-        <div className={styles.sessionColorPreviewCaption}>Color scheme preview</div>
-        <div className={styles.sessionColorPreviewTitle}>Sample session</div>
+        <div className={styles.sessionColorPreviewCaption}>{tr('Color scheme preview')}</div>
+        <div className={styles.sessionColorPreviewTitle}>{tr('Sample session')}</div>
         <div className={styles.sessionColorPreviewBody}>
-          <span className={styles.sessionColorPreviewChip}>Session chip</span>
-          <span className={styles.sessionColorPreviewText}>Readable session text</span>
-          <span className={styles.sessionColorPreviewAction}>Accent action</span>
+          <span className={styles.sessionColorPreviewChip}>{tr('Session chip')}</span>
+          <span className={styles.sessionColorPreviewText}>{tr('Readable session text')}</span>
+          <span className={styles.sessionColorPreviewAction}>{tr('Accent action')}</span>
         </div>
       </div>
     </CollapsibleFieldGroup>

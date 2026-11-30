@@ -3,6 +3,7 @@ import React from 'react';
 import styles from './SessionWizard.module.scss';
 import type { SessionWizardTooltipRenderOptions } from './SessionWizardInfoTooltip';
 import type { SessionWizardRenderField } from './sessionWizardFieldDescriptors';
+import { tr } from '../../utilities/i18n/translate';
 
 type RenderInfoTooltip = (props: {
   id?: string;
@@ -30,7 +31,9 @@ const WorkerConnectionSection = ({
   const renderTooltip = typeof renderInfoTooltip === 'function' ? renderInfoTooltip : () => null;
 
   if (!showWorkerUrlField) {
-    return <div className={styles.helperText}>Worker URL appears here after a successful custom worker deploy.</div>;
+    return (
+      <div className={styles.helperText}>{tr('Worker URL appears here after a successful custom worker deploy.')}</div>
+    );
   }
 
   return (
@@ -39,13 +42,13 @@ const WorkerConnectionSection = ({
         {renderField('corsWorkerUrl', displayedWorkerUrl, [], { forceShow: true })}
         {workerUrlAutoFilled && (
           <div className={styles.corsFieldBadgeRow}>
-            <div className={styles.corsFieldBadge}>Auto-filled from deploy-helper</div>
+            <div className={styles.corsFieldBadge}>{tr('Auto-filled from deploy-helper')}</div>
             {renderTooltip({
               id: 'gw-worker-autofill-tip',
-              content: 'You can still edit this field manually if you want to point to a different worker.',
+              content: tr('You can still edit this field manually if you want to point to a different worker.'),
               placement: 'right',
               testId: 'ce-wizard-worker-tooltip-gw-worker-autofill-tip',
-              ariaLabel: 'Auto-filled worker URL info',
+              ariaLabel: tr('Auto-filled worker URL info'),
             })}
           </div>
         )}

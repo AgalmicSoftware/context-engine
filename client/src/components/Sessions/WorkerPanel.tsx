@@ -8,6 +8,7 @@ import { toStr } from '../../utilities/shared/primitives.js';
 import type { SessionWizardVerifiedWorkerConnection } from './sessionWizardNativeWorkerVerification';
 import type { SessionWizardTooltipRenderOptions } from './SessionWizardInfoTooltip';
 import type { SessionWizardRenderField } from './sessionWizardFieldDescriptors';
+import { tr } from '../../utilities/i18n/translate';
 
 type DraftState = {
   corsWorkerUrl?: string;
@@ -143,8 +144,10 @@ const WorkerPanel = ({
         {sessionModeProfileWorkerControl}
         <div className={styles.workerModeRow}>
           <div className={styles.workerModeCopy}>
-            <div className={styles.workerModeTitle}>Bring your own worker</div>
-            <div className={styles.workerModeSummary}>Deploy your own worker or paste a worker URL you control.</div>
+            <div className={styles.workerModeTitle}>{tr('Bring your own worker')}</div>
+            <div className={styles.workerModeSummary}>
+              {tr('Deploy your own worker or paste a worker URL you control.')}
+            </div>
           </div>
         </div>
         <WorkerSecretsSection

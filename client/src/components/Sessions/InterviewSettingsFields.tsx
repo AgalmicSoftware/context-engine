@@ -20,12 +20,13 @@ import {
 } from '../../utilities/audio/realtimeInterviewConfig';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import { SetupHelp, setupHelpId } from './setup/SetupPrimitives';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
 const HIDDEN_DRAFT_SHARES = [0, 1 / 10, 1 / 5, 1 / 4, 1 / 3, 1 / 2];
 const hiddenDraftShareLabel = (share: number) => {
-  if (!share) return 'Off';
+  if (!share) return tr('Off');
   const oneIn = Math.round(1 / share);
-  return Math.abs(1 / oneIn - share) < 1e-9 ? `1 in ${oneIn}` : `${Math.round(share * 100)}%`;
+  return Math.abs(1 / oneIn - share) < 1e-9 ? tr('1 in {count}', { count: oneIn }) : `${Math.round(share * 100)}%`;
 };
 
 // What "Measure how well AI represents participants" turns on. AI prefill needs
@@ -36,84 +37,119 @@ const FIDELITY_DEFAULTS = {
   hiddenDraftShare: DEFAULT_INTERVIEW_SETTINGS.hiddenDraftShare,
   showFidelityScore: DEFAULT_INTERVIEW_SETTINGS.showFidelityScore,
 };
-const FIDELITY_ABOUT =
-  'Turns on voice interviews, which AI prefill uses, research sharing by default and hidden drafts for 1 in 5 of each person’s AI-prefill drafts, and shows people how well their AI predicted them. Turning it off sets the research settings back to their defaults; each can still be changed below.';
+const FIDELITY_ABOUT = tr(
+  'Turns on voice interviews, which AI prefill uses, research sharing by default and hidden drafts for 1 in {count} of each person’s AI-prefill drafts, and shows people how well their AI predicted them. Turning it off sets the research settings back to their defaults; each can still be changed below.',
+  { count: Math.round(1 / FIDELITY_SETTINGS.hiddenDraftShare) },
+);
 
-const JOIN_GROUPS_ABOUT =
-  'After an AI prefill or voice interview, the AI suggests the session’s open groups that fit each participant’s answers, under their drafts. They tick any they want, and submitting joins them. Their own AI can suggest groups too. Off, no groups are matched.';
+const JOIN_GROUPS_ABOUT = tr(
+  'After an AI prefill or voice interview, the AI suggests the session’s open groups that fit each participant’s answers, under their drafts. They tick any they want, and submitting joins them. Their own AI can suggest groups too. Off, no groups are matched.',
+);
 // What an AI may base those suggestions on, in the setting's order.
 const GROUP_DATA_LABELS: Record<GroupSuggestionDataKind, string> = {
-  country: 'Country',
-  town: 'Town or city',
-  work: 'Work',
-  interests: 'Interests and causes',
+  country: tr('Country'),
+  town: tr('Town or city'),
+  work: tr('Work'),
+  interests: tr('Interests and causes'),
 };
 const GROUP_DATA_KINDS = Object.keys(GROUP_DATA_LABELS) as GroupSuggestionDataKind[];
-const GROUP_DATA_ABOUT =
-  'What the session’s AI and each participant’s own AI may go on when suggesting groups; with none ticked, neither suggests any. Town or city means anywhere smaller than a country. Every AI is instructed never to go on health, disability, religion, ethnicity, sexuality, gender identity, age, family life, or party or union membership. Groups named like an answer someone chose are suggested either way.';
+const GROUP_DATA_ABOUT = tr(
+  'What the session’s AI and each participant’s own AI may go on when suggesting groups; with none ticked, neither suggests any. Town or city means anywhere smaller than a country. Every AI is instructed never to go on health, disability, religion, ethnicity, sexuality, gender identity, age, family life, or party or union membership. Groups named like an answer someone chose are suggested either way.',
+);
 
 // The smallest group "How well AIs predicted people" reports on; 1 shows every figure.
 const FIDELITY_MINIMUMS = [1, 3, 5, 10];
-const fidelityMinimumLabel = (people: number) => (people === 1 ? 'Off: show every result' : `${people} people`);
-const FIDELITY_MINIMUM_ABOUT =
-  'That Results section hides any figure based on fewer people than this, so no one’s AI score can be singled out. Turn it off only where everyone knows small groups’ figures are visible.';
+const fidelityMinimumLabel = (people: number) =>
+  people === 1 ? tr('Off: show every result') : trPlural(people, '{count} person', '{count} people', { count: people });
+const FIDELITY_MINIMUM_ABOUT = tr(
+  'That Results section hides any figure based on fewer people than this, so no one’s AI score can be singled out. Turn it off only where everyone knows small groups’ figures are visible.',
+);
 
-const RESEARCH_SHARING_HELP =
-  'Whether the box that shares someone’s AI draft changes for research starts ticked on new answers. Each person can change it before submitting, and choices already saved stay as they are.';
-const RESEARCH_DETAIL_HELP =
-  'What a shared draft comparison saves. Minimal keeps none of the AI’s notes or drafted text, which suits public sessions; Full also keeps them and drafts for skipped questions.';
-const DRAFT_TEXT_HELP =
-  'People who share for research can also let this session’s config admins read the AI’s drafted answers and comments; nobody else can, and no AI feature or Results uses it. Each person can turn it off. Turning this off stops collecting; text already kept stays until each person withdraws it. Session backups leave it out, so download it from Admin before deleting the session or restoring it from a backup.';
-const HIDDEN_DRAFTS_HELP =
-  'Hides this share of each participant’s AI prefill drafts until they answer, to measure how much seeing a draft sways answers. Only for participants sharing draft changes for research.';
-const DATA_NOTE_HELP =
-  'Optional. A sentence or two shown to participants beside research sharing and hidden AI drafts, such as who funds the study and where the data goes. Plain text; https links open in a new tab. Up to 300 characters, saved in the session’s public settings.';
-const VOICE_MODEL_HELP = `The OpenAI model that holds voice interviews; each costs the same per minute. ${GPT_LIVE_1_1_MODEL} is the default: OpenAI says it pronounces, keeps its accent and transcribes better than ${PREVIOUS_DEFAULT_REALTIME_INTERVIEW_MODEL} in multilingual conversations. A session’s Worker that is too old for ${GPT_LIVE_1_1_MODEL} doesn’t list it and runs ${PREVIOUS_DEFAULT_REALTIME_INTERVIEW_MODEL} by default. The gpt-realtime models are older. The session’s OpenAI key must have access to the model.`;
-const VOICE_CONTEXT_HELP =
-  'Whether the voice interviewer is given the session’s notes, links and readable sources. Off by default. Drafting answers after the interview is unaffected.';
-export const VOICE_CONTEXT_NEEDS_NEWER_WORKER =
-  'This session’s Worker doesn’t take this setting and refuses every save while it is on. Turn it off, then save.';
-const QUESTION_ORDER_HELP =
-  'Which question the voice interviewer and the AI prefill turn to when nothing the person said points to one: the newest first, or the order the question pile shows them in, highlighted questions first and then the most answered, so it changes as answers come in.';
-export const QUESTION_ORDER_NEEDS_NEWER_WORKER =
-  'This session’s Worker doesn’t take this setting and refuses every save while it is set. Choose Newest first, then save.';
-export const GPT_LIVE_1_1_NEEDS_NEWER_WORKER = `This session’s Worker doesn’t take ${GPT_LIVE_1_1_MODEL} and refuses every save while it is set. Choose ${PREVIOUS_DEFAULT_REALTIME_INTERVIEW_MODEL}, then save.`;
-const OPENING_HELP =
-  'How each voice interview starts. Generate: the AI writes an opening from the session’s information and questions once there are questions it can use, and reuses it until it is regenerated. Owner-written: every interview opens with your question.';
-const OWNER_OPENING_HELP = 'The question every voice interview opens with, up to 1,200 characters.';
-const STEERING_HELP =
-  'Extra instructions for the AI interviewer, such as what to explore or how to speak, up to 3,000 characters. They are saved in the session’s public settings, so anyone can read them.';
-const RECORDING_QUESTIONS_HELP =
-  'The most draft questions the AI writes from a group recording, and when. It writes only questions the discussion clearly supports and the session doesn’t already ask, so fewer or none is normal. Once, at the end: when the recording stops; recording more afterwards can add one more. After each part: every three minutes, from the conversation so far. Changing it needs a Session Worker from 0.9.6 on.';
-const GROWTH_HELP =
-  'How many questions must be added, as a share of those there were, counted since the last opening or interview update and rounded up; at 20%, 42 questions need nine more.';
+const RESEARCH_SHARING_HELP = tr(
+  'Whether the box that shares someone’s AI draft changes for research starts ticked on new answers. Each person can change it before submitting, and choices already saved stay as they are.',
+);
+const RESEARCH_DETAIL_HELP = tr(
+  'What a shared draft comparison saves. Minimal keeps none of the AI’s notes or drafted text, which suits public sessions; Full also keeps them and drafts for skipped questions.',
+);
+const DRAFT_TEXT_HELP = tr(
+  'People who share for research can also let this session’s config admins read the AI’s drafted answers and comments; nobody else can, and no AI feature or Results uses it. Each person can turn it off. Turning this off stops collecting; text already kept stays until each person withdraws it. Session backups leave it out, so download it from Admin before deleting the session or restoring it from a backup.',
+);
+const HIDDEN_DRAFTS_HELP = tr(
+  'Hides this share of each participant’s AI prefill drafts until they answer, to measure how much seeing a draft sways answers. Only for participants sharing draft changes for research.',
+);
+const DATA_NOTE_HELP = tr(
+  'Optional. A sentence or two shown to participants beside research sharing and hidden AI drafts, such as who funds the study and where the data goes. Plain text; https links open in a new tab. Up to {count} characters, saved in the session’s public settings.',
+  { count: MAX_DATA_NOTE_CHARS },
+);
+const VOICE_MODEL_HELP = tr(
+  'The OpenAI model that holds voice interviews; each costs the same per minute. {model} is the default: OpenAI says it pronounces, keeps its accent and transcribes better than {previousModel} in multilingual conversations. A session’s Worker that is too old for {model} doesn’t list it and runs {previousModel} by default. The gpt-realtime models are older. The session’s OpenAI key must have access to the model.',
+  { model: GPT_LIVE_1_1_MODEL, previousModel: PREVIOUS_DEFAULT_REALTIME_INTERVIEW_MODEL },
+);
+const VOICE_CONTEXT_HELP = tr(
+  'Whether the voice interviewer is given the session’s notes, links and readable sources. Off by default. Drafting answers after the interview is unaffected.',
+);
+export const VOICE_CONTEXT_NEEDS_NEWER_WORKER = tr(
+  'This session’s Worker doesn’t take this setting and refuses every save while it is on. Turn it off, then save.',
+);
+const QUESTION_ORDER_HELP = tr(
+  'Which question the voice interviewer and the AI prefill turn to when nothing the person said points to one: the newest first, or the order the question pile shows them in, highlighted questions first and then the most answered, so it changes as answers come in.',
+);
+export const QUESTION_ORDER_NEEDS_NEWER_WORKER = tr(
+  'This session’s Worker doesn’t take this setting and refuses every save while it is set. Choose Newest first, then save.',
+);
+export const GPT_LIVE_1_1_NEEDS_NEWER_WORKER = tr(
+  'This session’s Worker doesn’t take {model} and refuses every save while it is set. Choose {previousModel}, then save.',
+  { model: GPT_LIVE_1_1_MODEL, previousModel: PREVIOUS_DEFAULT_REALTIME_INTERVIEW_MODEL },
+);
+const OPENING_HELP = tr(
+  'How each voice interview starts. Generate: the AI writes an opening from the session’s information and questions once there are questions it can use, and reuses it until it is regenerated. Owner-written: every interview opens with your question.',
+);
+const OWNER_OPENING_HELP = tr('The question every voice interview opens with, up to 1,200 characters.');
+const STEERING_HELP = tr(
+  'Extra instructions for the AI interviewer, such as what to explore or how to speak, up to 3,000 characters. They are saved in the session’s public settings, so anyone can read them.',
+);
+const RECORDING_QUESTIONS_HELP = tr(
+  'The most draft questions the AI writes from a group recording, and when. It writes only questions the discussion clearly supports and the session doesn’t already ask, so fewer or none is normal. Once, at the end: when the recording stops; recording more afterwards can add one more. After each part: every three minutes, from the conversation so far. Changing it needs a Session Worker from 0.9.6 on.',
+);
+const GROWTH_HELP = tr(
+  'How many questions must be added, as a share of those there were, counted since the last opening or interview update and rounded up; at 20%, 42 questions need nine more.',
+);
 
 // The plain switches, in their order on the page.
 const SWITCHES = {
   autoRegenerate: {
-    label: 'Regenerate opening when the question bank grows',
-    help: 'Once enough questions have been added, by the threshold below, the next interview gets a newly written opening. Off while the opening is owner-written.',
+    label: tr('Regenerate opening when the question bank grows'),
+    help: tr(
+      'Once enough questions have been added, by the threshold below, the next interview gets a newly written opening. Off while the opening is owner-written.',
+    ),
   },
   followNewQuestions: {
-    label: 'Check for new session questions during interviews',
-    help: 'While someone records, the interviewer checks the session’s public questions every 30 seconds and brings in new ones.',
+    label: tr('Check for new session questions during interviews'),
+    help: tr(
+      'While someone records, the interviewer checks the session’s public questions every 30 seconds and brings in new ones.',
+    ),
   },
   suggestQuestions: {
-    label: 'Suggest new question drafts from interview evidence',
-    help: 'When someone’s answers are drafted from their interview, the AI also drafts up to three new questions from what they said. They review them, and only people allowed to add questions can. On, the voice interviewer also closes by asking what else should be asked.',
+    label: tr('Suggest new question drafts from interview evidence'),
+    help: tr(
+      'When someone’s answers are drafted from their interview, the AI also drafts up to three new questions from what they said. They review them, and only people allowed to add questions can. On, the voice interviewer also closes by asking what else should be asked.',
+    ),
   },
   allowManualRefresh: {
-    label: 'Allow admins to regenerate the opening',
-    help: 'Admins get Regenerate interview opening, which writes a new generated opening when they choose.',
+    label: tr('Allow admins to regenerate the opening'),
+    help: tr('Admins get Regenerate interview opening, which writes a new generated opening when they choose.'),
   },
   showFidelityScore: {
-    label: 'Show participants how well their AI predicted them',
-    help: 'After someone submits AI prefill drafts, they see privately how closely their AI predicted their answers.',
+    label: tr('Show participants how well their AI predicted them'),
+    help: tr(
+      'After someone submits AI prefill drafts, they see privately how closely their AI predicted their answers.',
+    ),
   },
 } as const;
-const FIDELITY_RESULTS_LABEL = 'Show “How well AIs predicted people” in Results';
-const FIDELITY_RESULTS_HELP =
-  'Adds How well AIs predicted people to the Results the session’s admins see, once AI prefill drafts come from at least the smallest group set below. Only admins see what people’s AIs predicted.';
+const FIDELITY_RESULTS_LABEL = tr('Show “How well AIs predicted people” in Results');
+const FIDELITY_RESULTS_HELP = tr(
+  'Adds How well AIs predicted people to the Results the session’s admins see, once AI prefill drafts come from at least the smallest group set below. Only admins see what people’s AIs predicted.',
+);
 
 const ROW = { display: 'flex', alignItems: 'center', gap: 8 } as const;
 
@@ -151,8 +187,8 @@ type Props = {
   // The same for the question order setting: shown where it is true, or while it isn't the default.
   questionOrderSupported?: boolean | null;
 };
-export const DRAFT_TEXT_NEEDS_WORKER = 'Needs a session hosted on a Session Worker.';
-export const DRAFT_TEXT_NEEDS_NEWER_WORKER = 'Needs a newer Session Worker (0.9.6 or later).';
+export const DRAFT_TEXT_NEEDS_WORKER = tr('Needs a session hosted on a Session Worker.');
+export const DRAFT_TEXT_NEEDS_NEWER_WORKER = tr('Needs a newer Session Worker (0.9.6 or later).');
 export default function InterviewSettingsFields({
   value,
   onChange,
@@ -183,7 +219,8 @@ export default function InterviewSettingsFields({
   const models = REALTIME_INTERVIEW_MODELS.filter(
     (option) => option !== GPT_LIVE_1_1_MODEL || gptLive11Supported === true || option === model,
   );
-  const modelLabel = (option: string) => (option === workerDefault ? `${option} (default)` : option);
+  const modelLabel = (option: string) =>
+    option === workerDefault ? tr('{model} (default)', { model: option }) : option;
   const change = (key: string, next: unknown) => onChange({ ...raw, ...settings, [key]: next });
   // On while all of its settings are, even after the hidden share is changed.
   const measuring = settings.shareDraftChangesByDefault && settings.hiddenDraftShare > 0 && settings.showFidelityScore;
@@ -193,7 +230,7 @@ export default function InterviewSettingsFields({
   const joinGroupsId = `${fidelityId}-join-groups`;
   return (
     <fieldset disabled={disabled} style={{ minWidth: 0 }}>
-      <legend>Interview settings</legend>
+      <legend>{tr('Interview settings')}</legend>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <Label style={{ marginBottom: 0 }}>
           <input
@@ -207,7 +244,7 @@ export default function InterviewSettingsFields({
               if (on) onTurnOnInterviews?.();
             }}
           />{' '}
-          Measure how well AI represents participants
+          {tr('Measure how well AI represents participants')}
         </Label>
         {/* Outside the label, so opening the help doesn't toggle the switch. */}
         <SessionWizardInfoTooltip
@@ -215,7 +252,7 @@ export default function InterviewSettingsFields({
           id={`${fidelityId}-help`}
           content={FIDELITY_ABOUT}
           placement="top"
-          ariaLabel="About measuring how well AI represents participants"
+          ariaLabel={tr('About measuring how well AI represents participants')}
         />
       </div>
       <span id={`${fidelityId}-about`} hidden>
@@ -223,7 +260,7 @@ export default function InterviewSettingsFields({
       </span>
       <HelpField
         htmlFor={`${id}-research-sharing`}
-        label="Share AI draft changes for research by default"
+        label={tr('Share AI draft changes for research by default')}
         help={RESEARCH_SHARING_HELP}
       >
         <Input
@@ -233,11 +270,11 @@ export default function InterviewSettingsFields({
           onChange={(e) => change('shareDraftChangesByDefault', e.target.value === 'true')}
           aria-describedby={setupHelpId(`${id}-research-sharing`)}
         >
-          <option value="false">Off</option>
-          <option value="true">On</option>
+          <option value="false">{tr('Off')}</option>
+          <option value="true">{tr('On')}</option>
         </Input>
       </HelpField>
-      <HelpField htmlFor={`${id}-research-detail`} label="AI draft research detail" help={RESEARCH_DETAIL_HELP}>
+      <HelpField htmlFor={`${id}-research-detail`} label={tr('AI draft research detail')} help={RESEARCH_DETAIL_HELP}>
         <Input
           id={`${id}-research-detail`}
           type="select"
@@ -245,12 +282,12 @@ export default function InterviewSettingsFields({
           onChange={(e) => change('researchDetail', e.target.value === 'full' ? 'full' : 'minimal')}
           aria-describedby={setupHelpId(`${id}-research-detail`)}
         >
-          <option value="minimal">Minimal: predicted answers, confidence and changes</option>
-          <option value="full">Full: also the AI&apos;s notes, drafted text and drafts for skipped questions</option>
+          <option value="minimal">{tr('Minimal: predicted answers, confidence and changes')}</option>
+          <option value="full">{tr("Full: also the AI's notes, drafted text and drafts for skipped questions")}</option>
         </Input>
       </HelpField>
       {settings.researchDetail === 'minimal' ? (
-        <HelpField htmlFor={`${id}-draft-text`} label="Keep AI draft text for admins" help={DRAFT_TEXT_HELP}>
+        <HelpField htmlFor={`${id}-draft-text`} label={tr('Keep AI draft text for admins')} help={DRAFT_TEXT_HELP}>
           <Input
             id={`${id}-draft-text`}
             type="select"
@@ -260,13 +297,13 @@ export default function InterviewSettingsFields({
             onChange={(e) => change('keepDraftTextForAdmins', e.target.value === 'true')}
             aria-describedby={setupHelpId(`${id}-draft-text`)}
           >
-            <option value="false">Off</option>
-            <option value="true">On</option>
+            <option value="false">{tr('Off')}</option>
+            <option value="true">{tr('On')}</option>
           </Input>
           {draftTextUnavailable ? <div>{draftTextUnavailable}</div> : null}
         </HelpField>
       ) : null}
-      <HelpField htmlFor={`${id}-hidden-drafts`} label="Hidden AI drafts" help={HIDDEN_DRAFTS_HELP}>
+      <HelpField htmlFor={`${id}-hidden-drafts`} label={tr('Hidden AI drafts')} help={HIDDEN_DRAFTS_HELP}>
         <Input
           id={`${id}-hidden-drafts`}
           type="select"
@@ -282,7 +319,7 @@ export default function InterviewSettingsFields({
         </Input>
       </HelpField>
       {dataNoteSupported ? (
-        <HelpField htmlFor={`${id}-data-note`} label="Where the data goes" help={DATA_NOTE_HELP}>
+        <HelpField htmlFor={`${id}-data-note`} label={tr('Where the data goes')} help={DATA_NOTE_HELP}>
           <Input
             id={`${id}-data-note`}
             type="textarea"
@@ -294,7 +331,7 @@ export default function InterviewSettingsFields({
           />
         </HelpField>
       ) : null}
-      <HelpField htmlFor={`${id}-model`} label="Interview voice model" help={VOICE_MODEL_HELP}>
+      <HelpField htmlFor={`${id}-model`} label={tr('Interview voice model')} help={VOICE_MODEL_HELP}>
         <Input
           id={`${id}-model`}
           type="select"
@@ -321,7 +358,7 @@ export default function InterviewSettingsFields({
       {voiceContextSupported === true || settings.voiceSessionContext ? (
         <HelpField
           htmlFor={`${id}-voice-context`}
-          label="Interviewer reads the session context"
+          label={tr('Interviewer reads the session context')}
           help={VOICE_CONTEXT_HELP}
         >
           <Input
@@ -337,8 +374,8 @@ export default function InterviewSettingsFields({
               .filter(Boolean)
               .join(' ')}
           >
-            <option value="false">Off</option>
-            <option value="true">On</option>
+            <option value="false">{tr('Off')}</option>
+            <option value="true">{tr('On')}</option>
           </Input>
           {voiceContextRefused ? (
             <p id={`${id}-voice-context-refused`} role="alert">
@@ -348,7 +385,7 @@ export default function InterviewSettingsFields({
         </HelpField>
       ) : null}
       {questionOrderSupported === true || settings.questionOrder !== 'newest' ? (
-        <HelpField htmlFor={`${id}-question-order`} label="Question order" help={QUESTION_ORDER_HELP}>
+        <HelpField htmlFor={`${id}-question-order`} label={tr('Question order')} help={QUESTION_ORDER_HELP}>
           <Input
             id={`${id}-question-order`}
             type="select"
@@ -362,8 +399,8 @@ export default function InterviewSettingsFields({
               .filter(Boolean)
               .join(' ')}
           >
-            <option value="newest">Newest first</option>
-            <option value="arranged">As the session lists them</option>
+            <option value="newest">{tr('Newest first')}</option>
+            <option value="arranged">{tr('As the session lists them')}</option>
           </Input>
           {questionOrderRefused ? (
             <p id={`${id}-question-order-refused`} role="alert">
@@ -372,7 +409,7 @@ export default function InterviewSettingsFields({
           ) : null}
         </HelpField>
       ) : null}
-      <HelpField htmlFor={`${id}-mode`} label="Opening question" help={OPENING_HELP}>
+      <HelpField htmlFor={`${id}-mode`} label={tr('Opening question')} help={OPENING_HELP}>
         <Input
           id={`${id}-mode`}
           type="select"
@@ -380,13 +417,13 @@ export default function InterviewSettingsFields({
           aria-describedby={setupHelpId(`${id}-mode`)}
           onChange={(e) => change('openingMode', e.target.value)}
         >
-          <option value="auto">Generate from session information and questions</option>
-          <option value="owner">Use an owner-written opening</option>
+          <option value="auto">{tr('Generate from session information and questions')}</option>
+          <option value="owner">{tr('Use an owner-written opening')}</option>
         </Input>
       </HelpField>
       {settings.openingMode === 'owner' ? (
         <>
-          <HelpField htmlFor={`${id}-prompt`} label="Owner opening question" help={OWNER_OPENING_HELP}>
+          <HelpField htmlFor={`${id}-prompt`} label={tr('Owner opening question')} help={OWNER_OPENING_HELP}>
             <Input
               id={`${id}-prompt`}
               type="textarea"
@@ -407,7 +444,7 @@ export default function InterviewSettingsFields({
           {validationError}
         </p>
       ) : null}
-      <HelpField htmlFor={`${id}-steering`} label="Interview steering prompt" help={STEERING_HELP}>
+      <HelpField htmlFor={`${id}-steering`} label={tr('Interview steering prompt')} help={STEERING_HELP}>
         <Input
           id={`${id}-steering`}
           type="textarea"
@@ -417,9 +454,13 @@ export default function InterviewSettingsFields({
           onChange={(e) => change('steeringPrompt', e.target.value)}
         />
       </HelpField>
-      <HelpField htmlFor={`${id}-recording-count`} label="Group recording questions" help={RECORDING_QUESTIONS_HELP}>
+      <HelpField
+        htmlFor={`${id}-recording-count`}
+        label={tr('Group recording questions')}
+        help={RECORDING_QUESTIONS_HELP}
+      >
         {/* How many and when are one setting, under one "?". */}
-        <div role="group" aria-label="Group recording questions" style={ROW}>
+        <div role="group" aria-label={tr('Group recording questions')} style={ROW}>
           <Input
             id={`${id}-recording-count`}
             type="select"
@@ -430,19 +471,19 @@ export default function InterviewSettingsFields({
           >
             {Array.from({ length: MAX_RECORDING_QUESTION_COUNT }, (_, index) => (
               <option key={index} value={String(index + 1)}>
-                up to {index + 1}
+                {tr('up to {count}', { count: index + 1 })}
               </option>
             ))}
           </Input>
           <Input
             type="select"
             style={{ width: 'auto' }}
-            aria-label="When group recording questions are written"
+            aria-label={tr('When group recording questions are written')}
             value={settings.recordingQuestionTiming}
             onChange={(e) => change('recordingQuestionTiming', e.target.value === 'end' ? 'end' : 'chunk')}
           >
-            <option value="end">once, at the end</option>
-            <option value="chunk">after each part</option>
+            <option value="end">{tr('once, at the end')}</option>
+            <option value="chunk">{tr('after each part')}</option>
           </Input>
         </div>
       </HelpField>
@@ -466,14 +507,14 @@ export default function InterviewSettingsFields({
                   aria-describedby={`${joinGroupsId}-about`}
                   onChange={(e) => change(key, e.target.checked)}
                 />{' '}
-                Suggest groups to join
+                {tr('Suggest groups to join')}
               </Label>
               <SessionWizardInfoTooltip
                 enabled={tooltipsEnabled}
                 id={`${joinGroupsId}-help`}
                 content={JOIN_GROUPS_ABOUT}
                 placement="top"
-                ariaLabel="About suggesting groups to join"
+                ariaLabel={tr('About suggesting groups to join')}
               />
               <span id={`${joinGroupsId}-about`} hidden>
                 {JOIN_GROUPS_ABOUT}
@@ -487,13 +528,13 @@ export default function InterviewSettingsFields({
                 style={{ marginLeft: 24, marginTop: 4 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span id={`${joinGroupsId}-data`}>The AI may use</span>
+                  <span id={`${joinGroupsId}-data`}>{tr('The AI may use')}</span>
                   <SessionWizardInfoTooltip
                     enabled={tooltipsEnabled}
                     id={`${joinGroupsId}-data-help`}
                     content={GROUP_DATA_ABOUT}
                     placement="top"
-                    ariaLabel="About what the AI may use"
+                    ariaLabel={tr('About what the AI may use')}
                   />
                   <span id={`${joinGroupsId}-data-about`} hidden>
                     {GROUP_DATA_ABOUT}
@@ -562,14 +603,14 @@ export default function InterviewSettingsFields({
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: '0.5rem' }}>
             <Label for={minimumId} style={{ marginBottom: 0 }}>
-              Smallest group shown in “How well AIs predicted people”
+              {tr('Smallest group shown in “How well AIs predicted people”')}
             </Label>
             <SessionWizardInfoTooltip
               enabled={tooltipsEnabled}
               id={`${minimumId}-help`}
               content={FIDELITY_MINIMUM_ABOUT}
               placement="top"
-              ariaLabel="About the smallest group shown"
+              ariaLabel={tr('About the smallest group shown')}
             />
           </div>
           <Input
@@ -595,7 +636,7 @@ export default function InterviewSettingsFields({
       ) : null}
       {(settings.autoRegenerate || settings.followNewQuestions) && (
         <>
-          <HelpField htmlFor={`${id}-growth`} label="Question growth threshold (%)" help={GROWTH_HELP}>
+          <HelpField htmlFor={`${id}-growth`} label={tr('Question growth threshold (%)')} help={GROWTH_HELP}>
             <Input
               id={`${id}-growth`}
               type="number"

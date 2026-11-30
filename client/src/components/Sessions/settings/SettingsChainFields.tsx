@@ -6,6 +6,7 @@ import { SetupCheck, SetupField, setupHelpId } from '../setup/SetupPrimitives';
 import { asRecord, text, type SetupDraft } from '../setup/setupSectionTypes';
 import styles from '../setup/SessionSetup.module.scss';
 import { SETTINGS_CONTRACTS, describeChain, readRegistryFacts } from './sessionSettingsChain';
+import { tr } from '../../../utilities/i18n/translate';
 
 // What an on-chain session's registry record fixes: shown, never edited.
 export const SettingsChainFacts = ({
@@ -20,22 +21,22 @@ export const SettingsChainFacts = ({
   const facts = readRegistryFacts(config);
   return (
     <dl className={styles.hint} data-testid="ce-settings-locked">
-      <dt>Link name</dt>
+      <dt>{tr('Link name')}</dt>
       <dd className={styles.readOnlyValue}>{sessionSlug}</dd>
-      <dt>Session ID</dt>
+      <dt>{tr('Session ID')}</dt>
       <dd className={styles.readOnlyValue}>{facts.sessionId}</dd>
-      <dt>Registry network</dt>
+      <dt>{tr('Registry network')}</dt>
       <dd className={styles.readOnlyValue} data-testid="ce-settings-registry-chain">
         {describeChain(facts.registryChainId)}
       </dd>
-      <dt>Registry admin</dt>
+      <dt>{tr('Registry admin')}</dt>
       <dd className={styles.readOnlyValue}>{facts.adminAddress}</dd>
-      <dt>Metadata</dt>
-      <dd className={styles.readOnlyValue}>{facts.metadataURI || 'none yet'}</dd>
-      <dt>Session Worker</dt>
-      <dd className={styles.readOnlyValue}>{workerOrigin || 'none'}</dd>
-      <dt>Runs on</dt>
-      <dd className={styles.readOnlyValue}>On-chain registry (fixed once published)</dd>
+      <dt>{tr('Metadata')}</dt>
+      <dd className={styles.readOnlyValue}>{facts.metadataURI || tr('none yet')}</dd>
+      <dt>{tr('Session Worker')}</dt>
+      <dd className={styles.readOnlyValue}>{workerOrigin || tr('none')}</dd>
+      <dt>{tr('Runs on')}</dt>
+      <dd className={styles.readOnlyValue}>{tr('On-chain registry (fixed once published)')}</dd>
     </dl>
   );
 };
@@ -57,13 +58,20 @@ export const SettingsChainFields = ({ config, draft, onChange, needsContractChec
   const range = asRecord(draft.blockLimits);
   const faucet = asRecord(draft.faucet);
   const readCurrentBlock = async () => {
-    setBlockStatus('Reading the current block…');
+    setBlockStatus(tr('Reading the current block…'));
     try {
       const block = await rpcProvidersChainReadsPort.getLatestBlockNumberForChain(facts.chainId);
       onChange(['blockLimits', 'start'], String(block));
-      setBlockStatus(`Current block on ${describeChain(facts.chainId)}: ${Number(block).toLocaleString()}.`);
+      setBlockStatus(
+        tr('Current block on {chain}: {block}.', {
+          chain: describeChain(facts.chainId),
+          block: Number(block).toLocaleString(),
+        }),
+      );
     } catch {
-      setBlockStatus(`Couldn’t read the current block on ${describeChain(facts.chainId)}. Enter it instead.`);
+      setBlockStatus(
+        tr('Couldn’t read the current block on {chain}. Enter it instead.', { chain: describeChain(facts.chainId) }),
+      );
     }
   };
   const field = (id: string, label: string, value: unknown, path: string[], help: string, numeric = false) => (
@@ -80,7 +88,7 @@ export const SettingsChainFields = ({ config, draft, onChange, needsContractChec
   );
   return (
     <>
-      <h3 className={styles.subheading}>Contracts</h3>
+      <h3 className={styles.subheading}>{tr('Contracts')}</h3>
       {SETTINGS_CONTRACTS.map(({ key, label }) => (
         <React.Fragment key={key}>
           {field(
@@ -88,42 +96,44 @@ export const SettingsChainFields = ({ config, draft, onChange, needsContractChec
             label,
             contracts[key],
             ['contracts', key],
-            `Its address on ${describeChain(key === 'sessionRegistry' ? facts.registryChainId : facts.chainId)}.`,
+            tr('Its address on {chain}.', {
+              chain: describeChain(key === 'sessionRegistry' ? facts.registryChainId : facts.chainId),
+            }),
           )}
         </React.Fragment>
       ))}
       {facts.metadataUnavailable ? (
         <p className={styles.conflict} data-testid="ce-settings-metadata-unavailable">
-          The session’s metadata couldn’t be loaded, so this page shows the last copy this browser kept, or defaults
-          where it has none, such as the chain’s default contracts. Saving replaces the metadata with what this page
-          shows.
+          {tr(
+            'The session’s metadata couldn’t be loaded, so this page shows the last copy this browser kept, or defaults where it has none, such as the chain’s default contracts. Saving replaces the metadata with what this page shows.',
+          )}
         </p>
       ) : null}
       {needsContractCheck || draft.contractsChecked === true ? (
         <SetupCheck
           id="ce-settings-contracts-checked"
-          label="These contract addresses are right"
-          help="Saving is off until you correct these addresses or confirm them."
+          label={tr('These contract addresses are right')}
+          help={tr('Saving is off until you correct these addresses or confirm them.')}
           checked={draft.contractsChecked === true}
           testId="ce-settings-contracts-checked"
           onChange={(checked) => onChange(['contractsChecked'], checked)}
         />
       ) : null}
-      <h3 className={styles.subheading}>Block range</h3>
+      <h3 className={styles.subheading}>{tr('Block range')}</h3>
       {field(
         'ce-settings-block-start',
-        'Start block',
+        tr('Start block'),
         range.start,
         ['blockLimits', 'start'],
-        'The first block whose questions and answers belong to this session.',
+        tr('The first block whose questions and answers belong to this session.'),
         true,
       )}
       {field(
         'ce-settings-block-end',
-        'End block',
+        tr('End block'),
         range.end,
         ['blockLimits', 'end'],
-        'Optional. Activity after this block is left out.',
+        tr('Optional. Activity after this block is left out.'),
         true,
       )}
       <div className={styles.buttonRow}>
@@ -134,7 +144,7 @@ export const SettingsChainFields = ({ config, draft, onChange, needsContractChec
           data-testid="ce-settings-block-current"
           onClick={() => void readCurrentBlock()}
         >
-          Use the current block
+          {tr('Use the current block')}
         </button>
       </div>
       {blockStatus ? (
@@ -142,22 +152,22 @@ export const SettingsChainFields = ({ config, draft, onChange, needsContractChec
           {blockStatus}
         </p>
       ) : null}
-      <h3 className={styles.subheading}>Test ETH faucet</h3>
+      <h3 className={styles.subheading}>{tr('Test ETH faucet')}</h3>
       {field(
         'ce-settings-faucet-amount',
-        'Amount (ETH)',
+        tr('Amount (ETH)'),
         faucet.amountEth,
         ['faucet', 'amountEth'],
-        'How much test ETH a participant receives.',
+        tr('How much test ETH a participant receives.'),
       )}
       {field(
         'ce-settings-faucet-threshold',
-        'Refill below (ETH)',
+        tr('Refill below (ETH)'),
         faucet.balanceThresholdEth,
         ['faucet', 'balanceThresholdEth'],
-        'Participants with less than this receive test ETH.',
+        tr('Participants with less than this receive test ETH.'),
       )}
-      <p className={styles.hint}>The faucet’s key is a Worker secret; change it in Admin.</p>
+      <p className={styles.hint}>{tr('The faucet’s key is a Worker secret; change it in Admin.')}</p>
     </>
   );
 };

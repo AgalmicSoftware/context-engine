@@ -2,6 +2,7 @@ import React from 'react';
 
 import { E2E_TESTIDS } from '../../../utilities/e2eTestIds.js';
 import styles from './SessionSetup.module.scss';
+import { tr } from '../../../utilities/i18n/translate';
 
 type SetupSlugPreviewProps = {
   slug: string;
@@ -22,20 +23,21 @@ const SetupSlugPreview = ({
   return (
     <div>
       <p className={styles.hint}>
-        Link:{' '}
+        {tr('Link:')}{' '}
         <span className={styles.readOnlyValue} data-testid={E2E_TESTIDS.WIZARD_SLUG}>
+          {/* i18n-ignore: the session's address */}
           {`${origin()}/session/${slug}`}
         </span>
       </p>
       {error ? <p className={styles.errorText}>{error}</p> : null}
       {!error && availability === 'taken' ? (
         <p className={styles.errorText} data-testid={E2E_TESTIDS.WIZARD_SLUG_TAKEN}>
-          That link is taken. Change the name.
+          {tr('That link is taken. Change the name.')}
         </p>
       ) : null}
       {!error && availability === 'available' ? (
         <p className={styles.hint} data-testid={E2E_TESTIDS.WIZARD_SLUG_AVAILABLE}>
-          The link is free.
+          {tr('The link is free.')}
         </p>
       ) : null}
     </div>

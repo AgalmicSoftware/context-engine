@@ -14,23 +14,32 @@ import { SetupField, SetupSection, setupHelpId } from '../setup/SetupPrimitives'
 import { SessionAgentModelChoice } from '../setup/SetupAiSection';
 import { asRecord, text, type SetupSectionProps } from '../setup/setupSectionTypes';
 import styles from '../setup/SessionSetup.module.scss';
+import { tr } from '../../../utilities/i18n/translate';
 
 // The tasks the Session Worker lets a session give their own effort.
 const AI_TASKS = Object.freeze([
-  { key: 'generate', label: 'Writing questions' },
-  { key: 'rewrite', label: 'Rewriting' },
-  { key: 'summarize', label: 'Summaries' },
-  { key: 'rank', label: 'Ranking' },
-  { key: 'compare', label: 'Comparing' },
-  { key: 'categorize', label: 'Tagging' },
-  { key: 'analysis', label: 'Results analysis' },
-  { key: 'interview-map', label: 'Interview mapping' },
-  { key: 'interview-opening', label: 'Interview opening' },
-  { key: 'context-read', label: 'Reading context files' },
-  { key: 'context-card', label: 'Context cards' },
-  { key: 'session-agent', label: 'Session Agent' },
+  { key: 'generate', label: tr('Writing questions') },
+  { key: 'rewrite', label: tr('Rewriting') },
+  { key: 'summarize', label: tr('Summaries') },
+  { key: 'rank', label: tr('Ranking') },
+  { key: 'compare', label: tr('Comparing') },
+  { key: 'categorize', label: tr('Tagging') },
+  { key: 'analysis', label: tr('Results analysis') },
+  { key: 'interview-map', label: tr('Interview mapping') },
+  { key: 'interview-opening', label: tr('Interview opening') },
+  { key: 'context-read', label: tr('Reading context files') },
+  { key: 'context-card', label: tr('Context cards') },
+  { key: 'session-agent', label: tr('Session Agent') },
 ]);
 const EFFORTS = ['low', 'medium', 'high'];
+// The efforts' names, as on the setup page; the saved value stays the English word.
+const EFFORT_NAMES: Record<string, string> = { low: tr('low'), medium: tr('medium'), high: tr('high') };
+const EFFORT_SUMMARIES: Record<string, string> = {
+  low: tr('low effort'),
+  medium: tr('medium effort'),
+  high: tr('high effort'),
+};
+const effortName = (value: string) => EFFORT_NAMES[value] || value;
 const taskLabel = (key: string) => AI_TASKS.find((task) => task.key === key)?.label || key;
 const providerLabel = (value: string) => AI_PROVIDER_OPTIONS.find((option) => option.value === value)?.label || value;
 // A saved value missing from a list stays shown and selected.
@@ -55,7 +64,8 @@ const readAi = (draft: SetupSectionProps['draft']) => {
 
 const describeModels = (draft: SetupSectionProps['draft']): string => {
   const { provider, fast, thinking } = readAi(draft);
-  const models = fast && thinking && fast !== thinking ? `${fast} and ${thinking}` : fast || thinking;
+  const models =
+    fast && thinking && fast !== thinking ? tr('{fast} and {thinking}', { fast, thinking }) : fast || thinking;
   return `${providerLabel(provider)} ${models}`.trim();
 };
 
@@ -108,6 +118,7 @@ export const SettingsAiSection = ({
     choices: readonly string[],
     onPick: (value: string) => void,
     help = '',
+    name = (choice: string) => choice,
   ) => (
     <SetupField id={id} label={label} help={help}>
       <Input
@@ -118,10 +129,10 @@ export const SettingsAiSection = ({
         data-testid={id}
         onChange={(event) => onPick(event.target.value)}
       >
-        {value ? null : <option value="">Not set</option>}
+        {value ? null : <option value="">{tr('Not set')}</option>}
         {withSaved(choices, value).map((choice) => (
           <option key={choice} value={choice}>
-            {choice}
+            {name(choice)}
           </option>
         ))}
       </Input>
@@ -149,11 +160,11 @@ export const SettingsAiSection = ({
   return (
     <SetupSection
       sectionKey="ai"
-      title="AI"
+      title={tr('AI')}
       summary={[
         describeModels(draft),
-        effort ? `${effort} effort` : '',
-        sessionAgent && draft.sessionAgent ? 'Session Agent on' : '',
+        effort ? EFFORT_SUMMARIES[effort] || tr('{effort} effort', { effort }) : '',
+        sessionAgent && draft.sessionAgent ? tr('Session Agent on') : '',
       ]
         .filter(Boolean)
         .join(' · ')}
@@ -167,7 +178,7 @@ export const SettingsAiSection = ({
         </p>
       ) : (
         <>
-          <SetupField id="ce-setup-ai-provider" label="Provider">
+          <SetupField id="ce-setup-ai-provider" label={tr('Provider')}>
             <Input
               id="ce-setup-ai-provider"
               type="select"
@@ -184,29 +195,30 @@ export const SettingsAiSection = ({
           </SetupField>
           {select(
             'ce-setup-ai-fast',
-            'Everyday model',
+            tr('Everyday model'),
             fast,
             getAiModelOptions('fast', provider),
             (model) => onChange(['ai', 'models', 'fast', 'model'], model),
-            'Used for quick tasks such as tagging and drafts.',
+            tr('Used for quick tasks such as tagging and drafts.'),
           )}
           {select(
             'ce-setup-ai-thinking',
-            'Thinking model',
+            tr('Thinking model'),
             thinking,
             getAiModelOptions('thinking', provider),
             (model) => onChange(['ai', 'models', 'thinking', 'model'], model),
-            'Used for harder tasks such as analysis.',
+            tr('Used for harder tasks such as analysis.'),
           )}
           {select(
             'ce-setup-ai-effort',
-            'Reasoning effort',
+            tr('Reasoning effort'),
             effort,
             EFFORTS,
             (value) => onChange(['ai', 'reasoningEffort'], value),
-            'The most effort any AI task may use, unless a task below sets its own.',
+            tr('The most effort any AI task may use, unless a task below sets its own.'),
+            effortName,
           )}
-          <h3 className={styles.subheading}>Effort by task</h3>
+          <h3 className={styles.subheading}>{tr('Effort by task')}</h3>
           {Object.keys(taskEffort).map((key) => (
             <div key={key} className={styles.inlineRow}>
               <label htmlFor={`ce-settings-ai-task-${key}`} className={styles.fieldLabel}>
@@ -221,17 +233,17 @@ export const SettingsAiSection = ({
               >
                 {withSaved(EFFORTS, text(taskEffort[key])).map((choice) => (
                   <option key={choice} value={choice}>
-                    {choice}
+                    {effortName(choice)}
                   </option>
                 ))}
               </Input>
               <button
                 type="button"
                 className={styles.button}
-                aria-label={`Remove the ${taskLabel(key)} effort`}
+                aria-label={tr('Remove the {task} effort', { task: taskLabel(key) })}
                 onClick={() => removeTask(key)}
               >
-                Remove
+                {tr('Remove')}
               </button>
             </div>
           ))}
@@ -239,7 +251,7 @@ export const SettingsAiSection = ({
             <div className={styles.inlineRow}>
               <Input
                 type="select"
-                aria-label="Task"
+                aria-label={tr('Task')}
                 value={newTask || unusedTasks[0].key}
                 data-testid="ce-settings-ai-task-new"
                 onChange={(event) => setNewTask(event.target.value)}
@@ -251,17 +263,17 @@ export const SettingsAiSection = ({
                 ))}
               </Input>
               <button type="button" className={styles.button} data-testid="ce-settings-ai-task-add" onClick={addTask}>
-                Add task effort
+                {tr('Add task effort')}
               </button>
             </div>
           ) : null}
           {select(
             'ce-settings-ai-transcription',
-            'Transcription model',
+            tr('Transcription model'),
             transcription,
             getAiModelOptions('transcription', 'openai'),
             setTranscription,
-            'Turns voice answers and recordings into text. Transcription uses OpenAI.',
+            tr('Turns voice answers and recordings into text. Transcription uses OpenAI.'),
           )}
         </>
       )}
@@ -273,7 +285,7 @@ export const SettingsAiSection = ({
             min="0"
             max={AI_DAILY_LIMIT_MAX}
             step="1"
-            placeholder="Same as other requests"
+            placeholder={tr('Same as other requests')}
             value={text(draft.aiPerWalletPerDay)}
             aria-describedby={setupHelpId('ce-settings-ai-daily-limit')}
             data-testid="ce-settings-ai-daily-limit"
@@ -283,8 +295,8 @@ export const SettingsAiSection = ({
       ) : null}
       <SetupField
         id="ce-setup-questions-prompt"
-        label="Question prompt"
-        help="Extra instructions for the AI when it writes questions for this session."
+        label={tr('Question prompt')}
+        help={tr('Extra instructions for the AI when it writes questions for this session.')}
       >
         <Input
           id="ce-setup-questions-prompt"
@@ -297,8 +309,8 @@ export const SettingsAiSection = ({
       </SetupField>
       <SetupField
         id="ce-setup-default-tags"
-        label="Tag suggestions"
-        help="Suggested tags for AI question tagging. Separate with commas."
+        label={tr('Tag suggestions')}
+        help={tr('Suggested tags for AI question tagging. Separate with commas.')}
       >
         <Input
           id="ce-setup-default-tags"
@@ -317,8 +329,9 @@ export const SettingsAiSection = ({
           <SessionAgentModelChoice draft={draft} onChange={onChange} />
           {workersAi ? null : (
             <p className={styles.hint} data-testid="ce-ai-session-agent-cloudflare-redeploy">
-              This Session Worker can’t reach Cloudflare’s models, so the Session Agent can’t answer. Redeploy the
-              Worker, or untick this.
+              {tr(
+                'This Session Worker can’t reach Cloudflare’s models, so the Session Agent can’t answer. Redeploy the Worker, or untick this.',
+              )}
             </p>
           )}
         </>

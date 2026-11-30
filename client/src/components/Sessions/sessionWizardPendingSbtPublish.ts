@@ -7,6 +7,7 @@ import { normalizeWorkerUrl as normalizeWorkerAuthUrl } from '../../utilities/wo
 import { toStr } from '../../utilities/shared/primitives.js';
 import type { ChainIdLike } from '../shellTypes';
 import type { PendingSbtDraftLike } from './sessionWizardSbtSelections';
+import { tr } from '../../utilities/i18n/translate';
 
 type UnknownRecord = Record<string, unknown>;
 const hasFields = (value: unknown): value is Readonly<UnknownRecord> => value !== null && value !== undefined;
@@ -125,10 +126,12 @@ export const finalizeSessionWizardPendingSbtDraft = async ({
     };
   }
 
-  const displayName = toStr(draftEntry?.displayName || draftEntry?.predictedAddress || 'pending SBT').trim();
+  const displayName = toStr(draftEntry?.displayName || draftEntry?.predictedAddress || tr('pending SBT')).trim();
   const authoringPayload = draftEntry?.authoringPayload;
   if (!authoringPayload || typeof authoringPayload !== 'object') {
-    throw new Error(`Pending SBT draft ${displayName} is missing authoring data required for publish-time upload.`);
+    throw new Error(
+      tr('Pending SBT draft {name} is missing authoring data required for publish-time upload.', { name: displayName }),
+    );
   }
 
   const existingSessionConfig =
@@ -150,7 +153,7 @@ export const finalizeSessionWizardPendingSbtDraft = async ({
   });
   const finalizedTokenUri = toStr(finalizedUpload?.tokenURI).trim();
   if (!finalizedTokenUri) {
-    throw new Error(`Pending SBT draft ${displayName} could not finalize its metadata upload.`);
+    throw new Error(tr('Pending SBT draft {name} could not finalize its metadata upload.', { name: displayName }));
   }
 
   return {

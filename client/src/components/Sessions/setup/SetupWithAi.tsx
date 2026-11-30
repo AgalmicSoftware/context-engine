@@ -9,9 +9,11 @@ import { E2E_TESTIDS } from '../../../utilities/e2eTestIds.js';
 import { copyText } from '../../../utilities/ui/copyText';
 import { SESSION_SETUP_AI_APPS, buildSessionSetupKickoff } from './sessionSetupKickoff';
 import styles from './SessionSetup.module.scss';
+import { tr } from '../../../utilities/i18n/translate';
 
-const ABOUT =
-  'Your AI asks about your session, then gives you a link that fills in this page, or JSON to paste under Import. Nothing is created until you review the page and press Create. Add keys here, never in the chat.';
+const ABOUT = tr(
+  'Your AI asks about your session, then gives you a link that fills in this page, or JSON to paste under Import. Nothing is created until you review the page and press Create. Add keys here, never in the chat.',
+);
 
 type Props = {
   /** Where the AI's link opens: /new on this site. */
@@ -44,7 +46,7 @@ export const SetupWithAi = ({ setupUrl }: Props) => {
       setShowPrompt(true);
       setByHand(true);
       setSelectPrompt(true);
-      setStatus("Copying isn't allowed here, so the prompt is selected. Copy it yourself.");
+      setStatus(tr("Copying isn't allowed here, so the prompt is selected. Copy it yourself."));
     });
   };
   useLayoutEffect(() => {
@@ -65,14 +67,14 @@ export const SetupWithAi = ({ setupUrl }: Props) => {
           data-testid={E2E_TESTIDS.SETUP_WITH_AI_OPEN}
           onClick={() => setOpen((was) => !was)}
         >
-          Set up with AI
+          {tr('Set up with AI')}
         </button>
         <SessionWizardInfoTooltip
           enabled={tooltipsEnabled}
           id="ce-setup-ai-tip"
           content={ABOUT}
           placement="top"
-          ariaLabel="About setting up with your AI"
+          ariaLabel={tr('About setting up with your AI')}
         />
       </div>
       <span id="ce-setup-ai-about" className={styles.srOnly}>
@@ -82,7 +84,7 @@ export const SetupWithAi = ({ setupUrl }: Props) => {
       <section
         id="ce-setup-ai-choices"
         className={`${styles.banner} ${styles.aiSetupChoices}`}
-        aria-label="Set up with AI"
+        aria-label={tr('Set up with AI')}
         hidden={!open}
       >
         <div className={styles.buttonRow}>
@@ -91,9 +93,9 @@ export const SetupWithAi = ({ setupUrl }: Props) => {
             className={styles.button}
             aria-describedby="ce-setup-ai-about"
             data-testid={E2E_TESTIDS.SETUP_WITH_AI_COPY}
-            onClick={() => copy('Prompt copied. Paste it into ChatGPT, Claude or another AI.')}
+            onClick={() => copy(tr('Prompt copied. Paste it into ChatGPT, Claude or another AI.'))}
           >
-            Copy prompt
+            {tr('Copy prompt')}
           </button>
           {SESSION_SETUP_AI_APPS.map((app) => (
             <a
@@ -104,9 +106,11 @@ export const SetupWithAi = ({ setupUrl }: Props) => {
               target="_blank"
               rel="noopener noreferrer"
               aria-describedby="ce-setup-ai-about"
-              onClick={() => copy(`Prompt copied too. If ${app.name} opens without it, paste it into the chat.`)}
+              onClick={() =>
+                copy(tr('Prompt copied too. If {app} opens without it, paste it into the chat.', { app: app.name }))
+              }
             >
-              Open in {app.name}
+              {tr('Open in {app}', { app: app.name })}
             </a>
           ))}
           <button
@@ -116,7 +120,7 @@ export const SetupWithAi = ({ setupUrl }: Props) => {
             aria-controls="ce-setup-ai-prompt"
             onClick={() => setShowPrompt((open) => !open)}
           >
-            {showPrompt ? 'Hide prompt' : 'Show prompt'}
+            {showPrompt ? tr('Hide prompt') : tr('Show prompt')}
           </button>
         </div>
         {status ? (
@@ -130,7 +134,7 @@ export const SetupWithAi = ({ setupUrl }: Props) => {
             prompt={prompt}
             // The one value that changes: where the AI's link opens.
             variables={[{ name: 'SetupLink', value: setupUrl }]}
-            onCopy={() => copy('Prompt copied. Paste it into ChatGPT, Claude or another AI.')}
+            onCopy={() => copy(tr('Prompt copied. Paste it into ChatGPT, Claude or another AI.'))}
             copied={copied}
           />
         ) : null}
@@ -138,7 +142,7 @@ export const SetupWithAi = ({ setupUrl }: Props) => {
           <textarea
             id="ce-setup-ai-prompt"
             className={styles.textarea}
-            aria-label="Setup prompt"
+            aria-label={tr('Setup prompt')}
             ref={promptRef}
             readOnly
             rows={8}

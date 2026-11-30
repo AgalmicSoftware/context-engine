@@ -77,9 +77,9 @@ test('profile docs use the current wizard labels', () => {
   const workerDoc = read('docs/session-cors-worker.md');
   const e2eCadence = readIfPresent('docs/e2e-cadence.md');
 
-  assert.match(wizardPolicy, /label="Runs on"/);
-  assert.match(wizardPolicy, /\{ value: 'worker_canonical', label: 'Centralized' \}/);
-  assert.match(wizardPolicy, /\{ value: 'evm_registry_canonical', label: 'Decentralized' \}/);
+  assert.match(wizardPolicy, /label=\{tr\('Runs on'\)\}/);
+  assert.match(wizardPolicy, /\{ value: 'worker_canonical', label: tr\('Centralized'\) \}/);
+  assert.match(wizardPolicy, /\{ value: 'evm_registry_canonical', label: tr\('Decentralized'\) \}/);
   assert.match(runModes, /Hosted & Fast[^#]{0,80}`Runs on` shows this as `Centralized`/);
   assert.match(runModes, /Trustless & Slower[^#]{0,80}`Runs on` shows this as `Decentralized`/);
   assert.match(workerDoc, /Hosted & Fast\*\* profile \(`Centralized` under\s+`Runs on`/);

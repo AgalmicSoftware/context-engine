@@ -10,6 +10,7 @@ import { toStr } from '../../utilities/shared/primitives.js';
 import type { SessionWizardTooltipRenderOptions } from './SessionWizardInfoTooltip';
 import SessionWorkerGroupDraftsPanel from './SessionWorkerGroupDraftsPanel';
 import type { PendingWorkerGroupDraft } from './sessionWizardPendingWorkerGroups';
+import { tr } from '../../utilities/i18n/translate';
 
 type EncryptionGate = {
   id: string;
@@ -116,18 +117,23 @@ const EncryptionPanel = ({
           <span className={styles.panelTitle}>
             {isWorkerCanonical
               ? showOnChainGateControls
-                ? 'Session Access · Advanced hybrid'
-                : 'Session Access'
-              : 'Privacy & Access'}
+                ? tr('Session Access · Advanced hybrid')
+                : tr('Session Access')
+              : tr('Privacy & Access')}
             {renderInfoTooltip({
               id: 'gw-encryption-visibility',
               content:
                 isWorkerCanonical && !showOnChainGateControls
-                  ? 'Create groups below to control who can access context, questions, results, and other session information. Group membership is linked to each participant’s passkey login, so you can restrict information to selected groups.'
-                  : `${translate('gates')} control who can decrypt locked fields and access sponsored AI and other protected resources. Leave this open for a public link, or attach ${translate('sbtLower')} ${translate('gatesLower')} for members-only access.`,
+                  ? tr(
+                      'Create groups below to control who can access context, questions, results, and other session information. Group membership is linked to each participant’s passkey login, so you can restrict information to selected groups.',
+                    )
+                  : tr(
+                      '{gates} control who can decrypt locked fields and access sponsored AI and other protected resources. Leave this open for a public link, or attach {sbt} {gatesLower} for members-only access.',
+                      { gates: translate('gates'), sbt: translate('sbtLower'), gatesLower: translate('gatesLower') },
+                    ),
               placement: 'right',
               testId: 'ce-wizard-tooltip-gw-encryption-visibility',
-              ariaLabel: 'Encryption visibility info',
+              ariaLabel: tr('Encryption visibility info'),
             })}
           </span>
         </h3>
@@ -140,11 +146,14 @@ const EncryptionPanel = ({
             data-ce-sbt-target={activeCreateSbtTargetGateId}
             title={
               activeCreateSbtTargetGate
-                ? `Create ${translate('sbt')} for ${activeCreateSbtTargetGate.label || activeCreateSbtTargetGate.id}`
-                : `Create ${translate('sbt')}`
+                ? tr('Create {sbt} for {gate}', {
+                    sbt: translate('sbt'),
+                    gate: activeCreateSbtTargetGate.label || activeCreateSbtTargetGate.id,
+                  })
+                : tr('Create {sbt}', { sbt: translate('sbt') })
             }
           >
-            {`Create ${translate('sbt')}`}
+            {tr('Create {sbt}', { sbt: translate('sbt') })}
           </button>
         ) : null}
       </div>
@@ -183,7 +192,7 @@ const EncryptionPanel = ({
                         className={`${styles.gateModeWord} ${gate.mode === 'any' ? styles.gateModeActive : ''}`}
                         onClick={() => updateEncryptionGate(gate.id, { mode: 'any' })}
                       >
-                        ANY
+                        {tr('ANY')}
                       </button>
                       <span className={styles.gateModeSeparator}>/</span>
                       <button
@@ -191,14 +200,20 @@ const EncryptionPanel = ({
                         className={`${styles.gateModeWord} ${gate.mode === 'all' ? styles.gateModeActive : ''}`}
                         onClick={() => updateEncryptionGate(gate.id, { mode: 'all' })}
                       >
-                        ALL
+                        {tr('ALL')}
                       </button>
                       {renderInfoTooltip({
                         id: `gw-encrypt-mode-${gate.id}`,
-                        content: `ANY means someone only needs one of these ${translate('sbtsLower')}. ALL means they need every ${translate('sbtLower')} listed.`,
+                        content: tr(
+                          'ANY means someone only needs one of these {sbts}. ALL means they need every {sbt} listed.',
+                          {
+                            sbts: translate('sbtsLower'),
+                            sbt: translate('sbtLower'),
+                          },
+                        ),
                         placement: 'right',
                         testId: `ce-wizard-tooltip-gw-encrypt-mode-${gate.id}`,
-                        ariaLabel: `${gate.label || gate.id} mode info`,
+                        ariaLabel: tr('{gate} mode info', { gate: gate.label || gate.id }),
                       })}
                     </div>
                     {idx > 0 && (
@@ -206,7 +221,7 @@ const EncryptionPanel = ({
                         type="button"
                         className={styles.gateRemoveButton}
                         onClick={() => removeEncryptionGate(gate.id)}
-                        title={`Remove ${translate('gateLower')}`}
+                        title={tr('Remove {gate}', { gate: translate('gateLower') })}
                       >
                         <FontAwesomeIcon icon={faTrash} />
                       </button>
@@ -237,7 +252,7 @@ const EncryptionPanel = ({
                   type="button"
                   className={styles.ghostGateCard}
                   onClick={addEncryptionGate}
-                  aria-label={`Add ${translate('gateLower')}`}
+                  aria-label={tr('Add {gate}', { gate: translate('gateLower') })}
                   data-testid={E2E_TESTIDS.WIZARD_ADD_GATE}
                   data-ce-gate-add-kind="ghost"
                 >
@@ -258,14 +273,14 @@ const EncryptionPanel = ({
                       <strong>{entry.displayName}</strong>
                       <code>{entry.predictedAddress}</code>
                       <span className={styles.pendingSbtStatus}>
-                        {entry.deployed ? 'Deployed' : 'Deploys during Publish'}
+                        {entry.deployed ? tr('Deployed') : tr('Deploys during Publish')}
                       </span>
                     </div>
                     <button
                       type="button"
                       className={styles.gateRemoveButton}
                       onClick={() => removePendingSbtDraft(entry.predictedAddress)}
-                      title={`Remove pending ${translate('sbt')}`}
+                      title={tr('Remove pending {sbt}', { sbt: translate('sbt') })}
                     >
                       <FontAwesomeIcon icon={faTrash} />
                     </button>
@@ -278,7 +293,7 @@ const EncryptionPanel = ({
                 type="button"
                 className={styles.addGateRailButton}
                 onClick={addEncryptionGate}
-                aria-label={`Add ${translate('gate')}`}
+                aria-label={tr('Add {gate}', { gate: translate('gate') })}
                 data-testid={E2E_TESTIDS.WIZARD_ADD_GATE}
                 data-ce-gate-add-kind="rail"
               >

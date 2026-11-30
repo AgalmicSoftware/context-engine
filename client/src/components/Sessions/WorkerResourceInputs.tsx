@@ -5,6 +5,7 @@ import { FormGroup, Input, Label } from 'reactstrap';
 import styles from './SessionWizard.module.scss';
 import { SetupHelp, setupHelpId } from './setup/SetupPrimitives';
 import { toStr } from '../../utilities/shared/primitives.js';
+import { tr } from '../../utilities/i18n/translate';
 
 type ResourceSecretField = {
   key: string;
@@ -71,8 +72,8 @@ const WorkerResourceInputs = ({
         {field.key === 'faucetPrivateKey' && value.trim() && (
           <div className={styles.helperText} role="status">
             {faucetAddress
-              ? `Faucet address: ${faucetAddress}`
-              : 'Faucet private key must be a valid 32-byte hexadecimal EVM key.'}
+              ? tr('Faucet address: {address}', { address: faucetAddress })
+              : tr('Faucet private key must be a valid 32-byte hexadecimal EVM key.')}
           </div>
         )}
       </FormGroup>
@@ -86,9 +87,9 @@ const WorkerResourceInputs = ({
   if (resourceKey === 'lit') {
     const litAccountField: ResourceSecretField = {
       key: 'litAccountApiKey',
-      label: 'Lit API key',
+      label: tr('Lit API key'),
       type: 'password',
-      placeholder: 'Paste LIT_USAGE_API_KEY',
+      placeholder: tr('Paste LIT_USAGE_API_KEY'),
       help: fields[0]?.help,
     };
 

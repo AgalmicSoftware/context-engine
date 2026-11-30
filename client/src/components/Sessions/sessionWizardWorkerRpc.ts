@@ -3,6 +3,7 @@ import { DEFAULT_CHAIN_ID } from '../../variables/appConfig.js';
 import { getDefaultHttpRpc, isChainWithFaucetRpcFallback } from '../../variables/chains.js';
 import { toStr } from '../../utilities/shared/primitives.js';
 import type { ChainIdLike } from '../shellTypes';
+import { tr } from '../../utilities/i18n/translate';
 
 type UnknownRecord = Record<string, unknown>;
 const hasFields = (value: unknown): value is Readonly<UnknownRecord> => value !== null && value !== undefined;
@@ -129,7 +130,7 @@ export const getSessionWizardWorkerDeployValidationError = ({
 } = {}): string => {
   const chainId = Number(registryChainId || networkChainId || 0) || 0;
   if (requiresRegistry && !toStr(registryAddress).trim()) {
-    return 'Registry address is required before deploying a worker.';
+    return tr('Registry address is required before deploying a worker.');
   }
   if (!requiresRpc) return '';
   const rpcUrl = resolveSessionWizardWorkerRpcUrl({
@@ -139,8 +140,8 @@ export const getSessionWizardWorkerDeployValidationError = ({
   });
   if (!rpcUrl) {
     return chainId
-      ? `RPC URL is required for chain ${chainId} before deploying a worker.`
-      : 'RPC URL is required before deploying a worker.';
+      ? tr('RPC URL is required for chain {chainId} before deploying a worker.', { chainId })
+      : tr('RPC URL is required before deploying a worker.');
   }
   return '';
 };

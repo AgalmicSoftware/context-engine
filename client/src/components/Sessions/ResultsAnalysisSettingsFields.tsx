@@ -6,6 +6,7 @@ import {
   normalizeResultsAnalysisSettings,
 } from '../../../../shared/resultsAnalysisSettings.mjs';
 import { SetupHelp, setupHelpId } from './setup/SetupPrimitives';
+import { tr } from '../../utilities/i18n/translate';
 
 type Props = {
   value: unknown;
@@ -19,10 +20,12 @@ type Props = {
 const asRecord = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 
-const MODE_HELP =
-  'When what the Session Agent knows about the results as a whole is refreshed. Each update is a paid AI call on the session’s AI key.';
-const THRESHOLD_HELP =
-  'An automatic update starts after this many new participants since the last update. Someone answering again doesn’t count.';
+const MODE_HELP = tr(
+  'When what the Session Agent knows about the results as a whole is refreshed. Each update is a paid AI call on the session’s AI key.',
+);
+const THRESHOLD_HELP = tr(
+  'An automatic update starts after this many new participants since the last update. Someone answering again doesn’t count.',
+);
 const ROW = { display: 'flex', alignItems: 'center', gap: 8 } as const;
 
 /**
@@ -55,12 +58,12 @@ export default function ResultsAnalysisSettingsFields({ value, onChange, disable
 
   return (
     <fieldset disabled={disabled} style={{ minWidth: 0 }} data-testid="ce-session-agent-updates">
-      <legend>Session Agent updates</legend>
+      <legend>{tr('Session Agent updates')}</legend>
       <div style={{ ...ROW, marginBottom: '0.5rem' }}>
         <Label for={`${id}-mode`} style={{ marginBottom: 0 }}>
-          Update the Session Agent
+          {tr('Update the Session Agent')}
         </Label>
-        <SetupHelp id={`${id}-mode`} label="Update the Session Agent" help={MODE_HELP} />
+        <SetupHelp id={`${id}-mode`} label={tr('Update the Session Agent')} help={MODE_HELP} />
       </div>
       <Input
         id={`${id}-mode`}
@@ -69,19 +72,19 @@ export default function ResultsAnalysisSettingsFields({ value, onChange, disable
         aria-describedby={setupHelpId(`${id}-mode`)}
         onChange={(event) => change({ generationMode: event.target.value })}
       >
-        <option value="manual">When an admin presses Update Session Agent</option>
-        <option value="automatic">Automatically, after new participants</option>
-        <option value="both">Both</option>
+        <option value="manual">{tr('When an admin presses Update Session Agent')}</option>
+        <option value="automatic">{tr('Automatically, after new participants')}</option>
+        <option value="both">{tr('Both')}</option>
       </Input>
       {automatic ? (
         <div>
           <div style={{ ...ROW, margin: '12px 0 0.5rem' }}>
             <Label for={`${id}-threshold`} style={{ marginBottom: 0 }}>
-              New participants before an automatic update
+              {tr('New participants before an automatic update')}
             </Label>
             <SetupHelp
               id={`${id}-threshold`}
-              label="New participants before an automatic update"
+              label={tr('New participants before an automatic update')}
               help={THRESHOLD_HELP}
             />
           </div>
@@ -102,10 +105,10 @@ export default function ResultsAnalysisSettingsFields({ value, onChange, disable
               })
             }
           />
-          {thresholdInvalid ? <FormText color="danger">Enter a whole number of participants.</FormText> : null}
+          {thresholdInvalid ? <FormText color="danger">{tr('Enter a whole number of participants.')}</FormText> : null}
         </div>
       ) : (
-        <FormText>Automatic updates stop when you save.</FormText>
+        <FormText>{tr('Automatic updates stop when you save.')}</FormText>
       )}
     </fieldset>
   );

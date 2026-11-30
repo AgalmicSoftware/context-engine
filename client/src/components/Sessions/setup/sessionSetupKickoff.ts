@@ -1,4 +1,5 @@
 /** @file sessionSetupKickoff.ts: the "Set up with your AI" prompt, whose answer fills in /new. */
+// i18n-ignore-file: a prompt sent to an AI model and its example session content; both stay English
 import { SESSION_CONTEXT_LIMITS } from '@ce-shared/sessionContext.mjs';
 import { SESSION_TEMPLATE_FORMAT } from '@ce-shared/sessionTemplate.mjs';
 

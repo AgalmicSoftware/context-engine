@@ -20,6 +20,7 @@ import { normalizeSessionSlug } from '../../utilities/session/sessionNaming';
 import { heldSessionToken } from '../../utilities/worker/workerAuthTokenCache';
 import { buildPublicRoute } from '../../utilities/ui/publicUrl.js';
 import setupStyles from './setup/SessionSetup.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type WorkerCanonicalSessionBootstrapBoundaryProps = {
   sessionSlug: string;
@@ -97,14 +98,14 @@ const WorkerCanonicalSessionBootstrapBoundary = ({
   const [retryNonce, setRetryNonce] = useState(0);
   const [viewState, setViewState] = useState<BootstrapViewState>({
     kind: 'loading',
-    message: 'Loading Session',
+    message: tr('Loading Session'),
   });
 
   useEffect(() => {
     const abortController = new AbortController();
     let active = true;
 
-    setViewState({ kind: 'loading', message: 'Loading Session' });
+    setViewState({ kind: 'loading', message: tr('Loading Session') });
 
     const resolveBootstrap = async () => {
       try {
@@ -123,7 +124,7 @@ const WorkerCanonicalSessionBootstrapBoundary = ({
           } catch (error) {
             const retryCount = Math.min(retryDelaysMs.length, MAX_AUTOMATIC_RETRY_ATTEMPTS);
             if (!isRetryableWorkerSessionBootstrapError(error) || attempt >= retryCount) throw error;
-            if (active) setViewState({ kind: 'loading', message: 'Worker is still activating… Retrying…' });
+            if (active) setViewState({ kind: 'loading', message: tr('Worker is still activating… Retrying…') });
             await waitForRetryDelay(Number(retryDelaysMs[attempt]) || 0, abortController.signal);
             if (!active || abortController.signal.aborted) return;
           }
@@ -138,26 +139,32 @@ const WorkerCanonicalSessionBootstrapBoundary = ({
           const identityChanged = cacheResult.existingSessionIdHex !== bootstrap.sessionId;
           const changeSummary = [
             slugChanged
-              ? `session slug "${existingSlug}" -> "${bootstrap.sessionSlug}"`
-              : `session slug "${bootstrap.sessionSlug}"`,
+              ? tr('session slug "{from}" -> "{to}"', { from: existingSlug, to: bootstrap.sessionSlug })
+              : tr('session slug "{slug}"', { slug: bootstrap.sessionSlug }),
             originChanged
-              ? `worker origin ${cacheResult.existingWorkerOrigin} -> ${bootstrap.workerOrigin}`
-              : `worker origin ${bootstrap.workerOrigin}`,
+              ? tr('worker origin {from} -> {to}', {
+                  from: cacheResult.existingWorkerOrigin,
+                  to: bootstrap.workerOrigin,
+                })
+              : tr('worker origin {origin}', { origin: bootstrap.workerOrigin }),
             identityChanged
-              ? `session ID ${cacheResult.existingSessionIdHex} -> ${bootstrap.sessionId}`
-              : `session ID ${bootstrap.sessionId}`,
+              ? tr('session ID {from} -> {to}', { from: cacheResult.existingSessionIdHex, to: bootstrap.sessionId })
+              : tr('session ID {id}', { id: bootstrap.sessionId }),
           ].join('; ');
           const approved = await confirmWorkerOriginChange(
-            `Session "${bootstrap.sessionSlug}" has a different canonical worker identity (${changeSummary}). ` +
-              'Trust and replace the previously pinned identity?',
+            tr(
+              'Session "{slug}" has a different canonical worker identity ({changes}). Trust and replace the previously pinned identity?',
+              { slug: bootstrap.sessionSlug, changes: changeSummary },
+            ),
             confirmRepin,
           );
           if (!active) return;
+          // i18n-ignore: describeWorkerSessionBootstrapError matches "identity change"
           if (!approved) throw new Error('Worker identity change was not approved.');
           cacheResult = cacheBootstrap(bootstrap, true);
         }
         if (cacheResult.status !== 'cached') {
-          throw new Error('Worker session bootstrap could not be cached.');
+          throw new Error(tr('Worker session bootstrap could not be cached.'));
         }
         const markedVerified = markWorkerCanonicalSessionBootstrapVerified({
           slug: bootstrap.sessionSlug,
@@ -165,12 +172,12 @@ const WorkerCanonicalSessionBootstrapBoundary = ({
           workerOrigin: bootstrap.workerOrigin,
         });
         if (!markedVerified) {
-          throw new Error('Worker session bootstrap could not be verified.');
+          throw new Error(tr('Worker session bootstrap could not be verified.'));
         }
 
         if (!active) return;
         onResolved(bootstrap);
-        if (active) setViewState({ kind: 'ready', message: 'Worker session ready.' });
+        if (active) setViewState({ kind: 'ready', message: tr('Worker session ready.') });
       } catch (error) {
         if (!active || abortController.signal.aborted) return;
         let descriptor = describeWorkerSessionBootstrapError(error);
@@ -192,11 +199,14 @@ const WorkerCanonicalSessionBootstrapBoundary = ({
             if (
               pinnedOrigins.length &&
               !(await confirmWorkerOriginChange(
-                `Session "${sessionSlug}" is pinned to Worker ${pinnedOrigins.join(', ')}. ` +
-                  `The restore target is ${target}. Trust this different Worker for restoring the backup?`,
+                tr(
+                  'Session "{slug}" is pinned to Worker {pinned}. The restore target is {target}. Trust this different Worker for restoring the backup?',
+                  { slug: sessionSlug, pinned: pinnedOrigins.join(', '), target },
+                ),
                 confirmRepin,
               ))
             )
+              // i18n-ignore: describeWorkerSessionBootstrapError matches "identity change"
               throw new Error('Worker identity change was not approved.');
             // No config exists to pin yet. Approval is scoped to this rendered
             // recovery target; a later successful bootstrap still verifies it.
@@ -264,17 +274,17 @@ const WorkerCanonicalSessionBootstrapBoundary = ({
               <button
                 type="button"
                 className={setupStyles.button}
-                aria-label="Retry worker session"
+                aria-label={tr('Retry worker session')}
                 onClick={() => setRetryNonce((value) => value + 1)}
               >
-                Retry
+                {tr('Retry')}
               </button>
             )}
             <a className={setupStyles.button} data-ce-control-appearance="raised" href={adminHref}>
-              Open Admin
+              {tr('Open Admin')}
             </a>
             <a className={setupStyles.button} data-ce-control-appearance="raised" href={buildPublicRoute('/new')}>
-              Return to session selection
+              {tr('Return to session selection')}
             </a>
           </div>
         </div>

@@ -11,45 +11,47 @@ import {
 import { SetupCheck, SetupField, setupHelpId } from './SetupPrimitives';
 import { asList, asRecord, text } from './setupSectionTypes';
 import styles from './SessionSetup.module.scss';
+import { tr, trPlural } from '../../../utilities/i18n/translate';
 
 type Rule = Record<string, unknown>;
 type Audience = { who: { match: string; conditions: Rule[] }; answers: string };
 
 const L = SESSION_AGENT_LIMITS;
 const everyone = (): Rule => ({ kind: 'agent_grant_scope', scope: 'ai' });
-const STYLE_LABELS: Record<string, string> = { general: 'General', detailed: 'Detailed' };
+const STYLE_LABELS: Record<string, string> = { general: tr('General'), detailed: tr('Detailed') };
 // Admins always get Detailed answers, so a rule naming them is only shown when a setting has one.
 const RULE_KINDS = [
-  { kind: 'agent_grant_scope', label: 'Everyone signed in' },
-  { kind: 'worker_group', label: 'Members of groups' },
-  { kind: 'sbt_onchain', label: 'SBT holders' },
-  { kind: 'worker_role', label: 'Admins' },
+  { kind: 'agent_grant_scope', label: tr('Everyone signed in') },
+  { kind: 'worker_group', label: tr('Members of groups') },
+  { kind: 'sbt_onchain', label: tr('SBT holders') },
+  { kind: 'worker_role', label: tr('Admins') },
 ];
 
-const AGENT_HELP =
-  'An AI on the session page that answers questions about the session, as a preview. ' +
-  'The first audience a person is in sets how they’re answered. Admins always get Detailed answers.';
-const ANSWERS_HELP =
-  'General answers read the context, files open to everyone and results the asker may see. ' +
-  'Detailed answers also read the files they may open and members’ answers, from people who allow it. ' +
-  'No answer names anyone.';
+const AGENT_HELP = tr(
+  'An AI on the session page that answers questions about the session, as a preview. The first audience a person is in sets how they’re answered. Admins always get Detailed answers.',
+);
+const ANSWERS_HELP = tr(
+  'General answers read the context, files open to everyone and results the asker may see. Detailed answers also read the files they may open and members’ answers, from people who allow it. No answer names anyone.',
+);
 const minAnswersHelp = (min: number) =>
-  `On: a Detailed answer to someone who isn’t an admin leaves out any question fewer than ${min} members ` +
-  'answered. Off: a question only one member answered is used too, so that one person’s answer can come back as ' +
-  '“the members’” view. Admins always get every question.';
-const RECORD_HELP =
-  'Adds a Store this chat box to the Session Agent. A chat is kept when the person asking leaves it ticked, from ' +
-  'now on, for this session’s organisers and in exports. Turning this off stops new ones; chats already stored ' +
-  'stay until an admin clears them in Admin.';
-const ANYONE_HELP =
-  'Lets people who haven’t signed in ask the Session Agent, where this session lets anyone sign in and an audience ' +
-  'takes everyone signed in. They get General answers only. At most 10 questions a day from one network address ' +
-  'and 300 a day in all, each using this session’s AI. Off, only signed-in people an audience admits can ask.';
-const MATCH_HELP = 'Any: people who meet at least one rule. All: only people who meet every rule.';
+  trPlural(
+    min,
+    'On: a Detailed answer to someone who isn’t an admin leaves out any question fewer than {count} member answered. Off: a question only one member answered is used too, so that one person’s answer can come back as “the members’” view. Admins always get every question.',
+    'On: a Detailed answer to someone who isn’t an admin leaves out any question fewer than {count} members answered. Off: a question only one member answered is used too, so that one person’s answer can come back as “the members’” view. Admins always get every question.',
+    { count: min },
+  );
+const RECORD_HELP = tr(
+  'Adds a Store this chat box to the Session Agent. A chat is kept when the person asking leaves it ticked, from now on, for this session’s organisers and in exports. Turning this off stops new ones; chats already stored stay until an admin clears them in Admin.',
+);
+const ANYONE_HELP = tr(
+  'Lets people who haven’t signed in ask the Session Agent, where this session lets anyone sign in and an audience takes everyone signed in. They get General answers only. At most 10 questions a day from one network address and 300 a day in all, each using this session’s AI. Off, only signed-in people an audience admits can ask.',
+);
+const MATCH_HELP = tr('Any: people who meet at least one rule. All: only people who meet every rule.');
 const instructionsHelp = (style: string) =>
-  `How ${STYLE_LABELS[style]} answers are written. Leave it blank for the default. Always added: answer only ` +
-  `from the session’s material, never name anyone, and use at most ${L.answerWords.toLocaleString('en-US')} words. Like the rest of the ` +
-  'session’s settings, these instructions can be read by anyone.';
+  tr(
+    'How {style} answers are written. Leave it blank for the default. Always added: answer only from the session’s material, never name anyone, and use at most {count} words. Like the rest of the session’s settings, these instructions can be read by anyone.',
+    { style: STYLE_LABELS[style], count: L.answerWords.toLocaleString('en-US') },
+  );
 
 /** The first reason the setting can't be saved, or '' when it can. */
 export const describeSessionAgentProblem = (value: unknown): string => {
@@ -140,11 +142,11 @@ const SetupSessionAgent = ({
       ...groups,
       ...chosen
         .filter((groupId) => !groups.some((group) => group.groupId === groupId))
-        .map((groupId) => ({ groupId, label: 'Unlisted group' })),
+        .map((groupId) => ({ groupId, label: tr('Unlisted group') })),
     ];
-    if (!shown.length) return <p className={styles.hint}>This session has no groups yet.</p>;
+    if (!shown.length) return <p className={styles.hint}>{tr('This session has no groups yet.')}</p>;
     return (
-      <div className={styles.checkRow} role="group" aria-label={`${name}: groups`}>
+      <div className={styles.checkRow} role="group" aria-label={tr('{name}: groups', { name })}>
         {shown.map((group) => (
           <label key={group.groupId}>
             <input
@@ -162,7 +164,7 @@ const SetupSessionAgent = ({
   };
 
   const renderRule = (audience: Audience, index: number, rule: Rule, at: number) => {
-    const name = `Audience ${index + 1}, rule ${at + 1}`;
+    const name = tr('Audience {audience}, rule {rule}', { audience: index + 1, rule: at + 1 });
     const kind = text(rule.kind);
     const change = (next: Rule) =>
       setRules(
@@ -194,7 +196,7 @@ const SetupSessionAgent = ({
         {kind === 'worker_group' ? groupChoices(rule, name, (groupIds) => change({ ...rule, groupIds })) : null}
         {kind === 'sbt_onchain' ? (
           <Input
-            aria-label={`${name}: SBT contract`}
+            aria-label={tr('{name}: SBT contract', { name })}
             placeholder="0x…"
             value={text(rule.contract)}
             onChange={(event) => change({ ...rule, contract: event.target.value })}
@@ -204,7 +206,7 @@ const SetupSessionAgent = ({
           <button
             type="button"
             className={styles.button}
-            aria-label={`Remove ${name}`}
+            aria-label={tr('Remove {name}', { name })}
             onClick={() =>
               setRules(
                 index,
@@ -212,7 +214,7 @@ const SetupSessionAgent = ({
               )
             }
           >
-            Remove rule
+            {tr('Remove rule')}
           </button>
         ) : null}
       </div>
@@ -225,9 +227,9 @@ const SetupSessionAgent = ({
     return (
       <div key={index} className={styles.listRow} data-testid={`ce-setup-session-agent-audience-${index}`}>
         <div className={styles.listRowBody}>
-          <span className={styles.questionType}>Audience {index + 1}</span>
+          <span className={styles.questionType}>{tr('Audience {number}', { number: index + 1 })}</span>
           {conditions.length > 1 ? (
-            <SetupField id={`${id}-match`} label="Who" help={MATCH_HELP}>
+            <SetupField id={`${id}-match`} label={tr('Who')} help={MATCH_HELP}>
               <Input
                 id={`${id}-match`}
                 type="select"
@@ -237,13 +239,13 @@ const SetupSessionAgent = ({
                   update(index, (current) => ({ ...current, who: { ...current.who, match: event.target.value } }))
                 }
               >
-                <option value="any">Meets any rule</option>
-                <option value="all">Meets every rule</option>
+                <option value="any">{tr('Meets any rule')}</option>
+                <option value="all">{tr('Meets every rule')}</option>
               </Input>
             </SetupField>
           ) : null}
           {conditions.map((rule, at) => renderRule(audience, index, rule, at))}
-          <SetupField id={`${id}-answers`} label="Answers" help={ANSWERS_HELP}>
+          <SetupField id={`${id}-answers`} label={tr('Answers')} help={ANSWERS_HELP}>
             <Input
               id={`${id}-answers`}
               type="select"
@@ -264,39 +266,39 @@ const SetupSessionAgent = ({
               <button
                 type="button"
                 className={styles.button}
-                aria-label={`Add a rule to audience ${index + 1}`}
+                aria-label={tr('Add a rule to audience {number}', { number: index + 1 })}
                 onClick={() => setRules(index, [...conditions, ruleOf('worker_group')])}
               >
-                Add rule
+                {tr('Add rule')}
               </button>
             ) : null}
             {index > 0 ? (
               <button
                 type="button"
                 className={styles.button}
-                aria-label={`Move audience ${index + 1} up`}
+                aria-label={tr('Move audience {number} up', { number: index + 1 })}
                 onClick={() => move(index, -1)}
               >
-                Up
+                {tr('Up')}
               </button>
             ) : null}
             {index < audiences.length - 1 ? (
               <button
                 type="button"
                 className={styles.button}
-                aria-label={`Move audience ${index + 1} down`}
+                aria-label={tr('Move audience {number} down', { number: index + 1 })}
                 onClick={() => move(index, 1)}
               >
-                Down
+                {tr('Down')}
               </button>
             ) : null}
             <button
               type="button"
               className={styles.button}
-              aria-label={`Remove audience ${index + 1}`}
+              aria-label={tr('Remove audience {number}', { number: index + 1 })}
               onClick={() => save(audiences.filter((_, at) => at !== index))}
             >
-              Remove
+              {tr('Remove')}
             </button>
           </div>
         </div>
@@ -308,7 +310,7 @@ const SetupSessionAgent = ({
     <>
       <SetupCheck
         id="ce-setup-session-agent"
-        label="Session Agent"
+        label={tr('Session Agent')}
         checked={on}
         help={AGENT_HELP}
         testId="ce-setup-session-agent"
@@ -321,7 +323,7 @@ const SetupSessionAgent = ({
       {on ? (
         <>
           {audiences.map(renderAudience)}
-          {audiences.length ? null : <p className={styles.hint}>Only admins may ask.</p>}
+          {audiences.length ? null : <p className={styles.hint}>{tr('Only admins may ask.')}</p>}
           {audiences.length < L.audiences ? (
             <div className={styles.buttonRow}>
               <button
@@ -336,13 +338,20 @@ const SetupSessionAgent = ({
                   ])
                 }
               >
-                Add audience
+                {tr('Add audience')}
               </button>
             </div>
           ) : null}
           <SetupCheck
             id="ce-setup-session-agent-min-answers"
-            label={`Skip questions with under ${skipUnder} answers`}
+            label={trPlural(
+              skipUnder,
+              'Skip questions with under {count} answer',
+              'Skip questions with under {count} answers',
+              {
+                count: skipUnder,
+              },
+            )}
             // Turning it back on returns to the default.
             checked={minAnswers !== 1}
             help={minAnswersHelp(skipUnder)}
@@ -352,7 +361,7 @@ const SetupSessionAgent = ({
           {anyoneCanAskSupported ? (
             <SetupCheck
               id="ce-setup-session-agent-anyone"
-              label="Anyone can ask"
+              label={tr('Anyone can ask')}
               checked={signedOutMayAsk}
               help={ANYONE_HELP}
               testId="ce-setup-session-agent-anyone"
@@ -362,7 +371,7 @@ const SetupSessionAgent = ({
           {recordChatsSupported ? (
             <SetupCheck
               id="ce-setup-session-agent-record-chats"
-              label="Record chats"
+              label={tr('Record chats')}
               checked={recordsChats}
               help={RECORD_HELP}
               testId="ce-setup-session-agent-record-chats"
@@ -376,7 +385,7 @@ const SetupSessionAgent = ({
               <SetupField
                 key={style}
                 id={fieldId}
-                label={`${STYLE_LABELS[style]} instructions`}
+                label={tr('{style} instructions', { style: STYLE_LABELS[style] })}
                 help={instructionsHelp(style)}
               >
                 <Input

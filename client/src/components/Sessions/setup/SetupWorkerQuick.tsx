@@ -5,6 +5,8 @@ import { E2E_TESTIDS } from '../../../utilities/e2eTestIds.js';
 import { buildCloudflareTokenTemplateUrl } from '../cloudflareTokenTemplate';
 import { SetupField, setupHelpId } from './SetupPrimitives';
 import styles from './SessionSetup.module.scss';
+import { tr } from '../../../utilities/i18n/translate';
+import { trRich } from '../../../utilities/i18n/translateRich';
 
 type SetupWorkerQuickProps = {
   slug: string;
@@ -34,14 +36,18 @@ const SetupWorkerQuick = ({
   <>
     {verifiedWorkerUrl ? (
       <p className={styles.statusText} data-testid={E2E_TESTIDS.SETUP_WORKER_READY}>
-        Session Worker ready: <span className={styles.readOnlyValue}>{verifiedWorkerUrl}</span>
+        {trRich('Session Worker ready: {url}', {
+          url: <span className={styles.readOnlyValue}>{verifiedWorkerUrl}</span>,
+        })}
       </p>
     ) : (
       <>
         <SetupField
           id="ce-setup-cloudflare-token"
-          label="Cloudflare API token"
-          help="Create deploys your Session Worker with it. It goes only to the deploy helper, once, and is never saved."
+          label={tr('Cloudflare API token')}
+          help={tr(
+            'Create deploys your Session Worker with it. It goes only to the deploy helper, once, and is never saved.',
+          )}
         >
           <Input
             id="ce-setup-cloudflare-token"
@@ -54,15 +60,21 @@ const SetupWorkerQuick = ({
           />
         </SetupField>
         <p className={styles.hint}>
-          <a
-            href={buildCloudflareTokenTemplateUrl({ slug })}
-            target="_blank"
-            rel="noopener noreferrer"
-            data-testid={E2E_TESTIDS.WIZARD_CLOUDFLARE_TOKEN_CREATE_LINK}
-          >
-            Create a token in Cloudflare
-          </a>{' '}
-          (sign in to Cloudflare first). No token? Use the Cloudflare dashboard under More.
+          {trRich(
+            '<link>Create a token in Cloudflare</link> (sign in to Cloudflare first). No token? Use the Cloudflare dashboard under More.',
+            {
+              link: (words: string) => (
+                <a
+                  href={buildCloudflareTokenTemplateUrl({ slug })}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid={E2E_TESTIDS.WIZARD_CLOUDFLARE_TOKEN_CREATE_LINK}
+                >
+                  {words}
+                </a>
+              ),
+            },
+          )}
         </p>
         <div className={styles.buttonRow}>
           <button
@@ -72,7 +84,7 @@ const SetupWorkerQuick = ({
             data-testid={E2E_TESTIDS.WIZARD_DEPLOY_WORKER}
             onClick={onDeploy}
           >
-            Deploy the Worker now
+            {tr('Deploy the Worker now')}
           </button>
         </div>
       </>
