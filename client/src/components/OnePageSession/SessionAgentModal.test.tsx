@@ -773,9 +773,10 @@ describe('SessionAgentModal', () => {
     copy.mockResolvedValue(false);
     fireEvent.click(block);
     expect(await dialog.findByText(/Copying isn’t allowed here/)).toBeInTheDocument();
-    expect(select).toHaveBeenCalledWith(
-      block.querySelector(`#${CSS.escape(block.getAttribute('aria-describedby') || '')}`),
-    );
+    // Compared by identity: matching a DOM node through toHaveBeenCalledWith overloads the type checker.
+    const words = block.querySelector(`#${CSS.escape(block.getAttribute('aria-describedby') || '')}`);
+    expect(words).not.toBeNull();
+    expect(select.mock.calls.at(-1)?.[0]).toBe(words);
   });
 
   it('gives a session the site lists on its own Worker its plain link, and says when the Worker can’t be read', async () => {
