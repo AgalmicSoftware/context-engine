@@ -12,8 +12,34 @@ import {
 import { mayStartResultsBuilds } from '../../domains/sessionResults/resultsBuilders';
 import { getUsableSessionWorkerUrl } from '../../utilities/session/sessionWorkerAvailability';
 import { resolveWorkerCanonicalSessionIdHex } from '../../utilities/session/sessionWorkerDiscovery';
+import { tr } from '../../utilities/i18n/translate';
 
 type UnknownRecord = Record<string, unknown>;
+
+// What the reader is told when a build of each kind can't be read or doesn't finish.
+const BUILD_MESSAGES: Record<
+  ResultsBuildKind,
+  { unreadable: string; unchecked: string; unavailable: string; unfinished: string; failed: string }
+> = {
+  'debate-atlas': {
+    unreadable: tr(
+      "The atlas build runs on, but this page can't read it. Sign in again or reload to see it once it's built.",
+    ),
+    unchecked: tr("Couldn't check on the atlas build. Reload to see if it finished."),
+    unavailable: tr('Atlases are unavailable.'),
+    unfinished: tr("The atlas build didn't finish. Press Build to try again."),
+    failed: tr('The atlas build failed.'),
+  },
+  'risk-matrix': {
+    unreadable: tr(
+      "The risk matrix build runs on, but this page can't read it. Sign in again or reload to see it once it's built.",
+    ),
+    unchecked: tr("Couldn't check on the risk matrix build. Reload to see if it finished."),
+    unavailable: tr('Risk matrices are unavailable.'),
+    unfinished: tr("The risk matrix build didn't finish. Press Build to try again."),
+    failed: tr('The risk matrix build failed.'),
+  },
+};
 
 export type SessionResultsBuild<TBuild extends ResultsBuildSummary> = {
   /** This session's Worker builds this kind. */
@@ -104,7 +130,7 @@ export const useSessionResultsBuild = <TBuild extends ResultsBuildSummary>({
   sessionConfig: unknown;
   sessionSlug: string;
 }): SessionResultsBuild<TBuild> => {
-  const { body, field, name, plural } = RESULTS_BUILD_KINDS[kind];
+  const { body, field } = RESULTS_BUILD_KINDS[kind];
   const config = toRecord(sessionConfig);
   const workerUrl = useMemo(
     () =>
@@ -183,11 +209,7 @@ export const useSessionResultsBuild = <TBuild extends ResultsBuildSummary>({
           endFollow(false);
           setData(EMPTY);
           setLoaded(true);
-          setError(
-            follow
-              ? `The ${name} build runs on, but this page can't read it. Sign in again or reload to see it once it's built.`
-              : '',
-          );
+          setError(follow ? BUILD_MESSAGES[kind].unreadable : '');
           return;
         }
         if (follow) {
@@ -200,10 +222,10 @@ export const useSessionResultsBuild = <TBuild extends ResultsBuildSummary>({
           }
           endFollow(false);
           setData((previous) => ({ ...previous, activeSinceMs: null }));
-          setError(`Couldn't check on the ${name} build. Reload to see if it finished.`);
+          setError(BUILD_MESSAGES[kind].unchecked);
           return;
         }
-        setError(result.error || `${plural} are unavailable.`);
+        setError(result.error || BUILD_MESSAGES[kind].unavailable);
         return;
       }
       setError('');
@@ -225,7 +247,7 @@ export const useSessionResultsBuild = <TBuild extends ResultsBuildSummary>({
               ? Date.parse(newest?.builtAt || '') > follow.since
               : (newest?.id || '') !== follow.newestId;
           endFollow(built);
-          if (!built) setError(done?.error || `The ${name} build didn't finish. Press Build to try again.`);
+          if (!built) setError(done?.error || BUILD_MESSAGES[kind].unfinished);
         }
       }
       setData((previous) => ({
@@ -237,7 +259,7 @@ export const useSessionResultsBuild = <TBuild extends ResultsBuildSummary>({
         nextBuild: result.nextBuild || null,
       }));
     },
-    [account, kind, name, plural, sessionId, sessionSlug, supported, workerUrl],
+    [account, kind, sessionId, sessionSlug, supported, workerUrl],
   );
 
   useEffect(() => {
@@ -314,7 +336,7 @@ export const useSessionResultsBuild = <TBuild extends ResultsBuildSummary>({
     }
     const built = result.build;
     if (!result.ok || !built) {
-      setError(result.error || `The ${name} build failed.`);
+      setError(result.error || BUILD_MESSAGES[kind].failed);
       // Only someone else's build that refused the press stays shown as running, checked back for its build. A
       // read while this press built may have found the press's own build running, which no longer runs.
       setData((previous) => ({ ...previous, activeSinceMs: result.active?.startedAtMs || null }));
@@ -346,7 +368,6 @@ export const useSessionResultsBuild = <TBuild extends ResultsBuildSummary>({
     identity,
     kind,
     load,
-    name,
     provider,
     sessionId,
     sessionSlug,

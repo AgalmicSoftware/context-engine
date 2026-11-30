@@ -1,17 +1,11 @@
 {
   "schemaVersion": 1,
-  "total": 2537,
+  "total": 1824,
   "directories": {
     "(root)": 12,
     "components/Agent": 15,
-    "components/Benchmarks": 25,
     "components/DebateAtlas": 8,
-    "components/DebateMap": 138,
-    "components/DemoViews": 177,
-    "components/DocumentLibrary": 102,
     "components/E2E": 17,
-    "components/PolisReport": 246,
-    "components/ResultsBuilds": 25,
     "domains/resultsBuilds": 5,
     "domains/sbts": 1,
     "domains/sessionResults": 26,

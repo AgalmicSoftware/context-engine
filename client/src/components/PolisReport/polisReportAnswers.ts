@@ -4,6 +4,7 @@ import { isResponseAllowedForSessionSlug } from '../../utilities/session/respons
 import { isBlankQuadraticAllocation } from '../../utilities/survey/quadraticAnswer';
 import { normalizeRatingScale } from '../../utilities/survey/ratingValue';
 import { takesOnePick } from '../SurveyTool/surveyToolResponseState';
+import { tr } from '../../utilities/i18n/translate';
 
 export type ReportRecord = Record<string, unknown>;
 export type AnswerType = 'freeform' | 'rating' | 'multichoice' | 'quadratic';
@@ -23,10 +24,10 @@ export type ReportAnswerQuestion = {
 };
 
 export const answerTypeTitles: Record<AnswerType, string> = {
-  freeform: 'Freeform',
-  rating: 'Ratings',
-  multichoice: 'Multiple choice',
-  quadratic: 'Quadratic allocation',
+  freeform: tr('Freeform'),
+  rating: tr('Ratings'),
+  multichoice: tr('Multiple choice'),
+  quadratic: tr('Quadratic allocation'),
 };
 export const record = (value: unknown): ReportRecord =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as ReportRecord) : {};
@@ -190,7 +191,7 @@ export function buildReportAnswerQuestions(
     const question: ReportAnswerQuestion = {
       id,
       type,
-      prompt: label(meta.prompt) || '(No prompt)',
+      prompt: label(meta.prompt) || tr('(No prompt)'),
       count: values.size,
       texts: [],
       average: 0,
@@ -198,7 +199,7 @@ export function buildReportAnswerQuestions(
       max,
       bins: [],
       options: [],
-      choiceKind: type === 'multichoice' ? (takesOnePick(meta) ? 'Pick one' : 'Pick any') : '',
+      choiceKind: type === 'multichoice' ? (takesOnePick(meta) ? tr('Pick one') : tr('Pick any')) : '',
     };
     if (type === 'freeform') question.texts = [...values.values()] as string[];
     if (type === 'rating') {

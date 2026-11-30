@@ -37,6 +37,7 @@ import {
   buildPublicRepoRawUrl,
   PUBLIC_AI_DISCOURSE_CORPUS_URL,
 } from '../../variables/publicRepoMetadata.js';
+import { tr } from '../../utilities/i18n/translate';
 
 type CorpusEntry = {
   id?: string;
@@ -149,14 +150,15 @@ const ICON_FALLBACKS: Record<string, string> = {
 };
 
 const TAB_LABELS: Record<string, string> = {
-  tweets: 'Tweets',
-  ai_laws_policy: 'Laws & Policy',
-  arxiv_ai_safety: 'Papers',
+  tweets: tr('Tweets'),
+  ai_laws_policy: tr('Laws & Policy'),
+  arxiv_ai_safety: tr('Papers'),
   lesswrong_posts: 'LessWrong',
-  dwarkesh_lab_insiders: 'Insider Interviews',
-  ai_scifi_books: 'Sci-Fi',
-  metr_evals_metrics: 'Metrics',
-  cross_corpus: 'Cross-Corpus',
+  dwarkesh_lab_insiders: tr('Insider Interviews'),
+  ai_scifi_books: tr('Sci-Fi'),
+  metr_evals_metrics: tr('Metrics'),
+  // Matches DEFAULT_CORPUS_VIEWER_LOAD_STATE.activeCorpusLabel in OnePageSessionStandardShell.tsx.
+  cross_corpus: tr('Cross-Corpus'),
 };
 
 const POLICY_ANCHOR_TO_ISO_A3 = Object.freeze<Record<string, string[]>>({
@@ -306,10 +308,13 @@ const formatCorpusDisplayName = (value: unknown = '') => {
   const normalized = normalizeEntryText(value).toLowerCase();
   if (!normalized) return '';
   if (normalized === 'metr') return 'METR';
+  // i18n-ignore: demo data (slice 7): corpus names become entry tags
   if (normalized === 'metr_reports') return 'METR Reports';
   if (normalized === 'lesswrong') return 'LessWrong';
   if (normalized === 'dwarkesh') return 'Dwarkesh';
+  // i18n-ignore: demo data (slice 7): corpus names become entry tags
   if (normalized === 'ai_scifi') return 'AI Sci-Fi';
+  // i18n-ignore: demo data (slice 7): corpus names become entry tags
   if (normalized === 'ai_laws') return 'AI Laws';
   return toTitleCase(normalized.replace(/[_-]+/g, ' '));
 };
@@ -376,10 +381,10 @@ const buildCrossCorpusDebateEntries = (payload: Record<string, any> = {}) => {
     return buildLoadedEntry({
       id: debate?.id || `cross-corpus-${index}`,
       title: debate?.title,
-      author: 'Cross-corpus synthesis',
+      author: tr('Cross-corpus synthesis'),
       date: payload?.meta?.date_generated || '',
       url: datasetUrl,
-      source_label: 'Open dataset',
+      source_label: tr('Open dataset'),
       category: normalizedCategory,
       summary: debate?.question,
       central_tension: leadPremise?.premise || debate?.agreement_map?.narrowed_disagreement || '',
@@ -405,7 +410,7 @@ const buildEntryInsight = (entry: CorpusEntry = {}) => {
   );
   if (novelArguments) {
     return {
-      label: 'Novel argument',
+      label: tr('Novel argument'),
       text: truncateEntryText(novelArguments, 280),
     };
   }
@@ -413,7 +418,7 @@ const buildEntryInsight = (entry: CorpusEntry = {}) => {
   const centralTension = normalizeEntryText(entry.central_tension);
   if (centralTension) {
     return {
-      label: 'Central tension',
+      label: tr('Central tension'),
       text: truncateEntryText(centralTension, 240),
     };
   }
@@ -428,7 +433,7 @@ const buildEntrySupportMeta = (entry: CorpusEntry = {}) => {
     : [];
 
   if (corpora.length > 0) {
-    lines.push(`Synthesizes: ${corpora.slice(0, 4).join(' • ')}`);
+    lines.push(tr('Synthesizes: {corpora}', { corpora: corpora.slice(0, 4).join(' • ') }));
   }
 
   const featuredSourceTitle = normalizeEntryText(entry.featured_source_title);
@@ -441,14 +446,14 @@ const buildEntrySupportMeta = (entry: CorpusEntry = {}) => {
       .join(' • ');
     lines.push(
       featuredSourceMeta
-        ? `Featured source: ${featuredSourceTitle} (${featuredSourceMeta})`
-        : `Featured source: ${featuredSourceTitle}`,
+        ? tr('Featured source: {source} ({details})', { source: featuredSourceTitle, details: featuredSourceMeta })
+        : tr('Featured source: {source}', { source: featuredSourceTitle }),
     );
   }
 
   const confirmedAgreementCount = getCorpusCount(entry.confirmed_agreement_count);
   if (confirmedAgreementCount > 0) {
-    lines.push(`Shared ground: ${confirmedAgreementCount} confirmed agreements`);
+    lines.push(tr('Shared ground: {count} confirmed agreements', { count: confirmedAgreementCount }));
   }
 
   return lines;
@@ -558,7 +563,7 @@ const buildNonTweetMeta = (corpusKey: string, entry: CorpusEntry = {}) => {
   if (year) bits.push(year);
   if (entry.jurisdiction && corpusKey !== 'ai_laws_policy') bits.push(entry.jurisdiction);
   if (entry.venue) bits.push(entry.venue);
-  if (entry.interviewer) bits.push(`with ${entry.interviewer}`);
+  if (entry.interviewer) bits.push(tr('with {interviewer}', { interviewer: entry.interviewer }));
   if (entry.category) bits.push(entry.category);
 
   return bits;
@@ -581,7 +586,7 @@ const EntryCard = ({ corpusKey, entry, onTagClick, onAtlasIssueOpen }: EntryCard
       : policyStatusGroup === POLICY_FILTERS.inactive
         ? policyStyles.statusInactive
         : policyStyles.statusLive;
-  const sourceLabel = isMetrCorpus ? 'Open full report' : 'View source';
+  const sourceLabel = isMetrCorpus ? tr('Open full report') : tr('View source');
   const cardClassName = `${styles.card} ${
     isPolicyCorpus ? policyStyles.policyCard : isMetrCorpus ? styles.metrCard : ''
   }`.trim();
@@ -595,10 +600,10 @@ const EntryCard = ({ corpusKey, entry, onTagClick, onAtlasIssueOpen }: EntryCard
               <span className={policyStyles.jurisdictionFlag} aria-hidden="true">
                 {policyFlag}
               </span>
-              <div className={styles.entryTitle}>{entry.title || entry.id || 'Untitled entry'}</div>
+              <div className={styles.entryTitle}>{entry.title || entry.id || tr('Untitled entry')}</div>
             </div>
           ) : (
-            <div className={styles.entryTitle}>{entry.title || entry.id || 'Untitled entry'}</div>
+            <div className={styles.entryTitle}>{entry.title || entry.id || tr('Untitled entry')}</div>
           )}
           {!isPolicyCorpus && meta.length > 0 ? <div className={styles.entryMeta}>{meta.join(' • ')}</div> : null}
         </div>
@@ -625,7 +630,7 @@ const EntryCard = ({ corpusKey, entry, onTagClick, onAtlasIssueOpen }: EntryCard
             <a href={entry.url} rel="noopener noreferrer" target="_blank" className={styles.entryMediaLink}>
               <img
                 src={entry.image_url}
-                alt={entry.title || 'Explorer preview'}
+                alt={entry.title || tr('Explorer preview')}
                 className={styles.entryMediaImage}
                 loading="lazy"
                 referrerPolicy="no-referrer"
@@ -634,7 +639,7 @@ const EntryCard = ({ corpusKey, entry, onTagClick, onAtlasIssueOpen }: EntryCard
           ) : (
             <img
               src={entry.image_url}
-              alt={entry.title || 'Explorer preview'}
+              alt={entry.title || tr('Explorer preview')}
               className={styles.entryMediaImage}
               loading="lazy"
               referrerPolicy="no-referrer"
@@ -704,7 +709,7 @@ const EmptyCorpusState = ({ corpus, title, text }: EmptyCorpusStateProps) => (
     <div className={styles.emptyStateTitle}>{title || corpus.label}</div>
     <div className={styles.emptyStateText}>
       {text ||
-        'No demo entries are loaded for this tab yet. The tab is wired and ready for cross-corpus debate material.'}
+        tr('No demo entries are loaded for this tab yet. The tab is wired and ready for cross-corpus debate material.')}
     </div>
   </div>
 );
@@ -732,16 +737,20 @@ const CorpusViewer = ({
   const activeCorpusLoadError = activeCorpus ? corpusLoadErrorByKey[activeCorpus.key] || '' : '';
   const activeCorpusTotalCount = getCorpusCount(activeCorpus?.count_full) || activeCorpus?.entries.length || 0;
   const activeCorpusCountLabel = activeCorpus
-    ? `${activeCorpus.entries.length.toLocaleString()} of ${activeCorpusTotalCount.toLocaleString()} entries`
+    ? tr('{count} of {total} entries', {
+        count: activeCorpus.entries.length.toLocaleString(),
+        total: activeCorpusTotalCount.toLocaleString(),
+      })
     : '';
   const loadFullCorpusLabel =
     activeCorpusLoadStatus === 'loading'
-      ? 'Loading full corpus…'
+      ? tr('Loading full corpus…')
       : activeCorpusLoadStatus === 'loaded'
-        ? 'Full corpus loaded'
+        ? tr('Full corpus loaded')
         : activeCorpusLoadStatus === 'error'
-          ? 'Retry full corpus'
-          : 'Load full corpus';
+          ? tr('Retry full corpus')
+          : // Matches DEFAULT_CORPUS_VIEWER_LOAD_STATE.loadButtonLabel in OnePageSessionStandardShell.tsx.
+            tr('Load full corpus');
   const disableLoadFullCorpusButton = activeCorpusLoadStatus === 'loading' || activeCorpusLoadStatus === 'loaded';
 
   useEffect(() => {
@@ -765,7 +774,7 @@ const CorpusViewer = ({
     try {
       const response = await fetch(buildPublicRepoRawUrl(rawPath), { cache: 'no-store' });
       if (!response.ok) {
-        throw new Error(`GitHub returned ${response.status}`);
+        throw new Error(tr('GitHub returned {status}', { status: response.status }));
       }
 
       const payload = await response.json();
@@ -779,7 +788,7 @@ const CorpusViewer = ({
         [activeCorpus.key]: 'loaded',
       }));
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Unable to load the full corpus right now.';
+      const errorMessage = error instanceof Error ? error.message : tr('Unable to load the full corpus right now.');
       setCorpusLoadStatusByKey((previous) => ({
         ...previous,
         [activeCorpus.key]: 'error',
@@ -896,8 +905,11 @@ const CorpusViewer = ({
         ? tweetEntries.slice(0, MOBILE_TWEET_PREVIEW_LIMIT)
         : tweetEntries;
     const tweetCountLabel = mobileTweetsExpanded
-      ? `Showing all ${tweetEntries.length} tweets`
-      : `${Math.min(MOBILE_TWEET_PREVIEW_LIMIT, tweetEntries.length)} of ${tweetEntries.length} tweets shown`;
+      ? tr('Showing all {count} tweets', { count: tweetEntries.length })
+      : tr('{count} of {total} tweets shown', {
+          count: Math.min(MOBILE_TWEET_PREVIEW_LIMIT, tweetEntries.length),
+          total: tweetEntries.length,
+        });
 
     return (
       <>
@@ -918,7 +930,7 @@ const CorpusViewer = ({
               data-testid="ce-context-tweets-view-more"
               onClick={() => setMobileTweetsExpanded((value) => !value)}
             >
-              {mobileTweetsExpanded ? 'Show fewer' : 'View more'}
+              {mobileTweetsExpanded ? tr('Show fewer') : tr('View more')}
             </button>
           </div>
         ) : null}
@@ -959,7 +971,7 @@ const CorpusViewer = ({
               className={styles.githubLink}
             >
               <FontAwesomeIcon className={styles.githubLinkIcon} icon={faGithub} />
-              <span>Full corpus on GitHub</span>
+              <span>{tr('Full corpus on GitHub')}</span>
             </a>
             <button
               type="button"
@@ -974,8 +986,14 @@ const CorpusViewer = ({
           </div>
           <div className={styles.sectionMeta} data-testid="ce-context-corpus-status">
             {activeCorpusLoadStatus === 'loaded'
-              ? `Loaded full ${activeCorpus.tabLabel} corpus • ${activeCorpus.entries.length.toLocaleString()} entries`
-              : `Curated ${activeCorpus.tabLabel} sample • ${activeCorpusCountLabel}`}
+              ? tr('Loaded full {corpus} corpus • {count} entries', {
+                  corpus: activeCorpus.tabLabel,
+                  count: activeCorpus.entries.length.toLocaleString(),
+                })
+              : tr('Curated {corpus} sample • {count}', {
+                  corpus: activeCorpus.tabLabel,
+                  count: activeCorpusCountLabel,
+                })}
           </div>
           {activeCorpusLoadError ? (
             <div className={styles.sectionError} role="status">
@@ -993,19 +1011,23 @@ const CorpusViewer = ({
                 <div className={styles.policyListColumn}>
                   <div className={styles.policyListHeader}>
                     <div>
-                      <div className={styles.policyListEyebrow}>Filter By</div>
-                      <div className={styles.policyListTitle}>AI laws & policy</div>
+                      <div className={styles.policyListEyebrow}>{tr('Filter By')}</div>
+                      <div className={styles.policyListTitle}>{tr('AI laws & policy')}</div>
                     </div>
                     {FilterControlsElement}
                   </div>
                   {filteredEntries.length === 0 ? (
                     <EmptyCorpusState
                       corpus={activeCorpus}
-                      title="No matching policy entries"
+                      title={tr('No matching policy entries')}
                       text={
                         filterStatus === 'all'
-                          ? 'No policy entries are loaded for this demo corpus yet.'
-                          : `No ${filterStatus} policy entries match the current filter.`
+                          ? tr('No policy entries are loaded for this demo corpus yet.')
+                          : filterStatus === 'live'
+                            ? tr('No live policy entries match the current filter.')
+                            : filterStatus === 'proposed'
+                              ? tr('No proposed policy entries match the current filter.')
+                              : tr('No inactive policy entries match the current filter.')
                       }
                     />
                   ) : (

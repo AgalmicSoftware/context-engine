@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCog } from '@fortawesome/free-solid-svg-icons';
 import styles from './PolisReport.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 export type GraphToggle = { label: string; checked: boolean; onChange: () => void };
 
@@ -71,14 +72,14 @@ const ParticipantsGraphControls = ({
       onClick={(event) => event.stopPropagation()}
     >
       <label htmlFor="cluster-count-input" className={styles.graphClustersLabel}>
-        Clusters
+        {tr('Clusters')}
       </label>
       <div className={styles.numberInputWrapper}>
         <button
           type="button"
           className={styles.stepperButton}
           onClick={() => onClusterStep(-1)}
-          aria-label="Decrease cluster count"
+          aria-label={tr('Decrease cluster count')}
         >
           -
         </button>
@@ -89,7 +90,11 @@ const ParticipantsGraphControls = ({
           onChange={(event) => onClusterChange(event.target.value)}
           onBlur={onClusterBlur}
           className={styles.clusterNumberInput}
-          title={clustersAutomatic ? 'Chosen automatically' : 'Set by you; Reset in the settings returns to automatic'}
+          title={
+            clustersAutomatic
+              ? tr('Chosen automatically')
+              : tr('Set by you; Reset in the settings returns to automatic')
+          }
           // The automatic number may be 1; a person's own number is at least 2.
           min={clustersAutomatic ? undefined : 2}
         />
@@ -97,7 +102,7 @@ const ParticipantsGraphControls = ({
           type="button"
           className={styles.stepperButton}
           onClick={() => onClusterStep(1)}
-          aria-label="Increase cluster count"
+          aria-label={tr('Increase cluster count')}
         >
           +
         </button>
@@ -106,7 +111,7 @@ const ParticipantsGraphControls = ({
         type="button"
         className={styles.graphSettingsButton}
         ref={gearRef}
-        aria-label="Graph settings"
+        aria-label={tr('Graph settings')}
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen(!open)}
@@ -114,11 +119,17 @@ const ParticipantsGraphControls = ({
         <FontAwesomeIcon icon={faCog} />
       </button>
       {/* Kept in the page while closed, so the gear's aria-controls always has its target. */}
-      <div id={panelId} role="group" aria-label="Graph settings" className={styles.graphSettingsPanel} hidden={!open}>
-        <p className={styles.graphSettingsTitle}>Graph settings</p>
+      <div
+        id={panelId}
+        role="group"
+        aria-label={tr('Graph settings')}
+        className={styles.graphSettingsPanel}
+        hidden={!open}
+      >
+        <p className={styles.graphSettingsTitle}>{tr('Graph settings')}</p>
         <div className={styles.graphSettingsRow}>
           <label htmlFor="embedding-choice-select">
-            Projection
+            {tr('Projection')}
             {projectionHelp}
           </label>
           <select
@@ -134,7 +145,7 @@ const ParticipantsGraphControls = ({
           </select>
         </div>
         <fieldset className={styles.graphSettingsShow}>
-          <legend>Show</legend>
+          <legend>{tr('Show')}</legend>
           {toggles.map(({ label, checked, onChange }) => (
             <label key={label}>
               <input type="checkbox" checked={checked} onChange={onChange} />
@@ -144,11 +155,11 @@ const ParticipantsGraphControls = ({
         </fieldset>
         <p className={styles.graphSettingsNote} role="status">
           {clustersAutomatic
-            ? 'The number of clusters is chosen automatically.'
-            : `You set ${clusterCount} clusters. Reset returns to the automatic number.`}
+            ? tr('The number of clusters is chosen automatically.')
+            : tr('You set {count} clusters. Reset returns to the automatic number.', { count: clusterCount })}
         </p>
         <button type="button" className={styles.graphSettingsReset} onClick={onReset}>
-          Reset
+          {tr('Reset')}
         </button>
       </div>
     </div>

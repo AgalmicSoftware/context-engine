@@ -132,6 +132,7 @@ import {
 } from '../SurveyTool/surveyPolisDemoResultsData';
 import PolisReportFidelitySection from './PolisReportFidelitySection';
 import PolisReportSectionToggleLabel from './PolisReportSectionToggleLabel';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 export {
   OPINION_GROUPS_TOOLTIP_TEXT,
   PARTICIPANTS_GRAPH_TOOLTIP_TEXT,
@@ -154,7 +155,7 @@ export {
 } from './polisReportRuntime';
 
 const formatSummaryStat = (all: number | string, binary: number | string) =>
-  all === binary ? all : `${all} (${binary} Binary)`;
+  all === binary ? all : tr('{all} ({binary} Binary)', { all, binary });
 
 const surveyLog = createLogger('surveys');
 export const POLIS_CLUSTER_COLORS = CHART_SERIES_COLORS;
@@ -339,7 +340,7 @@ export default function PolisReport({
   // the read comes back, failed or not, and is never shown to someone names can't be read for.
   const nameLookupMark =
     !effectiveUseDemoData && sessionNames.status === 'pending' ? (
-      <span className={`${styles.nameLookup} ${styles.pdfIgnore}`} role="img" aria-label="Looking up name" />
+      <span className={`${styles.nameLookup} ${styles.pdfIgnore}`} role="img" aria-label={tr('Looking up name')} />
     ) : null;
   const usesSimulatedProfiles = effectiveUseDemoData && isBuiltInPolisDemoDataset(activeDemoData);
   const scopedQuestionScanProgress = useMemo(() => {
@@ -1000,7 +1001,7 @@ export default function PolisReport({
       setQuestionLabels(labels);
     } catch (e: unknown) {
       ratingMatrixSignatureRef.current = null;
-      setErrorMessage(`Error building rating matrix: ${getErrorMessage(e)}`);
+      setErrorMessage(tr('Error building rating matrix: {error}', { error: getErrorMessage(e) }));
     }
   }, [
     reportData,
@@ -1042,7 +1043,7 @@ export default function PolisReport({
     }
 
     if (polisMathError) {
-      setErrorMessage(`Report math error: ${getErrorMessage(polisMathError)}`);
+      setErrorMessage(tr('Report math error: {error}', { error: getErrorMessage(polisMathError) }));
       return;
     }
     if (!polisMathResult) return;
@@ -1087,7 +1088,7 @@ export default function PolisReport({
       );
     } catch (e: unknown) {
       surveyLog.error('UMAP error caught:', e);
-      setErrorMessage(`UMAP error: ${getErrorMessage(e)}`);
+      setErrorMessage(tr('UMAP error: {error}', { error: getErrorMessage(e) }));
       setUmapParticipantCoords([]);
     }
   }, [DETERMINISTIC_SEED, isUmapView, ratingMatrix]);
@@ -1145,7 +1146,7 @@ export default function PolisReport({
         return next;
       });
     } catch (e: unknown) {
-      setErrorMessage(`Exploratory clustering error: ${getErrorMessage(e)}`);
+      setErrorMessage(tr('Exploratory clustering error: {error}', { error: getErrorMessage(e) }));
       setExploratoryGroups(NO_EXPLORATORY_GROUPS);
       setExploratoryRepQuestions({});
     }
@@ -1307,7 +1308,7 @@ export default function PolisReport({
       });
     } catch (e) {
       surveyLog.error('Polis report PDF export failed', e);
-      setErrorMessage('PDF export failed — please try refreshing the page and downloading again.');
+      setErrorMessage(tr('PDF export failed — please try refreshing the page and downloading again.'));
     } finally {
       // Restore tooltips
       tooltipEls.forEach((el) => {
@@ -1361,14 +1362,14 @@ export default function PolisReport({
     if (!ratingMatrix || !ratingMatrix.length) {
       return (
         <p className={styles.hiddenInPdf} style={{ fontStyle: 'italic', marginLeft: '10px' }}>
-          (No questions or rating matrix)
+          {tr('(No questions or rating matrix)')}
         </p>
       );
     }
     const lines = rankedBinaryQuestions.slice(0, limit).map(({ votes, index: i }, position) => {
       const label = questionLabels[i] || `#${i + 1}`;
       const originalId = allQuestions[i];
-      const prompt = questionPrompts[originalId] || '(No prompt)';
+      const prompt = questionPrompts[originalId] || tr('(No prompt)');
 
       const agrees = votes.filter((v) => v === 1).length;
       const disagrees = votes.filter((v) => v === -1).length;
@@ -1394,12 +1395,12 @@ export default function PolisReport({
           {/* UPDATED: Added className for mobile styling */}
           <div className={styles.questionVoteRow}>
             <span style={{ fontSize: '0.8rem', marginRight: '8px' }}>
-              <strong>Agree:</strong> {agrees} / <strong>Unsure:</strong> {unsures} / <strong>Disagree:</strong>{' '}
-              {disagrees} / <strong>Responses:</strong> {responses}
+              <strong>{tr('Agree:')}</strong> {agrees} / <strong>{tr('Unsure:')}</strong> {unsures} /{' '}
+              <strong>{tr('Disagree:')}</strong> {disagrees} / <strong>{tr('Responses:')}</strong> {responses}
               {noResponse > 0 ? (
                 <>
                   {' '}
-                  / <strong>No response:</strong> {noResponse}
+                  / <strong>{tr('No response:')}</strong> {noResponse}
                 </>
               ) : null}
             </span>
@@ -1439,7 +1440,7 @@ export default function PolisReport({
         }}
       >
         <FontAwesomeIcon icon={faRobot} aria-hidden="true" />
-        <span className={styles.showWhenPdf}> AI agent</span>
+        <span className={styles.showWhenPdf}>{tr(' AI agent')}</span>
         <span className={`${styles.agentTip} ${styles.pdfIgnore}`} aria-hidden="true">
           {label}
         </span>
@@ -1449,7 +1450,7 @@ export default function PolisReport({
 
   function renderParticipantsList() {
     if (!Array.isArray(allResponders) || allResponders.length === 0) {
-      return <p style={{ fontStyle: 'italic', marginLeft: '10px' }}>(No participants found.)</p>;
+      return <p style={{ fontStyle: 'italic', marginLeft: '10px' }}>{tr('(No participants found.)')}</p>;
     }
 
     // Earliest first answer at the top; those with no answer time after them.
@@ -1459,7 +1460,7 @@ export default function PolisReport({
     );
 
     if (unique.length === 0) {
-      return <p style={{ fontStyle: 'italic', marginLeft: '10px' }}>(No valid participant addresses.)</p>;
+      return <p style={{ fontStyle: 'italic', marginLeft: '10px' }}>{tr('(No valid participant addresses.)')}</p>;
     }
 
     return (
@@ -1705,7 +1706,7 @@ export default function PolisReport({
           setAnalysisErrorsByKey((prev) =>
             rememberClusterAnalysis(prev, key, {
               ...(prev[key] || {}),
-              [clusterKey]: getErrorMessage(err, 'AI request failed'),
+              [clusterKey]: getErrorMessage(err, tr('AI request failed')),
             }),
           );
         }
@@ -1725,7 +1726,7 @@ export default function PolisReport({
     if (!activeRepQuestions[clusterIndex] || !activeRepQuestions[clusterIndex].length) {
       return (
         <p style={{ marginLeft: '20px', marginTop: '6px' }}>
-          No representative questions found for cluster {clusterIndex}
+          {tr('No representative questions found for cluster {cluster}', { cluster: clusterIndex })}
         </p>
       );
     }
@@ -1749,8 +1750,16 @@ export default function PolisReport({
           const overallCounts = countVotes(getAnalysedVotesForQuestion(qIndex));
           const comparison =
             clusterCounts.responded && overallCounts.responded
-              ? `${Math.round((clusterCounts[stance] / clusterCounts.responded) * 100)}% ${stance} in this cluster · ${Math.round((overallCounts[stance] / overallCounts.responded) * 100)}% overall`
-              : 'No responses to compare in this cluster';
+              ? (() => {
+                  const percents = {
+                    clusterPercent: Math.round((clusterCounts[stance] / clusterCounts.responded) * 100),
+                    overallPercent: Math.round((overallCounts[stance] / overallCounts.responded) * 100),
+                  };
+                  return stance === 'disagree'
+                    ? tr('{clusterPercent}% disagree in this cluster · {overallPercent}% overall', percents)
+                    : tr('{clusterPercent}% agree in this cluster · {overallPercent}% overall', percents);
+                })()
+              : tr('No responses to compare in this cluster');
 
           return (
             <div
@@ -1765,7 +1774,9 @@ export default function PolisReport({
               <strong>{rq.label}</strong>: {questionPrompt} <br />
               <small
                 style={{ color: 'var(--ce-document-text-muted)' }}
-                title="Percentages use responses to this question, including Unsure. Overall counts everyone in the analysis, including this cluster, and respects the report filters."
+                title={tr(
+                  'Percentages use responses to this question, including Unsure. Overall counts everyone in the analysis, including this cluster, and respects the report filters.',
+                )}
               >
                 {comparison}
               </small>
@@ -1806,7 +1817,7 @@ export default function PolisReport({
                             marginBottom: '4px',
                           }}
                         >
-                          Cluster {cl}
+                          {tr('Cluster {cluster}', { cluster: cl })}
                         </div>
                         <QuestionStanceBar votes={otherClusterVotes} />
                       </div>
@@ -1859,9 +1870,9 @@ export default function PolisReport({
       <div style={{ marginTop: '12px', marginBottom: '20px' }}>
         <div className={styles.clusterHeader}>
           <strong className={styles.clusterHeading}>
-            Opinion Clusters
-            {renderTooltipReference('Clusters contain participants who voted similarly on statements.', {
-              title: 'Clusters contain participants who voted similarly on statements.',
+            {tr('Opinion Clusters')}
+            {renderTooltipReference(tr('Clusters contain participants who voted similarly on statements.'), {
+              title: tr('Clusters contain participants who voted similarly on statements.'),
               style: { cursor: 'help', marginLeft: '4px' },
             })}
           </strong>
@@ -1871,17 +1882,17 @@ export default function PolisReport({
               onClick={handleAnalyzeClustersClick}
               disabled={!!analysisLoadingKey}
               data-testid={E2E_TESTIDS.POLIS_ANALYZE_CLUSTERS}
-              title="Use AI to summarize each cluster’s unique viewpoint"
+              title={tr('Use AI to summarize each cluster’s unique viewpoint')}
             >
               {analysisLoadingKey ? (
                 <>
                   <FontAwesomeIcon icon={faSpinner} spin className={styles.analysisSpinner} />
-                  <span>Analyzing…</span>
+                  <span>{tr('Analyzing…')}</span>
                 </>
               ) : (
                 <>
                   <FontAwesomeIcon icon={faWand} />
-                  <span>Analyze clusters</span>
+                  <span>{tr('Analyze clusters')}</span>
                 </>
               )}
             </button>
@@ -1890,8 +1901,8 @@ export default function PolisReport({
                 type="button"
                 className={styles.clusterToggle}
                 onClick={handleCollapseAllClusters}
-                aria-label="Collapse Clusters"
-                title="Collapse Clusters"
+                aria-label={tr('Collapse Clusters')}
+                title={tr('Collapse Clusters')}
               >
                 <FontAwesomeIcon icon={faMinus} />
               </button>
@@ -1899,8 +1910,8 @@ export default function PolisReport({
                 type="button"
                 className={styles.clusterToggle}
                 onClick={handleExpandAllClusters}
-                aria-label="Expand Clusters"
-                title="Expand Clusters"
+                aria-label={tr('Expand Clusters')}
+                title={tr('Expand Clusters')}
               >
                 <FontAwesomeIcon icon={faPlus} />
               </button>
@@ -1932,8 +1943,6 @@ export default function PolisReport({
             const elapsed = formatElapsed(startedAt); // analysisTicker used to re-render
             const shouldRenderAnalysisState = isLoadingThis || !!analysis || !!errText;
 
-            const nameSuffix = analysis?.name ? `: ${analysis.name}` : '';
-
             return (
               <div
                 key={c}
@@ -1957,8 +1966,9 @@ export default function PolisReport({
                       <circle cx={8} cy={8} r={6} fill={cColor} />
                     </svg>
                     <span style={{ marginLeft: '4px', fontWeight: 'bold' }}>
-                      Cluster {c}
-                      {nameSuffix}
+                      {analysis?.name
+                        ? tr('Cluster {cluster}: {name}', { cluster: c, name: analysis.name })
+                        : tr('Cluster {cluster}', { cluster: c })}
                     </span>
                   </div>
                   <FontAwesomeIcon icon={clusterIsOpen ? faMinusSquare : faPlusSquare} style={{ marginRight: '8px' }} />
@@ -1978,17 +1988,21 @@ export default function PolisReport({
                         <span className={styles.elapsedTimer} aria-live="polite">
                           {elapsed}
                         </span>
-                        <span className={styles.analysisNote}>Analyzing cluster…</span>
+                        <span className={styles.analysisNote}>{tr('Analyzing cluster…')}</span>
                       </div>
                     )}
                     {analysis && (
                       <div className={styles.clusterAnalysisText}>
-                        <div className={styles.clusterAnalysisShort}>&quot;{analysis.short}&quot;</div>
+                        <div className={styles.clusterAnalysisShort}>
+                          {tr('"{summary}"', { summary: analysis.short })}
+                        </div>
                         <div className={styles.clusterAnalysisLong}>{analysis.long}</div>
                       </div>
                     )}
                     {errText && !analysis && (
-                      <div className={styles.clusterAnalysisError}>Couldn’t analyze this cluster: {errText}</div>
+                      <div className={styles.clusterAnalysisError}>
+                        {tr('Couldn’t analyze this cluster: {error}', { error: errText })}
+                      </div>
                     )}
                   </div>
                 )}
@@ -1997,7 +2011,7 @@ export default function PolisReport({
                   renderClusterRepresentativesFor(c)
                 ) : (
                   <div style={{ marginLeft: '20px', marginTop: '6px' }}>
-                    <em className={styles.showWhenPdf}>Omitted</em>
+                    <em className={styles.showWhenPdf}>{tr('Omitted')}</em>
                   </div>
                 )}
               </div>
@@ -2022,7 +2036,7 @@ export default function PolisReport({
             className={styles.hiddenInPdf}
             style={{ fontStyle: 'italic', marginLeft: '10px', color: 'var(--ce-status-danger-text)' }}
           >
-            (Not enough participant data to plot.)
+            {tr('(Not enough participant data to plot.)')}
           </p>
         );
       }
@@ -2183,12 +2197,12 @@ export default function PolisReport({
                                   ) : null}
                                   {displayName ? null : nameLookupMark}
                                   {agentLabel ? <div className={styles.agentDetail}>{agentLabel}</div> : null}
-                                  <div>Cluster {c}</div>
+                                  <div>{tr('Cluster {cluster}', { cluster: c })}</div>
                                 </div>
                               </div>,
                             );
                           } else {
-                            setHoveredContent(`Cluster ${c}`);
+                            setHoveredContent(tr('Cluster {cluster}', { cluster: c }));
                           }
                         }}
                         onMouseLeave={() => scheduleTooltipHide(450)}
@@ -2219,7 +2233,7 @@ export default function PolisReport({
                 activeStatementCoords.map((d, i) => {
                   const label = questionLabels[d.index] || `#${d.index + 1}`;
                   const promptKey = allQuestions[d.index];
-                  const prompt = questionPrompts[promptKey] || '(No prompt)';
+                  const prompt = questionPrompts[promptKey] || tr('(No prompt)');
                   const px = xScale(d.x);
                   const py = yScale(d.y);
                   const votesForThis = matrix[d.index] || [];
@@ -2235,8 +2249,8 @@ export default function PolisReport({
                         <strong>{label}:</strong> {prompt}
                       </div>
                       <div style={{ fontSize: '0.85rem', marginBottom: '6px' }}>
-                        <strong>Agree:</strong> {agrees}, <strong>Unsure:</strong> {unsures}, <strong>Disagree:</strong>{' '}
-                        {disagrees}, <strong>No Resp:</strong> {noresps}
+                        <strong>{tr('Agree:')}</strong> {agrees}, <strong>{tr('Unsure:')}</strong> {unsures},{' '}
+                        <strong>{tr('Disagree:')}</strong> {disagrees}, <strong>{tr('No Resp:')}</strong> {noresps}
                       </div>
                       <QuestionStanceBar votes={rowVotes} />
                     </div>
@@ -2266,7 +2280,7 @@ export default function PolisReport({
     } catch (err: unknown) {
       return (
         <p style={{ color: 'var(--ce-status-danger-text)', marginLeft: '10px' }}>
-          Error rendering participant graph: {getErrorMessage(err)}
+          {tr('Error rendering participant graph: {error}', { error: getErrorMessage(err) })}
         </p>
       );
     }
@@ -2281,7 +2295,7 @@ export default function PolisReport({
       if (!matrix || !matrix.length) {
         return (
           <p className={styles.hiddenInPdf} style={{ fontStyle: 'italic', marginLeft: '10px' }}>
-            (No question data for beeswarm)
+            {tr('(No question data for beeswarm)')}
           </p>
         );
       }
@@ -2294,7 +2308,7 @@ export default function PolisReport({
         const questionIndex = item.commentIndex;
         const questionKey = allQuestions[questionIndex];
         const label = questionLabels[questionIndex] || `#${questionIndex + 1}`;
-        const prompt = questionPrompts[questionKey] || '(No prompt)';
+        const prompt = questionPrompts[questionKey] || tr('(No prompt)');
         return {
           key: `${questionKey || 'question'}:${questionIndex}`,
           index: item.commentIndex,
@@ -2310,7 +2324,7 @@ export default function PolisReport({
       if (!points.length) {
         return (
           <p className={styles.hiddenInPdf} style={{ fontStyle: 'italic', marginLeft: '10px' }}>
-            (No valid report comment data)
+            {tr('(No valid report comment data)')}
           </p>
         );
       }
@@ -2324,8 +2338,8 @@ export default function PolisReport({
             height={200}
             minPlotWidth={700}
             pointRadius={5}
-            axisLabels={['Consensus', 'Difference']}
-            ariaLabel="Question consensus and difference beeswarm"
+            axisLabels={[tr('Consensus'), tr('Difference')]}
+            ariaLabel={tr('Question consensus and difference beeswarm')}
             testIdPrefix="ce-polis-beeswarm"
             responsesAvailable={points.length > 0}
             tooltipsEnabled={enableTooltips}
@@ -2339,15 +2353,15 @@ export default function PolisReport({
               const agrees = rowVotes.filter((v) => v === 1).length;
               const disagrees = rowVotes.filter((v) => v === -1).length;
               const unsures = rowVotes.filter((v) => v === 0).length;
-              const prompt = questionPrompts[promptKey] || '(No prompt)';
+              const prompt = questionPrompts[promptKey] || tr('(No prompt)');
               return (
                 <div>
                   <div style={{ fontWeight: 'bold', marginBottom: '4px' }}>
                     {label}: {prompt}
                   </div>
                   <div style={{ fontSize: '0.85rem', marginBottom: '6px' }}>
-                    <strong>Agree:</strong> {agrees}, <strong>Unsure:</strong> {unsures}, <strong>Disagree:</strong>{' '}
-                    {disagrees}
+                    <strong>{tr('Agree:')}</strong> {agrees}, <strong>{tr('Unsure:')}</strong> {unsures},{' '}
+                    <strong>{tr('Disagree:')}</strong> {disagrees}
                   </div>
                   <QuestionStanceBar votes={rowVotes} />
                 </div>
@@ -2371,10 +2385,18 @@ export default function PolisReport({
           />
           {isSwarmScrollable && (
             <div className={styles.swarmScrollControls}>
-              <button className={styles.scrollButton} onClick={() => handleSwarmScroll('left')} title="Scroll to Start">
+              <button
+                className={styles.scrollButton}
+                onClick={() => handleSwarmScroll('left')}
+                title={tr('Scroll to Start')}
+              >
                 <FontAwesomeIcon icon={faChevronLeft} />
               </button>
-              <button className={styles.scrollButton} onClick={() => handleSwarmScroll('right')} title="Scroll to End">
+              <button
+                className={styles.scrollButton}
+                onClick={() => handleSwarmScroll('right')}
+                title={tr('Scroll to End')}
+              >
                 <FontAwesomeIcon icon={faChevronRight} />
               </button>
             </div>
@@ -2384,7 +2406,7 @@ export default function PolisReport({
     } catch (err: unknown) {
       return (
         <p style={{ color: 'var(--ce-status-danger-text)', marginLeft: '10px' }}>
-          Error rendering Bee Swarm: {getErrorMessage(err)}
+          {tr('Error rendering Bee Swarm: {error}', { error: getErrorMessage(err) })}
         </p>
       );
     }
@@ -2397,11 +2419,11 @@ export default function PolisReport({
   // gives in the label's place.
   function renderActiveFilters(): { count: number; node: React.ReactNode } {
     if (effectiveUseDemoData && !hasActiveReportFilters) {
-      return { count: 0, node: <span>None (Demo Data Active)</span> };
+      return { count: 0, node: <span>{tr('None (Demo Data Active)')}</span> };
     }
 
     if (!filterState || typeof filterState !== 'object') {
-      return { count: 0, node: <span>None</span> };
+      return { count: 0, node: <span>{tr('None')}</span> };
     }
 
     const { onlyVerifiedHumans, questionTypes, selectedTags, topQuestions } = filterState;
@@ -2413,23 +2435,23 @@ export default function PolisReport({
     if (onlyVerifiedHumans) {
       activeFilterElements.push(
         <div key="verified">
-          <strong>Only Verified Humans</strong>
+          <strong>{tr('Only Verified Humans')}</strong>
         </div>,
       );
     }
 
     // 2. Top Questions
     if (topQuestions && topQuestions.count) {
-      const topQuestionCount = String(topQuestions.count);
-      const byText =
+      const top = { count: String(topQuestions.count) };
+      const topText =
         topQuestions.by === 'responses'
-          ? '# of responses'
+          ? tr('Top {count} by # of responses', top)
           : topQuestions.by === 'conviction'
-            ? 'conviction'
-            : 'importance';
+            ? tr('Top {count} by conviction', top)
+            : tr('Top {count} by importance', top);
       activeFilterElements.push(
         <div key="top-questions">
-          <strong>Showing:</strong> Top {topQuestionCount} by {byText}
+          <strong>{tr('Showing:')}</strong> {topText}
         </div>,
       );
     }
@@ -2438,7 +2460,7 @@ export default function PolisReport({
     if (questionTypes && questionTypes.length > 0) {
       activeFilterElements.push(
         <div key="q-types">
-          <strong>Types:</strong> {questionTypes.join(', ')}
+          <strong>{tr('Types:')}</strong> {questionTypes.join(', ')}
         </div>,
       );
     }
@@ -2447,7 +2469,7 @@ export default function PolisReport({
     if (selectedTags && selectedTags.length > 0) {
       activeFilterElements.push(
         <div key="tags">
-          <strong>Tags:</strong> {selectedTags.map((t) => `#${t}`).join(', ')}
+          <strong>{tr('Tags:')}</strong> {selectedTags.map((t) => `#${t}`).join(', ')}
         </div>,
       );
     }
@@ -2460,28 +2482,28 @@ export default function PolisReport({
       if (sbtFilter.selectedSBTGroupsCreator?.length) {
         activeFilterElements.push(
           <div key="sbt-c-in">
-            <strong>Creator Include:</strong> {renderSBTList(sbtFilter.selectedSBTGroupsCreator)}
+            <strong>{tr('Creator Include:')}</strong> {renderSBTList(sbtFilter.selectedSBTGroupsCreator)}
           </div>,
         );
       }
       if (sbtFilter.excludedSBTGroupsCreator?.length) {
         activeFilterElements.push(
           <div key="sbt-c-ex">
-            <strong>Creator Exclude:</strong> {renderSBTList(sbtFilter.excludedSBTGroupsCreator)}
+            <strong>{tr('Creator Exclude:')}</strong> {renderSBTList(sbtFilter.excludedSBTGroupsCreator)}
           </div>,
         );
       }
       if (sbtFilter.selectedSBTGroupsResponder?.length) {
         activeFilterElements.push(
           <div key="sbt-r-in">
-            <strong>Responder Include:</strong> {renderSBTList(sbtFilter.selectedSBTGroupsResponder)}
+            <strong>{tr('Responder Include:')}</strong> {renderSBTList(sbtFilter.selectedSBTGroupsResponder)}
           </div>,
         );
       }
       if (sbtFilter.excludedSBTGroupsResponder?.length) {
         activeFilterElements.push(
           <div key="sbt-r-ex">
-            <strong>Responder Exclude:</strong> {renderSBTList(sbtFilter.excludedSBTGroupsResponder)}
+            <strong>{tr('Responder Exclude:')}</strong> {renderSBTList(sbtFilter.excludedSBTGroupsResponder)}
           </div>,
         );
       }
@@ -2489,14 +2511,14 @@ export default function PolisReport({
       if (sbtFilter.selectedSBTGroups?.length) {
         activeFilterElements.push(
           <div key="sbt-a-in">
-            <strong>Include:</strong> {renderSBTList(sbtFilter.selectedSBTGroups)}
+            <strong>{tr('Include:')}</strong> {renderSBTList(sbtFilter.selectedSBTGroups)}
           </div>,
         );
       }
       if (sbtFilter.excludedSBTGroups?.length) {
         activeFilterElements.push(
           <div key="sbt-a-ex">
-            <strong>Exclude:</strong> {renderSBTList(sbtFilter.excludedSBTGroups)}
+            <strong>{tr('Exclude:')}</strong> {renderSBTList(sbtFilter.excludedSBTGroups)}
           </div>,
         );
       }
@@ -2505,10 +2527,10 @@ export default function PolisReport({
     if (groupResolution.enabled && hasWorkerGroupSelection(filterState.workerGroupFilter)) {
       const selection = filterState.workerGroupFilter as WorkerGroupResultsSelection;
       const labels = {
-        creatorInclude: 'Creator Groups include',
-        creatorExclude: 'Creator Groups exclude',
-        responderInclude: 'Responder Groups include',
-        responderExclude: 'Responder Groups exclude',
+        creatorInclude: tr('Creator Groups include'),
+        creatorExclude: tr('Creator Groups exclude'),
+        responderInclude: tr('Responder Groups include'),
+        responderExclude: tr('Responder Groups exclude'),
       };
       for (const role of GROUP_FILTER_ROLES) {
         if (Array.isArray(selection[role]) && selection[role].length)
@@ -2526,7 +2548,7 @@ export default function PolisReport({
     }
 
     if (activeFilterElements.length === 0) {
-      return { count: 0, node: <span>None</span> };
+      return { count: 0, node: <span>{tr('None')}</span> };
     }
 
     return {
@@ -2594,9 +2616,14 @@ export default function PolisReport({
   const loadFailed =
     isLoading && (!!cacheInitializationError || responsesLoadFailed) && typeof onRetryLoad === 'function';
   const loadProgress = pendingReportData.workerResponseLoadProgress;
-  const loadProgressText = loadProgress
-    ? `Loaded ${loadProgress.loaded.toLocaleString()} of ${loadProgress.listed.toLocaleString()}${loadProgress.listComplete ? '' : '+'} answers`
-    : '';
+  const loadProgressCounts = loadProgress
+    ? { loaded: loadProgress.loaded.toLocaleString(), listed: loadProgress.listed.toLocaleString() }
+    : null;
+  const loadProgressText = !loadProgressCounts
+    ? ''
+    : loadProgress?.listComplete
+      ? tr('Loaded {loaded} of {listed} answers', loadProgressCounts)
+      : tr('Loaded {loaded} of {listed}+ answers', loadProgressCounts);
   // Retrying can't help someone the Worker refuses until they log in, so ask for that instead.
   const loginRequired = loadFailed && !(loginComplete && account) && sessionAnswersRequireLogin(sessionConfig);
   // A session holding more answers than one load reads loads in parts, slowly; say so, and that a retry may take minutes.
@@ -2630,9 +2657,11 @@ export default function PolisReport({
       ? Math.round((Math.min(hydrateDone, hydrateDiscovered) / hydrateDiscovered) * 100)
       : 0
     : loadingScanProgress.percentComplete;
-  const loadingProgressStatusText = isHydratingLoading ? 'Loading report data' : 'Scanning session blocks';
+  const loadingProgressStatusText = isHydratingLoading ? tr('Loading report data') : tr('Scanning session blocks');
+  const hydrateLeft = Math.max(0, hydrateDiscovered - Math.min(hydrateDone, hydrateDiscovered));
   const loadingProgressLeftText = isHydratingLoading
-    ? `${Math.max(0, hydrateDiscovered - Math.min(hydrateDone, hydrateDiscovered))} items left`
+    ? // English says "items" even for one, as before.
+      trPlural(hydrateLeft, '{count} items left', '{count} items left', { count: hydrateLeft })
     : loadingScanProgress.metaLeftText;
   const loadingProgressRightText = isHydratingLoading
     ? `${Math.min(hydrateDone, hydrateDiscovered)} / ${hydrateDiscovered}`
@@ -2649,7 +2678,7 @@ export default function PolisReport({
       >
         <p role={groupResolution.cohort.status === 'error' ? 'alert' : 'status'}>{groupResolution.cohort.message}</p>
         <button type="button" onClick={groupResolution.refresh}>
-          Retry Group filter
+          {tr('Retry Group filter')}
         </button>
       </div>
     );
@@ -2666,17 +2695,17 @@ export default function PolisReport({
       >
         {isRefreshing && hasRenderableReport && responsesLoadFailed && typeof onRetryLoad === 'function' ? (
           <div role="alert" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.9rem' }}>
-            <span>Not all answers loaded</span>
+            <span>{tr('Not all answers loaded')}</span>
             <button type="button" className={styles.downloadButton} onClick={retryLoad} disabled={retryingLoad}>
-              {retryingLoad ? 'Retrying…' : 'Retry'}
+              {retryingLoad ? tr('Retrying…') : tr('Retry')}
             </button>
           </div>
         ) : (
           isRefreshing &&
           hasRenderableReport && (
             <div
-              aria-label="Refreshing report"
-              title="Refreshing report"
+              aria-label={tr('Refreshing report')}
+              title={tr('Refreshing report')}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -2686,7 +2715,7 @@ export default function PolisReport({
               }}
             >
               <FontAwesomeIcon icon={faSpinner} spin />
-              <span>{loadProgressText || 'Refreshing'}</span>
+              <span>{loadProgressText || tr('Refreshing')}</span>
             </div>
           )
         )}
@@ -2695,9 +2724,9 @@ export default function PolisReport({
           className={styles.reportSettingsToggle}
           data-ce-control-appearance="frameless"
           data-testid={E2E_TESTIDS.POLIS_SETTINGS_TOGGLE}
-          aria-label={showSettingsRow ? 'Hide report settings' : 'Show report settings'}
+          aria-label={showSettingsRow ? tr('Hide report settings') : tr('Show report settings')}
           onClick={() => setShowSettingsRow(!showSettingsRow)}
-          title="Toggle settings row"
+          title={tr('Toggle settings row')}
         >
           <FontAwesomeIcon icon={faCog} style={{ fontSize: '1.3rem' }} />
         </button>
@@ -2714,14 +2743,15 @@ export default function PolisReport({
                 if (enableTooltips) {
                   cancelTooltipHide();
                   setHoveredContent(
-                    'Downloads this filtered report, including all answered questions in the response sections',
+                    tr('Downloads this filtered report, including all answered questions in the response sections'),
                   );
                 }
               }}
               onMouseLeave={() => scheduleTooltipHide(400)}
-              title="Download the filtered report"
+              title={tr('Download the filtered report')}
             >
-              Download as PDF {enableTooltips && <FontAwesomeIcon icon={faInfoCircle} style={{ marginLeft: '4px' }} />}
+              {tr('Download as PDF')}{' '}
+              {enableTooltips && <FontAwesomeIcon icon={faInfoCircle} style={{ marginLeft: '4px' }} />}
             </button>
           </div>
 
@@ -2736,7 +2766,7 @@ export default function PolisReport({
                 }}
                 className={styles.demoToggleCheckbox}
               />
-              Demo Data
+              {tr('Demo Data')}
             </label>
           </div>
 
@@ -2748,13 +2778,13 @@ export default function PolisReport({
                 onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEnableTooltips(e.target.checked)}
                 className={styles.demoToggleCheckbox}
               />
-              Show Explainers
+              {tr('Show Explainers')}
             </label>
           </div>
 
           <div className={styles.settingsItem}>
             <label className={styles.demoToggleLabel} htmlFor="report-style-select">
-              Report style:
+              {tr('Report style:')}
             </label>
             <select
               id="report-style-select"
@@ -2762,15 +2792,15 @@ export default function PolisReport({
               value={reportStyle}
               onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setReportStyle(e.target.value)}
             >
-              <option value="original">Original</option>
-              <option value="modern">Modern</option>
-              <option value="dark">Dark</option>
+              <option value="original">{tr('Original')}</option>
+              <option value="modern">{tr('Modern')}</option>
+              <option value="dark">{tr('Dark')}</option>
             </select>
           </div>
 
           <div className={styles.settingsActions}>
-            <button onClick={handleCollapseAll}>Collapse All</button>
-            <button onClick={handleExpandAll}>Expand All</button>
+            <button onClick={handleCollapseAll}>{tr('Collapse All')}</button>
+            <button onClick={handleExpandAll}>{tr('Expand All')}</button>
           </div>
         </div>
       )}
@@ -2803,35 +2833,36 @@ export default function PolisReport({
 
         {errorMessage && (
           <div style={{ color: 'var(--ce-status-danger-text)', marginBottom: '10px', fontWeight: 'bold' }}>
-            Error: {errorMessage}
+            {tr('Error: {error}', { error: errorMessage })}
           </div>
         )}
 
         {loginRequired ? (
           <p className={styles.noData} role="status">
-            Log in to see your answers.{' '}
+            {tr('Log in to see your answers.')}{' '}
             {onRequestLogin && (
               <button type="button" className={styles.downloadButton} onClick={onRequestLogin}>
-                Log in
+                {tr('Log in')}
               </button>
             )}
           </p>
         ) : overReadLimit ? (
           <div className={styles.noData} role="alert" data-testid="ce-report-over-read-limit">
             <p>
-              This session holds more answers than Results can read at once, so its report is slow to load and may not
-              load.
+              {tr(
+                'This session holds more answers than Results can read at once, so its report is slow to load and may not load.',
+              )}
             </p>
-            <p>An admin can start a new session for new answers.</p>
+            <p>{tr('An admin can start a new session for new answers.')}</p>
             <button type="button" className={styles.downloadButton} onClick={retryLoad} disabled={retryingLoad}>
-              {retryingLoad ? 'Loading, which can take minutes…' : 'Try again'}
+              {retryingLoad ? tr('Loading, which can take minutes…') : tr('Try again')}
             </button>
           </div>
         ) : loadFailed ? (
           <p className={styles.noData} role="alert">
-            Responses could not be loaded, so the report can&apos;t be shown yet.{' '}
+            {tr("Responses could not be loaded, so the report can't be shown yet.")}{' '}
             <button type="button" className={styles.downloadButton} onClick={retryLoad} disabled={retryingLoad}>
-              {retryingLoad ? 'Retrying…' : 'Retry'}
+              {retryingLoad ? tr('Retrying…') : tr('Retry')}
             </button>
           </p>
         ) : isLoading ? (
@@ -2840,7 +2871,7 @@ export default function PolisReport({
               icon={faSpinner}
               spin
               size="4x"
-              aria-label="Loading report"
+              aria-label={tr('Loading report')}
               className={styles.loadingSpinner}
             />
             {loadProgressText && !showLoadingProgress && (
@@ -2860,7 +2891,7 @@ export default function PolisReport({
                     <div
                       className={styles.loadingProgressBar}
                       role="progressbar"
-                      aria-label="Polis report loading progress"
+                      aria-label={tr('Polis report loading progress')}
                       aria-valuemin={0}
                       aria-valuemax={100}
                       aria-valuenow={loadingProgressPercent}
@@ -2874,7 +2905,7 @@ export default function PolisReport({
             )}
           </div>
         ) : !hasRenderableReport && !keepFilterBox ? (
-          <p className={styles.noData}>No readable responses match the current filters.</p>
+          <p className={styles.noData}>{tr('No readable responses match the current filters.')}</p>
         ) : (
           <>
             {(reportData.responseStats.all.responses > 0 || keepFilterBox) && (
@@ -2886,7 +2917,7 @@ export default function PolisReport({
                 >
                   <h5 className={`${styles.sectionHeader} ${styles.sectionTitle}`}>
                     <FontAwesomeIcon icon={faCaretUp} style={{ marginRight: '6px' }} />
-                    Summary and Statistics
+                    {tr('Summary and Statistics')}
                   </h5>
                   <div className={styles.pdfIgnore} style={{ textAlign: 'right', flex: '1' }}>
                     <PolisReportSectionToggleLabel open={statsOpen} />
@@ -2898,9 +2929,11 @@ export default function PolisReport({
                       <div className={styles.statsRow}>
                         <div className={styles.statsItem}>
                           <span className={styles.statLabel}>
-                            Participants
+                            {tr('Participants')}
                             {renderTooltipReference(
-                              'Participants with at least one readable response of any type. The binary subset answered Agree, Unsure, or Disagree.',
+                              tr(
+                                'Participants with at least one readable response of any type. The binary subset answered Agree, Unsure, or Disagree.',
+                              ),
                             )}
                             :
                           </span>
@@ -2913,9 +2946,9 @@ export default function PolisReport({
                         </div>
                         <div className={styles.statsItem}>
                           <span className={styles.statLabel}>
-                            Questions
+                            {tr('Questions')}
                             {renderTooltipReference(
-                              'Questions with at least one readable response, across all question types.',
+                              tr('Questions with at least one readable response, across all question types.'),
                             )}
                             :
                           </span>
@@ -2928,9 +2961,11 @@ export default function PolisReport({
                         </div>
                         <div className={styles.statsItem}>
                           <span className={styles.statLabel}>
-                            Responses
+                            {tr('Responses')}
                             {renderTooltipReference(
-                              'One response per participant and question, including all question types. Multiple selections count as one response; edits replace earlier answers. Binary includes Agree, Unsure, and Disagree.',
+                              tr(
+                                'One response per participant and question, including all question types. Multiple selections count as one response; edits replace earlier answers. Binary includes Agree, Unsure, and Disagree.',
+                              ),
                             )}
                             :
                           </span>
@@ -2943,9 +2978,11 @@ export default function PolisReport({
                         </div>
                         <div className={styles.statsItem}>
                           <span className={styles.statLabel}>
-                            Responses/Participant Avg
+                            {tr('Responses/Participant Avg')}
                             {renderTooltipReference(
-                              'Responses divided by participants with readable answers. The binary average uses only participants with binary answers.',
+                              tr(
+                                'Responses divided by participants with readable answers. The binary average uses only participants with binary answers.',
+                              ),
                             )}
                             :
                           </span>
@@ -2964,13 +3001,17 @@ export default function PolisReport({
                         <div className={`${styles.statsItem} ${styles.activeFiltersItem}`}>
                           {filterButton}
                           <span className={styles.statLabel}>
-                            <span className={filterButton ? styles.replacedLabel : undefined}>Active Filters</span>
+                            <span className={filterButton ? styles.replacedLabel : undefined}>
+                              {tr('Active Filters')}
+                            </span>
                             {renderTooltipReference(
                               filterButton
-                                ? 'Summary of all active filters applied to this data. In Results, the Filter button changes them for the Report and Raw Results alike.'
-                                : 'Summary of all active filters applied to this data.',
+                                ? tr(
+                                    'Summary of all active filters applied to this data. In Results, the Filter button changes them for the Report and Raw Results alike.',
+                                  )
+                                : tr('Summary of all active filters applied to this data.'),
                               // The PDF leaves the button out, so its footnote does too.
-                              { footnote: 'Summary of all active filters applied to this data.' },
+                              { footnote: tr('Summary of all active filters applied to this data.') },
                             )}
                             <span className={filterButton ? styles.replacedLabel : undefined}>:</span>
                           </span>
@@ -2983,14 +3024,14 @@ export default function PolisReport({
                       <div className={styles.statsRow}>
                         {hasBlockchainContext ? (
                           <div className={styles.statsItem}>
-                            <span className={styles.statLabel}>Blockchain:</span>
+                            <span className={styles.statLabel}>{tr('Blockchain:')}</span>
                             <span className={styles.statValue}>
                               {formatBlockchainNetworkLabel(network, networkChainId)}
                             </span>
                           </div>
                         ) : null}
                         <div className={styles.statsItem}>
-                          <span className={styles.statLabel}>Timestamp:</span>
+                          <span className={styles.statLabel}>{tr('Timestamp:')}</span>
                           <span className={styles.statValue}>{getUTCDataTimestamp()}</span>
                         </div>
                       </div>
@@ -2999,7 +3040,9 @@ export default function PolisReport({
                 ) : null}
               </div>
             )}
-            {!hasRenderableReport && <p className={styles.noData}>No readable responses match the current filters.</p>}
+            {!hasRenderableReport && (
+              <p className={styles.noData}>{tr('No readable responses match the current filters.')}</p>
+            )}
             <PolisReportFidelitySection
               sessionConfig={sessionConfig}
               questions={reportData.metadata}
@@ -3017,7 +3060,7 @@ export default function PolisReport({
                   >
                     <h5 className={`${styles.sectionHeader} ${styles.sectionTitle}`}>
                       <FontAwesomeIcon icon={beeswarmOpen ? faCaretUp : faCaretDown} style={{ marginRight: '6px' }} />
-                      Consensus and Difference
+                      {tr('Consensus and Difference')}
                     </h5>
                     <div className={styles.pdfIgnore} style={{ textAlign: 'right', flex: '1' }}>
                       <PolisReportSectionToggleLabel open={beeswarmOpen} />
@@ -3038,9 +3081,9 @@ export default function PolisReport({
                         icon={participantsGraphOpen ? faCaretUp : faCaretDown}
                         style={{ marginRight: '6px' }}
                       />
-                      Participants Graph
+                      {tr('Participants Graph')}
                       {renderTooltipReference(PARTICIPANTS_GRAPH_TOOLTIP_TEXT, {
-                        ariaLabel: 'Participants graph view details',
+                        ariaLabel: tr('Participants graph view details'),
                       })}
                     </h5>
                     {participantsGraphOpen ? (
@@ -3052,7 +3095,9 @@ export default function PolisReport({
                         onClusterBlur={handleManualClusterCountBlur}
                         projection={embeddingChoice}
                         projections={[
+                          // i18n-ignore: method names
                           { value: 'UMAP', label: 'UMAP' },
+                          // i18n-ignore: method names
                           { value: 'SVD', label: 'SVD/PCA' },
                           { value: 'POLIS', label: REPORT_DEFAULT_EMBEDDING_LABEL },
                         ]}
@@ -3063,7 +3108,7 @@ export default function PolisReport({
                         }
                         toggles={[
                           {
-                            label: 'Statements',
+                            label: tr('Statements'),
                             checked: showComments && embeddingChoice === 'SVD',
                             // Statements are placed only in the SVD/PCA view, so ticking this switches to it.
                             onChange: () => {
@@ -3073,18 +3118,18 @@ export default function PolisReport({
                             },
                           },
                           {
-                            label: 'Participants',
+                            label: tr('Participants'),
                             checked: showParticipants,
                             onChange: () => setShowParticipants(!showParticipants),
                           },
                           {
-                            label: 'Outline',
+                            label: tr('Outline'),
                             checked: showGroupOutline,
                             onChange: () => setShowGroupOutline(!showGroupOutline),
                           },
-                          { label: 'Axes', checked: showAxes, onChange: () => setShowAxes(!showAxes) },
+                          { label: tr('Axes'), checked: showAxes, onChange: () => setShowAxes(!showAxes) },
                           {
-                            label: 'Radial axes',
+                            label: tr('Radial axes'),
                             checked: showRadialAxes,
                             onChange: () => setShowRadialAxes(!showRadialAxes),
                           },
@@ -3120,7 +3165,7 @@ export default function PolisReport({
             )}
             <section
               className={styles.sectionCollapse}
-              aria-label="All Questions"
+              aria-label={tr('All Questions')}
               data-testid="ce-polis-all-questions"
               // Only a kept Summary and Statistics shows when a filter leaves nothing to show.
               style={hasRenderableReport ? undefined : { display: 'none' }}
@@ -3129,7 +3174,7 @@ export default function PolisReport({
                 <button
                   type="button"
                   className={styles.allQuestionsToggle}
-                  aria-label="All Questions"
+                  aria-label={tr('All Questions')}
                   aria-expanded={allQuestionsOpen || isPdfModeActive}
                   aria-controls={allQuestionsBodyId}
                   onClick={() => {
@@ -3146,7 +3191,7 @@ export default function PolisReport({
                   }}
                 >
                   <FontAwesomeIcon icon={allQuestionsOpen || isPdfModeActive ? faCaretUp : faCaretDown} />
-                  All Questions
+                  {tr('All Questions')}
                   <span className={`${styles.pdfIgnore} ${styles.allQuestionsToggleLabel}`}>
                     <PolisReportSectionToggleLabel open={allQuestionsOpen} />
                   </span>
@@ -3183,7 +3228,7 @@ export default function PolisReport({
                         icon={participantsListOpen ? faCaretUp : faCaretDown}
                         style={{ marginRight: '6px' }}
                       />
-                      List of Participants
+                      {tr('List of Participants')}
                     </h5>
                     <div className={styles.pdfIgnore} style={{ textAlign: 'right', flex: '1' }}>
                       <PolisReportSectionToggleLabel open={participantsListOpen} />
@@ -3196,7 +3241,7 @@ export default function PolisReport({
 
             {footnoteTexts.length > 0 && (
               <div className={`${styles.showWhenPdf} ${styles.footnotesSection}`}>
-                <h5 className={styles.footnotesHeading}>Footnotes</h5>
+                <h5 className={styles.footnotesHeading}>{tr('Footnotes')}</h5>
                 <ol className={styles.footnotesList}>
                   {footnoteTexts.map((text, index) => (
                     <li key={`polis-footnote-${index + 1}`}>{text}</li>
@@ -3218,7 +3263,7 @@ export default function PolisReport({
                   />
                 </div>
                 <div className={styles.pdfFooterMeta}>
-                  <div className={styles.pdfFooterLabel}>Live report</div>
+                  <div className={styles.pdfFooterLabel}>{tr('Live report')}</div>
                   <div className={styles.pdfFooterLink}>{liveReportUrl}</div>
                 </div>
               </div>

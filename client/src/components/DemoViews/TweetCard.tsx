@@ -9,6 +9,7 @@ import debateMapData from '../../variables/demo/debate_map_demo_data.json';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import { buildAtlasNodeRoute } from '../../utilities/ui/publicUrl.js';
 import styles from './CorpusViewer.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type AtlasNode = {
   id: string;
@@ -177,7 +178,7 @@ const buildDisplayName = (entry: CorpusEntry = {}) => {
   if (explicitName) return explicitName;
 
   const normalizedHandle = normalizeHandle(entry.author).replace(/^@/, '');
-  if (!normalizedHandle) return 'Unknown author';
+  if (!normalizedHandle) return tr('Unknown author');
 
   return normalizedHandle.replace(/[_.]+/g, ' ');
 };
@@ -240,7 +241,7 @@ export const DebateMapSection = ({
 
 export const ExternalSourceLink = ({
   entry,
-  fallbackLabel = 'View source',
+  fallbackLabel = tr('View source'),
   className = '',
 }: ExternalSourceLinkProps) => {
   if (!entry?.url) return null;
@@ -292,15 +293,15 @@ const TweetCard = ({ entry = {}, onTagClick, onAtlasIssueOpen }: TweetCardProps)
             {handle ? <span className={styles.tweetHandle}>{handle}</span> : null}
           </div>
         </div>
-        <div className={styles.tweetDate}>{createdAt || 'Undated post'}</div>
-        <FontAwesomeIcon icon={faTwitter} className={styles.tweetPlatformIcon} aria-label="Tweet" />
+        <div className={styles.tweetDate}>{createdAt || tr('Undated post')}</div>
+        <FontAwesomeIcon icon={faTwitter} className={styles.tweetPlatformIcon} aria-label={tr('Tweet')} />
       </div>
 
-      {resolvedEntry.is_thread ? <div className={styles.tweetThreadLabel}>Thread</div> : null}
+      {resolvedEntry.is_thread ? <div className={styles.tweetThreadLabel}>{tr('Thread')}</div> : null}
       <div className={`${styles.tweetBody} ${shouldTruncate ? styles.tweetBodyClamped : ''}`.trim()}>{displayText}</div>
       {summaryText.length > 280 ? (
         <button type="button" className={styles.tweetReadMore} onClick={() => setExpanded((value) => !value)}>
-          {expanded ? 'Show less' : 'Show more'}
+          {expanded ? tr('Show less') : tr('Show more')}
         </button>
       ) : null}
 
@@ -326,7 +327,7 @@ const TweetCard = ({ entry = {}, onTagClick, onAtlasIssueOpen }: TweetCardProps)
         <div className={styles.engagementRow}>
           <span
             className={styles.tweetEngagementIcon}
-            aria-label={`${formatCount(resolvedEntry.engagement?.replies)} replies`}
+            aria-label={tr('{count} replies', { count: formatCount(resolvedEntry.engagement?.replies) })}
           >
             <FontAwesomeIcon icon={faComment} />
             <span>{formatCount(resolvedEntry.engagement?.replies)}</span>
@@ -351,7 +352,7 @@ const TweetCard = ({ entry = {}, onTagClick, onAtlasIssueOpen }: TweetCardProps)
             inline={true}
             showAtlasIcon={true}
           />
-          <ExternalSourceLink entry={resolvedEntry} fallbackLabel="View post" />
+          <ExternalSourceLink entry={resolvedEntry} fallbackLabel={tr('View post')} />
         </div>
       </div>
     </article>

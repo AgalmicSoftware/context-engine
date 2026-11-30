@@ -27,6 +27,8 @@ import { notify } from '../../utilities/ui/notify.js';
 import { createLogger } from '../../utilities/logging.js';
 import SBTSelector from '../SBTs/SBTSelector';
 import AgentMark from '../Shared/AgentMark';
+import { tr } from '../../utilities/i18n/translate';
+import { trRich } from '../../utilities/i18n/translateRich';
 
 const log = createLogger('DocumentLibraryPanelViews');
 
@@ -112,8 +114,8 @@ const normalizeDocStorageRef = normalizeStorageRef as (
 
 const copyToClipboard = async (text: unknown): Promise<boolean> => {
   const done = await copyText(String(text || ''));
-  if (done) notify.success('Copied to clipboard');
-  else notify.error("Copying isn't allowed here, so the link could not be copied.");
+  if (done) notify.success(tr('Copied to clipboard'));
+  else notify.error(tr("Copying isn't allowed here, so the link could not be copied."));
   return done;
 };
 
@@ -191,7 +193,7 @@ const DocRowImagePreview = ({
         // would run its script as the app.
         const preview = blob ? toViewerBlob(blob, blob.type) : null;
         if (!preview || !preview.mime.startsWith('image/')) {
-          throw new Error('Encrypted image preview unavailable.');
+          throw new Error(tr('Encrypted image preview unavailable.'));
         }
         if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return;
 
@@ -227,7 +229,11 @@ const DocRowImagePreview = ({
 
   return (
     <div className={styles.docPreview} data-testid={E2E_TESTIDS.DOC_ROW_IMAGE_PREVIEW}>
-      <img src={previewSrc} alt={`${name || 'Document'} preview`} className={styles.docPreviewImage} />
+      <img
+        src={previewSrc}
+        alt={tr('{name} preview', { name: name || tr('Document') })}
+        className={styles.docPreviewImage}
+      />
     </div>
   );
 };
@@ -259,7 +265,7 @@ export const DocumentLibraryViewerBody = ({
   if (viewerLoading) {
     return (
       <div className={styles.viewerLoading}>
-        <FontAwesomeIcon icon={faSpinner} spin /> Loading…
+        <FontAwesomeIcon icon={faSpinner} spin /> {tr('Loading…')}
       </div>
     );
   }
@@ -273,14 +279,16 @@ export const DocumentLibraryViewerBody = ({
           const safeUrl = toSafeLinkHref(parsed.url, { contextLabel: 'doc_library_link' });
           return (
             <div className={styles.viewerLink}>
-              <div className={styles.viewerLinkTitle}>{toStr(parsed.title).trim() || 'Link'}</div>
+              <div className={styles.viewerLinkTitle}>{toStr(parsed.title).trim() || tr('Link')}</div>
               {safeUrl ? (
                 <a href={safeUrl} target="_blank" rel="noopener noreferrer">
                   {safeUrl}
                 </a>
               ) : (
                 <div className={styles.noticeInline}>
-                  Unsafe or invalid URL (not rendered as a link): <code>{toStr(parsed.url).trim()}</code>
+                  {trRich('Unsafe or invalid URL (not rendered as a link): {url}', {
+                    url: <code>{toStr(parsed.url).trim()}</code>,
+                  })}
                 </div>
               )}
               <pre className={styles.viewerPre} data-testid={E2E_TESTIDS.DOC_VIEWER_TEXT}>
@@ -319,7 +327,7 @@ export const DocumentLibraryViewerBody = ({
             className={styles.viewerDownload}
             data-testid={E2E_TESTIDS.DOC_VIEWER_DOWNLOAD}
           >
-            Download file
+            {tr('Download file')}
           </a>
         </div>
       );
@@ -328,7 +336,7 @@ export const DocumentLibraryViewerBody = ({
       return (
         <div className={styles.viewerMedia}>
           <iframe
-            title="PDF"
+            title={tr('PDF')}
             src={viewerBlobUrl}
             className={styles.viewerPdf}
             data-testid={E2E_TESTIDS.DOC_VIEWER_PDF}
@@ -339,7 +347,7 @@ export const DocumentLibraryViewerBody = ({
             className={styles.viewerDownload}
             data-testid={E2E_TESTIDS.DOC_VIEWER_DOWNLOAD}
           >
-            Download file
+            {tr('Download file')}
           </a>
         </div>
       );
@@ -354,7 +362,7 @@ export const DocumentLibraryViewerBody = ({
             className={styles.viewerDownload}
             data-testid={E2E_TESTIDS.DOC_VIEWER_DOWNLOAD}
           >
-            Download file
+            {tr('Download file')}
           </a>
         </div>
       );
@@ -369,7 +377,7 @@ export const DocumentLibraryViewerBody = ({
             className={styles.viewerDownload}
             data-testid={E2E_TESTIDS.DOC_VIEWER_DOWNLOAD}
           >
-            Download file
+            {tr('Download file')}
           </a>
         </div>
       );
@@ -382,13 +390,13 @@ export const DocumentLibraryViewerBody = ({
           className={styles.viewerDownload}
           data-testid={E2E_TESTIDS.DOC_VIEWER_DOWNLOAD}
         >
-          Download file
+          {tr('Download file')}
         </a>
       </div>
     );
   }
 
-  return <div className={styles.viewerEmpty}>No preview available.</div>;
+  return <div className={styles.viewerEmpty}>{tr('No preview available.')}</div>;
 };
 
 type DocumentLibraryUploadControlsProps = {
@@ -472,7 +480,7 @@ export const DocumentLibraryUploadControls = ({
 }: DocumentLibraryUploadControlsProps) => (
   <div className={styles.uploadBox}>
     <div className={styles.uploadRow}>
-      <div className={styles.uploadLabel}>File</div>
+      <div className={styles.uploadLabel}>{tr('File')}</div>
       <input
         type="file"
         className={styles.fileInput}
@@ -490,17 +498,17 @@ export const DocumentLibraryUploadControls = ({
         data-testid={E2E_TESTIDS.DOC_UPLOAD_FILE_BUTTON}
       >
         <FontAwesomeIcon icon={fileUploadPending ? faSpinner : faUpload} spin={fileUploadPending} />{' '}
-        {fileUploadPending ? 'Uploading' : 'Upload'}
+        {fileUploadPending ? tr('Uploading') : tr('Upload')}
       </Button>
     </div>
 
     <div className={styles.uploadRow}>
-      <div className={styles.uploadLabel}>URL</div>
+      <div className={styles.uploadLabel}>{tr('URL')}</div>
       <Input
         type="url"
         value={urlInput}
         onChange={(e) => onUrlInputChange(e.target.value)}
-        placeholder="Add URL (stored as a link record, not fetched)"
+        placeholder={tr('Add URL (stored as a link record, not fetched)')}
         className={styles.urlField}
         data-testid={E2E_TESTIDS.DOC_URL_INPUT}
       />
@@ -512,11 +520,11 @@ export const DocumentLibraryUploadControls = ({
         onClick={onUploadUrlRecord}
         disabled={!toStr(urlInput).trim() || !isUploadableDocProvider || urlUploadPending}
         aria-busy={urlUploadPending || undefined}
-        title="Upload link record"
+        title={tr('Upload link record')}
         data-testid={E2E_TESTIDS.DOC_URL_ADD_BUTTON}
       >
         <FontAwesomeIcon icon={urlUploadPending ? faSpinner : faLink} spin={urlUploadPending} />{' '}
-        {urlUploadPending ? 'Adding' : 'Add'}
+        {urlUploadPending ? tr('Adding') : tr('Add')}
       </Button>
     </div>
 
@@ -526,7 +534,7 @@ export const DocumentLibraryUploadControls = ({
         type="text"
         value={urlTitle}
         onChange={(e) => onUrlTitleChange(e.target.value)}
-        placeholder="Optional title"
+        placeholder={tr('Optional title')}
         className={styles.urlField}
         data-testid={E2E_TESTIDS.DOC_URL_TITLE_INPUT}
       />
@@ -542,16 +550,16 @@ export const DocumentLibraryUploadControls = ({
             disabled={requiresLitDocumentStorage}
             title={
               requiresLitDocumentStorage
-                ? 'Lit-Arweave session storage requires encrypted uploads'
+                ? tr('Lit-Arweave session storage requires encrypted uploads')
                 : locked
-                  ? 'Upload plaintext'
-                  : 'Encrypt with Lit'
+                  ? tr('Upload plaintext')
+                  : tr('Encrypt with Lit')
             }
             data-testid={E2E_TESTIDS.DOC_LOCK_TOGGLE}
             data-ce-locked={locked ? 'true' : 'false'}
           >
             <FontAwesomeIcon icon={locked ? faLock : faLockOpen} />
-            <span className={styles.lockLabel}>{locked ? 'Locked (Encrypted)' : 'Unlocked (Plaintext)'}</span>
+            <span className={styles.lockLabel}>{locked ? tr('Locked (Encrypted)') : tr('Unlocked (Plaintext)')}</span>
           </button>
         </div>
 
@@ -567,7 +575,8 @@ export const DocumentLibraryUploadControls = ({
                   disabled={!docUploadsGate.hasRecipients}
                   data-testid={E2E_TESTIDS.DOC_AUDIENCE_SESSION_GATE}
                 />
-                Session <code>docUploads</code> gate
+                {/* i18n-ignore: field name in code */}
+                {trRich('Session {field} gate', { field: <code>docUploads</code> })}
               </label>
               <label className={styles.radioLabel}>
                 <input
@@ -577,7 +586,7 @@ export const DocumentLibraryUploadControls = ({
                   onChange={() => onAudienceModeChange('custom')}
                   data-testid={E2E_TESTIDS.DOC_AUDIENCE_CUSTOM}
                 />
-                Custom SBT(s)
+                {tr('Custom SBT(s)')}
               </label>
             </div>
 
@@ -586,16 +595,19 @@ export const DocumentLibraryUploadControls = ({
                 {docUploadsGate.hasRecipients ? (
                   <div>
                     <div>
-                      <strong>Mode:</strong> {docUploadsGate.mode}
+                      <strong>{tr('Mode:')}</strong> {docUploadsGate.mode}
                     </div>
                     <div>
-                      <strong>SBTs:</strong> {docUploadsGate.sbtAddresses.length}
+                      <strong>{tr('SBTs:')}</strong> {docUploadsGate.sbtAddresses.length}
                     </div>
                   </div>
                 ) : (
                   <div className={styles.noticeInline}>
-                    Session <code>docUploads</code> gate is unavailable or empty. Uploads will default to plaintext
-                    unless you pick Custom SBT(s).
+                    {trRich(
+                      'Session {field} gate is unavailable or empty. Uploads will default to plaintext unless you pick Custom SBT(s).',
+                      // i18n-ignore: field name in code
+                      { field: <code>docUploads</code> },
+                    )}
                   </div>
                 )}
               </div>
@@ -606,7 +618,7 @@ export const DocumentLibraryUploadControls = ({
                 <div className={styles.customSelectorWrap} data-testid={E2E_TESTIDS.DOC_CUSTOM_SBT_SELECTOR}>
                   <SBTSelector
                     id={`doc-library-custom-${mode || 'session'}`}
-                    label="Select SBT access"
+                    label={tr('Select SBT access')}
                     selectedSBTs={customSbtList}
                     onAddSBT={addCustomSbt}
                     onRemoveSBT={removeCustomSbt}
@@ -626,7 +638,7 @@ export const DocumentLibraryUploadControls = ({
                       onChange={() => onCustomGateModeChange('any')}
                       data-testid={E2E_TESTIDS.DOC_CUSTOM_MODE_ANY}
                     />
-                    Any
+                    {tr('Any')}
                   </label>
                   <label className={styles.radioLabel}>
                     <input
@@ -636,7 +648,7 @@ export const DocumentLibraryUploadControls = ({
                       onChange={() => onCustomGateModeChange('all')}
                       data-testid={E2E_TESTIDS.DOC_CUSTOM_MODE_ALL}
                     />
-                    All
+                    {tr('All')}
                   </label>
                 </div>
               </div>
@@ -644,7 +656,7 @@ export const DocumentLibraryUploadControls = ({
           </div>
         ) : locked ? (
           <div className={styles.noticeInline}>
-            This session profile does not enable on-chain SBT document audiences.
+            {tr('This session profile does not enable on-chain SBT document audiences.')}
           </div>
         ) : null}
       </div>
@@ -658,7 +670,7 @@ export const DocumentLibraryUploadControls = ({
             checked={alsoAssociateSbt}
             onChange={(e) => onAlsoAssociateSbtChange(e.target.checked)}
           />
-          Also associate with SBT group
+          {tr('Also associate with SBT group')}
         </label>
         {alsoAssociateSbt && (
           <div className={styles.secondaryRow}>
@@ -690,8 +702,8 @@ export const DocumentLibraryUploadControls = ({
             onChange={(e) => onAlsoAssociateSessionChange(e.target.checked)}
             disabled={!normalizedSecondarySessionIdHex}
           />
-          Also associate with session
-          {!normalizedSecondarySessionIdHex && <span className={styles.muted}> (sessionId unavailable)</span>}
+          {tr('Also associate with session')}
+          {!normalizedSecondarySessionIdHex && <span className={styles.muted}> {tr('(sessionId unavailable)')}</span>}
         </label>
       </div>
     )}
@@ -730,7 +742,9 @@ export const DocumentLibraryList = ({
 }: DocumentLibraryListProps) => (
   <div className={styles.list}>
     {!docs.length && !loading && canList && (
-      <div className={styles.empty}>{cursor ? 'No accessible documents on this page.' : 'No documents found yet.'}</div>
+      <div className={styles.empty}>
+        {cursor ? tr('No accessible documents on this page.') : tr('No documents found yet.')}
+      </div>
     )}
     {docs.map((doc) => {
       const tagMap = doc?.tagMap || {};
@@ -743,7 +757,7 @@ export const DocumentLibraryList = ({
       const isImageDoc = mimeType.startsWith('image/') || docRole === DOC_LIBRARY_DOC_ROLES.PHOTO;
       const name =
         toStr(tagMap['CE-DocName']).trim() ||
-        (kind === 'link' ? 'Link record' : storage === 'lit-arweave' ? 'Encrypted document' : 'Document');
+        (kind === 'link' ? tr('Link record') : storage === 'lit-arweave' ? tr('Encrypted document') : tr('Document'));
       const txId = toStr(doc?.txId).trim();
       const isEncryptedStorage = storage === 'lit-arweave' || storage === 'lit';
       const storageRef = normalizeDocStorageRef(doc?.storageRef || { backend: storage, id: txId }, {
@@ -755,7 +769,7 @@ export const DocumentLibraryList = ({
       const storageUrl = isCloudflareStorage ? toStr(storageRef?.uri).trim() : isEncryptedStorage ? litUrl : arweaveUrl;
       const ts = doc?.block?.timestamp ? Number(doc.block.timestamp) * 1000 : null;
       const indexStatus = !doc?.block ? 'pending' : ts ? 'indexed' : 'unconfirmed';
-      const timeLabel = ts ? new Date(ts).toLocaleString() : doc?.block ? 'Unconfirmed' : 'Pending indexing';
+      const timeLabel = ts ? new Date(ts).toLocaleString() : doc?.block ? tr('Unconfirmed') : tr('Pending indexing');
       const showPhotoRoleBadge = docRole === DOC_LIBRARY_DOC_ROLES.PHOTO;
       const showPhotoAnalysisRoleBadge = docRole === DOC_LIBRARY_DOC_ROLES.PHOTO_ANALYSIS;
       // A Worker-stored item has no block to wait for, and where it is kept means nothing to a reader;
@@ -791,14 +805,14 @@ export const DocumentLibraryList = ({
             <div className={styles.docMeta}>
               <div className={styles.docName}>{name}</div>
               <div className={styles.docSub}>
-                {showPhotoRoleBadge && <span className={styles.badge}>photo</span>}
-                {showPhotoAnalysisRoleBadge && <span className={styles.badge}>photo analysis</span>}
-                {!showPhotoRoleBadge && isImageDoc && <span className={styles.badge}>image</span>}
+                {showPhotoRoleBadge && <span className={styles.badge}>{tr('photo')}</span>}
+                {showPhotoAnalysisRoleBadge && <span className={styles.badge}>{tr('photo analysis')}</span>}
+                {!showPhotoRoleBadge && isImageDoc && <span className={styles.badge}>{tr('image')}</span>}
                 <span className={styles.badge}>{kind || 'file'}</span>
                 {isCloudflareStorage ? (
                   <>
                     {addedAtLabel ? <span className={styles.time}>{addedAtLabel}</span> : null}
-                    {adder ? <span className={styles.time}>Added by {adder}</span> : null}
+                    {adder ? <span className={styles.time}>{tr('Added by {adder}', { adder })}</span> : null}
                     {adder && doc?.adder?.addedByAgent ? <AgentMark /> : null}
                   </>
                 ) : (
@@ -815,7 +829,7 @@ export const DocumentLibraryList = ({
               type="button"
               className={styles.iconBtn}
               onClick={() => openDoc(doc)}
-              title="View"
+              title={tr('View')}
               data-testid={E2E_TESTIDS.DOC_ROW_VIEW}
             >
               <FontAwesomeIcon icon={faEye} />
@@ -824,7 +838,7 @@ export const DocumentLibraryList = ({
               type="button"
               className={styles.iconBtn}
               onClick={() => copyToClipboard(storageUrl)}
-              title="Copy link"
+              title={tr('Copy link')}
             >
               <FontAwesomeIcon icon={faCopy} />
             </button>
@@ -834,7 +848,7 @@ export const DocumentLibraryList = ({
                 href={arweaveUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                title="Open in Arweave gateway"
+                title={tr('Open in Arweave gateway')}
                 data-testid={E2E_TESTIDS.DOC_ROW_OPEN_ARWEAVE}
               >
                 <FontAwesomeIcon icon={faExternalLinkAlt} />
@@ -847,14 +861,14 @@ export const DocumentLibraryList = ({
 
     {loading && (
       <div className={styles.loadingRow}>
-        <FontAwesomeIcon icon={faSpinner} spin /> Loading…
+        <FontAwesomeIcon icon={faSpinner} spin /> {tr('Loading…')}
       </div>
     )}
 
     {canList && (docs.length > 0 || !!cursor) && (
       <div className={styles.pagination}>
         <Button type="button" color="secondary" outline size="sm" onClick={onLoadMore} disabled={loading || !cursor}>
-          Load more
+          {tr('Load more')}
         </Button>
       </div>
     )}

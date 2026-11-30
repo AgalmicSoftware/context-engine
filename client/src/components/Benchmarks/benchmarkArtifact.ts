@@ -1,3 +1,4 @@
+import { tr } from '../../utilities/i18n/translate';
 export type BenchmarkReportEntry = {
   artifact: string;
   bytes: number;
@@ -28,7 +29,7 @@ const readStreamBytes = async (stream: ReadableStream<Uint8Array>, maximumBytes:
       if (done) break;
       byteLength += value.byteLength;
       if (byteLength > maximumBytes) {
-        throw new Error('The benchmark artifact exceeds the permitted size.');
+        throw new Error(tr('The benchmark artifact exceeds the permitted size.'));
       }
       chunks.push(value);
     }
@@ -53,23 +54,23 @@ const readResponseBytes = async (
   if (typeof response.arrayBuffer === 'function') {
     const bytes = new Uint8Array(await response.arrayBuffer());
     if (bytes.byteLength > maximumBytes) {
-      throw new Error('The benchmark artifact exceeds the permitted size.');
+      throw new Error(tr('The benchmark artifact exceeds the permitted size.'));
     }
     return bytes;
   }
   if (allowTextFallback && typeof response.text === 'function') {
     const bytes = new TextEncoder().encode(await response.text());
     if (bytes.byteLength > maximumBytes) {
-      throw new Error('The benchmark artifact exceeds the permitted size.');
+      throw new Error(tr('The benchmark artifact exceeds the permitted size.'));
     }
     return bytes;
   }
-  throw new Error('The benchmark artifact response did not include a readable body.');
+  throw new Error(tr('The benchmark artifact response did not include a readable body.'));
 };
 
 const sha256Hex = async (bytes: Uint8Array): Promise<string> => {
   if (!globalThis.crypto?.subtle) {
-    throw new Error('This browser cannot verify the benchmark artifact integrity.');
+    throw new Error(tr('This browser cannot verify the benchmark artifact integrity.'));
   }
   const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes.slice().buffer);
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
@@ -79,13 +80,13 @@ const verifyBytes = async (
   bytes: Uint8Array,
   expectedBytes: number,
   expectedSha256: string,
-  label: string,
+  errors: { size: string; hash: string },
 ): Promise<void> => {
   if (bytes.byteLength !== expectedBytes) {
-    throw new Error(`The benchmark ${label} size does not match its manifest.`);
+    throw new Error(errors.size);
   }
   if ((await sha256Hex(bytes)) !== expectedSha256.toLowerCase()) {
-    throw new Error(`The benchmark ${label} hash does not match its manifest.`);
+    throw new Error(errors.hash);
   }
 };
 
@@ -98,14 +99,20 @@ export const decodeBenchmarkReport = async (response: Response, report: Benchmar
     contentBytes = await readResponseBytes(response, MAX_REPORT_CONTENT_BYTES, true);
   } else {
     const artifactBytes = await readResponseBytes(response, MAX_ARTIFACT_BYTES);
-    await verifyBytes(artifactBytes, report.bytes, report.sha256, 'artifact');
+    await verifyBytes(artifactBytes, report.bytes, report.sha256, {
+      size: tr('The benchmark artifact size does not match its manifest.'),
+      hash: tr('The benchmark artifact hash does not match its manifest.'),
+    });
     if (typeof DecompressionStream === 'undefined') {
-      throw new Error('This browser cannot decompress the benchmark report. Open the standalone artifact instead.');
+      throw new Error(tr('This browser cannot decompress the benchmark report. Open the standalone artifact instead.'));
     }
     const stream = new Response(artifactBytes).body;
-    if (!stream) throw new Error('The benchmark artifact response did not include a readable body.');
+    if (!stream) throw new Error(tr('The benchmark artifact response did not include a readable body.'));
     contentBytes = await readStreamBytes(stream.pipeThrough(new DecompressionStream('gzip')), MAX_REPORT_CONTENT_BYTES);
   }
-  await verifyBytes(contentBytes, report.contentBytes, report.contentSha256, 'report content');
+  await verifyBytes(contentBytes, report.contentBytes, report.contentSha256, {
+    size: tr('The benchmark report content size does not match its manifest.'),
+    hash: tr('The benchmark report content hash does not match its manifest.'),
+  });
   return new TextDecoder('utf-8', { fatal: true }).decode(contentBytes);
 };

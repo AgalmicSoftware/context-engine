@@ -53,6 +53,8 @@ import {
 } from './documentLibraryCapabilityRouting';
 import { resolveDocumentLibraryAutoOpenDoc } from './documentLibraryAutoOpen';
 import { buildSbtListFilters, buildSessionListFilters } from './documentLibraryListFilters';
+import { tr } from '../../utilities/i18n/translate';
+import { trRich } from '../../utilities/i18n/translateRich';
 
 const log = createLogger('DocumentLibraryPanel');
 
@@ -306,7 +308,7 @@ const fetchArweaveBlobWithFallback = async (
     try {
       const resp = await fetch(url, { cache: 'no-store' });
       if (!resp.ok) {
-        lastErr = new Error(`Arweave fetch failed (${resp.status})`);
+        lastErr = new Error(tr('Arweave fetch failed ({status})', { status: resp.status }));
         continue;
       }
       if (isCurrent && !isCurrent()) return { ok: false, error: '', stale: true };
@@ -319,7 +321,7 @@ const fetchArweaveBlobWithFallback = async (
       lastErr = err;
     }
   }
-  return { ok: false, error: getErrorMessage(lastErr, 'Arweave fetch failed.') };
+  return { ok: false, error: getErrorMessage(lastErr, tr('Arweave fetch failed.')) };
 };
 
 export default function DocumentLibraryPanel({
@@ -739,7 +741,7 @@ export default function DocumentLibraryPanel({
         setCursor(nextCursor);
       } catch (err) {
         if (listRequestSeqRef.current !== requestSeq || activeListQueryKeyRef.current !== expectedQueryKey) return;
-        setError(getErrorMessage(err, 'Failed to load docs.'));
+        setError(getErrorMessage(err, tr('Failed to load docs.')));
       } finally {
         if (listRequestSeqRef.current === requestSeq && activeListQueryKeyRef.current === expectedQueryKey) {
           loadingRef.current = false;
@@ -839,12 +841,12 @@ export default function DocumentLibraryPanel({
       setViewerText('');
       setViewerMime('');
       setViewerBlobUrl('');
-      setViewerTitle(isEncrypted ? 'Decrypting…' : 'Loading…');
+      setViewerTitle(isEncrypted ? tr('Decrypting…') : tr('Loading…'));
 
       try {
         if (isCloudflareStorage) {
           if (isEncrypted) {
-            throw new Error('Lit-encrypted Cloudflare document reads are not implemented yet.');
+            throw new Error(tr('Lit-encrypted Cloudflare document reads are not implemented yet.'));
           }
           const response = await readSessionStorageBlobForDocs({
             storageRef,
@@ -859,7 +861,7 @@ export default function DocumentLibraryPanel({
           if (kind === 'link' || isTextLikeMime(mime)) {
             const text = await blob.text();
             return applyTextViewerState({
-              title: toStr(tagMap['CE-DocName']).trim() || (kind === 'link' ? 'Link record' : 'Document'),
+              title: toStr(tagMap['CE-DocName']).trim() || (kind === 'link' ? tr('Link record') : tr('Document')),
               mime: mime || (kind === 'link' ? 'application/json' : 'text/plain'),
               text: text || '',
             });
@@ -867,7 +869,7 @@ export default function DocumentLibraryPanel({
           const viewerBlob = toViewerBlob(blob, mime);
           const blobUrl = typeof URL !== 'undefined' ? URL.createObjectURL(viewerBlob.blob) : '';
           return applyBlobViewerState({
-            title: toStr(tagMap['CE-DocName']).trim() || 'Document',
+            title: toStr(tagMap['CE-DocName']).trim() || tr('Document'),
             mime: viewerBlob.mime,
             blobUrl,
           });
@@ -876,7 +878,7 @@ export default function DocumentLibraryPanel({
         if (isEncrypted) {
           const litHooks = getActiveLitHooks();
           if (!provider || !toStr(account).trim()) {
-            throw new Error('Connect a wallet to decrypt this document.');
+            throw new Error(tr('Connect a wallet to decrypt this document.'));
           }
           const { payload } = await litStorage.downloadEncryptedArweaveData({
             url: litStorage.buildLitArweaveUrl(txId),
@@ -895,7 +897,8 @@ export default function DocumentLibraryPanel({
           });
           if (!isCurrentViewerRequest()) return false;
 
-          const name = toStr(payload?.name || '').trim() || (kind === 'link' ? 'Encrypted link' : 'Encrypted document');
+          const name =
+            toStr(payload?.name || '').trim() || (kind === 'link' ? tr('Encrypted link') : tr('Encrypted document'));
           const mime = toStr(payload?.mime || '').trim();
           const text = litStorage.decodeLitPayloadToText(payload);
           if (text) {
@@ -907,7 +910,7 @@ export default function DocumentLibraryPanel({
           }
           const blob = litStorage.decodeLitPayloadToBlob(payload);
           if (!blob) {
-            throw new Error('Unable to decode encrypted document.');
+            throw new Error(tr('Unable to decode encrypted document.'));
           }
           const viewerBlob = toViewerBlob(blob, blob.type || mime);
           const blobUrl = typeof URL !== 'undefined' ? URL.createObjectURL(viewerBlob.blob) : '';
@@ -928,7 +931,7 @@ export default function DocumentLibraryPanel({
             },
           });
           return applyTextViewerState({
-            title: toStr(tagMap['CE-DocName']).trim() || 'Link record',
+            title: toStr(tagMap['CE-DocName']).trim() || tr('Link record'),
             mime: 'application/json',
             text: text || '',
           });
@@ -937,13 +940,13 @@ export default function DocumentLibraryPanel({
         const res = await fetchArweaveBlobWithFallback(txId, { isCurrent: isCurrentViewerRequest });
         if (!isCurrentViewerRequest()) return false;
         if (!res.ok && res.stale) return false;
-        if (!res.ok) throw new Error(res.error || 'Failed to fetch document.');
+        if (!res.ok) throw new Error(res.error || tr('Failed to fetch document.'));
         const blob = res.blob;
         const mime = toStr(res.contentType || blob.type || '').trim();
         if (isTextLikeMime(mime)) {
           const text = await blob.text();
           return applyTextViewerState({
-            title: toStr(tagMap['CE-DocName']).trim() || 'Document',
+            title: toStr(tagMap['CE-DocName']).trim() || tr('Document'),
             mime: mime || 'text/plain',
             text: text || '',
           });
@@ -951,15 +954,15 @@ export default function DocumentLibraryPanel({
         const viewerBlob = toViewerBlob(blob, mime);
         const blobUrl = typeof URL !== 'undefined' ? URL.createObjectURL(viewerBlob.blob) : '';
         return applyBlobViewerState({
-          title: toStr(tagMap['CE-DocName']).trim() || 'Document',
+          title: toStr(tagMap['CE-DocName']).trim() || tr('Document'),
           mime: viewerBlob.mime,
           blobUrl,
         });
       } catch (err) {
         if (!isCurrentViewerRequest()) return false;
         setViewerLoading(false);
-        setViewerError(getErrorMessage(err, 'Failed to open document.'));
-        setViewerTitle('Error');
+        setViewerError(getErrorMessage(err, tr('Failed to open document.')));
+        setViewerTitle(tr('Error'));
         return false;
       }
     },
@@ -1085,13 +1088,13 @@ export default function DocumentLibraryPanel({
     if (!allowsSbtDocumentControls) {
       return {
         ok: false,
-        error: 'This session profile does not enable on-chain SBT document audiences.',
+        error: tr('This session profile does not enable on-chain SBT document audiences.'),
       };
     }
     const litHooks = getActiveLitHooks();
     const saveKey = litHooks?.saveKey;
     if (!litHooks || typeof saveKey !== 'function') {
-      return { ok: false, error: 'Lit hooks not initialized; connect a wallet to encrypt.' };
+      return { ok: false, error: tr('Lit hooks not initialized; connect a wallet to encrypt.') };
     }
     const litHookOptions = {
       saveKey,
@@ -1103,7 +1106,7 @@ export default function DocumentLibraryPanel({
 
     if (audienceMode === 'sessionGate') {
       if (!docUploadsGate.hasRecipients) {
-        return { ok: false, error: 'Session docUploads gate is unavailable or empty.' };
+        return { ok: false, error: tr('Session docUploads gate is unavailable or empty.') };
       }
       const chainId = Number(docUploadsGate.chainId || documentNetwork?.id || 0) || null;
       const litChain = resolveLitChainUntyped({ chainId });
@@ -1113,7 +1116,7 @@ export default function DocumentLibraryPanel({
         litChain,
         mode: docUploadsGate.mode || 'any',
       });
-      if (!acc) return { ok: false, error: 'Session docUploads gate has no valid SBT addresses.' };
+      if (!acc) return { ok: false, error: tr('Session docUploads gate has no valid SBT addresses.') };
       return { ok: true, encrypted: true, chainId, litChain, accessControlConditions: acc, litHooks: litHookOptions };
     }
 
@@ -1126,7 +1129,7 @@ export default function DocumentLibraryPanel({
       litChain,
       mode: customGateMode || 'any',
     });
-    if (!acc) return { ok: false, error: 'Add at least one SBT address to encrypt.' };
+    if (!acc) return { ok: false, error: tr('Add at least one SBT address to encrypt.') };
     return { ok: true, encrypted: true, chainId, litChain, accessControlConditions: acc, litHooks: litHookOptions };
   }, [
     effectiveLocked,
@@ -1158,12 +1161,14 @@ export default function DocumentLibraryPanel({
 
     setError('');
     if (requiresLitDocumentStorage && !effectiveLocked) {
-      setError('Lit-Arweave session document storage requires encrypted uploads.');
+      setError(tr('Lit-Arweave session document storage requires encrypted uploads.'));
       return;
     }
     if (effectiveLocked && docProvider === STORAGE_BACKENDS.CLOUDFLARE) {
       setError(
-        'Lit-encrypted Cloudflare document uploads are not implemented yet. Upload plaintext to use worker-enforced storage access.',
+        tr(
+          'Lit-encrypted Cloudflare document uploads are not implemented yet. Upload plaintext to use worker-enforced storage access.',
+        ),
       );
       return;
     }
@@ -1180,11 +1185,11 @@ export default function DocumentLibraryPanel({
 
     // Arweave-backed session docs require sessionIdHex tags; Cloudflare storage is session-slug scoped.
     if (isArweaveBackedDocProvider && mode === 'session' && !normalizedSessionIdHex) {
-      setError('Session ID is unavailable; cannot upload session docs.');
+      setError(tr('Session ID is unavailable; cannot upload session docs.'));
       return;
     }
     if (mode === 'sbt' && (!normalizedSbtAddress || !Number(sbtChainId || documentNetwork?.id || 0))) {
-      setError('SBT association is missing; cannot upload group docs.');
+      setError(tr('SBT association is missing; cannot upload group docs.'));
       return;
     }
 
@@ -1228,7 +1233,9 @@ export default function DocumentLibraryPanel({
       const audience = resolveEncryptAudience();
       if (!audience.ok || !audience.encrypted) {
         throw new Error(
-          audience.ok ? 'Encryption audience unavailable.' : audience.error || 'Encryption audience unavailable.',
+          audience.ok
+            ? tr('Encryption audience unavailable.')
+            : audience.error || tr('Encryption audience unavailable.'),
         );
       }
 
@@ -1272,7 +1279,7 @@ export default function DocumentLibraryPanel({
       if (isCurrentUploadAttempt()) setFile(null);
     } catch (err) {
       if (isCurrentUploadAttempt()) {
-        setError(getErrorMessage(err, 'Upload failed.'));
+        setError(getErrorMessage(err, tr('Upload failed.')));
       }
     } finally {
       if (isCurrentUploadAttemptSeq() && isCurrentUploadContext()) {
@@ -1322,11 +1329,11 @@ export default function DocumentLibraryPanel({
     try {
       parsed = new URL(url);
     } catch (_) {
-      setError('Invalid URL.');
+      setError(tr('Invalid URL.'));
       return;
     }
     if (!/^https?:$/.test(parsed.protocol)) {
-      setError('URL must be http(s).');
+      setError(tr('URL must be http(s).'));
       return;
     }
 
@@ -1339,12 +1346,14 @@ export default function DocumentLibraryPanel({
     };
 
     if (requiresLitDocumentStorage && !effectiveLocked) {
-      setError('Lit-Arweave session document storage requires encrypted uploads.');
+      setError(tr('Lit-Arweave session document storage requires encrypted uploads.'));
       return;
     }
     if (effectiveLocked && docProvider === STORAGE_BACKENDS.CLOUDFLARE) {
       setError(
-        'Lit-encrypted Cloudflare document uploads are not implemented yet. Upload plaintext to use worker-enforced storage access.',
+        tr(
+          'Lit-encrypted Cloudflare document uploads are not implemented yet. Upload plaintext to use worker-enforced storage access.',
+        ),
       );
       return;
     }
@@ -1360,11 +1369,11 @@ export default function DocumentLibraryPanel({
     const tags = resolveAssociationTags({ kind: 'link', storage, plaintextMeta });
 
     if (isArweaveBackedDocProvider && mode === 'session' && !normalizedSessionIdHex) {
-      setError('Session ID is unavailable; cannot upload session docs.');
+      setError(tr('Session ID is unavailable; cannot upload session docs.'));
       return;
     }
     if (mode === 'sbt' && (!normalizedSbtAddress || !Number(sbtChainId || documentNetwork?.id || 0))) {
-      setError('SBT association is missing; cannot upload group docs.');
+      setError(tr('SBT association is missing; cannot upload group docs.'));
       return;
     }
 
@@ -1416,7 +1425,9 @@ export default function DocumentLibraryPanel({
       const audience = resolveEncryptAudience();
       if (!audience.ok || !audience.encrypted) {
         throw new Error(
-          audience.ok ? 'Encryption audience unavailable.' : audience.error || 'Encryption audience unavailable.',
+          audience.ok
+            ? tr('Encryption audience unavailable.')
+            : audience.error || tr('Encryption audience unavailable.'),
         );
       }
 
@@ -1464,7 +1475,7 @@ export default function DocumentLibraryPanel({
       }
     } catch (err) {
       if (isCurrentUrlUploadAttempt()) {
-        setError(getErrorMessage(err, 'Upload failed.'));
+        setError(getErrorMessage(err, tr('Upload failed.')));
       }
     } finally {
       if (isCurrentUploadAttemptSeq() && isCurrentUploadContext()) {
@@ -1500,7 +1511,7 @@ export default function DocumentLibraryPanel({
     <div className={compact ? `${styles.panel} ${styles.compact}` : styles.panel} data-testid={E2E_TESTIDS.DOC_PANEL}>
       <div className={styles.header}>
         <div className={styles.title} data-testid={E2E_TESTIDS.DOC_TITLE}>
-          Doc Library
+          {tr('Doc Library')}
         </div>
         <div className={styles.headerActions}>
           <Button
@@ -1511,7 +1522,7 @@ export default function DocumentLibraryPanel({
             className={styles.actionBtn}
             onClick={() => loadDocs({ reset: true })}
             disabled={!canList || loading}
-            title="Refresh"
+            title={tr('Refresh')}
             data-testid={E2E_TESTIDS.DOC_REFRESH}
           >
             <FontAwesomeIcon icon={faSync} />
@@ -1521,7 +1532,9 @@ export default function DocumentLibraryPanel({
 
       {!isUploadableDocProvider && (
         <div className={styles.notice}>
-          Doc library provider <code>{docProvider}</code> is not implemented yet for listing/upload.
+          {trRich('Doc library provider {provider} is not implemented yet for listing/upload.', {
+            provider: <code>{docProvider}</code>,
+          })}
         </div>
       )}
 
@@ -1530,8 +1543,11 @@ export default function DocumentLibraryPanel({
 
       {isArweaveBackedDocProvider && mode === 'session' && !normalizedSessionIdHex && (
         <div className={styles.notice}>
-          Session ID is unavailable for this session. Session docs are indexed by <code>sessionIdHex</code>, so
-          listing/upload is disabled.
+          {trRich(
+            'Session ID is unavailable for this session. Session docs are indexed by {field}, so listing/upload is disabled.',
+            // i18n-ignore: field name in code
+            { field: <code>sessionIdHex</code> },
+          )}
         </div>
       )}
 
@@ -1539,7 +1555,7 @@ export default function DocumentLibraryPanel({
         mode === 'sbt' &&
         (!normalizedSbtAddress || !Number(sbtChainId || documentNetwork?.id || 0)) && (
           <div className={styles.notice}>
-            Missing SBT association (chainId + address). Group docs listing/upload is disabled.
+            {tr('Missing SBT association (chainId + address). Group docs listing/upload is disabled.')}
           </div>
         )}
 
@@ -1614,7 +1630,7 @@ export default function DocumentLibraryPanel({
         data-testid={E2E_TESTIDS.DOC_VIEWER}
       >
         <ModalHeader toggle={closeViewer} data-testid={E2E_TESTIDS.DOC_VIEWER_TITLE}>
-          {viewerTitle || 'Document'}
+          {viewerTitle || tr('Document')}
         </ModalHeader>
         <ModalBody>
           <DocumentLibraryViewerBody

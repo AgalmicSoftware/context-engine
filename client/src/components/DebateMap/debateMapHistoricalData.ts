@@ -21,6 +21,7 @@ import type {
   HistoricalVoteEntry,
   LocalVoteDeltas,
 } from './debateMapTypes';
+import { tr } from '../../utilities/i18n/translate';
 
 export const EMPTY_HISTORICAL_CASES: HistoricalCase[] = [];
 
@@ -257,7 +258,7 @@ const normalizeHistoricalPatchOptions = (patchOptions: unknown, authors: string[
 
         return normalizedPatches.concat({
           id: name || `patch-${patchIndex}`,
-          name: name || `Patch option ${patchIndex + 1}`,
+          name: name || tr('Patch option {number}', { number: patchIndex + 1 }),
           summary,
           favoredBy,
         });
@@ -311,21 +312,21 @@ export const buildHistoricalCaseBrief = (
 
   const draftArticles = normalizeHistoricalDraftArticles(historicalCase?.draft_legal_code);
   const attackPanels = [
-    buildHistoricalCasePanel('Loophole exploit', 'primary', historicalCase?.loophole_exploit, [
-      { key: 'institution', label: 'Institution' },
-      { key: 'actor', label: 'Actor' },
-      { key: 'action', label: 'Action' },
-      { key: 'victims', label: 'Victims' },
-      { key: 'why_legal', label: 'Why legal' },
-      { key: 'why_immoral', label: 'Why immoral' },
+    buildHistoricalCasePanel(tr('Loophole exploit'), 'primary', historicalCase?.loophole_exploit, [
+      { key: 'institution', label: tr('Institution') },
+      { key: 'actor', label: tr('Actor') },
+      { key: 'action', label: tr('Action') },
+      { key: 'victims', label: tr('Victims') },
+      { key: 'why_legal', label: tr('Why legal') },
+      { key: 'why_immoral', label: tr('Why immoral') },
     ]),
-    buildHistoricalCasePanel('Overreach variant', 'secondary', historicalCase?.overreach_variant, [
-      { key: 'institution', label: 'Institution' },
-      { key: 'actor', label: 'Actor' },
-      { key: 'blocked_action', label: 'Blocked action' },
-      { key: 'who_gets_harmed', label: 'Who gets harmed' },
-      { key: 'why_illegal', label: 'Why illegal' },
-      { key: 'why_moral', label: 'Why moral' },
+    buildHistoricalCasePanel(tr('Overreach variant'), 'secondary', historicalCase?.overreach_variant, [
+      { key: 'institution', label: tr('Institution') },
+      { key: 'actor', label: tr('Actor') },
+      { key: 'blocked_action', label: tr('Blocked action') },
+      { key: 'who_gets_harmed', label: tr('Who gets harmed') },
+      { key: 'why_illegal', label: tr('Why illegal') },
+      { key: 'why_moral', label: tr('Why moral') },
     ]),
   ].filter((panel): panel is HistoricalCasePanel => Boolean(panel));
 
@@ -335,30 +336,50 @@ export const buildHistoricalCaseBrief = (
   const richWhyOtherFails = normalizeHistoricalCaseText(historicalCase?.why_other_patch_fails);
   const richOpenQuestion = normalizeHistoricalCaseText(historicalCase?.open_question);
 
+  // i18n-ignore: demo data (slice 7)
   let draftLegalCodeText = `A legislator starting from these principles would try to write a rule for ${nodeName} that is specific enough to draft from and broad enough to survive the next edge case. On this node, that means taking a clear position on ${axisText}.`;
+  // i18n-ignore: demo data (slice 7)
   let adversarialAttackText = `The adversarial move is to translate the abstract debate into a concrete case where the current rule starts producing consequences its authors may not have intended. ${summaryText}`;
+  // i18n-ignore: demo data (slice 7)
   let judgeTensionText = `The repo guidance says good principles should be specific enough to draft from, broad enough to create real tension, and honest enough to expose conflict. This case is difficult because ${authorText} bring draftable principles that do not collapse into a single obvious patch once ${nodeName} is under pressure.`;
+  // i18n-ignore: demo data (slice 7)
   let decisionPromptText = `What ruling would you adopt here, and what precedent would that create for the next version of the code?`;
 
   if (normalizedCategory.includes('loophole')) {
+    // i18n-ignore: demo data (slice 7)
     draftLegalCodeText = `A legislator starting from these principles would likely write a strong protective rule around ${nodeName}, then add a narrow operational exception so the system can still function in practice. That draft is the sort of code Loophole is meant to stress-test.`;
+    // i18n-ignore: demo data (slice 7)
     adversarialAttackText = `This is a Loophole Finder case: the action stays technically inside the rule while violating the moral objective that justified the rule in the first place. ${summaryText}`;
+    // i18n-ignore: demo data (slice 7)
     judgeTensionText = `The judge's problem is to close the exploit without breaking legitimate use. A patch that simply removes discretion may satisfy one figure's principles while violating the other figure's tolerable exceptions or state-capacity concerns.`;
+    // i18n-ignore: demo data (slice 7)
     decisionPromptText = `What patch closes the exploit in ${nodeName} without blocking the legitimate use that made the rule attractive in the first place?`;
   } else if (normalizedCategory.includes('overreach')) {
+    // i18n-ignore: demo data (slice 7)
     draftLegalCodeText = `A legislator starting from these principles would likely draft a rule that aggressively protects against the obvious abuse tied to ${nodeName}. The danger is that the code becomes too rigid once it meets emergencies, edge cases, or justified discretion.`;
+    // i18n-ignore: demo data (slice 7)
     adversarialAttackText = `This is an Overreach Finder case: the attack is to show that the current rule forbids conduct many people would still treat as morally acceptable or even required. ${summaryText}`;
+    // i18n-ignore: demo data (slice 7)
     judgeTensionText = `The judge cannot just carve out a broad exception, because that may reopen the original abuse path. The hard part is writing a narrower refinement that respects both figures' principles without turning the rule into swiss cheese.`;
+    // i18n-ignore: demo data (slice 7)
     decisionPromptText = `What exception or refinement preserves justified action here without reopening the abuse path that the original rule was trying to close?`;
   } else if (normalizedCategory.includes('judge')) {
+    // i18n-ignore: demo data (slice 7)
     draftLegalCodeText = `A legislator starting from these principles would already have some code on the books for ${nodeName}. This case matters because the next revision has to fit the growing precedent set, not start over from clean philosophical premises.`;
+    // i18n-ignore: demo data (slice 7)
     adversarialAttackText = `This is a precedent-building case: the real stress test is not just whether the present situation is difficult, but whether the next patch will collide with earlier commitments elsewhere in the code. ${summaryText}`;
+    // i18n-ignore: demo data (slice 7)
     judgeTensionText = `The judge has to preserve coherence across rounds. A patch that looks sensible for this dispute may undermine prior rulings, loosen future enforcement, or quietly privilege one figure's principles as the hidden default for every later case.`;
+    // i18n-ignore: demo data (slice 7)
     decisionPromptText = `If this becomes binding precedent for ${nodeName}, what future edge cases would it settle well, and which ones might it quietly break?`;
   } else if (normalizedCategory.includes('escalated')) {
+    // i18n-ignore: demo data (slice 7)
     draftLegalCodeText = `A legislator starting from these principles could still write real code for ${nodeName}, but the rule would encode a live philosophical disagreement rather than a settled consensus. That is why the case is already in escalation territory.`;
+    // i18n-ignore: demo data (slice 7)
     adversarialAttackText = `This is an escalated case in the Loophole sense: the system has found a dilemma where any clean answer seems to betray one serious principle in order to preserve another. ${summaryText}`;
+    // i18n-ignore: demo data (slice 7)
     judgeTensionText = `The judge cannot auto-resolve this without choosing which principle should dominate. That choice belongs to the human because it reveals a genuine fracture in the moral framework rather than a drafting oversight.`;
+    // i18n-ignore: demo data (slice 7)
     decisionPromptText = `If this becomes binding precedent for ${nodeName}, what future edge cases would it settle well, and which ones might it quietly break?`;
   }
 
@@ -376,8 +397,8 @@ export const buildHistoricalCaseBrief = (
     bestPatch: richBestPatch || null,
     whyOtherFails: richWhyOtherFails || null,
     precedentPressure: buildHistoricalCaseFieldRows(historicalCase?.precedent_pressure, [
-      { key: 'prior_ruling', label: 'Prior ruling' },
-      { key: 'future_case_at_risk', label: 'Future case at risk' },
+      { key: 'prior_ruling', label: tr('Prior ruling') },
+      { key: 'future_case_at_risk', label: tr('Future case at risk') },
     ]),
   };
 };

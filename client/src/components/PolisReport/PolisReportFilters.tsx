@@ -7,6 +7,7 @@ import {
 } from '../SurveyTool/surveyResultsHelpers';
 import reportStyles from './PolisReport.module.scss';
 import styles from './PolisReportFilters.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 // Raw Results' own filter panel, loaded when someone first opens it from the Report.
 const QuestionFilter = lazy(() => import('../SurveyTool/QuestionFilter'));
@@ -47,12 +48,12 @@ export function PolisReportFilterButton({ open, panelId, activeCount, onToggle }
       <button
         type="button"
         className={styles.button}
-        aria-label={`Filter: ${activeCount ? `${activeCount} active` : 'none active'}`}
+        aria-label={activeCount ? tr('Filter: {count} active', { count: activeCount }) : tr('Filter: none active')}
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         onClick={onToggle}
       >
-        Filter
+        {tr('Filter')}
         <FontAwesomeIcon icon={faFilter} className={styles.icon} aria-hidden="true" />
       </button>
     </span>
@@ -113,7 +114,7 @@ export function PolisReportFilterPanel({
   );
   return (
     <div id={id} className={`${reportStyles.pdfIgnore} ${styles.panel}`}>
-      <Suspense fallback={<p role="status">Loading filters…</p>}>
+      <Suspense fallback={<p role="status">{tr('Loading filters…')}</p>}>
         <QuestionFilter
           {...passedOn}
           resultsMode

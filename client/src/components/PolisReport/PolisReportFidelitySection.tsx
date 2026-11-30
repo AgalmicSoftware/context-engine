@@ -15,20 +15,21 @@ import PolisReportSectionToggleLabel from './PolisReportSectionToggleLabel';
 import { useFidelityOverview } from './useFidelityOverview';
 import styles from './PolisReportFidelitySection.module.scss';
 import reportStyles from './PolisReport.module.scss';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
-const TITLE = 'How well AIs predicted people';
+const TITLE = tr('How well AIs predicted people');
 const PLATFORM_LABELS: Record<string, string> = {
   chatgpt: 'ChatGPT',
   claude: 'Claude',
-  other: 'Other',
-  unknown: 'Not stated',
+  other: tr('Other'),
+  unknown: tr('Not stated'),
 };
 // Platforms are self-reported, so only the table's own entries can name one.
 const platformLabel = (platform: string): string =>
   Object.prototype.hasOwnProperty.call(PLATFORM_LABELS, platform) ? PLATFORM_LABELS[platform] : platform;
 const SERIES = [
-  { condition: 'shown', label: 'Drafts shown' },
-  { condition: 'blind', label: 'Drafts hidden' },
+  { condition: 'shown', label: tr('Drafts shown') },
+  { condition: 'blind', label: tr('Drafts hidden') },
 ] as const;
 
 const whole = (value: number): number => Math.round(value * 100);
@@ -36,8 +37,8 @@ const percent = (value: number | null | undefined): string =>
   typeof value === 'number' && Number.isFinite(value) ? `${whole(value)}%` : '–';
 const percentRange = (interval: [number, number] | null | undefined, unit = '%'): string =>
   interval ? `${whole(interval[0])}–${whole(interval[1])}${unit}` : '–';
-const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? '' : 's'}`;
-const people = (count: number): string => `${count} ${count === 1 ? 'person' : 'people'}`;
+const answers = (count: number): string => trPlural(count, '{count} answer', '{count} answers', { count });
+const people = (count: number): string => trPlural(count, '{count} person', '{count} people', { count });
 
 // A PDF can't show tooltips, so the report's PDF mode prints each explanation instead.
 const PdfMode = createContext(false);
@@ -84,18 +85,18 @@ function Tile({ id, label, help, estimate, detail, minimum }: TileProps) {
     <div className={styles.tile} role="group" aria-labelledby={`${id}-label`}>
       <div className={styles.tileLabel}>
         <span id={`${id}-label`}>{label}</span>
-        <Help id={id} label={`About ${label}`}>
+        <Help id={id} label={tr('About {name}', { name: label })}>
           {help}
         </Help>
       </div>
       {estimate.suppressed ? (
         <p className={styles.withheld}>
-          {estimate.participants < minimum ? `Fewer than ${minimum} people` : 'Withheld'}
+          {estimate.participants < minimum ? tr('Fewer than {count} people', { count: minimum }) : tr('Withheld')}
         </p>
       ) : (
         <>
           <p className={styles.value}>{percent(estimate.value)}</p>
-          <p className={styles.detail}>95% interval {percentRange(estimate.interval)}</p>
+          <p className={styles.detail}>{tr('95% interval {range}', { range: percentRange(estimate.interval) })}</p>
         </>
       )}
       <p className={styles.detail}>{detail}</p>
@@ -118,7 +119,7 @@ function CalibrationChart({ series }: { series: ChartSeries[] }) {
   return (
     <svg className={styles.chart} viewBox="0 0 260 240" role="img" aria-labelledby="ce-results-fidelity-chart-title">
       <title id="ce-results-fidelity-chart-title">
-        Stated confidence against the share of answers people kept; the diagonal is where they are equal.
+        {tr('Stated confidence against the share of answers people kept; the diagonal is where they are equal.')}
       </title>
       <rect className={styles.chartFrame} x={LEFT} y={TOP} width={SIDE} height={SIDE} />
       <line className={styles.chartDiagonal} x1={x(0)} y1={y(0)} x2={x(1)} y2={y(1)} />
@@ -133,10 +134,10 @@ function CalibrationChart({ series }: { series: ChartSeries[] }) {
         </React.Fragment>
       ))}
       <text className={styles.chartAxis} x={LEFT + SIDE / 2} y={238} textAnchor="middle">
-        Stated confidence
+        {tr('Stated confidence')}
       </text>
       <text className={styles.chartAxis} x={-(TOP + SIDE / 2)} y={12} transform="rotate(-90)" textAnchor="middle">
-        Kept unchanged
+        {tr('Kept unchanged')}
       </text>
       {series.map(({ condition, bins }) => (
         <g key={condition} className={styles[`series-${condition}`]}>
@@ -166,7 +167,7 @@ function Calibration({ calibration, minimum }: CalibrationProps) {
     const result = calibration[condition];
     return result ? [{ condition, label, result }] : [];
   });
-  if (!present.length) return <p className={styles.detail}>No draft stated a confidence to check yet.</p>;
+  if (!present.length) return <p className={styles.detail}>{tr('No draft stated a confidence to check yet.')}</p>;
   const tabled = present.flatMap(({ condition, label, result }) =>
     result.suppressed ? [] : [{ condition, label, bins: result.bins }],
   );
@@ -186,21 +187,26 @@ function Calibration({ calibration, minimum }: CalibrationProps) {
             ) : null}
             <strong>{label}:</strong>{' '}
             {result.suppressed
-              ? `withheld, fewer than ${minimum} people`
-              : `off by ${whole(result.expectedCalibrationError)} points on average (95% interval ${percentRange(result.errorInterval, '')}), ${plural(result.predictions, 'answer')} from ${people(result.participants)}`}
+              ? tr('withheld, fewer than {count} people', { count: minimum })
+              : tr('off by {points} points on average (95% interval {range}), {answers} from {people}', {
+                  points: whole(result.expectedCalibrationError),
+                  range: percentRange(result.errorInterval, ''),
+                  answers: answers(result.predictions),
+                  people: people(result.participants),
+                })}
           </li>
         ))}
       </ul>
       {tabled.length ? (
         <details className={styles.numbers}>
-          <summary>Numbers</summary>
+          <summary>{tr('Numbers')}</summary>
           <table className={styles.table}>
             <thead>
               <tr>
-                <th scope="col">Drafts</th>
-                <th scope="col">Stated confidence</th>
-                <th scope="col">Kept unchanged</th>
-                <th scope="col">Answers</th>
+                <th scope="col">{tr('Drafts')}</th>
+                <th scope="col">{tr('Stated confidence')}</th>
+                <th scope="col">{tr('Kept unchanged')}</th>
+                <th scope="col">{tr('Answers')}</th>
               </tr>
             </thead>
             <tbody>
@@ -210,7 +216,10 @@ function Calibration({ calibration, minimum }: CalibrationProps) {
                     <td>{label}</td>
                     {bin.suppressed ? (
                       <td colSpan={2}>
-                        {percentRange([bin.from, bin.to])}: fewer than {minimum} people
+                        {tr('{range}: fewer than {count} people', {
+                          range: percentRange([bin.from, bin.to]),
+                          count: minimum,
+                        })}
                       </td>
                     ) : (
                       <>
@@ -272,7 +281,10 @@ export default function PolisReportFidelitySection({
     if (!isInterviewFeatureEnabled(config)) return null;
     return (
       <p className={styles.pending} data-testid={E2E_TESTIDS.SESSION_RESULTS_FIDELITY}>
-        {TITLE} appears once these results include AI-prefill drafts from at least {people(minimum)}.
+        {tr('{title} appears once these results include AI-prefill drafts from at least {people}.', {
+          title: TITLE,
+          people: people(minimum),
+        })}
       </p>
     );
   }
@@ -280,10 +292,10 @@ export default function PolisReportFidelitySection({
   const hidden = mirrorScore.byCondition.blind;
   const expanded = open || pdfMode;
   // A minimum of 1, which Interview settings call off, withholds nothing.
-  const platformWithheld =
-    minimum > 1
-      ? ` A platform is withheld when fewer than ${minimum} people used it, or when showing it beside the other platforms and the hidden-draft score would let someone work out the score of fewer than ${minimum} others.`
-      : '';
+  const platformHelp = tr('Which AI drafted the answers, as each prefill reported it.');
+  const hiddenHelp = tr(
+    "The Mirror Score for drafts kept hidden until the person answered, so seeing the draft couldn't sway them.",
+  );
   return (
     <section
       className={reportStyles.sectionCollapse}
@@ -309,63 +321,80 @@ export default function PolisReportFidelitySection({
       <PdfMode.Provider value={pdfMode}>
         <div id={bodyId} className={`${reportStyles.statsSection} ${styles.body}`} hidden={!expanded}>
           <p className={styles.detail}>
-            {plural(coverage.predictions, 'AI-drafted answer')} from {people(coverage.participants)}, compared with what
-            they submitted.
+            {tr('{answers} from {people}, compared with what they submitted.', {
+              answers: trPlural(coverage.predictions, '{count} AI-drafted answer', '{count} AI-drafted answers', {
+                count: coverage.predictions,
+              }),
+              people: people(coverage.participants),
+            })}
           </p>
           <div className={styles.tiles}>
             <Tile
               id="ce-results-fidelity-mirror"
-              label="Mirror Score"
-              help="How closely the AI's drafts matched people's answers, from 0 to 100%. Near misses get partial credit, and each person counts once."
+              label={tr('Mirror Score')}
+              help={tr(
+                "How closely the AI's drafts matched people's answers, from 0 to 100%. Near misses get partial credit, and each person counts once.",
+              )}
               estimate={mirrorScore.overall}
-              detail="All drafts"
+              detail={tr('All drafts')}
               minimum={minimum}
             />
             {hidden ? (
               <Tile
                 id="ce-results-fidelity-hidden"
-                label="Hidden drafts"
-                help={`The Mirror Score for drafts kept hidden until the person answered, so seeing the draft couldn't sway them.${minimum > 1 ? ` Withheld when showing it beside the platforms would let someone work out the score of fewer than ${minimum} people.` : ''}`}
+                label={tr('Hidden drafts')}
+                help={
+                  minimum > 1
+                    ? `${hiddenHelp} ${tr('Withheld when showing it beside the platforms would let someone work out the score of fewer than {count} people.', { count: minimum })}`
+                    : hiddenHelp
+                }
                 estimate={hidden}
-                detail={plural(coverage.byCondition.blind, 'draft')}
+                detail={trPlural(coverage.byCondition.blind, '{count} draft', '{count} drafts', {
+                  count: coverage.byCondition.blind,
+                })}
                 minimum={minimum}
               />
             ) : null}
             {correctionRate.participants ? (
               <Tile
                 id="ce-results-fidelity-changed"
-                label="Changed"
-                help="How many of the choice drafts each person saw they changed before submitting, averaged over people."
+                label={tr('Changed')}
+                help={tr(
+                  'How many of the choice drafts each person saw they changed before submitting, averaged over people.',
+                )}
                 estimate={correctionRate}
-                detail="Choice drafts shown"
+                detail={tr('Choice drafts shown')}
                 minimum={minimum}
               />
             ) : null}
           </div>
           <section className={styles.section} aria-labelledby="ce-results-fidelity-confidence">
             <div className={styles.sectionHeading}>
-              <h3 id="ce-results-fidelity-confidence">Confidence</h3>
-              <Help id="ce-results-fidelity-calibration" label="About confidence">
-                When the AI says it is 80% sure, people should keep about 80% of those answers. Points below the
-                diagonal mean it was overconfident; above it, underconfident.
+              <h3 id="ce-results-fidelity-confidence">{tr('Confidence')}</h3>
+              <Help id="ce-results-fidelity-calibration" label={tr('About confidence')}>
+                {tr(
+                  'When the AI says it is 80% sure, people should keep about 80% of those answers. Points below the diagonal mean it was overconfident; above it, underconfident.',
+                )}
               </Help>
             </div>
             <Calibration calibration={calibration} minimum={minimum} />
           </section>
           <section className={styles.section} aria-labelledby="ce-results-fidelity-platforms">
             <div className={styles.sectionHeading}>
-              <h3 id="ce-results-fidelity-platforms">By platform</h3>
-              <Help id="ce-results-fidelity-platform" label="About platforms">
-                {`Which AI drafted the answers, as each prefill reported it.${platformWithheld}`}
+              <h3 id="ce-results-fidelity-platforms">{tr('By platform')}</h3>
+              <Help id="ce-results-fidelity-platform" label={tr('About platforms')}>
+                {minimum > 1
+                  ? `${platformHelp} ${tr('A platform is withheld when fewer than {count} people used it, or when showing it beside the other platforms and the hidden-draft score would let someone work out the score of fewer than {count} others.', { count: minimum })}`
+                  : platformHelp}
               </Help>
             </div>
             <table className={styles.table}>
               <thead>
                 <tr>
-                  <th scope="col">Platform</th>
-                  <th scope="col">Mirror Score</th>
-                  <th scope="col">95% interval</th>
-                  <th scope="col">People</th>
+                  <th scope="col">{tr('Platform')}</th>
+                  <th scope="col">{tr('Mirror Score')}</th>
+                  <th scope="col">{tr('95% interval')}</th>
+                  <th scope="col">{tr('People')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -374,7 +403,9 @@ export default function PolisReportFidelitySection({
                     <th scope="row">{platformLabel(platform)}</th>
                     {estimate.suppressed ? (
                       <td colSpan={2}>
-                        {estimate.participants < minimum ? `Fewer than ${minimum} people` : 'Withheld'}
+                        {estimate.participants < minimum
+                          ? tr('Fewer than {count} people', { count: minimum })
+                          : tr('Withheld')}
                       </td>
                     ) : (
                       <>

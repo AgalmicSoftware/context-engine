@@ -86,6 +86,7 @@ import DebateMapGeneratedSummary from './DebateMapGeneratedSummary';
 import { createTextMeasurer, fitPackedAtlasCirclesToBox, fitPackedAtlasLabel } from './packedAtlasFit';
 import { QuadraticQuestionPreview } from './QuadraticQuestionPreview';
 import { QuestionAnalysisNote } from './QuestionAnalysisNote';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
 const StandalonePoliticalCompass = React.lazy(() =>
   import('../DemoViews/DebateHUD/PoliticalCompassView').then((module) => ({
@@ -331,7 +332,7 @@ export const DEBATE_VISUAL_MODES = Object.freeze({
   LIST: 'list',
 });
 
-const DEMO_LEVEL_LABELS = ['Category', 'Sub-Category', 'Topic', 'Instance'];
+const DEMO_LEVEL_LABELS = [tr('Category'), tr('Sub-Category'), tr('Topic'), tr('Instance')];
 const LEVEL_DOT_CLASSES = ['category', 'subcategory', 'topic', 'instance'];
 
 // The node atlas (the orbital picture) is hidden for now, its code kept so it can come back; the switch calls the
@@ -384,7 +385,7 @@ export const getTopAtlasNodesByHeat = (nodes: DebateNode[] = [], limit = 3): Deb
 const getAtlasCenterNode = (
   atlasRoot: DebateNode | null,
   data: DebateNode[],
-  rootLabel = 'AI Policy Atlas',
+  rootLabel = tr('AI Policy Atlas'),
 ): DebateNode => (atlasRoot ? atlasRoot : { id: 'virtual-root', name: rootLabel, children: data, depth: -1 });
 
 export const measureAtlasContainer = (
@@ -577,8 +578,10 @@ export const measureDebateNode = (
 // The number a row was ranked by, in words, so the order is not a black box.
 export const describeDebateListRank = (node: DebateNode, sort: DebateListSort): string => {
   const { split, largest, held, answered } = measureDebateNode(node);
-  if (sort === 'split') return split === null ? '' : `${largest} of ${held} in the largest position`;
-  if (sort === 'answered') return answered > 0 ? `${answered} answered` : '';
+  if (sort === 'split')
+    return split === null ? '' : tr('{largest} of {held} in the largest position', { largest, held });
+  if (sort === 'answered')
+    return answered > 0 ? trPlural(answered, '{count} answered', '{count} answered', { count: answered }) : '';
   return '';
 };
 export const sortDebateList = <T extends DebateNode>(nodes: T[], sort: DebateListSort): T[] => {
@@ -671,7 +674,7 @@ const AtlasChrome = ({
     {atlasRoot && (
       <div ref={headerRef} className={styles.atlasLevelHeader}>
         <button type="button" className={styles.backArrow} onClick={handleBack}>
-          <FontAwesomeIcon icon={faArrowLeft} /> Up Level
+          <FontAwesomeIcon icon={faArrowLeft} /> {tr('Up Level')}
         </button>
         {title && (
           <button
@@ -679,8 +682,8 @@ const AtlasChrome = ({
             className={styles.packedAtlasTitleButton}
             data-testid={E2E_TESTIDS.ATLAS_TITLE_ACTION}
             data-ce-node-id={atlasRoot.id || ''}
-            aria-label={`Open ${title}`}
-            title={`Open ${title}`}
+            aria-label={tr('Open {title}', { title })}
+            title={tr('Open {title}', { title })}
             onClick={() => onNodeClick(atlasRoot)}
           >
             <span className={styles.packedAtlasTitle}>{title}</span>
@@ -692,7 +695,7 @@ const AtlasChrome = ({
 
     {!atlasRoot && !readOnly && (
       <button type="button" className={styles.hotDebatesBtn} onClick={() => setShowActiveDebates((prev) => !prev)}>
-        <FontAwesomeIcon icon={faFire} /> Top Debates
+        <FontAwesomeIcon icon={faFire} /> {tr('Top Debates')}
       </button>
     )}
 
@@ -700,12 +703,12 @@ const AtlasChrome = ({
       <div className={`${styles.topNodesOverlay} ${showActiveDebates ? styles.visible : ''}`}>
         <h3>
           <span>
-            <FontAwesomeIcon icon={faFire} /> Active Debates
+            <FontAwesomeIcon icon={faFire} /> {tr('Active Debates')}
           </span>
           <button
             type="button"
             className={styles.minimizeBtn}
-            aria-label="Minimize active debates"
+            aria-label={tr('Minimize active debates')}
             onClick={() => setShowActiveDebates(false)}
           >
             <FontAwesomeIcon icon={faTimes} />
@@ -1229,7 +1232,7 @@ const PackedAtlasView = ({
 
 export const AtlasView = ({
   data,
-  rootLabel = 'AI Policy Atlas',
+  rootLabel = tr('AI Policy Atlas'),
   onNodeClick,
   atlasLayoutMode = ATLAS_LAYOUT_MODES.ORBITAL,
   readOnly = false,
@@ -1421,17 +1424,17 @@ const Modal = ({
   const getQuestionTypeLabel = (questionType: unknown): string => {
     switch (normalizeQuestionType(questionType)) {
       case 'binary':
-        return 'Binary';
+        return tr('Binary');
       case 'rating':
-        return 'Rating';
+        return tr('Rating');
       case 'quadratic':
-        return 'Quadratic allocation';
+        return tr('Quadratic allocation');
       case 'multichoice':
-        return 'Multiple Choice';
+        return tr('Multiple Choice');
       case 'freeform':
-        return 'Freeform';
+        return tr('Freeform');
       default:
-        return 'Question';
+        return tr('Question');
     }
   };
 
@@ -1486,9 +1489,9 @@ const Modal = ({
     if (questionType === 'binary') {
       return (
         <div className={styles.binaryPills} aria-hidden="true">
-          <span>Agree</span>
-          <span>Unsure</span>
-          <span>Disagree</span>
+          <span>{tr('Agree')}</span>
+          <span>{tr('Unsure')}</span>
+          <span>{tr('Disagree')}</span>
         </div>
       );
     }
@@ -1511,7 +1514,7 @@ const Modal = ({
     if (questionType === 'multichoice') {
       const options = getQuestionOptions(question);
       if (options.length === 0) {
-        return <div className={styles.optionsUnavailable}>Options unavailable</div>;
+        return <div className={styles.optionsUnavailable}>{tr('Options unavailable')}</div>;
       }
 
       return (
@@ -1528,7 +1531,7 @@ const Modal = ({
 
     return (
       <div className={styles.freeformArea} aria-hidden="true">
-        <span>Type your response...</span>
+        <span>{tr('Type your response...')}</span>
       </div>
     );
   };
@@ -1583,8 +1586,8 @@ const Modal = ({
   const historicalCaseCount = historicalCases.length;
   // A session's own atlas says what the chart is for; the demo atlas keeps its chart's name.
   const compassTitle = readOnly
-    ? 'Where participants stand'
-    : content?.compass?.xAxis?.label || content?.name || 'Compass';
+    ? tr('Where participants stand')
+    : content?.compass?.xAxis?.label || content?.name || tr('Compass');
 
   // A reader takes in the AI's summary, then sees it on the chart, before the lists. With no summary the chart keeps
   // its place after them.
@@ -1603,7 +1606,7 @@ const Modal = ({
       >
         <FontAwesomeIcon icon={compassOpen ? faCaretUp : faCaretDown} style={{ marginRight: 6 }} />
         <span>{compassTitle}</span>
-        <span className={styles.collapseToggle}>{compassOpen ? 'Hide' : 'Show'}</span>
+        <span className={styles.collapseToggle}>{compassOpen ? tr('Hide') : tr('Show')}</span>
       </div>
       {compassOpen && (
         <div className={`${styles.collapseContent} ${styles.compassSection}`}>
@@ -1612,7 +1615,9 @@ const Modal = ({
               <StandalonePoliticalCompass compass={compassData as any} />
             </React.Suspense>
           </div>
-          {!compassData.points?.length && <p className={styles.compassEmpty}>No one is placed on this compass yet.</p>}
+          {!compassData.points?.length && (
+            <p className={styles.compassEmpty}>{tr('No one is placed on this compass yet.')}</p>
+          )}
         </div>
       )}
     </div>
@@ -1620,9 +1625,10 @@ const Modal = ({
 
   // Logic for Depth Label and Styling
   const depthIndex = content.depth !== undefined ? content.depth : content.parentPath ? content.parentPath.length : 0;
-  const depthLabel = levelLabels[Math.min(depthIndex, levelLabels.length - 1)] || 'Node';
+  const depthLabel = levelLabels[Math.min(depthIndex, levelLabels.length - 1)] || tr('Node');
   const depthClass = `depth${Math.min(depthIndex, 3)}`; // used for color mapping
 
+  // i18n-ignore: tag names go into the tag route on click
   const tags = readOnly ? [] : ['AI Safety', 'Policy'];
   const tagStableKeys = getDebateTagStableKeys(tags);
 
@@ -1643,12 +1649,16 @@ const Modal = ({
     const overflowLabel = overflowCount > 0 ? voters.slice(visibleVoters.length).join(', ') : '';
 
     return (
-      <div className={styles.voterAvatars} title={voters.join(', ')} aria-label={`Supported by ${voters.join(', ')}`}>
+      <div
+        className={styles.voterAvatars}
+        title={voters.join(', ')}
+        aria-label={tr('Supported by {voters}', { voters: voters.join(', ') })}
+      >
         {visibleVoters.map((voter, index) => (
           <img
             key={`${argumentId}-${voter}`}
             src={getUserAvatar(voter)}
-            alt={`${voter} avatar`}
+            alt={tr('{name} avatar', { name: voter })}
             title={voter}
             style={{ zIndex: visibleVoters.length - index }}
             onError={(event) => handleUserAvatarError(event, voter)}
@@ -1677,8 +1687,8 @@ const Modal = ({
         {!readOnly && (
           <div
             className={styles.argumentStrength}
-            title={`Strength ${clampedStrength}/10`}
-            aria-label={`Strength ${clampedStrength} out of 10`}
+            title={tr('Strength {strength}/10', { strength: clampedStrength })}
+            aria-label={tr('Strength {strength} out of 10', { strength: clampedStrength })}
           >
             <span style={{ width: strengthPercent }} />
           </div>
@@ -1767,7 +1777,7 @@ const Modal = ({
               data-ce-case-id={caseKey}
               onClick={() => setExpandedHistoricalCaseId((currentValue) => (currentValue === caseKey ? '' : caseKey))}
             >
-              {isExpanded ? 'Hide brief' : 'View full brief'}
+              {isExpanded ? tr('Hide brief') : tr('View full brief')}
             </button>
             {historicalCase.url ? (
               <a
@@ -1776,7 +1786,7 @@ const Modal = ({
                 target="_blank"
                 className={styles.historicalCaseSource}
               >
-                {historicalCase.source_label || 'Source'}
+                {historicalCase.source_label || tr('Source')}
               </a>
             ) : null}
           </div>
@@ -1790,7 +1800,7 @@ const Modal = ({
             data-ce-case-id={caseKey}
           >
             <div className={styles.historicalCaseDetailBlock}>
-              <div className={styles.historicalCaseDetailLabel}>Moral principles</div>
+              <div className={styles.historicalCaseDetailLabel}>{tr('Moral principles')}</div>
               {brief.figurePrinciples.length > 0 ? (
                 <div className={styles.historicalCasePrinciplesGrid}>
                   {brief.figurePrinciples.map((figureEntry) => (
@@ -1804,7 +1814,7 @@ const Modal = ({
                         </ul>
                       ) : (
                         <p className={styles.historicalCaseEmptyText}>
-                          No figure-specific principles were attached to this case.
+                          {tr('No figure-specific principles were attached to this case.')}
                         </p>
                       )}
                     </div>
@@ -1812,12 +1822,12 @@ const Modal = ({
                 </div>
               ) : (
                 <p className={styles.historicalCaseEmptyText}>
-                  No figure-specific principles were attached to this case.
+                  {tr('No figure-specific principles were attached to this case.')}
                 </p>
               )}
             </div>
             <div className={styles.historicalCaseDetailBlock}>
-              <div className={styles.historicalCaseDetailLabel}>Draft legal code</div>
+              <div className={styles.historicalCaseDetailLabel}>{tr('Draft legal code')}</div>
               {brief.draftLegalCode &&
               typeof brief.draftLegalCode === 'object' &&
               Array.isArray(brief.draftLegalCode.articles) ? (
@@ -1834,7 +1844,7 @@ const Modal = ({
               )}
             </div>
             <div className={styles.historicalCaseDetailBlock}>
-              <div className={styles.historicalCaseDetailLabel}>Adversarial attack</div>
+              <div className={styles.historicalCaseDetailLabel}>{tr('Adversarial attack')}</div>
               {brief.adversarialAttack?.panels?.length > 0 ? (
                 <div className={styles.historicalCaseExploitGrid}>
                   {brief.adversarialAttack.panels.map((panel) => (
@@ -1857,26 +1867,28 @@ const Modal = ({
             </div>
             {brief.whyHard ? (
               <div className={`${styles.historicalCaseDetailBlock} ${styles.historicalCaseInsightBlock}`}>
-                <div className={styles.historicalCaseDetailLabel}>Why this case is hard</div>
+                <div className={styles.historicalCaseDetailLabel}>{tr('Why this case is hard')}</div>
                 <p>{brief.whyHard}</p>
               </div>
             ) : null}
             <div className={styles.historicalCaseDetailBlock}>
-              <div className={styles.historicalCaseDetailLabel}>Judge tension</div>
+              <div className={styles.historicalCaseDetailLabel}>{tr('Judge tension')}</div>
               <p>{brief.judgeTension}</p>
             </div>
             {brief.precedentPressure.length > 0 ? (
               <div className={`${styles.historicalCaseDetailBlock} ${styles.historicalCasePrecedentBlock}`}>
-                <div className={styles.historicalCaseDetailLabel}>Precedent pressure</div>
+                <div className={styles.historicalCaseDetailLabel}>{tr('Precedent pressure')}</div>
                 {renderHistoricalCaseFieldRows(brief.precedentPressure)}
               </div>
             ) : null}
             {brief.patchOptions.length > 0 ? (
               <div className={`${styles.historicalCaseDetailBlock} ${styles.historicalCasePatchOptionsBlock}`}>
                 <div className={styles.historicalCaseSectionHeader}>
-                  <div className={styles.historicalCaseDetailLabel}>Patch options</div>
+                  <div className={styles.historicalCaseDetailLabel}>{tr('Patch options')}</div>
                   {brief.bestPatch ? (
-                    <div className={styles.historicalCaseBestPatchPill}>Best patch: {brief.bestPatch}</div>
+                    <div className={styles.historicalCaseBestPatchPill}>
+                      {tr('Best patch: {patch}', { patch: brief.bestPatch })}
+                    </div>
                   ) : null}
                 </div>
                 <div className={styles.historicalCasePatchGrid}>
@@ -1897,13 +1909,13 @@ const Modal = ({
                       }
                     >
                       {normalizedBestPatch && patch.name.trim().toLowerCase() === normalizedBestPatch ? (
-                        <div className={styles.historicalCasePatchBadge}>Best patch</div>
+                        <div className={styles.historicalCasePatchBadge}>{tr('Best patch')}</div>
                       ) : null}
                       <div className={styles.historicalCasePatchName}>{patch.name}</div>
                       {patch.summary ? <p>{patch.summary}</p> : null}
                       {patch.favoredBy.length > 0 ? (
                         <div className={styles.historicalCasePatchFavoredBy}>
-                          <span>Favored by</span>
+                          <span>{tr('Favored by')}</span>
                           <div className={styles.historicalCasePatchFavoredByList}>
                             {patch.favoredBy.map((favoredByEntry, favoredByIndex) => (
                               <span key={`${patch.id}-favored-${favoredByIndex}`}>{favoredByEntry}</span>
@@ -1918,18 +1930,18 @@ const Modal = ({
             ) : null}
             {brief.bestPatch && !hasBestPatchCard ? (
               <div className={styles.historicalCaseDetailBlock}>
-                <div className={styles.historicalCaseDetailLabel}>Best patch</div>
+                <div className={styles.historicalCaseDetailLabel}>{tr('Best patch')}</div>
                 <p>{brief.bestPatch}</p>
               </div>
             ) : null}
             {brief.whyOtherFails ? (
               <div className={styles.historicalCaseDetailBlock}>
-                <div className={styles.historicalCaseDetailLabel}>Why the runner-up fails</div>
+                <div className={styles.historicalCaseDetailLabel}>{tr('Why the runner-up fails')}</div>
                 <p>{brief.whyOtherFails}</p>
               </div>
             ) : null}
             <div className={`${styles.historicalCaseDetailBlock} ${styles.historicalCaseDecisionBlock}`}>
-              <div className={styles.historicalCaseDetailLabel}>Open question</div>
+              <div className={styles.historicalCaseDetailLabel}>{tr('Open question')}</div>
               <p>{brief.decisionPrompt}</p>
             </div>
           </div>
@@ -1953,7 +1965,7 @@ const Modal = ({
           {/* Left: Title + Link Button */}
           <div className={styles.titleSection}>
             <h2 className={styles.modalTitle}>{content.name}</h2>
-            <button className={styles.linkButton} onClick={onCopy} title="Copy Deep Link URL">
+            <button className={styles.linkButton} onClick={onCopy} title={tr('Copy Deep Link URL')}>
               <FontAwesomeIcon icon={copied ? faCheck : faLink} />
             </button>
           </div>
@@ -1966,7 +1978,7 @@ const Modal = ({
                   <div
                     className={`${styles.voteArrow} ${styles.up}`}
                     onClick={() => setActiveVoteType('up')}
-                    title="Cast Upvotes"
+                    title={tr('Cast Upvotes')}
                   >
                     <FontAwesomeIcon icon={faArrowUp} />
                   </div>
@@ -1990,7 +2002,7 @@ const Modal = ({
                   <div
                     className={`${styles.voteArrow} ${styles.down}`}
                     onClick={() => setActiveVoteType('down')}
-                    title="Cast Downvotes"
+                    title={tr('Cast Downvotes')}
                   >
                     <FontAwesomeIcon icon={faArrowDown} />
                   </div>
@@ -2036,7 +2048,13 @@ const Modal = ({
 
           {/* Right: Close Control Only */}
           <div className={styles.modalControls}>
-            <button type="button" className={styles.closeIcon} onClick={onClose} title="Close" aria-label="Close">
+            <button
+              type="button"
+              className={styles.closeIcon}
+              onClick={onClose}
+              title={tr('Close')}
+              aria-label={tr('Close')}
+            >
               <FontAwesomeIcon icon={faTimes} />
             </button>
           </div>
@@ -2053,7 +2071,7 @@ const Modal = ({
               key={tagStableKeys[i] || `tag:${String(t)}`}
               className={`${styles.tag} ${styles.clickable}`}
               onClick={() => onTagClick && onTagClick(t)}
-              title={`Go to ${t}`}
+              title={tr('Go to {tag}', { tag: t })}
             >
               {t}
             </button>
@@ -2081,21 +2099,21 @@ const Modal = ({
               onKeyDown={(event) => handleCollapseHeaderKeyDown(event, () => setArgumentsOpen(!argumentsOpen))}
             >
               <FontAwesomeIcon icon={argumentsOpen ? faCaretUp : faCaretDown} style={{ marginRight: 6 }} />
-              <span>Key Arguments</span>
+              <span>{tr('Key Arguments')}</span>
               {totalArgumentCount ? <span className={styles.collapseCount}>({totalArgumentCount})</span> : null}
-              <span className={styles.collapseToggle}>{argumentsOpen ? 'Hide' : 'Show'}</span>
+              <span className={styles.collapseToggle}>{argumentsOpen ? tr('Hide') : tr('Show')}</span>
             </div>
             {argumentsOpen && (
               <div className={`${styles.collapseContent} ${styles.argumentsSection}`}>
                 <div className={styles.argumentColumns}>
                   <div className={styles.argumentColumn} data-side="pro">
-                    <h4>For</h4>
+                    <h4>{tr('For')}</h4>
                     {proArguments.map((argument, index) =>
                       renderArgumentCard(argument, 'pro', `pro-${argument?.id || index}`),
                     )}
                   </div>
                   <div className={styles.argumentColumn} data-side="con">
-                    <h4>Against</h4>
+                    <h4>{tr('Against')}</h4>
                     {conArguments.map((argument, index) =>
                       renderArgumentCard(argument, 'con', `con-${argument?.id || index}`),
                     )}
@@ -2119,9 +2137,9 @@ const Modal = ({
               }
             >
               <FontAwesomeIcon icon={historicalCasesOpen ? faCaretUp : faCaretDown} style={{ marginRight: 6 }} />
-              <span>Historical Cases</span>
+              <span>{tr('Historical Cases')}</span>
               {historicalCaseCount ? <span className={styles.collapseCount}>({historicalCaseCount})</span> : null}
-              <span className={styles.collapseToggle}>{historicalCasesOpen ? 'Hide' : 'Show'}</span>
+              <span className={styles.collapseToggle}>{historicalCasesOpen ? tr('Hide') : tr('Show')}</span>
             </div>
             {historicalCasesOpen && (
               <div className={`${styles.collapseContent} ${styles.historicalCasesSection}`}>
@@ -2144,15 +2162,15 @@ const Modal = ({
               onKeyDown={(event) => handleCollapseHeaderKeyDown(event, () => setQuestionsOpen(!questionsOpen))}
             >
               <FontAwesomeIcon icon={questionsOpen ? faCaretUp : faCaretDown} style={{ marginRight: 6 }} />
-              <span>Questions</span>
+              <span>{tr('Questions')}</span>
               {questionCount ? <span className={styles.collapseCount}>({questionCount})</span> : null}
-              <span className={styles.collapseToggle}>{questionsOpen ? 'Hide' : 'Show'}</span>
+              <span className={styles.collapseToggle}>{questionsOpen ? tr('Hide') : tr('Show')}</span>
             </div>
             {!questionsOpen && (
               <div className={styles.collapseSearchText} aria-hidden="true">
                 {questions.map((q, i) => (
                   <span key={questionSearchKeys[i] || getDebateQuestionStableKey(q, 'question-search')}>
-                    {q.question || q.prompt || 'Untitled question'}
+                    {q.question || q.prompt || tr('Untitled question')}
                   </span>
                 ))}
               </div>
@@ -2168,7 +2186,7 @@ const Modal = ({
                 )}
                 {questions.map((q, i) => {
                   const questionType = normalizeQuestionType(q.questionType || q.type);
-                  const questionText = q.question || q.prompt || 'Untitled question';
+                  const questionText = q.question || q.prompt || tr('Untitled question');
                   const questionAuthor = q.username ? String(q.username).trim() : '';
                   const authorAvatar = questionAuthor ? getUserAvatar(questionAuthor) : '';
                   const questionHref =
@@ -2187,7 +2205,7 @@ const Modal = ({
                             href: questionHref,
                             target: '_blank',
                             rel: 'noopener noreferrer',
-                            'aria-label': `Answer: ${questionText} (opens in a new tab)`,
+                            'aria-label': tr('Answer: {question} (opens in a new tab)', { question: questionText }),
                           }
                         : {})}
                     >
@@ -2199,11 +2217,11 @@ const Modal = ({
                               {authorAvatar ? (
                                 <img
                                   src={authorAvatar}
-                                  alt={`${questionAuthor} avatar`}
+                                  alt={tr('{name} avatar', { name: questionAuthor })}
                                   onError={(event) => handleUserAvatarError(event, questionAuthor)}
                                 />
                               ) : null}
-                              <span>By {questionAuthor}</span>
+                              <span>{tr('By {author}', { author: questionAuthor })}</span>
                             </div>
                           )}
                         </div>
@@ -2214,7 +2232,7 @@ const Modal = ({
                       <div className={styles.pileCardBody}>{renderQuestionPreview(q)}</div>
                       {questionHref && (
                         <span className={styles.pileCardAction} aria-hidden="true">
-                          Answer <FontAwesomeIcon icon={faExternalLinkAlt} />
+                          {tr('Answer')} <FontAwesomeIcon icon={faExternalLinkAlt} />
                         </span>
                       )}
                     </CardTag>
@@ -2245,14 +2263,19 @@ const SuggestNodeModal = ({ isOpen, onClose, parentNode, parentPath = [], onSubm
     <div className={styles.modalOverlay}>
       <div className={`${styles.modalContent} ${styles.suggestModalContainer}`}>
         <div className={styles.modalHeader}>
-          <h2 className={styles.modalTitle}>Suggest New Topic</h2>
-          <button type="button" className={styles.closeIcon} onClick={onClose} aria-label="Close suggestion dialog">
+          <h2 className={styles.modalTitle}>{tr('Suggest New Topic')}</h2>
+          <button
+            type="button"
+            className={styles.closeIcon}
+            onClick={onClose}
+            aria-label={tr('Close suggestion dialog')}
+          >
             <FontAwesomeIcon icon={faTimes} />
           </button>
         </div>
 
         <div className={styles.lineageDisplay}>
-          <span className={styles.lineageLabel}>Path:</span>
+          <span className={styles.lineageLabel}>{tr('Path:')}</span>
           {lineage.map((node, i) => (
             <span key={getDebateNodeStableKey(node, `lineage-${i}`)} className={styles.lineageItem}>
               {node.name}{' '}
@@ -2263,23 +2286,23 @@ const SuggestNodeModal = ({ isOpen, onClose, parentNode, parentPath = [], onSubm
 
         <div className={styles.suggestNodeContent}>
           <FormGroup>
-            <Label for="nodeTitle">New Topic Title</Label>
+            <Label for="nodeTitle">{tr('New Topic Title')}</Label>
             <Input
               id="nodeTitle"
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. AI Liability Standards..."
+              placeholder={tr('e.g. AI Liability Standards...')}
               autoFocus
               className={styles.glassInput}
             />
           </FormGroup>
           <div className={styles.modalActions}>
             <button className={styles.cancelBtn} onClick={onClose}>
-              Cancel
+              {tr('Cancel')}
             </button>
             <button className={styles.submitBtn} onClick={handleSubmit} disabled={!title.trim()}>
-              Submit Proposal
+              {tr('Submit Proposal')}
             </button>
           </div>
         </div>
@@ -2367,7 +2390,7 @@ const TreeNode = ({
               e.stopPropagation();
               onSuggestNode(node, parentPath);
             }}
-            title="Suggest sub-topic"
+            title={tr('Suggest sub-topic')}
           >
             <FontAwesomeIcon icon={faPlus} />
           </div>
@@ -2380,7 +2403,7 @@ const TreeNode = ({
               e.stopPropagation();
               setIsCollapsed(!isCollapsed);
             }}
-            title={isCollapsed ? 'Expand Branch' : 'Collapse Branch'}
+            title={isCollapsed ? tr('Expand Branch') : tr('Collapse Branch')}
           >
             <FontAwesomeIcon icon={isCollapsed ? faCaretDown : faCaretUp} />
           </div>
@@ -2421,19 +2444,19 @@ const Legend = () => (
   <div className={styles.legendContainer}>
     <div className={styles.legendItem}>
       <div className={`${styles.legendDot} ${styles.category}`}></div>
-      <span className={styles.legendText}>Category</span>
+      <span className={styles.legendText}>{tr('Category')}</span>
     </div>
     <div className={styles.legendItem}>
       <div className={`${styles.legendDot} ${styles.subcategory}`}></div>
-      <span className={styles.legendText}>Sub-Category</span>
+      <span className={styles.legendText}>{tr('Sub-Category')}</span>
     </div>
     <div className={styles.legendItem}>
       <div className={`${styles.legendDot} ${styles.topic}`}></div>
-      <span className={styles.legendText}>Topic</span>
+      <span className={styles.legendText}>{tr('Topic')}</span>
     </div>
     <div className={styles.legendItem}>
       <div className={`${styles.legendDot} ${styles.instance}`}></div>
-      <span className={styles.legendText}>Instance</span>
+      <span className={styles.legendText}>{tr('Instance')}</span>
     </div>
   </div>
 );
@@ -2441,7 +2464,7 @@ const Legend = () => (
 // --- MAIN PARENT ---
 const DebateMap = ({
   activeSessionSlug = '',
-  atlasRootLabel = 'AI Policy Atlas',
+  atlasRootLabel = tr('AI Policy Atlas'),
   demoMode: externalDemoMode = false,
   embedded = false,
   hideDemoModeToggle = false,
@@ -2611,7 +2634,7 @@ const DebateMap = ({
           notify.warn("Copying isn't allowed here, so the link could not be copied.");
           return;
         }
-        notify.success('Copied to clipboard');
+        notify.success(tr('Copied to clipboard'));
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
       });
@@ -2772,7 +2795,7 @@ const DebateMap = ({
       <div className={styles.debateMap}>
         {!embedded && (
           <div className={styles.headerRow}>
-            <h1 className={styles.title}>Debate Atlas</h1>
+            <h1 className={styles.title}>{tr('Debate Atlas')}</h1>
             <Legend />
           </div>
         )}
@@ -2787,7 +2810,7 @@ const DebateMap = ({
                 className={visualMode === DEBATE_VISUAL_MODES.CIRCLES ? styles.active : ''}
                 onClick={() => handleVisualModeChange(DEBATE_VISUAL_MODES.CIRCLES)}
               >
-                <FontAwesomeIcon icon={faCircle} /> Atlas
+                <FontAwesomeIcon icon={faCircle} /> {tr('Atlas')}
               </button>
               {NODE_ATLAS_SHOWN && (
                 <button
@@ -2797,7 +2820,7 @@ const DebateMap = ({
                   className={visualMode === DEBATE_VISUAL_MODES.ATLAS ? styles.active : ''}
                   onClick={() => handleVisualModeChange(DEBATE_VISUAL_MODES.ATLAS)}
                 >
-                  <FontAwesomeIcon icon={faNetworkWired} /> Node atlas
+                  <FontAwesomeIcon icon={faNetworkWired} /> {tr('Node atlas')}
                 </button>
               )}
               <button
@@ -2807,7 +2830,7 @@ const DebateMap = ({
                 className={visualMode === DEBATE_VISUAL_MODES.TREE ? styles.active : ''}
                 onClick={() => handleVisualModeChange(DEBATE_VISUAL_MODES.TREE)}
               >
-                <FontAwesomeIcon icon={faSitemap} /> Tree
+                <FontAwesomeIcon icon={faSitemap} /> {tr('Tree')}
               </button>
               <button
                 type="button"
@@ -2816,7 +2839,7 @@ const DebateMap = ({
                 className={visualMode === DEBATE_VISUAL_MODES.LIST ? styles.active : ''}
                 onClick={() => handleVisualModeChange(DEBATE_VISUAL_MODES.LIST)}
               >
-                <FontAwesomeIcon icon={faList} /> List
+                <FontAwesomeIcon icon={faList} /> {tr('List')}
               </button>
               {embedded && (
                 <>
@@ -2841,21 +2864,22 @@ const DebateMap = ({
                     checked={orderByUpvotes}
                     onChange={(e) => setOrderByUpvotes(e.target.checked)}
                   />{' '}
-                  Order by Upvotes
+                  {tr('Order by Upvotes')}
                 </label>
               )}
               {!hideDemoModeToggle && !explicitTreeData && (
                 <label>
-                  <input type="checkbox" checked={demoMode} onChange={(e) => setDemoMode(e.target.checked)} /> Demo Mode
+                  <input type="checkbox" checked={demoMode} onChange={(e) => setDemoMode(e.target.checked)} />{' '}
+                  {tr('Demo Mode')}
                 </label>
               )}
             </div>
 
             {visualMode === DEBATE_VISUAL_MODES.LIST && (
               <div className={styles.filterGroup}>
-                <span className={styles.filterLabel}>Filter Depth:</span>
+                <span className={styles.filterLabel}>{tr('Filter Depth:')}</span>
                 <select value={nodeTypeFilter} onChange={(e) => setNodeTypeFilter(e.target.value)}>
-                  <option value="all">All</option>
+                  <option value="all">{tr('All')}</option>
                   <option value="category">{levelLabels[0]}</option>
                   <option value="subcategory">{levelLabels[1]}</option>
                 </select>
@@ -2863,7 +2887,7 @@ const DebateMap = ({
                 {readOnly && (
                   <span className={styles.filterPair}>
                     <label className={styles.filterLabel} htmlFor={listSortId}>
-                      Sort by:
+                      {tr('Sort by:')}
                     </label>
                     <select
                       id={listSortId}
@@ -2871,9 +2895,9 @@ const DebateMap = ({
                       onChange={(e) => setListSort(e.target.value as DebateListSort)}
                       data-testid="ce-atlas-list-sort"
                     >
-                      <option value="atlas">Atlas order</option>
-                      <option value="split">Most split</option>
-                      <option value="answered">Most answered</option>
+                      <option value="atlas">{tr('Atlas order')}</option>
+                      <option value="split">{tr('Most split')}</option>
+                      <option value="answered">{tr('Most answered')}</option>
                     </select>
                   </span>
                 )}
@@ -2943,7 +2967,7 @@ const DebateMap = ({
                   </div>
                 </div>
               ) : (
-                <div className={styles.emptyState}>Select a category above to view the Tree Chart</div>
+                <div className={styles.emptyState}>{tr('Select a category above to view the Tree Chart')}</div>
               )}
             </div>
           )}

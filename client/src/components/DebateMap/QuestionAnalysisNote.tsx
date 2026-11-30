@@ -4,6 +4,7 @@ import React from 'react';
 import DebateMapGeneratedSummary from './DebateMapGeneratedSummary';
 import { analysisComments } from './analysisComments';
 import type { DebateQuestionAnalysis } from './debateMapTypes';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
 /**
  * Above the card of a topic's only question, which has no circle of its own: the summary and, in short, each
@@ -13,12 +14,20 @@ import type { DebateQuestionAnalysis } from './debateMapTypes';
 export const QuestionAnalysisNote = ({ analysis }: { analysis?: DebateQuestionAnalysis }) => {
   if (!analysis || !String(analysis.summary || '').trim()) return null;
   const total = Number(analysis.answered) || 0;
-  const answers = total === 1 ? ' of 1 participant’s answer' : ` of ${total} participants’ answers`;
   return (
     <div data-testid="ce-atlas-question-analysis">
       <DebateMapGeneratedSummary
         entries={analysisComments('lone-question', analysis)}
-        label={`AI summary${total > 0 ? answers : ''}`}
+        label={
+          total > 0
+            ? trPlural(
+                total,
+                'AI summary of {count} participant’s answer',
+                'AI summary of {count} participants’ answers',
+                { count: total },
+              )
+            : tr('AI summary')
+        }
       />
     </div>
   );
