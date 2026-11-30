@@ -21,6 +21,9 @@ Rules:
 - Translate whole sentences. Never join translated fragments with `+` or a
   template: other languages order words differently. Put what varies in a
   placeholder.
+- Write the sentence in the call. `tr(saved ? 'Saved' : 'Not saved')` never
+  reaches the language files, and the check flags it; write
+  `saved ? tr('Saved') : tr('Not saved')`.
 - Session content, AI output, names, addresses, code, URLs and text sent to a
   model are not interface text and are not translated.
 - English output must not change when text is moved into `tr()`.

@@ -201,6 +201,8 @@ export function scanSource(sourceText, fileName, ts = loadTypeScript(DEFAULT_ROO
       if (TRANSLATE_FUNCTIONS.has(name)) {
         const message = literalText(node.arguments[0]);
         if (message !== null) result.messages.add(message);
+        // A sentence picked at run time never reaches the language files, so each call writes its own.
+        else report(node, 'call', `${name} needs its sentence written in the call`);
         // The sentence itself is translated; what fills its placeholders is still checked.
         node.arguments.slice(message === null ? 0 : 1).forEach(visit);
         return;

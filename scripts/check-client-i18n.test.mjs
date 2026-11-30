@@ -58,6 +58,20 @@ test('what fills a translated sentence is still checked', () => {
   ]);
 });
 
+test('a sentence picked at run time is hard-coded, since it never reaches the language files', () => {
+  const result = scan(`
+    import { tr } from './translate';
+    import { trRich } from './translateRich';
+    const note = tr(saved ? 'Saved' : 'Not saved');
+    const hint = trRich(last ? '<b>Copy</b> it.' : '<b>Copy</b> it', parts);
+  `);
+  assert.deepEqual(
+    result.hardCoded.filter((entry) => entry.kind === 'call').map((entry) => entry.text),
+    ['tr needs its sentence written in the call', 'trRich needs its sentence written in the call'],
+  );
+  assert.deepEqual([...result.messages], []);
+});
+
 test('ignore marks need a reason and cover a line or a file', () => {
   const lineMarked = scan(`
     // i18n-ignore: prompt for the model

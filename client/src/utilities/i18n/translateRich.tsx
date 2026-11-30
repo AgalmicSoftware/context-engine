@@ -18,6 +18,7 @@ const PART_PATTERN = /<(\w+)>([\s\S]*?)<\/\1>|\{(\w+)\}/g;
 // Each <tag> is drawn by the function of that name, each {placeholder} is replaced by the node of that name, so
 // a translation can move them to where its own word order needs them. Tags do not nest.
 export function trRich<Message extends string>(message: Message, parts: RichParts<Message>): ReactNode {
+  // i18n-ignore: the sentence is checked where trRich is called
   const text = tr<string>(message);
   const lookup = parts as Record<string, ReactNode | ((children: string) => ReactNode)>;
   const nodes: ReactNode[] = [];
