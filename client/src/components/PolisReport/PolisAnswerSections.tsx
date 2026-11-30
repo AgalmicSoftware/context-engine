@@ -242,13 +242,10 @@ export default function PolisAnswerSections({
         if (type === 'binary' ? !renderBinaryQuestions : !items.length) return null;
         const open = pdfMode || !!(openSections || localOpen)[type];
         const showAll = pdfMode || !!expanded[type];
-        // One disclosure reveals both hidden questions and hidden written answers.
-        const remaining =
-          type === 'binary'
-            ? Math.max(0, binaryQuestionCount - 5)
-            : type === 'freeform'
-              ? items.reduce((sum, question) => sum + question.texts.length, 0) - Math.min(3, items[0].texts.length)
-              : Math.max(0, items.length - 1);
+        // One disclosure reveals both hidden questions and hidden written answers. Its number is always questions:
+        // a count of written responses there read as a count of questions.
+        const remaining = type === 'binary' ? Math.max(0, binaryQuestionCount - 5) : Math.max(0, items.length - 1);
+        const hiddenAnswers = type === 'freeform' && items[0].texts.length > 3;
         const bodyId = `${id}-${type}`;
         const shown = type === 'binary' ? [] : showAll ? items : items.slice(0, 1);
         const allOpen = shown.every((question) => openQuestions.has(question.id));
@@ -321,7 +318,7 @@ export default function PolisAnswerSections({
                     {allOpen ? 'Fold all' : 'Open all'}
                   </button>
                 )}
-                {!pdfMode && remaining > 0 && (
+                {!pdfMode && (remaining > 0 || hiddenAnswers) && (
                   <button
                     type="button"
                     className={styles.more}
@@ -330,11 +327,13 @@ export default function PolisAnswerSections({
                     title={
                       showAll
                         ? 'Return to the question preview'
-                        : `Show ${remaining} more ${type === 'freeform' ? 'written responses' : 'questions'}`
+                        : remaining > 0
+                          ? `Show ${remaining} more ${remaining === 1 ? 'question' : 'questions'}${hiddenAnswers ? ' and all written responses' : ''}`
+                          : 'Show all written responses'
                     }
                     onClick={() => setExpanded((prev) => ({ ...prev, [type]: !prev[type] }))}
                   >
-                    {showAll ? 'View less' : `View more (${remaining})`}
+                    {showAll ? 'View less' : remaining > 0 ? `View more (${remaining})` : 'View more'}
                   </button>
                 )}
               </div>

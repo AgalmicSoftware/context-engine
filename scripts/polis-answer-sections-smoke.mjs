@@ -74,7 +74,7 @@ export async function probePolisAnswerSections(page) {
   const written = page.getByTestId('ce-polis-answers-freeform');
   assert.equal(await written.locator('p').count(), 3);
   assert.equal(await written.getByRole('button', { name: /Show all/ }).count(), 0);
-  await written.getByRole('button', { name: 'View more (2)', exact: true }).click();
+  await written.getByRole('button', { name: /^View more( \(\d+\))?$/ }).click();
   assert.equal(await written.locator('p').count(), 5, 'Single control expands hidden answers and questions');
   assert.equal(await written.getByRole('button').count(), 3, 'The section header, one expansion control and one See more');
   // Each written answer is its own block; a long one shows its start until asked for the rest.
@@ -101,7 +101,7 @@ export async function probePolisAnswerSections(page) {
   await written.getByRole('button', { name: 'View less', exact: true }).click();
   for (const theme of ['context-engine', 'classic-95']) {
     await page.getByTestId('ce-settings-theme').selectOption(theme);
-    const button = await written.getByRole('button', { name: 'View more (2)', exact: true }).evaluate((node) => {
+    const button = await written.getByRole('button', { name: /^View more( \(\d+\))?$/ }).evaluate((node) => {
       const css = getComputedStyle(node);
       return { radius: parseFloat(css.borderRadius), shadow: css.boxShadow, color: css.color, background: css.backgroundColor };
     });

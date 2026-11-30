@@ -56,8 +56,8 @@ with response count and original question order breaking ties. **View more (n)**
 reveals all remaining binary questions in the same order. Their original question
 labels and vote bars are preserved. Opening another type previews its most-answered
 question (up to three written responses). One rounded **View more (n)** control
-reveals the rest: for written sections, n counts hidden responses across all
-questions; for other sections, n counts hidden questions. Questions appear in
+reveals the rest; n counts hidden questions in every section. A written section
+with one question and more than three responses shows **View more** with no number. Questions appear in
 descending response count order, with question ID breaking ties. **View less**
 restores the preview. The report-wide collapse and expand controls include these
 sections.
