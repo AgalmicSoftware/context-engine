@@ -9,6 +9,7 @@ import {
   lowerSbtListAddressSet,
   normalizeSbtListAddressLower,
 } from './sbtListCardModelHelpers';
+import { activateCatalogue } from '../../utilities/i18n/translate';
 import type {
   BuildSbtListDisplayCardModelOptions,
   BuildSbtListFeaturedCardModelOptions,
@@ -98,6 +99,14 @@ describe('sbtListCardModelHelpers', () => {
         sbtAddressLower: ' 0xabc ',
       }),
     );
+
+    // The unnamed name is one sentence, so a language can put the word where its grammar needs it.
+    activateCatalogue('es', { 'Unnamed {sbt}': '{sbt} sin nombre' });
+    try {
+      expect(buildSbtListDisplayCardModel({ ...baseOptions, unnamedLabel: 'Grupo' })?.name).toBe('Grupo sin nombre');
+    } finally {
+      activateCatalogue('en', null);
+    }
     expect(
       buildSbtListDisplayCardModel({
         ...baseOptions,
