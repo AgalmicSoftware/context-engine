@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.9.49] - 2026-11-30
+
+The MCP takes version 0.9.49. Its package changed in 0.9.48 while its version stayed 0.9.43, so the publisher refused that build and npm kept the earlier 0.9.43. CI now compares the MCP package with npm before a merge. The Worker changes only in its release string, and the site's deploy helper now deploys the 0.9.48 Worker, the first with several admins per group.
+
+### Site — available when the site deploys
+
+- **Deploy helper.** It deploys the 0.9.48 Worker bundles, where 0.9.48 deployed 0.9.47's: a Worker deployed with it has several admins per group. The Worker code has not changed since 0.9.48 but for its release string. A Worker updated from the site gets this release's.
+
+### Local tooling
+
+- **The pack smoke compares the MCP package with npm.** Where CI keeps the tested tarball (`MCP_RELEASE_OUTPUT`), `scripts/mcp-pack-smoke.mjs` now reads npm and fails when that version is already published with other contents, with "bump the MCP version". A package that changed without a new version now fails before the merge, on the pull request or on the push of its release branch, where until now it failed after the merge, at publish time. If npm cannot be read, the smoke says so and passes, and the publisher checks again.
+
+### MCP 0.9.49 — ships by an npm publish
+
+- **The version follows the package.** No tool is added, removed or reworded. 0.9.48 added the name of the Worker's `groupAdmins` config field to a shared module the MCP bundles, which the MCP does not read; the package changed by that one name, and 0.9.48's notes said it had not. 0.9.48 published no MCP: npm's 0.9.43 is the package from the 0.9.43 release.
+
+### Documentation
+
+- **MCP releases.** `docs/mcp-releases.md` says the pack smoke compares the tarball with npm before a merge.
+
 ## [0.9.48] - 2026-11-29
 
 A Worker group can have several admins, each of whom runs that group; this needs a Worker update, and the site shows the new controls only on a Worker that has it. A link can open one section of a session page, the 404 page is readable in every theme, and the Stats Groups dialog lists the groups a lapsed sign-in still holds. The MCP is unchanged.

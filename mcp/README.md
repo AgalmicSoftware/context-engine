@@ -244,6 +244,12 @@ reports "Agent state is busy", stop every server using that directory before
 removing its empty `state.lock` directory and restarting. Keep the key and
 `state.json` files.
 
+## Upgrading to 0.9.49
+
+No tool is added, removed or reworded. The package differs from 0.9.43 by one
+name it does not read: the Worker's `groupAdmins` config field, added in
+0.9.48 to a shared module the package bundles.
+
 ## Upgrading to 0.9.43
 
 No tool is added or removed.
