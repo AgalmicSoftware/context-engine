@@ -2,6 +2,34 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.9.50] - 2026-11-30
+
+Two small Session Worker fixes need a Worker update: the questions index no longer prints a bare review address, and an older site tab that saves a group keeps its admins. The site fixes sideways scrolling on the Sponsor and Admin pages, the group form on older Workers, the agent question card's height and a drafted on-chain group's deploy, and the copied AI prompt is shorter. The client's tests are now all type-checked with no banked exceptions. The MCP is unchanged.
+
+### Session Worker — needs a Worker update
+
+- **The questions index no longer prints a bare review address.** The Markdown index of a session's questions had a row `review address:` followed by the session's own address. An AI chat app gave that address to a person as their review link, though it carries no draft answers. The row now says the review link is made from the draft answers and where that is described, and each question page says the same. The link page and the JSON `reviewUrl` are unchanged.
+- **An older site tab that saves a group keeps its admins.** While a Worker update is going out, older entry code could pass on the single `adminAddress` an older site sends with a save. That skipped the stored admin list, so a record that lagged behind could bring back an admin who had been removed. The save now goes through the stored list.
+
+### Site — available when the site deploys
+
+- **The Sponsor and Admin pages no longer scroll sideways.** Their glow reached 70 pixels past the frame, so below about 1,430 pixels wide the page scrolled sideways. It is now clipped at the edge of the window, and a long unbroken string in an admin note wraps instead of being cut off.
+- **A group's admin can be changed on an older Worker.** Since 0.9.48 the group edit form had no admin field on a Worker without several admins, and such a Worker records whoever saves a group that is sent no admin. The form keeps its one "Group admin address" there and always sends it.
+- **The question card for an agent credential has the pile card's height on a computer.** Signed in with an agent credential, a session shows its questions one card at a time outside the question pile, where the card took its content's height: its answer area shrank to a strip a line or two tall, and a choice list showed only a sliver of its options. The card is now as tall as the pile's, and a long list scrolls inside it. On a phone it already had the pile's phone height.
+- **The copied AI prompt is shorter.** It no longer limits the AI to 15 draft answers: every question it has any basis for is drafted, and the review page already read that many. It also drops a rule about an "(Agent):" label that the review screen stopped showing in September. Its `promptRevision` is now `ce-prefill-prompt-7`.
+- **A drafted on-chain group deploys from the setup wizard.** Deploying a pending SBT draft called `createSBT` without its object, so it threw; this has been so since July, on on-chain sessions only. It is now called on its gateway. Worker groups were never affected.
+- **Deploy helper.** It deploys the 0.9.49 Worker bundles. A Worker updated from the site gets this release's.
+
+### Local tooling
+
+- **Typed client tests compile clean.** 294 client test files move from JavaScript to TypeScript, and every typed test now compiles: `scripts/client-test-type-diagnostics-baseline.json` held 721 banked diagnostics and is now empty, so a new or changed typed test must compile with no exceptions. 53 test files stay in JavaScript.
+- **Fewer `any` types in product source.** `scripts/type-debt-baseline.json` falls from 846 to 517 `: any`, 71 to 17 `as any`, 35 to 10 `as unknown as`, and 718 to 256 uses of an `any` alias. The ratchet only moves down.
+- **Two npm scripts follow the renamed tests.** `parity:fixtures` and `commonground:export` in `client/package.json` name the `.ts` test files, as do the Jest shard timings and the cc parity test that runs a client test by path.
+
+### Documentation
+
+- **Renamed test files and the copied prompt.** `CONTRIBUTING.md`, `docs/e2e-commands.md`, `docs/polis-math-parity.md` and the demo data README name the renamed test files by their `.ts` paths; `docs/session-listening-mode.md` and the agent guide give the copied prompt's new revision and wording.
+
 ## [0.9.49] - 2026-11-30
 
 The MCP takes version 0.9.49. Its package changed in 0.9.48 while its version stayed 0.9.43, so the publisher refused that build and npm kept the earlier 0.9.43. CI now compares the MCP package with npm before a merge. The Worker changes only in its release string, and the site's deploy helper now deploys the 0.9.48 Worker, the first with several admins per group.
