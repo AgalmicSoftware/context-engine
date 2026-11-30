@@ -12,6 +12,7 @@ import {
   CREATE_SBT_GROUP_PASSWORD_MIN_LENGTH,
   resolveCreateSbtTooltipIconStyle,
 } from './createSbtGroupHelpers';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
 type CreateSbtDistributionState = Record<string, unknown> & {
   burnAdmin?: string;
@@ -105,7 +106,7 @@ export const renderCreateSbtMintOptionsSection = ({
               checked={Boolean(sbtDistribution.isLimited)}
               onChange={handleInputChange}
             />
-            <span>Limited Tokens</span>
+            <span>{tr('Limited Tokens')}</span>
             <FontAwesomeIcon
               icon={faQuestionCircle}
               className={styles.tooltip}
@@ -113,7 +114,10 @@ export const renderCreateSbtMintOptionsSection = ({
               style={resolveCreateSbtTooltipIconStyle()}
             />
             <CETooltip placement="right" target="limitedNumberTooltip" className={styles.tooltipBubble}>
-              {`Specify the maximum number of ${t('sbts')} that can be ${t('mintedLower')}.`}
+              {tr('Specify the maximum number of {sbts} that can be {minted}.', {
+                sbts: t('sbts'),
+                minted: t('mintedLower'),
+              })}
             </CETooltip>
           </label>
 
@@ -124,7 +128,7 @@ export const renderCreateSbtMintOptionsSection = ({
                 name="sbtDistribution.limitedNumber"
                 value={sbtDistribution.limitedNumber as number | string}
                 onChange={handleInputChange}
-                placeholder="Qty (e.g. 100)"
+                placeholder={tr('Qty (e.g. 100)')}
                 className={styles.inlineNumberInput}
               />
             </div>
@@ -145,7 +149,7 @@ export const renderCreateSbtMintOptionsSection = ({
               checked={Boolean(sbtDistribution.isTimeLimited)}
               onChange={handleInputChange}
             />
-            <span>Time-Limited</span>
+            <span>{tr('Time-Limited')}</span>
             <FontAwesomeIcon
               icon={faQuestionCircle}
               className={styles.tooltip}
@@ -153,7 +157,7 @@ export const renderCreateSbtMintOptionsSection = ({
               style={resolveCreateSbtTooltipIconStyle()}
             />
             <CETooltip placement="right" target="timeLimitedTooltip" className={styles.tooltipBubble}>
-              Set an end time for the minting period.
+              {tr('Set an end time for the minting period.')}
             </CETooltip>
           </label>
 
@@ -166,10 +170,11 @@ export const renderCreateSbtMintOptionsSection = ({
                 timeFormat="HH:mm"
                 timeIntervals={15}
                 timeCaption="time"
+                // i18n-ignore: a date-fns pattern, not text (CEDateTimeInput does not use it)
                 dateFormat="MMMM d, yyyy h:mm aa"
                 calendarClassName={styles.blackText}
                 style={calendarStyles}
-                placeholderText="Select End Date"
+                placeholderText={tr('Select End Date')}
               />
             </div>
           )}
@@ -180,7 +185,7 @@ export const renderCreateSbtMintOptionsSection = ({
         <div className={styles.settingRow}>
           <div className={styles.settingCopy}>
             <span className={styles.settingLabel}>
-              {`${t('burn')} Auth`}
+              {tr('{burn} Auth', { burn: t('burn') })}
               <FontAwesomeIcon
                 icon={faQuestionCircle}
                 className={styles.tooltip}
@@ -189,7 +194,7 @@ export const renderCreateSbtMintOptionsSection = ({
               />
             </span>
             <CETooltip placement="right" target="burnAuthTooltip" className={styles.tooltipBubble}>
-              Specify who can burn the token.
+              {tr('Specify who can burn the token.')}
             </CETooltip>
           </div>
           <select
@@ -198,17 +203,17 @@ export const renderCreateSbtMintOptionsSection = ({
             onChange={handleBurnAuthChange}
             className={styles.compactSelect}
           >
-            <option value="AdminOnly">Admin Only</option>
-            <option value="OwnerOnly">Owner Only</option>
-            <option value="Both">Both</option>
-            <option value="Neither">Neither</option>
+            <option value="AdminOnly">{tr('Admin Only')}</option>
+            <option value="OwnerOnly">{tr('Owner Only')}</option>
+            <option value="Both">{tr('Both')}</option>
+            <option value="Neither">{tr('Neither')}</option>
           </select>
         </div>
 
         <div className={styles.settingRow}>
           <div className={styles.settingCopy}>
             <span className={styles.settingLabel}>
-              Admin Address
+              {tr('Admin Address')}
               <FontAwesomeIcon
                 icon={faQuestionCircle}
                 className={styles.tooltip}
@@ -217,7 +222,7 @@ export const renderCreateSbtMintOptionsSection = ({
               />
             </span>
             <CETooltip placement="right" target="burnAdminTooltip" className={styles.tooltipBubble}>
-              Enter the address that can burn the token.
+              {tr('Enter the address that can burn the token.')}
             </CETooltip>
           </div>
           <input
@@ -225,7 +230,7 @@ export const renderCreateSbtMintOptionsSection = ({
             name="sbtDistribution.burnAdmin"
             value={sbtDistribution.burnAdmin}
             onChange={handleInputChange}
-            placeholder="0x... (default: deployer)"
+            placeholder={tr('0x... (default: deployer)')}
             className={styles.compactTextInput}
           />
         </div>
@@ -234,7 +239,7 @@ export const renderCreateSbtMintOptionsSection = ({
           <div className={styles.settingRow}>
             <div className={styles.settingCopy}>
               <span className={styles.settingLabel}>
-                Network
+                {tr('Network')}
                 <FontAwesomeIcon
                   icon={faQuestionCircle}
                   className={styles.tooltip}
@@ -243,7 +248,7 @@ export const renderCreateSbtMintOptionsSection = ({
                 />
               </span>
               <CETooltip placement="right" target="networkTooltip" className={styles.tooltipBubble}>
-                Select the network for minting.
+                {tr('Select the network for minting.')}
               </CETooltip>
             </div>
             <select className={styles.compactSelect} value={authoringChainId} onChange={handleNetworkChange}>
@@ -257,9 +262,9 @@ export const renderCreateSbtMintOptionsSection = ({
         ) : mintOptionsDisplayState.shouldRenderNetworkReadonly ? (
           <div className={styles.settingRow}>
             <div className={styles.settingCopy}>
-              <span className={styles.settingLabel}>Network</span>
+              <span className={styles.settingLabel}>{tr('Network')}</span>
             </div>
-            <span className={styles.readonlyPill}>{authoringChain?.name || 'Session chain'}</span>
+            <span className={styles.readonlyPill}>{authoringChain?.name || tr('Session chain')}</span>
           </div>
         ) : null}
 
@@ -280,7 +285,7 @@ export const renderCreateSbtMintOptionsSection = ({
             />
             <span className={styles.settingCopy}>
               <span className={styles.settingLabel}>
-                Make address predictable before deploy
+                {tr('Make address predictable before deploy')}
                 <FontAwesomeIcon
                   icon={faQuestionCircle}
                   className={styles.tooltip}
@@ -290,19 +295,21 @@ export const renderCreateSbtMintOptionsSection = ({
               </span>
             </span>
             <CETooltip placement="right" target="create2SaltTooltip" className={styles.tooltipBubble}>
-              {`Use deterministic deployment so the ${t('sbt')} address is known before on-chain creation.`}
+              {tr('Use deterministic deployment so the {sbt} address is known before on-chain creation.', {
+                sbt: t('sbt'),
+              })}
             </CETooltip>
           </label>
           {mintOptionsDisplayState.shouldRenderPredictableAddressDetails && (
             <div className={styles.settingRowDetails}>
               <div className={styles.addressPreviewRow}>
-                <span className={styles.previewLabel}>Predicted address</span>
+                <span className={styles.previewLabel}>{tr('Predicted address')}</span>
                 <code className={styles.addressPreviewValue} data-testid={E2E_TESTIDS.SBT_CREATE_PREDICTED_ADDRESS}>
                   {predictedAddressDisplayText}
                 </code>
               </div>
               {mintOptionsDisplayState.shouldRenderPredictableAddressBusy && (
-                <div className={styles.fieldHelpText}>Calculating address…</div>
+                <div className={styles.fieldHelpText}>{tr('Calculating address…')}</div>
               )}
             </div>
           )}
@@ -389,8 +396,8 @@ export const renderCreateSbtDistributionOptionsSection = ({
             name="groupPassword"
             value={groupPassword}
             onChange={handleInputChange}
-            placeholder="Enter the group password"
-            aria-label="Group password"
+            placeholder={tr('Enter the group password')}
+            aria-label={tr('Group password')}
             className={styles.groupPasswordInput}
             disabled={groupPasswordLocked}
             data-testid={E2E_TESTIDS.SBT_CREATE_GROUP_PASSWORD_INPUT}
@@ -402,18 +409,23 @@ export const renderCreateSbtDistributionOptionsSection = ({
             disabled={groupPasswordLocked}
             data-testid={E2E_TESTIDS.SBT_CREATE_GROUP_PASSWORD_GENERATE}
           >
-            Generate new
+            {tr('Generate new')}
           </button>
         </div>
         {groupPasswordRestoreNotice && (
           <p className={styles.fieldHelpText} role="status">
-            A new passphrase was generated; the previous one was not saved.
+            {tr('A new passphrase was generated; the previous one was not saved.')}
           </p>
         )}
         {groupPasswordIsShort && (
           <div className={styles.groupPasswordWarning} data-testid={E2E_TESTIDS.SBT_CREATE_GROUP_PASSWORD_WARNING}>
             <p>
-              {`This group's password check is public on-chain, so a password shorter than ${CREATE_SBT_GROUP_PASSWORD_MIN_LENGTH} characters can be guessed offline. Use the generated passphrase or a longer password.`}
+              {trPlural(
+                CREATE_SBT_GROUP_PASSWORD_MIN_LENGTH,
+                "This group's password check is public on-chain, so a password shorter than {count} character can be guessed offline. Use the generated passphrase or a longer password.",
+                "This group's password check is public on-chain, so a password shorter than {count} characters can be guessed offline. Use the generated passphrase or a longer password.",
+                { count: CREATE_SBT_GROUP_PASSWORD_MIN_LENGTH },
+              )}
             </p>
             <label>
               <input
@@ -424,7 +436,7 @@ export const renderCreateSbtDistributionOptionsSection = ({
                 onChange={handleInputChange}
                 data-testid={E2E_TESTIDS.SBT_CREATE_GROUP_PASSWORD_CONFIRM}
               />
-              <span>I understand a short password can be guessed offline.</span>
+              <span>{tr('I understand a short password can be guessed offline.')}</span>
             </label>
           </div>
         )}
@@ -439,7 +451,7 @@ export const renderCreateSbtDistributionOptionsSection = ({
           checked={Boolean(sbtDistribution.unlisted)}
           onChange={handleInputChange}
         />
-        <span>Unlisted</span>
+        <span>{tr('Unlisted')}</span>
       </span>
       <span className={styles.distributionTooltipWrap}>
         <FontAwesomeIcon
@@ -449,7 +461,10 @@ export const renderCreateSbtDistributionOptionsSection = ({
           style={resolveCreateSbtTooltipIconStyle()}
         />
         <CETooltip placement="right" target="unlistedTooltip" className={styles.tooltipBubble}>
-          {`If checked, the ${t('sbtLower')} will not appear in the public list but will still be discoverable via the Arweave transaction if not encrypted.`}
+          {tr(
+            'If checked, the {sbt} will not appear in the public list but will still be discoverable via the Arweave transaction if not encrypted.',
+            { sbt: t('sbtLower') },
+          )}
         </CETooltip>
       </span>
     </label>
@@ -470,16 +485,17 @@ export const renderCreateSbtCreatedGroupPassword = ({
 }: RenderCreateSbtCreatedGroupPasswordArgs) => (
   <div className={styles.shareableBlock}>
     <div className={styles.leftCol}>
-      <h3 className={styles.blockTitle}>Group password</h3>
+      <h3 className={styles.blockTitle}>{tr('Group password')}</h3>
       <div className={styles.groupPasswordRow}>
         <code className={styles.addressPreviewValue}>{groupPassword}</code>
-        <button type="button" onClick={onCopy} className={styles.exportButton} aria-label="Copy group password">
-          <FontAwesomeIcon icon={copied ? faCheck : faClipboard} /> {copied ? 'Copied' : 'Copy'}
+        <button type="button" onClick={onCopy} className={styles.exportButton} aria-label={tr('Copy group password')}>
+          <FontAwesomeIcon icon={copied ? faCheck : faClipboard} /> {copied ? tr('Copied') : tr('Copy')}
         </button>
       </div>
       <p className={styles.fieldHelpText}>
-        Members join with this password. Share it separately from the claim link, and keep a copy: it isn&apos;t saved
-        anywhere.
+        {tr(
+          "Members join with this password. Share it separately from the claim link, and keep a copy: it isn't saved anywhere.",
+        )}
       </p>
     </div>
   </div>

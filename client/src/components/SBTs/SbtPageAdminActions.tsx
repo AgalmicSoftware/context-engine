@@ -8,6 +8,7 @@ import SbtPageOpenMintUrlCard from './SbtPageOpenMintUrlCard';
 import SbtEncryptedRecoveryControl from './SbtEncryptedRecoveryControl';
 import { buildSbtPagePasswordInviteLink } from './sbtPagePasswordExportHelpers';
 import type { SbtPageAdminActionDisplayPlan } from './sbtPageHelpers';
+import { tr } from '../../utilities/i18n/translate';
 
 type SbtPageCopyIconState = {
   shouldRenderCopiedIcon?: boolean;
@@ -105,22 +106,22 @@ const SbtPagePasswordExportControls = ({
           checked={!!passwordExportControlsState.effectiveIncludePreviousPasswordsChecked}
           onChange={onIncludePreviousPasswordsChange}
         />
-        Include previous passwords
+        {tr('Include previous passwords')}
       </label>
     )}
     {passwordExportControlsState.showCachedPasswordsIncludedNote && (
-      <p style={{ fontStyle: 'italic' }}>All previously cached passwords are included.</p>
+      <p style={{ fontStyle: 'italic' }}>{tr('All previously cached passwords are included.')}</p>
     )}
     <select
       value={String(exportFormat || 'json')}
       onChange={onExportFormatChange}
       className={styles.exportFormatSelect}
     >
-      <option value="json">JSON</option>
-      <option value="csv">CSV</option>
+      <option value="json">{/* i18n-ignore: file format name */}JSON</option>
+      <option value="csv">{/* i18n-ignore: file format name */}CSV</option>
     </select>
     <button type="button" onClick={onExportPasswords} className={styles.exportButton}>
-      Export Passwords
+      {tr('Export Passwords')}
     </button>
   </div>
 );
@@ -169,20 +170,24 @@ const SbtPageAdminActions = ({
     )}
     {canAdminBurn && (
       <div className={styles.adminBurnSection}>
-        <h4>{`${burnLabel} ${sbtLabel}`}</h4>
+        <h4>{tr('{burn} {sbt}', { burn: burnLabel, sbt: sbtLabel })}</h4>
         <div className={styles.burnInputGroup}>
           <input
             type="text"
             value={String(burnSearchInput || '')}
             onChange={onBurnSearchChange}
-            placeholder="Enter Address (0x...) or Token ID"
+            placeholder={tr('Enter Address (0x...) or Token ID')}
             className={styles.input}
           />
           {burnSearchResultRecord && (
             <div className={styles.burnSearchResult}>
-              {Boolean(burnSearchResultRecord.tokenId) && <p>Token ID: {String(burnSearchResultRecord.tokenId)}</p>}
+              {Boolean(burnSearchResultRecord.tokenId) && (
+                <p>{tr('Token ID: {tokenId}', { tokenId: String(burnSearchResultRecord.tokenId) })}</p>
+              )}
               {Boolean(burnSearchResultRecord.address) && (
-                <p>Owner: {getShortenedAddress(burnSearchResultRecord.address, false)}</p>
+                <p>
+                  {tr('Owner:')} {getShortenedAddress(burnSearchResultRecord.address, false)}
+                </p>
               )}
             </div>
           )}
@@ -225,14 +230,14 @@ const SbtPageAdminActions = ({
 
     {passwordInventoryDisplayState.shouldRenderPasswordGenerationSection && (
       <div className={styles.inviteGenerationSection}>
-        <h4>Generate Additional Password Invites</h4>
-        <p>Since there&apos;s no max token limit, you can generate more password-based invites as admin.</p>
+        <h4>{tr('Generate Additional Password Invites')}</h4>
+        <p>{tr("Since there's no max token limit, you can generate more password-based invites as admin.")}</p>
         <div className={styles.inviteGenerationControls}>
           <input
             type="number"
             value={String(passwordGenerationCount || '')}
             onChange={onPasswordGenerationCountChange}
-            placeholder="Number of additional passwords"
+            placeholder={tr('Number of additional passwords')}
             className={styles.input}
           />
           <button
@@ -241,19 +246,20 @@ const SbtPageAdminActions = ({
             className={styles.actionButton}
             disabled={!!passwordGenerationButtonState.disabled}
           >
-            Generate Invites
+            {tr('Generate Invites')}
           </button>
         </div>
         {passwordInventoryDisplayState.shouldRenderGeneratedPasswordList ? (
           <div className={styles.generatedPasswordsList}>
-            <h5>Generated Passwords (including codes kept in this tab):</h5>
+            <h5>{tr('Generated Passwords (including codes kept in this tab):')}</h5>
             {SbtPagePasswordInviteRows({
               combinedPasswords,
               passwordInviteLinkContext,
             })}
             <p>
-              Export is the only durable recovery path. Optional recovery keeps new passwords in this tab&apos;s memory
-              only.
+              {tr(
+                "Export is the only durable recovery path. Optional recovery keeps new passwords in this tab's memory only.",
+              )}
             </p>
             {SbtPagePasswordExportControls({
               exportFormat,
@@ -269,8 +275,12 @@ const SbtPageAdminActions = ({
 
     {passwordInventoryDisplayState.shouldRenderPreviousPasswordsSection && (
       <div className={styles.inviteGenerationSection}>
-        <h4>Password Invites Kept in This Tab</h4>
-        <p>{`These ${sbtLabel} codes exist only in memory and disappear when this tab reloads or closes:`}</p>
+        <h4>{tr('Password Invites Kept in This Tab')}</h4>
+        <p>
+          {tr('These {sbt} codes exist only in memory and disappear when this tab reloads or closes:', {
+            sbt: sbtLabel,
+          })}
+        </p>
         {SbtPagePasswordInviteRows({
           combinedPasswords,
           passwordInviteLinkContext,
@@ -287,10 +297,11 @@ const SbtPageAdminActions = ({
 
     {passwordInventoryDisplayState.shouldRenderNoMoreInvitesEmptyState && (
       <div className={styles.inviteGenerationSection}>
-        <h4>No Additional Password Invites</h4>
+        <h4>{tr('No Additional Password Invites')}</h4>
         <p>
-          Max tokens are set, so all invites should have been created initially. No more invites can be generated, and
-          there are no cached passwords found.
+          {tr(
+            'Max tokens are set, so all invites should have been created initially. No more invites can be generated, and there are no cached passwords found.',
+          )}
         </p>
       </div>
     )}

@@ -4,6 +4,7 @@ import { faSpinner, faUser } from '@fortawesome/free-solid-svg-icons';
 
 import styles from './SBTPage.module.scss';
 import SbtPageStatsScanProgressDisplay from './SbtPageStatsScanProgressDisplay';
+import { tr } from '../../utilities/i18n/translate';
 
 export type SbtPageHolderCountStatus = {
   isInitialLoading: boolean;
@@ -54,14 +55,14 @@ const SbtPageHolderStatusDisplay = ({
   return (
     <>
       <p>
-        <span className={styles.label}>{`${mintedLabel}:`}</span>
+        <span className={styles.label}>{tr('{minted}:', { minted: mintedLabel })}</span>
         {isInitialLoading ? (
           <FontAwesomeIcon icon={faSpinner} spin />
         ) : (
           <span title={mintedCountTitle}>{`${netMinted} / ${maxTokensDisplay}`}</span>
         )}
         {isRefreshing && (
-          <span style={refreshIndicatorStyle} title="Refreshing...">
+          <span style={refreshIndicatorStyle} title={tr('Refreshing...')}>
             <FontAwesomeIcon icon={faSpinner} spin />
           </span>
         )}

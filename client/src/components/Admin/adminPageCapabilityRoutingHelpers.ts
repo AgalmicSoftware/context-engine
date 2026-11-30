@@ -4,6 +4,7 @@ import {
   type SessionCapabilityProjection,
 } from '../../utilities/session/sessionCapabilityProjection';
 import { resolveWorkerCanonicalSessionIdHex } from '../../utilities/session/sessionWorkerDiscovery.js';
+import { tr } from '../../utilities/i18n/translate';
 
 type SessionConfigLike = Record<string, unknown> | null;
 
@@ -38,11 +39,11 @@ export const resolveAdminCapabilityRoute = (sessionConfig: SessionConfigLike): A
     signedWorkerSessionId: sessionCapabilities.isWorkerCanonical ? selectedWorkerSessionId : '',
     showAdminWorkerGroups,
     workerGroupsPanelTitle: sessionCapabilities.usesWorkerGroups
-      ? 'Native Worker Groups'
-      : 'Worker/agent access groups',
+      ? tr('Native Worker Groups')
+      : tr('Worker/agent access groups'),
     workerGroupsPanelDescription: sessionCapabilities.usesWorkerGroups
-      ? 'Manage this session’s Worker-owned participant groups.'
-      : 'Manage the Worker authorization groups used by agent access. These are separate from registry SBT Groups.',
+      ? tr('Manage this session’s Worker-owned participant groups.')
+      : tr('Manage the Worker authorization groups used by agent access. These are separate from registry SBT Groups.'),
   };
 };
 
@@ -54,12 +55,16 @@ export const resolveAdminSessionRecoveryMessage = ({
   hasRegistryEntry: boolean;
 }): string => {
   if (sessionCapabilities.source === 'invalid_profile') {
-    return 'This session capability profile is invalid or unsupported. Repair the canonical sessionModeProfile before using Admin actions.';
+    return tr(
+      'This session capability profile is invalid or unsupported. Repair the canonical sessionModeProfile before using Admin actions.',
+    );
   }
   if (sessionCapabilities.source === 'missing') {
-    return 'This session is missing a canonical capability profile. Republish or repair its canonical session config before using Admin actions.';
+    return tr(
+      'This session is missing a canonical capability profile. Republish or repair its canonical session config before using Admin actions.',
+    );
   }
   return sessionCapabilities.isRegistryCanonical && !hasRegistryEntry
-    ? 'Session is not registered on-chain yet. Register in /new before using registry actions.'
+    ? tr('Session is not registered on-chain yet. Register in /new before using registry actions.')
     : '';
 };

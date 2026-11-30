@@ -113,6 +113,7 @@ import {
   type CommunitySessionEntry,
   type CommunitySessionFilters,
 } from './communitySessionStats';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
 const uiLog = createLogger('ui');
 const COMMUNITY_BEESWARM_FALLBACK_DEMO_SLUG = 'demo';
@@ -176,6 +177,13 @@ type ContractScriptsWithBlockWindow = typeof contractScripts & {
 };
 
 const contractScriptsWithBlockWindow = contractScripts as ContractScriptsWithBlockWindow;
+// What each tile shows; a tile's label is its id, compared and naming its test id, so it stays English.
+const COMMUNITY_STAT_LABELS: Record<string, string> = {
+  Users: tr('Users'),
+  Questions: tr('Questions'),
+  Surveys: tr('Surveys'),
+  Sessions: tr('Sessions'),
+};
 const COMMUNITY_STAT_TEST_IDS: Record<string, string> = Object.freeze({
   Users: E2E_TESTIDS.COMMUNITY_STAT_USERS,
   Questions: E2E_TESTIDS.COMMUNITY_STAT_QUESTIONS,
@@ -244,11 +252,12 @@ export class CommunityTab extends Component<any, any> {
       loadingFilter: false,
       usersSnapshotSelectionKey: null,
       usersFilterSelectionKey: null,
+      // Each label is the tile's id, shown through COMMUNITY_STAT_LABELS.
       stats: [
-        { icon: faUsers, count: 0, label: 'Users' },
-        { icon: faVoteYea, count: 0, label: 'Questions' },
-        { icon: faScroll, count: 0, label: 'Surveys' },
-        { icon: faUsersCog, count: 0, label: 'Groups' },
+        { icon: faUsers, count: 0, label: 'Users' }, // i18n-ignore: tile id
+        { icon: faVoteYea, count: 0, label: 'Questions' }, // i18n-ignore: tile id
+        { icon: faScroll, count: 0, label: 'Surveys' }, // i18n-ignore: tile id
+        { icon: faUsersCog, count: 0, label: 'Groups' }, // i18n-ignore: tile id
       ],
       lastSbtGroupsCount: null,
       readyTiles: '',
@@ -429,11 +438,12 @@ export class CommunityTab extends Component<any, any> {
       this._getObjectRefId(this.state.sessions),
     ]);
     if (this._scopeLabelMemo?.key === key) return this._scopeLabelMemo.label;
-    let label = 'All sessions';
+    let label = tr('All sessions');
     if (!universe) {
       const slugs = this._getSelectedSessionSlugs();
       const selected = slugs.length ? slugs : [this._currentSlug()];
-      label = `${selected.length === 1 ? 'Session' : 'Sessions'}: ${selected.map(this._sessionDisplayName).join(', ')}`;
+      const names = selected.map(this._sessionDisplayName).join(', ');
+      label = trPlural(selected.length, 'Session: {names}', 'Sessions: {names}', { names });
     }
     this._scopeLabelMemo = { key, label };
     return label;
@@ -1072,7 +1082,7 @@ export class CommunityTab extends Component<any, any> {
           if (!sid) return;
           surveyIdSet.add(sid);
           if (!surveyTitleMap[sid]) {
-            surveyTitleMap[sid] = surveysData[sId]?.title || 'Untitled Survey';
+            surveyTitleMap[sid] = surveysData[sId]?.title || tr('Untitled Survey');
           }
           if (!surveySlugMap[sid]) {
             surveySlugMap[sid] = normalizeSessionSlug(String(slug || ''));
@@ -1151,7 +1161,7 @@ export class CommunityTab extends Component<any, any> {
 
       const surveysList = Array.from(surveyIdSet).map((sid: any) => ({
         id: sid,
-        title: surveyTitleMap[sid] || 'Untitled Survey',
+        title: surveyTitleMap[sid] || tr('Untitled Survey'),
         responsesCount: (surveyRespondersMap[sid] && surveyRespondersMap[sid].size) || 0,
         questionsCount: null,
         slug: surveySlugMap[sid] || '',
@@ -1243,7 +1253,7 @@ export class CommunityTab extends Component<any, any> {
         const responsesCount = Object.keys(surveyResponsesData[sId] || {}).length;
         return {
           id: sId,
-          title: survey.title || 'Untitled Survey',
+          title: survey.title || tr('Untitled Survey'),
           responsesCount,
           questionsCount: questionIDs.length,
           slug: normalizeSessionSlug(String(scopeEntry.slug || '')),
@@ -2024,7 +2034,7 @@ export class CommunityTab extends Component<any, any> {
       const ready = this.state.usersSnapshotSelectionKey === selectionKey;
       this._usersFilterSelectionKey = selectionKey;
       this.setState({
-        modalTitle: `${stat.label} Details`,
+        modalTitle: tr('Users Details'),
         modalType: 'users',
         showModal: true,
         usersFilterSelectionKey: ready ? selectionKey : null,
@@ -2040,7 +2050,12 @@ export class CommunityTab extends Component<any, any> {
       });
     } else {
       this.setState({
-        modalTitle: labelKey === 'questions' ? stat.label : `${stat.label} Details`,
+        modalTitle:
+          labelKey === 'questions'
+            ? tr('Questions')
+            : labelKey === 'sessions'
+              ? tr('Sessions Details')
+              : tr('Surveys Details'),
         modalType: labelKey,
         showModal: true,
       });
@@ -2204,7 +2219,7 @@ export class CommunityTab extends Component<any, any> {
 
     return buildCommunityBeeswarmPointsFromResults({
       questions: binaryComments.map((comment: any, index: number) => ({
-        label: String(comment?.commentBody || '(No prompt)'),
+        label: String(comment?.commentBody || tr('(No prompt)')),
         questionId: String(comment?.commentId || index),
       })),
       ratingMatrix,
@@ -2346,7 +2361,7 @@ export class CommunityTab extends Component<any, any> {
 
     return buildCommunityBeeswarmPointsFromResults({
       questions: binaryQuestionIds.map((questionId: any) => ({
-        label: questionMap.get(questionId)?.prompt || '(No prompt)',
+        label: questionMap.get(questionId)?.prompt || tr('(No prompt)'),
         questionId,
       })),
       ratingMatrix,
@@ -2390,7 +2405,7 @@ export class CommunityTab extends Component<any, any> {
     };
 
     if (uniqueLeaderboardData.length === 0) {
-      return <div className={styles.noUsers}>None yet!</div>;
+      return <div className={styles.noUsers}>{tr('None yet!')}</div>;
     }
 
     return (
@@ -2417,7 +2432,7 @@ export class CommunityTab extends Component<any, any> {
                       <FontAwesomeIcon icon={faExclamationTriangle} />
                     </span>
                     <CETooltip placement="right" target={`sim-tooltip-${index}`}>
-                      This is a simulated user.
+                      {tr('This is a simulated user.')}
                     </CETooltip>
                   </>
                 )}
@@ -2459,7 +2474,7 @@ export class CommunityTab extends Component<any, any> {
                         placement="right"
                         target={`sim-tooltip-${index + topEntries}`} // Ensure unique target
                       >
-                        This is a simulated user.
+                        {tr('This is a simulated user.')}
                       </CETooltip>
                     </>
                   )}
@@ -2480,12 +2495,12 @@ export class CommunityTab extends Component<any, any> {
           >
             {showMoreLeaderboard ? (
               <>
-                Show Less <FontAwesomeIcon icon={faChevronUp} />
+                {tr('Show Less')} <FontAwesomeIcon icon={faChevronUp} />
               </>
             ) : (
               // MODIFIED: Include count in button text
               <>
-                Show More ({remainingEntries.length}) <FontAwesomeIcon icon={faChevronDown} />
+                {tr('Show More ({count})', { count: remainingEntries.length })} <FontAwesomeIcon icon={faChevronDown} />
               </>
             )}
           </button>
@@ -2520,7 +2535,7 @@ export class CommunityTab extends Component<any, any> {
       const slug = scopeEntries[0]?.slug || this._currentSlug();
       return {
         points: this._buildDemoBeeswarmPoints(),
-        scopeLabel: `Demo session: ${this._sessionDisplayName(slug)}`,
+        scopeLabel: tr('Demo session: {name}', { name: this._sessionDisplayName(slug) }),
         isDemoFallback: false,
       };
     }
@@ -2531,7 +2546,9 @@ export class CommunityTab extends Component<any, any> {
     if (this._isZeroResponseBundledDemoPointSet(points)) {
       return {
         points: this._buildDemoBeeswarmPoints(COMMUNITY_BEESWARM_FALLBACK_DEMO_SLUG),
-        scopeLabel: `Demo session: ${this._sessionDisplayName(COMMUNITY_BEESWARM_FALLBACK_DEMO_SLUG)}`,
+        scopeLabel: tr('Demo session: {name}', {
+          name: this._sessionDisplayName(COMMUNITY_BEESWARM_FALLBACK_DEMO_SLUG),
+        }),
         isDemoFallback: true,
       };
     }
@@ -2564,7 +2581,8 @@ export class CommunityTab extends Component<any, any> {
           sessionSlug,
           sessionName,
           questionId,
-          prompt: prompt === '[encrypted]' ? 'Encrypted question' : prompt || `Question ${questionId}`,
+          prompt:
+            prompt === '[encrypted]' ? tr('Encrypted question') : prompt || tr('Question {id}', { id: questionId }),
         });
       };
       const cachedQuestions = scope.questionsCache?.questions;
@@ -2665,7 +2683,7 @@ export class CommunityTab extends Component<any, any> {
       points,
       href,
       state,
-      answersNote: answersPublic || points.length ? '' : 'Answers to this session are not public.',
+      answersNote: answersPublic || points.length ? '' : tr('Answers to this session are not public.'),
       onOpen,
       onRetry: () => this._ensureQuestionLoad(scopeEntry, true),
       onOpenResults: () => this._openResults(href),
@@ -2695,7 +2713,7 @@ export class CommunityTab extends Component<any, any> {
         noun="question"
         sessions={listed}
         total={listed.reduce((sum, session) => sum + session.count, 0)}
-        emptyText="No sessions with questions yet."
+        emptyText={tr('No sessions with questions yet.')}
         testId={E2E_TESTIDS.COMMUNITY_QUESTIONS_DIALOG}
         renderSession={(session) => {
           const scopeEntry = entries.get(session.slug);
@@ -2716,7 +2734,7 @@ export class CommunityTab extends Component<any, any> {
           type="button"
           className={styles.sessionSelectorToggle}
           data-ce-control-appearance="frameless"
-          aria-label="Leaderboard filters"
+          aria-label={tr('Leaderboard filters')}
           data-testid="ce-community-leaderboard-controls-toggle"
           onClick={this.toggleLeaderboardControls}
         >
@@ -2724,7 +2742,7 @@ export class CommunityTab extends Component<any, any> {
         </button>
         {showLeaderboardControls ? (
           <div className={styles.leaderboardControlsPanel} data-testid="ce-community-leaderboard-controls-panel">
-            <div className={styles.leaderboardControlsTitle}>Filters</div>
+            <div className={styles.leaderboardControlsTitle}>{tr('Filters')}</div>
             <div className={styles.leaderboardControlsBody}>
               <label className={styles.leaderboardControlLabel}>
                 <input
@@ -2738,7 +2756,7 @@ export class CommunityTab extends Component<any, any> {
                   className={styles.toggleCheckbox}
                   data-testid="ce-community-hide-simulated-users"
                 />
-                Hide Simulated Users
+                {tr('Hide Simulated Users')}
               </label>
               <label className={styles.leaderboardControlLabel}>
                 <input
@@ -2752,7 +2770,7 @@ export class CommunityTab extends Component<any, any> {
                   className={styles.toggleCheckbox}
                   data-testid="ce-community-hide-users"
                 />
-                Hide Users
+                {tr('Hide Users')}
               </label>
             </div>
           </div>
@@ -2787,33 +2805,45 @@ export class CommunityTab extends Component<any, any> {
     const sessions = filterCommunitySessions(allSessions, this.state.sessionFilters);
     const counts = countCommunitySessions(sessions);
     const hasFilters = Object.values(this.state.sessionFilters).some((value) => String(value).trim());
-    const kindLabels = { centralized: 'Centralized', decentralized: 'Decentralized', unknown: 'Type unavailable' };
+    const kindLabels = {
+      centralized: tr('Centralized'),
+      decentralized: tr('Decentralized'),
+      unknown: tr('Type unavailable'),
+    };
     return (
       <div className={styles.sessionsContent}>
         {this.renderSessionFilters()}
         {hasFilters && (
           <p id={SESSION_FILTER_SUMMARY_ID} className={styles.sessionFilterSummary} role="status">
-            Filtered: {sessions.length} of {allSessions.length} sessions
+            {trPlural(
+              allSessions.length,
+              'Filtered: {shown} of {count} sessions',
+              'Filtered: {shown} of {count} sessions',
+              {
+                shown: sessions.length,
+                count: allSessions.length,
+              },
+            )}
           </p>
         )}
         <div className={styles.sessionCounts}>
           <div>
             <strong data-testid="ce-community-sessions-centralized">{counts.centralized}</strong>
-            <span>Centralized</span>
+            <span>{tr('Centralized')}</span>
           </div>
           <div>
             <strong data-testid="ce-community-sessions-decentralized">{counts.decentralized}</strong>
-            <span>Decentralized</span>
+            <span>{tr('Decentralized')}</span>
           </div>
           {counts.unknown > 0 && (
             <div>
               <strong>{counts.unknown}</strong>
-              <span>Type unavailable</span>
+              <span>{tr('Type unavailable')}</span>
             </div>
           )}
         </div>
         {sessions.length ? (
-          <div className={styles.sessionListScroller} role="region" aria-label="Session list" tabIndex={0}>
+          <div className={styles.sessionListScroller} role="region" aria-label={tr('Session list')} tabIndex={0}>
             <ul className={styles.sessionList}>
               {sessions.map((session) => (
                 <li key={session.slug}>
@@ -2826,7 +2856,8 @@ export class CommunityTab extends Component<any, any> {
                       />
                       <span>
                         {session.slug || 'general'}
-                        {isCommunitySessionDateUnavailable(session, this.state.sessionFilters) && ' · date unavailable'}
+                        {isCommunitySessionDateUnavailable(session, this.state.sessionFilters) &&
+                          tr(' · date unavailable')}
                       </span>
                     </span>
                     <span className={styles.sessionKind}>{kindLabels[session.kind]}</span>
@@ -2836,7 +2867,7 @@ export class CommunityTab extends Component<any, any> {
             </ul>
           </div>
         ) : (
-          <p>{allSessions.length ? 'No sessions match these filters.' : 'No sessions discovered yet.'}</p>
+          <p>{allSessions.length ? tr('No sessions match these filters.') : tr('No sessions discovered yet.')}</p>
         )}
       </div>
     );
@@ -2879,7 +2910,12 @@ export class CommunityTab extends Component<any, any> {
           counted.add(`${slug}:${groupId}`);
           const href = this._sessionGroupsHref(scopeEntry, groupId);
           // Whether a held group can be joined is as it was at that read, which may have changed: say nothing.
-          return { key: groupId, name: label || `Unnamed ${t('sbtLower')}`, open: held ? undefined : open, href };
+          return {
+            key: groupId,
+            name: label || tr('Unnamed {sbt}', { sbt: t('sbtLower') }),
+            open: held ? undefined : open,
+            href,
+          };
         });
       } else {
         const sbtList = (scopeEntry.sbtCache?.sbtList || {}) as Record<string, CommunitySbtCacheEntry>;
@@ -2903,22 +2939,24 @@ export class CommunityTab extends Component<any, any> {
     const listedSum = listed.reduce((sum, session) => sum + session.count, 0);
     return (
       <CommunitySessionDialog
-        noun={t('sbtLower')}
+        noun="group"
         sessions={listed}
         total={counted.size}
         totalHelp={
           listedSum > counted.size
-            ? `A ${t('sbtLower')} used by more than one session is listed under each and counted once here.`
+            ? tr('A {sbt} used by more than one session is listed under each and counted once here.', {
+                sbt: t('sbtLower'),
+              })
             : ''
         }
-        emptyText={`No sessions with ${t('sbtsLower')} yet.`}
+        emptyText={tr('No sessions with {sbts} yet.', { sbts: t('sbtsLower') })}
         testId={E2E_TESTIDS.COMMUNITY_GROUPS_DIALOG}
         renderSession={(session) => (
           <CommunityGroupsSession
             session={session}
             groups={opened.get(session.slug)?.groups || []}
             href={opened.get(session.slug)?.href || ''}
-            noun={t('sbtLower')}
+            noun="group"
           />
         )}
       />
@@ -2980,7 +3018,7 @@ export class CommunityTab extends Component<any, any> {
             </div>
             {!ready || loadingFilter ? (
               <div className={styles.loadingContainer}>
-                <FontAwesomeIcon icon={faSpinner} spin /> Loading filtered users...
+                <FontAwesomeIcon icon={faSpinner} spin /> {tr('Loading filtered users...')}
               </div>
             ) : (
               <div className={styles.userList}>
@@ -3006,7 +3044,7 @@ export class CommunityTab extends Component<any, any> {
                     </div>
                   );
                 })}
-                {filteredUsers.length === 0 && <p>No matching users found.</p>}
+                {filteredUsers.length === 0 && <p>{tr('No matching users found.')}</p>}
               </div>
             )}
           </div>
@@ -3029,7 +3067,9 @@ export class CommunityTab extends Component<any, any> {
                   >
                     {survey.title}
                   </a>
-                  <span className={styles.questionsCount}>Questions: {survey.questionsCount}</span>
+                  <span className={styles.questionsCount}>
+                    {tr('Questions: {count}', { count: survey.questionsCount ?? '' })}
+                  </span>
                   <span
                     className={styles.responsesCount}
                     onClick={() =>
@@ -3041,18 +3081,18 @@ export class CommunityTab extends Component<any, any> {
                     } // Link to results page
                     style={{ cursor: 'pointer' }} // Add pointer cursor
                   >
-                    Responses: {survey.responsesCount}
+                    {tr('Responses: {count}', { count: survey.responsesCount })}
                   </span>
                 </div>
               );
             })}
-            {surveysList.length === 0 && <p>No surveys found.</p>}
+            {surveysList.length === 0 && <p>{tr('No surveys found.')}</p>}
           </div>
         );
       case 'questions':
         return this.renderQuestionsDialog();
       default:
-        return <p>No content specified.</p>;
+        return <p>{tr('No content specified.')}</p>;
     }
   };
 
@@ -3084,7 +3124,7 @@ export class CommunityTab extends Component<any, any> {
     // One session with no surveys has no Surveys tile: it shows only once this selection's count is in and is
     // at least one, so it never shows and then goes. The ALL view always keeps it.
     const displayStats = this._isUniverseEnabled()
-      ? [...stats, { icon: faLayerGroup, count: this._listedSessions().length, label: 'Sessions' }]
+      ? [...stats, { icon: faLayerGroup, count: this._listedSessions().length, label: 'Sessions' }] // i18n-ignore: tile id
       : stats.filter(
           (stat: { label: string; count: number }) =>
             stat.label !== 'Surveys' || (selectionPublished && stat.count > 0),
@@ -3129,14 +3169,16 @@ export class CommunityTab extends Component<any, any> {
                   {isCountPending(stat) ? (
                     <FontAwesomeIcon icon={faSpinner} spin />
                   ) : isCountUnread(stat) ? (
-                    <span title="This count can't be read here">–</span>
+                    <span title={tr("This count can't be read here")}>–</span>
                   ) : isCountPartial(stat) ? (
-                    <span title="Some sessions' counts couldn't be read and are left out">{stat.count}+</span>
+                    <span title={tr("Some sessions' counts couldn't be read and are left out")}>{stat.count}+</span>
                   ) : (
                     stat.count
                   )}
                 </span>
-                <span className={styles.statLabel}>{stat.label === 'Groups' ? t('sbts') : stat.label}</span>
+                <span className={styles.statLabel}>
+                  {stat.label === 'Groups' ? t('sbts') : (COMMUNITY_STAT_LABELS[stat.label] ?? stat.label)}
+                </span>
               </button>
             ))}
           </div>
@@ -3160,7 +3202,7 @@ export class CommunityTab extends Component<any, any> {
                 <button
                   type="button"
                   className={styles.sessionFilterToggle}
-                  aria-label="Session filters"
+                  aria-label={tr('Session filters')}
                   aria-expanded={this.state.showSessionFilters}
                   aria-controls="ce-community-session-filters"
                   // A disclosure button is not a toggle button: the filtered

@@ -12,6 +12,7 @@ import {
 import { normalizePositiveChainId } from './createSbtGroupAuthoringChainHelpers';
 import type { CreateSbtAuthoringChainOption } from './createSbtGroupAuthoringChainHelpers';
 import { resolveCreateSbtEncryptedFieldGateValue } from './createSbtGroupMetadataLockHelpers';
+import { tr } from '../../utilities/i18n/translate';
 export {
   buildCreateSbtAuthoringChainSyncPatch,
   buildCreateSbtAuthoringChainSyncStatePatch,
@@ -434,7 +435,7 @@ export const getCreateSbtRecipientAccessControlConditions = (recipient: unknown)
 
 export const asCreateSbtGateBoundary = (value: unknown): Record<string, unknown> => (isPlainObject(value) ? value : {});
 
-export const getErrorMessage = (error: unknown, fallback = 'Unknown error'): string => {
+export const getErrorMessage = (error: unknown, fallback = tr('Unknown error')): string => {
   const message =
     error !== null && (typeof error === 'object' || typeof error === 'function') && 'message' in error
       ? error.message
@@ -576,6 +577,7 @@ export const getCreateSbtBurnAuthEnum = (burnAuth: unknown): number => {
     case 'Neither':
       return 3;
     default:
+      // i18n-ignore: developer error naming the internal burnAuth field
       throw new Error(`Unsupported burnAuth value: ${burnAuth}`);
   }
 };
@@ -709,13 +711,17 @@ export const requireCreateSbtRecipientsForGateSelection = ({
   gateLowerLabel = 'gate',
   gatesLowerLabel = 'gates',
   recipients = [],
-  scopeLabel = 'content',
+  scopeLabel = '',
 }: RequireCreateSbtRecipientsForGateSelectionArgs = {}): void => {
   const selectedGateIds = normalizeGateIds(gateIds);
   if (!selectedGateIds.length) return;
   if (Array.isArray(recipients) && recipients.length > 0) return;
   throw new Error(
-    `Selected lock ${selectedGateIds.length === 1 ? gateLowerLabel : gatesLowerLabel} (${selectedGateIds.join(', ')}) for ${scopeLabel || 'content'} do not resolve to valid Lit recipients.`,
+    tr('Selected lock {gates} ({ids}) for {scope} do not resolve to valid Lit recipients.', {
+      gates: String(selectedGateIds.length === 1 ? gateLowerLabel : gatesLowerLabel),
+      ids: selectedGateIds.join(', '),
+      scope: String(scopeLabel || tr('content')),
+    }),
   );
 };
 

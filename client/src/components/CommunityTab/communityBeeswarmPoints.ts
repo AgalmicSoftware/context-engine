@@ -1,4 +1,5 @@
 import type { BeeswarmPoint } from '../Shared/BeeswarmPlot/BeeswarmPlot';
+import { tr } from '../../utilities/i18n/translate';
 
 type CommunityBeeswarmQuestion = {
   label?: unknown;
@@ -41,7 +42,7 @@ export const buildCommunityBeeswarmPointsFromResults = ({
         agrees,
         disagrees,
         index,
-        label: String(question.label || '(No prompt)'),
+        label: String(question.label || tr('(No prompt)')),
         questionId: String(question.questionId || index),
         total: agrees + disagrees + unsure,
         unsure,

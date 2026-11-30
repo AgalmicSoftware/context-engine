@@ -3,6 +3,7 @@ import { Button } from 'reactstrap';
 import { isWorkerAuthorizedLitConfig } from '../../../../shared/litChipotleAction.mjs';
 import type { AdminSignedWorkerRequestArgs } from './adminPageSignedWorkerRequest';
 import styles from './AdminPage.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type AdminLitAuthorityControlsProps = {
   canAdminWorker: boolean;
@@ -45,7 +46,7 @@ const AdminLitAuthorityControls = ({
     inFlight.current = true;
     setBusy(true);
     setError('');
-    setStatus('Creating fresh Lit authority…');
+    setStatus(tr('Creating fresh Lit authority…'));
     try {
       const { data } = await postSignedRequest({
         action: 'lit-chipotle-provision',
@@ -62,12 +63,16 @@ const AdminLitAuthorityControls = ({
         )
       ) {
         throw new Error(
-          'The Worker did not confirm a complete Worker-signed Lit authority. Update the session Worker before proceeding.',
+          tr(
+            'The Worker did not confirm a complete Worker-signed Lit authority. Update the session Worker before proceeding.',
+          ),
         );
       }
       if (!mounted.current) return;
       setStatus(
-        'Fresh Lit authority created. Refresh Lit status, then verify new encryption and decryption with eligible and ineligible wallets.',
+        tr(
+          'Fresh Lit authority created. Refresh Lit status, then verify new encryption and decryption with eligible and ineligible wallets.',
+        ),
       );
       // A status-read failure must not invite another destructive cutover.
       try {
@@ -77,12 +82,15 @@ const AdminLitAuthorityControls = ({
       }
     } catch (failure: unknown) {
       if (!mounted.current) return;
-      const message = failure instanceof Error ? failure.message : String(failure || 'Lit provisioning failed.');
+      const message = failure instanceof Error ? failure.message : String(failure || tr('Lit provisioning failed.'));
       setStatus('');
       setError(
         /Lit account API key not configured/i.test(message)
-          ? 'Save a Lit account API key in Worker secrets before creating a fresh authority.'
-          : `${message} Refresh Lit status before trying again; an interrupted attempt may have created Lit resources.`,
+          ? tr('Save a Lit account API key in Worker secrets before creating a fresh authority.')
+          : tr(
+              '{message} Refresh Lit status before trying again; an interrupted attempt may have created Lit resources.',
+              { message },
+            ),
       );
     } finally {
       inFlight.current = false;
@@ -96,23 +104,28 @@ const AdminLitAuthorityControls = ({
 
   return (
     <div className={styles.inlineResourceCard} data-testid="ce-admin-lit-authority">
-      <div className={styles.inlineResourceBalance}>Fresh Lit authority</div>
+      <div className={styles.inlineResourceBalance}>{tr('Fresh Lit authority')}</div>
       <p className={styles.inlineResourceStatus}>
-        For legacy unsigned Lit content, export or otherwise preserve what you need before updating the Worker. The
-        updated Worker cannot decrypt that legacy content. Replacing any Lit authority also cuts off its existing
-        ciphertext; this action does not migrate content or revoke old permissions.
+        {tr(
+          'For legacy unsigned Lit content, export or otherwise preserve what you need before updating the Worker. The updated Worker cannot decrypt that legacy content. Replacing any Lit authority also cuts off its existing ciphertext; this action does not migrate content or revoke old permissions.',
+        )}
       </p>
       <p className={styles.inlineResourceStatus}>
-        This uses the account key saved on the Worker to create a new PKP, group, Action, and usage key. Lit may charge
-        for these resources. Save any secret changes first.
+        {tr(
+          'This uses the account key saved on the Worker to create a new PKP, group, Action, and usage key. Lit may charge for these resources. Save any secret changes first.',
+        )}
       </p>
-      {!canAdminWorker && <p className={styles.statusNote}>Connect the configured Worker admin wallet to continue.</p>}
-      {hasUnsavedChanges && <p className={styles.statusNote}>Save worker secret changes before provisioning.</p>}
+      {!canAdminWorker && (
+        <p className={styles.statusNote}>{tr('Connect the configured Worker admin wallet to continue.')}</p>
+      )}
+      {hasUnsavedChanges && (
+        <p className={styles.statusNote}>{tr('Save worker secret changes before provisioning.')}</p>
+      )}
       {workerSupportsFreshAuthority !== true && (
         <p className={styles.statusNote}>
           {workerSupportsFreshAuthority === false
-            ? 'Update the session Worker before creating a fresh authority. Preserve required legacy content first.'
-            : 'Refresh Lit status to verify that this Worker supports fresh authorities.'}
+            ? tr('Update the session Worker before creating a fresh authority. Preserve required legacy content first.')
+            : tr('Refresh Lit status to verify that this Worker supports fresh authorities.')}
         </p>
       )}
       <label className={styles.inlineResourceStatus}>
@@ -123,8 +136,9 @@ const AdminLitAuthorityControls = ({
           onChange={(event) => setConfirmed(event.target.checked)}
           data-testid="ce-admin-lit-authority-confirm"
         />{' '}
-        I preserved any required content before the Worker update and understand that the fresh authority cannot decrypt
-        old ciphertext.
+        {tr(
+          'I preserved any required content before the Worker update and understand that the fresh authority cannot decrypt old ciphertext.',
+        )}
       </label>
       <Button
         type="button"
@@ -134,7 +148,7 @@ const AdminLitAuthorityControls = ({
         onClick={() => void provision()}
         data-testid="ce-admin-lit-authority-create"
       >
-        {busy ? 'Creating fresh Lit authority…' : 'Create fresh Lit authority'}
+        {busy ? tr('Creating fresh Lit authority…') : tr('Create fresh Lit authority')}
       </Button>
       {status && (
         <p className={styles.statusNote} role="status">

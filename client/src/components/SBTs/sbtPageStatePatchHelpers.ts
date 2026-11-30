@@ -457,7 +457,9 @@ export const buildSbtPageRelevantInfoPatch = ({ sbtLabel = 'SBT' }: BuildSbtPage
 > => {
   const label = String(sbtLabel || 'SBT');
   return {
+    // i18n-ignore: kept in page state; nothing displays it
     relevantQuestions: [`What is the purpose of this ${label}?`, `How can I use this ${label}?`],
+    // i18n-ignore: kept in page state; nothing displays it
     relevantDocuments: [`${label} Whitepaper`, 'Community Guidelines'],
   };
 };

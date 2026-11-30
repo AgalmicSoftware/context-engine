@@ -1,3 +1,5 @@
+import { tr } from '../../utilities/i18n/translate';
+
 export type PostMarkdownBlock =
   | { type: 'heading'; level: 1 | 2 | 3; text: string }
   | { type: 'paragraph'; text: string }
@@ -41,6 +43,7 @@ const parseVizSpec = (raw: string): { spec: unknown; error?: string } => {
   } catch (error) {
     return {
       spec: null,
+      // i18n-ignore: only checked for presence; the post shows its own sentence
       error: error instanceof Error ? error.message : 'Invalid visualization JSON',
     };
   }
@@ -97,7 +100,7 @@ export const parsePostMarkdown = (markdown: string): PostMarkdownBlock[] => {
             ? (parsed.spec as Record<string, unknown>)
             : {};
         const title =
-          typeof record.title === 'string' && record.title.trim() ? record.title.trim() : 'Data Exploration';
+          typeof record.title === 'string' && record.title.trim() ? record.title.trim() : tr('Data Exploration');
         blocks.push({
           type: 'vizGroupStart',
           raw: code,
@@ -115,7 +118,8 @@ export const parsePostMarkdown = (markdown: string): PostMarkdownBlock[] => {
           parsed.spec && typeof parsed.spec === 'object' && !Array.isArray(parsed.spec)
             ? (parsed.spec as Record<string, unknown>)
             : {};
-        const title = typeof record.title === 'string' && record.title.trim() ? record.title.trim() : 'More details';
+        const title =
+          typeof record.title === 'string' && record.title.trim() ? record.title.trim() : tr('More details');
         blocks.push({
           type: 'disclosureStart',
           raw: code,

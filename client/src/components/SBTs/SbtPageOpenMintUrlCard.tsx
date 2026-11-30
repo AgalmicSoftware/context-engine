@@ -4,6 +4,7 @@ import { faCheck, faCopy, faExternalLinkAlt } from '@fortawesome/free-solid-svg-
 
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import styles from './SBTPage.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type SbtPageCopyIconState = {
   shouldRenderCopiedIcon?: boolean;
@@ -22,8 +23,10 @@ const SbtPageOpenMintUrlCard = ({
   openMintAutoJoinUrl,
 }: SbtPageOpenMintUrlCardProps): React.ReactElement => (
   <div className={styles.autoMintUrlCard} data-testid={E2E_TESTIDS.SBT_PAGE_OPEN_MINT_URL}>
-    <h4>URL Where Anyone Can Join</h4>
-    <p className={styles.autoMintUrlHelp}>Share this session link to trigger the open-mint flow for this group.</p>
+    <h4>{tr('URL Where Anyone Can Join')}</h4>
+    <p className={styles.autoMintUrlHelp}>
+      {tr('Share this session link to trigger the open-mint flow for this group.')}
+    </p>
     <div className={styles.autoMintUrlRow}>
       <span className={styles.autoMintUrlText} title={openMintAutoJoinUrl}>
         {openMintAutoJoinUrl}
@@ -32,8 +35,8 @@ const SbtPageOpenMintUrlCard = ({
         type="button"
         className={styles.autoMintUrlButton}
         onClick={onCopy}
-        aria-label="Copy open mint URL"
-        title="Copy open mint URL"
+        aria-label={tr('Copy open mint URL')}
+        title={tr('Copy open mint URL')}
       >
         {copyIconState.shouldRenderCopiedIcon && <FontAwesomeIcon icon={faCheck} />}
         {copyIconState.shouldRenderDefaultIcon && <FontAwesomeIcon icon={faCopy} />}
@@ -43,8 +46,8 @@ const SbtPageOpenMintUrlCard = ({
         target="_blank"
         rel="noopener noreferrer"
         className={styles.autoMintUrlButton}
-        aria-label="Open open mint URL"
-        title="Open open mint URL"
+        aria-label={tr('Open open mint URL')}
+        title={tr('Open open mint URL')}
       >
         <FontAwesomeIcon icon={faExternalLinkAlt} />
       </a>

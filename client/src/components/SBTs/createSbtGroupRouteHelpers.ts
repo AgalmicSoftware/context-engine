@@ -1,4 +1,5 @@
 import { normalizeSessionSlug } from '../../utilities/session/sessionNaming.js';
+import { tr } from '../../utilities/i18n/translate';
 
 type CreateSbtAutoJoinUrlBuilder = (sbtAddress: unknown) => unknown;
 
@@ -78,7 +79,9 @@ export const resolveCreateSbtMetadataSessionSlug = ({
 }: ResolveCreateSbtMetadataSessionSlugArgs = {}): string => {
   const metadataSessionSlug = normalizeSessionSlug(effectiveSessionSlug || sessionConfigSlug || '');
   if (deferredDeployMode && !metadataSessionSlug) {
-    throw new Error(`Set the session URL before adding this ${String(sbtLabel || 'SBT')} to the session.`);
+    throw new Error(
+      tr('Set the session URL before adding this {sbt} to the session.', { sbt: String(sbtLabel || 'SBT') }),
+    );
   }
   return metadataSessionSlug;
 };

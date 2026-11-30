@@ -1,3 +1,5 @@
+import { tr } from '../../utilities/i18n/translate';
+
 export const coerceSbtPageStringArrayValue = (value: unknown): string[] => {
   if (Array.isArray(value)) return value.map((entry: unknown) => String(entry));
   if (typeof value === 'string') {
@@ -14,7 +16,7 @@ export const coerceSbtPageStringArrayValue = (value: unknown): string[] => {
   return [];
 };
 
-export const getErrorMessage = (error: unknown, fallback = 'Unknown error'): string => {
+export const getErrorMessage = (error: unknown, fallback = tr('Unknown error')): string => {
   const message =
     error !== null && (typeof error === 'object' || typeof error === 'function') && 'message' in error
       ? error.message

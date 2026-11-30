@@ -4,6 +4,7 @@ import { faCheck, faCopy, faExclamationTriangle } from '@fortawesome/free-solid-
 import { Alert } from 'reactstrap';
 
 import styles from './SBTPage.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 export type SbtPageActionTransactionLinkDisplay = {
   href: string;
@@ -74,11 +75,11 @@ const SbtPageActionFeedbackDisplay = ({
     <SbtPageActionSuccessFeedback {...burnSuccess} />
     {transactionError.show && (
       <Alert color="danger" className={styles.txErrorAlert} fade={false}>
-        <FontAwesomeIcon icon={faExclamationTriangle} /> Transaction Failed: {transactionError.errorMessage}
+        <FontAwesomeIcon icon={faExclamationTriangle} /> {tr('Transaction Failed:')} {transactionError.errorMessage}
         <button
           onClick={onCopyError}
-          aria-label="Copy error message"
-          title="Copy error message"
+          aria-label={tr('Copy error message')}
+          title={tr('Copy error message')}
           style={copyErrorButtonStyle}
         >
           {errorCopyIconState.shouldRenderCopiedIcon && <FontAwesomeIcon icon={faCheck} />}
@@ -87,7 +88,7 @@ const SbtPageActionFeedbackDisplay = ({
         {transactionError.txLink && (
           <>
             <br />
-            Tx Hash: <SbtPageActionTransactionLink {...transactionError.txLink} />
+            {tr('Tx Hash:')} <SbtPageActionTransactionLink {...transactionError.txLink} />
           </>
         )}
       </Alert>

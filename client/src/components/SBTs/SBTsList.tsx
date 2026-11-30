@@ -46,6 +46,7 @@ import {
   mergeSessionUniverseEntriesBySlug,
 } from './sbtSessionUniverse.js';
 import { t } from '../../utilities/ui/terminology.js';
+import { tr } from '../../utilities/i18n/translate';
 import {
   areSbtListArraysEqual,
   buildSbtListDetailHref,
@@ -844,8 +845,8 @@ const OnChainSBTsList = ({
   const labelForSessionSlug = useCallback(
     (slugIn: unknown): string => {
       const normalized = normalizeSessionSlug(slugIn || '');
-      if (isSbtListSyntheticNoSessionSlug(normalized)) return 'No Session';
-      if (!normalized) return 'General';
+      if (isSbtListSyntheticNoSessionSlug(normalized)) return tr('No Session');
+      if (!normalized) return tr('General');
       const cfg = getDisplaySessionConfig(normalized);
       return cfg?.sessionName || normalized;
     },
@@ -2357,7 +2358,10 @@ const OnChainSBTsList = ({
 
   if (showInitialLoader) {
     return (
-      <SbtListInitialLoader loadingLabel={`Loading ${t('sbts')}`} loadingSessionStatuses={loadingSessionStatuses} />
+      <SbtListInitialLoader
+        loadingLabel={tr('Loading {sbts}', { sbts: t('sbts') })}
+        loadingSessionStatuses={loadingSessionStatuses}
+      />
     );
   }
 
@@ -2457,7 +2461,7 @@ const OnChainSBTsList = ({
         className={styles.featuredSbtCardLink}
         href={buildSbtHref(sbtAddress, sessionSlug)}
         data-testid={`featured-sbt-link-${sbtAddressLower}`}
-        aria-label={`Open ${t('sbt')} details for ${linkLabel}`}
+        aria-label={tr('Open {sbt} details for {name}', { sbt: t('sbt'), name: linkLabel })}
         onClick={(event) => handleFeaturedCardClick(event, sbtAddress, sessionSlug)}
       >
         <SBTPage
@@ -2500,7 +2504,7 @@ const OnChainSBTsList = ({
   const renderFeaturedSection = () => {
     return (
       <SbtListSectionBody
-        emptyLabel={`No featured ${t('sbtsLower')}.`}
+        emptyLabel={tr('No featured {sbts}.', { sbts: t('sbtsLower') })}
         hasItems={displayedFeatured.length > 0}
         loadingHint={showFeaturedSectionLoadingHint ? renderSectionLoadingHint() : null}
         wrapClassName={styles.featuredSBTsContainer}
@@ -2635,7 +2639,8 @@ const OnChainSBTsList = ({
 
   const renderCreateGroupControl = (className: string = styles.createGroupButton): React.ReactNode => (
     <Button className={className} onClick={() => setShowCreateGroup(!showCreateGroup)}>
-      <FontAwesomeIcon icon={faPlus} /> {showCreateGroup ? `Exit ${t('sbt')} Creation` : `Create ${t('sbt')}`}
+      <FontAwesomeIcon icon={faPlus} />{' '}
+      {showCreateGroup ? tr('Exit {sbt} Creation', { sbt: t('sbt') }) : tr('Create {sbt}', { sbt: t('sbt') })}
     </Button>
   );
 
@@ -2660,7 +2665,7 @@ const OnChainSBTsList = ({
           <Button
             className={styles.settingsButton}
             onClick={() => setShowAdminButtons(!showAdminButtons)}
-            aria-label={`${t('sbt')} list settings`}
+            aria-label={tr('{sbt} list settings', { sbt: t('sbt') })}
           >
             <FontAwesomeIcon icon={faCog} />
           </Button>
@@ -2670,7 +2675,9 @@ const OnChainSBTsList = ({
             <div className={styles.headerSpinnerWrap} style={resolveSbtListHeaderSpinnerWrapStyle()}>
               <FontAwesomeIcon icon={faSpinner} spin className={styles.headerSpinner} />
               {!allSessionsMode && typeof blocksLeft === 'number' && (
-                <span style={resolveSbtListHeaderBlocksLeftStyle()}>Blocks left: {blocksLeft}</span>
+                <span style={resolveSbtListHeaderBlocksLeftStyle()}>
+                  {tr('Blocks left: {blocksLeft}', { blocksLeft })}
+                </span>
               )}
             </div>
           )}
@@ -2731,10 +2738,10 @@ const OnChainSBTsList = ({
                 checked={excludePasswordLocked}
                 onChange={() => setExcludePasswordLocked(!excludePasswordLocked)}
               />
-              {`Exclude Password-Locked ${t('sbts')}`}
+              {tr('Exclude Password-Locked {sbts}', { sbts: t('sbts') })}
             </label>
             <Button className={styles.refreshButton} onClick={handleRefresh} disabled={refreshing || loading}>
-              <FontAwesomeIcon icon={faSync} spin={refreshing} /> Refresh
+              <FontAwesomeIcon icon={faSync} spin={refreshing} /> {tr('Refresh')}
               {refreshButtonBusy && (
                 <>
                   {' '}
@@ -2743,7 +2750,7 @@ const OnChainSBTsList = ({
               )}
             </Button>
             <Button className={styles.clearCacheButton} onClick={handleClearCache} disabled={refreshing || loading}>
-              <FontAwesomeIcon icon={faTrash} /> Clear Cache
+              <FontAwesomeIcon icon={faTrash} /> {tr('Clear Cache')}
             </Button>
           </div>
           {allSessionsMode && renderSessionUniverseSelector()}
@@ -2755,23 +2762,23 @@ const OnChainSBTsList = ({
       {/* If embeddedMode is true, the parent handles the "Featured" section; suppress it here */}
       {!embeddedMode && (
         <>
-          {renderSectionTitle('Featured', 'section-spinner-featured')}
+          {renderSectionTitle(tr('Featured'), 'section-spinner-featured')}
           {renderFeaturedSection()}
         </>
       )}
 
-      {renderSectionTitle(`${t('minting')} Live`, 'section-spinner-live')}
+      {renderSectionTitle(tr('{minting} Live', { minting: t('minting') }), 'section-spinner-live')}
       <SbtListSectionBody
-        emptyLabel={`No live ${t('sbtsLower')}.`}
+        emptyLabel={tr('No live {sbts}.', { sbts: t('sbtsLower') })}
         hasItems={mintingLiveListWithoutFeatured.length > 0}
         loadingHint={showLiveSectionLoadingHint ? renderSectionLoadingHint() : null}
       >
         {mintingLiveListWithoutFeatured.map(renderSBTButton)}
       </SbtListSectionBody>
 
-      {renderSectionTitle(`${t('minting')} Expired`, 'section-spinner-expired')}
+      {renderSectionTitle(tr('{minting} Expired', { minting: t('minting') }), 'section-spinner-expired')}
       <SbtListSectionBody
-        emptyLabel={`No expired ${t('sbtsLower')}.`}
+        emptyLabel={tr('No expired {sbts}.', { sbts: t('sbtsLower') })}
         hasItems={expiredListWithoutFeatured.length > 0}
         loadingHint={showExpiredSectionLoadingHint ? renderSectionLoadingHint() : null}
       >

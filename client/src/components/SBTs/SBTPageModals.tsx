@@ -10,6 +10,7 @@ import { generateBlockieDataUrl } from '../../utilities/ui/blockieAvatars.js';
 import { buildPublicRoute } from '../../utilities/ui/publicUrl.js';
 import { resolveSbtPageCopyIconState } from './sbtPageHelpers';
 import { withCurrentWorkerHint } from '../../utilities/ui/currentWorkerHint';
+import { tr } from '../../utilities/i18n/translate';
 
 type SbtPageHolderModalProps = {
   isOpen: boolean;
@@ -73,7 +74,7 @@ export const renderSbtPageHolderModal = ({
   getExplorerUrl,
 }: SbtPageHolderModalProps) => {
   const closeButton = (
-    <button type="button" className={styles.modalCloseButton} onClick={onClose} aria-label="Close holders">
+    <button type="button" className={styles.modalCloseButton} onClick={onClose} aria-label={tr('Close holders')}>
       <FontAwesomeIcon icon={faTimes} />
     </button>
   );
@@ -91,7 +92,7 @@ export const renderSbtPageHolderModal = ({
         <div className={styles.modalTitleStack}>
           <div className={styles.modalTitleRow}>
             <span className={styles.modalTitle}>
-              Holders
+              {tr('Holders')}
               {showHeaderCount && <span className={styles.modalTitleCount}>({holdersDisplayCount})</span>}
             </span>
             <div className={styles.holdersHeaderFilter}>
@@ -111,7 +112,12 @@ export const renderSbtPageHolderModal = ({
             </div>
             {showCornerSpinner && (
               <span className={styles.modalTitleSpinnerRow}>
-                <FontAwesomeIcon icon={faSpinner} spin className={styles.cornerSpinner} title="Refreshing holders..." />
+                <FontAwesomeIcon
+                  icon={faSpinner}
+                  spin
+                  className={styles.cornerSpinner}
+                  title={tr('Refreshing holders...')}
+                />
               </span>
             )}
           </div>
@@ -120,7 +126,7 @@ export const renderSbtPageHolderModal = ({
       <ModalBody className={styles.modalBody}>
         <div>
           {loadingMintedFilter && !hasFilteredHolders && !hasComputedHolders && (
-            <div className={styles.filteringStatus}>Filtering...</div>
+            <div className={styles.filteringStatus}>{tr('Filtering...')}</div>
           )}
           <div className={styles.userList}>
             {showScanProgressInModal && (
@@ -143,10 +149,10 @@ export const renderSbtPageHolderModal = ({
                 </div>
               </div>
             )}
-            {showEmptyStateInModal && <div className={styles.emptyState}>No holders found.</div>}
+            {showEmptyStateInModal && <div className={styles.emptyState}>{tr('No holders found.')}</div>}
             {showApproximateCountHint && (
               <div className={styles.emptyState}>
-                Holder addresses not available yet. Showing approximate count only.
+                {tr('Holder addresses not available yet. Showing approximate count only.')}
               </div>
             )}
             {showSpinnerInModalBody && (
@@ -249,21 +255,21 @@ export const renderSbtPageDocModal = ({
 }: SbtPageDocModalProps) => (
   <Modal isOpen={isOpen} toggle={onClose} className={styles.modal} contentClassName={styles.modalContent} size="lg">
     <ModalHeader toggle={onClose} className={styles.modalHeader}>
-      <span className={styles.modalTitle}>{name || 'Encrypted document'}</span>
+      <span className={styles.modalTitle}>{name || tr('Encrypted document')}</span>
       {loading && <FontAwesomeIcon icon={faSpinner} spin className={styles.headerSpinner} />}
     </ModalHeader>
     <ModalBody className={styles.modalBody}>
       {error && <div className={styles.modalError}>{error}</div>}
       {!error && loading && (
         <div className={styles.modalLoading}>
-          <FontAwesomeIcon icon={faSpinner} spin /> Decrypting…
+          <FontAwesomeIcon icon={faSpinner} spin /> {tr('Decrypting…')}
         </div>
       )}
       {!error && !loading && content && <pre className={styles.docModalContent}>{content}</pre>}
       {!error && !loading && !content && blobUrl && (
         <div className={styles.docModalDownload}>
           <a href={blobUrl} download={name || 'document'}>
-            Download decrypted file
+            {tr('Download decrypted file')}
           </a>
         </div>
       )}

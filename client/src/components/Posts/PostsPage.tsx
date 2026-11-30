@@ -13,6 +13,7 @@ import {
 } from './postsContent.js';
 import PostMarkdownRenderer from './PostMarkdownRenderer.js';
 import styles from './PostsPage.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type PostsPageStatus = 'idle' | 'loading' | 'ready' | 'unavailable';
 type PostLoadStatus = 'idle' | 'loading' | 'ready' | 'unavailable';
@@ -172,33 +173,33 @@ const PostsPage = ({ enabled = CE_ABOUT_POSTS_ENABLED, fetcher = defaultFetch }:
       <div className={styles.pageShell}>
         {showPageTitle && (
           <header className={styles.hero}>
-            <h1 className={styles.mainTitle}>Posts</h1>
+            <h1 className={styles.mainTitle}>{tr('Posts')}</h1>
           </header>
         )}
 
         {!enabled && (
           <section className={styles.statusPanel} aria-live="polite">
-            <h2>Posts are disabled for this deployment.</h2>
-            <p>Enable `REACT_APP_CE_ABOUT_POSTS_ENABLED` to show this page.</p>
+            <h2>{tr('Posts are disabled for this deployment.')}</h2>
+            <p>{tr('Enable `REACT_APP_CE_ABOUT_POSTS_ENABLED` to show this page.')}</p>
           </section>
         )}
 
         {showLoading && (
           <section className={styles.statusPanel} aria-live="polite">
-            <h2>Loading posts</h2>
+            <h2>{tr('Loading posts')}</h2>
           </section>
         )}
 
         {showUnavailable && (
           <section className={styles.statusPanel} aria-live="polite">
-            <h2>Posts unavailable</h2>
-            <p>The posts manifest could not be loaded. The rest of Context Engine is unaffected.</p>
+            <h2>{tr('Posts unavailable')}</h2>
+            <p>{tr('The posts manifest could not be loaded. The rest of Context Engine is unaffected.')}</p>
           </section>
         )}
 
         {showPostIndex && (
           <section className={styles.postIndex}>
-            <nav className={styles.postNav} aria-label="Posts">
+            <nav className={styles.postNav} aria-label={tr('Posts')}>
               {posts.map((post) => (
                 <Link key={post.slug} to={buildPostRoute(post.slug)} className={styles.postNavItem}>
                   {post.headerImage && (
@@ -228,8 +229,9 @@ const PostsPage = ({ enabled = CE_ABOUT_POSTS_ENABLED, fetcher = defaultFetch }:
         {showPostDetail && (
           <article className={styles.postArticle} aria-live="polite">
             <Link to={buildPublicRoute('/posts')} className={styles.backLink}>
+              {/* i18n-ignore: arrow symbol */}
               <span aria-hidden="true">&larr;</span>
-              <span>Posts</span>
+              <span>{tr('Posts')}</span>
             </Link>
 
             {selectedPostMeta && (
@@ -252,7 +254,7 @@ const PostsPage = ({ enabled = CE_ABOUT_POSTS_ENABLED, fetcher = defaultFetch }:
                 {(selectedPostMeta.date || selectedPostMeta.tags.length > 0) && (
                   <div className={styles.postMeta}>
                     {selectedPostMeta.tags.length > 0 && (
-                      <div className={styles.tagList} aria-label="Post tags">
+                      <div className={styles.tagList} aria-label={tr('Post tags')}>
                         {selectedPostMeta.tags.map((tag) => (
                           <span key={tag} className={styles.tag}>
                             {tag}
@@ -270,9 +272,11 @@ const PostsPage = ({ enabled = CE_ABOUT_POSTS_ENABLED, fetcher = defaultFetch }:
               </header>
             )}
 
-            {!selectedPostMeta && <p className={styles.postStatus}>This post could not be found.</p>}
-            {postStatus === 'loading' && <p className={styles.postStatus}>Loading post...</p>}
-            {postStatus === 'unavailable' && <p className={styles.postStatus}>This post could not be loaded.</p>}
+            {!selectedPostMeta && <p className={styles.postStatus}>{tr('This post could not be found.')}</p>}
+            {postStatus === 'loading' && <p className={styles.postStatus}>{tr('Loading post...')}</p>}
+            {postStatus === 'unavailable' && (
+              <p className={styles.postStatus}>{tr('This post could not be loaded.')}</p>
+            )}
             {postStatus === 'ready' && loadedPost && (
               <PostMarkdownRenderer
                 markdown={loadedPost.markdown}

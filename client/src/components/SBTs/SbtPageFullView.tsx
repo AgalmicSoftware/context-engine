@@ -35,6 +35,7 @@ import {
   resolveSbtPageSectionToggleDisplayState,
   resolveSbtPageTokenMetadataLinkDisplayState,
 } from './sbtPageHelpers';
+import { tr } from '../../utilities/i18n/translate';
 
 type SbtPageInfoForFullView = Record<string, unknown>;
 
@@ -138,7 +139,7 @@ type RenderSbtPageFullViewArgs = {
 export const renderSbtPageFullViewLoading = ({ sbtLabel }: { sbtLabel: string }): React.ReactElement => (
   <div className={styles.loadingPage}>
     <img src={contextEngineLogo} alt="" className={styles.loadingLogo} />
-    <div className={styles.loadingTitle}>{`Loading ${sbtLabel} Details`}</div>
+    <div className={styles.loadingTitle}>{tr('Loading {sbt} Details', { sbt: sbtLabel })}</div>
   </div>
 );
 
@@ -157,15 +158,15 @@ const renderSbtPageMintEndDisplay = ({
   if (mintEndState?.status === 'active') {
     return (
       <p>
-        <span className={styles.label}>{`${mintingLabel} ends:`}</span>
-        <span>{mintCountdown || 'Calculating...'}</span>
+        <span className={styles.label}>{tr('{minting} ends:', { minting: mintingLabel })}</span>
+        <span>{mintCountdown || tr('Calculating...')}</span>
       </p>
     );
   }
   if (mintEndState?.status === 'expired') {
     return (
       <p>
-        <span className={styles.label}>{`${mintingLabel} Expired`}</span>:
+        <span className={styles.label}>{tr('{minting} Expired', { minting: mintingLabel })}</span>:
         <span
           className={styles.expiredTime}
           id="mintExpiredTooltip"
@@ -186,7 +187,7 @@ const renderSbtPageMintEndDisplay = ({
           className={styles.tooltipBubble}
           innerClassName={styles.tooltipInner}
         >
-          Click date to copy Unix timestamp: {mintEndState.unixTS}
+          {tr('Click date to copy Unix timestamp: {timestamp}', { timestamp: mintEndState.unixTS })}
         </CETooltip>
       </p>
     );
@@ -194,9 +195,9 @@ const renderSbtPageMintEndDisplay = ({
   if (mintEndState?.status === 'never') {
     return (
       <p>
-        <span className={styles.label}>{`${mintingLabel} ends:`}</span>
+        <span className={styles.label}>{tr('{minting} ends:', { minting: mintingLabel })}</span>
         <span>
-          <FontAwesomeIcon icon={faInfinity} /> Never
+          <FontAwesomeIcon icon={faInfinity} /> {tr('Never')}
         </span>
       </p>
     );
@@ -391,11 +392,11 @@ export const renderSbtPageFullView = ({
   return (
     <div className={styles.sbtPage}>
       <button onClick={onBackToList} className={styles.backButton}>
-        <FontAwesomeIcon icon={faArrowLeft} /> {`${sbtLabel} list`}
+        <FontAwesomeIcon icon={faArrowLeft} /> {tr('{sbt} list', { sbt: sbtLabel })}
       </button>
       {passwordAlertState.showDetectedPasswordAlert && (
         <Alert color="info" className={styles.passwordAlert} fade={false}>
-          Password detected – click &quot;start claim&quot; to mint
+          {tr('Password detected – click "start claim" to mint')}
         </Alert>
       )}
       {sbtInfo ? (

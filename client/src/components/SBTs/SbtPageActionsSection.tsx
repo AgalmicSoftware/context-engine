@@ -5,6 +5,7 @@ import { faChevronDown, faChevronUp } from '@fortawesome/free-solid-svg-icons';
 import styles from './SBTPage.module.scss';
 import SbtPageActionFeedbackDisplay from './SbtPageActionFeedbackDisplay';
 import { resolveSbtPageActionFeedbackDisplayDescriptor } from './sbtPageActionFeedbackDisplayState';
+import { tr } from '../../utilities/i18n/translate';
 
 type SbtPageActionFeedbackState = {
   showBurnSuccess?: boolean;
@@ -87,7 +88,7 @@ const SbtPageActionsSection = ({
   return (
     <div className={styles.actionsSection}>
       <h2 className={sectionHeaderClassName} onClick={onToggle}>
-        ACTIONS {shouldRenderOpenIcon && <FontAwesomeIcon icon={faChevronUp} />}
+        {tr('ACTIONS')} {shouldRenderOpenIcon && <FontAwesomeIcon icon={faChevronUp} />}
         {shouldRenderClosedIcon && <FontAwesomeIcon icon={faChevronDown} />}
       </h2>
       {isOpen && (

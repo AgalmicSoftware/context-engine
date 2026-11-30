@@ -379,6 +379,7 @@ export const loadCommunityWorkerGroupCount = async ({
       });
     } catch (error) {
       if (!requestIsCurrent()) return;
+      // i18n-ignore: log message
       onWarning?.(`CommunityTab: Worker group count unavailable for ${slug}`, error);
       cache.set(countCacheKey, {
         ...heldGroupCount(existing),

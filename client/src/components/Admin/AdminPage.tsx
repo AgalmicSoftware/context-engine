@@ -144,6 +144,7 @@ import {
   type AdminSecrets,
   type AdminSessionConfigLike,
 } from './adminPageRuntimeTypes';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
 const log = createLogger('general');
 
@@ -358,7 +359,7 @@ const AdminPageRuntime = ({
 
       if (typeof finalResult?.__loadMeta?.hasOlder === 'boolean') setHasOlderSessions(finalResult.__loadMeta.hasOlder);
       if (loadOlder && (finalResult?.__error || finalResult?.__loadMeta?.hadLoadErrors)) {
-        throw new Error('Unable to load older sessions. Try again.');
+        throw new Error(tr('Unable to load older sessions. Try again.'));
       }
       return refreshed;
     },
@@ -369,9 +370,9 @@ const AdminPageRuntime = ({
     setSessionsRefreshBusy(true);
     try {
       await loadSessions({ forceOnChain: true, loadOlder: true });
-      setSessionsRefreshStatus('Session list updated.');
+      setSessionsRefreshStatus(tr('Session list updated.'));
     } catch (error) {
-      setSessionsRefreshStatus(getErrorMessage(error, 'Failed to load older sessions.'));
+      setSessionsRefreshStatus(getErrorMessage(error, tr('Failed to load older sessions.')));
     } finally {
       setSessionsRefreshBusy(false);
     }
@@ -379,7 +380,7 @@ const AdminPageRuntime = ({
 
   const handleRefreshSessions = useCallback(async () => {
     setSessionsRefreshBusy(true);
-    setSessionsRefreshStatus('Refreshing sessions…');
+    setSessionsRefreshStatus(tr('Refreshing sessions…'));
     try {
       requestedFetchKeyRef.current = '';
       await loadSessions({ forceOnChain: true });
@@ -401,9 +402,9 @@ const AdminPageRuntime = ({
           setSelectedSlug(normalizeSlug(config.slug));
         }
       }
-      setSessionsRefreshStatus('Session list updated.');
+      setSessionsRefreshStatus(tr('Session list updated.'));
     } catch (err: any) {
-      setSessionsRefreshStatus(getErrorMessage(err, 'Failed to refresh sessions.'));
+      setSessionsRefreshStatus(getErrorMessage(err, tr('Failed to refresh sessions.')));
     } finally {
       setSessionsRefreshBusy(false);
     }
@@ -480,7 +481,13 @@ const AdminPageRuntime = ({
       if (!requestedChainId) {
         const label = requestedSessionIdHex ? 'sessionId' : 'slug';
         const chainLabel = requestedChainId || 'default';
-        setSessionLookupStatus(`Session not found for ${label} on chain ${chainLabel}: ${requestedSessionRaw}`);
+        setSessionLookupStatus(
+          tr('Session not found for {label} on chain {chain}: {session}', {
+            label,
+            chain: chainLabel,
+            session: requestedSessionRaw,
+          }),
+        );
         return;
       }
       return;
@@ -510,7 +517,7 @@ const AdminPageRuntime = ({
     requestedFetchKeyRef.current = lookupKey;
     let cancelled = false;
     const run = async () => {
-      setSessionLookupStatus(`Fetching session from chain ${requestedChainId}…`);
+      setSessionLookupStatus(tr('Fetching session from chain {chain}…', { chain: requestedChainId }));
       try {
         const config: any = await adminSessionRegistryPorts.reads.fetchSessionFromRegistry({
           chainId: requestedChainId,
@@ -523,7 +530,12 @@ const AdminPageRuntime = ({
           bootstrapRpc: true,
         });
         if (!config) {
-          throw new Error(`Session not found on chain ${requestedChainId}: ${requestedSessionRaw}`);
+          throw new Error(
+            tr('Session not found on chain {chain}: {session}', {
+              chain: requestedChainId,
+              session: requestedSessionRaw,
+            }),
+          );
         }
         adminSessionRegistryPorts.reads.upsertSessionRegistryCache({ config });
         const refreshed = adminSessionRegistryPorts.reads.getAllSessionEntries();
@@ -535,7 +547,10 @@ const AdminPageRuntime = ({
         if (!cancelled) {
           const message = getErrorMessage(
             err,
-            `Session not found on chain ${requestedChainId}: ${requestedSessionRaw}`,
+            tr('Session not found on chain {chain}: {session}', {
+              chain: requestedChainId,
+              session: requestedSessionRaw,
+            }),
           );
           setSessionLookupStatus(message);
           notify.error(message);
@@ -824,7 +839,7 @@ const AdminPageRuntime = ({
         return;
       }
       setWorkerUrl(selectedConfigWorkerUrl);
-      setWorkerStatus('Resolving worker URL…');
+      setWorkerStatus(tr('Resolving worker URL…'));
       let resolved;
       try {
         resolved = await adminWorkerPorts.workerUrl.resolveCorsProxyUrl({
@@ -837,7 +852,7 @@ const AdminPageRuntime = ({
         if (!cancelled) {
           setWorkerUrl('');
           setWorkerDebug(`error=${getErrorMessage(e, String(e || 'unknown error'))}`);
-          setWorkerStatus('Failed to resolve worker URL');
+          setWorkerStatus(tr('Failed to resolve worker URL'));
         }
         return;
       }
@@ -994,11 +1009,11 @@ const AdminPageRuntime = ({
     }: any = {}) => {
       if (!account) {
         if (toggleLoginModal) toggleLoginModal(true);
-        throw new Error('Connect a wallet to sign admin requests.');
+        throw new Error(tr('Connect a wallet to sign admin requests.'));
       }
       const slug = normalizeSlug(selectedSlug);
       const baseUrl = normalizeWorkerUrl(overrideWorkerUrl || workerUrl || selectedConfigWorkerUrl);
-      if (!baseUrl) throw new Error('Worker URL is missing.');
+      if (!baseUrl) throw new Error(tr('Worker URL is missing.'));
 
       const chainId =
         Number(
@@ -1062,15 +1077,15 @@ const AdminPageRuntime = ({
     let requestId = 0;
     let targetKey = '';
     try {
-      if (!selectedConfig) throw new Error('Select a session.');
+      if (!selectedConfig) throw new Error(tr('Select a session.'));
       const slug = normalizeSlug(selectedSlug);
       baseUrl = normalizeWorkerUrl(workerUrl || selectedConfigWorkerUrl);
-      if (!baseUrl) throw new Error('Worker URL is missing.');
+      if (!baseUrl) throw new Error(tr('Worker URL is missing.'));
       targetKey = buildAdminSecretPresenceTargetKey({ slug, workerUrl: baseUrl });
       requestId = secretPresenceRequestRef.current + 1;
       secretPresenceRequestRef.current = requestId;
       setSecretPresenceStatus('loading');
-      setSecretPresenceMessage('Checking stored secret status…');
+      setSecretPresenceMessage(tr('Checking stored secret status…'));
       const { data } = await postSignedAdminRequest({
         action: 'secret-presence',
         body: { sessionSlug: slug },
@@ -1082,7 +1097,7 @@ const AdminPageRuntime = ({
       }
       setStoredSecretPresence(normalizeAdminSecretPresence(data?.secrets));
       setSecretPresenceStatus('loaded');
-      setSecretPresenceMessage('Stored secret status refreshed.');
+      setSecretPresenceMessage(tr('Stored secret status refreshed.'));
     } catch (err) {
       if (
         requestId &&
@@ -1194,7 +1209,7 @@ const AdminPageRuntime = ({
         );
       } catch (error: any) {
         if (requestId !== litResourceRequestRef.current) return;
-        setLitResource(buildAdminLitErrorResource(getErrorMessage(error, 'Failed to load Lit Chipotle status.')));
+        setLitResource(buildAdminLitErrorResource(getErrorMessage(error, tr('Failed to load Lit Chipotle status.'))));
       }
     },
     [
@@ -1263,8 +1278,13 @@ const AdminPageRuntime = ({
     }
     setCorsPatchStatus(
       addedCount > 0
-        ? `Added ${addedCount} recommended origin${addedCount === 1 ? '' : 's'} to the draft. Save allowlist to apply.`
-        : 'Recommended origins are already in the draft.',
+        ? trPlural(
+            addedCount,
+            'Added {count} recommended origin to the draft. Save allowlist to apply.',
+            'Added {count} recommended origins to the draft. Save allowlist to apply.',
+            { count: addedCount },
+          )
+        : tr('Recommended origins are already in the draft.'),
     );
   };
 
@@ -1272,13 +1292,13 @@ const AdminPageRuntime = ({
     setCorsPatchBusy(true);
     let baseUrl = '';
     try {
-      if (!selectedConfig) throw new Error('Select a session.');
-      if (!canAdminWorker) throw new Error('Connect the admin wallet to update worker config.');
+      if (!selectedConfig) throw new Error(tr('Select a session.'));
+      if (!canAdminWorker) throw new Error(tr('Connect the admin wallet to update worker config.'));
       const slug = normalizeSlug(selectedSlug);
       baseUrl = normalizeWorkerUrl(workerUrl);
-      if (!baseUrl) throw new Error('Worker URL is missing.');
+      if (!baseUrl) throw new Error(tr('Worker URL is missing.'));
       const allowOrigins = normalizedAllowOriginsDraft;
-      setCorsPatchStatus('Saving worker allowOrigins…');
+      setCorsPatchStatus(tr('Saving worker allowOrigins…'));
       const requestBody = {
         sessionSlug: slug,
         adminAddress: account,
@@ -1306,8 +1326,8 @@ const AdminPageRuntime = ({
       setAllowOriginsDraftDirty(false);
       setCorsPatchStatus(
         allowOrigins.length
-          ? `allowOrigins saved (${allowOrigins.length} origins). Re-run the Worker Tests.`
-          : 'allowOrigins saved with open CORS (no allowlist). Re-run the Worker Tests.',
+          ? tr('allowOrigins saved ({count} origins). Re-run the Worker Tests.', { count: allowOrigins.length })
+          : tr('allowOrigins saved with open CORS (no allowlist). Re-run the Worker Tests.'),
       );
     } catch (err) {
       setCorsPatchStatus(
@@ -1326,13 +1346,13 @@ const AdminPageRuntime = ({
       const sessionLabel = selectedConfig?.sessionName
         ? `${selectedSlug || 'general'} — ${selectedConfig.sessionName}`
         : selectedSlug || 'general';
-      setSaveStatus(`Saving worker secrets for ${sessionLabel}…`);
+      setSaveStatus(tr('Saving worker secrets for {session}…', { session: sessionLabel }));
       setChainStatus('');
       const slug = normalizeSlug(selectedSlug);
-      if (!selectedConfig) throw new Error('Select a session.');
-      if (!canAdminWorker) throw new Error('Connect the admin wallet to update worker secrets.');
+      if (!selectedConfig) throw new Error(tr('Select a session.'));
+      if (!canAdminWorker) throw new Error(tr('Connect the admin wallet to update worker secrets.'));
       const baseUrl = normalizeWorkerUrl(workerUrl);
-      if (!baseUrl) throw new Error('Worker URL is missing.');
+      if (!baseUrl) throw new Error(tr('Worker URL is missing.'));
       const savedPresenceTargetKey = buildAdminSecretPresenceTargetKey({ slug, workerUrl: baseUrl });
       // Only send non-empty fields — blank fields are skipped to avoid overwriting existing secrets.
       const secretsPayload = Object.entries(secrets).reduce((acc: any, [key, value]: any) => {
@@ -1354,7 +1374,7 @@ const AdminPageRuntime = ({
         path: '/admin/set-secrets',
         workerUrl: baseUrl,
       });
-      setSaveStatus(`Worker secrets saved for ${sessionLabel}.`);
+      setSaveStatus(tr('Worker secrets saved for {session}.', { session: sessionLabel }));
 
       if (canAdminRegistry) {
         const registryChainId =
@@ -1372,25 +1392,25 @@ const AdminPageRuntime = ({
             includeCustomRpcInAi: true,
           }),
         });
-        setChainStatus('Updating sponsored flags on-chain…');
+        setChainStatus(tr('Updating sponsored flags on-chain…'));
         await adminSessionRegistryPorts.writes.setSessionFieldsOnChain({
           providerLike: provider,
           chainId: registryChainId,
           slug,
           fields: sponsoredFields,
         });
-        setChainStatus('Sponsored flags updated.');
+        setChainStatus(tr('Sponsored flags updated.'));
         await loadSessions();
       }
       if (savedPresenceTargetKey === secretPresenceTargetKeyRef.current) {
         secretPresenceRequestRef.current += 1;
         mergeStoredSecretPresenceFromPayload(secretsPayload);
-        setSecretPresenceMessage('Stored secret status updated from saved changes.');
+        setSecretPresenceMessage(tr('Stored secret status updated from saved changes.'));
       }
       setClearedSecretKeys(new Set());
       setWorkerSecretsDirty(false);
     } catch (err: any) {
-      const msg = getErrorMessage(err, 'Failed to update secrets.');
+      const msg = getErrorMessage(err, tr('Failed to update secrets.'));
       if (msg.toLowerCase().includes('flag')) {
         setChainStatus(msg);
       } else {
@@ -1402,11 +1422,11 @@ const AdminPageRuntime = ({
   const attemptWorkerLogin = async () => {
     if (!account) {
       if (toggleLoginModal) toggleLoginModal(true);
-      throw new Error('Connect a wallet to run the gated access test.');
+      throw new Error(tr('Connect a wallet to run the gated access test.'));
     }
     const slug = normalizeSlug(selectedSlug);
     const baseUrl = normalizeWorkerUrl(workerUrl);
-    if (!baseUrl) throw new Error('Worker URL is missing.');
+    if (!baseUrl) throw new Error(tr('Worker URL is missing.'));
 
     const chainId =
       Number(selectedConfig?.__registry?.chainId || selectedConfig?.networkChainId || network?.id || 1) || 1;
@@ -1416,6 +1436,7 @@ const AdminPageRuntime = ({
       sessionSlug: slug,
       sessionConfig: selectedConfig,
       chainId,
+      // i18n-ignore: SIWE statement the wallet signs and the Worker verifies
       statement: 'Sign in to Context Engine.',
     });
     const providerObj = cryptoUtils._getProvider(provider || 'wagmi');
@@ -1439,7 +1460,7 @@ const AdminPageRuntime = ({
 
   const runDeniedAccessTest = async (key: any) => {
     setDeniedBusy(true);
-    setDeniedStatus(`Testing ${key} (expect 403)…`);
+    setDeniedStatus(tr('Testing {test} (expect 403)…', { test: key }));
     try {
       const { loginResp, loginData } = await attemptWorkerLogin();
       const loginError = adminWorkerPorts.siweLogin.createRemoteError({
@@ -1449,21 +1470,21 @@ const AdminPageRuntime = ({
       });
       if (loginResp.status === 403) {
         const detail = loginError?.reason || 'worker_auth_worker_login_failed';
-        setDeniedResults((prev) => ({ ...prev, [key]: `OK (403 ${detail})` }));
-        setDeniedStatus(`Expected 403 for ${key}.`);
+        setDeniedResults((prev) => ({ ...prev, [key]: tr('OK (403 {detail})', { detail }) }));
+        setDeniedStatus(tr('Expected 403 for {test}.', { test: key }));
         return;
       }
       if (loginResp.ok) {
-        setDeniedResults((prev) => ({ ...prev, [key]: 'FAILED (login succeeded)' }));
-        setDeniedStatus('Unexpectedly allowed login; gating may be misconfigured.');
+        setDeniedResults((prev) => ({ ...prev, [key]: tr('FAILED (login succeeded)') }));
+        setDeniedStatus(tr('Unexpectedly allowed login; gating may be misconfigured.'));
         return;
       }
-      const detail = loginError?.message || `Worker login failed (${loginResp.status}).`;
-      setDeniedResults((prev) => ({ ...prev, [key]: `FAILED (${detail})` }));
+      const detail = loginError?.message || tr('Worker login failed ({status}).', { status: loginResp.status });
+      setDeniedResults((prev) => ({ ...prev, [key]: tr('FAILED ({detail})', { detail }) }));
       setDeniedStatus(detail);
     } catch (err: any) {
-      const msg = adminWorkerPorts.siweLogin.getRemoteErrorMessage(err) || 'Denied access test failed.';
-      setDeniedResults((prev) => ({ ...prev, [key]: `FAILED (${msg})` }));
+      const msg = adminWorkerPorts.siweLogin.getRemoteErrorMessage(err) || tr('Denied access test failed.');
+      setDeniedResults((prev) => ({ ...prev, [key]: tr('FAILED ({detail})', { detail: msg }) }));
       setDeniedStatus(msg);
     } finally {
       setDeniedBusy(false);
@@ -1472,11 +1493,11 @@ const AdminPageRuntime = ({
 
   const handleSyncDefaultGate = async () => {
     setGateSyncBusy(true);
-    setGateSyncStatus('Updating default gate on-chain…');
+    setGateSyncStatus(tr('Updating default gate on-chain…'));
     setGateSyncResult(null);
     try {
-      if (!selectedConfig) throw new Error('Select a session first.');
-      if (!canAdminRegistry) throw new Error('Connect the registry admin wallet to update gates.');
+      if (!selectedConfig) throw new Error(tr('Select a session first.'));
+      if (!canAdminRegistry) throw new Error(tr('Connect the registry admin wallet to update gates.'));
       const registryChainId =
         Number(
           selectedConfig?.__registry?.registryChainId ||
@@ -1484,10 +1505,10 @@ const AdminPageRuntime = ({
             selectedConfig?.networkChainId ||
             0,
         ) || 0;
-      if (!registryChainId) throw new Error('Registry chain id is missing.');
+      if (!registryChainId) throw new Error(tr('Registry chain id is missing.'));
       const registrySlug = adminSessionRegistryPorts.reads.toRegistrySlug(selectedSlug);
       const sbtAddresses = dedupeSbtSelections(defaultGateDraft.sbts || []).map((entry: any) => entry.address);
-      if (!sbtAddresses.length) throw new Error('Provide at least one SBT address.');
+      if (!sbtAddresses.length) throw new Error(tr('Provide at least one SBT address.'));
       const gateChainId =
         parseChainIdInput(defaultGateDraft.chainId) ||
         Number(selectedConfig?.networkChainId || selectedConfig?.__registry?.chainId || 0) ||
@@ -1511,15 +1532,15 @@ const AdminPageRuntime = ({
       if (txHash) {
         const txUrl = buildTxExplorerUrl(txHash, registryChainId);
         setGateSyncResult({
-          label: `View tx ${txHash.slice(0, 12)}…`,
+          label: tr('View tx {tx}…', { tx: txHash.slice(0, 12) }),
           href: txUrl,
         });
       }
       setGateConfigDirty(false);
-      setGateSyncStatus('Default gate updated on-chain.');
+      setGateSyncStatus(tr('Default gate updated on-chain.'));
     } catch (err: any) {
       setGateSyncResult(null);
-      setGateSyncStatus(getErrorMessage(err, 'Failed to update default gate.'));
+      setGateSyncStatus(getErrorMessage(err, tr('Failed to update default gate.')));
     } finally {
       setGateSyncBusy(false);
     }
@@ -1551,14 +1572,14 @@ const AdminPageRuntime = ({
     providerLike: provider,
   });
   const ensureWorkerSessionConfig = useCallback(async () => {
-    if (!selectedConfig) throw new Error('Select a session first.');
+    if (!selectedConfig) throw new Error(tr('Select a session first.'));
     if (!account) {
       if (toggleLoginModal) toggleLoginModal(true);
-      throw new Error('Connect the admin wallet to seed worker config.');
+      throw new Error(tr('Connect the admin wallet to seed worker config.'));
     }
     const slug = normalizeSlug(selectedSlug);
     const baseUrl = normalizeWorkerUrl(baseWorkerUrl || selectedConfigWorkerUrl);
-    if (!baseUrl) throw new Error('Worker URL is missing.');
+    if (!baseUrl) throw new Error(tr('Worker URL is missing.'));
 
     const configPayload = buildWorkerSessionConfigPayload({
       sessionConfig: selectedConfig,
@@ -1601,7 +1622,7 @@ const AdminPageRuntime = ({
       } catch (err: any) {
         const message = toStr(getErrorMessage(err, '')).toLowerCase();
         if (!shouldSeedWorkerConfigFromError(message)) throw err;
-        setTestStatus('Worker config missing; seeding from selected session…');
+        setTestStatus(tr('Worker config missing; seeding from selected session…'));
         await ensureWorkerSessionConfig();
         return run();
       }
@@ -1612,13 +1633,13 @@ const AdminPageRuntime = ({
   const runWorkerHealthTest = async () => {
     const healthBase = normalizeWorkerUrl(baseWorkerUrl);
     if (!healthBase) {
-      setTestStatus('Worker URL is missing.');
+      setTestStatus(tr('Worker URL is missing.'));
       return;
     }
     let unauthStatus = 0;
     let unauthError = '';
     setTestBusy(true);
-    setTestStatus('Testing /health…');
+    setTestStatus(tr('Testing /health…'));
     try {
       const unauthResp = await fetch(`${healthBase}/health`, { method: 'GET' });
       const unauthData = await unauthResp.json().catch(() => ({}));
@@ -1627,25 +1648,27 @@ const AdminPageRuntime = ({
       if (unauthResp.ok) {
         setTestResults((prev) => ({
           ...prev,
-          health: `OK (${unauthData?.ts ? new Date(unauthData.ts).toISOString() : 'healthy'})`,
+          health: unauthData?.ts
+            ? tr('OK ({detail})', { detail: new Date(unauthData.ts).toISOString() })
+            : tr('OK (healthy)'),
         }));
-        setTestStatus('Health check succeeded.');
+        setTestStatus(tr('Health check succeeded.'));
         return;
       }
       if (unauthResp.status === 401 || unauthResp.status === 403) {
         const detail = unauthError;
-        const suffix = detail ? `: ${detail}` : '';
+        const authRequired = detail ? tr('Auth required: {detail}', { detail }) : tr('Auth required');
         if (defaultGateIsEmpty) {
           if (!walletReady) {
-            setTestResults((prev) => ({ ...prev, health: `Auth required${suffix}` }));
-            setTestStatus('Health requires authentication; connect a wallet to verify.');
+            setTestResults((prev) => ({ ...prev, health: authRequired }));
+            setTestStatus(tr('Health requires authentication; connect a wallet to verify.'));
             return;
           }
           // Fall through to authenticated /health (some deployments always gate /health).
         }
         if (!walletReady) {
-          setTestResults((prev) => ({ ...prev, health: `Auth required${suffix}` }));
-          setTestStatus('Connect a wallet to test /health for gated sessions.');
+          setTestResults((prev) => ({ ...prev, health: authRequired }));
+          setTestStatus(tr('Connect a wallet to test /health for gated sessions.'));
           return;
         }
       }
@@ -1670,11 +1693,15 @@ const AdminPageRuntime = ({
           },
         );
         const payload: Record<string, unknown> = await resp.json().catch(() => ({}));
-        if (!resp.ok) throw new Error(String(payload?.error || `Health check failed (${resp.status})`));
+        if (!resp.ok)
+          throw new Error(
+            String(payload?.error || tr('Health check failed ({status})', { status: String(resp.status) })),
+          );
         return payload;
       });
-      setTestResults((prev) => ({ ...prev, health: `OK (${data?.ts ? new Date(data.ts).toISOString() : 'healthy'})` }));
-      setTestStatus('Health check succeeded.');
+      const health = data?.ts ? tr('OK ({detail})', { detail: new Date(data.ts).toISOString() }) : tr('OK (healthy)');
+      setTestResults((prev) => ({ ...prev, health }));
+      setTestStatus(tr('Health check succeeded.'));
     } catch (err: any) {
       const authMismatch = buildHealthAuthMismatchState({
         unauthStatus,
@@ -1686,7 +1713,7 @@ const AdminPageRuntime = ({
         setTestStatus(authMismatch.statusMessage);
         return;
       }
-      const message = addSessionConfigHint(getErrorMessage(err, 'Health check failed.'));
+      const message = addSessionConfigHint(getErrorMessage(err, tr('Health check failed.')));
       setTestResults((prev) => ({ ...prev, health: message }));
       setTestStatus(message);
     } finally {
@@ -1696,15 +1723,15 @@ const AdminPageRuntime = ({
 
   const runWorkerAiTest = async () => {
     if (!baseWorkerUrl) {
-      setTestStatus('Worker URL is missing.');
+      setTestStatus(tr('Worker URL is missing.'));
       return;
     }
     if (!account) {
-      setTestStatus('Connect a wallet to run the AI test.');
+      setTestStatus(tr('Connect a wallet to run the AI test.'));
       return;
     }
     setTestBusy(true);
-    setTestStatus('Testing AI proxy…');
+    setTestStatus(tr('Testing AI proxy…'));
     try {
       if (canAdminWorker) {
         try {
@@ -1739,14 +1766,15 @@ const AdminPageRuntime = ({
           },
         );
         const parsed: Record<string, unknown> = await resp.json().catch(() => ({}));
-        if (!resp.ok) throw new Error(String(parsed?.error || `AI test failed (${resp.status})`));
+        if (!resp.ok)
+          throw new Error(String(parsed?.error || tr('AI test failed ({status})', { status: String(resp.status) })));
         return parsed;
       });
       const preview = data?.completion || data?.content?.[0]?.text || 'ok';
-      setTestResults((prev) => ({ ...prev, ai: `OK (${preview.slice(0, 80)})` }));
-      setTestStatus('AI test succeeded.');
+      setTestResults((prev) => ({ ...prev, ai: tr('OK ({detail})', { detail: preview.slice(0, 80) }) }));
+      setTestStatus(tr('AI test succeeded.'));
     } catch (err: any) {
-      const msg = addSessionConfigHint(getErrorMessage(err, 'AI test failed.'));
+      const msg = addSessionConfigHint(getErrorMessage(err, tr('AI test failed.')));
       setTestResults((prev) => ({ ...prev, ai: msg }));
       setTestStatus(msg);
     } finally {
@@ -1756,15 +1784,15 @@ const AdminPageRuntime = ({
 
   const runWorkerArweaveTest = async () => {
     if (!baseWorkerUrl) {
-      setTestStatus('Worker URL is missing.');
+      setTestStatus(tr('Worker URL is missing.'));
       return;
     }
     if (!account) {
-      setTestStatus('Connect a wallet to run the Arweave test.');
+      setTestStatus(tr('Connect a wallet to run the Arweave test.'));
       return;
     }
     setTestBusy(true);
-    setTestStatus('Testing Arweave upload…');
+    setTestStatus(tr('Testing Arweave upload…'));
     try {
       const payload = {
         type: 'admin-test',
@@ -1781,12 +1809,12 @@ const AdminPageRuntime = ({
         }),
       );
       const tx = String(txId || '').trim();
-      const txLabel = tx ? `OK (tx ${tx.slice(0, 12)}…)` : 'OK';
+      const txLabel = tx ? tr('OK (tx {tx}…)', { tx: tx.slice(0, 12) }) : tr('OK');
       const txUrl = tx ? adminArweavePort.buildArweaveGatewayUrl(tx) : '';
       setTestResults((prev) => ({ ...prev, arweave: { label: txLabel, href: txUrl } }));
-      setTestStatus('Arweave upload succeeded.');
+      setTestStatus(tr('Arweave upload succeeded.'));
     } catch (err: any) {
-      const msg = addSessionConfigHint(getErrorMessage(err, 'Arweave test failed.'));
+      const msg = addSessionConfigHint(getErrorMessage(err, tr('Arweave test failed.')));
       setTestResults((prev) => ({ ...prev, arweave: msg }));
       setTestStatus(msg);
     } finally {
@@ -1796,16 +1824,16 @@ const AdminPageRuntime = ({
 
   const runWorkerFaucetTest = async () => {
     if (!baseWorkerUrl) {
-      setTestStatus('Worker URL is missing.');
+      setTestStatus(tr('Worker URL is missing.'));
       return;
     }
     if (!account) {
-      setTestStatus('Connect a wallet to test the faucet.');
+      setTestStatus(tr('Connect a wallet to test the faucet.'));
       return;
     }
     const burnAddress = ethers.Wallet.createRandom().address;
     setTestBusy(true);
-    setTestStatus(`Testing faucet transfer (${shortAddress(burnAddress)})…`);
+    setTestStatus(tr('Testing faucet transfer ({address})…', { address: shortAddress(burnAddress) }));
     try {
       const data = await withSessionConfigRetry(async () => {
         const resp = await adminWorkerPorts.adminAuth.fetchWorkerWithAuth(
@@ -1837,17 +1865,19 @@ const AdminPageRuntime = ({
           ]
             .filter(Boolean)
             .join(' | ');
-          throw new Error(details || `Faucet test failed (${resp.status})`);
+          throw new Error(details || tr('Faucet test failed ({status})', { status: String(resp.status) }));
         }
         return parsed;
       });
       const hash = toStr(data?.txHash).trim();
-      const label = hash ? `OK (tx ${hash.slice(0, 12)}…)` : `OK (sent to ${shortAddress(burnAddress)})`;
+      const label = hash
+        ? tr('OK (tx {tx}…)', { tx: hash.slice(0, 12) })
+        : tr('OK (sent to {address})', { address: shortAddress(burnAddress) });
       const txUrl = hash ? buildTxExplorerUrl(hash, testChainId) : '';
       setTestResults((prev) => ({ ...prev, faucet: { label, href: txUrl } }));
-      setTestStatus('Faucet test succeeded.');
+      setTestStatus(tr('Faucet test succeeded.'));
     } catch (err: any) {
-      const msg = addSessionConfigHint(getErrorMessage(err, 'Faucet test failed.'));
+      const msg = addSessionConfigHint(getErrorMessage(err, tr('Faucet test failed.')));
       setTestResults((prev) => ({ ...prev, faucet: msg }));
       setTestStatus(msg);
     } finally {
@@ -1857,22 +1887,22 @@ const AdminPageRuntime = ({
 
   const runLitEncryptTest = async () => {
     try {
-      setLitTestStatus('Encrypting with Lit…');
+      setLitTestStatus(tr('Encrypting with Lit…'));
       setLitTestBusy(true);
       setLitTestDecrypted('');
-      if (!groupMetadata) throw new Error('Select a session first.');
+      if (!groupMetadata) throw new Error(tr('Select a session first.'));
       if (!account) {
         if (toggleLoginModal) toggleLoginModal(true);
-        throw new Error('Connect a wallet to run the Lit test.');
+        throw new Error(tr('Connect a wallet to run the Lit test.'));
       }
       const hooks = getGlobalLitHooks();
       if (!hooks || typeof hooks.saveKey !== 'function') {
-        throw new Error('Lit hooks not initialized.');
+        throw new Error(tr('Lit hooks not initialized.'));
       }
       const litNetwork = toStr(hooks?.litNetwork).trim() || 'chipotle';
       const gate = resolveDefaultGateFromConfig(groupMetadata);
       if (!gate.sbtAddresses.length) {
-        throw new Error('Default gate has no SBT addresses.');
+        throw new Error(tr('Default gate has no SBT addresses.'));
       }
       const chainId =
         gate.chainId ||
@@ -1900,9 +1930,9 @@ const AdminPageRuntime = ({
         },
       });
       setLitTestEnvelope(envelope);
-      setLitTestStatus('Encrypted. Click decrypt to verify.');
+      setLitTestStatus(tr('Encrypted. Click decrypt to verify.'));
     } catch (err: any) {
-      setLitTestStatus(getErrorMessage(err, 'Lit encryption failed.'));
+      setLitTestStatus(getErrorMessage(err, tr('Lit encryption failed.')));
     } finally {
       setLitTestBusy(false);
     }
@@ -1910,16 +1940,16 @@ const AdminPageRuntime = ({
 
   const runLitDecryptTest = async () => {
     try {
-      setLitTestStatus('Decrypting…');
+      setLitTestStatus(tr('Decrypting…'));
       setLitTestBusy(true);
-      if (!litTestEnvelope) throw new Error('Run encrypt first to generate an envelope.');
+      if (!litTestEnvelope) throw new Error(tr('Run encrypt first to generate an envelope.'));
       if (!account) {
         if (toggleLoginModal) toggleLoginModal(true);
-        throw new Error('Connect a wallet to decrypt.');
+        throw new Error(tr('Connect a wallet to decrypt.'));
       }
       const hooks = getGlobalLitHooks();
       if (!hooks || typeof hooks.getKey !== 'function') {
-        throw new Error('Lit hooks not initialized.');
+        throw new Error(tr('Lit hooks not initialized.'));
       }
       const litNetwork = toStr(hooks?.litNetwork).trim() || 'chipotle';
       const chainId =
@@ -1932,9 +1962,9 @@ const AdminPageRuntime = ({
       });
       const text = decrypted == null ? '' : String(decrypted);
       setLitTestDecrypted(text);
-      setLitTestStatus(text ? 'Decrypted.' : 'Decrypted (empty).');
+      setLitTestStatus(text ? tr('Decrypted.') : tr('Decrypted (empty).'));
     } catch (err: any) {
-      setLitTestStatus(getErrorMessage(err, 'Lit decrypt failed.'));
+      setLitTestStatus(getErrorMessage(err, tr('Lit decrypt failed.')));
     } finally {
       setLitTestBusy(false);
     }
@@ -1970,7 +2000,7 @@ const AdminPageRuntime = ({
   const selectedSlugLabel = normalizeSlug(selectedSlug) || 'general';
   const selectedSessionName =
     toStr(groupMetadata?.sessionName || selectedConfig?.sessionName).trim() ||
-    (selectedConfig ? selectedSlugLabel : 'No session selected');
+    (selectedConfig ? selectedSlugLabel : tr('No session selected'));
   const sessionUrl = getAdminSessionDisplayUrl({
     selectedSlug: selectedSlugLabel,
     selectedConfig,
@@ -1995,9 +2025,9 @@ const AdminPageRuntime = ({
   const metadataContractsNeedVerification =
     metadataLoadState === 'unavailable' && metadataDefaultedContractKeys.length > 0;
   const metadataLoadStateLabel = (() => {
-    if (metadataLoadState === 'loaded') return 'Loaded from session metadata';
-    if (metadataLoadState === 'unavailable') return 'Metadata unavailable; contracts below may be chain defaults';
-    return 'No registry metadata URI configured';
+    if (metadataLoadState === 'loaded') return tr('Loaded from session metadata');
+    if (metadataLoadState === 'unavailable') return tr('Metadata unavailable; contracts below may be chain defaults');
+    return tr('No registry metadata URI configured');
   })();
   // Sessions are edited on their settings page: Worker-hosted ones on the same Session Worker,
   // on-chain ones through the registry, so their link names no Worker.
@@ -2031,7 +2061,7 @@ const AdminPageRuntime = ({
     const trimmed = toStr(next).trim();
     setTestResults((prev) => ({
       ...prev,
-      transcribe: trimmed ? `OK (${trimmed.slice(0, 80)})` : '',
+      transcribe: trimmed ? tr('OK ({detail})', { detail: trimmed.slice(0, 80) }) : '',
     }));
   }, []);
   const handleCopyRawMetadata = useCallback(
@@ -2042,7 +2072,7 @@ const AdminPageRuntime = ({
       void copyText(JSON.stringify(groupMetadata, null, 2)).then((copied) => {
         if (!copied) {
           selectText(shown);
-          notify.error("Copying isn't allowed here, so the raw metadata is selected. Copy it yourself.");
+          notify.error(tr("Copying isn't allowed here, so the raw metadata is selected. Copy it yourself."));
           return;
         }
         setCopiedRawMetadataJson(true);
@@ -2050,7 +2080,7 @@ const AdminPageRuntime = ({
         rawMetadataCopyResetRef.current = setTimeout(() => {
           setCopiedRawMetadataJson(false);
         }, 1500);
-        notify.success('Copied metadata JSON');
+        notify.success(tr('Copied metadata JSON'));
       });
     },
     [groupMetadata],
@@ -2063,16 +2093,16 @@ const AdminPageRuntime = ({
           <div className={styles.heroTopRow}>
             <div className={styles.heroTitleBlock}>
               <div className={styles.heroTitleRow}>
-                <h1>Session Admin</h1>
+                <h1>{tr('Session Admin')}</h1>
                 {renderInfoTooltip(
                   'admin-session-title-tip',
-                  'Keep worker access, metadata, and operator checks tidy in one place.',
+                  tr('Keep worker access, metadata, and operator checks tidy in one place.'),
                 )}
               </div>
             </div>
             {account && (
               <div className={`${styles.connectionBadge} ${styles.connectionBadgeActive}`}>
-                Connected · {shortAddress(account)}
+                {tr('Connected · {address}', { address: shortAddress(account) })}
               </div>
             )}
           </div>
@@ -2082,8 +2112,11 @@ const AdminPageRuntime = ({
             >
               <div className={styles.heroSessionPrimaryRow}>
                 <div className={styles.heroCardHeaderWithTooltip}>
-                  <span className={styles.heroSessionDetailLabel}>Session</span>
-                  {renderInfoTooltip('admin-sessions-tip', 'Pick the live session and confirm its worker endpoint.')}
+                  <span className={styles.heroSessionDetailLabel}>{tr('Session')}</span>
+                  {renderInfoTooltip(
+                    'admin-sessions-tip',
+                    tr('Pick the live session and confirm its worker endpoint.'),
+                  )}
                 </div>
                 <div className={styles.heroSessionPrimaryBody}>
                   {availableSessions.length > 0 ? (
@@ -2099,7 +2132,7 @@ const AdminPageRuntime = ({
                     >
                       {!selectedSlug && requestedSessionRaw && (
                         <option value="" disabled>
-                          Requested: {requestedSessionRaw}
+                          {tr('Requested: {session}', { session: requestedSessionRaw })}
                         </option>
                       )}
                       {availableSessions.map(([slug, rawCfg]) => {
@@ -2127,7 +2160,7 @@ const AdminPageRuntime = ({
                       disabled={sessionsRefreshBusy}
                       data-testid="ce-admin-load-older"
                     >
-                      Load older
+                      {tr('Load older')}
                     </Button>
                   )}
                   <button
@@ -2135,8 +2168,8 @@ const AdminPageRuntime = ({
                     className={styles.heroCardIconButton}
                     onClick={handleRefreshSessions}
                     disabled={sessionsRefreshBusy}
-                    aria-label="Refresh sessions"
-                    title="Refresh sessions"
+                    aria-label={tr('Refresh sessions')}
+                    title={tr('Refresh sessions')}
                   >
                     <FontAwesomeIcon icon={faSync} spin={sessionsRefreshBusy} />
                   </button>
@@ -2146,8 +2179,8 @@ const AdminPageRuntime = ({
                       target="_blank"
                       rel="noreferrer"
                       className={styles.heroStatExternalLink}
-                      aria-label="Open session"
-                      title={`Open ${selectedSessionName}`}
+                      aria-label={tr('Open session')}
+                      title={tr('Open {name}', { name: selectedSessionName })}
                     >
                       <FontAwesomeIcon icon={faExternalLinkAlt} />
                     </a>
@@ -2165,7 +2198,7 @@ const AdminPageRuntime = ({
               <div className={styles.heroSessionDetails}>
                 <div className={`${styles.heroSessionDetailRow} ${styles.heroSessionDetailRowAlignStart}`}>
                   <div className={styles.heroCardHeaderWithTooltip}>
-                    <span className={styles.heroSessionDetailLabel}>Worker URL</span>
+                    <span className={styles.heroSessionDetailLabel}>{tr('Worker URL')}</span>
                     {(workerStatus || workerDebug) &&
                       renderInfoTooltip(
                         'admin-worker-url-tip',
@@ -2197,18 +2230,20 @@ const AdminPageRuntime = ({
                                     ?.querySelector('input');
                                   void copyText(workerUrl).then((copied) => {
                                     if (copied) {
-                                      notify.success('Copied to clipboard');
+                                      notify.success(tr('Copied to clipboard'));
                                       return;
                                     }
                                     field?.focus();
                                     field?.select();
                                     notify.error(
-                                      "Copying isn't allowed here, so the worker URL is selected. Copy it yourself.",
+                                      tr(
+                                        "Copying isn't allowed here, so the worker URL is selected. Copy it yourself.",
+                                      ),
                                     );
                                   });
                                 }}
-                                title="Copy worker URL"
-                                aria-label="Copy worker URL"
+                                title={tr('Copy worker URL')}
+                                aria-label={tr('Copy worker URL')}
                               >
                                 <FontAwesomeIcon icon={faClipboard} />
                               </button>
@@ -2224,17 +2259,17 @@ const AdminPageRuntime = ({
                                 setOpenSection('tests');
                               }}
                               disabled={!normalizeWorkerUrl(workerUrl || selectedConfigWorkerUrl)}
-                              title="Open the worker test panel"
+                              title={tr('Open the worker test panel')}
                             >
-                              Test
+                              {tr('Test')}
                             </Button>
                             {canAdminWorker && (
                               <button
                                 type="button"
                                 className={`${styles.heroCardInputActionButton} ${styles.heroCardInputIconButton}`}
                                 onClick={() => setWorkerUrlEditable((prev: any) => !prev)}
-                                title={workerUrlEditable ? 'Lock worker URL' : 'Edit worker URL'}
-                                aria-label={workerUrlEditable ? 'Lock worker URL' : 'Edit worker URL'}
+                                title={workerUrlEditable ? tr('Lock worker URL') : tr('Edit worker URL')}
+                                aria-label={workerUrlEditable ? tr('Lock worker URL') : tr('Edit worker URL')}
                               >
                                 <FontAwesomeIcon icon={faPen} />
                               </button>
@@ -2250,10 +2285,12 @@ const AdminPageRuntime = ({
                           className={`${styles.actionButton} ${styles.subtleActionButton}`}
                           onClick={() => setShowAllowlistEditor((prev: any) => !prev)}
                           title={
-                            showAllowlistEditor ? 'Hide the CORS allowlist editor' : 'Show the CORS allowlist editor'
+                            showAllowlistEditor
+                              ? tr('Hide the CORS allowlist editor')
+                              : tr('Show the CORS allowlist editor')
                           }
                         >
-                          Allowlist <FontAwesomeIcon icon={showAllowlistEditor ? faCaretUp : faCaretDown} />
+                          {tr('Allowlist')} <FontAwesomeIcon icon={showAllowlistEditor ? faCaretUp : faCaretDown} />
                         </Button>
                         {showAllowlistEditor && canAdminWorker && (
                           <>
@@ -2264,9 +2301,9 @@ const AdminPageRuntime = ({
                               className={styles.actionButton}
                               onClick={handleSaveAllowOrigins}
                               disabled={corsPatchBusy || !workerUrl || !allowOriginsHasChanges}
-                              title="Save the edited worker allowOrigins list"
+                              title={tr('Save the edited worker allowOrigins list')}
                             >
-                              {corsPatchBusy ? 'Saving allowlist…' : 'Save allowlist'}
+                              {corsPatchBusy ? tr('Saving allowlist…') : tr('Save allowlist')}
                             </Button>
                             <Button
                               size="sm"
@@ -2275,9 +2312,11 @@ const AdminPageRuntime = ({
                               className={`${styles.actionButton} ${styles.subtleActionButton}`}
                               onClick={handleAddRecommendedAllowOrigins}
                               disabled={corsPatchBusy}
-                              title="Append the current browser origin and the stable default allowlist to the draft"
+                              title={tr(
+                                'Append the current browser origin and the stable default allowlist to the draft',
+                              )}
                             >
-                              Add recommended origins
+                              {tr('Add recommended origins')}
                             </Button>
                           </>
                         )}
@@ -2286,12 +2325,14 @@ const AdminPageRuntime = ({
                         <div className={styles.heroAllowlistEditor}>
                           <div className={styles.heroAllowlistHeader}>
                             <Label htmlFor="admin-worker-allow-origins" className={styles.heroAllowlistLabel}>
-                              CORS allowlist
+                              {tr('CORS allowlist')}
                             </Label>
                             <span className={styles.heroAllowlistMeta}>
                               {normalizedAllowOriginsDraft.length
-                                ? `${normalizedAllowOriginsDraft.length} origin${normalizedAllowOriginsDraft.length === 1 ? '' : 's'}`
-                                : 'Open CORS'}
+                                ? trPlural(normalizedAllowOriginsDraft.length, '{count} origin', '{count} origins', {
+                                    count: normalizedAllowOriginsDraft.length,
+                                  })
+                                : tr('Open CORS')}
                             </span>
                           </div>
                           <Input
@@ -2300,12 +2341,13 @@ const AdminPageRuntime = ({
                             value={allowOriginsDraft}
                             onChange={handleAllowOriginsDraftChange}
                             readOnly={!canAdminWorker}
+                            // i18n-ignore: example origins
                             placeholder={'https://app.example\nhttp://localhost:3001'}
                             className={styles.heroAllowlistInput}
                           />
                           {!normalizedAllowOriginsDraft.length && (
                             <div className={styles.warningNote}>
-                              Empty allowlist: saving this draft keeps CORS open for any browser origin.
+                              {tr('Empty allowlist: saving this draft keeps CORS open for any browser origin.')}
                             </div>
                           )}
                         </div>
@@ -2313,7 +2355,7 @@ const AdminPageRuntime = ({
                     </div>
                   ) : (
                     <div className={styles.heroSessionDetailValueGroup}>
-                      <strong className={styles.heroStatValue}>No worker URL</strong>
+                      <strong className={styles.heroStatValue}>{tr('No worker URL')}</strong>
                     </div>
                   )}
                 </div>
@@ -2323,14 +2365,16 @@ const AdminPageRuntime = ({
           <div className={styles.heroStatusStack}>
             {!availableSessions.length && !selectedConfig && (
               <div className={styles.warningNote}>
-                No sessions found in the registry{requestedChainId ? ` for chain ${requestedChainId}` : ''}.
+                {requestedChainId
+                  ? tr('No sessions found in the registry for chain {chain}.', { chain: requestedChainId })
+                  : tr('No sessions found in the registry.')}
               </div>
             )}
             {sessionsRefreshStatus && <div className={styles.statusNote}>{sessionsRefreshStatus}</div>}
             {sessionLookupStatus && <div className={styles.warningNote}>{sessionLookupStatus}</div>}
             {!!selectedConfig && account && !(canAdminWorker || canAdminRegistry) && (
               <div className={styles.warningNote} data-testid={E2E_TESTIDS.ADMIN_NOT_ADMIN_WARNING}>
-                You are not the admin for this session; actions are disabled.
+                {tr('You are not the admin for this session; actions are disabled.')}
               </div>
             )}
             {corsPatchStatus && <div className={styles.statusNote}>{corsPatchStatus}</div>}
@@ -2343,7 +2387,7 @@ const AdminPageRuntime = ({
           <div className={styles.heroMedia}>
             <img
               src={resolvedSessionHeader}
-              alt={`${selectedSlug || 'Session'} header`}
+              alt={selectedSlug ? tr('{slug} header', { slug: selectedSlug }) : tr('Session header')}
               className={styles.sessionHeaderImage}
             />
           </div>
@@ -2355,8 +2399,8 @@ const AdminPageRuntime = ({
           <div className={styles.panelHeader}>
             <div className={styles.panelTitleGroup}>
               <div className={styles.panelTitleRow}>
-                <div className={styles.panelTitle}>Session metadata</div>
-                {renderInfoTooltip('admin-metadata-tip', 'Review the canonical session config.')}
+                <div className={styles.panelTitle}>{tr('Session metadata')}</div>
+                {renderInfoTooltip('admin-metadata-tip', tr('Review the canonical session config.'))}
               </div>
             </div>
             <Button
@@ -2365,7 +2409,7 @@ const AdminPageRuntime = ({
               outline
               className={styles.collapseToggle}
               onClick={() => toggleSection('metadata')}
-              aria-label="Toggle Session metadata section"
+              aria-label={tr('Toggle Session metadata section')}
             >
               <FontAwesomeIcon icon={metadataOpen ? faCaretUp : faCaretDown} />
             </Button>
@@ -2373,8 +2417,10 @@ const AdminPageRuntime = ({
           {!groupMetadata && (
             <div className={styles.warningNote}>
               {sessionCapabilities.isWorkerCanonical
-                ? 'No canonical Session Worker config was loaded. Restore the Worker URL and retry.'
-                : 'No metadata found for this session yet. Register the session on-chain or select a legacy demo session.'}
+                ? tr('No canonical Session Worker config was loaded. Restore the Worker URL and retry.')
+                : tr(
+                    'No metadata found for this session yet. Register the session on-chain or select a legacy demo session.',
+                  )}
             </div>
           )}
           {metadataOpen && groupMetadata && (
@@ -2395,8 +2441,9 @@ const AdminPageRuntime = ({
               />
               {sessionCapabilities.usesChainMetadata && metadataContractsNeedVerification && (
                 <div className={styles.warningNote}>
-                  Session metadata could not be loaded, so the contract addresses below are currently synthesized from
-                  chain defaults. Verify them before publishing any metadata update.
+                  {tr(
+                    'Session metadata could not be loaded, so the contract addresses below are currently synthesized from chain defaults. Verify them before publishing any metadata update.',
+                  )}
                 </div>
               )}
               {canAdminWorker && (
@@ -2416,16 +2463,16 @@ const AdminPageRuntime = ({
               {editSettingsUrl ? (
                 <div>
                   <a href={editSettingsUrl} className={styles.metadataLink} data-testid="ce-admin-edit-settings-link">
-                    Edit settings
+                    {tr('Edit settings')}
                   </a>
                 </div>
               ) : null}
               <div className={styles.metadataJsonSection}>
-                <div className={styles.resultBoxLabel}>Raw metadata</div>
+                <div className={styles.resultBoxLabel}>{tr('Raw metadata')}</div>
                 <JsonPanel
                   onCopy={handleCopyRawMetadata}
                   copied={copiedRawMetadataJson}
-                  copyTitle="Copy raw metadata JSON"
+                  copyTitle={tr('Copy raw metadata JSON')}
                   as="pre"
                   contentProps={{ className: styles.metadataJsonContent }}
                   className={styles.metadataJsonPanel}
@@ -2439,7 +2486,7 @@ const AdminPageRuntime = ({
             <>
               <div className={styles.panelHeader}>
                 <div className={styles.panelSubtitle} style={{ margin: 0 }}>
-                  Encrypted fields
+                  {tr('Encrypted fields')}
                 </div>
                 <Button
                   size="sm"
@@ -2448,13 +2495,17 @@ const AdminPageRuntime = ({
                   onClick={handleDecryptEncryptedFields}
                   disabled={decryptFieldsBusy || !walletReady}
                   title={
-                    !walletReady ? 'Connect a wallet to decrypt fields' : 'Decrypt fields (wallet signature prompts)'
+                    !walletReady
+                      ? tr('Connect a wallet to decrypt fields')
+                      : tr('Decrypt fields (wallet signature prompts)')
                   }
                 >
-                  {decryptFieldsBusy ? 'Decrypting…' : 'Decrypt'}
+                  {decryptFieldsBusy ? tr('Decrypting…') : tr('Decrypt')}
                 </Button>
               </div>
-              {!walletReady && <div className={styles.statusNote}>Connect a wallet to decrypt these fields.</div>}
+              {!walletReady && (
+                <div className={styles.statusNote}>{tr('Connect a wallet to decrypt these fields.')}</div>
+              )}
               <div className={styles.grid}>
                 {Object.entries(encryptedFields).map(([key]: any) => {
                   const resolved = decryptedFields[key] || {};
@@ -2469,11 +2520,15 @@ const AdminPageRuntime = ({
                       }}
                       role={!decryptedPreview ? 'button' : undefined}
                       title={
-                        !decryptedPreview ? (walletReady ? 'Click to decrypt' : 'Connect wallet to decrypt') : undefined
+                        !decryptedPreview
+                          ? walletReady
+                            ? tr('Click to decrypt')
+                            : tr('Connect wallet to decrypt')
+                          : undefined
                       }
                     >
                       <span>{key}</span>
-                      <span>{decryptedPreview || '[encrypted]'}</span>
+                      <span>{decryptedPreview || tr('[encrypted]')}</span>
                     </div>
                   );
                 })}
@@ -2487,10 +2542,10 @@ const AdminPageRuntime = ({
             <div className={styles.panelHeader}>
               <div className={styles.panelTitleGroup}>
                 <div className={styles.panelTitleRow}>
-                  <div className={styles.panelTitle}>On-chain default gate</div>
+                  <div className={styles.panelTitle}>{tr('On-chain default gate')}</div>
                   {renderInfoTooltip(
                     'admin-default-gate-tip',
-                    'Match the default worker-auth gate to the session’s intended access model.',
+                    tr('Match the default worker-auth gate to the session’s intended access model.'),
                   )}
                 </div>
               </div>
@@ -2500,7 +2555,7 @@ const AdminPageRuntime = ({
                 outline
                 className={styles.collapseToggle}
                 onClick={() => toggleSection('defaultGate')}
-                aria-label="Toggle On-chain default gate section"
+                aria-label={tr('Toggle On-chain default gate section')}
               >
                 <FontAwesomeIcon icon={defaultGateOpen ? faCaretUp : faCaretDown} />
               </Button>
@@ -2510,7 +2565,7 @@ const AdminPageRuntime = ({
                 <div className={styles.formRow}>
                   <FormGroup>
                     <Label className={styles.gateLabelRow}>
-                      <span>Default gate SBTs</span>
+                      <span>{tr('Default gate SBTs')}</span>
                       <Input
                         type="select"
                         value={defaultGateDraft.mode}
@@ -2522,8 +2577,8 @@ const AdminPageRuntime = ({
                         }}
                         className={styles.gateModeSelect}
                       >
-                        <option value="any">ANY</option>
-                        <option value="all">ALL</option>
+                        <option value="any">{tr('ANY')}</option>
+                        <option value="all">{tr('ALL')}</option>
                       </Input>
                     </Label>
                     <SBTSelector
@@ -2568,7 +2623,7 @@ const AdminPageRuntime = ({
                   disabled={!canAdminRegistry || gateSyncBusy}
                   style={{ opacity: gateConfigDirty ? 1 : 0.5 }}
                 >
-                  Update default gate on-chain
+                  {tr('Update default gate on-chain')}
                 </Button>
                 {gateSyncStatus && (
                   <div className={styles.statusNote} data-testid={E2E_TESTIDS.ADMIN_GATE_STATUS}>
@@ -2583,10 +2638,11 @@ const AdminPageRuntime = ({
 
         {sessionCapabilities.usesOnChainSbt && !sessionCapabilities.isRegistryCanonical ? (
           <section className={`${styles.panel} ${styles.gatePanel}`} data-testid="ce-admin-worker-sbt-gates">
-            <div className={styles.panelTitle}>Advanced on-chain access gates</div>
+            <div className={styles.panelTitle}>{tr('Advanced on-chain access gates')}</div>
             <div className={styles.statusNote}>
-              This Worker-owned session checks the SBT conditions in its validated profile. Gate editing is read-only
-              here; update and republish the profile through the session wizard. No registry transaction is available.
+              {tr(
+                'This Worker-owned session checks the SBT conditions in its validated profile. Gate editing is read-only here; update and republish the profile through the session wizard. No registry transaction is available.',
+              )}
             </div>
           </section>
         ) : null}

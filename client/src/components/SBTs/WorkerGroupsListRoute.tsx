@@ -19,6 +19,7 @@ import { stripPublicUrlBasePath } from '../../utilities/ui/publicUrl.js';
 import { isRecord } from './sbtListRuntimeValues';
 import type { SBTsListProps, UnknownRecord } from './sbtListTypes';
 import styles from './SBTsList.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 const resolveExactWorkerRouteConfig = (
   routeSlug: string,
@@ -123,14 +124,14 @@ const WorkerGroupsListRoute = ({ props, workerSessionConfig }: WorkerGroupsListR
               onClick={() => setShowWorkerCreate((visible) => !visible)}
               data-testid="ce-sbts-create-toggle"
             >
-              <FontAwesomeIcon icon={faPlus} /> {showWorkerCreate ? 'Exit Group Creation' : 'Create Group'}
+              <FontAwesomeIcon icon={faPlus} /> {showWorkerCreate ? tr('Exit Group Creation') : tr('Create Group')}
             </Button>
             <button
               type="button"
               className={styles.workerRouteRefreshButton}
               data-ce-control-appearance="frameless"
-              aria-label="Refresh groups"
-              title="Refresh groups"
+              aria-label={tr('Refresh groups')}
+              title={tr('Refresh groups')}
               onClick={() => setWorkerGroupsRefreshNonce((nonce) => nonce + 1)}
             >
               <FontAwesomeIcon icon={faSyncAlt} />

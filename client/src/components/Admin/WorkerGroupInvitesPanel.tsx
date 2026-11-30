@@ -21,6 +21,7 @@ import WorkerGroupPasswordReveal from './WorkerGroupPasswordReveal';
 import { copyText } from '../../utilities/ui/copyText';
 import { generateWorkerGroupPassphrase } from '../SBTs/createSbtGroupPasswordHelpers';
 import styles from './AdminPage.module.scss';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
 type Props = {
   group: WorkerGroup;
@@ -31,7 +32,11 @@ type Props = {
   onGroupChanged: (group: Partial<WorkerGroup> & { groupId: string }) => void;
 };
 
-const STATE_LABELS: Record<WorkerGroupInvite['state'], string> = { unused: 'Unused', used: 'Used', revoked: 'Revoked' };
+const STATE_LABELS: Record<WorkerGroupInvite['state'], string> = {
+  unused: tr('Unused'),
+  used: tr('Used'),
+  revoked: tr('Revoked'),
+};
 const when = (value?: string) => (value ? new Date(value).toLocaleString() : '');
 
 const download = (content: string, fileName: string) => {
@@ -70,7 +75,7 @@ function OneUseInvites({ group, sessionId, sessionSlug, workerUrl, postSignedReq
         setInvites((current) => (after ? [...current, ...page.invites] : page.invites));
         setCursor(page.cursor);
       } catch (error) {
-        setStatus(error instanceof Error ? error.message : 'Could not load the invites.');
+        setStatus(error instanceof Error ? error.message : tr('Could not load the invites.'));
       } finally {
         setBusy(false);
       }
@@ -107,7 +112,7 @@ function OneUseInvites({ group, sessionId, sessionSlug, workerUrl, postSignedReq
       noteCounts(saved.counts);
       await load();
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : 'Could not make the invites.');
+      setStatus(error instanceof Error ? error.message : tr('Could not make the invites.'));
     } finally {
       setBusy(false);
     }
@@ -115,7 +120,7 @@ function OneUseInvites({ group, sessionId, sessionSlug, workerUrl, postSignedReq
   const revoke = async (hashes: string[] | 'allUnused') => {
     if (
       hashes === 'allUnused' &&
-      !window.confirm('Revoke every unused link? People who haven’t joined can’t use them.')
+      !window.confirm(tr('Revoke every unused link? People who haven’t joined can’t use them.'))
     )
       return;
     setBusy(true);
@@ -123,23 +128,23 @@ function OneUseInvites({ group, sessionId, sessionSlug, workerUrl, postSignedReq
     try {
       const result = await revokeWorkerGroupInvites({ ...request, hashes });
       noteCounts(result.counts);
-      setStatus(result.revoked === 1 ? '1 link revoked.' : `${result.revoked} links revoked.`);
+      setStatus(trPlural(result.revoked, '{count} link revoked.', '{count} links revoked.', { count: result.revoked }));
       await load();
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : 'Could not revoke.');
+      setStatus(error instanceof Error ? error.message : tr('Could not revoke.'));
     } finally {
       setBusy(false);
     }
   };
   const copyAll = async () => {
     const copied = await copyText(fresh.map(({ link }) => link).join('\n'));
-    setStatus(copied ? 'Links copied.' : "Copying isn't allowed here. Use Export Passwords.");
+    setStatus(copied ? tr('Links copied.') : tr("Copying isn't allowed here. Use Export Passwords."));
   };
 
   return (
     <>
       <div className={styles.formRow}>
-        <Label for={`invites-count-${group.groupId}`}>How many</Label>
+        <Label for={`invites-count-${group.groupId}`}>{tr('How many')}</Label>
         <Input
           id={`invites-count-${group.groupId}`}
           type="number"
@@ -148,7 +153,7 @@ function OneUseInvites({ group, sessionId, sessionSlug, workerUrl, postSignedReq
           value={count}
           onChange={(event) => setCount(event.target.value)}
         />
-        <Label for={`invites-expiry-${group.groupId}`}>Expires (optional)</Label>
+        <Label for={`invites-expiry-${group.groupId}`}>{tr('Expires (optional)')}</Label>
         <Input
           id={`invites-expiry-${group.groupId}`}
           type="datetime-local"
@@ -156,12 +161,12 @@ function OneUseInvites({ group, sessionId, sessionSlug, workerUrl, postSignedReq
           onChange={(event) => setExpiresAt(event.target.value)}
         />
         <Button color="primary" disabled={busy || countInvalid} onClick={() => void generate()}>
-          Generate Additional Password Invites
+          {tr('Generate Additional Password Invites')}
         </Button>
       </div>
       {fresh.length ? (
         <div className={styles.statusItem} data-testid="ce-admin-worker-group-fresh-invites">
-          <strong>Copy or export these now: they won’t be shown again.</strong>
+          <strong>{tr('Copy or export these now: they won’t be shown again.')}</strong>
           <div>
             <Button
               className={styles.subtleActionButton}
@@ -172,7 +177,7 @@ function OneUseInvites({ group, sessionId, sessionSlug, workerUrl, postSignedReq
                 download(buildOneUseInvitesCsv(fresh), `${group.groupId}_passwords_${new Date().toISOString()}.csv`)
               }
             >
-              Export Passwords
+              {tr('Export Passwords')}
             </Button>{' '}
             <Button
               className={styles.subtleActionButton}
@@ -181,7 +186,7 @@ function OneUseInvites({ group, sessionId, sessionSlug, workerUrl, postSignedReq
               outline
               onClick={() => void copyAll()}
             >
-              Copy all
+              {tr('Copy all')}
             </Button>{' '}
             <Button
               className={styles.subtleActionButton}
@@ -190,14 +195,18 @@ function OneUseInvites({ group, sessionId, sessionSlug, workerUrl, postSignedReq
               outline
               onClick={() => setFresh([])}
             >
-              Done
+              {tr('Done')}
             </Button>
           </div>
         </div>
       ) : null}
       <div className={styles.panelSubtitle}>
         {group.invites
-          ? `${group.invites.unused} unused, ${group.invites.used} used, ${group.invites.revoked} revoked`
+          ? tr('{unused} unused, {used} used, {revoked} revoked', {
+              unused: group.invites.unused,
+              used: group.invites.used,
+              revoked: group.invites.revoked,
+            })
           : null}
         {group.invites?.unused ? (
           <>
@@ -210,7 +219,7 @@ function OneUseInvites({ group, sessionId, sessionSlug, workerUrl, postSignedReq
               disabled={busy}
               onClick={() => void revoke('allUnused')}
             >
-              Revoke all unused
+              {tr('Revoke all unused')}
             </Button>
           </>
         ) : null}
@@ -220,7 +229,9 @@ function OneUseInvites({ group, sessionId, sessionSlug, workerUrl, postSignedReq
           <span>
             <code>{invite.hash.slice(0, 8)}</code> {STATE_LABELS[invite.state]}
             {invite.usedAt ? `, ${when(invite.usedAt)}` : ''}
-            {invite.state === 'unused' && invite.expiresAt ? `, expires ${when(invite.expiresAt)}` : ''}
+            {invite.state === 'unused' && invite.expiresAt
+              ? `, ${tr('expires {date}', { date: when(invite.expiresAt) })}`
+              : ''}
           </span>
           {invite.state === 'unused' ? (
             <Button
@@ -229,10 +240,10 @@ function OneUseInvites({ group, sessionId, sessionSlug, workerUrl, postSignedReq
               color="danger"
               outline
               disabled={busy}
-              aria-label={`Revoke link ${invite.hash.slice(0, 8)}`}
+              aria-label={tr('Revoke link {link}', { link: invite.hash.slice(0, 8) })}
               onClick={() => void revoke([invite.hash])}
             >
-              Revoke
+              {tr('Revoke')}
             </Button>
           ) : null}
         </div>
@@ -246,7 +257,7 @@ function OneUseInvites({ group, sessionId, sessionSlug, workerUrl, postSignedReq
           disabled={busy}
           onClick={() => void load(cursor)}
         >
-          Load more
+          {tr('Load more')}
         </Button>
       ) : null}
       {status ? (
@@ -277,7 +288,9 @@ function GroupPassword({ group, sessionId, sessionSlug, workerUrl, postSignedReq
   const save = async () => {
     if (
       group.passwordSet &&
-      !window.confirm('Replace the password? The old one, and every link that carries it, stops working. Members stay.')
+      !window.confirm(
+        tr('Replace the password? The old one, and every link that carries it, stops working. Members stay.'),
+      )
     )
       return;
     setBusy(true);
@@ -294,20 +307,22 @@ function GroupPassword({ group, sessionId, sessionSlug, workerUrl, postSignedReq
       setRevealed(password);
       setPassword('');
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : 'Could not set the password.');
+      setStatus(error instanceof Error ? error.message : tr('Could not set the password.'));
     } finally {
       setBusy(false);
     }
   };
   return (
     <>
-      <div>{group.passwordSet ? 'A password is set.' : 'No password yet: no one can join until one is set.'}</div>
+      <div>
+        {group.passwordSet ? tr('A password is set.') : tr('No password yet: no one can join until one is set.')}
+      </div>
       <div className={styles.formRow}>
         <Input
           type="text"
           value={password}
-          placeholder="Enter the group password"
-          aria-label="New group password"
+          placeholder={tr('Enter the group password')}
+          aria-label={tr('New group password')}
           autoComplete="off"
           spellCheck={false}
           onFocus={(event) => {
@@ -316,10 +331,10 @@ function GroupPassword({ group, sessionId, sessionSlug, workerUrl, postSignedReq
           onChange={(event) => setPassword(event.target.value)}
         />
         <Button className={styles.subtleActionButton} color="secondary" outline onClick={generate}>
-          Generate new
+          {tr('Generate new')}
         </Button>
         <Button color="primary" disabled={busy || Boolean(problem)} onClick={() => void save()}>
-          {group.passwordSet ? 'New password' : 'Set password'}
+          {group.passwordSet ? tr('New password') : tr('Set password')}
         </Button>
       </div>
       {password && problem ? <div className={styles.panelSubtitle}>{problem}</div> : null}
@@ -345,8 +360,8 @@ function GroupPassword({ group, sessionId, sessionSlug, workerUrl, postSignedReq
 export default function WorkerGroupInvitesPanel(props: Props) {
   const { group } = props;
   return (
-    <section className={styles.statusItem} aria-label={`Invites for ${group.label}`}>
-      <strong>Invites: {group.label}</strong>
+    <section className={styles.statusItem} aria-label={tr('Invites for {group}', { group: group.label })}>
+      <strong>{tr('Invites: {group}', { group: group.label })}</strong>
       {group.joinMode === 'one_use' ? <OneUseInvites {...props} /> : <GroupPassword {...props} />}
     </section>
   );

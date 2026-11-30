@@ -235,9 +235,11 @@ import {
   writeCreateSbtEncryptedFieldGate,
 } from './createSbtGroupHelpers';
 import type { CreateSbtFormCachePayload } from './createSbtGroupHelpers';
+import { tr } from '../../utilities/i18n/translate';
+import { trRich } from '../../utilities/i18n/translateRich';
 
 const sbtLog = createLogger('sbt');
-const SBT_TOOLTIP_LABEL = isCryptoMode() ? 'Soulbound tokens (SBTs)' : `${t('sbtFull')}s`;
+const SBT_TOOLTIP_LABEL = isCryptoMode() ? tr('Soulbound tokens (SBTs)') : tr('Digital Groups');
 const getCreateSbtProgressIcon = (iconState: string) => {
   if (iconState === 'spinner') return faSpinner;
   if (iconState === 'check') return faCheck;
@@ -273,30 +275,34 @@ const buildDeferredDraftCreate2Salt = () =>
     randomBytes: ethers.utils.randomBytes,
   });
 const LOCKED_FIELD_MASK = '[encrypted]';
+const MAX_IMAGE_MB = 10;
 const CREATED_GROUP_PASSWORD_COPY_KEY = 'created_group_password';
 const DEFERRED_MODAL_SURFACE_BG = 'var(--ce-surface-raised)';
 const DISTRIBUTION_OPTION_CONFIGS = Object.freeze([
   {
     value: 'hasPasswords',
-    label: 'One-use URLs',
-    helpText: 'Generate a unique claim link for each participant.',
+    label: tr('One-use URLs'),
+    helpText: tr('Generate a unique claim link for each participant.'),
     tooltipId: 'oneUseTooltip',
-    tooltipText: `Generate unique, one-time use links for each member to claim their ${t('sbtLower')}.`,
+    tooltipText: tr('Generate unique, one-time use links for each member to claim their {sbt}.', {
+      sbt: t('sbtLower'),
+    }),
   },
   {
     value: 'groupPassword',
-    label: 'Group Password',
-    helpText: 'Use a shared password for unlimited claims or private signing for one-use invite codes.',
+    label: tr('Group Password'),
+    helpText: tr('Use a shared password for unlimited claims or private signing for one-use invite codes.'),
     tooltipId: 'groupPasswordTooltip',
-    tooltipText:
+    tooltipText: tr(
       'For a limited group, keep this password private and share the exported invite codes. For unlimited claims, share the password.',
+    ),
   },
   {
     value: 'anyoneCanMint',
-    label: 'Public URL',
-    helpText: 'Anyone with the link can mint.',
+    label: tr('Public URL'),
+    helpText: tr('Anyone with the link can mint.'),
     tooltipId: 'anyoneCanMintTooltip',
-    tooltipText: `Generate a URL where anyone can ${t('mintLower')} the ${t('sbtLower')}.`,
+    tooltipText: tr('Generate a URL where anyone can {mint} the {sbt}.', { mint: t('mintLower'), sbt: t('sbtLower') }),
   },
 ]);
 
@@ -374,6 +380,8 @@ type CreateSbtSelectChangeEvent = {
     value: unknown;
   };
 };
+// What to say when copying is refused, and, when the text is on the page, after selecting it to copy by hand.
+type CopyNotices = { refused: string; selected?: string };
 type CreateSbtCollapsibleSectionKey = 'tokenInfoCollapsed' | 'mintOptionsCollapsed' | 'distributionOptionsCollapsed';
 
 type SbtGateBoundary = NonNullable<Parameters<typeof normalizeGateMode>[0]> & Record<string, unknown>;
@@ -1192,11 +1200,12 @@ class CreateSBTGroup extends Component<any, any> {
   > | null> => {
     if (!this.shouldSkipArweaveWorkerAuth()) return null;
     if (typeof this.props.signAdminAction !== 'function') {
-      throw new Error('Arweave bootstrap signing is unavailable for this draft upload.');
+      throw new Error(tr('Arweave bootstrap signing is unavailable for this draft upload.'));
     }
     const sessionConfig = this.getSessionConfigForNetwork();
     const sessionSlug = toStr(this.getEffectiveSessionSlug() || sessionConfig?.slug || '').trim();
     return this.props.signAdminAction({
+      // i18n-ignore: signed statement
       statement: 'Admin request: bootstrap arweave upload',
       targetSlug: sessionSlug,
       workerUrl: workerUrl || this.getResolvedArweaveUploadWorkerUrl(),
@@ -1220,7 +1229,7 @@ class CreateSBTGroup extends Component<any, any> {
         preferDirectArweaveUpload: this.props.preferDirectArweaveUpload === true,
         allowDirectFallbackOnBootstrapFailure: true,
         requireAdminAuthWithoutJwk: false,
-        missingAdminAuthMessage: 'Arweave bootstrap signing is unavailable for this draft upload.',
+        missingAdminAuthMessage: tr('Arweave bootstrap signing is unavailable for this draft upload.'),
         buildAdminAuth: ({ workerUrl: resolvedWorkerUrl }) =>
           this.getArweaveUploadBootstrapAuth({
             workerUrl: resolvedWorkerUrl,
@@ -1368,10 +1377,10 @@ class CreateSBTGroup extends Component<any, any> {
 
     const litHooks = this.getActiveLitHooks();
     if (!litHooks || typeof litHooks.saveKey !== 'function') {
-      throw new Error(`Lit hooks not initialized; connect a ${t('walletLower')} to encrypt.`);
+      throw new Error(tr('Lit hooks not initialized; connect a {wallet} to encrypt.', { wallet: t('walletLower') }));
     }
     if (!Array.isArray(recipients) || recipients.length === 0) {
-      throw new Error(`Selected ${t('gateLower')} does not provide any Lit recipients.`);
+      throw new Error(tr('Selected {gate} does not provide any Lit recipients.', { gate: t('gateLower') }));
     }
 
     const recipientAccess = buildCreateSbtRecipientAccessControlState({ recipients });
@@ -1780,7 +1789,7 @@ class CreateSBTGroup extends Component<any, any> {
     });
     if (usesClaimCodes && passwordList === null) {
       return {
-        unavailableReason: 'Generating invite codes…',
+        unavailableReason: tr('Generating invite codes…'),
         pendingStateUpdate: allowStateMutation,
       };
     }
@@ -1796,7 +1805,7 @@ class CreateSBTGroup extends Component<any, any> {
       : [];
     const groupPassword = groupPasswordSnapshot ?? cryptoUtils.normalizeGroupPasswordInput(rawGroupPassword);
     if (distributionOption === 'groupPassword' && !groupPassword) {
-      return { unavailableReason: 'Enter a group password to preview the address.' };
+      return { unavailableReason: tr('Enter a group password to preview the address.') };
     }
 
     return {
@@ -1926,7 +1935,9 @@ class CreateSBTGroup extends Component<any, any> {
       this.setState(
         buildCreateSbtPredictedAddressPatch({
           predictedAddress,
-          predictedAddressStatus: predictedAddress ? '' : `No ${t('sbt')} factory configured for this session.`,
+          predictedAddressStatus: predictedAddress
+            ? ''
+            : tr('No {sbt} factory configured for this session.', { sbt: t('sbt') }),
           predictedAddressBusy: false,
         }),
       );
@@ -1936,7 +1947,7 @@ class CreateSBTGroup extends Component<any, any> {
       this.setState(
         buildCreateSbtPredictedAddressPatch({
           predictedAddress: '',
-          predictedAddressStatus: getErrorMessage(error, 'Unable to calculate the predicted address.'),
+          predictedAddressStatus: getErrorMessage(error, tr('Unable to calculate the predicted address.')),
           predictedAddressBusy: false,
         }),
       );
@@ -2089,22 +2100,23 @@ class CreateSBTGroup extends Component<any, any> {
     );
 
   // Copies text for a tap. Where copying is refused, text the page shows is selected to copy by hand.
-  copyWithNotice = (text: string, what: string, shown: Element | null, onCopied: () => void): void => {
+  copyWithNotice = (text: string, notices: CopyNotices, shown: Element | null, onCopied: () => void): void => {
     void copyText(text).then((copied) => {
       if (copied) {
-        notify.success('Copied to clipboard');
+        notify.success(tr('Copied to clipboard'));
         if (this._isMounted) onCopied();
-      } else if (shown) {
+      } else if (shown && notices.selected) {
         selectText(shown);
-        notify.error(`Copying isn't allowed here, so the ${what} is selected. Copy it yourself.`);
-      } else notify.error(`Copying isn't allowed here, so the ${what} wasn't copied.`);
+        notify.error(notices.selected);
+      } else notify.error(notices.refused);
     });
   };
 
   copySbtLinkToClipboard = (): void => {
     const { shareableUrl } = this.state;
     if (!shareableUrl) return;
-    this.copyWithNotice(shareableUrl, 'link', null, () => {
+    const notices = { refused: tr("Copying isn't allowed here, so the link wasn't copied.") };
+    this.copyWithNotice(shareableUrl, notices, null, () => {
       this.setState(buildCreateSbtCopySuccessPatch({ stateKey: 'copyLinkSuccess' }));
       this.scheduleTrackedStateReset(
         'copyLinkSuccess',
@@ -2117,7 +2129,8 @@ class CreateSBTGroup extends Component<any, any> {
   copySbtIdToClipboard = (): void => {
     const { sbtAddress } = this.state;
     if (!sbtAddress) return;
-    this.copyWithNotice(sbtAddress, 'address', null, () => {
+    const notices = { refused: tr("Copying isn't allowed here, so the address wasn't copied.") };
+    this.copyWithNotice(sbtAddress, notices, null, () => {
       this.setState(buildCreateSbtCopySuccessPatch({ stateKey: 'copyIdSuccess' }));
       this.scheduleTrackedStateReset(
         'copyIdSuccess',
@@ -2128,7 +2141,11 @@ class CreateSBTGroup extends Component<any, any> {
   };
 
   copyJsonPreview = (jsonData: unknown, shown: Element | null): void => {
-    this.copyWithNotice(JSON.stringify(jsonData, null, 2), 'JSON', shown, () => {
+    const notices = {
+      refused: tr("Copying isn't allowed here, so the JSON wasn't copied."),
+      selected: tr("Copying isn't allowed here, so the JSON is selected. Copy it yourself."),
+    };
+    this.copyWithNotice(JSON.stringify(jsonData, null, 2), notices, shown, () => {
       this.setState(buildCreateSbtCopySuccessPatch({ stateKey: 'copyJsonSuccess' }));
       this.scheduleTrackedStateReset(
         'copyJsonSuccess',
@@ -2220,7 +2237,7 @@ class CreateSBTGroup extends Component<any, any> {
     file: Blob | null | undefined,
     { useImageUrl = false, statusText = '', statusTone = 'default' }: ApplySelectedImageFileOptions = {},
   ): boolean => {
-    if (file && file.size > 10 * 1024 * 1024) {
+    if (file && file.size > MAX_IMAGE_MB * 1024 * 1024) {
       sbtLog.error('Image too large (>10MB)');
       if (statusText) {
         this.setState(
@@ -2271,7 +2288,7 @@ class CreateSBTGroup extends Component<any, any> {
       if (!applied) {
         this.setState(
           buildCreateSbtImageChooserStatusPatch({
-            statusText: 'Image too large (>10MB)',
+            statusText: tr('Image too large (>{max}MB)', { max: MAX_IMAGE_MB }),
             statusTone: 'error',
           }),
         );
@@ -2285,7 +2302,7 @@ class CreateSBTGroup extends Component<any, any> {
       if (!fetchableUrl) {
         this.setState(
           buildCreateSbtImageChooserStatusPatch({
-            statusText: clipboardResult?.error || 'Clipboard does not contain a supported image or URL.',
+            statusText: clipboardResult?.error || tr('Clipboard does not contain a supported image or URL.'),
             statusTone: 'error',
           }),
         );
@@ -2294,7 +2311,7 @@ class CreateSBTGroup extends Component<any, any> {
 
       this.setState(
         buildCreateSbtImageChooserStatusPatch({
-          statusText: 'Loading preview...',
+          statusText: tr('Loading preview...'),
           statusTone: 'loading',
         }),
       );
@@ -2318,7 +2335,7 @@ class CreateSBTGroup extends Component<any, any> {
         sbtLog.error('Failed to fetch pasted image via worker:', error);
         this.setState(
           buildCreateSbtImageChooserStatusPatch({
-            statusText: getErrorMessage(error, 'Image preview unavailable.'),
+            statusText: getErrorMessage(error, tr('Image preview unavailable.')),
             statusTone: 'error',
           }),
         );
@@ -2328,7 +2345,7 @@ class CreateSBTGroup extends Component<any, any> {
 
     this.setState(
       buildCreateSbtImageChooserStatusPatch({
-        statusText: clipboardResult?.error || 'Clipboard does not contain a supported image or URL.',
+        statusText: clipboardResult?.error || tr('Clipboard does not contain a supported image or URL.'),
         statusTone: 'error',
       }),
     );
@@ -2617,11 +2634,13 @@ class CreateSBTGroup extends Component<any, any> {
         this.requireRecipientsForGateSelection({
           gateIds: selectedImageGateIds,
           recipients: imageEncryption?.recipients,
-          scopeLabel: 'image',
+          scopeLabel: tr('image'),
         });
         const litHooks = this.getActiveLitHooks();
         if (!litHooks || typeof litHooks.saveKey !== 'function') {
-          throw new Error(`Lit hooks not initialized; connect a ${t('walletLower')} to encrypt.`);
+          throw new Error(
+            tr('Lit hooks not initialized; connect a {wallet} to encrypt.', { wallet: t('walletLower') }),
+          );
         }
         const imageRecipientAccess = buildCreateSbtRecipientAccessControlState({
           recipients: imageEncryption.recipients,
@@ -2650,7 +2669,7 @@ class CreateSBTGroup extends Component<any, any> {
           uploadResult,
         });
         if (!lockedAsset) {
-          throw new Error('Failed to prepare encrypted image asset.');
+          throw new Error(tr('Failed to prepare encrypted image asset.'));
         }
         await this.setStateAsync({
           imageUploaded: true,
@@ -2685,7 +2704,7 @@ class CreateSBTGroup extends Component<any, any> {
       sbtLog.error('Failed to upload image to Arweave:', error);
       this.setState(
         buildCreateSbtMintResetFailurePatch({
-          error: getErrorMessage(error, 'Failed to upload image to Arweave.'),
+          error: getErrorMessage(error, tr('Failed to upload image to Arweave.')),
         }),
       );
       throw error;
@@ -2758,7 +2777,7 @@ class CreateSBTGroup extends Component<any, any> {
       this.requireRecipientsForGateSelection({
         gateIds: selectedNameGateIds,
         recipients: nameEncryption?.recipients,
-        scopeLabel: 'group name',
+        scopeLabel: tr('group name'),
       });
       if (nameEncryption && nameEncryption.recipients.length) {
         const nameResult = await this.encryptValueWithRecipients({
@@ -2782,7 +2801,7 @@ class CreateSBTGroup extends Component<any, any> {
       this.requireRecipientsForGateSelection({
         gateIds: selectedDescriptionGateIds,
         recipients: descriptionEncryption?.recipients,
-        scopeLabel: 'group description',
+        scopeLabel: tr('group description'),
       });
       if (descriptionEncryption && descriptionEncryption.recipients.length) {
         const descriptionResult = await this.encryptValueWithRecipients({
@@ -2806,7 +2825,7 @@ class CreateSBTGroup extends Component<any, any> {
       this.requireRecipientsForGateSelection({
         gateIds: selectedTagsGateIds,
         recipients: tagsEncryption?.recipients,
-        scopeLabel: 'group tags',
+        scopeLabel: tr('group tags'),
       });
       if (tagsEncryption && tagsEncryption.recipients.length) {
         const tagsResult = await this.encryptValueWithRecipients({
@@ -2830,7 +2849,7 @@ class CreateSBTGroup extends Component<any, any> {
       this.requireRecipientsForGateSelection({
         gateIds: selectedDocsGateIds,
         recipients: docsEncryption?.recipients,
-        scopeLabel: 'document URLs',
+        scopeLabel: tr('document URLs'),
       });
       if (docsEncryption && docsEncryption.recipients.length) {
         const docsResult = await this.encryptValueWithRecipients({
@@ -2854,7 +2873,7 @@ class CreateSBTGroup extends Component<any, any> {
       this.requireRecipientsForGateSelection({
         gateIds: selectedImageGateIds,
         recipients: imageEncryption?.recipients,
-        scopeLabel: 'image',
+        scopeLabel: tr('image'),
       });
       if (imageEncryption && imageEncryption.recipients.length) {
         if (!useImageUrl && sbtImageFile && lockedImageAsset?.txId) {
@@ -2923,7 +2942,7 @@ class CreateSBTGroup extends Component<any, any> {
       sbtLog.error('uploadTokenUriToArweave failed:', error);
       this.setState(
         buildCreateSbtMintResetFailurePatch({
-          error: getErrorMessage(error, 'Failed to upload tokenURI.'),
+          error: getErrorMessage(error, tr('Failed to upload tokenURI.')),
         }),
       );
       throw error;
@@ -2965,7 +2984,7 @@ class CreateSBTGroup extends Component<any, any> {
     account = this.props.account,
   }: { groupPassword?: string; account?: unknown } = {}): Promise<CreateSbtDeferredDraftPayload> => {
     if (typeof this.props.onSaveDraft !== 'function') {
-      throw new Error('Session draft save is unavailable.');
+      throw new Error(tr('Session draft save is unavailable.'));
     }
     await this.commitPendingDocumentUrl();
     const draftPayload = await this.buildDeferredDraftPayload({ groupPassword, account });
@@ -3299,7 +3318,7 @@ class CreateSBTGroup extends Component<any, any> {
   }: ResolvePredictableDeployPlanArgs): Promise<PredictableDeployPlan> => {
     const predictionShape = this.buildPredictableDeployShape({ groupPassword });
     if (!predictionShape || predictionShape.pendingStateUpdate) {
-      throw new Error('Address preview is still preparing. Please retry in a moment.');
+      throw new Error(tr('Address preview is still preparing. Please retry in a moment.'));
     }
     if (predictionShape.unavailableReason) {
       throw new Error(predictionShape.unavailableReason);
@@ -3307,7 +3326,7 @@ class CreateSBTGroup extends Component<any, any> {
     const deployShape = predictionShape as PredictableDeployReadyShape;
     const { predictedAddress, predictionSignature } = await this.resolvePredictedAddressForShape(deployShape);
     if (!predictedAddress || !ethers.utils.isAddress(predictedAddress)) {
-      throw new Error(`Unable to resolve the predicted ${t('sbt')} address.`);
+      throw new Error(tr('Unable to resolve the predicted {sbt} address.', { sbt: t('sbt') }));
     }
     // Regression guard: a non-empty preview is only reusable when it matches the
     // current deterministic deploy inputs; otherwise we must recompute.
@@ -3420,7 +3439,9 @@ class CreateSBTGroup extends Component<any, any> {
     // Validation: require name
     const sbtNameTrimmed = (sbtName || '').trim();
     if (!sbtNameTrimmed) {
-      this.setState(buildCreateSbtMintValidationFailurePatch({ error: `${t('sbt')} Name is required.` }));
+      this.setState(
+        buildCreateSbtMintValidationFailurePatch({ error: tr('{sbt} Name is required.', { sbt: t('sbt') }) }),
+      );
       return;
     }
 
@@ -3429,7 +3450,7 @@ class CreateSBTGroup extends Component<any, any> {
     const groupPassword = groupPasswordSnapshot ?? cryptoUtils.normalizeGroupPasswordInput(rawGroupPassword);
     if (distributionOption === 'groupPassword' && !groupPassword) {
       this.setState(
-        buildCreateSbtMintValidationFailurePatch({ error: 'Group password is required for group minting.' }),
+        buildCreateSbtMintValidationFailurePatch({ error: tr('Group password is required for group minting.') }),
       );
       return;
     }
@@ -3447,13 +3468,13 @@ class CreateSBTGroup extends Component<any, any> {
 
     if (isLimited && limitedCount <= 0) {
       this.setState(
-        buildCreateSbtMintValidationFailurePatch({ error: 'Limited groups require a positive token limit.' }),
+        buildCreateSbtMintValidationFailurePatch({ error: tr('Limited groups require a positive token limit.') }),
       );
       return;
     }
     if (!tokenUriFull) {
       this.setState(
-        buildCreateSbtMintValidationFailurePatch({ error: 'Token metadata must be uploaded before minting.' }),
+        buildCreateSbtMintValidationFailurePatch({ error: tr('Token metadata must be uploaded before minting.') }),
       );
       return;
     }
@@ -3521,14 +3542,17 @@ class CreateSBTGroup extends Component<any, any> {
       const sbtAddress = resolveSbtAddressFromFactoryReceipt(receipt);
 
       if (!sbtAddress || !ethers.utils.isAddress(sbtAddress)) {
-        throw new Error(`Failed to resolve ${t('sbt')} address from SBTCreated event.`);
+        throw new Error(tr('Failed to resolve {sbt} address from SBTCreated event.', { sbt: t('sbt') }));
       }
       if (
         deploymentExpectation?.predictedAddress &&
         deploymentExpectation.predictedAddress.toLowerCase() !== sbtAddress.toLowerCase()
       ) {
         throw new Error(
-          `Deterministic deployment mismatch: expected ${deploymentExpectation.predictedAddress}, received ${sbtAddress}.`,
+          tr('Deterministic deployment mismatch: expected {expected}, received {received}.', {
+            expected: deploymentExpectation.predictedAddress,
+            received: sbtAddress,
+          }),
         );
       }
 
@@ -3572,7 +3596,7 @@ class CreateSBTGroup extends Component<any, any> {
       sbtLog.error('[CreateSBTGroup] Mint failed:', error);
       this.setState(
         buildCreateSbtMintResetFailurePatch({
-          error: getErrorMessage(error, 'Create failed.'),
+          error: getErrorMessage(error, tr('Create failed.')),
         }),
       );
     }
@@ -3626,8 +3650,17 @@ class CreateSBTGroup extends Component<any, any> {
     const value = String(text || '');
     // Links and the group password are shown as text beside their copy buttons.
     const shown = Array.from(document.querySelectorAll('span, code')).find((el) => el.textContent === value) ?? null;
-    const what = index === CREATED_GROUP_PASSWORD_COPY_KEY ? 'password' : 'link';
-    this.copyWithNotice(value, what, shown, () => {
+    const notices =
+      index === CREATED_GROUP_PASSWORD_COPY_KEY
+        ? {
+            refused: tr("Copying isn't allowed here, so the password wasn't copied."),
+            selected: tr("Copying isn't allowed here, so the password is selected. Copy it yourself."),
+          }
+        : {
+            refused: tr("Copying isn't allowed here, so the link wasn't copied."),
+            selected: tr("Copying isn't allowed here, so the link is selected. Copy it yourself."),
+          };
+    this.copyWithNotice(value, notices, shown, () => {
       this.setState(buildCreateSbtCopiedLinkIndexPatch({ index }));
       this.scheduleTrackedStateReset('copiedLinkIndex', buildCreateSbtCopiedLinkIndexPatch(), 2000);
     });
@@ -3684,7 +3717,9 @@ class CreateSBTGroup extends Component<any, any> {
     const sbtNameTrimmed = (this.state.sbtName || '').trim();
     if (!sbtNameTrimmed) {
       this.setState(
-        buildCreateSbtErrorPatch({ error: `Please enter a group name (${t('sbt')} Name) before creating.` }),
+        buildCreateSbtErrorPatch({
+          error: tr('Please enter a group name ({sbt} Name) before creating.', { sbt: t('sbt') }),
+        }),
       );
       return;
     }
@@ -3695,7 +3730,7 @@ class CreateSBTGroup extends Component<any, any> {
     const groupPassword = usesGroupPassword ? cryptoUtils.normalizeGroupPasswordInput(this.state.groupPassword) : '';
     if (usesGroupPassword) {
       if (!groupPassword) {
-        this.setState(buildCreateSbtErrorPatch({ error: 'Group password is required for group minting.' }));
+        this.setState(buildCreateSbtErrorPatch({ error: tr('Group password is required for group minting.') }));
         return;
       }
       if (hasInvalidGroupPasswordCharacter(groupPassword)) {
@@ -3705,7 +3740,7 @@ class CreateSBTGroup extends Component<any, any> {
       if (isShortCreateSbtGroupPassword(groupPassword) && !this.state.groupPasswordWeakConfirmed) {
         this.setState(
           buildCreateSbtErrorPatch({
-            error: 'Confirm the short group password warning, or use a longer password, before creating.',
+            error: tr('Confirm the short group password warning, or use a longer password, before creating.'),
           }),
         );
         return;
@@ -3754,7 +3789,7 @@ class CreateSBTGroup extends Component<any, any> {
       if (this.state.error) return;
       this.setState(
         buildCreateSbtMintResetFailurePatch({
-          error: getErrorMessage(error, `Unable to create this ${t('sbt')}.`),
+          error: getErrorMessage(error, tr('Unable to create this {sbt}.', { sbt: t('sbt') })),
         }),
       );
     }
@@ -3807,6 +3842,7 @@ class CreateSBTGroup extends Component<any, any> {
   processQrImage = (elementId: string): Promise<Blob> => {
     return new Promise<Blob>((resolve, reject) => {
       const svg = document.getElementById(elementId);
+      // i18n-ignore: QR errors are only logged; the person sees the notice in downloadQR or copyQRImage
       if (!svg) return reject(new Error('QR Code not found'));
 
       const svgData = new XMLSerializer().serializeToString(svg);
@@ -3817,6 +3853,7 @@ class CreateSBTGroup extends Component<any, any> {
       // Add white background for PNG transparency safety
       img.onload = () => {
         if (!ctx) {
+          // i18n-ignore: logged only
           reject(new Error('QR canvas context unavailable'));
           return;
         }
@@ -3827,6 +3864,7 @@ class CreateSBTGroup extends Component<any, any> {
         ctx.drawImage(img, 0, 0);
         canvas.toBlob((blob: Blob | null) => {
           if (!blob) {
+            // i18n-ignore: logged only
             reject(new Error('QR image export failed'));
             return;
           }
@@ -3841,6 +3879,7 @@ class CreateSBTGroup extends Component<any, any> {
   downloadQR = async (elementId: string, filename: string): Promise<void> => {
     try {
       const blob = await this.processQrImage(elementId);
+      // i18n-ignore: logged only
       if (!(blob instanceof Blob)) throw new Error('QR image export failed');
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -3852,13 +3891,14 @@ class CreateSBTGroup extends Component<any, any> {
       URL.revokeObjectURL(url);
     } catch (error: unknown) {
       sbtLog.warn('QR download failed', error);
-      notify.warn('QR download failed');
+      notify.warn(tr('QR download failed'));
     }
   };
 
   copyQRImage = async (elementId: string, indexKey: unknown): Promise<void> => {
     try {
       if (typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) {
+        // i18n-ignore: logged only
         throw new Error('Clipboard image write is unavailable');
       }
       // The write starts inside the tap, with the image still being drawn: Safari refuses one after an await.
@@ -3869,7 +3909,7 @@ class CreateSBTGroup extends Component<any, any> {
       this.scheduleTrackedStateReset('copiedLinkIndex', buildCreateSbtCopiedLinkIndexPatch(), 2000);
     } catch (error: unknown) {
       sbtLog.warn('QR clipboard write failed', error);
-      notify.warn("Copying the QR image isn't allowed here. Download it instead.");
+      notify.warn(tr("Copying the QR image isn't allowed here. Download it instead."));
     }
   };
 
@@ -4050,13 +4090,13 @@ class CreateSBTGroup extends Component<any, any> {
       metaCardClassName: styles.tokenInfoMetaCard,
     });
     const primaryActionLabel = groupPasswordSecuring
-      ? 'Securing password…'
+      ? tr('Securing password…')
       : resolveCreateSbtPrimaryActionLabel({
           createActionLabel,
           currentStep,
           deferredDeployMode,
-          mintedLabel: 'Created',
-          mintingLabel: 'Creating',
+          mintedLabel: tr('Created'),
+          mintingLabel: tr('Creating'),
           sbtMinted,
         });
     const primaryButtonState = resolveCreateSbtPrimaryButtonState({
@@ -4084,16 +4124,16 @@ class CreateSBTGroup extends Component<any, any> {
     });
     const copyLinkActionState = resolveCreateSbtCopyActionDisplayState({
       copied: copyLinkSuccess,
-      defaultLabel: 'Copy Link',
+      defaultLabel: tr('Copy Link'),
     });
     const copyQrActionState = resolveCreateSbtCopyActionDisplayState({
       copied: copiedLinkIndex === 'page_qr_copy',
-      defaultLabel: 'Copy QR',
+      defaultLabel: tr('Copy QR'),
     });
     const copyIdActionState = resolveCreateSbtCopyActionDisplayState({
       copied: copyIdSuccess,
-      copiedLabel: 'Copied!',
-      defaultLabel: 'Copy ID',
+      copiedLabel: tr('Copied!'),
+      defaultLabel: tr('Copy ID'),
     });
     const bookmarkActionState = resolveCreateSbtBookmarkActionDisplayState({
       bookmarkedSbtsSet: this.state.bookmarkedSbtsSet,
@@ -4165,9 +4205,12 @@ class CreateSBTGroup extends Component<any, any> {
             delay={{ show: 0, hide: 5000 }}
             className={styles.tooltipBubble}
           >
-            {SBT_TOOLTIP_LABEL} enable groups to organize membership, roles, and permissions on-chain. <br />
+            {tr('{label} enable groups to organize membership, roles, and permissions on-chain.', {
+              label: SBT_TOOLTIP_LABEL,
+            })}{' '}
+            <br />
             <a href="https://www.radicalxchange.org/wiki/social-identity/" target="_blank" rel="noopener noreferrer">
-              Learn More
+              {tr('Learn More')}
             </a>
           </CETooltip>
 
@@ -4175,10 +4218,10 @@ class CreateSBTGroup extends Component<any, any> {
             <button
               onClick={this.resetForm}
               className={styles.clearFormButton}
-              title="Clear all fields and reset to defaults"
+              title={tr('Clear all fields and reset to defaults')}
               disabled={this.isCreateInFlight()}
             >
-              <FontAwesomeIcon icon={faEraser} /> Clear
+              <FontAwesomeIcon icon={faEraser} /> {tr('Clear')}
             </button>
           )}
         </div>
@@ -4191,7 +4234,7 @@ class CreateSBTGroup extends Component<any, any> {
         )}
 
         <div className={styles.collapsibleSection}>
-          {this.renderCollapsibleHeader('Info', 'tokenInfoCollapsed')}
+          {this.renderCollapsibleHeader(tr('Info'), 'tokenInfoCollapsed')}
           {!tokenInfoCollapsed && (
             <div className={styles.inputColumn}>
               <div className={styles.tokenInfoTopGrid}>
@@ -4202,7 +4245,7 @@ class CreateSBTGroup extends Component<any, any> {
                       name="sbtName"
                       value={sbtName}
                       onChange={this.handleInputChange}
-                      placeholder="Name"
+                      placeholder={tr('Name')}
                       id={styles.sbtName}
                       data-testid={E2E_TESTIDS.SBT_CREATE_NAME_INPUT}
                     />
@@ -4212,8 +4255,11 @@ class CreateSBTGroup extends Component<any, any> {
                   </div>
                   {infoDisplayState.shouldRenderNameLockHelp && (
                     <div className={styles.fieldHelpText}>
-                      Locked names deploy with a public placeholder contract name like <code>CE-SBT-12</code> and render
-                      as {LOCKED_FIELD_MASK} until decrypted.
+                      {trRich(
+                        'Locked names deploy with a public placeholder contract name like {example} and render as {mask} until decrypted.',
+                        // i18n-ignore: an example contract symbol, which is code
+                        { example: <code>CE-SBT-12</code>, mask: LOCKED_FIELD_MASK },
+                      )}
                     </div>
                   )}
                   <div className={styles.fieldLockRow} data-testid={E2E_TESTIDS.SBT_CREATE_DESCRIPTION_LOCK_ROW}>
@@ -4221,7 +4267,7 @@ class CreateSBTGroup extends Component<any, any> {
                       name="sbtDescription"
                       value={sbtDescription}
                       onChange={this.handleInputChange}
-                      placeholder="Event / Group Description"
+                      placeholder={tr('Event / Group Description')}
                       id={styles.sbtDescription}
                       className={styles.lockableTextarea}
                       rows={4}
@@ -4236,7 +4282,7 @@ class CreateSBTGroup extends Component<any, any> {
                 <div className={styles.tokenInfoCompactColumn}>
                   <div className={styles.imageUploadContainer} data-testid={E2E_TESTIDS.SBT_CREATE_IMAGE_LOCK_ROW}>
                     <div className={styles.imageUploadHeader}>
-                      <label className={styles.imageUploadLabel}>Image</label>
+                      <label className={styles.imageUploadLabel}>{tr('Image')}</label>
                       <div className={styles.fieldLockControl}>
                         {renderFieldLock('image', 'image', imageSelectedGateIds)}
                       </div>
@@ -4258,17 +4304,19 @@ class CreateSBTGroup extends Component<any, any> {
                       fileInputTestId={E2E_TESTIDS.SBT_CREATE_IMAGE_FILE_INPUT}
                       pasteButtonTestId={E2E_TESTIDS.SBT_CREATE_IMAGE_PASTE}
                       urlInputTestId={E2E_TESTIDS.SBT_CREATE_IMAGE_URL_INPUT}
-                      urlPlaceholder="Paste image URL"
-                      urlInputAriaLabel="Image URL"
+                      urlPlaceholder={tr('Paste image URL')}
+                      urlInputAriaLabel={tr('Image URL')}
                       selectedFileLabel={!useImageUrl && sbtImageFile ? sbtImageFile.name : ''}
                       previewFile={previewFile}
-                      previewAlt="SBT artwork preview"
+                      previewAlt={tr('SBT artwork preview')}
                       onClear={this.resetImage}
                       statusText={effectiveImageStatusText}
                       statusTone={effectiveImageStatusTone}
                       helpText={
                         infoDisplayState.shouldRenderImageLockHelp
-                          ? 'URL mode encrypts the image URL. Upload mode encrypts the image bytes into a Lit-Arweave asset.'
+                          ? tr(
+                              'URL mode encrypts the image URL. Upload mode encrypts the image bytes into a Lit-Arweave asset.',
+                            )
                           : ''
                       }
                     />
@@ -4285,8 +4333,8 @@ class CreateSBTGroup extends Component<any, any> {
                       value={documentUrl}
                       onChange={this.handleInputChange}
                       onKeyDown={this.handleDocUrlKeyDown}
-                      placeholder="Document URL"
-                      aria-label="Document URL"
+                      placeholder={tr('Document URL')}
+                      aria-label={tr('Document URL')}
                       data-testid={E2E_TESTIDS.SBT_CREATE_DOC_URL_INPUT}
                     />
                     <button
@@ -4308,7 +4356,7 @@ class CreateSBTGroup extends Component<any, any> {
                         <li key={index}>
                           <span>{url}</span>
                           <button type="button" onClick={() => this.removeDocumentURL(index)}>
-                            Remove
+                            {tr('Remove')}
                           </button>
                         </li>
                       ))}
@@ -4332,8 +4380,8 @@ class CreateSBTGroup extends Component<any, any> {
                             )
                           }
                           onKeyDown={this.handleTagInputKeyDown}
-                          placeholder="Add tag..."
-                          aria-label="Add tag"
+                          placeholder={tr('Add tag...')}
+                          aria-label={tr('Add tag')}
                           data-testid={E2E_TESTIDS.SBT_CREATE_TAG_INPUT}
                         />
                         {tagInputState.shouldShowAddTagButton && (
@@ -4370,7 +4418,7 @@ class CreateSBTGroup extends Component<any, any> {
         </div>
 
         <div className={styles.collapsibleSection}>
-          {this.renderCollapsibleHeader('Create Options', 'mintOptionsCollapsed')}
+          {this.renderCollapsibleHeader(tr('Create Options'), 'mintOptionsCollapsed')}
           {!mintOptionsCollapsed &&
             renderCreateSbtMintOptionsSection({
               sbtDistribution,
@@ -4390,7 +4438,7 @@ class CreateSBTGroup extends Component<any, any> {
         </div>
 
         <div className={styles.collapsibleSection}>
-          {this.renderCollapsibleHeader('Distribution Options', 'distributionOptionsCollapsed')}
+          {this.renderCollapsibleHeader(tr('Distribution Options'), 'distributionOptionsCollapsed')}
           {!distributionOptionsCollapsed &&
             renderCreateSbtDistributionOptionsSection({
               distributionOptions,
@@ -4425,14 +4473,14 @@ class CreateSBTGroup extends Component<any, any> {
           </button>
 
           {actionDisplayState.shouldRenderStartFreshButton && (
-            <button onClick={this.resetForm} className={styles.startFreshBtn} title="Reset form to start fresh">
-              Create New (Start Fresh)
+            <button onClick={this.resetForm} className={styles.startFreshBtn} title={tr('Reset form to start fresh')}>
+              {tr('Create New (Start Fresh)')}
             </button>
           )}
         </div>
 
         <div className={styles.jsonPreviewBlock}>
-          <JsonDisplay data={metadataPreview} label="View .json" />
+          <JsonDisplay data={metadataPreview} label={tr('View .json')} />
         </div>
 
         {actionDisplayState.shouldRenderProgressIndicator && (
@@ -4448,7 +4496,7 @@ class CreateSBTGroup extends Component<any, any> {
                 icon={getCreateSbtProgressIcon(progressIndicatorState.imageUploadStep.iconState)}
                 spin={progressIndicatorState.imageUploadStep.spin}
               />
-              <span>Upload Image</span>
+              <span>{tr('Upload Image')}</span>
             </div>
             <div
               className={buildCreateSbtProgressStepClassName({
@@ -4461,7 +4509,7 @@ class CreateSBTGroup extends Component<any, any> {
                 icon={getCreateSbtProgressIcon(progressIndicatorState.tokenUriUploadStep.iconState)}
                 spin={progressIndicatorState.tokenUriUploadStep.spin}
               />
-              <span>Upload URI</span>
+              <span>{tr('Upload URI')}</span>
             </div>
             <div
               className={buildCreateSbtProgressStepClassName({
@@ -4474,17 +4522,17 @@ class CreateSBTGroup extends Component<any, any> {
                 icon={getCreateSbtProgressIcon(progressIndicatorState.mintStep.iconState)}
                 spin={progressIndicatorState.mintStep.spin}
               />
-              <span>Create</span>
+              <span>{tr('Create')}</span>
             </div>
           </div>
         )}
 
         {successDisplayState.shouldRenderContractAddress && (
           <div className={styles.sbtContractAddress}>
-            <span>Contract Address: </span>
+            <span>{tr('Contract Address: ')}</span>
             {sbtAddress ? (
               <a href={this.buildSbtPagePath(sbtAddress)} target="_blank" rel="noopener noreferrer">
-                <FontAwesomeIcon icon={faExternalLinkAlt} /> {`Page (${sbtAddress})`}
+                <FontAwesomeIcon icon={faExternalLinkAlt} /> {tr('Page ({address})', { address: sbtAddress })}
               </a>
             ) : (
               <span>-</span>
@@ -4494,7 +4542,7 @@ class CreateSBTGroup extends Component<any, any> {
 
         {successDisplayState.shouldRenderSuccessPanel && (
           <div className={styles.surveySubmissionConfirmation} data-testid={E2E_TESTIDS.SBT_CREATE_SUCCESS}>
-            <h3>Created</h3>
+            <h3>{tr('Created')}</h3>
 
             {/* Compact Actions Row */}
             <div className={styles.successActionsRow}>
@@ -4502,7 +4550,7 @@ class CreateSBTGroup extends Component<any, any> {
                 type="button"
                 className={styles.actionBtn}
                 onClick={this.copySbtLinkToClipboard}
-                title="Copy Link to Page"
+                title={tr('Copy Link to Page')}
               >
                 {copyLinkActionState.shouldRenderCopiedIcon && (
                   <FontAwesomeIcon icon={faCheck} style={resolveCreateSbtActionIconStyle()} />
@@ -4518,7 +4566,7 @@ class CreateSBTGroup extends Component<any, any> {
                 type="button"
                 className={styles.actionBtn}
                 onClick={() => this.copyQRImage('hidden-page-qr', 'page_qr_copy')}
-                title="Copy QR for Page Link"
+                title={tr('Copy QR for Page Link')}
               >
                 {copyQrActionState.shouldRenderCopiedIcon && (
                   <FontAwesomeIcon icon={faCheck} style={resolveCreateSbtActionIconStyle()} />
@@ -4534,11 +4582,11 @@ class CreateSBTGroup extends Component<any, any> {
                 target="_blank"
                 rel="noopener noreferrer"
                 className={successActionLinkClassName}
-                title="Open Page in New Tab"
+                title={tr('Open Page in New Tab')}
                 data-testid={E2E_TESTIDS.SBT_CREATE_SUCCESS_PAGE_LINK}
               >
                 <FontAwesomeIcon icon={faExternalLinkAlt} />
-                View Page
+                {tr('View Page')}
               </a>
 
               {successDisplayState.shouldRenderTokenUriLink && (
@@ -4547,10 +4595,11 @@ class CreateSBTGroup extends Component<any, any> {
                   target="_blank"
                   rel="noopener noreferrer"
                   className={successActionLinkClassName}
-                  title="View on Arweave"
+                  title={tr('View on Arweave')}
                   data-testid={E2E_TESTIDS.SBT_CREATE_SUCCESS_ARWEAVE_LINK}
                 >
                   <FontAwesomeIcon icon={faExternalLinkAlt} />
+                  {/* i18n-ignore: brand name */}
                   Arweave
                 </a>
               )}
@@ -4559,17 +4608,17 @@ class CreateSBTGroup extends Component<any, any> {
                 type="button"
                 onClick={() => this.bookmarkSBT(sbtAddress)}
                 className={styles.actionBtn}
-                title="Bookmark"
+                title={tr('Bookmark')}
               >
                 <FontAwesomeIcon icon={faBookmark} style={bookmarkActionState.iconStyle} />
-                Bookmark
+                {tr('Bookmark')}
               </button>
 
               <button
                 type="button"
                 onClick={this.copySbtIdToClipboard}
                 className={styles.actionBtn}
-                title="Copy Address"
+                title={tr('Copy Address')}
               >
                 {copyIdActionState.shouldRenderCopiedIcon && <FontAwesomeIcon icon={faCheck} />}
                 {copyIdActionState.shouldRenderDefaultIcon && <FontAwesomeIcon icon={faClipboard} />}
@@ -4595,8 +4644,8 @@ class CreateSBTGroup extends Component<any, any> {
               <>
                 {/* Auto-Join URL */}
                 {this.renderShareableBlock(
-                  'URL Where Anyone Can Join',
-                  'Anyone with this link can open the session page and trigger the open-mint flow immediately.',
+                  tr('URL Where Anyone Can Join'),
+                  tr('Anyone with this link can open the session page and trigger the open-mint flow immediately.'),
                   openMintAutoJoinUrl,
                   'qr-code-auto-join',
                   'autojoin',
@@ -4610,11 +4659,15 @@ class CreateSBTGroup extends Component<any, any> {
                 {/* Auto-Join URL (Group Password) */}
                 {this.renderShareableBlock(
                   sbtDistribution.isLimited
-                    ? 'Claim URL (Invite Code Entered Separately)'
-                    : 'Claim URL (Password Entered Separately)',
+                    ? tr('Claim URL (Invite Code Entered Separately)')
+                    : tr('Claim URL (Password Entered Separately)'),
                   sbtDistribution.isLimited
-                    ? 'This link identifies the group only. Send one exported invite code separately; it permits one claim.'
-                    : 'This link identifies the group only. Send the group password separately; the recipient enters it in the claim form.',
+                    ? tr(
+                        'This link identifies the group only. Send one exported invite code separately; it permits one claim.',
+                      )
+                    : tr(
+                        'This link identifies the group only. Send the group password separately; the recipient enters it in the claim form.',
+                      ),
                   autoJoinUrl,
                   'qr-code-one-click',
                   'oneclick',
@@ -4632,7 +4685,7 @@ class CreateSBTGroup extends Component<any, any> {
 
             <JsonButtonRow align="center">
               <JsonToggleButton
-                label={showJson ? 'Hide JSON' : 'Show JSON'}
+                label={showJson ? tr('Hide JSON') : tr('Show JSON')}
                 active={showJson}
                 onClick={this.toggleShowJson}
               />
@@ -4646,7 +4699,7 @@ class CreateSBTGroup extends Component<any, any> {
             as="pre"
             onCopy={(event) => this.copyJsonPreview(jsonData, event.currentTarget.nextElementSibling)}
             copied={copyJsonSuccess}
-            copyTitle="Copy JSON"
+            copyTitle={tr('Copy JSON')}
           >
             {JSON.stringify(jsonData, null, 2)}
           </JsonPanel>
@@ -4654,7 +4707,7 @@ class CreateSBTGroup extends Component<any, any> {
 
         {successDisplayState.shouldRenderPasswordRecovery && (
           <div className={styles.sbtInviteLinks}>
-            <h3>{isInvite ? 'Invite Export & Tab Recovery' : 'Password Export & Tab Recovery'}</h3>
+            <h3>{isInvite ? tr('Invite Export & Tab Recovery') : tr('Password Export & Tab Recovery')}</h3>
             <SbtEncryptedRecoveryControl
               checked={this.state.encryptedRecoveryEnabled === true}
               mode="create"
@@ -4667,11 +4720,13 @@ class CreateSBTGroup extends Component<any, any> {
                 onChange={this.handleExportFormatChange}
                 className={styles.exportFormatSelect}
               >
+                {/* i18n-ignore: file format names */}
                 <option value="json">JSON</option>
+                {/* i18n-ignore: file format names */}
                 <option value="csv">CSV</option>
               </select>
               <button onClick={this.exportPasswords} className={styles.exportButton}>
-                {isInvite ? 'Export Invite Codes' : 'Export Passwords'}
+                {isInvite ? tr('Export Invite Codes') : tr('Export Passwords')}
               </button>
             </div>
           </div>
@@ -4679,7 +4734,7 @@ class CreateSBTGroup extends Component<any, any> {
 
         {successDisplayState.shouldRenderInviteLinks && (
           <div className={styles.sbtInviteLinks}>
-            <h3>Invite Links:</h3>
+            <h3>{tr('Invite Links:')}</h3>
             <ul>
               {sbtInviteLinks.map((link: string, index: number) => {
                 const inviteCopyActionState = resolveCreateSbtCopyActionDisplayState({
@@ -4708,11 +4763,13 @@ class CreateSBTGroup extends Component<any, any> {
                 onChange={this.handleExportFormatChange}
                 className={styles.exportFormatSelect}
               >
+                {/* i18n-ignore: file format names */}
                 <option value="json">JSON</option>
+                {/* i18n-ignore: file format names */}
                 <option value="csv">CSV</option>
               </select>
               <button onClick={this.exportPasswords} className={styles.exportButton}>
-                {isInvite ? 'Export Invite Codes' : 'Export Passwords'}
+                {isInvite ? tr('Export Invite Codes') : tr('Export Passwords')}
               </button>
             </div>
           </div>
@@ -4727,7 +4784,7 @@ export const finalizeDeferredCreateSbtDraftUpload = async ({
   componentProps = {},
 }: FinalizeDeferredCreateSbtDraftUploadArgs = {}): Promise<FinalizeDeferredCreateSbtDraftUploadResult> => {
   if (!authoringPayload || typeof authoringPayload !== 'object') {
-    throw new Error('Pending SBT draft authoring payload is missing.');
+    throw new Error(tr('Pending SBT draft authoring payload is missing.'));
   }
 
   const instance = new CreateSBTGroup({
@@ -4745,13 +4802,13 @@ export const finalizeDeferredCreateSbtDraftUpload = async ({
   instance._isMounted = true;
 
   if (!instance.applyAuthoringPayload(authoringPayload)) {
-    throw new Error('Pending SBT draft authoring payload is invalid.');
+    throw new Error(tr('Pending SBT draft authoring payload is invalid.'));
   }
 
   await instance.uploadImageToArweave();
   const tokenURI = String(await instance.uploadTokenUriToArweave()).trim();
   if (!tokenURI) {
-    throw new Error('Pending SBT draft metadata upload did not return a token URI.');
+    throw new Error(tr('Pending SBT draft metadata upload did not return a token URI.'));
   }
 
   return {

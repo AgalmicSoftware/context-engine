@@ -1,4 +1,5 @@
 import { sanitizeSbtPageMintedTokensOverride } from './sbtPageAutoMintHelpers';
+import { tr } from '../../utilities/i18n/translate';
 import {
   hasUsableSbtPageScanProgress,
   isActiveSbtPageScanProgress,
@@ -209,7 +210,9 @@ export const resolveSbtPageHolderFilterItems = ({
   };
 };
 
-const SBT_PAGE_MINTED_COUNT_ESTIMATE_TITLE = 'Holder list not loaded yet; showing an on-chain holder count estimate.';
+const SBT_PAGE_MINTED_COUNT_ESTIMATE_TITLE = tr(
+  'Holder list not loaded yet; showing an on-chain holder count estimate.',
+);
 
 export const resolveSbtPageHolderModalDisplayState = ({
   addressesAreResolving = false,

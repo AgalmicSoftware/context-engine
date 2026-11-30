@@ -1,6 +1,7 @@
 import { toStr } from '../../utilities/shared/primitives.js';
 import { normalizeWorkerUrl } from '../../utilities/worker/workerUrl.js';
 import { normalizeSlug } from './adminPageHelpers';
+import { tr } from '../../utilities/i18n/translate';
 
 export type AdminSecretCard = {
   key: string;
@@ -27,10 +28,13 @@ export type AdminSecretCardStatus = {
 };
 
 export const ADMIN_SECRET_CARDS: readonly AdminSecretCard[] = Object.freeze([
-  { key: 'ai', label: 'AI', fields: ['openaiKey', 'anthropicKey', 'openrouterKey'] },
+  { key: 'ai', label: tr('AI'), fields: ['openaiKey', 'anthropicKey', 'openrouterKey'] },
+  // i18n-ignore: protocol name
   { key: 'rpc', label: 'RPC', fields: ['customRpcUrl', 'customRpcKey'] },
+  // i18n-ignore: network name
   { key: 'arweave', label: 'Arweave', fields: ['arweaveJwk'] },
-  { key: 'faucet', label: 'Faucet', fields: ['faucetPrivateKey'] },
+  { key: 'faucet', label: tr('Faucet'), fields: ['faucetPrivateKey'] },
+  // i18n-ignore: network name
   { key: 'lit', label: 'Lit', fields: ['litAccountApiKey', 'litUsageApiKey'] },
 ]);
 
@@ -52,15 +56,15 @@ export const buildAdminSecretPresenceTargetKey = ({
 };
 
 const ADMIN_SECRET_FIELD_LABELS: Record<string, string> = Object.freeze({
-  openaiKey: 'OpenAI API key',
-  anthropicKey: 'Anthropic API key',
-  openrouterKey: 'OpenRouter API key',
-  customRpcUrl: 'Custom RPC URL',
-  customRpcKey: 'Custom RPC key',
-  arweaveJwk: 'Arweave JWK (JSON)',
-  faucetPrivateKey: 'Faucet private key',
-  litAccountApiKey: 'Lit account API key',
-  litUsageApiKey: 'Lit usage API key',
+  openaiKey: tr('OpenAI API key'),
+  anthropicKey: tr('Anthropic API key'),
+  openrouterKey: tr('OpenRouter API key'),
+  customRpcUrl: tr('Custom RPC URL'),
+  customRpcKey: tr('Custom RPC key'),
+  arweaveJwk: tr('Arweave JWK (JSON)'),
+  faucetPrivateKey: tr('Faucet private key'),
+  litAccountApiKey: tr('Lit account API key'),
+  litUsageApiKey: tr('Lit usage API key'),
 });
 
 export const getAdminSecretFieldLabel = (fieldKey: unknown): string => {
@@ -138,30 +142,30 @@ export const getAdminSecretCardStatus = ({
   workerSecretsDirty = false,
 }: AdminSecretStatusInput): AdminSecretCardStatus => {
   if (workerSecretsDirty && fields.some((fieldKey) => fieldHasDraftValue(secrets, fieldKey))) {
-    return { label: 'Unsaved draft', iconLocked: true };
+    return { label: tr('Unsaved draft'), iconLocked: true };
   }
   if (fields.some((fieldKey) => fieldIsCleared(clearedSecretKeys, fieldKey))) {
-    return { label: 'Will clear on save', iconLocked: true };
+    return { label: tr('Will clear on save'), iconLocked: true };
   }
-  if (secretPresenceStatus === 'loading') return { label: 'Loading', iconLocked: false };
+  if (secretPresenceStatus === 'loading') return { label: tr('Loading'), iconLocked: false };
   if (secretPresenceStatus === 'loaded') {
     return fields.some((fieldKey) => fieldHasStoredPresence(storedSecretPresence, fieldKey))
-      ? { label: 'Configured', iconLocked: true }
-      : { label: 'Empty', iconLocked: false };
+      ? { label: tr('Configured'), iconLocked: true }
+      : { label: tr('Empty'), iconLocked: false };
   }
   if (secretPresenceStatus === 'partial') {
     if (fields.some((fieldKey) => fieldHasStoredPresence(storedSecretPresence, fieldKey))) {
-      return { label: 'Configured', iconLocked: true };
+      return { label: tr('Configured'), iconLocked: true };
     }
     return fields.every(
       (fieldKey) =>
         fieldHasPresenceEntry(storedSecretPresence, fieldKey) &&
         !fieldHasStoredPresence(storedSecretPresence, fieldKey),
     )
-      ? { label: 'Empty', iconLocked: false }
-      : { label: 'Unknown', iconLocked: false };
+      ? { label: tr('Empty'), iconLocked: false }
+      : { label: tr('Unknown'), iconLocked: false };
   }
-  return { label: 'Unknown', iconLocked: false };
+  return { label: tr('Unknown'), iconLocked: false };
 };
 
 export const getAdminSecretFieldStatusLabel = ({
@@ -172,16 +176,20 @@ export const getAdminSecretFieldStatusLabel = ({
   secretPresenceStatus = 'idle',
   workerSecretsDirty = false,
 }: Omit<AdminSecretStatusInput, 'fields'> & { fieldKey: string }): string => {
-  if (workerSecretsDirty && fieldHasDraftValue(secrets, fieldKey)) return 'New value staged';
-  if (fieldIsCleared(clearedSecretKeys, fieldKey)) return 'Will clear on save';
-  if (secretPresenceStatus === 'loading') return 'Checking stored status';
+  if (workerSecretsDirty && fieldHasDraftValue(secrets, fieldKey)) return tr('New value staged');
+  if (fieldIsCleared(clearedSecretKeys, fieldKey)) return tr('Will clear on save');
+  if (secretPresenceStatus === 'loading') return tr('Checking stored status');
   if (secretPresenceStatus === 'loaded') {
-    return fieldHasStoredPresence(storedSecretPresence, fieldKey) ? 'Stored in worker; hidden' : 'No stored value';
+    return fieldHasStoredPresence(storedSecretPresence, fieldKey)
+      ? tr('Stored in worker; hidden')
+      : tr('No stored value');
   }
   if (secretPresenceStatus === 'partial') {
-    if (!fieldHasPresenceEntry(storedSecretPresence, fieldKey)) return 'Stored status unknown';
-    return fieldHasStoredPresence(storedSecretPresence, fieldKey) ? 'Stored in worker; hidden' : 'No stored value';
+    if (!fieldHasPresenceEntry(storedSecretPresence, fieldKey)) return tr('Stored status unknown');
+    return fieldHasStoredPresence(storedSecretPresence, fieldKey)
+      ? tr('Stored in worker; hidden')
+      : tr('No stored value');
   }
-  if (secretPresenceStatus === 'error') return 'Unable to verify';
-  return 'Stored status unknown';
+  if (secretPresenceStatus === 'error') return tr('Unable to verify');
+  return tr('Stored status unknown');
 };

@@ -1,3 +1,4 @@
+import { tr } from '../../utilities/i18n/translate';
 import {
   resolveSbtPagePasswordExportControlsState,
   resolveSbtPagePasswordExportSelection,
@@ -864,7 +865,7 @@ export const resolveSbtPageAdminBurnButtonState = ({
 export const resolveSbtPageOpenMintButtonState = ({
   burningStatus = '',
   lastMintTxHash = '',
-  mintLowerLabel = 'mint',
+  mintLowerLabel = tr('mint'),
   mintingStatus = '',
 }: ResolveSbtPageOpenMintButtonStateArgs = {}): SbtPageOpenMintButtonState => {
   const isBurnCleared = burningStatus === 'success';
@@ -885,7 +886,7 @@ export const resolveSbtPageOpenMintButtonState = ({
       isMinted,
       isPending,
     },
-    title: canOpenMintTx ? `View ${String(mintLowerLabel || 'mint')} transaction` : undefined,
+    title: canOpenMintTx ? tr('View {mint} transaction', { mint: String(mintLowerLabel || tr('mint')) }) : undefined,
   };
 };
 
@@ -916,10 +917,10 @@ export const resolveSbtPagePendingButtonContentState = ({
 };
 
 // The group password KDF takes about a second, so say what the spinner is waiting on.
-const GROUP_PASSWORD_CHECKING_LABEL = 'Checking password…';
+const GROUP_PASSWORD_CHECKING_LABEL = tr('Checking password…');
 
 export const resolveSbtPageStatusButtonContentState = ({
-  failureLabel = 'Failed',
+  failureLabel = tr('Failed'),
   idleLabel = '',
   isFailure = false,
   isIdle = false,
@@ -980,11 +981,11 @@ export const resolveSbtPageManualClaimButtonState = ({
 
 export const resolveSbtPageManualClaimActionRequest = ({
   claimCountdown = '',
-  finishLabel = 'Finish Claim',
+  finishLabel = tr('Finish Claim'),
   manualPasswordInput = '',
   mintFlowDisplayState = null,
   mintingStatus = '',
-  startLabel = 'Start Claim',
+  startLabel = tr('Start Claim'),
   successLabel = '',
 }: ResolveSbtPageManualClaimActionRequestArgs = {}): SbtPageManualClaimActionRequest => {
   const buttonState = resolveSbtPageManualClaimButtonState({
@@ -1005,7 +1006,7 @@ export const resolveSbtPageManualClaimActionRequest = ({
     inputType: 'text',
     inputValue: String(manualPasswordInput || ''),
     mintArgs: [true],
-    placeholder: 'Claim Code',
+    placeholder: tr('Claim Code'),
     shouldRenderInputAction: true,
     shouldRenderStatus: false,
     statusText: '',
@@ -1019,7 +1020,7 @@ export const resolveSbtPageManualClaimActionRequest = ({
     inputType: 'text',
     inputValue: String(manualPasswordInput || ''),
     mintArgs: [true],
-    placeholder: 'Claim Code',
+    placeholder: tr('Claim Code'),
     shouldRenderInputAction: false,
     shouldRenderStatus: false,
     statusText: '',
@@ -1033,7 +1034,7 @@ export const resolveSbtPageManualClaimActionRequest = ({
     return {
       ...hiddenRequest,
       disabled: false,
-      statusText: `Waiting period: ${String(claimCountdown || '')} seconds`,
+      statusText: tr('Waiting period: {seconds} seconds', { seconds: String(claimCountdown || '') }),
       shouldRenderStatus: true,
       viewKind: 'manual-claim-countdown',
     };
@@ -1063,13 +1064,13 @@ export const resolveSbtPageMintButtonDisplayState = ({
   hasInviteMint = false,
   lastMintTxHash = '',
   manualPasswordInput = '',
-  mintedLabel = 'Minted',
-  mintLowerLabel = 'mint',
+  mintedLabel = tr('Minted'),
+  mintLowerLabel = tr('mint'),
   mintingStatus = '',
   mintStep = 0,
   nowSeconds = Math.floor(Date.now() / 1000),
   sbtInfo = null,
-  sbtMintedSuccessLabel = 'SBT successfully minted!',
+  sbtMintedSuccessLabel = tr('{sbt} successfully {minted}!', { sbt: tr('SBT'), minted: tr('minted') }),
   userHasSBT = false,
 }: ResolveSbtPageMintButtonDisplayStateArgs = {}): SbtPageMintButtonDisplayState => {
   const mintActionPlan = resolveSbtPageMintActionPlan({
@@ -1085,7 +1086,7 @@ export const resolveSbtPageMintButtonDisplayState = ({
   });
   const passwordJoinContentState = resolveSbtPagePendingButtonContentState({
     isPending: passwordJoinButtonState.isPending,
-    label: 'Join',
+    label: tr('Join'),
     pendingLabel: groupPasswordChecking === true ? GROUP_PASSWORD_CHECKING_LABEL : '',
   });
   const mintFlowDisplayState = resolveSbtPageMintFlowDisplayState({
@@ -1110,7 +1111,7 @@ export const resolveSbtPageMintButtonDisplayState = ({
     mintingStatus,
   });
   const openMintButtonContentState = resolveSbtPageStatusButtonContentState({
-    idleLabel: 'Join',
+    idleLabel: tr('Join'),
     isFailure: openMintButtonState.isFailure,
     isIdle: openMintButtonState.isIdle,
     isPending: openMintButtonState.isPending,
@@ -1132,10 +1133,10 @@ export const resolveSbtPageMintButtonDisplayState = ({
 export const resolveSbtPageFullActionDisplayPlan = ({
   account = '',
   actionClassName = '',
-  burnedLabel = 'Burned',
+  burnedLabel = tr('Burned'),
   burningStatus = '',
   burnButtonClassName = '',
-  burnLabel = 'Burn',
+  burnLabel = tr('Burn'),
   claimCountdown = '',
   groupPasswordCheckUnreadable = false,
   groupPasswordChecking = false,
@@ -1144,14 +1145,14 @@ export const resolveSbtPageFullActionDisplayPlan = ({
   hasInviteMint = false,
   lastMintTxHash = '',
   manualPasswordInput = '',
-  mintedLabel = 'Minted',
+  mintedLabel = tr('Minted'),
   mintButtonClassName = '',
-  mintLowerLabel = 'mint',
+  mintLowerLabel = tr('mint'),
   mintingStatus = '',
   mintStep = 0,
   nowSeconds = Math.floor(Date.now() / 1000),
   sbtInfo = null,
-  sbtMintedSuccessLabel = 'SBT successfully minted!',
+  sbtMintedSuccessLabel = tr('{sbt} successfully {minted}!', { sbt: tr('SBT'), minted: tr('minted') }),
   userHasSBT = false,
 }: ResolveSbtPageFullActionDisplayPlanArgs = {}): SbtPageFullActionDisplayPlan => {
   const mintButtonDisplayState = resolveSbtPageMintButtonDisplayState({
@@ -1210,12 +1211,12 @@ export const resolveSbtPageFullActionDisplayPlan = ({
 
 export const resolveSbtPageMiniManualClaimActionRequest = ({
   claimCountdown = '',
-  finishLabel = 'Finish',
+  finishLabel = tr('Finish'),
   manualPasswordInput = '',
   miniMintActionPlan = null,
   mintingStatus = '',
-  startLabel = 'Join',
-  successLabel = 'Minted',
+  startLabel = tr('Join'),
+  successLabel = tr('Minted'),
 }: ResolveSbtPageMiniManualClaimActionRequestArgs = {}): SbtPageMiniManualClaimActionRequest => {
   const buttonState = resolveSbtPageManualClaimButtonState({
     manualPasswordInput,
@@ -1229,7 +1230,7 @@ export const resolveSbtPageMiniManualClaimActionRequest = ({
     inputDisabled: buttonState.isPending,
     inputType: 'text',
     inputValue: String(manualPasswordInput || ''),
-    placeholder: 'Password',
+    placeholder: tr('Password'),
     shouldRenderInputAction: false,
     shouldRenderStatus: false,
     statusText: '',
@@ -1260,7 +1261,7 @@ export const resolveSbtPageMiniManualClaimActionRequest = ({
     return {
       ...hiddenRequest,
       disabled: false,
-      statusText: `Wait: ${String(claimCountdown || '')}s`,
+      statusText: tr('Wait: {seconds}s', { seconds: String(claimCountdown || '') }),
       shouldRenderStatus: true,
       viewKind: 'manual-claim-countdown',
     };
@@ -1269,7 +1270,7 @@ export const resolveSbtPageMiniManualClaimActionRequest = ({
     return {
       ...hiddenRequest,
       disabled: false,
-      statusText: `${String(successLabel || '')}!`,
+      statusText: tr('{minted}!', { minted: String(successLabel || '') }),
       shouldRenderStatus: true,
       viewKind: 'manual-claim-success',
     };
@@ -1345,7 +1346,7 @@ export const resolveSbtPageMiniTokenActionDisplayState = ({
 export const resolveSbtPageMiniCardDisplayState = ({
   account = '',
   actionClassName = '',
-  burnLabel = 'Burn',
+  burnLabel = tr('Burn'),
   burningStatus = '',
   burnButtonClassName = '',
   claimCountdown = '',
@@ -1355,7 +1356,7 @@ export const resolveSbtPageMiniCardDisplayState = ({
   hasGroupPasswordMint = false,
   hasInviteMint = false,
   manualPasswordInput = '',
-  mintedLabel = 'Minted',
+  mintedLabel = tr('Minted'),
   miniButtonClassName = '',
   miniMintable = false,
   mintButtonClassName = '',
@@ -1479,7 +1480,7 @@ export const resolveSbtPageMiniCardDisplayState = ({
     miniPasswordJoinButtonState,
     miniPasswordJoinContentState: resolveSbtPagePendingButtonContentState({
       isPending: miniPasswordJoinButtonState.isPending,
-      label: 'Join',
+      label: tr('Join'),
       pendingLabel: groupPasswordChecking === true ? GROUP_PASSWORD_CHECKING_LABEL : '',
     }),
     miniTokenActionDisplayState,
@@ -1554,16 +1555,16 @@ export const resolveSbtPageAdminActionState = ({
 export const resolveSbtPageAdminActionDisplayPlan = ({
   account = '',
   adminGeneratedPasswords = [],
-  burnedLabel = 'Burned',
+  burnedLabel = tr('Burned'),
   burningStatus = '',
-  burnLabel = 'Burn',
+  burnLabel = tr('Burn'),
   burnSearchResult = null,
   cachedPasswords = [],
   hasInviteMint = false,
   includePreviousPasswords = false,
   passwordGenerationCount = null,
   sbtInfo = null,
-  sbtLabel = 'SBT',
+  sbtLabel = tr('SBT'),
 }: ResolveSbtPageAdminActionDisplayPlanArgs = {}): SbtPageAdminActionDisplayPlan => {
   const adminActionState = resolveSbtPageAdminActionState({
     account,
@@ -1585,7 +1586,7 @@ export const resolveSbtPageAdminActionDisplayPlan = ({
     burningStatus,
   });
   const adminBurnButtonContentState = resolveSbtPageStatusButtonContentState({
-    idleLabel: `${String(burnLabel || 'Burn')} ${String(sbtLabel || 'SBT')}`,
+    idleLabel: tr('{burn} {sbt}', { burn: String(burnLabel || tr('Burn')), sbt: String(sbtLabel || tr('SBT')) }),
     isFailure: adminBurnStatusButtonState.isFailure,
     isIdle: adminBurnStatusButtonState.isIdle,
     isPending: adminBurnStatusButtonState.isPending,

@@ -4,6 +4,7 @@ import { faExternalLinkAlt } from '@fortawesome/free-solid-svg-icons';
 
 import { normalizeSessionSlug } from '../../utilities/session/sessionNaming.js';
 import styles from './SBTsList.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type ChipLoadingStatus = {
   progressText?: string;
@@ -34,7 +35,9 @@ const SbtListSessionUniverseSummary = ({
 
   return (
     <div className={styles.sessionUniverseCollapsedSummary} data-testid={testId}>
-      <span className={styles.sessionUniverseCollapsedLabel}>Selected ({summarySlugs.length})</span>
+      <span className={styles.sessionUniverseCollapsedLabel}>
+        {tr('Selected ({count})', { count: summarySlugs.length })}
+      </span>
       <div className={styles.sessionUniverseCollapsedChips}>
         {previewSlugs.map((slugRaw: string) => {
           const normalized = normalizeSessionSlug(slugRaw || '');
@@ -43,6 +46,7 @@ const SbtListSessionUniverseSummary = ({
           const chipLoadingStatus = chipLoadingStatusBySlug[normalized] || null;
           const showCollapsedProgress = chipLoadingStatus != null && isLoading;
           const sessionRouteHref = buildSessionRouteHref(normalized);
+          const openSessionLabel = tr('Open session {session} in new tab', { session: String(sessionLabel) });
           const collapsedChipClass = [
             styles.sessionUniverseCollapsedChip,
             isLoading ? styles.sessionUniverseCollapsedChipLoading : styles.sessionUniverseCollapsedChipLoaded,
@@ -74,8 +78,8 @@ const SbtListSessionUniverseSummary = ({
                   type="button"
                   className={styles.sessionUniverseCollapsedChipOpen}
                   data-testid={`session-collapsed-chip-open-${normalized || 'general'}`}
-                  aria-label={`Open session ${sessionLabel} in new tab`}
-                  title={`Open session ${sessionLabel} in new tab`}
+                  aria-label={openSessionLabel}
+                  title={openSessionLabel}
                   onClick={(event) => onOpenSessionChip(normalized, event)}
                 >
                   <FontAwesomeIcon icon={faExternalLinkAlt} />
@@ -84,8 +88,14 @@ const SbtListSessionUniverseSummary = ({
             </span>
           );
         })}
-        {!previewSlugs.length && <span className={styles.sessionUniverseCollapsedOverflow}>No sessions selected</span>}
-        {overflowCount > 0 && <span className={styles.sessionUniverseCollapsedOverflow}>+{overflowCount} more</span>}
+        {!previewSlugs.length && (
+          <span className={styles.sessionUniverseCollapsedOverflow}>{tr('No sessions selected')}</span>
+        )}
+        {overflowCount > 0 && (
+          <span className={styles.sessionUniverseCollapsedOverflow}>
+            {tr('+{count} more', { count: overflowCount })}
+          </span>
+        )}
       </div>
     </div>
   );

@@ -4,6 +4,7 @@ import type { WorkerGroup } from '../../domains/worker/workerGroupPorts';
 import { buildWorkerGroupInviteLink, groupPasswordToken } from '../../domains/worker/workerGroupSecrets';
 import { copyText, selectText } from '../../utilities/ui/copyText';
 import styles from './AdminPage.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 /** A Group Password, shown once after it is set: the Worker keeps only its signer address. */
 export default function WorkerGroupPasswordReveal({
@@ -37,14 +38,17 @@ export default function WorkerGroupPasswordReveal({
     field.focus();
     field.setSelectionRange(0, field.value.length);
   }, [manualLink]);
-  const copy = async (text: string, what: string) => {
+  const copy = async (text: string, what: 'Password' | 'Link') => {
     if (await copyText(text)) {
       setManualLink({ text: '', request: 0 });
-      setCopied(`${what} copied.`);
+      setCopied(what === 'Password' ? tr('Password copied.') : tr('Link copied.'));
       return;
     }
-    const thing = what.toLowerCase();
-    setCopied(`Copying isn't allowed here, so the ${thing} is selected. Copy it yourself.`);
+    setCopied(
+      what === 'Password'
+        ? tr("Copying isn't allowed here, so the password is selected. Copy it yourself.")
+        : tr("Copying isn't allowed here, so the link is selected. Copy it yourself."),
+    );
     if (what === 'Password') {
       setManualLink({ text: '', request: 0 });
       selectText(passwordRef.current);
@@ -57,15 +61,15 @@ export default function WorkerGroupPasswordReveal({
   );
   return (
     <div className={styles.statusItem} data-testid="ce-admin-worker-group-password-reveal">
-      <strong>Password for {group.label}. Keep a copy: it isn’t saved anywhere.</strong>
+      <strong>{tr('Password for {group}. Keep a copy: it isn’t saved anywhere.', { group: group.label })}</strong>
       <code ref={passwordRef}>{password}</code>
       <div>
-        {button('Copy password', () => void copy(password, 'Password'))}{' '}
-        {button('Copy link with password', () => void copy(link(true), 'Link'))}{' '}
-        {button('Copy link without password', () => void copy(link(false), 'Link'))} {button('Done', onDone)}
+        {button(tr('Copy password'), () => void copy(password, 'Password'))}{' '}
+        {button(tr('Copy link with password'), () => void copy(link(true), 'Link'))}{' '}
+        {button(tr('Copy link without password'), () => void copy(link(false), 'Link'))} {button(tr('Done'), onDone)}
       </div>
       {manualLink.text ? (
-        <input ref={manualLinkRef} type="text" readOnly value={manualLink.text} aria-label="Link to copy" />
+        <input ref={manualLinkRef} type="text" readOnly value={manualLink.text} aria-label={tr('Link to copy')} />
       ) : null}
       {copied ? <span role="status">{copied}</span> : null}
     </div>

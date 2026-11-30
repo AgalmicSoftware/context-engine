@@ -5,6 +5,7 @@ import {
   readEncryptedSbtPasswordRecoveryCodes,
   upsertEncryptedSbtPasswordRecoveryCodes,
 } from '../../utilities/sbt/sbtEncryptedPasswordRecoveryStore.js';
+import { tr } from '../../utilities/i18n/translate';
 
 type RecoveryResult = { ok: boolean; status: string; passwords?: string[] };
 type RecoveryPatch = {
@@ -34,24 +35,29 @@ export const SbtEncryptedRecoveryControl = ({
   status,
 }: SbtEncryptedRecoveryControlProps): React.ReactElement => (
   <div>
-    {mode === 'create' && <p>Export is the only durable recovery path. Browser storage is never used for codes.</p>}
+    {mode === 'create' && (
+      <p>{tr('Export is the only durable recovery path. Browser storage is never used for codes.')}</p>
+    )}
     <label>
       <input type="checkbox" checked={checked} disabled={status === 'saving'} onChange={onChange} />
-      Keep recovery codes in this tab
+      {tr('Keep recovery codes in this tab')}
     </label>
     <p>
-      This optional convenience keeps codes in memory only. Reloading or closing the tab clears them.
-      {mode === 'admin' ? ' Uncheck it to clear tab-memory recovery for this group.' : ''}
+      {mode === 'admin'
+        ? tr(
+            'This optional convenience keeps codes in memory only. Reloading or closing the tab clears them. Uncheck it to clear tab-memory recovery for this group.',
+          )
+        : tr('This optional convenience keeps codes in memory only. Reloading or closing the tab clears them.')}
     </p>
-    {status === 'saved' && <p>Recovery codes are available in this tab only.</p>}
-    {status === 'ready' && <p>New passwords will be kept in this tab only.</p>}
-    {status === 'unavailable' && <p>Tab-memory recovery unavailable; export-only remains active.</p>}
-    {status === 'unreadable' && <p>Tab-memory recovery is unavailable.</p>}
-    {status === 'cleared' && <p>Tab-memory recovery cleared.</p>}
+    {status === 'saved' && <p>{tr('Recovery codes are available in this tab only.')}</p>}
+    {status === 'ready' && <p>{tr('New passwords will be kept in this tab only.')}</p>}
+    {status === 'unavailable' && <p>{tr('Tab-memory recovery unavailable; export-only remains active.')}</p>}
+    {status === 'unreadable' && <p>{tr('Tab-memory recovery is unavailable.')}</p>}
+    {status === 'cleared' && <p>{tr('Tab-memory recovery cleared.')}</p>}
     {mode === 'admin' && hasLocalRecovery && onClear && (
       <>
         <button type="button" onClick={onClear} className={clearButtonClassName}>
-          Clear tab recovery
+          {tr('Clear tab recovery')}
         </button>
       </>
     )}
@@ -80,7 +86,7 @@ export const selectCreateEncryptedRecovery = async ({
     ? { patch: { encryptedRecoveryEnabled: true, encryptedRecoveryStatus: 'saved' }, warning: '' }
     : {
         patch: { encryptedRecoveryEnabled: false, encryptedRecoveryStatus: 'unavailable' },
-        warning: 'Tab-memory recovery is unavailable. Export these passwords before leaving this page.',
+        warning: tr('Tab-memory recovery is unavailable. Export these passwords before leaving this page.'),
       };
 };
 

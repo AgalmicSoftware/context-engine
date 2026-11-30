@@ -28,6 +28,7 @@ import { buildTagPagePath } from '../SurveyTool/QuestionTagDropdown';
 import { getQuestionTagDisplayList } from '../../utilities/survey/questionTags.js';
 import type { RootState } from '../../reducers/index.js';
 import styles from './TagPage.module.scss';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
 const buildTagInterpretationPromptUntyped = buildTagInterpretationPrompt as (args: {
   selectedTags: string[];
@@ -243,7 +244,7 @@ const dedupeSessionSlugs = (values: unknown[] | unknown = []): string[] => {
 
 const buildSessionScopeLabel = (slugIn = '', configsBySlug: Record<string, SessionRegistryConfig> = {}): string => {
   const slug = normalizeSessionSlug(slugIn);
-  if (!slug) return 'General';
+  if (!slug) return tr('General');
   const cfg = configsBySlug[slug] || getDemoSessionConfigBySlug(slug, { allowDemoFallback: true }) || {};
   const sessionName = String(cfg?.sessionName || '').trim();
   return sessionName && sessionName.toLowerCase() !== slug.toLowerCase()
@@ -288,41 +289,42 @@ export const describeScopeSummary = ({
   sessionConfigsBySlug?: Record<string, SessionRegistryConfig>;
 } = {}): ScopeSummary => {
   const normalizedScopeSlugs = dedupeSessionSlugs(scopeSlugs);
-  let labelCore = 'all sessions';
-  let title = 'Showing questions from all sessions.';
+  let labelCore = tr('all sessions');
+  let title = tr('Showing questions from all sessions.');
 
   if (filterMode === 'set') {
     if (!normalizedScopeSlugs.length) {
-      labelCore = 'no sessions selected';
-      title = 'The current session scope does not include any sessions.';
+      labelCore = tr('no sessions selected');
+      title = tr('The current session scope does not include any sessions.');
     } else if (normalizedScopeSlugs.length === 1) {
       labelCore = buildSessionScopeLabel(normalizedScopeSlugs[0], sessionConfigsBySlug);
-      title = `Showing questions from ${labelCore}.`;
+      title = tr('Showing questions from {sessions}.', { sessions: labelCore });
     } else if (normalizedScopeSlugs.length <= 2) {
       const labels = normalizedScopeSlugs.map((slug) => buildSessionScopeLabel(slug, sessionConfigsBySlug));
       labelCore = labels.join(' + ');
-      title = `Showing questions from ${labels.join(', ')}.`;
+      title = tr('Showing questions from {sessions}.', { sessions: labels.join(', ') });
     } else {
       const labels = normalizedScopeSlugs.map((slug) => buildSessionScopeLabel(slug, sessionConfigsBySlug));
-      labelCore = `${normalizedScopeSlugs.length} selected sessions`;
-      title = `Showing questions from ${labels.join(', ')}.`;
+      const count = normalizedScopeSlugs.length;
+      labelCore = trPlural(count, '{count} selected sessions', '{count} selected sessions', { count });
+      title = tr('Showing questions from {sessions}.', { sessions: labels.join(', ') });
     }
   }
 
   if (routePinned) {
     return {
-      label: `Session scope: ${labelCore} (URL pin)`,
+      label: tr('Session scope: {scope} (URL pin)', { scope: labelCore }),
       title,
     };
   }
   if (localOverrideTouched) {
     return {
-      label: `Session scope: ${labelCore} (override)`,
+      label: tr('Session scope: {scope} (override)', { scope: labelCore }),
       title,
     };
   }
   return {
-    label: `Session scope: ${labelCore}`,
+    label: tr('Session scope: {scope}', { scope: labelCore }),
     title,
   };
 };
@@ -336,16 +338,16 @@ const buildTagPageSelectorHint = ({
   localOverrideTouched?: boolean;
   globalSelection?: SessionSelectionState;
 } = {}): string => {
-  if (routePinned) return 'This tag page is pinned to a specific session from the URL.';
-  if (localOverrideTouched) return 'Using a local Tag explorer override.';
+  if (routePinned) return tr('This tag page is pinned to a specific session from the URL.');
+  if (localOverrideTouched) return tr('Using a local Tag explorer override.');
 
   const scopeMode = String(globalSelection?.selectedSessionScope || '')
     .trim()
     .toLowerCase();
-  if (scopeMode === 'all') return 'Using the global all-sessions scope by default.';
-  if (scopeMode === 'list') return 'Using the global session list by default.';
-  if (scopeMode === 'general') return 'Using the global general-session scope by default.';
-  return 'Using the global primary session by default.';
+  if (scopeMode === 'all') return tr('Using the global all-sessions scope by default.');
+  if (scopeMode === 'list') return tr('Using the global session list by default.');
+  if (scopeMode === 'general') return tr('Using the global general-session scope by default.');
+  return tr('Using the global primary session by default.');
 };
 
 const buildTagPageSessionSelectorOptions = ({
@@ -403,10 +405,10 @@ const sortTagEntriesByCount = ({
 
 const buildDemoCorpusEmptyText = (selectedTags: string[] = []): string => {
   if (selectedTags.length === 1) {
-    return `No demo corpus entries tagged ${selectedTags[0]} yet.`;
+    return tr('No demo corpus entries tagged {tag} yet.', { tag: selectedTags[0] });
   }
 
-  return 'No demo corpus entries match this tag comparison yet.';
+  return tr('No demo corpus entries match this tag comparison yet.');
 };
 
 const buildVisibleDemoCorpusTags = ({
@@ -606,6 +608,7 @@ const collectTagPageData = ({
 
         questions.push({
           id: resolvedQuestionId,
+          // i18n-ignore: the prompt also goes into the AI interpretation request, which stays English
           prompt: String(question?.prompt || 'Untitled question').trim() || 'Untitled question',
           type: String(question?.type || 'freeform').trim() || 'freeform',
           options: Array.isArray(question?.options) ? question.options : [],
@@ -746,7 +749,7 @@ export const TagPageView = ({
   sessionState = {},
   selectedTagsOverride = null,
   onSelectedTagsChange = null,
-  emptyQuestionsText = 'No questions found.',
+  emptyQuestionsText = tr('No questions found.'),
   embedded = false,
   initialSessionSlug,
   sessionSelectorTarget,
@@ -1101,7 +1104,7 @@ export const TagPageView = ({
   const showQuestionLoadingState = !isDemoCorpusContext && !isQuestionCacheReady && !questions.length;
   const demoCorpusEmptyText = useMemo(() => buildDemoCorpusEmptyText(selectedTags), [selectedTags]);
   const titleText = useMemo(
-    () => (selectedTags.length ? selectedTags.map((tag) => `#${tag}`).join(' + ') : 'Tag explorer'),
+    () => (selectedTags.length ? selectedTags.map((tag) => `#${tag}`).join(' + ') : tr('Tag explorer')),
     [selectedTags],
   );
 
@@ -1182,7 +1185,7 @@ export const TagPageView = ({
       const result = await callAI(prompt, { sessionSlug: effectiveSingleScopeSlug, taskType: 'categorize' });
       if (aiRequestKeyRef.current !== aiCacheKey) return;
 
-      const nextInterpretation = String(result || '').trim() || 'No interpretation generated.';
+      const nextInterpretation = String(result || '').trim() || tr('No interpretation generated.');
       writeTagAiCacheEntry(aiCacheRef.current, aiCacheKey, nextInterpretation);
       setAiInterpretation(nextInterpretation);
       setAiError(null);
@@ -1190,7 +1193,7 @@ export const TagPageView = ({
       console.error('TagPage: AI interpretation failed', error);
       if (aiRequestKeyRef.current !== aiCacheKey) return;
       setAiInterpretation(null);
-      setAiError('Failed to generate interpretation. Please try again.');
+      setAiError(tr('Failed to generate interpretation. Please try again.'));
     } finally {
       if (aiRequestKeyRef.current === aiCacheKey) {
         setAiLoading(false);
@@ -1210,7 +1213,7 @@ export const TagPageView = ({
             event.stopPropagation();
             handleRemoveTag(tag);
           }}
-          aria-label={`Remove ${tag} tag`}
+          aria-label={tr('Remove {tag} tag', { tag })}
         >
           ×
         </button>
@@ -1229,7 +1232,7 @@ export const TagPageView = ({
   const embeddedSessionSelector = (
     <select
       className={styles.sessionDropdown}
-      aria-label="Tag explorer session"
+      aria-label={tr('Tag explorer session')}
       data-testid={E2E_TESTIDS.TAG_EXPLORER_SESSION_SELECT}
       value={hasSingleSessionScope ? `session:${effectiveSingleScopeSlug}` : 'global'}
       title={scopeSummary.title}
@@ -1239,7 +1242,7 @@ export const TagPageView = ({
         else handleSessionSelect(value.slice('session:'.length));
       }}
     >
-      <option value="global">Global default</option>
+      <option value="global">{tr('Global default')}</option>
       {sessionSelectorOptions.map((option) => (
         <option key={option.key} value={`session:${option.slug}`}>
           {option.label}
@@ -1295,7 +1298,7 @@ export const TagPageView = ({
                       <button
                         type="button"
                         className={styles.sessionSelectorBackdrop}
-                        aria-label="Close tag page session selector"
+                        aria-label={tr('Close tag page session selector')}
                         data-testid="ce-tag-page-session-selector-backdrop"
                         onClick={() => setSessionSelectorOpen(false)}
                       />
@@ -1304,7 +1307,7 @@ export const TagPageView = ({
                       type="button"
                       className={styles.sessionSelectorToggle}
                       data-ce-control-appearance="frameless"
-                      aria-label="Tag page session selector"
+                      aria-label={tr('Tag page session selector')}
                       aria-expanded={sessionSelectorOpen}
                       data-testid="ce-tag-page-session-selector-toggle"
                       onClick={() => setSessionSelectorOpen((prev) => !prev)}
@@ -1316,7 +1319,9 @@ export const TagPageView = ({
                         <div className={styles.sessionSelectorPopoverHeader}>
                           <div className={styles.sessionSelectorHint}>
                             {isDemoCorpusContext
-                              ? 'Demo corpus mode uses the demo corpus records currently loaded in this view instead of session-scoped questions.'
+                              ? tr(
+                                  'Demo corpus mode uses the demo corpus records currently loaded in this view instead of session-scoped questions.',
+                                )
                               : sessionSelectorHint}
                           </div>
                           {!isDemoCorpusContext && !routePinned && localSessionOverrideTouched ? (
@@ -1326,13 +1331,13 @@ export const TagPageView = ({
                               data-testid="ce-tag-page-session-selector-reset"
                               onClick={resetSessionSelection}
                             >
-                              Use global default
+                              {tr('Use global default')}
                             </button>
                           ) : null}
                         </div>
                         {isDemoCorpusContext ? (
                           <div className={styles.sessionSelectorInfoCard} data-testid="ce-tag-page-demo-session-info">
-                            <div className={styles.sessionSelectorInfoLabel}>Hidden session scope</div>
+                            <div className={styles.sessionSelectorInfoLabel}>{tr('Hidden session scope')}</div>
                             <div className={styles.sessionSelectorInfoValue}>{scopeSummary.label}</div>
                           </div>
                         ) : (
@@ -1358,24 +1363,24 @@ export const TagPageView = ({
                 href={`${buildTagPagePath(selectedTags)}${hasSingleSessionScope ? `?session=${encodeURIComponent(effectiveSingleScopeSlug || 'general')}` : ''}`}
               >
                 <FontAwesomeIcon icon={faExternalLinkAlt} />
-                <span>Open tag page</span>
+                <span>{tr('Open tag page')}</span>
               </a>
             )}
             <div className={[styles.tagPicker, embedded ? styles.tagPickerEmbedded : ''].filter(Boolean).join(' ')}>
               <button
                 type="button"
                 className={styles.addTagButton}
-                aria-label="Add tag to comparison"
+                aria-label={tr('Add tag to comparison')}
                 aria-expanded={tagPickerOpen}
                 aria-haspopup="dialog"
                 onClick={() => setTagPickerOpen((prev) => !prev)}
               >
                 <FontAwesomeIcon icon={faPlus} />
-                <span>Add tag</span>
+                <span>{tr('Add tag')}</span>
               </button>
               {tagPickerOpen && (
-                <div className={styles.tagPickerPopover} role="dialog" aria-label="Add tag to comparison">
-                  <div className={styles.tagPickerTitle}>Select another tag to compare</div>
+                <div className={styles.tagPickerPopover} role="dialog" aria-label={tr('Add tag to comparison')}>
+                  <div className={styles.tagPickerTitle}>{tr('Select another tag to compare')}</div>
                   {pickerTags.length > 0 ? (
                     <div className={styles.relatedTagsList}>
                       {pickerTags.slice(0, 32).map((tag) => (
@@ -1384,7 +1389,7 @@ export const TagPageView = ({
                           type="button"
                           className={styles.relatedTagButton}
                           onClick={() => handleAddTag(tag)}
-                          aria-label={`Add ${tag} tag to comparison`}
+                          aria-label={tr('Add {tag} tag to comparison', { tag })}
                         >
                           #{tag}
                         </button>
@@ -1393,8 +1398,8 @@ export const TagPageView = ({
                   ) : (
                     <p className={styles.tagPickerEmpty}>
                       {demoCorpusMode
-                        ? 'No additional tags available in this demo corpus yet.'
-                        : 'No additional tags available in this session scope yet.'}
+                        ? tr('No additional tags available in this demo corpus yet.')
+                        : tr('No additional tags available in this session scope yet.')}
                     </p>
                   )}
                 </div>
@@ -1403,7 +1408,7 @@ export const TagPageView = ({
           </div>
           {relatedTags.length > 0 && (
             <div className={styles.relatedTagsRow}>
-              <span className={styles.relatedTagsLabel}>Related tags in this result set</span>
+              <span className={styles.relatedTagsLabel}>{tr('Related tags in this result set')}</span>
               <div className={styles.relatedTagsList}>
                 {relatedTags.slice(0, 6).map((tag) => (
                   <button
@@ -1411,7 +1416,7 @@ export const TagPageView = ({
                     type="button"
                     className={styles.relatedTagButton}
                     onClick={() => handleAddTag(tag)}
-                    aria-label={`Add ${tag} tag to comparison`}
+                    aria-label={tr('Add {tag} tag to comparison', { tag })}
                   >
                     #{tag}
                   </button>
@@ -1424,7 +1429,7 @@ export const TagPageView = ({
         {isDemoCorpusContext ? (
           <section className={styles.section} data-testid="ce-tag-page-demo-corpus">
             <div className={styles.sectionHeader}>
-              <h2 className={styles.sectionTitle}>Demo corpus</h2>
+              <h2 className={styles.sectionTitle}>{tr('Demo corpus')}</h2>
               <span className={styles.sectionMeta}>{demoCorpusEntries.length}</span>
             </div>
             {demoCorpusEntries.length ? (
@@ -1441,7 +1446,11 @@ export const TagPageView = ({
                         <button
                           type="button"
                           className={styles.demoCorpusExpandButton}
-                          aria-label={`${expandedDemoEntryKeys[entry.key] ? 'Collapse' : 'Expand'} ${entry.title}`}
+                          aria-label={
+                            expandedDemoEntryKeys[entry.key]
+                              ? tr('Collapse {title}', { title: entry.title })
+                              : tr('Expand {title}', { title: entry.title })
+                          }
                           aria-expanded={!!expandedDemoEntryKeys[entry.key]}
                           onClick={() => toggleDemoEntryExpanded(entry.key)}
                         >
@@ -1455,7 +1464,7 @@ export const TagPageView = ({
                     <div className={styles.demoCorpusFooter}>
                       {entry.url && entry.corpusKey !== 'tweets' ? (
                         <a href={entry.url} className={styles.demoCorpusLink} target="_blank" rel="noopener noreferrer">
-                          View source
+                          {tr('View source')}
                         </a>
                       ) : null}
                       {entry.tags.length ? (
@@ -1484,8 +1493,8 @@ export const TagPageView = ({
                           className={styles.demoCorpusLinkIcon}
                           target="_blank"
                           rel="noopener noreferrer"
-                          aria-label="View source"
-                          title="View source"
+                          aria-label={tr('View source')}
+                          title={tr('View source')}
                         >
                           <FontAwesomeIcon icon={faExternalLinkAlt} />
                         </a>
@@ -1502,7 +1511,7 @@ export const TagPageView = ({
           <>
             <section className={styles.section}>
               <div className={styles.sectionHeader}>
-                <h2 className={styles.sectionTitle}>Questions</h2>
+                <h2 className={styles.sectionTitle}>{tr('Questions')}</h2>
                 <span className={styles.sectionMeta}>{questions.length}</span>
               </div>
               {questions.length ? (
@@ -1537,7 +1546,7 @@ export const TagPageView = ({
                 </div>
               ) : showQuestionLoadingState ? (
                 <p className={styles.emptyState} role="status" aria-live="polite">
-                  Loading questions...
+                  {tr('Loading questions...')}
                 </p>
               ) : (
                 <p className={styles.emptyState}>{emptyQuestionsText}</p>
@@ -1546,7 +1555,7 @@ export const TagPageView = ({
 
             <section className={styles.section} data-testid={E2E_TESTIDS.TAG_GROUPS_SECTION}>
               <div className={styles.sectionHeader}>
-                <h2 className={styles.sectionTitle}>Groups</h2>
+                <h2 className={styles.sectionTitle}>{tr('Groups')}</h2>
                 <span className={styles.sectionMeta}>{groups.length}</span>
               </div>
               {groups.length ? (
@@ -1575,20 +1584,20 @@ export const TagPageView = ({
                 </div>
               ) : workerGroupsLoading ? (
                 <p className={styles.emptyState} role="status">
-                  Loading groups...
+                  {tr('Loading groups...')}
                 </p>
               ) : (
-                <p className={styles.emptyState}>No groups found with these tags.</p>
+                <p className={styles.emptyState}>{tr('No groups found with these tags.')}</p>
               )}
             </section>
 
             <section className={styles.section}>
               <div className={styles.sectionHeader}>
-                <h2 className={styles.sectionTitle}>AI Interpretation</h2>
+                <h2 className={styles.sectionTitle}>{tr('AI Interpretation')}</h2>
               </div>
               {aiLoading ? (
                 <p className={styles.aiLoadingText} role="status" aria-live="polite">
-                  Generating interpretation... {(aiElapsedMs / 1000).toFixed(1)}s
+                  {tr('Generating interpretation... {seconds}s', { seconds: (aiElapsedMs / 1000).toFixed(1) })}
                 </p>
               ) : aiError ? (
                 <div>
@@ -1598,7 +1607,7 @@ export const TagPageView = ({
                     className={styles.summarizeButton}
                     onClick={() => handleSummarize({ force: true })}
                   >
-                    Try again
+                    {tr('Try again')}
                   </button>
                 </div>
               ) : aiInterpretation ? (
@@ -1609,7 +1618,7 @@ export const TagPageView = ({
                     className={styles.regenerateButton}
                     onClick={() => handleSummarize({ force: true })}
                   >
-                    Regenerate
+                    {tr('Regenerate')}
                   </button>
                 </div>
               ) : (
@@ -1617,10 +1626,10 @@ export const TagPageView = ({
                   type="button"
                   className={styles.summarizeButton}
                   disabled={!questions.length || !hasSingleSessionScope}
-                  title={!hasSingleSessionScope ? 'Select a single session to enable AI interpretation' : undefined}
+                  title={!hasSingleSessionScope ? tr('Select a single session to enable AI interpretation') : undefined}
                   onClick={() => handleSummarize()}
                 >
-                  Summarize discussions
+                  {tr('Summarize discussions')}
                 </button>
               )}
             </section>

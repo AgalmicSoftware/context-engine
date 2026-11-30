@@ -3,6 +3,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCaretDown, faCaretUp } from '@fortawesome/free-solid-svg-icons';
 
 import type { SbtCardDetails, SbtListMetaRowModel } from './sbtListHelpers';
+import { tr } from '../../utilities/i18n/translate';
 
 type SbtListCardChromeStyles = Record<string, string>;
 
@@ -27,7 +28,7 @@ export const SbtListDetailsPanel = ({ details, detailsId, styles }: SbtListDetai
     <div id={detailsId} className={styles.sbtDetailsPanel}>
       {details.documentUrls.length > 0 && (
         <div className={styles.sbtDetailsSection}>
-          <span className={styles.sbtDetailsHeading}>Documents</span>
+          <span className={styles.sbtDetailsHeading}>{tr('Documents')}</span>
           <div className={styles.sbtDocumentList}>
             {details.documentUrls.map((documentUrl, index) =>
               documentUrl.href ? (
@@ -77,7 +78,7 @@ export const SbtListMetaRow = ({
               key={tag}
               type="button"
               className={styles.sbtTagChip}
-              aria-label={`Open tag explorer for ${tag}`}
+              aria-label={tr('Open tag explorer for {tag}', { tag })}
               onClick={(event) => onTagClick(event, tag)}
             >
               #{tag}
@@ -91,7 +92,11 @@ export const SbtListMetaRow = ({
           className={styles.sbtDetailsToggle}
           aria-controls={detailsId}
           aria-expanded={isExpanded}
-          aria-label={`${isExpanded ? 'Hide' : 'Show'} details for ${buttonLabel}`}
+          aria-label={
+            isExpanded
+              ? tr('Hide details for {name}', { name: String(buttonLabel) })
+              : tr('Show details for {name}', { name: String(buttonLabel) })
+          }
           onClick={onToggleDetails}
         >
           <FontAwesomeIcon icon={isExpanded ? faCaretUp : faCaretDown} className={styles.sbtDetailsToggleIcon} />

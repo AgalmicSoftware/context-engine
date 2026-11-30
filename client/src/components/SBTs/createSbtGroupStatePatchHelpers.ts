@@ -1,4 +1,5 @@
 import { toStr } from '../../utilities/shared/primitives.js';
+import { tr } from '../../utilities/i18n/translate';
 import { normalizeCreateSbtSelectedGateIds, normalizeMetadataLockGateIds } from './createSbtGroupMetadataLockHelpers';
 
 type BuildCreateSbtAccountDistributionSyncStatePatchArgs = {
@@ -187,7 +188,7 @@ export const buildCreateSbtBookmarkedSbtsSetPatch = ({
 
 export const buildCreateSbtPredictedAddressBusyPatch = (): Record<string, unknown> => ({
   predictedAddressBusy: true,
-  predictedAddressStatus: 'Calculating address\u2026',
+  predictedAddressStatus: tr('Calculating address…'),
 });
 
 export const buildCreateSbtPredictedAddressPatch = ({
@@ -379,7 +380,7 @@ export const normalizeComparableAddress = (value: unknown): string => toStr(valu
 /** A create stops before its next upload or send once the account that clicked Create is gone. */
 export const assertCreateSbtAccountUnchanged = (createAccount: unknown, liveAccount: unknown): void => {
   if (normalizeComparableAddress(createAccount) !== normalizeComparableAddress(liveAccount)) {
-    throw new Error('The connected account changed, so this create stopped. Click Create to try again.');
+    throw new Error(tr('The connected account changed, so this create stopped. Click Create to try again.'));
   }
 };
 

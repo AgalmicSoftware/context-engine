@@ -4,6 +4,7 @@ import { faBookmark, faCheck, faCopy, faExpand, faExternalLinkAlt, faLock } from
 
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import styles from './SBTPage.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type SbtPageCopyIconState = {
   shouldRenderCopiedIcon?: boolean;
@@ -63,7 +64,7 @@ const SbtPageIdentityPanel = ({
           target="_blank"
           rel="noopener noreferrer"
           className={styles.copyButton}
-          title="Open token metadata"
+          title={tr('Open token metadata')}
         >
           <FontAwesomeIcon icon={faExternalLinkAlt} />
         </a>

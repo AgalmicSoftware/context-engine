@@ -1,5 +1,6 @@
 import React from 'react';
 import styles from './PostsPage.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type VizRecord = Record<string, unknown>;
 type VizProps = { spec: VizRecord; hideHeader?: boolean };
@@ -54,7 +55,7 @@ const VizHeader = ({ title, subtitle, hidden }: { title: string; subtitle: strin
 };
 
 export const CategoryDotsViz = ({ spec, hideHeader = false }: VizProps) => {
-  const title = toText(spec.title) || 'Distribution';
+  const title = toText(spec.title) || tr('Distribution');
   const subtitle = toText(spec.subtitle);
   const suffix = toText(spec.valueSuffix);
   const dotUnit = Math.max(1, toNumber(spec.dotUnit, 1));
@@ -73,7 +74,7 @@ export const CategoryDotsViz = ({ spec, hideHeader = false }: VizProps) => {
     })
     .filter((entry): entry is NonNullable<typeof entry> => !!entry);
 
-  if (categories.length === 0) return <p className={styles.vizFallback}>Visualization has no categories.</p>;
+  if (categories.length === 0) return <p className={styles.vizFallback}>{tr('Visualization has no categories.')}</p>;
 
   return (
     <section className={styles.vizCard} aria-label={title}>
@@ -107,7 +108,7 @@ export const CategoryDotsViz = ({ spec, hideHeader = false }: VizProps) => {
 };
 
 export const QuoteWallViz = ({ spec, hideHeader = false }: VizProps) => {
-  const title = toText(spec.title) || 'Voices';
+  const title = toText(spec.title) || tr('Voices');
   const subtitle = toText(spec.subtitle);
   const quotes = asArray(spec.quotes)
     .map((entry) => {
@@ -117,7 +118,7 @@ export const QuoteWallViz = ({ spec, hideHeader = false }: VizProps) => {
     })
     .filter((entry): entry is NonNullable<typeof entry> => !!entry);
 
-  if (quotes.length === 0) return <p className={styles.vizFallback}>Visualization has no quotes.</p>;
+  if (quotes.length === 0) return <p className={styles.vizFallback}>{tr('Visualization has no quotes.')}</p>;
 
   return (
     <section className={styles.vizCard} aria-label={title}>
@@ -135,7 +136,7 @@ export const QuoteWallViz = ({ spec, hideHeader = false }: VizProps) => {
 };
 
 export const RankedThemesViz = ({ spec, hideHeader = false }: VizProps) => {
-  const title = toText(spec.title) || 'Ranked themes';
+  const title = toText(spec.title) || tr('Ranked themes');
   const subtitle = toText(spec.subtitle);
   const suffix = toText(spec.valueSuffix) || '%';
   const items = asArray(spec.items || spec.categories)
@@ -157,7 +158,7 @@ export const RankedThemesViz = ({ spec, hideHeader = false }: VizProps) => {
     .filter((entry): entry is NonNullable<typeof entry> => !!entry);
   const maxValue = Math.max(...items.map((item) => item.value), 1);
 
-  if (items.length === 0) return <p className={styles.vizFallback}>Visualization has no ranked themes.</p>;
+  if (items.length === 0) return <p className={styles.vizFallback}>{tr('Visualization has no ranked themes.')}</p>;
 
   return (
     <section className={`${styles.vizCard} ${styles.rankedThemesCard}`} aria-label={title}>
@@ -196,7 +197,7 @@ export const RankedThemesViz = ({ spec, hideHeader = false }: VizProps) => {
 };
 
 export const ThemeNetworkViz = ({ spec, hideHeader = false }: VizProps) => {
-  const title = toText(spec.title) || 'Theme network';
+  const title = toText(spec.title) || tr('Theme network');
   const subtitle = toText(spec.subtitle);
   const nodes = asArray(spec.nodes)
     .map((entry, index) => {
@@ -232,7 +233,7 @@ export const ThemeNetworkViz = ({ spec, hideHeader = false }: VizProps) => {
   const highlightId = `theme-network-node-highlight-${reactId}`;
   const shadowId = `theme-network-node-shadow-${reactId}`;
 
-  if (nodes.length === 0) return <p className={styles.vizFallback}>Visualization has no network nodes.</p>;
+  if (nodes.length === 0) return <p className={styles.vizFallback}>{tr('Visualization has no network nodes.')}</p>;
 
   return (
     <section className={`${styles.vizCard} ${styles.themeNetworkCard}`} aria-label={title}>

@@ -4,6 +4,7 @@ import { faLock } from '@fortawesome/free-solid-svg-icons';
 
 import type { SbtListDisplayCardModel } from './sbtListHelpers';
 import defaultSbtImage from '../../assets/img/ce_circuit_logo.png';
+import { tr } from '../../utilities/i18n/translate';
 
 type SbtListDisplayCardStyles = Record<string, string>;
 
@@ -50,7 +51,7 @@ export const SbtListStandardCard = ({
         <div className={styles.standardCardImage} style={imageStyle}>
           <img
             src={resolveSbtListCardImageSrc(imageSrc)}
-            alt={`${sbtLabel} Thumbnail`}
+            alt={tr('{sbtLabel} Thumbnail', { sbtLabel })}
             onError={handleSbtListCardImageError}
           />
         </div>
@@ -59,7 +60,7 @@ export const SbtListStandardCard = ({
             {name}
             {locked && <FontAwesomeIcon icon={faLock} className={styles.lockIcon} />}
           </p>
-          <p className={styles.standardCardDescription}>{description || 'No description.'}</p>
+          <p className={styles.standardCardDescription}>{description || tr('No description.')}</p>
         </div>
       </a>
       {metaRow}

@@ -1,3 +1,5 @@
+import { tr } from '../../utilities/i18n/translate';
+
 type ResolveSbtPageRelevantInfoListsArgs = {
   sbtInfo?: unknown;
 };
@@ -17,7 +19,7 @@ type SbtPageRelevantInfoDisplayState = {
   shouldRenderTags: boolean;
 };
 
-const SBT_PAGE_BURN_AUTH_LABELS = ['Admin Only', 'Owner Only', 'Both', 'Neither'];
+const SBT_PAGE_BURN_AUTH_LABELS = [tr('Admin Only'), tr('Owner Only'), tr('Both'), tr('Neither')];
 const SBT_PAGE_BURN_AUTH_INDEX_BY_NAME: Record<string, number> = {
   AdminOnly: 0,
   OwnerOnly: 1,

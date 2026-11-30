@@ -8,6 +8,7 @@ import {
   buildSbtListLoadingProgressFillClassName,
   resolveSbtListLoadingProgressFillStyle,
 } from './sbtListHelpers';
+import { tr } from '../../utilities/i18n/translate';
 
 type SbtListInitialLoaderStatus = {
   displayName: string;
@@ -124,9 +125,9 @@ export const SbtListSectionLoadingHint = ({
   blocksLeft?: number | null;
 }): React.ReactElement => (
   <div className={styles.sectionLoadingHint}>
-    <span>Loading…</span>
+    <span>{tr('Loading…')}</span>
     {!allSessionsMode && typeof blocksLeft === 'number' && (
-      <span className={styles.sectionLoadingBlocks}>Blocks left: {blocksLeft}</span>
+      <span className={styles.sectionLoadingBlocks}>{tr('Blocks left: {blocksLeft}', { blocksLeft })}</span>
     )}
   </div>
 );

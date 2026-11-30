@@ -9,6 +9,7 @@ import {
   resolveCreateSbtHiddenQrDisplayState,
   resolveCreateSbtShareableTooltipIconStyle,
 } from './createSbtGroupHelpers';
+import { tr } from '../../utilities/i18n/translate';
 
 type CreateSbtShareableBlockStyles = Record<string, string>;
 
@@ -76,7 +77,7 @@ export const CreateSbtShareableBlock = ({
           <span className={styles.urlText} title={url}>
             {url}
           </span>
-          <button onClick={() => onCopyUrl(url, copyKeyUrl)} className={styles.copyButton} title="Copy URL">
+          <button onClick={() => onCopyUrl(url, copyKeyUrl)} className={styles.copyButton} title={tr('Copy URL')}>
             {copyUrlActionState.shouldRenderCopiedIcon && <FontAwesomeIcon icon={faCheck} />}
             {copyUrlActionState.shouldRenderDefaultIcon && <FontAwesomeIcon icon={faCopy} />}
           </button>
@@ -110,7 +111,7 @@ export const CreateSbtShareableBlock = ({
           <button
             className={styles.qrActionButton}
             onClick={() => onCopyQrImage(highResQrId, copyKeyImg)}
-            title="Copy QR Image to Clipboard"
+            title={tr('Copy QR Image to Clipboard')}
           >
             {copyQrImageActionState.shouldRenderCopiedIcon && <FontAwesomeIcon icon={faCheck} />}
             {copyQrImageActionState.shouldRenderDefaultIcon && <FontAwesomeIcon icon={faClipboard} />}
@@ -118,7 +119,7 @@ export const CreateSbtShareableBlock = ({
           <button
             className={styles.qrActionButton}
             onClick={() => onDownloadQr(highResQrId, `ContextEngine_Sbt_${sbtAddress}_${fileSuffix}.png`)}
-            title="Download QR Code"
+            title={tr('Download QR Code')}
           >
             <FontAwesomeIcon icon={faDownload} />
           </button>

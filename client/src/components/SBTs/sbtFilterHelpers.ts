@@ -1042,6 +1042,7 @@ export const resolveSbtFilterEmptyResponderShortCircuit = ({
     return {
       shouldShortCircuit: true,
       result: Array.isArray(items) ? [] : {},
+      // i18n-ignore: developer log line
       logMessage: '[SBTFilter] Responder include list has no holders. Returning empty result.',
     };
   }
@@ -1056,6 +1057,7 @@ export const resolveSbtFilterEmptyResponderShortCircuit = ({
     return {
       shouldShortCircuit: true,
       result,
+      // i18n-ignore: developer log line
       logMessage: '[SBTFilter] (creatorAndResponder) Responder include has 0 holders -> return empty.',
     };
   }

@@ -3,15 +3,18 @@ import {
   isGroupPasswordUnverifiableError,
 } from '../../utilities/crypto/sbtAuthorization';
 import { normalizeSbtMintMode, SBT_MINT_MODE } from '../../utilities/sbt/sbtMintMode.js';
+import { tr } from '../../utilities/i18n/translate';
 
 const isCredentialQueryKey = (key: string): boolean => /^(gp|inv|password)\d*$/.test(key.toLowerCase());
 
-export const SBT_CLAIM_FAILURE_MESSAGE = 'Claim failed. Verify the credential and network, then retry.';
-export const SBT_ADMIN_INVITE_FAILURE_MESSAGE =
-  'Adding invite credentials failed. Verify the network and admin account, then retry.';
+export const SBT_CLAIM_FAILURE_MESSAGE = tr('Claim failed. Verify the credential and network, then retry.');
+export const SBT_ADMIN_INVITE_FAILURE_MESSAGE = tr(
+  'Adding invite credentials failed. Verify the network and admin account, then retry.',
+);
 // Pre-0.6.8 groups keep an older on-chain password check that this version cannot derive or replace.
-export const SBT_GROUP_PASSWORD_MISMATCH_MESSAGE =
-  "Incorrect group password. If this group was created before Context Engine 0.6.8, its password uses an older format this version can't check; the group admin needs to create a new group.";
+export const SBT_GROUP_PASSWORD_MISMATCH_MESSAGE = tr(
+  "Incorrect group password. If this group was created before Context Engine 0.6.8, its password uses an older format this version can't check; the group admin needs to create a new group.",
+);
 
 // Group-password failures people can act on: a wrong (or pre-0.6.8) password, or a check that cannot run
 // here, such as an http:// origin without WebCrypto. Other failures return '' and keep their generic copy.
@@ -49,8 +52,10 @@ export const resolveSbtPageMintFailure = ({
   hasPasswordMint: boolean;
 }): { logArgs: [string] | [string, unknown]; message: string } =>
   hasPasswordMint
-    ? { logArgs: ['Credential mint failed.'], message: SBT_CLAIM_FAILURE_MESSAGE }
-    : { logArgs: ['Minting failed in handleMint:', error], message: fallbackMessage };
+    ? // i18n-ignore: log text
+      { logArgs: ['Credential mint failed.'], message: SBT_CLAIM_FAILURE_MESSAGE }
+    : // i18n-ignore: log text
+      { logArgs: ['Minting failed in handleMint:', error], message: fallbackMessage };
 
 export const sanitizeSbtClaimIdentityUrl = (value: unknown): string => {
   const raw = String(value || '').trim();

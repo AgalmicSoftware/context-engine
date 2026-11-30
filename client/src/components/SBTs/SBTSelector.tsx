@@ -156,6 +156,7 @@ import type {
   SbtSelectorOptionsStatePatch,
   SbtSelectorScopedEntry,
 } from './sbtSelectorHelpers';
+import { tr } from '../../utilities/i18n/translate';
 
 const sbtLog = createLogger('sbt');
 type SbtSelectorScopedEntryMap = Record<string, SbtSelectorScopedEntry | null | undefined>;
@@ -1144,12 +1145,14 @@ class SBTSelector extends React.Component<SbtSelectorProps, SbtSelectorState> {
       if (maybePromise && typeof maybePromise.catch === 'function') {
         maybePromise.catch((error: unknown) => {
           delete SBTSelector._sharedLightUniverseKickoffMemo[kickoffSig];
+          // i18n-ignore: debug log
           emitSbtSelectorDebug('warn', 'SBTSelector shared light-universe kickoff failed:', error);
         });
       }
       return result;
     } catch (error) {
       delete SBTSelector._sharedLightUniverseKickoffMemo[kickoffSig];
+      // i18n-ignore: debug log
       emitSbtSelectorDebug('warn', 'SBTSelector shared light-universe kickoff failed:', error);
       return null;
     }
@@ -1752,7 +1755,7 @@ class SBTSelector extends React.Component<SbtSelectorProps, SbtSelectorState> {
     if (this.props.limitToFeatured === true && !this.getEffectiveFeaturedAddressSet().has(customAddressLower)) {
       this.setState(
         buildSbtSelectorManualInputWarningPatch({
-          warning: `Only featured ${t('sbts')} can be added by address in this selector.`,
+          warning: tr('Only featured {sbts} can be added by address in this selector.', { sbts: t('sbts') }),
         }),
       );
       return;
@@ -1906,7 +1909,7 @@ class SBTSelector extends React.Component<SbtSelectorProps, SbtSelectorState> {
         fallback: 'short',
       }) ||
         address ||
-        `Unnamed ${t('sbt')}`,
+        tr('Unnamed {sbt}', { sbt: t('sbt') }),
     );
   };
 
@@ -2058,7 +2061,7 @@ class SBTSelector extends React.Component<SbtSelectorProps, SbtSelectorState> {
       >
         <FormGroup>
           <div className={styles.selectorHeader}>
-            <Label className={styles.sbtLabel}>{this.props.label || `Select ${t('sbts')}`}</Label>
+            <Label className={styles.sbtLabel}>{this.props.label || tr('Select {sbts}', { sbts: t('sbts') })}</Label>
             <div className={styles.selectorHeaderMeta}>
               {headerLoadingStatus}
               {groupPickerState.shouldRenderGroupSettingsButton && (
@@ -2066,7 +2069,7 @@ class SBTSelector extends React.Component<SbtSelectorProps, SbtSelectorState> {
                   type="button"
                   className={styles.settingsButton}
                   onClick={this.toggleGroupPicker}
-                  title="Choose group source"
+                  title={tr('Choose group source')}
                 >
                   <FontAwesomeIcon icon={faCog} />
                 </button>
@@ -2075,14 +2078,16 @@ class SBTSelector extends React.Component<SbtSelectorProps, SbtSelectorState> {
           </div>
           {groupPickerState.shouldRenderGroupPicker && (
             <div className={styles.groupPicker}>
-              <Label className={styles.groupPickerLabel}>Sample group</Label>
+              <Label className={styles.groupPickerLabel}>{tr('Sample group')}</Label>
               <Input
                 type="select"
                 value={groupPickerState.selectedGroupValue}
                 onChange={this.handleGroupSelect}
                 className={styles.groupSelect}
               >
-                <option value="__active__">Active group: {this.getSessionLabel(activeSessionSlug)}</option>
+                <option value="__active__">
+                  {tr('Active group: {group}', { group: this.getSessionLabel(activeSessionSlug) })}
+                </option>
                 {groupOptionsList.map((opt: SbtSelectorGroupOption) => (
                   <option key={opt.value || 'general'} value={opt.value}>
                     {opt.label}
@@ -2103,7 +2108,7 @@ class SBTSelector extends React.Component<SbtSelectorProps, SbtSelectorState> {
               getOptionValue={getSelectOptionValue}
               variant={variant}
               value={selectedOption as SbtSelectorAsyncOption | null}
-              placeholder={`Select ${t('sbt')}...`}
+              placeholder={tr('Select {sbt}...', { sbt: t('sbt') })}
               isLoading={isSelectorLoading}
               noOptionsMessage={this.getNoOptionsMessage}
             />
@@ -2118,7 +2123,7 @@ class SBTSelector extends React.Component<SbtSelectorProps, SbtSelectorState> {
           </div>
           {shouldRenderAutoSearchSessionButtons && (
             <div className={styles.groupPicker}>
-              <Label className={styles.groupPickerLabel}>Browse other sessions</Label>
+              <Label className={styles.groupPickerLabel}>{tr('Browse other sessions')}</Label>
               <div>
                 {groupOverride && (
                   <Button
@@ -2130,7 +2135,7 @@ class SBTSelector extends React.Component<SbtSelectorProps, SbtSelectorState> {
                     onClick={() => this.applyGroupSourceSelection('__active__')}
                     data-testid="ce-sbt-selector-session-source-active"
                   >
-                    Scope results
+                    {tr('Scope results')}
                   </Button>
                 )}
                 {autoSearchSessionOptions.map((opt: SbtSelectorGroupOption) => (
@@ -2157,7 +2162,7 @@ class SBTSelector extends React.Component<SbtSelectorProps, SbtSelectorState> {
             <Input // Use reactstrap Input here
               id={`customSbtAddressInput-${this.props.id}`}
               type="text"
-              placeholder={`Enter ${t('sbt')} Ethereum address`}
+              placeholder={tr('Enter {sbt} Ethereum address', { sbt: t('sbt') })}
               value={customSBTAddress}
               onChange={this.handleCustomSBTAddressInput}
               data-testid={E2E_TESTIDS.SBT_SELECTOR_MANUAL_INPUT}
@@ -2176,7 +2181,7 @@ class SBTSelector extends React.Component<SbtSelectorProps, SbtSelectorState> {
               disabled={!manualEntryState.canAddCustomAddress}
               data-testid={E2E_TESTIDS.SBT_SELECTOR_MANUAL_ADD}
             >
-              Add Address
+              {tr('Add Address')}
             </Button>
             {manualControlsState.shouldRenderManualWarning && (
               <div className={styles.manualWarning} role="alert">

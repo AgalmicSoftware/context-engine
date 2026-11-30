@@ -1,4 +1,5 @@
 import { normalizeSessionSlug } from '../../utilities/session/sessionNaming.js';
+import { tr } from '../../utilities/i18n/translate';
 import {
   buildSbtListChipProgressDisplayPlan,
   type SbtListChipProgressDisplayPlan,
@@ -130,7 +131,7 @@ export const buildSbtListSessionSelectorOptions = ({
   chipProgressVisibilityBySlug = {},
   displayedSessionUniverseSlugs = [],
   isListModeScopeEnabled = false,
-  labelForSessionSlug = (slug: string) => slug || 'General',
+  labelForSessionSlug = (slug: string) => slug || tr('General'),
   selectedSessionUniverseSlugs = [],
   sessionChipStateBySlug = {},
 }: BuildSbtListSessionSelectorOptionsArgs = {}): SbtListSessionSelectorOption[] => {
@@ -152,7 +153,7 @@ export const buildSbtListSessionSelectorOptions = ({
       status: chipLoadingStatus,
     });
     const sessionRouteHref = typeof buildSessionRouteHref === 'function' ? buildSessionRouteHref(normalized) : '';
-    const label = String(labelForSessionSlug ? labelForSessionSlug(normalized) : normalized || 'General');
+    const label = String(labelForSessionSlug ? labelForSessionSlug(normalized) : normalized || tr('General'));
     const testSlug = normalized || 'general';
 
     return {
@@ -166,7 +167,7 @@ export const buildSbtListSessionSelectorOptions = ({
       label,
       loaded: !!chipState?.isLoaded,
       openTestId: `session-chip-open-${testSlug}`,
-      openTitle: `Open session ${label} in new tab`,
+      openTitle: tr('Open session {session} in new tab', { session: label }),
       progressFillTestId: `session-chip-progress-fill-${testSlug}`,
       progressText: chipProgressPlan.progressText,
       progressTextTestId: `session-chip-progress-text-${testSlug}`,

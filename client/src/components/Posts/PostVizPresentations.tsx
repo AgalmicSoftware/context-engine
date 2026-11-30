@@ -6,6 +6,7 @@ import {
   type ResponsePanelDatum,
 } from './postVizResponsePanels.js';
 import styles from './PostsPage.module.scss';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
 type PresentationPoint = {
   label: string;
@@ -161,8 +162,8 @@ export const PrecisionBeeswarmPresentation = ({
       <PresentationHeader title={title} subtitle={subtitle} hidden={hideHeader} />
       <div className={styles.precisionTable} role="table" aria-label={title}>
         <div className={styles.precisionTableHeader} role="row">
-          <span role="columnheader">Question</span>
-          <span className={styles.precisionScaleHeader} role="columnheader" aria-label="Response scale">
+          <span role="columnheader">{tr('Question')}</span>
+          <span className={styles.precisionScaleHeader} role="columnheader" aria-label={tr('Response scale')}>
             {ticks.map((tick) => (
               <span key={tick} aria-hidden="true">
                 {formatValue(tick)}
@@ -170,7 +171,7 @@ export const PrecisionBeeswarmPresentation = ({
             ))}
           </span>
           <span className={styles.precisionMedianHeader} role="columnheader">
-            Median
+            {tr('Median')}
           </span>
         </div>
         {rows.map((row, rowIndex) => {
@@ -196,8 +197,15 @@ export const PrecisionBeeswarmPresentation = ({
                   const pointKey = `${rowIndex}-${index}`;
                   const left = clamp(((point.value - min) / (max - min)) * 100, 0, 100);
                   const placement = placements[index];
-                  const confidenceLabel =
-                    point.confidence > 0 ? `, ${formatValue(point.confidence, '%')} confidence` : '';
+                  const value = formatValue(point.value, suffix);
+                  const pointAriaLabel =
+                    point.confidence > 0
+                      ? tr('{label}: {value}, {confidence} confidence', {
+                          label: point.label,
+                          value,
+                          confidence: formatValue(point.confidence, '%'),
+                        })
+                      : tr('{label}: {value}', { label: point.label, value });
                   const isActive = activeKey === pointKey;
                   return (
                     <button
@@ -209,7 +217,7 @@ export const PrecisionBeeswarmPresentation = ({
                         top: `${placement.top}%`,
                         backgroundColor: point.color,
                       }}
-                      aria-label={`${point.label}: ${formatValue(point.value, suffix)}${confidenceLabel}`}
+                      aria-label={pointAriaLabel}
                       aria-pressed={pinnedKey === pointKey}
                       aria-describedby={isActive ? tooltipId : undefined}
                       onMouseEnter={() => setHoverKey(pointKey)}
@@ -245,9 +253,10 @@ export const PrecisionBeeswarmPresentation = ({
                           type="button"
                           className={styles.binaryBeeswarmTooltipClose}
                           onClick={clearPinnedRating}
-                          aria-label="Close rating details"
+                          aria-label={tr('Close rating details')}
                           data-testid="ce-posts-rating-tooltip-close"
                         >
+                          {/* i18n-ignore: close symbol */}
                           &times;
                         </button>
                       )}
@@ -255,7 +264,7 @@ export const PrecisionBeeswarmPresentation = ({
                         {point.label}: {formatValue(point.value, suffix)}
                       </strong>
                       <span className={styles.precisionTooltipConfidence}>
-                        Confidence: {formatValue(point.confidence, '%')}
+                        {tr('Confidence: {value}', { value: formatValue(point.confidence, '%') })}
                       </span>
                     </div>
                   );
@@ -265,7 +274,9 @@ export const PrecisionBeeswarmPresentation = ({
                 {median === null ? '—' : formatValue(median, suffix)}
               </span>
               {row.missing.length > 0 && (
-                <p className={styles.precisionMissing}>No completed answer: {row.missing.join(', ')}</p>
+                <p className={styles.precisionMissing}>
+                  {tr('No completed answer: {names}', { names: row.missing.join(', ') })}
+                </p>
               )}
             </div>
           );
@@ -298,9 +309,10 @@ export const EditorialResponseTypeGridPresentation = ({
         const displayAsPie = panel.display === 'pie';
         const displayAsRing = panel.display === 'ring';
         const pie = displayAsPie || displayAsRing ? buildPieGradient(panel.counts) : null;
-        const distributionLabel = `${panel.title} distribution: ${panel.counts
-          .map((count) => `${count.label} ${formatValue(count.value)}`)
-          .join(', ')}`;
+        const distributionLabel = tr('{title} distribution: {counts}', {
+          title: panel.title,
+          counts: panel.counts.map((count) => `${count.label} ${formatValue(count.value)}`).join(', '),
+        });
         const editorialLegend = (
           <div className={styles.editorialLegend}>
             {panel.counts.map((count) => (
@@ -325,7 +337,9 @@ export const EditorialResponseTypeGridPresentation = ({
             {panel.prompt && <p className={styles.editorialStatsPrompt}>{panel.prompt}</p>}
             {panel.display === 'distribution' && panel.counts.length > 0 && (
               <>
-                <strong className={styles.editorialStatsTotal}>{formatValue(total)} total</strong>
+                <strong className={styles.editorialStatsTotal}>
+                  {trPlural(total, '{count} total', '{count} total', { count: formatValue(total) })}
+                </strong>
                 <div className={styles.editorialDistribution} role="img" aria-label={distributionLabel}>
                   {panel.counts.map((count) => (
                     <span
@@ -351,7 +365,7 @@ export const EditorialResponseTypeGridPresentation = ({
                   style={{ background: pie.gradient }}
                 >
                   <span className={styles.responsePieTotal} aria-hidden="true">
-                    {formatValue(pie.total)} total
+                    {trPlural(pie.total, '{count} total', '{count} total', { count: formatValue(pie.total) })}
                   </span>
                 </div>
                 <div className={styles.responsePieLegend}>
@@ -376,7 +390,9 @@ export const EditorialResponseTypeGridPresentation = ({
                   aria-label={distributionLabel}
                   style={{ background: pie.gradient }}
                 >
-                  <span aria-hidden="true">{formatValue(pie.total)} total</span>
+                  <span aria-hidden="true">
+                    {trPlural(pie.total, '{count} total', '{count} total', { count: formatValue(pie.total) })}
+                  </span>
                 </div>
                 {editorialLegend}
               </div>
@@ -488,7 +504,7 @@ export const ResponseTypeGridPresentation = ({
                   style={{ background: pie.gradient }}
                 >
                   <span className={styles.responsePieTotal} aria-hidden="true">
-                    {formatValue(pie.total)} total
+                    {trPlural(pie.total, '{count} total', '{count} total', { count: formatValue(pie.total) })}
                   </span>
                 </div>
                 <div className={styles.responsePieLegend}>

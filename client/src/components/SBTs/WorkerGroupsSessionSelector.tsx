@@ -13,6 +13,7 @@ import { workerGroupNavigationPort } from '../../domains/worker/workerGroupNavig
 import { buildPublicRoute } from '../../utilities/ui/publicUrl';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import styles from './SBTsList.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 const WorkerGroupsSessionSelector = ({
   sessionSlug,
@@ -52,6 +53,7 @@ const WorkerGroupsSessionSelector = ({
     (exactEntry?.href.includes('?worker=') ? exactEntry.href : knownEntry?.href || exactEntry?.href) ||
     buildPublicRoute(`/session/${encodeURIComponent(sessionSlug)}`);
   const shownName = sessionListName(sessionSlug, sessionName);
+  const openSessionLabel = tr('Open session {session}', { session: shownName });
   // The current session always shows; others only when the site's lists show them.
   const options = [
     { slug: sessionSlug, name: sessionName, href: sessionHref },
@@ -66,7 +68,7 @@ const WorkerGroupsSessionSelector = ({
   return (
     <section className={styles.workerRouteSessionHero} data-testid="ce-worker-groups-session-hero">
       <label className={styles.workerRouteSessionEyebrow} htmlFor={E2E_TESTIDS.WORKER_GROUPS_SESSION_SELECT}>
-        Active session
+        {tr('Active session')}
       </label>
       <div className={styles.workerRouteSessionName}>
         <select
@@ -92,7 +94,7 @@ const WorkerGroupsSessionSelector = ({
             </option>
           ))}
         </select>
-        <a href={sessionHref} aria-label={`Open session ${shownName}`} title={`Open session ${shownName}`}>
+        <a href={sessionHref} aria-label={openSessionLabel} title={openSessionLabel}>
           <FontAwesomeIcon
             aria-hidden="true"
             className={styles.workerRouteSessionExternalIcon}

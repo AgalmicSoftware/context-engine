@@ -8,6 +8,7 @@ import { normalizeSlug } from './adminPageHelpers';
 import type { AdminTestResults } from './adminPageTestResultHelpers';
 import { renderAdminTestResult } from './adminPageTestResultHelpers';
 import styles from './AdminPage.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type AdminTestInputChangeEvent = React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>;
 type AdminTestChipResult = AdminTestResults[keyof AdminTestResults];
@@ -103,7 +104,7 @@ const AdminTestChip = ({
       data-testid={testId}
     >
       <span>{label}</span>
-      <span>{busy ? 'Testing\u2026' : renderAdminTestResult(result)}</span>
+      <span>{busy ? tr('Testing…') : renderAdminTestResult(result)}</span>
     </div>
   );
 };
@@ -148,14 +149,15 @@ const AdminPageTestsPanel = ({
     <div className={styles.panelHeader}>
       <div className={styles.panelTitleGroup}>
         <div className={styles.panelTitleRow}>
-          <div className={styles.panelTitle}>Tests</div>
+          <div className={styles.panelTitle}>{tr('Tests')}</div>
           {renderInfoTooltip(
             'admin-tests-tip',
             <div className={styles.tooltipTextStack}>
-              <div>Run quick checks against the selected worker and the session&apos;s gate rules.</div>
+              <div>{tr("Run quick checks against the selected worker and the session's gate rules.")}</div>
               <div>
-                Run these as an identity that satisfies the configured session gate. Tests use the configured Worker URL
-                and auth flow.
+                {tr(
+                  'Run these as an identity that satisfies the configured session gate. Tests use the configured Worker URL and auth flow.',
+                )}
               </div>
             </div>,
           )}
@@ -167,7 +169,7 @@ const AdminPageTestsPanel = ({
         outline
         className={styles.collapseToggle}
         onClick={onCollapse}
-        aria-label="Toggle Tests section"
+        aria-label={tr('Toggle Tests section')}
       >
         <FontAwesomeIcon icon={testsOpen ? faCaretUp : faCaretDown} />
       </Button>
@@ -177,20 +179,20 @@ const AdminPageTestsPanel = ({
         {visibleTestKeys.includes('lit') ? (
           <>
             <div className={styles.panelTitleRow}>
-              <div className={styles.panelSubtitle}>Lit quick test (no worker)</div>
+              <div className={styles.panelSubtitle}>{tr('Lit quick test (no worker)')}</div>
               {renderInfoTooltip(
                 'admin-lit-test-tip',
-                'Uses the selected session’s default gate + Lit hooks. Does not call the worker.',
+                tr('Uses the selected session’s default gate + Lit hooks. Does not call the worker.'),
               )}
             </div>
             <FormGroup>
-              <Label>Lit test value</Label>
+              <Label>{tr('Lit test value')}</Label>
               <Input
                 type="textarea"
                 rows="2"
                 value={litTestValue}
                 onChange={(event: AdminTestInputChangeEvent) => setLitTestValue(event.target.value)}
-                placeholder="Type a short test string"
+                placeholder={tr('Type a short test string')}
               />
             </FormGroup>
             <div className={`${styles.formRow} ${styles.litActionRow}`}>
@@ -201,7 +203,7 @@ const AdminPageTestsPanel = ({
                 onClick={runLitEncryptTest}
                 disabled={litTestBusy}
               >
-                Encrypt
+                {tr('Encrypt')}
               </Button>
               <Button
                 color="primary"
@@ -210,32 +212,34 @@ const AdminPageTestsPanel = ({
                 onClick={runLitDecryptTest}
                 disabled={litTestBusy || !litTestEnvelope}
               >
-                Decrypt
+                {tr('Decrypt')}
               </Button>
             </div>
             {litTestStatus && <div className={styles.statusNote}>{litTestStatus}</div>}
             {litTestEnvelope && (
               <div className={styles.resultBox}>
-                <div>Envelope</div>
+                <div>{tr('Envelope')}</div>
                 <pre>{litTestEnvelope}</pre>
               </div>
             )}
-            {litTestDecrypted && <div className={styles.statusNote}>Decrypted: {litTestDecrypted}</div>}
+            {litTestDecrypted && (
+              <div className={styles.statusNote}>{tr('Decrypted: {value}', { value: litTestDecrypted })}</div>
+            )}
           </>
         ) : null}
         {visibleTestKeys.includes('transcribe') ? (
           <div className={styles.inlineRow}>
             <Label>
-              Transcription test (AudioInput)
+              {tr('Transcription test (AudioInput)')}
               {!canRunTests &&
                 renderInfoTooltip(
                   'admin-transcription-tip',
-                  'Connect a wallet and set a worker URL to test transcription.',
+                  tr('Connect a wallet and set a worker URL to test transcription.'),
                 )}
             </Label>
             {canRunTests ? (
               <AudioInput
-                placeholder="Record a short clip to test /transcribe…"
+                placeholder={tr('Record a short clip to test /transcribe…')}
                 updateFunction={handleTranscribeTestTextChange}
                 toggleEncryption={() => {}}
                 value={transcribeText}
@@ -255,7 +259,7 @@ const AdminPageTestsPanel = ({
         <div className={styles.grid}>
           {visibleTestKeys.includes('health') ? (
             <AdminTestChip
-              label="Health"
+              label={tr('Health')}
               result={testResults.health}
               clickable={canRunHealthTest}
               disabled={testBusy || !canRunHealthTest}
@@ -263,10 +267,10 @@ const AdminPageTestsPanel = ({
               onRun={runWorkerHealthTest}
               title={
                 !baseWorkerUrl
-                  ? 'Set a worker URL to test /health'
+                  ? tr('Set a worker URL to test /health')
                   : !defaultGateIsEmpty && !walletReady
-                    ? 'Connect a wallet to run the gated access test.'
-                    : 'Click to test /health'
+                    ? tr('Connect a wallet to run the gated access test.')
+                    : tr('Click to test /health')
               }
               id={!defaultGateIsEmpty && !walletReady ? 'admin-health-test-chip' : undefined}
             />
@@ -278,109 +282,113 @@ const AdminPageTestsPanel = ({
               target="admin-health-test-chip"
               className={styles.tooltipBubble}
             >
-              Connect a wallet to run the gated access test.
+              {tr('Connect a wallet to run the gated access test.')}
             </CETooltip>
           )}
           {visibleTestKeys.includes('ai') ? (
             <AdminTestChip
-              label="AI"
+              label={tr('AI')}
               result={testResults.ai}
               clickable={!!account}
               disabled={testBusy || !account}
               busy={testBusy}
               onRun={runWorkerAiTest}
-              title="Click to test AI"
+              title={tr('Click to test AI')}
             />
           ) : null}
           {visibleTestKeys.includes('arweave') ? (
             <AdminTestChip
+              // i18n-ignore: network name
               label="Arweave"
               result={testResults.arweave}
               clickable={!!account}
               disabled={testBusy || !account}
               busy={testBusy}
               onRun={runWorkerArweaveTest}
-              title="Click to test Arweave upload"
+              title={tr('Click to test Arweave upload')}
             />
           ) : null}
           {visibleTestKeys.includes('faucet') ? (
             <AdminTestChip
-              label="Faucet"
+              label={tr('Faucet')}
               result={testResults.faucet}
               clickable={!!account}
               disabled={testBusy || !account}
               busy={testBusy}
               onRun={runWorkerFaucetTest}
-              title="Click to test faucet (0.0000001)"
+              title={tr('Click to test faucet (0.0000001)')}
             />
           ) : null}
           {visibleTestKeys.includes('transcribe') ? (
-            <AdminTestChip label="Transcribe" result={testResults.transcribe} />
+            <AdminTestChip label={tr('Transcribe')} result={testResults.transcribe} />
           ) : null}
         </div>
         <div className={styles.panelTitleRow} style={{ marginTop: 16 }}>
-          <div className={styles.panelTitle}>Negative tests (denied access)</div>
+          <div className={styles.panelTitle}>{tr('Negative tests (denied access)')}</div>
           {renderInfoTooltip(
             'admin-negative-tests-tip',
             gateKind === 'sbt'
-              ? 'Connect a wallet that does NOT hold the configured SBT. Each test expects a 403 during login.'
-              : 'Use a wallet or identity that fails the configured session gate. Each test expects a 403 during login.',
+              ? tr('Connect a wallet that does NOT hold the configured SBT. Each test expects a 403 during login.')
+              : tr(
+                  'Use a wallet or identity that fails the configured session gate. Each test expects a 403 during login.',
+                ),
           )}
         </div>
         {deniedStatus && <div className={styles.statusNote}>{deniedStatus}</div>}
         <div className={styles.grid}>
           {visibleTestKeys.includes('health') ? (
             <AdminTestChip
-              label="Login"
+              label={tr('Login')}
               result={deniedResults.login}
               clickable={!deniedBusy}
               disabled={deniedBusy}
               onRun={() => runDeniedAccessTest('login')}
-              title="Click to test login denied"
+              title={tr('Click to test login denied')}
               testId="ce-admin-denied-chip-login"
             />
           ) : null}
           {visibleTestKeys.includes('ai') ? (
             <AdminTestChip
-              label="AI"
+              label={tr('AI')}
               result={deniedResults.ai}
               clickable={!deniedBusy}
               disabled={deniedBusy}
               onRun={() => runDeniedAccessTest('ai')}
-              title="Click to test AI denied"
+              title={tr('Click to test AI denied')}
               testId="ce-admin-denied-chip-ai"
             />
           ) : null}
           {visibleTestKeys.includes('arweave') ? (
             <AdminTestChip
+              // i18n-ignore: network name
               label="Arweave"
               result={deniedResults.arweave}
               clickable={!deniedBusy}
               disabled={deniedBusy}
               onRun={() => runDeniedAccessTest('arweave')}
-              title="Click to test Arweave denied"
+              title={tr('Click to test Arweave denied')}
               testId="ce-admin-denied-chip-arweave"
             />
           ) : null}
           {visibleTestKeys.includes('transcribe') ? (
             <AdminTestChip
-              label="Transcribe"
+              label={tr('Transcribe')}
               result={deniedResults.transcribe}
               clickable={!deniedBusy}
               disabled={deniedBusy}
               onRun={() => runDeniedAccessTest('transcribe')}
-              title="Click to test transcription denied"
+              title={tr('Click to test transcription denied')}
               testId="ce-admin-denied-chip-transcribe"
             />
           ) : null}
           {visibleTestKeys.includes('faucet') ? (
             <AdminTestChip
-              label="Faucet"
+              label={tr('Faucet')}
               result={deniedResults.faucet}
               clickable={!deniedBusy}
               disabled={deniedBusy}
               onRun={() => runDeniedAccessTest('faucet')}
-              title="Click to test faucet denied"
+              title={tr('Click to test faucet denied')}
               testId="ce-admin-denied-chip-faucet"
             />
           ) : null}

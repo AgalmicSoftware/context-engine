@@ -3,6 +3,7 @@ import { toSafeLinkHref } from '../../utilities/arweave/arweaveUrls.js';
 import { toStr } from '../../utilities/shared/primitives.js';
 import styles from './AdminPage.module.scss';
 import { buildAdminChainRegistryDisplay, shortAddress } from './adminPageSessionDisplayHelpers';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
 const hasMetadataFields = (value: unknown): value is Readonly<Record<string, unknown>> =>
   value !== null && value !== undefined;
@@ -50,7 +51,7 @@ const AdminPageSessionMetadataSummary = ({
 }: AdminPageSessionMetadataSummaryProps): React.ReactElement => (
   <div className={styles.metadataGrid}>
     <div className={styles.metadataItem}>
-      <span>Slug</span>
+      <span>{tr('Slug')}</span>
       <span>
         {metadataSessionUrl ? (
           <a href={metadataSessionUrl} target="_blank" rel="noreferrer" className={styles.metadataLink}>
@@ -62,38 +63,40 @@ const AdminPageSessionMetadataSummary = ({
       </span>
     </div>
     <div className={styles.metadataItem}>
-      <span>Session name</span>
+      <span>{tr('Session name')}</span>
       <span>{toStr(groupMetadata.sessionName || '').trim() || '—'}</span>
     </div>
     {isWorkerCanonical ? (
       <>
         <div className={styles.metadataItem} data-testid="ce-admin-worker-authority">
-          <span>Authority</span>
-          <span>Cloudflare Session Worker</span>
+          <span>{tr('Authority')}</span>
+          <span>{tr('Cloudflare Session Worker')}</span>
         </div>
         <div className={styles.metadataItem}>
-          <span>Worker URL</span>
+          <span>{tr('Worker URL')}</span>
           <span>{workerUrl || '—'}</span>
         </div>
         <div className={styles.metadataItem}>
-          <span>Canonical config</span>
+          <span>{tr('Canonical config')}</span>
           <span>
             {toStr(groupMetadata.configRevision || groupMetadata.workerCanonicalPublicationRevision).trim() ||
-              'Readback loaded'}
+              tr('Readback loaded')}
           </span>
         </div>
         <div className={styles.metadataItem}>
-          <span>Allowed origins / CORS</span>
+          <span>{tr('Allowed origins / CORS')}</span>
           <span>
             {!allowedOriginsReported
-              ? 'Not reported'
+              ? tr('Not reported')
               : allowedOriginCount
-                ? `${allowedOriginCount} allowed origin${allowedOriginCount === 1 ? '' : 's'}`
-                : 'Open CORS'}
+                ? trPlural(allowedOriginCount, '{count} allowed origin', '{count} allowed origins', {
+                    count: allowedOriginCount,
+                  })
+                : tr('Open CORS')}
           </span>
         </div>
         <div className={styles.metadataItem}>
-          <span>Storage / encryption</span>
+          <span>{tr('Storage / encryption')}</span>
           <span>
             {toStr(
               readMetadataField(readMetadataField(groupMetadata.sessionModeProfile, 'storage'), 'backend') ||
@@ -108,7 +111,7 @@ const AdminPageSessionMetadataSummary = ({
       </>
     ) : (
       <div className={styles.metadataItem}>
-        <span>Chain / Registry</span>
+        <span>{tr('Chain / Registry')}</span>
         <span>
           {buildAdminChainRegistryDisplay({
             chainId: groupMetadata.networkChainId || readMetadataField(groupMetadata.__registry, 'chainId') || '',
@@ -119,7 +122,7 @@ const AdminPageSessionMetadataSummary = ({
       </div>
     )}
     <div className={styles.metadataItem}>
-      <span>Admin</span>
+      <span>{tr('Admin')}</span>
       <span>
         {metadataAdminUrl ? (
           <a href={metadataAdminUrl} target="_blank" rel="noreferrer" className={styles.metadataLink}>
@@ -133,11 +136,11 @@ const AdminPageSessionMetadataSummary = ({
     {!isWorkerCanonical ? (
       <>
         <div className={styles.metadataItem}>
-          <span>Metadata URI</span>
+          <span>{tr('Metadata URI')}</span>
           <span>{renderMetadataUri(metadataUriValue, metadataUriUrl)}</span>
         </div>
         <div className={styles.metadataItem}>
-          <span>Metadata source</span>
+          <span>{tr('Metadata source')}</span>
           <span>{metadataLoadStateLabel}</span>
         </div>
       </>

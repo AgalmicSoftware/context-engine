@@ -6,6 +6,7 @@ import { defaultStrictAllowDemoFallback } from '../../utilities/worker/workerSes
 import panel from './AdminSessionBackupPanel.module.scss';
 import styles from './AdminSessionAgentChatsPanel.module.scss';
 import SessionAgentAnswer from '../OnePageSession/SessionAgentAnswer';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
 type Chat = {
   id: string;
@@ -44,7 +45,7 @@ const chatOf = (value: unknown): Chat => {
   return {
     id: text(row.id),
     day: text(row.day),
-    answers: row.answers === 'detailed' ? 'Detailed' : 'General',
+    answers: row.answers === 'detailed' ? tr('Detailed answer') : tr('General answer'),
     question: text(row.question),
     answer: text(row.answer),
     by: text(row.by),
@@ -56,10 +57,14 @@ const chatOf = (value: unknown): Chat => {
 };
 // Who asked, only as far as they chose to say.
 const asker = ({ by, name, signedOut }: Chat) =>
-  [name, by, signedOut ? 'not signed in' : ''].filter(Boolean).join(', ') || 'No address or name';
+  [name, by, signedOut ? tr('not signed in') : ''].filter(Boolean).join(', ') || tr('No address or name');
 // An admin's answer may hold what no member is given, so the export leaves it out.
 const reach = ({ forAdmins, groups }: Chat) =>
-  forAdmins ? ' · Answered to an admin; not exported' : groups.length ? ` · For ${groups.join(', ')}` : '';
+  forAdmins
+    ? ` · ${tr('Answered to an admin; not exported')}`
+    : groups.length
+      ? ` · ${tr('For {groups}', { groups: groups.join(', ') })}`
+      : '';
 
 /**
  * The chats people chose to store, newest first, a page at a time. Read with the admin's sign-in, so paging
@@ -88,7 +93,7 @@ const AdminSessionAgentChatsPanel = ({
     try {
       await work();
     } catch (caught) {
-      setError((caught instanceof Error && caught.message) || 'That didn’t work. Try again.');
+      setError((caught instanceof Error && caught.message) || tr('That didn’t work. Try again.'));
     } finally {
       setBusy(false);
     }
@@ -110,10 +115,12 @@ const AdminSessionAgentChatsPanel = ({
     );
     const result = asRecord(await response.json().catch(() => ({})));
     if (response.status === 404) {
-      throw new Error('This Session Worker doesn’t store chats yet. Update the Session Worker first.');
+      throw new Error(tr('This Session Worker doesn’t store chats yet. Update the Session Worker first.'));
     }
     if (!response.ok) {
-      throw new Error(text(result.error) || `The Session Worker couldn’t list the chats (${response.status}).`);
+      throw new Error(
+        text(result.error) || tr('The Session Worker couldn’t list the chats ({status}).', { status: response.status }),
+      );
     }
     const page = (Array.isArray(result.entries) ? result.entries : []).map(chatOf).filter((chat) => chat.id);
     setChats((shown) => (from && shown ? [...shown, ...page] : page));
@@ -139,10 +146,12 @@ const AdminSessionAgentChatsPanel = ({
       data-testid="ce-admin-session-agent-chats"
     >
       <h3 id="admin-session-agent-chats-title" className={panel.panelTitle}>
-        Session Agent chats
+        {tr('Session Agent chats')}
       </h3>
       <p className={panel.statusNote}>
-        Chats people chose to store when asking the Session Agent, with their address or name only if they gave it.
+        {tr(
+          'Chats people chose to store when asking the Session Agent, with their address or name only if they gave it.',
+        )}
       </p>
       <div className={styles.buttons}>
         <button
@@ -151,11 +160,11 @@ const AdminSessionAgentChatsPanel = ({
           disabled={busy}
           onClick={() => void run(() => readPage(''))}
         >
-          {chats ? 'Refresh' : 'Show stored chats'}
+          {chats ? tr('Refresh') : tr('Show stored chats')}
         </button>
         {chats?.length && !confirmingAll ? (
           <button type="button" className={panel.actionButton} disabled={busy} onClick={() => setConfirmingAll(true)}>
-            Delete all
+            {tr('Delete all')}
           </button>
         ) : null}
         {chats?.length && confirmingAll ? (
@@ -168,7 +177,9 @@ const AdminSessionAgentChatsPanel = ({
               // stored since the list was read stays, unread.
               onClick={() => void remove({ through: chats[0].id })}
             >
-              {stored === 1 ? 'Delete the 1 stored chat' : `Delete all ${stored.toLocaleString('en-US')} stored chats`}
+              {trPlural(stored, 'Delete the {count} stored chat', 'Delete all {count} stored chats', {
+                count: stored.toLocaleString('en-US'),
+              })}
             </button>
             <button
               type="button"
@@ -176,7 +187,7 @@ const AdminSessionAgentChatsPanel = ({
               disabled={busy}
               onClick={() => setConfirmingAll(false)}
             >
-              Keep them
+              {tr('Keep them')}
             </button>
           </>
         ) : null}
@@ -184,8 +195,11 @@ const AdminSessionAgentChatsPanel = ({
       {chats ? (
         <p className={panel.statusNote} role="status">
           {stored === 0
-            ? 'No chats are stored.'
-            : `${stored.toLocaleString('en-US')} stored; showing ${chats.length.toLocaleString('en-US')}, newest first.`}
+            ? tr('No chats are stored.')
+            : tr('{stored} stored; showing {shown}, newest first.', {
+                stored: stored.toLocaleString('en-US'),
+                shown: chats.length.toLocaleString('en-US'),
+              })}
         </p>
       ) : null}
       {chats?.length ? (
@@ -193,23 +207,23 @@ const AdminSessionAgentChatsPanel = ({
           {chats.map((chat) => (
             <li key={chat.id} className={styles.chat} data-testid="ce-admin-session-agent-chat">
               <p className={styles.meta}>
-                {chat.day} · {chat.answers} answer · {asker(chat)}
+                {chat.day} · {chat.answers} · {asker(chat)}
                 {reach(chat)}
               </p>
               <p>
-                <strong>Asked:</strong> {chat.question}
+                <strong>{tr('Asked:')}</strong> {chat.question}
               </p>
               <div>
-                <strong>Answered:</strong> <SessionAgentAnswer text={chat.answer} />
+                <strong>{tr('Answered:')}</strong> <SessionAgentAnswer text={chat.answer} />
               </div>
               <button
                 type="button"
                 className={panel.actionButton}
                 disabled={busy}
-                aria-label={`Delete the chat asking “${chat.question.slice(0, 60)}”`}
+                aria-label={tr('Delete the chat asking “{question}”', { question: chat.question.slice(0, 60) })}
                 onClick={() => void remove({ ids: [chat.id] })}
               >
-                Delete
+                {tr('Delete')}
               </button>
             </li>
           ))}
@@ -222,7 +236,7 @@ const AdminSessionAgentChatsPanel = ({
           disabled={busy}
           onClick={() => void run(() => readPage(cursor))}
         >
-          Show more
+          {tr('Show more')}
         </button>
       ) : null}
       {error && (
