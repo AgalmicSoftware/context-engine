@@ -18,7 +18,7 @@ export const answersReach = (sessionConfig: unknown): string => {
 
 /** By the session's title, while it has a Session Agent. */
 export const sessionAgentPageNotice = (sessionConfig: unknown): string =>
-  'The Session Agent may draw on your answers and the files you add when it answers others, never naming you. ' +
+  'The Session Agent may draw on your answers and the files you add when it responds to others, never naming you. ' +
   `They are available with your account address ${answersReach(sessionConfig)}, and may be exported; ` +
   'a summary without names or addresses may be published.';
 
@@ -26,7 +26,7 @@ export const sessionAgentPageNotice = (sessionConfig: unknown): string =>
 export const SESSION_AGENT_USE_NOTICE =
   'The Session Agent may draw on the files you added, and Detailed responses on your answers too, never naming ' +
   'you. Turning it off stops future use and keeps them out of exports made from then on; it can’t take back ' +
-  'answers already given.';
+  'responses already given.';
 
 /**
  * Behind the "?" of "Include my address with my answers". The switch changes exports and nothing else, and there
@@ -110,7 +110,7 @@ export const sessionAgentFullerAnswersNote = (sessionConfig: unknown, signedOut:
 
 /** First behind the Session Agent dialog's "?": what it reads, and that this differs from person to person. */
 export const SESSION_AGENT_ABOUT =
-  'The Session Agent reads this session’s context, shared files and results, and answers questions about them ' +
+  'The Session Agent reads this session’s context, shared files and results, and responds to questions about them ' +
   'without naming anyone. What it may read differs by person: some participants get Detailed responses, which ' +
   'include members’ answers, and the public, where allowed, gets General ones.';
 

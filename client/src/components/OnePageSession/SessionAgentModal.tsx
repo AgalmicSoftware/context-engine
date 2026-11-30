@@ -69,15 +69,15 @@ const ABOUT_LINKS = [
 ];
 
 const STORE_HELP =
-  'This question and its answer will be kept in this session’s records, available to its organisers, and may ' +
+  'This question and its response will be kept in this session’s records, available to its organisers, and may ' +
   'be exported. Untick it to keep this one out.';
 // The box starts ticked, and a chat is stored without the asker's address unless they choose it.
 const STORE_TO_START = true;
 const ADDRESS_TO_START = false;
 
 const CLOSED = {
-  session_ended: 'This session has ended, so the Session Agent no longer answers.',
-  ai_disabled: 'AI is turned off for this session, so the Session Agent isn’t answering.',
+  session_ended: 'This session has ended, so the Session Agent no longer responds.',
+  ai_disabled: 'AI is turned off for this session, so the Session Agent isn’t responding.',
 };
 
 const errorText = (error: unknown) => (error instanceof Error && error.message) || 'Something went wrong. Try again.';
@@ -105,7 +105,7 @@ const drewOn = ({ context, results, answers }: SessionAgentReply['read']) => {
     results ? 'the results' : '',
     answers ? `${count(answers, 'answer', 'answers')} from members` : '',
   ].filter(Boolean);
-  if (!parts.length) return 'Nothing in this session could be read for this answer.';
+  if (!parts.length) return 'Nothing in this session could be read for this response.';
   return `Drew on ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]}.`;
 };
 
@@ -233,9 +233,7 @@ const AgentPrompt = ({ id, options }: { id: string; options: SessionAgentRequest
             ? 'Copying isn’t allowed here. The prompt is selected: copy it by hand.'
             : ''}
       </p>
-      <p className={styles.hint}>
-        No key is in this prompt. Your agent asks as its own account, so its access may differ from yours.
-      </p>
+      <p className={styles.hint}>No key is in this prompt.</p>
     </div>
   );
 };
@@ -464,7 +462,7 @@ export default function SessionAgentModal({ sessionSlug, sessionConfig, account,
                 ) : null}
               </div>
             ) : (
-              <p className={styles.hint}>Questions and answers aren’t kept.</p>
+              <p className={styles.hint}>Questions and responses aren’t kept.</p>
             )}
             <button
               type="submit"
@@ -478,7 +476,7 @@ export default function SessionAgentModal({ sessionSlug, sessionConfig, account,
           </div>
         </form>
         <p className={styles.srOnly} role="status">
-          {asking && said ? `Still waiting for the answer: ${waitWords(said)}.` : ''}
+          {asking && said ? `Still waiting for the response: ${waitWords(said)}.` : ''}
         </p>
         {askError ? (
           <p className={styles.error} role="alert">

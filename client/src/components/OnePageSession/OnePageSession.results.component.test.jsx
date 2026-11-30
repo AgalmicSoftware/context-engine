@@ -2260,7 +2260,7 @@ describe('OnePageSession results routing', () => {
       // What it says follows the session's own results setting. This session names none, so only
       // its organisers are claimed.
       expect(notice).toHaveAccessibleDescription(
-        'The Session Agent may draw on your answers and the files you add when it answers others, never naming you. ' +
+        'The Session Agent may draw on your answers and the files you add when it responds to others, never naming you. ' +
           'They are available with your account address to this session’s organisers, and may be exported; ' +
           'a summary without names or addresses may be published.',
       );
@@ -2353,7 +2353,7 @@ describe('OnePageSession results routing', () => {
       });
       const notice = screen.getByTestId('ce-session-agent-notice-page');
       expect(notice).toHaveAccessibleDescription(
-        'The Session Agent may draw on your answers and the files you add when it answers others, never naming you. ' +
+        'The Session Agent may draw on your answers and the files you add when it responds to others, never naming you. ' +
           'They are available with your account address to this session’s organisers, and may be exported; ' +
           `a summary without names or addresses may be published. ${dataNote}`,
       );

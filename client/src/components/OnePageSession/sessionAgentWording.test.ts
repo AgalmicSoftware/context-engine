@@ -28,7 +28,7 @@ describe('sessionAgentWording', () => {
     const config = withResults(visibility);
     expect(answersReach(config)).toBe(reach);
     expect(sessionAgentPageNotice(config)).toBe(
-      'The Session Agent may draw on your answers and the files you add when it answers others, never naming you. ' +
+      'The Session Agent may draw on your answers and the files you add when it responds to others, never naming you. ' +
         `They are available with your account address ${reach}, and may be exported; ` +
         'a summary without names or addresses may be published.',
     );
@@ -50,7 +50,7 @@ describe('sessionAgentWording', () => {
     expect(SESSION_AGENT_USE_NOTICE).toBe(
       'The Session Agent may draw on the files you added, and Detailed responses on your answers too, never naming ' +
         'you. Turning it off stops future use and keeps them out of exports made from then on; it can’t take back ' +
-        'answers already given.',
+        'responses already given.',
     );
     for (const said of [SESSION_AGENT_USE_NOTICE, sessionAgentPageNotice({}), sessionAgentAddressNotice({})]) {
       // The owner's cuts stay cut.

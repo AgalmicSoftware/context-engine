@@ -377,7 +377,7 @@ describe('SessionAgentModal', () => {
       /You get General responses\. .*Responses are at most 3,000 words\./,
     );
     expect(dialog.queryByText(/^(Answers|Responses) are at most/)).not.toBeInTheDocument();
-    expect(dialog.getByText('Questions and answers aren’t kept.')).toBeInTheDocument();
+    expect(dialog.getByText('Questions and responses aren’t kept.')).toBeInTheDocument();
     // Its placeholder names the box: there's no label above it.
     expect(dialog.getByLabelText('Your question')).toBe(dialog.getByPlaceholderText('Your question'));
     expect(dialog.getByLabelText('Your question')).toHaveAttribute('maxLength', '500');
@@ -432,13 +432,13 @@ describe('SessionAgentModal', () => {
       expect(button).toHaveTextContent('Asking… · 12s');
       expect(status).toBeEmptyDOMElement();
       act(() => jest.advanceTimersByTime(18_000));
-      expect(status).toHaveTextContent('Still waiting for the answer: 30 seconds.');
+      expect(status).toHaveTextContent('Still waiting for the response: 30 seconds.');
       act(() => jest.advanceTimersByTime(29_000));
       expect(button).toHaveTextContent('Asking… · 59s');
-      expect(status).toHaveTextContent('Still waiting for the answer: 30 seconds.');
+      expect(status).toHaveTextContent('Still waiting for the response: 30 seconds.');
       act(() => jest.advanceTimersByTime(31_000));
       expect(button).toHaveTextContent('Asking… · 1:30');
-      expect(status).toHaveTextContent('Still waiting for the answer: 1 minute 30 seconds.');
+      expect(status).toHaveTextContent('Still waiting for the response: 1 minute 30 seconds.');
 
       await act(async () => answer(reply('An answer.')));
       expect(dialog.getByText('An answer.')).toBeInTheDocument();
@@ -482,7 +482,7 @@ describe('SessionAgentModal', () => {
   it('says when the session has ended or its AI is off, with no question box, pill or agent prompt', async () => {
     const ended = await renderModal({ ...member, closed: 'session_ended' });
     expect(
-      ended.dialog.getByText('This session has ended, so the Session Agent no longer answers.'),
+      ended.dialog.getByText('This session has ended, so the Session Agent no longer responds.'),
     ).toBeInTheDocument();
     expect(ended.dialog.queryByLabelText('Your question')).not.toBeInTheDocument();
     expect(ended.dialog.queryByTestId('ce-session-agent-access')).not.toBeInTheDocument();
@@ -492,7 +492,7 @@ describe('SessionAgentModal', () => {
     cleanup();
     const aiOff = await renderModal({ ...member, closed: 'ai_disabled' });
     expect(
-      aiOff.dialog.getByText('AI is turned off for this session, so the Session Agent isn’t answering.'),
+      aiOff.dialog.getByText('AI is turned off for this session, so the Session Agent isn’t responding.'),
     ).toBeInTheDocument();
     expect(aiOff.dialog.queryByTestId('ce-session-agent-access')).not.toBeInTheDocument();
   });
@@ -543,7 +543,7 @@ describe('SessionAgentModal', () => {
     expect(dialog.getByRole('button', { name: 'About storing this chat' })).toHaveAccessibleDescription(
       /will be kept in this session’s records, available to its organisers, and may be exported\. Untick it to keep this one out\./,
     );
-    expect(dialog.queryByText(/Questions and answers aren’t kept/)).not.toBeInTheDocument();
+    expect(dialog.queryByText(/Questions and responses aren’t kept/)).not.toBeInTheDocument();
     // The address choice shares the box's line.
     const keep = within(dialog.getByTestId('ce-session-agent-keep'));
     expect(keep.getByRole('radio', { name: 'No address' })).toBeChecked();
@@ -735,7 +735,7 @@ describe('SessionAgentModal', () => {
     // One prompt, its words on screen: no key, no question and no second copy button.
     expect(block).toHaveAccessibleDescription(prompt);
     expect(dialog.getByText('Paste this into your AI agent:')).toBeInTheDocument();
-    expect(dialog.getByText(/No key is in this prompt\./)).toBeInTheDocument();
+    expect(dialog.getByText('No key is in this prompt.')).toBeInTheDocument();
     expect(dialog.getAllByRole('button', { name: /copy/i })).toHaveLength(1);
     expect(block.querySelector('[data-icon="copy"]')).not.toBeNull();
 
