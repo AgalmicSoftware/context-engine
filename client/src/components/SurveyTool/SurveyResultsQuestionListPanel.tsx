@@ -2,6 +2,7 @@ import React from 'react';
 
 import SurveyResultsQuestionListCard from './SurveyResultsQuestionListCard';
 import type { SurveyResultsQuestionListDisplayPlan } from './surveyResultsQuestionSummaryStatusController';
+import { tr } from '../../utilities/i18n/translate';
 
 type SurveyResultsQuestionListPanelProps = {
   activeQuestionToggles?: Record<string, unknown>;
@@ -40,7 +41,7 @@ const SurveyResultsQuestionListPanel = ({
       showEmptyState={questionListDisplay.showEmptyState}
       styleMap={styleMap}
       tableWrapperRef={isSurveyAggregateQuestionList ? tableWrapperRef : undefined}
-      title={isSurveyAggregateQuestionList ? ' View & Sort Questions' : 'View & Sort Questions'}
+      title={(isSurveyAggregateQuestionList ? ' ' : '') + tr('View & Sort Questions')}
       trailingLabelStyle={trailingLabelStyle}
     />
   );

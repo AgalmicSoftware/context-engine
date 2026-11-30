@@ -1,3 +1,4 @@
+import { tr } from '../../utilities/i18n/translate';
 import type { ResponseSlice, UnknownRecord } from './surveyToolTypes';
 import {
   buildInterviewChangedFields,
@@ -302,7 +303,7 @@ export const buildResponsePayload = (opts: BuildResponsePayloadOptions): Respons
     // Built from a copy the Worker stripped of research material, this answer would leave the evaluation without
     // the person choosing to, so it isn't sent. Submit first tries to read it again signed in.
     if (opts.refuseWithheldConsent && isWithheldConsent(interviewProvenanceRecord))
-      throw new Error('Your research choices need a sign-in to load: submit again and approve it.');
+      throw new Error(tr('Your research choices need a sign-in to load: submit again and approve it.'));
     const interviewSource = asRecord(interviewProvenanceRecord.source);
     const researchCoverage = buildSubmittedResearchCoverage(interviewSource.researchCoverage);
     // A saved name or timestamp alone is not consent to AI attribution.

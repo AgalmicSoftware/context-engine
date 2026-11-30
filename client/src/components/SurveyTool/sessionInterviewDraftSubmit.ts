@@ -8,6 +8,7 @@ import {
   withoutWholePhrase,
   type SessionInterviewModalRecord,
 } from './sessionInterviewModalState';
+import { tr } from '../../utilities/i18n/translate';
 
 export type InterviewSubmitResult =
   | { status: 'submitted' | 'already-saved' }
@@ -148,7 +149,7 @@ export const runInterviewDraftSubmit = async ({
   if (!authenticatedForSubmit) {
     pendingSubmitBaseContextRef.current = baseSubmitContextToken;
     pendingSubmitActiveContextRef.current = '';
-    setStatus('Log in to submit…');
+    setStatus(tr('Log in to submit…'));
     setPendingSubmitAfterLogin(true);
     onRequestLogin?.();
     try {
@@ -161,8 +162,8 @@ export const runInterviewDraftSubmit = async ({
           pendingSubmitBaseContextRef,
           setPendingSubmitAfterLogin,
         });
-        setError(loginError instanceof Error ? loginError.message : 'Could not open login. Try again.');
-        setStatus('Login required');
+        setError(loginError instanceof Error ? loginError.message : tr('Could not open login. Try again.'));
+        setStatus(tr('Login required'));
       }
     } finally {
       applyingRef.current = false;
@@ -175,13 +176,13 @@ export const runInterviewDraftSubmit = async ({
     pendingSubmitBaseContextRef.current = baseSubmitContextToken;
     pendingSubmitActiveContextRef.current = attemptToken;
     setPendingSubmitAfterLogin(true);
-    setStatus('Waiting for session data…');
+    setStatus(tr('Waiting for session data…'));
     applyingRef.current = false;
     if (!disposedRef.current) setApplying(false);
     return;
   }
 
-  setStatus('Submitting');
+  setStatus(tr('Submitting'));
   // Applied drafts stay in the form only once saved; any other outcome restores what it held.
   const restoreResponses = onCaptureResponses?.(applied.map((draft) => draft.questionId));
   let saved = false;
@@ -247,7 +248,7 @@ export const runInterviewDraftSubmit = async ({
       pendingSubmitBaseContextRef.current = baseSubmitContextToken;
       pendingSubmitActiveContextRef.current = '';
       setPendingSubmitAfterLogin(true);
-      setStatus('Log in to submit…');
+      setStatus(tr('Log in to submit…'));
       return;
     }
     if (!saved) {
@@ -255,14 +256,14 @@ export const runInterviewDraftSubmit = async ({
         submitResult && typeof submitResult === 'object' && 'message' in submitResult
           ? String(submitResult.message || '')
           : '';
-      throw new Error(message || 'Could not submit the selected drafts.');
+      throw new Error(message || tr('Could not submit the selected drafts.'));
     }
     clearPendingSubmit({
       pendingSubmitActiveContextRef,
       pendingSubmitBaseContextRef,
       setPendingSubmitAfterLogin,
     });
-    setStatus(submitResult?.status === 'already-saved' ? 'Responses already saved' : 'Responses submitted');
+    setStatus(submitResult?.status === 'already-saved' ? tr('Responses already saved') : tr('Responses submitted'));
     onSubmitted?.();
   } catch (applyError) {
     if (disposedRef.current) return;
@@ -271,8 +272,8 @@ export const runInterviewDraftSubmit = async ({
       pendingSubmitBaseContextRef,
       setPendingSubmitAfterLogin,
     });
-    setError(applyError instanceof Error ? applyError.message : 'Could not apply the selected drafts.');
-    setStatus('Draft submission failed');
+    setError(applyError instanceof Error ? applyError.message : tr('Could not apply the selected drafts.'));
+    setStatus(tr('Draft submission failed'));
   } finally {
     if (!saved) await restoreResponses?.();
     applyingRef.current = false;

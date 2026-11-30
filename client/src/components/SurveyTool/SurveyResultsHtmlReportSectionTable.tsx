@@ -5,6 +5,7 @@ import type {
   SurveyResultsHtmlReportSectionKey,
   SurveyResultsHtmlReportSectionRow,
 } from './surveyResultsHtmlReportReadiness';
+import { tr } from '../../utilities/i18n/translate';
 
 export type { SurveyResultsHtmlReportSectionRow };
 
@@ -26,10 +27,10 @@ const SurveyResultsHtmlReportSectionTable = ({
   <Table size="sm" responsive className={styleMap.htmlReportSectionTable}>
     <thead>
       <tr>
-        <th scope="col">Include</th>
-        <th scope="col">Section</th>
-        <th scope="col">Availability</th>
-        <th scope="col">Why</th>
+        <th scope="col">{tr('Include')}</th>
+        <th scope="col">{tr('Section')}</th>
+        <th scope="col">{tr('Availability')}</th>
+        <th scope="col">{tr('Why')}</th>
       </tr>
     </thead>
     <tbody>
@@ -37,14 +38,14 @@ const SurveyResultsHtmlReportSectionTable = ({
         <tr key={row.key}>
           <td>
             <Input
-              aria-label={`Include ${row.label}`}
+              aria-label={tr('Include {section}', { section: row.label })}
               checked={!!selectedSections[row.key]}
               type="checkbox"
               onChange={() => onToggleSection(row.key)}
             />
           </td>
           <td>{row.label}</td>
-          <td>{row.available ? 'Available' : 'Unavailable'}</td>
+          <td>{row.available ? tr('Available') : tr('Unavailable')}</td>
           <td>{row.reason}</td>
         </tr>
       ))}

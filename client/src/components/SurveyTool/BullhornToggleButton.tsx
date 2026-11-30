@@ -3,6 +3,7 @@ import CETooltip from '../Shared/CETooltip';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBullhorn } from '@fortawesome/free-solid-svg-icons';
 import styles from './SurveyTool.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type BullhornToggleButtonProps = {
   onClick?: React.MouseEventHandler<HTMLButtonElement>;
@@ -45,8 +46,8 @@ export const resolveBullhornToggleIconClassName = ({
 const BullhornToggleButton = ({
   onClick,
   disabled = false,
-  title = 'Conviction / importance',
-  ariaLabel = 'Conviction / importance',
+  title = tr('Conviction / importance'),
+  ariaLabel = tr('Conviction / importance'),
   active = false,
 }: BullhornToggleButtonProps) => {
   const buttonRef = useRef<HTMLButtonElement | null>(null);
@@ -76,7 +77,7 @@ const BullhornToggleButton = ({
         />
       </button>
       <CETooltip target={buttonRef} placement="top" trigger="hover focus">
-        Set how strongly you hold this answer and how important it is to you.
+        {tr('Set how strongly you hold this answer and how important it is to you.')}
       </CETooltip>
     </>
   );

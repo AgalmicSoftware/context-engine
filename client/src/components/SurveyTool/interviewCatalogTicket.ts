@@ -1,5 +1,6 @@
 import { fetchWorkerWithAuth } from '../../utilities/worker/workerAuth';
 import type { InterviewCatalogTicketSource } from './sessionInterviewCatalogValidation';
+import { tr } from '../../utilities/i18n/translate';
 
 /** A ticket is renewed while it has this long left, so a copied prompt's link keeps working a while. */
 export const INTERVIEW_CATALOG_TICKET_RENEW_MS = 10 * 60 * 1000;
@@ -41,7 +42,7 @@ export const getInterviewCatalogTicket = async ({
   const body = response.ok ? await response.json().catch(() => null) : null;
   const ticket = typeof body?.ticket === 'string' && TICKET_PATTERN.test(body.ticket) ? body.ticket : '';
   const expiresAtMs = Number(body?.expiresAt) * 1000;
-  if (!ticket || !(expiresAtMs > Date.now())) throw new Error('Could not get a private catalog link for your AI.');
+  if (!ticket || !(expiresAtMs > Date.now())) throw new Error(tr('Could not get a private catalog link for your AI.'));
   const issued = { ticket, expiresAtMs };
   held.set(key, issued);
   return issued;

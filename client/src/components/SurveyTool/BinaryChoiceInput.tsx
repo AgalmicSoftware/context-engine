@@ -2,8 +2,13 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCheck, faTimes } from '@fortawesome/free-solid-svg-icons';
 import { FormGroup, Input, Label } from 'reactstrap';
 import styles from './SurveyTool.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 const BINARY_OPTIONS = ['Agree', 'Unsure', 'Disagree'] as const;
+
+/** The words a binary answer shows; the stored value stays English. Any other value shows as it is. */
+export const binaryChoiceLabel = (value: string): string =>
+  value === 'Agree' ? tr('Agree') : value === 'Unsure' ? tr('Unsure') : value === 'Disagree' ? tr('Disagree') : value;
 
 type BinaryChoiceInputProps = {
   questionId: string | number;
@@ -62,7 +67,7 @@ const BinaryChoiceInput = ({
           />
           {showIcons && option === 'Agree' && <FontAwesomeIcon icon={faCheck} className={styles.optionIcon} />}
           {showIcons && option === 'Disagree' && <FontAwesomeIcon icon={faTimes} className={styles.optionIcon} />}
-          {option}
+          {binaryChoiceLabel(option)}
         </Label>
       );
     })}

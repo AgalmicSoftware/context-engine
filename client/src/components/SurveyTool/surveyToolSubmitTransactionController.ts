@@ -1,3 +1,4 @@
+import { tr } from '../../utilities/i18n/translate';
 import type { UnknownRecord } from './surveyToolTypes';
 import { resolveSessionCapabilityProjection } from '../../utilities/session/sessionCapabilityProjection';
 
@@ -32,7 +33,7 @@ export function resolveSurveySubmitSessionTarget({
   const config = isObjectRecord(sessionConfig) ? sessionConfig : {};
   const projection = resolveSessionCapabilityProjection(config);
   if (projection.source === 'invalid_profile' || projection.source === 'missing') {
-    throw new Error('The session mode profile is missing, invalid, or unsupported.');
+    throw new Error(tr('The session mode profile is missing, invalid, or unsupported.'));
   }
   if (!projection.isWorkerCanonical) return slug;
   return {
@@ -64,7 +65,7 @@ export function filterChangedResponsesForSubmit(opts: {
   if (singleQuestionMode) {
     const qid = typeof dataRecord?.questionID === 'string' ? dataRecord.questionID : '';
     if (!dataRecord || !qid || !changedSet.has(qid)) {
-      throw new Error('No new or changed responses to submit.');
+      throw new Error(tr('No new or changed responses to submit.'));
     }
     return {
       questionIds: [qid],
@@ -78,7 +79,7 @@ export function filterChangedResponsesForSubmit(opts: {
   const filtered = all.filter((response) => response && response.questionID && changedSet.has(response.questionID));
 
   if (filtered.length === 0) {
-    throw new Error('No new or changed responses to submit.');
+    throw new Error(tr('No new or changed responses to submit.'));
   }
 
   return {
@@ -164,7 +165,7 @@ export async function normalizeSubmitReceipt(
     const receipt = await txRecord.wait();
     const receiptRecord = isObjectRecord(receipt) ? receipt : null;
     if (!receipt || (receiptRecord && receiptRecord.status !== undefined && receiptRecord.status !== 1)) {
-      throw new Error('Submission failed on-chain.');
+      throw new Error(tr('Submission failed on-chain.'));
     }
     return { ...(receiptRecord || {}), ...submittedPayloadMeta };
   }
@@ -185,5 +186,5 @@ export async function normalizeSubmitReceipt(
     return { ...txRecord, ...submittedPayloadMeta };
   }
 
-  throw new Error('No transaction was sent.');
+  throw new Error(tr('No transaction was sent.'));
 }

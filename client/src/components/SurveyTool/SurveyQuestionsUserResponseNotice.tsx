@@ -5,6 +5,7 @@ import { faExternalLinkAlt } from '@fortawesome/free-solid-svg-icons';
 
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import styles from './SurveyTool.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type SurveyQuestionsUserResponseNoticeProps = {
   isDecrypting?: boolean;
@@ -40,7 +41,7 @@ const SurveyQuestionsUserResponseNotice = ({
   return (
     <div className={styles.userResponseNotice} data-testid={E2E_TESTIDS.SURVEY_EXISTING_RESPONSE_NOTICE}>
       <p className={styles.userResponseNoticeTitle}>
-        {isSingleQuestionView ? 'Existing response detected' : 'Existing survey response detected'}
+        {isSingleQuestionView ? tr('Existing response detected') : tr('Existing survey response detected')}
       </p>
       <div className={styles.userResponseNoticeActions}>
         <Button
@@ -49,7 +50,7 @@ const SurveyQuestionsUserResponseNotice = ({
           data-testid={E2E_TESTIDS.SURVEY_START_FRESH}
           disabled={isSubmitting || isDecrypting}
         >
-          Start Fresh
+          {tr('Start Fresh')}
         </Button>
         <Button
           onClick={onDecryptEdit}
@@ -58,14 +59,14 @@ const SurveyQuestionsUserResponseNotice = ({
           disabled={isDecrypting || isSubmitting}
         >
           {isDecrypting
-            ? 'Decrypting...'
+            ? tr('Decrypting...')
             : userResponseEncrypted
               ? isSingleQuestionView
-                ? 'Decrypt / Edit'
-                : 'Decrypt / Edit All'
+                ? tr('Decrypt / Edit')
+                : tr('Decrypt / Edit All')
               : isSingleQuestionView
-                ? 'Edit Response'
-                : 'Edit All'}
+                ? tr('Edit Response')
+                : tr('Edit All')}
         </Button>
         {submittedStateActive && responseUrl && (
           <a
@@ -73,7 +74,7 @@ const SurveyQuestionsUserResponseNotice = ({
             target="_blank"
             rel="noopener noreferrer"
             className={styles.userResponseNoticeLink}
-            title="View submitted response"
+            title={tr('View submitted response')}
           >
             <FontAwesomeIcon icon={faExternalLinkAlt} />
           </a>
@@ -85,7 +86,7 @@ const SurveyQuestionsUserResponseNotice = ({
             data-testid={E2E_TESTIDS.SURVEY_EXIT_EDITING}
             disabled={isSubmitting}
           >
-            Exit Editing
+            {tr('Exit Editing')}
           </Button>
         )}
       </div>

@@ -4,11 +4,16 @@ import { faLock, faQuestionCircle, faSpinner } from '@fortawesome/free-solid-svg
 import CETooltip from '../Shared/CETooltip';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import styles from './SurveyTool.module.scss';
+import { tr } from '../../utilities/i18n/translate';
+import { trRich } from '../../utilities/i18n/translateRich';
 
 type GatedPromptNoticeProps = {
   questionId?: string;
   tooltipId: string;
   tooltipText: string;
+  /** The prompt's status (resolveQuestionPayloadDisplayState); a status with a sentence here picks it. */
+  status?: string;
+  /** For any other status, the caller's notice in pieces: "<leadingText> <statusText>. <suffix>". */
   leadingText?: string;
   statusText?: string;
   suffix?: string;
@@ -24,6 +29,35 @@ export const resolveGatedPromptLockIconStyle = (): React.CSSProperties => ({
   marginRight: 8,
 });
 
+// The notice for each prompt status; <tip> is the word that opens the tooltip.
+const noticeSentence = (
+  {
+    status = '',
+    leadingText,
+    statusText,
+    suffix,
+  }: Pick<GatedPromptNoticeProps, 'status' | 'leadingText' | 'statusText' | 'suffix'>,
+  tip: (words: string) => React.ReactNode,
+): React.ReactNode => {
+  if (status === 'unavailable')
+    return trRich('This question is <tip>unavailable</tip>. Retry loading the prompt.', { tip });
+  if (status === 'worker_sbt_gate')
+    return trRich(
+      'This question <tip>requires session access</tip>. Connect an eligible account and load the prompt to answer.',
+      { tip },
+    );
+  if (status === 'encrypted' || status === 'lit_encrypted')
+    return trRich('This question is <tip>encrypted</tip>. Decrypt the prompt to answer.', { tip });
+  if (statusText)
+    return (
+      <>
+        {leadingText} {tip(statusText)}
+        {`. ${suffix ?? ''}`}
+      </>
+    );
+  return trRich('This question is <tip>gated</tip>. Decrypt the prompt to answer.', { tip });
+};
+
 export const buildGatedPromptTooltipIconClassName = ({
   baseClassName = '',
   tooltipClassName = '',
@@ -36,14 +70,15 @@ const GatedPromptNotice = ({
   questionId = '',
   tooltipId,
   tooltipText,
-  leadingText = 'This question is',
-  statusText = 'gated',
-  suffix = 'Decrypt the prompt to answer.',
+  status,
+  leadingText,
+  statusText,
+  suffix,
   actionBusy = false,
   actionDisabled = false,
-  actionLabel = 'Decrypt Prompt',
+  actionLabel = tr('Decrypt Prompt'),
   actionTestId = E2E_TESTIDS.SURVEY_DECRYPT_PROMPT_NOTICE,
-  actionTitle = 'Decrypt gated prompt',
+  actionTitle = tr('Decrypt gated prompt'),
   onAction,
 }: GatedPromptNoticeProps) => (
   <div
@@ -56,23 +91,23 @@ const GatedPromptNotice = ({
   >
     <FontAwesomeIcon icon={faLock} style={resolveGatedPromptLockIconStyle()} />
     <span className={styles.gatedPromptNoticeText}>
-      {leadingText}{' '}
-      <span
-        id={tooltipId}
-        data-testid={`ce-gated-prompt-tooltip-${questionId}`}
-        className={styles.gatedPromptTooltipTrigger}
-        onClick={(event) => event.stopPropagation()}
-      >
-        {statusText}
-        <FontAwesomeIcon
-          icon={faQuestionCircle}
-          className={buildGatedPromptTooltipIconClassName({
-            baseClassName: styles.tooltip,
-            tooltipClassName: styles.gatedPromptTooltipIcon,
-          })}
-        />
-      </span>
-      {`. ${suffix}`}
+      {noticeSentence({ status, leadingText, statusText, suffix }, (words) => (
+        <span
+          id={tooltipId}
+          data-testid={`ce-gated-prompt-tooltip-${questionId}`}
+          className={styles.gatedPromptTooltipTrigger}
+          onClick={(event) => event.stopPropagation()}
+        >
+          {words}
+          <FontAwesomeIcon
+            icon={faQuestionCircle}
+            className={buildGatedPromptTooltipIconClassName({
+              baseClassName: styles.tooltip,
+              tooltipClassName: styles.gatedPromptTooltipIcon,
+            })}
+          />
+        </span>
+      ))}
     </span>
     {typeof onAction === 'function' && (
       <button
@@ -93,7 +128,7 @@ const GatedPromptNotice = ({
         {actionBusy ? (
           <span className={styles.maskedPromptLoading}>
             <FontAwesomeIcon icon={faSpinner} spin className={styles.maskedPromptLoadingSpinner} />
-            <span>Decrypting...</span>
+            <span>{tr('Decrypting...')}</span>
           </span>
         ) : (
           actionLabel

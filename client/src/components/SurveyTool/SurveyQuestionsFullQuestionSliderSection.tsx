@@ -10,6 +10,7 @@ import DeferredConvictionImportanceSlider from './DeferredConvictionImportanceSl
 import styles from './SurveyTool.module.scss';
 import { shouldExpandSliderToggle } from './surveyToolUtils';
 import type { SliderMode } from './surveyToolSliderState.js';
+import { tr } from '../../utilities/i18n/translate';
 
 type SurveyQuestionsFullQuestionSliderSectionProps = {
   activeSliderValue?: number;
@@ -42,7 +43,7 @@ const ClearConvictionImportanceButton = ({
   onClick: () => void;
 }) => {
   const buttonRef = useRef<HTMLButtonElement | null>(null);
-  const label = importanceToggleEnabled ? 'Undo conviction and importance' : 'Undo conviction';
+  const label = importanceToggleEnabled ? tr('Undo conviction and importance') : tr('Undo conviction');
   return (
     <>
       <button
@@ -57,8 +58,8 @@ const ClearConvictionImportanceButton = ({
       </button>
       <CETooltip target={buttonRef} placement="top" trigger="hover focus">
         {importanceToggleEnabled
-          ? 'Close the slider and undo your conviction and importance changes since you last submitted.'
-          : 'Close the slider and undo your conviction changes since you last submitted.'}
+          ? tr('Close the slider and undo your conviction and importance changes since you last submitted.')
+          : tr('Close the slider and undo your conviction changes since you last submitted.')}
       </CETooltip>
     </>
   );

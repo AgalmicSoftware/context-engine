@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "total": 6822,
+  "total": 5337,
   "directories": {
     "(root)": 12,
     "components/Admin": 623,
@@ -18,7 +18,6 @@
     "components/ResultsBuilds": 25,
     "components/SBTs": 425,
     "components/Sessions": 1494,
-    "components/SurveyTool": 1485,
     "components/TagPage": 70,
     "domains/resultsBuilds": 5,
     "domains/sbts": 1,

@@ -16,6 +16,8 @@ import SurveyResultsHtmlReportSectionTable, {
 } from './SurveyResultsHtmlReportSectionTable';
 import type { SurveyResultsHtmlReportAnalysisPayload } from './surveyResultsHtmlReportModalDescriptor';
 import type { SurveyResultsHtmlReportSectionKey } from './surveyResultsHtmlReportReadiness';
+import { tr } from '../../utilities/i18n/translate';
+import { trRich } from '../../utilities/i18n/translateRich';
 
 export type SurveyResultsHtmlReportExportModalDisplayProps = {
   analysisGenerating?: boolean;
@@ -53,18 +55,18 @@ export const HTML_REPORT_EXPORT_FORMATS: readonly {
   value: SessionResultsExportFormat;
 }[] = Object.freeze([
   {
-    description: 'Interactive local HTML',
-    label: 'Exported viewer',
+    description: tr('Interactive local HTML'),
+    label: tr('Exported viewer'),
     value: SESSION_RESULTS_EXPORT_FORMAT_VIEWER,
   },
   {
-    description: 'Static local HTML',
-    label: 'Single HTML file',
+    description: tr('Static local HTML'),
+    label: tr('Single HTML file'),
     value: SESSION_RESULTS_EXPORT_FORMAT_SINGLE_HTML,
   },
   {
-    description: 'Multi-page PDF report',
-    label: 'PDF report',
+    description: tr('Multi-page PDF report'),
+    label: tr('PDF report'),
     value: SESSION_RESULTS_EXPORT_FORMAT_PDF,
   },
 ]);
@@ -72,9 +74,9 @@ export const HTML_REPORT_EXPORT_FORMATS: readonly {
 export const buildSurveyResultsHtmlReportDownloadLabel = (
   exportFormat: SessionResultsExportFormat = SESSION_RESULTS_EXPORT_FORMAT_VIEWER,
 ): string => {
-  if (exportFormat === SESSION_RESULTS_EXPORT_FORMAT_PDF) return 'Download PDF';
-  if (exportFormat === SESSION_RESULTS_EXPORT_FORMAT_SINGLE_HTML) return 'Download Single HTML';
-  return 'Download HTML Viewer';
+  if (exportFormat === SESSION_RESULTS_EXPORT_FORMAT_PDF) return tr('Download PDF');
+  if (exportFormat === SESSION_RESULTS_EXPORT_FORMAT_SINGLE_HTML) return tr('Download Single HTML');
+  return tr('Download HTML Viewer');
 };
 
 export type SurveyResultsHtmlReportExportModalDisplayPlanInput = {
@@ -112,16 +114,16 @@ export const buildSurveyResultsHtmlReportExportModalDisplayPlan = ({
     canGenerateAnalysis:
       (isAuthorized || isDemoMode) && !!analysisPayload?.eligibility?.eligible && !analysisGenerating,
     downloadBlockedMessage: isAuthorized
-      ? 'Select only available sections, or generate selected analysis views before download.'
-      : 'Connect a wallet to enable download.',
+      ? tr('Select only available sections, or generate selected analysis views before download.')
+      : tr('Connect a wallet to enable download.'),
     downloadLabel: buildSurveyResultsHtmlReportDownloadLabel(exportFormat),
-    exporterLabel: snapshot?.exportedBy?.displayAddress || 'Not connected',
+    exporterLabel: snapshot?.exportedBy?.displayAddress || tr('Not connected'),
     generateAnalysisLabel: analysisGenerating
-      ? analysisProgress || 'Generating Analysis Views...'
+      ? analysisProgress || tr('Generating Analysis Views...')
       : isDemoMode
-        ? 'Refresh Demo Analysis'
-        : 'Generate Analysis Views',
-    sessionLabel: snapshot?.session?.name || snapshot?.session?.slug || 'Session',
+        ? tr('Refresh Demo Analysis')
+        : tr('Generate Analysis Views'),
+    sessionLabel: snapshot?.session?.name || snapshot?.session?.slug || tr('Session'),
     sessionSlugLabel: sessionSlug ? ` (${sessionSlug})` : '',
   };
 };
@@ -175,29 +177,27 @@ export const renderSurveyResultsHtmlReportExportModal = ({
       data-testid="ce-surveyresults-html-report-modal"
     >
       <ModalHeader toggle={onClose} className={styleMap.htmlReportModalHeader}>
-        Export HTML Report
+        {tr('Export HTML Report')}
       </ModalHeader>
       <ModalBody className={styleMap.htmlReportModalBody}>
         <p>
           <strong>{sessionLabel}</strong>
           {sessionSlugLabel}
         </p>
+        <p>{trRich('Export timestamp: {timestamp}', { timestamp: <strong>{snapshot?.exportedAt}</strong> })}</p>
         <p>
-          Export timestamp: <strong>{snapshot?.exportedAt}</strong>
+          {trRich('Contents: <strong>What you can see here</strong>', {
+            strong: (words: string) => <strong>{words}</strong>,
+          })}
         </p>
-        <p>
-          Contents: <strong>What you can see here</strong>
-        </p>
-        <p>
-          Downloaded by: <strong>{exporterLabel}</strong>
-        </p>
+        <p>{trRich('Downloaded by: {exporter}', { exporter: <strong>{exporterLabel}</strong> })}</p>
         {!isAuthorized && (
           <Alert color="info" fade={false} className={styleMap.htmlReportInfo}>
-            Connect a wallet to download authenticated exports.
+            {tr('Connect a wallet to download authenticated exports.')}
           </Alert>
         )}
         <div className={styleMap.htmlReportOptionGroup}>
-          <h6>Export format</h6>
+          <h6>{tr('Export format')}</h6>
           {HTML_REPORT_EXPORT_FORMATS.map((formatOption) => (
             <FormGroup check key={formatOption.value} className={styleMap.htmlReportOptionRow}>
               <Input
@@ -224,8 +224,8 @@ export const renderSurveyResultsHtmlReportExportModal = ({
                 data-testid="ce-surveyresults-html-report-demo-mode"
               />
               <Label check for="html-report-demo-mode">
-                <strong>Demo preview mode</strong>
-                <small>Use local demo analysis sections without AI or wallet auth.</small>
+                <strong>{tr('Demo preview mode')}</strong>
+                <small>{tr('Use local demo analysis sections without AI or wallet auth.')}</small>
               </Label>
             </FormGroup>
           </div>
@@ -246,11 +246,11 @@ export const renderSurveyResultsHtmlReportExportModal = ({
         />
         {needsAnalysisGeneration && (
           <Alert color="info" fade={false} className={styleMap.htmlReportInfo}>
-            Selected analysis sections need generated data before download.
+            {tr('Selected analysis sections need generated data before download.')}
           </Alert>
         )}
         <Alert color="warning" fade={false} className={styleMap.htmlReportWarning}>
-          Includes what you decrypted, answers and responder addresses. Your address is stamped on the file.
+          {tr('Includes what you decrypted, answers and responder addresses. Your address is stamped on the file.')}
         </Alert>
         {!canDownload && (
           <Alert color="info" fade={false} className={styleMap.htmlReportInfo}>

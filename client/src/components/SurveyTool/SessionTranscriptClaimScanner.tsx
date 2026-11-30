@@ -10,6 +10,7 @@ import {
   type TranscriptClaim,
 } from './sessionTranscriptClaim';
 import styles from './SurveyTool.module.scss';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
 // Fast enough to catch every code as it passes, without keeping a phone's only thread busy.
 const SCAN_GAP_MS = 90;
@@ -53,7 +54,8 @@ export default function SessionTranscriptClaimScanner({ sessionSlug, firstFrame 
       const result = await unpackClaim(packed);
       if (stopped) return true;
       if (!result.ok) setProblem(result.error);
-      else if (result.claim.sessionSlug !== latest.current.sessionSlug) setProblem('This code is for another session.');
+      else if (result.claim.sessionSlug !== latest.current.sessionSlug)
+        setProblem(tr('This code is for another session.'));
       else {
         stop();
         latest.current.onClaim(result.claim);
@@ -99,7 +101,7 @@ export default function SessionTranscriptClaimScanner({ sessionSlug, firstFrame 
               setOtherSession('');
               await receive(frame);
             } else if (destination === 'other') setOtherSession(code.data);
-            else setProblem('That code isn’t someone’s part of a conversation.');
+            else setProblem(tr('That code isn’t someone’s part of a conversation.'));
           }
         }
         if (!stopped) timer = setTimeout(() => void tick(), SCAN_GAP_MS);
@@ -117,8 +119,8 @@ export default function SessionTranscriptClaimScanner({ sessionSlug, firstFrame 
       const name = failure instanceof Error ? failure.name : '';
       setProblem(
         name === 'NotAllowedError'
-          ? 'Allow the camera to scan the code, or ask for the link instead.'
-          : 'The camera could not start. Ask for the link instead.',
+          ? tr('Allow the camera to scan the code, or ask for the link instead.')
+          : tr('The camera could not start. Ask for the link instead.'),
       );
     });
     return stop;
@@ -130,9 +132,16 @@ export default function SessionTranscriptClaimScanner({ sessionSlug, firstFrame 
   return (
     <div className={styles.sessionClaimScanner} data-testid={E2E_TESTIDS.SESSION_CLAIM_SCANNER}>
       {/* Only the code is shown: nothing the camera sees is stored or sent. */}
-      <video ref={videoRef} className={styles.sessionClaimVideo} muted playsInline aria-label="Camera view" />
+      <video ref={videoRef} className={styles.sessionClaimVideo} muted playsInline aria-label={tr('Camera view')} />
       <p role="status" aria-live="polite">
-        {total ? `Got ${collected} of ${total} pieces. Keep the camera on the code.` : 'Point the camera at the code.'}
+        {total
+          ? trPlural(
+              total,
+              'Got {collected} of {count} pieces. Keep the camera on the code.',
+              'Got {collected} of {count} pieces. Keep the camera on the code.',
+              { collected, count: total },
+            )
+          : tr('Point the camera at the code.')}
       </p>
       {total ? <progress className={styles.sessionClaimMeter} value={collected} max={total} /> : null}
       {problem ? (
@@ -142,11 +151,11 @@ export default function SessionTranscriptClaimScanner({ sessionSlug, firstFrame 
       ) : null}
       {otherSession ? (
         <p role="alert">
-          This code is for another session. <a href={otherSession}>Open that session</a>
+          {tr('This code is for another session.')} <a href={otherSession}>{tr('Open that session')}</a>
         </p>
       ) : null}
       <Button type="button" className={styles.sessionRecordingButton} onClick={onCancel}>
-        Cancel
+        {tr('Cancel')}
       </Button>
     </div>
   );

@@ -7,9 +7,11 @@ import SessionDataNote from './SessionDataNote';
 import { RESEARCH_DOC_URL } from './SessionInterviewResearchConsent';
 import styles from './SurveyTool.module.scss';
 import consentStyles from './SessionInterviewResearchConsent.module.scss';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
-export const HIDDEN_DRAFTS_ABOUT =
-  'Some of your AI’s drafts start blank, so you answer before you see its guess. This measures how well your AI predicts you. Untick “Share for research” to see every draft and keep no research record.';
+export const HIDDEN_DRAFTS_ABOUT = tr(
+  'Some of your AI’s drafts start blank, so you answer before you see its guess. This measures how well your AI predicts you. Untick “Share for research” to see every draft and keep no research record.',
+);
 
 type Props = {
   draftCount: number;
@@ -27,23 +29,29 @@ export default function SessionInterviewPrefillStatus({ draftCount, hiddenCount,
   return (
     <div className={styles.sessionInterviewPrefillStatus} data-testid={E2E_TESTIDS.SESSION_INTERVIEW_PREFILL_STATUS}>
       <p className={styles.sessionInterviewPrefillStatusLine}>
-        Your AI drafted {draftCount} {draftCount === 1 ? 'answer' : 'answers'}
+        {trPlural(draftCount, 'Your AI drafted {count} answer', 'Your AI drafted {count} answers', {
+          count: draftCount,
+        })}
       </p>
       {hiddenCount > 0 ? (
         <p className={styles.sessionInterviewPrefillStatusLine}>
           <strong>
-            {hiddenCount} {hiddenCount === 1 ? 'is' : 'are'} hidden until you answer, to test how well your AI predicts
-            you.
+            {trPlural(
+              hiddenCount,
+              '{count} is hidden until you answer, to test how well your AI predicts you.',
+              '{count} are hidden until you answer, to test how well your AI predicts you.',
+              { count: hiddenCount },
+            )}
           </strong>{' '}
           <a className={consentStyles.researchLink} href={RESEARCH_DOC_URL} target="_blank" rel="noreferrer">
-            How it works
+            {tr('How it works')}
           </a>
           <button
             type="button"
             id={helpId}
             className={consentStyles.researchHelp}
             data-ce-control-appearance="frameless"
-            aria-label="About hidden drafts"
+            aria-label={tr('About hidden drafts')}
             aria-describedby={`${helpId}-description`}
           >
             <FontAwesomeIcon icon={faQuestionCircle} />

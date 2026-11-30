@@ -3,6 +3,7 @@ import { useEffect, useId, useState } from 'react';
 import { Button, Input } from 'reactstrap';
 import { normalizeSessionName, type SessionNames, type SessionNamesSource } from '../../utilities/session/sessionNames';
 import styles from './SurveyTool.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type SessionInterviewUserNameProps = {
   /** The session's place for names; the box shows only where it keeps them and they are on. */
@@ -61,13 +62,13 @@ const SessionInterviewUserName = ({
         setTouched(false);
       })
       .catch((reason: unknown) => {
-        setError(reason instanceof Error && reason.message ? reason.message : "The name couldn't be saved.");
+        setError(reason instanceof Error && reason.message ? reason.message : tr("The name couldn't be saved."));
       })
       .finally(() => setSaving(false));
   };
   return (
-    <section className={styles.sessionInterviewUserName} aria-label="Your username">
-      <label htmlFor={inputId}>Username (optional)</label>
+    <section className={styles.sessionInterviewUserName} aria-label={tr('Your username')}>
+      <label htmlFor={inputId}>{tr('Username (optional)')}</label>
       <div className={styles.sessionInterviewUserNameRow}>
         <Input
           id={inputId}
@@ -89,7 +90,7 @@ const SessionInterviewUserName = ({
           <Button
             type="button"
             className={styles.sessionListeningGenerate}
-            aria-label="Save username"
+            aria-label={tr('Save username')}
             aria-busy={saving}
             disabled={disabled || saving}
             onClick={save}

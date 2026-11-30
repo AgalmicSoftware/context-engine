@@ -1,5 +1,6 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react';
 import type { InterviewDraftResponse } from './sessionInterview';
+import { tr } from '../../utilities/i18n/translate';
 import {
   hasDraftValue,
   includesWholePhrase,
@@ -36,7 +37,7 @@ const joinInterviewComments = (own: string, proposed: string): string => {
 export const startingInterviewComment = (proposed: unknown, earlier: unknown): string =>
   earlier === '*' ? '' : joinInterviewComments(String(earlier ?? ''), String(proposed ?? ''));
 
-export type InterviewCommentChoice = { label: 'Both' | 'Mine' | 'AI’s'; value: string };
+export type InterviewCommentChoice = { label: string; value: string };
 
 /** Quick choices when the person has a comment and the AI proposes something else, each a different text. */
 export const interviewCommentChoices = (proposed: unknown, earlier: unknown): InterviewCommentChoice[] => {
@@ -45,10 +46,10 @@ export const interviewCommentChoices = (proposed: unknown, earlier: unknown): In
   const suggestion = String(proposed ?? '');
   if (!addsToInterviewComment(own, suggestion) || (!locked && !own.trim())) return [];
   const choices: InterviewCommentChoice[] = [
-    ...(locked ? [] : [{ label: 'Both' as const, value: joinInterviewComments(own, suggestion) }]),
+    ...(locked ? [] : [{ label: tr('Both'), value: joinInterviewComments(own, suggestion) }]),
     // A locked comment is kept by leaving the comment as it is.
-    { label: 'Mine', value: own },
-    { label: 'AI’s', value: suggestion },
+    { label: tr('Mine'), value: own },
+    { label: tr('AI’s'), value: suggestion },
   ];
   return choices.filter(({ value }, index) => choices.findIndex((choice) => choice.value === value) === index);
 };

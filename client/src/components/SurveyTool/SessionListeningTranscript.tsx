@@ -4,6 +4,7 @@ import { faCaretDown, faTimes } from '@fortawesome/free-solid-svg-icons';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import { PART_BREAK } from '../../utilities/audio/rollingTranscription';
 import styles from './SurveyTool.module.scss';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
 type SessionListeningTranscriptToggleProps = {
   // Characters in the transcript, without surrounding whitespace.
@@ -30,8 +31,8 @@ export function SessionListeningTranscriptToggle({
       aria-busy={pending}
       data-testid={E2E_TESTIDS.SESSION_LISTENING_TRANSCRIPT_DETAILS}
     >
-      <span>Transcript</span>
-      <span>{length} chars</span>
+      <span>{tr('Transcript')}</span>
+      <span>{trPlural(length, '{count} chars', '{count} chars', { count: length })}</span>
       <FontAwesomeIcon
         icon={faCaretDown}
         className={[styles.sessionListeningTranscriptCaret, open ? styles.sessionListeningTranscriptCaretExpanded : '']
@@ -90,7 +91,7 @@ export function SessionListeningTranscript({
           // It scrolls, so the keyboard has to be able to reach it.
           tabIndex={0}
           role="region"
-          aria-label="Transcript"
+          aria-label={tr('Transcript')}
           onScroll={({ currentTarget: box }) => {
             readingTopRef.current = box.scrollTop;
             followRef.current = box.scrollHeight - box.scrollTop - box.clientHeight <= FOLLOW_SLACK_PX;
@@ -102,7 +103,7 @@ export function SessionListeningTranscript({
             if (partStart)
               return (
                 <p key={index} className={styles.sessionTranscriptPartBreak}>
-                  Part {partStart[1]}
+                  {tr('Part {number}', { number: partStart[1] })}
                 </p>
               );
             const lettered = LETTERED_LINE.exec(line);
@@ -125,7 +126,7 @@ export function SessionListeningTranscript({
                         data-ce-control-appearance="frameless"
                         // Out of the tab order: the person buttons under the transcript reach the same codes.
                         tabIndex={-1}
-                        title={`Show Person ${turn[2]}’s code`}
+                        title={tr('Show {person}’s code', { person: `Person ${turn[2]}` })}
                         onClick={() => onSelectSpeaker(`Person ${turn[2]}`)}
                       >
                         {label}
@@ -147,8 +148,8 @@ export function SessionListeningTranscript({
           className={styles.sessionListeningClearTranscript}
           onClick={onClear}
           disabled={clearDisabled}
-          aria-label="Clear transcript"
-          title="Clear transcript"
+          aria-label={tr('Clear transcript')}
+          title={tr('Clear transcript')}
           data-testid={E2E_TESTIDS.SESSION_LISTENING_CLEAR}
         >
           <FontAwesomeIcon icon={faTimes} />

@@ -52,17 +52,22 @@ const normalizeJsonInputForDisplay = (jsonInput: unknown, onInvalidInput: (...ar
     try {
       jsonObject = JSON.parse(jsonInput);
     } catch (e) {
+      // i18n-ignore: a log line
       onInvalidInput('Invalid JSON string for display:', e, 'Input:', jsonInput);
+      // i18n-ignore: a value in the developer's JSON view
       jsonObject = { error: 'Invalid JSON input', original: jsonInput };
     }
   } else if (typeof jsonInput === 'object') {
     jsonObject = jsonInput;
   } else {
+    // i18n-ignore: a log line
     onInvalidInput('Invalid input for jsonTreeDisplay: Expected string or object, got', typeof jsonInput);
+    // i18n-ignore: a value in the developer's JSON view
     jsonObject = { error: 'Invalid input type', original: String(jsonInput) };
   }
 
   if (!jsonObject) {
+    // i18n-ignore: a value in the developer's JSON view
     jsonObject = { error: 'JSON became null after processing' };
   }
 

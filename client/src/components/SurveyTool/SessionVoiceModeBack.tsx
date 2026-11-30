@@ -4,6 +4,7 @@ import { UncontrolledTooltip } from 'reactstrap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faArrowLeft } from '@fortawesome/free-solid-svg-icons';
 import styles from './SurveyTool.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 /** The dialog's Back, for the Interview header the interview panel renders; none leaves Back out. */
 export const VoiceModeBackContext = createContext<(() => void) | null>(null);
@@ -22,7 +23,7 @@ export default function SessionVoiceModeBackButton({ id, onBack, disabled = fals
         id={id}
         className={styles.sessionInterviewHeaderButton}
         data-ce-control-appearance="frameless"
-        aria-label="Back to Voice mode"
+        aria-label={tr('Back to Voice mode')}
         disabled={disabled}
         data-testid="ce-voice-mode-back"
         onClick={onBack}
@@ -30,7 +31,7 @@ export default function SessionVoiceModeBackButton({ id, onBack, disabled = fals
         <FontAwesomeIcon icon={faArrowLeft} />
       </button>
       <UncontrolledTooltip target={id} placement="bottom" trigger="hover focus">
-        Back to Voice mode
+        {tr('Back to Voice mode')}
       </UncontrolledTooltip>
     </>
   );

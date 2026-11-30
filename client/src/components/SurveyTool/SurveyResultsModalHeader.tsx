@@ -5,6 +5,8 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBookmark, faExternalLinkAlt } from '@fortawesome/free-solid-svg-icons';
 
 import { toSafeLinkHref } from '../../utilities/arweave/arweaveUrls.js';
+import { tr } from '../../utilities/i18n/translate';
+import { trRich } from '../../utilities/i18n/translateRich';
 
 export type SurveyResultsDemoViewOption = {
   key: string;
@@ -56,20 +58,23 @@ const SurveyResultsModalHeader = ({
     <div className={styleMap.modalHeaderContent}>
       <div className={styleMap.modalHeaderTitleBlock}>
         <h2 className={styleMap.modalTitle}>
-          {viewMode === 'survey' ? `${surveyTitle ? `${surveyTitle}` : 'Survey Results'}` : 'Question Results'}
+          {viewMode === 'survey' ? surveyTitle || tr('Survey Results') : tr('Question Results')}
         </h2>
       </div>
 
       {viewMode === 'survey' && currentSurveyId && (
         <div className={styleMap.modalSubtitle}>
           <span className={styleMap.surveyIdMeta}>
-            Survey ID:{' '}
-            <a
-              href={`/survey/${encodeURIComponent(currentSurveyId)}${effectiveSlug ? `?session=${encodeURIComponent(effectiveSlug)}` : ''}`}
-              className={styleMap.surveyIdLink}
-            >
-              {surveyIdAbbreviation || currentSurveyId}
-            </a>
+            {trRich('Survey ID: {survey}', {
+              survey: (
+                <a
+                  href={`/survey/${encodeURIComponent(currentSurveyId)}${effectiveSlug ? `?session=${encodeURIComponent(effectiveSlug)}` : ''}`}
+                  className={styleMap.surveyIdLink}
+                >
+                  {surveyIdAbbreviation || currentSurveyId}
+                </a>
+              ),
+            })}
           </span>
           <FontAwesomeIcon
             icon={faBookmark}
@@ -80,7 +85,7 @@ const SurveyResultsModalHeader = ({
             }}
             color={hasBookmark({ surveys: bookmarkedSurveyIDs }, 'surveys', currentSurveyId) ? 'gold' : 'grey'}
             style={surveyBookmarkStyle}
-            title="Bookmark Survey ID"
+            title={tr('Bookmark Survey ID')}
           />
         </div>
       )}
@@ -117,7 +122,7 @@ const SurveyResultsModalHeader = ({
       {isDemoQuestionResults && (
         <div
           className={styleMap.demoResultsViewNav}
-          aria-label="Demo results views"
+          aria-label={tr('Demo results views')}
           data-testid="ce-surveyresults-demo-view-nav"
         >
           {demoResultsViewOptions.map((option: SurveyResultsDemoViewOption) => {

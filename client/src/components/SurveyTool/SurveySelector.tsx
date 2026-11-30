@@ -92,6 +92,7 @@ import {
   filterQuestionsByAuthoritativePool,
   resolveAuthoritativeQuestionPoolScope,
 } from './surveyAuthoritativeQuestionPool';
+import { tr } from '../../utilities/i18n/translate';
 
 export const SURVEY_SELECTOR_ACTIVE_FILTER_COLOR = 'var(--ce-data-series-8)';
 
@@ -1075,7 +1076,7 @@ export class SurveySelector extends Component<any, any> {
     getSurveyDocumentLinkTitle(survey);
 
   renderQuestionSelectorLabel = ({
-    prefixLabel = 'Questions',
+    prefixLabel = tr('Questions'),
     count = 0,
     encryptedCount = 0,
     showEncryptedCount = true,
@@ -1103,7 +1104,7 @@ export class SurveySelector extends Component<any, any> {
             <span className={styles.questionSelectorEncryptedValue}>{encryptedCount}</span>
           </span>
         )}
-        {showCacheError ? <span className={styles.questionSelectorMeta}>(cache error)</span> : null}
+        {showCacheError ? <span className={styles.questionSelectorMeta}>{tr('(cache error)')}</span> : null}
         {showSpinner ? (
           <span className={styles.questionSelectorSpinner}>
             <FontAwesomeIcon icon={faSpinner} spin />
@@ -1184,8 +1185,8 @@ export class SurveySelector extends Component<any, any> {
         dropdownTitle = this.renderQuestionSelectorLabel({
           prefixLabel:
             questionSelectorCounts.count > 0 && (filteredQuestionCount > 0 || hasFallbackQuestionPool)
-              ? 'Questions'
-              : 'Loading...',
+              ? tr('Questions')
+              : tr('Loading...'),
           count: questionSelectorCounts.count,
           encryptedCount: questionSelectorCounts.encryptedCount,
           showEncryptedCount: false,
@@ -1213,7 +1214,7 @@ export class SurveySelector extends Component<any, any> {
         // Show spinner if internal loading OR cache flags are not ready.
         dropdownTitle = (
           <span>
-            {showLongLoading ? 'Loading... ' : 'Surveys '} <FontAwesomeIcon icon={faSpinner} spin />
+            {showLongLoading ? tr('Loading... ') : tr('Surveys ')} <FontAwesomeIcon icon={faSpinner} spin />
           </span>
         );
       } else if (selectedSurvey) {
@@ -1240,14 +1241,14 @@ export class SurveySelector extends Component<any, any> {
         // If ID provided but not found yet (and not technically "loading" entire list), show explicit loading state
         dropdownTitle = (
           <span>
-            Loading Survey... <FontAwesomeIcon icon={faSpinner} spin />
+            {tr('Loading Survey...')} <FontAwesomeIcon icon={faSpinner} spin />
           </span>
         );
       } else if (surveys.length === 0) {
         // Only show "No surveys found" if we are NOT loading AND cache IS ready.
-        dropdownTitle = 'No surveys found';
+        dropdownTitle = tr('No surveys found');
       } else {
-        dropdownTitle = 'Select survey';
+        dropdownTitle = tr('Select survey');
       }
     }
 
@@ -1369,13 +1370,13 @@ export class SurveySelector extends Component<any, any> {
 
                     {surveys.length === 0 && viewMode === 'survey' && (
                       <DropdownItem disabled className={styles.dropdownItem}>
-                        No surveys found in cache.
+                        {tr('No surveys found in cache.')}
                       </DropdownItem>
                     )}
                   </>
                 ) : (
                   <DropdownItem disabled className={styles.dropdownItem}>
-                    Surveys are still loading...
+                    {tr('Surveys are still loading...')}
                   </DropdownItem>
                 )}
               </DropdownMenu>
@@ -1389,8 +1390,8 @@ export class SurveySelector extends Component<any, any> {
             data-testid={E2E_TESTIDS.SURVEY_FILTER_TOGGLE}
             onClick={this.toggleFilterModal}
             style={filterButtonStyle}
-            aria-label="Filter questions"
-            title="Filter questions"
+            aria-label={tr('Filter questions')}
+            title={tr('Filter questions')}
           >
             <FontAwesomeIcon icon={faFilter} id={styles.filterIcon} style={filterIconStyle} />
             {isFilterActive && (
@@ -1402,7 +1403,7 @@ export class SurveySelector extends Component<any, any> {
         )}
 
         <Button onClick={this.toggleShowResults} id={styles.showResultsButton}>
-          Results
+          {tr('Results')}
         </Button>
 
         <button
@@ -1416,7 +1417,7 @@ export class SurveySelector extends Component<any, any> {
 
         {/* Always present, so screen readers hear the text that arrives in it. */}
         <span className={styles.pileSubmitStatusText} role="status">
-          {showHeaderSubmitted ? 'Your answers are submitted.' : ''}
+          {showHeaderSubmitted ? tr('Your answers are submitted.') : ''}
         </span>
         {showHeaderSubmitButton ? (
           <div className={styles.headerSubmitActions}>
@@ -1424,7 +1425,7 @@ export class SurveySelector extends Component<any, any> {
               type="button"
               className={buildSurveySelectorHeaderSubmitButtonClassName(styles)}
               onClick={this.handleHeaderSubmitClick}
-              title="Submit responses"
+              title={tr('Submit responses')}
               data-testid={E2E_TESTIDS.SURVEY_SUBMIT}
               disabled={!!pendingSubmitStats.isSubmitting}
               // The count shows in the corner without its brackets; the name keeps them.
@@ -1445,8 +1446,8 @@ export class SurveySelector extends Component<any, any> {
               className={styles.pileIconButton}
               onClick={this.handleHeaderRevertClick}
               disabled={!!pendingSubmitStats.isSubmitting}
-              aria-label="Clear pending changes"
-              title="Clear changes"
+              aria-label={tr('Clear pending changes')}
+              title={tr('Clear changes')}
               data-ce-control-appearance="frameless"
             >
               <FontAwesomeIcon icon={faTimes} />
@@ -1486,7 +1487,7 @@ export class SurveySelector extends Component<any, any> {
 
         {/* Create survey */}
         {createSurveyMode && (
-          <React.Suspense fallback={<LazyFallback label="Loading Question Authoring..." minHeight="160px" />}>
+          <React.Suspense fallback={<LazyFallback label={tr('Loading Question Authoring...')} minHeight="160px" />}>
             <LazyCreateQuestionsAndSurveys
               {...this.props}
               toggleLoginModal={this.props.toggleLoginModal}
@@ -1503,7 +1504,7 @@ export class SurveySelector extends Component<any, any> {
 
         {/* Survey / questions views */}
         {viewMode !== 'questions' && selectedSurvey && SurveyQuestionsComponent && (
-          <React.Suspense fallback={<LazyFallback label="Loading Questions..." minHeight="160px" />}>
+          <React.Suspense fallback={<LazyFallback label={tr('Loading Questions...')} minHeight="160px" />}>
             <SurveyQuestionsComponent
               ref={this.surveyQuestionsRef}
               useHeaderSubmit={true}
@@ -1547,7 +1548,7 @@ export class SurveySelector extends Component<any, any> {
         )}
 
         {showResults && (
-          <React.Suspense fallback={<LazyFallback label="Loading Results..." minHeight="160px" />}>
+          <React.Suspense fallback={<LazyFallback label={tr('Loading Results...')} minHeight="160px" />}>
             <LazySurveyResults
               isOpen={showResults}
               onClose={this.closeShowResults}
@@ -1824,6 +1825,7 @@ export class QuestionsDashboard extends Component<any, any> {
             (readQuestionsCacheRef(String(extraSlug || '')) as QuestionsDashboardQuestionCacheByNet) || {};
         } catch (e: unknown) {
           surveyLog.error(
+            // i18n-ignore: console log text
             'QuestionsDashboard: Error reading questionsCache from mirror for slug "' + extraSlug + '":',
             e,
           );
@@ -1972,10 +1974,10 @@ export class QuestionsDashboard extends Component<any, any> {
         {filterLoading ? (
           <div className={styles.loadingContainer}>
             <FontAwesomeIcon icon={faSpinner} spin size="2x" />
-            <p>Applying filter...</p>
+            <p>{tr('Applying filter...')}</p>
           </div>
         ) : SurveyQuestionsComponent ? (
-          <React.Suspense fallback={<LazyFallback label="Loading Questions..." minHeight="160px" />}>
+          <React.Suspense fallback={<LazyFallback label={tr('Loading Questions...')} minHeight="160px" />}>
             <SurveyQuestionsComponent
               ref={this.props.surveyQuestionsRef}
               account={this.props.account}

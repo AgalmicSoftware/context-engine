@@ -1,6 +1,7 @@
 import { buildSurveyResultsAlertMessagePatch } from './surveyResultsHelpers';
 import type { SurveyResultsHtmlReportReadinessPlan } from './surveyResultsHtmlReportReadiness';
 import type { SurveyResultsHtmlReportDownloadStatePatch } from './surveyResultsHtmlReportStatePatches';
+import { tr } from '../../utilities/i18n/translate';
 
 export type SurveyResultsHtmlReportDownloadAttemptPlan =
   | {
@@ -28,7 +29,7 @@ export const buildSurveyResultsHtmlReportDownloadAttemptPlan = ({
     return {
       blockedReason: 'not-authorized',
       statePatch: buildSurveyResultsAlertMessagePatch(
-        'Connect a wallet with permission to view these results before export.',
+        tr('Connect a wallet with permission to view these results before export.'),
       ),
       status: 'blocked',
     };
@@ -36,7 +37,9 @@ export const buildSurveyResultsHtmlReportDownloadAttemptPlan = ({
   if (!readinessPlan.hasExportableSections) {
     return {
       blockedReason: 'no-exportable-sections',
-      statePatch: buildSurveyResultsAlertMessagePatch('Select at least one available report section before export.'),
+      statePatch: buildSurveyResultsAlertMessagePatch(
+        tr('Select at least one available report section before export.'),
+      ),
       status: 'blocked',
     };
   }
@@ -44,7 +47,7 @@ export const buildSurveyResultsHtmlReportDownloadAttemptPlan = ({
     return {
       blockedReason: 'analysis-generating',
       statePatch: buildSurveyResultsAlertMessagePatch(
-        'Wait for analysis generation to finish before downloading the report.',
+        tr('Wait for analysis generation to finish before downloading the report.'),
       ),
       status: 'blocked',
     };
@@ -53,7 +56,7 @@ export const buildSurveyResultsHtmlReportDownloadAttemptPlan = ({
     return {
       blockedReason: 'unavailable-selected-sections',
       statePatch: buildSurveyResultsAlertMessagePatch(
-        'Generate selected analysis views before downloading the report.',
+        tr('Generate selected analysis views before downloading the report.'),
       ),
       status: 'blocked',
     };
@@ -72,4 +75,4 @@ export const buildSurveyResultsHtmlReportDownloadSuccessPatch = (): SurveyResult
 });
 
 export const buildSurveyResultsHtmlReportDownloadFailurePatch = (): SurveyResultsHtmlReportDownloadStatePatch =>
-  buildSurveyResultsAlertMessagePatch('Unable to export the HTML report.');
+  buildSurveyResultsAlertMessagePatch(tr('Unable to export the HTML report.'));

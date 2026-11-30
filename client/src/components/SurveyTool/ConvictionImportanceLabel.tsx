@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import styles from './SurveyTool.module.scss';
 import type { SliderMode } from './surveyToolSliderState.js';
+import { tr } from '../../utilities/i18n/translate';
 
 type ConvictionImportanceLabelProps = {
   importanceToggleEnabled?: boolean;
@@ -33,7 +34,7 @@ const ConvictionImportanceLabel = ({
   if (!importanceToggleEnabled) {
     return (
       <h6 className={`${styles.importanceText} ${styles.convictionValueRow}`}>
-        <span className={styles.convictionToggleLabel}>Conviction</span>
+        <span className={styles.convictionToggleLabel}>{tr('Conviction')}</span>
         <span className={styles.convictionToggleValue}>{convictionValue}</span>
       </h6>
     );
@@ -53,7 +54,7 @@ const ConvictionImportanceLabel = ({
           })}
           onClick={() => onSelectMode('conviction')}
         >
-          <span className={styles.convictionToggleLabel}>Conviction</span>
+          <span className={styles.convictionToggleLabel}>{tr('Conviction')}</span>
           <span className={styles.convictionToggleValue}>{convictionValue}</span>
         </button>
         {isExpanded ? (
@@ -66,7 +67,7 @@ const ConvictionImportanceLabel = ({
             })}
             onClick={() => onSelectMode('importance')}
           >
-            <span className={styles.convictionToggleLabel}>Importance</span>
+            <span className={styles.convictionToggleLabel}>{tr('Importance')}</span>
             <span className={styles.convictionToggleValue}>{importanceValue}</span>
           </button>
         ) : null}

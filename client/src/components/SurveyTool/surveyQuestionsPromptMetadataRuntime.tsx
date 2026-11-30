@@ -2,6 +2,7 @@ import { getDecryptCacheGeneration } from '../../utilities/crypto/cryptography.j
 import { stampDecryptedQuestion } from '../../utilities/survey/decryptedQuestionReader';
 import type { SurveyQuestionsLegacyRecord, SurveyQuestionsLegacyValue } from './surveyQuestionsTypes.js';
 import { PromptWithChoiceKind } from './MultichoiceQuestionInput';
+import { tr } from '../../utilities/i18n/translate';
 
 export type SurveyQuestionsPromptMetadataRuntime = SurveyQuestionsLegacyRecord;
 
@@ -456,7 +457,7 @@ export const createSurveyQuestionsPromptMetadataRuntime = (
     const qid: SurveyQuestionsLegacyValue = String(question?.id || '')
       .trim()
       .toLowerCase();
-    const promptText: SurveyQuestionsLegacyValue = question?.prompt || 'Question';
+    const promptText: SurveyQuestionsLegacyValue = question?.prompt || tr('Question');
     const promptMasked: SurveyQuestionsLegacyValue = isMaskedPromptText(promptText);
     const payloadDisplay: SurveyQuestionsLegacyValue = getQuestionPayloadDisplayState(question);
     const promptReloading: SurveyQuestionsLegacyValue = isQuestionFieldBusy(qid, 'prompt');

@@ -5,6 +5,7 @@ import { buildResponseGatePolicy } from '../../utilities/crypto/litGatePolicy.js
 import { buildSbtDetailPath } from '../../utilities/sbt/sbtDetailPath.js';
 import { getShortenedAddress } from 'utilities/ui/displayHelpers.js';
 import { t } from '../../utilities/ui/terminology.js';
+import { tr } from '../../utilities/i18n/translate';
 import {
   buildSurveyResultsAlertMessagePatch,
   buildSurveyResultsLockedResponsesDecryptCompletePatch,
@@ -433,7 +434,7 @@ export const createSurveyResultsLockedResponsesRuntime = ({
     const state = ports.getState();
     if (state.lockedResponsesDecrypting) return;
     if (!props.loginComplete || !props.account) {
-      ports.applyStatePatch(buildSurveyResultsAlertMessagePatch('Login required to decrypt locked responses.'));
+      ports.applyStatePatch(buildSurveyResultsAlertMessagePatch(tr('Login required to decrypt locked responses.')));
       return;
     }
 

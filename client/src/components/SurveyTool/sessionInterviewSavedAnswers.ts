@@ -12,6 +12,7 @@ import {
   type ResponseSlice as DiffSlice,
 } from './surveyToolChangedFieldsController';
 import { hasMeaningfulFieldValue } from './surveyToolDraftState';
+import { tr } from '../../utilities/i18n/translate';
 
 type RecordValue = Record<string, unknown>;
 const fields = ['answers', 'additionalComments', 'importance', 'conviction'] as const;
@@ -35,7 +36,7 @@ export const loadSessionInterviewSavedAnswers = async ({
   sessionConfig: RecordValue;
   signal: AbortSignal;
 }): Promise<RecordValue[] | null> => {
-  if (!account) throw new Error('Sign in to load your saved answers.');
+  if (!account) throw new Error(tr('Sign in to load your saved answers.'));
   const ids = [...new Set(questionIds.map((id) => id.toLowerCase()))];
   signal.throwIfAborted();
   if (isWorkerCanonicalSessionConfig(sessionConfig)) {
@@ -86,7 +87,7 @@ export const loadSessionInterviewSavedAnswers = async ({
           throwOnError: true,
           forceArweaveFetch: true,
         });
-        if (!response) throw new Error('A saved answer could not be read.');
+        if (!response) throw new Error(tr('A saved answer could not be read.'));
         return { ...response, questionID: questionId, _consentOwnRead: true };
       }),
     );

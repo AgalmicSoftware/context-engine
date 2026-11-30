@@ -1,3 +1,4 @@
+import { tr } from '../../utilities/i18n/translate';
 import { consentSignature } from './sessionInterviewConsent';
 import {
   ADDITIONAL_DRAFT_KEYS,
@@ -164,7 +165,7 @@ type PendingStatsState = {
 
 /** A running Submit's label: "Saving 12 of 40" once answers are storing, else "Saving". Shown with elapsed seconds. */
 export const submittingLabel = (submitCountText?: string): string =>
-  submitCountText ? `Saving ${submitCountText}` : 'Saving';
+  submitCountText ? tr('Saving {progress}', { progress: submitCountText }) : tr('Saving');
 
 // While a Submit saves several answers, the header carries its count ("12 of 40").
 type SubmitLabelStats = Partial<PendingStatsSnapshot> & { isSubmitting?: boolean; submitCountText?: string };
@@ -1312,7 +1313,8 @@ export function computeSubmitLabel(ctx: SubmitLabelContext = {}, opts: SubmitLab
   if (isSubmitting) return submittingLabel(submitCountText);
   // Every Submit that sends answers reads "Submit (2)", its count shown in the button's corner.
   const pendingCount = Number(stats?.total || 0);
-  return pendingCount > 0 ? `Submit (${pendingCount})` : 'Submit';
+  // The count stays outside the sentence: SubmitCountLabel splits "Submit (2)" at its bracketed number.
+  return pendingCount > 0 ? `${tr('Submit')} (${pendingCount})` : tr('Submit');
 }
 
 export function shouldShowSingleQuestionResponseLookupSpinner({

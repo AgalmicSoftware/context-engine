@@ -4,6 +4,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faSpinner } from '@fortawesome/free-solid-svg-icons';
 
 import { buildSurveyResultsStatusMessagesDisplayPlan } from './surveyResultsFilterStatusController';
+import { tr } from '../../utilities/i18n/translate';
 
 type SurveyResultsStatusMessagesProps = {
   alertMessage?: React.ReactNode;
@@ -32,7 +33,7 @@ const SurveyResultsStatusMessages = ({
       {displayPlan.showFilterLoading && (
         <div className={styleMap.loadingContainer}>
           <FontAwesomeIcon icon={faSpinner} spin size="2x" />
-          <p>Applying filter...</p>
+          <p>{tr('Applying filter...')}</p>
         </div>
       )}
     </>

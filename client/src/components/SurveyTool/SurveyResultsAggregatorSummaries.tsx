@@ -5,6 +5,7 @@ import {
   SurveyResultsFreeformSummaryDisplay,
   SurveyResultsMultichoiceDistributionDisplay,
 } from './SurveyResultsAggregatorSummaryDisplay';
+import { tr } from '../../utilities/i18n/translate';
 
 type FreeformDisplayedResponse = {
   additional?: string;
@@ -41,7 +42,9 @@ export const SurveyResultsFreeformAggregatorSummary = ({
   const displayedResponses = Array.isArray(summary.displayedResponses) ? summary.displayedResponses : [];
 
   if (totalResponses === 0 && encryptedCount === 0 && blankCount === 0) {
-    return <SurveyResultsAggregatorEmptyState>No freeform responses available.</SurveyResultsAggregatorEmptyState>;
+    return (
+      <SurveyResultsAggregatorEmptyState>{tr('No freeform responses available.')}</SurveyResultsAggregatorEmptyState>
+    );
   }
 
   return (
@@ -67,13 +70,15 @@ export const SurveyResultsMultichoiceAggregatorSummary = ({
   if (options.length === 0) {
     return (
       <SurveyResultsAggregatorEmptyState>
-        No multichoice options are defined for this question.
+        {tr('No multichoice options are defined for this question.')}
       </SurveyResultsAggregatorEmptyState>
     );
   }
 
   if (totalResponders === 0) {
-    return <SurveyResultsAggregatorEmptyState>No multichoice responses available.</SurveyResultsAggregatorEmptyState>;
+    return (
+      <SurveyResultsAggregatorEmptyState>{tr('No multichoice responses available.')}</SurveyResultsAggregatorEmptyState>
+    );
   }
 
   return (

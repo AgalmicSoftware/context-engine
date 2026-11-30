@@ -1,6 +1,7 @@
 import React from 'react';
 
 import { buildSurveyResultsQuestionSummariesListDisplayPlan } from './surveyResultsQuestionSummaryStatusController';
+import { tr } from '../../utilities/i18n/translate';
 
 type SurveyResultsAggregatorEntry = [string, unknown];
 
@@ -14,7 +15,7 @@ type SurveyResultsQuestionSummariesListProps = {
 };
 
 const SurveyResultsQuestionSummariesList = ({
-  emptyMessage = 'No results yet.',
+  emptyMessage = tr('No results yet.'),
   entries = [],
   errorMessage = '',
   filterLoading = false,

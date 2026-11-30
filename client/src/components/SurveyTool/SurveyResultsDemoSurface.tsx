@@ -3,6 +3,7 @@ import React, { Suspense } from 'react';
 import PolisReport from '../PolisReport/PolisReport';
 import LazyFallback from '../Shared/LazyFallback';
 import styles from './SurveyResults.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 const DemoAnalysisWorkspace = React.lazy(() => import('../DemoViews/DemoAnalysis/DemoAnalysisWorkspace'));
 const DebateMap = React.lazy(() => import('../DebateMap/DebateMap'));
@@ -70,7 +71,7 @@ const SurveyResultsDemoSurface = ({
 
   if (viewKey === 'breakdown') {
     return (
-      <Suspense fallback={<LazyFallback label="Loading Breakdown..." minHeight="30vh" />}>
+      <Suspense fallback={<LazyFallback label={tr('Loading Breakdown...')} minHeight="30vh" />}>
         <DemoAnalysisWorkspace sessionSlug={activeSlug} />
       </Suspense>
     );
@@ -78,7 +79,7 @@ const SurveyResultsDemoSurface = ({
 
   if (viewKey === 'atlas') {
     return (
-      <Suspense fallback={<LazyFallback label="Loading Atlas..." minHeight="30vh" />}>
+      <Suspense fallback={<LazyFallback label={tr('Loading Atlas...')} minHeight="30vh" />}>
         <div className={styles.demoResultsAtlasSurface}>
           <DebateMapForSurveyResults
             activeSessionSlug={activeSlug}
@@ -94,7 +95,7 @@ const SurveyResultsDemoSurface = ({
 
   if (viewKey === 'riskMatrix') {
     return (
-      <Suspense fallback={<LazyFallback label="Loading Risk Matrix..." minHeight="30vh" />}>
+      <Suspense fallback={<LazyFallback label={tr('Loading Risk Matrix...')} minHeight="30vh" />}>
         <div className={styles.demoResultsRiskMatrixSurface}>
           <RiskMatrix embedded={true} onOpenAtlasNode={onAtlasNodeOpen} />
         </div>

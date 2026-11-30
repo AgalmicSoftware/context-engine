@@ -6,6 +6,7 @@ import type {
   SurveyQuestionsAuthoringPanelDisplayState,
   SurveyQuestionsSubmitFooterDisplayState,
 } from './surveyQuestionsTypes.js';
+import { tr } from '../../utilities/i18n/translate';
 
 type SurveyQuestionsAuthoringPanelProps = {
   displayState?: Partial<SurveyQuestionsAuthoringPanelDisplayState>;
@@ -36,12 +37,12 @@ const SurveyQuestionsAuthoringPanel = ({
   return (
     <>
       {showTopInlineSubmit && submitResponseButton}
-      {showJsonControl && <JsonIconButton label=".json" onClick={onShowJsonAtBottom} title="View JSON" />}
+      {showJsonControl && <JsonIconButton label=".json" onClick={onShowJsonAtBottom} title={tr('View JSON')} />}
       {showLockedQuestionsBanner && lockedQuestionsBanner}
       {renderedEditableQuestions}
       {showInlineSubmit && submitResponseButton}
       {showBackToTopControl && (
-        <JsonIconButton label="Back to top" icon={faCaretUp} onClick={onScrollToTop} title="Back to top" />
+        <JsonIconButton label={tr('Back to top')} icon={faCaretUp} onClick={onScrollToTop} title={tr('Back to top')} />
       )}
       {submittedResponseView}
     </>

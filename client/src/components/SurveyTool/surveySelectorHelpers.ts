@@ -1,3 +1,4 @@
+import { trPlural } from '../../utilities/i18n/translate';
 import { toSafeLinkHref } from '../../utilities/arweave/arweaveUrls.js';
 
 type SurveyDocumentUrlSource = {
@@ -48,7 +49,9 @@ export const getSurveyDocumentUrls = (survey: SurveyDocumentUrlSource | null = n
 export const getSurveyDocumentLinkTitle = (survey: SurveyDocumentUrlSource | null = null): string => {
   const documentURLs = getSurveyDocumentUrls(survey);
   if (documentURLs.length <= 0) return '';
-  return documentURLs.length > 1 ? `${documentURLs.length} documents` : documentURLs[0];
+  return documentURLs.length > 1
+    ? trPlural(documentURLs.length, '{count} documents', '{count} documents', { count: documentURLs.length })
+    : documentURLs[0];
 };
 
 export const getDefaultSurveySelectorPendingSubmitStats = (): SurveySelectorPendingSubmitStats => ({

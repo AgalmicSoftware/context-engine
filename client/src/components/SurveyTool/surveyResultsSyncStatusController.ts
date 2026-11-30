@@ -1,4 +1,5 @@
 import { normalizeSurveyResultsBlockNumber } from './surveyResultsBlockNumbers.js';
+import { tr } from '../../utilities/i18n/translate';
 
 export type SurveyResultsSyncStatusTrackPlan = {
   color: 'info' | 'success';
@@ -28,7 +29,7 @@ export type SurveyResultsSyncStatusDisplayPlan = {
   response: SurveyResultsSyncStatusTrackPlan;
   showLongSyncNotice: boolean;
   showQuickRefresh: boolean;
-  syncStatusText: 'Loading...' | 'In Sync' | 'Syncing...';
+  syncStatusText: string;
   viewMode: string;
 };
 
@@ -72,7 +73,10 @@ const buildSyncStatusTrackPlan = ({
   if (clampedRefreshTargetBlock > 0 && clampedLocalBlock >= clampedRefreshTargetBlock) {
     return {
       color: 'success',
-      label: `In Sync (Current: ${clampedLocalBlock} / Latest: ${clampedRefreshTargetBlock})`,
+      label: tr('In Sync (Current: {current} / Latest: {latest})', {
+        current: clampedLocalBlock,
+        latest: clampedRefreshTargetBlock,
+      }),
       progress: 100,
       remainingBlocks: 0,
       showRemainingSpinner: false,
@@ -86,7 +90,10 @@ const buildSyncStatusTrackPlan = ({
     if (clampedLocalBlock >= latestBlock) {
       return {
         color: 'success',
-        label: `In Sync (Current: ${clampedLocalBlock} / Latest: ${latestBlock})`,
+        label: tr('In Sync (Current: {current} / Latest: {latest})', {
+          current: clampedLocalBlock,
+          latest: latestBlock,
+        }),
         progress: 100,
         remainingBlocks: 0,
         showRemainingSpinner: false,
@@ -97,7 +104,11 @@ const buildSyncStatusTrackPlan = ({
     const remainingBlocks = latestBlock - clampedLocalBlock;
     return {
       color: 'info',
-      label: `Remaining Blocks: ${remainingBlocks} (Current: ${clampedLocalBlock} / Latest: ${latestBlock})`,
+      label: tr('Remaining Blocks: {remaining} (Current: {current} / Latest: {latest})', {
+        remaining: remainingBlocks,
+        current: clampedLocalBlock,
+        latest: latestBlock,
+      }),
       progress: Math.floor((clampedLocalBlock / latestBlock) * 100),
       remainingBlocks,
       showRemainingSpinner: false,
@@ -109,7 +120,7 @@ const buildSyncStatusTrackPlan = ({
   const progress = denominator ? Math.floor((clampedLocalBlock / denominator) * 100) : 0;
   return {
     color: progress < 100 ? 'info' : 'success',
-    label: `Remaining Blocks: ${remainingBlocks}`,
+    label: tr('Remaining Blocks: {remaining}', { remaining: remainingBlocks }),
     progress,
     remainingBlocks,
     showRemainingSpinner: true,
@@ -149,7 +160,7 @@ export const buildSurveyResultsSyncStatusDisplayPlan = ({
     : response.color === 'success';
   const isLoading = question.showSpinner || response.showSpinner;
   const isSyncingOrLoading = isLoading || !isSynced;
-  const syncStatusText = isLoading ? 'Loading...' : isSynced ? 'In Sync' : 'Syncing...';
+  const syncStatusText = isLoading ? tr('Loading...') : isSynced ? tr('In Sync') : tr('Syncing...');
 
   return {
     isSynced,

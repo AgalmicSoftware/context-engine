@@ -7,13 +7,14 @@ import SurveyQuestionsFullQuestionResponseInput from './SurveyQuestionsFullQuest
 import { PromptWithChoiceKind } from './MultichoiceQuestionInput';
 import { fullQuestionChoiceKind } from './surveyQuestionsFullQuestionResponseInputState';
 import styles from './CreateQuestionsAndSurveys.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 const QUESTION_TYPE_LABELS: Record<string, string> = {
-  freeform: 'Freeform',
-  rating: 'Rating',
-  multichoice: 'Multichoice',
-  binary: 'Binary',
-  quadratic: 'Quadratic allocation',
+  freeform: tr('Freeform'),
+  rating: tr('Rating'),
+  multichoice: tr('Multichoice'),
+  binary: tr('Binary'),
+  quadratic: tr('Quadratic allocation'),
 };
 
 const normalizeQuestionType = (type: unknown): string => {
@@ -72,14 +73,14 @@ export default function InterviewSuggestedQuestionPrompt({
             autoFocus
             type="textarea"
             rows={3}
-            aria-label="Edit suggested question"
+            aria-label={tr('Edit suggested question')}
             data-testid={E2E_TESTIDS.CREATE_QUESTION_PROMPT}
             value={prompt}
             onChange={(event) => onChange(event.target.value)}
           />
           {editor}
           <button type="button" className={styles.interviewQuestionPromptDoneButton} onClick={() => setEditing(false)}>
-            Done editing
+            {tr('Done editing')}
           </button>
         </>
       ) : (
@@ -87,16 +88,16 @@ export default function InterviewSuggestedQuestionPrompt({
           <h3>
             {PREVIEWED_TYPES.includes(questionType) && fullQuestionChoiceKind({ type: questionType, singleSelect }) ? (
               <PromptWithChoiceKind
-                text={prompt || 'Question prompt'}
+                text={prompt || tr('Question prompt')}
                 kind={fullQuestionChoiceKind({ type: questionType, singleSelect })}
               />
             ) : (
-              prompt || 'Question prompt'
+              prompt || tr('Question prompt')
             )}
           </h3>
           {PREVIEWED_TYPES.includes(questionType) ? (
             // The answer as respondents see it; it takes no focus or input here.
-            <fieldset disabled aria-label="Answer preview" className={styles.interviewQuestionPreview}>
+            <fieldset disabled aria-label={tr('Answer preview')} className={styles.interviewQuestionPreview}>
               <SurveyQuestionsFullQuestionResponseInput
                 question={{
                   id: previewId,
@@ -116,8 +117,8 @@ export default function InterviewSuggestedQuestionPrompt({
         {!editing ? (
           <button
             type="button"
-            aria-label="Edit suggested question"
-            title="Edit question"
+            aria-label={tr('Edit suggested question')}
+            title={tr('Edit question')}
             className={styles.interviewQuestionPromptEditButton}
             onClick={() => setEditing(true)}
           >

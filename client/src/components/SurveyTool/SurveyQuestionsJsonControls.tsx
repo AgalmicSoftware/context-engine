@@ -2,6 +2,7 @@ import React from 'react';
 
 import { JsonButtonRow, JsonPanel, JsonToggleButton } from '../Shared/Json/JsonControls';
 import type { SurveyQuestionsJsonPanelDisplayState } from './surveyQuestionsTypes.js';
+import { tr } from '../../utilities/i18n/translate';
 
 type SurveyQuestionsJsonControlsProps = {
   copiedQuestionsJson?: boolean;
@@ -70,13 +71,13 @@ const SurveyQuestionsJsonControls = React.forwardRef<HTMLDivElement, SurveyQuest
           {showQuestionJsonControls && (
             <>
               <JsonToggleButton
-                label="question .json"
+                label={tr('question .json')}
                 active={showQuestionsJson}
                 onClick={onToggleQuestionsJson}
                 className={questionJsonToggleClassName}
               />
               <JsonToggleButton
-                label="response .json"
+                label={tr('response .json')}
                 active={showResponseJson}
                 onClick={onToggleResponseJson}
                 className={responseJsonToggleClassName}
@@ -86,13 +87,13 @@ const SurveyQuestionsJsonControls = React.forwardRef<HTMLDivElement, SurveyQuest
           {showFullSurveyControls && (
             <>
               <JsonToggleButton
-                label={showSurveyJson ? 'Hide Survey .json' : 'View Survey .json'}
+                label={showSurveyJson ? tr('Hide Survey .json') : tr('View Survey .json')}
                 active={showSurveyJson}
                 onClick={onToggleSurveyJson}
                 className={surveyJsonToggleClassName}
               />
               <JsonToggleButton
-                label={showResponseJson ? 'Hide Response .json' : 'View Response .json'}
+                label={showResponseJson ? tr('Hide Response .json') : tr('View Response .json')}
                 active={showResponseJson}
                 onClick={onToggleResponseJson}
                 className={surveyJsonToggleClassName}
@@ -105,7 +106,7 @@ const SurveyQuestionsJsonControls = React.forwardRef<HTMLDivElement, SurveyQuest
           <JsonPanel
             onCopy={onCopySurveyJson}
             copied={copiedSurveyJson}
-            copyTitle="Copy Survey Definition JSON"
+            copyTitle={tr('Copy Survey Definition JSON')}
             className={surveyJsonPanelClassName}
           >
             {renderJsonTree(surveyJson)}
@@ -115,7 +116,7 @@ const SurveyQuestionsJsonControls = React.forwardRef<HTMLDivElement, SurveyQuest
           <JsonPanel
             onCopy={onCopyQuestionsJson}
             copied={copiedQuestionsJson}
-            copyTitle="Copy Question Definition JSON"
+            copyTitle={tr('Copy Question Definition JSON')}
             className={surveyJsonPanelClassName}
           >
             {renderJsonTree(questionsJson)}
@@ -125,7 +126,7 @@ const SurveyQuestionsJsonControls = React.forwardRef<HTMLDivElement, SurveyQuest
           <JsonPanel
             onCopy={onCopyResponseJson}
             copied={copiedResponseJson}
-            copyTitle="Copy Response JSON"
+            copyTitle={tr('Copy Response JSON')}
             className={surveyJsonPanelClassName}
           >
             {renderJsonTree(responseJson)}

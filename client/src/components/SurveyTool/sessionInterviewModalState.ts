@@ -5,6 +5,7 @@ import {
   type InterviewQuestion,
   type InterviewResearchCoverage,
 } from './sessionInterview';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
 export type SessionInterviewModalRecord = Record<string, unknown>;
 
@@ -123,20 +124,30 @@ export const omitConcealedInterviewFacts = (
 
 /** "ChatGPT", "Claude" or "Other": the platform an AI prefill reports for itself. */
 export const describeInterviewPlatform = (platform: InterviewPrefillPacket['source']['platform']): string =>
-  ({ chatgpt: 'ChatGPT', claude: 'Claude', other: 'Other' })[platform];
+  ({ chatgpt: 'ChatGPT', claude: 'Claude', other: tr('Other') })[platform];
 
 export const describeResearchCoverage = (coverage: InterviewResearchCoverage | undefined): string[] => {
   if (!coverage) return [];
   const describeResource = (label: string, searched: number | null, used: number | null): string => {
     if (searched === null && used === null) return '';
-    if (searched !== null) return `${label}: ${used === null ? 'unknown' : used} used / ${searched} searched`;
-    return `${label}: ${used} used`;
+    if (searched !== null) {
+      return tr('{resource}: {used} used / {searched} searched', {
+        resource: label,
+        used: used === null ? tr('unknown') : used,
+        searched,
+      });
+    }
+    return tr('{resource}: {used} used', { resource: label, used: String(used) });
   };
   return [
-    describeResource('History chats', coverage.historyChatsSearched, coverage.historyChatsUsed),
-    describeResource('Memories', coverage.memoryItemsSearched, coverage.memoryItemsUsed),
-    describeResource('Connected sources', coverage.connectedSourcesSearched, coverage.connectedSourcesUsed),
-    coverage.userStatementsUsed !== null ? `${coverage.userStatementsUsed} user statements used` : '',
+    describeResource(tr('History chats'), coverage.historyChatsSearched, coverage.historyChatsUsed),
+    describeResource(tr('Memories'), coverage.memoryItemsSearched, coverage.memoryItemsUsed),
+    describeResource(tr('Connected sources'), coverage.connectedSourcesSearched, coverage.connectedSourcesUsed),
+    coverage.userStatementsUsed !== null
+      ? trPlural(coverage.userStatementsUsed, '{count} user statements used', '{count} user statements used', {
+          count: coverage.userStatementsUsed,
+        })
+      : '',
   ].filter(Boolean);
 };
 
@@ -158,11 +169,11 @@ type InterviewStatusInput = {
 };
 
 const EMPTY_POOL_LABELS = {
-  loading: 'Loading questions…',
-  failed: "Questions didn't load",
-  signIn: 'Sign in for questions',
-  none: 'No questions',
-} as const;
+  loading: tr('Loading questions…'),
+  failed: tr("Questions didn't load"),
+  signIn: tr('Sign in for questions'),
+  none: tr('No questions'),
+};
 
 /** The interview header's status and its tone, and the guidance behind its help button. */
 export const describeInterviewStatus = ({
@@ -182,35 +193,39 @@ export const describeInterviewStatus = ({
   const isPaused = recordingState === 'paused';
   const isStopping = recordingState === 'stopping';
   const guidance = isPaused
-    ? 'Microphone and interviewer sound are paused. Resume to continue, or stop to prepare drafts.'
+    ? tr('Microphone and interviewer sound are paused. Resume to continue, or stop to prepare drafts.')
     : isRecording
-      ? 'Microphone is on. Stop when you are ready to review your drafts.'
+      ? tr('Microphone is on. Stop when you are ready to review your drafts.')
       : isStarting
-        ? 'Connecting your microphone and voice session. Close this dialog to cancel.'
+        ? tr('Connecting your microphone and voice session. Close this dialog to cancel.')
         : hasDrafts
-          ? 'Review and edit your answers and privacy settings, then select Submit. You will be asked to sign in if needed.'
-          : 'Speak with an AI interviewer. Stopping prepares drafts for your review. You choose when to submit responses.';
+          ? tr(
+              'Review and edit your answers and privacy settings, then select Submit. You will be asked to sign in if needed.',
+            )
+          : tr(
+              'Speak with an AI interviewer. Stopping prepares drafts for your review. You choose when to submit responses.',
+            );
   const idle = recordingState === 'idle' && !mapping && !applying;
   // A review opened to paste an AI's packet is waiting on the person, not failing.
   const failed = Boolean(error) && error !== INTERVIEW_PREFILL_PASTE_NOTE;
   const statusLabel = error
     ? failed
-      ? 'Error'
-      : 'Paste drafts'
+      ? tr('Error')
+      : tr('Paste drafts')
     : mapping
-      ? 'Preparing responses…'
+      ? tr('Preparing responses…')
       : applying
-        ? 'Submitting'
+        ? tr('Submitting')
         : idle && !hasQuestions
           ? EMPTY_POOL_LABELS[questionLoad || 'none']
           : idle && readiness === 'checking'
-            ? 'Checking setup'
+            ? tr('Checking setup')
             : idle && readiness === 'unavailable'
-              ? 'Setup needed'
+              ? tr('Setup needed')
               : idle && readiness === 'unknown'
-                ? 'Not checked'
+                ? tr('Not checked')
                 : idle && openingLoading
-                  ? 'Preparing opening'
+                  ? tr('Preparing opening')
                   : status;
   // 'busy' while the interview is working on something, which shows a spinner; 'pending' while it waits.
   const statusTone =

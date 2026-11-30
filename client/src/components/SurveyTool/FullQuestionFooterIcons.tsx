@@ -5,6 +5,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faComment } from '@fortawesome/free-solid-svg-icons';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import styles from './SurveyTool.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type FullQuestionFooterIconsProps = {
   hasAdditionalContent?: boolean;
@@ -43,7 +44,7 @@ const FullQuestionFooterIcons = ({
         className={buildFullQuestionCommentButtonClassName(styles, hasAdditionalContent)}
         onClick={onToggleComments}
         aria-pressed={commentsOpen}
-        title="Additional comments"
+        title={tr('Additional comments')}
         data-testid={E2E_TESTIDS.SURVEY_ADDITIONAL_TOGGLE}
         data-ce-question-id={String(questionId || '')
           .trim()
@@ -55,7 +56,7 @@ const FullQuestionFooterIcons = ({
         />
       </button>
       <CETooltip target={buttonRef} placement="top" trigger="hover focus">
-        {commentsOpen ? 'Hide additional comments.' : 'Add or edit additional comments.'}
+        {commentsOpen ? tr('Hide additional comments.') : tr('Add or edit additional comments.')}
       </CETooltip>
       {children}
     </div>

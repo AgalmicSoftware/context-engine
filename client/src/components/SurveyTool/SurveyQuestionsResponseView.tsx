@@ -12,6 +12,7 @@ import type {
   SurveyQuestionsRouteViewDisplayState,
 } from './surveyQuestionsTypes.js';
 import { withCurrentWorkerHint } from '../../utilities/ui/currentWorkerHint';
+import { tr } from '../../utilities/i18n/translate';
 
 const hasAnswerFields = (value: unknown): value is Readonly<Record<string, unknown>> =>
   value !== null && value !== undefined;
@@ -56,7 +57,7 @@ const SurveyQuestionsResponseView = ({
   if (isLoadingResponse) {
     return (
       <div className={styles.loadingContainer}>
-        <FontAwesomeIcon icon={faSpinner} spin /> Loading...
+        <FontAwesomeIcon icon={faSpinner} spin /> {tr('Loading...')}
       </div>
     );
   }
@@ -66,8 +67,13 @@ const SurveyQuestionsResponseView = ({
       <div>
         {responseLookupWarning || (
           <>
-            No response for this {singleQuestionMode ? 'question' : 'survey'} from address:{' '}
-            {viewAddress || responderAddress}
+            {singleQuestionMode
+              ? tr('No response for this question from address: {address}', {
+                  address: viewAddress || responderAddress || '',
+                })
+              : tr('No response for this survey from address: {address}', {
+                  address: viewAddress || responderAddress || '',
+                })}
           </>
         )}
       </div>
@@ -97,7 +103,7 @@ const SurveyQuestionsResponseView = ({
           <a href={profileHref} className={styles.viewAddressLink}>
             {shortenedViewAddress}
           </a>
-          <span className={styles.viewAddressHeadingSuffix}>Response:</span>
+          <span className={styles.viewAddressHeadingSuffix}>{tr('Response:')}</span>
         </h2>
       )}
       {hasAnswerData
@@ -116,7 +122,7 @@ const SurveyQuestionsResponseView = ({
             )
         : !noResponse && (
             <div className={styles.loadingContainer}>
-              <FontAwesomeIcon icon={faSpinner} spin /> Loading answer data...
+              <FontAwesomeIcon icon={faSpinner} spin /> {tr('Loading answer data...')}
             </div>
           )}
     </div>

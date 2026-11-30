@@ -31,13 +31,17 @@ import {
   packClaim,
 } from './sessionTranscriptClaim';
 import styles from './SurveyTool.module.scss';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
-const ABOUT =
-  'Each person scans their own code with their phone. It opens this session with their answers drafted from what they said, for them to check. Their part goes straight from this screen to their phone, where the session’s AI drafts their answers from it. Nothing is saved until they submit. On a video call, share your screen. If one person has two labels, drag one onto the other (on a touch screen, hold it still first), or choose Same person as in their code; × splits them again.';
-const ABOUT_ONE_PART =
-  'These voices had no sample to recognise them by, so each has a number of its own. One may be someone listed under another number: if so, drag one onto the other before showing codes.';
-const ABOUT_CODE =
-  'The code changes as it goes. Keep the camera on it until the phone has every piece; any it misses come round again.';
+const ABOUT = tr(
+  'Each person scans their own code with their phone. It opens this session with their answers drafted from what they said, for them to check. Their part goes straight from this screen to their phone, where the session’s AI drafts their answers from it. Nothing is saved until they submit. On a video call, share your screen. If one person has two labels, drag one onto the other (on a touch screen, hold it still first), or choose Same person as in their code; × splits them again.',
+);
+const ABOUT_ONE_PART = tr(
+  'These voices had no sample to recognise them by, so each has a number of its own. One may be someone listed under another number: if so, drag one onto the other before showing codes.',
+);
+const ABOUT_CODE = tr(
+  'The code changes as it goes. Keep the camera on it until the phone has every piece; any it misses come round again.',
+);
 // A press that moves further than this is a drag, not a tap.
 const DRAG_START_PX = 8;
 // On a touch screen a drag starts once a finger has held a button still this long, so a swipe still scrolls.
@@ -115,7 +119,7 @@ function ClaimCodeDialog({
       const base = claimBaseUrl(sessionSlug, sessionConfig);
       if (current) setShare({ codes: buildClaimCodes(packed, base, id), link: buildClaimLink(packed, base, id) });
     })().catch((failure: unknown) => {
-      if (current) setError(failure instanceof Error ? failure.message : 'This part could not be prepared.');
+      if (current) setError(failure instanceof Error ? failure.message : tr('This part could not be prepared.'));
     });
     return () => {
       current = false;
@@ -148,7 +152,7 @@ function ClaimCodeDialog({
             type="button"
             id={helpId}
             className={styles.sessionInterviewHeaderButton}
-            aria-label="About this code"
+            aria-label={tr('About this code')}
             aria-describedby={`${helpId}-about`}
           >
             <FontAwesomeIcon icon={faQuestionCircle} />
@@ -177,14 +181,20 @@ function ClaimCodeDialog({
                 boostLevel={false}
                 marginSize={4}
                 size={640}
-                title={`${label}'s code, ${shown + 1} of ${count}`}
+                title={tr("{person}'s code, {number} of {count}", { person: label, number: shown + 1, count })}
               />
             </div>
             <p className={styles.sessionClaimProgress}>
-              Code {shown + 1} of {count} · about {Math.ceil((count * CLAIM_CODE_MS) / 1000)} s a loop
+              {tr('Code {number} of {count} · about {seconds} s a loop', {
+                number: shown + 1,
+                count,
+                seconds: Math.ceil((count * CLAIM_CODE_MS) / 1000),
+              })}
             </p>
             {needsOwnInvite ? (
-              <p className={styles.sessionClaimProgress}>Each person needs their own invite to join the group.</p>
+              <p className={styles.sessionClaimProgress}>
+                {tr('Each person needs their own invite to join the group.')}
+              </p>
             ) : null}
             <div className={styles.sessionClaimActions}>
               <Button
@@ -194,11 +204,13 @@ function ClaimCodeDialog({
                   const done = await copyText(share.link);
                   setCopied(done);
                   setError(
-                    done ? '' : "Copying isn't allowed here, so the link could not be copied. Scan the code instead.",
+                    done
+                      ? ''
+                      : tr("Copying isn't allowed here, so the link could not be copied. Scan the code instead."),
                   );
                 }}
               >
-                {copied ? 'Link copied' : 'Copy link instead'}
+                {copied ? tr('Link copied') : tr('Copy link instead')}
               </Button>
               {onSamePerson && others.length ? (
                 <Button
@@ -207,15 +219,15 @@ function ClaimCodeDialog({
                   aria-expanded={choosing}
                   onClick={() => setChoosing((open) => !open)}
                 >
-                  Same person as…
+                  {tr('Same person as…')}
                 </Button>
               ) : null}
               <Button type="button" className={styles.sessionRecordingButton} onClick={onClose}>
-                Done
+                {tr('Done')}
               </Button>
             </div>
             {choosing && onSamePerson ? (
-              <div role="group" aria-label="Same person as" className={styles.sessionClaimPeople}>
+              <div role="group" aria-label={tr('Same person as')} className={styles.sessionClaimPeople}>
                 {others.map((other, index) => (
                   <button
                     key={other.person}
@@ -324,12 +336,12 @@ export default function SessionTranscriptClaimShare({
         const next = mergeSpeakers(speakerMerges, from, into);
         if (next === speakerMerges) return;
         onSpeakerMergesChange(next);
-        setAnnouncement(`${labelFor(from)} joined ${labelFor(into)}.`);
+        setAnnouncement(tr('{person} joined {other}.', { person: labelFor(from), other: labelFor(into) }));
       }
     : undefined;
   const split = (name: string) => {
     onSpeakerMergesChange?.(splitSpeakers(speakerMerges, name));
-    setAnnouncement(`${speakersShownAs(speakerMerges, name).join(', ')} are separate again.`);
+    setAnnouncement(tr('{people} are separate again.', { people: speakersShownAs(speakerMerges, name).join(', ') }));
     focusRef.current = name;
   };
   // Only the pointer that pressed ends its drag: another finger lifting or cancelling leaves it.
@@ -344,12 +356,12 @@ export default function SessionTranscriptClaimShare({
   return (
     <div className={styles.sessionClaimShare} data-testid={E2E_TESTIDS.SESSION_CLAIM_SHARE}>
       <span className={styles.sessionRecordingOption}>
-        <span>Give each person their part</span>
+        <span>{tr('Give each person their part')}</span>
         <button
           type="button"
           id={helpId}
           className={styles.sessionInterviewHeaderButton}
-          aria-label="About giving each person their part"
+          aria-label={tr('About giving each person their part')}
           aria-describedby={`${helpId}-about`}
         >
           <FontAwesomeIcon icon={faQuestionCircle} />
@@ -460,8 +472,8 @@ export default function SessionTranscriptClaimShare({
                   type="button"
                   className={styles.sessionClaimSplit}
                   style={{ color }}
-                  aria-label={`Split ${label}`}
-                  title="Split into separate people"
+                  aria-label={tr('Split {person}', { person: label })}
+                  title={tr('Split into separate people')}
                   onClick={() => split(name)}
                 >
                   <FontAwesomeIcon icon={faTimes} aria-hidden="true" />
@@ -476,28 +488,36 @@ export default function SessionTranscriptClaimShare({
       </span>
       {waiting ? (
         <p className={styles.sessionRecordingWakeNotice} role="status">
-          Codes open once every part is transcribed.
+          {tr('Codes open once every part is transcribed.')}
         </p>
       ) : failedParts ? (
         <p className={styles.sessionRecordingWakeNotice} role="status">
-          {failedParts === 1 ? '1 part' : `${failedParts} parts`} failed to transcribe, so codes miss those words. Retry
-          above first.
+          {trPlural(
+            failedParts,
+            '{count} part failed to transcribe, so codes miss those words. Retry above first.',
+            '{count} parts failed to transcribe, so codes miss those words. Retry above first.',
+            { count: failedParts },
+          )}
         </p>
       ) : null}
       {unlabelledParts ? (
         <p className={styles.sessionRecordingWakeNotice} role="status">
-          {unlabelledParts === 1 ? '1 part has' : `${unlabelledParts} parts have`} no speaker labels, so no code holds
-          those words.
+          {trPlural(
+            unlabelledParts,
+            '{count} part has no speaker labels, so no code holds those words.',
+            '{count} parts have no speaker labels, so no code holds those words.',
+            { count: unlabelledParts },
+          )}
         </p>
       ) : null}
       {onePart.length ? (
         <p className={styles.sessionRecordingWakeNotice} role="status">
-          Heard in one part only: {onePart.map(labelFor).join(', ')}{' '}
+          {tr('Heard in one part only: {people}', { people: onePart.map(labelFor).join(', ') })}{' '}
           <button
             type="button"
             id={onePartHelpId}
             className={styles.sessionInterviewHeaderButton}
-            aria-label="About voices heard in one part only"
+            aria-label={tr('About voices heard in one part only')}
             aria-describedby={`${onePartHelpId}-about`}
           >
             <FontAwesomeIcon icon={faQuestionCircle} />

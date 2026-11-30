@@ -1,3 +1,4 @@
+import { tr } from '../../utilities/i18n/translate';
 import { isLoginFileDueError } from '../../utilities/session/loginFileDue';
 import {
   getUsableSessionWorkerUrl,
@@ -115,7 +116,7 @@ const mergeSavedAnswersIntoForm = async (
       return { ...(userAnswers ? { userAnswers } : {}), editBaseline: merged.baseline, surveysResponseState };
     }, resolve),
   );
-  if (!isCurrent()) throw new Error('The signed-in account or session changed.');
+  if (!isCurrent()) throw new Error(tr('The signed-in account or session changed.'));
   questionIds.forEach((id) => engine._savedAnswersLoadedQids?.add(normalizeQuestionIdKey(id)));
 };
 
@@ -214,7 +215,7 @@ export const loadSessionInterviewOwnAnswers = async (
     sessionConfig: props.sessionConfig || {},
     signal,
   });
-  if (!isCurrent()) throw new Error('The signed-in account or session changed.');
+  if (!isCurrent()) throw new Error(tr('The signed-in account or session changed.'));
   if (responses === null) return null;
   const userAnswers = { responses };
   const saved = engine.buildSliceFromUserAnswers(userAnswers);
@@ -266,7 +267,7 @@ export const readOwnAnswersBeforeUpload = async (
     if (saved === null || listQuestionIds().some((id) => !questionIds.includes(id))) {
       return {
         status: 'pending',
-        message: 'Your saved answers are still loading. Try Submit again when the sync completes.',
+        message: tr('Your saved answers are still loading. Try Submit again when the sync completes.'),
       };
     }
     return { status: 'ready' };
@@ -277,8 +278,10 @@ export const readOwnAnswersBeforeUpload = async (
     return {
       status: 'failed',
       message: timedOut
-        ? 'Your saved answers took too long to load. Nothing was sent and your answers are still here: try Submit again.'
-        : 'Could not load your saved answers. Try Submit again to retry.',
+        ? tr(
+            'Your saved answers took too long to load. Nothing was sent and your answers are still here: try Submit again.',
+          )
+        : tr('Could not load your saved answers. Try Submit again to retry.'),
     };
   } finally {
     clearTimeout(timer);

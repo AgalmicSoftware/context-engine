@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faChevronDown, faChevronUp } from '@fortawesome/free-solid-svg-icons';
 import styles from './QuadraticAllocationInput.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type ScrollControlsTarget = {
   target: HTMLDivElement | null;
@@ -71,7 +72,7 @@ export function ListScrollCue({
           <button
             type="button"
             className={`${styles.moreOptions} ${styles.scrollPrevious}`}
-            aria-label="Scroll to previous options"
+            aria-label={tr('Scroll to previous options')}
             aria-controls={controlsId}
             onClick={() => {
               const list = listRef.current;
@@ -85,9 +86,9 @@ export function ListScrollCue({
           <button
             type="button"
             className={`${styles.moreOptions} ${styles.scrollNext}`}
-            aria-label="Scroll to more options"
+            aria-label={tr('Scroll to more options')}
             aria-controls={controlsId}
-            title="More options below"
+            title={tr('More options below')}
             data-testid={nextTestId}
             onClick={() => listRef.current && scrollToMoreOptions(listRef.current, rows())}
           >

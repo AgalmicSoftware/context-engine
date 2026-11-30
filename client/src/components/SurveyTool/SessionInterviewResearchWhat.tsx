@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { Tooltip } from 'reactstrap';
 import styles from './SessionInterviewResearchConsent.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 /** How long the tooltip stays after the pointer or focus leaves, so a link in it can still be reached. */
 export const RESEARCH_WHAT_LINGER_MS = 2000;
@@ -105,7 +106,7 @@ export default function SessionInterviewResearchWhat({ id, descriptionId, childr
         id={id}
         className={`${styles.researchLink} ${styles.researchWhat}`}
         data-ce-control-appearance="frameless"
-        aria-label="What’s this? About sharing for research"
+        aria-label={tr('What’s this? About sharing for research')}
         aria-describedby={descriptionId}
         onMouseEnter={show}
         onMouseLeave={hideSoon}
@@ -115,7 +116,7 @@ export default function SessionInterviewResearchWhat({ id, descriptionId, childr
         onKeyDown={onButtonKey}
         onKeyUp={onKeyUp}
       >
-        What’s this?
+        {tr('What’s this?')}
       </button>
       <Tooltip target={id} isOpen={open} placement="top" trigger="manual" autohide={false}>
         <div

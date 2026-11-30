@@ -1,3 +1,5 @@
+import { tr, trPlural } from '../../utilities/i18n/translate';
+
 type GateDetailRecord = Record<string, unknown>;
 type GateDetailSbt = {
   address?: unknown;
@@ -163,8 +165,10 @@ export const buildLockedQuestionGateDetailsFromPool = ({
       const maybeGateId = normalizeGateLabelText(gateRecord?.gateId || gateRecord?.id || '');
       const sbtLabelFallback =
         sbtAddresses.length > 0
-          ? `${resolveSbtGateLabel(sbtAddresses[0], normalizedSlug) || getShortenedAddress(sbtAddresses[0], false)} gate`
-          : 'Question gate';
+          ? tr('{name} gate', {
+              name: resolveSbtGateLabel(sbtAddresses[0], normalizedSlug) || getShortenedAddress(sbtAddresses[0], false),
+            })
+          : tr('Question gate');
       const label = !isGenericResourceGateLabel(configuredLabel)
         ? configuredLabel
         : !isGenericResourceGateLabel(explicitLabel)
@@ -232,7 +236,13 @@ export const buildLockedGateRequirementSentence = (
     ),
   );
   if (!labels.length) return '';
-  const shown = labels.slice(0, 3);
-  const extra = labels.length > shown.length ? ` +${labels.length - shown.length} more` : '';
-  return `${translate('sbt')}${labels.length === 1 ? '' : 's'} required: ${shown.join(', ')}${extra}.`;
+  const shown = labels.slice(0, 3).join(', ');
+  const more = labels.length - 3;
+  if (more > 0)
+    return tr('{sbts} required: {labels} +{count} more.', { sbts: translate('sbts'), labels: shown, count: more });
+  return trPlural(labels.length, '{sbt} required: {labels}.', '{sbts} required: {labels}.', {
+    sbt: translate('sbt'),
+    sbts: translate('sbts'),
+    labels: shown,
+  });
 };

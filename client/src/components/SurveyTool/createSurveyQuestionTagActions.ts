@@ -1,6 +1,7 @@
 import type CreateQuestionsAndSurveys from './CreateQuestionsAndSurveys';
 import { callAI } from '../../utilities/ai/aiClient.js';
 import { generateSingleQuestionTagsPrompt, QUESTION_TAGS_RESPONSE_FORMAT } from './createQuestionsAndSurveysHelpers';
+import { tr } from '../../utilities/i18n/translate';
 
 type Question = CreateQuestionsAndSurveys['state']['questions'][number];
 const requestKey = (question: Question): string => String(question.uiKey || question.id || '');
@@ -84,6 +85,7 @@ export async function suggestTagsForQuestion(this: CreateQuestionsAndSurveys, in
       response_format: QUESTION_TAGS_RESPONSE_FORMAT,
     });
     const match = rawResponse.match(/\{[\s\S]*\}/);
+    // i18n-ignore: caught below and never shown
     if (!match) throw new Error('No JSON object found in AI response for tags.');
     const parsedResponse = JSON.parse(match[0]);
     const tags = (parsedResponse.tags || []).map((tag: unknown) => String(tag || '').trim()).filter(Boolean);
@@ -91,7 +93,11 @@ export async function suggestTagsForQuestion(this: CreateQuestionsAndSurveys, in
   } catch (_) {
     const currentQuestion = this.state.questions[findQuestion(this.state.questions)];
     if (isCurrent() && currentQuestion?.prompt === owner.prompt) {
-      alert(`Failed to generate tags for question "${owner.prompt.substring(0, 30)}...". Please try again.`);
+      alert(
+        tr('Failed to generate tags for question "{prompt}...". Please try again.', {
+          prompt: owner.prompt.substring(0, 30),
+        }),
+      );
     }
     finish();
   }

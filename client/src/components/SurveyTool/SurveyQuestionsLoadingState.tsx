@@ -4,6 +4,7 @@ import { faSpinner } from '@fortawesome/free-solid-svg-icons';
 
 import type { SurveyQuestionsFullLoadingProgressState } from './surveyQuestionsTypes.js';
 import styles from './SurveyTool.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type SurveyQuestionsLoadingStateProps = {
   progressState: SurveyQuestionsFullLoadingProgressState;
@@ -12,7 +13,7 @@ type SurveyQuestionsLoadingStateProps = {
 const SurveyQuestionsLoadingState = ({ progressState }: SurveyQuestionsLoadingStateProps): React.ReactElement => (
   <div className={styles.loadingContainer}>
     <FontAwesomeIcon icon={faSpinner} spin />
-    <div className={styles.fullLoadingHeadline}>Loading questions...</div>
+    <div className={styles.fullLoadingHeadline}>{tr('Loading questions...')}</div>
     {progressState.hasFullLoadingProgress && (
       <div className={styles.fullLoadingProgressWrap}>
         <div className={styles.fullLoadingProgressMeta}>

@@ -6,6 +6,7 @@ import { faHashtag } from '@fortawesome/free-solid-svg-icons';
 import { readPublicUrlBasePath } from '../../utilities/ui/publicUrl.js';
 import { getQuestionTagDisplayList } from '../../utilities/survey/questionTags.js';
 import styles from './QuestionTagDropdown.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 export { getQuestionTagDisplayList } from '../../utilities/survey/questionTags.js';
 
@@ -64,8 +65,8 @@ const QuestionTagDropdown = ({
         caret={false}
         color="link"
         className={styles.toggle}
-        aria-label="Show question tags"
-        title="Show question tags"
+        aria-label={tr('Show question tags')}
+        title={tr('Show question tags')}
         onClick={(event) => event.stopPropagation()}
       >
         <FontAwesomeIcon icon={faHashtag} />

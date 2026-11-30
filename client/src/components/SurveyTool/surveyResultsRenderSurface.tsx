@@ -22,6 +22,7 @@ import { renderSurveyResultsSyncStatusPanel } from './SurveyResultsPanels';
 import SurveyResultsReportSurface from './SurveyResultsReportSurface';
 import type { QuestionFilterHandle } from './QuestionFilter';
 import type { SurveyResultsProps, SurveyResultsState } from './SurveyResults';
+import { tr } from '../../utilities/i18n/translate';
 
 type SurveyResultsRecord = Record<string, unknown>;
 type SurveyResultsAggregatorEntry = [string, unknown];
@@ -57,10 +58,10 @@ export const buildSurveyResultsDemoViewPlan = ({
     demoResultsViewMode,
     demoResultsViewOptions: isDemoQuestionResults
       ? [
-          { key: 'report', label: 'Report' },
-          { key: 'atlas', label: 'Atlas' },
-          ...(showBreakdown ? [{ key: 'breakdown', label: 'Breakdown' }] : []),
-          { key: 'riskMatrix', label: 'Risk Matrix' },
+          { key: 'report', label: tr('Report') },
+          { key: 'atlas', label: tr('Atlas') },
+          ...(showBreakdown ? [{ key: 'breakdown', label: tr('Breakdown') }] : []),
+          { key: 'riskMatrix', label: tr('Risk Matrix') },
         ]
       : [],
     isDemoAlternateResultsView: isDemoQuestionResults && demoResultsViewMode !== 'raw',

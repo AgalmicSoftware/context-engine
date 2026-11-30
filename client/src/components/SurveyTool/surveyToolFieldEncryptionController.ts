@@ -1,3 +1,4 @@
+import { tr } from '../../utilities/i18n/translate';
 import type { ResponseFieldState } from './surveyToolAudienceDerivationController';
 
 export interface FieldEncryptionDeps {
@@ -22,7 +23,7 @@ export interface EncryptionTogglePlan {
   blockedReason?: string;
 }
 
-export const MASKED_FIELD_UNLOCK_MESSAGE = 'Decrypt the locked answer and comment before making them public.';
+export const MASKED_FIELD_UNLOCK_MESSAGE = tr('Decrypt the locked answer and comment before making them public.');
 
 // "*" is a mask over saved ciphertext, not text; publishing it would replace the answer with "*".
 const isMaskedFieldState = (field: ResponseFieldState): boolean => field?.value === '*';

@@ -4,6 +4,7 @@ import ElapsedLoadingLabel from '../Shared/ElapsedLoadingLabel';
 import { SubmitCountLabel } from './SubmitCountLabel';
 import styles from './SurveyTool.module.scss';
 import { submittingLabel } from './surveyToolDraftState';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
 type Props = {
   answered: number;
@@ -39,11 +40,12 @@ const PileEndOfSetCard = ({
     tabIndex={-1}
   >
     <h3 id="ce-pile-end-of-set-title" className={styles.pileEndTitle}>
-      That was the last question.
+      {tr('That was the last question.')}
     </h3>
     <p className={styles.pileEndSummary}>
-      You answered {answered} of {total}.
-      {unsent > 0 && ` ${unsent} ${unsent === 1 ? "isn't" : "aren't"} submitted yet.`}
+      {tr('You answered {answered} of {total}.', { answered, total })}
+      {unsent > 0 &&
+        ` ${trPlural(unsent, "{count} isn't submitted yet.", "{count} aren't submitted yet.", { count: unsent })}`}
     </p>
     <div className={styles.pileEndActions}>
       {unsent > 0 && (
@@ -53,33 +55,33 @@ const PileEndOfSetCard = ({
           onClick={onSubmit}
           disabled={isSubmitting}
           // The count shows in the corner without its brackets; the name keeps them.
-          aria-label={isSubmitting ? undefined : `Submit (${unsent})`}
+          aria-label={isSubmitting ? undefined : `${tr('Submit')} (${unsent})`}
         >
           {isSubmitting ? (
             <ElapsedLoadingLabel label={submittingLabel(submitCountText)} />
           ) : (
-            <SubmitCountLabel text={`Submit (${unsent})`} />
+            <SubmitCountLabel text={`${tr('Submit')} (${unsent})`} />
           )}
         </button>
       )}
       {onSeeResults && (
         <button type="button" className={styles.pileEndAction} onClick={onSeeResults}>
-          See results
+          {tr('See results')}
         </button>
       )}
       {onTalkItThrough && (
         <button type="button" className={styles.pileEndAction} onClick={onTalkItThrough}>
-          Talk it through in the interview
+          {tr('Talk it through in the interview')}
         </button>
       )}
       {onJoinGroup && (
         <button type="button" className={styles.pileEndAction} onClick={onJoinGroup}>
-          Join a group
+          {tr('Join a group')}
         </button>
       )}
       {answersHref && (
         <a className={styles.pileEndAction} href={answersHref} data-ce-control-appearance="raised">
-          See your answers
+          {tr('See your answers')}
         </a>
       )}
     </div>

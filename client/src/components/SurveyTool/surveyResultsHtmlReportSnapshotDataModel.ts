@@ -6,6 +6,7 @@ import {
   type SessionResultsReportAnswer,
   type SessionResultsReportQuestion,
 } from '../../utilities/sessionResultsExport';
+import { tr } from '../../utilities/i18n/translate';
 
 export type BuildSurveyResultsHtmlReportSnapshotArgs = {
   analysisArtifact?: SessionResultsGeneratedAnalysisArtifact | null;
@@ -106,14 +107,14 @@ export const buildSurveyResultsHtmlReportSnapshot = ({
         representativeQuestions: [],
         questions: reportQuestions,
         answers: answers || [],
-        reason: hasReportContent ? undefined : 'No filtered questions or responses are hydrated yet.',
+        reason: hasReportContent ? undefined : tr('No filtered questions or responses are hydrated yet.'),
       },
       argumentMap: {
         available: !!analysisArtifact?.sections.argumentMap.available,
         debates: analysisArtifact?.sections.argumentMap.debates || [],
         reason:
           analysisArtifact?.sections.argumentMap.reason ||
-          'Generate analysis views to derive an argument map from this session data.',
+          tr('Generate analysis views to derive an argument map from this session data.'),
       },
       riskMatrix: {
         available: !!analysisArtifact?.sections.riskMatrix.available,
@@ -123,7 +124,7 @@ export const buildSurveyResultsHtmlReportSnapshot = ({
         scenarioLinks: analysisArtifact?.sections.riskMatrix.scenarioLinks || [],
         reason:
           analysisArtifact?.sections.riskMatrix.reason ||
-          'Generate analysis views to derive a custom risk matrix from this session data.',
+          tr('Generate analysis views to derive a custom risk matrix from this session data.'),
       },
       atlas: {
         available: !!analysisArtifact?.sections.atlas.available,
@@ -131,7 +132,7 @@ export const buildSurveyResultsHtmlReportSnapshot = ({
         edges: analysisArtifact?.sections.atlas.edges || [],
         reason:
           analysisArtifact?.sections.atlas.reason ||
-          'Generate analysis views to derive atlas nodes from this session data.',
+          tr('Generate analysis views to derive atlas nodes from this session data.'),
       },
     },
   });

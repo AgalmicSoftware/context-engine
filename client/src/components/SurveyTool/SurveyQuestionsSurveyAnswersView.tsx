@@ -1,4 +1,5 @@
 import React from 'react';
+import { tr } from '../../utilities/i18n/translate';
 
 type SurveyQuestionsSurveyAnswersViewProps = {
   isOwnResponse?: unknown;
@@ -17,7 +18,7 @@ const SurveyQuestionsSurveyAnswersView = ({
 }: SurveyQuestionsSurveyAnswersViewProps): React.ReactElement => {
   if (!questionPool || !Array.isArray(responses)) {
     onWarning('renderSurveyAnswers: questionPool or responses not ready.', questionPool, responses);
-    return <div>Loading answers...</div>;
+    return <div>{tr('Loading answers...')}</div>;
   }
 
   const questionMap: Record<string, any> = {};
@@ -25,6 +26,7 @@ const SurveyQuestionsSurveyAnswersView = ({
     if (question && question.id) {
       questionMap[question.id] = question;
     } else {
+      // i18n-ignore: a log line
       onWarning('Invalid question object found in questionPool:', question);
     }
   });
@@ -33,6 +35,7 @@ const SurveyQuestionsSurveyAnswersView = ({
     <>
       {responses.map((response, index) => {
         if (!response || !response.questionID) {
+          // i18n-ignore: a log line
           onWarning('Invalid response object at index:', index, response);
           return null;
         }
@@ -41,6 +44,7 @@ const SurveyQuestionsSurveyAnswersView = ({
         if (question) {
           return renderQuestionAnswer(question, response, index, isOwnResponse);
         }
+        // i18n-ignore: a log line
         onWarning(`Question not found in pool for response ID: ${response.questionID}`);
         return null;
       })}

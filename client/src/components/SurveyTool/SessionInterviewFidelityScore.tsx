@@ -9,6 +9,7 @@ import { describeInterviewAnswer, describeInterviewGuess } from './sessionInterv
 import { resolveInterviewDraftOrigin } from './sessionInterviewResearch';
 import type { InterviewDraftResponse, InterviewPrefillPacket, InterviewQuestion } from './sessionInterview';
 import styles from './SessionInterviewFidelityScore.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 /**
  * The person's own score from the AI prefill drafts they submitted, or null without any.
@@ -56,9 +57,7 @@ const percent = (value: number) => Math.round(value * 100);
 function Stat({ matched, total, label }: { matched: number; total: number; label: string }) {
   return (
     <div className={styles.stat}>
-      <strong>
-        {matched} of {total}
-      </strong>{' '}
+      <strong>{tr('{matched} of {total}', { matched, total })}</strong>{' '}
       <span className={styles.statLabel}>{label}</span>
       <span className={styles.bar} aria-hidden="true">
         <span style={{ width: `${(matched / total) * 100}%` }} />
@@ -88,13 +87,12 @@ export default function SessionInterviewFidelityScore({ summary, questions }: Pr
       <div className={styles.header}>
         <div className={styles.intro}>
           <h4 id="ce-interview-fidelity-title" className={styles.title} ref={titleRef} tabIndex={-1}>
-            How well your AI knew you
+            {tr('How well your AI knew you')}
           </h4>
           <p>
-            How close its drafts came to your answers
             {summary.predictions > summary.choicePredictions
-              ? ', with partial credit for close ratings and allocations.'
-              : '.'}
+              ? tr('How close its drafts came to your answers, with partial credit for close ratings and allocations.')
+              : tr('How close its drafts came to your answers.')}
           </p>
         </div>
         <div className={styles.mirror}>
@@ -114,22 +112,26 @@ export default function SessionInterviewFidelityScore({ summary, questions }: Pr
             </svg>
             <strong>{score}%</strong>
           </div>{' '}
-          <span>Mirror Score</span>
+          <span>{tr('Mirror Score')}</span>
         </div>
       </div>
       {summary.choicePredictions || summary.hiddenPredictions ? (
         <div className={styles.stats}>
           {summary.choicePredictions ? (
-            <Stat matched={summary.choiceMatches} total={summary.choicePredictions} label="answers matched" />
+            <Stat matched={summary.choiceMatches} total={summary.choicePredictions} label={tr('answers matched')} />
           ) : null}
           {summary.hiddenPredictions ? (
-            <Stat matched={summary.hiddenMatches} total={summary.hiddenPredictions} label="hidden guesses matched" />
+            <Stat
+              matched={summary.hiddenMatches}
+              total={summary.hiddenPredictions}
+              label={tr('hidden guesses matched')}
+            />
           ) : null}
         </div>
       ) : null}
       {summary.confidentMisses.length ? (
         <div className={styles.misses}>
-          <p className={styles.kicker}>Its most confident misses</p>
+          <p className={styles.kicker}>{tr('Its most confident misses')}</p>
           <ul>
             {summary.confidentMisses.map((miss) => {
               const question = questionFor(miss.questionId);
@@ -138,7 +140,9 @@ export default function SessionInterviewFidelityScore({ summary, questions }: Pr
                 <li key={miss.questionId}>
                   <span className={styles.prompt}>{question?.prompt || miss.questionId}</span>{' '}
                   <span className={styles.guess}>{describeInterviewGuess(guess, question)}</span>{' '}
-                  <span className={styles.answer}>You: {describeInterviewAnswer(miss.actual, question)}</span>
+                  <span className={styles.answer}>
+                    {tr('You: {answer}', { answer: describeInterviewAnswer(miss.actual, question) })}
+                  </span>
                 </li>
               );
             })}

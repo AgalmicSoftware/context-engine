@@ -13,6 +13,7 @@ import {
   SURVEY_QUESTIONS_SUBMIT_ICON_STYLE,
   type SurveyQuestionsSubmitFooterDisplayState,
 } from './surveyQuestionsTypes.js';
+import { tr } from '../../utilities/i18n/translate';
 
 type SurveyQuestionsSubmitFooterProps = {
   displayState?: Partial<SurveyQuestionsSubmitFooterDisplayState>;
@@ -51,7 +52,7 @@ const SurveyQuestionsSubmitFooter = ({
     showSubmitAux = false,
     submitDisabled = false,
     submittedIndicatorActive = false,
-    uploadStatusText = 'Saving',
+    uploadStatusText = tr('Saving'),
   } = displayState;
   const submitFooterClassName = (isSingleQuestionView ? styles.singleQuestionSubmitFooter : '') || undefined;
   const singleQuestionSubmittedIndicatorActive = !isSingleQuestionView && submittedIndicatorActive;
@@ -89,7 +90,7 @@ const SurveyQuestionsSubmitFooter = ({
           </div>
         ) : singleQuestionSubmittedIndicatorActive ? (
           <div className={styles.submittedIndicatorText} data-testid={E2E_TESTIDS.SURVEY_SUBMITTED_INDICATOR}>
-            Submitted
+            {tr('Submitted')}
           </div>
         ) : submissionError ? (
           <div style={SURVEY_QUESTIONS_SUBMISSION_ERROR_STYLE}>
@@ -114,8 +115,8 @@ const SurveyQuestionsSubmitFooter = ({
               type="button"
               className={buildSurveyQuestionsSubmitAuxIconClassName(styles, isSingleQuestionView)}
               onClick={onRevertPendingChanges}
-              title="Clear changes"
-              aria-label="Clear pending changes"
+              title={tr('Clear changes')}
+              aria-label={tr('Clear pending changes')}
             >
               <FontAwesomeIcon icon={faTimes} />
             </button>
@@ -127,7 +128,7 @@ const SurveyQuestionsSubmitFooter = ({
               target="_blank"
               rel="noopener noreferrer"
               className={submitLinkClassName}
-              title="View submitted response"
+              title={tr('View submitted response')}
             >
               <FontAwesomeIcon icon={faExternalLinkAlt} />
             </a>

@@ -4,6 +4,7 @@ import {
   startSessionRealtimeInterview,
   type RealtimeInterviewSession,
 } from '../../utilities/audio/realtimeInterviewClient';
+import { tr } from '../../utilities/i18n/translate';
 
 type RecorderState = 'idle' | 'starting' | 'recording' | 'paused' | 'stopping';
 
@@ -66,7 +67,7 @@ export function useSessionInterviewRecorder({
     update('starting');
     setElapsed(0);
     onError('');
-    onStatus('Connecting');
+    onStatus(tr('Connecting'));
     onTranscript('');
     try {
       const workerUrl = await resolveWorkerUrl();
@@ -83,7 +84,7 @@ export function useSessionInterviewRecorder({
         onError: (error) => {
           if (current()) {
             onError(error.message);
-            onStatus('Error');
+            onStatus(tr('Error'));
           }
         },
         onTranscript: (value) => {
@@ -108,13 +109,13 @@ export function useSessionInterviewRecorder({
     } catch (error) {
       if (!current()) return false;
       update('idle');
-      const message = error instanceof Error ? error.message : 'Could not start the interview. Try again.';
+      const message = error instanceof Error ? error.message : tr('Could not start the interview. Try again.');
       onError(
         /worker.*(url|configured)/i.test(message)
-          ? `${message} Ask the session owner to configure the Worker URL.`
+          ? tr('{message} Ask the session owner to configure the Worker URL.', { message })
           : message,
       );
-      onStatus('Error');
+      onStatus(tr('Error'));
       return false;
     }
   };
@@ -124,7 +125,7 @@ export function useSessionInterviewRecorder({
     const session = sessionRef.current;
     const controller = controllerRef.current;
     update('stopping');
-    onStatus('Ending');
+    onStatus(tr('Ending'));
     // Invalidate every callback before teardown; stop captures the transcript already received.
     controllerRef.current = null;
     const result = session.stop();

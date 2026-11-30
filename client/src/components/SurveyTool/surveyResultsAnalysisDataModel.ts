@@ -1,3 +1,5 @@
+// i18n-ignore-file: builds the analysis input sent to the AI model; its labels are model input and part of the
+// cache signature, so they stay English
 import { GROUP_FILTER_ROLES } from '../../domains/worker/workerGroupResultsFilter';
 import { readReportAnswer } from '../PolisReport/polisReportAnswers';
 import type { SessionResultsAnalysisResponseInput } from '../../utilities/sessionResultsExport';

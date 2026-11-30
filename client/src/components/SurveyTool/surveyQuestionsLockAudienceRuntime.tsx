@@ -1,5 +1,6 @@
 import { resolveResponseFieldPolicy } from '@ce-shared/encryption/responseFieldPolicy.mjs';
 import type { SurveyQuestionsLegacyRecord, SurveyQuestionsLegacyValue } from './surveyQuestionsTypes.js';
+import { tr } from '../../utilities/i18n/translate';
 
 export type SurveyQuestionsLockAudienceRuntime = SurveyQuestionsLegacyRecord;
 
@@ -69,7 +70,7 @@ export const createSurveyQuestionsLockAudienceRuntime = (
     lockTitle,
     glowAnswer,
     forceAudienceMenu = false,
-    selfAudienceLabel = 'for me',
+    selfAudienceLabel = tr('for me'),
     showPlaintextOption = false,
     visualContext = 'default',
   }: SurveyQuestionsLegacyValue) => {
@@ -110,7 +111,7 @@ export const createSurveyQuestionsLockAudienceRuntime = (
       lockTitle,
       glowAnswer,
       forceAudienceMenu: forceAudienceMenu || fieldPolicy.admin,
-      selfAudienceLabel: normalizeGateLabelText(selfAudienceLabel) || 'for me',
+      selfAudienceLabel: normalizeGateLabelText(selfAudienceLabel) || tr('for me'),
       showPlaintextOption,
       visualContext,
       forcedGate,
@@ -364,7 +365,7 @@ export const createSurveyQuestionsLockAudienceRuntime = (
     lockTitle,
     glowAnswer,
     forceAudienceMenu = false,
-    selfAudienceLabel = 'for me',
+    selfAudienceLabel = tr('for me'),
     showPlaintextOption = false,
     showFollowOption = false,
     visualContext = 'default',

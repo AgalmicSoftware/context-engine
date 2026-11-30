@@ -34,6 +34,8 @@ import {
 
 import QuadraticTypePreview from './QuadraticTypePreview';
 import styles from './QuestionFilter.module.scss';
+import { tr } from '../../utilities/i18n/translate';
+import { trRich } from '../../utilities/i18n/translateRich';
 
 // Only on-chain SBT sessions render this (shouldEnableQuestionFilterSbt), so Hosted pages skip its SBT code.
 const SBTFilter = lazyWithRetry(() => import('../SBTs/SBTFilter'));
@@ -119,10 +121,20 @@ export function QuestionFilterTopQuestionsSection({
   onTopQuestionsCountChange,
 }: TopQuestionsSectionProps): JSX.Element {
   const countDisabled = !pendingShowTopQuestions && !pendingShowTopQuestionsByResponses;
+  const countInput = (
+    <Input
+      type="number"
+      min="1"
+      value={pendingTopQuestionsCount}
+      onChange={(event: React.ChangeEvent<HTMLInputElement>) => onTopQuestionsCountChange(event.target.value)}
+      disabled={countDisabled}
+      id={styles.topQuestionsCountInput}
+    />
+  );
 
   return (
     <QuestionFilterCollapsibleSection
-      title="Most Popular"
+      title={tr('Most Popular')}
       sectionKey="popular"
       icon={faStar}
       expandedSections={expandedSections}
@@ -137,16 +149,7 @@ export function QuestionFilterTopQuestionsSection({
                 onChange={() => onToggleShowTopQuestions(false)}
                 disabled={false}
               />
-              Show top
-              <Input
-                type="number"
-                min="1"
-                value={pendingTopQuestionsCount}
-                onChange={(event: React.ChangeEvent<HTMLInputElement>) => onTopQuestionsCountChange(event.target.value)}
-                disabled={countDisabled}
-                id={styles.topQuestionsCountInput}
-              />
-              questions (by total importance)
+              {trRich('Show top{countInput}questions (by total importance)', { countInput })}
             </Label>
           </FormGroup>
 
@@ -157,20 +160,11 @@ export function QuestionFilterTopQuestionsSection({
                 checked={pendingShowTopQuestionsByResponses}
                 onChange={() => onToggleShowTopQuestions(true)}
               />
-              Show top
-              <Input
-                type="number"
-                min="1"
-                value={pendingTopQuestionsCount}
-                onChange={(event: React.ChangeEvent<HTMLInputElement>) => onTopQuestionsCountChange(event.target.value)}
-                disabled={countDisabled}
-                id={styles.topQuestionsCountInput}
-              />
-              questions (by # of responses)
+              {trRich('Show top{countInput}questions (by # of responses)', { countInput })}
             </Label>
           </FormGroup>
           {(pendingShowTopQuestions || pendingShowTopQuestionsByResponses) && (
-            <small className="text-muted">This overrides other filters (type, tag, etc.)</small>
+            <small className="text-muted">{tr('This overrides other filters (type, tag, etc.)')}</small>
           )}
         </div>
       }
@@ -209,7 +203,7 @@ export function QuestionFilterTagsSection({
     <QuestionFilterCollapsibleSection
       title={
         <>
-          Tags
+          {tr('Tags')}
           <FontAwesomeIcon
             icon={faQuestionCircle}
             className={styles.tooltip}
@@ -217,8 +211,9 @@ export function QuestionFilterTagsSection({
             onClick={(event: React.MouseEvent<SVGSVGElement>) => event.stopPropagation()}
           />
           <CETooltip placement="right" trigger="hover focus click" target={tooltipId} className={styles.tooltipBubble}>
-            Tags are for user filtering/search. Session default tag suggestions are fed into the AI tagger and do not
-            hide questions.
+            {tr(
+              'Tags are for user filtering/search. Session default tag suggestions are fed into the AI tagger and do not hide questions.',
+            )}
           </CETooltip>
         </>
       }
@@ -257,12 +252,12 @@ export function QuestionFilterTagsSection({
                 className={styles.showMoreTagsButton}
                 data-testid={E2E_TESTIDS.QUESTION_FILTER_TAGS_SHOW_MORE}
               >
-                {showAllTags ? 'Show Less' : 'Show More'}
+                {showAllTags ? tr('Show Less') : tr('Show More')}
               </Button>
             )}
           </>
         ) : (
-          <p>No tags found in current questions.</p>
+          <p>{tr('No tags found in current questions.')}</p>
         )
       }
     />
@@ -286,7 +281,7 @@ export function QuestionFilterQuestionTypesSection({
 }: QuestionTypeSectionProps): JSX.Element {
   return (
     <QuestionFilterCollapsibleSection
-      title="Question Types"
+      title={tr('Question Types')}
       sectionKey="types"
       icon={faFilter}
       expandedSections={expandedSections}
@@ -301,11 +296,11 @@ export function QuestionFilterQuestionTypesSection({
             disabled={disabled}
             aria-pressed={pendingSelectedTypes.includes('binary')}
           >
-            <div className={styles.typeTitle}>Binary</div>
+            <div className={styles.typeTitle}>{tr('Binary')}</div>
             <div className={styles.typePreviewRow}>
-              <span className={buildQuestionFilterTypePillClassName(styles, 'agree')}>Agree</span>
-              <span className={buildQuestionFilterTypePillClassName(styles, 'unsure')}>Unsure</span>
-              <span className={buildQuestionFilterTypePillClassName(styles, 'disagree')}>Disagree</span>
+              <span className={buildQuestionFilterTypePillClassName(styles, 'agree')}>{tr('Agree')}</span>
+              <span className={buildQuestionFilterTypePillClassName(styles, 'unsure')}>{tr('Unsure')}</span>
+              <span className={buildQuestionFilterTypePillClassName(styles, 'disagree')}>{tr('Disagree')}</span>
             </div>
           </button>
 
@@ -316,11 +311,11 @@ export function QuestionFilterQuestionTypesSection({
             disabled={disabled}
             aria-pressed={pendingSelectedTypes.includes('multichoice')}
           >
-            <div className={styles.typeTitle}>Multichoice</div>
+            <div className={styles.typeTitle}>{tr('Multichoice')}</div>
             <div className={styles.typePreviewRow}>
-              <span className={styles.typePill}>Opt 1</span>
-              <span className={styles.typePill}>Opt 2</span>
-              <span className={styles.typePill}>Opt 3</span>
+              <span className={styles.typePill}>{tr('Opt 1')}</span>
+              <span className={styles.typePill}>{tr('Opt 2')}</span>
+              <span className={styles.typePill}>{tr('Opt 3')}</span>
             </div>
           </button>
 
@@ -330,7 +325,7 @@ export function QuestionFilterQuestionTypesSection({
             onClick={() => onTypeSelection('quadratic')}
             aria-pressed={pendingSelectedTypes.includes('quadratic')}
           >
-            <div className={styles.typeTitle}>Quadratic allocation</div>
+            <div className={styles.typeTitle}>{tr('Quadratic allocation')}</div>
             <div className={`${styles.typePreviewRow} ${styles.typePreviewInk}`}>
               <QuadraticTypePreview plain />
             </div>
@@ -342,7 +337,7 @@ export function QuestionFilterQuestionTypesSection({
             disabled={disabled}
             aria-pressed={pendingSelectedTypes.includes('rating')}
           >
-            <div className={styles.typeTitle}>Rating</div>
+            <div className={styles.typeTitle}>{tr('Rating')}</div>
             <div className={styles.ratingPreview} aria-hidden="true">
               <span className={styles.ratingPreviewEndpoint}>1</span>
               <span className={styles.ratingPreviewWrap}>
@@ -360,9 +355,9 @@ export function QuestionFilterQuestionTypesSection({
             disabled={disabled}
             aria-pressed={pendingSelectedTypes.includes('freeform')}
           >
-            <div className={styles.typeTitle}>Freeform</div>
+            <div className={styles.typeTitle}>{tr('Freeform')}</div>
             <div className={styles.freeformPreview} aria-hidden="true">
-              Write an answer...
+              {tr('Write an answer...')}
             </div>
           </button>
         </div>
@@ -396,7 +391,7 @@ export function QuestionFilterResponseStatusSection({
 
   return (
     <QuestionFilterCollapsibleSection
-      title="Response Status"
+      title={tr('Response Status')}
       sectionKey="responseStatus"
       icon={faCheck}
       expandedSections={expandedSections}
@@ -406,11 +401,11 @@ export function QuestionFilterResponseStatusSection({
         <FormGroup>
           <Label className={styles.filterOption}>
             <Input type="checkbox" checked={filterByResponded} onChange={onRespondedToggle} disabled={disabled} />
-            Responded
+            {tr('Responded')}
           </Label>
           <Label className={styles.filterOption}>
             <Input type="checkbox" checked={filterByNotResponded} onChange={onNotRespondedToggle} disabled={disabled} />
-            Not responded
+            {tr('Not responded')}
           </Label>
         </FormGroup>
       }
@@ -465,11 +460,13 @@ export function QuestionFilterSbtSection({
     <QuestionFilterCollapsibleSection
       title={
         <>
-          {creatorAndResponderMode ? 'Group(s) of Question Creator / Responder' : 'Group(s) of Question Creator'}
+          {creatorAndResponderMode
+            ? tr('Group(s) of Question Creator / Responder')
+            : tr('Group(s) of Question Creator')}
           {!isSBTCacheReady && (
             <span className={styles.sbtSectionLoadingStatus}>
               <FontAwesomeIcon icon={faSpinner} spin style={QUESTION_FILTER_SBT_SPINNER_STYLE} />
-              <span>Loading groups</span>
+              <span>{tr('Loading groups')}</span>
             </span>
           )}
         </>
@@ -484,7 +481,7 @@ export function QuestionFilterSbtSection({
         disabled ? (
           <p className={styles.disabledText}>{disabledReason}</p>
         ) : (
-          <React.Suspense fallback={<LazyFallback label="Loading groups..." minHeight="160px" />}>
+          <React.Suspense fallback={<LazyFallback label={tr('Loading groups...')} minHeight="160px" />}>
             <SBTFilter
               items={items}
               provider={provider}
@@ -560,7 +557,7 @@ export function QuestionFilterAiSection({
 
   return (
     <QuestionFilterCollapsibleSection
-      title="AI Filter"
+      title={tr('AI Filter')}
       sectionKey="ai"
       icon={faRobot}
       expandedSections={expandedSections}
@@ -572,13 +569,13 @@ export function QuestionFilterAiSection({
           {!aiAccessEnabled && (
             <p className={styles.disabledText} style={QUESTION_FILTER_DISABLED_TEXT_SPACING_STYLE}>
               {aiAccessNeedsSignIn
-                ? 'Sign in to use the AI filter.'
-                : 'AI filter unavailable. Configure AI access for this session or add a local API key.'}
+                ? tr('Sign in to use the AI filter.')
+                : tr('AI filter unavailable. Configure AI access for this session or add a local API key.')}
             </p>
           )}
           {isTopQuestionsModeActive && (
             <p className={styles.disabledText} style={QUESTION_FILTER_DISABLED_TEXT_SPACING_STYLE}>
-              Disabled by “Top X questions” selection.
+              {tr('Disabled by “Top X questions” selection.')}
             </p>
           )}
           <div className={styles.aiFilterInputWrap}>
@@ -586,7 +583,7 @@ export function QuestionFilterAiSection({
               hideEncryption={true}
               disableEncryption={true}
               enableAiRewrite={false}
-              placeholder="Describe what you want to find..."
+              placeholder={tr('Describe what you want to find...')}
               value={aiDraftQuery}
               updateFunction={onAiDraftQueryChange}
               dataTestId={E2E_TESTIDS.QUESTION_FILTER_AI_QUERY}
@@ -596,7 +593,7 @@ export function QuestionFilterAiSection({
               <div className={styles.aiActionRow}>
                 <div className={styles.aiCountControl}>
                   <Label className={styles.aiCountLabel} for={E2E_TESTIDS.QUESTION_FILTER_AI_TOP_N}>
-                    Questions
+                    {tr('Questions')}
                   </Label>
                   <Input
                     id={E2E_TESTIDS.QUESTION_FILTER_AI_TOP_N}
@@ -627,20 +624,24 @@ export function QuestionFilterAiSection({
                       onChange={onAiCombineWithFiltersChange}
                       disabled={aiControlsDisabled}
                     />
-                    Combine with other filters
+                    {tr('Combine with other filters')}
                   </Label>
                 </FormGroup>
               </div>
               {isAiFilterApplied && hasAiSearchQuery && !aiApplyError && (
                 <p className={styles.aiStatusText}>
-                  Active: &quot;{aiSearchQuery}&quot; • Top {activeAiTopN} •{' '}
-                  {aiCombineWithOtherFilters ? 'Combined' : 'Override'}
+                  {tr('Active: "{query}" • Top {count} • {mode}', {
+                    query: aiSearchQuery,
+                    count: activeAiTopN,
+                    mode: aiCombineWithOtherFilters ? tr('Combined') : tr('Override'),
+                  })}
                 </p>
               )}
               {isAiFilterApplied && hasAiSearchQuery && !aiCombineWithOtherFilters && !aiApplyError && (
                 <p className={styles.aiHintText}>
-                  AI Top-N override mode is active. Enable &quot;Combine with other filters&quot; to intersect with
-                  type/tag/SBT filters.
+                  {tr(
+                    'AI Top-N override mode is active. Enable "Combine with other filters" to intersect with type/tag/SBT filters.',
+                  )}
                 </p>
               )}
               {!!aiApplyError && <p className={styles.aiErrorText}>{aiApplyError}</p>}
@@ -684,43 +685,45 @@ function QuestionFilterActions({
         data-testid={E2E_TESTIDS.QUESTION_FILTER_CLEAR_ALL}
         disabled={isDefault}
         onClick={onClearFilters}
-        title={isDefault ? 'No filters to clear' : 'Clear current filters'}
+        title={isDefault ? tr('No filters to clear') : tr('Clear current filters')}
       >
         <FontAwesomeIcon icon={faTimes} className={styles.clearActionIcon} />
-        Clear
+        {tr('Clear')}
       </button>
       <button
         type="button"
         className={styles.filterAction}
         disabled={isDefault}
         onClick={copiedUrlSuccess ? undefined : onCopyFilterUrl}
-        title={isDefault ? 'No custom filters to copy' : copiedUrlSuccess ? 'URL Copied!' : 'Copy Filter URL'}
+        title={
+          isDefault ? tr('No custom filters to copy') : copiedUrlSuccess ? tr('URL Copied!') : tr('Copy Filter URL')
+        }
       >
         <FontAwesomeIcon
           icon={copiedUrlSuccess ? faCheck : faClipboard}
           className={copiedUrlSuccess ? styles.copiedActionIcon : undefined}
         />
-        {copiedUrlSuccess ? 'Copied' : 'Copy'}
+        {copiedUrlSuccess ? tr('Copied') : tr('Copy')}
       </button>
       <button
         type="button"
         className={styles.filterAction}
         disabled={isDefault}
         onClick={onBookmarkCurrentFilter}
-        title={isDefault ? 'No custom filters to bookmark' : 'Bookmark Current Filter'}
+        title={isDefault ? tr('No custom filters to bookmark') : tr('Bookmark Current Filter')}
       >
         <FontAwesomeIcon icon={faBookmark} className={isBookmarked ? styles.bookmarkedActionIcon : undefined} />
-        Bookmark
+        {tr('Bookmark')}
       </button>
       <button
         type="button"
         className={styles.filterAction}
         aria-expanded={showLoadInput}
         onClick={onToggleLoadInput}
-        title="Load a saved filter"
+        title={tr('Load a saved filter')}
       >
         <FontAwesomeIcon icon={faFolderOpen} />
-        Load
+        {tr('Load')}
       </button>
     </div>
   );
@@ -745,11 +748,11 @@ function QuestionFilterLoadFilterControls({
           bsSize="sm"
           value={filterUrlInput}
           onChange={onFilterUrlInputChange}
-          placeholder="Load filter from URL/string..."
+          placeholder={tr('Load filter from URL/string...')}
           className={styles.loadFilterInput}
         />
         <Button size="sm" onClick={onLoadFilter} disabled={!filterUrlInput} className={styles.loadFilterButton}>
-          Load
+          {tr('Load')}
         </Button>
       </div>
     </div>
@@ -772,9 +775,9 @@ export function QuestionFilterSummaryControls({
     <div className={styles.filterSummaryContainer}>
       <div className={styles.filterSummaryLabel}>
         <span>
-          Current Filters:
+          {tr('Current Filters:')}
           {actionProps.filterBookmarkedFeedback && !actionProps.copiedUrlSuccess && (
-            <span className={styles.bookmarkFeedback}>Filter Bookmarked!</span>
+            <span className={styles.bookmarkFeedback}>{tr('Filter Bookmarked!')}</span>
           )}
         </span>
         <QuestionFilterActions {...actionProps} />
@@ -788,7 +791,7 @@ export function QuestionFilterSummaryControls({
               type="button"
               className={styles.filterBubble}
               onClick={item.onRemove}
-              aria-label={`Remove filter: ${item.label}`}
+              aria-label={tr('Remove filter: {label}', { label: item.label })}
             >
               <span>{item.label}</span>
               <FontAwesomeIcon icon={faTimes} className={styles.removeIcon} />

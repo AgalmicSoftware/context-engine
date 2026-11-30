@@ -2,6 +2,7 @@ import React from 'react';
 
 import SingleQuestionResponse from './SingleQuestionResponse';
 import { getSurveyResponseQuestionId } from './surveyResultsHelpers.js';
+import { tr } from '../../utilities/i18n/translate';
 
 export type SurveyResultsIndividualResponseRecord = Record<string, unknown>;
 
@@ -182,7 +183,7 @@ const SurveyResultsIndividualResponseBody = ({
   });
 
   if (displayRows.length === 0) {
-    return <p>No question-level responses found for this user.</p>;
+    return <p>{tr('No question-level responses found for this user.')}</p>;
   }
 
   return (

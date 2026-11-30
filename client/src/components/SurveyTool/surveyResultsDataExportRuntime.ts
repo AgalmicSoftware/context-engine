@@ -20,6 +20,7 @@ import {
   type SurveyResultsQuestionExportRecord,
 } from './surveyResultsExportRows.js';
 import type { SurveyResultsResponseRecord } from './surveyResultsLockedFieldHelpers';
+import { tr } from '../../utilities/i18n/translate';
 
 type SurveyResultsDataExportRecord = Record<string, unknown>;
 
@@ -82,8 +83,8 @@ export type SurveyResultsDataExportRuntimeArgs = {
 
 const surveyLog = createLogger('surveys');
 
-const NETWORK_UNAVAILABLE_EXPORT_MESSAGE = 'Network not available for fetching question data.';
-const NO_FILTERED_QUESTIONS_EXPORT_MESSAGE = 'No filtered questions to export.';
+const NETWORK_UNAVAILABLE_EXPORT_MESSAGE = tr('Network not available for fetching question data.');
+const NO_FILTERED_QUESTIONS_EXPORT_MESSAGE = tr('No filtered questions to export.');
 
 const toRecord = (value: unknown): SurveyResultsDataExportRecord =>
   value && typeof value === 'object' ? (value as SurveyResultsDataExportRecord) : {};
@@ -150,6 +151,7 @@ export const createSurveyResultsDataExportRuntime = ({
     const tsName = buildCsvTimestamp(nowIso);
     try {
       const isSurveyIndividuals = state.viewMode === 'survey' && state.surveyViewMode === 'individuals';
+      // i18n-ignore: download file names are a format other tools read
       const prefix = isSurveyIndividuals ? 'contextEngine_surveyResponses' : 'contextEngine_questionResponses';
 
       let cleanSession = '';

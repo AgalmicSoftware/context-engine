@@ -8,6 +8,7 @@ import type {
   SurveyResultsSyncStatusDisplayPlan,
   SurveyResultsSyncStatusTrackPlan,
 } from './surveyResultsSyncStatusController';
+import { tr } from '../../utilities/i18n/translate';
 
 type SurveyResultsSyncTrackRowProps = {
   label: string;
@@ -48,7 +49,7 @@ export const SurveyResultsSyncTrackRow = ({
     {track.showSpinner ? (
       <>
         <FontAwesomeIcon icon={faSpinner} spin style={miniBarSpinnerStyle} />
-        <div className={styles.miniBarFraction}>Loading...</div>
+        <div className={styles.miniBarFraction}>{tr('Loading...')}</div>
       </>
     ) : (
       <>
@@ -81,7 +82,7 @@ const SurveyResultsSyncDetailsDisplay = ({
       <div className={styles.miniBarContainer}>
         {viewMode === 'questions' && (
           <SurveyResultsSyncTrackRow
-            label="Questions:"
+            label={tr('Questions:')}
             miniBarSpinnerStyle={miniBarSpinnerStyle}
             miniProgressStyle={miniProgressStyle}
             remainingSpinnerStyle={remainingSpinnerStyle}
@@ -90,7 +91,7 @@ const SurveyResultsSyncDetailsDisplay = ({
         )}
 
         <SurveyResultsSyncTrackRow
-          label="Responses:"
+          label={tr('Responses:')}
           miniBarSpinnerStyle={miniBarSpinnerStyle}
           miniProgressStyle={miniProgressStyle}
           remainingSpinnerStyle={remainingSpinnerStyle}
@@ -101,10 +102,10 @@ const SurveyResultsSyncDetailsDisplay = ({
         type="button"
         className={styles.syncStatus__refreshAction}
         onClick={onManualRefresh}
-        title="Refresh Data from Cache/Chain"
+        title={tr('Refresh Data from Cache/Chain')}
       >
         <FontAwesomeIcon icon={faSyncAlt} />
-        <span>Refresh Now</span>
+        <span>{tr('Refresh Now')}</span>
       </button>
     </div>
   );

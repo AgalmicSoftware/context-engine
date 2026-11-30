@@ -13,6 +13,7 @@ import {
   type WorkerGroupMembership,
 } from '../../domains/worker/workerGroupPorts';
 import { readInterviewInviteGroupId } from './sessionInterviewGroupInvite';
+import { tr } from '../../utilities/i18n/translate';
 import type {
   InterviewDraftResponse,
   InterviewPrefillGroupPick,
@@ -419,7 +420,7 @@ export const matchInterviewGroupsByAnswer = ({
     const group = choice ? groups.get(nameKey(choice)) : undefined;
     if (!group || matches.some((match) => match.groupId === group.groupId)) continue;
     // A kept answer naming the group is as strong as a match gets.
-    matches.push({ groupId: group.groupId, reason: `You chose “${choice}”.`, confidence: 1 });
+    matches.push({ groupId: group.groupId, reason: tr('You chose “{choice}”.', { choice }), confidence: 1 });
   }
   return matches;
 };
@@ -438,7 +439,8 @@ export const matchInterviewGroupsFromPicks = ({
   ownAi?: boolean;
 }): InterviewGroupRecommendation[] => {
   const eligible = new Set(candidates.map((group) => group.groupId));
-  const ownReason = (reason = '') => (reason ? `Your AI: ${reason}` : 'Your AI suggested this group.');
+  const ownReason = (reason = '') =>
+    reason ? tr('Your AI: {reason}', { reason }) : tr('Your AI suggested this group.');
   return picks
     .filter((pick) => eligible.has(pick.groupId))
     .map((pick) => ({

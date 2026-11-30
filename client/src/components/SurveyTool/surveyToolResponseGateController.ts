@@ -1,3 +1,4 @@
+import { tr } from '../../utilities/i18n/translate';
 import { buildSbtAccessControlConditions, resolveLitChain } from '../../utilities/crypto/litProtocol.js';
 import { normalizeGateLabelText as normalizeGateLabelTextCore } from './surveyToolAudienceDerivationController';
 import { normalizeQuestionIdKey as normalizeQuestionIdKeyCore } from './surveyToolSignatures';
@@ -361,7 +362,7 @@ export const getQuestionGateOptions = (
 
     out.push({
       gateId,
-      label: label || `Question gate ${gateIndex + 1}`,
+      label: label || tr('Question gate {number}', { number: gateIndex + 1 }),
       sbtAddresses,
       sbtItems: deps.buildGateAudienceSbtItems(sbtAddresses, question?.sessionSlug || ''),
       sbtSummary: buildSbtSummary(sbtAddresses, deps),
@@ -430,7 +431,7 @@ export const getResponseGateOptions = (
 
     out.push({
       gateId,
-      label: label || `${deps.t('gate')} ${gateIndex + 1}`,
+      label: label || tr('{gate} {number}', { gate: deps.t('gate'), number: gateIndex + 1 }),
       sbtAddresses,
       sbtItems: deps.buildGateAudienceSbtItems(sbtAddresses, responseGateSessionSlug || ''),
       sbtSummary: buildSbtSummary(sbtAddresses, deps),

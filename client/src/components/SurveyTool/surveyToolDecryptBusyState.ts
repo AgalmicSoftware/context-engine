@@ -1,3 +1,5 @@
+import { tr } from '../../utilities/i18n/translate';
+
 type UnknownRecord = Record<string, unknown>;
 type TokenRecord = Record<string, unknown>;
 
@@ -260,6 +262,6 @@ export const buildQuestionDecryptFailureState = (
   errorMessage: unknown = '',
 ) => ({
   isDecrypting: false,
-  submissionError: errorMessage || 'Decryption failed.',
+  submissionError: errorMessage || tr('Decryption failed.'),
   decryptingByKey: clearQuestionFieldBusyMap(asRecord(prevState).decryptingByKey, questionId, fieldToDecrypt),
 });

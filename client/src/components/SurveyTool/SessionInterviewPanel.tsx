@@ -88,6 +88,7 @@ import { draftsWithUnseenComments, useStartingInterviewComments } from './sessio
 import { lockEncryptedFields, transcriptOfferable } from './sessionInterviewResearch';
 import type { TranscriptClaim } from './sessionTranscriptClaim';
 import { useKeptInterviewReview } from './sessionInterviewKeptReview';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
 type UnknownRecord = SessionInterviewModalRecord;
 
@@ -176,7 +177,9 @@ export default function SessionInterviewPanel({
     hasQuestions: initialQuestions.length > 0,
   });
   const [responderContext, setResponderContext] = useState(kept.responderContext);
-  const [status, setStatus] = useState(initialError ? 'Error' : kept.drafts.length ? 'Review drafts' : 'Ready');
+  const [status, setStatus] = useState(
+    initialError ? tr('Error') : kept.drafts.length ? tr('Review drafts') : tr('Ready'),
+  );
   const [transcript, setTranscript] = useState(kept.transcript);
   const transcriptRef = useRef(kept.transcript);
   const roundBaseTranscriptRef = useRef(kept.transcript);
@@ -204,7 +207,7 @@ export default function SessionInterviewPanel({
   useEffect(() => {
     if (!initialError) return;
     setError(initialError);
-    setStatus('Error');
+    setStatus(tr('Error'));
   }, [initialError]);
   const [suggestedQuestions, setSuggestedQuestions] = useState<GeneratedSurveyStatement[]>(kept.suggestedQuestions);
   const [groupRecommendationRequest, setGroupRecommendationRequest] =
@@ -301,7 +304,7 @@ export default function SessionInterviewPanel({
     if (resolvedWorkerUrl) return;
     void resolveWorkerUrl().catch(() => {
       if (!disposedRef.current)
-        setError('The session Worker is unavailable. Check the session connection and try again.');
+        setError(tr('The session Worker is unavailable. Check the session connection and try again.'));
     });
   }, [resolveWorkerUrl, resolvedWorkerUrl]);
 
@@ -324,7 +327,7 @@ export default function SessionInterviewPanel({
       transcriptRef.current = combined;
       setTranscript(combined);
     }
-    setStatus('Ready');
+    setStatus(tr('Ready'));
   }, [isOpen, suspendRecorder]);
   const reviewRef = useRef<HTMLElement | null>(null);
   const statusRef = useRef<HTMLButtonElement | null>(null);
@@ -423,10 +426,10 @@ export default function SessionInterviewPanel({
               questions.find((question) => question.id === draft.questionId)?.type,
             ),
           )
-          ? 'Saved answers loaded. Check drafts that change an earlier answer or comment, then submit.'
+          ? tr('Saved answers loaded. Check drafts that change an earlier answer or comment, then submit.')
           : drafts.length > dropped.length || suggestedQuestions.length
-            ? 'Review drafts'
-            : 'Ready',
+            ? tr('Review drafts')
+            : tr('Ready'),
       );
       return true;
     },
@@ -542,7 +545,7 @@ export default function SessionInterviewPanel({
     pendingSubmitBaseContextRef.current = '';
     pendingSubmitActiveContextRef.current = '';
     setPendingSubmitAfterLogin(false);
-    setStatus('Review drafts');
+    setStatus(tr('Review drafts'));
   }, [activeSubmitContextToken, baseSubmitContextToken, pendingSubmitAfterLogin]);
   useEffect(() => {
     if (pendingSubmitAfterLogin && authenticatedForSubmit && loginModalToggled) {
@@ -557,11 +560,11 @@ export default function SessionInterviewPanel({
     pendingSubmitBaseContextRef.current = '';
     pendingSubmitActiveContextRef.current = '';
     setPendingSubmitAfterLogin(false);
-    setStatus('Login required');
+    setStatus(tr('Login required'));
   }, [authenticatedForSubmit, loginModalToggled, pendingSubmitAfterLogin]);
   useEffect(() => {
     if (!pendingSubmitAfterLogin || !authenticatedForSubmit || responseStateReadyForSubmit || applying) return;
-    setStatus('Waiting for session data…');
+    setStatus(tr('Waiting for session data…'));
   }, [applying, authenticatedForSubmit, pendingSubmitAfterLogin, responseStateReadyForSubmit]);
 
   const runMapping = useCallback(
@@ -569,8 +572,8 @@ export default function SessionInterviewPanel({
       if (disposedRef.current || mappingRef.current) return;
       if (!nextTranscript.trim() && !prefillPacket && !responderContext.trim()) {
         setError('');
-        setMappingNotice('Not enough information to generate response drafts.');
-        setStatus('Not enough information');
+        setMappingNotice(tr('Not enough information to generate response drafts.'));
+        setStatus(tr('Not enough information'));
         return;
       }
       mappingRef.current = true;
@@ -584,7 +587,7 @@ export default function SessionInterviewPanel({
         clearTimeout(viewResultsRevealRef.current);
         viewResultsRevealRef.current = null;
       }
-      setStatus('Preparing responses…');
+      setStatus(tr('Preparing responses…'));
       try {
         if (prefillPacket?.questionSetHash && validatedPrefillRef.current !== prefillPacket) {
           // Another session's drafts are refused. An older question list's are not: each draft is fitted
@@ -608,7 +611,12 @@ export default function SessionInterviewPanel({
           ? [
               prefillNotice,
               unmatched > 0
-                ? `Left out ${unmatched} ${unmatched === 1 ? 'draft' : 'drafts'} from your AI that ${unmatched === 1 ? 'doesn’t' : 'don’t'} fit this session’s questions or their options.`
+                ? trPlural(
+                    unmatched,
+                    'Left out {count} draft from your AI that doesn’t fit this session’s questions or their options.',
+                    'Left out {count} drafts from your AI that don’t fit this session’s questions or their options.',
+                    { count: unmatched },
+                  )
                 : '',
             ]
           : [];
@@ -794,18 +802,18 @@ export default function SessionInterviewPanel({
             review.drafts.length || review.leftOut.length
               ? ''
               : combinedQuestions.length
-                ? 'No matching answers yet. Review the suggested questions below.'
-                : 'Not enough information to generate response drafts.',
+                ? tr('No matching answers yet. Review the suggested questions below.')
+                : tr('Not enough information to generate response drafts.'),
           ]
             .filter(Boolean)
             .join(' '),
         );
-        setStatus(review.drafts.length || combinedQuestions.length ? 'Review drafts' : 'Ready');
+        setStatus(review.drafts.length || combinedQuestions.length ? tr('Review drafts') : tr('Ready'));
       } catch (mappingError) {
         if (disposedRef.current) return;
         setMappingNotice('');
-        setError(mappingError instanceof Error ? mappingError.message : 'Could not generate response drafts.');
-        setStatus('Error');
+        setError(mappingError instanceof Error ? mappingError.message : tr('Could not generate response drafts.'));
+        setStatus(tr('Error'));
       } finally {
         mappingRef.current = false;
         if (!disposedRef.current) setMapping(false);
@@ -915,8 +923,8 @@ export default function SessionInterviewPanel({
         checkInterviewPrefillPacket({ packet: prefillPacket, sessionSlug });
         validatedPrefillRef.current = prefillPacket;
       } catch (refusal) {
-        setError(refusal instanceof Error ? refusal.message : 'These draft answers can’t be used here.');
-        setStatus('Error');
+        setError(refusal instanceof Error ? refusal.message : tr('These draft answers can’t be used here.'));
+        setStatus(tr('Error'));
         return;
       }
     }
@@ -962,8 +970,8 @@ export default function SessionInterviewPanel({
       });
       void recorder.start(instructions);
     } catch (instructionError) {
-      setError(instructionError instanceof Error ? instructionError.message : 'Could not prepare voice context.');
-      setStatus('Error');
+      setError(instructionError instanceof Error ? instructionError.message : tr('Could not prepare voice context.'));
+      setStatus(tr('Error'));
     }
   };
 
@@ -977,7 +985,7 @@ export default function SessionInterviewPanel({
       setTranscript(combined);
       setShowTranscript(false);
       if (!result.transcript.trim() && roundBaseTranscriptRef.current.trim()) {
-        setStatus(drafts.length || suggestedQuestions.length ? 'Review drafts' : 'Ready');
+        setStatus(drafts.length || suggestedQuestions.length ? tr('Review drafts') : tr('Ready'));
         return;
       }
       await runMapping({ nextTranscript: combined });
@@ -986,9 +994,9 @@ export default function SessionInterviewPanel({
       setError(
         stopError instanceof Error
           ? stopError.message
-          : 'Could not finish the interview. Retry draft generation from the captured transcript.',
+          : tr('Could not finish the interview. Retry draft generation from the captured transcript.'),
       );
-      setStatus('Error');
+      setStatus(tr('Error'));
     }
   };
 
@@ -1179,14 +1187,14 @@ export default function SessionInterviewPanel({
   // A prefill link goes straight to its drafts; the interview then asks about the rest.
   const showPrefillStatus = hasAiPrefill && prefillDraftCount > 0;
   const startLabel = interviewOpening.loading
-    ? 'Preparing opening…'
+    ? tr('Preparing opening…')
     : isStarting
-      ? 'Connecting…'
+      ? tr('Connecting…')
       : transcript.trim()
-        ? 'Continue interview'
+        ? tr('Continue interview')
         : showPrefillStatus
-          ? 'Add more by voice'
-          : 'Start voice interview';
+          ? tr('Add more by voice')
+          : tr('Start voice interview');
   const leftOutCount = leftOutIds.length;
   const leftOutNotice = describeLeftOutDrafts(leftOutIds, stillFitIds, drafts.length > 0);
   // Drafts that were left out came from the evidence already mapped, so mapping it again won't help.
@@ -1239,19 +1247,29 @@ export default function SessionInterviewPanel({
           {claim ? (
             <p role="status" data-testid="ce-session-interview-claim">
               {usedClaimRef.current !== claim && authenticatedForSubmit && !responseStateReadyForSubmit
-                ? 'Waiting for your saved answers before drafting from '
-                : 'Drafting from '}
-              {claim.person}’s part of the conversation. Open the transcript to check it’s yours.
+                ? tr(
+                    'Waiting for your saved answers before drafting from {person}’s part of the conversation. Open the transcript to check it’s yours.',
+                    { person: claim.person },
+                  )
+                : tr('Drafting from {person}’s part of the conversation. Open the transcript to check it’s yours.', {
+                    person: claim.person,
+                  })}
             </p>
           ) : null}
           {updates.notice ? <p role="status">{updates.notice}</p> : null}
-          {!questions.length && !questionLoad ? <p>No accessible questions are available for this interview.</p> : null}
-          <audio ref={audioRef} className={styles.sessionListeningSrOnly} aria-label="Realtime interviewer audio" />
+          {!questions.length && !questionLoad ? (
+            <p>{tr('No accessible questions are available for this interview.')}</p>
+          ) : null}
+          <audio
+            ref={audioRef}
+            className={styles.sessionListeningSrOnly}
+            aria-label={tr('Realtime interviewer audio')}
+          />
           {idle && readiness.state === 'unavailable' && (!error || error === INTERVIEW_PREFILL_PASTE_NOTE) ? (
             <p role="alert">
               {readiness.detail}{' '}
               <button type="button" onClick={readiness.retry}>
-                Check again
+                {tr('Check again')}
               </button>
             </p>
           ) : null}
@@ -1299,7 +1317,7 @@ export default function SessionInterviewPanel({
               <pre
                 id="ce-session-interview-transcript-content"
                 className={styles.sessionInterviewTranscript}
-                aria-label="Transcript"
+                aria-label={tr('Transcript')}
                 data-testid={E2E_TESTIDS.SESSION_INTERVIEW_TRANSCRIPT}
               >
                 {transcript}
@@ -1328,15 +1346,15 @@ export default function SessionInterviewPanel({
 
           {ownAnswers.error ? (
             <div className={`${styles.sessionListeningError} ${styles.sessionListeningErrorWithAction}`} role="alert">
-              Could not load your saved answers: {ownAnswers.error}
-              <Button onClick={ownAnswers.retry}>Retry saved answers</Button>
+              {tr('Could not load your saved answers: {error}', { error: ownAnswers.error })}
+              <Button onClick={ownAnswers.retry}>{tr('Retry saved answers')}</Button>
             </div>
           ) : null}
           {submitSucceeded && fidelityScore ? (
             <SessionInterviewFidelityScore summary={fidelityScore.summary} questions={questions} />
           ) : visibleDrafts.length && !isInterviewBusy && !mapping ? (
             <SessionInterviewReviewSection
-              title="Review proposed responses"
+              title={tr('Review proposed responses')}
               summaryRef={reviewRef}
               testId={E2E_TESTIDS.SESSION_INTERVIEW_REVIEW}
             >
@@ -1428,7 +1446,7 @@ export default function SessionInterviewPanel({
             />
           ) : null}
           {drafts.length && !isInterviewBusy && !mapping ? (
-            <div className={styles.sessionInterviewReviewActions} role="group" aria-label="Response submission">
+            <div className={styles.sessionInterviewReviewActions} role="group" aria-label={tr('Response submission')}>
               {researchAvailable || hasSavedAi ? (
                 <div
                   className={`${styles.sessionInterviewConsentGroup} ${submissionInfoOpen ? styles.sessionInterviewConsentGroupOpen : ''}`}
@@ -1438,7 +1456,7 @@ export default function SessionInterviewPanel({
                     open={submissionInfoOpen}
                     onToggle={(event) => setSubmissionInfoOpen(event.currentTarget.open)}
                   >
-                    <summary>AI submission info</summary>
+                    <summary>{tr('AI submission info')}</summary>
                     <div className={styles.sessionInterviewChoicesPanel}>
                       {researchAvailable || hasSavedAi ? (
                         <SessionInterviewResearchConsent

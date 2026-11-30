@@ -1,3 +1,4 @@
+import { tr } from '../../utilities/i18n/translate';
 import {
   buildSavedInterviewConsent,
   consentSignature,
@@ -2525,7 +2526,9 @@ export const buildSubmissionGroupContext = ({
   slugByQuestionId = null,
   fallbackSlug = '',
   normalizeSlug = null,
-  multiSessionError = 'Cannot submit responses from multiple sessions at once. Narrow the question view to one session and try again.',
+  multiSessionError = tr(
+    'Cannot submit responses from multiple sessions at once. Narrow the question view to one session and try again.',
+  ),
 }: BuildSubmissionGroupContextArgs = {}) => {
   const normalizedIds = buildNormalizedRenderedQuestionIds({ renderedIds: questionIds });
   const normalizeValue = (value: unknown): string =>

@@ -6,6 +6,7 @@ import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import AiPromptBox from '../Shared/AiPromptBox';
 import { findPromptVariables } from './aiPromptVariables';
 import { InterviewBusyLabel } from './SessionInterviewModalHeader';
+import { tr } from '../../utilities/i18n/translate';
 
 /** The prompt a check approved, when it differs from `kickoff`, and when to check again before its link runs out. */
 export type ValidatedKickoff = { prompt: string; renewAtMs?: number };
@@ -100,7 +101,7 @@ export default function SessionInterviewMemoryKickoffCard({
         setValidation({
           kickoff,
           pending: false,
-          error: error instanceof Error ? error.message : 'Could not check the session. Try again.',
+          error: error instanceof Error ? error.message : tr('Could not check the session. Try again.'),
           prompt: '',
           renewAtMs: 0,
         });
@@ -156,7 +157,7 @@ export default function SessionInterviewMemoryKickoffCard({
       if (activeKickoff.current !== kickoff) return;
       setManualPrompt(copied ? '' : prompt);
       if (copied) return;
-      setCopyError('Copying isn’t allowed here, so the prompt below is selected. Copy it yourself.');
+      setCopyError(tr('Copying isn’t allowed here, so the prompt below is selected. Copy it yourself.'));
       setSelectRequest((value) => value + 1);
     });
   };
@@ -190,12 +191,16 @@ export default function SessionInterviewMemoryKickoffCard({
           data-testid={testIds.copy}
         >
           <FontAwesomeIcon icon={busy ? faSpinner : promptCopied ? faCheck : faCopy} spin={busy} />
-          {checking && !holdCopy ? 'Loading questions…' : promptCopied && !busy ? 'Copied' : 'Copy AI prompt'}
+          {checking && !holdCopy
+            ? tr('Loading questions…')
+            : promptCopied && !busy
+              ? tr('Copied')
+              : tr('Copy AI prompt')}
         </button>
         <button
           type="button"
           className={styles.aiPromptCopyCaret}
-          aria-label={open ? 'Hide the AI prompt' : 'Read the AI prompt'}
+          aria-label={open ? tr('Hide the AI prompt') : tr('Read the AI prompt')}
           aria-expanded={promptShown}
           // Named only while it is there to be found.
           aria-controls={promptShown ? promptId : undefined}
@@ -228,7 +233,11 @@ export default function SessionInterviewMemoryKickoffCard({
       {/* Said to a screen reader while the button turns; shown once a tap found it could not copy yet. */}
       {holdCopy ? (
         <div role="status" className={holdWaiting ? undefined : styles.sessionListeningSrOnly}>
-          {holdWaiting ? <InterviewBusyLabel label={`${holdCopy} Tap Copy again when this finishes.`} /> : holdCopy}
+          {holdWaiting ? (
+            <InterviewBusyLabel label={tr('{status} Tap Copy again when this finishes.', { status: holdCopy })} />
+          ) : (
+            holdCopy
+          )}
         </div>
       ) : null}
       {checking && !holdCopy ? (
@@ -236,8 +245,8 @@ export default function SessionInterviewMemoryKickoffCard({
           <InterviewBusyLabel
             label={
               copyWaiting
-                ? 'Loading the session’s questions. Tap Copy again when this finishes.'
-                : 'Loading the session’s questions…'
+                ? tr('Loading the session’s questions. Tap Copy again when this finishes.')
+                : tr('Loading the session’s questions…')
             }
           />
         </div>
@@ -252,7 +261,7 @@ export default function SessionInterviewMemoryKickoffCard({
               setAttempt((value) => value + 1);
             }}
           >
-            Retry
+            {tr('Retry')}
           </button>
         </div>
       ) : null}
@@ -265,7 +274,7 @@ export default function SessionInterviewMemoryKickoffCard({
           readOnly
           rows={6}
           value={manualPrompt}
-          aria-label="AI prompt to copy"
+          aria-label={tr('AI prompt to copy')}
           onCopy={onCopiedByHand}
         />
       ) : null}

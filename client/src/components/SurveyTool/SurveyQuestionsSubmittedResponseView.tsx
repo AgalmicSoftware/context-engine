@@ -3,6 +3,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faSpinner } from '@fortawesome/free-solid-svg-icons';
 
 import styles from './SurveyTool.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 import type {
   SurveyQuestionsRouteAnswerRenderer,
   SurveyQuestionsRouteSurveyAnswersRenderer,
@@ -44,16 +45,16 @@ const SurveyQuestionsSubmittedResponseView = ({
           firstQuestion ? (
             renderQuestionAnswer(firstQuestion, userAnswers, 0, isOwnResponse)
           ) : (
-            <div>Loading question...</div>
+            <div>{tr('Loading question...')}</div>
           )
         ) : readAnswerField(userAnswers, 'responses') ? (
           renderSurveyAnswers(readAnswerField(userAnswers, 'responses'), isOwnResponse)
         ) : (
-          <div>Loading answers...</div>
+          <div>{tr('Loading answers...')}</div>
         )
       ) : (
         <div className={styles.loadingContainer}>
-          <FontAwesomeIcon icon={faSpinner} spin /> Loading submitted response...
+          <FontAwesomeIcon icon={faSpinner} spin /> {tr('Loading submitted response...')}
         </div>
       )}
     </div>

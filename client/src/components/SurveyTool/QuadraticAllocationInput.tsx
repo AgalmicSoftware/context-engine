@@ -12,6 +12,9 @@ import {
 import styles from './QuadraticAllocationInput.module.scss';
 import { ListScrollCue } from './QuadraticScrollControls';
 import { measurePileListRows, resolvePileHalfRowCut } from './pileHalfRowCut';
+import { tr, trPlural } from '../../utilities/i18n/translate';
+
+const COUNT_MARK = '\u0000';
 
 type Props = {
   questionId: string;
@@ -144,7 +147,21 @@ export default function QuadraticAllocationInput({
   // blocks through 12 votes inside a fixed 36px box for any budget.
   const squareUnit = Math.floor(36 / Math.min(limit, 12));
   const formatVote = (vote: number) => (vote > 0 ? `+${vote}` : vote < 0 ? `−${Math.abs(vote)}` : '0');
-  const credits = (count: number) => `${count} credit${count === 1 ? '' : 's'}`;
+  const credits = (count: number) => trPlural(count, '{count} credit', '{count} credits', { count });
+  // What a screen reader hears for a vote: its signed count, its cost and its direction.
+  const voteText = (vote: number) => {
+    const cost = credits(vote ** 2);
+    if (vote > 0)
+      return trPlural(vote, '+{count} vote, {cost}, support', '+{count} votes, {cost}, support', { count: vote, cost });
+    if (vote < 0)
+      return trPlural(-vote, '-{count} vote, {cost}, oppose', '-{count} votes, {cost}, oppose', { count: -vote, cost });
+    return trPlural(0, '{count} vote, {cost}, neutral', '{count} votes, {cost}, neutral', { count: 0, cost });
+  };
+  // The count is bold inside its sentence; the mark finds where the language's plural form puts it.
+  const left = budget - spent;
+  const [leftBefore, leftAfter] = trPlural(left, '{count} credit left', '{count} credits left', {
+    count: COUNT_MARK,
+  }).split(COUNT_MARK);
   const canStep = (index: number, step: number) => {
     const next = votes[index] + step;
     return Math.abs(next) <= limit && spent - votes[index] ** 2 + next ** 2 <= budget;
@@ -171,18 +188,20 @@ export default function QuadraticAllocationInput({
       data-question-id={questionId}
       style={{ '--vote-digits': String(limit).length } as React.CSSProperties}
     >
-      <legend className={styles.srOnly}>Quadratic allocation</legend>
+      <legend className={styles.srOnly}>{tr('Quadratic allocation')}</legend>
       <div className={styles.header}>
         <div className={styles.budget}>
           <p role="status" data-testid="ce-quadratic-budget">
-            <strong>{budget - spent}</strong> credit{budget - spent === 1 ? '' : 's'} left
+            {leftBefore}
+            {leftAfter !== undefined && <strong>{left}</strong>}
+            {leftAfter}
           </p>
           <button
             type="button"
             id={helpId}
             className={styles.help}
             data-ce-control-appearance="frameless"
-            aria-label="How voice credits work"
+            aria-label={tr('How voice credits work')}
           >
             <FontAwesomeIcon icon={faQuestionCircle} />
           </button>
@@ -190,8 +209,8 @@ export default function QuadraticAllocationInput({
             className={styles.reset}
             data-ce-control-appearance="frameless"
             type="button"
-            aria-label="Reset"
-            title={onReset ? 'Undo answer changes' : 'Reset all votes to neutral'}
+            aria-label={tr('Reset')}
+            title={onReset ? tr('Undo answer changes') : tr('Reset all votes to neutral')}
             disabled={disabled || !(canReset ?? (Boolean(valueError) || votes.some((vote) => vote !== 0)))}
             onClick={() => {
               dragSourceRef.current = null;
@@ -213,9 +232,19 @@ export default function QuadraticAllocationInput({
           innerClassName={styles.helpContent}
           popperClassName={styles.helpTooltip}
         >
-          Votes cost their square: +{example} or −{example} uses {example ** 2} credit{example === 1 ? '' : 's'}. Share
-          your {budget} credit{budget === 1 ? '' : 's'} across the options. You may leave credits unused. Use + to
-          support an option and − to oppose it.
+          {trPlural(
+            example ** 2,
+            'Votes cost their square: +{votes} or −{votes} uses {count} credit.',
+            'Votes cost their square: +{votes} or −{votes} uses {count} credits.',
+            { votes: example, count: example ** 2 },
+          )}{' '}
+          {trPlural(
+            budget,
+            'Share your {count} credit across the options.',
+            'Share your {count} credits across the options.',
+            { count: budget },
+          )}{' '}
+          {tr('You may leave credits unused. Use + to support an option and − to oppose it.')}
         </CETooltip>
       </div>
       <div className={styles.meter} aria-hidden="true" data-testid="ce-quadratic-meter">
@@ -294,7 +323,7 @@ export default function QuadraticAllocationInput({
                     step={1}
                     value={vote}
                     disabled={disabled}
-                    aria-valuetext={`${vote > 0 ? '+' : ''}${vote} vote${Math.abs(vote) === 1 ? '' : 's'}, ${credits(vote ** 2)}${vote === 0 ? ', neutral' : vote > 0 ? ', support' : ', oppose'}`}
+                    aria-valuetext={voteText(vote)}
                     onPointerDown={() => {
                       if (deferDragUpdates && !disabled) {
                         dragSourceRef.current = sourceKey;

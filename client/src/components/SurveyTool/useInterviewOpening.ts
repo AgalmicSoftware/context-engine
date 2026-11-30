@@ -30,6 +30,7 @@ export function useInterviewOpening({
       signal: controller.signal,
     })
       .then(async (response) => {
+        // i18n-ignore: caught below and never shown
         if (!response.ok) throw new Error('Opening unavailable');
         return response.json();
       })

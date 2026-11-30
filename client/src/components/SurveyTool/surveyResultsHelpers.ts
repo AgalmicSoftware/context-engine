@@ -1,5 +1,6 @@
 import { isFreeformBlankAnswer } from '../../utilities/survey/freeformAnswerUtils.js';
 import { normalizeSurveyResultsBlockNumber } from './surveyResultsBlockNumbers.js';
+import { tr } from '../../utilities/i18n/translate';
 
 type UnknownRecord = Record<string, unknown>;
 type BuildSurveyResultsFilterLoadingUpdateArgs = {
@@ -643,7 +644,9 @@ export const buildSurveyResultsLockedResponsesDecryptCompletePatch = ({
   ...(anyDecrypted
     ? {}
     : {
-        alertMessage: `Unable to decrypt locked responses with the connected ${String(walletLowerLabel || 'wallet')}.`,
+        alertMessage: tr('Unable to decrypt locked responses with the connected {wallet}.', {
+          wallet: String(walletLowerLabel || 'wallet'),
+        }),
       }),
 });
 

@@ -4,6 +4,7 @@ import DeferredCommitSlider from './DeferredCommitSlider';
 import CESlider from '../Shared/CESlider';
 import styles from './SurveyTool.module.scss';
 import { DEFAULT_RATING_SCALE, type RatingScale } from '../../utilities/survey/ratingValue.js';
+import { tr } from '../../utilities/i18n/translate';
 
 type DeferredRatingSliderProps = {
   value: number;
@@ -42,7 +43,7 @@ const DeferredRatingSlider = ({
           <CESlider {...sliderProps} />
         </div>
         <FormText className={styles.ratingLabelText}>
-          <span aria-label="Current rating">{answered || liveValue !== value ? liveValue : '–'}</span>
+          <span aria-label={tr('Current rating')}>{answered || liveValue !== value ? liveValue : '–'}</span>
         </FormText>
       </>
     )}

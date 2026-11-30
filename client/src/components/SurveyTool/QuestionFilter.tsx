@@ -147,6 +147,8 @@ import {
   stableSerializeSmallObject,
   toLowerId,
 } from './questionFilterSignatureHelpers.js';
+import { tr, trPlural } from '../../utilities/i18n/translate';
+import { trRich } from '../../utilities/i18n/translateRich';
 export {
   QUESTION_FILTER_DISABLED_TEXT_SPACING_STYLE,
   QUESTION_FILTER_ENCRYPTED_COUNT_LOCK_STYLE,
@@ -191,9 +193,21 @@ const USER_FILTER_REFRESH_SOURCES = new Set([
   'type-filter-change',
   'type-filter-remove',
 ]);
-const AI_RERANK_HINT = 'Click Apply to update the AI ranking for the current questions.';
+// Compared with the shown error, so both sides use this one translated sentence.
+const AI_RERANK_HINT = tr('Click Apply to update the AI ranking for the current questions.');
 
 export { shouldEnableQuestionFilterSbt };
+
+const workerGroupFilterLabel = (role: string, group: string): string => {
+  if (role.startsWith('creator')) {
+    return role.endsWith('Include')
+      ? tr('Creator include: {group}', { group })
+      : tr('Creator exclude: {group}', { group });
+  }
+  return role.endsWith('Include')
+    ? tr('Responder include: {group}', { group })
+    : tr('Responder exclude: {group}', { group });
+};
 
 class QuestionFilter extends React.Component<any, any> {
   static clearAiRankingCache = (): void => aiRankingCache.clear();
@@ -2016,7 +2030,7 @@ class QuestionFilter extends React.Component<any, any> {
       if (!auto) {
         this.setState(
           buildQuestionFilterAiApplyErrorPatch(
-            'AI filter is unavailable. Add a local API key or use a session with AI access configured.',
+            tr('AI filter is unavailable. Add a local API key or use a session with AI access configured.'),
           ),
         );
       }
@@ -2025,7 +2039,7 @@ class QuestionFilter extends React.Component<any, any> {
 
     if (this.state.pendingShowTopQuestions || this.state.pendingShowTopQuestionsByResponses) {
       if (!auto) {
-        this.setState(buildQuestionFilterAiApplyErrorPatch('Disable “Top X questions” before applying AI filter.'));
+        this.setState(buildQuestionFilterAiApplyErrorPatch(tr('Disable “Top X questions” before applying AI filter.')));
       }
       return false;
     }
@@ -2038,7 +2052,7 @@ class QuestionFilter extends React.Component<any, any> {
 
     if (!query) {
       if (!auto) {
-        this.setState(buildQuestionFilterAiApplyErrorPatch('Enter an AI filter query first.'));
+        this.setState(buildQuestionFilterAiApplyErrorPatch(tr('Enter an AI filter query first.')));
       }
       return false;
     }
@@ -2138,7 +2152,7 @@ class QuestionFilter extends React.Component<any, any> {
       if (requestSeq !== this._aiLatestRequestSeq) return false;
       this.setState(
         buildQuestionFilterAiApplyFailurePatch(
-          getErrorMessage(error, 'AI filter request failed. Previous AI results were kept.'),
+          getErrorMessage(error, tr('AI filter request failed. Previous AI results were kept.')),
         ),
       );
       return false;
@@ -2280,10 +2294,10 @@ class QuestionFilter extends React.Component<any, any> {
 
     void copyText(url.toString()).then((done) => {
       if (!done) {
-        notify.error("Copying isn't allowed here, so the filter link could not be copied.");
+        notify.error(tr("Copying isn't allowed here, so the filter link could not be copied."));
         return;
       }
-      notify.success('Copied to clipboard');
+      notify.success(tr('Copied to clipboard'));
       if (this.copySuccessTimeout) clearTimeout(this.copySuccessTimeout);
       this.setState(buildQuestionFilterCopyUrlSuccessPatch(true));
       this.copySuccessTimeout = setTimeout(() => {
@@ -2488,6 +2502,7 @@ class QuestionFilter extends React.Component<any, any> {
     try {
       const deserializedState = deserializeFilterStateStrict(filterString);
       if (!deserializedState) {
+        // i18n-ignore: caught below and only logged
         throw new Error('Invalid filter string.');
       }
 
@@ -2581,7 +2596,7 @@ class QuestionFilter extends React.Component<any, any> {
       });
     } catch (error) {
       questionFilterLog.error('Failed to load filter state:', error);
-      alert('Could not load filter from the provided string. Please check the format.');
+      alert(tr('Could not load filter from the provided string. Please check the format.'));
     }
   };
 
@@ -2668,14 +2683,14 @@ class QuestionFilter extends React.Component<any, any> {
     if (stateToUse.showTopQuestions) {
       items.push({
         type: 'special',
-        label: `Top ${stateToUse.topQuestionsCount} by importance`,
+        label: tr('Top {count} by importance', { count: stateToUse.topQuestionsCount }),
         onRemove: () => this.removeTopQuestionsFilter(),
       });
     }
     if (stateToUse.showTopQuestionsByResponses) {
       items.push({
         type: 'special',
-        label: `Top ${stateToUse.topQuestionsCount} by # responses`,
+        label: tr('Top {count} by # responses', { count: stateToUse.topQuestionsCount }),
         onRemove: () => this.removeTopQuestionsFilter(),
       });
     }
@@ -2702,7 +2717,9 @@ class QuestionFilter extends React.Component<any, any> {
       const topN = normalizePositiveInt(this.state.aiAppliedTopN, DEFAULT_AI_TOP_N);
       items.push({
         type: 'ai',
-        label: `AI "${this.state.aiSearchQuery}" (Top ${topN}${this.state.aiCombineWithOtherFilters ? ', combined' : ''})`,
+        label: this.state.aiCombineWithOtherFilters
+          ? tr('AI "{query}" (Top {count}, combined)', { query: String(this.state.aiSearchQuery), count: topN })
+          : tr('AI "{query}" (Top {count})', { query: String(this.state.aiSearchQuery), count: topN }),
         onRemove: this.removeAiFilter,
       });
     }
@@ -2716,7 +2733,7 @@ class QuestionFilter extends React.Component<any, any> {
     if (hasConnectedAccount && !isAiOverrideModeActive && this.state.filterByResponded && !bothResponseChecked) {
       items.push({
         type: 'responseStatus',
-        label: 'Responded',
+        label: tr('Responded'),
         onRemove: () => {
           this.setState(buildQuestionFilterRespondedStatusPatch(false), () => this.handleApplyFilters(true));
         },
@@ -2725,7 +2742,7 @@ class QuestionFilter extends React.Component<any, any> {
     if (hasConnectedAccount && !isAiOverrideModeActive && this.state.filterByNotResponded && !bothResponseChecked) {
       items.push({
         type: 'responseStatus',
-        label: 'Not responded',
+        label: tr('Not responded'),
         onRemove: () => {
           this.setState(buildQuestionFilterNotRespondedStatusPatch(false), () => this.handleApplyFilters(true));
         },
@@ -2744,7 +2761,7 @@ class QuestionFilter extends React.Component<any, any> {
         const entry = obj as QuestionFilterSbtSummaryEntry;
         items.push({
           type: 'sbt',
-          label: `Creator+ ${entry.name || entry.address}`,
+          label: tr('Creator+ {group}', { group: String(entry.name || entry.address) }),
           onRemove: () =>
             this.removeSBTFilterItem({
               role: 'creatorInclude',
@@ -2759,7 +2776,7 @@ class QuestionFilter extends React.Component<any, any> {
         const entry = obj as QuestionFilterSbtSummaryEntry;
         items.push({
           type: 'sbt',
-          label: `Creator- ${entry.name || entry.address}`,
+          label: tr('Creator- {group}', { group: String(entry.name || entry.address) }),
           onRemove: () =>
             this.removeSBTFilterItem({
               role: 'creatorExclude',
@@ -2774,7 +2791,7 @@ class QuestionFilter extends React.Component<any, any> {
         const entry = obj as QuestionFilterSbtSummaryEntry;
         items.push({
           type: 'sbt',
-          label: `Responder+ ${entry.name || entry.address}`,
+          label: tr('Responder+ {group}', { group: String(entry.name || entry.address) }),
           onRemove: () =>
             this.removeSBTFilterItem({
               role: 'responderInclude',
@@ -2789,7 +2806,7 @@ class QuestionFilter extends React.Component<any, any> {
         const entry = obj as QuestionFilterSbtSummaryEntry;
         items.push({
           type: 'sbt',
-          label: `Responder- ${entry.name || entry.address}`,
+          label: tr('Responder- {group}', { group: String(entry.name || entry.address) }),
           onRemove: () =>
             this.removeSBTFilterItem({
               role: 'responderExclude',
@@ -2804,7 +2821,7 @@ class QuestionFilter extends React.Component<any, any> {
         const entry = obj as QuestionFilterSbtSummaryEntry;
         items.push({
           type: 'sbt',
-          label: `Include: ${entry.name || entry.address}`,
+          label: tr('Include: {group}', { group: String(entry.name || entry.address) }),
           onRemove: () =>
             this.removeSBTFilterItem({
               role: 'include',
@@ -2819,7 +2836,7 @@ class QuestionFilter extends React.Component<any, any> {
         const entry = obj as QuestionFilterSbtSummaryEntry;
         items.push({
           type: 'sbt',
-          label: `Exclude: ${entry.name || entry.address}`,
+          label: tr('Exclude: {group}', { group: String(entry.name || entry.address) }),
           onRemove: () =>
             this.removeSBTFilterItem({
               role: 'exclude',
@@ -2862,12 +2879,14 @@ class QuestionFilter extends React.Component<any, any> {
       !!this.state.aiFilterApplied && String(aiSearchQuery || '').trim() !== '' && !aiCombineWithOtherFilters;
     const isOtherFiltersDisabled = isTopQuestionsModeActive || isAiOverrideModeActive;
     const otherFiltersDisabledReason = isTopQuestionsModeActive
-      ? 'Disabled by “Top X questions” selection.'
-      : 'Disabled by AI Top-N override. Enable “Combine with other filters” to intersect.';
+      ? tr('Disabled by “Top X questions” selection.')
+      : tr('Disabled by AI Top-N override. Enable “Combine with other filters” to intersect.');
     const aiAccessState = this.getAiAccessState();
     const aiSectionDisabled = isTopQuestionsModeActive;
     const aiControlsDisabled = isTopQuestionsModeActive || !aiAccessState.enabled || aiApplying;
-    const aiApplyButtonLabel = aiApplying ? `Applying... ${Math.max(0, Number(aiApplyingElapsedSec || 0))}s` : 'Apply';
+    const aiApplyButtonLabel = aiApplying
+      ? tr('Applying... {seconds}s', { seconds: Math.max(0, Number(aiApplyingElapsedSec || 0)) })
+      : tr('Apply');
     const pipelineForRender = this.buildFilterPipelineResult(false);
     const filteredQuestionsCount = this.buildFilterPipelineResult(true).count;
     const awaitingQuestionMetadata = !this.props.isQuestionCacheReady && this.state.mergedQuestions.length === 0;
@@ -2903,7 +2922,7 @@ class QuestionFilter extends React.Component<any, any> {
           const entry = asGroupRecord(raw);
           summaryItems.push({
             type: 'workerGroup',
-            label: `${role.startsWith('creator') ? 'Creator' : 'Responder'} ${role.endsWith('Include') ? 'include' : 'exclude'}: ${String(entry.label || entry.groupId)}`,
+            label: workerGroupFilterLabel(role, String(entry.label || entry.groupId)),
             onRemove: () =>
               this.handleWorkerGroupFilter({ ...selection, [role]: entries.filter((item) => item !== raw) }),
           });
@@ -3021,7 +3040,7 @@ class QuestionFilter extends React.Component<any, any> {
         {filterLoading && (
           <div className={styles.loadingContainer}>
             <FontAwesomeIcon icon={faSpinner} spin size="2x" />
-            <p>Applying filter...</p>
+            <p>{tr('Applying filter...')}</p>
           </div>
         )}
       </div>
@@ -3056,7 +3075,12 @@ class QuestionFilter extends React.Component<any, any> {
                   <FontAwesomeIcon icon={faSpinner} spin />
                 ) : (
                   <>
-                    {`${filteredQuestionsCount} question(s) match current filters`}
+                    {trPlural(
+                      filteredQuestionsCount,
+                      '{count} question(s) match current filters',
+                      '{count} question(s) match current filters',
+                      { count: filteredQuestionsCount },
+                    )}
                     {renderEncryptedCountBadge('8px')}
                   </>
                 )}
@@ -3082,9 +3106,14 @@ class QuestionFilter extends React.Component<any, any> {
               <div style={QUESTION_FILTER_MODAL_HEADER_ROW_STYLE}>
                 <span style={QUESTION_FILTER_MODAL_TITLE_ROW_STYLE}>
                   <span>
-                    Filter Questions (
-                    {awaitingQuestionMetadata ? <FontAwesomeIcon icon={faSpinner} spin /> : filteredQuestionsCount}
-                    {renderEncryptedCountBadge('6px')})
+                    {trRich('Filter Questions ({count}{locked})', {
+                      count: awaitingQuestionMetadata ? (
+                        <FontAwesomeIcon icon={faSpinner} spin />
+                      ) : (
+                        filteredQuestionsCount
+                      ),
+                      locked: renderEncryptedCountBadge('6px'),
+                    })}
                   </span>
                 </span>
               </div>
@@ -3103,7 +3132,7 @@ class QuestionFilter extends React.Component<any, any> {
                   this.props.toggleFilterModal();
                 }}
               >
-                See Questions
+                {tr('See Questions')}
               </Button>
             </ModalFooter>
           </div>

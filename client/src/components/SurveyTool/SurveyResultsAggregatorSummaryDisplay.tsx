@@ -5,6 +5,7 @@ import type {
   FreeformAggregatorSummaryModel,
   MultichoiceAggregatorSummaryModel,
 } from './SurveyResultsAggregatorSummaries';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
 const aggregatorPanelClassName = `${styles.surveyResultsAggregatorPanel} ${styles.surveyResultsAggregatorText}`;
 const multichoiceOptionClassName = `${styles.surveyResultsFreeformAnswer} ${styles.surveyResultsMultichoiceOption}`;
@@ -26,12 +27,19 @@ export const buildSurveyResultsFreeformSummaryLabel = ({
   encryptedCount = 0,
   totalResponses = 0,
 }: Pick<FreeformAggregatorSummaryModel, 'blankCount' | 'encryptedCount' | 'totalResponses'>): string => {
-  const parts = [`${Number(totalResponses || 0)} total responses.`];
-  if (Number(encryptedCount || 0) > 0) {
-    parts.push(`${Number(encryptedCount || 0)} encrypted responses not shown.`);
+  const total = Number(totalResponses || 0);
+  const encrypted = Number(encryptedCount || 0);
+  const blank = Number(blankCount || 0);
+  const parts = [trPlural(total, '{count} total responses.', '{count} total responses.', { count: total })];
+  if (encrypted > 0) {
+    parts.push(
+      trPlural(encrypted, '{count} encrypted responses not shown.', '{count} encrypted responses not shown.', {
+        count: encrypted,
+      }),
+    );
   }
-  if (Number(blankCount || 0) > 0) {
-    parts.push(`${Number(blankCount || 0)} blank not shown.`);
+  if (blank > 0) {
+    parts.push(trPlural(blank, '{count} blank not shown.', '{count} blank not shown.', { count: blank }));
   }
   return parts.join(' ');
 };
@@ -53,7 +61,7 @@ export const SurveyResultsFreeformSummaryDisplay = ({
           {typeof item.value === 'string' ? item.value : JSON.stringify(item.value)}
           {item.additional && (
             <div className={styles.surveyResultsFreeformAdditionalComment}>
-              <em>Comment:</em> {item.additional}
+              <em>{tr('Comment:')}</em> {item.additional}
             </div>
           )}
         </div>
@@ -75,7 +83,12 @@ export const SurveyResultsMultichoiceDistributionDisplay = ({
   return (
     <div className={aggregatorPanelClassName}>
       <p className={styles.surveyResultsAggregatorParagraph}>
-        {totalResponders} total responders to this multichoice question.
+        {trPlural(
+          totalResponders,
+          '{count} total responders to this multichoice question.',
+          '{count} total responders to this multichoice question.',
+          { count: totalResponders },
+        )}
       </p>
       {options.map((option) => {
         return (
@@ -90,7 +103,7 @@ export const SurveyResultsMultichoiceDistributionDisplay = ({
             <span
               className={styles.surveyResultsMultichoiceOptionStats}
               role="img"
-              aria-label={`${option.count} of ${totalResponders}`}
+              aria-label={tr('{count} of {total}', { count: option.count, total: totalResponders })}
             >
               {option.count}/{totalResponders}
             </span>

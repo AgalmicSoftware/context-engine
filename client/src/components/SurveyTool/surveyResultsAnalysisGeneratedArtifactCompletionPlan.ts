@@ -200,6 +200,7 @@ export const runSurveyResultsAnalysisGeneratedArtifactCompletion = async ({
       cacheWriteAttempted: false,
       cacheWriteSucceeded: false,
       error: null,
+      // i18n-ignore: developer error; the caller logs it and shows the failure-recovery message
       errorMessage: `Generated analysis artifact completion failed: ${blockedReason}`,
       lifecyclePatchDescriptor: null,
       ok: false,
@@ -213,6 +214,7 @@ export const runSurveyResultsAnalysisGeneratedArtifactCompletion = async ({
         cacheWriteAttempted: false,
         cacheWriteSucceeded: false,
         error: null,
+        // i18n-ignore: developer error; the caller logs it and shows the failure-recovery message
         errorMessage: 'Generated analysis artifact completion cache write port is missing.',
         lifecyclePatchDescriptor: null,
         ok: false,
@@ -227,6 +229,7 @@ export const runSurveyResultsAnalysisGeneratedArtifactCompletion = async ({
         cacheWriteAttempted: true,
         cacheWriteSucceeded: false,
         error,
+        // i18n-ignore: developer error; the caller logs it and shows the failure-recovery message
         errorMessage: 'Generated analysis artifact completion cache write failed.',
         lifecyclePatchDescriptor: null,
         ok: false,
@@ -240,6 +243,7 @@ export const runSurveyResultsAnalysisGeneratedArtifactCompletion = async ({
       cacheWriteAttempted: false,
       cacheWriteSucceeded: false,
       error: null,
+      // i18n-ignore: developer error; the caller logs it and shows the failure-recovery message
       errorMessage: 'Generated analysis artifact completion did not produce a lifecycle patch.',
       lifecyclePatchDescriptor: null,
       ok: false,

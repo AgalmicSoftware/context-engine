@@ -242,6 +242,10 @@ import {
 
 import { SurveyQuestions } from './SurveyQuestions';
 import KeptRecordingProbe from './KeptRecordingProbe';
+import { tr } from '../../utilities/i18n/translate';
+
+// Set while a Submit reads the saved answers first, and compared to clear it.
+const loadingSavedAnswersText = () => tr('Loading your saved answers…');
 
 type PileInputProps = NonNullable<Parameters<typeof resolveEffectiveSlug>[0]> & {
   account?: string;
@@ -330,7 +334,7 @@ const prefillSessionMismatch = (props: SurveyQuestionsProps, packet: InterviewPr
     .trim()
     .toLowerCase();
   return effectiveSlug && packet.sessionSlug !== effectiveSlug
-    ? 'This interview prefill belongs to a different session.'
+    ? tr('This interview prefill belongs to a different session.')
     : '';
 };
 
@@ -348,7 +352,7 @@ const readInterviewPrefillStateForProps = (
     ? prefillSessionMismatch(props, read.packet)
     : requestsInterviewPrefillPaste(hash)
       ? INTERVIEW_PREFILL_PASTE_NOTE
-      : `${read.error} Ask the AI for a fresh link, or paste the JSON packet it gave you below.`;
+      : tr('{error} Ask the AI for a fresh link, or paste the JSON packet it gave you below.', { error: read.error });
   return error
     ? { hasPrefill: true, packet: null as InterviewPrefillPacket | null, error, notice: '' }
     : { hasPrefill: true, packet: read.packet, error: '', notice: read.notice };
@@ -2691,7 +2695,7 @@ export const applySessionInterviewAnswer = async (engine: PileViewModeEngine, qu
     buildSessionInterviewActiveSubmitContextToken(engine, buildSessionInterviewSubmitContextToken(engine.props));
   const context = readContext();
   await ensureSessionInterviewCachedAnswers(engine, [questionId]);
-  if (readContext() !== context) throw new Error('The signed-in account or session changed.');
+  if (readContext() !== context) throw new Error(tr('The signed-in account or session changed.'));
   return new Promise<void>((resolve) => {
     const current = readPlainRecord(
       engine.state.surveysResponseState?.[0]?.answers?.[normalizeQuestionIdKey(questionId)],
@@ -2866,17 +2870,17 @@ const handlePileSubmitClick = async (engine: PileViewModeEngine, overrideChanged
     return engine.encryptAndUpload(overrideChangedQids);
   }
   if (engine.state.isSubmitting) {
-    return { status: 'pending' as const, message: 'Responses are already being submitted.' };
+    return { status: 'pending' as const, message: tr('Responses are already being submitted.') };
   }
   const currentPending = engine.getSubmitCount();
   if (currentPending === 0) {
     if (pileSubmittedStateActive) return { status: 'submitted' as const };
     engine.showNoPendingPileSubmitFeedback(pileSubmitLabel);
-    return { status: 'failed' as const, message: 'No new or changed responses to submit.' };
+    return { status: 'failed' as const, message: tr('No new or changed responses to submit.') };
   }
   if (!engine.getSessionInterviewResponseReadinessToken(buildSessionInterviewSubmitContextToken(engine.props))) {
-    engine.setState({ pileSubmitTempText: 'Loading your saved answers…' });
-    return { status: 'pending' as const, message: 'Loading your saved answers…' };
+    engine.setState({ pileSubmitTempText: loadingSavedAnswersText() });
+    return { status: 'pending' as const, message: loadingSavedAnswersText() };
   }
   return engine.encryptAndUpload(overrideChangedQids);
 };
@@ -2888,12 +2892,12 @@ const handlePileSubmitWithOwnAnswers = async (
   const baseToken = buildSessionInterviewSubmitContextToken(engine.props);
   if (engine._pileOwnAnswersSubmitController) {
     if (!engine.getSessionInterviewResponseReadinessToken(baseToken))
-      return { status: 'pending' as const, message: 'Your saved answers are already being loaded.' };
+      return { status: 'pending' as const, message: tr('Your saved answers are already being loaded.') };
     // Complete readiness makes an older own read redundant, even if its
     // transport never settles. Abort before taking the normal submit path.
     engine._pileOwnAnswersSubmitController.abort();
     engine._pileOwnAnswersSubmitController = null;
-    if (engine.state.pileSubmitTempText === 'Loading your saved answers…') engine.setState({ pileSubmitTempText: '' });
+    if (engine.state.pileSubmitTempText === loadingSavedAnswersText()) engine.setState({ pileSubmitTempText: '' });
   }
   if (
     !engine.props.loginComplete ||
@@ -2905,7 +2909,7 @@ const handlePileSubmitWithOwnAnswers = async (
   }
   const controller = new AbortController();
   engine._pileOwnAnswersSubmitController = controller;
-  engine.setState({ pileSubmitTempText: 'Loading your saved answers…', submissionError: null });
+  engine.setState({ pileSubmitTempText: loadingSavedAnswersText(), submissionError: null });
   try {
     const outcome = await readOwnAnswersBeforeUpload(
       engine,
@@ -2940,7 +2944,7 @@ const handlePileSubmitWithOwnAnswers = async (
     if (
       !engine._pileOwnAnswersSubmitController &&
       engine._isMounted &&
-      engine.state.pileSubmitTempText === 'Loading your saved answers…'
+      engine.state.pileSubmitTempText === loadingSavedAnswersText()
     )
       engine.setState({ pileSubmitTempText: '' });
   }
@@ -3006,7 +3010,7 @@ export const submitSessionInterviewResponses = async (engine: PileViewModeEngine
   ) {
     return {
       status: 'failed' as const,
-      message: String(engine._heldBackSubmitMessage || 'Some answers were not submitted.'),
+      message: String(engine._heldBackSubmitMessage || tr('Some answers were not submitted.')),
     };
   }
   if (
@@ -3020,7 +3024,7 @@ export const submitSessionInterviewResponses = async (engine: PileViewModeEngine
   }
   if (result && typeof result === 'object' && 'status' in result) return result;
   if (!engine.props.loginComplete) return { status: 'login-required' as const };
-  return { status: 'failed' as const, message: 'Submission did not complete.' };
+  return { status: 'failed' as const, message: tr('Submission did not complete.') };
 };
 
 const getPileFilterQuestionResponses = (engine: PileViewModeEngine) => {
@@ -3280,7 +3284,7 @@ const renderPileResponseInput = (
       fieldKey: 'answer',
       allowDecrypt: allowDecryptAnswer,
       decryptTooltip,
-      actionLabel: 'Decrypt Answer',
+      actionLabel: tr('Decrypt Answer'),
       busy: isAnswerDecrypting,
       showBusySpinnerWhenAutoDecryptEnabled: true,
       wrapperStyle: { marginBottom: 8 },
@@ -3371,7 +3375,7 @@ const renderPileResponseInput = (
             className={styles.ratingSlider}
           />
           <span className={styles.ratingValueDisplay}>
-            <span aria-label="Current rating">{unanswered ? '–' : ratingValue}</span>
+            <span aria-label={tr('Current rating')}>{unanswered ? '–' : ratingValue}</span>
           </span>
         </div>
       );
@@ -3382,7 +3386,7 @@ const renderPileResponseInput = (
       return (
         <SurveyAudioFieldInput
           {...engine.getAudioInputWorkerProps()}
-          placeholder={'Your response...'}
+          placeholder={tr('Your response...')}
           value={answer.value || ''}
           updateFunction={updateAnswer}
           toggleEncryption={(newState) => engine.toggleAnswerEncryption(0, question.id, newState)}
@@ -3455,7 +3459,7 @@ const renderPileAdditionalInput = (
   return (
     <SurveyAudioFieldInput
       {...engine.getAudioInputWorkerProps()}
-      placeholder="Additional comments..."
+      placeholder={tr('Additional comments...')}
       value={additional.value || ''}
       updateFunction={onChange || ((val: unknown) => engine.handleAdditionalPile(questionId, val))}
       toggleEncryption={(newState) => engine.toggleAdditionalCommentsEncryption(0, questionId, newState)}
@@ -3514,7 +3518,7 @@ const renderPileCommentsSection = (
       fieldKey: 'additional',
       allowDecrypt: allowDecryptAdditional,
       decryptTooltip,
-      actionLabel: 'Decrypt Comments',
+      actionLabel: tr('Decrypt Comments'),
       busy: isAdditionalDecrypting,
       showBusySpinnerWhenAutoDecryptEnabled: true,
     }),
@@ -3914,10 +3918,13 @@ const renderPileViewMode = (engine: PileViewModeEngine) => {
         {engine.renderLockedQuestionsPanel({
           hiddenMaskedQuestionIds,
           lockedGateDetails,
-          title: `This session's questions are ${t('gatedLower')}`,
+          title: tr("This session's questions are {gated}", { gated: t('gatedLower') }),
           subtitle: gatedEmptyHasDetails
-            ? `${gatedEmptyRequirementSentence ? `${gatedEmptyRequirementSentence} ` : ''}Connect an eligible ${t('walletLower')} that satisfies the ${t('gateLower')} requirements below, then decrypt to view the questions.`
-            : `Connect an eligible ${t('walletLower')} and decrypt to view the questions.`,
+            ? `${gatedEmptyRequirementSentence ? `${gatedEmptyRequirementSentence} ` : ''}${tr(
+                'Connect an eligible {wallet} that satisfies the {gate} requirements below, then decrypt to view the questions.',
+                { wallet: t('walletLower'), gate: t('gateLower') },
+              )}`
+            : tr('Connect an eligible {wallet} and decrypt to view the questions.', { wallet: t('walletLower') }),
           forceExpanded: false,
           surface: 'dark',
           showCaret: true,
@@ -3925,11 +3932,17 @@ const renderPileViewMode = (engine: PileViewModeEngine) => {
       </div>
     ) : (
       <>
-        <div className={styles.gatedEmptyHeadline}>{`This session's questions are ${t('gatedLower')}.`}</div>
+        <div className={styles.gatedEmptyHeadline}>
+          {tr("This session's questions are {gated}.", { gated: t('gatedLower') })}
+        </div>
         <div className={styles.gatedEmptyCopy}>
           {sessionGateRequirementSentence
-            ? `${sessionGateRequirementSentence} Connect an eligible ${t('walletLower')} to decrypt.`
-            : `These questions are ${t('gatedLower')} by a ${t('sbt')}. Connect an eligible ${t('walletLower')} to decrypt.`}
+            ? `${sessionGateRequirementSentence} ${tr('Connect an eligible {wallet} to decrypt.', { wallet: t('walletLower') })}`
+            : tr('These questions are {gated} by a {sbt}. Connect an eligible {wallet} to decrypt.', {
+                gated: t('gatedLower'),
+                sbt: t('sbt'),
+                wallet: t('walletLower'),
+              })}
         </div>
       </>
     );
@@ -4032,7 +4045,7 @@ const renderPileViewMode = (engine: PileViewModeEngine) => {
         </div>
         {showListeningPanel && (
           <div className={styles.sessionListeningPanelAnchor} ref={engine.listeningPanelRef}>
-            <React.Suspense fallback={<LazyFallback label="Loading Listening Panel..." minHeight="160px" />}>
+            <React.Suspense fallback={<LazyFallback label={tr('Loading Listening Panel...')} minHeight="160px" />}>
               <LazySessionListeningPanel
                 {...engine.props}
                 {...engine.getAudioInputWorkerProps()}
@@ -4179,7 +4192,7 @@ const renderPileViewMode = (engine: PileViewModeEngine) => {
 
       {showCreate && (
         <div className={styles.pileFullControls} ref={engine.createSectionRef}>
-          <React.Suspense fallback={<LazyFallback label="Loading Question Authoring..." minHeight="160px" />}>
+          <React.Suspense fallback={<LazyFallback label={tr('Loading Question Authoring...')} minHeight="160px" />}>
             <LazyPileCreateQuestionsAndSurveys {...engine.props} hideSurveyQuestionToggleUntilAuthoring={true} />
           </React.Suspense>
         </div>

@@ -2,6 +2,7 @@ import React from 'react';
 import { Card, CardBody, CardHeader, Collapse } from 'reactstrap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCaretDown, faCaretUp } from '@fortawesome/free-solid-svg-icons';
+import { tr } from '../../utilities/i18n/translate';
 
 type SurveyResultsQuestionListCardProps = {
   isOpen?: boolean;
@@ -35,7 +36,7 @@ const SurveyResultsQuestionListCard = ({
     </CardHeader>
     <Collapse isOpen={isOpen} id={styleMap.surveyResultsCollapse}>
       <CardBody className={styleMap.aggregatorDarkCardBody}>
-        {showEmptyState ? <p>No questions found.</p> : <div ref={tableWrapperRef}>{questionTableNode}</div>}
+        {showEmptyState ? <p>{tr('No questions found.')}</p> : <div ref={tableWrapperRef}>{questionTableNode}</div>}
       </CardBody>
     </Collapse>
   </Card>

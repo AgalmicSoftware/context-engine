@@ -8,6 +8,7 @@ import type { InterviewDraftResponse, InterviewQuestion, InterviewReconsideratio
 import { addsToInterviewComment } from './sessionInterviewComments';
 import { resolveFieldProtection } from './sessionInterviewResearch';
 import { sameInterviewAnswer } from './sessionInterviewReviewState';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 import {
   hasDraftValue,
   isResponseFieldUnsubmitted,
@@ -86,18 +87,26 @@ export const describeLeftOutDrafts = (leftOut: string[], stillFit: string[], has
   const fits = leftOut.filter((id) => stillFit.includes(id)).length;
   const others = leftOut.length - fits;
   return [
-    fits === 1
-      ? 'One of your answers still fits, so it stays as it is.'
-      : fits
-        ? `${fits} of your answers still fit, so they stay as they are.`
-        : '',
+    fits
+      ? trPlural(
+          fits,
+          'One of your answers still fits, so it stays as it is.',
+          '{count} of your answers still fit, so they stay as they are.',
+          { count: fits },
+        )
+      : '',
     !others
       ? ''
       : hasDrafts || fits
-        ? `Left out ${others} ${others === 1 ? 'draft for a question' : 'drafts for questions'} you’ve already answered.`
+        ? trPlural(
+            others,
+            'Left out {count} draft for a question you’ve already answered.',
+            'Left out {count} drafts for questions you’ve already answered.',
+            { count: others },
+          )
         : others === 1
-          ? 'You’ve already answered the question this draft covers.'
-          : 'You’ve already answered every question these drafts cover.',
+          ? tr('You’ve already answered the question this draft covers.')
+          : tr('You’ve already answered every question these drafts cover.'),
   ]
     .filter(Boolean)
     .join(' ');

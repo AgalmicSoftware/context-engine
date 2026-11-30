@@ -1,3 +1,5 @@
+import { tr } from '../../utilities/i18n/translate';
+
 export type SurveyResultsQuestionSummaryDisplayPlanArgs = {
   question?: unknown;
   questionId?: unknown;
@@ -46,7 +48,7 @@ export const buildSurveyResultsQuestionSummaryDisplayPlan = ({
   const questionIdText = String(questionId || '');
   return {
     metadataMissing: !questionRecord,
-    questionPrompt: questionRecord?.prompt || `Unknown question: ${questionIdText}`,
+    questionPrompt: questionRecord?.prompt || tr('Unknown question: {questionId}', { questionId: questionIdText }),
   };
 };
 
@@ -54,7 +56,7 @@ export const getSurveyResultsQuestionCardDomId = (questionId: string = ''): stri
   `questionCard-${questionId.toLowerCase()}`;
 
 export const buildSurveyResultsQuestionSummariesListDisplayPlan = ({
-  emptyMessage = 'No results yet.',
+  emptyMessage = tr('No results yet.'),
   entries = [],
   errorMessage = '',
   filterLoading = false,
@@ -67,7 +69,7 @@ export const buildSurveyResultsQuestionSummariesListDisplayPlan = ({
   const showEmptyState = !showError && !showSummaries && !loading;
 
   return {
-    emptyMessage: String(emptyMessage || 'No results yet.'),
+    emptyMessage: String(emptyMessage || tr('No results yet.')),
     entries: normalizedEntries,
     errorMessage: normalizedErrorMessage,
     isInert: loading || showError || !showSummaries,

@@ -9,6 +9,7 @@ import { collectSubmitQuestionIds, readOwnAnswersBeforeUpload } from './surveySa
 import { resolveEditableQuestionList } from './surveyToolResponsePayloadController';
 import { isWorkerCanonicalSessionConfig } from '../../utilities/survey/workerResponseHydration';
 import { copyText } from '../../utilities/ui/copyText';
+import { tr } from '../../utilities/i18n/translate';
 
 export const createSurveyQuestionsJsonRuntime = (context: SurveyQuestionsLegacyRecord) => {
   const {
@@ -334,10 +335,10 @@ export const createSurveyQuestionsJsonRuntime = (context: SurveyQuestionsLegacyR
     void copyText(String(jsonString)).then((copied) => {
       // The panel shows the JSON as a tree, not as text to select.
       if (!copied) {
-        notify.error("Copying isn't allowed here, so the JSON wasn't copied.");
+        notify.error(tr("Copying isn't allowed here, so the JSON wasn't copied."));
         return;
       }
-      notify.success('Copied to clipboard');
+      notify.success(tr('Copied to clipboard'));
       if (type === 'questions') {
         setState(buildCopiedQuestionsJsonState(true));
         setManagedTimeout(() => {

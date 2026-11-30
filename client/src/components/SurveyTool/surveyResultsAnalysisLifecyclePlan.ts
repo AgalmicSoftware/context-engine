@@ -2,6 +2,7 @@ import type {
   SessionResultsAnalysisSectionKey,
   SessionResultsGeneratedAnalysisArtifact,
 } from '../../utilities/sessionResultsExport';
+import { tr } from '../../utilities/i18n/translate';
 
 export type SurveyResultsAnalysisLifecyclePlanArgs = {
   allSections?: readonly SessionResultsAnalysisSectionKey[];
@@ -25,8 +26,9 @@ export type SurveyResultsAnalysisLifecyclePayloadDescriptor = {
   sectionsToGenerate: SessionResultsAnalysisSectionKey[];
 };
 
-export const SURVEY_RESULTS_ANALYSIS_FAILURE_MESSAGE =
-  'Unable to generate analysis views right now. Check AI settings and try again.';
+export const SURVEY_RESULTS_ANALYSIS_FAILURE_MESSAGE = tr(
+  'Unable to generate analysis views right now. Check AI settings and try again.',
+);
 
 export type SurveyResultsAnalysisLifecycleStatePatch = {
   htmlReportAnalysisArtifact?: SessionResultsGeneratedAnalysisArtifact | null;

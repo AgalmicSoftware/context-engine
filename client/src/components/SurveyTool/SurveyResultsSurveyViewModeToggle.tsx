@@ -1,5 +1,6 @@
 import React from 'react';
 import { Label } from 'reactstrap';
+import { tr } from '../../utilities/i18n/translate';
 
 type SurveyResultsSurveyViewModeToggleProps = {
   isAggregate?: boolean;
@@ -19,11 +20,11 @@ const SurveyResultsSurveyViewModeToggle = ({
   trailingLabelStyle,
 }: SurveyResultsSurveyViewModeToggleProps): React.ReactElement => (
   <div className={styleMap.surveyViewModeToggle}>
-    <Label className={styleMap.toggleLabel}>Individual</Label>
+    <Label className={styleMap.toggleLabel}>{tr('Individual')}</Label>
     <div
       className={styleMap.toggleSwitch}
       role="switch"
-      aria-label="Toggle between individual and aggregate view"
+      aria-label={tr('Toggle between individual and aggregate view')}
       aria-checked={isAggregate}
       tabIndex={0}
       onClick={onToggle}
@@ -32,7 +33,7 @@ const SurveyResultsSurveyViewModeToggle = ({
       <div className={styleMap.toggleKnob} style={knobStyle} />
     </div>
     <Label className={styleMap.toggleLabel} style={trailingLabelStyle}>
-      Aggregate
+      {tr('Aggregate')}
     </Label>
   </div>
 );
