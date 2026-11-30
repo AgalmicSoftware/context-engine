@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildTools } from '../mcp/lib/tools.mjs';
 import { stagePackage } from './mcp-release-artifacts.mjs';
+import { previewPublication } from './publish-mcp.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const temporary = await mkdtemp(join(tmpdir(), 'ce-mcp-pack-'));
@@ -63,8 +64,10 @@ try {
   );
   console.log(`MCP pack smoke passed: ${manifest.name}@${manifest.version}, ${entries.length} files, no runtime dependencies.`);
   if (process.env.MCP_RELEASE_OUTPUT) {
-    stagePackage({ root, tarball, output: process.env.MCP_RELEASE_OUTPUT });
+    const receipt = stagePackage({ root, tarball, output: process.env.MCP_RELEASE_OUTPUT });
     console.log('Retained the tested tarball and source receipt for release.');
+    // A package that changed without a new version fails here, on the pull request, not after the merge.
+    console.log(`Publication decision against npm: ${await previewPublication(receipt)}.`);
   }
 } finally {
   await rm(temporary, { recursive: true, force: true });

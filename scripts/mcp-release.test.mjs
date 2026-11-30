@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { PACKAGE, REPOSITORY, TARBALL, RECEIPT, collectInputs, inspectPackage,
   integrity, publicationDecision, selectPackageAttempt, stagePackage, validateRun, verifyArtifact } from './mcp-release-artifacts.mjs';
-import { publishVerified, readRegistry } from './publish-mcp.mjs';
+import { previewPublication, publishVerified, readRegistry } from './publish-mcp.mjs';
 import { setMcpVersion } from './set-mcp-version.mjs';
 
 const SHA = 'a'.repeat(40);
@@ -151,6 +151,15 @@ test('registry network/auth/outage failures cannot become an absent-version deci
   }
   await assert.rejects(readRegistry(async () => { throw new Error('offline'); }), /offline/);
   await assert.rejects(readRegistry(async () => ({ status: 200, text: async () => 'broken JSON' })));
+});
+
+test('the pack smoke previews the decision, and an unread registry decides nothing', async () => {
+  assert.equal(await previewPublication(receipt, async () => registry), 'publish');
+  assert.equal(await previewPublication(receipt, async () => published), 'already-published');
+  await assert.rejects(previewPublication({ ...receipt, integrity: 'different' }, async () => published), /bump the MCP version/);
+  assert.equal(await previewPublication(receipt, async () => { throw new Error('offline'); }), 'unchecked (offline)');
+  const smoke = readFileSync(new URL('./mcp-pack-smoke.mjs', import.meta.url), 'utf8');
+  assert.match(smoke, /if \(process\.env\.MCP_RELEASE_OUTPUT\) \{[\s\S]*?await previewPublication\(receipt\)/);
 });
 
 test('dry runs and duplicate releases never invoke publication', async () => {
