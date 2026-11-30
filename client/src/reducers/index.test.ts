@@ -13,17 +13,19 @@ describe('root reducer', () => {
   it('routes actions to the correct reducer slice', () => {
     const initial = reducer(undefined, { type: '@@INIT' });
 
-    const afterLogin = reducer(initial, {
+    const loginAction = {
       type: LOGIN_ACCOUNT,
       payload: { account: '0xabc', provider: 'wagmi' },
-    });
+    };
+    const afterLogin = reducer(initial, loginAction);
     expect(afterLogin.profile.account).toBe('0xabc');
     expect(afterLogin.sessionState).toBe(initial.sessionState);
 
-    const afterSession = reducer(afterLogin, {
+    const sessionAction = {
       type: CHANGE_ACTIVE_SESSION_SLUG,
       payload: 'debate',
-    });
+    };
+    const afterSession = reducer(afterLogin, sessionAction);
     expect(afterSession.sessionState.activeSessionSlug).toBe('debate');
     expect(afterSession.profile).toBe(afterLogin.profile);
   });

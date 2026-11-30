@@ -2,10 +2,13 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 
 import {
+  buildSessionResultsSnapshot,
   SESSION_RESULTS_EXPORT_FORMAT_SINGLE_HTML,
   SESSION_RESULTS_EXPORT_FORMAT_VIEWER,
 } from '../../utilities/sessionResultsExport';
 import SurveyResultsReportSurface from './SurveyResultsReportSurface';
+import type { SurveyResultsHtmlReportExportModalProps } from './SurveyResultsHtmlReportExportModal';
+import type { SurveyResultsDisplayPanelsArgs } from './SurveyResultsDisplayPanels';
 
 const mockDemoSurface = jest.fn((props: any) => <div data-testid="mock-demo-surface">{String(props.viewKey)}</div>);
 
@@ -80,6 +83,7 @@ const cacheReadinessDisplay = {
     showFilteredCountSpinner: false,
   },
   questionListDisplay: {
+    isInert: false,
     shouldRenderQuestionTable: false,
     showEmptyState: true,
   },
@@ -113,7 +117,7 @@ const cacheReadinessDisplay = {
     syncStatusText: 'In Sync',
     viewMode: 'survey',
   },
-};
+} satisfies SurveyResultsDisplayPanelsArgs['cacheReadinessDisplay'];
 
 const createProps = (overrides: Record<string, any> = {}) => {
   const onCloseResultsModal = jest.fn();
@@ -187,7 +191,7 @@ const createProps = (overrides: Record<string, any> = {}) => {
         surveyAggregateEntries: [['q1', [{ answer: 'Agree' }]]],
         surveyViewMode: 'aggregate',
         viewMode: 'survey',
-      },
+      } satisfies SurveyResultsDisplayPanelsArgs,
       htmlReportModalProps: {
         analysisGenerating: false,
         analysisPayload: {
@@ -231,15 +235,15 @@ const createProps = (overrides: Record<string, any> = {}) => {
           },
         ],
         selectedSections,
-        snapshot: {
+        snapshot: buildSessionResultsSnapshot({
           exportedAt: '2026-06-07T12:00:00.000Z',
           session: {
             name: 'Results Session',
             slug: 'results-session',
           },
-        },
+        }),
         styleMap,
-      },
+      } satisfies SurveyResultsHtmlReportExportModalProps,
       isOpen: true,
       modalHeaderProps: {
         bookmarkedSurveyIDs: [],
@@ -287,8 +291,8 @@ describe('SurveyResultsReportSurface', () => {
       screen.getByText(
         (_, element) =>
           !!element?.classList.contains('filterSummaryText') &&
-          element.textContent?.includes('Questions:') &&
-          element.textContent?.includes('Responses:'),
+          (element.textContent?.includes('Questions:') ?? false) &&
+          (element.textContent?.includes('Responses:') ?? false),
       ),
     ).toBeInTheDocument();
 

@@ -84,8 +84,10 @@ export const normalizeConvictionImportance = <T extends PayloadRecord | null | u
 };
 
 // Preserve UI flags (like singleSelect) as question payloads move into caches.
-export const normalizeQuestionFlags = (questionData: PayloadRecord | null | undefined): void => {
-  if (!questionData || typeof questionData !== 'object') return;
+const isQuestionPayload = (value: unknown): value is PayloadRecord => !!value && typeof value === 'object';
+
+export const normalizeQuestionFlags = (questionData: unknown): void => {
+  if (!isQuestionPayload(questionData)) return;
   if (questionData.singleSelect === undefined && questionData.oneSelectionOnly !== undefined) {
     questionData.singleSelect = !!questionData.oneSelectionOnly;
   } else if (questionData.singleSelect !== undefined) {

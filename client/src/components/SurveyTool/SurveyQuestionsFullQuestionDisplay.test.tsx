@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 
@@ -14,10 +15,10 @@ const treeHasText = (node: React.ReactNode, text: string): boolean => {
 };
 
 const buildRenderers = () => ({
-  renderAdditionalDecryptControl: jest.fn(() => <button type="button">Decrypt Comments</button>),
-  renderAdditionalInput: jest.fn(() => <textarea aria-label="Additional comments" />),
+  renderAdditionalDecryptControl: mockWithArgs<[unknown?]>()(() => <button type="button">Decrypt Comments</button>),
+  renderAdditionalInput: mockWithArgs<[unknown?]>()(() => <textarea aria-label="Additional comments" />),
   renderAdditionalLockControl: jest.fn(() => <button type="button">Lock Comments</button>),
-  renderAnswerDecryptControl: jest.fn(() => <button type="button">Decrypt Answer</button>),
+  renderAnswerDecryptControl: mockWithArgs<[unknown?]>()(() => <button type="button">Decrypt Answer</button>),
   renderFullQuestionCardShell: jest.fn((args) => (
     <section>
       <div>{args.mainContent}</div>
@@ -33,8 +34,8 @@ const buildRenderers = () => ({
       Toggle comments
     </button>
   )),
-  renderFullQuestionSliderSection: jest.fn(() => <div>Slider</div>),
-  renderResponseInput: jest.fn(() => <input aria-label="Answer" />),
+  renderFullQuestionSliderSection: mockWithArgs<[unknown?]>()(() => <div>Slider</div>),
+  renderResponseInput: mockWithArgs<[unknown?]>()(() => <input aria-label="Answer" />),
 });
 
 describe('SurveyQuestionsFullQuestionDisplay', () => {

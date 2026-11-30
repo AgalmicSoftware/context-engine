@@ -12,7 +12,7 @@ type SurveyAudioWorkerProps = {
 type SurveyAudioFieldInputProps = SurveyAudioWorkerProps & {
   placeholder: string;
   placeholderOpacity?: number;
-  value?: string | number | null;
+  value?: unknown;
   encrypted?: boolean;
   dataTestId?: string;
   dataCeQuestionId?: string;

@@ -25,7 +25,7 @@ jest.mock('../SBTs/SBTFilter', () => (props: any) => {
 });
 // forwardRef so the real mount can attach questionFilterRef without warnings.
 jest.mock('./QuestionFilter', () => {
-  const ReactActual = jest.requireActual('react');
+  const ReactActual = jest.requireActual<typeof import('react')>('react');
   return ReactActual.forwardRef(() => null);
 });
 const mockPolisReport = jest.fn((..._args: any[]) => null);

@@ -37,7 +37,11 @@ describe('arweaveUploadHelpers targeted session refresh', () => {
       sponsoredKeys: { arweave: true },
     };
     mockedGetSessionConfig.mockReturnValue(staleConfig);
-    const refreshSessionConfig = jest.fn(async () => refreshedConfig);
+    const refreshSessionConfig = jest.fn<
+      (
+        arg0?: unknown,
+      ) => Promise<{ corsWorkerUrl: string; sponsoredKeys: { arweave: boolean }; slug: string; networkChainId: number }>
+    >(async () => refreshedConfig);
 
     const result = await resolveArweaveUploadOpts('demo-1', {
       providerLike: { request: jest.fn() },

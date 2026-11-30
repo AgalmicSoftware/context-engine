@@ -3,7 +3,7 @@ import {
   normalizeSparseSponsoredBundlePayload,
 } from '../../utilities/arweave/sponsoredBundles.js';
 import { toStr } from '../../utilities/shared/primitives.js';
-import type { AnyRecord } from '../shellTypes';
+type UnknownRecord = Record<string, unknown>;
 
 const LEGACY_SPONSORED_BUNDLE_SESSION_STORAGE_KEYS = Object.freeze([
   'ce:sessionWizardSponsoredBundle:v1',
@@ -12,7 +12,7 @@ const LEGACY_SPONSORED_BUNDLE_SESSION_STORAGE_KEYS = Object.freeze([
 ]);
 const LEGACY_SPONSORED_BUNDLE_KEY_DB_NAME = 'ce-sponsored-bundle-keys';
 
-const sponsoredBundleMemoryCache = new Map<string, AnyRecord>();
+const sponsoredBundleMemoryCache = new Map<string, UnknownRecord>();
 let legacySponsoredBundleDatabasePurgePromise: Promise<void> | null = null;
 
 const removeLegacySponsoredBundleSessionStorage = (): void => {
@@ -58,7 +58,7 @@ export const __test__resetSessionWizardSponsoredBundleCacheKey = (): void => {
   legacySponsoredBundleDatabasePurgePromise = null;
 };
 
-export const readSessionWizardSponsoredBundleCache = async (txId = ''): Promise<AnyRecord | null> => {
+export const readSessionWizardSponsoredBundleCache = async (txId = ''): Promise<UnknownRecord | null> => {
   await purgeLegacySessionWizardSponsoredBundleStorage();
   const normalizedTxId = toStr(txId).trim();
   if (!normalizedTxId) return null;
@@ -68,7 +68,7 @@ export const readSessionWizardSponsoredBundleCache = async (txId = ''): Promise<
 
 export const writeSessionWizardSponsoredBundleCache = async (
   txId = '',
-  bundle: AnyRecord | null = null,
+  bundle: UnknownRecord | null = null,
 ): Promise<void> => {
   await purgeLegacySessionWizardSponsoredBundleStorage();
   const normalizedTxId = toStr(txId).trim();

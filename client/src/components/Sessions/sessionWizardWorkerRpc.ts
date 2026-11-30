@@ -2,7 +2,11 @@ import rpcDefaults from '../../variables/rpcDefaults.js';
 import { DEFAULT_CHAIN_ID } from '../../variables/appConfig.js';
 import { getDefaultHttpRpc, isChainWithFaucetRpcFallback } from '../../variables/chains.js';
 import { toStr } from '../../utilities/shared/primitives.js';
-import type { AnyRecord, ChainIdLike } from '../shellTypes';
+import type { ChainIdLike } from '../shellTypes';
+
+type UnknownRecord = Record<string, unknown>;
+const hasFields = (value: unknown): value is Readonly<UnknownRecord> => value !== null && value !== undefined;
+const readOptionalField = (value: unknown, key: string): unknown => (hasFields(value) ? value[key] : undefined);
 
 const { getPathRpcUrl } = rpcDefaults;
 
@@ -25,18 +29,18 @@ export const resolveFallbackRpcUrl = (chainId: ChainIdLike): string => {
 
 const normalizeRpcUrlList = (value: unknown): string[] => {
   if (Array.isArray(value)) {
-    return value.map((url) => toStr(url).trim()).filter(Boolean);
+    return value.map((url: unknown) => toStr(url).trim()).filter(Boolean);
   }
   const str = toStr(value).trim();
   return str ? [str] : [];
 };
 
 const mergeRpcUrlLists = (...lists: unknown[]): string[] => {
-  const seen = new Set();
+  const seen = new Set<string>();
   const merged: string[] = [];
   lists.forEach((list) => {
     if (!Array.isArray(list)) return;
-    list.forEach((url) => {
+    list.forEach((url: unknown) => {
       const trimmed = toStr(url).trim();
       if (!trimmed || seen.has(trimmed)) return;
       seen.add(trimmed);
@@ -60,13 +64,14 @@ export const buildSessionWizardWorkerRpcUrlMap = ({
   pathProvider,
 }: {
   chainId?: ChainIdLike;
-  pathProvider?: AnyRecord | null;
+  pathProvider?: unknown;
 } = {}): Record<string, string[]> => {
-  const provider: AnyRecord = pathProvider && typeof pathProvider === 'object' ? pathProvider : {};
+  const provider: UnknownRecord =
+    pathProvider && typeof pathProvider === 'object' ? (pathProvider as UnknownRecord) : {};
   const rawMap = provider.rpcUrlsByChainId;
   const normalized: Record<string, string[]> = {};
   if (rawMap && typeof rawMap === 'object') {
-    Object.entries(rawMap).forEach(([key, value]) => {
+    Object.entries(rawMap).forEach(([key, value]: [string, unknown]) => {
       const list = normalizeRpcUrlList(value);
       if (list.length) normalized[key] = list;
     });
@@ -91,7 +96,7 @@ export const resolveSessionWizardWorkerRpcUrl = ({
   faucetRpcUrl,
 }: {
   chainId?: ChainIdLike;
-  pathProvider?: AnyRecord | null;
+  pathProvider?: unknown;
   faucetRpcUrl?: unknown;
 } = {}): string => {
   const resolvedChainId = Number(chainId || 0) || null;
@@ -99,7 +104,7 @@ export const resolveSessionWizardWorkerRpcUrl = ({
   const byChain = resolvedChainId ? map[resolvedChainId] || map[String(resolvedChainId)] : '';
   const ordered = mergeRpcUrlLists(
     normalizeRpcUrlList(byChain),
-    normalizeRpcUrlList(pathProvider?.rpcUrl),
+    normalizeRpcUrlList(readOptionalField(pathProvider, 'rpcUrl')),
     normalizeRpcUrlList(faucetRpcUrl),
   );
   return ordered[0] || '';
@@ -117,7 +122,7 @@ export const getSessionWizardWorkerDeployValidationError = ({
   registryAddress?: unknown;
   registryChainId?: ChainIdLike;
   networkChainId?: ChainIdLike;
-  pathProvider?: AnyRecord | null;
+  pathProvider?: unknown;
   faucetRpcUrl?: unknown;
   requiresRegistry?: boolean;
   requiresRpc?: boolean;

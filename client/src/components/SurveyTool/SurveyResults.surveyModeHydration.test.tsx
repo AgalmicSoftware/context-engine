@@ -15,7 +15,7 @@ jest.mock('../SBTs/SBTFilter', () => (props: any) => {
   return null;
 });
 jest.mock('./QuestionFilter', () => {
-  const ReactActual = jest.requireActual('react');
+  const ReactActual = jest.requireActual<typeof import('react')>('react');
   return ReactActual.forwardRef(() => null);
 });
 const mockPolisReport = jest.fn((..._args: any[]) => null);

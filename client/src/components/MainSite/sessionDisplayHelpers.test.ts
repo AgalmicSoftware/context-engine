@@ -13,15 +13,17 @@ const normalizeSessionSlug = (value: unknown): string =>
 const createTextOpts = (overrides: Record<string, unknown> = {}, demoConfig: unknown = null) => ({
   overrides,
   normalizeSessionSlug,
-  getDemoSessionConfigBySlug: jest.fn(() => demoConfig),
+  getDemoSessionConfigBySlug: jest.fn<(arg0?: unknown, arg1?: unknown) => unknown>(() => demoConfig),
   hasEncryptedSessionField,
 });
 
 const createHeaderOpts = (overrides: Record<string, unknown> = {}, demoConfig: unknown = null) => ({
   overrides,
   normalizeSessionSlug,
-  getDemoSessionConfigBySlug: jest.fn(() => demoConfig),
-  normalizeArweaveUrl: jest.fn((value: string) => `normalized:${String(value || '').trim()}`),
+  getDemoSessionConfigBySlug: jest.fn<(arg0?: unknown, arg1?: unknown) => unknown>(() => demoConfig),
+  normalizeArweaveUrl: jest.fn<(arg0: string, arg1?: unknown) => string>(
+    (value: string) => `normalized:${String(value || '').trim()}`,
+  ),
 });
 
 describe('sessionDisplayHelpers', () => {

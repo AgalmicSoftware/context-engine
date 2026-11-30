@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 
@@ -84,7 +85,7 @@ describe('SurveyResultsQuestionSummary', () => {
       ...(response || {}),
       answer: { value: 'Decrypted answer' },
     }));
-    const getLockedResponseKey = jest.fn(() => 'locked-key');
+    const getLockedResponseKey = mockWithArgs<[unknown?]>()(() => 'locked-key');
 
     const model = buildSurveyResultsQuestionSummaryRenderModel({
       activeQuestionToggles: { q1: true },

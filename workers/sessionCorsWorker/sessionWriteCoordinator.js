@@ -2554,9 +2554,10 @@ export class SessionWriteCoordinator {
           }
         }
         // The admins this object holds are the group's; the KV record the update
-        // starts from may lag behind them. An update that names none keeps them.
+        // starts from may lag behind them. An update that names no list keeps them:
+        // a saved group never reads the one adminAddress an older site sends.
         const heldAdmins = activeGroup.state.adminAddresses;
-        if (Array.isArray(heldAdmins) && !['adminAddresses', 'adminAddress'].some((key) => Object.hasOwn(mutation.input, key))) {
+        if (Array.isArray(heldAdmins) && !Object.hasOwn(mutation.input, 'adminAddresses')) {
           mutation.input = { ...mutation.input, adminAddresses: heldAdmins };
           intent.input = pickWorkerGroupInput(mutation.input);
         }

@@ -1083,7 +1083,9 @@ describe('sbtPageHelpers', () => {
 
   it('reads SBT page cache buckets and folds legacy numeric net keys into the active key', async () => {
     const legacyNode = { sbtList: { '0xsbt': { slug: 'alpha' } } };
-    const readCache = jest.fn(async () => ({
+    const readCache = jest.fn<
+      (arg0?: unknown, arg1?: unknown) => Promise<{ '084532': { sbtList: { '0xsbt': { slug: string } } } }>
+    >(async () => ({
       '084532': legacyNode,
     }));
 

@@ -83,7 +83,7 @@ From `client/`:
 ```bash
 npm test -- --watchAll=false --runTestsByPath \
   src/utilities/survey/consensusReportMath.test.js \
-  src/utilities/survey/consensusMath.test.js \
-  src/utilities/survey/commongroundExport.test.js \
+  src/utilities/survey/consensusMath.test.ts \
+  src/utilities/survey/commongroundExport.test.ts \
   src/components/PolisReport/PolisReport.cache.test.js
 ```

@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 
@@ -42,7 +43,9 @@ describe('SurveyResultsIndividualResponsesList', () => {
 
   it('renders response links, body content, and toggle wiring', () => {
     const onToggleResponse = jest.fn();
-    const renderResponseBody = jest.fn(() => <div data-testid="response-body">Response body</div>);
+    const renderResponseBody = mockWithArgs<[unknown?, unknown?]>()(() => (
+      <div data-testid="response-body">Response body</div>
+    ));
     render(
       <SurveyResultsIndividualResponsesList
         activeToggles={{ 'survey id/with spaces:0xabc123/def456': true }}
@@ -77,7 +80,9 @@ describe('SurveyResultsIndividualResponsesList', () => {
   });
 
   it('keeps the expanded responder open when filtering changes response indexes', () => {
-    const renderResponseBody = jest.fn((response) => <div data-testid="response-body">{response.responder}</div>);
+    const renderResponseBody = mockWithArgs<
+      Parameters<React.ComponentProps<typeof SurveyResultsIndividualResponsesList>['renderResponseBody']>
+    >()((response) => <div data-testid="response-body">{response.responder}</div>);
     const { rerender } = render(
       <SurveyResultsIndividualResponsesList
         activeToggles={{ 'survey-1:0xbbb': true }}
@@ -163,7 +168,9 @@ describe('SurveyResultsIndividualResponsesList', () => {
   });
 
   it('keeps an active responder visible when the open row lands past the initial window', () => {
-    const renderResponseBody = jest.fn((response) => <div data-testid="response-body">{response.responder}</div>);
+    const renderResponseBody = mockWithArgs<
+      Parameters<React.ComponentProps<typeof SurveyResultsIndividualResponsesList>['renderResponseBody']>
+    >()((response) => <div data-testid="response-body">{response.responder}</div>);
     const responses = Array.from({ length: 5 }, (_, index) => ({
       responder: `0x${String(index).padStart(4, '0')}`,
       surveyId: 'survey-1',

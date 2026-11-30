@@ -56,7 +56,7 @@ describe('ContractsSection', () => {
   });
 
   it('passes contract data through to renderContractEntry', () => {
-    const renderContractEntry = jest.fn((contractKey) => (
+    const renderContractEntry = jest.fn<NonNullable<ContractsSectionProps['renderContractEntry']>>((contractKey) => (
       <div key={contractKey} data-testid={getSessionWizardContractRowTestId(contractKey)} />
     ));
     renderContractsSection({ renderContractEntry });

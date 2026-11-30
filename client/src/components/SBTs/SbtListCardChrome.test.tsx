@@ -65,9 +65,11 @@ describe('SbtListCardChrome', () => {
   });
 
   it('renders tag chips and details toggle wiring from the meta row model', () => {
-    const onTagClick = jest.fn((event: React.MouseEvent<HTMLButtonElement>) => {
-      event.preventDefault();
-    });
+    const onTagClick = jest.fn<(arg0: React.MouseEvent<HTMLButtonElement, MouseEvent>, arg1?: unknown) => void>(
+      (event: React.MouseEvent<HTMLButtonElement>) => {
+        event.preventDefault();
+      },
+    );
     const onToggleDetails = jest.fn();
 
     render(

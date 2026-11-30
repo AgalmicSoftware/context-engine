@@ -219,7 +219,7 @@ describe('sbtPageHelpers mint display helpers', () => {
   });
 
   it('scales active block time with a safe multiplier', () => {
-    const getChainBlockTimeMs = jest.fn(() => 2000);
+    const getChainBlockTimeMs = jest.fn<(arg0?: unknown) => number>(() => 2000);
 
     expect(
       resolveSbtPageActiveBlockTimeMs({

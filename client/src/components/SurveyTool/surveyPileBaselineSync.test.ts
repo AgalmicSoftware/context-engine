@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import { mergeQuestionResponses } from './surveyToolCacheState.js';
 import {
   buildPileBaselineCheckPlan,
@@ -123,7 +124,7 @@ describe('surveyPileBaselineSync', () => {
   });
 
   it('maps pile baseline consistency checks into sync vs optimistic plans', () => {
-    const checkConsistency = jest.fn(() => true);
+    const checkConsistency = mockWithArgs<[unknown?]>()(() => true);
 
     expect(
       buildPileBaselineConsistencyPlan({

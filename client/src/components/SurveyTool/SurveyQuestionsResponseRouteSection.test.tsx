@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 
@@ -5,7 +6,9 @@ import SurveyQuestionsResponseRouteSection from './SurveyQuestionsResponseRouteS
 
 describe('SurveyQuestionsResponseRouteSection', () => {
   it('renders survey answers through parent-provided answer renderers', () => {
-    const renderSurveyAnswers = jest.fn(() => <div data-testid="survey-answers">Survey answers</div>);
+    const renderSurveyAnswers = mockWithArgs<[unknown?, unknown?]>()(() => (
+      <div data-testid="survey-answers">Survey answers</div>
+    ));
 
     render(
       <SurveyQuestionsResponseRouteSection

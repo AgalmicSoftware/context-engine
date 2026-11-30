@@ -20,7 +20,7 @@ export type SurveyAudioWorkerPropsMemo = {
 };
 
 const getSurveyRuntimeGlobal = (): SurveyRuntimeGlobal | null =>
-  typeof globalThis !== 'undefined' ? (globalThis as unknown as SurveyRuntimeGlobal) : null;
+  typeof globalThis !== 'undefined' ? globalThis : null;
 
 export const surveyLog = createLogger('surveys');
 export const GATE_SBT_HYDRATION_RETRY_MS = 45 * 1000;

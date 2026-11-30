@@ -11,23 +11,42 @@ import { getChainById } from '../../variables/chains.js';
 import { createLogger } from '../logging.js';
 import { isExecutionRevertDuringEstimate, extractEstimateErrorMessage } from './errorClassifiers.js';
 
-type AnyRecord = Record<string, any>;
+type ContractWriteReceipt = {
+  [K in keyof ethers.providers.TransactionReceipt]: ethers.providers.TransactionReceipt[K];
+};
+type WriteContract = Partial<Pick<ethers.Contract, 'address' | 'estimateGas' | 'callStatic'>> & {
+  interface?: Pick<ethers.utils.Interface, 'encodeFunctionData'> & Partial<Pick<ethers.utils.Interface, 'parseLog'>>;
+  target?: string;
+};
+type WriteProvider = Partial<Pick<ethers.providers.JsonRpcProvider, 'call' | 'getCode'>> & {
+  send?(method: string, params: unknown[]): Promise<unknown>;
+  waitForTransaction?(hash: unknown): Promise<ethers.providers.TransactionReceipt | null>;
+};
+type WriteOverrides = { [K in keyof ethers.PayableOverrides]: Awaited<ethers.PayableOverrides[K]> };
+type TransactionParams = { chainId: string; from: string; to: string; data: string; [key: string]: string };
+const hasOptionalFields = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  value !== null && value !== undefined;
+const readOptionalField = (value: unknown, key: string): unknown => (hasOptionalFields(value) ? value[key] : undefined);
+const hasCatch = (value: unknown): value is { catch(onRejected: (error: unknown) => void): unknown } =>
+  !!value && typeof readOptionalField(value, 'catch') === 'function';
+const hasRequest = (value: unknown): value is { request(request: { method: string; params: unknown[] }): unknown } =>
+  !!value && typeof readOptionalField(value, 'request') === 'function';
 type ResolveReceiptRevertMessageOptions = {
-  contract?: AnyRecord | null;
+  contract?: WriteContract | null;
   method?: string;
   args?: unknown[];
-  txOverrides?: AnyRecord;
+  txOverrides?: WriteOverrides;
   from?: string;
-  ethersProvider?: AnyRecord | null;
-  txParams?: AnyRecord;
-  receipt?: AnyRecord | null;
+  ethersProvider?: WriteProvider | null;
+  txParams?: TransactionParams;
+  receipt?: ethers.providers.TransactionReceipt | null;
   fallbackMessage?: string;
 };
 type ResolveTxGasOverridesOptions = {
-  contract?: AnyRecord | null;
+  contract?: WriteContract | null;
   method?: string;
   args?: unknown[];
-  existingOverrides?: AnyRecord;
+  existingOverrides?: WriteOverrides;
   fallbackGasLimit?: unknown;
   minEstimate?: unknown;
   logLabel?: string;
@@ -36,14 +55,14 @@ type ResolveTxGasOverridesOptions = {
 type SendContractWriteViaProviderOptions = {
   expectedChainId: unknown;
   expectedEvent?: string;
-  signingProvider?: AnyRecord | null;
-  ethersProvider?: AnyRecord | null;
-  signer?: AnyRecord | null;
+  signingProvider?: unknown;
+  ethersProvider?: WriteProvider | null;
+  signer?: Pick<ethers.Signer, 'getAddress'> | null;
   expectedFrom?: string | null;
-  contract?: AnyRecord | null;
+  contract?: WriteContract | null;
   method?: string;
   args?: unknown[];
-  txOverrides?: AnyRecord;
+  txOverrides?: WriteOverrides;
   onBroadcastTxHash?: ((txHash: unknown) => unknown) | null;
   rpcFunction?: string;
   revertMessage?: string;
@@ -121,7 +140,7 @@ const resolveTxGasOverrides = async ({
   minEstimate = '80000',
   logLabel = 'tx',
   preferFallbackGasLimit = false,
-}: ResolveTxGasOverridesOptions = {}): Promise<AnyRecord> => {
+}: ResolveTxGasOverridesOptions = {}): Promise<WriteOverrides & { gasLimit: ethers.BigNumber }> => {
   const methodName = String(method || '');
   const fallback = ethers.BigNumber.from(String(fallbackGasLimit));
   const min = ethers.BigNumber.from(String(minEstimate));
@@ -182,7 +201,7 @@ const sendContractWriteViaProvider = async ({
   revertMessage = `${method} transaction reverted on-chain.`,
   sensitiveArgs = false,
   resolveSensitiveErrorMessage = null,
-}: SendContractWriteViaProviderOptions): Promise<{ txHash: unknown; receipt: AnyRecord }> => {
+}: SendContractWriteViaProviderOptions): Promise<{ txHash: unknown; receipt: ContractWriteReceipt }> => {
   const chainId = Number(expectedChainId);
   if (!Number.isSafeInteger(chainId) || chainId <= 0) {
     throw new Error('The session network must be known before sending a transaction.');
@@ -220,14 +239,14 @@ const sendContractWriteViaProvider = async ({
     );
   }
   const data = contract.interface.encodeFunctionData(methodName, args);
-  const txParams: AnyRecord = {
+  const txParams: TransactionParams = {
     chainId: ethers.BigNumber.from(chainId).toHexString(),
     from,
     to,
     data,
   };
 
-  const assignHexQuantity = (key: string, value: unknown): void => {
+  const assignHexQuantity = (key: string, value: ethers.BigNumberish | null | undefined): void => {
     if (value == null) return;
     txParams[key] = ethers.BigNumber.from(value).toHexString();
   };
@@ -271,7 +290,7 @@ const sendContractWriteViaProvider = async ({
 
   let txHash;
   try {
-    if (signingProvider && typeof signingProvider.request === 'function') {
+    if (hasRequest(signingProvider)) {
       txHash = await signingProvider.request({
         method: 'eth_sendTransaction',
         params: [txParams],
@@ -291,9 +310,8 @@ const sendContractWriteViaProvider = async ({
   if (typeof onBroadcastTxHash === 'function') {
     try {
       const callbackResult = onBroadcastTxHash(txHash);
-      const callbackPromise = callbackResult as { catch?: (onRejected: (error: unknown) => void) => unknown };
-      if (callbackPromise && typeof callbackPromise.catch === 'function') {
-        callbackPromise.catch((error: unknown) => {
+      if (hasCatch(callbackResult)) {
+        callbackResult.catch((error: unknown) => {
           logBroadcastCallbackFailure(method, error);
         });
       }
@@ -305,9 +323,9 @@ const sendContractWriteViaProvider = async ({
   if (!ethersProvider || typeof ethersProvider.waitForTransaction !== 'function') {
     throw new Error('Connected wallet provider does not support waiting for transaction receipts.');
   }
-  let receipt: AnyRecord;
+  let receipt: ethers.providers.TransactionReceipt | null;
   try {
-    receipt = (await ethersProvider.waitForTransaction(txHash)) as AnyRecord;
+    receipt = await ethersProvider.waitForTransaction(txHash);
   } catch (error) {
     // The wallet already broadcast this transaction, so a failed receipt read says
     // nothing about its outcome: keep the hash and never report it as reverted.
@@ -339,10 +357,10 @@ const sendContractWriteViaProvider = async ({
   }
   if (
     expectedEvent &&
-    !(receipt.logs || []).some((entry: { address?: string }) => {
+    !(receipt.logs || []).some((entry) => {
       if (String(entry?.address || '').toLowerCase() !== String(to).toLowerCase()) return false;
       try {
-        return contract.interface.parseLog(entry)?.name === expectedEvent;
+        return contract.interface?.parseLog?.(entry)?.name === expectedEvent;
       } catch {
         return false;
       }

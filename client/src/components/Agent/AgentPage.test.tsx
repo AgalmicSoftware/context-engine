@@ -25,7 +25,7 @@ describe('AgentPage', () => {
     expect(screen.getByText('Enabled:')).toBeInTheDocument();
     expect(screen.getByText('no')).toBeInTheDocument();
     expect(screen.getByTestId(E2E_TESTIDS.AGENT_LOG)).toHaveTextContent('Log is empty.');
-    expect(screen.getByTestId(E2E_TESTIDS.AGENT_ACTIONS)).not.toHaveValue(
+    expect(screen.getByTestId<HTMLTextAreaElement>(E2E_TESTIDS.AGENT_ACTIONS).value).not.toEqual(
       expect.stringContaining('ai-browseruse-75209033'),
     );
   });
@@ -49,7 +49,7 @@ describe('AgentPage', () => {
   });
 
   it('steps through the first configured action when an agent is available', async () => {
-    const perform = jest.fn(async () => ({ ok: true }));
+    const perform = jest.fn<(arg0?: unknown) => Promise<{ ok: boolean }>>(async () => ({ ok: true }));
     window.__ceAgent = {
       getState: () => ({ route: '/agent', account: '0xabc' }),
       perform,

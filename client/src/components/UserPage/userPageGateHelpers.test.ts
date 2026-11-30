@@ -226,7 +226,9 @@ describe('userPageGateHelpers', () => {
       sbtCacheRevision: 7,
     });
     const gateResult = { status: 'granted', resourceKey: 'questionResponses' };
-    const checkGateAccess = jest.fn(() => Promise.resolve(gateResult));
+    const checkGateAccess = jest.fn<(arg0?: unknown) => Promise<{ status: string; resourceKey: string }>>(() =>
+      Promise.resolve(gateResult),
+    );
 
     const dispatchResult = dispatchUserPageGateAccessCheckThroughPort({
       checkGateAccess,

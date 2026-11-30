@@ -91,7 +91,7 @@ describe('worker group ports', () => {
   });
 
   it('loads public session-visible groups without sending a credential', async () => {
-    const fetchImpl = jest.fn(
+    const fetchImpl = jest.fn<(arg0?: unknown, arg1?: unknown) => Promise<Response>>(
       async () =>
         new Response(
           JSON.stringify({

@@ -44,10 +44,10 @@ const getDefaultSbtListStorage = (): SbtListStorageReader | null => {
   }
 };
 
-const getDefaultSbtListRuntimeGlobal = (): SbtListRuntimeRecord => {
+const getDefaultSbtListRuntimeGlobal = (): unknown => {
   try {
     if (typeof globalThis === 'undefined') return {};
-    return globalThis as unknown as SbtListRuntimeRecord;
+    return globalThis;
   } catch (_) {
     return {};
   }

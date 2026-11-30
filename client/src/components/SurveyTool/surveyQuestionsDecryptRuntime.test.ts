@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import { createSurveyQuestionsDecryptRuntime } from './surveyQuestionsDecryptRuntime';
 import type { SurveyQuestionsLegacyRecord } from './surveyQuestionsTypes';
 
@@ -14,7 +15,7 @@ const createContext = (overrides: SurveyQuestionsLegacyRecord = {}) => ({
     (snapshot) =>
       `${snapshot.account}|${snapshot.providerKind}|${snapshot.sessionSlug}|${snapshot.networkID}|${snapshot.responder}`,
   ),
-  buildDecryptTaskKeyHelper: jest.fn(() => 'task:q1:answer'),
+  buildDecryptTaskKeyHelper: mockWithArgs<[unknown?, unknown?, unknown?, unknown?, unknown?]>()(() => 'task:q1:answer'),
   buildQuestionDecryptBusyTokenRegistrationHelper: jest.fn(({ tokenSeq, busyTokens, keysToMark }) => {
     const token = Number(tokenSeq || 0) + 1;
     const next = { ...(busyTokens || {}) };
@@ -48,14 +49,14 @@ const createContext = (overrides: SurveyQuestionsLegacyRecord = {}) => ({
     getProviderKind: jest.fn(() => 'injected'),
   },
   decryptQuestionRatingEnvelopeMapHelper: jest.fn(async () => ({ q1: { rating: true } })),
-  decryptQuestionRatingEnvelopesHelper: jest.fn(async () => ({ rating: true })),
+  decryptQuestionRatingEnvelopesHelper: mockWithArgs<[unknown?, unknown?, unknown?]>()(async () => ({ rating: true })),
   deepClone: jest.fn((value) => JSON.parse(JSON.stringify(value))),
   finalizeQuestionDecryptAttemptHelper: jest.fn(async () => ({ didUpdate: true })),
   finalizeSurveyDecryptAttemptHelper: jest.fn(async () => ({ didUpdate: true })),
   getLatestQuestionResponse: jest.fn(async () => ({ answer: { value: 'latest' } })),
   getQuestionFieldDecryptSelectionHelper: jest.fn(() => ({ answer: { encrypted: true } })),
   getQuestionFieldTaskKeyHelper: jest.fn((qid, field) => `${qid}:${field}`),
-  getSurveyResponse: jest.fn(async () => ({ responses: [{ questionID: 'q1' }] })),
+  getSurveyResponse: mockWithArgs<[unknown?, unknown?]>()(async () => ({ responses: [{ questionID: 'q1' }] })),
   getViewedResponseOverrideForQuestion: jest.fn(() => null),
   hydrateLatestQuestionDecryptStateHelper: jest.fn(async () => ({ hydrated: true })),
   inst: {
@@ -133,7 +134,9 @@ const createContext = (overrides: SurveyQuestionsLegacyRecord = {}) => ({
     warn: jest.fn(),
   },
   surveyQuestionReadsPort: {
-    getResponse: jest.fn(async () => ({ answer: { value: 'latest' } })),
+    getResponse: mockWithArgs<[unknown?, unknown?, unknown?, unknown?]>()(async () => ({
+      answer: { value: 'latest' },
+    })),
   },
   syncDecryptedQuestionIntoBaselineHelper: jest.fn(() => ({ synced: true })),
   ...overrides,

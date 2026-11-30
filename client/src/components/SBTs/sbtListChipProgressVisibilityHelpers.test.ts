@@ -6,6 +6,12 @@ import {
 import { SBT_LIST_NO_SESSION_UNIVERSE_SLUG } from './sbtListSessionUniverseHelpers';
 
 describe('sbtListChipProgressVisibilityHelpers', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
   it('builds chip progress display plans without owning render callbacks', () => {
     expect(
       buildSbtListChipProgressDisplayPlan({
@@ -101,7 +107,7 @@ describe('sbtListChipProgressVisibilityHelpers', () => {
   });
 
   it('plans initialization, pending sync, delayed commits, timer retention, and removal', () => {
-    const timerId = { timer: 'existing' };
+    const timerId = setTimeout(() => {}, 1000);
 
     expect(
       resolveSbtListChipProgressVisibilityPlan({
@@ -157,7 +163,7 @@ describe('sbtListChipProgressVisibilityHelpers', () => {
           alpha: {
             lastModeChangeAtMs: 100,
             pendingVisible: false,
-            timerId: { timer: 'obsolete' },
+            timerId: setTimeout(() => {}, 1000),
             visible: true,
           },
         },

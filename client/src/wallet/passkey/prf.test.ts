@@ -39,6 +39,9 @@ describe('deriveAesGcmKeyFromPrf', () => {
     expect(importKeySpy).toHaveBeenCalledTimes(1);
     expect(deriveKeySpy).toHaveBeenCalledTimes(1);
     const [algorithm] = deriveKeySpy.mock.calls[0];
+    if (typeof algorithm === 'string' || !('salt' in algorithm) || !('info' in algorithm)) {
+      throw new Error('Expected HKDF parameters');
+    }
     expect(ArrayBuffer.isView(algorithm.salt)).toBe(true);
     expect(ArrayBuffer.isView(algorithm.info)).toBe(true);
   });

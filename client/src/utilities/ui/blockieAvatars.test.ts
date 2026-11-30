@@ -24,7 +24,7 @@ describe('blockieAvatars', () => {
       width: 0,
       height: 0,
       getContext: jest.fn(() => context),
-      toDataURL: jest.fn(() => 'data:image/png;base64,mock-blockie'),
+      toDataURL: jest.fn<(arg0?: unknown) => string>(() => 'data:image/png;base64,mock-blockie'),
     };
     const createElementSpy = jest.spyOn(document, 'createElement');
 

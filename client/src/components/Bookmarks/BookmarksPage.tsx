@@ -14,6 +14,9 @@ import styles from './BookmarksPage.module.scss';
 import { createLogger } from '../../utilities/logging.js';
 
 const log = createLogger('BookmarksPage');
+const hasBookmarkFields = (value: unknown): value is Readonly<Record<string, unknown>> => value != null;
+const readBookmarkField = (value: unknown, field: string): unknown =>
+  hasBookmarkFields(value) ? value[field] : undefined;
 
 type BookmarkUser = {
   address: string;
@@ -27,7 +30,7 @@ type BookmarkUser = {
 type FilterEntry = {
   key: string;
   raw: unknown;
-  parsed: Record<string, any>;
+  parsed: unknown;
 };
 
 type SessionBoundBookmark = {
@@ -55,7 +58,7 @@ type SectionConfig = {
 type CacheEntry = {
   key?: string;
   slug?: string;
-  value?: any;
+  value?: unknown;
 };
 
 type FilterChip = {
@@ -74,7 +77,7 @@ const emptyData: BookmarkData = {
 
 const toText = (value: unknown) => (value == null ? '' : String(value)).trim();
 
-const safeParse = (raw: unknown): any => {
+const safeParse = (raw: unknown): unknown => {
   if (!raw) return null;
   try {
     return JSON.parse(typeof raw === 'string' ? raw : String(raw));
@@ -240,7 +243,7 @@ const getFilterCopyValue = (filterEntry: FilterEntry) => {
     if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
       const parsed = safeParse(trimmed);
       if (parsed && typeof parsed === 'object' && typeof window !== 'undefined') {
-        const encoded = serializeFilterState(parsed);
+        const encoded = serializeFilterState(parsed as Record<string, unknown>);
         return encoded || trimmed;
       }
       return trimmed;
@@ -249,7 +252,7 @@ const getFilterCopyValue = (filterEntry: FilterEntry) => {
   }
   if (filterEntry.parsed && typeof filterEntry.parsed === 'object') {
     if (typeof window !== 'undefined') {
-      const encoded = serializeFilterState(filterEntry.parsed);
+      const encoded = serializeFilterState(filterEntry.parsed as Record<string, unknown>);
       if (encoded) return encoded;
     }
     try {
@@ -341,7 +344,7 @@ export const readManagedBookmarkPageEntries = () => ({
 
 const buildFilterChips = (filterState: unknown): FilterChip[] => {
   if (!filterState || typeof filterState !== 'object') return [];
-  const state = filterState as Record<string, any>;
+  const state = filterState as Record<string, unknown>;
   const chips: FilterChip[] = [];
 
   const top = state.topQuestions;
@@ -394,13 +397,13 @@ const buildFilterChips = (filterState: unknown): FilterChip[] => {
     const label = toText(sbtFilter);
     if (label) sbtChips.push({ type: 'sbt', label: `${t('sbt')} ${shortenId(label, 6, 4)}` });
   } else if (sbtFilter && typeof sbtFilter === 'object') {
-    addSbtItems('Creator+', sbtFilter.selectedSBTGroupsCreator);
-    addSbtItems('Creator-', sbtFilter.excludedSBTGroupsCreator);
-    addSbtItems('Responder+', sbtFilter.selectedSBTGroupsResponder);
-    addSbtItems('Responder-', sbtFilter.excludedSBTGroupsResponder);
-    addSbtItems('Include', sbtFilter.selectedSBTGroups);
-    addSbtItems('Exclude', sbtFilter.excludedSBTGroups);
-    addSbtItems(t('sbt'), sbtFilter.addresses);
+    addSbtItems('Creator+', readBookmarkField(sbtFilter, 'selectedSBTGroupsCreator'));
+    addSbtItems('Creator-', readBookmarkField(sbtFilter, 'excludedSBTGroupsCreator'));
+    addSbtItems('Responder+', readBookmarkField(sbtFilter, 'selectedSBTGroupsResponder'));
+    addSbtItems('Responder-', readBookmarkField(sbtFilter, 'excludedSBTGroupsResponder'));
+    addSbtItems('Include', readBookmarkField(sbtFilter, 'selectedSBTGroups'));
+    addSbtItems('Exclude', readBookmarkField(sbtFilter, 'excludedSBTGroups'));
+    addSbtItems(t('sbt'), readBookmarkField(sbtFilter, 'addresses'));
   }
 
   if (state.sbtFilterString) {
@@ -489,13 +492,14 @@ const BookmarksPage = () => {
         filters: [],
       };
 
-      const mergeCache = (obj: any, entrySlug = '') => {
+      const mergeCache = (obj: unknown, entrySlug = '') => {
         if (!obj || typeof obj !== 'object') return;
-        merged.users.push(...normalizeUsers(obj.users, entrySlug));
-        merged.surveys.push(...normalizeBookmarkRefs(obj.surveys, entrySlug));
-        merged.questions.push(...normalizeBookmarkRefs(obj.questions, entrySlug));
-        merged.sbts.push(...normalizeList(obj.sbts));
-        merged.filters.push(...normalizeFilterEntries(obj.filters));
+        const record = obj as Record<string, unknown>;
+        merged.users.push(...normalizeUsers(record.users, entrySlug));
+        merged.surveys.push(...normalizeBookmarkRefs(record.surveys, entrySlug));
+        merged.questions.push(...normalizeBookmarkRefs(record.questions, entrySlug));
+        merged.sbts.push(...normalizeList(record.sbts));
+        merged.filters.push(...normalizeFilterEntries(record.filters));
       };
 
       bookmarkEntries.forEach((entry) => {
@@ -506,10 +510,10 @@ const BookmarksPage = () => {
       filtersEntries.forEach((entry) => {
         const val = entry?.value;
         if (!val || typeof val !== 'object') return;
-        normalizedFiltersFromCache.push(...normalizeFilterEntries(val.bookmarkedFilters));
+        normalizedFiltersFromCache.push(...normalizeFilterEntries(readBookmarkField(val, 'bookmarkedFilters')));
       });
 
-      const legacySbts = normalizeList(safeParse(legacyBookmarksRaw)?.sbts);
+      const legacySbts = normalizeList(readBookmarkField(safeParse(legacyBookmarksRaw), 'sbts'));
       const atlasNodes = normalizeList(safeParse(atlasNodesRaw));
 
       const users = normalizeUsers(merged.users);
@@ -585,7 +589,7 @@ const BookmarksPage = () => {
     };
 
     const onCustom = () => scheduleReadBookmarks();
-    const unsubscribeCache = subscribeCacheUpdates((evt: any) => {
+    const unsubscribeCache = subscribeCacheUpdates((evt) => {
       const ns = String(evt?.namespace || '');
       if (ns === 'bookmarksCache' || ns === 'filters') {
         scheduleReadBookmarks();

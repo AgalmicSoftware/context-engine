@@ -8,7 +8,7 @@ import { wagmiClient } from './appWagmiRuntime';
 
 jest.mock('./appWagmiRuntime', () => ({
   wagmiClient: (() => {
-    const { QueryClient } = jest.requireActual('@tanstack/react-query');
+    const { QueryClient } = jest.requireActual<typeof import('@tanstack/react-query')>('@tanstack/react-query');
     return { queryClient: new QueryClient() };
   })(),
 }));

@@ -1,7 +1,9 @@
 import { LOCAL_WORKER_BUNDLE_FALLBACK_FILE_PATH } from './sessionWizardPublishFlow';
 import { buildSessionWizardDefaultTemplate } from './sessionWizardDraftState';
 import { deepClone } from './sessionWizardCoreUtils';
-import type { AnyRecord } from '../shellTypes';
+import type { DraftState } from './sessionWizardTypes';
+
+type UnknownRecord = Record<string, unknown>;
 
 export const LOCAL_WORKER_BUNDLE_BUILD_COMMAND = 'nvm use 20 && npm run worker:bundle';
 export const LOCAL_WORKER_BUNDLE_GENERATE_HELP = `Run ${LOCAL_WORKER_BUNDLE_BUILD_COMMAND} from the repo root, then choose ${LOCAL_WORKER_BUNDLE_FALLBACK_FILE_PATH}.`;
@@ -53,7 +55,7 @@ export const METADATA_FIELD_ORDER = [
   'fieldEditors',
 ];
 
-export const SESSION_WIZARD_DEFAULT_TEMPLATE: AnyRecord = buildSessionWizardDefaultTemplate();
+export const SESSION_WIZARD_DEFAULT_TEMPLATE: DraftState = buildSessionWizardDefaultTemplate();
 
-export const __test__getSessionWizardDefaultAiSettings = (): AnyRecord =>
+export const __test__getSessionWizardDefaultAiSettings = (): UnknownRecord =>
   deepClone(SESSION_WIZARD_DEFAULT_TEMPLATE.ai || {});

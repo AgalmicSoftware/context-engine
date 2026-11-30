@@ -1,17 +1,21 @@
 import { normalizeAgentSessionWrappedCapability } from '../../utilities/session/agentSessionWrapped.js';
-import type { AnyRecord, ChainIdLike } from '../shellTypes';
+import type { ChainIdLike } from '../shellTypes';
+
+type UnknownRecord = Record<string, unknown>;
+const hasFields = (value: unknown): value is Readonly<UnknownRecord> => value !== null && value !== undefined;
+const readOptionalField = (value: unknown, key: string): unknown => (hasFields(value) ? value[key] : undefined);
 
 export const resolveSessionWizardAgentSessionWrappedDeployment = ({
   draft,
 }: {
-  draft: AnyRecord;
+  draft: UnknownRecord;
   registryChainId?: ChainIdLike;
   networkChainId?: ChainIdLike;
   sessionId?: string | number | null;
   sessionIdHex?: string;
   slug: string;
-}): { requested: boolean; payload: AnyRecord } => {
-  const requested = draft.sessionModeProfile?.surfaces?.agentHttp === true;
+}): { requested: boolean; payload: UnknownRecord } => {
+  const requested = readOptionalField(readOptionalField(draft.sessionModeProfile, 'surfaces'), 'agentHttp') === true;
   if (!requested) return { requested: false, payload: {} };
 
   return {

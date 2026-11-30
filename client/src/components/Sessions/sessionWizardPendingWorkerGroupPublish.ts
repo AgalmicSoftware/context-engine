@@ -13,7 +13,6 @@ import { resolveSessionStorageBackend } from '../../utilities/storage/sessionSto
 import { STORAGE_BACKENDS } from '../../utilities/storage/storageRefs';
 import { getWorkerSessionToken } from '../../utilities/worker/workerAuth';
 import { postSignedAdminWorkerRequest } from '../../utilities/worker/signedAdminWorkerRequest';
-import type { AnyRecord } from '../shellTypes';
 import {
   buildPendingWorkerGroupInput,
   normalizePendingWorkerGroupDrafts,
@@ -22,13 +21,15 @@ import {
   type PendingWorkerGroupDraft,
 } from './sessionWizardPendingWorkerGroups';
 
+type UnknownRecord = Record<string, unknown>;
+
 type SignPendingWorkerGroupAdminAction = (input: {
   action?: string;
-  body?: AnyRecord;
+  body?: UnknownRecord;
   targetSlug?: string;
   workerUrl?: string;
   accountOverride?: string;
-}) => Promise<AnyRecord>;
+}) => Promise<UnknownRecord>;
 
 type PublishPendingWorkerGroupsInput = {
   drafts: PendingWorkerGroupDraft[];
@@ -117,7 +118,7 @@ export const publishPendingWorkerGroupDrafts = async ({
     if (draft.imageFile && !preparedImageUrl) {
       const uploadSessionConfig = {
         ...(sessionConfig && typeof sessionConfig === 'object' && !Array.isArray(sessionConfig)
-          ? (sessionConfig as AnyRecord)
+          ? (sessionConfig as UnknownRecord)
           : {}),
         slug: sessionSlug,
         sessionId,

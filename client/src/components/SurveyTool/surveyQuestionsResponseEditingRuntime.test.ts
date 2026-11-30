@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import { createSurveyQuestionsResponseEditingRuntime } from './surveyQuestionsResponseEditingRuntime';
 import type { SurveyQuestionsLegacyRecord } from './surveyQuestionsTypes';
 
@@ -101,7 +102,7 @@ describe('surveyQuestionsResponseEditingRuntime', () => {
   it('normalizes answer edits and preserves draft side effects', () => {
     const stateRef = createStateRef();
     const afterUpdate = jest.fn();
-    const buildAnswerUpdatePlan = jest.fn(() => ({
+    const buildAnswerUpdatePlan = mockWithArgs<[unknown?, unknown?, unknown?, unknown?]>()(() => ({
       changed: true,
       nextAdditionalState: {
         value: 'extra',
@@ -351,6 +352,7 @@ describe('surveyQuestionsResponseEditingRuntime', () => {
         resolveFieldEncryptionAudience: expect.any(Function),
       }),
     );
+    if (!('answerEncryptionUpdated' in stateRef.current)) throw new Error('Expected the encryption state patch');
     expect(stateRef.current.answerEncryptionUpdated).toBe(true);
     expect(context.invalidateDiffCaches).toHaveBeenCalledTimes(1);
     expect(context.scheduleJsonPreviewUpdate).toHaveBeenCalledTimes(1);

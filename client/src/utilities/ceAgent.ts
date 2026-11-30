@@ -27,9 +27,9 @@ export { describeCeAgentContract } from './ceAgentContract.js';
 
 const log = createLogger('ceAgent');
 
-type CeAgentRecord = Record<string, any>;
+type CeAgentRecord = Record<string, unknown>;
 type CeAgentAction = CeAgentRecord & {
-  type?: string;
+  type?: unknown;
 };
 type CeAgentActionResult = {
   ok: boolean;

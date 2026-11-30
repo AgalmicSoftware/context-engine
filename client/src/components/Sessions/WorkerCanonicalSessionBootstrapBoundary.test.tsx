@@ -17,7 +17,9 @@ import { resolveMainSiteLitSessionConfig } from '../MainSite/litSessionConfig.js
 import { SESSION_MODE_PRESET_IDS, cloneSessionModePreset } from '../../utilities/session/sessionModeProfile';
 
 jest.mock('../../utilities/session/sessionWorkerDiscovery', () => ({
-  ...jest.requireActual('../../utilities/session/sessionWorkerDiscovery'),
+  ...jest.requireActual<typeof import('../../utilities/session/sessionWorkerDiscovery')>(
+    '../../utilities/session/sessionWorkerDiscovery',
+  ),
   fetchWorkerCanonicalSessionBootstrap: jest.fn(),
 }));
 
@@ -326,7 +328,7 @@ describe('WorkerCanonicalSessionBootstrapBoundary', () => {
     const events: string[] = [];
     mockUpsertBootstrap
       .mockImplementationOnce((input) => {
-        events.push(`cache:${input.allowRepin}`);
+        events.push(`cache:${input?.allowRepin}`);
         return {
           status: 'conflict',
           cacheKey: cachedResult.cacheKey,
@@ -338,7 +340,7 @@ describe('WorkerCanonicalSessionBootstrapBoundary', () => {
         };
       })
       .mockImplementationOnce((input) => {
-        events.push(`cache:${input.allowRepin}`);
+        events.push(`cache:${input?.allowRepin}`);
         return cachedResult;
       });
     const confirmRepin = jest.fn(async (message: string) => {
@@ -387,7 +389,7 @@ describe('WorkerCanonicalSessionBootstrapBoundary', () => {
         workerOrigin: WORKER_ORIGIN,
       })
       .mockReturnValueOnce(cachedResult);
-    const confirmRepin = jest.fn(async () => true);
+    const confirmRepin = jest.fn<(message: string) => Promise<boolean>>(async () => true);
 
     render(
       <WorkerCanonicalSessionBootstrapBoundary
@@ -416,7 +418,7 @@ describe('WorkerCanonicalSessionBootstrapBoundary', () => {
         workerOrigin: WORKER_ORIGIN,
       })
       .mockReturnValueOnce(cachedResult);
-    const confirmRepin = jest.fn(async () => true);
+    const confirmRepin = jest.fn<(message: string) => Promise<boolean>>(async () => true);
 
     render(
       <WorkerCanonicalSessionBootstrapBoundary

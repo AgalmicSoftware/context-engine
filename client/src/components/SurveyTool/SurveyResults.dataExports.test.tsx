@@ -28,7 +28,9 @@ jest.mock('../SBTs/SBTFilter', () => (props: any) => {
 });
 jest.mock('./QuestionFilter', () => () => null);
 jest.mock('../../utilities/sessionResultsExport', () => {
-  const actual = jest.requireActual('../../utilities/sessionResultsExport');
+  const actual = jest.requireActual<typeof import('../../utilities/sessionResultsExport')>(
+    '../../utilities/sessionResultsExport',
+  );
   return {
     ...actual,
     downloadSessionResultsHtmlReport: jest.fn(),

@@ -35,7 +35,7 @@ describe('sbtListHelpers', () => {
         listSlug: ' Alpha ',
       }),
     ).toBe(true);
-    const hasCachedCreateSbtForm = jest.fn(() => false);
+    const hasCachedCreateSbtForm = jest.fn<(arg0?: unknown) => boolean>(() => false);
     expect(
       resolveSbtListCreateGroupInitialVisibility({
         hasCachedCreateSbtForm,

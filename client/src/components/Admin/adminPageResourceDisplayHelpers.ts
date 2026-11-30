@@ -11,7 +11,7 @@ export type AdminResourceDisplayState = {
 
 type ShortAddressFormatter = (address: unknown) => string;
 type ArweaveBalanceFormatter = (winston: unknown, precision?: number) => string;
-type EtherFormatter = (value: any) => string;
+type EtherFormatter<TValue> = (value: TValue) => string;
 type PreviewFormatter = (value: unknown, limit?: unknown) => string;
 
 const LIT_CHIPOTLE_NOT_CONFIGURED_META =
@@ -147,17 +147,16 @@ export const buildAdminFaucetLoadingResource = ({
   };
 };
 
-export const buildAdminFaucetBalanceResource = ({
+export const buildAdminFaucetBalanceResource = <TInput extends { balanceWei?: unknown }>({
   address,
   balanceWei,
   sessionChainLabel,
   formatEther,
   shortAddress,
-}: {
+}: TInput & {
   address?: unknown;
-  balanceWei?: unknown;
   sessionChainLabel?: unknown;
-  formatEther: EtherFormatter;
+  formatEther: EtherFormatter<TInput['balanceWei']>;
   shortAddress: ShortAddressFormatter;
 }): AdminResourceDisplayState => {
   const normalizedAddress = toStr(address);

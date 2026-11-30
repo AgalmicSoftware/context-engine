@@ -72,7 +72,7 @@ describe('useSessionWizardWorkerSyncEffects', () => {
   });
 
   it('updates the derived worker name when it differs from the form value', () => {
-    const buildWorkerName = jest.fn(() => 'next-worker');
+    const buildWorkerName = jest.fn<(arg0?: unknown) => string>(() => 'next-worker');
     const { setDeployForm } = renderWorkerSync({
       buildWorkerName,
       deployFormWorkerName: 'old-worker',

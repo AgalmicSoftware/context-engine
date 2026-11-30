@@ -4183,6 +4183,6 @@ describe('Interview cancellation and recovery', () => {
     fireEvent.click(copy);
     const prompt = jest.mocked(navigator.clipboard.writeText).mock.lastCall?.[0] || '';
     expect(prompt).toContain('Draft in the order of the positions.');
-    expect(prompt).toContain('"promptRevision":"ce-prefill-prompt-5+arranged",');
+    expect(prompt).toContain('"promptRevision":"ce-prefill-prompt-7+arranged",');
   });
 });

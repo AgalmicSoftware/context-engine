@@ -69,7 +69,9 @@ describe('publishUploadAuth helpers', () => {
       signature: '0xsigned',
       sessionSlug: 'hosted-session',
     };
-    const buildAdminAuth = jest.fn(async () => adminAuth);
+    const buildAdminAuth = jest.fn<
+      (arg0?: unknown) => Promise<{ address: string; message: string; signature: string; sessionSlug: string }>
+    >(async () => adminAuth);
 
     await expect(
       resolvePublishArweaveUploadOptions({

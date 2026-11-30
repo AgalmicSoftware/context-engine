@@ -390,7 +390,7 @@ describe('useSessionWizardWorkerDeploy', () => {
 
   it('uses setDeployForm to write a resolved admin address without clobbering concurrent edits', async () => {
     const resolvedAddress = '0x00000000000000000000000000000000000000bb';
-    const providerRequest = jest.fn(async () => [resolvedAddress]);
+    const providerRequest = jest.fn<(arg0?: unknown) => Promise<string[]>>(async () => [resolvedAddress]);
     (cryptoUtils._getProvider as jest.Mock).mockReturnValue({
       request: providerRequest,
     });
@@ -1062,9 +1062,9 @@ describe('useSessionWizardWorkerDeploy', () => {
       await result.current.handleDeployWorker();
     });
 
-    const secretsSyncCall = (global.fetch as jest.Mock).mock.calls.find(([url]) =>
-      String(url).endsWith('/admin/set-secrets'),
-    );
+    const secretsSyncCall = jest
+      .mocked(global.fetch)
+      .mock.calls.find(([url]) => String(url).endsWith('/admin/set-secrets'));
     expect(secretsSyncCall).toBeDefined();
     expect(JSON.parse(String(secretsSyncCall?.[1]?.body || '{}')).secrets).toEqual({
       openaiKey: 'sk-current-retry-secret',
@@ -1108,7 +1108,7 @@ describe('useSessionWizardWorkerDeploy', () => {
     });
 
     expect(deployResult.ok).toBe(true);
-    const fetchCalls = (global.fetch as jest.Mock).mock.calls;
+    const fetchCalls = jest.mocked(global.fetch).mock.calls;
     const configSyncCalls = fetchCalls.filter(([url]) => String(url).endsWith('/admin/set-config'));
     const secretsSyncCalls = fetchCalls.filter(([url]) => String(url).endsWith('/admin/set-secrets'));
     expect(configSyncCalls).toHaveLength(1);
@@ -1695,18 +1695,21 @@ describe('useSessionWizardWorkerDeploy', () => {
   });
 
   it('surfaces incomplete Cloudflare cleanup identifiers from deploy-helper failures', async () => {
-    global.fetch = jest.fn(async () => ({
-      ok: false,
-      status: 502,
-      json: async () => ({
-        error: 'Worker script upload was not confirmed.',
-        orphanResources: {
-          workerName: 'ce-session-ab12',
-          kvNamespaceId: 'kv-public-id',
-          workerCleanupStatus: 'owned-delete-failed',
-        },
-      }),
-    })) as jest.Mock;
+    global.fetch = jest.fn<typeof fetch>(
+      async () =>
+        ({
+          ok: false,
+          status: 502,
+          json: async () => ({
+            error: 'Worker script upload was not confirmed.',
+            orphanResources: {
+              workerName: 'ce-session-ab12',
+              kvNamespaceId: 'kv-public-id',
+              workerCleanupStatus: 'owned-delete-failed',
+            },
+          }),
+        }) as Response,
+    );
     const options = buildDeployHookOptions();
     const { result } = renderHook(() => useSessionWizardWorkerDeploy(options));
 
@@ -2063,30 +2066,32 @@ describe('useSessionWizardWorkerDeploy', () => {
   });
 
   it('does not mark a selected Lit deployment complete when bootstrap fails after worker creation', async () => {
-    const fetchMock = jest.fn(async (url: RequestInfo | URL) => {
-      const normalizedUrl = String(url);
-      if (normalizedUrl.endsWith('/deploy')) {
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({
+    const fetchMock = jest.fn<(arg0: RequestInfo | URL, arg1?: unknown) => Promise<Response>>(
+      async (url: RequestInfo | URL) => {
+        const normalizedUrl = String(url);
+        if (normalizedUrl.endsWith('/deploy')) {
+          return {
             ok: true,
-            workerUrl: 'https://deployed.example.test',
-            configVerified: true,
-            writesSessionConfig: true,
-            writesSessionSecrets: false,
-          }),
-        } as Response;
-      }
-      if (normalizedUrl.endsWith('/admin/lit-chipotle-bootstrap-session')) {
-        return {
-          ok: false,
-          status: 502,
-          json: async () => ({ error: 'Lit account bootstrap rejected.' }),
-        } as Response;
-      }
-      return { ok: true, status: 200, json: async () => ({ ok: true }) } as Response;
-    });
+            status: 200,
+            json: async () => ({
+              ok: true,
+              workerUrl: 'https://deployed.example.test',
+              configVerified: true,
+              writesSessionConfig: true,
+              writesSessionSecrets: false,
+            }),
+          } as Response;
+        }
+        if (normalizedUrl.endsWith('/admin/lit-chipotle-bootstrap-session')) {
+          return {
+            ok: false,
+            status: 502,
+            json: async () => ({ error: 'Lit account bootstrap rejected.' }),
+          } as Response;
+        }
+        return { ok: true, status: 200, json: async () => ({ ok: true }) } as Response;
+      },
+    );
     global.fetch = fetchMock;
     const options = buildDeployHookOptions();
     const sessionModeProfile = buildWorkerCanonicalLitProfile();
@@ -2124,38 +2129,40 @@ describe('useSessionWizardWorkerDeploy', () => {
   });
 
   it('accepts Lit bootstrap only after the worker confirms both secret and config writes', async () => {
-    const fetchMock = jest.fn(async (url: RequestInfo | URL) => {
-      const normalizedUrl = String(url);
-      if (normalizedUrl.endsWith('/deploy')) {
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({
+    const fetchMock = jest.fn<(arg0: RequestInfo | URL, arg1?: unknown) => Promise<Response>>(
+      async (url: RequestInfo | URL) => {
+        const normalizedUrl = String(url);
+        if (normalizedUrl.endsWith('/deploy')) {
+          return {
             ok: true,
-            workerUrl: 'https://deployed.example.test',
-            configVerified: true,
-            writesSessionConfig: true,
-            writesSessionSecrets: false,
-          }),
-        } as Response;
-      }
-      if (normalizedUrl.endsWith('/admin/lit-chipotle-bootstrap-session')) {
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({
+            status: 200,
+            json: async () => ({
+              ok: true,
+              workerUrl: 'https://deployed.example.test',
+              configVerified: true,
+              writesSessionConfig: true,
+              writesSessionSecrets: false,
+            }),
+          } as Response;
+        }
+        if (normalizedUrl.endsWith('/admin/lit-chipotle-bootstrap-session')) {
+          return {
             ok: true,
-            apiBase: 'https://api.chipotle.litprotocol.com',
-            litGroupId: 'group-1',
-            litPkpId: 'pkp-1',
-            litActionCid: 'bafy-action',
-            litAuthorizationVersion: 'worker-signed-v1',
-            litAuthorizationSigner: '0x00000000000000000000000000000000000000aa',
-          }),
-        } as Response;
-      }
-      return { ok: true, status: 200, json: async () => ({ ok: true }) } as Response;
-    });
+            status: 200,
+            json: async () => ({
+              ok: true,
+              apiBase: 'https://api.chipotle.litprotocol.com',
+              litGroupId: 'group-1',
+              litPkpId: 'pkp-1',
+              litActionCid: 'bafy-action',
+              litAuthorizationVersion: 'worker-signed-v1',
+              litAuthorizationSigner: '0x00000000000000000000000000000000000000aa',
+            }),
+          } as Response;
+        }
+        return { ok: true, status: 200, json: async () => ({ ok: true }) } as Response;
+      },
+    );
     global.fetch = fetchMock;
     const options = buildDeployHookOptions();
     options.refs.runtimeRef.current = {
@@ -2326,30 +2333,32 @@ describe('useSessionWizardWorkerDeploy', () => {
   });
 
   it('does not mark a selected Lit deployment complete when action provisioning fails', async () => {
-    const fetchMock = jest.fn(async (url: RequestInfo | URL) => {
-      const normalizedUrl = String(url);
-      if (normalizedUrl.endsWith('/deploy')) {
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({
+    const fetchMock = jest.fn<(arg0: RequestInfo | URL, arg1?: unknown) => Promise<Response>>(
+      async (url: RequestInfo | URL) => {
+        const normalizedUrl = String(url);
+        if (normalizedUrl.endsWith('/deploy')) {
+          return {
             ok: true,
-            workerUrl: 'https://deployed.example.test',
-            configVerified: true,
-            writesSessionConfig: true,
-            writesSessionSecrets: false,
-          }),
-        } as Response;
-      }
-      if (normalizedUrl.endsWith('/admin/lit-chipotle-provision')) {
-        return {
-          ok: false,
-          status: 502,
-          json: async () => ({ error: 'Lit action provisioning rejected.' }),
-        } as Response;
-      }
-      return { ok: true, status: 200, json: async () => ({ ok: true }) } as Response;
-    });
+            status: 200,
+            json: async () => ({
+              ok: true,
+              workerUrl: 'https://deployed.example.test',
+              configVerified: true,
+              writesSessionConfig: true,
+              writesSessionSecrets: false,
+            }),
+          } as Response;
+        }
+        if (normalizedUrl.endsWith('/admin/lit-chipotle-provision')) {
+          return {
+            ok: false,
+            status: 502,
+            json: async () => ({ error: 'Lit action provisioning rejected.' }),
+          } as Response;
+        }
+        return { ok: true, status: 200, json: async () => ({ ok: true }) } as Response;
+      },
+    );
     global.fetch = fetchMock;
     const options = buildDeployHookOptions();
     options.refs.runtimeRef.current = {

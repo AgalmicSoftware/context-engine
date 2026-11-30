@@ -1,4 +1,4 @@
-import { STORAGE_BACKENDS, normalizeStorageBackend } from '../../utilities/storage/storageRefs.js';
+import { STORAGE_BACKENDS, normalizeStorageBackend, type StorageBackend } from '../../utilities/storage/storageRefs.js';
 import {
   SESSION_STORAGE_PAYLOAD_ACCESS_GATES,
   SESSION_STORAGE_PAYLOAD_ACCESS_MODES,
@@ -7,7 +7,6 @@ import {
   normalizeSessionStoragePayloadAccessControl,
   normalizeSessionStoragePayloadAccessMode,
 } from '../../utilities/storage/sessionStorageConfig.js';
-import type { AnyRecord } from '../shellTypes';
 
 export const SESSION_STORAGE_BACKENDS = STORAGE_BACKENDS;
 export {
@@ -87,15 +86,48 @@ export const SESSION_STORAGE_PROFILE_DISPLAY_COPY = Object.freeze({
     "Worker SBT gate mode is worker-enforced access control, not end-to-end encryption. The session worker checks the requester's SBT on the configured chain/RPC before serving Cloudflare objects.",
 });
 
-const isObj = (value: unknown): value is AnyRecord => !!value && typeof value === 'object' && !Array.isArray(value);
+type UnknownRecord = Record<string, unknown>;
+type ResourceStage = (typeof SESSION_STORAGE_RESOURCE_STAGES)[keyof typeof SESSION_STORAGE_RESOURCE_STAGES];
+type DefaultStorageProfile = {
+  type: string;
+  version: string;
+  backend: StorageBackend;
+  sessionOwned: boolean;
+  resources: Record<keyof typeof SESSION_STORAGE_PAYLOAD_ACCESS_RESOURCE_GATES, ResourceStage>;
+  sbtGatedAccess: Record<'uploads' | 'snippets' | 'shortLivedReads' | 'downloads' | 'litRequired', string>;
+  cloudflare: null;
+};
+type PayloadAccessControl = ReturnType<typeof buildSessionStoragePayloadAccessControl>;
+type CloudflareStorageConfig = {
+  primitives: typeof SESSION_STORAGE_CLOUDFLARE_PRIMITIVES;
+  payloadAccessMode: PayloadAccessControl['mode'];
+  credentialSource: string;
+  exposesAccountId: boolean;
+  exposesBucketName: boolean;
+  exposesWorkerToken: boolean;
+  exposesRawStoragePath: boolean;
+  exposesLongLivedUrl: boolean;
+};
+type NormalizedStorageProfile = Omit<DefaultStorageProfile, 'sbtGatedAccess' | 'cloudflare'> & {
+  sbtGatedAccess: UnknownRecord & { litRequired: string };
+  cloudflare: CloudflareStorageConfig | null;
+  payloadAccessControl?: PayloadAccessControl;
+};
+type CloudflareStorageProfile = NormalizedStorageProfile & {
+  backend: typeof SESSION_STORAGE_BACKENDS.CLOUDFLARE;
+  cloudflare: CloudflareStorageConfig;
+  payloadAccessControl: PayloadAccessControl;
+};
+
+const isObj = (value: unknown): value is UnknownRecord => !!value && typeof value === 'object' && !Array.isArray(value);
 const trim = (value: unknown): string =>
   (typeof value === 'string' ? value : value == null ? '' : String(value)).trim();
 
-const normalizeBackend = (value: unknown): string => normalizeStorageBackend(value);
+const normalizeBackend = (value: unknown): StorageBackend => normalizeStorageBackend(value);
 
 export const buildSessionStoragePayloadAccessControl = (
   mode: unknown = SESSION_STORAGE_PAYLOAD_ACCESS_MODES.WORKER_SBT_GATE,
-): AnyRecord => {
+) => {
   const accessControl = normalizeSessionStoragePayloadAccessControl(mode);
   const normalizedMode = accessControl.mode;
   const litEncrypted = normalizedMode === SESSION_STORAGE_PAYLOAD_ACCESS_MODES.LIT_ENCRYPTED;
@@ -139,7 +171,7 @@ export const isWorkerSbtGateCloudflareStorageProfile = (profile: unknown): boole
   return !sessionStoragePayloadAccessRequiresLit(profile);
 };
 
-export const buildDefaultSessionStorageProfile = (): AnyRecord => ({
+export const buildDefaultSessionStorageProfile = (): DefaultStorageProfile => ({
   type: 'session_storage_profile',
   version: 'session-storage-profile-v1',
   backend: SESSION_STORAGE_BACKENDS.ARWEAVE,
@@ -163,7 +195,12 @@ export const buildDefaultSessionStorageProfile = (): AnyRecord => ({
   cloudflare: null,
 });
 
-export const normalizeSessionStorageProfileConfig = (input: unknown = {}): AnyRecord => {
+// A literal backend pins this return type only for non-array configuration objects.
+export function normalizeSessionStorageProfileConfig(
+  input: UnknownRecord & { backend: typeof SESSION_STORAGE_BACKENDS.CLOUDFLARE; length?: never },
+): CloudflareStorageProfile;
+export function normalizeSessionStorageProfileConfig(input?: unknown): NormalizedStorageProfile;
+export function normalizeSessionStorageProfileConfig(input: unknown = {}): NormalizedStorageProfile {
   const raw = isObj(input) ? input : {};
   const backend = normalizeBackend(raw.backend || raw.profile || raw.storageProfile);
   const base = buildDefaultSessionStorageProfile();
@@ -173,13 +210,13 @@ export const normalizeSessionStorageProfileConfig = (input: unknown = {}): AnyRe
       ? SESSION_STORAGE_RESOURCE_STAGES.ACTIVE
       : SESSION_STORAGE_RESOURCE_STAGES.STAGED;
   const docsContext = trim(rawResources.docsContext || raw.docsContext || '').toLowerCase();
-  const normalizeResourceStage = (value: unknown, fallback: string): string => {
+  const normalizeResourceStage = (value: unknown, fallback: ResourceStage): ResourceStage => {
     const normalized = trim(value).toLowerCase();
     if (normalized === SESSION_STORAGE_RESOURCE_STAGES.ACTIVE) return SESSION_STORAGE_RESOURCE_STAGES.ACTIVE;
     if (normalized === SESSION_STORAGE_RESOURCE_STAGES.STAGED) return SESSION_STORAGE_RESOURCE_STAGES.STAGED;
     return fallback;
   };
-  const normalized: AnyRecord = {
+  const normalized: NormalizedStorageProfile = {
     ...base,
     backend,
     sessionOwned: true,
@@ -233,7 +270,7 @@ export const normalizeSessionStorageProfileConfig = (input: unknown = {}): AnyRe
   }
 
   return normalized;
-};
+}
 
 export const buildSessionStorageProfileDisplayDescriptor = (
   input: unknown = {},

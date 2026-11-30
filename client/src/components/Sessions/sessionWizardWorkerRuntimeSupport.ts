@@ -12,10 +12,14 @@ import {
   isSessionWizardDefaultWorkerPlaceholderUrl,
 } from './sessionWizardWorkerDefaults';
 import { resolveSessionWizardWorkerBaseUrl } from './sessionWizardWorkerState';
-import type { AnyRecord } from '../shellTypes';
+type UnknownRecord = Record<string, unknown>;
+type RuntimeDraft = UnknownRecord & {
+  rpc?: { providers?: { path?: UnknownRecord }; path?: UnknownRecord };
+  faucet?: UnknownRecord;
+};
 
 type WorkerBaseUrlParams = {
-  draft?: AnyRecord | null;
+  draft?: RuntimeDraft | null;
   deployComplete?: boolean;
   deployWorkerUrl?: string;
   workerMode?: string;
@@ -92,7 +96,7 @@ const resolveSessionWizardWorkerRuntimeChainId = ({
   registryChainId,
   networkId,
 }: {
-  draft?: AnyRecord | null;
+  draft?: RuntimeDraft | null;
   registryChainId?: unknown;
   networkId?: unknown;
 } = {}): number | null => Number(registryChainId || draft?.networkChainId || networkId || 0) || null;
@@ -103,10 +107,10 @@ export const resolveSessionWizardWorkerRpcUrlFromDraft = ({
   networkId,
   workerSecrets = null,
 }: {
-  draft?: AnyRecord | null;
+  draft?: RuntimeDraft | null;
   registryChainId?: unknown;
   networkId?: unknown;
-  workerSecrets?: AnyRecord | null;
+  workerSecrets?: UnknownRecord | null;
 } = {}): string => {
   const secretRpcUrl = toStr(workerSecrets?.customRpcUrl).trim();
   if (secretRpcUrl) return secretRpcUrl;
@@ -126,10 +130,10 @@ export const resolveSessionWizardWorkerRpcUrlMapFromDraft = ({
   networkId,
   workerSecrets = null,
 }: {
-  draft?: AnyRecord | null;
+  draft?: RuntimeDraft | null;
   registryChainId?: unknown;
   networkId?: unknown;
-  workerSecrets?: AnyRecord | null;
+  workerSecrets?: UnknownRecord | null;
 } = {}): Record<string, string[]> => {
   const providers = draft?.rpc?.providers || {};
   const pathProvider = providers.path || draft?.rpc?.path || {};
@@ -158,10 +162,10 @@ export const resolveSessionWizardWorkerFaucetConfigFromDraft = ({
   networkId,
   workerSecrets = null,
 }: {
-  draft?: AnyRecord | null;
+  draft?: RuntimeDraft | null;
   registryChainId?: unknown;
   networkId?: unknown;
-  workerSecrets?: AnyRecord | null;
+  workerSecrets?: UnknownRecord | null;
 } = {}): {
   rpcUrl: string;
   amountEth: string;
@@ -225,7 +229,7 @@ export const buildSessionWizardWorkerLimits = ({
 }: {
   perWalletPerDay?: unknown;
   perAnonymousIpPerDay?: unknown;
-} = {}): AnyRecord => {
+} = {}) => {
   const validationError = validateSessionWizardWorkerLimits({ perWalletPerDay, perAnonymousIpPerDay });
   if (validationError) throw new Error(validationError);
   return {

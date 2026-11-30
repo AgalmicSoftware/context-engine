@@ -1,8 +1,9 @@
 import { deepClone } from './sessionWizardCoreUtils';
 import { stripSessionWizardMetadataSecretFields } from './sessionWizardMetadataPayload';
 import { WORKER_SECRET_CACHE_SAFE_FIELDS } from './sessionWizardWorkerSecretSupport';
-import type { AnyRecord } from '../shellTypes';
 import { normalizeSessionAppearance } from '../../utilities/ui/sessionColorSchemes';
+
+type UnknownRecord = Record<string, unknown>;
 
 const CACHE_FORBIDDEN_FIELD_NAMES = new Set(
   [
@@ -41,20 +42,22 @@ const CACHE_FORBIDDEN_FIELD_NAMES = new Set(
   ].map((key) => key.toLowerCase()),
 );
 
-const stripForbiddenFieldsDeep = (value: unknown): unknown => {
+function stripForbiddenFieldsDeep(value: UnknownRecord): UnknownRecord;
+function stripForbiddenFieldsDeep(value: unknown): unknown;
+function stripForbiddenFieldsDeep(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(stripForbiddenFieldsDeep);
   if (!value || typeof value !== 'object') return value;
-  return Object.entries(value as AnyRecord).reduce<AnyRecord>((result, [key, entry]) => {
+  return Object.entries(value as UnknownRecord).reduce<UnknownRecord>((result, [key, entry]) => {
     const normalizedKey = key.replace(/[^a-z0-9]/gi, '').toLowerCase();
     if (CACHE_FORBIDDEN_FIELD_NAMES.has(normalizedKey)) return result;
     result[key] = stripForbiddenFieldsDeep(entry);
     return result;
   }, {});
-};
+}
 
 const keepPublicLitRuntimeConfig = (value: unknown): Record<string, string> => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-  const source = value as AnyRecord;
+  const source = value as UnknownRecord;
   return WORKER_SECRET_CACHE_SAFE_FIELDS.reduce<Record<string, string>>((result, key) => {
     const entry = typeof source[key] === 'string' ? source[key].trim() : '';
     if (entry) result[key] = entry;
@@ -62,10 +65,10 @@ const keepPublicLitRuntimeConfig = (value: unknown): Record<string, string> => {
   }, {});
 };
 
-export const sanitizeSessionWizardDraftForBrowserCache = (value: unknown): AnyRecord => {
-  const source = value && typeof value === 'object' && !Array.isArray(value) ? (value as AnyRecord) : {};
+export const sanitizeSessionWizardDraftForBrowserCache = (value: unknown): UnknownRecord => {
+  const source = value && typeof value === 'object' && !Array.isArray(value) ? (value as UnknownRecord) : {};
   const stripped = stripSessionWizardMetadataSecretFields(deepClone(source));
-  const next = stripForbiddenFieldsDeep(stripped) as AnyRecord;
+  const next = stripForbiddenFieldsDeep(stripped);
 
   if (Object.prototype.hasOwnProperty.call(next, 'litCredentials')) {
     next.litCredentials = keepPublicLitRuntimeConfig(next.litCredentials);

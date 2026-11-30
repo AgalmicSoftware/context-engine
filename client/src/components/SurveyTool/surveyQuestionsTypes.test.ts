@@ -92,6 +92,16 @@ import {
   SURVEY_QUESTIONS_SUBMISSION_ERROR_STYLE,
   SURVEY_QUESTIONS_SUBMIT_ICON_STYLE,
 } from './surveyQuestionsTypes.js';
+type MergeCall = { currentState: unknown; questionPool: unknown; surveyIndex: unknown };
+type PlanBuilder = (
+  qid: string,
+  field: 'answer' | 'additional',
+  newEncryptedState: unknown,
+  slice: Record<string, unknown>,
+  deps: Record<string, unknown>,
+) => Record<string, unknown>;
+type AudiencePlanBuilder = Parameters<typeof buildAnswerEncryptionAudienceState>[1]['buildAnswerAudienceSelectionPlan'];
+
 import { buildEncryptionTogglePlan } from './surveyToolFieldEncryptionController';
 
 describe('surveyQuestionsTypes', () => {
@@ -1485,8 +1495,8 @@ describe('surveyQuestionsTypes', () => {
 
   it('builds SurveyQuestions prompt decrypt state patches', () => {
     const deps = {
-      pickBetterQuestionPayload: (_existing, incoming) => incoming,
-      areQuestionPayloadsEquivalent: (left, right) => JSON.stringify(left) === JSON.stringify(right),
+      pickBetterQuestionPayload: (_existing: unknown, incoming: unknown) => incoming,
+      areQuestionPayloadsEquivalent: (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right),
     };
     const renderedPatch = buildRenderedQuestionPayloadPoolsState(
       {
@@ -1530,7 +1540,7 @@ describe('surveyQuestionsTypes', () => {
 
     const promptDeps = {
       isFilterStateActive: () => false,
-      isMaskedPromptText: (prompt) => prompt === '[encrypted]',
+      isMaskedPromptText: (prompt: unknown) => prompt === '[encrypted]',
     };
     expect(
       buildVisiblePileQuestionsAfterPromptDecryptState(
@@ -1591,8 +1601,8 @@ describe('surveyQuestionsTypes', () => {
       jsonPreview: '{"q1":"yes"}',
     });
 
-    const calls = [];
-    const mergeSurveyResponseState = (currentState, questionPool, surveyIndex) => {
+    const calls: MergeCall[] = [];
+    const mergeSurveyResponseState = (currentState: unknown, questionPool: unknown, surveyIndex: unknown) => {
       calls.push({ currentState, questionPool, surveyIndex });
       return [{ merged: surveyIndex, currentState, questionPool }];
     };
@@ -1677,13 +1687,14 @@ describe('surveyQuestionsTypes', () => {
     });
 
     const poolDeps = {
-      areQuestionPayloadsEquivalent: (left, right) => JSON.stringify(left) === JSON.stringify(right),
-      buildQuestionIdScopeSignature: (pool) => (Array.isArray(pool) ? pool.map((q) => q.id).join('|') : ''),
-      normalizeQuestionIdKey: (qid) =>
+      areQuestionPayloadsEquivalent: (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right),
+      buildQuestionIdScopeSignature: (pool: unknown) =>
+        Array.isArray(pool) ? pool.map((q: { id?: unknown }) => q.id).join('|') : '',
+      normalizeQuestionIdKey: (qid: unknown) =>
         String(qid || '')
           .trim()
           .toLowerCase(),
-      pickBetterQuestionPayload: (_existing, incoming) => incoming,
+      pickBetterQuestionPayload: (_existing: unknown, incoming: unknown) => incoming,
     };
     expect(
       buildFetchedQuestionPoolState(
@@ -1725,8 +1736,8 @@ describe('surveyQuestionsTypes', () => {
     expect(onNoop).toHaveBeenCalledTimes(1);
 
     const encryptionDeps = { marker: 'deps' };
-    const encryptionPlanInputs = [];
-    const buildEncryptionTogglePlan = jest.fn((qid, field, newEncryptedState, slice) => {
+    const encryptionPlanInputs: unknown[] = [];
+    const buildEncryptionTogglePlan = jest.fn<PlanBuilder>((qid, field, newEncryptedState, slice) => {
       encryptionPlanInputs.push(JSON.parse(JSON.stringify(slice)));
       return {
         clearMenus: field === 'answer',
@@ -1791,9 +1802,11 @@ describe('surveyQuestionsTypes', () => {
       submittedSinceLastEdit: false,
     });
 
-    const buildSurveyResponseStateArray = ({ prevSurveysResponseState }) => [...prevSurveysResponseState];
-    const answerAudiencePlanInputs = [];
-    const buildAnswerAudienceSelectionPlan = jest.fn((_qid, _audience, _gateId, slice) => {
+    const buildSurveyResponseStateArray = ({ prevSurveysResponseState }: Record<string, unknown>) => [
+      ...(prevSurveysResponseState as unknown[]),
+    ];
+    const answerAudiencePlanInputs: unknown[] = [];
+    const buildAnswerAudienceSelectionPlan = jest.fn<AudiencePlanBuilder>((_qid, _audience, _gateId, slice) => {
       answerAudiencePlanInputs.push(JSON.parse(JSON.stringify(slice)));
       return {
         nextAnswerState: { audience: 'group' },
@@ -1952,8 +1965,8 @@ describe('surveyQuestionsTypes', () => {
       isLoadingResponse: true,
     });
 
-    const calls = [];
-    const mergeSurveyResponseState = (currentState, questionPool, surveyIndex) => {
+    const calls: MergeCall[] = [];
+    const mergeSurveyResponseState = (currentState: unknown, questionPool: unknown, surveyIndex: unknown) => {
       calls.push({ currentState, questionPool, surveyIndex });
       return [{ currentState, questionPool, surveyIndex }];
     };

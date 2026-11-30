@@ -51,7 +51,9 @@ describe('sbtPageSessionDisplayHelpers', () => {
 
   it('resolves session display config and labels without changing fallback order', () => {
     const readSession = jest.fn((slug: string) => (slug === 'alpha' ? { sessionName: 'Alpha Session' } : null));
-    const readDemo = jest.fn(() => ({ sessionName: 'Demo Session' }));
+    const readDemo = jest.fn<(arg0?: unknown, arg1?: unknown) => { sessionName: string }>(() => ({
+      sessionName: 'Demo Session',
+    }));
 
     expect(
       resolveSbtPageSessionDisplayConfig({

@@ -343,7 +343,10 @@ describe('questionRouting helper regressions', () => {
       sessionId: '0xsessionid',
     });
     const search = route.includes('?') ? route.slice(route.indexOf('?')) : '';
-    const getSessionConfigBySlug = jest.fn(() => ({ slug: 'edge-demo', __unresolved: true }));
+    const getSessionConfigBySlug = jest.fn<(arg0?: unknown) => { slug: string; __unresolved: boolean }>(() => ({
+      slug: 'edge-demo',
+      __unresolved: true,
+    }));
 
     expect(route).toBe('/question/0xabc?session=edge-demo');
     expect(isKnownOrGeneralSessionSlug(parseQuestionSessionSlugFromSearch(search), getSessionConfigBySlug)).toBe(false);

@@ -74,8 +74,8 @@ describe('SimUserPage', () => {
       tagName: string,
       options?: ElementCreationOptions,
     ) => HTMLElement;
-    const getContext = jest.fn(() => ({ fillStyle: '', fillRect: jest.fn() }));
-    const toDataURL = jest.fn(() => value);
+    const getContext = jest.fn((_contextId?: string) => ({ fillStyle: '', fillRect: jest.fn() }));
+    const toDataURL = jest.fn((_type?: string) => value);
     const createElementSpy = jest
       .spyOn(document, 'createElement')
       .mockImplementation((tagName: string, options?: ElementCreationOptions) => {

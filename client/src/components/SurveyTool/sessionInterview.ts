@@ -48,7 +48,7 @@ export const INTERVIEW_PREFILL_PACKED_FRAGMENT_KEY = 'prefillz';
 export const INTERVIEW_PROMPT_VERSION = 'ce-interview-brief-v6';
 // The copied prompt's own wording, apart from the catalog version the Worker sets, so research can tell drafts
 // made under each apart. A packet without one came from the wording before revision 2.
-export const PREFILL_PROMPT_REVISION = 'ce-prefill-prompt-5';
+export const PREFILL_PROMPT_REVISION = 'ce-prefill-prompt-7';
 // `+arranged`: the copied prompt listed the questions in the session's pile order, not newest first.
 const PROMPT_REVISION_PATTERN = /^ce-prefill-prompt-\d{1,4}(?:\+arranged)?$/;
 const SUPPORTED_INTERVIEW_PROMPT_VERSIONS = new Set([
@@ -773,9 +773,9 @@ export const buildExternalInterviewKickoff = ({
               ]
             : []),
         ]),
-    '2. Draft. Search only conversation history, memory, and connected sources already available to you, for evidence related to its questions; do not seek new access. Draft every question you have any basis for, at most 15, a weak basis included: give that one a confidence under .4 and evidence that says it is an inference. Never invent a position; skip only what you have nothing for.',
+    '2. Draft. Search only conversation history, memory, and connected sources already available to you, for evidence related to its questions; do not seek new access. Draft every question you have any basis for, a weak basis included: give that one a confidence under .4 and evidence that says it is an inference. Never invent a position; skip only what you have nothing for.',
     '',
-    'Use first-person for direct statements and reasonable inferences. responderContext: question-relevant background, views, experience, uncertainties, and caveats. Distinguish stated facts from inferred context in facts[].evidence; omit irrelevant personal data and names. Never say where I live more precisely than my country anywhere in the packet; leave questions asking for a smaller place unanswered. Never prefix with "(Agent):".',
+    'Use first-person for direct statements and reasonable inferences. responderContext: question-relevant background, views, experience, uncertainties, and caveats. Distinguish stated facts from inferred context in facts[].evidence; omit irrelevant personal data and names. Never say where I live more precisely than my country anywhere in the packet; leave questions asking for a smaller place unanswered.',
     '',
     "Binary: one listed option. v4: multichoice takes ONE exact option string; missing singleSelect does not mean multi. If multiple selections are needed, omit that draft and disclose the v4 limitation. v5/v6: require boolean singleSelect; true => one exact option string, false => array of exact options, absent => stop. Ratings: question.scale, falling back to answerContract.rating only when absent. Quadratic answers are signed integer arrays in option order with sum(vote²) <= that question's voiceCredits (99 if it gives none).",
     '',

@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import {
   resolveSurveyQuestionsSubmitPendingStats,
   resolveSurveyQuestionsSubmittedResponseUrl,
@@ -12,7 +13,7 @@ import {
 } from './surveyQuestionsSubmitController';
 import type { SurveyQuestionsPrimarySubmitPlan } from './surveyQuestionsTypes';
 
-const createPorts = (): Required<SurveyQuestionsSubmitControllerPorts> => ({
+const createPorts = (): jest.Mocked<Required<SurveyQuestionsSubmitControllerPorts>> => ({
   activateSubmitGuard: jest.fn(),
   dispatchSubmit: jest.fn(),
   navigateToResponse: jest.fn(),
@@ -198,7 +199,7 @@ describe('surveyQuestionsSubmitController', () => {
       events.push('start-submit-attempt');
       return 12;
     });
-    const setSubmitStartState = jest.fn(() => events.push('set-submit-start-state'));
+    const setSubmitStartState = mockWithArgs<[unknown?]>()(() => events.push('set-submit-start-state'));
 
     const result = runSurveyQuestionsSubmitStartController({
       ports: { startSubmitAttempt, setSubmitStartState },
@@ -241,16 +242,16 @@ describe('surveyQuestionsSubmitController', () => {
     const events: string[] = [];
     const ports = {
       clearSubmitGuard: jest.fn(() => events.push('clear-submit-guard')),
-      canUpdateSubmitState: jest.fn(() => {
+      canUpdateSubmitState: mockWithArgs<[unknown?]>()(() => {
         events.push('can-update-submit-state');
         return true;
       }),
-      isSubmitAttemptActive: jest.fn(() => {
+      isSubmitAttemptActive: mockWithArgs<[unknown?, unknown?]>()(() => {
         events.push('is-submit-attempt-active');
         return true;
       }),
-      finishSubmitAttempt: jest.fn(() => events.push('finish-submit-attempt')),
-      setSubmitStaleState: jest.fn(() => events.push('set-submit-stale-state')),
+      finishSubmitAttempt: mockWithArgs<[unknown?]>()(() => events.push('finish-submit-attempt')),
+      setSubmitStaleState: mockWithArgs<[unknown?]>()(() => events.push('set-submit-stale-state')),
     };
     const snapshot = { submitAttemptId: 13, mounted: true };
 

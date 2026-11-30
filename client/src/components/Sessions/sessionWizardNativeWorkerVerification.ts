@@ -1,7 +1,7 @@
 import type { MutableRefObject } from 'react';
 import { normalizeWorkerCanonicalSessionIdHex } from '../../utilities/session/sessionWorkerDiscovery';
 import { toStr } from '../../utilities/shared/primitives.js';
-import type { AnyRecord, WorkerSecretsLike } from '../shellTypes';
+import type { WorkerSecretsLike } from '../shellTypes';
 import { buildWorkerSecretsPayload, syncWorkerSecretsAfterDeploy } from './sessionWizardSecrets.js';
 import { resolveSessionWizardModeRequirements } from './sessionWizardModeRequirements';
 import {
@@ -23,6 +23,14 @@ import type {
   SessionWizardWorkerDeployStateUpdate,
 } from './hooks/useSessionWizardWorkerDeploy';
 
+type UnknownRecord = Record<string, unknown>;
+const hasFields = (value: unknown): value is Readonly<UnknownRecord> => value !== null && value !== undefined;
+const readOptionalField = (value: unknown, key: string): unknown => (hasFields(value) ? value[key] : undefined);
+
+type NativeWorkerAdminBody = UnknownRecord & {
+  config?: UnknownRecord & { rpcUrlsByChainId?: Readonly<UnknownRecord>; faucet?: Readonly<UnknownRecord> };
+};
+
 type NativeWorkerVerificationArgs = {
   runtimeRef?: MutableRefObject<SessionWizardWorkerDeployRuntime | null>;
   sessionSlug: string;
@@ -33,20 +41,20 @@ type NativeWorkerVerificationArgs = {
   getMissingWorkerSecretsForDeploy: (secretsSnapshot?: WorkerSecretsLike) => string[];
   parseAllowOriginsInput: () => string[];
   resolveConnectedAdminAddress: () => Promise<string>;
-  resolveWorkerFaucetConfig: () => AnyRecord;
+  resolveWorkerFaucetConfig: () => UnknownRecord;
   signTypedAdminAction: (options?: {
     action?: string;
-    body?: AnyRecord;
+    body?: NativeWorkerAdminBody;
     targetSlug?: string;
     workerUrl?: string;
     accountOverride?: string;
-  }) => Promise<AnyRecord>;
+  }) => Promise<UnknownRecord>;
   updateDeploymentState: (nextState?: SessionWizardWorkerDeployStateUpdate) => void;
   updateDraftValue: (path: string[], value: unknown) => void;
 };
 
 export type SessionWizardVerifiedWorkerConnection = {
-  config: AnyRecord;
+  config: UnknownRecord;
   configRevision: string;
   sessionId: string;
   sessionSlug: string;
@@ -206,7 +214,7 @@ export const verifyNativeSessionWorker = async ({
       throw new Error(secretsSyncStatus.warning || 'Worker secrets could not be verified.');
     }
 
-    if (currentDraft.sessionModeProfile?.surfaces?.agentHttp === true) {
+    if (readOptionalField(readOptionalField(currentDraft.sessionModeProfile, 'surfaces'), 'agentHttp') === true) {
       const response = await fetch(`${workerUrl}/capabilities?slug=${encodeURIComponent(slug)}`, { cache: 'no-store' });
       const capabilities = await response.json().catch(() => ({}));
       if (

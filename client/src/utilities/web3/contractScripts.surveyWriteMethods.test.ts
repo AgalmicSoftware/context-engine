@@ -190,8 +190,9 @@ describe('Worker answer upload check', () => {
   };
   const buildSubmit = () => {
     class MockWeb3Provider {
+      // A real (offline) signer, so the real ethers.Contract in these deps could accept it.
       getSigner() {
-        return { getAddress: async () => '0x00000000000000000000000000000000000000aa' };
+        return new ethers.VoidSigner('0x00000000000000000000000000000000000000aa');
       }
     }
     const uploadJsonPayloadForContractPointer = jest.fn(async () => {

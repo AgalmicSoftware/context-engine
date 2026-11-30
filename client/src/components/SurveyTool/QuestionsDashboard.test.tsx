@@ -15,7 +15,7 @@ const syncClassSetState = (subject: any) => {
 };
 
 const mockPeekQuestionsCache = (questionCachesBySlug: Record<string, any>) =>
-  jest.spyOn(cacheScripts, 'peekCacheSync').mockImplementation((namespace?: string, slug?: string) => {
+  jest.spyOn(cacheScripts, 'peekCacheSync').mockImplementation((namespace?: unknown, slug?: unknown) => {
     if (namespace !== 'questionsCache') return {};
     return questionCachesBySlug[String(slug || '')] || {};
   });

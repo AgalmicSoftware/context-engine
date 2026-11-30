@@ -1,8 +1,30 @@
 import { ethers } from 'ethers';
 import { toStr } from '../shared/primitives.js';
 
-type AnyRecord = Record<string, any>;
-type SessionConfigLike = AnyRecord;
+type UnknownRecord = Record<string, unknown>;
+type RegistryGateSnapshot = {
+  lookupStatus?: unknown;
+  sbtAddresses?: string[];
+  sbtAddress?: string | null;
+  label?: unknown;
+  name?: unknown;
+  title?: unknown;
+  gateId?: unknown;
+  id?: unknown;
+  chainId?: unknown;
+  litChain?: string | null;
+  chain?: string | null;
+  mode?: string;
+  perMemberLimit?: number | string | null;
+};
+type SessionConfigLike = UnknownRecord & {
+  networkChainId?: unknown;
+  __registry?: {
+    [key: string]: unknown;
+    gateAuthority?: unknown;
+    gatesByResource?: Record<string, RegistryGateSnapshot | null>;
+  };
+};
 
 export type SponsoredGateState = 'restricted' | 'open' | 'unresolved' | 'unavailable';
 
@@ -12,16 +34,16 @@ export type SponsoredGate = {
   gateId?: string | null;
   sbtAddress?: string | null;
   sbtAddresses?: string[];
-  chainId?: number | string | null;
+  chainId?: unknown;
   litChain?: string | null;
   mode?: 'any' | 'all' | string;
-  fallback?: AnyRecord | null;
+  fallback?: UnknownRecord | null;
   perMemberLimit?: number | string | null;
   requireAll?: unknown;
   operator?: unknown;
   gateMode?: unknown;
   require?: unknown;
-  [key: string]: any;
+  [key: string]: unknown;
 };
 
 export type SponsoredResource = string | null | undefined;
@@ -246,7 +268,8 @@ export const resolveSponsoredGateForResource = (
 };
 
 const accessCache = new Map<string, AccessCacheEntry>();
-const accessInflight = new Map<string, Promise<SponsoredAccessResult | null>>();
+type InflightAccessResult = SponsoredAccessResult | null | undefined;
+const accessInflight = new Map<string, Promise<InflightAccessResult>>();
 const SPONSORED_ACCESS_INFLIGHT_TIMEOUT_MS = 30 * 1000;
 
 /**
@@ -379,7 +402,7 @@ const readAccessCacheEntry = ({
   return cached;
 };
 
-const toPublicSponsoredAccessValue = (value: SponsoredAccessResult | null): SponsoredAccessResult | null => {
+const toPublicSponsoredAccessValue = (value: InflightAccessResult): SponsoredAccessResult | null => {
   if (!value || typeof value !== 'object') return value || null;
   const status = toStr(value?.status).trim().toLowerCase();
   if (status !== SPONSORED_ACCESS_STATES.TIMED_OUT) {
@@ -400,7 +423,7 @@ const runAccessCheckWithInflight = ({
   onResolve,
   onReject,
   onTimeout,
-}: RunAccessCheckWithInflightOptions = {}): Promise<SponsoredAccessResult | null> => {
+}: RunAccessCheckWithInflightOptions = {}): Promise<InflightAccessResult> => {
   if (!cacheKey) {
     try {
       return Promise.resolve(runCheck?.())
@@ -423,13 +446,13 @@ const runAccessCheckWithInflight = ({
     }
   }
   if (accessInflight.has(cacheKey)) {
-    return accessInflight.get(cacheKey) as Promise<SponsoredAccessResult | null>;
+    return accessInflight.get(cacheKey)!;
   }
-  let inflight: Promise<SponsoredAccessResult | null> | null = null;
+  let inflight: Promise<InflightAccessResult> | null = null;
   inflight = new Promise((resolve, reject) => {
     let settled = false;
     let timeoutId: ReturnType<typeof setTimeout> | null = null;
-    const finish = (handler: (value: any) => void, value: any): void => {
+    const finish = <T>(handler: (value: T) => void, value: T): void => {
       if (settled) return;
       settled = true;
       if (timeoutId !== null) {

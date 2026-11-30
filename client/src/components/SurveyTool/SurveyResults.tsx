@@ -450,7 +450,7 @@ const asSurveyResultsStateUpdater = (
 ): ((prevState: Readonly<SurveyResultsState>) => SurveyResultsState) =>
   updater as (prevState: Readonly<SurveyResultsState>) => SurveyResultsState;
 const resolveSbtDisplayLabelForSurveyResults: SurveyResultsSbtDisplayLabelResolver = (args) =>
-  (resolveSbtDisplayLabel as unknown as SurveyResultsSbtDisplayLabelResolver)(args);
+  resolveSbtDisplayLabel(args);
 
 const HTML_REPORT_ANALYSIS_SECTION_LABELS: Record<SessionResultsAnalysisSectionKey, string> = {
   argumentMap: 'Argument Map',

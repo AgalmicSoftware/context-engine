@@ -427,8 +427,9 @@ reports that it used none. The review modal shows these counts before drafts are
 applied, and retained model provenance keeps them beside the eventual prediction
 comparison. Low-confidence responses are allowed when the AI
 has a defensible indirect signal and explains its basis in one short clause.
-It drafts only where it has a real basis, at most 15 drafts, and skips the
-rest. When an older v4 catalog cannot represent a
+It drafts every question it has any basis for, a weak one at a confidence
+under .4, and skips only what it has nothing for. When an older v4 catalog
+cannot represent a
 multiple-selection answer, the prompt also requires omitting that draft and
 disclosing the limitation instead of losing some selections. Model identity is collected to measure prediction
 fidelity across models and may be `unknown` when the interface does not expose
@@ -445,7 +446,7 @@ identifiers are forbidden and the exact JSON is also given in a code block.
 An AI that can't encode the link exactly links the review page with
 `#prefill=paste`, which opens the review on the paste box, without an error;
 a link that fails to open shows the same box. The packet also names the
-prompt's wording, `promptRevision` (now `ce-prefill-prompt-5`), which the
+prompt's wording, `promptRevision` (now `ce-prefill-prompt-7`), which the
 page keeps with the AI provenance; the catalog version below is the Worker's
 and does not change with the wording. The current catalog prompt version is
 `ce-interview-brief-v6`. The copied request accepts a catalog with type

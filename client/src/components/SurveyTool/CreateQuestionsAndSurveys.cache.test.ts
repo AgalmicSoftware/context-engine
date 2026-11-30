@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import {
   E2E_TESTIDS,
   REGISTRY_CACHE_KEY,
@@ -442,9 +443,9 @@ describe('CreateQuestionsAndSurveys managed cache reads', () => {
     } finally {
       writeFailure.mockRestore();
     }
-    const retry = collectTreeNodes(instance.render(), (node) => node.props?.children === 'Retry')[0] as {
-      props: { onClick: () => void };
-    };
+    const retry = collectTreeNodes(instance.render(), (node) => node.props?.children === 'Retry')[0] as ReactElement<{
+      onClick: () => void;
+    }>;
     retry.props.onClick();
     expect(unload()).toBe(false);
     expect(instance.state.draftSaveFailed).toBe(false);
@@ -460,9 +461,10 @@ describe('CreateQuestionsAndSurveys managed cache reads', () => {
     try {
       const instance = makeInstance({ activeSessionSlug: 'alpha' });
       instance.state = { ...instance.state, title: 'Latest copied draft', draftSaveFailed: true };
-      const copy = collectTreeNodes(instance.render(), (node) => node.props?.children === 'Copy draft')[0] as {
-        props: { onClick: () => Promise<void> };
-      };
+      const copy = collectTreeNodes(
+        instance.render(),
+        (node) => node.props?.children === 'Copy draft',
+      )[0] as ReactElement<{ onClick: () => Promise<void> }>;
       await copy.props.onClick();
       const draft = JSON.parse(writeText.mock.calls[0][0]);
       expect(draft.title).toBe('Latest copied draft');
@@ -732,7 +734,11 @@ describe('CreateQuestionsAndSurveys managed cache reads', () => {
     if (updateHandler) {
       updateHandler({ namespace: 'surveysCache', slug: 'edge', action: 'write' });
     }
-    if (instance._cacheWatchCoalescer && typeof instance._cacheWatchCoalescer.flushNow === 'function') {
+    if (
+      instance._cacheWatchCoalescer &&
+      'flushNow' in instance._cacheWatchCoalescer &&
+      typeof instance._cacheWatchCoalescer.flushNow === 'function'
+    ) {
       instance._cacheWatchCoalescer.flushNow();
     } else {
       jest.advanceTimersByTime(20);

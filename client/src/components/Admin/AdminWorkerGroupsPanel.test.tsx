@@ -465,6 +465,72 @@ describe('AdminWorkerGroupsPanel', () => {
       expect(screen.queryByRole('button', { name: 'Edit Reviewers' })).not.toBeInTheDocument();
       expect(screen.queryByTestId('ce-admin-worker-group-create-label')).not.toBeInTheDocument();
     });
+
+    it('keeps the one recorded admin editable on a Worker from before several admins', async () => {
+      // Such a Worker sends a group's one admin as adminAddress, and none for a group without one.
+      const groups = [
+        { groupId: 'reviewers', label: 'Reviewers', adminAddress: ADDRESS },
+        { groupId: 'hosts', label: 'Hosts' },
+      ].map((group) => ({ sessionSlug: 'alpha', joinMode: 'open', memberVisibility: 'session', ...group }));
+      const postSignedRequest = jest.fn(async ({ action, body }) => {
+        const reply = (data: Record<string, unknown>) => ({
+          data: { ok: true, sessionId: SESSION_ID, sessionSlug: 'alpha', ...data },
+        });
+        if (action === 'groups/list') return reply({ groups });
+        if (action === 'groups/update') {
+          const group: Record<string, unknown> = {
+            ...groups.find((candidate) => candidate.groupId === body?.groupId),
+            ...body?.group,
+          };
+          ['memberLimit', 'joinEndsAt', 'adminAddress'].forEach((field) => {
+            if (!group[field]) delete group[field];
+          });
+          return reply({ group });
+        }
+        return reply({});
+      });
+      const updates = () =>
+        postSignedRequest.mock.calls
+          .filter(([request]) => request.action === 'groups/update')
+          .map(([request]) => request);
+      const renderPanel = (sessionConfig?: Record<string, unknown>) =>
+        render(
+          <AdminWorkerGroupsPanel
+            canAdminWorker={true}
+            autoLoad={true}
+            sessionConfig={sessionConfig}
+            sessionId={SESSION_ID}
+            sessionSlug="alpha"
+            workerUrl="https://session-worker.example"
+            postSignedRequest={postSignedRequest}
+          />,
+        );
+
+      const { unmount } = renderPanel();
+      fireEvent.click(await screen.findByRole('button', { name: 'Edit Reviewers' }));
+      const field = screen.getByTestId('ce-admin-worker-group-edit-admin-address');
+      expect(field).toHaveValue(ADDRESS);
+      fireEvent.change(field, { target: { value: OTHER } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save group' }));
+      expect(await screen.findByText('Group updated.')).toBeInTheDocument();
+      expect(updates()[0].body.group).toEqual(expect.objectContaining({ label: 'Reviewers', adminAddress: OTHER }));
+
+      // A group with no admin sends an empty one, or the Worker would record whoever saves it.
+      fireEvent.click(screen.getByRole('button', { name: 'Edit Hosts' }));
+      expect(screen.getByTestId('ce-admin-worker-group-edit-admin-address')).toHaveValue('');
+      fireEvent.click(screen.getByRole('button', { name: 'Save group' }));
+      await waitFor(() => expect(updates()).toHaveLength(2));
+      expect(updates()[1].body.group).toEqual(expect.objectContaining({ label: 'Hosts', adminAddress: '' }));
+      unmount();
+
+      // Where the Worker runs several admins, they change through Admins, never with the group's details.
+      renderPanel({ groupAdmins: true });
+      fireEvent.click(await screen.findByRole('button', { name: 'Edit Reviewers' }));
+      expect(screen.queryByTestId('ce-admin-worker-group-edit-admin-address')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Save group' }));
+      await waitFor(() => expect(updates()).toHaveLength(3));
+      expect(updates()[2].body.group).not.toHaveProperty('adminAddress');
+    });
   });
 
   describe('who can remove members', () => {

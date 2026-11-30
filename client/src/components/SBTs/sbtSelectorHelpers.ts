@@ -266,7 +266,7 @@ type BuildSbtSelectorOptionFromEntryArgs = {
   resolvedName: string;
   resolvedSlug: string;
   sbt?: unknown;
-  sbtInfo?: Record<string, unknown> | null;
+  sbtInfo?: unknown;
   selectionKey?: string;
 };
 type ResolveSbtSelectorOptionEntryContextArgs = {

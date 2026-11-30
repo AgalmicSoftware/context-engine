@@ -76,7 +76,7 @@ describe('createSbtGroupHelpers routing and prediction helpers', () => {
         sbtAddress: '0xA',
       }),
     ).toBe('');
-    const buildSessionAutoJoinUrl = jest.fn(() => 'built-url');
+    const buildSessionAutoJoinUrl = jest.fn<(arg0?: unknown) => string>(() => 'built-url');
     expect(
       resolveCreateSbtOpenMintAutoJoinUrl({
         autoJoinUrl: 'cached-url',

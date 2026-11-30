@@ -4,25 +4,30 @@ import {
 } from '../../utilities/session/sessionWorkerDiscovery';
 import { toStr } from '../../utilities/shared/primitives.js';
 import { sanitizeSessionSlug as normalizeSlug } from '../../utilities/session/sessionSlug';
-import { persistAndVerifySessionWizardWorkerConfig } from './sessionWizardWorkerConfigPersistence';
+import {
+  persistAndVerifySessionWizardWorkerConfig,
+  type SessionWizardWorkerConfigSignPort,
+} from './sessionWizardWorkerConfigPersistence';
 import { resolveSessionWizardModeRequirements } from './sessionWizardModeRequirements';
-import type { AnyRecord, WorkerSecretSyncResult } from '../shellTypes';
+import type { WorkerSecretSyncResult } from '../shellTypes';
+
+type UnknownRecord = Record<string, unknown>;
 
 export type VerifySessionWizardWorkerPublicDeploymentInput = {
   workerUrl: unknown;
   slug: unknown;
   sessionId: unknown;
   adminAddress: unknown;
-  config: AnyRecord;
+  config: UnknownRecord;
   isWorkerCanonical: boolean;
-  signAdminAction: (input: AnyRecord) => Promise<AnyRecord>;
+  signAdminAction: SessionWizardWorkerConfigSignPort;
   fetchImpl?: typeof fetch;
   browserOrigin?: unknown;
 };
 
-const readJsonRecord = async (response: Response): Promise<AnyRecord> => {
-  const value = await response.json().catch(() => ({}));
-  return value && typeof value === 'object' && !Array.isArray(value) ? (value as AnyRecord) : {};
+const readJsonRecord = async (response: Response): Promise<UnknownRecord> => {
+  const value: unknown = await response.json().catch(() => ({}));
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as UnknownRecord) : {};
 };
 
 const normalizeAllowedOrigins = (value: unknown): string[] =>

@@ -23,7 +23,7 @@ type PendingSbtDraft = {
   id?: string;
   displayName?: React.ReactNode;
   predictedAddress?: string;
-  deployed?: boolean;
+  deployed?: unknown;
 };
 
 type SessionConfig = {

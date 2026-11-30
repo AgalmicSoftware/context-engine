@@ -123,7 +123,7 @@ describe('sessionFallbackRedirect', () => {
   describe('isFirstVisitRootRedirectEnabled', () => {
     it('uses the globalThis override when present', () => {
       runtimeGlobals[GLOBAL_FIRST_VISIT_REDIRECT_KEY] = 'yes';
-      const readBoolishRuntimeFlag = jest.fn(() => true);
+      const readBoolishRuntimeFlag = jest.fn<(arg0?: unknown, arg1?: unknown) => boolean>(() => true);
 
       expect(
         isFirstVisitRootRedirectEnabled({

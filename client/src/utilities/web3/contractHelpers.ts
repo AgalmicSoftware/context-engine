@@ -51,6 +51,7 @@ type SessionConfigLike = {
 };
 
 type GroupKeyOrCfg = SessionConfigLike | string | null | undefined;
+type ReadGroupInput = Record<string, unknown> | string | null | undefined;
 
 type RpcMetaLike = {
   preferredUrls?: Array<string | null | undefined>;
@@ -99,7 +100,7 @@ type ContractsLogger = {
 };
 
 type FundingError = Error & {
-  stage?: string;
+  stage?: unknown;
   status?: number;
   reason?: unknown;
   details?: unknown;
@@ -145,7 +146,7 @@ type RelevantBlockWindowOptions = {
 
 type ProviderScopeCacheKeyArgs = {
   provider?: ReadProviderLike | null;
-  groupKeyOrCfg?: GroupKeyOrCfg;
+  groupKeyOrCfg?: ReadGroupInput;
   chainId?: number | string | null;
   contractKey?: string;
 };
@@ -185,11 +186,11 @@ type StoreLike = {
 };
 
 type ContractHelperDeps = {
-  resolveSession: (groupKeyOrCfg: GroupKeyOrCfg) => SessionConfigLike;
+  resolveSession: (groupKeyOrCfg: ReadGroupInput) => SessionConfigLike;
   latestBlockCache: LatestBlockCache;
   gasPriceCache: GasPriceCache;
   BLOCK_CACHE_MS: number;
-  getReadProviderForGroup: (groupKeyOrCfg: GroupKeyOrCfg, opts?: { contractKey?: string }) => ReadProviderLike;
+  getReadProviderForGroup: (groupKeyOrCfg: ReadGroupInput, opts?: { contractKey?: string }) => ReadProviderLike;
   shouldLog: (category: string, level?: string) => boolean;
   rpcLog: (...args: unknown[]) => void;
   callWithRetry: <T>(
@@ -245,8 +246,8 @@ type ContractHelperDeps = {
 
 type ContractHelperMethods = {
   getLatestBlockNumber: (
-    providerName?: string,
-    groupKeyOrCfg?: GroupKeyOrCfg,
+    providerName?: unknown,
+    groupKeyOrCfg?: ReadGroupInput,
     opts?: LatestBlockOptions | null,
   ) => Promise<number>;
   getGasPrice: (groupKeyOrCfg?: GroupKeyOrCfg) => Promise<ethers.BigNumber>;
@@ -285,8 +286,12 @@ const normalizeFundingErrorMessage = (error: unknown): string =>
     .trim()
     .toLowerCase();
 
-const createFundingError = (message: string, extra: Partial<FundingError> = {}): FundingError =>
-  Object.assign(new Error(message), extra);
+const createFundingError = (message: unknown, extra: Partial<FundingError> = {}): FundingError =>
+  Object.assign(new Error(message === undefined ? undefined : String(message)), extra);
+
+const hasOptionalFields = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  value !== null && value !== undefined;
+const readOptionalField = (value: unknown, key: string): unknown => (hasOptionalFields(value) ? value[key] : undefined);
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
@@ -420,8 +425,8 @@ export function createContractHelperMethods(deps: ContractHelperDeps): ContractH
 
   const methods: ContractHelperMethods = {
     async getLatestBlockNumber(
-      providerName: string = 'none',
-      groupKeyOrCfg: GroupKeyOrCfg = null,
+      providerName: unknown = 'none',
+      groupKeyOrCfg: ReadGroupInput = null,
       opts: LatestBlockOptions | null = null,
     ): Promise<number> {
       void providerName;
@@ -701,11 +706,11 @@ export function createContractHelperMethods(deps: ContractHelperDeps): ContractH
         if (toBlock < fromBlock) toBlock = fromBlock;
 
         return { fromBlock, toBlock };
-      } catch (error: any) {
+      } catch (error) {
         contractsLog.warn('[blockLimits] Failed to fetch latest block; falling back to start block only.', {
           slug: slug || 'general',
           start,
-          error: error?.message || String(error),
+          error: readOptionalField(error, 'message') || String(error),
         });
         return { fromBlock: start, toBlock: start };
       }
@@ -787,10 +792,13 @@ export function createContractHelperMethods(deps: ContractHelperDeps): ContractH
                 context,
                 allowDemoFallback: defaultStrictAllowDemoFallback(),
               });
-            } catch (error: any) {
-              throw createFundingError(error?.message || 'Worker URL unavailable for requested session', {
-                stage: 'worker-url-resolution',
-              });
+            } catch (error) {
+              throw createFundingError(
+                readOptionalField(error, 'message') || 'Worker URL unavailable for requested session',
+                {
+                  stage: 'worker-url-resolution',
+                },
+              );
             }
           }
           const baseUrl = String(corsWorkerUrl || '').replace(/\/+$/, '');
@@ -839,10 +847,10 @@ export function createContractHelperMethods(deps: ContractHelperDeps): ContractH
               providerLike: context.providerLike,
             });
             return refreshed || getSessionConfigBySlug(resolvedSessionSlug) || null;
-          } catch (refreshError: any) {
+          } catch (refreshError) {
             contractsLog.warn('[faucet] Failed to refresh session registry fields before funding retry.', {
               slug: resolvedSessionSlug,
-              error: refreshError?.message || String(refreshError),
+              error: readOptionalField(refreshError, 'message') || String(refreshError),
             });
             return null;
           }
@@ -897,7 +905,7 @@ export function createContractHelperMethods(deps: ContractHelperDeps): ContractH
             sessionSlug: resolvedSessionSlug,
             sessionConfig: cfg,
           });
-        } catch (primaryError: any) {
+        } catch (primaryError) {
           let fundingErrorForFallback = primaryError;
           if (isRetryableWorkerUrlResolutionFundingError(primaryError)) {
             const refreshedConfig = await refreshSessionFieldsForFunding();
@@ -907,7 +915,7 @@ export function createContractHelperMethods(deps: ContractHelperDeps): ContractH
                   sessionSlug: resolvedSessionSlug,
                   sessionConfig: refreshedConfig,
                 });
-              } catch (retryError: any) {
+              } catch (retryError) {
                 fundingErrorForFallback = retryError;
                 if (!isRetryableSponsoredBootstrapFundingError(retryError)) {
                   throw retryError;
@@ -932,8 +940,8 @@ export function createContractHelperMethods(deps: ContractHelperDeps): ContractH
                   workerUrl: bootstrapWorkerUrl,
                   faucetGrantToken: bootstrapFaucetGrantToken,
                 });
-              } catch (grantError: any) {
-                if (Number(grantError?.status || 0) === 404) {
+              } catch (grantError) {
+                if (Number(readOptionalField(grantError, 'status') || 0) === 404) {
                   throw fundingErrorForFallback;
                 }
                 throw grantError;
@@ -947,8 +955,8 @@ export function createContractHelperMethods(deps: ContractHelperDeps): ContractH
                 workerUrl: bootstrapWorkerUrl,
                 faucetGrantToken: bootstrapFaucetGrantToken,
               });
-            } catch (grantError: any) {
-              if (Number(grantError?.status || 0) !== 404) {
+            } catch (grantError) {
+              if (Number(readOptionalField(grantError, 'status') || 0) !== 404) {
                 throw grantError;
               }
             }
@@ -960,13 +968,16 @@ export function createContractHelperMethods(deps: ContractHelperDeps): ContractH
             workerUrlOverride: bootstrapWorkerUrl,
           });
         }
-      } catch (error: any) {
-        throw createFundingError(`Failed to request test ETH: ${error?.message || String(error)}`, {
-          stage: error?.stage || '',
-          status: Number(error?.status || 0) || 0,
-          reason: error?.reason || '',
-          details: error?.details || null,
-        });
+      } catch (error) {
+        throw createFundingError(
+          `Failed to request test ETH: ${readOptionalField(error, 'message') || String(error)}`,
+          {
+            stage: readOptionalField(error, 'stage') || '',
+            status: Number(readOptionalField(error, 'status') || 0) || 0,
+            reason: readOptionalField(error, 'reason') || '',
+            details: readOptionalField(error, 'details') || null,
+          },
+        );
       }
     },
 

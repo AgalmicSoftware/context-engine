@@ -7,7 +7,7 @@ const BINARY_OPTIONS = ['Agree', 'Unsure', 'Disagree'] as const;
 
 type BinaryChoiceInputProps = {
   questionId: string | number;
-  value?: string;
+  value?: unknown;
   disabled?: boolean;
   showIcons?: boolean;
   inputNamePrefix?: string;

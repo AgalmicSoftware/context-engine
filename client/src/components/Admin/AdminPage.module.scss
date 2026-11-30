@@ -51,6 +51,13 @@ $card-shadow: var(--ce-card-shadow);
   background: radial-gradient(circle, color-mix(in srgb, var(--ce-action-accent) 18%, transparent) 0%, transparent 72%);
 }
 
+// The right glow reaches 70px past the frame, which scrolled the page sideways.
+// Clip at #root, the viewport edge, so the glow looks the same. `clip`, unlike
+// `hidden`, keeps overflow-y visible and makes no scroll container.
+:global(#root):has(.adminPage) {
+  overflow-x: clip;
+}
+
 .adminPage > * {
   position: relative;
   z-index: 1;
@@ -769,6 +776,7 @@ $card-shadow: var(--ce-card-shadow);
   border: 1px solid color-mix(in srgb, var(--ce-text-inverse) 8%, transparent);
   font-size: 0.82rem;
   line-height: 1.5;
+  word-break: break-word;
 }
 
 .statusNote {

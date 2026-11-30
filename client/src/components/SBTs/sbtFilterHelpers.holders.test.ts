@@ -210,7 +210,7 @@ describe('sbtFilterHelpers holder helpers', () => {
   });
 
   it('builds fetched holder count results without changing count coercion', () => {
-    const resolveHoldersSet = jest.fn(() => new Set(['0xa']));
+    const resolveHoldersSet = jest.fn<(arg0?: unknown, arg1?: unknown) => Set<string>>(() => new Set(['0xa']));
     const result = buildSbtFilterHolderFetchResult({
       counts: {
         mintedCountByAddress: {

@@ -28,7 +28,9 @@ import {
   sanitizeSessionWizardSponsoredFieldSnapshotForLitMode,
   sanitizeSessionWizardWorkerSecretsForLitMode,
 } from '../sessionWizardWorkerSecretSupport';
-import type { AnyRecord, ChainIdLike, NetworkLike, WorkerSecretsLike } from '../../shellTypes';
+import type { ChainIdLike, NetworkLike, WorkerSecretsLike } from '../../shellTypes';
+
+type UnknownRecord = Record<string, unknown>;
 
 type BootstrapAdminActionInput = {
   statement?: unknown;
@@ -39,7 +41,7 @@ type BootstrapAdminActionInput = {
 
 type TypedAdminActionInput = {
   action?: string;
-  body?: AnyRecord;
+  body?: UnknownRecord;
   targetSlug?: unknown;
   workerUrl?: unknown;
   accountOverride?: unknown;
@@ -56,13 +58,13 @@ type UseSessionWizardWorkerSecretsControllerOptions = {
   account?: string;
   provider?: unknown;
   network?: NetworkLike;
-  draft: AnyRecord;
+  draft: UnknownRecord;
   deployComplete: boolean;
   deployWorkerUrl: string;
   workerSecrets: WorkerSecretsLike;
   workerSecretsEnabled: boolean;
   workerAllowOrigins: string;
-  provisionedSponsoredContext?: AnyRecord | null;
+  provisionedSponsoredContext?: (UnknownRecord & { fields?: UnknownRecord }) | null;
   registryChainId?: ChainIdLike;
   getCurrentWorkerSecrets: () => WorkerSecretsLike;
   getCurrentEnabledWorkerSecrets: () => WorkerSecretsLike;
@@ -71,10 +73,10 @@ type UseSessionWizardWorkerSecretsControllerOptions = {
   resolvedWalletAccountRef: MutableRefObject<string>;
   resolveChipotleHookConfig: (input: {
     workerSecretsEnabled?: boolean;
-    workerSecrets?: WorkerSecretsLike | AnyRecord;
+    workerSecrets?: WorkerSecretsLike | UnknownRecord;
     resolvedWorkerUrl?: string;
-    draft?: AnyRecord | null;
-  }) => AnyRecord | null;
+    draft?: UnknownRecord | null;
+  }) => UnknownRecord | null;
 };
 
 const useSessionWizardWorkerSecretsController = ({
@@ -297,19 +299,21 @@ const useSessionWizardWorkerSecretsController = ({
   ]);
 
   const clearWorkerSecretFields = useCallback(() => {
-    const aiConfig = draft?.ai && typeof draft.ai === 'object' && !Array.isArray(draft.ai) ? draft.ai : {};
+    const aiConfig =
+      draft?.ai && typeof draft.ai === 'object' && !Array.isArray(draft.ai) ? (draft.ai as UnknownRecord) : {};
     const aiProviders =
       aiConfig.providers && typeof aiConfig.providers === 'object' && !Array.isArray(aiConfig.providers)
-        ? (aiConfig.providers as AnyRecord)
+        ? (aiConfig.providers as UnknownRecord)
         : {};
     Object.keys(aiProviders).forEach((key) => {
       updateDraftValue(['ai', 'providers', key, 'apiKey'], '');
       updateDraftValue(['ai', 'providers', key, 'encryptedApiKey'], '');
     });
-    const rpcConfig = draft?.rpc && typeof draft.rpc === 'object' && !Array.isArray(draft.rpc) ? draft.rpc : {};
+    const rpcConfig =
+      draft?.rpc && typeof draft.rpc === 'object' && !Array.isArray(draft.rpc) ? (draft.rpc as UnknownRecord) : {};
     const rpcProviders =
       rpcConfig.providers && typeof rpcConfig.providers === 'object' && !Array.isArray(rpcConfig.providers)
-        ? (rpcConfig.providers as AnyRecord)
+        ? (rpcConfig.providers as UnknownRecord)
         : {};
     Object.keys(rpcProviders).forEach((key) => {
       updateDraftValue(['rpc', 'providers', key, 'apiKey'], '');

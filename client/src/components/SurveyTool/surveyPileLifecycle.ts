@@ -34,13 +34,14 @@ export const pickScopedPileQuestionProgress = ({
   progressSlug = '',
   doesQuestionProgressMatchSlug = () => false,
 }: {
-  progress?: PileQuestionProgressLike | null;
+  progress?: unknown;
   progressSlug?: string | null;
   doesQuestionProgressMatchSlug?: (progressSlugValue: unknown, currentSlug: string) => boolean;
 } = {}): PileQuestionProgressLike | null => {
   if (!progress || typeof progress !== 'object') return null;
-  if (!doesQuestionProgressMatchSlug(progress.slug, String(progressSlug || ''))) return null;
-  return progress;
+  const progressRecord = progress as Record<string, unknown>;
+  if (!doesQuestionProgressMatchSlug(progressRecord.slug, String(progressSlug || ''))) return null;
+  return progressRecord;
 };
 
 export const buildPileQuestionProgressSignals = ({

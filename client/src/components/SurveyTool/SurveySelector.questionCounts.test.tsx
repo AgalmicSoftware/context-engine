@@ -202,7 +202,7 @@ describe('SurveySelector question counts', () => {
       jest.spyOn(contractScriptsModule, 'getSessionConfigBySlugOrDefault').mockImplementation(strictLookup as any);
       const readCacheSpy = jest
         .spyOn(cacheScripts, 'readCache')
-        .mockImplementation(async (namespace?: string, slug?: string) => {
+        .mockImplementation(async (namespace?: unknown, slug?: unknown) => {
           if (namespace !== 'questionsCache') return {};
           if (slug === 'alpha') {
             return {
@@ -271,7 +271,7 @@ describe('SurveySelector question counts', () => {
       jest.spyOn(contractScriptsModule, 'getSessionConfigBySlugOrDefault').mockImplementation(strictLookup as any);
       const readCacheSpy = jest
         .spyOn(cacheScripts, 'readCache')
-        .mockImplementation(async (namespace?: string, slug?: string) => {
+        .mockImplementation(async (namespace?: unknown, slug?: unknown) => {
           if (namespace !== 'questionsCache') return {};
           if (slug === 'edge') {
             return {
@@ -347,7 +347,7 @@ describe('SurveySelector question counts', () => {
       jest.spyOn(contractScriptsModule, 'getSessionConfigBySlugOrDefault').mockImplementation(strictLookup as any);
       const readCacheSpy = jest
         .spyOn(cacheScripts, 'readCache')
-        .mockImplementation(async (namespace?: string, slug?: string) => {
+        .mockImplementation(async (namespace?: unknown, slug?: unknown) => {
           if (namespace !== 'questionsCache') return {};
           if (slug === 'alpha') {
             return {

@@ -37,7 +37,7 @@ const progressRow = {
 
 describe('UserPageDeepScanStatusIndicator', () => {
   it('renders spinner, tooltip progress panel, and spinner event boundaries', () => {
-    const onSpinnerEvent = jest.fn((event: React.MouseEvent<HTMLElement>) => event.stopPropagation());
+    const onSpinnerEvent = jest.fn((event: React.MouseEvent<HTMLElement | SVGSVGElement>) => event.stopPropagation());
     const { container } = render(
       <UserPageDeepScanStatusIndicator
         onSpinnerEvent={onSpinnerEvent}

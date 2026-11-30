@@ -9,14 +9,18 @@ import { getScopedCreateSbtFormCacheKey } from '../../utilities/sbt/sbtCreateFor
 import { SBT_PASSWORD_RECOVERY_STORAGE_KEY } from '../../utilities/sbt/sbtPasswordRecoveryStore.js';
 import { t } from '../../utilities/ui/terminology.js';
 
-const mockFetchImageFromURL = jest.fn();
+const mockFetchImageFromURL: jest.MockedFunction<
+  (typeof import('../../utilities/ui/imageFetchClient'))['fetchImageFromURL']
+> = jest.fn();
 
 jest.mock('../../utilities/ui/imageFetchClient.js', () => {
-  const actual = jest.requireActual('../../utilities/ui/imageFetchClient.js');
+  const actual = jest.requireActual<typeof import('../../utilities/ui/imageFetchClient')>(
+    '../../utilities/ui/imageFetchClient.js',
+  );
   return {
     __esModule: true,
     ...actual,
-    fetchImageFromURL: (...args) => mockFetchImageFromURL(...args),
+    fetchImageFromURL: (...args: Parameters<typeof mockFetchImageFromURL>) => mockFetchImageFromURL(...args),
   };
 });
 
@@ -26,7 +30,7 @@ const SBT_FACTORY_RECEIPT_TEST_IFACE = new ethers.utils.Interface([
   'event SBTCreatedDeterministic(address indexed sbtAddress, bytes32 indexed salt)',
 ]);
 
-export const makeFactoryReceiptLog = (eventName, args) => {
+export const makeFactoryReceiptLog = (eventName: string, args: readonly unknown[]) => {
   const encoded = SBT_FACTORY_RECEIPT_TEST_IFACE.encodeEventLog(
     SBT_FACTORY_RECEIPT_TEST_IFACE.getEvent(eventName),
     args,

@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import { createSurveyQuestionsQuestionDisplayRuntime } from './surveyQuestionsQuestionDisplayRuntime';
 import type { SurveyQuestionsLegacyRecord } from './surveyQuestionsTypes';
 
@@ -42,7 +43,7 @@ const createContext = (overrides: SurveyQuestionsLegacyRecord = {}) => ({
   getAudioInputWorkerProps: jest.fn(() => ({})),
   getQuestionConvictionSliderValue: jest.fn(() => 7),
   getQuestionImportanceSliderValue: jest.fn(() => 5),
-  getQuestionSliderMode: jest.fn(() => 'importance'),
+  getQuestionSliderMode: mockWithArgs<[unknown?]>()(() => 'importance'),
   handleAdditional: jest.fn(),
   handleAnswer: jest.fn(),
   handleBookmarkToggle: jest.fn(),

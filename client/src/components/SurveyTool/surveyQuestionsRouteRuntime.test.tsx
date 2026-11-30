@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import { createSurveyQuestionsRouteRuntime } from './surveyQuestionsRouteRuntime';
 import type { SurveyQuestionsLegacyRecord } from './surveyQuestionsTypes';
 
@@ -33,7 +34,7 @@ const createContext = (overrides: SurveyQuestionsLegacyRecord = {}) => ({
     singleQuestionMode,
     visibleQuestionPool: questionPool,
   })),
-  buildSurveyQuestionsRenderReadinessDescriptor: jest.fn(() => ({
+  buildSurveyQuestionsRenderReadinessDescriptor: mockWithArgs<[unknown?]>()(() => ({
     currentSurveyResponseState: { answers: { q1: { value: 'Yes' } } },
     fullQuestionPool: QUESTION_POOL,
     gatedEmptyStateReady: false,
@@ -97,8 +98,8 @@ const createContext = (overrides: SurveyQuestionsLegacyRecord = {}) => ({
       viewAddress: '',
     },
   },
-  renderLockedQuestionsPanel: jest.fn(() => 'locked-panel'),
-  renderQuestion: jest.fn(() => 'editable-question'),
+  renderLockedQuestionsPanel: mockWithArgs<[unknown?]>()(() => 'locked-panel'),
+  renderQuestion: mockWithArgs<[unknown?, unknown?, unknown?]>()(() => 'editable-question'),
   renderQuestionAnswer: jest.fn(() => 'question-answer'),
   renderSurveyAnswers: jest.fn(() => 'survey-answers'),
   resolveEffectiveSlug: jest.fn(() => 'fallback-edge'),

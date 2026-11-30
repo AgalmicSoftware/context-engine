@@ -7,7 +7,7 @@ const mockPolisReport = jest.fn((props: any) => (
   <div
     data-testid="polis-report"
     data-slug={props.slug}
-    data-question-count={Array.isArray(props.questionResponses) ? props.questionResponses.length : 0}
+    data-question-count={Object.keys(props.questionResponses || {}).length}
     data-disclaimers-active={String(props.disclaimersActive)}
   />
 ));
@@ -50,7 +50,7 @@ describe('SurveyResultsDemoSurface', () => {
   });
 
   it('renders the report view with parent-prepared Polis inputs', () => {
-    const questionResponses = [{ id: 'q1' }, { id: 'q2' }];
+    const questionResponses = { q1: { id: 'q1' }, q2: { id: 'q2' } };
 
     render(
       <SurveyResultsDemoSurface
@@ -96,7 +96,7 @@ describe('SurveyResultsDemoSurface', () => {
         activeSlug="demo"
         onAtlasModalClose={jest.fn()}
         onAtlasNodeOpen={jest.fn()}
-        questionResponses={[]}
+        questionResponses={{}}
         questionResponsesNonce="opaque-nonce"
         questionScanProgress={progress}
         viewKey="report"
@@ -120,7 +120,7 @@ describe('SurveyResultsDemoSurface', () => {
         atlasNodeId="node-1"
         onAtlasModalClose={onAtlasModalClose}
         onAtlasNodeOpen={jest.fn()}
-        questionResponses={[]}
+        questionResponses={{}}
         viewKey="atlas"
       />,
     );
@@ -141,7 +141,7 @@ describe('SurveyResultsDemoSurface', () => {
         activeSlug="demo"
         onAtlasModalClose={jest.fn()}
         onAtlasNodeOpen={onAtlasNodeOpen}
-        questionResponses={[]}
+        questionResponses={{}}
         viewKey="riskMatrix"
       />,
     );

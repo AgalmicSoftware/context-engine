@@ -1,7 +1,16 @@
-import type { ContractScriptsMethodMap, ContractScriptsRuntimeDeps } from './contractScripts.runtimeDeps.js';
+import type { BigNumberish, BytesLike, Contract, providers } from 'ethers';
+import type {
+  BlockInput,
+  InjectedProviderWindow,
+  SessionInput,
+  SbtMintBurnCountsResult,
+  SbtMintContext,
+  SbtMintDeps,
+  SbtReadContract,
+} from './contractScripts.types.js';
 
 type SbtReadProviderRef = string | Record<string, unknown>;
-type SbtReadGroupKeyOrConfig = string | Record<string, unknown> | null | undefined;
+type SbtReadGroupKeyOrConfig = SessionInput;
 type SbtReadOptions = { allowInjectedReadFallback?: boolean; [key: string]: unknown };
 type GroupPasswordHashInput = {
   password?: unknown;
@@ -34,17 +43,8 @@ type EncodedInvitePayload = {
   n: string;
   s: string;
 };
-type SbtMintBurnCountsByAddressResult = {
-  mintedCountByAddress: Record<string, number>;
-  burnedCountByAddress: Record<string, number>;
-  mintedEventCount?: number;
-  burnedEventCount?: number;
-  scannedToBlock?: number | null;
-  ok?: boolean;
-  [key: string]: unknown;
-};
 
-export const createContractScriptsSbtMintMethods = (deps: ContractScriptsRuntimeDeps): ContractScriptsMethodMap => {
+export const createContractScriptsSbtMintMethods = (deps: SbtMintDeps) => {
   const {
     CUSTOM_SBT_ABI,
     GAS_FALLBACKS,
@@ -65,12 +65,18 @@ export const createContractScriptsSbtMintMethods = (deps: ContractScriptsRuntime
   } = deps;
 
   return {
-    startClaim: async function (providerName: any, SBTAddress: any, userCommit: any, expectedChainId: string | number) {
+    startClaim: async function (
+      this: SbtMintContext,
+      providerName: string,
+      SBTAddress: string,
+      userCommit: BytesLike,
+      expectedChainId: string | number,
+    ) {
       if (providerName === 'none') throw new Error('startClaim requires a signer-capable provider (not read-only).');
       const providerLocation = this.getProviderLocation(providerName);
-      const ethersProvider = new ethers.providers.Web3Provider(providerLocation as any, 'any');
+      const ethersProvider = new ethers.providers.Web3Provider(providerLocation, 'any');
       const signer = ethersProvider.getSigner();
-      const CustomSBT = new ethers.Contract(SBTAddress, CUSTOM_SBT_ABI, signer as any);
+      const CustomSBT = new ethers.Contract(SBTAddress, CUSTOM_SBT_ABI, signer) as SbtReadContract;
       const txOverrides = await resolveTxGasOverrides({
         contract: CustomSBT,
         method: 'startClaim',
@@ -102,17 +108,18 @@ export const createContractScriptsSbtMintMethods = (deps: ContractScriptsRuntime
     },
 
     claimWithPassword: async function (
-      providerName: any,
-      SBTAddress: any,
-      password: any,
+      this: SbtMintContext,
+      providerName: string,
+      SBTAddress: string,
+      password: string,
       expectedChainId: string | number,
     ) {
       if (providerName === 'none')
         throw new Error('claimWithPassword requires a signer-capable provider (not read-only).');
       const providerLocation = this.getProviderLocation(providerName);
-      const ethersProvider = new ethers.providers.Web3Provider(providerLocation as any, 'any');
+      const ethersProvider = new ethers.providers.Web3Provider(providerLocation, 'any');
       const signer = ethersProvider.getSigner();
-      const CustomSBT = new ethers.Contract(SBTAddress, CUSTOM_SBT_ABI, signer as any);
+      const CustomSBT = new ethers.Contract(SBTAddress, CUSTOM_SBT_ABI, signer) as SbtReadContract;
       const txOverrides = await resolveTxGasOverrides({
         contract: CustomSBT,
         method: 'claimWithPassword',
@@ -145,10 +152,11 @@ export const createContractScriptsSbtMintMethods = (deps: ContractScriptsRuntime
     },
 
     claimWithInvite: async function (
-      providerName: any,
-      SBTAddress: any,
-      nonce: any,
-      signature: any,
+      this: SbtMintContext,
+      providerName: string,
+      SBTAddress: string,
+      nonce: BigNumberish,
+      signature: BytesLike,
       expectedChainId: string | number,
     ) {
       if (providerName === 'none')
@@ -157,9 +165,9 @@ export const createContractScriptsSbtMintMethods = (deps: ContractScriptsRuntime
         throw new Error('Invalid SBT address for claimWithInvite.');
       }
       const providerLocation = this.getProviderLocation(providerName);
-      const ethersProvider = new ethers.providers.Web3Provider(providerLocation as any, 'any');
+      const ethersProvider = new ethers.providers.Web3Provider(providerLocation, 'any');
       const signer = ethersProvider.getSigner();
-      const CustomSBT = new ethers.Contract(SBTAddress, CUSTOM_SBT_ABI, signer as any);
+      const CustomSBT = new ethers.Contract(SBTAddress, CUSTOM_SBT_ABI, signer) as SbtReadContract;
       try {
         await CustomSBT.callStatic.claimWithInvite(nonce, signature);
       } catch {
@@ -200,17 +208,17 @@ export const createContractScriptsSbtMintMethods = (deps: ContractScriptsRuntime
     },
 
     isPasswordValid: async function (
-      providerLike: any,
-      sbtAddress: any,
-      hashedPasswordBytes32: any,
-      groupKeyOrCfg: any = null,
+      providerLike: unknown,
+      sbtAddress: string,
+      hashedPasswordBytes32: BytesLike,
+      groupKeyOrCfg: SessionInput = null,
     ) {
       try {
         const provider = getLocalAwareReadProviderForGroup(groupKeyOrCfg, SBT_READ_PROVIDER_OPTIONS);
 
         let ok = false;
         try {
-          const contract = new ethers.Contract(sbtAddress, CUSTOM_SBT_ABI, provider as any);
+          const contract = new ethers.Contract(sbtAddress, CUSTOM_SBT_ABI, provider) as SbtReadContract;
           ok = await callWithRetry(() => contract.isPasswordValid(hashedPasswordBytes32), 'CustomSBT.isPasswordValid');
         } catch {
           inviteLog.error('[LIMITED][isPasswordValid] call failed.');
@@ -306,13 +314,14 @@ export const createContractScriptsSbtMintMethods = (deps: ContractScriptsRuntime
     ) {
       try {
         const provider = getLocalAwareReadProviderForGroup(groupKeyOrCfg, SBT_READ_PROVIDER_OPTIONS);
-        const CustomSBT = new ethers.Contract(SBTAddress, CUSTOM_SBT_ABI, provider as any);
+        const CustomSBT = new ethers.Contract(SBTAddress, CUSTOM_SBT_ABI, provider) as SbtReadContract;
         if (!CustomSBT.groupPasswordHash) return null;
         const v = await callWithRetry(() => CustomSBT.groupPasswordHash(), 'CustomSBT.groupPasswordHash');
         return v;
-      } catch (error: any) {
+      } catch (error) {
         try {
-          const win: any = typeof window !== 'undefined' ? window : {};
+          const win: { ethereum?: providers.ExternalProvider } =
+            typeof window !== 'undefined' ? (window as InjectedProviderWindow) : {};
           const fallback = resolveReadProvider({
             groupKeyOrCfg,
             readOptions: SBT_READ_PROVIDER_OPTIONS,
@@ -323,8 +332,8 @@ export const createContractScriptsSbtMintMethods = (deps: ContractScriptsRuntime
             },
           });
           if (fallback.ok && fallback.source === 'injected-wallet') {
-            const provider = new ethers.providers.Web3Provider(fallback.provider as any, 'any');
-            const CustomSBT = new ethers.Contract(SBTAddress, CUSTOM_SBT_ABI, provider as any);
+            const provider = new ethers.providers.Web3Provider(fallback.provider, 'any');
+            const CustomSBT = new ethers.Contract(SBTAddress, CUSTOM_SBT_ABI, provider) as SbtReadContract;
             if (!CustomSBT.groupPasswordHash) return null;
             inviteLog.warn(
               '[INVITE_DEBUG v2] getGroupPasswordHash falling back to injected provider by explicit opt-in',
@@ -350,13 +359,14 @@ export const createContractScriptsSbtMintMethods = (deps: ContractScriptsRuntime
         const CustomSBT = new ethers.Contract(
           SBTAddress,
           ['function mintedTokens() view returns (uint256)'],
-          provider as any,
-        );
+          provider,
+        ) as Contract & Pick<SbtReadContract, 'mintedTokens'>;
         const v = await callWithRetry(() => CustomSBT.mintedTokens(), 'CustomSBT.mintedTokens');
         return v != null ? v.toString() : null;
-      } catch (error: any) {
+      } catch (error) {
         try {
-          const win: any = typeof window !== 'undefined' ? window : {};
+          const win: { ethereum?: providers.ExternalProvider } =
+            typeof window !== 'undefined' ? (window as InjectedProviderWindow) : {};
           const fallback = resolveReadProvider({
             groupKeyOrCfg,
             readOptions: SBT_READ_PROVIDER_OPTIONS,
@@ -367,12 +377,12 @@ export const createContractScriptsSbtMintMethods = (deps: ContractScriptsRuntime
             },
           });
           if (fallback.ok && fallback.source === 'injected-wallet') {
-            const provider = new ethers.providers.Web3Provider(fallback.provider as any, 'any');
+            const provider = new ethers.providers.Web3Provider(fallback.provider, 'any');
             const CustomSBT = new ethers.Contract(
               SBTAddress,
               ['function mintedTokens() view returns (uint256)'],
-              provider as any,
-            );
+              provider,
+            ) as Contract & Pick<SbtReadContract, 'mintedTokens'>;
             inviteLog.warn('[INVITE_DEBUG v2] getMintedTokens falling back to injected provider by explicit opt-in');
             const v = await CustomSBT.mintedTokens();
             return v != null ? v.toString() : null;
@@ -395,8 +405,8 @@ export const createContractScriptsSbtMintMethods = (deps: ContractScriptsRuntime
           [
             'function getHistorySummary() view returns (uint256 totalMinted,uint256 totalBurned,uint256 activeSupply,uint256 currentHolderCount,uint256 historicalHolderCount)',
           ],
-          provider as any,
-        );
+          provider,
+        ) as Contract & Pick<SbtReadContract, 'getHistorySummary'>;
         const summary = await callWithRetry(() => CustomSBT.getHistorySummary(), 'CustomSBT.getHistorySummary');
         return normalizeSbtHistorySummary(summary);
       } catch {
@@ -409,17 +419,18 @@ export const createContractScriptsSbtMintMethods = (deps: ContractScriptsRuntime
     },
 
     mintWithGroupSignature: async function (
-      providerName: any,
-      SBTAddress: any,
-      signature: any,
+      this: SbtMintContext,
+      providerName: string,
+      SBTAddress: string,
+      signature: BytesLike,
       expectedChainId: string | number,
     ) {
       if (providerName === 'none')
         throw new Error('mintWithGroupSignature requires a signer-capable provider (not read-only).');
       const providerLocation = this.getProviderLocation(providerName);
-      const ethersProvider = new ethers.providers.Web3Provider(providerLocation as any, 'any');
+      const ethersProvider = new ethers.providers.Web3Provider(providerLocation, 'any');
       const signer = ethersProvider.getSigner();
-      const CustomSBT = new ethers.Contract(SBTAddress, CUSTOM_SBT_ABI, signer as any);
+      const CustomSBT = new ethers.Contract(SBTAddress, CUSTOM_SBT_ABI, signer) as SbtReadContract;
       const txOverrides = await resolveTxGasOverrides({
         contract: CustomSBT,
         method: 'mintWithGroupSignature',
@@ -451,12 +462,17 @@ export const createContractScriptsSbtMintMethods = (deps: ContractScriptsRuntime
       return receipt;
     },
 
-    claim: async function (providerName: any, SBTAddress: any, expectedChainId: string | number) {
+    claim: async function (
+      this: SbtMintContext,
+      providerName: string,
+      SBTAddress: string,
+      expectedChainId: string | number,
+    ) {
       if (providerName === 'none') throw new Error('claim requires a signer-capable provider (not read-only).');
       const providerLocation = this.getProviderLocation(providerName);
-      const ethersProvider = new ethers.providers.Web3Provider(providerLocation as any, 'any');
+      const ethersProvider = new ethers.providers.Web3Provider(providerLocation, 'any');
       const signer = ethersProvider.getSigner();
-      const CustomSBT = new ethers.Contract(SBTAddress, CUSTOM_SBT_ABI, signer as any);
+      const CustomSBT = new ethers.Contract(SBTAddress, CUSTOM_SBT_ABI, signer) as SbtReadContract;
       const txOverrides = await resolveTxGasOverrides({
         contract: CustomSBT,
         method: 'claim',
@@ -484,17 +500,18 @@ export const createContractScriptsSbtMintMethods = (deps: ContractScriptsRuntime
     },
 
     addHashedPasswords: async function (
-      providerName: any,
-      SBTAddress: any,
-      hashedPasswords: any,
+      this: SbtMintContext,
+      providerName: string,
+      SBTAddress: string,
+      hashedPasswords: BytesLike[],
       expectedChainId: string | number,
     ) {
       if (providerName === 'none')
         throw new Error('addHashedPasswords requires a signer-capable provider (not read-only).');
       const providerLocation = this.getProviderLocation(providerName);
-      const ethersProvider = new ethers.providers.Web3Provider(providerLocation as any, 'any');
+      const ethersProvider = new ethers.providers.Web3Provider(providerLocation, 'any');
       const signer = ethersProvider.getSigner();
-      const CustomSBT = new ethers.Contract(SBTAddress, CUSTOM_SBT_ABI, signer as any);
+      const CustomSBT = new ethers.Contract(SBTAddress, CUSTOM_SBT_ABI, signer) as SbtReadContract;
       const txOverrides = await resolveTxGasOverrides({
         contract: CustomSBT,
         method: 'addHashedPasswords',
@@ -525,12 +542,18 @@ export const createContractScriptsSbtMintMethods = (deps: ContractScriptsRuntime
       return receipt;
     },
 
-    burnToken: async function (providerName: any, SBTAddress: any, tokenId: any, expectedChainId: string | number) {
+    burnToken: async function (
+      this: SbtMintContext,
+      providerName: string,
+      SBTAddress: string,
+      tokenId: BigNumberish,
+      expectedChainId: string | number,
+    ) {
       if (providerName === 'none') throw new Error('burnToken requires a signer-capable provider (not read-only).');
       const providerLocation = this.getProviderLocation(providerName);
-      const ethersProvider = new ethers.providers.Web3Provider(providerLocation as any, 'any');
+      const ethersProvider = new ethers.providers.Web3Provider(providerLocation, 'any');
       const signer = ethersProvider.getSigner();
-      const CustomSBT = new ethers.Contract(SBTAddress, CUSTOM_SBT_ABI, signer as any);
+      const CustomSBT = new ethers.Contract(SBTAddress, CUSTOM_SBT_ABI, signer) as SbtReadContract;
       const tokenIdFormatted = this.getBigNumber(tokenId);
       const txOverrides = await resolveTxGasOverrides({
         contract: CustomSBT,
@@ -563,16 +586,16 @@ export const createContractScriptsSbtMintMethods = (deps: ContractScriptsRuntime
     },
 
     async userHasSBT(
-      providerName: any,
-      SBTAddress: any,
-      userAddress: any,
-      fromBlock: any = 0,
-      toBlock: any = 'latest',
-      groupKeyOrCfg: any = null,
+      providerName: string,
+      SBTAddress: string,
+      userAddress: string,
+      fromBlock: BlockInput = 0,
+      toBlock: BlockInput = 'latest',
+      groupKeyOrCfg: SessionInput = null,
     ) {
       // Resolve group-aware read provider
       const provider = getLocalAwareReadProviderForGroup(groupKeyOrCfg, SBT_READ_PROVIDER_OPTIONS);
-      const CustomSBT = new ethers.Contract(SBTAddress, CUSTOM_SBT_ABI, provider as any);
+      const CustomSBT = new ethers.Contract(SBTAddress, CUSTOM_SBT_ABI, provider) as SbtReadContract;
 
       void fromBlock;
       void toBlock;
@@ -603,11 +626,12 @@ export const createContractScriptsSbtMintMethods = (deps: ContractScriptsRuntime
     },
 
     async getCachedSbtMintBurnCountsByAddress(
-      providerName: any,
-      SBTAddress: any,
-      fromBlock: any = 0,
-      toBlock: any = 'latest',
-      groupKeyOrCfg: any = null,
+      this: SbtMintContext,
+      providerName: string,
+      SBTAddress: string,
+      fromBlock: BlockInput = 0,
+      toBlock: BlockInput = 'latest',
+      groupKeyOrCfg: SessionInput = null,
     ) {
       const scanFn = this.getSbtMintBurnCountsByAddress;
       if (typeof scanFn !== 'function') {
@@ -620,7 +644,7 @@ export const createContractScriptsSbtMintMethods = (deps: ContractScriptsRuntime
           ok: false,
         };
       }
-      const self = scanFn as any;
+      const self = scanFn;
       const memo = (self._sharedAddressMemo ??= {});
       const inflight = (self._sharedAddressInflight ??= {});
       const cfg = memoizedResolveSession(groupKeyOrCfg === undefined ? '' : groupKeyOrCfg);
@@ -638,7 +662,7 @@ export const createContractScriptsSbtMintMethods = (deps: ContractScriptsRuntime
       if (hit && now - hit.ts < TTL_MS) return hit.value;
       if (inflight[memoKey]) return inflight[memoKey];
       const run = Promise.resolve(scanFn.call(this, providerName, SBTAddress, fromBlock, toBlock, groupKeyOrCfg))
-        .then((value: SbtMintBurnCountsByAddressResult) => {
+        .then((value: SbtMintBurnCountsResult) => {
           memo[memoKey] = { ts: Date.now(), value };
           return value;
         })
@@ -650,11 +674,12 @@ export const createContractScriptsSbtMintMethods = (deps: ContractScriptsRuntime
     },
 
     async getAddressesWhoMintedSBT(
-      providerName: any,
-      SBTAddress: any,
-      fromBlock: any = 0,
-      toBlock: any = 'latest',
-      groupKeyOrCfg: any = null,
+      this: SbtMintContext,
+      providerName: string,
+      SBTAddress: string,
+      fromBlock: BlockInput = 0,
+      toBlock: BlockInput = 'latest',
+      groupKeyOrCfg: SessionInput = null,
     ) {
       const counts = await this.getCachedSbtMintBurnCountsByAddress(
         providerName,
@@ -667,11 +692,12 @@ export const createContractScriptsSbtMintMethods = (deps: ContractScriptsRuntime
     },
 
     async getAddressesWhoBurnedSBT(
-      providerName: any,
-      SBTAddress: any,
-      fromBlock: any = 0,
-      toBlock: any = 'latest',
-      groupKeyOrCfg: any = null,
+      this: SbtMintContext,
+      providerName: string,
+      SBTAddress: string,
+      fromBlock: BlockInput = 0,
+      toBlock: BlockInput = 'latest',
+      groupKeyOrCfg: SessionInput = null,
     ) {
       const counts = await this.getCachedSbtMintBurnCountsByAddress(
         providerName,

@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import { createSurveyQuestionsRuntimeStateRuntime } from './surveyQuestionsRuntimeStateRuntime';
 import type { SurveyQuestionsLegacyRecord } from './surveyQuestionsTypes';
 import { cloneSessionModePreset, SESSION_MODE_PRESET_IDS } from '../../utilities/session/sessionModeProfile';
@@ -41,7 +42,7 @@ const createContext = (overrides: SurveyQuestionsLegacyRecord = {}) => ({
   ),
   checkSponsoredAccess: jest.fn(),
   clearAutoDecryptSweepScheduling: jest.fn(),
-  evaluateCanDecryptPreCheck: jest.fn(() => ({
+  evaluateCanDecryptPreCheck: mockWithArgs<[unknown?]>()(() => ({
     earlyExit: true,
     status: 'not-connected',
   })),
@@ -54,7 +55,7 @@ const createContext = (overrides: SurveyQuestionsLegacyRecord = {}) => ({
     _autoDecryptVisibleSweepCache: { previous: true },
     _autoDecProcessing: true,
     _autoDecQueue: ['q1'],
-    _canDecryptOtherResponsesInFlight: null,
+    _canDecryptOtherResponsesInFlight: null as Promise<boolean> | null,
     _canDecryptOtherResponsesKey: '',
     _canDecryptOtherResponsesRunId: 0,
     _canDecryptOtherResponsesSig: '',

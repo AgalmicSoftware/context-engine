@@ -58,7 +58,7 @@ describe('sessionWizardWorkerDeployLitRuntime', () => {
   });
 
   it('requires a tuple-specific remote config write before reporting sync', async () => {
-    const ensureSessionConfig = jest.fn(async () => undefined);
+    const ensureSessionConfig = jest.fn<(arg0?: unknown) => Promise<undefined>>(async () => undefined);
     await expect(
       syncSessionWizardLitRuntimeConfigAfterDeploy({
         requiresLit: true,
@@ -76,7 +76,9 @@ describe('sessionWizardWorkerDeployLitRuntime', () => {
 
   it('builds each signed config write from the latest mutable config snapshot', async () => {
     let config = { slug: 'lit-session', revision: 1 };
-    const signTypedAdminAction = jest.fn(async () => ({ address: '0xadmin', signature: '0xsig' }));
+    const signTypedAdminAction = jest.fn<(arg0?: unknown) => Promise<{ address: string; signature: string }>>(
+      async () => ({ address: '0xadmin', signature: '0xsig' }),
+    );
     const fetchImpl = jest.fn(async () => ({ ok: true, json: async () => ({ ok: true }) })) as unknown as typeof fetch;
     const ensureSessionConfig = createSessionWizardEnsureWorkerSessionConfig({
       getWorkerConfig: () => config,

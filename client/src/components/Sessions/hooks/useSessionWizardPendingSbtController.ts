@@ -15,16 +15,18 @@ import {
 } from '../sessionWizardPendingSbtPublish';
 import { getSessionWizardGateById } from '../sessionWizardCreateSbtSupport';
 import { normalizePendingSbtDrafts, type PendingSbtDraft } from './usePendingSbtDrafts.js';
-import type { AnyRecord, ChainIdLike, NetworkLike } from '../../shellTypes';
+import type { ChainIdLike, NetworkLike } from '../../shellTypes';
+
+type UnknownRecord = Record<string, unknown>;
 
 type StateUpdater<T> = (nextValueOrUpdater: T | ((prev: T) => T)) => void;
 
-type EncryptionGateLike = AnyRecord & {
+type EncryptionGateLike = UnknownRecord & {
   id?: string;
   sbts?: unknown;
 };
 
-type CreateSbtModalStateLike = AnyRecord & {
+type CreateSbtModalStateLike = UnknownRecord & {
   targetType?: string;
   gateId?: unknown;
 };
@@ -33,9 +35,9 @@ type UseSessionWizardPendingSbtControllerOptions<TGate extends EncryptionGateLik
   allEncryptionGates: TGate[];
   createSbtModalState: CreateSbtModalStateLike;
   draftDefaultFeaturedSBTs?: unknown;
-  draftRef: MutableRefObject<AnyRecord>;
+  draftRef: MutableRefObject<UnknownRecord & { contracts?: { sbtFactory?: { address?: unknown } | null } | null }>;
   encryptionGates: TGate[];
-  featuredDraftGateAutoLink?: AnyRecord | null;
+  featuredDraftGateAutoLink?: UnknownRecord | null;
   network?: NetworkLike;
   pendingSbtDeployContextSignature: string;
   pendingSbtDrafts: PendingSbtDraft[];
@@ -43,7 +45,7 @@ type UseSessionWizardPendingSbtControllerOptions<TGate extends EncryptionGateLik
   closeCreateSbtModal: () => void;
   resolveCreateSbtTargetGateId: (requestedGateId?: unknown) => string;
   setEncryptionGates: StateUpdater<TGate[]>;
-  setFeaturedDraftGateAutoLink: StateUpdater<AnyRecord | null>;
+  setFeaturedDraftGateAutoLink: StateUpdater<UnknownRecord | null>;
   setPendingSbtDrafts: StateUpdater<PendingSbtDraft[]>;
   setStatus: StateUpdater<string>;
   updateDraftValue: (path: string[], value: unknown) => void;
@@ -84,7 +86,7 @@ const useSessionWizardPendingSbtController = <TGate extends EncryptionGateLike =
   );
 
   const getGateById = useCallback(
-    (gateId: unknown): TGate | null => getSessionWizardGateById(allEncryptionGates, gateId) as TGate | null,
+    (gateId: unknown): TGate | null => getSessionWizardGateById(allEncryptionGates, gateId),
     [allEncryptionGates],
   );
 
@@ -115,7 +117,7 @@ const useSessionWizardPendingSbtController = <TGate extends EncryptionGateLike =
   );
 
   const dismissFeaturedDraftGateAutoLink = useCallback(
-    ({ gateId = '', address = '' }: AnyRecord = {}) => {
+    ({ gateId = '', address = '' }: UnknownRecord = {}) => {
       const gateIdStr = toStr(gateId).trim();
       const addressLower = toStr(address).trim().toLowerCase();
       setFeaturedDraftGateAutoLink((prev) => {

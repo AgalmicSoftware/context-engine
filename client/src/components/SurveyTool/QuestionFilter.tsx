@@ -2486,7 +2486,7 @@ class QuestionFilter extends React.Component<any, any> {
     }
 
     try {
-      const deserializedState = deserializeFilterStateStrict(filterString) as unknown as UnknownRecord;
+      const deserializedState = deserializeFilterStateStrict(filterString);
       if (!deserializedState) {
         throw new Error('Invalid filter string.');
       }

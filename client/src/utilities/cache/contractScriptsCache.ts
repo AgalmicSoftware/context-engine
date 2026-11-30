@@ -200,8 +200,8 @@ const pruneTimestampedRecord = (record: TimestampedRecord, { tsField, maxEntries
 
 const ARWEAVE_TX_FAILURE_MEMO = new Map();
 const ARWEAVE_TX_FETCH_INFLIGHT = new Map();
-const QUESTION_HASH_REVERT_LOGGED = new Set();
-const SURVEY_HASH_REVERT_LOGGED = new Set();
+const QUESTION_HASH_REVERT_LOGGED = new Set<string>();
+const SURVEY_HASH_REVERT_LOGGED = new Set<string>();
 const SESSION_START_BLOCK_FALLBACK_CACHE = new Map();
 const _resolveSessionCache = new Map();
 let _resolveSessionCacheTimer: ReturnType<typeof setTimeout> | null = null;
@@ -304,16 +304,16 @@ export const memoizedResolveSession = (groupKeyOrCfg: unknown) => {
 };
 
 export const READ_MEMO = {
-  surveyHash: new Map(),
-  questionHash: new Map(),
+  surveyHash: new Map<string, TimedMemoEntry<string>>(),
+  questionHash: new Map<string, TimedMemoEntry<string>>(),
 };
 
 export const READ_INFLIGHT = {
-  surveyHash: new Map(),
-  questionHash: new Map(),
-  response: new Map(),
-  surveyData: new Map(),
-  questionData: new Map(),
+  surveyHash: new Map<string, Promise<string | null>>(),
+  questionHash: new Map<string, Promise<string | null>>(),
+  response: new Map<string, Promise<unknown>>(),
+  surveyData: new Map<string, Promise<UnknownRecord | null>>(),
+  questionData: new Map<string, Promise<UnknownRecord | null>>(),
 };
 
 const pruneMapBySize = (map: Map<string, unknown>, maxEntries: number) => {

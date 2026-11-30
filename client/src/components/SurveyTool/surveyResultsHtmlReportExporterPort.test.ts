@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import {
   SESSION_RESULTS_EXPORT_FORMAT_PDF,
   SESSION_RESULTS_EXPORT_FORMAT_VIEWER,
@@ -76,7 +77,7 @@ describe('surveyResultsHtmlReportExporterPort', () => {
   it('renders the requested snapshot before executing the HTML report download', async () => {
     const snapshot = buildSnapshot();
     const downloadRequest = buildDownloadRequest();
-    const renderHtmlReport = jest.fn(() => '<html>Rendered report</html>');
+    const renderHtmlReport = mockWithArgs<[unknown?, unknown?]>()(() => '<html>Rendered report</html>');
     const downloadHtmlReport = jest.fn();
     const downloadPdfReport = jest.fn(async () => undefined);
     const exporter = bindSurveyResultsHtmlReportExporterPort({
@@ -117,9 +118,9 @@ describe('surveyResultsHtmlReportExporterPort', () => {
         format: SESSION_RESULTS_EXPORT_FORMAT_PDF,
       },
     });
-    const renderHtmlReport = jest.fn(() => '<html>PDF report</html>');
+    const renderHtmlReport = mockWithArgs<[unknown?, unknown?]>()(() => '<html>PDF report</html>');
     const downloadHtmlReport = jest.fn();
-    const downloadPdfReport = jest.fn(async () => undefined);
+    const downloadPdfReport = mockWithArgs<[unknown?]>()(async () => undefined);
     const exporter = bindSurveyResultsHtmlReportExporterPort({
       downloadPort: () => ({
         downloadHtmlReport,

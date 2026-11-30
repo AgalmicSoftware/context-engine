@@ -7,7 +7,9 @@ describe('sbtListRenderBucketHelpers', () => {
     const featuredAddress = '0x00000000000000000000000000000000000000f1';
     const ignoredAddress = '0x00000000000000000000000000000000000000d1';
     const hiddenAddress = '0x00000000000000000000000000000000000000b1';
-    const getSessionListsForSlug = jest.fn(() => ({
+    const getSessionListsForSlug = jest.fn<
+      NonNullable<NonNullable<Parameters<typeof buildSbtListRenderBuckets>[0]>['getSessionListsForSlug']>
+    >(() => ({
       featured_SBTs_LIST: [featuredAddress],
       ignored_SBTs_LIST: [ignoredAddress],
     }));

@@ -38,9 +38,9 @@ describe('question arweave cache branches', () => {
 
     mergeQuestionArweaveCacheBranches(localNode, freshNode);
 
-    expect(localNode.arweaveTxCache.txA.text).toBe('local-A');
-    expect(localNode.arweaveTxCache.txB.text).toBe('fresh-B');
-    expect(localNode.arweaveTxFailureCache.txFail.state).toBe('terminal_not_found');
-    expect(localNode.arweaveTxFailureCache.txFail.lastFailedAtMs).toBe(25);
+    expect(localNode.arweaveTxCache).toHaveProperty('txA.text', 'local-A');
+    expect(localNode.arweaveTxCache).toHaveProperty('txB.text', 'fresh-B');
+    expect(localNode.arweaveTxFailureCache).toHaveProperty('txFail.state', 'terminal_not_found');
+    expect(localNode.arweaveTxFailureCache).toHaveProperty('txFail.lastFailedAtMs', 25);
   });
 });

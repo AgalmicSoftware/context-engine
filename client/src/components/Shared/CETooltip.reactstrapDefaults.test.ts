@@ -17,6 +17,7 @@ describe('reactstrap tooltip defaults', () => {
         timeout: expect.any(Number),
       }),
     );
+    if (!transition) throw new Error('Expected tooltip transition defaults');
     expect(transition.timeout).toBeGreaterThan(0);
   });
 });

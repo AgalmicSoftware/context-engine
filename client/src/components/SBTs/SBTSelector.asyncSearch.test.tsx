@@ -97,7 +97,7 @@ const mockGetAllSessionSlugs = contractScriptsUtils.getAllSessionSlugs as jest.M
 const mockGetSessionChainId = contractScriptsUtils.getSessionChainId as jest.Mock;
 const mockGetSessionLists = contractScriptsUtils.getSessionLists as jest.Mock;
 const mockGetSessionSlugByName = contractScriptsUtils.getSessionSlugByName as jest.Mock;
-const mockLoadSessionRegistryCache = sessionRegistryUtils.loadSessionRegistryCache as jest.Mock;
+const mockLoadSessionRegistryCache = jest.mocked(sessionRegistryUtils.loadSessionRegistryCache);
 
 describe('SBTSelector AsyncSearchSelect integration', () => {
   beforeEach(() => {

@@ -8,7 +8,9 @@ import {
 } from './metadataSessionBinding.js';
 
 jest.mock('../web3/sessionConfigResolvers.js', () => {
-  const actual = jest.requireActual('../web3/sessionConfigResolvers.js');
+  const actual = jest.requireActual<typeof import('../web3/sessionConfigResolvers.js')>(
+    '../web3/sessionConfigResolvers.js',
+  );
   return {
     __esModule: true,
     ...actual,

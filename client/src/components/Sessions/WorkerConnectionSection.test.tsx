@@ -18,7 +18,9 @@ describe('WorkerConnectionSection', () => {
   });
 
   it('renders the URL field and auto-fill badge when a custom worker URL is available', () => {
-    const renderField = jest.fn(() => <div data-testid="mock-worker-url-field">Worker URL field</div>);
+    const renderField = jest.fn<(arg0?: unknown, arg1?: unknown, arg2?: unknown, arg3?: unknown) => React.JSX.Element>(
+      () => <div data-testid="mock-worker-url-field">Worker URL field</div>,
+    );
 
     render(
       <WorkerConnectionSection

@@ -294,11 +294,16 @@ type CreateSurveySubmittedSurveyCacheArgs = {
   surveyData?: unknown;
   surveyId?: unknown;
 };
-type CreateSurveyContractScriptsWithSession = typeof contractScripts & {
-  addQuestions: (...args: unknown[]) => Promise<UnknownRecord>;
-  addSurveyWithQuestions: (...args: unknown[]) => Promise<UnknownRecord>;
-  getLatestBlockNumber: (...args: unknown[]) => Promise<number>;
-};
+type CreateSurveyContractScriptsWithSession = Pick<
+  ReturnType<
+    typeof import('../../utilities/web3/contractScripts.surveyWriteMethods').createContractScriptsSurveyWriteMethods
+  >,
+  'addQuestions' | 'addSurveyWithQuestions'
+> &
+  Pick<
+    ReturnType<typeof import('../../utilities/web3/contractHelpers').createContractHelperMethods>,
+    'getLatestBlockNumber'
+  >;
 type CreateSurveyEffectiveArweaveOptions = NonNullable<Parameters<typeof getEffectiveArweaveKey>[0]>;
 type CreateSurveyEffectiveArweaveSessionConfig = CreateSurveyEffectiveArweaveOptions extends {
   sessionConfig?: infer T;
@@ -640,8 +645,8 @@ const mergeCreateSurveySessionConfigWithRegistry = ({
     },
   };
 };
-const writeCreateSurveyCacheOptimistic = writeCacheOptimistic as unknown as CreateSurveyCacheWriter;
-const contractScriptsForSubmit = contractScripts as unknown as CreateSurveyContractScriptsWithSession;
+const writeCreateSurveyCacheOptimistic: CreateSurveyCacheWriter = writeCacheOptimistic;
+const contractScriptsForSubmit: CreateSurveyContractScriptsWithSession = contractScripts;
 
 const DOCUMENT_URL_ERROR_TEXT =
   'Document URLs must use http://, https://, a root-relative path (/...), ar://, or a supported Lit encrypted-doc URL.';

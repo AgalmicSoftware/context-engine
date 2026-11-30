@@ -274,7 +274,7 @@ describe('surveyGeneratorHelpers', () => {
 
   it('builds and revokes photo preview object URLs through an injectable API', () => {
     const urlApi = {
-      createObjectURL: jest.fn(() => 'blob:preview-url'),
+      createObjectURL: jest.fn((_file: unknown) => 'blob:preview-url'),
       revokeObjectURL: jest.fn(),
     };
     const file = { name: 'photo.png' };

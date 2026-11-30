@@ -111,7 +111,8 @@ jest.mock('../../utilities/ui/notify.js', () => ({
 }));
 
 const SponsorPage = require('./SponsorPage').default as React.ComponentType<any>;
-const getFetchMock = () => global.fetch as jest.Mock;
+const getFetchMock = () =>
+  jest.mocked<(...args: Parameters<typeof global.fetch>) => Promise<Partial<Response>>>(global.fetch);
 
 const renderSponsorPage = async ({
   account = ADMIN_ADDRESS,
@@ -541,7 +542,7 @@ describe('SponsorPage', () => {
       String(url).endsWith('/admin/issue-sponsored-grants'),
     );
     expect(grantCall).toBeTruthy();
-    expect(JSON.parse(grantCall[1].body)).toEqual(
+    expect(JSON.parse(String(grantCall?.[1]?.body))).toEqual(
       expect.objectContaining({
         sessionSlug: 'edge',
         grantRequest: {
@@ -647,7 +648,7 @@ describe('SponsorPage', () => {
       String(url).endsWith('/admin/issue-sponsored-grants'),
     );
     expect(grantCall).toBeTruthy();
-    expect(JSON.parse(grantCall[1].body)).toEqual(
+    expect(JSON.parse(String(grantCall?.[1]?.body))).toEqual(
       expect.objectContaining({
         grantRequest: expect.objectContaining({
           deploy: {
@@ -1107,9 +1108,11 @@ describe('SponsorPage', () => {
     );
     expect(
       JSON.parse(
-        getFetchMock().mock.calls.find(
-          ([url]: any[]) => String(url) === 'https://manual.example.test/admin/issue-sponsored-grants',
-        )[1].body,
+        String(
+          getFetchMock().mock.calls.find(
+            ([url]) => String(url) === 'https://manual.example.test/admin/issue-sponsored-grants',
+          )?.[1]?.body,
+        ),
       ),
     ).toEqual(
       expect.objectContaining({

@@ -2,9 +2,20 @@ import { buildSiweMessage as buildRealSiweMessage } from '../../utilities/worker
 import {
   bindAdminWorkerPorts,
   type AdminWorkerAuthModule,
+  type AdminWorkerFetchResponse,
   type AdminWorkerCorsOriginsModule,
   type AdminWorkerCorsProxyModule,
 } from './adminWorkerPorts';
+
+class AdminFetchResponseFixture implements AdminWorkerFetchResponse {
+  constructor(
+    public ok: boolean,
+    public status: number,
+  ) {}
+  async json(): Promise<Record<string, unknown>> {
+    return {};
+  }
+}
 
 describe('admin worker ports', () => {
   it('resolves worker URLs and CORS origins with call-time module lookup', async () => {
@@ -73,14 +84,14 @@ describe('admin worker ports', () => {
       buildSignedBootstrapAdminAuth: jest.fn(async () => ({ signature: '0xfirstBootstrap' })),
       buildSignedAdminActionAuth: jest.fn(async () => ({ signature: '0xfirst' })),
       buildSiweMessage: jest.fn(() => 'first-message'),
-      fetchWorkerWithAuth: jest.fn(async () => ({ ok: true, status: 200 })),
+      fetchWorkerWithAuth: jest.fn(async () => new AdminFetchResponseFixture(true, 200)),
     };
     const secondWorkerAuth: AdminWorkerAuthModule = {
       normalizeWorkerUrl: jest.fn(),
       buildSignedBootstrapAdminAuth: jest.fn(async () => ({ signature: '0xsecondBootstrap' })),
       buildSignedAdminActionAuth: jest.fn(async () => ({ signature: '0xsecond' })),
       buildSiweMessage: jest.fn(() => 'second-message'),
-      fetchWorkerWithAuth: jest.fn(async () => ({ ok: true, status: 201 })),
+      fetchWorkerWithAuth: jest.fn(async () => new AdminFetchResponseFixture(true, 201)),
     };
     let workerAuth = firstWorkerAuth;
     const ports = bindAdminWorkerPorts({
@@ -130,8 +141,13 @@ describe('admin worker ports', () => {
   });
 
   it('prepares SIWE login by fetching the nonce and returning the exact workerAuth message', async () => {
-    const buildSiweMessage = jest.fn(() => 'byte-exact-siwe-message');
-    const fetchImpl = jest.fn(async () => ({
+    const buildSiweMessage = jest.fn<(arg0?: unknown) => string>(() => 'byte-exact-siwe-message');
+    const fetchImpl = jest.fn<
+      (
+        arg0?: unknown,
+        arg1?: unknown,
+      ) => Promise<{ ok: boolean; status: number; json: () => Promise<{ nonce: string }> }>
+    >(async () => ({
       ok: true,
       status: 200,
       json: async () => ({ nonce: ' nonce-123 ' }),

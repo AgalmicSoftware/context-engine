@@ -1,20 +1,28 @@
 import { normalizeLitMetadataNetwork, normalizeSessionNaming } from '../../utilities/session/sessionMetadata.js';
 import { toStr } from '../../utilities/shared/primitives.js';
 import { sessionRegistryUtils } from '../../utilities/web3/sessionRegistry.js';
-import type { AnyRecord } from '../shellTypes';
 import { resolveSessionWizardAutoFeatureBySessionSlug } from './sessionWizardAiConfig';
 import { deepClone } from './sessionWizardCoreUtils';
 import { isSecretFieldPath } from './sessionWizardGateUtils';
 import { normalizeSessionWizardSlug } from './sessionWizardUrlSupport';
 
-const isRecord = (value: unknown): value is AnyRecord => !!value && typeof value === 'object' && !Array.isArray(value);
+type UnknownRecord = Record<string, unknown>;
+const hasFields = (value: unknown): value is Readonly<UnknownRecord> => value !== null && value !== undefined;
+const readOptionalField = (value: unknown, key: string): unknown => (hasFields(value) ? value[key] : undefined);
+
+const isRecord = (value: unknown): value is UnknownRecord =>
+  !!value && typeof value === 'object' && !Array.isArray(value);
 
 export const normalizeSessionWizardDefaultFeaturedSbtMetadata = (value: unknown): string[] => {
   let entries: string[] = [];
 
   if (Array.isArray(value)) {
     entries = value
-      .map((entry) => (typeof entry === 'string' ? entry : entry?.address || entry?.sbtAddress))
+      .map((entry: unknown) =>
+        typeof entry === 'string'
+          ? entry
+          : readOptionalField(entry, 'address') || readOptionalField(entry, 'sbtAddress'),
+      )
       .map((entry) => toStr(entry).trim())
       .filter(Boolean);
   } else if (typeof value === 'string') {
@@ -37,12 +45,12 @@ export const resolveSessionWizardMetadataPayloadBase = ({
   draft = {},
   sessionId = '',
 }: {
-  draft?: AnyRecord | null;
+  draft?: UnknownRecord | null;
   sessionId?: unknown;
-} = {}): AnyRecord => {
+} = {}): UnknownRecord => {
   const metadata = normalizeSessionNaming(
     normalizeLitMetadataNetwork(deepClone(isRecord(draft) ? draft : {})),
-  ) as AnyRecord;
+  ) as UnknownRecord;
 
   metadata.sessionName = toStr(metadata.sessionName || '').trim();
   metadata.sessionInfo = toStr(metadata.sessionInfo || '').trim();
@@ -84,7 +92,7 @@ export const resolveSessionWizardMetadataPayloadBase = ({
   return metadata;
 };
 
-export const stripSessionWizardMetadataSecretFields = (metadata: AnyRecord): AnyRecord => {
+export const stripSessionWizardMetadataSecretFields = (metadata: UnknownRecord): UnknownRecord => {
   if (!isRecord(metadata)) return metadata;
   if (isRecord(metadata.ai)) {
     delete metadata.ai.providers;
@@ -104,14 +112,14 @@ export const stripSessionWizardMetadataSecretFields = (metadata: AnyRecord): Any
   if (isRecord(metadata.encryptedFields)) {
     Object.keys(metadata.encryptedFields).forEach((key) => {
       if (isSecretFieldPath(key.split('.'))) {
-        delete metadata.encryptedFields[key];
+        delete (metadata.encryptedFields as UnknownRecord)[key];
       }
     });
   }
   if (isRecord(metadata.encryptedFieldGates)) {
     Object.keys(metadata.encryptedFieldGates).forEach((key) => {
       if (isSecretFieldPath(key.split('.'))) {
-        delete metadata.encryptedFieldGates[key];
+        delete (metadata.encryptedFieldGates as UnknownRecord)[key];
       }
     });
   }
@@ -134,10 +142,10 @@ export const applySessionWizardMetadataUploadGuards = ({
   defaultGateId = '',
   gateSelections = {},
 }: {
-  metadata: AnyRecord;
+  metadata: UnknownRecord;
   defaultGateId?: unknown;
-  gateSelections?: AnyRecord | null;
-}): AnyRecord => {
+  gateSelections?: UnknownRecord | null;
+}): UnknownRecord => {
   const next = isRecord(metadata) ? metadata : {};
   const selections = isRecord(gateSelections) ? gateSelections : {};
   const secretFieldGateKeys = getSessionWizardMetadataSecretFieldGateKeys(next);
@@ -154,9 +162,9 @@ export const applySessionWizardMetadataUploadGuards = ({
   const existingSpendLimits = isRecord(next.perMemberSpendLimits) ? next.perMemberSpendLimits : {};
   next.perMemberSpendLimits = {
     ...existingSpendLimits,
-    ai: selections.ai?.perMemberLimit || existingSpendLimits.ai || '',
-    arweave: selections.arweave?.perMemberLimit || existingSpendLimits.arweave || '',
-    txGas: selections.txGas?.perMemberLimit || existingSpendLimits.txGas || '',
+    ai: readOptionalField(selections.ai, 'perMemberLimit') || existingSpendLimits.ai || '',
+    arweave: readOptionalField(selections.arweave, 'perMemberLimit') || existingSpendLimits.arweave || '',
+    txGas: readOptionalField(selections.txGas, 'perMemberLimit') || existingSpendLimits.txGas || '',
   };
 
   return next;

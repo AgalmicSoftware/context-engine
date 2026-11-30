@@ -90,12 +90,8 @@ export function mergeQuestionResponses(target: UnknownRecord = {}, source: Unkno
   return nextTarget;
 }
 
-export function writeQuestionsCache(slug: string, obj: unknown) {
-  return (writeCacheOptimistic as unknown as (namespace: string, slug: string, value: unknown) => unknown)(
-    'questionsCache',
-    slug,
-    obj || {},
-  );
+export function writeQuestionsCache(slug: string, obj: unknown): unknown {
+  return writeCacheOptimistic('questionsCache', slug, obj || {});
 }
 
 export function readSurveysCache(slug: string): SurveysCacheByNetwork {
@@ -111,12 +107,8 @@ export async function readSurveysCacheAsync(slug: string): Promise<SurveysCacheB
   return value && typeof value === 'object' ? value : readSurveysCache(slug) || {};
 }
 
-export function writeSurveysCache(slug: string, obj: unknown) {
-  return (writeCacheOptimistic as unknown as (namespace: string, slug: string, value: unknown) => unknown)(
-    'surveysCache',
-    slug,
-    obj || {},
-  );
+export function writeSurveysCache(slug: string, obj: unknown): unknown {
+  return writeCacheOptimistic('surveysCache', slug, obj || {});
 }
 
 export function readRecentQuestionPayload(questionId: unknown) {

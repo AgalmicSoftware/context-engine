@@ -1,8 +1,9 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import { runSurveyResultsQuestionMetadataReadController } from './surveyResultsQuestionMetadataReadController';
 
 describe('surveyResultsQuestionMetadataReadController', () => {
   it('reads network questions through the injected port with normalized identity args', () => {
-    const readNetworkQuestions = jest.fn(() => ({
+    const readNetworkQuestions = mockWithArgs<[unknown?]>()(() => ({
       q1: {
         id: 'q1',
         prompt: 'Ready prompt',

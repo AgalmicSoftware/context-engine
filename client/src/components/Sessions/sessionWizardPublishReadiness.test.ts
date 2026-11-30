@@ -626,7 +626,7 @@ describe('resolveSessionWizardPublishRequestDescriptor', () => {
     const pendingDraftSnapshot = Object.freeze([
       Object.freeze({ id: 'already-deployed', deployed: true }),
       Object.freeze({ id: 'needs-deploy', deployed: false }),
-      Object.freeze({ id: 'missing-flag' }),
+      Object.freeze<{ id: string; deployed?: boolean }>({ id: 'missing-flag' }),
     ]);
 
     const descriptor = resolveSessionWizardPublishRequestDescriptor({

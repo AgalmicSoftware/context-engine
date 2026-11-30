@@ -19,17 +19,11 @@ type SessionAddresses = {
   } | null;
 };
 
-type ProviderLike = Partial<ethers.providers.Provider> &
-  UnknownRecord & {
-    getLogs?: (filter: UnknownRecord) => Promise<UnknownRecord[]>;
-    __CE_RPC_META?: UnknownRecord;
-  };
+type ProviderLike = Partial<ethers.providers.Provider> & {
+  __CE_RPC_META?: UnknownRecord;
+};
 
-type LogLike = Partial<ethers.providers.Log> &
-  UnknownRecord & {
-    topics?: string[];
-    data?: string;
-  };
+type LogLike = Partial<ethers.providers.Log>;
 
 type RpcDebugContext = UnknownRecord & {
   fnTag?: string;

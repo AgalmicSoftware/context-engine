@@ -240,7 +240,26 @@ describe('userPageHelpers analysis cache helpers', () => {
       networkId: 84532,
       sessionSlug: 'session-a',
     });
-    const peekCache = jest.fn(() => ({
+    const peekCache = jest.fn<
+      (
+        arg0?: unknown,
+        arg1?: unknown,
+        arg2?: unknown,
+      ) => {
+        84532: {
+          '0xabc': {
+            'fingerprint-a': {
+              version: number;
+              fingerprint: string;
+              networkId: string;
+              address: string;
+              expiresAt: number;
+              result: { summary: string };
+            };
+          };
+        };
+      }
+    >(() => ({
       84532: {
         '0xabc': {
           'fingerprint-a': validEntry,

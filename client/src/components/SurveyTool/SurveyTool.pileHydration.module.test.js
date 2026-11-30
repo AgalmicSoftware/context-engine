@@ -206,7 +206,7 @@ describe('SurveyTool pile hydration and loading', () => {
     expect(plan.nextState.pileQuestions.map((question) => question.id)).toEqual(['q2', 'q1', 'q_blocked']);
     expect(plan.shouldSkipStateUpdate).toBe(true);
     // port note: unresolved session slug cache reads are covered in
-    // `SurveyTool.pileSessionScope.module.test.js`; this keeps the pile filter
+    // `SurveyTool.pileSessionScope.module.test.ts`; this keeps the pile filter
     // result independent from general-session response/filter config.
   });
 

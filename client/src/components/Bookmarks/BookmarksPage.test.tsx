@@ -16,7 +16,11 @@ jest.mock('../../utilities/cache/cacheScripts.js', () => ({
   subscribeCacheUpdates: jest.fn(() => () => {}),
 }));
 
-const mockListNamespaceEntriesSync = cacheScripts.listNamespaceEntriesSync as jest.Mock;
+type CacheEntryFixture = Partial<ReturnType<typeof cacheScripts.listNamespaceEntriesSync<unknown>>[number]>;
+type CacheFixtureReader = (
+  ...args: Parameters<typeof cacheScripts.listNamespaceEntriesSync<unknown>>
+) => CacheEntryFixture[];
+const mockListNamespaceEntriesSync = jest.mocked<CacheFixtureReader>(cacheScripts.listNamespaceEntriesSync<unknown>);
 const buildSourceSignature = buildBookmarkPageSourceSignature as (payload: any) => string;
 const buildDataSignature = buildBookmarkPageDataSignature as (payload: any) => string;
 const readEntries = readManagedBookmarkPageEntries as () => {
@@ -116,7 +120,7 @@ describe('BookmarksPage cache scan helpers', () => {
   });
 
   it('preserves duplicate survey and question IDs across bookmarked session namespaces', async () => {
-    mockListNamespaceEntriesSync.mockImplementation((namespace: string) => {
+    mockListNamespaceEntriesSync.mockImplementation((namespace: unknown) => {
       if (namespace === 'bookmarksCache') {
         return [
           {

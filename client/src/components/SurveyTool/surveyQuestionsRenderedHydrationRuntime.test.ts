@@ -1,5 +1,13 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import { createSurveyQuestionsRenderedHydrationRuntime } from './surveyQuestionsRenderedHydrationRuntime';
 import type { SurveyQuestionsLegacyRecord } from './surveyQuestionsTypes';
+type SignatureLookupInput = Omit<
+  NonNullable<Parameters<(typeof import('./surveyToolHydrationFlow'))['resolveLocalCacheHydrationSignatureLookup']>[0]>,
+  'getExtraScopeSlugs' | 'resolveResponseHydrationContext'
+> & {
+  getExtraScopeSlugs: (slug: string) => string[];
+  resolveResponseHydrationContext: (slug: string) => { networkIdStr: string; sessionSlug: string };
+};
 
 const createContext = (overrides: SurveyQuestionsLegacyRecord = {}) => ({
   buildDraftHydrationRunPlan: jest.fn(),
@@ -47,7 +55,7 @@ const createContext = (overrides: SurveyQuestionsLegacyRecord = {}) => ({
   readRenderedQuestionIds: jest.fn(({ getRenderedQuestionIds }) => getRenderedQuestionIds()),
   rehydrateLocalCacheAnswersForRenderedIds: jest.fn(),
   resolveEffectiveSlug: jest.fn(() => 'edge'),
-  resolveLocalCacheHydrationSignatureLookup: jest.fn(() => 'sig'),
+  resolveLocalCacheHydrationSignatureLookup: mockWithArgs<[SignatureLookupInput]>()(() => 'sig'),
   resolveQuestionSlugMapLookup: jest.fn(() => ({ q1: 'edge' })),
   resolveResponseHydrationContext: jest.fn(() => ({
     networkIdStr: '11155420',

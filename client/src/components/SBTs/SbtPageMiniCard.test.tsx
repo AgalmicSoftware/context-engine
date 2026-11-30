@@ -169,7 +169,7 @@ describe('SbtPageMiniCard', () => {
         {...createProps({
           miniManualClaimActionRequest: createMiniManualClaimActionRequest({
             buttonState: { disabled: false, isPending: false },
-            contentState: { label: 'Finish', shouldRenderLabel: true },
+            contentState: { label: 'Finish', shouldRenderLabel: true, shouldRenderPendingIcon: false },
             disabled: false,
             handlerKind: 'mini-mint',
             inputValue: 'manual-code',
@@ -197,7 +197,7 @@ describe('SbtPageMiniCard', () => {
         {...createProps({
           miniManualClaimActionRequest: createMiniManualClaimActionRequest({
             buttonState: { disabled: true, isPending: false },
-            contentState: { label: 'Join', shouldRenderLabel: true },
+            contentState: { label: 'Join', shouldRenderLabel: true, shouldRenderPendingIcon: false },
             disabled: true,
             handlerKind: 'mini-mint',
             inputDisabled: false,

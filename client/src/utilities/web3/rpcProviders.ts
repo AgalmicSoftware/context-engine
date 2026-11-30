@@ -28,15 +28,57 @@ import {
   addSponsoredAccessChangeListener,
 } from './sponsoredAccessState.js';
 import type { SponsoredAccessChangePayload } from './sponsoredAccessState.js';
+import type { SessionConfig } from './contractScripts.types.js';
 
-type AnyRecord = Record<string, any>;
-type EthersProvider = AnyRecord;
-type SessionConfigLike = AnyRecord;
+type RpcErrorFields = {
+  code?: unknown;
+  message?: unknown;
+  reason?: unknown;
+  shortMessage?: unknown;
+  status?: unknown;
+  statusCode?: unknown;
+  error?: unknown;
+  __ce_range_too_large?: unknown;
+};
+const hasRpcErrorFields = (value: unknown): value is RpcErrorFields => value != null;
+const readRpcErrorField = (value: unknown, key: keyof RpcErrorFields): unknown =>
+  hasRpcErrorFields(value) ? value[key] : undefined;
+
+type RpcProviderMeta = {
+  chainId: number;
+  providerLabel: string;
+  preferredUrls: string[];
+  preferPath: boolean;
+  pathDefaults: string[];
+  skipGlobalPreferred: boolean;
+  providerMode: 'infura_only' | 'fallback';
+  infuraOnlyForChain: boolean;
+  sessionAccessStatus: string;
+  sessionAccessMode: string;
+  sessionRpcSource: string;
+};
+type InjectedReadProvider = ethers.providers.ExternalProvider & { selectedAddress?: unknown };
+type RpcRuntimeGlobals = typeof globalThis & {
+  CE_RPC_PROVIDER_MODE?: unknown;
+  CE_PREFER_PATH_RPC?: unknown;
+  ethereum?: InjectedReadProvider;
+};
+type RpcWindow = Window & { ethereum?: InjectedReadProvider; CE_RPC_LOG_PROVIDER_SUCCESS?: unknown };
+
+type UnknownRecord = Record<string, unknown>;
+type EthersProvider = ethers.providers.BaseProvider & {
+  __CE_RPC_META?: RpcProviderMeta;
+  __CE_RPC_CACHE_KEY?: string;
+  providerConfigs?: ReadonlyArray<ethers.providers.FallbackProviderConfig>;
+};
+type SessionConfigLike = SessionConfig;
 type ReadProviderGroupOptions = {
   contractKey?: string;
   strict?: boolean;
   skipGlobalPathDefaults?: boolean;
-  [key: string]: any;
+  skipGlobalPreferred?: boolean;
+  providerLabel?: string;
+  [key: string]: unknown;
 };
 type ReadProviderResolutionOptions = {
   treatPreferredUrlsAsPath?: boolean;
@@ -48,7 +90,7 @@ type ReadProviderResolutionOptions = {
   sessionAccessMode?: string;
   sessionRpcSource?: string;
   sessionSponsoredUrls?: string[];
-  [key: string]: any;
+  [key: string]: unknown;
 };
 type ReadProviderPreference = ReadProviderResolutionOptions;
 type ReadProviderDiagnostics = {
@@ -73,7 +115,7 @@ type ReadProviderDiagnostics = {
 type ReadProviderResolution = {
   id: number;
   key: string;
-  chain: AnyRecord | null;
+  chain: ReturnType<typeof getChainById> | null;
   urls: string[];
   publicUrls: string[];
   defaultUrls: string[];
@@ -104,7 +146,7 @@ const rpcLog = (...args: unknown[]): void => {
 };
 
 const toLower = (val: unknown): string => toStr(val).trim().toLowerCase();
-const isObj = (val: unknown): val is AnyRecord => !!val && typeof val === 'object' && !Array.isArray(val);
+const isObj = (val: unknown): val is UnknownRecord => !!val && typeof val === 'object' && !Array.isArray(val);
 const isAddress = (val: unknown): boolean => ethers.utils.isAddress(val as string);
 const sameAddress = (a: unknown, b: unknown): boolean => !!a && !!b && toLower(a) === toLower(b);
 
@@ -123,7 +165,7 @@ const TRANSITIONAL_SESSION_ACCESS_STATUSES = new Set(['checking', 'unresolved'])
 /**
  * Normalize CE RPC provider mode to a supported runtime value.
  */
-const normalizeRpcProviderMode = (raw: string | null | undefined): 'infura_only' | 'fallback' => {
+const normalizeRpcProviderMode = (raw: unknown): 'infura_only' | 'fallback' => {
   const mode = String(raw || '')
     .trim()
     .toLowerCase();
@@ -139,7 +181,7 @@ const shouldTrackSessionProviderCacheKey = (sessionAccessStatus = ''): boolean =
 const readRpcProviderMode = (): 'infura_only' | 'fallback' => {
   try {
     if (typeof globalThis !== 'undefined') {
-      const runtimeGlobal = globalThis as AnyRecord;
+      const runtimeGlobal = globalThis as RpcRuntimeGlobals;
       if (typeof runtimeGlobal.CE_RPC_PROVIDER_MODE !== 'undefined') {
         return normalizeRpcProviderMode(runtimeGlobal.CE_RPC_PROVIDER_MODE);
       }
@@ -150,10 +192,18 @@ const readRpcProviderMode = (): 'infura_only' | 'fallback' => {
 
 const isPathTransportError = (err: unknown): boolean => {
   if (!err) return false;
-  const errorLike = err as AnyRecord;
-  const code = errorLike?.code ?? errorLike?.error?.code;
-  const message = String(errorLike?.message || errorLike?.error?.message || '').toLowerCase();
-  const status = errorLike?.status ?? errorLike?.statusCode ?? errorLike?.error?.status ?? errorLike?.error?.statusCode;
+  const errorLike = err;
+  const code = readRpcErrorField(errorLike, 'code') ?? readRpcErrorField(readRpcErrorField(errorLike, 'error'), 'code');
+  const message = String(
+    readRpcErrorField(errorLike, 'message') ||
+      readRpcErrorField(readRpcErrorField(errorLike, 'error'), 'message') ||
+      '',
+  ).toLowerCase();
+  const status =
+    readRpcErrorField(errorLike, 'status') ??
+    readRpcErrorField(errorLike, 'statusCode') ??
+    readRpcErrorField(readRpcErrorField(errorLike, 'error'), 'status') ??
+    readRpcErrorField(readRpcErrorField(errorLike, 'error'), 'statusCode');
 
   if (code === 'CALL_EXCEPTION' || code === 'INVALID_ARGUMENT') return false;
   if (typeof status === 'number' && status >= 400) return true;
@@ -176,10 +226,16 @@ const isPathTransportError = (err: unknown): boolean => {
 
 const isSponsoredRpcFallbackError = (err: unknown): boolean => {
   if (isPathTransportError(err)) return true;
-  const errorLike = err as AnyRecord;
-  const code = String(errorLike?.code ?? errorLike?.error?.code ?? '').toUpperCase();
+  const errorLike = err;
+  const code = String(
+    readRpcErrorField(errorLike, 'code') ?? readRpcErrorField(readRpcErrorField(errorLike, 'error'), 'code') ?? '',
+  ).toUpperCase();
   const message = String(
-    errorLike?.reason || errorLike?.shortMessage || errorLike?.message || errorLike?.error?.message || '',
+    readRpcErrorField(errorLike, 'reason') ||
+      readRpcErrorField(errorLike, 'shortMessage') ||
+      readRpcErrorField(errorLike, 'message') ||
+      readRpcErrorField(readRpcErrorField(errorLike, 'error'), 'message') ||
+      '',
   ).toLowerCase();
 
   if (code !== 'CALL_EXCEPTION' && code !== 'UNPREDICTABLE_GAS_LIMIT') return false;
@@ -196,20 +252,21 @@ const isSponsoredRpcFallbackError = (err: unknown): boolean => {
   );
 };
 
-const toSponsoredRpcFallbackError = (err: unknown, meta: AnyRecord = {}): Error => {
-  const errorLike = err as AnyRecord;
+const toSponsoredRpcFallbackError = (err: unknown, meta: UnknownRecord = {}): Error => {
+  const errorLike = err;
   const message = String(
-    errorLike?.reason ||
-      errorLike?.shortMessage ||
-      errorLike?.message ||
-      errorLike?.error?.message ||
+    readRpcErrorField(errorLike, 'reason') ||
+      readRpcErrorField(errorLike, 'shortMessage') ||
+      readRpcErrorField(errorLike, 'message') ||
+      readRpcErrorField(readRpcErrorField(errorLike, 'error'), 'message') ||
       'Sponsored RPC read failed.',
   );
   const fallbackError = new Error(message);
-  Object.assign(fallbackError as AnyRecord, {
+  Object.assign(fallbackError, {
     code: 'SERVER_ERROR',
     reason: message,
-    originalCode: errorLike?.code ?? errorLike?.error?.code ?? '',
+    originalCode:
+      readRpcErrorField(errorLike, 'code') ?? readRpcErrorField(readRpcErrorField(errorLike, 'error'), 'code') ?? '',
     originalError: err,
     __ce_sponsored_rpc_fallback: true,
     ...meta,
@@ -217,34 +274,37 @@ const toSponsoredRpcFallbackError = (err: unknown, meta: AnyRecord = {}): Error 
   return fallbackError;
 };
 
-const logPathRpcErrorOnce = (url: string, err: unknown, meta: AnyRecord = {}): void => {
+const logPathRpcErrorOnce = (url: string, err: unknown, meta: UnknownRecord = {}): void => {
   if (!url || !isPathTransportError(err)) return;
   if (PATH_RPC_ERROR_ONCE.has(url)) return;
   PATH_RPC_ERROR_ONCE.add(url);
-  const errorLike = err as AnyRecord;
-  const code = errorLike?.code ?? errorLike?.error?.code;
-  const message = errorLike?.message || errorLike?.error?.message || '';
+  const errorLike = err;
+  const code = readRpcErrorField(errorLike, 'code') ?? readRpcErrorField(readRpcErrorField(errorLike, 'error'), 'code');
+  const message =
+    readRpcErrorField(errorLike, 'message') ||
+    readRpcErrorField(readRpcErrorField(errorLike, 'error'), 'message') ||
+    '';
   rpcLogger.warn('PATH RPC failed; falling back', { url, code, message, ...meta });
 };
 
 const markRangeTooLargeError = (err: unknown): void => {
-  const errorLike = err as AnyRecord;
-  if (!errorLike || errorLike.__ce_range_too_large) return;
+  const errorLike = err;
+  if (!errorLike || readRpcErrorField(errorLike, '__ce_range_too_large')) return;
   try {
-    if (isLogsRangeTooLargeError(err)) errorLike.__ce_range_too_large = true;
+    if (isLogsRangeTooLargeError(err) && hasRpcErrorFields(errorLike)) errorLike.__ce_range_too_large = true;
   } catch {}
 };
 
 const isProviderSuccessLoggingEnabled = (): boolean => {
   try {
     if (typeof window === 'undefined') return false;
-    return (window as AnyRecord).CE_RPC_LOG_PROVIDER_SUCCESS === true;
+    return (window as RpcWindow).CE_RPC_LOG_PROVIDER_SUCCESS === true;
   } catch {
     return false;
   }
 };
 
-const logPathRpcSuccessOnce = (url: string, meta: AnyRecord = {}): void => {
+const logPathRpcSuccessOnce = (url: string, meta: UnknownRecord = {}): void => {
   if (!url) return;
   if (!isProviderSuccessLoggingEnabled()) return;
   if (!shouldLog('rpc', 'log')) return;
@@ -253,7 +313,7 @@ const logPathRpcSuccessOnce = (url: string, meta: AnyRecord = {}): void => {
   rpcLogger.log('PATH RPC ok', { url, ...meta });
 };
 
-const logRpcProviderSuccessOnce = (url: string, meta: AnyRecord = {}): void => {
+const logRpcProviderSuccessOnce = (url: string, meta: UnknownRecord = {}): void => {
   if (!url || !isProviderSuccessLoggingEnabled()) return;
   if (!shouldLog('rpc', 'log')) return;
   const key = `${url}|${toStr(meta.method)}|${toStr(meta.chainId)}`;
@@ -267,7 +327,7 @@ const readPreferPathRpcFlag = (chainId: number | null = null): boolean => {
   if (chainId != null && readRpcProviderMode() === 'infura_only' && getConfiguredPaidRpcHttpUrl(chainId)) return false;
   try {
     if (typeof globalThis !== 'undefined') {
-      const runtimeGlobal = globalThis as AnyRecord;
+      const runtimeGlobal = globalThis as RpcRuntimeGlobals;
       if (typeof runtimeGlobal.CE_PREFER_PATH_RPC !== 'undefined') {
         return !!runtimeGlobal.CE_PREFER_PATH_RPC;
       }
@@ -328,11 +388,12 @@ const normalizeAddress = (value: unknown): string => {
 };
 
 const getCurrentReadRpcAccount = (): { account: string; mismatch: boolean } => {
-  const runtimeGlobal = typeof globalThis !== 'undefined' ? (globalThis as AnyRecord) : {};
+  const runtimeGlobal: Partial<RpcRuntimeGlobals> =
+    typeof globalThis !== 'undefined' ? (globalThis as RpcRuntimeGlobals) : {};
   const selected = normalizeAddress(runtimeGlobal?.ethereum?.selectedAddress);
   let reduxAccount = '';
   try {
-    reduxAccount = normalizeAddress((store as AnyRecord)?.getState?.()?.profile?.account);
+    reduxAccount = normalizeAddress(store?.getState?.()?.profile?.account);
   } catch {}
   if (selected) {
     return {
@@ -368,7 +429,7 @@ const warmSponsoredSessionRpcAccess = ({
     .catch(() => {});
 };
 
-const resolveRpcMap = (rpcCfg: unknown): AnyRecord => {
+const resolveRpcMap = (rpcCfg: unknown): UnknownRecord => {
   if (!isObj(rpcCfg)) return {};
   return (
     (isObj(rpcCfg.rpcUrlsByChainId) && rpcCfg.rpcUrlsByChainId) ||
@@ -646,7 +707,7 @@ const clearTrackedSessionProviderCache = (sessionSlug = ''): void => {
   _sessionProviderCacheKeys.delete(slug);
 };
 
-addSponsoredAccessChangeListener((payload: SponsoredAccessChangePayload | AnyRecord = {}) => {
+addSponsoredAccessChangeListener((payload: Partial<SponsoredAccessChangePayload> = {}) => {
   if (toStr(payload?.resourceKey).trim() !== SPONSORED_RPC_RESOURCE_KEY) return;
   clearTrackedSessionProviderCache(payload?.sessionSlug);
 });
@@ -698,7 +759,7 @@ const buildReadProviderResolution = (
       : String(id);
   const key = `${providerMode}:${keyBase}`;
 
-  const chain = (getChainById(id) as AnyRecord | null) || null;
+  const chain = getChainById(id) || null;
   const publicUrls = filterPathUrls(chain?.rpcUrls?.public?.http, pathDefaultUrls, allowPathUrls);
   const defaultUrls = filterPathUrls(chain?.rpcUrls?.default?.http, pathDefaultUrls, allowPathUrls);
   const fallbackCandidate =
@@ -812,13 +873,13 @@ function _getCachedProvider(chainId: unknown, opts: ReadProviderResolutionOption
     sessionSponsoredUrlSet.size > 0 &&
     urls.some((url) => !sessionSponsoredUrlSet.has(toLower(url)));
 
-  const providerConfigs: any[] = urls.map((url, idx) => {
+  const providerConfigs: ethers.providers.FallbackProviderConfig[] = urls.map((url, idx) => {
     const isBackup = urls.length > 1 && idx === lastIndex;
-    const provider = new ethers.providers.JsonRpcProvider(url, staticNet) as AnyRecord;
+    const provider = new ethers.providers.JsonRpcProvider(url, staticNet);
     const isSponsoredRootUrl = hasSessionSponsoredFallbackUrls && sessionSponsoredUrlSet.has(toLower(url));
 
     const basePerform = provider.perform.bind(provider);
-    provider.perform = async (method: string, params: unknown) => {
+    provider.perform = async (method: string, params: unknown): Promise<unknown> => {
       try {
         const result = await basePerform(method, params);
         logRpcProviderSuccessOnce(url, { chainId: id, method, provider: providerLabel });
@@ -854,7 +915,7 @@ function _getCachedProvider(chainId: unknown, opts: ReadProviderResolutionOption
 
     // Central JSON-RPC read caching + in-flight dedupe (opt-in via window.ENABLE_RPC_DEBUG_STATS for stats,
     // and bypassable via window.CE_RPC_CACHE_DISABLED).
-    wrapEthersJsonRpcSend(provider as any, {
+    wrapEthersJsonRpcSend(provider, {
       chainId: id,
       providerKey: key,
       providerLabel,
@@ -873,7 +934,7 @@ function _getCachedProvider(chainId: unknown, opts: ReadProviderResolutionOption
     };
   });
 
-  const fp = new ethers.providers.FallbackProvider(providerConfigs as any, 1) as EthersProvider;
+  const fp = new ethers.providers.FallbackProvider(providerConfigs, 1) as EthersProvider;
   fp.pollingInterval = 12000;
   Object.defineProperty(fp, '__CE_RPC_META', {
     value: {
@@ -944,7 +1005,7 @@ function getReadProviderDiagnostics(
  */
 function getLocalAwareReadProviderForChain(chainId: unknown): EthersProvider {
   const id = Number(chainId || 0);
-  const injectedProvider = typeof window !== 'undefined' ? (window as AnyRecord).ethereum : null;
+  const injectedProvider = typeof window !== 'undefined' ? (window as RpcWindow).ethereum : null;
   if (
     shouldUseInjectedReadProviderForChain({
       targetChainId: id,
@@ -952,7 +1013,7 @@ function getLocalAwareReadProviderForChain(chainId: unknown): EthersProvider {
     })
   ) {
     try {
-      return new ethers.providers.Web3Provider(injectedProvider, 'any') as unknown as EthersProvider;
+      return new ethers.providers.Web3Provider(injectedProvider!, 'any');
     } catch {
       // Fall back to the cached read provider when the injected local provider is unavailable.
     }
@@ -964,12 +1025,12 @@ function getLocalAwareReadProviderForChain(chainId: unknown): EthersProvider {
  * Choose a local injected provider for a session when available, otherwise use the session read provider.
  */
 function getLocalAwareReadProviderForGroup(
-  groupKeyOrCfg: string | SessionConfigLike | null | undefined,
+  groupKeyOrCfg: unknown,
   options: ReadProviderGroupOptions | null = null,
 ): EthersProvider {
   const cfg = memoizedResolveSession(groupKeyOrCfg === undefined ? '' : groupKeyOrCfg) as SessionConfigLike;
   const chId = extractChainId(cfg, options);
-  const injectedProvider = typeof window !== 'undefined' ? (window as AnyRecord).ethereum : null;
+  const injectedProvider = typeof window !== 'undefined' ? (window as RpcWindow).ethereum : null;
   if (
     shouldUseInjectedReadProviderForChain({
       targetChainId: chId,
@@ -977,7 +1038,7 @@ function getLocalAwareReadProviderForGroup(
     })
   ) {
     try {
-      return new ethers.providers.Web3Provider(injectedProvider, 'any') as unknown as EthersProvider;
+      return new ethers.providers.Web3Provider(injectedProvider!, 'any');
     } catch {
       // Fall back to the session-aware read provider when the injected local provider is unavailable.
     }
@@ -989,7 +1050,7 @@ function getLocalAwareReadProviderForGroup(
  * Resolve a session key, slug, or config object to its read-only provider.
  */
 export function getReadProviderForGroup(
-  groupKeyOrCfg: string | SessionConfigLike | null | undefined,
+  groupKeyOrCfg: unknown,
   options: ReadProviderGroupOptions | null = null,
 ): EthersProvider {
   const cfg = memoizedResolveSession(groupKeyOrCfg === undefined ? '' : groupKeyOrCfg) as SessionConfigLike;

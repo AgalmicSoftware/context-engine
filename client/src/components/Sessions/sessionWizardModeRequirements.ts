@@ -95,11 +95,14 @@ const hasActiveResource = (profile: SessionModeProfile, resource: SessionModeRes
   return !stage || stage === 'active';
 };
 
+const isValidatedSessionModeProfile = (profile: unknown): profile is SessionModeProfile =>
+  !!profile && typeof profile === 'object' && validateSessionModeProfile(profile).valid;
+
 export const resolveSessionWizardModeRequirements = (
-  profile: SessionModeProfile | null | undefined,
+  profile: unknown,
   { hasPendingSbtDrafts = false, sessionConfig }: ResolveSessionWizardModeRequirementsOptions = {},
 ): SessionWizardModeRequirements => {
-  if (!profile || typeof profile !== 'object' || !validateSessionModeProfile(profile).valid) return emptyRequirements();
+  if (!isValidatedSessionModeProfile(profile)) return emptyRequirements();
 
   const authorityMode = String(profile.authority?.mode || '');
   const isWorkerCanonical = authorityMode === 'worker_canonical';

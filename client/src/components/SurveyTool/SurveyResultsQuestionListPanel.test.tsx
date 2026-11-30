@@ -25,6 +25,7 @@ const baseProps = {
   activeQuestionToggles: { __questionList__: true },
   onToggleQuestionList: jest.fn(),
   questionListDisplay: {
+    isInert: false,
     shouldRenderQuestionTable: true,
     showEmptyState: false,
   },

@@ -3,10 +3,10 @@ import { upsertCachedSessionWorkerConfig } from '../../utilities/session/session
 import { normalizeWorkerUrl as normalizeWorkerAuthUrl } from '../../utilities/worker/workerAuth.js';
 import { toStr } from '../../utilities/shared/primitives.js';
 import { shouldCacheSessionWorkerConfigAfterDeploy } from './sessionWizardWorkerState';
-import type { AnyRecord } from '../shellTypes';
+type UnknownRecord = Record<string, unknown>;
 
-type SponsoredBundleLike = AnyRecord & {
-  meta?: AnyRecord;
+type SponsoredBundleLike = UnknownRecord & {
+  meta?: UnknownRecord;
 };
 type SponsoredBundleInput = SponsoredBundleLike | null | undefined;
 
@@ -14,7 +14,7 @@ export const resolveSponsoredBundleBootstrapWorkerUrl = (bundle: SponsoredBundle
   normalizeWorkerAuthUrl(toStr(bundle?.bootstrapWorkerUrl || bundle?.meta?.sourceWorkerUrl || '').trim());
 
 export const buildSponsoredBundleAppliedStatusMessage = (sponsoredBundle: SponsoredBundleInput = {}): string => {
-  const normalizedBundle = normalizeSparseSponsoredBundlePayload(sponsoredBundle) as SponsoredBundleLike;
+  const normalizedBundle: UnknownRecord = normalizeSparseSponsoredBundlePayload(sponsoredBundle);
   const appliedLabels = [];
   if (toStr(normalizedBundle?.openaiKey).trim()) appliedLabels.push('OpenAI key');
   if (toStr(normalizedBundle?.arweaveJwk).trim()) appliedLabels.push('Arweave wallet');
@@ -50,12 +50,12 @@ export const cacheSessionWorkerConfigAfterDeploy = ({
 }: {
   deployStatusCode?: unknown;
   deployPartial?: unknown;
-  configSyncStatus?: AnyRecord | null;
+  configSyncStatus?: UnknownRecord | null;
   workerUrl?: unknown;
   slug?: unknown;
   sessionIdHex?: unknown;
   registryChainId?: unknown;
-  config?: AnyRecord | null;
+  config?: UnknownRecord | null;
 } = {}) => {
   if (
     !shouldCacheSessionWorkerConfigAfterDeploy({

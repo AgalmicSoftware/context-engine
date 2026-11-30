@@ -153,7 +153,7 @@ shows where.
    and in `docs/session-creation-guide.md` if `/new` shows it.
 
 `workers/sessionCorsWorker/sessionConfigEdits.test.mjs` fails if a key in
-step 1 is refused as unsupported, and `sessionSettingsWorkerSave.test.js`
+step 1 is refused as unsupported, and `sessionSettingsWorkerSave.test.ts`
 fails if the Settings page saves a key step 1 lacks. Nothing checks steps 3,
 4 or 6 for you.
 
@@ -184,7 +184,7 @@ second for anything else.
   `mcp/lib/workerClient.mjs`. Add it to `KNOWN_WORKER_FEATURES` in the site
   only if the admin page should ask for a Worker update when it is missing.
   Pin the string the site reads to `FEATURES` with a test that imports both,
-  as `client/src/domains/worker/workerReleaseContract.test.js` does.
+  as `client/src/domains/worker/workerReleaseContract.test.ts` does.
 
 ### A coordinator store
 

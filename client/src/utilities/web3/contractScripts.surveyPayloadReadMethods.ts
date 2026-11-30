@@ -1,9 +1,20 @@
 import { historicalResponseReadError, responseReadWindowOptions } from './responseReadWindow.js';
-import type { ContractScriptsMethodMap, ContractScriptsRuntimeDeps } from './contractScripts.runtimeDeps.js';
+import type {
+  SurveyPayloadReadDeps,
+  SurveyPayloadReadOptions,
+  SurveyReadContract,
+  SurveyPayloadReadContext,
+} from './contractScripts.types.js';
+type SessionInput = unknown;
+type PayloadReadMethods = ThisType<SurveyPayloadReadContext> & Record<string, (...args: never[]) => unknown>;
 
-export const createContractScriptsSurveyPayloadReadMethods = (
-  deps: ContractScriptsRuntimeDeps,
-): ContractScriptsMethodMap => {
+type UnknownRecord = Record<string, unknown>;
+const isResponsePayload = (value: unknown): value is UnknownRecord =>
+  !!value && typeof value === 'object' && !Array.isArray(value);
+const hasOptionalFields = (value: unknown): value is Readonly<UnknownRecord> => value !== null && value !== undefined;
+const readOptionalField = (value: unknown, key: string): unknown => (hasOptionalFields(value) ? value[key] : undefined);
+
+export const createContractScriptsSurveyPayloadReadMethods = (deps: SurveyPayloadReadDeps) => {
   const {
     ARWEAVE_ACTIVE,
     HASH_MISS_SENTINEL,
@@ -52,7 +63,12 @@ export const createContractScriptsSurveyPayloadReadMethods = (
   } = deps;
 
   return {
-    async getSurveyDataById(providerName: any, surveyId: any, groupKeyOrCfg: any, opts: any = {}) {
+    async getSurveyDataById(
+      providerName: unknown,
+      surveyId: unknown,
+      groupKeyOrCfg: SessionInput,
+      opts: SurveyPayloadReadOptions = {},
+    ) {
       if (!surveyId || surveyId === ethers.constants.HashZero) {
         return null;
       }
@@ -106,10 +122,10 @@ export const createContractScriptsSurveyPayloadReadMethods = (
             },
           });
           const surveyPayloadText = storageRead?.text;
-          let surveyData = null;
+          let surveyData: unknown = null;
           try {
             surveyData = JSON.parse(surveyPayloadText as string);
-          } catch (parseErr: any) {
+          } catch (parseErr) {
             throw await recordTerminalArweaveInvalidFailure({
               groupKeyOrCfg,
               txId: payloadPointerId,
@@ -130,7 +146,7 @@ export const createContractScriptsSurveyPayloadReadMethods = (
           );
         });
         return cloneJsonSafe(result);
-      } catch (error: any) {
+      } catch (error) {
         logArweaveMetadataFetchFailure({ scope: 'survey', error });
         if (opts && opts.throwOnFailure) throw error;
         return null;
@@ -138,7 +154,13 @@ export const createContractScriptsSurveyPayloadReadMethods = (
     },
 
     // === CHANGED: pass-through group to getResponse
-    async getSurveyResponse(providerName: any, userAddress: any, surveyId: any, groupKeyOrCfg: any, opts: any = {}) {
+    async getSurveyResponse(
+      providerName: unknown,
+      userAddress: unknown,
+      surveyId: unknown,
+      groupKeyOrCfg: SessionInput,
+      opts: SurveyPayloadReadOptions = {},
+    ) {
       const response = await this.getResponse(providerName, userAddress, surveyId, groupKeyOrCfg, {
         ...(opts && typeof opts === 'object' ? opts : {}),
         responseCategory: 'survey_response_payload',
@@ -146,7 +168,13 @@ export const createContractScriptsSurveyPayloadReadMethods = (
       return response;
     },
 
-    async getResponseHash(providerName: any, userAddress: any, id: any, groupKeyOrCfg: any, opts: any = {}) {
+    async getResponseHash(
+      providerName: unknown,
+      userAddress: unknown,
+      id: unknown,
+      groupKeyOrCfg: SessionInput,
+      opts: SurveyPayloadReadOptions = {},
+    ) {
       const cfg =
         opts && typeof opts === 'object' && opts._resolvedCfg && typeof opts._resolvedCfg === 'object'
           ? opts._resolvedCfg
@@ -162,10 +190,10 @@ export const createContractScriptsSurveyPayloadReadMethods = (
       }
 
       const provider = getSurveysReadProviderForSession(groupKeyOrCfg, cfg, chId);
-      const SurveyContract = new ethers.Contract(addr, SURVEYS, provider as any);
+      const SurveyContract = new ethers.Contract(addr, SURVEYS, provider) as SurveyReadContract;
 
       // 🔐 Normalize ID to bytes32
-      const ensureHash = (v: any) => {
+      const ensureHash = (v: unknown) => {
         try {
           if (cryptoUtils && typeof cryptoUtils.hashIdentifier === 'function') return cryptoUtils.hashIdentifier(v);
         } catch {}
@@ -217,14 +245,20 @@ export const createContractScriptsSurveyPayloadReadMethods = (
           return arweaveClient.hexToBase64url(arweaveHash);
         });
         return typeof result === 'string' && result ? result : null;
-      } catch (error: any) {
+      } catch (error) {
         if (throwOnError) throw error;
         contractsLog.error('Error getting response hash:', error);
         return null;
       }
     },
 
-    async getResponse(providerName: any, userAddress: any, id: any, groupKeyOrCfg: any, opts: any = {}) {
+    async getResponse(
+      providerName: unknown,
+      userAddress: unknown,
+      id: unknown,
+      groupKeyOrCfg: SessionInput,
+      opts: SurveyPayloadReadOptions = {},
+    ) {
       const cfg =
         opts && typeof opts === 'object' && opts._resolvedCfg && typeof opts._resolvedCfg === 'object'
           ? opts._resolvedCfg
@@ -243,10 +277,10 @@ export const createContractScriptsSurveyPayloadReadMethods = (
 
       const provider = getSurveysReadProviderForSession(groupKeyOrCfg, cfg, chId);
 
-      const SurveyContract = new ethers.Contract(addr, SURVEYS, provider as any);
+      const SurveyContract = new ethers.Contract(addr, SURVEYS, provider) as SurveyReadContract;
 
       // 🔐 Normalize ID to bytes32
-      const ensureHash = (v: any) => {
+      const ensureHash = (v: unknown) => {
         try {
           if (cryptoUtils && typeof cryptoUtils.hashIdentifier === 'function') return cryptoUtils.hashIdentifier(v);
         } catch {}
@@ -287,11 +321,11 @@ export const createContractScriptsSurveyPayloadReadMethods = (
         const responseKey = `${responderLower}|${idB32}`;
 
         try {
-          const globalMocks =
+          const globalMocks: unknown =
             window.__CE_E2E_MOCKED_VIEWED_RESPONSES__ && typeof window.__CE_E2E_MOCKED_VIEWED_RESPONSES__ === 'object'
               ? window.__CE_E2E_MOCKED_VIEWED_RESPONSES__
               : null;
-          const globalHit = globalMocks?.[responseKey];
+          const globalHit = readOptionalField(globalMocks, responseKey);
           if (globalHit && typeof globalHit === 'object') {
             return cloneJsonSafe(globalHit);
           }
@@ -300,8 +334,8 @@ export const createContractScriptsSurveyPayloadReadMethods = (
         try {
           const raw = window.sessionStorage?.getItem('ce:e2e:mockedViewedResponses:v1');
           if (!raw) return null;
-          const parsed = JSON.parse(raw);
-          const hit = parsed?.[responseKey];
+          const parsed: unknown = JSON.parse(raw);
+          const hit = readOptionalField(parsed, responseKey);
           if (hit && typeof hit === 'object') {
             return cloneJsonSafe(hit);
           }
@@ -392,10 +426,10 @@ export const createContractScriptsSurveyPayloadReadMethods = (
             },
           });
           const arweaveData = storageRead?.text;
-          let responseJson = null;
+          let responseJson: unknown = null;
           try {
             responseJson = JSON.parse(arweaveData as string);
-          } catch (parseErr: any) {
+          } catch (parseErr) {
             throw await recordTerminalArweaveInvalidFailure({
               groupKeyOrCfg,
               txId: payloadPointerId,
@@ -404,7 +438,7 @@ export const createContractScriptsSurveyPayloadReadMethods = (
             });
           }
           if (rawPayload) {
-            if (!responseJson || typeof responseJson !== 'object' || Array.isArray(responseJson)) {
+            if (!isResponsePayload(responseJson)) {
               throw new Error('The stored response payload is not an object.');
             }
             return responseJson;
@@ -420,14 +454,19 @@ export const createContractScriptsSurveyPayloadReadMethods = (
           );
         });
         return cloneJsonSafe(result);
-      } catch (error: any) {
+      } catch (error) {
         logArweaveMetadataFetchFailure({ scope: 'response', error });
         if (throwOnError) throw error;
         return null;
       }
     },
 
-    async getQuestionHash(providerName: any, questionId: any, groupKeyOrCfg: any, opts: any = {}) {
+    async getQuestionHash(
+      providerName: unknown,
+      questionId: unknown,
+      groupKeyOrCfg: SessionInput,
+      opts: SurveyPayloadReadOptions = {},
+    ) {
       const cfg = resolveSession(groupKeyOrCfg || '');
       const gAddrs = getSessionAddresses(cfg);
       const addr = gAddrs.surveys?.address;
@@ -448,10 +487,10 @@ export const createContractScriptsSurveyPayloadReadMethods = (
         return null;
       }
 
-      const SurveyContract = new ethers.Contract(addr, SURVEYS, provider as any);
+      const SurveyContract = new ethers.Contract(addr, SURVEYS, provider) as SurveyReadContract;
 
       // 🔐 Normalize
-      const ensureHash = (v: any) => {
+      const ensureHash = (v: unknown) => {
         try {
           if (cryptoUtils && typeof cryptoUtils.hashIdentifier === 'function') return cryptoUtils.hashIdentifier(v);
         } catch {}
@@ -492,15 +531,21 @@ export const createContractScriptsSurveyPayloadReadMethods = (
           HASH_READ_MAX_ENTRIES,
         );
         return result;
-      } catch (error: any) {
+      } catch (error) {
         if (isCallExceptionError(error)) {
           READ_MEMO.questionHash.delete(memoKey);
           const didLog = markHashRevertLoggedOnce(questionHashRevertLogged, memoKey);
           if (didLog) {
             contractsLog.warn('Question hash lookup reverted; not memoizing a long-lived miss.', {
               questionId: qId,
-              code: error?.code ?? error?.error?.code ?? null,
-              message: error?.message || error?.error?.message || '',
+              code:
+                readOptionalField(error, 'code') ??
+                readOptionalField(readOptionalField(error, 'error'), 'code') ??
+                null,
+              message:
+                readOptionalField(error, 'message') ||
+                readOptionalField(readOptionalField(error, 'error'), 'message') ||
+                '',
             });
           }
           // Treat revert as "hash unavailable" (not a transport failure), even in strict mode.
@@ -513,7 +558,12 @@ export const createContractScriptsSurveyPayloadReadMethods = (
       }
     },
 
-    async getSurveyHash(providerName: any, surveyId: any, groupKeyOrCfg: any, opts: any = {}) {
+    async getSurveyHash(
+      providerName: unknown,
+      surveyId: unknown,
+      groupKeyOrCfg: SessionInput,
+      opts: SurveyPayloadReadOptions = {},
+    ) {
       if (!surveyId || surveyId === ethers.constants.HashZero) {
         return null;
       }
@@ -535,10 +585,10 @@ export const createContractScriptsSurveyPayloadReadMethods = (
         return null;
       }
 
-      const SurveyContract = new ethers.Contract(addr, SURVEYS, provider as any);
+      const SurveyContract = new ethers.Contract(addr, SURVEYS, provider) as SurveyReadContract;
 
       // 🔐 Normalize
-      const ensureHash = (v: any) => {
+      const ensureHash = (v: unknown) => {
         try {
           if (cryptoUtils && typeof cryptoUtils.hashIdentifier === 'function') return cryptoUtils.hashIdentifier(v);
         } catch {}
@@ -579,15 +629,21 @@ export const createContractScriptsSurveyPayloadReadMethods = (
           HASH_READ_MAX_ENTRIES,
         );
         return result;
-      } catch (error: any) {
+      } catch (error) {
         if (isCallExceptionError(error)) {
           READ_MEMO.surveyHash.delete(memoKey);
           const didLog = markHashRevertLoggedOnce(surveyHashRevertLogged, memoKey);
           if (didLog) {
             contractsLog.warn('Survey hash lookup reverted; not memoizing a long-lived miss.', {
               surveyId: sId,
-              code: error?.code ?? error?.error?.code ?? null,
-              message: error?.message || error?.error?.message || '',
+              code:
+                readOptionalField(error, 'code') ??
+                readOptionalField(readOptionalField(error, 'error'), 'code') ??
+                null,
+              message:
+                readOptionalField(error, 'message') ||
+                readOptionalField(readOptionalField(error, 'error'), 'message') ||
+                '',
             });
           }
           // Treat revert as "hash unavailable" (not a transport failure), even in strict mode.
@@ -601,7 +657,12 @@ export const createContractScriptsSurveyPayloadReadMethods = (
     },
 
     // === CHANGED: +groupKeyOrCfg (optional). Threads group to getQuestionHash.
-    async getQuestionData(providerName: any, questionId: any, groupKeyOrCfg: any, opts: any = {}) {
+    async getQuestionData(
+      providerName: unknown,
+      questionId: unknown,
+      groupKeyOrCfg: SessionInput,
+      opts: SurveyPayloadReadOptions = {},
+    ) {
       const qId = String(questionId || '').toLowerCase();
       const { baseKey } = resolveReadContext(groupKeyOrCfg);
       const modeTag = buildDecryptModeTag(opts);
@@ -655,10 +716,10 @@ export const createContractScriptsSurveyPayloadReadMethods = (
             contractsLog.error(`No data found for question payload pointer: ${payloadPointerId}`);
             return null;
           }
-          let questionData = null;
+          let questionData: unknown = null;
           try {
             questionData = JSON.parse(questionDataString);
-          } catch (parseErr: any) {
+          } catch (parseErr) {
             throw await recordTerminalArweaveInvalidFailure({
               groupKeyOrCfg,
               txId: payloadPointerId,
@@ -680,7 +741,7 @@ export const createContractScriptsSurveyPayloadReadMethods = (
           );
         });
         return cloneJsonSafe(result);
-      } catch (error: any) {
+      } catch (error) {
         logArweaveMetadataFetchFailure({ scope: 'question', error });
         if (opts && opts.throwOnFailure) throw error;
         return null;
@@ -690,13 +751,21 @@ export const createContractScriptsSurveyPayloadReadMethods = (
     // Decrypt masked question metadata without re-downloading the payload from Arweave.
     // This is useful for "gate just changed" refreshes where we already have the encrypted
     // prompt/options/tags envelopes cached locally.
-    async decryptQuestionPayloadInPlace(questionData: any, groupKeyOrCfg: any = null, opts: any = {}) {
+    async decryptQuestionPayloadInPlace<T>(
+      questionData: T,
+      groupKeyOrCfg: SessionInput = null,
+      opts: SurveyPayloadReadOptions = {},
+    ) {
       return deps.contractMetadataResolutionHelpers.maybeDecryptQuestionPayload(questionData, groupKeyOrCfg, opts);
     },
 
     // Decrypt masked survey metadata without re-downloading the payload from Arweave.
-    async decryptSurveyPayloadInPlace(surveyData: any, groupKeyOrCfg: any = null, opts: any = {}) {
+    async decryptSurveyPayloadInPlace<T>(
+      surveyData: T,
+      groupKeyOrCfg: SessionInput = null,
+      opts: SurveyPayloadReadOptions = {},
+    ) {
       return deps.contractMetadataResolutionHelpers.maybeDecryptSurveyPayload(surveyData, groupKeyOrCfg, opts);
     },
-  };
+  } satisfies PayloadReadMethods;
 };

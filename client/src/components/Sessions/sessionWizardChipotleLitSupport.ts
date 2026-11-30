@@ -1,10 +1,25 @@
 import { isWorkerAuthorizedLitConfig } from '../../../../shared/litChipotleAction.mjs';
 import { toStr } from '../../utilities/shared/primitives.js';
 import { DEFAULT_CHIPOTLE_ACTION } from '../../utilities/crypto/litChipotleCatalog.js';
-import type { AnyRecord, WorkerSecretSyncResult, WorkerSecretsLike } from '../shellTypes';
+import type { WorkerSecretSyncResult, WorkerSecretsLike } from '../shellTypes';
 
-type AsyncShellResult = AnyRecord | null | undefined;
-type AsyncShellCallback<TResult = AsyncShellResult | void> = (input: AnyRecord) => Promise<TResult>;
+type UnknownRecord = Record<string, unknown>;
+
+type AsyncShellResult = UnknownRecord | null | undefined;
+type AsyncShellCallback<TInput, TResult = unknown> = (input: TInput) => Promise<TResult>;
+type WorkerTarget = { workerUrl: string; slug: string; account: string };
+type SignAdminInput = { action: string; body: UnknownRecord; targetSlug: string; workerUrl: string };
+type PostLitInput = { auth: AsyncShellResult; requestBody: UnknownRecord; workerUrl: string; slug: string };
+type ProvisionedInput = WorkerTarget & {
+  litActionCid: string;
+  litGroupId: string;
+  litAuthorizationVersion: string;
+  litAuthorizationSigner: string;
+};
+type BootstrappedInput<TResult> = ProvisionedInput & { apiBase: string; litPkpId: string; result: TResult };
+type LitActionRequest = UnknownRecord & { actionCode: string; actionName: string; actionDescription: string };
+const hasFields = (value: unknown): value is Readonly<UnknownRecord> => value !== null && value !== undefined;
+const readOptionalField = (value: unknown, key: string): unknown => (hasFields(value) ? value[key] : undefined);
 
 export type LitProvisionSyncResult = WorkerSecretSyncResult & {
   litAuthorizationVersion?: string;
@@ -23,7 +38,7 @@ export type LitBootstrapSyncResult = WorkerSecretSyncResult & {
 };
 
 const toTrimmedString = (value: unknown): string => toStr(value).trim();
-const toErrorMessage = (err: unknown): string => toTrimmedString((err as AnyRecord)?.message || err);
+const toErrorMessage = (err: unknown): string => toTrimmedString(readOptionalField(err, 'message') || err);
 const defaultWait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 const TRANSIENT_LIT_SYNC_ERROR_PATTERNS = [
@@ -44,19 +59,19 @@ const isTransientLitSyncError = (err: unknown): boolean => {
 export const SESSION_WIZARD_CHIPOTLE_DEFAULT_ACTION = DEFAULT_CHIPOTLE_ACTION;
 
 export const buildSessionWizardLitBootstrapRequest = (
-  workerSecrets: WorkerSecretsLike | AnyRecord = {},
+  workerSecrets: WorkerSecretsLike | UnknownRecord = {},
   {
     sessionName = '',
   }: {
     sessionName?: unknown;
   } = {},
-): AnyRecord | null => {
-  const litApiBase = toTrimmedString((workerSecrets as AnyRecord)?.litApiBase);
-  const litGroupId = toTrimmedString((workerSecrets as AnyRecord)?.litGroupId);
-  const litPkpId = toTrimmedString((workerSecrets as AnyRecord)?.litPkpId);
-  const litActionCid = toTrimmedString((workerSecrets as AnyRecord)?.litActionCid);
-  const litAccountApiKey = toTrimmedString((workerSecrets as AnyRecord)?.litAccountApiKey);
-  const litUsageApiKey = toTrimmedString((workerSecrets as AnyRecord)?.litUsageApiKey);
+): LitActionRequest | null => {
+  const litApiBase = toTrimmedString(workerSecrets?.litApiBase);
+  const litGroupId = toTrimmedString(workerSecrets?.litGroupId);
+  const litPkpId = toTrimmedString(workerSecrets?.litPkpId);
+  const litActionCid = toTrimmedString(workerSecrets?.litActionCid);
+  const litAccountApiKey = toTrimmedString(workerSecrets?.litAccountApiKey);
+  const litUsageApiKey = toTrimmedString(workerSecrets?.litUsageApiKey);
 
   if (litAccountApiKey) {
     return {
@@ -83,12 +98,12 @@ export const buildSessionWizardLitBootstrapRequest = (
 };
 
 export const buildSessionWizardLitProvisionRequest = (
-  workerSecrets: WorkerSecretsLike | AnyRecord = {},
-): AnyRecord | null => {
-  const litApiBase = toTrimmedString((workerSecrets as AnyRecord)?.litApiBase);
-  const litGroupId = toTrimmedString((workerSecrets as AnyRecord)?.litGroupId);
-  const litPkpId = toTrimmedString((workerSecrets as AnyRecord)?.litPkpId);
-  const litActionCid = toTrimmedString((workerSecrets as AnyRecord)?.litActionCid);
+  workerSecrets: WorkerSecretsLike | UnknownRecord = {},
+): LitActionRequest | null => {
+  const litApiBase = toTrimmedString(workerSecrets?.litApiBase);
+  const litGroupId = toTrimmedString(workerSecrets?.litGroupId);
+  const litPkpId = toTrimmedString(workerSecrets?.litPkpId);
+  const litActionCid = toTrimmedString(workerSecrets?.litActionCid);
 
   if (litActionCid || !litApiBase || !litGroupId || !litPkpId) {
     return null;
@@ -125,11 +140,11 @@ export const syncWorkerLitActionProvisionAfterDeploy = async ({
   workerUrl?: string;
   account?: string;
   slug?: string;
-  provisionRequest?: AnyRecord | null;
-  signAdminAction?: AsyncShellCallback;
-  postProvision?: AsyncShellCallback<AsyncShellResult>;
-  ensureSessionConfig?: AsyncShellCallback;
-  applyProvisionedConfig?: AsyncShellCallback;
+  provisionRequest?: UnknownRecord | null;
+  signAdminAction?: AsyncShellCallback<SignAdminInput, AsyncShellResult>;
+  postProvision?: AsyncShellCallback<PostLitInput, AsyncShellResult>;
+  ensureSessionConfig?: AsyncShellCallback<WorkerTarget>;
+  applyProvisionedConfig?: AsyncShellCallback<ProvisionedInput>;
   retryDelaysMs?: number[];
   wait?: (ms: number) => Promise<void>;
 } = {}): Promise<LitProvisionSyncResult> => {
@@ -241,7 +256,7 @@ export const syncWorkerLitActionProvisionAfterDeploy = async ({
   };
 };
 
-export const syncWorkerLitSessionBootstrapAfterDeploy = async ({
+export const syncWorkerLitSessionBootstrapAfterDeploy = async <TResult extends AsyncShellResult = AsyncShellResult>({
   workerUrl = '',
   account = '',
   slug = '',
@@ -256,11 +271,11 @@ export const syncWorkerLitSessionBootstrapAfterDeploy = async ({
   workerUrl?: string;
   account?: string;
   slug?: string;
-  bootstrapRequest?: AnyRecord | null;
-  signAdminAction?: AsyncShellCallback;
-  postBootstrap?: AsyncShellCallback<AsyncShellResult>;
-  ensureSessionConfig?: AsyncShellCallback;
-  applyBootstrappedConfig?: AsyncShellCallback;
+  bootstrapRequest?: UnknownRecord | null;
+  signAdminAction?: AsyncShellCallback<SignAdminInput, AsyncShellResult>;
+  postBootstrap?: AsyncShellCallback<PostLitInput, TResult>;
+  ensureSessionConfig?: AsyncShellCallback<WorkerTarget>;
+  applyBootstrappedConfig?: AsyncShellCallback<BootstrappedInput<TResult | undefined>>;
   retryDelaysMs?: number[];
   wait?: (ms: number) => Promise<void>;
 } = {}): Promise<LitBootstrapSyncResult> => {
@@ -312,7 +327,7 @@ export const syncWorkerLitSessionBootstrapAfterDeploy = async ({
       const litAuthorizationVersion = toTrimmedString(result?.litAuthorizationVersion);
       const litAuthorizationSigner = toTrimmedString(result?.litAuthorizationSigner);
       const litPkpId = toTrimmedString(result?.litPkpId);
-      const apiBase = toTrimmedString(result?.apiBase || result?.litCredentials?.litApiBase);
+      const apiBase = toTrimmedString(result?.apiBase || readOptionalField(result?.litCredentials, 'litApiBase'));
       if (
         !litActionCid ||
         !litGroupId ||

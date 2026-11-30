@@ -24,11 +24,16 @@ import {
   normalizeWorkerSecrets,
   sanitizeSessionWizardSponsoredFieldSnapshotForLitMode,
 } from '../sessionWizardWorkerSecretSupport';
-import type { AnyRecord, WorkerSecretsLike } from '../../shellTypes';
+import type { WorkerSecretsLike } from '../../shellTypes';
+
 import type { MutableRefObject } from 'react';
 
-type SponsoredBundleLike = AnyRecord & {
-  meta?: AnyRecord;
+type UnknownRecord = Record<string, unknown>;
+
+type SponsoredContextLike = UnknownRecord & { fields?: UnknownRecord };
+
+type SponsoredBundleLike = UnknownRecord & {
+  meta?: UnknownRecord;
 };
 
 type SponsoredBundleBaselineState = {
@@ -37,24 +42,24 @@ type SponsoredBundleBaselineState = {
   deployComplete?: boolean;
   deployWorkerUrl?: string;
   corsWorkerUrl?: string;
-  provisionedSponsoredContext?: AnyRecord;
+  provisionedSponsoredContext?: SponsoredContextLike;
   workerSecretsEnabled?: boolean;
 };
 
 type SponsoredBundleRefs = {
-  draftRef?: MutableRefObject<AnyRecord | null>;
-  deployFormRef?: MutableRefObject<AnyRecord | null>;
+  draftRef?: MutableRefObject<UnknownRecord | null>;
+  deployFormRef?: MutableRefObject<UnknownRecord | null>;
   deployCompleteRef?: MutableRefObject<boolean>;
   deployWorkerUrlRef?: MutableRefObject<string>;
-  provisionedSponsoredContextRef?: MutableRefObject<AnyRecord | null>;
+  provisionedSponsoredContextRef?: MutableRefObject<UnknownRecord | null>;
   workerSecretsEnabledRef?: MutableRefObject<boolean>;
 };
 
 type SponsoredBundleDeploymentStateUpdate = {
-  deployForm?: AnyRecord;
+  deployForm?: UnknownRecord;
   deployComplete?: boolean;
   deployWorkerUrl?: string;
-  provisionedSponsoredContext?: AnyRecord;
+  provisionedSponsoredContext?: SponsoredContextLike;
   workerUrlAutoFilled?: boolean;
 };
 
@@ -81,7 +86,7 @@ export type UseSponsoredBundleLifecycleOptions = {
   updateWorkerSecretState?: (nextState: SponsoredBundleWorkerSecretStateUpdate) => void;
 };
 
-const normalizeProvisionedSponsoredContextForState = (value: AnyRecord | null | undefined = {}): AnyRecord => {
+const normalizeProvisionedSponsoredContextForState = (value: SponsoredContextLike | null | undefined = {}) => {
   const source = value && typeof value === 'object' ? value : {};
   return {
     ...buildEmptyProvisionedSponsoredContext(),
@@ -196,9 +201,9 @@ const useSponsoredBundleLifecycle = ({
       baselineSecrets = {},
       appliedBundle = {},
     }: {
-      currentSecrets?: WorkerSecretsLike | AnyRecord;
-      baselineSecrets?: WorkerSecretsLike | AnyRecord;
-      appliedBundle?: SponsoredBundleLike | AnyRecord;
+      currentSecrets?: WorkerSecretsLike | UnknownRecord;
+      baselineSecrets?: WorkerSecretsLike | UnknownRecord;
+      appliedBundle?: SponsoredBundleLike;
     } = {}) => {
       const next = normalizeWorkerSecrets(currentSecrets);
       const baseline = normalizeWorkerSecrets(baselineSecrets);
@@ -235,15 +240,15 @@ const useSponsoredBundleLifecycle = ({
       baseline = {},
       appliedBundle = {},
     }: {
-      currentSecrets?: WorkerSecretsLike | AnyRecord;
-      currentDeployForm?: AnyRecord;
+      currentSecrets?: WorkerSecretsLike | UnknownRecord;
+      currentDeployForm?: UnknownRecord;
       currentDeployComplete?: boolean;
       currentDeployWorkerUrl?: string;
       currentCorsWorkerUrl?: string;
-      currentProvisionedSponsoredContext?: AnyRecord;
+      currentProvisionedSponsoredContext?: UnknownRecord;
       currentWorkerSecretsEnabled?: boolean;
-      baseline?: SponsoredBundleBaselineState | AnyRecord;
-      appliedBundle?: SponsoredBundleLike | AnyRecord;
+      baseline?: SponsoredBundleBaselineState;
+      appliedBundle?: SponsoredBundleLike;
     } = {}) => {
       const resolvedBaseline = baseline && typeof baseline === 'object' ? baseline : {};
       const normalizedApplied = normalizeSparseSponsoredBundlePayload(appliedBundle) as SponsoredBundleLike;
@@ -283,10 +288,7 @@ const useSponsoredBundleLifecycle = ({
   }, []);
 
   const syncSponsoredBootstrapFundingContext = useCallback(
-    (
-      bundle: SponsoredBundleLike | AnyRecord | null = null,
-      targetSessionSlugOverride: string | undefined = undefined,
-    ) => {
+    (bundle: SponsoredBundleLike | null = null, targetSessionSlugOverride: string | undefined = undefined) => {
       const sourceBundle = bundle && typeof bundle === 'object' ? bundle : sponsoredBundleAppliedBundleRef.current;
       const sponsoredFundingContext = normalizeSponsoredBootstrapFundingContext({
         sessionSlug: sourceBundle?.meta?.sourceSessionSlug,
@@ -352,7 +354,7 @@ const useSponsoredBundleLifecycle = ({
   ]);
 
   const applySponsoredBundleOverrides = useCallback(
-    (bundle: SponsoredBundleLike | AnyRecord = {}, applyKey = '', terminalTxId = '') => {
+    (bundle: SponsoredBundleLike = {}, applyKey = '', terminalTxId = '') => {
       const normalizedBundle = normalizeSparseSponsoredBundlePayload(bundle) as SponsoredBundleLike;
       let baselineSource = {
         workerSecrets: getCurrentWorkerSecrets(),
@@ -518,7 +520,7 @@ const useSponsoredBundleLifecycle = ({
       } catch (error) {
         if (cancelled) return;
         restoreSponsoredBundleOverrides();
-        const errorLike = error && typeof error === 'object' ? (error as AnyRecord) : {};
+        const errorLike = error && typeof error === 'object' ? (error as UnknownRecord) : {};
         const code = toStr(errorLike?.code || '')
           .trim()
           .toLowerCase();

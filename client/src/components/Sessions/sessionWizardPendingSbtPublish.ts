@@ -5,8 +5,23 @@ import { hasPasswordMintForSbtMintMode } from '../../utilities/sbt/sbtMintMode.j
 import { upsertSbtPasswordRecoveryCodes } from '../../utilities/sbt/sbtPasswordRecoveryStore.js';
 import { normalizeWorkerUrl as normalizeWorkerAuthUrl } from '../../utilities/worker/workerAuth.js';
 import { toStr } from '../../utilities/shared/primitives.js';
-import type { AnyRecord, ChainIdLike } from '../shellTypes';
+import type { ChainIdLike } from '../shellTypes';
 import type { PendingSbtDraftLike } from './sessionWizardSbtSelections';
+
+type UnknownRecord = Record<string, unknown>;
+const hasFields = (value: unknown): value is Readonly<UnknownRecord> => value !== null && value !== undefined;
+const readOptionalField = (value: unknown, key: string): unknown => (hasFields(value) ? value[key] : undefined);
+type PendingSessionConfig = UnknownRecord & {
+  contracts?: unknown;
+};
+type PendingSbtComponentProps = UnknownRecord & { sessionConfigOverride?: unknown };
+type FinalizeDraftInput = Parameters<typeof finalizeDeferredCreateSbtDraftUpload>[0];
+type FinalizedDraftUpload = {
+  tokenURI?: unknown;
+  metadataPreview?: unknown;
+  authoringPayload?: unknown;
+};
+type RecoveryCodeResult = { ok?: boolean; status?: string; passwords?: string[] };
 
 type PendingSbtCreateOptions = {
   useConfiguredDeterministic?: boolean;
@@ -40,7 +55,7 @@ type CreateSbtForPendingDraft = (
   hashedPasswords: unknown[],
   tokenURI: string,
   finalGroupPasswordHash: string,
-  sessionConfigForDeploy: AnyRecord,
+  sessionConfigForDeploy: PendingSessionConfig,
   create2Salt: string,
   createOptions: PendingSbtCreateOptions,
 ) => Promise<PendingSbtDeployReceipt>;
@@ -50,12 +65,13 @@ type DeploySessionWizardPendingSbtDraftResult = {
   receipt: PendingSbtDeployReceipt;
 };
 
-const createSessionWizardPendingDraftSbt = contractScripts.createSBT as CreateSbtForPendingDraft;
+// Called on the gateway, not copied off it: createSBT reads its sibling methods through `this`.
+const createSessionWizardPendingDraftSbt: CreateSbtForPendingDraft = (...args) => contractScripts.createSBT(...args);
 
 export const FEATURED_DRAFT_GATE_AUTO_LINK_GATE_ID = 'gate-1';
 export const FEATURED_DRAFT_GATE_AUTO_LINK_SOURCE = 'defaultFeaturedSBTs';
 
-export const normalizeFeaturedDraftGateAutoLink = (value: AnyRecord | null = null): AnyRecord | null => {
+export const normalizeFeaturedDraftGateAutoLink = (value: UnknownRecord | null = null) => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const address = toStr(value?.address).trim();
   if (!address || !ethers.utils.isAddress(address)) return null;
@@ -68,13 +84,22 @@ export const normalizeFeaturedDraftGateAutoLink = (value: AnyRecord | null = nul
 };
 
 export const buildPendingSbtDeployContextSignature = (
-  sessionLike: AnyRecord = {},
+  sessionLike: PendingSessionConfig = {},
   fallbackChainId: ChainIdLike = null,
 ): string => {
   // Stronger invalidation and slug-finalization rules for linked pending SBT drafts remain future work.
   const chainId =
-    Number(sessionLike?.networkChainId || sessionLike?.contracts?.sbtFactory?.chainId || fallbackChainId || 0) || 0;
-  const sbtFactoryAddress = toStr(sessionLike?.contracts?.sbtFactory?.address || sessionLike?.sbtFactoryAddress || '')
+    Number(
+      sessionLike?.networkChainId ||
+        readOptionalField(readOptionalField(sessionLike?.contracts, 'sbtFactory'), 'chainId') ||
+        fallbackChainId ||
+        0,
+    ) || 0;
+  const sbtFactoryAddress = toStr(
+    readOptionalField(readOptionalField(sessionLike?.contracts, 'sbtFactory'), 'address') ||
+      sessionLike?.sbtFactoryAddress ||
+      '',
+  )
     .trim()
     .toLowerCase();
   return `${chainId}|${sbtFactoryAddress}`;
@@ -88,8 +113,8 @@ export const finalizeSessionWizardPendingSbtDraft = async ({
 }: {
   draftEntry?: PendingSbtDraftLike;
   workerUrlOverride?: string;
-  createSbtComponentProps?: AnyRecord;
-  finalizeDeferredDraftUpload?: (args?: AnyRecord) => Promise<AnyRecord>;
+  createSbtComponentProps?: PendingSbtComponentProps;
+  finalizeDeferredDraftUpload?: (args?: FinalizeDraftInput) => Promise<FinalizedDraftUpload>;
 } = {}): Promise<PendingSbtDraftLike> => {
   const existingTokenUri = toStr(draftEntry?.tokenURI).trim();
   if (existingTokenUri) {
@@ -108,7 +133,7 @@ export const finalizeSessionWizardPendingSbtDraft = async ({
 
   const existingSessionConfig =
     createSbtComponentProps?.sessionConfigOverride && typeof createSbtComponentProps.sessionConfigOverride === 'object'
-      ? createSbtComponentProps.sessionConfigOverride
+      ? (createSbtComponentProps.sessionConfigOverride as UnknownRecord)
       : {};
   const effectiveWorkerUrl = normalizeWorkerAuthUrl(
     toStr(workerUrlOverride || existingSessionConfig?.corsWorkerUrl).trim(),
@@ -148,10 +173,14 @@ export const deploySessionWizardPendingSbtDraft = async ({
 }: {
   sbtDraft?: PendingSbtDraftLike;
   providerLike?: unknown;
-  sessionConfigForDeploy?: AnyRecord;
+  sessionConfigForDeploy?: PendingSessionConfig;
   workerUrlOverride?: string;
-  createSbtComponentProps?: AnyRecord;
-  finalizePendingDraft?: (args?: AnyRecord) => Promise<PendingSbtDraftLike>;
+  createSbtComponentProps?: PendingSbtComponentProps;
+  finalizePendingDraft?: (args?: {
+    draftEntry?: PendingSbtDraftLike;
+    workerUrlOverride?: string;
+    createSbtComponentProps?: PendingSbtComponentProps;
+  }) => Promise<PendingSbtDraftLike>;
   createSBT?: CreateSbtForPendingDraft;
 } = {}): Promise<DeploySessionWizardPendingSbtDraftResult> => {
   const finalizedDraft = await finalizePendingDraft({
@@ -192,8 +221,13 @@ export const persistSessionWizardSbtRecoveryCodes = ({
 }: {
   finalizedDraft?: PendingSbtDraftLike;
   sbtAddress?: string;
-  sessionConfigForDeploy?: AnyRecord;
-  writeRecoveryCodes?: (args?: AnyRecord) => AnyRecord;
+  sessionConfigForDeploy?: PendingSessionConfig;
+  writeRecoveryCodes?: (args?: {
+    chainId?: number | null;
+    sbtAddress?: string;
+    passwords?: string[];
+    mode?: 'replace';
+  }) => RecoveryCodeResult;
 } = {}) => {
   const codesToStore = finalizedDraft.usesInviteCodes
     ? [toStr(finalizedDraft.groupPassword).trim()].filter(Boolean)
@@ -215,7 +249,7 @@ export const persistSessionWizardSbtRecoveryCodes = ({
     Number(
       finalizedDraft.networkChainId ||
         sessionConfigForDeploy?.networkChainId ||
-        sessionConfigForDeploy?.contracts?.sbtFactory?.chainId ||
+        readOptionalField(readOptionalField(sessionConfigForDeploy?.contracts, 'sbtFactory'), 'chainId') ||
         0,
     ) || null;
 

@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 
@@ -5,7 +6,9 @@ import SurveyQuestionsSurveyAnswersView from './SurveyQuestionsSurveyAnswersView
 
 describe('SurveyQuestionsSurveyAnswersView', () => {
   const onWarning = jest.fn();
-  const renderQuestionAnswer = jest.fn((question) => (
+  const renderQuestionAnswer = mockWithArgs<
+    Parameters<React.ComponentProps<typeof SurveyQuestionsSurveyAnswersView>['renderQuestionAnswer']>
+  >()((question) => (
     <div key={question.id} data-testid={`answer-${question.id}`}>
       {question.prompt}
     </div>

@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import {
   runSurveyResultsBrowserDownload,
   runSurveyResultsExportController,
@@ -181,8 +182,8 @@ describe('surveyResultsExportController', () => {
       createObjectURL?: (blob: Blob) => string;
     };
     const originalCreateObjectURL = urlConstructor.createObjectURL;
-    const createObjectURL = jest.fn(() => 'blob:survey-results-download');
-    let clickedAnchor: HTMLAnchorElement | null = null;
+    const createObjectURL = mockWithArgs<[Blob]>()(() => 'blob:survey-results-download');
+    const clicked = { anchor: null as HTMLAnchorElement | null };
     Object.defineProperty(urlConstructor, 'createObjectURL', {
       configurable: true,
       value: createObjectURL,
@@ -190,7 +191,7 @@ describe('surveyResultsExportController', () => {
     const clickSpy = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function recordClickedAnchor(
       this: HTMLAnchorElement,
     ) {
-      clickedAnchor = this;
+      clicked.anchor = this;
     });
 
     try {
@@ -212,11 +213,11 @@ describe('surveyResultsExportController', () => {
           reader.readAsText(blob);
         }),
       ).resolves.toBe('downloaded contents');
-      expect(clickedAnchor).not.toBeNull();
-      expect(clickedAnchor?.getAttribute('hidden')).toBe('');
-      expect(clickedAnchor?.getAttribute('href')).toBe('blob:survey-results-download');
-      expect(clickedAnchor?.getAttribute('download')).toBe('contextEngine_questionResults_2026_05_28.json');
-      expect(document.body.contains(clickedAnchor)).toBe(false);
+      expect(clicked.anchor).not.toBeNull();
+      expect(clicked.anchor?.getAttribute('hidden')).toBe('');
+      expect(clicked.anchor?.getAttribute('href')).toBe('blob:survey-results-download');
+      expect(clicked.anchor?.getAttribute('download')).toBe('contextEngine_questionResults_2026_05_28.json');
+      expect(document.body.contains(clicked.anchor)).toBe(false);
       expect(clickSpy).toHaveBeenCalledTimes(1);
     } finally {
       clickSpy.mockRestore();
@@ -226,7 +227,7 @@ describe('surveyResultsExportController', () => {
           value: originalCreateObjectURL,
         });
       } else {
-        delete urlConstructor.createObjectURL;
+        Reflect.deleteProperty(urlConstructor, 'createObjectURL');
       }
     }
   });

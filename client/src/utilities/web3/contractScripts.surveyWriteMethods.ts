@@ -1,16 +1,22 @@
-import type { ContractScriptsMethodMap, ContractScriptsRuntimeDeps } from './contractScripts.runtimeDeps.js';
+import type {
+  SurveyWriteDeps,
+  SurveyWriteContract,
+  SurveyWriteSigner,
+  SurveyWriteContext,
+} from './contractScripts.types.js';
+type WriteMethods = ThisType<SurveyWriteContext> & Record<string, (...args: never[]) => unknown>;
 import { resolveSessionCapabilityProjection } from '../session/sessionCapabilityProjection';
 import { resolveWorkerCanonicalSessionIdHex } from '../session/sessionWorkerDiscovery';
 import { readStoredAnswersUploadProblem } from '../survey/answerSizeBudget';
 import { mergeSurveyResponseSnapshot } from '../survey/surveyResponseSnapshot';
 
-type ProviderName = string;
-type GroupKeyOrConfig = string | Record<string, unknown> | null | undefined;
+type ProviderName = unknown;
+type GroupKeyOrConfig = unknown;
 type Bytes32Input = string | number | null | undefined;
 type MetadataPayload = Record<string, unknown>;
 type PayloadPointerUpload = {
   pointerBytes: string;
-  arweaveTxId?: string;
+  arweaveTxId?: unknown;
   storageRef?: unknown;
 };
 
@@ -20,7 +26,13 @@ const SURVEY_COPY_RECHECK_LIMIT = 2;
 // Answers a Worker stores at once in one Submit. Each question's versions still go one after another.
 export const WORKER_ANSWER_UPLOAD_CONCURRENCY = 4;
 
-export const createContractScriptsSurveyWriteMethods = (deps: ContractScriptsRuntimeDeps): ContractScriptsMethodMap => {
+export const createContractScriptsSurveyWriteMethods = <
+  TContract extends SurveyWriteContract,
+  TSigner extends SurveyWriteSigner,
+  TReadProvider = never,
+>(
+  deps: SurveyWriteDeps<TContract, TSigner, TReadProvider>,
+) => {
   const {
     ARWEAVE_ACTIVE,
     GAS_FALLBACKS,
@@ -50,6 +62,10 @@ export const createContractScriptsSurveyWriteMethods = (deps: ContractScriptsRun
     utils,
     validateNoLockedPlaintextInPayload,
   } = deps;
+
+  // The host can supply wallet adapters; the configured constructor validates them.
+  const createSurveyContract = (address: string, provider: TSigner | TReadProvider): TContract =>
+    new ethers.Contract(address, SURVEYS, provider);
 
   const assertNonZeroBytes32 = (value: unknown, label: string): void => {
     if (!utils.isHexString(value, 32)) {
@@ -82,9 +98,12 @@ export const createContractScriptsSurveyWriteMethods = (deps: ContractScriptsRun
     let questionHashes: unknown[] = [];
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const provider = getSurveysReadProviderForSession(groupKeyOrCfg, cfg, chainId);
+      const provider = getSurveysReadProviderForSession!(groupKeyOrCfg, cfg, chainId);
       if (!provider) return;
-      const SurveyContract = new ethers.Contract(addr, SURVEYS, provider);
+      const SurveyContract = createSurveyContract(addr, provider) as TContract & {
+        surveyHashes(id: string): Promise<unknown>;
+        questionHashes(id: string): Promise<unknown>;
+      };
       [surveyHash, questionHashes] = await Promise.race([
         Promise.all([
           surveyId ? SurveyContract.surveyHashes(surveyId) : null,
@@ -128,12 +147,12 @@ export const createContractScriptsSurveyWriteMethods = (deps: ContractScriptsRun
       }
 
       const providerLocation = this.getProviderLocation(providerName);
-      const ethersProvider = new ethers.providers.Web3Provider(providerLocation as any, 'any');
+      const ethersProvider = new ethers.providers.Web3Provider(providerLocation, 'any');
       const signer = ethersProvider.getSigner();
 
       // Group-aware address resolution (no hard-coded fallback)
-      const cfg = memoizedResolveSession(groupKeyOrCfg === undefined ? '' : groupKeyOrCfg);
-      const gAddrs = getSessionAddresses(cfg);
+      const cfg = memoizedResolveSession!(groupKeyOrCfg === undefined ? '' : groupKeyOrCfg);
+      const gAddrs = getSessionAddresses!(cfg);
       const addr = gAddrs.surveys?.address;
       if (!addr) {
         const slug = normalizeSessionSlug(typeof groupKeyOrCfg === 'string' ? groupKeyOrCfg : cfg?.slug || '');
@@ -182,7 +201,7 @@ export const createContractScriptsSurveyWriteMethods = (deps: ContractScriptsRun
         const _sessionName = String(cfg?.sessionName || cfg?.slug || '' || '');
         const _sessionSlug = resolveStorageSessionSlug(groupKeyOrCfg, cfg);
         const _sessionMetadataOptions = _sessionSlug ? { sessionSlug: _sessionSlug } : {};
-        const surveyDataToUpload = normalizeSessionNameFields(
+        const surveyDataToUpload = normalizeSessionNameFields!(
           {
             ...toMetadataPayload(surveyData),
           },
@@ -191,7 +210,7 @@ export const createContractScriptsSurveyWriteMethods = (deps: ContractScriptsRun
         );
 
         const qArrayToUpload = (Array.isArray(questionDataArray) ? questionDataArray : []).map((q) =>
-          normalizeSessionNameFields(
+          normalizeSessionNameFields!(
             {
               ...toMetadataPayload(q),
             },
@@ -255,9 +274,9 @@ export const createContractScriptsSurveyWriteMethods = (deps: ContractScriptsRun
       questionArweaveHashesBytes.forEach((hash, index) => {
         assertNonZeroBytes32(hash, `addSurveyWithQuestions: question content hashes[${index}]`);
       });
-      const SurveyContract = new ethers.Contract(addr, SURVEYS, signer as any);
+      const SurveyContract = createSurveyContract(addr, signer);
 
-      rpcLog('RPC Call (Tx):', {
+      rpcLog!('RPC Call (Tx):', {
         function: 'addSurveyWithQuestions',
         method: 'SurveyContract.addSurvey',
         params: {
@@ -268,17 +287,17 @@ export const createContractScriptsSurveyWriteMethods = (deps: ContractScriptsRun
         },
       });
 
-      const txOverrides = await resolveTxGasOverrides({
+      const txOverrides = await resolveTxGasOverrides!({
         contract: SurveyContract,
         method: 'addSurvey',
         args: [sId, surveyArweaveHashBytes, qIds32, questionArweaveHashesBytes],
-        fallbackGasLimit: String(GAS_FALLBACKS.addSurvey(qIds32.length)),
+        fallbackGasLimit: String(GAS_FALLBACKS!.addSurvey!(qIds32.length)),
         minEstimate: '80000',
         logLabel: 'addSurveyWithQuestions',
         preferFallbackGasLimit: true,
       });
       try {
-        const { receipt } = await sendContractWriteViaProvider({
+        const { receipt } = await sendContractWriteViaProvider!({
           signingProvider: providerLocation,
           ethersProvider,
           signer,
@@ -292,10 +311,10 @@ export const createContractScriptsSurveyWriteMethods = (deps: ContractScriptsRun
           rpcFunction: 'addSurveyWithQuestions',
           revertMessage: 'addSurveyWithQuestions transaction reverted on-chain.',
         });
-        clearReadCachesForGroup(groupKeyOrCfg);
+        clearReadCachesForGroup!(groupKeyOrCfg);
         const surveyStorageRef = surveyPayloadUpload.storageRef;
         const uploadedQuestions = qIds32.map((id: string, index: number) =>
-          attachStorageRefCompatibilityFields(
+          attachStorageRefCompatibilityFields!(
             {
               questionId: id,
               arweaveTxId: questionPayloadUploads[index]?.arweaveTxId || '',
@@ -312,7 +331,7 @@ export const createContractScriptsSurveyWriteMethods = (deps: ContractScriptsRun
           uploadedQuestions,
         };
       } catch (error: unknown) {
-        notifyUserFacingTransactionError(error);
+        notifyUserFacingTransactionError!(error);
         throw error;
       }
     },
@@ -329,12 +348,12 @@ export const createContractScriptsSurveyWriteMethods = (deps: ContractScriptsRun
       }
 
       const providerLocation = this.getProviderLocation(providerName);
-      const ethersProvider = new ethers.providers.Web3Provider(providerLocation as any, 'any');
+      const ethersProvider = new ethers.providers.Web3Provider(providerLocation, 'any');
       const signer = ethersProvider.getSigner();
 
       // Group-aware address resolution (no hard-coded fallback)
-      const cfg = memoizedResolveSession(groupKeyOrCfg === undefined ? '' : groupKeyOrCfg);
-      const gAddrs = getSessionAddresses(cfg);
+      const cfg = memoizedResolveSession!(groupKeyOrCfg === undefined ? '' : groupKeyOrCfg);
+      const gAddrs = getSessionAddresses!(cfg);
       const addr = gAddrs.surveys?.address;
       if (!addr) {
         const slug = normalizeSessionSlug(typeof groupKeyOrCfg === 'string' ? groupKeyOrCfg : cfg?.slug || '');
@@ -380,7 +399,7 @@ export const createContractScriptsSurveyWriteMethods = (deps: ContractScriptsRun
         const _sessionSlug = resolveStorageSessionSlug(groupKeyOrCfg, cfg);
         const _sessionMetadataOptions = _sessionSlug ? { sessionSlug: _sessionSlug } : {};
         const qArrayToUpload = (Array.isArray(questionDataArray) ? questionDataArray : []).map((q) =>
-          normalizeSessionNameFields(
+          normalizeSessionNameFields!(
             {
               ...toMetadataPayload(q),
             },
@@ -423,9 +442,9 @@ export const createContractScriptsSurveyWriteMethods = (deps: ContractScriptsRun
       questionArweaveHashBytesArray.forEach((hash, index) => {
         assertNonZeroBytes32(hash, `addQuestions: content hashes[${index}]`);
       });
-      const SurveyContract = new ethers.Contract(addr, SURVEYS, signer as any);
+      const SurveyContract = createSurveyContract(addr, signer);
 
-      rpcLog('RPC Call (Tx):', {
+      rpcLog!('RPC Call (Tx):', {
         function: 'addQuestions',
         method: 'SurveyContract.addQuestions',
         params: {
@@ -435,16 +454,16 @@ export const createContractScriptsSurveyWriteMethods = (deps: ContractScriptsRun
         },
       });
 
-      const txOverrides = await resolveTxGasOverrides({
+      const txOverrides = await resolveTxGasOverrides!({
         contract: SurveyContract,
         method: 'addQuestions',
         args: [qIds32, questionArweaveHashBytesArray, sIds32],
-        fallbackGasLimit: String(GAS_FALLBACKS.addQuestions(qIds32.length)),
+        fallbackGasLimit: String(GAS_FALLBACKS!.addQuestions!(qIds32.length)),
         minEstimate: '80000',
         logLabel: 'addQuestions',
         preferFallbackGasLimit: true,
       });
-      const { receipt } = await sendContractWriteViaProvider({
+      const { receipt } = await sendContractWriteViaProvider!({
         signingProvider: providerLocation,
         ethersProvider,
         signer,
@@ -461,7 +480,7 @@ export const createContractScriptsSurveyWriteMethods = (deps: ContractScriptsRun
 
       const uploadedQuestions = qIds32.map((id: string, index: number) => {
         const upload = questionPayloadUploads[index] || {};
-        return attachStorageRefCompatibilityFields(
+        return attachStorageRefCompatibilityFields!(
           {
             questionId: id,
             arweaveTxId: upload.arweaveTxId || '',
@@ -472,7 +491,7 @@ export const createContractScriptsSurveyWriteMethods = (deps: ContractScriptsRun
         );
       });
 
-      clearReadCachesForGroup(groupKeyOrCfg);
+      clearReadCachesForGroup!(groupKeyOrCfg);
       return { receipt, uploadedQuestions };
     },
 
@@ -490,7 +509,7 @@ export const createContractScriptsSurveyWriteMethods = (deps: ContractScriptsRun
         onProgress?: (saved: number, total: number) => void;
       } = {},
     ) {
-      let cfg = resolveSession(groupKeyOrCfg || '');
+      let cfg = resolveSession!(groupKeyOrCfg || '');
       let sessionProjection = resolveSessionCapabilityProjection(cfg);
       if (sessionProjection.source === 'invalid_profile' || sessionProjection.source === 'missing') {
         throw new Error('submitResponses: session mode profile is missing, invalid, or unsupported.');
@@ -542,7 +561,7 @@ export const createContractScriptsSurveyWriteMethods = (deps: ContractScriptsRun
       }
 
       // Build ethers provider/signer from the chosen interactive provider.
-      const ethersProvider = new ethers.providers.Web3Provider(signingProvider as any);
+      const ethersProvider = new ethers.providers.Web3Provider(signingProvider);
       const signer = ethersProvider.getSigner();
       const userAddress = await signer.getAddress(); // throws if no account
 
@@ -557,7 +576,17 @@ export const createContractScriptsSurveyWriteMethods = (deps: ContractScriptsRun
         refreshSessionConfig:
           typeof refreshSessionRegistryFieldsCache === 'function' &&
           (sessionProjection.isRegistryCanonical || sessionProjection.source === 'legacy_registry')
-            ? async ({ slug, sessionConfig }: any) =>
+            ? async ({
+                slug,
+                sessionConfig,
+              }: {
+                slug: string;
+                sessionConfig: {
+                  sessionId?: unknown;
+                  __registry?: { sessionIdHex?: unknown };
+                  [key: string]: unknown;
+                } | null;
+              }) =>
                 refreshSessionRegistryFieldsCache({
                   chainId:
                     resolveSessionCapabilityProjection(sessionConfig).chainId || sessionProjection.chainId || null,
@@ -602,7 +631,7 @@ export const createContractScriptsSurveyWriteMethods = (deps: ContractScriptsRun
       if (workerResponseIdentity && (!workerResponseIdentity.sessionId || !workerResponseIdentity.sessionSlug)) {
         throw new Error('submitResponses: exact Worker session identity is required.');
       }
-      const canUseSessionStorage = isCloudflareStorageResource(cfg, STORAGE_RESOURCE_KEYS.RESPONSES);
+      const canUseSessionStorage = isCloudflareStorageResource(cfg, STORAGE_RESOURCE_KEYS.RESPONSES!);
       const workerCanonicalStorage =
         sessionProjection.profileValid && sessionProjection.isWorkerCanonical && canUseSessionStorage;
       // On-chain sessions save the whole survey as one copy, so an edit is merged
@@ -683,7 +712,7 @@ export const createContractScriptsSurveyWriteMethods = (deps: ContractScriptsRun
           surveyResponseUpload = await uploadJsonPayloadForContractPointer({
             payload: surveyResponsePayload,
             requestId: responseRequestId(hashedSurveyId, surveyResponsePayload, true),
-            resource: STORAGE_RESOURCE_KEYS.RESPONSES,
+            resource: STORAGE_RESOURCE_KEYS.RESPONSES!,
             groupKeyOrCfg,
             cfg,
             arweaveUploadOpts: arweaveOpts,
@@ -705,7 +734,7 @@ export const createContractScriptsSurveyWriteMethods = (deps: ContractScriptsRun
           const responseUpload = await uploadJsonPayloadForContractPointer({
             payload: responsePayload,
             requestId: responseRequestId(hashedQuestionIds[index], responsePayload),
-            resource: STORAGE_RESOURCE_KEYS.RESPONSES,
+            resource: STORAGE_RESOURCE_KEYS.RESPONSES!,
             groupKeyOrCfg,
             cfg,
             arweaveUploadOpts: arweaveOpts,
@@ -807,31 +836,31 @@ export const createContractScriptsSurveyWriteMethods = (deps: ContractScriptsRun
       }
 
       // === Address resolution (group-aware; no SURVEYS_ADDRESS fallback)
-      const gAddrs = getSessionAddresses(cfg);
+      const gAddrs = getSessionAddresses!(cfg);
       const addr = gAddrs.surveys?.address;
       if (!addr) {
-        contractsLog.log('[submitResponses] Missing surveys address in group config; aborting tx.');
+        contractsLog.log!('[submitResponses] Missing surveys address in group config; aborting tx.');
         return; // early return (no throw)
       }
 
-      const SurveyContract = new ethers.Contract(addr, SURVEYS, signer as any);
+      const SurveyContract = createSurveyContract(addr, signer);
       const txArgs: unknown[] = [
         hashedQuestionIds,
         questionResponseHashesBytes,
         hashedSurveyId,
         surveyResponseHashBytes,
       ];
-      const txOverrides = await resolveTxGasOverrides({
+      const txOverrides = await resolveTxGasOverrides!({
         contract: SurveyContract,
         method: 'submitResponses',
         args: txArgs,
-        fallbackGasLimit: String(GAS_FALLBACKS.submitResponses(hashedQuestionIds.length)),
+        fallbackGasLimit: String(GAS_FALLBACKS!.submitResponses!(hashedQuestionIds.length)),
         minEstimate: '80000',
         logLabel: 'submitResponses',
         preferFallbackGasLimit: true,
       });
 
-      rpcLog('RPC Call (Tx):', {
+      rpcLog!('RPC Call (Tx):', {
         function: 'submitResponses',
         method: 'SurveyContract.submitResponses',
         params: {
@@ -842,7 +871,7 @@ export const createContractScriptsSurveyWriteMethods = (deps: ContractScriptsRun
       });
 
       try {
-        const { receipt } = await sendContractWriteViaProvider({
+        const { receipt } = await sendContractWriteViaProvider!({
           signingProvider,
           ethersProvider,
           signer,
@@ -857,13 +886,13 @@ export const createContractScriptsSurveyWriteMethods = (deps: ContractScriptsRun
           rpcFunction: 'submitResponses',
           revertMessage: 'submitResponses transaction reverted on-chain.',
         });
-        clearReadCachesForGroup(groupKeyOrCfg);
+        clearReadCachesForGroup!(groupKeyOrCfg);
         return surveyResponse ? { ...receipt, __ceSurveyResponse: surveyResponse } : receipt;
       } catch (error: unknown) {
-        notifyUserFacingTransactionError(error);
-        contractsLog.error('Error sending transaction with provider.request:', error);
+        notifyUserFacingTransactionError!(error);
+        contractsLog.error!('Error sending transaction with provider.request:', error);
         throw error;
       }
     },
-  };
+  } satisfies WriteMethods;
 };

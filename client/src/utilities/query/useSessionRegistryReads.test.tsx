@@ -16,13 +16,15 @@ jest.mock('../../domains/sessions/registry/sessionRegistryReadPorts.js', () => (
   sessionRegistryReadsPort: {
     getAllSessionSlugs: (...args: any[]) => mockGetAllSessionSlugs(...args),
     getSessionConfigBySlug: (...args: any[]) => mockGetSessionConfigBySlug(...args),
-    subscribeToCacheUpdates: (...args: any[]) => mockSubscribeToCacheUpdates(...args),
+    subscribeToCacheUpdates: (...args: Parameters<typeof mockSubscribeToCacheUpdates>) =>
+      mockSubscribeToCacheUpdates(...args),
   },
 }));
 
 jest.mock('../../app/runtime/appWagmiRuntime', () => ({
   wagmiClient: (() => {
-    const { QueryClient: TestQueryClient } = jest.requireActual('@tanstack/react-query');
+    const { QueryClient: TestQueryClient } =
+      jest.requireActual<typeof import('@tanstack/react-query')>('@tanstack/react-query');
     return { queryClient: new TestQueryClient({ defaultOptions: { queries: { retry: false } } }) };
   })(),
 }));

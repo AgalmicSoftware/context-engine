@@ -2,19 +2,21 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore, type Dispatch, type SetStateAction } from 'react';
 import { ethers } from 'ethers';
 import { toStr } from '../../../utilities/shared/primitives.js';
-import type { AnyRecord } from '../../shellTypes';
+type UnknownRecord = Record<string, unknown>;
+const hasFields = (value: unknown): value is Readonly<UnknownRecord> => value !== null && value !== undefined;
+const readOptionalField = (value: unknown, key: string): unknown => (hasFields(value) ? value[key] : undefined);
 
 export const SESSION_WIZARD_PENDING_SBT_DRAFTS_KEY = 'ce:sessionWizardPendingSbtDrafts:v1';
 
-export type PendingSbtDraft = AnyRecord & {
+export type PendingSbtDraft = UnknownRecord & {
   id?: string;
   predictedAddress?: string;
-  address?: string;
+  address?: unknown;
   displayName?: string;
-  name?: string;
+  name?: unknown;
   tokenURI?: string;
   metadataUploadStatus?: string;
-  deployed?: boolean;
+  deployed?: unknown;
 };
 
 type SessionStorageLike = {
@@ -55,22 +57,28 @@ const getPendingSbtDraftServerSnapshot = () => emptyPendingSbtDrafts;
 
 export const normalizePendingSbtDrafts = (value: unknown): PendingSbtDraft[] => {
   if (!Array.isArray(value)) return [];
-  const seen = new Set();
+  const seen = new Set<string>();
   return value
-    .map((entry): PendingSbtDraft | null => {
-      const predictedAddress = toStr(entry?.predictedAddress || entry?.address).trim();
+    .map((entry: unknown): PendingSbtDraft | null => {
+      const predictedAddress = toStr(
+        readOptionalField(entry, 'predictedAddress') || readOptionalField(entry, 'address'),
+      ).trim();
       if (!predictedAddress || !ethers.utils.isAddress(predictedAddress)) return null;
       const key = predictedAddress.toLowerCase();
       if (seen.has(key)) return null;
       seen.add(key);
       return {
-        ...entry,
-        id: toStr(entry?.id).trim() || key,
+        ...(hasFields(entry) ? entry : {}),
+        id: toStr(readOptionalField(entry, 'id')).trim() || key,
         predictedAddress,
-        displayName: toStr(entry?.displayName || entry?.name || predictedAddress).trim() || predictedAddress,
-        tokenURI: toStr(entry?.tokenURI).trim(),
+        displayName:
+          toStr(
+            readOptionalField(entry, 'displayName') || readOptionalField(entry, 'name') || predictedAddress,
+          ).trim() || predictedAddress,
+        tokenURI: toStr(readOptionalField(entry, 'tokenURI')).trim(),
         metadataUploadStatus:
-          toStr(entry?.metadataUploadStatus).trim() || (toStr(entry?.tokenURI).trim() ? 'ready' : 'pending-upload'),
+          toStr(readOptionalField(entry, 'metadataUploadStatus')).trim() ||
+          (toStr(readOptionalField(entry, 'tokenURI')).trim() ? 'ready' : 'pending-upload'),
       };
     })
     .filter((entry): entry is PendingSbtDraft => !!entry);

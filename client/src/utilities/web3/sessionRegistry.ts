@@ -30,6 +30,20 @@ import { toStr } from '../shared/primitives.js';
 import { createLogger } from '../logging.js';
 import { wrapEthersJsonRpcSend } from './rpcReadCache.js';
 import { sendContractWriteViaProvider } from './contractWrites.js';
+import type {
+  RegistryCache,
+  RegistryChainCache,
+  RegistryConfig,
+  RegistryGateInput,
+  RegistryGateMap,
+  RegistryGateSnapshot,
+  RegistryReadContract,
+  RegistryReadOptions,
+  RegistryReadResults,
+  RegistrySession,
+  RegistrySessionTuple,
+  RegistryWriteOptions,
+} from './contractScripts.types.js';
 
 const { getPathRpcUrl } = rpcDefaults;
 
@@ -37,31 +51,48 @@ const surveysLog = createLogger('surveys');
 const normalizeRegistrySlug = (raw: unknown): string =>
   normalizeRegistrySessionSlugForRead(raw, DEFAULT_SESSION_SLUG_ALIAS);
 
-type AnyRecord = Record<string, any>;
+type UnknownRecord = Record<string, unknown>;
+type RegistryErrorFields = {
+  code?: unknown;
+  message?: unknown;
+  reason?: unknown;
+  shortMessage?: unknown;
+  details?: unknown;
+  error?: unknown;
+  cause?: unknown;
+  data?: unknown;
+};
+const hasErrorFields = (value: unknown): value is RegistryErrorFields => value !== null && value !== undefined;
+const readErrorField = (value: unknown, key: keyof RegistryErrorFields): unknown =>
+  hasErrorFields(value) ? value[key] : undefined;
+const isRecord = (value: unknown): value is UnknownRecord => !!value && typeof value === 'object';
+const hasOptionalFields = (value: unknown): value is Readonly<UnknownRecord> => value !== null && value !== undefined;
+const readOptionalField = (value: unknown, key: string): unknown => (hasOptionalFields(value) ? value[key] : undefined);
+type RegistrySigner = Partial<Pick<ethers.Signer, 'provider' | 'getAddress' | 'getChainId'>>;
+type RegistryBuildInput = {
+  session: Partial<RegistrySession>;
+  metadata?: unknown;
+  gatesByResource?: RegistryGateMap;
+  fieldsByKey?: Record<string, unknown>;
+  registryChainId?: unknown;
+  metadataLoadState?: unknown;
+};
 type TxFeeOverrides = {
   gasPrice?: ethers.BigNumber;
   maxFeePerGas?: ethers.BigNumber;
   maxPriorityFeePerGas?: ethers.BigNumber;
-  [key: string]: any;
+  gasLimit?: ethers.BigNumberish;
+  nonce?: number;
+  value?: ethers.BigNumberish;
 };
 type NonceTracker = { nextNonce: number | null };
 type TxLike = {
-  hash?: string;
-  transactionHash?: string;
+  hash?: unknown;
+  transactionHash?: unknown;
   receipt?: unknown;
   wait: () => Promise<unknown>;
 };
 type RegistryGateMode = 'any' | 'all';
-type RegistryGateSnapshot = {
-  lookupStatus: string;
-  sbtAddresses: string[];
-  chainId: number | null;
-  mode: RegistryGateMode;
-  perMemberLimit: number | null;
-  error?: string;
-};
-type RegistryGateMap = Record<string, RegistryGateSnapshot | AnyRecord | undefined>;
-type RegistryCache = AnyRecord;
 type SessionRegistryCacheEntry = [string, unknown];
 
 const REGISTRY_CACHE_KEY = 'dg:sessionRegistryCache:v1';
@@ -124,12 +155,18 @@ const REGISTRY_GAS_FALLBACKS = {
 const REGISTRY_GAS_BUFFER_PERCENT = 20;
 const REGISTRY_CONTRACT_DEFAULT_KEYS = Object.freeze(['surveys', 'sbtFactory']);
 const isExecutionRevert = (err: unknown) => {
-  const error = err as AnyRecord;
+  const error = err;
   if (!err) return false;
-  const code = String(error?.code || error?.error?.code || '').toUpperCase();
+  const code = String(
+    readErrorField(error, 'code') || readErrorField(readErrorField(error, 'error'), 'code') || '',
+  ).toUpperCase();
   if (code === 'CALL_EXCEPTION') return true;
   const msg = String(
-    error?.shortMessage || error?.message || error?.error?.message || error?.data?.message || '',
+    readErrorField(error, 'shortMessage') ||
+      readErrorField(error, 'message') ||
+      readErrorField(readErrorField(error, 'error'), 'message') ||
+      readErrorField(readErrorField(error, 'data'), 'message') ||
+      '',
   ).toLowerCase();
   return msg.includes('execution reverted') || msg.includes('always failing transaction') || msg.includes('panic code');
 };
@@ -195,7 +232,7 @@ const parseBool = (value: unknown) => {
   return ['1', 'true', 'yes', 'y'].includes(str);
 };
 
-const didGateLookupSucceed = (gate: unknown) => toStr((gate as AnyRecord)?.lookupStatus).toLowerCase() === 'ok';
+const didGateLookupSucceed = (gate: RegistryGateMap[string]) => toStr(gate?.lookupStatus).toLowerCase() === 'ok';
 
 const buildGateSnapshot = (gatesByResource: RegistryGateMap = {}) => {
   const snapshot: Record<string, RegistryGateSnapshot> = {};
@@ -246,10 +283,14 @@ const extractRpcFeeOverrides = (feeData: ethers.providers.FeeData | null = null)
 };
 
 const isMalformedProviderValueError = (err: unknown) => {
-  const error = err as AnyRecord;
+  const error = err;
   if (!err) return false;
   const message = toStr(
-    error?.shortMessage || error?.reason || error?.message || error?.error?.message || error?.data?.message,
+    readErrorField(error, 'shortMessage') ||
+      readErrorField(error, 'reason') ||
+      readErrorField(error, 'message') ||
+      readErrorField(readErrorField(error, 'error'), 'message') ||
+      readErrorField(readErrorField(error, 'data'), 'message'),
   ).toLowerCase();
   if (!message) return false;
   if (message.includes('invalid bignumber value') && message.includes('value=null')) return true;
@@ -259,7 +300,7 @@ const isMalformedProviderValueError = (err: unknown) => {
   return false;
 };
 
-const resolveRpcTxFeeOverrides = async ({ chainId } = {} as AnyRecord): Promise<TxFeeOverrides> => {
+const resolveRpcTxFeeOverrides = async ({ chainId }: { chainId?: unknown } = {}): Promise<TxFeeOverrides> => {
   const id = Number(chainId || 0) || 0;
   if (!id) return {};
 
@@ -300,7 +341,9 @@ const resolveRpcTxFeeOverrides = async ({ chainId } = {} as AnyRecord): Promise<
   return {};
 };
 
-const resolveRpcPendingNonce = async ({ chainId, address } = {} as AnyRecord): Promise<number | null> => {
+const resolveRpcPendingNonce = async ({ chainId, address }: { chainId?: unknown; address?: unknown } = {}): Promise<
+  number | null
+> => {
   const id = Number(chainId || 0) || 0;
   const normalizedAddress = toStr(address).trim();
   if (!id || !ethers.utils.isAddress(normalizedAddress)) return null;
@@ -349,7 +392,7 @@ const sendWithGasFallback = async ({
   let gasLimit = fallbackGasLimit || REGISTRY_GAS_FALLBACKS.default;
   if (!preferFallbackGasLimit) {
     try {
-      const estimateValue = await (estimate as any)();
+      const estimateValue = await estimate!();
       gasLimit = resolveBufferedGasLimit(estimateValue, fallbackGasLimit);
     } catch (estimateErr) {
       if (isExecutionRevert(estimateErr)) throw estimateErr;
@@ -360,21 +403,21 @@ const sendWithGasFallback = async ({
 
 const collectErrorText = (err: unknown, depth = 0) => {
   if (!err || depth > 4) return '';
-  const error = err as AnyRecord;
+  const error = err;
   const parts: string[] = [];
   const push = (value: unknown) => {
     const text = toStr(value).trim();
     if (text) parts.push(text);
   };
-  push(error?.shortMessage);
-  push(error?.message);
-  push(error?.details);
-  push(error?.cause?.shortMessage);
-  push(error?.cause?.message);
-  push(error?.cause?.details);
-  push(error?.data?.message);
-  if (error?.cause && error.cause !== err) {
-    push(collectErrorText(error.cause, depth + 1));
+  push(readErrorField(error, 'shortMessage'));
+  push(readErrorField(error, 'message'));
+  push(readErrorField(error, 'details'));
+  push(readErrorField(readErrorField(error, 'cause'), 'shortMessage'));
+  push(readErrorField(readErrorField(error, 'cause'), 'message'));
+  push(readErrorField(readErrorField(error, 'cause'), 'details'));
+  push(readErrorField(readErrorField(error, 'data'), 'message'));
+  if (readErrorField(error, 'cause') && readErrorField(error, 'cause') !== err) {
+    push(collectErrorText(readErrorField(error, 'cause'), depth + 1));
   }
   return parts.join('\n');
 };
@@ -416,7 +459,7 @@ const sendWithNonceRetry = async ({
   estimate?: (() => Promise<ethers.BigNumberish>) | null;
   send: (overrides: TxFeeOverrides) => Promise<TxLike>;
   gasLimitOverride?: unknown;
-  signer?: AnyRecord | null;
+  signer?: RegistrySigner | null;
   txOverrides?: TxFeeOverrides | null;
   fallbackGasLimit: ethers.BigNumberish;
   feeFallbackChainId?: unknown;
@@ -513,7 +556,7 @@ const sendWithNonceRetry = async ({
         nextNonceFromError,
         refreshedNonce,
         previousNonceOverride != null && Number.isInteger(previousNonceOverride) ? previousNonceOverride + 1 : null,
-      ].filter((candidate) => Number.isInteger(candidate) && candidate >= 0);
+      ].filter((candidate): candidate is number => Number.isInteger(candidate) && candidate! >= 0);
       if (!candidates.length) {
         throw err;
       }
@@ -538,9 +581,13 @@ const parseGweiToWei = (value: unknown, label: unknown) => {
   }
 };
 
-const resolveTxFeeOverrides = async (
-  { signer, chainId, gasPriceGwei, maxFeePerGasGwei, maxPriorityFeePerGasGwei } = {} as AnyRecord,
-): Promise<TxFeeOverrides> => {
+const resolveTxFeeOverrides = async ({
+  signer,
+  chainId,
+  gasPriceGwei,
+  maxFeePerGasGwei,
+  maxPriorityFeePerGasGwei,
+}: RegistryWriteOptions & { signer?: RegistrySigner } = {}): Promise<TxFeeOverrides> => {
   const normalizedChainId = Number(chainId || 0) || 0;
   const gasPriceWei = parseGweiToWei(gasPriceGwei, 'gas price');
   if (gasPriceWei) {
@@ -614,16 +661,16 @@ const validateRegistrySlugForWriteOrThrow = (raw: unknown) => {
   return slugValidation.slug;
 };
 
-const setValueAtPath = (obj: AnyRecord, path: string[], value: unknown) => {
+const setValueAtPath = (obj: UnknownRecord, path: string[], value: unknown) => {
   let cur = obj;
   path.forEach((key: string, idx: number) => {
     if (idx === path.length - 1) {
       cur[key] = value;
     } else {
-      if (!cur[key] || typeof cur[key] !== 'object') {
+      if (!cur[key] || !isRecord(cur[key])) {
         cur[key] = {};
       }
-      cur = cur[key];
+      cur = cur[key] as UnknownRecord;
     }
   });
 };
@@ -717,23 +764,23 @@ const getOrderedRegistryRpcUrls = (chainId: unknown, opts: { bootstrapRpc?: bool
     : normalizeRpcUrlList([opts.bootstrapRpc ? resolveBootstrapRpcUrl(id) : getDefaultHttpRpc(id)].filter(Boolean));
 };
 
-const readRegistryMethodWithRpcFallback = async (
+const readRegistryMethodWithRpcFallback = async <K extends keyof RegistryReadResults>(
   { chainId, registryAddress, method, args = [], contract = null } = {} as {
     chainId?: unknown;
     registryAddress?: string;
-    method?: string;
+    method?: K;
     args?: unknown[];
-    contract?: AnyRecord | null;
+    contract?: RegistryReadContract | null;
   },
-): Promise<any> => {
+): Promise<RegistryReadResults[K]> => {
   const callArgs = Array.isArray(args) ? args : [];
   let lastError: unknown = null;
-  const methodName = method as string;
+  const methodName = method as K;
   const resolvedRegistryAddress = registryAddress as string;
 
   if (contract && typeof contract[methodName] === 'function') {
     try {
-      return await contract[methodName](...callArgs);
+      return await (contract[methodName] as (...args: unknown[]) => Promise<RegistryReadResults[K]>)(...callArgs);
     } catch (error) {
       lastError = error;
     }
@@ -754,11 +801,15 @@ const readRegistryMethodWithRpcFallback = async (
         providerLabel: 'sessionRegistry',
         url: rpcUrl,
       });
-      const retryContract = new ethers.Contract(resolvedRegistryAddress, SESSION_REGISTRY_ABI, provider) as AnyRecord;
+      const retryContract = new ethers.Contract(
+        resolvedRegistryAddress,
+        SESSION_REGISTRY_ABI,
+        provider,
+      ) as RegistryReadContract;
       if (typeof retryContract[methodName] !== 'function') {
         continue;
       }
-      return await retryContract[methodName](...callArgs);
+      return await (retryContract[methodName] as (...args: unknown[]) => Promise<RegistryReadResults[K]>)(...callArgs);
     } catch (error) {
       lastError = error;
     }
@@ -776,13 +827,13 @@ const getRegistryContract = (
   if (!addr) return null;
   const readProvider = provider || getReadProviderForChain(chainId, opts);
   if (!readProvider) return null;
-  return new ethers.Contract(addr, SESSION_REGISTRY_ABI, readProvider);
+  return new ethers.Contract(addr, SESSION_REGISTRY_ABI, readProvider) as RegistryReadContract;
 };
 
 const getWriteContextFromProviderLike = (providerLike: unknown) => {
   const signingProvider = cryptoUtils._getProvider(
     (providerLike || 'wagmi') as Parameters<typeof cryptoUtils._getProvider>[0],
-  ) as AnyRecord;
+  );
   if (!signingProvider || typeof signingProvider.request !== 'function') {
     throw new Error('Wallet provider not available.');
   }
@@ -795,7 +846,7 @@ const getWriteContextFromProviderLike = (providerLike: unknown) => {
   };
 };
 
-const toBroadcastTxResponse = ({ txHash, receipt } = {} as AnyRecord): TxLike => ({
+const toBroadcastTxResponse = ({ txHash, receipt }: { txHash?: unknown; receipt?: unknown } = {}): TxLike => ({
   hash: txHash,
   transactionHash: txHash,
   receipt,
@@ -817,9 +868,9 @@ const sendRegistryContractWriteViaProvider = async (
     revertMessage = `${method} transaction reverted on-chain.`,
   } = {} as {
     expectedChainId?: number;
-    signingProvider?: AnyRecord;
+    signingProvider?: ReturnType<typeof cryptoUtils._getProvider>;
     ethersProvider?: ethers.providers.Web3Provider;
-    signer?: AnyRecord;
+    signer?: ethers.Signer;
     contract?: ethers.Contract;
     method?: string;
     args?: unknown[];
@@ -859,7 +910,7 @@ const describeChainTarget = (chainId: unknown) => {
 };
 
 const readSignerChainId = async (
-  signer: AnyRecord | null,
+  signer: RegistrySigner | null,
   ethersProvider: ethers.providers.Web3Provider | null = null,
 ) => {
   try {
@@ -891,7 +942,7 @@ const assertSignerOnRegistryWriteChain = async ({
   ethersProvider = null,
   chainId,
 }: {
-  signer: AnyRecord;
+  signer: RegistrySigner;
   ethersProvider?: ethers.providers.Web3Provider | null;
   chainId?: unknown;
 }) => {
@@ -962,8 +1013,8 @@ export const parseSessionRegistryMetadataUri = (uri: unknown) => {
   }
   if (!text) return null;
   try {
-    const parsed = JSON.parse(text);
-    return parsed && typeof parsed === 'object' ? parsed : null;
+    const parsed: unknown = JSON.parse(text);
+    return isRecord(parsed) ? parsed : null;
   } catch (_) {
     return null;
   }
@@ -990,7 +1041,7 @@ const parseArweaveTxId = (uri: unknown) => {
   return isArweaveTxId(raw) ? raw : '';
 };
 
-const fetchMetadataFromArweave = async (uri: unknown, opts: AnyRecord = {}) => {
+const fetchMetadataFromArweave = async (uri: unknown, opts: RegistryReadOptions = {}): Promise<unknown> => {
   const inlineJson = parseSessionRegistryMetadataUri(uri);
   if (inlineJson && typeof inlineJson === 'object') return inlineJson;
   const txId = parseArweaveTxId(uri);
@@ -1007,12 +1058,12 @@ const fetchMetadataFromArweave = async (uri: unknown, opts: AnyRecord = {}) => {
       debugContext,
     });
   } catch (err) {
-    const error = err as AnyRecord;
+    const error = err;
     if (typeof window !== 'undefined') {
       const cacheBackend = getCacheBackendDiagnostics();
       surveysLog.warn('[sessionRegistry] metadata fetch failed', {
         txId,
-        error: error?.message || String(err),
+        error: readErrorField(error, 'message') || String(err),
         slug: debugContext.slug || null,
         chainId: debugContext.chainId || null,
         cacheBackend: cacheBackend?.persistentBackend || 'unknown',
@@ -1028,12 +1079,15 @@ const fetchMetadataFromArweave = async (uri: unknown, opts: AnyRecord = {}) => {
   }
 };
 
-const resolveMetadataLoadState = ({ metadata, hasMetadataUri = false } = {} as AnyRecord) => {
+const resolveMetadataLoadState = ({
+  metadata,
+  hasMetadataUri = false,
+}: { metadata?: unknown; hasMetadataUri?: boolean } = {}) => {
   if (metadata && typeof metadata === 'object') return 'loaded';
   return hasMetadataUri ? 'unavailable' : 'none';
 };
 
-const tryDecryptEnvelope = async (envelope: unknown, opts: AnyRecord = {}) => {
+const tryDecryptEnvelope = async (envelope: unknown, opts: RegistryReadOptions = {}) => {
   const account = toStr(opts.account);
   const providerLike = opts.providerLike || 'wagmi';
   const chainId = Number(opts.chainId || 0) || null;
@@ -1058,13 +1112,13 @@ const buildSponsoredFromGates = ({
   gatesByResource?: RegistryGateMap;
   defaultProvider?: unknown;
 }) => {
-  const gates: AnyRecord = {};
-  const resources: AnyRecord = {};
+  const gates: Record<string, UnknownRecord> = {};
+  const resources: Record<string, UnknownRecord> = {};
   let defaultGateId: string | null = null;
 
   Object.entries(gatesByResource || {}).forEach(([resource, gate]) => {
     if (!didGateLookupSucceed(gate)) return;
-    const gateRecord = gate as AnyRecord;
+    const gateRecord = gate;
     if (!gateRecord || !Array.isArray(gateRecord.sbtAddresses) || !gateRecord.sbtAddresses.length) return;
     const gateId = `registry-${resource}`;
     gates[gateId] = {
@@ -1093,20 +1147,18 @@ const buildSponsoredFromGates = ({
   };
 };
 
+const hasToNumber = (value: unknown): value is { toNumber(): unknown } =>
+  hasOptionalFields(value) && typeof value.toNumber === 'function';
+
 const normalizeGateMode = (mode: unknown): RegistryGateMode => {
   if (mode === 'all') return 'all';
-  const numeric =
-    typeof mode === 'number'
-      ? mode
-      : mode && typeof (mode as AnyRecord).toNumber === 'function'
-        ? (mode as AnyRecord).toNumber()
-        : Number(mode);
+  const numeric = typeof mode === 'number' ? mode : mode && hasToNumber(mode) ? mode.toNumber() : Number(mode);
   if (numeric === 1) return 'all';
   return 'any';
 };
 
 const fetchGateForResource = async (
-  contract: AnyRecord,
+  contract: RegistryReadContract,
   slug: unknown,
   resourceKey: string,
 ): Promise<RegistryGateSnapshot> => {
@@ -1121,20 +1173,20 @@ const fetchGateForResource = async (
       perMemberLimit: Number(res?.[3] || 0) || null,
     };
   } catch (err) {
-    const error = err as AnyRecord;
+    const error = err;
     return {
       lookupStatus: 'error',
       sbtAddresses: [],
       chainId: null,
       mode: 'any',
       perMemberLimit: null,
-      error: toStr(error?.message || err),
+      error: toStr(readErrorField(error, 'message') || err),
     };
   }
 };
 
 const fetchSessionFields = async (
-  contract: AnyRecord,
+  contract: RegistryReadContract,
   slug: unknown,
   fieldKeys: string[] = DEFAULT_FIELDS,
 ): Promise<Record<string, string>> => {
@@ -1168,7 +1220,7 @@ const fetchSessionFields = async (
   return out;
 };
 
-const loadRegistrySessionMetadata = async (session: AnyRecord, opts: AnyRecord = {}) => {
+const loadRegistrySessionMetadata = async (session: Partial<RegistrySession>, opts: RegistryReadOptions = {}) => {
   const options = { ...opts, chainId: session.chainId || opts.chainId, slug: session.slug || opts.slug };
   if (session.metadataURI) return fetchMetadataFromArweave(session.metadataURI, options);
   if (session.encryptedMetadataURI) {
@@ -1185,16 +1237,15 @@ const buildSessionConfigFromRegistry = ({
   fieldsByKey,
   registryChainId,
   metadataLoadState = 'loaded',
-}: AnyRecord) => {
-  const metadataObj = normalizeSessionNaming(
-    metadata && typeof metadata === 'object' ? { ...metadata } : {},
-  ) as AnyRecord;
+}: RegistryBuildInput) => {
+  const metadataSource: UnknownRecord = metadata && typeof metadata === 'object' ? { ...metadata } : {};
+  const metadataObj = normalizeSessionNaming(metadataSource);
   const gateSnapshot = buildGateSnapshot(gatesByResource);
   const hasOnChainGateData = Object.values(gateSnapshot).some((gate) => gate.lookupStatus === 'ok');
 
   const sessionIdHex = normalizeSessionIdHex(session?.sessionIdHex || session?.sessionId);
   const sessionId = formatSessionId(sessionIdHex);
-  const config: AnyRecord = {
+  const config: RegistryConfig = {
     ...JSON.parse(JSON.stringify(metadataObj)),
     slug: normalizeRegistrySlug(session.slug),
     ...(sessionId ? { sessionId } : {}),
@@ -1204,23 +1255,27 @@ const buildSessionConfigFromRegistry = ({
   // Registry sessions may omit contract addresses in metadata; default to chain-wide deployments
   // (e.g. surveys, sbtFactory) when available. Metadata overrides defaults when present.
   const resolvedChainId = Number(config.networkChainId || 0) || 0;
-  const chainContractsRaw: AnyRecord = resolvedChainId ? getSessionContractsForChain(resolvedChainId) : {};
-  const chainContracts = REGISTRY_CONTRACT_DEFAULT_KEYS.reduce<AnyRecord>((acc, key) => {
-    const value = chainContractsRaw?.[key];
-    const address = toStr(value).trim();
-    if (!address) return acc;
-    acc[key] = { address, chainId: resolvedChainId };
-    return acc;
-  }, {});
+  const chainContractsRaw: UnknownRecord = resolvedChainId ? getSessionContractsForChain(resolvedChainId) : {};
+  const chainContracts = REGISTRY_CONTRACT_DEFAULT_KEYS.reduce<Record<string, { address: string; chainId: number }>>(
+    (acc, key) => {
+      const value = chainContractsRaw?.[key];
+      const address = toStr(value).trim();
+      if (!address) return acc;
+      acc[key] = { address, chainId: resolvedChainId };
+      return acc;
+    },
+    {},
+  );
   const registryAddress = toStr(getSessionRegistryAddress(resolvedChainId)).trim();
   if (registryAddress) {
     chainContracts.sessionRegistry = { address: registryAddress, chainId: resolvedChainId };
   }
-  const metadataContracts: AnyRecord =
-    metadataObj.contracts && typeof metadataObj.contracts === 'object' ? metadataObj.contracts : {};
+  const metadataContracts = isRecord(metadataObj.contracts) ? metadataObj.contracts : {};
   const metadataDefaultedContractKeys = Object.keys(chainContracts).filter((key) => {
     const entry = metadataContracts[key];
-    const address = toStr(entry?.address || entry?.contractAddress || '').trim();
+    const address = toStr(
+      readOptionalField(entry, 'address') || readOptionalField(entry, 'contractAddress') || '',
+    ).trim();
     return !!toStr(chainContracts[key]?.address || '').trim() && !address;
   });
   config.contracts = mergeSessionContractMaps(chainContracts, metadataObj.contracts, config.contracts);
@@ -1242,14 +1297,14 @@ const buildSessionConfigFromRegistry = ({
     setValueAtPath(config, path, value);
   });
 
-  const nextConfig = stripAuthoritativeSessionGateFields(config) as AnyRecord;
+  const nextConfig = stripAuthoritativeSessionGateFields(config);
 
   const sponsored = buildSponsoredFromGates({
     gatesByResource: gateSnapshot,
     defaultProvider:
-      metadataObj?.ai?.models?.fast?.provider ||
-      metadataObj?.ai?.models?.thinking?.provider ||
-      metadataObj?.ai?.mode ||
+      readOptionalField(readOptionalField(readOptionalField(metadataObj.ai, 'models'), 'fast'), 'provider') ||
+      readOptionalField(readOptionalField(readOptionalField(metadataObj.ai, 'models'), 'thinking'), 'provider') ||
+      readOptionalField(metadataObj.ai, 'mode') ||
       '',
   });
   if (sponsored) {
@@ -1276,7 +1331,7 @@ const buildSessionConfigFromRegistry = ({
     metadataDefaultedContractKeys,
   };
 
-  return normalizeSessionNaming(nextConfig) as AnyRecord;
+  return normalizeSessionNaming(nextConfig);
 };
 
 // The last usable copy of a session's metadata: the document kept with its
@@ -1312,7 +1367,7 @@ const buildSessionConfigKeepingLastUsableMetadata = ({
     metadata: metadata || fallback,
     metadataLoadState: resolveMetadataLoadState({ metadata, hasMetadataUri }),
   });
-  if (fallback) Object.assign(config.__registry, { metadata: null, lastUsableMetadata: fallback });
+  if (fallback) Object.assign(config.__registry!, { metadata: null, lastUsableMetadata: fallback });
   return config;
 };
 
@@ -1324,7 +1379,12 @@ const mergeSessionFieldsIntoCachedConfig = async ({
   providerLike,
   account,
   lit,
-}: AnyRecord) => {
+}: RegistryReadOptions & {
+  baseConfig: RegistryConfig | null;
+  session: Partial<RegistrySession>;
+  fieldsByKey: Record<string, unknown>;
+  registryChainId: unknown;
+}) => {
   const registryMeta = baseConfig?.__registry || {};
   const fields = { ...(registryMeta.fields || {}), ...fieldsByKey };
   // An empty successful read removes the override. Failed and unrequested
@@ -1355,7 +1415,11 @@ const mergeSessionFieldsIntoCachedConfig = async ({
   });
 };
 
-const addSessionConfigToCache = (cache: RegistryCache | null, config: AnyRecord | null, opts: AnyRecord = {}) => {
+const addSessionConfigToCache = (
+  cache: RegistryCache | null,
+  config: RegistryConfig | null,
+  opts: { registryChainId?: unknown; chainEntry?: RegistryChainCache } = {},
+) => {
   if (!cache || !config || typeof config !== 'object') return;
   const slug = normalizeRegistrySlug(config.slug);
 
@@ -1397,7 +1461,7 @@ const addSessionConfigToCache = (cache: RegistryCache | null, config: AnyRecord 
   }
 };
 
-const getCachedSessionRegistryChainId = (config: AnyRecord | null) => {
+const getCachedSessionRegistryChainId = (config: RegistryConfig | null) => {
   const chainId =
     Number(
       config?.__registry?.registryChainId ||
@@ -1411,7 +1475,7 @@ const getCachedSessionRegistryChainId = (config: AnyRecord | null) => {
   return chainId > 0 ? chainId : 0;
 };
 
-const decodeSessionTuple = (tuple: AnyRecord | null) => {
+const decodeSessionTuple = (tuple: RegistrySessionTuple | null) => {
   if (!tuple) return null;
   const sessionIdHex = normalizeSessionIdHex(tuple[7]);
   const sessionId = formatSessionId(sessionIdHex);
@@ -1429,10 +1493,10 @@ const decodeSessionTuple = (tuple: AnyRecord | null) => {
 };
 
 const isNotFoundTupleError = (err: unknown) => {
-  const error = err as AnyRecord;
-  const code = error?.code ?? error?.error?.code ?? '';
+  const error = err;
+  const code = readErrorField(error, 'code') ?? readErrorField(readErrorField(error, 'error'), 'code') ?? '';
   if (code === 'CALL_EXCEPTION') return true;
-  const msg = String(error?.message || error?.reason || '').toLowerCase();
+  const msg = String(readErrorField(error, 'message') || readErrorField(error, 'reason') || '').toLowerCase();
   return msg.includes('call exception') || msg.includes('execution reverted');
 };
 
@@ -1441,7 +1505,7 @@ const resolveSessionTuple = async ({
   registrySlug,
   sessionIdHex,
 }: {
-  contract?: AnyRecord | null;
+  contract?: RegistryReadContract | null;
   registrySlug?: string;
   sessionIdHex?: string;
 }) => {
@@ -1466,9 +1530,15 @@ const resolveSessionTuple = async ({
   }
 };
 
-export const fetchSessionFromRegistry = async (
-  { chainId, slug, sessionId, providerLike, account, lit, bootstrapRpc } = {} as AnyRecord,
-) => {
+export const fetchSessionFromRegistry = async ({
+  chainId,
+  slug,
+  sessionId,
+  providerLike,
+  account,
+  lit,
+  bootstrapRpc,
+}: RegistryReadOptions = {}) => {
   const resolvedChainId = Number(chainId || 0) || 0;
   if (!resolvedChainId) throw new Error('Registry chain id is required.');
   const useBootstrapRpc = typeof bootstrapRpc === 'boolean' ? bootstrapRpc : true;
@@ -1476,7 +1546,9 @@ export const fetchSessionFromRegistry = async (
   const sessionIdHex = normalizeSessionIdHex(sessionId);
   if (!registrySlug && !sessionIdHex) return null;
 
-  let contract: AnyRecord | null = getRegistryContract(resolvedChainId, null, { bootstrapRpc: useBootstrapRpc });
+  let contract: RegistryReadContract | null = getRegistryContract(resolvedChainId, null, {
+    bootstrapRpc: useBootstrapRpc,
+  });
   if (!contract && providerLike) {
     const provider = cryptoUtils._getProvider(providerLike || 'wagmi') as ethers.providers.ExternalProvider;
     contract = getRegistryContract(resolvedChainId, new ethers.providers.Web3Provider(provider, 'any'), {
@@ -1521,7 +1593,7 @@ export const fetchSessionFromRegistry = async (
   });
 };
 
-export const upsertSessionRegistryCache = ({ config } = {} as AnyRecord) => {
+export const upsertSessionRegistryCache = ({ config }: { config?: RegistryConfig | null } = {}) => {
   if (typeof window === 'undefined') return null;
   if (!config || typeof config !== 'object') return null;
   const slug = normalizeRegistrySlug(config.slug);
@@ -1529,7 +1601,7 @@ export const upsertSessionRegistryCache = ({ config } = {} as AnyRecord) => {
   const sessionIdHex = normalizeSessionIdHex(config?.__registry?.sessionIdHex || config?.sessionId);
   const sessionId = sessionIdHex ? formatSessionId(sessionIdHex) : '';
 
-  const cache: RegistryCache = sessionRegistryStore.readCache() || {
+  const cache: Partial<RegistryCache> = sessionRegistryStore.readCache() || {
     ts: Date.now(),
     chains: {},
     sessions: {},
@@ -1589,7 +1661,7 @@ export const refreshSessionRegistryFieldsCache = async ({
   lit,
   fieldKeys,
   bootstrapRpc,
-}: AnyRecord = {}) => {
+}: RegistryReadOptions & { fieldKeys?: string[] } = {}) => {
   const registrySlug = toRegistrySlug(slug || '');
   // The cached entry itself, not its Worker config overlay: a failed metadata
   // load rebuilds from it, and the overlay must not be saved into the registry.
@@ -1639,19 +1711,23 @@ export const refreshSessionRegistryFieldsCache = async ({
   return config;
 };
 
-export const loadSessionRegistryCache = async (
-  {
-    chainIds,
-    slugs,
-    providerLike,
-    account,
-    lit,
-    force,
-    bootstrapRpc,
-    pageSize = 100,
-    loadOlder = false,
-  } = {} as AnyRecord,
-) => {
+export const loadSessionRegistryCache = async ({
+  chainIds,
+  slugs,
+  providerLike,
+  account,
+  lit,
+  force,
+  bootstrapRpc,
+  pageSize = 100,
+  loadOlder = false,
+}: RegistryReadOptions & {
+  chainIds?: unknown[] | null;
+  slugs?: unknown[] | null;
+  force?: boolean;
+  pageSize?: unknown;
+  loadOlder?: boolean;
+} = {}): Promise<Partial<RegistryCache> | null> => {
   if (!USE_ONCHAIN_SESSION_REGISTRY && !force) return null;
   const useBootstrapRpc = typeof bootstrapRpc === 'boolean' ? bootstrapRpc : true;
 
@@ -1667,7 +1743,7 @@ export const loadSessionRegistryCache = async (
 
   if (providerLike) {
     try {
-      const provider = cryptoUtils._getProvider(providerLike || 'wagmi') as AnyRecord;
+      const provider = cryptoUtils._getProvider(providerLike || 'wagmi');
       if (provider && typeof provider.request === 'function') {
         const ethersProvider = new ethers.providers.Web3Provider(provider as ethers.providers.ExternalProvider, 'any');
         const net = await ethersProvider.getNetwork();
@@ -1715,13 +1791,13 @@ export const loadSessionRegistryCache = async (
       }
       const priorNext = previousCache?.chains?.[String(chainId)]?.pagination?.nextIndex;
       const startIndex =
-        loadOlder && Number.isSafeInteger(priorNext) && priorNext >= 0 ? Math.min(priorNext, count) : count;
+        loadOlder && Number.isSafeInteger(priorNext) && priorNext! >= 0 ? Math.min(priorNext!, count) : count;
       const nextIndex = Math.max(0, startIndex - boundedPageSize);
       pagination = { totalCount: count, nextIndex, startIndex };
       sessionSources = Array.from({ length: startIndex - nextIndex }, (_entry, index) => startIndex - index - 1);
     }
 
-    const chainEntry: RegistryCache = {
+    const chainEntry: RegistryChainCache = {
       registryAddress: addr,
       chainId,
       sessions: {},
@@ -1801,7 +1877,9 @@ export const loadSessionRegistryCache = async (
     return {
       chainId,
       chainEntry,
-      configs: sessionResults.map((result) => result?.config).filter((config): config is AnyRecord => !!config),
+      configs: sessionResults
+        .map((result) => result?.config)
+        .filter((config): config is NonNullable<typeof config> => !!config),
       hadLoadErrors: sessionResults.some((result) => !!result?.hadLoadErrors),
     };
   });
@@ -1830,7 +1908,7 @@ export const loadSessionRegistryCache = async (
   );
   if (previousSessions) {
     Object.entries(previousSessions).forEach(([slug, cfg]) => {
-      const previousConfig = cfg as AnyRecord;
+      const previousConfig = cfg;
       const previousChainId = getCachedSessionRegistryChainId(previousConfig);
       // Preserve stale entries only for the chain(s) we actually tried to refresh.
       // This prevents a partial OP Sepolia bootstrap from resurrecting old Base sessions.
@@ -1843,12 +1921,10 @@ export const loadSessionRegistryCache = async (
 
   for (const [chainId, previousChain] of Object.entries(latestCache?.chains || {})) {
     if (cache.chains[chainId] && !cache.chains[chainId].pagination) {
-      cache.chains[chainId].pagination = (previousChain as RegistryCache)?.pagination;
+      cache.chains[chainId].pagination = previousChain?.pagination;
     }
   }
-  const hasOlder = Object.values(cache.chains).some(
-    (entry) => Number((entry as RegistryCache)?.pagination?.nextIndex) > 0,
-  );
+  const hasOlder = Object.values(cache.chains).some((entry) => Number(entry?.pagination?.nextIndex) > 0);
   cache.__hadLoadErrors = !!hadLoadErrors;
   try {
     localStorage.setItem(REGISTRY_CACHE_KEY, JSON.stringify(cache));
@@ -1890,7 +1966,10 @@ export const loadSessionRegistryCache = async (
 // Back-compat aliases during the session-registry rename.
 export const loadGroupRegistryCache = loadSessionRegistryCache;
 
-export const uploadSessionMetadata = async (metadata: AnyRecord, opts: AnyRecord = {}) => {
+export const uploadSessionMetadata = async (
+  metadata: UnknownRecord,
+  opts: Parameters<typeof arweaveClient.uploadDataToArweave>[2] = {},
+) => {
   if (!metadata || typeof metadata !== 'object') {
     throw new Error('Metadata must be an object.');
   }
@@ -1903,25 +1982,23 @@ export const uploadSessionMetadata = async (metadata: AnyRecord, opts: AnyRecord
   };
 };
 
-export const registerSessionOnChain = async (
-  {
-    providerLike,
-    chainId,
-    registryAddress: registryAddressOverride,
-    slug,
-    sessionId,
-    sessionChainId,
-    metadataURI,
-    encryptedMetadataURI,
-    gateSelections,
-    sessionFields,
-    gasLimitOverride,
-    gasPriceGwei,
-    maxFeePerGasGwei,
-    maxPriorityFeePerGasGwei,
-    onTxHash,
-  } = {} as AnyRecord,
-) => {
+export const registerSessionOnChain = async ({
+  providerLike,
+  chainId,
+  registryAddress: registryAddressOverride,
+  slug,
+  sessionId,
+  sessionChainId,
+  metadataURI,
+  encryptedMetadataURI,
+  gateSelections,
+  sessionFields,
+  gasLimitOverride,
+  gasPriceGwei,
+  maxFeePerGasGwei,
+  maxPriorityFeePerGasGwei,
+  onTxHash,
+}: RegistryWriteOptions = {}) => {
   const registryAddress = toStr(registryAddressOverride).trim() || resolveRegistryAddress(chainId);
   if (!registryAddress) {
     throw new Error('Session registry address not configured for this chain.');
@@ -1934,8 +2011,9 @@ export const registerSessionOnChain = async (
 
   const { signingProvider, ethersProvider, signer } = getWriteContextFromProviderLike(providerLike);
   const writeChainId = await assertSignerOnRegistryWriteChain({ signer, ethersProvider, chainId });
-  const contract = new ethers.Contract(registryAddress, SESSION_REGISTRY_ABI, signer);
-  const readContract: AnyRecord = getRegistryContract(writeChainId, null, { bootstrapRpc: true }) || contract;
+  const contract = new ethers.Contract(registryAddress, SESSION_REGISTRY_ABI, signer) as RegistryReadContract;
+  const readContract: RegistryReadContract =
+    getRegistryContract(writeChainId, null, { bootstrapRpc: true }) || contract;
 
   let sessionIdAlreadyExists = false;
   try {
@@ -1949,9 +2027,9 @@ export const registerSessionOnChain = async (
       }));
     }
   } catch (error) {
-    const err = error as AnyRecord;
+    const err = error;
     throw new Error(
-      `Failed to verify sessionId ${formatSessionId(sessionIdHex) || sessionIdHex} on SessionRegistry ${registryAddress}: ${toStr(err?.message || error).trim() || 'unknown error'}.`,
+      `Failed to verify sessionId ${formatSessionId(sessionIdHex) || sessionIdHex} on SessionRegistry ${registryAddress}: ${toStr(readErrorField(err, 'message') || error).trim() || 'unknown error'}.`,
     );
   }
   if (sessionIdAlreadyExists) {
@@ -1969,9 +2047,9 @@ export const registerSessionOnChain = async (
         contract: readContract,
       }));
     } catch (error) {
-      const err = error as AnyRecord;
+      const err = error;
       throw new Error(
-        `Failed to check session slug "${registrySlug}" on SessionRegistry ${registryAddress}: ${toStr(err?.message || error).trim() || 'unknown error'}.`,
+        `Failed to check session slug "${registrySlug}" on SessionRegistry ${registryAddress}: ${toStr(readErrorField(err, 'message') || error).trim() || 'unknown error'}.`,
       );
     }
     if (slugAlreadyExists) {
@@ -1984,8 +2062,8 @@ export const registerSessionOnChain = async (
   // Registry writes default to a deterministic fallback gas limit unless the caller supplied an override.
   const effectiveGasLimit = normalizedGasOverride;
 
-  const txs: Array<{ action: string; hash: string }> = [];
-  const recordTx = (action: string, txResponse: AnyRecord) => {
+  const txs: Array<{ action: string; hash: unknown }> = [];
+  const recordTx = (action: string, txResponse: Pick<TxLike, 'hash' | 'transactionHash'>) => {
     const hash = txResponse?.hash || txResponse?.transactionHash;
     if (!hash) return;
     if (txs.some((entry) => entry.action === action && entry.hash === hash)) {
@@ -2004,7 +2082,8 @@ export const registerSessionOnChain = async (
     value: serializeFieldValue(value),
   }));
 
-  const selections: AnyRecord = gateSelections && typeof gateSelections === 'object' ? gateSelections : {};
+  const selections: Record<string, RegistryGateInput | null> =
+    gateSelections && typeof gateSelections === 'object' ? gateSelections : {};
   const gateInputs = Object.entries(selections).reduce<
     Array<{
       resourceKey: string;
@@ -2014,9 +2093,11 @@ export const registerSessionOnChain = async (
       perMemberLimit: number;
     }>
   >((acc, [resourceKey, gate]) => {
-    const gateRecord = gate as AnyRecord;
+    const gateRecord = gate;
     if (!gateRecord || !Array.isArray(gateRecord.sbts) || !gateRecord.sbts.length) return acc;
-    const sbtAddresses = gateRecord.sbts.map((sbt: AnyRecord) => sbt.address).filter(Boolean);
+    const sbtAddresses = gateRecord.sbts
+      .map((sbt) => sbt.address)
+      .filter((address): address is string => Boolean(address));
     if (!sbtAddresses.length) return acc;
     acc.push({
       resourceKey,
@@ -2053,8 +2134,8 @@ export const registerSessionOnChain = async (
       contract: readContract || contract,
     });
   } catch (e) {
-    const err = e as AnyRecord;
-    if (err.code === 'CALL_EXCEPTION') {
+    const err = e;
+    if (hasErrorFields(err) && err.code === 'CALL_EXCEPTION') {
       creationFee = null;
     } else {
       throw e;
@@ -2227,18 +2308,16 @@ export const registerSessionOnChain = async (
   return { txs };
 };
 
-export const setSessionFieldsOnChain = async (
-  {
-    providerLike,
-    chainId,
-    slug,
-    fields,
-    gasLimitOverride,
-    gasPriceGwei,
-    maxFeePerGasGwei,
-    maxPriorityFeePerGasGwei,
-  } = {} as AnyRecord,
-) => {
+export const setSessionFieldsOnChain = async ({
+  providerLike,
+  chainId,
+  slug,
+  fields,
+  gasLimitOverride,
+  gasPriceGwei,
+  maxFeePerGasGwei,
+  maxPriorityFeePerGasGwei,
+}: RegistryWriteOptions = {}) => {
   if (slug == null) throw new Error('Slug is required.');
   const registryAddress = resolveRegistryAddress(chainId);
   if (!registryAddress) {
@@ -2247,7 +2326,7 @@ export const setSessionFieldsOnChain = async (
   const registrySlug = validateRegistrySlugForWriteOrThrow(slug);
   const { signingProvider, ethersProvider, signer } = getWriteContextFromProviderLike(providerLike);
   const writeChainId = await assertSignerOnRegistryWriteChain({ signer, ethersProvider, chainId });
-  const contract = new ethers.Contract(registryAddress, SESSION_REGISTRY_ABI, signer);
+  const contract = new ethers.Contract(registryAddress, SESSION_REGISTRY_ABI, signer) as RegistryReadContract;
   const txFeeOverrides = await resolveTxFeeOverrides({
     signer,
     chainId: writeChainId,
@@ -2328,19 +2407,17 @@ export const setSessionFieldsOnChain = async (
   return { ok: true };
 };
 
-export const updateSessionMetadataOnChain = async (
-  {
-    providerLike,
-    chainId,
-    slug,
-    metadataURI,
-    encryptedMetadataURI,
-    gasLimitOverride,
-    gasPriceGwei,
-    maxFeePerGasGwei,
-    maxPriorityFeePerGasGwei,
-  } = {} as AnyRecord,
-) => {
+export const updateSessionMetadataOnChain = async ({
+  providerLike,
+  chainId,
+  slug,
+  metadataURI,
+  encryptedMetadataURI,
+  gasLimitOverride,
+  gasPriceGwei,
+  maxFeePerGasGwei,
+  maxPriorityFeePerGasGwei,
+}: RegistryWriteOptions = {}) => {
   if (slug == null) throw new Error('Slug is required.');
   const registryAddress = resolveRegistryAddress(chainId);
   if (!registryAddress) {
@@ -2349,7 +2426,7 @@ export const updateSessionMetadataOnChain = async (
   const registrySlug = validateRegistrySlugForWriteOrThrow(slug);
   const { signingProvider, ethersProvider, signer } = getWriteContextFromProviderLike(providerLike);
   const writeChainId = await assertSignerOnRegistryWriteChain({ signer, ethersProvider, chainId });
-  const contract = new ethers.Contract(registryAddress, SESSION_REGISTRY_ABI, signer);
+  const contract = new ethers.Contract(registryAddress, SESSION_REGISTRY_ABI, signer) as RegistryReadContract;
   if (typeof contract.updateSessionMetadata !== 'function') {
     throw new Error('SessionRegistry does not support updateSessionMetadata.');
   }
@@ -2389,18 +2466,16 @@ export const updateSessionMetadataOnChain = async (
   return { ok: true, txHash: toStr(tx?.hash).trim() };
 };
 
-export const setResourceGatesOnChain = async (
-  {
-    providerLike,
-    chainId,
-    slug,
-    gates,
-    gasLimitOverride,
-    gasPriceGwei,
-    maxFeePerGasGwei,
-    maxPriorityFeePerGasGwei,
-  } = {} as AnyRecord,
-) => {
+export const setResourceGatesOnChain = async ({
+  providerLike,
+  chainId,
+  slug,
+  gates,
+  gasLimitOverride,
+  gasPriceGwei,
+  maxFeePerGasGwei,
+  maxPriorityFeePerGasGwei,
+}: RegistryWriteOptions = {}) => {
   if (slug == null) throw new Error('Slug is required.');
   const registryAddress = resolveRegistryAddress(chainId);
   if (!registryAddress) {
@@ -2409,7 +2484,7 @@ export const setResourceGatesOnChain = async (
   const registrySlug = validateRegistrySlugForWriteOrThrow(slug);
   const { signingProvider, ethersProvider, signer } = getWriteContextFromProviderLike(providerLike);
   const writeChainId = await assertSignerOnRegistryWriteChain({ signer, ethersProvider, chainId });
-  const contract = new ethers.Contract(registryAddress, SESSION_REGISTRY_ABI, signer);
+  const contract = new ethers.Contract(registryAddress, SESSION_REGISTRY_ABI, signer) as RegistryReadContract;
   const txFeeOverrides = await resolveTxFeeOverrides({
     signer,
     chainId: writeChainId,
@@ -2422,8 +2497,8 @@ export const setResourceGatesOnChain = async (
   const normalizedGasOverride = Number.isFinite(gasOverride) && gasOverride > 0 ? Math.floor(gasOverride) : null;
 
   const gateInputs = (Array.isArray(gates) ? gates : [])
-    .filter((gate: AnyRecord) => gate && Array.isArray(gate.sbtAddresses) && gate.sbtAddresses.length)
-    .map((gate: AnyRecord) => ({
+    .filter((gate: RegistryGateInput) => gate && Array.isArray(gate.sbtAddresses) && gate.sbtAddresses.length)
+    .map((gate: RegistryGateInput) => ({
       resourceKey: String(gate.resourceKey || ''),
       sbtAddresses: gate.sbtAddresses,
       chainId: Number(gate.chainId || 0),
@@ -2506,18 +2581,18 @@ export const sessionRegistryStore = {
   readCache: () => {
     if (typeof window === 'undefined') return null;
     try {
-      const cache = JSON.parse(localStorage.getItem(REGISTRY_CACHE_KEY) || 'null');
+      const cache: Partial<RegistryCache> | null = JSON.parse(localStorage.getItem(REGISTRY_CACHE_KEY) || 'null');
       if (!cache || typeof cache !== 'object') return cache;
       if (!cache.sessions && cache.groups) cache.sessions = cache.groups;
       if (!cache.groups && cache.sessions) cache.groups = cache.sessions;
       if (!cache.sessionsById) cache.sessionsById = {};
       if (cache.sessions && !Object.keys(cache.sessionsById).length) {
-        (Object.values(cache.sessions) as AnyRecord[]).forEach((cfg) => {
+        Object.values(cache.sessions).forEach((cfg) => {
           const idHex = normalizeSessionIdHex(cfg?.__registry?.sessionIdHex || cfg?.sessionId);
           if (!idHex) return;
           const id = formatSessionId(idHex);
-          cache.sessionsById[idHex] = cfg;
-          if (id) cache.sessionsById[id] = cfg;
+          cache.sessionsById![idHex] = cfg;
+          if (id) cache.sessionsById![id] = cfg;
         });
       }
       return cache;

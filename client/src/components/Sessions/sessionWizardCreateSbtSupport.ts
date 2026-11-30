@@ -72,10 +72,10 @@ type SessionWizardCreateSbtModalPlan = {
   sessionSlug: string;
 };
 
-export const getSessionWizardGateById = (
-  gates: SessionWizardCreateSbtGate[] = [],
+export const getSessionWizardGateById = <TGate extends SessionWizardCreateSbtGate>(
+  gates: TGate[] = [],
   gateId: unknown,
-): SessionWizardCreateSbtGate | null => gates.find((gate) => toStr(gate?.id).trim() === toStr(gateId).trim()) || null;
+): TGate | null => gates.find((gate) => toStr(gate?.id).trim() === toStr(gateId).trim()) || null;
 
 export const resolveSessionWizardCreateSbtTargetGateId = ({
   allEncryptionGates = [],

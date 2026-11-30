@@ -84,16 +84,24 @@ describe('SbtMetadataReadsPort', () => {
 
   it('binds metadata reads through a call-time chainGateway getter', async () => {
     const firstChainGateway = {
-      getSbtMetadata: jest.fn(async () => ({ name: 'First' })),
+      getSbtMetadata: jest.fn<(arg0?: unknown, arg1?: unknown, arg2?: unknown) => Promise<{ name: string }>>(
+        async () => ({ name: 'First' }),
+      ),
       getMintedTokens: jest.fn(async () => '1'),
       getGroupPasswordHash: jest.fn(async () => '0xfirst'),
       getSbtCreationBlockByAddress: jest.fn(async () => 11),
     };
     const secondChainGateway = {
       getSbtMetadata: jest.fn(async () => ({ name: 'Second' })),
-      getMintedTokens: jest.fn(async () => '2'),
-      getGroupPasswordHash: jest.fn(async () => '0xsecond'),
-      getSbtCreationBlockByAddress: jest.fn(async () => 22),
+      getMintedTokens: jest.fn<(arg0?: unknown, arg1?: unknown, arg2?: unknown, arg3?: unknown) => Promise<string>>(
+        async () => '2',
+      ),
+      getGroupPasswordHash: jest.fn<
+        (arg0?: unknown, arg1?: unknown, arg2?: unknown, arg3?: unknown) => Promise<string>
+      >(async () => '0xsecond'),
+      getSbtCreationBlockByAddress: jest.fn<(arg0?: unknown, arg1?: unknown, arg2?: unknown) => Promise<number>>(
+        async () => 22,
+      ),
     };
     let currentChainGateway = firstChainGateway;
     const port = bindSbtMetadataReadsPort({
@@ -153,9 +161,22 @@ describe('SbtMetadataReadsPort', () => {
       getMintedTokens: jest.fn(async () => '1'),
       getGroupPasswordHash: jest.fn(async () => '0xhash'),
       getSbtCreationBlockByAddress: jest.fn(async () => 12),
-      getReadProviderForGroup: jest.fn(() => provider),
+      getReadProviderForGroup: jest.fn<(arg0?: unknown, arg1?: unknown) => ethers.providers.Provider>(() => provider),
     };
-    const createOnChainConfigContract = jest.fn(() => contract);
+    const createOnChainConfigContract = jest.fn<
+      (
+        arg0?: unknown,
+        arg1?: unknown,
+        arg2?: unknown,
+      ) => {
+        maxTokens: jest.MockedFunction<() => Promise<string>>;
+        collectionBurnAuth: jest.MockedFunction<() => Promise<string>>;
+        mintingEndTime: jest.MockedFunction<() => Promise<string>>;
+        hasPasswordMint: jest.MockedFunction<() => Promise<boolean>>;
+        admin: jest.MockedFunction<() => Promise<string>>;
+        owner: jest.MockedFunction<() => Promise<string>>;
+      }
+    >(() => contract);
     const port = bindSbtMetadataReadsPort({
       chainGateway: () => chainGateway,
       createOnChainConfigContract,

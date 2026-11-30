@@ -1,0 +1,908 @@
+import { contractViewerFixture } from './wizardRenderFixtures.testUtils';
+import { browserCryptoFixture, type MockWizardProps } from './wizardRenderFixtures.testUtils';
+import {
+  fetchRuntime,
+  presentFixture,
+  fixtureString,
+  fixtureRecord,
+  partialEthers,
+  type FetchFixture,
+  type WalletRequest,
+} from '../../utilities/web3/web3.testUtils';
+import React from 'react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
+import { buildContractViewerContracts } from '../DocsPage/contractViewerUtils.js';
+
+const mockDownloadDataFromArweave: jest.MockedFunction<
+  (typeof import('../../utilities/arweave/arweaveClient'))['arweaveClient']['downloadDataFromArweave']
+> = jest.fn();
+const mockDecryptWithPassword: jest.MockedFunction<
+  (typeof import('../../utilities/crypto/cryptography'))['cryptoUtils']['decryptWithPassword']
+> = jest.fn();
+const mockUploadDataToArweave: jest.MockedFunction<
+  (typeof import('../../utilities/arweave/arweaveClient'))['arweaveClient']['uploadDataToArweave']
+> = jest.fn();
+const mockRegisterSessionOnChain: jest.MockedFunction<
+  typeof import('../../utilities/web3/sessionRegistry').registerSessionOnChain
+> = jest.fn();
+const mockSessionExists: jest.MockedFunction<(sessionId: string) => Promise<boolean>> = jest.fn(async () => false);
+const TEST_ADMIN_ADDRESS = '0x00000000000000000000000000000000000000aa';
+const defaultNormalizeWorkerUrl = (value: unknown = '') => String(value || '').trim();
+const testWebCrypto = (require('crypto') as typeof import('node:crypto')).webcrypto;
+const originalCrypto = global.crypto;
+const originalFetch = global.fetch;
+
+jest.setTimeout(20000);
+
+jest.mock('../SBTs/SBTSelector', () => () => <div data-testid="mock-wizard-sbt-selector" />);
+jest.mock('../SBTs/CreateSBTGroup', () => () => null);
+jest.mock('../Gates/GateMultiSelectLock', () => () => <div data-testid="mock-wizard-gate-lock" />);
+jest.mock('../Shared/Json/JsonControls', () => ({
+  JsonToggleButton: () => null,
+  JsonPanel: () => null,
+  JsonButtonRow: () => null,
+}));
+jest.mock('../DocsPage/contractViewerUtils.js', () => ({
+  buildContractViewerContracts: jest.fn(),
+}));
+
+jest.mock('../../utilities/crypto/litProtocol.js', () => ({
+  buildSbtAccessControlConditions: jest.fn(() => []),
+  createLitHooks: jest.fn(() => ({ saveKey: jest.fn(), getKey: jest.fn(), litNetwork: 'chipotle' })),
+  resolveLitChain: jest.fn(() => 'baseSepolia'),
+  getGlobalLitHooks: jest.fn(() => null),
+  setGlobalLitHooks: jest.fn(),
+}));
+
+jest.mock('../../utilities/crypto/cryptography.js', () => ({
+  cryptoUtils: {
+    _getProvider: jest.fn(() => ({})),
+    decryptWithPassword: (...args: Parameters<typeof mockDecryptWithPassword>) => mockDecryptWithPassword(...args),
+  },
+}));
+
+jest.mock('../../utilities/arweave/arweaveClient.js', () => ({
+  arweaveClient: {
+    uploadDataToArweave: (...args: Parameters<typeof mockUploadDataToArweave>) => mockUploadDataToArweave(...args),
+    downloadDataFromArweave: (...args: Parameters<typeof mockDownloadDataFromArweave>) =>
+      mockDownloadDataFromArweave(...args),
+    buildArweaveGatewayUrl: jest.fn((txId) => `https://arweave.example.test/${txId}`),
+  },
+}));
+
+jest.mock('../../utilities/session/resourceKeys.js', () => ({
+  getEffectiveArweaveKey: jest.fn(() => ''),
+}));
+
+jest.mock('../../utilities/web3/sessionRegistry.js', () => ({
+  registerSessionOnChain: (...args: Parameters<typeof mockRegisterSessionOnChain>) =>
+    mockRegisterSessionOnChain(...args),
+  sessionRegistryUtils: {
+    normalizeSlug: jest.fn((value = '') =>
+      String(value || '')
+        .trim()
+        .toLowerCase(),
+    ),
+    formatSessionId: jest.fn((value = '') => String(value || '').trim()),
+    normalizeSessionIdHex: jest.fn((value = '') => String(value || '').trim()),
+    toRegistrySlug: jest.fn((value = '') => String(value || '').trim()),
+    getRegistryContract: jest.fn(() => ({
+      sessionExists: (...args: Parameters<typeof mockSessionExists>) => mockSessionExists(...args),
+    })),
+  },
+}));
+
+jest.mock('../../utilities/web3/chainGateway.js', () => ({
+  __esModule: true,
+  default: {},
+  getSessionConfigBySlugOrDefault: jest.fn((slug = '') => {
+    const normalized = String(slug || '')
+      .trim()
+      .toLowerCase();
+    if (normalized && normalized !== 'general') return null;
+    return {
+      slug: '',
+      sessionName: 'Context Engine',
+      networkChainId: 84532,
+      contracts: {
+        sbtFactory: {
+          address: '0x538A48BC439A36D2A86e63114DCD9c429d2ddEcA',
+          chainId: 84532,
+        },
+      },
+      blockLimits: {
+        start: 30297069,
+        end: null,
+      },
+    };
+  }),
+  getDemoSessionConfigBySlug: jest.fn((slug = '') => {
+    const normalized = String(slug || '')
+      .trim()
+      .toLowerCase();
+    if (normalized && normalized !== 'general') return null;
+    return {
+      slug: '',
+      sessionName: 'Context Engine',
+      networkChainId: 84532,
+      contracts: {
+        sbtFactory: {
+          address: '0x538A48BC439A36D2A86e63114DCD9c429d2ddEcA',
+          chainId: 84532,
+        },
+      },
+      blockLimits: {
+        start: 30297069,
+        end: null,
+      },
+    };
+  }),
+}));
+
+jest.mock('../../utilities/worker/workerAuth.js', () => ({
+  buildSiweMessage: jest.fn(() => 'siwe-message'),
+  buildSignedBootstrapAdminAuth: jest.fn(async ({ slug }) => ({
+    address: '0x00000000000000000000000000000000000000aa',
+    message: 'bootstrap-siwe-message',
+    signature: '0xbootstrap-admin-auth',
+    sessionSlug: slug,
+  })),
+  buildSignedAdminActionAuth: jest.fn(async ({ action, slug, body }) => ({
+    address: '0x00000000000000000000000000000000000000aa',
+    signature: '0xadmin-action-signature',
+    action,
+    slug,
+    bodyHash: '0xadmin-body-hash',
+    nonce: 'wizard-admin-nonce',
+    audience: 'http://localhost',
+    expiration: 4102444800,
+    __body: body,
+  })),
+  normalizeWorkerUrl: jest.fn((value = '') => defaultNormalizeWorkerUrl(value)),
+}));
+
+jest.mock('../../utilities/web3/rpcReadCache.js', () => ({
+  wrapEthersJsonRpcSend: jest.fn((provider) => provider),
+}));
+
+jest.mock('../../variables/appConfig.js', () => {
+  const actual = jest.requireActual<typeof import('../../variables/appConfig')>('../../variables/appConfig.js');
+  return {
+    ...actual,
+  };
+});
+
+import SessionWizard, { __test__resetSessionWizardSponsoredBundleCacheKey } from './SessionWizard';
+import {
+  SPONSORED_BOOTSTRAP_FUNDING_CONTEXT_KEY,
+  clearSponsoredBootstrapFundingContext,
+  readSponsoredBootstrapFundingContext,
+} from '../../utilities/session/sponsoredBootstrapFunding.js';
+import {
+  expectSponsoredStatus,
+  getFieldInputByLabel,
+  getToggleCheckbox,
+  openSetupSection,
+  selectLitEncryption,
+  selectRegistryHosting,
+  setCloudflareTokenValue,
+} from './SessionWizard.sponsoredBundleDom.testUtils';
+import {
+  buildDecryptedSponsoredBundle,
+  buildEnvelope,
+  buildMockContractViewerContracts,
+  createDefaultFetchMock,
+  createDeferred,
+  seedWizardCache,
+} from './SessionWizard.sponsoredBundleFixtures.testUtils';
+
+const renderSessionWizard = (props: MockWizardProps = {}) =>
+  render(<SessionWizard network={{ id: 84532 }} {...props} />);
+const renderLoggedInSessionWizard = (props: MockWizardProps = {}) =>
+  renderSessionWizard({
+    account: TEST_ADMIN_ADDRESS,
+    loginComplete: true,
+    toggleLoginModal: jest.fn(),
+    ...props,
+  });
+
+describe('SessionWizard sponsored bundle flow', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    __test__resetSessionWizardSponsoredBundleCacheKey();
+    browserCryptoFixture.crypto = global.crypto?.subtle ? global.crypto : testWebCrypto;
+    fetchRuntime.fetch = createDefaultFetchMock();
+    localStorage.clear();
+    sessionStorage.clear();
+    clearSponsoredBootstrapFundingContext();
+    window.history.replaceState({}, '', '/');
+    mockDownloadDataFromArweave.mockResolvedValue(buildEnvelope());
+    mockUploadDataToArweave.mockResolvedValue('a'.repeat(43));
+    mockRegisterSessionOnChain.mockResolvedValue({ txs: [] });
+    jest
+      .mocked(contractViewerFixture(buildContractViewerContracts))
+      .mockImplementation(buildMockContractViewerContracts);
+    mockDecryptWithPassword.mockResolvedValue(buildDecryptedSponsoredBundle());
+  });
+
+  afterAll(() => {
+    global.fetch = originalFetch;
+    browserCryptoFixture.crypto = originalCrypto;
+  });
+
+  it('auto-applies sponsored bundle secrets, re-enables worker secrets, and disables secret persistence', async () => {
+    seedWizardCache({
+      workerSecretsEnabled: false,
+      persistWorkerSecrets: true,
+      workerSecrets: {
+        openaiKey: 'cached-openai',
+        customRpcKey: 'keep-me',
+      },
+    });
+
+    renderSessionWizard({
+      initialSponsoredBundleId: 'sponsor_tx_id',
+      initialSponsoredBundleKey: 'bundle-secret',
+    });
+
+    await expectSponsoredStatus('Sponsored resources applied.');
+
+    selectRegistryHosting();
+    selectLitEncryption();
+
+    expect(getFieldInputByLabel('OpenAI key *')).toHaveValue('sponsored-openai');
+    expect(getFieldInputByLabel('Anthropic key *')).toHaveValue('sponsored-anthropic');
+    expect(getFieldInputByLabel('OpenRouter key *')).toHaveValue('sponsored-openrouter');
+    expect(getFieldInputByLabel('Arweave JWK *')).toHaveValue('{"kty":"RSA"}');
+    expect(getFieldInputByLabel('Faucet private key')).toHaveValue('0xsponsoredfaucet');
+    expect(getFieldInputByLabel('Lit API key')).toHaveValue('lit-account-secret');
+    expect(screen.queryByText('Lit usage API key')).not.toBeInTheDocument();
+    expect(getFieldInputByLabel('Custom RPC URL')).toHaveValue('https://sponsored-rpc.example.test');
+    expect(screen.getByTestId(E2E_TESTIDS.WIZARD_CLOUDFLARE_API_TOKEN)).toHaveValue('');
+    expect(screen.queryByText('Dev: keep secrets on refresh')).not.toBeInTheDocument();
+    // Worker secrets are on again (the saved pay-for-usage choice is off): the inputs are editable.
+    expect(getFieldInputByLabel('Arweave JWK *')).toBeEnabled();
+    expect(readSponsoredBootstrapFundingContext()).toEqual({
+      sessionSlug: 'source-session',
+      workerUrl: 'https://source-worker.example.test',
+      targetSessionSlug: '',
+    });
+    expect(sessionStorage.getItem(SPONSORED_BOOTSTRAP_FUNDING_CONTEXT_KEY)).toBeNull();
+
+    await waitFor(() => {
+      const cachedRaw = sessionStorage.getItem('ce:sessionWizardDraft:v1') || '{}';
+      expect(cachedRaw).not.toContain('sponsored-openai');
+      expect(cachedRaw).not.toContain('sponsored-rpc.example.test');
+      expect(JSON.parse(cachedRaw)).toEqual(
+        expect.objectContaining({
+          persistWorkerSecrets: false,
+          workerSecretsEnabled: true,
+        }),
+      );
+    });
+  }, 15000);
+
+  it('keeps the sponsored bootstrap funding target slug aligned with the current draft slug', async () => {
+    renderSessionWizard({
+      initialSponsoredBundleId: 'sponsor_tx_id',
+      initialSponsoredBundleKey: 'bundle-secret',
+    });
+
+    await expectSponsoredStatus('Sponsored resources applied.');
+
+    fireEvent.change(await screen.findByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME), {
+      target: { value: 'Fresh Sponsored Target' },
+    });
+    expect(await screen.findByTestId(E2E_TESTIDS.WIZARD_SLUG)).toHaveTextContent('/session/fresh-sponsored-target');
+
+    await waitFor(() => {
+      expect(readSponsoredBootstrapFundingContext()).toEqual({
+        sessionSlug: 'source-session',
+        workerUrl: 'https://source-worker.example.test',
+        targetSessionSlug: 'fresh-sponsored-target',
+      });
+    });
+    expect(sessionStorage.getItem(SPONSORED_BOOTSTRAP_FUNDING_CONTEXT_KEY)).toBeNull();
+  }, 15000);
+
+  it('keeps faucet grant tokens only in the in-memory sponsored bootstrap funding context', async () => {
+    mockDecryptWithPassword.mockResolvedValueOnce({
+      openaiKey: 'sponsored-openai',
+      anthropicKey: 'sponsored-anthropic',
+      openrouterKey: 'sponsored-openrouter',
+      arweaveJwk: '{"kty":"RSA"}',
+      faucetGrantToken: 'faucet-grant-token',
+      bootstrapWorkerUrl: 'https://source-worker.example.test',
+      meta: {
+        label: 'Grant Flow',
+        createdAt: '2099-03-20T12:00:00.000Z',
+        createdBy: '0xadmin',
+        expiresAt: '2099-03-21T12:00:00.000Z',
+        sourceSessionSlug: 'source-session',
+        sourceWorkerUrl: 'https://source-worker.example.test',
+      },
+    });
+
+    renderSessionWizard({
+      initialSponsoredBundleId: 'sponsor_tx_id',
+      initialSponsoredBundleKey: 'bundle-secret',
+    });
+
+    await expectSponsoredStatus('Sponsored resources applied.');
+
+    expect(readSponsoredBootstrapFundingContext()).toEqual({
+      sessionSlug: 'source-session',
+      workerUrl: 'https://source-worker.example.test',
+      targetSessionSlug: '',
+      faucetGrantToken: 'faucet-grant-token',
+    });
+    expect(sessionStorage.getItem(SPONSORED_BOOTSTRAP_FUNDING_CONTEXT_KEY)).toBeNull();
+  }, 15000);
+
+  it('clears stale deployed worker state from a previous session when a sponsored bundle is applied', async () => {
+    const previousWorkerUrl = 'https://old-session-worker.example.test';
+    seedWizardCache({
+      deployComplete: true,
+      deployWorkerUrl: previousWorkerUrl,
+      draft: {
+        corsWorkerUrl: previousWorkerUrl,
+      },
+    });
+
+    renderSessionWizard({
+      initialSponsoredBundleId: 'sponsor_tx_id',
+      initialSponsoredBundleKey: 'bundle-secret',
+    });
+
+    await expectSponsoredStatus('Sponsored resources applied.');
+
+    await waitFor(() => {
+      const cachedRaw = sessionStorage.getItem('ce:sessionWizardDraft:v1') || '{}';
+      expect(JSON.parse(cachedRaw)).toEqual(
+        expect.objectContaining({
+          deployComplete: false,
+          deployWorkerUrl: '',
+          draft: expect.objectContaining({
+            corsWorkerUrl: '',
+          }),
+        }),
+      );
+    });
+  }, 15000);
+
+  it('skips the normal-mode worker step once the sponsored auto-deploy path is ready', async () => {
+    mockDecryptWithPassword.mockResolvedValueOnce(
+      buildDecryptedSponsoredBundle({
+        deployGrantToken: 'deploy-grant-token',
+      }),
+    );
+    renderSessionWizard({
+      initialSponsoredBundleId: 'sponsor_tx_id',
+      initialSponsoredBundleKey: 'bundle-secret',
+    });
+
+    await expectSponsoredStatus('Sponsored resources applied.');
+
+    fireEvent.change(await screen.findByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME), {
+      target: { value: 'Sponsored Launch Session' },
+    });
+    fireEvent.change(screen.getByTestId(E2E_TESTIDS.WIZARD_SESSION_INFO), {
+      target: { value: 'Deploy this with the sponsored worker.' },
+    });
+
+    // The sponsor's deploy grant deploys the Worker, so Hosting asks for no Cloudflare token.
+    await waitFor(
+      () => {
+        expect(screen.getByTestId('ce-setup-summary-hosting')).toHaveTextContent('sponsored Worker');
+      },
+      { timeout: 8000 },
+    );
+    expect(screen.queryByTestId(E2E_TESTIDS.WIZARD_CLOUDFLARE_API_TOKEN)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(E2E_TESTIDS.WIZARD_DEPLOY_WORKER)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('ce-setup-missing')).not.toBeInTheDocument();
+  }, 15000);
+
+  it('checks duplicate slugs before sponsored publish can auto-deploy a worker', async () => {
+    let publishClicked = false;
+    mockSessionExists.mockImplementation(async () => publishClicked);
+    mockDecryptWithPassword.mockResolvedValueOnce(
+      buildDecryptedSponsoredBundle({
+        deployGrantToken: 'deploy-grant-token',
+      }),
+    );
+
+    renderLoggedInSessionWizard({
+      initialSponsoredBundleId: 'sponsor_tx_id',
+      initialSponsoredBundleKey: 'bundle-secret',
+    });
+
+    await expectSponsoredStatus('Sponsored resources applied.');
+    selectRegistryHosting();
+
+    fireEvent.change(await screen.findByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME), {
+      target: { value: 'Sponsored Duplicate Session' },
+    });
+    fireEvent.change(screen.getByTestId(E2E_TESTIDS.WIZARD_SESSION_INFO), {
+      target: { value: 'This publish should stop before sponsored worker deployment.' },
+    });
+
+    const publishButton = await screen.findByTestId(E2E_TESTIDS.WIZARD_PUBLISH);
+
+    await waitFor(
+      () => {
+        expect(publishButton).not.toBeDisabled();
+      },
+      { timeout: 8000 },
+    );
+
+    await waitFor(
+      () => {
+        expect(mockSessionExists).toHaveBeenCalledWith('sponsored-duplicate-session');
+      },
+      { timeout: 8000 },
+    );
+    mockSessionExists.mockReset();
+    publishClicked = true;
+    mockSessionExists.mockImplementation(async () => publishClicked);
+    const currentPublishButton = screen.getByTestId(E2E_TESTIDS.WIZARD_PUBLISH);
+    expect(currentPublishButton).not.toBeDisabled();
+    fireEvent.click(currentPublishButton);
+
+    await waitFor(
+      () => {
+        expect(mockSessionExists).toHaveBeenCalledWith('sponsored-duplicate-session');
+      },
+      { timeout: 8000 },
+    );
+    expect(
+      await screen.findByText(
+        'Session slug already exists on-chain: sponsored-duplicate-session',
+        {},
+        { timeout: 8000 },
+      ),
+    ).toBeInTheDocument();
+    expect(jest.mocked(fetchRuntime.fetch).mock.calls.some(([url]) => String(url).endsWith('/deploy'))).toBe(false);
+    expect(
+      jest.mocked(fetchRuntime.fetch).mock.calls.some(([url]) => String(url).endsWith('/sponsored/redeem-deploy')),
+    ).toBe(false);
+    expect(mockUploadDataToArweave).not.toHaveBeenCalled();
+    expect(mockRegisterSessionOnChain).not.toHaveBeenCalled();
+  }, 15000);
+
+  it('keeps an explicitly handed-off bundle key out of the current URL', async () => {
+    window.history.replaceState({}, '', '/session/new?sponsored=sponsor_tx_id#preview=1');
+
+    renderSessionWizard({
+      initialSponsoredBundleId: 'sponsor_tx_id',
+      initialSponsoredBundleKey: 'bundle-secret',
+    });
+
+    await expectSponsoredStatus('Sponsored resources applied.');
+    expect(window.location.hash).toBe('#preview=1');
+    expect(window.location.href).not.toContain('bundle-secret');
+  });
+
+  it('keeps the prior sponsored status when the parent drops its one-time key prop', async () => {
+    const { rerender } = renderSessionWizard({
+      initialSponsoredBundleId: 'sponsor_tx_id',
+      initialSponsoredBundleKey: 'bundle-secret',
+    });
+
+    await expectSponsoredStatus('Sponsored resources applied.');
+    expect(mockDownloadDataFromArweave).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <SessionWizard network={{ id: 84532 }} initialSponsoredBundleId="sponsor_tx_id" initialSponsoredBundleKey="" />,
+    );
+
+    await expectSponsoredStatus('Sponsored resources applied.');
+    expect(mockDownloadDataFromArweave).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not restore legacy persisted secrets when the route is no longer sponsored', async () => {
+    seedWizardCache({
+      workerSecretsEnabled: false,
+      persistWorkerSecrets: true,
+      workerSecrets: {
+        openaiKey: 'cached-openai',
+        customRpcKey: 'keep-me',
+      },
+    });
+
+    const { rerender } = renderSessionWizard({
+      initialSponsoredBundleId: 'sponsor_tx_id',
+      initialSponsoredBundleKey: 'bundle-secret',
+    });
+
+    await expectSponsoredStatus('Sponsored resources applied.');
+    selectRegistryHosting();
+
+    expect(getFieldInputByLabel('OpenAI key *')).toHaveValue('sponsored-openai');
+    expect(getFieldInputByLabel('Custom RPC URL')).toHaveValue('https://sponsored-rpc.example.test');
+    expect(screen.getByTestId(E2E_TESTIDS.WIZARD_CLOUDFLARE_API_TOKEN)).toHaveValue('');
+    // The sponsorship turns Worker secrets on, so the inputs are editable.
+    expect(getToggleCheckbox('Require users to pay for usage')).not.toBeChecked();
+    expect(getFieldInputByLabel('Custom RPC URL')).toBeEnabled();
+
+    rerender(<SessionWizard network={{ id: 84532 }} initialSponsoredBundleId="" initialSponsoredBundleKey="" />);
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('ce-wizard-sponsored-status')).not.toBeInTheDocument();
+    });
+    expect(sessionStorage.getItem(SPONSORED_BOOTSTRAP_FUNDING_CONTEXT_KEY)).toBeNull();
+    expect(readSponsoredBootstrapFundingContext()).toBeNull();
+    // The saved pay-for-usage choice returns: Worker secrets are off again, so the
+    // inputs are locked and no legacy secret is revived.
+    expect(getToggleCheckbox('Require users to pay for usage')).toBeChecked();
+    expect(getFieldInputByLabel('OpenAI key *')).toHaveValue('');
+    expect(getFieldInputByLabel('OpenAI key *')).toBeDisabled();
+    expect(screen.queryByDisplayValue('cached-openai')).not.toBeInTheDocument();
+    expect(getFieldInputByLabel('Custom RPC URL')).toHaveValue('');
+    expect(getFieldInputByLabel('Custom RPC URL')).toBeDisabled();
+    expect(screen.getByTestId(E2E_TESTIDS.WIZARD_CLOUDFLARE_API_TOKEN)).toHaveValue('');
+  });
+
+  it('restores the latest local secret edits after an in-flight sponsored bundle finishes', async () => {
+    const deferredBundle = createDeferred();
+    seedWizardCache({
+      workerSecretsEnabled: true,
+      persistWorkerSecrets: false,
+      workerSecrets: {
+        openaiKey: 'cached-openai',
+      },
+    });
+    mockDownloadDataFromArweave.mockReturnValueOnce(deferredBundle.promise);
+
+    const { rerender } = renderSessionWizard({
+      initialSponsoredBundleId: 'sponsor_tx_id',
+      initialSponsoredBundleKey: 'bundle-secret',
+    });
+
+    await expectSponsoredStatus('Loading sponsored bundle…');
+    selectRegistryHosting();
+
+    fireEvent.change(presentFixture(getFieldInputByLabel('OpenAI key *')), {
+      target: { value: 'edited-openai' },
+    });
+    fireEvent.click(presentFixture(getToggleCheckbox('Require users to pay for usage')));
+
+    rerender(
+      <SessionWizard
+        network={{ id: 84532 }}
+        account="0x00000000000000000000000000000000000000cc"
+        initialSponsoredBundleId="sponsor_tx_id"
+        initialSponsoredBundleKey="bundle-secret"
+      />,
+    );
+    rerender(
+      <SessionWizard
+        network={{ id: 84532 }}
+        initialSponsoredBundleId="sponsor_tx_id"
+        initialSponsoredBundleKey="bundle-secret"
+      />,
+    );
+
+    expect(getFieldInputByLabel('OpenAI key *')).toHaveValue('edited-openai');
+    expect(getToggleCheckbox('Require users to pay for usage')).toBeChecked();
+
+    await act(async () => {
+      deferredBundle.resolve(buildEnvelope());
+      await deferredBundle.promise;
+    });
+
+    await expectSponsoredStatus('Sponsored resources applied.');
+    expect(getFieldInputByLabel('OpenAI key *')).toHaveValue('sponsored-openai');
+    expect(screen.getByTestId(E2E_TESTIDS.WIZARD_CLOUDFLARE_API_TOKEN)).toHaveValue('');
+    expect(getToggleCheckbox('Require users to pay for usage')).not.toBeChecked();
+
+    rerender(<SessionWizard network={{ id: 84532 }} initialSponsoredBundleId="" initialSponsoredBundleKey="" />);
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('ce-wizard-sponsored-status')).not.toBeInTheDocument();
+    });
+    expect(getFieldInputByLabel('OpenAI key *')).toHaveValue('edited-openai');
+    expect(screen.getByTestId(E2E_TESTIDS.WIZARD_CLOUDFLARE_API_TOKEN)).toHaveValue('');
+    expect(getToggleCheckbox('Require users to pay for usage')).toBeChecked();
+  });
+
+  it('restores sponsored resources from memory within the same tab without persisting credentials', async () => {
+    sessionStorage.setItem('ce:sessionWizardSponsoredBundle:v1', 'legacy-ciphertext');
+    sessionStorage.setItem('ce:sessionWizardSponsoredBundle:ek:v1', 'legacy-key');
+    sessionStorage.setItem('ce:sessionWizardSponsoredBundle:tabId:v1', 'legacy-tab');
+    const firstRender = renderSessionWizard({
+      initialSponsoredBundleId: 'sponsor_tx_id',
+      initialSponsoredBundleKey: 'bundle-secret',
+    });
+
+    await expectSponsoredStatus('Sponsored resources applied.');
+    expect(mockDownloadDataFromArweave).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(sessionStorage.getItem('ce:sessionWizardSponsoredBundle:v1')).toBeNull();
+      expect(sessionStorage.getItem('ce:sessionWizardSponsoredBundle:ek:v1')).toBeNull();
+      expect(sessionStorage.getItem('ce:sessionWizardSponsoredBundle:tabId:v1')).toBeNull();
+    });
+
+    firstRender.unmount();
+
+    renderSessionWizard({
+      initialSponsoredBundleId: 'sponsor_tx_id',
+      initialSponsoredBundleKey: '',
+    });
+
+    await expectSponsoredStatus('Sponsored resources applied.');
+
+    selectRegistryHosting();
+    selectLitEncryption();
+    expect(screen.getByTestId('ce-setup-encryption')).toHaveValue('lit');
+
+    expect(getFieldInputByLabel('OpenAI key *')).toHaveValue('sponsored-openai');
+    expect(getFieldInputByLabel('Custom RPC URL')).toHaveValue('https://sponsored-rpc.example.test');
+    expect(getFieldInputByLabel('Lit API key')).toHaveValue('lit-account-secret');
+    expect(screen.getByTestId(E2E_TESTIDS.WIZARD_CLOUDFLARE_API_TOKEN)).toHaveValue('');
+    expect(mockDownloadDataFromArweave).toHaveBeenCalledTimes(1);
+  });
+
+  it('requires the key again after the memory-only sponsored bundle cache resets', async () => {
+    const firstRender = renderSessionWizard({
+      initialSponsoredBundleId: 'sponsor_tx_id',
+      initialSponsoredBundleKey: 'bundle-secret',
+    });
+
+    await expectSponsoredStatus('Sponsored resources applied.');
+    expect(sessionStorage.getItem('ce:sessionWizardSponsoredBundle:v1')).toBeNull();
+
+    firstRender.unmount();
+    __test__resetSessionWizardSponsoredBundleCacheKey();
+
+    renderSessionWizard({
+      initialSponsoredBundleId: 'sponsor_tx_id',
+      initialSponsoredBundleKey: '',
+    });
+
+    await expectSponsoredStatus('Enter the sponsored bundle decryption key to continue.');
+    expect(screen.getByTestId(E2E_TESTIDS.WIZARD_SPONSORED_KEY_INPUT)).toBeInTheDocument();
+    expect(mockDownloadDataFromArweave).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not revive persisted worker secrets when a sponsored bundle provides only a subset of fields', async () => {
+    seedWizardCache({
+      workerSecretsEnabled: true,
+      persistWorkerSecrets: true,
+      workerSecrets: {
+        openaiKey: 'cached-openai',
+        arweaveJwk: '{"kty":"cached"}',
+        faucetPrivateKey: '0xcachedfaucet',
+      },
+    });
+    mockDecryptWithPassword.mockResolvedValue({
+      openaiKey: 'sponsored-openai',
+      meta: {
+        label: 'Partial bundle',
+        createdAt: '2099-03-20T12:00:00.000Z',
+        createdBy: '0xadmin',
+        expiresAt: '2099-03-21T12:00:00.000Z',
+      },
+    });
+
+    renderSessionWizard({
+      initialSponsoredBundleId: 'sponsor_tx_id',
+      initialSponsoredBundleKey: 'bundle-secret',
+    });
+
+    await expectSponsoredStatus('Sponsored resources applied.');
+    selectRegistryHosting();
+
+    expect(getFieldInputByLabel('OpenAI key *')).toHaveValue('sponsored-openai');
+    expect(getFieldInputByLabel('Arweave JWK *')).toHaveValue('');
+    expect(getFieldInputByLabel('Faucet private key')).toHaveValue('');
+  });
+
+  it('surfaces release URL deploy failures without retrying a client-served local bundle', async () => {
+    const { WORKER_BUNDLE_URL } =
+      require('../../variables/publicDeploymentConfig.js') as typeof import('../../variables/publicDeploymentConfig');
+    const workerAuth = jest.mocked(
+      require('../../utilities/worker/workerAuth.js') as typeof import('../../utilities/worker/workerAuth'),
+    );
+    const originalNormalizeWorkerUrl = workerAuth.normalizeWorkerUrl.getMockImplementation();
+    seedWizardCache({
+      draft: {
+        ai: {
+          models: {
+            fast: { provider: 'openai', model: 'gpt-4o-mini' },
+            thinking: { provider: 'openai', model: 'gpt-4.1-mini' },
+          },
+        },
+      },
+    });
+    workerAuth.normalizeWorkerUrl.mockImplementation((value = '') => {
+      const trimmed = String(value || '').trim();
+      return trimmed || 'https://deploy-helper.example.test';
+    });
+    fetchRuntime.fetch = jest.fn(async (url: Parameters<FetchFixture>[0], options: RequestInit = {}) => {
+      const normalizedUrl = String(url);
+      if (normalizedUrl.endsWith('/deploy')) {
+        return {
+          ok: false,
+          status: 502,
+          json: async () => ({ error: 'Failed to fetch bundle: getaddrinfo ENOTFOUND bundles.example.test' }),
+        };
+      }
+      if (normalizedUrl.endsWith('/auth/nonce')) {
+        return { ok: true, json: async () => ({ nonce: 'wizard-admin-nonce' }) };
+      }
+      if (normalizedUrl.endsWith('/admin/set-secrets')) {
+        return { ok: true, json: async () => ({ ok: true }) };
+      }
+      return { ok: true, json: async () => ({ ok: true }) };
+    });
+
+    try {
+      renderLoggedInSessionWizard();
+      fireEvent.change(await screen.findByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME), {
+        target: { value: 'Release Bundle Retry Session' },
+      });
+      setCloudflareTokenValue('cf-test-token');
+      fireEvent.change(await screen.findByTestId(E2E_TESTIDS.WIZARD_SECRET_OPENAI_KEY), {
+        target: { value: 'sk-test-openai' },
+      });
+
+      fireEvent.click(screen.getByTestId(E2E_TESTIDS.WIZARD_DEPLOY_WORKER));
+
+      await waitFor(
+        () => {
+          expect(screen.getByTestId(E2E_TESTIDS.WIZARD_DEPLOY_STATUS)).toHaveTextContent(
+            'Failed to fetch bundle: getaddrinfo ENOTFOUND bundles.example.test',
+          );
+        },
+        { timeout: 8000 },
+      );
+
+      const deployCalls = jest.mocked(fetchRuntime.fetch).mock.calls.filter(([url]) => String(url).endsWith('/deploy'));
+      expect(deployCalls).toHaveLength(1);
+
+      const firstPayload = JSON.parse(fixtureString(presentFixture(deployCalls[0][1]).body));
+      expect(firstPayload.bundleUrl).toBe(WORKER_BUNDLE_URL);
+      expect(firstPayload.bundleText).toBeUndefined();
+
+      expect(
+        jest
+          .mocked(fetchRuntime.fetch)
+          .mock.calls.some(([url]) => String(url).includes('/worker/sessionCorsWorker.bundle.js')),
+      ).toBe(false);
+      openSetupSection('hosting');
+      expect(screen.getByTestId(E2E_TESTIDS.WIZARD_BUNDLE_URL)).toHaveValue(WORKER_BUNDLE_URL);
+    } finally {
+      workerAuth.normalizeWorkerUrl.mockImplementation(originalNormalizeWorkerUrl || defaultNormalizeWorkerUrl);
+    }
+  });
+
+  it('rejects expired bundles without reviving persisted worker secret fields', async () => {
+    seedWizardCache({
+      workerSecretsEnabled: false,
+      persistWorkerSecrets: true,
+      workerSecrets: {
+        openaiKey: 'cached-openai',
+      },
+    });
+    mockDecryptWithPassword.mockResolvedValue({
+      openaiKey: 'expired-openai',
+      meta: {
+        label: 'Expired',
+        createdAt: '2000-03-20T11:00:00.000Z',
+        createdBy: '0xadmin',
+        expiresAt: '2000-03-20T11:30:00.000Z',
+      },
+    });
+
+    renderSessionWizard({
+      initialSponsoredBundleId: 'sponsor_tx_id',
+      initialSponsoredBundleKey: 'bundle-secret',
+    });
+
+    await expectSponsoredStatus('Sponsored bundle expired.');
+    selectRegistryHosting();
+
+    // The saved pay-for-usage choice stands: Worker secrets stay off, so the inputs
+    // are locked and the persisted key is not revived.
+    expect(getToggleCheckbox('Require users to pay for usage')).toBeChecked();
+    expect(getFieldInputByLabel('OpenAI key *')).toHaveValue('');
+    expect(getFieldInputByLabel('OpenAI key *')).toBeDisabled();
+    expect(screen.queryByDisplayValue('cached-openai')).not.toBeInTheDocument();
+    expect(getFieldInputByLabel('Arweave JWK *')).toBeDisabled();
+  });
+
+  it('does not write the explicit bundle key into the URL after a terminal sponsored-bundle failure', async () => {
+    window.history.replaceState({}, '', '/session/new?sponsored=sponsor_tx_id#preview=1');
+    mockDecryptWithPassword.mockResolvedValue({
+      openaiKey: 'expired-openai',
+      meta: {
+        label: 'Expired',
+        createdAt: '2000-03-20T11:00:00.000Z',
+        createdBy: '0xadmin',
+        expiresAt: '2000-03-20T11:30:00.000Z',
+      },
+    });
+
+    renderSessionWizard({
+      initialSponsoredBundleId: 'sponsor_tx_id',
+      initialSponsoredBundleKey: 'bundle-secret',
+    });
+
+    await expectSponsoredStatus('Sponsored bundle expired.');
+    expect(window.location.hash).toBe('#preview=1');
+    expect(window.location.href).not.toContain('bundle-secret');
+  });
+
+  it('rejects malformed envelopes without reviving persisted worker secret fields', async () => {
+    seedWizardCache({
+      workerSecrets: {
+        openaiKey: 'cached-openai',
+      },
+    });
+    mockDownloadDataFromArweave.mockResolvedValue(
+      JSON.stringify({
+        type: 'not-a-sponsored-bundle',
+        version: 1,
+        cipher: 'password-aes-gcm',
+        encryptedData: 'encrypted-base64',
+      }),
+    );
+
+    renderSessionWizard({
+      initialSponsoredBundleId: 'sponsor_tx_id',
+      initialSponsoredBundleKey: 'bundle-secret',
+    });
+
+    await expectSponsoredStatus('Invalid sponsored bundle.');
+
+    expect(getFieldInputByLabel('OpenAI key *')).toHaveValue('');
+  });
+
+  it('accepts a non-URL decryption key before downloading the sponsored bundle', async () => {
+    renderSessionWizard({
+      initialSponsoredBundleId: 'sponsor_tx_id',
+      initialSponsoredBundleKey: '',
+    });
+
+    await expectSponsoredStatus('Enter the sponsored bundle decryption key to continue.');
+    expect(mockDownloadDataFromArweave).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByTestId(E2E_TESTIDS.WIZARD_SPONSORED_KEY_INPUT), {
+      target: { value: 'separately-shared-key' },
+    });
+    fireEvent.click(screen.getByTestId(E2E_TESTIDS.WIZARD_SPONSORED_KEY_APPLY));
+
+    await expectSponsoredStatus('Sponsored resources applied.');
+    expect(mockDecryptWithPassword).toHaveBeenCalledWith(expect.anything(), 'separately-shared-key');
+    expect(window.location.href).not.toContain('separately-shared-key');
+    expect(Object.values(sessionStorage).join('\n')).not.toContain('separately-shared-key');
+  });
+
+  it('lets the user retry transient sponsored bundle load failures in place', async () => {
+    mockDownloadDataFromArweave
+      .mockRejectedValueOnce(new Error('gateway timeout'))
+      .mockResolvedValueOnce(buildEnvelope());
+
+    renderSessionWizard({
+      initialSponsoredBundleId: 'sponsor_tx_id',
+      initialSponsoredBundleKey: 'bundle-secret',
+    });
+
+    await expectSponsoredStatus('Failed to load sponsored bundle.');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+    await expectSponsoredStatus('Sponsored resources applied.');
+    expect(mockDownloadDataFromArweave).toHaveBeenCalledTimes(2);
+    expect(mockDownloadDataFromArweave.mock.calls[1]).toEqual([
+      'sponsor_tx_id',
+      expect.objectContaining({
+        debugContext: expect.objectContaining({
+          caller: 'SessionWizard.sponsoredBundle',
+          source: 'session_wizard',
+        }),
+        cacheBypass: true,
+      }),
+    ]);
+  });
+});

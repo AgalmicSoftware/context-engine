@@ -268,10 +268,12 @@ describe('userPageAnalysisSessionHelpers', () => {
   });
 
   it('resolves analysis AI context from effective config with fallback logging', async () => {
-    const getEffectiveAiConfig = jest.fn(async () => ({
-      provider: ' Anthropic ',
-      model: ' claude-sonnet ',
-    }));
+    const getEffectiveAiConfig = jest.fn<(arg0?: unknown) => Promise<{ provider: string; model: string }>>(
+      async () => ({
+        provider: ' Anthropic ',
+        model: ' claude-sonnet ',
+      }),
+    );
     await expect(
       resolveUserPageAnalysisAiContext({
         getEffectiveAiConfig,

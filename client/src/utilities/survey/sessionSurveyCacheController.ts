@@ -118,31 +118,25 @@ interface PendingSurveyRetryResult {
   err?: unknown;
 }
 
-interface SurveyContractScripts {
-  getRelevantBlockWindowForFilter: (sessionRef: unknown) => Promise<{ fromBlock: number; toBlock: number }>;
-  getSurveyDataById: (
-    providerName: string,
-    surveyId: string,
-    slug: string,
-    opts?: CacheRecord,
-  ) => Promise<SurveyMetadata | null>;
-  fetchUserSubmittedSurveyIDs: (
-    providerName: string,
-    fromBlock: number,
-    toBlock: number,
-    slug: string,
-  ) => Promise<SurveyDiscoveryItem[]>;
-  fetchAllSurveyResponses: (
-    providerName: string,
-    surveyId: string,
-    startBlock: number,
-    latestBlock: number,
-    slug: string,
-  ) => Promise<unknown>;
-  listenForSurveyEvents?: (providerName: string, handler: (event: unknown) => unknown, slug: string) => unknown;
-  removeSurveyEventsListener?: (providerName: string, slug: string) => unknown;
-  decryptSurveyPayloadInPlace: (survey: CacheRecord, slug: string, opts: CacheRecord) => Promise<unknown>;
-}
+type SurveyContractScripts = {
+  getRelevantBlockWindowForFilter: OmitThisParameter<
+    ReturnType<
+      typeof import('../web3/contractHelpers.js').createContractHelperMethods
+    >['getRelevantBlockWindowForFilter']
+  >;
+} & Pick<
+  ReturnType<
+    typeof import('../web3/contractScripts.surveyPayloadReadMethods.js').createContractScriptsSurveyPayloadReadMethods
+  >,
+  'getSurveyDataById' | 'decryptSurveyPayloadInPlace'
+> &
+  Pick<
+    ReturnType<
+      typeof import('../web3/contractScripts.surveyEventReadMethods.js').createContractScriptsSurveyEventReadMethods
+    >,
+    'fetchUserSubmittedSurveyIDs' | 'fetchAllSurveyResponses'
+  > &
+  SurveyEventStreamsPort;
 type SurveyEventStreamsPort = Pick<SbtEventStreamsPort, 'listenForSurveyEvents' | 'removeSurveyEventsListener'>;
 
 export interface SessionSurveyCacheHost extends WorkerMetadataHydrationHost {
@@ -186,7 +180,7 @@ export interface SessionSurveyCacheController {
 }
 
 const mainSiteLog = createLogger('mainSite');
-const surveyContractScripts = contractScripts as unknown as SurveyContractScripts;
+const surveyContractScripts: SurveyContractScripts = contractScripts;
 
 class SurveyCachePersistenceError extends Error {}
 

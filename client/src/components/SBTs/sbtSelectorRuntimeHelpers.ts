@@ -18,7 +18,7 @@ type SbtSelectorWindowLike = {
 };
 type SbtSelectorDebugRuntimeArgs = {
   localStorageRef?: SbtSelectorStorageLike | null;
-  runtimeGlobal?: Record<string, unknown> | null;
+  runtimeGlobal?: unknown;
   sessionStorageRef?: SbtSelectorStorageLike | null;
   windowRef?: SbtSelectorWindowLike | null;
 };
@@ -77,10 +77,13 @@ export type SbtSelectorUpdateSignals = {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object';
 
-const getDefaultSbtSelectorRuntimeGlobal = (): Record<string, unknown> => {
+const hasSbtSelectorDebugField = (value: unknown): value is { CE_SBT_SELECTOR_DEBUG?: unknown } =>
+  value !== null && value !== undefined;
+
+const getDefaultSbtSelectorRuntimeGlobal = (): unknown => {
   try {
     if (typeof globalThis === 'undefined') return {};
-    return globalThis as unknown as Record<string, unknown>;
+    return globalThis;
   } catch (_) {
     return {};
   }
@@ -128,7 +131,11 @@ export const isSbtSelectorForcedDebugEnabled = ({
 }: SbtSelectorDebugRuntimeArgs = {}): boolean => {
   try {
     const resolvedRuntime = typeof runtimeGlobal === 'undefined' ? getDefaultSbtSelectorRuntimeGlobal() : runtimeGlobal;
-    if (resolvedRuntime && readBoolishDebugFlag(resolvedRuntime.CE_SBT_SELECTOR_DEBUG)) {
+    if (
+      resolvedRuntime &&
+      hasSbtSelectorDebugField(resolvedRuntime) &&
+      readBoolishDebugFlag(resolvedRuntime.CE_SBT_SELECTOR_DEBUG)
+    ) {
       return true;
     }
   } catch (_) {
@@ -173,7 +180,7 @@ export const isSbtSelectorForcedDebugEnabled = ({
 };
 
 export const shouldAutoSearchOtherSbtSelectorSessions = (
-  runtimeGlobal: Record<string, unknown> | null = getDefaultSbtSelectorRuntimeGlobal(),
+  runtimeGlobal: unknown = getDefaultSbtSelectorRuntimeGlobal(),
   fallback: unknown = CE_SBT_SELECTOR_AUTO_SEARCH_OTHER_SESSIONS,
 ): boolean => {
   try {

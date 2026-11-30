@@ -1,6 +1,8 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import {
   runSurveyResultsQuestionNetworkAsyncReadController,
   runSurveyResultsQuestionNetworkReadController,
+  type SurveyResultsQuestionNetworkReadControllerPorts,
 } from './surveyResultsQuestionNetworkReadController';
 
 describe('surveyResultsQuestionNetworkReadController', () => {
@@ -87,7 +89,9 @@ describe('surveyResultsQuestionNetworkReadController', () => {
         },
       },
     };
-    const readQuestionBucket = jest.fn((slug) => buckets[String(slug)] || {});
+    const readQuestionBucket = mockWithArgs<
+      Parameters<NonNullable<SurveyResultsQuestionNetworkReadControllerPorts['readQuestionBucket']>>
+    >()((slug) => buckets[String(slug)] || {});
 
     const result = runSurveyResultsQuestionNetworkReadController({
       netIdStr: 84532,
@@ -164,7 +168,7 @@ describe('surveyResultsQuestionNetworkReadController', () => {
   });
 
   it('normalizes ready cached responses with the scoped read identity args', () => {
-    const readQuestionBucket = jest.fn(() => ({
+    const readQuestionBucket = mockWithArgs<[unknown?, unknown?]>()(() => ({
       questionsLatestBlock: 12,
       questionResponsesLatestBlock: 13,
       questions: {
@@ -246,7 +250,9 @@ describe('surveyResultsQuestionNetworkReadController', () => {
   });
 
   it('keeps empty and missing cached response buckets empty without inventing fallback responses', () => {
-    const readQuestionBucket = jest.fn((slug) =>
+    const readQuestionBucket = mockWithArgs<
+      Parameters<NonNullable<SurveyResultsQuestionNetworkReadControllerPorts['readQuestionBucket']>>
+    >()((slug) =>
       slug === 'edge'
         ? {
             questionsLatestBlock: 9,
@@ -435,8 +441,12 @@ describe('surveyResultsQuestionNetworkReadController', () => {
         },
       },
     };
-    const peekQuestionBucket = jest.fn((slug) => (slug === 'edge' ? peekBucket : {}));
-    const readQuestionBucket = jest.fn((slug) => (slug === 'fallback' ? readBucket : null));
+    const peekQuestionBucket = mockWithArgs<
+      Parameters<NonNullable<SurveyResultsQuestionNetworkReadControllerPorts['readQuestionBucket']>>
+    >()((slug) => (slug === 'edge' ? peekBucket : {}));
+    const readQuestionBucket = mockWithArgs<
+      Parameters<NonNullable<SurveyResultsQuestionNetworkReadControllerPorts['readQuestionBucket']>>
+    >()((slug) => (slug === 'fallback' ? readBucket : null));
 
     const result = await runSurveyResultsQuestionNetworkAsyncReadController({
       netIdStr: 84532,

@@ -80,6 +80,9 @@ describe('CreateQuestionsAndSurveys managed cache reads', () => {
         networkChainId: 84532,
       });
       instance.resolveGateOptions = jest.fn(() => ({
+        gateOptions: [],
+        defaultGateId: '',
+
         gateMap: {
           default: {
             id: 'default',
@@ -156,6 +159,9 @@ describe('CreateQuestionsAndSurveys managed cache reads', () => {
       });
       instance.ensureResolvedSessionConfigForSubmit = jest.fn().mockResolvedValue(sessionConfig);
       instance.resolveGateOptions = jest.fn(() => ({
+        gateOptions: [],
+        defaultGateId: '',
+
         gateMap: {
           default: {
             id: 'default',
@@ -246,6 +252,9 @@ describe('CreateQuestionsAndSurveys managed cache reads', () => {
         },
       });
       instance.resolveGateOptions = jest.fn(() => ({
+        gateOptions: [],
+        defaultGateId: '',
+
         gateMap: {
           default: {
             id: 'default',
@@ -329,6 +338,13 @@ describe('CreateQuestionsAndSurveys managed cache reads', () => {
         },
         gateOptions: [
           {
+            displayLabel: '',
+            mode: 'any',
+            requireAll: false,
+            sbtAddresses: [],
+            sbtAddress: '',
+            resourceKey: '',
+
             id: 'default_gate',
             label: 'demo 2',
             badgeLabel: 'demo 2',
@@ -360,7 +376,11 @@ describe('CreateQuestionsAndSurveys managed cache reads', () => {
       await instance.createSurvey();
 
       expect(addQuestionsSpy).toHaveBeenCalledTimes(1);
-      const uploadedQuestion = addQuestionsSpy.mock.calls[0][2][0];
+      const uploadedPayload = addQuestionsSpy.mock.calls[0][2];
+      if (!Array.isArray(uploadedPayload)) throw new Error('Expected uploaded questions.');
+      const uploadedQuestion: unknown = uploadedPayload[0];
+      if (!uploadedQuestion || typeof uploadedQuestion !== 'object' || !('prompt' in uploadedQuestion))
+        throw new Error('Expected an uploaded question record.');
       expect(uploadedQuestion).toEqual(
         expect.objectContaining({
           prompt: '[encrypted]',
@@ -432,6 +452,13 @@ describe('CreateQuestionsAndSurveys managed cache reads', () => {
         },
         gateOptions: [
           {
+            displayLabel: '',
+            mode: 'any',
+            requireAll: false,
+            sbtAddresses: [],
+            sbtAddress: '',
+            resourceKey: '',
+
             id: 'default_gate',
             label: 'demo 2',
             badgeLabel: 'demo 2',

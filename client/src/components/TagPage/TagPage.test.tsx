@@ -65,7 +65,8 @@ jest.mock('../../domains/sessions/registry/sessionRegistryReadPorts.js', () => (
   sessionRegistryReadsPort: {
     getAllSessionSlugs: (...args: any[]) => mockPortGetAllSessionSlugs(...args),
     getSessionConfigBySlug: (...args: any[]) => mockPortGetSessionConfigBySlug(...args),
-    subscribeToCacheUpdates: (...args: any[]) => mockSubscribeSessionRegistryUpdates(...args),
+    subscribeToCacheUpdates: (...args: Parameters<typeof mockSubscribeSessionRegistryUpdates>) =>
+      mockSubscribeSessionRegistryUpdates(...args),
   },
 }));
 
@@ -75,7 +76,7 @@ jest.mock('../../utilities/ai/aiClient.js', () => ({
 }));
 
 jest.mock('reactstrap', () => {
-  const actual = jest.requireActual('reactstrap');
+  const actual = jest.requireActual<typeof import('reactstrap')>('reactstrap');
 
   return {
     ...actual,

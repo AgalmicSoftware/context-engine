@@ -1,3 +1,4 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 const mockBuildSbtAccessControlConditions = jest.fn();
 const mockResolveLitChain = jest.fn();
 
@@ -12,6 +13,7 @@ import {
   resolveFieldEncryptionGateId,
   resolveGateDisplayLabel,
   resolveGatedPromptGateNames,
+  type ResponseGateDeps,
 } from './surveyToolResponseGateController';
 
 const normalizeText = (value: any): string => {
@@ -121,20 +123,19 @@ describe('surveyToolResponseGateController', () => {
   });
 
   describe('resolveGateDisplayLabel', () => {
-    let deps: {
-      normalizeGateLabelText: (value: any) => string;
-      resolveSbtGateLabel: jest.Mock;
-      getShortenedAddress: jest.Mock;
-      t: jest.Mock;
-    };
+    let deps: jest.Mocked<
+      Pick<ResponseGateDeps, 'normalizeGateLabelText' | 'resolveSbtGateLabel' | 'getShortenedAddress' | 't'>
+    >;
 
     beforeEach(() => {
       deps = {
-        normalizeGateLabelText: normalizeText,
-        resolveSbtGateLabel: jest.fn((address: string) =>
+        normalizeGateLabelText: jest.fn(normalizeText),
+        resolveSbtGateLabel: mockWithArgs<Parameters<ResponseGateDeps['resolveSbtGateLabel']>>()((address) =>
           address.toLowerCase() === '0x00000000000000000000000000000000000000aa' ? 'VIP Pass' : '',
         ),
-        getShortenedAddress: jest.fn((address: string) => `${address.slice(0, 6)}...${address.slice(-4)}`),
+        getShortenedAddress: mockWithArgs<Parameters<ResponseGateDeps['getShortenedAddress']>>()(
+          (address) => `${address.slice(0, 6)}...${address.slice(-4)}`,
+        ),
         t: jest.fn((key: string) => (key === 'sbt' ? 'SBT' : 'gate')),
       };
     });
@@ -172,7 +173,7 @@ describe('surveyToolResponseGateController', () => {
 
   describe('resolveFieldEncryptionGateId', () => {
     it('returns the matching gate id when the field audience is gate', () => {
-      const getResponseGateOptionById = jest.fn(() => ({ gateId: 'gate-1' }));
+      const getResponseGateOptionById = mockWithArgs<[unknown?, unknown?]>()(() => ({ gateId: 'gate-1' }));
 
       const result = resolveFieldEncryptionGateId(
         {
@@ -213,7 +214,7 @@ describe('surveyToolResponseGateController', () => {
         .toLowerCase();
 
     it('returns the locked-question recipients immediately', () => {
-      const getEffectiveRecipientsForQid = jest.fn(() => ['0xLocked']);
+      const getEffectiveRecipientsForQid = mockWithArgs<[unknown?]>()(() => ['0xLocked']);
 
       const result = getEffectiveRecipientsForField(
         {
@@ -236,7 +237,7 @@ describe('surveyToolResponseGateController', () => {
     });
 
     it('returns gate-specific recipients for gate audiences', () => {
-      const getResponseGateOptionById = jest.fn(() => ({
+      const getResponseGateOptionById = mockWithArgs<[unknown?, unknown?]>()(() => ({
         gateId: 'gate-2',
         recipients: ['0xA', '0xB'],
       }));

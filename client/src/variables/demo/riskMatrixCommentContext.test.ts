@@ -47,12 +47,12 @@ describe('riskMatrixCommentContext', () => {
       intensity: 7,
     });
 
-    expect(entry.historicalFigure).toEqual<RiskMatrixHistoricalFigure>({
+    expect(entry.historicalFigure).toEqual({
       name: 'Franklin D. Roosevelt',
       role: 'Shared-gains politics',
-    });
+    } satisfies RiskMatrixHistoricalFigure);
     expect(entry.corpusRefs).toEqual(
-      expect.arrayContaining<RiskMatrixCorpusRef>([
+      expect.arrayContaining([
         expect.objectContaining({
           corpusId: 'tweets',
           label: 'AI Discourse Tweets',
@@ -81,17 +81,17 @@ describe('riskMatrixCommentContext', () => {
       ],
     });
 
-    expect(entry.historicalFigure).toEqual<RiskMatrixHistoricalFigure>({
+    expect(entry.historicalFigure).toEqual({
       name: 'Custom Figure',
       role: 'Custom role',
-    });
-    expect(entry.corpusRefs).toEqual<RiskMatrixCorpusRef[]>([
+    } satisfies RiskMatrixHistoricalFigure);
+    expect(entry.corpusRefs).toEqual([
       {
         label: 'Custom corpus',
         note: 'Custom note',
         url: 'https://example.com/custom',
       },
-    ]);
+    ] satisfies RiskMatrixCorpusRef[]);
   });
 
   it('keeps seeded historical figures inside the existing historical figure demo set', () => {

@@ -1,9 +1,10 @@
+import { mockWithArgs } from './mockFunction.testUtils';
 import { bindSurveyResultsHtmlReportDownloadPort } from './surveyResultsHtmlReportDownloadPort';
 
 describe('surveyResultsHtmlReportDownloadPort', () => {
   it('routes HTML and PDF report downloads with unchanged arguments', async () => {
     const downloadSessionResultsHtmlReport = jest.fn();
-    const downloadSessionResultsPdfReport = jest.fn(async () => undefined);
+    const downloadSessionResultsPdfReport = mockWithArgs<[unknown?]>()(async () => undefined);
     const port = bindSurveyResultsHtmlReportDownloadPort({
       sessionResultsExport: () => ({
         downloadSessionResultsHtmlReport,

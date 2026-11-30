@@ -199,7 +199,7 @@ describe('routeSessionResolution', () => {
   });
 
   it('prefers session path tokens over query and active session slugs for render-time context', () => {
-    const resolveSessionSlugFromPathToken = jest.fn(() => 'edge');
+    const resolveSessionSlugFromPathToken = jest.fn<(arg0?: unknown) => string>(() => 'edge');
 
     expect(
       resolveMainSiteRenderActiveSessionSlug({
@@ -398,7 +398,7 @@ describe('routeSessionResolution', () => {
   });
 
   it('can opt into display-only demo fallback for session-route config after strict lookup misses', () => {
-    const resolveSessionConfigBySlug = jest.fn(() => null);
+    const resolveSessionConfigBySlug = jest.fn<(arg0?: unknown) => null>(() => null);
     const resolveDisplaySessionConfigBySlug = jest.fn((slug) =>
       slug === 'rxc' ? { slug: 'rxc', sessionName: 'Weyl v. Yarvin Debate', networkChainId: 84532 } : null,
     );

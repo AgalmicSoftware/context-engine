@@ -74,7 +74,7 @@ export type SessionWizardPublishUiPlan = {
 };
 
 export type SessionWizardPublishRequestPendingDraft = {
-  deployed?: boolean;
+  deployed?: unknown;
 };
 
 export type SessionWizardPublishRequestDescriptorInput = {
