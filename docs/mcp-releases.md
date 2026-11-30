@@ -44,7 +44,10 @@ applies when the package changes through shared modules or client ABI/crypto
 imports outside `mcp/`: the artifact receipt records the actual esbuild inputs.
 
 An identical already-published version is a no-op. Reusing a version with different
-tarball contents fails with an instruction to bump it. The publisher refuses PRs,
+tarball contents fails with an instruction to bump it. CI's pack smoke compares the
+built tarball with npm wherever it keeps the tarball (a pull request, or the push
+of a release branch), so that failure shows before a merge; if npm cannot be read there, the smoke says so and passes, and the
+publisher checks again. The publisher refuses PRs,
 forks, failed or unrelated workflows, a CI attempt that is not the run's
 latest, stale `main` commits, corrupt artifacts and versions that would move
 `latest` backward. Releases are serialized, with no cancellation of an

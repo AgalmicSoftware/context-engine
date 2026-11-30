@@ -23,6 +23,15 @@ export async function readRegistry(fetchImpl = fetch) {
   return JSON.parse(text);
 }
 
+// Before a merge: what publishing this package would do. Changed contents under a
+// published version throw here, as at publish time. A registry that cannot be read
+// decides nothing: the publish step reads it again.
+export async function previewPublication(receipt, getRegistry = readRegistry) {
+  let registry;
+  try { registry = await getRegistry(); } catch (error) { return `unchecked (${error.message})`; }
+  return publicationDecision(receipt, registry);
+}
+
 // npm can take minutes to list a new version (four, once), so after publishing
 // the registry is read every ten seconds, for up to ten minutes, until it lists
 // this version as latest with provenance. A failed read is tried again.
