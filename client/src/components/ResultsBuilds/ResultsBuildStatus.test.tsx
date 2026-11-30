@@ -45,7 +45,9 @@ it("shows the question prompt of a Worker that summarises each question's answer
   const withQuestion = { ...nextBuild, prompts: { ...nextBuild.prompts, question: 'You are summarising <Answers>' } };
   render(<ResultsBuildStatus kind="debate-atlas" busy nextBuild={withQuestion} startedAtMs={Date.now()} />);
   fireEvent.click(screen.getByRole('button', { name: /Show AI prompt/ }));
-  expect(screen.getByRole('region', { name: 'Question summary prompt' })).toHaveTextContent('You are summarising <Answers>');
+  expect(screen.getByRole('region', { name: 'Question summary prompt' })).toHaveTextContent(
+    'You are summarising <Answers>',
+  );
 });
 
 it('still times a build when the Worker gave no model or prompts', () => {
