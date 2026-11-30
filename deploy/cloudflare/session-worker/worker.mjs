@@ -86586,7 +86586,7 @@ ${expiry}`);
               }
             }
             const heldAdmins = activeGroup.state.adminAddresses;
-            if (Array.isArray(heldAdmins) && !["adminAddresses", "adminAddress"].some((key) => Object.hasOwn(mutation.input, key))) {
+            if (Array.isArray(heldAdmins) && !Object.hasOwn(mutation.input, "adminAddresses")) {
               mutation.input = { ...mutation.input, adminAddresses: heldAdmins };
               intent.input = pickWorkerGroupInput(mutation.input);
             }

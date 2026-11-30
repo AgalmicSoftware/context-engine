@@ -386,3 +386,21 @@ test('a details save keeps the admins the coordinator holds, whatever an older c
   const late = await asGroupAdmin(f, next)('groups/update', { group: { label: 'Back in' } });
   assert.deepEqual([late.status, late.reason], [403, 'worker_group_admin_required']);
 });
+
+test('so does a save that entry code from before group admins passes on with the one admin an older site sends', async () => {
+  const owner = principal(7).address;
+  const next = principal(8).address;
+  const { f, record, state, recordKey } = await savedWithOneAdmin(owner);
+  assert.equal((await asGroupAdmin(f, owner)('groups/admins/add', { admin: next })).status, 200);
+  const withNext = f.values.get(recordKey);
+  assert.equal((await asGroupAdmin(f, owner)('groups/admins/remove', { admin: next })).status, 200);
+  f.values.set(recordKey, withNext);
+  // During a deploy, older entry code still forwards a session admin's save as it came, adminAddress and all.
+  // Here it names the admin just removed, who must stay out.
+  const saved = await f.mutate({ operation: 'update', input: { label: 'Renamed salon', adminAddress: next } });
+  assert.equal(saved.ok, true, JSON.stringify(saved));
+  assert.deepEqual(state().adminAddresses, [owner]);
+  assert.deepEqual(record().adminAddresses, [owner]);
+  const late = await asGroupAdmin(f, next)('groups/update', { group: { label: 'Back in' } });
+  assert.deepEqual([late.status, late.reason], [403, 'worker_group_admin_required']);
+});
