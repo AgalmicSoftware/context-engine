@@ -1552,7 +1552,7 @@ describe('OnePageSession results routing', () => {
       });
       expect(window.location.search).toBe('');
       const dialog = await screen.findByRole('dialog', { name: 'Session Agent' });
-      expect(await within(dialog).findByText('You get General answers.')).toBeInTheDocument();
+      expect(await within(dialog).findByText('Access: General responses')).toBeInTheDocument();
       expect(screen.getByTestId('ce-session-context-sources')).toBeInTheDocument();
       fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -2187,7 +2187,7 @@ describe('OnePageSession results routing', () => {
       fireEvent.click(screen.getByTestId('ce-demo-documents-toggle'));
       fireEvent.click(screen.getByTestId('ce-session-agent-open'));
       const dialog = await screen.findByRole('dialog', { name: 'Session Agent' });
-      expect(await within(dialog).findByText('You get General answers.')).toBeInTheDocument();
+      expect(await within(dialog).findByText('Access: General responses')).toBeInTheDocument();
       expect(mockSessionAgentStatus).toHaveBeenCalledWith({
         sessionSlug: 'edge',
         sessionConfig: expect.objectContaining({ sessionAgent }),
@@ -2236,9 +2236,10 @@ describe('OnePageSession results routing', () => {
       expect(robot).toBe(screen.getByTestId('ce-session-agent-notice-page'));
       fireEvent.click(robot);
       const dialog = await screen.findByRole('dialog', { name: 'Session Agent' });
-      expect(await within(dialog).findByText('You get General answers.')).toBeInTheDocument();
-      // How it works is still a link away, from the "?" by the dialog's title.
-      expect(within(dialog).getByTestId('ce-session-agent-how')).toHaveAttribute(
+      expect(await within(dialog).findByText('Access: General responses')).toBeInTheDocument();
+      // How it works is still a link away, behind the "?" by the dialog's title.
+      fireEvent.click(within(dialog).getByRole('button', { name: 'About the Session Agent' }));
+      expect(await within(dialog).findByRole('link', { name: 'How the Session Agent works' })).toHaveAttribute(
         'href',
         expect.stringMatching(/README\.md#session-agent$/),
       );
@@ -2321,7 +2322,10 @@ describe('OnePageSession results routing', () => {
       fireEvent.click(screen.getByTestId('ce-demo-documents-toggle'));
       fireEvent.click(screen.getByTestId('ce-session-agent-open'));
       const dialog = await screen.findByRole('dialog', { name: 'Session Agent' });
-      expect(await within(dialog).findByText('Not signed in, you get General answers.')).toBeInTheDocument();
+      expect(await within(dialog).findByText('Access: General responses')).toBeInTheDocument();
+      expect(within(dialog).getByRole('button', { name: 'About the Session Agent' })).toHaveAccessibleDescription(
+        /Not signed in, you get General responses\./,
+      );
       // Asked with no account: the request goes without a sign-in.
       expect(mockSessionAgentStatus).toHaveBeenCalledWith(
         expect.objectContaining({ sessionSlug: 'edge', account: '' }),

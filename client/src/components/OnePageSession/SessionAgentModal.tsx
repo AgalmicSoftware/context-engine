@@ -1,22 +1,33 @@
-/** @file SessionAgentModal.tsx: asks the Session Agent, and sets how it and its export may use what you gave. */
+/** @file SessionAgentModal.tsx: asks the Session Agent, sets whether it may use what you gave, and gives the prompt for your own AI agent. */
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons';
-import { Modal, ModalBody, ModalHeader, UncontrolledTooltip } from 'reactstrap';
+import { faCheck, faChevronDown, faChevronUp, faCopy } from '@fortawesome/free-solid-svg-icons';
+import { Modal, ModalBody, ModalHeader } from 'reactstrap';
 
 import { SESSION_AGENT_LIMITS } from '@ce-shared/sessionAgent.mjs';
 import { dictationNeedsSignIn, dictationOffered, sessionEnded } from '../../domains/worker/sessionDictationPorts';
 import SessionAgentHelp from './SessionAgentHelp';
 import { SESSION_AGENT_README_URL } from './SessionAgentNotice';
+import SessionAgentUseOption from './SessionAgentUseOption';
 import { buildQuestionRoutePath } from '../../utilities/survey/questionRouting.js';
+import { isKnownSessionWorker } from '../../utilities/session/knownSessionsFile';
+import { buildWorkerSessionPath } from '../../utilities/worker/workerGroupRoutes.js';
 import { buildPublicRoute } from '../../utilities/ui/publicUrl.js';
+import { copyText, selectText } from '../../utilities/ui/copyText';
 import SessionDictation from './SessionDictation';
 import ElapsedLoadingLabel from '../Shared/ElapsedLoadingLabel';
 import { useWaitSeconds } from '../SurveyTool/useWaitSeconds';
-import { sessionAgentFullerAnswersNote } from './sessionAgentWording';
+import {
+  KAMI_GLOSSARY_URL,
+  SESSION_AGENT_ABOUT,
+  SESSION_AGENT_KAMI,
+  sessionAgentAgentPrompt,
+  sessionAgentFullerAnswersNote,
+} from './sessionAgentWording';
 import {
   askSessionAgent,
   readSessionAgentStatus,
+  sessionAgentWorkerUrl,
   type SessionAgentReply,
   type SessionAgentRequestOptions,
   type SessionAgentSource,
@@ -31,14 +42,31 @@ type Props = SessionAgentRequestOptions & {
   onOpenResults?: () => void;
 };
 
-const STYLE_HELP = {
-  general:
-    'General answers draw on the session’s context, the files everyone may see and the results you may see. ' +
-    'They never use members’ answers or files locked to a group.',
-  detailed:
-    'Detailed answers draw on everything you may see in this session, and on members’ answers from people who ' +
-    'haven’t turned that off. No answer names anyone.',
+const LEVEL = { general: 'General', detailed: 'Detailed' };
+
+// What the "?" by the title says: the Session Agent in general, then, for someone it answers, their own access and
+// how long a response may be, then what a Kami is. Its links follow.
+const aboutText = (status: SessionAgentStatus | null, sessionConfig: unknown): string[] => {
+  const style = status?.on && !status.closed ? status.answers : null;
+  if (!status || !style) return [SESSION_AGENT_ABOUT, SESSION_AGENT_KAMI];
+  const yours =
+    status.audience === 'admin'
+      ? `As an admin, you get ${LEVEL[style]} responses.`
+      : status.signedOut
+        ? `Not signed in, you get ${LEVEL[style]} responses.`
+        : `You get ${LEVEL[style]} responses.`;
+  const fuller = style === 'general' ? ` ${sessionAgentFullerAnswersNote(sessionConfig, status.signedOut)}` : '';
+  return [
+    SESSION_AGENT_ABOUT,
+    yours + fuller,
+    `Responses are at most ${SESSION_AGENT_LIMITS.answerWords.toLocaleString('en-US')} words.`,
+    SESSION_AGENT_KAMI,
+  ];
 };
+const ABOUT_LINKS = [
+  { href: KAMI_GLOSSARY_URL, text: 'What is a Kami?' },
+  { href: SESSION_AGENT_README_URL, text: 'How the Session Agent works' },
+];
 
 const STORE_HELP =
   'This question and its answer will be kept in this session’s records, available to its organisers, and may ' +
@@ -104,9 +132,113 @@ const Source = ({ source }: { source: SessionAgentSource }) => (
   </li>
 );
 
-const Help = (props: { id: string; label: string; text: string }) => (
+const Help = (props: Omit<React.ComponentProps<typeof SessionAgentHelp>, 'className'>) => (
   <SessionAgentHelp {...props} className={styles.helpLink} />
 );
+
+// How long the copy icon shows a tick once the prompt is copied.
+const COPIED_FOR_MS = 2000;
+
+// The session's link for the MCP, on the Worker the dialog asks. A session the site lists on that Worker opens from
+// its plain link; any other needs the Worker named, since the MCP reads a link without one as a listed session or an
+// on-chain one.
+const agentSessionLink = (sessionSlug: string, workerUrl: string) =>
+  window.location.origin +
+  (isKnownSessionWorker({ workerUrl, sessionSlug })
+    ? buildPublicRoute(`/session/${encodeURIComponent(sessionSlug)}`)
+    : buildWorkerSessionPath({ sessionSlug, workerUrl }));
+
+/**
+ * The prompt a person gives their own AI agent to ask this Session Agent: the whole block copies it, and its icon
+ * shows a tick for a moment. Copying the prompt sends nothing anywhere. Where copying is refused, the words are
+ * selected to copy by hand, and a click that ends a selection of some of them leaves that selection be.
+ */
+const AgentPrompt = ({ id, options }: { id: string; options: SessionAgentRequestOptions }) => {
+  const [copied, setCopied] = useState<'' | 'copied' | 'refused'>('');
+  // Each copy restarts the tick's time.
+  const [copies, setCopies] = useState(0);
+  // The Worker the dialog asks: '' while it is read, null when it can't be.
+  const [workerUrl, setWorkerUrl] = useState<string | null>('');
+  const words = useRef<HTMLSpanElement>(null);
+  // Read when the Worker is looked up, so a config object rebuilt on each render looks nothing up again.
+  const asked = useRef(options);
+  asked.current = options;
+  const { sessionSlug, account } = options;
+  useEffect(() => {
+    let active = true;
+    sessionAgentWorkerUrl(asked.current).then(
+      (url) => active && setWorkerUrl(url || null),
+      () => active && setWorkerUrl(null),
+    );
+    return () => {
+      active = false;
+    };
+  }, [sessionSlug, account]);
+  useEffect(() => {
+    if (copied !== 'copied') return undefined;
+    const timer = setTimeout(() => setCopied(''), COPIED_FOR_MS);
+    return () => clearTimeout(timer);
+  }, [copied, copies]);
+  if (workerUrl === '') return null;
+  if (workerUrl === null) {
+    return (
+      <p id={id} className={styles.hint} data-testid="ce-session-agent-agent">
+        This session’s Worker couldn’t be read, so there’s no prompt to copy. Close this and try again.
+      </p>
+    );
+  }
+  const prompt = sessionAgentAgentPrompt(agentSessionLink(sessionSlug, workerUrl));
+  const copy = () => {
+    const selection = window.getSelection();
+    if (selection && !selection.isCollapsed && words.current?.contains(selection.anchorNode)) return;
+    void copyText(prompt).then((done) => {
+      setCopied(done ? 'copied' : 'refused');
+      if (done) setCopies((n) => n + 1);
+      else selectText(words.current);
+    });
+  };
+  return (
+    <div id={id} className={styles.agent} data-testid="ce-session-agent-agent">
+      <p className={styles.agentHeading}>Paste this into your AI agent:</p>
+      <div className={styles.prompt}>
+        <div
+          role="button"
+          tabIndex={0}
+          className={styles.promptButton}
+          data-ce-control-appearance="frameless"
+          aria-label="Copy prompt"
+          aria-describedby={`${id}-prompt`}
+          data-testid="ce-session-agent-prompt"
+          onClick={copy}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' && event.key !== ' ') return;
+            event.preventDefault();
+            copy();
+          }}
+        >
+          <span id={`${id}-prompt`} ref={words} className={styles.promptText}>
+            {prompt}
+          </span>
+          <FontAwesomeIcon
+            icon={copied === 'copied' ? faCheck : faCopy}
+            className={styles.copyIcon}
+            aria-hidden="true"
+          />
+        </div>
+      </div>
+      <p className={copied === 'refused' ? styles.hint : styles.srOnly} role="status">
+        {copied === 'copied'
+          ? 'Copied.'
+          : copied === 'refused'
+            ? 'Copying isn’t allowed here. The prompt is selected: copy it by hand.'
+            : ''}
+      </p>
+      <p className={styles.hint}>
+        No key is in this prompt. Your agent asks as its own account, so its access may differ from yours.
+      </p>
+    </div>
+  );
+};
 
 // The dialog shows only the latest answer. A chat is kept only where the
 // session stores chats and the asker leaves "Store this chat" ticked.
@@ -130,6 +262,7 @@ export default function SessionAgentModal({ sessionSlug, sessionConfig, account,
   // A visitor the session writes no speech down for, though it would once they sign in.
   const [speechAfterSignIn, setSpeechAfterSignIn] = useState(false);
   const [listening, setListening] = useState(false);
+  const [agentOpen, setAgentOpen] = useState(false);
   // Spoken words that didn't fit under the question's limit.
   const [cut, setCut] = useState(false);
   // What is in the box now: words are written down after a wait, during which more may be typed.
@@ -257,25 +390,8 @@ export default function SessionAgentModal({ sessionSlug, sessionConfig, account,
   } else {
     body = (
       <>
-        <p className={styles.styleRow}>
-          {status.audience === 'admin'
-            ? 'As an admin, you get Detailed answers.'
-            : status.signedOut
-              ? 'Not signed in, you get General answers.'
-              : `You get ${style === 'detailed' ? 'Detailed' : 'General'} answers.`}
-          <Help
-            id={`${baseId}-style`}
-            label={`What ${style === 'detailed' ? 'Detailed' : 'General'} answers draw on`}
-            text={
-              STYLE_HELP[style] +
-              (style === 'general' ? ` ${sessionAgentFullerAnswersNote(sessionConfig, status.signedOut)}` : '')
-            }
-          />
-        </p>
         <form className={styles.form} onSubmit={ask}>
-          <label htmlFor={`${baseId}-question`} className={styles.label}>
-            Your question
-          </label>
+          {/* The microphone shows on the box's left, as in the answer field; the box comes first for the keyboard. */}
           <div className={styles.questionRow}>
             <textarea
               id={`${baseId}-question`}
@@ -283,7 +399,8 @@ export default function SessionAgentModal({ sessionSlug, sessionConfig, account,
               value={question}
               maxLength={SESSION_AGENT_LIMITS.questionChars}
               rows={3}
-              aria-describedby={`${baseId}-limits`}
+              aria-label="Your question"
+              placeholder="Your question"
               data-testid="ce-session-agent-question"
               onChange={(event) => {
                 setQuestion(event.target.value);
@@ -304,56 +421,51 @@ export default function SessionAgentModal({ sessionSlug, sessionConfig, account,
               The end of what you said didn’t fit in {SESSION_AGENT_LIMITS.questionChars} characters.
             </p>
           ) : null}
-          {status.recording ? (
-            <div className={styles.keep} data-testid="ce-session-agent-keep">
-              <div className={styles.switchRow}>
-                <label htmlFor={`${baseId}-store`}>
-                  <input
-                    id={`${baseId}-store`}
-                    type="checkbox"
-                    checked={store}
-                    data-testid="ce-session-agent-store"
-                    onChange={(event) => setStore(event.target.checked)}
-                  />
-                  Store this chat
-                </label>
-                <Help id={`${baseId}-store-help`} label="About storing this chat" text={STORE_HELP} />
-              </div>
-              {store ? (
-                <>
-                  {hasAddress ? (
-                    <fieldset className={styles.choice}>
-                      <legend>Store it with</legend>
-                      <label>
-                        <input
-                          type="radio"
-                          name={`${baseId}-identity`}
-                          checked={!withAddress}
-                          onChange={() => setWithAddress(false)}
-                        />
-                        No address
-                      </label>
-                      <label>
-                        <input
-                          type="radio"
-                          name={`${baseId}-identity`}
-                          checked={withAddress}
-                          onChange={() => setWithAddress(true)}
-                        />
-                        My address
-                      </label>
-                    </fieldset>
-                  ) : null}
-                </>
-              ) : null}
-            </div>
-          ) : null}
+          {speech === false && speechAfterSignIn ? <p className={styles.hint}>Sign in to ask by voice.</p> : null}
           <div className={styles.row}>
-            <p id={`${baseId}-limits`} className={styles.hint}>
-              Answers are at most {SESSION_AGENT_LIMITS.answerWords.toLocaleString('en-US')} words.{' '}
-              {!status.recording ? 'Questions and answers aren’t kept.' : store ? '' : 'This chat won’t be kept.'}
-              {speech === false && speechAfterSignIn ? ' Sign in to ask by voice.' : ''}
-            </p>
+            {status.recording ? (
+              // What to keep of this chat, on one line: the address choice only while it is to be stored.
+              <div className={styles.keep} data-testid="ce-session-agent-keep">
+                <span className={styles.switchRow}>
+                  <label htmlFor={`${baseId}-store`}>
+                    <input
+                      id={`${baseId}-store`}
+                      type="checkbox"
+                      checked={store}
+                      data-testid="ce-session-agent-store"
+                      onChange={(event) => setStore(event.target.checked)}
+                    />
+                    Store this chat
+                  </label>
+                  <Help id={`${baseId}-store-help`} label="About storing this chat" text={STORE_HELP} />
+                </span>
+                {store && hasAddress ? (
+                  <fieldset className={styles.choice}>
+                    <legend className={styles.srOnly}>Store it with</legend>
+                    <label>
+                      <input
+                        type="radio"
+                        name={`${baseId}-identity`}
+                        checked={!withAddress}
+                        onChange={() => setWithAddress(false)}
+                      />
+                      No address
+                    </label>
+                    <label>
+                      <input
+                        type="radio"
+                        name={`${baseId}-identity`}
+                        checked={withAddress}
+                        onChange={() => setWithAddress(true)}
+                      />
+                      My address
+                    </label>
+                  </fieldset>
+                ) : null}
+              </div>
+            ) : (
+              <p className={styles.hint}>Questions and answers aren’t kept.</p>
+            )}
             <button
               type="submit"
               className={styles.ask}
@@ -448,36 +560,59 @@ export default function SessionAgentModal({ sessionSlug, sessionConfig, account,
   }
 
   return (
-    <Modal isOpen toggle={onClose} centered contentClassName={styles.content} labelledBy={`${baseId}-title`}>
+    <Modal
+      isOpen
+      toggle={onClose}
+      centered
+      className={styles.dialog}
+      contentClassName={styles.content}
+      labelledBy={`${baseId}-title`}
+    >
       <ModalHeader toggle={onClose} className={styles.header}>
         <span id={`${baseId}-title`}>Session Agent</span>
-        <span className={styles.badge}>Preview</span>
         {/* For everyone, signed in or not, since the robot by the session's title opens this dialog. */}
-        <a
-          id={`${baseId}-how`}
-          href={SESSION_AGENT_README_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={styles.helpLink}
-          aria-label="How the Session Agent works"
-          data-ce-control-appearance="frameless"
-          data-testid="ce-session-agent-how"
-        >
-          <FontAwesomeIcon icon={faQuestionCircle} aria-hidden="true" />
-        </a>
-        <UncontrolledTooltip target={`${baseId}-how`} placement="bottom" trigger="hover focus" autohide={false}>
-          How the Session Agent works, on GitHub.
-        </UncontrolledTooltip>
+        <Help
+          id={`${baseId}-about`}
+          label="About the Session Agent"
+          text={aboutText(status, sessionConfig)}
+          links={ABOUT_LINKS}
+        />
+        {mayAsk && style ? (
+          <span className={styles.badge} data-testid="ce-session-agent-access">
+            Access: {LEVEL[style]} responses
+          </span>
+        ) : null}
       </ModalHeader>
       <ModalBody className={styles.body} data-testid="ce-session-agent">
         {body}
-        {/* Their switches aren't here, and someone who came by the title's robot may not have seen them. */}
-        {status?.on && !status.signedOut ? (
-          <p className={styles.hint}>
-            {status.unattributed === null
-              ? 'Whether the Session Agent may use your answers and files is set in the Context section.'
-              : 'Whether the Session Agent may use your answers and files, and your address on them, is set in the Context section.'}
-          </p>
+        {/* The same switch as the Context section's, for someone signed in, and the prompt for their own agent. */}
+        {status?.on && ((account && !status.signedOut) || mayAsk) ? (
+          <div className={styles.footer}>
+            {account && !status.signedOut ? (
+              <SessionAgentUseOption
+                sessionSlug={sessionSlug}
+                sessionConfig={sessionConfig}
+                account={account}
+                inDialog={{ status }}
+              />
+            ) : null}
+            {mayAsk ? (
+              <button
+                type="button"
+                className={`${styles.link} ${styles.agentToggle}`}
+                aria-expanded={agentOpen}
+                aria-controls={`${baseId}-agent`}
+                data-ce-control-appearance="frameless"
+                data-testid="ce-session-agent-agent-toggle"
+                onClick={() => setAgentOpen((open) => !open)}
+              >
+                Use with an agent <FontAwesomeIcon icon={agentOpen ? faChevronUp : faChevronDown} aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        {mayAsk && agentOpen ? (
+          <AgentPrompt id={`${baseId}-agent`} options={{ sessionSlug, sessionConfig, account }} />
         ) : null}
       </ModalBody>
     </Modal>
