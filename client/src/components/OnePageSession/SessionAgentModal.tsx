@@ -141,12 +141,14 @@ const COPIED_FOR_MS = 2000;
 
 // The session's link for the MCP, on the Worker the dialog asks. A session the site lists on that Worker opens from
 // its plain link; any other needs the Worker named, since the MCP reads a link without one as a listed session or an
-// on-chain one.
-const agentSessionLink = (sessionSlug: string, workerUrl: string) =>
-  window.location.origin +
-  (isKnownSessionWorker({ workerUrl, sessionSlug })
-    ? buildPublicRoute(`/session/${encodeURIComponent(sessionSlug)}`)
-    : buildWorkerSessionPath({ sessionSlug, workerUrl }));
+// on-chain one. A Worker address the link can't carry gives null: a plain link would find the wrong session or none.
+const agentSessionLink = (sessionSlug: string, workerUrl: string): string | null => {
+  if (isKnownSessionWorker({ workerUrl, sessionSlug })) {
+    return window.location.origin + buildPublicRoute(`/session/${encodeURIComponent(sessionSlug)}`);
+  }
+  const path = buildWorkerSessionPath({ sessionSlug, workerUrl });
+  return path.includes('worker=') ? window.location.origin + path : null;
+};
 
 /**
  * The prompt a person gives their own AI agent to ask this Session Agent: the whole block copies it, and its icon
@@ -180,17 +182,21 @@ const AgentPrompt = ({ id, options }: { id: string; options: SessionAgentRequest
     return () => clearTimeout(timer);
   }, [copied, copies]);
   if (workerUrl === '') return null;
-  if (workerUrl === null) {
+  const link = workerUrl && agentSessionLink(sessionSlug, workerUrl);
+  if (!link) {
     return (
       <p id={id} className={styles.hint} data-testid="ce-session-agent-agent">
         This session’s Worker couldn’t be read, so there’s no prompt to copy. Close this and try again.
       </p>
     );
   }
-  const prompt = sessionAgentAgentPrompt(agentSessionLink(sessionSlug, workerUrl));
-  const copy = () => {
+  const prompt = sessionAgentAgentPrompt(link);
+  // A click that ends a selection of some of the words leaves it be; Enter or Space always copies.
+  const copy = (fromClick: boolean) => {
     const selection = window.getSelection();
-    if (selection && !selection.isCollapsed && words.current?.contains(selection.anchorNode)) return;
+    if (fromClick && selection && !selection.isCollapsed && words.current?.contains(selection.anchorNode)) return;
+    // Emptied first, so a second "Copied." is heard too.
+    setCopied('');
     void copyText(prompt).then((done) => {
       setCopied(done ? 'copied' : 'refused');
       if (done) setCopies((n) => n + 1);
@@ -209,11 +215,11 @@ const AgentPrompt = ({ id, options }: { id: string; options: SessionAgentRequest
           aria-label="Copy prompt"
           aria-describedby={`${id}-prompt`}
           data-testid="ce-session-agent-prompt"
-          onClick={copy}
+          onClick={() => copy(true)}
           onKeyDown={(event) => {
             if (event.key !== 'Enter' && event.key !== ' ') return;
             event.preventDefault();
-            copy();
+            copy(false);
           }}
         >
           <span id={`${id}-prompt`} ref={words} className={styles.promptText}>
@@ -566,7 +572,8 @@ export default function SessionAgentModal({ sessionSlug, sessionConfig, account,
       contentClassName={styles.content}
       labelledBy={`${baseId}-title`}
     >
-      <ModalHeader toggle={onClose} className={styles.header}>
+      {/* Not a heading: the "?" opens its words and links inline, which a heading would read as its name. */}
+      <ModalHeader toggle={onClose} className={styles.header} tag="div">
         <span id={`${baseId}-title`}>Session Agent</span>
         {/* For everyone, signed in or not, since the robot by the session's title opens this dialog. */}
         <Help

@@ -796,6 +796,43 @@ describe('SessionAgentModal', () => {
     fireEvent.click(dialog.getByRole('button', { name: 'Use with an agent' }));
     expect(await dialog.findByText(/This session’s Worker couldn’t be read/)).toBeInTheDocument();
     expect(dialog.queryByRole('button', { name: 'Copy prompt' })).not.toBeInTheDocument();
+    cleanup();
+
+    // A Worker address the link can't carry gives no prompt, not a plain link to the wrong session.
+    workerOf.mockResolvedValue('https://salon-worker.example/some/path');
+    ({ dialog } = await renderModal(member));
+    fireEvent.click(dialog.getByRole('button', { name: 'Use with an agent' }));
+    expect(await dialog.findByText(/This session’s Worker couldn’t be read/)).toBeInTheDocument();
+    expect(dialog.queryByRole('button', { name: 'Copy prompt' })).not.toBeInTheDocument();
+  });
+
+  it('leaves a selection of the prompt be on click, copies on Enter, and never holds the question', async () => {
+    workerOf.mockResolvedValue('https://salon-worker.example');
+    const { dialog } = await renderModal(member);
+    fireEvent.change(dialog.getByLabelText('Your question'), { target: { value: 'Where do the sides agree?' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Use with an agent' }));
+    const block = await dialog.findByRole('button', { name: 'Copy prompt' });
+    expect(block.textContent).not.toContain('Where do the sides agree?');
+    // The title bar is no heading, so the "?"'s words and links never read as one.
+    expect(dialog.queryByRole('heading')).not.toBeInTheDocument();
+    const words = block.querySelector('span') as HTMLSpanElement;
+    const range = document.createRange();
+    range.setStart(words.firstChild as Text, 0);
+    range.setEnd(words.firstChild as Text, 10);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+    copy.mockResolvedValue(true);
+    try {
+      fireEvent.click(block);
+      await act(async () => {});
+      expect(copy).not.toHaveBeenCalled();
+      fireEvent.keyDown(block, { key: 'Enter' });
+      await act(async () => {});
+      expect(copy).toHaveBeenCalledTimes(1);
+      expect(copy.mock.calls[0][0]).not.toContain('Where do the sides agree?');
+    } finally {
+      window.getSelection()?.removeAllRanges();
+    }
   });
 
   it('closes from its × button', async () => {
