@@ -2,6 +2,7 @@ import React from 'react';
 import { Button } from 'reactstrap';
 import type { AgentClientLoginEnvelope } from '../../utilities/session/agentClientLogin';
 import styles from './Account.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 export type LoginAgentTokenPanelProps = {
   agentTokenError: string;
@@ -32,21 +33,22 @@ const LoginAgentTokenPanel = ({
       data-testid="ce-agent-token-login-toggle"
       aria-expanded={agentTokenLoginOpen}
     >
-      Log in with agent token
+      {tr('Log in with agent token')}
     </button>
     {cachedEnvelope ? (
       <div className={styles.agentTokenLoginHint}>
-        An agent client session is active in this page. Reloading requires login again.
+        {tr('An agent client session is active in this page. Reloading requires login again.')}
       </div>
     ) : null}
     {agentTokenLoginOpen ? (
       <form onSubmit={onSubmit}>
         <p className={styles.agentTokenLoginCopy}>
-          Only paste tokens issued by your trusted Context Engine session service. Tokens grant limited access until
-          they expire.
+          {tr(
+            'Only paste tokens issued by your trusted Context Engine session service. Tokens grant limited access until they expire.',
+          )}
         </p>
         <label className={styles.agentTokenLoginLabel}>
-          <span>Raw agent token</span>
+          <span>{tr('Raw agent token')}</span>
           <input
             type="password"
             autoComplete="one-time-code"
@@ -56,7 +58,9 @@ const LoginAgentTokenPanel = ({
             data-testid="ce-agent-token-login-input"
           />
         </label>
-        <div className={styles.agentTokenLoginHint}>Request an agent token from your session administrator.</div>
+        <div className={styles.agentTokenLoginHint}>
+          {tr('Request an agent token from your session administrator.')}
+        </div>
         {agentTokenError ? (
           <div className={styles.agentTokenLoginError} role="alert" data-testid="ce-agent-token-login-error">
             {agentTokenError}
@@ -69,7 +73,7 @@ const LoginAgentTokenPanel = ({
           disabled={agentTokenStatus === 'loading'}
           data-testid="ce-agent-token-login-submit"
         >
-          {agentTokenStatus === 'loading' ? 'Logging in...' : 'Login'}
+          {agentTokenStatus === 'loading' ? tr('Logging in...') : tr('Login')}
         </Button>
       </form>
     ) : null}

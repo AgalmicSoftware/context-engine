@@ -1,11 +1,10 @@
 {
   "schemaVersion": 1,
-  "total": 8184,
+  "total": 7856,
   "directories": {
     "(root)": 12,
     "app": 2,
     "components": 2,
-    "components/Account": 328,
     "components/Admin": 623,
     "components/Agent": 15,
     "components/Benchmarks": 25,

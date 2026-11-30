@@ -5,6 +5,7 @@ import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons';
 
 import CETooltip from '../Shared/CETooltip';
 import styles from './Account.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type TargetNetwork = {
   name?: string;
@@ -18,11 +19,13 @@ type NetworkSummaryProps = {
 };
 
 const buildNetworkDetail = (targetNetworkName: string): string =>
-  `The active session targets ${targetNetworkName}. If your wallet shows a different chain, switch before submitting.`;
+  tr('The active session targets {network}. If your wallet shows a different chain, switch before submitting.', {
+    network: targetNetworkName,
+  });
 
 export const LoginSettingsInlineNetworkSummary = ({
-  targetNetworkName = 'not configured',
-  walletNetworkName = 'not connected',
+  targetNetworkName = tr('not configured'),
+  walletNetworkName = tr('not connected'),
   showWalletNetwork = false,
   tooltipId = 'networkInfoTooltipInline',
 }: NetworkSummaryProps): React.ReactElement => {
@@ -30,11 +33,11 @@ export const LoginSettingsInlineNetworkSummary = ({
 
   return (
     <div className={styles.networkInfo}>
-      <span className={styles.networkLabel}>network:</span>
+      <span className={styles.networkLabel}>{tr('network:')}</span>
       <span className={styles.networkValue}>{targetNetworkName}</span>
       {showWalletNetwork && (
         <>
-          <span className={styles.networkLabel}>wallet:</span>
+          <span className={styles.networkLabel}>{tr('wallet:')}</span>
           <span className={styles.networkValue}>{walletNetworkName}</span>
         </>
       )}
@@ -55,8 +58,8 @@ export const LoginSettingsInlineNetworkSummary = ({
 
 export const LoginSettingsPanelNetworkSummary = ({
   targetNetwork = null,
-  targetNetworkName = 'not configured',
-  walletNetworkName = 'not connected',
+  targetNetworkName = tr('not configured'),
+  walletNetworkName = tr('not connected'),
   showWalletNetwork = false,
   needsNetworkSwitch = false,
   tooltipId = 'networkInfoTooltipPanel',
@@ -73,7 +76,7 @@ export const LoginSettingsPanelNetworkSummary = ({
       <div className={styles.aiSettingsSummaryStrip}>
         <div className={styles.aiSettingsSummaryCard}>
           <div className={styles.aiSettingsSummaryLabelRow}>
-            <span className={styles.aiSettingsSummaryLabel}>Network</span>
+            <span className={styles.aiSettingsSummaryLabel}>{tr('Network')}</span>
             <FontAwesomeIcon
               icon={faQuestionCircle}
               className={`${styles.infoIcon} ${styles.aiSettingsSummaryInfoIcon}`}
@@ -95,16 +98,18 @@ export const LoginSettingsPanelNetworkSummary = ({
         </div>
         {showWalletNetwork && (
           <div className={styles.aiSettingsSummaryCard}>
-            <div className={styles.aiSettingsSummaryLabel}>Wallet</div>
+            <div className={styles.aiSettingsSummaryLabel}>{tr('Wallet')}</div>
             <div className={styles.aiSettingsSummaryValue}>{walletNetworkName}</div>
-            <div className={styles.aiSettingsSummaryDetail}>Switch before submitting to match the session network.</div>
+            <div className={styles.aiSettingsSummaryDetail}>
+              {tr('Switch before submitting to match the session network.')}
+            </div>
           </div>
         )}
       </div>
       {needsNetworkSwitch && targetNetwork?.name ? (
         <div className={styles.aiSettingsActions}>
           <Button onClick={onSwitchNetwork} className={`${styles.networkSwitchButton} ${styles.glow}`}>
-            Switch to {targetNetwork.name}
+            {tr('Switch to {network}', { network: targetNetwork.name })}
           </Button>
         </div>
       ) : null}

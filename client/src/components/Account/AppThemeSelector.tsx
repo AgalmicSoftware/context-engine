@@ -8,6 +8,7 @@ import {
   subscribeThemeChanges,
 } from '../../utilities/ui/themeRuntime';
 import styles from './AppThemeSelector.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 const readDeploymentTheme = () =>
   normalizeThemeId(typeof document === 'undefined' ? null : document.documentElement.dataset.ceDeploymentTheme);
@@ -22,13 +23,15 @@ const useThemePreference = () => {
 export const useThemeChoiceLabel = (): string => {
   const [preference] = useThemePreference();
   const theme = preference || readDeploymentTheme();
-  return theme ? getThemeMetadata(theme).label : 'Default';
+  return theme ? getThemeMetadata(theme).label : tr('Default');
 };
 
 const AppThemeSelector = (): React.ReactElement => {
   const [preference, setPreference] = useThemePreference();
   const deploymentTheme = readDeploymentTheme();
-  const defaultOptionLabel = deploymentTheme ? `${getThemeMetadata(deploymentTheme).label} (default)` : 'Default';
+  const defaultOptionLabel = deploymentTheme
+    ? tr('{name} (default)', { name: getThemeMetadata(deploymentTheme).label })
+    : tr('Default');
 
   return (
     <div className={styles.field}>
@@ -36,7 +39,7 @@ const AppThemeSelector = (): React.ReactElement => {
         id="ce-settings-theme-select"
         className={styles.select}
         value={preference}
-        aria-label="App theme"
+        aria-label={tr('App theme')}
         data-testid={E2E_TESTIDS.SETTINGS_THEME}
         onChange={(event) => {
           const next = event.target.value;

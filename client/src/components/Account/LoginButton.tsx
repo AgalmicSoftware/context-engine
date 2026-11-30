@@ -12,6 +12,7 @@ import styles from './Account.module.scss';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faSpinner } from '@fortawesome/free-solid-svg-icons';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
+import { tr } from '../../utilities/i18n/translate';
 
 type LoginButtonOwnProps = {
   launchAccountModal: () => void;
@@ -42,7 +43,7 @@ class LoginButton extends Component<LoginButtonProps> {
           data-testid={E2E_TESTIDS.ACCOUNT_LOGIN_BUTTON}
         >
           <h1 className={styles.loginPromptText}>
-            {isBusy ? <FontAwesomeIcon className={styles.loginIcon} icon={faSpinner} pulse /> : ' LOG IN '}
+            {isBusy ? <FontAwesomeIcon className={styles.loginIcon} icon={faSpinner} pulse /> : ` ${tr('LOG IN')} `}
           </h1>
           <h1 className={styles.loginIcons}>{!isBusy && <></>}</h1>
         </Button>

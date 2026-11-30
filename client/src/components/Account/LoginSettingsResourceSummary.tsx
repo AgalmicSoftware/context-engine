@@ -3,6 +3,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCaretDown, faCaretUp } from '@fortawesome/free-solid-svg-icons';
 
 import styles from './Account.module.scss';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
 type SessionPillEntry = {
   detail?: string;
@@ -23,7 +24,7 @@ type SponsoredResourceCard = {
 };
 
 export const LoginSettingsSessionPills = ({
-  emptyText = 'No sponsor sessions configured.',
+  emptyText = tr('No sponsor sessions configured.'),
   sessions = [],
 }: {
   emptyText?: string;
@@ -43,7 +44,7 @@ export const LoginSettingsSessionPills = ({
         >
           {sessionEntry.label}{' '}
           <span className={`${styles.sessionPillMeta} ${sessionEntry.detail ? styles.supportedResourceDetail : ''}`}>
-            {sessionEntry.detail || (sessionEntry.isActive ? 'active' : sessionEntry.slugLabel)}
+            {sessionEntry.detail || (sessionEntry.isActive ? tr('active') : sessionEntry.slugLabel)}
           </span>
         </span>
       ))}
@@ -75,7 +76,7 @@ export const LoginSettingsSupportedResourceCard = ({
         </span>
       </div>
       <div className={styles.supportedResourceSessions}>
-        <div className={styles.supportedResourceSessionsLabel}>Active session</div>
+        <div className={styles.supportedResourceSessionsLabel}>{tr('Active session')}</div>
         {/* The session's name, then what its status means, as plain lines: a pill stretched round two lines of
             text drew as a wide oval. */}
         <div className={styles.supportedResourcePrimarySession} data-testid={`ce-settings-resource-${card.key}-active`}>
@@ -84,17 +85,23 @@ export const LoginSettingsSupportedResourceCard = ({
         </div>
         {extraCount > 0 ? (
           <div className={styles.supportedResourceOtherSessions}>
-            <div className={styles.supportedResourceSessionsLabel}>Other sessions with {card.title}</div>
+            <div className={styles.supportedResourceSessionsLabel}>
+              {tr('Other sessions with {resource}', { resource: card.title })}
+            </div>
             <button
               type="button"
               className={styles.supportedResourceMoreButton}
               onClick={() => onToggleSessions?.(card.key)}
               aria-expanded={extrasExpanded}
-              aria-label={`${extrasExpanded ? 'Hide' : 'Show'} other ${card.title} sponsor sessions`}
+              aria-label={
+                extrasExpanded
+                  ? tr('Hide other {resource} sponsor sessions', { resource: card.title })
+                  : tr('Show other {resource} sponsor sessions', { resource: card.title })
+              }
             >
               {extrasExpanded
-                ? 'Hide other sessions'
-                : `${extraCount} other ${extraCount === 1 ? 'session' : 'sessions'}`}
+                ? tr('Hide other sessions')
+                : trPlural(extraCount, '{count} other session', '{count} other sessions', { count: extraCount })}
               <FontAwesomeIcon
                 icon={extrasExpanded ? faCaretUp : faCaretDown}
                 className={styles.supportedResourceMoreChevron}

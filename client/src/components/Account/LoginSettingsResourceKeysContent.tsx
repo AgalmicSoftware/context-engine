@@ -1,6 +1,7 @@
 import React from 'react';
 import { Button } from 'reactstrap';
 import styles from './Account.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type ResourceKeysRecord = Record<string, unknown> & {
   arweave?: Record<string, unknown>;
@@ -49,7 +50,7 @@ const LoginSettingsResourceKeysContent = ({
     <div className={styles.aiSettingsGrid}>
       {visibleResources.includes('rpc') ? (
         <div className={styles.aiSettingsRow}>
-          <label className={styles.aiSettingsLabel}>RPC API key</label>
+          <label className={styles.aiSettingsLabel}>{tr('RPC API key')}</label>
           <input
             className={styles.aiSettingsInput}
             type="password"
@@ -58,10 +59,10 @@ const LoginSettingsResourceKeysContent = ({
             disabled={!useLocalRpc}
             placeholder={
               useLocalRpc
-                ? 'Enter RPC API key'
+                ? tr('Enter RPC API key')
                 : sponsoredKeys.rpc
-                  ? 'Sponsored key configured'
-                  : 'No sponsored key set'
+                  ? tr('Sponsored key configured')
+                  : tr('No sponsored key set')
             }
           />
           <label className={styles.aiSettingsInlineToggle}>
@@ -70,12 +71,12 @@ const LoginSettingsResourceKeysContent = ({
               checked={useLocalRpc}
               onChange={(event) => handleResourceToggleLocal('rpc', event)}
             />
-            <span>Use in-memory override</span>
+            <span>{tr('Use in-memory override')}</span>
           </label>
           <div className={styles.aiSettingsHint}>
             {formatResourceSponsorHint({
               resourceKey: 'rpc',
-              resourceLabel: 'RPC',
+              resourceLabel: tr('RPC'),
               sponsoredKeys,
               sponsorSessions,
             })}
@@ -85,7 +86,7 @@ const LoginSettingsResourceKeysContent = ({
 
       {visibleResources.includes('arweave') ? (
         <div className={`${styles.aiSettingsRow} ${styles.aiSettingsRowFull}`}>
-          <label className={styles.aiSettingsLabel}>Arweave JWK (JSON)</label>
+          <label className={styles.aiSettingsLabel}>{tr('Arweave JWK (JSON)')}</label>
           <textarea
             className={styles.aiSettingsTextarea}
             value={useLocalArweave ? inputValue(resourceKeys.arweave?.jwk) : ''}
@@ -93,10 +94,11 @@ const LoginSettingsResourceKeysContent = ({
             disabled={!useLocalArweave}
             placeholder={
               useLocalArweave
-                ? '{ "kty": "...", ... }'
+                ? // i18n-ignore: JSON sample placeholder
+                  '{ "kty": "...", ... }'
                 : sponsoredKeys.arweave
-                  ? 'Sponsored key configured'
-                  : 'No sponsored key set'
+                  ? tr('Sponsored key configured')
+                  : tr('No sponsored key set')
             }
           />
           <label className={styles.aiSettingsInlineToggle}>
@@ -105,11 +107,12 @@ const LoginSettingsResourceKeysContent = ({
               checked={useLocalArweave}
               onChange={(event) => handleResourceToggleLocal('arweave', event)}
             />
-            <span>Use in-memory override</span>
+            <span>{tr('Use in-memory override')}</span>
           </label>
           <div className={styles.aiSettingsHint}>
             {formatResourceSponsorHint({
               resourceKey: 'arweave',
+              // i18n-ignore: brand name
               resourceLabel: 'Arweave',
               sponsoredKeys,
               sponsorSessions,
@@ -120,14 +123,14 @@ const LoginSettingsResourceKeysContent = ({
     </div>
     <div className={styles.aiSettingsFooterRow}>
       <div className={styles.aiSettingsStatus}>
-        {resourceKeysStatus || 'Held in memory for this tab; cleared on reload.'}
+        {resourceKeysStatus || tr('Held in memory for this tab; cleared on reload.')}
       </div>
       <div className={styles.aiSettingsActions}>
         <Button size="sm" color="info" onClick={handleSaveResourceKeys} disabled={!resourceKeysDirty}>
-          Use for this tab
+          {tr('Use for this tab')}
         </Button>
         <Button size="sm" color="secondary" outline onClick={handleClearResourceKeys}>
-          Clear keys
+          {tr('Clear keys')}
         </Button>
       </div>
     </div>

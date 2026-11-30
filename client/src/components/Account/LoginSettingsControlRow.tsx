@@ -25,7 +25,7 @@ export const LoginSettingsConfigToggleControl = ({
   expanded = false,
   onToggle = null,
   testId = '',
-  children = 'Config',
+  children = tr('Config'),
   labelledBy,
   controls,
 }: DisclosureButtonProps = {}): React.ReactElement => (
@@ -48,7 +48,7 @@ const LoginSettingsAppearancePanel = ({ id }: { id: string }): React.ReactElemen
     {CE_THEME_SELECTOR_ENABLED && (
       <div className={styles.settingsAppearanceTheme}>
         <label className={styles.settingsStripLabel} htmlFor="ce-settings-theme-select">
-          Theme
+          {tr('Theme')}
         </label>
         <AppThemeSelector />
       </div>
@@ -100,20 +100,20 @@ const LoginSettingsStrip = ({
   const cells = [
     {
       key: 'config',
-      label: 'Config',
+      label: tr('Config'),
       // The control itself says "Config", so the heading over it is kept only as space, to line the cells up.
       labelHidden: true,
-      control: disclosure('config', 'Config', configOpen, onToggleConfig, { testId: configTestId, ownName: true }),
+      control: disclosure('config', tr('Config'), configOpen, onToggleConfig, { testId: configTestId, ownName: true }),
     },
-    { key: 'session', label: 'Session', control: sessionControl },
-    { key: 'explainers', label: 'Explainers', control: tooltipsControl },
+    { key: 'session', label: tr('Session'), control: sessionControl },
+    { key: 'explainers', label: tr('Explainers'), control: tooltipsControl },
     {
       key: 'appearance',
-      label: 'Appearance',
+      label: tr('Appearance'),
       control: showAppearance
         ? disclosure(
             'appearance',
-            CE_THEME_SELECTOR_ENABLED ? themeLabel : 'Colors',
+            CE_THEME_SELECTOR_ENABLED ? themeLabel : tr('Colors'),
             appearanceOpen,
             () => setAppearanceOpen((open) => !open),
             {

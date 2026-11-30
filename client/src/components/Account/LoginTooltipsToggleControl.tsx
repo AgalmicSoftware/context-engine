@@ -3,6 +3,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons';
 import CETooltip from '../Shared/CETooltip';
 import styles from './Account.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type LoginTooltipsToggleControlProps = {
   infoId: string;
@@ -23,14 +24,14 @@ const LoginTooltipsToggleControl = ({
       onClick={onToggle}
       className={`${styles.sendTestnetFundsButton} ${styles.aiSettingsToggleButton} ${styles.tooltipsToggleButton} ${styles.preferenceToggleButton}`}
       aria-pressed={tooltipsEnabled}
-      aria-label={`Explainers ${tooltipsEnabled ? 'On' : 'Off'}`}
+      aria-label={tooltipsEnabled ? tr('Explainers On') : tr('Explainers Off')}
     >
-      <span className={styles.preferenceToggleLabel}>Explainers</span>
+      <span className={styles.preferenceToggleLabel}>{tr('Explainers')}</span>
       <span className={styles.preferenceToggleTrack} aria-hidden="true">
         <span className={styles.preferenceToggleThumb} />
       </span>
       <span className={styles.preferenceToggleState} aria-hidden="true">
-        {tooltipsEnabled ? 'On' : 'Off'}
+        {tooltipsEnabled ? tr('On') : tr('Off')}
       </span>
     </Button>
     {tooltipsEnabled ? (
@@ -48,7 +49,7 @@ const LoginTooltipsToggleControl = ({
           autohide={false}
           className={styles.networkTooltip}
         >
-          <div style={{ padding: '10px' }}>Toggle explainers throughout the app.</div>
+          <div style={{ padding: '10px' }}>{tr('Toggle explainers throughout the app.')}</div>
         </CETooltip>
       </>
     ) : null}

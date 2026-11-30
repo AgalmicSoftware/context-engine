@@ -1,5 +1,6 @@
 import { PasskeysUnavailableError } from '../../wallet/passkey/unavailable';
 import { buildPasskeyWalletNetwork } from './passkeyLoginRestore';
+import { tr } from '../../utilities/i18n/translate';
 
 // Kept apart so that the navbar, which restores a saved account at start-up, loads those two and not this file.
 export {
@@ -10,8 +11,10 @@ export {
 } from './passkeyLoginRestore';
 
 /** Shown where this browser has no passkeys (many apps' built-in browsers); the login offers to copy the link. */
+// i18n-ignore: the log-in window compares the status with it (===)
 export const PASSKEYS_UNAVAILABLE_MESSAGE = 'Open this link in Safari or Chrome to sign in.';
 /** Shown after "Login failed: " or "Create failed: " where the passkey has no PRF; the console keeps the thrown text. */
+// i18n-ignore: joined after "Login failed: ", a status the log-in window matches by its words
 export const PASSKEY_PRF_UNSUPPORTED_TEXT = "This passkey can't be used here.";
 // What the log-in window says of a login file itself; the wallet's own words for the first three. From the
 // texts alone: this file is loaded with the navbar, and must not bring the wallet's code with it.
@@ -21,9 +24,10 @@ export {
   LOGIN_FILE_UNREADABLE_TEXT,
 } from '../../utilities/session/loginFileTexts';
 /** Shown after "Create failed: " where a login file with a password could not be made. */
+// i18n-ignore: the log-in window matches "Create failed: " and this text by their words
 export const LOGIN_FILE_NOT_MADE_TEXT = 'The login file could not be made.';
 /** After Cancel on the spinner, or closing the dialog on it: a passkey made before that still signs in. */
-export const PASSKEY_STOPPED_MESSAGE = 'Stopped. If you just made a passkey, choose Login and pick it.';
+export const PASSKEY_STOPPED_MESSAGE = tr('Stopped. If you just made a passkey, choose Login and pick it.');
 
 export type LoginPasskeyNetwork = Record<string, unknown> & {
   chainId?: unknown;
@@ -104,7 +108,7 @@ export const createLoginPasskeyActions = (deps: LoginPasskeyActionsDeps): LoginP
     const nextPasskeyAccount = deps.normalizeAccountForComparison(address);
     if (previousPasskeyAccount && nextPasskeyAccount && previousPasskeyAccount !== nextPasskeyAccount) {
       deps.clearAllWorkerSessionTokens();
-      deps.notifyInfo('Passkey account switched.');
+      deps.notifyInfo(tr('Passkey account switched.'));
     }
     deps.changeAccount({
       account: address,
@@ -157,11 +161,13 @@ export const createLoginPasskeyActions = (deps: LoginPasskeyActionsDeps): LoginP
         }
         return false;
       }
+      // i18n-ignore: console text
       deps.accountLogError(mode === 'create' ? 'Passkey wallet create error:' : 'Passkey wallet sign-in error:', error);
       if (!deps.isCurrentAction(passkeyActionId)) return false;
       const isMissingWallet = mode === 'sign-in' && deps.passkeyWallet.isMissingPasskeyWalletRecordError?.(error);
       const message = isMissingWallet
-        ? 'No passkey wallet is saved in this browser for this app. Use Create to make one under this RP ID.'
+        ? // i18n-ignore: the log-in window matches this status by its words
+          'No passkey wallet is saved in this browser for this app. Use Create to make one under this RP ID.'
         : error instanceof PasskeysUnavailableError
           ? PASSKEYS_UNAVAILABLE_MESSAGE
           : `${mode === 'create' ? 'Create' : 'Login'} failed: ${
@@ -169,6 +175,7 @@ export const createLoginPasskeyActions = (deps: LoginPasskeyActionsDeps): LoginP
               /WebAuthn PRF/.test(deps.getErrorMessage(error))
                 ? PASSKEY_PRF_UNSUPPORTED_TEXT
                 : deps.getErrorMessage(error).trim() ||
+                  // i18n-ignore: joined after "Create failed: ", a status the log-in window matches by its words
                   (mode === 'create' ? 'Could not create passkey wallet.' : 'Could not unlock passkey wallet.')
             }`;
       deps.setStatus({
