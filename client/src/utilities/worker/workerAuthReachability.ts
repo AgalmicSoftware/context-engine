@@ -41,7 +41,9 @@ export const buildWorkerAuthReachabilityMessage = (endpoint: unknown): string =>
     } catch (_) {}
     return '';
   })();
+  // i18n-ignore: sign-in status matched by publishUploadAuth.ts and this file
   const allowOriginsHint = browserOrigin ? ` Check worker URL and allowOrigins includes ${browserOrigin}.` : '';
+  // i18n-ignore: sign-in status matched by publishUploadAuth.ts and this file
   return `Failed to reach worker auth endpoint (${normalizedEndpoint}).${allowOriginsHint}`;
 };
 

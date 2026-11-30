@@ -9,6 +9,7 @@ import { getCorsProxyUrlOrThrow } from '../worker/corsProxy.js';
 import { fetchWorkerWithAuth } from '../worker/workerAuth.js';
 import { defaultStrictAllowDemoFallback } from '../worker/workerSessionResolution.js';
 import { createLogger } from '../logging.js';
+import { tr } from '../i18n/translate';
 
 const sbtLog = createLogger('sbt');
 
@@ -16,7 +17,7 @@ export const fetchImageFromURL = async (imageUrl: string, { signal }: { signal?:
   signal?.throwIfAborted();
   if (!imageUrl || imageUrl.trim() === '') {
     sbtLog.error('No URL provided for image.');
-    throw new Error('No URL provided');
+    throw new Error(tr('No URL provided'));
   }
 
   try {
@@ -45,7 +46,7 @@ export const fetchImageFromURL = async (imageUrl: string, { signal }: { signal?:
     );
 
     if (!response.ok) {
-      let errorMessage = 'Failed to fetch image';
+      let errorMessage = tr('Failed to fetch image');
       try {
         const errorData = await response.json();
         if (errorData.error) {
@@ -56,7 +57,7 @@ export const fetchImageFromURL = async (imageUrl: string, { signal }: { signal?:
       }
 
       if (response.status === 403) {
-        errorMessage += ' (Permission Denied (403))';
+        errorMessage = tr('{message} (Permission Denied (403))', { message: errorMessage });
       }
 
       sbtLog.error('Failed to fetch image via worker:', errorMessage);
@@ -66,13 +67,13 @@ export const fetchImageFromURL = async (imageUrl: string, { signal }: { signal?:
     const blob = await response.blob();
     if (blob.size > 10 * 1024 * 1024) {
       sbtLog.error('Image too large (>10MB)');
-      throw new Error('Image too large');
+      throw new Error(tr('Image too large'));
     }
 
     const contentType = blob.type;
     if (!contentType || !contentType.startsWith('image/')) {
       sbtLog.error('URL does not point to a valid image');
-      throw new Error('Invalid image type');
+      throw new Error(tr('Invalid image type'));
     }
 
     const fileExtension = contentType.includes('jpeg') ? 'jpg' : contentType.split('/')[1] || 'png';

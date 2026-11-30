@@ -3,6 +3,7 @@
 // The link is the ordinary session link with a one-time code after `#`. The code is taken out of the address
 // before the router or any request sees it, kept in page memory only, sent once, in the body of one request to
 // the Worker the link names, and then forgotten. It is never stored, logged or put in an address.
+import { tr } from '../i18n/translate';
 import {
   AGENT_SIGN_IN_CODE_IN_TEXT,
   AGENT_SIGN_IN_FEATURE,
@@ -167,12 +168,12 @@ const post = async (
       body: JSON.stringify({ sessionSlug: target.sessionSlug, sessionId: target.sessionId, ...body }),
     });
   } catch {
-    throw new AgentSignInError('network', 'The session could not be reached. Check your connection and try again.');
+    throw new AgentSignInError('network', tr('The session could not be reached. Check your connection and try again.'));
   }
   const data = ((await response.json().catch(() => ({}))) || {}) as Record<string, unknown>;
   if (!response.ok) {
     const reason = typeof data.reason === 'string' ? data.reason : `http_${response.status}`;
-    const message = typeof data.error === 'string' && data.error ? data.error : 'This could not be done.';
+    const message = typeof data.error === 'string' && data.error ? data.error : tr('This could not be done.');
     throw new AgentSignInError(reason, message, response.status);
   }
   return data;
@@ -183,7 +184,7 @@ const replyOf = (data: Record<string, unknown>): AgentSignInReply => {
   const address = typeof data.address === 'string' ? data.address.toLowerCase() : '';
   const exp = Number(data.exp);
   if (!token || !/^0x[0-9a-f]{40}$/.test(address) || !Number.isFinite(exp)) {
-    throw new AgentSignInError('unreadable', 'The session’s answer could not be read.');
+    throw new AgentSignInError('unreadable', tr('The session’s answer could not be read.'));
   }
   return {
     token,
@@ -212,7 +213,7 @@ export const workerHasAgentSignIn = async ({
  * it works once, so there is nothing to try again with.
  */
 export const exchangeHeldAgentSignInCode = async (target: SessionTarget): Promise<AgentSignInReply> => {
-  if (!hasAgentSignInCodeFor(target)) throw new AgentSignInError('no_code', 'This link carries no sign-in.');
+  if (!hasAgentSignInCodeFor(target)) throw new AgentSignInError('no_code', tr('This link carries no sign-in.'));
   const code = heldCode?.code || '';
   heldCode = null;
   return replyOf(await post(target, AGENT_SIGN_IN_PATHS.exchange, { code }));
@@ -242,9 +243,12 @@ export const buildPasskeyAttachMessage = ({
     '',
     `URI: ${appOrigin}`,
     'Version: 1',
+    // i18n-ignore: signed sign-in message format
     'Chain ID: 1',
     `Nonce: ${nonce}`,
+    // i18n-ignore: signed sign-in message format
     `Issued At: ${now.toISOString()}`,
+    // i18n-ignore: signed sign-in message format
     `Expiration Time: ${new Date(now.getTime() + 5 * 60 * 1000).toISOString()}`,
     'Resources:',
     `- ${originOf(target.workerUrl)}`,
@@ -275,7 +279,8 @@ export const attachPasskeyToAgentAccount = async ({
 }): Promise<AgentSignInReply> => {
   const nonce = await post(target, '/auth/nonce', { address: passkeyAddress });
   // The nonce goes into what the passkey signs: letters and digits only, so a Worker can add no line of its own.
-  if (!isSignInNonce(nonce.nonce)) throw new AgentSignInError('unreadable', 'The session’s answer could not be read.');
+  if (!isSignInNonce(nonce.nonce))
+    throw new AgentSignInError('unreadable', tr('The session’s answer could not be read.'));
   const message = buildPasskeyAttachMessage({ account, passkeyAddress, nonce: nonce.nonce, target, appOrigin });
   const signature = await sign(message);
   return replyOf(

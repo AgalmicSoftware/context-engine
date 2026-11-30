@@ -11,7 +11,6 @@ import {
   contextCardsOn,
   contextFileByteLimit,
   contextFileIsReadByAi,
-  contextFileNoun,
   contextRoleOf,
   contextTagValue,
   isContextImage,
@@ -30,6 +29,7 @@ import {
   uploadDataToSessionStorage,
 } from '../storage/storageClient';
 import { toStr } from '../shared/primitives.js';
+import { tr } from '../i18n/translate';
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -284,10 +284,10 @@ export const contextAdderLabel = (
   account: unknown,
 ): string => {
   if (!addedBy) return '';
-  if (addedBy === toStr(account).trim().toLowerCase()) return 'you';
+  if (addedBy === toStr(account).trim().toLowerCase()) return tr('you');
   const short = `${addedBy.slice(0, 6)}…${addedBy.slice(-4)}`;
   if (addedByAgent) return adderName || short;
-  return isConfiguredAdmin(sessionConfig, { account: addedBy }) ? 'an admin' : short;
+  return isConfiguredAdmin(sessionConfig, { account: addedBy }) ? tr('an admin') : short;
 };
 
 /** A session's files as a template lists them. Groups don't travel between sessions, so a locked file stays narrow. */
@@ -305,7 +305,9 @@ const postContextAction = async (body: UnknownRecord, options: ContextSourceOpti
   );
   const result = asRecord(await response.json().catch(() => ({})));
   if (!response.ok)
-    throw new Error(toStr(result.error) || `The Session Worker refused the change (${response.status}).`);
+    throw new Error(
+      toStr(result.error) || tr('The Session Worker refused the change ({status}).', { status: response.status }),
+    );
   return result;
 };
 
@@ -378,14 +380,18 @@ export const checkContextFile = (
   const type = resolveContextFileType({ name: file.name, type: file.type });
   if (!type) {
     return images
-      ? 'Add a PDF, a PNG, JPEG or WebP image, or a Markdown, plain text, CSV or JSON file.'
-      : 'Add a PDF, or a Markdown, plain text, CSV or JSON file.';
+      ? tr('Add a PDF, a PNG, JPEG or WebP image, or a Markdown, plain text, CSV or JSON file.')
+      : tr('Add a PDF, or a Markdown, plain text, CSV or JSON file.');
   }
-  if (isContextImage(type) && !images) return 'A session takes images only once Context cards are on in its settings.';
+  if (isContextImage(type) && !images)
+    return tr('A session takes images only once Context cards are on in its settings.');
   const limit = contextFileByteLimit(type);
-  return (file.size || 0) > limit
-    ? `${file.name || 'This file'} is larger than ${limit / (1024 * 1024)} MB, the most for ${isContextImage(type) ? 'an' : 'a'} ${contextFileNoun(type)}.`
-    : '';
+  if ((file.size || 0) <= limit) return '';
+  const values = { name: file.name || tr('This file'), size: limit / (1024 * 1024) };
+  if (type === CONTEXT_FILE_TYPES.pdf) return tr('{name} is larger than {size} MB, the most for a PDF.', values);
+  return isContextImage(type)
+    ? tr('{name} is larger than {size} MB, the most for an image.', values)
+    : tr('{name} is larger than {size} MB, the most for a text file.', values);
 };
 
 /** Who may read a file: anyone with access to the session, admins alone, or the members of some groups (and admins). */
@@ -420,6 +426,7 @@ export const uploadContextFile = async (
   return toStr(result.id);
 };
 
+// Kind labels stay English: SessionContextPreview compares 'PDF' and SessionContextSources picks icons by label.
 const KIND_LABELS: Record<string, string> = {
   [CONTEXT_FILE_TYPES.pdf]: 'PDF',
   [CONTEXT_FILE_TYPES.md]: 'Markdown',
@@ -453,7 +460,7 @@ export const contextSourceDisplayTitle = (source: Pick<ContextSource, 'kind' | '
 /** A file's size in bytes, KB or MB (of 1,024), as the limits give them; '' when unknown. */
 export const formatContextSize = (bytes: number): string => {
   if (!Number.isFinite(bytes) || bytes <= 0) return '';
-  if (bytes < 1024) return `${bytes} bytes`;
+  if (bytes < 1024) return tr('{size} bytes', { size: bytes });
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };
@@ -488,17 +495,19 @@ const plainLine = (value: string): string =>
  */
 export const buildContextNote = ({ text, title = '' }: { text: string; title?: string }): File => {
   const content = text.trim();
-  if (!content) throw new Error('Write the text to add.');
+  if (!content) throw new Error(tr('Write the text to add.'));
   const named = plainLine(title);
   if (named.length > CONTEXT_SOURCE_LIMITS.titleChars) {
-    throw new Error(`The title must be ${CONTEXT_SOURCE_LIMITS.titleChars} characters or fewer.`);
+    throw new Error(tr('The title must be {count} characters or fewer.', { count: CONTEXT_SOURCE_LIMITS.titleChars }));
   }
   const firstLine = plainLine(content.split('\n')[0].replace(/^#+\s*/, '')).slice(0, CONTEXT_SOURCE_LIMITS.titleChars);
   const base = (named || firstLine || 'Note').replace(/\.(?:md|markdown)$/i, '') || 'Note';
   const note = new File([content], `${base}.md`, { type: CONTEXT_FILE_TYPES.md });
   if (note.size > CONTEXT_SOURCE_LIMITS.textFileBytes) {
     throw new Error(
-      `The text is larger than ${CONTEXT_SOURCE_LIMITS.textFileBytes / (1024 * 1024)} MB, the most for a note.`,
+      tr('The text is larger than {size} MB, the most for a note.', {
+        size: CONTEXT_SOURCE_LIMITS.textFileBytes / (1024 * 1024),
+      }),
     );
   }
   return note;

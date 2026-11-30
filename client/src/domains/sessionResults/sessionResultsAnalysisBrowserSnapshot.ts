@@ -3,6 +3,7 @@ import { hasAuthorEncryptedText } from '../../utilities/survey/authorEncryptedQu
 import { isBlankQuadraticAllocation } from '../../utilities/survey/quadraticAnswer';
 import { normalizeRatingScale } from '../../utilities/survey/ratingValue';
 import { isResponseAllowedForSessionSlug } from '../../utilities/session/responseSessionScope';
+import { tr } from '../../utilities/i18n/translate';
 
 export type ResultsAnalysisBrowserSnapshotResult =
   | {
@@ -162,9 +163,9 @@ export const buildResultsAnalysisBrowserSnapshotFromCacheNode = ({
     });
   });
 
-  if (questions.length === 0) return { ok: false, reason: 'Question cache is not hydrated for this session.' };
+  if (questions.length === 0) return { ok: false, reason: tr('Question cache is not hydrated for this session.') };
   if (responses.length === 0)
-    return { ok: false, reason: 'No unlocked submitted responses are available in the local cache.' };
+    return { ok: false, reason: tr('No unlocked submitted responses are available in the local cache.') };
 
   return {
     ok: true,

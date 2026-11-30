@@ -349,6 +349,7 @@ export function createFetchLogsSmartWithProvider({
 
     const addr = filter && (filter.address || filter?.address);
     if (shouldLog('rpc', 'log') && depth === 0) {
+      // i18n-ignore: log label
       rpcLog('RPC Call:', {
         function: 'fetchLogsSmartWithProvider',
         op: 'getLogs',
@@ -408,6 +409,7 @@ export function createFetchLogsSmartWithProvider({
         const splits = splitBlockRange(segFrom, segTo, segDepth);
         if (!didLogPreSplit && shouldLog('rpc', 'log')) {
           didLogPreSplit = true;
+          // i18n-ignore: log label
           rpcLog('RPC getLogs range exceeds PATH max; queue split', {
             function: 'fetchLogsSmartWithProvider',
             op: 'getLogs-range-presplit',
@@ -460,6 +462,7 @@ export function createFetchLogsSmartWithProvider({
         return { logs: Array.isArray(logs) ? logs : [], splits: [] };
       } catch (err) {
         const errorLike = err;
+        // i18n-ignore: log label
         logVerboseRpcError('RPC getLogs error detail', err, {
           function: 'fetchLogsSmartWithProvider',
           op: 'getLogs',
@@ -479,7 +482,8 @@ export function createFetchLogsSmartWithProvider({
             const unsplittableRangeError: Error & RpcErrorFields =
               err instanceof Error
                 ? err
-                : new Error(`RPC getLogs range too large and cannot split further [${segFrom}-${segTo}]`);
+                : // i18n-ignore: technical RPC-layer error; RPC classifiers match these errors
+                  new Error(`RPC getLogs range too large and cannot split further [${segFrom}-${segTo}]`);
             unsplittableRangeError.__ce_non_recoverable_getlogs = true;
             unsplittableRangeError.__ce_range_too_large_unsplittable = true;
             unsplittableRangeError.__ce_getlogs_segment = {
@@ -492,6 +496,7 @@ export function createFetchLogsSmartWithProvider({
           }
           if (!didLogSplitOnError && shouldLog('rpc', 'log')) {
             didLogSplitOnError = true;
+            // i18n-ignore: log label
             rpcLog('RPC getLogs range too large; queue split', {
               function: 'fetchLogsSmartWithProvider',
               op: 'getLogs-range-split',

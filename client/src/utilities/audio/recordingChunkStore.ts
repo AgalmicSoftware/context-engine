@@ -1,3 +1,4 @@
+import { tr } from '../i18n/translate';
 import type { RollingTranscriptSegment } from './rollingTranscription';
 import type { SpeakerMerges } from './speakerMerges';
 import type { KnownSpeaker } from './speakerTranscript';
@@ -40,7 +41,7 @@ const fromStored = ({ audioBytes, audioType, ...record }: StoredChunk): Recordin
   audioBytes ? { ...record, audio: new Blob([audioBytes], { type: audioType }) } : record;
 
 async function openStore(): Promise<IDBDatabase> {
-  if (typeof indexedDB === 'undefined') throw new Error('Audio storage is unavailable in this browser.');
+  if (typeof indexedDB === 'undefined') throw new Error(tr('Audio storage is unavailable in this browser.'));
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DATABASE, 1);
     request.onupgradeneeded = () => {
@@ -48,7 +49,7 @@ async function openStore(): Promise<IDBDatabase> {
       store.createIndex('scope', 'scope');
     };
     request.onerror = () => reject(request.error);
-    request.onblocked = () => reject(new Error('Close other recording tabs to unlock audio storage.'));
+    request.onblocked = () => reject(new Error(tr('Close other recording tabs to unlock audio storage.')));
     request.onsuccess = () => resolve(request.result);
   });
 }
@@ -73,7 +74,7 @@ async function transact<T>(mode: IDBTransactionMode, action: (store: IDBObjectSt
     };
     transaction.onabort = transaction.onerror = () => {
       database.close();
-      reject(transaction.error || request.error || new Error('Audio storage failed.'));
+      reject(transaction.error || request.error || new Error(tr('Audio storage failed.')));
     };
   });
 }

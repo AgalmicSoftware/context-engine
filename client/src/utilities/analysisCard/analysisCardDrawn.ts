@@ -56,6 +56,7 @@ const jpegOf = (canvas: HTMLCanvasElement, quality: number): Promise<Blob | null
 const base64Of = (blob: Blob): Promise<string> =>
   new Promise((resolve, reject) => {
     const reader = new FileReader();
+    // i18n-ignore: never shown: the caller catches it and shows its own message
     reader.onerror = () => reject(new Error('The picture could not be read.'));
     // "data:image/jpeg;base64,<the picture>"
     reader.onload = () => resolve(String(reader.result || '').replace(/^[^,]*,/, ''));

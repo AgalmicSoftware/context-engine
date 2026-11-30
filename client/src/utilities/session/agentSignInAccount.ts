@@ -1,6 +1,7 @@
 // What the session page does with an agent's account: enter it from a link or through its passkey, attach a
 // passkey to it, end or restore the agent's access, and leave it. The Worker's side is in agentSignIn.ts; the
 // account the tab holds without a key is in agentLinkAccount.ts.
+import { tr } from '../i18n/translate';
 import store from '../../store';
 import { changeAccount } from '../../actions/accountActions.js';
 import { updateLoginInfo } from '../../actions/sessionStateActions.js';
@@ -175,7 +176,7 @@ const postJson = async (url: string, body: unknown): Promise<Record<string, unkn
   if (!response.ok) {
     throw new AgentSignInError(
       typeof data.reason === 'string' ? data.reason : `http_${response.status}`,
-      typeof data.error === 'string' && data.error ? data.error : 'Sign-in failed.',
+      typeof data.error === 'string' && data.error ? data.error : tr('Sign-in failed.'),
       response.status,
     );
   }
@@ -202,7 +203,8 @@ const signInAsPasskey = async (
   const base = target.workerUrl.replace(/\/+$/, '');
   const identity = { address: passkey, sessionSlug: target.sessionSlug, sessionId: target.sessionId };
   const nonce = await postJson(`${base}/auth/nonce`, identity);
-  if (!isSignInNonce(nonce.nonce)) throw new AgentSignInError('unreadable', 'The session’s answer could not be read.');
+  if (!isSignInNonce(nonce.nonce))
+    throw new AgentSignInError('unreadable', tr('The session’s answer could not be read.'));
   const message = buildSiweMessage({
     address: passkey,
     nonce: nonce.nonce,
@@ -252,10 +254,10 @@ setAgentLinkRenewer(async (account, { prompt }) => {
  */
 export const attachPasskeyHere = async (): Promise<AgentLinkAccount | null> => {
   const account = readAgentLinkAccount();
-  if (!account) throw new AgentSignInError('not_signed_in', 'Open the session from your agent’s link first.');
+  if (!account) throw new AgentSignInError('not_signed_in', tr('Open the session from your agent’s link first.'));
   const target = targetOf(account);
   const token = heldSessionToken(target.workerUrl, target.sessionSlug);
-  if (!token) throw new AgentSignInError('sign_in_ended', 'This sign-in has ended. Ask your agent for a new link.');
+  if (!token) throw new AgentSignInError('sign_in_ended', tr('This sign-in has ended. Ask your agent for a new link.'));
   const passkeyAddress = lower(await passkeyWallet.createPasskeyWallet());
   const client = passkeyWallet.getPasskeyWalletClient();
   let reply: AgentSignInReply;
@@ -297,14 +299,15 @@ export const heldAccountHasPasskey = async (): Promise<boolean | null> => {
 /** Ends the agent's access to the account, or allows it again. */
 export const changeAgentAccess = async (agentAccess: 'active' | 'cancelled'): Promise<AgentLinkAccount | null> => {
   const account = readAgentLinkAccount();
-  if (!account) throw new AgentSignInError('not_signed_in', 'Sign in with your passkey first.');
+  if (!account) throw new AgentSignInError('not_signed_in', tr('Sign in with your passkey first.'));
   const target = targetOf(account);
   const token = heldSessionToken(target.workerUrl, target.sessionSlug);
-  if (!token) throw new AgentSignInError('sign_in_ended', 'Sign in with your passkey again to change this.');
+  if (!token) throw new AgentSignInError('sign_in_ended', tr('Sign in with your passkey again to change this.'));
   const now = await setAgentAccess(target, token, agentAccess);
   const kept = holdAgentLinkAccount({ ...account, agentAccess: now });
   // The Worker's word, not the request's: an answer that leaves it as it was is not reported as done.
-  if (now !== agentAccess) throw new AgentSignInError('unchanged', 'The session did not make that change. Try again.');
+  if (now !== agentAccess)
+    throw new AgentSignInError('unchanged', tr('The session did not make that change. Try again.'));
   return kept;
 };
 
@@ -314,7 +317,7 @@ export const removeAttachedPasskey = async (): Promise<void> => {
   if (!account) return;
   const target = targetOf(account);
   const token = heldSessionToken(target.workerUrl, target.sessionSlug);
-  if (!token) throw new AgentSignInError('sign_in_ended', 'Sign in with your passkey again to change this.');
+  if (!token) throw new AgentSignInError('sign_in_ended', tr('Sign in with your passkey again to change this.'));
   await detachAgentPasskey(target, token);
   if (account.passkey) forgetAttachedPasskey(target, account.passkey);
   await leaveAgentLinkAccount();

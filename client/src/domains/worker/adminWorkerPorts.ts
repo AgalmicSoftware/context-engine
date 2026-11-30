@@ -178,6 +178,7 @@ export const bindAdminWorkerPorts = ({
         sessionId: suppliedSessionId,
         sessionConfig,
         chainId,
+        // i18n-ignore: SIWE statement the wallet signs and the Worker checks
         statement = 'Sign in to Context Engine.',
       }) => {
         const sessionId = sessionConfig === undefined ? suppliedSessionId : resolveWorkerAuthSessionId(sessionConfig);

@@ -126,6 +126,7 @@ export const recordFailureCacheEntry = (
     status,
     kind,
     retryable,
+    // i18n-ignore: transport error: logged, cached and classified by text (arweaveFailureClassifiers, contractArweaveUploadRuntime)
     message: String(error?.message || prev.message || 'Arweave fetch failed'),
   };
   setFailureCacheEntry(key, entry);
@@ -157,6 +158,7 @@ export const buildFailureCacheError = ({
     kind,
     gateway: 'memo',
     attempt: Number(entry.attempts || 0),
+    // i18n-ignore: transport error: logged, cached and classified by text (arweaveFailureClassifiers, contractArweaveUploadRuntime)
     message: String(entry.message || 'Arweave content not available yet. Retry later.'),
   });
   err.nextRetryAtMs = Number(entry.nextRetryAtMs || 0);

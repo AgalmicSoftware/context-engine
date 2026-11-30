@@ -65,6 +65,7 @@ export const buildArweaveGatewayHttpFailure = ({
       kind: statusKind,
       gateway: String(gateway || ''),
       attempt,
+      // i18n-ignore: transport error: logged, cached and classified by text (arweaveFailureClassifiers, contractArweaveUploadRuntime)
       message: `Arweave fetch failed (${normalizedStatus ?? 'unknown'})`,
     }),
   };
@@ -119,6 +120,7 @@ export const classifyArweaveGatewayPayloadResponse = ({
         kind: statusKind,
         gateway: normalizedGateway,
         attempt,
+        // i18n-ignore: transport error: logged, cached and classified by text (arweaveFailureClassifiers, contractArweaveUploadRuntime)
         message: `Arweave gateway returned HTML payload (${derivedStatus})`,
       }),
     };

@@ -74,6 +74,7 @@ export const createMaskedSurveyRefresh = (deps: MaskedSurveyRefreshDeps) => {
           try {
             await deps.decryptSurvey(survey, slug, { decryptContext: context });
           } catch (error) {
+            // i18n-ignore: log text
             deps.logWarn(`Failed to decrypt cached survey ${sid}:`, error);
           }
           if (survey.titleDecrypted || survey.documentURLsDecrypted) {
@@ -101,6 +102,7 @@ export const createMaskedSurveyRefresh = (deps: MaskedSurveyRefreshDeps) => {
       return current;
     }
     const run = runOnce(slug, force).catch((error) =>
+      // i18n-ignore: log text
       deps.logWarn(`Survey decrypt refresh failed for ${slug}:`, error),
     );
     running.set(slug, run);

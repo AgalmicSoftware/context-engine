@@ -3,6 +3,7 @@ import { parseSessionWorkerDiscoveryOrigin } from '../../utilities/session/sessi
 import { buildPublicRoute } from '../../utilities/ui/publicUrl';
 import { dispatchWorkerGroupsChanged } from '../../utilities/worker/workerGroupChangeEvents';
 import type { WorkerGroup } from './workerGroupPorts';
+import { tr } from '../../utilities/i18n/translate';
 
 export const normalizeWorkerGroupId = (value: string): string => {
   const normalized = value.trim().toLowerCase();
@@ -52,7 +53,7 @@ export const buildWorkerGroupAutoJoinPath = (
 ): string => {
   const slug = canonicalizeSessionSlug(sessionSlug);
   const id = normalizeWorkerGroupId(groupId);
-  if (!slug || !id) throw new Error('A session and group are required.');
+  if (!slug || !id) throw new Error(tr('A session and group are required.'));
   const { url, workerHint } = buildAutoJoinBaseUrl(slug, basePath);
   url.searchParams.set('joinGroup', id);
   // Fresh browsers need the same public discovery hint as session publish links.

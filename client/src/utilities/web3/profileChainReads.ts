@@ -376,6 +376,7 @@ export function createProfileChainReadMethods(deps: ContractProfileDeps): Contra
       const provider = getReadProviderForGroup(groupKeyOrCfg, SBT_READ_PROVIDER_OPTIONS);
       const CustomSBT = new ethers.Contract(SBTAddress, CUSTOM_SBT_ABI, provider);
       try {
+        // i18n-ignore: log label
         rpcLog('RPC Call:', {
           function: 'getSBTTokenIdByOwner',
           method: 'CustomSBT.getTokenIdByOwner',
@@ -401,6 +402,7 @@ export function createProfileChainReadMethods(deps: ContractProfileDeps): Contra
       const provider = getReadProviderForGroup(groupKeyOrCfg, SBT_READ_PROVIDER_OPTIONS);
       const CustomSBT = new ethers.Contract(SBTAddress, CUSTOM_SBT_ABI, provider);
       try {
+        // i18n-ignore: log label
         rpcLog('RPC Call:', {
           function: 'getOwnerByTokenId',
           method: 'CustomSBT.ownerOf',
@@ -626,6 +628,7 @@ export function createProfileChainReadMethods(deps: ContractProfileDeps): Contra
       const chId = extractChainId(cfg, SBT_READ_PROVIDER_OPTIONS);
 
       if (shouldLog('rpc', 'log')) {
+        // i18n-ignore: log label
         rpcLog('RPC Call:', {
           function: 'getUserSbtNetHoldings',
           scope: 'per-user',
@@ -775,6 +778,7 @@ export function createProfileChainReadMethods(deps: ContractProfileDeps): Contra
       if (inflight[memoKey]) return inflight[memoKey];
 
       if (shouldLog('rpc', 'log')) {
+        // i18n-ignore: log label
         rpcLog('RPC Call:', {
           function: 'getUserSBTsMinimal',
           scope: 'per-user',
@@ -876,6 +880,7 @@ export function createProfileChainReadMethods(deps: ContractProfileDeps): Contra
 
       try {
         if (shouldLog('rpc', 'log')) {
+          // i18n-ignore: log label
           rpcLog('RPC Call:', {
             function: 'getSBTsForUser',
             scope: 'per-user',
@@ -953,6 +958,7 @@ export function createProfileChainReadMethods(deps: ContractProfileDeps): Contra
       };
 
       if (shouldLog('rpc', 'log')) {
+        // i18n-ignore: log label
         rpcLog('RPC Call:', {
           function: 'getUserActivity',
           scope: 'per-user',

@@ -81,6 +81,7 @@ export const buildArweaveFailureError = ({
   retryable = false,
   kind = 'unknown',
   nextRetryAtMs = 0,
+  // i18n-ignore: transport error: logged, cached and classified by text (arweaveFailureClassifiers, contractArweaveUploadRuntime)
   message = 'Arweave fetch failed',
   failureEntry = null,
   cause = null,
@@ -96,6 +97,7 @@ export const buildArweaveFailureError = ({
   cause?: unknown;
 }) => {
   const failureRecord = isRecord(failureEntry) ? failureEntry : {};
+  // i18n-ignore: transport error: logged, cached and classified by text (arweaveFailureClassifiers, contractArweaveUploadRuntime)
   const err = new Error(String(message || 'Arweave fetch failed')) as Error & UnknownRecord;
   err.name = 'ArweaveTxFailureError';
   err.txId = String(txId || '');
@@ -177,6 +179,7 @@ export const classifyArweaveFailureState = ({
     );
   }
   const errorRecord = isRecord(error) ? error : {};
+  // i18n-ignore: transport error: logged, cached and classified by text (arweaveFailureClassifiers, contractArweaveUploadRuntime)
   const message = String(meta.message || errorRecord.message || prev.message || 'Arweave fetch failed');
   return {
     txId: String(txId || ''),
@@ -196,6 +199,7 @@ export const buildHashUnavailableMetadataError = (message: unknown, meta: unknow
     Number(metaRecord.nextRetryAtMs || 0) > 0
       ? Number(metaRecord.nextRetryAtMs)
       : Date.now() + ARWEAVE_TX_FAILURE_TERMINAL_RECHECK_MS;
+  // i18n-ignore: transport error: logged, cached and classified by text (arweaveFailureClassifiers, contractArweaveUploadRuntime)
   const err = new Error(String(message || 'Metadata hash is unavailable')) as Error & UnknownRecord;
   err.name = 'MetadataUnavailableError';
   err.state = 'terminal_not_found';

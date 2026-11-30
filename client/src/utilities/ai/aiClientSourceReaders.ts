@@ -1,3 +1,4 @@
+import { tr } from '../i18n/translate';
 export const extractMainContent = (htmlString: unknown): string => {
   const parser = new DOMParser();
   const doc = parser.parseFromString(String(htmlString || ''), 'text/html');
@@ -38,21 +39,24 @@ export const readFileContent = (file: File): Promise<SourceExtractionOutcome> =>
     if (isBinary || !isText) {
       resolve({
         status: 'unsupported',
-        reason: 'Cannot extract this file type. Paste its text or upload TXT, Markdown, CSV, or JSON.',
+        reason: tr('Cannot extract this file type. Paste its text or upload TXT, Markdown, CSV, or JSON.'),
       });
       return;
     }
 
     const reader = new FileReader();
     const failed = () =>
-      resolve({ status: 'failed', reason: `Failed to read ${file.name}. Try uploading it again or paste its text.` });
+      resolve({
+        status: 'failed',
+        reason: tr('Failed to read {name}. Try uploading it again or paste its text.', { name: file.name }),
+      });
     reader.onload = () => {
       const raw = typeof reader.result === 'string' ? reader.result : '';
       const text = (/\.html?$/.test(name) || file.type === 'text/html' ? extractMainContent(raw) : raw).trim();
       resolve(
         text
           ? { status: 'text', text }
-          : { status: 'failed', reason: 'No text was extracted. Paste the source text instead.' },
+          : { status: 'failed', reason: tr('No text was extracted. Paste the source text instead.') },
       );
     };
     reader.onerror = failed;

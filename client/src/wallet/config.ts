@@ -1,3 +1,4 @@
+// i18n-ignore-file: sign-in code (owner's rule): deployment checks for developers and the passkey RP name
 import { readPublicBoolEnv, readPublicEnv, readPublicIntEnv } from '../variables/publicEnv.js';
 import type { PasskeyWalletCapabilities, PasskeyWalletConfig } from './types.js';
 

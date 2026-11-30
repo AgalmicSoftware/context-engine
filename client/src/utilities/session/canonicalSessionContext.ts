@@ -1,3 +1,5 @@
+// i18n-ignore-file: diagnostic errors and warnings for developers, matched by tests
+
 /**
  * @module canonicalSessionContext
  * @description Pure session identity/config resolution helpers. Centralizes slug canonicalization,

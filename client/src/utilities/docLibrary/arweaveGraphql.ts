@@ -137,6 +137,7 @@ export const listArweaveTransactionsByTags = async ({
     seen.add(endpoint);
     endpoints.push(endpoint);
   });
+  // i18n-ignore: configuration error for developers
   if (!endpoints.length) throw new Error('Missing Arweave GraphQL URL.');
 
   const limit = Math.max(1, Math.min(MAX_FIRST, Number(first || DEFAULT_FIRST) || DEFAULT_FIRST));
@@ -162,13 +163,16 @@ export const listArweaveTransactionsByTags = async ({
 
       const payload = (await res.json()) as GraphqlPayload;
       if (!res.ok) {
+        // i18n-ignore: gateway error text, shown as received
         throw new Error(payload?.errors?.[0]?.message || payload?.error || `Arweave GraphQL error (${res.status})`);
       }
       if (payload?.errors?.length) {
+        // i18n-ignore: gateway error text, shown as received
         throw new Error(payload.errors[0]?.message || 'Arweave GraphQL error.');
       }
 
       if (!Array.isArray(payload?.data?.transactions?.edges)) {
+        // i18n-ignore: protocol error for developers
         throw new Error('Invalid Arweave GraphQL response: expected transaction edges.');
       }
       edges = payload.data.transactions.edges;

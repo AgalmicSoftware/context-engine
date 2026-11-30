@@ -98,6 +98,7 @@ export function createArweaveDownloadOps({
       nextRetryAtMs: 0,
       lastStatus: Number.isFinite(Number(prev?.lastStatus)) ? Number(prev!.lastStatus) : null,
       state: 'terminal_invalid',
+      // i18n-ignore: transport error: logged, cached and classified by text (arweaveFailureClassifiers, contractArweaveUploadRuntime)
       message: String(message || 'Arweave payload parse failed'),
     };
 
@@ -173,6 +174,7 @@ export function createArweaveDownloadOps({
               retryable: false,
               kind: failureEntry.state === 'terminal_not_found' ? 'not_found' : 'invalid',
               nextRetryAtMs: Number(failureEntry.nextRetryAtMs || 0),
+              // i18n-ignore: transport error: logged, cached and classified by text (arweaveFailureClassifiers, contractArweaveUploadRuntime)
               message: failureEntry.message || 'Arweave tx marked terminal',
               failureEntry,
             });
@@ -193,6 +195,7 @@ export function createArweaveDownloadOps({
             retryable: true,
             kind: 'cooldown',
             nextRetryAtMs: Number(failureEntry.nextRetryAtMs || 0),
+            // i18n-ignore: transport error: logged, cached and classified by text (arweaveFailureClassifiers, contractArweaveUploadRuntime)
             message: failureEntry.message || 'Arweave tx is in retry cooldown',
             failureEntry,
           });
@@ -208,6 +211,7 @@ export function createArweaveDownloadOps({
               status: null,
               retryable: false,
               kind: 'invalid',
+              // i18n-ignore: transport error: logged, cached and classified by text (arweaveFailureClassifiers, contractArweaveUploadRuntime)
               message: 'Arweave payload is empty',
             });
           }

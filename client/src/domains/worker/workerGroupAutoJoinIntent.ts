@@ -6,6 +6,7 @@ import {
 import { buildPublicRoute } from '../../utilities/ui/publicUrl';
 import { readWorkerGroupAutoJoinId } from './workerGroupAutoJoin';
 import type { resolveWorkerGroupAutoJoinContext } from './workerGroupAutoJoinContext';
+import { tr } from '../../utilities/i18n/translate';
 
 export const AUTO_JOIN_STORAGE_KEY = 'ce:worker-group-auto-join:v1';
 export const AUTO_JOIN_MAX_AGE_MS = 24 * 60 * 60 * 1000;
@@ -252,6 +253,6 @@ export const loadAutoJoinSessionConfig = async (intent: WorkerGroupAutoJoinInten
     signal,
   });
   if (intent.sessionId && bootstrap.sessionId.toLowerCase() !== intent.sessionId.toLowerCase())
-    throw new Error('The session identity has changed. Ask the host for a new invitation.');
+    throw new Error(tr('The session identity has changed. Ask the host for a new invitation.'));
   return bootstrap.config;
 };

@@ -1,3 +1,4 @@
+import { tr } from '../i18n/translate';
 export type WorkerCapabilities = {
   legacy: boolean;
   unavailable?: boolean;
@@ -127,14 +128,14 @@ export const readWorkerCapabilities = async (
 
 export const describeWorkerUnavailable = (reason: string): string => {
   const reasons: Record<string, string> = {
-    coordinator_missing: 'The session Worker is missing its coordinator binding.',
-    coordinator_unavailable: 'The session coordinator is unavailable. Try again after the operator restores it.',
-    configAuthority_unavailable: 'The session configuration is temporarily unavailable.',
-    configAuthority_seeding: 'The session configuration is still being prepared.',
-    configAuthority_migration_required: 'The session configuration needs an operator migration.',
-    storage_missing: 'The session Worker is missing its storage index.',
-    kek_missing: 'The session Worker is missing its recovery key.',
-    tokenHmac_missing: 'The session Worker is missing its sign-in key.',
+    coordinator_missing: tr('The session Worker is missing its coordinator binding.'),
+    coordinator_unavailable: tr('The session coordinator is unavailable. Try again after the operator restores it.'),
+    configAuthority_unavailable: tr('The session configuration is temporarily unavailable.'),
+    configAuthority_seeding: tr('The session configuration is still being prepared.'),
+    configAuthority_migration_required: tr('The session configuration needs an operator migration.'),
+    storage_missing: tr('The session Worker is missing its storage index.'),
+    kek_missing: tr('The session Worker is missing its recovery key.'),
+    tokenHmac_missing: tr('The session Worker is missing its sign-in key.'),
   };
-  return reasons[reason] || `The session Worker reports this operation unavailable (${reason}).`;
+  return reasons[reason] || tr('The session Worker reports this operation unavailable ({reason}).', { reason });
 };

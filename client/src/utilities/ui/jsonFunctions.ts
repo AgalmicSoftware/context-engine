@@ -1,19 +1,20 @@
 import { writeClipboard } from './copyText';
 import { notify } from './notify.js';
+import { tr } from '../i18n/translate';
 
-const COPY_REFUSED = "Copying isn't allowed here, so the JSON could not be copied.";
+const COPY_REFUSED = tr("Copying isn't allowed here, so the JSON could not be copied.");
 
 export const copyJsonToClipboard = (obj: unknown): Promise<void> => {
   let formatted: string;
   try {
     formatted = JSON.stringify(obj, null, 2);
   } catch (error) {
-    notify.error('Failed to copy JSON');
+    notify.error(tr('Failed to copy JSON'));
     return Promise.reject(error);
   }
   return writeClipboard(formatted).then(
     () => {
-      notify.success('JSON copied to clipboard');
+      notify.success(tr('JSON copied to clipboard'));
     },
     (error: unknown) => {
       notify.error(COPY_REFUSED);

@@ -1,4 +1,5 @@
 import { PUBLIC_REPO_URL } from '../../variables/publicRepoMetadata.js';
+import { tr } from '../i18n/translate';
 
 const CLOUDFLARE_NATIVE_DEPLOY_PACKAGE_PATH = 'deploy/cloudflare/session-worker';
 export const CLOUDFLARE_NATIVE_DEPLOY_ORIGIN = 'https://deploy.workers.cloudflare.com/';
@@ -39,7 +40,7 @@ type FillRandomBytes = (bytes: Uint8Array) => Uint8Array;
 const fillWithWebCrypto: FillRandomBytes = (bytes) => {
   const cryptoApi = globalThis.crypto;
   if (!cryptoApi || typeof cryptoApi.getRandomValues !== 'function') {
-    throw new Error('Secure browser randomness is unavailable. Do not continue this deployment.');
+    throw new Error(tr('Secure browser randomness is unavailable. Do not continue this deployment.'));
   }
   return cryptoApi.getRandomValues(bytes);
 };
@@ -50,15 +51,15 @@ export const createCloudflareNativeSetupSecrets = (
   includeAgentRoot = false,
 ): { tokenHmacSecret: string; storageEnvelopeKek: string; agentManagedRootSecret?: string } => {
   if (operatorRecoveryKey !== null && !/^[a-f0-9]{64}$/i.test(operatorRecoveryKey.trim()))
-    throw new Error('Use exactly 64 hex characters for your recovery key.');
+    throw new Error(tr('Use exactly 64 hex characters for your recovery key.'));
   const first = bytesToHex(fillRandomBytes(new Uint8Array(32)));
   const second = operatorRecoveryKey?.trim().toLowerCase() ?? bytesToHex(fillRandomBytes(new Uint8Array(32)));
   if (!/^[a-f0-9]{64}$/.test(first) || !/^[a-f0-9]{64}$/i.test(second) || first === second) {
-    throw new Error('Secure setup-secret generation failed. Do not continue this deployment.');
+    throw new Error(tr('Secure setup-secret generation failed. Do not continue this deployment.'));
   }
   const agentRoot = includeAgentRoot ? bytesToHex(fillRandomBytes(new Uint8Array(32))) : '';
   if (includeAgentRoot && (!/^[a-f0-9]{64}$/.test(agentRoot) || agentRoot === first || agentRoot === second)) {
-    throw new Error('Secure agent signing-secret generation failed. Do not continue this deployment.');
+    throw new Error(tr('Secure agent signing-secret generation failed. Do not continue this deployment.'));
   }
   return {
     ...(includeAgentRoot ? { agentManagedRootSecret: agentRoot } : {}),

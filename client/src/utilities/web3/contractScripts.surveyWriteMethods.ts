@@ -9,6 +9,7 @@ import { resolveSessionCapabilityProjection } from '../session/sessionCapability
 import { resolveWorkerCanonicalSessionIdHex } from '../session/sessionWorkerDiscovery';
 import { readStoredAnswersUploadProblem } from '../survey/answerSizeBudget';
 import { mergeSurveyResponseSnapshot } from '../survey/surveyResponseSnapshot';
+import { tr } from '../i18n/translate';
 
 type ProviderName = unknown;
 type GroupKeyOrConfig = unknown;
@@ -110,6 +111,7 @@ export const createContractScriptsSurveyWriteMethods = <
           Promise.all(questionIds.map((id) => SurveyContract.questionHashes(id))),
         ]),
         new Promise<never>((_, reject) => {
+          // i18n-ignore: caught and logged only, never shown
           timer = setTimeout(() => reject(new Error('Survey id pre-check timed out.')), ID_PRECHECK_TIMEOUT_MS);
         }),
       ]);
@@ -123,12 +125,14 @@ export const createContractScriptsSurveyWriteMethods = <
       throw Object.assign(new Error(message), { resetSubmitProgress: true });
     };
     if (hasNonZeroHashValue(surveyHash)) {
-      fail('This survey is already published on-chain. Change its title or documents to publish a new survey.');
+      fail(tr('This survey is already published on-chain. Change its title or documents to publish a new survey.'));
     }
     const publishedIndex = questionHashes.findIndex((hash) => hasNonZeroHashValue(hash));
     if (publishedIndex !== -1) {
       fail(
-        `Question ${publishedIndex + 1} is already published on-chain. Edit its text or options, or remove it, then try again.`,
+        tr('Question {number} is already published on-chain. Edit its text or options, or remove it, then try again.', {
+          number: publishedIndex + 1,
+        }),
       );
     }
   };
@@ -261,11 +265,11 @@ export const createContractScriptsSurveyWriteMethods = <
           questionPayloadUploads.push(questionPayloadUpload);
         }
       } else {
-        throw new Error('Payload uploads are disabled; cannot create survey/questions.');
+        throw new Error(tr('Payload uploads are disabled; cannot create survey/questions.'));
       }
 
       if (!surveyPayloadUpload) {
-        throw new Error('Survey payload upload did not return a storage pointer.');
+        throw new Error(tr('Survey payload upload did not return a storage pointer.'));
       }
 
       const surveyArweaveHashBytes = surveyPayloadUpload.pointerBytes;
@@ -276,6 +280,7 @@ export const createContractScriptsSurveyWriteMethods = <
       });
       const SurveyContract = createSurveyContract(addr, signer);
 
+      // i18n-ignore: log label
       rpcLog!('RPC Call (Tx):', {
         function: 'addSurveyWithQuestions',
         method: 'SurveyContract.addSurvey',
@@ -309,7 +314,7 @@ export const createContractScriptsSurveyWriteMethods = <
           args: [sId, surveyArweaveHashBytes, qIds32, questionArweaveHashesBytes],
           txOverrides,
           rpcFunction: 'addSurveyWithQuestions',
-          revertMessage: 'addSurveyWithQuestions transaction reverted on-chain.',
+          revertMessage: tr('{method} transaction reverted on-chain.', { method: 'addSurveyWithQuestions' }),
         });
         clearReadCachesForGroup!(groupKeyOrCfg);
         const surveyStorageRef = surveyPayloadUpload.storageRef;
@@ -435,7 +440,7 @@ export const createContractScriptsSurveyWriteMethods = <
           questionPayloadUploads.push(questionPayloadUpload);
         }
       } else {
-        throw new Error('Payload uploads are disabled; cannot add questions.');
+        throw new Error(tr('Payload uploads are disabled; cannot add questions.'));
       }
 
       const questionArweaveHashBytesArray = questionPayloadUploads.map((upload) => upload.pointerBytes);
@@ -444,6 +449,7 @@ export const createContractScriptsSurveyWriteMethods = <
       });
       const SurveyContract = createSurveyContract(addr, signer);
 
+      // i18n-ignore: log label
       rpcLog!('RPC Call (Tx):', {
         function: 'addQuestions',
         method: 'SurveyContract.addQuestions',
@@ -475,7 +481,7 @@ export const createContractScriptsSurveyWriteMethods = <
         args: [qIds32, questionArweaveHashBytesArray, sIds32],
         txOverrides,
         rpcFunction: 'addQuestions',
-        revertMessage: 'addQuestions transaction reverted on-chain.',
+        revertMessage: tr('{method} transaction reverted on-chain.', { method: 'addQuestions' }),
       });
 
       const uploadedQuestions = qIds32.map((id: string, index: number) => {
@@ -526,7 +532,7 @@ export const createContractScriptsSurveyWriteMethods = <
         if (window.web3authProvider) {
           signingProvider = window.web3authProvider;
         } else {
-          throw new Error('Selected wallet provider is not available. Log in or reconnect your wallet first.');
+          throw new Error(tr('Selected wallet provider is not available. Log in or reconnect your wallet first.'));
         }
       }
 
@@ -655,7 +661,7 @@ export const createContractScriptsSurveyWriteMethods = <
           mergedFromPointer = pointer;
         } catch (cause: unknown) {
           throw Object.assign(
-            new Error('Unable to read the complete stored survey response. Please retry submission.'),
+            new Error(tr('Unable to read the complete stored survey response. Please retry submission.')),
             {
               cause,
               retryable: true,
@@ -799,7 +805,7 @@ export const createContractScriptsSurveyWriteMethods = <
         try {
           latestPointer = await readSurveyPointer();
         } catch (cause: unknown) {
-          throw Object.assign(new Error('Unable to check the stored survey response. Please retry submission.'), {
+          throw Object.assign(new Error(tr('Unable to check the stored survey response. Please retry submission.')), {
             cause,
             retryable: true,
           });
@@ -807,7 +813,7 @@ export const createContractScriptsSurveyWriteMethods = <
         if (latestPointer === mergedFromPointer) break;
         if (attempt >= SURVEY_COPY_RECHECK_LIMIT) {
           throw Object.assign(
-            new Error('Your answers to this survey are changing elsewhere. Please retry submission.'),
+            new Error(tr('Your answers to this survey are changing elsewhere. Please retry submission.')),
             {
               retryable: true,
             },
@@ -830,7 +836,7 @@ export const createContractScriptsSurveyWriteMethods = <
       if (workerCanonicalStorage) {
         const receipt = workerSubmissionReceipt(questionResponseUploads);
         if (!receipt.storageRefs.length) {
-          throw new Error('Worker-canonical response submission did not return durable storage references.');
+          throw new Error(tr('Worker-canonical response submission did not return durable storage references.'));
         }
         return receipt;
       }
@@ -860,6 +866,7 @@ export const createContractScriptsSurveyWriteMethods = <
         preferFallbackGasLimit: true,
       });
 
+      // i18n-ignore: log label
       rpcLog!('RPC Call (Tx):', {
         function: 'submitResponses',
         method: 'SurveyContract.submitResponses',
@@ -884,12 +891,13 @@ export const createContractScriptsSurveyWriteMethods = <
           args: txArgs,
           txOverrides,
           rpcFunction: 'submitResponses',
-          revertMessage: 'submitResponses transaction reverted on-chain.',
+          revertMessage: tr('{method} transaction reverted on-chain.', { method: 'submitResponses' }),
         });
         clearReadCachesForGroup!(groupKeyOrCfg);
         return surveyResponse ? { ...receipt, __ceSurveyResponse: surveyResponse } : receipt;
       } catch (error: unknown) {
         notifyUserFacingTransactionError!(error);
+        // i18n-ignore: log label
         contractsLog.error!('Error sending transaction with provider.request:', error);
         throw error;
       }

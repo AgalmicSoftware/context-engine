@@ -1,6 +1,7 @@
 import { STORAGE_BACKENDS } from '../storage/storageRefs.js';
 import { toStr } from '../shared/primitives.js';
 import { buildPublicUrlPath } from '../ui/publicUrl.js';
+import { tr } from '../i18n/translate';
 
 type DocUploadRecord = Record<string, unknown>;
 
@@ -95,17 +96,17 @@ export const createDocLibraryLinkRecord = ({
   title?: unknown;
 } = {}) => {
   const rawUrl = toStr(url).trim();
-  if (!rawUrl) throw new Error('Invalid URL.');
+  if (!rawUrl) throw new Error(tr('Invalid URL.'));
 
   let parsed: URL;
   try {
     parsed = new URL(rawUrl);
   } catch (_) {
-    throw new Error('Invalid URL.');
+    throw new Error(tr('Invalid URL.'));
   }
 
   if (!/^https?:$/.test(parsed.protocol)) {
-    throw new Error('URL must be http(s).');
+    throw new Error(tr('URL must be http(s).'));
   }
 
   return {

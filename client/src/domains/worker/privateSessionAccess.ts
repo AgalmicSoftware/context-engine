@@ -12,6 +12,7 @@ import {
   saveGroupReadHeader,
 } from '../../utilities/worker/workerGroupReadProof';
 import { buildPublicRoute } from '../../utilities/ui/publicUrl';
+import { tr } from '../../utilities/i18n/translate';
 
 // A private session's Worker answers a visitor it can't admit with a shell config that says so. The page then
 // turns the invite this tab holds into a read proof, or says plainly that the invite it sent no longer works.
@@ -65,7 +66,7 @@ export const keepPrivateSessionProof = async ({
   token,
 }: Session & PrivateInvite): Promise<string> => {
   const header = await buildProof({ sessionId, groupId, token });
-  if (!header) throw new Error('That invite can’t open this session. Ask the host for an invite link.');
+  if (!header) throw new Error(tr('That invite can’t open this session. Ask the host for an invite link.'));
   saveGroupReadHeader({ workerUrl, sessionSlug, sessionId, header });
   return header;
 };
@@ -98,15 +99,15 @@ export const readPastedPrivateInvite = (text: string, sessionSlug: string): Past
   try {
     url = new URL(text.trim(), window.location.origin);
   } catch {
-    throw new Error('Paste the whole invite link.');
+    throw new Error(tr('Paste the whole invite link.'));
   }
   const token = readGroupInviteFragment(url.hash);
   const groupId = readWorkerGroupAutoJoinId(url.search);
-  if (!groupId || !token) throw new Error('Paste the whole invite link, including the part after #.');
+  if (!groupId || !token) throw new Error(tr('Paste the whole invite link, including the part after #.'));
   if (url.pathname.replace(/\/$/, '') !== buildPublicRoute(`/session/${encodeURIComponent(sessionSlug)}`))
-    throw new Error('That invite link is for another session.');
+    throw new Error(tr('That invite link is for another session.'));
   if (parseGroupInviteToken(token)?.kind !== 'password')
-    throw new Error('That invite can’t open this session. Ask the host for an invite link.');
+    throw new Error(tr('That invite can’t open this session. Ask the host for an invite link.'));
   return { path: `${url.pathname}${url.search}`, groupId, token };
 };
 

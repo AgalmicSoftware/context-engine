@@ -1,3 +1,4 @@
+import { tr } from '../i18n/translate';
 import { audioFileExtension } from './audioFileExtension';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { transcribeAudio, transcribeGroupAudio } from '../ai/aiClient.js';
@@ -51,12 +52,13 @@ const ownedByAnother = (scope: string, account: string) =>
   Boolean(scopeAccount(scope)) && scopeAccount(scope) !== account;
 // Another account signed in, as opposed to a sign-out, which keeps uploading signed out.
 const switchedAccount = (owner: string, account: string) => Boolean(owner && account) && owner !== account;
-const SWITCHED_ACCOUNT_WAIT = 'Waiting for the account that made this recording.';
-const OPEN_ELSEWHERE_NOTICE = 'This recording is open in another tab.';
+const SWITCHED_ACCOUNT_WAIT = tr('Waiting for the account that made this recording.');
+const OPEN_ELSEWHERE_NOTICE = tr('This recording is open in another tab.');
 // Reopening in the same tab gets the lock back at once; only a longer wait means another tab holds it.
 const OPEN_ELSEWHERE_WAIT_MS = 1000;
-const OWNER_NOTICE =
-  'This recording belongs to the account that made it. It closes when its uploads finish and its audio is saved, or when you clear it. Download any audio you need first.';
+const OWNER_NOTICE = tr(
+  'This recording belongs to the account that made it. It closes when its uploads finish and its audio is saved, or when you clear it. Download any audio you need first.',
+);
 // Longer imports are refused rather than decoded and uploaded whole.
 const MAX_IMPORT_SECONDS = 30 * 60;
 
@@ -264,12 +266,16 @@ export function useRecordingChunkQueue(options: Options) {
       const queue = queueRef.current;
       const adding = (async () => {
         const decoded = await decodeAudioAtRate(audio, TRANSCRIBE_WAV_TARGET_HZ);
-        if (!decoded?.length) throw new Error("This audio file couldn't be read. Try an MP3 or WAV file.");
+        if (!decoded?.length) throw new Error(tr("This audio file couldn't be read. Try an MP3 or WAV file."));
         if (decoded.duration > MAX_IMPORT_SECONDS)
-          throw new Error('Choose audio up to 30 minutes. Split longer recordings first.');
+          throw new Error(
+            tr('Choose audio up to {minutes} minutes. Split longer recordings first.', {
+              minutes: MAX_IMPORT_SECONDS / 60,
+            }),
+          );
         const parts = audioBufferToWavParts(decoded, latest.current.chunkMs / 1000);
         await prepare();
-        if (!queue || queue !== queueRef.current) throw new Error('The recording changed. Add the audio again.');
+        if (!queue || queue !== queueRef.current) throw new Error(tr('The recording changed. Add the audio again.'));
         queue.addParts(parts, latest.current.labelSpeakers, latest.current.speakersPerPart);
       })();
       importRef.current = adding.catch(() => {});
@@ -286,7 +292,7 @@ export function useRecordingChunkQueue(options: Options) {
     async (text: string) => {
       const queue = queueRef.current;
       await prepare();
-      if (!queue || queue !== queueRef.current) throw new Error('The recording changed. Add the transcript again.');
+      if (!queue || queue !== queueRef.current) throw new Error(tr('The recording changed. Add the transcript again.'));
       await queue.addTranscript(text);
     },
     [prepare],

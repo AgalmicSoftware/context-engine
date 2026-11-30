@@ -3,15 +3,31 @@
 // figure and three guesses. Page 2: one answer of each kind. Every word is drawn here as text; the picture is
 // only ever an illustration of the figure.
 import { ANALYSIS_CARD_TASTES, type AnalysisCard, type AnalysisCardTaste } from './analysisCardModel';
+import { tr } from '../i18n/translate';
 
 export const CARD_WIDTH = 1080;
 export const CARD_HEIGHT = 1920;
 
 // The site's own faces come first, so a card is drawn alike on every device: Barlow Condensed for headlines and
 // Poppins for everything else. The rest are fallbacks for text those faces have no letters for.
+// i18n-ignore: CSS font stack
 const DISPLAY = '"Barlow Condensed", "Avenir Next Condensed", "Arial Narrow", Poppins, sans-serif';
+// i18n-ignore: CSS font stack
 const BODY = 'Poppins, "Avenir Next", "Helvetica Neue", Arial, sans-serif';
 const MARGIN = 72;
+// The card's own words, in the chosen language. The drawing breaks a word wider than its line by characters, so a
+// script written without spaces fits too; loadAnalysisCardFonts asks for these letters as well.
+const LABELS = {
+  match: tr('Historical match'),
+  analysis: { own: tr('AI analysis of my answers'), other: tr('AI analysis of their answers') },
+  words: { own: tr('In my words'), other: tr('In their words') },
+  chose: { own: tr('I chose'), other: tr('They chose') },
+  votes: { own: tr('Most of my votes went to'), other: tr('Most of their votes went to') },
+  answers: { own: tr('In my answers'), other: tr('In their answers') },
+  guess: { book: tr('book guess'), game: tr('game guess'), film: tr('film guess'), song: tr('song guess') },
+};
+const whose = (card: AnalysisCard, words: { own: string; other: string }): string =>
+  card.own ? words.own : words.other;
 const INNER = CARD_WIDTH - 2 * MARGIN;
 const MIN_FIT = 0.66;
 // The portrait on page 1 sits to the right of the note about the figure: how wide it is drawn, how much of the
@@ -434,7 +450,7 @@ const pickRow = (
   const textWidth = INNER - (textX - MARGIN) - 26;
   const kindStyle: Style = { weight: 800, size: 32 * fit, family: BODY, spacing: 0.1, upper: true };
   const byStyle: Style = { weight: 500, size: 40 * fit, family: BODY, spacing: 0.03 };
-  const kindText = `${kind} guess`;
+  const kindText = LABELS.guess[kind];
   const kindLine = byStyle.size * 1.2;
   const kindWidth = widthOf(context, kindText, kindStyle);
   apply(context, byStyle);
@@ -497,7 +513,7 @@ const pageOne = (
   if (widest > INNER) titleStyle.size *= Math.max(0.5, INNER / widest);
   const column = pictured ? INNER - PORTRAIT_CLEAR : INNER;
   const match: Array<Row | null> = [
-    label(context, 'Historical match', 36, theme, MARGIN, column),
+    label(context, LABELS.match, 36, theme, MARGIN, column),
     nameRow(context, card, theme, fit, column),
     card.matchNote
       ? textRow(
@@ -510,7 +526,7 @@ const pageOne = (
   ];
   return {
     head: [
-      label(context, card.own ? 'AI analysis of my answers' : 'AI analysis of their answers', 36, theme, MARGIN, INNER),
+      label(context, whose(card, LABELS.analysis), 36, theme, MARGIN, INNER),
       textRow(context, card.title, titleStyle, {
         x: MARGIN,
         width: INNER,
@@ -688,7 +704,7 @@ const pageTwoBoxes = (
   if (ownWords) {
     boxes.push(
       boxed(context, theme, fit, [
-        label(context, card.own ? 'In my words' : 'In their words', 42 * fit, theme, x, width),
+        label(context, whose(card, LABELS.words), 42 * fit, theme, x, width),
         textRow(context, `“${ownWords.text}”`, big, {
           x,
           width,
@@ -697,12 +713,16 @@ const pageTwoBoxes = (
           gap: 16,
           maxLines: lines(ownWords.trimmed ? 8 : 6),
         }),
-        about(`${ownWords.stance ? `${ownWords.stance}: ` : 'On: '}${ownWords.prompt}`, 14),
+        about(
+          ownWords.stance
+            ? tr('{stance}: {question}', { stance: ownWords.stance, question: ownWords.prompt })
+            : tr('On: {question}', { question: ownWords.prompt }),
+          14,
+        ),
       ]),
     );
   }
   if (vote) {
-    const whose = card.own ? ['I chose', 'Most of my votes went to'] : ['They chose', 'Most of their votes went to'];
     const item: Style = { weight: 700, size: 60 * fit, family: BODY };
     const items = vote.items.slice(0, 3).map((text, index): Row => {
       const row = textRow(context, text, item, {
@@ -728,7 +748,7 @@ const pageTwoBoxes = (
       items.push(
         textRow(
           context,
-          `+ ${vote.items.length - 3} more`,
+          tr('+ {count} more', { count: vote.items.length - 3 }),
           { weight: 500, size: 48 * fit, family: BODY },
           { x: x + 44, width: width - 44, lead: 1.1, colour: theme.soft, gap: 12 },
         ),
@@ -736,7 +756,7 @@ const pageTwoBoxes = (
     }
     boxes.push(
       boxed(context, theme, fit, [
-        label(context, whose[vote.kind === 'votes' ? 1 : 0], 42 * fit, theme, x, width),
+        label(context, whose(card, vote.kind === 'votes' ? LABELS.votes : LABELS.chose), 42 * fit, theme, x, width),
         about(vote.prompt, 14),
         ...items,
       ]),
@@ -755,7 +775,7 @@ const drawPageTwo = (
   context.fillRect(0, 0, CARD_WIDTH, CARD_HEIGHT);
   const head = textRow(
     context,
-    card.own ? 'In my answers' : 'In their answers',
+    whose(card, LABELS.answers),
     { weight: 800, size: 116, family: DISPLAY, spacing: -0.01, upper: true },
     { x: MARGIN, width: INNER, lead: 0.98, colour: theme.ink, balance: true },
   );
@@ -797,7 +817,7 @@ export type AnalysisCardPages = { page1: HTMLCanvasElement; page2: HTMLCanvasEle
 // set in capitals, and a capital can sit in another part than its small letter).
 export const loadAnalysisCardFonts = async (card?: AnalysisCard): Promise<void> => {
   if (typeof document === 'undefined' || !document.fonts?.load) return;
-  const words = card ? JSON.stringify(card) : '';
+  const words = card ? JSON.stringify([card, LABELS]) : '';
   const text = `${words}${words.toUpperCase()}` || undefined;
   const faces = [`800 40px ${DISPLAY}`, ...[400, 500, 600, 700, 800].map((weight) => `${weight} 40px ${BODY}`)];
   await Promise.all(faces.map((face) => document.fonts.load(face, text).catch(() => []))).catch(() => undefined);

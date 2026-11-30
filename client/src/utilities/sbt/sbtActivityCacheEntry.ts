@@ -174,8 +174,10 @@ export const applySbtActivityCacheEntryUpdate = (
   entry: SbtActivityCacheEntry,
   { account, burned, eventBlockNumber, eventId }: ApplySbtActivityCacheEntryUpdateInput,
 ): SbtActivityCacheEntry => {
+  // i18n-ignore: developer error
   if (!hydrateSbtActivityCacheEntry(entry)) throw new TypeError('Invalid SBT activity cache entry.');
   if (!eventId || !Number.isFinite(eventBlockNumber))
+    // i18n-ignore: developer error
     throw new TypeError('SBT activity requires an event identity and block.');
   if (eventBlockNumber <= entry.blockNumber) return entry;
   entry.pendingActivity[eventId] = { account: String(account).toLowerCase(), burned, blockNumber: eventBlockNumber };

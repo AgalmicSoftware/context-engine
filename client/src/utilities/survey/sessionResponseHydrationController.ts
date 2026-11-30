@@ -333,6 +333,7 @@ const seedPendingQuestionMetadataFromResponse = (
       nextRetryAtMs: 0,
       state: 'discovered-from-response',
       lastStatus: null,
+      // i18n-ignore: internal retry status, not shown
       message: 'Question response discovered before question metadata; awaiting Arweave hydration.',
     };
     changed = true;
@@ -427,6 +428,7 @@ const buildAllowedResponseSessionIdentities = (slug: string): Set<string> => {
   // was consistently injected into single-question response payloads.
   if (normalizedSlug === '' || normalizedSlug === 'demo') {
     addSessionIdentityCandidate(allowed, 'demo');
+    // i18n-ignore: session identity value, compared
     addSessionIdentityCandidate(allowed, 'Context Engine');
   }
 
@@ -598,6 +600,7 @@ export const createSessionResponseHydrationController = (
         pruneQuestionResponsesAfterBlock(next[networkID], endBlock, floorBlock);
         return next;
       });
+      // i18n-ignore: developer error, logged; tests match it
       if (!persisted) throw new ResponseCachePersistenceError(`Failed to persist questions cache for ${slug}`);
     }
     if (pruneUserQuestionResponsesAfterBlock(dgRead('userCache', slug), networkID, endBlock)) {
@@ -606,6 +609,7 @@ export const createSessionResponseHydrationController = (
         pruneUserQuestionResponsesAfterBlock(next, networkID, endBlock);
         return next;
       });
+      // i18n-ignore: developer error, logged; tests match it
       if (!persisted) throw new ResponseCachePersistenceError(`Failed to persist user cache for ${slug}`);
     }
   };
@@ -901,6 +905,7 @@ export const createSessionResponseHydrationController = (
           .then((ok) => {
             if (!ok) {
               throw new ResponseCachePersistenceError(
+                // i18n-ignore: developer error, logged; tests match it
                 `Failed to persist ${key.replace('Cache', '')} cache for ${slug}`,
               );
             }
@@ -909,6 +914,7 @@ export const createSessionResponseHydrationController = (
           .catch((e: unknown) => {
             if (e instanceof ResponseCachePersistenceError) throw e;
             throw new ResponseCachePersistenceError(
+              // i18n-ignore: developer error, logged; tests match it
               `Failed to persist ${key.replace('Cache', '')} cache for ${slug}: ${
                 e instanceof Error ? e.message : String(e)
               }`,
@@ -1886,6 +1892,7 @@ export const createSessionResponseHydrationController = (
           return freshCache;
         });
         if (!questionsPersisted) {
+          // i18n-ignore: developer error, logged; tests match it
           throw new ResponseCachePersistenceError(`Failed to persist questions cache for ${slug}`);
         }
 
@@ -1913,6 +1920,7 @@ export const createSessionResponseHydrationController = (
             return freshUserCache;
           });
           if (!userPersisted) {
+            // i18n-ignore: developer error, logged; tests match it
             throw new ResponseCachePersistenceError(`Failed to persist user cache for ${slug}`);
           }
         }

@@ -1,6 +1,7 @@
 import { normalizeRatingScale } from './ratingValue.js';
 import { getVoiceCredits, validateQuadraticAllocation } from '../../../../shared/questions/quadraticAllocation.mjs';
 import { isBlankQuadraticAllocation } from './quadraticAnswer';
+import { tr } from '../i18n/translate';
 /**
  * @file compareUsers.js
  * @module compareUsers
@@ -258,7 +259,9 @@ export function pcaLiteCompass(users: CompareUser[] = []): CompassBundle {
   const U = safe.length,
     T = tokens.length;
   const axes: CompassAxis[] = [
+    // i18n-ignore: compass bundle data; the local fallback axes are never drawn
     { id: 'x', label: 'Axis 1', description: 'First principal direction of encoded opinions.' },
+    // i18n-ignore: compass bundle data; the local fallback axes are never drawn
     { id: 'y', label: 'Axis 2', description: 'Second principal direction of encoded opinions.' },
   ];
   if (U <= 1 || T === 0) {
@@ -368,6 +371,7 @@ export function sanitizeCompass(bundle: unknown, addressesInOrder: unknown[] = [
   const axes: CompassAxis[] = [
     {
       id: 'x',
+      // i18n-ignore: compass bundle data; the local fallback axes are never drawn
       label: String(axX?.label || 'Axis 1'),
       ...(typeof axX.negativeLabel === 'string' && axX.negativeLabel.trim()
         ? { negativeLabel: axX.negativeLabel.trim().slice(0, 80) }
@@ -375,10 +379,12 @@ export function sanitizeCompass(bundle: unknown, addressesInOrder: unknown[] = [
       ...(typeof axX.positiveLabel === 'string' && axX.positiveLabel.trim()
         ? { positiveLabel: axX.positiveLabel.trim().slice(0, 80) }
         : {}),
+      // i18n-ignore: compass bundle data; the local fallback axes are never drawn
       description: String(axX?.description || 'First principal direction of encoded opinions.'),
     },
     {
       id: 'y',
+      // i18n-ignore: compass bundle data; the local fallback axes are never drawn
       label: String(axY?.label || 'Axis 2'),
       ...(typeof axY.negativeLabel === 'string' && axY.negativeLabel.trim()
         ? { negativeLabel: axY.negativeLabel.trim().slice(0, 80) }
@@ -386,6 +392,7 @@ export function sanitizeCompass(bundle: unknown, addressesInOrder: unknown[] = [
       ...(typeof axY.positiveLabel === 'string' && axY.positiveLabel.trim()
         ? { positiveLabel: axY.positiveLabel.trim().slice(0, 80) }
         : {}),
+      // i18n-ignore: compass bundle data; the local fallback axes are never drawn
       description: String(axY?.description || 'Second principal direction of encoded opinions.'),
     },
   ];
@@ -443,10 +450,12 @@ export function fallbackBullets(users: CompareUser[] = []): { agreements: string
     const common = sets.length ? [...sets[0]].filter((key) => sets.every((S) => S.has(key))) : [];
     if (common.length) {
       agreements.push(
-        `Shared group memberships: ${common
-          .slice(0, 5)
-          .map((key) => labelByKey.get(key) || key)
-          .join(', ')}`,
+        tr('Shared group memberships: {groups}', {
+          groups: common
+            .slice(0, 5)
+            .map((key) => labelByKey.get(key) || key)
+            .join(', '),
+        }),
       );
     }
 
@@ -481,7 +490,8 @@ export function fallbackBullets(users: CompareUser[] = []): { agreements: string
       const vals = new Set(pmaps.map((m) => (m.has(p) ? JSON.stringify(m.get(p)) : '')));
       if (vals.size > 1) diffs.push(p);
     });
-    if (diffs.length) disagreements.push(`Different answers on: ${diffs.slice(0, 5).join(', ')}`);
+    if (diffs.length)
+      disagreements.push(tr('Different answers on: {questions}', { questions: diffs.slice(0, 5).join(', ') }));
 
     return { agreements: agreements.slice(0, 12), disagreements: disagreements.slice(0, 12) };
   } catch {
@@ -548,6 +558,7 @@ const responseToCompareQuestion = (qid: string, candidate: unknown, qData: Unkno
   return {
     id: qid,
     type,
+    // i18n-ignore: comparison data sent to the AI model
     prompt: String(qData.prompt || record.prompt || 'Unknown Question'),
     answer,
     ...(Array.isArray(qData.options) ? { options: qData.options } : {}),
@@ -796,6 +807,7 @@ export function buildUsersFromCaches(
         const sData = combinedSurveys[sid] || {};
         surveys.push({
           id: sid,
+          // i18n-ignore: comparison data sent to the AI model
           title: String(sData.title || 'Untitled Survey'),
         });
       }

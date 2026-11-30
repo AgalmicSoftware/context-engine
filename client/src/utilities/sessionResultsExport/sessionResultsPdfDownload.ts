@@ -1,3 +1,4 @@
+import { tr } from '../i18n/translate';
 import {
   createPagedPdf,
   loadBrowserModuleWithRetry,
@@ -28,7 +29,7 @@ export const downloadSessionResultsPdfReport = async ({
   jsPdfLoader = () => import('jspdf'),
 }: SessionResultsPdfDownloadOptions): Promise<void> => {
   if (!documentRef || !documentRef.body) {
-    throw new Error('Document is not available for PDF export.');
+    throw new Error(tr('Document is not available for PDF export.'));
   }
 
   const iframe = documentRef.createElement('iframe');
@@ -45,7 +46,7 @@ export const downloadSessionResultsPdfReport = async ({
   try {
     const iframeDoc = iframe.contentDocument || iframe.contentWindow?.document;
     if (!iframeDoc || !iframeDoc.body) {
-      throw new Error('Unable to create a PDF export document.');
+      throw new Error(tr('Unable to create a PDF export document.'));
     }
     iframeDoc.open();
     iframeDoc.write(html);

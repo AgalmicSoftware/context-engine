@@ -1,3 +1,4 @@
+import { tr } from '../i18n/translate';
 import {
   fitReasoningEffort,
   interviewMapOutputTokens,
@@ -156,7 +157,7 @@ export const resolveAiWorkerEndpoint = (corsWorkerUrl: unknown): AiWorkerEndpoin
   };
 };
 
-export const AI_REPLY_EMPTY = 'The AI returned an empty reply; it may have run out of room. Try again.';
+export const AI_REPLY_EMPTY = tr('The AI returned an empty reply; it may have run out of room. Try again.');
 
 export const parseAiWorkerCompletion = (data: unknown): string => {
   const record = asRecord(data);
@@ -166,7 +167,7 @@ export const parseAiWorkerCompletion = (data: unknown): string => {
   if (first.text) return first.text as string;
   // A model that reasons can spend its whole reply limit before writing anything.
   if (record.completion === '') throw new Error(AI_REPLY_EMPTY);
-  throw new Error('Unexpected AI response format');
+  throw new Error(tr('Unexpected AI response format'));
 };
 
 export const readAiWorkerFirstMessageContentLength = (messages: unknown): number => {

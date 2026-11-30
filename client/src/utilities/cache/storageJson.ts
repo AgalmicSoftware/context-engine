@@ -81,7 +81,8 @@ const byteLength = (value: unknown): number => {
 const errorMessage = (error: unknown): string =>
   error && typeof error === 'object' && 'message' in error && error.message
     ? String(error.message)
-    : String(error || 'Storage operation failed.');
+    : // i18n-ignore: browser storage error, logged
+      String(error || 'Storage operation failed.');
 
 const normalizeKeyList = (keys: string | string[] | null | undefined): string[] =>
   Array.isArray(keys)
@@ -100,6 +101,7 @@ export const boundedStringify = (payload: unknown, options: BoundedStringifyOpti
     if (typeof value !== 'string') {
       return {
         ok: false,
+        // i18n-ignore: browser storage error, logged
         error: 'Payload cannot be serialized to JSON.',
         status: 'not-serializable',
       };
@@ -109,6 +111,7 @@ export const boundedStringify = (payload: unknown, options: BoundedStringifyOpti
     if (bytes > maxBytes) {
       return {
         ok: false,
+        // i18n-ignore: browser storage error, logged
         error: `Serialized payload exceeds ${maxBytes} bytes.`,
         status: 'too-large',
         bytes,
@@ -142,6 +145,7 @@ export const safeJsonRead = <T = unknown>(
     return {
       ok: false,
       value: null,
+      // i18n-ignore: developer error
       error: 'Storage and key are required.',
       status: 'missing-storage',
     };
@@ -202,6 +206,7 @@ export const safeJsonWrite = (
   if (!storage || !normalizedKey || typeof storage.setItem !== 'function') {
     return {
       ok: false,
+      // i18n-ignore: developer error
       error: 'Storage and key are required.',
       status: 'missing-storage',
     };

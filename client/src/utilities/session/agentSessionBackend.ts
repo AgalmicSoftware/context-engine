@@ -151,6 +151,7 @@ export const submitAnswer = async ({
       ...(signal ? { signal } : {}),
     });
     const body = toRecord(await response.json().catch(() => ({})));
+    // i18n-ignore: abort reason, never shown
     if (signal?.aborted) throw new DOMException('Agent request cancelled.', 'AbortError');
     if (!response.ok || body.ok !== true) {
       return {

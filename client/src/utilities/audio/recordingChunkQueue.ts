@@ -1,3 +1,4 @@
+import { tr } from '../i18n/translate';
 import {
   clearRecordingChunks,
   deleteRecordingChunk,
@@ -104,11 +105,14 @@ type Options = {
 };
 const failureText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const storageText = (error: unknown) =>
-  `This recording can't be recovered after a reload. This page holds it in memory: before leaving, copy the transcript and download any audio not yet transcribed. ${failureText(error)}`;
+  tr(
+    "This recording can't be recovered after a reload. This page holds it in memory: before leaving, copy the transcript and download any audio not yet transcribed. {reason}",
+    { reason: failureText(error) },
+  );
 // A request that never answers must not hold later chunks. After each such stall the next request waits two
 // minutes longer, so a slow upload still finishes; quick failures such as a 503 don't lengthen the wait.
 const UPLOAD_DEADLINE_MS = 120_000;
-const stalledText = 'The upload stopped responding. Retrying.';
+const stalledText = tr('The upload stopped responding. Retrying.');
 // A request that failed after this long was cut on the way, as by a network that closes connections quiet for
 // 60 seconds, and counts as a stall too. A labelled chunk can take over a minute to answer, so after two stalls
 // it goes again without labels, which answers sooner, and later chunks stop waiting behind it.
@@ -454,7 +458,7 @@ export class RecordingChunkQueue {
       record.segment = {
         ...record.segment,
         status: 'retrying',
-        error: 'Offline. Reconnect to resume saved audio in order.',
+        error: tr('Offline. Reconnect to resume saved audio in order.'),
       };
       this.changed();
       this.settle();
@@ -686,7 +690,9 @@ export class RecordingChunkQueue {
     if (this.segments.some((entry) => !['complete', 'failed'].includes(entry.status))) {
       throw new Error(
         this.storageError ||
-          'Some audio is waiting for transcription. Reconnect or Retry a failed chunk, or download its audio before leaving.',
+          tr(
+            'Some audio is waiting for transcription. Reconnect or Retry a failed chunk, or download its audio before leaving.',
+          ),
       );
     }
   }
@@ -711,10 +717,10 @@ export class RecordingChunkQueue {
   /** Every retained recording, including completed audio, requires explicit discard before deletion. */
   async clear(discardAudio = false) {
     if (this.segments.some((entry) => !['complete', 'failed'].includes(entry.status))) {
-      throw new Error('Transcribe pending audio before clearing the recording. Download the audio first.');
+      throw new Error(tr('Transcribe pending audio before clearing the recording. Download the audio first.'));
     }
     if (!discardAudio && [...this.records.values()].some((record) => record.audio)) {
-      throw new Error('Download the audio before clearing, or confirm deleting the recording.');
+      throw new Error(tr('Download the audio before clearing, or confirm deleting the recording.'));
     }
     await this.writes;
     try {
@@ -723,7 +729,11 @@ export class RecordingChunkQueue {
       // Storage that never answered holds nothing to delete. A later failed save doesn't show that: earlier chunks
       // may be saved, and a reload would bring them back, so the recording stays and Clear can be tried again.
       if (this.storageAnswered || !this.storageError) {
-        throw new Error(`This recording couldn't be deleted from this device. Try again. ${failureText(error)}`);
+        throw new Error(
+          tr("This recording couldn't be deleted from this device. Try again. {reason}", {
+            reason: failureText(error),
+          }),
+        );
       }
     }
     this.records.clear();

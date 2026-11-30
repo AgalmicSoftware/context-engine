@@ -15,6 +15,7 @@ import {
   readLinkParam,
 } from '../../../../shared/linkPayload.mjs';
 import { buildCopyPageLink } from './arrivalLink';
+import { tr } from '../i18n/translate';
 
 export const ANSWERS_KEY = 'answers';
 const PASTE_VALUE = 'paste';
@@ -158,7 +159,7 @@ const codeIn = (pasted: string): string => {
   );
 };
 
-const UNREADABLE = 'These answers couldn’t be read: the link or message was cut off. Paste all of it here.';
+const UNREADABLE = tr('These answers couldn’t be read: the link or message was cut off. Paste all of it here.');
 
 const unpack = async (code: string): Promise<Packet | null> => {
   const decoded = decodeLinkBytes(code, { maxLength: MAX_PACKED_CHARS });
@@ -215,7 +216,7 @@ export const loadCopiedAnswers = async (pasted: string, now = Date.now()): Promi
       }
     });
   } catch {
-    return { kind: 'paste', error: 'This browser couldn’t keep the answers: its storage is full or turned off.' };
+    return { kind: 'paste', error: tr('This browser couldn’t keep the answers: its storage is full or turned off.') };
   }
   return note;
 };

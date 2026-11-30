@@ -87,6 +87,7 @@ export const createContractScriptsSurveyPayloadReadMethods = (deps: SurveyPayloa
 
       try {
         const result = await runInFlightCoalesced(READ_INFLIGHT.surveyData, inflightKey, async () => {
+          // i18n-ignore: log label
           rpcLog('RPC Call:', {
             function: 'getSurveyDataById',
             method: 'this.getSurveyHash',
@@ -98,6 +99,7 @@ export const createContractScriptsSurveyPayloadReadMethods = (deps: SurveyPayloa
 
           if (!payloadPointerId || payloadPointerId === arweaveClient.hexToBase64url(ethers.constants.HashZero)) {
             if (opts && opts.throwOnFailure) {
+              // i18n-ignore: technical read diagnostic naming internal ids or pointers
               throw buildHashUnavailableMetadataError(`Survey hash unavailable for survey ${sId}`, { txId: '' });
             }
             return null;
@@ -129,6 +131,7 @@ export const createContractScriptsSurveyPayloadReadMethods = (deps: SurveyPayloa
             throw await recordTerminalArweaveInvalidFailure({
               groupKeyOrCfg,
               txId: payloadPointerId,
+              // i18n-ignore: technical read diagnostic naming internal ids or pointers
               message: `Invalid survey metadata JSON for pointer ${payloadPointerId}`,
               cause: parseErr,
             });
@@ -185,6 +188,7 @@ export const createContractScriptsSurveyPayloadReadMethods = (deps: SurveyPayloa
       const throwOnError = !!(opts && opts.throwOnError);
 
       if (!addr) {
+        // i18n-ignore: technical read diagnostic naming internal ids or pointers
         if (throwOnError) throw new Error('Missing surveys address for response hash lookup.');
         return null;
       }
@@ -222,6 +226,7 @@ export const createContractScriptsSurveyPayloadReadMethods = (deps: SurveyPayloa
 
       try {
         const result = await runInFlightCoalesced(READ_INFLIGHT.response, inflightKey, async () => {
+          // i18n-ignore: log label
           rpcLog('RPC Call:', {
             function: 'getResponseHash',
             method: 'SurveyContract.getResponse',
@@ -270,6 +275,7 @@ export const createContractScriptsSurveyPayloadReadMethods = (deps: SurveyPayloa
 
       if (!addr) {
         if (throwOnError) {
+          // i18n-ignore: technical read diagnostic naming internal ids or pointers
           throw new Error('Missing surveys address for response lookup.');
         }
         return null;
@@ -345,6 +351,7 @@ export const createContractScriptsSurveyPayloadReadMethods = (deps: SurveyPayloa
       };
       try {
         const result = await runInFlightCoalesced(READ_INFLIGHT.response, payloadInflightKey, async () => {
+          // i18n-ignore: log label
           rpcLog('RPC Call:', {
             function: 'getResponse',
             method: 'SurveyContract.getResponse',
@@ -365,11 +372,13 @@ export const createContractScriptsSurveyPayloadReadMethods = (deps: SurveyPayloa
 
           if (rawPayload && arweaveHash === ethers.constants.HashZero) return null;
           if (rawPayload && !utils.isHexString(arweaveHash, 32)) {
+            // i18n-ignore: technical read diagnostic naming internal ids or pointers
             throw new Error('Invalid response pointer returned by the contract.');
           }
           if (!arweaveHash || arweaveHash === ethers.constants.HashZero) {
             if (throwOnError && ARWEAVE_ACTIVE) {
               throw buildHashUnavailableMetadataError(
+                // i18n-ignore: technical read diagnostic naming internal ids or pointers
                 `Response hash unavailable for responder ${responderLower} and id ${idB32}`,
                 { txId: '' },
               );
@@ -400,6 +409,7 @@ export const createContractScriptsSurveyPayloadReadMethods = (deps: SurveyPayloa
             );
           }
           if (!ARWEAVE_ACTIVE && !isCloudflareStorageResource(cfg, STORAGE_RESOURCE_KEYS.RESPONSES)) {
+            // i18n-ignore: technical read diagnostic naming internal ids or pointers
             if (rawPayload) throw new Error('Response payload storage is unavailable.');
             return null;
           }
@@ -433,12 +443,14 @@ export const createContractScriptsSurveyPayloadReadMethods = (deps: SurveyPayloa
             throw await recordTerminalArweaveInvalidFailure({
               groupKeyOrCfg,
               txId: payloadPointerId,
+              // i18n-ignore: technical read diagnostic naming internal ids or pointers
               message: `Invalid response JSON for pointer ${payloadPointerId}`,
               cause: parseErr,
             });
           }
           if (rawPayload) {
             if (!isResponsePayload(responseJson)) {
+              // i18n-ignore: technical read diagnostic naming internal ids or pointers
               throw new Error('The stored response payload is not an object.');
             }
             return responseJson;
@@ -474,6 +486,7 @@ export const createContractScriptsSurveyPayloadReadMethods = (deps: SurveyPayloa
       const throwOnError = !!(opts && opts.throwOnError);
 
       if (!addr || !utils.isAddress(addr)) {
+        // i18n-ignore: technical read diagnostic naming internal ids or pointers
         if (throwOnError) throw new Error('Missing surveys address for question hash lookup.');
         return null;
       }
@@ -482,6 +495,7 @@ export const createContractScriptsSurveyPayloadReadMethods = (deps: SurveyPayloa
       if (!provider) {
         if (throwOnError)
           throw new Error(
+            // i18n-ignore: technical read diagnostic naming internal ids or pointers
             `Missing read provider for question hash lookup (chainId=${String(chId || '') || 'unknown'}).`,
           );
         return null;
@@ -510,6 +524,7 @@ export const createContractScriptsSurveyPayloadReadMethods = (deps: SurveyPayloa
 
       try {
         const result = await runInFlightCoalesced(READ_INFLIGHT.questionHash, inflightKey, async () => {
+          // i18n-ignore: log label
           rpcLog('RPC Call:', {
             function: 'getQuestionHash',
             method: 'SurveyContract.getQuestionHash',
@@ -574,6 +589,7 @@ export const createContractScriptsSurveyPayloadReadMethods = (deps: SurveyPayloa
       const throwOnError = !!(opts && opts.throwOnError);
 
       if (!addr || !utils.isAddress(addr)) {
+        // i18n-ignore: technical read diagnostic naming internal ids or pointers
         if (throwOnError) throw new Error('Missing surveys address for survey hash lookup.');
         return null;
       }
@@ -581,6 +597,7 @@ export const createContractScriptsSurveyPayloadReadMethods = (deps: SurveyPayloa
       const provider = getSurveysReadProviderForSession(groupKeyOrCfg, cfg, chId);
       if (!provider) {
         if (throwOnError)
+          // i18n-ignore: technical read diagnostic naming internal ids or pointers
           throw new Error(`Missing read provider for survey hash lookup (chainId=${String(chId || '') || 'unknown'}).`);
         return null;
       }
@@ -608,6 +625,7 @@ export const createContractScriptsSurveyPayloadReadMethods = (deps: SurveyPayloa
 
       try {
         const result = await runInFlightCoalesced(READ_INFLIGHT.surveyHash, inflightKey, async () => {
+          // i18n-ignore: log label
           rpcLog('RPC Call:', {
             function: 'getSurveyHash',
             method: 'SurveyContract.getSurveyHash',
@@ -682,6 +700,7 @@ export const createContractScriptsSurveyPayloadReadMethods = (deps: SurveyPayloa
               (ARWEAVE_ACTIVE ||
                 isCloudflareStorageResource(resolveSession(groupKeyOrCfg || ''), STORAGE_RESOURCE_KEYS.QUESTIONS))
             ) {
+              // i18n-ignore: technical read diagnostic naming internal ids or pointers
               throw buildHashUnavailableMetadataError(`Question hash unavailable for question ${qId}`, { txId: '' });
             }
             return null;
@@ -723,6 +742,7 @@ export const createContractScriptsSurveyPayloadReadMethods = (deps: SurveyPayloa
             throw await recordTerminalArweaveInvalidFailure({
               groupKeyOrCfg,
               txId: payloadPointerId,
+              // i18n-ignore: technical read diagnostic naming internal ids or pointers
               message: `Invalid question metadata JSON for pointer ${payloadPointerId}`,
               cause: parseErr,
             });

@@ -1,3 +1,5 @@
+// i18n-ignore-file: schema validator messages for developers; the setup pages show sessionModeRuleMessages.ts
+
 import { STORAGE_BACKENDS, normalizeStorageBackend } from '../storage/storageRefs.js';
 import {
   SESSION_STORAGE_PAYLOAD_ACCESS_GATES,

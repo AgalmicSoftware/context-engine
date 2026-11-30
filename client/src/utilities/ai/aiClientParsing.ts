@@ -1,3 +1,4 @@
+// i18n-ignore-file: fallback cluster names and summaries stand in for AI output and are sent back to the AI (previousNames)
 import { createLogger } from '../logging';
 
 type UnknownRecord = Record<string, unknown>;

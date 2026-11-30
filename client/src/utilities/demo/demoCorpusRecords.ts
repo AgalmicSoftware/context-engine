@@ -108,6 +108,7 @@ const buildDemoCorpusTitle = (entry: DemoCorpusEntry = {}, corpusLabel = ''): st
   const textTitle = normalizeDemoText(entry?.text);
   if (textTitle) return truncateDemoText(textTitle, 140);
 
+  // i18n-ignore: demo data (slice 7)
   return `${corpusLabel || 'Demo corpus'} entry`;
 };
 

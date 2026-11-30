@@ -1,3 +1,4 @@
+import { tr } from '../i18n/translate';
 import { withCoordinatorRetry } from '../worker/coordinatorRetry';
 import { sessionReadHeaders } from '../worker/workerSessionReadHeaders';
 
@@ -46,12 +47,14 @@ const asRecord = (value: unknown): Record<string, unknown> =>
 export const REALTIME_INTERVIEW_HANDOFF_ANSWER: ReadonlyArray<{ type: string; content: string }> = [
   {
     type: 'session.thinking.append',
+    // i18n-ignore: instruction sent to the AI
     content: 'Answer it yourself from your instructions and the conversation so far, then go on with the interview.',
   },
   { type: 'session.commentary.append', content: '' },
 ];
 
 export const REALTIME_INTERVIEW_OPENING_INSTRUCTION =
+  // i18n-ignore: instruction sent to the AI
   'Begin immediately with the opening question specified in your session instructions, or one directly relevant session question. No greeting or preamble. Then listen.';
 
 export const readRealtimeResponderTurn = (event: unknown): RealtimeInterviewTurn | null => {
@@ -146,6 +149,7 @@ const stopTracks = (stream: MediaStream | null) => {
 // Abort every await, including non-cancellable browser promises; late media grants are stopped separately.
 const abortable = <T>(promise: Promise<T>, signal: AbortSignal): Promise<T> =>
   new Promise((resolve, reject) => {
+    // i18n-ignore: abort reason, not shown
     const abort = () => reject(signal.reason || new DOMException('Interview cancelled.', 'AbortError'));
     promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
     if (signal.aborted) {
@@ -194,9 +198,10 @@ export const startSessionRealtimeInterview = async ({
   createPeerConnection = () => new RTCPeerConnection(),
 }: StartRealtimeInterviewOptions): Promise<RealtimeInterviewSession> => {
   const baseUrl = trim(workerUrl).replace(/\/+$/, '').replace(/\/ai$/i, '');
+  // i18n-ignore: useSessionInterviewRecorder.ts matches it (/worker.*(url|configured)/i)
   if (!baseUrl) throw new Error('Session Worker URL is unavailable. Ask the session owner to configure it.');
   if (!mediaDevices?.getUserMedia)
-    throw new Error('Microphone access requires HTTPS or localhost and a supported browser.');
+    throw new Error(tr('Microphone access requires HTTPS or localhost and a supported browser.'));
   const controller = new AbortController();
   let stream: MediaStream | null = null;
   let microphone: MediaStream;
@@ -213,9 +218,10 @@ export const startSessionRealtimeInterview = async ({
   const sessionEvents = new EventTarget();
   const remoteStreams = new Set<MediaStream>();
   const timeout = setTimeout(
-    () => controller.abort(new Error('Interview connection timed out. Check your connection and try again.')),
+    () => controller.abort(new Error(tr('Interview connection timed out. Check your connection and try again.'))),
     30_000,
   );
+  // i18n-ignore: abort reason, not shown
   const externalAbort = () => controller.abort(new DOMException('Interview cancelled.', 'AbortError'));
   const cleanup = () => {
     if (stopped) return;
@@ -252,7 +258,9 @@ export const startSessionRealtimeInterview = async ({
   };
   const connectionFailed = () =>
     fail(
-      new Error('Interview connection lost. Generate drafts from the captured transcript or start a new interview.'),
+      new Error(
+        tr('Interview connection lost. Generate drafts from the captured transcript or start a new interview.'),
+      ),
     );
   const handleMessage = (message: MessageEvent) => {
     if (stopped) return;
@@ -268,7 +276,9 @@ export const startSessionRealtimeInterview = async ({
     } else if (event.type === 'error' || event.type === 'conversation.item.input_audio_transcription.failed') {
       fail(
         new Error(
-          'The voice service could not continue the interview. Try again; contact the session owner if it persists.',
+          tr(
+            'The voice service could not continue the interview. Try again; contact the session owner if it persists.',
+          ),
         ),
       );
     } else if (event.type === 'session.closed') {
@@ -317,7 +327,7 @@ export const startSessionRealtimeInterview = async ({
 
   try {
     controller.signal.throwIfAborted();
-    onStatus('Connecting — allow microphone access');
+    onStatus(tr('Connecting — allow microphone access'));
     const mediaPromise = mediaDevices.getUserMedia({ audio: true }).then((value) => {
       if (stopped) stopTracks(value);
       else {
@@ -343,18 +353,18 @@ export const startSessionRealtimeInterview = async ({
       void audioElement
         .play()
         .catch(() =>
-          fail(new Error('Audio playback was blocked. Allow sound for this site and start the interview again.')),
+          fail(new Error(tr('Audio playback was blocked. Allow sound for this site and start the interview again.'))),
         );
     };
     peer.onconnectionstatechange = () => {
       if (['failed', 'disconnected', 'closed'].includes(activePeer.connectionState)) connectionFailed();
     };
     if (!microphone.getAudioTracks().some((track) => track.readyState === 'live'))
-      throw new Error('No active microphone was found. Connect a microphone and try again.');
+      throw new Error(tr('No active microphone was found. Connect a microphone and try again.'));
     microphone.getAudioTracks().forEach((track) => {
-      track.onended = () => fail(new Error('Microphone disconnected. Reconnect it and start a new interview.'));
+      track.onended = () => fail(new Error(tr('Microphone disconnected. Reconnect it and start a new interview.')));
       track.onmute = () =>
-        fail(new Error('Microphone input was interrupted. Check the microphone and start a new interview.'));
+        fail(new Error(tr('Microphone input was interrupted. Check the microphone and start a new interview.')));
       activePeer.addTrack(track, microphone);
     });
     channel = peer.createDataChannel('oai-events');
@@ -370,7 +380,7 @@ export const startSessionRealtimeInterview = async ({
       () => activePeer.iceGatheringState === 'complete',
       controller.signal,
     );
-    onStatus('Connecting to the interviewer…');
+    onStatus(tr('Connecting to the interviewer…'));
     const response = await run(
       withCoordinatorRetry(fetchImpl)(`${baseUrl}/realtime/call?slug=${encodeURIComponent(sessionSlug)}`, {
         method: 'POST',
@@ -385,7 +395,7 @@ export const startSessionRealtimeInterview = async ({
     );
     const answerSdp = await run(response.text());
     if (!response.ok) {
-      let message = 'Could not connect to the session Worker. Try again or contact the session owner.';
+      let message = tr('Could not connect to the session Worker. Try again or contact the session owner.');
       try {
         const body = JSON.parse(answerSdp);
         if (typeof body.error === 'string') message = body.error;
@@ -395,7 +405,7 @@ export const startSessionRealtimeInterview = async ({
     const protocol = response.headers.get('x-interview-protocol');
     if (protocol !== 'live' && protocol !== 'realtime')
       throw new Error(
-        'The session Worker needs an Interview update. Ask the session owner to redeploy the current Worker.',
+        tr('The session Worker needs an Interview update. Ask the session owner to redeploy the current Worker.'),
       );
     live = protocol === 'live';
     await run(peer.setRemoteDescription({ type: 'answer', sdp: answerSdp }));
@@ -404,7 +414,7 @@ export const startSessionRealtimeInterview = async ({
     await waitFor(sessionEvents, 'started', () => started, controller.signal);
     controller.signal.throwIfAborted();
     if (!microphone.getAudioTracks().some((track) => track.readyState === 'live' && !track.muted))
-      throw new Error('Microphone is unavailable. Check its permissions and try again.');
+      throw new Error(tr('Microphone is unavailable. Check its permissions and try again.'));
     microphone.getAudioTracks().forEach((track) => {
       track.enabled = true;
     });
@@ -425,16 +435,16 @@ export const startSessionRealtimeInterview = async ({
     );
     clearTimeout(timeout);
     ready = true;
-    onStatus('Listening');
+    onStatus(tr('Listening'));
     onRecordingState('recording');
   } catch (error) {
     controller.abort(error);
     if (error instanceof DOMException && error.name === 'NotAllowedError')
       throw new Error(
-        'Microphone permission was denied. Allow microphone access in your browser settings, then try again.',
+        tr('Microphone permission was denied. Allow microphone access in your browser settings, then try again.'),
       );
     if (error instanceof DOMException && ['NotFoundError', 'NotReadableError'].includes(error.name))
-      throw new Error('Microphone is unavailable or in use. Check the device and try again.');
+      throw new Error(tr('Microphone is unavailable or in use. Check the device and try again.'));
     throw error;
   }
 
@@ -465,7 +475,7 @@ export const startSessionRealtimeInterview = async ({
         track.enabled = true;
       });
       audioElement.muted = false;
-      onStatus('Listening');
+      onStatus(tr('Listening'));
       onRecordingState('recording');
     },
     stop: async () => {

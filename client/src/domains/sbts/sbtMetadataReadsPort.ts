@@ -139,6 +139,7 @@ export const bindSbtMetadataReadsPort = ({
       contractKey: 'sbtFactory',
     });
     if (!provider) {
+      // i18n-ignore: developer error
       throw new Error('Unable to resolve read provider for SBT on-chain config.');
     }
     const contract = createOnChainConfigContract(sbtAddress, SBT_ON_CHAIN_CONFIG_ABI, provider);

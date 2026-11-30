@@ -4,6 +4,7 @@ import {
   normalizeGatewayBase,
   parseArweaveTxId,
 } from './arweaveUrls';
+import { tr } from '../i18n/translate';
 
 export type ArweaveGatewayClientConfig = {
   gatewayBase: string;
@@ -54,7 +55,7 @@ export const getArweaveGatewayClientConfig = (gatewayOverride = ''): ArweaveGate
 export const formatWinstonToAr = (winston: unknown, decimals: unknown = 6): string => {
   const normalized = String(winston ?? '').trim();
   if (!/^\d+$/.test(normalized)) {
-    throw new Error('Invalid Arweave balance.');
+    throw new Error(tr('Invalid Arweave balance.'));
   }
   const safeDecimals = Number.isFinite(Number(decimals)) ? Math.max(0, Math.min(12, Number(decimals))) : 6;
   const whole = normalized.length > 12 ? normalized.slice(0, -12) : '0';

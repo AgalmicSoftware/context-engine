@@ -1,9 +1,12 @@
+import { tr } from '../i18n/translate';
+
 export const DEFAULT_SESSION_COLOR_SCHEME_ID = 'context-engine' as const;
 
 export const SESSION_COLOR_SCHEME_REGISTRY = Object.freeze([
+  // i18n-ignore: product name
   Object.freeze({ id: 'context-engine', label: 'Context Engine' }),
-  Object.freeze({ id: 'ocean', label: 'Ocean' }),
-  Object.freeze({ id: 'amber', label: 'Amber' }),
+  Object.freeze({ id: 'ocean', label: tr('Ocean') }),
+  Object.freeze({ id: 'amber', label: tr('Amber') }),
 ] as const);
 
 export type SessionColorSchemeId = (typeof SESSION_COLOR_SCHEME_REGISTRY)[number]['id'];

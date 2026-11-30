@@ -1,3 +1,4 @@
+import { tr } from '../i18n/translate';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { requestPreferredSpeechMicrophone } from './microphoneSelection';
 import { useRecordingWakeLock } from './useRecordingWakeLock';
@@ -33,7 +34,7 @@ const pickSupportedMimeType = () => {
 };
 
 const describeError = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error || 'Unknown recording error');
+  error instanceof Error ? error.message : String(error || tr('Unknown recording error'));
 // How long a stopped recorder gets to hand over its last audio and confirm the stop.
 const STOP_WAIT_MS = 2000;
 // How often to check that audio still arrives. A browser may deliver it only at each chunk's end, so the
@@ -47,7 +48,7 @@ const HIDDEN_AUDIO_GAP_MS = 3000;
 // Only a computer is known to keep recording in a background tab. A phone can feed the page silence while a call
 // holds the microphone, with no event to say so, so its hidden spells always keep their notice.
 const recordsInBackground = () => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: fine)').matches;
-const CAPTURE_RESTARTED_NOTICE = 'No audio arrived for a while, so the microphone was restarted.';
+const CAPTURE_RESTARTED_NOTICE = tr('No audio arrived for a while, so the microphone was restarted.');
 
 export const useRollingTranscriptionRecorder = ({
   sessionSlug = '',
@@ -265,7 +266,9 @@ export const useRollingTranscriptionRecorder = ({
         stopTimer();
         stopTracks();
         setErrorMessage(
-          `Recording stopped. Check microphone permission, then press Record again. ${describeError(error)}`,
+          tr('Recording stopped. Check microphone permission, then press Record again. {error}', {
+            error: describeError(error),
+          }),
         );
         setStatus('error');
         if (recorder.state !== 'inactive') stopRecorder(recorder, true);
@@ -283,7 +286,7 @@ export const useRollingTranscriptionRecorder = ({
           return;
         }
         if (stoppedItself) {
-          setErrorMessage('Recording stopped. Press Record to continue. What was recorded so far is kept.');
+          setErrorMessage(tr('Recording stopped. Press Record to continue. What was recorded so far is kept.'));
           setStatus('error');
         } else if (!shouldEndSession) {
           if (mediaRecorderRef.current === recorder && !recordingActiveRef.current) {
@@ -370,7 +373,9 @@ export const useRollingTranscriptionRecorder = ({
               return;
             }
             setErrorMessage(
-              'Microphone access ended. Restore microphone permission, then press Record to continue. What was recorded so far is kept.',
+              tr(
+                'Microphone access ended. Restore microphone permission, then press Record to continue. What was recorded so far is kept.',
+              ),
             );
             setStatus('error');
             recordingActiveRef.current = false;
@@ -461,8 +466,19 @@ export const useRollingTranscriptionRecorder = ({
         stopTracks();
         setErrorMessage(
           cause === 'ended'
-            ? `Microphone access ended and couldn't restart. Restore microphone permission, then press Record to continue. What was recorded so far is kept. ${describeError(error)}`
-            : `Recording stopped: ${cause === 'stalled' ? 'no audio arrived' : 'the recorder stopped'} and the microphone couldn't restart. Press Record to continue. What was recorded so far is kept. ${describeError(error)}`,
+            ? tr(
+                "Microphone access ended and couldn't restart. Restore microphone permission, then press Record to continue. What was recorded so far is kept. {error}",
+                { error: describeError(error) },
+              )
+            : cause === 'stalled'
+              ? tr(
+                  "Recording stopped: no audio arrived and the microphone couldn't restart. Press Record to continue. What was recorded so far is kept. {error}",
+                  { error: describeError(error) },
+                )
+              : tr(
+                  "Recording stopped: the recorder stopped and the microphone couldn't restart. Press Record to continue. What was recorded so far is kept. {error}",
+                  { error: describeError(error) },
+                ),
         );
         setStatus('error');
       } finally {
@@ -502,12 +518,12 @@ export const useRollingTranscriptionRecorder = ({
     // Another account's recording, or another tab, holds this one; its notice says what to do.
     if (chunks.ownerNotice || chunks.openElsewhereNotice) return;
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-      setErrorMessage('Microphone recording is not available in this browser.');
+      setErrorMessage(tr('Microphone recording is not available in this browser.'));
       setStatus('error');
       return;
     }
     if (typeof MediaRecorder === 'undefined') {
-      setErrorMessage('MediaRecorder is not available in this browser.');
+      setErrorMessage(tr('MediaRecorder is not available in this browser.'));
       setStatus('error');
       return;
     }
@@ -546,7 +562,9 @@ export const useRollingTranscriptionRecorder = ({
       stopTimer();
       stopTracks();
       setErrorMessage(
-        `Could not start recording. Check microphone permission and recording support, then try again. ${describeError(error)}`,
+        tr('Could not start recording. Check microphone permission and recording support, then try again. {error}', {
+          error: describeError(error),
+        }),
       );
       setStatus('error');
     }
@@ -760,7 +778,7 @@ export const useRollingTranscriptionRecorder = ({
       chunks.ownerNotice,
       chunks.openElsewhereNotice,
       chunks.storageError,
-      chunks.offline ? 'Offline. Audio stays on this device; reconnect to resume uploads in order.' : '',
+      chunks.offline ? tr('Offline. Audio stays on this device; reconnect to resume uploads in order.') : '',
     ]
       .filter(Boolean)
       .join(' '),

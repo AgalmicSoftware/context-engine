@@ -2,6 +2,7 @@ import { encodePaddedEnvelopePlaintext } from '@ce-shared/encryption/envelopeV1C
 import { LOCKED_FIELD_MASK, sanitizeQuestionPromptForResponsePayload } from '../arweave/noLeakPayloads';
 import { usesCloudflareSessionStorage } from '../storage/sessionStorageConfig';
 import { STORAGE_RESOURCE_KEYS } from '../storage/storageRefs';
+import { tr, trPlural } from '../i18n/translate';
 
 /**
  * The session Worker refuses a stored answer over MAX_STORED_ANSWER_BYTES (its
@@ -40,12 +41,15 @@ const LOCKED_KINDS = new Set(['binary', 'multichoice', 'quadratic', 'rating']);
 // it; shorter strings are left alone so unrelated equal values are not counted.
 const MIN_COPIED_TEXT_LENGTH = 16;
 
-const PROMPT_TOO_LONG_MESSAGE =
-  "Answers to this question can't be saved because its prompt is too long. Ask the session admin to shorten it.";
-const LOCKED_ANSWER_TOO_LONG_MESSAGE =
-  "This locked answer can't be saved with this question's long prompt. Unlock it, or ask the session admin to shorten the question.";
-const SUBMISSION_TOO_LARGE_MESSAGE =
-  'These answers are too large to save in one submission. Shorten the longest ones and submit again.';
+const PROMPT_TOO_LONG_MESSAGE = tr(
+  "Answers to this question can't be saved because its prompt is too long. Ask the session admin to shorten it.",
+);
+const LOCKED_ANSWER_TOO_LONG_MESSAGE = tr(
+  "This locked answer can't be saved with this question's long prompt. Unlock it, or ask the session admin to shorten the question.",
+);
+const SUBMISSION_TOO_LARGE_MESSAGE = tr(
+  'These answers are too large to save in one submission. Shorten the longest ones and submit again.',
+);
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -214,13 +218,22 @@ const readAnswerKind = (question: unknown): string => {
   return LOCKED_KINDS.has(type) ? type : 'freeform';
 };
 
-const formatCount = (characters: number): string =>
-  `${characters.toLocaleString('en-US')} ${characters === 1 ? 'character' : 'characters'}`;
-
-const toTooLongMessage = (characters: number, commentIsLonger: boolean): string =>
-  commentIsLonger
-    ? `This answer or comment is too long to save. Shorten them by about ${formatCount(characters)}.`
-    : `This answer is too long to save. Shorten it by about ${formatCount(characters)}.`;
+const toTooLongMessage = (characters: number, commentIsLonger: boolean): string => {
+  const values = { count: characters.toLocaleString('en-US') };
+  return commentIsLonger
+    ? trPlural(
+        characters,
+        'This answer or comment is too long to save. Shorten them by about {count} character.',
+        'This answer or comment is too long to save. Shorten them by about {count} characters.',
+        values,
+      )
+    : trPlural(
+        characters,
+        'This answer is too long to save. Shorten it by about {count} character.',
+        'This answer is too long to save. Shorten it by about {count} characters.',
+        values,
+      );
+};
 
 /**
  * Returns why the session Worker would refuse this answer, or ''. Counts the
@@ -291,7 +304,7 @@ export const nameQuestionForNotice = (prompt: unknown, questionId: unknown): str
     return `“${text.length > 60 ? `${text.slice(0, 57).trimEnd()}…` : text}”`;
   }
   const id = String(questionId ?? '').trim();
-  return id ? `Question ${id.slice(0, 10)}…` : 'A question';
+  return id ? tr('Question {id}…', { id: id.slice(0, 10) }) : tr('A question');
 };
 
 /**
@@ -306,7 +319,12 @@ export const readStoredAnswersUploadProblem = (entries: unknown[] = [], submissi
     const record = asRecord(entry);
     const name = nameQuestionForNotice(record.prompt, record.questionID ?? record.questionId);
     // Each removed character frees at least one stored byte.
-    return `Nothing was submitted: ${name} is too long to save. Shorten its answer or comment by about ${formatCount(overBytes)} and submit again.`;
+    return trPlural(
+      overBytes,
+      'Nothing was submitted: {name} is too long to save. Shorten its answer or comment by about {count} character and submit again.',
+      'Nothing was submitted: {name} is too long to save. Shorten its answer or comment by about {count} characters and submit again.',
+      { name, count: overBytes.toLocaleString('en-US') },
+    );
   }
   return submission && jsonBytes(submission) > MAX_SUBMISSION_BYTES ? SUBMISSION_TOO_LARGE_MESSAGE : '';
 };

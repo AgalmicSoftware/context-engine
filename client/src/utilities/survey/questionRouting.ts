@@ -9,6 +9,7 @@ import { KNOWN_SESSIONS } from '../session/knownSessionsFile';
 import { normalizeSessionSlug as normalizeSlug } from '../session/sessionNaming.js';
 import { listRememberedWorkerCanonicalOrigins } from '../session/sessionWorkerConfigCache.js';
 import { readCurrentWorkerHint } from '../ui/currentWorkerHint';
+import { tr } from '../i18n/translate';
 import {
   SESSION_STORAGE_PAYLOAD_ACCESS_MODES,
   normalizeSessionStorageConfig,
@@ -233,6 +234,7 @@ export const resolveQuestionPayloadDisplayState = (question: unknown, sessionCon
       actionLabel: '',
       actionTitle: '',
       busyLabel: '',
+      // i18n-ignore: pieces GatedPromptNotice never shows: it has a whole sentence for every masked status here
       noticeLeadingText: 'This question is',
       noticeStatusText: 'available',
       noticeSuffix: '',
@@ -251,12 +253,14 @@ export const resolveQuestionPayloadDisplayState = (question: unknown, sessionCon
     return {
       masked: true,
       status: 'unavailable',
-      label: 'Unavailable',
-      actionLabel: 'Retry',
-      actionTitle: 'Retry loading question prompt',
-      busyLabel: 'Loading...',
+      label: tr('Unavailable'),
+      actionLabel: tr('Retry'),
+      actionTitle: tr('Retry loading question prompt'),
+      busyLabel: tr('Loading...'),
+      // i18n-ignore: pieces GatedPromptNotice never shows: it has a whole sentence for every masked status here
       noticeLeadingText: 'This question is',
       noticeStatusText: 'unavailable',
+      // i18n-ignore: pieces GatedPromptNotice never shows: it has a whole sentence for every masked status here
       noticeSuffix: 'Retry loading the prompt.',
       requiresAuth: false,
     };
@@ -265,12 +269,15 @@ export const resolveQuestionPayloadDisplayState = (question: unknown, sessionCon
     return {
       masked: true,
       status: 'worker_sbt_gate',
-      label: 'Requires session access',
-      actionLabel: 'Load Prompt',
-      actionTitle: 'Load gated prompt',
-      busyLabel: 'Loading...',
+      label: tr('Requires session access'),
+      actionLabel: tr('Load Prompt'),
+      actionTitle: tr('Load gated prompt'),
+      busyLabel: tr('Loading...'),
+      // i18n-ignore: pieces GatedPromptNotice never shows: it has a whole sentence for every masked status here
       noticeLeadingText: 'This question',
+      // i18n-ignore: pieces GatedPromptNotice never shows: it has a whole sentence for every masked status here
       noticeStatusText: 'requires session access',
+      // i18n-ignore: pieces GatedPromptNotice never shows: it has a whole sentence for every masked status here
       noticeSuffix: 'Connect an eligible account and load the prompt to answer.',
       requiresAuth: true,
     };
@@ -279,12 +286,14 @@ export const resolveQuestionPayloadDisplayState = (question: unknown, sessionCon
     return {
       masked: true,
       status: 'lit_encrypted',
-      label: 'Encrypted',
-      actionLabel: 'Decrypt Prompt',
-      actionTitle: 'Decrypt gated prompt',
-      busyLabel: 'Decrypting...',
+      label: tr('Encrypted'),
+      actionLabel: tr('Decrypt Prompt'),
+      actionTitle: tr('Decrypt gated prompt'),
+      busyLabel: tr('Decrypting...'),
+      // i18n-ignore: pieces GatedPromptNotice never shows: it has a whole sentence for every masked status here
       noticeLeadingText: 'This question is',
       noticeStatusText: 'encrypted',
+      // i18n-ignore: pieces GatedPromptNotice never shows: it has a whole sentence for every masked status here
       noticeSuffix: 'Decrypt the prompt to answer.',
       requiresAuth: true,
     };
@@ -292,12 +301,14 @@ export const resolveQuestionPayloadDisplayState = (question: unknown, sessionCon
   return {
     masked: true,
     status: 'encrypted',
-    label: 'Encrypted',
-    actionLabel: 'Decrypt Prompt',
-    actionTitle: 'Decrypt gated prompt',
-    busyLabel: 'Decrypting...',
+    label: tr('Encrypted'),
+    actionLabel: tr('Decrypt Prompt'),
+    actionTitle: tr('Decrypt gated prompt'),
+    busyLabel: tr('Decrypting...'),
+    // i18n-ignore: pieces GatedPromptNotice never shows: it has a whole sentence for every masked status here
     noticeLeadingText: 'This question is',
     noticeStatusText: 'encrypted',
+    // i18n-ignore: pieces GatedPromptNotice never shows: it has a whole sentence for every masked status here
     noticeSuffix: 'Decrypt the prompt to answer.',
     requiresAuth: true,
   };

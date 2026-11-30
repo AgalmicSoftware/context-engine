@@ -646,6 +646,7 @@ const uploadJsonPayloadForContractPointer = async ({
     : await arweaveClient.uploadDataToArweave(publicString, 'json', arweaveUploadOpts);
   return {
     pointerId: txId,
+    // i18n-ignore: internal pointer label naming a resource id
     pointerBytes: payloadPointerIdToBytes32(txId, `${resource} Arweave upload`),
     storageRef: deriveStorageRefFromLegacyArweaveTxId(txId, { resource }),
     arweaveTxId: txId,
@@ -662,6 +663,7 @@ const readCloudflarePointerTextForGroup = async ({ pointerId, resource, groupKey
     },
     { fallbackBackend: STORAGE_BACKENDS.CLOUDFLARE, resource },
   );
+  // i18n-ignore: storage diagnostic naming an internal resource id
   if (!storageRef) throw new Error(`Invalid Cloudflare ${resource} storage pointer.`);
   const response = await readSessionStorageBlob({
     storageRef,
@@ -949,6 +951,7 @@ const contractScripts: any = {
       allowInjectedSignerFallback: true,
     });
     if (resolved.ok) return resolved.provider;
+    // i18n-ignore: sign-in: wallet provider resolution, template left as is
     throw new Error(resolved.error || `Could not determine provider for "${providerName}".`);
   },
 

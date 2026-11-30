@@ -4,6 +4,7 @@ import { getWorkerAuthHeaders } from '../../utilities/worker/workerAuth';
 import { buildTokenCacheKey, readScopedTokenCache } from '../../utilities/worker/workerAuthTokenCache';
 import { groupReadHeaders } from '../../utilities/worker/workerGroupReadProof';
 import { normalizeAddress } from '../../utilities/web3/addressNormalization';
+import { tr } from '../../utilities/i18n/translate';
 
 export type SessionResultsAnalysisStatusRequest = {
   account?: unknown;
@@ -134,7 +135,7 @@ export const readSessionResultsAnalysisStatus = async ({
 }: SessionResultsAnalysisStatusRequest = {}): Promise<Record<string, unknown>> => {
   const baseUrl = normalizeWorkerUrl(workerUrl);
   if (!baseUrl) {
-    return { ok: false, unsupported: true, error: 'Generated AI views need a configured session Worker.' };
+    return { ok: false, unsupported: true, error: tr('Generated AI views need a configured session Worker.') };
   }
 
   const url = buildResultsAnalysisStatusUrl({ includeDraft, sessionSlug, workerUrl: baseUrl });
@@ -158,7 +159,7 @@ export const readSessionResultsAnalysisStatus = async ({
       error:
         error && typeof error === 'object' && typeof (error as { message?: unknown }).message === 'string'
           ? (error as { message: string }).message
-          : 'Authenticate with the session Worker to manage generated views.',
+          : tr('Authenticate with the session Worker to manage generated views.'),
     };
   }
 
@@ -171,7 +172,7 @@ export const readSessionResultsAnalysisStatus = async ({
       error:
         error && typeof error === 'object' && typeof (error as { message?: unknown }).message === 'string'
           ? (error as { message: string }).message
-          : 'Generated results status request failed.',
+          : tr('Generated results status request failed.'),
     };
   }
 
@@ -182,7 +183,8 @@ export const readSessionResultsAnalysisStatus = async ({
       ok: false,
       status: response.status,
       adminAuthorized: false,
-      error: toTrimmedString(data.error) || `Generated results status failed (${response.status}).`,
+      error:
+        toTrimmedString(data.error) || tr('Generated results status failed ({status}).', { status: response.status }),
     };
   }
 
@@ -202,7 +204,7 @@ export const readSessionResultsAnalysisStatus = async ({
       ok: false,
       status: response.status,
       adminAuthorized: false,
-      error: 'Generated results status is unavailable from this Worker.',
+      error: tr('Generated results status is unavailable from this Worker.'),
     };
   }
 
@@ -225,7 +227,7 @@ export const readSessionResultsAnalysisArtifact = async ({
 }: SessionResultsAnalysisArtifactRequest = {}): Promise<Record<string, unknown>> => {
   const baseUrl = normalizeWorkerUrl(workerUrl);
   if (!baseUrl) {
-    return { ok: false, unsupported: true, error: 'Generated AI views need a configured session Worker.' };
+    return { ok: false, unsupported: true, error: tr('Generated AI views need a configured session Worker.') };
   }
 
   const url = buildResultsAnalysisArtifactUrl({ includeSnapshot, sessionSlug, workerUrl: baseUrl });
@@ -239,7 +241,7 @@ export const readSessionResultsAnalysisArtifact = async ({
       error:
         error && typeof error === 'object' && typeof (error as { message?: unknown }).message === 'string'
           ? (error as { message: string }).message
-          : 'Generated results artifact request failed.',
+          : tr('Generated results artifact request failed.'),
     };
   }
 
@@ -250,7 +252,8 @@ export const readSessionResultsAnalysisArtifact = async ({
       ok: false,
       status: response.status,
       viewerAuthorized: false,
-      error: toTrimmedString(data.error) || `Generated results artifact failed (${response.status}).`,
+      error:
+        toTrimmedString(data.error) || tr('Generated results artifact failed ({status}).', { status: response.status }),
     };
   }
 
@@ -272,7 +275,7 @@ export const readSessionResultsAnalysisArtifact = async ({
       ok: false,
       status: response.status,
       viewerAuthorized: false,
-      error: 'Generated results artifact is unavailable from this Worker.',
+      error: tr('Generated results artifact is unavailable from this Worker.'),
     };
   }
 
@@ -292,7 +295,7 @@ export const startSessionResultsAnalysisGeneration = async ({
   signAdminAction,
   workerUrl,
 }: SessionResultsAnalysisGenerateRequest): Promise<Record<string, unknown>> => {
-  if (typeof signAdminAction !== 'function') throw new Error('Generated results signing is unavailable.');
+  if (typeof signAdminAction !== 'function') throw new Error(tr('Generated results signing is unavailable.'));
   const result = await postSignedAdminWorkerRequest({
     action: 'results-analysis/generate',
     body,

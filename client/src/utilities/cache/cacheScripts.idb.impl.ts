@@ -13,6 +13,7 @@ const DEFAULT_DB_VERSION = 1;
 export const IDB_STALL_MS = 5_000;
 
 const stalledError = (what: string): Error =>
+  // i18n-ignore: browser storage error, logged
   new Error(`IndexedDB ${what} made no progress for ${IDB_STALL_MS / 1000} seconds.`);
 
 // When each connection last moved: a transaction completed or a cursor stepped. A transaction aborted for making no
@@ -82,6 +83,7 @@ const getOrOpenDatabase = (store: Partial<CacheIdbStore>): Promise<IDBDatabase> 
 
   const dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
+      // i18n-ignore: browser storage error, logged
       reject(new Error('IndexedDB not available'));
       return;
     }
@@ -124,6 +126,7 @@ const getOrOpenDatabase = (store: Partial<CacheIdbStore>): Promise<IDBDatabase> 
       clearTimeout(stall);
       if (gaveUp) return;
       forgetDatabase(identity, dbPromise);
+      // i18n-ignore: browser storage error, logged
       reject(request.error || new Error(`Failed to open IndexedDB store ${identity}`));
     };
   });
@@ -161,10 +164,12 @@ const runTransaction = async <T>(
       };
       tx.onerror = () => {
         stopStallCheck?.();
+        // i18n-ignore: browser storage error, logged
         fail(reject, tx.error || request?.error || new Error(`IndexedDB ${mode} failed`));
       };
       tx.onabort = () => {
         stopStallCheck?.();
+        // i18n-ignore: browser storage error, logged
         fail(reject, tx.error || request?.error || new Error(`IndexedDB ${mode} aborted`));
       };
     } catch (error) {
@@ -217,6 +222,7 @@ export const entries = async (store?: Partial<CacheIdbStore>): Promise<CacheIdbE
 
       cursorRequest.onerror = () => {
         stopStallCheck?.();
+        // i18n-ignore: browser storage error, logged
         fail(reject, cursorRequest.error || new Error('Failed to read IndexedDB entries'));
       };
 
@@ -227,10 +233,12 @@ export const entries = async (store?: Partial<CacheIdbStore>): Promise<CacheIdbE
       };
       tx.onerror = () => {
         stopStallCheck?.();
+        // i18n-ignore: browser storage error, logged
         fail(reject, tx.error || cursorRequest.error || new Error('Failed to read IndexedDB entries'));
       };
       tx.onabort = () => {
         stopStallCheck?.();
+        // i18n-ignore: browser storage error, logged
         fail(reject, tx.error || cursorRequest.error || new Error('Failed to read IndexedDB entries'));
       };
     } catch (error) {

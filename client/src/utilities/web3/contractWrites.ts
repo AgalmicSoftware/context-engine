@@ -10,6 +10,7 @@ import { ethers } from 'ethers';
 import { getChainById } from '../../variables/chains.js';
 import { createLogger } from '../logging.js';
 import { isExecutionRevertDuringEstimate, extractEstimateErrorMessage } from './errorClassifiers.js';
+import { tr } from '../i18n/translate';
 
 type ContractWriteReceipt = {
   [K in keyof ethers.providers.TransactionReceipt]: ethers.providers.TransactionReceipt[K];
@@ -198,13 +199,13 @@ const sendContractWriteViaProvider = async ({
   txOverrides = {},
   onBroadcastTxHash,
   rpcFunction = method,
-  revertMessage = `${method} transaction reverted on-chain.`,
+  revertMessage = tr('{method} transaction reverted on-chain.', { method: String(method) }),
   sensitiveArgs = false,
   resolveSensitiveErrorMessage = null,
 }: SendContractWriteViaProviderOptions): Promise<{ txHash: unknown; receipt: ContractWriteReceipt }> => {
   const chainId = Number(expectedChainId);
   if (!Number.isSafeInteger(chainId) || chainId <= 0) {
-    throw new Error('The session network must be known before sending a transaction.');
+    throw new Error(tr('The session network must be known before sending a transaction.'));
   }
   const methodName = String(method || '');
   if (!contract?.interface || typeof contract.interface.encodeFunctionData !== 'function') {
@@ -219,23 +220,31 @@ const sendContractWriteViaProvider = async ({
   }
 
   if (!ethersProvider?.getCode || !ethersProvider?.send) {
-    throw new Error('Connected wallet provider cannot verify the contract target.');
+    throw new Error(tr('Connected wallet provider cannot verify the contract target.'));
   }
   // Include the session chain in the approved transaction to guard a later wallet switch.
   if (Number(await ethersProvider.send('eth_chainId', [])) !== chainId) {
-    const networkName = getChainById(chainId)?.name || `chain ${chainId}`;
-    throw new Error(`Wrong network for ${methodName}: expected the session network ${networkName} (${chainId}).`);
+    const networkName = getChainById(chainId)?.name || tr('chain {chainId}', { chainId });
+    throw new Error(
+      tr('Wrong network for {method}: expected the session network {network} ({chainId}).', {
+        method: methodName,
+        network: networkName,
+        chainId,
+      }),
+    );
   }
   const code = await ethersProvider.getCode(to);
   if (typeof code !== 'string' || !/^0x(?:[0-9a-f]{2})+$/i.test(code)) {
-    throw new Error(`No contract bytecode is deployed at ${to}.`);
+    throw new Error(tr('No contract bytecode is deployed at {address}.', { address: String(to) }));
   }
   const from = await signer.getAddress();
   // Payloads uploaded for this write name the account that started it, and the
   // contract records the sender, so a wallet switched since must not send it.
   if (expectedFrom && String(from).toLowerCase() !== String(expectedFrom).toLowerCase()) {
     throw new Error(
-      `The wallet switched accounts, so the transaction was not sent. Switch back to ${expectedFrom} and try again.`,
+      tr('The wallet switched accounts, so the transaction was not sent. Switch back to {address} and try again.', {
+        address: String(expectedFrom),
+      }),
     );
   }
   const data = contract.interface.encodeFunctionData(methodName, args);
@@ -262,6 +271,7 @@ const sendContractWriteViaProvider = async ({
   assignHexQuantity('maxPriorityFeePerGas', txOverrides?.maxPriorityFeePerGas);
   assignHexQuantity('nonce', txOverrides?.nonce);
 
+  // i18n-ignore: log label
   rpcLog('RPC Call (Tx):', {
     function: rpcFunction,
     method: 'eth_sendTransaction',
@@ -298,7 +308,7 @@ const sendContractWriteViaProvider = async ({
     } else if (ethersProvider && typeof ethersProvider.send === 'function') {
       txHash = await ethersProvider.send('eth_sendTransaction', [txParams]);
     } else {
-      throw new Error('Connected wallet provider does not support eth_sendTransaction.');
+      throw new Error(tr('Connected wallet provider does not support eth_sendTransaction.'));
     }
   } catch (error) {
     if (sensitiveArgs) {
@@ -321,7 +331,7 @@ const sendContractWriteViaProvider = async ({
   }
 
   if (!ethersProvider || typeof ethersProvider.waitForTransaction !== 'function') {
-    throw new Error('Connected wallet provider does not support waiting for transaction receipts.');
+    throw new Error(tr('Connected wallet provider does not support waiting for transaction receipts.'));
   }
   let receipt: ethers.providers.TransactionReceipt | null;
   try {
@@ -331,7 +341,9 @@ const sendContractWriteViaProvider = async ({
     // nothing about its outcome: keep the hash and never report it as reverted.
     // A sensitive write leaves out the provider error, which may echo its calldata.
     throw Object.assign(
-      new Error('The transaction was sent, but its result could not be confirmed. Check your wallet before retrying.'),
+      new Error(
+        tr('The transaction was sent, but its result could not be confirmed. Check your wallet before retrying.'),
+      ),
       { txHash, receiptUnknown: true },
       sensitiveArgs ? {} : { cause: error },
     );
@@ -353,7 +365,7 @@ const sendContractWriteViaProvider = async ({
     throw new Error(resolvedRevertMessage);
   }
   if (String(receipt.to || '').toLowerCase() !== String(to).toLowerCase()) {
-    throw new Error(`Transaction receipt destination does not match ${methodName}.`);
+    throw new Error(tr('Transaction receipt destination does not match {method}.', { method: methodName }));
   }
   if (
     expectedEvent &&
@@ -366,7 +378,9 @@ const sendContractWriteViaProvider = async ({
       }
     })
   ) {
-    throw new Error(`Expected ${expectedEvent} event was not emitted by ${methodName}.`);
+    throw new Error(
+      tr('Expected {event} event was not emitted by {method}.', { event: String(expectedEvent), method: methodName }),
+    );
   }
   return { txHash, receipt };
 };

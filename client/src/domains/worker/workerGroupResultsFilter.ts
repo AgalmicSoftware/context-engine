@@ -2,6 +2,7 @@ import {
   claimsWorkerCanonicalAuthority,
   resolveSessionCapabilityProjection,
 } from '../../utilities/session/sessionCapabilityProjection';
+import { tr } from '../../utilities/i18n/translate';
 
 export const GROUP_FILTER_ROLES = ['creatorInclude', 'creatorExclude', 'responderInclude', 'responderExclude'] as const;
 export type GroupFilterRole = (typeof GROUP_FILTER_ROLES)[number];
@@ -44,7 +45,9 @@ export const normalizeWorkerGroupSelection = (
     record.sessionSlug !== scope.sessionSlug ||
     origin(record.workerUrl) !== origin(scope.workerUrl)
   ) {
-    throw new Error('This Group filter belongs to a different session. Clear it and select Groups from this session.');
+    throw new Error(
+      tr('This Group filter belongs to a different session. Clear it and select Groups from this session.'),
+    );
   }
   const result: WorkerGroupResultsSelection = {
     ...scope,
@@ -56,12 +59,12 @@ export const normalizeWorkerGroupSelection = (
   for (const role of GROUP_FILTER_ROLES) {
     const entries = record[role] ?? [];
     if (!Array.isArray(entries) || entries.length > 100)
-      throw new Error('This Group filter is invalid. Clear it and select Groups again.');
+      throw new Error(tr('This Group filter is invalid. Clear it and select Groups again.'));
     const seen = new Set<string>();
     for (const entry of entries) {
       const group = asGroupRecord(entry);
       if (typeof group.groupId !== 'string' || !/^[a-z0-9][a-z0-9._-]{0,79}$/i.test(group.groupId))
-        throw new Error('This Group filter contains an invalid Group.');
+        throw new Error(tr('This Group filter contains an invalid Group.'));
       if (!seen.has(group.groupId))
         result[role].push({ groupId: group.groupId, label: String(group.label || group.groupId).slice(0, 200) });
       seen.add(group.groupId);

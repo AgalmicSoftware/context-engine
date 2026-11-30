@@ -117,6 +117,7 @@ export const fetchAgentQuestions = async ({
     let answerState: UnknownRecord = {};
     let expectedTotal: number | undefined;
     for (let page = 0; page < 1000; page++) {
+      // i18n-ignore: abort reason, never shown
       if (signal?.aborted) throw new DOMException('Agent request cancelled.', 'AbortError');
       const response = await fetchImpl(url.toString(), {
         method: 'GET',
@@ -125,6 +126,7 @@ export const fetchAgentQuestions = async ({
         ...(signal ? { signal } : {}),
       });
       const body = toRecord(await response.json().catch(() => ({})));
+      // i18n-ignore: abort reason, never shown
       if (signal?.aborted) throw new DOMException('Agent request cancelled.', 'AbortError');
       if (!response.ok || body.ok !== true) {
         return {
@@ -562,6 +564,7 @@ export const fetchAgentResults = async ({
         ...(signal ? { signal } : {}),
       });
       const body = toRecord(await response.json().catch(() => ({})));
+      // i18n-ignore: abort reason, never shown
       if (signal?.aborted) throw new DOMException('Agent request cancelled.', 'AbortError');
       if (response.ok && body.ok === true) {
         if (key === 'polis') return { status: 'ready', data: normalizePolisDataset(body) };

@@ -1,5 +1,6 @@
 import { toStr } from '../shared/primitives.js';
 import { normalizeWorkerUrl } from './workerUrl';
+import { tr } from '../i18n/translate';
 
 export const ADMIN_ACTION_NONCE_RETRY_ATTEMPTS = 3;
 
@@ -35,9 +36,16 @@ const getCurrentOrigin = (): string => {
 
 export const buildAdminWorkerCorsMessage = (workerBase: unknown, detail: unknown = ''): string => {
   const origin = getCurrentOrigin() || '<current-origin>';
-  const worker = toStr(workerBase).trim() || 'session worker';
-  const suffix = detail ? ` (${toStr(detail)})` : '';
-  return `Worker request could not reach ${worker}${suffix}. This is usually CORS or worker availability; ensure ${origin} is in that worker session's allowOrigins. If this session still resolves an older worker URL, finish deploy/config sync or edit the worker URL override first.`;
+  const worker = toStr(workerBase).trim() || tr('session worker');
+  return detail
+    ? tr(
+        "Worker request could not reach {worker} ({detail}). This is usually CORS or worker availability; ensure {origin} is in that worker session's allowOrigins. If this session still resolves an older worker URL, finish deploy/config sync or edit the worker URL override first.",
+        { worker, detail: toStr(detail), origin },
+      )
+    : tr(
+        "Worker request could not reach {worker}. This is usually CORS or worker availability; ensure {origin} is in that worker session's allowOrigins. If this session still resolves an older worker URL, finish deploy/config sync or edit the worker URL override first.",
+        { worker, origin },
+      );
 };
 
 export const normalizeAdminWorkerFetchError = ({
@@ -61,6 +69,7 @@ export const normalizeAdminWorkerFetchError = ({
     (Number(responseStatus || 0) === 403 && detailLower.includes('origin')) ||
     detailLower.includes('origin not allowed')
   ) {
+    // i18n-ignore: mirrors the Worker's refusal text, which this file matches
     return buildAdminWorkerCorsMessage(workerBase, detail || 'Origin not allowed');
   }
   if (lowered.includes('origin not allowed')) {
@@ -70,7 +79,7 @@ export const normalizeAdminWorkerFetchError = ({
   if (lowered.includes('failed to fetch') || lowered.includes('networkerror') || lowered.includes('load failed')) {
     return buildAdminWorkerCorsMessage(workerBase);
   }
-  return raw || 'Failed to update worker allowOrigins.';
+  return raw || tr('Failed to update worker allowOrigins.');
 };
 
 export const isRetryableAdminNonceFailure = ({
@@ -100,6 +109,7 @@ export const postSignedAdminWorkerRequest = async ({
   sleepImpl = sleep,
 }: AdminSignedWorkerRequestRuntime) => {
   const baseUrl = normalizeWorkerUrl(workerUrl);
+  // i18n-ignore: matched by text in arweave/publishUploadAuth.ts
   if (!baseUrl) throw new Error('Worker URL is missing.');
 
   let lastError: Error | null = null;
@@ -131,7 +141,7 @@ export const postSignedAdminWorkerRequest = async ({
 
     lastError = new Error(
       normalizeAdminWorkerFetchError({
-        error: responseError || `Request failed (${response.status}).`,
+        error: responseError || tr('Request failed ({status}).', { status: response.status }),
         workerBase: baseUrl,
         responseStatus: response.status,
         responseError,
@@ -147,5 +157,5 @@ export const postSignedAdminWorkerRequest = async ({
     throw lastError;
   }
 
-  throw lastError || new Error(`Failed admin action: ${action}`);
+  throw lastError || new Error(tr('Failed admin action: {action}', { action }));
 };

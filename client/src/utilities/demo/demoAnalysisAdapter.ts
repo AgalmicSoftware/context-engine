@@ -115,17 +115,19 @@ const EMPTY_DEMO_ANALYSIS_SOURCE: DemoAnalysisSource = Object.freeze({
 });
 
 export const DEMO_ANALYSIS_DEMOGRAPHIC_DIMENSIONS = Object.freeze([
-  { label: 'Era', field: 'eraBucket' },
-  { label: 'Region', field: 'region' },
-  { label: 'Country', field: 'country' },
-  { label: 'Gender', field: 'gender' },
-  { label: 'Affiliation', field: 'affiliation' },
-  { label: 'Atlas Category', field: 'atlasCategory' },
+  { label: 'Era', field: 'eraBucket' }, // i18n-ignore: analysis maps are keyed by these labels
+  { label: 'Region', field: 'region' }, // i18n-ignore: analysis maps are keyed by these labels
+  { label: 'Country', field: 'country' }, // i18n-ignore: analysis maps are keyed by these labels
+  { label: 'Gender', field: 'gender' }, // i18n-ignore: analysis maps are keyed by these labels
+  { label: 'Affiliation', field: 'affiliation' }, // i18n-ignore: analysis maps are keyed by these labels
+  { label: 'Atlas Category', field: 'atlasCategory' }, // i18n-ignore: analysis maps are keyed by these labels
 ]);
 const DEFAULT_PROFILE_ID = 'historical_baseline';
+// i18n-ignore: demo data (slice 7)
 const DEFAULT_PROFILE_LABEL = 'Historical persona baseline';
 const DEFAULT_PROFILE_CONFIDENCE = 'High';
 const DEFAULT_PROFILE_RATIONALE =
+  // i18n-ignore: demo data (slice 7)
   'Original historical-figure vote row anchored to the canonical demo persona fixtures.';
 
 const VOTE_LABEL_BY_VALUE: Record<string, string> = Object.freeze({
@@ -339,6 +341,7 @@ export const buildDemoAnalysisData = (
     .map((participant) => String(participant?.xid || '').trim())
     .filter((xid) => xid && !metadataByXid?.[xid]);
   if (unresolvedXids.length > 0) {
+    // i18n-ignore: developer error in demo fixtures
     throw new Error(`Missing demo analysis demographics for: ${unresolvedXids.join(', ')}`);
   }
 

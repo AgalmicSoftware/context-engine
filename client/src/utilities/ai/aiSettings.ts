@@ -1,3 +1,4 @@
+import { tr } from '../i18n/translate';
 import { AI_PRESET_CONFIGS, AI_PROVIDERS } from './aiModelPresets';
 export { AI_PRESET_CONFIGS, AI_PROVIDERS } from './aiModelPresets';
 import { DEFAULT_AI_MODEL, DEFAULT_AI_MODELS, TRANSCRIPTION_FALLBACK_MODEL } from '../../../../shared/aiDefaults.mjs';
@@ -785,6 +786,7 @@ export const saveLocalAiSettings = (nextSettings: unknown = {}): NormalizedAiSet
     );
     rememberVolatilePlaintextProviderKeys(next);
     const result = writeLocalAiSettingsEnvelope(merged);
+    // i18n-ignore: caught just below, never shown
     if (!result.ok) throw new Error(result.error || result.status || 'Failed to save local AI settings.');
     return overlayVolatilePlaintextProviderKeys(
       normalizeAiSettings(result.envelope?.settings || merged, { includeUseLocal: true }),
@@ -1062,7 +1064,7 @@ export const getEffectiveTranscriptionConfig = async ({
       (localProvider === AI_PROVIDERS.OPENAI && localTranscriptionHasKey) ||
       (localProvider === AI_PROVIDERS.CUSTOM && !!localRpcUrl));
   if (preferLocalResolved && localProvider === AI_PROVIDERS.CUSTOM && !localRpcUrl) {
-    throw new Error('Custom transcription requires an RPC URL.');
+    throw new Error(tr('Custom transcription requires an RPC URL.'));
   }
 
   // Regression guard: local text overrides are not automatically local audio
@@ -1084,7 +1086,7 @@ export const getEffectiveTranscriptionConfig = async ({
         )
       : '';
   if (selectedProvider === AI_PROVIDERS.CUSTOM && !finalRpcUrl) {
-    throw new Error('Custom transcription requires an RPC URL.');
+    throw new Error(tr('Custom transcription requires an RPC URL.'));
   }
 
   return {

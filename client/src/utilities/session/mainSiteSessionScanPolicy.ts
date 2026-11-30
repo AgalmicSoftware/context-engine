@@ -156,6 +156,7 @@ export const createSessionScanPolicy = (host: SessionScanPolicyHost): SessionSca
           try {
             console.info(
               `[Context Engine] SBT instance listeners suppressed (auto) because CE_SESSION_SCAN_SCOPE=${scope}. ` +
+                // i18n-ignore: console text
                 'Set CE_SBT_INSTANCE_LISTENERS_MODE=on to override.',
             );
           } catch (e) {

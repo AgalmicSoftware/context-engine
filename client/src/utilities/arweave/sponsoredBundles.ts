@@ -3,6 +3,7 @@ import { cryptoUtils } from '../crypto/cryptography.js';
 import { toStr } from '../shared/primitives.js';
 import { buildPublicRoute } from '../ui/publicUrl.js';
 import { arweaveClient } from './arweaveClient.js';
+import { tr } from '../i18n/translate';
 
 type LooseRecord = Record<string, any>;
 
@@ -48,7 +49,7 @@ export const generateSponsoredBundleSecret = (byteLength = SPONSORED_BUNDLE_SECR
     (typeof globalThis !== 'undefined' && runtimeGlobal?.crypto?.getRandomValues ? runtimeGlobal.crypto : null) ||
     (runtimeWindow?.crypto?.getRandomValues ? runtimeWindow.crypto : null);
   if (!cryptoApi?.getRandomValues) {
-    throw new Error('Secure random generator unavailable.');
+    throw new Error(tr('Secure random generator unavailable.'));
   }
   const bytes = new Uint8Array(resolvedByteLength);
   cryptoApi.getRandomValues(bytes);
@@ -141,7 +142,7 @@ export const buildSponsoredBundlePlaintext = ({
 export const buildSponsoredBundleEnvelope = ({ encryptedData }: { encryptedData?: unknown } = {}) => {
   const encrypted = toStr(encryptedData || '').trim();
   if (!encrypted) {
-    throw createSponsoredBundleError('invalid_bundle', 'Sponsored bundle is missing encrypted data.');
+    throw createSponsoredBundleError('invalid_bundle', tr('Sponsored bundle is missing encrypted data.'));
   }
   return {
     type: SPONSORED_BUNDLE_TYPE,
@@ -157,23 +158,23 @@ export const parseSponsoredBundleEnvelope = (rawEnvelope: unknown) => {
     try {
       parsed = JSON.parse(parsed);
     } catch (_) {
-      throw createSponsoredBundleError('invalid_bundle', 'Sponsored bundle is not valid JSON.');
+      throw createSponsoredBundleError('invalid_bundle', tr('Sponsored bundle is not valid JSON.'));
     }
   }
   if (!isObj(parsed)) {
-    throw createSponsoredBundleError('invalid_bundle', 'Sponsored bundle must be an object.');
+    throw createSponsoredBundleError('invalid_bundle', tr('Sponsored bundle must be an object.'));
   }
   if (toStr(parsed.type).trim() !== SPONSORED_BUNDLE_TYPE) {
-    throw createSponsoredBundleError('invalid_bundle', 'Sponsored bundle type is invalid.');
+    throw createSponsoredBundleError('invalid_bundle', tr('Sponsored bundle type is invalid.'));
   }
   if (Number(parsed.version || 0) !== SPONSORED_BUNDLE_VERSION) {
-    throw createSponsoredBundleError('invalid_bundle', 'Sponsored bundle version is invalid.');
+    throw createSponsoredBundleError('invalid_bundle', tr('Sponsored bundle version is invalid.'));
   }
   if (toStr(parsed.cipher).trim() !== SPONSORED_BUNDLE_CIPHER) {
-    throw createSponsoredBundleError('invalid_bundle', 'Sponsored bundle cipher is invalid.');
+    throw createSponsoredBundleError('invalid_bundle', tr('Sponsored bundle cipher is invalid.'));
   }
   if (!toStr(parsed.encryptedData || '').trim()) {
-    throw createSponsoredBundleError('invalid_bundle', 'Sponsored bundle is missing encrypted data.');
+    throw createSponsoredBundleError('invalid_bundle', tr('Sponsored bundle is missing encrypted data.'));
   }
   return parsed;
 };
@@ -188,13 +189,13 @@ export const decryptSponsoredBundleEnvelope = async ({
   const parsedEnvelope = parseSponsoredBundleEnvelope(envelope);
   const password = toStr(secret || '').trim();
   if (!password) {
-    throw createSponsoredBundleError('malformed_link', 'Sponsored link is missing a decryption key.');
+    throw createSponsoredBundleError('malformed_link', tr('Sponsored link is missing a decryption key.'));
   }
   try {
     const decrypted = await cryptoUtils.decryptWithPassword(parsedEnvelope.encryptedData, password);
     return normalizeSparseSponsoredBundlePayload(decrypted);
   } catch (error: any) {
-    throw createSponsoredBundleError('decrypt_failed', error?.message || 'Failed to decrypt sponsored bundle.');
+    throw createSponsoredBundleError('decrypt_failed', error?.message || tr('Failed to decrypt sponsored bundle.'));
   }
 };
 
@@ -217,16 +218,16 @@ export const readSponsoredBundleFromArweave = async ({
 } = {}) => {
   const resolvedTxId = toStr(txId || '').trim();
   if (!resolvedTxId) {
-    throw createSponsoredBundleError('malformed_link', 'Sponsored link is missing a bundle id.');
+    throw createSponsoredBundleError('malformed_link', tr('Sponsored link is missing a bundle id.'));
   }
   const raw = await arweaveClient.downloadDataFromArweave(resolvedTxId, arweaveOpts);
   const envelope = parseSponsoredBundleEnvelope(raw);
   const bundle = await decryptSponsoredBundleEnvelope({ envelope, secret });
   if (!hasSponsoredBundleFields(bundle)) {
-    throw createSponsoredBundleError('empty_bundle', 'Sponsored bundle has no supported credentials.');
+    throw createSponsoredBundleError('empty_bundle', tr('Sponsored bundle has no supported credentials.'));
   }
   if (isSponsoredBundleExpired(bundle)) {
-    throw createSponsoredBundleError('expired_bundle', 'Sponsored bundle has expired.');
+    throw createSponsoredBundleError('expired_bundle', tr('Sponsored bundle has expired.'));
   }
   return {
     txId: resolvedTxId,
@@ -246,7 +247,7 @@ export const buildSponsoredSessionUrl = ({
 } = {}) => {
   const resolvedTxId = toStr(txId || '').trim();
   if (!resolvedTxId) {
-    throw new Error('Sponsored bundle txId is required.');
+    throw new Error(tr('Sponsored bundle txId is required.'));
   }
   const baseOrigin = toStr(
     origin || (typeof window !== 'undefined' && window.location ? window.location.origin : ''),
@@ -288,7 +289,7 @@ export const uploadSponsoredBundle = async ({
   tags?: unknown;
 } = {}) => {
   const password = toStr(secret || '').trim();
-  if (!password) throw new Error('Sponsored bundle secret is required.');
+  if (!password) throw new Error(tr('Sponsored bundle secret is required.'));
   const plaintext = buildSponsoredBundlePlaintext({
     ...bundle,
     meta: {
@@ -300,7 +301,7 @@ export const uploadSponsoredBundle = async ({
     },
   });
   if (!hasSponsoredBundleFields(plaintext)) {
-    throw new Error('Sponsored bundle must include at least one supported credential.');
+    throw new Error(tr('Sponsored bundle must include at least one supported credential.'));
   }
   const encryptedData = await cryptoUtils.encryptWithPassword(plaintext, password);
   const envelope = buildSponsoredBundleEnvelope({ encryptedData });

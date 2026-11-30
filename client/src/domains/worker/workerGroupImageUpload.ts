@@ -7,6 +7,7 @@ import {
 import { normalizeStorageRef, STORAGE_BACKENDS } from '../../utilities/storage/storageRefs';
 import { canonicalizeSessionSlug } from '../../utilities/session/canonicalSessionContext';
 import { normalizeWorkerUrl } from '../../utilities/worker/workerUrl';
+import { tr } from '../../utilities/i18n/translate';
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -25,7 +26,7 @@ const imageFormatForType = (contentType: string): string => {
 };
 
 export const validateWorkerGroupImageFile = (file: Blob | null | undefined): string => {
-  if (!(file instanceof Blob)) return 'Choose an image to upload.';
+  if (!(file instanceof Blob)) return tr('Choose an image to upload.');
   if (
     !SUPPORTED_WORKER_GROUP_IMAGE_TYPES.has(
       String(file.type || '')
@@ -33,9 +34,10 @@ export const validateWorkerGroupImageFile = (file: Blob | null | undefined): str
         .toLowerCase(),
     )
   ) {
-    return 'Use a PNG, JPEG, GIF, or WebP image.';
+    return tr('Use a PNG, JPEG, GIF, or WebP image.');
   }
-  if (file.size > MAX_WORKER_GROUP_IMAGE_BYTES) return 'Image too large (>10MB).';
+  if (file.size > MAX_WORKER_GROUP_IMAGE_BYTES)
+    return tr('Image too large (>{max}MB).', { max: MAX_WORKER_GROUP_IMAGE_BYTES / (1024 * 1024) });
   return '';
 };
 
@@ -46,14 +48,14 @@ export const resolveWorkerGroupImageUrl = ({ result, workerUrl }: { result: unkn
     legacyArweaveTxId: payload.arweaveTxId || payload.txId || payload.id,
     resource: 'images',
   });
-  if (!storageRef) throw new Error('Image upload succeeded without a usable storage reference.');
+  if (!storageRef) throw new Error(tr('Image upload succeeded without a usable storage reference.'));
 
   if (storageRef.backend === STORAGE_BACKENDS.CLOUDFLARE) {
     const baseUrl = normalizeWorkerUrl(workerUrl);
-    if (!baseUrl) throw new Error('Worker URL is missing for the uploaded image.');
+    if (!baseUrl) throw new Error(tr('Worker URL is missing for the uploaded image.'));
     const imageUrl = new URL(storageRef.uri || `/storage/read?id=${encodeURIComponent(storageRef.id)}`, `${baseUrl}/`);
     if (imageUrl.protocol !== 'https:' || imageUrl.origin !== new URL(baseUrl).origin) {
-      throw new Error('Worker image upload returned an unsafe URL.');
+      throw new Error(tr('Worker image upload returned an unsafe URL.'));
     }
     return imageUrl.href;
   }
@@ -62,7 +64,7 @@ export const resolveWorkerGroupImageUrl = ({ result, workerUrl }: { result: unkn
     return `https://arweave.net/${encodeURIComponent(storageRef.id)}`;
   }
 
-  throw new Error('Encrypted image storage cannot be used as a public group image. Use a public HTTPS URL.');
+  throw new Error(tr('Encrypted image storage cannot be used as a public group image. Use a public HTTPS URL.'));
 };
 
 export const uploadWorkerGroupImage = async ({
@@ -89,8 +91,8 @@ export const uploadWorkerGroupImage = async ({
 
   const normalizedSessionSlug = canonicalizeSessionSlug(sessionSlug);
   const normalizedWorkerUrl = normalizeWorkerUrl(workerUrl);
-  if (!normalizedSessionSlug) throw new Error('Session slug is missing for the image upload.');
-  if (!normalizedWorkerUrl) throw new Error('Worker URL is missing for the image upload.');
+  if (!normalizedSessionSlug) throw new Error(tr('Session slug is missing for the image upload.'));
+  if (!normalizedWorkerUrl) throw new Error(tr('Worker URL is missing for the image upload.'));
 
   const backend = resolveSessionStorageBackend(sessionConfig, {
     resource: 'images',
@@ -102,7 +104,7 @@ export const uploadWorkerGroupImage = async ({
     (backend === STORAGE_BACKENDS.CLOUDFLARE &&
       storageConfig.payloadAccessControl.encryption === SESSION_STORAGE_PAYLOAD_ENCRYPTION_MODES.LIT)
   ) {
-    throw new Error('Encrypted image storage cannot be used as a group thumbnail. Use a public HTTPS URL.');
+    throw new Error(tr('Encrypted image storage cannot be used as a group thumbnail. Use a public HTTPS URL.'));
   }
 
   const contentType = String(file.type || '')

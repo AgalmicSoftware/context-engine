@@ -79,6 +79,7 @@ import {
 import { buildUploadSessionCandidates } from './arweaveUploadCandidates.js';
 import { parseWorkerUploadResponseJson } from './arweaveUploadWorkerResponse.js';
 import { buildArweaveUploadFallbackTelemetryEntry } from './arweaveClientHostContracts.js';
+import { tr } from '../i18n/translate';
 
 const log = createLogger('general');
 const logArweaveFetchDebug = createArweaveFetchDebugLogger(log);
@@ -374,6 +375,7 @@ const tryWayfinderFallback = async ({
         kind: 'network',
         gateway: String(candidate?.gateway || 'wayfinder'),
         attempt,
+        // i18n-ignore: transport error: logged, cached and classified by text (arweaveFailureClassifiers, contractArweaveUploadRuntime)
         message: err?.message || 'Arweave network request failed',
         cause: err,
       });
@@ -546,14 +548,14 @@ const checkArweaveTxExistsViaGraphql = async (txId, opts = {}, debugContext = nu
 };
 
 const parseDirectUploadArweaveJwk = (raw) => {
-  if (!raw) throw new Error('Invalid Arweave key.');
+  if (!raw) throw new Error(tr('Invalid Arweave key.'));
   if (typeof raw === 'object') return raw;
   const text = String(raw || '').trim();
-  if (!text) throw new Error('Invalid Arweave key.');
+  if (!text) throw new Error(tr('Invalid Arweave key.'));
   try {
     return JSON.parse(text);
   } catch {
-    throw new Error('Invalid Arweave key.');
+    throw new Error(tr('Invalid Arweave key.'));
   }
 };
 
@@ -572,7 +574,11 @@ const uploadDirectToArweave = async ({ data, contentType, tags, arweaveJwk, requ
   let bytes;
   if (typeof File !== 'undefined' && (data instanceof File || data instanceof Blob)) {
     if (data.size > MAX_ARWEAVE_UPLOAD_BYTES) {
-      throw new Error('Arweave upload payload exceeds 100 MB limit. Reduce file size before uploading.');
+      throw new Error(
+        tr('Arweave upload payload exceeds {max} MB limit. Reduce file size before uploading.', {
+          max: MAX_ARWEAVE_UPLOAD_BYTES / (1024 * 1024),
+        }),
+      );
     }
     bytes = new Uint8Array(await data.arrayBuffer());
   } else {
@@ -580,7 +586,9 @@ const uploadDirectToArweave = async ({ data, contentType, tags, arweaveJwk, requ
       contentType === 'application/json' && typeof data !== 'string' ? JSON.stringify(data) : String(data);
     bytes = new TextEncoder().encode(payload);
     if (bytes.length > MAX_ARWEAVE_UPLOAD_BYTES) {
-      throw new Error('Arweave upload payload exceeds 100 MB limit.');
+      throw new Error(
+        tr('Arweave upload payload exceeds {max} MB limit.', { max: MAX_ARWEAVE_UPLOAD_BYTES / (1024 * 1024) }),
+      );
     }
   }
 
@@ -597,12 +605,14 @@ const uploadDirectToArweave = async ({ data, contentType, tags, arweaveJwk, requ
   try {
     const uploader = await arweave.transactions.getUploader(tx);
     while (!uploader.isComplete) {
+      // i18n-ignore: timeout label for logs
       await withTimeout(uploader.uploadChunk(), ARWEAVE_CHUNK_UPLOAD_TIMEOUT_MS, 'Arweave chunk upload');
     }
   } catch (err) {
     if (err?.code === 'ETIMEDOUT' && err?.retryable) throw err;
     const res = await arweave.transactions.post(tx);
     if (res?.status !== 200 && res?.status !== 202) {
+      // i18n-ignore: matched by web3/contractArweaveUploadRuntime.ts
       throw new Error(`Arweave post failed (${res?.status || 'unknown'})`);
     }
   }
@@ -617,6 +627,7 @@ const uploadDirectToArweave = async ({ data, contentType, tags, arweaveJwk, requ
 };
 
 async function uploadDataToArweave(data, format, opts = {}) {
+  // i18n-ignore: internal guard
   if (!data) throw new Error('No data provided for Arweave upload.');
   const resolvedSessionSlug = resolveUploadSessionSlug(opts);
   const tags = normalizeTagsPayload(opts?.tags);
@@ -723,6 +734,7 @@ async function uploadDataToArweave(data, format, opts = {}) {
           contentType = 'text/markdown';
           break;
         default:
+          // i18n-ignore: matched by ai/aiClient.ts
           throw new Error(`Unsupported format: ${format}`);
       }
     } else if (typeof File !== 'undefined' && (data instanceof File || data instanceof Blob)) {
@@ -755,6 +767,7 @@ async function uploadDataToArweave(data, format, opts = {}) {
         requestId,
       });
     }
+    // i18n-ignore: matched by publishUploadAuth.ts ("worker url is missing")
     throw new Error('Worker URL is missing for Arweave upload.');
   }
 
@@ -863,6 +876,7 @@ async function uploadDataToArweave(data, format, opts = {}) {
 
     let payload = await parseWorkerUploadResponseJson(response, log);
     let message =
+      // i18n-ignore: matched by web3/contractArweaveUploadRuntime.ts
       payload?.error || payload?.message || (response.ok ? '' : `Arweave upload failed (${response.status})`);
 
     if (!response.ok && arweaveJwkValue && isWorkerMissingSessionSecretsError(message)) {
@@ -886,6 +900,7 @@ async function uploadDataToArweave(data, format, opts = {}) {
         const bootstrapMessage =
           bootstrapPayload?.error ||
           bootstrapPayload?.message ||
+          // i18n-ignore: matched by web3/contractArweaveUploadRuntime.ts
           (bootstrapResponse.ok ? '' : `Arweave upload failed (${bootstrapResponse.status})`);
         response = bootstrapResponse;
         payload = bootstrapPayload;
@@ -928,6 +943,7 @@ async function uploadDataToArweave(data, format, opts = {}) {
           ok: false,
           status: null,
           endpoint: candidateEndpoint,
+          // i18n-ignore: transport error: logged, cached and classified by text (arweaveFailureClassifiers, contractArweaveUploadRuntime)
           message: String(err?.message || err || 'Arweave direct upload failed.'),
           shouldFallback: false,
           networkError: false,
@@ -964,6 +980,7 @@ async function uploadDataToArweave(data, format, opts = {}) {
         ok: false,
         status: Number(response?.status || 0) || null,
         endpoint: candidateEndpoint,
+        // i18n-ignore: transport error: logged, cached and classified by text (arweaveFailureClassifiers, contractArweaveUploadRuntime)
         message: 'Arweave upload succeeded but no tx id was returned by worker.',
         shouldFallback: false,
         networkError: false,
@@ -998,10 +1015,13 @@ async function uploadDataToArweave(data, format, opts = {}) {
         const rawMessage = String(result?.message || '').trim();
         let error = null;
         if (rawMessage.includes('Arweave key not configured')) {
+          // i18n-ignore: gains an English "(worker fallback exhausted …)" suffix below; technical
           error = new Error('No Arweave key configured in the worker.');
         } else if (result?.networkError) {
+          // i18n-ignore: matched by web3/contractArweaveUploadRuntime.ts
           error = new Error(`Arweave upload network error (${result.endpoint}): ${rawMessage || 'network error'}`);
         } else {
+          // i18n-ignore: matched by web3/contractArweaveUploadRuntime.ts
           error = new Error(rawMessage || `Arweave upload failed (${result?.status || 'unknown'})`);
         }
         error.status = result?.status ?? null;
@@ -1035,6 +1055,7 @@ async function uploadDataToArweave(data, format, opts = {}) {
     }
 
     if (!lastError) {
+      // i18n-ignore: transport error: logged, cached and classified by text (arweaveFailureClassifiers, contractArweaveUploadRuntime)
       throw new Error('Arweave upload failed: no worker candidates available.');
     }
     if (fallbackTriggered && uploadCandidates.length > 1) {
@@ -1106,6 +1127,7 @@ async function uploadDataToArweave(data, format, opts = {}) {
 
 /** @param {string} txID @param {import('./arweaveFetchPolicy').ArweaveFetchOptions} opts */
 async function downloadDataFromArweave(txID, opts = {}) {
+  // i18n-ignore: internal guard
   if (!txID) throw new Error('Missing Arweave txID');
   const normalizedTxId = normalizeArweaveUploadId(txID);
   const cacheBypass = opts.cacheBypass === true;
@@ -1203,6 +1225,7 @@ async function downloadDataFromArweave(txID, opts = {}) {
             kind: 'not_found',
             gateway: 'graphql',
             attempt: 0,
+            // i18n-ignore: transport error: logged, cached and classified by text (arweaveFailureClassifiers, contractArweaveUploadRuntime)
             message: 'Arweave content not available yet. Retry later.',
           });
         }
@@ -1450,6 +1473,7 @@ async function downloadDataFromArweave(txID, opts = {}) {
                     kind: 'network',
                     gateway,
                     attempt,
+                    // i18n-ignore: transport error: logged, cached and classified by text (arweaveFailureClassifiers, contractArweaveUploadRuntime)
                     message: err?.message || 'Arweave network request failed',
                     cause: err,
                   });
@@ -1557,6 +1581,7 @@ async function downloadDataFromArweave(txID, opts = {}) {
           status: lastStatus,
           retryable: true,
           kind: lastStatus === 404 ? 'not_found' : 'pending',
+          // i18n-ignore: transport error: logged, cached and classified by text (arweaveFailureClassifiers, contractArweaveUploadRuntime)
           message: 'Arweave content not available yet. Retry later.',
           cause: lastError,
         });
@@ -1570,6 +1595,7 @@ async function downloadDataFromArweave(txID, opts = {}) {
         status: lastStatus,
         retryable: true,
         kind: 'unknown',
+        // i18n-ignore: transport error: logged, cached and classified by text (arweaveFailureClassifiers, contractArweaveUploadRuntime)
         message: lastError?.message || 'Arweave fetch failed',
         cause: lastError,
       });
@@ -1623,8 +1649,8 @@ export const arweaveClient = {
     const balanceUrl = `${gatewayBase}/wallet/${address}/balance`;
     const response = await fetch(balanceUrl);
     const winston = String(await response.text()).trim();
-    if (!response.ok) throw new Error('Failed to fetch Arweave balance.');
-    if (!/^\d+$/.test(winston)) throw new Error('Invalid Arweave balance.');
+    if (!response.ok) throw new Error(tr('Failed to fetch Arweave balance.'));
+    if (!/^\d+$/.test(winston)) throw new Error(tr('Invalid Arweave balance.'));
     return {
       address,
       balanceUrl,

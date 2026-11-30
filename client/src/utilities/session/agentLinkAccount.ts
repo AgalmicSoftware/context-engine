@@ -3,6 +3,8 @@
 // for one session; nothing here can sign as the account. This module is what the rest of the page asks: who
 // that account is, a wallet provider that says its address and refuses to sign, and how its sign-in is renewed.
 // It keeps no secret: the sign-in itself lives where every sign-in does (workerAuthTokenCache).
+import { tr } from '../i18n/translate';
+
 export const AGENT_LINK_PROVIDER = 'agent_link';
 
 export type AgentLinkAccount = {
@@ -170,7 +172,9 @@ export const isAgentLinkProvider = (providerLike: unknown): boolean =>
 export class AgentLinkNoKeyError extends Error {
   constructor() {
     super(
-      'This account’s key isn’t in this browser: you are signed in to the account your AI agent set up. This step needs the key, so it can’t be done here.',
+      tr(
+        'This account’s key isn’t in this browser: you are signed in to the account your AI agent set up. This step needs the key, so it can’t be done here.',
+      ),
     );
     this.name = 'AgentLinkNoKeyError';
   }

@@ -27,6 +27,7 @@ const canvasOf = (width: number, height: number): [HTMLCanvasElement, CanvasRend
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext('2d', { willReadFrequently: true });
+  // i18n-ignore: never shown: UserPageAnalysisCard catches it and shows its own message
   if (!context) throw new Error('This browser cannot draw the card.');
   return [canvas, context];
 };
@@ -45,6 +46,7 @@ const drawSlide = (
 
 const pngOf = (canvas: HTMLCanvasElement): Promise<Blob> =>
   new Promise((resolve, reject) => {
+    // i18n-ignore: never shown: UserPageAnalysisCard catches it and shows its own message
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('The picture could not be made.'))), 'image/png');
   });
 
@@ -85,6 +87,7 @@ const makeGif = (pages: AnalysisCardPages): Blob => {
 // Records the card's canvas while it plays once, in real time.
 const makeVideo = (pages: AnalysisCardPages): Promise<{ blob: Blob; extension: string }> => {
   const type = analysisCardVideoType();
+  // i18n-ignore: never shown: UserPageAnalysisCard catches it and shows its own message
   if (!type) return Promise.reject(new Error('This browser cannot record a video.'));
   const [canvas, context] = canvasOf(CARD_WIDTH, CARD_HEIGHT);
   drawSlide(context, pages, 0, 1);
@@ -98,6 +101,7 @@ const makeVideo = (pages: AnalysisCardPages): Promise<{ blob: Blob; extension: s
     };
     recorder.onerror = () => {
       stopTracks();
+      // i18n-ignore: never shown: UserPageAnalysisCard catches it and shows its own message
       reject(new Error('The video could not be recorded.'));
     };
     recorder.onstop = () => {

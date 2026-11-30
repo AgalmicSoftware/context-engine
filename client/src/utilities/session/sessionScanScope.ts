@@ -1,3 +1,4 @@
+// i18n-ignore-file: scan-window diagnostics for developers
 /**
  * @module sessionScanScope
  * @description Session scan window configuration — controls which session slugs are in scope for

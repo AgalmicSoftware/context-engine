@@ -62,6 +62,7 @@ const duration = (milliseconds: number) => {
   return minutes ? `${minutes} min${seconds % 60 ? ` ${seconds % 60} s` : ''}` : `${seconds} s`;
 };
 const captureGap = ({ startedAt, endedAt, cause }: CaptureGap) =>
+  // i18n-ignore: transcript text, saved with answers and sent to the AI
   `[${cause === 'muted' ? 'Microphone paused' : 'No audio'} for ${duration(endedAt - startedAt)}.]`;
 /** Where a part with lettered speakers, or the part after one, starts: "— Part 2 —". */
 export const PART_BREAK = /^— Part (\d+) —$/;

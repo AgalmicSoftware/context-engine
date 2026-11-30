@@ -1,5 +1,6 @@
 import type { DOMPurify } from 'dompurify';
 
+import { tr } from '../i18n/translate';
 import { loadBrowserModuleWithRetry, resolveDefaultExport } from '../ui/browserPdfExport';
 
 // What an uploaded context page may keep: text structure, https links and
@@ -64,9 +65,9 @@ const IMPORT_RULE = /@import\b[^;]*;?/gi;
 // elements and values, so a page could load a URL for each guess. A style block
 // that has any of them is dropped whole, and so is a style attribute.
 const HIDDEN_CSS = [
-  { pattern: /@[\w-]*\\/, label: 'escaped @-rules' },
+  { pattern: /@[\w-]*\\/, label: tr('escaped @-rules') },
   { pattern: /:host-context\s*\(/i, label: ':host-context' },
-  { pattern: /\bstyle\s*\(/i, label: 'style queries' },
+  { pattern: /\bstyle\s*\(/i, label: tr('style queries') },
 ];
 
 // Its own instance, so no other library's hooks or settings reach it. It loads
@@ -125,7 +126,10 @@ export type CleanContextHtml = {
 };
 
 // Names for attributes whose removal reads better as what it means.
-const ATTRIBUTE_LABELS: Record<string, string> = { href: 'links that aren’t https', src: 'images that aren’t https' };
+const ATTRIBUTE_LABELS: Record<string, string> = {
+  href: tr('links that aren’t https'),
+  src: tr('images that aren’t https'),
+};
 // Every https link gets its own target and rel, so the author's are replaced, not lost.
 const REPLACED_ATTRIBUTES = new Set(['target', 'rel']);
 
@@ -149,6 +153,7 @@ const splitHead = (input: string) => {
  */
 export const cleanContextHtml = (input: string): CleanContextHtml => {
   const purify = purifier;
+  // i18n-ignore: callers load the cleaner first; a developer error
   if (!purify) throw new Error('The context page cleaner has not loaded yet.');
   const { source, dropped } = splitHead(String(input ?? ''));
   cssRemoved.clear();
@@ -158,7 +163,7 @@ export const cleanContextHtml = (input: string): CleanContextHtml => {
     if ('element' in entry && entry.element) {
       const name = entry.element.nodeName.toLowerCase();
       // The parser's wrappers and DOMPurify's FORCE_BODY marker, not anything the author wrote.
-      if (name === '#comment') removed.add('comments');
+      if (name === '#comment') removed.add(tr('comments'));
       else if (!['#text', 'html', 'head', 'body', 'remove'].includes(name)) removed.add(`<${name}>`);
     } else if ('attribute' in entry && entry.attribute) {
       const name = entry.attribute.name.toLowerCase();
@@ -168,7 +173,7 @@ export const cleanContextHtml = (input: string): CleanContextHtml => {
   fragment.querySelectorAll('a').forEach((link) => {
     if (link.hasAttribute('href') && !isHttps(link.getAttribute('href'))) {
       link.removeAttribute('href');
-      removed.add('links that aren’t https');
+      removed.add(tr('links that aren’t https'));
     }
     if (link.hasAttribute('href')) {
       link.setAttribute('target', '_blank');
@@ -178,7 +183,7 @@ export const cleanContextHtml = (input: string): CleanContextHtml => {
   fragment.querySelectorAll('img').forEach((image) => {
     if (!isHttps(image.getAttribute('src'))) {
       image.remove();
-      removed.add('images that aren’t https');
+      removed.add(tr('images that aren’t https'));
     }
   });
   const holder = document.createElement('div');
