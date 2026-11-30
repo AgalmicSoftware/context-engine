@@ -3408,6 +3408,7 @@
   "Question prompt": "प्रश्न प्रॉम्प्ट",
   "Question responses may be incomplete due scan/RPC issues. Try refresh.": "स्कैन/RPC समस्याओं के कारण प्रश्नों के उत्तर अधूरे हो सकते हैं। रीफ़्रेश करके देखें।",
   "Question set": "प्रश्न-सेट",
+  "Question summary prompt": "प्रश्न सारांश प्रॉम्प्ट",
   "Question types": "प्रश्नों के प्रकार",
   "Question {id}": "प्रश्न {id}",
   "Question {id} is hidden.": "प्रश्न {id} छिपा दिया गया।",

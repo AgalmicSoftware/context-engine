@@ -34,8 +34,7 @@ const PROMPT_SECTIONS: Record<ResultsBuildKind, Array<{ key: string; label: stri
       heading: tr('Mapping, once per topic and per category of several topics'),
     },
     // Only a Worker that summarises each question's answers sends this one.
-    // i18n-ignore: same words mean a question's text elsewhere; needs its own English label (owner)
-    { key: 'question', label: 'Question prompt', heading: tr('Summarising, once per question') },
+    { key: 'question', label: tr('Question summary prompt'), heading: tr('Summarising, once per question') },
   ],
   'risk-matrix': [{ key: 'build', label: tr('Building prompt'), heading: tr('Building, in one call') }],
 };

@@ -3408,6 +3408,7 @@
   "Question prompt": "Fragetext",
   "Question responses may be incomplete due scan/RPC issues. Try refresh.": "Antworten auf Fragen sind wegen Scan- oder RPC-Problemen möglicherweise unvollständig. Versuchen Sie, neu zu laden.",
   "Question set": "Fragenset",
+  "Question summary prompt": "Prompt für die Fragenzusammenfassung",
   "Question types": "Fragetypen",
   "Question {id}": "Frage {id}",
   "Question {id} is hidden.": "Frage {id} ist ausgeblendet.",

@@ -3458,6 +3458,7 @@
   "Question prompt": "Znění otázky",
   "Question responses may be incomplete due scan/RPC issues. Try refresh.": "Odpovědi na otázky mohou být neúplné kvůli problémům se skenováním nebo RPC. Zkuste obnovit.",
   "Question set": "Sada otázek",
+  "Question summary prompt": "Prompt pro shrnutí otázek",
   "Question types": "Typy otázek",
   "Question {id}": "Otázka {id}",
   "Question {id} is hidden.": "Otázka {id} je skrytá.",

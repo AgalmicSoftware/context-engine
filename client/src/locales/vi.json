@@ -3383,6 +3383,7 @@
   "Question prompt": "Nội dung câu hỏi",
   "Question responses may be incomplete due scan/RPC issues. Try refresh.": "Câu trả lời câu hỏi có thể chưa đầy đủ do sự cố quét/RPC. Hãy thử làm mới.",
   "Question set": "Bộ câu hỏi",
+  "Question summary prompt": "Prompt tóm tắt câu hỏi",
   "Question types": "Loại câu hỏi",
   "Question {id}": "Câu hỏi {id}",
   "Question {id} is hidden.": "Đã ẩn câu hỏi {id}.",

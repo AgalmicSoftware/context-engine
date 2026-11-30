@@ -3383,6 +3383,7 @@
   "Question prompt": "質問文",
   "Question responses may be incomplete due scan/RPC issues. Try refresh.": "スキャンまたは RPC の問題により、質問への回答が不完全な可能性があります。更新してみてください。",
   "Question set": "質問セット",
+  "Question summary prompt": "質問要約のプロンプト",
   "Question types": "質問の種類",
   "Question {id}": "質問 {id}",
   "Question {id} is hidden.": "質問 {id} を非表示にしました。",

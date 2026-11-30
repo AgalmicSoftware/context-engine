@@ -3383,6 +3383,7 @@
   "Question prompt": "題目",
   "Question responses may be incomplete due scan/RPC issues. Try refresh.": "由於掃描／RPC 問題，問題回答可能不完整。請試著重新整理。",
   "Question set": "問題集",
+  "Question summary prompt": "問題摘要提示詞",
   "Question types": "題型",
   "Question {id}": "問題 {id}",
   "Question {id} is hidden.": "問題 {id} 已隱藏。",

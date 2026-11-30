@@ -3433,6 +3433,7 @@
   "Question prompt": "Texte de la question",
   "Question responses may be incomplete due scan/RPC issues. Try refresh.": "Les réponses aux questions peuvent être incomplètes en raison de problèmes d’analyse ou de RPC. Essayez d’actualiser.",
   "Question set": "Jeu de questions",
+  "Question summary prompt": "Prompt de résumé des questions",
   "Question types": "Types de questions",
   "Question {id}": "Question {id}",
   "Question {id} is hidden.": "La question {id} est masquée.",

@@ -3408,6 +3408,7 @@
   "Question prompt": "Soru metni",
   "Question responses may be incomplete due scan/RPC issues. Try refresh.": "Tarama/RPC sorunları nedeniyle soru yanıtları eksik olabilir. Yenilemeyi deneyin.",
   "Question set": "Soru kümesi",
+  "Question summary prompt": "Soru özetleme istemi",
   "Question types": "Soru türleri",
   "Question {id}": "Soru {id}",
   "Question {id} is hidden.": "Soru {id} gizlendi.",

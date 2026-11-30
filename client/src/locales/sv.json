@@ -3408,6 +3408,7 @@
   "Question prompt": "Frågetext",
   "Question responses may be incomplete due scan/RPC issues. Try refresh.": "Svar på frågor kan vara ofullständiga på grund av problem med skanning/RPC. Prova att uppdatera.",
   "Question set": "Frågeuppsättning",
+  "Question summary prompt": "Prompt för frågesammanfattning",
   "Question types": "Frågetyper",
   "Question {id}": "Fråga {id}",
   "Question {id} is hidden.": "Fråga {id} är dold.",

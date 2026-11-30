@@ -3383,6 +3383,7 @@
   "Question prompt": "Teks pertanyaan",
   "Question responses may be incomplete due scan/RPC issues. Try refresh.": "Tanggapan pertanyaan mungkin tidak lengkap karena masalah pemindaian/RPC. Coba muat ulang.",
   "Question set": "Set pertanyaan",
+  "Question summary prompt": "Prompt peringkasan pertanyaan",
   "Question types": "Jenis pertanyaan",
   "Question {id}": "Pertanyaan {id}",
   "Question {id} is hidden.": "Pertanyaan {id} disembunyikan.",

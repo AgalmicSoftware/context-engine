@@ -3383,6 +3383,7 @@
   "Question prompt": "질문 내용",
   "Question responses may be incomplete due scan/RPC issues. Try refresh.": "스캔/RPC 문제로 질문 응답이 불완전할 수 있습니다. 새로 고쳐 보세요.",
   "Question set": "질문 세트",
+  "Question summary prompt": "질문 요약 프롬프트",
   "Question types": "질문 유형",
   "Question {id}": "질문 {id}",
   "Question {id} is hidden.": "질문 {id} 항목을 숨겼습니다.",

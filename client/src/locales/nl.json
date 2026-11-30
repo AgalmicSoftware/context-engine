@@ -3408,6 +3408,7 @@
   "Question prompt": "Vraagtekst",
   "Question responses may be incomplete due scan/RPC issues. Try refresh.": "Antwoorden op vragen zijn mogelijk onvolledig door problemen met scannen/RPC. Probeer te vernieuwen.",
   "Question set": "Vragenset",
+  "Question summary prompt": "Prompt voor het samenvatten van vragen",
   "Question types": "Vraagtypen",
   "Question {id}": "Vraag {id}",
   "Question {id} is hidden.": "Vraag {id} is verborgen.",

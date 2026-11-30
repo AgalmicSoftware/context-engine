@@ -3458,6 +3458,7 @@
   "Question prompt": "Текст запитання",
   "Question responses may be incomplete due scan/RPC issues. Try refresh.": "Відповіді на запитання можуть бути неповними через проблеми зі скануванням або RPC. Спробуйте оновити.",
   "Question set": "Набір запитань",
+  "Question summary prompt": "Промпт для підсумовування запитань",
   "Question types": "Типи запитань",
   "Question {id}": "Запитання {id}",
   "Question {id} is hidden.": "Запитання {id} приховано.",

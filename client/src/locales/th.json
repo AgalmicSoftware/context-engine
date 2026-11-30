@@ -3383,6 +3383,7 @@
   "Question prompt": "พรอมต์คำถาม",
   "Question responses may be incomplete due scan/RPC issues. Try refresh.": "คำตอบของคำถามอาจไม่ครบเนื่องจากปัญหาการสแกน/RPC ลองรีเฟรช",
   "Question set": "ชุดคำถาม",
+  "Question summary prompt": "พรอมต์สรุปคำถาม",
   "Question types": "ประเภทคำถาม",
   "Question {id}": "คำถาม {id}",
   "Question {id} is hidden.": "ซ่อนคำถาม {id} แล้ว",

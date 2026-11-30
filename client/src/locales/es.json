@@ -3433,6 +3433,7 @@
   "Question prompt": "Enunciado de la pregunta",
   "Question responses may be incomplete due scan/RPC issues. Try refresh.": "Las respuestas a preguntas pueden estar incompletas por problemas de análisis o RPC. Prueba a actualizar.",
   "Question set": "Conjunto de preguntas",
+  "Question summary prompt": "Prompt de resumen de preguntas",
   "Question types": "Tipos de pregunta",
   "Question {id}": "Pregunta {id}",
   "Question {id} is hidden.": "La pregunta {id} está oculta.",
