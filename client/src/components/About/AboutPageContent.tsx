@@ -134,6 +134,8 @@ type PracticeEntry = {
   image?: string;
   partnerImage?: string;
   wordmark?: 'light' | 'dark';
+  /** A pale square logo, which needs the dark backing a dark wordmark gets. */
+  paleLogo?: boolean;
   photo?: boolean;
 };
 
@@ -146,6 +148,7 @@ export const PRACTICE_ENTRIES: PracticeEntry[] = [
       'RadicalxChange hosted its second Reverse Alignment salon, on democracy and AI, with Context Engine in November 2026. Participants answered by AI voice interview or in writing, recorded their breakout rooms, and compared where they agreed and disagreed.',
     icon: faUsers,
     image: rxcLogo,
+    paleLogo: true,
   },
   {
     id: 'cosmos-fire',
@@ -216,7 +219,7 @@ export const PracticeVisual = ({ entry }: { entry: PracticeEntry }) => {
         entry.photo ? styles.practicePhoto : '',
         entry.partnerImage && !imageFailed ? styles.practicePartnerLogos : '',
         entry.wordmark && !imageFailed ? styles.practiceWordmark : '',
-        entry.wordmark === 'dark' && !imageFailed ? styles.practiceWordmarkDark : '',
+        (entry.wordmark === 'dark' || entry.paleLogo) && !imageFailed ? styles.practiceWordmarkDark : '',
       ]
         .filter(Boolean)
         .join(' ')}

@@ -462,6 +462,7 @@ describe('AboutPage', () => {
     ).toBeVisible();
     const artwork = practice.getAllByRole('presentation', { hidden: true });
     expect(artwork).toHaveLength(7);
+    expect(artwork[0].parentElement).toHaveClass('practiceWordmarkDark');
     artwork.forEach((img) => fireEvent.error(img));
     expect(practice.queryAllByRole('presentation', { hidden: true })).toHaveLength(0);
     expect(practice.getAllByRole('link')).toHaveLength(7);
