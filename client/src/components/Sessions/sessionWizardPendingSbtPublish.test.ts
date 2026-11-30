@@ -7,6 +7,7 @@ import {
   persistSessionWizardSbtRecoveryCodes,
 } from './sessionWizardPendingSbtPublish';
 import type { PendingSbtDraftLike } from './sessionWizardSbtSelections';
+import contractScripts from '../../utilities/web3/chainGateway.js';
 
 describe('sessionWizardPendingSbtPublish', () => {
   it('normalizes featured draft auto-links and deploy context signatures', () => {
@@ -90,6 +91,30 @@ describe('sessionWizardPendingSbtPublish', () => {
         writeRecoveryCodes,
       }),
     ).toEqual({ ok: true, status: 'ok' });
+  });
+
+  it('calls createSBT on the chain gateway when the wizard passes none', async () => {
+    const finalizedDraft: PendingSbtDraftLike = {
+      contractName: 'Default Draft',
+      symbol: 'CE-DEFAULT',
+      tokenURI: 'ar://default-token',
+    };
+    // createSBT reads other gateway methods through `this`, so it must stay a method call.
+    const createSBT = jest.spyOn(contractScripts, 'createSBT').mockResolvedValue({ transactionHash: '0xdefault' });
+    try {
+      const deployed = await deploySessionWizardPendingSbtDraft({
+        sbtDraft: finalizedDraft,
+        providerLike: 'mock-provider',
+        finalizePendingDraft: jest.fn(async () => finalizedDraft),
+      });
+
+      expect(deployed.receipt).toEqual({ transactionHash: '0xdefault' });
+      expect(createSBT).toHaveBeenCalledTimes(1);
+      expect(createSBT.mock.contexts[0]).toBe(contractScripts);
+      expect(createSBT.mock.calls[0].slice(0, 3)).toEqual(['mock-provider', 'Default Draft', 'CE-DEFAULT']);
+    } finally {
+      createSBT.mockRestore();
+    }
   });
 
   it('derives protected recovery and deploy flags from mintMode when legacy booleans are absent', async () => {

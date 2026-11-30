@@ -65,7 +65,8 @@ type DeploySessionWizardPendingSbtDraftResult = {
   receipt: PendingSbtDeployReceipt;
 };
 
-const createSessionWizardPendingDraftSbt = contractScripts.createSBT as CreateSbtForPendingDraft;
+// Called on the gateway, not copied off it: createSBT reads its sibling methods through `this`.
+const createSessionWizardPendingDraftSbt: CreateSbtForPendingDraft = (...args) => contractScripts.createSBT(...args);
 
 export const FEATURED_DRAFT_GATE_AUTO_LINK_GATE_ID = 'gate-1';
 export const FEATURED_DRAFT_GATE_AUTO_LINK_SOURCE = 'defaultFeaturedSBTs';
