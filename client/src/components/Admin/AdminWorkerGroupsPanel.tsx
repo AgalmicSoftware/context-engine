@@ -39,6 +39,7 @@ import {
   ALL_WORKER_GROUP_JOIN_MODES,
   BASIC_WORKER_GROUP_JOIN_MODES,
   WORKER_GROUP_JOIN_LABELS,
+  WorkerGroupAdminsHelp,
   WorkerGroupJoinModeHelp,
   WorkerGroupJoinModeOptions,
   WorkerGroupListedHelp,
@@ -61,7 +62,7 @@ type WorkerGroupDraft = {
   documentURLs: string[];
   memberLimit: string;
   joinEndsAt: string;
-  /** Only while creating; afterwards admins change one at a time. */
+  /** While creating. Afterwards admins change one at a time, or, on a Worker that keeps one, it is edited here. */
   adminAddresses: string[];
   joinMode: WorkerGroupJoinMode;
   listed: boolean;
@@ -385,7 +386,7 @@ const AdminWorkerGroupsPanel = ({
       documentURLs: group.documentURLs || [],
       memberLimit: group.memberLimit ? String(group.memberLimit) : '',
       joinEndsAt: toLocalDateTimeInput(group.joinEndsAt),
-      adminAddresses: [],
+      adminAddresses: offersGroupAdmins ? [] : (group.adminAddresses || []).slice(0, 1),
       joinMode: group.joinMode,
       listed: isWorkerGroupListed(group),
       groupPassword: '',
@@ -411,7 +412,11 @@ const AdminWorkerGroupsPanel = ({
       () =>
         updateWorkerGroup({
           groupId: editingGroupId,
-          group: buildGroupInput(editDraft, label, offersChoices),
+          group: {
+            ...buildGroupInput(editDraft, label, offersChoices),
+            // A Worker that keeps one admin records whoever saves a group sent none, so its admin always goes along.
+            ...(offersGroupAdmins ? {} : { adminAddress: (editDraft.adminAddresses[0] || '').trim() }),
+          },
           sessionId: normalizedSessionId,
           sessionSlug: normalizedSessionSlug,
           postSignedRequest: postExactSignedRequest,
@@ -927,6 +932,18 @@ const AdminWorkerGroupsPanel = ({
               onChange={(event) => setEditDraft((draft) => ({ ...draft, joinEndsAt: event.target.value }))}
             />
           </FormGroup>
+          {offersGroupAdmins ? null : (
+            <FormGroup>
+              <Label for="worker-group-edit-admin-address">Group admin address</Label>
+              <WorkerGroupAdminsHelp runGroup={false} />
+              <Input
+                id="worker-group-edit-admin-address"
+                data-testid="ce-admin-worker-group-edit-admin-address"
+                value={editDraft.adminAddresses[0] || ''}
+                onChange={(event) => setEditDraft((draft) => ({ ...draft, adminAddresses: [event.target.value] }))}
+              />
+            </FormGroup>
+          )}
           <FormGroup>
             <Label for="worker-group-edit-visibility">Group visibility</Label>
             <Input

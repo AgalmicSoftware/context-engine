@@ -966,8 +966,9 @@ export const updateWorkerGroup = ({
   postSignedRequest,
 }: {
   groupId: unknown;
-  // Admins change one at a time, with addWorkerGroupAdmin and removeWorkerGroupAdmin.
-  group: Partial<Omit<WorkerGroup, 'sessionSlug' | 'adminAddresses'>>;
+  // Admins change one at a time, with addWorkerGroupAdmin and removeWorkerGroupAdmin. A Worker before several
+  // admins keeps one, sent here as `adminAddress`.
+  group: Partial<Omit<WorkerGroup, 'sessionSlug' | 'adminAddresses'>> & { adminAddress?: string };
   sessionId: unknown;
   sessionSlug: unknown;
   postSignedRequest: PostSignedWorkerGroupRequest;
