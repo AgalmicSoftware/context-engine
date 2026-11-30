@@ -10,6 +10,7 @@ import { TabContent, TabPane, Card, CardHeader, CardBody, Nav, NavItem, NavLink 
 
 import LazyFallback from '../Shared/LazyFallback';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
+import { tr } from '../../utilities/i18n/translate';
 
 // Lazy tabs: load on first activation.
 const ToolExplorer = React.lazy(() => import('./ToolExplorer'));
@@ -26,9 +27,9 @@ export const MAIN_AREA_TABS = Object.freeze({
 const resolveFocusedTab = (focusedTab: number) => (focusedTab === 1 ? MAIN_AREA_TABS.TOOLS : focusedTab);
 
 const MAIN_AREA_TAB_TITLES = Object.freeze({
-  [MAIN_AREA_TABS.COMMUNITY]: 'Stats',
-  [MAIN_AREA_TABS.TOOLS]: 'Tools',
-  [MAIN_AREA_TABS.WELCOME]: 'Welcome',
+  [MAIN_AREA_TABS.COMMUNITY]: tr('Stats'),
+  [MAIN_AREA_TABS.TOOLS]: tr('Tools'),
+  [MAIN_AREA_TABS.WELCOME]: tr('Welcome'),
 } as Record<number, string>);
 type MainAreaTabsProps = {
   focusedTab: number;
@@ -152,7 +153,7 @@ class MainAreaTabs extends Component<MainAreaTabsProps, MainAreaTabsState> {
             <TabContent className="tab-space" activeTab={'link' + focusedTab}>
               <TabPane tabId={'link' + MAIN_AREA_TABS.COMMUNITY}>
                 {this.state.mountedTabs[MAIN_AREA_TABS.COMMUNITY] ? (
-                  <Suspense fallback={<LazyFallback label="Loading..." />}>
+                  <Suspense fallback={<LazyFallback label={tr('Loading...')} />}>
                     <CommunityTab
                       provider={this.props.provider}
                       network={this.props.network}
@@ -182,7 +183,7 @@ class MainAreaTabs extends Component<MainAreaTabsProps, MainAreaTabsState> {
               </TabPane>
               <TabPane tabId={'link' + MAIN_AREA_TABS.TOOLS}>
                 {this.state.mountedTabs[MAIN_AREA_TABS.TOOLS] ? (
-                  <Suspense fallback={<LazyFallback label="Loading..." />}>
+                  <Suspense fallback={<LazyFallback label={tr('Loading...')} />}>
                     <ToolExplorer
                       toggleLoginModal={(loginModalIsOpen: boolean) => this.props.toggleLoginModal(loginModalIsOpen)}
                       //
@@ -209,7 +210,7 @@ class MainAreaTabs extends Component<MainAreaTabsProps, MainAreaTabsState> {
               </TabPane>
               <TabPane tabId={'link' + MAIN_AREA_TABS.WELCOME}>
                 {this.state.mountedTabs[MAIN_AREA_TABS.WELCOME] ? (
-                  <Suspense fallback={<LazyFallback label="Loading..." />}>
+                  <Suspense fallback={<LazyFallback label={tr('Loading...')} />}>
                     <OnboardingWalkthrough changeTabFunction={(newTab: number) => this.changeTabs(newTab)} />
                   </Suspense>
                 ) : null}

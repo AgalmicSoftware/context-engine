@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { fetchWorkerCanonicalSessionBootstrap } from '../../utilities/session/sessionWorkerDiscovery';
 import WorkerSessionGroupsPanel, { type WorkerSessionGroupsPanelProps } from './WorkerSessionGroupsPanel';
 import WorkerGroupsLoading from './WorkerGroupsLoading';
+import { tr } from '../../utilities/i18n/translate';
 
 export type LinkedWorkerGroupReference = {
   sessionSlug: string;
@@ -28,11 +29,12 @@ export default function LinkedWorkerGroup({ reference, ...props }: Props) {
     void fetchWorkerCanonicalSessionBootstrap({ sessionSlug, workerQueryValue: workerUrl, signal: abort.signal })
       .then((result) => {
         if (result.sessionId.toLowerCase() !== sessionId.toLowerCase())
+          // i18n-ignore: caught just below and never shown
           throw new Error('Linked group session identity mismatch.');
         if (!abort.signal.aborted) setState({ target, config: result.config });
       })
       .catch(() => {
-        if (!abort.signal.aborted) setState({ target, error: 'Unable to verify the linked group’s session.' });
+        if (!abort.signal.aborted) setState({ target, error: tr('Unable to verify the linked group’s session.') });
       });
     return () => abort.abort();
   }, [sessionSlug, sessionId, workerUrl, target, props.refreshNonce]);

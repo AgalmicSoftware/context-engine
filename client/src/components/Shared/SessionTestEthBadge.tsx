@@ -8,6 +8,7 @@ import {
   readWorkerResourcePresence,
 } from '../../utilities/worker/workerResourcePresence';
 import styles from './SessionTestEthBadge.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type Props = {
   sessionConfig?: unknown;
@@ -43,11 +44,15 @@ export default function SessionTestEthBadge({
     getCachedWorkerResourcePresence({ sessionSlug, workerUrl: config?.corsWorkerUrl });
   const offer = describeTestEthOffer({ config, resourcePresence: presence });
   if (!offer.offered) return null;
-  const audience =
+  const network = offer.network ?? '';
+  const description =
     offer.audience === 'participants'
-      ? 'participants whose balance is low, to pay for gas.'
-      : "participants who pass the session's gas gate.";
-  const description = `This session sends a little test ETH on ${offer.network} to ${audience}`;
+      ? tr('This session sends a little test ETH on {network} to participants whose balance is low, to pay for gas.', {
+          network,
+        })
+      : tr("This session sends a little test ETH on {network} to participants who pass the session's gas gate.", {
+          network,
+        });
   return (
     <>
       <span
@@ -57,7 +62,7 @@ export default function SessionTestEthBadge({
         title={description}
         tabIndex={loadPresence ? 0 : undefined}
       >
-        Test ETH <FontAwesomeIcon icon={faQuestionCircle} />
+        {tr('Test ETH')} <FontAwesomeIcon icon={faQuestionCircle} />
       </span>
       <UncontrolledTooltip target={id} placement="bottom" trigger="hover focus">
         {description}

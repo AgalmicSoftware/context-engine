@@ -35,6 +35,8 @@ import SessionAgentNotice from './SessionAgentNotice';
 import { normalizeInterviewSettings } from '@ce-shared/interviewSettings.mjs';
 import { useSessionContextSources } from '../../utilities/docLibrary/useSessionContextSources';
 import { sessionAgentSettingOf } from '@ce-shared/sessionAgent.mjs';
+import { tr } from '../../utilities/i18n/translate';
+import { trRich } from '../../utilities/i18n/translateRich';
 
 const SurveyPage = React.lazy(() => import('../SurveyTool/SurveyPage'));
 const MemoSurveyPage = React.memo((props: Record<string, unknown>) => <SurveyPage {...props} />);
@@ -51,17 +53,18 @@ const SessionRiskMatrixView = React.lazy(() => import('../ResultsBuilds/SessionR
 const SessionAgentModal = React.lazy(() => import('./SessionAgentModal'));
 const SessionFeedback = React.lazy(() => import('./SessionFeedback'));
 
-const SESSION_AGENT_UPDATE_HELP =
-  "Refreshes what this session's Session Agent knows about the results as a whole, from the answers given so far. When answers have changed since the last update it is a paid AI call on the session's AI key; when none have, nothing is built or charged.";
+const SESSION_AGENT_UPDATE_HELP = tr(
+  "Refreshes what this session's Session Agent knows about the results as a whole, from the answers given so far. When answers have changed since the last update it is a paid AI call on the session's AI key; when none have, nothing is built or charged.",
+);
 
 const DebateMapAny = DebateMap as React.ComponentType<Record<string, unknown>>;
 const DEMO_CORPUS_GITHUB_URL = PUBLIC_AI_DISCOURSE_CORPUS_URL;
 
 export const DEFAULT_CORPUS_VIEWER_LOAD_STATE = Object.freeze({
   activeCorpusKey: 'cross_corpus',
-  activeCorpusLabel: 'Cross-Corpus',
+  activeCorpusLabel: tr('Cross-Corpus'),
   loadStatus: 'idle',
-  loadButtonLabel: 'Load full corpus',
+  loadButtonLabel: tr('Load full corpus'),
   disableLoadButton: false,
   error: '',
 });
@@ -201,8 +204,8 @@ const renderSectionHeading = (title: React.ReactNode, subtitle?: React.ReactNode
   </span>
 );
 
-const DEBATE_ATLAS_VIEW_OPTION: ResultsViewOption = { key: 'debateAtlas', label: 'Atlas', icon: '🗺️' };
-const RISK_MATRIX_VIEW_OPTION: ResultsViewOption = { key: 'riskMatrix', label: 'Risk Matrix', icon: '⚠️' };
+const DEBATE_ATLAS_VIEW_OPTION: ResultsViewOption = { key: 'debateAtlas', label: tr('Atlas'), icon: '🗺️' };
+const RISK_MATRIX_VIEW_OPTION: ResultsViewOption = { key: 'riskMatrix', label: tr('Risk Matrix'), icon: '⚠️' };
 
 // A demo session shows its fixtures; any other shows the views an admin has built, and to those who may build
 // them, the views not built yet.
@@ -211,11 +214,11 @@ const buildResultsViewOptions = (
   showDemoAnalysisView: boolean,
   builtOptions: ResultsViewOption[],
 ): ResultsViewOption[] => [
-  { key: 'polis', label: 'Report', icon: '🧾' },
+  { key: 'polis', label: tr('Report'), icon: '🧾' },
   ...(isDemoSlug
     ? [
         DEBATE_ATLAS_VIEW_OPTION,
-        ...(showDemoAnalysisView ? [{ key: 'analysis', label: 'Breakdown', icon: '📊' }] : []),
+        ...(showDemoAnalysisView ? [{ key: 'analysis', label: tr('Breakdown'), icon: '📊' }] : []),
         RISK_MATRIX_VIEW_OPTION,
       ]
     : builtOptions),
@@ -226,7 +229,7 @@ const normalizeSessionContextView = (config: unknown): SessionContextView | null
   const record = config && typeof config === 'object' ? (config as UnknownRecord) : {};
   if (!hasSessionContext(record.sessionContext)) return null;
   const context = normalizeSessionContext(record.sessionContext);
-  return { ...context, title: context.title || 'Context' };
+  return { ...context, title: context.title || tr('Context') };
 };
 
 const renderSessionContext = (context: SessionContextView | null) => {
@@ -234,7 +237,7 @@ const renderSessionContext = (context: SessionContextView | null) => {
   return (
     <section className={styles.sessionContextSection} aria-label={context.title} data-testid="ce-session-context">
       {context.html ? (
-        <Suspense fallback={<LazyFallback label="Loading context..." minHeight="8vh" />}>
+        <Suspense fallback={<LazyFallback label={tr('Loading context...')} minHeight="8vh" />}>
           <SessionContextHtml html={context.html} />
         </Suspense>
       ) : (
@@ -403,18 +406,22 @@ export default function OnePageSessionStandardShell({
       mode: 'debateAtlas',
       results: atlas,
       helpId: buildAtlasHelpId,
-      label: 'Build atlas',
-      busyLabel: 'Building atlas…',
-      help: 'Builds an atlas from the responses right now: the topics and subtopics people raised, the positions in each, and where everyone stands. Takes a few minutes. Everyone who sees Results sees it, and earlier builds stay to compare.',
+      label: tr('Build atlas'),
+      busyLabel: tr('Building atlas…'),
+      help: tr(
+        'Builds an atlas from the responses right now: the topics and subtopics people raised, the positions in each, and where everyone stands. Takes a few minutes. Everyone who sees Results sees it, and earlier builds stay to compare.',
+      ),
     },
     {
       kind: 'risk-matrix' as const,
       mode: 'riskMatrix',
       results: riskMatrix,
       helpId: buildRiskMatrixHelpId,
-      label: 'Build risk matrix',
-      busyLabel: 'Building risk matrix…',
-      help: 'Builds a risk matrix from the responses right now: the areas they discuss, and the opportunities and risks where two of them meet. Takes a minute or two. Everyone who sees Results sees it, and earlier builds stay to compare.',
+      label: tr('Build risk matrix'),
+      busyLabel: tr('Building risk matrix…'),
+      help: tr(
+        'Builds a risk matrix from the responses right now: the areas they discuss, and the opportunities and risks where two of them meet. Takes a minute or two. Everyone who sees Results sees it, and earlier builds stay to compare.',
+      ),
     },
   ].map((entry) => ({ ...entry, busy: entry.results.building || entry.results.activeSinceMs !== null }));
   const showDemoAnalysisView = isDemoSlug && hasDemoAnalysisFixture(displaySessionSlug);
@@ -478,19 +485,19 @@ export default function OnePageSessionStandardShell({
     !showAgentUpdate || !agentUpdatePressed || agentUpdateFailure || agentUpdate.status === 'loading'
       ? ''
       : agentUpdate.error
-        ? `Session Agent update could not start: ${String(agentUpdate.error)}`
+        ? tr('Session Agent update could not start: {error}', { error: String(agentUpdate.error) })
         : agentUpdateCannotStart
           ? agentUpdateMode === 'automatic'
-            ? 'This session updates its Session Agent automatically, so it is not updated by hand.'
-            : 'The Session Agent can’t be updated on this session.'
+            ? tr('This session updates its Session Agent automatically, so it is not updated by hand.')
+            : tr('The Session Agent can’t be updated on this session.')
           : '';
   const agentUpdateLabel = agentUpdateRunning
-    ? 'Updating Session Agent…'
+    ? tr('Updating Session Agent…')
     : agentUpdateCanCheck
-      ? 'Check Session Agent update'
+      ? tr('Check Session Agent update')
       : agentUpdateFailure
-        ? 'Retry Session Agent update'
-        : 'Update Session Agent';
+        ? tr('Retry Session Agent update')
+        : tr('Update Session Agent');
   const agentUpdateDisabled =
     agentUpdateRunning ||
     agentUpdate.status === 'loading' ||
@@ -537,11 +544,13 @@ export default function OnePageSessionStandardShell({
     .filter(Boolean)
     .join(' ');
   const [questionCountTarget, setQuestionCountTarget] = React.useState<HTMLSpanElement | null>(null);
-  const questionsSectionTitle = renderSectionHeading('Questions');
-  const questionsSectionTooltip =
-    'Survey and question platform allowing detailed responses, advanced question formats, preference weighing, and group filtering.';
-  const documentsSectionTooltip =
-    'Allows the conversation to be enriched by data, and the formats can change per-session';
+  const questionsSectionTitle = renderSectionHeading(tr('Questions'));
+  const questionsSectionTooltip = tr(
+    'Survey and question platform allowing detailed responses, advanced question formats, preference weighing, and group filtering.',
+  );
+  const documentsSectionTooltip = tr(
+    'Allows the conversation to be enriched by data, and the formats can change per-session',
+  );
   const loadFullCorpusButtonLabel =
     corpusViewerLoadState.loadButtonLabel || DEFAULT_CORPUS_VIEWER_LOAD_STATE.loadButtonLabel;
   const disableLoadFullCorpusButton = !!corpusViewerLoadState.disableLoadButton;
@@ -576,13 +585,13 @@ export default function OnePageSessionStandardShell({
             id={sessionInfoTooltipId}
             className={styles.sessionInfoButton}
             data-ce-control-appearance="frameless"
-            aria-label="Session info"
+            aria-label={tr('Session info')}
             onClick={(event) => event.currentTarget.focus()}
           >
             <FontAwesomeIcon icon={faQuestionCircle} />
           </button>
           <CETooltip target={sessionInfoTooltipId} placement="bottom" trigger="hover focus" autohide={false}>
-            {sessionInfoTooltip || 'Share input; your responses help generate a collective intelligence map.'}
+            {sessionInfoTooltip || tr('Share input; your responses help generate a collective intelligence map.')}
           </CETooltip>
           {sessionAgentOn ? (
             <SessionAgentNotice
@@ -624,10 +633,10 @@ export default function OnePageSessionStandardShell({
                 onClick={onToggleQuestions}
                 className={styles.pileBackButton}
                 data-testid={E2E_TESTIDS.SESSION_PILE_BACK}
-                aria-label="Back to pile view"
+                aria-label={tr('Back to pile view')}
               >
                 <FontAwesomeIcon icon={faArrowLeft} />
-                <span>Back</span>
+                <span>{tr('Back')}</span>
               </button>
             </div>
             <div className={styles.pileHeaderTitleWrap}>
@@ -635,14 +644,18 @@ export default function OnePageSessionStandardShell({
                 {questionsSectionTitle}
                 <span className={styles.pileHeaderCount} ref={setQuestionCountTarget} />
               </h2>
-              <div className={`${styles.tooltip} ${styles.pileHeaderTooltip}`} tabIndex={0} aria-label="Questions info">
+              <div
+                className={`${styles.tooltip} ${styles.pileHeaderTooltip}`}
+                tabIndex={0}
+                aria-label={tr('Questions info')}
+              >
                 <FontAwesomeIcon icon={faQuestionCircle} />
                 <span className={styles.tooltiptext}>{questionsSectionTooltip}</span>
               </div>
             </div>
           </div>
         ) : (
-          <Suspense fallback={<LazyFallback label="Loading..." minHeight="20vh" />}>
+          <Suspense fallback={<LazyFallback label={tr('Loading...')} minHeight="20vh" />}>
             <MemoSurveyPage
               onViewSessionResults={onViewSessionResults}
               onViewSessionGroups={onViewSessionGroups}
@@ -696,7 +709,7 @@ export default function OnePageSessionStandardShell({
           <div
             className={`${styles.miniSectionContent} ${styles.miniSectionContentNoHeader} ${styles.questionsSectionContent}`}
           >
-            <Suspense fallback={<LazyFallback label="Loading..." minHeight="20vh" />}>
+            <Suspense fallback={<LazyFallback label={tr('Loading...')} minHeight="20vh" />}>
               <MemoSurveyPage
                 miniMode={true}
                 answersRetryInResults={answersRetryInResults}
@@ -798,7 +811,7 @@ export default function OnePageSessionStandardShell({
                 ) : (
                   <FontAwesomeIcon icon={faCaretDown} className={styles.sectionToggleIcon} />
                 )}
-                {renderSectionHeading('Context', showDocuments ? null : 'View')}
+                {renderSectionHeading(tr('Context'), showDocuments ? null : tr('View'))}
                 {showDocuments && (
                   <div
                     className={`${styles.tooltip} ${styles.sectionHeaderTooltip}`}
@@ -820,6 +833,7 @@ export default function OnePageSessionStandardShell({
                       onClick={(event: React.MouseEvent<HTMLElement>) => event.stopPropagation()}
                     >
                       <FontAwesomeIcon icon={faExternalLinkAlt} />
+                      {/* i18n-ignore: brand name */}
                       <span>GitHub</span>
                     </a>
                     <button
@@ -860,7 +874,7 @@ export default function OnePageSessionStandardShell({
                       data-testid="ce-session-agent-open"
                     >
                       <FontAwesomeIcon icon={faRobot} aria-hidden="true" />
-                      Session Agent
+                      {tr('Session Agent')}
                     </button>
                   </div>
                 ) : null}
@@ -879,7 +893,7 @@ export default function OnePageSessionStandardShell({
                   />
                 ) : null}
                 {isDemoSlug && (
-                  <Suspense fallback={<LazyFallback label="Loading Corpus..." minHeight="20vh" />}>
+                  <Suspense fallback={<LazyFallback label={tr('Loading Corpus...')} minHeight="20vh" />}>
                     <CorpusViewer
                       onAtlasIssueOpen={onCorpusAtlasIssueOpen}
                       showGithubLink={false}
@@ -909,7 +923,7 @@ export default function OnePageSessionStandardShell({
               ) : (
                 <FontAwesomeIcon icon={faCaretDown} className={styles.sectionToggleIcon} />
               )}
-              {renderSectionHeading('Results', showResults ? null : 'View')}
+              {renderSectionHeading(tr('Results'), showResults ? null : tr('View'))}
               {showResults && (
                 <div
                   className={`${styles.tooltip} ${styles.sectionHeaderTooltip}`}
@@ -917,8 +931,9 @@ export default function OnePageSessionStandardShell({
                 >
                   <FontAwesomeIcon icon={faQuestionCircle} />
                   <span className={styles.tooltiptext}>
-                    Click “Raw Results” to explore detailed breakdowns, filter by group membership, and export a pol.is
-                    report.
+                    {tr(
+                      'Click “Raw Results” to explore detailed breakdowns, filter by group membership, and export a pol.is report.',
+                    )}
                   </span>
                 </div>
               )}
@@ -958,7 +973,7 @@ export default function OnePageSessionStandardShell({
                     className={styles.sectionHeaderViewModeButton}
                   >
                     <FontAwesomeIcon icon={faExpand} />
-                    Raw Results
+                    {tr('Raw Results')}
                   </button>
                   {resultsBuilds.map(({ kind, mode, results, busy, helpId, label, busyLabel, help }) =>
                     results.canBuild ? (
@@ -1020,7 +1035,7 @@ export default function OnePageSessionStandardShell({
                   role="status"
                   data-testid="ce-session-agent-update-failed"
                 >
-                  Session Agent update failed: {agentUpdateFailure}
+                  {tr('Session Agent update failed: {failure}', { failure: agentUpdateFailure })}
                 </div>
               ) : agentUpdateProblem ? (
                 <div
@@ -1036,8 +1051,9 @@ export default function OnePageSessionStandardShell({
                   role="status"
                   data-testid="ce-session-agent-update-unchanged"
                 >
-                  No answers have changed since the last update, so the Session Agent already has them. Nothing was
-                  built or charged.
+                  {tr(
+                    'No answers have changed since the last update, so the Session Agent already has them. Nothing was built or charged.',
+                  )}
                 </div>
               ) : null}
               {resultsBuilds.map(({ kind, results, busy }) =>
@@ -1056,7 +1072,7 @@ export default function OnePageSessionStandardShell({
               )}
               <div>
                 {!showDemoAtlas && effectiveResultsViewMode === 'debateAtlas' && atlas.build && (
-                  <Suspense fallback={<LazyFallback label="Loading Atlas..." minHeight="30vh" />}>
+                  <Suspense fallback={<LazyFallback label={tr('Loading Atlas...')} minHeight="30vh" />}>
                     <SessionDebateAtlasView
                       build={atlas.build}
                       builds={atlas.builds}
@@ -1070,7 +1086,7 @@ export default function OnePageSessionStandardShell({
                   </Suspense>
                 )}
                 {effectiveResultsViewMode === 'polis' && (
-                  <Suspense fallback={<LazyFallback label="Loading..." minHeight="20vh" />}>
+                  <Suspense fallback={<LazyFallback label={tr('Loading...')} minHeight="20vh" />}>
                     <PolisReport
                       onePageDemo={true}
                       miniMode={true}
@@ -1112,12 +1128,12 @@ export default function OnePageSessionStandardShell({
                   </Suspense>
                 )}
                 {showDemoAnalysisView && effectiveResultsViewMode === 'analysis' && (
-                  <Suspense fallback={<LazyFallback label="Loading Analysis..." minHeight="30vh" />}>
+                  <Suspense fallback={<LazyFallback label={tr('Loading Analysis...')} minHeight="30vh" />}>
                     <DemoAnalysisWorkspace sessionSlug={slug} />
                   </Suspense>
                 )}
                 {showDemoAtlas && effectiveResultsViewMode === 'debateAtlas' && (
-                  <Suspense fallback={<LazyFallback label="Loading Atlas..." minHeight="30vh" />}>
+                  <Suspense fallback={<LazyFallback label={tr('Loading Atlas...')} minHeight="30vh" />}>
                     <div style={{ maxHeight: '80vh', overflowY: 'auto' }}>
                       <DebateMapAny
                         account={account}
@@ -1134,7 +1150,7 @@ export default function OnePageSessionStandardShell({
                   </Suspense>
                 )}
                 {effectiveResultsViewMode === 'riskMatrix' && riskMatrix.build && (
-                  <Suspense fallback={<LazyFallback label="Loading Risk Matrix..." minHeight="30vh" />}>
+                  <Suspense fallback={<LazyFallback label={tr('Loading Risk Matrix...')} minHeight="30vh" />}>
                     <SessionRiskMatrixView
                       build={riskMatrix.build}
                       builds={riskMatrix.builds}
@@ -1145,7 +1161,7 @@ export default function OnePageSessionStandardShell({
                   </Suspense>
                 )}
                 {isDemoSlug && !riskMatrix.build && effectiveResultsViewMode === 'riskMatrix' && (
-                  <Suspense fallback={<LazyFallback label="Loading Risk Matrix..." minHeight="30vh" />}>
+                  <Suspense fallback={<LazyFallback label={tr('Loading Risk Matrix...')} minHeight="30vh" />}>
                     <RiskMatrix
                       embedded={true}
                       onOpenAtlasNode={onCorpusAtlasIssueOpen}
@@ -1161,13 +1177,11 @@ export default function OnePageSessionStandardShell({
                     !results.build &&
                     (busy || (results.loaded && !results.error)) ? (
                       <p key={kind} className={styles.resultsBuildEmpty} data-testid={`ce-session-${kind}-empty`}>
-                        {busy ? (
-                          busyLabel
-                        ) : (
-                          <>
-                            Not built yet. Press <strong>{label}</strong> above to build it from the responses so far.
-                          </>
-                        )}
+                        {busy
+                          ? busyLabel
+                          : trRich('Not built yet. Press {button} above to build it from the responses so far.', {
+                              button: <strong>{label}</strong>,
+                            })}
                       </p>
                     ) : null,
                   )}

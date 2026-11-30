@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import styles from './CheckboxMultiSelect.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type CheckboxOption = {
   value?: unknown;
@@ -207,7 +208,7 @@ const CheckboxMultiSelect = ({
           onClick={handleControlClick}
           aria-haspopup="true"
           aria-expanded={open}
-          aria-label={ariaLabel || placeholder || 'Select options'}
+          aria-label={ariaLabel || placeholder || tr('Select options')}
           disabled={disabled}
         >
           <span className={styles.controlLabel}>{controlLabel}</span>
@@ -218,15 +219,15 @@ const CheckboxMultiSelect = ({
             type="button"
             className={styles.clear}
             onClick={handleClearAll}
-            aria-label="Clear all"
-            title="Clear all"
+            aria-label={tr('Clear all')}
+            title={tr('Clear all')}
           >
             ×
           </button>
         )}
       </div>
       {open && (
-        <div className={styles.menu} role="group" aria-label={ariaLabel || placeholder || 'Options'}>
+        <div className={styles.menu} role="group" aria-label={ariaLabel || placeholder || tr('Options')}>
           <div className={styles.searchRow}>
             <input
               ref={searchRef}
@@ -237,14 +238,14 @@ const CheckboxMultiSelect = ({
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={handleSearchKeyDown}
-              placeholder="Search..."
+              placeholder={tr('Search...')}
               autoComplete="off"
               disabled={disabled}
             />
           </div>
           <div className={styles.list} ref={listRef}>
             {filteredOptions.length === 0 ? (
-              <div className={styles.empty}>No matches</div>
+              <div className={styles.empty}>{tr('No matches')}</div>
             ) : (
               filteredOptions.map((option, index) => {
                 const key = toOptionKey(option);

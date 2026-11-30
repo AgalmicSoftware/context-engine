@@ -1,5 +1,6 @@
 import { Alert } from 'reactstrap';
 import { resolveWorkerResponseHydrationRun } from '../../utilities/survey/workerResponseHydrationRuntime';
+import { tr } from '../../utilities/i18n/translate';
 
 export default function WorkerResponseHydrationNotice({
   sessionConfig,
@@ -20,8 +21,9 @@ export default function WorkerResponseHydrationNotice({
   if (!run || !partialRuns?.[run.key]) return null;
   return (
     <Alert color="warning" role="alert">
-      Only part of this session’s responses could be loaded. Results and exports may omit answers or recent edits. The
-      session has exceeded the current loading limit.
+      {tr(
+        'Only part of this session’s responses could be loaded. Results and exports may omit answers or recent edits. The session has exceeded the current loading limit.',
+      )}
     </Alert>
   );
 }

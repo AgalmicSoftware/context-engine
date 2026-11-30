@@ -24,6 +24,7 @@ import {
   resolveAgentClientLoginEnvelopeFromEvent,
   resolveAgentResultsAuthFailureReason,
 } from './onePageSessionAgentController';
+import { tr } from '../../utilities/i18n/translate';
 
 export type OnePageSessionAgentState = {
   agentAnswerState: unknown;
@@ -263,7 +264,7 @@ export const createOnePageSessionAgentActions = ({
       } else {
         setState({
           agentQuestionsStatus: 'error',
-          agentQuestionSubmitError: result.reason || 'Could not load Agent questions.',
+          agentQuestionSubmitError: result.reason || tr('Could not load Agent questions.'),
         });
       }
       return result;
@@ -318,7 +319,7 @@ export const createOnePageSessionAgentActions = ({
     if (state.agentSubmittingQuestionIds.has(question.questionId)) return;
     const envelope = state.agentClientEnvelope;
     if (!ports.envelopeAllowsSubmit(envelope, state.agentSessionMeta)) {
-      setState({ agentQuestionSubmitError: 'Submitting from the client is not enabled for this deployment yet.' });
+      setState({ agentQuestionSubmitError: tr('Submitting from the client is not enabled for this deployment yet.') });
       return;
     }
     const requestSnapshot = beginRequest('submit');
@@ -344,7 +345,7 @@ export const createOnePageSessionAgentActions = ({
           agentSubmittingQuestionIds: new Set(
             [...prev.agentSubmittingQuestionIds].filter((id) => id !== question.questionId),
           ),
-          agentQuestionSubmitError: result.reason || 'Could not submit this answer.',
+          agentQuestionSubmitError: result.reason || tr('Could not submit this answer.'),
         }));
       }
       return;
@@ -369,7 +370,7 @@ export const createOnePageSessionAgentActions = ({
     resetAgentAuthState();
     void logoutClientAuth().catch(() => {
       if (!disposed)
-        setState({ agentQuestionSubmitError: 'Could not disconnect the saved wallet. Try logging out again.' });
+        setState({ agentQuestionSubmitError: tr('Could not disconnect the saved wallet. Try logging out again.') });
     });
   };
 

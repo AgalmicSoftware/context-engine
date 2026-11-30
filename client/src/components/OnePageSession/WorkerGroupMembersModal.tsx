@@ -7,6 +7,7 @@ import { getShortenedAddress } from '../../utilities/ui/displayHelpers.js';
 import { buildPublicRoute } from '../../utilities/ui/publicUrl.js';
 import { withCurrentWorkerHint } from '../../utilities/ui/currentWorkerHint';
 import sbtPageStyles from '../SBTs/SBTPage.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 export const workerGroupPrincipalIdentity = (member: WorkerGroupMember): string => {
   const principal = member.principal;
@@ -18,9 +19,9 @@ export const workerGroupPrincipalIdentity = (member: WorkerGroupMember): string 
 
 const workerGroupPrincipalKindLabel = (member: WorkerGroupMember): string => {
   const kind = member.principal?.kind;
-  if (kind === 'passkey_account') return 'Passkey';
-  if (kind === 'telegram') return 'Agent';
-  if (kind === 'agent') return 'Agent';
+  if (kind === 'passkey_account') return tr('Passkey');
+  if (kind === 'telegram') return tr('Agent');
+  if (kind === 'agent') return tr('Agent');
   return '';
 };
 
@@ -54,7 +55,7 @@ const WorkerGroupMembersModal = ({
   status,
 }: WorkerGroupMembersModalProps) => {
   const closeButton = (
-    <button type="button" className={sbtPageStyles.modalCloseButton} onClick={onClose} aria-label="Close members">
+    <button type="button" className={sbtPageStyles.modalCloseButton} onClick={onClose} aria-label={tr('Close members')}>
       <FontAwesomeIcon icon={faTimes} />
     </button>
   );
@@ -74,7 +75,7 @@ const WorkerGroupMembersModal = ({
         <div className={sbtPageStyles.modalTitleStack}>
           <div className={sbtPageStyles.modalTitleRow}>
             <span className={sbtPageStyles.modalTitle}>
-              {group.label} members
+              {tr('{groupLabel} members', { groupLabel: group.label })}
               {showCount ? <span className={sbtPageStyles.modalTitleCount}>({memberCount})</span> : null}
             </span>
           </div>
@@ -84,18 +85,20 @@ const WorkerGroupMembersModal = ({
         <div className={sbtPageStyles.userList}>
           {status === 'loading' && members.length === 0 ? (
             <div className={sbtPageStyles.emptyState}>
-              <FontAwesomeIcon icon={faSpinner} spin size="2x" aria-label="Loading members" />
+              <FontAwesomeIcon icon={faSpinner} spin size="2x" aria-label={tr('Loading members')} />
             </div>
           ) : null}
           {status === 'error' ? (
             <div className={sbtPageStyles.emptyState}>
               {memberDirectoryUnavailable
-                ? 'Individual members are not available from this session’s current Worker. The total member count is still available.'
-                : `Members could not be loaded (${error}).`}
+                ? tr(
+                    'Individual members are not available from this session’s current Worker. The total member count is still available.',
+                  )
+                : tr('Members could not be loaded ({error}).', { error })}
             </div>
           ) : null}
           {status === 'ready' && members.length === 0 && !nextCursor ? (
-            <div className={sbtPageStyles.emptyState}>No members found.</div>
+            <div className={sbtPageStyles.emptyState}>{tr('No members found.')}</div>
           ) : null}
           {members.map((member) => {
             const identity = workerGroupPrincipalIdentity(member);
@@ -135,7 +138,7 @@ const WorkerGroupMembersModal = ({
           })}
           {nextCursor ? (
             <button type="button" onClick={onLoadMore} disabled={status === 'loading'}>
-              {status === 'loading' ? 'Loading…' : 'Load more'}
+              {status === 'loading' ? tr('Loading…') : tr('Load more')}
             </button>
           ) : null}
         </div>

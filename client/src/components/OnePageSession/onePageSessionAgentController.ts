@@ -8,6 +8,7 @@ import {
 import { resolveWorkerCanonicalSessionIdHex } from '../../utilities/session/sessionWorkerDiscovery.js';
 import { normalizeWorkerUrl } from '../../utilities/worker/workerUrl.js';
 import type { AgentResultsDataset } from '../../utilities/session/agentSessionBackend';
+import { tr } from '../../utilities/i18n/translate';
 
 export type UnknownRecord = Record<string, unknown>;
 
@@ -165,7 +166,7 @@ export const buildAgentAuthFailureState = (reason: unknown = ''): OnePageSession
   agentResultsStatus: 'idle',
   agentResults: null,
   agentPolisDataset: null,
-  agentQuestionSubmitError: String(reason || 'Agent session expired. Paste a fresh agent token.'),
+  agentQuestionSubmitError: String(reason || tr('Agent session expired. Paste a fresh agent token.')),
 });
 
 export const buildAgentDataResetState = (): OnePageSessionAgentDataResetState => ({

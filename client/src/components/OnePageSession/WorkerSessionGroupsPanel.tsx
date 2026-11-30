@@ -25,6 +25,7 @@ import { WorkerGroupCreateMessage } from '../Shared/WorkerGroupCreateForm';
 import WorkerGroupMembershipPanel from './WorkerGroupMembershipPanel';
 import WorkerParticipantGroupCreatePanel from './WorkerParticipantGroupCreatePanel';
 import styles from './OnePageSession.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -372,13 +373,13 @@ const WorkerSessionGroupsPanel = ({
     if (createOnly) {
       return (
         <WorkerGroupCreateMessage sessionName={activeSessionName} sessionSlug={canonicalSessionSlug}>
-          Groups can’t be created here because this session’s settings could not be read.
+          {tr('Groups can’t be created here because this session’s settings could not be read.')}
         </WorkerGroupCreateMessage>
       );
     }
     return (
       <div className={styles.workerGroupNotice}>
-        Groups can’t be shown because this session’s settings could not be read.
+        {tr('Groups can’t be shown because this session’s settings could not be read.')}
       </div>
     );
   }
@@ -387,11 +388,13 @@ const WorkerSessionGroupsPanel = ({
     if (createOnly) {
       return (
         <WorkerGroupCreateMessage sessionName={activeSessionName} sessionSlug={canonicalSessionSlug}>
-          Group creation is unavailable because this session does not have a configured worker.
+          {tr('Group creation is unavailable because this session does not have a configured worker.')}
         </WorkerGroupCreateMessage>
       );
     }
-    return <div className={styles.workerGroupNotice}>This session does not have a configured Cloudflare worker.</div>;
+    return (
+      <div className={styles.workerGroupNotice}>{tr('This session does not have a configured Cloudflare worker.')}</div>
+    );
   }
 
   const shouldUseParticipantCreate =
@@ -438,13 +441,13 @@ const WorkerSessionGroupsPanel = ({
     if (!normalizedAccount) {
       return (
         <WorkerGroupCreateMessage
-          actionLabel="Sign in"
+          actionLabel={tr('Sign in')}
           onAction={requestActionAuthentication}
           sessionName={activeSessionName}
           sessionSlug={canonicalSessionSlug}
           testId="ce-session-worker-groups-login"
         >
-          Sign in to verify permission to create a group in this session.
+          {tr('Sign in to verify permission to create a group in this session.')}
         </WorkerGroupCreateMessage>
       );
     }
@@ -469,7 +472,7 @@ const WorkerSessionGroupsPanel = ({
     }
     return (
       <WorkerGroupCreateMessage sessionName={activeSessionName} sessionSlug={canonicalSessionSlug}>
-        Only the configured session admin can create groups.
+        {tr('Only the configured session admin can create groups.')}
       </WorkerGroupCreateMessage>
     );
   };
@@ -477,14 +480,14 @@ const WorkerSessionGroupsPanel = ({
   if (!authenticateOnRender && !workerToken && !allowAnonymousGroupDiscovery) {
     return (
       <div className={styles.workerGroupNotice}>
-        <span>{authError || 'Join to sign in and view this linked group.'}</span>
+        <span>{authError || tr('Join to sign in and view this linked group.')}</span>
         <button
           type="button"
           className={styles.agentPrimaryButton}
           disabled={authStatus === 'loading'}
           onClick={() => requestJoinAuthentication(groupIdFilter)}
         >
-          {authStatus === 'loading' ? 'Signing in…' : 'Join'}
+          {authStatus === 'loading' ? tr('Signing in…') : tr('Join')}
         </button>
       </div>
     );
@@ -494,9 +497,9 @@ const WorkerSessionGroupsPanel = ({
     if (createOnly) return <div data-testid="ce-session-worker-groups-native">{renderCreatePanel()}</div>;
     return (
       <div className={styles.workerGroupNotice} data-testid="ce-session-worker-groups-login">
-        <span>Sign in to view or join this session’s groups.</span>
+        <span>{tr('Sign in to view or join this session’s groups.')}</span>
         <button type="button" className={styles.agentPrimaryButton} onClick={requestActionAuthentication}>
-          Sign in
+          {tr('Sign in')}
         </button>
       </div>
     );
@@ -506,13 +509,13 @@ const WorkerSessionGroupsPanel = ({
     return (
       <div className={styles.workerGroupsPanel} data-testid="ce-session-worker-groups-native">
         {authStatus === 'loading' ? (
-          <div className={styles.workerGroupNotice}>Authenticating with the session…</div>
+          <div className={styles.workerGroupNotice}>{tr('Authenticating with the session…')}</div>
         ) : null}
         {authError ? (
           <div className={styles.workerGroupNotice}>
             <span>{authError}</span>
             <button type="button" className={styles.agentSecondaryButton} onClick={() => void authenticate()}>
-              Retry
+              {tr('Retry')}
             </button>
           </div>
         ) : null}
@@ -524,13 +527,13 @@ const WorkerSessionGroupsPanel = ({
   return (
     <div className={styles.workerGroupsPanel} data-testid="ce-session-worker-groups-native">
       {authStatus === 'loading' ? (
-        <div className={styles.workerGroupNotice}>Authenticating with the session…</div>
+        <div className={styles.workerGroupNotice}>{tr('Authenticating with the session…')}</div>
       ) : null}
       {authError ? (
         <div className={styles.workerGroupNotice}>
           <span>{authError}</span>
           <button type="button" className={styles.agentSecondaryButton} onClick={() => void authenticate()}>
-            Retry
+            {tr('Retry')}
           </button>
         </div>
       ) : null}

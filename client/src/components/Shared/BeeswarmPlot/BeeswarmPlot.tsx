@@ -8,6 +8,7 @@ import BeeswarmTooltip, {
   TOOLTIP_OFFSET,
   type TooltipLayout,
 } from './BeeswarmTooltip';
+import { tr } from '../../../utilities/i18n/translate';
 export {
   buildBeeswarmTooltipSegmentClassName,
   buildBeeswarmTooltipStatClassName,
@@ -176,11 +177,11 @@ export default function BeeswarmPlot({
   layoutYRange,
   collisionRadius = 7,
   pointRadius = POINT_RADIUS,
-  axisLabels = ['Consensus', 'Difference'],
-  ariaLabel = 'Question beeswarm plot',
+  axisLabels = [tr('Consensus'), tr('Difference')],
+  ariaLabel = tr('Question beeswarm plot'),
   testIdPrefix = 'ce-beeswarm',
-  emptyStateText = 'No questions yet',
-  noResponsesText = 'No responses yet',
+  emptyStateText = tr('No questions yet'),
+  noResponsesText = tr('No responses yet'),
   responsesAvailable,
   tooltipsEnabled = true,
   tooltipPortal = false,
@@ -423,8 +424,8 @@ export default function BeeswarmPlot({
         )
       ) : showIdleSummary ? (
         <div className={styles.hoverPanel} data-testid={`${testIdPrefix}-hover`}>
-          <p className={styles.hoverLabel}>Hover a question to inspect the split.</p>
-          <p className={styles.hoverMeta}>Consensus sits on the left. Difference grows to the right.</p>
+          <p className={styles.hoverLabel}>{tr('Hover a question to inspect the split.')}</p>
+          <p className={styles.hoverMeta}>{tr('Consensus sits on the left. Difference grows to the right.')}</p>
         </div>
       ) : null}
 
@@ -466,7 +467,7 @@ export default function BeeswarmPlot({
                   style={getPointStyle?.(point, index)}
                   data-testid={`${testIdPrefix}-point-${index}`}
                   role="button"
-                  aria-label={point.label || `Point ${index + 1}`}
+                  aria-label={point.label || tr('Point {number}', { number: index + 1 })}
                   aria-pressed={pinnedKey === point.key}
                   onMouseEnter={(event) => handleHover(point, index, event)}
                   onMouseMove={(event) => updateTooltipPosition(event, point)}

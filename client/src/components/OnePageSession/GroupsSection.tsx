@@ -23,6 +23,7 @@ import { SESSION_GROUPS_SECTION_ID } from './sessionSectionIds';
 import WorkerGroupsLoading from './WorkerGroupsLoading';
 import WorkerSessionGroupsPanel from './WorkerSessionGroupsPanel';
 import LinkedWorkerGroup, { type LinkedWorkerGroupReference } from './LinkedWorkerGroup';
+import { tr } from '../../utilities/i18n/translate';
 
 // Only registry (on-chain) sessions render the SBT groups page, so Worker-native Groups skip its code.
 const SBTsPage = lazyWithRetry(() => import('../SBTs/SBTsPage'));
@@ -190,7 +191,10 @@ const OnePageSessionGroupsSection = ({
           ) : (
             <FontAwesomeIcon icon={faCaretDown} className={styles.sectionToggleIcon} />
           )}
-          {renderSectionHeading(usesRegistryGroups ? t('sbts') : 'Groups', showGroups ? null : 'Join or Create')}
+          {renderSectionHeading(
+            usesRegistryGroups ? t('sbts') : tr('Groups'),
+            showGroups ? null : tr('Join or Create'),
+          )}
           {showGroups ? (
             <div
               className={`${styles.tooltip} ${styles.sectionHeaderTooltip}`}
@@ -198,7 +202,7 @@ const OnePageSessionGroupsSection = ({
             >
               <FontAwesomeIcon icon={faQuestionCircle} />
               <span className={styles.tooltiptext}>
-                Use groups to organize people and manage access to shared content and tools.
+                {tr('Use groups to organize people and manage access to shared content and tools.')}
               </span>
             </div>
           ) : null}
@@ -210,7 +214,7 @@ const OnePageSessionGroupsSection = ({
               {usesRegistryGroups ? (
                 <button type="button" onClick={onGroupsViewAll} className={styles.sectionHeaderActionButton}>
                   <FontAwesomeIcon icon={faExpand} />
-                  View All
+                  {tr('View All')}
                 </button>
               ) : null}
               {canCreateGroup ? (
@@ -221,7 +225,7 @@ const OnePageSessionGroupsSection = ({
                   data-testid={E2E_TESTIDS.SBTS_CREATE_TOGGLE}
                 >
                   <FontAwesomeIcon icon={faPlus} />
-                  {showEmbeddedCreateGroup ? 'Exit' : 'Create'}
+                  {showEmbeddedCreateGroup ? tr('Exit') : tr('Create')}
                 </button>
               ) : null}
               {usesWorkerNativeGroups ? (
@@ -230,8 +234,8 @@ const OnePageSessionGroupsSection = ({
                   onClick={() => setWorkerGroupsRefreshNonce((nonce) => nonce + 1)}
                   className={styles.groupsRefreshButton}
                   data-ce-control-appearance="frameless"
-                  aria-label="Refresh groups"
-                  title="Refresh groups"
+                  aria-label={tr('Refresh groups')}
+                  title={tr('Refresh groups')}
                 >
                   <FontAwesomeIcon icon={faSyncAlt} />
                 </button>
@@ -278,11 +282,13 @@ const OnePageSessionGroupsSection = ({
                 <section
                   className={styles.workerGroupsPanel}
                   data-testid={E2E_TESTIDS.SESSION_ADVANCED_ONCHAIN_ACCESS_GATES}
-                  aria-label="Advanced on-chain access gates"
+                  aria-label={tr('Advanced on-chain access gates')}
                 >
-                  <h3>Advanced on-chain access gates</h3>
+                  <h3>{tr('Advanced on-chain access gates')}</h3>
                   <p className={styles.workerGroupNotice}>
-                    These external conditions are configured in this session profile. Native Groups remain Worker-owned.
+                    {tr(
+                      'These external conditions are configured in this session profile. Native Groups remain Worker-owned.',
+                    )}
                   </p>
                   {configuredOnChainConditions.length ? (
                     configuredOnChainConditions.map((condition) => (
@@ -292,13 +298,16 @@ const OnePageSessionGroupsSection = ({
                       >
                         <strong>{condition.contract}</strong>
                         <span>
-                          Chain {condition.chainId} · match {condition.anyOrAll}
+                          {tr('Chain {chainId} · match {anyOrAll}', {
+                            chainId: condition.chainId,
+                            anyOrAll: condition.anyOrAll,
+                          })}
                         </span>
                       </div>
                     ))
                   ) : (
                     <div className={styles.workerGroupNotice}>
-                      No explicit on-chain access conditions are configured.
+                      {tr('No explicit on-chain access conditions are configured.')}
                     </div>
                   )}
                 </section>
@@ -340,7 +349,7 @@ const OnePageSessionGroupsSection = ({
             </Suspense>
           ) : (
             <div className={styles.workerGroupNotice} data-testid={E2E_TESTIDS.SESSION_GROUPS_UNAVAILABLE}>
-              Groups are unavailable because this session has no valid Worker or registry Groups authority.
+              {tr('Groups are unavailable because this session has no valid Worker or registry Groups authority.')}
             </div>
           )}
         </div>

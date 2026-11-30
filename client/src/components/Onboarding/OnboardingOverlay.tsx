@@ -4,8 +4,9 @@ import { faArrowLeft, faArrowRight } from '@fortawesome/free-solid-svg-icons';
 import type { RootState } from '../../reducers/index.js';
 import 'assets/css/contextEngine.scss';
 import styles from './OnboardingOverlay.module.scss';
-import { WELCOME_SLIDES, getWelcomeSlide } from '../MainContent/welcomeSlides.js';
+import { WELCOME_SLIDES, getWelcomeSlide, splitWelcomeBullet } from '../MainContent/welcomeSlides.js';
 import { ONBOARDING_COMPLETE_STORAGE_KEY } from './onboardingConfig.js';
+import { tr } from '../../utilities/i18n/translate';
 
 const IMAGE_CLASS_BY_SLIDE_KEY: Record<string, string> = {
   intro: styles.mediaImageIntro,
@@ -59,9 +60,7 @@ const OnboardingOverlay = () => {
     goToNextStep();
   };
   const slideClickHandler = onboardingStep === 1 ? advanceOrComplete : undefined;
-  const bulletPoints = Array.isArray(currentSlide?.bulletPoints)
-    ? currentSlide.bulletPoints.filter((point: { bold?: string; text?: string }) => point?.bold || point?.text)
-    : [];
+  const bulletPoints = Array.isArray(currentSlide?.bulletPoints) ? currentSlide.bulletPoints.filter(Boolean) : [];
   const slideLayout = String(currentSlide.mediaLayout || 'default').trim() || 'default';
   const slideKey = String(currentSlide.key || '').trim();
   const mediaButtonClassName = [
@@ -84,7 +83,7 @@ const OnboardingOverlay = () => {
       <div className={`block-gradient-slow ${styles.panelFrame}`}>
         <div className={styles.panel} data-slide-key={slideKey} data-slide-layout={slideLayout}>
           <button type="button" className={styles.skipButton} onClick={completeOnboarding}>
-            Skip
+            {tr('Skip')}
           </button>
 
           <div
@@ -120,7 +119,7 @@ const OnboardingOverlay = () => {
                   <img
                     className={mediaImageClassName}
                     src={currentSlide.image}
-                    alt={currentSlide.imageAlt || title || 'Welcome slide'}
+                    alt={currentSlide.imageAlt || title || tr('Welcome slide')}
                     data-slide-key={slideKey}
                     data-slide-layout={slideLayout}
                   />
@@ -134,15 +133,20 @@ const OnboardingOverlay = () => {
                   style={{ display: bulletPoints.length > 0 ? 'flex' : 'none' }}
                 >
                   <ul className={styles.bulletList} data-testid="ce-onboarding-bullets">
-                    {bulletPoints.map((point: { bold?: string; text?: string }, index: number) => (
-                      <li key={`${slideKey}-${index}`}>
-                        <h4 className={styles.bulletText}>
-                          {point.bold ? <strong>{point.bold}</strong> : null}
-                          {point.bold && point.text ? ' ' : null}
-                          {point.text ? <span className={styles.bulletTrailing}>{point.text}</span> : null}
-                        </h4>
-                      </li>
-                    ))}
+                    {bulletPoints.map((bullet, index) => {
+                      const { before, beforeGap, bold, afterGap, after } = splitWelcomeBullet(bullet);
+                      return (
+                        <li key={`${slideKey}-${index}`}>
+                          <h4 className={styles.bulletText}>
+                            {before ? <span className={styles.bulletTrailing}>{before}</span> : null}
+                            {beforeGap}
+                            {bold ? <strong>{bold}</strong> : null}
+                            {afterGap}
+                            {after ? <span className={styles.bulletTrailing}>{after}</span> : null}
+                          </h4>
+                        </li>
+                      );
+                    })}
                   </ul>
                 </div>
               </div>
@@ -156,7 +160,7 @@ const OnboardingOverlay = () => {
                     className={styles.takeSurveyButton}
                     data-ce-control-appearance="frameless"
                     onClick={goToPreviousStep}
-                    aria-label="Back"
+                    aria-label={tr('Back')}
                   >
                     <FontAwesomeIcon className={styles.takeSurveyIcon} icon={faArrowLeft} />
                   </button>
@@ -175,7 +179,7 @@ const OnboardingOverlay = () => {
                   className={styles.takeSurveyButton}
                   data-ce-control-appearance="frameless"
                   onClick={advanceOrComplete}
-                  aria-label={isLastSlide ? 'Complete onboarding' : 'Next'}
+                  aria-label={isLastSlide ? tr('Complete onboarding') : tr('Next')}
                 >
                   <FontAwesomeIcon className={styles.takeSurveyIcon} icon={faArrowRight} />
                 </button>

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { tr } from '../../utilities/i18n/translate';
 import { subscribeToToasts } from '../../utilities/ui/toastBus.js';
 
 type ToastPosition = 'bottom-right';
@@ -138,7 +139,7 @@ const CEToaster = ({ position = 'bottom-right', toastOptions = {} }: CEToasterPr
               </div>
               <div style={{ flex: 1 }}>{toast.message}</div>
               <button
-                aria-label={`Dismiss notification: ${toast.message}`}
+                aria-label={tr('Dismiss notification: {message}', { message: toast.message })}
                 onClick={() => {
                   const timer = timersRef.current.get(toast.id);
                   if (timer) {

@@ -1,18 +1,29 @@
 import React, { useState } from 'react';
 import CEConfirmDialog from './CEConfirmDialog';
 import { loadPastedAnswers, takeAnswersHandoffNote, type AnswersHandoffNote } from '../../utilities/ui/answersHandoff';
-
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
 /** What a "Copy my answers" link brought to this browser, in plain words. */
 export const describeLoadedAnswers = ({ typed, interview, kept }: { typed: number; interview: number; kept: number }) =>
   [
-    typed ? `Loaded ${plural(typed, 'answer')}.` : '',
-    interview ? `Loaded ${plural(interview, 'interview answer')}: open Interview to review them.` : '',
-    kept
-      ? `${plural(kept, 'copied answer')} ${kept === 1 ? 'was' : 'were'} not loaded, because this browser already holds answers of its own.`
+    typed ? trPlural(typed, 'Loaded {count} answer.', 'Loaded {count} answers.', { count: typed }) : '',
+    interview
+      ? trPlural(
+          interview,
+          'Loaded {count} interview answer: open Interview to review them.',
+          'Loaded {count} interview answers: open Interview to review them.',
+          { count: interview },
+        )
       : '',
-    typed || interview ? 'Check them, then sign in and submit.' : '',
+    kept
+      ? trPlural(
+          kept,
+          '{count} copied answer was not loaded, because this browser already holds answers of its own.',
+          '{count} copied answers were not loaded, because this browser already holds answers of its own.',
+          { count: kept },
+        )
+      : '',
+    typed || interview ? tr('Check them, then sign in and submit.') : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -32,10 +43,10 @@ const AnswersHandoffArrival = () => {
       <CEConfirmDialog
         isOpen
         testId="ce-answers-handoff-loaded"
-        title="Your answers are here"
+        title={tr('Your answers are here')}
         body={describeLoadedAnswers(note)}
-        confirmLabel="OK"
-        cancelLabel="Close"
+        confirmLabel={tr('OK')}
+        cancelLabel={tr('Close')}
         onConfirm={close}
         onCancel={close}
       />
@@ -45,15 +56,15 @@ const AnswersHandoffArrival = () => {
     <CEConfirmDialog
       isOpen
       testId="ce-answers-handoff-paste"
-      title="Paste your copied answers"
+      title={tr('Paste your copied answers')}
       body={
         <>
           <textarea
             className="form-control"
             rows={5}
-            aria-label="Copied answers"
+            aria-label={tr('Copied answers')}
             aria-describedby="ce-answers-handoff-paste-status"
-            placeholder="Paste the whole message you copied"
+            placeholder={tr('Paste the whole message you copied')}
             value={pasted}
             onChange={(event) => setPasted(event.target.value)}
             data-testid="ce-answers-handoff-paste-box"
@@ -63,8 +74,8 @@ const AnswersHandoffArrival = () => {
           </p>
         </>
       }
-      confirmLabel="Load answers"
-      cancelLabel="Cancel"
+      confirmLabel={tr('Load answers')}
+      cancelLabel={tr('Cancel')}
       onConfirm={() => {
         void loadPastedAnswers(pasted).then(setError);
       }}

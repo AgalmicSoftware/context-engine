@@ -5,6 +5,7 @@ import { trimSessionSlug as normalizeSlug } from '../../utilities/session/sessio
 import styles from './SessionChipSelector.module.scss';
 import SessionTestEthBadge from './SessionTestEthBadge';
 import { getSessionConfigBySlug } from '../../utilities/web3/sessionConfigResolvers';
+import { tr } from '../../utilities/i18n/translate';
 
 type CSSVariableStyle = React.CSSProperties & {
   [key: `--${string}`]: string | number | undefined;
@@ -59,11 +60,11 @@ const SessionChipSelector = ({
   options = [],
   onToggle,
   onOpen,
-  emptyText = 'No sessions available.',
+  emptyText = tr('No sessions available.'),
   className = '',
   collapsedLimit = 0,
-  expandLabel = 'See more',
-  collapseLabel = 'Show less',
+  expandLabel = tr('See more'),
+  collapseLabel = tr('Show less'),
   expandToggleTestId = '',
 }: SessionChipSelectorProps) => {
   const list = Array.isArray(options) ? options : [];
@@ -150,14 +151,14 @@ const SessionChipSelector = ({
                   />
                 </span>
 
-                {option.primary ? <span className={styles.primaryBadge}>Primary</span> : null}
+                {option.primary ? <span className={styles.primaryBadge}>{tr('Primary')}</span> : null}
 
                 {(option.href || option.showOpen) && (
                   <span
                     className={styles.externalLink}
                     data-testid={option.openTestId}
                     aria-hidden="true"
-                    title={option.openTitle || `Open session ${option.label}`}
+                    title={option.openTitle || tr('Open session {session}', { session: option.label })}
                     data-featured-card-ignore-nav="true"
                     onClick={handleOpenClick}
                   >
@@ -195,7 +196,11 @@ const SessionChipSelector = ({
           aria-expanded={expanded}
           data-testid={expandToggleTestId || undefined}
         >
-          {expanded ? collapseLabel : `${expandLabel}${hiddenCount > 0 ? ` (${hiddenCount} more)` : ''}`}
+          {expanded
+            ? collapseLabel
+            : hiddenCount > 0
+              ? tr('{label} ({count} more)', { label: expandLabel, count: hiddenCount })
+              : expandLabel}
         </button>
       ) : null}
     </div>

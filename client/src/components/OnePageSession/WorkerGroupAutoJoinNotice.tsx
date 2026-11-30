@@ -2,6 +2,7 @@ import React, { useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { VOICE_DIALOG_NOTICE_SLOT_ID } from '../../utilities/ui/voiceDialogNoticeSlot';
 import styles from './WorkerGroupAutoJoinNotice.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 // A link can open the voice dialog over the page. The notice moves into it, so someone who signs in from the
 // dialog still sees which group they'll join, and can cancel.
@@ -27,7 +28,7 @@ export default function WorkerGroupAutoJoinNotice({
   const notice = (
     <section
       className={dialogSlot ? `${styles.notice} ${styles.noticeInDialog}` : styles.notice}
-      aria-label="Group auto-join"
+      aria-label={tr('Group auto-join')}
       data-testid="ce-session-worker-group-auto-join"
     >
       <p className={styles.message} role={isError ? 'alert' : 'status'}>

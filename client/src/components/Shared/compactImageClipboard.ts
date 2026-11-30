@@ -1,4 +1,6 @@
-const CLIPBOARD_GENERIC_ERROR = 'Clipboard does not contain a supported image or URL.';
+import { tr } from '../../utilities/i18n/translate';
+
+const CLIPBOARD_GENERIC_ERROR = tr('Clipboard does not contain a supported image or URL.');
 const ARWEAVE_TXID_RE = /^[A-Za-z0-9_-]{43}$/;
 
 const SUPPORTED_IMAGE_MIME_TO_EXT: Record<string, string> = Object.freeze({

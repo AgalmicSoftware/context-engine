@@ -27,6 +27,7 @@ import { isKnownPrivateSession } from '../../utilities/worker/workerGroupReadPro
 import WorkerGroupAutoJoinNotice from './WorkerGroupAutoJoinNotice';
 import WorkerGroupCodeField, { WORKER_GROUP_INVITE_NEEDED } from './WorkerGroupCodeField';
 import styles from './WorkerGroupAutoJoinNotice.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 export type WorkerGroupAutoJoinProps = {
   sessionConfig: unknown;
@@ -68,7 +69,7 @@ function AutoJoinIntent({
   const cancelRef = useRef(() => {});
   const [groupLabel, setGroupLabel] = useState(groupId);
   const [retry, setRetry] = useState(0);
-  const [progress, setProgress] = useState<Progress>({ phase: 'loading', message: 'Preparing to join group…' });
+  const [progress, setProgress] = useState<Progress>({ phase: 'loading', message: tr('Preparing to join group…') });
   // The link's invite, or one the person typed; it stays in this tab.
   const [token, setToken] = useState(intent.token || '');
   const [publicGroup, setPublicGroup] = useState<PublicGroup>('unknown');
@@ -86,7 +87,7 @@ function AutoJoinIntent({
         if (!active) return;
         if (group) setGroupLabel(group.label);
         // An unlisted group keeps its name until its member signs in.
-        else setGroupLabel('Group invitation');
+        else setGroupLabel(tr('Group invitation'));
         setPublicGroup(!group ? 'absent' : group.joinMode === 'open' ? 'open' : 'secret');
       })
       .catch(() => {
@@ -106,7 +107,7 @@ function AutoJoinIntent({
     onConsumed();
     clearPendingAutoJoin(intent);
     finishWorkerGroupAutoJoin(sessionSlug, groupId);
-    setProgress({ phase: 'cancelled', message: 'Auto-join cancelled. Join whenever you choose.' });
+    setProgress({ phase: 'cancelled', message: tr('Auto-join cancelled. Join whenever you choose.') });
     return true;
   }, [groupId, intent, onConsumed, sessionId, sessionSlug, workerUrl]);
 
@@ -137,7 +138,7 @@ function AutoJoinIntent({
       clearPendingAutoJoin(intent);
       finishWorkerGroupAutoJoin(sessionSlug, groupId, sessionId, token);
     };
-    setProgress({ phase: 'loading', message: 'Preparing to join group…' });
+    setProgress({ phase: 'loading', message: tr('Preparing to join group…') });
     void (async () => {
       try {
         const { getWorkerSessionToken, isPrivateSessionRefusal, joinWorkerGroup, loadWorkerGroupOverview } =
@@ -169,14 +170,14 @@ function AutoJoinIntent({
         const group = overview?.groups.find((candidate) => candidate.groupId === groupId);
         if (group) setGroupLabel(group.label);
         if (group?.joinMode === 'open') {
-          if (!canAutoJoinWorkerGroup(group)) throw new Error('This group is not open for joining.');
+          if (!canAutoJoinWorkerGroup(group)) throw new Error(tr('This group is not open for joining.'));
           if (consumeCancellation()) return;
-          setProgress({ phase: 'joining', message: `Joining ${group.label}…` });
+          setProgress({ phase: 'joining', message: tr('Joining {groupLabel}…', { groupLabel: group.label }) });
           await joinWorkerGroup({ ...request, groupId });
-          complete(`Joined ${group.label}.`);
+          complete(tr('Joined {groupLabel}.', { groupLabel: group.label }));
           return;
         }
-        if (group?.joinMode === 'admin_add') throw new Error('This group is not open for joining.');
+        if (group?.joinMode === 'admin_add') throw new Error(tr('This group is not open for joining.'));
         // Without join choices every group is listed, so a missing one is gone, unless the link carries its
         // credential to a private session, which shows an unlisted group to no one before they join: that joins by id.
         const byId = !!token && isKnownPrivateSession(workerUrl, sessionSlug);
@@ -188,7 +189,10 @@ function AutoJoinIntent({
         }
         if (token === refusedTokenRef.current) throw new Error('worker_group_join_refused');
         if (consumeCancellation()) return;
-        setProgress({ phase: 'joining', message: group ? `Joining ${group.label}…` : 'Joining the group…' });
+        setProgress({
+          phase: 'joining',
+          message: group ? tr('Joining {groupLabel}…', { groupLabel: group.label }) : tr('Joining the group…'),
+        });
         const { buildWorkerGroupJoinCredentials } = await import('../../domains/worker/workerGroupSecrets');
         const credentials = await buildWorkerGroupJoinCredentials({ token, sessionId, groupId, address: account });
         if (!active) return;
@@ -196,7 +200,7 @@ function AutoJoinIntent({
         const joined = await joinWorkerGroup({ ...request, groupId, ...credentials });
         const label = String((joined.group as { label?: unknown } | undefined)?.label || group?.label || '');
         if (label) setGroupLabel(label);
-        complete(label ? `Joined ${label}.` : 'Joined the group.');
+        complete(label ? tr('Joined {groupLabel}.', { groupLabel: label }) : tr('Joined the group.'));
       } catch (error) {
         fail(error);
       }
@@ -235,7 +239,9 @@ function AutoJoinIntent({
     const saved = rememberWorkerGroupAutoJoinCancellation({ workerUrl, sessionSlug, sessionId, groupId });
     setProgress({
       phase: 'cancelled',
-      message: saved ? 'Auto-join cancelled.' : 'Auto-join cancelled for this visit. Browser storage is unavailable.',
+      message: saved
+        ? tr('Auto-join cancelled.')
+        : tr('Auto-join cancelled for this visit. Browser storage is unavailable.'),
     });
   };
   const cancelled = progress.phase === 'cancelled';
@@ -246,7 +252,7 @@ function AutoJoinIntent({
     savePendingAutoJoin({ ...intent, sessionId, token: code });
     if (ready) {
       finishedRef.current = false;
-      setProgress({ phase: 'loading', message: 'Preparing to join group…' });
+      setProgress({ phase: 'loading', message: tr('Preparing to join group…') });
       setRetry((value) => value + 1);
     }
   };
@@ -260,7 +266,7 @@ function AutoJoinIntent({
     clearWorkerGroupAutoJoinCancellation({ workerUrl, sessionSlug, sessionId, groupId });
     finishedRef.current = false;
     savePendingAutoJoin({ ...intent, sessionId });
-    setProgress({ phase: 'loading', message: 'Preparing to join group…' });
+    setProgress({ phase: 'loading', message: tr('Preparing to join group…') });
     setRetry((value) => value + 1);
   };
   if (done && !progress.message) return null;
@@ -268,7 +274,7 @@ function AutoJoinIntent({
   return (
     <WorkerGroupAutoJoinNotice
       groupLabel={!ready && !done ? groupLabel : undefined}
-      message={!ready && !done ? (asksCode ? NEEDS_CODE_MESSAGE : 'Will be joined upon sign-in') : progress.message}
+      message={!ready && !done ? (asksCode ? NEEDS_CODE_MESSAGE : tr('Will be joined upon sign-in')) : progress.message}
       isError={progress.phase === 'error'}
     >
       {asksCode && !done ? (
@@ -284,7 +290,7 @@ function AutoJoinIntent({
       ) : null}
       {cancelled ? (
         <button type="button" className={styles.secondaryButton} onClick={joinExplicitly}>
-          Join {groupLabel}
+          {tr('Join {groupLabel}', { groupLabel })}
         </button>
       ) : null}
       {done ? (
@@ -292,19 +298,19 @@ function AutoJoinIntent({
           type="button"
           className={styles.secondaryButton}
           onClick={() => setProgress({ phase: 'done', message: '' })}
-          aria-label="Dismiss group notice"
+          aria-label={tr('Dismiss group notice')}
         >
-          Dismiss
+          {tr('Dismiss')}
         </button>
       ) : null}
       {ready && progress.phase === 'error' && !refused ? (
         <button type="button" className={styles.secondaryButton} onClick={() => setRetry((value) => value + 1)}>
-          Retry
+          {tr('Retry')}
         </button>
       ) : null}
       {!done && progress.phase !== 'joining' ? (
-        <button type="button" className={styles.secondaryButton} onClick={cancel} aria-label="Cancel auto-join">
-          Cancel
+        <button type="button" className={styles.secondaryButton} onClick={cancel} aria-label={tr('Cancel auto-join')}>
+          {tr('Cancel')}
         </button>
       ) : null}
     </WorkerGroupAutoJoinNotice>
@@ -365,7 +371,7 @@ export default function WorkerGroupAutoJoin(props: Props) {
         new URL(context.workerUrl).origin !== intent.workerOrigin ||
         (intent.sessionId && context.sessionId.toLowerCase() !== intent.sessionId.toLowerCase())
       )
-        throw new Error('The session identity has changed. Ask the host for a new invitation.');
+        throw new Error(tr('The session identity has changed. Ask the host for a new invitation.'));
       if (!controller.signal.aborted) {
         // Pin the canonical identity before login; browsing another session must
         // never redirect a remembered invitation to that session's Worker.
@@ -416,12 +422,12 @@ export default function WorkerGroupAutoJoin(props: Props) {
   return (
     <WorkerGroupAutoJoinNotice
       groupLabel={intent.groupId}
-      message={error || 'Preparing your group invitation…'}
+      message={error || tr('Preparing your group invitation…')}
       isError={!!error}
     >
       {error ? (
         <button type="button" className={styles.secondaryButton} onClick={() => setRetry((value) => value + 1)}>
-          Retry
+          {tr('Retry')}
         </button>
       ) : null}
       <button
@@ -438,9 +444,9 @@ export default function WorkerGroupAutoJoin(props: Props) {
           finishWorkerGroupAutoJoin(intent.sessionSlug, intent.groupId);
           setIntent(null);
         }}
-        aria-label="Cancel auto-join"
+        aria-label={tr('Cancel auto-join')}
       >
-        Cancel
+        {tr('Cancel')}
       </button>
     </WorkerGroupAutoJoinNotice>
   );

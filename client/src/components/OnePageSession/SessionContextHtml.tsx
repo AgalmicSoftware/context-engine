@@ -2,6 +2,7 @@ import React from 'react';
 import { loadContextHtmlCleaner } from '../../utilities/session/contextHtml';
 import { CONTEXT_HTML_PAGE_CSS } from './sessionContextHtmlCss';
 import styles from './SessionContextHtml.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type Props = {
   html: string;
@@ -52,7 +53,7 @@ const SessionContextHtml = ({ html, testId = 'ce-session-context-html', framed =
     if (hostRef.current && clean !== null) renderPage(hostRef.current, clean);
   }, [clean]);
   const page = failed ? (
-    <p data-testid={testId}>This page couldn’t be shown. Reload to try again.</p>
+    <p data-testid={testId}>{tr('This page couldn’t be shown. Reload to try again.')}</p>
   ) : (
     <div ref={hostRef} className={styles.host} data-testid={testId} />
   );

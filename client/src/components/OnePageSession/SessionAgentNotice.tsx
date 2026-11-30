@@ -6,6 +6,7 @@ import CETooltip from '../Shared/CETooltip';
 import { buildPublicRepoBlobUrl } from '../../variables/publicRepoMetadata';
 import { sessionAgentPageNotice } from './sessionAgentWording';
 import styles from './SessionAgentNotice.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 export const SESSION_AGENT_README_URL = `${buildPublicRepoBlobUrl('README.md')}#session-agent`;
 
@@ -37,7 +38,7 @@ const SessionAgentNotice = ({ id, className, sessionConfig, note = '', onOpen }:
   return (
     <>
       {onOpen ? (
-        <button type="button" {...shared} aria-label="Open the Session Agent" onClick={onOpen}>
+        <button type="button" {...shared} aria-label={tr('Open the Session Agent')} onClick={onOpen}>
           {icon}
         </button>
       ) : (
@@ -46,7 +47,7 @@ const SessionAgentNotice = ({ id, className, sessionConfig, note = '', onOpen }:
           href={SESSION_AGENT_README_URL}
           target="_blank"
           rel="noopener noreferrer"
-          aria-label="How the Session Agent works"
+          aria-label={tr('How the Session Agent works')}
         >
           {icon}
         </a>
@@ -55,7 +56,7 @@ const SessionAgentNotice = ({ id, className, sessionConfig, note = '', onOpen }:
         {text}
       </span>
       <CETooltip target={id} placement="bottom" trigger="hover focus" autohide={false}>
-        {onOpen ? `Opens the Session Agent. ${text}` : text}
+        {onOpen ? `${tr('Opens the Session Agent.')} ${text}` : text}
       </CETooltip>
     </>
   );

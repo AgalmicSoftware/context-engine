@@ -18,6 +18,7 @@ import type { GeneratedResultsControllerState } from '../../domains/sessionResul
 import { normalizeOnePageSessionSlug, type OnePageSessionPropsLike } from './onePageSessionAgentController';
 import { resolveOnePageSessionSurveySlug } from './onePageSessionAggregatorCacheRuntime';
 import { resolveOnePageSessionAggregatorCacheScope } from './onePageSessionRouteRuntime';
+import { tr } from '../../utilities/i18n/translate';
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -175,9 +176,9 @@ export const resolveGeneratedResultsRuntime = (
     snapshotResult,
     unsupportedReason: workerUrl
       ? !isWorkerCanonical && !snapshotResult?.ok
-        ? snapshotResult?.reason || 'Submitted-response cache is not ready for browser snapshot generation.'
+        ? snapshotResult?.reason || tr('Submitted-response cache is not ready for browser snapshot generation.')
         : ''
-      : 'Generated AI views need a configured session Worker.',
+      : tr('Generated AI views need a configured session Worker.'),
     workerUrl,
   };
 };
@@ -204,7 +205,7 @@ const preserveViewerArtifactOnAdminAuthFailure = ({
       manual: {
         ...toRecord(toRecord(previous.capability).manual),
         supported: false,
-        reason: readErrorMessage(fallbackBody, 'Authenticate with the session Worker to refresh generated views.'),
+        reason: readErrorMessage(fallbackBody, tr('Authenticate with the session Worker to refresh generated views.')),
       },
     },
     state: {
@@ -212,7 +213,7 @@ const preserveViewerArtifactOnAdminAuthFailure = ({
       active: null,
       jobState: 'idle',
       lastFailure: {
-        error: readErrorMessage(fallbackBody, 'Authenticate with the session Worker to refresh generated views.'),
+        error: readErrorMessage(fallbackBody, tr('Authenticate with the session Worker to refresh generated views.')),
       },
       lastGood: previousState.lastGood,
     },
@@ -255,7 +256,7 @@ const normalizeArtifactResponseBody = ({
     viewerAuthorized: true,
     settings: body.settings || previous.settings,
     capability: previous.capability || {
-      manual: { supported: false, reason: 'Sign in as an admin to generate or refresh.' },
+      manual: { supported: false, reason: tr('Sign in as an admin to generate or refresh.') },
     },
     state: {
       ...toRecord(previous.state),
@@ -290,7 +291,7 @@ const normalizePendingArtifactResponseBody = ({
     viewerAuthorized: true,
     settings: body.settings || previous.settings || toRecord(sessionConfig).resultsAnalysis,
     capability: previous.capability || {
-      manual: { supported: false, reason: 'Sign in as an admin to generate or refresh.' },
+      manual: { supported: false, reason: tr('Sign in as an admin to generate or refresh.') },
     },
     state: {
       ...previousState,
@@ -343,7 +344,7 @@ const normalizeTransientStatusFailureBody = ({
       ...previousState,
       active: null,
       jobState: 'idle',
-      lastFailure: { error: readErrorMessage(failureBody, 'Generated results status refresh failed.') },
+      lastFailure: { error: readErrorMessage(failureBody, tr('Generated results status refresh failed.')) },
       lastGood: previousState.lastGood || null,
     },
   };
@@ -397,7 +398,7 @@ export const authorizeGeneratedResultsForHost = async (
     generatedResultsAnalysis: {
       ...(host.state.generatedResultsAnalysis || buildInitialGeneratedResultsControllerState()),
       status: 'loading',
-      statusLabel: 'Checking generated AI views…',
+      statusLabel: tr('Checking generated AI views…'),
       error: '',
     },
   });
@@ -693,7 +694,7 @@ export const generateResultsForHost = async (
       ...(current || buildInitialGeneratedResultsControllerState()),
       isRunning: true,
       status: 'running',
-      statusLabel: refresh ? 'Refreshing generated views…' : 'Generating views…',
+      statusLabel: refresh ? tr('Refreshing generated views…') : tr('Generating views…'),
       error: '',
     },
   });
@@ -719,7 +720,7 @@ export const generateResultsForHost = async (
   }).catch((error) => ({
     ok: false,
     status: readErrorStatus(error),
-    error: error instanceof Error ? error.message : 'Generated results request failed.',
+    error: error instanceof Error ? error.message : tr('Generated results request failed.'),
   }));
   if (requestSeq !== host._generatedResultsRequestSeq) return;
 
@@ -730,7 +731,7 @@ export const generateResultsForHost = async (
       ok: false,
       status: toStatusCode(result),
       adminAuthorized: false,
-      error: readErrorMessage(result, 'Generated results authorization expired.'),
+      error: readErrorMessage(result, tr('Generated results authorization expired.')),
     };
     const nextBody = preserveViewerArtifactOnAdminAuthFailure({
       fallbackBody: authFailureBody,
@@ -748,7 +749,7 @@ export const generateResultsForHost = async (
       ...previousState,
       active: isRunningJobStatus(result) ? result.reservation || previousState.active || { requestId } : null,
       jobState: result.jobState || (transientFailure ? 'failed' : 'succeeded'),
-      lastFailure: transientFailure ? { error: result.error || 'Generated results request failed.' } : null,
+      lastFailure: transientFailure ? { error: result.error || tr('Generated results request failed.') } : null,
       lastGood: result.draft || previousState.lastGood || null,
     },
   };

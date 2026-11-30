@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 
 import { faSpinner } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import styles from './AsyncSearchSelect.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type AsyncSearchOption = Record<string, unknown> & {
   value?: unknown;
@@ -205,7 +206,7 @@ const AsyncSearchSelect = ({
     },
     [closeMenu, filteredOptions.length, focusOptionAt, handleSelect],
   );
-  const emptyContent = typeof noOptionsMessage === 'function' ? noOptionsMessage() : 'No options';
+  const emptyContent = typeof noOptionsMessage === 'function' ? noOptionsMessage() : tr('No options');
   return (
     <div
       ref={wrapperRef}
@@ -255,8 +256,8 @@ const AsyncSearchSelect = ({
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={handleSearchKeyDown}
-              aria-label="Search options"
-              placeholder="Search..."
+              aria-label={tr('Search options')}
+              placeholder={tr('Search...')}
               autoComplete="off"
               autoFocus
               disabled={disabled}
@@ -267,7 +268,7 @@ const AsyncSearchSelect = ({
               {emptyContent}
             </div>
           ) : null}
-          <div className={styles.list} ref={listRef} role="listbox" aria-label={placeholder || 'Options'}>
+          <div className={styles.list} ref={listRef} role="listbox" aria-label={placeholder || tr('Options')}>
             {hasVisibleOptions
               ? filteredOptions.map((option, index) => {
                   const optionKey = optionKeyFor(option);

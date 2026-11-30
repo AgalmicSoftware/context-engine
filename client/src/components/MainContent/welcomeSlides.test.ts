@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { WELCOME_SLIDES } from './welcomeSlides.js';
+import { WELCOME_SLIDES, splitWelcomeBullet } from './welcomeSlides.js';
 
 describe('welcome slide assets', () => {
   it('uses one light, transparent dot picture per slide', () => {
@@ -28,5 +28,31 @@ describe('welcome slide assets', () => {
       expect(png.length).toBeLessThan(80 * 1024);
     });
     WELCOME_SLIDES.forEach((slide) => expect(slide.imageAlt).toMatch(/^(A person|Three people) made of dots /));
+  });
+});
+
+describe('welcome slide bullets', () => {
+  it('writes each bullet as one sentence with one bold part', () => {
+    WELCOME_SLIDES.flatMap((slide) => slide.bulletPoints)
+      .filter(Boolean)
+      .forEach((bullet) => expect(bullet).toMatch(/^[^<]*<b>[^<]+<\/b>[^<]*$/));
+  });
+
+  it('splits at the bold part wherever a translation puts it', () => {
+    expect(splitWelcomeBullet('<b>A toolkit</b> for large-group discourse')).toEqual({
+      before: '',
+      beforeGap: '',
+      bold: 'A toolkit',
+      afterGap: ' ',
+      after: 'for large-group discourse',
+    });
+    expect(splitWelcomeBullet('大規模な議論のための<b>ツールキット</b>')).toEqual({
+      before: '大規模な議論のための',
+      beforeGap: '',
+      bold: 'ツールキット',
+      afterGap: '',
+      after: '',
+    });
+    expect(splitWelcomeBullet('No bold part')).toMatchObject({ before: 'No bold part', bold: '', after: '' });
   });
 });

@@ -4,6 +4,7 @@ import { buildWorkerGroupAutoJoinPath, canAutoJoinWorkerGroup } from '../../doma
 import type { WorkerGroup } from '../../domains/worker/workerGroupPorts';
 import { copyText } from '../../utilities/ui/copyText';
 import styles from './OnePageSession.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 export default function WorkerGroupAutoJoinLink({
   group,
@@ -30,13 +31,13 @@ export default function WorkerGroupAutoJoinLink({
     try {
       text = link();
     } catch {
-      setStatus('Could not make the auto-join link.');
+      setStatus(tr('Could not make the auto-join link.'));
       return;
     }
     setStatus(
       (await copyText(text))
-        ? 'Auto-join link copied.'
-        : "Copying isn't allowed here, so the auto-join link could not be copied.",
+        ? tr('Auto-join link copied.')
+        : tr("Copying isn't allowed here, so the auto-join link could not be copied."),
     );
   };
   let codeLink = '';
@@ -53,21 +54,25 @@ export default function WorkerGroupAutoJoinLink({
         type="button"
         className={styles.agentSecondaryButton}
         onClick={() => void copy()}
-        aria-label={`Copy auto-join link for ${group.label}`}
+        aria-label={tr('Copy auto-join link for {groupLabel}', { groupLabel: group.label })}
       >
-        Copy auto-join link
+        {tr('Copy auto-join link')}
       </button>{' '}
       <button
         type="button"
         className={styles.agentSecondaryButton}
         aria-expanded={showCode}
         onClick={() => setShowCode(!showCode)}
-        aria-label={`${showCode ? 'Hide' : 'Show'} auto-join QR code for ${group.label}`}
+        aria-label={
+          showCode
+            ? tr('Hide auto-join QR code for {groupLabel}', { groupLabel: group.label })
+            : tr('Show auto-join QR code for {groupLabel}', { groupLabel: group.label })
+        }
       >
-        {showCode ? 'Hide QR code' : 'QR code'}
+        {showCode ? tr('Hide QR code') : tr('QR code')}
       </button>
       {status ? <span role="status">{status}</span> : null}
-      {showCode && !codeLink ? <span role="status">Could not make the auto-join QR code.</span> : null}
+      {showCode && !codeLink ? <span role="status">{tr('Could not make the auto-join QR code.')}</span> : null}
       {codeLink ? (
         // Level M still scans from a projected screen with some glare or a shaky phone.
         <QRCodeSVG
@@ -76,7 +81,7 @@ export default function WorkerGroupAutoJoinLink({
           level="M"
           size={200}
           marginSize={4}
-          title={`Join ${group.label}`}
+          title={tr('Join {groupLabel}', { groupLabel: group.label })}
         />
       ) : null}
     </span>

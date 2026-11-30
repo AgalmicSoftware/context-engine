@@ -1,5 +1,6 @@
 import React from 'react';
 import styles from './BeeswarmPlot.module.scss';
+import { tr } from '../../../utilities/i18n/translate';
 
 export const TOOLTIP_OFFSET = 14;
 export const TOOLTIP_MARGIN = 12;
@@ -49,21 +50,21 @@ type BeeswarmTooltipProps<T extends BeeswarmTooltipPoint> = {
 const TOOLTIP_VOTE_GROUPS: TooltipVoteGroup[] = [
   {
     key: 'agree',
-    label: 'Agree',
+    label: tr('Agree'),
     valueKey: 'agrees',
     statClassName: 'tooltipStatAgree',
     segmentClassName: 'tooltipResponseSegmentAgree',
   },
   {
     key: 'unsure',
-    label: 'Unsure',
+    label: tr('Unsure'),
     valueKey: 'unsure',
     statClassName: 'tooltipStatUnsure',
     segmentClassName: 'tooltipResponseSegmentUnsure',
   },
   {
     key: 'disagree',
-    label: 'Disagree',
+    label: tr('Disagree'),
     valueKey: 'disagrees',
     statClassName: 'tooltipStatDisagree',
     segmentClassName: 'tooltipResponseSegmentDisagree',
@@ -179,7 +180,7 @@ export default function BeeswarmTooltip<T extends BeeswarmTooltipPoint>({
       style={resolveTooltipPositionStyle(layout)}
     >
       {pinned ? (
-        <button type="button" className={styles.tooltipClose} aria-label="Close details" onClick={onClose}>
+        <button type="button" className={styles.tooltipClose} aria-label={tr('Close details')} onClick={onClose}>
           ×
         </button>
       ) : null}
@@ -187,7 +188,7 @@ export default function BeeswarmTooltip<T extends BeeswarmTooltipPoint>({
         renderTooltip(point)
       ) : (
         <>
-          <p className={styles.tooltipPrompt}>{point.label || '(No prompt)'}</p>
+          <p className={styles.tooltipPrompt}>{point.label || tr('(No prompt)')}</p>
           <div className={styles.tooltipStats}>
             {voteGroups.map((group) => (
               <span
@@ -211,7 +212,7 @@ export default function BeeswarmTooltip<T extends BeeswarmTooltipPoint>({
               ))}
             </div>
             <div className={styles.tooltipResponseFooter} data-testid={`${testIdPrefix}-tooltip-total`}>
-              Counted {breakdown.total}
+              {tr('Counted {count}', { count: breakdown.total })}
             </div>
           </div>
         </>

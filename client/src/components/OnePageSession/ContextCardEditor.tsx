@@ -9,12 +9,12 @@ import {
   type ContextSource,
   type ContextSourceOptions,
 } from '../../utilities/docLibrary/contextSources';
+import { tr } from '../../utilities/i18n/translate';
 
-export const CONTEXT_CARD_HELP =
-  'A card says what a file or link is about: a short summary, a few topic tags and the names it is chiefly about. ' +
-  'People see the tags, and when the session’s AI can’t read every file it is shown the cards of the ones it didn’t read. ' +
-  'A card goes only to people who can open the file or link itself.';
-const LIST_HELP = 'Separate with commas.';
+export const CONTEXT_CARD_HELP = tr(
+  'A card says what a file or link is about: a short summary, a few topic tags and the names it is chiefly about. People see the tags, and when the session’s AI can’t read every file it is shown the cards of the ones it didn’t read. A card goes only to people who can open the file or link itself.',
+);
+const LIST_HELP = tr('Separate with commas.');
 
 const splitList = (value: string): string[] =>
   value
@@ -47,13 +47,13 @@ const ContextCardEditor = ({ source, options, onSaved, onClose }: Props) => {
       onSaved();
       onClose();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'That did not work. Try again.');
+      setError(failure instanceof Error ? failure.message : tr('That did not work. Try again.'));
       setBusy(false);
     }
   };
   return (
     <div className={setupStyles.listRowBody} data-testid="ce-context-card-editor">
-      <SetupField id={`${id}-summary`} label="Summary" help={CONTEXT_CARD_HELP}>
+      <SetupField id={`${id}-summary`} label={tr('Summary')} help={CONTEXT_CARD_HELP}>
         <Input
           id={`${id}-summary`}
           type="textarea"
@@ -63,10 +63,18 @@ const ContextCardEditor = ({ source, options, onSaved, onClose }: Props) => {
           onChange={(event) => setSummary(event.target.value)}
         />
       </SetupField>
-      <SetupField id={`${id}-tags`} label={`Topic tags (up to ${CONTEXT_CARD_LIMITS.tags})`} help={LIST_HELP}>
+      <SetupField
+        id={`${id}-tags`}
+        label={tr('Topic tags (up to {max})', { max: CONTEXT_CARD_LIMITS.tags })}
+        help={LIST_HELP}
+      >
         <Input id={`${id}-tags`} value={tags} onChange={(event) => setTags(event.target.value)} />
       </SetupField>
-      <SetupField id={`${id}-names`} label={`Key names (up to ${CONTEXT_CARD_LIMITS.names})`} help={LIST_HELP}>
+      <SetupField
+        id={`${id}-names`}
+        label={tr('Key names (up to {max})', { max: CONTEXT_CARD_LIMITS.names })}
+        help={LIST_HELP}
+      >
         <Input id={`${id}-names`} value={names} onChange={(event) => setNames(event.target.value)} />
       </SetupField>
       <div className={setupStyles.buttonRow}>
@@ -76,15 +84,15 @@ const ContextCardEditor = ({ source, options, onSaved, onClose }: Props) => {
           disabled={busy}
           onClick={() => void save(contextCardContent({ summary, tags: splitList(tags), names: splitList(names) }))}
         >
-          Save card
+          {tr('Save card')}
         </button>
         {source.card ? (
           <button type="button" className={setupStyles.button} disabled={busy} onClick={() => void save(null)}>
-            Remove card
+            {tr('Remove card')}
           </button>
         ) : null}
         <button type="button" className={setupStyles.button} disabled={busy} onClick={onClose}>
-          Cancel
+          {tr('Cancel')}
         </button>
       </div>
       {error ? (

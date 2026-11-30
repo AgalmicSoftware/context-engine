@@ -14,6 +14,7 @@ import {
   ROUTE_STATUS_TITLE_STYLE,
 } from './routeStyles.js';
 import { buildPublicRoute } from './urlUtils.js';
+import { tr } from '../../utilities/i18n/translate';
 
 type RouteStatusPageProps = {
   eyebrow?: string;
@@ -28,9 +29,9 @@ export const RouteStatusPage = ({ eyebrow = '', title = '', description = '', pa
       {eyebrow ? <div style={ROUTE_STATUS_EYEBROW_STYLE}>{eyebrow}</div> : null}
       <h2 style={ROUTE_STATUS_TITLE_STYLE}>{title}</h2>
       <p style={ROUTE_STATUS_BODY_STYLE}>{description}</p>
-      {path ? <p style={ROUTE_STATUS_PATH_STYLE}>Path: {path}</p> : null}
+      {path ? <p style={ROUTE_STATUS_PATH_STYLE}>{tr('Path: {path}', { path })}</p> : null}
       <a href={buildPublicRoute('/')} style={ROUTE_STATUS_LINK_STYLE}>
-        Back to home
+        {tr('Back to home')}
       </a>
     </div>
   </div>
@@ -39,8 +40,8 @@ export const RouteStatusPage = ({ eyebrow = '', title = '', description = '', pa
 export const NotFoundRoute = ({ path = '' }: { path?: string }) => (
   <RouteStatusPage
     eyebrow="404"
-    title="Page not found"
-    description="This address doesn’t match any page here."
+    title={tr('Page not found')}
+    description={tr('This address doesn’t match any page here.')}
     path={path}
   />
 );
@@ -60,18 +61,18 @@ export const removeHashQueryParam = (hashValue = '', key = ''): string => {
 
 export const SESSION_LOADING_SKELETON_SECTION_LAYOUT = Object.freeze([
   {
-    sectionName: 'Questions',
-    subtitle: '\u2013 Answer or Add',
+    sectionName: tr('Questions'),
+    subtitle: tr('– Answer or Add'),
     barWidths: ['84%', '96%', '87%', '79%'],
   },
   {
-    sectionName: 'Groups',
-    subtitle: '\u2013 Join or Create',
+    sectionName: tr('Groups'),
+    subtitle: tr('– Join or Create'),
     barWidths: ['62%', '80%'],
   },
   {
-    sectionName: 'Results',
-    subtitle: '\u2013 View or Save',
+    sectionName: tr('Results'),
+    subtitle: tr('– View or Save'),
     barWidths: ['57%', '76%'],
   },
 ]);
@@ -82,7 +83,7 @@ type SessionLoadingSkeletonProps = {
 };
 
 export const SessionLoadingSkeleton = ({
-  statusTitle = 'Resolving Session Link...',
+  statusTitle = tr('Resolving Session Link...'),
   statusDetail = '',
 }: SessionLoadingSkeletonProps) => (
   <div

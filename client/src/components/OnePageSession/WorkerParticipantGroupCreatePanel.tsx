@@ -14,6 +14,7 @@ import { normalizeWorkerCanonicalSessionIdHex } from '../../utilities/session/se
 import { normalizeWorkerUrl } from '../../utilities/worker/workerUrl.js';
 import WorkerGroupCreateForm from '../Shared/WorkerGroupCreateForm';
 import { withRemovalAuthNotice } from '../Shared/WorkerGroupRemovalAuthHelp';
+import { tr } from '../../utilities/i18n/translate';
 
 export type WorkerParticipantGroupCreatePanelProps = {
   sessionId: string;
@@ -105,11 +106,11 @@ const WorkerParticipantGroupCreatePanel = ({
   const createGroup = async (preparedImageUrl?: string) => {
     const nextLabel = label.trim();
     if (!nextLabel) {
-      setStatus('Group label is required.');
+      setStatus(tr('Group label is required.'));
       return;
     }
     if (authenticationRequired || !workerToken) {
-      setStatus('Sign in to create this group. Your draft will stay here.');
+      setStatus(tr('Sign in to create this group. Your draft will stay here.'));
       onRequestAuthentication?.();
       return;
     }
@@ -150,7 +151,7 @@ const WorkerParticipantGroupCreatePanel = ({
       setOtherAdmins([]);
       setStatus(
         withRemovalAuthNotice(
-          'Group created. It is open to session participants.',
+          tr('Group created. It is open to session participants.'),
           removalAuth,
           (result.group as WorkerGroup).removalAuth,
         ),
@@ -158,7 +159,7 @@ const WorkerParticipantGroupCreatePanel = ({
       onGroupsChanged?.();
     } catch (error) {
       if (requestTargetKeyRef.current !== activeRequestTargetKey || requestIdRef.current !== requestId) return;
-      setStatus(error instanceof Error ? error.message : 'Worker group request failed.');
+      setStatus(error instanceof Error ? error.message : tr('Worker group request failed.'));
     } finally {
       if (requestTargetKeyRef.current === activeRequestTargetKey && requestIdRef.current === requestId) setBusy(false);
     }
@@ -191,7 +192,11 @@ const WorkerParticipantGroupCreatePanel = ({
         deferImageUpload={authenticationRequired}
         submitDisabled={!normalizedSessionId || !normalizedSessionSlug || !normalizedWorkerUrl || authenticationBusy}
         submitLabel={
-          authenticationBusy ? 'Authenticating…' : authenticationRequired ? 'Sign in & create' : 'Create Group'
+          authenticationBusy
+            ? tr('Authenticating…')
+            : authenticationRequired
+              ? tr('Sign in & create')
+              : tr('Create Group')
         }
         submitTestId={E2E_TESTIDS.SESSION_WORKER_PARTICIPANT_GROUP_SUBMIT}
         onDescriptionChange={setDescription}

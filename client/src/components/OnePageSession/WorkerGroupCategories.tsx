@@ -9,6 +9,7 @@ import {
 import WorkerGroupImage from '../Shared/WorkerGroupImage';
 import type { WorkerGroupCategory, WorkerGroupEntry } from './workerGroupCategoryOrder';
 import styles from './WorkerGroupCategories.module.scss';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
 // Side by side and all open from here up; one open at a time below.
 const WIDE_QUERY = '(min-width: 992px)';
@@ -80,10 +81,10 @@ const WorkerGroupRow = ({
   const codeOpen = codeToggled || Boolean(needsCode && problem);
   const line = isMember ? (
     <>
-      <FontAwesomeIcon icon={faCheck} /> Joined
+      <FontAwesomeIcon icon={faCheck} /> {tr('Joined')}
     </>
   ) : needsCode ? (
-    'Needs an invite link or password'
+    tr('Needs an invite link or password')
   ) : showDescriptions ? (
     group.description
   ) : (
@@ -98,10 +99,10 @@ const WorkerGroupRow = ({
         data-ce-control-appearance="frameless"
         aria-expanded={codeOpen}
         aria-controls={codeId}
-        aria-label={`Enter code for ${group.label}`}
+        aria-label={tr('Enter code for {groupLabel}', { groupLabel: group.label })}
         onClick={() => setCodeOpen(!codeOpen)}
       >
-        Enter code
+        {tr('Enter code')}
       </button>
     );
   } else if (!isMember || workerGroupMembersMayLeave(group)) {
@@ -116,7 +117,8 @@ const WorkerGroupRow = ({
           className={styles.rowName}
           data-ce-control-appearance="frameless"
           onClick={() => onOpenDetails(group.groupId)}
-          aria-label={`Open group details for ${group.label}`}
+          data-group-details
+          aria-label={tr('Open group details for {group}', { group: group.label })}
           aria-describedby={line ? lineId : undefined}
         >
           <span className={styles.name}>{group.label}</span>
@@ -154,7 +156,7 @@ const Summary = ({ category, imageProps }: { category: WorkerGroupCategory; imag
       <span className={joined.length ? styles.summaryJoined : styles.summaryCount}>
         {joined.length
           ? joined.map(({ group }) => group.label).join(', ')
-          : `${category.entries.length} ${category.entries.length === 1 ? 'group' : 'groups'}`}
+          : trPlural(category.entries.length, '{count} group', '{count} groups', { count: category.entries.length })}
       </span>
     </span>
   );
@@ -173,7 +175,9 @@ const WorkerGroupCategories = ({ categories, openKeys, onToggle, ...rowProps }: 
           wide ||
           openKeys.includes(category.key) ||
           category.entries.some((entry) => !entry.isMember && rowProps.problemFor(entry.group.groupId));
-        const count = `${category.entries.length} ${category.entries.length === 1 ? 'group' : 'groups'}`;
+        const count = trPlural(category.entries.length, '{count} group', '{count} groups', {
+          count: category.entries.length,
+        });
         return (
           <div key={`tag:${category.key}`} className={styles.category}>
             <h3 className={styles.heading} id={headingId}>

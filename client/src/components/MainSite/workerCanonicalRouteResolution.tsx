@@ -28,6 +28,7 @@ import { resolveMainSiteSessionRouteContext } from './routeSessionResolution.js'
 import { SessionLoadingSkeleton } from './routeStatusViews.js';
 import type { AppShell } from './AppShell';
 import type { WorkerCanonicalRouteController } from './workerCanonicalRouteController.js';
+import { tr } from '../../utilities/i18n/translate';
 
 type SessionConfig = Record<string, unknown>;
 type SessionRouteContext = ReturnType<typeof resolveMainSiteSessionRouteContext>;
@@ -204,7 +205,7 @@ const resolveWorkerRouteState = ({
     return {
       ...emptyWorkerRouteState(),
       kind: 'error',
-      error: 'No Session Worker origin is available in this discovery link.',
+      error: tr('No Session Worker origin is available in this discovery link.'),
     };
   }
   let workerOrigin = '';
@@ -214,7 +215,7 @@ const resolveWorkerRouteState = ({
     return {
       ...emptyWorkerRouteState(),
       kind: 'error',
-      error: error instanceof Error ? error.message : 'Invalid worker discovery URL.',
+      error: error instanceof Error ? error.message : tr('Invalid worker discovery URL.'),
     };
   }
   if (!workerOrigin) {
@@ -222,7 +223,7 @@ const resolveWorkerRouteState = ({
       return {
         ...emptyWorkerRouteState(),
         kind: 'error',
-        error: 'No Session Worker origin is available in this discovery link.',
+        error: tr('No Session Worker origin is available in this discovery link.'),
       };
     }
     return emptyWorkerRouteState();
@@ -233,7 +234,7 @@ const resolveWorkerRouteState = ({
   if (requireSessionSlug && !normalizedSlug) {
     return {
       kind: 'error',
-      error: 'Worker-canonical admin links require a sessionSlug.',
+      error: tr('Worker-canonical admin links require a sessionSlug.'),
       workerOrigin,
       workerOnlySearch,
       workerSessionSlug: '',
@@ -298,7 +299,7 @@ export const resolveMainSiteGroupWorkerRoute = ({
     return {
       ...emptyWorkerRouteState(),
       kind: 'error',
-      error: 'Several Workers match this session. Open the original session link to choose the correct one.',
+      error: tr('Several Workers match this session. Open the original session link to choose the correct one.'),
     };
   }
   const origin = exactConfig?.corsWorkerUrl || knownWorker?.origin || (remembered.length === 1 ? remembered[0] : '');
@@ -386,11 +387,11 @@ export const renderWorkerCanonicalRouteError = (route: WorkerCanonicalRouteState
         role="alert"
         data-testid="ce-worker-canonical-discovery-error"
       >
-        <h3 className={setupStyles.bannerTitle}>Worker discovery record missing or invalid</h3>
+        <h3 className={setupStyles.bannerTitle}>{tr('Worker discovery record missing or invalid')}</h3>
         <div>{route.error}</div>
         <div className={setupStyles.buttonRow}>
           <a className={setupStyles.button} data-ce-control-appearance="raised" href={buildPublicRoute('/new')}>
-            Return to session selection
+            {tr('Return to session selection')}
           </a>
         </div>
       </div>
@@ -406,10 +407,12 @@ export const renderListedWorkerNotice = (route: WorkerCanonicalRouteState): Reac
       role="status"
       data-testid="ce-unlisted-worker-notice"
     >
-      <h3 className={setupStyles.bannerTitle}>Not the listed session</h3>
+      <h3 className={setupStyles.bannerTitle}>{tr('Not the listed session')}</h3>
       <div>
-        This link opens “{route.workerSessionSlug}” from {new URL(route.workerOrigin).host}, not the Worker this site
-        lists for it. Its questions and answers are separate.
+        {tr(
+          'This link opens “{slug}” from {host}, not the Worker this site lists for it. Its questions and answers are separate.',
+          { slug: route.workerSessionSlug, host: new URL(route.workerOrigin).host },
+        )}
       </div>
       <div className={setupStyles.buttonRow}>
         <a
@@ -417,7 +420,7 @@ export const renderListedWorkerNotice = (route: WorkerCanonicalRouteState): Reac
           data-ce-control-appearance="raised"
           href={buildPublicRoute(`/session/${encodeURIComponent(route.workerSessionSlug)}`)}
         >
-          Open the listed session
+          {tr('Open the listed session')}
         </a>
       </div>
     </div>
@@ -449,7 +452,9 @@ export const renderUnresolvedMainSiteSessionId = (
   const keepResolving = recentError && idStatus.retryCount > 0;
   host.resolveSessionPathId(unresolvedSessionId);
   if (!idStatus.hasAttempted || idStatus.isPending || keepResolving) {
-    return <SessionLoadingSkeleton statusTitle={`Resolving ${unresolvedSessionId} Session...`} />;
+    return (
+      <SessionLoadingSkeleton statusTitle={tr('Resolving {session} Session...', { session: unresolvedSessionId })} />
+    );
   }
   return (
     <>
@@ -463,8 +468,8 @@ export const renderUnresolvedMainSiteSessionId = (
           color: 'var(--ce-panel-text-muted)',
         }}
       >
-        <h3>Session Not Found</h3>
-        <p>No session metadata was found for {unresolvedSessionId}.</p>
+        <h3>{tr('Session Not Found')}</h3>
+        <p>{tr('No session metadata was found for {session}.', { session: unresolvedSessionId })}</p>
       </div>
       <BootRecoveryReady />
     </>
@@ -490,7 +495,7 @@ export const renderMissingMainSiteSessionConfig = ({
   if (!slug) {
     return (
       <>
-        <div>Session not found.</div>
+        <div>{tr('Session not found.')}</div>
         <BootRecoveryReady />
       </>
     );
@@ -501,7 +506,7 @@ export const renderMissingMainSiteSessionConfig = ({
   const keepResolving = recentError && slugStatus.retryCount > 0;
   host.resolveSessionPathSlug(slug);
   if (!slugStatus.hasAttempted || slugStatus.isPending || keepResolving) {
-    return <SessionLoadingSkeleton statusTitle={`Resolving ${slug} Session...`} />;
+    return <SessionLoadingSkeleton statusTitle={tr('Resolving {session} Session...', { session: slug })} />;
   }
   return (
     <>
@@ -515,8 +520,8 @@ export const renderMissingMainSiteSessionConfig = ({
           color: 'var(--ce-panel-text-muted)',
         }}
       >
-        <h3>Session Not Found</h3>
-        <p>No session metadata was found for {slug}.</p>
+        <h3>{tr('Session Not Found')}</h3>
+        <p>{tr('No session metadata was found for {session}.', { session: slug })}</p>
       </div>
       <BootRecoveryReady />
     </>

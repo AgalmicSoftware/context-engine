@@ -24,10 +24,12 @@ import { useWhisper, RECORDING_STATUS } from '../../../utilities/useWhisper.js';
 import { createLogger } from '../../../utilities/logging.js';
 import { E2E_TESTIDS } from '../../../utilities/e2eTestIds.js';
 import { readThemeToken, subscribeThemeChanges } from '../../../utilities/ui/themeRuntime';
+import { tr } from '../../../utilities/i18n/translate';
 
 const surveyLog = createLogger('surveys');
-const LIVE_CONVERSATION_RECORDER_DISABLED_REASON =
-  'Recording is temporarily disabled while we move long-form conversation capture into a future workflow.';
+const LIVE_CONVERSATION_RECORDER_DISABLED_REASON = tr(
+  'Recording is temporarily disabled while we move long-form conversation capture into a future workflow.',
+);
 
 type SessionConfig = Record<string, unknown>;
 
@@ -801,7 +803,7 @@ const AudioInput = ({
   const getPlaceholder = () => (userText ? '' : placeholder || '');
 
   // UI state
-  const visibleText = waitingForAI ? `Waiting for AI... ${waitingSeconds}s` : userText;
+  const visibleText = waitingForAI ? tr('Waiting for AI... {seconds}s', { seconds: waitingSeconds }) : userText;
   const isActiveRecording = isRecording && !isPaused;
   const isProcessingUI = status === RECORDING_STATUS.PROCESSING || !!isProcessing;
 
@@ -920,8 +922,8 @@ const AudioInput = ({
             ref={rewriteRef}
             onClick={handleAiRewrite}
             disabled={disabled || dictationActive}
-            title="AI rewrite"
-            aria-label="AI rewrite"
+            title={tr('AI rewrite')}
+            aria-label={tr('AI rewrite')}
             className={styles.aiRewriteButton}
             type="button"
             data-testid={E2E_TESTIDS.AUDIO_INPUT_AI_REWRITE}
@@ -935,8 +937,8 @@ const AudioInput = ({
             ref={rewriteRef}
             onClick={handleRevertText}
             disabled={disabled}
-            title="Revert to original"
-            aria-label="Revert to original"
+            title={tr('Revert to original')}
+            aria-label={tr('Revert to original')}
             className={styles.backArrowButton}
             type="button"
             data-testid={E2E_TESTIDS.AUDIO_INPUT_AI_REVERT}
@@ -948,8 +950,8 @@ const AudioInput = ({
         {enableAiRewrite && visibleText.trim().length > 0 && !waitingForAI && (
           <CETooltip target={rewriteRef} placement="top" trigger="hover focus">
             {aiRewriteActive
-              ? 'Restore the text from before the AI rewrite.'
-              : 'AI rewrite: remove filler words and improve punctuation. You can revert the result.'}
+              ? tr('Restore the text from before the AI rewrite.')
+              : tr('AI rewrite: remove filler words and improve punctuation. You can revert the result.')}
           </CETooltip>
         )}
 
@@ -959,8 +961,8 @@ const AudioInput = ({
             <button
               type="button"
               onClick={handleEncryptCheckbox}
-              title={encryptBoxChecked ? 'Response is encrypted' : 'Encrypt response'}
-              aria-label={encryptBoxChecked ? 'Response is encrypted' : 'Encrypt response'}
+              title={encryptBoxChecked ? tr('Response is encrypted') : tr('Encrypt response')}
+              aria-label={encryptBoxChecked ? tr('Response is encrypted') : tr('Encrypt response')}
               aria-pressed={encryptBoxChecked}
               style={{
                 background: 'transparent',
@@ -981,7 +983,7 @@ const AudioInput = ({
               role="button"
               tabIndex={0}
               aria-pressed={encryptBoxChecked}
-              aria-label={encryptBoxChecked ? 'Response is encrypted' : 'Encrypt response'}
+              aria-label={encryptBoxChecked ? tr('Response is encrypted') : tr('Encrypt response')}
               onClick={handleEncryptCheckbox}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
@@ -998,13 +1000,13 @@ const AudioInput = ({
                 <input
                   {...({ addon: 'true' } as React.InputHTMLAttributes<HTMLInputElement> & { addon: string })}
                   type="checkbox"
-                  aria-label="encrypt"
+                  aria-label={tr('encrypt')}
                   checked={encryptBoxChecked}
                   onChange={handleEncryptCheckbox}
                   onClick={(e) => e.stopPropagation()} // avoid wrapper double-toggle
                   className={styles.encryptCheckbox}
                 />
-                Encrypt
+                {tr('Encrypt')}
               </InputGroupText>
             </div>
           ))}
@@ -1063,7 +1065,7 @@ const AudioInput = ({
                 pointerEvents: 'auto',
               }}
               role="group"
-              aria-label="Recording controls"
+              aria-label={tr('Recording controls')}
             >
               {wantsTimer && (
                 <span
@@ -1075,7 +1077,9 @@ const AudioInput = ({
                     icon={faCircle}
                     style={{ color: isPaused ? 'var(--ce-control-disabled-text)' : 'var(--ce-status-error)' }}
                   />
-                  {isPaused ? `Paused — ${recordingSeconds}s` : `Recording… ${recordingSeconds}s`}
+                  {isPaused
+                    ? tr('Paused — {seconds}s', { seconds: recordingSeconds })
+                    : tr('Recording… {seconds}s', { seconds: recordingSeconds })}
                 </span>
               )}
 
@@ -1085,8 +1089,8 @@ const AudioInput = ({
                     <button
                       type="button"
                       onClick={resumeRecording}
-                      aria-label="Resume recording"
-                      title="Resume recording"
+                      aria-label={tr('Resume recording')}
+                      title={tr('Resume recording')}
                       style={{
                         background: 'var(--ce-control-face)',
                         border: 'var(--ce-border-control-width) solid var(--ce-border-raised)',
@@ -1097,14 +1101,14 @@ const AudioInput = ({
                         cursor: 'pointer',
                       }}
                     >
-                      <FontAwesomeIcon icon={faPlay} /> <span className="sr-only">Resume</span>
+                      <FontAwesomeIcon icon={faPlay} /> <span className="sr-only">{tr('Resume')}</span>
                     </button>
                   ) : (
                     <button
                       type="button"
                       onClick={pauseRecording}
-                      aria-label="Pause recording"
-                      title="Pause recording"
+                      aria-label={tr('Pause recording')}
+                      title={tr('Pause recording')}
                       style={{
                         background: 'var(--ce-control-face)',
                         border: 'var(--ce-border-control-width) solid var(--ce-border-raised)',
@@ -1115,14 +1119,14 @@ const AudioInput = ({
                         cursor: 'pointer',
                       }}
                     >
-                      <FontAwesomeIcon icon={faPause} /> <span className="sr-only">Pause</span>
+                      <FontAwesomeIcon icon={faPause} /> <span className="sr-only">{tr('Pause')}</span>
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={stopRecording}
-                    aria-label="Stop recording"
-                    title="Stop recording"
+                    aria-label={tr('Stop recording')}
+                    title={tr('Stop recording')}
                     style={{
                       background: 'var(--ce-control-face)',
                       border: 'var(--ce-border-control-width) solid var(--ce-border-raised)',
@@ -1133,7 +1137,7 @@ const AudioInput = ({
                       cursor: 'pointer',
                     }}
                   >
-                    <FontAwesomeIcon icon={faStop} /> <span className="sr-only">Stop</span>
+                    <FontAwesomeIcon icon={faStop} /> <span className="sr-only">{tr('Stop')}</span>
                   </button>
                 </div>
               )}
@@ -1155,14 +1159,14 @@ const AudioInput = ({
                 zIndex: 3,
                 pointerEvents: 'none',
               }}
-              aria-label="Download options"
+              aria-label={tr('Download options')}
             >
               <button
                 type="button"
                 onClick={() => setDownloadsOpen((o) => !o)}
                 aria-expanded={downloadsOpen}
-                aria-label="Toggle downloads"
-                title="Downloads"
+                aria-label={tr('Toggle downloads')}
+                title={tr('Downloads')}
                 className={styles.downloadToggle}
                 style={{
                   background: 'var(--ce-tooltip-bg)',
@@ -1186,8 +1190,8 @@ const AudioInput = ({
                       onClick={downloadAudio}
                       disabled={!hasRecordingBlob}
                       aria-disabled={!hasRecordingBlob}
-                      aria-label="Download last recording audio"
-                      title={hasRecordingBlob ? 'Download last recording audio' : 'No recording available yet'}
+                      aria-label={tr('Download last recording audio')}
+                      title={hasRecordingBlob ? tr('Download last recording audio') : tr('No recording available yet')}
                       className={styles.downloadChoice}
                       style={{
                         background: 'var(--ce-tooltip-bg)',
@@ -1206,8 +1210,8 @@ const AudioInput = ({
                   <button
                     type="button"
                     onClick={downloadTranscript}
-                    aria-label="Download final transcript"
-                    title="Download final transcript"
+                    aria-label={tr('Download final transcript')}
+                    title={tr('Download final transcript')}
                     className={styles.downloadChoice}
                     style={{
                       background: 'var(--ce-tooltip-bg)',
@@ -1219,6 +1223,7 @@ const AudioInput = ({
                       cursor: 'pointer',
                     }}
                   >
+                    {/* i18n-ignore: a file extension */}
                     .txt
                   </button>
                 </div>
@@ -1229,7 +1234,7 @@ const AudioInput = ({
           {isProcessingUI && (
             <div className={styles.spinnerOverlay} aria-live="polite" role="status">
               <FontAwesomeIcon icon={faSpinner} spin size="2x" style={{ color: 'var(--ce-panel-text)' }} />
-              <span className={styles.srOnly}>Processing audio…</span>
+              <span className={styles.srOnly}>{tr('Processing audio…')}</span>
             </div>
           )}
         </div>
@@ -1245,16 +1250,16 @@ const AudioInput = ({
           title={
             !isRecorderDisabled
               ? isActiveRecording
-                ? 'Stop recording'
-                : 'Start recording'
-              : 'Recording temporarily disabled'
+                ? tr('Stop recording')
+                : tr('Start recording')
+              : tr('Recording temporarily disabled')
           }
           aria-label={
             !isRecorderDisabled
               ? isActiveRecording
-                ? 'Stop recording'
-                : 'Start recording'
-              : 'Recording temporarily disabled'
+                ? tr('Stop recording')
+                : tr('Start recording')
+              : tr('Recording temporarily disabled')
           }
           aria-pressed={isActiveRecording}
           disabled={disabled}
@@ -1266,8 +1271,8 @@ const AudioInput = ({
           {isRecorderDisabled
             ? LIVE_CONVERSATION_RECORDER_DISABLED_REASON
             : isActiveRecording
-              ? 'Stop recording and add the transcript to this text.'
-              : 'Record speech and add its transcript to this text.'}
+              ? tr('Stop recording and add the transcript to this text.')
+              : tr('Record speech and add its transcript to this text.')}
         </CETooltip>
       </div>
     </div>

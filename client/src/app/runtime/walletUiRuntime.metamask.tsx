@@ -7,6 +7,7 @@ import {
 } from '@rainbow-me/rainbowkit';
 import '@rainbow-me/rainbowkit/styles.css';
 import MetaMaskLogo from 'assets/img/metamask_icon_white.png';
+import { tr } from '../../utilities/i18n/translate';
 
 type WalletUiProviderProps = React.ComponentProps<typeof RainbowKitProvider>;
 
@@ -21,7 +22,8 @@ export const WalletUiProvider = ({ children, chains }: WalletUiProviderProps) =>
 );
 
 export const MetaMaskLoginButton = ({ className, iconClassName, onClick }: MetaMaskLoginButtonProps) => (
-  <button type="button" aria-label="Open Crypto Login (RainbowKit)" onClick={onClick} className={className}>
+  <button type="button" aria-label={tr('Open Crypto Login (RainbowKit)')} onClick={onClick} className={className}>
+    {/* i18n-ignore: brand name */}
     <img src={MetaMaskLogo} alt="MetaMask" className={iconClassName} />
   </button>
 );

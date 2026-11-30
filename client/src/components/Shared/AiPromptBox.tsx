@@ -3,6 +3,8 @@ import { faCheck, faClipboard } from '@fortawesome/free-solid-svg-icons';
 import { splitPromptByVariables, type PromptVariable } from './aiPromptPieces';
 import { PromptStandInList, PromptText, STAND_IN_ATTRIBUTE } from './AiPromptStandIns';
 import styles from './AiPromptBox.module.scss';
+import { tr } from '../../utilities/i18n/translate';
+import { trRich } from '../../utilities/i18n/translateRich';
 
 type Props = {
   prompt: string;
@@ -29,7 +31,7 @@ type Props = {
 export default function AiPromptBox({
   prompt,
   variables,
-  title = 'AI Prompt',
+  title = tr('AI Prompt'),
   id,
   testId,
   onCopy,
@@ -63,7 +65,7 @@ export default function AiPromptBox({
           type="button"
           className={`${styles.copy} ${copied ? styles.copied : ''}`}
           onClick={onCopy}
-          aria-label={copied ? 'AI prompt copied' : 'Copy AI prompt'}
+          aria-label={copied ? tr('AI prompt copied') : tr('Copy AI prompt')}
         >
           <FontAwesomeIcon icon={copied ? faCheck : faClipboard} />
         </button>
@@ -71,7 +73,9 @@ export default function AiPromptBox({
       {title ? <strong className={styles.header}>{title}</strong> : null}
       {hasStandIns ? (
         <div className={styles.meta}>
-          Variables: <PromptStandInList prompt={prompt} variables={variables} className={styles.variable} />
+          {trRich('Variables: {variables}', {
+            variables: <PromptStandInList prompt={prompt} variables={variables} className={styles.variable} />,
+          })}
         </div>
       ) : null}
       <div className={styles.text}>

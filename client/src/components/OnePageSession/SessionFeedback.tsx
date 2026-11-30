@@ -19,8 +19,9 @@ import footer from '../Footer/Footer.module.scss';
 import dialog from './SessionAgentModal.module.scss';
 import SessionDictation from './SessionDictation';
 import styles from './SessionFeedback.module.scss';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
-const ABOUT = 'Tell this session’s admins what worked in the app and what didn’t. It never says who you are.';
+const ABOUT = tr('Tell this session’s admins what worked in the app and what didn’t. It never says who you are.');
 
 /** The app's release, set when it is built; empty in tests and local runs without one. */
 const appRelease = (): string => (typeof __CE_APP_RELEASE__ === 'string' ? __CE_APP_RELEASE__ : '');
@@ -136,7 +137,7 @@ function Feedback({ sessionSlug, sessionConfig, account, view }: Props) {
       setSent(true);
     } catch (failure) {
       // The message is the Worker's own refusal or a plain sentence; see sendFeedback.
-      setError(failure instanceof Error && failure.message ? failure.message : 'Not sent. Try again.');
+      setError(failure instanceof Error && failure.message ? failure.message : tr('Not sent. Try again.'));
     } finally {
       setSending(false);
     }
@@ -175,7 +176,7 @@ function Feedback({ sessionSlug, sessionConfig, account, view }: Props) {
               setOpen(true);
             }}
           >
-            Feedback
+            {tr('Feedback')}
           </button>,
           slot,
           slot.id,
@@ -194,7 +195,7 @@ function Feedback({ sessionSlug, sessionConfig, account, view }: Props) {
         onClosed={() => opener.current?.focus()}
       >
         <ModalHeader toggle={close} className={dialog.header}>
-          <span id="ce-session-feedback-title">Feedback</span>
+          <span id="ce-session-feedback-title">{tr('Feedback')}</span>
         </ModalHeader>
         <ModalBody className={dialog.body} data-testid="ce-session-feedback">
           <p>{ABOUT}</p>
@@ -206,21 +207,21 @@ function Feedback({ sessionSlug, sessionConfig, account, view }: Props) {
               className={styles.thanks}
               data-testid="ce-session-feedback-sent"
             >
-              Thanks, it’s sent.{' '}
+              {tr('Thanks, it’s sent.')}{' '}
               <button type="button" className={styles.link} data-ce-control-appearance="frameless" onClick={sendMore}>
-                Send more
+                {tr('Send more')}
               </button>
             </p>
           ) : (
             <form className={styles.form} onSubmit={send}>
               <label htmlFor="ce-session-feedback-text" className={styles.hidden}>
-                Your feedback
+                {tr('Your feedback')}
               </label>
               <textarea
                 ref={box}
                 id="ce-session-feedback-text"
                 className={`form-control ${styles.field} ${styles.text}`}
-                placeholder="What worked, what didn’t, what would you change?"
+                placeholder={tr('What worked, what didn’t, what would you change?')}
                 maxLength={FEEDBACK_TEXT_MAX}
                 value={text}
                 aria-describedby="ce-session-feedback-left"
@@ -232,7 +233,9 @@ function Feedback({ sessionSlug, sessionConfig, account, view }: Props) {
               />
               <div className={styles.below}>
                 <p id="ce-session-feedback-left" className={styles.hint}>
-                  {(FEEDBACK_TEXT_MAX - text.length).toLocaleString('en-US')} left
+                  {trPlural(FEEDBACK_TEXT_MAX - text.length, '{count} left', '{count} left', {
+                    count: (FEEDBACK_TEXT_MAX - text.length).toLocaleString('en-US'),
+                  })}
                 </p>
                 {/* Gone once the session ends while the page is open. */}
                 {speech && !sessionEnded(sessionConfig) ? (
@@ -246,12 +249,14 @@ function Feedback({ sessionSlug, sessionConfig, account, view }: Props) {
               </div>
               {cut ? (
                 <p className={styles.hint} role="status">
-                  The end of what you said didn’t fit in 2,000 characters.
+                  {tr('The end of what you said didn’t fit in {count} characters.', {
+                    count: FEEDBACK_TEXT_MAX.toLocaleString('en-US'),
+                  })}
                 </p>
               ) : null}
               <div className={styles.actions}>
                 <button type="submit" className={styles.send} disabled={!ready} data-testid="ce-session-feedback-send">
-                  {sending ? 'Sending…' : 'Send'}
+                  {sending ? tr('Sending…') : tr('Send')}
                 </button>
                 {error ? (
                   <p className={styles.error} role="alert">

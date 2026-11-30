@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Modal, ModalBody } from 'reactstrap';
 import styles from './RecoveryKeyDialog.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 export type RecoveryKeyDisplay = {
   recoveryKey?: string;
@@ -17,11 +18,14 @@ const RecoveryKeyDialog = ({ value, onContinue }: { value: RecoveryKeyDisplay; o
   const [error, setError] = useState('');
   const download = () => {
     try {
+      // The saved file stays English: a lasting record for whoever restores the Worker, beside its setting names.
       const text =
         [
           `Session: ${value.slug || 'general'}`,
+          // i18n-ignore: the saved recovery file stays English (see above)
           `Worker URL: ${value.workerUrl}`,
           `Saved: ${value.createdAt}`,
+          // i18n-ignore: the saved recovery file stays English (see above)
           `Recovery key: ${value.recoveryKey}`,
           `Fingerprint: ${value.fingerprint}`,
           '',
@@ -36,7 +40,7 @@ const RecoveryKeyDialog = ({ value, onContinue }: { value: RecoveryKeyDisplay; o
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
-      setError('Could not download the key. Reveal it and save a private copy before continuing.');
+      setError(tr('Could not download the key. Reveal it and save a private copy before continuing.'));
     }
   };
   return (
@@ -48,29 +52,32 @@ const RecoveryKeyDialog = ({ value, onContinue }: { value: RecoveryKeyDisplay; o
       contentClassName={styles.dialog}
     >
       <ModalBody>
-        <h2 id="ce-recovery-key-title">Save your recovery key</h2>
+        <h2 id="ce-recovery-key-title">{tr('Save your recovery key')}</h2>
         <p>
-          This key unlocks encrypted session data and saved service credentials. Keep it private with your session
-          backup.
+          {tr(
+            'This key unlocks encrypted session data and saved service credentials. Keep it private with your session backup.',
+          )}
         </p>
         {value.keyPreserved && (
           <p role="status">
-            The Worker kept its existing recovery key. This retry did not install a new key.
+            {tr('The Worker kept its existing recovery key. This retry did not install a new key.')}{' '}
             {value.fingerprint
-              ? ' Keep the private copy matching the fingerprint below.'
-              : ' Its fingerprint was not recorded by the older deploy helper. Use Show recovery key in Backup & restore to check your private copy.'}
+              ? tr('Keep the private copy matching the fingerprint below.')
+              : tr(
+                  'Its fingerprint was not recorded by the older deploy helper. Use Show recovery key in Backup & restore to check your private copy.',
+                )}
           </p>
         )}
         {!value.keyPreserved && value.recoveryKey && value.supplied !== undefined && (
           <p role="status">
             {value.supplied
-              ? 'The Worker uses your supplied recovery key.'
-              : 'The Worker uses a generated recovery key.'}
+              ? tr('The Worker uses your supplied recovery key.')
+              : tr('The Worker uses a generated recovery key.')}
           </p>
         )}
         {value.recoveryKey ? (
           <>
-            <label htmlFor="ce-recovery-key-value">Recovery key</label>
+            <label htmlFor="ce-recovery-key-value">{tr('Recovery key')}</label>
             <input
               id="ce-recovery-key-value"
               type={revealed ? 'text' : 'password'}
@@ -79,28 +86,32 @@ const RecoveryKeyDialog = ({ value, onContinue }: { value: RecoveryKeyDisplay; o
               autoComplete="off"
             />
             <button type="button" onClick={() => setRevealed(!revealed)}>
-              {revealed ? 'Hide key' : 'Reveal key'}
+              {revealed ? tr('Hide key') : tr('Reveal key')}
             </button>
             <button type="button" onClick={download} data-testid="ce-recovery-key-download">
-              Download recovery key
+              {tr('Download recovery key')}
             </button>
-            <p>This display is kept only in this tab. A replayed deployment reply cannot show the key again.</p>
+            <p>{tr('This display is kept only in this tab. A replayed deployment reply cannot show the key again.')}</p>
           </>
         ) : (
           <p role={value.keyPreserved ? undefined : 'status'}>
             {value.supplied
-              ? 'Your supplied recovery key is installed. Keep the original private copy.'
-              : 'This reply did not include the key. A replay or recovered deployment cannot show it again. The session admin can use Show recovery key in Backup & restore.'}
+              ? tr('Your supplied recovery key is installed. Keep the original private copy.')
+              : tr(
+                  'This reply did not include the key. A replay or recovered deployment cannot show it again. The session admin can use Show recovery key in Backup & restore.',
+                )}
           </p>
         )}
-        {value.fingerprint && <p className={styles.fingerprint}>Fingerprint: {value.fingerprint}</p>}
+        {value.fingerprint && (
+          <p className={styles.fingerprint}>{tr('Fingerprint: {fingerprint}', { fingerprint: value.fingerprint })}</p>
+        )}
         {error && <p role="alert">{error}</p>}
         <button type="button" className={styles.primary} onClick={onContinue} data-testid="ce-recovery-key-saved">
-          I&apos;ve saved it
+          {tr("I've saved it")}
         </button>
-        <p>Skipping without a private copy risks losing encrypted data if the deployment is lost.</p>
+        <p>{tr('Skipping without a private copy risks losing encrypted data if the deployment is lost.')}</p>
         <button type="button" onClick={onContinue} data-testid="ce-recovery-key-skip">
-          Skip, I understand the risk
+          {tr('Skip, I understand the risk')}
         </button>
       </ModalBody>
     </Modal>

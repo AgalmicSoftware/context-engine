@@ -6,6 +6,7 @@ import {
   recoverFromStaleChunkLoadError,
   reloadForStaleChunk,
 } from '../../bootRecovery.js';
+import { tr } from '../../utilities/i18n/translate';
 
 type RouteErrorBoundaryProps = {
   children?: React.ReactNode;
@@ -34,7 +35,7 @@ class RouteErrorBoundary extends React.Component<RouteErrorBoundaryProps, RouteE
     const staleChunk = isStaleChunkLoadError(error);
     return {
       hasError: true,
-      errorMessage: error && error.message ? error.message : 'An unexpected error occurred.',
+      errorMessage: error && error.message ? error.message : tr('An unexpected error occurred.'),
       staleChunk,
       offline: staleChunk && isBrowserOffline(),
     };
@@ -92,16 +93,16 @@ class RouteErrorBoundary extends React.Component<RouteErrorBoundaryProps, RouteE
             {/* A stale chunk is a new deploy or a lost connection, not a bug: skip the raw module URL. */}
             <h3 style={{ margin: '0 0 10px 0', color: 'var(--ce-panel-text)' }}>
               {offline
-                ? 'You appear to be offline'
+                ? tr('You appear to be offline')
                 : staleChunk
-                  ? 'A new version of Context Engine is available'
-                  : 'This section encountered an error'}
+                  ? tr('A new version of Context Engine is available')
+                  : tr('This section encountered an error')}
             </h3>
             <p style={{ margin: '0 0 16px 0', color: 'var(--ce-panel-text-muted)' }}>
               {offline
-                ? 'Reconnect, then reload the page to finish loading this section.'
+                ? tr('Reconnect, then reload the page to finish loading this section.')
                 : staleChunk
-                  ? 'Reload the page to finish loading this section.'
+                  ? tr('Reload the page to finish loading this section.')
                   : this.state.errorMessage}
             </p>
             <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
@@ -118,7 +119,7 @@ class RouteErrorBoundary extends React.Component<RouteErrorBoundaryProps, RouteE
                   cursor: 'pointer',
                 }}
               >
-                {staleChunk ? 'Reload' : 'Try again'}
+                {staleChunk ? tr('Reload') : tr('Try again')}
               </button>
               <button
                 type="button"
@@ -132,7 +133,7 @@ class RouteErrorBoundary extends React.Component<RouteErrorBoundaryProps, RouteE
                   cursor: 'pointer',
                 }}
               >
-                Go back
+                {tr('Go back')}
               </button>
               {staleChunk ? null : (
                 <a
@@ -152,7 +153,7 @@ class RouteErrorBoundary extends React.Component<RouteErrorBoundaryProps, RouteE
                     background: 'color-mix(in srgb, var(--ce-action-accent) 8%, transparent)',
                   }}
                 >
-                  Report this issue on GitHub
+                  {tr('Report this issue on GitHub')}
                 </a>
               )}
             </div>

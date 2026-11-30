@@ -4,6 +4,7 @@ import { faCheck, faClipboard } from '@fortawesome/free-solid-svg-icons';
 import type { IconProp } from '@fortawesome/fontawesome-svg-core';
 
 import styles from './JsonControls.module.scss';
+import { tr } from '../../../utilities/i18n/translate';
 
 type JsonButtonProps = {
   label: string;
@@ -68,7 +69,7 @@ type JsonPanelProps = {
 export const JsonPanel = ({
   onCopy,
   copied = false,
-  copyTitle = 'Copy JSON',
+  copyTitle = tr('Copy JSON'),
   children,
   as: Component = 'div',
   contentProps = {},

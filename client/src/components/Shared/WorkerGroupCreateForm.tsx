@@ -6,7 +6,10 @@ import type {
   WorkerGroupMemberVisibility,
   WorkerGroupRemovalAuth,
 } from '../../domains/worker/workerGroupPorts';
-import { validateWorkerGroupImageFile } from '../../domains/worker/workerGroupImageUpload';
+import {
+  MAX_WORKER_GROUP_IMAGE_BYTES,
+  validateWorkerGroupImageFile,
+} from '../../domains/worker/workerGroupImageUpload';
 import createStyles from '../SBTs/CreateSBTGroup.module.scss';
 import CompactImageChooser from './CompactImageChooser';
 import { readCompactImageClipboard } from './compactImageClipboard';
@@ -25,6 +28,7 @@ import { workerGroupPasswordProblem } from '../../../../shared/workerGroupJoin.m
 import { WORKER_GROUP_ADMINS_MAX } from '../../../../shared/workerGroupAdmins.mjs';
 import { getShortenedAddress } from '../../utilities/ui/displayHelpers.js';
 import styles from './WorkerGroupCreateForm.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type WorkerGroupCreateFormProps = {
   busy: boolean;
@@ -107,7 +111,7 @@ type WorkerGroupCreateMessageProps = {
 const ActiveSessionContext = ({ sessionName, sessionSlug }: { sessionName?: string; sessionSlug: string }) => (
   <div className={styles.sessionContext} data-testid="ce-session-worker-group-create-active-session">
     <div className={styles.sessionContextCopy}>
-      <span className={styles.sessionContextLabel}>Active session</span>
+      <span className={styles.sessionContextLabel}>{tr('Active session')}</span>
       <span className={styles.sessionContextName}>{sessionName || sessionSlug}</span>
     </div>
     <span className={styles.sessionContextSlug}>/{sessionSlug}</span>
@@ -125,7 +129,7 @@ export const WorkerGroupCreateMessage = ({
   <section className={createStyles.createGroupExpanded} data-testid={testId}>
     <div className={createStyles.headerContainer}>
       <div className={createStyles.titleCluster}>
-        <h1 className={createStyles.createGroupTitle}>Create Group</h1>
+        <h1 className={createStyles.createGroupTitle}>{tr('Create Group')}</h1>
       </div>
     </div>
     <ActiveSessionContext sessionName={sessionName} sessionSlug={sessionSlug} />
@@ -142,7 +146,7 @@ export const WorkerGroupCreateMessage = ({
 
 const WorkerGroupCreateForm = ({
   busy,
-  deferredImageStatusText = 'Image ready. It will upload after you sign in.',
+  deferredImageStatusText = tr('Image ready. It will upload after you sign in.'),
   description,
   descriptionTestId,
   deferImageUpload = false,
@@ -192,7 +196,7 @@ const WorkerGroupCreateForm = ({
   sessionSlug,
   status = '',
   submitDisabled = false,
-  submitLabel = 'Create Group',
+  submitLabel = tr('Create Group'),
   submitTestId,
   rootTestId = 'ce-session-worker-group-create',
 }: WorkerGroupCreateFormProps) => {
@@ -288,29 +292,29 @@ const WorkerGroupCreateForm = ({
       return '';
     }
     if (!onImageFileUpload) {
-      setImageStatus('Image upload is unavailable for this session.');
+      setImageStatus(tr('Image upload is unavailable for this session.'));
       setImageStatusTone('error');
       return '';
     }
 
     const requestId = imageRequestIdRef.current + 1;
     imageRequestIdRef.current = requestId;
-    setImageStatus('Uploading image…');
+    setImageStatus(tr('Uploading image…'));
     setImageStatusTone('loading');
     setImageUploadBusy(true);
     try {
       const uploadedImageUrl = String(await onImageFileUpload(file)).trim();
       if (imageRequestIdRef.current !== requestId) return '';
       if (!/^https:\/\//i.test(uploadedImageUrl)) {
-        throw new Error('Image upload did not return a public HTTPS URL.');
+        throw new Error(tr('Image upload did not return a public HTTPS URL.'));
       }
       onImageUrlChange(uploadedImageUrl);
-      setImageStatus('Image uploaded.');
+      setImageStatus(tr('Image uploaded.'));
       setImageStatusTone('default');
       return uploadedImageUrl;
     } catch (error) {
       if (imageRequestIdRef.current !== requestId) return '';
-      setImageStatus(error instanceof Error ? error.message : 'Image upload failed.');
+      setImageStatus(error instanceof Error ? error.message : tr('Image upload failed.'));
       setImageStatusTone('error');
       return '';
     } finally {
@@ -329,7 +333,7 @@ const WorkerGroupCreateForm = ({
     if (clipboardResult.kind === 'text') {
       const pastedUrl = String(clipboardResult.text || '').trim();
       if (!/^https:\/\//i.test(pastedUrl)) {
-        setImageStatus('Use a public HTTPS image URL.');
+        setImageStatus(tr('Use a public HTTPS image URL.'));
         setImageStatusTone('error');
         return;
       }
@@ -341,7 +345,7 @@ const WorkerGroupCreateForm = ({
       onImageUrlChange(pastedUrl);
       return;
     }
-    setImageStatus(clipboardResult.error || 'Clipboard does not contain a supported image or URL.');
+    setImageStatus(clipboardResult.error || tr('Clipboard does not contain a supported image or URL.'));
     setImageStatusTone('error');
   };
 
@@ -351,7 +355,7 @@ const WorkerGroupCreateForm = ({
     setSelectedImageFile(null);
     setImageUploadBusy(false);
     if (value && !/^https:\/\//i.test(value.trim())) {
-      setImageStatus('Use a public HTTPS image URL.');
+      setImageStatus(tr('Use a public HTTPS image URL.'));
       setImageStatusTone('error');
     } else {
       setImageStatus('');
@@ -443,7 +447,7 @@ const WorkerGroupCreateForm = ({
       {!embedded ? (
         <div className={createStyles.headerContainer}>
           <div className={createStyles.titleCluster}>
-            <h1 className={createStyles.createGroupTitle}>Create Group</h1>
+            <h1 className={createStyles.createGroupTitle}>{tr('Create Group')}</h1>
           </div>
           {hasDraft ? (
             <button
@@ -455,7 +459,7 @@ const WorkerGroupCreateForm = ({
                 onReset();
               }}
             >
-              <FontAwesomeIcon icon={faEraser} /> Clear
+              <FontAwesomeIcon icon={faEraser} /> {tr('Clear')}
             </button>
           ) : null}
         </div>
@@ -465,29 +469,29 @@ const WorkerGroupCreateForm = ({
 
       <div className={createStyles.collapsibleSection}>
         <div className={createStyles.inputColumn}>
-          <h2 className={styles.sectionHeading}>Info</h2>
+          <h2 className={styles.sectionHeading}>{tr('Info')}</h2>
           <div className={styles.infoGrid}>
             <div className={styles.fieldStack}>
               <div className={styles.field}>
-                <label htmlFor={`${fieldId}-input`}>Group name</label>
+                <label htmlFor={`${fieldId}-input`}>{tr('Group name')}</label>
                 <input
                   id={`${fieldId}-input`}
                   type="text"
                   value={label}
                   maxLength={120}
-                  placeholder="Name"
+                  placeholder={tr('Name')}
                   data-testid={labelTestId}
                   onChange={(event) => onLabelChange(event.target.value)}
                 />
               </div>
               <div className={styles.field}>
-                <label htmlFor={descriptionId}>Description</label>
+                <label htmlFor={descriptionId}>{tr('Description')}</label>
                 <textarea
                   id={descriptionId}
                   value={description}
                   maxLength={500}
                   rows={4}
-                  placeholder="Event / Group Description"
+                  placeholder={tr('Event / Group Description')}
                   data-testid={descriptionTestId}
                   onChange={(event) => onDescriptionChange(event.target.value)}
                 />
@@ -495,7 +499,7 @@ const WorkerGroupCreateForm = ({
             </div>
 
             <div className={styles.imageColumn}>
-              <span className={styles.imageLabel}>Image</span>
+              <span className={styles.imageLabel}>{tr('Image')}</span>
               <CompactImageChooser
                 rootTestId={`${imageTestId}-chooser`}
                 isUrlMode={useImageUrl}
@@ -530,23 +534,28 @@ const WorkerGroupCreateForm = ({
                 uploadButtonTestId={`${imageTestId}-upload`}
                 urlButtonTestId={`${imageTestId}-url-mode`}
                 urlInputTestId={imageTestId}
-                urlPlaceholder="Paste image URL"
-                urlInputAriaLabel="Image URL"
-                selectedFileLabel={selectedImageFile ? String((selectedImageFile as File).name || 'Pasted image') : ''}
+                urlPlaceholder={tr('Paste image URL')}
+                urlInputAriaLabel={tr('Image URL')}
+                selectedFileLabel={
+                  selectedImageFile ? String((selectedImageFile as File).name || tr('Pasted image')) : ''
+                }
                 previewFile={selectedImageFile}
                 previewSrc={selectedImageFile ? '' : imageUrl}
-                previewAlt="Group artwork preview"
+                previewAlt={tr('Group artwork preview')}
                 onClear={resetImage}
                 statusText={imageStatus}
                 statusTone={imageStatusTone}
-                helpText="Paste a public HTTPS URL, paste an image, or upload a PNG, JPEG, GIF, or WebP file up to 10 MB."
+                helpText={tr(
+                  'Paste a public HTTPS URL, paste an image, or upload a PNG, JPEG, GIF, or WebP file up to {size}.',
+                  { size: `${MAX_WORKER_GROUP_IMAGE_BYTES / (1024 * 1024)} MB` },
+                )}
                 disabled={busy || imageUploadBusy}
               />
             </div>
           </div>
           <div className={styles.metadataGrid}>
             <div className={styles.metadataCard}>
-              <label htmlFor={`${fieldId}-document-url`}>Reference URLs</label>
+              <label htmlFor={`${fieldId}-document-url`}>{tr('Reference URLs')}</label>
               <div className={styles.inlineInputRow}>
                 <input
                   id={`${fieldId}-document-url`}
@@ -554,7 +563,7 @@ const WorkerGroupCreateForm = ({
                   value={documentUrlInput}
                   maxLength={2048}
                   placeholder="https://…"
-                  aria-label="Reference URL"
+                  aria-label={tr('Reference URL')}
                   onChange={(event) => setDocumentUrlInput(event.target.value)}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter') {
@@ -565,7 +574,7 @@ const WorkerGroupCreateForm = ({
                 />
                 <button
                   type="button"
-                  aria-label="Add reference URL"
+                  aria-label={tr('Add reference URL')}
                   disabled={!/^https:\/\//i.test(documentUrlInput.trim()) || documentURLs.length >= 10}
                   onClick={addDocumentUrl}
                 >
@@ -578,7 +587,7 @@ const WorkerGroupCreateForm = ({
                     <span>{url}</span>
                     <button
                       type="button"
-                      aria-label={`Remove ${url}`}
+                      aria-label={tr('Remove {url}', { url })}
                       onClick={() => onDocumentURLsChange?.(documentURLs.filter((candidate) => candidate !== url))}
                     >
                       <FontAwesomeIcon icon={faTimes} />
@@ -586,19 +595,19 @@ const WorkerGroupCreateForm = ({
                   </span>
                 ))}
               </div>
-              <span className={styles.formHelp}>Add up to 10 public HTTPS references.</span>
+              <span className={styles.formHelp}>{tr('Add up to 10 public HTTPS references.')}</span>
             </div>
 
             <div className={styles.metadataCard}>
-              <label htmlFor={`${fieldId}-tag`}>Tags</label>
+              <label htmlFor={`${fieldId}-tag`}>{tr('Tags')}</label>
               <div className={styles.inlineInputRow}>
                 <input
                   id={`${fieldId}-tag`}
                   type="text"
                   value={tagInput}
                   maxLength={64}
-                  placeholder="Add tag…"
-                  aria-label="Tag"
+                  placeholder={tr('Add tag…')}
+                  aria-label={tr('Tag')}
                   onChange={(event) => setTagInput(event.target.value)}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter') {
@@ -609,7 +618,7 @@ const WorkerGroupCreateForm = ({
                 />
                 <button
                   type="button"
-                  aria-label="Add tag"
+                  aria-label={tr('Add tag')}
                   disabled={!tagInput.trim() || tags.length >= 20}
                   onClick={addTag}
                 >
@@ -622,7 +631,7 @@ const WorkerGroupCreateForm = ({
                     {tag}
                     <button
                       type="button"
-                      aria-label={`Remove ${tag}`}
+                      aria-label={tr('Remove {tag}', { tag })}
                       onClick={() => onTagsChange?.(tags.filter((candidate) => candidate !== tag))}
                     >
                       <FontAwesomeIcon icon={faTimes} />
@@ -630,7 +639,7 @@ const WorkerGroupCreateForm = ({
                   </span>
                 ))}
               </div>
-              <span className={styles.formHelp}>Add up to 20 tags.</span>
+              <span className={styles.formHelp}>{tr('Add up to 20 tags.')}</span>
             </div>
           </div>
         </div>
@@ -638,12 +647,12 @@ const WorkerGroupCreateForm = ({
 
       <div className={createStyles.collapsibleSection}>
         <div>
-          <h2 className={styles.sectionHeading}>Membership options</h2>
+          <h2 className={styles.sectionHeading}>{tr('Membership options')}</h2>
           <div className={styles.accessStack}>
             <div className={styles.accessRow}>
               <div className={styles.accessCopy}>
                 <span className={styles.accessLabel}>
-                  Member limit
+                  {tr('Member limit')}
                   <WorkerGroupMemberLimitHelp />
                 </span>
               </div>
@@ -654,8 +663,8 @@ const WorkerGroupCreateForm = ({
                 max={memberLimitMax}
                 step="1"
                 value={memberLimit}
-                placeholder={`Up to ${memberLimitMax.toLocaleString('en-US')}`}
-                aria-label="Member limit"
+                placeholder={tr('Up to {limit}', { limit: memberLimitMax.toLocaleString('en-US') })}
+                aria-label={tr('Member limit')}
                 onChange={(event) => onMemberLimitChange?.(event.target.value)}
               />
             </div>
@@ -663,7 +672,7 @@ const WorkerGroupCreateForm = ({
             <div className={styles.accessRow}>
               <div className={styles.accessCopy}>
                 <span className={styles.accessLabel}>
-                  Join deadline
+                  {tr('Join deadline')}
                   <WorkerGroupJoinDeadlineHelp />
                 </span>
               </div>
@@ -671,7 +680,7 @@ const WorkerGroupCreateForm = ({
                 className={styles.accessInput}
                 type="datetime-local"
                 value={joinEndsAt}
-                aria-label="Join deadline"
+                aria-label={tr('Join deadline')}
                 onChange={(event) => onJoinEndsAtChange?.(event.target.value)}
               />
             </div>
@@ -680,12 +689,12 @@ const WorkerGroupCreateForm = ({
               <div className={styles.accessRow}>
                 <div className={styles.accessCopy}>
                   <span className={styles.accessLabel}>
-                    Admins
+                    {tr('Admins')}
                     <WorkerGroupAdminsHelp runGroup={offersGroupAdmins} />
                   </span>
                   {pendingAdmin ? (
                     <span className={styles.accessHelp}>
-                      {pendingAdminValid ? 'Add it with +, or clear it.' : 'Enter a whole 0x address.'}
+                      {pendingAdminValid ? tr('Add it with +, or clear it.') : tr('Enter a whole 0x address.')}
                     </span>
                   ) : null}
                 </div>
@@ -695,11 +704,11 @@ const WorkerGroupCreateForm = ({
                       <span key={address.toLowerCase()} className={styles.tagPill} title={address}>
                         {getShortenedAddress(address, false)}
                         {sameAddress(address, fixedAdminAddress) ? (
-                          ' (you)'
+                          tr(' (you)')
                         ) : (
                           <button
                             type="button"
-                            aria-label={`Remove admin ${address}`}
+                            aria-label={tr('Remove admin {address}', { address })}
                             onClick={() =>
                               onAdminAddressesChange?.(adminAddresses.filter((candidate) => candidate !== address))
                             }
@@ -718,7 +727,7 @@ const WorkerGroupCreateForm = ({
                         value={adminInput}
                         maxLength={42}
                         placeholder="0x…"
-                        aria-label="Admin address"
+                        aria-label={tr('Admin address')}
                         onChange={(event) => setAdminInput(event.target.value)}
                         onKeyDown={(event) => {
                           if (event.key === 'Enter') {
@@ -727,7 +736,12 @@ const WorkerGroupCreateForm = ({
                           }
                         }}
                       />
-                      <button type="button" aria-label="Add admin" disabled={!pendingAdminValid} onClick={addAdmin}>
+                      <button
+                        type="button"
+                        aria-label={tr('Add admin')}
+                        disabled={!pendingAdminValid}
+                        onClick={addAdmin}
+                      >
                         <FontAwesomeIcon icon={faPlus} />
                       </button>
                     </div>
@@ -739,22 +753,22 @@ const WorkerGroupCreateForm = ({
             <div className={styles.accessRow}>
               <div className={styles.accessCopy}>
                 <span className={styles.accessLabel}>
-                  Who can join
+                  {tr('Who can join')}
                   {participantDefaults ? null : <WorkerGroupJoinModeHelp modes={joinModes} />}
                 </span>
                 {participantDefaults ? (
                   <span className={styles.accessHelp}>
-                    Participant-created groups use this session’s configured open-join behavior.
+                    {tr('Participant-created groups use this session’s configured open-join behavior.')}
                   </span>
                 ) : null}
               </div>
               {participantDefaults ? (
-                <span className={styles.fixedValue}>Open to participants</span>
+                <span className={styles.fixedValue}>{tr('Open to participants')}</span>
               ) : (
                 <select
                   className={styles.accessSelect}
                   value={joinMode}
-                  aria-label="Who can join"
+                  aria-label={tr('Who can join')}
                   data-testid={joinModeTestId}
                   onChange={(event) => onJoinModeChange?.(event.target.value as WorkerGroupJoinMode)}
                 >
@@ -766,7 +780,7 @@ const WorkerGroupCreateForm = ({
             {asksPassword ? (
               <div className={styles.accessRow}>
                 <div className={styles.accessCopy}>
-                  <span className={styles.accessLabel}>Group password</span>
+                  <span className={styles.accessLabel}>{tr('Group password')}</span>
                   {passwordInvalid && groupPassword ? (
                     <span className={styles.accessHelp}>{passwordProblem}</span>
                   ) : null}
@@ -776,8 +790,8 @@ const WorkerGroupCreateForm = ({
                     className={styles.accessInput}
                     type="text"
                     value={groupPassword}
-                    placeholder="Enter the group password"
-                    aria-label="Group password"
+                    placeholder={tr('Enter the group password')}
+                    aria-label={tr('Group password')}
                     autoComplete="off"
                     spellCheck={false}
                     onFocus={(event) => {
@@ -786,7 +800,7 @@ const WorkerGroupCreateForm = ({
                     onChange={(event) => onGroupPasswordChange?.(event.target.value)}
                   />
                   <button type="button" className={styles.messageAction} onClick={generatePassword}>
-                    Generate new
+                    {tr('Generate new')}
                   </button>
                 </span>
               </div>
@@ -796,14 +810,14 @@ const WorkerGroupCreateForm = ({
               <div className={styles.accessRow}>
                 <div className={styles.accessCopy}>
                   <span className={styles.accessLabel}>
-                    Show in the group list
+                    {tr('Show in the group list')}
                     <WorkerGroupListedHelp />
                   </span>
                 </div>
                 <input
                   type="checkbox"
                   checked={listed}
-                  aria-label="Show in the group list"
+                  aria-label={tr('Show in the group list')}
                   onChange={(event) => onListedChange(event.target.checked)}
                 />
               </div>
@@ -811,26 +825,26 @@ const WorkerGroupCreateForm = ({
 
             <div className={styles.accessRow}>
               <div className={styles.accessCopy}>
-                <span className={styles.accessLabel}>Who can see members</span>
+                <span className={styles.accessLabel}>{tr('Who can see members')}</span>
                 <span className={styles.accessHelp}>
                   {participantDefaults
-                    ? 'Participant-created groups are visible to authenticated session participants.'
-                    : 'Choose the audience that can view this group’s membership.'}
+                    ? tr('Participant-created groups are visible to authenticated session participants.')
+                    : tr('Choose the audience that can view this group’s membership.')}
                 </span>
               </div>
               {participantDefaults ? (
-                <span className={styles.fixedValue}>Session participants</span>
+                <span className={styles.fixedValue}>{tr('Session participants')}</span>
               ) : (
                 <select
                   className={styles.accessSelect}
                   value={memberVisibility}
-                  aria-label="Who can see members"
+                  aria-label={tr('Who can see members')}
                   data-testid={memberVisibilityTestId}
                   onChange={(event) => onMemberVisibilityChange?.(event.target.value as WorkerGroupMemberVisibility)}
                 >
-                  <option value="admin_only">Admins only</option>
-                  <option value="members">Group members</option>
-                  <option value="session">All session members</option>
+                  <option value="admin_only">{tr('Admins only')}</option>
+                  <option value="members">{tr('Group members')}</option>
+                  <option value="session">{tr('All session members')}</option>
                 </select>
               )}
             </div>
@@ -838,14 +852,14 @@ const WorkerGroupCreateForm = ({
             <div className={styles.accessRow}>
               <div className={styles.accessCopy}>
                 <span className={styles.accessLabel}>
-                  Who can remove members
+                  {tr('Who can remove members')}
                   <WorkerGroupRemovalAuthHelp />
                 </span>
               </div>
               <select
                 className={styles.accessSelect}
                 value={removalAuth}
-                aria-label="Who can remove members"
+                aria-label={tr('Who can remove members')}
                 data-testid={removalAuthTestId}
                 onChange={(event) => onRemovalAuthChange?.(event.target.value as WorkerGroupRemovalAuth)}
               >
@@ -876,7 +890,7 @@ const WorkerGroupCreateForm = ({
             onClick={() => void submitForm()}
           >
             <span className={createStyles.primaryCreateButtonContent}>
-              {imageUploadBusy ? 'Uploading image…' : busy ? 'Creating…' : submitLabel}
+              {imageUploadBusy ? tr('Uploading image…') : busy ? tr('Creating…') : submitLabel}
             </span>
           </button>
         </div>

@@ -14,6 +14,7 @@ import {
 import { toViewerBlob } from '../../utilities/ui/viewerMime';
 import documentStyles from '../DocumentLibrary/DocumentLibraryPanel.module.scss';
 import styles from './SessionContextSources.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 /** How much of a text file shows in place; the viewer shows all of it. */
 export const PREVIEW_CHARS = 4000;
@@ -58,7 +59,7 @@ const useSourceContent = (source: ContextSource, { sessionSlug, sessionConfig, a
       if (current) {
         setContent({
           loading: false,
-          error: failure instanceof Error ? failure.message : 'It could not be loaded.',
+          error: failure instanceof Error ? failure.message : tr('It could not be loaded.'),
           text: '',
           blobUrl: '',
           mime: '',
@@ -79,7 +80,7 @@ type InlineProps = Reader & { source: ContextSource; onOpen: () => void };
 export const ContextInlinePreview = ({ source, onOpen, ...reader }: InlineProps) => {
   const content = useSourceContent(source, reader);
   const title = contextSourceDisplayTitle(source);
-  if (content.loading) return <p className={styles.previewStatus}>Loading…</p>;
+  if (content.loading) return <p className={styles.previewStatus}>{tr('Loading…')}</p>;
   if (content.error) return <p className={styles.previewStatus}>{content.error}</p>;
   if (content.blobUrl) {
     return (
@@ -89,14 +90,19 @@ export const ContextInlinePreview = ({ source, onOpen, ...reader }: InlineProps)
         ) : (
           // The browser's own PDF viewer, as on the docs page; the button above it takes the clicks.
           <iframe
-            title={`${title}, first page`}
+            title={tr('{name}, first page', { name: title })}
             src={`${content.blobUrl}#page=1&toolbar=0&navpanes=0&view=FitH`}
             tabIndex={-1}
             aria-hidden="true"
           />
         )}
-        <button type="button" className={styles.pdfThumbOpen} onClick={onOpen} aria-label={`Open ${title}`}>
-          <span>Open</span>
+        <button
+          type="button"
+          className={styles.pdfThumbOpen}
+          onClick={onOpen}
+          aria-label={tr('Open {name}', { name: title })}
+        >
+          <span>{tr('Open')}</span>
         </button>
       </div>
     );
@@ -105,11 +111,11 @@ export const ContextInlinePreview = ({ source, onOpen, ...reader }: InlineProps)
   return (
     <>
       <pre className={styles.previewText} data-testid="ce-session-context-preview-text">
-        {shortened ? `${content.text.slice(0, PREVIEW_CHARS)}…` : content.text || 'This file is empty.'}
+        {shortened ? `${content.text.slice(0, PREVIEW_CHARS)}…` : content.text || tr('This file is empty.')}
       </pre>
       {shortened ? (
         <button type="button" className={styles.previewMore} onClick={onOpen}>
-          Show all
+          {tr('Show all')}
         </button>
       ) : null}
     </>
@@ -136,7 +142,7 @@ export const ContextViewerModal = ({ source, pageHref, onClose, ...reader }: Vie
         />
         {pageHref ? (
           <a className={styles.viewerPageLink} href={pageHref} target="_blank" rel="noopener noreferrer">
-            Open in its own page
+            {tr('Open in its own page')}
           </a>
         ) : null}
       </ModalBody>
