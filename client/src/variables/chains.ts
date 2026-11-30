@@ -1,4 +1,5 @@
 /** @file chains.js */
+// i18n-ignore-file: chain, explorer and currency names are proper names passed to wagmi
 /** @typedef {import('wagmi').Chain} Chain */
 import type { Chain } from 'wagmi';
 import { chainConfig as opStackChainConfig } from 'viem/op-stack';
