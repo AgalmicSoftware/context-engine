@@ -606,7 +606,17 @@ const AboutPage = () => {
                       <div className={styles.practiceCardHeading}>
                         <PracticeVisual entry={entry} />
                         <h4 className={styles.featureLabel}>
-                          {entry.url.startsWith('/') ? (
+                          {entry.titleParts ? (
+                            entry.titleParts.map((part) =>
+                              typeof part === 'string' ? (
+                                part
+                              ) : (
+                                <a href={part.url} target="_blank" rel="noopener noreferrer" key={part.url}>
+                                  {part.text}
+                                </a>
+                              ),
+                            )
+                          ) : entry.url.startsWith('/') ? (
                             <Link to={entry.url}>{entry.title}</Link>
                           ) : (
                             <a href={entry.url} target="_blank" rel="noopener noreferrer">

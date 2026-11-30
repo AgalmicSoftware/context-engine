@@ -109,7 +109,7 @@ export const RECOGNITION_GROUPS: RecognitionGroup[] = [
     description:
       'Edge City brings people together in pop-up communities to experiment with technology, culture, and new ways of living and working. Its residencies create space for participants to build and test ideas together.',
     relationship:
-      'Context Engine was developed and tested during the d/acc residency at Edge City Patagonia (Sponsored by Protocol Labs).',
+      'Context Engine was advanced and tested during the d/acc residency at Edge City Patagonia (Sponsored by Protocol Labs).',
     links: [
       { url: 'https://www.edgecity.live/patagonia', text: 'Edge City' },
       {
@@ -120,10 +120,14 @@ export const RECOGNITION_GROUPS: RecognitionGroup[] = [
   },
 ];
 
+// A title that names two organisations links each to its own page: `titleParts` then replaces the one title link.
+type PracticeTitlePart = string | RecognitionLink;
+
 type PracticeEntry = {
   id: string;
   title: string;
   url: string;
+  titleParts?: PracticeTitlePart[];
   links?: RecognitionLink[];
   description: string;
   icon: IconDefinition;
@@ -135,14 +139,26 @@ type PracticeEntry = {
 
 export const PRACTICE_ENTRIES: PracticeEntry[] = [
   {
+    id: 'rxc-salon',
+    title: 'Reverse Alignment salon · RadicalxChange 2026',
+    url: 'https://luma.com/6ls6lr33',
+    description:
+      'RadicalxChange hosted its second Reverse Alignment salon, on democracy and AI, with Context Engine in November 2026. Participants answered by AI voice interview or in writing, recorded their breakout rooms, and compared where they agreed and disagreed.',
+    icon: faUsers,
+    image: rxcLogo,
+  },
+  {
     id: 'cosmos-fire',
     title: 'Cosmos × FIRE grants',
     url: 'https://blog.cosmos-institute.org/p/announcing-80-new-cosmos-grantees',
-    links: [
+    titleParts: [
+      { url: 'https://blog.cosmos-institute.org/p/announcing-80-new-cosmos-grantees', text: 'Cosmos' },
+      ' × ',
       {
         url: 'https://www.fire.org/news/fire-and-cosmos-institute-launch-1-million-grant-program-ai-advances-truth-seeking',
-        text: 'Truth-Seeking AI grant program',
+        text: 'FIRE',
       },
+      ' grants',
     ],
     description:
       'Context Engine was selected for a Cosmos × FIRE AI for Truth-Seeking grant in September 2026, for group deliberation research testing how faithfully AI agents represent the people they act for.',
@@ -184,7 +200,7 @@ export const PRACTICE_ENTRIES: PracticeEntry[] = [
     title: 'd/acc residency · Edge Patagonia 2025',
     url: 'https://www.edgecity.live/blog/the-d-acc-residency-at-edge-city-patagonia-2025',
     description:
-      'Context Engine was developed and tested during Edge City’s d/acc residency in Patagonia with Protocol Labs. The residency write-up highlights how testing with participants helped shape Context Engine’s move to passkey sign-on.',
+      'Context Engine was advanced and tested during Edge City’s d/acc residency in Patagonia, sponsored by Protocol Labs.',
     icon: faMountain,
     image: edgePatagoniaLogo,
     wordmark: 'dark',
