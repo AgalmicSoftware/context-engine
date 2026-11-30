@@ -143,6 +143,13 @@ test('a language file must hold exactly the source sentences, translated, with t
   assert.deepEqual(checkCatalogue('es', misnamed, new Set([plural])), [
     `es: "${plural}" needs exactly the plural forms many, one, other`,
   ]);
+  // A form may use a placeholder of either English form, as trPlural fills both; any other is wrong.
+  const named = pluralKey('{sbt} required', '{sbts} required');
+  const forms = (one) => ({ [named]: { one, many: '{sbts} requeridos', other: '{sbts} requeridos' } });
+  assert.deepEqual(checkCatalogue('es', forms('{sbt} requerido'), new Set([named])), []);
+  assert.deepEqual(checkCatalogue('es', forms('{name} requerido'), new Set([named])), [
+    `es: plural form "one" is wrong in "${named}"`,
+  ]);
   // Each language has its own forms: Polish has four, Japanese one.
   assert.deepEqual(pluralFormsOf('pl'), ['few', 'many', 'one', 'other']);
   assert.deepEqual(checkCatalogue('ja', { [plural]: { other: '{count} 件の回答' } }, new Set([plural])), []);

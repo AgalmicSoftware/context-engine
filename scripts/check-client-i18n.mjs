@@ -283,7 +283,9 @@ export function checkCatalogue(language, catalogue, messages) {
     } else if (!isPlural || !translation || typeof translation.other !== 'string' || !translation.other.trim()) {
       failures.push(`${language}: "${message}" needs ${isPlural ? 'plural forms with an "other" form' : 'a string'}`);
     } else {
-      const other = message.split(' | ')[1];
+      // trPlural fills either English form, so a form may use a placeholder from either ("{sbt}" or "{sbts}").
+      const [one, other] = message.split(' | ');
+      const allowed = [...markersOf(one), ...markersOf(other)];
       // Exactly the language's own plural forms: a missing or misnamed one would silently fall back to "other".
       const forms = pluralFormsOf(language);
       if (Object.keys(translation).sort().join(',') !== forms.join(',')) {
@@ -291,7 +293,7 @@ export function checkCatalogue(language, catalogue, messages) {
       }
       for (const [category, form] of Object.entries(translation)) {
         // A form may drop the count ("one file"), never add or rename a placeholder.
-        const extra = markersOf(String(form)).filter((marker) => !markersOf(other).includes(marker));
+        const extra = markersOf(String(form)).filter((marker) => !allowed.includes(marker));
         if (typeof form !== 'string' || !form.trim() || extra.length > 0) {
           failures.push(`${language}: plural form "${category}" is wrong in "${message}"`);
         }
