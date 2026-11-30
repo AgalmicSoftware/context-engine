@@ -11,7 +11,7 @@ import styles from './SessionSetup.module.scss';
 import { tr, trPlural } from '../../../utilities/i18n/translate';
 
 const ABOUT = tr(
-  'Drafts up to {count} questions from this page’s context with your OpenAI key, following the question prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), and the files you added, admins-only ones too, so check each draft. Drafts join the list above, where you can edit or remove them; none reach the session before Create.',
+  'Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), and the files you added, admins-only ones too, so check each draft. Drafts join the list above, where you can edit or remove them; none reach the session before Create.',
   { count: SUGGESTED_QUESTION_COUNT },
 );
 

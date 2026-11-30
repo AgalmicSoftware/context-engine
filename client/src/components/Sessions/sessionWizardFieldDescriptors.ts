@@ -140,7 +140,7 @@ const FIELD_LABELS: Record<string, string> = {
   blockLimits: tr('Time Limits'),
   ai: tr('AI providers and models'),
   faucet: tr('Test ETH faucet'),
-  questionsGenPrompt: tr('Question generation prompt'),
+  questionsGenPrompt: tr('Question-generation prompt'),
   defaultSbtTags: tr('Default {sbt} Tags', { sbt: t('sbt') }),
   defaultFilterState: tr('Default question filters'),
   embeddedDeployHelperEnabled: tr('Built-in deploy helper'),

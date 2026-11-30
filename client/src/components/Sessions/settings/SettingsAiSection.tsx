@@ -295,7 +295,7 @@ export const SettingsAiSection = ({
       ) : null}
       <SetupField
         id="ce-setup-questions-prompt"
-        label={tr('Question prompt')}
+        label={tr('Question-generation prompt')}
         help={tr('Extra instructions for the AI when it writes questions for this session.')}
       >
         <Input

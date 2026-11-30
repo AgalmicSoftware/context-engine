@@ -519,7 +519,7 @@ const LABELS: Record<string, string> = {
   defaultGroupTags: tr('Group tags'),
   groupMemberCeiling: tr('Most members in a group'),
   limits: AI_DAILY_LIMIT_LABEL,
-  questionsGenPrompt: tr('Question prompt'),
+  questionsGenPrompt: tr('Question-generation prompt'),
   agentInstructions: tr('Instructions for AI agents'),
   interviewModeEnabled: tr('Voice interviews'),
   interviewMode: tr('Interview settings'),
