@@ -58,7 +58,7 @@ const connect = ({
 } = {}) => {
   const { admin, env } = sessionWorkerFixture(createSessionEnv({ configOverrides }));
   // The fixture signs as ethers 6 does; the client's ethers names the same call differently.
-  admin.signTypedData ||= admin._signTypedData.bind(admin);
+  admin.signTypedData ||= presentFixture(admin._signTypedData).bind(admin);
   // A Worker that serves many sessions knows which one only from the request.
   if (!pinned) delete env.DEFAULT_SESSION_SLUG;
   const state = { token: '' };
