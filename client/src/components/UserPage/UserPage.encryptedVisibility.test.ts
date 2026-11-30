@@ -13,7 +13,7 @@ import {
 import { presentFixture, fixtureRecord, fixtureString } from '../../utilities/web3/web3.testUtils';
 import { readCacheFixture, cacheFixtureObject, cacheFixtureArray } from '../../utilities/survey/survey.testUtils';
 import { cryptoFixture } from '../SurveyTool/surveyQuestions.testUtils';
-/** @file UserPage.encryptedVisibility.test.jsx */
+/** @file UserPage.encryptedVisibility.test.ts */
 import UserPage from './UserPage';
 import { buildUserPageGateAccessCacheKey } from './userPageHelpers';
 import { cryptoUtils } from '../../utilities/crypto/cryptography.js';

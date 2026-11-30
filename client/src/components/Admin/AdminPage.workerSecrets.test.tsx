@@ -17,7 +17,7 @@ import {
   type ResponseFixture,
 } from '../../utilities/web3/web3.testUtils';
 import { readCacheFixture, cacheFixtureArray, cacheFixtureObject } from '../../utilities/survey/survey.testUtils';
-/** @file AdminPage.workerSecrets.test.jsx */
+/** @file AdminPage.workerSecrets.test.tsx */
 import React, { act } from 'react';
 import { ethers } from 'ethers';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';

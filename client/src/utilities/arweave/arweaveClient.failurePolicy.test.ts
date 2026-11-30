@@ -7,7 +7,7 @@ import {
   type CorsResolutionOptions,
   type CorsResolutionFixture,
 } from './arweaveClient.testUtils';
-/** @file arweaveClient.failurePolicy.test.js */
+/** @file arweaveClient.failurePolicy.test.ts */
 import { fetchWorkerWithAuth as fetchWorkerWithAuthImpl } from '../worker/workerAuth.js';
 import {
   getCorsProxyUrlOrThrow as getCorsProxyUrlOrThrowImpl,

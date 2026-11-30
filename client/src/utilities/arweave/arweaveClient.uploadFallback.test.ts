@@ -7,7 +7,7 @@ import {
   type SdkBoundary,
   type CreateTransactionFixture,
 } from './arweaveClient.testUtils';
-/** @file arweaveClient.uploadFallback.test.js */
+/** @file arweaveClient.uploadFallback.test.ts */
 import Arweave from 'arweave';
 import { fetchWorkerWithAuth as fetchWorkerWithAuthImpl } from '../worker/workerAuth.js';
 import {

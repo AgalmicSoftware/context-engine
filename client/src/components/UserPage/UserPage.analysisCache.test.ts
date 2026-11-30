@@ -14,7 +14,7 @@ import {
 import { presentFixture, fixtureRecord, fixtureString } from '../../utilities/web3/web3.testUtils';
 import { readCacheFixture, cacheFixtureObject, cacheFixtureArray } from '../../utilities/survey/survey.testUtils';
 import { cryptoFixture } from '../SurveyTool/surveyQuestions.testUtils';
-/** @file UserPage.analysisCache.test.jsx */
+/** @file UserPage.analysisCache.test.ts */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import UserPage from './UserPage';
 import UserPageHeader from './UserPageHeader';

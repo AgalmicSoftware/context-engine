@@ -9,7 +9,7 @@ import {
   type UserPageFixture,
   type UserPageTreeNode,
 } from './userPageFixtures.testUtils';
-/** @file UserPage.sbtOwnershipCache.test.jsx */
+/** @file UserPage.sbtOwnershipCache.test.ts */
 import UserPage from './UserPage';
 
 jest.mock('../../utilities/crypto/litProtocol.js', () => ({

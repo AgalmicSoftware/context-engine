@@ -8,7 +8,7 @@ import {
 } from './onePageFixtures.testUtils';
 import { presentFixture, fixtureRecord, fixtureString } from '../../utilities/web3/web3.testUtils';
 import { readCacheFixture, cacheFixtureArray } from '../../utilities/survey/survey.testUtils';
-/** @file OnePageSession.component.test.jsx */
+/** @file OnePageSession.component.test.tsx */
 import fs from 'fs';
 import path from 'path';
 import React from 'react';

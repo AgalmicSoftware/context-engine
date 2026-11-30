@@ -13,7 +13,7 @@ import {
 import { presentFixture, fixtureRecord, fixtureString } from '../../utilities/web3/web3.testUtils';
 import { readCacheFixture, cacheFixtureObject, cacheFixtureArray } from '../../utilities/survey/survey.testUtils';
 import { cryptoFixture } from '../SurveyTool/surveyQuestions.testUtils';
-/** @file UserPage.deepScanRefresh.test.jsx */
+/** @file UserPage.deepScanRefresh.test.ts */
 import UserPage from './UserPage';
 import { checkSponsoredAccess } from '../../utilities/web3/sponsoredAccess.js';
 

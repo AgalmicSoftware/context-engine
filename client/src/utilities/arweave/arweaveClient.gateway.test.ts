@@ -1,5 +1,5 @@
 import { arweaveRuntime, fetchMock, type FetchFixture, type SdkBoundary } from './arweaveClient.testUtils';
-/** @file arweaveClient.gateway.test.js */
+/** @file arweaveClient.gateway.test.ts */
 import Arweave from 'arweave';
 import { arweaveClient } from './arweaveClient.js';
 
