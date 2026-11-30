@@ -82,10 +82,10 @@ const WorkerGroupManage = ({ label, children }: { label: string; children: React
         type="button"
         className={styles.agentSecondaryButton}
         aria-expanded={open}
-        aria-label={open ? `Close managing ${label}` : `Manage ${label}`}
+        aria-label={open ? tr('Close managing {label}', { label }) : tr('Manage {label}', { label })}
         onClick={() => setOpen((value) => !value)}
       >
-        {open ? 'Close' : 'Manage group'}
+        {open ? tr('Close') : tr('Manage group')}
       </button>
       {open ? children : null}
     </div>
@@ -362,8 +362,8 @@ const WorkerSessionGroupsPanel = ({
           workerToken={workerToken}
           postSignedRequest={postSignedRequest}
           autoLoad={true}
-          title={`Manage ${group.label}`}
-          description="Edit the group, its members and its admins."
+          title={tr('Manage {label}', { label: group.label })}
+          description={tr('Edit the group, its members and its admins.')}
           onGroupsChanged={handleGroupsChanged}
         />
       </WorkerGroupManage>

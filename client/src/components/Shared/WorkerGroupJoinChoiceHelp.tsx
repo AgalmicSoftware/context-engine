@@ -83,10 +83,12 @@ export const WorkerGroupJoinDeadlineHelp = () => (
 
 /** `runGroup`: the session's Worker lets a group's admins run it; one from before only records them. */
 export const WorkerGroupAdminsHelp = ({ runGroup }: { runGroup: boolean }) => (
-  <HelpButton label="About group admins">
+  <HelpButton label={tr('About group admins')}>
     {runGroup
-      ? 'Each admin runs this group as a session admin can: they edit it, add and remove its members and admins, set its codes or password, and delete it. A group keeps at least one admin. On-chain groups have one.'
-      : 'Recorded as who runs this group. The session’s admins manage it.'}
+      ? tr(
+          'Each admin runs this group as a session admin can: they edit it, add and remove its members and admins, set its codes or password, and delete it. A group keeps at least one admin. On-chain groups have one.',
+        )
+      : tr('Recorded as who runs this group. The session’s admins manage it.')}
   </HelpButton>
 );
 

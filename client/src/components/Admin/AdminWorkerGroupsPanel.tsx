@@ -526,7 +526,7 @@ const AdminWorkerGroupsPanel = ({
   const changeAdmin = (groupId: string, mode: 'add' | 'remove', address: string): Promise<boolean> => {
     const admin = address.trim();
     if (!isAddress(admin)) {
-      setStatus('Enter a valid EVM address.');
+      setStatus(tr('Enter a valid EVM address.'));
       return Promise.resolve(false);
     }
     const request = {
@@ -538,7 +538,7 @@ const AdminWorkerGroupsPanel = ({
     };
     return runMutation(
       () => (mode === 'add' ? addWorkerGroupAdmin(request) : removeWorkerGroupAdmin(request)),
-      mode === 'add' ? 'Admin added.' : 'Admin removed.',
+      mode === 'add' ? tr('Admin added.') : tr('Admin removed.'),
       (current, result) => {
         const changed = asRecord(result).group as WorkerGroup | undefined;
         return current.map((group) =>
@@ -758,10 +758,10 @@ const AdminWorkerGroupsPanel = ({
                     color="secondary"
                     outline
                     aria-expanded={adminsGroupId === group.groupId}
-                    aria-label={`Admins of ${group.label}`}
+                    aria-label={tr('Admins of {group}', { group: group.label })}
                     onClick={() => setAdminsGroupId((current) => (current === group.groupId ? '' : group.groupId))}
                   >
-                    Admins
+                    {tr('Admins')}
                   </Button>{' '}
                 </>
               ) : null}
