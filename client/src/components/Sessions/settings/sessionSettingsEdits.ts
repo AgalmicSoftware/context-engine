@@ -43,7 +43,7 @@ import { normalizeSessionWizardContext } from '../sessionWizardWriteNormalizatio
 import { asRecord, text, type SetupDraft } from '../setup/setupSectionTypes';
 import { AI_DAILY_LIMIT_LABEL, formatAiDailyLimit, getAiDailyLimitInputError } from '../aiDailyLimit';
 import { buildSessionSettingsChainDraft, editedChainValues } from './sessionSettingsChain';
-import { tr } from '../../../utilities/i18n/translate';
+import { displayLocale, tr } from '../../../utilities/i18n/translate';
 
 type Config = Record<string, unknown>;
 
@@ -297,7 +297,7 @@ const editedValues = (before: Config, draft: SetupDraft, { nowMs, onChain }: Edi
     if (!validAgentInstructions(values.agentInstructions)) {
       throw new Error(
         tr('Instructions for AI agents: up to {max} characters.', {
-          max: MAX_AGENT_INSTRUCTIONS_CHARS.toLocaleString('en-US'),
+          max: MAX_AGENT_INSTRUCTIONS_CHARS.toLocaleString(displayLocale('en-US')),
         }),
       );
     }
@@ -309,7 +309,7 @@ const editedValues = (before: Config, draft: SetupDraft, { nowMs, onChain }: Edi
     if (!isWorkerGroupMemberCeiling(values.groupMemberCeiling)) {
       throw new Error(
         tr('Most members in a group: a whole number from 1 to {max}.', {
-          max: WORKER_GROUP_MEMBER_CEILING_MAX.toLocaleString('en-US'),
+          max: WORKER_GROUP_MEMBER_CEILING_MAX.toLocaleString(displayLocale('en-US')),
         }),
       );
     }

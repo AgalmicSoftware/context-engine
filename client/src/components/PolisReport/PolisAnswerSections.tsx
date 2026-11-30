@@ -1,7 +1,7 @@
 import React, { useId, useState } from 'react';
 import { answerTypeTitles, type AnswerType, type ReportAnswerQuestion } from './polisReportAnswers';
 import styles from './PolisAnswerSections.module.scss';
-import { tr, trPlural } from '../../utilities/i18n/translate';
+import { displayNumber, tr, trPlural } from '../../utilities/i18n/translate';
 
 const signed = (value: number) => (value > 0 ? `+${value}` : value < 0 ? `−${Math.abs(value)}` : '0');
 const tone = (value: number) => (value > 0 ? styles.positive : value < 0 ? styles.negative : '');
@@ -74,7 +74,7 @@ function AnswerChart({
       <div className={styles.rating}>
         <div className={styles.average}>
           <strong>
-            {question.average.toFixed(1)} / {question.max}
+            {displayNumber(question.average, 1)} / {question.max}
           </strong>
           <span>{tr('Average')}</span>
         </div>
@@ -107,7 +107,7 @@ function AnswerChart({
                   </text>
                 )}
                 <text x={12 + (index + 0.5) * width} y="135" textAnchor="middle">
-                  {Number(bin.score.toFixed(1))}
+                  {displayNumber(Number(bin.score.toFixed(1)))}
                 </text>
               </g>
             );
@@ -194,7 +194,7 @@ const FOLDED_ANSWER_CHARS = 90;
 export const foldedLine = (question: ReportAnswerQuestion): string => {
   if (question.type === 'multichoice') return mostChosenLine(question);
   if (question.type === 'rating')
-    return tr('Average {average} / {max}', { average: question.average.toFixed(1), max: question.max });
+    return tr('Average {average} / {max}', { average: displayNumber(question.average, 1), max: question.max });
   if (question.type === 'quadratic') {
     if (!question.options.length) return tr('No allocations');
     const top = Math.max(...question.options.map((option) => option.net));

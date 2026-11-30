@@ -6660,7 +6660,7 @@
   "{mint} Tx Hash:": "Tx-hash ({mint}):",
   "{minutes} min read": "{minutes} min lezen",
   "{missing} Each card is one short call to the session’s AI on the session’s key, about ${cost} on the default model: about ${total} in all.": "{missing} Elke kaart is één korte aanroep van de AI van de sessie met de sleutel van de sessie, ongeveer ${cost} met het standaardmodel: in totaal ongeveer ${total}.",
-  "{missing} Each card is one short call to the session’s AI on the session’s key, about ${cost} on the default model: under $0.01 in all.": "{missing} Elke kaart is één korte aanroep van de AI van de sessie met de sleutel van de sessie, ongeveer ${cost} met het standaardmodel: in totaal minder dan $0.01.",
+  "{missing} Each card is one short call to the session’s AI on the session’s key, about ${cost} on the default model: under ${min} in all.": "{missing} Elke kaart is één korte aanroep van de AI van de sessie met de sleutel van de sessie, ongeveer ${cost} met het standaardmodel: in totaal minder dan ${min}.",
   "{model} (default)": "{model} (standaard)",
   "{names} and one other group | {names} and {count} other groups": {
     "one": "{names} en nog één groep",

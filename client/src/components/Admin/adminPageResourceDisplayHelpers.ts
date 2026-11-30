@@ -1,5 +1,5 @@
 import { toStr } from '../../utilities/shared/primitives.js';
-import { tr, trPlural } from '../../utilities/i18n/translate';
+import { displayNumber, tr, trPlural } from '../../utilities/i18n/translate';
 
 export type AdminResourceDisplayState = {
   address: string;
@@ -172,7 +172,7 @@ export const buildAdminFaucetBalanceResource = <TInput extends { balanceWei?: un
     : shortAddress(normalizedAddress);
   return {
     address: normalizedAddress,
-    display: `${Number(formatEther(balanceWei)).toFixed(4)} ETH`,
+    display: `${displayNumber(Number(formatEther(balanceWei)), 4)} ETH`,
     meta,
     loading: false,
   };

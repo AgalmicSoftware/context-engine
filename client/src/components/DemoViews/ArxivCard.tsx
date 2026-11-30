@@ -1,7 +1,7 @@
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import styles from './CorpusViewer.module.scss';
 import { DebateMapSection, ExternalSourceLink } from './TweetCard';
-import { tr } from '../../utilities/i18n/translate';
+import { displayLocale, tr } from '../../utilities/i18n/translate';
 
 type ArxivEntry = {
   id?: string;
@@ -85,7 +85,7 @@ const formatEntryDate = (entry: ArxivEntry = {}) => {
   if (datedValue) {
     const parsedDate = parseDisplayDate(datedValue);
     if (parsedDate) {
-      return parsedDate.toLocaleDateString('en-GB', {
+      return parsedDate.toLocaleDateString(displayLocale('en-GB'), {
         day: 'numeric',
         month: 'short',
         year: 'numeric',

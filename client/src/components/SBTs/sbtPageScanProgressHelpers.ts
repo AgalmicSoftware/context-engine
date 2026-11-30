@@ -1,4 +1,4 @@
-import { tr } from '../../utilities/i18n/translate';
+import { displayLocale, tr } from '../../utilities/i18n/translate';
 
 export type SbtPageScanProgressRecord = Record<string, unknown> & {
   currentBlock?: unknown;
@@ -102,7 +102,7 @@ export const resolveSbtPageHolderScanActive = ({
   Boolean(hasActiveScanProgress || loadingMintersBurners || loadingMintedFilter || sbtScanInProgress || sbtScanPending);
 
 export const formatSbtPageBlockCount = (value: unknown): string =>
-  Number.isFinite(Number(value)) ? Number(value).toLocaleString() : '-';
+  Number.isFinite(Number(value)) ? Number(value).toLocaleString(displayLocale()) : '-';
 
 export const resolveSbtPageRemainingBlocksCount = (progress: unknown): number => {
   const record = isSbtPageScanRecord(progress) ? progress : {};

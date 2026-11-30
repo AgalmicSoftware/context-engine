@@ -1,4 +1,4 @@
-import { activateCatalogue, getActiveLanguage, tr, trPlural } from './translate';
+import { activateCatalogue, displayLocale, displayNumber, getActiveLanguage, tr, trPlural } from './translate';
 
 describe('tr', () => {
   afterEach(() => activateCatalogue('en', null));
@@ -68,5 +68,37 @@ describe('trPlural', () => {
     activateCatalogue('es', { '{count} answer | {count} answers': { other: '{count} respuestas' } });
     expect(trPlural(1, '{count} answer', '{count} answers', { count: 1 })).toBe('1 respuestas');
     expect(trPlural(1, '{count} file', '{count} files', { count: 1 })).toBe('1 file');
+  });
+});
+
+describe('displayLocale', () => {
+  afterEach(() => activateCatalogue('en', null));
+
+  it("keeps each call's own locale in English", () => {
+    expect(displayLocale('en-US')).toBe('en-US');
+    expect(displayLocale()).toBeUndefined();
+    expect((12345).toLocaleString(displayLocale('en-US'))).toBe('12,345');
+  });
+
+  it('formats in the chosen language', () => {
+    activateCatalogue('de', {});
+    expect(displayLocale('en-US')).toBe('de');
+    expect(displayLocale()).toBe('de');
+    expect((12345).toLocaleString(displayLocale('en-US'))).toBe('12.345');
+  });
+});
+
+describe('displayNumber', () => {
+  afterEach(() => activateCatalogue('en', null));
+
+  it('writes what String() and toFixed() write in English', () => {
+    expect(displayNumber(0.002)).toBe('0.002');
+    expect(displayNumber(1234.5, 2)).toBe('1234.50');
+  });
+
+  it("uses the chosen language's decimal mark", () => {
+    activateCatalogue('de', {});
+    expect(displayNumber(0.002)).toBe('0,002');
+    expect(displayNumber(3.25, 1)).toBe('3,3');
   });
 });

@@ -4,7 +4,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons';
 import { sessionAgentSettingOf } from '@ce-shared/sessionAgent.mjs';
 import styles from './AdminSessionBackupPanel.module.scss';
-import { tr, trPlural } from '../../utilities/i18n/translate';
+import { displayLocale, tr, trPlural } from '../../utilities/i18n/translate';
 
 type Props = {
   sessionSlug: string;
@@ -116,7 +116,7 @@ const summary = (filename: string, manifest: Record<string, unknown>) => {
   const notes = LEFT_OUT.filter(([key]) => Number(leftOut[key]) > 0).map(([key, say]) => say(Number(leftOut[key])));
   const saved = trPlural(items, 'Saved {filename}: {count} item.', 'Saved {filename}: {count} items.', {
     filename,
-    count: items.toLocaleString('en-US'),
+    count: items.toLocaleString(displayLocale('en-US')),
   });
   return notes.length ? `${saved} ${tr('Left out: {notes}.', { notes: notes.join('; ') })}` : saved;
 };

@@ -1,4 +1,4 @@
-import { tr, trPlural } from '../../utilities/i18n/translate';
+import { displayLocale, tr, trPlural } from '../../utilities/i18n/translate';
 import { serializeFilterState } from '../../utilities/survey/filterStateUtils.js';
 import { hasWorkerGroupSelection } from '../../domains/worker/workerGroupResultsFilter';
 
@@ -87,7 +87,7 @@ export const doesQuestionProgressMatchSlug = (progressSlug = '', currentSlug = '
 export const formatQuestionScanBlockCount = (value: unknown): string => {
   const numericValue = Number(value);
   if (!Number.isFinite(numericValue)) return '0';
-  return Math.max(0, Math.floor(numericValue)).toLocaleString();
+  return Math.max(0, Math.floor(numericValue)).toLocaleString(displayLocale());
 };
 
 export const buildQuestionScanProgressDisplay = (questionScanProgress: QuestionScanProgress | null = null) => {

@@ -4,7 +4,7 @@ import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons';
 import { Button, UncontrolledTooltip } from 'reactstrap';
 import styles from './SurveyTool.module.scss';
 import type { useRollingTranscriptionRecorder } from '../../utilities/audio/useRollingTranscriptionRecorder';
-import { tr } from '../../utilities/i18n/translate';
+import { displayLocale, tr } from '../../utilities/i18n/translate';
 
 const RENUMBERED_HELP = tr(
   'Some voices could not be matched to earlier speech, so they have new numbers. One person may have two: drag one onto the other under Give each person their part.',
@@ -75,12 +75,12 @@ export function SessionRecordingNotices({ recorder, capturing, labelCheckTimedOu
           {recorder.hiddenPeriods.map((period, index) => (
             <p key={`${period.startedAt}-${index}`}>
               {tr('The page was hidden {start}–{end}; recording may have paused.', {
-                start: new Date(period.startedAt).toLocaleTimeString([], {
+                start: new Date(period.startedAt).toLocaleTimeString(displayLocale(), {
                   hour: '2-digit',
                   minute: '2-digit',
                   hourCycle: 'h23',
                 }),
-                end: new Date(period.endedAt).toLocaleTimeString([], {
+                end: new Date(period.endedAt).toLocaleTimeString(displayLocale(), {
                   hour: '2-digit',
                   minute: '2-digit',
                   hourCycle: 'h23',

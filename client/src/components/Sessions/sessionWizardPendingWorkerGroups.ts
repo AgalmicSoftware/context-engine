@@ -9,7 +9,7 @@ import {
 import { validateWorkerGroupImageFile } from '../../domains/worker/workerGroupImageUpload';
 import { readWorkerGroupMemberCeiling, WORKER_GROUP_MEMBER_CEILING_FIELD } from '@ce-shared/workerGroupJoin.mjs';
 import { generateSessionId } from './sessionWizardCoreUtils';
-import { tr } from '../../utilities/i18n/translate';
+import { displayLocale, tr } from '../../utilities/i18n/translate';
 
 export const MAX_PENDING_WORKER_GROUP_DRAFTS = 100;
 
@@ -161,7 +161,7 @@ export const validatePendingWorkerGroupDrafts = (value: unknown, memberCeiling: 
       issues.push(
         tr('Group {number} member limit must be a whole number from 1 to {max}, the most members in a group.', {
           number,
-          max: memberCeiling.toLocaleString('en-US'),
+          max: memberCeiling.toLocaleString(displayLocale('en-US')),
         }),
       );
     }

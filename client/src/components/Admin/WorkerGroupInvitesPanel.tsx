@@ -21,7 +21,7 @@ import WorkerGroupPasswordReveal from './WorkerGroupPasswordReveal';
 import { copyText } from '../../utilities/ui/copyText';
 import { generateWorkerGroupPassphrase } from '../SBTs/createSbtGroupPasswordHelpers';
 import styles from './AdminPage.module.scss';
-import { tr, trPlural } from '../../utilities/i18n/translate';
+import { displayLocale, tr, trPlural } from '../../utilities/i18n/translate';
 
 type Props = {
   group: WorkerGroup;
@@ -37,7 +37,7 @@ const STATE_LABELS: Record<WorkerGroupInvite['state'], string> = {
   used: tr('Used'),
   revoked: tr('Revoked'),
 };
-const when = (value?: string) => (value ? new Date(value).toLocaleString() : '');
+const when = (value?: string) => (value ? new Date(value).toLocaleString(displayLocale()) : '');
 
 const download = (content: string, fileName: string) => {
   const url = URL.createObjectURL(new Blob([content], { type: 'text/csv' }));

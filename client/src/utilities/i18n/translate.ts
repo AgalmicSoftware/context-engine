@@ -37,6 +37,21 @@ export function getActiveLanguage(): string {
   return activeLanguage;
 }
 
+// Numbers and dates follow the chosen language. In English each call keeps the locale it was written with
+// (undefined: the browser's), so English output is unchanged.
+export function displayLocale(englishLocale?: string): string | undefined {
+  return activeCatalogue ? activeLanguage : englishLocale;
+}
+
+// A number as String() or toFixed(digits) writes it in English; in another language, with its decimal mark.
+export function displayNumber(value: number, digits?: number): string {
+  if (!activeCatalogue) return digits === undefined ? String(value) : value.toFixed(digits);
+  return value.toLocaleString(activeLanguage, {
+    minimumFractionDigits: digits ?? 0,
+    maximumFractionDigits: digits ?? 20,
+  });
+}
+
 export function pluralKey(one: string, other: string): string {
   return `${one} | ${other}`;
 }

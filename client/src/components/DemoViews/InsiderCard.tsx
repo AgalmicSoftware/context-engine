@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import styles from './CorpusViewer.module.scss';
 import { DebateMapSection, ExternalSourceLink } from './TweetCard';
-import { tr } from '../../utilities/i18n/translate';
+import { displayLocale, tr } from '../../utilities/i18n/translate';
 
 type InsiderEntry = {
   id?: string;
@@ -56,7 +56,7 @@ const formatInterviewDate = (value: unknown) => {
     ? new Date(Number(plainDateMatch[1]), Number(plainDateMatch[2]) - 1, Number(plainDateMatch[3]))
     : new Date(rawValue);
   if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleDateString(undefined, {
+  return date.toLocaleDateString(displayLocale(), {
     day: 'numeric',
     month: 'short',
     year: 'numeric',

@@ -5,7 +5,7 @@ import { SESSION_CONTEXT_LIMITS } from '@ce-shared/sessionContext.mjs';
 import LazyFallback from '../../Shared/LazyFallback';
 import { SetupField, setupHelpId } from './SetupPrimitives';
 import styles from './SessionSetup.module.scss';
-import { tr } from '../../../utilities/i18n/translate';
+import { displayLocale, tr } from '../../../utilities/i18n/translate';
 
 // The sanitizer and the page view load only when someone uses an HTML page.
 const SessionContextHtml = React.lazy(() => import('../../OnePageSession/SessionContextHtml'));
@@ -60,7 +60,7 @@ const SetupContextHtmlField = ({ html, onChange, colorSchemeId }: Props): React.
     if (cleaned.html.length > SESSION_CONTEXT_LIMITS.htmlChars) {
       setError(
         tr('The cleaned page is longer than {count} characters.', {
-          count: SESSION_CONTEXT_LIMITS.htmlChars.toLocaleString('en-US'),
+          count: SESSION_CONTEXT_LIMITS.htmlChars.toLocaleString(displayLocale('en-US')),
         }),
       );
       return;

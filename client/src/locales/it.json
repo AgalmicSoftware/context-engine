@@ -6806,7 +6806,7 @@
   "{mint} Tx Hash:": "Hash della transazione ({mint}):",
   "{minutes} min read": "{minutes} min di lettura",
   "{missing} Each card is one short call to the session’s AI on the session’s key, about ${cost} on the default model: about ${total} in all.": "{missing} Ogni scheda è una breve chiamata all’IA della sessione con la chiave della sessione, circa ${cost} con il modello predefinito: circa ${total} in tutto.",
-  "{missing} Each card is one short call to the session’s AI on the session’s key, about ${cost} on the default model: under $0.01 in all.": "{missing} Ogni scheda è una breve chiamata all’IA della sessione con la chiave della sessione, circa ${cost} con il modello predefinito: meno di $0.01 in tutto.",
+  "{missing} Each card is one short call to the session’s AI on the session’s key, about ${cost} on the default model: under ${min} in all.": "{missing} Ogni scheda è una breve chiamata all’IA della sessione con la chiave della sessione, circa ${cost} con il modello predefinito: meno di ${min} in tutto.",
   "{model} (default)": "{model} (predefinito)",
   "{names} and one other group | {names} and {count} other groups": {
     "many": "{names} e altri {count} di gruppi",

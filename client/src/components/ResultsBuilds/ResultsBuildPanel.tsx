@@ -5,7 +5,7 @@ import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons';
 import CETooltip from '../Shared/CETooltip';
 import { type ResultsBuildKind, type ResultsBuildSummary } from '../../domains/resultsBuilds/resultsBuildWorkerClient';
 import styles from './ResultsBuildPanel.module.scss';
-import { tr, trPlural } from '../../utilities/i18n/translate';
+import { displayLocale, tr, trPlural } from '../../utilities/i18n/translate';
 
 type Props = {
   build: ResultsBuildSummary;
@@ -29,7 +29,7 @@ const formatBuiltAt = (value: string): string => {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
     ? ''
-    : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+    : date.toLocaleString(displayLocale(), { dateStyle: 'medium', timeStyle: 'short' });
 };
 
 // "gpt-6.1 · 1,512 responses · 47 participants"
@@ -39,12 +39,12 @@ const describeBuild = (build: ResultsBuildSummary): string => {
     build.model || '',
     Number.isFinite(counts.responses)
       ? trPlural(Number(counts.responses), '{count} response', '{count} responses', {
-          count: Number(counts.responses).toLocaleString(),
+          count: Number(counts.responses).toLocaleString(displayLocale()),
         })
       : '',
     Number.isFinite(counts.participants)
       ? trPlural(Number(counts.participants), '{count} participant', '{count} participants', {
-          count: Number(counts.participants).toLocaleString(),
+          count: Number(counts.participants).toLocaleString(displayLocale()),
         })
       : '',
   ]

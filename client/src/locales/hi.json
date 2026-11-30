@@ -6660,7 +6660,7 @@
   "{mint} Tx Hash:": "“{mint}” का लेन-देन हैश:",
   "{minutes} min read": "{minutes} मिनट का पाठ",
   "{missing} Each card is one short call to the session’s AI on the session’s key, about ${cost} on the default model: about ${total} in all.": "{missing} हर कार्ड सत्र की कुंजी पर सत्र के AI को एक छोटी कॉल है, डिफ़ॉल्ट मॉडल पर लगभग ${cost}: कुल मिलाकर लगभग ${total}।",
-  "{missing} Each card is one short call to the session’s AI on the session’s key, about ${cost} on the default model: under $0.01 in all.": "{missing} हर कार्ड सत्र की कुंजी पर सत्र के AI को एक छोटी कॉल है, डिफ़ॉल्ट मॉडल पर लगभग ${cost}: कुल मिलाकर $0.01 से कम।",
+  "{missing} Each card is one short call to the session’s AI on the session’s key, about ${cost} on the default model: under ${min} in all.": "{missing} हर कार्ड सत्र की कुंजी पर सत्र के AI को एक छोटी कॉल है, डिफ़ॉल्ट मॉडल पर लगभग ${cost}: कुल मिलाकर ${min} से कम।",
   "{model} (default)": "{model} (डिफ़ॉल्ट)",
   "{names} and one other group | {names} and {count} other groups": {
     "one": "{names} और एक अन्य समूह",

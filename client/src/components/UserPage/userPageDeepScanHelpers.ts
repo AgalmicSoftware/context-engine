@@ -1,6 +1,6 @@
 import { canonicalizeSessionSlug as normalizeSessionSlug } from '../../utilities/session/sessionSlug.js';
 import { isPlainAnalysisObject, toAnalysisRecord, type UserPageUnknownRecord } from './userPageCoreHelpers';
-import { tr } from '../../utilities/i18n/translate';
+import { displayLocale, tr } from '../../utilities/i18n/translate';
 
 type UserPageDeepScanSlugReader = (namespace: string) => unknown[];
 type UserPageDeepScanCacheReader = (namespace: string, slug: string, options?: { clone?: boolean }) => unknown;
@@ -267,7 +267,7 @@ export const resolveUserPageDeepScanSessionDisplayConfig = ({
 export const formatUserPageDeepScanBlockCount = (value: unknown): string => {
   const numericValue = Number(value);
   if (!Number.isFinite(numericValue)) return '0';
-  return Math.max(0, Math.floor(numericValue)).toLocaleString();
+  return Math.max(0, Math.floor(numericValue)).toLocaleString(displayLocale());
 };
 
 export const buildUserPageDeepScanProgressRowDisplayState = ({

@@ -53,7 +53,7 @@ import WorkerGroupAdminsEditor from './WorkerGroupAdminsEditor';
 import WorkerGroupInvitesPanel from './WorkerGroupInvitesPanel';
 import WorkerGroupPasswordReveal from './WorkerGroupPasswordReveal';
 import styles from './AdminPage.module.scss';
-import { tr } from '../../utilities/i18n/translate';
+import { displayLocale, tr } from '../../utilities/i18n/translate';
 
 type WorkerGroupDraft = {
   label: string;
@@ -720,7 +720,11 @@ const AdminWorkerGroupsPanel = ({
                 : tr('Members: {count} / {limit} (the session’s limit)', memberCounts(group))}
             </span>
             {group.joinEndsAt ? (
-              <span>{tr('Join deadline: {deadline}', { deadline: new Date(group.joinEndsAt).toLocaleString() })}</span>
+              <span>
+                {tr('Join deadline: {deadline}', {
+                  deadline: new Date(group.joinEndsAt).toLocaleString(displayLocale()),
+                })}
+              </span>
             ) : null}
             {group.adminAddresses?.length ? (
               <span title={group.adminAddresses.join('\n')}>

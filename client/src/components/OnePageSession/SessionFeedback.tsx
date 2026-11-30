@@ -19,7 +19,7 @@ import footer from '../Footer/Footer.module.scss';
 import dialog from './SessionAgentModal.module.scss';
 import SessionDictation from './SessionDictation';
 import styles from './SessionFeedback.module.scss';
-import { tr, trPlural } from '../../utilities/i18n/translate';
+import { displayLocale, tr, trPlural } from '../../utilities/i18n/translate';
 
 const ABOUT = tr('Tell this session’s admins what worked in the app and what didn’t. It never says who you are.');
 
@@ -234,7 +234,7 @@ function Feedback({ sessionSlug, sessionConfig, account, view }: Props) {
               <div className={styles.below}>
                 <p id="ce-session-feedback-left" className={styles.hint}>
                   {trPlural(FEEDBACK_TEXT_MAX - text.length, '{count} left', '{count} left', {
-                    count: (FEEDBACK_TEXT_MAX - text.length).toLocaleString('en-US'),
+                    count: (FEEDBACK_TEXT_MAX - text.length).toLocaleString(displayLocale('en-US')),
                   })}
                 </p>
                 {/* Gone once the session ends while the page is open. */}
@@ -250,7 +250,7 @@ function Feedback({ sessionSlug, sessionConfig, account, view }: Props) {
               {cut ? (
                 <p className={styles.hint} role="status">
                   {tr('The end of what you said didn’t fit in {count} characters.', {
-                    count: FEEDBACK_TEXT_MAX.toLocaleString('en-US'),
+                    count: FEEDBACK_TEXT_MAX.toLocaleString(displayLocale('en-US')),
                   })}
                 </p>
               ) : null}

@@ -6514,7 +6514,7 @@
   "{mint} Tx Hash:": "แฮชธุรกรรม{mint}:",
   "{minutes} min read": "อ่าน {minutes} นาที",
   "{missing} Each card is one short call to the session’s AI on the session’s key, about ${cost} on the default model: about ${total} in all.": "{missing} การ์ดแต่ละใบคือการเรียก AI ของเซสชันสั้นๆ หนึ่งครั้งด้วยคีย์ของเซสชัน ประมาณ ${cost} บนโมเดลเริ่มต้น: รวมทั้งหมดประมาณ ${total}",
-  "{missing} Each card is one short call to the session’s AI on the session’s key, about ${cost} on the default model: under $0.01 in all.": "{missing} การ์ดแต่ละใบคือการเรียก AI ของเซสชันสั้นๆ หนึ่งครั้งด้วยคีย์ของเซสชัน ประมาณ ${cost} บนโมเดลเริ่มต้น: รวมทั้งหมดไม่ถึง $0.01",
+  "{missing} Each card is one short call to the session’s AI on the session’s key, about ${cost} on the default model: under ${min} in all.": "{missing} การ์ดแต่ละใบคือการเรียก AI ของเซสชันสั้นๆ หนึ่งครั้งด้วยคีย์ของเซสชัน ประมาณ ${cost} บนโมเดลเริ่มต้น: รวมทั้งหมดไม่ถึง ${min}",
   "{model} (default)": "{model} (ค่าเริ่มต้น)",
   "{names} and one other group | {names} and {count} other groups": {
     "other": "{names} และอีก {count} กลุ่ม"

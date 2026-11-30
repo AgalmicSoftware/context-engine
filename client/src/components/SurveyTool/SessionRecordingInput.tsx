@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import styles from './SessionRecordingInput.module.scss';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
-import { tr } from '../../utilities/i18n/translate';
+import { displayLocale, tr } from '../../utilities/i18n/translate';
 
 const AUDIO_TYPES: Record<string, string> = {
   mp3: 'audio/mpeg',
@@ -16,7 +16,7 @@ const MAX_AUDIO_MB = 20;
 const MAX_AUDIO_BYTES = MAX_AUDIO_MB * 1024 * 1024;
 const MAX_TRANSCRIPT_CHARS = 100_000;
 const TRANSCRIPT_TOO_LONG = tr('Use a transcript under {count} characters.', {
-  count: MAX_TRANSCRIPT_CHARS.toLocaleString('en-US'),
+  count: MAX_TRANSCRIPT_CHARS.toLocaleString(displayLocale('en-US')),
 });
 
 type Props = {
@@ -121,7 +121,7 @@ export default function SessionRecordingInput({ disabled, onAudio, onTranscript,
             {tr('Upload transcript')}{' '}
             <small>
               {tr('Text or Markdown · up to {count} characters', {
-                count: MAX_TRANSCRIPT_CHARS.toLocaleString('en-US'),
+                count: MAX_TRANSCRIPT_CHARS.toLocaleString(displayLocale('en-US')),
               })}
             </small>
           </button>

@@ -37,7 +37,7 @@ import {
   buildPublicRepoRawUrl,
   PUBLIC_AI_DISCOURSE_CORPUS_URL,
 } from '../../variables/publicRepoMetadata.js';
-import { tr } from '../../utilities/i18n/translate';
+import { displayLocale, tr } from '../../utilities/i18n/translate';
 
 type CorpusEntry = {
   id?: string;
@@ -738,8 +738,8 @@ const CorpusViewer = ({
   const activeCorpusTotalCount = getCorpusCount(activeCorpus?.count_full) || activeCorpus?.entries.length || 0;
   const activeCorpusCountLabel = activeCorpus
     ? tr('{count} of {total} entries', {
-        count: activeCorpus.entries.length.toLocaleString(),
-        total: activeCorpusTotalCount.toLocaleString(),
+        count: activeCorpus.entries.length.toLocaleString(displayLocale()),
+        total: activeCorpusTotalCount.toLocaleString(displayLocale()),
       })
     : '';
   const loadFullCorpusLabel =
@@ -988,7 +988,7 @@ const CorpusViewer = ({
             {activeCorpusLoadStatus === 'loaded'
               ? tr('Loaded full {corpus} corpus • {count} entries', {
                   corpus: activeCorpus.tabLabel,
-                  count: activeCorpus.entries.length.toLocaleString(),
+                  count: activeCorpus.entries.length.toLocaleString(displayLocale()),
                 })
               : tr('Curated {corpus} sample • {count}', {
                   corpus: activeCorpus.tabLabel,

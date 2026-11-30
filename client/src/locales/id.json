@@ -6514,7 +6514,7 @@
   "{mint} Tx Hash:": "Hash tx {mint}:",
   "{minutes} min read": "{minutes} menit baca",
   "{missing} Each card is one short call to the session’s AI on the session’s key, about ${cost} on the default model: about ${total} in all.": "{missing} Setiap kartu adalah satu panggilan singkat ke AI sesi dengan kunci sesi, sekitar ${cost} pada model bawaan: total sekitar ${total}.",
-  "{missing} Each card is one short call to the session’s AI on the session’s key, about ${cost} on the default model: under $0.01 in all.": "{missing} Setiap kartu adalah satu panggilan singkat ke AI sesi dengan kunci sesi, sekitar ${cost} pada model bawaan: total di bawah $0.01.",
+  "{missing} Each card is one short call to the session’s AI on the session’s key, about ${cost} on the default model: under ${min} in all.": "{missing} Setiap kartu adalah satu panggilan singkat ke AI sesi dengan kunci sesi, sekitar ${cost} pada model bawaan: total di bawah ${min}.",
   "{model} (default)": "{model} (bawaan)",
   "{names} and one other group | {names} and {count} other groups": {
     "other": "{names} dan {count} grup lainnya"

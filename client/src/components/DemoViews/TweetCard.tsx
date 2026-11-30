@@ -9,7 +9,7 @@ import debateMapData from '../../variables/demo/debate_map_demo_data.json';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import { buildAtlasNodeRoute } from '../../utilities/ui/publicUrl.js';
 import styles from './CorpusViewer.module.scss';
-import { tr } from '../../utilities/i18n/translate';
+import { displayLocale, tr } from '../../utilities/i18n/translate';
 
 type AtlasNode = {
   id: string;
@@ -103,7 +103,7 @@ const formatDate = (value: unknown) => {
   if (!value) return null;
   const date = value instanceof Date ? value : new Date(typeof value === 'number' ? value : String(value));
   if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleDateString(undefined, {
+  return date.toLocaleDateString(displayLocale(), {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
@@ -188,7 +188,7 @@ const getAvatarLetter = (handle: unknown = '') => {
   return (normalizedHandle.charAt(0) || '?').toUpperCase();
 };
 
-const formatCount = (value: unknown) => Number(value || 0).toLocaleString();
+const formatCount = (value: unknown) => Number(value || 0).toLocaleString(displayLocale());
 
 export const DebateMapSection = ({
   entry,

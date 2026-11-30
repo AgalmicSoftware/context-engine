@@ -10,7 +10,7 @@ import {
 } from '../../../domains/worker/sessionFeedbackPorts';
 import styles from '../setup/SessionSetup.module.scss';
 import panel from './SettingsFeedbackPanel.module.scss';
-import { tr, trPlural } from '../../../utilities/i18n/translate';
+import { displayLocale, tr, trPlural } from '../../../utilities/i18n/translate';
 
 type Props = {
   admin: FeedbackAdmin;
@@ -31,7 +31,7 @@ const download = (content: string, filename: string) => {
 
 const sentAt = (createdAt: string): string => {
   const date = new Date(createdAt);
-  return Number.isNaN(date.getTime()) ? createdAt : date.toLocaleString();
+  return Number.isNaN(date.getTime()) ? createdAt : date.toLocaleString(displayLocale());
 };
 
 // What came with a message: where they were and on what, never who.
@@ -123,7 +123,7 @@ export default function SettingsFeedbackPanel({ admin, children = null }: Props)
       {confirmingAll && messages ? (
         <p className={styles.conflict} role="alert">
           {trPlural(messages.length, 'Delete the message listed?', 'Delete the {count} messages listed?', {
-            count: messages.length.toLocaleString('en-US'),
+            count: messages.length.toLocaleString(displayLocale('en-US')),
           })}{' '}
           {tr('This can’t be undone.')}{' '}
           <button

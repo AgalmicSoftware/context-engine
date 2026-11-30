@@ -6,7 +6,7 @@ import { defaultStrictAllowDemoFallback } from '../../utilities/worker/workerSes
 import panel from './AdminSessionBackupPanel.module.scss';
 import styles from './AdminSessionAgentChatsPanel.module.scss';
 import SessionAgentAnswer from '../OnePageSession/SessionAgentAnswer';
-import { tr, trPlural } from '../../utilities/i18n/translate';
+import { displayLocale, tr, trPlural } from '../../utilities/i18n/translate';
 
 type Chat = {
   id: string;
@@ -178,7 +178,7 @@ const AdminSessionAgentChatsPanel = ({
               onClick={() => void remove({ through: chats[0].id })}
             >
               {trPlural(stored, 'Delete the {count} stored chat', 'Delete all {count} stored chats', {
-                count: stored.toLocaleString('en-US'),
+                count: stored.toLocaleString(displayLocale('en-US')),
               })}
             </button>
             <button
@@ -197,8 +197,8 @@ const AdminSessionAgentChatsPanel = ({
           {stored === 0
             ? tr('No chats are stored.')
             : tr('{stored} stored; showing {shown}, newest first.', {
-                stored: stored.toLocaleString('en-US'),
-                shown: chats.length.toLocaleString('en-US'),
+                stored: stored.toLocaleString(displayLocale('en-US')),
+                shown: chats.length.toLocaleString(displayLocale('en-US')),
               })}
         </p>
       ) : null}

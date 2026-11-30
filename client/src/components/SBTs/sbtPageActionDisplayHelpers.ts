@@ -1,4 +1,4 @@
-import { tr } from '../../utilities/i18n/translate';
+import { displayLocale, tr } from '../../utilities/i18n/translate';
 import {
   resolveSbtPagePasswordExportControlsState,
   resolveSbtPagePasswordExportSelection,
@@ -515,7 +515,7 @@ export const resolveSbtPageMintEndDisplayState = ({
   if (unixTS) {
     const endTime = Number(unixTS) * 1000;
     return {
-      fullMintEndDate: new Date(endTime).toLocaleString('en-US', {
+      fullMintEndDate: new Date(endTime).toLocaleString(displayLocale('en-US'), {
         month: 'long',
         day: 'numeric',
         year: 'numeric',

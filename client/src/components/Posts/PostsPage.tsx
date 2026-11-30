@@ -13,7 +13,7 @@ import {
 } from './postsContent.js';
 import PostMarkdownRenderer from './PostMarkdownRenderer.js';
 import styles from './PostsPage.module.scss';
-import { tr } from '../../utilities/i18n/translate';
+import { displayLocale, tr } from '../../utilities/i18n/translate';
 
 type PostsPageStatus = 'idle' | 'loading' | 'ready' | 'unavailable';
 type PostLoadStatus = 'idle' | 'loading' | 'ready' | 'unavailable';
@@ -34,7 +34,7 @@ const formatPostDate = (date: string | undefined): string => {
   if (!date) return '';
   const parsed = new Date(`${date}T00:00:00Z`);
   if (Number.isNaN(parsed.getTime())) return date;
-  return parsed.toLocaleDateString(undefined, {
+  return parsed.toLocaleDateString(displayLocale(), {
     month: 'short',
     day: 'numeric',
     year: 'numeric',

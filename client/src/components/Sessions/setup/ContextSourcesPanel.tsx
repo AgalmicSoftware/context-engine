@@ -36,7 +36,7 @@ import {
 } from '../../../utilities/docLibrary/useSessionContextSources';
 import { SetupCheck, SetupField, SetupHelp, setupHelpId } from './SetupPrimitives';
 import styles from './SessionSetup.module.scss';
-import { tr, trPlural } from '../../../utilities/i18n/translate';
+import { displayLocale, displayNumber, tr, trPlural } from '../../../utilities/i18n/translate';
 
 export const CONTEXT_PRIVACY_HELP = tr(
   'Only session admins can open it, and the session’s AI uses it only when it works for an admin. Everyone else never receives it.',
@@ -65,22 +65,25 @@ const ACCESS_HELP = tr(
 
 const formatDate = (value: string): string => {
   const time = Date.parse(value);
-  return Number.isFinite(time) ? new Date(time).toLocaleDateString(undefined, { dateStyle: 'medium' }) : '';
+  return Number.isFinite(time) ? new Date(time).toLocaleDateString(displayLocale(), { dateStyle: 'medium' }) : '';
 };
+
+// Totals below a cent are shown as "under" a cent.
+const CARD_COST_SHOWN_MIN_USD = 0.01;
 
 /** What making `count` cards costs, as the estimate an admin sees before any is made. */
 export const describeCardCost = (count: number): string => {
   const total = count * CONTEXT_CARD_COST_USD;
-  const cost = CONTEXT_CARD_COST_USD;
+  const cost = displayNumber(CONTEXT_CARD_COST_USD);
   const missing = trPlural(count, '{count} item has no card.', '{count} items have no card.', { count });
-  return total < 0.01
+  return total < CARD_COST_SHOWN_MIN_USD
     ? tr(
-        '{missing} Each card is one short call to the session’s AI on the session’s key, about ${cost} on the default model: under $0.01 in all.',
-        { missing, cost },
+        '{missing} Each card is one short call to the session’s AI on the session’s key, about ${cost} on the default model: under ${min} in all.',
+        { missing, cost, min: displayNumber(CARD_COST_SHOWN_MIN_USD) },
       )
     : tr(
         '{missing} Each card is one short call to the session’s AI on the session’s key, about ${cost} on the default model: about ${total} in all.',
-        { missing, cost, total: total.toFixed(2) },
+        { missing, cost, total: displayNumber(total, 2) },
       );
 };
 

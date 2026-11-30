@@ -67,7 +67,7 @@ import {
   type SingleQuestionAggregatorClassNames,
   type SingleQuestionGlobalCacheWindow,
 } from './singleQuestionResponseDisplay';
-import { tr, trPlural } from '../../utilities/i18n/translate';
+import { displayNumber, tr, trPlural } from '../../utilities/i18n/translate';
 
 const questionLog = createLogger('questions');
 const ARWEAVE_LINK_OPTIONS = { contextLabel: 'single_question_response_link' };
@@ -506,7 +506,7 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
         </div>
       );
     }
-    const percent = (num: number) => ((num / binarySummary.total) * 100).toFixed(2);
+    const percent = (num: number) => displayNumber((num / binarySummary.total) * 100, 2);
 
     return (
       <div className={aggregatorContainerClassName}>
@@ -564,8 +564,8 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
         </p>
         <p className={aggregatorParagraphClassName}>
           {tr('Average: {average}, Median: {median}', {
-            average: ratingSummary.average.toFixed(2),
-            median: ratingSummary.median.toFixed(2),
+            average: displayNumber(ratingSummary.average, 2),
+            median: displayNumber(ratingSummary.median, 2),
           })}
         </p>
       </div>

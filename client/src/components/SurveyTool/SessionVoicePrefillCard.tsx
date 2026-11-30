@@ -11,7 +11,7 @@ import { getWorkerSessionToken } from '../../utilities/worker/workerAuth';
 import SessionInterviewMemoryKickoffCard from './SessionInterviewMemoryKickoffCard';
 import { useSessionPrefillKickoff } from './useSessionPrefillKickoff';
 import styles from './SurveyTool.module.scss';
-import { tr } from '../../utilities/i18n/translate';
+import { displayLocale, tr } from '../../utilities/i18n/translate';
 
 const PREFILL_ABOUT = tr(
   'Your AI drafts answers from what it knows about you, and you review them here before anything is submitted.',
@@ -143,7 +143,8 @@ export default function SessionVoicePrefillCard({
     noteCopied();
     return true;
   };
-  const clock = (time: string) => new Date(time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const clock = (time: string) =>
+    new Date(time).toLocaleTimeString(displayLocale(), { hour: '2-digit', minute: '2-digit' });
   // Ticked, with the key in the prompt: said under the box before anything is copied, so the person knows what
   // the text they are about to paste holds.
   const heldUntil = canSubmit && agentKey.promptKey ? clock(agentKey.promptKey.key.expiresAt) : '';

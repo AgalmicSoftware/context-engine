@@ -5,7 +5,7 @@ import type { WorkerResponseLoadProgress } from '../../utilities/survey/workerRe
 import { WORKER_CANONICAL_CACHE_SCOPE_KEY } from '../../utilities/survey/workerCanonicalCacheIdentity';
 import { peekCacheSync } from '../../utilities/cache/cacheScripts.js';
 import { readSurveyToolScopedCacheNode } from '../SurveyTool/surveyToolWorkerCacheIsolation';
-import { tr } from '../../utilities/i18n/translate';
+import { displayLocale, tr } from '../../utilities/i18n/translate';
 
 export const SAVED_ANSWERS_SLOW_MS = 20_000;
 
@@ -50,8 +50,8 @@ export const savedAnswersLoadFailed = (sessionConfig: unknown, sessionSlug: stri
 const savedAnswersProgressValues = (progress: WorkerResponseLoadProgress | null) =>
   progress
     ? {
-        loaded: progress.loaded.toLocaleString(),
-        listed: `${progress.listed.toLocaleString()}${progress.listComplete ? '' : '+'}`,
+        loaded: progress.loaded.toLocaleString(displayLocale()),
+        listed: `${progress.listed.toLocaleString(displayLocale())}${progress.listComplete ? '' : '+'}`,
       }
     : null;
 

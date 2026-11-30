@@ -70,7 +70,7 @@ import type {
   SessionContractsLike,
   WorkerSecretsLike,
 } from '../shellTypes';
-import { tr } from '../../utilities/i18n/translate';
+import { displayLocale, tr } from '../../utilities/i18n/translate';
 
 const WORKER_METADATA_ALIAS_KEYS = Object.freeze([
   ...SESSION_WORKER_METADATA_ALIAS_KEYS,
@@ -530,7 +530,7 @@ export const buildSessionWizardWorkerConfigPayload = ({
       if (!isWorkerGroupMemberCeiling(Number(ceiling))) {
         throw new Error(
           tr('Most members in a group: a whole number from 1 to {max}.', {
-            max: WORKER_GROUP_MEMBER_CEILING_MAX.toLocaleString('en-US'),
+            max: WORKER_GROUP_MEMBER_CEILING_MAX.toLocaleString(displayLocale('en-US')),
           }),
         );
       }

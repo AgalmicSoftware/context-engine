@@ -6,7 +6,7 @@ import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import baseStyles from './CorpusViewer.module.scss';
 import nativeStyles from './CorpusNativeCards.module.scss';
 import { DebateMapSection, ExternalSourceLink, type CorpusEntry } from './TweetCard';
-import { tr } from '../../utilities/i18n/translate';
+import { displayLocale, tr } from '../../utilities/i18n/translate';
 
 const styles = { ...baseStyles, ...nativeStyles };
 
@@ -314,7 +314,7 @@ export const MetricCard = ({ entry = {}, onTagClick, onAtlasIssueOpen }: NativeC
               const barHeight = Math.max(8, Math.round((numericValue / maxValue) * 100));
               return (
                 <div className={styles.metricPlotColumn} key={`${labels[index] || index}-${numericValue}`}>
-                  <span className={styles.metricValue}>{numericValue.toLocaleString()}</span>
+                  <span className={styles.metricValue}>{numericValue.toLocaleString(displayLocale())}</span>
                   <span
                     className={styles.metricBar}
                     style={{ '--metric-bar-height': `${barHeight}%` } as React.CSSProperties}

@@ -11,7 +11,7 @@ import {
 import { SetupCheck, SetupField, setupHelpId } from './SetupPrimitives';
 import { asList, asRecord, text } from './setupSectionTypes';
 import styles from './SessionSetup.module.scss';
-import { tr, trPlural } from '../../../utilities/i18n/translate';
+import { displayLocale, tr, trPlural } from '../../../utilities/i18n/translate';
 
 type Rule = Record<string, unknown>;
 type Audience = { who: { match: string; conditions: Rule[] }; answers: string };
@@ -50,7 +50,7 @@ const MATCH_HELP = tr('Any: people who meet at least one rule. All: only people 
 const instructionsHelp = (style: string) =>
   tr(
     'How {style} answers are written. Leave it blank for the default. Always added: answer only from the session’s material, never name anyone, and use at most {count} words. Like the rest of the session’s settings, these instructions can be read by anyone.',
-    { style: STYLE_LABELS[style], count: L.answerWords.toLocaleString('en-US') },
+    { style: STYLE_LABELS[style], count: L.answerWords.toLocaleString(displayLocale('en-US')) },
   );
 
 /** The first reason the setting can't be saved, or '' when it can. */

@@ -6514,7 +6514,7 @@
   "{mint} Tx Hash:": "{mint}交易雜湊：",
   "{minutes} min read": "閱讀約 {minutes} 分鐘",
   "{missing} Each card is one short call to the session’s AI on the session’s key, about ${cost} on the default model: about ${total} in all.": "{missing}每張卡片都會用場次的金鑰呼叫一次場次的 AI，使用預設模型約 ${cost}：總計約 ${total}。",
-  "{missing} Each card is one short call to the session’s AI on the session’s key, about ${cost} on the default model: under $0.01 in all.": "{missing}每張卡片都會用場次的金鑰呼叫一次場次的 AI，使用預設模型約 ${cost}：總計不到 $0.01。",
+  "{missing} Each card is one short call to the session’s AI on the session’s key, about ${cost} on the default model: under ${min} in all.": "{missing}每張卡片都會用場次的金鑰呼叫一次場次的 AI，使用預設模型約 ${cost}：總計不到 ${min}。",
   "{model} (default)": "{model}（預設）",
   "{names} and one other group | {names} and {count} other groups": {
     "other": "{names}及另外 {count} 個群組"

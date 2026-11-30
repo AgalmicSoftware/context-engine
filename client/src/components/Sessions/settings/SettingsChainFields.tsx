@@ -6,7 +6,7 @@ import { SetupCheck, SetupField, setupHelpId } from '../setup/SetupPrimitives';
 import { asRecord, text, type SetupDraft } from '../setup/setupSectionTypes';
 import styles from '../setup/SessionSetup.module.scss';
 import { SETTINGS_CONTRACTS, describeChain, readRegistryFacts } from './sessionSettingsChain';
-import { tr } from '../../../utilities/i18n/translate';
+import { displayLocale, tr } from '../../../utilities/i18n/translate';
 
 // What an on-chain session's registry record fixes: shown, never edited.
 export const SettingsChainFacts = ({
@@ -65,7 +65,7 @@ export const SettingsChainFields = ({ config, draft, onChange, needsContractChec
       setBlockStatus(
         tr('Current block on {chain}: {block}.', {
           chain: describeChain(facts.chainId),
-          block: Number(block).toLocaleString(),
+          block: Number(block).toLocaleString(displayLocale()),
         }),
       );
     } catch {

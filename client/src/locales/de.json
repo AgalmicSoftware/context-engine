@@ -6660,7 +6660,7 @@
   "{mint} Tx Hash:": "Tx-Hash ({mint}):",
   "{minutes} min read": "{minutes} Min. Lesezeit",
   "{missing} Each card is one short call to the session’s AI on the session’s key, about ${cost} on the default model: about ${total} in all.": "{missing} Jede Karte ist ein kurzer Aufruf der KI der Sitzung über deren Schlüssel, etwa ${cost} mit dem Standardmodell: insgesamt etwa ${total}.",
-  "{missing} Each card is one short call to the session’s AI on the session’s key, about ${cost} on the default model: under $0.01 in all.": "{missing} Jede Karte ist ein kurzer Aufruf der KI der Sitzung über deren Schlüssel, etwa ${cost} mit dem Standardmodell: insgesamt unter $0.01.",
+  "{missing} Each card is one short call to the session’s AI on the session’s key, about ${cost} on the default model: under ${min} in all.": "{missing} Jede Karte ist ein kurzer Aufruf der KI der Sitzung über deren Schlüssel, etwa ${cost} mit dem Standardmodell: insgesamt unter ${min}.",
   "{model} (default)": "{model} (Standard)",
   "{names} and one other group | {names} and {count} other groups": {
     "one": "{names} und eine weitere Gruppe",

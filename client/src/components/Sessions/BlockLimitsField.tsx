@@ -2,7 +2,7 @@
 import React from 'react';
 import { FormGroup, Input, Label } from 'reactstrap';
 import styles from './SessionWizard.module.scss';
-import { tr } from '../../utilities/i18n/translate';
+import { displayLocale, tr } from '../../utilities/i18n/translate';
 
 type BlockNumberValue = number | string | null | undefined;
 
@@ -55,7 +55,7 @@ const BlockLimitsField = ({
           />
           {latestChainBlock != null && (
             <div className={styles.helperText}>
-              {tr('Latest block: {block}', { block: Number(latestChainBlock).toLocaleString() })}
+              {tr('Latest block: {block}', { block: Number(latestChainBlock).toLocaleString(displayLocale()) })}
             </div>
           )}
           {latestBlockStatus && <div className={styles.helperText}>{latestBlockStatus}</div>}
@@ -82,7 +82,7 @@ const BlockLimitsField = ({
           </div>
           <div className={styles.helperText}>
             {endValue
-              ? tr('Ends at block {block}.', { block: Number(endValue).toLocaleString() })
+              ? tr('Ends at block {block}.', { block: Number(endValue).toLocaleString(displayLocale()) })
               : tr('No end block set.')}
           </div>
         </FormGroup>

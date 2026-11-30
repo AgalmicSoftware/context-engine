@@ -4,9 +4,9 @@ import { Input } from 'reactstrap';
 import { MAX_AGENT_INSTRUCTIONS_CHARS } from '@ce-shared/sessionConfigEdits.mjs';
 import { SetupField, setupHelpId } from './SetupPrimitives';
 import styles from './SessionSetup.module.scss';
-import { tr } from '../../../utilities/i18n/translate';
+import { displayLocale, tr } from '../../../utilities/i18n/translate';
 
-const MAX_CHARS = MAX_AGENT_INSTRUCTIONS_CHARS.toLocaleString('en-US');
+const MAX_CHARS = MAX_AGENT_INSTRUCTIONS_CHARS.toLocaleString(displayLocale('en-US'));
 const HELP = tr(
   'Optional Markdown that AI agents read before taking part, such as which group to join or what to focus on. It adds to the site’s guide for agents. Anyone can read it without signing in, at the Session Worker’s /session-config and /llms.txt, so put nothing private in it.',
 );

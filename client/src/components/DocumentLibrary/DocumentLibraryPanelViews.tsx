@@ -27,7 +27,7 @@ import { notify } from '../../utilities/ui/notify.js';
 import { createLogger } from '../../utilities/logging.js';
 import SBTSelector from '../SBTs/SBTSelector';
 import AgentMark from '../Shared/AgentMark';
-import { tr } from '../../utilities/i18n/translate';
+import { displayLocale, tr } from '../../utilities/i18n/translate';
 import { trRich } from '../../utilities/i18n/translateRich';
 
 const log = createLogger('DocumentLibraryPanelViews');
@@ -769,13 +769,17 @@ export const DocumentLibraryList = ({
       const storageUrl = isCloudflareStorage ? toStr(storageRef?.uri).trim() : isEncryptedStorage ? litUrl : arweaveUrl;
       const ts = doc?.block?.timestamp ? Number(doc.block.timestamp) * 1000 : null;
       const indexStatus = !doc?.block ? 'pending' : ts ? 'indexed' : 'unconfirmed';
-      const timeLabel = ts ? new Date(ts).toLocaleString() : doc?.block ? tr('Unconfirmed') : tr('Pending indexing');
+      const timeLabel = ts
+        ? new Date(ts).toLocaleString(displayLocale())
+        : doc?.block
+          ? tr('Unconfirmed')
+          : tr('Pending indexing');
       const showPhotoRoleBadge = docRole === DOC_LIBRARY_DOC_ROLES.PHOTO;
       const showPhotoAnalysisRoleBadge = docRole === DOC_LIBRARY_DOC_ROLES.PHOTO_ANALYSIS;
       // A Worker-stored item has no block to wait for, and where it is kept means nothing to a reader;
       // when it was added, and by whom, do.
       const addedAt = isCloudflareStorage && doc?.addedAt ? new Date(doc.addedAt) : null;
-      const addedAtLabel = addedAt && !Number.isNaN(addedAt.getTime()) ? addedAt.toLocaleString() : '';
+      const addedAtLabel = addedAt && !Number.isNaN(addedAt.getTime()) ? addedAt.toLocaleString(displayLocale()) : '';
       const adder = isCloudflareStorage && doc?.adder ? contextAdderLabel(doc.adder, sessionConfig, account) : '';
 
       return (

@@ -33,7 +33,7 @@ import {
   type SetupSectionProps,
 } from './setupSectionTypes';
 import styles from './SessionSetup.module.scss';
-import { tr, trPlural } from '../../../utilities/i18n/translate';
+import { displayLocale, tr, trPlural } from '../../../utilities/i18n/translate';
 
 type BasicsProps = Pick<SetupSectionProps, 'draft' | 'onChange'> & {
   /** /new: the Centralized or Decentralized toggle, first on the page. */
@@ -232,7 +232,7 @@ const FORMAT_HELP = tr(
 );
 const PARAGRAPH_HELP = tr(
   'Plain text, up to {count} characters, shown on the session page in this order. The session’s AI reads it too.',
-  { count: SESSION_CONTEXT_LIMITS.paragraphChars.toLocaleString('en-US') },
+  { count: SESSION_CONTEXT_LIMITS.paragraphChars.toLocaleString(displayLocale('en-US')) },
 );
 const LINK_LABEL_HELP = tr('The words the session page shows for this link, up to {count} characters.', {
   count: SESSION_CONTEXT_LIMITS.labelChars,
@@ -258,7 +258,7 @@ export const sessionLinksReadChars = (config: unknown): number => {
  * reading off or shorten it: the text then says so instead of promising.
  */
 export const linkUrlHelpWhenRead = (pageChars: number, settingSeen = true) => {
-  const count = pageChars.toLocaleString('en-US');
+  const count = pageChars.toLocaleString(displayLocale('en-US'));
   return settingSeen
     ? tr(
         'An https:// address, for everyone who can open the session. After you save, the session reads the page for its AI by itself, keeping up to its first {count} characters. A page that couldn’t be read is tried again later. Each page is read once; refresh it from the files list to read it again.',
@@ -698,7 +698,7 @@ export const summarizeParticipation = (draft: SetupSectionProps['draft']): strin
   const endsAt = text(draft.sessionEndsAt).trim();
   const ends =
     endsAt && Number.isFinite(new Date(endsAt).getTime())
-      ? tr('ends {time}', { time: new Date(endsAt).toLocaleString() })
+      ? tr('ends {time}', { time: new Date(endsAt).toLocaleString(displayLocale()) })
       : '';
   return [interview ? tr('Voice interviews and AI prefill on') : tr('Voice interviews off'), groups, ends]
     .filter(Boolean)
@@ -812,8 +812,8 @@ export const SetupParticipationSection = ({
             id="ce-setup-group-member-ceiling"
             label={tr('Most members in a group')}
             help={tr('The largest any group may be. Leave blank for {defaultSize}; up to {maxSize}.', {
-              defaultSize: WORKER_GROUP_MEMBER_CEILING_DEFAULT.toLocaleString('en-US'),
-              maxSize: WORKER_GROUP_MEMBER_CEILING_MAX.toLocaleString('en-US'),
+              defaultSize: WORKER_GROUP_MEMBER_CEILING_DEFAULT.toLocaleString(displayLocale('en-US')),
+              maxSize: WORKER_GROUP_MEMBER_CEILING_MAX.toLocaleString(displayLocale('en-US')),
             })}
           >
             <Input
@@ -822,7 +822,7 @@ export const SetupParticipationSection = ({
               min="1"
               max={WORKER_GROUP_MEMBER_CEILING_MAX}
               step="1"
-              placeholder={WORKER_GROUP_MEMBER_CEILING_DEFAULT.toLocaleString('en-US')}
+              placeholder={WORKER_GROUP_MEMBER_CEILING_DEFAULT.toLocaleString(displayLocale('en-US'))}
               value={text(draft.groupMemberCeiling)}
               aria-describedby={setupHelpId('ce-setup-group-member-ceiling')}
               onChange={(event) => onChange(['groupMemberCeiling'], event.target.value)}

@@ -2,7 +2,7 @@ import { encodePaddedEnvelopePlaintext } from '@ce-shared/encryption/envelopeV1C
 import { LOCKED_FIELD_MASK, sanitizeQuestionPromptForResponsePayload } from '../arweave/noLeakPayloads';
 import { usesCloudflareSessionStorage } from '../storage/sessionStorageConfig';
 import { STORAGE_RESOURCE_KEYS } from '../storage/storageRefs';
-import { tr, trPlural } from '../i18n/translate';
+import { displayLocale, tr, trPlural } from '../i18n/translate';
 
 /**
  * The session Worker refuses a stored answer over MAX_STORED_ANSWER_BYTES (its
@@ -219,7 +219,7 @@ const readAnswerKind = (question: unknown): string => {
 };
 
 const toTooLongMessage = (characters: number, commentIsLonger: boolean): string => {
-  const values = { count: characters.toLocaleString('en-US') };
+  const values = { count: characters.toLocaleString(displayLocale('en-US')) };
   return commentIsLonger
     ? trPlural(
         characters,
@@ -323,7 +323,7 @@ export const readStoredAnswersUploadProblem = (entries: unknown[] = [], submissi
       overBytes,
       'Nothing was submitted: {name} is too long to save. Shorten its answer or comment by about {count} character and submit again.',
       'Nothing was submitted: {name} is too long to save. Shorten its answer or comment by about {count} characters and submit again.',
-      { name, count: overBytes.toLocaleString('en-US') },
+      { name, count: overBytes.toLocaleString(displayLocale('en-US')) },
     );
   }
   return submission && jsonBytes(submission) > MAX_SUBMISSION_BYTES ? SUBMISSION_TOO_LARGE_MESSAGE : '';

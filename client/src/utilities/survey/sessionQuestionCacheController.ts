@@ -1,6 +1,6 @@
 import { canonicalizeSessionSlug as normalizeSessionSlug } from '../session/sessionSlug.js';
 import { createCacheReadinessOwner } from './cacheReadinessOwner';
-import { tr } from '../i18n/translate';
+import { displayLocale, tr } from '../i18n/translate';
 import contractScripts from '../web3/chainGateway.js';
 import { createLogger } from 'utilities/logging.js';
 import {
@@ -1847,8 +1847,8 @@ export const createSessionQuestionCacheController = (
             errorMessage: tr(
               'Scanned {blocks} blocks from session start without finding questions. Loading continued in {range}-block safety windows.',
               {
-                blocks: requestedTotalScanBlocks.toLocaleString(),
-                range: QUESTION_SCAN_MAX_BLOCK_RANGE.toLocaleString(),
+                blocks: requestedTotalScanBlocks.toLocaleString(displayLocale()),
+                range: QUESTION_SCAN_MAX_BLOCK_RANGE.toLocaleString(displayLocale()),
               },
             ),
             finishedAtMs: Date.now(),

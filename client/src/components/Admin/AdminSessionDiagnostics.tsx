@@ -7,7 +7,7 @@ import {
 } from '@ce-shared/sessionDiagnostics.mjs';
 import { adminWorkerPorts } from '../../domains/worker/adminWorkerPorts';
 import styles from './AdminPage.module.scss';
-import { tr, trPlural } from '../../utilities/i18n/translate';
+import { displayLocale, tr, trPlural } from '../../utilities/i18n/translate';
 
 type Diagnostics = {
   type: 'ce_session_diagnostics';
@@ -69,8 +69,9 @@ const isDiagnostics = (value: unknown): value is Diagnostics => {
     (!(STORED_VERSIONS_FIELD in body) || isStoredVersionsDiagnostics(body[STORED_VERSIONS_FIELD]))
   );
 };
-const timestamp = (value: number | null, empty: string) => (value === null ? empty : new Date(value).toLocaleString());
-const formatCount = (value: number) => value.toLocaleString('en-US');
+const timestamp = (value: number | null, empty: string) =>
+  value === null ? empty : new Date(value).toLocaleString(displayLocale());
+const formatCount = (value: number) => value.toLocaleString(displayLocale('en-US'));
 // An AI build reads every counted version at once, so it stops past the limit; warn from 80%.
 const storedVersionsNote = ({ count, limit, overLimit }: StoredVersionsDiagnostics) =>
   overLimit

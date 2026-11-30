@@ -29,7 +29,7 @@ import {
   uploadDataToSessionStorage,
 } from '../storage/storageClient';
 import { toStr } from '../shared/primitives.js';
-import { tr } from '../i18n/translate';
+import { displayNumber, tr } from '../i18n/translate';
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -462,7 +462,7 @@ export const formatContextSize = (bytes: number): string => {
   if (!Number.isFinite(bytes) || bytes <= 0) return '';
   if (bytes < 1024) return tr('{size} bytes', { size: bytes });
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${displayNumber(bytes / (1024 * 1024), 1)} MB`;
 };
 
 /**

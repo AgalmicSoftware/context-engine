@@ -6,7 +6,7 @@ import {
 import { mayStartResultsBuilds } from './resultsBuilders';
 import { resolveSessionCapabilityProjection } from '../../utilities/session/sessionCapabilityProjection';
 import type { SessionResultsGeneratedAnalysisArtifact } from '../../utilities/sessionResultsExport/sessionResultsAnalysisArtifacts';
-import { tr, trPlural } from '../../utilities/i18n/translate';
+import { displayLocale, tr, trPlural } from '../../utilities/i18n/translate';
 
 export type GeneratedResultsViewOption = {
   key: SessionGeneratedResultsViewKey;
@@ -69,7 +69,7 @@ const toText = (value: unknown): string => (value == null ? '' : String(value).r
 const formatGeneratedAt = (value: unknown): string => {
   const date = new Date(String(value || ''));
   if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  return date.toLocaleString(displayLocale(), { dateStyle: 'medium', timeStyle: 'short' });
 };
 
 const readError = (value: unknown): string => {

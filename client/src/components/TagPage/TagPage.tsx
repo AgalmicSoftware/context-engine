@@ -28,7 +28,7 @@ import { buildTagPagePath } from '../SurveyTool/QuestionTagDropdown';
 import { getQuestionTagDisplayList } from '../../utilities/survey/questionTags.js';
 import type { RootState } from '../../reducers/index.js';
 import styles from './TagPage.module.scss';
-import { tr, trPlural } from '../../utilities/i18n/translate';
+import { displayNumber, tr, trPlural } from '../../utilities/i18n/translate';
 
 const buildTagInterpretationPromptUntyped = buildTagInterpretationPrompt as (args: {
   selectedTags: string[];
@@ -1597,7 +1597,7 @@ export const TagPageView = ({
               </div>
               {aiLoading ? (
                 <p className={styles.aiLoadingText} role="status" aria-live="polite">
-                  {tr('Generating interpretation... {seconds}s', { seconds: (aiElapsedMs / 1000).toFixed(1) })}
+                  {tr('Generating interpretation... {seconds}s', { seconds: displayNumber(aiElapsedMs / 1000, 1) })}
                 </p>
               ) : aiError ? (
                 <div>

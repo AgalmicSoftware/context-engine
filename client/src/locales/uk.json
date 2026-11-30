@@ -6952,7 +6952,7 @@
   "{mint} Tx Hash:": "Хеш транзакції ({mint}):",
   "{minutes} min read": "{minutes} хв читання",
   "{missing} Each card is one short call to the session’s AI on the session’s key, about ${cost} on the default model: about ${total} in all.": "{missing} Кожна картка — один короткий виклик ШІ сесії за ключем сесії, близько ${cost} на моделі за замовчуванням: загалом близько ${total}.",
-  "{missing} Each card is one short call to the session’s AI on the session’s key, about ${cost} on the default model: under $0.01 in all.": "{missing} Кожна картка — один короткий виклик ШІ сесії за ключем сесії, близько ${cost} на моделі за замовчуванням: загалом менше ніж $0.01.",
+  "{missing} Each card is one short call to the session’s AI on the session’s key, about ${cost} on the default model: under ${min} in all.": "{missing} Кожна картка — один короткий виклик ШІ сесії за ключем сесії, близько ${cost} на моделі за замовчуванням: загалом менше ніж ${min}.",
   "{model} (default)": "{model} (за замовчуванням)",
   "{names} and one other group | {names} and {count} other groups": {
     "few": "{names} і ще {count} групи",

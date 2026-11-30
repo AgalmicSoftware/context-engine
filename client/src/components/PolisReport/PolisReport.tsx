@@ -132,7 +132,7 @@ import {
 } from '../SurveyTool/surveyPolisDemoResultsData';
 import PolisReportFidelitySection from './PolisReportFidelitySection';
 import PolisReportSectionToggleLabel from './PolisReportSectionToggleLabel';
-import { tr, trPlural } from '../../utilities/i18n/translate';
+import { displayLocale, displayNumber, tr, trPlural } from '../../utilities/i18n/translate';
 export {
   OPINION_GROUPS_TOOLTIP_TEXT,
   PARTICIPANTS_GRAPH_TOOLTIP_TEXT,
@@ -2617,7 +2617,10 @@ export default function PolisReport({
     isLoading && (!!cacheInitializationError || responsesLoadFailed) && typeof onRetryLoad === 'function';
   const loadProgress = pendingReportData.workerResponseLoadProgress;
   const loadProgressCounts = loadProgress
-    ? { loaded: loadProgress.loaded.toLocaleString(), listed: loadProgress.listed.toLocaleString() }
+    ? {
+        loaded: loadProgress.loaded.toLocaleString(displayLocale()),
+        listed: loadProgress.listed.toLocaleString(displayLocale()),
+      }
     : null;
   const loadProgressText = !loadProgressCounts
     ? ''
@@ -2988,8 +2991,8 @@ export default function PolisReport({
                           </span>
                           <span className={styles.statValue}>
                             {formatSummaryStat(
-                              reportData.responseStats.all.responsesPerParticipant.toFixed(2),
-                              reportData.responseStats.binary.responsesPerParticipant.toFixed(2),
+                              displayNumber(reportData.responseStats.all.responsesPerParticipant, 2),
+                              displayNumber(reportData.responseStats.binary.responsesPerParticipant, 2),
                             )}
                           </span>
                         </div>

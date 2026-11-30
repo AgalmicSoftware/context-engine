@@ -9,7 +9,7 @@ import { copyText } from '../../utilities/ui/copyText';
 import SessionInterviewMemoryKickoffCard from '../SurveyTool/SessionInterviewMemoryKickoffCard';
 import { useSessionPrefillKickoff } from '../SurveyTool/useSessionPrefillKickoff';
 import styles from './Account.module.scss';
-import { tr } from '../../utilities/i18n/translate';
+import { displayLocale, tr } from '../../utilities/i18n/translate';
 
 export type LoginAgentHandoffPanelProps = {
   agentHttpEnabled: boolean;
@@ -225,7 +225,8 @@ const LoginAgentHandoffPanel = ({
   useEffect(() => {
     if (signOuts) setCanSubmit(false);
   }, [signOuts]);
-  const clock = (time: string) => new Date(time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const clock = (time: string) =>
+    new Date(time).toLocaleTimeString(displayLocale(), { hour: '2-digit', minute: '2-digit' });
   // Ticked, with the key in the prompt: said under the box before anything is copied, so the person knows what
   // the text they are about to paste holds.
   const heldUntil = canSubmit && promptKey ? clock(promptKey.key.expiresAt) : '';

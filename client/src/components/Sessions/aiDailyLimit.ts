@@ -1,5 +1,5 @@
 import { toStr } from '../../utilities/shared/primitives.js';
-import { tr } from '../../utilities/i18n/translate';
+import { displayLocale, tr } from '../../utilities/i18n/translate';
 
 // limits.aiPerWalletPerDay: how many signed-in AI requests one address may make
 // in 24 hours. Blank or 0 leaves AI on limits.perWalletPerDay. The Worker
@@ -19,7 +19,9 @@ export const getAiDailyLimitInputError = (value: unknown): string => {
   const limit = Number(raw);
   return Number.isInteger(limit) && limit >= 0 && limit <= AI_DAILY_LIMIT_MAX
     ? ''
-    : tr('Use a whole number from 0 to {max}, or leave it blank.', { max: AI_DAILY_LIMIT_MAX.toLocaleString('en-US') });
+    : tr('Use a whole number from 0 to {max}, or leave it blank.', {
+        max: AI_DAILY_LIMIT_MAX.toLocaleString(displayLocale('en-US')),
+      });
 };
 
 /** The stored limit as the field shows it: '' when it is unset or 0. */

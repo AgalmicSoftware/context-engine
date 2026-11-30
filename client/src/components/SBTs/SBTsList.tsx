@@ -46,7 +46,7 @@ import {
   mergeSessionUniverseEntriesBySlug,
 } from './sbtSessionUniverse.js';
 import { t } from '../../utilities/ui/terminology.js';
-import { tr } from '../../utilities/i18n/translate';
+import { displayLocale, tr } from '../../utilities/i18n/translate';
 import {
   areSbtListArraysEqual,
   buildSbtListDetailHref,
@@ -910,7 +910,7 @@ const OnChainSBTsList = ({
 
   const formatBlockCount = useCallback((value: unknown): string => {
     const n = Number(value);
-    return Number.isFinite(n) ? n.toLocaleString() : '-';
+    return Number.isFinite(n) ? n.toLocaleString(displayLocale()) : '-';
   }, []);
 
   const updateSessionCacheMeta = useCallback(

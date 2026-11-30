@@ -28,7 +28,7 @@ import { workerGroupPasswordProblem } from '../../../../shared/workerGroupJoin.m
 import { WORKER_GROUP_ADMINS_MAX } from '../../../../shared/workerGroupAdmins.mjs';
 import { getShortenedAddress } from '../../utilities/ui/displayHelpers.js';
 import styles from './WorkerGroupCreateForm.module.scss';
-import { tr } from '../../utilities/i18n/translate';
+import { displayLocale, tr } from '../../utilities/i18n/translate';
 
 type WorkerGroupCreateFormProps = {
   busy: boolean;
@@ -663,7 +663,7 @@ const WorkerGroupCreateForm = ({
                 max={memberLimitMax}
                 step="1"
                 value={memberLimit}
-                placeholder={tr('Up to {limit}', { limit: memberLimitMax.toLocaleString('en-US') })}
+                placeholder={tr('Up to {limit}', { limit: memberLimitMax.toLocaleString(displayLocale('en-US')) })}
                 aria-label={tr('Member limit')}
                 onChange={(event) => onMemberLimitChange?.(event.target.value)}
               />
