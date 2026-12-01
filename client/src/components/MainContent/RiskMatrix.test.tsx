@@ -599,6 +599,38 @@ describe('RiskMatrix', () => {
     expect(screen.queryByText('Strain on the grid.')).not.toBeInTheDocument();
   });
 
+  it('opens an area against itself, its sub-sections meeting one another but not themselves', () => {
+    render(
+      <RiskMatrix
+        readOnly
+        categories={[
+          { name: 'Safety', subcategories: ['Lighting', 'Patrols'] },
+          { name: 'Transport', subcategories: ['Buses'] },
+        ]}
+        initialComments={[
+          {
+            cell: 'Safety.Lighting.Safety.Patrols',
+            comment: 'Lit streets need fewer patrols.',
+            valence: 'opportunity',
+            intensity: 4,
+          },
+        ]}
+      />,
+    );
+    const own = screen.getByTestId('ce-risk-matrix-cell-safety-vs-safety');
+    expect(own.tagName).toBe('BUTTON');
+    expect(own).toHaveTextContent('+4');
+    fireEvent.click(own);
+    const modal = within(screen.getByTestId('ce-risk-matrix-modal'));
+    expect(modal.getByText('Lit streets need fewer patrols.')).toBeInTheDocument();
+    const grid = within(screen.getByTestId('ce-risk-matrix-subgrid'));
+    expect(grid.getByTestId('ce-risk-matrix-subcell-safety-lighting-vs-safety-patrols')).toHaveTextContent('1 note');
+    expect(grid.getByTestId('ce-risk-matrix-subcell-safety-patrols-vs-safety-lighting')).toHaveTextContent('No notes');
+    // A sub-section has no square against itself.
+    expect(grid.queryByTestId('ce-risk-matrix-subcell-safety-lighting-vs-safety-lighting')).not.toBeInTheDocument();
+    expect(grid.queryByTestId('ce-risk-matrix-subcell-safety-patrols-vs-safety-patrols')).not.toBeInTheDocument();
+  });
+
   describe('the window over a cell', () => {
     const categories = [
       { name: 'Safety', subcategories: ['Lighting', 'Speed'] },

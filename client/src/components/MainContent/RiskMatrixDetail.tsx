@@ -188,6 +188,15 @@ export default function RiskMatrixDetail(props: Props) {
             heading(rows.subcategories[rowIndex], 'row'),
             ...row.map(({ subX, subY, cellId, notes, value }) => {
               const linked = demo && props.atlasCountFor(cellId) > 0;
+              // Where an area meets itself, a sub-section has nothing to say about itself.
+              if (columns.name === rows.name && subX === subY) {
+                return (
+                  <div key={cellId} className={clsx(styles.cell, styles.diagonalCell)} aria-hidden="true">
+                    {/* i18n-ignore: a bullet sign, not words */}
+                    &bull;
+                  </div>
+                );
+              }
               return (
                 <button
                   key={cellId}

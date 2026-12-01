@@ -706,27 +706,13 @@ class RiskMatrix extends Component<RiskMatrixProps, RiskMatrixState> {
                 </button>
 
                 {categories.map((catX, colIndex) => {
-                  const isDiagonal = rowIndex === colIndex;
-                  const cellValue = isDiagonal ? 0 : this.getCellValue(catY.name, catX.name);
+                  // An area meets itself too: that square opens its sub-sections against one another.
+                  const cellValue = this.getCellValue(catY.name, catX.name);
                   const selectedCellId = `${catX.name}_vs_${catY.name}`;
                   const hasValue = cellValue !== 0;
-                  const atlasScenarioCount =
-                    isDiagonal || !demo ? 0 : getRiskMatrixAtlasScenarioCountForCell(selectedCellId);
+                  const atlasScenarioCount = demo ? getRiskMatrixAtlasScenarioCountForCell(selectedCellId) : 0;
                   const isHovered = rowIndex === hoveredRowIndex && colIndex === hoveredColIndex;
-                  const isHighlighted = !isDiagonal && (catY.name === activeCategoryY || catX.name === activeCategoryX);
-
-                  if (isDiagonal) {
-                    return (
-                      <div
-                        key={`cell-${rowIndex}-${colIndex}`}
-                        className={clsx(styles.cell, styles.diagonalCell)}
-                        style={{ gridColumn: colIndex + 2, gridRow: rowIndex + 2 }}
-                      >
-                        {/* i18n-ignore: a bullet sign, not words */}
-                        &bull;
-                      </div>
-                    );
-                  }
+                  const isHighlighted = catY.name === activeCategoryY || catX.name === activeCategoryX;
 
                   return (
                     <button
