@@ -44,6 +44,7 @@ const browserEvaluator = `
     document,
     console,
     URL,
+    URLSearchParams,
     setTimeout,
     clearTimeout,
     location: { href: 'https://browser.example.test/' },
