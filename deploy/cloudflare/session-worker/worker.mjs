@@ -81869,7 +81869,7 @@ var init_riskMatrixBuild = __esm({
     cleanName = (value) => cleanBuildText(value, 40).replace(/\./g, "").replace(/_/g, " ").replace(/\s+/g, " ").trim();
     nameKey = (value) => cleanName(value).toLowerCase();
     buildRiskMatrixPrompt = ({ sessionName = "", questions = [], responses = [], contextText = "" } = {}) => `You are building a risk matrix for a Context Engine session from its survey responses.
-Name 3 to ${RISK_MATRIX_LIMITS.areas} areas the responses discuss, each with 2 to ${RISK_MATRIX_LIMITS.subareas} subareas. Then write notes on where two different areas meet: what a subarea of one area ("from") means for a subarea of another ("to"), as the participants who raised it see it.
+Name 3 to ${RISK_MATRIX_LIMITS.areas} areas the responses discuss, each with 2 to ${RISK_MATRIX_LIMITS.subareas} subareas. Then write notes on where two subareas meet: what one subarea ("from") means for another ("to"), as the participants who raised it see it. The two usually sit in different areas; they may sit in one area where the responses set its subareas against each other, and are never the same subarea.
 Return one JSON object with no Markdown fences and no tool calls, in this shape:
 {
   "title": "short risk matrix title",
@@ -81931,7 +81931,7 @@ ${contextText}` : ""}`;
         const valence = ["opportunity", "risk"].includes(entry2?.valence) ? entry2.valence : "";
         const intensity = readIntensity(entry2?.intensity);
         const comment = cleanBuildText(entry2?.note, 300);
-        if (notes.length >= RISK_MATRIX_LIMITS.notes || !from || !to || from.area === to.area || !valence || intensity === null || !comment) continue;
+        if (notes.length >= RISK_MATRIX_LIMITS.notes || !from || !to || from.area === to.area && from.subarea === to.subarea || !valence || intensity === null || !comment) continue;
         const questionIds = [...new Set(toArray4(entry2?.questionIds).map(trim22))].filter((id2) => answeredBy.has(id2));
         const holders = [...new Set(toArray4(entry2?.participantIds).map(trim22))].filter((id2) => questionIds.some((questionId4) => answeredBy.get(questionId4).has(id2)));
         if (!holders.length) continue;

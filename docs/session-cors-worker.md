@@ -664,10 +664,10 @@ Admin test panel:
   Risk Matrix. `POST /admin/risk-matrix/build` (signed admin action
   `risk-matrix/build`) accepts the same builders and reads the same stored
   responses. One call names up to 8 areas the responses discuss, each with up to
-  4 subareas, and writes up to 20 notes on where two areas meet: what a subarea
-  of one means for a subarea of another, as an opportunity or a risk with an
-  intensity from 1 to 10. The Worker keeps a note only when it joins two areas
-  the reply named and cites a participant who answered a question it cites. Each
+  4 subareas, and writes up to 20 notes on where two subareas meet, across
+  areas or inside one: what one means for the other, as an opportunity or a
+  risk with an intensity from 1 to 10. The Worker keeps a note only when it
+  joins two different subareas the reply named and cites a participant who answered a question it cites. Each
   note stores its cell (`Area.Subarea.Area.Subarea`, so names lose dots and
   underscores), how many cited participants hold it and the questions it rests
   on, by their stored ids (the prompt calls them `q1`, `q2`…), and the matrix
