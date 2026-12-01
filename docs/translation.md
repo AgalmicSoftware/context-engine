@@ -57,11 +57,12 @@ The language switcher sits beside the gear at the top of the sign-in window and
 as the last cell of the settings strip. It lists English and each language in
 `OFFERED_LANGUAGES` (`client/src/utilities/i18n/language.ts`), each in its own
 name, and is hidden while that list is empty. A language joins the list once it
-covers every page and a speaker has reviewed it; until then it opens only with a
+covers the interface and has been reviewed; until then it opens only with a
 `lang=<code>` link.
 
-Every language below is machine-drafted for the converted directories, not yet
-reviewed by a speaker, and not offered in the switcher.
+Every language below is offered. Each was drafted by AI and then reviewed by AI,
+sentence by sentence, for meaning, consistent terms and grammar; no speaker has
+reviewed them yet. Demo data stays in English.
 
 | Code | Language |
 | --- | --- |
