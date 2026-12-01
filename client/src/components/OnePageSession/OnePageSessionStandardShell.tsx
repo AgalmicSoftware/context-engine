@@ -420,7 +420,7 @@ export default function OnePageSessionStandardShell({
       label: tr('Build risk matrix'),
       busyLabel: tr('Building risk matrix…'),
       help: tr(
-        'Builds a risk matrix from the responses right now: the areas they discuss, and the opportunities and risks where two of them meet. Takes a minute or two. Everyone who sees Results sees it, and earlier builds stay to compare.',
+        'Builds a risk matrix from the responses right now: the areas they discuss, and the opportunities and risks where their sub-sections meet, across two areas or inside one. Takes a minute or two. Everyone who sees Results sees it, and earlier builds stay to compare.',
       ),
     },
   ].map((entry) => ({ ...entry, busy: entry.results.building || entry.results.activeSinceMs !== null }));

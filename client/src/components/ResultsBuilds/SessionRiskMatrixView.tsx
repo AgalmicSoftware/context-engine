@@ -18,7 +18,7 @@ type Props = {
 };
 
 // A built risk matrix replaces the demo's: read-only, with the
-// areas the AI named and its notes on where two of them meet.
+// areas the AI named and its notes on where their sub-sections meet.
 export default function SessionRiskMatrixView({
   build,
   builds,
@@ -43,7 +43,7 @@ export default function SessionRiskMatrixView({
       builds={builds}
       onSelectBuild={onSelectBuild}
       help={tr(
-        "The session's AI built this from the responses at that moment. Each note is an opportunity or a risk that one area, the column, holds for another, the row, at an intensity from 1 to 10; a cell adds its opportunities and subtracts its risks. Open a cell for its notes.",
+        "The session's AI built this from the responses at that moment. Each note is an opportunity or a risk that a sub-section of one area, the column, holds for a sub-section of another area or the same one, the row, at an intensity from 1 to 10; a cell adds its opportunities and subtracts its risks. Open a cell for its notes.",
       )}
     >
       <RiskMatrix
