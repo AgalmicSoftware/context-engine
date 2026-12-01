@@ -260,6 +260,21 @@ test(`a matrix keeps at most ${RISK_MATRIX_LIMITS.areas} areas, ${RISK_MATRIX_LI
   assert.equal(matrix.notes.length, RISK_MATRIX_LIMITS.notes);
 });
 
+test('an area only its own notes reach is still drawn', () => {
+  const matrix = normalizeRiskMatrix({
+    value: {
+      areas: [{ name: 'Trust', subareas: ['Media', 'Courts'] }, { name: 'Labor', subareas: ['Jobs'] }],
+      notes: [{
+        from: { area: 'Trust', subarea: 'Media' }, to: { area: 'Trust', subarea: 'Courts' },
+        valence: 'risk', intensity: 4, note: 'Inside one area.', participantIds: ['participant_001'], questionIds: ['q1'],
+      }],
+    },
+    answeredBy: new Map([['q1', new Set(['participant_001'])]]),
+  });
+  assert.deepEqual(matrix.areas, [{ name: 'Trust', subareas: ['Media', 'Courts'] }]);
+  assert.deepEqual(matrix.notes.map((note) => note.cell), ['Trust.Media.Trust.Courts']);
+});
+
 test('everyone who sees full Results reads risk matrices; elsewhere only those who may build', async () => {
   const env = installSessionCoordinatorBinding({});
   const viewer = await read({ env, config: publicResults, id: 'risk_k1_00000001' });
