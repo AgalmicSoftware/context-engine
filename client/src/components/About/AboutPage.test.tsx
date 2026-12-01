@@ -422,7 +422,7 @@ describe('AboutPage', () => {
     const practice = within(screen.getByTestId('ce-about-used-by'));
     expect(practice.getByRole('link', { name: 'Reverse Alignment salon · RadicalxChange 2026' })).toHaveAttribute(
       'href',
-      'https://luma.com/6ls6lr33',
+      'https://www.radicalxchange.org/updates/blog/a-call-for-civic-tech-stewards/',
     );
     expect(practice.getByText(/RadicalxChange hosted its second Reverse Alignment salon/)).toBeVisible();
     expect(practice.getByRole('heading', { name: 'Cosmos × FIRE grants' })).toBeVisible();

@@ -153,7 +153,7 @@ export const PRACTICE_ENTRIES: PracticeEntry[] = [
   {
     id: 'rxc-salon',
     title: tr('Reverse Alignment salon · RadicalxChange 2026'),
-    url: 'https://luma.com/6ls6lr33',
+    url: 'https://www.radicalxchange.org/updates/blog/a-call-for-civic-tech-stewards/',
     description: tr(
       'RadicalxChange hosted its second Reverse Alignment salon, on democracy and AI, with Context Engine in November 2026. Participants answered by AI voice interview or in writing, recorded their breakout rooms, and compared where they agreed and disagreed.',
     ),
