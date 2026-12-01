@@ -16,6 +16,7 @@ import {
   getAboutDemoSessionPath,
   getRecognitionFallback,
   getRecognitionSlug,
+  PracticeTitle,
   PracticeVisual,
   PRACTICE_ENTRIES,
   RECOGNITION_GROUPS,
@@ -619,16 +620,8 @@ const AboutPage = () => {
                       <div className={styles.practiceCardHeading}>
                         <PracticeVisual entry={entry} />
                         <h4 className={styles.featureLabel}>
-                          {entry.titleParts ? (
-                            entry.titleParts.map((part) =>
-                              typeof part === 'string' ? (
-                                part
-                              ) : (
-                                <a href={part.url} target="_blank" rel="noopener noreferrer" key={part.url}>
-                                  {part.text}
-                                </a>
-                              ),
-                            )
+                          {entry.titleLinks ? (
+                            <PracticeTitle title={entry.title} links={entry.titleLinks} />
                           ) : entry.url.startsWith('/') ? (
                             <Link to={entry.url}>{entry.title}</Link>
                           ) : (

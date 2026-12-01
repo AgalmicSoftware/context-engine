@@ -131,14 +131,13 @@ export const RECOGNITION_GROUPS: RecognitionGroup[] = [
   },
 ];
 
-// A title that names two organisations links each to its own page: `titleParts` then replaces the one title link.
-type PracticeTitlePart = string | RecognitionLink;
-
 type PracticeEntry = {
   id: string;
   title: string;
   url: string;
-  titleParts?: PracticeTitlePart[];
+  // Organisations the title names, each linked to its own page in place of the one title link. Their names stay
+  // the same in every language, so they are found in the translated title.
+  titleLinks?: RecognitionLink[];
   links?: RecognitionLink[];
   description: string;
   icon: IconDefinition;
@@ -153,10 +152,11 @@ type PracticeEntry = {
 export const PRACTICE_ENTRIES: PracticeEntry[] = [
   {
     id: 'rxc-salon',
-    title: 'Reverse Alignment salon · RadicalxChange 2026',
+    title: tr('Reverse Alignment salon · RadicalxChange 2026'),
     url: 'https://luma.com/6ls6lr33',
-    description:
+    description: tr(
       'RadicalxChange hosted its second Reverse Alignment salon, on democracy and AI, with Context Engine in November 2026. Participants answered by AI voice interview or in writing, recorded their breakout rooms, and compared where they agreed and disagreed.',
+    ),
     icon: faUsers,
     image: rxcLogo,
     paleLogo: true,
@@ -165,14 +165,13 @@ export const PRACTICE_ENTRIES: PracticeEntry[] = [
     id: 'cosmos-fire',
     title: tr('Cosmos × FIRE grants'),
     url: 'https://blog.cosmos-institute.org/p/announcing-80-new-cosmos-grantees',
-    titleParts: [
+    titleLinks: [
+      // i18n-ignore: organization name
       { url: 'https://blog.cosmos-institute.org/p/announcing-80-new-cosmos-grantees', text: 'Cosmos' },
-      ' × ',
       {
         url: 'https://www.fire.org/news/fire-and-cosmos-institute-launch-1-million-grant-program-ai-advances-truth-seeking',
         text: 'FIRE', // i18n-ignore: organization name
       },
-      ' grants',
     ],
     description: tr(
       'Context Engine was selected for a Cosmos × FIRE AI for Truth-Seeking grant in September 2026, for group deliberation research testing how faithfully AI agents represent the people they act for.',
@@ -225,6 +224,27 @@ export const PRACTICE_ENTRIES: PracticeEntry[] = [
     wordmark: 'dark',
   },
 ];
+
+const escapePattern = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// The title, translated, with each organisation it names linked to its own page.
+export const PracticeTitle = ({ title, links }: { title: string; links: RecognitionLink[] }) => {
+  const urls = new Map(links.map((link) => [link.text, link.url]));
+  const names = new RegExp(`(${links.map((link) => escapePattern(link.text)).join('|')})`);
+  return (
+    <>
+      {title.split(names).map((part, index) =>
+        urls.has(part) ? (
+          <a href={urls.get(part)} target="_blank" rel="noopener noreferrer" key={index}>
+            {part}
+          </a>
+        ) : (
+          part
+        ),
+      )}
+    </>
+  );
+};
 
 export const PracticeVisual = ({ entry }: { entry: PracticeEntry }) => {
   const [imageFailed, setImageFailed] = useState(false);

@@ -117,14 +117,14 @@ export const sessionAgentFullerAnswersNote = (sessionConfig: unknown, signedOut:
 };
 
 /** First behind the Session Agent dialog's "?": what it reads, and that this differs from person to person. */
-export const SESSION_AGENT_ABOUT =
-  'The Session Agent reads this session’s context, shared files and results, and responds to questions about them ' +
-  'without naming anyone. What it may read differs by person: some participants get Detailed responses, which ' +
-  'include members’ answers, and the public, where allowed, gets General ones.';
+export const SESSION_AGENT_ABOUT = tr(
+  'The Session Agent reads this session’s context, shared files and results, and responds to questions about them without naming anyone. What it may read differs by person: some participants get Detailed responses, which include members’ answers, and the public, where allowed, gets General ones.',
+);
 
 /** Last behind the dialog's "?", before the link to what a Kami is. */
-export const SESSION_AGENT_KAMI =
-  'The Session Agent works like a Kami kept by this session’s group, not by one person.';
+export const SESSION_AGENT_KAMI = tr(
+  'The Session Agent works like a Kami kept by this session’s group, not by one person.',
+);
 
 /** civic.ai's glossary entry: a Kami is an AI that a group runs for one place, and can check, correct and switch off. */
 export const KAMI_GLOSSARY_URL = 'https://civic.ai/glossary/#kami';
@@ -134,5 +134,5 @@ export const KAMI_GLOSSARY_URL = 'https://civic.ai/glossary/#kami';
  * no key and no question, and the agent asks as its own account, as `mcp/README.md` sets it up.
  */
 export const sessionAgentAgentPrompt = (sessionLink: string): string =>
-  'Add the Context Engine MCP server (npx -y --prefer-online @agalmic/contextengine@latest). ' +
+  'Add the Context Engine MCP server (npx -y --prefer-online @agalmic/contextengine@latest). ' + // i18n-ignore: AI prompt
   `Then use join_session with ${sessionLink} and ask this session's Session Agent with ask_session_agent.`;
