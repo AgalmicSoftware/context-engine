@@ -16,6 +16,9 @@ type Props = { id: string; label: string; text: string | string[]; links?: HelpL
 // the link. They show with the app's tooltips turned off too, since a "?" is there only for its words. Words with
 // links sit right after the "?", so Tab reaches the links, and are placed against the screen, so a dialog's edge
 // doesn't cut them off. A press on the words doesn't move focus, which in Safari closed them before a link's click.
+// The app's tooltips let the mouse through them; words with links take it, or a link could not be clicked, and
+// stay a moment after the mouse leaves the "?" or the words, so it can cross from one to the other.
+const LINKS_HIDE_DELAY_MS = 400;
 const SessionAgentHelp = ({ id, label, text, links = [], className }: Props) => {
   const [open, setOpen] = useState(false);
   const words = useRef<HTMLSpanElement>(null);
@@ -47,7 +50,14 @@ const SessionAgentHelp = ({ id, label, text, links = [], className }: Props) => 
         autohide={false}
         isOpen={open}
         {...(long ? { innerClassName: styles.wide } : {})}
-        {...(links.length ? { container: 'inline', strategy: 'fixed' } : {})}
+        {...(links.length
+          ? {
+              container: 'inline',
+              strategy: 'fixed',
+              popperClassName: styles.clickable,
+              delay: { show: 0, hide: LINKS_HIDE_DELAY_MS },
+            }
+          : {})}
         toggle={(event?: { type?: string; relatedTarget?: EventTarget | null }) => {
           const type = event?.type;
           const keep =
