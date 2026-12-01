@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.9.52] - 2026-12-01
+
+The site's interface can be shown in 20 languages besides English, chosen from a new Language setting. Numbers and dates follow the chosen language. Closing a risk matrix square's window scrolls to its sub-sections, and the Report's Freeform "View more" counts questions. The Worker changes only in its release string, and the MCP is unchanged.
+
+### Site — available when the site deploys
+
+- **The interface in 20 more languages.** Spanish, French, German, Italian, Portuguese (Brazil), Dutch, Swedish, Polish, Czech, Russian, Ukrainian, Turkish, Indonesian, Hindi, Thai, Vietnamese, Japanese, Korean, Chinese (Simplified) and Chinese (Traditional, Taiwan wording). Labels, buttons, tooltips, messages and errors are translated; session content, AI output, names, addresses and demo data stay as written, and text sent to an AI model stays in English. Each language was drafted by AI and reviewed by AI sentence by sentence; no speaker has reviewed them yet. A sentence a language lacks shows in English.
+- **Choosing a language.** A language menu sits beside the gear at the top of the sign-in window and as a Language cell in the settings strip, each language listed in its own name. The choice is kept in the browser; a link with `lang=` and a language code (`lang=de`) shows that language for one visit. Changing it reloads the page. The settings strip now takes two rows (one column on small phones) so longer labels are not cut off.
+- **Numbers and dates in the chosen language.** Counts, costs, sizes, averages, dates and times use the language's own separators and formats. In English they are unchanged.
+- **Sign-in is unchanged.** Its screens are translated in the other languages; in English their wording, and in every language how sign-in works, stay as they were.
+- **Smaller fixes for longer text.** The connection badge on the Sponsor page wraps instead of widening the page past a phone screen, and the sign-in window's top row wraps to make room for the language menu.
+- **Closing a risk matrix square's window scrolls to its sub-sections.** A square of the main matrix opens its notes in a window and the grid of its sub-sections below, which the window hid. Closing the window now scrolls to that grid. Closing a sub-section's own window, or following a note's link to the atlas, leaves the page where it was.
+- **The Report's Freeform "View more" counts questions.** The button showed the number of written responses it would reveal, where every other section's shows the number of further questions. It now shows the number of further questions, and plain "View more" where it only reveals the rest of one question's responses; its tooltip says which.
+- **Deploy helper.** It deploys the 0.9.51 Worker bundles. A Worker updated from the site gets this release's.
+
+### Local tooling
+
+- **Hard-coded interface text is counted.** `npm run client-i18n:check`, part of `npm run test:wiring`, fails when a source folder holds more untranslated interface strings than `scripts/client-i18n-baseline.json` allows, or when a language file misses a sentence, keeps one the source no longer has, or changes its placeholders, tags or plural forms. The baseline monotonicity check rejects a raised count. [docs/translation.md](docs/translation.md) explains `tr()`, `trPlural()`, `trRich()` and how to add a language.
+
 ## [0.9.51] - 2026-11-30
 
 The Session Agent dialog is plainer: an access label and one "?" by the title replace the Preview badge and the lines above the question, and a person can copy a prompt that points their own AI agent at the session's Session Agent. The About page lists the RadicalxChange Reverse Alignment salon under Recognized & Used By. The Worker changes only in its release string, and the MCP is unchanged.
