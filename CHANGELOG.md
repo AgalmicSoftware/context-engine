@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.9.53] - 2026-12-01
+
+The Session Worker's risk matrix builder now writes notes inside one area, so the square where an area meets itself has notes to show; this needs a Worker update and a new build of the matrix. The site's help for the matrix says so in every language. The MCP is unchanged.
+
+### Session Worker — needs a Worker update
+
+- **A risk matrix build writes notes inside an area.** The builder kept a note only when it joined sub-sections of two different areas, so the square where an area meets itself, which the site opens since 0.9.52, stayed empty. A note may now join two different sub-sections of one area; a sub-section against itself is still dropped, and a build still holds at most 20 notes. The prompt says such notes are allowed where the responses set an area's sub-sections against each other. A matrix built earlier keeps its notes as they are: build it again to get the new ones.
+
+### Site — available when the site deploys
+
+- **The risk matrix's help covers notes inside one area.** The matrix's "?" and the description under "Build risk matrix" said a note joins two areas. They now say it joins two sub-sections, across two areas or inside one, in English and in the 20 other languages.
+- **Deploy helper.** It deploys the 0.9.52 Worker bundles. A Worker updated from the site gets this release's.
+
+### Documentation
+
+- **Four corrections.** `docs/translation.md` says a registered language is offered without a second list; `docs/discoverability.md` lists the links the discoverability page has; `docs/README.md` indexes `docs/polis-math-parity.md`; and [docs/session-cors-worker.md](docs/session-cors-worker.md) describes notes inside one area.
+
 ## [0.9.52] - 2026-12-01
 
 The site's interface can be shown in 20 languages besides English, chosen from a new Language setting. Numbers and dates follow the chosen language. Closing a risk matrix square's window scrolls to its sub-sections, and the Report's Freeform "View more" counts questions. An area of the risk matrix opens against itself, and the links in the Session Agent's "?" can be clicked. The Worker changes only in its release string, and the MCP is unchanged.
