@@ -4446,6 +4446,7 @@
   "Show Questions": "Pokaż pytania",
   "Show Surveys": "Pokaż ankiety",
   "Show all": "Pokaż wszystko",
+  "Show all written responses": "Pokaż wszystkie odpowiedzi pisemne",
   "Show all {count}": "Pokaż wszystkie ({count})",
   "Show as": "Pokaż jako",
   "Show auto-join QR code for {groupLabel}": "Pokaż kod QR automatycznego dołączania: {groupLabel}",
@@ -4481,14 +4482,24 @@
     "one": "Pokaż {count} zablokowaną odpowiedź",
     "other": "Pokaż {count} zablokowanej odpowiedzi"
   },
-  "Show {count} more questions": "Pokaż więcej pytań ({count})",
+  "Show {count} more question and all written responses | Show {count} more questions and all written responses": {
+    "few": "Pokaż jeszcze {count} pytania i wszystkie odpowiedzi pisemne",
+    "many": "Pokaż jeszcze {count} pytań i wszystkie odpowiedzi pisemne",
+    "one": "Pokaż jeszcze {count} pytanie i wszystkie odpowiedzi pisemne",
+    "other": "Pokaż jeszcze {count} pytania i wszystkie odpowiedzi pisemne"
+  },
+  "Show {count} more question | Show {count} more questions": {
+    "few": "Pokaż jeszcze {count} pytania",
+    "many": "Pokaż jeszcze {count} pytań",
+    "one": "Pokaż jeszcze {count} pytanie",
+    "other": "Pokaż jeszcze {count} pytania"
+  },
   "Show {count} more response | Show {count} more responses": {
     "few": "Pokaż jeszcze {count} odpowiedzi",
     "many": "Pokaż jeszcze {count} odpowiedzi",
     "one": "Pokaż jeszcze {count} odpowiedź",
     "other": "Pokaż jeszcze {count} odpowiedzi"
   },
-  "Show {count} more written responses": "Pokaż więcej odpowiedzi pisemnych ({count})",
   "Show {gate} details": "Pokaż szczegóły: {gate}",
   "Show {gate} {sbts}": "Pokaż: {gate} ({sbts})",
   "Show {person}’s code": "Pokaż kod: {person}",

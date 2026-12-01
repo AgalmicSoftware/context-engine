@@ -4335,6 +4335,7 @@
   "Show Questions": "質問を表示",
   "Show Surveys": "アンケートを表示",
   "Show all": "すべて表示",
+  "Show all written responses": "記述式の回答をすべて表示",
   "Show all {count}": "{count}件すべて表示",
   "Show as": "表示形式",
   "Show auto-join QR code for {groupLabel}": "{groupLabel} の自動参加 QR コードを表示",
@@ -4367,11 +4368,15 @@
   "Show {count} locked response | Show {count} locked responses": {
     "other": "ロックされた回答{count}件を表示"
   },
-  "Show {count} more questions": "質問をさらに{count}件表示",
+  "Show {count} more question and all written responses | Show {count} more questions and all written responses": {
+    "other": "質問をさらに{count}件と記述式の回答をすべて表示"
+  },
+  "Show {count} more question | Show {count} more questions": {
+    "other": "質問をさらに{count}件表示"
+  },
   "Show {count} more response | Show {count} more responses": {
     "other": "さらに{count}件の回答を表示"
   },
-  "Show {count} more written responses": "記述式の回答をさらに{count}件表示",
   "Show {gate} details": "{gate}の詳細を表示",
   "Show {gate} {sbts}": "{gate}の{sbts}を表示",
   "Show {person}’s code": "{person}のコードを表示",

@@ -4335,6 +4335,7 @@
   "Show Questions": "질문 보기",
   "Show Surveys": "설문 보기",
   "Show all": "모두 보기",
+  "Show all written responses": "서술형 응답 모두 보기",
   "Show all {count}": "{count}개 모두 보기",
   "Show as": "표시 방식",
   "Show auto-join QR code for {groupLabel}": "{groupLabel} 자동 참여 QR 코드 보기",
@@ -4367,11 +4368,15 @@
   "Show {count} locked response | Show {count} locked responses": {
     "other": "잠긴 응답 {count}개 표시"
   },
-  "Show {count} more questions": "질문 {count}개 더 보기",
+  "Show {count} more question and all written responses | Show {count} more questions and all written responses": {
+    "other": "질문 {count}개 더 보기 및 서술형 응답 모두 보기"
+  },
+  "Show {count} more question | Show {count} more questions": {
+    "other": "질문 {count}개 더 보기"
+  },
   "Show {count} more response | Show {count} more responses": {
     "other": "응답 {count}개 더 보기"
   },
-  "Show {count} more written responses": "서술형 응답 {count}개 더 보기",
   "Show {gate} details": "{gate} 세부 정보 표시",
   "Show {gate} {sbts}": "{gate} {sbts} 표시",
   "Show {person}’s code": "{person}의 코드 보기",

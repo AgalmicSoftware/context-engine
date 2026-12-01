@@ -4335,6 +4335,7 @@
   "Show Questions": "显示问题",
   "Show Surveys": "显示问卷",
   "Show all": "显示全部",
+  "Show all written responses": "显示全部书面回答",
   "Show all {count}": "显示全部 {count} 项",
   "Show as": "显示为",
   "Show auto-join QR code for {groupLabel}": "显示{groupLabel}的自动加入二维码",
@@ -4367,11 +4368,15 @@
   "Show {count} locked response | Show {count} locked responses": {
     "other": "显示 {count} 个锁定的回答"
   },
-  "Show {count} more questions": "再显示 {count} 个问题",
+  "Show {count} more question and all written responses | Show {count} more questions and all written responses": {
+    "other": "再显示 {count} 个问题及全部书面回答"
+  },
+  "Show {count} more question | Show {count} more questions": {
+    "other": "再显示 {count} 个问题"
+  },
   "Show {count} more response | Show {count} more responses": {
     "other": "再显示 {count} 个回答"
   },
-  "Show {count} more written responses": "再显示 {count} 条书面回答",
   "Show {gate} details": "显示{gate}详情",
   "Show {gate} {sbts}": "显示{gate}所需的{sbts}",
   "Show {person}’s code": "显示{person}的二维码",

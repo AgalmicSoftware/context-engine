@@ -4446,6 +4446,7 @@
   "Show Questions": "Показать вопросы",
   "Show Surveys": "Показать опросы",
   "Show all": "Показать всё",
+  "Show all written responses": "Показать все письменные ответы",
   "Show all {count}": "Показать все ({count})",
   "Show as": "Показать как",
   "Show auto-join QR code for {groupLabel}": "Показать QR-код автовступления в группу {groupLabel}",
@@ -4481,14 +4482,24 @@
     "one": "Показать {count} заблокированный ответ",
     "other": "Показать {count} заблокированного ответа"
   },
-  "Show {count} more questions": "Показать ещё вопросы ({count})",
+  "Show {count} more question and all written responses | Show {count} more questions and all written responses": {
+    "few": "Показать ещё {count} вопроса и все письменные ответы",
+    "many": "Показать ещё {count} вопросов и все письменные ответы",
+    "one": "Показать ещё {count} вопрос и все письменные ответы",
+    "other": "Показать ещё {count} вопроса и все письменные ответы"
+  },
+  "Show {count} more question | Show {count} more questions": {
+    "few": "Показать ещё {count} вопроса",
+    "many": "Показать ещё {count} вопросов",
+    "one": "Показать ещё {count} вопрос",
+    "other": "Показать ещё {count} вопроса"
+  },
   "Show {count} more response | Show {count} more responses": {
     "few": "Показать ещё {count} ответа",
     "many": "Показать ещё {count} ответов",
     "one": "Показать ещё {count} ответ",
     "other": "Показать ещё {count} ответа"
   },
-  "Show {count} more written responses": "Показать ещё письменные ответы ({count})",
   "Show {gate} details": "Показать подробности: {gate}",
   "Show {gate} {sbts}": "Показать {sbts}: {gate}",
   "Show {person}’s code": "Показать код: {person}",

@@ -4372,6 +4372,7 @@
   "Show Questions": "Vragen tonen",
   "Show Surveys": "Enquêtes tonen",
   "Show all": "Alles tonen",
+  "Show all written responses": "Alle geschreven antwoorden tonen",
   "Show all {count}": "Alle {count} tonen",
   "Show as": "Tonen als",
   "Show auto-join QR code for {groupLabel}": "QR-code voor automatisch deelnemen aan {groupLabel} tonen",
@@ -4405,12 +4406,18 @@
     "one": "{count} vergrendeld antwoord tonen",
     "other": "{count} vergrendelde antwoorden tonen"
   },
-  "Show {count} more questions": "Nog {count} vragen tonen",
+  "Show {count} more question and all written responses | Show {count} more questions and all written responses": {
+    "one": "Nog {count} vraag en alle geschreven antwoorden tonen",
+    "other": "Nog {count} vragen en alle geschreven antwoorden tonen"
+  },
+  "Show {count} more question | Show {count} more questions": {
+    "one": "Nog {count} vraag tonen",
+    "other": "Nog {count} vragen tonen"
+  },
   "Show {count} more response | Show {count} more responses": {
     "one": "Nog {count} antwoord tonen",
     "other": "Nog {count} antwoorden tonen"
   },
-  "Show {count} more written responses": "Nog {count} geschreven antwoorden tonen",
   "Show {gate} details": "Details van de {gate} tonen",
   "Show {gate} {sbts}": "{sbts} van de {gate} tonen",
   "Show {person}’s code": "Code van {person} tonen",

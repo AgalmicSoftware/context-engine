@@ -4335,6 +4335,7 @@
   "Show Questions": "แสดงคำถาม",
   "Show Surveys": "แสดงแบบสำรวจ",
   "Show all": "แสดงทั้งหมด",
+  "Show all written responses": "แสดงคำตอบแบบเขียนทั้งหมด",
   "Show all {count}": "แสดงทั้งหมด {count} รายการ",
   "Show as": "แสดงเป็น",
   "Show auto-join QR code for {groupLabel}": "แสดงคิวอาร์โค้ดเข้าร่วมอัตโนมัติของ {groupLabel}",
@@ -4367,11 +4368,15 @@
   "Show {count} locked response | Show {count} locked responses": {
     "other": "แสดงคำตอบที่ล็อกไว้ {count} รายการ"
   },
-  "Show {count} more questions": "แสดงคำถามเพิ่มอีก {count} ข้อ",
+  "Show {count} more question and all written responses | Show {count} more questions and all written responses": {
+    "other": "แสดงคำถามเพิ่มอีก {count} ข้อและคำตอบแบบเขียนทั้งหมด"
+  },
+  "Show {count} more question | Show {count} more questions": {
+    "other": "แสดงคำถามเพิ่มอีก {count} ข้อ"
+  },
   "Show {count} more response | Show {count} more responses": {
     "other": "แสดงคำตอบอีก {count} รายการ"
   },
-  "Show {count} more written responses": "แสดงคำตอบแบบเขียนเพิ่มอีก {count} รายการ",
   "Show {gate} details": "แสดงรายละเอียด {gate}",
   "Show {gate} {sbts}": "แสดง {gate} {sbts}",
   "Show {person}’s code": "แสดงโค้ดของ {person}",

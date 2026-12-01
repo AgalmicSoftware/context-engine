@@ -4335,6 +4335,7 @@
   "Show Questions": "Tampilkan pertanyaan",
   "Show Surveys": "Tampilkan survei",
   "Show all": "Tampilkan semua",
+  "Show all written responses": "Tampilkan semua tanggapan tertulis",
   "Show all {count}": "Tampilkan semua ({count})",
   "Show as": "Tampilkan sebagai",
   "Show auto-join QR code for {groupLabel}": "Tampilkan kode QR gabung otomatis untuk {groupLabel}",
@@ -4367,11 +4368,15 @@
   "Show {count} locked response | Show {count} locked responses": {
     "other": "Tampilkan {count} tanggapan terkunci"
   },
-  "Show {count} more questions": "Tampilkan {count} pertanyaan lainnya",
+  "Show {count} more question and all written responses | Show {count} more questions and all written responses": {
+    "other": "Tampilkan {count} pertanyaan lainnya dan semua tanggapan tertulis"
+  },
+  "Show {count} more question | Show {count} more questions": {
+    "other": "Tampilkan {count} pertanyaan lainnya"
+  },
   "Show {count} more response | Show {count} more responses": {
     "other": "Tampilkan {count} tanggapan lainnya"
   },
-  "Show {count} more written responses": "Tampilkan {count} tanggapan tertulis lainnya",
   "Show {gate} details": "Tampilkan detail {gate}",
   "Show {gate} {sbts}": "Tampilkan {sbts} {gate}",
   "Show {person}’s code": "Tampilkan kode {person}",

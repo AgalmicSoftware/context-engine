@@ -4372,6 +4372,7 @@
   "Show Questions": "Visa frågor",
   "Show Surveys": "Visa enkäter",
   "Show all": "Visa alla",
+  "Show all written responses": "Visa alla skrivna svar",
   "Show all {count}": "Visa alla {count}",
   "Show as": "Visa som",
   "Show auto-join QR code for {groupLabel}": "Visa QR-kod för automatisk anslutning till {groupLabel}",
@@ -4405,12 +4406,18 @@
     "one": "Visa {count} låst svar",
     "other": "Visa {count} låsta svar"
   },
-  "Show {count} more questions": "Visa {count} frågor till",
+  "Show {count} more question and all written responses | Show {count} more questions and all written responses": {
+    "one": "Visa {count} fråga till och alla skrivna svar",
+    "other": "Visa {count} frågor till och alla skrivna svar"
+  },
+  "Show {count} more question | Show {count} more questions": {
+    "one": "Visa {count} fråga till",
+    "other": "Visa {count} frågor till"
+  },
   "Show {count} more response | Show {count} more responses": {
     "one": "Visa {count} svar till",
     "other": "Visa {count} svar till"
   },
-  "Show {count} more written responses": "Visa {count} skrivna svar till",
   "Show {gate} details": "Visa detaljer om {gate}",
   "Show {gate} {sbts}": "Visa {gate} ({sbts})",
   "Show {person}’s code": "Visa koden för {person}",

@@ -4335,6 +4335,7 @@
   "Show Questions": "顯示問題",
   "Show Surveys": "顯示問卷",
   "Show all": "顯示全部",
+  "Show all written responses": "顯示全部文字回答",
   "Show all {count}": "顯示全部 {count} 項",
   "Show as": "顯示為",
   "Show auto-join QR code for {groupLabel}": "顯示{groupLabel}的自動加入 QR 碼",
@@ -4367,11 +4368,15 @@
   "Show {count} locked response | Show {count} locked responses": {
     "other": "顯示 {count} 則鎖定的回答"
   },
-  "Show {count} more questions": "再顯示 {count} 個問題",
+  "Show {count} more question and all written responses | Show {count} more questions and all written responses": {
+    "other": "再顯示 {count} 個問題及全部文字回答"
+  },
+  "Show {count} more question | Show {count} more questions": {
+    "other": "再顯示 {count} 個問題"
+  },
   "Show {count} more response | Show {count} more responses": {
     "other": "再顯示 {count} 則回答"
   },
-  "Show {count} more written responses": "再顯示 {count} 則文字回答",
   "Show {gate} details": "顯示{gate}詳細資訊",
   "Show {gate} {sbts}": "顯示{gate}所需的{sbts}",
   "Show {person}’s code": "顯示{person}的 QR 碼",

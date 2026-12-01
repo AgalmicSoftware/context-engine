@@ -4446,6 +4446,7 @@
   "Show Questions": "Zobrazit otázky",
   "Show Surveys": "Zobrazit dotazníky",
   "Show all": "Zobrazit vše",
+  "Show all written responses": "Zobrazit všechny písemné odpovědi",
   "Show all {count}": "Zobrazit vše ({count})",
   "Show as": "Zobrazit jako",
   "Show auto-join QR code for {groupLabel}": "Zobrazit QR kód pro automatické připojení: {groupLabel}",
@@ -4481,14 +4482,24 @@
     "one": "Zobrazit {count} uzamčenou odpověď",
     "other": "Zobrazit {count} uzamčených odpovědí"
   },
-  "Show {count} more questions": "Zobrazit další otázky ({count})",
+  "Show {count} more question and all written responses | Show {count} more questions and all written responses": {
+    "few": "Zobrazit další {count} otázky a všechny písemné odpovědi",
+    "many": "Zobrazit dalších {count} otázky a všechny písemné odpovědi",
+    "one": "Zobrazit další {count} otázku a všechny písemné odpovědi",
+    "other": "Zobrazit dalších {count} otázek a všechny písemné odpovědi"
+  },
+  "Show {count} more question | Show {count} more questions": {
+    "few": "Zobrazit další {count} otázky",
+    "many": "Zobrazit dalších {count} otázky",
+    "one": "Zobrazit další {count} otázku",
+    "other": "Zobrazit dalších {count} otázek"
+  },
   "Show {count} more response | Show {count} more responses": {
     "few": "Zobrazit další {count} odpovědi",
     "many": "Zobrazit dalších {count} odpovědi",
     "one": "Zobrazit další {count} odpověď",
     "other": "Zobrazit dalších {count} odpovědí"
   },
-  "Show {count} more written responses": "Zobrazit další písemné odpovědi ({count})",
   "Show {gate} details": "Zobrazit podrobnosti: {gate}",
   "Show {gate} {sbts}": "Zobrazit: {gate} ({sbts})",
   "Show {person}’s code": "Zobrazit kód: {person}",

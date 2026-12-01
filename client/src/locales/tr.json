@@ -4372,6 +4372,7 @@
   "Show Questions": "Soruları göster",
   "Show Surveys": "Anketleri göster",
   "Show all": "Tümünü göster",
+  "Show all written responses": "Tüm yazılı yanıtları göster",
   "Show all {count}": "Tümünü göster ({count})",
   "Show as": "Gösterim",
   "Show auto-join QR code for {groupLabel}": "Otomatik katılım QR kodunu göster: {groupLabel}",
@@ -4405,12 +4406,18 @@
     "one": "{count} kilitli yanıtı göster",
     "other": "{count} kilitli yanıtı göster"
   },
-  "Show {count} more questions": "{count} soru daha göster",
+  "Show {count} more question and all written responses | Show {count} more questions and all written responses": {
+    "one": "{count} soru daha ve tüm yazılı yanıtları göster",
+    "other": "{count} soru daha ve tüm yazılı yanıtları göster"
+  },
+  "Show {count} more question | Show {count} more questions": {
+    "one": "{count} soru daha göster",
+    "other": "{count} soru daha göster"
+  },
   "Show {count} more response | Show {count} more responses": {
     "one": "{count} yanıt daha göster",
     "other": "{count} yanıt daha göster"
   },
-  "Show {count} more written responses": "{count} yazılı yanıt daha göster",
   "Show {gate} details": "{gate} ayrıntılarını göster",
   "Show {gate} {sbts}": "Göster: {gate} ({sbts})",
   "Show {person}’s code": "Kodu göster: {person}",

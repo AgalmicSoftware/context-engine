@@ -4372,6 +4372,7 @@
   "Show Questions": "प्रश्न दिखाएँ",
   "Show Surveys": "सर्वेक्षण दिखाएँ",
   "Show all": "सब दिखाएँ",
+  "Show all written responses": "सभी लिखित उत्तर दिखाएँ",
   "Show all {count}": "सभी {count} दिखाएँ",
   "Show as": "इस रूप में दिखाएँ",
   "Show auto-join QR code for {groupLabel}": "{groupLabel} का ऑटो-जॉइन QR कोड दिखाएँ",
@@ -4405,12 +4406,18 @@
     "one": "{count} लॉक किया गया उत्तर दिखाएँ",
     "other": "{count} लॉक किए गए उत्तर दिखाएँ"
   },
-  "Show {count} more questions": "{count} और प्रश्न दिखाएँ",
+  "Show {count} more question and all written responses | Show {count} more questions and all written responses": {
+    "one": "{count} और प्रश्न तथा सभी लिखित उत्तर दिखाएँ",
+    "other": "{count} और प्रश्न तथा सभी लिखित उत्तर दिखाएँ"
+  },
+  "Show {count} more question | Show {count} more questions": {
+    "one": "{count} और प्रश्न दिखाएँ",
+    "other": "{count} और प्रश्न दिखाएँ"
+  },
   "Show {count} more response | Show {count} more responses": {
     "one": "{count} और उत्तर दिखाएँ",
     "other": "{count} और उत्तर दिखाएँ"
   },
-  "Show {count} more written responses": "{count} और लिखित उत्तर दिखाएँ",
   "Show {gate} details": "{gate} का विवरण दिखाएँ",
   "Show {gate} {sbts}": "{gate} {sbts} दिखाएँ",
   "Show {person}’s code": "{person} का कोड दिखाएँ",

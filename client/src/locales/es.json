@@ -4409,6 +4409,7 @@
   "Show Questions": "Mostrar preguntas",
   "Show Surveys": "Mostrar encuestas",
   "Show all": "Mostrar todo",
+  "Show all written responses": "Mostrar todas las respuestas escritas",
   "Show all {count}": "Mostrar las {count}",
   "Show as": "Mostrar como",
   "Show auto-join QR code for {groupLabel}": "Mostrar el código QR de unión automática de {groupLabel}",
@@ -4443,13 +4444,21 @@
     "one": "Mostrar {count} respuesta bloqueada",
     "other": "Mostrar {count} respuestas bloqueadas"
   },
-  "Show {count} more questions": "Mostrar {count} preguntas más",
+  "Show {count} more question and all written responses | Show {count} more questions and all written responses": {
+    "many": "Mostrar {count} de preguntas más y todas las respuestas escritas",
+    "one": "Mostrar {count} pregunta más y todas las respuestas escritas",
+    "other": "Mostrar {count} preguntas más y todas las respuestas escritas"
+  },
+  "Show {count} more question | Show {count} more questions": {
+    "many": "Mostrar {count} de preguntas más",
+    "one": "Mostrar {count} pregunta más",
+    "other": "Mostrar {count} preguntas más"
+  },
   "Show {count} more response | Show {count} more responses": {
     "many": "Mostrar {count} de respuestas más",
     "one": "Mostrar {count} respuesta más",
     "other": "Mostrar {count} respuestas más"
   },
-  "Show {count} more written responses": "Mostrar {count} respuestas escritas más",
   "Show {gate} details": "Mostrar detalles de {gate}",
   "Show {gate} {sbts}": "Mostrar {gate}: {sbts}",
   "Show {person}’s code": "Mostrar el código de {person}",

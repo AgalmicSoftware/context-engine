@@ -4335,6 +4335,7 @@
   "Show Questions": "Hiện câu hỏi",
   "Show Surveys": "Hiện khảo sát",
   "Show all": "Hiện tất cả",
+  "Show all written responses": "Hiện tất cả câu trả lời viết",
   "Show all {count}": "Hiện tất cả {count}",
   "Show as": "Hiển thị dạng",
   "Show auto-join QR code for {groupLabel}": "Hiện mã QR tự động tham gia {groupLabel}",
@@ -4367,11 +4368,15 @@
   "Show {count} locked response | Show {count} locked responses": {
     "other": "Hiện {count} câu trả lời bị khóa"
   },
-  "Show {count} more questions": "Hiện thêm {count} câu hỏi",
+  "Show {count} more question and all written responses | Show {count} more questions and all written responses": {
+    "other": "Hiện thêm {count} câu hỏi và tất cả câu trả lời viết"
+  },
+  "Show {count} more question | Show {count} more questions": {
+    "other": "Hiện thêm {count} câu hỏi"
+  },
   "Show {count} more response | Show {count} more responses": {
     "other": "Hiện thêm {count} câu trả lời"
   },
-  "Show {count} more written responses": "Hiện thêm {count} câu trả lời viết",
   "Show {gate} details": "Hiện chi tiết {gate}",
   "Show {gate} {sbts}": "Hiện {sbts} của {gate}",
   "Show {person}’s code": "Hiện mã của {person}",
