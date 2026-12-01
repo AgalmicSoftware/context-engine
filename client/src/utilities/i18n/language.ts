@@ -52,9 +52,10 @@ const CATALOGUE_URLS: Record<string, string> = {
   'zh-Hant': zhHantCatalogueUrl,
 };
 
-// Languages that cover every page and that a speaker has reviewed. Only these appear in the language switcher,
-// which stays hidden while the list is empty; every language above can still be opened with a lang= link.
-export const OFFERED_LANGUAGES: readonly string[] = [];
+// Languages that cover the interface (demo data stays English) and have been reviewed. Only these appear in the
+// language switcher, which stays hidden while the list is empty; every language above can still be opened with a
+// lang= link.
+export const OFFERED_LANGUAGES: readonly string[] = Object.keys(CATALOGUE_URLS);
 
 export function isSupportedLanguage(language: string | null | undefined): language is string {
   return language === SOURCE_LANGUAGE || (!!language && Object.prototype.hasOwnProperty.call(CATALOGUE_URLS, language));

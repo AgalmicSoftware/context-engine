@@ -664,10 +664,22 @@ h1 {
   text-align: left;
 }
 
-// The language cell joins the strip only once a language is offered; until then the strip is unchanged.
+// The language cell joins the strip only once a language is offered; until then the strip is unchanged. Five
+// cells in one row would not fit the window in longer languages, so Appearance and Language take a second row.
 .settingsStrip:has(> [data-cell='language']) {
-  grid-template-columns: auto minmax(12rem, 1fr) auto auto auto;
-  grid-template-areas: 'config session explainers appearance language';
+  grid-template-columns: auto minmax(12rem, 1fr) auto;
+  grid-template-areas:
+    'config session explainers'
+    'appearance language language';
+
+  > [data-cell='appearance'] {
+    border-left: 0;
+  }
+
+  > [data-cell='appearance'],
+  > [data-cell='language'] {
+    border-top: var(--ce-settings-control-border-width) solid var(--ce-settings-control-border);
+  }
 }
 
 .settingsStripCell {
@@ -1209,6 +1221,16 @@ h1 {
 @media (max-width: 480px) {
   .settingsContainer {
     padding-inline: 8px;
+  }
+
+  // Half-width cells cut longer languages' words on small phones, so each cell takes its own row.
+  .settingsStrip:has(> [data-cell='language']) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'session' 'config' 'explainers' 'appearance' 'language';
+
+    > [data-cell] {
+      border-left: 0;
+    }
   }
 
   .settingsSessionLabel,

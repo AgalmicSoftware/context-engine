@@ -106,6 +106,7 @@ describe('language choice', () => {
 
   it('offers only languages it has a catalogue for', () => {
     expect(OFFERED_LANGUAGES.every((language) => isSupportedLanguage(language))).toBe(true);
+    expect(OFFERED_LANGUAGES).toHaveLength(20);
   });
 
   it('ignores a language it has no catalogue for', () => {
