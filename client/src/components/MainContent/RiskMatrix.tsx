@@ -379,7 +379,14 @@ class RiskMatrix extends Component<RiskMatrixProps, RiskMatrixState> {
         )
       : [];
 
+  // The grid of sub-sections under the main one, and whether the window now closing should scroll to it.
+  detailRef = React.createRef<HTMLElement>();
+  scrollToDetailOnClosed = false;
+
+  // A square of the main grid opens its notes in the window and its sub-sections' grid below, which the window
+  // hides. Closing that window brings the grid below into view; a sub-section's own window leaves the page still.
   closeModal = () => {
+    this.scrollToDetailOnClosed = isAggregateCellId(this.state.selectedCellId);
     this.setState({
       modal: false,
       selectedCellId: '',
@@ -387,6 +394,16 @@ class RiskMatrix extends Component<RiskMatrixProps, RiskMatrixState> {
       comment: '',
       valence: DEFAULT_VALENCE,
       intensity: DEFAULT_INTENSITY,
+    });
+  };
+
+  // After the window has gone and focus is back on the square that opened it, which may itself scroll the page.
+  handleModalClosed = () => {
+    if (!this.scrollToDetailOnClosed) return;
+    this.scrollToDetailOnClosed = false;
+    window.requestAnimationFrame(() => {
+      const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      this.detailRef.current?.scrollIntoView?.({ behavior: still ? 'auto' : 'smooth', block: 'start' });
     });
   };
 
@@ -563,6 +580,7 @@ class RiskMatrix extends Component<RiskMatrixProps, RiskMatrixState> {
   // A note's link to its atlas topic leaves the matrix for the atlas, so the window shuts first.
   openAtlasTopic = (nodeId: string) => {
     this.closeModal();
+    this.scrollToDetailOnClosed = false;
     this.props.onOpenAtlasNode?.(nodeId);
   };
 
@@ -698,6 +716,7 @@ class RiskMatrix extends Component<RiskMatrixProps, RiskMatrixState> {
 
     return (
       <RiskMatrixDetail
+        sectionRef={this.detailRef}
         columns={categoryX}
         rows={categoryY}
         highlightedColumn={activeSubcategoryX}
@@ -1050,6 +1069,7 @@ class RiskMatrix extends Component<RiskMatrixProps, RiskMatrixState> {
       <Modal
         isOpen={modal}
         toggle={this.closeModal}
+        onClosed={this.handleModalClosed}
         fade={false}
         size="lg"
         centered

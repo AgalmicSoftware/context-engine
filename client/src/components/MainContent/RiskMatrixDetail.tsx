@@ -1,4 +1,4 @@
-import { useId, useRef } from 'react';
+import { useId, useRef, type Ref } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faQuestionCircle, faTimes } from '@fortawesome/free-solid-svg-icons';
 
@@ -22,6 +22,8 @@ type Props = {
   onHighlightColumn: (sub: string | null) => void;
   onHighlightRow: (sub: string | null) => void;
   onOpenCell: (subY: string, subX: string) => void;
+  /** The section itself, so the matrix can scroll to it. */
+  sectionRef?: Ref<HTMLElement>;
 };
 
 const clsx = (...args: Array<string | false | null | undefined>) => args.filter(Boolean).join(' ');
@@ -91,7 +93,7 @@ export default function RiskMatrixDetail(props: Props) {
   };
 
   return (
-    <section className={styles.sectionCard} data-testid="ce-risk-matrix-subgrid">
+    <section ref={props.sectionRef} className={styles.sectionCard} data-testid="ce-risk-matrix-subgrid">
       <div className={styles.subgridHeader}>
         <h3 className={styles.sectionTitle}>
           {rows.name} x {columns.name}
