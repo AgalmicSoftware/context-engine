@@ -4702,7 +4702,7 @@
   "Still saving some answers. Submit in a minute.": "Некоторые ответы ещё сохраняются. Отправьте через минуту.",
   "Still saving. Press Submit again in a minute.": "Сохранение ещё идёт. Нажмите «Отправить» снова через минуту.",
   "Still scanning... checking network": "Поиск продолжается... проверка сети",
-  "Still waiting for the response: {wait}.": "Ждём ответа: {wait}.",
+  "Still waiting for the response: {wait}.": "Всё ещё ждём ответа: {wait}.",
   "Stop": "Стоп",
   "Stop ends the recording and closes once its audio has uploaded.": "«Стоп» завершает запись и закрывает окно, когда аудио загрузится.",
   "Stop ends the recording and closes once its audio has uploaded. Its questions are drafted when you reopen it.": "«Стоп» завершает запись и закрывает окно, когда аудио загрузится. Черновики вопросов будут созданы, когда вы снова откроете запись.",

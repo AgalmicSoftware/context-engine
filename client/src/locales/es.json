@@ -4699,7 +4699,7 @@
   "Stronger privacy with unlinkable per-response and per-SBT accounts, ZK/FHE aggregation, and proofs on encrypted responses.": "Más privacidad con cuentas no vinculables por respuesta y por SBT, agregación ZK/FHE y pruebas sobre respuestas cifradas.",
   "Strongest convictions across AI policy topics. Positive = agrees with the topic's framing, negative = challenges it.": "Convicciones más firmes en los temas de política de IA. Positivo = está de acuerdo con el planteamiento del tema; negativo = lo cuestiona.",
   "Sub-Category": "Subcategoría",
-  "Sub-overlap": "Solapamiento de subáreas",
+  "Sub-overlap": "Solapamiento de subsecciones",
   "Submission context changed before broadcast.": "El contexto del envío cambió antes de la transmisión.",
   "Submission context changed before encryption completed.": "El contexto del envío cambió antes de completar el cifrado.",
   "Submission context changed before failure handling completed.": "El contexto del envío cambió antes de completar la gestión del error.",

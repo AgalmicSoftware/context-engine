@@ -4567,7 +4567,7 @@
   "Still saving some answers. Submit in a minute.": "一部の回答をまだ保存中です。少し待ってから送信してください。",
   "Still saving. Press Submit again in a minute.": "まだ保存中です。1分ほどしてから、もう一度「送信」を押してください。",
   "Still scanning... checking network": "スキャン中… ネットワークを確認しています",
-  "Still waiting for the response: {wait}.": "応答を待っています：{wait}。",
+  "Still waiting for the response: {wait}.": "まだ応答を待っています：{wait}。",
   "Stop": "停止",
   "Stop ends the recording and closes once its audio has uploaded.": "「停止」を押すと録音が終わり、音声のアップロードが済むと閉じます。",
   "Stop ends the recording and closes once its audio has uploaded. Its questions are drafted when you reopen it.": "「停止」を押すと録音が終わり、音声のアップロードが済むと閉じます。質問は、録音を再び開いたときに下書きされます。",
