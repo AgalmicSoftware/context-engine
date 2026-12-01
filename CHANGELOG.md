@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.9.51] - 2026-11-30
+
+The Session Agent dialog is plainer: an access label and one "?" by the title replace the Preview badge and the lines above the question, and a person can copy a prompt that points their own AI agent at the session's Session Agent. The About page lists the RadicalxChange Reverse Alignment salon under Recognized & Used By. The Worker changes only in its release string, and the MCP is unchanged.
+
+### Site — available when the site deploys
+
+- **The Session Agent dialog shows less.** Beside the title a label says which responses the person gets, "Access: Detailed responses" or "Access: General responses", and one "?" holds what used to be printed above the question: what the Session Agent reads, how that differs from person to person, the response length the session sets, and links to what a Kami is and to how the Session Agent works. The Preview badge is gone. The question box has no caption above it, and storing a chat fits on one row with its own "?".
+- **The dialog has the switch for a person's own answers and files.** "The Session Agent may use my answers and files" was set only in the Context section. The dialog now shows the same stored choice as a switch, and a change in either place shows in the other at once. Whether exports carry the person's address is still set only in the Context section.
+- **A prompt to copy for a person's own AI agent.** "Use with an agent" shows one prompt that adds the Context Engine MCP server, joins the session by its link and asks the Session Agent. Clicking anywhere on the prompt copies it, as does Enter, and the copy icon turns into a tick for a moment; where the browser refuses to copy, the prompt is selected to copy by hand. The prompt carries no key: the agent asks as its own account. A session the site does not list is named with its Worker in the link, and where the link cannot carry the Worker's address no prompt is shown.
+- **"Responses" for what the Session Agent says.** The dialog, the member notes and the Context section call what the Session Agent says back a response, and keep "answers" for what members submit.
+- **The Session Agent shows to visitors who have not signed in.** Where a session takes questions only from people signed in, a signed-out visitor saw no "Session Agent" button, and a link with `?open=agent` opened no dialog. The button, the robot by the session's title and the link now open the dialog for everyone. For a visitor who must sign in first it says so, with a "Log in" button that opens the log-in dialog, and has no question box; after a link, it opens anew once they have signed in. Who may ask is unchanged.
+- **About: the Reverse Alignment salon, and separate Cosmos and FIRE links.** Recognized & Used By gains "Reverse Alignment salon · RadicalxChange 2026", linking to the event page. On the "Cosmos × FIRE grants" card, "Cosmos" now links to the announcement of its grantees and "FIRE" to the grant program's announcement; the separate "Truth-Seeking AI grant program" link under the card is gone. The d/acc residency card says Context Engine was advanced and tested there, sponsored by Protocol Labs, and drops the sentence about the residency write-up; the Edge City acknowledgement says "advanced" too.
+- **Deploy helper.** It deploys the 0.9.50 Worker bundles, which keep a group's admins when an older site tab saves it and no longer print a bare review address in the questions index. A Worker updated from the site gets this release's.
+
 ## [0.9.50] - 2026-11-30
 
 Two small Session Worker fixes need a Worker update: the questions index no longer prints a bare review address, and an older site tab that saves a group keeps its admins. The site fixes sideways scrolling on the Sponsor and Admin pages, the group form on older Workers, the agent question card's height and a drafted on-chain group's deploy, and the copied AI prompt is shorter. The client's tests are now all type-checked with no banked exceptions. The MCP is unchanged.

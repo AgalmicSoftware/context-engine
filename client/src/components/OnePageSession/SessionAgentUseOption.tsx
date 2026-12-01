@@ -1,8 +1,13 @@
-/** @file SessionAgentUseOption.tsx: in the Context section, whether the Session Agent may use this person's answers and files, and whether exports carry their address. */
+/** @file SessionAgentUseOption.tsx: in the Context section and the Session Agent dialog, whether the Session Agent may use this person's answers and files, and, in the Context section, whether exports carry their address. */
 import { useEffect, useId, useRef, useState } from 'react';
 
 import SessionAgentHelp from './SessionAgentHelp';
-import { readSessionAgentStatus, setSessionAgentOptOut, setSessionAgentUnattributed } from './sessionAgentRequests';
+import {
+  readSessionAgentStatus,
+  setSessionAgentOptOut,
+  setSessionAgentUnattributed,
+  type SessionAgentStatus,
+} from './sessionAgentRequests';
 import { SESSION_AGENT_USE_NOTICE, sessionAgentAddressNotice } from './sessionAgentWording';
 import styles from './SessionAgentUseOption.module.scss';
 
@@ -11,11 +16,21 @@ type Props = {
   sessionConfig: unknown;
   /** Signed in only: someone signed out has no answers or files here to keep out. */
   account: string;
+  /**
+   * In the Session Agent dialog: the first choice alone, drawn as a switch, read from the status the dialog has
+   * already asked the Worker for.
+   */
+  inDialog?: { status: SessionAgentStatus };
 };
 
-// The person's two stored Session Agent switches, the only place they are set: read from the Worker first, and
+// Told when either place saves the first choice, so the other shows it too: the Context section stays on the page
+// behind the dialog.
+const USE_SAVED = 'ce-session-agent-use-saved';
+type UseSaved = { sessionSlug: string; account: string; allowed: boolean };
+
+// The person's two stored Session Agent switches, the only places they are set: read from the Worker first, and
 // each saved there at once. Nothing else is stored here, and nothing that names them is added.
-const SessionAgentUseOption = ({ sessionSlug, sessionConfig, account }: Props) => {
+const SessionAgentUseOption = ({ sessionSlug, sessionConfig, account, inDialog }: Props) => {
   const id = `ce-session-agent-use-${useId().replace(/:/g, '')}`;
   const [turnedOff, setTurnedOff] = useState(false);
   // Until the stored choice is read the box can't say it, so it waits; unread, it isn't shown.
@@ -30,6 +45,19 @@ const SessionAgentUseOption = ({ sessionSlug, sessionConfig, account }: Props) =
   options.current = { sessionSlug, sessionConfig, account };
   // A save made since the last read is newer than it.
   const savedSinceRead = useRef(false);
+  const known = useRef(inDialog?.status);
+  known.current = inDialog?.status;
+
+  useEffect(() => {
+    const heard = (event: Event) => {
+      const saved = (event as CustomEvent<UseSaved>).detail;
+      if (saved?.sessionSlug !== options.current.sessionSlug || saved.account !== options.current.account) return;
+      savedSinceRead.current = true;
+      setAllowed(saved.allowed);
+    };
+    window.addEventListener(USE_SAVED, heard);
+    return () => window.removeEventListener(USE_SAVED, heard);
+  }, []);
 
   useEffect(() => {
     // Another person signing in starts from their own stored choice, never the last person's.
@@ -41,7 +69,7 @@ const SessionAgentUseOption = ({ sessionSlug, sessionConfig, account }: Props) =
     savedSinceRead.current = false;
     if (!account) return undefined;
     let current = true;
-    readSessionAgentStatus(options.current).then(
+    (known.current ? Promise.resolve(known.current) : readSessionAgentStatus(options.current)).then(
       (status) => {
         if (!current) return;
         setTurnedOff(!status.on);
@@ -91,15 +119,23 @@ const SessionAgentUseOption = ({ sessionSlug, sessionConfig, account }: Props) =
           <input
             id={id}
             type="checkbox"
+            role={inDialog ? 'switch' : undefined}
+            className={inDialog ? styles.switch : undefined}
             checked={allowed}
             disabled={saving || read === 'pending'}
             onChange={(event) => {
               const next = event.target.checked;
-              void change(setAllowed, next, async () => !(await setSessionAgentOptOut(!next, options.current)));
+              void change(setAllowed, next, async () => {
+                const asked = options.current;
+                const saved = !(await setSessionAgentOptOut(!next, asked));
+                const detail: UseSaved = { sessionSlug: asked.sessionSlug, account: asked.account, allowed: saved };
+                window.dispatchEvent(new CustomEvent(USE_SAVED, { detail }));
+                return saved;
+              });
             }}
-            data-testid="ce-session-agent-use-option"
+            data-testid={inDialog ? 'ce-session-agent-use-switch' : 'ce-session-agent-use-option'}
           />
-          Session Agent may use my answers and files
+          {inDialog ? 'The Session Agent may use my answers and files' : 'Session Agent may use my answers and files'}
         </label>
         <SessionAgentHelp
           id={`${id}-help`}
@@ -108,7 +144,7 @@ const SessionAgentUseOption = ({ sessionSlug, sessionConfig, account }: Props) =
           className={styles.help}
         />
       </span>
-      {withAddress === null ? null : (
+      {withAddress === null || inDialog ? null : (
         <span className={styles.pair}>
           <label htmlFor={`${id}-address`}>
             <input

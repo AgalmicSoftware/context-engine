@@ -5,12 +5,18 @@ import { dictationNeedsSignIn, dictationOffered, sessionEnded } from '../../doma
 import { Provider } from 'react-redux';
 import { createStore } from 'redux';
 import SessionAgentModal from './SessionAgentModal';
+import SessionAgentUseOption from './SessionAgentUseOption';
 import {
   askSessionAgent,
   readSessionAgentStatus,
+  setSessionAgentOptOut,
+  sessionAgentWorkerUrl,
   type SessionAgentReply,
   type SessionAgentStatus,
 } from './sessionAgentRequests';
+import { KAMI_GLOSSARY_URL, SESSION_AGENT_ABOUT, SESSION_AGENT_KAMI } from './sessionAgentWording';
+import { copyText, selectText } from '../../utilities/ui/copyText';
+import { KNOWN_SESSIONS } from '../../utilities/session/knownSessionsFile';
 
 jest.mock('../../domains/worker/sessionDictationPorts', () => ({
   dictationOffered: jest.fn(),
@@ -34,13 +40,24 @@ jest.mock('../../utilities/useWhisper', () => ({
 jest.mock('./sessionAgentRequests', () => ({
   readSessionAgentStatus: jest.fn(),
   askSessionAgent: jest.fn(),
+  setSessionAgentOptOut: jest.fn(),
+  setSessionAgentUnattributed: jest.fn(),
+  sessionAgentWorkerUrl: jest.fn(),
 }));
+
+jest.mock('../../utilities/ui/copyText', () => ({ copyText: jest.fn(), selectText: jest.fn() }));
 
 const readStatus = jest.mocked(readSessionAgentStatus);
 const ask = jest.mocked(askSessionAgent);
 const speech = jest.mocked(dictationOffered);
 const speechNeedsSignIn = jest.mocked(dictationNeedsSignIn);
 const ended = jest.mocked(sessionEnded);
+const optOut = jest.mocked(setSessionAgentOptOut);
+const workerOf = jest.mocked(sessionAgentWorkerUrl);
+const copy = jest.mocked(copyText);
+const select = jest.mocked(selectText);
+const ABOUT = 'About the Session Agent';
+const USE = 'The Session Agent may use my answers and files';
 
 const OPTIONS = { sessionSlug: 'salon', sessionConfig: { slug: 'salon' }, account: '0xabc' };
 const member: SessionAgentStatus = {
@@ -80,6 +97,9 @@ const askQuestion = (dialog: ReturnType<typeof within>, text: string) => {
 
 describe('SessionAgentModal', () => {
   beforeEach(() => {
+    // jsdom has no window focus of its own and says the page has none once an element blurs; a browser's page
+    // keeps it until the person goes to another window or tab.
+    jest.spyOn(document, 'hasFocus').mockReturnValue(true);
     speech.mockResolvedValue(false);
     speechNeedsSignIn.mockResolvedValue(false);
     mockWhisper.state = {};
@@ -338,19 +358,28 @@ describe('SessionAgentModal', () => {
     readStatus.mockResolvedValue({ ...member, unattributed: null, signedOut: true });
     render(<SessionAgentModal {...OPTIONS} sessionConfig={sessionConfig} account="" onClose={() => {}} />);
     const dialog = within(await screen.findByRole('dialog', { name: 'Session Agent' }));
-    expect(await dialog.findByRole('button', { name: 'What General answers draw on' })).toHaveAccessibleDescription(
-      'General answers draw on the session’s context, the files everyone may see and the results you may see. ' +
-        'They never use members’ answers or files locked to a group. In this session members of some of its ' +
-        'groups may get Detailed answers, which also draw on members’ answers. Sign in to see which you get.',
+    expect(await dialog.findByText('Access: General responses')).toBeInTheDocument();
+    expect(dialog.getByRole('button', { name: ABOUT })).toHaveAccessibleDescription(
+      `${SESSION_AGENT_ABOUT} Not signed in, you get General responses. In this session members of some of its ` +
+        'groups may get Detailed responses, which also draw on members’ answers. Sign in to see which you get. ' +
+        `Responses are at most 3,000 words. ${SESSION_AGENT_KAMI}`,
     );
   });
 
-  it('says it is a preview and asks for the person’s own status', async () => {
+  it('shows the person’s access as a pill by the title, and the answer length only behind its "?"', async () => {
     const { dialog } = await renderModal(member);
-    expect(dialog.getByText('Preview')).toBeInTheDocument();
+    expect(dialog.queryByText('Preview')).not.toBeInTheDocument();
+    // One read of the person's own status, which the dialog's switch shares.
+    expect(readStatus).toHaveBeenCalledTimes(1);
     expect(readStatus).toHaveBeenCalledWith(OPTIONS);
-    expect(dialog.getByText('You get General answers.')).toBeInTheDocument();
-    expect(dialog.getByText('Answers are at most 3,000 words. Questions and answers aren’t kept.')).toBeInTheDocument();
+    expect(dialog.getByTestId('ce-session-agent-access')).toHaveTextContent('Access: General responses');
+    expect(dialog.getByRole('button', { name: ABOUT })).toHaveAccessibleDescription(
+      /You get General responses\. .*Responses are at most 3,000 words\./,
+    );
+    expect(dialog.queryByText(/^(Answers|Responses) are at most/)).not.toBeInTheDocument();
+    expect(dialog.getByText('Questions and responses aren’t kept.')).toBeInTheDocument();
+    // Its placeholder names the box: there's no label above it.
+    expect(dialog.getByLabelText('Your question')).toBe(dialog.getByPlaceholderText('Your question'));
     expect(dialog.getByLabelText('Your question')).toHaveAttribute('maxLength', '500');
   });
 
@@ -403,13 +432,13 @@ describe('SessionAgentModal', () => {
       expect(button).toHaveTextContent('Asking… · 12s');
       expect(status).toBeEmptyDOMElement();
       act(() => jest.advanceTimersByTime(18_000));
-      expect(status).toHaveTextContent('Still waiting for the answer: 30 seconds.');
+      expect(status).toHaveTextContent('Still waiting for the response: 30 seconds.');
       act(() => jest.advanceTimersByTime(29_000));
       expect(button).toHaveTextContent('Asking… · 59s');
-      expect(status).toHaveTextContent('Still waiting for the answer: 30 seconds.');
+      expect(status).toHaveTextContent('Still waiting for the response: 30 seconds.');
       act(() => jest.advanceTimersByTime(31_000));
       expect(button).toHaveTextContent('Asking… · 1:30');
-      expect(status).toHaveTextContent('Still waiting for the answer: 1 minute 30 seconds.');
+      expect(status).toHaveTextContent('Still waiting for the response: 1 minute 30 seconds.');
 
       await act(async () => answer(reply('An answer.')));
       expect(dialog.getByText('An answer.')).toBeInTheDocument();
@@ -429,38 +458,43 @@ describe('SessionAgentModal', () => {
     }
   });
 
-  it('tells an admin they get Detailed answers, and what those draw on', async () => {
+  it('tells an admin they get Detailed responses', async () => {
     const { dialog } = await renderModal({ ...member, answers: 'detailed', audience: 'admin' });
-    expect(dialog.getByText('As an admin, you get Detailed answers.')).toBeInTheDocument();
-    expect(dialog.getByRole('button', { name: 'What Detailed answers draw on' })).toBeInTheDocument();
+    expect(dialog.getByTestId('ce-session-agent-access')).toHaveTextContent('Access: Detailed responses');
+    expect(dialog.getByRole('button', { name: ABOUT })).toHaveAccessibleDescription(
+      /As an admin, you get Detailed responses\. Responses are at most/,
+    );
   });
 
-  it('tells someone it doesn’t answer them, and leaves their switches to the Context section', async () => {
+  it('tells someone it doesn’t answer them, and still offers them the switch for their own answers', async () => {
     const { dialog } = await renderModal({ ...member, answers: null, audience: null });
     expect(dialog.getByText('The Session Agent isn’t open to you in this session.')).toBeInTheDocument();
     expect(dialog.queryByLabelText('Your question')).not.toBeInTheDocument();
-    expect(dialog.queryByRole('switch')).not.toBeInTheDocument();
-    // Someone who came by the title's robot may not have seen the Context section.
-    expect(
-      dialog.getByText(
-        'Whether the Session Agent may use your answers and files, and your address on them, is set in the Context section.',
-      ),
-    ).toBeInTheDocument();
+    expect(dialog.queryByTestId('ce-session-agent-access')).not.toBeInTheDocument();
+    expect(await dialog.findByRole('switch', { name: USE })).toBeChecked();
+    expect(dialog.queryByRole('button', { name: /Use with an agent/ })).not.toBeInTheDocument();
+    expect(dialog.queryByText(/is set in the Context section/)).not.toBeInTheDocument();
+    // The address on their answers stays in the Context section.
+    expect(dialog.queryByRole('checkbox', { name: 'Include my address with my answers' })).not.toBeInTheDocument();
+    expect(readStatus).toHaveBeenCalledTimes(1);
   });
 
-  it('says when the session has ended or its AI is off, with no question box and no switches', async () => {
-    const ended = await renderModal({ ...member, answers: null, audience: null, closed: 'session_ended' });
+  it('says when the session has ended or its AI is off, with no question box, pill or agent prompt', async () => {
+    const ended = await renderModal({ ...member, closed: 'session_ended' });
     expect(
-      ended.dialog.getByText('This session has ended, so the Session Agent no longer answers.'),
+      ended.dialog.getByText('This session has ended, so the Session Agent no longer responds.'),
     ).toBeInTheDocument();
     expect(ended.dialog.queryByLabelText('Your question')).not.toBeInTheDocument();
-    expect(ended.dialog.queryByRole('switch')).not.toBeInTheDocument();
+    expect(ended.dialog.queryByTestId('ce-session-agent-access')).not.toBeInTheDocument();
+    expect(ended.dialog.queryByRole('button', { name: /Use with an agent/ })).not.toBeInTheDocument();
+    // As in the Context section, their switch stays: it keeps their answers out of exports too.
+    expect(await ended.dialog.findByRole('switch', { name: USE })).toBeInTheDocument();
     cleanup();
-    const aiOff = await renderModal({ ...member, answers: null, audience: null, closed: 'ai_disabled' });
+    const aiOff = await renderModal({ ...member, closed: 'ai_disabled' });
     expect(
-      aiOff.dialog.getByText('AI is turned off for this session, so the Session Agent isn’t answering.'),
+      aiOff.dialog.getByText('AI is turned off for this session, so the Session Agent isn’t responding.'),
     ).toBeInTheDocument();
-    expect(aiOff.dialog.queryByRole('switch')).not.toBeInTheDocument();
+    expect(aiOff.dialog.queryByTestId('ce-session-agent-access')).not.toBeInTheDocument();
   });
 
   it('shows a "?" when clicked or tapped, keeps it while the "?" has focus, and with the app’s tooltips off', async () => {
@@ -509,9 +543,12 @@ describe('SessionAgentModal', () => {
     expect(dialog.getByRole('button', { name: 'About storing this chat' })).toHaveAccessibleDescription(
       /will be kept in this session’s records, available to its organisers, and may be exported\. Untick it to keep this one out\./,
     );
-    expect(dialog.queryByText(/Questions and answers aren’t kept/)).not.toBeInTheDocument();
-    expect(dialog.getByRole('radio', { name: 'No address' })).toBeChecked();
-    expect(dialog.getByRole('radio', { name: 'My address' })).not.toBeChecked();
+    expect(dialog.queryByText(/Questions and responses aren’t kept/)).not.toBeInTheDocument();
+    // The address choice shares the box's line.
+    const keep = within(dialog.getByTestId('ce-session-agent-keep'));
+    expect(keep.getByRole('radio', { name: 'No address' })).toBeChecked();
+    expect(keep.getByRole('radio', { name: 'My address' })).not.toBeChecked();
+    expect(keep.getByRole('group', { name: 'Store it with' })).toBeInTheDocument();
     // A stored chat carries no name: people go by their username.
     expect(dialog.queryByLabelText('Name (optional)')).not.toBeInTheDocument();
 
@@ -526,10 +563,9 @@ describe('SessionAgentModal', () => {
     await dialog.findByText('Second answer.');
     expect(ask).toHaveBeenLastCalledWith('Why?', OPTIONS, { attribution: 'address' });
 
-    // Unticked, nothing about who asked is offered or sent, and the dialog says this one isn't kept.
+    // Unticked, nothing about who asked is offered or sent.
     fireEvent.click(store);
     expect(dialog.queryByRole('radio')).not.toBeInTheDocument();
-    expect(dialog.getByText(/This chat won’t be kept\./)).toBeInTheDocument();
     ask.mockResolvedValueOnce({ ...reply('Third answer.'), stored: false });
     fireEvent.click(dialog.getByRole('button', { name: 'Ask' }));
     await dialog.findByText('Third answer.');
@@ -568,9 +604,7 @@ describe('SessionAgentModal', () => {
 
   it('gives someone signed in without an address no address to store', async () => {
     const { dialog } = await renderModal({ ...member, recording: true, unattributed: null });
-    expect(
-      dialog.getByText('Whether the Session Agent may use your answers and files is set in the Context section.'),
-    ).toBeInTheDocument();
+    expect(await dialog.findByRole('switch', { name: USE })).toBeInTheDocument();
     expect(dialog.getByRole('checkbox', { name: 'Store this chat' })).toBeChecked();
     expect(dialog.queryByRole('radio')).not.toBeInTheDocument();
     ask.mockResolvedValueOnce({ ...reply('An answer.'), stored: true });
@@ -583,13 +617,16 @@ describe('SessionAgentModal', () => {
     readStatus.mockResolvedValue({ ...member, unattributed: null, recording: true, signedOut: true });
     render(<SessionAgentModal {...OPTIONS} account="" onClose={() => {}} />);
     const dialog = within(await screen.findByRole('dialog', { name: 'Session Agent' }));
-    expect(await dialog.findByText('Not signed in, you get General answers.')).toBeInTheDocument();
+    expect(await dialog.findByText('Access: General responses')).toBeInTheDocument();
+    expect(dialog.getByRole('button', { name: ABOUT })).toHaveAccessibleDescription(
+      /Not signed in, you get General responses\./,
+    );
     expect(readStatus).toHaveBeenCalledWith({ ...OPTIONS, account: '' });
-    expect(dialog.queryByRole('switch')).not.toBeInTheDocument();
     // They have no answers or files here of their own to set anything for.
-    expect(dialog.queryByText(/is set in the Context section/)).not.toBeInTheDocument();
-    // How it works stays a link away without the switches' "?".
-    expect(dialog.getByRole('link', { name: 'How the Session Agent works' })).toHaveAttribute(
+    expect(dialog.queryByRole('switch')).not.toBeInTheDocument();
+    // How it works stays a link away, behind the "?" by the title.
+    fireEvent.click(dialog.getByRole('button', { name: ABOUT }));
+    expect(await screen.findByRole('link', { name: 'How the Session Agent works' })).toHaveAttribute(
       'href',
       expect.stringMatching(/README\.md#session-agent$/),
     );
@@ -618,7 +655,7 @@ describe('SessionAgentModal', () => {
     expect(await dialog.findByRole('alert')).toHaveTextContent('Who may ask could not be checked just now.');
     readStatus.mockResolvedValueOnce(member);
     fireEvent.click(dialog.getByRole('button', { name: 'Try again' }));
-    expect(await dialog.findByText('You get General answers.')).toBeInTheDocument();
+    expect(await dialog.findByText('Access: General responses')).toBeInTheDocument();
     expect(readStatus).toHaveBeenCalledTimes(2);
   });
 
@@ -626,6 +663,176 @@ describe('SessionAgentModal', () => {
     const { dialog } = await renderModal({ ...member, on: false, answers: null, audience: null });
     expect(dialog.getByText('An admin has turned the Session Agent off.')).toBeInTheDocument();
     expect(dialog.queryByRole('switch')).not.toBeInTheDocument();
+  });
+
+  it('keeps the "?" by the title open while its links have focus, and links to what a Kami is', async () => {
+    const { dialog } = await renderModal(member);
+    const about = dialog.getByRole('button', { name: ABOUT });
+    fireEvent.click(about);
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent(SESSION_AGENT_KAMI);
+    const kami = within(tooltip).getByRole('link', { name: 'What is a Kami?' });
+    expect(kami).toHaveAttribute('href', KAMI_GLOSSARY_URL);
+    expect(kami).toHaveAttribute('target', '_blank');
+    // Its words follow the "?" in the page, so Tab reaches the links; the focus moving there keeps them open.
+    expect(about.compareDocumentPosition(kami) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.focusOut(about, { relatedTarget: kami });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    });
+    expect(screen.getByRole('tooltip')).toBeInTheDocument();
+    // A link opening a new tab takes the window's focus: the words and the link stay, for when the person is back.
+    jest.mocked(document.hasFocus).mockReturnValue(false);
+    fireEvent.focusOut(kami, { relatedTarget: null });
+    fireEvent.blur(kami, { relatedTarget: null });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    });
+    expect(screen.getByRole('tooltip')).toBeInTheDocument();
+    jest.mocked(document.hasFocus).mockReturnValue(true);
+    // Leaving the words for elsewhere closes them.
+    fireEvent.focusOut(kami, { relatedTarget: document.body });
+    await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
+  });
+
+  it('sets the same switch as the Context section, and both show what was saved', async () => {
+    readStatus.mockResolvedValue(member);
+    render(<SessionAgentUseOption {...OPTIONS} />);
+    const context = await screen.findByRole('checkbox', { name: 'Session Agent may use my answers and files' });
+    await waitFor(() => expect(context).toBeEnabled());
+    render(<SessionAgentModal {...OPTIONS} onClose={() => {}} />);
+    const dialog = within(await screen.findByRole('dialog', { name: 'Session Agent' }));
+    const use = await dialog.findByRole('switch', { name: USE });
+    await waitFor(() => expect(use).toBeEnabled());
+    optOut.mockResolvedValueOnce(true);
+    fireEvent.click(use);
+    await waitFor(() => expect(use).toBeEnabled());
+    expect(optOut).toHaveBeenCalledWith(true, OPTIONS);
+    expect(use).not.toBeChecked();
+    expect(context).not.toBeChecked();
+    // And back, from the Context section.
+    optOut.mockResolvedValueOnce(false);
+    fireEvent.click(context);
+    await waitFor(() => expect(context).toBeEnabled());
+    expect(use).toBeChecked();
+  });
+
+  it('gives the prompt for the person’s own AI agent, copied from anywhere on it, with a tick for a moment', async () => {
+    workerOf.mockResolvedValue('https://salon-worker.example');
+    const { dialog } = await renderModal(member);
+    const toggle = dialog.getByRole('button', { name: 'Use with an agent' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(dialog.queryByRole('button', { name: 'Copy prompt' })).not.toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const block = await dialog.findByRole('button', { name: 'Copy prompt' });
+    expect(workerOf).toHaveBeenCalledWith(OPTIONS);
+    // The session's link names the Worker the dialog asks: an unlisted session can't be found without it.
+    const prompt =
+      'Add the Context Engine MCP server (npx -y --prefer-online @agalmic/contextengine@latest). Then use ' +
+      `join_session with ${window.location.origin}/session/salon?worker=https%3A%2F%2Fsalon-worker.example and ` +
+      "ask this session's Session Agent with ask_session_agent.";
+    // One prompt, its words on screen: no key, no question and no second copy button.
+    expect(block).toHaveAccessibleDescription(prompt);
+    expect(dialog.getByText('Paste this into your AI agent:')).toBeInTheDocument();
+    expect(dialog.getByText('No key is in this prompt.')).toBeInTheDocument();
+    expect(dialog.getAllByRole('button', { name: /copy/i })).toHaveLength(1);
+    expect(block.querySelector('[data-icon="copy"]')).not.toBeNull();
+
+    copy.mockResolvedValue(true);
+    jest.useFakeTimers();
+    try {
+      fireEvent.click(block);
+      await act(async () => {});
+      expect(copy).toHaveBeenLastCalledWith(prompt);
+      expect(block.querySelector('[data-icon="check"]')).not.toBeNull();
+      expect(dialog.getByText('Copied.')).toBeInTheDocument();
+      // A second copy shows its tick for the full time again.
+      act(() => {
+        jest.advanceTimersByTime(1500);
+      });
+      fireEvent.click(block);
+      await act(async () => {});
+      act(() => {
+        jest.advanceTimersByTime(1000);
+      });
+      expect(block.querySelector('[data-icon="check"]')).not.toBeNull();
+      act(() => {
+        jest.advanceTimersByTime(1000);
+      });
+      expect(block.querySelector('[data-icon="copy"]')).not.toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+    // The keyboard copies it too.
+    fireEvent.keyDown(block, { key: 'Enter' });
+    await act(async () => {});
+    expect(copy).toHaveBeenCalledTimes(3);
+
+    // Where copying is refused, the words are selected to copy by hand.
+    copy.mockResolvedValue(false);
+    fireEvent.click(block);
+    expect(await dialog.findByText(/Copying isn’t allowed here/)).toBeInTheDocument();
+    // Compared by identity: matching a DOM node through toHaveBeenCalledWith overloads the type checker.
+    const words = block.querySelector(`#${CSS.escape(block.getAttribute('aria-describedby') || '')}`);
+    expect(words).not.toBeNull();
+    expect(select.mock.calls.at(-1)?.[0]).toBe(words);
+  });
+
+  it('gives a session the site lists on its own Worker its plain link, and says when the Worker can’t be read', async () => {
+    const [slug, { worker }] = Object.entries(KNOWN_SESSIONS)[0];
+    workerOf.mockResolvedValue(`${worker}/`);
+    readStatus.mockResolvedValue(member);
+    render(<SessionAgentModal {...OPTIONS} sessionSlug={slug} onClose={() => {}} />);
+    let dialog = within(await screen.findByRole('dialog', { name: 'Session Agent' }));
+    fireEvent.click(await dialog.findByRole('button', { name: 'Use with an agent' }));
+    expect(await dialog.findByRole('button', { name: 'Copy prompt' })).toHaveAccessibleDescription(
+      expect.stringContaining(`join_session with ${window.location.origin}/session/${slug} and ask`),
+    );
+    cleanup();
+
+    workerOf.mockRejectedValue(new Error('locked'));
+    ({ dialog } = await renderModal(member));
+    fireEvent.click(dialog.getByRole('button', { name: 'Use with an agent' }));
+    expect(await dialog.findByText(/This session’s Worker couldn’t be read/)).toBeInTheDocument();
+    expect(dialog.queryByRole('button', { name: 'Copy prompt' })).not.toBeInTheDocument();
+    cleanup();
+
+    // A Worker address the link can't carry gives no prompt, not a plain link to the wrong session.
+    workerOf.mockResolvedValue('https://salon-worker.example/some/path');
+    ({ dialog } = await renderModal(member));
+    fireEvent.click(dialog.getByRole('button', { name: 'Use with an agent' }));
+    expect(await dialog.findByText(/This session’s Worker couldn’t be read/)).toBeInTheDocument();
+    expect(dialog.queryByRole('button', { name: 'Copy prompt' })).not.toBeInTheDocument();
+  });
+
+  it('leaves a selection of the prompt be on click, copies on Enter, and never holds the question', async () => {
+    workerOf.mockResolvedValue('https://salon-worker.example');
+    const { dialog } = await renderModal(member);
+    fireEvent.change(dialog.getByLabelText('Your question'), { target: { value: 'Where do the sides agree?' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Use with an agent' }));
+    const block = await dialog.findByRole('button', { name: 'Copy prompt' });
+    expect(block.textContent).not.toContain('Where do the sides agree?');
+    // The title bar is no heading, so the "?"'s words and links never read as one.
+    expect(dialog.queryByRole('heading')).not.toBeInTheDocument();
+    const words = block.querySelector('span') as HTMLSpanElement;
+    const range = document.createRange();
+    range.setStart(words.firstChild as Text, 0);
+    range.setEnd(words.firstChild as Text, 10);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+    copy.mockResolvedValue(true);
+    try {
+      fireEvent.click(block);
+      await act(async () => {});
+      expect(copy).not.toHaveBeenCalled();
+      fireEvent.keyDown(block, { key: 'Enter' });
+      await act(async () => {});
+      expect(copy).toHaveBeenCalledTimes(1);
+      expect(copy.mock.calls[0][0]).not.toContain('Where do the sides agree?');
+    } finally {
+      window.getSelection()?.removeAllRanges();
+    }
   });
 
   it('closes from its × button', async () => {

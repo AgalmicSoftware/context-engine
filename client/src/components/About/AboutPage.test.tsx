@@ -420,12 +420,18 @@ describe('AboutPage', () => {
       'https://app.primeintellect.ai/dashboard/environments/charliethompson/commonground-elicit',
     );
     const practice = within(screen.getByTestId('ce-about-used-by'));
-    expect(practice.getByRole('link', { name: 'Cosmos × FIRE grants' })).toHaveAttribute(
+    expect(practice.getByRole('link', { name: 'Reverse Alignment salon · RadicalxChange 2026' })).toHaveAttribute(
+      'href',
+      'https://luma.com/6ls6lr33',
+    );
+    expect(practice.getByText(/RadicalxChange hosted its second Reverse Alignment salon/)).toBeVisible();
+    expect(practice.getByRole('heading', { name: 'Cosmos × FIRE grants' })).toBeVisible();
+    expect(practice.getByRole('link', { name: 'Cosmos' })).toHaveAttribute(
       'href',
       'https://blog.cosmos-institute.org/p/announcing-80-new-cosmos-grantees',
     );
     expect(practice.getByText(/Context Engine was selected for a Cosmos × FIRE/)).toBeVisible();
-    const fireProgram = practice.getByRole('link', { name: 'Truth-Seeking AI grant program' });
+    const fireProgram = practice.getByRole('link', { name: 'FIRE' });
     expect(fireProgram).toHaveAttribute(
       'href',
       'https://www.fire.org/news/fire-and-cosmos-institute-launch-1-million-grant-program-ai-advances-truth-seeking',
@@ -449,11 +455,17 @@ describe('AboutPage', () => {
       'href',
       'https://www.edgecity.live/blog/the-d-acc-residency-at-edge-city-patagonia-2025',
     );
+    expect(
+      practice.getByText(
+        'Context Engine was advanced and tested during Edge City’s d/acc residency in Patagonia, sponsored by Protocol Labs.',
+      ),
+    ).toBeVisible();
     const artwork = practice.getAllByRole('presentation', { hidden: true });
-    expect(artwork).toHaveLength(6);
+    expect(artwork).toHaveLength(7);
+    expect(artwork[0].parentElement).toHaveClass('practiceWordmarkDark');
     artwork.forEach((img) => fireEvent.error(img));
     expect(practice.queryAllByRole('presentation', { hidden: true })).toHaveLength(0);
-    expect(practice.getAllByRole('link')).toHaveLength(6);
+    expect(practice.getAllByRole('link')).toHaveLength(7);
     expect(screen.queryByRole('heading', { name: /^Media$/ })).not.toBeInTheDocument();
   });
 
@@ -467,7 +479,7 @@ describe('AboutPage', () => {
     ['benchmark', 'eval', 'media'].forEach((category) => expect(within(preview).getByText(category)).toBeVisible());
     expect(screen.getByTestId('ce-about-practice-summary')).toBeVisible();
     expect(screen.queryByRole('link', { name: 'AI Opinions Benchmark' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Cosmos × FIRE grants' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Cosmos × FIRE grants' })).not.toBeInTheDocument();
 
     fireEvent.click(related);
     expect(related).toHaveAttribute('aria-expanded', 'true');
@@ -477,12 +489,12 @@ describe('AboutPage', () => {
     fireEvent.keyDown(practice, { key: 'Enter' });
     expect(practice).toHaveAttribute('aria-expanded', 'true');
     expect(screen.queryByTestId('ce-about-practice-summary')).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Cosmos × FIRE grants' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Cosmos × FIRE grants' })).toBeVisible();
     fireEvent.keyDown(related, { key: ' ' });
     expect(related).toHaveAttribute('aria-expanded', 'false');
     expect(practice).toHaveAttribute('aria-expanded', 'true');
     fireEvent.click(practice);
-    expect(screen.queryByRole('link', { name: 'Cosmos × FIRE grants' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Cosmos × FIRE grants' })).not.toBeInTheDocument();
   });
 
   it('keeps the recognition section visible', () => {
@@ -539,7 +551,7 @@ describe('AboutPage', () => {
       /^The Collective Intelligence Project studies/,
       /^Context Engine shares this focus/,
     ],
-    ['edge-city', /^Edge City brings people together/, /^Context Engine was developed and tested/],
+    ['edge-city', /^Edge City brings people together/, /^Context Engine was advanced and tested/],
   ])(
     'introduces %s before explaining its connection to Context Engine',
     async (slug: string, introduction: RegExp, relationship: RegExp) => {

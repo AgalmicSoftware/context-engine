@@ -2,6 +2,12 @@
 
 // The setup page's surface and text, a pair every theme keeps readable. The
 // theme's `.modal-content` rule outranks a plain class, as for the interview.
+// A little wider than the app's dialogs, so storing a chat and its address choice share a line beside Ask in every
+// theme's type. Named with the dialog's own class, so it outranks the app's width for every dialog.
+.dialog:global(.modal-dialog) {
+  max-width: 540px;
+}
+
 .content {
   overflow: hidden;
   background: var(--ce-surface) !important;
@@ -74,13 +80,6 @@
   overflow-wrap: anywhere;
 }
 
-.styleRow {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
 // The "?"s keep the dialog's text colour in every state: as links they
 // would otherwise take the global link and hover colours.
 .helpLink {
@@ -108,11 +107,6 @@
   gap: 6px;
 }
 
-.label {
-  margin: 0;
-  font-weight: 600;
-}
-
 // The setup page's field colours, which outrank the theme's: its text
 // colour is for the page, and fails on the field's fill in dark themes.
 .question {
@@ -122,6 +116,13 @@
   border-color: var(--ce-input-border-strong) !important;
   color: var(--ce-panel-text) !important;
   -webkit-text-fill-color: var(--ce-panel-text);
+
+  // The question's only label on screen, so it reads as well as a hint does.
+  &::placeholder {
+    color: var(--ce-panel-text-muted);
+    -webkit-text-fill-color: var(--ce-panel-text-muted);
+    opacity: 1;
+  }
 }
 
 .row {
@@ -131,9 +132,14 @@
   flex-wrap: wrap;
   gap: 10px;
 
-  // The hint takes the room the Ask button leaves, so they share a line.
-  .hint {
+  // What to keep of the chat, or the hint that nothing is kept, takes the room the Ask button leaves.
+  .hint,
+  .keep {
     flex: 1 1 200px;
+  }
+
+  .ask {
+    margin-left: auto;
   }
 }
 
@@ -150,9 +156,11 @@
   border: 0;
 }
 
-// The microphone beside the question box; an error from it takes its own line under them.
+// The microphone on the question box's left, as in the answer field, though it follows the box in the page's
+// order; an error from it takes its own line under them.
 .questionRow {
   display: flex;
+  flex-direction: row-reverse;
   flex-wrap: wrap;
   align-items: flex-start;
   gap: 8px;
@@ -254,11 +262,12 @@
   }
 }
 
-// What to keep of this chat, set off from the question above it.
+// What to keep of this chat, on one line with its address choice, which wraps under it where there's no room.
 .keep {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 16px;
 }
 
 .choice {
@@ -270,18 +279,73 @@
   padding: 0;
   border: 0;
 
-  legend {
-    float: left;
-    width: auto;
-    margin: 0;
-    padding: 0;
-    font-size: inherit;
-  }
-
   label {
     display: inline-flex;
     align-items: center;
     gap: 6px;
     margin: 0;
   }
+}
+
+// The person's switch and the agent prompt's toggle, under a rule, set off from asking above them.
+.footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ce-card-border);
+}
+
+.agentToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-size: 0.9rem;
+}
+
+.agent {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.agentHeading {
+  font-weight: 700;
+}
+
+// The prompt's frame, in the question box's colours. The block inside copies the prompt: a button without the theme's button
+// frame, as the theme does for such surfaces, so the frame is drawn here. Its text stays selectable.
+.prompt {
+  border: 1px solid var(--ce-input-border-strong);
+  border-radius: var(--ce-radius-6, 6px);
+  background: var(--ce-input-bg);
+  color: var(--ce-panel-text);
+
+  &:hover {
+    border-color: currentColor;
+  }
+}
+
+.promptButton {
+  position: relative;
+  display: block;
+  padding: 10px 44px 10px 12px;
+  cursor: copy;
+}
+
+.promptText {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.copyIcon {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  font-size: 1rem;
 }

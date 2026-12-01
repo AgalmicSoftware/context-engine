@@ -83,18 +83,24 @@ const questionsOf = (value: unknown) =>
 /** The Worker asks for a sign-in: thrown for someone not signed in whom it won't answer as they are. */
 export class SignInToAsk extends Error {}
 
+const sessionOf = (options: SessionAgentRequestOptions) => ({
+  sessionSlug: options.sessionSlug,
+  sessionConfig: options.sessionConfig,
+  context: { account: options.account },
+  allowDemoFallback: defaultStrictAllowDemoFallback(),
+});
+
+/** The Session Worker the Session Agent is asked at, without a trailing slash. */
+export const sessionAgentWorkerUrl = async (options: SessionAgentRequestOptions): Promise<string> =>
+  toStr(await getCorsProxyUrlOrThrow(sessionOf(options)))
+    .trim()
+    .replace(/\/+$/, '');
+
 // Each route takes a JSON POST: a signed-in person's with their sign-in, anyone else's with no sign-in and the
 // session named in the query, and it never asks for a signature. The Worker's errors are plain sentences.
 const post = async (path: string, body: Record<string, unknown>, options: SessionAgentRequestOptions) => {
-  const session = {
-    sessionSlug: options.sessionSlug,
-    sessionConfig: options.sessionConfig,
-    context: { account: options.account },
-    allowDemoFallback: defaultStrictAllowDemoFallback(),
-  };
-  const base = toStr(await getCorsProxyUrlOrThrow(session))
-    .trim()
-    .replace(/\/+$/, '');
+  const session = sessionOf(options);
+  const base = await sessionAgentWorkerUrl(options);
   const init = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
   const response = options.account
     ? await fetchWorkerWithAuth(`${base}${path}`, init, { ...session, workerUrl: base })

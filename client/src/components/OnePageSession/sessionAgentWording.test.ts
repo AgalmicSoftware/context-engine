@@ -28,7 +28,7 @@ describe('sessionAgentWording', () => {
     const config = withResults(visibility);
     expect(answersReach(config)).toBe(reach);
     expect(sessionAgentPageNotice(config)).toBe(
-      'The Session Agent may draw on your answers and the files you add when it answers others, never naming you. ' +
+      'The Session Agent may draw on your answers and the files you add when it responds to others, never naming you. ' +
         `They are available with your account address ${reach}, and may be exported; ` +
         'a summary without names or addresses may be published.',
     );
@@ -48,9 +48,9 @@ describe('sessionAgentWording', () => {
 
   it('says the same of the first switch under every setting: it speaks only of the agent and exports', () => {
     expect(SESSION_AGENT_USE_NOTICE).toBe(
-      'The Session Agent may draw on the files you added, and Detailed answers on your answers too, never naming ' +
+      'The Session Agent may draw on the files you added, and Detailed responses on your answers too, never naming ' +
         'you. Turning it off stops future use and keeps them out of exports made from then on; it can’t take back ' +
-        'answers already given.',
+        'responses already given.',
     );
     for (const said of [SESSION_AGENT_USE_NOTICE, sessionAgentPageNotice({}), sessionAgentAddressNotice({})]) {
       // The owner's cuts stay cut.
@@ -75,69 +75,69 @@ describe('sessionAgentWording', () => {
         'everyone gets General',
         withAudiences([everyone, 'general']),
         true,
-        'In this session only its admins get Detailed answers.',
+        'In this session only its admins get Detailed responses.',
       ],
       [
         'a group gets General, which is no fuller',
         withAudiences([group, 'general'], [everyone, 'general']),
         true,
-        'In this session only its admins get Detailed answers.',
+        'In this session only its admins get Detailed responses.',
       ],
       [
         'a group gets Detailed',
         withAudiences([group, 'detailed'], [everyone, 'general']),
         true,
-        'In this session members of some of its groups may get Detailed answers, which also draw on members’ answers. Sign in to see which you get.',
+        'In this session members of some of its groups may get Detailed responses, which also draw on members’ answers. Sign in to see which you get.',
       ],
       [
         'a group or credential holders get Detailed, read by someone signed in',
         withAudiences([group, 'detailed'], [holders, 'detailed'], [everyone, 'general']),
         false,
-        'In this session members of some of its groups or people holding certain digital credentials may get Detailed answers, which also draw on members’ answers.',
+        'In this session members of some of its groups or people holding certain digital credentials may get Detailed responses, which also draw on members’ answers.',
       ],
       [
         'everyone signed in gets Detailed',
         withAudiences([everyone, 'detailed']),
         true,
-        'In this session people who sign in may get Detailed answers, which also draw on members’ answers. Sign in to see which you get.',
+        'In this session people who sign in may get Detailed responses, which also draw on members’ answers. Sign in to see which you get.',
       ],
       [
         'no setting the page can read',
         { sessionAgent: { audiences: 'broken' } },
         true,
-        'In this session only its admins get Detailed answers.',
+        'In this session only its admins get Detailed responses.',
       ],
       // The first audience that admits a person sets their answers: after one that takes everyone, none counts.
       [
         'a group’s Detailed audience behind one that answers everyone',
         withAudiences([everyone, 'general'], [group, 'detailed']),
         true,
-        'In this session only its admins get Detailed answers.',
+        'In this session only its admins get Detailed responses.',
       ],
       [
         'a group already given General answers earlier',
         withAudiences([group, 'general'], [group, 'detailed'], [everyone, 'general']),
         true,
-        'In this session only its admins get Detailed answers.',
+        'In this session only its admins get Detailed responses.',
       ],
       [
         'another group behind one given General answers',
         withAudiences([group, 'general'], [otherGroup, 'detailed'], [everyone, 'general']),
         false,
-        'In this session members of some of its groups may get Detailed answers, which also draw on members’ answers.',
+        'In this session members of some of its groups may get Detailed responses, which also draw on members’ answers.',
       ],
       // An audience that asks for all its rules is not open to someone who only signs in.
       [
         'signing in and a group, both needed',
         withAudiences([{ match: 'all', conditions: [...everyone.conditions, ...group.conditions] }, 'detailed']),
         true,
-        'In this session members of some of its groups may get Detailed answers, which also draw on members’ answers. Sign in to see which you get.',
+        'In this session members of some of its groups may get Detailed responses, which also draw on members’ answers. Sign in to see which you get.',
       ],
       [
         'a group and a credential, both needed',
         withAudiences([{ match: 'all', conditions: [...group.conditions, ...holders.conditions] }, 'detailed']),
         true,
-        'In this session members of some of its groups who also hold certain digital credentials may get Detailed answers, which also draw on members’ answers. Sign in to see which you get.',
+        'In this session members of some of its groups who also hold certain digital credentials may get Detailed responses, which also draw on members’ answers. Sign in to see which you get.',
       ],
       [
         'an audience that needs an admin',
@@ -146,7 +146,7 @@ describe('sessionAgentWording', () => {
           'detailed',
         ]),
         true,
-        'In this session only its admins get Detailed answers.',
+        'In this session only its admins get Detailed responses.',
       ],
     ];
     it.each(CASES)('%s', (_name, sessionConfig, signedOut, expected) => {

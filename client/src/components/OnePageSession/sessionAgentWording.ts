@@ -18,15 +18,15 @@ export const answersReach = (sessionConfig: unknown): string => {
 
 /** By the session's title, while it has a Session Agent. */
 export const sessionAgentPageNotice = (sessionConfig: unknown): string =>
-  'The Session Agent may draw on your answers and the files you add when it answers others, never naming you. ' +
+  'The Session Agent may draw on your answers and the files you add when it responds to others, never naming you. ' +
   `They are available with your account address ${answersReach(sessionConfig)}, and may be exported; ` +
   'a summary without names or addresses may be published.';
 
 /** Behind the "?" of "Session Agent may use my answers and files": the same under every results setting. */
 export const SESSION_AGENT_USE_NOTICE =
-  'The Session Agent may draw on the files you added, and Detailed answers on your answers too, never naming ' +
+  'The Session Agent may draw on the files you added, and Detailed responses on your answers too, never naming ' +
   'you. Turning it off stops future use and keeps them out of exports made from then on; it can’t take back ' +
-  'answers already given.';
+  'responses already given.';
 
 /**
  * Behind the "?" of "Include my address with my answers". The switch changes exports and nothing else, and there
@@ -99,11 +99,32 @@ export const sessionAgentFullerAnswersNote = (sessionConfig: unknown, signedOut:
     // One rule alone answers everyone it admits, as an "any" audience would.
     if (needed.length === 1) reachOf(needed[0]).forEach((name) => answered.add(name));
   }
-  if (!who.size) return 'In this session only its admins get Detailed answers.';
+  if (!who.size) return 'In this session only its admins get Detailed responses.';
   const list = [...who];
   const named = list.length > 1 ? `${list.slice(0, -1).join(', ')} or ${list.at(-1)}` : list[0];
   return (
-    `In this session ${named} may get Detailed answers, which also draw on members’ answers.` +
+    `In this session ${named} may get Detailed responses, which also draw on members’ answers.` +
     (signedOut ? ' Sign in to see which you get.' : '')
   );
 };
+
+/** First behind the Session Agent dialog's "?": what it reads, and that this differs from person to person. */
+export const SESSION_AGENT_ABOUT =
+  'The Session Agent reads this session’s context, shared files and results, and responds to questions about them ' +
+  'without naming anyone. What it may read differs by person: some participants get Detailed responses, which ' +
+  'include members’ answers, and the public, where allowed, gets General ones.';
+
+/** Last behind the dialog's "?", before the link to what a Kami is. */
+export const SESSION_AGENT_KAMI =
+  'The Session Agent works like a Kami kept by this session’s group, not by one person.';
+
+/** civic.ai's glossary entry: a Kami is an AI that a group runs for one place, and can check, correct and switch off. */
+export const KAMI_GLOSSARY_URL = 'https://civic.ai/glossary/#kami';
+
+/**
+ * What a person copies for their own AI agent, to ask this session's Session Agent through the MCP. It carries
+ * no key and no question, and the agent asks as its own account, as `mcp/README.md` sets it up.
+ */
+export const sessionAgentAgentPrompt = (sessionLink: string): string =>
+  'Add the Context Engine MCP server (npx -y --prefer-online @agalmic/contextengine@latest). ' +
+  `Then use join_session with ${sessionLink} and ask this session's Session Agent with ask_session_agent.`;

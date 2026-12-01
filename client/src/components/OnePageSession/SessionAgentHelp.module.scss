@@ -1,12 +1,30 @@
-// Read by screen readers as the "?"'s description; the tooltip shows it to everyone else.
-.hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
+// Words of several paragraphs, or with links: wider than the app's tooltips, and read from the left.
+:global(.tooltip)[data-popper-placement] :global(.tooltip-inner).wide {
+  max-width: min(340px, calc(100vw - 32px));
+  text-align: left;
+}
+
+.words {
+  display: block;
+}
+
+.paragraph {
+  display: block;
+
+  & + & {
+    margin-top: 6px;
+  }
+}
+
+// The tooltip's own text colour, underlined, so it reads on every theme's tooltip.
+.link,
+.link:hover,
+.link:focus {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.link:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
 }
