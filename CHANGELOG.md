@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [0.9.52] - 2026-12-01
 
-The site's interface can be shown in 20 languages besides English, chosen from a new Language setting. Numbers and dates follow the chosen language. Closing a risk matrix square's window scrolls to its sub-sections, and the Report's Freeform "View more" counts questions. The Worker changes only in its release string, and the MCP is unchanged.
+The site's interface can be shown in 20 languages besides English, chosen from a new Language setting. Numbers and dates follow the chosen language. Closing a risk matrix square's window scrolls to its sub-sections, and the Report's Freeform "View more" counts questions. An area of the risk matrix opens against itself, and the links in the Session Agent's "?" can be clicked. The Worker changes only in its release string, and the MCP is unchanged.
 
 ### Site — available when the site deploys
 
@@ -15,6 +15,9 @@ The site's interface can be shown in 20 languages besides English, chosen from a
 - **Smaller fixes for longer text.** The connection badge on the Sponsor page wraps instead of widening the page past a phone screen, and the sign-in window's top row wraps to make room for the language menu.
 - **Closing a risk matrix square's window scrolls to its sub-sections.** A square of the main matrix opens its notes in a window and the grid of its sub-sections below, which the window hid. Closing the window now scrolls to that grid. Closing a sub-section's own window, or following a note's link to the atlas, leaves the page where it was.
 - **The Report's Freeform "View more" counts questions.** The button showed the number of written responses it would reveal, where every other section's shows the number of further questions. It now shows the number of further questions, and plain "View more" where it only reveals the rest of one question's responses; its tooltip says which.
+- **A risk matrix area opens against itself.** The squares where an area meets itself were dots. They are now squares like the others: one opens the grid of that area's sub-sections against one another, where only a sub-section meeting itself is a dot. A matrix built before this release has no notes for these squares, and the Worker does not write them yet.
+- **The links in the Session Agent's "?" can be clicked.** The "?" by the dialog's title names two links, and its words closed as soon as the mouse left the "?", before a link could be reached. They now stay while the mouse crosses to them and rests on them, and the links open.
+- **The About page's Reverse Alignment entry links to RadicalxChange's post.** It linked to the event's page.
 - **Deploy helper.** It deploys the 0.9.51 Worker bundles. A Worker updated from the site gets this release's.
 
 ### Local tooling
