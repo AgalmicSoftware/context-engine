@@ -13,8 +13,9 @@ and AI tools, plus the fastest post-deploy crawl steps.
     the live `main` branch source tree, `discoverability.html`, and `llms.txt`.
 - `client/public/discoverability.html`
   - Static HTML summary page with direct links to the live app, repo, latest
-    `main` branch source tree, README, AI agent bootstrap doc,
-    architecture, and whitepaper.
+    `main` branch source tree, README, the interactive `/docs` page,
+    architecture, the architecture overview, whitepaper, `llms.txt`, and the
+    agent guide at `/skill.md`.
 - `client/public/llms.txt`
   - Plain-text summary for AI tools with the current deployment-profile model,
     the interactive `/docs` page, the canonical repo, latest-branch reference
