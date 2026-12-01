@@ -12,6 +12,7 @@ import { getCorsProxyUrlOrThrow } from '../worker/corsProxy.js';
 import { resolveWorkerAuthSessionId } from '../worker/workerAuthSessionIdentity';
 import { buildSiweMessage } from '../worker/workerAuth.js';
 import { normalizeSessionSlug } from './sessionConfigResolvers.js';
+import { tr } from '../i18n/translate';
 
 type SignerLike = {
   getAddress: () => Promise<string> | string;
@@ -103,6 +104,7 @@ export const buildArweaveUploadBootstrapAuth = async ({
   });
   const nonceData = (await nonceResp.json().catch(() => ({}))) as NonceResponseBody;
   if (!nonceResp.ok) {
+    // i18n-ignore: sign-in: SIWE bootstrap flow, left as is
     throw new Error(String(nonceData?.error || 'Failed to request Arweave bootstrap nonce.'));
   }
 
@@ -113,11 +115,13 @@ export const buildArweaveUploadBootstrapAuth = async ({
     sessionSlug: slug,
     sessionId,
     chainId,
+    // i18n-ignore: signed SIWE statement
     statement: 'Admin request: bootstrap arweave upload',
   });
   const signature = await signerLike.signMessage(message);
   const recovered = ethers.utils.verifyMessage(message, signature);
   if (!recovered || recovered.toLowerCase() !== signerAddress.toLowerCase()) {
+    // i18n-ignore: sign-in: SIWE bootstrap flow, left as is
     throw new Error('Arweave bootstrap signature does not match signer address.');
   }
 
@@ -173,5 +177,5 @@ export const uploadDataToArweaveWithRetry = async (
       await new Promise((resolve) => setTimeout(resolve, delay));
     }
   }
-  throw lastErr || new Error('Arweave upload failed.');
+  throw lastErr || new Error(tr('Arweave upload failed.'));
 };

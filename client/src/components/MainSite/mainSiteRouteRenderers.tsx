@@ -99,6 +99,7 @@ import {
   TagPage as TagPageRaw,
   UserPage as UserPageRaw,
 } from './routeLazyComponents.js';
+import { tr } from '../../utilities/i18n/translate';
 
 type MainSiteRouteRendererHost = AppShell;
 type MainSiteRouteComponent = React.ComponentType<Record<string, unknown>>;
@@ -161,7 +162,7 @@ const UserPage = asMainSiteRouteComponent(UserPageRaw);
 export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) => ({
   workerCanonicalRoutes: getWorkerCanonicalRouteController(host),
   _renderBookmarksRoute: () => (
-    <InitialRouteBoundary fallback={<LazyFallback label="Loading Bookmarks..." />}>
+    <InitialRouteBoundary fallback={<LazyFallback label={tr('Loading Bookmarks...')} />}>
       <div data-testid={E2E_TESTIDS.PAGE_BOOKMARKS_ROOT}>
         <BookmarksPage />
       </div>
@@ -169,7 +170,7 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
   ),
 
   _renderAboutRoute: () => (
-    <InitialRouteBoundary fallback={<LazyFallback label="Loading..." />}>
+    <InitialRouteBoundary fallback={<LazyFallback label={tr('Loading...')} />}>
       <div data-testid={E2E_TESTIDS.PAGE_ABOUT_ROOT}>
         <AboutPage />
       </div>
@@ -177,7 +178,7 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
   ),
 
   _renderBenchmarksRoute: () => (
-    <Suspense fallback={<LazyFallback label="Loading benchmarks..." minHeight="60vh" />}>
+    <Suspense fallback={<LazyFallback label={tr('Loading benchmarks...')} minHeight="60vh" />}>
       <BenchmarksPage />
     </Suspense>
   ),
@@ -186,12 +187,12 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
     if (process.env.NODE_ENV === 'production') {
       return (
         <InitialRouteBoundary>
-          <div>Page not found or invalid path.</div>
+          <div>{tr('Page not found or invalid path.')}</div>
         </InitialRouteBoundary>
       );
     }
     return (
-      <InitialRouteBoundary fallback={<LazyFallback label="Loading Agent..." />}>
+      <InitialRouteBoundary fallback={<LazyFallback label={tr('Loading Agent...')} />}>
         <div data-testid={E2E_TESTIDS.PAGE_AGENT_ROOT}>
           <AgentPage />
         </div>
@@ -202,7 +203,10 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
   _renderSimUserRoute: (fullPath: string, defaultSessionNetwork: MainSiteRouteNetwork) => {
     const simUsername = fullPath.slice(4);
     return (
-      <InitialRouteBoundary fallback={<LazyFallback label="Loading profile..." minHeight="40vh" />} resetKey={fullPath}>
+      <InitialRouteBoundary
+        fallback={<LazyFallback label={tr('Loading profile...')} minHeight="40vh" />}
+        resetKey={fullPath}
+      >
         <SimulatedUserPage simUsername={simUsername} provider={host.props.provider} network={defaultSessionNetwork} />
       </InitialRouteBoundary>
     );
@@ -213,7 +217,7 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
     const sessionAtlas = getSessionAtlasRedirect(pathWithoutQuery, searchStr);
     if (sessionAtlas) return <Navigate replace to={sessionAtlas} />;
     return (
-      <InitialRouteBoundary fallback={<LazyFallback label="Loading Atlas..." />} resetKey={fullPath}>
+      <InitialRouteBoundary fallback={<LazyFallback label={tr('Loading Atlas...')} />} resetKey={fullPath}>
         <div data-testid={E2E_TESTIDS.PAGE_ATLAS_ROOT}>
           <DebateMap
             // Pass necessary context props
@@ -249,7 +253,7 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
   _renderTagRoute: (ctx: RouteRenderCtx) => {
     const { fullPath, defaultSlug, defaultSessionNetwork } = ctx;
     return (
-      <InitialRouteBoundary fallback={<LazyFallback label="Loading Tags..." />} resetKey={fullPath}>
+      <InitialRouteBoundary fallback={<LazyFallback label={tr('Loading Tags...')} />} resetKey={fullPath}>
         <TagPage
           path={fullPath}
           activeSessionSlug={defaultSlug}
@@ -295,7 +299,7 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
       compareCapabilityContext.capabilities.source === 'missing' ||
       compareCapabilityContext.capabilities.usesOnChainSbt;
     return (
-      <InitialRouteBoundary fallback={<LazyFallback label="Loading..." />} resetKey={fullPath}>
+      <InitialRouteBoundary fallback={<LazyFallback label={tr('Loading...')} />} resetKey={fullPath}>
         <div data-testid={E2E_TESTIDS.PAGE_COMPARE_ROOT}>
           <CompareAddresses
             activeSessionSlug={sessionSlug}
@@ -304,7 +308,7 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
             account={host.props.account}
             sessionCachesReady={resolveCompareCachesReady({ ...host.state, onChainProfileEnabled })}
             sessionCacheError={
-              hasRouteCacheInitializationError(host) ? 'Could not load session data. Please retry.' : undefined
+              hasRouteCacheInitializationError(host) ? tr('Could not load session data. Please retry.') : undefined
             }
             loadSessionData={
               onChainProfileEnabled
@@ -321,7 +325,7 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
   _renderDocsRoute: (ctx: RouteRenderCtx) => {
     const { fullPath, defaultSlug } = ctx;
     return (
-      <InitialRouteBoundary fallback={<LazyFallback label="Loading Docs..." />} resetKey={fullPath}>
+      <InitialRouteBoundary fallback={<LazyFallback label={tr('Loading Docs...')} />} resetKey={fullPath}>
         <div>
           <DocsPage activeSessionSlug={defaultSlug} />
         </div>
@@ -339,7 +343,7 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
         workerRoute,
         workerCanonicalRoutes,
         workerRoute.kind === 'bootstrap' && (
-          <Suspense fallback={<LazyFallback label="Loading restore..." />}>
+          <Suspense fallback={<LazyFallback label={tr('Loading restore...')} />}>
             <AdminSessionBackupRecovery
               workerUrl={workerRoute.workerOrigin}
               sessionSlug={workerRoute.workerSessionSlug}
@@ -352,7 +356,7 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
       );
     if (workerInterruption) return workerInterruption;
     return (
-      <InitialRouteBoundary fallback={<LazyFallback label="Loading Admin..." />} resetKey={fullPath}>
+      <InitialRouteBoundary fallback={<LazyFallback label={tr('Loading Admin...')} />} resetKey={fullPath}>
         <div data-testid={E2E_TESTIDS.PAGE_ADMIN_ROOT}>
           <AdminPage
             account={host.props.account}
@@ -373,7 +377,7 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
   _renderSponsorRoute: (ctx: RouteRenderCtx) => {
     const { fullPath, requestedSessionId, requestedChainId } = ctx;
     return (
-      <InitialRouteBoundary fallback={<LazyFallback label="Loading Sponsor..." />} resetKey={fullPath}>
+      <InitialRouteBoundary fallback={<LazyFallback label={tr('Loading Sponsor...')} />} resetKey={fullPath}>
         <div data-testid={E2E_TESTIDS.PAGE_SPONSOR_ROOT}>
           <SponsorPage
             account={host.props.account}
@@ -410,15 +414,20 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
       return (
         <>
           <MainSiteRouteStatusView
-            heading="Group unavailable"
-            message="Open this group from its session, or use the full shared link so this browser can find the session."
+            heading={tr('Group unavailable')}
+            message={tr(
+              'Open this group from its session, or use the full shared link so this browser can find the session.',
+            )}
           />
           <BootRecoveryReady />
         </>
       );
     }
     return (
-      <InitialRouteBoundary fallback={<LazyFallback label={`Loading ${t('sbts')}...`} />} resetKey={fullPath}>
+      <InitialRouteBoundary
+        fallback={<LazyFallback label={tr('Loading {sbts}...', { sbts: t('sbts') })} />}
+        resetKey={fullPath}
+      >
         <div data-testid={E2E_TESTIDS.PAGE_SBTS_ROOT}>
           <SBTsPage
             provider={host.props.provider}
@@ -473,7 +482,10 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
         : initialDetailSlug;
     const resolvedDetailNetwork = host.getSessionNetwork(resolvedDetailSlug) || defaultSessionNetwork;
     return (
-      <InitialRouteBoundary fallback={<LazyFallback label={`Loading ${t('sbt')}...`} />} resetKey={fullPath}>
+      <InitialRouteBoundary
+        fallback={<LazyFallback label={tr('Loading {sbt}...', { sbt: t('sbt') })} />}
+        resetKey={fullPath}
+      >
         <div data-testid={E2E_TESTIDS.PAGE_SBT_ROOT}>
           <SBTPage
             SBTAddress={sbtAddress}
@@ -535,7 +547,7 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
     });
 
     return (
-      <InitialRouteBoundary fallback={<LazyFallback label="Loading Profile..." />} resetKey={fullPath}>
+      <InitialRouteBoundary fallback={<LazyFallback label={tr('Loading Profile...')} />} resetKey={fullPath}>
         <UserPage
           viewAddress={viewAddress}
           account={host.props.account}
@@ -552,7 +564,7 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
               : () => host.initializeWorkerCanonicalCachesForGroup(defaultSlug, { resetReadiness: true })
           }
           comparisonSessionError={
-            hasRouteCacheInitializationError(host) ? 'Could not load session data. Please retry.' : undefined
+            hasRouteCacheInitializationError(host) ? tr('Could not load session data. Please retry.') : undefined
           }
           sbtCacheRevision={host.state.sbtCacheRevision}
           questionResponsesNonce={host.state.questionResponsesNonce}
@@ -585,7 +597,7 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
     const sessionLoadingView =
       renderWorkerCanonicalRouteError(workerRoute) || renderWorkerCanonicalRouteBootstrap(workerRoute, controller);
     return (
-      <InitialRouteBoundary fallback={<LazyFallback label="Loading..." />}>
+      <InitialRouteBoundary fallback={<LazyFallback label={tr('Loading...')} />}>
         <div className={styles.main} data-testid={E2E_TESTIDS.PAGE_HOME_ROOT}>
           <MainAreaTabs
             changeFocusedTab={host.props.changeFocusedTab}
@@ -636,7 +648,7 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
     // 0. LOADING GATE: If caches haven't loaded yet, don't attempt to resolve or scan.
     // This prevents "Survey Not Found" from flashing during initial hydration.
     if (!host.state.cacheHasLoaded && !host.state.isAllCachesReady) {
-      return <MainSiteRouteStatusView heading="Loading..." showSpinner={true} />;
+      return <MainSiteRouteStatusView heading={tr('Loading...')} showSpinner={true} />;
     }
 
     // 1. Determine the "Best Guess" Slug
@@ -687,7 +699,7 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
     }
 
     return (
-      <InitialRouteBoundary fallback={<LazyFallback label="Loading..." />} resetKey={fullPath}>
+      <InitialRouteBoundary fallback={<LazyFallback label={tr('Loading...')} />} resetKey={fullPath}>
         <div data-testid={E2E_TESTIDS.PAGE_SURVEYS_ROOT}>
           <SurveyPage
             key={`${effectiveSlug}-${sidLower}`} // Force remount if slug changes
@@ -777,7 +789,11 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
       (!slugStatus.hasAttempted || slugStatus.isPending);
     if (shouldWaitForInheritedSessionNetwork) {
       host.resolveSessionPathSlug(inheritedNetworkWaitSlug);
-      return <LazyFallback label={fullPath.startsWith('/questions') ? 'Loading Questions...' : 'Loading Surveys...'} />;
+      return (
+        <LazyFallback
+          label={fullPath.startsWith('/questions') ? tr('Loading Questions...') : tr('Loading Surveys...')}
+        />
+      );
     }
 
     const parts = fullPath.split('?')[0].split('/').filter(Boolean);
@@ -811,7 +827,7 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
       shouldBlockDuringBootstrap: false,
     };
     if (questionRouteSession.shouldBlockDuringBootstrap) {
-      return <LazyFallback label="Loading Questions..." />;
+      return <LazyFallback label={tr('Loading Questions...')} />;
     }
     const effectivePageSlug =
       isQuestionsListRoute && questionRouteSession.sessionSlugPinned ? questionRouteSession.sessionSlug : defaultSlug;
@@ -846,7 +862,7 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
       const keepResolving = recentError && slugStatus.retryCount > 0;
       host.resolveSessionPathSlug(effectivePageSlug!);
       if (!slugStatus.hasAttempted || slugStatus.isPending || keepResolving) {
-        return <LazyFallback label="Loading Questions..." />;
+        return <LazyFallback label={tr('Loading Questions...')} />;
       }
     }
     const shouldRefreshBuiltInDemoQuestionSources =
@@ -898,7 +914,7 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
     const surveyCacheViewProps = composeMainSiteSurveyCacheViewProps(host.state);
 
     return (
-      <InitialRouteBoundary fallback={<LazyFallback label="Loading..." />} resetKey={fullPath}>
+      <InitialRouteBoundary fallback={<LazyFallback label={tr('Loading...')} />} resetKey={fullPath}>
         <div data-testid={pageRootTestId}>
           <SurveyPage
             surveyID={surveyID}
@@ -975,7 +991,7 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
             color: 'var(--ce-panel-text)',
           }}
         >
-          <h3>Loading Question...</h3>
+          <h3>{tr('Loading Question...')}</h3>
           <div style={{ marginTop: '1rem' }} className="spinner-border text-light" role="status" />
         </div>
       );
@@ -1054,7 +1070,7 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
     const authViewProps = composeMainSiteAuthViewProps(host.props);
     const questionCacheViewProps = composeMainSiteQuestionCacheViewProps(host.state);
     return (
-      <InitialRouteBoundary fallback={<LazyFallback label="Loading Question..." />} resetKey={fullPath}>
+      <InitialRouteBoundary fallback={<LazyFallback label={tr('Loading Question...')} />} resetKey={fullPath}>
         <div data-testid={E2E_TESTIDS.PAGE_QUESTIONS_ROOT}>
           {workerRoute ? renderListedWorkerNotice(workerRoute) : null}
           <SurveyTool
@@ -1208,7 +1224,7 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
     const privateSession = effectiveSessionConfig.privateSession;
     if (privateSession === 'invite_required' || privateSession === 'invite_invalid') {
       return (
-        <InitialRouteBoundary fallback={<LazyFallback label="Loading Session..." />} resetKey={fullPath}>
+        <InitialRouteBoundary fallback={<LazyFallback label={tr('Loading Session...')} />} resetKey={fullPath}>
           <div data-testid={E2E_TESTIDS.PAGE_SESSION_ROOT}>
             <PrivateSessionGate
               sessionSlug={normalizeSessionSlug(effectiveSessionConfig.slug || slug)}
@@ -1237,7 +1253,7 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
         fallbackNetwork: host.getSessionNetwork(resolvedSlug) || defaultSessionNetwork,
       });
       return (
-        <InitialRouteBoundary fallback={<LazyFallback label="Loading Docs..." />} resetKey={fullPath}>
+        <InitialRouteBoundary fallback={<LazyFallback label={tr('Loading Docs...')} />} resetKey={fullPath}>
           <div data-testid={E2E_TESTIDS.PAGE_SESSION_DOCS_ROOT}>
             <SessionDocumentsPage
               provider={host.props.provider}
@@ -1271,7 +1287,7 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
         resolveWorkerCanonicalSessionIdHex(effectiveSessionConfig),
       ]);
       return (
-        <InitialRouteBoundary fallback={<LazyFallback label="Loading settings..." />} resetKey={fullPath}>
+        <InitialRouteBoundary fallback={<LazyFallback label={tr('Loading settings...')} />} resetKey={fullPath}>
           <div data-testid={E2E_TESTIDS.PAGE_SESSION_SETTINGS_ROOT}>
             <SessionSettingsPage
               key={settingsKey}
@@ -1354,7 +1370,7 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
     });
 
     return (
-      <InitialRouteBoundary fallback={<LazyFallback label="Loading Session..." />} resetKey={host.props.path}>
+      <InitialRouteBoundary fallback={<LazyFallback label={tr('Loading Session...')} />} resetKey={host.props.path}>
         <div data-testid={E2E_TESTIDS.PAGE_SESSION_ROOT}>
           {renderListedWorkerNotice(workerRoute)}
           <OnePageSession
@@ -1450,7 +1466,7 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
     const isKnownRoutePrefix = routeMatch.isKnownRoutePrefix;
     if (isWizardRoute) {
       return (
-        <InitialRouteBoundary fallback={<LazyFallback label="Loading Session Wizard..." />} resetKey={fullPath}>
+        <InitialRouteBoundary fallback={<LazyFallback label={tr('Loading Session Wizard...')} />} resetKey={fullPath}>
           <div data-testid={E2E_TESTIDS.PAGE_SESSION_WIZARD_ROOT}>
             <SessionWizard
               account={host.props.account}
@@ -1474,7 +1490,7 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
 
     // Prevent cache-backed views from mounting before cache mirror hydration completes.
     if (!host.state.isCacheManagerReady && !shouldBypassCacheHydrationWait && isKnownRoutePrefix) {
-      return <LazyFallback label="Initializing Cache..." />;
+      return <LazyFallback label={tr('Initializing Cache...')} />;
     }
 
     if (surveyMatch) {

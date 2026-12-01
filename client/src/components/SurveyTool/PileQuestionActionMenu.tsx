@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import styles from './SurveyTool.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 /** Keep desktop actions inline; compact layouts open a labelled, dismissible popover. */
 export default function PileQuestionActionMenu({ children }: { children: React.ReactNode }) {
@@ -69,7 +70,7 @@ export default function PileQuestionActionMenu({ children }: { children: React.R
               <div
                 ref={panel}
                 role="dialog"
-                aria-label="Question actions"
+                aria-label={tr('Question actions')}
                 className={styles.pileActionPopover}
                 style={{ ...position, visibility: position ? 'visible' : 'hidden' }}
                 onClick={(event) => {

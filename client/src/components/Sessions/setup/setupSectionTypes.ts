@@ -1,5 +1,6 @@
 import type { SessionSetupConflict } from '../../../utilities/session/sessionModeRuleMessages';
 import type { SessionModeProfile } from '../../../utilities/session/sessionModeProfile';
+import { tr } from '../../../utilities/i18n/translate';
 
 export type SetupDraft = Record<string, unknown>;
 
@@ -36,11 +37,11 @@ export type SetupQuestion = {
 };
 
 export const SETUP_QUESTION_TYPES = Object.freeze([
-  { value: 'binary', label: 'Agree or disagree' },
-  { value: 'freeform', label: 'Open answer' },
-  { value: 'rating', label: 'Rating' },
-  { value: 'multichoice', label: 'Multiple choice' },
-  { value: 'quadratic', label: 'Quadratic vote' },
+  { value: 'binary', label: tr('Agree or disagree') },
+  { value: 'freeform', label: tr('Open answer') },
+  { value: 'rating', label: tr('Rating') },
+  { value: 'multichoice', label: tr('Multiple choice') },
+  { value: 'quadratic', label: tr('Quadratic vote') },
 ]);
 
 export const setupQuestionTypeLabel = (type: string): string =>

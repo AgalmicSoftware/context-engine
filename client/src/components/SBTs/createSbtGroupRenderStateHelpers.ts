@@ -1,3 +1,5 @@
+import { tr } from '../../utilities/i18n/translate';
+
 type CreateSbtDistributionOptionConfig = Record<string, unknown> & {
   shouldUseActiveClass?: boolean;
   selected?: boolean;
@@ -245,7 +247,7 @@ export const buildCreateSbtRenderState = ({
     resolvedDistributionOption === 'hasPasswords' || resolvedDistributionOption === 'groupPassword';
 
   return {
-    createActionLabel: isDeferredDeployMode ? 'Add to Session' : 'Create',
+    createActionLabel: isDeferredDeployMode ? tr('Add to Session') : tr('Create'),
     distributionOptions: (Array.isArray(distributionConfigs) ? distributionConfigs : []).map((optionInput: unknown) => {
       const option = isCreateSbtRenderPlainObject(optionInput)
         ? (optionInput as CreateSbtDistributionOptionConfig)
@@ -256,7 +258,7 @@ export const buildCreateSbtRenderState = ({
         shouldUseActiveClass: option.value === distributionOption,
       };
     }),
-    headerTitle: isDeferredDeployMode ? 'Add to Session' : 'Create',
+    headerTitle: isDeferredDeployMode ? tr('Add to Session') : tr('Create'),
     isLimitedWithPasswords: !!isLimited && isPasswordDistribution,
     isPasswordDistribution,
     isDirty:
@@ -292,9 +294,9 @@ export const resolveCreateSbtPrimaryActionLabel = ({
   const mintingText = String(mintingLabel || '');
   if (sbtMinted) return `${String(mintedLabel || '')}!`;
   if (currentStep === 0) return actionLabel;
-  if (currentStep === 1) return 'Uploading Image...';
-  if (currentStep === 2) return 'Uploading URI...';
-  if (currentStep === 3) return deferredDeployMode ? 'Saving Draft...' : `${mintingText}...`;
+  if (currentStep === 1) return tr('Uploading Image...');
+  if (currentStep === 2) return tr('Uploading URI...');
+  if (currentStep === 3) return deferredDeployMode ? tr('Saving Draft...') : `${mintingText}...`;
   return actionLabel;
 };
 

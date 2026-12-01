@@ -6,8 +6,10 @@ import { faCaretDown, faCaretUp } from '@fortawesome/free-solid-svg-icons';
 import styles from './Account.module.scss';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import { CE_THEME_SELECTOR_ENABLED } from '../../variables/appConfig.js';
+import { tr } from '../../utilities/i18n/translate';
 import AppThemeSelector, { useThemeChoiceLabel } from './AppThemeSelector';
 import ColorBlindModeControl from './ColorBlindModeControl';
+import LanguageSelect, { switcherLanguages } from './LanguageSelect';
 
 type DisclosureButtonProps = {
   expanded?: boolean;
@@ -23,7 +25,7 @@ export const LoginSettingsConfigToggleControl = ({
   expanded = false,
   onToggle = null,
   testId = '',
-  children = 'Config',
+  children = tr('Config'),
   labelledBy,
   controls,
 }: DisclosureButtonProps = {}): React.ReactElement => (
@@ -46,7 +48,7 @@ const LoginSettingsAppearancePanel = ({ id }: { id: string }): React.ReactElemen
     {CE_THEME_SELECTOR_ENABLED && (
       <div className={styles.settingsAppearanceTheme}>
         <label className={styles.settingsStripLabel} htmlFor="ce-settings-theme-select">
-          Theme
+          {tr('Theme')}
         </label>
         <AppThemeSelector />
       </div>
@@ -98,20 +100,20 @@ const LoginSettingsStrip = ({
   const cells = [
     {
       key: 'config',
-      label: 'Config',
+      label: tr('Config'),
       // The control itself says "Config", so the heading over it is kept only as space, to line the cells up.
       labelHidden: true,
-      control: disclosure('config', 'Config', configOpen, onToggleConfig, { testId: configTestId, ownName: true }),
+      control: disclosure('config', tr('Config'), configOpen, onToggleConfig, { testId: configTestId, ownName: true }),
     },
-    { key: 'session', label: 'Session', control: sessionControl },
-    { key: 'explainers', label: 'Explainers', control: tooltipsControl },
+    { key: 'session', label: tr('Session'), control: sessionControl },
+    { key: 'explainers', label: tr('Explainers'), control: tooltipsControl },
     {
       key: 'appearance',
-      label: 'Appearance',
+      label: tr('Appearance'),
       control: showAppearance
         ? disclosure(
             'appearance',
-            CE_THEME_SELECTOR_ENABLED ? themeLabel : 'Colors',
+            CE_THEME_SELECTOR_ENABLED ? themeLabel : tr('Colors'),
             appearanceOpen,
             () => setAppearanceOpen((open) => !open),
             {
@@ -121,6 +123,8 @@ const LoginSettingsStrip = ({
           )
         : null,
     },
+    // Present only once a language is offered; the strip's layout makes room for it then.
+    { key: 'language', label: tr('Language'), control: switcherLanguages().length ? <LanguageSelect /> : null },
   ];
   return (
     <>

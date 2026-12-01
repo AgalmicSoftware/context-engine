@@ -5,6 +5,7 @@ import { PostMarkdownBlock, parsePostMarkdown } from './postMarkdownParser.js';
 import { buildPostAssetUrl } from './postsContent.js';
 import PostViz, { getPostVizTitle } from './PostViz.js';
 import styles from './PostsPage.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type PostMarkdownRendererProps = {
   markdown: string;
@@ -48,7 +49,7 @@ const getCarouselSlideTitle = (block: PostMarkdownBlock, index: number): string 
     return block.text;
   }
 
-  return `Visualization ${index + 1}`;
+  return tr('Visualization {number}', { number: index + 1 });
 };
 
 const clampSlideIndex = (index: number, slideCount: number): number => Math.min(Math.max(index, 0), slideCount - 1);
@@ -168,7 +169,7 @@ const PostImageFigure = ({ block, assetBasePath }: { block: ImageBlock; assetBas
 
   if (!src) return null;
 
-  const openLabel = block.alt ? `Open image preview: ${block.alt}` : 'Open image preview';
+  const openLabel = block.alt ? tr('Open image preview: {alt}', { alt: block.alt }) : tr('Open image preview');
 
   return (
     <figure className={styles.postImageFigure}>
@@ -185,7 +186,7 @@ const PostImageFigure = ({ block, assetBasePath }: { block: ImageBlock; assetBas
           type="button"
           className={`${styles.postImageFullscreen} ${styles.postImageFullscreenOpen}`}
           onClick={() => setPreviewOpen(false)}
-          aria-label="Close image preview"
+          aria-label={tr('Close image preview')}
         >
           <img className={styles.postImageFullscreenImage} src={src} alt="" decoding="async" />
         </button>
@@ -362,15 +363,15 @@ const VizGroupCarousel = ({ block, assetBasePath }: { block: VizGroupBlock; asse
   };
 
   if (slideCount === 0) {
-    return <p className={styles.vizFallback}>Visualization group has no items.</p>;
+    return <p className={styles.vizFallback}>{tr('Visualization group has no items.')}</p>;
   }
 
   return (
     <section
       className={styles.vizCarousel}
       role="group"
-      aria-roledescription="carousel"
-      aria-label={`${block.title} visualizations`}
+      aria-roledescription={tr('carousel')}
+      aria-label={tr('{title} visualizations', { title: block.title })}
       data-testid="ce-posts-viz-carousel"
       tabIndex={0}
       onKeyDown={onCarouselKeyDown}
@@ -381,8 +382,12 @@ const VizGroupCarousel = ({ block, assetBasePath }: { block: VizGroupBlock; asse
             key={`viz-carousel-slide-${slideIndex}`}
             className={styles.vizCarouselSlide}
             role="group"
-            aria-roledescription="slide"
-            aria-label={`${slideIndex + 1} of ${slideCount}: ${slideTitles[slideIndex]}`}
+            aria-roledescription={tr('slide')}
+            aria-label={tr('{number} of {count}: {title}', {
+              number: slideIndex + 1,
+              count: slideCount,
+              title: slideTitles[slideIndex],
+            })}
             data-active={slideIndex === activeIndex ? 'true' : 'false'}
             ref={(element) => {
               slideRefs.current[slideIndex] = element;
@@ -411,7 +416,7 @@ const VizGroupCarousel = ({ block, assetBasePath }: { block: VizGroupBlock; asse
         <button
           type="button"
           className={styles.vizCarouselButton}
-          aria-label="Previous visualization"
+          aria-label={tr('Previous visualization')}
           data-testid="ce-posts-viz-carousel-prev"
           data-carousel-control="true"
           disabled={activeIndex === 0}
@@ -419,13 +424,13 @@ const VizGroupCarousel = ({ block, assetBasePath }: { block: VizGroupBlock; asse
         >
           <FontAwesomeIcon icon={faArrowLeft} aria-hidden="true" />
         </button>
-        <div className={styles.vizCarouselDots} role="group" aria-label="Choose visualization slide">
+        <div className={styles.vizCarouselDots} role="group" aria-label={tr('Choose visualization slide')}>
           {slideTitles.map((slideTitle, slideIndex) => (
             <button
               key={`${slideTitle}-${slideIndex}`}
               type="button"
               className={styles.vizCarouselDot}
-              aria-label={`Go to slide ${slideIndex + 1}: ${slideTitle}`}
+              aria-label={tr('Go to slide {number}: {title}', { number: slideIndex + 1, title: slideTitle })}
               aria-current={activeIndex === slideIndex ? 'true' : undefined}
               data-testid={`ce-posts-viz-carousel-dot-${slideIndex}`}
               data-carousel-control="true"
@@ -439,7 +444,7 @@ const VizGroupCarousel = ({ block, assetBasePath }: { block: VizGroupBlock; asse
         <button
           type="button"
           className={styles.vizCarouselButton}
-          aria-label="Next visualization"
+          aria-label={tr('Next visualization')}
           data-testid="ce-posts-viz-carousel-next"
           data-carousel-control="true"
           disabled={activeIndex === slideCount - 1}

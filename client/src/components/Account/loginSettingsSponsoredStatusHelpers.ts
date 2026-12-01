@@ -1,3 +1,5 @@
+import { tr } from '../../utilities/i18n/translate';
+
 type SponsoredStatusEntry = Record<string, unknown> & {
   status?: string;
 };
@@ -34,10 +36,11 @@ type ResourceSponsorHintArgs = {
 };
 
 const SETTINGS_SPONSORSHIP_RESOURCES = Object.freeze([
-  { key: 'ai', title: 'AI' },
+  { key: 'ai', title: tr('AI') },
+  // i18n-ignore: brand name
   { key: 'arweave', title: 'Arweave' },
-  { key: 'rpc', title: 'RPC' },
-  { key: 'txGas', title: 'Tx gas' },
+  { key: 'rpc', title: tr('RPC') },
+  { key: 'txGas', title: tr('Tx gas') },
 ]);
 
 export const getSponsoredKeyAliases = (resourceKey: string = ''): string[] => {
@@ -67,63 +70,64 @@ export const formatSponsoredStatusMeta = (
   gateKind: 'sbt' | 'session' = 'session',
   checkStatus: SponsorshipCheckStatus = '',
 ) => {
-  if (checkStatus === 'checking') return { label: 'Checking', tone: 'muted', detail: 'Checking session sponsorship…' };
+  if (checkStatus === 'checking')
+    return { label: tr('Checking'), tone: 'muted', detail: tr('Checking session sponsorship…') };
   if (checkStatus === 'unavailable')
     return {
-      label: 'Check unavailable',
+      label: tr('Check unavailable'),
       tone: 'muted',
-      detail: 'Could not confirm sponsorship. Reopen Settings to try again.',
+      detail: tr('Could not confirm sponsorship. Reopen Settings to try again.'),
     };
   const status = entry?.status === 'unresolved' ? 'error' : entry?.status || 'no-gate';
   if (!hasActiveSponsor) {
-    return { label: 'Not sponsored', tone: 'muted', detail: 'This session does not pay for this.' };
+    return { label: tr('Not sponsored'), tone: 'muted', detail: tr('This session does not pay for this.') };
   }
   if (status === 'worker-managed') {
     return {
-      label: 'Sponsored',
+      label: tr('Sponsored'),
       tone: 'ok',
-      detail: 'The session pays for this. Who may use it follows the session’s own rules.',
+      detail: tr('The session pays for this. Who may use it follows the session’s own rules.'),
     };
   }
   if (status === 'granted') {
-    return { label: 'Gate unlocked', tone: 'ok', detail: 'Sponsored key is available for the active session.' };
+    return { label: tr('Gate unlocked'), tone: 'ok', detail: tr('Sponsored key is available for the active session.') };
   }
   if (status === 'denied') {
     return {
-      label: 'Gate locked',
+      label: tr('Gate locked'),
       tone: 'warn',
       detail:
         gateKind === 'sbt'
-          ? 'Sponsored key exists, but this wallet does not satisfy the SBT gate.'
-          : 'Sponsored key exists, but this identity does not satisfy the configured session gate.',
+          ? tr('Sponsored key exists, but this wallet does not satisfy the SBT gate.')
+          : tr('Sponsored key exists, but this identity does not satisfy the configured session gate.'),
     };
   }
   if (status === 'needs-wallet') {
     return {
-      label: 'Connect wallet',
+      label: tr('Connect wallet'),
       tone: 'warn',
-      detail: 'Connect a wallet to evaluate the sponsor gate for this session.',
+      detail: tr('Connect a wallet to evaluate the sponsor gate for this session.'),
     };
   }
   if (status === 'invalid-gate') {
-    return { label: 'Invalid gate', tone: 'warn', detail: 'This sponsor gate configuration is incomplete.' };
+    return { label: tr('Invalid gate'), tone: 'warn', detail: tr('This sponsor gate configuration is incomplete.') };
   }
   if (status === 'unknown' || status === 'error') {
     return {
-      label: 'Check unavailable',
+      label: tr('Check unavailable'),
       tone: 'muted',
-      detail: 'We could not confirm gate access for the active-session sponsor.',
+      detail: tr('We could not confirm gate access for the active-session sponsor.'),
     };
   }
   if (status === 'no-gate' && hasActiveSponsor) {
     return {
-      label: 'Sponsored',
+      label: tr('Sponsored'),
       tone: 'ok',
       // Says no more than is known: this status also shows before the access check has answered.
-      detail: 'The session pays for this.',
+      detail: tr('The session pays for this.'),
     };
   }
-  return { label: 'Not sponsored', tone: 'muted', detail: 'This session does not pay for this.' };
+  return { label: tr('Not sponsored'), tone: 'muted', detail: tr('This session does not pay for this.') };
 };
 
 export const buildLoginSettingsSponsorshipCard = ({
@@ -184,17 +188,25 @@ export const formatResourceSponsorHint = ({
   sponsoredKeys = {},
   sponsorSessions = {},
 }: ResourceSponsorHintArgs = {}) => {
-  const label = resourceLabel || resourceKey || 'resource';
+  const resource = resourceLabel || resourceKey || tr('resource');
   const activeHasSponsor = getSponsoredKeyAliases(resourceKey).some((alias) => !!sponsoredKeys?.[alias]);
   const otherSessions = (sponsorSessions?.byResource?.[resourceKey] || []).filter((entry) => !entry?.isActive);
+  const sessions = otherSessions.map((entry) => entry.label).join(', ');
   if (activeHasSponsor) {
-    if (!otherSessions.length) {
-      return `${label} sponsor is configured for the active session.`;
-    }
-    return `${label} sponsor is configured for the active session. Other sessions also sponsor ${label}: ${otherSessions.map((entry) => entry.label).join(', ')}.`;
+    if (!otherSessions.length) return tr('{resource} sponsor is configured for the active session.', { resource });
+    return tr(
+      '{resource} sponsor is configured for the active session. Other sessions also sponsor {resource}: {sessions}.',
+      { resource, sessions },
+    );
   }
   if (otherSessions.length) {
-    return `No active-session ${label} sponsor. Other sessions with ${label}: ${otherSessions.map((entry) => entry.label).join(', ')}. Switch sessions to use one.`;
+    return tr(
+      'No active-session {resource} sponsor. Other sessions with {resource}: {sessions}. Switch sessions to use one.',
+      {
+        resource,
+        sessions,
+      },
+    );
   }
-  return `No active-session ${label} sponsor configured.`;
+  return tr('No active-session {resource} sponsor configured.', { resource });
 };

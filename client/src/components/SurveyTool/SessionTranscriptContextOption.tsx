@@ -6,9 +6,11 @@ import ContextAccessPicker from '../Sessions/setup/ContextAccessPicker';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import type { useTranscriptContextUpload } from './useTranscriptContextUpload';
 import styles from './SurveyTool.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
-const ABOUT =
-  'Submitting also uploads the whole transcript as a file in this session’s context, showing that you added it. Everyone you choose here can read every speaker’s words, and the session’s AI can use them when it works for one of those people. Ask the group first.';
+const ABOUT = tr(
+  'Submitting also uploads the whole transcript as a file in this session’s context, showing that you added it. Everyone you choose here can read every speaker’s words, and the session’s AI can use them when it works for one of those people. Ask the group first.',
+);
 
 type Props = { upload: ReturnType<typeof useTranscriptContextUpload> };
 
@@ -25,13 +27,13 @@ export default function SessionTranscriptContextOption({ upload }: Props) {
             data-testid={E2E_TESTIDS.SESSION_TRANSCRIPT_CONTEXT}
             onChange={(event) => upload.setChosen(event.target.checked)}
           />
-          <span>Add transcript to context</span>
+          <span>{tr('Add transcript to context')}</span>
         </label>
         <button
           type="button"
           id={`ce-transcript-context-help-${id}`}
           className={styles.sessionInterviewHeaderButton}
-          aria-label="About adding the transcript to context"
+          aria-label={tr('About adding the transcript to context')}
           aria-describedby={`ce-transcript-context-about-${id}`}
         >
           <FontAwesomeIcon icon={faQuestionCircle} />
@@ -47,7 +49,7 @@ export default function SessionTranscriptContextOption({ upload }: Props) {
         <ContextAccessPicker
           id={`ce-transcript-context-access-${id}`}
           className={styles.sessionTranscriptContextAccess}
-          aria-label="Who can read the transcript"
+          aria-label={tr('Who can read the transcript')}
           value={upload.access}
           groups={upload.groups}
           allowAdminsOnly={upload.allowAdminsOnly}

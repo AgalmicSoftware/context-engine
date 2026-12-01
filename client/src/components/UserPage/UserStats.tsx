@@ -1,6 +1,7 @@
 /** @file UserStats.tsx */
 import React from 'react';
 import { Collapse } from 'reactstrap';
+import { tr } from '../../utilities/i18n/translate';
 import styles from './UserPage.module.scss'; // Adjust the import path as necessary
 
 type UserStatsProps = {
@@ -14,11 +15,11 @@ const UserStats = ({ userStats, collapseOpen, toggleCollapse }: UserStatsProps) 
   const renderStatItemCollapse = (statType: string) => {
     switch (statType) {
       case 'mostUniqueIdea':
-        return <p>More details about the most unique idea...</p>;
+        return <p>{tr('More details about the most unique idea...')}</p>;
       case 'surveysResponded':
-        return <p>Thumbnails for the surveys...</p>;
+        return <p>{tr('Thumbnails for the surveys...')}</p>;
       default:
-        return <p>Details not available</p>;
+        return <p>{tr('Details not available')}</p>;
     }
   };
 

@@ -5,9 +5,11 @@ import WorkerGroupCreateForm from '../Shared/WorkerGroupCreateForm';
 import styles from './SessionWizard.module.scss';
 import { SetupHelp, setupHelpId } from './setup/SetupPrimitives';
 import { MAX_PENDING_WORKER_GROUP_DRAFTS, type PendingWorkerGroupDraft } from './sessionWizardPendingWorkerGroups';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
-const GROUPS_HELP =
-  'Each group gets the same choices and fields as when you create one on the session page. Groups are made after this session’s Worker is deployed and verified.';
+const GROUPS_HELP = tr(
+  'Each group gets the same choices and fields as when you create one on the session page. Groups are made after this session’s Worker is deployed and verified.',
+);
 
 type SessionWorkerGroupDraftsPanelProps = {
   drafts?: PendingWorkerGroupDraft[];
@@ -19,7 +21,9 @@ type SessionWorkerGroupDraftsPanelProps = {
 };
 
 const getDraftTitle = (draft: PendingWorkerGroupDraft, index: number): string =>
-  draft.label.trim() ? `Group ${index + 1}: ${draft.label.trim()}` : `Group ${index + 1}`;
+  draft.label.trim()
+    ? tr('Group {number}: {name}', { number: index + 1, name: draft.label.trim() })
+    : tr('Group {number}', { number: index + 1 });
 
 const getDraftDomId = (groupId: string, index: number): string => {
   const safeGroupId = groupId.replace(/[^a-zA-Z0-9_-]/g, '-');
@@ -69,10 +73,14 @@ const SessionWorkerGroupDraftsPanel = ({
       <div className={styles.pendingWorkerGroupsHeader}>
         <div>
           <span className={styles.pendingWorkerGroupsTitle}>
-            <strong>Groups to create</strong>
-            <SetupHelp id="ce-new-worker-groups" label="Groups to create" help={GROUPS_HELP} />
+            <strong>{tr('Groups to create')}</strong>
+            <SetupHelp id="ce-new-worker-groups" label={tr('Groups to create')} help={GROUPS_HELP} />
           </span>
-          <span>{drafts.length ? `${drafts.length} queued` : 'Optional'}</span>
+          <span>
+            {drafts.length
+              ? trPlural(drafts.length, '{count} queued', '{count} queued', { count: drafts.length })
+              : tr('Optional')}
+          </span>
         </div>
       </div>
 
@@ -87,7 +95,7 @@ const SessionWorkerGroupDraftsPanel = ({
           aria-describedby={setupHelpId('ce-new-worker-groups')}
           data-testid="ce-new-worker-group-add"
         >
-          <FontAwesomeIcon icon={faPlus} aria-hidden="true" /> Create group
+          <FontAwesomeIcon icon={faPlus} aria-hidden="true" /> {tr('Create group')}
         </button>
       </div>
 
@@ -118,7 +126,7 @@ const SessionWorkerGroupDraftsPanel = ({
                       onClick={() => toggleDraftCollapsed(draft.groupId)}
                       aria-expanded={!collapsed}
                       aria-controls={bodyId}
-                      aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${title}`}
+                      aria-label={collapsed ? tr('Expand {title}', { title }) : tr('Collapse {title}', { title })}
                       data-ce-control-appearance="frameless"
                     >
                       <FontAwesomeIcon icon={collapsed ? faCaretDown : faCaretUp} />
@@ -127,7 +135,9 @@ const SessionWorkerGroupDraftsPanel = ({
                       type="button"
                       className={styles.pendingWorkerGroupIconButton}
                       onClick={() => onRemove(draft.groupId)}
-                      aria-label={`Remove ${draft.label || `Group ${index + 1}`}`}
+                      aria-label={tr('Remove {group}', {
+                        group: draft.label || tr('Group {number}', { number: index + 1 }),
+                      })}
                       data-ce-control-appearance="frameless"
                     >
                       <FontAwesomeIcon icon={faTrash} />
@@ -162,7 +172,9 @@ const SessionWorkerGroupDraftsPanel = ({
                     sessionSlug="pending-session"
                     submitTestId="ce-new-worker-group-draft-submit"
                     deferImageUpload={true}
-                    deferredImageStatusText="Image ready in this tab. It will upload after the session Worker is deployed."
+                    deferredImageStatusText={tr(
+                      'Image ready in this tab. It will upload after the session Worker is deployed.',
+                    )}
                     onDescriptionChange={(description) => onUpdate(draft.groupId, { description })}
                     onDocumentURLsChange={(documentURLs) => onUpdate(draft.groupId, { documentURLs })}
                     onImageFileChange={(imageFile) => onUpdate(draft.groupId, { imageFile })}

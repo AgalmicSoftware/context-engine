@@ -4,6 +4,7 @@ import { fetchWorkerWithAuth } from '../../utilities/worker/workerAuth';
 import { defaultStrictAllowDemoFallback } from '../../utilities/worker/workerSessionResolution.js';
 import { toStr } from '../../utilities/shared/primitives.js';
 import { groupReadHeaders } from '../../utilities/worker/workerGroupReadProof';
+import { tr } from '../../utilities/i18n/translate';
 
 export type SessionAgentStyle = 'general' | 'detailed';
 
@@ -112,9 +113,12 @@ const post = async (path: string, body: Record<string, unknown>, options: Sessio
       });
   const result = asRecord(await response.json().catch(() => ({})));
   // A Session Worker from before signed-out asking answers 401 too.
-  if (!options.account && response.status === 401) throw new SignInToAsk('Sign in to ask the Session Agent.');
+  if (!options.account && response.status === 401) throw new SignInToAsk(tr('Sign in to ask the Session Agent.'));
   if (!response.ok) {
-    throw new Error(toStr(result.error) || `The Session Worker couldn’t answer (${response.status}). Try again.`);
+    throw new Error(
+      toStr(result.error) ||
+        tr('The Session Worker couldn’t answer ({status}). Try again.', { status: response.status }),
+    );
   }
   return result;
 };

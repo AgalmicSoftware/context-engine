@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 import { updateSubmittedSinceLastEdit } from './surveyToolUtils';
 import { buildQuestionRoutePath } from '../../utilities/survey/questionRouting.js';
 import type { ResponseSlice, UnknownRecord } from './surveyToolTypes.js';
@@ -1505,10 +1506,10 @@ export const buildDecryptEditStartState = (): SurveyDecryptEditStartStatePatch =
 });
 
 export const buildDecryptEditFailureState = (
-  submissionError: unknown = 'Decryption failed.',
+  submissionError: unknown = tr('Decryption failed.'),
 ): SurveyDecryptEditFailureStatePatch => ({
   isDecrypting: false,
-  submissionError: String(submissionError || 'Decryption failed.'),
+  submissionError: String(submissionError || tr('Decryption failed.')),
 });
 
 export const buildParsedViewAddressAnswersState = (
@@ -1599,11 +1600,11 @@ export const buildSubmitStartState = (): SurveySubmitStartStatePatch => ({
 });
 
 export const buildSubmitPreparationErrorState = (
-  submissionError: unknown = 'No new or changed responses to submit.',
+  submissionError: unknown = tr('No new or changed responses to submit.'),
 ): SurveySubmitPreparationErrorStatePatch => ({
   isSubmitting: false,
   submitProgress: 0,
-  submissionError: String(submissionError || 'No new or changed responses to submit.'),
+  submissionError: String(submissionError || tr('No new or changed responses to submit.')),
 });
 
 // Regression guard: keep optimistic response state, baseline, and completion flag aligned;
@@ -1643,7 +1644,7 @@ export const buildSubmitSuccessState = ({
 
 export const buildSubmitFailureState = ({
   submittedSinceLastEdit = false,
-  submissionError = 'Submission failed.',
+  submissionError = tr('Submission failed.'),
 }: {
   submittedSinceLastEdit?: unknown;
   submissionError?: unknown;
@@ -1652,7 +1653,7 @@ export const buildSubmitFailureState = ({
   submitProgress: 0,
   submissionComplete: false,
   submittedSinceLastEdit,
-  submissionError: String(submissionError || 'Submission failed.'),
+  submissionError: String(submissionError || tr('Submission failed.')),
 });
 
 export const buildCurrentStepState = (currentStep: unknown): SurveyCurrentStepStatePatch => ({
@@ -1766,6 +1767,7 @@ export const buildSurveyQuestionsFullLoadingProgressState = ({
   const isHydrating = matchedProgress?.phase === 'hydrate';
   const hasFullLoadingProgress = scanProgressDisplay.requestedTotalBlocks > 0 || isHydrating;
   const hydrateDoneClamped = Math.min(hydrateDone, hydrateDiscovered);
+  const itemsLeft = Math.max(0, hydrateDiscovered - hydrateDoneClamped);
 
   return {
     questionScanProgress: matchedProgress,
@@ -1775,7 +1777,7 @@ export const buildSurveyQuestionsFullLoadingProgressState = ({
     isHydrating,
     hasFullLoadingProgress,
     metaLeftText: isHydrating
-      ? `${Math.max(0, hydrateDiscovered - hydrateDoneClamped)} items left`
+      ? trPlural(itemsLeft, '{count} items left', '{count} items left', { count: itemsLeft })
       : scanProgressDisplay.metaLeftText,
     metaRightText: isHydrating ? `${hydrateDoneClamped} / ${hydrateDiscovered}` : scanProgressDisplay.metaRightText,
     fillStyle: buildSurveyQuestionsFullLoadingProgressFillStyle({
@@ -1954,6 +1956,7 @@ export const buildSurveyQuestionsJsonForDisplayState = ({
   if (noResponse) {
     return {
       jsonForDisplay: {
+        // i18n-ignore: a value in the response JSON panel, shown as raw data
         message: `No response found for ${singleQuestionMode ? 'question' : 'survey'} from address: ${
           viewAddress || responderAddress || 'N/A'
         }`,
@@ -1964,7 +1967,8 @@ export const buildSurveyQuestionsJsonForDisplayState = ({
   return {
     jsonForDisplay: isOwnResponse
       ? userAnswers || jsonPreview
-      : parsedViewAddressAnswers || { info: 'Loading viewed response...' },
+      : // i18n-ignore: a value in the response JSON panel, shown as raw data
+        parsedViewAddressAnswers || { info: 'Loading viewed response...' },
   };
 };
 
@@ -2037,8 +2041,8 @@ export const buildSurveyQuestionsRouteViewDisplayState = ({
     singleQuestionMode || (isStandalone && Array.isArray(questionPool) && questionPool.length === 1);
   const showViewAnswersButton = (viewAddress || responderAddress) && (!isOwnResponse || !isEditing);
   const viewAnswersButtonText = viewingAnswers
-    ? ` Fill out ${singleQuestionMode ? 'question' : 'survey'}`
-    : ` View ${shortenedViewAddress} ${singleQuestionMode ? 'answer' : 'answers'}`;
+    ? ` ${singleQuestionMode ? tr('Fill out question') : tr('Fill out survey')}`
+    : ` ${singleQuestionMode ? tr('View {address} answer', { address: shortenedViewAddress }) : tr('View {address} answers', { address: shortenedViewAddress })}`;
 
   return {
     viewedAddressRaw,
@@ -2095,7 +2099,9 @@ export const buildSurveyQuestionsSubmitFooterDisplayState = ({
       (singleQuestionSubmittedIndicatorActive && !!responseUrl));
   // Shown with its seconds, as every Submit's running label is, so it ends without dots. Saving while answers are
   // encrypted too, as the pile says.
-  const uploadStatusText = submitCountText ? `Saving ${String(submitCountText)}` : 'Saving';
+  const uploadStatusText = submitCountText
+    ? tr('Saving {progress}', { progress: String(submitCountText) })
+    : tr('Saving');
   const submitDisabled = !!(isSubmitting || (singleQuestionMode && hasMaskedCurrentQuestionPayload));
   const canEditQuestions = !userHasResponse || !!startFresh || !!isEditing;
   const hasPendingEdits = !!isDirty || pendingCount > 0;

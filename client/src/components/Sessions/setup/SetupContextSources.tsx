@@ -16,6 +16,7 @@ import { CONTEXT_ANALYZE_HELP, CONTEXT_CARDS_HELP, FILE_ACCESS_HELP } from './Co
 import { SetupCheck, SetupField, setupHelpId } from './SetupPrimitives';
 import { asList, asRecord, text, type SetupDraft } from './setupSectionTypes';
 import styles from './SessionSetup.module.scss';
+import { tr } from '../../../utilities/i18n/translate';
 
 /** A file chosen in setup; it is uploaded once the session exists. */
 type PendingFile = { file: File; analyze: boolean };
@@ -59,10 +60,14 @@ export const readContextFiles = (draft: SetupDraft): ContextFileEntry[] =>
 /** A group set up before Create, which Create makes before the files are added. */
 export type SetupGroupOption = { groupId: string; label: string };
 
-const FILE_VISIBILITY_HELP = `${FILE_ACCESS_HELP} Groups set up under Access and identity are made at Create, before these files are added.`;
+const FILE_VISIBILITY_HELP = tr(
+  '{fileAccessHelp} Groups set up under Access and identity are made at Create, before these files are added.',
+  { fileAccessHelp: FILE_ACCESS_HELP },
+);
 
-const ATTACH_AGAIN_HELP =
-  'The page holds chosen files only until it reloads. Choose this file again so Create can add it.';
+const ATTACH_AGAIN_HELP = tr(
+  'The page holds chosen files only until it reloads. Choose this file again so Create can add it.',
+);
 
 // What a file's Visible to shows. One locked to groups no longer set up stays with admins, never wider.
 const accessOf = (entry: ContextFileEntry, groups: SetupGroupOption[]): ContextFileAccess => {
@@ -125,9 +130,13 @@ export const SetupContextFiles = ({ draft, onChange, pending, groups = [], sessi
             <div className={styles.listRowBody}>
               <span className={styles.fieldLabel}>{entry.name}</span>
               {chosen ? (
-                <span className={styles.hint}>Added to the session after Create.</span>
+                <span className={styles.hint}>{tr('Added to the session after Create.')}</span>
               ) : (
-                <SetupField id={`ce-setup-context-file-again-${index}`} label="Attach again" help={ATTACH_AGAIN_HELP}>
+                <SetupField
+                  id={`ce-setup-context-file-again-${index}`}
+                  label={tr('Attach again')}
+                  help={ATTACH_AGAIN_HELP}
+                >
                   <Input
                     id={`ce-setup-context-file-again-${index}`}
                     type="file"
@@ -136,7 +145,11 @@ export const SetupContextFiles = ({ draft, onChange, pending, groups = [], sessi
                   />
                 </SetupField>
               )}
-              <SetupField id={`ce-setup-context-file-access-${index}`} label="Visible to" help={FILE_VISIBILITY_HELP}>
+              <SetupField
+                id={`ce-setup-context-file-access-${index}`}
+                label={tr('Visible to')}
+                help={FILE_VISIBILITY_HELP}
+              >
                 <ContextAccessPicker
                   id={`ce-setup-context-file-access-${index}`}
                   value={accessOf(entry, named)}
@@ -151,7 +164,7 @@ export const SetupContextFiles = ({ draft, onChange, pending, groups = [], sessi
               {chosen && isAiRead(chosen.file) ? (
                 <SetupCheck
                   id={`ce-setup-context-file-analyze-${index}`}
-                  label="Analyze with the session’s AI"
+                  label={tr('Analyze with the session’s AI')}
                   help={CONTEXT_ANALYZE_HELP}
                   checked={chosen.analyze}
                   onChange={(analyze) => pending.set(entry.name, { ...chosen, analyze })}
@@ -161,13 +174,13 @@ export const SetupContextFiles = ({ draft, onChange, pending, groups = [], sessi
             <button
               type="button"
               className={styles.button}
-              aria-label={`Remove ${entry.name}`}
+              aria-label={tr('Remove {name}', { name: entry.name })}
               onClick={() => {
                 pending.set(entry.name, null);
                 save(entries.filter((other) => other.name !== entry.name));
               }}
             >
-              Remove
+              {tr('Remove')}
             </button>
           </div>
         );
@@ -193,9 +206,11 @@ export const SetupContextFiles = ({ draft, onChange, pending, groups = [], sessi
       ) : null}
       <SetupCheck
         id="ce-setup-context-cards"
-        label="AI analyze"
+        label={tr('AI analyze')}
         help={
-          sessionConfig ? `${CONTEXT_CARDS_HELP} The session is made: change this in its Settings.` : CONTEXT_CARDS_HELP
+          sessionConfig
+            ? tr('{cardsHelp} The session is made: change this in its Settings.', { cardsHelp: CONTEXT_CARDS_HELP })
+            : CONTEXT_CARDS_HELP
         }
         checked={cards}
         disabled={!!sessionConfig}
@@ -213,9 +228,10 @@ type PublisherProps = Omit<FilesProps, 'sessionConfig'> & {
   account: string;
 };
 
-const WORKER_READS_LINKS = 'The session reads its linked pages for the AI by itself.';
-const LINKS_NOT_READ_HERE =
-  'The session could not be asked whether it reads its linked pages by itself, so they are not read from here. If they do not appear among its files, add them there.';
+const WORKER_READS_LINKS = tr('The session reads its linked pages for the AI by itself.');
+const LINKS_NOT_READ_HERE = tr(
+  'The session could not be asked whether it reads its linked pages by itself, so they are not read from here. If they do not appear among its files, add them there.',
+);
 
 // After Create: uploads the chosen files (reading PDFs when asked) and reads
 // the session's links for its AI, as the Context section on its page does.
@@ -275,8 +291,8 @@ export const SetupContextPublisher = ({
     return (
       <p className={styles.hint}>
         {entries.length
-          ? 'Files are added to the session once it is created.'
-          : 'Links can be read for the AI once the session is created.'}
+          ? tr('Files are added to the session once it is created.')
+          : tr('Links can be read for the AI once the session is created.')}
       </p>
     );
   }
@@ -288,7 +304,7 @@ export const SetupContextPublisher = ({
     const made = new Set(groups.map((group) => group.groupId));
     for (const entry of entries) {
       const chosen = pending.files[entry.name];
-      setStatus(`Adding ${entry.name}…`);
+      setStatus(tr('Adding {name}…', { name: entry.name }));
       // A file meant for groups Create didn't make goes to those it made, or stays with admins, never wider.
       const lockedTo = (entry.groupIds || []).filter((groupId) => made.has(groupId));
       const access = entry.groupIds?.length
@@ -301,25 +317,36 @@ export const SetupContextPublisher = ({
         added.push(entry.name);
         pending.set(entry.name, null);
         if (chosen.analyze && isAiRead(chosen.file)) {
-          setStatus(`The session’s AI is reading ${entry.name}…`);
+          setStatus(tr('The session’s AI is reading {name}…', { name: entry.name }));
           await readContextPdf(id, options).catch((error: unknown) =>
             problems.push(
-              `${entry.name} was added, but the AI could not read it: ${error instanceof Error ? error.message : ''}`,
+              tr('{name} was added, but the AI could not read it: {problem}', {
+                name: entry.name,
+                problem: error instanceof Error ? error.message : '',
+              }),
             ),
           );
         }
       } catch (error) {
-        problems.push(`${entry.name}: ${error instanceof Error ? error.message : 'could not be added.'}`);
+        problems.push(
+          error instanceof Error
+            ? `${entry.name}: ${error.message}`
+            : tr('{name}: could not be added.', { name: entry.name }),
+        );
       }
     }
     if (readLinks) {
       for (const link of links) {
-        setStatus(`Reading ${link.url}…`);
+        setStatus(tr('Reading {url}…', { url: link.url }));
         try {
           await addContextLink({ url: link.url, title: link.label }, options);
           setReadUrls((done) => [...done, link.url]);
         } catch (error) {
-          problems.push(`${link.url}: ${error instanceof Error ? error.message : 'could not be read.'}`);
+          problems.push(
+            error instanceof Error
+              ? `${link.url}: ${error.message}`
+              : tr('{url}: could not be read.', { url: link.url }),
+          );
         }
       }
     }
@@ -327,7 +354,7 @@ export const SetupContextPublisher = ({
       ['contextFiles'],
       readContextFiles(draft).filter((entry) => !added.includes(entry.name)),
     );
-    setStatus(problems.length ? problems.join(' ') : 'Context added to the session.');
+    setStatus(problems.length ? problems.join(' ') : tr('Context added to the session.'));
     setBusy(false);
   };
   return (
@@ -335,8 +362,8 @@ export const SetupContextPublisher = ({
       {links.length && workerReads === false ? (
         <SetupCheck
           id="ce-setup-context-read-links"
-          label="Read the linked pages for the AI"
-          help="The Session Worker reads each link’s page and keeps its text for the session’s AI."
+          label={tr('Read the linked pages for the AI')}
+          help={tr('The Session Worker reads each link’s page and keeps its text for the session’s AI.')}
           checked={askedToRead}
           onChange={setReadLinks}
         />
@@ -354,7 +381,7 @@ export const SetupContextPublisher = ({
           data-testid="ce-setup-context-publish"
           onClick={() => void publish()}
         >
-          {busy ? 'Adding…' : 'Add context to the session'}
+          {busy ? tr('Adding…') : tr('Add context to the session')}
         </button>
       </div>
       {status ? (

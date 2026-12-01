@@ -13,6 +13,7 @@ import {
   normalizeContractKeyParam,
 } from './contractMetadata.js';
 import styles from './DocsPage.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type ContractAddressEntry = {
   address: string;
@@ -127,10 +128,10 @@ const ContractViewer = ({
       void copyText(source).then((done) => {
         if (!done) {
           selectText(sourceRefs.current[contractKey]?.querySelector('code') || null);
-          notify.warn("Copying isn't allowed here, so the contract source is selected. Copy it yourself.");
+          notify.warn(tr("Copying isn't allowed here, so the contract source is selected. Copy it yourself."));
           return;
         }
-        notify.success('Copied to clipboard');
+        notify.success(tr('Copied to clipboard'));
         setCopiedContractKey(contractKey);
         scheduleCopyReset('copiedContractKey', () => setCopiedContractKey(''));
       });
@@ -206,7 +207,7 @@ const ContractViewer = ({
                     onClick={(event) => event.stopPropagation()}
                   >
                     {getShortenedAddress(addressEntry.address, true, addressEntry.explorerUrl)}
-                    {addressEntry.testnet && <span className={styles.testnetLabel}> (Testnet)</span>}
+                    {addressEntry.testnet && <span className={styles.testnetLabel}>{tr(' (Testnet)')}</span>}
                   </div>
                 ))}
               </div>
@@ -222,7 +223,7 @@ const ContractViewer = ({
               </div>
               {!isCompact && (
                 <div className={styles.contractToggleRow}>
-                  <span>{isOpen ? 'Hide' : 'View'}</span>
+                  <span>{isOpen ? tr('Hide') : tr('View')}</span>
                   <FontAwesomeIcon icon={isOpen ? faCaretUp : faCaretDown} className={styles.contractToggleIcon} />
                 </div>
               )}
@@ -230,7 +231,9 @@ const ContractViewer = ({
           );
         })
       ) : (
-        <div className={styles.contractEmptyState}>No smart contract details are available for this session yet.</div>
+        <div className={styles.contractEmptyState}>
+          {tr('No smart contract details are available for this session yet.')}
+        </div>
       )}
     </div>
   );
@@ -266,15 +269,15 @@ const ContractViewer = ({
                   type="button"
                   className={`${styles.copyButton} ${copiedContractKey === contract.key ? styles.copyButtonSuccess : ''}`}
                   onClick={() => handleCopyContract(contract.key, contract.source)}
-                  aria-label="Copy contract source"
-                  title="Copy contract source"
+                  aria-label={tr('Copy contract source')}
+                  title={tr('Copy contract source')}
                 >
                   <FontAwesomeIcon icon={copiedContractKey === contract.key ? faCheck : faCopy} />
                 </button>
                 {isCompact ? (
                   onClose && (
                     <button type="button" className={styles.collapseButton} onClick={onClose}>
-                      Close
+                      {tr('Close')}
                     </button>
                   )
                 ) : (
@@ -283,7 +286,7 @@ const ContractViewer = ({
                     className={styles.collapseButton}
                     onClick={() => handleContractToggle(contract.key)}
                   >
-                    Close
+                    {tr('Close')}
                   </button>
                 )}
               </div>
@@ -316,7 +319,7 @@ const ContractViewer = ({
         aria-controls="contract-section"
         data-testid={CONTRACT_VIEWER_TOGGLE_TESTID}
       >
-        <span className={styles.contractsToggleLabel}>Smart Contracts</span>
+        <span className={styles.contractsToggleLabel}>{tr('Smart Contracts')}</span>
         <span className={styles.contractsToggleIcon}>
           <FontAwesomeIcon icon={contractsOpen ? faCaretUp : faCaretDown} />
         </span>

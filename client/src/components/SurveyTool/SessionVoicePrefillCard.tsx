@@ -11,12 +11,15 @@ import { getWorkerSessionToken } from '../../utilities/worker/workerAuth';
 import SessionInterviewMemoryKickoffCard from './SessionInterviewMemoryKickoffCard';
 import { useSessionPrefillKickoff } from './useSessionPrefillKickoff';
 import styles from './SurveyTool.module.scss';
+import { displayLocale, tr } from '../../utilities/i18n/translate';
 
-const PREFILL_ABOUT =
-  'Your AI drafts answers from what it knows about you, and you review them here before anything is submitted.';
-const CAN_SUBMIT_ABOUT = 'If checked, the prompt can hold a key and the AI can act on your behalf.';
-const KEY_ABOUT =
-  'The prompt holds a key to this session. With it an AI can submit answers as you; yours is told to show you its answers and wait for your yes, but nothing stops whoever holds the prompt. Paste it only into your own AI: a chat app keeps what you paste in its history. The key ends with your sign-in, or when you sign agents out.';
+const PREFILL_ABOUT = tr(
+  'Your AI drafts answers from what it knows about you, and you review them here before anything is submitted.',
+);
+const CAN_SUBMIT_ABOUT = tr('If checked, the prompt can hold a key and the AI can act on your behalf.');
+const KEY_ABOUT = tr(
+  'The prompt holds a key to this session. With it an AI can submit answers as you; yours is told to show you its answers and wait for your yes, but nothing stops whoever holds the prompt. Paste it only into your own AI: a chat app keeps what you paste in its history. The key ends with your sign-in, or when you sign agents out.',
+);
 
 type Props = {
   sessionSlug?: string;
@@ -51,8 +54,8 @@ const Help = ({ id, label, children }: { id: string; label: string; children: Re
 );
 
 // Said on the card when the box is ticked and the prompt still has no key.
-export const NO_KEY_YET = 'The prompt has no AI key yet.';
-export const DRAFT_ONLY_SESSION = 'This session lets an AI draft only, so the prompt has no key.';
+export const NO_KEY_YET = tr('The prompt has no AI key yet.');
+export const DRAFT_ONLY_SESSION = tr('This session lets an AI draft only, so the prompt has no key.');
 
 /**
  * The voice chooser's own-AI option: a prompt to paste into ChatGPT or Claude. Signed in, where the session
@@ -140,7 +143,8 @@ export default function SessionVoicePrefillCard({
     noteCopied();
     return true;
   };
-  const clock = (time: string) => new Date(time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const clock = (time: string) =>
+    new Date(time).toLocaleTimeString(displayLocale(), { hour: '2-digit', minute: '2-digit' });
   // Ticked, with the key in the prompt: said under the box before anything is copied, so the person knows what
   // the text they are about to paste holds.
   const heldUntil = canSubmit && agentKey.promptKey ? clock(agentKey.promptKey.key.expiresAt) : '';
@@ -154,8 +158,8 @@ export default function SessionVoicePrefillCard({
       data-testid={E2E_TESTIDS.SESSION_VOICE_PREFILL}
     >
       <div className={styles.sessionVoicePrefillHeading}>
-        <h3 id="ce-session-voice-prefill-title">Have AI draft your answers</h3>
-        <Help id="ce-session-voice-prefill-help" label="About having AI draft your answers">
+        <h3 id="ce-session-voice-prefill-title">{tr('Have AI draft your answers')}</h3>
+        <Help id="ce-session-voice-prefill-help" label={tr('About having AI draft your answers')}>
           {PREFILL_ABOUT}
         </Help>
       </div>
@@ -175,17 +179,17 @@ export default function SessionVoicePrefillCard({
               aria-describedby="ce-session-voice-prefill-submit-help-about"
               data-testid={E2E_TESTIDS.SESSION_VOICE_PREFILL_CAN_SUBMIT}
             />
-            AI can submit for me
+            {tr('AI can submit for me')}
           </label>
-          <Help id="ce-session-voice-prefill-submit-help" label="About letting AI submit for you">
+          <Help id="ce-session-voice-prefill-submit-help" label={tr('About letting AI submit for you')}>
             {CAN_SUBMIT_ABOUT}
           </Help>
         </div>
       ) : null}
       {heldUntil ? (
         <div className={styles.sessionVoicePrefillChoice} data-testid={E2E_TESTIDS.SESSION_VOICE_PREFILL_KEY_NOTE}>
-          <span>The prompt holds your AI key, for this session only, until {heldUntil}.</span>
-          <Help id="ce-session-voice-prefill-key-help" label="About your AI key">
+          <span>{tr('The prompt holds your AI key, for this session only, until {time}.', { time: heldUntil })}</span>
+          <Help id="ce-session-voice-prefill-key-help" label={tr('About your AI key')}>
             {KEY_ABOUT}
           </Help>
         </div>
@@ -198,7 +202,7 @@ export default function SessionVoicePrefillCard({
         promptCopied={promptCopied}
         onCopyPrompt={copyPrompt}
         // The prompt is about to take the key: a copy now would give the one without it.
-        holdCopy={keysOffered && account && canSubmit && (!worker || agentKey.making) ? 'Adding your AI key…' : ''}
+        holdCopy={keysOffered && account && canSubmit && (!worker || agentKey.making) ? tr('Adding your AI key…') : ''}
         onCopiedByHand={noteCopied}
       >
         {/* Ticked, but the prompt has no key: said, so a copy without one is never a surprise. The status
@@ -220,14 +224,14 @@ export default function SessionVoicePrefillCard({
           ) : null}
           {canSubmit && agentKey.keyMissing ? (
             <button type="button" className={styles.sessionVoicePrefillAddKey} onClick={agentKey.ask}>
-              Add my AI key
+              {tr('Add my AI key')}
             </button>
           ) : null}
         </div>
         {expiry ? (
           <div className={styles.sessionVoicePrefillChoice} data-testid={E2E_TESTIDS.SESSION_VOICE_PREFILL_KEY_NOTE}>
-            <span>Key can answer as you until {expiry}</span>
-            <Help id="ce-session-voice-prefill-key-help" label="About your AI key">
+            <span>{tr('Key can answer as you until {time}', { time: expiry })}</span>
+            <Help id="ce-session-voice-prefill-key-help" label={tr('About your AI key')}>
               {KEY_ABOUT}
             </Help>
           </div>

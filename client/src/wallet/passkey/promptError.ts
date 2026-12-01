@@ -1,3 +1,5 @@
+// i18n-ignore-file: sign-in code (owner's rule): its errors become passkey and login-file statuses that the Account
+// components match by their English words (isPasskeyProblem, LOGIN_FILE_STATUSES, LoginFileDueModal KNOWN)
 /**
  * Browsers report a passkey prompt that was closed, ran past its 60 s limit, or opened while the
  * page was not in front as "The operation either timed out or was not allowed" or "The document is

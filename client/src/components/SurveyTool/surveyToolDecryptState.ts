@@ -1,3 +1,5 @@
+import { tr } from '../../utilities/i18n/translate';
+
 type UnknownRecord = Record<string, unknown>;
 
 const isRecord = (value: unknown): value is UnknownRecord =>
@@ -63,7 +65,7 @@ export const buildQuestionFieldDisplayState = ({
   answerDecryptState = null,
   additionalDecryptState = null,
   hasAdditionalContent = false,
-  decryptTooltip = 'Login to decrypt this encrypted field.',
+  decryptTooltip = tr('Login to decrypt this encrypted field.'),
 }: {
   answer?: unknown;
   additional?: unknown;
@@ -130,11 +132,11 @@ export const buildQuestionRenderDisplayState = ({
 };
 
 export const buildQuestionFieldDecryptControlDisplayState = ({
-  actionLabel = 'Decrypt Answer',
+  actionLabel = tr('Decrypt Answer'),
   allowDecrypt = false,
   autoDecryptEnabled = false,
   busy = false,
-  decryptTooltip = 'Login to decrypt this encrypted field.',
+  decryptTooltip = tr('Login to decrypt this encrypted field.'),
   isDecrypting = false,
   showBusySpinnerWhenAutoDecryptEnabled = false,
   wrapperStyle = undefined,

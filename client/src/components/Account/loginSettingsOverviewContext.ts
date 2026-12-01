@@ -4,6 +4,7 @@ import type {
   resolveSessionCapabilityProjection,
 } from '../../utilities/session/sessionCapabilityProjection';
 import { isCryptoMode } from '../../utilities/ui/terminology.js';
+import { tr } from '../../utilities/i18n/translate';
 import { buildLoginSettingsSponsorshipCards, type SponsoredAccessRecord } from './loginSettingsSponsoredStatusHelpers';
 
 type SettingsSessionDescriptor = Record<string, unknown> & {
@@ -101,8 +102,8 @@ export const getLoginSettingsOverviewContext = (host: LoginSettingsOverviewHost)
     host._sessionCapabilityProjectionResolver?.(sessionConfig, presence) || FAIL_CLOSED_SESSION_CAPABILITIES;
   const walletNet = host.props.provider === 'wagmi' ? host.props.wagmiNetwork : host.props.network;
   const targetNetwork = host.getTargetNetwork();
-  const targetNetworkName = targetNetwork?.name || 'not configured';
-  const walletNetworkName = walletNet?.name || 'not connected';
+  const targetNetworkName = targetNetwork?.name || tr('not configured');
+  const walletNetworkName = walletNet?.name || tr('not connected');
   const targetId = Number(targetNetwork.id);
   const needsNetworkSwitch =
     capabilities.showNetworkControls &&

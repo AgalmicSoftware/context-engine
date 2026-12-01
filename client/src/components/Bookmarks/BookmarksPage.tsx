@@ -12,6 +12,7 @@ import { notify } from '../../utilities/ui/notify.js';
 import { sbtBasePath, t } from '../../utilities/ui/terminology.js';
 import styles from './BookmarksPage.module.scss';
 import { createLogger } from '../../utilities/logging.js';
+import { tr } from '../../utilities/i18n/translate';
 
 const log = createLogger('BookmarksPage');
 const hasBookmarkFields = (value: unknown): value is Readonly<Record<string, unknown>> => value != null;
@@ -226,12 +227,12 @@ const userLabel = (user: BookmarkUser) => {
 };
 
 const sectionConfigs: SectionConfig[] = [
-  { key: 'users', label: 'Users', emptyText: 'No user bookmarks yet.' },
-  { key: 'surveys', label: 'Surveys', emptyText: 'No survey bookmarks yet.' },
-  { key: 'questions', label: 'Questions', emptyText: 'No question bookmarks yet.' },
-  { key: 'sbts', label: t('sbts'), emptyText: `No ${t('sbtLower')} bookmarks yet.` },
-  { key: 'filters', label: 'Filters', emptyText: 'No filter bookmarks yet.' },
-  { key: 'atlasNodes', label: 'Atlas Nodes', emptyText: 'No atlas bookmarks yet.' },
+  { key: 'users', label: tr('Users'), emptyText: tr('No user bookmarks yet.') },
+  { key: 'surveys', label: tr('Surveys'), emptyText: tr('No survey bookmarks yet.') },
+  { key: 'questions', label: tr('Questions'), emptyText: tr('No question bookmarks yet.') },
+  { key: 'sbts', label: t('sbts'), emptyText: tr('No {sbt} bookmarks yet.', { sbt: t('sbtLower') }) },
+  { key: 'filters', label: tr('Filters'), emptyText: tr('No filter bookmarks yet.') },
+  { key: 'atlasNodes', label: tr('Atlas Nodes'), emptyText: tr('No atlas bookmarks yet.') },
 ];
 
 const getFilterCopyValue = (filterEntry: FilterEntry) => {
@@ -349,7 +350,7 @@ const buildFilterChips = (filterState: unknown): FilterChip[] => {
 
   const top = state.topQuestions;
   if (top !== null && top !== undefined && String(top).trim() !== '') {
-    chips.push({ type: 'top', label: `Top ${top}` });
+    chips.push({ type: 'top', label: tr('Top {count}', { count: String(top) }) });
   }
 
   const types = Array.isArray(state.questionTypes) ? state.questionTypes : [];
@@ -371,11 +372,11 @@ const buildFilterChips = (filterState: unknown): FilterChip[] => {
   tagSet.forEach((tag) => chips.push({ type: 'tag', label: `#${tag}` }));
 
   const ai = toText(state.aiFilter);
-  if (ai) chips.push({ type: 'ai', label: `AI: ${ai}` });
+  if (ai) chips.push({ type: 'ai', label: tr('AI: {filter}', { filter: ai }) });
 
   const sbtFilter = state.sbtFilter || null;
   const sbtChips: FilterChip[] = [];
-  const addSbtItems = (prefix: string, entries: unknown) => {
+  const addSbtItems = (chipLabel: (name: string) => string, entries: unknown) => {
     if (!Array.isArray(entries)) return;
     entries.forEach((entry) => {
       let name = '';
@@ -388,22 +389,29 @@ const buildFilterChips = (filterState: unknown): FilterChip[] => {
       }
       const display = name || shortenId(address, 6, 4) || shortenId(entry, 6, 4);
       if (display) {
-        sbtChips.push({ type: 'sbt', label: `${prefix} ${display}`.trim() });
+        sbtChips.push({ type: 'sbt', label: chipLabel(display).trim() });
       }
     });
   };
 
   if (typeof sbtFilter === 'string') {
     const label = toText(sbtFilter);
-    if (label) sbtChips.push({ type: 'sbt', label: `${t('sbt')} ${shortenId(label, 6, 4)}` });
+    if (label)
+      sbtChips.push({ type: 'sbt', label: tr('{sbt} {name}', { sbt: t('sbt'), name: shortenId(label, 6, 4) }) });
   } else if (sbtFilter && typeof sbtFilter === 'object') {
-    addSbtItems('Creator+', readBookmarkField(sbtFilter, 'selectedSBTGroupsCreator'));
-    addSbtItems('Creator-', readBookmarkField(sbtFilter, 'excludedSBTGroupsCreator'));
-    addSbtItems('Responder+', readBookmarkField(sbtFilter, 'selectedSBTGroupsResponder'));
-    addSbtItems('Responder-', readBookmarkField(sbtFilter, 'excludedSBTGroupsResponder'));
-    addSbtItems('Include', readBookmarkField(sbtFilter, 'selectedSBTGroups'));
-    addSbtItems('Exclude', readBookmarkField(sbtFilter, 'excludedSBTGroups'));
-    addSbtItems(t('sbt'), readBookmarkField(sbtFilter, 'addresses'));
+    addSbtItems((name) => tr('Creator+ {name}', { name }), readBookmarkField(sbtFilter, 'selectedSBTGroupsCreator'));
+    addSbtItems((name) => tr('Creator- {name}', { name }), readBookmarkField(sbtFilter, 'excludedSBTGroupsCreator'));
+    addSbtItems(
+      (name) => tr('Responder+ {name}', { name }),
+      readBookmarkField(sbtFilter, 'selectedSBTGroupsResponder'),
+    );
+    addSbtItems(
+      (name) => tr('Responder- {name}', { name }),
+      readBookmarkField(sbtFilter, 'excludedSBTGroupsResponder'),
+    );
+    addSbtItems((name) => tr('Include {name}', { name }), readBookmarkField(sbtFilter, 'selectedSBTGroups'));
+    addSbtItems((name) => tr('Exclude {name}', { name }), readBookmarkField(sbtFilter, 'excludedSBTGroups'));
+    addSbtItems((name) => tr('{sbt} {name}', { sbt: t('sbt'), name }), readBookmarkField(sbtFilter, 'addresses'));
   }
 
   if (state.sbtFilterString) {
@@ -642,10 +650,10 @@ const BookmarksPage = () => {
     void copyText(value).then((done) => {
       if (!done) {
         // The full code is not on screen, so there is nothing to select instead.
-        notify.error("Copying isn't allowed here, so the filter code could not be copied.");
+        notify.error(tr("Copying isn't allowed here, so the filter code could not be copied."));
         return;
       }
-      notify.success('Copied to clipboard');
+      notify.success(tr('Copied to clipboard'));
       setCopiedFilterKey(filterEntry.key);
       if (copyTimeoutRef.current) clearTimeout(copyTimeoutRef.current);
       copyTimeoutRef.current = setTimeout(() => {
@@ -658,15 +666,15 @@ const BookmarksPage = () => {
     <div className={styles.bookmarksPage}>
       <div className={styles.header}>
         <div>
-          <h1 className={styles.title}>Bookmarks</h1>
+          <h1 className={styles.title}>{tr('Bookmarks')}</h1>
         </div>
         <button
           type="button"
           className={styles.refreshButton}
           data-ce-control-appearance="frameless"
           onClick={handleRefresh}
-          aria-label="Refresh bookmarks"
-          title="Refresh bookmarks"
+          aria-label={tr('Refresh bookmarks')}
+          title={tr('Refresh bookmarks')}
         >
           <FontAwesomeIcon icon={faSync} spin={refreshing} />
         </button>
@@ -707,7 +715,9 @@ const BookmarksPage = () => {
                               {userLabel(user)}
                             </a>
                             {user.sessionSlug && <span className={styles.badge}>{user.sessionSlug}</span>}
-                            {user.networkId && <span className={styles.badge}>net {user.networkId}</span>}
+                            {user.networkId && (
+                              <span className={styles.badge}>{tr('net {id}', { id: user.networkId })}</span>
+                            )}
                           </div>
                           <div className={styles.itemMeta}>{user.address}</div>
                         </li>
@@ -768,15 +778,15 @@ const BookmarksPage = () => {
                                 </div>
                               ) : (
                                 <div className={styles.itemRow}>
-                                  <span className={styles.itemLabel}>Unrecognized filter</span>
+                                  <span className={styles.itemLabel}>{tr('Unrecognized filter')}</span>
                                 </div>
                               )}
                               <button
                                 type="button"
                                 className={`${styles.filterCopyButton} ${isCopied ? styles.filterCopyButtonActive : ''}`}
                                 onClick={() => handleCopyFilter(filterEntry)}
-                                aria-label="Copy filter code"
-                                title="Copy filter code"
+                                aria-label={tr('Copy filter code')}
+                                title={tr('Copy filter code')}
                               >
                                 <FontAwesomeIcon icon={isCopied ? faCheck : faCopy} />
                               </button>
@@ -813,7 +823,7 @@ const BookmarksPage = () => {
 
       {totalCount === 0 && (
         <div className={styles.emptyBanner}>
-          No bookmarks saved yet. Add a bookmark from any page and it will show up here.
+          {tr('No bookmarks saved yet. Add a bookmark from any page and it will show up here.')}
         </div>
       )}
     </div>

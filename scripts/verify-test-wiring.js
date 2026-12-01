@@ -130,6 +130,10 @@ function verifyTestWiring(rootDir = path.resolve(__dirname, '..')) {
   expectFile('scripts/check-client-boundaries.test.mjs');
   expectFile('scripts/client-boundaries-baseline.json');
   expectFile('scripts/check-type-debt-ratchet.mjs');
+  expectFile('scripts/check-client-i18n.mjs');
+  expectFile('scripts/check-client-i18n.test.mjs');
+  expectFile('scripts/client-i18n-baseline.json');
+  expectScriptContains('test:wiring', 'npm run -s client-i18n:check');
   expectFile('client/jest.full-universe.config.cjs');
   expectFile('client/tsconfig.tests.json');
   expectFile('client/types/jest-test-globals.d.ts');
@@ -424,6 +428,7 @@ function verifyTestWiring(rootDir = path.resolve(__dirname, '..')) {
     '/scripts/sync-public-history.sh @AgalmicSoftware',
     '/scripts/client-boundaries-baseline.json @AgalmicSoftware',
     '/scripts/type-debt-baseline.json @AgalmicSoftware',
+    '/scripts/client-i18n-baseline.json @AgalmicSoftware',
     '/scripts/client-bundle-budget.json @AgalmicSoftware',
     '/scripts/verify-abi-sync.mjs @AgalmicSoftware',
     '/client/src/contractsABI/ @AgalmicSoftware',

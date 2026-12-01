@@ -3,6 +3,7 @@ import { getChainById } from '../../variables/chains.js';
 import { resolveSessionCapabilityProjection } from '../../utilities/session/sessionCapabilityProjection';
 import { toStr } from '../../utilities/shared/primitives.js';
 import { normalizeWorkerUrl as normalizeWorkerBaseUrl } from '../../utilities/worker/workerUrl.js';
+import { tr } from '../../utilities/i18n/translate';
 
 export { normalizeSessionSlugToken as normalizeSlug } from '../../utilities/session/sessionSlug';
 
@@ -12,7 +13,7 @@ type AdminCapabilitySessionConfig = {
   sessionModeProfile?: unknown;
 };
 
-export const getErrorMessage = (error: unknown, fallback = 'Unknown error'): string => {
+export const getErrorMessage = (error: unknown, fallback = tr('Unknown error')): string => {
   const message =
     error && typeof error === 'object' && 'message' in error ? (error as { message?: unknown }).message : null;
   return typeof message === 'string' && message.trim() ? message : fallback;

@@ -1,3 +1,4 @@
+// i18n-ignore-file: policy validation errors for developers; Lit errors are classified by their English words
 // Plain JS so Vite, Jest and Node no-loader consumers all import this one
 // file; its types live in litChipotlePolicy.d.ts. The Worker keeps an
 // ethers-v6 copy in workers/sessionCorsWorker/litChipotlePolicyCore.mjs.

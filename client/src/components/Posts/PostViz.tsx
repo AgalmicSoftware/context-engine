@@ -15,6 +15,7 @@ import {
   type ResponseCountDatum,
 } from './postVizResponsePanels.js';
 import styles from './PostsPage.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type VizRecord = Record<string, unknown>;
 type TooltipPositionStyle = React.CSSProperties & {
@@ -138,7 +139,8 @@ const readBeeswarmRows = (spec: VizRecord): BeeswarmRowDatum[] =>
           if (!pointRecord) return null;
           const rawValue = typeof pointRecord.value === 'number' ? pointRecord.value : Number(pointRecord.value);
           if (!Number.isFinite(rawValue)) return null;
-          const pointLabel = toText(pointRecord.label || pointRecord.participant) || `P${pointIndex + 1}`;
+          const pointLabel =
+            toText(pointRecord.label || pointRecord.participant) || tr('P{number}', { number: pointIndex + 1 });
           return {
             label: pointLabel,
             value: rawValue,
@@ -205,7 +207,7 @@ const formatCalcPercentWithPx = (percent: number, pxOffset: number) => {
 };
 
 const DefaultBeeswarmViz = ({ spec, hideHeader = false }: VizBodyProps) => {
-  const title = toText(spec.title) || 'Rating responses';
+  const title = toText(spec.title) || tr('Rating responses');
   const subtitle = toText(spec.subtitle);
   const note = toText(spec.note);
   const suffix = toText(spec.valueSuffix);
@@ -222,7 +224,7 @@ const DefaultBeeswarmViz = ({ spec, hideHeader = false }: VizBodyProps) => {
   const isPinned = pinnedKey !== null;
 
   if (rows.length === 0) {
-    return <p className={styles.vizFallback}>Visualization has no beeswarm rows.</p>;
+    return <p className={styles.vizFallback}>{tr('Visualization has no beeswarm rows.')}</p>;
   }
 
   return (
@@ -252,8 +254,15 @@ const DefaultBeeswarmViz = ({ spec, hideHeader = false }: VizBodyProps) => {
                   const pointKey = `${rowIndex}-${index}`;
                   const left = clamp(((point.value - min) / (max - min)) * 100, 0, 100);
                   const placement = placements[index];
-                  const confidenceLabel =
-                    point.confidence > 0 ? `, ${formatValue(point.confidence, '%')} confidence` : '';
+                  const value = formatValue(point.value, suffix);
+                  const pointAriaLabel =
+                    point.confidence > 0
+                      ? tr('{label}: {value}, {confidence} confidence', {
+                          label: point.label,
+                          value,
+                          confidence: formatValue(point.confidence, '%'),
+                        })
+                      : tr('{label}: {value}', { label: point.label, value });
                   const isActive = activeKey === pointKey;
                   const ringWidth = 1 + (point.confidence / 100) * 3;
                   const ringOpacity = 0.12 + (point.confidence / 100) * 0.36;
@@ -269,7 +278,7 @@ const DefaultBeeswarmViz = ({ spec, hideHeader = false }: VizBodyProps) => {
                         opacity: 0.62 + (point.confidence / 100) * 0.34,
                         boxShadow: `0 7px 20px color-mix(in srgb, var(--ce-compat-dark) 32%, transparent), 0 0 0 ${ringWidth}px color-mix(in srgb, var(--ce-text-inverse) ${ringOpacity * 100}%, transparent)`,
                       }}
-                      aria-label={`${point.label}: ${formatValue(point.value, suffix)}${confidenceLabel}`}
+                      aria-label={pointAriaLabel}
                       aria-pressed={pinnedKey === pointKey}
                       aria-describedby={isActive ? tooltipId : undefined}
                       onMouseEnter={() => setHoverKey(pointKey)}
@@ -305,23 +314,28 @@ const DefaultBeeswarmViz = ({ spec, hideHeader = false }: VizBodyProps) => {
                           type="button"
                           className={styles.binaryBeeswarmTooltipClose}
                           onClick={clearPin}
-                          aria-label="Close rating details"
+                          aria-label={tr('Close rating details')}
                           data-testid="ce-posts-rating-tooltip-close"
                         >
+                          {/* i18n-ignore: close symbol */}
                           &times;
                         </button>
                       )}
                       <strong>
                         {point.label}: {formatValue(point.value, suffix)}
                       </strong>
-                      {point.confidence > 0 && <span>Confidence: {formatValue(point.confidence)}/100</span>}
+                      {point.confidence > 0 && (
+                        <span>{tr('Confidence: {value}/100', { value: formatValue(point.confidence) })}</span>
+                      )}
                       {point.detail && <p>{point.detail}</p>}
                     </div>
                   );
                 })}
               </div>
               {row.missing.length > 0 && (
-                <p className={styles.beeswarmMissing}>No completed answer: {row.missing.join(', ')}</p>
+                <p className={styles.beeswarmMissing}>
+                  {tr('No completed answer: {names}', { names: row.missing.join(', ') })}
+                </p>
               )}
             </div>
           );
@@ -337,13 +351,13 @@ const BeeswarmViz = (props: VizBodyProps) => {
     return <DefaultBeeswarmViz {...props} />;
   }
 
-  const title = toText(props.spec.title) || 'Rating responses';
+  const title = toText(props.spec.title) || tr('Rating responses');
   const min = toNumber(props.spec.min, 0);
   const max = Math.max(min + 1, toNumber(props.spec.max, 10));
   const rows = readBeeswarmRows(props.spec);
 
   if (rows.length === 0) {
-    return <p className={styles.vizFallback}>Visualization has no beeswarm rows.</p>;
+    return <p className={styles.vizFallback}>{tr('Visualization has no beeswarm rows.')}</p>;
   }
 
   return (
@@ -510,7 +524,7 @@ const BinaryTooltipSplitBar = ({ counts }: { counts: ResponseCountDatum[] }) => 
 };
 
 const BinaryBeeswarmViz = ({ spec, hideHeader = false }: VizBodyProps) => {
-  const title = toText(spec.title) || 'Binary question beeswarm';
+  const title = toText(spec.title) || tr('Binary question beeswarm');
   const subtitle = toText(spec.subtitle);
   const note = toText(spec.note);
   const items = readBinaryBeeswarmItems(spec);
@@ -542,7 +556,7 @@ const BinaryBeeswarmViz = ({ spec, hideHeader = false }: VizBodyProps) => {
   const [sortKey, setSortKey] = React.useState<'difference' | 'confidence'>('difference');
 
   if (items.length === 0) {
-    return <p className={styles.vizFallback}>Visualization has no binary questions.</p>;
+    return <p className={styles.vizFallback}>{tr('Visualization has no binary questions.')}</p>;
   }
 
   const switchView = (nextView: 'swarm' | 'list') => {
@@ -557,19 +571,19 @@ const BinaryBeeswarmViz = ({ spec, hideHeader = false }: VizBodyProps) => {
   });
 
   const viewButtons: Array<{ id: 'swarm' | 'list'; label: string }> = [
-    { id: 'swarm', label: 'Swarm' },
-    { id: 'list', label: 'List' },
+    { id: 'swarm', label: tr('Swarm') },
+    { id: 'list', label: tr('List') },
   ];
   const sortButtons: Array<{ id: 'difference' | 'confidence'; label: string }> = [
-    { id: 'difference', label: 'Most split' },
-    { id: 'confidence', label: 'Confidence' },
+    { id: 'difference', label: tr('Most split') },
+    { id: 'confidence', label: tr('Confidence') },
   ];
 
   return (
     <section className={`${styles.vizCard} ${styles.binaryBeeswarmCard}`} aria-label={title}>
       <VizHeader title={title} subtitle={subtitle} hidden={hideHeader} />
       <div className={styles.vizToolbar}>
-        <div className={styles.vizToggleGroup} role="group" aria-label="Chart view">
+        <div className={styles.vizToggleGroup} role="group" aria-label={tr('Chart view')}>
           {viewButtons.map((button) => (
             <button
               key={button.id}
@@ -584,8 +598,8 @@ const BinaryBeeswarmViz = ({ spec, hideHeader = false }: VizBodyProps) => {
           ))}
         </div>
         {view === 'list' && (
-          <div className={styles.vizToggleGroup} role="group" aria-label="Sort questions">
-            <span className={styles.vizToolbarLabel}>Sort</span>
+          <div className={styles.vizToggleGroup} role="group" aria-label={tr('Sort questions')}>
+            <span className={styles.vizToolbarLabel}>{tr('Sort')}</span>
             {sortButtons.map((button) => (
               <button
                 key={button.id}
@@ -613,7 +627,7 @@ const BinaryBeeswarmViz = ({ spec, hideHeader = false }: VizBodyProps) => {
                 <span className={styles.binaryListCounts}>{formatBinaryCountsLabel(item.counts)}</span>
                 {item.averageConfidence > 0 && (
                   <span className={styles.binaryListConfidence}>
-                    avg confidence {formatValue(item.averageConfidence)}%
+                    {tr('avg confidence {value}%', { value: formatValue(item.averageConfidence) })}
                   </span>
                 )}
               </div>
@@ -669,7 +683,7 @@ const BinaryBeeswarmViz = ({ spec, hideHeader = false }: VizBodyProps) => {
               y={(BINARY_SWARM_TOP + BINARY_SWARM_BOTTOM) / 2}
               textAnchor="middle"
             >
-              Avg. confidence
+              {tr('Avg. confidence')}
             </text>
             <line
               className={styles.binaryBeeswarmAxisBase}
@@ -700,7 +714,7 @@ const BinaryBeeswarmViz = ({ spec, hideHeader = false }: VizBodyProps) => {
               );
             })}
             <text className={styles.binaryBeeswarmAxisLabel} x={BINARY_SWARM_LEFT} y={BINARY_SWARM_HEIGHT - 8}>
-              Consensus
+              {tr('Consensus')}
             </text>
             <text
               className={styles.binaryBeeswarmAxisLabel}
@@ -708,7 +722,7 @@ const BinaryBeeswarmViz = ({ spec, hideHeader = false }: VizBodyProps) => {
               y={BINARY_SWARM_HEIGHT - 8}
               textAnchor="end"
             >
-              Difference
+              {tr('Difference')}
             </text>
             {items.map((item, index) => {
               const placement = placements.get(index) || {
@@ -716,10 +730,15 @@ const BinaryBeeswarmViz = ({ spec, hideHeader = false }: VizBodyProps) => {
                 y: (BINARY_SWARM_TOP + BINARY_SWARM_BOTTOM) / 2,
               };
               const countsLabel = formatBinaryCountsLabel(item.counts);
-              const confidenceLabel =
-                item.averageConfidence > 0 ? `, average confidence: ${formatValue(item.averageConfidence)}%` : '';
               const promptLabel = item.prompt || item.label;
-              const ariaLabel = `${promptLabel}: ${countsLabel}${confidenceLabel}`;
+              const ariaLabel =
+                item.averageConfidence > 0
+                  ? tr('{prompt}: {counts}, average confidence: {confidence}%', {
+                      prompt: promptLabel,
+                      counts: countsLabel,
+                      confidence: formatValue(item.averageConfidence),
+                    })
+                  : tr('{prompt}: {counts}', { prompt: promptLabel, counts: countsLabel });
               const isActive = activeIndex === index;
               const showTooltip = () => setHoverIndex(index);
               const hideTooltip = () => setHoverIndex(null);
@@ -801,9 +820,10 @@ const BinaryBeeswarmViz = ({ spec, hideHeader = false }: VizBodyProps) => {
                   type="button"
                   className={styles.binaryBeeswarmTooltipClose}
                   onClick={() => setPinnedIndex(null)}
-                  aria-label="Close question details"
+                  aria-label={tr('Close question details')}
                   data-testid="ce-posts-binary-swarm-tooltip-close"
                 >
+                  {/* i18n-ignore: close symbol */}
                   &times;
                 </button>
               )}
@@ -812,7 +832,7 @@ const BinaryBeeswarmViz = ({ spec, hideHeader = false }: VizBodyProps) => {
               <BinaryTooltipSplitBar counts={activeItem.counts} />
               <span>{formatBinaryCountsLabel(activeItem.counts)}</span>
               {activeItem.averageConfidence > 0 && (
-                <span>Average confidence: {formatValue(activeItem.averageConfidence)}%</span>
+                <span>{tr('Average confidence: {value}%', { value: formatValue(activeItem.averageConfidence) })}</span>
               )}
             </div>
           )}
@@ -824,14 +844,14 @@ const BinaryBeeswarmViz = ({ spec, hideHeader = false }: VizBodyProps) => {
 };
 
 const ResponseTypeGridViz = ({ spec, hideHeader = false }: VizBodyProps) => {
-  const title = toText(spec.title) || 'Response types';
+  const title = toText(spec.title) || tr('Response types');
   const subtitle = toText(spec.subtitle);
   const panels = readResponsePanels(spec, PALETTE);
   const note = toText(spec.note);
   const presentation = toText(spec.presentation).toLowerCase();
 
   if (panels.length === 0) {
-    return <p className={styles.vizFallback}>Visualization has no response panels.</p>;
+    return <p className={styles.vizFallback}>{tr('Visualization has no response panels.')}</p>;
   }
 
   if (presentation === 'editorial') {
@@ -867,14 +887,14 @@ type PostVizProps = {
 };
 
 const getFallbackTitle = (type: string): string => {
-  if (type === 'category-dots') return 'Distribution';
-  if (type === 'quote-wall') return 'Voices';
-  if (type === 'ranked-themes') return 'Ranked themes';
-  if (type === 'theme-network') return 'Theme network';
-  if (type === 'beeswarm') return 'Rating responses';
-  if (type === 'binary-beeswarm') return 'Binary question beeswarm';
-  if (type === 'response-type-grid') return 'Response types';
-  return 'Data exhibit';
+  if (type === 'category-dots') return tr('Distribution');
+  if (type === 'quote-wall') return tr('Voices');
+  if (type === 'ranked-themes') return tr('Ranked themes');
+  if (type === 'theme-network') return tr('Theme network');
+  if (type === 'beeswarm') return tr('Rating responses');
+  if (type === 'binary-beeswarm') return tr('Binary question beeswarm');
+  if (type === 'response-type-grid') return tr('Response types');
+  return tr('Data exhibit');
 };
 
 export const getPostVizTitle = (spec: unknown): string => {
@@ -893,7 +913,7 @@ const renderVizBody = (record: VizRecord, type: string, hideHeader = true) => {
   if (type === 'binary-beeswarm') return <BinaryBeeswarmViz spec={record} hideHeader={hideHeader} />;
   if (type === 'response-type-grid') return <ResponseTypeGridViz spec={record} hideHeader={hideHeader} />;
 
-  return <p className={styles.vizFallback}>Unsupported visualization type: {type}</p>;
+  return <p className={styles.vizFallback}>{tr('Unsupported visualization type: {type}', { type })}</p>;
 };
 
 const PostViz = ({
@@ -904,13 +924,13 @@ const PostViz = ({
   presentation = 'disclosure',
 }: PostVizProps) => {
   if (error) {
-    return <p className={styles.vizFallback}>Visualization JSON is invalid.</p>;
+    return <p className={styles.vizFallback}>{tr('Visualization JSON is invalid.')}</p>;
   }
 
   const record = asRecord(spec);
   const type = toText(record?.type);
   if (!record || !type) {
-    return <p className={styles.vizFallback}>Visualization block is missing a type.</p>;
+    return <p className={styles.vizFallback}>{tr('Visualization block is missing a type.')}</p>;
   }
 
   const title = getPostVizTitle(record);

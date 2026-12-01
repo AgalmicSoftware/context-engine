@@ -8,6 +8,7 @@ import {
 } from '../../utilities/survey/workerCanonicalCacheIdentity';
 import type { AppShell } from './AppShell';
 import { MainSiteRouteStatusView } from './mainSiteRouteStatusView';
+import { tr } from '../../utilities/i18n/translate';
 
 export type MainSiteRouteCapabilities = ReturnType<typeof resolveSessionCapabilityProjection>;
 
@@ -74,9 +75,9 @@ export const renderWorkerSurveyMetadataStatus = ({
     return (
       <>
         <MainSiteRouteStatusView
-          heading="Survey Metadata Load Error"
-          message={<>Survey metadata for session &quot;{sessionSlug}&quot; could not be loaded.</>}
-          actionLabel="Retry"
+          heading={tr('Survey Metadata Load Error')}
+          message={tr('Survey metadata for session "{sessionSlug}" could not be loaded.', { sessionSlug })}
+          actionLabel={tr('Retry')}
           onAction={onRetry}
         />
         <BootRecoveryReady />
@@ -86,8 +87,8 @@ export const renderWorkerSurveyMetadataStatus = ({
   if (cacheReady) return null;
   return (
     <MainSiteRouteStatusView
-      heading="Loading Survey Metadata..."
-      message={<>Loading surveys for session &quot;{sessionSlug}&quot;...</>}
+      heading={tr('Loading Survey Metadata...')}
+      message={tr('Loading surveys for session "{sessionSlug}"...', { sessionSlug })}
       showSpinner={true}
     />
   );
@@ -217,24 +218,28 @@ export const renderMainSiteSurveyResolutionStatus = ({
   }
   if (allowRegistryScan && ((surveyMissing && !hasFailed && !hasError) || isScanning)) {
     const routeHintSlug = host.getSurveyRouteSessionSlugHint();
-    const scanTargetLabel = routeHintSlug ? `session "${routeHintSlug}" first, then other sessions` : 'demo sessions';
+    const id = surveyId.substring(0, 6);
     return (
       <MainSiteRouteStatusView
-        heading="Resolving Survey Context..."
-        message={`Scanning ${scanTargetLabel} for ID: ${surveyId.substring(0, 6)}...`}
+        heading={tr('Resolving Survey Context...')}
+        message={
+          routeHintSlug
+            ? tr('Scanning session "{slug}" first, then other sessions for ID: {id}...', { slug: routeHintSlug, id })
+            : tr('Scanning demo sessions for ID: {id}...', { id })
+        }
         showSpinner={true}
       />
     );
   }
   if (hasError) {
     const message =
-      String(host.state.scanErrorMessage || '').trim() || 'Survey metadata was found but could not be loaded.';
+      String(host.state.scanErrorMessage || '').trim() || tr('Survey metadata was found but could not be loaded.');
     return (
       <>
         <MainSiteRouteStatusView
-          heading="Survey Load Error"
+          heading={tr('Survey Load Error')}
           message={message}
-          actionLabel="Retry"
+          actionLabel={tr('Retry')}
           onAction={() =>
             host.setState({ scanErrorFor: null, scanErrorMessage: '', scanFailedFor: null }, () =>
               host.queueSurveyGroupScan(surveyId, { hintedSlug: host.getSurveyRouteSessionSlugHint() }),
@@ -249,9 +254,9 @@ export const renderMainSiteSurveyResolutionStatus = ({
     return (
       <>
         <MainSiteRouteStatusView
-          heading="Survey Not Found"
-          message="This survey ID does not exist in any known session."
-          actionLabel="Go Back"
+          heading={tr('Survey Not Found')}
+          message={tr('This survey ID does not exist in any known session.')}
+          actionLabel={tr('Go Back')}
           onAction={() => window.history.back()}
         />
         <BootRecoveryReady />

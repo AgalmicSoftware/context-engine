@@ -13,12 +13,13 @@ import {
   withoutEncryptedFields,
 } from './sessionInterviewResearch';
 import type { InterviewDraftResponse, InterviewPrefillPacket, InterviewQuestion } from './sessionInterview';
+import { tr } from '../../utilities/i18n/translate';
 
 // Hidden drafts (interviewMode.hiddenDraftShare) measure anchoring. A stable random share
 // of a person's AI prefill drafts starts blank, and the AI's guess appears only after
 // they answer. That first answer, given without seeing the guess, is the one scored.
 
-export const HIDDEN_DRAFT_NOTE = "Your AI's predicted response is hidden until you answer.";
+export const HIDDEN_DRAFT_NOTE = tr("Your AI's predicted response is hidden until you answer.");
 
 /** A hidden draft's first answer, kept from the moment the AI's guess is revealed. */
 export type HiddenInterviewDraft = { blindAnswer?: unknown; revealedAt?: number };
@@ -79,9 +80,11 @@ export const describeInterviewAnswer = (answer: unknown, question?: InterviewQue
       .map((option, index) => ({ option, votes: Number(answer[index]) || 0 }))
       .filter(({ votes }) => votes)
       .sort((left, right) => Math.abs(right.votes) - Math.abs(left.votes));
-    return votes.map(({ option, votes }) => `${option} ${votes > 0 ? '+' : ''}${votes}`).join(', ') || 'no votes';
+    return votes.map(({ option, votes }) => `${option} ${votes > 0 ? '+' : ''}${votes}`).join(', ') || tr('no votes');
   }
-  if (question?.type === 'rating' && question.scale) return `${answer} of ${question.scale.max}`;
+  if (question?.type === 'rating' && question.scale) {
+    return tr('{answer} of {max}', { answer: String(answer), max: question.scale.max });
+  }
   return Array.isArray(answer) ? answer.join(', ') : String(answer);
 };
 
@@ -89,11 +92,11 @@ export const describeInterviewAnswer = (answer: unknown, question?: InterviewQue
 export const describeInterviewGuess = (draft: InterviewDraftResponse, question?: InterviewQuestion): string => {
   const first = draft.revisions?.[0] || draft;
   const confidence = Number(first.confidence);
-  const sure =
-    first.confidence === undefined || !Number.isFinite(confidence)
-      ? ''
-      : ` · ${Math.round(Math.max(0, Math.min(1, confidence)) * 100)}% sure`;
-  return `Your AI guessed: ${describeInterviewAnswer(first.answer, question)}${sure}`;
+  const answer = describeInterviewAnswer(first.answer, question);
+  if (first.confidence === undefined || !Number.isFinite(confidence))
+    return tr('Your AI guessed: {answer}', { answer });
+  const percent = Math.round(Math.max(0, Math.min(1, confidence)) * 100);
+  return tr('Your AI guessed: {answer} · {percent}% sure', { answer, percent });
 };
 
 type ReviewValues = {

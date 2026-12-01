@@ -145,6 +145,7 @@ const readBlobAsArrayBuffer = async (blob: AudioBlobLike): Promise<ArrayBuffer> 
     return blob.arrayBuffer();
   }
   if (typeof FileReader === 'undefined' || !(blob instanceof Blob)) {
+    // i18n-ignore: technical browser fault, not a message for people
     throw new Error('Blob.arrayBuffer is not supported in this environment');
   }
   return new Promise((resolve, reject) => {
@@ -154,8 +155,10 @@ const readBlobAsArrayBuffer = async (blob: AudioBlobLike): Promise<ArrayBuffer> 
         resolve(reader.result);
         return;
       }
+      // i18n-ignore: technical browser fault, not a message for people
       reject(new Error('Failed to read audio blob as ArrayBuffer'));
     };
+    // i18n-ignore: technical browser fault, not a message for people
     reader.onerror = () => reject(reader.error || new Error('Failed to read audio blob'));
     reader.readAsArrayBuffer(blob);
   });
@@ -176,7 +179,7 @@ const mixAudioBufferToMono = (audioBuf: AudioBuffer): Float32Array => {
 
 const decodeAudioToMonoFloat32 = async (
   inputBlob: AudioBlobLike,
-  label = 'Audio decode failed',
+  label = 'Audio decode failed', // i18n-ignore: log text
 ): Promise<DecodedMonoAudio | null> => {
   const AudioContextCtor = getAudioContextConstructor();
   if (!AudioContextCtor) return null;
@@ -211,7 +214,7 @@ export const splitAudioBlobToWavChunks = async (
     overlapMs = TRANSCRIBE_CHUNK_OVERLAP_MS,
   }: SplitAudioOptions = {},
 ): Promise<Array<File | NamedAudioBlob>> => {
-  const decoded = await decodeAudioToMonoFloat32(inputBlob, 'Audio decode failed during chunked transcription:');
+  const decoded = await decodeAudioToMonoFloat32(inputBlob, 'Audio decode failed during chunked transcription:'); // i18n-ignore: log text
   if (!decoded) return [];
 
   const downsampled = downsampleMonoFloat32(decoded.mono, decoded.sampleRate, targetHz);
@@ -300,7 +303,7 @@ export const normalizeAudioToWav = async (
   inputBlob: AudioBlobLike,
   targetHz = TRANSCRIBE_WAV_TARGET_HZ,
 ): Promise<File | NamedAudioBlob | null> => {
-  const decoded = await decodeAudioToMonoFloat32(inputBlob, 'Audio decode failed during WAV normalization:');
+  const decoded = await decodeAudioToMonoFloat32(inputBlob, 'Audio decode failed during WAV normalization:'); // i18n-ignore: log text
   if (!decoded) return null;
   const monoF32 = downsampleMonoFloat32(decoded.mono, decoded.sampleRate, targetHz);
   const pcmI16 = float32ToInt16(monoF32);

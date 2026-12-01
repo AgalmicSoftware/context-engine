@@ -34,6 +34,7 @@ export const resolveWorkerAuthSessionId = (sessionConfig: unknown): string => {
 
   const sessionId = resolveWorkerCanonicalSessionIdHex(config);
   if (!sessionId) {
+    // i18n-ignore: sign-in code: technical error left English (owner rule)
     throw new Error('Worker-canonical authentication requires an exact session identity.');
   }
   return sessionId;
@@ -68,6 +69,7 @@ export const resolveAdminActionSessionId = ({
   const source = hasProvidedId ? { sessionId: providedSessionId } : hasBodyId ? body : hasConfigId ? config : {};
   const sessionId = resolveWorkerCanonicalSessionIdHex(source);
   if ((hasProvidedId || hasBodyId || hasConfigId) && !sessionId) {
+    // i18n-ignore: sign-in code: technical error left English (owner rule)
     throw new Error('Worker session identity is invalid.');
   }
   return sessionId;
@@ -107,8 +109,10 @@ export const assertWorkerAuthResponseIdentity = (
   if (idMatches && slugMatches) return;
 
   if (kind === 'admin_nonce') {
+    // i18n-ignore: sign-in code: technical error left English (owner rule)
     throw new Error('Worker nonce response does not match the exact session identity.');
   }
+  // i18n-ignore: sign-in code: technical error left English (owner rule)
   const label = kind === 'login' ? 'Worker login' : 'Worker nonce';
   const field = idMatches ? 'slug' : 'identity';
   throw new Error(`${label} returned a different canonical session ${field}.`);

@@ -5,6 +5,7 @@ import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons';
 import CETooltip from '../Shared/CETooltip';
 import { toStr } from '../../utilities/shared/primitives.js';
 import styles from './SessionWizard.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 export type SessionWizardTooltipRenderOptions = {
   id?: string;
@@ -24,7 +25,7 @@ const SessionWizardInfoTooltip = ({
   content,
   placement = 'right',
   testId = '',
-  ariaLabel = 'Show more info',
+  ariaLabel = tr('Show more info'),
 }: SessionWizardInfoTooltipProps) => {
   const [isOpen, setIsOpen] = useState(false);
   useEffect(() => {

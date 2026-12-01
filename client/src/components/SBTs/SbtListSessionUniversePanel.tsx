@@ -7,6 +7,7 @@ import styles from './SBTsList.module.scss';
 import SbtListSessionUniverseSummary from './SbtListSessionUniverseSummary';
 import { buildSbtListSessionUniversePanelClassName } from './sbtListDisplayHelpers';
 import type { SbtListSessionSelectorOption } from './sbtListSessionSelectorDisplayHelpers';
+import { tr } from '../../utilities/i18n/translate';
 
 type SbtListSessionUniversePanelChipLoadingStatus = {
   chipBlockProgressText?: string;
@@ -70,7 +71,7 @@ const SbtListSessionUniversePanel = ({
         <button
           type="button"
           className={styles.sessionUniverseSettingsButton}
-          aria-label={isOpen ? 'Hide session selector' : 'Show session selector'}
+          aria-label={isOpen ? tr('Hide session selector') : tr('Show session selector')}
           aria-controls={selectorPanelId}
           aria-expanded={isOpen}
           data-testid="session-selector-toggle"
@@ -83,12 +84,12 @@ const SbtListSessionUniversePanel = ({
         <button
           type="button"
           className={styles.sessionUniverseToggle}
-          aria-label={isUniverseCollapsed ? 'Expand session universe' : 'Collapse session universe'}
+          aria-label={isUniverseCollapsed ? tr('Expand session universe') : tr('Collapse session universe')}
           aria-expanded={!isUniverseCollapsed}
           onClick={onToggleUniverseCollapsed}
         >
           <FontAwesomeIcon icon={isUniverseCollapsed ? faChevronDown : faChevronUp} />
-          <span>{isUniverseCollapsed ? 'Expand' : 'Collapse'}</span>
+          <span>{isUniverseCollapsed ? tr('Expand') : tr('Collapse')}</span>
         </button>
       )}
     </div>
@@ -116,7 +117,7 @@ const SbtListSessionUniversePanel = ({
         })}
       >
         <div className={styles.sessionUniverseHeader}>
-          <span>Sessions</span>
+          <span>{tr('Sessions')}</span>
           {renderHeaderActions()}
         </div>
         {renderCollapsedSummary('session-selector-summary')}
@@ -127,7 +128,7 @@ const SbtListSessionUniversePanel = ({
   return (
     <div className={styles.sessionUniversePanel} data-testid="session-selector-panel" id={selectorPanelId}>
       <div className={styles.sessionUniverseHeader}>
-        <span>Sessions</span>
+        <span>{tr('Sessions')}</span>
         {renderHeaderActions()}
       </div>
       {isUniverseCollapsed && renderCollapsedSummary('session-universe-collapsed-summary')}
@@ -151,7 +152,7 @@ const SbtListSessionUniversePanel = ({
             {showMoreSessionsLoading && (
               <FontAwesomeIcon icon={faSpinner} spin className={styles.sessionUniverseShowMoreSpinner} />
             )}
-            Show More Sessions ({remainingHiddenSessionCount})
+            {tr('Show More Sessions ({count})', { count: remainingHiddenSessionCount })}
           </button>
         </div>
       )}

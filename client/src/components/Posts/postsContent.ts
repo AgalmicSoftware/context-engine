@@ -159,6 +159,7 @@ export const loadPostsManifest = async (
     cache: 'no-store',
   });
   if (!response.ok) {
+    // i18n-ignore: caught by the page, which shows its own sentence
     throw new Error(`Posts manifest unavailable (${response.status})`);
   }
 
@@ -171,6 +172,7 @@ export const loadPostMarkdown = async (post: PostManifestEntry, fetcher: PostsFe
     cache: 'no-store',
   });
   if (!response.ok) {
+    // i18n-ignore: caught by the page, which shows its own sentence
     throw new Error(`Post unavailable (${response.status})`);
   }
 

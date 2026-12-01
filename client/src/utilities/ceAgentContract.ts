@@ -1,3 +1,4 @@
+// i18n-ignore-file: dev/E2E agent API; its text is read by test agents, not people
 /**
  * @module ceAgentContract
  * @description Stable metadata describing the dev/e2e `window.__ceAgent` surface.

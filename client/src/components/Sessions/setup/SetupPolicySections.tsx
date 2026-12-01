@@ -40,6 +40,7 @@ import {
 } from './sessionSetupProfile';
 import { asRecord, text, type SetupProfileEditor, type SetupSectionProps } from './setupSectionTypes';
 import styles from './SessionSetup.module.scss';
+import { tr } from '../../../utilities/i18n/translate';
 
 type PolicyProps = SetupSectionProps & {
   editProfile: SetupProfileEditor;
@@ -50,18 +51,22 @@ const profileOf = (draft: SetupSectionProps['draft']): SessionModeProfile | null
   isSessionModeProfile(draft.sessionModeProfile) ? draft.sessionModeProfile : null;
 
 const VISIBILITY_LABELS: Partial<Record<SessionModeResultsVisibility, string>> = {
-  [MEMBER_RESULTS]: 'Session members see all answers',
-  participant_aggregate: 'Each person sees their own answers',
-  session_member_aggregate: 'Own answers; agents need a group',
-  [PUBLIC_RESULTS]: 'Anyone can see all answers',
+  [MEMBER_RESULTS]: tr('Session members see all answers'),
+  participant_aggregate: tr('Each person sees their own answers'),
+  session_member_aggregate: tr('Own answers; agents need a group'),
+  [PUBLIC_RESULTS]: tr('Anyone can see all answers'),
 };
 
 const VISIBILITY_HELP = [
-  'Session members: everyone signed in to the session sees every answer, and the Session Agent may tell them about the results as a whole; signed-out visitors see none. Needs the Session Worker; an older one must be redeployed first.',
-  'Each person: people see only their own answers.',
-  'Own answers; agents need a group: as Each person, and agents get summaries only for accounts in a group of at least 2 people, or of the size set with Hide small groups in summaries.',
-  'Anyone: everyone sees every answer, signed in or not. Needs answers stored unencrypted.',
-  'Admins always see every answer.',
+  tr(
+    'Session members: everyone signed in to the session sees every answer, and the Session Agent may tell them about the results as a whole; signed-out visitors see none. Needs the Session Worker; an older one must be redeployed first.',
+  ),
+  tr('Each person: people see only their own answers.'),
+  tr(
+    'Own answers; agents need a group: as Each person, and agents get summaries only for accounts in a group of at least 2 people, or of the size set with Hide small groups in summaries.',
+  ),
+  tr('Anyone: everyone sees every answer, signed in or not. Needs answers stored unencrypted.'),
+  tr('Admins always see every answer.'),
 ].join(' ');
 
 const visibilityUnavailable = (profile: SessionModeProfile, value: string, memberResultsSupported: boolean): boolean =>
@@ -69,30 +74,33 @@ const visibilityUnavailable = (profile: SessionModeProfile, value: string, membe
   (value === MEMBER_RESULTS && !(memberResultsSupported && supportsMemberResults(profile)));
 
 const EXPORT_LABELS: Partial<Record<SessionModeExportScope, string>> = {
-  admin_raw: 'Raw results',
-  all_session: 'Whole session',
-  encrypted_envelopes_only: 'Encrypted records',
+  admin_raw: tr('Raw results'),
+  all_session: tr('Whole session'),
+  encrypted_envelopes_only: tr('Encrypted records'),
 };
 
 const ENCRYPTION_LABELS: Record<string, string> = {
-  none: 'None',
+  none: tr('None'),
+  // i18n-ignore: product name
   worker_envelope: 'Session Worker',
   lit: 'Lit',
 };
 
 const CHAINS = [
+  // i18n-ignore: network name
   { value: 11155420, label: 'OP Sepolia' },
+  // i18n-ignore: network name
   { value: 84532, label: 'Base Sepolia' },
 ];
 const chainLabel = (chainId: number | null | undefined) =>
-  CHAINS.find((chain) => chain.value === chainId)?.label || (chainId ? `Chain ${chainId}` : 'none');
+  CHAINS.find((chain) => chain.value === chainId)?.label || (chainId ? tr('Chain {chainId}', { chainId }) : tr('none'));
 
 export const summarizeResults = (draft: SetupSectionProps['draft']): string => {
   const profile = profileOf(draft);
   // Only a session whose Session Agent updates automatically, a paid call each time, says so here.
   const analysis = text(asRecord(draft.resultsAnalysis).generationMode);
   const visibility = profile ? VISIBILITY_LABELS[profile.results.visibility] || profile.results.visibility : '';
-  return [visibility, analysis === 'automatic' || analysis === 'both' ? 'automatic Session Agent updates' : '']
+  return [visibility, analysis === 'automatic' || analysis === 'both' ? tr('automatic Session Agent updates') : '']
     .filter(Boolean)
     .join(' · ');
 };
@@ -110,8 +118,10 @@ const MinGroupSizeInput = ({
   return (
     <SetupField
       id="ce-setup-min-group"
-      label="Smallest group shown"
-      help="Group summaries leave out any group with fewer people than this, so no one can be picked out. At least 2."
+      label={tr('Smallest group shown')}
+      help={tr(
+        'Group summaries leave out any group with fewer people than this, so no one can be picked out. At least 2.',
+      )}
     >
       <Input
         id="ce-setup-min-group"
@@ -158,7 +168,7 @@ export const SetupResultsSection = ({
   return (
     <SetupSection
       sectionKey="results"
-      title="Results visibility"
+      title={tr('Results visibility')}
       summary={summarizeResults(draft)}
       open={open || sectionConflicts.length > 0}
       onToggle={onToggle}
@@ -166,7 +176,7 @@ export const SetupResultsSection = ({
     >
       {profile ? (
         <>
-          <SetupField id="ce-setup-results-visibility" label="Who sees results" help={VISIBILITY_HELP}>
+          <SetupField id="ce-setup-results-visibility" label={tr('Who sees results')} help={VISIBILITY_HELP}>
             <Input
               id="ce-setup-results-visibility"
               type="select"
@@ -194,8 +204,8 @@ export const SetupResultsSection = ({
           <SetupConflicts conflicts={visibilityConflicts} />
           <SetupCheck
             id="ce-setup-hide-small-groups"
-            label="Hide small groups in summaries"
-            help="Leaves a group out of group summaries when it has fewer members than a size you set."
+            label={tr('Hide small groups in summaries')}
+            help={tr('Leaves a group out of group summaries when it has fewer members than a size you set.')}
             checked={profile.results.exposure?.anonymizedGroupsEnabled === true}
             onChange={(checked) =>
               editProfile((next) => {
@@ -224,28 +234,36 @@ export const SetupResultsSection = ({
   );
 };
 
+const SIGN_IN_LABELS: Record<string, string> = { passkey: tr('passkey'), wallet: tr('wallet') };
+
 // "Passkey", or "Wallet or passkey": the default method first.
 const signInMethods = (profile: SessionModeProfile): string =>
   [profile.identity.default, ...profile.identity.enabled.filter((method) => method !== profile.identity.default)]
-    .map((method, index) => (index ? method : `${method.charAt(0).toUpperCase()}${method.slice(1)}`))
-    .join(' or ');
+    .map((method) => SIGN_IN_LABELS[method] || method)
+    .map((label, index) => (index ? label : `${label.charAt(0).toUpperCase()}${label.slice(1)}`))
+    .reduce((others, last) => tr('{others} or {last}', { others, last }));
 
 export const summarizeAccess = (draft: SetupSectionProps['draft']): string => {
   const profile = profileOf(draft);
   if (!profile) return '';
   const encryption =
-    profile.encryption.mode === 'none' ? 'not encrypted' : `encrypted by ${ENCRYPTION_LABELS[profile.encryption.mode]}`;
-  return `${signInMethods(profile)} sign-in · ${encryption}`;
+    profile.encryption.mode === 'none'
+      ? tr('not encrypted')
+      : tr('encrypted by {method}', { method: ENCRYPTION_LABELS[profile.encryption.mode] });
+  return `${tr('{methods} sign-in', { methods: signInMethods(profile) })} · ${encryption}`;
 };
 
-const PERMISSION_LABELS: Record<string, string> = { worker_roles: 'Session roles', sbt_onchain: 'SBT holders' };
+const PERMISSION_LABELS: Record<string, string> = { worker_roles: tr('Session roles'), sbt_onchain: tr('SBT holders') };
 
-const SIGN_IN_HELP =
-  'Set by Runs on. Centralized sessions sign people in with a passkey, which the Session Worker checks. Decentralized sessions use a wallet, and passkeys work too.';
-const PERMISSIONS_HELP =
-  'Who may do more than answer, such as add questions or manage the session. Set by Runs on: Centralized sessions use roles the Session Worker keeps, such as admin; Decentralized sessions use the session’s SBTs.';
-const SBT_PERMISSIONS_HELP =
-  'Holders of the SBTs in this session’s access rules get permissions too. It needs an SBT holders rule, which Session Worker encryption’s access rules can add.';
+const SIGN_IN_HELP = tr(
+  'Set by Runs on. Centralized sessions sign people in with a passkey, which the Session Worker checks. Decentralized sessions use a wallet, and passkeys work too.',
+);
+const PERMISSIONS_HELP = tr(
+  'Who may do more than answer, such as add questions or manage the session. Set by Runs on: Centralized sessions use roles the Session Worker keeps, such as admin; Decentralized sessions use the session’s SBTs.',
+);
+const SBT_PERMISSIONS_HELP = tr(
+  'Holders of the SBTs in this session’s access rules get permissions too. It needs an SBT holders rule, which Session Worker encryption’s access rules can add.',
+);
 
 // A template can bring sign-in, permissions or storage that Runs on doesn't
 // allow; this puts back what it needs.
@@ -262,20 +280,21 @@ const MatchRunsOn = ({
       className={styles.button}
       onClick={() => editProfile((next) => setHosting(next, next.authority.mode, registryChainId))}
     >
-      Match Runs on
+      {tr('Match Runs on')}
     </button>
   </div>
 );
 
 const RULE_LABELS: Record<SessionModeAccessConditionDocument['conditions'][number]['kind'], string> = {
-  worker_role: 'Session role',
-  sbt_onchain: 'SBT holders',
-  agent_grant_scope: 'Authorized accounts',
-  worker_group: 'Group members',
+  worker_role: tr('Session role'),
+  sbt_onchain: tr('SBT holders'),
+  agent_grant_scope: tr('Authorized accounts'),
+  worker_group: tr('Group members'),
 };
 
-const RULES_HELP =
-  'Who can read encrypted answers. Session role: accounts with that role, such as admin. Authorized accounts: accounts granted that permission scope, such as storage, which participants and agents get. SBT holders: accounts holding SBTs from that contract on the registry network.';
+const RULES_HELP = tr(
+  'Who can read encrypted answers. Session role: accounts with that role, such as admin. Authorized accounts: accounts granted that permission scope, such as storage, which participants and agents get. SBT holders: accounts holding SBTs from that contract on the registry network.',
+);
 
 const EnvelopeRules = ({
   profile,
@@ -319,8 +338,8 @@ const EnvelopeRules = ({
     <>
       <SetupField
         id="ce-setup-rule-match"
-        label="Give access when"
-        help="Any rule matches: meeting one rule below is enough. All rules match: a reader must meet every rule."
+        label={tr('Give access when')}
+        help={tr('Any rule matches: meeting one rule below is enough. All rules match: a reader must meet every rule.')}
       >
         <Input
           id="ce-setup-rule-match"
@@ -329,8 +348,8 @@ const EnvelopeRules = ({
           aria-describedby={setupHelpId('ce-setup-rule-match')}
           onChange={(event) => commit({ ...conditions, match: event.target.value === 'all' ? 'all' : 'any' })}
         >
-          <option value="any">Any rule matches</option>
-          <option value="all">All rules match</option>
+          <option value="any">{tr('Any rule matches')}</option>
+          <option value="all">{tr('All rules match')}</option>
         </Input>
       </SetupField>
       <div
@@ -341,9 +360,9 @@ const EnvelopeRules = ({
       >
         <div className={styles.fieldLabelRow}>
           <span id="ce-setup-rules-label" className={styles.fieldLabel}>
-            Access rules
+            {tr('Access rules')}
           </span>
-          <SetupHelp id="ce-setup-rules" label="Access rules" help={RULES_HELP} />
+          <SetupHelp id="ce-setup-rules" label={tr('Access rules')} help={RULES_HELP} />
         </div>
         {conditions.conditions.map((rule, index) => (
           <div key={`${rule.kind}-${index}`} className={styles.listRow}>
@@ -351,14 +370,14 @@ const EnvelopeRules = ({
               <span className={styles.questionType}>{RULE_LABELS[rule.kind]}</span>
               {rule.kind === 'worker_role' ? (
                 <Input
-                  aria-label="Session role"
+                  aria-label={tr('Session role')}
                   value={rule.role}
                   onChange={(event) => updateRule(index, () => ({ kind: 'worker_role', role: event.target.value }))}
                 />
               ) : null}
               {rule.kind === 'agent_grant_scope' ? (
                 <Input
-                  aria-label="Permission scope"
+                  aria-label={tr('Permission scope')}
                   value={rule.scope}
                   onChange={(event) =>
                     updateRule(index, () => ({ kind: 'agent_grant_scope', scope: event.target.value }))
@@ -368,7 +387,7 @@ const EnvelopeRules = ({
               {rule.kind === 'sbt_onchain' ? (
                 <>
                   <Input
-                    aria-label="SBT contract address"
+                    aria-label={tr('SBT contract address')}
                     placeholder="0x…"
                     value={rule.contract}
                     onChange={(event) =>
@@ -377,7 +396,7 @@ const EnvelopeRules = ({
                   />
                   <Input
                     type="select"
-                    aria-label="SBT requirement"
+                    aria-label={tr('SBT requirement')}
                     value={rule.anyOrAll}
                     onChange={(event) =>
                       updateRule(
@@ -387,8 +406,8 @@ const EnvelopeRules = ({
                       )
                     }
                   >
-                    <option value="any">Any SBT from this contract</option>
-                    <option value="all">All SBTs from this contract</option>
+                    <option value="any">{tr('Any SBT from this contract')}</option>
+                    <option value="all">{tr('All SBTs from this contract')}</option>
                   </Input>
                 </>
               ) : null}
@@ -396,24 +415,24 @@ const EnvelopeRules = ({
             <button
               type="button"
               className={styles.button}
-              aria-label={`Remove ${RULE_LABELS[rule.kind]} rule`}
+              aria-label={tr('Remove {rule} rule', { rule: RULE_LABELS[rule.kind] })}
               onClick={() =>
                 commit({ ...conditions, conditions: conditions.conditions.filter((_rule, at) => at !== index) })
               }
             >
-              Remove
+              {tr('Remove')}
             </button>
           </div>
         ))}
         <div className={styles.buttonRow}>
           <button type="button" className={styles.button} onClick={() => add('worker_role')}>
-            Add session role
+            {tr('Add session role')}
           </button>
           <button type="button" className={styles.button} onClick={() => add('agent_grant_scope')}>
-            Add authorized accounts
+            {tr('Add authorized accounts')}
           </button>
           <button type="button" className={styles.button} onClick={() => add('sbt_onchain')}>
-            Add SBT holders
+            {tr('Add SBT holders')}
           </button>
         </div>
       </div>
@@ -449,22 +468,29 @@ export const SetupAccessSection = ({
   return (
     <SetupSection
       sectionKey="access"
-      title="Access and identity"
+      title={tr('Access and identity')}
       summary={summarizeAccess(draft)}
       open={open || sectionConflicts.length > 0}
       onToggle={onToggle}
       conflictCount={sectionConflicts.length}
     >
-      <SetupFact id="ce-setup-sign-in" label="Sign-in" help={SIGN_IN_HELP} testId="ce-setup-sign-in">
+      <SetupFact id="ce-setup-sign-in" label={tr('Sign-in')} help={SIGN_IN_HELP} testId="ce-setup-sign-in">
         {signInMethods(profile)}
       </SetupFact>
-      <SetupFact id="ce-setup-permissions" label="Permissions" help={PERMISSIONS_HELP} testId="ce-setup-permissions">
-        {permissions.join(' and ') || 'None'}
+      <SetupFact
+        id="ce-setup-permissions"
+        label={tr('Permissions')}
+        help={PERMISSIONS_HELP}
+        testId="ce-setup-permissions"
+      >
+        {permissions.length
+          ? permissions.reduce((names, last) => tr('{names} and {last}', { names, last }))
+          : tr('None')}
       </SetupFact>
       {workerHosted ? (
         <SetupCheck
           id="ce-setup-permission-sbt"
-          label="SBTs grant permissions"
+          label={tr('SBTs grant permissions')}
           help={SBT_PERMISSIONS_HELP}
           checked={profile.authorization.mechanisms.includes('sbt_onchain')}
           onChange={(checked) =>
@@ -484,8 +510,10 @@ export const SetupAccessSection = ({
       {gates}
       <SetupField
         id="ce-setup-encryption"
-        label="Encryption"
-        help="Session Worker: the Worker encrypts answers before Cloudflare stores them and checks access before decrypting. Lit: on-chain rules release the key."
+        label={tr('Encryption')}
+        help={tr(
+          'Session Worker: the Worker encrypts answers before Cloudflare stores them and checks access before decrypting. Lit: on-chain rules release the key.',
+        )}
       >
         <Input
           id="ce-setup-encryption"
@@ -511,8 +539,10 @@ export const SetupAccessSection = ({
         <>
           <SetupCheck
             id="ce-setup-default-rules"
-            label="Default access rules"
-            help="Admins and accounts with storage permission, including participants and agents, can read encrypted data."
+            label={tr('Default access rules')}
+            help={tr(
+              'Admins and accounts with storage permission, including participants and agents, can read encrypted data.',
+            )}
             checked={usesDefaultEnvelopeRules(profile)}
             onChange={(checked) =>
               editProfile((next) =>
@@ -541,8 +571,9 @@ export const SetupAccessSection = ({
   );
 };
 
-const RUNS_ON_HELP =
-  'Centralized: a Session Worker in your own Cloudflare account runs the session and keeps its data in Cloudflare storage. Decentralized: the session is registered on a public chain by wallet transactions, and its data is stored permanently on Arweave, where anyone can read it unless it is encrypted with Lit; it needs a wallet with gas, an Arweave key and an RPC URL. Hosting and storage lists what each needs.';
+const RUNS_ON_HELP = tr(
+  'Centralized: a Session Worker in your own Cloudflare account runs the session and keeps its data in Cloudflare storage. Decentralized: the session is registered on a public chain by wallet transactions, and its data is stored permanently on Arweave, where anyone can read it unless it is encrypted with Lit; it needs a wallet with gas, an Arweave key and an RPC URL. Hosting and storage lists what each needs.',
+);
 
 /** /new: where the session runs, the choice the rest of the page follows. */
 export const SetupRunsOn = ({
@@ -555,12 +586,12 @@ export const SetupRunsOn = ({
   return (
     <SetupToggle
       id="ce-setup-authority"
-      label="Runs on"
+      label={tr('Runs on')}
       help={RUNS_ON_HELP}
       value={profile.authority.mode}
       options={[
-        { value: 'worker_canonical', label: 'Centralized' },
-        { value: 'evm_registry_canonical', label: 'Decentralized' },
+        { value: 'worker_canonical', label: tr('Centralized') },
+        { value: 'evm_registry_canonical', label: tr('Decentralized') },
       ]}
       testId={E2E_TESTIDS.SETUP_AUTHORITY}
       onChange={(mode) => editProfile((next) => setHosting(next, mode, registryChainId))}
@@ -569,16 +600,22 @@ export const SetupRunsOn = ({
 };
 
 const STORAGE_LABELS: Record<string, string> = { cloudflare: 'Cloudflare', arweave: 'Arweave' };
-const STORAGE_HELP =
-  'Set by Runs on. Centralized sessions keep their data in Cloudflare storage in your account. Decentralized sessions store it permanently on Arweave, where anyone can read it unless it is encrypted with Lit.';
+const STORAGE_HELP = tr(
+  'Set by Runs on. Centralized sessions keep their data in Cloudflare storage in your account. Decentralized sessions store it permanently on Arweave, where anyone can read it unless it is encrypted with Lit.',
+);
 
 export const summarizeHosting = (draft: SetupSectionProps['draft'], status = ''): string => {
   const profile = profileOf(draft);
   if (!profile) return status;
   const where =
     profile.authority.mode === 'worker_canonical'
-      ? `Session Worker on ${profile.storage.backend === 'cloudflare' ? 'Cloudflare' : profile.storage.backend}`
-      : `On-chain registry (${chainLabel(profile.evm.registryChainId)}) with ${profile.storage.backend === 'arweave' ? 'Arweave' : profile.storage.backend}`;
+      ? tr('Session Worker on {storage}', {
+          storage: profile.storage.backend === 'cloudflare' ? 'Cloudflare' : profile.storage.backend,
+        })
+      : tr('On-chain registry ({chain}) with {storage}', {
+          chain: chainLabel(profile.evm.registryChainId),
+          storage: profile.storage.backend === 'arweave' ? 'Arweave' : profile.storage.backend,
+        });
   return [where, status].filter(Boolean).join(' · ');
 };
 
@@ -622,7 +659,7 @@ export const SetupHostingSection = ({
   return (
     <SetupSection
       sectionKey="hosting"
-      title="Hosting and storage"
+      title={tr('Hosting and storage')}
       summary={summarizeHosting(draft, status)}
       open={open || sectionConflicts.length > 0}
       onToggle={onToggle}
@@ -631,7 +668,7 @@ export const SetupHostingSection = ({
     >
       {locked}
       {mode === 'create' ? (
-        <SetupFact id="ce-setup-storage" label="Storage" help={STORAGE_HELP} testId={E2E_TESTIDS.SETUP_STORAGE}>
+        <SetupFact id="ce-setup-storage" label={tr('Storage')} help={STORAGE_HELP} testId={E2E_TESTIDS.SETUP_STORAGE}>
           {STORAGE_LABELS[profile.storage.backend] || profile.storage.backend}
         </SetupFact>
       ) : null}
@@ -642,8 +679,10 @@ export const SetupHostingSection = ({
       {chainRelevant && mode === 'create' ? (
         <SetupField
           id="ce-setup-chain"
-          label="Registry network"
-          help="The test network whose contracts this session uses: its registry entry when Decentralized, and its SBTs and Lit rules. Transactions on it are paid in its test gas."
+          label={tr('Registry network')}
+          help={tr(
+            'The test network whose contracts this session uses: its registry entry when Decentralized, and its SBTs and Lit rules. Transactions on it are paid in its test gas.',
+          )}
         >
           <Input
             id="ce-setup-chain"
@@ -670,8 +709,8 @@ export const SetupHostingSection = ({
       {profile.authority.mode === 'worker_canonical' ? (
         <SetupCheck
           id="ce-setup-agent-http"
-          label="Agents (HTTP API)"
-          help="Authorized agents can use this session through its Worker’s HTTP API with a scoped credential."
+          label={tr('Agents (HTTP API)')}
+          help={tr('Authorized agents can use this session through its Worker’s HTTP API with a scoped credential.')}
           checked={profile.surfaces.agentHttp}
           disabled={mode === 'edit'}
           onChange={(checked) =>
@@ -684,8 +723,8 @@ export const SetupHostingSection = ({
       <SetupConflicts conflicts={conflictsAt(sectionConflicts, ['surfaces'])} />
       <SetupField
         id="ce-setup-export"
-        label="Export"
-        help="Saved as a preference; downloads follow the session’s access rules."
+        label={tr('Export')}
+        help={tr('Saved as a preference; downloads follow the session’s access rules.')}
       >
         <Input
           id="ce-setup-export"

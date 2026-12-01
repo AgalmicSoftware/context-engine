@@ -2,8 +2,9 @@ import type { ReactNode } from 'react';
 
 import { isQuestionPromptMasked, shouldShowPileFullLoadingState } from './surveyToolViewState.js';
 import { withCurrentWorkerHint } from '../../utilities/ui/currentWorkerHint';
+import { tr } from '../../utilities/i18n/translate';
 
-export const NO_PENDING_PILE_SUBMIT_TEXT = 'No new or changed responses';
+export const NO_PENDING_PILE_SUBMIT_TEXT = tr('No new or changed responses');
 
 export type PilePendingStatsLike = {
   total?: number | null;
@@ -186,7 +187,7 @@ export const buildPileWorkspaceViewState = ({
   const isHydrating = normalizedQuestionScanPhase === 'hydrate';
   const hasTerminalScanError = normalizedQuestionScanPhase === 'error';
   const scanErrorMessage = hasTerminalScanError
-    ? String(questionScanErrorMessage || 'Unable to load questions for this session.')
+    ? String(questionScanErrorMessage || tr('Unable to load questions for this session.'))
     : '';
   const hydrationProgressSettled = isHydrating && normalizedHydrateDone >= normalizedHydrateDiscovered;
   const priorResponsesHydrating = !!isHydratingPriorResponses;

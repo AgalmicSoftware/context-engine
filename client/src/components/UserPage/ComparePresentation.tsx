@@ -8,6 +8,7 @@ import CompareStand from './CompareStand';
 import type { ComparisonCompass } from './compareStandDimensions';
 import CompareSummaryCards from './CompareSummaryCards';
 import styles from './ComparePresentation.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 export type ComparisonGeneration = { model: string; provider: string; source: 'reported' | 'requested' | 'mock' };
 
@@ -46,16 +47,18 @@ export default function ComparePresentation({
   const detailsId = useId();
   return (
     <div className={styles.presentation}>
-      <section aria-label="Comparison summary" aria-busy={bulletsLoading}>
+      <section aria-label={tr('Comparison summary')} aria-busy={bulletsLoading}>
         {bulletsLoading ? (
           <p role="status">
-            <ElapsedLoadingLabel label="Loading summary…" />
+            <ElapsedLoadingLabel label={tr('Loading summary…')} />
           </p>
         ) : (
           <>
             {!generation && (
               <p className={styles.provenance}>
-                Local comparison · AI summary unavailable{aiUnavailableReason ? `: ${aiUnavailableReason}` : ''}
+                {aiUnavailableReason
+                  ? tr('Local comparison · AI summary unavailable: {reason}', { reason: aiUnavailableReason })
+                  : tr('Local comparison · AI summary unavailable')}
               </p>
             )}
             <CompareSummaryCards
@@ -79,14 +82,18 @@ export default function ComparePresentation({
       {!bulletsLoading && (
         <p className={`${styles.provenance} ${styles.foot}`}>
           {generation?.source === 'mock' ? (
-            'Illustrative summary for preview'
+            tr('Illustrative summary for preview')
           ) : (
             <>
-              Based on visible answers and available activity.
+              {tr('Based on visible answers and available activity.')}
               {generation && (
                 <>
                   {' · '}
-                  <span>{`${generation.source === 'requested' ? 'Requested model' : 'Model'}: ${generation.model}`}</span>
+                  <span>
+                    {generation.source === 'requested'
+                      ? tr('Requested model: {model}', { model: generation.model })
+                      : tr('Model: {model}', { model: generation.model })}
+                  </span>
                 </>
               )}
             </>
@@ -102,8 +109,8 @@ export default function ComparePresentation({
         data-testid="ce-compare-explore"
       >
         <span>
-          <strong>Explore answers</strong>
-          <span className={styles.exploreHint}>Binary · Multi-choice · Rating · Freeform · Quadratic</span>
+          <strong>{tr('Explore answers')}</strong>
+          <span className={styles.exploreHint}>{tr('Binary · Multi-choice · Rating · Freeform · Quadratic')}</span>
         </span>
         <span aria-hidden="true">{expanded ? '−' : '+'}</span>
       </button>

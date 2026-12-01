@@ -357,6 +357,7 @@ export const exchangeAgentClientLogin = async ({
   const generation = getClientAuthGeneration();
   const assertCurrent = () => {
     if (generation !== getClientAuthGeneration())
+      // i18n-ignore: abort reason, never shown
       throw new DOMException('Agent login cancelled by logout.', 'AbortError');
   };
   const agentOrigin = normalizeWorkerUrl(agentWorkerUrl);

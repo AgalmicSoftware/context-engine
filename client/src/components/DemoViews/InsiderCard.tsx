@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import styles from './CorpusViewer.module.scss';
 import { DebateMapSection, ExternalSourceLink } from './TweetCard';
+import { displayLocale, tr } from '../../utilities/i18n/translate';
 
 type InsiderEntry = {
   id?: string;
@@ -27,24 +28,24 @@ export type InsiderCardProps = {
 const INSIDER_ROLE_BY_ID: Record<string, string> = {
   amodei_dario_dwarkesh_2023_scaling: 'CEO, Anthropic',
   amodei_dario_dwarkesh_2026_scaling: 'CEO, Anthropic',
-  hassabis_demis_dwarkesh_2024_superhuman: 'CEO, Google DeepMind',
+  hassabis_demis_dwarkesh_2024_superhuman: 'CEO, Google DeepMind', // i18n-ignore: demo data (slice 7)
   zuckerberg_mark_dwarkesh_2024_llama: 'CEO, Meta',
   zuckerberg_mark_dwarkesh_2025_ai_code: 'CEO, Meta',
   sutskever_ilya_dwarkesh_2025_research: 'Founder, SSI',
-  aschenbrenner_leopold_dwarkesh_2024_agi: 'Author, Situational Awareness',
-  legg_shane_dwarkesh_2023_agi: 'Chief AGI Scientist, DeepMind',
-  schulman_john_dwarkesh_2024_rl: 'Research scientist, OpenAI',
-  christiano_paul_dwarkesh_2023_takeover: 'Founder, Alignment Research Center',
-  yudkowsky_eliezer_dwarkesh_2023_danger: 'AI safety researcher',
-  hotz_george_vs_yudkowsky_dwarkesh_2023_debate: 'Builder vs safety theorist',
-  douglas_sholto_dwarkesh_2024_gpt7: 'Anthropic interpretability researchers',
-  douglas_sholto_dwarkesh_2025_claude4: 'Anthropic interpretability researchers',
-  douglas_sholto_dwarkesh_2025_rl: 'Anthropic interpretability researchers',
-  dean_jeff_dwarkesh_2025_google: 'Google researchers',
-  cowen_tyler_dwarkesh_2025_bottleneck: 'Economist and writer',
-  musk_elon_dwarkesh_2026_space: 'Founder, xAI and SpaceX',
+  aschenbrenner_leopold_dwarkesh_2024_agi: 'Author, Situational Awareness', // i18n-ignore: demo data (slice 7)
+  legg_shane_dwarkesh_2023_agi: 'Chief AGI Scientist, DeepMind', // i18n-ignore: demo data (slice 7)
+  schulman_john_dwarkesh_2024_rl: 'Research scientist, OpenAI', // i18n-ignore: demo data (slice 7)
+  christiano_paul_dwarkesh_2023_takeover: 'Founder, Alignment Research Center', // i18n-ignore: demo data (slice 7)
+  yudkowsky_eliezer_dwarkesh_2023_danger: 'AI safety researcher', // i18n-ignore: demo data (slice 7)
+  hotz_george_vs_yudkowsky_dwarkesh_2023_debate: 'Builder vs safety theorist', // i18n-ignore: demo data (slice 7)
+  douglas_sholto_dwarkesh_2024_gpt7: 'Anthropic interpretability researchers', // i18n-ignore: demo data (slice 7)
+  douglas_sholto_dwarkesh_2025_claude4: 'Anthropic interpretability researchers', // i18n-ignore: demo data (slice 7)
+  douglas_sholto_dwarkesh_2025_rl: 'Anthropic interpretability researchers', // i18n-ignore: demo data (slice 7)
+  dean_jeff_dwarkesh_2025_google: 'Google researchers', // i18n-ignore: demo data (slice 7)
+  cowen_tyler_dwarkesh_2025_bottleneck: 'Economist and writer', // i18n-ignore: demo data (slice 7)
+  musk_elon_dwarkesh_2026_space: 'Founder, xAI and SpaceX', // i18n-ignore: demo data (slice 7)
   nadella_satya_dwarkesh_2025_azure: 'CEO, Microsoft',
-  karpathy_andrej_dwarkesh_2025_agi: 'AI researcher and educator',
+  karpathy_andrej_dwarkesh_2025_agi: 'AI researcher and educator', // i18n-ignore: demo data (slice 7)
 };
 
 const formatInterviewDate = (value: unknown) => {
@@ -55,7 +56,7 @@ const formatInterviewDate = (value: unknown) => {
     ? new Date(Number(plainDateMatch[1]), Number(plainDateMatch[2]) - 1, Number(plainDateMatch[3]))
     : new Date(rawValue);
   if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleDateString(undefined, {
+  return date.toLocaleDateString(displayLocale(), {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
@@ -92,12 +93,12 @@ const INSIDER_SUMMARY_PREVIEW_LENGTH = 300;
 const InsiderCard = ({ entry = {}, onTagClick, onAtlasIssueOpen }: InsiderCardProps) => {
   const resolvedEntry = entry || {};
   const [expanded, setExpanded] = useState(false);
-  const intervieweeName = resolvedEntry.author || resolvedEntry.title || 'Unknown interviewee';
+  const intervieweeName = resolvedEntry.author || resolvedEntry.title || tr('Unknown interviewee');
   const interviewDate = formatInterviewDate(resolvedEntry.date);
   const roleCompany = buildRoleCompany(resolvedEntry);
   const leadQuote = buildLeadQuote(resolvedEntry);
   const tags = Array.isArray(resolvedEntry.tags) ? resolvedEntry.tags : [];
-  const summaryText = resolvedEntry.summary || 'No summary available for this interview yet.';
+  const summaryText = resolvedEntry.summary || tr('No summary available for this interview yet.');
   const shouldClampSummary = summaryText.length > INSIDER_SUMMARY_PREVIEW_LENGTH;
   const visibleSummary =
     shouldClampSummary && !expanded ? `${summaryText.slice(0, INSIDER_SUMMARY_PREVIEW_LENGTH)}…` : summaryText;
@@ -111,7 +112,7 @@ const InsiderCard = ({ entry = {}, onTagClick, onAtlasIssueOpen }: InsiderCardPr
         <div className={styles.entryHeaderContent}>
           <div className={styles.insiderTitleRow}>
             <div className={styles.insiderName}>{intervieweeName}</div>
-            <div className={styles.interviewWaveform} role="img" aria-label="Interview transcript">
+            <div className={styles.interviewWaveform} role="img" aria-label={tr('Interview transcript')}>
               {[18, 34, 24, 42, 28, 48, 22, 38, 30].map((height, index) => (
                 <i key={`${height}-${index}`} style={{ height }} />
               ))}
@@ -119,7 +120,9 @@ const InsiderCard = ({ entry = {}, onTagClick, onAtlasIssueOpen }: InsiderCardPr
           </div>
           {roleCompany ? <div className={styles.insiderRole}>{roleCompany}</div> : null}
           {resolvedEntry.interviewer ? (
-            <div className={styles.insiderInterviewer}>with {resolvedEntry.interviewer}</div>
+            <div className={styles.insiderInterviewer}>
+              {tr('with {interviewer}', { interviewer: resolvedEntry.interviewer })}
+            </div>
           ) : null}
         </div>
       </div>
@@ -127,6 +130,7 @@ const InsiderCard = ({ entry = {}, onTagClick, onAtlasIssueOpen }: InsiderCardPr
       {leadQuote ? (
         <div className={styles.insiderQuote}>
           <span className={styles.insiderQuoteMark} aria-hidden="true">
+            {/* i18n-ignore: decorative quote mark */}
             &ldquo;
           </span>
           <span>{leadQuote}</span>
@@ -150,7 +154,9 @@ const InsiderCard = ({ entry = {}, onTagClick, onAtlasIssueOpen }: InsiderCardPr
 
       <div className={styles.insiderDetails}>
         <div className={styles.entrySummary}>{visibleSummary}</div>
-        {interviewDate ? <div className={styles.entryMeta}>Interview date: {interviewDate}</div> : null}
+        {interviewDate ? (
+          <div className={styles.entryMeta}>{tr('Interview date: {date}', { date: interviewDate })}</div>
+        ) : null}
         {Array.isArray(resolvedEntry?.debate_map_issues) && resolvedEntry.debate_map_issues.length > 0 ? (
           <div className={styles.cardFooter}>
             <DebateMapSection entry={resolvedEntry} onAtlasIssueOpen={onAtlasIssueOpen} />
@@ -159,13 +165,13 @@ const InsiderCard = ({ entry = {}, onTagClick, onAtlasIssueOpen }: InsiderCardPr
         <div className={styles.insiderActionRow}>
           {shouldClampSummary ? (
             <button type="button" className={styles.insiderExpandBtn} onClick={() => setExpanded((value) => !value)}>
-              {expanded ? 'Collapse' : 'Expand'}
+              {expanded ? tr('Collapse') : tr('Expand')}
             </button>
           ) : null}
           {resolvedEntry?.url ? (
             <ExternalSourceLink
               entry={resolvedEntry}
-              fallbackLabel="View interview"
+              fallbackLabel={tr('View interview')}
               className={styles.insiderSourceLink}
             />
           ) : null}

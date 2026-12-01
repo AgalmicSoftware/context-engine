@@ -7,6 +7,7 @@ import { generateBlockieDataUrl } from '../../../utilities/ui/blockieAvatars.js'
 import { buildPublicRoute } from '../../../utilities/ui/publicUrl.js';
 import { compassLayoutFor, layoutPointLabels } from './compassNarrowLayout';
 import { CompassEdgeLabels, CompassPointLabel } from './CompassNarrowLabels';
+import { tr } from '../../../utilities/i18n/translate';
 
 type CompassPoint = {
   name: string;
@@ -39,9 +40,9 @@ type Compass = {
 };
 
 const DEMO_LEGEND: LegendEntry[] = [
-  { label: 'Debater', shape: 'circle' },
-  { label: 'Tweeter', shape: 'diamond' },
-  { label: 'Insider / Historical', shape: 'square' },
+  { label: tr('Debater'), shape: 'circle' },
+  { label: tr('Tweeter'), shape: 'diamond' },
+  { label: tr('Insider / Historical'), shape: 'square' },
 ];
 
 const LegendMarker = ({ shape }: { shape: LegendEntry['shape'] }) => {
@@ -382,7 +383,7 @@ const PoliticalCompass = ({ compass, compact = true }: PoliticalCompassProps) =>
             letterSpacing: '-0.01em',
           }}
         >
-          {compass.xAxis.label || 'Where everyone stands'}
+          {compass.xAxis.label || tr('Where everyone stands')}
         </div>
       </div>
 
@@ -482,6 +483,7 @@ const PoliticalCompass = ({ compass, compact = true }: PoliticalCompassProps) =>
                 >
                   {/* A participant's comment is the AI's reading of them, not a quotation. */}
                   <div style={{ marginBottom: 8 }}>
+                    {/* i18n-ignore: quotation marks around quoted text */}
                     {sp?.type === 'participant' ? pointComment : <>&quot;{pointComment}&quot;</>}
                   </div>
                   <div
@@ -520,7 +522,7 @@ const PoliticalCompass = ({ compass, compact = true }: PoliticalCompassProps) =>
                           marginBottom: 6,
                         }}
                       >
-                        Why this quadrant
+                        {tr('Why this quadrant')}
                       </div>
                       {profile.keyClaims.slice(0, 3).map((c, i) => (
                         <div
@@ -561,7 +563,7 @@ const PoliticalCompass = ({ compass, compact = true }: PoliticalCompassProps) =>
                           marginBottom: 6,
                         }}
                       >
-                        {quotes[0].type === 'tweet' ? 'From their posts' : 'From interviews'}
+                        {quotes[0].type === 'tweet' ? tr('From their posts') : tr('From interviews')}
                       </div>
                       {quotes.map((q, i) => (
                         <div
@@ -578,7 +580,9 @@ const PoliticalCompass = ({ compass, compact = true }: PoliticalCompassProps) =>
                           }}
                         >
                           <div style={{ fontStyle: 'italic', marginBottom: q.url || q.source ? 4 : 0 }}>
+                            {/* i18n-ignore: quotation marks around quoted text */}
                             &quot;{q.text}
+                            {/* i18n-ignore: quotation marks around quoted text */}
                             {q.text.length >= 158 ? '…' : ''}&quot;
                           </div>
                           {q.url && (
@@ -592,7 +596,7 @@ const PoliticalCompass = ({ compass, compact = true }: PoliticalCompassProps) =>
                                 textDecoration: 'none',
                               }}
                             >
-                              View original →
+                              {tr('View original →')}
                             </a>
                           )}
                           {q.source && !q.url && <span style={{ fontSize: 10, color: T.textMuted }}>— {q.source}</span>}
@@ -613,7 +617,7 @@ const PoliticalCompass = ({ compass, compact = true }: PoliticalCompassProps) =>
                           marginBottom: 6,
                         }}
                       >
-                        Policy positions
+                        {tr('Policy positions')}
                       </div>
                       {profile.policyPositions.slice(0, 2).map((p, i) => (
                         <div key={i} style={{ fontSize: 11, padding: '3px 0', lineHeight: 1.5 }}>
@@ -836,7 +840,7 @@ const PoliticalCompass = ({ compass, compact = true }: PoliticalCompassProps) =>
     >
       <button
         onClick={() => setIsFullscreen(false)}
-        title="Exit fullscreen"
+        title={tr('Exit fullscreen')}
         style={{
           position: 'absolute',
           top: 16,
@@ -881,7 +885,7 @@ const PoliticalCompass = ({ compass, compact = true }: PoliticalCompassProps) =>
     >
       <button
         onClick={() => setIsFullscreen(true)}
-        title="Fullscreen"
+        title={tr('Fullscreen')}
         style={{
           position: 'absolute',
           top: compact ? 12 : 8,

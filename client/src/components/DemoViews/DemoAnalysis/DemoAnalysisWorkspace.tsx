@@ -16,6 +16,7 @@ import WorldResultsMap from './WorldResultsMap';
 import SingleQuestionResponse from '../../SurveyTool/SingleQuestionResponse';
 import { buildTagHref } from '../../SurveyTool/QuestionTagDropdown';
 import styles from './DemoAnalysisWorkspace.module.scss';
+import { tr } from '../../../utilities/i18n/translate';
 
 export type DemoAnalysisWorkspaceQuestion = {
   id: string;
@@ -184,7 +185,7 @@ const DemoAnalysisWorkspace = ({
     return (
       <div className={styles.workspace} data-testid="demo-analysis-workspace">
         <section className={`${styles.panel} ${styles.chartPanel}`} data-testid="generated-breakdown-unavailable">
-          <h3 className={styles.panelTitle}>Breakdown unavailable</h3>
+          <h3 className={styles.panelTitle}>{tr('Breakdown unavailable')}</h3>
           <p className={styles.emptyHint}>{emptyReason}</p>
         </section>
       </div>
@@ -231,7 +232,7 @@ const DemoAnalysisWorkspace = ({
       {analysisData.questions.length > 0 ? (
         <section className={`${styles.panel} ${styles.questionSelectorPanel}`}>
           <label htmlFor="ce-breakdown-question" className={styles.panelTitle}>
-            Question
+            {tr('Question')}
           </label>
           <select
             id="ce-breakdown-question"
@@ -240,7 +241,7 @@ const DemoAnalysisWorkspace = ({
             value={selectedQuestionId}
             onChange={(event) => setSelectedQuestionId(event.target.value)}
           >
-            {!selectedQuestionId ? <option value="">Select a question</option> : null}
+            {!selectedQuestionId ? <option value="">{tr('Select a question')}</option> : null}
             {analysisData.questions.map((question) => (
               <option key={question.id} value={question.id}>
                 {question.text}
@@ -281,7 +282,7 @@ const DemoAnalysisWorkspace = ({
               <div className={styles.selectedQuestionGrounding}>
                 {selectedQuestion.keyTension ? (
                   <p className={styles.selectedQuestionTension} data-testid="demo-analysis-selected-question-tension">
-                    <strong>Key tension:</strong> {selectedQuestion.keyTension}
+                    <strong>{tr('Key tension:')}</strong> {selectedQuestion.keyTension}
                   </p>
                 ) : null}
                 {selectedQuestionTags.length > 0 ? (
@@ -294,7 +295,7 @@ const DemoAnalysisWorkspace = ({
                         key={tag.tagID}
                         className={styles.selectedQuestionTagButton}
                         href={buildTagHref(tag.tagName, '', sessionSlug)}
-                        title={`Open ${tag.tagName} tag page for this session`}
+                        title={tr('Open {tag} tag page for this session', { tag: tag.tagName })}
                       >
                         {tag.tagName}
                       </a>

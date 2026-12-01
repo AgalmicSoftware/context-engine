@@ -8,6 +8,8 @@ import SessionDataNote from './SessionDataNote';
 import SessionInterviewResearchWhat from './SessionInterviewResearchWhat';
 import { buildPublicRepoBlobUrl } from '../../variables/publicRepoMetadata.js';
 import styles from './SessionInterviewResearchConsent.module.scss';
+import { tr, trPlural } from '../../utilities/i18n/translate';
+import { trRich } from '../../utilities/i18n/translateRich';
 
 // The plain-language research data doc on GitHub, led by its diagram: what is kept, how it's measured,
 // who sees it, how to stop. Links open it in a new tab, so the review in progress stays put.
@@ -16,8 +18,9 @@ export const RESEARCH_DOC_URL = buildPublicRepoBlobUrl('docs/research-data.md');
 export const RESEARCH_GRANT_URL =
   'https://www.fire.org/news/fire-and-cosmos-institute-launch-1-million-grant-program-ai-advances-truth-seeking';
 // What sharing is for, behind "What's this?": the same whoever drafted the answers.
-export const RESEARCH_WHAT =
-  'Response drafts and changes used for research, funded by grant from the Cosmos Institute and FIRE, about how AI represents people’s preferences. It keeps the AI’s drafted answers and compares them to your final answers. Only the session’s admins see it.';
+export const RESEARCH_WHAT = tr(
+  'Response drafts and changes used for research, funded by grant from the Cosmos Institute and FIRE, about how AI represents people’s preferences. It keeps the AI’s drafted answers and compares them to your final answers. Only the session’s admins see it.',
+);
 
 type Props = {
   packet: InterviewPrefillPacket;
@@ -45,11 +48,13 @@ type Props = {
   onTranscriptChange?: (included: boolean) => void;
 };
 
-const TRANSCRIPT_NOTE =
-  'Off unless you tick it. For research on how AI voice interviewers read what people say: kept with one of your answers, and only the session’s admins can read it. If any answer or comment is encrypted, none is kept.';
+const TRANSCRIPT_NOTE = tr(
+  'Off unless you tick it. For research on how AI voice interviewers read what people say: kept with one of your answers, and only the session’s admins can read it. If any answer or comment is encrypted, none is kept.',
+);
 
-const DRAFT_TEXT_NOTE =
-  'The session’s admins can read the text of the AI’s drafts and what you changed; nobody else can. Nothing is kept for answers you encrypt. You can turn this off on its own and still share the rest.';
+const DRAFT_TEXT_NOTE = tr(
+  'The session’s admins can read the text of the AI’s drafts and what you changed; nobody else can. Nothing is kept for answers you encrypt. You can turn this off on its own and still share the rest.',
+);
 
 export default function SessionInterviewResearchConsent({
   packet,
@@ -79,7 +84,7 @@ export default function SessionInterviewResearchConsent({
   const minimal = researchDetail === 'minimal';
   // Mixed saved choices may keep text for some drafts, so the wording doesn't promise none is kept.
   const keepsText = minimal && !!draftText && (draftText.checked || draftText.mixed);
-  const model = packet.source.modelId || 'Unknown model';
+  const model = packet.source.modelId || tr('Unknown model');
   const platform = describeInterviewPlatform(packet.source.platform);
   const sharesMetadata = preserveSavedProvenance || (showProvenance && includeProvenance) || includeComparison;
   // Drafts from the session's own AI offer no provenance choice, so with nothing shared there'd be nothing to show.
@@ -88,8 +93,14 @@ export default function SessionInterviewResearchConsent({
     const drafter = packet.source.modelId === 'direct-user-context' ? '' : packet.source.modelId;
     return (
       <p className={styles.nothingShared} data-testid={E2E_TESTIDS.SESSION_INTERVIEW_NOTHING_SHARED}>
-        Drafted by the session’s AI{drafter ? ` (${drafter})` : ''}. Only the answers you submit are saved; Share for
-        research also keeps the AI’s predictions and what you changed.
+        {drafter
+          ? tr(
+              'Drafted by the session’s AI ({model}). Only the answers you submit are saved; Share for research also keeps the AI’s predictions and what you changed.',
+              { model: drafter },
+            )
+          : tr(
+              'Drafted by the session’s AI. Only the answers you submit are saved; Share for research also keeps the AI’s predictions and what you changed.',
+            )}
       </p>
     );
   }
@@ -108,7 +119,11 @@ export default function SessionInterviewResearchConsent({
               disabled={disabled}
               onChange={(event) => onProvenanceChange(event.target.checked)}
             />{' '}
-            <span>Include platform/model provenance{provenanceMixed ? ' (mixed saved choices)' : ''}</span>
+            <span>
+              {provenanceMixed
+                ? tr('Include platform/model provenance (mixed saved choices)')
+                : tr('Include platform/model provenance')}
+            </span>
           </Label>
         </div>
       ) : null}
@@ -118,31 +133,32 @@ export default function SessionInterviewResearchConsent({
         <div
           role="group"
           className={styles.metadata}
-          aria-label={showProvenance ? 'AI prefill metadata' : 'AI research metadata'}
+          aria-label={showProvenance ? tr('AI prefill metadata') : tr('AI research metadata')}
         >
           {preserveSavedProvenance ? (
             <p>
-              Saved consent choices are retained. Selected AI drafts use this interview’s source metadata when
-              provenance is included.
+              {tr(
+                'Saved consent choices are retained. Selected AI drafts use this interview’s source metadata when provenance is included.',
+              )}
             </p>
           ) : null}
           {showProvenance && includeProvenance ? (
             <dl>
-              <dt>Platform</dt>
+              <dt>{tr('Platform')}</dt>
               <dd>{platform}</dd>
-              <dt>Model</dt>
+              <dt>{tr('Model')}</dt>
               <dd>{model}</dd>
-              <dt>Verification</dt>
-              <dd>Self-reported</dd>
-              <dt>Prompt version</dt>
+              <dt>{tr('Verification')}</dt>
+              <dd>{tr('Self-reported')}</dd>
+              <dt>{tr('Prompt version')}</dt>
               <dd>{packet.promptVersion || INTERVIEW_PROMPT_VERSION}</dd>
-              <dt>Question set</dt>
-              <dd>{packet.questionSetHash || 'Not provided'}</dd>
+              <dt>{tr('Question set')}</dt>
+              <dd>{packet.questionSetHash || tr('Not provided')}</dd>
               {packet.source.researchCoverage ? (
                 <>
-                  <dt>Research coverage</dt>
+                  <dt>{tr('Research coverage')}</dt>
                   <dd>
-                    {coverageDetails.join(' · ') || 'Coverage counts unavailable'}
+                    {coverageDetails.join(' · ') || tr('Coverage counts unavailable')}
                     {packet.source.researchCoverage.searchScopeNote ? (
                       <p>{packet.source.researchCoverage.searchScopeNote}</p>
                     ) : null}
@@ -154,20 +170,32 @@ export default function SessionInterviewResearchConsent({
           {includeComparison && minimal ? (
             <>
               <p>
-                {selectedCount} selected {selectedCount === 1 ? 'draft' : 'drafts'}:
+                {trPlural(selectedCount, '{count} selected draft:', '{count} selected drafts:', {
+                  count: selectedCount,
+                })}
               </p>
               <ul>
                 <li>
-                  The AI’s predicted answers, importance, conviction, and confidence.
-                  {keepsText ? '' : ' Drafted text is not kept.'}
+                  {keepsText
+                    ? tr('The AI’s predicted answers, importance, conviction, and confidence.')
+                    : tr(
+                        'The AI’s predicted answers, importance, conviction, and confidence. Drafted text is not kept.',
+                      )}
                 </li>
-                <li>{revisionCount} saved prediction versions with model IDs, without drafted text or basis.</li>
-                <li>Which fields changed. Unchanged fields are labeled unchanged, not human agreement.</li>
+                <li>
+                  {trPlural(
+                    revisionCount,
+                    '{count} saved prediction versions with model IDs, without drafted text or basis.',
+                    '{count} saved prediction versions with model IDs, without drafted text or basis.',
+                    { count: revisionCount },
+                  )}
+                </li>
+                <li>{tr('Which fields changed. Unchanged fields are labeled unchanged, not human agreement.')}</li>
               </ul>
               <p>
                 {keepsText
-                  ? 'The AI’s notes and drafts for questions you skipped are not included.'
-                  : 'The AI’s notes, drafted comments, and drafts for questions you skipped are not included.'}
+                  ? tr('The AI’s notes and drafts for questions you skipped are not included.')
+                  : tr('The AI’s notes, drafted comments, and drafts for questions you skipped are not included.')}
               </p>
               {draftText ? (
                 <>
@@ -183,7 +211,11 @@ export default function SessionInterviewResearchConsent({
                       onChange={(event) => onDraftTextChange?.(event.target.checked)}
                       data-testid={E2E_TESTIDS.SESSION_INTERVIEW_INCLUDE_DRAFT_TEXT}
                     />{' '}
-                    <span>Let admins read the AI’s draft text{draftText.mixed ? ' (mixed saved choices)' : ''}</span>
+                    <span>
+                      {draftText.mixed
+                        ? tr('Let admins read the AI’s draft text (mixed saved choices)')
+                        : tr('Let admins read the AI’s draft text')}
+                    </span>
                   </Label>
                   <p>{DRAFT_TEXT_NOTE}</p>
                 </>
@@ -192,41 +224,56 @@ export default function SessionInterviewResearchConsent({
           ) : includeComparison ? (
             <>
               <p>
-                {selectedCount} selected {selectedCount === 1 ? 'draft' : 'drafts'} and {unselectedCount} unselected{' '}
-                {unselectedCount === 1 ? 'draft' : 'drafts'}:
+                {tr('{selected} and {unselected}:', {
+                  selected: trPlural(selectedCount, '{count} selected draft', '{count} selected drafts', {
+                    count: selectedCount,
+                  }),
+                  unselected: trPlural(unselectedCount, '{count} unselected draft', '{count} unselected drafts', {
+                    count: unselectedCount,
+                  }),
+                })}
               </p>
               <ul>
-                <li>Original answers, comments, confidence, basis, importance, and conviction.</li>
+                <li>{tr('Original answers, comments, confidence, basis, importance, and conviction.')}</li>
                 <li>
-                  {revisionCount} saved prediction versions, including model IDs and revised answers, comments,
-                  confidence, and basis.
+                  {trPlural(
+                    revisionCount,
+                    '{count} saved prediction versions, including model IDs and revised answers, comments, confidence, and basis.',
+                    '{count} saved prediction versions, including model IDs and revised answers, comments, confidence, and basis.',
+                    { count: revisionCount },
+                  )}
                 </li>
                 <li>
-                  Reviewed final values and which fields changed. Unchanged fields are labeled unchanged, not human
-                  agreement.
+                  {tr(
+                    'Reviewed final values and which fields changed. Unchanged fields are labeled unchanged, not human agreement.',
+                  )}
                 </li>
                 <li>
-                  Unselected drafts, including original and edited values and selection status. Their final value is
-                  empty unless submitted separately.
+                  {tr(
+                    'Unselected drafts, including original and edited values and selection status. Their final value is empty unless submitted separately.',
+                  )}
                 </li>
               </ul>
               <p>
-                Encrypted answer and comment text is excluded, along with its prediction basis. Edits are not treated as
-                agreement.
+                {tr(
+                  'Encrypted answer and comment text is excluded, along with its prediction basis. Edits are not treated as agreement.',
+                )}
               </p>
             </>
           ) : null}
           {includeProvenance || includeComparison ? (
             <p>
-              Also includes the time drafts were applied.{' '}
+              {tr('Also includes the time drafts were applied.')}{' '}
               {includeComparison && transcript
-                ? 'The interview transcript is attached as below; imported conversation history is not.'
-                : 'The full interview transcript and imported conversation history are not attached.'}{' '}
-              See{' '}
-              <a href={RESEARCH_DOC_URL} target="_blank" rel="noreferrer">
-                How research data is handled
-              </a>
-              .
+                ? tr('The interview transcript is attached as below; imported conversation history is not.')
+                : tr('The full interview transcript and imported conversation history are not attached.')}{' '}
+              {trRich('See <link>How research data is handled</link>.', {
+                link: (words: string) => (
+                  <a href={RESEARCH_DOC_URL} target="_blank" rel="noreferrer">
+                    {words}
+                  </a>
+                ),
+              })}
             </p>
           ) : null}
           {includeComparison && transcript !== null ? (
@@ -238,12 +285,12 @@ export default function SessionInterviewResearchConsent({
                   disabled={disabled}
                   onChange={(event) => onTranscriptChange?.(event.target.checked)}
                 />{' '}
-                <span>Let admins read this interview’s transcript</span>
+                <span>{tr('Let admins read this interview’s transcript')}</span>
               </Label>
               <p>{TRANSCRIPT_NOTE}</p>
               {transcriptCut ? (
                 <p data-testid="ce-session-interview-transcript-cut">
-                  This transcript is long, so only its first part would be kept.
+                  {tr('This transcript is long, so only its first part would be kept.')}
                 </p>
               ) : null}
             </>
@@ -282,7 +329,7 @@ export function SessionInterviewResearchShare({
   const minimal = researchDetail === 'minimal';
   const draftTextNote =
     minimal && draftTextOffered
-      ? ' It also lets the session’s admins, and nobody else, read the AI’s drafted text; you can turn that off on its own in the details.'
+      ? ` ${tr('It also lets the session’s admins, and nobody else, read the AI’s drafted text; you can turn that off on its own in the details.')}`
       : '';
   return (
     <span className={[styles.researchConsent, className].filter(Boolean).join(' ')}>
@@ -298,7 +345,7 @@ export function SessionInterviewResearchShare({
           onChange={(event) => onChange(event.target.checked)}
           data-testid={E2E_TESTIDS.SESSION_INTERVIEW_INCLUDE_PREDICTION_COMPARISON}
         />{' '}
-        <span>Share for research{mixed ? ' (mixed)' : ''}</span>
+        <span>{mixed ? tr('Share for research (mixed)') : tr('Share for research')}</span>
       </Label>
       {/* Says what this is in a tooltip on a tap, hover or focus, which a phone can't do with a link. */}
       <SessionInterviewResearchWhat id="ce-interview-research-help" descriptionId="ce-interview-research-description">
@@ -310,20 +357,24 @@ export function SessionInterviewResearchShare({
           </>
         ) : null}
         <a className={styles.tooltipLink} href={RESEARCH_DOC_URL} target="_blank" rel="noreferrer">
-          How research data is handled
+          {tr('How research data is handled')}
         </a>{' '}
         <a className={styles.tooltipLink} href={RESEARCH_GRANT_URL} target="_blank" rel="noreferrer">
-          About the grant
+          {tr('About the grant')}
         </a>
       </SessionInterviewResearchWhat>
       <span id="ce-interview-research-description" className={styles.srOnly}>
         {RESEARCH_WHAT}{' '}
         {minimal
-          ? 'Includes the AI’s predicted answers, ratings and confidence, its revision history, and which fields you changed. It excludes the AI’s notes and drafted text, drafts you did not select, encrypted answers, full interview transcripts, and imported conversation history. Edits are not treated as agreement.'
-          : 'Includes original predictions, AI revisions from continued interviews, reviewed final values, changed fields, and drafts you did not select. Unselected drafts are recorded as research metadata, not submitted answers. Edits are not treated as agreement. Encrypted answer and comment text, full interview transcripts, and imported conversation history are excluded.'}
+          ? tr(
+              'Includes the AI’s predicted answers, ratings and confidence, its revision history, and which fields you changed. It excludes the AI’s notes and drafted text, drafts you did not select, encrypted answers, full interview transcripts, and imported conversation history. Edits are not treated as agreement.',
+            )
+          : tr(
+              'Includes original predictions, AI revisions from continued interviews, reviewed final values, changed fields, and drafts you did not select. Unselected drafts are recorded as research metadata, not submitted answers. Edits are not treated as agreement. Encrypted answer and comment text, full interview transcripts, and imported conversation history are excluded.',
+            )}
         {draftTextNote}
         {dataNote.trim() ? ` ${dataNote.trim()}` : ''}
-        {mixed ? ' Your saved responses have different choices; ticking or unticking sets them all.' : ''}
+        {mixed ? ` ${tr('Your saved responses have different choices; ticking or unticking sets them all.')}` : ''}
       </span>
     </span>
   );

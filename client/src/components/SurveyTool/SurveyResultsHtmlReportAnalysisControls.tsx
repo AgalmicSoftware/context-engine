@@ -2,6 +2,7 @@ import React from 'react';
 import { Alert, Button } from 'reactstrap';
 
 import type { SurveyResultsHtmlReportAnalysisPayload } from './surveyResultsHtmlReportModalDescriptor';
+import { tr } from '../../utilities/i18n/translate';
 
 export type SurveyResultsHtmlReportAnalysisControlsProps = {
   analysisPayload: SurveyResultsHtmlReportAnalysisPayload;
@@ -38,10 +39,12 @@ const SurveyResultsHtmlReportAnalysisControls = ({
 
   return (
     <div className={styleMap.htmlReportOptionGroup}>
-      <h6>Analysis views</h6>
+      <h6>{tr('Analysis views')}</h6>
       <p>
-        {responseCount} responses, {participantCount} participants, {questionCount} questions. AI mode uses synthetic
-        participant IDs.
+        {tr(
+          '{responses} responses, {participants} participants, {questions} questions. AI mode uses synthetic participant IDs.',
+          { responses: responseCount, participants: participantCount, questions: questionCount },
+        )}
       </p>
       {reasons.length > 0 && (
         <Alert color="info" fade={false} className={styleMap.htmlReportInfo}>

@@ -2,6 +2,7 @@ import { normalizeInterviewSettings } from '../../../../shared/interviewSettings
 import { getCorsProxyUrlOrThrow } from '../../utilities/worker/corsProxy';
 import { fetchWorkerWithAuth } from '../../utilities/worker/workerAuth';
 import { isTextInterviewQuestion } from './sessionInterviewResearch';
+import { tr } from '../../utilities/i18n/translate';
 
 // The AI's drafted text, kept apart from responses where only the session's config admins
 // can read it (Session Workers from 0.9.6). A response row holds only the consent.
@@ -85,7 +86,7 @@ type WorkerContext = { sessionConfig: UnknownRecord | null; sessionSlug: string;
 
 const post = async (action: 'put' | 'delete' | 'export', body: unknown, context: WorkerContext) => {
   const { sessionConfig, sessionSlug, account, prompt } = context;
-  if (!sessionConfig) throw new Error('Verified session context is required for AI draft text.');
+  if (!sessionConfig) throw new Error(tr('Verified session context is required for AI draft text.'));
   // The Worker target comes from the verified session, as for response field keys.
   const workerUrl = await getCorsProxyUrlOrThrow({ sessionConfig, sessionSlug, allowDemoFallback: false });
   const response = await fetchWorkerWithAuth(
@@ -101,7 +102,7 @@ const post = async (action: 'put' | 'delete' | 'export', body: unknown, context:
     },
   );
   const result = asRecord(await response.json().catch(() => ({})));
-  if (!response.ok) throw new Error(String(result.error || 'The AI draft text request failed.'));
+  if (!response.ok) throw new Error(String(result.error || tr('The AI draft text request failed.')));
   return result;
 };
 
@@ -183,7 +184,7 @@ export const exportDraftText = async (context: WorkerContext): Promise<UnknownRe
   do {
     const page = await post('export', cursor ? { cursor } : {}, context);
     if (page.type !== 'ce_draft_text_export' || page.version !== 1 || !Array.isArray(page.rows)) {
-      throw new Error('The Worker sent an unexpected AI draft text export.');
+      throw new Error(tr('The Worker sent an unexpected AI draft text export.'));
     }
     first ||= page;
     rows.push(...page.rows);

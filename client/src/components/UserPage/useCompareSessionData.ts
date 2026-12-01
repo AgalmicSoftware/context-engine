@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { tr } from '../../utilities/i18n/translate';
 
 type Options = {
   sessionSlug: string;
@@ -13,7 +14,10 @@ export const useCompareSessionData = (options: Options) => {
   optionsRef.current = options;
   const pending = useRef<{ promise: Promise<void>; finish: (error?: Error) => void } | null>(null);
 
-  useEffect(() => () => pending.current?.finish(new Error('The comparison session changed.')), [options.sessionSlug]);
+  useEffect(
+    () => () => pending.current?.finish(new Error(tr('The comparison session changed.'))),
+    [options.sessionSlug],
+  );
   useEffect(() => {
     if (options.error) pending.current?.finish(new Error(options.error));
     else if (options.ready !== false) pending.current?.finish();
@@ -27,7 +31,7 @@ export const useCompareSessionData = (options: Options) => {
     let finish!: (error?: Error) => void;
     const promise = new Promise<void>((resolve, reject) => {
       const timer = setTimeout(
-        () => finish(new Error('Session data is taking too long to load. Please retry.')),
+        () => finish(new Error(tr('Session data is taking too long to load. Please retry.'))),
         30000,
       );
       finish = (failure) => {
@@ -42,7 +46,7 @@ export const useCompareSessionData = (options: Options) => {
       void Promise.resolve()
         .then(load)
         .catch((failure: unknown) =>
-          finish(failure instanceof Error ? failure : new Error('Could not load session data. Please retry.')),
+          finish(failure instanceof Error ? failure : new Error(tr('Could not load session data. Please retry.'))),
         );
     return promise;
   };

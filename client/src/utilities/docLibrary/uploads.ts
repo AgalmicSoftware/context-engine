@@ -112,6 +112,7 @@ export {
   isSelfRecipientDocEncryption,
   resolveDocUploadsGate,
 } from './docUploadContracts.js';
+import { tr } from '../i18n/translate';
 
 const buildBaseUploadContext = ({ account, providerLike, chainId }: BaseUploadContextArgs = {}) => ({
   account,
@@ -128,10 +129,10 @@ const readDocBlobAsArrayBuffer = (blob: Blob): Promise<ArrayBuffer> => {
         if (reader.result instanceof ArrayBuffer) {
           resolve(reader.result);
         } else {
-          reject(new Error('Failed to read file data.'));
+          reject(new Error(tr('Failed to read file data.')));
         }
       };
-      reader.onerror = () => reject(new Error('Failed to read file data.'));
+      reader.onerror = () => reject(new Error(tr('Failed to read file data.')));
       reader.readAsArrayBuffer(blob);
     } catch (err) {
       reject(err);
@@ -229,10 +230,10 @@ export const uploadSelfRecipientEncryptedDocData = async ({
   contextLabel,
 }: SelfRecipientDocUploadArgs = {}) => {
   if (!toStr(account).trim()) {
-    throw new Error('Wallet account is required for private document encryption.');
+    throw new Error(tr('Wallet account is required for private document encryption.'));
   }
   if (chainId === undefined || chainId === null || chainId === '') {
-    throw new Error('Chain ID is required for private document encryption.');
+    throw new Error(tr('Chain ID is required for private document encryption.'));
   }
 
   const payload = await encodeDocEncryptedPayload(data, { format, name, mime });
@@ -334,7 +335,7 @@ export const uploadDocLibraryFile = async ({
   tags,
   encryption = null,
 }: UploadDocLibraryFileArgs = {}) => {
-  if (!file) throw new Error('Missing file.');
+  if (!file) throw new Error(tr('Missing file.'));
 
   const normalizedTags = normalizeTagsForTagMap(tags);
   const contentType = file.type || 'application/octet-stream';

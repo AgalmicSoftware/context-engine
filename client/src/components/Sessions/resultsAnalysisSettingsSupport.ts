@@ -1,5 +1,6 @@
 import { toStr } from '../../utilities/shared/primitives.js';
 import { resolveSessionCapabilityProjection } from '../../utilities/session/sessionCapabilityProjection';
+import { tr } from '../../utilities/i18n/translate';
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -30,13 +31,19 @@ export const supportsBackgroundResultsAnalysis = (config: unknown): boolean => {
 export const getBackgroundResultsAnalysisUnsupportedReason = (config: unknown): string => {
   const capabilities = resolveSessionCapabilityProjection(config);
   if (!capabilities.isWorkerCanonical && claimsWorkerCanonical(config) && getStorageBackend(config) !== 'cloudflare') {
-    return 'Background automatic runs require Cloudflare-backed result storage. This session can still use manual generation.';
+    return tr(
+      'Background automatic runs require Cloudflare-backed result storage. This session can still use manual generation.',
+    );
   }
   if (!capabilities.isWorkerCanonical) {
-    return 'Background automatic runs are available for Worker-canonical Cloudflare sessions. This session can still use manual generation.';
+    return tr(
+      'Background automatic runs are available for Worker-canonical Cloudflare sessions. This session can still use manual generation.',
+    );
   }
   if (getStorageBackend(config) !== 'cloudflare') {
-    return 'Background automatic runs require Cloudflare-backed result storage. This session can still use manual generation.';
+    return tr(
+      'Background automatic runs require Cloudflare-backed result storage. This session can still use manual generation.',
+    );
   }
   return '';
 };

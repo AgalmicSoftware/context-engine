@@ -6,13 +6,17 @@ import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons';
 import { Popover } from 'reactstrap';
 
 import styles from './ToolExplorer.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type ToolExplorerPluginExplainerProps = {
   explainText?: string | null;
   label?: string;
 };
 
-const ToolExplorerPluginExplainer = ({ explainText, label = 'About this tool' }: ToolExplorerPluginExplainerProps) => {
+const ToolExplorerPluginExplainer = ({
+  explainText,
+  label = tr('About this tool'),
+}: ToolExplorerPluginExplainerProps) => {
   const idRef = React.useRef('explorerAbout-' + Math.random().toString(36).slice(2, 9));
   const buttonRef = React.useRef<HTMLButtonElement>(null);
   const [isOpen, setIsOpen] = React.useState(false);

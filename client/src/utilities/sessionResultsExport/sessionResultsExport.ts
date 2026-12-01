@@ -1,5 +1,6 @@
 import { getVoiceCredits } from '../../../../shared/questions/quadraticAllocation.mjs';
 import { normalizeRatingScale, type RatingScale } from '../survey/ratingValue';
+import { tr } from '../i18n/translate';
 
 export const SESSION_RESULTS_HTML_SNAPSHOT_TYPE = 'ce_session_results_html_snapshot';
 export const SESSION_RESULTS_HTML_SNAPSHOT_VERSION = 1;
@@ -9,6 +10,7 @@ export const SESSION_RESULTS_EXPORT_FORMAT_VIEWER = 'viewer';
 export const SESSION_RESULTS_EXPORT_FORMAT_SINGLE_HTML = 'single-html';
 export const SESSION_RESULTS_EXPORT_FORMAT_PDF = 'pdf-report';
 
+// i18n-ignore-file: the downloaded HTML/PDF results report stays English as a whole (its own labels live in its markup)
 const DEFAULT_UNAVAILABLE_REASON = 'No hydrated data was available for this section when the export was created.';
 const DEFAULT_REDACTIONS = ['encrypted_payloads', 'secrets', 'contact_handles'] as const;
 
@@ -897,10 +899,10 @@ export const downloadBrowserFile = ({
   urlApi = URL,
 }: BrowserFileDownloadOptions): void => {
   if (!documentRef || !documentRef.body) {
-    throw new Error('Document is not available for browser download.');
+    throw new Error(tr('Document is not available for browser download.'));
   }
   if (!urlApi || typeof urlApi.createObjectURL !== 'function') {
-    throw new Error('URL.createObjectURL is not available for browser download.');
+    throw new Error(tr('URL.createObjectURL is not available for browser download.'));
   }
 
   const blob = new Blob([content], { type: mimeType });

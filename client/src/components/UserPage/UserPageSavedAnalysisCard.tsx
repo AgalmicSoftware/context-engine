@@ -12,6 +12,7 @@ import {
 import UserPageAnalysisCard, { type UserPageAnalysisCardPicture } from './UserPageAnalysisCard';
 import styles from './UserPageAnalysisCard.module.scss';
 import { buildAnalysisCardPlace } from './userPageAnalysisActions';
+import { tr } from '../../utilities/i18n/translate';
 
 type UserPageSavedAnalysisCardProps = {
   // Whose page this is, and who is looking.
@@ -98,7 +99,7 @@ const UserPageSavedAnalysisCard = ({
     // On success every view of this card hears of it and this section empties.
     publishSavedAnalysisCard(person, false, null, options)
       .catch(() => {
-        if (asked.current === options) setNote('The card could not be taken off your page. Try again.');
+        if (asked.current === options) setNote(tr('The card could not be taken off your page. Try again.'));
       })
       .finally(() => {
         if (asked.current === options) setRemoving(false);
@@ -107,16 +108,18 @@ const UserPageSavedAnalysisCard = ({
 
   if (!shown) return null;
   return (
-    <section className={styles.saved} aria-label="Picture card">
-      <h4>Picture card</h4>
+    <section className={styles.saved} aria-label={tr('Picture card')}>
+      <h4>{tr('Picture card')}</h4>
       <UserPageAnalysisCard card={shown.card} picture={picture} />
       <p className={styles.savedDate}>
-        {own ? 'Your card, shown on your page' : 'Their card'}, saved {formatSavedAnalysisCardDate(shown.savedAt)}
+        {own
+          ? tr('Your card, shown on your page, saved {date}', { date: formatSavedAnalysisCardDate(shown.savedAt) })
+          : tr('Their card, saved {date}', { date: formatSavedAnalysisCardDate(shown.savedAt) })}
       </p>
       {own && (
         <div className={styles.takeOff}>
           <button type="button" onClick={takeOff} disabled={removing}>
-            {removing ? 'Taking it off…' : 'Take it off my page'}
+            {removing ? tr('Taking it off…') : tr('Take it off my page')}
           </button>
           {note && <p role="status">{note}</p>}
         </div>

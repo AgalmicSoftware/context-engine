@@ -1,4 +1,5 @@
 import { normalizeArweaveUrl, parseArweaveTxId } from '../../utilities/arweave/arweaveUrls.js';
+import { tr } from '../../utilities/i18n/translate';
 
 type BuildCreateSbtImagePreviewStateArgs = {
   imageChooserStatusText?: string;
@@ -187,7 +188,7 @@ export const buildCreateSbtImagePreviewState = ({
   const showImagePreviewError = Boolean(useImageUrl && trimmedImageUrl.length > 0 && imageLoadError);
   const effectiveImageStatusText =
     imageChooserStatusText ||
-    (hasPendingImagePreview ? 'Loading preview...' : showImagePreviewError ? 'Image preview unavailable.' : '');
+    (hasPendingImagePreview ? tr('Loading preview...') : showImagePreviewError ? tr('Image preview unavailable.') : '');
   const effectiveImageStatusTone = imageChooserStatusText
     ? imageChooserStatusTone
     : hasPendingImagePreview

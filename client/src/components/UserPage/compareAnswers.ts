@@ -1,3 +1,4 @@
+import { tr } from '../../utilities/i18n/translate';
 // How the compare result reads each person's visible answers, shared by "Explore answers" and the
 // agree/split strips so the strips can only ever show answers the details also show.
 
@@ -47,8 +48,11 @@ export const binaryAnswerLabel = (answer: unknown): string => {
   if (['1', 'agree', 'yes', 'true', 'strongly agree'].includes(value)) return 'Agree';
   if (['-1', 'disagree', 'no', 'false', 'strongly disagree'].includes(value)) return 'Disagree';
   if (['0', 'neutral', 'unsure'].includes(value)) return 'Unsure';
-  return answerText(answer) || 'No visible answer';
+  return answerText(answer) || tr('No visible answer');
 };
+/** A stance in the reader's language; any other text is shown as it is. */
+export const stanceText = (label: string): string =>
+  ({ Agree: tr('Agree'), Disagree: tr('Disagree'), Unsure: tr('Unsure') })[label] ?? label;
 
 /** Every question anyone answered, in first-seen order, with each person's answer by their index. */
 export const groupAnswersByQuestion = (users: ComparisonUser[]): Array<[string, QuestionAnswers]> => {

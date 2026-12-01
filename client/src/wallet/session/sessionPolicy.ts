@@ -1,3 +1,5 @@
+// i18n-ignore-file: sign-in code (owner's rule): its errors become passkey and login-file statuses that the Account
+// components match by their English words (isPasskeyProblem, LOGIN_FILE_STATUSES, LoginFileDueModal KNOWN)
 import { ethers } from 'ethers';
 import { parseTransactionQuantity } from './sessionTransaction.js';
 import type { HexString, SoftSessionPolicy } from '../types.js';

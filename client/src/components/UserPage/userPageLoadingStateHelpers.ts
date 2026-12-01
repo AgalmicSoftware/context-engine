@@ -1,5 +1,6 @@
 import { isPlainAnalysisObject, type UserPageUnknownRecord } from './userPageCoreHelpers';
 import { buildUserPageDeepScanRefreshCarryPatch } from './userPageDeepScanHelpers';
+import { tr } from '../../utilities/i18n/translate';
 
 type UserPageLengthLike = {
   length: number;
@@ -269,8 +270,9 @@ export const buildUserPageRenderLoadingState = ({
   };
 };
 
-export const NOTHING_TO_ANALYZE_TITLE =
-  'Nothing to analyze yet: this profile shows no answers, questions or groups in this session.';
+export const NOTHING_TO_ANALYZE_TITLE = tr(
+  'Nothing to analyze yet: this profile shows no answers, questions or groups in this session.',
+);
 
 export const resolveUserPageAiActionAvailability = ({
   aiAvailable = null,
@@ -280,13 +282,15 @@ export const resolveUserPageAiActionAvailability = ({
   if (aiAvailable === false) {
     return {
       disabled: true,
-      title: `AI not available — connect a ${String(walletLabel || 'wallet')} or use a session with sponsored AI`,
+      title: tr('AI not available — connect a {wallet} or use a session with sponsored AI', {
+        wallet: String(walletLabel || 'wallet'),
+      }),
     };
   }
   if (disabledByCache) {
     return {
       disabled: true,
-      title: 'Available when the user page fully loads.',
+      title: tr('Available when the user page fully loads.'),
     };
   }
   return {
@@ -303,7 +307,7 @@ export const resolveUserPageAnalyzeButtonDisplayState = ({
   return {
     ariaBusy: shouldRenderAnalyzing ? 'true' : 'false',
     disabled: shouldRenderAnalyzing || !!aiActionAvailability?.disabled,
-    label: shouldRenderAnalyzing ? 'Analyzing' : 'Analyze',
+    label: shouldRenderAnalyzing ? tr('Analyzing') : tr('Analyze'),
     shouldRenderAnalyzing,
     title: aiActionAvailability?.title,
   };
@@ -397,11 +401,11 @@ export const buildUserPageUncertainEmptyText = ({
   sbtsLowerLabel = 'SBTs',
 }: BuildUserPageUncertainEmptyTextArgs = {}): UserPageUncertainEmptyText => ({
   questionResponsesEmptyText: hasUncertainUserData
-    ? 'Question responses may be incomplete due scan/RPC issues. Try refresh.'
-    : 'No question responses found.',
+    ? tr('Question responses may be incomplete due scan/RPC issues. Try refresh.')
+    : tr('No question responses found.'),
   sbtEmptyText: hasUncertainSbtData
-    ? `${String(sbtLabel)} results may be incomplete due scan/RPC issues. Try refresh.`
-    : `No ${String(sbtsLowerLabel)} found.`,
+    ? tr('{group} results may be incomplete due scan/RPC issues. Try refresh.', { group: String(sbtLabel) })
+    : tr('No {groups} found.', { groups: String(sbtsLowerLabel) }),
 });
 
 const readUserPageDisplayLength = (value: UserPageLengthLike | undefined): number => {

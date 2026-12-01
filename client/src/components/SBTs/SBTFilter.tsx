@@ -100,6 +100,7 @@ import { faFilter, faSpinner } from '@fortawesome/free-solid-svg-icons';
 import { createLogger } from '../../utilities/logging.js';
 import { updateCacheAtomic, writeCache } from '../../utilities/cache/cacheScripts.js';
 import { measureSync } from '../../utilities/ui/uiPerfStats.js';
+import { tr } from '../../utilities/i18n/translate';
 
 const sbtLog = createLogger('sbt');
 const QUICK_CHIP_GATE_COLORS = [
@@ -589,6 +590,7 @@ class SBTFilter extends React.Component<SbtFilterProps, SbtFilterState> {
                 sbtSlug,
               );
               if (counts?.ok === false) {
+                // i18n-ignore: caught below and only logged
                 throw new Error('SBT holder count scan failed');
               }
               return buildSbtFilterHolderFetchResult({
@@ -1237,7 +1239,8 @@ class SBTFilter extends React.Component<SbtFilterProps, SbtFilterState> {
               {panelDisplayState.shouldRenderShowAllCheckbox && (
                 <FormGroup check className={styles.showAllCheckbox}>
                   <Label check>
-                    <Input type="checkbox" checked={showAllSBTs} onChange={this.toggleShowAllSBTs} /> Show All SBTs
+                    <Input type="checkbox" checked={showAllSBTs} onChange={this.toggleShowAllSBTs} />{' '}
+                    {tr('Show All SBTs')}
                   </Label>
                 </FormGroup>
               )}
@@ -1245,7 +1248,7 @@ class SBTFilter extends React.Component<SbtFilterProps, SbtFilterState> {
               {/* Mode: 'responder' => filter by SBT group(s) of Survey Responder */}
               {modeSectionsState.shouldRenderResponderFilter && (
                 <>
-                  <h5>SBT Group(s) of Survey Responder</h5>
+                  <h5>{tr('SBT Group(s) of Survey Responder')}</h5>
                   <SBTSelector
                     id="includeResponder"
                     network={effectiveNetwork}
@@ -1254,7 +1257,7 @@ class SBTFilter extends React.Component<SbtFilterProps, SbtFilterState> {
                     onRemoveSBT={this.handleRemoveSBTIncludeResponder}
                     selectedSBTs={selectedSBTGroupsResponder}
                     {...sbtSelectorWarmStartProps}
-                    label={'Include Responses from SBT Holders'}
+                    label={tr('Include Responses from SBT Holders')}
                     defaultFeaturedSBTs={defaultFeaturedSBTs}
                     showAllSBTs={showAllSBTs}
                     sbtCacheRevision={this.props.sbtCacheRevision}
@@ -1270,7 +1273,7 @@ class SBTFilter extends React.Component<SbtFilterProps, SbtFilterState> {
                     onRemoveSBT={this.handleRemoveSBTExcludeResponder}
                     selectedSBTs={excludedSBTGroupsResponder}
                     {...sbtSelectorWarmStartProps}
-                    label={'Exclude Responses from SBT Holders'}
+                    label={tr('Exclude Responses from SBT Holders')}
                     defaultFeaturedSBTs={defaultFeaturedSBTs}
                     showAllSBTs={showAllSBTs}
                     sbtCacheRevision={this.props.sbtCacheRevision}
@@ -1291,7 +1294,7 @@ class SBTFilter extends React.Component<SbtFilterProps, SbtFilterState> {
                     onRemoveSBT={this.handleRemoveSBTInclude}
                     selectedSBTs={selectedSBTGroups}
                     {...sbtSelectorWarmStartProps}
-                    label={'Include Addresses holding SBT'}
+                    label={tr('Include Addresses holding SBT')}
                     defaultFeaturedSBTs={defaultFeaturedSBTs}
                     showAllSBTs={showAllSBTs}
                     sbtCacheRevision={this.props.sbtCacheRevision}
@@ -1306,7 +1309,7 @@ class SBTFilter extends React.Component<SbtFilterProps, SbtFilterState> {
                     onRemoveSBT={this.handleRemoveSBTExclude}
                     selectedSBTs={excludedSBTGroups}
                     {...sbtSelectorWarmStartProps}
-                    label={'Exclude Addresses holding SBT'}
+                    label={tr('Exclude Addresses holding SBT')}
                     defaultFeaturedSBTs={defaultFeaturedSBTs}
                     showAllSBTs={showAllSBTs}
                     sbtCacheRevision={this.props.sbtCacheRevision}
@@ -1329,7 +1332,7 @@ class SBTFilter extends React.Component<SbtFilterProps, SbtFilterState> {
                         onRemoveSBT={this.handleRemoveSBTIncludeCreator}
                         selectedSBTs={selectedSBTGroupsCreator}
                         {...sbtSelectorWarmStartProps}
-                        label={'Include Questions created by SBT Holders'}
+                        label={tr('Include Questions created by SBT Holders')}
                         defaultFeaturedSBTs={defaultFeaturedSBTs} // Pass prop
                         showAllSBTs={showAllSBTs} // Pass state
                         sbtCacheRevision={this.props.sbtCacheRevision}
@@ -1345,7 +1348,7 @@ class SBTFilter extends React.Component<SbtFilterProps, SbtFilterState> {
                         onRemoveSBT={this.handleRemoveSBTExcludeCreator}
                         selectedSBTs={excludedSBTGroupsCreator}
                         {...sbtSelectorWarmStartProps}
-                        label={'Exclude Questions created by SBT Holders'}
+                        label={tr('Exclude Questions created by SBT Holders')}
                         defaultFeaturedSBTs={defaultFeaturedSBTs} // Pass prop
                         showAllSBTs={showAllSBTs} // Pass state
                         sbtCacheRevision={this.props.sbtCacheRevision}
@@ -1358,7 +1361,7 @@ class SBTFilter extends React.Component<SbtFilterProps, SbtFilterState> {
                   {/* If responder-based filtering is relevant */}
                   {modeSectionsState.shouldRenderQuestionResponderFilter && (
                     <>
-                      <h5>SBT Group(s) of Question Responder</h5>
+                      <h5>{tr('SBT Group(s) of Question Responder')}</h5>
                       <SBTSelector
                         id="includeResponder2"
                         network={effectiveNetwork}
@@ -1367,7 +1370,7 @@ class SBTFilter extends React.Component<SbtFilterProps, SbtFilterState> {
                         onRemoveSBT={this.handleRemoveSBTIncludeResponder}
                         selectedSBTs={selectedSBTGroupsResponder}
                         {...sbtSelectorWarmStartProps}
-                        label={'Include Responses from SBT Holders'}
+                        label={tr('Include Responses from SBT Holders')}
                         defaultFeaturedSBTs={defaultFeaturedSBTs} // Pass prop
                         showAllSBTs={showAllSBTs} // Pass state
                         sbtCacheRevision={this.props.sbtCacheRevision}
@@ -1387,7 +1390,7 @@ class SBTFilter extends React.Component<SbtFilterProps, SbtFilterState> {
                         onRemoveSBT={this.handleRemoveSBTExcludeResponder}
                         selectedSBTs={excludedSBTGroupsResponder}
                         {...sbtSelectorWarmStartProps}
-                        label={'Exclude Responses from SBT Holders'}
+                        label={tr('Exclude Responses from SBT Holders')}
                         defaultFeaturedSBTs={defaultFeaturedSBTs} // Pass prop
                         showAllSBTs={showAllSBTs} // Pass state
                         sbtCacheRevision={this.props.sbtCacheRevision}

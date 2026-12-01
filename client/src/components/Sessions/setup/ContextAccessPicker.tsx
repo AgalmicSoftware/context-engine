@@ -4,10 +4,11 @@ import { useEffect, useRef, useState } from 'react';
 import { CONTEXT_SOURCE_LIMITS } from '@ce-shared/sessionContextSources.mjs';
 import type { ContextFileAccess } from '../../../utilities/docLibrary/contextSources';
 import type { ContextGroup } from '../../../utilities/docLibrary/useContextGroups';
+import { tr, trPlural } from '../../../utilities/i18n/translate';
 import styles from './ContextAccessPicker.module.scss';
 
-const EVERYONE = 'Everyone in the session';
-const ADMINS = 'Admins only';
+const EVERYONE = tr('Everyone in the session');
+const ADMINS = tr('Admins only');
 // The Worker checks each group as someone reads, so a lock names at most this many.
 const MAX_GROUPS = CONTEXT_SOURCE_LIMITS.lockedGroups;
 
@@ -17,9 +18,12 @@ const chosenGroupsOf = (access: ContextFileAccess) => (access.adminsOnly ? [] : 
 export const contextGroupsLabel = (groupIds: string[], groups: ContextGroup[]): string => {
   const named = groupIds.flatMap((id) => groups.find(({ groupId }) => groupId === id)?.label || []);
   const others = groupIds.length - named.length;
-  if (!named.length) return others === 1 ? 'One group' : `${others} groups`;
+  if (!named.length) return trPlural(others, 'One group', '{count} groups', { count: others });
   if (!others) return named.join(', ');
-  return `${named.join(', ')} and ${others === 1 ? 'one other group' : `${others} other groups`}`;
+  return trPlural(others, '{names} and one other group', '{names} and {count} other groups', {
+    names: named.join(', '),
+    count: others,
+  });
 };
 
 /** The same choice always gives the same key, so two choices can be compared. */
@@ -58,7 +62,7 @@ const ContextAccessPicker = ({ id, value, groups, allowAdminsOnly, disabled, cla
     ...groups,
     ...chosen
       .filter((groupId) => !groups.some((group) => group.groupId === groupId))
-      .map((groupId) => ({ groupId, label: 'This group' })),
+      .map((groupId) => ({ groupId, label: tr('This group') })),
   ];
   const summary = value.adminsOnly ? ADMINS : chosen.length ? contextGroupsLabel(chosen, groups) : EVERYONE;
 
@@ -146,7 +150,11 @@ const ContextAccessPicker = ({ id, value, groups, allowAdminsOnly, disabled, cla
               full && !chosen.includes(groupId),
             ),
           )}
-          {full ? <span className={styles.limit}>Up to {MAX_GROUPS} groups.</span> : null}
+          {full ? (
+            <span className={styles.limit}>
+              {trPlural(MAX_GROUPS, 'Up to {count} group.', 'Up to {count} groups.', { count: MAX_GROUPS })}
+            </span>
+          ) : null}
         </div>
       ) : null}
     </div>

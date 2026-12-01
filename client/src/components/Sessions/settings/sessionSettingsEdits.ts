@@ -43,6 +43,7 @@ import { normalizeSessionWizardContext } from '../sessionWizardWriteNormalizatio
 import { asRecord, text, type SetupDraft } from '../setup/setupSectionTypes';
 import { AI_DAILY_LIMIT_LABEL, formatAiDailyLimit, getAiDailyLimitInputError } from '../aiDailyLimit';
 import { buildSessionSettingsChainDraft, editedChainValues } from './sessionSettingsChain';
+import { displayLocale, tr } from '../../../utilities/i18n/translate';
 
 type Config = Record<string, unknown>;
 
@@ -106,7 +107,7 @@ const parseFilterState = (value: unknown): unknown => {
     parsed = null;
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('Default filters must be a JSON object or a query such as tag=housing.');
+    throw new Error(tr('Default filters must be a JSON object or a query such as tag=housing.'));
   }
   return parsed;
 };
@@ -185,13 +186,13 @@ const nextInterviewMode = (before: unknown, edited: unknown, enabled: boolean): 
 };
 
 const LIST_LABELS: Record<string, string> = {
-  HIGHLIGHTED_QUESTION_IDS: 'Highlighted questions',
-  BLOCKED_QUESTION_IDS: 'Hidden questions',
-  HIGHLIGHTED_SURVEY_IDS: 'Highlighted surveys',
-  BLOCKED_SURVEY_IDS: 'Hidden surveys',
-  defaultFeaturedSBTs: 'Featured SBTs',
-  featured_SBTs_LIST: 'SBT list: featured',
-  ignored_SBTs_LIST: 'SBT list: ignored',
+  HIGHLIGHTED_QUESTION_IDS: tr('Highlighted questions'),
+  BLOCKED_QUESTION_IDS: tr('Hidden questions'),
+  HIGHLIGHTED_SURVEY_IDS: tr('Highlighted surveys'),
+  BLOCKED_SURVEY_IDS: tr('Hidden surveys'),
+  defaultFeaturedSBTs: tr('Featured SBTs'),
+  featured_SBTs_LIST: tr('SBT list: featured'),
+  ignored_SBTs_LIST: tr('SBT list: ignored'),
 };
 
 // A text field left as it was keeps the stored value, even one this page
@@ -204,7 +205,10 @@ const idList = (before: Config, draft: SetupDraft, key: string) =>
     const ids = parseSettingsList(asRecord(draft.lists)[key]);
     if (!validCuratedIdList(ids)) {
       throw new Error(
-        `${LIST_LABELS[key]}: up to ${MAX_CURATED_IDS} IDs, one per line, using letters, digits and . _ : - only.`,
+        tr('{list}: up to {max} IDs, one per line, using letters, digits and . _ : - only.', {
+          list: LIST_LABELS[key],
+          max: MAX_CURATED_IDS,
+        }),
       );
     }
     return ids;
@@ -213,7 +217,11 @@ const addressList = (before: Config, draft: SetupDraft, key: string) =>
   editedText(asRecord(draft.lists)[key], before[key], formatSettingsList, () => {
     const addresses = parseSettingsList(asRecord(draft.lists)[key]);
     const invalid = addresses.find((address) => !ADDRESS.test(address));
-    if (invalid) throw new Error(`${LIST_LABELS[key]}: “${invalid}” is not an address (0x and 40 hex digits).`);
+    if (invalid) {
+      throw new Error(
+        tr('{list}: “{entry}” is not an address (0x and 40 hex digits).', { list: LIST_LABELS[key], entry: invalid }),
+      );
+    }
     return addresses;
   });
 
@@ -271,13 +279,15 @@ const editedValues = (before: Config, draft: SetupDraft, { nowMs, onChain }: Edi
   // Only a session on a Session Worker has a Session Agent; null turns it off.
   if (!onChain) {
     const sessionAgent = validateSessionAgent(draft.sessionAgent ?? null);
-    if (!sessionAgent.ok) throw new Error(`Session Agent: ${sessionAgent.errors[0].message}`);
+    if (!sessionAgent.ok) throw new Error(tr('Session Agent: {error}', { error: sessionAgent.errors[0].message }));
     values.sessionAgent = sessionAgent.value;
   }
   if (!onChain && workerTakesResultsAdmins(before)) {
     const resultsAdmins = storedResultsAdmins(draft.resultsAdminAddresses);
     if (!validResultsAdminAddresses(resultsAdmins)) {
-      throw new Error(`Results admins: up to ${MAX_RESULTS_ADMINS} different addresses (0x and 40 hex digits).`);
+      throw new Error(
+        tr('Results admins: up to {max} different addresses (0x and 40 hex digits).', { max: MAX_RESULTS_ADMINS }),
+      );
     }
     values.resultsAdminAddresses = resultsAdmins;
   }
@@ -286,7 +296,9 @@ const editedValues = (before: Config, draft: SetupDraft, { nowMs, onChain }: Edi
     values.agentInstructions = trimmed(draft.agentInstructions);
     if (!validAgentInstructions(values.agentInstructions)) {
       throw new Error(
-        `Instructions for AI agents: up to ${MAX_AGENT_INSTRUCTIONS_CHARS.toLocaleString('en-US')} characters.`,
+        tr('Instructions for AI agents: up to {max} characters.', {
+          max: MAX_AGENT_INSTRUCTIONS_CHARS.toLocaleString(displayLocale('en-US')),
+        }),
       );
     }
   }
@@ -296,7 +308,9 @@ const editedValues = (before: Config, draft: SetupDraft, { nowMs, onChain }: Edi
     values.groupMemberCeiling = ceiling ? Number(ceiling) : WORKER_GROUP_MEMBER_CEILING_DEFAULT;
     if (!isWorkerGroupMemberCeiling(values.groupMemberCeiling)) {
       throw new Error(
-        `Most members in a group: a whole number from 1 to ${WORKER_GROUP_MEMBER_CEILING_MAX.toLocaleString('en-US')}.`,
+        tr('Most members in a group: a whole number from 1 to {max}.', {
+          max: WORKER_GROUP_MEMBER_CEILING_MAX.toLocaleString(displayLocale('en-US')),
+        }),
       );
     }
   }
@@ -306,7 +320,7 @@ const editedValues = (before: Config, draft: SetupDraft, { nowMs, onChain }: Edi
   const aiDaily = trimmed(draft.aiPerWalletPerDay);
   if (!onChain && aiDaily !== formatAiDailyLimit(before.limits)) {
     const error = getAiDailyLimitInputError(aiDaily);
-    if (error) throw new Error(`${AI_DAILY_LIMIT_LABEL}: ${error}`);
+    if (error) throw new Error(tr('{field}: {error}', { field: AI_DAILY_LIMIT_LABEL, error }));
     const limit = Number(aiDaily) || null;
     if (limit !== (Number(formatAiDailyLimit(before.limits)) || null)) values.limits = { aiPerWalletPerDay: limit };
   }
@@ -493,44 +507,45 @@ export const applyTemplateToSessionSettingsDraft = (
   return { draft: next, keptHosting: !!profile && !sameHosting };
 };
 
+// Plain names of the edited fields, shown to the admin only; the keys are config paths.
 const LABELS: Record<string, string> = {
-  sessionName: 'Name',
-  sessionInfo: 'Description',
-  sessionContext: 'Context',
-  appearance: 'Colors',
-  sessionHeaderImg: 'Header image',
-  sessionEndsAt: 'End time',
-  defaultTags: 'Tag suggestions',
-  defaultGroupTags: 'Group tags',
-  groupMemberCeiling: 'Most members in a group',
+  sessionName: tr('Name'),
+  sessionInfo: tr('Description'),
+  sessionContext: tr('Context'),
+  appearance: tr('Colors'),
+  sessionHeaderImg: tr('Header image'),
+  sessionEndsAt: tr('End time'),
+  defaultTags: tr('Tag suggestions'),
+  defaultGroupTags: tr('Group tags'),
+  groupMemberCeiling: tr('Most members in a group'),
   limits: AI_DAILY_LIMIT_LABEL,
-  questionsGenPrompt: 'Question prompt',
-  agentInstructions: 'Instructions for AI agents',
-  interviewModeEnabled: 'Voice interviews',
-  interviewMode: 'Interview settings',
-  'interviewMode.openingPrompt': 'Opening question',
-  'interviewMode.steeringPrompt': 'Interview guidance',
-  'interviewMode.dataNote': 'Where the data goes',
-  groupCreationPolicy: 'Who can create groups',
-  contextAdditionPolicy: 'Who can add files to context',
-  resultsAnalysis: 'Results analysis',
-  resultsAdminAddresses: 'Results admins',
-  sessionAgent: 'Session Agent',
-  analysisCardEnabled: 'Analysis card',
-  ai: 'AI models and effort',
-  sessionModeProfile: 'Access, results and hosting',
-  storageProfile: 'Storage access',
-  pileAutoAdvanceEnabled: 'Next question after an answer',
-  feedbackEnabled: 'Feedback box',
-  agentParticipationEnabled: 'Agent access (MCP and Agent HTTP)',
-  agentSignInLinksEnabled: 'Sign-in links from agents',
-  contextCardsEnabled: 'Context cards',
-  defaultFilterState: 'Default filters',
-  defaultSbtTags: 'SBT tags',
-  autoFeatureSBTsBySessionSlug: 'Feature this session’s SBTs',
-  contracts: 'Contracts',
-  blockLimits: 'Block range',
-  faucet: 'Test ETH faucet',
+  questionsGenPrompt: tr('Question-generation prompt'),
+  agentInstructions: tr('Instructions for AI agents'),
+  interviewModeEnabled: tr('Voice interviews'),
+  interviewMode: tr('Interview settings'),
+  'interviewMode.openingPrompt': tr('Opening question'),
+  'interviewMode.steeringPrompt': tr('Interview guidance'),
+  'interviewMode.dataNote': tr('Where the data goes'),
+  groupCreationPolicy: tr('Who can create groups'),
+  contextAdditionPolicy: tr('Who can add files to context'),
+  resultsAnalysis: tr('Results analysis'),
+  resultsAdminAddresses: tr('Results admins'),
+  sessionAgent: tr('Session Agent'),
+  analysisCardEnabled: tr('Analysis card'),
+  ai: tr('AI models and effort'),
+  sessionModeProfile: tr('Access, results and hosting'),
+  storageProfile: tr('Storage access'),
+  pileAutoAdvanceEnabled: tr('Next question after an answer'),
+  feedbackEnabled: tr('Feedback box'),
+  agentParticipationEnabled: tr('Agent access (MCP and Agent HTTP)'),
+  agentSignInLinksEnabled: tr('Sign-in links from agents'),
+  contextCardsEnabled: tr('Context cards'),
+  defaultFilterState: tr('Default filters'),
+  defaultSbtTags: tr('SBT tags'),
+  autoFeatureSBTsBySessionSlug: tr('Feature this session’s SBTs'),
+  contracts: tr('Contracts'),
+  blockLimits: tr('Block range'),
+  faucet: tr('Test ETH faucet'),
   ...LIST_LABELS,
 };
 

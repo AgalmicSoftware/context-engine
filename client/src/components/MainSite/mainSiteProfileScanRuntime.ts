@@ -204,6 +204,7 @@ const persistMainSiteProfileCacheAtomic = async <TValue>(
     return persisted;
   } catch (error) {
     const failure = new Error(
+      // i18n-ignore: internal cache error
       `Failed to persist ${namespace} for ${slug}: ${error instanceof Error ? error.message : String(error)}`,
     ) as Error & { cachePersistenceFailed?: boolean };
     failure.cachePersistenceFailed = true;
@@ -686,6 +687,7 @@ export const runMainSiteScanSpecificUserProfile = async (
 
         mainSiteLog.log(
           `[DeepSearch] Group '${slug}': Scanning for ${targetLower} ` +
+            // i18n-ignore: log text
             `(SBT from ${sbtFromBlock}, activity from ${activityFromBlock}) to ${currentBlock}`,
         );
 

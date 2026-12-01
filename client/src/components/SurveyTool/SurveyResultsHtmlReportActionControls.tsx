@@ -1,5 +1,6 @@
 import React from 'react';
 import { Button, ModalFooter } from 'reactstrap';
+import { tr } from '../../utilities/i18n/translate';
 
 export type SurveyResultsHtmlReportActionControlsStyleMap = {
   htmlReportCancelButton?: string;
@@ -24,7 +25,7 @@ export const renderSurveyResultsHtmlReportActionControls = ({
 }: SurveyResultsHtmlReportActionControlsProps): React.ReactElement => (
   <ModalFooter className={styleMap.htmlReportModalFooter}>
     <Button color="secondary" onClick={onClose} className={styleMap.htmlReportCancelButton}>
-      Cancel
+      {tr('Cancel')}
     </Button>
     <Button
       color="primary"

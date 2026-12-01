@@ -5,6 +5,7 @@ import { readCompactImageClipboard } from '../../Shared/compactImageClipboard.js
 import type { SessionHeaderFieldProps } from '../SessionHeaderField';
 import { resolveSessionHeaderImageFormat, UNSUPPORTED_SESSION_HEADER_IMAGE_MESSAGE } from '../sessionWizardUiSupport';
 import { shrinkHeaderImageToDataUrl } from '../sessionHeaderInlineImage';
+import { tr } from '../../../utilities/i18n/translate';
 
 export type SessionHeaderUploadStatusTone = NonNullable<SessionHeaderFieldProps['sessionHeaderUploadStatusTone']>;
 export type SessionHeaderFileState = File | Blob;
@@ -106,7 +107,7 @@ const useSessionHeaderPreview = ({
     if (!inlineUpload || !sessionHeaderFile || shrunkFile === sessionHeaderFile) return undefined;
     let current = true;
     let settled = false;
-    setSessionHeaderStatus('Making the picture small enough to keep with the session…', 'loading');
+    setSessionHeaderStatus(tr('Making the picture small enough to keep with the session…'), 'loading');
     shrinkToDataUrl(sessionHeaderFile).then(
       (dataUrl) => {
         settled = true;
@@ -148,7 +149,7 @@ const useSessionHeaderPreview = ({
 
     if (clipboardResult?.kind === 'file' && clipboardResult.file) {
       if (!allowFileUpload) {
-        setSessionHeaderStatus('This hosting profile accepts a header image URL, not a local file.', 'error');
+        setSessionHeaderStatus(tr('This hosting profile accepts a header image URL, not a local file.'), 'error');
         return;
       }
       if (!chooseSessionHeaderFile(clipboardResult.file)) return;
@@ -167,7 +168,10 @@ const useSessionHeaderPreview = ({
       return;
     }
 
-    setSessionHeaderStatus(clipboardResult?.error || 'Clipboard does not contain a supported image or URL.', 'error');
+    setSessionHeaderStatus(
+      clipboardResult?.error || tr('Clipboard does not contain a supported image or URL.'),
+      'error',
+    );
   }, [allowFileUpload, chooseSessionHeaderFile, readClipboard, setSessionHeaderStatus, updateDraftSessionHeader]);
 
   const handleClearSessionHeaderPreview = useCallback(() => {

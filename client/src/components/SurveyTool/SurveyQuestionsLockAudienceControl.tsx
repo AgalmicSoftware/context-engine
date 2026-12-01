@@ -13,6 +13,7 @@ import {
   resolveSurveyQuestionsIconGlowClassName,
 } from './surveyQuestionsTypes.js';
 import styles from './SurveyTool.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type LockAudienceSbtItem = {
   address: string;
@@ -129,9 +130,9 @@ const SurveyQuestionsLockAudienceControl = ({
           {hasAudienceMenu
             ? effectiveFieldKey === 'additional'
               ? fieldState?.encrypted
-                ? 'Remove encryption from additional comments.'
-                : 'Choose who can read additional comments.'
-              : 'Choose who can read this answer.'
+                ? tr('Remove encryption from additional comments.')
+                : tr('Choose who can read additional comments.')
+              : tr('Choose who can read this answer.')
             : buttonTitle}
         </CETooltip>
       )}
@@ -145,7 +146,7 @@ const SurveyQuestionsLockAudienceControl = ({
               onClick={() => onSelectAudience?.('none')}
               data-testid={E2E_TESTIDS.SURVEY_LOCK_AUDIENCE_NONE}
             >
-              <span className={styles.convictionToggleLabel}>Not encrypted</span>
+              <span className={styles.convictionToggleLabel}>{tr('Not encrypted')}</span>
             </button>
           )}
           <button
@@ -157,8 +158,8 @@ const SurveyQuestionsLockAudienceControl = ({
             <span className={styles.convictionToggleLabel}>{normalizedSelfAudienceLabel}</span>
           </button>
           {[
-            ...(allowAdminAudience ? [{ value: 'self_admin', label: 'Me + admin' }] : []),
-            ...(allowSessionAudience ? [{ value: 'session', label: 'Session members' }] : []),
+            ...(allowAdminAudience ? [{ value: 'self_admin', label: tr('Me + admin') }] : []),
+            ...(allowSessionAudience ? [{ value: 'session', label: tr('Session members') }] : []),
           ].map((option) => (
             <button
               key={option.value}
@@ -203,7 +204,9 @@ const SurveyQuestionsLockAudienceControl = ({
                       }}
                       aria-expanded={showGateDetails}
                       aria-label={
-                        showGateDetails ? `Hide ${option.label} ${t('sbts')}` : `Show ${option.label} ${t('sbts')}`
+                        showGateDetails
+                          ? tr('Hide {gate} {sbts}', { gate: String(option.label), sbts: t('sbts') })
+                          : tr('Show {gate} {sbts}', { gate: String(option.label), sbts: t('sbts') })
                       }
                     >
                       <FontAwesomeIcon icon={showGateDetails ? faCaretUp : faCaretDown} />
@@ -237,7 +240,7 @@ const SurveyQuestionsLockAudienceControl = ({
               onClick={() => onSelectAudience?.('follow')}
               data-testid={E2E_TESTIDS.SURVEY_LOCK_AUDIENCE_FOLLOW}
             >
-              <span className={styles.convictionToggleLabel}>Match Answer</span>
+              <span className={styles.convictionToggleLabel}>{tr('Match Answer')}</span>
             </button>
           )}
         </div>

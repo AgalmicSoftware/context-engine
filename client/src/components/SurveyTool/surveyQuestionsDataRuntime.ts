@@ -277,6 +277,7 @@ export const createSurveyQuestionsDataRuntime = (context: SurveyQuestionsLegacyR
         ...(surveyData || surveyDataFromCache || {}),
         id: surveyIdLower,
         surveyID: surveyIdLower,
+        // i18n-ignore: stored with the survey in the surveys cache, which is read back
         title: surveyData?.title || surveyDataFromCache?.title || propsRef.current.surveyTitle || 'Demo Session',
         sessionName:
           surveyData?.sessionName || surveyDataFromCache?.sessionName || propsRef.current.sessionName || effectiveSlug,

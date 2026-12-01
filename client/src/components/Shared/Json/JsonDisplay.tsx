@@ -4,6 +4,7 @@ import { faCode, faCopy, faChevronDown, faChevronUp } from '@fortawesome/free-so
 import { copyJsonToClipboard, formatJsonForDisplay } from '../../../utilities/ui/jsonFunctions';
 import { selectText } from '../../../utilities/ui/copyText';
 import styles from './JsonDisplay.module.scss';
+import { tr } from '../../../utilities/i18n/translate';
 
 type JsonDisplayProps = {
   data: unknown;
@@ -12,7 +13,7 @@ type JsonDisplayProps = {
   maxHeight?: number | string;
 };
 
-const JsonDisplay = ({ data, label = 'View .json', defaultOpen = false, maxHeight = 300 }: JsonDisplayProps) => {
+const JsonDisplay = ({ data, label = tr('View .json'), defaultOpen = false, maxHeight = 300 }: JsonDisplayProps) => {
   const [open, setOpen] = useState(defaultOpen);
   const preRef = useRef<HTMLPreElement>(null);
 
@@ -36,8 +37,8 @@ const JsonDisplay = ({ data, label = 'View .json', defaultOpen = false, maxHeigh
               copyJsonToClipboard(data).catch(() => selectText(preRef.current));
             }}
             type="button"
-            title="Copy JSON"
-            aria-label="Copy JSON"
+            title={tr('Copy JSON')}
+            aria-label={tr('Copy JSON')}
           >
             <FontAwesomeIcon icon={faCopy} />
           </button>

@@ -1,5 +1,6 @@
 import QuadraticAllocationResults from './QuadraticAllocationResults';
 import { choiceKindLabel } from './MultichoiceQuestionInput';
+import { binaryChoiceLabel } from './BinaryChoiceInput';
 import { takesOnePick } from './surveyToolResponseState';
 import { getVoiceCredits } from '../../../../shared/questions/quadraticAllocation.mjs';
 import QuadraticAllocationResponse from './QuadraticAllocationResponse';
@@ -66,6 +67,7 @@ import {
   type SingleQuestionAggregatorClassNames,
   type SingleQuestionGlobalCacheWindow,
 } from './singleQuestionResponseDisplay';
+import { displayNumber, tr, trPlural } from '../../utilities/i18n/translate';
 
 const questionLog = createLogger('questions');
 const ARWEAVE_LINK_OPTIONS = { contextLabel: 'single_question_response_link' };
@@ -405,13 +407,14 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
     // If question is missing, we provide a fallback so we don't just show "Loading question/response..."
     // This way aggregator data is still displayed.
     const aggregatorQuestion: SingleQuestionAggregatorQuestion = (question || {
+      // i18n-ignore: a stand-in question record; no aggregator shows its prompt
       prompt: '(No prompt found)',
       type: 'freeform',
       options: [],
     }) as SingleQuestionAggregatorQuestion;
 
     if (!allResponses || !Array.isArray(allResponses)) {
-      return <p className={styles.aggregatorText}>No aggregator data available.</p>;
+      return <p className={styles.aggregatorText}>{tr('No aggregator data available.')}</p>;
     }
 
     const questionType = String(aggregatorQuestion.type || '');
@@ -434,7 +437,11 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
         return this.renderMultichoiceAggregator(answered, aggregatorQuestion);
 
       default:
-        return <div className={styles.aggregatorText}>No aggregator available for question type: {questionType}</div>;
+        return (
+          <div className={styles.aggregatorText}>
+            {tr('No aggregator available for question type: {questionType}', { questionType })}
+          </div>
+        );
     }
   };
 
@@ -467,7 +474,7 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
     if (freeformSummary.total === 0) {
       return (
         <div className={aggregatorContainerClassName}>
-          <p className={aggregatorParagraphClassName}>No freeform responses available.</p>
+          <p className={aggregatorParagraphClassName}>{tr('No freeform responses available.')}</p>
         </div>
       );
     }
@@ -495,15 +502,19 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
     if (binarySummary.total === 0) {
       return (
         <div className={aggregatorContainerClassName}>
-          <p className={aggregatorParagraphClassName}>No binary responses available.</p>
+          <p className={aggregatorParagraphClassName}>{tr('No binary responses available.')}</p>
         </div>
       );
     }
-    const percent = (num: number) => ((num / binarySummary.total) * 100).toFixed(2);
+    const percent = (num: number) => displayNumber((num / binarySummary.total) * 100, 2);
 
     return (
       <div className={aggregatorContainerClassName}>
-        <p className={aggregatorParagraphClassName}>{binarySummary.total} total binary responses:</p>
+        <p className={aggregatorParagraphClassName}>
+          {trPlural(binarySummary.total, '{count} total binary responses:', '{count} total binary responses:', {
+            count: binarySummary.total,
+          })}
+        </p>
         <div className={styles.binaryAggregatorItem}>
           {this.renderAnswerByType('binary', 'Agree')}
           <span className={styles.binaryOptionResponse}>
@@ -539,16 +550,23 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
     if (ratingSummary.total === 0) {
       return (
         <div className={aggregatorContainerClassName}>
-          <p className={aggregatorParagraphClassName}>No rating responses available.</p>
+          <p className={aggregatorParagraphClassName}>{tr('No rating responses available.')}</p>
         </div>
       );
     }
 
     return (
       <div className={aggregatorContainerClassName}>
-        <p className={aggregatorParagraphClassName}>{ratingSummary.total} total rating responses.</p>
         <p className={aggregatorParagraphClassName}>
-          Average: {ratingSummary.average.toFixed(2)}, Median: {ratingSummary.median.toFixed(2)}
+          {trPlural(ratingSummary.total, '{count} total rating responses.', '{count} total rating responses.', {
+            count: ratingSummary.total,
+          })}
+        </p>
+        <p className={aggregatorParagraphClassName}>
+          {tr('Average: {average}, Median: {median}', {
+            average: displayNumber(ratingSummary.average, 2),
+            median: displayNumber(ratingSummary.median, 2),
+          })}
         </p>
       </div>
     );
@@ -571,7 +589,7 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
     if (!multichoiceSummary.options.length) {
       return (
         <div className={aggregatorContainerClassName}>
-          <p className={aggregatorParagraphClassName}>No multichoice options are defined for this question.</p>
+          <p className={aggregatorParagraphClassName}>{tr('No multichoice options are defined for this question.')}</p>
         </div>
       );
     }
@@ -579,7 +597,7 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
     if (multichoiceSummary.totalResponders === 0) {
       return (
         <div className={aggregatorContainerClassName}>
-          <p className={aggregatorParagraphClassName}>No multichoice responses available.</p>
+          <p className={aggregatorParagraphClassName}>{tr('No multichoice responses available.')}</p>
         </div>
       );
     }
@@ -589,8 +607,13 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
     return (
       <div className={aggregatorContainerClassName}>
         <p className={aggregatorParagraphClassName}>
-          <span className={styles.choiceKindPill}>{choiceKindLabel(onePick)}</span> {total} total responders to this
-          multichoice question.
+          <span className={styles.choiceKindPill}>{choiceKindLabel(onePick)}</span>{' '}
+          {trPlural(
+            total,
+            '{count} total responders to this multichoice question.',
+            '{count} total responders to this multichoice question.',
+            { count: total },
+          )}
         </p>
         {/* One form for both kinds: each option's own bar, the share of responders who chose it, and the count
             under it. */}
@@ -603,7 +626,7 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
             <span
               className={styles.optionStats}
               role="img"
-              aria-label={`${multichoiceSummary.counts[label]} of ${total}`}
+              aria-label={tr('{count} of {total}', { count: multichoiceSummary.counts[label], total })}
             >
               {multichoiceSummary.counts[label]}/{total}
             </span>
@@ -913,9 +936,9 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
       // For binary, we render the row of pills inside the card
       affordance = (
         <div className={styles.answerPillsRow} aria-hidden="true">
-          <span className={buildSingleQuestionReadOnlyBinaryClassName(styles, 'agree')}>Agree</span>
-          <span className={buildSingleQuestionReadOnlyBinaryClassName(styles, 'unsure')}>Unsure</span>
-          <span className={buildSingleQuestionReadOnlyBinaryClassName(styles, 'disagree')}>Disagree</span>
+          <span className={buildSingleQuestionReadOnlyBinaryClassName(styles, 'agree')}>{tr('Agree')}</span>
+          <span className={buildSingleQuestionReadOnlyBinaryClassName(styles, 'unsure')}>{tr('Unsure')}</span>
+          <span className={buildSingleQuestionReadOnlyBinaryClassName(styles, 'disagree')}>{tr('Disagree')}</span>
         </div>
       );
     } else if (type === 'multichoice') {
@@ -930,14 +953,16 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
         </div>
       ) : (
         <div className={styles.aggregatorText} aria-hidden="true">
-          No options available.
+          {tr('No options available.')}
         </div>
       );
     } else if (type === 'quadratic') {
       const options = this.getMultichoiceOptions(questionRecord);
       affordance = (
         <div className={styles.readOnlyQuadratic} data-testid="ce-quadratic-question-preview">
-          <span>{String(getVoiceCredits(questionRecord))} voice credits · Support or oppose</span>
+          <span>
+            {tr('{count} voice credits · Support or oppose', { count: String(getVoiceCredits(questionRecord)) })}
+          </span>
           {options.map((option, index) => (
             <div key={index}>
               <span>{option}</span>
@@ -965,7 +990,7 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
         onKeyDown={!isFullscreen ? onKeyDown : undefined}
         role={!isFullscreen ? 'button' : undefined}
         tabIndex={!isFullscreen ? 0 : undefined}
-        aria-label={!isFullscreen ? 'Open question' : undefined}
+        aria-label={!isFullscreen ? tr('Open question') : undefined}
       >
         <CardBody className={questionBodyClassName}>
           {hasCardActions && (
@@ -977,7 +1002,7 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
                   rel="noopener noreferrer"
                   className={styles.cardLinkButton}
                   data-ce-control-appearance="frameless"
-                  title="View on Arweave"
+                  title={tr('View on Arweave')}
                   onClick={stopCardNavigation}
                   onMouseDown={stopCardNavigation}
                   onKeyDown={stopCardNavigation}
@@ -992,7 +1017,7 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
                   rel="noopener noreferrer"
                   className={styles.cardLinkButton}
                   data-ce-control-appearance="frameless"
-                  title="View question page"
+                  title={tr('View question page')}
                   onClick={stopCardNavigation}
                   onMouseDown={stopCardNavigation}
                   onKeyDown={stopCardNavigation}
@@ -1004,7 +1029,7 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
           )}
           {/* Prompt */}
           <div className={questionPromptClassNames} data-testid={questionPromptTestId}>
-            {questionRecord?.prompt || 'Untitled question'}
+            {questionRecord?.prompt || tr('Untitled question')}
           </div>
 
           {/* Read-only affordance */}
@@ -1045,7 +1070,7 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
           }
         >
           <CardBody className={joinClassNames(styles.questionTitleBody, this.props.bodyClassName)}>
-            <h4 className={styles.questionTitle}>Loading question/response...</h4>
+            <h4 className={styles.questionTitle}>{tr('Loading question/response...')}</h4>
           </CardBody>
         </Card>
       );
@@ -1099,7 +1124,7 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
               .trim()
               .toLowerCase()}
           >
-            Decrypt Answer
+            {tr('Decrypt Answer')}
           </Button>,
           'answer',
         );
@@ -1112,7 +1137,7 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
             .trim()
             .toLowerCase()}
         >
-          This answer is encrypted.
+          {tr('This answer is encrypted.')}
         </p>
       );
     };
@@ -1125,7 +1150,7 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
           .trim()
           .toLowerCase()}
       >
-        This response is gated with the question.
+        {tr('This response is gated with the question.')}
       </p>
     );
 
@@ -1140,7 +1165,7 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
               .trim()
               .toLowerCase()}
           >
-            Decrypt Additional Comments
+            {tr('Decrypt Additional Comments')}
           </Button>,
           'additional',
         );
@@ -1153,7 +1178,7 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
             .trim()
             .toLowerCase()}
         >
-          Additional comments are encrypted.
+          {tr('Additional comments are encrypted.')}
         </p>
       );
     };
@@ -1214,7 +1239,7 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
                     styles.bookmarkCardLinkButton,
                     isBookmarked ? styles.bookmarkCardLinkButtonActive : '',
                   )}
-                  title={isBookmarked ? 'Remove Bookmark' : 'Bookmark Question'}
+                  title={isBookmarked ? tr('Remove Bookmark') : tr('Bookmark Question')}
                 >
                   <FontAwesomeIcon
                     icon={faBookmark}
@@ -1231,7 +1256,7 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
                   rel="noopener noreferrer"
                   className={cardLinkButtonClassName}
                   data-ce-control-appearance="frameless"
-                  title="View on Arweave"
+                  title={tr('View on Arweave')}
                 >
                   <FontAwesomeIcon icon={faExternalLinkAlt} />
                 </a>
@@ -1249,7 +1274,7 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
                   rel="noopener noreferrer"
                   className={cardLinkButtonClassName}
                   data-ce-control-appearance="frameless"
-                  title="View question page"
+                  title={tr('View question page')}
                 >
                   <FontAwesomeIcon icon={faExpand} />
                 </a>
@@ -1267,13 +1292,13 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
                     onClick={this.handlePromptReloadClick}
                     disabled={promptReloading}
                     aria-busy={promptReloading}
-                    title="Decrypt gated prompt"
+                    title={tr('Decrypt gated prompt')}
                   >
                     {wrapMaskedPromptLabel(
                       promptReloading ? (
                         <span className={styles.maskedPromptLoading}>
                           <FontAwesomeIcon icon={faSpinner} spin className={styles.maskedPromptLoadingSpinner} />
-                          <span>Decrypting...</span>
+                          <span>{tr('Decrypting...')}</span>
                         </span>
                       ) : (
                         promptLabel
@@ -1289,7 +1314,7 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
                   className={styles.miniExpandButton}
                   onClick={this.toggleMiniExpand}
                   aria-expanded={!!miniExpanded}
-                  aria-label={miniExpanded ? 'Close details' : 'Open details'}
+                  aria-label={miniExpanded ? tr('Close details') : tr('Open details')}
                 >
                   {miniExpanded ? <FontAwesomeIcon icon={faChevronUp} /> : <FontAwesomeIcon icon={faChevronDown} />}
                 </Button>
@@ -1321,21 +1346,21 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
                         onClick={this.handlePromptReloadClick}
                         disabled={promptReloading}
                         aria-busy={promptReloading}
-                        title={promptDisplay.actionTitle || 'Decrypt gated prompt'}
+                        title={promptDisplay.actionTitle || tr('Decrypt gated prompt')}
                       >
                         {wrapMaskedPromptLabel(
                           promptReloading ? (
                             <span className={styles.maskedPromptLoading}>
                               <FontAwesomeIcon icon={faSpinner} spin className={styles.maskedPromptLoadingSpinner} />
-                              <span>{promptDisplay.busyLabel || 'Decrypting...'}</span>
+                              <span>{promptDisplay.busyLabel || tr('Decrypting...')}</span>
                             </span>
                           ) : (
-                            promptLabel || 'Question'
+                            promptLabel || tr('Question')
                           ),
                         )}
                       </button>
                     ) : (
-                      wrapMaskedPromptLabel(promptLabel || 'Question')
+                      wrapMaskedPromptLabel(promptLabel || tr('Question'))
                     )}
                   </h4>
                 </div>
@@ -1352,7 +1377,7 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
                   renderEncryptedAdditional()
                 ) : (
                   <div className={styles.additionalCommentsSection}>
-                    <strong className={styles.additionalCommentsLabel}>Additional Comments:</strong>
+                    <strong className={styles.additionalCommentsLabel}>{tr('Additional Comments:')}</strong>
                     <p className={styles.additionalCommentsContent}>
                       {typeof additional.value === 'string' ? additional.value : JSON.stringify(additional.value)}
                     </p>
@@ -1362,7 +1387,9 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
 
               {showImportance && !isAnswerEncrypted && !isAdditionalEncrypted && normalizedConviction !== null && (
                 <div className={styles.importanceSlider}>
-                  <h6 className={styles.importanceText}>Conviction: {normalizedConviction}</h6>
+                  <h6 className={styles.importanceText}>
+                    {tr('Conviction: {value}', { value: normalizedConviction })}
+                  </h6>
                   <CESlider
                     min={RATING_MIN}
                     max={RATING_MAX}
@@ -1419,7 +1446,7 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
                       styles.bookmarkCardLinkButton,
                       isBookmarked ? styles.bookmarkCardLinkButtonActive : '',
                     )}
-                    title={isBookmarked ? 'Remove Bookmark' : 'Bookmark Question'}
+                    title={isBookmarked ? tr('Remove Bookmark') : tr('Bookmark Question')}
                   >
                     <FontAwesomeIcon
                       icon={faBookmark}
@@ -1434,7 +1461,7 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
                     rel="noopener noreferrer"
                     className={cardLinkButtonClassName}
                     data-ce-control-appearance="frameless"
-                    title="View on Arweave"
+                    title={tr('View on Arweave')}
                   >
                     <FontAwesomeIcon icon={faExternalLinkAlt} />
                   </a>
@@ -1446,7 +1473,7 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
                     rel="noopener noreferrer"
                     className={cardLinkButtonClassName}
                     data-ce-control-appearance="frameless"
-                    title="View question page"
+                    title={tr('View question page')}
                   >
                     <FontAwesomeIcon icon={faExpand} />
                   </a>
@@ -1471,7 +1498,7 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
       value === '' ||
       (type === 'quadratic' && isBlankQuadraticAllocation(value))
     ) {
-      return <div className={styles.freeformAnswer}>No answer provided.</div>;
+      return <div className={styles.freeformAnswer}>{tr('No answer provided.')}</div>;
     }
 
     switch (type) {
@@ -1490,7 +1517,7 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
           .map((s: unknown) => String(s).trim())
           .filter(Boolean);
         if (!labels.length) {
-          return <div className={styles.freeformAnswer}>No answer provided.</div>;
+          return <div className={styles.freeformAnswer}>{tr('No answer provided.')}</div>;
         }
         return (
           <div className={styles.readOnlyMultichoice}>
@@ -1507,7 +1534,7 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
         const ratingScale = normalizeRatingScale(this.props.question || {});
         const normalizedRatingValue = normalizeRatingValue(value, null, ratingScale);
         if (normalizedRatingValue === null) {
-          return <div className={styles.freeformAnswer}>No answer provided.</div>;
+          return <div className={styles.freeformAnswer}>{tr('No answer provided.')}</div>;
         }
         const ratingFillPercent = getRatingFillPercent(value, ratingScale.min, ratingScale);
         // "8/10" already says a bare 10 and a bare 0 floor; show only ends it does not say.
@@ -1531,7 +1558,7 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
           <div className={buildSingleQuestionReadOnlyBinaryClassName(styles, optionClass)}>
             {value === 'Agree' && <FontAwesomeIcon icon={faCheck} className={styles.optionIcon} />}
             {value === 'Disagree' && <FontAwesomeIcon icon={faTimes} className={styles.optionIcon} />}
-            {String(value)}
+            {binaryChoiceLabel(String(value))}
           </div>
         );
       }
@@ -1567,7 +1594,7 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
           aria-controls={this._answerId}
           onClick={this.toggleAnswerExpand}
         >
-          {open ? 'Show less' : 'Show more'}
+          {open ? tr('Show less') : tr('Show more')}
         </button>
       </div>
     );

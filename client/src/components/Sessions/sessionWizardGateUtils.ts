@@ -33,6 +33,7 @@ type EncryptionGate = UnknownRecord & {
 const hasOptionalFields = (value: unknown): value is Readonly<UnknownRecord> => value !== null && value !== undefined;
 const readOptionalField = (value: unknown, key: string): unknown => (hasOptionalFields(value) ? value[key] : undefined);
 const fields = (value: unknown): UnknownRecord => {
+  // i18n-ignore: developer check the wizard never reaches
   if (!hasOptionalFields(value)) throw new TypeError('Cannot access fields of a nullish value.');
   return value;
 };

@@ -6,6 +6,7 @@ import CETooltip from '../Shared/CETooltip';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import { getShortenedAddress } from '../../utilities/ui/displayHelpers.js';
 import styles from './SBTPage.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type SbtPageMiniCardDisplayProps = {
   imageUrl: string;
@@ -37,10 +38,18 @@ const SbtPageMiniCardDisplay = ({
   <>
     <div className={styles.iconOverlay}>
       {shouldRenderLiveIndicator && (
-        <div className={styles.liveIndicator} id={mintStatusId} aria-label={`${mintingLabel} Live`}></div>
+        <div
+          className={styles.liveIndicator}
+          id={mintStatusId}
+          aria-label={tr('{minting} Live', { minting: mintingLabel })}
+        ></div>
       )}
       {shouldRenderEndedIndicator && (
-        <div className={styles.endedIndicator} id={mintStatusId} aria-label={`${mintingLabel} Ended`}></div>
+        <div
+          className={styles.endedIndicator}
+          id={mintStatusId}
+          aria-label={tr('{minting} Ended', { minting: mintingLabel })}
+        ></div>
       )}
       <CETooltip
         placement="top"
@@ -49,7 +58,9 @@ const SbtPageMiniCardDisplay = ({
         className={styles.tooltipBubble}
         innerClassName={styles.tooltipInner}
       >
-        {isMintingActive ? `${mintingLabel} Live` : `${mintingLabel} Ended`}
+        {isMintingActive
+          ? tr('{minting} Live', { minting: mintingLabel })
+          : tr('{minting} Ended', { minting: mintingLabel })}
       </CETooltip>
       {showLockIcon && <FontAwesomeIcon icon={faLock} className={styles.lockIcon} />}
     </div>

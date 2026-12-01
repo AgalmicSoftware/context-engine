@@ -1,3 +1,4 @@
+import { tr } from '../../utilities/i18n/translate';
 import type { AnyRecord } from '../shellTypes';
 
 type PostWorkerAdminRequestInput = {
@@ -27,7 +28,7 @@ export const postSessionWizardLitBootstrap = async ({
   });
   const responseData = toRecord(await response.json().catch(() => ({})));
   if (!response.ok) {
-    throw new Error(`Failed to auto-bootstrap the Lit session account (${response.status}).`);
+    throw new Error(tr('Failed to auto-bootstrap the Lit session account ({status}).', { status: response.status }));
   }
   return responseData;
 };

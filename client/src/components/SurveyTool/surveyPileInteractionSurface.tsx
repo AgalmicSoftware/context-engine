@@ -27,6 +27,7 @@ import { submittingLabel } from './surveyToolDraftState';
 import styles from './SurveyTool.module.scss';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import { readGroupReadHeader } from '../../utilities/worker/workerGroupReadProof';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
 // A private session's invite proof reads the questions signed out, as a QR guest does before signing in.
 const holdsInviteProof = (config: unknown): boolean => {
@@ -279,7 +280,7 @@ const renderPileNavControls = ({
         // From the end of the set, Back returns to the last question, even when it is the first.
         disabled={pileQuestions.length === 0 || (activePileIndex === 0 && !endOfSetShown)}
         className={styles.pileNavArrow}
-        aria-label="Previous Question"
+        aria-label={tr('Previous Question')}
         data-ce-control-appearance="frameless"
       >
         <FontAwesomeIcon icon={faChevronLeft} />
@@ -302,7 +303,7 @@ const renderPileNavControls = ({
         onClick={handleNext}
         disabled={nextDisabled}
         className={`${styles.pileNavArrow}${nextStands ? ` ${styles.pileNavArrowPrimary}` : ''}${nextStands && nextNudge ? ` ${styles.pileNavArrowNudge}` : ''}`}
-        aria-label="Next Question"
+        aria-label={tr('Next Question')}
         data-ce-control-appearance="frameless"
       >
         <FontAwesomeIcon icon={faChevronRight} />
@@ -332,8 +333,8 @@ const renderPileActionControls = ({
         <button
           type="button"
           className={`${styles.actionButton} ${styles.pileActionMenuToggle}`}
-          title="Question actions"
-          aria-label="Question actions"
+          title={tr('Question actions')}
+          aria-label={tr('Question actions')}
           aria-haspopup="menu"
           data-ce-control-appearance="frameless"
         >
@@ -345,35 +346,37 @@ const renderPileActionControls = ({
             onClick={toggleFilterModal}
             className={buildPileFilterButtonClassName(styles, isFilterActive)}
             style={filterButtonStyle}
-            title="Filter Questions"
+            title={tr('Filter Questions')}
             data-testid={E2E_TESTIDS.SURVEY_FILTER_TOGGLE}
             data-ce-control-appearance="frameless"
           >
             <FontAwesomeIcon icon={faFilter} style={filterIconStyle} />
-            <span className={styles.pileActionLabel}>Filter questions</span>
+            <span className={styles.pileActionLabel}>{tr('Filter questions')}</span>
           </button>
 
           <button
             onClick={toggleCreate}
             className={styles.actionButton}
-            title={showCreate ? 'Close Create Interface' : 'Create New Question'}
+            title={showCreate ? tr('Close Create Interface') : tr('Create New Question')}
             data-testid={E2E_TESTIDS.SURVEY_CREATE_TOGGLE_PILE}
             data-ce-control-appearance="frameless"
           >
             <FontAwesomeIcon icon={showCreate ? faMinus : faPlus} />
-            <span className={styles.pileActionLabel}>{showCreate ? 'Close question editor' : 'Add questions'}</span>
+            <span className={styles.pileActionLabel}>
+              {showCreate ? tr('Close question editor') : tr('Add questions')}
+            </span>
           </button>
 
           {onViewAllClick && (
             <button
               onClick={handleViewAllFromPile}
               className={styles.actionButton}
-              title="View All Questions"
+              title={tr('View All Questions')}
               data-testid={E2E_TESTIDS.SURVEY_VIEW_ALL}
               data-ce-control-appearance="frameless"
             >
               <FontAwesomeIcon icon={faCaretDown} />
-              <span className={styles.pileActionLabel}>All questions</span>
+              <span className={styles.pileActionLabel}>{tr('All questions')}</span>
             </button>
           )}
         </div>
@@ -382,8 +385,8 @@ const renderPileActionControls = ({
         <button
           onClick={toggleVoiceModeModal}
           className={`${styles.actionButton} ${styles.pileVoiceModeToggle} ${voiceModeActive ? styles.actionButtonActive : ''}`}
-          title={voiceModeActive ? 'Interview in progress' : 'Open voice mode'}
-          aria-label="Open voice mode"
+          title={voiceModeActive ? tr('Interview in progress') : tr('Open voice mode')}
+          aria-label={tr('Open voice mode')}
           aria-pressed={voiceModeActive}
           data-testid={E2E_TESTIDS.SESSION_LISTENING_TOGGLE}
           data-ce-control-appearance="frameless"
@@ -439,7 +442,7 @@ export const PileSubmittedCheck = ({ onShown }: { onShown?: (shown: boolean) => 
       data-testid={E2E_TESTIDS.SURVEY_SUBMITTED_INDICATOR}
       tabIndex={-1}
     >
-      Submitted
+      {tr('Submitted')}
     </div>
   );
 };
@@ -465,7 +468,7 @@ const renderPileFooterControls = ({
     <div className={buildPileFooterClassName(styles, pileTopRailVisible)}>
       {/* Always present, so screen readers hear the text that arrives in it. */}
       <span className={styles.pileSubmitStatusText} role="status">
-        {showSuccessBadge ? 'Your answers are submitted.' : ''}
+        {showSuccessBadge ? tr('Your answers are submitted.') : ''}
       </span>
       {showSuccessBadge ? (
         <PileSubmittedCheck onShown={onSubmittedCheckShown} />
@@ -502,8 +505,12 @@ const renderPileFooterControls = ({
           </Button>
           {pendingAnswerCount > 0 && (
             <span className={styles.pilePendingAnswerNotice} role="status">
-              {pendingAnswerCount}{' '}
-              {pendingAnswerCount === 1 ? "answer on the page isn't" : "answers on the page aren't"} submitted yet.
+              {trPlural(
+                pendingAnswerCount,
+                "{count} answer on the page isn't submitted yet.",
+                "{count} answers on the page aren't submitted yet.",
+                { count: pendingAnswerCount },
+              )}
             </span>
           )}
         </>
@@ -514,8 +521,8 @@ const renderPileFooterControls = ({
           type="button"
           className={`${styles.pileIconButton}${endOfSetShown ? ` ${styles.pileFooterControlAway}` : ''}`}
           onClick={handleRevertPendingChanges}
-          title="Clear changes"
-          aria-label="Clear pending changes"
+          title={tr('Clear changes')}
+          aria-label={tr('Clear pending changes')}
           data-ce-control-appearance="frameless"
         >
           <FontAwesomeIcon icon={faTimes} />
@@ -546,7 +553,11 @@ const renderPileDeckWindow = ({
         data-testid={offset === 0 ? 'ce-pile-active-question' : undefined}
         tabIndex={offset === 0 ? -1 : undefined}
         role={offset === 0 ? 'group' : undefined}
-        aria-label={offset === 0 ? `Question ${idx + 1} of ${pileQuestions.length}` : undefined}
+        aria-label={
+          offset === 0
+            ? tr('Question {number} of {total}', { number: idx + 1, total: pileQuestions.length })
+            : undefined
+        }
       >
         {offset === 0 ? renderActiveQuestion(q) : <div className={styles.pileCardInner}></div>}
       </div>
@@ -575,9 +586,9 @@ const renderPileEmptyState = ({
   if (requiresStorageLogin) {
     return (
       <div role="status">
-        <div>Sign in to view this session’s questions.</div>
+        <div>{tr('Sign in to view this session’s questions.')}</div>
         <div style={PILE_SCAN_ERROR_DETAIL_STYLE}>
-          Question access is limited to eligible participants. Use Log in at the top of the page.
+          {tr('Question access is limited to eligible participants. Use Log in at the top of the page.')}
         </div>
       </div>
     );
@@ -590,8 +601,10 @@ const renderPileEmptyState = ({
   if (hasError) {
     return (
       <>
-        <div>Cache initialization error (RPC or metadata fetch failed).</div>
-        <div style={PILE_SCAN_ERROR_DETAIL_STYLE}>Try refreshing questions/responses or reloading the page.</div>
+        <div>{tr('Cache initialization error (RPC or metadata fetch failed).')}</div>
+        <div style={PILE_SCAN_ERROR_DETAIL_STYLE}>
+          {tr('Try refreshing questions/responses or reloading the page.')}
+        </div>
       </>
     );
   }
@@ -602,10 +615,15 @@ const renderPileEmptyState = ({
         <div style={PILE_LOADING_ICON_WRAP_STYLE}>
           <FontAwesomeIcon icon={faSpinner} spin size="1x" />
         </div>
-        <div className={styles.pileLoadingHeadline}>Loading... {Math.max(0, Number(loadingElapsedSec || 0))}s</div>
+        <div className={styles.pileLoadingHeadline}>
+          {tr('Loading... {seconds}s', { seconds: Math.max(0, Number(loadingElapsedSec || 0)) })}
+        </div>
         <div className={styles.pileLoadingSubhead}>
           {isHydrating
-            ? `Loading Metadata (${Math.min(hydrateDone, hydrateDiscovered)} / ${hydrateDiscovered})`
+            ? tr('Loading Metadata ({done} / {total})', {
+                done: Math.min(hydrateDone, hydrateDiscovered),
+                total: hydrateDiscovered,
+              })
             : showLongLoading
               ? ''
               : ''}
@@ -615,7 +633,12 @@ const renderPileEmptyState = ({
             <div className={styles.pileLoadingProgressMeta}>
               <span>
                 {isHydrating
-                  ? `${Math.max(0, hydrateDiscovered - Math.min(hydrateDone, hydrateDiscovered))} items left`
+                  ? trPlural(
+                      Math.max(0, hydrateDiscovered - Math.min(hydrateDone, hydrateDiscovered)),
+                      '{count} items left',
+                      '{count} items left',
+                      { count: Math.max(0, hydrateDiscovered - Math.min(hydrateDone, hydrateDiscovered)) },
+                    )
                   : pileScanDisplay.metaLeftText}
               </span>
               <span>
@@ -642,14 +665,14 @@ const renderPileEmptyState = ({
   }
 
   if (showFilteredEmptyState) {
-    return 'No questions match current filters.';
+    return tr('No questions match current filters.');
   }
 
   if (showGatedEmptyState) {
     return gatedEmptyPanel;
   }
 
-  return 'No questions available.';
+  return tr('No questions available.');
 };
 
 // On a phone the card takes the screen below its own top less the controls row (--pile-phone-card-height). What sits
@@ -774,10 +797,10 @@ export const renderPileInteractionSurface = ({
           style={resolvePileMiniLoaderStyle(priorResponsesHydrating)}
           title={
             priorResponsesHydrating
-              ? 'Loading your previous responses...'
+              ? tr('Loading your previous responses...')
               : showLongLoading
-                ? 'Still scanning... checking network'
-                : 'Background refresh active'
+                ? tr('Still scanning... checking network')
+                : tr('Background refresh active')
           }
         />
       </div>

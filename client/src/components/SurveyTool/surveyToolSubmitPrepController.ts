@@ -1,3 +1,4 @@
+import { tr } from '../../utilities/i18n/translate';
 import { responseEnvelopeMatchesAudience } from '../../utilities/crypto/responseEnvelopeAudience';
 import { hasMeaningfulFieldValue, shouldEncryptResponseFieldForSubmit } from './surveyToolDraftState';
 import { normalizeQuestionIdKey } from './surveyToolSignatures';
@@ -215,7 +216,9 @@ export const verifyEncryptionIntegrity = (
         field.encryptedPortion &&
         responseEnvelopeMatchesAudience(field.encryptedPortion, policy?.audience, policy?.lit) === false
       ) {
-        failures.push(`Decrypt and re-encrypt the response for ${qId} before changing its audience.`);
+        failures.push(
+          tr('Decrypt and re-encrypt the response for {question} before changing its audience.', { question: qId }),
+        );
         verificationPassed = false;
       }
     }
@@ -223,16 +226,20 @@ export const verifyEncryptionIntegrity = (
     if (answer && answer.encrypted && answer.value !== '*' && hasMeaningfulFieldValue(answer)) {
       failures.push(
         answer.encryptedPortion
-          ? `Verification failed: Answer for ${qId} marked encrypted but is not masked.`
-          : `Verification failed: Answer for ${qId} marked encrypted but has no encryptedPortion.`,
+          ? tr('Verification failed: Answer for {question} marked encrypted but is not masked.', { question: qId })
+          : tr('Verification failed: Answer for {question} marked encrypted but has no encryptedPortion.', {
+              question: qId,
+            }),
       );
       verificationPassed = false;
     }
     if (additional && additional.encrypted && additional.value !== '*' && hasMeaningfulFieldValue(additional)) {
       failures.push(
         additional.encryptedPortion
-          ? `Verification failed: Additional for ${qId} marked encrypted but is not masked.`
-          : `Verification failed: Additional for ${qId} marked encrypted but has no encryptedPortion.`,
+          ? tr('Verification failed: Additional for {question} marked encrypted but is not masked.', { question: qId })
+          : tr('Verification failed: Additional for {question} marked encrypted but has no encryptedPortion.', {
+              question: qId,
+            }),
       );
       verificationPassed = false;
     }

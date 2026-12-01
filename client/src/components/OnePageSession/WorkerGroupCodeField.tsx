@@ -4,9 +4,10 @@ import { readWorkerGroupAutoJoinId } from '../../domains/worker/workerGroupAutoJ
 import { readGroupInviteFragment } from '../../domains/worker/workerGroupAutoJoinIntent';
 import { canonicalizeSessionSlug } from '../../utilities/session/canonicalSessionContext';
 import { buildPublicRoute } from '../../utilities/ui/publicUrl';
+import { tr } from '../../utilities/i18n/translate';
 
 /** What a group that needs a secret tells someone who has none yet. */
-export const WORKER_GROUP_INVITE_NEEDED = 'Needs an invite link or password from the group’s host.';
+export const WORKER_GROUP_INVITE_NEEDED = tr('Needs an invite link or password from the group’s host.');
 
 // The session an invite link names, '' when its path names none.
 const linkSessionSlug = (url: URL): string => {
@@ -32,16 +33,16 @@ const readPastedInvite = (
     const url = new URL(value);
     const linkSession = linkSessionSlug(url);
     if (sessionSlug && linkSession && linkSession !== canonicalizeSessionSlug(sessionSlug))
-      return { problem: 'That invite link is for another session.' };
+      return { problem: tr('That invite link is for another session.') };
     const linkGroupId = readWorkerGroupAutoJoinId(url.search);
     if (groupId && linkGroupId && linkGroupId.toLowerCase() !== groupId.toLowerCase())
-      return { problem: 'That invite link is for another group.' };
+      return { problem: tr('That invite link is for another group.') };
     const token = readGroupInviteFragment(url.hash);
     return token
       ? { token }
-      : { problem: 'That link has no invite in it. Ask for the invite link or the group password.' };
+      : { problem: tr('That link has no invite in it. Ask for the invite link or the group password.') };
   } catch {
-    return { problem: 'Paste the whole invite link, or the group password.' };
+    return { problem: tr('Paste the whole invite link, or the group password.') };
   }
 };
 
@@ -84,12 +85,12 @@ export default function WorkerGroupCodeField({
   const problemId = useId();
   const shownProblem = problem || (refusal !== setAside ? refusal : '');
   const submit = () => {
-    if (!value.trim()) return setProblem('Paste the invite link, or type the group password.');
+    if (!value.trim()) return setProblem(tr('Paste the invite link, or type the group password.'));
     const pasted = readPastedInvite(value, groupId, sessionSlug);
     if ('problem' in pasted) return setProblem(pasted.problem);
     const kind = parseGroupInviteToken(pasted.token)?.kind;
-    if (kind === 'invite') setProblem('Invite codes can’t be used yet. Ask for a link or the group password.');
-    else if (!kind) setProblem('Paste the invite link, or type the group password.');
+    if (kind === 'invite') setProblem(tr('Invite codes can’t be used yet. Ask for a link or the group password.'));
+    else if (!kind) setProblem(tr('Paste the invite link, or type the group password.'));
     else {
       setProblem('');
       onSubmit(pasted.token);
@@ -113,8 +114,8 @@ export default function WorkerGroupCodeField({
         className={inputClassName}
         type="password"
         value={value}
-        placeholder="Invite link or password"
-        aria-label={`Invite link or password for ${groupLabel}`}
+        placeholder={tr('Invite link or password')}
+        aria-label={tr('Invite link or password for {groupLabel}', { groupLabel })}
         aria-describedby={[hint ? hintId : '', shownProblem ? problemId : ''].filter(Boolean).join(' ') || undefined}
         autoComplete="off"
         spellCheck={false}
@@ -130,9 +131,9 @@ export default function WorkerGroupCodeField({
         className={buttonClassName}
         // Enabled while empty: a Join that does nothing reads as broken, so an empty one says what to give.
         disabled={disabled}
-        aria-label={`Join ${groupLabel}`}
+        aria-label={tr('Join {groupLabel}', { groupLabel })}
       >
-        Join
+        {tr('Join')}
       </button>
       {shownProblem ? (
         <span id={problemId} className={hintClassName} role="alert">

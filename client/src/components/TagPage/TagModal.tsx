@@ -14,6 +14,7 @@ import {
   getDemoSessionConfigBySlug,
   getSessionConfigBySlug as getStrictSessionConfigBySlug,
 } from '../../domains/sessions/sessionConfig.js';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
 type SessionScopeState = {
   filterMode: 'all' | 'set';
@@ -64,7 +65,7 @@ const dedupeSessionSlugs = (values: unknown[] | unknown = []): string[] => {
 
 const buildSessionScopeLabel = (slugIn = ''): string => {
   const slug = normalizeSessionSlug(slugIn);
-  if (!slug) return 'General';
+  if (!slug) return tr('General');
   const cfg = getStrictSessionConfigBySlug(slug) || getDemoSessionConfigBySlug(slug, { allowDemoFallback: true }) || {};
   const sessionName = String(cfg?.sessionName || '').trim();
   return sessionName && sessionName.toLowerCase() !== slug.toLowerCase()
@@ -102,51 +103,52 @@ const describeScopeSummary = ({
   localOverrideTouched = false,
 }: ScopeSummaryOptions = {}) => {
   const normalizedScopeSlugs = dedupeSessionSlugs(scopeSlugs);
-  let labelCore = 'all sessions';
-  let title = 'Showing questions from all sessions.';
+  let labelCore = tr('all sessions');
+  let title = tr('Showing questions from all sessions.');
 
   if (filterMode === 'set') {
     if (!normalizedScopeSlugs.length) {
-      labelCore = 'no sessions selected';
-      title = 'The current session scope does not include any sessions.';
+      labelCore = tr('no sessions selected');
+      title = tr('The current session scope does not include any sessions.');
     } else if (normalizedScopeSlugs.length === 1) {
       labelCore = buildSessionScopeLabel(normalizedScopeSlugs[0]);
-      title = `Showing questions from ${labelCore}.`;
+      title = tr('Showing questions from {sessions}.', { sessions: labelCore });
     } else if (normalizedScopeSlugs.length <= 2) {
       const labels = normalizedScopeSlugs.map((slug) => buildSessionScopeLabel(slug));
       labelCore = labels.join(' + ');
-      title = `Showing questions from ${labels.join(', ')}.`;
+      title = tr('Showing questions from {sessions}.', { sessions: labels.join(', ') });
     } else {
       const labels = normalizedScopeSlugs.map((slug) => buildSessionScopeLabel(slug));
-      labelCore = `${normalizedScopeSlugs.length} selected sessions`;
-      title = `Showing questions from ${labels.join(', ')}.`;
+      const count = normalizedScopeSlugs.length;
+      labelCore = trPlural(count, '{count} selected sessions', '{count} selected sessions', { count });
+      title = tr('Showing questions from {sessions}.', { sessions: labels.join(', ') });
     }
   }
 
   if (routePinned) {
     return {
-      label: `Session scope: ${labelCore} (URL pin)`,
+      label: tr('Session scope: {scope} (URL pin)', { scope: labelCore }),
       title,
     };
   }
   if (localOverrideTouched) {
     return {
-      label: `Session scope: ${labelCore} (override)`,
+      label: tr('Session scope: {scope} (override)', { scope: labelCore }),
       title,
     };
   }
   return {
-    label: `Session scope: ${labelCore}`,
+    label: tr('Session scope: {scope}', { scope: labelCore }),
     title,
   };
 };
 
 const buildEmptyQuestionsText = (selectedTags: string[] = []) => {
   if (selectedTags.length === 1) {
-    return `No questions tagged ${selectedTags[0]} in this session yet.`;
+    return tr('No questions tagged {tag} in this session yet.', { tag: selectedTags[0] });
   }
 
-  return 'No questions found for this tag comparison yet.';
+  return tr('No questions found for this tag comparison yet.');
 };
 
 const TagModal = ({
@@ -271,7 +273,7 @@ const TagModal = ({
       wrapClassName={styles.tagModalWrap}
     >
       <div data-testid="tag-modal-top-bar" className={styles.tagModalHeaderBar}>
-        <span>Tag explorer</span>
+        <span>{tr('Tag explorer')}</span>
         <div className={styles.tagModalHeaderActions}>
           {!demoCorpusMode && <div ref={setSessionSelectorTarget} className={styles.tagModalSessionControl} />}
           {demoCorpusMode ? (
@@ -279,7 +281,7 @@ const TagModal = ({
               <button
                 type="button"
                 className={styles.tagModalChromeButton}
-                aria-label="Tag explorer info"
+                aria-label={tr('Tag explorer info')}
                 aria-expanded={demoInfoOpen}
                 data-testid="tag-modal-demo-info-toggle"
                 onClick={() => setDemoInfoOpen((prev) => !prev)}
@@ -289,11 +291,12 @@ const TagModal = ({
               {demoInfoOpen && demoScopeSummary ? (
                 <div className={styles.tagModalChromePopover} data-testid="tag-modal-demo-info-panel">
                   <div className={styles.sessionSelectorHint}>
-                    Demo corpus mode uses the demo corpus records currently loaded in this view instead of
-                    session-scoped questions.
+                    {tr(
+                      'Demo corpus mode uses the demo corpus records currently loaded in this view instead of session-scoped questions.',
+                    )}
                   </div>
                   <div className={styles.sessionSelectorInfoCard}>
-                    <div className={styles.sessionSelectorInfoLabel}>Hidden session scope</div>
+                    <div className={styles.sessionSelectorInfoLabel}>{tr('Hidden session scope')}</div>
                     <div className={styles.sessionSelectorInfoValue}>{demoScopeSummary.label}</div>
                   </div>
                 </div>
@@ -304,7 +307,7 @@ const TagModal = ({
             type="button"
             className={[styles.tagModalChromeButton, styles.tagModalCloseButton].join(' ')}
             onClick={toggle}
-            aria-label="Close tag explorer"
+            aria-label={tr('Close tag explorer')}
           >
             <span aria-hidden="true">×</span>
           </button>

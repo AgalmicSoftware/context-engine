@@ -2,6 +2,7 @@ import React from 'react';
 import { Button, DropdownItem, DropdownMenu, DropdownToggle, Label, UncontrolledDropdown } from 'reactstrap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCaretUp } from '@fortawesome/free-solid-svg-icons';
+import { tr } from '../../utilities/i18n/translate';
 
 type SurveyResultsExportOption = {
   label: string;
@@ -37,20 +38,20 @@ const SurveyResultsExportControls = ({
         aria-expanded={exportAreaOpen}
         aria-controls="surveyResultsExportArea"
       >
-        Export Data
+        {tr('Export Data')}
       </Button>
     ) : (
       <div className={styleMap.exportAreaExpanded} id="surveyResultsExportArea">
         <div className={styleMap.exportAreaHeader}>
           <Label for="exportType" className={styleMap.exportLabel}>
-            Export Data:
+            {tr('Export Data:')}
           </Label>
           <Button
             type="button"
             color="link"
             className={styleMap.exportCollapseButton}
             onClick={onToggleExportArea}
-            aria-label="Collapse export area"
+            aria-label={tr('Collapse export area')}
           >
             <FontAwesomeIcon icon={faCaretUp} />
           </Button>
@@ -69,7 +70,7 @@ const SurveyResultsExportControls = ({
             </DropdownMenu>
           </UncontrolledDropdown>
           <Button onClick={onDownload} className={styleMap.downloadButton}>
-            Download
+            {tr('Download')}
           </Button>
           {onExportHtmlReport && (
             <Button
@@ -78,7 +79,7 @@ const SurveyResultsExportControls = ({
               className={styleMap.downloadButton}
               data-testid="ce-surveyresults-export-html-report"
             >
-              Export HTML Report
+              {tr('Export HTML Report')}
             </Button>
           )}
         </div>

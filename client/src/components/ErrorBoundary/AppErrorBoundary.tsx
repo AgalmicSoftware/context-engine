@@ -6,6 +6,7 @@ import {
   recoverFromStaleChunkLoadError,
   reloadForStaleChunk,
 } from '../../bootRecovery.js';
+import { tr } from '../../utilities/i18n/translate';
 
 type AppErrorBoundaryProps = {
   children?: React.ReactNode;
@@ -33,7 +34,7 @@ class AppErrorBoundary extends React.Component<AppErrorBoundaryProps, AppErrorBo
     const staleChunk = isStaleChunkLoadError(error);
     return {
       hasError: true,
-      errorMessage: error && error.message ? error.message : 'An unexpected error occurred.',
+      errorMessage: error && error.message ? error.message : tr('An unexpected error occurred.'),
       staleChunk,
       offline: staleChunk && isBrowserOffline(),
     };
@@ -81,16 +82,16 @@ class AppErrorBoundary extends React.Component<AppErrorBoundaryProps, AppErrorBo
             {/* A stale chunk is a new deploy or a lost connection, not a bug: skip the raw module URL. */}
             <h2 style={{ margin: '0 0 12px 0', color: 'var(--ce-panel-text)' }}>
               {offline
-                ? 'You appear to be offline'
+                ? tr('You appear to be offline')
                 : staleChunk
-                  ? 'A new version of Context Engine is available'
-                  : 'Something went wrong'}
+                  ? tr('A new version of Context Engine is available')
+                  : tr('Something went wrong')}
             </h2>
             <p style={{ margin: '0 0 20px 0', color: 'var(--ce-panel-text-muted)' }}>
               {offline
-                ? 'Reconnect, then reload Context Engine.'
+                ? tr('Reconnect, then reload Context Engine.')
                 : staleChunk
-                  ? 'Reload the page to finish loading Context Engine.'
+                  ? tr('Reload the page to finish loading Context Engine.')
                   : this.state.errorMessage}
             </p>
             <button
@@ -106,7 +107,7 @@ class AppErrorBoundary extends React.Component<AppErrorBoundaryProps, AppErrorBo
                 cursor: 'pointer',
               }}
             >
-              Reload
+              {tr('Reload')}
             </button>
             {staleChunk ? null : (
               <div style={{ marginTop: '16px' }}>
@@ -121,7 +122,7 @@ class AppErrorBoundary extends React.Component<AppErrorBoundaryProps, AppErrorBo
                     textDecoration: 'none',
                   }}
                 >
-                  Report this issue on GitHub
+                  {tr('Report this issue on GitHub')}
                 </a>
               </div>
             )}

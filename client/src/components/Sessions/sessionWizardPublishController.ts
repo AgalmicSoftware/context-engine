@@ -9,6 +9,7 @@ import {
 import { getSessionSlugValidationError } from './sessionWizardSlugValidation';
 import type { PublishedPendingSbtLink } from './sessionWizardPublishLinks';
 import type { SessionWizardWorkerPublishEvidence } from './sessionWizardWorkerPublishEvidence';
+import { tr } from '../../utilities/i18n/translate';
 
 export type SessionWizardPublishExecutionPlanLike = {
   shouldAutoDeployWorker?: boolean;
@@ -327,17 +328,17 @@ const assertVerifiedWorkerDeploy = (
   deployResult: SessionWizardPublishDeployWorkerResult | null | undefined,
 ): string => {
   if (!deployResult?.ok) {
-    throw new Error(deployResult?.error || 'Worker deploy failed.');
+    throw new Error(deployResult?.error || tr('Worker deploy failed.'));
   }
   // Regression guard: config persistence cannot prove that provider keys reached
   // the worker. Keep forced publication retryable until signed secret sync does.
   if (deployResult.requiredWorkerSecretsReady === false) {
     throw new Error(
-      'Required worker secrets were not confirmed after deploy. Retry session creation to resume secret sync.',
+      tr('Required worker secrets were not confirmed after deploy. Retry session creation to resume secret sync.'),
     );
   }
   if (!deployResult?.deployComplete || !deployResult?.workerUrl) {
-    throw new Error('Worker deploy did not return a verified worker URL.');
+    throw new Error(tr('Worker deploy did not return a verified worker URL.'));
   }
   return deployResult.workerUrl;
 };
@@ -378,6 +379,7 @@ export const runSessionWizardPublishController = async ({
 
   if (publishExecutionPlan.shouldDeployPendingSbts) {
     if (typeof ports.deployPendingSbts !== 'function') {
+      // i18n-ignore: developer invariant; the wizard always passes this port
       throw new Error('Pending SBT deploy port is required.');
     }
     callbacks.setPublishStep(getPublishStepNumber(publishExecutionPlan, 'deploy-sbts'));
@@ -390,6 +392,7 @@ export const runSessionWizardPublishController = async ({
 
   if (publishExecutionPlan.shouldPersistWorkerConfig) {
     if (typeof ports.persistWorkerConfig !== 'function') {
+      // i18n-ignore: developer invariant; the wizard always passes this port
       throw new Error('Worker config persistence port is required.');
     }
     callbacks.setPublishStep(getPublishStepNumber(publishExecutionPlan, 'persist-worker-config'));
@@ -400,7 +403,7 @@ export const runSessionWizardPublishController = async ({
       })) || null;
     const verifiedWorkerUrl = toStr(verifiedWorkerConfig?.workerUrl).trim();
     if (!verifiedWorkerUrl) {
-      throw new Error('Worker config persistence did not return a verified worker URL.');
+      throw new Error(tr('Worker config persistence did not return a verified worker URL.'));
     }
     workerUrlOverride = verifiedWorkerUrl;
   }
@@ -447,8 +450,8 @@ export const resolveSessionWizardPublishStartPreflightDescriptor = ({
       shouldResetPublishState: true,
       shouldOpenLoginModal: true,
       statusMessage: loginInProgress
-        ? 'Finish logging in before publishing this session.'
-        : 'Connect your wallet to publish this session.',
+        ? tr('Finish logging in before publishing this session.')
+        : tr('Connect your wallet to publish this session.'),
     };
   }
 
@@ -470,7 +473,7 @@ export const resolveSessionWizardPublishAdminPreflightDescriptor = ({
       blockedReason: 'publisher-required',
       signerAccountOverride: '',
       shouldOpenLoginModal: true,
-      statusMessage: 'Connect your wallet to publish this session.',
+      statusMessage: tr('Connect your wallet to publish this session.'),
     };
   }
 
@@ -549,7 +552,7 @@ export const resolveSessionWizardRegisterIdentityDescriptor = ({
       registrySlug,
       sessionIdHexValue,
       registryChainIdValue,
-      statusMessage: 'Session ID (UUID) is required.',
+      statusMessage: tr('Session ID (UUID) is required.'),
     };
   }
 
@@ -560,7 +563,7 @@ export const resolveSessionWizardRegisterIdentityDescriptor = ({
       registrySlug,
       sessionIdHexValue,
       registryChainIdValue,
-      statusMessage: 'Registry address is not configured for this chain.',
+      statusMessage: tr('Registry address is not configured for this chain.'),
     };
   }
 
@@ -588,8 +591,9 @@ export const resolveSessionWizardRegisterDuplicateCheckDescriptor = ({
     sessionIdHexValue: normalizedSessionIdHexValue,
     shouldCheckSlug: !!normalizedRegistrySlug,
     shouldCheckSessionId: !!normalizedSessionIdHexValue,
-    slugDuplicateMessage: `Session slug already exists on-chain: ${normalizedRegistrySlug}`,
-    sessionIdDuplicateMessage: 'Session ID already exists on-chain. Generate a new session ID.',
+    // Each is thrown and then recognised by isSessionWizardRegisterDuplicatePreflightError from this same descriptor.
+    slugDuplicateMessage: tr('Session slug already exists on-chain: {slug}', { slug: normalizedRegistrySlug }),
+    sessionIdDuplicateMessage: tr('Session ID already exists on-chain. Generate a new session ID.'),
   };
 };
 
@@ -653,7 +657,7 @@ export const resolveSessionWizardRegisterArgsDescriptor = ({
   };
 };
 
-const DEFAULT_REGISTER_MISSING_METADATA_MESSAGE = 'Upload metadata or provide a manual Arweave URI.';
+const DEFAULT_REGISTER_MISSING_METADATA_MESSAGE = tr('Upload metadata or provide a manual Arweave URI.');
 
 export const resolveSessionWizardRegisterPreflightDescriptor = ({
   missingMetadataMessage = DEFAULT_REGISTER_MISSING_METADATA_MESSAGE,
@@ -681,7 +685,7 @@ export const runSessionWizardRegisterStepController = async ({
   callbacks: SessionWizardRegisterStepControllerCallbacks;
 }): Promise<SessionWizardRegisterStepControllerResult> => {
   callbacks.setRegisterTxs([]);
-  callbacks.setStatus('Registering session on-chain…');
+  callbacks.setStatus(tr('Registering session on-chain…'));
 
   const registerResult =
     (await ports.registerSessionOnChain({
@@ -694,7 +698,7 @@ export const runSessionWizardRegisterStepController = async ({
   if (Array.isArray(registerResult?.txs) && registerResult.txs.length) {
     callbacks.setRegisterTxs(registerResult.txs);
   }
-  callbacks.setStatus('Session registered on-chain.');
+  callbacks.setStatus(tr('Session registered on-chain.'));
 
   return {
     status: 'completed',
@@ -724,7 +728,7 @@ export const resolveSessionWizardRegisterFailureSettlementDescriptor = ({
 
   return {
     txEntry: txHash ? { action: 'createSession', hash: txHash } : null,
-    errorMessage: toStr(err.message) || 'Failed to register session.',
+    errorMessage: toStr(err.message) || tr('Failed to register session.'),
   };
 };
 
@@ -802,7 +806,7 @@ export const resolveSessionWizardPublishFailureSettlementDescriptor = ({
   const err = error && typeof error === 'object' ? (error as AnyRecord) : {};
   const errorMessage = err.message ? toStr(err.message) : '';
   return {
-    errorMessage: errorMessage || 'Publish failed.',
+    errorMessage: errorMessage || tr('Publish failed.'),
     publishStep: 0,
   };
 };

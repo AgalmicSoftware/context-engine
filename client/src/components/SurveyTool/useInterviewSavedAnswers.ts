@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { InterviewSavedSlice } from './sessionInterviewSavedAnswers';
+import { tr } from '../../utilities/i18n/translate';
 
 export type InterviewSavedAnswerLoader = (
   questionIds: string[],
@@ -41,7 +42,7 @@ export const useInterviewSavedAnswers = ({
       })
       .catch((error: unknown) => {
         if (!controller.signal.aborted)
-          setState({ key, error: error instanceof Error ? error.message : 'Could not load your saved answers.' });
+          setState({ key, error: error instanceof Error ? error.message : tr('Could not load your saved answers.') });
       });
     return () => controller.abort();
   }, [enabled, active, key, idsKey, attempt]);

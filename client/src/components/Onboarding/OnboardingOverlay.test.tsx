@@ -105,6 +105,9 @@ describe('OnboardingOverlay', () => {
     expect(screen.getByRole('button', { name: 'Back' })).toHaveAttribute('data-ce-control-appearance', 'frameless');
     expect(nextButton).toHaveAttribute('data-ce-control-appearance', 'frameless');
     expect(screen.getByText(/A toolkit/i)).toBeInTheDocument();
+    expect(screen.getByText('A toolkit', { selector: 'strong' }).parentElement?.innerHTML).toBe(
+      `<strong>A toolkit</strong> <span class="${styles.bulletTrailing}">for large-group discourse and coordination</span>`,
+    );
 
     fireEvent.click(nextButton);
 

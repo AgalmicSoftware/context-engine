@@ -25,11 +25,19 @@ import worldVoteImage from '../../assets/img/world_vote.jpg';
 import magnifyingGlassImage from '../../assets/img/magnifying_glass.png';
 import artHeader from '../../assets/img/art_header.png';
 import styles from './ToolExplorer.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 // Tools/plugins are lazy-loaded so chunks are fetched only on click.
 const SurveyTool = React.lazy(() => import('../SurveyTool/SurveyTool'));
 const SBTsPage = React.lazy(() => import('../SBTs/SBTsPage'));
 const AudioSurveyGenerator = React.lazy(() => import('../SurveyTool/SurveyGenerator/SurveyGenerator'));
+
+// The names are compared and passed to each tool; these are the words a person reads.
+const TOOL_TITLES: Record<string, string> = {
+  Questions: tr('Questions'),
+  Groups: tr('Groups'),
+  Context: tr('Context'),
+};
 
 type ToolComponent = React.ComponentType<any> | React.LazyExoticComponent<React.ComponentType<any>>;
 
@@ -72,10 +80,11 @@ export const ToolExplorer = (props: ToolExplorerProps) => {
   const exampleData: ToolData[] = [
     {
       name: 'Questions',
-      subtext: 'Create and explore questions.',
+      subtext: tr('Create and explore questions.'),
       icon: faQuestionCircle,
-      explainText:
+      explainText: tr(
         'Survey and question platform with detailed responses, advanced question formats, preference weighing, and group filtering. Responses can be encrypted for privacy (opt-in). Audio input goes to the session’s AI provider for transcription. Storage depends on the session: Cloudflare by default, or public and permanent on Arweave.',
+      ),
       image: worldVoteImage,
       headerImage: artHeader,
       content: SurveyTool,
@@ -83,20 +92,22 @@ export const ToolExplorer = (props: ToolExplorerProps) => {
     },
     {
       name: 'Groups',
-      subtext: 'Organize and manage groups.',
+      subtext: tr('Organize and manage groups.'),
       icon: faUsers,
-      explainText:
+      explainText: tr(
         'Groups organize people by membership, roles, and permissions. Worker-hosted sessions use Worker Groups; chain-backed sessions can use Soulbound tokens (non-transferable NFTs). Groups can create private spaces for collective action and decision-making.',
+      ),
       image: modelDirectoryImage,
       content: SBTsPage,
       disabled: false,
     },
     {
       name: 'Context',
-      subtext: 'Analyze and explore context.',
+      subtext: tr('Analyze and explore context.'),
       icon: faSearch,
-      explainText:
+      explainText: tr(
         'AI Database Tool ingests URLs or PDFs, generates debate-worthy questions using AI, and allows users to select and add these questions to a debate tree and/or question bank.',
+      ),
       image: magnifyingGlassImage,
       headerImage: null,
       content: AudioSurveyGenerator,
@@ -248,7 +259,7 @@ export const ToolExplorer = (props: ToolExplorerProps) => {
     <div className={styles.expandedHeaderMeta}>
       <ToolExplorerPluginExplainer
         explainText={expandedComponent.data.explainText}
-        label={`About ${expandedToolName}`}
+        label={tr('About {tool}', { tool: TOOL_TITLES[expandedToolName] })}
         {...(expandedComponent.props || {})}
       />
     </div>
@@ -261,7 +272,7 @@ export const ToolExplorer = (props: ToolExplorerProps) => {
         className={`${styles.headerActionButton} ${styles.headerActionButtonPrimary}`}
         onClick={resetExpandedComponent}
       >
-        ← Back
+        {tr('← Back')}
       </button>
       {expandedHeaderHelp}
     </div>
@@ -308,7 +319,7 @@ export const ToolExplorer = (props: ToolExplorerProps) => {
                         className={`${styles.headerActionButton} ${styles.headerActionButtonSecondary} ${styles.headerActionLink}`}
                       >
                         <FontAwesomeIcon icon={faExpand} />
-                        View All
+                        {tr('View All')}
                       </a>
                       <button
                         type="button"
@@ -317,7 +328,7 @@ export const ToolExplorer = (props: ToolExplorerProps) => {
                         data-testid={E2E_TESTIDS.SBTS_CREATE_TOGGLE}
                       >
                         <FontAwesomeIcon icon={faPlus} />
-                        {showEmbeddedCreateGroup ? 'Exit' : 'Create'}
+                        {showEmbeddedCreateGroup ? tr('Exit') : tr('Create')}
                       </button>
                     </>
                   )}
@@ -331,7 +342,7 @@ export const ToolExplorer = (props: ToolExplorerProps) => {
                         data-testid={E2E_TESTIDS.TOOL_EXPLORER_DATA_ADD}
                       >
                         <FontAwesomeIcon icon={faPlus} />
-                        Add
+                        {tr('Add')}
                       </button>
                       <button
                         type="button"
@@ -340,7 +351,7 @@ export const ToolExplorer = (props: ToolExplorerProps) => {
                         data-testid={E2E_TESTIDS.TOOL_EXPLORER_DATA_VIEW}
                       >
                         <FontAwesomeIcon icon={faEye} />
-                        View
+                        {tr('View')}
                       </button>
                     </div>
                   )}
@@ -355,7 +366,7 @@ export const ToolExplorer = (props: ToolExplorerProps) => {
               />
             )}
 
-            <Suspense fallback={<LazyFallback label="Loading..." minHeight="30vh" />}>
+            <Suspense fallback={<LazyFallback label={tr('Loading...')} minHeight="30vh" />}>
               {/* Questions and Groups read the session's own settings, so both wait for them: until the Worker has
                   answered, a listed session has only a placeholder that Groups cannot open. */}
               {((showQuestionsHeaderActions || showGroupsHeaderActions) && props.sessionLoadingView) ||
@@ -384,7 +395,7 @@ export const ToolExplorer = (props: ToolExplorerProps) => {
                       backgroundImage: `url(${props.image})`,
                     }}
                   ></div>
-                  <div className={styles.squareText}>{props.name}</div>
+                  <div className={styles.squareText}>{TOOL_TITLES[props.name]}</div>
                   <div className={styles.squareSubtext}>{props.subtext}</div>
                 </div>
               </Col>

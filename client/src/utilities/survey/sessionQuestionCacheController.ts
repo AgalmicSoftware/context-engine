@@ -1,5 +1,6 @@
 import { canonicalizeSessionSlug as normalizeSessionSlug } from '../session/sessionSlug.js';
 import { createCacheReadinessOwner } from './cacheReadinessOwner';
+import { displayLocale, tr } from '../i18n/translate';
 import contractScripts from '../web3/chainGateway.js';
 import { createLogger } from 'utilities/logging.js';
 import {
@@ -455,6 +456,7 @@ export const createSessionQuestionCacheController = (
     } catch (error: unknown) {
       if (error instanceof QuestionCachePersistenceError) throw error;
       throw new QuestionCachePersistenceError(
+        // i18n-ignore: developer error, logged; tests match it
         `Failed to persist questions cache for ${args[0]}: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
@@ -576,6 +578,7 @@ export const createSessionQuestionCacheController = (
           target: workerTarget,
           sessionSlug: slug,
           createPersistenceError: () =>
+            // i18n-ignore: developer error, logged; tests match it
             new QuestionCachePersistenceError(`Failed to persist Worker questions cache for ${slug}`),
           onSuccess: (count) => {
             setQuestionState({ isQuestionCacheReady: true, questionScanProgress: null });
@@ -589,7 +592,7 @@ export const createSessionQuestionCacheController = (
       const networkID = String(getSessionChainId(slug) || '');
       const scopedSlug = normalizeSessionSlug(slug || '');
       const QUESTION_SCAN_MAX_BLOCK_RANGE = readSessionScanMaxBlockRange(DEFAULT_SESSION_SCAN_MAX_BLOCK_RANGE);
-      const abortQuestionScan = ({ code = 'scan_aborted', message = 'Question scan aborted.' } = {}) => {
+      const abortQuestionScan = ({ code = 'scan_aborted', message = tr('Question scan aborted.') } = {}) => {
         const nowMs = Date.now();
         mainSiteLog.warn('[QuestionScan] Aborting question scan', {
           slug: scopedSlug || 'general',
@@ -604,7 +607,7 @@ export const createSessionQuestionCacheController = (
               slug: scopedSlug,
               phase: 'error',
               errorCode: String(code || 'scan_aborted'),
-              errorMessage: String(message || 'Question scan aborted.'),
+              errorMessage: String(message || tr('Question scan aborted.')),
               finishedAtMs: nowMs,
               totalBlocks: 0,
               scannedBlocks: 0,
@@ -619,7 +622,7 @@ export const createSessionQuestionCacheController = (
       if (shouldRequireRegistryGeneral && !sessionCfgForScan) {
         abortQuestionScan({
           code: 'session_not_found',
-          message: 'No session found for "general".',
+          message: tr('No session found for "general".'),
         });
         return;
       }
@@ -704,6 +707,7 @@ export const createSessionQuestionCacheController = (
               enforceScopedIsolation: true,
             });
             if (!persisted) {
+              // i18n-ignore: developer error, logged; tests match it
               throw new QuestionCachePersistenceError(`Failed to persist questions cache for ${targetSlug}`);
             }
           }
@@ -731,6 +735,7 @@ export const createSessionQuestionCacheController = (
           return next;
         });
         if (!persisted) {
+          // i18n-ignore: developer error, logged; tests match it
           throw new QuestionCachePersistenceError(`Failed to persist questions cache for ${slug}`);
         }
         mainSiteLog.info('[MainSite] Seeded temporary demo question fixture metadata', {
@@ -767,7 +772,9 @@ export const createSessionQuestionCacheController = (
         abortQuestionScan({
           code: 'block_window_unavailable',
           message:
-            typeof windowError.message === 'string' ? windowError.message : 'Failed to resolve session block window.',
+            typeof windowError.message === 'string'
+              ? windowError.message
+              : tr('Failed to resolve session block window.'),
         });
         return;
       }
@@ -780,7 +787,7 @@ export const createSessionQuestionCacheController = (
       if (!scanWindow.ok) {
         abortQuestionScan({
           code: scanWindow.code || 'invalid_block_window',
-          message: scanWindow.message || 'Invalid session block window.',
+          message: scanWindow.message || tr('Invalid session block window.'),
         });
         return;
       }
@@ -1042,6 +1049,7 @@ export const createSessionQuestionCacheController = (
               };
             });
             if (!persisted) {
+              // i18n-ignore: developer error, logged; tests match it
               throw new QuestionCachePersistenceError(`Failed to persist questions cache for ${slug}`);
             }
           } catch (error: unknown) {
@@ -1049,6 +1057,7 @@ export const createSessionQuestionCacheController = (
               error instanceof QuestionCachePersistenceError
                 ? error
                 : new QuestionCachePersistenceError(
+                    // i18n-ignore: developer error, logged; tests match it
                     `Failed to persist questions cache for ${slug}: ${
                       error instanceof Error ? error.message : String(error)
                     }`,
@@ -1220,6 +1229,7 @@ export const createSessionQuestionCacheController = (
             nextRetryAtMs: 0,
             state: 'discovered',
             lastStatus: null,
+            // i18n-ignore: internal retry status, not shown
             message: 'Question metadata discovered; awaiting Arweave hydration.',
           };
           seeded += 1;
@@ -1341,6 +1351,7 @@ export const createSessionQuestionCacheController = (
                   );
                   if (!persisted) {
                     throw new QuestionCachePersistenceError(
+                      // i18n-ignore: developer error, logged; tests match it
                       `Failed to persist questions cache for ${preparedQuestion.targetSlug}`,
                     );
                   }
@@ -1833,7 +1844,13 @@ export const createSessionQuestionCacheController = (
             slug: scopedSlug,
             phase: 'error',
             errorCode: 'scan_range_exceeded',
-            errorMessage: `Scanned ${requestedTotalScanBlocks.toLocaleString()} blocks from session start without finding questions. Loading continued in ${QUESTION_SCAN_MAX_BLOCK_RANGE.toLocaleString()}-block safety windows.`,
+            errorMessage: tr(
+              'Scanned {blocks} blocks from session start without finding questions. Loading continued in {range}-block safety windows.',
+              {
+                blocks: requestedTotalScanBlocks.toLocaleString(displayLocale()),
+                range: QUESTION_SCAN_MAX_BLOCK_RANGE.toLocaleString(displayLocale()),
+              },
+            ),
             finishedAtMs: Date.now(),
             totalBlocks: totalScanBlocks,
             requestedTotalBlocks: requestedTotalScanBlocks,
@@ -1935,6 +1952,7 @@ export const createSessionQuestionCacheController = (
               enforceScopedIsolation: true,
             });
             if (!persisted) {
+              // i18n-ignore: developer error, logged; tests match it
               throw new QuestionCachePersistenceError(`Failed to persist questions cache for ${targetSlug}`);
             }
           }
@@ -2010,6 +2028,7 @@ export const createSessionQuestionCacheController = (
       if (failedFetchCount > 0) {
         mainSiteLog.warn(
           `initializeQuestionCacheForGroup: ${failedFetchCount}/${finalNewQIDs.length} question metadata fetches failed. ` +
+            // i18n-ignore: log text
             `Queued pending metadata retries; discovery watermark stays advanced.`,
         );
       }
@@ -2064,6 +2083,7 @@ export const createSessionQuestionCacheController = (
           });
           return next;
         });
+        // i18n-ignore: developer error, logged; tests match it
         if (!persisted) throw new QuestionCachePersistenceError(`Failed to persist user cache for ${slug}`);
       }
 
@@ -2077,6 +2097,7 @@ export const createSessionQuestionCacheController = (
         mainSiteLog.warn(
           `initializeQuestionCacheForGroup: cache is EMPTY after scanning valid block range ` +
             `[${fromBlockForDiscovery}..${latestBlock}] for group '${slug}'. ` +
+            // i18n-ignore: log text
             `This may indicate a contract/config issue or all fetches failed.`,
         );
       }
@@ -2309,6 +2330,7 @@ export const createSessionQuestionCacheController = (
           return next;
         });
         if (!persisted) {
+          // i18n-ignore: developer error, logged; tests match it
           throw new QuestionCachePersistenceError(`Failed to persist questions cache for ${slug}`);
         }
         queueLocalRevisionUpdate({ needsQuestionResponsesNonce: true });

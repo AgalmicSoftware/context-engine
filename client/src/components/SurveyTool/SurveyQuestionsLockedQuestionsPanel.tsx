@@ -5,6 +5,7 @@ import { faCaretDown, faCaretUp, faExternalLinkAlt, faLock, faSpinner } from '@f
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import { t } from '../../utilities/ui/terminology.js';
 import styles from './SurveyTool.module.scss';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
 type LockedQuestionGateSbt = {
   address: string;
@@ -68,22 +69,36 @@ const collectRequiredSbtLinks = (lockedGateDetails: LockedQuestionGateDetail[] =
   return out;
 };
 
-const buildRequirementText = (items: RequiredSbtLinkItem[]): string => {
-  if (!items.length) return '';
-  const labels = items.map((item) => item.labelText);
-  const shown = labels.slice(0, 3);
-  const extra = labels.length > shown.length ? ` +${labels.length - shown.length} more` : '';
-  return `${t('sbt')}${labels.length === 1 ? '' : 's'} required: ${shown.join(', ')}${extra}.`;
-};
+// The sentence the session's requirement sentence starts with (buildLockedGateRequirementSentence), so its labels
+// can be drawn as links.
+const requirementSentence = (count: number, labels: string): string =>
+  count > 3
+    ? tr('{sbts} required: {labels} +{count} more.', { sbts: t('sbts'), labels, count: count - 3 })
+    : trPlural(count, '{sbt} required: {labels}.', '{sbts} required: {labels}.', {
+        sbt: t('sbt'),
+        sbts: t('sbts'),
+        labels,
+      });
+const LABELS_MARK = '\u0000';
+
+const buildRequirementText = (items: RequiredSbtLinkItem[]): string =>
+  items.length
+    ? requirementSentence(
+        items.length,
+        items
+          .slice(0, 3)
+          .map((item) => item.labelText)
+          .join(', '),
+      )
+    : '';
 
 const renderRequirementLinks = (items: RequiredSbtLinkItem[]): React.ReactNode => {
   if (!items.length) return null;
   const shown = items.slice(0, 3);
-  const extra = items.length > shown.length ? ` +${items.length - shown.length} more` : '';
+  const [before, after] = requirementSentence(items.length, LABELS_MARK).split(LABELS_MARK);
   return (
     <>
-      {t('sbt')}
-      {items.length === 1 ? '' : 's'} required:{' '}
+      {before}
       {shown.map((item, index) => (
         <React.Fragment key={item.key}>
           {index > 0 ? ', ' : null}
@@ -92,13 +107,13 @@ const renderRequirementLinks = (items: RequiredSbtLinkItem[]): React.ReactNode =
             target="_blank"
             rel="noopener noreferrer"
             className={styles.lockedSbtInlineLink}
-            aria-label={`Open ${t('sbt')} ${item.labelText}`}
+            aria-label={tr('Open {sbt} {name}', { sbt: t('sbt'), name: item.labelText })}
           >
             {item.label}
           </a>
         </React.Fragment>
       ))}
-      {extra}.
+      {after}
     </>
   );
 };
@@ -139,7 +154,8 @@ const SurveyQuestionsLockedQuestionsPanel = ({
   const hiddenCount = Array.isArray(hiddenMaskedQuestionIds) ? hiddenMaskedQuestionIds.length : 0;
   if (hiddenCount <= 0) return null;
 
-  const resolvedTitle = title || `${hiddenCount} Locked Question${hiddenCount === 1 ? '' : 's'}`;
+  const resolvedTitle =
+    title || trPlural(hiddenCount, '{count} Locked Question', '{count} Locked Questions', { count: hiddenCount });
   const canToggleLockedDetails = lockedGateDetails.length > 0 && showCaret;
   const showLockedGateDetails = forceExpanded || (!!lockedGateDetailsExpanded && canToggleLockedDetails);
   const bannerClassName =
@@ -169,10 +185,10 @@ const SurveyQuestionsLockedQuestionsPanel = ({
             {bulkPromptReloading ? (
               <span className={styles.lockedQuestionsDecryptLoading}>
                 <FontAwesomeIcon icon={faSpinner} spin />
-                <span>Decrypting...</span>
+                <span>{tr('Decrypting...')}</span>
               </span>
             ) : (
-              'Decrypt'
+              tr('Decrypt')
             )}
           </button>
         </div>
@@ -184,7 +200,7 @@ const SurveyQuestionsLockedQuestionsPanel = ({
               <div className={styles.lockedGateDetailHeader}>
                 <span className={styles.lockedGateDetailName}>{gate.label || t('gate')}</span>
                 <span className={styles.lockedGateDetailCount}>
-                  {gate.questionCount} question{gate.questionCount === 1 ? '' : 's'}
+                  {trPlural(gate.questionCount, '{count} question', '{count} questions', { count: gate.questionCount })}
                 </span>
               </div>
               <div className={styles.lockedGateSbtList}>
@@ -197,7 +213,7 @@ const SurveyQuestionsLockedQuestionsPanel = ({
                     className={styles.lockedSbtCard}
                   >
                     <span className={styles.lockedSbtName}>{sbt.label}</span>
-                    <span className={styles.lockedSbtMeta}>required to view</span>
+                    <span className={styles.lockedSbtMeta}>{tr('required to view')}</span>
                     <FontAwesomeIcon icon={faExternalLinkAlt} className={styles.lockedSbtLinkIcon} />
                   </a>
                 ))}
@@ -212,7 +228,11 @@ const SurveyQuestionsLockedQuestionsPanel = ({
           className={styles.lockedQuestionsCaretButton}
           onClick={onToggleDetails}
           aria-expanded={showLockedGateDetails}
-          aria-label={showLockedGateDetails ? `Hide ${t('gateLower')} details` : `Show ${t('gateLower')} details`}
+          aria-label={
+            showLockedGateDetails
+              ? tr('Hide {gate} details', { gate: t('gateLower') })
+              : tr('Show {gate} details', { gate: t('gateLower') })
+          }
           data-testid={E2E_TESTIDS.SURVEY_LOCKED_BANNER_CARET}
         >
           <FontAwesomeIcon icon={showLockedGateDetails ? faCaretUp : faCaretDown} />

@@ -8,9 +8,11 @@ import React, { useState } from 'react';
 
 import { AGENTS_SIGNED_OUT_EVENT } from '../../utilities/session/agentHandoff';
 import { signAgentsOut } from '../../utilities/session/signAgentsOut';
+import { tr } from '../../utilities/i18n/translate';
 
-export const SIGN_AGENTS_OUT_HELP =
-  'Ends every prompt and key you copied for an AI agent in this tab, for this session. You stay signed in. To let an agent in again, copy a new prompt from Your AI agent. A prompt you copied in another tab or on another device has to be ended there; left alone, it runs out within four hours.';
+export const SIGN_AGENTS_OUT_HELP = tr(
+  'Ends every prompt and key you copied for an AI agent in this tab, for this session. You stay signed in. To let an agent in again, copy a new prompt from Your AI agent. A prompt you copied in another tab or on another device has to be ended there; left alone, it runs out within four hours.',
+);
 
 type Props = {
   provider: unknown;
@@ -35,7 +37,7 @@ export default function SignAgentsOutControl({
     try {
       await signAgentsOut(sessionSlug);
       setSaid({
-        text: 'Agents signed out. To let one in again, copy a new prompt from Your AI agent.',
+        text: tr('Agents signed out. To let one in again, copy a new prompt from Your AI agent.'),
         isError: false,
       });
       // Any card that holds a key for an agent drops it.
@@ -43,7 +45,7 @@ export default function SignAgentsOutControl({
       onDone?.();
     } catch (error) {
       setSaid({
-        text: error instanceof Error && error.message ? error.message : 'That could not be done. Try again.',
+        text: error instanceof Error && error.message ? error.message : tr('That could not be done. Try again.'),
         isError: true,
       });
     } finally {
@@ -60,7 +62,7 @@ export default function SignAgentsOutControl({
         title={SIGN_AGENTS_OUT_HELP}
         data-testid="ce-sign-agents-out"
       >
-        {busy ? 'Working…' : 'Sign Agents Out'}
+        {busy ? tr('Working…') : tr('Sign Agents Out')}
       </button>
       {said ? (
         <span role={said.isError ? 'alert' : 'status'} data-testid="ce-sign-agents-out-said">

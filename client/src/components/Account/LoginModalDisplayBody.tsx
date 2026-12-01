@@ -26,6 +26,8 @@ import {
   PASSKEYS_UNAVAILABLE_MESSAGE,
   type PasskeyWalletActionMode,
 } from './loginAndSettingsPasskeyActions';
+import { tr, trPlural } from '../../utilities/i18n/translate';
+import { trRich } from '../../utilities/i18n/translateRich';
 
 // For a browser without passkeys: the same page, to paste into one that has them. The link is the one the person
 // arrived with: the app has by now taken a group's invite and any drafted answers out of the address.
@@ -44,12 +46,12 @@ const CopyPageLink = () => {
           const done = await copyText(link);
           setCopied(done);
           // Offers the link to copy by hand, where the browser shows prompts.
-          if (!done) window.prompt('Copy this link', link);
+          if (!done) window.prompt(tr('Copy this link'), link);
         }}
       >
-        {copied ? 'Link copied' : 'Copy link'}
+        {copied ? tr('Link copied') : tr('Copy link')}
       </Button>
-      {copied === false ? <span> Copying isn&apos;t allowed here, so the link could not be copied.</span> : null}
+      {copied === false ? <span> {tr("Copying isn't allowed here, so the link could not be copied.")}</span> : null}
     </>
   );
 };
@@ -64,6 +66,7 @@ const LOGIN_FILE_STATUSES = [
   LOGIN_FILE_PASSWORD_NEEDED_TEXT,
   LOGIN_FILE_PASSWORD_WRONG_TEXT,
   LOGIN_FILE_NOT_MADE_TEXT,
+  // i18n-ignore: matched against the sign-in status, whose "failed:" prefixes are tested by the patterns below
 ].flatMap((text) => [`Login failed: ${text}`, `Create failed: ${text}`]);
 const isLoginFileStatus = (message: string): boolean => LOGIN_FILE_STATUSES.includes(message);
 // Any sign-in that failed in the log-in window, whatever the cause: the status then offers a login file.
@@ -76,22 +79,21 @@ export const isPasskeyProblem = (message: string): boolean =>
   message === PASSKEYS_UNAVAILABLE_MESSAGE ||
   (/^(Create|Login) failed: /.test(message) && !FIXED_HERE.test(message) && !isLoginFileStatus(message));
 
-const COPY_ANSWERS_HELP =
-  'Copies a link that holds your unsaved answers, so you can finish in a browser where sign-in works. ' +
-  'The answers are in the link itself and are not sent to us. Anyone you send the link to can read them. ' +
-  'A long set of answers copies as a short link and a code: send the whole message.';
+const COPY_ANSWERS_HELP = tr(
+  'Copies a link that holds your unsaved answers, so you can finish in a browser where sign-in works. The answers are in the link itself and are not sent to us. Anyone you send the link to can read them. A long set of answers copies as a short link and a code: send the whole message.',
+);
 
 // For a browser where sign-in failed after answers were drafted: the answers, to open on another device. The text
-// is made ready as this shows, because a copy has to happen inside the tap itself. `where` names the place to open
-// it; `otherwise` shows where this browser cannot pack the answers. The button is the first words of its sentence,
-// so a copy that worked marks the button with a check rather than changing its words, and says so to screen readers.
-// `withOr` puts an "or" above it.
+// is made ready as this shows, because a copy has to happen inside the tap itself. `inOtherBrowser` opens it in
+// another browser rather than on another device; `otherwise` shows where this browser cannot pack the answers. The
+// button is the first words of its sentence, so a copy that worked marks the button with a check rather than changing
+// its words, and says so to screen readers. `withOr` puts an "or" above it.
 const CopyMyAnswers = ({
-  where,
+  inOtherBrowser,
   otherwise,
   withOr = false,
 }: {
-  where: string;
+  inOtherBrowser: boolean;
   otherwise: React.ReactNode;
   withOr?: boolean;
 }) => {
@@ -106,10 +108,8 @@ const CopyMyAnswers = ({
   }, []);
   if (text === undefined) return null;
   if (!text) return <>{otherwise}</>;
-  return (
-    <div className={styles.passkeyCopyAnswers} data-testid="ce-passkey-copy-answers">
-      {withOr ? <OrLine /> : null}
-      {/* Unbroken, the button keeps the sentence's first word and the (?) its last as the sentence wraps. */}
+  const parts = {
+    afterButton: (words: string) => (
       <span className={styles.passkeyCopyAnswersUnbroken}>
         <Button
           type="button"
@@ -121,28 +121,45 @@ const CopyMyAnswers = ({
             const done = await copyText(text);
             setCopied(done);
             // Offers the text to copy by hand, where the browser shows prompts. Its box holds one line.
-            if (!done) window.prompt('Copy this', answersCopyTextOnOneLine(text));
+            if (!done) window.prompt(tr('Copy this'), answersCopyTextOnOneLine(text));
           }}
         >
           {copied ? <FontAwesomeIcon icon={faCheck} className={styles.passkeyCopiedMark} /> : null}
-          Copy this link
+          {tr('Copy this link')}
         </Button>{' '}
-        and
-      </span>{' '}
-      open it {where} to recover and submit{' '}
+        {words}
+      </span>
+    ),
+    withHelp: (words: string) => (
       <span className={styles.passkeyCopyAnswersUnbroken}>
-        responses.{' '}
+        {words}{' '}
         <button
           type="button"
           id="ce-passkey-copy-answers-help"
           className={styles.passkeyWalletStatusHelp}
           data-ce-control-appearance="frameless"
-          aria-label="About copying your answers"
+          aria-label={tr('About copying your answers')}
           aria-describedby="ce-passkey-copy-answers-about"
         >
           <FontAwesomeIcon icon={faQuestionCircle} />
         </button>
       </span>
+    ),
+  };
+  return (
+    <div className={styles.passkeyCopyAnswers} data-testid="ce-passkey-copy-answers">
+      {withOr ? <OrLine /> : null}
+      {/* Unbroken, the button keeps the sentence's first word and the (?) its last as the sentence wraps. The
+          button's own words are a message of their own: tags do not nest. */}
+      {inOtherBrowser
+        ? trRich(
+            '<afterButton>and</afterButton> open it in Safari or Chrome to recover and submit <withHelp>responses.</withHelp>',
+            parts,
+          )
+        : trRich(
+            '<afterButton>and</afterButton> open it on another device to recover and submit <withHelp>responses.</withHelp>',
+            parts,
+          )}
       <span id="ce-passkey-copy-answers-about" hidden>
         {COPY_ANSWERS_HELP}
       </span>
@@ -155,8 +172,8 @@ const CopyMyAnswers = ({
       >
         {COPY_ANSWERS_HELP}
       </UncontrolledTooltip>
-      {copied === false ? <div>Copying isn&apos;t allowed here, so the answers could not be copied.</div> : null}
-      {copied ? <span className={styles.srOnly}>Link copied.</span> : null}
+      {copied === false ? <div>{tr("Copying isn't allowed here, so the answers could not be copied.")}</div> : null}
+      {copied ? <span className={styles.srOnly}>{tr('Link copied.')}</span> : null}
     </div>
   );
 };
@@ -278,24 +295,26 @@ const LoginModalDisplayBody = ({
           <div className={styles.accountWarningMessage}>
             {sessionIdentityUnavailable ? (
               <p data-testid="ce-session-identity-unavailable">
-                This session&apos;s settings didn&apos;t load. Reload the page, then sign in.
+                {tr("This session's settings didn't load. Reload the page, then sign in.")}
               </p>
             ) : null}
             {showWalletIdentity ? (
               <p>
-                Account is an{' '}
-                <a href="https://ethereum.org/en/wallets/" target="_blank" rel="noopener noreferrer">
-                  Ethereum wallet
-                </a>
-                :
+                {trRich('Account is an <link>Ethereum wallet</link>:', {
+                  link: (words) => (
+                    <a href="https://ethereum.org/en/wallets/" target="_blank" rel="noopener noreferrer">
+                      {words}
+                    </a>
+                  ),
+                })}
               </p>
             ) : (
-              <p>Account uses a passkey:</p>
+              <p>{tr('Account uses a passkey:')}</p>
             )}
             <ul>
-              <li>controlled by you</li>
-              <li>no password</li>
-              {showTestnetOnly && <li>test network only</li>}
+              <li>{tr('controlled by you')}</li>
+              <li>{tr('no password')}</li>
+              {showTestnetOnly && <li>{tr('test network only')}</li>}
             </ul>
           </div>
 
@@ -307,7 +326,7 @@ const LoginModalDisplayBody = ({
               data-testid="ce-passkey-wallet-create"
             >
               <FontAwesomeIcon icon={faFingerprint} size="2x" />
-              <span>Create </span>
+              <span>{tr('Create')} </span>
             </Button>
             <Button
               onClick={handlePasskeyWalletSignIn}
@@ -317,7 +336,7 @@ const LoginModalDisplayBody = ({
               data-testid="ce-passkey-wallet-sign-in"
             >
               <FontAwesomeIcon icon={faFingerprint} size="2x" />
-              <span> Login</span>
+              <span> {tr('Login')}</span>
             </Button>
           </div>
           {passkeyWalletStatusMessage && !noticeReplacesStatus && (
@@ -338,7 +357,7 @@ const LoginModalDisplayBody = ({
               {copiesAnswers ? (
                 <CopyMyAnswers
                   withOr={offersLoginFile && !passkeysUnavailable}
-                  where={passkeysUnavailable ? 'in Safari or Chrome' : 'on another device'}
+                  inOtherBrowser={passkeysUnavailable}
                   otherwise={passkeysUnavailable ? <CopyPageLink /> : null}
                 />
               ) : passkeysUnavailable ? (
@@ -352,7 +371,7 @@ const LoginModalDisplayBody = ({
                     id="ce-passkey-wallet-status-help"
                     className={styles.passkeyWalletStatusHelp}
                     data-ce-control-appearance="frameless"
-                    aria-label="What does this mean?"
+                    aria-label={tr('What does this mean?')}
                     aria-describedby="ce-passkey-wallet-status-about"
                   >
                     <FontAwesomeIcon icon={faQuestionCircle} />
@@ -396,8 +415,8 @@ const LoginModalDisplayBody = ({
 
           {showAdvancedWalletAccess ? (
             <div className={styles.advancedWalletAccessNotice} data-testid="ce-advanced-wallet-access">
-              <strong>Advanced on-chain access</strong>
-              <span>Use an Ethereum wallet only for this session&apos;s optional on-chain gates.</span>
+              <strong>{tr('Advanced on-chain access')}</strong>
+              <span>{tr("Use an Ethereum wallet only for this session's optional on-chain gates.")}</span>
             </div>
           ) : null}
           {showWalletIdentity || showAdvancedWalletAccess ? (
@@ -413,7 +432,7 @@ const LoginModalDisplayBody = ({
   }
 
   if (loginInProgress) {
-    const progressLabel = passkeyMode === 'create' ? 'creating passkey...' : 'logging in...';
+    const progressLabel = passkeyMode === 'create' ? tr('creating passkey...') : tr('logging in...');
     return (
       <CardBody>
         <div id={styles.loadingIconContainer}>
@@ -425,7 +444,7 @@ const LoginModalDisplayBody = ({
         {passkeyMode ? (
           <div className={styles.passkeyProgressHint}>
             {passkeyMode === 'file' ? null : (
-              <p>If no passkey window opens, look behind this window, or press Cancel to try again.</p>
+              <p>{tr('If no passkey window opens, look behind this window, or press Cancel to try again.')}</p>
             )}
             {/* The Login button's colours, which hold in every theme; a plain outline button was white on white. */}
             <Button
@@ -435,7 +454,7 @@ const LoginModalDisplayBody = ({
               onClick={handlePasskeyWalletCancel}
               data-testid="ce-passkey-wallet-cancel"
             >
-              Cancel
+              {tr('Cancel')}
             </Button>
           </div>
         ) : null}
@@ -450,21 +469,23 @@ const LoginModalDisplayBody = ({
     // Disconnect discards this account's unsent answers, so with any it asks once first.
     const disconnect = () => {
       const unsent = countUnsentAnswers(account || '');
-      const question =
-        unsent === 1
-          ? 'You have 1 unsent answer. Disconnect and discard it?'
-          : `You have ${unsent} unsent answers. Disconnect and discard them?`;
+      const question = trPlural(
+        unsent,
+        'You have {count} unsent answer. Disconnect and discard it?',
+        'You have {count} unsent answers. Disconnect and discard them?',
+        { count: unsent },
+      );
       if (unsent > 0 && !window.confirm(question)) return;
       handleLogout();
     };
     const menuRows = (agentRow: React.ReactNode) => (
       <>
         <AccountMenuRow icon={faBookmark} onClick={openBookmarks}>
-          Bookmarks
+          {tr('Bookmarks')}
         </AccountMenuRow>
         {agentRow ? <li className={`${styles.accountMenuItem} ${styles.accountMenuAgentRow}`}>{agentRow}</li> : null}
         <AccountMenuRow icon={faSignOutAlt} onClick={disconnect} danger testId="ce-account-disconnect">
-          Disconnect
+          {tr('Disconnect')}
         </AccountMenuRow>
       </>
     );
@@ -516,7 +537,7 @@ const LoginModalDisplayBody = ({
 
   return (
     <CardBody>
-      <p>Please log in.</p>
+      <p>{tr('Please log in.')}</p>
     </CardBody>
   );
 };

@@ -3,8 +3,9 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons';
 import { UncontrolledTooltip } from 'reactstrap';
 import styles from './SurveyTool.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
-const HELP = 'Record, upload audio, or add a transcript.';
+const HELP = tr('Record, upload audio, or add a transcript.');
 
 export default function SessionRecordingHelp() {
   const id = `ce-recording-help-${useId().replace(/:/g, '')}`;
@@ -14,7 +15,7 @@ export default function SessionRecordingHelp() {
         type="button"
         id={id}
         className={styles.sessionInterviewHeaderButton}
-        aria-label="About Group Conversation"
+        aria-label={tr('About Group Conversation')}
         aria-describedby={`${id}-description`}
       >
         <FontAwesomeIcon icon={faQuestionCircle} />

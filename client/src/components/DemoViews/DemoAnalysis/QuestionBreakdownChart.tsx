@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import styles from './DemoAnalysisWorkspace.module.scss';
+import { tr, trPlural } from '../../../utilities/i18n/translate';
 
 const RESPONSE_ORDER = ['Agree', 'Unsure', 'Disagree'] as const;
 
@@ -29,24 +30,19 @@ type QuestionBreakdownChartProps = {
   comparisonGroups?: ComparisonGroup[];
 };
 
-const formatCountLabel = (count = 0, singular = '', plural = '') => {
-  const normalizedCount = Number(count || 0);
-  return `${normalizedCount} ${normalizedCount === 1 ? singular : plural}`;
-};
-
 const formatDatasetMeta = (rows: FlatResponse[] = []) => {
   const modeledResponseCount = rows.reduce((max, row) => Math.max(max, Number(row?.totalVotes || 0)), 0);
   const participantCount = rows.reduce(
     (max, row) => Math.max(max, Number(row?.participantCount || 0)),
     modeledResponseCount,
   );
-  const responseCount = modeledResponseCount || participantCount;
+  const responseCount = Number(modeledResponseCount || participantCount || 0);
 
   if (modeledResponseCount > 0) {
-    return formatCountLabel(responseCount, 'modeled response', 'modeled responses');
+    return trPlural(responseCount, '{count} modeled response', '{count} modeled responses', { count: responseCount });
   }
 
-  return formatCountLabel(responseCount, 'response', 'responses');
+  return trPlural(responseCount, '{count} response', '{count} responses', { count: responseCount });
 };
 
 const getResponseToneClassName = (responseText = '') => {
@@ -74,7 +70,7 @@ const QuestionBreakdownChart = ({
     return segmentKeys.map((segmentKey) => {
       const label =
         segmentKey === 'All'
-          ? 'Overall'
+          ? tr('Overall')
           : comparisonGroups.find((group) => group.segmentKey === segmentKey)?.name || segmentKey;
       const rows = flatResponses.filter((row) => row.questionId === question.id && row.segmentKey === segmentKey);
       return {
@@ -97,8 +93,8 @@ const QuestionBreakdownChart = ({
   if (!question) {
     return (
       <section className={`${styles.panel} ${styles.chartPanel}`} data-testid="demo-analysis-question-breakdown">
-        <h3 className={styles.panelTitle}>Question Breakdown</h3>
-        <p className={styles.emptyHint}>Select a question to inspect its response breakdown.</p>
+        <h3 className={styles.panelTitle}>{tr('Question Breakdown')}</h3>
+        <p className={styles.emptyHint}>{tr('Select a question to inspect its response breakdown.')}</p>
       </section>
     );
   }
@@ -106,7 +102,7 @@ const QuestionBreakdownChart = ({
   return (
     <section className={`${styles.panel} ${styles.chartPanel}`} data-testid="demo-analysis-question-breakdown">
       <div className={styles.panelHeader}>
-        <h3 className={styles.panelTitle}>Question Breakdown</h3>
+        <h3 className={styles.panelTitle}>{tr('Question Breakdown')}</h3>
       </div>
 
       <div className={styles.breakdownList}>
@@ -119,7 +115,12 @@ const QuestionBreakdownChart = ({
             <div
               className={styles.breakdownCandlestick}
               data-testid={`demo-analysis-breakdown-candlestick-${dataset.segmentKey}`}
-              aria-label={`${dataset.label} response distribution: ${dataset.rows.map((row) => `${row.responseText} ${(Number(row.rate || 0) * 100).toFixed(0)}%`).join(', ')}.`}
+              aria-label={tr('{group} response distribution: {rates}.', {
+                group: dataset.label,
+                rates: dataset.rows
+                  .map((row) => `${row.responseText} ${(Number(row.rate || 0) * 100).toFixed(0)}%`)
+                  .join(', '),
+              })}
             >
               {dataset.rows.map((row) => (
                 <span

@@ -3,6 +3,7 @@ import React from 'react';
 import SurveyResultsIndividualResponseCard, {
   type SurveyResultsResponseListEntry,
 } from './SurveyResultsIndividualResponseCard';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
 type SurveyResultsIndividualResponsesListProps = {
   activeToggles?: Record<string, unknown>;
@@ -73,7 +74,7 @@ const SurveyResultsIndividualResponsesList = ({
   return (
     <div className={styleMap.responseList}>
       {responses.length === 0 && !filterLoading ? (
-        <p>No results yet.</p>
+        <p>{tr('No results yet.')}</p>
       ) : (
         <>
           {visibleResponses.map((response: SurveyResultsResponseListEntry, index: number) => {
@@ -96,7 +97,9 @@ const SurveyResultsIndividualResponsesList = ({
           {hiddenCount > 0 && (
             <div className={styleMap.responseListWindowStatus}>
               <span data-testid="ce-survey-results-response-window-status">
-                {hiddenCount} more {hiddenCount === 1 ? 'response is' : 'responses are'} hidden.
+                {trPlural(hiddenCount, '{count} more response is hidden.', '{count} more responses are hidden.', {
+                  count: hiddenCount,
+                })}
               </span>
               <button
                 className={styleMap.responseListLoadMoreButton}
@@ -111,7 +114,9 @@ const SurveyResultsIndividualResponsesList = ({
                 }
                 type="button"
               >
-                Show {nextLoadCount} more {nextLoadCount === 1 ? 'response' : 'responses'}
+                {trPlural(nextLoadCount, 'Show {count} more response', 'Show {count} more responses', {
+                  count: nextLoadCount,
+                })}
               </button>
             </div>
           )}

@@ -1,4 +1,5 @@
 const retiredRxcInstructions =
+  // i18n-ignore: matched against stored session text to remove it
   'Answer any you like, skip the rest, or take the short voice interview. Critique is welcome; answering implies no endorsement of the coalition or RadicalxChange.';
 
 export const formatPolisReportSessionInfo = (sessionInfo: unknown, sessionSlug: string): string => {

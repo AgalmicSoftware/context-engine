@@ -1,3 +1,5 @@
+import { trPlural } from '../../utilities/i18n/translate';
+
 export type TransientSubmitFeedbackStatePatch = {
   submissionError: string;
   pileSubmitTempText?: string | null;
@@ -49,6 +51,7 @@ export const buildQuestionPoolPendingSubmitFeedbackMessage = ({
   pendingCount?: unknown;
 } = {}): string => {
   const nextPendingCount = Number(pendingCount || 0);
-  const questionLabel = nextPendingCount === 1 ? 'question' : 'questions';
-  return `Loading ${nextPendingCount} more ${questionLabel}...`;
+  return trPlural(nextPendingCount, 'Loading {count} more question...', 'Loading {count} more questions...', {
+    count: nextPendingCount,
+  });
 };

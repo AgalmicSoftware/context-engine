@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { tr } from '../../utilities/i18n/translate';
 
 type CEDateTimeInputProps = Omit<
   React.InputHTMLAttributes<HTMLInputElement>,
@@ -112,7 +113,7 @@ const CEDateTimeInput = ({
     const input = inputRef.current;
     if (!input || typeof input.setCustomValidity !== 'function') return;
     input.setCustomValidity(
-      hasInvalidDraft ? (showTimeSelect ? 'Enter a complete date and time.' : 'Enter a complete date.') : '',
+      hasInvalidDraft ? (showTimeSelect ? tr('Enter a complete date and time.') : tr('Enter a complete date.')) : '',
     );
   }, [hasInvalidDraft, showTimeSelect]);
 
@@ -161,7 +162,7 @@ const CEDateTimeInput = ({
       />
       {isClearable && draftValue ? (
         <button
-          aria-label="Clear date and time"
+          aria-label={tr('Clear date and time')}
           onClick={() => {
             preserveDraftOnNextSelectedSyncRef.current = false;
             setDraftValue('');
@@ -169,7 +170,7 @@ const CEDateTimeInput = ({
           }}
           type="button"
         >
-          Clear
+          {tr('Clear')}
         </button>
       ) : null}
     </div>

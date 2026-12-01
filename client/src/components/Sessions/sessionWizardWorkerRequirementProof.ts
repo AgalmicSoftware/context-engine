@@ -1,5 +1,6 @@
 import { describeHostedFaucetSetup, faucetAddressFromKey } from './sessionWizardHostedFaucet';
 import { toStr } from '../../utilities/shared/primitives.js';
+import { tr } from '../../utilities/i18n/translate';
 import { normalizeOriginList } from '../../utilities/urlUtils.js';
 import type { WorkerSecretsLike } from '../shellTypes';
 import { normalizeAiModels, normalizeAiProvider } from './sessionWizardAiConfig';
@@ -211,7 +212,7 @@ export const resolveSessionWizardWorkerSecretSelection = ({
     toStr(secrets.faucetPrivateKey).trim() &&
     !faucetAddressFromKey(secrets.faucetPrivateKey)
   ) {
-    throw new Error('Faucet private key must be a valid 32-byte hexadecimal EVM key.');
+    throw new Error(tr('Faucet private key must be a valid 32-byte hexadecimal EVM key.'));
   }
   const requiredSecretFields = requirements.usesWorkerRuntime
     ? uniqueFieldList([

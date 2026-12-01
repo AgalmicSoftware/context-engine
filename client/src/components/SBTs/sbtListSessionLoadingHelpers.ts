@@ -1,4 +1,5 @@
 import { normalizeSessionSlug } from '../../utilities/session/sessionNaming.js';
+import { tr } from '../../utilities/i18n/translate';
 import type { SbtListHelperRecord } from './sbtListCardDetailsHelpers';
 import type { SbtCacheMetaSnapshot } from './sbtListItemNormalizationHelpers';
 import { dedupeNormalizedSbtListSlugs, isSbtListSyntheticNoSessionSlug } from './sbtListSessionUniverseHelpers';
@@ -236,12 +237,12 @@ export const buildSbtListSessionLoadingStatus = ({
     deferred = false,
   } = snapshot;
   const slug = normalizeSessionSlug(snapshot.slug || '');
-  const sessionLabel = String(cfg?.sessionName || slug || 'General');
+  const sessionLabel = String(cfg?.sessionName || slug || '');
   const slugLabel = slug || 'general';
   const displayName =
     sessionLabel && sessionLabel.toLowerCase() !== slugLabel.toLowerCase()
       ? `${sessionLabel} (${slugLabel})`
-      : sessionLabel;
+      : sessionLabel || tr('General');
   const numericLatestForGroup = Number(latestForGroup || 0);
   const numericStartBlock = Number(startBlock || 0);
   const numericRemainingBlocks = Number(remainingBlocks || 0);
@@ -252,20 +253,26 @@ export const buildSbtListSessionLoadingStatus = ({
   const progressPct = hasLatest
     ? Math.max(0, Math.min(100, Math.round((scannedBlocks / (totalBlocks || 1)) * 100)))
     : 0;
+  const current = formatBlockCount(displayCurrentBlock);
+  const latest = formatBlockCount(numericLatestForGroup);
   const progressText = hasLatest
     ? numericRemainingBlocks === 0
-      ? `In Sync (Current: ${formatBlockCount(displayCurrentBlock)} / Latest: ${formatBlockCount(numericLatestForGroup)})`
-      : `Remaining Blocks: ${formatBlockCount(numericRemainingBlocks)} (Current: ${formatBlockCount(displayCurrentBlock)} / Latest: ${formatBlockCount(numericLatestForGroup)})`
-    : `Loading latest block... (Current: ${formatBlockCount(displayCurrentBlock)})`;
+      ? tr('In Sync (Current: {current} / Latest: {latest})', { current, latest })
+      : tr('Remaining Blocks: {remaining} (Current: {current} / Latest: {latest})', {
+          remaining: formatBlockCount(numericRemainingBlocks),
+          current,
+          latest,
+        })
+    : tr('Loading latest block... (Current: {current})', { current });
   const chipRemainingText = hasLatest
     ? numericRemainingBlocks > 0
-      ? `${formatBlockCount(numericRemainingBlocks)} remaining`
-      : 'Synced'
-    : 'Syncing';
+      ? tr('{count} remaining', { count: formatBlockCount(numericRemainingBlocks) })
+      : tr('Synced')
+    : tr('Syncing');
   const chipBlockProgressText = hasLatest
-    ? `${formatBlockCount(displayCurrentBlock)} / ${formatBlockCount(latestForGroup)}`
-    : `Current ${formatBlockCount(displayCurrentBlock)}`;
-  const statusLabel = scanInProgress ? 'Scanning' : deferred ? 'Queued' : 'Loading';
+    ? `${current} / ${formatBlockCount(latestForGroup)}`
+    : tr('Current {current}', { current });
+  const statusLabel = scanInProgress ? tr('Scanning') : deferred ? tr('Queued') : tr('Loading');
   const shouldShow =
     alwaysShow || forceShow || (allSessionsMode ? scanInProgress || deferred || (!hasCache && loading) : true);
 

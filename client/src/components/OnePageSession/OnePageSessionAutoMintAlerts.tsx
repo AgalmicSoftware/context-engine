@@ -6,6 +6,8 @@ import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import { buildSbtDetailPath } from '../../utilities/sbt/sbtDetailPath.js';
 import { t } from '../../utilities/ui/terminology.js';
 import styles from './OnePageSession.module.scss';
+import { tr } from '../../utilities/i18n/translate';
+import { trRich } from '../../utilities/i18n/translateRich';
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -104,12 +106,14 @@ const OnePageSessionAutoMintAlerts = ({
           toggle={onDismissLoginBanner}
           closeClassName={alertCloseClass}
         >
-          {`Login to Join ${t('sbt')}:`}&nbsp;
-          {firstTargetName ? (
-            firstTargetName
-          ) : (
-            <FontAwesomeIcon icon={faSpinner} spin aria-label="loading group name" />
-          )}
+          {trRich('Login to Join {sbt}: {name}', {
+            sbt: t('sbt'),
+            name: firstTargetName ? (
+              firstTargetName
+            ) : (
+              <FontAwesomeIcon icon={faSpinner} spin aria-label={tr('loading group name')} />
+            ),
+          })}
         </Alert>
       )}
 
@@ -125,14 +129,14 @@ const OnePageSessionAutoMintAlerts = ({
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <span>
               <FontAwesomeIcon icon={faSpinner} spin style={{ marginRight: '8px' }} />
-              Joining group in {autoMintCountdown}...
+              {tr('Joining group in {seconds}...', { seconds: autoMintCountdown })}
             </span>
             <button
               className="btn btn-outline-light"
               style={{ padding: '4px 16px', cursor: 'pointer', marginLeft: '12px', fontSize: '1rem' }}
               onClick={onCancelAutoMintCountdown}
             >
-              Cancel
+              {tr('Cancel')}
             </button>
           </div>
         </Alert>
@@ -197,7 +201,7 @@ const OnePageSessionAutoMintAlerts = ({
                           marginLeft: '5px',
                           padding: '0 5px',
                         }}
-                        title={isExpanded ? 'Hide Preview' : 'Show Preview'}
+                        title={isExpanded ? tr('Hide Preview') : tr('Show Preview')}
                       >
                         {sbtImage ? (
                           <img
@@ -234,7 +238,7 @@ const OnePageSessionAutoMintAlerts = ({
                       style={{ padding: '2px 10px', border: '1px solid var(--ce-border)', cursor: 'pointer' }}
                       onClick={onKickoffAutoMintIfNeeded}
                     >
-                      Retry
+                      {tr('Retry')}
                     </button>
                   </div>
                 )}
@@ -243,7 +247,7 @@ const OnePageSessionAutoMintAlerts = ({
                   <div style={{ marginTop: '10px', marginLeft: '26px' }}>
                     <img
                       src={sbtImage}
-                      alt={`${t('sbt')} Preview`}
+                      alt={tr('{sbt} Preview', { sbt: t('sbt') })}
                       style={{
                         maxHeight: '100px',
                         borderRadius: 'var(--ce-radius-4)',

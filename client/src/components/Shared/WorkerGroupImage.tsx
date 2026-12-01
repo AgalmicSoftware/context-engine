@@ -93,12 +93,14 @@ const WorkerGroupImage = ({
               prompt: false,
             },
           );
+      // i18n-ignore: caught below and never shown
       if (!response.ok) throw new Error(`Group image request failed (${response.status}).`);
       const imageBlob = await response.blob();
       if (abortController.signal.aborted) return;
       // The image comes from the group's creator. Only a raster image may display:
       // "Open image in new tab" on an SVG blob would run its script as the app.
       const image = toViewerBlob(imageBlob, imageBlob.type);
+      // i18n-ignore: caught below and never shown
       if (!isInertRasterImageMime(image.mime)) throw new Error('Unsupported group image type.');
       objectUrl = URL.createObjectURL(image.blob);
       setResolvedSrc(objectUrl);

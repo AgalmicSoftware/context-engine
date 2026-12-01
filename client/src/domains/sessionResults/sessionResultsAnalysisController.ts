@@ -6,6 +6,7 @@ import {
 import { mayStartResultsBuilds } from './resultsBuilders';
 import { resolveSessionCapabilityProjection } from '../../utilities/session/sessionCapabilityProjection';
 import type { SessionResultsGeneratedAnalysisArtifact } from '../../utilities/sessionResultsExport/sessionResultsAnalysisArtifacts';
+import { displayLocale, tr, trPlural } from '../../utilities/i18n/translate';
 
 export type GeneratedResultsViewOption = {
   key: SessionGeneratedResultsViewKey;
@@ -55,9 +56,9 @@ export type GeneratedResultsControllerState = {
 };
 
 const VIEW_OPTIONS: GeneratedResultsViewOption[] = [
-  { key: SESSION_GENERATED_RESULTS_VIEW_KEYS.CIRCLES, label: 'Circles', sourceSection: 'argumentMap' },
-  { key: SESSION_GENERATED_RESULTS_VIEW_KEYS.BREAKDOWN, label: 'Breakdown', sourceSection: 'breakdown' },
-  { key: SESSION_GENERATED_RESULTS_VIEW_KEYS.RISK_MATRIX, label: 'Risk Matrix', sourceSection: 'riskMatrix' },
+  { key: SESSION_GENERATED_RESULTS_VIEW_KEYS.CIRCLES, label: tr('Circles'), sourceSection: 'argumentMap' },
+  { key: SESSION_GENERATED_RESULTS_VIEW_KEYS.BREAKDOWN, label: tr('Breakdown'), sourceSection: 'breakdown' },
+  { key: SESSION_GENERATED_RESULTS_VIEW_KEYS.RISK_MATRIX, label: tr('Risk Matrix'), sourceSection: 'riskMatrix' },
 ];
 
 const toRecord = (value: unknown): Record<string, unknown> =>
@@ -68,7 +69,7 @@ const toText = (value: unknown): string => (value == null ? '' : String(value).r
 const formatGeneratedAt = (value: unknown): string => {
   const date = new Date(String(value || ''));
   if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  return date.toLocaleString(displayLocale(), { dateStyle: 'medium', timeStyle: 'short' });
 };
 
 const readError = (value: unknown): string => {
@@ -110,20 +111,34 @@ const buildCoverageLabel = (source: Record<string, unknown>): string => {
   const totalQuestionCount = Number(source.totalQuestionCount ?? 0) || 0;
   const excludedCount = Number(source.excludedCount ?? 0) || 0;
   const lockedCount = Number(source.lockedCount ?? 0) || 0;
+  const participants = trPlural(participantCount, '{count} distinct participant', '{count} distinct participants', {
+    count: participantCount,
+  });
   const parts = [
-    `${responseCount} response${responseCount === 1 ? '' : 's'} from ${participantCount} distinct participant${participantCount === 1 ? '' : 's'}`,
+    trPlural(responseCount, '{count} response from {participants}', '{count} responses from {participants}', {
+      count: responseCount,
+      participants,
+    }),
   ];
   if (aiInputResponseCount && aiInputResponseCount !== responseCount) {
-    parts.push(`AI input used ${aiInputResponseCount} response${aiInputResponseCount === 1 ? '' : 's'}`);
+    parts.push(
+      trPlural(aiInputResponseCount, 'AI input used {count} response', 'AI input used {count} responses', {
+        count: aiInputResponseCount,
+      }),
+    );
   }
   if (aiInputQuestionCount && totalQuestionCount) {
-    parts.push(`${aiInputQuestionCount}/${totalQuestionCount} questions included`);
+    parts.push(
+      tr('{included}/{total} questions included', { included: aiInputQuestionCount, total: totalQuestionCount }),
+    );
   }
   if (excludedCount > 0) {
-    parts.push(`${excludedCount} excluded`);
+    parts.push(tr('{count} excluded', { count: excludedCount }));
   }
   if (lockedCount > 0) {
-    parts.push(`${lockedCount} locked row${lockedCount === 1 ? '' : 's'} skipped`);
+    parts.push(
+      trPlural(lockedCount, '{count} locked row skipped', '{count} locked rows skipped', { count: lockedCount }),
+    );
   }
   return parts.join('; ');
 };
@@ -146,7 +161,7 @@ export const buildInitialGeneratedResultsControllerState = (): GeneratedResultsC
   responses: [],
   selectedView: SESSION_GENERATED_RESULTS_VIEW_KEYS.CIRCLES,
   status: 'idle',
-  statusLabel: 'Generated AI views are not loaded.',
+  statusLabel: tr('Generated AI views are not loaded.'),
   unsupportedReason: '',
   viewOptions: [],
   viewStates: {},
@@ -191,7 +206,7 @@ export const resolveGeneratedResultsControllerState = ({
       ...base,
       error,
       status: Number(body.status) === 403 ? 'unauthorized' : error ? 'error' : 'loading',
-      statusLabel: error || 'Checking generated AI views…',
+      statusLabel: error || tr('Checking generated AI views…'),
     };
   }
 
@@ -228,7 +243,9 @@ export const resolveGeneratedResultsControllerState = ({
   const failureReason = readError(failure);
   const lastFailure =
     failure.retriesExhausted === true
-      ? `Automatic retries have stopped.${failureReason ? ` ${failureReason}` : ''}`
+      ? failureReason
+        ? tr('Automatic retries have stopped. {reason}', { reason: failureReason })
+        : tr('Automatic retries have stopped.')
       : failureReason;
   const pollExpired = body.pollExpired === true;
   const active = toRecord(state.active);
@@ -267,19 +284,33 @@ export const resolveGeneratedResultsControllerState = ({
     selectedView,
     status: isRunning ? 'running' : 'ready',
     statusLabel: canCheckStatus
-      ? 'Generated AI views are still being prepared. Check again for the latest status.'
+      ? tr('Generated AI views are still being prepared. Check again for the latest status.')
       : isRunning
         ? artifact
-          ? `Latest generated view remains visible while refresh is running${generatedAtLabel ? ` ${generatedAtLabel}` : ''}. ${coverageLabel}`.trim()
-          : 'Generated AI views are being prepared.'
+          ? (generatedAtLabel
+              ? tr('Latest generated view remains visible while refresh is running {generatedAt}. {coverage}', {
+                  generatedAt: generatedAtLabel,
+                  coverage: coverageLabel,
+                })
+              : tr('Latest generated view remains visible while refresh is running. {coverage}', {
+                  coverage: coverageLabel,
+                })
+            ).trim()
+          : tr('Generated AI views are being prepared.')
         : artifact
-          ? `Latest generated view visible${generatedAtLabel ? ` ${generatedAtLabel}` : ''}. ${coverageLabel}`.trim()
+          ? (generatedAtLabel
+              ? tr('Latest generated view visible {generatedAt}. {coverage}', {
+                  generatedAt: generatedAtLabel,
+                  coverage: coverageLabel,
+                })
+              : tr('Latest generated view visible. {coverage}', { coverage: coverageLabel })
+            ).trim()
           : adminAuthorized && canGenerate
-            ? 'No generated view yet.'
-            : 'No generated view is available yet.',
+            ? tr('No generated view yet.')
+            : tr('No generated view is available yet.'),
     unsupportedReason:
       adminAuthorized && !canGenerate && !canCheckStatus
-        ? readError(manualCapability) || 'Manual generated views are disabled for this session.'
+        ? readError(manualCapability) || tr('Manual generated views are disabled for this session.')
         : '',
     viewOptions,
     viewStates,

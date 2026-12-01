@@ -5,16 +5,17 @@ import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons';
 
 import type { ContextCard } from '@ce-shared/contextCards.mjs';
 import css from './ContextCard.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 const WRITERS: Record<ContextCard['by'], string> = {
-  ai: 'Written by the session’s AI',
-  admin: 'Written by an admin',
-  adder: 'Written by whoever added it',
+  ai: tr('Written by the session’s AI.'),
+  admin: tr('Written by an admin.'),
+  adder: tr('Written by whoever added it.'),
 };
 
 /** What a card says beyond its tags, for the "?": its summary, the names it gives, and who wrote it. */
 export const describeContextCard = (card: ContextCard): string =>
-  [card.summary, card.names.length ? `Names: ${card.names.join(', ')}.` : '', `${WRITERS[card.by]}.`]
+  [card.summary, card.names.length ? tr('Names: {names}.', { names: card.names.join(', ') }) : '', WRITERS[card.by]]
     .filter(Boolean)
     .join(' ');
 
@@ -27,7 +28,7 @@ const ContextCardChips = ({ card, title }: Props) => {
   if (!card) return null;
   const about = describeContextCard(card);
   return (
-    <ul className={css.card} aria-label={`Topics of ${title}`} data-testid="ce-context-card">
+    <ul className={css.card} aria-label={tr('Topics of {name}', { name: title })} data-testid="ce-context-card">
       {card.tags.map((tag) => (
         <li key={tag} className={css.chip}>
           {tag}
@@ -38,7 +39,7 @@ const ContextCardChips = ({ card, title }: Props) => {
           type="button"
           id={id}
           className={css.about}
-          aria-label={`About ${title}`}
+          aria-label={tr('About {name}', { name: title })}
           aria-describedby={`${id}-about`}
         >
           <FontAwesomeIcon icon={faQuestionCircle} />

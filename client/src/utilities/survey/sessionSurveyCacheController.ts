@@ -247,6 +247,7 @@ export const createSessionSurveyCacheController = (host: SessionSurveyCacheHost)
     } catch (error: unknown) {
       if (error instanceof SurveyCachePersistenceError) throw error;
       throw new SurveyCachePersistenceError(
+        // i18n-ignore: developer error, logged; tests match it
         `Failed to persist surveys cache for ${args[0]}: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
@@ -411,6 +412,7 @@ export const createSessionSurveyCacheController = (host: SessionSurveyCacheHost)
             target: workerTarget,
             sessionSlug: slug,
             createPersistenceError: () =>
+              // i18n-ignore: developer error, logged; tests match it
               new SurveyCachePersistenceError(`Failed to persist Worker surveys cache for ${slug}`),
             onSuccess: (count) => {
               setSurveyState({ isSurveyCacheReady: true });
@@ -503,10 +505,12 @@ export const createSessionSurveyCacheController = (host: SessionSurveyCacheHost)
         const persistSurveysCache = async (): Promise<void> => {
           try {
             const persisted = await host.updateSurveysCacheAtomic(slug, mergeSurveysCacheDelta);
+            // i18n-ignore: developer error, logged; tests match it
             if (!persisted) throw new SurveyCachePersistenceError(`Failed to persist surveys cache for ${slug}`);
           } catch (error: unknown) {
             if (error instanceof SurveyCachePersistenceError) throw error;
             throw new SurveyCachePersistenceError(
+              // i18n-ignore: developer error, logged; tests match it
               `Failed to persist surveys cache for ${slug}: ${error instanceof Error ? error.message : String(error)}`,
             );
           }
@@ -823,6 +827,7 @@ export const createSessionSurveyCacheController = (host: SessionSurveyCacheHost)
                       { enforceScopedIsolation: true },
                     );
                     if (!persisted) {
+                      // i18n-ignore: developer error, logged; tests match it
                       throw new SurveyCachePersistenceError(`Failed to persist surveys cache for ${targetSlug}`);
                     }
                   }
@@ -935,10 +940,12 @@ export const createSessionSurveyCacheController = (host: SessionSurveyCacheHost)
           if (!userCacheModified) return;
           try {
             const persisted = await host.updateUserCacheAtomic(slug, mergeUserCacheDelta);
+            // i18n-ignore: developer error, logged; tests match it
             if (!persisted) throw new SurveyCachePersistenceError(`Failed to persist user cache for ${slug}`);
           } catch (error: unknown) {
             if (error instanceof SurveyCachePersistenceError) throw error;
             throw new SurveyCachePersistenceError(
+              // i18n-ignore: developer error, logged; tests match it
               `Failed to persist user cache for ${slug}: ${error instanceof Error ? error.message : String(error)}`,
             );
           }
@@ -1037,6 +1044,7 @@ export const createSessionSurveyCacheController = (host: SessionSurveyCacheHost)
                       { enforceScopedIsolation: true },
                     );
                     if (!persisted) {
+                      // i18n-ignore: developer error, logged; tests match it
                       throw new SurveyCachePersistenceError(`Failed to persist surveys cache for ${targetSlug}`);
                     }
                   }
@@ -1299,6 +1307,7 @@ export const createSessionSurveyCacheController = (host: SessionSurveyCacheHost)
       }),
     );
     if (!persisted) {
+      // i18n-ignore: developer error, logged; tests match it
       throw new Error(`Failed to persist survey responses for ${surveyIDLower}`);
     }
     mainSiteLog.log('Survey responses updated for surveyID:', surveyIDLower);

@@ -1,4 +1,5 @@
 import { isPlainAnalysisObject, toAnalysisRecord, type UserPageUnknownRecord } from './userPageCoreHelpers';
+import { tr } from '../../utilities/i18n/translate';
 
 export type UserPageBookmarkUserEntry = UserPageUnknownRecord & {
   address?: unknown;
@@ -80,7 +81,7 @@ export const resolveUserPageBookmarkButtonDisplayState = ({
   bookmarked = false,
 }: ResolveUserPageBookmarkButtonDisplayStateArgs = {}): UserPageBookmarkButtonDisplayState => {
   const isBookmarked = !!bookmarked;
-  const label = isBookmarked ? 'Remove bookmark' : 'Bookmark user';
+  const label = isBookmarked ? tr('Remove bookmark') : tr('Bookmark user');
   return {
     ariaLabel: label,
     iconStyle: { color: isBookmarked ? 'yellow' : undefined },

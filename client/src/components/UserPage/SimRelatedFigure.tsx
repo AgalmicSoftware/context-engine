@@ -7,6 +7,7 @@ import { buildPublicRoute } from '../../utilities/ui/publicUrl.js';
 import { buildCompareSubjectsRoutePath } from './compareSubjectContract';
 import { buildSimUserRelatedScoreClassName } from './simUserPageHelpers';
 import styles from './SimUserPage.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type SimRelatedFigureProps = {
   currentDisplayName: string;
@@ -64,9 +65,9 @@ const SimRelatedFigure = ({
       <a
         href={compareHref}
         className={styles.relatedCompareLink}
-        aria-label={`Compare ${currentDisplayName} with ${displayName}`}
+        aria-label={tr('Compare {name} with {otherName}', { name: currentDisplayName, otherName: displayName })}
       >
-        Compare
+        {tr('Compare')}
       </a>
     </div>
   );

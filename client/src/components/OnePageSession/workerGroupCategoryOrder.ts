@@ -1,4 +1,5 @@
 import type { WorkerGroup } from '../../domains/worker/workerGroupPorts';
+import { tr } from '../../utilities/i18n/translate';
 
 export type WorkerGroupEntry = { group: WorkerGroup; isMember: boolean };
 export type WorkerGroupCategory = { key: string; name: string; entries: WorkerGroupEntry[] };
@@ -35,7 +36,7 @@ export const groupWorkerGroupsByCategory = (entries: WorkerGroupEntry[]): Worker
       UNCHOSEN_GROUP_TAGS.every((tag) => tags.some((value) => value.toLowerCase() === tag));
     const tag = unchosen ? '' : tags[0] || '';
     const key = tag.toLowerCase();
-    const category = categories.get(key) || { key, name: tag ? categoryName(tag) : 'Other groups', entries: [] };
+    const category = categories.get(key) || { key, name: tag ? categoryName(tag) : tr('Other groups'), entries: [] };
     category.entries.push(entry);
     categories.set(key, category);
   });

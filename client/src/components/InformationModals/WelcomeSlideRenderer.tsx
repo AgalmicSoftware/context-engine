@@ -1,10 +1,12 @@
 import React from 'react';
 import {
   getWelcomeSlide,
+  splitWelcomeBullet,
   type WelcomeSlideImageVariant,
   type WelcomeSlideMediaButtonVariant,
 } from '../MainContent/welcomeSlides.js';
 import styles from './Modals.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type WelcomeSlideRendererProps = {
   slideIndex?: number;
@@ -45,7 +47,7 @@ const WelcomeSlideRenderer = ({ slideIndex = 0, onSlideClick = null, className =
 
   const bulletPoints = Array.isArray(currentSlide?.bulletPoints) ? currentSlide.bulletPoints : [];
   const isTitlelessSlide = !String(currentSlide?.title || '').trim();
-  const hasVisibleBulletPoints = bulletPoints.some((point) => Boolean(point?.bold || point?.text));
+  const hasVisibleBulletPoints = bulletPoints.some(Boolean);
   const slideLayout = currentSlide?.mediaLayout || 'default';
   const containerClassName = buildClassName([styles.welcomeSlideLayout, className]);
   const mediaButtonClassName =
@@ -70,7 +72,7 @@ const WelcomeSlideRenderer = ({ slideIndex = 0, onSlideClick = null, className =
       >
         <img
           src={currentSlide.image}
-          alt={currentSlide.imageAlt || currentSlide.overlayTitle || currentSlide.title || 'Welcome slide'}
+          alt={currentSlide.imageAlt || currentSlide.overlayTitle || currentSlide.title || tr('Welcome slide')}
           className={imageClassName}
           data-testid="ce-welcome-slide-image"
           data-slide-layout={slideLayout}
@@ -83,16 +85,17 @@ const WelcomeSlideRenderer = ({ slideIndex = 0, onSlideClick = null, className =
         style={{ display: hasVisibleBulletPoints ? 'flex' : 'none' }}
       >
         <ul className={styles.welcomeSlideBulletItems} data-testid="ce-welcome-slide-bullet-items">
-          {bulletPoints.map((point, index: number) => {
-            const bold = String(point?.bold || '');
-            const text = String(point?.text || '');
+          {bulletPoints.map((bullet, index: number) => {
+            const { before, beforeGap, bold, afterGap, after } = splitWelcomeBullet(bullet);
 
             return (
-              <li key={`${currentSlide.key}-${index}`} style={{ display: bold || text ? 'list-item' : 'none' }}>
+              <li key={`${currentSlide.key}-${index}`} style={{ display: bullet ? 'list-item' : 'none' }}>
                 <h4 className={styles.welcomeSlideBulletText}>
+                  {before ? <span className={styles.welcomeSlideBulletTrailingText}>{before}</span> : null}
+                  {beforeGap}
                   {bold ? <strong>{bold}</strong> : null}
-                  {bold && text ? ' ' : null}
-                  {text ? <span className={styles.welcomeSlideBulletTrailingText}>{text}</span> : null}
+                  {afterGap}
+                  {after ? <span className={styles.welcomeSlideBulletTrailingText}>{after}</span> : null}
                 </h4>
               </li>
             );

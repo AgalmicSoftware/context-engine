@@ -9,6 +9,7 @@ import {
 import { validateWorkerGroupImageFile } from '../../domains/worker/workerGroupImageUpload';
 import { readWorkerGroupMemberCeiling, WORKER_GROUP_MEMBER_CEILING_FIELD } from '@ce-shared/workerGroupJoin.mjs';
 import { generateSessionId } from './sessionWizardCoreUtils';
+import { displayLocale, tr } from '../../utilities/i18n/translate';
 
 export const MAX_PENDING_WORKER_GROUP_DRAFTS = 100;
 
@@ -115,31 +116,33 @@ export const validatePendingWorkerGroupDrafts = (value: unknown, memberCeiling: 
   const normalized = normalizePendingWorkerGroupDrafts(source);
   const issues: string[] = [];
   if (source.length > MAX_PENDING_WORKER_GROUP_DRAFTS) {
-    issues.push(`A session can queue at most ${MAX_PENDING_WORKER_GROUP_DRAFTS} Groups.`);
+    issues.push(tr('A session can queue at most {max} Groups.', { max: MAX_PENDING_WORKER_GROUP_DRAFTS }));
   }
   if (normalized.length !== Math.min(source.length, MAX_PENDING_WORKER_GROUP_DRAFTS)) {
-    issues.push('One or more queued Groups have an invalid or duplicate draft ID.');
+    issues.push(tr('One or more queued Groups have an invalid or duplicate draft ID.'));
   }
   source.slice(0, MAX_PENDING_WORKER_GROUP_DRAFTS).forEach((entry, index) => {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return;
     const raw = entry as Partial<PendingWorkerGroupDraft>;
-    if (toText(raw.label).length > 120) issues.push(`Group ${index + 1} name must be 120 characters or fewer.`);
+    const number = index + 1;
+    if (toText(raw.label).length > 120)
+      issues.push(tr('Group {number} name must be 120 characters or fewer.', { number }));
     if (toText(raw.description).length > 500) {
-      issues.push(`Group ${index + 1} description must be 500 characters or fewer.`);
+      issues.push(tr('Group {number} description must be 500 characters or fewer.', { number }));
     }
     const imageUrl = toText(raw.imageUrl);
     if (imageUrl && !isSafeHttpsUrl(imageUrl)) {
-      issues.push(`Group ${index + 1} image must use a public HTTPS URL.`);
+      issues.push(tr('Group {number} image must use a public HTTPS URL.', { number }));
     }
     if (raw.imageFile != null) {
       const imageIssue = validateWorkerGroupImageFile(raw.imageFile);
-      if (imageIssue) issues.push(`Group ${index + 1} image: ${imageIssue}`);
+      if (imageIssue) issues.push(tr('Group {number} image: {issue}', { number, issue: imageIssue }));
     }
     if (
       raw.tags != null &&
       (!Array.isArray(raw.tags) || raw.tags.length > 20 || normalizeTags(raw.tags).length !== raw.tags.length)
     ) {
-      issues.push(`Group ${index + 1} tags must be unique, non-empty, and 64 characters or fewer.`);
+      issues.push(tr('Group {number} tags must be unique, non-empty, and 64 characters or fewer.', { number }));
     }
     if (
       raw.documentURLs != null &&
@@ -147,7 +150,7 @@ export const validatePendingWorkerGroupDrafts = (value: unknown, memberCeiling: 
         raw.documentURLs.length > 10 ||
         normalizeDocumentURLs(raw.documentURLs).length !== raw.documentURLs.length)
     ) {
-      issues.push(`Group ${index + 1} references must be unique public HTTPS URLs.`);
+      issues.push(tr('Group {number} references must be unique public HTTPS URLs.', { number }));
     }
     const memberLimit = toText(raw.memberLimit);
     const memberLimitNumber = Number(memberLimit);
@@ -156,21 +159,24 @@ export const validatePendingWorkerGroupDrafts = (value: unknown, memberCeiling: 
       (!Number.isSafeInteger(memberLimitNumber) || memberLimitNumber < 1 || memberLimitNumber > memberCeiling)
     ) {
       issues.push(
-        `Group ${index + 1} member limit must be a whole number from 1 to ${memberCeiling.toLocaleString('en-US')}, the most members in a group.`,
+        tr('Group {number} member limit must be a whole number from 1 to {max}, the most members in a group.', {
+          number,
+          max: memberCeiling.toLocaleString(displayLocale('en-US')),
+        }),
       );
     }
     const joinEndsAt = toText(raw.joinEndsAt);
     const joinEndsAtTime = joinEndsAt ? new Date(joinEndsAt).getTime() : 0;
     if (joinEndsAt && (!Number.isFinite(joinEndsAtTime) || joinEndsAtTime <= Date.now())) {
-      issues.push(`Group ${index + 1} join deadline must be in the future.`);
+      issues.push(tr('Group {number} join deadline must be in the future.', { number }));
     }
     const adminAddress = toText(raw.adminAddress);
     if (adminAddress && !/^0x[0-9a-fA-F]{40}$/.test(adminAddress)) {
-      issues.push(`Group ${index + 1} admin address must be a valid Ethereum address.`);
+      issues.push(tr('Group {number} admin address must be a valid Ethereum address.', { number }));
     }
   });
   normalized.forEach((draft, index) => {
-    if (!draft.label) issues.push(`Group ${index + 1} needs a name.`);
+    if (!draft.label) issues.push(tr('Group {number} needs a name.', { number: index + 1 }));
   });
   return issues;
 };

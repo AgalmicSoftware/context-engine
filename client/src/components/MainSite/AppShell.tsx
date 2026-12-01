@@ -125,6 +125,7 @@ import FooterRaw from '../Footer/Footer';
 import DevE2eNavRaw from '../E2E/DevE2eNav';
 
 import { createLogger } from 'utilities/logging.js';
+import { tr } from '../../utilities/i18n/translate';
 import {
   isKnownOrGeneralSessionSlug,
   shouldRetryMaskedQuestionRefresh,
@@ -444,6 +445,7 @@ const updateMainSiteSurveyCacheAtomic = async <TValue = MainSiteSurveyMetadataCa
   } catch (error: unknown) {
     if (error instanceof MainSiteCachePersistenceError) throw error;
     throw new MainSiteCachePersistenceError(
+      // i18n-ignore: internal cache error
       `Failed to persist surveys cache for ${slug}: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
@@ -460,6 +462,7 @@ const updateMainSiteQuestionCacheAtomic = async <TValue = MainSiteQuestionMetada
   } catch (error: unknown) {
     if (error instanceof MainSiteCachePersistenceError) throw error;
     throw new MainSiteCachePersistenceError(
+      // i18n-ignore: internal cache error
       `Failed to persist questions cache for ${slug}: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
@@ -477,6 +480,7 @@ const updateMainSiteCacheAtomic = async <TValue,>(
   } catch (error: unknown) {
     if (error instanceof MainSiteCachePersistenceError) throw error;
     throw new MainSiteCachePersistenceError(
+      // i18n-ignore: internal cache error
       `Failed to persist ${namespace} for ${slug}: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
@@ -1929,13 +1933,14 @@ export class AppShell extends Component<MainSiteProps, MainSiteState> {
         isScanningForGroup: null,
         scanFailedFor: null,
         scanErrorFor: sid,
-        scanErrorMessage: 'No in-scope sessions are available for survey resolution.',
+        scanErrorMessage: tr('No in-scope sessions are available for survey resolution.'),
       });
       return;
     }
 
     mainSiteLog.log(
       `[MainSite] DeepLink: Survey ${sid} missing in ${currentSlug}. ` +
+        // i18n-ignore: log text
         (scanScope === 'all' ? 'Scanning all sessions...' : `Scanning scoped sessions (scope=${scanScope})...`),
     );
     this.setState({
@@ -1997,6 +2002,7 @@ export class AppShell extends Component<MainSiteProps, MainSiteState> {
                 targetNetKey,
               );
               if (!persisted) {
+                // i18n-ignore: internal cache error
                 throw new MainSiteCachePersistenceError(`Failed to persist surveys cache for ${targetSlug}`);
               }
 
@@ -2016,7 +2022,7 @@ export class AppShell extends Component<MainSiteProps, MainSiteState> {
             }
 
             scanLoadError = new Error(
-              `Survey metadata fetch returned no data for session "${slug}".`,
+              tr('Survey metadata fetch returned no data for session "{slug}".', { slug }),
             ) as MainSiteProfileScanError;
             scanLoadError.code = 'SURVEY_METADATA_EMPTY';
             scanLoadError.slug = slug;
@@ -2026,7 +2032,7 @@ export class AppShell extends Component<MainSiteProps, MainSiteState> {
           scanLoadError =
             innerErr instanceof Error
               ? (innerErr as MainSiteProfileScanError)
-              : (new Error(String(innerErr || 'Unknown survey scan error')) as MainSiteProfileScanError);
+              : (new Error(String(innerErr || tr('Unknown survey scan error'))) as MainSiteProfileScanError);
           // Continue to next group
         }
       }
@@ -2036,8 +2042,8 @@ export class AppShell extends Component<MainSiteProps, MainSiteState> {
           String(
             scanLoadError?.arweaveFailure?.message ||
               scanLoadError?.message ||
-              'Survey metadata was found but could not be loaded.',
-          ).trim() || 'Survey metadata was found but could not be loaded.';
+              tr('Survey metadata was found but could not be loaded.'),
+          ).trim() || tr('Survey metadata was found but could not be loaded.');
         this.setState({
           isScanningForGroup: null,
           scanFailedFor: null,
@@ -2052,7 +2058,7 @@ export class AppShell extends Component<MainSiteProps, MainSiteState> {
         isScanningForGroup: null,
         scanFailedFor: null,
         scanErrorFor: sid,
-        scanErrorMessage: String(readMainSiteErrorMessage(err) || 'Survey resolution failed unexpectedly.'),
+        scanErrorMessage: String(readMainSiteErrorMessage(err) || tr('Survey resolution failed unexpectedly.')),
       });
       return;
     } finally {
@@ -2342,9 +2348,9 @@ export class AppShell extends Component<MainSiteProps, MainSiteState> {
     mainSiteLog.log(
       shouldInitializeActiveSessionCaches
         ? isDemoPath
-          ? 'Initializing caches (demo prioritized order)...'
-          : 'Initializing caches sequentially...'
-        : 'Skipping active session cache initialization for static route.',
+          ? 'Initializing caches (demo prioritized order)...' // i18n-ignore: log text
+          : 'Initializing caches sequentially...' // i18n-ignore: log text
+        : 'Skipping active session cache initialization for static route.', // i18n-ignore: log text
     );
 
     const workerCanonicalCachesInitialized = shouldInitializeActiveSessionCaches
@@ -3463,6 +3469,7 @@ export class AppShell extends Component<MainSiteProps, MainSiteState> {
                 },
               );
               if (!persisted) {
+                // i18n-ignore: internal cache error
                 throw new MainSiteCachePersistenceError(`Failed to persist surveys cache for ${targetSurveySlug}`);
               }
             }
@@ -3527,6 +3534,7 @@ export class AppShell extends Component<MainSiteProps, MainSiteState> {
                       );
                       if (!persisted) {
                         throw new MainSiteCachePersistenceError(
+                          // i18n-ignore: internal cache error
                           `Failed to persist questions cache for ${targetQuestionSlug}`,
                         );
                       }
@@ -3699,6 +3707,7 @@ export class AppShell extends Component<MainSiteProps, MainSiteState> {
                   );
                   if (!persisted) {
                     throw new MainSiteCachePersistenceError(
+                      // i18n-ignore: internal cache error
                       `Failed to persist questions cache for ${targetQuestionSlug}`,
                     );
                   }

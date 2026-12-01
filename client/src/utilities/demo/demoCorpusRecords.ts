@@ -1,5 +1,6 @@
 import { getQuestionTagDisplayList } from '../survey/questionTags.js';
 import { normalizeTagList } from '../defaultTags.js';
+import { displayLocale } from '../i18n/translate';
 
 type DemoCorpusEntry = {
   id?: unknown;
@@ -66,7 +67,7 @@ const formatDemoCorpusDate = (entry: DemoCorpusEntry = {}): string => {
   if (/^\d{4}-\d{2}$/.test(datedValue)) {
     const monthDate = new Date(`${datedValue}-01T00:00:00Z`);
     if (Number.isNaN(monthDate.getTime())) return datedValue;
-    return monthDate.toLocaleDateString('en-US', {
+    return monthDate.toLocaleDateString(displayLocale('en-US'), {
       year: 'numeric',
       month: 'short',
       timeZone: 'UTC',
@@ -82,7 +83,7 @@ const formatDemoCorpusDate = (entry: DemoCorpusEntry = {}): string => {
     day: 'numeric',
     ...(/^\d{4}-\d{2}-\d{2}$/.test(datedValue) || datedValue.includes('T') ? { timeZone: 'UTC' } : {}),
   };
-  return resolvedDate.toLocaleDateString('en-US', formatOptions);
+  return resolvedDate.toLocaleDateString(displayLocale('en-US'), formatOptions);
 };
 
 const formatDemoCorpusAuthors = (entry: DemoCorpusEntry = {}): string => {
@@ -108,6 +109,7 @@ const buildDemoCorpusTitle = (entry: DemoCorpusEntry = {}, corpusLabel = ''): st
   const textTitle = normalizeDemoText(entry?.text);
   if (textTitle) return truncateDemoText(textTitle, 140);
 
+  // i18n-ignore: demo data (slice 7)
   return `${corpusLabel || 'Demo corpus'} entry`;
 };
 

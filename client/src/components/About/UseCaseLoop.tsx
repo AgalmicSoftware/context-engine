@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { buildPublicRoute } from '../../utilities/ui/publicUrl.js';
 import styles from './AboutPage.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type UseCaseLoopProps = {
   /** A `USE_CASES` slug; the loop's files are named after it. */
@@ -56,7 +57,7 @@ const UseCaseLoop = ({ slug, title }: UseCaseLoopProps) => {
   return (
     <figure className={styles.useCaseLoop}>
       {showsFutureFeatures(slug) ? (
-        <p className={styles.useCaseLoopNotice}>This animation shows future features.</p>
+        <p className={styles.useCaseLoopNotice}>{tr('This animation shows future features.')}</p>
       ) : null}
       <video
         className={styles.useCaseLoopVideo}
@@ -72,7 +73,7 @@ const UseCaseLoop = ({ slug, title }: UseCaseLoopProps) => {
         ref={videoRef}
         onError={() => setFailed(true)}
         preload={still ? 'none' : 'metadata'}
-        aria-label={`${title}: an illustrative animation`}
+        aria-label={tr('{title}: an illustrative animation', { title })}
         data-testid="ce-about-use-case-loop"
       />
     </figure>

@@ -1,3 +1,4 @@
+import { tr } from '../i18n/translate';
 import { GROUP_TRANSCRIPTION_MODEL } from '../../../../shared/aiDefaults.mjs';
 import { audioFileExtension } from '../audio/audioFileExtension';
 import { normalizeSpeakerTurns, type KnownSpeaker, type SpeakerTranscriptTurn } from '../audio/speakerTranscript';
@@ -66,7 +67,7 @@ const parseTranscriptionErrorMessage = (data: unknown, status: unknown): string 
     stringValue(error) ||
     stringValue(errorRecord.message) ||
     stringValue(record.message) ||
-    `Transcription failed (${status}).`
+    tr('Transcription failed ({status}).', { status: String(status) })
   );
 };
 
@@ -98,7 +99,7 @@ const keepConnectionInUse = (baseUrl: string, signal?: AbortSignal): (() => void
   return stop;
 };
 
-export const SIGN_IN_TO_SEND = 'Sign in to send this part: press Retry.';
+export const SIGN_IN_TO_SEND = tr('Sign in to send this part: press Retry.');
 
 /** `chunkOnly` refusals (this audio's size or content) leave labels on for the rest of the recording. */
 export class SpeakerLabelsUnavailableError extends Error {
@@ -175,8 +176,8 @@ const requestAudioTranscription = async (
       // Worker without label support, would refuse every chunk, so labels end for the recording.
       const audioRejected = resp.status === 413 || asRecord(asRecord(asRecord(data).details).error).param === 'file';
       throw audioRejected
-        ? new SpeakerLabelsUnavailableError('This chunk was rejected with speaker labels.', true)
-        : new SpeakerLabelsUnavailableError('Speaker labels are unavailable for this provider or Worker.');
+        ? new SpeakerLabelsUnavailableError(tr('This chunk was rejected with speaker labels.'), true)
+        : new SpeakerLabelsUnavailableError(tr('Speaker labels are unavailable for this provider or Worker.'));
     }
     throw Object.assign(new Error(parseTranscriptionErrorMessage(data, resp.status)), { status: resp.status });
   }
@@ -185,7 +186,7 @@ const requestAudioTranscription = async (
   // would delete the chunk's audio. Released Workers always send text, so this leaves real silence alone.
   const { text } = asRecord(data);
   if (typeof text !== 'string') {
-    throw Object.assign(new Error('The transcription reply could not be read.'), { status: 502 });
+    throw Object.assign(new Error(tr('The transcription reply could not be read.')), { status: 502 });
   }
   return { ...asRecord(data), text };
 };
@@ -211,7 +212,7 @@ export const uploadAudioForDiarizedTranscription = async (
 ): Promise<DiarizedTranscription> => {
   const config = transport.transcriptionCfg || {};
   if (config.provider && config.provider !== 'openai')
-    throw new SpeakerLabelsUnavailableError('Speaker labels require OpenAI transcription.');
+    throw new SpeakerLabelsUnavailableError(tr('Speaker labels require OpenAI transcription.'));
   const labelled = {
     ...transport,
     transcriptionCfg: { ...config, provider: 'openai', model: GROUP_TRANSCRIPTION_MODEL },
@@ -232,7 +233,7 @@ export const uploadAudioForDiarizedTranscription = async (
     return {
       text: data.text,
       segments: [],
-      labelsUnavailableReason: 'This Worker returned text without speaker labels.',
+      labelsUnavailableReason: tr('This Worker returned text without speaker labels.'),
     };
   }
   return {

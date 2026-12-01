@@ -1,3 +1,6 @@
+// i18n-ignore-file: encryption errors stay English: decrypt and Lit failures are classified by their words
+// (litProtocol isAccFailure/isTransientLitError, chainMetadataResolution classifyDecryptFailure); the rest are
+// internal checks for developers
 import { Buffer } from 'buffer';
 import { getCorsProxyUrlOrThrow } from '../worker/corsProxy';
 import { fetchWorkerWithAuth } from '../worker/workerAuth';

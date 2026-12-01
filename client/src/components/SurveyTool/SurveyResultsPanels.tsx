@@ -5,6 +5,7 @@ import { faSpinner, faSyncAlt } from '@fortawesome/free-solid-svg-icons';
 import styles from './SurveyResults.module.scss';
 import SurveyResultsSyncDetailsDisplay from './SurveyResultsSyncDetailsDisplay';
 import type { SurveyResultsSyncStatusDisplayPlan } from './surveyResultsSyncStatusController';
+import { tr } from '../../utilities/i18n/translate';
 
 type SurveyResultsSyncStatusPanelArgs = {
   syncStatusDisplay: SurveyResultsSyncStatusDisplayPlan;
@@ -36,7 +37,7 @@ export const renderSurveyResultsSyncStatusPanel = ({
         className={styles.syncStatus__simple}
         onClick={onToggleSyncDetails}
         aria-expanded={!!syncDetailsOpen}
-        aria-label="Toggle sync details"
+        aria-label={tr('Toggle sync details')}
       >
         {isSynced ? (
           <span className={styles.syncStatus__indicator_synced}></span>
@@ -53,8 +54,8 @@ export const renderSurveyResultsSyncStatusPanel = ({
           type="button"
           className={styles.syncStatus__quickRefresh}
           onClick={onManualRefresh}
-          title="Refresh Now"
-          aria-label="Refresh sync data"
+          title={tr('Refresh Now')}
+          aria-label={tr('Refresh sync data')}
         >
           <FontAwesomeIcon icon={faSyncAlt} />
         </button>

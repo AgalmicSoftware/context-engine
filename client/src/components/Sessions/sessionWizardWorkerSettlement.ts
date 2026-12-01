@@ -158,6 +158,7 @@ export const writeSessionWizardWorkerSettlement = (
     return {
       ok: false,
       status: 'not-serializable',
+      // i18n-ignore: never shown; callers read only the write result's status
       error: 'A worker URL, slug, session ID, and settlement timestamp are required.',
     };
   }

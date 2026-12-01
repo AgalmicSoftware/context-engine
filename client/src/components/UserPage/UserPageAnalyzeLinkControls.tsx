@@ -4,6 +4,7 @@ import { faMagic } from '@fortawesome/free-solid-svg-icons';
 
 import { AccountMenuRow } from '../Account/AccountMenu';
 import { ANALYZE_LINK_EVENT, openAnalyzeLink, takeAnalyzeLinkArrival } from './userPageAnalyzeLink';
+import { tr } from '../../utilities/i18n/translate';
 
 // How long the page must stay ready before Analyze starts by itself, where answers were still arriving: they
 // arrive in steps, and the page is ready between them.
@@ -13,13 +14,13 @@ export const ANALYZE_LINK_SETTLE_MS = 1500;
 export const AnalyzeMeButton = ({ href, onOpened }: { href: string; onOpened?: () => void }): React.ReactElement => (
   <AccountMenuRow
     icon={faMagic}
-    title="Opens your page and makes your AI analysis"
+    title={tr('Opens your page and makes your AI analysis')}
     onClick={() => {
       if (openAnalyzeLink(href) === 'in-app') onOpened?.();
     }}
     testId="ce-account-analyze-me"
   >
-    Analyze me
+    {tr('Analyze me')}
   </AccountMenuRow>
 );
 

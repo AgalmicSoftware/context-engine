@@ -41,6 +41,7 @@ import type { SessionContextSourcesState } from '../../utilities/docLibrary/useS
 import AgentMark from '../Shared/AgentMark';
 import styles from './OnePageSession.module.scss';
 import css from './SessionContextSources.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 // The previews and the viewer load only when someone first opens one.
 const ContextInlinePreview = lazyWithRetry(() =>
@@ -64,8 +65,8 @@ type Props = {
   onRequestLogin?: () => void;
 };
 
-const MY_GROUPS_HELP = 'Signs you in to this session, so it can show files locked to your groups, and your own.';
-const SIGN_IN_TO_ADD = 'Log in to add a file, a link or a note to this session.';
+const MY_GROUPS_HELP = tr('Signs you in to this session, so it can show files locked to your groups, and your own.');
+const SIGN_IN_TO_ADD = tr('Log in to add a file, a link or a note to this session.');
 
 const KIND_ICONS: Record<string, IconDefinition> = {
   Link: faExternalLinkAlt,
@@ -120,7 +121,7 @@ const SessionContextSources = ({
           onClick={() => setAdding((open) => !open)}
         >
           <FontAwesomeIcon icon={faPlus} aria-hidden="true" />
-          Add
+          {tr('Add')}
         </button>
       ) : null}
       {signInToAdd ? (
@@ -134,7 +135,7 @@ const SessionContextSources = ({
             onClick={onRequestLogin}
           >
             <FontAwesomeIcon icon={faPlus} aria-hidden="true" />
-            Add
+            {tr('Add')}
           </button>
           <span id={`${addPanelId}-login-about`} hidden>
             {SIGN_IN_TO_ADD}
@@ -149,7 +150,7 @@ const SessionContextSources = ({
           <button
             type="button"
             className={`${setupStyles.button} ${styles.contextHeaderButton}`}
-            aria-label="View my groups’ files"
+            aria-label={tr('View my groups’ files')}
             aria-describedby={`${myGroupsHelpId}-about`}
             data-testid="ce-session-context-view"
             onClick={() => {
@@ -157,19 +158,19 @@ const SessionContextSources = ({
               // The token's arrival lists again.
               void getWorkerSessionToken({ sessionSlug, sessionConfig, context: { account } }).catch(
                 (failure: unknown) =>
-                  setRemoveError(failure instanceof Error ? failure.message : 'That did not work. Try again.'),
+                  setRemoveError(failure instanceof Error ? failure.message : tr('That did not work. Try again.')),
               );
             }}
           >
             <FontAwesomeIcon icon={faEye} aria-hidden="true" />
-            View
+            {tr('View')}
           </button>
           {/* A tap on View signs in, so its explanation has its own button. */}
           <button
             type="button"
             id={myGroupsHelpId}
             className={`${setupStyles.button} ${styles.contextHeaderButton}`}
-            aria-label="About viewing your groups’ files"
+            aria-label={tr('About viewing your groups’ files')}
             aria-describedby={`${myGroupsHelpId}-about`}
           >
             <FontAwesomeIcon icon={faQuestionCircle} />
@@ -215,7 +216,7 @@ const SessionContextSources = ({
       {shown.length ? (
         <section
           className={styles.sessionContextSection}
-          aria-label="Files and links"
+          aria-label={tr('Files and links')}
           data-testid="ce-session-context-sources"
         >
           <ul className={css.items}>
@@ -236,7 +237,7 @@ const SessionContextSources = ({
                         className={css.caret}
                         aria-expanded={isOpen}
                         aria-controls={previewId}
-                        aria-label={`Preview ${title}`}
+                        aria-label={tr('Preview {name}', { name: title })}
                         onClick={() => toggle(source.id)}
                       >
                         <FontAwesomeIcon icon={isOpen ? faCaretDown : faCaretRight} fixedWidth />
@@ -257,12 +258,14 @@ const SessionContextSources = ({
                   </div>
                   <div className={css.itemMeta}>
                     <span>{size ? `${kind}, ${size}` : kind}</span>
-                    {adder ? <span>Added by {adder}</span> : null}
+                    {adder ? <span>{tr('Added by {adder}', { adder })}</span> : null}
                     {/* Apart from the name, which an agent chooses. */}
                     {source.addedByAgent ? <AgentMark /> : null}
-                    {repeats.has(source.id) ? <span className={styles.sessionContextBadge}>Duplicate</span> : null}
+                    {repeats.has(source.id) ? (
+                      <span className={styles.sessionContextBadge}>{tr('Duplicate')}</span>
+                    ) : null}
                     {isAdmin && source.adminsOnly ? (
-                      <span className={styles.sessionContextBadge}>Admins only</span>
+                      <span className={styles.sessionContextBadge}>{tr('Admins only')}</span>
                     ) : null}
                     {source.lockedGroupIds.length ? (
                       <span className={styles.sessionContextBadge}>
@@ -273,29 +276,31 @@ const SessionContextSources = ({
                       <button
                         type="button"
                         className={styles.sessionContextRemove}
-                        aria-label={`Edit the card of ${title}`}
+                        aria-label={tr('Edit the card of {name}', { name: title })}
                         aria-expanded={editingCard === source.id}
                         onClick={() => setEditingCard((open) => (open === source.id ? '' : source.id))}
                       >
-                        Edit card
+                        {tr('Edit card')}
                       </button>
                     ) : null}
                     {isMine ? (
                       <button
                         type="button"
                         className={styles.sessionContextRemove}
-                        aria-label={`Remove ${title}`}
+                        aria-label={tr('Remove {name}', { name: title })}
                         onClick={() => {
-                          if (!window.confirm(`Remove ${title} from the session?`)) return;
+                          if (!window.confirm(tr('Remove {name} from the session?', { name: title }))) return;
                           setRemoveError('');
                           removeContextSource(source, { sessionSlug, sessionConfig, context: { account } }).then(
                             list.reload,
                             (failure: unknown) =>
-                              setRemoveError(failure instanceof Error ? failure.message : 'It could not be removed.'),
+                              setRemoveError(
+                                failure instanceof Error ? failure.message : tr('It could not be removed.'),
+                              ),
                           );
                         }}
                       >
-                        Remove
+                        {tr('Remove')}
                       </button>
                     ) : null}
                   </div>
@@ -316,7 +321,7 @@ const SessionContextSources = ({
                   ) : null}
                   {isOpen ? (
                     <div id={previewId} className={css.preview}>
-                      <Suspense fallback={<p className={css.previewStatus}>Loading…</p>}>
+                      <Suspense fallback={<p className={css.previewStatus}>{tr('Loading…')}</p>}>
                         <ContextInlinePreview source={source} {...reader} onOpen={() => setViewing(source)} />
                       </Suspense>
                     </div>
@@ -346,7 +351,7 @@ const SessionContextSources = ({
           hidden={!adding}
           data-testid="ce-session-context-participant"
         >
-          <h3 className={setupStyles.fieldLabel}>Add to this session’s context</h3>
+          <h3 className={setupStyles.fieldLabel}>{tr('Add to this session’s context')}</h3>
           <SessionContextComposer
             sessionSlug={sessionSlug}
             sessionConfig={sessionConfig}
@@ -365,7 +370,7 @@ const SessionContextSources = ({
           hidden={!adding}
           data-testid="ce-session-context-manage"
         >
-          <h3 className={setupStyles.fieldLabel}>Manage files and links</h3>
+          <h3 className={setupStyles.fieldLabel}>{tr('Manage files and links')}</h3>
           <ContextSourcesPanel
             sessionSlug={sessionSlug}
             sessionConfig={sessionConfig}
@@ -373,7 +378,7 @@ const SessionContextSources = ({
             list={list}
             addBox={
               <>
-                <h3 className={setupStyles.fieldLabel}>Add to this session’s context</h3>
+                <h3 className={setupStyles.fieldLabel}>{tr('Add to this session’s context')}</h3>
                 <SessionContextComposer
                   sessionSlug={sessionSlug}
                   sessionConfig={sessionConfig}

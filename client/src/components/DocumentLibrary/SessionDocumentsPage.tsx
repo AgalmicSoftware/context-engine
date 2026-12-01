@@ -7,6 +7,7 @@ import DocumentLibraryPanel from './DocumentLibraryPanel';
 import { normalizeSessionIdHex } from '../../utilities/docLibrary/tags.js';
 import { normalizeSessionSlug } from '../../utilities/session/sessionNaming.js';
 import { parseSessionWorkerDiscoveryOrigin } from '../../utilities/session/sessionWorkerDiscovery.js';
+import { tr } from '../../utilities/i18n/translate';
 
 type SessionConfig = {
   slug?: string;
@@ -87,9 +88,9 @@ export default function SessionDocumentsPage({
   return (
     <div className={styles.page}>
       <div className={styles.header}>
-        <div className={styles.title}>Session Doc Library</div>
+        <div className={styles.title}>{tr('Session Doc Library')}</div>
         <a className={styles.backLink} href={backHref}>
-          Back to session
+          {tr('Back to session')}
         </a>
       </div>
 

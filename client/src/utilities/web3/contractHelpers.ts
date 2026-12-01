@@ -14,6 +14,7 @@ import {
   readSponsoredBootstrapFundingContext,
 } from '../session/sponsoredBootstrapFunding.js';
 import { extractChainId } from './chainIdResolution.js';
+import { tr } from '../i18n/translate';
 
 type SessionConfigLike = {
   slug?: string;
@@ -457,6 +458,7 @@ export function createContractHelperMethods(deps: ContractHelperDeps): ContractH
       if (slot.promise) return slot.promise;
 
       if (shouldLog('rpc', 'log')) {
+        // i18n-ignore: log label
         rpcLog('RPC Call:', {
           function: 'getLatestBlockNumber',
           chainId: chId || null,
@@ -520,6 +522,7 @@ export function createContractHelperMethods(deps: ContractHelperDeps): ContractH
       if (slot.promise) return slot.promise;
 
       if (shouldLog('rpc', 'log')) {
+        // i18n-ignore: log label
         rpcLog('RPC Call:', {
           function: 'getGasPrice',
           chainId: chId || null,
@@ -622,6 +625,7 @@ export function createContractHelperMethods(deps: ContractHelperDeps): ContractH
 
       const provider = getReadProviderForGroup(groupKeyOrCfg) as ReadProviderLike;
 
+      // i18n-ignore: log label
       rpcLog('RPC Call:', {
         function: 'getNativeBalance',
         method: 'provider.getBalance',
@@ -686,6 +690,7 @@ export function createContractHelperMethods(deps: ContractHelperDeps): ContractH
 
         throw new Error(
           `[blockLimits] Missing or invalid required blockLimits.start for session "${slugLabel}". ` +
+            // i18n-ignore: developer config diagnostic naming blockLimits; tests match it
             'Set a positive start block in SessionConfig.',
         );
       };
@@ -723,7 +728,7 @@ export function createContractHelperMethods(deps: ContractHelperDeps): ContractH
     ): Promise<Record<string, unknown>> {
       try {
         if (!recipientAddress || !ethers.utils.isAddress(recipientAddress)) {
-          throw new Error('Invalid recipient address');
+          throw new Error(tr('Invalid recipient address'));
         }
 
         const activeSlug = ((): string => {
@@ -794,6 +799,7 @@ export function createContractHelperMethods(deps: ContractHelperDeps): ContractH
               });
             } catch (error) {
               throw createFundingError(
+                // i18n-ignore: matched by isRetryable*FundingError (worker url unavailable)
                 readOptionalField(error, 'message') || 'Worker URL unavailable for requested session',
                 {
                   stage: 'worker-url-resolution',
@@ -821,12 +827,15 @@ export function createContractHelperMethods(deps: ContractHelperDeps): ContractH
 
           const data = await readJsonRecord(res);
           if (!res.ok) {
-            throw createFundingError(String(data?.error || `Faucet request failed (${res.status})`), {
-              stage: 'faucet-request',
-              status: Number(res.status || 0) || 0,
-              reason: data?.reason || '',
-              details: data?.details || null,
-            });
+            throw createFundingError(
+              String(data?.error || tr('Faucet request failed ({status})', { status: res.status })),
+              {
+                stage: 'faucet-request',
+                status: Number(res.status || 0) || 0,
+                reason: data?.reason || '',
+                details: data?.details || null,
+              },
+            );
           }
           return data;
         };
@@ -874,7 +883,7 @@ export function createContractHelperMethods(deps: ContractHelperDeps): ContractH
             .trim()
             .replace(/\/+$/, '');
           if (!baseUrl || !faucetGrantToken) {
-            throw new Error('Sponsored faucet bootstrap grant is unavailable.');
+            throw new Error(tr('Sponsored faucet bootstrap grant is unavailable.'));
           }
           const res = await fetchImpl(`${baseUrl}/sponsored/redeem-faucet`, {
             method: 'POST',
@@ -889,12 +898,15 @@ export function createContractHelperMethods(deps: ContractHelperDeps): ContractH
             if (Number(res.status || 0) === 404) {
               clearSponsoredBootstrapFaucetGrantToken();
             }
-            throw createFundingError(String(data?.error || `Faucet request failed (${res.status})`), {
-              stage: 'faucet-request',
-              status: Number(res.status || 0) || 0,
-              reason: data?.reason || '',
-              details: data?.details || null,
-            });
+            throw createFundingError(
+              String(data?.error || tr('Faucet request failed ({status})', { status: res.status })),
+              {
+                stage: 'faucet-request',
+                status: Number(res.status || 0) || 0,
+                reason: data?.reason || '',
+                details: data?.details || null,
+              },
+            );
           }
           clearSponsoredBootstrapFaucetGrantToken();
           return data;
@@ -970,7 +982,9 @@ export function createContractHelperMethods(deps: ContractHelperDeps): ContractH
         }
       } catch (error) {
         throw createFundingError(
-          `Failed to request test ETH: ${readOptionalField(error, 'message') || String(error)}`,
+          tr('Failed to request test ETH: {reason}', {
+            reason: String(readOptionalField(error, 'message') || String(error)),
+          }),
           {
             stage: readOptionalField(error, 'stage') || '',
             status: Number(readOptionalField(error, 'status') || 0) || 0,

@@ -31,6 +31,7 @@ import { isBusyWorkerGroupError } from '../../domains/worker/workerGroupBusy';
 import SessionInterviewReviewSection from './SessionInterviewReviewSection';
 import { VoiceModeUnjoinedGroupsContext } from './SessionVoiceModeBack';
 import styles from './SurveyTool.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -103,27 +104,34 @@ const resolveChainId = (network: unknown, sessionConfig: unknown): unknown => {
   return networkRecord.id || networkRecord.chainId || config.networkChainId || 1;
 };
 
-const formatJoinError = (error: unknown): string => {
-  if (isBusyWorkerGroupError(error)) return 'many people are joining at once; try again in a moment.';
+// Why a group couldn't be joined, as one sentence naming it.
+const formatJoinError = (group: string, error: unknown): string => {
+  if (isBusyWorkerGroupError(error)) {
+    return tr('Couldn’t join {group}: many people are joining at once; try again in a moment.', { group });
+  }
   const message = error instanceof Error ? error.message : '';
-  if (message.includes('worker_group_member_cap_exceeded')) return 'it is full.';
-  if (message.includes('worker_group_join_ended')) return 'it is closed.';
-  if (message.includes('worker_group_join_denied')) return 'it is not open for joining.';
+  if (message.includes('worker_group_member_cap_exceeded')) return tr('Couldn’t join {group}: it is full.', { group });
+  if (message.includes('worker_group_join_ended')) return tr('Couldn’t join {group}: it is closed.', { group });
+  if (message.includes('worker_group_join_denied')) {
+    return tr('Couldn’t join {group}: it is not open for joining.', { group });
+  }
   if (message.includes('worker_group_authorization_invalid') || message.includes('worker_group_credential_missing'))
-    return 'log in again to join it.';
-  return 'please try again.';
+    return tr('Couldn’t join {group}: log in again to join it.', { group });
+  return tr('Couldn’t join {group}: please try again.', { group });
 };
 
 // The drafts' bands: 70% and up is direct or repeated evidence, under 40% is weak.
 const describeFit = (confidence: unknown): string => {
   if (typeof confidence !== 'number' || !Number.isFinite(confidence)) return '';
   const percent = Math.round(confidence * 100);
-  return percent >= 70 ? 'Strong fit' : percent >= 40 ? 'Moderate fit' : 'Weak fit';
+  return percent >= 70 ? tr('Strong fit') : percent >= 40 ? tr('Moderate fit') : tr('Weak fit');
 };
 
 // "A", "A and B", "A, B and C".
 const listNames = (names: string[]): string =>
-  names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  names.length < 2
+    ? names.join('')
+    : tr('{names} and {last}', { names: names.slice(0, -1).join(', '), last: names[names.length - 1] });
 
 const normalizeRecommendations = (
   recommendations: SessionInterviewGroupRecommendation[] = [],
@@ -290,7 +298,7 @@ export function SessionInterviewRecommendedGroups({
             label: group.label,
             ...(group.description ? { description: group.description } : {}),
             ...(group.imageUrl ? { imageUrl: group.imageUrl } : {}),
-            reason: recommendation.reason || 'Suggested from your answers.',
+            reason: recommendation.reason || tr('Suggested from your answers.'),
             ...(fit ? { fit } : {}),
           },
         ];
@@ -327,7 +335,7 @@ export function SessionInterviewRecommendedGroups({
       shown.find((choice) => choice.groupId === groupId)?.label ||
       groupId;
     if (!authenticated) {
-      setOutcome({ status: 'done', joined: [], failed: ['Log in to join groups.'] });
+      setOutcome({ status: 'done', joined: [], failed: [tr('Log in to join groups.')] });
       return;
     }
     setOutcome({ status: 'joining', joined: [], failed: [] });
@@ -348,20 +356,20 @@ export function SessionInterviewRecommendedGroups({
         if (members.has(groupId)) {
           joined.push(groupId);
         } else if (!joinable.has(groupId)) {
-          failed.push(`Couldn’t join ${labelOf(groupId, current)}: it is no longer open to join.`);
+          failed.push(tr('Couldn’t join {group}: it is no longer open to join.', { group: labelOf(groupId, current) }));
         } else {
           try {
             await joinWorkerGroup({ workerUrl, credentialToken, sessionId, sessionSlug, groupId, fetchImpl });
             joined.push(groupId);
           } catch (error) {
-            failed.push(`Couldn’t join ${labelOf(groupId, current)}: ${formatJoinError(error)}`);
+            failed.push(formatJoinError(labelOf(groupId, current), error));
           }
         }
       }
     } catch (error) {
       groupIds
         .filter((groupId) => !joined.includes(groupId))
-        .forEach((groupId) => failed.push(`Couldn’t join ${labelOf(groupId, current)}: ${formatJoinError(error)}`));
+        .forEach((groupId) => failed.push(formatJoinError(labelOf(groupId, current), error)));
     }
     joined.forEach((groupId) => clearWorkerGroupAutoJoinCancellation({ workerUrl, sessionSlug, sessionId, groupId }));
     setJoinedIds((previous) => [...new Set([...previous, ...joined])]);
@@ -400,8 +408,10 @@ export function SessionInterviewRecommendedGroups({
   return (
     <SessionInterviewReviewSection
       hidden={hidden}
-      title={`Suggested groups (${choices.length})`}
-      help="Groups that may fit your answers. Each suggestion is marked a strong, moderate or weak fit. Tick the ones you want; ticked groups are joined when you submit."
+      title={tr('Suggested groups ({count})', { count: choices.length })}
+      help={tr(
+        'Groups that may fit your answers. Each suggestion is marked a strong, moderate or weak fit. Tick the ones you want; ticked groups are joined when you submit.',
+      )}
       helpId={helpId}
       summaryRef={summaryRef}
     >
@@ -442,16 +452,18 @@ export function SessionInterviewRecommendedGroups({
         ))}
         {loading ? (
           <p role="status">
-            <InterviewBusyLabel label="Finding groups that fit your answers…" />
+            <InterviewBusyLabel label={tr('Finding groups that fit your answers…')} />
           </p>
         ) : null}
-        {loadFailed && !choices.length ? <p role="status">Groups are unavailable right now.</p> : null}
+        {loadFailed && !choices.length ? <p role="status">{tr('Groups are unavailable right now.')}</p> : null}
         {outcome.status === 'joining' ? (
           <p role="status">
-            <InterviewBusyLabel label="Joining groups…" />
+            <InterviewBusyLabel label={tr('Joining groups…')} />
           </p>
         ) : null}
-        {outcome.joined.length ? <p role="status">Joined {listNames(outcome.joined)}.</p> : null}
+        {outcome.joined.length ? (
+          <p role="status">{tr('Joined {groups}.', { groups: listNames(outcome.joined) })}</p>
+        ) : null}
         {outcome.failed.map((message, index) => (
           <p key={`${index}:${message}`} role="alert">
             {message}
@@ -459,7 +471,7 @@ export function SessionInterviewRecommendedGroups({
         ))}
         {submitted && anyTicked && outcome.status !== 'joining' ? (
           <Button color="primary" onClick={() => void joinTicked()}>
-            Join ticked groups
+            {tr('Join ticked groups')}
           </Button>
         ) : null}
         {onRefresh ? (
@@ -471,7 +483,7 @@ export function SessionInterviewRecommendedGroups({
               summaryRef.current?.focus({ preventScroll: true });
             }}
           >
-            Refresh group suggestions
+            {tr('Refresh group suggestions')}
           </Button>
         ) : null}
       </div>

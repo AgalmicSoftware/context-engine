@@ -16,6 +16,7 @@ import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import { buildSettingsSessionHref } from '../Account/loginSettingsRouteHelpers';
 import accountStyles from '../Account/Account.module.scss';
 import styles from './ToolExplorer.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 export const resolveToolSessionConfig = (slug: string, supplied: unknown): Record<string, unknown> | null => {
   if (supplied && typeof supplied === 'object' && 'slug' in supplied && normalizeSessionSlug(supplied.slug) === slug) {
@@ -108,11 +109,11 @@ const ToolExplorerSessionControl = ({
     <div
       className={`${accountStyles.globalSessionSelector} ${accountStyles.settingsSessionRoute} ${styles.activeSessionControl}`}
     >
-      <span className={accountStyles.settingsSessionLabel}>SESSION</span>
+      <span className={accountStyles.settingsSessionLabel}>{tr('SESSION')}</span>
       <span className={accountStyles.globalSessionSelectField} data-selected-label={activeDescription}>
         <select
           className={`${accountStyles.settingsSessionName} ${styles.activeSessionSelect}`}
-          aria-label="Active session"
+          aria-label={tr('Active session')}
           data-testid={E2E_TESTIDS.TOOL_EXPLORER_ACTIVE_SESSION}
           value={activeSessionSlug}
           title={activeDescription}
@@ -123,7 +124,9 @@ const ToolExplorerSessionControl = ({
           }}
         >
           {onUseInheritedSession && (
-            <option value={inheritedOptionValue}>Use global default: {inheritedSessionDescription}</option>
+            <option value={inheritedOptionValue}>
+              {tr('Use global default: {session}', { session: inheritedSessionDescription ?? '' })}
+            </option>
           )}
           {options.map((option) => (
             <option key={option.slug || 'general'} value={option.slug}>
@@ -135,8 +138,8 @@ const ToolExplorerSessionControl = ({
       <a
         href={sessionHref}
         className={accountStyles.globalSessionLink}
-        aria-label={`Open session ${activeDescription}`}
-        title={`Open session ${activeDescription}`}
+        aria-label={tr('Open session {session}', { session: String(activeDescription) })}
+        title={tr('Open session {session}', { session: String(activeDescription) })}
         target="_blank"
         rel="noopener noreferrer"
         data-testid={E2E_TESTIDS.TOOL_EXPLORER_ACTIVE_SESSION_LINK}

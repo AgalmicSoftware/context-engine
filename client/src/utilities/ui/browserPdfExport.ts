@@ -64,6 +64,7 @@ export type PdfKeepTogetherRange = { top: number; bottom: number };
 // Move a page boundary before any fitting question it would cut through. Oversize
 // blocks fall back to their smaller marked children, then ordinary page slicing.
 export function planCanvasPdfPages(height: number, pageHeight: number, ranges: PdfKeepTogetherRange[] = []) {
+  // i18n-ignore: developer error
   if (!(height > 0) || !(pageHeight > 0)) throw new Error('Invalid PDF page dimensions.');
   const pages: PdfKeepTogetherRange[] = [];
   let top = 0;
@@ -89,6 +90,7 @@ type PdfCanvas = Pick<HTMLCanvasElement, 'height' | 'width'>;
 
 const assertUsableCanvas = (canvas: PdfCanvas) => {
   if (!canvas.width || !canvas.height) {
+    // i18n-ignore: developer error
     throw new Error('PDF export capture did not produce a usable canvas.');
   }
 };
@@ -119,13 +121,16 @@ export const createPagedPdf = ({
     if (!exporter) return;
     pdf.setFontSize(8);
     pdf.setTextColor(51, 65, 85);
+    // i18n-ignore: jsPDF's built-in font draws Latin text only
     pdf.text(`Downloaded by ${exporter}`, PDF_MARGIN, pageHeight - 8);
   };
   if (exporter) {
     pdf.setProperties({
       ...(title ? { title } : {}),
       author: exporter,
+      // i18n-ignore: PDF metadata, kept with the English stamp
       subject: `Downloaded by ${exporter}`,
+      // i18n-ignore: product name
       creator: 'Context Engine',
     });
   }
@@ -148,6 +153,7 @@ export const createPagedPdf = ({
         pageCanvas.width = canvas.width;
         pageCanvas.height = bottom - top;
         const context = pageCanvas.getContext('2d');
+        // i18n-ignore: developer error
         if (!context) throw new Error('PDF page canvas is unavailable.');
         context.fillStyle = FIXED_MEDIA_LIGHT;
         context.fillRect(0, 0, pageCanvas.width, pageCanvas.height);

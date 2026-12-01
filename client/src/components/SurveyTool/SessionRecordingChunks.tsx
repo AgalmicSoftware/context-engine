@@ -3,14 +3,15 @@ import type { RollingTranscriptSegment } from '../../utilities/audio/rollingTran
 import { buildPublicUrlPath } from '../../utilities/ui/publicUrl';
 import styles from './SessionRecordingChunks.module.scss';
 import recorderStyles from './SurveyTool.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 const STATUS_LABELS = {
-  recording: 'Recording',
-  queued: 'Waiting to upload',
-  transcribing: 'Uploading',
-  complete: 'Transcribed',
-  failed: 'Failed',
-  retrying: 'Retrying',
+  recording: tr('Recording'),
+  queued: tr('Waiting to upload'),
+  transcribing: tr('Uploading'),
+  complete: tr('Transcribed'),
+  failed: tr('Failed'),
+  retrying: tr('Retrying'),
 };
 
 type Props = {
@@ -54,7 +55,7 @@ export function SessionRecordingChunks({
             className={recorderStyles.sessionRecordingButton}
             onClick={() => retryable.forEach((segment) => onRetry(segment.id))}
           >
-            Retry transcription
+            {tr('Retry transcription')}
           </button>
         )}
         {downloadableChunkIds.length > 0 && (
@@ -70,52 +71,56 @@ export function SessionRecordingChunks({
                 await onDownloadRecording(setPercent);
                 setDownloaded(true);
               } catch (error) {
-                setDownloadError(error instanceof Error ? error.message : 'Could not export this recording.');
+                setDownloadError(error instanceof Error ? error.message : tr('Could not export this recording.'));
               } finally {
                 setDownloading(false);
               }
             }}
           >
-            {downloading ? `Preparing MP3… ${percent}%` : 'Download audio'}
+            {downloading ? tr('Preparing MP3… {percent}%', { percent }) : tr('Download audio')}
           </button>
         )}
       </div>
       {errors.map((error) => (
         <p key={error}>
           {/anonymous access denied.*transcribe|workerAuthority\.anonymousScopes/i.test(error || '')
-            ? 'This attempt was blocked by the session’s access settings. Retry if access has been enabled, or sign in.'
+            ? tr(
+                'This attempt was blocked by the session’s access settings. Retry if access has been enabled, or sign in.',
+              )
             : error}
         </p>
       ))}
       {(downloaded || downloading || downloadError) && (
         <small>
-          MP3 encoder: LAME (Alex Zhukov and contributors).{' '}
+          {tr('MP3 encoder: LAME (Alex Zhukov and contributors).')}{' '}
           <a href={buildPublicUrlPath('/licenses/lamejs/README.txt')} target="_blank" rel="noreferrer">
-            License &amp; source
+            {tr('License & source')}
           </a>
         </small>
       )}
       {downloadError && <p role="alert">{downloadError}</p>}
       {(downloadError || storageFailed) && downloadableChunkIds.length > 0 && (
-        <ol className={styles.chunks} aria-label="Original audio downloads" data-testid="ce-recording-chunks">
+        <ol className={styles.chunks} aria-label={tr('Original audio downloads')} data-testid="ce-recording-chunks">
           {segments
             .filter((segment) => downloadableChunkIds.includes(segment.id))
             .map((segment) => (
               <li key={segment.id}>
                 <div className={styles.row}>
                   <strong>
-                    {segment.source === 'text' ? 'Transcript' : 'Audio'} {segment.index + 1}
+                    {segment.source === 'text'
+                      ? tr('Transcript {number}', { number: segment.index + 1 })
+                      : tr('Audio {number}', { number: segment.index + 1 })}
                   </strong>
-                  <span role="status">{segment.source === 'text' ? 'Added' : STATUS_LABELS[segment.status]}</span>
+                  <span role="status">{segment.source === 'text' ? tr('Added') : STATUS_LABELS[segment.status]}</span>
                   <div className={styles.actions}>
                     {downloadableChunkIds.includes(segment.id) ? (
                       <button
                         type="button"
                         className={recorderStyles.sessionRecordingButton}
                         onClick={() => onDownload(segment.id)}
-                        aria-label={`Download chunk ${segment.index + 1}`}
+                        aria-label={tr('Download chunk {number}', { number: segment.index + 1 })}
                       >
-                        Download audio
+                        {tr('Download audio')}
                       </button>
                     ) : null}
                   </div>

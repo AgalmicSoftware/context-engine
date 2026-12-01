@@ -69,6 +69,7 @@ import { subscribeCacheUpdates, updateCacheAtomic, writeCacheOptimistic } from '
 import { applyBookmarkChange, type BookmarkList } from '../../utilities/cache/bookmarkChanges';
 import { createCacheUpdateCoalescer } from '../../utilities/cache/cacheUpdateCoalescer.js';
 import { generateQuestionId as generateSharedQuestionId } from '../../utilities/shared/questionUtils.mjs';
+import { DEFAULT_VOICE_CREDITS } from '../../../../shared/questions/quadraticAllocation.mjs';
 import { notify } from '../../utilities/ui/notify.js';
 import { copyText, selectText } from '../../utilities/ui/copyText';
 import { guardLeaving } from '../../utilities/ui/leaveGuards';
@@ -180,6 +181,7 @@ import {
   resolveCreateSurveyQuestionBookmarkStyle,
   resolveCreateSurveyToggleKnobStyle,
 } from './createQuestionsAndSurveysDisplayHelpers';
+import { tr } from '../../utilities/i18n/translate';
 export { sanitizeDocumentUrls } from './createQuestionsAndSurveysDocumentUrlHelpers';
 export {
   hasSubmittedResourcesInManagedCache,
@@ -648,8 +650,19 @@ const mergeCreateSurveySessionConfigWithRegistry = ({
 const writeCreateSurveyCacheOptimistic: CreateSurveyCacheWriter = writeCacheOptimistic;
 const contractScriptsForSubmit: CreateSurveyContractScriptsWithSession = contractScripts;
 
-const DOCUMENT_URL_ERROR_TEXT =
-  'Document URLs must use http://, https://, a root-relative path (/...), ar://, or a supported Lit encrypted-doc URL.';
+const DOCUMENT_URL_ERROR_TEXT = tr(
+  'Document URLs must use http://, https://, a root-relative path (/...), ar://, or a supported Lit encrypted-doc URL.',
+);
+// A question's header names the known types in the chosen language; any other type id shows capitalized.
+const QUESTION_TYPE_HEADER_LABELS = new Map([
+  ['binary', tr('Binary')],
+  ['rating', tr('Rating')],
+  ['multichoice', tr('Multichoice')],
+  ['quadratic', tr('Quadratic')],
+  ['freeform', tr('Freeform')],
+]);
+const questionTypeHeaderLabel = (type: string): string =>
+  QUESTION_TYPE_HEADER_LABELS.get(type) || type.charAt(0).toUpperCase() + type.slice(1);
 
 const ensureManagedSurveysNet = (current: unknown = {}, netId: unknown = ''): ManagedCacheSnapshot => {
   const next: ManagedCacheSnapshot = isObjectLikeRecord(current) ? { ...current } : {};
@@ -727,6 +740,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
     this.state = {
       title: '',
       questions: [],
+      // i18n-ignore: sentinel compared as "no type chosen", never shown
       addingQuestionType: 'Question Type',
       surveySubmitted: false,
       surveyHash: '',
@@ -771,7 +785,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
       aiPromptText: '',
       aiPromptLoaded: false,
       aiPromptCopySuccess: false,
-      aiPromptModelLabel: 'Configured model',
+      aiPromptModelLabel: tr('Configured model'),
 
       // Wagmi network switch requirement
       needsNetworkSwitch: false,
@@ -1144,7 +1158,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
       this.setState(buildCreateSurveyAiPromptModelLabelPatch(formatAiPromptModelLabel(aiCfg)));
     } catch {
       if (!this._isMounted) return;
-      this.setState(buildCreateSurveyAiPromptModelLabelPatch('Configured model'));
+      this.setState(buildCreateSurveyAiPromptModelLabelPatch(tr('Configured model')));
     }
   };
 
@@ -1475,7 +1489,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
   copyUnfinishedSurveyDraft = async (): Promise<void> => {
     const serializedDraft = this.serializeUnfinishedSurveyDraft();
     if (await copyText(serializedDraft)) {
-      notify.success('Draft copied to clipboard');
+      notify.success(tr('Draft copied to clipboard'));
       return;
     }
     let url: string | null = null;
@@ -1486,9 +1500,9 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
       anchor.download = 'context-engine-draft.json';
       document.body.appendChild(anchor);
       anchor.click();
-      notify.success("Copying isn't allowed here, so the draft is downloading instead.");
+      notify.success(tr("Copying isn't allowed here, so the draft is downloading instead."));
     } catch (_) {
-      notify.warn('Draft could not be copied or downloaded.');
+      notify.warn(tr('Draft could not be copied or downloaded.'));
     } finally {
       anchor.remove();
       const downloadUrl = url;
@@ -1496,16 +1510,22 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
     }
   };
 
-  // Copies text for a tap. Where copying is refused, text the page shows is selected to copy by hand.
-  copyWithNotice = (text: string, what: string, shown: Element | null, onCopied?: () => void): void => {
+  // Copies text for a tap. Where copying is refused, text the page shows is selected to copy by hand: `selected`
+  // is the notice then, `refused` the notice when nothing is shown.
+  copyWithNotice = (
+    text: string,
+    notices: { refused: string; selected?: string },
+    shown: Element | null,
+    onCopied?: () => void,
+  ): void => {
     void copyText(text).then((copied) => {
       if (copied) {
-        notify.success('Copied to clipboard');
+        notify.success(tr('Copied to clipboard'));
         onCopied?.();
-      } else if (shown) {
+      } else if (shown && notices.selected) {
         selectText(shown);
-        notify.error(`Copying isn't allowed here, so the ${what} is selected. Copy it yourself.`);
-      } else notify.error(`Copying isn't allowed here, so the ${what} wasn't copied.`);
+        notify.error(notices.selected);
+      } else notify.error(notices.refused);
     });
   };
 
@@ -1522,6 +1542,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
     if (this.props.preformedQuestions?.length) return;
     try {
       const storage = getCreateSurveyDraftStorage();
+      // i18n-ignore: caught below and only logged
       if (!storage) throw new Error('Draft storage is unavailable');
       const serializedDraft = this.serializeUnfinishedSurveyDraft();
       if (serializedDraft === this._lastSavedUnfinishedSurveyJson && !this.state.draftSaveFailed) return;
@@ -1622,6 +1643,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
 
         return {
           questions: [...questions, newQuestionDraft.question],
+          // i18n-ignore: sentinel compared as "no type chosen", never shown
           addingQuestionType: 'Question Type',
           focusTargetUiKey: newQuestionDraft.uiKey, // Set focus target instead of scroll
         };
@@ -2321,7 +2343,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
       }
       this.setState(
         buildCreateSurveySubmitFailurePatch(
-          `Log in to create ${this.state.isStandaloneQuestion ? 'questions' : 'this survey'}.`,
+          this.state.isStandaloneQuestion ? tr('Log in to create questions.') : tr('Log in to create this survey.'),
         ),
       );
       return;
@@ -2330,7 +2352,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
     const initialSessionConfig = this.getResolvedSessionConfig();
     const initialProjection = resolveSessionCapabilityProjection(initialSessionConfig);
     if (claimsWorkerCanonicalAuthority(initialSessionConfig) && !initialProjection.profileValid) {
-      this.setState(buildCreateSurveySubmitFailurePatch('Invalid Worker-canonical session profile.'));
+      this.setState(buildCreateSurveySubmitFailurePatch(tr('Invalid Worker-canonical session profile.')));
       return;
     }
     const isWorkerCanonicalAuthoring = initialProjection.profileValid && initialProjection.isWorkerCanonical;
@@ -2414,13 +2436,17 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
     if (needsLit) {
       if (!submitProps.account) {
         setPublicationState(
-          buildCreateSurveySubmitFailurePatch(`Connect a ${t('walletLower')} to encrypt this survey.`),
+          buildCreateSurveySubmitFailurePatch(
+            tr('Connect a {wallet} to encrypt this survey.', { wallet: t('walletLower') }),
+          ),
         );
         return;
       }
       if (!litHooks || typeof litHooks.saveKey !== 'function') {
         setPublicationState(
-          buildCreateSurveySubmitFailurePatch(`Lit hooks not initialized; connect a ${t('walletLower')} to encrypt.`),
+          buildCreateSurveySubmitFailurePatch(
+            tr('Lit hooks not initialized; connect a {wallet} to encrypt.', { wallet: t('walletLower') }),
+          ),
         );
         return;
       }
@@ -2446,7 +2472,11 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
       if (!selectedGateIds.length) return;
       if (Array.isArray(recipients) && recipients.length > 0) return;
       throw new Error(
-        `Selected lock ${selectedGateIds.length === 1 ? t('gateLower') : t('gatesLower')} (${selectedGateIds.join(', ')}) for ${scopeLabel || 'content'} do not resolve to valid Lit recipients.`,
+        tr('Selected lock {gates} ({ids}) for {scope} do not resolve to valid Lit recipients.', {
+          gates: selectedGateIds.length === 1 ? t('gateLower') : t('gatesLower'),
+          ids: selectedGateIds.join(', '),
+          scope: String(scopeLabel || tr('content')),
+        }),
       );
     };
 
@@ -2461,10 +2491,10 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
       if (isEncryptableFieldValueEmpty(value)) return { value, encrypted: null };
 
       if (!litHooks || typeof litHooks.saveKey !== 'function') {
-        throw new Error('Lit hooks not initialized.');
+        throw new Error(tr('Lit hooks not initialized.'));
       }
       if (!Array.isArray(recipients) || recipients.length === 0) {
-        throw new Error(`Selected ${t('gateLower')} does not provide any Lit recipients.`);
+        throw new Error(tr('Selected {gate} does not provide any Lit recipients.', { gate: t('gateLower') }));
       }
 
       const combinedAccessControlConditions = combineLitRecipientAccessControlConditions(recipients);
@@ -2496,7 +2526,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
     try {
       if (isStandaloneQuestion) {
         if (questions.length === 0) {
-          alert('Please add at least one question.');
+          alert(tr('Please add at least one question.'));
           setPublicationState(buildCreateSurveySubmitResetPatch());
           return;
         }
@@ -2522,7 +2552,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
             requireRecipientsForGateSelection({
               gateIds: effectiveGateIds,
               recipients: questionEncryption?.recipients,
-              scopeLabel: `question ${q.id}`,
+              scopeLabel: tr('question {id}', { id: String(q.id) }),
             });
 
             if (questionEncryption && questionEncryption.recipients.length) {
@@ -2671,7 +2701,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
         );
       } else {
         if (!title.trim()) {
-          alert('Please enter a survey title.');
+          alert(tr('Please enter a survey title.'));
           setPublicationState(buildCreateSurveySubmitResetPatch());
           return;
         }
@@ -2679,7 +2709,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
         const surveyIDForUpload = submittedSurveyId;
         if (!surveyIDForUpload) {
           setPublicationState(
-            buildCreateSurveySubmitBlockingErrorPatch('Internal error: Survey ID could not be generated.'),
+            buildCreateSurveySubmitBlockingErrorPatch(tr('Internal error: Survey ID could not be generated.')),
           );
           return;
         }
@@ -2703,7 +2733,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
             requireRecipientsForGateSelection({
               gateIds: effectiveGateIds,
               recipients: questionEncryption?.recipients,
-              scopeLabel: `question ${q.id}`,
+              scopeLabel: tr('question {id}', { id: String(q.id) }),
             });
 
             if (questionEncryption && questionEncryption.recipients.length) {
@@ -2712,6 +2742,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
               const promptResult = await encryptValueWithRecipients({
                 value: q.prompt,
                 maskedValue: '[encrypted]',
+                // i18n-ignore: encryption context id
                 contextLabel: `survey:${surveyIDForUpload}:question:${q.id}:prompt`,
                 surveyId: surveyIDForUpload,
                 qId: `${q.id}:prompt`,
@@ -2724,6 +2755,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
                 const optionsResult = await encryptValueWithRecipients({
                   value: validOptions,
                   maskedValue: [],
+                  // i18n-ignore: encryption context id
                   contextLabel: `survey:${surveyIDForUpload}:question:${q.id}:options`,
                   surveyId: surveyIDForUpload,
                   qId: `${q.id}:options`,
@@ -2737,6 +2769,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
                 const tagsResult = await encryptValueWithRecipients({
                   value: cleanTags,
                   maskedValue: [],
+                  // i18n-ignore: encryption context id
                   contextLabel: `survey:${surveyIDForUpload}:question:${q.id}:tags`,
                   surveyId: surveyIDForUpload,
                   qId: `${q.id}:tags`,
@@ -2801,7 +2834,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
         requireRecipientsForGateSelection({
           gateIds: resolvedSurveyLockGateIds,
           recipients: surveyEncryption?.recipients,
-          scopeLabel: 'survey',
+          scopeLabel: tr('survey'),
         });
 
         if (surveyEncryption && surveyEncryption.recipients.length) {
@@ -2986,7 +3019,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
         ?.resetSubmitProgress;
       setPublicationState(
         buildCreateSurveySubmitCatchPatch({
-          errorMessage: getErrorMessage(error, 'An error occurred during submission.'),
+          errorMessage: getErrorMessage(error, tr('An error occurred during submission.')),
           shouldResetSubmitProgress,
           showSubmitSteps: this.state.showSubmitSteps,
           submitStep: this.state.submitStep,
@@ -2999,7 +3032,14 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
     const { isSubmitting, submissionError } = this.state;
     if (isSubmitting) return;
     if (submissionError) {
-      this.copyWithNotice(submissionError, 'error', this.submissionErrorRef.current);
+      this.copyWithNotice(
+        submissionError,
+        {
+          refused: tr("Copying isn't allowed here, so the error wasn't copied."),
+          selected: tr("Copying isn't allowed here, so the error is selected. Copy it yourself."),
+        },
+        this.submissionErrorRef.current,
+      );
       return;
     }
     this.createSurvey();
@@ -3010,13 +3050,20 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
   };
 
   copyQuestionIdToClipboard = (qid: unknown): void => {
-    this.copyWithNotice(String(qid), 'question ID', null);
+    this.copyWithNotice(
+      String(qid),
+      { refused: tr("Copying isn't allowed here, so the question ID wasn't copied.") },
+      null,
+    );
   };
 
   copySurveyIdToClipboard = (surveyID: unknown): void => {
     if (!surveyID) return;
-    this.copyWithNotice(String(surveyID), 'survey ID', null, () =>
-      this.setCopySuccessState('copySurveyIdSuccess', 2000),
+    this.copyWithNotice(
+      String(surveyID),
+      { refused: tr("Copying isn't allowed here, so the survey ID wasn't copied.") },
+      null,
+      () => this.setCopySuccessState('copySurveyIdSuccess', 2000),
     );
   };
 
@@ -3025,7 +3072,9 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
     if (!finalID) return;
     const slug = this.getActiveSessionSlug();
     const link = `${window.location.origin}/survey/${String(finalID)}${slug ? `?session=${encodeURIComponent(slug)}` : ''}`;
-    this.copyWithNotice(link, 'link', null, () => this.setCopySuccessState('copySurveyLinkSuccess', 2000));
+    this.copyWithNotice(link, { refused: tr("Copying isn't allowed here, so the link wasn't copied.") }, null, () =>
+      this.setCopySuccessState('copySurveyLinkSuccess', 2000),
+    );
   };
 
   handleAutoQuestionsGenerated: (
@@ -3163,7 +3212,11 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
   };
 
   copyJsonPreview = (jsonData: unknown, shown: Element | null): void => {
-    this.copyWithNotice(JSON.stringify(jsonData, null, 2), 'JSON', shown, () =>
+    const notices = {
+      refused: tr("Copying isn't allowed here, so the JSON wasn't copied."),
+      selected: tr("Copying isn't allowed here, so the JSON is selected. Copy it yourself."),
+    };
+    this.copyWithNotice(JSON.stringify(jsonData, null, 2), notices, shown, () =>
       this.setCopySuccessState('copyJsonSuccess', 1500),
     );
   };
@@ -3188,7 +3241,11 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
   copyAIPromptToClipboard = (event: React.MouseEvent<HTMLButtonElement>): void => {
     const text = this.state.aiPromptText || '';
     if (!text) return;
-    this.copyWithNotice(text, 'prompt', event.currentTarget.parentElement?.querySelector('pre') ?? null, () =>
+    const notices = {
+      refused: tr("Copying isn't allowed here, so the prompt wasn't copied."),
+      selected: tr("Copying isn't allowed here, so the prompt is selected. Copy it yourself."),
+    };
+    this.copyWithNotice(text, notices, event.currentTarget.parentElement?.querySelector('pre') ?? null, () =>
       this.setCopySuccessState('aiPromptCopySuccess', 1500),
     );
   };
@@ -3203,35 +3260,38 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
     if (type === 'binary') {
       return (
         <div style={CREATE_SURVEY_TYPE_PREVIEW_BOX_STYLE}>
-          <div style={CREATE_SURVEY_TYPE_PREVIEW_HEADING_STYLE}>Example:</div>
-          {pill('Agree')}
-          {pill('Unsure')}
-          {pill('Disagree')}
+          <div style={CREATE_SURVEY_TYPE_PREVIEW_HEADING_STYLE}>{tr('Example:')}</div>
+          {pill(tr('Agree'))}
+          {pill(tr('Unsure'))}
+          {pill(tr('Disagree'))}
         </div>
       );
     }
-    if (type === 'quadratic') return <p>99 voice credits. +3 or −3 votes costs 9 credits.</p>;
+    if (type === 'quadratic')
+      return (
+        <p>{tr('{credits} voice credits. +3 or −3 votes costs 9 credits.', { credits: DEFAULT_VOICE_CREDITS })}</p>
+      );
     if (type === 'multichoice') {
       return (
         <div style={CREATE_SURVEY_TYPE_PREVIEW_BOX_STYLE}>
-          <div style={CREATE_SURVEY_TYPE_PREVIEW_HEADING_STYLE}>Example options:</div>
-          {pill('Option A')}
-          {pill('Option B')}
-          {pill('Option C')}
+          <div style={CREATE_SURVEY_TYPE_PREVIEW_HEADING_STYLE}>{tr('Example options:')}</div>
+          {pill(tr('Option A'))}
+          {pill(tr('Option B'))}
+          {pill(tr('Option C'))}
         </div>
       );
     }
     if (type === 'rating') {
       return (
         <div style={CREATE_SURVEY_TYPE_PREVIEW_BOX_STYLE}>
-          <div style={CREATE_SURVEY_TYPE_PREVIEW_HEADING_STYLE}>Example slider (0–10)</div>
+          <div style={CREATE_SURVEY_TYPE_PREVIEW_HEADING_STYLE}>{tr('Example slider (0–10)')}</div>
           <div style={CREATE_SURVEY_RATING_PREVIEW_TRACK_STYLE} />
         </div>
       );
     }
     return (
       <div style={CREATE_SURVEY_TYPE_PREVIEW_BOX_STYLE}>
-        <div style={CREATE_SURVEY_TYPE_PREVIEW_HEADING_STYLE}>Example freeform input</div>
+        <div style={CREATE_SURVEY_TYPE_PREVIEW_HEADING_STYLE}>{tr('Example freeform input')}</div>
         <div style={CREATE_SURVEY_FREEFORM_PREVIEW_STYLE} />
       </div>
     );
@@ -3252,19 +3312,19 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
   renderTypeSelector: () => React.ReactNode = () => {
     return (
       <div className={styles.typeSelectorBlock}>
-        <div className={styles.typeSelectorLabel}>Choose Question Type</div>
-        <div className={styles.typeSelectorGrid} role="group" aria-label="Question types">
+        <div className={styles.typeSelectorLabel}>{tr('Choose Question Type')}</div>
+        <div className={styles.typeSelectorGrid} role="group" aria-label={tr('Question types')}>
           <button
             type="button"
             className={styles.typeButton}
             onClick={() => this.quickAdd('binary')}
-            aria-label="Add Binary question"
+            aria-label={tr('Add Binary question')}
           >
-            <div className={styles.typeTitle}>Binary</div>
+            <div className={styles.typeTitle}>{tr('Binary')}</div>
             <div className={styles.typePreviewRow}>
-              <span className={buildCreateSurveyTypePillClassName(styles, 'agree')}>Agree</span>
-              <span className={buildCreateSurveyTypePillClassName(styles, 'unsure')}>Unsure</span>
-              <span className={buildCreateSurveyTypePillClassName(styles, 'disagree')}>Disagree</span>
+              <span className={buildCreateSurveyTypePillClassName(styles, 'agree')}>{tr('Agree')}</span>
+              <span className={buildCreateSurveyTypePillClassName(styles, 'unsure')}>{tr('Unsure')}</span>
+              <span className={buildCreateSurveyTypePillClassName(styles, 'disagree')}>{tr('Disagree')}</span>
             </div>
           </button>
 
@@ -3272,9 +3332,9 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
             type="button"
             className={styles.typeButton}
             onClick={() => this.quickAdd('rating')}
-            aria-label="Add Rating question"
+            aria-label={tr('Add Rating question')}
           >
-            <div className={styles.typeTitle}>Rating</div>
+            <div className={styles.typeTitle}>{tr('Rating')}</div>
             <div className={styles.ratingPreview} aria-hidden="true">
               <span className={styles.ratingPreviewEndpoint}>1</span>
               <span className={styles.ratingPreviewWrap}>
@@ -3289,13 +3349,13 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
             type="button"
             className={styles.typeButton}
             onClick={() => this.quickAdd('multichoice')}
-            aria-label="Add Multichoice question"
+            aria-label={tr('Add Multichoice question')}
           >
-            <div className={styles.typeTitle}>Multichoice</div>
+            <div className={styles.typeTitle}>{tr('Multichoice')}</div>
             <div className={styles.typePreviewRow}>
-              <span className={styles.pill}>Option 1</span>
-              <span className={styles.pill}>Option 2</span>
-              <span className={styles.pill}>Option 3</span>
+              <span className={styles.pill}>{tr('Option 1')}</span>
+              <span className={styles.pill}>{tr('Option 2')}</span>
+              <span className={styles.pill}>{tr('Option 3')}</span>
             </div>
           </button>
 
@@ -3303,9 +3363,9 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
             type="button"
             className={styles.typeButton}
             onClick={() => this.quickAdd('quadratic')}
-            aria-label="Add Quadratic allocation question"
+            aria-label={tr('Add Quadratic allocation question')}
           >
-            <div className={styles.typeTitle}>Quadratic allocation</div>
+            <div className={styles.typeTitle}>{tr('Quadratic allocation')}</div>
             <QuadraticTypePreview />
           </button>
 
@@ -3313,11 +3373,11 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
             type="button"
             className={styles.typeButton}
             onClick={() => this.quickAdd('freeform')}
-            aria-label="Add Freeform question"
+            aria-label={tr('Add Freeform question')}
           >
-            <div className={styles.typeTitle}>Freeform</div>
+            <div className={styles.typeTitle}>{tr('Freeform')}</div>
             <div className={styles.freeformPreview} aria-hidden="true">
-              Write an answer...
+              {tr('Write an answer...')}
             </div>
           </button>
         </div>
@@ -3432,7 +3492,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
           <div className={styles.surveyTitleRow}>
             <Input
               className={styles.surveyTitleInput}
-              placeholder="Title"
+              placeholder={tr('Title')}
               data-testid={E2E_TESTIDS.CREATE_TITLE}
               value={title}
               onChange={this.handleTitleChange}
@@ -3467,7 +3527,10 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
                   target="cs-survey-gate-tip"
                   className={styles.tooltipBubble}
                 >
-                  {`Holders of the selected ${t('sbtsLower')} can unlock locked content; the session worker operator can read it too.`}
+                  {tr(
+                    'Holders of the selected {sbts} can unlock locked content; the session worker operator can read it too.',
+                    { sbts: t('sbtsLower') },
+                  )}
                 </CETooltip>
               </div>
             ) : null}
@@ -3480,7 +3543,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
             <div className={styles.docUrlInputGroup}>
               <Input
                 className={styles.docUrlInput}
-                placeholder="Source document URL (optional)"
+                placeholder={tr('Source document URL (optional)')}
                 value={this.state.docURLInput || ''}
                 onChange={this.handleDocURLInputChange}
                 onKeyDown={this.handleDocUrlKeyDown}
@@ -3504,12 +3567,12 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
 
             {safeDocumentUrls.length > 0 && (
               <div className={styles.documentUrlDisplay}>
-                <strong>Attached Document URL(s):</strong>
+                <strong>{tr('Attached Document URL(s):')}</strong>
                 <ul>
                   {safeDocumentUrls.map((url: string, idx: number) => (
                     <li key={idx} className={styles.documentUrlItem}>
                       {litStorage.isLitArweaveUrl(url) ? (
-                        <span className={styles.documentUrlEncrypted}>Encrypted doc ({url})</span>
+                        <span className={styles.documentUrlEncrypted}>{tr('Encrypted doc ({url})', { url })}</span>
                       ) : (
                         <a
                           href={normalizeArweaveUrl(url, { contextLabel: 'create_survey_document_url' })}
@@ -3522,7 +3585,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
                       <span
                         className={styles.removeDocumentUrlButton}
                         onClick={() => this.removeDocumentURL(idx)}
-                        title="Remove URL"
+                        title={tr('Remove URL')}
                       >
                         <FontAwesomeIcon icon={faTimes} />
                       </span>
@@ -3568,7 +3631,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
           const removeQuestionButton = (
             <Button
               className={styles.removeQuestionButton}
-              aria-label="Remove question"
+              aria-label={tr('Remove question')}
               onClick={() => this.removeQuestion(qIndex)}
             >
               <FontAwesomeIcon icon={faTimes} />
@@ -3581,7 +3644,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
                 <div key={`option-${question.uiKey || qIndex}-${oIndex}`} className={styles.optionItem}>
                   <AutoGrowTextarea
                     singleLine
-                    placeholder={`Option ${oIndex + 1}`}
+                    placeholder={tr('Option {number}', { number: oIndex + 1 })}
                     value={option}
                     onChange={(e: CreateSurveyInputValueEvent) =>
                       this.handleOptionChange(qIndex, oIndex, e.target.value)
@@ -3600,7 +3663,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
                     data-testid={E2E_TESTIDS.CREATE_QUESTION_ADD_OPTION}
                     onClick={() => this.addOption(qIndex)}
                   >
-                    <FontAwesomeIcon icon={faPlus} /> Add Option
+                    <FontAwesomeIcon icon={faPlus} /> {tr('Add Option')}
                   </Button>
                 )}
                 {question.type === 'quadratic' && (
@@ -3617,14 +3680,14 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
                       })
                     }
                   >
-                    {`Credits: ${voiceCredits}`}
+                    {tr('Credits: {credits}', { credits: voiceCredits })}
                   </button>
                 )}
               </div>
               {question.type === 'quadratic' && budgetOpen && (
                 <div id={budgetPanelId} className={styles.creditsPanel}>
                   <label htmlFor={`quadratic-budget-${budgetKey}`}>
-                    Voice credits per respondent for this question
+                    {tr('Voice credits per respondent for this question')}
                   </label>
                   <div className={styles.creditsSliderRow}>
                     <span aria-hidden="true">1</span>
@@ -3642,7 +3705,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
                     />
                     <span aria-hidden="true">{this.state.quadraticBudgetSliderMax}</span>
                   </div>
-                  <p>Votes cost their square; unused credits are allowed.</p>
+                  <p>{tr('Votes cost their square; unused credits are allowed.')}</p>
                 </div>
               )}
               {/* Single-select limits multichoice answers to one option. */}
@@ -3657,7 +3720,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
                         this.handleQuestionChange(qIndex, 'singleSelect', e.target.checked)
                       }
                     />
-                    <span>One Selection Only</span>
+                    <span>{tr('One Selection Only')}</span>
                     <FontAwesomeIcon
                       icon={faQuestionCircle}
                       className={styles.tooltip}
@@ -3669,7 +3732,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
                       target={`singleSelectTooltip-${question.uiKey || qIndex}`}
                       className={styles.tooltipBubble}
                     >
-                      Single-select limits respondents to one option. Multi-select allows multiple choices.
+                      {tr('Single-select limits respondents to one option. Multi-select allows multiple choices.')}
                     </CETooltip>
                   </label>
                 </div>
@@ -3687,9 +3750,10 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
               <div className={styles.questionHeader}>
                 {!this.props.interviewQuestionReview && (
                   <strong className={styles.questionTypeText}>
-                    #{qIndex + 1}:{' '}
-                    {question.type ? question.type.charAt(0).toUpperCase() + question.type.slice(1) : 'Unknown Type'}{' '}
-                    Question
+                    {tr('#{number}: {type} Question', {
+                      number: qIndex + 1,
+                      type: question.type ? questionTypeHeaderLabel(question.type) : tr('Unknown Type'),
+                    })}
                   </strong>
                 )}
                 <div className={styles.questionHeaderActions}>
@@ -3728,7 +3792,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
                                 }, this.saveToLocalStorage);
                               }}
                             />
-                            inherit
+                            {tr('inherit')}
                           </label>
                         )}
 
@@ -3798,7 +3862,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
                     this._promptRefs[question.uiKey] = el;
                   }}
                   className={styles.questionPromptInput}
-                  placeholder="Question prompt"
+                  placeholder={tr('Question prompt')}
                   data-testid={E2E_TESTIDS.CREATE_QUESTION_PROMPT}
                   value={question.prompt || ''}
                   onChange={(e: CreateSurveyInputValueEvent) =>
@@ -3838,8 +3902,8 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
                           <button
                             type="button"
                             className={styles.revealTagInputButton}
-                            aria-label="Add tag"
-                            title="Add tag"
+                            aria-label={tr('Add tag')}
+                            title={tr('Add tag')}
                             onClick={activateTagInput}
                             onKeyDown={(event) => {
                               if (event.key === 'Enter' || event.key === ' ') {
@@ -3859,7 +3923,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
                               this._tagInputRefs[tagInputKey] = el;
                             }}
                             type="text"
-                            placeholder="Add tag"
+                            placeholder={tr('Add tag')}
                             data-testid={E2E_TESTIDS.CREATE_QUESTION_TAG_INPUT}
                             value={question.currentTagInputValue || ''}
                             onFocus={() => {
@@ -3888,7 +3952,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
                               className={styles.addTagButton}
                               data-testid={E2E_TESTIDS.CREATE_QUESTION_ADD_TAG}
                               onClick={() => this.processTagInput(qIndex)}
-                              title="Add Tag"
+                              title={tr('Add Tag')}
                             >
                               <FontAwesomeIcon icon={faCheck} />
                             </button>
@@ -3903,8 +3967,8 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
                               disabled={question.isGeneratingTags || !question.prompt.trim()}
                               title={
                                 !question.prompt.trim()
-                                  ? 'Enter a question prompt to generate tags'
-                                  : 'Generate tags using AI'
+                                  ? tr('Enter a question prompt to generate tags')
+                                  : tr('Generate tags using AI')
                               }
                             >
                               {question.isGeneratingTags ? (
@@ -3961,7 +4025,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
                         Boolean(this.props.submitDisabled))
                 }
                 aria-busy={isSubmitting ? 'true' : 'false'}
-                title={submissionError ? 'Click to copy error' : undefined}
+                title={submissionError ? tr('Click to copy error') : undefined}
               >
                 {isSubmitting && (
                   <span
@@ -3974,23 +4038,23 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
                   {isSubmitting ? (
                     <>
                       <FontAwesomeIcon icon={faSpinner} spin style={CREATE_SURVEY_SUBMIT_ICON_STYLE} />
-                      Submitting...
+                      {tr('Submitting...')}
                     </>
                   ) : submissionError ? (
                     <>
                       <FontAwesomeIcon icon={faExclamationCircle} style={CREATE_SURVEY_SUBMIT_ICON_STYLE} />
                       {submissionError}
-                      <span className={styles.copyHint}>&nbsp;— click to copy</span>
+                      <span className={styles.copyHint}>{tr(' — click to copy')}</span>
                     </>
                   ) : !isPureWorkerCanonicalAuthoring &&
                     this.state.needsNetworkSwitch &&
                     this.props.provider === 'wagmi' &&
                     this.props.loginComplete ? (
-                    'Switch to correct network → Submit'
+                    tr('Switch to correct network → Submit')
                   ) : isStandaloneQuestion ? (
-                    this.props.questionSubmitLabel || 'Create Questions'
+                    this.props.questionSubmitLabel || tr('Create Questions')
                   ) : (
-                    'Create Survey'
+                    tr('Create Survey')
                   )}
                 </span>
               </Button>,
@@ -4004,7 +4068,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
                     icon={submitStep === 1 ? faSpinner : submitStep > 1 ? faCheck : faExclamationCircle}
                     spin={submitStep === 1}
                   />
-                  <span>{isWorkerCanonicalAuthoring ? 'Store in session' : 'Upload Arweave'}</span>
+                  <span>{isWorkerCanonicalAuthoring ? tr('Store in session') : tr('Upload Arweave')}</span>
                 </div>
                 <div className={buildCreateSurveyProgressStepClassName(styles, submitStep, 2)}>
                   <FontAwesomeIcon
@@ -4014,14 +4078,14 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
                   <span>
                     {isWorkerCanonicalAuthoring
                       ? isStandaloneQuestion
-                        ? 'Update question index'
-                        : 'Update survey index'
-                      : 'Submit Contract'}
+                        ? tr('Update question index')
+                        : tr('Update survey index')
+                      : tr('Submit Contract')}
                   </span>
                 </div>
                 <div className={buildCreateSurveyProgressStepClassName(styles, submitStep, 3)}>
                   <FontAwesomeIcon icon={submitStep === 3 ? faCheck : faExclamationCircle} />
-                  <span>Done</span>
+                  <span>{tr('Done')}</span>
                 </div>
               </div>
             )}
@@ -4030,16 +4094,16 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
 
         {submissionError && !isSubmitting && (
           <div className={styles.errorMessage} ref={this.submissionErrorRef}>
-            Error: {submissionError}
+            {tr('Error: {message}', { message: submissionError })}
           </div>
         )}
 
         {questionsAddedSuccessfully && (
           <div className={styles.surveySubmissionConfirmation} data-testid={E2E_TESTIDS.CREATE_SUCCESS}>
-            <h3>Questions Added Successfully!</h3>
+            <h3>{tr('Questions Added Successfully!')}</h3>
             {uploadedQuestions && uploadedQuestions.length > 0 && (
               <div className={styles.uploadedQuestionsList} data-testid={E2E_TESTIDS.CREATE_UPLOADED_QUESTIONS}>
-                <h4>Uploaded Questions:</h4>
+                <h4>{tr('Uploaded Questions:')}</h4>
                 <ul>
                   {uploadedQuestionEntries.map((entry, index: number) => {
                     const { questionId } = entry;
@@ -4070,7 +4134,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
                             href={normalizeArweaveUrl(arweaveTxId, { contextLabel: 'create_survey_question_link' })}
                             target="_blank"
                             rel="noopener noreferrer"
-                            title="View on Arweave"
+                            title={tr('View on Arweave')}
                             style={CREATE_SURVEY_UPLOADED_QUESTION_LINK_STYLE}
                           >
                             <FontAwesomeIcon icon={faExternalLinkAlt} size="sm" />
@@ -4079,7 +4143,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
                         <Button
                           className={styles.copyQuestionIdButton}
                           onClick={() => this.copyQuestionIdToClipboard(questionId)}
-                          title="Copy Question ID"
+                          title={tr('Copy Question ID')}
                           size="sm"
                           color="link"
                           style={CREATE_SURVEY_SMALL_ICON_BUTTON_STYLE}
@@ -4089,7 +4153,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
                         <Button
                           className={styles.bookmarkQuestionButton}
                           onClick={() => this.bookmarkQuestion(questionId)}
-                          title="Bookmark Question ID"
+                          title={tr('Bookmark Question ID')}
                           size="sm"
                           color="link"
                           style={CREATE_SURVEY_SMALL_ICON_BUTTON_STYLE}
@@ -4110,20 +4174,20 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
 
         {surveyAddedSuccessfully && surveyIDForDisplay && (
           <div className={styles.surveySubmissionConfirmation} data-testid={E2E_TESTIDS.CREATE_SUCCESS}>
-            <h3>Survey Created</h3>
+            <h3>{tr('Survey Created')}</h3>
 
             <div className={styles.successActionsRow}>
               <button
                 type="button"
                 className={styles.actionBtn}
                 onClick={() => this.copySurveyLinkToClipboard(surveyIDForDisplay)}
-                title="Copy Link to Survey Page"
+                title={tr('Copy Link to Survey Page')}
               >
                 <FontAwesomeIcon
                   icon={this.state.copySurveyLinkSuccess ? faCheck : faClipboard}
                   style={CREATE_SURVEY_ACTION_ICON_STYLE}
                 />
-                Copy Link
+                {tr('Copy Link')}
               </button>
 
               <a
@@ -4131,10 +4195,10 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
                 target="_blank"
                 rel="noopener noreferrer"
                 className={buildCreateSurveyActionLinkClassName(styles)}
-                title="Open Survey Page in New Tab"
+                title={tr('Open Survey Page in New Tab')}
               >
                 <FontAwesomeIcon icon={faExternalLinkAlt} />
-                View Survey
+                {tr('View Survey')}
               </a>
 
               {lastSubmittedSurveyArweaveTxId && (
@@ -4143,9 +4207,10 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
                   target="_blank"
                   rel="noopener noreferrer"
                   className={buildCreateSurveyActionLinkClassName(styles)}
-                  title="View on Arweave"
+                  title={tr('View on Arweave')}
                 >
                   <FontAwesomeIcon icon={faExternalLinkAlt} />
+                  {/* i18n-ignore: brand name */}
                   Arweave
                 </a>
               )}
@@ -4154,7 +4219,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
                 type="button"
                 onClick={() => this.bookmarkSurvey(surveyIDForDisplay)}
                 className={styles.actionBtn}
-                title="Bookmark Survey"
+                title={tr('Bookmark Survey')}
               >
                 <FontAwesomeIcon
                   icon={faBookmark}
@@ -4162,17 +4227,17 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
                     this.state.bookmarkedSurveysSet.has(String(surveyIDForDisplay).toLowerCase()),
                   )}
                 />
-                Bookmark
+                {tr('Bookmark')}
               </button>
 
               <button
                 type="button"
                 onClick={() => this.copySurveyIdToClipboard(surveyIDForDisplay)}
                 className={styles.actionBtn}
-                title="Copy Survey ID"
+                title={tr('Copy Survey ID')}
               >
                 <FontAwesomeIcon icon={this.state.copySurveyIdSuccess ? faCheck : faClipboard} />
-                {this.state.copySurveyIdSuccess ? 'Copied!' : 'Copy ID'}
+                {this.state.copySurveyIdSuccess ? tr('Copied!') : tr('Copy ID')}
               </button>
             </div>
           </div>
@@ -4180,14 +4245,14 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
 
         {/* Developer views, folded away until someone asks for them. */}
         <details className={styles.developerDetails}>
-          <summary>JSON and AI prompt</summary>
+          <summary>{tr('JSON and AI prompt')}</summary>
           {/* JSON preview area */}
           {showJson && (
             <JsonPanel
               as="pre"
               onCopy={(event) => this.copyJsonPreview(jsonData, event.currentTarget.nextElementSibling)}
               copied={this.state.copyJsonSuccess}
-              copyTitle="Copy JSON"
+              copyTitle={tr('Copy JSON')}
             >
               {JSON.stringify(jsonData, null, 2)}
             </JsonPanel>
@@ -4196,12 +4261,12 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
           {/* Shared toolbar */}
           <JsonButtonRow align="end" className={styles.jsonPromptBar}>
             <JsonToggleButton
-              label={showJson ? 'Hide JSON' : 'Show JSON'}
+              label={showJson ? tr('Hide JSON') : tr('Show JSON')}
               active={showJson}
               onClick={this.toggleShowJson}
             />
             <JsonToggleButton
-              label={this.state.showAIPrompt ? 'Hide AI Prompt' : 'Show AI Prompt'}
+              label={this.state.showAIPrompt ? tr('Hide AI Prompt') : tr('Show AI Prompt')}
               active={this.state.showAIPrompt}
               onClick={this.toggleAIPrompt}
               icon={this.state.showAIPrompt ? faCaretUp : faCaretDown}
@@ -4215,23 +4280,26 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
                 type="button"
                 className={buildCreateSurveyAiPromptCopyClassName(styles, this.state.aiPromptCopySuccess)}
                 onClick={this.copyAIPromptToClipboard}
-                title="Copy prompt"
+                title={tr('Copy prompt')}
               >
                 <FontAwesomeIcon icon={this.state.aiPromptCopySuccess ? faCheck : faClipboard} />
               </button>
 
               <div className={styles.aiPromptHeader}>
-                <strong>{`AI Prompt — ${this.state.aiPromptModelLabel}`}</strong>
+                <strong>{tr('AI Prompt — {model}', { model: this.state.aiPromptModelLabel })}</strong>
               </div>
 
               <div className={styles.aiPromptMeta}>
-                Variables:&nbsp;
+                {tr('Variables: ')}
                 <PromptStandInList prompt={this.state.aiPromptText || ''} className={styles.aiVar} />
               </div>
 
               <div className={styles.jsonDisplayWrapper}>
                 <pre className={styles.jsonDisplay}>
-                  <PromptText prompt={this.state.aiPromptText || '(Prompt not available)'} className={styles.aiVar} />
+                  <PromptText
+                    prompt={this.state.aiPromptText || tr('(Prompt not available)')}
+                    className={styles.aiVar}
+                  />
                 </pre>
               </div>
             </div>
@@ -4247,17 +4315,17 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
       >
         {this.state.draftSaveFailed && (
           <div className={styles.draftSaveNotice} data-testid={E2E_TESTIDS.CREATE_DRAFT_SAVE_NOTICE} role="alert">
-            <p>Draft could not be saved in this browser.</p>
+            <p>{tr('Draft could not be saved in this browser.')}</p>
             <div className={styles.draftSaveActions}>
               <button
                 type="button"
                 className={styles.draftSaveAction}
                 onClick={() => this.saveToLocalStorage({ immediate: true })}
               >
-                Retry
+                {tr('Retry')}
               </button>
               <button type="button" className={styles.draftSaveAction} onClick={this.copyUnfinishedSurveyDraft}>
-                Copy draft
+                {tr('Copy draft')}
               </button>
             </div>
           </div>
@@ -4267,12 +4335,12 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
           <div className={styles.modeHeader}>
             {showModeToggle && (
               <div className={styles.modeToggle}>
-                <Label className={styles.toggleLabel}> Survey</Label>
+                <Label className={styles.toggleLabel}> {tr('Survey')}</Label>
                 <div className={styles.toggleSwitch} onClick={this.toggleStandaloneQuestion}>
                   <div className={styles.toggleKnob} style={resolveCreateSurveyToggleKnobStyle(isStandaloneQuestion)} />
                 </div>
                 <Label className={styles.toggleLabel} style={CREATE_SURVEY_TRAILING_TOGGLE_LABEL_STYLE}>
-                  Questions
+                  {tr('Questions')}
                 </Label>
               </div>
             )}
@@ -4286,7 +4354,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
                 outline
               >
                 <FontAwesomeIcon icon={showAutoTool ? faPenNib : faMagic} style={CREATE_SURVEY_HEADER_ICON_STYLE} />
-                {showAutoTool ? 'Manual' : 'from URL / Content'}
+                {showAutoTool ? tr('Manual') : tr('from URL / Content')}
               </Button>
             )}
 
@@ -4299,11 +4367,11 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
                   className={styles.clearFormButton}
                   data-testid={E2E_TESTIDS.CREATE_CLEAR}
                   onClick={this.handleClearForm}
-                  title="Clear entire form"
+                  title={tr('Clear entire form')}
                   style={CREATE_SURVEY_CLEAR_FORM_BUTTON_STYLE}
                 >
                   <FontAwesomeIcon icon={faEraser} style={CREATE_SURVEY_HEADER_ICON_STYLE} />
-                  Clear
+                  {tr('Clear')}
                 </button>
               )}
           </div>
@@ -4332,10 +4400,10 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
         )}
         <CEConfirmDialog
           isOpen={!!this.state.showClearFormConfirm}
-          title="Clear form?"
-          body="This removes the unsaved survey or question draft from this browser."
-          confirmLabel="Clear"
-          cancelLabel="Keep editing"
+          title={tr('Clear form?')}
+          body={tr('This removes the unsaved survey or question draft from this browser.')}
+          confirmLabel={tr('Clear')}
+          cancelLabel={tr('Keep editing')}
           danger
           onCancel={this.cancelClearForm}
           onConfirm={this.confirmClearForm}

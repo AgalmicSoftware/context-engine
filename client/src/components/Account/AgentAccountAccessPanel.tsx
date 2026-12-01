@@ -17,15 +17,20 @@ import {
   heldAccountHasPasskey,
   removeAttachedPasskey,
 } from '../../utilities/session/agentSignInAccount';
+import { tr } from '../../utilities/i18n/translate';
 
 export const shortAddress = (address: string): string => `${address.slice(0, 6)}…${address.slice(-4)}`;
 
 const HELP = {
-  passkey:
+  passkey: tr(
     'A passkey of your own lets you sign in to this account again without your agent, in this session. Your agent keeps its access.',
-  restore:
+  ),
+  restore: tr(
     'Lets the AI agent that set this account up sign in to it again with its own key. Your passkey keeps working.',
-  remove: 'Takes your passkey off this account and signs you out of it. The account is then your agent’s alone again.',
+  ),
+  remove: tr(
+    'Takes your passkey off this account and signs you out of it. The account is then your agent’s alone again.',
+  ),
 };
 
 type Props = {
@@ -83,7 +88,7 @@ export default function AgentAccountAccessPanel({
       await work();
       tell(done, false);
     } catch (error) {
-      tell(error instanceof Error && error.message ? error.message : 'That could not be done. Try again.', true);
+      tell(error instanceof Error && error.message ? error.message : tr('That could not be done. Try again.'), true);
     } finally {
       setBusy('');
     }
@@ -103,7 +108,7 @@ export default function AgentAccountAccessPanel({
       title={help}
       data-testid={`ce-agent-account-${name}`}
     >
-      {busy === name ? 'Working…' : label}
+      {busy === name ? tr('Working…') : label}
     </button>
   );
   const withPasskey = account.via === 'passkey_link';
@@ -112,30 +117,30 @@ export default function AgentAccountAccessPanel({
       {!withPasskey && offer
         ? button(
             'add-passkey',
-            'Create passkey',
+            tr('Create passkey'),
             HELP.passkey,
-            run('add-passkey', attachPasskeyHere, 'Your passkey is attached to this account.'),
+            run('add-passkey', attachPasskeyHere, tr('Your passkey is attached to this account.')),
             true,
           )
         : null}
       {withPasskey && account.agentAccess === 'cancelled'
         ? button(
             'allow',
-            'Restore agent access',
+            tr('Restore agent access'),
             HELP.restore,
             run(
               'allow',
               () => changeAgentAccess('active'),
-              'Agent access restored: your agent can sign in to this account again.',
+              tr('Agent access restored: your agent can sign in to this account again.'),
             ),
           )
         : null}
       {withPasskey && account.agentAccess === 'active' && !inNotice
         ? button(
             'remove-passkey',
-            'Remove passkey',
+            tr('Remove passkey'),
             HELP.remove,
-            run('remove-passkey', removeAttachedPasskey, 'Your passkey was taken off this account.'),
+            run('remove-passkey', removeAttachedPasskey, tr('Your passkey was taken off this account.')),
           )
         : null}
       {said ? (

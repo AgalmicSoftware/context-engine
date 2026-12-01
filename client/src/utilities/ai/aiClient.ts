@@ -1,4 +1,5 @@
 import { audioFileExtension } from '../audio/audioFileExtension';
+import { tr } from '../i18n/translate';
 /**
  * @module aiClient
  * @description AI orchestration layer — unified entry point for AI API calls, streaming responses,
@@ -109,17 +110,17 @@ export { fetchContentFromURL, processAdditionalSources } from './aiClientSourceF
  * ====================================================================== */
 
 export const analyzePhotoForQuestionGeneration = async (file: PhotoUploadFile, opts: unknown = {}) => {
-  if (!file) throw new Error('Missing photo file.');
+  if (!file) throw new Error(tr('Missing photo file.'));
 
   const mimeType = getSupportedPhotoMimeType(file);
   if (!mimeType) {
-    throw new Error('Unsupported photo format. Use png, jpg, jpeg, webp, or gif.');
+    throw new Error(tr('Unsupported photo format. Use png, jpg, jpeg, webp, or gif.'));
   }
 
   const ai = await getEffectiveAiConfig(buildAiConfigRequest(opts));
   const support = resolvePhotoAnalysisSupport(ai);
   if (!support.supported) {
-    throw new Error(support.error || 'Configured AI provider/model does not support photo analysis.');
+    throw new Error(support.error || tr('Configured AI provider/model does not support photo analysis.'));
   }
 
   const dataUrl = await readFileAsDataUrl(file as Blob & { name?: unknown; type?: unknown });
@@ -175,7 +176,7 @@ export const analyzePhotoForQuestionGeneration = async (file: PhotoUploadFile, o
   });
   const trimmed = String(text || '').trim();
   if (!trimmed) {
-    throw new Error('Photo analysis returned no usable text.');
+    throw new Error(tr('Photo analysis returned no usable text.'));
   }
   return {
     text: trimmed,
@@ -281,7 +282,7 @@ const callAICompletion = async (prompt: unknown, opts: unknown = {}) => {
     const failure = asRecord(data).error;
     // With the connection kept busy the status is sent before the outcome is known, so a failure comes in a 200.
     if (!response.ok || failure) {
-      throw new Error(String(failure || 'AI request failed'));
+      throw new Error(String(failure || tr('AI request failed')));
     }
 
     const reportedModel = asRecord(asRecord(data).raw).model ?? asRecord(data).model;
@@ -367,6 +368,7 @@ export async function rankQuestionsAI(
     const selectedQuestionIDs = asRecord(parsed).selectedQuestionIDs;
     if (!parsed || !Array.isArray(selectedQuestionIDs)) {
       if (throwOnError) {
+        // i18n-ignore: developer error naming the reply's JSON field
         throw new Error('AI ranking response missing selectedQuestionIDs array');
       }
       return [];
@@ -445,7 +447,7 @@ const splitWithinWait = async <T>(split: () => Promise<T[]>): Promise<T[]> => {
  * Return contract unchanged: resolves to string (may be empty) or throws on error.
  */
 export async function transcribeAudio(audioBlobOrFile: AudioUploadBlob, opts: unknown = {}): Promise<string> {
-  if (!audioBlobOrFile) throw new Error('No audio provided');
+  if (!audioBlobOrFile) throw new Error(tr('No audio provided'));
   const { maxUploadBytes, signal } = resolveTranscriptionUploadOptions(opts, {
     defaultMaxUploadBytes: TRANSCRIBE_MAX_UPLOAD_BYTES,
   });
@@ -503,7 +505,7 @@ export async function transcribeAudio(audioBlobOrFile: AudioUploadBlob, opts: un
   signal?.throwIfAborted();
   if (exceedsUploadLimit && !chunkedUploads.length) {
     throw Object.assign(
-      new Error('Audio exceeds the /transcribe 25 MB upload limit and could not be decoded into smaller chunks.'),
+      new Error(tr('Audio exceeds the /transcribe 25 MB upload limit and could not be decoded into smaller chunks.')),
       { status: 422 },
     );
   }
@@ -536,12 +538,12 @@ export async function transcribeAudio(audioBlobOrFile: AudioUploadBlob, opts: un
 
 /** Structured group capture: samples of voices from earlier uploads (`knownSpeakers`) keep their labels. */
 export async function transcribeGroupAudio(audio: AudioUploadBlob, opts: unknown = {}): Promise<DiarizedTranscription> {
-  if (!audio) throw new Error('No audio provided');
+  if (!audio) throw new Error(tr('No audio provided'));
   const { signal } = resolveTranscriptionUploadOptions(opts, { defaultMaxUploadBytes: TRANSCRIBE_MAX_UPLOAD_BYTES });
   const { knownSpeakers, prompt } = (opts || {}) as { knownSpeakers?: KnownSpeaker[]; prompt?: boolean };
   try {
     if (audio.size > TRANSCRIBE_MAX_UPLOAD_BYTES)
-      throw new SpeakerLabelsUnavailableError('Speaker labels are unavailable for this audio size.', true);
+      throw new SpeakerLabelsUnavailableError(tr('Speaker labels are unavailable for this audio size.'), true);
     return await uploadAudioForDiarizedTranscription(audio, await resolveTranscriptionTransport(opts), {
       signal,
       knownSpeakers,
@@ -560,7 +562,7 @@ const resolveTranscriptionTransport = async (opts: unknown = {}) => {
   const transcriptionCfg = await getEffectiveTranscriptionConfig(buildTranscriptionConfigRequest(opts));
 
   if (transcriptionCfg.provider === 'local') {
-    throw new Error('Local transcription is not configured in this build.');
+    throw new Error(tr('Local transcription is not configured in this build.'));
   }
 
   const explicitWorkerUrl = normalizeBaseUrl(readAiOptionWorkerUrl(opts) || '');
@@ -625,7 +627,7 @@ export async function analyzeClusterOpinions(
       try {
         raw = await callAIQueued(finalPrompt, { ...aiCallOpts, thinking: false });
       } catch (fallbackErr) {
-        const message = readAiErrorMessage(fallbackErr, readAiErrorMessage(err, 'AI request failed'));
+        const message = readAiErrorMessage(fallbackErr, readAiErrorMessage(err, tr('AI request failed')));
         throw new Error(message);
       }
     }
@@ -679,11 +681,15 @@ export async function analyzeUserOpinions(userData: unknown, opts: unknown = {})
 
     const parsed = asParsedJsonRecord(parseJsonFlexible(raw)) || {};
 
+    // The analysis is sent back to the AI for its card (buildUserAnalysisCardPrompt), so its fallbacks stay English.
+    // i18n-ignore: sent to the AI with the analysis
     const name = readParsedLegacyString(parsed, 'name').trim() || 'Profile Summary';
     const summary =
       readParsedLegacyString(parsed, 'summary').trim() ||
+      // i18n-ignore: sent to the AI with the analysis
       'Neutral overview of user affiliations and consistent answer themes.';
     const details =
+      // i18n-ignore: sent to the AI with the analysis
       readParsedLegacyString(parsed, 'details').trim() || 'No additional details were derived from the provided data.';
 
     // Safely parse historicalAlignment
@@ -703,9 +709,9 @@ export async function analyzeUserOpinions(userData: unknown, opts: unknown = {})
     }
     aiLog.error('analyzeUserOpinions error:', err);
     return {
-      name: 'Profile Summary',
-      summary: 'We could not generate an AI summary at the moment.',
-      details: 'Please try again later.',
+      name: 'Profile Summary', // i18n-ignore: sent to the AI with the analysis
+      summary: 'We could not generate an AI summary at the moment.', // i18n-ignore: sent to the AI with the analysis
+      details: 'Please try again later.', // i18n-ignore: sent to the AI with the analysis
       historicalAlignment: { figure: '', reasoning: '' },
     };
   }
@@ -729,7 +735,7 @@ export async function analyzeUserCard(userData: unknown, analysis: unknown = {},
   };
   const { text: raw } = await enqueueAiCallWithRetry(() => callAICompletion(prompt, aiCallOpts));
   const card = asParsedJsonRecord(parseJsonFlexible(raw));
-  if (!card) throw new Error('The AI reply was not a card.');
+  if (!card) throw new Error(tr('The AI reply was not a card.'));
   return card;
 }
 
@@ -818,17 +824,17 @@ export async function runCompareToolkit(task: unknown, payload: unknown = {}, op
         axes: [
           {
             id: 'x',
-            label: 'AI role',
-            negativeLabel: 'Assist people',
-            positiveLabel: 'Delegate decisions',
-            description: 'Illustrative preview axis, not an analysis of these participants.',
+            label: 'AI role', // i18n-ignore: mock AI output
+            negativeLabel: 'Assist people', // i18n-ignore: mock AI output
+            positiveLabel: 'Delegate decisions', // i18n-ignore: mock AI output
+            description: 'Illustrative preview axis, not an analysis of these participants.', // i18n-ignore: mock AI output
           },
           {
             id: 'y',
-            label: 'Participation',
-            negativeLabel: 'Privacy first',
-            positiveLabel: 'Transparency first',
-            description: 'Illustrative preview axis, not an analysis of these participants.',
+            label: 'Participation', // i18n-ignore: mock AI output
+            negativeLabel: 'Privacy first', // i18n-ignore: mock AI output
+            positiveLabel: 'Transparency first', // i18n-ignore: mock AI output
+            description: 'Illustrative preview axis, not an analysis of these participants.', // i18n-ignore: mock AI output
           },
         ],
         points: safeUsers.map((user, index) => ({
@@ -881,7 +887,7 @@ export async function runCompareToolkit(task: unknown, payload: unknown = {}, op
 export async function generateAudioDiscussionSummary(transcript: unknown, opts: unknown = {}): Promise<string> {
   const t = String(transcript || '').trim();
   if (!t || t.length < 20) {
-    throw new Error('Transcript is empty or too short (need ≥ 20 characters).');
+    throw new Error(tr('Transcript is empty or too short (need ≥ 20 characters).'));
   }
 
   const { aiCallOptions: aiCallOpts, sessionTitle, style } = resolveAudioSummaryOptions(opts);
@@ -891,6 +897,7 @@ export async function generateAudioDiscussionSummary(transcript: unknown, opts: 
 
     const prompt = fillPromptTemplate(String(audioSummaryPrompt || ''), {
       '<TITLE>':
+        // i18n-ignore: prompt text sent to the AI
         sessionTitle.replace(/\s+/g, ' ') || 'Reading Group Summary — [a short title you derive from the discussion]',
       '<STYLE>': style,
       '<TRANSCRIPT>': t,
@@ -898,10 +905,10 @@ export async function generateAudioDiscussionSummary(transcript: unknown, opts: 
 
     const raw = await callAIQueued(prompt, { ...withAiTaskTypeFallback(aiCallOpts, 'summarize'), thinking: true });
     const md = _stripEnclosingMarkdownFences(String(raw || ''));
-    if (!md) throw new Error('AI returned an empty summary.');
+    if (!md) throw new Error(tr('AI returned an empty summary.'));
     return md;
   } catch (err) {
-    const msg = readAiErrorMessage(err, 'Failed to generate audio discussion summary.');
+    const msg = readAiErrorMessage(err, tr('Failed to generate audio discussion summary.'));
     throw new Error(msg);
   }
 }
@@ -917,7 +924,7 @@ export async function generateAudioDiscussionSummary(transcript: unknown, opts: 
  */
 export async function uploadMarkdownSummaryToArweave(markdown: unknown, opts: unknown = {}) {
   const md = String(markdown || '').trim();
-  if (!md) throw new Error('Cannot upload empty Markdown summary.');
+  if (!md) throw new Error(tr('Cannot upload empty Markdown summary.'));
 
   try {
     const { arweaveClient } = await import('../arweave/arweaveClient.js');
@@ -957,14 +964,14 @@ export async function uploadMarkdownSummaryToArweave(markdown: unknown, opts: un
     }
 
     if (!txId || typeof txId !== 'string') {
-      throw new Error('Upload failed: missing transaction ID.');
+      throw new Error(tr('Upload failed: missing transaction ID.'));
     }
 
     const url = arweaveClient.buildArweaveGatewayUrl(txId);
     const mdUrl = `[${url}](${url})`;
     return { txId, url, mdUrl };
   } catch (err) {
-    const msg = readAiErrorMessage(err, 'Failed to upload summary to Arweave.');
+    const msg = readAiErrorMessage(err, tr('Failed to upload summary to Arweave.'));
     throw new Error(msg);
   }
 }

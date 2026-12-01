@@ -1,4 +1,5 @@
 import { normalizeSessionSlug } from '../../utilities/session/sessionNaming.js';
+import { tr } from '../../utilities/i18n/translate';
 
 export type CreateSbtDigestFn = (value: string) => string;
 
@@ -101,18 +102,19 @@ export const resolveCreateSbtPredictedAddressDisplayText = ({
 }: ResolveCreateSbtPredictedAddressDisplayTextArgs = {}): string => {
   const resolvedAddress = String(predictedAddress || '').trim();
   if (resolvedAddress) return resolvedAddress;
-  if (predictedAddressBusy) return 'Pending…';
+  if (predictedAddressBusy) return tr('Pending…');
 
+  // The base state below writes these reasons with the same tr() calls, so they match in any language.
   const reason = String(unavailableReason || '').trim();
-  if (reason === 'Enter a group name to preview the address.') {
-    return 'Pending group name…';
+  if (reason === tr('Enter a group name to preview the address.')) {
+    return tr('Pending group name…');
   }
   const walletLower = String(walletLowerLabel || 'wallet').trim() || 'wallet';
-  if (reason === `Connect a ${walletLower} to preview the address.`) {
-    return 'Pending admin account…';
+  if (reason === tr('Connect a {wallet} to preview the address.', { wallet: walletLower })) {
+    return tr('Pending admin account…');
   }
 
-  return 'Pending…';
+  return tr('Pending…');
 };
 
 export const resolveCreateSbtPredictableAddressActive = ({
@@ -137,11 +139,11 @@ export const resolveCreateSbtPredictableDeployBaseState = ({
   const walletLower = String(walletLowerLabel || 'wallet').trim() || 'wallet';
   let unavailableReason = '';
   if (!sbtNameTrimmed) {
-    unavailableReason = 'Enter a group name to preview the address.';
+    unavailableReason = tr('Enter a group name to preview the address.');
   } else if (!adminAddress) {
-    unavailableReason = `Connect a ${walletLower} to preview the address.`;
+    unavailableReason = tr('Connect a {wallet} to preview the address.', { wallet: walletLower });
   } else if (isLimited && limitedCount <= 0) {
-    unavailableReason = 'Set a positive mint limit to preview the address.';
+    unavailableReason = tr('Set a positive mint limit to preview the address.');
   }
   return {
     adminAddress,

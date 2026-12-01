@@ -1,3 +1,4 @@
+import { tr } from '../i18n/translate';
 import { resolveSessionConfigAliases } from '../session/sessionNaming';
 import { getCorsProxyUrlOrThrow } from '../worker/corsProxy';
 import { fetchWorkerWithAuth } from '../worker/workerAuth.js';
@@ -48,11 +49,12 @@ export const fetchContentFromURL = async (url: unknown, opts: unknown = {}): Pro
     const options = asRecord(opts);
     const validatedUrl = new URL(String(url));
     if (!validatedUrl.protocol.match(/^https?:$/)) {
-      throw new Error('URL must start with http:// or https://');
+      throw new Error(tr('URL must start with http:// or https://'));
     }
 
     try {
       const directResp = await fetch(validatedUrl.href);
+      // i18n-ignore: caught below and only logged
       if (!directResp.ok) throw new Error(`HTTP error! status: ${directResp.status}`);
       const contentType = directResp.headers.get('content-type');
       if (contentType && contentType.includes('text/html')) {
@@ -94,9 +96,9 @@ export const fetchContentFromURL = async (url: unknown, opts: unknown = {}): Pro
 
     const data = await readWorkerResponseJson(workerResponse);
     if (!workerResponse.ok) {
-      throw new Error(String(data.error || 'Failed to fetch URL content'));
+      throw new Error(String(data.error || tr('Failed to fetch URL content')));
     }
-    if (!data.content) throw new Error('No content received from URL');
+    if (!data.content) throw new Error(tr('No content received from URL'));
 
     if (typeof data.content === 'string' && data.content.includes('<')) {
       return extractMainContent(data.content);
@@ -104,7 +106,7 @@ export const fetchContentFromURL = async (url: unknown, opts: unknown = {}): Pro
     return data.content as string;
   } catch (error) {
     aiLog.error('Error fetching URL content:', error);
-    throw new Error(`URL Error: ${String(asRecord(error).message || '')}`);
+    throw new Error(tr('URL Error: {message}', { message: String(asRecord(error).message || '') }));
   }
 };
 
@@ -119,6 +121,7 @@ export async function processAdditionalSources(sources: unknown, opts: unknown =
   const results = await Promise.all(
     (Array.isArray(sources) ? sources : []).map(async (sourceInput: AdditionalSource) => {
       const src = asRecord(sourceInput);
+      // i18n-ignore: the name heads the source's text sent to the AI
       const name = String(src.name || 'Unnamed source');
       let outcome: SourceExtractionOutcome;
       try {
@@ -126,7 +129,7 @@ export async function processAdditionalSources(sources: unknown, opts: unknown =
           const text = (await fetchContentFromURL(src.value, opts)).trim();
           outcome = text
             ? { status: 'text', text }
-            : { status: 'failed', reason: 'No text was extracted. Paste the source text instead.' };
+            : { status: 'failed', reason: tr('No text was extracted. Paste the source text instead.') };
         } else if (src.type === 'file') {
           outcome = await readFileContent(src.value as File);
         } else {
@@ -134,12 +137,12 @@ export async function processAdditionalSources(sources: unknown, opts: unknown =
             status: 'unsupported',
             reason:
               src.type === 'photo'
-                ? 'Photo sources must be analyzed before text extraction.'
-                : 'Unsupported source type.',
+                ? tr('Photo sources must be analyzed before text extraction.')
+                : tr('Unsupported source type.'),
           };
         }
       } catch (error) {
-        outcome = { status: 'failed', reason: String(asRecord(error).message || 'Could not read this source.') };
+        outcome = { status: 'failed', reason: String(asRecord(error).message || tr('Could not read this source.')) };
       }
       return { name, outcome };
     }),

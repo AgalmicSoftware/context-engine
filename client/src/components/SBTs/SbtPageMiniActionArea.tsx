@@ -9,6 +9,7 @@ import {
   type SbtPageMiniManualClaimActionRequest,
   type SbtPageMiniMintActionPlan,
 } from './sbtPageActionDisplayHelpers';
+import { tr } from '../../utilities/i18n/translate';
 
 type SbtPagePendingContentState = {
   failureLabel?: string;
@@ -128,7 +129,7 @@ const SbtPageMiniActionArea = ({
 }: SbtPageMiniActionAreaProps): React.ReactElement => {
   let miniMintArea: React.ReactNode = null;
   const miniOpenMintButtonContentState = resolveSbtPageStatusButtonContentState({
-    idleLabel: 'Join',
+    idleLabel: tr('Join'),
     isFailure: miniOpenMintButtonState.isFailure,
     isIdle: miniOpenMintButtonState.isIdle,
     isPending: miniOpenMintButtonState.isPending,
@@ -141,10 +142,10 @@ const SbtPageMiniActionArea = ({
       miniMintArea = (
         <div className={styles.miniMintPasswordArea} style={miniControlTopMarginStyle}>
           <span className={styles.miniActionStatus} role="status" title={GROUP_PASSWORD_HASH_UNREADABLE_MESSAGE}>
-            Couldn&apos;t read this group&apos;s password check.
+            {tr("Couldn't read this group's password check.")}
           </span>
           <button onClick={onRetryGroupPasswordCheck} className={miniMintActionButtonClassName}>
-            Retry
+            {tr('Retry')}
           </button>
         </div>
       );
@@ -159,7 +160,7 @@ const SbtPageMiniActionArea = ({
           className={miniMintActionButtonClassName}
           style={miniControlTopMarginStyle}
         >
-          Join
+          {tr('Join')}
         </button>
       );
     } else if (miniMintActionPlan.viewKind === 'group-password-input') {
@@ -170,7 +171,7 @@ const SbtPageMiniActionArea = ({
             className={styles.miniPasswordInput}
             value={groupPasswordInput || ''}
             onChange={onGroupPasswordInputChange}
-            placeholder="Password"
+            placeholder={tr('Password')}
             disabled={miniPasswordJoinButtonState.isPending}
             style={miniPasswordControlInputStyle}
           />
@@ -191,7 +192,7 @@ const SbtPageMiniActionArea = ({
             className={styles.miniPasswordInput}
             value={groupPasswordInput || ''}
             onChange={onGroupPasswordInputChange}
-            placeholder="Invite Code"
+            placeholder={tr('Invite Code')}
             disabled={miniPasswordJoinButtonState.isPending}
             style={miniInviteInputStyle}
           />
@@ -254,7 +255,11 @@ const SbtPageMiniActionArea = ({
       );
     }
   } else if (miniTokenActionDisplayState?.shouldRenderBurnedStatus) {
-    miniMintArea = <div className={styles.miniActionStatus} style={miniActionStatusStyle}>{`${burnedLabel}!`}</div>;
+    miniMintArea = (
+      <div className={styles.miniActionStatus} style={miniActionStatusStyle}>
+        {tr('{burned}!', { burned: burnedLabel })}
+      </div>
+    );
   } else if (miniTokenActionDisplayState?.shouldRenderBurnButton && miniBurnButtonState && miniBurnContentState) {
     miniMintArea = (
       <button
@@ -269,7 +274,7 @@ const SbtPageMiniActionArea = ({
   } else if (miniTokenActionDisplayState?.shouldRenderJoinedStatus) {
     miniMintArea = (
       <div className={styles.miniActionStatus} style={miniActionStatusStyle}>
-        Joined!
+        {tr('Joined!')}
       </div>
     );
   }
@@ -283,7 +288,9 @@ const SbtPageMiniActionArea = ({
   }
   if (miniActionFailureState.showBurnFailedStatus) {
     miniMintArea = (
-      <div className={styles.miniActionStatus} style={miniActionFailureStatusStyle}>{`${burnLabel} Failed`}</div>
+      <div className={styles.miniActionStatus} style={miniActionFailureStatusStyle}>
+        {tr('{burn} Failed', { burn: burnLabel })}
+      </div>
     );
   }
 

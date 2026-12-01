@@ -1,5 +1,6 @@
 import { ethers } from 'ethers';
 import { describeTestEthOffer } from '@ce-shared/sessions/testEthOffer.mjs';
+import { tr } from '../../utilities/i18n/translate';
 import type { UnknownRecord } from '../../utilities/session/sessionTypes';
 
 const record = (value: unknown): UnknownRecord =>
@@ -33,8 +34,8 @@ export const describeHostedFaucetSetup = (value: unknown) => {
     chainId,
     network,
     reason: !network
-      ? 'Choose OP Sepolia or Base Sepolia to offer test ETH.'
-      : 'Every on-chain SBT rule must use the session network to offer test ETH.',
+      ? tr('Choose OP Sepolia or Base Sepolia to offer test ETH.')
+      : tr('Every on-chain SBT rule must use the session network to offer test ETH.'),
   };
 };
 

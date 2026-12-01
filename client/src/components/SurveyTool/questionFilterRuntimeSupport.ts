@@ -7,6 +7,7 @@ import {
   resolveQuestionFilterEffectiveSlug,
   resolveQuestionFilterSessionContext,
 } from './questionFilterSessionResolution.js';
+import { tr } from '../../utilities/i18n/translate';
 
 export type UnknownRecord = Record<string, unknown>;
 export type QuestionFilterMutableStatePatch = Record<string, unknown>;
@@ -187,7 +188,7 @@ export const modalStyles = {
 export const toUnknownRecord = (value: unknown): UnknownRecord =>
   value && typeof value === 'object' ? (value as UnknownRecord) : {};
 
-export const getErrorMessage = (error: unknown, fallback = 'Unknown error') => {
+export const getErrorMessage = (error: unknown, fallback = tr('Unknown error')) => {
   const message =
     error && typeof error === 'object' && 'message' in error ? (error as { message?: unknown }).message : '';
   return typeof message === 'string' && message.trim() ? message : fallback;

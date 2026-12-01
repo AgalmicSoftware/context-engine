@@ -6,6 +6,7 @@ import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import SessionInterviewLanguageMarks from './SessionInterviewLanguageMarks';
 import SessionVoiceModeBackButton, { VoiceModeBackContext } from './SessionVoiceModeBack';
 import styles from './SurveyTool.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type SessionInterviewModalHeaderProps = {
   /** The session's AI provider, which drafts the answers from what was said. */
@@ -23,7 +24,7 @@ type SessionInterviewModalHeaderProps = {
 };
 
 /** Behind the interview's "?": the voice interviewer follows the language someone speaks. */
-export const INTERVIEW_LANGUAGE_HINT = 'You can answer in the language you prefer.';
+export const INTERVIEW_LANGUAGE_HINT = tr('You can answer in the language you prefer.');
 
 // Who processes an interview, also behind its "?": the voice always runs on OpenAI (the Worker's /realtime/call),
 // and the session's AI provider drafts the answers, OpenAI unless the session names another.
@@ -31,7 +32,7 @@ const AI_PROVIDER_NAMES: Record<string, string> = { anthropic: 'Anthropic', open
 const processedBy = (aiProvider: string) => {
   const provider = aiProvider.trim().toLowerCase();
   if (!provider || provider === 'openai') return 'OpenAI';
-  return `OpenAI and ${AI_PROVIDER_NAMES[provider] || "the session's own AI service"}`;
+  return tr('OpenAI and {provider}', { provider: AI_PROVIDER_NAMES[provider] || tr("the session's own AI service") });
 };
 
 /** A waiting line in the interview: the app's spinner, then what it is waiting on. */
@@ -60,19 +61,21 @@ export default function SessionInterviewModalHeader({
     <ModalHeader toggle={onClose}>
       <span className={styles.sessionInterviewHeader}>
         {onBack ? <SessionVoiceModeBackButton id="ce-interview-back" onBack={onBack} disabled={!idle} /> : null}
-        <span id="ce-session-voice-mode-title">Interview</span>
+        <span id="ce-session-voice-mode-title">{tr('Interview')}</span>
         <button
           type="button"
           id="ce-interview-help"
           className={styles.sessionInterviewHeaderButton}
           data-ce-control-appearance="frameless"
-          aria-label="About Interview"
+          aria-label={tr('About Interview')}
         >
           <FontAwesomeIcon icon={faQuestionCircle} />
         </button>
         <UncontrolledTooltip target="ce-interview-help" placement="bottom" trigger="hover focus" autohide={false}>
-          {guidance} {INTERVIEW_LANGUAGE_HINT} Processed by {processedBy(aiProvider)}; future versions will use
-          open-source models.
+          {guidance} {INTERVIEW_LANGUAGE_HINT}{' '}
+          {tr('Processed by {providers}; future versions will use open-source models.', {
+            providers: processedBy(aiProvider),
+          })}
         </UncontrolledTooltip>
         <SessionInterviewLanguageMarks />
         <span className={styles.sessionInterviewStatusSlot}>
@@ -80,7 +83,7 @@ export default function SessionInterviewModalHeader({
             role="status"
             aria-live="polite"
             aria-atomic="true"
-            aria-label={`Interview status: ${statusLabel}`}
+            aria-label={tr('Interview status: {status}', { status: statusLabel })}
             data-testid={E2E_TESTIDS.SESSION_INTERVIEW_STATUS}
           >
             <button
@@ -90,7 +93,7 @@ export default function SessionInterviewModalHeader({
               className={styles.sessionInterviewStatusPill}
               data-tone={statusTone}
               onClick={idle ? readinessRetry : undefined}
-              aria-label={`Interview status: ${statusLabel}`}
+              aria-label={tr('Interview status: {status}', { status: statusLabel })}
             >
               <span>{statusTone === 'busy' ? <InterviewBusyLabel label={statusLabel} /> : statusLabel}</span>
             </button>
@@ -110,8 +113,8 @@ export default function SessionInterviewModalHeader({
           autohide={false}
         >
           {/* The status first, as a phone may show only its start. */}
-          {/[.…]$/.test(statusLabel) ? statusLabel : `${statusLabel}.`}{' '}
-          {idle ? `${readinessDetail} Click to check again.` : guidance}
+          {/[.…。！？!?]$/.test(statusLabel) ? statusLabel : `${statusLabel}.`}{' '}
+          {idle ? tr('{detail} Click to check again.', { detail: readinessDetail }) : guidance}
         </UncontrolledTooltip>
       </span>
     </ModalHeader>

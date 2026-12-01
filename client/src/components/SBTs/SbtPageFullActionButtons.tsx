@@ -12,6 +12,7 @@ import type {
   SbtPageMintButtonDisplayState,
   SbtPageStatusButtonContentState,
 } from './sbtPageActionDisplayHelpers';
+import { tr } from '../../utilities/i18n/translate';
 
 export type SbtPageFullMintActionExecutionProps = {
   onClaimWithInviteCode: (inviteCode?: unknown) => unknown;
@@ -82,7 +83,7 @@ export const SbtPageMintActionSurface = ({
       <div className={styles.mintProcess}>
         <p role="status">{GROUP_PASSWORD_HASH_UNREADABLE_MESSAGE}</p>
         <button type="button" className={buttonClassName} onClick={() => onRetryGroupPasswordCheck()}>
-          Retry
+          {tr('Retry')}
         </button>
       </div>
     );
@@ -97,7 +98,7 @@ export const SbtPageMintActionSurface = ({
         inputType="password"
         inputValue={groupPasswordInput || ''}
         onInputChange={onGroupPasswordInputChange}
-        placeholder="Group Password"
+        placeholder={tr('Group Password')}
         onAction={(event) =>
           runSbtPageMintActionController({
             disabled: passwordJoinButtonState.disabled,
@@ -121,7 +122,7 @@ export const SbtPageMintActionSurface = ({
         inputType="password"
         inputValue={groupPasswordInput || ''}
         onInputChange={onGroupPasswordInputChange}
-        placeholder="Invite Code"
+        placeholder={tr('Invite Code')}
         onAction={(event) =>
           runSbtPageMintActionController({
             disabled: passwordJoinButtonState.disabled,

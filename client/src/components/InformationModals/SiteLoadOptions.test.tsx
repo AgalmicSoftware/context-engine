@@ -73,6 +73,9 @@ describe('SiteLoadOptions', () => {
     expect(bulletListContainer).toHaveClass('isTitlelessBulletList');
     expect(firstBoldText).toBeInTheDocument();
     expect(firstTrailingText).toHaveClass('welcomeSlideBulletTrailingText');
+    expect(firstBoldText.parentElement?.innerHTML).toBe(
+      '<strong>A toolkit</strong> <span class="welcomeSlideBulletTrailingText">for large-group discourse and coordination</span>',
+    );
     expect(bulletList).not.toHaveClass('isTitlelessBulletList');
   });
 

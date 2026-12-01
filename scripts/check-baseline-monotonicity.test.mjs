@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import {
   BASELINE_GROWTH_APPROVAL_LABEL,
   collectBaselineMonotonicityFindings,
+  hasBaselineGrowth,
 } from './check-baseline-monotonicity.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -119,6 +120,37 @@ test('passes when baselines stay flat or shrink', () => {
     assert.equal(result.skipped, false);
     assert.deepEqual(result.boundaryGains, []);
     assert.deepEqual(result.typeDebtIncreases, []);
+  });
+});
+
+test('hard-coded interface text may not grow in any directory, and cannot be approved', () => {
+  withTempRepo((repoDir) => {
+    const baselines = { violations: [], counts: { colonAny: 1 } };
+    writeBaselines(repoDir, baselines);
+    commitAll(repoDir, 'before the interface text baseline');
+    const before = git(repoDir, ['rev-parse', 'HEAD']).trim();
+    writeJson(repoDir, 'scripts/client-i18n-baseline.json', { directories: { 'components/About': 3 } });
+    assert.deepEqual(collectBaselineMonotonicityFindings({ repoDir, baseRef: before }).interfaceTextIncreases, []);
+    commitAll(repoDir, 'first interface text baseline');
+    const base = git(repoDir, ['rev-parse', 'HEAD']).trim();
+
+    writeJson(repoDir, 'scripts/client-i18n-baseline.json', { directories: { 'components/About': 2 } });
+    assert.deepEqual(collectBaselineMonotonicityFindings({ repoDir, baseRef: base }).interfaceTextIncreases, []);
+
+    writeJson(repoDir, 'scripts/client-i18n-baseline.json', {
+      directories: { 'components/About': 4, 'components/New': 1 },
+    });
+    const result = collectBaselineMonotonicityFindings({ repoDir, baseRef: base });
+    assert.deepEqual(result.interfaceTextIncreases, [
+      { directory: 'components/About', base: 3, current: 4 },
+      { directory: 'components/New', base: 0, current: 1 },
+    ]);
+    assert.equal(hasBaselineGrowth(result), true);
+    const cli = spawnSync(process.execPath, [SCRIPT_PATH, '--repo', repoDir, '--base', base, '--approval', 'approved'], {
+      encoding: 'utf8',
+    });
+    assert.equal(cli.status, 1);
+    assert.match(cli.stderr, /Hard-coded interface text growth cannot be approved/);
   });
 });
 

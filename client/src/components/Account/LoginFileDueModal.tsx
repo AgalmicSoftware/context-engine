@@ -6,12 +6,14 @@ import * as passkeyWallet from '../../wallet/passkeyWallet.js';
 import { createLogger } from '../../utilities/logging.js';
 import styles from './Account.module.scss';
 import { Help, LoginWithFileButton, PasswordField, type ChosenLoginFile } from './LoginFileAccess';
+import { tr } from '../../utilities/i18n/translate';
+import { trRich } from '../../utilities/i18n/translateRich';
 
 const accountLog = createLogger('account');
 
-const DUE_HELP =
-  'This browser asks for your login file again after a while. Choose the same file and your Submit goes ahead. ' +
-  'A file for another account is not taken.';
+const DUE_HELP = tr(
+  'This browser asks for your login file again after a while. Choose the same file and your Submit goes ahead. A file for another account is not taken.',
+);
 
 const KNOWN = [
   passkeyWallet.LOGIN_FILE_OTHER_ACCOUNT_TEXT,
@@ -45,7 +47,7 @@ const LoginFileDueModal = ({ account, onSignedIn, onClose }: LoginFileDueModalPr
     } catch (failure) {
       accountLog.error('Login file sign-in error:', failure);
       const message = String((failure as { message?: unknown } | null)?.message || '');
-      setError(KNOWN.includes(message) ? message : 'That file did not sign you in. Try again.');
+      setError(KNOWN.includes(message) ? message : tr('That file did not sign you in. Try again.'));
       // Only a wrong password keeps the same file: for anything else the file itself is the trouble, and the
       // button to choose another comes back.
       if (message !== passkeyWallet.LOGIN_FILE_PASSWORD_WRONG_TEXT) setProtectedFile(null);
@@ -69,9 +71,9 @@ const LoginFileDueModal = ({ account, onSignedIn, onClose }: LoginFileDueModalPr
     >
       <Card id={styles.loginModalCard} data-testid="ce-login-file-due">
         <CardHeader>
-          <div className={styles.Web3SettingsModalTitle}>LOGIN FILE</div>
+          <div className={styles.Web3SettingsModalTitle}>{tr('LOGIN FILE')}</div>
           <button
-            aria-label="Close"
+            aria-label={tr('Close')}
             className="close"
             type="button"
             onClick={onClose}
@@ -91,15 +93,25 @@ const LoginFileDueModal = ({ account, onSignedIn, onClose }: LoginFileDueModalPr
             }}
           >
             <div>
-              Your unsent answers are{' '}
-              <span className={styles.passkeyCopyAnswersUnbroken}>
-                kept. <Help id="ce-login-file-due-help" label="About choosing your login file again" text={DUE_HELP} />
-              </span>
+              {trRich('Your unsent answers are <withHelp>kept.</withHelp>', {
+                withHelp: (words) => (
+                  <span className={styles.passkeyCopyAnswersUnbroken}>
+                    {words}{' '}
+                    <Help
+                      id="ce-login-file-due-help"
+                      label={tr('About choosing your login file again')}
+                      text={DUE_HELP}
+                    />
+                  </span>
+                ),
+              })}
             </div>
             {protectedFile ? (
               <>
                 <div className={styles.passkeyCopyAnswers} data-testid="ce-login-file-due-protected">
-                  <span className={styles.loginFileName}>{protectedFile.name}</span> has a password.
+                  {trRich('{fileName} has a password.', {
+                    fileName: <span className={styles.loginFileName}>{protectedFile.name}</span>,
+                  })}
                 </div>
                 <PasswordField
                   inputRef={password}
@@ -116,7 +128,7 @@ const LoginFileDueModal = ({ account, onSignedIn, onClose }: LoginFileDueModalPr
                     data-testid="ce-login-file-due-submit"
                     disabled={busy}
                   >
-                    Login
+                    {tr('Login')}
                   </Button>
                 </div>
               </>

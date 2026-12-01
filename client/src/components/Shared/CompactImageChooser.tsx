@@ -4,6 +4,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faExclamationCircle, faExpand, faSpinner, faTimes } from '@fortawesome/free-solid-svg-icons';
 import styles from './CompactImageChooser.module.scss';
 import { isInertRasterImageMime } from '../../utilities/ui/viewerMime';
+import { tr } from '../../utilities/i18n/translate';
 
 type CompactImageStatusTone = 'default' | 'loading' | 'error';
 
@@ -85,21 +86,21 @@ const CompactImageChooser = ({
   fileInputRef,
   accept = 'image/*',
   multiple = false,
-  urlPlaceholder = 'Paste image URL',
-  urlInputAriaLabel = 'Image URL',
+  urlPlaceholder = tr('Paste image URL'),
+  urlInputAriaLabel = tr('Image URL'),
   selectedFileLabel = '',
   previewSrc = '',
   previewFile = null,
-  previewAlt = 'Image preview',
+  previewAlt = tr('Image preview'),
   onClear,
   enablePreviewExpand = false,
-  expandedPreviewAlt = 'Expanded image preview',
+  expandedPreviewAlt = tr('Expanded image preview'),
   statusText = '',
   statusTone = 'default',
   helpText = '',
-  uploadAriaLabel = 'Upload image',
-  clearAriaLabel = 'Remove image',
-  expandAriaLabel = 'Expand image preview',
+  uploadAriaLabel = tr('Upload image'),
+  clearAriaLabel = tr('Remove image'),
+  expandAriaLabel = tr('Expand image preview'),
   disabled = false,
 }: CompactImageChooserProps) => {
   const [generatedPreviewSrc, setGeneratedPreviewSrc] = useState('');
@@ -157,7 +158,7 @@ const CompactImageChooser = ({
               disabled={disabled}
               {...(urlButtonTestId ? { 'data-testid': urlButtonTestId } : {})}
             >
-              URL
+              {tr('URL')}
             </button>
           ) : null}
           <button
@@ -167,7 +168,7 @@ const CompactImageChooser = ({
             disabled={disabled}
             {...(pasteButtonTestId ? { 'data-testid': pasteButtonTestId } : {})}
           >
-            Paste
+            {tr('Paste')}
           </button>
           {showUploadControl ? (
             <>
@@ -180,7 +181,7 @@ const CompactImageChooser = ({
                 disabled={disabled}
                 {...(uploadButtonTestId ? { 'data-testid': uploadButtonTestId } : {})}
               >
-                Upload
+                {tr('Upload')}
               </button>
               <input
                 type="file"
@@ -244,7 +245,7 @@ const CompactImageChooser = ({
                 <img src={resolvedPreviewSrc} alt={previewAlt} className={styles.previewImage} />
                 <span className={styles.previewOverlay}>
                   <FontAwesomeIcon icon={faExpand} />
-                  <span>Expand</span>
+                  <span>{tr('Expand')}</span>
                 </span>
               </button>
             ) : (
@@ -260,7 +261,7 @@ const CompactImageChooser = ({
                 }}
                 className={styles.clearButton}
                 aria-label={clearAriaLabel}
-                title="Remove image"
+                title={tr('Remove image')}
                 disabled={disabled}
               >
                 <FontAwesomeIcon icon={faTimes} />

@@ -1,5 +1,6 @@
 import { ethers } from 'ethers';
 import groupPasswordDerivation from '@ce-shared/crypto/groupPasswordDerivation.cjs';
+import { tr } from '../i18n/translate';
 
 type SbtAuthorizationInput = {
   password?: unknown;
@@ -23,11 +24,13 @@ const BYTES32_HEX = /^0x[0-9a-f]{64}$/;
 // ethers cannot encode a high surrogate without its low half; it would throw "invalid utf-8 string".
 const UNPAIRED_HIGH_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/;
 
-export const GROUP_PASSWORD_INVALID_CHARACTER_MESSAGE =
-  'The group password contains an invalid character. Retype it and try again.';
+export const GROUP_PASSWORD_INVALID_CHARACTER_MESSAGE = tr(
+  'The group password contains an invalid character. Retype it and try again.',
+);
 // Hash reads return null when they fail, which is not the same as a group without a password (a zero hash).
-export const GROUP_PASSWORD_HASH_UNREADABLE_MESSAGE =
-  "Could not read this group's password check from the chain. Check the network and try again.";
+export const GROUP_PASSWORD_HASH_UNREADABLE_MESSAGE = tr(
+  "Could not read this group's password check from the chain. Check the network and try again.",
+);
 
 const { deriveGroupPasswordWallet } = groupPasswordDerivation.createGroupPasswordDerivation(ethers);
 
@@ -39,7 +42,7 @@ const groupPasswordError = (message: string, code: string, cause?: unknown): Err
 const describeDerivationFailure = (error: unknown): string =>
   error instanceof Error && !(typeof DOMException !== 'undefined' && error instanceof DOMException)
     ? error.message
-    : 'This browser could not check the group password. Try again, or use another browser.';
+    : tr('This browser could not check the group password. Try again, or use another browser.');
 
 // For callers that read the hash themselves: the same "could not read" error signing raises, so the UI can tell
 // it apart and offer Retry.
@@ -61,10 +64,12 @@ export const isGroupPasswordUnverifiableError = (error: unknown): boolean =>
 
 export const positiveSbtUint = (value: unknown): string => {
   if (typeof value !== 'string' && typeof value !== 'number' && !ethers.BigNumber.isBigNumber(value)) {
+    // i18n-ignore: internal check on the signing inputs, for developers
     throw new Error('SBT authorization requires a positive integer');
   }
   const number = ethers.BigNumber.from(value);
   if (number.lte(0) || number.gt(ethers.constants.MaxUint256)) {
+    // i18n-ignore: internal check on the signing inputs, for developers
     throw new Error('SBT authorization requires a positive uint256');
   }
   return number.toString();
@@ -78,10 +83,12 @@ const hashSbtAuthorization = (
 ): string => {
   const collection = String(sbtAddress || '');
   if (!ethers.utils.isAddress(collection) || collection === ethers.constants.AddressZero) {
+    // i18n-ignore: internal check on the signing inputs, for developers
     throw new Error('Invalid SBT authorization collection');
   }
   const claimant = String(subject || '');
   if (domain === 'GroupMint' && (!ethers.utils.isAddress(claimant) || claimant === ethers.constants.AddressZero)) {
+    // i18n-ignore: internal check on the signing inputs, for developers
     throw new Error('Invalid SBT authorization claimant');
   }
   // Keep the protocol domains and abi.encode layout aligned with CustomSBT.sol.
@@ -109,7 +116,7 @@ const deriveGroupSigner = async ({ password, sbtAddress, groupPasswordHash }: Sb
   // A zero hash means the group has no group password: no password can match, so skip the slow KDF.
   if (expectedHash === ethers.constants.HashZero) {
     throw groupPasswordError(
-      "This group has no group password, so it can't be joined with one.",
+      tr("This group has no group password, so it can't be joined with one."),
       GROUP_PASSWORD_UNVERIFIABLE,
     );
   }
@@ -120,7 +127,7 @@ const deriveGroupSigner = async ({ password, sbtAddress, groupPasswordHash }: Sb
     throw groupPasswordError(describeDerivationFailure(error), GROUP_PASSWORD_UNVERIFIABLE, error);
   });
   if (ethers.utils.solidityKeccak256(['address'], [signer.address]) !== expectedHash) {
-    throw groupPasswordError('The group password does not match this group.', GROUP_PASSWORD_MISMATCH);
+    throw groupPasswordError(tr('The group password does not match this group.'), GROUP_PASSWORD_MISMATCH);
   }
   return signer;
 };
@@ -151,6 +158,7 @@ export const signInvites = async ({
   groupPasswordHash,
 }: SbtInviteSigningInput): Promise<string[]> => {
   if (!Array.isArray(nonces) || nonces.length === 0) {
+    // i18n-ignore: internal check on the signing inputs, for developers
     throw new Error('Invite signing requires at least one slot');
   }
   const messageHashes = nonces.map((nonce) => buildInviteMessageHash({ sbtAddress, nonce, chainId }));

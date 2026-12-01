@@ -30,6 +30,7 @@ import {
 } from 'utilities/ui/historicalFigureAvatars.js';
 import { createLogger } from 'utilities/logging.js';
 import type { WorkerResponseLoadProgress } from '../../utilities/survey/workerResponseHydration';
+import { tr } from '../../utilities/i18n/translate';
 
 export { normalizePolisBinaryVote } from './polisReportAnswers';
 
@@ -304,7 +305,7 @@ export const analyzeClusterOpinionsTyped: AnalyzeClusterOpinionsFn = (payload, a
   >;
 export const asRecord = (value: unknown): UnknownRecord =>
   value && typeof value === 'object' ? (value as UnknownRecord) : {};
-export const getErrorMessage = (error: unknown, fallback = 'Unknown error') => {
+export const getErrorMessage = (error: unknown, fallback = tr('Unknown error')) => {
   if (
     error &&
     typeof error === 'object' &&
@@ -939,8 +940,14 @@ export const readPolisAgentDetail = (parsed: UnknownRecord): PolisAgentDetail | 
  * What an agent's mark says on hover or focus. An agent's answers say it is one, unverified, so the mark sits
  * beside the name rather than in it, where a bracket could be taken for part of the name.
  */
-export const polisAgentLabel = (detail?: PolisAgentDetail): string =>
-  ['AI agent', detail?.model, detail?.source && `from ${detail.source}`, 'self-reported'].filter(Boolean).join(' · ');
+export const polisAgentLabel = (detail?: PolisAgentDetail): string => {
+  const model = detail?.model || '';
+  const source = detail?.source || '';
+  if (model && source) return tr('AI agent · {model} · from {source} · self-reported', { model, source });
+  if (model) return tr('AI agent · {model} · self-reported', { model });
+  if (source) return tr('AI agent · from {source} · self-reported', { source });
+  return tr('AI agent · self-reported');
+};
 
 export function buildRatingMatrixFromRealData(
   realQR: PolisQuestionResponses | UnknownRecord,
@@ -974,6 +981,7 @@ export function buildRatingMatrixFromRealData(
       )?.parsed;
     const question = reportQuestionMetadata(options.metadata?.[qId.toLowerCase()], firstPayload || {});
     if ((question.type || question.questionType) !== 'binary') return; // we only include binary questions
+    // i18n-ignore: stored prompts feed the AI's cluster analysis and its cache key, which stay English
     const prompt = String(question.prompt || '').trim() || '(No prompt)';
 
     binaryQuestions.push({ qId, prompt });
@@ -1101,6 +1109,7 @@ export function buildRatingMatrixFromDemo(demoDataSource: unknown = DEFAULT_POLI
   binaryComments.forEach((comment) => {
     const commentId = String(comment.commentId || '');
     questionList.push(commentId);
+    // i18n-ignore: as above, read by the AI
     promptsMap[commentId] = String(comment.commentBody || '(No prompt)');
   });
 
@@ -1256,14 +1265,14 @@ export function buildPrecomputedDemoClusterState(
     const topLabels = repQuestions[clusterIndex].map((statement) => statement.label);
     const details: string[] = [];
     if (Number.isFinite(participantCount) && participantCount > 0) {
-      details.push(`${participantCount} demo participants.`);
+      details.push(tr('{count} demo participants.', { count: participantCount }));
     }
     if (topLabels.length) {
-      details.push(`Most distinctive questions: ${topLabels.join(', ')}.`);
+      details.push(tr('Most distinctive questions: {questions}.', { questions: topLabels.join(', ') }));
     }
 
     analysisCacheByClusterIndex[clusterIndex] = {
-      name: String(cluster?.clusterLabel || `Cluster ${clusterIndex}`),
+      name: String(cluster?.clusterLabel || tr('Cluster {index}', { index: clusterIndex })),
       short: String(cluster?.characteristics || '').trim(),
       long: details.join(' ').trim(),
     };
@@ -1330,8 +1339,8 @@ export function formatBlockchainNetworkLabel(network: UnknownRecord | null = nul
     : String(chain?.name || '').trim() || String(network?.name || '').trim();
   if (name && chainId) return `${name} (${chainId})`;
   if (name) return name;
-  if (chainId) return `Chain ${chainId}`;
-  return 'Unknown';
+  if (chainId) return tr('Chain {chainId}', { chainId });
+  return tr('Unknown');
 }
 
 export function getUTCDataTimestamp() {
@@ -1339,9 +1348,18 @@ export function getUTCDataTimestamp() {
   return now.toISOString().replace('T', ' ').split('.')[0] + ' UTC';
 }
 
-export const REPORT_DEFAULT_EMBEDDING_LABEL = 'Polis Auto';
-export const PARTICIPANTS_GRAPH_TOOLTIP_TEXT = `This diagram opens in UMAP with the number of clusters chosen automatically. The gear holds the other views: SVD/PCA for the PCA view, or ${REPORT_DEFAULT_EMBEDDING_LABEL} for the report's Polis-inspired automatic clustering. People with too few answers appear in their nearest cluster but aren't counted in its results.`;
-export const REPORT_DEFAULT_EMBEDDING_TOOLTIP_TEXT =
-  "Polis Auto uses Context Engine's Polis-inspired automatic clustering. It keeps the report's PCA-based participant layout and auto-selects opinion clusters from that layout. UMAP and SVD/PCA are exploratory views where you can override K manually. This is Polis-inspired analysis inside Context Engine, not an official Polis/Pol.is integration or endorsement.";
-export const OPINION_GROUPS_TOOLTIP_TEXT =
-  "Leave K on auto to use Polis Auto's automatic clustering, or set K manually when exploring UMAP or SVD/PCA layouts.";
+export const REPORT_DEFAULT_EMBEDDING_LABEL = tr('Polis Auto');
+export const PARTICIPANTS_GRAPH_TOOLTIP_TEXT = tr(
+  "This diagram opens in UMAP with the number of clusters chosen automatically. The gear holds the other views: SVD/PCA for the PCA view, or {label} for the report's Polis-inspired automatic clustering. People with too few answers appear in their nearest cluster but aren't counted in its results.",
+  { label: REPORT_DEFAULT_EMBEDDING_LABEL },
+);
+export const REPORT_DEFAULT_EMBEDDING_TOOLTIP_TEXT = tr(
+  "{label} uses Context Engine's Polis-inspired automatic clustering. It keeps the report's PCA-based participant layout and auto-selects opinion clusters from that layout. UMAP and SVD/PCA are exploratory views where you can override K manually. This is Polis-inspired analysis inside Context Engine, not an official Polis/Pol.is integration or endorsement.",
+  { label: REPORT_DEFAULT_EMBEDDING_LABEL },
+);
+export const OPINION_GROUPS_TOOLTIP_TEXT = tr(
+  "Leave K on auto to use {label}'s automatic clustering, or set K manually when exploring UMAP or SVD/PCA layouts.",
+  {
+    label: REPORT_DEFAULT_EMBEDDING_LABEL,
+  },
+);

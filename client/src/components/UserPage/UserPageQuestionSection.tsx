@@ -6,6 +6,7 @@ import { Collapse } from 'reactstrap';
 import SingleQuestionResponse from '../SurveyTool/SingleQuestionResponse';
 import { canonicalizeSessionSlug as normalizeSessionSlug } from '../../utilities/session/sessionSlug.js';
 import styles from './UserPage.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type SingleQuestionResponseProps = React.ComponentProps<typeof SingleQuestionResponse>;
 
@@ -134,14 +135,14 @@ const UserPageQuestionSection = ({
                 className={styles.switchWordInactive}
                 data-ce-control-appearance="frameless"
                 onClick={onShowSurveysTab}
-                aria-label="Show Surveys"
+                aria-label={tr('Show Surveys')}
               >
-                Survey
+                {tr('Survey')}
               </button>
               <span className={styles.switchDivider}>/</span>
             </>
           )}
-          <span className={styles.switchWordActive}>Question Responses</span>
+          <span className={styles.switchWordActive}>{tr('Question Responses')}</span>
         </span>
         {isQuestionLoadingAny && questionResponsesLoadingIndicator}
       </h2>
@@ -200,14 +201,14 @@ const UserPageQuestionSection = ({
                 className={styles.switchWordInactive}
                 data-ce-control-appearance="frameless"
                 onClick={onShowSurveysTab}
-                aria-label="Show Surveys"
+                aria-label={tr('Show Surveys')}
               >
-                Surveys
+                {tr('Surveys')}
               </button>
               <span className={styles.switchDivider}>/</span>
             </>
           )}
-          <span className={styles.switchWordActive}>Questions Created</span>
+          <span className={styles.switchWordActive}>{tr('Questions Created')}</span>
         </span>
         {isQuestionLoadingAny && questionsCreatedLoadingIndicator}
       </h2>
@@ -234,7 +235,7 @@ const UserPageQuestionSection = ({
             </div>
           ))
         ) : questionSectionDisplayState.shouldRenderQuestionsCreatedEmptyText ? (
-          <p>No questions created.</p>
+          <p>{tr('No questions created.')}</p>
         ) : null}
       </Collapse>
     </div>

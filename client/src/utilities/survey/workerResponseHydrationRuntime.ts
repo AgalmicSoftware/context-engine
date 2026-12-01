@@ -155,6 +155,7 @@ export const hydrateWorkerCanonicalResponses = async ({
     return merged;
   });
   if (!initializedQuestions) {
+    // i18n-ignore: developer error, logged
     throw createPersistenceError(`Failed to initialize Worker questions cache for ${sessionSlug}`);
   }
   if (shouldStop()) return;
@@ -165,6 +166,7 @@ export const hydrateWorkerCanonicalResponses = async ({
     targetIsCurrent() ? workerHydration.mergeWorkerUserResponses(current, cachedRows, run.identity) : current || {},
   );
   if (!initializedUsers) {
+    // i18n-ignore: developer error, logged
     throw createPersistenceError(`Failed to initialize Worker user cache for ${sessionSlug}`);
   }
   if (shouldStop()) return;
@@ -283,6 +285,7 @@ export const hydrateWorkerCanonicalResponses = async ({
       return merged;
     });
     if (!questionsPersisted) {
+      // i18n-ignore: developer error, logged
       throw createPersistenceError(`Failed to persist Worker questions cache for ${sessionSlug}`);
     }
     if (shouldStop()) return;
@@ -293,6 +296,7 @@ export const hydrateWorkerCanonicalResponses = async ({
         : current || {},
     );
     if (!usersPersisted) {
+      // i18n-ignore: developer error, logged
       throw createPersistenceError(`Failed to persist Worker user cache for ${sessionSlug}`);
     }
     if (shouldStop()) return;

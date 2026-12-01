@@ -15,6 +15,7 @@ import {
   resolveSessionStorageBackend,
 } from './sessionStorageConfig.js';
 import { withoutResearchMaterial } from './withoutResearchMaterial';
+import { tr } from '../i18n/translate';
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -74,7 +75,7 @@ interface SessionStorageRefsPage {
 
 export class LegacyOwnResponseListingError extends Error {
   constructor() {
-    super('This Worker uses the public response listing. Wait for complete session data.');
+    super(tr('This Worker uses the public response listing. Wait for complete session data.'));
     this.name = 'LegacyOwnResponseListingError';
   }
 }
@@ -122,7 +123,9 @@ const requireSafeAdminMetadataUpload = async ({
   if (capabilities.features.includes('upload_authority_stamps')) return;
   const refusal = () =>
     new Error(
-      'This Worker cannot safely record admin corrections. Upgrade the session Worker before re-uploading an existing question or survey id.',
+      tr(
+        'This Worker cannot safely record admin corrections. Upgrade the session Worker before re-uploading an existing question or survey id.',
+      ),
     );
   // A legacy Worker can still create a new id. A failed or incomplete listing
   // is not proof of absence; do not silently publish an unstamped correction.
@@ -211,7 +214,7 @@ const resolveStorageWorkerUrl = async ({
 
 // The Worker is still storing this answer from an earlier send, so it has not failed. Submit sends the same request
 // id again, which the Worker replays rather than storing twice. Short enough for the Submit button to hold whole.
-export const UPLOAD_IN_PROGRESS_MESSAGE = 'Still saving. Press Submit again in a minute.';
+export const UPLOAD_IN_PROGRESS_MESSAGE = tr('Still saving. Press Submit again in a minute.');
 
 const parseStorageUploadResponse = async (response: Response): Promise<UnknownRecord> => {
   const body = (await response.json().catch(() => ({}))) as UnknownRecord;
@@ -222,12 +225,15 @@ const parseStorageUploadResponse = async (response: Response): Promise<UnknownRe
     const message =
       reason === UPLOAD_IN_PROGRESS
         ? UPLOAD_IN_PROGRESS_MESSAGE
-        : (body?.error as string) || (body?.message as string) || `Storage upload failed (${response.status}).`;
+        : (body?.error as string) ||
+          (body?.message as string) ||
+          tr('Storage upload failed ({status}).', { status: response.status });
     throw Object.assign(new Error(message), { status: response.status, reason });
   }
   const storageRef = normalizeStorageRef(body?.storageRef || body, {
     legacyArweaveTxId: body?.arweaveTxId || body?.txId || body?.id,
   });
+  // i18n-ignore: protocol error for developers
   if (!storageRef) throw new Error('Storage upload succeeded but no storageRef was returned.');
   return { ...body, storageRef, id: storageRef.id };
 };
@@ -288,10 +294,12 @@ export const uploadDataToSessionStorage = async (
     storageConfig.payloadAccessControl.mode === SESSION_STORAGE_PAYLOAD_ACCESS_MODES.LIT_ENCRYPTED &&
     !payloadIsEncrypted
   ) {
+    // i18n-ignore: developer error
     throw new Error('Cloudflare lit_encrypted storage requires a pre-encrypted payload before upload.');
   }
 
   const baseUrl = await resolveStorageWorkerUrl({ sessionSlug, sessionConfig, context, workerUrl });
+  // i18n-ignore: publishUploadAuth.ts matches 'worker url is missing'
   if (!baseUrl) throw new Error('Worker URL is missing for storage upload.');
   if (resource === 'responses') {
     const capabilities = await readWorkerCapabilities(baseUrl, toStr(sessionSlug), {
@@ -386,6 +394,7 @@ export const readSessionStorageBlob = async ({
   anonymousOnly,
 }: ReadSessionStorageBlobOptions = {}): Promise<Response> => {
   const ref = normalizeStorageRef(storageRef, { fallbackBackend: STORAGE_BACKENDS.CLOUDFLARE });
+  // i18n-ignore: developer error
   if (!ref || ref.backend !== STORAGE_BACKENDS.CLOUDFLARE) throw new Error('Cloudflare storageRef is required.');
   const baseUrl = await resolveStorageWorkerUrl({ sessionSlug, sessionConfig, context, workerUrl });
   const endpoint = `${baseUrl}/storage/read?id=${encodeURIComponent(ref.id)}`;
@@ -405,6 +414,7 @@ export const readSessionStorageBlob = async ({
   );
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
+    // i18n-ignore: workerResponseHydration matches the (401|403) in this text to read signed out
     throw new Error(body?.error || `Storage read failed (${response.status}).`);
   }
   return response;
@@ -443,6 +453,7 @@ export const readSessionStorageBatch = async ({
   prompt,
   anonymousOnly,
 }: Omit<ReadSessionStorageBlobOptions, 'storageRef'> & { ids: string[] }): Promise<unknown[]> => {
+  // i18n-ignore: developer error
   if (!ids.length || ids.length > STORAGE_READ_BATCH_MAX_IDS) throw new Error('A batch read takes 1 to 100 ids.');
   const baseUrl = await resolveStorageWorkerUrl({ sessionSlug, sessionConfig, context, workerUrl });
   const response = await fetchWorkerWithAuth(
@@ -466,7 +477,9 @@ export const readSessionStorageBatch = async ({
     },
   );
   const body = (await response.json().catch(() => ({}))) as UnknownRecord;
-  if (!response.ok) throw new Error((body?.error as string) || `Storage read failed (${response.status}).`);
+  if (!response.ok)
+    // i18n-ignore: workerResponseHydration matches the (401|403) in this text to read signed out
+    throw new Error((body?.error as string) || `Storage read failed (${response.status}).`);
   const items = new Map(
     (Array.isArray(body.items) ? body.items : [])
       .filter((item): item is UnknownRecord => !!item && typeof item === 'object')
@@ -498,7 +511,10 @@ export const readSessionStorageBatch = async ({
         return parse(await single.text());
       }
       if (!item || item.status !== 200) {
-        throw new Error(toStr(item?.error) || `Storage read failed (${toStr(item?.status) || 'missing'}).`);
+        throw new Error(
+          // i18n-ignore: workerResponseHydration matches the (401|403) in this text to read signed out
+          toStr(item?.error) || `Storage read failed (${toStr(item?.status) || 'missing'}).`,
+        );
       }
       return parse(toStr(item.text));
     }),
@@ -544,7 +560,8 @@ export const listSessionStorageRefsPage = async ({
     },
   );
   const body = (await response.json().catch(() => ({}))) as UnknownRecord;
-  if (!response.ok) throw new Error((body?.error as string) || `Storage list failed (${response.status}).`);
+  if (!response.ok)
+    throw new Error((body?.error as string) || tr('Storage list failed ({status}).', { status: response.status }));
   // 0.6.2 ignores mine=true but already supplies pagination. Only its exact
   // unscoped shape may use public-cache readiness; partial identity proofs fail closed.
   if (
@@ -568,7 +585,9 @@ export const listSessionStorageRefsPage = async ({
       (!body.listComplete && !toStr(body.cursor).trim()) ||
       (body.listComplete && !!toStr(body.cursor).trim()))
   )
-    throw new Error('This Worker could not verify your complete saved answers. Check the client and Worker versions.');
+    throw new Error(
+      tr('This Worker could not verify your complete saved answers. Check the client and Worker versions.'),
+    );
   const nextCursor = toStr(body?.cursor).trim() || null;
   return {
     items: Array.isArray(body?.items) ? body.items : [],

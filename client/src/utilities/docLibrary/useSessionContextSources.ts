@@ -18,6 +18,7 @@ import {
   workerSupportsContextCards,
   type ContextSource,
 } from './contextSources';
+import { tr } from '../i18n/translate';
 
 /** Context sources need Worker storage the Worker can read: not Arweave, not Lit-encrypted. */
 export const supportsContextSources = (sessionConfig: unknown): boolean =>
@@ -106,7 +107,7 @@ export function useSessionContextSources({
             identity,
             sources: [],
             loading: false,
-            error: error instanceof Error ? error.message : 'Context sources could not be read.',
+            error: error instanceof Error ? error.message : tr('Context sources could not be read.'),
           });
         }
       });

@@ -45,6 +45,7 @@ import { isSecretFieldPath, isStringArray, shouldLockable } from './sessionWizar
 import type { MetadataObjectCollapsedState } from './hooks/useSessionWizardChromeState';
 import type { ChainIdLike, NetworkLike, SessionConfigLike, SessionContractsLike } from '../shellTypes';
 import type { WorkerPanelProps } from './WorkerPanel';
+import { tr } from '../../utilities/i18n/translate';
 
 type DraftState = UnknownRecord &
   NonNullable<WorkerPanelProps['draft']> & {
@@ -222,7 +223,7 @@ export const buildSessionWizardDraftFieldRenderer = ({
     const isSlugField = keyString === 'slug';
     const displayLabel =
       keyString === 'contracts' && modeFieldPolicy?.visibleContractKeys.join(',') === 'sbtFactory'
-        ? 'On-chain Group Factory'
+        ? tr('On-chain Group Factory')
         : getSessionWizardFieldLabel(keyString, key);
     const isSecretPath = isSecretFieldPath(currentPath);
     const canLock = shouldLockable(value) && (!isSecretPath || !workerSecretsEnabled);
@@ -254,12 +255,12 @@ export const buildSessionWizardDraftFieldRenderer = ({
     // Unprotected fields show no badge; the lock button explains how to add an access rule.
     const defaultLockLabel = '';
     const lockBadgeLabel: ReactNode = isSlugField
-      ? 'ID'
+      ? tr('ID')
       : selectedGateIds.length === 0
         ? defaultLockLabel
         : selectedGateIds.length === 1
           ? primaryGateLabel || selectedGateIds[0] || defaultLockLabel
-          : `${selectedGateIds.length} ${t('gatesLower')}`;
+          : tr('{count} {gates}', { count: selectedGateIds.length, gates: t('gatesLower') });
     const showLockBadge = !!lockBadgeLabel;
     const lockBadgeStyle =
       !isSlugField && selectedGateIds.length === 1 && primaryGateColor
@@ -267,15 +268,18 @@ export const buildSessionWizardDraftFieldRenderer = ({
         : undefined;
     const lockTitle = isSlugField
       ? slugPinnedByPendingSbtDrafts
-        ? `Queued ${t('sbt')} drafts pinned this session URL. Remove them before changing the slug.`
+        ? tr('Queued {sbt} drafts pinned this session URL. Remove them before changing the slug.', { sbt: t('sbt') })
         : privateSlugMode
-          ? 'Private URL mode enabled (uses session ID). Click to restore manual URL.'
-          : 'Use session ID as the URL (private mode). This does not encrypt the URL.'
+          ? tr('Private URL mode enabled (uses session ID). Click to restore manual URL.')
+          : tr('Use session ID as the URL (private mode). This does not encrypt the URL.')
       : locked
         ? selectedGateIds.length === 1
-          ? `Locked with ${primaryGateLabel || selectedGateIds[0]}. Click to edit or unlock.`
-          : `Locked with ${selectedGateIds.length} ${t('gatesLower')}. Click to edit or unlock.`
-        : `Click to lock with a ${t('gateLower')}.`;
+          ? tr('Locked with {gate}. Click to edit or unlock.', { gate: primaryGateLabel || selectedGateIds[0] })
+          : tr('Locked with {count} {gates}. Click to edit or unlock.', {
+              count: selectedGateIds.length,
+              gates: t('gatesLower'),
+            })
+        : tr('Click to lock with a {gate}.', { gate: t('gateLower') });
     const lockIconStyle =
       !isSlugField && selectedGateIds.length === 1 && primaryGateColor ? { color: primaryGateColor } : undefined;
     const handleLockClick = () => {
@@ -293,7 +297,7 @@ export const buildSessionWizardDraftFieldRenderer = ({
       id: tooltipId,
       content: tooltipText,
       placement: fieldTooltipPlacement,
-      ariaLabel: `${displayLabelText} info`,
+      ariaLabel: tr('{label} info', { label: displayLabelText }),
     });
     const slugValidationError = isSlugField ? getSessionSlugValidationError(value) : '';
     const fieldGateLockProps = !isSlugField
@@ -324,7 +328,7 @@ export const buildSessionWizardDraftFieldRenderer = ({
       tooltipText,
       tooltipId,
       tooltipPlacement: fieldTooltipPlacement,
-      tooltipAriaLabel: `${displayLabelText} info`,
+      tooltipAriaLabel: tr('{label} info', { label: displayLabelText }),
       tooltipsEnabled: sessionWizardTooltipsEnabled,
       canLock,
       isLocked: lockActive,
@@ -361,14 +365,14 @@ export const buildSessionWizardDraftFieldRenderer = ({
           key={keyString}
           label={displayLabelText}
           tooltipControl={fieldTooltipControl}
-          createButtonLabel={`Create ${t('sbt')}`}
+          createButtonLabel={tr('Create {sbt}', { sbt: t('sbt') })}
           onCreateSbt={() => launchCreateSbtModal({ targetType: 'defaultFeaturedSBTs' })}
           selectedSBTs={uniqueSelections}
           onSelectionsChange={(next) => {
             updateDraftValue(['defaultFeaturedSBTs'], serializeDefaultFeaturedSbtSelections(next));
           }}
           onRemove={(address) => handleRemoveDefaultFeaturedSbt(address)}
-          selectorLabel={`Choose ${t('sbts')} to feature by default`}
+          selectorLabel={tr('Choose {sbts} to feature by default', { sbts: t('sbts') })}
           network={network}
           additionalSBTOptions={pendingSbtSelectorOptions}
           chainId={selectorSourceChainId}
@@ -414,7 +418,11 @@ export const buildSessionWizardDraftFieldRenderer = ({
           key={keyString}
           title={displayLabel}
           isCollapsed={isCollapsed}
-          toggleAriaLabel={`${displayLabel} ${isCollapsed ? 'expand' : 'collapse'}`}
+          toggleAriaLabel={
+            isCollapsed
+              ? tr('{label} expand', { label: displayLabel })
+              : tr('{label} collapse', { label: displayLabel })
+          }
           onToggleCollapsed={() => setMetadataObjectCollapsed((prev) => ({ ...prev, faucet: !prev.faucet }))}
         >
           {!isCollapsed &&
@@ -431,7 +439,11 @@ export const buildSessionWizardDraftFieldRenderer = ({
           key={keyString}
           title={displayLabel}
           isCollapsed={isCollapsed}
-          toggleAriaLabel={`${displayLabel} ${isCollapsed ? 'expand' : 'collapse'}`}
+          toggleAriaLabel={
+            isCollapsed
+              ? tr('{label} expand', { label: displayLabel })
+              : tr('{label} collapse', { label: displayLabel })
+          }
           onToggleCollapsed={() => setMetadataObjectCollapsed((prev) => ({ ...prev, ai: !prev.ai }))}
         >
           {!isCollapsed &&
@@ -462,7 +474,7 @@ export const buildSessionWizardDraftFieldRenderer = ({
     if (path.length === 0 && key === 'interviewModeEnabled') {
       const interviewEnabled = value !== false;
       return (
-        <section key={keyString} className={styles.interviewModePanel} aria-label="Voice interview settings">
+        <section key={keyString} className={styles.interviewModePanel} aria-label={tr('Voice interview settings')}>
           <LockableFieldFrame
             {...fieldFrameProps}
             labelInlineControl={
@@ -548,8 +560,9 @@ export const buildSessionWizardDraftFieldRenderer = ({
             onChange={(event) => updateDraftValue(currentPath, event.target.value)}
           />
           <div className={styles.helperText}>
-            Optional. Participant submissions and group mutations stop at this time; existing groups and results stay
-            readable.
+            {tr(
+              'Optional. Participant submissions and group mutations stop at this time; existing groups and results stay readable.',
+            )}
           </div>
         </LockableFieldFrame>
       );
@@ -586,8 +599,8 @@ export const buildSessionWizardDraftFieldRenderer = ({
             ) : (
               <div className={styles.helperText}>
                 {key === 'arweave' && workerSecretsEnabled
-                  ? 'Arweave keys are stored in worker secrets.'
-                  : 'No editable fields in this section yet.'}
+                  ? tr('Arweave keys are stored in worker secrets.')
+                  : tr('No editable fields in this section yet.')}
               </div>
             )}
           </div>
@@ -620,7 +633,7 @@ export const buildSessionWizardDraftFieldRenderer = ({
         <LockableFieldFrame
           key={keyString}
           {...fieldFrameProps}
-          label="Image"
+          label={tr('Image')}
           labelPrefix={<FontAwesomeIcon icon={faImage} className={styles.compactSessionHeaderIcon} />}
         >
           <SessionHeaderField
@@ -680,7 +693,7 @@ export const buildSessionWizardDraftFieldRenderer = ({
               className={styles.secondaryButton}
               onClick={() => setShowPromptPreview((prev) => !prev)}
             >
-              Preview prompt{' '}
+              {tr('Preview prompt')}{' '}
               <FontAwesomeIcon icon={showPromptPreview ? faCaretUp : faCaretDown} style={{ marginLeft: 6 }} />
             </Button>
           </div>
@@ -711,14 +724,14 @@ export const buildSessionWizardDraftFieldRenderer = ({
                   icon={faSpinner}
                   spin
                   style={{ marginLeft: 6, opacity: 0.5, fontSize: 12 }}
-                  title="Checking availability…"
+                  title={tr('Checking availability…')}
                 />
               )}
               {!privateSlugMode && slugAvailability.status === 'available' && (
                 <FontAwesomeIcon
                   icon={faCheck}
                   style={{ marginLeft: 6, color: 'var(--ce-status-success-text)', fontSize: 12 }}
-                  title="Slug available"
+                  title={tr('Slug available')}
                   data-testid={E2E_TESTIDS.WIZARD_SLUG_AVAILABLE}
                 />
               )}
@@ -726,7 +739,7 @@ export const buildSessionWizardDraftFieldRenderer = ({
                 <FontAwesomeIcon
                   icon={faExclamationCircle}
                   style={{ marginLeft: 6, color: 'var(--ce-status-warning-text)', fontSize: 12 }}
-                  title="Slug already taken"
+                  title={tr('Slug already taken')}
                   data-testid={E2E_TESTIDS.WIZARD_SLUG_TAKEN}
                 />
               )}
@@ -752,7 +765,12 @@ export const buildSessionWizardDraftFieldRenderer = ({
         />
         {isSlugField && slugPinnedByPendingSbtDrafts && (
           <div className={styles.helperText}>
-            {`Queued ${t('sbt')} drafts pinned this slug so their uploaded metadata stays aligned with the final session URL.`}
+            {tr(
+              'Queued {sbt} drafts pinned this slug so their uploaded metadata stays aligned with the final session URL.',
+              {
+                sbt: t('sbt'),
+              },
+            )}
           </div>
         )}
       </LockableFieldFrame>

@@ -3,6 +3,7 @@ import { agentLinkProvider, isAgentLinkProvider } from '../session/agentLinkAcco
 
 import type { providers } from 'ethers';
 import type { InjectedProviderWindow } from './contractScripts.types.js';
+import { tr } from '../i18n/translate';
 
 type AdapterWindow = InjectedProviderWindow & {
   ethereum?: providers.ExternalProvider;
@@ -86,7 +87,7 @@ const errorMessage = (error: unknown): string => {
     readAdapterField(record, 'message') ||
       readAdapterField(record, 'reason') ||
       error ||
-      'Wallet provider request failed.',
+      tr('Wallet provider request failed.'),
   );
 };
 
@@ -128,7 +129,7 @@ export const resolveInjectedProvider = <T = unknown>(injectedProvider?: T): Inje
   if (!provider) {
     return {
       ok: false,
-      error: 'Connected wallet provider not found or invalid (window.ethereum missing).',
+      error: tr('Connected wallet provider not found or invalid (window.ethereum missing).'),
       recoverable: true,
       status: 'missing-provider',
     };
@@ -178,7 +179,7 @@ export const resolveSignerProvider = (options: ResolveSignerProviderOptions = {}
     if (!provider) {
       return {
         ok: false,
-        error: 'Passkey wallet provider is not available. Unlock your wallet first.',
+        error: tr('Passkey wallet provider is not available. Unlock your wallet first.'),
         recoverable: true,
         status: 'missing-provider',
       };
@@ -196,7 +197,7 @@ export const resolveSignerProvider = (options: ResolveSignerProviderOptions = {}
     if (!provider) {
       return {
         ok: false,
-        error: 'Selected wallet provider is not available. Log in or reconnect your wallet first.',
+        error: tr('Selected wallet provider is not available. Log in or reconnect your wallet first.'),
         recoverable: true,
         status: 'missing-provider',
       };
@@ -211,7 +212,7 @@ export const resolveSignerProvider = (options: ResolveSignerProviderOptions = {}
   if (providerName === 'none') {
     return {
       ok: false,
-      error: 'Read-only provider is not allowed for transactions. Connect a wallet first.',
+      error: tr('Read-only provider is not allowed for transactions. Connect a wallet first.'),
       recoverable: true,
       status: 'read-only-provider',
     };
@@ -223,6 +224,7 @@ export const resolveSignerProvider = (options: ResolveSignerProviderOptions = {}
 
   return {
     ok: false,
+    // i18n-ignore: sign-in: wallet provider resolution, template left as is
     error: `Could not determine provider for "${options.providerName || ''}".`,
     recoverable: true,
     status: 'unknown-provider',

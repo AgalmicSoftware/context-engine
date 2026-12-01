@@ -6,6 +6,7 @@ import { normalizeBlockLimitsForConfig } from '../../../utilities/session/blockL
 import { buildSponsoredFlagFields as buildSponsoredSessionFlagFields } from '../../../utilities/session/sponsoredFlags.js';
 import { cryptoUtils } from '../../../utilities/crypto/cryptography.js';
 import { toStr } from '../../../utilities/shared/primitives.js';
+import { tr } from '../../../utilities/i18n/translate';
 import {
   buildWorkerSecretsPayload,
   syncWorkerConfigAfterPartialDeploy,
@@ -176,13 +177,14 @@ const useSessionWizardWorkerDeploy = ({
       if (runtimeAtStart.workerCanonicalPublishCompleted === true) {
         // Regression guard: publication rotates the form session ID. Checking the
         // live identity here would let that new ID provision an unpublishable orphan.
-        const terminalMessage =
-          'This worker-canonical session is already published. Choose Create another session before deploying a new worker.';
+        const terminalMessage = tr(
+          'This worker-canonical session is already published. Choose Create another session before deploying a new worker.',
+        );
         updateDeploymentState({ deployStatus: terminalMessage });
         return { ok: false, skipped: true, error: terminalMessage };
       }
       if (deployRequestInFlightRef.current) {
-        const inFlightMessage = 'Worker deploy already in progress.';
+        const inFlightMessage = tr('Worker deploy already in progress.');
         updateDeploymentState({ deployStatus: inFlightMessage });
         return { ok: false, skipped: true, error: inFlightMessage };
       }
@@ -204,8 +206,8 @@ const useSessionWizardWorkerDeploy = ({
         }
         if (runtime.loginComplete !== true) {
           const loginMessage = runtime.loginInProgress
-            ? 'Finish logging in before deploying the worker.'
-            : 'Connect your wallet to set the admin address.';
+            ? tr('Finish logging in before deploying the worker.')
+            : tr('Connect your wallet to set the admin address.');
           if (typeof runtime.toggleLoginModal === 'function') runtime.toggleLoginModal(true);
           updateDeploymentState({ deployStatus: loginMessage });
           return { ok: false, error: loginMessage };
@@ -215,12 +217,12 @@ const useSessionWizardWorkerDeploy = ({
           perAnonymousIpPerDay: runtime.workerLimitPerAnonymousIp,
         });
         if (limitValidationError) {
-          const message = `Fix Worker request limits before deploying: ${limitValidationError}`;
+          const message = tr('Fix Worker request limits before deploying: {error}', { error: limitValidationError });
           updateDeploymentState({ deployStatus: message });
           return { ok: false, error: message };
         }
         updateDeploymentState({
-          deployStatus: 'Deploying worker…',
+          deployStatus: tr('Deploying worker…'),
           deployInFlight: true,
           deployComplete: false,
           workerUrlAutoFilled: false,
@@ -229,14 +231,14 @@ const useSessionWizardWorkerDeploy = ({
         const resolvedAdmin = await resolveConnectedAdminAddress();
         if (!resolvedAdmin) {
           if (typeof runtime.toggleLoginModal === 'function') runtime.toggleLoginModal(true);
-          throw new Error('Connect your wallet to set the admin address.');
+          throw new Error(tr('Connect your wallet to set the admin address.'));
         }
         const configuredWorkerUrlBeforeDeploy = normalizeWorkerUrl(toStr(currentDraft.corsWorkerUrl).trim());
         const modeRequirements = resolveSessionWizardModeRequirements(currentDraft.sessionModeProfile, {
           sessionConfig: currentDraft,
         });
         if (currentDraft.sessionModeProfile != null && !modeRequirements.selected) {
-          throw new Error('Session mode configuration is invalid. Review the selected mode before deployment.');
+          throw new Error(tr('Session mode configuration is invalid. Review the selected mode before deployment.'));
         }
         const workerConfigError = getSessionWizardWorkerDeployValidationError({
           registryAddress: runtime.registryAddress,
@@ -254,7 +256,7 @@ const useSessionWizardWorkerDeploy = ({
         if (runtime.workerSecretsEnabled) {
           const missing = getMissingWorkerSecretsForDeploy(currentWorkerSecrets);
           if (missing.length) {
-            throw new Error(`Missing required secrets before deploy: ${missing.join(', ')}`);
+            throw new Error(tr('Missing required secrets before deploy: {secrets}', { secrets: missing.join(', ') }));
           }
         }
         const sponsoredAutoDeployReady =
@@ -283,7 +285,7 @@ const useSessionWizardWorkerDeploy = ({
           !!sponsoredDeployGrantToken &&
           !!sponsoredBootstrapWorkerUrl;
         if (!usesSponsoredDeploy && effectiveBundleMode === 'upload' && !runtime.bundleFile) {
-          throw new Error('Upload a worker bundle file before deploy.');
+          throw new Error(tr('Upload a worker bundle file before deploy.'));
         }
         const requestedBundleUrl = resolveSessionWizardBundleUrlForMode({
           normalModeBundleUrlOverride: runtime.normalModeBundleUrlOverride,
@@ -322,7 +324,7 @@ const useSessionWizardWorkerDeploy = ({
           },
         });
         if (operatorRecoveryKey !== null && !/^[0-9a-f]{64}$/i.test(operatorRecoveryKey))
-          throw new Error('Use exactly 64 hex characters for your recovery key.');
+          throw new Error(tr('Use exactly 64 hex characters for your recovery key.'));
         const payload: AnyRecord = {
           ...(operatorRecoveryKey ? { storageEnvelopeKek: operatorRecoveryKey.toLowerCase() } : {}),
           deploymentRequestId: deployAttemptIdentity.deploymentRequestId,
@@ -471,9 +473,9 @@ const useSessionWizardWorkerDeploy = ({
           }
 
           helperBase = normalizeWorkerUrl(runtime.deployHelperUrl);
-          if (!helperBase) throw new Error('Deploy-helper URL is missing.');
+          if (!helperBase) throw new Error(tr('Deploy-helper URL is missing.'));
           if (!currentDeployForm.apiToken || !currentDeployForm.workerName) {
-            throw new Error('Fill in API token and worker name.');
+            throw new Error(tr('Fill in API token and worker name.'));
           }
           const res = await fetch(`${helperBase}/deploy`, {
             method: 'POST',
@@ -493,7 +495,9 @@ const useSessionWizardWorkerDeploy = ({
                 allowCompletedTerminalConflict: isStructuredSessionWizardDeployAttemptConflict(nextData),
               });
             }
-            const err = new Error(nextData?.error || `Worker deploy failed (${res.status}).`) as Error & AnyRecord;
+            const err = new Error(
+              nextData?.error || tr('Worker deploy failed ({status}).', { status: res.status }),
+            ) as Error & AnyRecord;
             err.statusCode = res.status;
             err.responseError = nextData?.error || '';
             err.responseBundleDiagnostics = nextData?.bundleDiagnostics || null;
@@ -521,7 +525,7 @@ const useSessionWizardWorkerDeploy = ({
         // The helper's successful response makes this scope terminal. Persist that
         // fact before any later config/secret synchronization can yield or fail.
         if (!markSessionWizardDeployAttemptCompleted(deployAttemptIdentity)) {
-          throw new Error('Could not durably record the completed worker deployment.');
+          throw new Error(tr('Could not durably record the completed worker deployment.'));
         }
         setOperatorRecoveryKey(null);
         if (
@@ -598,7 +602,7 @@ const useSessionWizardWorkerDeploy = ({
           });
         } else {
           configSyncStatus = {
-            warning: 'Worker URL unavailable - skipped config sync.',
+            warning: tr('Worker URL unavailable - skipped config sync.'),
             note: '',
             synced: false,
             skipped: true,
@@ -623,7 +627,7 @@ const useSessionWizardWorkerDeploy = ({
             litCredentials: currentWorkerSecrets,
           });
           litBootstrapStatus = recoveredBootstrap
-            ? { warning: '', note: 'Lit bootstrap recovery verified.', synced: true, skipped: true }
+            ? { warning: '', note: tr('Lit bootstrap recovery verified.'), synced: true, skipped: true }
             : await syncWorkerLitSessionBootstrapAfterDeploy({
                 workerUrl: resolvedDeployWorkerUrl,
                 account: resolvedAdmin,
@@ -707,7 +711,9 @@ const useSessionWizardWorkerDeploy = ({
               const provisionData = await provisionRes.json().catch(() => ({}));
               if (!provisionRes.ok) {
                 void provisionData;
-                throw new Error(`Failed to auto-provision the Lit action (${provisionRes.status}).`);
+                throw new Error(
+                  tr('Failed to auto-provision the Lit action ({status}).', { status: provisionRes.status }),
+                );
               }
               return provisionData;
             },
@@ -808,7 +814,9 @@ const useSessionWizardWorkerDeploy = ({
               const secretsData = await secretsRes.json().catch(() => ({}));
               if (!secretsRes.ok) {
                 void secretsData;
-                throw new Error(`Failed to sync worker secrets after deploy (${secretsRes.status}).`);
+                throw new Error(
+                  tr('Failed to sync worker secrets after deploy ({status}).', { status: secretsRes.status }),
+                );
               }
             },
           });
@@ -901,6 +909,7 @@ const useSessionWizardWorkerDeploy = ({
           });
         }
         const baseDeployStatus = withSessionWizardDeployHelperWorkersDevStatus(
+          // i18n-ignore: resolveSessionWizardDeployStatusDisplayState finds 'worker deployed' to tell success from error
           data?.workerUrl ? 'Worker deployed.' : 'Worker deployed (URL unavailable).',
           data,
         );

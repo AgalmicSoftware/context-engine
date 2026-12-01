@@ -3,6 +3,7 @@ import { DEBATE_ATLAS_FIELD, RISK_MATRIX_FIELD } from '@ce-shared/workerSessionP
 import { postSignedAdminWorkerRequest } from '../../utilities/worker/signedAdminWorkerRequest';
 import { normalizeWorkerUrl } from '../../utilities/worker/workerUrl';
 import { getCachedWorkerAuthHeaders } from '../sessionResults/sessionResultsAnalysisWorkerClient';
+import { tr } from '../../utilities/i18n/translate';
 
 // The Results views admins build with AI on the Session Worker
 // (workers/sessionCorsWorker/resultsBuild.js). `field` is the public config
@@ -15,8 +16,6 @@ export const RESULTS_BUILD_KINDS = Object.freeze({
     action: 'debate-atlas/build',
     running: 'debate_atlas_build_running',
     body: ['branches'],
-    name: 'atlas',
-    plural: 'Atlases',
   },
   'risk-matrix': {
     field: RISK_MATRIX_FIELD,
@@ -24,11 +23,23 @@ export const RESULTS_BUILD_KINDS = Object.freeze({
     action: 'risk-matrix/build',
     running: 'risk_matrix_build_running',
     body: ['areas', 'notes'],
-    name: 'risk matrix',
-    plural: 'Risk matrices',
   },
 });
 export type ResultsBuildKind = keyof typeof RESULTS_BUILD_KINDS;
+
+// One whole sentence per kind, so each language can inflect the kind's name.
+const kindMessages = (kind: ResultsBuildKind) =>
+  kind === 'debate-atlas'
+    ? {
+        noWorker: tr('This session has no Worker for atlases.'),
+        unavailable: tr('Atlases are unavailable.'),
+        failed: tr('The atlas build failed.'),
+      }
+    : {
+        noWorker: tr('This session has no Worker for risk matrices.'),
+        unavailable: tr('Risk matrices are unavailable.'),
+        failed: tr('The risk matrix build failed.'),
+      };
 
 // A build's stamp, as the Worker lists it.
 export type ResultsBuildSummary = {
@@ -115,9 +126,10 @@ export const readResultsBuild = async <TBuild extends ResultsBuildSummary>({
   sessionSlug: string;
   workerUrl: unknown;
 }): Promise<ResultsBuildReadResult<TBuild>> => {
-  const { path, plural } = RESULTS_BUILD_KINDS[kind];
+  const { path } = RESULTS_BUILD_KINDS[kind];
+  const messages = kindMessages(kind);
   const baseUrl = normalizeWorkerUrl(workerUrl);
-  if (!baseUrl) return { ok: false, status: 0, error: `This session has no Worker for ${plural.toLowerCase()}.` };
+  if (!baseUrl) return { ok: false, status: 0, error: messages.noWorker };
   const url = new URL(`${baseUrl}${path}`);
   url.searchParams.set('sessionSlug', sessionSlug);
   if (id) url.searchParams.set('id', id);
@@ -127,11 +139,11 @@ export const readResultsBuild = async <TBuild extends ResultsBuildSummary>({
     });
     const data = toRecord(await response.json().catch(() => ({})));
     if (!response.ok || data.ok !== true) {
-      return { ok: false, status: response.status, error: readError(data, `${plural} are unavailable.`) };
+      return { ok: false, status: response.status, error: readError(data, messages.unavailable) };
     }
     return { ...(data as ResultsBuildReadResult<TBuild>), ok: true, status: response.status };
   } catch (error) {
-    return { ok: false, status: 0, error: error instanceof Error ? error.message : `${plural} are unavailable.` };
+    return { ok: false, status: 0, error: error instanceof Error ? error.message : messages.unavailable };
   }
 };
 
@@ -152,7 +164,8 @@ export const requestResultsBuild = async <TBuild extends ResultsBuildSummary>({
   signAdminAction: AdminActionSigner;
   workerUrl: unknown;
 }): Promise<ResultsBuildResult<TBuild>> => {
-  const { action, name, running } = RESULTS_BUILD_KINDS[kind];
+  const { action, running } = RESULTS_BUILD_KINDS[kind];
+  const { failed } = kindMessages(kind);
   try {
     const result = await postSignedAdminWorkerRequest({
       action,
@@ -175,20 +188,19 @@ export const requestResultsBuild = async <TBuild extends ResultsBuildSummary>({
         started: { jobId: String(job.jobId || ''), startedAtMs: Number(job.startedAtMs) || now() },
       };
     }
-    if (data.ok !== true || !data.build)
-      return { ok: false, status, error: readError(data, `The ${name} build failed.`) };
+    if (data.ok !== true || !data.build) return { ok: false, status, error: readError(data, failed) };
     return { ok: true, status, build: data.build as TBuild };
   } catch (error) {
     // The signed request throws on a refusal, keeping its status, reason and,
     // when a build is already running, when that build started.
     const { status, reason, active, noResponse } = toRecord(error);
     // No response is not a refusal: the Worker may have the build and go on with it.
-    if (noResponse === true) return { ok: false, status: 0, dropped: true, error: 'The connection dropped.' };
+    if (noResponse === true) return { ok: false, status: 0, dropped: true, error: tr('The connection dropped.') };
     const startedAtMs = Number(toRecord(active).startedAtMs) || now();
     return {
       ok: false,
       status: Number(status) || 0,
-      error: error instanceof Error ? error.message : `The ${name} build failed.`,
+      error: error instanceof Error ? error.message : failed,
       ...(reason === running ? { active: { startedAtMs } } : {}),
     };
   }

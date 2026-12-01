@@ -2,6 +2,7 @@ import React, { useRef } from 'react';
 import { resolveSbtDisplayLabel } from '../../utilities/sbt/sbtDisplayNames.js';
 import { t } from '../../utilities/ui/terminology.js';
 import CETooltip from '../Shared/CETooltip';
+import { tr } from '../../utilities/i18n/translate';
 
 const resolveGateSbtDisplayLabel = resolveSbtDisplayLabel as (args: {
   address: string;
@@ -109,7 +110,7 @@ const GateTooltip = ({
       <CETooltip target={tooltipIdRef.current} placement={placement} fade={false}>
         <div style={{ textAlign: 'left', fontSize: '0.85rem' }}>
           <div style={{ fontWeight: 700, marginBottom: 4 }}>
-            {`${gateName} (${gateMode === 'all' ? 'All required' : 'Any one'})`}
+            {`${gateName} (${gateMode === 'all' ? tr('All required') : tr('Any one')})`}
           </div>
           {resolvedSbtAddresses.length > 0 ? (
             resolvedSbtAddresses.map((addr, index) => {
@@ -123,12 +124,12 @@ const GateTooltip = ({
 
               return (
                 <div key={`${addr}-${index}`} style={{ marginLeft: 8 }}>
-                  {`${held ? '[held]' : '-'} ${name}`}
+                  {`${held ? tr('[held]') : '-'} ${name}`}
                 </div>
               );
             })
           ) : (
-            <div style={{ opacity: 0.7 }}>{`No ${t('sbt')} requirements found`}</div>
+            <div style={{ opacity: 0.7 }}>{tr('No {group} requirements found', { group: t('sbt') })}</div>
           )}
         </div>
       </CETooltip>

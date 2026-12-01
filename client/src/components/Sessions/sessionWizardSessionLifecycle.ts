@@ -1,4 +1,5 @@
 import { toStr } from '../../utilities/shared/primitives.js';
+import { tr } from '../../utilities/i18n/translate';
 
 export const normalizeSessionWizardEndsAt = (
   value: unknown,
@@ -8,10 +9,10 @@ export const normalizeSessionWizardEndsAt = (
   if (!raw) return '';
   const timestamp = new Date(raw).getTime();
   if (!Number.isFinite(timestamp)) {
-    throw new Error('Session end time must be a valid date and time.');
+    throw new Error(tr('Session end time must be a valid date and time.'));
   }
   if (timestamp <= nowMs) {
-    throw new Error('Session end time must be in the future.');
+    throw new Error(tr('Session end time must be in the future.'));
   }
   return new Date(timestamp).toISOString();
 };

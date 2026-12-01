@@ -14,6 +14,7 @@ import type {
   SbtScanResumeInput,
   UriNormalizationOptions,
 } from './contractScripts.types.js';
+import { tr } from '../i18n/translate';
 
 const hasErrorDetails = (value: unknown): value is { message?: unknown; receiptUnknown?: unknown } => value != null;
 const isMetadataObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object';
@@ -87,7 +88,7 @@ export const createContractScriptsSbtRegistryMethods = (deps: SbtRegistryDeps) =
       const useConfiguredDeterministic = !!predictOptions?.useConfiguredDeterministic;
       const initializeGroupPasswordHash = !!predictOptions?.initializeGroupPasswordHash;
       if (useConfiguredDeterministic && !initializeGroupPasswordHash && hasNonZeroHashValue(groupPasswordHash)) {
-        throw new Error('Configured deterministic SBT prediction cannot preinitialize a group password hash.');
+        throw new Error(tr('Configured deterministic SBT prediction cannot preinitialize a group password hash.'));
       }
 
       const cfg = memoizedResolveSession(groupKeyOrCfg === undefined ? '' : groupKeyOrCfg);
@@ -194,23 +195,24 @@ export const createContractScriptsSbtRegistryMethods = (deps: SbtRegistryDeps) =
       const useConfiguredDeterministic = !!(useCreate2 && createOptions?.useConfiguredDeterministic);
       const initializeGroupPasswordHash = !!createOptions?.initializeGroupPasswordHash;
       if (useConfiguredDeterministic && !initializeGroupPasswordHash && hasNonZeroHashValue(groupPasswordHash)) {
-        throw new Error('Configured deterministic SBT deployment cannot preinitialize a group password hash.');
+        throw new Error(tr('Configured deterministic SBT deployment cannot preinitialize a group password hash.'));
       }
       // A group password hash is bound to the predicted SBT address. Any other
       // deploy's address depends on the hash itself, so the hash cannot be valid.
       if (!useConfiguredDeterministic && hasNonZeroHashValue(groupPasswordHash)) {
-        throw new Error("This group can't be created with a password. Remove the group password and try again.");
+        throw new Error(tr("This group can't be created with a password. Remove the group password and try again."));
       }
       if (useConfiguredDeterministic) {
         if (!ethers.utils.isAddress(String(adminAddress || ''))) {
-          throw new Error('Configured deterministic SBT deployment requires a valid admin address.');
+          throw new Error(tr('Configured deterministic SBT deployment requires a valid admin address.'));
         }
         const signerAddress = await signer.getAddress();
         if (ethers.utils.getAddress(signerAddress) !== ethers.utils.getAddress(adminAddress)) {
-          throw new Error('Configured deterministic SBT deployment must be submitted by the SBT admin wallet.');
+          throw new Error(tr('Configured deterministic SBT deployment must be submitted by the SBT admin wallet.'));
         }
       }
 
+      // i18n-ignore: log label
       rpcLog('RPC Call (Tx):', {
         function: 'createSBT',
         method: useConfiguredDeterministic
@@ -292,6 +294,7 @@ export const createContractScriptsSbtRegistryMethods = (deps: SbtRegistryDeps) =
           args: createArgs,
           fallbackGasLimit: String(fallbackGasValue),
           minEstimate: '3500000',
+          // i18n-ignore: log label
           logLabel: 'CREATE_SBT',
           preferFallbackGasLimit: true,
         });
@@ -320,7 +323,7 @@ export const createContractScriptsSbtRegistryMethods = (deps: SbtRegistryDeps) =
           args: createArgs,
           txOverrides,
           rpcFunction: 'createSBT',
-          revertMessage: 'createSBT transaction reverted on-chain.',
+          revertMessage: tr('{method} transaction reverted on-chain.', { method: 'createSBT' }),
           sensitiveArgs: true,
           resolveSensitiveErrorMessage: useConfiguredDeterministic
             ? (error: unknown) => {
@@ -351,7 +354,7 @@ export const createContractScriptsSbtRegistryMethods = (deps: SbtRegistryDeps) =
           safeConfiguredMessage ||
           (normalizedError !== error && normalizedError instanceof Error
             ? normalizedError.message
-            : 'SBT creation transaction failed. Verify the network and deployment settings, then retry.');
+            : tr('SBT creation transaction failed. Verify the network and deployment settings, then retry.'));
         notify.error(safeMessage);
         throw new Error(safeMessage);
       }

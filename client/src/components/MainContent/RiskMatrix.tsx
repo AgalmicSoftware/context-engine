@@ -35,6 +35,7 @@ import {
 } from '../../variables/demo/riskMatrixCommentContext';
 import { buildAtlasNodeRoute, buildPublicUrlPath, readWindowLocationPath } from '../../utilities/ui/publicUrl.js';
 import { getHistoricalFigureAvatarByName } from '../../utilities/ui/historicalFigureAvatars.js';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
 export type RiskValence = 'opportunity' | 'risk';
 
@@ -127,16 +128,24 @@ type RiskMatrixAtlasScenario = {
   }>;
 };
 
+// The names are the demo's data, not interface text: they build the cell ids its seeded notes and atlas scenarios
+// are filed under, and a built matrix names its own areas.
 export const RISK_MATRIX_CATEGORIES: RiskCategory[] = [
+  // i18n-ignore: area names are cell ids (see above)
   { name: 'Safety', subcategories: ['Alignment', 'Evaluations', 'Red Teaming', 'Containment'] },
   { name: 'Capabilities', subcategories: ['Scaling', 'Agents', 'Reasoning', 'Multimodal'] },
   { name: 'Governance', subcategories: ['Regulation', 'Licensing', 'International', 'Liability'] },
+  // i18n-ignore: area names are cell ids (see above)
   { name: 'Open Source', subcategories: ['Weight Release', 'Democratization', 'Safety Tradeoffs'] },
   { name: 'Labor', subcategories: ['Automation', 'Productivity', 'Inequality', 'Retraining'] },
+  // i18n-ignore: area names are cell ids (see above)
   { name: 'Security', subcategories: ['Cyber Offense', 'Biosecurity', 'Surveillance', 'Deepfakes'] },
+  // i18n-ignore: area names are cell ids (see above)
   { name: 'Military', subcategories: ['Autonomous Weapons', 'Escalation', 'Arms Control'] },
+  // i18n-ignore: area names are cell ids (see above)
   { name: 'Infra', subcategories: ['Compute', 'Energy', 'Data Centers', 'Supply Chain'] },
   { name: 'Discourse', subcategories: ['Media', 'Narratives', 'Trust', 'Misinformation'] },
+  // i18n-ignore: area names are cell ids (see above)
   { name: 'Crypto', subcategories: ['ZK Proofs', 'Trustless Agreements', 'Post-Quantum', 'Key Management'] },
 ];
 
@@ -148,12 +157,23 @@ const INTENSITY_STEPS = Array.from({ length: 10 }, (_, index) => index);
 
 // Each kind carries its icon and word as well as its colour.
 const KINDS = {
-  opportunity: { word: 'Opportunity', title: 'Opportunities', icon: faSeedling, empty: 'No opportunities here.' },
-  risk: { word: 'Risk', title: 'Risks', icon: faExclamationTriangle, empty: 'No risks here.' },
+  opportunity: {
+    word: tr('Opportunity'),
+    signal: tr('Opportunity signal'),
+    title: tr('Opportunities'),
+    icon: faSeedling,
+    empty: tr('No opportunities here.'),
+  },
+  risk: {
+    word: tr('Risk'),
+    signal: tr('Risk signal'),
+    title: tr('Risks'),
+    icon: faExclamationTriangle,
+    empty: tr('No risks here.'),
+  },
 };
 
 const clsx = (...args: Array<string | false | null | undefined>) => args.filter(Boolean).join(' ');
-const countOf = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 const toTestIdFragment = (value = '') =>
   String(value)
@@ -227,15 +247,20 @@ const formatCellPath = (cellId = '') => {
 };
 
 const formatSelectionTitle = (cellId = '') => {
-  if (!cellId) return 'Interaction detail';
+  if (!cellId) return tr('Interaction detail');
 
   if (isAggregateCellId(cellId)) {
-    const [catX, catY] = cellId.split('_vs_');
-    return `Interaction: ${catX} vs ${catY}`;
+    const [columnArea, rowArea] = cellId.split('_vs_');
+    return tr('Interaction: {columnArea} vs {rowArea}', { columnArea, rowArea });
   }
 
-  const [catX, subX, catY, subY] = cellId.split('.');
-  return `${catX} / ${subX} vs ${catY} / ${subY}`;
+  const [columnArea, columnSubarea, rowArea, rowSubarea] = cellId.split('.');
+  return tr('{columnArea} / {columnSubarea} vs {rowArea} / {rowSubarea}', {
+    columnArea,
+    columnSubarea,
+    rowArea,
+    rowSubarea,
+  });
 };
 
 const parseSelectionStateFromCell = (cellId = '') => {
@@ -379,7 +404,14 @@ class RiskMatrix extends Component<RiskMatrixProps, RiskMatrixState> {
         )
       : [];
 
+  // The grid of sub-sections under the main one, and whether the window now closing should scroll to it.
+  detailRef = React.createRef<HTMLElement>();
+  scrollToDetailOnClosed = false;
+
+  // A square of the main grid opens its notes in the window and its sub-sections' grid below, which the window
+  // hides. Closing that window brings the grid below into view; a sub-section's own window leaves the page still.
   closeModal = () => {
+    this.scrollToDetailOnClosed = isAggregateCellId(this.state.selectedCellId);
     this.setState({
       modal: false,
       selectedCellId: '',
@@ -387,6 +419,16 @@ class RiskMatrix extends Component<RiskMatrixProps, RiskMatrixState> {
       comment: '',
       valence: DEFAULT_VALENCE,
       intensity: DEFAULT_INTENSITY,
+    });
+  };
+
+  // After the window has gone and focus is back on the square that opened it, which may itself scroll the page.
+  handleModalClosed = () => {
+    if (!this.scrollToDetailOnClosed) return;
+    this.scrollToDetailOnClosed = false;
+    window.requestAnimationFrame(() => {
+      const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      this.detailRef.current?.scrollIntoView?.({ behavior: still ? 'auto' : 'smooth', block: 'start' });
     });
   };
 
@@ -419,24 +461,56 @@ class RiskMatrix extends Component<RiskMatrixProps, RiskMatrixState> {
 
   getHeatmapMaxMagnitude = () => Math.max(6, ...Object.values(this.state.heatmap).map((value) => Math.abs(value)));
 
-  getEmptySignalLabel = () => (this.isDemo() ? 'no seeded signal yet' : 'no notes');
-
-  getCellAriaLabel = (catX: string, catY: string, value: number) => {
+  getCellAriaLabel = (columnArea: string, rowArea: string, value: number) => {
+    const values = { place: tr('{columnArea} versus {rowArea}', { columnArea, rowArea }) };
     if (value === 0) {
-      return `${catX} versus ${catY}, ${this.getEmptySignalLabel()}. Open aggregated notes.`;
+      return this.isDemo()
+        ? tr('{place}, no seeded signal yet. Open aggregated notes.', values)
+        : tr('{place}, no notes. Open aggregated notes.', values);
     }
 
-    const leaning = value > 0 ? 'opportunity' : 'risk';
-    return `${catX} versus ${catY}, ${leaning} balance ${formatRiskMatrixValue(value)}. Open aggregated notes.`;
+    const balance = { ...values, balance: formatRiskMatrixValue(value) };
+    return value > 0
+      ? tr('{place}, opportunity balance {balance}. Open aggregated notes.', balance)
+      : tr('{place}, risk balance {balance}. Open aggregated notes.', balance);
   };
 
   getSubCellAriaLabel = (catX: string, subX: string, catY: string, subY: string, value: number, notes: number) => {
-    const place = `${catX} ${subX} versus ${catY} ${subY}`;
-    if (notes === 0) return `${place}, ${this.getEmptySignalLabel()}. Open detailed notes.`;
+    const place = tr('{columnArea} {columnSubarea} versus {rowArea} {rowSubarea}', {
+      columnArea: catX,
+      columnSubarea: subX,
+      rowArea: catY,
+      rowSubarea: subY,
+    });
+    if (notes === 0) {
+      return this.isDemo()
+        ? tr('{place}, no seeded signal yet. Open detailed notes.', { place })
+        : tr('{place}, no notes. Open detailed notes.', { place });
+    }
 
-    const leaning = value > 0 ? 'opportunity' : value < 0 ? 'risk' : 'even';
-    const count = notes === 1 ? '1 note' : `${notes} notes`;
-    return `${place}, ${leaning} balance ${formatRiskMatrixValue(value)}, ${count}. Open detailed notes.`;
+    const values = { place, balance: formatRiskMatrixValue(value), count: notes };
+    if (value > 0) {
+      return trPlural(
+        notes,
+        '{place}, opportunity balance {balance}, {count} note. Open detailed notes.',
+        '{place}, opportunity balance {balance}, {count} notes. Open detailed notes.',
+        values,
+      );
+    }
+    if (value < 0) {
+      return trPlural(
+        notes,
+        '{place}, risk balance {balance}, {count} note. Open detailed notes.',
+        '{place}, risk balance {balance}, {count} notes. Open detailed notes.',
+        values,
+      );
+    }
+    return trPlural(
+      notes,
+      '{place}, even balance {balance}, {count} note. Open detailed notes.',
+      '{place}, even balance {balance}, {count} notes. Open detailed notes.',
+      values,
+    );
   };
 
   openModalForCell = (selectedCellId: string, statePatch: Partial<RiskMatrixState> = {}) => {
@@ -563,6 +637,7 @@ class RiskMatrix extends Component<RiskMatrixProps, RiskMatrixState> {
   // A note's link to its atlas topic leaves the matrix for the atlas, so the window shuts first.
   openAtlasTopic = (nodeId: string) => {
     this.closeModal();
+    this.scrollToDetailOnClosed = false;
     this.props.onOpenAtlasNode?.(nodeId);
   };
 
@@ -631,26 +706,13 @@ class RiskMatrix extends Component<RiskMatrixProps, RiskMatrixState> {
                 </button>
 
                 {categories.map((catX, colIndex) => {
-                  const isDiagonal = rowIndex === colIndex;
-                  const cellValue = isDiagonal ? 0 : this.getCellValue(catY.name, catX.name);
+                  // An area meets itself too: that square opens its sub-sections against one another.
+                  const cellValue = this.getCellValue(catY.name, catX.name);
                   const selectedCellId = `${catX.name}_vs_${catY.name}`;
                   const hasValue = cellValue !== 0;
-                  const atlasScenarioCount =
-                    isDiagonal || !demo ? 0 : getRiskMatrixAtlasScenarioCountForCell(selectedCellId);
+                  const atlasScenarioCount = demo ? getRiskMatrixAtlasScenarioCountForCell(selectedCellId) : 0;
                   const isHovered = rowIndex === hoveredRowIndex && colIndex === hoveredColIndex;
-                  const isHighlighted = !isDiagonal && (catY.name === activeCategoryY || catX.name === activeCategoryX);
-
-                  if (isDiagonal) {
-                    return (
-                      <div
-                        key={`cell-${rowIndex}-${colIndex}`}
-                        className={clsx(styles.cell, styles.diagonalCell)}
-                        style={{ gridColumn: colIndex + 2, gridRow: rowIndex + 2 }}
-                      >
-                        &bull;
-                      </div>
-                    );
-                  }
+                  const isHighlighted = catY.name === activeCategoryY || catX.name === activeCategoryX;
 
                   return (
                     <button
@@ -698,6 +760,7 @@ class RiskMatrix extends Component<RiskMatrixProps, RiskMatrixState> {
 
     return (
       <RiskMatrixDetail
+        sectionRef={this.detailRef}
         columns={categoryX}
         rows={categoryY}
         highlightedColumn={activeSubcategoryX}
@@ -725,13 +788,13 @@ class RiskMatrix extends Component<RiskMatrixProps, RiskMatrixState> {
       <div className={styles.modalComposer}>
         <div className={styles.modalInputGroup}>
           <label className={styles.modalLabel} htmlFor="risk-matrix-comment-input">
-            Comment
+            {tr('Comment')}
           </label>
           <textarea
             id="risk-matrix-comment-input"
             className={styles.commentInput}
             data-testid="ce-risk-matrix-comment-input"
-            placeholder="Add a concrete note."
+            placeholder={tr('Add a concrete note.')}
             value={comment}
             onChange={this.handleCommentChange}
             rows={4}
@@ -739,7 +802,7 @@ class RiskMatrix extends Component<RiskMatrixProps, RiskMatrixState> {
         </div>
 
         <fieldset className={styles.modalFieldset}>
-          <legend className={styles.modalLegend}>Signal type</legend>
+          <legend className={styles.modalLegend}>{tr('Signal type')}</legend>
           <label className={styles.radioOption} htmlFor="risk-matrix-opportunity">
             <input
               id="risk-matrix-opportunity"
@@ -749,7 +812,7 @@ class RiskMatrix extends Component<RiskMatrixProps, RiskMatrixState> {
               value="opportunity"
               onChange={this.handleValenceChange}
             />
-            Opportunity
+            {KINDS.opportunity.word}
           </label>
           <label className={styles.radioOption} htmlFor="risk-matrix-risk">
             <input
@@ -760,13 +823,13 @@ class RiskMatrix extends Component<RiskMatrixProps, RiskMatrixState> {
               value="risk"
               onChange={this.handleValenceChange}
             />
-            Risk
+            {KINDS.risk.word}
           </label>
         </fieldset>
 
         <div className={styles.modalInputGroup}>
           <label className={styles.modalLabel} htmlFor="risk-matrix-intensity">
-            Intensity
+            {tr('Intensity')}
             <span className={styles.intensityValue}>{intensity}</span>
           </label>
           <input
@@ -790,7 +853,7 @@ class RiskMatrix extends Component<RiskMatrixProps, RiskMatrixState> {
           disabled={!comment.trim()}
           onClick={this.handleSaveComment}
         >
-          Save
+          {tr('Save')}
         </button>
       </div>
     );
@@ -801,7 +864,7 @@ class RiskMatrix extends Component<RiskMatrixProps, RiskMatrixState> {
     const { onOpenAtlasNode = null } = this.props;
 
     return (
-      <section aria-label="Related atlas scenario visualizations">
+      <section aria-label={tr('Related atlas scenario visualizations')}>
         <div className={styles.atlasScenarioGrid}>
           {scenarios.map((scenario) => {
             const atlasHref = buildAtlasNodeRoute(scenario.atlasNodeId, {
@@ -809,7 +872,7 @@ class RiskMatrix extends Component<RiskMatrixProps, RiskMatrixState> {
               returnTo: readWindowLocationPath(),
             });
             const atlasLinkLabel = scenario.atlasNodeLabel;
-            const atlasLinkAriaLabel = `Open atlas node ${scenario.atlasNodeLabel}`;
+            const atlasLinkAriaLabel = tr('Open atlas node {node}', { node: scenario.atlasNodeLabel });
             const atlasLinkTestId = `ce-risk-matrix-atlas-link-${toTestIdFragment(scenario.id)}`;
 
             return (
@@ -825,7 +888,7 @@ class RiskMatrix extends Component<RiskMatrixProps, RiskMatrixState> {
                         <img
                           className={styles.atlasScenarioImage}
                           src={resolveAtlasAssetPath(scenario.image)}
-                          alt={scenario.imageAlt || `${scenario.title} visualization`}
+                          alt={scenario.imageAlt || tr('{title} visualization', { title: scenario.title })}
                         />
                       ) : (
                         <div className={styles.atlasScenarioImageFallback} aria-hidden="true">
@@ -838,9 +901,14 @@ class RiskMatrix extends Component<RiskMatrixProps, RiskMatrixState> {
                         <p className={styles.atlasScenarioSummary}>{scenario.summary}</p>
                         <div
                           className={styles.atlasScenarioMetaLine}
-                          aria-label={`${scenario.confidence} confidence, ${scenario.timeHorizon}`}
+                          aria-label={tr('{level} confidence, {timeHorizon}', {
+                            level: scenario.confidence,
+                            timeHorizon: scenario.timeHorizon,
+                          })}
                         >
-                          <span className={styles.atlasScenarioMetaPill}>{scenario.confidence} confidence</span>
+                          <span className={styles.atlasScenarioMetaPill}>
+                            {tr('{level} confidence', { level: scenario.confidence })}
+                          </span>
                           <span className={styles.atlasScenarioMetaPill}>{scenario.timeHorizon}</span>
                         </div>
                       </div>
@@ -850,11 +918,11 @@ class RiskMatrix extends Component<RiskMatrixProps, RiskMatrixState> {
                     </span>
                   </div>
                   <div className={styles.atlasScenarioMechanism}>
-                    <span>Why it matters</span>
+                    <span>{tr('Why it matters')}</span>
                     <p>{scenario.primaryMechanism}</p>
                   </div>
                   {Array.isArray(scenario.historicalAnchors) && scenario.historicalAnchors.length > 0 && (
-                    <div className={styles.atlasScenarioAnchors} aria-label="Historical anchors">
+                    <div className={styles.atlasScenarioAnchors} aria-label={tr('Historical anchors')}>
                       {scenario.historicalAnchors.map((anchor) => (
                         <div key={`${scenario.id}-${anchor.name}`} className={styles.atlasScenarioAnchorChip}>
                           <img
@@ -920,7 +988,7 @@ class RiskMatrix extends Component<RiskMatrixProps, RiskMatrixState> {
             <FontAwesomeIcon icon={kind.icon} aria-hidden="true" /> {kind.word}
           </span>
           <span className={styles.noteEyebrow}>
-            {isAggregateSelection ? 'Sub-overlap' : commentEyebrow || 'Seeded note'}
+            {isAggregateSelection ? tr('Sub-overlap') : commentEyebrow || tr('Seeded note')}
           </span>
           {/* The meter is drawn for the eye; the words say the same. */}
           <span className={styles.noteIntensity}>
@@ -929,15 +997,17 @@ class RiskMatrix extends Component<RiskMatrixProps, RiskMatrixState> {
                 <span key={step} className={step < Math.round(entry.intensity) ? styles.meterOn : undefined} />
               ))}
             </span>
-            Intensity {entry.intensity}
+            {tr('Intensity {intensity}', { intensity: entry.intensity })}
           </span>
         </div>
-        <h5 className={styles.noteTitle}>
-          {isAggregateSelection ? formatCellPath(entry.cell) : `${kind.word} signal`}
-        </h5>
+        <h5 className={styles.noteTitle}>{isAggregateSelection ? formatCellPath(entry.cell) : kind.signal}</h5>
         <p className={styles.noteText}>{entry.comment}</p>
         {entry.participantCount ? (
-          <p className={styles.noteMuted}>From {countOf(entry.participantCount, 'participant', 'participants')}</p>
+          <p className={styles.noteMuted}>
+            {trPlural(entry.participantCount, 'From {count} participant', 'From {count} participants', {
+              count: entry.participantCount,
+            })}
+          </p>
         ) : null}
 
         {figureName && (
@@ -958,7 +1028,7 @@ class RiskMatrix extends Component<RiskMatrixProps, RiskMatrixState> {
 
         {sourceCitations.length > 0 && (
           <div className={styles.noteMuted}>
-            {sourceCitations.length > 1 ? 'Sources: ' : 'Source: '}
+            {sourceCitations.length > 1 ? tr('Sources:') : tr('Source:')}{' '}
             {sourceCitations.map((citation, citationIndex) => (
               <React.Fragment key={`${citation.label}-${citation.url || citationIndex}`}>
                 {citationIndex > 0 && <span aria-hidden="true"> • </span>}
@@ -982,7 +1052,7 @@ class RiskMatrix extends Component<RiskMatrixProps, RiskMatrixState> {
             data-testid="ce-risk-matrix-note-atlas-link"
             onClick={() => this.openAtlasTopic(topic.nodeId)}
           >
-            Open in the atlas: {topic.label}
+            {tr('Open in the atlas: {topic}', { topic: topic.label })}
             <FontAwesomeIcon icon={faArrowRight} aria-hidden="true" />
           </button>
         ) : null}
@@ -1005,7 +1075,10 @@ class RiskMatrix extends Component<RiskMatrixProps, RiskMatrixState> {
             data-ce-control-appearance="frameless"
             aria-expanded={isOpen}
             aria-controls={listId}
-            aria-label={`${kind.title}, ${countOf(entries.length, 'note', 'notes')}`}
+            aria-label={trPlural(entries.length, '{kind}, {count} note', '{kind}, {count} notes', {
+              kind: kind.title,
+              count: entries.length,
+            })}
             onClick={() => this.toggleCommentGroup(valence)}
           >
             <FontAwesomeIcon icon={kind.icon} aria-hidden="true" />
@@ -1036,12 +1109,25 @@ class RiskMatrix extends Component<RiskMatrixProps, RiskMatrixState> {
     ) as RiskMatrixAtlasScenario[];
     const opportunityComments = existingComments.filter((entry) => entry.valence === 'opportunity');
     const riskComments = existingComments.filter((entry) => entry.valence === 'risk');
-    const notesLabel = countOf(existingComments.length, 'note', 'notes');
+    const notes = existingComments.length;
+    const notesLabel = trPlural(notes, '{count} note', '{count} notes', { count: notes });
+    const opportunities = opportunityComments.length;
+    const risks = riskComments.length;
     const modalMeta = [
       existingComments.length > 0
-        ? `${notesLabel}: ${countOf(opportunityComments.length, 'opportunity', 'opportunities')}, ${countOf(riskComments.length, 'risk', 'risks')}`
+        ? tr('{notes}: {opportunities}, {risks}', {
+            notes: notesLabel,
+            opportunities: trPlural(opportunities, '{count} opportunity', '{count} opportunities', {
+              count: opportunities,
+            }),
+            risks: trPlural(risks, '{count} risk', '{count} risks', { count: risks }),
+          })
         : notesLabel,
-      atlasScenarios.length > 0 ? countOf(atlasScenarios.length, 'linked atlas overlap', 'linked atlas overlaps') : '',
+      atlasScenarios.length > 0
+        ? trPlural(atlasScenarios.length, '{count} linked atlas overlap', '{count} linked atlas overlaps', {
+            count: atlasScenarios.length,
+          })
+        : '',
     ]
       .filter(Boolean)
       .join(' • ');
@@ -1050,6 +1136,7 @@ class RiskMatrix extends Component<RiskMatrixProps, RiskMatrixState> {
       <Modal
         isOpen={modal}
         toggle={this.closeModal}
+        onClosed={this.handleModalClosed}
         fade={false}
         size="lg"
         centered
@@ -1070,7 +1157,7 @@ class RiskMatrix extends Component<RiskMatrixProps, RiskMatrixState> {
               type="button"
               className={styles.modalCloseButton}
               data-ce-control-appearance="frameless"
-              aria-label="Close"
+              aria-label={tr('Close')}
               onClick={this.closeModal}
             >
               <FontAwesomeIcon icon={faTimes} aria-hidden="true" />
@@ -1085,7 +1172,7 @@ class RiskMatrix extends Component<RiskMatrixProps, RiskMatrixState> {
               {this.renderNoteColumn('risk', riskComments, isAggregateSelection)}
             </div>
           ) : (
-            <p className={styles.emptyState}>No notes yet.</p>
+            <p className={styles.emptyState}>{tr('No notes yet.')}</p>
           )}
 
           {this.renderCommentComposer()}

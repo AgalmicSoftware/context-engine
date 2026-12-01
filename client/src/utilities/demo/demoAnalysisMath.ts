@@ -1,3 +1,4 @@
+import { tr } from '../i18n/translate';
 type UnknownRecord = Record<string, unknown>;
 
 type SegmentDescriptor = {
@@ -278,7 +279,7 @@ export const findMostDivergentPairs = ({
             pair: [leftSegment, rightSegment],
             score,
             questionId,
-            questionText: questionMap.get(questionId)?.text || 'Unknown question',
+            questionText: questionMap.get(questionId)?.text || tr('Unknown question'),
           };
         }
       });

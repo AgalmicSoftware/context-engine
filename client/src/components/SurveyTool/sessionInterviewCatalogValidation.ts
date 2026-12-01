@@ -9,11 +9,12 @@ import {
   PRIVATE_SESSION_INVITE_INVALID,
   PRIVATE_SESSION_INVITE_REQUIRED,
 } from '../../../../shared/workerGroupJoin.mjs';
+import { tr } from '../../utilities/i18n/translate';
 
 /** The session lets no signed-out visitor list its questions, so a prompt for it needs its person's sign-in. */
 export class InterviewCatalogSignInError extends Error {
   constructor() {
-    super('This session’s questions need a sign-in. Use Log in at the top of the page, then copy the prompt.');
+    super(tr('This session’s questions need a sign-in. Use Log in at the top of the page, then copy the prompt.'));
     this.name = 'InterviewCatalogSignInError';
   }
 }
@@ -74,10 +75,10 @@ export const checkInterviewPrefillPacket = ({
   sessionSlug: string;
 }): void => {
   if (packet.sessionSlug.toLowerCase() !== sessionSlug.toLowerCase()) {
-    throw new Error('These draft answers are for another session. Ask the AI for a link to this one.');
+    throw new Error(tr('These draft answers are for another session. Ask the AI for a link to this one.'));
   }
   if (!isSupportedInterviewPromptVersion(packet.promptVersion || 'ce-interview-brief-v1')) {
-    throw new Error('These draft answers are in a form this page no longer reads. Ask the AI for a fresh link.');
+    throw new Error(tr('These draft answers are in a form this page no longer reads. Ask the AI for a fresh link.'));
   }
 };
 
@@ -110,8 +111,9 @@ const listedQuestionIds = async (response: Response): Promise<Set<unknown>> => {
   }
 };
 
-const INCOMPATIBLE_CATALOG =
-  'This page and the session’s Worker use incompatible interview versions; ask the organizer to update them, then reload.';
+const INCOMPATIBLE_CATALOG = tr(
+  'This page and the session’s Worker use incompatible interview versions; ask the organizer to update them, then reload.',
+);
 
 /** Reads the catalog a kickoff's AI would fetch: the catalog as this person may read it, and the ticket its
  *  address needs, or '' for none. A ticket is asked for only when the read without one leaves the person
@@ -180,13 +182,14 @@ export const readInterviewKickoffCatalog = async ({
     }
     if (!read.response.ok) {
       signInNeeded = !read.ticket && (await readRefusalReason(read.response)) === 'sign_in_required';
+      // i18n-ignore: caught just below and never shown
       throw new Error('Catalog unavailable');
     }
     usedTicket = read.ticket;
     catalog = await read.response.json();
   } catch {
     if (signInNeeded) throw new InterviewCatalogSignInError();
-    throw new Error('Could not check this session’s Worker. Check your connection and try again.');
+    throw new Error(tr('Could not check this session’s Worker. Check your connection and try again.'));
   } finally {
     clearTimeout(timer);
   }
@@ -202,7 +205,7 @@ export const readInterviewKickoffCatalog = async ({
   // A prompt is only ever given with its question ids: an AI whose web tool returns a summary of the catalog
   // can't make the review link without them.
   if (!Array.isArray(catalog.questions) || !catalog.questions.length) {
-    throw new Error('This session has no questions yet for an AI to draft answers to.');
+    throw new Error(tr('This session has no questions yet for an AI to draft answers to.'));
   }
   if (!hasKickoffQuestionIds(catalog, sessionSlug)) throw new Error(INCOMPATIBLE_CATALOG);
   return { ticket: usedTicket, catalog };

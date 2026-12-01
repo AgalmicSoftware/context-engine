@@ -19,13 +19,14 @@ import { copyText } from '../../../utilities/ui/copyText';
 import { publishSetupQuestions } from './setupQuestionsPublish';
 import type { SetupQuestion } from './setupSectionTypes';
 import styles from './SessionSetup.module.scss';
+import { tr, trPlural } from '../../../utilities/i18n/translate';
 
 const MAX_VALUE_TEXT = 90;
 
 // A short, plain rendering of a template value for the list of differences.
 export const describeTemplateValue = (value: unknown): string => {
-  if (value === null || value === undefined || value === '') return '(empty)';
-  if (Array.isArray(value)) return value.length === 1 ? '1 item' : `${value.length} items`;
+  if (value === null || value === undefined || value === '') return tr('(empty)');
+  if (Array.isArray(value)) return trPlural(value.length, '{count} item', '{count} items', { count: value.length });
   const raw = typeof value === 'object' ? JSON.stringify(value) : String(value);
   return raw.length > MAX_VALUE_TEXT ? `${raw.slice(0, MAX_VALUE_TEXT - 1)}…` : raw;
 };
@@ -48,7 +49,7 @@ const TemplateErrors = ({ errors }: { errors: SessionTemplateError[] }) =>
       {errors.slice(0, 8).map((error) => (
         <li key={`${error.path}:${error.message}`}>{error.message}</li>
       ))}
-      {errors.length > 8 ? <li>{`${errors.length - 8} more`}</li> : null}
+      {errors.length > 8 ? <li>{tr('{count} more', { count: errors.length - 8 })}</li> : null}
     </ul>
   ) : null;
 
@@ -63,7 +64,7 @@ export const TemplateChanges = ({ changes }: { changes: SessionTemplateChange[] 
       ))}
     </ul>
   ) : (
-    <p className={styles.hint}>No differences from your draft.</p>
+    <p className={styles.hint}>{tr('No differences from your draft.')}</p>
   );
 
 type SessionTemplateActionsProps = {
@@ -114,7 +115,7 @@ export const SessionTemplateActions = ({
     const template = current();
     if (!template) return;
     downloadSessionTemplate(template, fileName);
-    setStatus('Template downloaded.');
+    setStatus(tr('Template downloaded.'));
   };
   // The last link made. Making one takes an await, after which phones refuse to copy, so a second
   // tap on an unchanged draft copies this one inside the tap.
@@ -131,20 +132,24 @@ export const SessionTemplateActions = ({
       if (!result.ok) {
         if (result.reason === 'too_long') {
           setTooLong(true);
-          setStatus(`This draft is too long for a link (${result.length} characters). Download the .json instead.`);
+          setStatus(
+            tr('This draft is too long for a link ({count} characters). Download the .json instead.', {
+              count: result.length,
+            }),
+          );
         } else setErrors(result.errors);
         return;
       }
       made.current = { key, link: `${linkBase}${result.fragment}` };
     }
     if (await copyText(made.current.link)) {
-      notify.success('Copied to clipboard');
-      setStatus('Share link copied. It carries no keys or tokens.');
+      notify.success(tr('Copied to clipboard'));
+      setStatus(tr('Share link copied. It carries no keys or tokens.'));
     } else {
       setStatus(
         ready
-          ? "Copying isn't allowed here. Download the .json instead."
-          : 'The link is ready. Tap the button again to copy it.',
+          ? tr("Copying isn't allowed here. Download the .json instead.")
+          : tr('The link is ready. Tap the button again to copy it.'),
       );
     }
   };
@@ -173,12 +178,17 @@ export const SessionTemplateActions = ({
     if (!file) return;
     // Refused before reading, so an oversized file never loads into memory.
     if (file.size > SESSION_TEMPLATE_MAX_BYTES) {
-      setErrors([{ path: '', message: `This template is larger than ${SESSION_TEMPLATE_MAX_BYTES / 1024} KB.` }]);
+      setErrors([
+        {
+          path: '',
+          message: tr('This template is larger than {size} KB.', { size: SESSION_TEMPLATE_MAX_BYTES / 1024 }),
+        },
+      ]);
       return;
     }
     const reader = new FileReader();
     reader.onload = () => check(String(reader.result ?? ''));
-    reader.onerror = () => setErrors([{ path: '', message: 'That file could not be read.' }]);
+    reader.onerror = () => setErrors([{ path: '', message: tr('That file could not be read.') }]);
     reader.readAsText(file);
   };
 
@@ -190,7 +200,7 @@ export const SessionTemplateActions = ({
         data-testid={E2E_TESTIDS.SETUP_TEMPLATE_EXPORT}
         onClick={exportFile}
       >
-        Export
+        {tr('Export')}
       </button>
       <button
         type="button"
@@ -199,7 +209,7 @@ export const SessionTemplateActions = ({
         aria-expanded={importOpen}
         onClick={() => setImportOpen((open) => !open)}
       >
-        Import
+        {tr('Import')}
       </button>
       <button
         type="button"
@@ -207,11 +217,11 @@ export const SessionTemplateActions = ({
         data-testid={E2E_TESTIDS.SETUP_TEMPLATE_SHARE}
         onClick={() => void share()}
       >
-        {fromLink ? 'Copy link with my changes' : 'Copy share link'}
+        {fromLink ? tr('Copy link with my changes') : tr('Copy share link')}
       </button>
       {tooLong ? (
         <button type="button" className={styles.button} data-testid="ce-template-share-download" onClick={exportFile}>
-          Download .json
+          {tr('Download .json')}
         </button>
       ) : null}
       {status ? (
@@ -223,7 +233,7 @@ export const SessionTemplateActions = ({
       {importOpen ? (
         <div className={styles.banner} data-testid="ce-template-import-panel">
           <label className={styles.fieldLabel} htmlFor="ce-template-file">
-            Template file
+            {tr('Template file')}
           </label>
           <input
             id="ce-template-file"
@@ -233,7 +243,7 @@ export const SessionTemplateActions = ({
             onChange={(event) => readFile(event.target.files?.[0])}
           />
           <label className={styles.fieldLabel} htmlFor="ce-template-paste">
-            Or paste it
+            {tr('Or paste it')}
           </label>
           <Input
             id="ce-template-paste"
@@ -245,12 +255,12 @@ export const SessionTemplateActions = ({
           />
           <div className={styles.buttonRow}>
             <button type="button" className={styles.button} disabled={!pasted.trim()} onClick={() => check(pasted)}>
-              Check
+              {tr('Check')}
             </button>
           </div>
           {candidate ? (
             <>
-              <p className={styles.bannerTitle}>This template changes:</p>
+              <p className={styles.bannerTitle}>{tr('This template changes:')}</p>
               <TemplateChanges changes={candidate.changes} />
               <div className={styles.buttonRow}>
                 <button
@@ -262,13 +272,13 @@ export const SessionTemplateActions = ({
                     setCandidate(null);
                     setPasted('');
                     setImportOpen(false);
-                    setStatus('Template imported. Review the sections, then save or create.');
+                    setStatus(tr('Template imported. Review the sections, then save or create.'));
                   }}
                 >
-                  Use this template
+                  {tr('Use this template')}
                 </button>
                 <button type="button" className={styles.button} onClick={() => setCandidate(null)}>
-                  Cancel
+                  {tr('Cancel')}
                 </button>
               </div>
             </>
@@ -303,12 +313,12 @@ export const SessionTemplateLinkNotice = ({
     data-testid={E2E_TESTIDS.SETUP_TEMPLATE_LINK_NOTICE}
   >
     <p id="ce-template-link-title" className={styles.bannerTitle}>
-      This draft came from a link
+      {tr('This draft came from a link')}
     </p>
     {result.ok ? (
       <>
         <p className={styles.hint}>
-          {sameDraft ? 'Changes from your draft:' : 'It is a different draft. Differences from yours:'}
+          {sameDraft ? tr('Changes from your draft:') : tr('It is a different draft. Differences from yours:')}
         </p>
         <TemplateChanges changes={changes} />
         <div className={styles.buttonRow}>
@@ -318,7 +328,7 @@ export const SessionTemplateLinkNotice = ({
             data-testid={E2E_TESTIDS.SETUP_TEMPLATE_LINK_ACCEPT}
             onClick={() => onAccept(result.template)}
           >
-            Use this draft
+            {tr('Use this draft')}
           </button>
           <button
             type="button"
@@ -326,14 +336,16 @@ export const SessionTemplateLinkNotice = ({
             data-testid={E2E_TESTIDS.SETUP_TEMPLATE_LINK_DISMISS}
             onClick={onDismiss}
           >
-            Keep mine
+            {tr('Keep mine')}
           </button>
         </div>
       </>
     ) : (
       <>
         <TemplateErrors errors={result.errors} />
-        <p className={styles.hint}>Ask for the template as JSON instead, and paste it under Import → Or paste it.</p>
+        <p className={styles.hint}>
+          {tr('Ask for the template as JSON instead, and paste it under Import → Or paste it.')}
+        </p>
         <div className={styles.buttonRow}>
           <button
             type="button"
@@ -341,7 +353,7 @@ export const SessionTemplateLinkNotice = ({
             data-testid={E2E_TESTIDS.SETUP_TEMPLATE_LINK_DISMISS}
             onClick={onDismiss}
           >
-            Dismiss
+            {tr('Dismiss')}
           </button>
         </div>
       </>
@@ -374,7 +386,7 @@ export const SetupQuestionsPublisher = ({
   const [errors, setErrors] = useState<SessionTemplateError[]>([]);
   if (!questions.length) return status ? <p className={styles.statusText}>{status}</p> : null;
   if (!sessionConfig) {
-    return <p className={styles.hint}>These questions are added to the session once it is created.</p>;
+    return <p className={styles.hint}>{tr('These questions are added to the session once it is created.')}</p>;
   }
   const publish = async () => {
     // Questions edited since import must still pass the template's checks.
@@ -382,13 +394,13 @@ export const SetupQuestionsPublisher = ({
     setErrors(checked.ok ? [] : checked.errors);
     if (!checked.ok) return;
     setBusy(true);
-    setStatus('Adding questions…');
+    setStatus(tr('Adding questions…'));
     try {
       const count = await publishSetupQuestions({ questions, sessionConfig, sessionSlug, account, provider });
-      setStatus(count === 1 ? 'Added 1 question.' : `Added ${count} questions.`);
+      setStatus(trPlural(count, 'Added {count} question.', 'Added {count} questions.', { count }));
       onPublished(questions);
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : 'Adding the questions failed. Try again.');
+      setStatus(error instanceof Error ? error.message : tr('Adding the questions failed. Try again.'));
     } finally {
       setBusy(false);
     }
@@ -403,8 +415,10 @@ export const SetupQuestionsPublisher = ({
         onClick={() => void publish()}
       >
         {busy
-          ? 'Adding…'
-          : `Add ${questions.length === 1 ? '1 question' : `${questions.length} questions`} to the session`}
+          ? tr('Adding…')
+          : trPlural(questions.length, 'Add {count} question to the session', 'Add {count} questions to the session', {
+              count: questions.length,
+            })}
       </button>
       {status ? (
         <p className={styles.statusText} role="status" data-testid="ce-setup-questions-status">

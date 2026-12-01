@@ -5,6 +5,7 @@ import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import { toStr } from '../../utilities/shared/primitives.js';
 import { SESSION_HEADER_IMAGE_ACCEPT } from './sessionWizardUiSupport';
 import styles from './SessionWizard.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type SessionHeaderMode = 'url' | 'upload' | string;
 type CompactSessionHeaderMode = 'idle' | 'url' | string;
@@ -67,14 +68,14 @@ const SessionHeaderField = ({
       accept={SESSION_HEADER_IMAGE_ACCEPT}
       fileInputRef={compactSessionHeaderInputRef}
       previewSrc={previewSrc}
-      previewAlt="Session header preview"
+      previewAlt={tr('Session header preview')}
       onClear={onClear}
       enablePreviewExpand={true}
-      expandedPreviewAlt="Expanded session header preview"
+      expandedPreviewAlt={tr('Expanded session header preview')}
       statusText={sessionHeaderUploadStatus}
       statusTone={sessionHeaderUploadStatusTone}
-      expandAriaLabel="Expand session header image"
-      clearAriaLabel="Remove session header image"
+      expandAriaLabel={tr('Expand session header image')}
+      clearAriaLabel={tr('Remove session header image')}
     />
   );
 };

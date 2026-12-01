@@ -1,4 +1,5 @@
 import { parseWorkerGroupReadInvite, WORKER_GROUP_READ_INVITE_HEADER } from '@ce-shared/workerGroupJoin.mjs';
+import { tr } from '../i18n/translate';
 
 // A private session's read proof, kept per session in this browser so new tabs, reloads and the app's own links
 // keep reading without carrying the invite. It is a signature, never the password, and it grants reading only.
@@ -61,7 +62,7 @@ export const saveGroupReadHeader = ({
   header: string;
 }) => {
   const key = sessionKey(workerUrl, sessionSlug);
-  if (!key || !parseWorkerGroupReadInvite(header)) throw new Error('That invite could not be kept.');
+  if (!key || !parseWorkerGroupReadInvite(header)) throw new Error(tr('That invite could not be kept.'));
   const entry = { sessionId: sessionId.toLowerCase(), header };
   inMemory = { ...inMemory, [key]: entry };
   writeStored({ ...readStored(), [key]: entry });

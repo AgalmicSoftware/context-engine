@@ -21,6 +21,7 @@ describe('terminology', () => {
       expect(t('sbt')).toBe('Group');
       expect(t('sbtLower')).toBe('group');
       expect(t('minted')).toBe('Collected');
+      expect(t('mintedSbts')).toBe('Collected Groups');
       expect(t('walletLower')).toBe('account');
       expect(sbtBasePath()).toBe('/group');
       expect(sbtsListPath()).toBe('/groups');
@@ -38,10 +39,23 @@ describe('terminology', () => {
       expect(t('sbt')).toBe('SBT');
       expect(t('sbtLower')).toBe('SBT');
       expect(t('sbtsLower')).toBe('SBTs');
+      expect(t('mintedSbts')).toBe('Minted SBTs');
       expect(t('gateLower')).toBe('gate');
       expect(t('gate')).toBe('Gate');
       expect(sbtBasePath()).toBe('/sbt');
       expect(sbtsListPath()).toBe('/sbts');
+    });
+  });
+
+  it('translates a two-word heading as one phrase', () => {
+    delete process.env.REACT_APP_TERMINOLOGY_MODE;
+
+    jest.isolateModules(() => {
+      const { activateCatalogue } = require('../i18n/translate');
+      activateCatalogue('fr', { 'Collected Groups': 'Groupes collectés' });
+      const { t } = require('./terminology.js');
+
+      expect(t('mintedSbts')).toBe('Groupes collectés');
     });
   });
 

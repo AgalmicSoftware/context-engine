@@ -21,6 +21,7 @@ import type { SetupSectionKey } from './setup/SetupPrimitives';
 import type { SetupProfileEditor } from './setup/setupSectionTypes';
 import type { SessionWizardRenderField } from './sessionWizardFieldDescriptors';
 import type { SessionSetupConflict } from '../../utilities/session/sessionModeRuleMessages';
+import { tr } from '../../utilities/i18n/translate';
 
 type CreatePanelProps = React.ComponentProps<typeof SetupCreatePanel>;
 type ModalsProps = React.ComponentProps<typeof SessionWizardModals>;
@@ -119,7 +120,7 @@ const SessionWizardShell = ({
       <div className={`${setupStyles.page} ${setupStyles.newPage}`}>
         {recoveryKeyDialog}
         <header className={setupStyles.pageHeader}>
-          <h1 className={setupStyles.pageTitle}>New session</h1>
+          <h1 className={setupStyles.pageTitle}>{tr('New session')}</h1>
           {aiSetup}
           {templateActions ? <div className={setupStyles.pageActions}>{templateActions}</div> : null}
         </header>

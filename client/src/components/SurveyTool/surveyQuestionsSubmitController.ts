@@ -1,3 +1,4 @@
+import { tr } from '../../utilities/i18n/translate';
 import type {
   SurveySubmitFailureStatePatch,
   SurveySubmitStartStatePatch,
@@ -180,7 +181,7 @@ const readPendingStatCount = (pendingStats: unknown, key: 'total' | 'encrypted',
 };
 
 const resolveSubmitFailureMessage = (error: unknown): string =>
-  (error as { message?: string } | null | undefined)?.message || 'Submission failed.';
+  (error as { message?: string } | null | undefined)?.message || tr('Submission failed.');
 
 const lowerSubmitRouteValue = (value: unknown): string =>
   ((value || '') as { toLowerCase: () => string }).toLowerCase();

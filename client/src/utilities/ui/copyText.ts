@@ -1,3 +1,5 @@
+import { tr } from '../i18n/translate';
+
 // The older copy command, on a hidden field placed where the tap was, so a dialog's focus trap leaves it be.
 const copyWithCommand = (text: string): boolean => {
   const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -50,7 +52,7 @@ export const copyText = async (text: string): Promise<boolean> => {
 
 /** Like `navigator.clipboard.writeText`, with copyText's fallbacks: rejects when nothing could be copied. */
 export const writeClipboard = async (text: string) => {
-  if (!(await copyText(text))) throw new Error('Copying isn’t allowed here.');
+  if (!(await copyText(text))) throw new Error(tr('Copying isn’t allowed here.'));
 };
 
 /** Selects an element's text, for the person to copy where copying for them was refused. */

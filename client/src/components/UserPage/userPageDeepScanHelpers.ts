@@ -1,5 +1,6 @@
 import { canonicalizeSessionSlug as normalizeSessionSlug } from '../../utilities/session/sessionSlug.js';
 import { isPlainAnalysisObject, toAnalysisRecord, type UserPageUnknownRecord } from './userPageCoreHelpers';
+import { displayLocale, tr } from '../../utilities/i18n/translate';
 
 type UserPageDeepScanSlugReader = (namespace: string) => unknown[];
 type UserPageDeepScanCacheReader = (namespace: string, slug: string, options?: { clone?: boolean }) => unknown;
@@ -266,7 +267,7 @@ export const resolveUserPageDeepScanSessionDisplayConfig = ({
 export const formatUserPageDeepScanBlockCount = (value: unknown): string => {
   const numericValue = Number(value);
   if (!Number.isFinite(numericValue)) return '0';
-  return Math.max(0, Math.floor(numericValue)).toLocaleString();
+  return Math.max(0, Math.floor(numericValue)).toLocaleString(displayLocale());
 };
 
 export const buildUserPageDeepScanProgressRowDisplayState = ({
@@ -281,16 +282,19 @@ export const buildUserPageDeepScanProgressRowDisplayState = ({
     : '0%';
   const remainingText =
     Number(rowValue.remainingBlocks || 0) <= 0
-      ? 'Up to date'
-      : `${formatBlockCount(rowValue.remainingBlocks)} blocks remaining`;
+      ? tr('Up to date')
+      : tr('{count} blocks remaining', { count: formatBlockCount(rowValue.remainingBlocks) });
   const scannedText =
     rowValue.latestBlock != null
-      ? `${formatBlockCount(rowValue.displayLastBlock)} / ${formatBlockCount(rowValue.latestBlock)} scanned`
+      ? tr('{scanned} / {latest} scanned', {
+          scanned: formatBlockCount(rowValue.displayLastBlock),
+          latest: formatBlockCount(rowValue.latestBlock),
+        })
       : '';
   const indeterminateText =
     showScannedText !== false
-      ? `${formatBlockCount(rowValue.lastBlockScanned)} scanned`
-      : 'Syncing... latest block pending';
+      ? tr('{count} scanned', { count: formatBlockCount(rowValue.lastBlockScanned) })
+      : tr('Syncing... latest block pending');
 
   return {
     indeterminateText,
@@ -319,8 +323,11 @@ export const buildUserPageDeepScanProgressRow = ({
   const baseLabel =
     sessionName && sessionName.toLowerCase() !== slugLabel.toLowerCase()
       ? `${sessionName} (${slugLabel})`
-      : sessionName || slugValue || 'General';
-  const label = slugHasMultipleNetworks && chainId != null ? `${baseLabel} (chain ${chainId})` : baseLabel;
+      : sessionName || slugValue || tr('General');
+  const label =
+    slugHasMultipleNetworks && chainId != null
+      ? tr('{session} (chain {chainId})', { session: baseLabel, chainId: String(chainId) })
+      : baseLabel;
   const normalizedLatestBlock = latestBlock != null ? Math.max(0, Math.floor(Number(latestBlock))) : null;
   const lastBlockScanned = Math.max(0, Math.floor(Number(lastBlock)));
   const displayLastBlock = startBlock != null ? Math.max(startBlock, lastBlockScanned) : lastBlockScanned;
@@ -698,15 +705,15 @@ export const formatUserPageDeepScanTooltipLinesFromRows = (
   if (!Array.isArray(rows) || rows.length === 0) return null;
   const lines: string[] = [];
   rows.forEach((row, index) => {
-    lines.push(`Session: ${row.label}`);
+    lines.push(tr('Session: {session}', { session: row.label }));
     if (row.latestBlock != null) {
       if (Number(row.remainingBlocks || 0) <= 100) {
-        lines.push('Up to date');
+        lines.push(tr('Up to date'));
       } else {
-        lines.push(`${formatBlockCount(row.remainingBlocks)} blocks remaining`);
+        lines.push(tr('{count} blocks remaining', { count: formatBlockCount(row.remainingBlocks) }));
       }
     } else {
-      lines.push(`${formatBlockCount(row.lastBlockScanned)} scanned`);
+      lines.push(tr('{count} scanned', { count: formatBlockCount(row.lastBlockScanned) }));
     }
     if (index < rows.length - 1) lines.push('');
   });
@@ -716,7 +723,7 @@ export const formatUserPageDeepScanTooltipLinesFromRows = (
 export const buildUserPageDeepScanTooltipDisplayState = ({
   deepScanProgressRows = null,
   deepScanTooltipLines = null,
-  fallbackLine = 'Deep scan in progress...',
+  fallbackLine = tr('Deep scan in progress...'),
   isDeepScanning = false,
 }: BuildUserPageDeepScanTooltipDisplayStateArgs = {}): UserPageDeepScanTooltipDisplayState => {
   const deepScanTooltipContent =
@@ -728,7 +735,7 @@ export const buildUserPageDeepScanTooltipDisplayState = ({
   const deepScanTooltipText = Array.isArray(deepScanTooltipContent)
     ? deepScanTooltipContent.filter((line: string) => line && line.trim().length > 0).join(' | ')
     : '';
-  const deepScanTooltipTitle = deepScanTooltipText ? `Deep scan: ${deepScanTooltipText}` : '';
+  const deepScanTooltipTitle = deepScanTooltipText ? tr('Deep scan: {status}', { status: deepScanTooltipText }) : '';
 
   return {
     deepScanTooltipContent,

@@ -5,6 +5,7 @@ import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons';
 import { readWorkerKeepsDraftText } from '../../domains/worker/workerRelease';
 import { exportDraftText } from '../SurveyTool/sessionInterviewDraftText';
 import styles from './AdminSessionBackupPanel.module.scss';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
 type Props = {
   workerUrl: string;
@@ -14,8 +15,9 @@ type Props = {
   canAdminWorker: boolean;
 };
 
-const HELP =
-  'The AI’s drafted answers and comments that participants agreed to keep for this session’s admins. Only config admins can download it. Session backups leave it out, so download it before deleting this session or restoring it from a backup. It names participants by address: the fidelity report’s --clio option turns it into pseudonymous input for clustering tools.';
+const HELP = tr(
+  'The AI’s drafted answers and comments that participants agreed to keep for this session’s admins. Only config admins can download it. Session backups leave it out, so download it before deleting this session or restoring it from a backup. It names participants by address: the fidelity report’s --clio option turns it into pseudonymous input for clustering tools.',
+);
 
 const saveFile = (value: unknown, slug: string) => {
   const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' }));
@@ -53,9 +55,9 @@ const AdminDraftTextPanel = ({ workerUrl, sessionSlug, sessionConfig, canAdminWo
       const file = await exportDraftText({ sessionConfig, sessionSlug });
       saveFile(file, sessionSlug);
       const count = Array.isArray(file.rows) ? file.rows.length : 0;
-      setStatus(`Saved ${count} ${count === 1 ? 'draft' : 'drafts'}.`);
+      setStatus(trPlural(count, 'Saved {count} draft.', 'Saved {count} drafts.', { count }));
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'The download failed.');
+      setError(caught instanceof Error ? caught.message : tr('The download failed.'));
     } finally {
       setBusy(false);
     }
@@ -63,12 +65,12 @@ const AdminDraftTextPanel = ({ workerUrl, sessionSlug, sessionConfig, canAdminWo
   return (
     <section className={styles.panel} aria-labelledby="admin-draft-text-title">
       <h3 id="admin-draft-text-title" className={styles.panelTitle}>
-        AI draft text{' '}
+        {tr('AI draft text')}{' '}
         <button
           type="button"
           id="admin-draft-text-help"
           data-ce-control-appearance="frameless"
-          aria-label="About AI draft text"
+          aria-label={tr('About AI draft text')}
           aria-describedby="admin-draft-text-description"
           style={{ background: 'none', border: 0, color: 'inherit', padding: 0 }}
         >
@@ -81,7 +83,7 @@ const AdminDraftTextPanel = ({ workerUrl, sessionSlug, sessionConfig, canAdminWo
       <UncontrolledTooltip target="admin-draft-text-help" placement="top" trigger="hover focus">
         {HELP}
       </UncontrolledTooltip>
-      <p className={styles.statusNote}>Download it before deleting or restoring this session.</p>
+      <p className={styles.statusNote}>{tr('Download it before deleting or restoring this session.')}</p>
       <button
         type="button"
         className={styles.actionButton}
@@ -89,7 +91,7 @@ const AdminDraftTextPanel = ({ workerUrl, sessionSlug, sessionConfig, canAdminWo
         onClick={() => void download()}
         data-testid="ce-admin-draft-text-download"
       >
-        Download AI draft text
+        {tr('Download AI draft text')}
       </button>
       {status && (
         <p className={styles.statusNote} role="status">

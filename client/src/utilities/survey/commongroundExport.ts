@@ -151,6 +151,7 @@ export function buildCommonGroundSnapshotFromDemoDataset(
     : [];
 
   if (!comments.length || !participantsSource.length) {
+    // i18n-ignore: developer error in an export script
     throw new Error('CommonGround export requires comments and participantsVotes arrays.');
   }
 
@@ -162,6 +163,7 @@ export function buildCommonGroundSnapshotFromDemoDataset(
   const participants = participantsSource.map((_, participantIndex) => participantPseudonym(participantIndex));
   const statements = binaryComments.map(({ comment }, index) => ({
     index,
+    // i18n-ignore: statement text in the exported file
     text: String(comment.commentBody || '(No prompt)'),
   }));
 
@@ -183,6 +185,7 @@ export function buildCommonGroundSnapshotFromDemoDataset(
   });
 
   if (!Array.isArray(mathResult.clusterAssignments) || !mathResult.clusterAssignments.length) {
+    // i18n-ignore: developer error in an export script
     throw new Error('CommonGround export requires computePolisConversationMath cluster assignments.');
   }
 

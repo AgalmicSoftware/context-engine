@@ -5,6 +5,7 @@
  *
  * Key exports: normalizeSessionSlug, resolveActiveSessionSlug, resolveSessionConfigAliases, resolveSessionContractRef, mergeSessionContractMaps
  */
+import { tr } from '../i18n/translate';
 import { toStr } from '../shared/primitives.js';
 import { readPublicUrlBasePath } from '../ui/publicUrl.js';
 import { DEFAULT_SESSION_SLUG_ALIAS } from '../../variables/appConfig.js';
@@ -83,7 +84,7 @@ export const validateRegistrySessionSlugForWrite = (rawSlug: unknown, { allowDef
       slug,
       changed: slug !== input,
       reason: 'default-disallowed',
-      error: 'A non-default session slug is required.',
+      error: tr('A non-default session slug is required.'),
     };
   }
 
@@ -93,7 +94,7 @@ export const validateRegistrySessionSlugForWrite = (rawSlug: unknown, { allowDef
       slug,
       changed: slug !== input,
       reason: 'reserved',
-      error: 'This session slug is reserved.',
+      error: tr('This session slug is reserved.'),
     };
   }
 
@@ -103,7 +104,7 @@ export const validateRegistrySessionSlugForWrite = (rawSlug: unknown, { allowDef
       slug,
       changed: slug !== input,
       reason: 'too-long',
-      error: `Session slugs must be ${MAX_REGISTRY_SESSION_SLUG_LENGTH} characters or fewer.`,
+      error: tr('Session slugs must be {count} characters or fewer.', { count: MAX_REGISTRY_SESSION_SLUG_LENGTH }),
     };
   }
 
@@ -113,7 +114,7 @@ export const validateRegistrySessionSlugForWrite = (rawSlug: unknown, { allowDef
       slug,
       changed: slug !== input,
       reason: 'invalid-format',
-      error: 'Session slugs must use lowercase letters, numbers, "_" or "-".',
+      error: tr('Session slugs must use lowercase letters, numbers, "_" or "-".'),
     };
   }
 

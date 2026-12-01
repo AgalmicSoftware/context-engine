@@ -9,6 +9,7 @@ import {
   normalizeAiModelForProvider,
   normalizeAiProvider,
 } from './sessionWizardAiConfig';
+import { tr } from '../../utilities/i18n/translate';
 
 type AiModelDraft = {
   model?: unknown;
@@ -91,9 +92,10 @@ export const renderAiOrGateSelect = ({
           value={toStr(value).trim() || 'openai'}
           onChange={(e) => onUpdateDraftValue(currentPath, e.target.value)}
         >
+          {/* i18n-ignore: product name */}
           <option value="openai">OpenAI</option>
           <option value="local" disabled>
-            Local (coming soon)
+            {tr('Local (coming soon)')}
           </option>
         </Input>
       ),

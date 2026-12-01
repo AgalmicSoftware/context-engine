@@ -11,6 +11,7 @@ import { ethers } from 'ethers';
 import { getChainBlockTimeMs, getDefaultHttpRpc } from '../../../variables/chains.js';
 import { wrapEthersJsonRpcSend } from '../../../utilities/web3/rpcReadCache.js';
 import { deepClone } from '../sessionWizardCoreUtils';
+import { tr } from '../../../utilities/i18n/translate';
 
 type DraftWithBlockLimits = {
   blockLimits?: {
@@ -94,7 +95,7 @@ const useSessionWizardBlockLimits = <TDraft extends DraftWithBlockLimits>({
       return;
     }
     let alive = true;
-    setLatestBlockStatus('Fetching latest block...');
+    setLatestBlockStatus(tr('Fetching latest block...'));
     readLatestBlockNumber({ chainId, rpcUrl })
       .then((blockNumber) => {
         if (!alive) return;
@@ -104,7 +105,7 @@ const useSessionWizardBlockLimits = <TDraft extends DraftWithBlockLimits>({
       .catch(() => {
         if (!alive) return;
         setLatestChainBlock(null);
-        setLatestBlockStatus('Unable to load latest block.');
+        setLatestBlockStatus(tr('Unable to load latest block.'));
       });
     return () => {
       alive = false;

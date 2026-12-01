@@ -1,5 +1,6 @@
 import type { SessionResultsHtmlSnapshot, SessionResultsSectionSelection } from '../../utilities/sessionResultsExport';
 import { normalizeSurveyResultsHtmlReportSelectedSections } from './surveyResultsHtmlReportSelection';
+import { tr } from '../../utilities/i18n/translate';
 
 export type SurveyResultsHtmlReportSectionAvailability = {
   argumentMap: boolean;
@@ -39,11 +40,11 @@ export const SURVEY_RESULTS_HTML_REPORT_ANALYSIS_SECTION_KEYS: readonly SurveyRe
   Object.freeze(['argumentMap', 'riskMatrix', 'atlas']);
 
 const HTML_REPORT_SECTION_LABELS: Record<SurveyResultsHtmlReportSectionKey, string> = Object.freeze({
-  argumentMap: 'Argument Map',
-  atlas: 'Atlas Nodes',
-  report: 'Report',
-  riskMatrix: 'Risk Matrix',
-  snapshotJson: 'Embedded Snapshot JSON',
+  argumentMap: tr('Argument Map'),
+  atlas: tr('Atlas Nodes'),
+  report: tr('Report'),
+  riskMatrix: tr('Risk Matrix'),
+  snapshotJson: tr('Embedded Snapshot JSON'),
 });
 
 const buildSurveyResultsHtmlReportSectionAvailability = (
@@ -63,9 +64,9 @@ const getSurveyResultsHtmlReportSectionReason = ({
   availability: SurveyResultsHtmlReportSectionAvailability;
   key: SurveyResultsHtmlReportSectionKey;
 }): string => {
-  if (availability[key]) return key === 'snapshotJson' ? 'Always available' : 'Ready';
-  if (key === 'report') return 'No hydrated results';
-  return 'Needs analysis';
+  if (availability[key]) return key === 'snapshotJson' ? tr('Always available') : tr('Ready');
+  if (key === 'report') return tr('No hydrated results');
+  return tr('Needs analysis');
 };
 
 export const buildSurveyResultsHtmlReportReadinessPlan = ({

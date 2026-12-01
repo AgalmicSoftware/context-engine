@@ -2,6 +2,7 @@ import React from 'react';
 
 import styles from './RiskMatrix.module.scss';
 import type { RiskValence } from './RiskMatrix';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
 export type RiskSeverityLevel = 'low' | 'medium' | 'high';
 
@@ -35,24 +36,19 @@ export type RiskMatrixSeverityAssessment = {
 };
 
 const SEVERITY_LEVELS: RiskSeverityLevel[] = ['low', 'medium', 'high'];
+const SEVERITY_LABELS: Record<RiskSeverityLevel, string> = { low: tr('Low'), medium: tr('Medium'), high: tr('High') };
 const GENERATED_AXIS_HEADER_WIDTH = 104;
 const GENERATED_AXIS_COLUMN_WIDTH = 160;
 const DEFAULT_AXES: RiskMatrixSeverityAxes = {
   x: {
     id: 'likelihood',
-    label: 'Likelihood',
-    levels: SEVERITY_LEVELS.map((level) => ({
-      id: level,
-      label: `${level.charAt(0).toUpperCase()}${level.slice(1)}`,
-    })),
+    label: tr('Likelihood'),
+    levels: SEVERITY_LEVELS.map((level) => ({ id: level, label: SEVERITY_LABELS[level] })),
   },
   y: {
     id: 'impact',
-    label: 'Impact',
-    levels: SEVERITY_LEVELS.map((level) => ({
-      id: level,
-      label: `${level.charAt(0).toUpperCase()}${level.slice(1)}`,
-    })),
+    label: tr('Impact'),
+    levels: SEVERITY_LEVELS.map((level) => ({ id: level, label: SEVERITY_LABELS[level] })),
   },
 };
 
@@ -138,10 +134,11 @@ const RiskMatrixGeneratedSeverity = ({ assessments, axes: inputAxes = null }: Ri
   return (
     <section className={styles.sectionCard} data-testid="ce-risk-matrix-generated-severity">
       <div className={styles.subgridHeader}>
-        <h3 className={styles.sectionTitle}>Generated risk matrix</h3>
+        <h3 className={styles.sectionTitle}>{tr('Generated risk matrix')}</h3>
         <p className={styles.subgridSummary}>
-          AI-generated qualitative assessments from the session snapshot, organized by generated axes. These are not
-          measured response counts.
+          {tr(
+            'AI-generated qualitative assessments from the session snapshot, organized by generated axes. These are not measured response counts.',
+          )}
         </p>
       </div>
       <div className={styles.gridScroll}>
@@ -181,7 +178,12 @@ const RiskMatrixGeneratedSeverity = ({ assessments, axes: inputAxes = null }: Ri
                     className={clsx(styles.cell, styles.gridCell, cellAssessments.length === 0 && styles.emptyCell)}
                     style={{ gridColumn: colIndex + 2, gridRow: rowIndex + 2 }}
                     data-testid={getCellTestId(axes, xLevel.id, yLevel.id)}
-                    aria-label={`${getCellLabel(axes, xLevel.id, yLevel.id)}, ${cellAssessments.length} generated assessment${cellAssessments.length === 1 ? '' : 's'}.`}
+                    aria-label={trPlural(
+                      cellAssessments.length,
+                      '{cell}, {count} generated assessment.',
+                      '{cell}, {count} generated assessments.',
+                      { cell: getCellLabel(axes, xLevel.id, yLevel.id), count: cellAssessments.length },
+                    )}
                   >
                     <div className={styles.generatedSeverityList}>
                       {cellAssessments.map((assessment) => {
@@ -199,7 +201,7 @@ const RiskMatrixGeneratedSeverity = ({ assessments, axes: inputAxes = null }: Ri
                             >
                               <span className={styles.generatedSeverityCategory}>{assessment.category}</span>
                               <span className={styles.generatedSeverityCue}>
-                                {expanded ? 'Hide details' : 'Show details'}
+                                {expanded ? tr('Hide details') : tr('Show details')}
                               </span>
                             </button>
                             {expanded ? (
@@ -207,7 +209,7 @@ const RiskMatrixGeneratedSeverity = ({ assessments, axes: inputAxes = null }: Ri
                                 <p>{assessment.summary}</p>
                                 {sourceRefs.length > 0 ? (
                                   <div className={styles.generatedSeveritySourceBlock}>
-                                    <span className={styles.generatedSeveritySourceLabel}>Source refs</span>
+                                    <span className={styles.generatedSeveritySourceLabel}>{tr('Source refs')}</span>
                                     <ul className={styles.generatedSeveritySourceList}>
                                       {sourceRefs.map((sourceRef) => (
                                         <li key={sourceRef}>{sourceRef}</li>

@@ -116,6 +116,7 @@ export const buildSurveyDefinitionJson = ({
 
     surveyDetails.questions = surveyDetails.questionIDs.map((id) => {
       const questionData = questionMap.get((id as { toLowerCase: () => string }).toLowerCase());
+      // i18n-ignore: a value in the survey JSON, shown as raw data
       return questionData || { id, error: 'Question details not found in pool' };
     });
 

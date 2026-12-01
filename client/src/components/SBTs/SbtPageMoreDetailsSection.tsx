@@ -3,6 +3,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faChevronDown, faChevronUp } from '@fortawesome/free-solid-svg-icons';
 
 import styles from './SBTPage.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type SbtPageSectionToggleState = {
   isOpen?: boolean;
@@ -25,7 +26,7 @@ const SbtPageMoreDetailsSection = ({
 }: SbtPageMoreDetailsSectionProps): React.ReactElement => (
   <div className={styles.moreDetailsSection}>
     <h2 className={sectionHeaderClassName} onClick={onToggle}>
-      MORE {toggleState.shouldRenderOpenIcon && <FontAwesomeIcon icon={faChevronUp} />}
+      {tr('MORE')} {toggleState.shouldRenderOpenIcon && <FontAwesomeIcon icon={faChevronUp} />}
       {toggleState.shouldRenderClosedIcon && <FontAwesomeIcon icon={faChevronDown} />}
     </h2>
     {toggleState.isOpen && relevantInfo}

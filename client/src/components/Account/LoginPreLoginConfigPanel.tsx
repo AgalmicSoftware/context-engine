@@ -1,5 +1,6 @@
 import React from 'react';
 import styles from './Account.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type LoginPreLoginConfigPanelProps = {
   anthropicApiKey: string;
@@ -20,9 +21,9 @@ const LoginPreLoginConfigPanel = ({
 }: LoginPreLoginConfigPanelProps) => (
   <div className={styles.preLoginSettingsConfigPanel} data-testid="ce-prelogin-config-panel">
     {sessionSettings}
-    <div className={styles.preLoginSettingsTitle}>AI settings</div>
+    <div className={styles.preLoginSettingsTitle}>{tr('AI settings')}</div>
     <label className={styles.preLoginSettingsField}>
-      <span className={styles.preLoginSettingsLabel}>OpenAI API key</span>
+      <span className={styles.preLoginSettingsLabel}>{tr('OpenAI API key')}</span>
       <input
         type="password"
         className={styles.preLoginSettingsInput}
@@ -32,7 +33,7 @@ const LoginPreLoginConfigPanel = ({
       />
     </label>
     <label className={styles.preLoginSettingsField}>
-      <span className={styles.preLoginSettingsLabel}>Anthropic API key</span>
+      <span className={styles.preLoginSettingsLabel}>{tr('Anthropic API key')}</span>
       <input
         type="password"
         className={styles.preLoginSettingsInput}
@@ -42,7 +43,7 @@ const LoginPreLoginConfigPanel = ({
       />
     </label>
     <label className={styles.preLoginSettingsField}>
-      <span className={styles.preLoginSettingsLabel}>AI endpoint</span>
+      <span className={styles.preLoginSettingsLabel}>{tr('AI endpoint')}</span>
       <input
         type="text"
         className={styles.preLoginSettingsInput}
@@ -52,8 +53,9 @@ const LoginPreLoginConfigPanel = ({
       />
     </label>
     <div className={styles.preLoginSettingsHint}>
-      Anthropic powers local text tasks here. Audio and transcription still use local OpenAI, session defaults, or a
-      custom endpoint until downloadable local transcription lands.
+      {tr(
+        'Anthropic powers local text tasks here. Audio and transcription still use local OpenAI, session defaults, or a custom endpoint until downloadable local transcription lands.',
+      )}
     </div>
   </div>
 );

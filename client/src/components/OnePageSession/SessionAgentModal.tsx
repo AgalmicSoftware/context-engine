@@ -35,6 +35,7 @@ import {
 } from './sessionAgentRequests';
 import styles from './SessionAgentModal.module.scss';
 import SessionAgentAnswer from './SessionAgentAnswer';
+import { displayLocale, tr, trPlural } from '../../utilities/i18n/translate';
 
 type Props = SessionAgentRequestOptions & {
   onClose: () => void;
@@ -44,48 +45,52 @@ type Props = SessionAgentRequestOptions & {
   onSignIn?: () => void;
 };
 
-const LEVEL = { general: 'General', detailed: 'Detailed' };
-
 // What the "?" by the title says: the Session Agent in general, then, for someone it answers, their own access and
 // how long a response may be, then what a Kami is. Its links follow.
 const aboutText = (status: SessionAgentStatus | null, sessionConfig: unknown): string[] => {
   const style = status?.on && !status.closed ? status.answers : null;
   if (!status || !style) return [SESSION_AGENT_ABOUT, SESSION_AGENT_KAMI];
-  const yours =
-    status.audience === 'admin'
-      ? `As an admin, you get ${LEVEL[style]} responses.`
-      : status.signedOut
-        ? `Not signed in, you get ${LEVEL[style]} responses.`
-        : `You get ${LEVEL[style]} responses.`;
+  // Whole sentences, so each language can make "General" or "Detailed" agree with its noun.
+  const yours = {
+    admin: {
+      general: tr('As an admin, you get General responses.'),
+      detailed: tr('As an admin, you get Detailed responses.'),
+    },
+    signedOut: {
+      general: tr('Not signed in, you get General responses.'),
+      detailed: tr('Not signed in, you get Detailed responses.'),
+    },
+    signedIn: { general: tr('You get General responses.'), detailed: tr('You get Detailed responses.') },
+  }[status.audience === 'admin' ? 'admin' : status.signedOut ? 'signedOut' : 'signedIn'][style];
   const fuller = style === 'general' ? ` ${sessionAgentFullerAnswersNote(sessionConfig, status.signedOut)}` : '';
   return [
     SESSION_AGENT_ABOUT,
     yours + fuller,
-    `Responses are at most ${SESSION_AGENT_LIMITS.answerWords.toLocaleString('en-US')} words.`,
+    tr('Responses are at most {count} words.', { count: number(SESSION_AGENT_LIMITS.answerWords) }),
     SESSION_AGENT_KAMI,
   ];
 };
 const ABOUT_LINKS = [
-  { href: KAMI_GLOSSARY_URL, text: 'What is a Kami?' },
-  { href: SESSION_AGENT_README_URL, text: 'How the Session Agent works' },
+  { href: KAMI_GLOSSARY_URL, text: tr('What is a Kami?') },
+  { href: SESSION_AGENT_README_URL, text: tr('How the Session Agent works') },
 ];
 
-const STORE_HELP =
-  'This question and its response will be kept in this session’s records, available to its organisers, and may ' +
-  'be exported. Untick it to keep this one out.';
+const STORE_HELP = tr(
+  'This question and its response will be kept in this session’s records, available to its organisers, and may be exported. Untick it to keep this one out.',
+);
 // The box starts ticked, and a chat is stored without the asker's address unless they choose it.
 const STORE_TO_START = true;
 const ADDRESS_TO_START = false;
 
 const CLOSED = {
-  session_ended: 'This session has ended, so the Session Agent no longer responds.',
-  ai_disabled: 'AI is turned off for this session, so the Session Agent isn’t responding.',
+  session_ended: tr('This session has ended, so the Session Agent no longer responds.'),
+  ai_disabled: tr('AI is turned off for this session, so the Session Agent isn’t responding.'),
 };
 
-const errorText = (error: unknown) => (error instanceof Error && error.message) || 'Something went wrong. Try again.';
+const errorText = (error: unknown) =>
+  (error instanceof Error && error.message) || tr('Something went wrong. Try again.');
 
-const count = (value: number, one: string, many: string) =>
-  `${value.toLocaleString('en-US')} ${value === 1 ? one : many}`;
+const number = (value: number) => value.toLocaleString(displayLocale('en-US'));
 
 const SECONDS_PER_MINUTE = 60;
 // How often a screen reader hears that an answer is still coming; the count on screen moves every second.
@@ -95,27 +100,34 @@ const SAY_WAIT_EVERY_SECONDS = 30;
 const waitWords = (seconds: number) => {
   const minutes = Math.floor(seconds / SECONDS_PER_MINUTE);
   const rest = seconds % SECONDS_PER_MINUTE;
-  return [minutes ? count(minutes, 'minute', 'minutes') : '', rest ? count(rest, 'second', 'seconds') : '']
+  return [
+    minutes ? trPlural(minutes, '{count} minute', '{count} minutes', { count: number(minutes) }) : '',
+    rest ? trPlural(rest, '{count} second', '{count} seconds', { count: number(rest) }) : '',
+  ]
     .filter(Boolean)
     .join(' ');
 };
 
 // What the Worker read for the answer, so a reader can tell General from Detailed.
 const drewOn = ({ context, results, answers }: SessionAgentReply['read']) => {
-  const parts = [
-    context ? count(context, 'item of context', 'items of context') : '',
-    results ? 'the results' : '',
-    answers ? `${count(answers, 'answer', 'answers')} from members` : '',
+  const [first, second, third] = [
+    context ? trPlural(context, '{count} item of context', '{count} items of context', { count: number(context) }) : '',
+    results ? tr('the results') : '',
+    answers
+      ? trPlural(answers, '{count} answer from members', '{count} answers from members', { count: number(answers) })
+      : '',
   ].filter(Boolean);
-  if (!parts.length) return 'Nothing in this session could be read for this response.';
-  return `Drew on ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]}.`;
+  if (third) return tr('Drew on {first}, {second} and {third}.', { first, second, third });
+  if (second) return tr('Drew on {first} and {second}.', { first, second });
+  if (first) return tr('Drew on {first}.', { first });
+  return tr('Nothing in this session could be read for this response.');
 };
 
 const SOURCE_KIND = {
-  'session-link': 'link in the session’s context',
-  'session-note': 'the session’s context',
-  link: 'link',
-  file: 'file',
+  'session-link': tr('link in the session’s context'),
+  'session-note': tr('the session’s context'),
+  link: tr('link'),
+  file: tr('file'),
 };
 
 // One item the answer read: a link when it has a web address, and what kind of item it is.
@@ -129,7 +141,7 @@ const Source = ({ source }: { source: SessionAgentSource }) => (
       source.title
     )}{' '}
     <span className={styles.hint}>
-      ({source.readByAi ? 'PDF, as the session’s AI read it' : SOURCE_KIND[source.kind]})
+      ({source.readByAi ? tr('PDF, as the session’s AI read it') : SOURCE_KIND[source.kind]})
     </span>
   </li>
 );
@@ -188,7 +200,7 @@ const AgentPrompt = ({ id, options }: { id: string; options: SessionAgentRequest
   if (!link) {
     return (
       <p id={id} className={styles.hint} data-testid="ce-session-agent-agent">
-        This session’s Worker couldn’t be read, so there’s no prompt to copy. Close this and try again.
+        {tr('This session’s Worker couldn’t be read, so there’s no prompt to copy. Close this and try again.')}
       </p>
     );
   }
@@ -207,14 +219,14 @@ const AgentPrompt = ({ id, options }: { id: string; options: SessionAgentRequest
   };
   return (
     <div id={id} className={styles.agent} data-testid="ce-session-agent-agent">
-      <p className={styles.agentHeading}>Paste this into your AI agent:</p>
+      <p className={styles.agentHeading}>{tr('Paste this into your AI agent:')}</p>
       <div className={styles.prompt}>
         <div
           role="button"
           tabIndex={0}
           className={styles.promptButton}
           data-ce-control-appearance="frameless"
-          aria-label="Copy prompt"
+          aria-label={tr('Copy prompt')}
           aria-describedby={`${id}-prompt`}
           data-testid="ce-session-agent-prompt"
           onClick={() => copy(true)}
@@ -236,12 +248,12 @@ const AgentPrompt = ({ id, options }: { id: string; options: SessionAgentRequest
       </div>
       <p className={copied === 'refused' ? styles.hint : styles.srOnly} role="status">
         {copied === 'copied'
-          ? 'Copied.'
+          ? tr('Copied.')
           : copied === 'refused'
-            ? 'Copying isn’t allowed here. The prompt is selected: copy it by hand.'
+            ? tr('Copying isn’t allowed here. The prompt is selected: copy it by hand.')
             : ''}
       </p>
-      <p className={styles.hint}>No key is in this prompt.</p>
+      <p className={styles.hint}>{tr('No key is in this prompt.')}</p>
     </div>
   );
 };
@@ -375,15 +387,15 @@ export default function SessionAgentModal({
         </p>
         <div>
           <button type="button" className={styles.ask} onClick={() => setAttempt((value) => value + 1)}>
-            Try again
+            {tr('Try again')}
           </button>
         </div>
       </>
     );
   } else if (!status) {
-    body = <p className={styles.hint}>Checking…</p>;
+    body = <p className={styles.hint}>{tr('Checking…')}</p>;
   } else if (!status.on) {
-    body = <p>An admin has turned the Session Agent off.</p>;
+    body = <p>{tr('An admin has turned the Session Agent off.')}</p>;
   } else if (status.closed) {
     body = (
       <>
@@ -395,13 +407,13 @@ export default function SessionAgentModal({
       <>
         <p>
           {status.signedOut
-            ? 'Sign in to ask the Session Agent.'
-            : 'The Session Agent isn’t open to you in this session.'}
+            ? tr('Sign in to ask the Session Agent.')
+            : tr('The Session Agent isn’t open to you in this session.')}
         </p>
         {status.signedOut && onSignIn ? (
           <div>
             <button type="button" className={styles.ask} data-testid="ce-session-agent-sign-in" onClick={onSignIn}>
-              Log in
+              {tr('Log in')}
             </button>
           </div>
         ) : null}
@@ -419,8 +431,8 @@ export default function SessionAgentModal({
               value={question}
               maxLength={SESSION_AGENT_LIMITS.questionChars}
               rows={3}
-              aria-label="Your question"
-              placeholder="Your question"
+              aria-label={tr('Your question')}
+              placeholder={tr('Your question')}
               data-testid="ce-session-agent-question"
               onChange={(event) => {
                 setQuestion(event.target.value);
@@ -438,10 +450,14 @@ export default function SessionAgentModal({
           </div>
           {cut ? (
             <p className={styles.hint} role="status">
-              The end of what you said didn’t fit in {SESSION_AGENT_LIMITS.questionChars} characters.
+              {tr('The end of what you said didn’t fit in {count} characters.', {
+                count: number(SESSION_AGENT_LIMITS.questionChars),
+              })}
             </p>
           ) : null}
-          {speech === false && speechAfterSignIn ? <p className={styles.hint}>Sign in to ask by voice.</p> : null}
+          {speech === false && speechAfterSignIn ? (
+            <p className={styles.hint}>{tr('Sign in to ask by voice.')}</p>
+          ) : null}
           <div className={styles.row}>
             {status.recording ? (
               // What to keep of this chat, on one line: the address choice only while it is to be stored.
@@ -455,13 +471,13 @@ export default function SessionAgentModal({
                       data-testid="ce-session-agent-store"
                       onChange={(event) => setStore(event.target.checked)}
                     />
-                    Store this chat
+                    {tr('Store this chat')}
                   </label>
-                  <Help id={`${baseId}-store-help`} label="About storing this chat" text={STORE_HELP} />
+                  <Help id={`${baseId}-store-help`} label={tr('About storing this chat')} text={STORE_HELP} />
                 </span>
                 {store && hasAddress ? (
                   <fieldset className={styles.choice}>
-                    <legend className={styles.srOnly}>Store it with</legend>
+                    <legend className={styles.srOnly}>{tr('Store it with')}</legend>
                     <label>
                       <input
                         type="radio"
@@ -469,7 +485,7 @@ export default function SessionAgentModal({
                         checked={!withAddress}
                         onChange={() => setWithAddress(false)}
                       />
-                      No address
+                      {tr('No address')}
                     </label>
                     <label>
                       <input
@@ -478,13 +494,13 @@ export default function SessionAgentModal({
                         checked={withAddress}
                         onChange={() => setWithAddress(true)}
                       />
-                      My address
+                      {tr('My address')}
                     </label>
                   </fieldset>
                 ) : null}
               </div>
             ) : (
-              <p className={styles.hint}>Questions and responses aren’t kept.</p>
+              <p className={styles.hint}>{tr('Questions and responses aren’t kept.')}</p>
             )}
             <button
               type="submit"
@@ -493,12 +509,12 @@ export default function SessionAgentModal({
               data-testid="ce-session-agent-ask"
             >
               {/* The count is seen, not heard: the button keeps its name, and the status below speaks now and then. */}
-              {asking ? <ElapsedLoadingLabel label="Asking…" /> : 'Ask'}
+              {asking ? <ElapsedLoadingLabel label={tr('Asking…')} /> : tr('Ask')}
             </button>
           </div>
         </form>
         <p className={styles.srOnly} role="status">
-          {asking && said ? `Still waiting for the response: ${waitWords(said)}.` : ''}
+          {asking && said ? tr('Still waiting for the response: {wait}.', { wait: waitWords(said) }) : ''}
         </p>
         {askError ? (
           <p className={styles.error} role="alert">
@@ -512,7 +528,7 @@ export default function SessionAgentModal({
               {reply.sources?.length ? (
                 <details className={styles.sources} data-testid="ce-session-agent-sources">
                   <summary className={styles.hint}>{drewOn(reply.read)}</summary>
-                  <p className={styles.hint}>The context it read, which you may read too:</p>
+                  <p className={styles.hint}>{tr('The context it read, which you may read too:')}</p>
                   <ul>
                     {reply.sources.map((source, index) => (
                       // The same item can be added twice, so its place is its key.
@@ -526,14 +542,18 @@ export default function SessionAgentModal({
               {reply.questions.length ? (
                 <div className={styles.sources} data-testid="ce-session-agent-questions">
                   <p className={styles.hint}>
-                    Session questions related to what you asked:
+                    {tr('Session questions related to what you asked:')}
                     <Help
                       id={`${baseId}-questions-help`}
-                      label="Where these questions come from"
+                      label={tr('Where these questions come from')}
                       text={
                         reply.questionsFrom === 'results'
-                          ? 'The session’s questions, among those the session’s results cite, most related to your question.'
-                          : 'The session’s questions, among those whose answers the Session Agent read, most related to your question.'
+                          ? tr(
+                              'The session’s questions, among those the session’s results cite, most related to your question.',
+                            )
+                          : tr(
+                              'The session’s questions, among those whose answers the Session Agent read, most related to your question.',
+                            )
                       }
                     />
                   </p>
@@ -566,11 +586,11 @@ export default function SessionAgentModal({
                       onOpenResults();
                     }}
                   >
-                    Open Results
+                    {tr('Open Results')}
                   </button>
                 </p>
               ) : null}
-              {reply.stored ? <p className={styles.hint}>This chat was stored.</p> : null}
+              {reply.stored ? <p className={styles.hint}>{tr('This chat was stored.')}</p> : null}
               {reply.note ? <p className={styles.hint}>{reply.note}</p> : null}
             </div>
           ) : null}
@@ -590,17 +610,18 @@ export default function SessionAgentModal({
     >
       {/* Not a heading: the "?" opens its words and links inline, which a heading would read as its name. */}
       <ModalHeader toggle={onClose} className={styles.header} tag="div">
+        {/* i18n-ignore: product name */}
         <span id={`${baseId}-title`}>Session Agent</span>
         {/* For everyone, signed in or not, since the robot by the session's title opens this dialog. */}
         <Help
           id={`${baseId}-about`}
-          label="About the Session Agent"
+          label={tr('About the Session Agent')}
           text={aboutText(status, sessionConfig)}
           links={ABOUT_LINKS}
         />
         {mayAsk && style ? (
           <span className={styles.badge} data-testid="ce-session-agent-access">
-            Access: {LEVEL[style]} responses
+            {style === 'detailed' ? tr('Access: Detailed responses') : tr('Access: General responses')}
           </span>
         ) : null}
       </ModalHeader>
@@ -627,7 +648,8 @@ export default function SessionAgentModal({
                 data-testid="ce-session-agent-agent-toggle"
                 onClick={() => setAgentOpen((open) => !open)}
               >
-                Use with an agent <FontAwesomeIcon icon={agentOpen ? faChevronUp : faChevronDown} aria-hidden="true" />
+                {tr('Use with an agent')}{' '}
+                <FontAwesomeIcon icon={agentOpen ? faChevronUp : faChevronDown} aria-hidden="true" />
               </button>
             ) : null}
           </div>

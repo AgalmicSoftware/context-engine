@@ -389,7 +389,7 @@ test('public-release style copies without .git still pass wiring checks', () => 
           'ci:gates:check-hosted': 'node scripts/run-ci-gates.mjs --check-results hosted',
           'test:ci': 'node scripts/run-ci-gates.mjs --profile ci',
           'test:wiring':
-            'node scripts/verify-test-wiring.js && node scripts/verify-test-inventory.js && npm run -s client-boundaries:check && npm run -s dead-exports:check',
+            'node scripts/verify-test-wiring.js && node scripts/verify-test-inventory.js && npm run -s client-boundaries:check && npm run -s dead-exports:check && npm run -s client-i18n:check',
           tests: 'npm run test:ci',
           'test:client': 'npm run -s test:client:shards && npm run -s test:client:merge',
           'test:release:client':
@@ -536,6 +536,7 @@ test('public-release style copies without .git still pass wiring checks', () => 
         '/scripts/sync-public-history.sh @AgalmicSoftware',
         '/scripts/client-boundaries-baseline.json @AgalmicSoftware',
         '/scripts/type-debt-baseline.json @AgalmicSoftware',
+        '/scripts/client-i18n-baseline.json @AgalmicSoftware',
         '/scripts/client-bundle-budget.json @AgalmicSoftware',
         '/scripts/verify-abi-sync.mjs @AgalmicSoftware',
         '/client/src/contractsABI/ @AgalmicSoftware',
@@ -654,6 +655,9 @@ test('public-release style copies without .git still pass wiring checks', () => 
       'scripts/client-test-type-universe.test.js',
       'scripts/client-test-type-contract.json',
       'scripts/client-test-type-diagnostics-baseline.json',
+      'scripts/check-client-i18n.mjs',
+      'scripts/check-client-i18n.test.mjs',
+      'scripts/client-i18n-baseline.json',
       'scripts/client-bundle-budget.json',
       'scripts/check-client-bundle-budget.mjs',
       'scripts/check-client-bundle-budget.test.mjs',

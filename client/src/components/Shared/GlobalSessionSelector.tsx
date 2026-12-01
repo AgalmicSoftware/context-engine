@@ -13,6 +13,7 @@ import {
 import { normalizeSessionSlug } from '../../utilities/session/sessionNaming';
 import { buildSessionListOptions, sessionListName } from '../../utilities/session/sessionListing';
 import styles from '../Account/Account.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type GlobalSessionSelectorProps = {
   selection: Partial<GlobalSessionSelection>;
@@ -121,10 +122,10 @@ const GlobalSessionSelector = ({
   });
   const selectedLabel =
     value === allValue
-      ? 'ALL'
+      ? tr('ALL')
       : isListSummary
-        ? `Selected sessions (${selection.selectedSessionSlugs.length})`
-        : options.find((option) => option.slug === value)?.label || 'General';
+        ? tr('Selected sessions ({count})', { count: selection.selectedSessionSlugs.length })
+        : options.find((option) => option.slug === value)?.label || tr('General');
   const hasConcreteSelection = selection.selectedSessionScope !== 'all' && !isListSummary;
   const exactConfigEntryFor = (slug: string) =>
     sessionConfig &&
@@ -162,10 +163,10 @@ const GlobalSessionSelector = ({
 
   return (
     <div className={`${styles.globalSessionSelector} ${className}`}>
-      <span className={labelClassName}>Session</span>
+      <span className={labelClassName}>{tr('Session')}</span>
       <span className={styles.globalSessionSelectField} data-selected-label={selectedLabel}>
         <select
-          aria-label="Session"
+          aria-label={tr('Session')}
           className={selectClassName}
           data-testid={testId}
           value={value}
@@ -195,9 +196,11 @@ const GlobalSessionSelector = ({
             }
           }}
         >
-          {!opensInNewTab && offerAll && <option value={allValue}>ALL</option>}
+          {!opensInNewTab && offerAll && <option value={allValue}>{tr('ALL')}</option>}
           {isListSummary && (
-            <option value={listValue}>Selected sessions ({selection.selectedSessionSlugs.length})</option>
+            <option value={listValue}>
+              {tr('Selected sessions ({count})', { count: selection.selectedSessionSlugs.length })}
+            </option>
           )}
           {options.map(({ slug, label }) => (
             <option key={slug} value={slug}>
@@ -210,8 +213,8 @@ const GlobalSessionSelector = ({
         <a
           href={sessionHref}
           className={styles.globalSessionLink}
-          aria-label={`Open session ${sessionLabel}`}
-          title={`Open session ${sessionLabel}`}
+          aria-label={tr('Open session {session}', { session: sessionLabel })}
+          title={tr('Open session {session}', { session: sessionLabel })}
           target="_blank"
           rel="noopener noreferrer"
           data-testid={`${testId}-link`}
@@ -223,8 +226,8 @@ const GlobalSessionSelector = ({
           type="button"
           className={styles.globalSessionLink}
           disabled
-          aria-label="Select one session to open its page"
-          title="Select one session to open its page"
+          aria-label={tr('Select one session to open its page')}
+          title={tr('Select one session to open its page')}
           data-testid={`${testId}-link`}
         >
           <FontAwesomeIcon icon={faExternalLinkAlt} />
@@ -239,7 +242,7 @@ const GlobalSessionSelector = ({
           data-testid={`${testId}-open-new-tab`}
           onClick={() => setBlockedOpen(null)}
         >
-          Open {blockedOpen.label} in a new tab
+          {tr('Open {session} in a new tab', { session: blockedOpen.label })}
         </a>
       ) : null}
     </div>

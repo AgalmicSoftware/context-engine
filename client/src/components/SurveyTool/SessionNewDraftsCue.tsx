@@ -3,6 +3,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faArrowDown } from '@fortawesome/free-solid-svg-icons';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import styles from './SurveyTool.module.scss';
+import { trPlural } from '../../utilities/i18n/translate';
 
 type SessionNewDraftsCueProps = {
   // Drafts still in review; removal and submission can lower the count.
@@ -106,7 +107,7 @@ export function SessionNewDraftsCue({ count, draftsRef, reveal = false }: Sessio
     <div className={styles.sessionNewDraftsCue} aria-live="polite">
       {unseen > 0 && outOfView ? (
         <button ref={buttonRef} type="button" onClick={showDrafts}>
-          {unseen} new draft {unseen === 1 ? 'question' : 'questions'}
+          {trPlural(unseen, '{count} new draft question', '{count} new draft questions', { count: unseen })}
           <FontAwesomeIcon icon={faArrowDown} />
         </button>
       ) : null}

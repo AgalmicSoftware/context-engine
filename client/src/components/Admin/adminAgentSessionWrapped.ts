@@ -6,6 +6,7 @@ import { resolveSessionCapabilityProjection } from '../../utilities/session/sess
 import { normalizeBoundedSessionStorageSlug as normalizeSessionSlug } from '../../utilities/session/sessionSlug';
 import { toStr } from '../../utilities/shared/primitives.js';
 import { getUsableSessionWorkerUrl } from '../../utilities/session/sessionWorkerAvailability.js';
+import { tr } from '../../utilities/i18n/translate';
 
 type AdminRecord = Record<string, unknown>;
 type PostSignedRequest = (args: {
@@ -98,7 +99,7 @@ export const resolveAdminAgentSessionWrappedAvailability = ({
       code: 'incompatible',
       compatible: false,
       manageable: false,
-      message: 'Agent Session Wrapped requires a worker-canonical or registry-canonical session.',
+      message: tr('Agent Session Wrapped requires a worker-canonical or registry-canonical session.'),
       capability,
     };
   }
@@ -107,7 +108,7 @@ export const resolveAdminAgentSessionWrappedAvailability = ({
       code: 'encrypted_worker_pointer',
       compatible: true,
       manageable: false,
-      message: 'This encrypted Worker pointer must be updated through its existing encrypted registry flow first.',
+      message: tr('This encrypted Worker pointer must be updated through its existing encrypted registry flow first.'),
       capability,
     };
   }
@@ -119,8 +120,8 @@ export const resolveAdminAgentSessionWrappedAvailability = ({
       compatible: true,
       manageable: false,
       message: locked
-        ? 'This permanently locked session has no usable Session Worker, so Wrapped cannot be attached.'
-        : 'Attach a compatible Session Worker before enabling Agent Session Wrapped.',
+        ? tr('This permanently locked session has no usable Session Worker, so Wrapped cannot be attached.')
+        : tr('Attach a compatible Session Worker before enabling Agent Session Wrapped.'),
       capability,
     };
   }
@@ -129,7 +130,7 @@ export const resolveAdminAgentSessionWrappedAvailability = ({
       code: 'profile_required',
       compatible: true,
       manageable: false,
-      message: 'Configure a complete session mode profile before enabling Agent Session Wrapped.',
+      message: tr('Configure a complete session mode profile before enabling Agent Session Wrapped.'),
       capability,
     };
   }
@@ -139,8 +140,8 @@ export const resolveAdminAgentSessionWrappedAvailability = ({
       compatible: true,
       manageable: false,
       message: capability
-        ? 'Wrapped status is read-only for this wallet.'
-        : 'Connect the configured session admin wallet to manage Wrapped.',
+        ? tr('Wrapped status is read-only for this wallet.')
+        : tr('Connect the configured session admin wallet to manage Wrapped.'),
       capability,
     };
   }
@@ -148,7 +149,7 @@ export const resolveAdminAgentSessionWrappedAvailability = ({
     code: 'ready',
     compatible: true,
     manageable: true,
-    message: capability?.enabled ? 'Wrapped access is enabled.' : 'Wrapped access is disabled.',
+    message: capability?.enabled ? tr('Wrapped access is enabled.') : tr('Wrapped access is disabled.'),
     capability,
   };
 };
@@ -164,7 +165,7 @@ export const buildAdminAgentSessionWrappedConfigPatch = ({
   const profile = asRecord(config.sessionModeProfile);
   const sessionCapabilities = resolveSessionCapabilityProjection(config);
   if (sessionCapabilities.source === 'legacy_registry' && Object.keys(profile).length === 0) {
-    throw new Error('Configure a complete session mode profile before enabling Agent Session Wrapped.');
+    throw new Error(tr('Configure a complete session mode profile before enabling Agent Session Wrapped.'));
   }
   const surfaces = asRecord(profile.surfaces);
   return {
@@ -202,24 +203,24 @@ export const ensureAdminAgentSessionWrappedWorkerAttached = async ({
   const sessionCapabilities = resolveSessionCapabilityProjection(config);
   if (sessionCapabilities.usesWorkerAuthority) return { attached: false };
   if (!sessionCapabilities.isRegistryCanonical) {
-    throw new Error('Registry Worker attachment requires a validated registry-canonical session.');
+    throw new Error(tr('Registry Worker attachment requires a validated registry-canonical session.'));
   }
   const workerOrigin = normalizeHttpsOrigin(sessionWorkerUrl);
   const slug = normalizeSessionSlug(sessionSlug || config.slug);
   const registry = registryFrom(config);
   const chainId = Number(registry.registryChainId || registry.chainId || 0) || 0;
-  if (!workerOrigin || !slug || !chainId) throw new Error('Registry Worker attachment identity is incomplete.');
+  if (!workerOrigin || !slug || !chainId) throw new Error(tr('Registry Worker attachment identity is incomplete.'));
   if (toStr(registry.adminAddress).trim().toLowerCase() === ZERO_ADDRESS) {
-    throw new Error('A permanently locked registry session cannot attach a new Worker.');
+    throw new Error(tr('A permanently locked registry session cannot attach a new Worker.'));
   }
   const currentValue = config.corsWorkerUrl;
   if (currentValue && typeof currentValue === 'object') {
-    throw new Error('The encrypted Worker pointer must be updated through its existing encrypted registry flow.');
+    throw new Error(tr('The encrypted Worker pointer must be updated through its existing encrypted registry flow.'));
   }
   const currentOrigin = normalizeHttpsOrigin(currentValue);
   if (currentOrigin === workerOrigin) return { attached: false };
   if (toStr(currentValue).trim() && !currentOrigin) {
-    throw new Error('The existing registry Worker pointer is invalid and was not overwritten.');
+    throw new Error(tr('The existing registry Worker pointer is invalid and was not overwritten.'));
   }
   const fields = buildRegistrySessionFields({ onChainFields: { corsWorkerUrl: workerOrigin } });
   await setSessionFieldsOnChain({ providerLike, chainId, slug, fields });
@@ -242,7 +243,7 @@ const readAgentCapabilities = async (workerOrigin: string, slug: string, fetchIm
     capability.origin !== workerOrigin ||
     capability.protocolVersion !== 'agent-session-wrapped-v1'
   ) {
-    throw new Error('The Session Worker did not verify its agent capabilities.');
+    throw new Error(tr('The Session Worker did not verify its agent capabilities.'));
   }
   return {
     capability,
@@ -272,10 +273,10 @@ export const applyAdminAgentSessionWrappedChange = async ({
   const workerOrigin = normalizeHttpsOrigin(sessionWorkerUrl);
   const slug = normalizeSessionSlug(sessionSlug || asRecord(sessionConfig).slug);
   if (!workerOrigin || !slug || !hasCompatibleAuthority(sessionConfig))
-    throw new Error('A compatible Session Worker is required.');
+    throw new Error(tr('A compatible Session Worker is required.'));
   const before = await readAgentCapabilities(workerOrigin, slug, fetchImpl);
   if (accessEnabled && !before.configured)
-    throw new Error('Agent resources are not configured on this Session Worker.');
+    throw new Error(tr('Agent resources are not configured on this Session Worker.'));
   const proposed = { ...before.capability, enabled: accessEnabled };
   const configPatch = buildAdminAgentSessionWrappedConfigPatch({ sessionConfig, capability: proposed });
   const config = asRecord(sessionConfig);
@@ -293,7 +294,7 @@ export const applyAdminAgentSessionWrappedChange = async ({
   });
   const after = await readAgentCapabilities(workerOrigin, slug, fetchImpl);
   if (after.enabled !== accessEnabled || (accessEnabled && !after.ready))
-    throw new Error('The saved agent access state could not be verified.');
+    throw new Error(tr('The saved agent access state could not be verified.'));
   return { capability: after.capability, configPatch: { ...configPatch, agentSessionWrapped: after.capability } };
 };
 
@@ -312,10 +313,10 @@ export const verifyAdminAgentSessionWrappedHealth = async ({
   const slug = normalizeSessionSlug(sessionSlug);
   const workerOrigin = normalizeHttpsOrigin(sessionWorkerUrl);
   if (!slug || !workerOrigin || (capability && capability.origin !== workerOrigin))
-    throw new Error('Wrapped capability origin does not match the Session Worker.');
+    throw new Error(tr('Wrapped capability origin does not match the Session Worker.'));
   const current = await readAgentCapabilities(workerOrigin, slug, fetchImpl);
   if ((current.enabled && !current.ready) || (capability && current.enabled !== capability.enabled))
-    throw new Error('The Session Worker agent access state did not verify.');
+    throw new Error(tr('The Session Worker agent access state did not verify.'));
   return {
     ok: true as const,
     accessEnabled: current.enabled,

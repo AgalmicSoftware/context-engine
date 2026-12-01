@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import styles from './SessionRecordingInput.module.scss';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
+import { displayLocale, tr } from '../../utilities/i18n/translate';
 
 const AUDIO_TYPES: Record<string, string> = {
   mp3: 'audio/mpeg',
@@ -11,8 +12,12 @@ const AUDIO_TYPES: Record<string, string> = {
   webm: 'audio/webm',
   ogg: 'audio/ogg',
 };
-const MAX_AUDIO_BYTES = 20 * 1024 * 1024;
+const MAX_AUDIO_MB = 20;
+const MAX_AUDIO_BYTES = MAX_AUDIO_MB * 1024 * 1024;
 const MAX_TRANSCRIPT_CHARS = 100_000;
+const TRANSCRIPT_TOO_LONG = tr('Use a transcript under {count} characters.', {
+  count: MAX_TRANSCRIPT_CHARS.toLocaleString(displayLocale('en-US')),
+});
 
 type Props = {
   disabled: boolean;
@@ -54,14 +59,14 @@ export default function SessionRecordingInput({ disabled, onAudio, onTranscript,
       setNotice(success);
       setOpen(false);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not add this input. Please try again.');
+      setError(cause instanceof Error ? cause.message : tr('Could not add this input. Please try again.'));
     } finally {
       setBusy(false);
     }
   };
   const addTranscript = async (value: string) => {
-    if (!value.trim()) throw new Error('Add some transcript text first.');
-    if (value.length > MAX_TRANSCRIPT_CHARS) throw new Error('Use a transcript under 100,000 characters.');
+    if (!value.trim()) throw new Error(tr('Add some transcript text first.'));
+    if (value.length > MAX_TRANSCRIPT_CHARS) throw new Error(TRANSCRIPT_TOO_LONG);
     await onTranscript(value.trim());
     setText('');
     setPasting(false);
@@ -70,8 +75,8 @@ export default function SessionRecordingInput({ disabled, onAudio, onTranscript,
     <button
       ref={toggleRef}
       type="button"
-      aria-label="Add input"
-      title="Add audio or a transcript"
+      aria-label={tr('Add input')}
+      title={tr('Add audio or a transcript')}
       className={triggerSlot ? styles.headerAddButton : styles.addButton}
       data-ce-control-appearance={triggerSlot ? 'frameless' : undefined}
       disabled={blocked}
@@ -107,10 +112,18 @@ export default function SessionRecordingInput({ disabled, onAudio, onTranscript,
       {open && (
         <div id={id} ref={choicesRef} className={styles.choices}>
           <button type="button" disabled={blocked} onClick={() => audioRef.current?.click()}>
-            Upload audio <small>MP3, M4A, WAV, MP4, WebM, OGG · up to 30 min, 20 MB</small>
+            {tr('Upload audio')}{' '}
+            <small>
+              {tr('MP3, M4A, WAV, MP4, WebM, OGG · up to 30 min, {megabytes} MB', { megabytes: MAX_AUDIO_MB })}
+            </small>
           </button>
           <button type="button" disabled={blocked} onClick={() => transcriptRef.current?.click()}>
-            Upload transcript <small>Text or Markdown · up to 100,000 characters</small>
+            {tr('Upload transcript')}{' '}
+            <small>
+              {tr('Text or Markdown · up to {count} characters', {
+                count: MAX_TRANSCRIPT_CHARS.toLocaleString(displayLocale('en-US')),
+              })}
+            </small>
           </button>
           <button
             type="button"
@@ -120,7 +133,7 @@ export default function SessionRecordingInput({ disabled, onAudio, onTranscript,
               setOpen(false);
             }}
           >
-            Paste transcript
+            {tr('Paste transcript')}
           </button>
         </div>
       )}
@@ -129,7 +142,7 @@ export default function SessionRecordingInput({ disabled, onAudio, onTranscript,
         type="file"
         hidden
         accept=".mp3,.m4a,.mp4,.wav,.webm,.ogg"
-        aria-label="Upload audio file"
+        aria-label={tr('Upload audio file')}
         data-testid={E2E_TESTIDS.SESSION_RECORDING_AUDIO_FILE}
         disabled={blocked}
         onChange={(event) => {
@@ -138,12 +151,14 @@ export default function SessionRecordingInput({ disabled, onAudio, onTranscript,
           if (!file) return;
           void run(async () => {
             const mime = AUDIO_TYPES[file.name.split('.').pop()?.toLowerCase() || ''];
-            if (!mime) throw new Error('Choose an MP3, M4A, WAV, MP4, WebM, or OGG audio file.');
-            if (!file.size) throw new Error('This audio file is empty.');
+            if (!mime) throw new Error(tr('Choose an MP3, M4A, WAV, MP4, WebM, or OGG audio file.'));
+            if (!file.size) throw new Error(tr('This audio file is empty.'));
             if (file.size > MAX_AUDIO_BYTES)
-              throw new Error('Choose audio up to 20 MB. Split larger recordings first.');
+              throw new Error(
+                tr('Choose audio up to {megabytes} MB. Split larger recordings first.', { megabytes: MAX_AUDIO_MB }),
+              );
             await onAudio(file.slice(0, file.size, mime));
-          }, 'Audio added. Transcription will appear below.');
+          }, tr('Audio added. Transcription will appear below.'));
         }}
       />
       <input
@@ -151,7 +166,7 @@ export default function SessionRecordingInput({ disabled, onAudio, onTranscript,
         type="file"
         hidden
         accept=".txt,.md,text/plain,text/markdown"
-        aria-label="Upload transcript file"
+        aria-label={tr('Upload transcript file')}
         data-testid={E2E_TESTIDS.SESSION_RECORDING_TRANSCRIPT_FILE}
         disabled={blocked}
         onChange={(event) => {
@@ -159,15 +174,15 @@ export default function SessionRecordingInput({ disabled, onAudio, onTranscript,
           event.target.value = '';
           if (!file) return;
           void run(async () => {
-            if (!/\.(txt|md)$/i.test(file.name)) throw new Error('Choose a .txt or .md transcript.');
-            if (file.size > MAX_TRANSCRIPT_CHARS * 4) throw new Error('Use a transcript under 100,000 characters.');
+            if (!/\.(txt|md)$/i.test(file.name)) throw new Error(tr('Choose a .txt or .md transcript.'));
+            if (file.size > MAX_TRANSCRIPT_CHARS * 4) throw new Error(TRANSCRIPT_TOO_LONG);
             await addTranscript(await file.text());
-          }, 'Transcript added.');
+          }, tr('Transcript added.'));
         }}
       />
       {pasting && (
         <div className={styles.paste}>
-          <label htmlFor={`${id}-text`}>Written transcript</label>
+          <label htmlFor={`${id}-text`}>{tr('Written transcript')}</label>
           <textarea
             id={`${id}-text`}
             autoFocus
@@ -176,15 +191,15 @@ export default function SessionRecordingInput({ disabled, onAudio, onTranscript,
             maxLength={MAX_TRANSCRIPT_CHARS}
             disabled={blocked}
             onChange={(event) => setText(event.target.value)}
-            placeholder="Paste or type the conversation here…"
+            placeholder={tr('Paste or type the conversation here…')}
           />
           <div className={styles.actions}>
             <button
               type="button"
               disabled={blocked || !text.trim()}
-              onClick={() => void run(() => addTranscript(text), 'Transcript added.')}
+              onClick={() => void run(() => addTranscript(text), tr('Transcript added.'))}
             >
-              Add transcript
+              {tr('Add transcript')}
             </button>
             <button
               type="button"
@@ -194,12 +209,12 @@ export default function SessionRecordingInput({ disabled, onAudio, onTranscript,
                 toggleRef.current?.focus();
               }}
             >
-              Cancel
+              {tr('Cancel')}
             </button>
           </div>
         </div>
       )}
-      {busy && <p role="status">Adding input…</p>}
+      {busy && <p role="status">{tr('Adding input…')}</p>}
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
     </div>

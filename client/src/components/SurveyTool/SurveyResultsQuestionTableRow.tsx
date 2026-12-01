@@ -6,6 +6,7 @@ import { faBookmark } from '@fortawesome/free-solid-svg-icons';
 import { getShortenedQuestionID } from 'utilities/ui/displayHelpers.js';
 import { buildQuestionRoutePath } from '../../utilities/survey/questionRouting.js';
 import type { SurveyResultsQuestionTableEntry } from './surveyResultsSummaryModels';
+import { tr } from '../../utilities/i18n/translate';
 
 type SurveyResultsQuestionTableRowProps = {
   bookmarked?: boolean;
@@ -55,12 +56,12 @@ const SurveyResultsQuestionTableRow = ({
           {shortened}
         </a>
       </td>
-      <td className={styleMap.promptColumn}>{entry.prompt || '(No prompt)'}</td>
+      <td className={styleMap.promptColumn}>{entry.prompt || tr('(No prompt)')}</td>
       <td style={SURVEY_RESULTS_TABLE_CELL_STYLE}>{entry.type}</td>
       <td style={SURVEY_RESULTS_TABLE_CELL_STYLE}>{entry.responsesCount}</td>
       <td style={SURVEY_RESULTS_TABLE_CELL_STYLE}>
         <Button size="sm" onClick={() => onViewQuestion(entry.questionId)} className={styleMap.tableActionButton}>
-          View
+          {tr('View')}
         </Button>
       </td>
     </tr>

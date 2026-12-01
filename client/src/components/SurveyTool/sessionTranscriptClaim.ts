@@ -12,6 +12,7 @@ import {
   readLinkParam,
 } from '../../../../shared/linkPayload.mjs';
 import { parseGroupInviteToken } from '../../../../shared/workerGroupJoin.mjs';
+import { tr } from '../../utilities/i18n/translate';
 
 export const CLAIM_FRAGMENT_KEY = 'claim';
 // A version 12 code at level M holds 287 bytes. At this size a phone reads it from arm's length, and it stays
@@ -71,6 +72,7 @@ export const claimTranscriptFor = (transcript: string, person: string): string =
     if (turn?.[1] !== person) return [];
     const before = index > 0 ? TURN.exec(lines[index - 1]) : null;
     return [
+      // i18n-ignore: transcript lines in the form the interview's AI reads
       ...(before && before[1] !== person ? [`Other person: ${before[2].slice(-CONTEXT_CHARS)}`] : []),
       `Responder: ${turn[2]}`,
     ];
@@ -103,7 +105,7 @@ export const packClaim = async ({
   );
 };
 
-const UNREADABLE = 'This code couldn’t be read. Ask for it to be shown again.';
+const UNREADABLE = tr('This code couldn’t be read. Ask for it to be shown again.');
 
 export const unpackClaim = async (
   packed: string,
@@ -199,7 +201,7 @@ export const createClaimShareId = (): string =>
 /** The looping codes, each a link that opens the session, so an ordinary camera starts the scan. */
 export const buildClaimCodes = (packed: string, baseUrl: string, id: string): string[] => {
   const room = CLAIM_QR_BYTES - frameUrl(baseUrl, { id, index: MAX_FRAMES, total: MAX_FRAMES, data: '' }).length;
-  if (room < 40) throw new Error('This session’s link is too long for a code.');
+  if (room < 40) throw new Error(tr('This session’s link is too long for a code.'));
   const total = Math.ceil(packed.length / room);
   return Array.from({ length: total }, (_, index) =>
     frameUrl(baseUrl, { id, index, total, data: packed.slice(index * room, (index + 1) * room) }),

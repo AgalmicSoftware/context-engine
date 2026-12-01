@@ -9,12 +9,19 @@ import {
   type GroupSelection,
 } from '../../domains/worker/workerGroupResultsFilter';
 import styles from './WorkerGroupResultsFilterControls.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 const labels: Record<GroupFilterRole, string> = {
-  creatorInclude: 'Include question creators',
-  creatorExclude: 'Exclude question creators',
-  responderInclude: 'Include responders',
-  responderExclude: 'Exclude responders',
+  creatorInclude: tr('Include question creators'),
+  creatorExclude: tr('Exclude question creators'),
+  responderInclude: tr('Include responders'),
+  responderExclude: tr('Exclude responders'),
+};
+const removeLabels: Record<GroupFilterRole, (group: string) => string> = {
+  creatorInclude: (group) => tr('Remove {group} from include question creators', { group }),
+  creatorExclude: (group) => tr('Remove {group} from exclude question creators', { group }),
+  responderInclude: (group) => tr('Remove {group} from include responders', { group }),
+  responderExclude: (group) => tr('Remove {group} from exclude responders', { group }),
 };
 export default function WorkerGroupResultsFilterControls({
   sessionConfig,
@@ -61,7 +68,7 @@ export default function WorkerGroupResultsFilterControls({
   };
   return (
     <QuestionFilterCollapsibleSection
-      title="Groups"
+      title={tr('Groups')}
       sectionKey="workerGroups"
       icon={faUsers}
       expandedSections={expandedSections}
@@ -69,7 +76,7 @@ export default function WorkerGroupResultsFilterControls({
       headerTestId="ce-results-group-filter-toggle"
       content={
         <div className={styles.controls} data-testid="ce-results-group-filter">
-          <p>Match any included Group. Excluded Groups take priority.</p>
+          <p>{tr('Match any included Group. Excluded Groups take priority.')}</p>
           {cohort.message && <p role={cohort.status === 'error' ? 'alert' : 'status'}>{cohort.message}</p>}
           <div className={styles.fields}>
             {GROUP_FILTER_ROLES.map((role) => {
@@ -90,7 +97,7 @@ export default function WorkerGroupResultsFilterControls({
                         if (group) update(role, [...entries, { groupId: group.groupId, label: group.label }]);
                       }}
                     >
-                      <option value="">Choose a Group…</option>
+                      <option value="">{tr('Choose a Group…')}</option>
                       {groups
                         .filter((group) => !entries.some((entry) => entry.groupId === group.groupId))
                         .map((group) => (
@@ -111,7 +118,7 @@ export default function WorkerGroupResultsFilterControls({
                             entries.filter((item) => item.groupId !== entry.groupId),
                           )
                         }
-                        aria-label={`Remove ${entry.label} from ${labels[role].toLowerCase()}`}
+                        aria-label={removeLabels[role](entry.label)}
                       >
                         {entry.label} ×
                       </button>
@@ -121,14 +128,16 @@ export default function WorkerGroupResultsFilterControls({
               );
             })}
           </div>
-          {cohort.status === 'ready' && discover && groups.length === 0 && <p>No readable Groups in this session.</p>}
+          {cohort.status === 'ready' && discover && groups.length === 0 && (
+            <p>{tr('No readable Groups in this session.')}</p>
+          )}
           <div className={styles.actions}>
             <button type="button" onClick={refresh} disabled={!account}>
-              Refresh Groups
+              {tr('Refresh Groups')}
             </button>
             {value != null && (
               <button type="button" onClick={() => onChange(null)}>
-                Clear Group filters
+                {tr('Clear Group filters')}
               </button>
             )}
           </div>

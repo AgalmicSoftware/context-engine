@@ -16,6 +16,7 @@ import { normalizeBaseUrl } from './urlUtils.js';
 import { createLogger } from './logging.js';
 import { requestPreferredSpeechMicrophone } from './audio/microphoneSelection.js';
 import { mergeTranscript } from './audio/mergeTranscript.js';
+import { tr } from './i18n/translate';
 
 type TranscriptionOptions = NonNullable<Parameters<typeof getEffectiveTranscriptionConfig>[0]>;
 type RecordRtcConstructor = typeof import('recordrtc');
@@ -330,7 +331,7 @@ export const useWhisper = ({
 
   const requestMicrophonePermission = async (attempt: number) => {
     if (statusRef.current === RECORDING_STATUS.PERMISSION_DENIED) {
-      setErrorMessage('Microphone permission denied. Please allow microphone access in your browser settings.');
+      setErrorMessage(tr('Microphone permission denied. Please allow microphone access in your browser settings.'));
       return null;
     }
 
@@ -369,13 +370,15 @@ export const useWhisper = ({
       if (!ownsRecordingAttempt(attempt)) return null;
       const errorName = getErrorName(error);
       if (errorName === 'NotAllowedError' || errorName === 'PermissionDeniedError') {
-        setErrorMessage('Microphone permission denied. Please allow microphone access in your browser settings.');
+        setErrorMessage(tr('Microphone permission denied. Please allow microphone access in your browser settings.'));
         setStatus(RECORDING_STATUS.PERMISSION_DENIED);
       } else if (errorName === 'NotFoundError' || errorName === 'DevicesNotFoundError') {
-        setErrorMessage('No microphone found. Please connect a mic or select one in your system/browser settings.');
+        setErrorMessage(tr('No microphone found. Please connect a mic or select one in your system/browser settings.'));
         setStatus(RECORDING_STATUS.ERROR);
       } else {
-        setErrorMessage(`Error accessing microphone: ${getErrorMessage(error, 'Unknown microphone error')}`);
+        setErrorMessage(
+          tr('Error accessing microphone: {error}', { error: getErrorMessage(error, tr('Unknown microphone error')) }),
+        );
         setStatus(RECORDING_STATUS.ERROR);
         onError(error);
       }
@@ -455,7 +458,7 @@ export const useWhisper = ({
           ...(signInPrompt === false ? { preferLocal: false } : {}),
         });
       } catch (err) {
-        const msg = getErrorMessage(err, 'Failed to resolve transcription settings.');
+        const msg = getErrorMessage(err, tr('Failed to resolve transcription settings.'));
         if (ownsRecordingAttempt(attempt)) {
           setErrorMessage(msg);
           onError(new Error(msg));
@@ -465,7 +468,7 @@ export const useWhisper = ({
 
       if (!ownsRecordingAttempt(attempt)) return null;
       if (transcriptionCfg.provider === 'local') {
-        const msg = 'Local transcription is not configured in this build.';
+        const msg = tr('Local transcription is not configured in this build.');
         if (ownsRecordingAttempt(attempt)) {
           setErrorMessage(msg);
           onError(new Error(msg));
@@ -540,19 +543,19 @@ export const useWhisper = ({
           let message =
             (data && (typeof data.error === 'string' ? data.error : data?.error?.message || data?.message)) ||
             (res.status === 403
-              ? 'Forbidden (CORS): origin not allowed by server.'
+              ? tr('Forbidden (CORS): origin not allowed by server.')
               : res.status === 401
-                ? 'Unauthorized: server missing/invalid OpenAI key.'
-                : `Transcription failed (${res.status}).`);
-          throw new Error(String(message || 'Transcription failed.'));
+                ? tr('Unauthorized: server missing/invalid OpenAI key.')
+                : tr('Transcription failed ({status}).', { status: String(res.status) }));
+          throw new Error(String(message || tr('Transcription failed.')));
         }
 
         // A success without text is a lost reply, not silence.
-        if (!data || typeof data.text !== 'string') throw new Error('The transcription reply could not be read.');
+        if (!data || typeof data.text !== 'string') throw new Error(tr('The transcription reply could not be read.'));
         return data.text;
       } catch (err) {
         if (getErrorName(err) === 'AbortError') return null;
-        const msg = getErrorMessage(err, 'Transcription error');
+        const msg = getErrorMessage(err, tr('Transcription error'));
         if (ownsRecordingAttempt(attempt)) {
           setErrorMessage(msg);
           onError(new Error(msg));
@@ -582,7 +585,7 @@ export const useWhisper = ({
   // request: as one upload, this 16-bit WAV passes the provider's 25 MB limit at about five minutes.
   const transcribeRecording = useCallback(
     async (audioBlob: Blob) => {
-      if (audioBlob.size < 100) throw new Error('Audio blob too small');
+      if (audioBlob.size < 100) throw new Error(tr('Audio blob too small'));
       // Ensure no lingering streaming call
       if (streamAbortControllerRef.current) {
         try {
@@ -754,7 +757,9 @@ export const useWhisper = ({
       if (silenceDetection) await setupSilenceDetection(stream, attempt);
     } catch (error) {
       if (!ownsRecordingAttempt(attempt)) return;
-      setErrorMessage(`Error starting recording: ${getErrorMessage(error, 'Unknown recording start error')}`);
+      setErrorMessage(
+        tr('Error starting recording: {error}', { error: getErrorMessage(error, tr('Unknown recording start error')) }),
+      );
       setStatus(RECORDING_STATUS.ERROR);
       onError(error);
       cleanupResources();
@@ -880,7 +885,7 @@ export const useWhisper = ({
             } catch (apiErr) {
               if (ownsRecordingAttempt(attempt)) {
                 // The reason can quote the provider or name an endpoint, so only onError gets it.
-                setErrorMessage('Couldn’t transcribe the recording. Try again.');
+                setErrorMessage(tr('Couldn’t transcribe the recording. Try again.'));
                 setStatus(RECORDING_STATUS.ERROR);
                 onError(apiErr);
                 writeTranscript({ final: '', live: '' });
@@ -904,7 +909,9 @@ export const useWhisper = ({
       });
     } catch (error) {
       if (!ownsRecordingAttempt(attempt)) return;
-      setErrorMessage(`Error stopping recording: ${getErrorMessage(error, 'Unknown recording stop error')}`);
+      setErrorMessage(
+        tr('Error stopping recording: {error}', { error: getErrorMessage(error, tr('Unknown recording stop error')) }),
+      );
       setStatus(RECORDING_STATUS.ERROR);
       onError(error);
       cleanupResources();
@@ -962,7 +969,7 @@ export const useWhisper = ({
         statusRef.current !== RECORDING_STATUS.RECORDING
       )
         return;
-      setErrorMessage(`Error pausing: ${getErrorMessage(error, 'Unknown pause error')}`);
+      setErrorMessage(tr('Error pausing: {error}', { error: getErrorMessage(error, tr('Unknown pause error')) }));
       setStatus(RECORDING_STATUS.ERROR);
       onError(error);
     }
@@ -1007,7 +1014,7 @@ export const useWhisper = ({
         ![RECORDING_STATUS.PAUSED, RECORDING_STATUS.RECORDING].includes(statusRef.current)
       )
         return;
-      setErrorMessage(`Error resuming: ${getErrorMessage(error, 'Unknown resume error')}`);
+      setErrorMessage(tr('Error resuming: {error}', { error: getErrorMessage(error, tr('Unknown resume error')) }));
       setStatus(RECORDING_STATUS.ERROR);
       onError(error);
     }

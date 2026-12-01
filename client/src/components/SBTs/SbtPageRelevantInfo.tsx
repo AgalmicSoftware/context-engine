@@ -9,6 +9,7 @@ import { buildPublicRoute } from '../../utilities/ui/publicUrl.js';
 import { resolveSbtPageMutedInfoIconStyle } from './sbtPageHelpers';
 import styles from './SBTPage.module.scss';
 import { buildTagHref } from '../SurveyTool/QuestionTagDropdown';
+import { tr } from '../../utilities/i18n/translate';
 
 const TagModal = lazy(() => import('../TagPage/TagModal'));
 
@@ -31,7 +32,7 @@ const SbtPageRelevantInfo = ({
   documentIDHashes,
   documentURLs,
   documentUrlsArePublic = false,
-  introText = 'This section shows relevant documents, URLs, tags, and IDs.',
+  introText = tr('This section shows relevant documents, URLs, tags, and IDs.'),
   onOpenEncryptedDoc,
   shouldRenderDocumentIdHashes,
   shouldRenderDocumentUrls,
@@ -50,17 +51,17 @@ const SbtPageRelevantInfo = ({
       )}
       {shouldRenderDocumentUrls && (
         <div className={styles.docUrlsSection}>
-          <h4>Document URLs:</h4>
+          <h4>{tr('Document URLs:')}</h4>
           <ul className={styles.docUrlList}>
             {documentURLs.map((url, index) => {
               const litDoc = !documentUrlsArePublic && litStorage.isLitArweaveUrl(url);
               const href = litDoc ? '' : toSafeLinkHref(url, { contextLabel: 'sbt_document' });
               return (
                 <li key={index} className={styles.docUrlItem}>
-                  <span className={styles.docUrlBadge}>{litDoc ? 'Encrypted Doc' : 'Doc URL'}</span>
+                  <span className={styles.docUrlBadge}>{litDoc ? tr('Encrypted Doc') : tr('Doc URL')}</span>
                   {litDoc ? (
                     <button type="button" className={styles.docUrlButton} onClick={() => onOpenEncryptedDoc(url)}>
-                      Decrypt and view
+                      {tr('Decrypt and view')}
                     </button>
                   ) : href ? (
                     <a href={href} target="_blank" rel="noopener noreferrer">
@@ -77,13 +78,13 @@ const SbtPageRelevantInfo = ({
       )}
       {shouldRenderDocumentIdHashes && (
         <div className={styles.docIDsSection}>
-          <h4>Document ID Hashes:</h4>
+          <h4>{tr('Document ID Hashes:')}</h4>
           <ul className={styles.docIdList}>
             {documentIDHashes.map((hash, index) => {
               const docHash = encodeURIComponent(hash);
               return (
                 <li key={index} className={styles.docIdItem}>
-                  <span className={styles.docIdBadge}>Doc ID</span>
+                  <span className={styles.docIdBadge}>{tr('Doc ID')}</span>
                   <a href={buildPublicRoute(`/doc/${docHash}`)} target="_blank" rel="noopener noreferrer">
                     {hash}
                   </a>
@@ -95,12 +96,12 @@ const SbtPageRelevantInfo = ({
       )}
       {shouldRenderTags && (
         <div className={styles.tagsSection}>
-          {!compact && <h4>Tags:</h4>}
-          <ul className={styles.tagList} aria-label="Tags">
+          {!compact && <h4>{tr('Tags:')}</h4>}
+          <ul className={styles.tagList} aria-label={tr('Tags')}>
             {tags.map((tag, index) => {
               return (
                 <li key={index} className={styles.tagItem}>
-                  <span className={styles.tagBadge}>Tag</span>
+                  <span className={styles.tagBadge}>{tr('Tag')}</span>
                   <a
                     href={buildTagHref(tag, '', sessionSlug === '' ? 'general' : sessionSlug)}
                     onClick={(event) => {
@@ -120,7 +121,7 @@ const SbtPageRelevantInfo = ({
         </div>
       )}
       {activeTag && (
-        <Suspense fallback={<span role="status">Loading tag explorer…</span>}>
+        <Suspense fallback={<span role="status">{tr('Loading tag explorer…')}</span>}>
           <TagModal isOpen toggle={() => setActiveTag(null)} activeTag={activeTag} sessionSlug={sessionSlug} />
         </Suspense>
       )}

@@ -1,5 +1,6 @@
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import { toStr } from '../../utilities/shared/primitives.js';
+import { tr } from '../../utilities/i18n/translate';
 
 const SESSION_HEADER_IMAGE_MIME_TO_EXT = Object.freeze({
   'image/png': 'png',
@@ -9,7 +10,9 @@ const SESSION_HEADER_IMAGE_MIME_TO_EXT = Object.freeze({
 });
 
 export const SESSION_HEADER_IMAGE_ACCEPT = Object.keys(SESSION_HEADER_IMAGE_MIME_TO_EXT).join(',');
-export const UNSUPPORTED_SESSION_HEADER_IMAGE_MESSAGE = 'Unsupported header image format. Use png, jpg, jpeg, or gif.';
+export const UNSUPPORTED_SESSION_HEADER_IMAGE_MESSAGE = tr(
+  'Unsupported header image format. Use png, jpg, jpeg, or gif.',
+);
 
 type SessionWizardUiRecord = Record<string, unknown>;
 

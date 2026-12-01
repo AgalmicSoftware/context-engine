@@ -16,6 +16,7 @@ import { readColdLoadOnboardingState } from './Onboarding/onboardingConfig.js';
 import { toastTheme } from '../utilities/ui/toastTheme.js';
 import { showToast } from '../utilities/ui/toastBus.js';
 import { readBlockedStorage } from '../storageFallback';
+import { tr } from '../utilities/i18n/translate';
 
 import { WagmiConfig } from 'wagmi';
 import { chains, wagmiClient } from '../app/runtime/appWagmiRuntime';
@@ -187,9 +188,9 @@ class App extends React.Component<AppProps> {
     if (readBlockedStorage().length) {
       window.setTimeout(() => {
         showToast(
-          'This browser is blocking site data for Context Engine. You can sign in and answer, but you will be ' +
-            'signed out, and answers you have not submitted will be lost, when this tab closes or reloads. ' +
-            'Allow cookies for this site to stay signed in.',
+          tr(
+            'This browser is blocking site data for Context Engine. You can sign in and answer, but you will be signed out, and answers you have not submitted will be lost, when this tab closes or reloads. Allow cookies for this site to stay signed in.',
+          ),
           { kind: 'info', duration: 15000 },
         );
       }, 0);

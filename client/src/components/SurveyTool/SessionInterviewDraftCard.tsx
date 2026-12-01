@@ -20,6 +20,7 @@ import { changesEarlierAnswer, interviewDraftFieldValue } from './sessionIntervi
 import { interviewCommentChoices, startingInterviewComment } from './sessionInterviewComments';
 import SessionInterviewCommentChoices from './SessionInterviewCommentChoices';
 import styles from './SessionInterviewDraftCard.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 export type InterviewQuestionControls = {
   renderAnswerInput?: (
@@ -210,7 +211,7 @@ const DraftEditableText = ({
           setEditing(true);
         }}
         disabled={disabled}
-        aria-label={`${label}. Activate to edit.`}
+        aria-label={tr('{label}. Activate to edit.', { label })}
       >
         {displayValue ? displayValue : <span className={styles.emptyReadableText}>{placeholder}</span>}
       </button>
@@ -242,7 +243,7 @@ function EarlierNote({ label, text, className = '' }: { label: string; text: str
           aria-expanded={expanded}
           onClick={() => setExpanded((value) => !value)}
         >
-          {expanded ? 'Show less' : 'Show all'}
+          {expanded ? tr('Show less') : tr('Show all')}
         </button>
       ) : null}
     </p>
@@ -291,7 +292,8 @@ function SessionInterviewDraftCardContent({
   const prompt = question?.prompt || draft.questionId;
   const evidenceId = `ce-session-interview-basis-${draft.questionId}`;
   const percent = Math.round(Math.max(0, Math.min(1, draft.confidence || 0)) * 100);
-  const confidenceLabel = percent < 40 ? 'Weak inference' : percent < 70 ? 'Moderate support' : 'Strong support';
+  const confidenceLabel =
+    percent < 40 ? tr('Weak inference') : percent < 70 ? tr('Moderate support') : tr('Strong support');
   const editedFields = edited.userEditedFields || [];
   const hasHumanEditedDraft = editedFields.some((field) =>
     ['answer', 'additionalComments', 'importance', 'conviction'].includes(String(field)),
@@ -351,8 +353,8 @@ function SessionInterviewDraftCardContent({
         type="button"
         className={styles.removeButton}
         onClick={() => onSelect(false)}
-        aria-label={`Remove draft for ${prompt}`}
-        title="Remove draft"
+        aria-label={tr('Remove draft for {prompt}', { prompt })}
+        title={tr('Remove draft')}
         disabled={disabled}
         data-testid={E2E_TESTIDS.SESSION_INTERVIEW_DRAFT_REMOVE}
         data-ce-question-id={draft.questionId}
@@ -370,12 +372,12 @@ function SessionInterviewDraftCardContent({
       {/* Under a draft that would replace a different earlier answer: that answer, so the two can be compared. */}
       {changesAnswer ? (
         <EarlierNote
-          label="Changes your earlier answer"
+          label={tr('Changes your earlier answer')}
           text={earlierAnswer === '*' ? '' : describeInterviewAnswer(earlierAnswer, question)}
         />
       ) : null}
       <div className={styles.editorStack}>
-        {blindNote ? <strong>Your answer</strong> : null}
+        {blindNote ? <strong>{tr('Your answer')}</strong> : null}
         {useNativeAnswer && renderAnswerInput ? (
           question?.type === 'multichoice' ? (
             <ScrollingAnswerArea className={styles.choiceList}>
@@ -416,9 +418,9 @@ function SessionInterviewDraftCardContent({
           />
         ) : (
           <DraftEditableText
-            label={`Draft answer for ${prompt}`}
+            label={tr('Draft answer for {prompt}', { prompt })}
             value={typeof answerValue === 'string' ? answerValue : JSON.stringify(answerValue ?? '')}
-            placeholder="No draft answer yet."
+            placeholder={tr('No draft answer yet.')}
             disabled={disabled}
             onChange={onAnswerChange}
             renderEditor={
@@ -431,7 +433,10 @@ function SessionInterviewDraftCardContent({
         )}
         {/* Their own words when they answered in another language, beside the English draft; never submitted. */}
         {draft.spokenOriginal?.answer && !blindNote ? (
-          <EarlierNote label={`Your words (${draft.spokenOriginal.language})`} text={draft.spokenOriginal.answer} />
+          <EarlierNote
+            label={tr('Your words ({language})', { language: draft.spokenOriginal.language })}
+            text={draft.spokenOriginal.answer}
+          />
         ) : null}
         <div className={styles.footerShell}>
           <div className={`${styles.controlsRow} ${quadraticStyles.footerRow}`}>
@@ -456,7 +461,7 @@ function SessionInterviewDraftCardContent({
             <QuadraticScrollControlsSlot />
             <div className={styles.footerIconCluster}>
               {!hasHumanEditedDraft && !blindNote ? (
-                <span className={styles.agentCommentMarker} aria-label="AI-proposed response">
+                <span className={styles.agentCommentMarker} aria-label={tr('AI-proposed response')}>
                   <FontAwesomeIcon icon={faRobot} />
                 </span>
               ) : null}
@@ -478,7 +483,7 @@ function SessionInterviewDraftCardContent({
                     {/* Their earlier comment stays in view whichever choice or edit the box holds. */}
                     <EarlierNote
                       className={styles.earlierComment}
-                      label={earlierComment === '*' ? 'Your earlier comment is locked' : 'Your earlier comment'}
+                      label={earlierComment === '*' ? tr('Your earlier comment is locked') : tr('Your earlier comment')}
                       text={earlierComment === '*' ? '' : String(earlierComment ?? '')}
                     />
                     <SessionInterviewCommentChoices
@@ -492,7 +497,7 @@ function SessionInterviewDraftCardContent({
                 ) : null}
                 {draft.spokenOriginal?.additionalComments && !blindNote ? (
                   <EarlierNote
-                    label={`Your comment in your words (${draft.spokenOriginal.language})`}
+                    label={tr('Your comment in your words ({language})', { language: draft.spokenOriginal.language })}
                     text={draft.spokenOriginal.additionalComments}
                   />
                 ) : null}
@@ -500,9 +505,11 @@ function SessionInterviewDraftCardContent({
                   lockControl={renderFieldLock?.(draft.questionId, 'additional')}
                   input={
                     <DraftEditableText
-                      label={`Additional comments for ${prompt}`}
+                      label={tr('Additional comments for {prompt}', { prompt })}
                       value={rawComments}
-                      placeholder={earlierComment === '*' ? 'Your locked comment stays.' : 'No additional comment.'}
+                      placeholder={
+                        earlierComment === '*' ? tr('Your locked comment stays.') : tr('No additional comment.')
+                      }
                       disabled={disabled}
                       onChange={onCommentsChange}
                       renderEditor={
@@ -533,25 +540,25 @@ function SessionInterviewDraftCardContent({
               icon={faCaretDown}
               className={`${styles.evidenceCaret} ${showEvidence ? styles.evidenceCaretExpanded : ''}`}
             />{' '}
-            Basis
+            {tr('Basis')}
           </button>
           {showEvidence ? (
             <div id={evidenceId} className={styles.evidenceText}>
               {draft.confidence !== undefined ? (
                 <div
                   className={styles.confidence}
-                  title="The AI’s confidence in this draft."
-                  aria-label={`AI-estimated confidence: ${percent}%`}
+                  title={tr('The AI’s confidence in this draft.')}
+                  aria-label={tr('AI-estimated confidence: {percent}%', { percent })}
                   data-testid={E2E_TESTIDS.SESSION_INTERVIEW_DRAFT_CONFIDENCE}
                   data-ce-question-id={draft.questionId}
                 >
                   <div className={styles.confidenceMeta}>
-                    <strong>{percent}% AI-estimated confidence</strong>
+                    <strong>{tr('{percent}% AI-estimated confidence', { percent })}</strong>
                   </div>
                   <div
                     className={styles.confidenceTrack}
                     role="progressbar"
-                    aria-label={`AI-estimated confidence for ${prompt}`}
+                    aria-label={tr('AI-estimated confidence for {prompt}', { prompt })}
                     aria-valuemin={0}
                     aria-valuemax={100}
                     aria-valuenow={percent}
@@ -560,7 +567,9 @@ function SessionInterviewDraftCardContent({
                   </div>
                 </div>
               ) : null}
-              {draft.confidence !== undefined ? <div>AI-estimated support: {confidenceLabel}</div> : null}
+              {draft.confidence !== undefined ? (
+                <div>{tr('AI-estimated support: {level}', { level: confidenceLabel })}</div>
+              ) : null}
               {draft.evidence}
             </div>
           ) : null}
@@ -569,7 +578,7 @@ function SessionInterviewDraftCardContent({
       {!selected ? (
         <div className={styles.draftActions}>
           <button type="button" className={styles.restoreButton} onClick={() => onSelect(true)} disabled={disabled}>
-            {existing ? 'Replace with draft' : 'Restore draft'}
+            {existing ? tr('Replace with draft') : tr('Restore draft')}
           </button>
         </div>
       ) : null}

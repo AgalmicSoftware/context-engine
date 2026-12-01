@@ -1,4 +1,5 @@
 import { t } from '../../utilities/ui/terminology.js';
+import { tr } from '../../utilities/i18n/translate';
 import { normalizeAiProvider } from './sessionWizardAiConfig';
 
 type SessionWizardSecretFieldType = 'password' | 'text' | 'textarea';
@@ -13,9 +14,6 @@ export type SessionWizardSecretField = {
   /** Behind the field's "?". */
   help?: string;
 };
-
-const KEPT_SECRET = 'Create gives it to the session’s Worker, which keeps it secret.';
-const NOT_SAVED = 'It is never saved in this browser or in templates.';
 
 type SessionWizardResourceRecord = Record<string, unknown>;
 
@@ -38,16 +36,18 @@ export const RESOURCE_LABELS: Record<string, string> = {
   ai: 'AI',
   arweave: 'ARWEAVE',
   rpc: 'RPC',
-  txGas: 'Test gas faucet',
+  txGas: tr('Test gas faucet'),
   lit: 'LIT',
 };
 
 export const RESOURCE_SECTION_TOOLTIPS: Readonly<Record<string, string>> = Object.freeze({
-  ai: 'Session-funded provider key used by the selected AI models.',
-  rpc: 'Authenticated RPC endpoint used by the worker for chain reads and related operations.',
-  arweave: `${t('wallet')} used to pay for Arweave uploads and storage.`,
-  txGas: 'Faucet signer used to send small testnet funding grants.',
-  lit: 'Worker-mediated Lit Chipotle setup. Paste one Lit API key; the worker derives the scoped group, PKP, and CE action after deploy.',
+  ai: tr('Session-funded provider key used by the selected AI models.'),
+  rpc: tr('Authenticated RPC endpoint used by the worker for chain reads and related operations.'),
+  arweave: tr('{wallet} used to pay for Arweave uploads and storage.', { wallet: t('wallet') }),
+  txGas: tr('Faucet signer used to send small testnet funding grants.'),
+  lit: tr(
+    'Worker-mediated Lit Chipotle setup. Paste one Lit API key; the worker derives the scoped group, PKP, and CE action after deploy.',
+  ),
 });
 
 const RESOURCE_SECRET_FIELDS: Record<string, SessionWizardSecretField[]> = Object.freeze({
@@ -55,10 +55,12 @@ const RESOURCE_SECRET_FIELDS: Record<string, SessionWizardSecretField[]> = Objec
   rpc: [
     {
       key: 'customRpcUrl',
-      label: 'Custom RPC URL',
+      label: tr('Custom RPC URL'),
       type: 'text',
       placeholder: 'https://...',
-      help: 'The RPC address the Worker uses to read the chain and send its transactions. Blank uses the default shown.',
+      help: tr(
+        'The RPC address the Worker uses to read the chain and send its transactions. Blank uses the default shown.',
+      ),
     },
     // Intentionally hidden until PATH gateway auth is supported.
     // { key: 'customRpcKey', label: 'Custom RPC key', type: 'password' },
@@ -66,28 +68,34 @@ const RESOURCE_SECRET_FIELDS: Record<string, SessionWizardSecretField[]> = Objec
   arweave: [
     {
       key: 'arweaveJwk',
-      label: 'Arweave JWK',
+      label: tr('Arweave JWK'),
       type: 'textarea',
       rows: 3,
       required: true,
-      help: `The key file of the Arweave wallet that pays for the session’s uploads, pasted as text. ${KEPT_SECRET}`,
+      help: tr(
+        'The key file of the Arweave wallet that pays for the session’s uploads, pasted as text. Create gives it to the session’s Worker, which keeps it secret.',
+      ),
     },
   ],
   txGas: [
     {
       key: 'faucetPrivateKey',
-      label: 'Faucet private key',
+      label: tr('Faucet private key'),
       type: 'password',
-      help: `The private key of a test wallet that sends participants small grants of test gas. Use a wallet that holds only test funds. ${KEPT_SECRET}`,
+      help: tr(
+        'The private key of a test wallet that sends participants small grants of test gas. Use a wallet that holds only test funds. Create gives it to the session’s Worker, which keeps it secret.',
+      ),
     },
   ],
   default: [],
   lit: [
     {
       key: 'litAccountApiKey',
-      label: 'Lit API key',
+      label: tr('Lit API key'),
       type: 'password',
-      help: `Your Lit usage API key. After Create, the Worker uses it to set up what releases Lit-encrypted answers. ${NOT_SAVED}`,
+      help: tr(
+        'Your Lit usage API key. After Create, the Worker uses it to set up what releases Lit-encrypted answers. It is never saved in this browser or in templates.',
+      ),
     },
   ],
 });
@@ -95,24 +103,30 @@ const RESOURCE_SECRET_FIELDS: Record<string, SessionWizardSecretField[]> = Objec
 const AI_PROVIDER_SECRET_FIELDS: Readonly<Record<string, SessionWizardSecretField>> = Object.freeze({
   openai: {
     key: 'openaiKey',
-    label: 'OpenAI key',
+    label: tr('OpenAI key'),
     type: 'password',
     required: true,
-    help: `Your OpenAI API key. ${KEPT_SECRET} Suggest questions sends it from this browser straight to OpenAI. ${NOT_SAVED}`,
+    help: tr(
+      'Your OpenAI API key. Create gives it to the session’s Worker, which keeps it secret. Suggest questions sends it from this browser straight to OpenAI. It is never saved in this browser or in templates.',
+    ),
   },
   anthropic: {
     key: 'anthropicKey',
-    label: 'Anthropic key',
+    label: tr('Anthropic key'),
     type: 'password',
     required: true,
-    help: `Your Anthropic API key, for the Claude models chosen under AI. ${KEPT_SECRET} ${NOT_SAVED}`,
+    help: tr(
+      'Your Anthropic API key, for the Claude models chosen under AI. Create gives it to the session’s Worker, which keeps it secret. It is never saved in this browser or in templates.',
+    ),
   },
   openrouter: {
     key: 'openrouterKey',
-    label: 'OpenRouter key',
+    label: tr('OpenRouter key'),
     type: 'password',
     required: true,
-    help: `Your OpenRouter API key, for the models chosen under AI. ${KEPT_SECRET} ${NOT_SAVED}`,
+    help: tr(
+      'Your OpenRouter API key, for the models chosen under AI. Create gives it to the session’s Worker, which keeps it secret. It is never saved in this browser or in templates.',
+    ),
   },
 });
 

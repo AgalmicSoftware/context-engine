@@ -1,3 +1,4 @@
+import { displayLocale, tr, trPlural } from '../../utilities/i18n/translate';
 import { serializeFilterState } from '../../utilities/survey/filterStateUtils.js';
 import { hasWorkerGroupSelection } from '../../domains/worker/workerGroupResultsFilter';
 
@@ -86,7 +87,7 @@ export const doesQuestionProgressMatchSlug = (progressSlug = '', currentSlug = '
 export const formatQuestionScanBlockCount = (value: unknown): string => {
   const numericValue = Number(value);
   if (!Number.isFinite(numericValue)) return '0';
-  return Math.max(0, Math.floor(numericValue)).toLocaleString();
+  return Math.max(0, Math.floor(numericValue)).toLocaleString(displayLocale());
 };
 
 export const buildQuestionScanProgressDisplay = (questionScanProgress: QuestionScanProgress | null = null) => {
@@ -138,7 +139,9 @@ export const buildQuestionScanProgressDisplay = (questionScanProgress: QuestionS
     scannedBlocks,
     remainingBlocks,
     percentComplete,
-    metaLeftText: `${formatQuestionScanBlockCount(remainingBlocks)} blocks left`,
+    metaLeftText: trPlural(remainingBlocks, '{count} blocks left', '{count} blocks left', {
+      count: formatQuestionScanBlockCount(remainingBlocks),
+    }),
     metaRightText: `${formatQuestionScanBlockCount(scannedBlocks)} / ${formatQuestionScanBlockCount(progressTotalBlocks)}`,
   };
 };
@@ -271,7 +274,7 @@ export const buildAnswerLockDisplayState = ({
   isSubmitting?: boolean;
 } = {}) => ({
   lockDisabled: !!isSubmitting || !!masked,
-  lockTitle: masked ? 'Encrypted answer' : field?.encrypted ? 'Encrypted' : 'Not encrypted',
+  lockTitle: masked ? tr('Encrypted answer') : field?.encrypted ? tr('Encrypted') : tr('Not encrypted'),
 });
 
 export const buildGatedPromptNoticeState = ({
@@ -303,15 +306,25 @@ export const buildGatedPromptNoticeState = ({
 
   return {
     tooltipId: `ce-gated-prompt-tip-${tooltipIdBase.replace(/[^a-z0-9_-]/g, '-')}-${String(tooltipIdSuffix || '').trim()}`,
-    tooltipText: normalizedGateNames.length
-      ? `Required ${normalizedSbtLabel} ${normalizedGateNames.length > 1 ? normalizedGatesLabel : normalizedGateLabel}: ${normalizedGateNames.join(', ')}`
-      : `${normalizedSbtLabel} ${normalizedGateLabel} required`,
+    tooltipText: !normalizedGateNames.length
+      ? tr('{sbt} {gate} required', { sbt: normalizedSbtLabel, gate: normalizedGateLabel })
+      : normalizedGateNames.length > 1
+        ? tr('Required {sbt} {gates}: {names}', {
+            sbt: normalizedSbtLabel,
+            gates: normalizedGatesLabel,
+            names: normalizedGateNames.join(', '),
+          })
+        : tr('Required {sbt} {gate}: {names}', {
+            sbt: normalizedSbtLabel,
+            gate: normalizedGateLabel,
+            names: normalizedGateNames.join(', '),
+          }),
   };
 };
 
 export const buildQuestionPromptDecryptDisplayState = ({
   questionId = '',
-  promptText = 'Question',
+  promptText = tr('Question'),
   promptMasked = false,
   promptReloading = false,
   payloadDisplay = null,
@@ -331,12 +344,12 @@ export const buildQuestionPromptDecryptDisplayState = ({
   const qid = String(questionId || '')
     .trim()
     .toLowerCase();
-  const normalizedPromptText = promptText || 'Question';
+  const normalizedPromptText = promptText || tr('Question');
   const display = payloadDisplay && typeof payloadDisplay === 'object' ? payloadDisplay : {};
   const requiresLogin = !!display.requiresAuth && (!loginComplete || !account);
   const actionTitle = requiresLogin
-    ? 'Login required to decrypt gated prompts.'
-    : display.actionTitle || 'Decrypt gated prompt';
+    ? tr('Login required to decrypt gated prompts.')
+    : display.actionTitle || tr('Decrypt gated prompt');
 
   return {
     qid,
@@ -345,13 +358,15 @@ export const buildQuestionPromptDecryptDisplayState = ({
     showPromptAction: !!promptMasked && !!qid,
     promptTitle: actionTitle,
     promptLabel: promptMasked ? display.label || normalizedPromptText : normalizedPromptText,
-    promptBusyLabel: display.busyLabel || 'Decrypting...',
+    promptBusyLabel: display.busyLabel || tr('Decrypting...'),
+    // GatedPromptNotice's sentence for the status; the pieces are its notice for a status it has none for.
+    noticeStatus: String(display.status || ''),
     noticeLeadingText: display.noticeLeadingText,
     noticeStatusText: display.noticeStatusText,
     noticeSuffix: display.noticeSuffix,
     noticeActionBusy: !!promptReloading,
     noticeActionDisabled: !!promptReloading,
-    noticeActionLabel: display.actionLabel || 'Decrypt Prompt',
+    noticeActionLabel: display.actionLabel || tr('Decrypt Prompt'),
     noticeActionTitle: actionTitle,
     canReloadPrompt: !!canReloadPrompt,
   };
@@ -365,7 +380,7 @@ export const buildLockAudienceDisplayState = ({
   lockTitle = '',
   glowAnswer = false,
   forceAudienceMenu = false,
-  selfAudienceLabel = 'for me',
+  selfAudienceLabel = tr('for me'),
   showPlaintextOption = false,
   visualContext = 'default',
   forcedGate = false,
@@ -415,11 +430,11 @@ export const buildLockAudienceDisplayState = ({
   const isLockDisabled = !!lockDisabled || !!forcedGate;
   const allowPlaintextOption = !!showPlaintextOption && effectiveFieldKey !== 'additional';
   const lockButtonStyle = !isLockDisabled ? { opacity: lockVisualActive ? 1 : 0.35 } : undefined;
-  const normalizedSelfAudienceLabel = String(selfAudienceLabel || '').trim() || 'for me';
+  const normalizedSelfAudienceLabel = String(selfAudienceLabel || '').trim() || tr('for me');
   const buttonTitle = forcedGate
-    ? 'Locked by question gate'
+    ? tr('Locked by question gate')
     : hasAudienceMenu
-      ? 'Choose encryption audience'
+      ? tr('Choose encryption audience')
       : String(lockTitle || '');
 
   return {

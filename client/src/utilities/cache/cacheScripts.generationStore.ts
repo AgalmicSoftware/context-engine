@@ -69,6 +69,7 @@ export const set = async (key: string, value: unknown, store: Store): Promise<vo
   await idb.set(physical, value, store);
   if (physical !== currentCacheStorageKey(key)) {
     await idb.del(physical, store);
+    // i18n-ignore: internal retry signal
     throw new Error('Cache was cleared during the write');
   }
 };

@@ -78,6 +78,7 @@ import {
   ONCHAIN_GATE_UNAVAILABLE_ERROR,
 } from './workerAuthRemoteError.js';
 import type { ResolveWorkerTokenRequestContextOptions, WorkerFetchAuthOptions } from './workerAuthRequestTypes.js';
+import { tr } from '../i18n/translate';
 
 const accountLog = createLogger('account');
 
@@ -170,7 +171,7 @@ const getWorkerProvider = (providerLike: unknown): WorkerProvider =>
 /** A Worker sign-in left undone because it would have asked the person to unlock their wallet. */
 export class WorkerSignInNeededError extends Error {
   constructor() {
-    super('Sign in to see this.');
+    super(tr('Sign in to see this.'));
     this.name = 'WorkerSignInNeededError';
   }
 }
@@ -301,6 +302,7 @@ const isNonceMismatchError = (message: unknown): boolean => toStr(message).toLow
 const isOnChainGateUnavailableError = (message: unknown): boolean =>
   toStr(message).toLowerCase().includes(ONCHAIN_GATE_UNAVAILABLE_ERROR);
 
+// i18n-ignore: internal abort reason, not shown
 const createAbortError = (message = 'Worker auth request aborted.') => {
   if (typeof DOMException === 'function') {
     return new DOMException(message, 'AbortError');
@@ -362,10 +364,12 @@ const assertWorkerAuthRequestCurrent = (
     throw createAbortError();
   }
   if (requestAuthEpoch !== getClientAuthGeneration()) {
+    // i18n-ignore: internal abort reason, not shown
     throw createAbortError('Worker auth request invalidated.');
   }
   const normalizedRequestAddress = normalizeAddress(requestAddress);
   if (normalizedRequestAddress && !doesWorkerAuthAddressMatchStore(normalizedRequestAddress)) {
+    // i18n-ignore: internal abort reason, not shown
     throw createAbortError('Worker auth request no longer matches the active account.');
   }
 };
@@ -511,6 +515,7 @@ export const buildSiweMessage = ({
   const chain = Number(chainId || 1);
   const issued = issuedAt || new Date().toISOString();
   const exp = expirationTime || new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+  // i18n-ignore: SIWE statement the wallet signs and the Worker checks
   const note = statement || 'Sign in to Context Engine.';
   return buildSharedSiweMessage({
     address: addr,
@@ -552,6 +557,7 @@ const signTypedDataV4 = async ({
   typedData: unknown;
 }) => {
   if (!provider || typeof provider.request !== 'function') {
+    // i18n-ignore: sign-in code: technical error left English (owner rule)
     throw new Error('Wallet provider does not support typed-data signing.');
   }
   return provider.request({
@@ -571,15 +577,18 @@ export const buildSignedAdminActionAuth = async ({
   sessionAuthorityMode,
 }: AdminActionAuthOptions = {}) => {
   const actionName = toStr(action).trim().toLowerCase();
+  // i18n-ignore: internal guard for callers
   if (!actionName) throw new Error('Admin action is required.');
 
   const resolvedWorkerUrl = normalizeWorkerUrl(workerUrl);
+  // i18n-ignore: sign-in status matched by arweave/publishUploadAuth.ts
   if (!resolvedWorkerUrl) throw new Error('Worker URL is missing.');
 
   const wallet = getWalletContext(context || {});
   const resolvedSigner = await resolveSignerAddress(wallet.providerLike, wallet.account);
   const address = normalizeAddress(resolvedSigner.address);
   if (!address) {
+    // i18n-ignore: sign-in status matched by SBTs/createSbtGroupHelpers.ts
     throw new Error('Connect a wallet to sign admin requests.');
   }
 
@@ -594,6 +603,7 @@ export const buildSignedAdminActionAuth = async ({
     !!exactSessionId && shouldBootstrapWorkerCanonicalIdentity({ action: actionName, body: actionBody });
   const audience = resolveAdminActionAudience(resolvedWorkerUrl);
   if (!audience) {
+    // i18n-ignore: sign-in code: technical error left English (owner rule)
     throw new Error('Unable to resolve admin audience.');
   }
 
@@ -617,11 +627,13 @@ export const buildSignedAdminActionAuth = async ({
     const nonceData = await nonceResp.json().catch(() => ({}));
     if (!nonceResp.ok) {
       if (Number(nonceResp.status || 0) === 404) {
+        // i18n-ignore: sign-in status matched by publishUploadAuth.ts and createSbtGroupHelpers.ts
         throw new Error('Worker auth nonce route not supported (404).');
       }
       throw createWorkerAuthRemoteError({ kind: 'admin_nonce', payload: nonceData, status: nonceResp.status });
     }
     if (!nonceData?.nonce) {
+      // i18n-ignore: sign-in code: technical error left English (owner rule)
       throw new Error('Worker nonce response missing nonce.');
     }
     assertWorkerAuthResponseIdentity(nonceData, {
@@ -656,6 +668,7 @@ export const buildSignedAdminActionAuth = async ({
   }
   if (!recovered || normalizeAddress(recovered) !== address) {
     throw new Error(
+      // i18n-ignore: sign-in code: template left unchanged (owner rule)
       `Typed data signature does not match signer address${recovered ? ` (recovered ${recovered})` : ''}. Reconnect wallet and try again.`,
     );
   }
@@ -677,16 +690,19 @@ export const buildSignedBootstrapAdminAuth = async ({
   sessionId: providedSessionId,
   workerUrl,
   context,
+  // i18n-ignore: statement the admin wallet signs
   statement = 'Admin request: bootstrap arweave upload',
   nonce: providedNonce,
 }: BootstrapAdminAuthOptions = {}) => {
   const resolvedWorkerUrl = normalizeWorkerUrl(workerUrl);
+  // i18n-ignore: sign-in status matched by arweave/publishUploadAuth.ts
   if (!resolvedWorkerUrl) throw new Error('Worker URL is missing.');
 
   const wallet = getWalletContext(context || {});
   const resolvedSigner = await resolveSignerAddress(wallet.providerLike, wallet.account);
   const address = normalizeAddress(resolvedSigner.address);
   if (!address) {
+    // i18n-ignore: sign-in status matched by SBTs/createSbtGroupHelpers.ts
     throw new Error('Connect a wallet to sign admin requests.');
   }
 
@@ -708,11 +724,13 @@ export const buildSignedBootstrapAdminAuth = async ({
     const nonceData = await nonceResp.json().catch(() => ({}));
     if (!nonceResp.ok) {
       if (Number(nonceResp.status || 0) === 404) {
+        // i18n-ignore: sign-in status matched by publishUploadAuth.ts and createSbtGroupHelpers.ts
         throw new Error('Worker auth nonce route not supported (404).');
       }
       throw createWorkerAuthRemoteError({ kind: 'admin_nonce', payload: nonceData, status: nonceResp.status });
     }
     if (!nonceData?.nonce) {
+      // i18n-ignore: sign-in code: technical error left English (owner rule)
       throw new Error('Worker nonce response missing nonce.');
     }
     nonce = toStr(nonceData.nonce).trim();
@@ -726,6 +744,7 @@ export const buildSignedBootstrapAdminAuth = async ({
     sessionSlug: targetSlug,
     sessionId,
     chainId: wallet.chainId || 1,
+    // i18n-ignore: statement the admin wallet signs
     statement: toStr(statement).trim() || 'Admin request: bootstrap arweave upload',
   });
   const signature = await signMessage({
@@ -815,6 +834,7 @@ export const getWorkerSessionToken = async ({
     authEpoch: requestAuthEpoch,
   } = resolvedRequest;
   if (!address) {
+    // i18n-ignore: sign-in status matched by workerResponseHydration.ts and createSbtGroupHelpers.ts
     throw new Error('Connect a wallet to authenticate with the worker.');
   }
 
@@ -866,11 +886,13 @@ export const getWorkerSessionToken = async ({
       const nonceData = await nonceResp.json().catch(() => ({}));
       if (!nonceResp.ok) {
         if (Number(nonceResp.status || 0) === 404) {
+          // i18n-ignore: sign-in status matched by publishUploadAuth.ts and createSbtGroupHelpers.ts
           throw new Error('Worker auth nonce route not supported (404).');
         }
         throw createWorkerAuthRemoteError({ kind: 'worker_nonce', payload: nonceData, status: nonceResp.status });
       }
       if (!nonceData?.nonce) {
+        // i18n-ignore: sign-in code: technical error left English (owner rule)
         throw new Error('Worker nonce response missing nonce.');
       }
       assertWorkerAuthResponseIdentity(nonceData, {
@@ -884,6 +906,7 @@ export const getWorkerSessionToken = async ({
         address,
         nonce: nonceData.nonce,
         chainId,
+        // i18n-ignore: SIWE statement the wallet signs and the Worker checks
         statement: 'Sign in to Context Engine.',
         workerUrl: resolvedWorkerUrl,
         sessionId,
@@ -907,11 +930,13 @@ export const getWorkerSessionToken = async ({
       const loginData: WorkerLoginResponse = await loginResp.json().catch(() => ({}));
       if (!loginResp.ok) {
         if (Number(loginResp.status || 0) === 404) {
+          // i18n-ignore: sign-in status matched by publishUploadAuth.ts and createSbtGroupHelpers.ts
           throw new Error('Worker auth login route not supported (404).');
         }
         throw createWorkerAuthRemoteError({ kind: 'worker_login', payload: loginData, status: loginResp.status });
       }
       if (!loginData?.token) {
+        // i18n-ignore: sign-in code: technical error left English (owner rule)
         throw new Error('Worker login did not return a token.');
       }
       assertWorkerAuthResponseIdentity(loginData, {
@@ -950,6 +975,7 @@ export const getWorkerSessionToken = async ({
       }
     }
     if (!loginData?.token) {
+      // i18n-ignore: sign-in code: technical error left English (owner rule)
       throw new Error('Worker login did not return a token.');
     }
 
@@ -1206,7 +1232,7 @@ export const fetchWorkerWithAuth = async (
   const requiredAccount = normalizeAddress(opts.requireAccount || '');
   const assertRequiredAccount = (address: unknown) => {
     if (requiredAccount && normalizeAddress(address) !== requiredAccount) {
-      throw new Error('A different account is signed in now.');
+      throw new Error(tr('A different account is signed in now.'));
     }
   };
   assertRequiredAccount(getCurrentWorkerAuthStoreAddress());

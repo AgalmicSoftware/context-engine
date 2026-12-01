@@ -280,6 +280,7 @@ export const writeSessionWizardDraftCache = (
       if (!cachedResult.ok && cachedResult.status !== 'missing') {
         return {
           ok: false,
+          // i18n-ignore: only logged
           error: cachedResult.error || `Could not read ${SESSION_WIZARD_CACHE_KEY}.`,
           status: cachedResult.status,
         };

@@ -1,4 +1,5 @@
 import { isWorkerResponseNewer } from './workerResponseRecency';
+import { tr } from '../i18n/translate';
 import {
   STORAGE_READ_BATCH_MAX_IDS,
   isConfiguredAdmin,
@@ -135,7 +136,7 @@ export const loadWorkerResponses = async (
   type WantedRead = { metadata: UnknownRecord; storageRef: UnknownRecord; storageRefId: string };
   const toRow = ({ metadata, storageRefId }: WantedRead, payload: unknown): WorkerCanonicalResponseRow | null => {
     if (!isRecord(payload)) {
-      if (ownResponses) throw new Error('A saved answer could not be read.');
+      if (ownResponses) throw new Error(tr('A saved answer could not be read.'));
       return null;
     }
     const payloadSlug = readString(payload.sessionSlug);
@@ -152,7 +153,7 @@ export const loadWorkerResponses = async (
     const questionId = readString(payload.questionID || payload.questionId).toLowerCase();
     if (!questionId) {
       if (ownResponses && !isSurveyResponseContainer(payload))
-        throw new Error('A saved answer has no question identity.');
+        throw new Error(tr('A saved answer has no question identity.'));
       return null;
     }
     // The Worker derives this value from the authenticated uploader. Payload claims
@@ -161,7 +162,7 @@ export const loadWorkerResponses = async (
     if (!responder) return null;
     const createdAtMs = Date.parse(readString(metadata.createdAt));
     if (ownResponses && !(Number.isFinite(createdAtMs) && createdAtMs > 0))
-      throw new Error('A saved answer has no valid timestamp.');
+      throw new Error(tr('A saved answer has no valid timestamp.'));
     return {
       questionId,
       responder,
@@ -213,7 +214,7 @@ export const loadWorkerResponses = async (
           timer = setTimeout(() => {
             timedOut = true;
             limit.abort();
-            reject(new Error('The signed-in read took too long.'));
+            reject(new Error(tr('The signed-in read took too long.')));
           }, SIGNED_IN_READ_LIMIT_MS);
         }),
       ]);
@@ -323,7 +324,7 @@ export const loadWorkerResponses = async (
         ownResponses &&
         (!storageRefId || readString(metadata.responder).toLowerCase() !== readString(account).toLowerCase())
       )
-        throw new Error('The Worker returned an invalid own-response reference.');
+        throw new Error(tr('The Worker returned an invalid own-response reference.'));
       // Response payloads are immutable; an edit receives a new storage reference.
       if (storageRefId && !cachedStorageRefIds?.has(storageRefId)) {
         queued.push({ metadata, storageRef, storageRefId });
@@ -376,7 +377,7 @@ export const loadWorkerResponses = async (
       }
       const nextCursor = readString(page.cursor);
       if (!nextCursor || seenCursors.has(nextCursor)) {
-        throw new Error('Worker response storage pagination returned an invalid cursor.');
+        throw new Error(tr('Worker response storage pagination returned an invalid cursor.'));
       }
       seenCursors.add(nextCursor);
       cursor = nextCursor;

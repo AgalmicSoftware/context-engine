@@ -9,6 +9,7 @@ import {
   readRegistryFacts,
 } from './sessionSettingsChain';
 import { readSigningWallet } from './sessionSettingsWallet';
+import { tr } from '../../../utilities/i18n/translate';
 
 type Config = Record<string, unknown>;
 
@@ -72,7 +73,7 @@ export const saveSessionSettings = async ({
     return '';
   } catch (error) {
     if (!sendsConfig) throw error;
-    return messageOf(error, 'Saving it failed.');
+    return messageOf(error, tr('Saving it failed.'));
   }
 };
 
@@ -138,7 +139,7 @@ export const saveOnChainSessionSettings = async ({
       onStep(name, 'done');
       return result;
     } catch (error) {
-      onStep(name, 'failed', messageOf(error, 'It failed.'));
+      onStep(name, 'failed', messageOf(error, tr('It failed.')));
       throw error;
     }
   };
@@ -150,13 +151,19 @@ export const saveOnChainSessionSettings = async ({
     if (wallet.address.toLowerCase() !== facts.adminAddress.toLowerCase()) {
       throw new Error(
         wallet.address
-          ? `The wallet is on ${wallet.address}. Switch it to the registry admin, ${facts.adminAddress}.`
-          : `Connect the registry admin wallet, ${facts.adminAddress}.`,
+          ? tr('The wallet is on {wallet}. Switch it to the registry admin, {admin}.', {
+              wallet: wallet.address,
+              admin: facts.adminAddress,
+            })
+          : tr('Connect the registry admin wallet, {admin}.', { admin: facts.adminAddress }),
       );
     }
     if (wallet.chainId !== facts.registryChainId) {
       throw new Error(
-        `Switch the wallet to ${describeChain(facts.registryChainId)}; it is on ${describeChain(wallet.chainId)}.`,
+        tr('Switch the wallet to {target}; it is on {current}.', {
+          target: describeChain(facts.registryChainId),
+          current: describeChain(wallet.chainId),
+        }),
       );
     }
   });
@@ -167,7 +174,7 @@ export const saveOnChainSessionSettings = async ({
       context: { account, providerLike: provider, chainId: facts.registryChainId },
       ...(workerOrigin ? { workerUrl: workerOrigin } : {}),
     });
-    if (!text(uploaded?.metadataUri).trim()) throw new Error('The upload returned no metadata URI.');
+    if (!text(uploaded?.metadataUri).trim()) throw new Error(tr('The upload returned no metadata URI.'));
     return uploaded;
   });
   const metadataURI = text(upload.metadataUri).trim();
@@ -211,10 +218,10 @@ export const saveOnChainSessionSettings = async ({
       }
     : null;
   if (!workerSync) {
-    onStep('worker', 'skipped', 'This session has no Session Worker.');
+    onStep('worker', 'skipped', tr('This session has no Session Worker.'));
   } else {
     await step('worker', () => syncOnChainSessionWorker(workerSync)).catch((error) => {
-      workerError = messageOf(error, 'The Session Worker sync failed.');
+      workerError = messageOf(error, tr('The Session Worker sync failed.'));
     });
   }
   return { txHash: text(tx?.txHash).trim(), nextConfig, workerError, workerSync };

@@ -2,6 +2,7 @@ import React from 'react';
 
 import AnswerTooLongNotice from './AnswerTooLongNotice';
 import { buildSurveyQuestionsFullQuestionContentSections } from './SurveyQuestionsFullQuestionContentSections';
+import { tr } from '../../utilities/i18n/translate';
 
 type SurveyQuestionsFullQuestionRecord = {
   id: string;
@@ -149,7 +150,7 @@ export const renderSurveyQuestionsFullQuestionDisplay = ({
     answer = null,
     answerTooLongMessage = '',
     convictionValue = null,
-    decryptTooltip = 'Login to decrypt this encrypted field.',
+    decryptTooltip = tr('Login to decrypt this encrypted field.'),
     glowAdditional = false,
     glowAnswer = false,
     hasAdditionalContent = false,
@@ -200,7 +201,7 @@ export const renderSurveyQuestionsFullQuestionDisplay = ({
         fieldKey: 'answer',
         allowDecrypt: allowDecryptAnswer,
         decryptTooltip,
-        actionLabel: 'Decrypt Answer',
+        actionLabel: tr('Decrypt Answer'),
         busy: isAnswerDecrypting,
       }),
     renderAdditionalInput: () =>
@@ -224,7 +225,7 @@ export const renderSurveyQuestionsFullQuestionDisplay = ({
         fieldKey: 'additional',
         allowDecrypt: allowDecryptAdditional,
         decryptTooltip,
-        actionLabel: 'Decrypt Comments',
+        actionLabel: tr('Decrypt Comments'),
         busy: isAdditionalDecrypting,
       }),
   });

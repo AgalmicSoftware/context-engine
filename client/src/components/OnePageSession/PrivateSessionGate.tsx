@@ -14,6 +14,7 @@ import { heldSessionToken } from '../../utilities/worker/workerAuthTokenCache';
 import { subscribeWorkerGroupsChanged } from '../../utilities/worker/workerGroupChangeEvents';
 import { SetupField } from '../Sessions/setup/SetupPrimitives';
 import setupStyles from '../Sessions/setup/SessionSetup.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 export type PrivateSessionGateProps = {
   sessionSlug: string;
@@ -32,7 +33,9 @@ export type PrivateSessionGateProps = {
 
 type Phase = 'opening' | 'checking' | 'locked' | 'invalid' | 'joinedLocked' | 'unsupported' | 'unkept';
 
-const ABOUT_LINK = 'The link from your host or its QR code. It stays in this browser and is never sent in an address.';
+const ABOUT_LINK = tr(
+  'The link from your host or its QR code. It stays in this browser and is never sent in an address.',
+);
 // A sign-in, a join or a proof that comes back to the private page twice in a minute isn't going to open it by
 // reloading again: a proof this browser couldn't keep would otherwise reload forever.
 const REREAD_KEY = 'ce:private-session-reread:v1';
@@ -64,14 +67,14 @@ const rereadAllowed = (sessionSlug: string, reason: string): boolean => {
 const proofReason = (header: string) => `proof:${header.slice(-16)}`;
 
 const MESSAGES: Record<Phase, string> = {
-  opening: 'Opening your invite…',
-  checking: 'Checking your account…',
-  locked: 'Open it from your invite link.',
-  invalid: 'This invite no longer works. Ask the host for a new link.',
-  joinedLocked: 'You joined the group, but the session didn’t open. Reload in a moment, or ask the host.',
-  unsupported: 'This browser can’t open the invite. Try another browser.',
+  opening: tr('Opening your invite…'),
+  checking: tr('Checking your account…'),
+  locked: tr('Open it from your invite link.'),
+  invalid: tr('This invite no longer works. Ask the host for a new link.'),
+  joinedLocked: tr('You joined the group, but the session didn’t open. Reload in a moment, or ask the host.'),
+  unsupported: tr('This browser can’t open the invite. Try another browser.'),
   // The same proof came back within a minute: a browser that won't keep site data, or a link that just stopped working.
-  unkept: 'The invite didn’t open the session. If this browser blocks site data, allow it; otherwise ask the host.',
+  unkept: tr('The invite didn’t open the session. If this browser blocks site data, allow it; otherwise ask the host.'),
 };
 
 /**
@@ -185,7 +188,7 @@ export default function PrivateSessionGate({
       setPasted('');
       void open(invite);
     } catch (failure) {
-      setPasteError(failure instanceof Error ? failure.message : 'That link didn’t work.');
+      setPasteError(failure instanceof Error ? failure.message : tr('That link didn’t work.'));
     }
   };
 
@@ -198,12 +201,12 @@ export default function PrivateSessionGate({
       aria-labelledby="ce-private-session-title"
     >
       <h2 id="ce-private-session-title" className={setupStyles.bannerTitle}>
-        Private session
+        {tr('Private session')}
       </h2>
       <p role={phase === 'invalid' || phase === 'unsupported' || phase === 'unkept' ? 'alert' : 'status'}>
         {MESSAGES[phase]}
       </p>
-      {signedIn && phase === 'locked' ? <p>Your account isn’t in a group that can see it yet.</p> : null}
+      {signedIn && phase === 'locked' ? <p>{tr('Your account isn’t in a group that can see it yet.')}</p> : null}
       {phase !== 'opening' && phase !== 'checking' ? (
         <form
           className={setupStyles.listRowBody}
@@ -212,7 +215,7 @@ export default function PrivateSessionGate({
             submit();
           }}
         >
-          <SetupField id="ce-private-session-invite" label="Invite link" help={ABOUT_LINK}>
+          <SetupField id="ce-private-session-invite" label={tr('Invite link')} help={ABOUT_LINK}>
             <Input
               id="ce-private-session-invite"
               type="url"
@@ -232,7 +235,7 @@ export default function PrivateSessionGate({
           ) : null}
           <div className={setupStyles.buttonRow}>
             <button type="submit" className={setupStyles.button} disabled={!pasted.trim()}>
-              Open
+              {tr('Open')}
             </button>
             {showLogin ? (
               <button
@@ -240,7 +243,7 @@ export default function PrivateSessionGate({
                 className={setupStyles.button}
                 onClick={() => (toggleLoginModal as (open: boolean) => void)(true)}
               >
-                Log in
+                {tr('Log in')}
               </button>
             ) : null}
           </div>

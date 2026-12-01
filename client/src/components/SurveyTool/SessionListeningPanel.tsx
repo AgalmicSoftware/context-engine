@@ -33,6 +33,7 @@ import {
   transcriptSpeech,
 } from '../../utilities/audio/rollingTranscription';
 import { applySpeakerMerges } from '../../utilities/audio/speakerMerges';
+import { MAX_KNOWN_SPEAKERS } from '../../utilities/audio/speakerTranscript';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import { SessionListeningWaveform } from './SessionListeningWaveform';
 import { formatSessionRecordingElapsed } from './sessionElapsedTime';
@@ -40,6 +41,7 @@ export { SessionListeningWaveform } from './SessionListeningWaveform';
 import { generateQuestionsFromListeningTranscript, LISTENING_QUESTION_COUNT } from './sessionListeningQuestions';
 import type { QuestionDrafts } from '../../utilities/audio/recordingChunkStore';
 import { normalizeInterviewSettings } from '../../../../shared/interviewSettings.mjs';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
 type SessionListeningPanelProps = Record<string, unknown> & {
   sessionSlug?: string;
@@ -103,13 +105,15 @@ const mergeGeneratedQuestionDrafts = (
 // In its own file, so a panel that only times a wait need not import this one.
 export { formatSessionRecordingElapsed };
 
-const KEEP_AUDIO_HELP =
-  'Closes without waiting for transcription. Audio still waiting for it stays on this device and resumes uploading when you reopen this recording.';
+const KEEP_AUDIO_HELP = tr(
+  'Closes without waiting for transcription. Audio still waiting for it stays on this device and resumes uploading when you reopen this recording.',
+);
 const MANY_VOICES_KEY = 'ce:record-more-than-four:v1';
 const SPEAKER_AUDIO_KEY = 'ce:record-speaker-audio:v1';
-const SPEAKER_AUDIO_LABEL = 'Recording voices coming from this device';
-const MANY_VOICES_HELP =
-  'Ticked, speakers are labelled Speaker A, B… within each part of the recording only, so a letter may be someone else in the next part. Unticked, up to four voices keep a Person number throughout.';
+const SPEAKER_AUDIO_LABEL = tr('Recording voices coming from this device');
+const MANY_VOICES_HELP = tr(
+  'Ticked, speakers are labelled Speaker A, B… within each part of the recording only, so a letter may be someone else in the next part. Unticked, up to four voices keep a Person number throughout.',
+);
 
 const getSessionInstructions = (sessionConfig: unknown) =>
   sessionConfig && typeof sessionConfig === 'object'
@@ -400,7 +404,7 @@ export default function SessionListeningPanel(props: SessionListeningPanelProps)
     recorder.errorMessage ||
     '';
   const gapWarning =
-    failedCount > 0 ? "Some audio couldn't be transcribed. Retry transcription or download the audio below." : '';
+    failedCount > 0 ? tr("Some audio couldn't be transcribed. Retry transcription or download the audio below.") : '';
   // Only labelled parts can say how many voices they hold, so this needs speaker labels on. It is about the
   // recording in progress, so it goes on Stop and never shows for an uploaded file.
   const isRecordingNow = recorder.isRecording || recorder.isPaused;
@@ -411,23 +415,31 @@ export default function SessionListeningPanel(props: SessionListeningPanelProps)
   const oneVoiceWarning =
     oneVoiceParts < ONE_VOICE_PARTS_BEFORE_WARNING
       ? ''
-      : `Only one voice in the last ${oneVoiceParts} parts. If others are on a call through this device, ${
-          recordSpeakerAudio
-            ? 'play it through speakers, not headphones.'
-            : `Stop, tick “${SPEAKER_AUDIO_LABEL}”, play the call through speakers, not headphones, then Record more.`
-        }`;
+      : recordSpeakerAudio
+        ? trPlural(
+            oneVoiceParts,
+            'Only one voice in the last {count} part. If others are on a call through this device, play it through speakers, not headphones.',
+            'Only one voice in the last {count} parts. If others are on a call through this device, play it through speakers, not headphones.',
+            { count: oneVoiceParts },
+          )
+        : trPlural(
+            oneVoiceParts,
+            'Only one voice in the last {count} part. If others are on a call through this device, Stop, tick “{option}”, play the call through speakers, not headphones, then Record more.',
+            'Only one voice in the last {count} parts. If others are on a call through this device, Stop, tick “{option}”, play the call through speakers, not headphones, then Record more.',
+            { count: oneVoiceParts, option: SPEAKER_AUDIO_LABEL },
+          );
   const isPreparingRecording = panelMode === 'recordGroup' && speakerLabelsSupported === null;
   const recordButtonLabel = isRecorderSessionActive
     ? recorder.isStopping
-      ? 'Stopping'
-      : 'Stop'
+      ? tr('Stopping')
+      : tr('Stop')
     : isPreparingRecording
-      ? 'Preparing recording'
+      ? tr('Preparing recording')
       : isStarting
-        ? 'Starting'
+        ? tr('Starting')
         : hasTranscript
-          ? 'Record more'
-          : 'Record';
+          ? tr('Record more')
+          : tr('Record');
   const recordButtonIcon = isRecorderSessionActive
     ? recorder.isStopping
       ? faSpinner
@@ -436,7 +448,7 @@ export default function SessionListeningPanel(props: SessionListeningPanelProps)
       ? faSpinner
       : faMicrophone;
   const isRecordButtonSpinning = recorder.isStopping || isStarting;
-  const statusLabel = recorder.isStopping ? 'Stopping recorder' : isStarting ? 'Starting recorder' : '';
+  const statusLabel = recorder.isStopping ? tr('Stopping recorder') : isStarting ? tr('Starting recorder') : '';
   const shouldShowMeta = Boolean(statusLabel || hasPendingTranscription || hasTranscript || isGenerating);
 
   useEffect(() => {
@@ -478,7 +490,7 @@ export default function SessionListeningPanel(props: SessionListeningPanelProps)
       if (isMountedRef.current) onClose?.();
     } catch (error) {
       if (isMountedRef.current)
-        setCloseError(error instanceof Error ? error.message : 'Could not finish recording. Try again.');
+        setCloseError(error instanceof Error ? error.message : tr('Could not finish recording. Try again.'));
     } finally {
       closingRef.current = false;
       if (isMountedRef.current) setIsClosing(false);
@@ -576,7 +588,7 @@ export default function SessionListeningPanel(props: SessionListeningPanelProps)
         });
       } catch (error) {
         if (!isMountedRef.current || activeGenerationRequestRef.current !== requestId) return;
-        const message = error instanceof Error ? error.message : String(error || 'Failed to generate questions.');
+        const message = error instanceof Error ? error.message : String(error || tr('Failed to generate questions.'));
         setGenerationError(message);
         // Drafts may hide the Generate questions below the transcript, so a failed draft after Stop offers it here.
         if (auto && draftAtEnd && !recordingAgain()) setOfferGenerate(true);
@@ -646,7 +658,11 @@ export default function SessionListeningPanel(props: SessionListeningPanelProps)
       data-testid={E2E_TESTIDS.SESSION_LISTENING_GENERATE}
     >
       <FontAwesomeIcon icon={isGenerating ? faSpinner : faQuestionCircle} spin={isGenerating} />
-      <span>{isGenerating ? `Generating... ${generationElapsedSeconds}s` : 'Generate questions'}</span>
+      <span>
+        {isGenerating
+          ? tr('Generating... {seconds}s', { seconds: generationElapsedSeconds })
+          : tr('Generate questions')}
+      </span>
     </Button>
   );
 
@@ -674,13 +690,13 @@ export default function SessionListeningPanel(props: SessionListeningPanelProps)
           reveal={!isRecorderSessionActive}
         />
       ) : null}
-      {isClosing ? <div role="status">Finalizing recording…</div> : null}
+      {isClosing ? <div role="status">{tr('Finalizing recording…')}</div> : null}
       {showPanelHeader ? (
         <div className={styles.sessionListeningHeader}>
           {hasVisibleStatus || panelMode === 'recordGroup' ? (
             <div className={styles.sessionListeningTitle}>
               <FontAwesomeIcon icon={faMicrophone} />
-              <span>{panelMode === 'recordGroup' ? 'Group Conversation' : 'Listening'}</span>
+              <span>{panelMode === 'recordGroup' ? tr('Group Conversation') : tr('Listening')}</span>
               {panelMode === 'recordGroup' ? <SessionRecordingHelp /> : null}
             </div>
           ) : (
@@ -694,8 +710,8 @@ export default function SessionListeningPanel(props: SessionListeningPanelProps)
                 void requestClose();
               }}
               disabled={isClosing}
-              aria-label={isClosing ? 'Finalizing recording before closing' : 'Close listening panel'}
-              title={isClosing ? 'Finalizing recording' : 'Close'}
+              aria-label={isClosing ? tr('Finalizing recording before closing') : tr('Close listening panel')}
+              title={isClosing ? tr('Finalizing recording') : tr('Close')}
             >
               <FontAwesomeIcon icon={isClosing ? faSpinner : faTimes} spin={isClosing} />
             </button>
@@ -703,7 +719,7 @@ export default function SessionListeningPanel(props: SessionListeningPanelProps)
         </div>
       ) : null}
 
-      {panelMode !== 'recordGroup' ? <p>Record, upload audio, or add a transcript.</p> : null}
+      {panelMode !== 'recordGroup' ? <p>{tr('Record, upload audio, or add a transcript.')}</p> : null}
       {/* Above Record, so the room's settings are seen before recording starts. */}
       {panelMode === 'recordGroup' ? (
         <div className={styles.sessionRecordingOptions}>
@@ -728,13 +744,14 @@ export default function SessionListeningPanel(props: SessionListeningPanelProps)
               type="button"
               id={speakerHelpId}
               className={styles.sessionInterviewHeaderButton}
-              aria-label="About recording voices coming from this device"
+              aria-label={tr('About recording voices coming from this device')}
             >
               <FontAwesomeIcon icon={faQuestionCircle} />
             </button>
             <UncontrolledTooltip target={speakerHelpId} trigger="hover focus" autohide={false}>
-              Turns off echo cancellation so the mic also records people heard through this device&apos;s speakers. Use
-              speakers, not headphones.
+              {tr(
+                "Turns off echo cancellation so the mic also records people heard through this device's speakers. Use speakers, not headphones.",
+              )}
             </UncontrolledTooltip>
           </span>
           {speakerLabelsSupported ? (
@@ -754,13 +771,13 @@ export default function SessionListeningPanel(props: SessionListeningPanelProps)
                     }
                   }}
                 />{' '}
-                More than 4 people in the room
+                {tr('More than {count} people in the room', { count: MAX_KNOWN_SPEAKERS })}
               </label>
               <button
                 type="button"
                 id={manyVoicesHelpId}
                 className={styles.sessionInterviewHeaderButton}
-                aria-label="About more than 4 people in the room"
+                aria-label={tr('About more than {count} people in the room', { count: MAX_KNOWN_SPEAKERS })}
                 aria-describedby={`${manyVoicesHelpId}-about`}
               >
                 <FontAwesomeIcon icon={faQuestionCircle} />
@@ -795,11 +812,13 @@ export default function SessionListeningPanel(props: SessionListeningPanelProps)
                       : styles.sessionListeningTimerDot
                   }
                 />
-                <span>{recorder.microphonePaused ? 'Mic paused' : recorder.isPaused ? 'Paused' : 'Recording'}</span>
+                <span>
+                  {recorder.microphonePaused ? tr('Mic paused') : recorder.isPaused ? tr('Paused') : tr('Recording')}
+                </span>
                 <span>{formatSessionRecordingElapsed(recorder.elapsedSeconds)}</span>
               </div>
             </div>
-            <div className={styles.sessionListeningButtonColumn} role="group" aria-label="Recording controls">
+            <div className={styles.sessionListeningButtonColumn} role="group" aria-label={tr('Recording controls')}>
               <button
                 type="button"
                 className={[styles.sessionListeningAudioButton, styles.sessionListeningStopButton].join(' ')}
@@ -807,23 +826,23 @@ export default function SessionListeningPanel(props: SessionListeningPanelProps)
                   void recorder.stopRecording();
                 }}
                 disabled={recorder.isStopping}
-                aria-label="Stop recording"
-                title="Stop recording"
+                aria-label={tr('Stop recording')}
+                title={tr('Stop recording')}
                 data-testid={E2E_TESTIDS.SESSION_LISTENING_STOP}
               >
                 <FontAwesomeIcon icon={recorder.isStopping ? faSpinner : faStop} spin={recorder.isStopping} />
-                <span className={styles.sessionListeningSrOnly}>Stop</span>
+                <span className={styles.sessionListeningSrOnly}>{tr('Stop')}</span>
               </button>
               <button
                 type="button"
                 className={styles.sessionListeningAudioButton}
                 onClick={recorder.isPaused ? recorder.resumeRecording : recorder.pauseRecording}
                 disabled={recorder.isStopping}
-                aria-label={recorder.isPaused ? 'Resume recording' : 'Pause recording'}
-                title={recorder.isPaused ? 'Resume recording' : 'Pause recording'}
+                aria-label={recorder.isPaused ? tr('Resume recording') : tr('Pause recording')}
+                title={recorder.isPaused ? tr('Resume recording') : tr('Pause recording')}
               >
                 <FontAwesomeIcon icon={recorder.isPaused ? faPlay : faPause} />
-                <span className={styles.sessionListeningSrOnly}>{recorder.isPaused ? 'Resume' : 'Pause'}</span>
+                <span className={styles.sessionListeningSrOnly}>{recorder.isPaused ? tr('Resume') : tr('Pause')}</span>
               </button>
             </div>
           </div>
@@ -876,7 +895,7 @@ export default function SessionListeningPanel(props: SessionListeningPanelProps)
           {hasPendingTranscription && (
             <span className={styles.sessionListeningTranscribingStatus}>
               <FontAwesomeIcon icon={faSpinner} spin />
-              <span>Transcribing…</span>
+              <span>{tr('Transcribing…')}</span>
             </span>
           )}
           {hasTranscript && (
@@ -888,18 +907,22 @@ export default function SessionListeningPanel(props: SessionListeningPanelProps)
             />
           )}
           {/* Generate questions beside the note counts the seconds itself. */}
-          {isGenerating && !offerGenerate && <span>{`Generating questions... ${generationElapsedSeconds}s`}</span>}
+          {isGenerating && !offerGenerate && (
+            <span>{tr('Generating questions... {seconds}s', { seconds: generationElapsedSeconds })}</span>
+          )}
           {!isGenerating && addedDrafts && hasGeneratedDraft ? (
             <span role="status">
               <FontAwesomeIcon icon={faArrowDown} />{' '}
-              {addedDrafts.count === 1 ? '1 question added below.' : `${addedDrafts.count} questions added below.`}
+              {trPlural(addedDrafts.count, '{count} question added below.', '{count} questions added below.', {
+                count: addedDrafts.count,
+              })}
             </span>
           ) : null}
           {!isGenerating && noNewQuestions ? (
             <span role="status">
               {offerGenerate
-                ? 'No new questions from this discussion. Press Generate questions to ask again.'
-                : 'No new questions from this discussion.'}
+                ? tr('No new questions from this discussion. Press Generate questions to ask again.')
+                : tr('No new questions from this discussion.')}
             </span>
           ) : null}
           {/* Here even beside drafts, where the button below is hidden, and while it generates, so focus stays. */}
@@ -937,18 +960,18 @@ export default function SessionListeningPanel(props: SessionListeningPanelProps)
                 if (isMountedRef.current) onClose();
               } catch (error) {
                 setCloseError(
-                  error instanceof Error ? error.message : 'Could not keep the audio. Download it before leaving.',
+                  error instanceof Error ? error.message : tr('Could not keep the audio. Download it before leaving.'),
                 );
               }
             }}
           >
-            Close and keep the audio
+            {tr('Close and keep the audio')}
           </Button>
           <button
             type="button"
             id={keepHelpId}
             className={styles.sessionInterviewHeaderButton}
-            aria-label="About closing and keeping the audio"
+            aria-label={tr('About closing and keeping the audio')}
             aria-describedby={`${keepHelpId}-about`}
           >
             <FontAwesomeIcon icon={faQuestionCircle} />
@@ -1009,14 +1032,16 @@ export default function SessionListeningPanel(props: SessionListeningPanelProps)
 
       <CEConfirmDialog
         isOpen={confirmStop}
-        title="Stop recording?"
+        title={tr('Stop recording?')}
         body={
           draftAtEnd
-            ? 'Stop ends the recording and closes once its audio has uploaded. Its questions are drafted when you reopen it.'
-            : 'Stop ends the recording and closes once its audio has uploaded.'
+            ? tr(
+                'Stop ends the recording and closes once its audio has uploaded. Its questions are drafted when you reopen it.',
+              )
+            : tr('Stop ends the recording and closes once its audio has uploaded.')
         }
-        confirmLabel="Stop"
-        cancelLabel="Keep recording"
+        confirmLabel={tr('Stop')}
+        cancelLabel={tr('Keep recording')}
         onCancel={() => setConfirmStop(false)}
         onConfirm={() => {
           setConfirmStop(false);
@@ -1027,14 +1052,14 @@ export default function SessionListeningPanel(props: SessionListeningPanelProps)
 
       <CEConfirmDialog
         isOpen={confirmClear}
-        title="Clear this recording?"
+        title={tr('Clear this recording?')}
         body={
           retainedAudioCount
-            ? 'This deletes the transcript and the audio not yet transcribed. Download that audio first to keep it.'
-            : 'This deletes the transcript from this device.'
+            ? tr('This deletes the transcript and the audio not yet transcribed. Download that audio first to keep it.')
+            : tr('This deletes the transcript from this device.')
         }
-        confirmLabel="Clear recording"
-        cancelLabel="Keep recording"
+        confirmLabel={tr('Clear recording')}
+        cancelLabel={tr('Keep recording')}
         danger
         onCancel={() => setConfirmClear(false)}
         onConfirm={() => {
@@ -1057,7 +1082,7 @@ export default function SessionListeningPanel(props: SessionListeningPanelProps)
               className={styles.sessionRecordingButton}
               onClick={() => void transcriptContext.upload(latestTranscriptRef.current)}
             >
-              Try again
+              {tr('Try again')}
             </Button>
           ) : null}
         </span>
@@ -1068,7 +1093,7 @@ export default function SessionListeningPanel(props: SessionListeningPanelProps)
           ref={draftsRef}
           tabIndex={-1}
           role="region"
-          aria-label="Draft questions"
+          aria-label={tr('Draft questions')}
           className={styles.sessionListeningCreateWrap}
           data-testid={E2E_TESTIDS.SESSION_LISTENING_SUGGESTIONS}
         >
@@ -1076,7 +1101,7 @@ export default function SessionListeningPanel(props: SessionListeningPanelProps)
             {...(props as CreateQuestionsAndSurveysPanelProps)}
             interviewQuestionReview
             appendPreformedQuestions
-            questionSubmitLabel={isGenerating ? 'Waiting for new drafts…' : 'Submit questions'}
+            questionSubmitLabel={isGenerating ? tr('Waiting for new drafts…') : tr('Submit questions')}
             submitDisabled={isGenerating}
             onDraftQuestionsChange={handleDraftQuestionsChange}
             onSubmittingChange={handleSubmittingChange}

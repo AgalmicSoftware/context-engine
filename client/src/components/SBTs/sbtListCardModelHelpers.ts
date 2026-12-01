@@ -1,4 +1,5 @@
 import { normalizeSbtListTokenUri, type SbtCardDetails, type SbtListHelperItem } from './sbtListCardDetailsHelpers';
+import { tr } from '../../utilities/i18n/translate';
 
 export type SbtListRenderItemKeyOptions<T extends SbtListHelperItem = SbtListHelperItem> = {
   allSessionsMode?: unknown;
@@ -97,7 +98,7 @@ export const buildSbtListDisplayCardModel = <T extends SbtListHelperItem>({
   const sbtInfoRecord = isSbtListCardModelRecord(sbtInfo) ? sbtInfo : {};
   const sessionSlug = String(resolveSbtSessionSlug(sbt) || '');
   const sbtAddressLower = sbtAddress.toLowerCase();
-  const name = String(getDisplayName(sbtInfo) || `Unnamed ${unnamedLabel}`);
+  const name = String(getDisplayName(sbtInfo) || tr('Unnamed {sbt}', { sbt: String(unnamedLabel) }));
 
   return {
     description: getDescriptionText(sbtInfo),

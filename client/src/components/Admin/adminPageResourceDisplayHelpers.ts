@@ -1,4 +1,5 @@
 import { toStr } from '../../utilities/shared/primitives.js';
+import { displayNumber, tr, trPlural } from '../../utilities/i18n/translate';
 
 export type AdminResourceDisplayState = {
   address: string;
@@ -14,8 +15,9 @@ type ArweaveBalanceFormatter = (winston: unknown, precision?: number) => string;
 type EtherFormatter<TValue> = (value: TValue) => string;
 type PreviewFormatter = (value: unknown, limit?: unknown) => string;
 
-const LIT_CHIPOTLE_NOT_CONFIGURED_META =
-  'Enter a Lit account API key or Lit usage API key above, or save Lit Chipotle config to the worker, then refresh status.';
+const LIT_CHIPOTLE_NOT_CONFIGURED_META = tr(
+  'Enter a Lit account API key or Lit usage API key above, or save Lit Chipotle config to the worker, then refresh status.',
+);
 
 const asRecord = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
@@ -33,30 +35,32 @@ export const shouldShowInlineResourceSummary = (resource: Partial<AdminResourceD
   if (resource?.manualRefreshAvailable === true) return true;
   const display = toStr(resource?.display).trim();
   if (!display) return false;
-  if (resource?.loading || display === 'Loading...') return true;
-  if (['Invalid JWK', 'Invalid key', 'Unable to load balance', 'RPC unavailable'].includes(display)) return true;
+  // The builders below write these labels through tr(), so they are compared the same way.
+  if (resource?.loading || display === tr('Loading...')) return true;
+  if ([tr('Invalid JWK'), tr('Invalid key'), tr('Unable to load balance'), tr('RPC unavailable')].includes(display))
+    return true;
   const amount = parseResourceDisplayAmount(display);
   return amount != null && amount > 0;
 };
 
 export const buildAdminArweaveEmptyResource = (): AdminResourceDisplayState => ({
   address: '',
-  display: 'No JWK entered',
-  meta: 'Enter a JWK above to read the public wallet balance.',
+  display: tr('No JWK entered'),
+  meta: tr('Enter a JWK above to read the public wallet balance.'),
   loading: false,
 });
 
 export const buildAdminArweaveInvalidResource = (): AdminResourceDisplayState => ({
   address: '',
-  display: 'Invalid JWK',
-  meta: 'The wallet JSON could not be parsed.',
+  display: tr('Invalid JWK'),
+  meta: tr('The wallet JSON could not be parsed.'),
   loading: false,
 });
 
 export const buildAdminArweaveLoadingResource = (): AdminResourceDisplayState => ({
   address: '',
-  display: 'Loading...',
-  meta: 'Resolving wallet address and balance…',
+  display: tr('Loading...'),
+  meta: tr('Resolving wallet address and balance…'),
   loading: true,
 });
 
@@ -90,25 +94,25 @@ export const buildAdminArweaveErrorResource = ({
   const normalizedAddress = toStr(address);
   return {
     address: normalizedAddress,
-    display: normalizedAddress ? 'Unable to load balance' : 'Invalid JWK',
+    display: normalizedAddress ? tr('Unable to load balance') : tr('Invalid JWK'),
     meta: normalizedAddress
       ? shortAddress(normalizedAddress)
-      : 'The wallet JSON is missing required Arweave key fields.',
+      : tr('The wallet JSON is missing required Arweave key fields.'),
     loading: false,
   };
 };
 
 export const buildAdminFaucetEmptyResource = (): AdminResourceDisplayState => ({
   address: '',
-  display: 'No faucet key entered',
-  meta: 'Enter a faucet private key above to read the wallet balance.',
+  display: tr('No faucet key entered'),
+  meta: tr('Enter a faucet private key above to read the wallet balance.'),
   loading: false,
 });
 
 export const buildAdminFaucetInvalidResource = (): AdminResourceDisplayState => ({
   address: '',
-  display: 'Invalid key',
-  meta: 'The private key could not be parsed.',
+  display: tr('Invalid key'),
+  meta: tr('The private key could not be parsed.'),
   loading: false,
 });
 
@@ -122,7 +126,7 @@ export const buildAdminFaucetRpcUnavailableResource = ({
   const normalizedAddress = toStr(address);
   return {
     address: normalizedAddress,
-    display: 'RPC unavailable',
+    display: tr('RPC unavailable'),
     meta: shortAddress(normalizedAddress),
     loading: false,
   };
@@ -141,8 +145,10 @@ export const buildAdminFaucetLoadingResource = ({
   const normalizedSessionChainLabel = toStr(sessionChainLabel);
   return {
     address: normalizedAddress,
-    display: 'Loading...',
-    meta: normalizedSessionChainLabel ? `Reading ${normalizedSessionChainLabel}` : shortAddress(normalizedAddress),
+    display: tr('Loading...'),
+    meta: normalizedSessionChainLabel
+      ? tr('Reading {chain}', { chain: normalizedSessionChainLabel })
+      : shortAddress(normalizedAddress),
     loading: true,
   };
 };
@@ -166,7 +172,7 @@ export const buildAdminFaucetBalanceResource = <TInput extends { balanceWei?: un
     : shortAddress(normalizedAddress);
   return {
     address: normalizedAddress,
-    display: `${Number(formatEther(balanceWei)).toFixed(4)} ETH`,
+    display: `${displayNumber(Number(formatEther(balanceWei)), 4)} ETH`,
     meta,
     loading: false,
   };
@@ -182,7 +188,7 @@ export const buildAdminFaucetErrorResource = ({
   const normalizedAddress = toStr(address);
   return {
     address: normalizedAddress,
-    display: 'Unable to load balance',
+    display: tr('Unable to load balance'),
     meta: shortAddress(normalizedAddress),
     loading: false,
   };
@@ -190,7 +196,7 @@ export const buildAdminFaucetErrorResource = ({
 
 export const buildAdminLitNotConfiguredResource = (): AdminResourceDisplayState => ({
   address: '',
-  display: 'Lit Chipotle not configured',
+  display: tr('Lit Chipotle not configured'),
   meta: LIT_CHIPOTLE_NOT_CONFIGURED_META,
   loading: false,
   manualRefreshAvailable: false,
@@ -204,8 +210,8 @@ export const buildAdminLitUnavailableResource = ({
   useChipotlePath
     ? {
         address: '',
-        display: 'Worker unavailable',
-        meta: 'Resolve the worker URL to read Lit Chipotle status.',
+        display: tr('Worker unavailable'),
+        meta: tr('Resolve the worker URL to read Lit Chipotle status.'),
         loading: false,
         manualRefreshAvailable: false,
       }
@@ -236,16 +242,16 @@ export const buildAdminLitStatusNotLoadedResource = ({
   const actionCid = toStr(configuredLitActionCid).trim();
   return {
     address: '',
-    display: 'Status not loaded',
+    display: tr('Status not loaded'),
     meta: [
-      accountKeyPresent ? 'Unsaved account key' : '',
-      usageKeyPresent ? 'Unsaved usage key' : '',
-      !accountKeyPresent && !usageKeyPresent ? 'Saved worker config' : '',
+      accountKeyPresent ? tr('Unsaved account key') : '',
+      usageKeyPresent ? tr('Unsaved usage key') : '',
+      !accountKeyPresent && !usageKeyPresent ? tr('Saved worker config') : '',
       apiBase ? formatPreviewValue(apiBase.replace(/^https?:\/\//, ''), 28) : '',
-      groupId ? `group ${formatPreviewValue(groupId, 20)}` : '',
-      pkpId ? 'PKP configured' : '',
-      actionCid ? 'Action configured' : '',
-      'Click refresh to query the worker for Lit Chipotle status.',
+      groupId ? tr('group {groupId}', { groupId: formatPreviewValue(groupId, 20) }) : '',
+      pkpId ? tr('PKP configured') : '',
+      actionCid ? tr('Action configured') : '',
+      tr('Click refresh to query the worker for Lit Chipotle status.'),
     ]
       .filter(Boolean)
       .join(' • '),
@@ -264,8 +270,10 @@ export const buildAdminLitLoadingResource = ({
   const groupId = toStr(configuredLitGroupId).trim();
   return {
     address: '',
-    display: 'Loading...',
-    meta: groupId ? `Checking group ${formatPreviewValue(groupId, 20)}` : 'Checking Lit Chipotle worker status',
+    display: tr('Loading...'),
+    meta: groupId
+      ? tr('Checking group {groupId}', { groupId: formatPreviewValue(groupId, 20) })
+      : tr('Checking Lit Chipotle worker status'),
     loading: true,
     manualRefreshAvailable: true,
   };
@@ -310,49 +318,53 @@ export const buildAdminLitStatusResource = ({
     address: '',
     display:
       supportsFreshAuthority === false
-        ? 'Worker update required'
+        ? tr('Worker update required')
         : needsFreshAuthority === true
-          ? 'Fresh authority required'
+          ? tr('Fresh authority required')
           : ready === true
-            ? 'Ready'
+            ? tr('Ready')
             : hasHardConfigMiss
-              ? 'Needs config'
+              ? tr('Needs config')
               : normalizedWarnings.length
-                ? 'Needs review'
-                : 'Configured',
+                ? tr('Needs review')
+                : tr('Configured'),
     meta:
       [
-        supportsFreshAuthority === false ? 'Preserve required legacy content before updating the session Worker.' : '',
+        supportsFreshAuthority === false
+          ? tr('Preserve required legacy content before updating the session Worker.')
+          : '',
         needsFreshAuthority === true
-          ? 'The Worker requires a fresh Lit authority; old ciphertext is not migrated.'
+          ? tr('The Worker requires a fresh Lit authority; old ciphertext is not migrated.')
           : '',
         apiBase ? formatPreviewValue(apiBase.replace(/^https?:\/\//, ''), 28) : '',
-        normalizedBalanceDisplay ? `balance ${normalizedBalanceDisplay}` : '',
-        groupId ? `group ${formatPreviewValue(groupId, 20)}` : '',
+        normalizedBalanceDisplay ? tr('balance {balance}', { balance: normalizedBalanceDisplay }) : '',
+        groupId ? tr('group {groupId}', { groupId: formatPreviewValue(groupId, 20) }) : '',
         pkpId
           ? summary.hasConfiguredPkp === true
-            ? 'PKP ready'
+            ? tr('PKP ready')
             : summary.hasConfiguredPkp === false
-              ? 'PKP missing'
-              : 'PKP unchecked'
+              ? tr('PKP missing')
+              : tr('PKP unchecked')
           : walletCount != null
-            ? `${walletCount} wallet${walletCount === 1 ? '' : 's'}`
+            ? trPlural(walletCount, '{count} wallet', '{count} wallets', { count: walletCount })
             : '',
         actionCid
           ? summary.hasConfiguredAction === true
-            ? 'Action ready'
+            ? tr('Action ready')
             : summary.hasConfiguredAction === false
-              ? 'Action missing'
-              : 'Action unchecked'
+              ? tr('Action missing')
+              : tr('Action unchecked')
           : actionCount != null
-            ? `${actionCount} action${actionCount === 1 ? '' : 's'}`
+            ? trPlural(actionCount, '{count} action', '{count} actions', { count: actionCount })
             : '',
         normalizedWarnings.length
-          ? `${normalizedWarnings.length} warning${normalizedWarnings.length === 1 ? '' : 's'}`
+          ? trPlural(normalizedWarnings.length, '{count} warning', '{count} warnings', {
+              count: normalizedWarnings.length,
+            })
           : '',
       ]
         .filter(Boolean)
-        .join(' • ') || 'Lit Chipotle status loaded.',
+        .join(' • ') || tr('Lit Chipotle status loaded.'),
     loading: false,
     manualRefreshAvailable: true,
     ...(typeof supportsFreshAuthority === 'boolean' ? { supportsFreshAuthority } : {}),
@@ -361,7 +373,7 @@ export const buildAdminLitStatusResource = ({
 
 export const buildAdminLitErrorResource = (message: unknown): AdminResourceDisplayState => ({
   address: '',
-  display: 'Unable to load status',
+  display: tr('Unable to load status'),
   meta: toStr(message),
   loading: false,
   manualRefreshAvailable: true,
@@ -388,5 +400,5 @@ export const getAdminLitResourceLabel = ({
   toStr(configuredLitGroupId).trim() ||
   toStr(configuredLitPkpId).trim() ||
   toStr(configuredLitActionCid).trim()
-    ? 'Lit Chipotle status'
-    : 'Lit sponsorship status';
+    ? tr('Lit Chipotle status')
+    : tr('Lit sponsorship status');

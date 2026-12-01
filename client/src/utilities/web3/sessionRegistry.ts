@@ -30,6 +30,7 @@ import { toStr } from '../shared/primitives.js';
 import { createLogger } from '../logging.js';
 import { wrapEthersJsonRpcSend } from './rpcReadCache.js';
 import { sendContractWriteViaProvider } from './contractWrites.js';
+import { tr } from '../i18n/translate';
 import type {
   RegistryCache,
   RegistryChainCache,
@@ -569,15 +570,14 @@ const sendWithNonceRetry = async ({
   throw lastErr;
 };
 
-const parseGweiToWei = (value: unknown, label: unknown) => {
+const parseGweiToWei = (value: unknown, invalidMessage: string) => {
   const raw = toStr(value).trim();
   if (!raw) return null;
   try {
     const wei = ethers.utils.parseUnits(raw, 'gwei');
     return wei && wei.gt(0) ? wei : null;
   } catch (_) {
-    const name = toStr(label).trim() || 'fee';
-    throw new Error(`Invalid ${name}. Enter a positive number in gwei.`);
+    throw new Error(invalidMessage);
   }
 };
 
@@ -589,14 +589,17 @@ const resolveTxFeeOverrides = async ({
   maxPriorityFeePerGasGwei,
 }: RegistryWriteOptions & { signer?: RegistrySigner } = {}): Promise<TxFeeOverrides> => {
   const normalizedChainId = Number(chainId || 0) || 0;
-  const gasPriceWei = parseGweiToWei(gasPriceGwei, 'gas price');
+  const gasPriceWei = parseGweiToWei(gasPriceGwei, tr('Invalid gas price. Enter a positive number in gwei.'));
   if (gasPriceWei) {
     // Legacy field. Some wallets/networks will ignore this on EIP-1559 chains.
     return { gasPrice: gasPriceWei };
   }
 
-  const maxFeeWei = parseGweiToWei(maxFeePerGasGwei, 'max fee per gas');
-  const maxPriorityWei = parseGweiToWei(maxPriorityFeePerGasGwei, 'max priority fee per gas');
+  const maxFeeWei = parseGweiToWei(maxFeePerGasGwei, tr('Invalid max fee per gas. Enter a positive number in gwei.'));
+  const maxPriorityWei = parseGweiToWei(
+    maxPriorityFeePerGasGwei,
+    tr('Invalid max priority fee per gas. Enter a positive number in gwei.'),
+  );
   // Prefer concrete public-RPC fee data so writes do not depend on wallet/provider fee auto-population,
   // which has intermittently returned malformed null BigNumber fields during session publish.
   let suggestedFeeOverrides: TxFeeOverrides = await resolveRpcTxFeeOverrides({ chainId });
@@ -617,7 +620,10 @@ const resolveTxFeeOverrides = async ({
     if (hasExplicitTxFeeOverrides(suggestedFeeOverrides)) {
       return suggestedFeeOverrides;
     }
-    const chainFallbackGasPriceWei = parseGweiToWei(getDefaultGasPriceGwei(normalizedChainId), 'gas price');
+    const chainFallbackGasPriceWei = parseGweiToWei(
+      getDefaultGasPriceGwei(normalizedChainId),
+      tr('Invalid gas price. Enter a positive number in gwei.'),
+    );
     return chainFallbackGasPriceWei ? { gasPrice: chainFallbackGasPriceWei } : {};
   }
 
@@ -632,7 +638,7 @@ const resolveTxFeeOverrides = async ({
   let resolvedMaxFee = maxFeeWei || suggestedMaxFee || null;
 
   if (!resolvedPriority || !resolvedMaxFee) {
-    throw new Error('Set max fee + max priority fee (in gwei), or leave both blank.');
+    throw new Error(tr('Set max fee + max priority fee (in gwei), or leave both blank.'));
   }
 
   // Ensure maxFeePerGas is at least priority + (suggestedMaxFee - suggestedPriority) when possible.
@@ -640,7 +646,7 @@ const resolveTxFeeOverrides = async ({
   if (resolvedMaxFee.lt(minMaxFee)) resolvedMaxFee = minMaxFee;
 
   if (resolvedPriority.gt(resolvedMaxFee)) {
-    throw new Error('Max priority fee must be <= max fee.');
+    throw new Error(tr('Max priority fee must be <= max fee.'));
   }
 
   return { maxFeePerGas: resolvedMaxFee, maxPriorityFeePerGas: resolvedPriority };
@@ -656,7 +662,7 @@ const toRegistrySlug = (raw: unknown) => {
 const validateRegistrySlugForWriteOrThrow = (raw: unknown) => {
   const slugValidation = validateRegistrySessionSlugForWrite(raw);
   if (!slugValidation.ok) {
-    throw new Error(slugValidation.error || 'Invalid session slug.');
+    throw new Error(slugValidation.error || tr('Invalid session slug.'));
   }
   return slugValidation.slug;
 };
@@ -815,6 +821,7 @@ const readRegistryMethodWithRpcFallback = async <K extends keyof RegistryReadRes
     }
   }
 
+  // i18n-ignore: technical read error naming a contract method
   throw lastError || new Error(`Failed to call ${methodName} on SessionRegistry.`);
 };
 
@@ -835,7 +842,7 @@ const getWriteContextFromProviderLike = (providerLike: unknown) => {
     (providerLike || 'wagmi') as Parameters<typeof cryptoUtils._getProvider>[0],
   );
   if (!signingProvider || typeof signingProvider.request !== 'function') {
-    throw new Error('Wallet provider not available.');
+    throw new Error(tr('Wallet provider not available.'));
   }
   const ethersProvider = new ethers.providers.Web3Provider(signingProvider as ethers.providers.ExternalProvider, 'any');
   const signer = ethersProvider.getSigner();
@@ -865,7 +872,7 @@ const sendRegistryContractWriteViaProvider = async (
     txOverrides = {},
     onBroadcastTxHash,
     rpcFunction = method,
-    revertMessage = `${method} transaction reverted on-chain.`,
+    revertMessage = tr('{method} transaction reverted on-chain.', { method: String(method) }),
   } = {} as {
     expectedChainId?: number;
     signingProvider?: ReturnType<typeof cryptoUtils._getProvider>;
@@ -904,9 +911,9 @@ const sendRegistryContractWriteViaProvider = async (
 
 const describeChainTarget = (chainId: unknown) => {
   const id = Number(chainId || 0) || 0;
-  if (!id) return 'the required chain';
+  if (!id) return tr('the required chain');
   const chain = getChainById(id);
-  return chain?.name ? `${chain.name} (${id})` : `chain ${id}`;
+  return chain?.name ? `${chain.name} (${id})` : tr('chain {chainId}', { chainId: id });
 };
 
 const readSignerChainId = async (
@@ -950,12 +957,18 @@ const assertSignerOnRegistryWriteChain = async ({
   const signerChainId = await readSignerChainId(signer, ethersProvider);
   if (writeChainId && !signerChainId) {
     throw new Error(
-      `Unable to verify the connected wallet chain. Session registry writes require ${describeChainTarget(writeChainId)}. Switch the wallet network and retry.`,
+      tr(
+        'Unable to verify the connected wallet chain. Session registry writes require {chain}. Switch the wallet network and retry.',
+        { chain: describeChainTarget(writeChainId) },
+      ),
     );
   }
   if (writeChainId && signerChainId !== writeChainId) {
     throw new Error(
-      `Connected wallet is on ${describeChainTarget(signerChainId)}, but session registry writes require ${describeChainTarget(writeChainId)}. Switch the wallet network and retry.`,
+      tr(
+        'Connected wallet is on {currentChain}, but session registry writes require {requiredChain}. Switch the wallet network and retry.',
+        { currentChain: describeChainTarget(signerChainId), requiredChain: describeChainTarget(writeChainId) },
+      ),
     );
   }
   return writeChainId;
@@ -1123,6 +1136,7 @@ const buildSponsoredFromGates = ({
     const gateId = `registry-${resource}`;
     gates[gateId] = {
       type: 'sbt',
+      // i18n-ignore: gate label stored in session metadata
       label: `Registry ${resource} gate`,
       sbtAddresses: gateRecord.sbtAddresses,
       sbtAddress: gateRecord.sbtAddresses[0],
@@ -1540,7 +1554,7 @@ export const fetchSessionFromRegistry = async ({
   bootstrapRpc,
 }: RegistryReadOptions = {}) => {
   const resolvedChainId = Number(chainId || 0) || 0;
-  if (!resolvedChainId) throw new Error('Registry chain id is required.');
+  if (!resolvedChainId) throw new Error(tr('Registry chain id is required.'));
   const useBootstrapRpc = typeof bootstrapRpc === 'boolean' ? bootstrapRpc : true;
   const registrySlug = slug != null ? toRegistrySlug(slug) : '';
   const sessionIdHex = normalizeSessionIdHex(sessionId);
@@ -1555,7 +1569,7 @@ export const fetchSessionFromRegistry = async ({
       bootstrapRpc: useBootstrapRpc,
     });
   }
-  if (!contract) throw new Error('Session registry contract not configured.');
+  if (!contract) throw new Error(tr('Session registry contract not configured.'));
 
   const tuple = await resolveSessionTuple({ contract, registrySlug, sessionIdHex });
   const session = decodeSessionTuple(tuple);
@@ -1672,7 +1686,7 @@ export const refreshSessionRegistryFieldsCache = async ({
     Number(
       chainId || existingRegistry.registryChainId || existingRegistry.chainId || existingConfig?.networkChainId || 0,
     ) || 0;
-  if (!resolvedChainId) throw new Error('Registry chain id is required.');
+  if (!resolvedChainId) throw new Error(tr('Registry chain id is required.'));
 
   const useBootstrapRpc = typeof bootstrapRpc === 'boolean' ? bootstrapRpc : true;
   let contract = getRegistryContract(resolvedChainId, null, { bootstrapRpc: useBootstrapRpc });
@@ -1682,7 +1696,7 @@ export const refreshSessionRegistryFieldsCache = async ({
       bootstrapRpc: useBootstrapRpc,
     });
   }
-  if (!contract) throw new Error('Session registry contract not configured.');
+  if (!contract) throw new Error(tr('Session registry contract not configured.'));
 
   const sessionIdHex = normalizeSessionIdHex(sessionId);
   const tuple = await resolveSessionTuple({
@@ -1785,6 +1799,7 @@ export const loadSessionRegistryCache = async ({
       let count = 0;
       try {
         count = Number(await contract.getSessionCount());
+        // i18n-ignore: caught internally, never shown
         if (!Number.isSafeInteger(count) || count < 0) throw new Error('Invalid registry count.');
       } catch (_) {
         return { chainId, chainEntry: null, configs: [], hadLoadErrors: true };
@@ -1971,7 +1986,7 @@ export const uploadSessionMetadata = async (
   opts: Parameters<typeof arweaveClient.uploadDataToArweave>[2] = {},
 ) => {
   if (!metadata || typeof metadata !== 'object') {
-    throw new Error('Metadata must be an object.');
+    throw new Error(tr('Metadata must be an object.'));
   }
   const payload = stripAuthoritativeSessionGateFields({ ...metadata });
   const txId = await arweaveClient.uploadDataToArweave(payload, 'json', opts);
@@ -2001,12 +2016,12 @@ export const registerSessionOnChain = async ({
 }: RegistryWriteOptions = {}) => {
   const registryAddress = toStr(registryAddressOverride).trim() || resolveRegistryAddress(chainId);
   if (!registryAddress) {
-    throw new Error('Session registry address not configured for this chain.');
+    throw new Error(tr('Session registry address not configured for this chain.'));
   }
   const registrySlug = validateRegistrySlugForWriteOrThrow(slug);
   const sessionIdHex = normalizeSessionIdHex(sessionId);
   if (!sessionIdHex) {
-    throw new Error('Session ID (UUID) is required.');
+    throw new Error(tr('Session ID (UUID) is required.'));
   }
 
   const { signingProvider, ethersProvider, signer } = getWriteContextFromProviderLike(providerLike);
@@ -2029,11 +2044,19 @@ export const registerSessionOnChain = async ({
   } catch (error) {
     const err = error;
     throw new Error(
-      `Failed to verify sessionId ${formatSessionId(sessionIdHex) || sessionIdHex} on SessionRegistry ${registryAddress}: ${toStr(readErrorField(err, 'message') || error).trim() || 'unknown error'}.`,
+      tr('Failed to verify sessionId {sessionId} on SessionRegistry {address}: {reason}.', {
+        sessionId: formatSessionId(sessionIdHex) || sessionIdHex,
+        address: registryAddress,
+        reason: toStr(readErrorField(err, 'message') || error).trim() || tr('unknown error'),
+      }),
     );
   }
   if (sessionIdAlreadyExists) {
-    throw new Error(`Session ID ${formatSessionId(sessionIdHex) || sessionIdHex} is already registered on-chain.`);
+    throw new Error(
+      tr('Session ID {sessionId} is already registered on-chain.', {
+        sessionId: formatSessionId(sessionIdHex) || sessionIdHex,
+      }),
+    );
   }
 
   if (typeof readContract?.sessionExists === 'function') {
@@ -2049,11 +2072,15 @@ export const registerSessionOnChain = async ({
     } catch (error) {
       const err = error;
       throw new Error(
-        `Failed to check session slug "${registrySlug}" on SessionRegistry ${registryAddress}: ${toStr(readErrorField(err, 'message') || error).trim() || 'unknown error'}.`,
+        tr('Failed to check session slug "{slug}" on SessionRegistry {address}: {reason}.', {
+          slug: registrySlug,
+          address: registryAddress,
+          reason: toStr(readErrorField(err, 'message') || error).trim() || tr('unknown error'),
+        }),
       );
     }
     if (slugAlreadyExists) {
-      throw new Error(`Session slug "${registrySlug}" is already registered on-chain.`);
+      throw new Error(tr('Session slug "{slug}" is already registered on-chain.', { slug: registrySlug }));
     }
   }
 
@@ -2110,7 +2137,7 @@ export const registerSessionOnChain = async ({
   }, []);
 
   if (typeof contract.createSession !== 'function') {
-    throw new Error('SessionRegistry does not support createSession. Check the registry deployment.');
+    throw new Error(tr('SessionRegistry does not support createSession. Check the registry deployment.'));
   }
 
   const txFeeOverrides = await resolveTxFeeOverrides({
@@ -2162,7 +2189,7 @@ export const registerSessionOnChain = async ({
         txOverrides: { ...overrides, ...createSessionOverrides },
         onBroadcastTxHash: (txHash: unknown) => recordTx('createSession', { hash: txHash as string }),
         rpcFunction: 'createSession',
-        revertMessage: 'createSession transaction reverted on-chain.',
+        revertMessage: tr('{method} transaction reverted on-chain.', { method: 'createSession' }),
       }),
     gasLimitOverride: effectiveGasLimit,
     signer,
@@ -2194,7 +2221,7 @@ export const registerSessionOnChain = async ({
             txOverrides: overrides,
             onBroadcastTxHash: (txHash: unknown) => recordTx('setSessionFields', { hash: txHash as string }),
             rpcFunction: 'setSessionFields',
-            revertMessage: 'setSessionFields transaction reverted on-chain.',
+            revertMessage: tr('{method} transaction reverted on-chain.', { method: 'setSessionFields' }),
           }),
         gasLimitOverride: effectiveGasLimit,
         signer,
@@ -2223,7 +2250,7 @@ export const registerSessionOnChain = async ({
               txOverrides: overrides,
               onBroadcastTxHash: (txHash: unknown) => recordTx('setSessionField', { hash: txHash as string }),
               rpcFunction: 'setSessionField',
-              revertMessage: 'setSessionField transaction reverted on-chain.',
+              revertMessage: tr('{method} transaction reverted on-chain.', { method: 'setSessionField' }),
             }),
           gasLimitOverride: effectiveGasLimit,
           signer,
@@ -2256,7 +2283,7 @@ export const registerSessionOnChain = async ({
             txOverrides: overrides,
             onBroadcastTxHash: (txHash: unknown) => recordTx('setResourceGates', { hash: txHash as string }),
             rpcFunction: 'setResourceGates',
-            revertMessage: 'setResourceGates transaction reverted on-chain.',
+            revertMessage: tr('{method} transaction reverted on-chain.', { method: 'setResourceGates' }),
           }),
         gasLimitOverride: effectiveGasLimit,
         signer,
@@ -2288,7 +2315,7 @@ export const registerSessionOnChain = async ({
               args: [registrySlug, gate.resourceKey, gate.sbtAddresses, gate.chainId, gate.mode, gate.perMemberLimit],
               txOverrides: overrides,
               rpcFunction: 'setResourceGate',
-              revertMessage: 'setResourceGate transaction reverted on-chain.',
+              revertMessage: tr('{method} transaction reverted on-chain.', { method: 'setResourceGate' }),
             }),
           gasLimitOverride: effectiveGasLimit,
           signer,
@@ -2318,10 +2345,10 @@ export const setSessionFieldsOnChain = async ({
   maxFeePerGasGwei,
   maxPriorityFeePerGasGwei,
 }: RegistryWriteOptions = {}) => {
-  if (slug == null) throw new Error('Slug is required.');
+  if (slug == null) throw new Error(tr('Slug is required.'));
   const registryAddress = resolveRegistryAddress(chainId);
   if (!registryAddress) {
-    throw new Error('Session registry address not configured for this chain.');
+    throw new Error(tr('Session registry address not configured for this chain.'));
   }
   const registrySlug = validateRegistrySlugForWriteOrThrow(slug);
   const { signingProvider, ethersProvider, signer } = getWriteContextFromProviderLike(providerLike);
@@ -2358,7 +2385,7 @@ export const setSessionFieldsOnChain = async ({
           args: [registrySlug, fieldKeys, fieldValues],
           txOverrides: overrides,
           rpcFunction: 'setSessionFields',
-          revertMessage: 'setSessionFields transaction reverted on-chain.',
+          revertMessage: tr('{method} transaction reverted on-chain.', { method: 'setSessionFields' }),
         }),
       gasLimitOverride: normalizedGasOverride,
       signer,
@@ -2374,7 +2401,7 @@ export const setSessionFieldsOnChain = async ({
   }
 
   if (typeof contract.setSessionField !== 'function') {
-    throw new Error('SessionRegistry does not support session fields.');
+    throw new Error(tr('SessionRegistry does not support session fields.'));
   }
 
   for (let i = 0; i < fieldKeys.length; i += 1) {
@@ -2391,7 +2418,7 @@ export const setSessionFieldsOnChain = async ({
           args: [registrySlug, fieldKeys[i], fieldValues[i]],
           txOverrides: overrides,
           rpcFunction: 'setSessionField',
-          revertMessage: 'setSessionField transaction reverted on-chain.',
+          revertMessage: tr('{method} transaction reverted on-chain.', { method: 'setSessionField' }),
         }),
       gasLimitOverride: normalizedGasOverride,
       signer,
@@ -2418,17 +2445,17 @@ export const updateSessionMetadataOnChain = async ({
   maxFeePerGasGwei,
   maxPriorityFeePerGasGwei,
 }: RegistryWriteOptions = {}) => {
-  if (slug == null) throw new Error('Slug is required.');
+  if (slug == null) throw new Error(tr('Slug is required.'));
   const registryAddress = resolveRegistryAddress(chainId);
   if (!registryAddress) {
-    throw new Error('Session registry address not configured for this chain.');
+    throw new Error(tr('Session registry address not configured for this chain.'));
   }
   const registrySlug = validateRegistrySlugForWriteOrThrow(slug);
   const { signingProvider, ethersProvider, signer } = getWriteContextFromProviderLike(providerLike);
   const writeChainId = await assertSignerOnRegistryWriteChain({ signer, ethersProvider, chainId });
   const contract = new ethers.Contract(registryAddress, SESSION_REGISTRY_ABI, signer) as RegistryReadContract;
   if (typeof contract.updateSessionMetadata !== 'function') {
-    throw new Error('SessionRegistry does not support updateSessionMetadata.');
+    throw new Error(tr('SessionRegistry does not support updateSessionMetadata.'));
   }
   const txFeeOverrides = await resolveTxFeeOverrides({
     signer,
@@ -2452,7 +2479,7 @@ export const updateSessionMetadataOnChain = async ({
         args: [registrySlug, toStr(metadataURI), toStr(encryptedMetadataURI)],
         txOverrides: overrides,
         rpcFunction: 'updateSessionMetadata',
-        revertMessage: 'updateSessionMetadata transaction reverted on-chain.',
+        revertMessage: tr('{method} transaction reverted on-chain.', { method: 'updateSessionMetadata' }),
       }),
     gasLimitOverride: normalizedGasOverride,
     signer,
@@ -2476,10 +2503,10 @@ export const setResourceGatesOnChain = async ({
   maxFeePerGasGwei,
   maxPriorityFeePerGasGwei,
 }: RegistryWriteOptions = {}) => {
-  if (slug == null) throw new Error('Slug is required.');
+  if (slug == null) throw new Error(tr('Slug is required.'));
   const registryAddress = resolveRegistryAddress(chainId);
   if (!registryAddress) {
-    throw new Error('Session registry address not configured for this chain.');
+    throw new Error(tr('Session registry address not configured for this chain.'));
   }
   const registrySlug = validateRegistrySlugForWriteOrThrow(slug);
   const { signingProvider, ethersProvider, signer } = getWriteContextFromProviderLike(providerLike);
@@ -2508,7 +2535,7 @@ export const setResourceGatesOnChain = async ({
     .filter((gate) => gate.resourceKey);
 
   if (!gateInputs.length) {
-    throw new Error('No gate addresses provided.');
+    throw new Error(tr('No gate addresses provided.'));
   }
 
   const txs: Array<{ action: string; hash: string }> = [];
@@ -2527,7 +2554,7 @@ export const setResourceGatesOnChain = async ({
           args: [registrySlug, gateInputs],
           txOverrides: overrides,
           rpcFunction: 'setResourceGates',
-          revertMessage: 'setResourceGates transaction reverted on-chain.',
+          revertMessage: tr('{method} transaction reverted on-chain.', { method: 'setResourceGates' }),
         }),
       gasLimitOverride: normalizedGasOverride,
       signer,
@@ -2558,7 +2585,7 @@ export const setResourceGatesOnChain = async ({
             args: [registrySlug, gate.resourceKey, gate.sbtAddresses, gate.chainId, gate.mode, gate.perMemberLimit],
             txOverrides: overrides,
             rpcFunction: 'setResourceGate',
-            revertMessage: 'setResourceGate transaction reverted on-chain.',
+            revertMessage: tr('{method} transaction reverted on-chain.', { method: 'setResourceGate' }),
           }),
         gasLimitOverride: normalizedGasOverride,
         signer,
@@ -2574,7 +2601,7 @@ export const setResourceGatesOnChain = async ({
     }
     return { ok: true, txs };
   }
-  throw new Error('SessionRegistry does not support resource gates.');
+  throw new Error(tr('SessionRegistry does not support resource gates.'));
 };
 
 export const sessionRegistryStore = {

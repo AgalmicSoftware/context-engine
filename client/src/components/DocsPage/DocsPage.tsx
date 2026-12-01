@@ -55,6 +55,7 @@ import {
 } from '../../variables/publicRepoMetadata.js';
 import { resolveSessionCapabilityProjection } from '../../utilities/session/sessionCapabilityProjection';
 import { canonicalizeSessionSlug } from '../../utilities/session/canonicalSessionContext.js';
+import { tr } from '../../utilities/i18n/translate';
 
 type DocsPageProps = {
   activeSessionSlug?: string;
@@ -204,7 +205,7 @@ export const DocsPage = ({ activeSessionSlug, reduxActiveSessionSlug }: DocsPage
         getDemoSessionConfigBySlug(slug, { allowDemoFallback: true }) ||
         (!slug ? getSessionConfigBySlugOrDefault('') : null);
       const sessionName = String(config?.sessionName || '').trim();
-      const slugLabel = slug || 'General';
+      const slugLabel = slug || tr('General');
       const label =
         sessionName && sessionName.toLowerCase() !== slugLabel.toLowerCase()
           ? `${sessionName} (${slugLabel})`
@@ -290,45 +291,45 @@ export const DocsPage = ({ activeSessionSlug, reduxActiveSessionSlug }: DocsPage
 
   const promptItems = useMemo<PromptItem[]>(
     () => [
-      { id: 'seedGen', title: 'Question Generation', file: 'seedGenPrompt.ts', content: seedGenPrompt },
+      { id: 'seedGen', title: tr('Question Generation'), file: 'seedGenPrompt.ts', content: seedGenPrompt },
       {
         id: 'rankQuestions',
-        title: 'Question Ranking',
+        title: tr('Question Ranking'),
         file: 'rankQuestionsPrompt.ts',
         content: rankQuestionsPrompt,
       },
-      { id: 'audioSummary', title: 'Audio Summary', file: 'audioSummaryPrompt.ts', content: audioSummaryPrompt },
+      { id: 'audioSummary', title: tr('Audio Summary'), file: 'audioSummaryPrompt.ts', content: audioSummaryPrompt },
       {
         id: 'photoAnalysis',
-        title: 'Photo Analysis',
+        title: tr('Photo Analysis'),
         file: 'photoAnalysisPrompt.ts',
         content: photoAnalysisPromptDisplay,
       },
       {
         id: 'compareToolkit',
-        title: 'Compare Toolkit',
+        title: tr('Compare Toolkit'),
         file: 'compareToolkitPrompt.ts',
         content: compareToolkitPromptDisplay,
       },
       {
         id: 'clusterAnalysisSystem',
-        title: 'Cluster Analysis (System)',
+        title: tr('Cluster Analysis (System)'),
         file: 'clusterAnalysisPrompt.ts',
         content: CLUSTER_ANALYSIS_SYSTEM_PROMPT,
       },
       {
         id: 'clusterAnalysis',
-        title: 'Cluster Analysis (User)',
+        title: tr('Cluster Analysis (User)'),
         file: 'clusterAnalysisPrompt.ts',
         content: clusterAnalysisPromptDisplay,
       },
       {
         id: 'userAnalysis',
-        title: 'User Analysis',
+        title: tr('User Analysis'),
         file: 'userAnalysisPrompts.mjs',
         content: userAnalysisPromptDisplay,
       },
-      { id: 'aiRewrite', title: 'AI Rewrite', file: 'aiRewritePrompt.ts', content: aiRewritePrompt },
+      { id: 'aiRewrite', title: tr('AI Rewrite'), file: 'aiRewritePrompt.ts', content: aiRewritePrompt },
     ],
     [clusterAnalysisPromptDisplay, compareToolkitPromptDisplay, photoAnalysisPromptDisplay, userAnalysisPromptDisplay],
   );
@@ -346,8 +347,8 @@ export const DocsPage = ({ activeSessionSlug, reduxActiveSessionSlug }: DocsPage
     Number(sessionNetworkChainId || firstContract?.chainId || DEFAULT_CHAIN_ID) || Number(DEFAULT_CHAIN_ID);
   const resolvedChainLabel = contributesSessionContracts
     ? getSessionChainLabel(resolvedChainId)
-    : 'Not used by this session';
-  const sessionLabel = String(selectedSession?.sessionName || selectedContractSessionSlug || 'Default (general)');
+    : tr('Not used by this session');
+  const sessionLabel = String(selectedSession?.sessionName || selectedContractSessionSlug || tr('Default (general)'));
   const contracts = useMemo(() => {
     const chainId = Number(sessionNetworkChainId || firstContract?.chainId || 0) || undefined;
     return buildContractsForViewer({
@@ -364,7 +365,7 @@ export const DocsPage = ({ activeSessionSlug, reduxActiveSessionSlug }: DocsPage
                 onClick={() => (window.location.href = buildPublicRoute(sbtsListPath()))}
                 className={styles.backButton}
               >
-                <FontAwesomeIcon icon={faExpand} /> {`${t('sbts')} list`}
+                <FontAwesomeIcon icon={faExpand} /> {tr('{groups} list', { groups: t('sbts') })}
               </button>
             ),
           }
@@ -405,13 +406,13 @@ export const DocsPage = ({ activeSessionSlug, reduxActiveSessionSlug }: DocsPage
     if (!content) return;
     void copyText(content).then((done) => {
       if (!done) {
-        notify.warn("Copying isn't allowed here, so the prompt is selected. Copy it yourself.");
+        notify.warn(tr("Copying isn't allowed here, so the prompt is selected. Copy it yourself."));
         // Opens the prompt, if closed, so its text can be selected once shown.
         setOpenPromptItems((prev) => ({ ...prev, [promptKey]: true }));
         setSelectPromptKey(promptKey);
         return;
       }
-      notify.success('Copied to clipboard');
+      notify.success(tr('Copied to clipboard'));
       setCopiedPromptKey(promptKey);
       scheduleCopyReset('copiedPromptKey', () => setCopiedPromptKey(''));
     });
@@ -462,15 +463,15 @@ export const DocsPage = ({ activeSessionSlug, reduxActiveSessionSlug }: DocsPage
       <header className={styles.docsHeader}>
         <div className={styles.docsHeaderTitleRow}>
           <h1>{DOCS_PAGE_COPY.title}</h1>
-          <nav className={styles.docsGithubLinks} aria-label="Project links on GitHub">
+          <nav className={styles.docsGithubLinks} aria-label={tr('Project links on GitHub')}>
             <a
               href={PUBLIC_REPO_URL}
               target="_blank"
               rel="noopener noreferrer"
               className={styles.docsGithubLink}
               data-testid={E2E_TESTIDS.DOCS_GITHUB_LINK}
-              aria-label="View Context Engine repository on GitHub"
-              title="Repository"
+              aria-label={tr('View Context Engine repository on GitHub')}
+              title={tr('Repository')}
             >
               <FontAwesomeIcon icon={faGithub} aria-hidden="true" />
             </a>
@@ -480,7 +481,7 @@ export const DocsPage = ({ activeSessionSlug, reduxActiveSessionSlug }: DocsPage
         <div className={styles.docsGraphicDisclosure}>
           <DocsSection
             id="graphic"
-            title="Graphic"
+            title={tr('Graphic')}
             testId={E2E_TESTIDS.DOCS_GRAPHIC_TOGGLE}
             contentClassName={styles.docsGraphicContent}
           >
@@ -490,13 +491,15 @@ export const DocsPage = ({ activeSessionSlug, reduxActiveSessionSlug }: DocsPage
                 className={styles.docsGraphicImageButton}
                 data-ce-control-appearance="frameless"
                 onClick={() => setGraphicOpen(true)}
-                aria-label="Enlarge deployment graphic"
+                aria-label={tr('Enlarge deployment graphic')}
                 aria-haspopup="dialog"
                 data-testid={E2E_TESTIDS.DOCS_GRAPHIC_OPEN}
               >
                 <img
                   src={deploymentModesGraphic}
-                  alt="Context Engine deployment diagram showing Web App and AI Agent access to shared sessions across Hosted and Fast, Trustless and Slower, and planned Company-Operated infrastructure modes."
+                  alt={tr(
+                    'Context Engine deployment diagram showing Web App and AI Agent access to shared sessions across Hosted and Fast, Trustless and Slower, and planned Company-Operated infrastructure modes.',
+                  )}
                   data-testid={E2E_TESTIDS.DOCS_GRAPHIC_IMAGE}
                   loading="lazy"
                   decoding="async"
@@ -519,22 +522,22 @@ export const DocsPage = ({ activeSessionSlug, reduxActiveSessionSlug }: DocsPage
         data-testid={E2E_TESTIDS.DOCS_GRAPHIC_MODAL}
       >
         <div className={styles.docsGraphicModalHeader}>
-          <h2 id="docs-graphic-modal-title">Deployment graphic</h2>
+          <h2 id="docs-graphic-modal-title">{tr('Deployment graphic')}</h2>
           <button
             type="button"
             onClick={() => setGraphicOpen(false)}
-            aria-label="Close deployment graphic"
+            aria-label={tr('Close deployment graphic')}
             data-testid={E2E_TESTIDS.DOCS_GRAPHIC_CLOSE}
           >
             <span aria-hidden="true">×</span>
           </button>
         </div>
         <ModalBody className={styles.docsGraphicModalBody}>
-          <img src={deploymentModesGraphic} alt="Context Engine deployment diagram, enlarged." />
+          <img src={deploymentModesGraphic} alt={tr('Context Engine deployment diagram, enlarged.')} />
         </ModalBody>
       </Modal>
 
-      <DocsSection id="quickstart" title="Quickstart" defaultOpen>
+      <DocsSection id="quickstart" title={tr('Quickstart')} defaultOpen>
         <ol className={styles.quickstartList}>
           {QUICKSTART_STEPS.map((step) => (
             <li key={step.id} className={styles.quickstartStep}>
@@ -554,7 +557,7 @@ export const DocsPage = ({ activeSessionSlug, reduxActiveSessionSlug }: DocsPage
         </ol>
       </DocsSection>
 
-      <DocsSection id="session-options" title="Session options guide">
+      <DocsSection id="session-options" title={tr('Session options guide')}>
         <div className={styles.guideTopics}>
           {GUIDE_TOPICS.map((topic) => (
             <article key={topic.id} className={styles.guideTopic}>
@@ -570,7 +573,7 @@ export const DocsPage = ({ activeSessionSlug, reduxActiveSessionSlug }: DocsPage
         </div>
       </DocsSection>
 
-      <DocsSection id="session-agent" title="Session Agent">
+      <DocsSection id="session-agent" title={tr('Session Agent')}>
         <div className={styles.guideTopics}>
           {SESSION_AGENT_TOPICS.map((topic) => (
             <article key={topic.id} className={styles.guideTopic}>
@@ -612,14 +615,14 @@ export const DocsPage = ({ activeSessionSlug, reduxActiveSessionSlug }: DocsPage
                 rel="noopener noreferrer"
                 className={styles.docsInlineLink}
               >
-                How your own agent takes part
+                {tr('How your own agent takes part')}
               </a>
             </div>
           </article>
         </div>
       </DocsSection>
 
-      <DocsSection id="prompts" title="Prompts" contentClassName={styles.promptsContent}>
+      <DocsSection id="prompts" title={tr('Prompts')} contentClassName={styles.promptsContent}>
         {promptItems.map((prompt) => {
           const isOpen = !!openPromptItems[prompt.id];
           return (
@@ -645,8 +648,8 @@ export const DocsPage = ({ activeSessionSlug, reduxActiveSessionSlug }: DocsPage
                       event.stopPropagation();
                       handleCopyPrompt(prompt.id, prompt.content);
                     }}
-                    aria-label="Copy prompt"
-                    title="Copy prompt"
+                    aria-label={tr('Copy prompt')}
+                    title={tr('Copy prompt')}
                   >
                     <FontAwesomeIcon icon={copiedPromptKey === prompt.id ? faCheck : faCopy} />
                   </button>
@@ -654,14 +657,14 @@ export const DocsPage = ({ activeSessionSlug, reduxActiveSessionSlug }: DocsPage
                 </div>
               </div>
               {isOpen ? (
-                <DocsPrompt id={`prompt-${prompt.id}`} text={prompt.content || '(Prompt unavailable)'} />
+                <DocsPrompt id={`prompt-${prompt.id}`} text={prompt.content || tr('(Prompt unavailable)')} />
               ) : null}
             </div>
           );
         })}
       </DocsSection>
 
-      <DocsSection id="faq" title="FAQ">
+      <DocsSection id="faq" title={tr('FAQ')}>
         <div className={styles.faqItems}>
           {FAQ_ITEMS.map((item) => (
             <article key={item.id} className={styles.faqItem}>
@@ -678,11 +681,11 @@ export const DocsPage = ({ activeSessionSlug, reduxActiveSessionSlug }: DocsPage
         data-testid={E2E_TESTIDS.DOCS_SESSION_CONTRACTS_GROUP}
       >
         <div className={styles.contractSessionExplorerHeader}>
-          <h2 id="docs-contract-session-title">Contract deployment details</h2>
-          <p>Choose a session to view its contract deployment details.</p>
+          <h2 id="docs-contract-session-title">{tr('Contract deployment details')}</h2>
+          <p>{tr('Choose a session to view its contract deployment details.')}</p>
         </div>
         <div className={styles.contractSessionControl}>
-          <label htmlFor="docs-contract-session-select">Session</label>
+          <label htmlFor="docs-contract-session-select">{tr('Session')}</label>
           <select
             id="docs-contract-session-select"
             value={selectedContractSessionValue}
@@ -692,7 +695,7 @@ export const DocsPage = ({ activeSessionSlug, reduxActiveSessionSlug }: DocsPage
             }}
             data-testid={E2E_TESTIDS.DOCS_CONTRACT_SESSION_SELECTOR}
           >
-            <option value="">Choose a session…</option>
+            <option value="">{tr('Choose a session…')}</option>
             {contractSessionOptions.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
@@ -705,11 +708,11 @@ export const DocsPage = ({ activeSessionSlug, reduxActiveSessionSlug }: DocsPage
           <div className={styles.contractSessionDetails}>
             <div className={styles.sessionContext} data-testid={E2E_TESTIDS.DOCS_SESSION_CONTEXT}>
               <span>
-                <strong>Session:</strong> {sessionLabel}
+                <strong>{tr('Session:')}</strong> {sessionLabel}
               </span>
               <span aria-hidden="true">{' · '}</span>
               <span>
-                <strong>Chain:</strong> {resolvedChainLabel}
+                <strong>{tr('Chain:')}</strong> {resolvedChainLabel}
               </span>
             </div>
             {contracts.length ? (
@@ -728,20 +731,20 @@ export const DocsPage = ({ activeSessionSlug, reduxActiveSessionSlug }: DocsPage
                       className={styles.sourceActionLink}
                       data-testid={`ce-contract-view-source-${contract.key}`}
                     >
-                      View Source
+                      {tr('View Source')}
                     </a>
                   );
                 }}
               />
             ) : (
               <div className={styles.contractSessionEmptyState} role="status">
-                No contract addresses are published for this session.
+                {tr('No contract addresses are published for this session.')}
               </div>
             )}
           </div>
         ) : selectedContractSessionSlug !== null ? (
           <div className={styles.contractSessionEmptyState} role="status">
-            Session details are unavailable for this selection.
+            {tr('Session details are unavailable for this selection.')}
           </div>
         ) : null}
       </section>

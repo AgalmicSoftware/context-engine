@@ -4,6 +4,7 @@ import { faCheck, faExclamationCircle, faSpinner } from '@fortawesome/free-solid
 
 import styles from './SessionWizard.module.scss';
 import type { SessionWizardPublishProgressDisplayState } from './sessionWizardPublishFlow';
+import { tr } from '../../utilities/i18n/translate';
 
 type SessionPublishProgressPanelProps = {
   progressDisplayState: SessionWizardPublishProgressDisplayState;
@@ -29,7 +30,7 @@ const SessionPublishProgressPanel = ({
       <div className={styles.publishProgressHeader}>
         <div className={styles.publishProgressCopy}>
           <span className={styles.publishProgressEyebrow}>{publishProgressEyebrow}</span>
-          <strong className={styles.publishProgressStage}>{activePublishProgressStepLabel || 'Preparing'}</strong>
+          <strong className={styles.publishProgressStage}>{activePublishProgressStepLabel || tr('Preparing')}</strong>
         </div>
         <span className={styles.publishProgressPercent}>{publishProgressPercentRounded}%</span>
       </div>

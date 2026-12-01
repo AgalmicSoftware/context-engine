@@ -17,6 +17,7 @@ import { AccountMenu, AccountMenuRow } from '../Account/AccountMenu';
 import CETooltip from '../Shared/CETooltip';
 import { AnalyzeLinkArrival, AnalyzeMeButton } from './UserPageAnalyzeLinkControls';
 import styles from './UserPage.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type UserPageAnalyzeButtonDisplayState = {
   ariaBusy?: React.AriaAttributes['aria-busy'];
@@ -114,7 +115,9 @@ type UserPageHeaderProps = {
 };
 
 // A label set on someone else's account is only this browser's note, never their name.
-const PRIVATE_LABEL_NOTE = "Your private label for this account. Only you see it, on this device; it isn't their name.";
+const PRIVATE_LABEL_NOTE = tr(
+  "Your private label for this account. Only you see it, on this device; it isn't their name.",
+);
 
 const UserPageHeader = ({
   addressDisplay,
@@ -164,7 +167,7 @@ const UserPageHeader = ({
           <div
             className={styles.avatar}
             style={avatarDisplayState.avatarStyle}
-            aria-label="User avatar"
+            aria-label={tr('User avatar')}
             role="img"
           ></div>
         </div>
@@ -182,7 +185,7 @@ const UserPageHeader = ({
                 onClick={onNicknameEdit}
                 className={styles.copyButton}
                 data-ce-control-appearance="frameless"
-                aria-label="Edit private label"
+                aria-label={tr('Edit private label')}
                 title={PRIVATE_LABEL_NOTE}
               >
                 <FontAwesomeIcon icon={faPen} />
@@ -195,7 +198,7 @@ const UserPageHeader = ({
             )}
             {headerActionVisibility.showSimulatedBadge && (
               <CETooltip placement="right" target="simulatedUserTooltip">
-                This is a simulated user whose answers are generated based on documents.
+                {tr('This is a simulated user whose answers are generated based on documents.')}
               </CETooltip>
             )}
             {headerActionVisibility.showCopyAddressButton && (
@@ -203,7 +206,7 @@ const UserPageHeader = ({
                 onClick={onCopyAddress}
                 className={styles.copyButton}
                 data-ce-control-appearance="frameless"
-                aria-label="Copy address"
+                aria-label={tr('Copy address')}
               >
                 <FontAwesomeIcon icon={faCheck} style={copyIconDisplayState.copiedIconStyle} />
                 <FontAwesomeIcon icon={faCopy} style={copyIconDisplayState.defaultIconStyle} />
@@ -216,8 +219,8 @@ const UserPageHeader = ({
                 rel="noopener noreferrer"
                 className={styles.expandButton}
                 data-ce-control-appearance="frameless"
-                aria-label="View address on explorer"
-                title="View address on explorer"
+                aria-label={tr('View address on explorer')}
+                title={tr('View address on explorer')}
               >
                 <FontAwesomeIcon icon={faExternalLinkAlt} />
               </a>
@@ -245,16 +248,16 @@ const UserPageHeader = ({
                   className={styles.identityActionButton}
                   title={
                     usernameSavedTo === 'session'
-                      ? 'Your name in this session'
-                      : 'Your username, saved on this device only'
+                      ? tr('Your name in this session')
+                      : tr('Your username, saved on this device only')
                   }
                 >
-                  {username.trim() ? 'Change username' : 'Set username'}
+                  {username.trim() ? tr('Change username') : tr('Set username')}
                 </button>
               )}
               {headerActionVisibility.showBookmarksLink && (
                 <a href={bookmarksHref} className={styles.identityActionButton} data-ce-control-appearance="raised">
-                  My Bookmarks
+                  {tr('My Bookmarks')}
                 </a>
               )}
             </div>
@@ -269,8 +272,8 @@ const UserPageHeader = ({
               onChange={onNicknameChange}
               onBlur={onNicknameBlur}
               onKeyDown={onNicknameKeyDown}
-              placeholder="private label"
-              aria-label="Private label"
+              placeholder={tr('private label')}
+              aria-label={tr('Private label')}
               aria-describedby="ce-private-label-note"
               autoFocus
             />
@@ -280,7 +283,7 @@ const UserPageHeader = ({
                 className={styles.usernameCheck}
                 tabIndex={-1}
                 aria-hidden="true"
-                title="Label entered"
+                title={tr('Label entered')}
                 disabled
               >
                 <FontAwesomeIcon icon={faCheck} />
@@ -290,7 +293,7 @@ const UserPageHeader = ({
         )}
         {headerActionVisibility.showNicknameEditor && (
           <span id="ce-private-label-note" className={styles.usernameHint}>
-            Only you see this, on this device
+            {tr('Only you see this, on this device')}
           </span>
         )}
 
@@ -302,8 +305,8 @@ const UserPageHeader = ({
               onChange={onUsernameChange}
               onBlur={onUsernameBlur}
               onKeyDown={onUsernameKeyDown}
-              placeholder="set username"
-              aria-label="Set username"
+              placeholder={tr('set username')}
+              aria-label={tr('Set username')}
               aria-describedby="ce-username-note"
               autoFocus
             />
@@ -313,7 +316,7 @@ const UserPageHeader = ({
                 className={styles.usernameCheck}
                 tabIndex={-1}
                 aria-hidden="true"
-                title="Username entered"
+                title={tr('Username entered')}
                 disabled
               >
                 <FontAwesomeIcon icon={faCheck} />
@@ -323,7 +326,7 @@ const UserPageHeader = ({
         )}
         {isOwner && isEditingUsername && (
           <span id="ce-username-note" className={styles.usernameHint}>
-            {usernameSavedTo === 'session' ? 'Shown to people in this session' : 'Saved on this device only'}
+            {usernameSavedTo === 'session' ? tr('Shown to people in this session') : tr('Saved on this device only')}
           </span>
         )}
       </div>
@@ -340,7 +343,8 @@ const UserPageHeader = ({
             disabled={compareButtonDisplayState.disabled}
             title={compareButtonDisplayState.title}
           >
-            Compare {compareButtonDisplayState.shouldRenderCollapseOpenIcon && <FontAwesomeIcon icon={faChevronUp} />}
+            {tr('Compare')}{' '}
+            {compareButtonDisplayState.shouldRenderCollapseOpenIcon && <FontAwesomeIcon icon={faChevronUp} />}
             {compareButtonDisplayState.shouldRenderCollapseClosedIcon && <FontAwesomeIcon icon={faChevronDown} />}
           </button>
 
@@ -362,12 +366,13 @@ const UserPageHeader = ({
                   className={styles.analyzeButton}
                   disabled={analyzeButtonDisplayState.disabled}
                   aria-busy={waiting ? 'true' : analyzeButtonDisplayState.ariaBusy}
-                  title={waiting ? 'Starts when your answers have loaded' : analyzeButtonDisplayState.title}
+                  title={waiting ? tr('Starts when your answers have loaded') : analyzeButtonDisplayState.title}
                 >
                   {waiting || analyzeButtonDisplayState.shouldRenderAnalyzing ? (
                     <>
                       <FontAwesomeIcon icon={faSpinner} spin />
-                      &nbsp;{waiting ? 'Starting' : analyzeButtonDisplayState.label}
+                      {/* i18n-ignore: spacing only */}
+                      &nbsp;{waiting ? tr('Starting') : analyzeButtonDisplayState.label}
                     </>
                   ) : (
                     analyzeButtonDisplayState.label
@@ -396,10 +401,12 @@ const UserPageHeader = ({
               icon={faUser}
               onClick={onUsernameEdit}
               title={
-                usernameSavedTo === 'session' ? 'Your name in this session' : 'Your username, saved on this device only'
+                usernameSavedTo === 'session'
+                  ? tr('Your name in this session')
+                  : tr('Your username, saved on this device only')
               }
             >
-              {username.trim() ? 'Change username' : 'Set username'}
+              {username.trim() ? tr('Change username') : tr('Set username')}
             </AccountMenuRow>
           )}
           {accountMenuRows}

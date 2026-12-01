@@ -1,3 +1,4 @@
+import { tr } from '../../utilities/i18n/translate';
 import { redactInterviewEncryptedRatings } from './sessionInterviewResearch';
 import { responseEnvelopeMatchesAudience } from '../../utilities/crypto/responseEnvelopeAudience';
 import type { ResponseFieldState } from './surveyToolAudienceDerivationController';
@@ -298,7 +299,9 @@ export async function processRatingEnvelopesForSubmit(
         responseEnvelopeMatchesAudience(respObj[envelopeKey], audienceSelection.audience, currentLit) === false
       ) {
         if (respObj[fieldKey] === undefined || respObj[fieldKey] === null) {
-          throw new Error(`Decrypt the ratings for ${qid} before changing their encryption audience.`);
+          throw new Error(
+            tr('Decrypt the ratings for {question} before changing their encryption audience.', { question: qid }),
+          );
         }
         changedByField[fieldKey] = true;
       }
@@ -317,11 +320,11 @@ export async function processRatingEnvelopesForSubmit(
       if (audienceSelection.audience === 'gate') {
         const recipients = audienceSelection.recipients;
         if (!Array.isArray(recipients) || recipients.length === 0) {
-          throw new Error(`Missing Lit recipients for gated rating encryption (${qid}).`);
+          throw new Error(tr('Missing Lit recipients for gated rating encryption ({question}).', { question: qid }));
         }
         lit = currentLit;
         if (!lit) {
-          throw new Error('Lit hooks unavailable; cannot encrypt gated rating.');
+          throw new Error(tr('Lit hooks unavailable; cannot encrypt gated rating.'));
         }
       }
     }

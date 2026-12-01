@@ -6,6 +6,7 @@ import { resolveRevertPendingAnswerValue } from './surveyToolHydrationFlow';
 import { resolveStableSurveyAudioWorkerProps } from './surveyToolRuntimeSupport';
 import { AnswerSavedMark } from './SubmittedMarks';
 import { fullQuestionChoiceKind } from './surveyQuestionsFullQuestionResponseInputState';
+import { tr } from '../../utilities/i18n/translate';
 
 export type SurveyQuestionsQuestionDisplayRuntime = SurveyQuestionsLegacyRecord;
 
@@ -240,7 +241,7 @@ export const createSurveyQuestionsQuestionDisplayRuntime = (
     return (
       <SurveyAudioFieldInput
         {...getCachedAudioInputWorkerProps()}
-        placeholder={'related thoughts or URLs (optional)'}
+        placeholder={tr('related thoughts or URLs (optional)')}
         value={additional?.value || ''}
         encrypted={additional?.encrypted || false}
         dataTestId={E2E_TESTIDS.SURVEY_ADDITIONAL_INPUT}
@@ -443,6 +444,7 @@ export const createSurveyQuestionsQuestionDisplayRuntime = (
         questionId={question.id}
         tooltipId={tooltipId}
         tooltipText={tooltipText}
+        status={promptDisplay.noticeStatus}
         leadingText={promptDisplay.noticeLeadingText}
         statusText={promptDisplay.noticeStatusText}
         suffix={promptDisplay.noticeSuffix}
@@ -497,7 +499,7 @@ export const createSurveyQuestionsQuestionDisplayRuntime = (
       lockTitle,
       glowAnswer,
       forceAudienceMenu: true,
-      selfAudienceLabel: 'only me',
+      selfAudienceLabel: tr('only me'),
       visualContext,
     });
 
@@ -515,10 +517,10 @@ export const createSurveyQuestionsQuestionDisplayRuntime = (
       field: additional,
       fieldKey: 'additional',
       lockDisabled: stateRef.current.isSubmitting,
-      lockTitle: additional.encrypted ? 'Encrypted comments' : 'Comments encryption audience',
+      lockTitle: additional.encrypted ? tr('Encrypted comments') : tr('Comments encryption audience'),
       glowAnswer: glowAdditional,
       forceAudienceMenu: true,
-      selfAudienceLabel: 'only me',
+      selfAudienceLabel: tr('only me'),
       showPlaintextOption: true,
       showFollowOption: true,
       visualContext,
@@ -628,7 +630,9 @@ export const createSurveyQuestionsQuestionDisplayRuntime = (
       <>
         {control}
         <p className={styles.answerTooLongNotice} role="status">
-          {`Your unlock of this ${fieldKey === 'additional' ? 'comment' : 'answer'} wasn't kept after the page reloaded. Decrypt it and unlock it again.`}
+          {fieldKey === 'additional'
+            ? tr("Your unlock of this comment wasn't kept after the page reloaded. Decrypt it and unlock it again.")
+            : tr("Your unlock of this answer wasn't kept after the page reloaded. Decrypt it and unlock it again.")}
         </p>
       </>
     );

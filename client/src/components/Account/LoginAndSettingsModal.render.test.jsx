@@ -671,7 +671,7 @@ describe('LoginAndSettingsModal rendered auth flow', () => {
 
     render(subject.getSettingsDisplay());
 
-    expect(screen.getByTestId('ce-settings-quick-controls').children).toHaveLength(4);
+    expect(screen.getByTestId('ce-settings-quick-controls').children).toHaveLength(5);
     expect(screen.queryByTestId('ce-settings-theme')).not.toBeInTheDocument();
     const appearance = screen.getByRole('button', { name: /^Appearance/ });
     expect(appearance).toHaveAttribute('aria-expanded', 'false');
@@ -1053,7 +1053,7 @@ describe('LoginAndSettingsModal rendered auth flow', () => {
     expect(props.toggleTooltips).toHaveBeenCalledTimes(1);
   });
 
-  it('shows Config, Session, Explainers and Appearance, and no Demo Mode, in the signed-in strip', () => {
+  it('shows Config, Session, Explainers, Appearance and Language, and no Demo Mode, in the signed-in strip', () => {
     const subject = buildWrongNetworkSubject({ aiSettingsOpen: true });
 
     render(subject.getSettingsDisplay());
@@ -1064,6 +1064,7 @@ describe('LoginAndSettingsModal rendered auth flow', () => {
       'session',
       'explainers',
       'appearance',
+      'language',
     ]);
     expect(within(cells[0]).getByRole('button', { name: 'Config' })).toHaveAttribute('aria-expanded', 'true');
     expect(within(cells[2]).getByRole('button', { name: /Explainers/ })).toBeInTheDocument();

@@ -143,6 +143,7 @@ const readCreateSbtFormPayload = ({
     key,
     (parsed) => {
       if (isRecord(parsed)) return parsed;
+      // i18n-ignore: developer error
       throw new Error('Create SBT form cache payload must be a JSON object.');
     },
     { clearInvalid },

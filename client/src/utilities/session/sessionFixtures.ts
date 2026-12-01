@@ -1,3 +1,4 @@
+// i18n-ignore-file: test fixtures
 /**
  * @module sessionFixtures
  * @description Reusable session utility fixtures for parser and canonical resolver tests.

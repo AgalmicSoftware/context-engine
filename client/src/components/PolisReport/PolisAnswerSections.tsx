@@ -1,6 +1,7 @@
 import React, { useId, useState } from 'react';
 import { answerTypeTitles, type AnswerType, type ReportAnswerQuestion } from './polisReportAnswers';
 import styles from './PolisAnswerSections.module.scss';
+import { displayNumber, tr, trPlural } from '../../utilities/i18n/translate';
 
 const signed = (value: number) => (value > 0 ? `+${value}` : value < 0 ? `−${Math.abs(value)}` : '0');
 const tone = (value: number) => (value > 0 ? styles.positive : value < 0 ? styles.negative : '');
@@ -40,7 +41,7 @@ function WrittenAnswer({ text, whole }: { text: string; whole: boolean }) {
           aria-controls={id}
           onClick={() => setOpen((shown) => !shown)}
         >
-          {open ? 'See less' : 'See more'}
+          {open ? tr('See less') : tr('See more')}
         </button>
       )}
     </div>
@@ -73,13 +74,17 @@ function AnswerChart({
       <div className={styles.rating}>
         <div className={styles.average}>
           <strong>
-            {question.average.toFixed(1)} / {question.max}
+            {displayNumber(question.average, 1)} / {question.max}
           </strong>
-          <span>Average</span>
+          <span>{tr('Average')}</span>
         </div>
         <svg
           role="img"
-          aria-label={`Rating distribution, ${question.min} to ${question.max}. ${question.bins.map((bin) => `${bin.score}: ${bin.count}`).join('; ')}`}
+          aria-label={tr('Rating distribution, {min} to {max}. {counts}', {
+            min: question.min,
+            max: question.max,
+            counts: question.bins.map((bin) => `${bin.score}: ${bin.count}`).join('; '),
+          })}
           viewBox="0 0 440 142"
           className={styles.histogram}
         >
@@ -102,7 +107,7 @@ function AnswerChart({
                   </text>
                 )}
                 <text x={12 + (index + 0.5) * width} y="135" textAnchor="middle">
-                  {Number(bin.score.toFixed(1))}
+                  {displayNumber(Number(bin.score.toFixed(1)))}
                 </text>
               </g>
             );
@@ -117,7 +122,7 @@ function AnswerChart({
     return (
       // One form for "Pick one" and "Pick any": each option has its own bar, the share of those who answered
       // that chose it, with the count under it. Picks of several options may add up to more than everyone.
-      <ul className={styles.choices} aria-label="Multiple choice results">
+      <ul className={styles.choices} aria-label={tr('Multiple choice results')}>
         {ranked.map((option, index) => (
           <li key={index}>
             <span className={styles.choiceLabel}>{option.label}</span>
@@ -126,7 +131,11 @@ function AnswerChart({
                 <rect width="100" height="16" className={styles.choiceTrackBg} />
                 <rect width={(option.count / question.count) * 100} height="16" className={styles.choiceBar} />
               </svg>
-              <span className={styles.numeric} role="img" aria-label={`${option.count} of ${question.count}`}>
+              <span
+                className={styles.numeric}
+                role="img"
+                aria-label={tr('{count} of {total}', { count: option.count, total: question.count })}
+              >
                 {option.count}/{question.count}
               </span>
             </span>
@@ -141,11 +150,11 @@ function AnswerChart({
   return (
     <div className={styles.quadratic}>
       <div className={styles.legend}>
-        <span className={styles.negative}>− Oppose</span>
-        <span className={styles.positive}>+ Support</span>
-        <span>Net</span>
+        <span className={styles.negative}>{tr('− Oppose')}</span>
+        <span className={styles.positive}>{tr('+ Support')}</span>
+        <span>{tr('Net')}</span>
       </div>
-      <ul aria-label="Quadratic allocation results">
+      <ul aria-label={tr('Quadratic allocation results')}>
         {ranked.map((option, index) => (
           <li key={index}>
             <span className={styles.optionLabel}>{option.label}</span>
@@ -170,9 +179,12 @@ function AnswerChart({
 // A folded multiple choice question's line: the option chosen most (or those tied for it), with its count.
 export const mostChosenLine = (question: ReportAnswerQuestion): string => {
   const top = Math.max(0, ...question.options.map((option) => option.count));
-  if (!top) return 'No option chosen';
+  if (!top) return tr('No option chosen');
   const leaders = question.options.filter((option) => option.count === top).map((option) => option.label);
-  return `Most chosen: ${leaders.join(', ')} · ${top}/${question.count}${leaders.length > 1 ? ' each' : ''}`;
+  const values = { options: leaders.join(', '), count: top, total: question.count };
+  return leaders.length > 1
+    ? tr('Most chosen: {options} · {count}/{total} each', values)
+    : tr('Most chosen: {options} · {count}/{total}', values);
 };
 
 // A folded written answer shows about this much of itself.
@@ -181,21 +193,25 @@ const FOLDED_ANSWER_CHARS = 90;
 // A folded question's line: its answer in short, so a list of folded questions can be read down.
 export const foldedLine = (question: ReportAnswerQuestion): string => {
   if (question.type === 'multichoice') return mostChosenLine(question);
-  if (question.type === 'rating') return `Average ${question.average.toFixed(1)} / ${question.max}`;
+  if (question.type === 'rating')
+    return tr('Average {average} / {max}', { average: displayNumber(question.average, 1), max: question.max });
   if (question.type === 'quadratic') {
-    if (!question.options.length) return 'No allocations';
+    if (!question.options.length) return tr('No allocations');
     const top = Math.max(...question.options.map((option) => option.net));
     const leaders = question.options.filter((option) => option.net === top).map((option) => option.label);
-    return `Highest net: ${leaders.join(', ')} · ${signed(top)}${leaders.length > 1 ? ' each' : ''}`;
+    const values = { options: leaders.join(', '), net: signed(top) };
+    return leaders.length > 1
+      ? tr('Highest net: {options} · {net} each', values)
+      : tr('Highest net: {options} · {net}', values);
   }
   const text = question.texts[0] || '';
-  if (text.length <= FOLDED_ANSWER_CHARS) return text ? `“${text}”` : 'No written answers';
+  if (text.length <= FOLDED_ANSWER_CHARS) return text ? `“${text}”` : tr('No written answers');
   const cut = text.slice(0, FOLDED_ANSWER_CHARS + 1).search(/\s\S*$/);
   return `“${text.slice(0, cut > 0 ? cut : FOLDED_ANSWER_CHARS).trimEnd()}…”`;
 };
 
 type AnswerSectionType = AnswerType | 'binary';
-const sectionTitles = { binary: 'Binary', ...answerTypeTitles };
+const sectionTitles = { binary: tr('Binary'), ...answerTypeTitles };
 export type AnswerSectionsOpen = Partial<Record<AnswerSectionType, boolean>>;
 
 export default function PolisAnswerSections({
@@ -242,13 +258,10 @@ export default function PolisAnswerSections({
         if (type === 'binary' ? !renderBinaryQuestions : !items.length) return null;
         const open = pdfMode || !!(openSections || localOpen)[type];
         const showAll = pdfMode || !!expanded[type];
-        // One disclosure reveals both hidden questions and hidden written answers.
-        const remaining =
-          type === 'binary'
-            ? Math.max(0, binaryQuestionCount - 5)
-            : type === 'freeform'
-              ? items.reduce((sum, question) => sum + question.texts.length, 0) - Math.min(3, items[0].texts.length)
-              : Math.max(0, items.length - 1);
+        // One disclosure reveals both hidden questions and hidden written answers. Its number is always questions:
+        // a count of written responses there read as a count of questions.
+        const remaining = type === 'binary' ? Math.max(0, binaryQuestionCount - 5) : Math.max(0, items.length - 1);
+        const hiddenAnswers = type === 'freeform' && items[0].texts.length > 3;
         const bodyId = `${id}-${type}`;
         const shown = type === 'binary' ? [] : showAll ? items : items.slice(0, 1);
         const allOpen = shown.every((question) => openQuestions.has(question.id));
@@ -282,7 +295,9 @@ export default function PolisAnswerSections({
                             {question.choiceKind && <span className={styles.kindPill}>{question.choiceKind}</span>}
                           </h4>
                           <span>
-                            {question.count} {question.count === 1 ? 'response' : 'responses'}
+                            {trPlural(question.count, '{count} response', '{count} responses', {
+                              count: question.count,
+                            })}
                           </span>
                         </div>
                       );
@@ -318,10 +333,10 @@ export default function PolisAnswerSections({
                       )
                     }
                   >
-                    {allOpen ? 'Fold all' : 'Open all'}
+                    {allOpen ? tr('Fold all') : tr('Open all')}
                   </button>
                 )}
-                {!pdfMode && remaining > 0 && (
+                {!pdfMode && (remaining > 0 || hiddenAnswers) && (
                   <button
                     type="button"
                     className={styles.more}
@@ -329,12 +344,27 @@ export default function PolisAnswerSections({
                     aria-controls={bodyId}
                     title={
                       showAll
-                        ? 'Return to the question preview'
-                        : `Show ${remaining} more ${type === 'freeform' ? 'written responses' : 'questions'}`
+                        ? tr('Return to the question preview')
+                        : remaining > 0
+                          ? hiddenAnswers
+                            ? trPlural(
+                                remaining,
+                                'Show {count} more question and all written responses',
+                                'Show {count} more questions and all written responses',
+                                { count: remaining },
+                              )
+                            : trPlural(remaining, 'Show {count} more question', 'Show {count} more questions', {
+                                count: remaining,
+                              })
+                          : tr('Show all written responses')
                     }
                     onClick={() => setExpanded((prev) => ({ ...prev, [type]: !prev[type] }))}
                   >
-                    {showAll ? 'View less' : `View more (${remaining})`}
+                    {showAll
+                      ? tr('View less')
+                      : remaining > 0
+                        ? tr('View more ({count})', { count: remaining })
+                        : tr('View more')}
                   </button>
                 )}
               </div>

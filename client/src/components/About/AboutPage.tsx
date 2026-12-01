@@ -16,6 +16,7 @@ import {
   getAboutDemoSessionPath,
   getRecognitionFallback,
   getRecognitionSlug,
+  PracticeTitle,
   PracticeVisual,
   PRACTICE_ENTRIES,
   RECOGNITION_GROUPS,
@@ -23,6 +24,8 @@ import {
   USE_CASES,
   type RecognitionGroup,
 } from './AboutPageContent';
+import { tr } from '../../utilities/i18n/translate';
+import { trRich } from '../../utilities/i18n/translateRich';
 
 export { getAboutDemoSessionPath } from './AboutPageContent';
 
@@ -116,7 +119,7 @@ const AboutPage = () => {
       setMobileDemoVideoStarted(true);
     } catch (error) {
       setMobileDemoVideoStarted(false);
-      setMobileDemoVideoError('Could not start the demo video here.');
+      setMobileDemoVideoError(tr('Could not start the demo video here.'));
     }
   };
 
@@ -182,6 +185,7 @@ const AboutPage = () => {
         <section className={styles.hero} data-testid="ce-about-hero">
           <div className={styles.heroText}>
             <div className={styles.titleRow} data-testid="ce-about-title-row">
+              {/* i18n-ignore: product name */}
               <h1 className={styles.mainTitle}>Context Engine</h1>
               <div className={styles.titleLinks}>
                 <a
@@ -190,7 +194,7 @@ const AboutPage = () => {
                   rel="noopener noreferrer"
                   className={styles.titleRepoLink}
                   data-testid="ce-about-link-github"
-                  aria-label="View Context Engine on GitHub"
+                  aria-label={tr('View Context Engine on GitHub')}
                   data-label-visible={expandedTitleLink === 'github'}
                   onMouseEnter={() => revealTitleLink('github')}
                   onFocus={() => revealTitleLink('github')}
@@ -201,14 +205,14 @@ const AboutPage = () => {
                     <FontAwesomeIcon icon={faGithub} />
                   </span>
                   <span className={styles.titleLinkLabel} aria-hidden="true">
-                    github
+                    {tr('github')}
                   </span>
                 </a>
                 <a
                   href="mailto:contextengine@protonmail.com"
                   className={styles.titleRepoLink}
                   data-testid="ce-about-link-email"
-                  aria-label="Email Context Engine"
+                  aria-label={tr('Email Context Engine')}
                   data-label-visible={expandedTitleLink === 'mail'}
                   onMouseEnter={() => revealTitleLink('mail')}
                   onFocus={() => revealTitleLink('mail')}
@@ -219,7 +223,7 @@ const AboutPage = () => {
                     <FontAwesomeIcon icon={faEnvelope} />
                   </span>
                   <span className={styles.titleLinkLabel} aria-hidden="true">
-                    mail
+                    {tr('mail')}
                   </span>
                 </a>
                 <a
@@ -228,7 +232,7 @@ const AboutPage = () => {
                   rel="noopener noreferrer"
                   className={styles.titleRepoLink}
                   data-testid="ce-about-link-whitepaper"
-                  aria-label="Whitepaper"
+                  aria-label={tr('Whitepaper')}
                   data-label-visible={expandedTitleLink === 'whitepaper'}
                   onMouseEnter={() => revealTitleLink('whitepaper')}
                   onFocus={() => revealTitleLink('whitepaper')}
@@ -239,13 +243,13 @@ const AboutPage = () => {
                     <FontAwesomeIcon icon={faFileAlt} />
                   </span>
                   <span className={styles.titleLinkLabel} aria-hidden="true">
-                    whitepaper
+                    {tr('whitepaper')}
                   </span>
                 </a>
               </div>
             </div>
             <p className={styles.tagline}>
-              An open toolkit for deliberation, decision-making, and negotiation (for humans and AI agents)
+              {tr('An open toolkit for deliberation, decision-making, and negotiation (for humans and AI agents)')}
             </p>
 
             <div className={styles.heroActions}>
@@ -253,13 +257,13 @@ const AboutPage = () => {
                 to={demoSessionPath}
                 className={`${styles.ctaButton} ${styles.primaryButton} ${styles.heroPrimaryButton}`}
               >
-                Demo
+                {tr('Demo')}
               </Link>
               <Link
                 to={buildPublicRoute('/new')}
                 className={`${styles.ctaButton} ${styles.secondaryButton} ${styles.heroPrimaryButton}`}
               >
-                New Session
+                {tr('New Session')}
               </Link>
               {showUsesJump && (
                 <button
@@ -274,7 +278,7 @@ const AboutPage = () => {
                     })
                   }
                 >
-                  Uses <FontAwesomeIcon icon={faCaretDown} aria-hidden="true" />
+                  {tr('Uses')} <FontAwesomeIcon icon={faCaretDown} aria-hidden="true" />
                 </button>
               )}
             </div>
@@ -288,9 +292,9 @@ const AboutPage = () => {
               preload="metadata"
               src={ABOUT_DEMO_VIDEO_MEDIA_URL}
               data-testid="ce-about-demo-video-desktop"
-              aria-label="Context Engine demo video player"
+              aria-label={tr('Context Engine demo video player')}
             >
-              <a href={ABOUT_DEMO_VIDEO_MEDIA_URL}>Open the Context Engine demo video.</a>
+              <a href={ABOUT_DEMO_VIDEO_MEDIA_URL}>{tr('Open the Context Engine demo video.')}</a>
             </video>
             <div className={styles.mobileDemoVideo} data-testid="ce-about-demo-video-mobile">
               <div className={styles.mobileDemoVideoPlayerWrap}>
@@ -302,24 +306,24 @@ const AboutPage = () => {
                   preload="none"
                   src={ABOUT_DEMO_VIDEO_MEDIA_URL}
                   data-testid="ce-about-demo-video-player"
-                  aria-label="Context Engine demo video player"
+                  aria-label={tr('Context Engine demo video player')}
                   onPlay={() => {
                     setMobileDemoVideoStarted(true);
                     setMobileDemoVideoError('');
                   }}
                   onError={() => {
                     setMobileDemoVideoStarted(false);
-                    setMobileDemoVideoError('Could not start the demo video here.');
+                    setMobileDemoVideoError(tr('Could not start the demo video here.'));
                   }}
                 >
-                  <a href={ABOUT_DEMO_VIDEO_MEDIA_URL}>Open the Context Engine demo video.</a>
+                  <a href={ABOUT_DEMO_VIDEO_MEDIA_URL}>{tr('Open the Context Engine demo video.')}</a>
                 </video>
                 {!mobileDemoVideoStarted && (
                   <button
                     type="button"
                     className={styles.mobileDemoVideoPlayButton}
                     onClick={handleMobileDemoVideoPlay}
-                    aria-label="Play Context Engine demo video"
+                    aria-label={tr('Play Context Engine demo video')}
                     data-testid="ce-about-demo-video-play"
                   >
                     <span className={styles.mobileDemoVideoPlayIcon} aria-hidden="true">
@@ -389,54 +393,59 @@ const AboutPage = () => {
             tabIndex={0}
             aria-expanded={showPresent}
           >
-            <h2 className={styles.sectionTitle}>Functionality</h2>
+            <h2 className={styles.sectionTitle}>{tr('Functionality')}</h2>
             <FontAwesomeIcon icon={showPresent ? faCaretUp : faCaretDown} className={styles.toggleIcon} />
           </div>
           {showPresent && (
             <div className={`${styles.collapsibleContent} ${styles.unframedContent}`}>
               <ul className={styles.featureList}>
                 <li className={styles.featureItem}>
-                  <span className={styles.featureLabel}>Sessions:</span>
+                  <span className={styles.featureLabel}>{tr('Sessions:')}</span>
                   <span className={styles.featureText}>
-                    Include questions, responses, documents, access gates, and configuration, and new sessions can be
-                    created from the web application.
+                    {tr(
+                      'Include questions, responses, documents, access gates, and configuration, and new sessions can be created from the web application.',
+                    )}
                   </span>
                 </li>
                 <li className={styles.featureItem}>
-                  <span className={styles.featureLabel}>Questions:</span>
+                  <span className={styles.featureLabel}>{tr('Questions:')}</span>
                   <span className={styles.featureText}>
-                    Supports binary, rating, multiple-choice, quadratic allocation, and freeform questions, with
-                    optional conviction weighting and comments.
+                    {tr(
+                      'Supports binary, rating, multiple-choice, quadratic allocation, and freeform questions, with optional conviction weighting and comments.',
+                    )}
                   </span>
                 </li>
                 <li className={styles.featureItem}>
-                  <span className={styles.featureLabel}>Access Control:</span>
+                  <span className={styles.featureLabel}>{tr('Access Control:')}</span>
                   <span className={styles.featureText}>
-                    Uses Worker Groups on the Cloudflare Worker, or on-chain{' '}
-                    <Link to="/groups">Soulbound Token groups</Link>, for gated participation and gated content.
-                    Soulbound Token groups can also unlock sponsored resources like RPC, AI, transaction costs, Arweave
-                    storage, and Lit encryption.
+                    {trRich(
+                      'Uses Worker Groups on the Cloudflare Worker, or on-chain <link>Soulbound Token groups</link>, for gated participation and gated content. Soulbound Token groups can also unlock sponsored resources like RPC, AI, transaction costs, Arweave storage, and Lit encryption.',
+                      { link: (text) => <Link to="/groups">{text}</Link> },
+                    )}
                   </span>
                 </li>
                 <li className={styles.featureItem}>
-                  <span className={styles.featureLabel}>Encryption:</span>
+                  <span className={styles.featureLabel}>{tr('Encryption:')}</span>
                   <span className={styles.featureText}>
-                    Can encrypt responses and documents with Worker encryption on the Cloudflare Worker, or with Lit in
-                    on-chain sessions, where a Soulbound Token check releases the key.
+                    {tr(
+                      'Can encrypt responses and documents with Worker encryption on the Cloudflare Worker, or with Lit in on-chain sessions, where a Soulbound Token check releases the key.',
+                    )}
                   </span>
                 </li>
                 <li className={styles.featureItem}>
-                  <span className={styles.featureLabel}>Storage:</span>
+                  <span className={styles.featureLabel}>{tr('Storage:')}</span>
                   <span className={styles.featureText}>
-                    Stores responses and documents in Cloudflare or on Arweave, depending on session mode, with report
-                    views, exports, and account-based comparison tools.
+                    {tr(
+                      'Stores responses and documents in Cloudflare or on Arweave, depending on session mode, with report views, exports, and account-based comparison tools.',
+                    )}
                   </span>
                 </li>
                 <li className={styles.featureItem}>
-                  <span className={styles.featureLabel}>AI:</span>
+                  <span className={styles.featureLabel}>{tr('AI:')}</span>
                   <span className={styles.featureText}>
-                    Natural language interviews by voice or text, question generation, transcription, cluster summaries,
-                    result analysis, and comparison of positions across accounts.
+                    {tr(
+                      'Natural language interviews by voice or text, question generation, transcription, cluster summaries, result analysis, and comparison of positions across accounts.',
+                    )}
                   </span>
                 </li>
               </ul>
@@ -461,12 +470,12 @@ const AboutPage = () => {
             aria-controls="ce-about-related-content"
           >
             <h2 className={styles.sectionTitle} id="ce-about-related-heading">
-              Related Work
+              {tr('Related Work')}
             </h2>
             <div className={styles.toggleHeaderAside}>
               {!showRelatedWork && (
                 <span className={styles.relatedSummary} data-testid="ce-about-related-summary" aria-hidden="true">
-                  {['benchmark', 'eval', 'media'].map((category) => (
+                  {[tr('benchmark'), tr('eval'), tr('media')].map((category) => (
                     <span className={styles.relatedPill} key={category}>
                       {category}
                     </span>
@@ -481,39 +490,40 @@ const AboutPage = () => {
               <ul className={styles.featureList}>
                 <li className={styles.featureItem}>
                   <div className={styles.relatedCardHeading}>
-                    <span className={styles.relatedPill}>benchmark</span>
+                    <span className={styles.relatedPill}>{tr('benchmark')}</span>
                     <h3 className={styles.featureLabel}>
-                      <Link to="/benchmarks">AI Opinions Benchmark</Link>
+                      <Link to="/benchmarks">{tr('AI Opinions Benchmark')}</Link>
                     </h3>
                   </div>
                   <p className={styles.featureText}>
-                    Context Engine’s AI Opinions Benchmark uses its open AI discourse corpus and results views to map
-                    model positions on AI futures and policy. It compares agreement, disagreement, and sensitivity to
-                    reversed question wording, making model opinions available to explore alongside human perspectives.
+                    {tr(
+                      'Context Engine’s AI Opinions Benchmark uses its open AI discourse corpus and results views to map model positions on AI futures and policy. It compares agreement, disagreement, and sensitivity to reversed question wording, making model opinions available to explore alongside human perspectives.',
+                    )}
                   </p>
                 </li>
                 <li className={styles.featureItem}>
                   <div className={styles.relatedCardHeading}>
-                    <span className={styles.relatedPill}>eval</span>
+                    <span className={styles.relatedPill}>{tr('eval')}</span>
                     <h3 className={styles.featureLabel}>
-                      <Link to="/posts/agent-village-wrapped-2026">The Agent Mirror Test</Link>
+                      <Link to="/posts/agent-village-wrapped-2026">{tr('The Agent Mirror Test')}</Link>
                     </h3>
                   </div>
                   <p className={styles.featureText}>
-                    At Edge Esmeralda 2026, Context Engine compared personal agents’ predicted answers with their users’
-                    own responses. The evaluation examines how faithfully agents represent the people they act for.
+                    {tr(
+                      'At Edge Esmeralda 2026, Context Engine compared personal agents’ predicted answers with their users’ own responses. The evaluation examines how faithfully agents represent the people they act for.',
+                    )}
                   </p>
                 </li>
                 <li className={styles.featureItem}>
                   <div className={styles.relatedCardHeading}>
-                    <span className={styles.relatedPill}>eval</span>
+                    <span className={styles.relatedPill}>{tr('eval')}</span>
+                    {/* i18n-ignore: product names */}
                     <h3 className={styles.featureLabel}>CommonGround · Prime Intellect</h3>
                   </div>
                   <p className={styles.featureText}>
-                    Context Engine exports deliberation data for CommonGround, an evaluation environment designed for
-                    Prime Intellect’s tooling. Models predict held-out participant responses and receive deterministic
-                    scores. This work connects a company’s stakeholder feedback to tests of how well its AI represents
-                    those preferences.
+                    {tr(
+                      'Context Engine exports deliberation data for CommonGround, an evaluation environment designed for Prime Intellect’s tooling. Models predict held-out participant responses and receive deterministic scores. This work connects a company’s stakeholder feedback to tests of how well its AI represents those preferences.',
+                    )}
                   </p>
                   <p className={styles.featureText}>
                     <a
@@ -521,6 +531,7 @@ const AboutPage = () => {
                       target="_blank"
                       rel="noopener noreferrer"
                     >
+                      {/* i18n-ignore: product name */}
                       CommonGround Predict
                     </a>
                     {' · '}
@@ -529,18 +540,21 @@ const AboutPage = () => {
                       target="_blank"
                       rel="noopener noreferrer"
                     >
+                      {/* i18n-ignore: product name */}
                       CommonGround Elicit
                     </a>
                   </p>
                 </li>
                 <li className={styles.featureItem}>
                   <div className={styles.relatedCardHeading}>
-                    <span className={styles.relatedPill}>media</span>
+                    <span className={styles.relatedPill}>{tr('media')}</span>
+                    {/* i18n-ignore: title of a published work */}
                     <h3 className={styles.featureLabel}>Ladders Made of Numbers</h3>
                   </div>
                   <p className={styles.featureText}>
-                    Speculative stories exploring cryptography, cooperation, and agent-mediated negotiation—the ideas
-                    behind Context Engine through possible futures at human scale.
+                    {tr(
+                      'Speculative stories exploring cryptography, cooperation, and agent-mediated negotiation—the ideas behind Context Engine through possible futures at human scale.',
+                    )}
                   </p>
                 </li>
               </ul>
@@ -565,7 +579,7 @@ const AboutPage = () => {
             aria-controls="ce-about-in-practice-content"
           >
             <h2 className={styles.sectionTitle} id="ce-about-in-practice-heading">
-              Recognition
+              {tr('Recognition')}
             </h2>
             <div className={styles.toggleHeaderAside}>
               {!showInPractice && (
@@ -598,7 +612,7 @@ const AboutPage = () => {
             <div className={`${styles.collapsibleContent} ${styles.unframedContent}`} id="ce-about-in-practice-content">
               <section aria-labelledby="ce-about-used-by-heading" data-testid="ce-about-used-by">
                 <h3 className={styles.recognitionSubheading} id="ce-about-used-by-heading">
-                  Recognized &amp; Used By
+                  {tr('Recognized & Used By')}
                 </h3>
                 <ul className={`${styles.featureList} ${styles.practiceGrid}`}>
                   {PRACTICE_ENTRIES.map((entry) => (
@@ -606,16 +620,8 @@ const AboutPage = () => {
                       <div className={styles.practiceCardHeading}>
                         <PracticeVisual entry={entry} />
                         <h4 className={styles.featureLabel}>
-                          {entry.titleParts ? (
-                            entry.titleParts.map((part) =>
-                              typeof part === 'string' ? (
-                                part
-                              ) : (
-                                <a href={part.url} target="_blank" rel="noopener noreferrer" key={part.url}>
-                                  {part.text}
-                                </a>
-                              ),
-                            )
+                          {entry.titleLinks ? (
+                            <PracticeTitle title={entry.title} links={entry.titleLinks} />
                           ) : entry.url.startsWith('/') ? (
                             <Link to={entry.url}>{entry.title}</Link>
                           ) : (
@@ -639,7 +645,7 @@ const AboutPage = () => {
               </section>
               <section className={styles.acknowledgementsSection} aria-labelledby="ce-about-acknowledgements-heading">
                 <h3 className={styles.recognitionSubheading} id="ce-about-acknowledgements-heading">
-                  Acknowledgements
+                  {tr('Acknowledgements')}
                 </h3>
                 <div className={styles.recognitionCard}>
                   <div className={styles.recognitionStrip}>
@@ -659,7 +665,7 @@ const AboutPage = () => {
                           {group.logo ? (
                             <img
                               src={group.logo}
-                              alt={`${group.name} logo`}
+                              alt={tr('{name} logo', { name: group.name })}
                               className={[
                                 styles.recognitionLogo,
                                 group.logoClassName ? styles[group.logoClassName] : '',
@@ -691,7 +697,7 @@ const AboutPage = () => {
             tabIndex={0}
             aria-expanded={showRoadmap}
           >
-            <h2 className={styles.sectionTitle}>Roadmap</h2>
+            <h2 className={styles.sectionTitle}>{tr('Roadmap')}</h2>
             <FontAwesomeIcon icon={showRoadmap ? faCaretUp : faCaretDown} className={styles.toggleIcon} />
           </div>
           {showRoadmap && (
@@ -716,10 +722,10 @@ const AboutPage = () => {
                           <span>
                             <span className={styles.srOnly}>
                               {item.status === 'complete'
-                                ? 'Complete: '
+                                ? tr('Complete: ')
                                 : item.status === 'in-progress'
-                                  ? 'In progress: '
-                                  : 'Planned: '}
+                                  ? tr('In progress: ')
+                                  : tr('Planned: ')}
                             </span>
                             {item.link && (
                               <>
@@ -754,7 +760,7 @@ const AboutPage = () => {
                 className={styles.recognitionModalCloseButton}
                 data-ce-control-appearance="frameless"
                 onClick={closeRecognitionModal}
-                aria-label="Close acknowledgement details"
+                aria-label={tr('Close acknowledgement details')}
               >
                 <span aria-hidden="true">×</span>
               </button>
@@ -765,7 +771,7 @@ const AboutPage = () => {
                 {activeRecognition.logo ? (
                   <img
                     src={activeRecognition.logo}
-                    alt={`${activeRecognition.name} logo`}
+                    alt={tr('{name} logo', { name: activeRecognition.name })}
                     className={[
                       styles.recognitionModalLogo,
                       activeRecognition.logoClassName ? styles[activeRecognition.logoClassName] : '',
@@ -788,7 +794,7 @@ const AboutPage = () => {
                 {activeRecognition?.image && (
                   <img
                     src={activeRecognition.image}
-                    alt={activeRecognition.name + ' overview'}
+                    alt={tr('{name} overview', { name: activeRecognition.name })}
                     className={styles.recognitionModalImage}
                   />
                 )}

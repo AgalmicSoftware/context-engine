@@ -1,3 +1,5 @@
+// i18n-ignore-file: sign-in code (owner's rule): its errors become passkey and login-file statuses that the Account
+// components match by their English words (isPasskeyProblem, LOGIN_FILE_STATUSES, LoginFileDueModal KNOWN)
 import { readBlockedStorage } from '../../storageFallback.js';
 import type { PasskeyWalletRecord, PasskeyWalletStorage } from '../types.js';
 

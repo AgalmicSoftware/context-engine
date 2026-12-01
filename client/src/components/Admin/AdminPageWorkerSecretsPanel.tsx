@@ -25,6 +25,7 @@ import {
 } from './adminPageSecretCardHelpers';
 import { shouldShowInlineResourceSummary, type AdminResourceDisplayState } from './adminPageResourceDisplayHelpers';
 import styles from './AdminPage.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type AdminSecrets = Record<string, string>;
 type AdminSecretKeySet = Set<string>;
@@ -139,10 +140,10 @@ const AdminPageWorkerSecretsPanel = ({
     <div className={styles.panelHeader}>
       <div className={styles.panelTitleGroup}>
         <div className={styles.panelTitleRow}>
-          <div className={styles.panelTitle}>Worker secrets</div>
+          <div className={styles.panelTitle}>{tr('Worker secrets')}</div>
           {renderInfoTooltip(
             'admin-worker-secrets-tip',
-            'Edit operator credentials without revealing what is already stored in the worker.',
+            tr('Edit operator credentials without revealing what is already stored in the worker.'),
           )}
         </div>
       </div>
@@ -152,7 +153,7 @@ const AdminPageWorkerSecretsPanel = ({
         outline
         className={styles.collapseToggle}
         onClick={onToggle}
-        aria-label="Toggle Worker secrets section"
+        aria-label={tr('Toggle Worker secrets section')}
       >
         <FontAwesomeIcon icon={workerSecretsOpen ? faCaretUp : faCaretDown} />
       </Button>
@@ -162,7 +163,9 @@ const AdminPageWorkerSecretsPanel = ({
         <div className={styles.secretStatusBar}>
           <div className={styles.statusNote}>
             {secretPresenceMessage ||
-              'Stored secret status not checked. Refresh to verify worker-managed secrets without revealing values.'}
+              tr(
+                'Stored secret status not checked. Refresh to verify worker-managed secrets without revealing values.',
+              )}
           </div>
           <Button
             size="sm"
@@ -177,7 +180,7 @@ const AdminPageWorkerSecretsPanel = ({
             }
           >
             <FontAwesomeIcon icon={faSync} style={{ marginRight: 6 }} />
-            {secretPresenceStatus === 'loading' ? 'Checking...' : 'Refresh secret status'}
+            {secretPresenceStatus === 'loading' ? tr('Checking...') : tr('Refresh secret status')}
           </Button>
         </div>
         <div className={styles.secretOptionsGrid}>
@@ -240,8 +243,8 @@ const AdminPageWorkerSecretsPanel = ({
                                 clearedSecretKeys.has(secretFieldKey) ? ` ${styles.secretRemoveButtonActive}` : ''
                               }`}
                               onClick={() => handleClearSecret(secretFieldKey)}
-                              title={`Clear ${label} on next save`}
-                              aria-label={`Clear ${label}`}
+                              title={tr('Clear {label} on next save', { label })}
+                              aria-label={tr('Clear {label}', { label })}
                               data-testid={buildAdminSecretRemoveTestId(secretFieldKey)}
                             >
                               <FontAwesomeIcon icon={faTimes} />
@@ -259,9 +262,9 @@ const AdminPageWorkerSecretsPanel = ({
                           </div>
                           {secretFieldKey === 'litAccountApiKey' ? (
                             <div className={styles.warningNote}>
-                              Anyone with this key can create new Lit groups, PKPs, usage keys, and actions inside that
-                              bundle-owned Lit account. Use disposable per-bundle accounts instead of a shared
-                              deployment account.
+                              {tr(
+                                'Anyone with this key can create new Lit groups, PKPs, usage keys, and actions inside that bundle-owned Lit account. Use disposable per-bundle accounts instead of a shared deployment account.',
+                              )}
                             </div>
                           ) : null}
                         </FormGroup>
@@ -269,18 +272,18 @@ const AdminPageWorkerSecretsPanel = ({
                     })}
                     {card.key === 'arweave' && (
                       <InlineResourceSummary
-                        label="Arweave balance"
+                        label={tr('Arweave balance')}
                         resource={arweaveResource}
                         onRefresh={refreshArweaveResource}
-                        refreshLabel="Refresh Arweave balance"
+                        refreshLabel={tr('Refresh Arweave balance')}
                       />
                     )}
                     {card.key === 'faucet' && (
                       <InlineResourceSummary
-                        label="Faucet balance"
+                        label={tr('Faucet balance')}
                         resource={faucetResource}
                         onRefresh={refreshFaucetResource}
-                        refreshLabel="Refresh faucet balance"
+                        refreshLabel={tr('Refresh faucet balance')}
                       />
                     )}
                     {card.key === 'lit' && (
@@ -289,7 +292,7 @@ const AdminPageWorkerSecretsPanel = ({
                           label={litResourceLabel}
                           resource={litResource}
                           onRefresh={() => refreshLitResource({ includeSignedStatus: true })}
-                          refreshLabel="Refresh Lit status"
+                          refreshLabel={tr('Refresh Lit status')}
                         />
                         {litAuthorityControls}
                       </>
@@ -302,7 +305,9 @@ const AdminPageWorkerSecretsPanel = ({
         </div>
         {visibleCardKeys.length < ADMIN_SECRET_CARDS.length ? (
           <div className={styles.statusNote}>
-            Chain, Arweave, faucet, and Lit secrets appear only when an enabled Advanced hybrid capability needs them.
+            {tr(
+              'Chain, Arweave, faucet, and Lit secrets appear only when an enabled Advanced hybrid capability needs them.',
+            )}
           </div>
         ) : null}
         {canAdminWorker && workerSecretsDirty && (
@@ -312,7 +317,7 @@ const AdminPageWorkerSecretsPanel = ({
             onClick={handleSaveWorkerSecrets}
             disabled={!canAdminWorker}
           >
-            Save worker secrets
+            {tr('Save worker secrets')}
           </Button>
         )}
         {saveStatus && <div className={styles.statusNote}>{saveStatus}</div>}

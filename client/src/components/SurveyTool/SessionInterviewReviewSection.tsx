@@ -3,6 +3,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { UncontrolledTooltip } from 'reactstrap';
 import { faCaretDown, faQuestionCircle } from '@fortawesome/free-solid-svg-icons';
 import styles from './SurveyTool.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type Props = {
   title: string;
@@ -45,7 +46,7 @@ export default function SessionInterviewReviewSection({
               id={helpId}
               className={styles.sessionInterviewHeaderButton}
               data-ce-control-appearance="frameless"
-              aria-label={`About ${title.replace(/ \(.*$/, '')}`}
+              aria-label={tr('About {section}', { section: title.replace(/ \(.*$|（.*$/, '') })}
               onClick={(event) => {
                 event.preventDefault();
                 event.stopPropagation();

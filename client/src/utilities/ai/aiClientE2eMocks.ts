@@ -1,3 +1,4 @@
+// i18n-ignore-file: E2E mock replies stand in for AI output, which is not translated
 import { createLogger } from '../logging';
 
 type UnknownRecord = Record<string, unknown>;

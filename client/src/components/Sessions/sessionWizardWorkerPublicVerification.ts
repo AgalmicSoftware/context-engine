@@ -10,6 +10,7 @@ import {
 } from './sessionWizardWorkerConfigPersistence';
 import { resolveSessionWizardModeRequirements } from './sessionWizardModeRequirements';
 import type { WorkerSecretSyncResult } from '../shellTypes';
+import { tr } from '../../utilities/i18n/translate';
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -55,18 +56,20 @@ export const verifySessionWizardWorkerPublicDeployment = async ({
   const normalizedSlug = normalizeSlug(slug);
   const normalizedSessionId = normalizeWorkerCanonicalSessionIdHex(sessionId);
   const normalizedAdminAddress = normalizeAdminAddress(adminAddress);
-  if (!normalizedSlug) throw new Error('Public Worker verification requires an exact session slug.');
-  if (!normalizedSessionId) throw new Error('Public Worker verification requires a valid 16-byte session ID.');
-  if (!normalizedAdminAddress) throw new Error('Public Worker verification requires a valid session admin address.');
+  if (!normalizedSlug) throw new Error(tr('Public Worker verification requires an exact session slug.'));
+  if (!normalizedSessionId) throw new Error(tr('Public Worker verification requires a valid 16-byte session ID.'));
+  if (!normalizedAdminAddress) {
+    throw new Error(tr('Public Worker verification requires a valid session admin address.'));
+  }
   const publicConfig = config && typeof config === 'object' && !Array.isArray(config) ? config : null;
-  if (!publicConfig) throw new Error('Prepared Worker config must be an object.');
+  if (!publicConfig) throw new Error(tr('Prepared Worker config must be an object.'));
   const expectedBrowserOrigin = toStr(browserOrigin).trim().replace(/\/+$/, '');
   const allowedOrigins = normalizeAllowedOrigins(publicConfig.allowOrigins);
   if (allowedOrigins.some((origin) => origin.includes('*'))) {
-    throw new Error('Prepared Worker config must use exact browser origins; wildcards are not supported.');
+    throw new Error(tr('Prepared Worker config must use exact browser origins; wildcards are not supported.'));
   }
   if (!allowedOrigins.length || (expectedBrowserOrigin && !allowedOrigins.includes(expectedBrowserOrigin))) {
-    throw new Error('Prepared Worker config must allow the current browser origin.');
+    throw new Error(tr('Prepared Worker config must allow the current browser origin.'));
   }
 
   if (isWorkerCanonical) {
@@ -84,24 +87,24 @@ export const verifySessionWizardWorkerPublicDeployment = async ({
 
   const modeRequirements = resolveSessionWizardModeRequirements(publicConfig.sessionModeProfile);
   if (!modeRequirements.selected) {
-    throw new Error('Prepared Worker config must claim a selected non-Worker-canonical runtime profile.');
+    throw new Error(tr('Prepared Worker config must claim a selected non-Worker-canonical runtime profile.'));
   }
   if (!modeRequirements.usesWorkerRuntime || modeRequirements.isWorkerCanonical) {
-    throw new Error('Prepared Worker config must not claim a Worker-canonical or non-runtime profile.');
+    throw new Error(tr('Prepared Worker config must not claim a Worker-canonical or non-runtime profile.'));
   }
   if (normalizeSlug(publicConfig.slug || publicConfig.sessionSlug) !== normalizedSlug) {
-    throw new Error('Prepared Worker config does not match the exact session slug.');
+    throw new Error(tr('Prepared Worker config does not match the exact session slug.'));
   }
   if (
     normalizeWorkerCanonicalSessionIdHex(publicConfig.sessionIdHex || publicConfig.sessionId) !== normalizedSessionId
   ) {
-    throw new Error('Prepared Worker config does not match the exact session ID.');
+    throw new Error(tr('Prepared Worker config does not match the exact session ID.'));
   }
   if (normalizeAdminAddress(publicConfig.adminAddress) !== normalizedAdminAddress) {
-    throw new Error('Prepared Worker config does not match the exact session admin address.');
+    throw new Error(tr('Prepared Worker config does not match the exact session admin address.'));
   }
   if (parseSessionWorkerDiscoveryOrigin(publicConfig.corsWorkerUrl) !== workerOrigin) {
-    throw new Error('Prepared Worker config does not match the exact Worker origin.');
+    throw new Error(tr('Prepared Worker config does not match the exact Worker origin.'));
   }
 
   const requestBody = {
@@ -116,10 +119,10 @@ export const verifySessionWizardWorkerPublicDeployment = async ({
     workerUrl: workerOrigin,
   });
   if (!auth || typeof auth !== 'object' || Array.isArray(auth)) {
-    throw new Error('Public Worker config signing returned an invalid authorization payload.');
+    throw new Error(tr('Public Worker config signing returned an invalid authorization payload.'));
   }
   if (normalizeAdminAddress(auth.address) !== normalizedAdminAddress) {
-    throw new Error('Public Worker config signer does not match the session admin address.');
+    throw new Error(tr('Public Worker config signer does not match the session admin address.'));
   }
   const writeResponse = await fetchImpl(`${workerOrigin}/admin/set-config`, {
     method: 'POST',
@@ -131,9 +134,14 @@ export const verifySessionWizardWorkerPublicDeployment = async ({
   const writeBody = await readJsonRecord(writeResponse);
   if (!writeResponse.ok) {
     const detail = toStr(writeBody.error || writeBody.message).trim();
-    throw new Error(`Public Worker config write failed (${writeResponse.status})${detail ? `: ${detail}` : '.'}`);
+    const status = writeResponse.status;
+    throw new Error(
+      detail
+        ? tr('Public Worker config write failed ({status}): {detail}', { status, detail })
+        : tr('Public Worker config write failed ({status}).', { status }),
+    );
   }
-  if (writeBody.ok !== true) throw new Error('Public Worker config write did not confirm acceptance.');
+  if (writeBody.ok !== true) throw new Error(tr('Public Worker config write did not confirm acceptance.'));
 
   return {
     workerOrigin,
@@ -149,29 +157,42 @@ export const completeSessionWizardWorkerPublicDeployment = async ({
   verify?: typeof verifySessionWizardWorkerPublicDeployment;
 }): Promise<WorkerSecretSyncResult> => {
   if (!toStr(input.workerUrl).trim()) {
-    throw new Error('Worker infrastructure was created, but the public Worker URL is unavailable.');
+    throw new Error(tr('Worker infrastructure was created, but the public Worker URL is unavailable.'));
   }
   try {
     const result = await verify(input);
-    if (!result?.workerOrigin) throw new Error('Public Worker verification returned no canonical origin.');
+    if (!result?.workerOrigin) throw new Error(tr('Public Worker verification returned no canonical origin.'));
     return {
       warning: '',
+      // The deploy status shows this result's warning, never its note.
       note: input.isWorkerCanonical
-        ? 'Public Worker config readback and browser-origin access verified.'
-        : 'Signed Worker config acceptance and browser-origin access verified.',
+        ? 'Public Worker config readback and browser-origin access verified.' // i18n-ignore: never shown (see above)
+        : 'Signed Worker config acceptance and browser-origin access verified.', // i18n-ignore: never shown (see above)
       synced: true,
     };
   } catch (error) {
-    const pendingMessage = input.isWorkerCanonical
-      ? 'Worker infrastructure was created, but public config readback and browser-origin verification are still pending.'
-      : 'Worker infrastructure was created, but signed config acceptance and browser-origin verification are still pending.';
     // Keep the cause: a rejected write (such as a 409) or a readback mismatch
     // needs a different fix than a Worker that is still starting.
     const detail = toStr(error instanceof Error ? error.message : error).trim();
+    const message = input.isWorkerCanonical
+      ? detail
+        ? tr(
+            'Worker infrastructure was created, but public config readback and browser-origin verification are still pending. Last error: {detail}',
+            { detail },
+          )
+        : tr(
+            'Worker infrastructure was created, but public config readback and browser-origin verification are still pending.',
+          )
+      : detail
+        ? tr(
+            'Worker infrastructure was created, but signed config acceptance and browser-origin verification are still pending. Last error: {detail}',
+            { detail },
+          )
+        : tr(
+            'Worker infrastructure was created, but signed config acceptance and browser-origin verification are still pending.',
+          );
     // The cause is about the session Worker, so deploy-error handling must not
     // read it as a deploy-helper failure (e.g. "Failed to fetch").
-    throw Object.assign(new Error(detail ? `${pendingMessage} Last error: ${detail}` : pendingMessage), {
-      sessionWorkerVerificationFailure: true,
-    });
+    throw Object.assign(new Error(message), { sessionWorkerVerificationFailure: true });
   }
 };

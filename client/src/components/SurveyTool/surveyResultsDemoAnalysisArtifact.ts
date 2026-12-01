@@ -1,3 +1,5 @@
+// i18n-ignore-file: a demo stand-in for an AI-written analysis artifact; its text is artifact data, like the AI
+// output it imitates
 import {
   SESSION_RESULTS_ANALYSIS_ARTIFACT_KIND,
   SESSION_RESULTS_ANALYSIS_ARTIFACT_VERSION,

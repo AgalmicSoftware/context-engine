@@ -1,5 +1,6 @@
 import { getVoiceCredits, validateQuadraticAllocation } from '../../../../shared/questions/quadraticAllocation.mjs';
 import styles from './QuadraticAllocationResponse.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 export default function QuadraticAllocationResponse({
   value,
@@ -12,16 +13,16 @@ export default function QuadraticAllocationResponse({
     Array.isArray(question.options) && question.options.length
       ? question.options
       : Array.isArray(value)
-        ? value.map((_, index) => `Option ${index + 1}`)
+        ? value.map((_, index) => tr('Option {number}', { number: index + 1 }))
         : [];
   if (validateQuadraticAllocation(value, { ...question, options })) {
-    return <p className={styles.summary}>Allocation unavailable.</p>;
+    return <p className={styles.summary}>{tr('Allocation unavailable.')}</p>;
   }
   const votes = value as number[];
   const maxVotes = Math.floor(Math.sqrt(getVoiceCredits(question)));
   return (
     <div className={styles.response} data-testid="ce-quadratic-response">
-      <dl className={styles.options} aria-label="Quadratic allocation">
+      <dl className={styles.options} aria-label={tr('Quadratic allocation')}>
         {votes.map((vote, index) => (
           <div className={styles.option} key={index}>
             <dt>{options[index]}</dt>

@@ -4,6 +4,12 @@
   text-align: left;
 }
 
+// Words with links take the mouse, which the app's tooltips let through: a link can be clicked, and the words stay
+// while the mouse is on them.
+:global(.tooltip)[data-popper-placement].clickable {
+  pointer-events: auto;
+}
+
 .words {
   display: block;
 }

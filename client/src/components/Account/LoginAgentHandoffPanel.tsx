@@ -9,6 +9,7 @@ import { copyText } from '../../utilities/ui/copyText';
 import SessionInterviewMemoryKickoffCard from '../SurveyTool/SessionInterviewMemoryKickoffCard';
 import { useSessionPrefillKickoff } from '../SurveyTool/useSessionPrefillKickoff';
 import styles from './Account.module.scss';
+import { displayLocale, tr } from '../../utilities/i18n/translate';
 
 export type LoginAgentHandoffPanelProps = {
   agentHttpEnabled: boolean;
@@ -61,7 +62,7 @@ const Help = ({
       id={id}
       className={styles.agentHandoffHelp}
       data-ce-control-appearance="frameless"
-      aria-label="More about this"
+      aria-label={tr('More about this')}
       aria-describedby={`${id}-about`}
     >
       <FontAwesomeIcon icon={faQuestionCircle} />
@@ -82,7 +83,7 @@ const Help = ({
   </>
 );
 
-const LABEL = 'Your AI agent';
+const LABEL = tr('Your AI agent');
 const TEST_IDS = {
   copy: 'ce-agent-handoff-copy',
   toggle: 'ce-agent-handoff-prompt-expand',
@@ -135,13 +136,14 @@ const PromptCopy = ({
   // Their AI already has the steps and the questions: it asked only for the key.
   const handover = keyOnly && agentKey ? buildAgentKeyHandover({ key: agentKey.key, sessionName, sessionUrl }) : '';
   const handoverCheck = useRef(async () => undefined);
-  if (!handover && !ready) return <p className={styles.agentHandoffHint}>Checking {sessionName}…</p>;
+  if (!handover && !ready)
+    return <p className={styles.agentHandoffHint}>{tr('Checking {session}…', { session: sessionName })}</p>;
   if (!handover && !kickoff) {
     return (
       <p className={styles.agentHandoffHint} data-testid="ce-agent-handoff-off">
-        Not available in {sessionName}
+        {tr('Not available in {session}', { session: sessionName })}
         <Help id="ce-agent-handoff-off-about" placement="bottom">
-          The prompt reads the session&apos;s questions from its Worker, and this session has none.
+          {tr("The prompt reads the session's questions from its Worker, and this session has none.")}
         </Help>
       </p>
     );
@@ -223,7 +225,8 @@ const LoginAgentHandoffPanel = ({
   useEffect(() => {
     if (signOuts) setCanSubmit(false);
   }, [signOuts]);
-  const clock = (time: string) => new Date(time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const clock = (time: string) =>
+    new Date(time).toLocaleTimeString(displayLocale(), { hour: '2-digit', minute: '2-digit' });
   // Ticked, with the key in the prompt: said under the box before anything is copied, so the person knows what
   // the text they are about to paste holds.
   const heldUntil = canSubmit && promptKey ? clock(promptKey.key.expiresAt) : '';
@@ -233,10 +236,12 @@ const LoginAgentHandoffPanel = ({
   // The line about a key that was copied. It shows while that key works, with the copy button or without it.
   const keyLine = expiry ? (
     <p className={styles.agentHandoffHint} data-testid="ce-agent-handoff-expiry">
-      Key can answer as you until {expiry}
+      {tr('Key can answer as you until {time}', { time: expiry })}
       <Help id="ce-agent-handoff-expiry-about" placement="bottom">
-        The prompt holds a key to {sessionName} only. Paste it only into your own AI: a chat app keeps what you paste in
-        its history. The key ends when your sign-in ends or when you sign agents out.
+        {tr(
+          'The prompt holds a key to {session} only. Paste it only into your own AI: a chat app keeps what you paste in its history. The key ends when your sign-in ends or when you sign agents out.',
+          { session: sessionName },
+        )}
       </Help>
     </p>
   ) : null;
@@ -269,11 +274,9 @@ const LoginAgentHandoffPanel = ({
           </button>
         </h3>
         <Help id="ce-agent-handoff-about">
-          Copy the prompt and paste it into ChatGPT, Claude or another AI. It drafts answers from what it knows about
-          you and gives back a link that opens them here for you to review and submit. With &quot;AI can submit for
-          me&quot; ticked, the prompt also holds a key that lets an AI submit answers as you: yours is told to show you
-          its answers and wait for your yes, but nothing stops whoever holds the prompt, so paste it only into your own
-          AI.
+          {tr(
+            'Copy the prompt and paste it into ChatGPT, Claude or another AI. It drafts answers from what it knows about you and gives back a link that opens them here for you to review and submit. With "AI can submit for me" ticked, the prompt also holds a key that lets an AI submit answers as you: yours is told to show you its answers and wait for your yes, but nothing stops whoever holds the prompt, so paste it only into your own AI.',
+          )}
         </Help>
       </div>
       <div id="ce-agent-handoff-body" className={styles.agentHandoffBody} hidden={!open}>
@@ -293,16 +296,16 @@ const LoginAgentHandoffPanel = ({
                 aria-describedby="ce-agent-handoff-can-submit-about-about"
                 data-testid="ce-agent-handoff-can-submit"
               />
-              AI can submit for me
+              {tr('AI can submit for me')}
             </label>
             <Help id="ce-agent-handoff-can-submit-about" placement="bottom">
-              If checked, the prompt can hold a key and the AI can act on your behalf.
+              {tr('If checked, the prompt can hold a key and the AI can act on your behalf.')}
             </Help>
           </div>
         ) : null}
         {heldUntil ? (
           <p className={styles.agentHandoffHint} data-testid="ce-agent-handoff-key-held">
-            The prompt holds your AI key, for this session only, until {heldUntil}.
+            {tr('The prompt holds your AI key, for this session only, until {time}.', { time: heldUntil })}
           </p>
         ) : null}
         {/* Mounted only once opened: its check may ask to sign in to the session, which only an open box should.
@@ -319,10 +322,10 @@ const LoginAgentHandoffPanel = ({
             agentHttpEnabled={agentHttpEnabled}
             agentKey={promptKey}
             keyOnly={promptRequested && canSubmit}
-            holdCopy={agentKey.making ? 'Adding your AI key…' : ''}
+            holdCopy={agentKey.making ? tr('Adding your AI key…') : ''}
             onCopied={() => {
               agentKey.markCopied();
-              setCopyStatus('Copied the prompt.');
+              setCopyStatus(tr('Copied the prompt.'));
               setCopyCount((count) => count + 1);
             }}
           >
@@ -345,12 +348,12 @@ const LoginAgentHandoffPanel = ({
         <div role="status">
           {canSubmit && agentKey.keyMissing && !agentKey.error ? (
             <p className={styles.agentHandoffHint} data-testid="ce-agent-handoff-key-missing">
-              The prompt has no AI key yet.
+              {tr('The prompt has no AI key yet.')}
             </p>
           ) : null}
           {canSubmit && agentKey.draftOnly ? (
             <p className={styles.agentHandoffHint} data-testid="ce-agent-handoff-key-missing">
-              This session lets an AI draft only, so the prompt has no key.
+              {tr('This session lets an AI draft only, so the prompt has no key.')}
             </p>
           ) : null}
         </div>
@@ -362,7 +365,7 @@ const LoginAgentHandoffPanel = ({
             onClick={agentKey.ask}
             data-testid="ce-agent-handoff-add-key"
           >
-            Add my AI key
+            {tr('Add my AI key')}
           </button>
         ) : null}
         {/* Read out only: on screen the button itself turns to "Copied". */}

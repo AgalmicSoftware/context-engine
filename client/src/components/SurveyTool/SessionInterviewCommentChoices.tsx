@@ -4,11 +4,14 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCheck, faQuestionCircle } from '@fortawesome/free-solid-svg-icons';
 import type { InterviewCommentChoice } from './sessionInterviewComments';
 import styles from './SessionInterviewDraftCard.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 const explain = (locked: boolean) =>
   locked
-    ? 'Your earlier comment is locked, so it stays unless you choose the AI’s. Writing in the box replaces it.'
-    : 'Both keeps your earlier comment with the AI’s addition after it. Mine keeps only yours, and AI’s uses only the AI’s. You can also edit the text.';
+    ? tr('Your earlier comment is locked, so it stays unless you choose the AI’s. Writing in the box replaces it.')
+    : tr(
+        'Both keeps your earlier comment with the AI’s addition after it. Mine keeps only yours, and AI’s uses only the AI’s. You can also edit the text.',
+      );
 
 type Props = {
   choices: InterviewCommentChoice[];
@@ -24,7 +27,7 @@ export default function SessionInterviewCommentChoices({ choices, value, locked,
   const helpId = `ce-comment-choices-help-${useId().replace(/:/g, '')}`;
   const explanation = explain(locked);
   return (
-    <div className={styles.commentChoices} role="group" aria-label="Comment to submit">
+    <div className={styles.commentChoices} role="group" aria-label={tr('Comment to submit')}>
       {choices.map((choice) => (
         <button
           key={choice.label}
@@ -42,7 +45,7 @@ export default function SessionInterviewCommentChoices({ choices, value, locked,
         type="button"
         id={helpId}
         className={styles.commentChoicesHelp}
-        aria-label="About these comment choices"
+        aria-label={tr('About these comment choices')}
         aria-describedby={`${helpId}-description`}
       >
         <FontAwesomeIcon icon={faQuestionCircle} />

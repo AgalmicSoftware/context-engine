@@ -3,6 +3,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faMagic, faTimes } from '@fortawesome/free-solid-svg-icons';
 import { getSegmentDisplayName } from '../../../utilities/demo/demoAnalysisMath.js';
 import styles from './DemoAnalysisWorkspace.module.scss';
+import { tr, trPlural } from '../../../utilities/i18n/translate';
 
 const slugify = (value = '') =>
   String(value || '')
@@ -11,9 +12,12 @@ const slugify = (value = '') =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
 
-const formatPersonaCount = (count = 0) => {
+const formatOptionLabel = (value: string, count = 0) => {
   const normalizedCount = Number(count || 0);
-  return `${normalizedCount} persona${normalizedCount === 1 ? '' : 's'}`;
+  return trPlural(normalizedCount, '{value} ({count} persona)', '{value} ({count} personas)', {
+    value,
+    count: normalizedCount,
+  });
 };
 
 type DemographicOption = {
@@ -48,9 +52,9 @@ const DemographicSelector = ({
     <section className={`${styles.panel} ${styles.filterPanel}`} data-testid="demo-analysis-demographic-selector">
       <div className={styles.panelHeader}>
         <div>
-          <h3 className={styles.panelTitle}>Compare Demographics</h3>
+          <h3 className={styles.panelTitle}>{tr('Compare Demographics')}</h3>
           <p className={styles.panelMeta}>
-            Select any two or more demographic segments to power the comparison report.
+            {tr('Select any two or more demographic segments to power the comparison report.')}
           </p>
         </div>
         <div className={styles.selectorActions}>
@@ -58,14 +62,14 @@ const DemographicSelector = ({
             type="button"
             className={styles.clearButton}
             onClick={onAutoSelectCorrelation}
-            title="Auto-select the strongest correlation"
-            aria-label="Auto-select strongest correlation"
+            title={tr('Auto-select the strongest correlation')}
+            aria-label={tr('Auto-select strongest correlation')}
           >
             <FontAwesomeIcon icon={faMagic} />
           </button>
           {selectedSegmentKeys.length > 0 && (
             <button type="button" className={styles.clearButton} onClick={onClearAll}>
-              Clear all
+              {tr('Clear all')}
             </button>
           )}
         </div>
@@ -73,7 +77,7 @@ const DemographicSelector = ({
 
       {selectedSegmentKeys.length === 0 ? (
         <div className={styles.workspaceEmpty}>
-          <span>Add filters from the dropdowns below to begin.</span>
+          <span>{tr('Add filters from the dropdowns below to begin.')}</span>
         </div>
       ) : (
         <div className={styles.workspaceContainer}>
@@ -86,8 +90,10 @@ const DemographicSelector = ({
                     type="button"
                     className={styles.pillIconButton}
                     onClick={() => onSuggestFromSegment(segmentKey)}
-                    title="Suggest related comparisons"
-                    aria-label={`Suggest related comparisons for ${getSegmentDisplayName(segmentKey)}`}
+                    title={tr('Suggest related comparisons')}
+                    aria-label={tr('Suggest related comparisons for {group}', {
+                      group: getSegmentDisplayName(segmentKey),
+                    })}
                   >
                     <FontAwesomeIcon icon={faMagic} />
                   </button>
@@ -95,8 +101,8 @@ const DemographicSelector = ({
                     type="button"
                     className={styles.pillIconButton}
                     onClick={() => onToggleSegment(segmentKey)}
-                    title="Remove group"
-                    aria-label={`Remove ${getSegmentDisplayName(segmentKey)}`}
+                    title={tr('Remove group')}
+                    aria-label={tr('Remove {group}', { group: getSegmentDisplayName(segmentKey) })}
                   >
                     <FontAwesomeIcon icon={faTimes} />
                   </button>
@@ -122,14 +128,14 @@ const DemographicSelector = ({
               }}
               options={(Array.isArray(options) ? options : []).map((option) => ({
                 value: option.value,
-                label: `${option.value} (${formatPersonaCount(option.count)})`,
+                label: formatOptionLabel(option.value, option.count),
               }))}
               placeholder={category}
               value={(Array.isArray(options) ? options : [])
                 .filter((option) => selectedSet.has(`${category}:${option.value}`))
                 .map((option) => ({
                   value: option.value,
-                  label: `${option.value} (${formatPersonaCount(option.count)})`,
+                  label: formatOptionLabel(option.value, option.count),
                 }))}
             />
           </div>

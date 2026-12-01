@@ -3,11 +3,13 @@ import type { UnknownRecord } from '../../utilities/session/sessionTypes';
 import { describeHostedFaucetSetup, faucetAddressFromKey, setHostedFaucetEnabled } from './sessionWizardHostedFaucet';
 import styles from './SessionWizard.module.scss';
 import { SetupHelp, setupHelpId } from './setup/SetupPrimitives';
+import { tr } from '../../utilities/i18n/translate';
 
 const FAUCET_ID = 'ce-new-hosted-test-eth';
-const FAUCET_LABEL = 'Send participants test ETH for gas';
-const FAUCET_HELP =
-  'The Session Worker gives each participant 0.0002 test ETH while their balance is under 0.001, up to 3 times a day, so they can pay for their SBT transactions. It pays from the faucet private key below.';
+const FAUCET_LABEL = tr('Send participants test ETH for gas');
+const FAUCET_HELP = tr(
+  'The Session Worker gives each participant 0.0002 test ETH while their balance is under 0.001, up to 3 times a day, so they can pay for their SBT transactions. It pays from the faucet private key below.',
+);
 
 type Props<Draft extends UnknownRecord> = {
   draft: Draft;
@@ -45,9 +47,11 @@ export default function SessionHostedFaucetControl<Draft extends UnknownRecord>(
       {setup.enabled && (
         <div className={styles.helperText}>
           {address
-            ? `Fund ${address} with test ETH on ${setup.network}.`
-            : `Enter a valid faucet private key below, then fund its address with test ETH on ${setup.network}.`}{' '}
-          Each participant can receive 0.0002 test ETH while their balance is under 0.001, up to 3 times a day.
+            ? tr('Fund {address} with test ETH on {network}.', { address, network: String(setup.network) })
+            : tr('Enter a valid faucet private key below, then fund its address with test ETH on {network}.', {
+                network: String(setup.network),
+              })}{' '}
+          {tr('Each participant can receive 0.0002 test ETH while their balance is under 0.001, up to 3 times a day.')}
         </div>
       )}
     </div>

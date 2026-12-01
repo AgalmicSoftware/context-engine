@@ -2,6 +2,7 @@ import { isWorkerAuthorizedLitConfig } from '../../../../shared/litChipotleActio
 import { toStr } from '../../utilities/shared/primitives.js';
 import { DEFAULT_CHIPOTLE_ACTION } from '../../utilities/crypto/litChipotleCatalog.js';
 import type { WorkerSecretSyncResult, WorkerSecretsLike } from '../shellTypes';
+import { tr } from '../../utilities/i18n/translate';
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -156,7 +157,7 @@ export const syncWorkerLitActionProvisionAfterDeploy = async ({
   const resolvedWorkerUrl = toTrimmedString(workerUrl);
   if (!resolvedWorkerUrl) {
     return {
-      warning: 'Worker URL unavailable; unable to auto-provision the Lit action.',
+      warning: tr('Worker URL unavailable; unable to auto-provision the Lit action.'),
       note: '',
       synced: false,
     };
@@ -164,7 +165,7 @@ export const syncWorkerLitActionProvisionAfterDeploy = async ({
 
   if (!toTrimmedString(account)) {
     return {
-      warning: 'Connect a wallet, then re-save the worker to auto-provision the Lit action.',
+      warning: tr('Connect a wallet, then re-save the worker to auto-provision the Lit action.'),
       note: '',
       synced: false,
     };
@@ -197,8 +198,9 @@ export const syncWorkerLitActionProvisionAfterDeploy = async ({
       const litAuthorizationSigner = toTrimmedString(result?.litAuthorizationSigner);
       if (!litActionCid || !isWorkerAuthorizedLitConfig({ litAuthorizationVersion, litAuthorizationSigner })) {
         return {
-          warning:
+          warning: tr(
             'Lit provisioning did not return Worker authorization details. Upgrade the session Worker and reprovision Lit.',
+          ),
           note: '',
           synced: false,
         };
@@ -216,7 +218,7 @@ export const syncWorkerLitActionProvisionAfterDeploy = async ({
       }
       return {
         warning: '',
-        note: 'Lit action auto-provisioned.',
+        note: tr('Lit action auto-provisioned.'),
         synced: true,
         litActionCid,
         litAuthorizationVersion,
@@ -250,7 +252,7 @@ export const syncWorkerLitActionProvisionAfterDeploy = async ({
   }
 
   return {
-    warning: toErrorMessage(lastErr) || 'Failed to auto-provision the Lit action.',
+    warning: toErrorMessage(lastErr) || tr('Failed to auto-provision the Lit action.'),
     note: '',
     synced: false,
   };
@@ -287,7 +289,7 @@ export const syncWorkerLitSessionBootstrapAfterDeploy = async <TResult extends A
   const resolvedWorkerUrl = toTrimmedString(workerUrl);
   if (!resolvedWorkerUrl) {
     return {
-      warning: 'Worker URL unavailable; unable to auto-bootstrap the Lit session account.',
+      warning: tr('Worker URL unavailable; unable to auto-bootstrap the Lit session account.'),
       note: '',
       synced: false,
     };
@@ -295,7 +297,7 @@ export const syncWorkerLitSessionBootstrapAfterDeploy = async <TResult extends A
 
   if (!toTrimmedString(account)) {
     return {
-      warning: 'Connect a wallet, then re-save the worker to auto-bootstrap the Lit session account.',
+      warning: tr('Connect a wallet, then re-save the worker to auto-bootstrap the Lit session account.'),
       note: '',
       synced: false,
     };
@@ -335,7 +337,7 @@ export const syncWorkerLitSessionBootstrapAfterDeploy = async <TResult extends A
         !isWorkerAuthorizedLitConfig({ litAuthorizationVersion, litAuthorizationSigner })
       ) {
         return {
-          warning: 'Lit bootstrap did not return the full Lit session credentials.',
+          warning: tr('Lit bootstrap did not return the full Lit session credentials.'),
           note: '',
           synced: false,
         };
@@ -356,7 +358,7 @@ export const syncWorkerLitSessionBootstrapAfterDeploy = async <TResult extends A
       }
       return {
         warning: '',
-        note: 'Lit session account auto-created.',
+        note: tr('Lit session account auto-created.'),
         synced: true,
         apiBase,
         litActionCid,
@@ -392,7 +394,7 @@ export const syncWorkerLitSessionBootstrapAfterDeploy = async <TResult extends A
   }
 
   return {
-    warning: toErrorMessage(lastErr) || 'Failed to auto-bootstrap the Lit session account.',
+    warning: toErrorMessage(lastErr) || tr('Failed to auto-bootstrap the Lit session account.'),
     note: '',
     synced: false,
   };
@@ -402,11 +404,12 @@ export const withLitBootstrapSyncStatus = (
   baseStatus = '',
   { warning = '', note = '' }: Partial<LitBootstrapSyncResult> = {},
 ): string => {
+  // i18n-ignore: the deploy status reads as an error unless it says "worker deployed" (sessionWizardDeployErrors.ts)
   const status = toTrimmedString(baseStatus) || 'Worker deployed.';
   const warningText = toTrimmedString(warning);
   const noteText = toTrimmedString(note);
-  if (warningText) return `${status} Lit bootstrap warning: ${warningText}`;
-  if (noteText) return `${status} Lit bootstrap note: ${noteText}`;
+  if (warningText) return tr('{status} Lit bootstrap warning: {warning}', { status, warning: warningText });
+  if (noteText) return tr('{status} Lit bootstrap note: {note}', { status, note: noteText });
   return status;
 };
 
@@ -414,10 +417,11 @@ export const withLitProvisionSyncStatus = (
   baseStatus = '',
   { warning = '', note = '' }: Partial<LitProvisionSyncResult> = {},
 ): string => {
+  // i18n-ignore: the deploy status reads as an error unless it says "worker deployed" (sessionWizardDeployErrors.ts)
   const status = toTrimmedString(baseStatus) || 'Worker deployed.';
   const warningText = toTrimmedString(warning);
   const noteText = toTrimmedString(note);
-  if (warningText) return `${status} Lit provisioning warning: ${warningText}`;
-  if (noteText) return `${status} Lit provisioning note: ${noteText}`;
+  if (warningText) return tr('{status} Lit provisioning warning: {warning}', { status, warning: warningText });
+  if (noteText) return tr('{status} Lit provisioning note: {note}', { status, note: noteText });
   return status;
 };

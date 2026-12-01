@@ -3,6 +3,7 @@ import { Button } from 'reactstrap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCaretDown, faCaretUp } from '@fortawesome/free-solid-svg-icons';
 import styles from './Account.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type AiSettingsRecord = Record<string, unknown> & {
   mode?: unknown;
@@ -66,6 +67,8 @@ const nestedRecord = (source: unknown, key: string): Record<string, unknown> => 
 
 const inputValue = (value: unknown): string => (value == null ? '' : String(value));
 
+const REASONING_LEVEL_LABELS: Record<string, string> = { low: tr('Low'), medium: tr('Medium'), high: tr('High') };
+
 const LoginSettingsAiConfigContent = ({
   aiDisplay,
   aiPresetKey,
@@ -110,19 +113,19 @@ const LoginSettingsAiConfigContent = ({
     <>
       <label className={styles.aiSettingsInlineToggle}>
         <input type="checkbox" checked={useLocalAi} onChange={handleAiToggleLocal} />
-        <span>Use local override</span>
+        <span>{tr('Use local override')}</span>
       </label>
       <div className={styles.aiSessionDefault}>
         <span>{sessionDefaultBadgeText}</span>
         {useLocalAi ? (
           <Button size="sm" color="secondary" outline onClick={handleClearAiSettings}>
-            Clear
+            {tr('Clear')}
           </Button>
         ) : null}
       </div>
       <div className={styles.aiSettingsGrid}>
         <div className={styles.aiSettingsRow}>
-          <label className={styles.aiSettingsLabel}>Model preset</label>
+          <label className={styles.aiSettingsLabel}>{tr('Model preset')}</label>
           <select
             className={`${styles.aiSettingsSelect} ${styles.aiPresetSelect}`}
             value={aiPresetKey}
@@ -136,12 +139,14 @@ const LoginSettingsAiConfigContent = ({
             ))}
           </select>
           <div className={styles.aiSettingsHint}>
-            Presets keep provider and model selection in sync. Choose Custom to edit provider/model details directly.
+            {tr(
+              'Presets keep provider and model selection in sync. Choose Custom to edit provider/model details directly.',
+            )}
           </div>
         </div>
 
         <div className={styles.aiSettingsRow}>
-          <label className={styles.aiSettingsLabel}>API key ({aiProviderLabel})</label>
+          <label className={styles.aiSettingsLabel}>{tr('API key ({provider})', { provider: aiProviderLabel })}</label>
           <input
             className={styles.aiSettingsInput}
             type="password"
@@ -157,7 +162,7 @@ const LoginSettingsAiConfigContent = ({
       {showReasoningControls && (
         <>
           <div className={styles.aiReasoningControl}>
-            <label className={styles.aiSettingsLabel}>Reasoning effort</label>
+            <label className={styles.aiSettingsLabel}>{tr('Reasoning effort')}</label>
             <div className={styles.aiReasoningButtons}>
               {reasoningLevels.map((level) => (
                 <button
@@ -168,11 +173,13 @@ const LoginSettingsAiConfigContent = ({
                   disabled={!useLocalAi}
                   aria-pressed={reasoningEffort === level}
                 >
-                  {level.charAt(0).toUpperCase() + level.slice(1)}
+                  {REASONING_LEVEL_LABELS[level] || level.charAt(0).toUpperCase() + level.slice(1)}
                 </button>
               ))}
             </div>
-            <div className={styles.aiSettingsHint}>Applied only to GPT-5 and OpenAI-compatible reasoning models.</div>
+            <div className={styles.aiSettingsHint}>
+              {tr('Applied only to GPT-5 and OpenAI-compatible reasoning models.')}
+            </div>
           </div>
 
           <div className={styles.aiPerTaskSection}>
@@ -182,7 +189,7 @@ const LoginSettingsAiConfigContent = ({
               onClick={() => toggleAiSettingsSection('aiPerTask')}
               aria-expanded={isPerTaskOpen}
             >
-              <span>Per-Task Reasoning</span>
+              <span>{tr('Per-Task Reasoning')}</span>
               <FontAwesomeIcon icon={isPerTaskOpen ? faCaretUp : faCaretDown} className={styles.aiSettingsToggleIcon} />
             </button>
             {isPerTaskOpen && (
@@ -199,10 +206,10 @@ const LoginSettingsAiConfigContent = ({
                       onChange={(event) => updateAiTaskReasoningField(row.key, event.target.value)}
                       disabled={!useLocalAi}
                     >
-                      <option value="">Global default</option>
-                      <option value="low">Low</option>
-                      <option value="medium">Medium</option>
-                      <option value="high">High</option>
+                      <option value="">{tr('Global default')}</option>
+                      <option value="low">{tr('Low')}</option>
+                      <option value="medium">{tr('Medium')}</option>
+                      <option value="high">{tr('High')}</option>
                     </select>
                   </div>
                 ))}
@@ -219,28 +226,28 @@ const LoginSettingsAiConfigContent = ({
           onClick={() => toggleAiSettingsSection('aiAdvanced')}
           aria-expanded={isAdvancedOpen}
         >
-          <span>Advanced</span>
+          <span>{tr('Advanced')}</span>
           <FontAwesomeIcon icon={isAdvancedOpen ? faCaretUp : faCaretDown} className={styles.aiSettingsToggleIcon} />
         </button>
         {isAdvancedOpen && (
           <div className={styles.aiSettingsGrid}>
             <div className={styles.aiSettingsRow}>
-              <label className={styles.aiSettingsLabel}>Provider</label>
+              <label className={styles.aiSettingsLabel}>{tr('Provider')}</label>
               <select
                 className={styles.aiSettingsSelect}
                 value={inputValue(aiDisplay.mode || 'openai')}
                 onChange={handleAiModeChange}
                 disabled={!useLocalAi}
               >
-                <option value="anthropic">Anthropic</option>
-                <option value="openai">OpenAI</option>
-                <option value="openrouter">OpenRouter</option>
-                <option value="custom">Custom RPC</option>
+                <option value="anthropic">{/* i18n-ignore: brand name */}Anthropic</option>
+                <option value="openai">{/* i18n-ignore: brand name */}OpenAI</option>
+                <option value="openrouter">{/* i18n-ignore: brand name */}OpenRouter</option>
+                <option value="custom">{tr('Custom RPC')}</option>
               </select>
             </div>
 
             <div className={styles.aiSettingsRow}>
-              <label className={styles.aiSettingsLabel}>Fast model</label>
+              <label className={styles.aiSettingsLabel}>{tr('Fast model')}</label>
               <input
                 className={styles.aiSettingsInput}
                 type="text"
@@ -251,7 +258,7 @@ const LoginSettingsAiConfigContent = ({
             </div>
 
             <div className={styles.aiSettingsRow}>
-              <label className={styles.aiSettingsLabel}>Thinking model</label>
+              <label className={styles.aiSettingsLabel}>{tr('Thinking model')}</label>
               <input
                 className={styles.aiSettingsInput}
                 type="text"
@@ -264,7 +271,7 @@ const LoginSettingsAiConfigContent = ({
             {showCustomFields && (
               <>
                 <div className={styles.aiSettingsRow}>
-                  <label className={styles.aiSettingsLabel}>Custom RPC URL</label>
+                  <label className={styles.aiSettingsLabel}>{tr('Custom RPC URL')}</label>
                   <input
                     className={styles.aiSettingsInput}
                     type="text"
@@ -274,7 +281,7 @@ const LoginSettingsAiConfigContent = ({
                   />
                 </div>
                 <div className={`${styles.aiSettingsRow} ${styles.aiSettingsRowFull}`}>
-                  <label className={styles.aiSettingsLabel}>Functions JSON</label>
+                  <label className={styles.aiSettingsLabel}>{tr('Functions JSON')}</label>
                   <textarea
                     className={styles.aiSettingsTextarea}
                     value={inputValue(customProvider.functions)}
@@ -286,21 +293,21 @@ const LoginSettingsAiConfigContent = ({
             )}
 
             <div className={styles.aiSettingsRow}>
-              <label className={styles.aiSettingsLabel}>Transcription provider</label>
+              <label className={styles.aiSettingsLabel}>{tr('Transcription provider')}</label>
               <select
                 className={styles.aiSettingsSelect}
                 value={inputValue(transcription.provider || 'openai')}
                 onChange={(event) => updateAiTranscriptionField('provider', event.target.value)}
                 disabled={!useLocalAi}
               >
-                <option value="openai">OpenAI</option>
-                <option value="custom">Custom RPC</option>
-                <option value="local">Local (future)</option>
+                <option value="openai">{/* i18n-ignore: brand name */}OpenAI</option>
+                <option value="custom">{tr('Custom RPC')}</option>
+                <option value="local">{tr('Local (future)')}</option>
               </select>
             </div>
 
             <div className={styles.aiSettingsRow}>
-              <label className={styles.aiSettingsLabel}>Transcription model</label>
+              <label className={styles.aiSettingsLabel}>{tr('Transcription model')}</label>
               <input
                 className={styles.aiSettingsInput}
                 type="text"
@@ -312,7 +319,7 @@ const LoginSettingsAiConfigContent = ({
 
             {showCustomTranscription && (
               <div className={styles.aiSettingsRow}>
-                <label className={styles.aiSettingsLabel}>Transcription RPC URL</label>
+                <label className={styles.aiSettingsLabel}>{tr('Transcription RPC URL')}</label>
                 <input
                   className={styles.aiSettingsInput}
                   type="text"
@@ -332,10 +339,10 @@ const LoginSettingsAiConfigContent = ({
         </div>
         <div className={styles.aiSettingsActions}>
           <Button size="sm" color="info" onClick={handleSaveAiSettings} disabled={!aiSettingsDirty}>
-            Save
+            {tr('Save')}
           </Button>
           <Button size="sm" color="secondary" outline onClick={handleClearAiSettings}>
-            Clear local
+            {tr('Clear local')}
           </Button>
         </div>
       </div>

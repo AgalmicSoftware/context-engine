@@ -18,6 +18,7 @@ import {
 import { toStr } from '../shared/primitives.js';
 import { createLogger } from '../logging.js';
 import { defaultCorsProxyAllowDemoFallback, resolveWorkerSessionContext } from './workerSessionResolution.js';
+import { tr } from '../i18n/translate';
 
 const rpcLog = createLogger('rpc');
 
@@ -132,14 +133,15 @@ export const getCorsProxyUrlOrThrow = async (opts: any = {}): Promise<string> =>
 
   const status = toStr(resolved.status).toLowerCase();
   if (status === 'wallet-required') {
-    throw new Error('Connect a wallet to unlock the worker URL.');
+    throw new Error(tr('Connect a wallet to unlock the worker URL.'));
   }
   if (status === 'lit-unavailable') {
-    throw new Error('Lit hooks not initialized; connect a wallet to unlock the worker URL.');
+    throw new Error(tr('Lit hooks not initialized; connect a wallet to unlock the worker URL.'));
   }
   if (status === 'locked' || status === 'encrypted') {
-    throw new Error('Worker URL is encrypted and locked. Ask an admin to unlock it.');
+    throw new Error(tr('Worker URL is encrypted and locked. Ask an admin to unlock it.'));
   }
+  // i18n-ignore: matched by web3/contractHelpers.ts and UserPage/CompareAddresses.tsx
   throw new Error('Worker URL is not configured.');
 };
 

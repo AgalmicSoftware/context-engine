@@ -12,6 +12,7 @@ import { WELCOME_SLIDES, getWelcomeSlide } from './welcomeSlides.js';
 
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faArrowRight, faArrowLeft } from '@fortawesome/free-solid-svg-icons';
+import { tr } from '../../utilities/i18n/translate';
 
 type OnboardingWalkthroughProps = {
   changeTabFunction: (tabIndex: number) => void;
@@ -76,7 +77,7 @@ class OnboardingWalkthrough extends Component<OnboardingWalkthroughProps, Onboar
     } else {
       return (
         <button onClick={this.clickFinalButton} className={`${styles.openSidebarButton} ${styles.getStartedButton}`}>
-          See Tools
+          {tr('See Tools')}
         </button>
       );
     }

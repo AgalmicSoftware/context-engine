@@ -14,6 +14,7 @@ import { normalizeRatingAnswer } from '../../../../../shared/questions/ratingSca
 import { normalizeRatingScale } from '../../../utilities/survey/ratingValue';
 import type { AgentQuestion } from '../../../utilities/session/agentSessionData';
 import type { AgentAnswerInput } from '../../../utilities/session/agentSessionBackend';
+import { tr } from '../../../utilities/i18n/translate';
 
 type AgentQuestionPileProps = {
   activeIndex: number;
@@ -82,7 +83,7 @@ const AgentQuestionPile = ({
   if (status === 'loading') {
     return (
       <div className={styles.agentListPanel} data-testid="ce-agent-http-questions">
-        Loading questions...
+        {tr('Loading questions...')}
       </div>
     );
   }
@@ -90,7 +91,7 @@ const AgentQuestionPile = ({
   if (!activeQuestion) {
     return (
       <div className={styles.agentListPanel} data-testid="ce-agent-http-questions">
-        <div className={styles.agentListEmpty}>No answerable questions are available for this session.</div>
+        <div className={styles.agentListEmpty}>{tr('No answerable questions are available for this session.')}</div>
       </div>
     );
   }
@@ -102,9 +103,9 @@ const AgentQuestionPile = ({
   const alreadySubmitted = submitted.has(questionId) || activeQuestion.answeredByUser;
   const submitDisabled = !canSubmit || isSubmitting || alreadySubmitted || activeQuestion.answerable === false;
   const submitDisabledReason = alreadySubmitted
-    ? 'Already submitted'
+    ? tr('Already submitted')
     : activeQuestion.answerable === false
-      ? 'Not answerable from this session'
+      ? tr('Not answerable from this session')
       : disabledReason;
 
   let questionComponent: React.ReactNode;
@@ -167,7 +168,7 @@ const AgentQuestionPile = ({
   } else {
     questionComponent = (
       <SurveyAudioFieldInput
-        placeholder="Your response..."
+        placeholder={tr('Your response...')}
         value={String(answer.text || answer.value || '')}
         updateFunction={(value: string) => updateAnswer(questionId, { text: value, value })}
         toggleEncryption={() => undefined}
@@ -183,9 +184,7 @@ const AgentQuestionPile = ({
   return (
     <section className={styles.agentListPanel} data-testid="ce-agent-http-questions">
       <div className={styles.agentListHeader}>
-        <span>
-          Question {activeIndex + 1} of {questions.length}
-        </span>
+        <span>{tr('Question {number} of {total}', { number: activeIndex + 1, total: questions.length })}</span>
         <div className={styles.agentPileNav}>
           <button
             type="button"
@@ -193,7 +192,7 @@ const AgentQuestionPile = ({
             data-testid="ce-agent-http-question-prev"
             onClick={() => onActiveIndexChange(Math.max(0, activeIndex - 1))}
             disabled={activeIndex <= 0}
-            aria-label="Previous agent question"
+            aria-label={tr('Previous agent question')}
           >
             <FontAwesomeIcon icon={faChevronLeft} />
           </button>
@@ -203,7 +202,7 @@ const AgentQuestionPile = ({
             data-testid="ce-agent-http-question-next"
             onClick={() => onActiveIndexChange(Math.min(questions.length - 1, activeIndex + 1))}
             disabled={activeIndex >= questions.length - 1}
-            aria-label="Next agent question"
+            aria-label={tr('Next agent question')}
           >
             <FontAwesomeIcon icon={faChevronRight} />
           </button>
@@ -241,7 +240,7 @@ const AgentQuestionPile = ({
                 onClick={() => onSubmitAnswer(activeQuestion, answer)}
               >
                 <FontAwesomeIcon icon={faPaperPlane} />
-                <span>{isSubmitting ? 'Submitting' : 'Submit'}</span>
+                <span>{isSubmitting ? tr('Submitting') : tr('Submit')}</span>
               </button>
               {submitDisabled && submitDisabledReason ? (
                 <span className={styles.agentSubmitDisabledReason}>{submitDisabledReason}</span>

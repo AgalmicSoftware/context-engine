@@ -7,6 +7,7 @@ import SurveyResultsQuestionTableRow, {
   SURVEY_RESULTS_TABLE_BOOKMARK_STYLE,
   SURVEY_RESULTS_TABLE_CELL_STYLE,
 } from './SurveyResultsQuestionTableRow';
+import { tr } from '../../utilities/i18n/translate';
 
 type SurveyResultsQuestionTableProps = {
   bookmarkedQuestionIDs?: string[];
@@ -45,17 +46,17 @@ const SurveyResultsQuestionTable = ({
     <Table striped bordered hover size="sm" className={styleMap.questionIdTable}>
       <thead>
         <tr>
-          <th style={SURVEY_RESULTS_TABLE_CELL_STYLE}>Question ID</th>
+          <th style={SURVEY_RESULTS_TABLE_CELL_STYLE}>{tr('Question ID')}</th>
           <th style={SURVEY_RESULTS_SORTABLE_HEADER_STYLE} onClick={() => onSort('prompt')}>
-            Prompt {getSortIndicator('prompt', sortBy, sortAsc)}
+            {tr('Prompt')} {getSortIndicator('prompt', sortBy, sortAsc)}
           </th>
           <th style={SURVEY_RESULTS_SORTABLE_HEADER_STYLE} onClick={() => onSort('type')}>
-            Type {getSortIndicator('type', sortBy, sortAsc)}
+            {tr('Type')} {getSortIndicator('type', sortBy, sortAsc)}
           </th>
           <th style={SURVEY_RESULTS_SORTABLE_HEADER_STYLE} onClick={() => onSort('responses')}>
-            Responses {getSortIndicator('responses', sortBy, sortAsc)}
+            {tr('Responses')} {getSortIndicator('responses', sortBy, sortAsc)}
           </th>
-          <th style={SURVEY_RESULTS_TABLE_CELL_STYLE}>Actions</th>
+          <th style={SURVEY_RESULTS_TABLE_CELL_STYLE}>{tr('Actions')}</th>
         </tr>
       </thead>
       <tbody>

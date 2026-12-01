@@ -1827,6 +1827,7 @@ export const createSessionSbtCacheController = (host = {}) => {
 
       const sbtInfo = await contractScripts.getSbtMetadata('none', sbtAddressOriginalCase, slug);
       if (!sbtInfo) {
+        // i18n-ignore: cache refresh error, logged
         throw new Error(`Failed to fetch metadata for new SBT ${sbtAddressOriginalCase}.`);
       }
 
@@ -1931,6 +1932,7 @@ export const createSessionSbtCacheController = (host = {}) => {
       try {
         const sbtInfo = await contractScripts.getSbtMetadata('none', sbtAddressOriginalCase, slug);
         if (!sbtInfo) {
+          // i18n-ignore: cache refresh error, logged
           throw new Error(`Failed to get metadata for SBT ${sbtAddressOriginalCase} during SBTActivity event.`);
         }
         fetchedSbtInfo = sbtInfo;

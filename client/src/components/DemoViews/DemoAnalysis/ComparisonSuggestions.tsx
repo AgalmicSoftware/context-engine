@@ -1,5 +1,6 @@
 import { getSegmentDisplayName } from '../../../utilities/demo/demoAnalysisMath.js';
 import styles from './DemoAnalysisWorkspace.module.scss';
+import { tr } from '../../../utilities/i18n/translate';
 
 export type ComparisonSuggestion = {
   questionId: string;
@@ -24,8 +25,8 @@ const ComparisonSuggestions = ({
   if (!Array.isArray(suggestions) || suggestions.length === 0) {
     return (
       <section className={`${styles.panel} ${styles.suggestionPanel}`}>
-        <h3 className={styles.panelTitle}>Comparison Suggestions</h3>
-        <p className={styles.emptyHint}>No suggestion pairs are available for the current selection.</p>
+        <h3 className={styles.panelTitle}>{tr('Comparison Suggestions')}</h3>
+        <p className={styles.emptyHint}>{tr('No suggestion pairs are available for the current selection.')}</p>
       </section>
     );
   }
@@ -34,9 +35,9 @@ const ComparisonSuggestions = ({
     <section className={`${styles.panel} ${styles.suggestionPanel}`}>
       <div className={styles.panelHeader}>
         <div>
-          <h3 className={styles.panelTitle}>Comparison Suggestions</h3>
+          <h3 className={styles.panelTitle}>{tr('Comparison Suggestions')}</h3>
           <p className={styles.panelMeta}>
-            Click a suggestion to load both groups and jump to the most revealing question behind the split.
+            {tr('Click a suggestion to load both groups and jump to the most revealing question behind the split.')}
           </p>
         </div>
       </div>
@@ -57,7 +58,7 @@ const ComparisonSuggestions = ({
               >
                 <span className={styles.suggestionPair}>
                   {getSegmentDisplayName(suggestion.pair[0])}
-                  <span className={styles.suggestionVs}>vs</span>
+                  <span className={styles.suggestionVs}>{tr('vs')}</span>
                   {getSegmentDisplayName(suggestion.pair[1])}
                 </span>
                 <span className={styles.suggestionQuestion}>{suggestion.questionText}</span>

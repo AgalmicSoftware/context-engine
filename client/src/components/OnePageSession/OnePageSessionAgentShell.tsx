@@ -16,6 +16,7 @@ import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import LazyFallback from '../Shared/LazyFallback';
 import WorkerGroupMembershipPanel from './WorkerGroupMembershipPanel';
 import styles from './OnePageSession.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 const PolisReport = React.lazy(() => import('../PolisReport/PolisReport'));
 const PolisReportCompat = PolisReport as React.ComponentType<Record<string, unknown>>;
@@ -126,12 +127,13 @@ const OnePageSessionAgentShell = ({
             data-testid={E2E_TESTIDS.AGENT_HTTP_SIGN_IN_NOTICE}
             fade={false}
           >
-            <strong>Agent-enabled session</strong>
+            <strong>{tr('Agent-enabled session')}</strong>
             {AGENT_TOKEN_LOGIN_OFFERED ? (
               <>
                 <span>
-                  Sign in with a Context Engine agent token to view questions, access groups, and participant-visible
-                  results in the web client.
+                  {tr(
+                    'Sign in with a Context Engine agent token to view questions, access groups, and participant-visible results in the web client.',
+                  )}
                 </span>
                 <button
                   type="button"
@@ -139,11 +141,13 @@ const OnePageSessionAgentShell = ({
                   data-testid="ce-agent-http-login-open"
                   onClick={onOpenLoginModal}
                 >
-                  Log in with agent token
+                  {tr('Log in with agent token')}
                 </button>
               </>
             ) : (
-              <span>This session is for agents. Signing in here with an agent token is switched off for now.</span>
+              <span>
+                {tr('This session is for agents. Signing in here with an agent token is switched off for now.')}
+              </span>
             )}
           </Alert>
         </div>
@@ -168,11 +172,11 @@ const OnePageSessionAgentShell = ({
             data-testid="ce-agent-http-refresh"
           >
             <FontAwesomeIcon icon={faSyncAlt} />
-            <span>Refresh</span>
+            <span>{tr('Refresh')}</span>
           </button>
         </header>
         <div className={styles.agentAuthBar}>
-          <span className={styles.agentAuthIndicator}>Signed in with an agent credential</span>
+          <span className={styles.agentAuthIndicator}>{tr('Signed in with an agent credential')}</span>
           <button
             type="button"
             className={styles.agentLogoutButton}
@@ -180,15 +184,15 @@ const OnePageSessionAgentShell = ({
             onClick={onLogout}
           >
             <FontAwesomeIcon icon={faSignOutAlt} />
-            <span>Logout</span>
+            <span>{tr('Logout')}</span>
           </button>
         </div>
         <div className={styles.agentGrid}>
-          <Suspense fallback={<LazyFallback label="Loading agent questions..." minHeight="20vh" />}>
+          <Suspense fallback={<LazyFallback label={tr('Loading agent questions...')} minHeight="20vh" />}>
             <AgentQuestionPile
               activeIndex={agentQuestionPileIndex}
               canSubmit={envelopeAllowsSubmit(agentClientEnvelope, agentSessionMeta)}
-              disabledReason="Submitting from the client is not enabled for this deployment yet."
+              disabledReason={tr('Submitting from the client is not enabled for this deployment yet.')}
               questions={agentQuestions}
               status={agentQuestionsStatus}
               submittedQuestionIds={agentSubmittedQuestionIds}
@@ -198,7 +202,7 @@ const OnePageSessionAgentShell = ({
               onSubmitAnswer={onSubmitAnswer}
             />
           </Suspense>
-          <Suspense fallback={<LazyFallback label="Loading agent groups..." minHeight="20vh" />}>
+          <Suspense fallback={<LazyFallback label={tr('Loading agent groups...')} minHeight="20vh" />}>
             <AgentBucketCards cards={loadAgentGroups(agentClientEnvelope)} onReconnect={onOpenLoginModal} />
           </Suspense>
           <WorkerGroupMembershipPanel
@@ -214,7 +218,7 @@ const OnePageSessionAgentShell = ({
             data-testid="ce-agent-http-results"
           >
             <div className={styles.agentListHeader}>
-              <span>Results</span>
+              <span>{tr('Results')}</span>
               <div className={styles.agentTabs}>
                 <button
                   type="button"
@@ -222,7 +226,7 @@ const OnePageSessionAgentShell = ({
                   aria-pressed={mode === 'polis'}
                   onClick={() => onResultsModeChange('polis')}
                 >
-                  Report
+                  {tr('Report')}
                 </button>
                 <button
                   type="button"
@@ -230,24 +234,28 @@ const OnePageSessionAgentShell = ({
                   aria-pressed={mode === 'debateAtlas'}
                   onClick={() => onResultsModeChange('debateAtlas')}
                 >
-                  Debate Atlas
+                  {tr('Debate Atlas')}
                 </button>
               </div>
             </div>
             <div className={styles.agentListEmpty} data-testid="ce-agent-http-generated-results-unsupported">
-              AI-generated Circles, Breakdown, and Risk Matrix views are not available in the agent web shell yet. Use a
-              standard session page with admin Worker access to generate those private drafts.
+              {tr(
+                'AI-generated Circles, Breakdown, and Risk Matrix views are not available in the agent web shell yet. Use a standard session page with admin Worker access to generate those private drafts.',
+              )}
             </div>
-            {agentResultsStatus === 'loading' ? <div className={styles.agentListEmpty}>Loading results...</div> : null}
+            {agentResultsStatus === 'loading' ? (
+              <div className={styles.agentListEmpty}>{tr('Loading results...')}</div>
+            ) : null}
             {mode === 'polis' && agentPolisDataset ? (
               <>
                 {agentPolisDataset.synthesized ? (
                   <p className={styles.agentReportApprox} data-testid="ce-agent-http-report-approx">
-                    Approximate report: raw participant vectors are not available yet, so this view synthesizes a
-                    deterministic aggregate dataset.
+                    {tr(
+                      'Approximate report: raw participant vectors are not available yet, so this view synthesizes a deterministic aggregate dataset.',
+                    )}
                   </p>
                 ) : null}
-                <Suspense fallback={<LazyFallback label="Loading Polis report..." minHeight="20vh" />}>
+                <Suspense fallback={<LazyFallback label={tr('Loading Polis report...')} minHeight="20vh" />}>
                   <PolisReportCompat
                     onePageDemo={true}
                     miniMode={true}
@@ -276,10 +284,10 @@ const OnePageSessionAgentShell = ({
               </>
             ) : null}
             {mode === 'polis' && !agentPolisDataset && agentResultsStatus !== 'loading' ? (
-              <div className={styles.agentListEmpty}>No participant-visible results are available yet.</div>
+              <div className={styles.agentListEmpty}>{tr('No participant-visible results are available yet.')}</div>
             ) : null}
             {mode === 'debateAtlas' ? (
-              <Suspense fallback={<LazyFallback label="Loading debate atlas prompt..." minHeight="20vh" />}>
+              <Suspense fallback={<LazyFallback label={tr('Loading debate atlas prompt...')} minHeight="20vh" />}>
                 <AgentDebateMapPanel questions={agentQuestions} results={agentResults} />
               </Suspense>
             ) : null}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { RecoveryKeyDisplay } from '../Shared/RecoveryKeyDialog';
+import { tr } from '../../utilities/i18n/translate';
 
 // Deliberately separate from wizard drafts and deployment status/cache objects.
 export const useRecoveryKeyCustody = (identity: string) => {
@@ -31,13 +32,13 @@ export const useRecoveryKeyCustody = (identity: string) => {
   const presentRecoveryKey = useCallback(
     async (value: RecoveryKeyDisplay) => {
       if (!active.current || currentIdentity.current !== identity)
-        throw new Error('Deployment context changed. Export the recovery key from Backup & restore.');
+        throw new Error(tr('Deployment context changed. Export the recovery key from Backup & restore.'));
       updateOperatorRecoveryKey(null);
       setRecoveryDisplay(value);
       const continued = await new Promise<boolean>((resolve) => {
         continuation.current = resolve;
       });
-      if (!continued) throw new Error('Deployment context changed. Export the recovery key from Backup & restore.');
+      if (!continued) throw new Error(tr('Deployment context changed. Export the recovery key from Backup & restore.'));
     },
     [identity],
   );

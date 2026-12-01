@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 
 import styles from './PolicyGlobe.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 export const POLICY_FILTERS = {
   live: 'live',
@@ -64,10 +65,10 @@ export type PolicyGlobeProps = {
 };
 
 const FILTER_OPTIONS: Array<{ id: PolicyFilterId; label: string }> = [
-  { id: POLICY_FILTERS.live, label: 'Live' },
-  { id: POLICY_FILTERS.proposed, label: 'Proposed' },
-  { id: POLICY_FILTERS.inactive, label: 'Inactive' },
-  { id: POLICY_FILTERS.all, label: 'All' },
+  { id: POLICY_FILTERS.live, label: tr('Live') },
+  { id: POLICY_FILTERS.proposed, label: tr('Proposed') },
+  { id: POLICY_FILTERS.inactive, label: tr('Inactive') },
+  { id: POLICY_FILTERS.all, label: tr('All') },
 ];
 
 const FILTER_STYLE_CLASS_BY_ID: Record<PolicyFilterId, string> = {
@@ -293,7 +294,7 @@ export const getPolicyStatusLabel = (entry: PolicyEntry = {}) => {
   const normalizedStatus = formatStatusLabel(entry.status);
 
   if (normalizedStatus) return normalizedStatus;
-  return getPolicyStatusGroup(entry) === POLICY_FILTERS.proposed ? 'Proposed' : 'Live';
+  return getPolicyStatusGroup(entry) === POLICY_FILTERS.proposed ? tr('Proposed') : tr('Live');
 };
 
 const getPolicyDotOffset = (statusGroup: PolicyFilterId): GlobeCoordinates => {
@@ -303,9 +304,9 @@ const getPolicyDotOffset = (statusGroup: PolicyFilterId): GlobeCoordinates => {
 };
 
 const getPolicyGroupTitle = (statusGroup: PolicyFilterId) => {
-  if (statusGroup === POLICY_FILTERS.proposed) return 'Proposed / Pending';
-  if (statusGroup === POLICY_FILTERS.inactive) return 'Inactive / Blocked';
-  return 'Live / Enacted';
+  if (statusGroup === POLICY_FILTERS.proposed) return tr('Proposed / Pending');
+  if (statusGroup === POLICY_FILTERS.inactive) return tr('Inactive / Blocked');
+  return tr('Live / Enacted');
 };
 
 export const getJurisdictionFlag = (jurisdiction: string | number = '') => getJurisdictionRule(jurisdiction).flag;
@@ -338,7 +339,7 @@ const buildGlobeDots = (entries: PolicyEntry[] = []) => {
     const baseCoordinates = GLOBE_COORDINATES[jurisdictionRule.anchor] || GLOBE_COORDINATES.international;
     const positionOffset = getPolicyDotOffset(statusGroup);
     const dotKey = `${jurisdictionRule.anchor}-${statusGroup}`;
-    const label = entry.jurisdiction || 'International';
+    const label = entry.jurisdiction || tr('International');
 
     if (!dotsByKey.has(dotKey)) {
       dotsByKey.set(dotKey, {
@@ -374,7 +375,12 @@ const PolicyGlobe = ({ entries = [], children }: PolicyGlobeProps) => {
   const globeDots = useMemo(() => buildGlobeDots(filteredEntries), [filteredEntries]);
 
   const FilterControlsElement = (
-    <div className={styles.filterRow} data-testid="ce-policy-filter-row" role="group" aria-label="Policy status filter">
+    <div
+      className={styles.filterRow}
+      data-testid="ce-policy-filter-row"
+      role="group"
+      aria-label={tr('Policy status filter')}
+    >
       {FILTER_OPTIONS.map((option) => {
         const isActive = option.id === filterStatus;
 
@@ -399,7 +405,7 @@ const PolicyGlobe = ({ entries = [], children }: PolicyGlobeProps) => {
   );
 
   const GlobeElement = (
-    <section className={styles.globeWrapper} data-testid="ce-policy-globe" aria-label="Policy status globe">
+    <section className={styles.globeWrapper} data-testid="ce-policy-globe" aria-label={tr('Policy status globe')}>
       {FilterControlsElement}
 
       <div className={styles.globe} aria-hidden="true">

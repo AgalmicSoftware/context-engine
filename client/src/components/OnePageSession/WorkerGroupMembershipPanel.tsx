@@ -54,6 +54,7 @@ import {
 import styles from './OnePageSession.module.scss';
 import { useSessionNames } from '../../utilities/session/useSessionNames';
 import { sessionNameLabels } from '../../utilities/session/sessionNames';
+import { tr } from '../../utilities/i18n/translate';
 
 export type WorkerGroupMembershipPanelProps = {
   envelope?: AgentClientLoginEnvelope;
@@ -139,13 +140,13 @@ const WorkerGroupMemberCountHelp = () => {
         id={id}
         className={styles.workerGroupDetailInfoButton}
         data-ce-control-appearance="frameless"
-        aria-label="About the member count"
+        aria-label={tr('About the member count')}
         onClick={(event) => event.currentTarget.focus()}
       >
         <FontAwesomeIcon icon={faQuestionCircle} />
       </button>
       <CETooltip target={id} placement="top" trigger="hover focus" autohide={false}>
-        Sign in to see how many have joined.
+        {tr('Sign in to see how many have joined.')}
       </CETooltip>
     </>
   );
@@ -166,11 +167,11 @@ const WorkerGroupBackControl = ({
   }, [onBack]);
   return onBack ? (
     <button ref={buttonRef} type="button" className={sbtPageStyles.backButton} onClick={onBack}>
-      ← Back to Groups
+      {tr('← Back to Groups')}
     </button>
   ) : (
     <a className={sbtPageStyles.backButton} href={buildWorkerGroupsPath({ sessionSlug, workerUrl })}>
-      ← Back to Groups
+      {tr('← Back to Groups')}
     </a>
   );
 };
@@ -267,14 +268,14 @@ const WorkerGroupDetailView = ({
                 }`}
                 aria-hidden="true"
               />
-              {isActive ? 'Joining open' : 'Joining closed'}
+              {isActive ? tr('Joining open') : tr('Joining closed')}
             </span>
             <button
               type="button"
               className={sbtPageStyles.copyButton}
               onClick={() => void copyGroupLink(group.groupId)}
-              aria-label={`Copy ${group.label} group link`}
-              title="Copy group link"
+              aria-label={tr('Copy {groupLabel} group link', { groupLabel: group.label })}
+              title={tr('Copy group link')}
             >
               <FontAwesomeIcon icon={faLink} />
             </button>
@@ -304,11 +305,11 @@ const WorkerGroupDetailView = ({
         </div>
         <div className={`${sbtPageStyles.rightColumn} ${styles.workerGroupDetailContent}`}>
           <section className={sbtPageStyles.statsSection}>
-            <h2 className={`${sbtPageStyles.sectionHeader} ${styles.workerGroupDetailStaticHeader}`}>STATS</h2>
+            <h2 className={`${sbtPageStyles.sectionHeader} ${styles.workerGroupDetailStaticHeader}`}>{tr('STATS')}</h2>
             <div className={sbtPageStyles.stats}>
               {hasVisibleMemberCount || !workerToken ? (
                 <p data-testid="ce-worker-group-member-count">
-                  <span className={sbtPageStyles.label}>Members:</span>
+                  <span className={sbtPageStyles.label}>{tr('Members:')}</span>
                   <span>
                     {hasVisibleMemberCount ? memberCount : '–'} / {memberLimitDisplay}
                   </span>
@@ -319,7 +320,7 @@ const WorkerGroupDetailView = ({
                       type="button"
                       onClick={onOpenMembers}
                       className={sbtPageStyles.expandButton}
-                      aria-label={`View ${group.label} members`}
+                      aria-label={tr('View {groupLabel} members', { groupLabel: group.label })}
                     >
                       <FontAwesomeIcon icon={faUser} />
                     </button>
@@ -327,14 +328,14 @@ const WorkerGroupDetailView = ({
                 </p>
               ) : (
                 <p>
-                  <span className={sbtPageStyles.label}>Member limit:</span>
+                  <span className={sbtPageStyles.label}>{tr('Member limit:')}</span>
                   <span>{memberLimitDisplay}</span>
                   {canViewMembers ? (
                     <button
                       type="button"
                       onClick={onOpenMembers}
                       className={sbtPageStyles.expandButton}
-                      aria-label={`View ${group.label} members`}
+                      aria-label={tr('View {groupLabel} members', { groupLabel: group.label })}
                     >
                       <FontAwesomeIcon icon={faUser} />
                     </button>
@@ -343,11 +344,11 @@ const WorkerGroupDetailView = ({
               )}
               <p>
                 <span className={sbtPageStyles.label}>
-                  {joinWindow.status === 'expired' ? 'Joining expired:' : 'Joining ends:'}
+                  {joinWindow.status === 'expired' ? tr('Joining expired:') : tr('Joining ends:')}
                 </span>
                 {joinWindow.status === 'never' ? (
                   <span>
-                    <FontAwesomeIcon icon={faInfinity} /> Never
+                    <FontAwesomeIcon icon={faInfinity} /> {tr('Never')}
                   </span>
                 ) : joinWindow.status === 'active' ? (
                   <time dateTime={group.joinEndsAt} title={joinWindow.fullDateText}>
@@ -358,14 +359,14 @@ const WorkerGroupDetailView = ({
                 )}
               </p>
               <p>
-                <span className={sbtPageStyles.label}>Join policy:</span>
+                <span className={sbtPageStyles.label}>{tr('Join policy:')}</span>
                 <span>{WORKER_GROUP_JOIN_LABELS[group.joinMode]}</span>
               </p>
               {group.memberVisibility !== 'session' && (
                 // The visibility line below names the session only for session-wide groups; every group's page
                 // links to its session.
                 <p data-testid="ce-worker-group-session">
-                  <span className={sbtPageStyles.label}>Session:</span>
+                  <span className={sbtPageStyles.label}>{tr('Session:')}</span>
                   <a
                     className={styles.workerGroupSessionLink}
                     href={buildWorkerSessionPath({ sessionSlug, workerUrl })}
@@ -376,11 +377,11 @@ const WorkerGroupDetailView = ({
                 </p>
               )}
               <p className={styles.workerGroupVisibility} data-testid="ce-worker-group-member-visibility">
-                <span className={sbtPageStyles.label}>Member visibility:</span>
+                <span className={sbtPageStyles.label}>{tr('Member visibility:')}</span>
                 <span>
                   {group.memberVisibility === 'session' ? (
                     <>
-                      Session:{' '}
+                      {tr('Session:')}{' '}
                       <a
                         className={styles.workerGroupSessionLink}
                         href={buildWorkerSessionPath({ sessionSlug, workerUrl })}
@@ -389,19 +390,23 @@ const WorkerGroupDetailView = ({
                         {sessionLabel}
                       </a>
                     </>
+                  ) : group.memberVisibility === 'admin_only' ? (
+                    tr('admin only')
                   ) : (
-                    group.memberVisibility.replace(/_/g, ' ')
+                    tr('members')
                   )}
                 </span>
               </p>
               <p data-testid="ce-worker-group-removal-auth">
-                <span className={sbtPageStyles.label}>Who can remove members:</span>
+                <span className={sbtPageStyles.label}>{tr('Who can remove members:')}</span>
                 <span>{WORKER_GROUP_REMOVAL_AUTH_LABELS[group.removalAuth || 'both']}</span>
                 <WorkerGroupRemovalAuthHelp removalAuth={group.removalAuth || 'both'} />
               </p>
               {group.adminAddresses?.length ? (
                 <p data-testid="ce-worker-group-admins">
-                  <span className={sbtPageStyles.label}>{group.adminAddresses.length > 1 ? 'Admins:' : 'Admin:'}</span>
+                  <span className={sbtPageStyles.label}>
+                    {group.adminAddresses.length > 1 ? tr('Admins:') : tr('Admin:')}
+                  </span>
                   <span>
                     {group.adminAddresses.map((adminAddress, index) => (
                       <React.Fragment key={adminAddress}>
@@ -414,7 +419,7 @@ const WorkerGroupDetailView = ({
                           rel="noopener noreferrer"
                           className={styles.workerGroupDetailAddress}
                           title={adminAddress}
-                          aria-label={`View admin profile ${adminAddress}`}
+                          aria-label={tr('View admin profile {address}', { address: adminAddress })}
                         >
                           {nameLabels[adminAddress.toLowerCase()] || getShortenedAddress(adminAddress, false)}
                         </a>
@@ -427,31 +432,33 @@ const WorkerGroupDetailView = ({
           </section>
           <section
             className={`${sbtPageStyles.actionsSection} ${styles.workerGroupDetailActionsSection}`}
-            aria-label="Group actions"
+            aria-label={tr('Group actions')}
           >
             <h2
               className={`${sbtPageStyles.sectionHeader} ${styles.workerGroupDetailStaticHeader} ${styles.workerGroupDetailActionsHeading}`}
             >
-              ACTIONS
+              {tr('ACTIONS')}
             </h2>
             <div className={styles.workerGroupDetailActions}>{children}</div>
           </section>
           {hasRelevantInfo ? (
             <section className={`${sbtPageStyles.moreDetailsSection} ${styles.workerGroupDetailMoreSection}`}>
               <div className={styles.workerGroupDetailMoreHeader}>
-                <h2 className={`${sbtPageStyles.sectionHeader} ${styles.workerGroupDetailStaticHeader}`}>MORE</h2>
+                <h2 className={`${sbtPageStyles.sectionHeader} ${styles.workerGroupDetailStaticHeader}`}>
+                  {tr('MORE')}
+                </h2>
                 <button
                   type="button"
                   id={moreInfoId}
                   className={styles.workerGroupDetailInfoButton}
                   data-ce-control-appearance="frameless"
-                  aria-label="About group documents and tags"
+                  aria-label={tr('About group documents and tags')}
                   onClick={(event) => event.currentTarget.focus()}
                 >
                   <FontAwesomeIcon icon={faQuestionCircle} />
                 </button>
                 <CETooltip target={moreInfoId} placement="top" trigger="hover focus" autohide={false}>
-                  Relevant documents and tags for this group.
+                  {tr('Relevant documents and tags for this group.')}
                 </CETooltip>
               </div>
               <SbtPageRelevantInfo
@@ -581,7 +588,7 @@ const WorkerGroupMembershipPanel = ({
     const card = Array.from(panelRef.current?.querySelectorAll('article') || []).find(
       (element) => element.id === `group-${encodeURIComponent(restore.groupId)}`,
     );
-    const button = card?.querySelector<HTMLButtonElement>('button[aria-label^="Open group details for "]');
+    const button = card?.querySelector<HTMLButtonElement>('button[data-group-details]');
     if (button) {
       button.focus();
       returnFocusRef.current = null;
@@ -875,7 +882,10 @@ const WorkerGroupMembershipPanel = ({
         });
         if (!isMembershipMutationCurrent(mutation)) return;
         requestIdRef.current += 1;
-        setMembershipStatusState({ targetKey: mutationTargetKey, status: `Joined ${group.label}.` });
+        setMembershipStatusState({
+          targetKey: mutationTargetKey,
+          status: tr('Joined {groupLabel}.', { groupLabel: group.label }),
+        });
         memberListRequestIdRef.current += 1;
         setMemberListState(emptyMemberListState(mutationTargetKey, group.groupId));
         const resultMemberCount = Number.isSafeInteger(result.memberCount) ? Number(result.memberCount) : undefined;
@@ -956,7 +966,10 @@ const WorkerGroupMembershipPanel = ({
       });
       if (!isMembershipMutationCurrent(mutation)) return;
       requestIdRef.current += 1;
-      setMembershipStatusState({ targetKey: mutationTargetKey, status: `Left ${group.label}.` });
+      setMembershipStatusState({
+        targetKey: mutationTargetKey,
+        status: tr('Left {groupLabel}.', { groupLabel: group.label }),
+      });
       memberListRequestIdRef.current += 1;
       setMemberListState(emptyMemberListState(mutationTargetKey, group.groupId));
       const retainedGroup = result.group as WorkerGroup | undefined;
@@ -981,17 +994,19 @@ const WorkerGroupMembershipPanel = ({
   };
   const copyGroupLink = async (groupId: string) => {
     const shareTargetKey = targetKey;
-    let status = "Copying isn't allowed here, so the group link could not be copied.";
+    let status = tr("Copying isn't allowed here, so the group link could not be copied.");
     try {
+      // i18n-ignore: caught below and never shown
       if (typeof window === 'undefined') throw new Error('Window unavailable');
+      // i18n-ignore: caught below and never shown
       if (!sessionSlug) throw new Error('Session slug unavailable');
       const currentUrl = new URL(window.location.href);
       const link = new URL(buildWorkerGroupsPath({ sessionSlug, groupId, workerUrl }), currentUrl.origin);
       if (await copyText(link.toString())) {
-        status = 'Group link copied. It contains no invitation token or credential.';
+        status = tr('Group link copied. It contains no invitation token or credential.');
       }
     } catch {
-      status = 'Could not make the group link. Copy the current session URL manually.';
+      status = tr('Could not make the group link. Copy the current session URL manually.');
     }
     if (targetKeyRef.current !== shareTargetKey) return;
     setShareState({ targetKey: shareTargetKey, status });
@@ -1010,7 +1025,7 @@ const WorkerGroupMembershipPanel = ({
   const renderMembershipAction = (group: WorkerGroup, isMember: boolean, inlineProblem = true) => {
     const membershipAction = membershipActions.get(group.groupId) || '';
     if (isMember && !workerGroupMembersMayLeave(group)) {
-      return <span className={styles.workerGroupCardInactiveStatus}>Joined</span>;
+      return <span className={styles.workerGroupCardInactiveStatus}>{tr('Joined')}</span>;
     }
     if (isMember) {
       const isLeaving = membershipAction === 'leave';
@@ -1021,16 +1036,16 @@ const WorkerGroupMembershipPanel = ({
           type="button"
           className={styles.workerGroupCardLeaveButton}
           disabled={isLeaving}
-          aria-label={`Leave ${group.label}`}
+          aria-label={tr('Leave {groupLabel}', { groupLabel: group.label })}
           onClick={() => void handleLeave(group)}
         >
-          {isLeaving ? 'Leaving…' : 'Leave'}
+          {isLeaving ? tr('Leaving…') : tr('Leave')}
         </button>
       );
     }
     const joinEnded = group.joinMode !== 'admin_add' && workerGroupJoinHasEnded(group);
     if (joinEnded) {
-      return <span className={styles.workerGroupCardInactiveStatus}>Join period ended</span>;
+      return <span className={styles.workerGroupCardInactiveStatus}>{tr('Join period ended')}</span>;
     }
     // Signed out, the typed invite waits in the page through sign-in, then joins.
     if (workerGroupNeedsSecret(group)) {
@@ -1060,10 +1075,10 @@ const WorkerGroupMembershipPanel = ({
             type="button"
             className={styles.workerGroupCardPrimaryButton}
             disabled={isJoining}
-            aria-label={`Join ${group.label}`}
+            aria-label={tr('Join {groupLabel}', { groupLabel: group.label })}
             onClick={() => void handleJoin(group)}
           >
-            {isJoining ? 'Joining…' : 'Join'}
+            {isJoining ? tr('Joining…') : tr('Join')}
           </button>
           {problem && inlineProblem ? (
             <span className={styles.workerGroupCardCodeHint} role="alert">
@@ -1078,20 +1093,20 @@ const WorkerGroupMembershipPanel = ({
         <button
           type="button"
           className={styles.workerGroupCardPrimaryButton}
-          aria-label={`Sign in to join ${group.label}`}
+          aria-label={tr('Sign in to join {groupLabel}', { groupLabel: group.label })}
           onClick={() => onSignIn?.(group.groupId)}
         >
-          Join
+          {tr('Join')}
         </button>
       );
     }
-    return <span className={styles.workerGroupCardInactiveStatus}>Admin add required</span>;
+    return <span className={styles.workerGroupCardInactiveStatus}>{tr('Admin add required')}</span>;
   };
 
   if (!canReadGroups) {
     return (
       <section className={styles.agentListPanel} data-testid="ce-session-worker-groups">
-        <div className={styles.agentListEmpty}>Groups are not included in this credential.</div>
+        <div className={styles.agentListEmpty}>{tr('Groups are not included in this credential.')}</div>
       </section>
     );
   }
@@ -1099,7 +1114,7 @@ const WorkerGroupMembershipPanel = ({
   if (selectedGroupId) {
     return (
       <section ref={panelRef} className={styles.workerGroupsListPanel} data-testid="ce-session-worker-groups">
-        {status === 'loading' ? <WorkerGroupsLoading label="Loading group" /> : null}
+        {status === 'loading' ? <WorkerGroupsLoading label={tr('Loading group')} /> : null}
         {error ? <div className={styles.agentListEmpty}>{error}</div> : null}
         {membershipStatus ? (
           <div className={styles.agentReportApprox} role="status">
@@ -1141,7 +1156,7 @@ const WorkerGroupMembershipPanel = ({
               sessionSlug={sessionSlug}
               workerUrl={workerUrl}
             />
-            <p>This group is not visible or no longer exists.</p>
+            <p>{tr('This group is not visible or no longer exists.')}</p>
           </div>
         ) : null}
       </section>
@@ -1152,8 +1167,8 @@ const WorkerGroupMembershipPanel = ({
     <button
       type="button"
       className={styles.agentIconButton}
-      aria-label="Refresh groups"
-      title="Refresh groups"
+      aria-label={tr('Refresh groups')}
+      title={tr('Refresh groups')}
       onClick={() => void reload()}
     >
       <FontAwesomeIcon icon={faSyncAlt} />
@@ -1235,10 +1250,10 @@ const WorkerGroupMembershipPanel = ({
       {showEmptyState && status === 'ready' && !displayedMemberships.length && !displayedAvailableGroups.length ? (
         <div className={styles.agentListEmpty}>
           {groupIdFilter
-            ? 'This group is not visible or no longer exists.'
+            ? tr('This group is not visible or no longer exists.')
             : membershipsOnly
-              ? 'No Groups joined yet.'
-              : 'No visible Groups are configured.'}
+              ? tr('No Groups joined yet.')
+              : tr('No visible Groups are configured.')}
         </div>
       ) : null}
     </section>

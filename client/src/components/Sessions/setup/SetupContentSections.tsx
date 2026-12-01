@@ -33,6 +33,7 @@ import {
   type SetupSectionProps,
 } from './setupSectionTypes';
 import styles from './SessionSetup.module.scss';
+import { displayLocale, tr, trPlural } from '../../../utilities/i18n/translate';
 
 type BasicsProps = Pick<SetupSectionProps, 'draft' | 'onChange'> & {
   /** /new: the Centralized or Decentralized toggle, first on the page. */
@@ -43,10 +44,12 @@ type BasicsProps = Pick<SetupSectionProps, 'draft' | 'onChange'> & {
   headerImage?: React.ReactNode;
 };
 
-const NAME_HELP =
-  'The session’s title on its page and in lists of sessions. Until the session is created, its link is made from the name.';
-const COLORS_HELP =
-  'Accent colours on this session’s pages, the same for everyone who opens it. Each person’s site theme stays as they set it.';
+const NAME_HELP = tr(
+  'The session’s title on its page and in lists of sessions. Until the session is created, its link is made from the name.',
+);
+const COLORS_HELP = tr(
+  'Accent colours on this session’s pages, the same for everyone who opens it. Each person’s site theme stays as they set it.',
+);
 
 export const SetupBasicsSection = ({
   draft,
@@ -59,9 +62,9 @@ export const SetupBasicsSection = ({
   // Starts open when the session already has colours of its own.
   const [appearanceOpen, setAppearanceOpen] = useState(colorSchemeId !== DEFAULT_SESSION_COLOR_SCHEME_ID);
   return (
-    <SetupSection sectionKey="basics" title="Basics" alwaysOpen>
+    <SetupSection sectionKey="basics" title={tr('Basics')} alwaysOpen>
       {runsOn}
-      <SetupField id="ce-setup-name" label="Name" help={NAME_HELP}>
+      <SetupField id="ce-setup-name" label={tr('Name')} help={NAME_HELP}>
         <Input
           id="ce-setup-name"
           value={text(draft.sessionName)}
@@ -74,7 +77,11 @@ export const SetupBasicsSection = ({
         />
       </SetupField>
       {link}
-      <SetupField id="ce-setup-description" label="Description" help="Shown on the session page and in link previews.">
+      <SetupField
+        id="ce-setup-description"
+        label={tr('Description')}
+        help={tr('Shown on the session page and in link previews.')}
+      >
         <Input
           id="ce-setup-description"
           type="textarea"
@@ -90,23 +97,23 @@ export const SetupBasicsSection = ({
           // A picture uploaded on /new is kept with the session, too long to show or edit as a link.
           <SetupField
             id="ce-setup-header-image"
-            label="Header image"
-            help="A picture kept with the session. Remove it to give an image link instead."
+            label={tr('Header image')}
+            help={tr('A picture kept with the session. Remove it to give an image link instead.')}
           >
             <div className={styles.headerPicture}>
-              <img className={styles.headerPicturePreview} src={text(draft.sessionHeader)} alt="Header image" />
+              <img className={styles.headerPicturePreview} src={text(draft.sessionHeader)} alt={tr('Header image')} />
               <button
                 type="button"
                 className={styles.button}
                 aria-describedby={setupHelpId('ce-setup-header-image')}
                 onClick={() => onChange(['sessionHeader'], '')}
               >
-                Remove picture
+                {tr('Remove picture')}
               </button>
             </div>
           </SetupField>
         ) : (
-          <SetupField id="ce-setup-header-image" label="Header image" help="An https:// image link.">
+          <SetupField id="ce-setup-header-image" label={tr('Header image')} help={tr('An https:// image link.')}>
             <Input
               id="ce-setup-header-image"
               type="url"
@@ -127,11 +134,11 @@ export const SetupBasicsSection = ({
           onClick={() => setAppearanceOpen((open) => !open)}
         >
           <FontAwesomeIcon icon={appearanceOpen ? faCaretUp : faCaretDown} aria-hidden="true" />
-          Appearance
+          {tr('Appearance')}
         </button>
         {appearanceOpen ? (
           <div id="ce-setup-appearance" className={styles.disclosureBody}>
-            <SetupField id="ce-setup-colors" label="Colors" help={COLORS_HELP}>
+            <SetupField id="ce-setup-colors" label={tr('Colors')} help={COLORS_HELP}>
               <Input
                 id="ce-setup-colors"
                 type="select"
@@ -180,13 +187,15 @@ export const describeContextProblem = (draft: SetupSectionProps['draft']): strin
 
 export const summarizeContext = (draft: SetupSectionProps['draft']): string => {
   const { title, paragraphs, links, html } = readContext(draft);
-  if (html.trim()) return title ? `${title}: HTML file` : 'HTML file';
+  if (html.trim()) return title ? tr('{title}: HTML file', { title }) : tr('HTML file');
   const parts = [
-    paragraphs.length ? `${paragraphs.length} ${paragraphs.length === 1 ? 'paragraph' : 'paragraphs'}` : '',
-    links.length ? `${links.length} ${links.length === 1 ? 'link' : 'links'}` : '',
+    paragraphs.length
+      ? trPlural(paragraphs.length, '{count} paragraph', '{count} paragraphs', { count: paragraphs.length })
+      : '',
+    links.length ? trPlural(links.length, '{count} link', '{count} links', { count: links.length }) : '',
   ].filter(Boolean);
-  if (!parts.length) return 'No context yet';
-  return title ? `${title}: ${parts.join(', ')}` : parts.join(', ');
+  if (!parts.length) return tr('No context yet');
+  return title ? tr('{title}: {summary}', { title, summary: parts.join(', ') }) : parts.join(', ');
 };
 
 type ContextProps = SetupSectionProps & {
@@ -205,21 +214,32 @@ type ContextProps = SetupSectionProps & {
   linkReadingSettingSeen?: boolean;
 };
 
-const ADD_TEXT_HELP =
-  'Add text: a paragraph on the session page. Add URL: a link there, with the words it shows. Each is its own entry, with Remove.';
-const ADD_FILE_HELP =
-  'Add file: a PDF, a text or data file, or with AI analyze on an image, added after Create for the people you choose in its Visible to.';
-const CONTEXT_HELP =
-  'Text and links show on the session page to everyone who can open it, and the session’s AI reads them. Files are added after Create.';
+const ADD_TEXT_HELP = tr(
+  'Add text: a paragraph on the session page. Add URL: a link there, with the words it shows. Each is its own entry, with Remove.',
+);
+const ADD_FILE_HELP = tr(
+  'Add file: a PDF, a text or data file, or with AI analyze on an image, added after Create for the people you choose in its Visible to.',
+);
+const CONTEXT_HELP = tr(
+  'Text and links show on the session page to everyone who can open it, and the session’s AI reads them. Files are added after Create.',
+);
 // The edit page lists its files and admins-only links below, under their own heading.
-const SETTINGS_CONTEXT_HELP =
-  'Paragraphs and links show on the session page to everyone who can open it, and the session’s AI reads them. Files and admins-only links go below.';
-const FORMAT_HELP =
-  'Text shows the paragraphs and links below. An HTML file replaces them, under the same title. Switching discards the other one, after asking.';
-const PARAGRAPH_HELP = `Plain text, up to ${SESSION_CONTEXT_LIMITS.paragraphChars.toLocaleString('en-US')} characters, shown on the session page in this order. The session’s AI reads it too.`;
-const LINK_LABEL_HELP = `The words the session page shows for this link, up to ${SESSION_CONTEXT_LIMITS.labelChars} characters.`;
-const LINK_URL_HELP =
-  'An https:// address, for everyone who can open the session. Its page is read for the AI only if you choose that after Create.';
+const SETTINGS_CONTEXT_HELP = tr(
+  'Paragraphs and links show on the session page to everyone who can open it, and the session’s AI reads them. Files and admins-only links go below.',
+);
+const FORMAT_HELP = tr(
+  'Text shows the paragraphs and links below. An HTML file replaces them, under the same title. Switching discards the other one, after asking.',
+);
+const PARAGRAPH_HELP = tr(
+  'Plain text, up to {count} characters, shown on the session page in this order. The session’s AI reads it too.',
+  { count: SESSION_CONTEXT_LIMITS.paragraphChars.toLocaleString(displayLocale('en-US')) },
+);
+const LINK_LABEL_HELP = tr('The words the session page shows for this link, up to {count} characters.', {
+  count: SESSION_CONTEXT_LIMITS.labelChars,
+});
+const LINK_URL_HELP = tr(
+  'An https:// address, for everyone who can open the session. Its page is read for the AI only if you choose that after Create.',
+);
 /**
  * How much of each linked page the session keeps when its Worker reads the links by itself, from the session's
  * saved settings: the default, the session's own smaller figure, or 0 where an admin has turned the reading off.
@@ -237,13 +257,24 @@ export const sessionLinksReadChars = (config: unknown): number => {
  * `settingSeen` is false where this page cannot see the session's admin-only setting, which may turn the
  * reading off or shorten it: the text then says so instead of promising.
  */
-export const linkUrlHelpWhenRead = (pageChars: number, settingSeen = true) =>
-  `An https:// address, for everyone who can open the session. After you save, the session reads the page for its AI by itself${settingSeen ? '' : ', unless its link reading is turned off'}, keeping up to its first ${pageChars.toLocaleString('en-US')} characters. A page that couldn’t be read is tried again later. Each page is read once; refresh it from the files list to read it again.`;
+export const linkUrlHelpWhenRead = (pageChars: number, settingSeen = true) => {
+  const count = pageChars.toLocaleString(displayLocale('en-US'));
+  return settingSeen
+    ? tr(
+        'An https:// address, for everyone who can open the session. After you save, the session reads the page for its AI by itself, keeping up to its first {count} characters. A page that couldn’t be read is tried again later. Each page is read once; refresh it from the files list to read it again.',
+        { count },
+      )
+    : tr(
+        'An https:// address, for everyone who can open the session. After you save, the session reads the page for its AI by itself, unless its link reading is turned off, keeping up to its first {count} characters. A page that couldn’t be read is tried again later. Each page is read once; refresh it from the files list to read it again.',
+        { count },
+      );
+};
 // /new: the session does not exist yet, so which of the two it will be is not known.
-const NEW_LINK_URL_HELP =
-  'An https:// address, for everyone who can open the session. After Create its page is read for the AI: by the session itself where it does that, and otherwise if you choose it there.';
-const LEAVE_TEXT = 'Use an HTML file instead? The paragraphs and links will be removed.';
-const LEAVE_HTML = 'Use typed text instead? The HTML file will be removed.';
+const NEW_LINK_URL_HELP = tr(
+  'An https:// address, for everyone who can open the session. After Create its page is read for the AI: by the session itself where it does that, and otherwise if you choose it there.',
+);
+const LEAVE_TEXT = tr('Use an HTML file instead? The paragraphs and links will be removed.');
+const LEAVE_HTML = tr('Use typed text instead? The HTML file will be removed.');
 
 // sessionContext's title, paragraphs and links, then the session's files and
 // links for its AI. Without `sources`, file names from a template come back
@@ -286,13 +317,17 @@ export const SetupContextSection = ({
   return (
     <SetupSection
       sectionKey="context"
-      title="Context"
+      title={tr('Context')}
       summary={summarizeContext(draft)}
       open={open}
       onToggle={onToggle}
       quick={publisher}
     >
-      <SetupField id="ce-setup-context-heading" label="Title" help={fileInputId ? CONTEXT_HELP : SETTINGS_CONTEXT_HELP}>
+      <SetupField
+        id="ce-setup-context-heading"
+        label={tr('Title')}
+        help={fileInputId ? CONTEXT_HELP : SETTINGS_CONTEXT_HELP}
+      >
         <Input
           id="ce-setup-context-heading"
           value={context.title}
@@ -301,7 +336,7 @@ export const SetupContextSection = ({
           onChange={(event) => save({ title: event.target.value })}
         />
       </SetupField>
-      <SetupField id="ce-setup-context-format" label="Format" help={FORMAT_HELP}>
+      <SetupField id="ce-setup-context-format" label={tr('Format')} help={FORMAT_HELP}>
         <Input
           id="ce-setup-context-format"
           type="select"
@@ -317,8 +352,8 @@ export const SetupContextSection = ({
             save(next === 'html' ? { paragraphs: [], links: [] } : { html: '' });
           }}
         >
-          <option value="text">Text</option>
-          <option value="html">HTML file</option>
+          <option value="text">{tr('Text')}</option>
+          <option value="html">{tr('HTML file')}</option>
         </Input>
       </SetupField>
       {format === 'html' ? (
@@ -330,7 +365,7 @@ export const SetupContextSection = ({
       ) : null}
       {/* Only the buttons this page and format offer, and help about those. */}
       {format === 'text' || fileInputId ? (
-        <div className={styles.addRow} role="group" aria-label="Add to the context">
+        <div className={styles.addRow} role="group" aria-label={tr('Add to the context')}>
           {format === 'text' ? (
             <>
               <button
@@ -341,7 +376,7 @@ export const SetupContextSection = ({
                 disabled={context.paragraphs.length >= SESSION_CONTEXT_LIMITS.paragraphs}
                 onClick={() => save({ paragraphs: [...context.paragraphs, ''] })}
               >
-                <FontAwesomeIcon icon={faPlus} aria-hidden="true" /> Add text
+                <FontAwesomeIcon icon={faPlus} aria-hidden="true" /> {tr('Add text')}
               </button>
               <button
                 type="button"
@@ -351,7 +386,7 @@ export const SetupContextSection = ({
                 disabled={context.links.length >= SESSION_CONTEXT_LIMITS.links}
                 onClick={() => save({ links: [...context.links, { label: '', url: '' }] })}
               >
-                <FontAwesomeIcon icon={faPlus} aria-hidden="true" /> Add URL
+                <FontAwesomeIcon icon={faPlus} aria-hidden="true" /> {tr('Add URL')}
               </button>
             </>
           ) : null}
@@ -364,12 +399,12 @@ export const SetupContextSection = ({
               aria-describedby={setupHelpId('ce-setup-context-add')}
               onClick={() => document.getElementById(fileInputId)?.click()}
             >
-              <FontAwesomeIcon icon={faPlus} aria-hidden="true" /> Add file
+              <FontAwesomeIcon icon={faPlus} aria-hidden="true" /> {tr('Add file')}
             </button>
           ) : null}
           <SetupHelp
             id="ce-setup-context-add"
-            label="adding to the context"
+            label={tr('adding to the context')}
             help={[format === 'text' ? ADD_TEXT_HELP : '', fileInputId ? ADD_FILE_HELP : ''].filter(Boolean).join(' ')}
           />
         </div>
@@ -378,7 +413,11 @@ export const SetupContextSection = ({
         context.paragraphs.map((paragraph, index) => (
           <div key={`paragraph-${index}`} className={styles.listRow} data-testid="ce-setup-context-entry">
             <div className={styles.listRowBody}>
-              <SetupField id={`ce-setup-context-paragraph-${index}`} label={`Text ${index + 1}`} help={PARAGRAPH_HELP}>
+              <SetupField
+                id={`ce-setup-context-paragraph-${index}`}
+                label={tr('Text {number}', { number: index + 1 })}
+                help={PARAGRAPH_HELP}
+              >
                 <Input
                   id={`ce-setup-context-paragraph-${index}`}
                   type="textarea"
@@ -397,10 +436,10 @@ export const SetupContextSection = ({
             <button
               type="button"
               className={styles.button}
-              aria-label={`Remove text ${index + 1}`}
+              aria-label={tr('Remove text {number}', { number: index + 1 })}
               onClick={() => save({ paragraphs: context.paragraphs.filter((_entry, at) => at !== index) })}
             >
-              Remove
+              {tr('Remove')}
             </button>
           </div>
         ))}
@@ -408,7 +447,11 @@ export const SetupContextSection = ({
         context.links.map((link, index) => (
           <div key={`link-${index}`} className={styles.listRow} data-testid="ce-setup-context-entry">
             <div className={styles.listRowBody}>
-              <SetupField id={`ce-setup-context-link-url-${index}`} label={`URL ${index + 1}`} help={linkUrlHelp}>
+              <SetupField
+                id={`ce-setup-context-link-url-${index}`}
+                label={tr('URL {number}', { number: index + 1 })}
+                help={linkUrlHelp}
+              >
                 <Input
                   id={`ce-setup-context-link-url-${index}`}
                   type="url"
@@ -420,9 +463,9 @@ export const SetupContextSection = ({
                 />
               </SetupField>
               {link.url && !isHttpsUrl(link.url.trim()) ? (
-                <p className={styles.errorText}>Use an https:// link.</p>
+                <p className={styles.errorText}>{tr('Use an https:// link.')}</p>
               ) : null}
-              <SetupField id={`ce-setup-context-link-label-${index}`} label="Link label" help={LINK_LABEL_HELP}>
+              <SetupField id={`ce-setup-context-link-label-${index}`} label={tr('Link label')} help={LINK_LABEL_HELP}>
                 <Input
                   id={`ce-setup-context-link-label-${index}`}
                   value={link.label}
@@ -435,10 +478,10 @@ export const SetupContextSection = ({
             <button
               type="button"
               className={styles.button}
-              aria-label={`Remove link ${index + 1}`}
+              aria-label={tr('Remove link {number}', { number: index + 1 })}
               onClick={() => save({ links: context.links.filter((_entry, at) => at !== index) })}
             >
-              Remove
+              {tr('Remove')}
             </button>
           </div>
         ))}
@@ -453,12 +496,12 @@ export const SetupContextSection = ({
         sources
       ) : sources ? (
         <>
-          <h3 className={styles.subheading}>Files and links for the AI</h3>
+          <h3 className={styles.subheading}>{tr('Files and links for the AI')}</h3>
           {sources}
         </>
       ) : files.length ? (
         <p className={styles.hint} data-testid="ce-setup-context-files">
-          Attach these files again after setup: {files.join(', ')}.
+          {tr('Attach these files again after setup: {files}.', { files: files.join(', ') })}
         </p>
       ) : null}
     </SetupSection>
@@ -502,11 +545,13 @@ type QuestionsProps = SetupSectionProps & {
   suggest?: React.ReactNode;
 };
 
-const QUESTION_TYPE_HELP =
-  'How people answer: Agree or disagree, an open answer in their own words, a rating, one of several options, or a quadratic vote, where they spread a budget of votes across options.';
-const QUESTION_PROMPT_HELP =
-  'One statement or question, in plain words. Add question puts it in the list above, where you can still edit it; it reaches the session after Create.';
-const QUESTION_OPTIONS_HELP = 'The choices people pick from, at least two, one per line.';
+const QUESTION_TYPE_HELP = tr(
+  'How people answer: Agree or disagree, an open answer in their own words, a rating, one of several options, or a quadratic vote, where they spread a budget of votes across options.',
+);
+const QUESTION_PROMPT_HELP = tr(
+  'One statement or question, in plain words. Add question puts it in the list above, where you can still edit it; it reaches the session after Create.',
+);
+const QUESTION_OPTIONS_HELP = tr('The choices people pick from, at least two, one per line.');
 
 // Questions travel with a template. They're added to the session once it
 // exists, as the question editor adds them, so a draft only lists them.
@@ -537,11 +582,11 @@ export const SetupQuestionsSection = ({
   return (
     <SetupSection
       sectionKey="questions"
-      title="Questions"
+      title={tr('Questions')}
       summary={
         questions.length
-          ? `${questions.length} ${questions.length === 1 ? 'question' : 'questions'}`
-          : 'No questions yet'
+          ? trPlural(questions.length, '{count} question', '{count} questions', { count: questions.length })
+          : tr('No questions yet')
       }
       open={open}
       onToggle={onToggle}
@@ -549,24 +594,24 @@ export const SetupQuestionsSection = ({
     >
       <div className={styles.field}>
         <div className={styles.fieldLabelRow}>
-          <span className={styles.fieldLabel}>New question type</span>
-          <SetupHelp id="ce-setup-question-type" label="New question type" help={QUESTION_TYPE_HELP} />
+          <span className={styles.fieldLabel}>{tr('New question type')}</span>
+          <SetupHelp id="ce-setup-question-type" label={tr('New question type')} help={QUESTION_TYPE_HELP} />
         </div>
         <SetupQuestionTypes value={newType} onChange={setNewType} describedBy={setupHelpId('ce-setup-question-type')} />
       </div>
-      <SetupField id="ce-setup-question-prompt" label="New question" help={QUESTION_PROMPT_HELP}>
+      <SetupField id="ce-setup-question-prompt" label={tr('New question')} help={QUESTION_PROMPT_HELP}>
         <Input
           id="ce-setup-question-prompt"
           type="textarea"
           value={newPrompt}
           aria-describedby={setupHelpId('ce-setup-question-prompt')}
-          placeholder="Write your question"
+          placeholder={tr('Write your question')}
           data-testid="ce-setup-question-prompt"
           onChange={(event) => setNewPrompt(event.target.value)}
         />
       </SetupField>
       {setupQuestionUsesOptions(newType) ? (
-        <SetupField id="ce-setup-question-options" label="Options, one per line" help={QUESTION_OPTIONS_HELP}>
+        <SetupField id="ce-setup-question-options" label={tr('Options, one per line')} help={QUESTION_OPTIONS_HELP}>
           <Input
             id="ce-setup-question-options"
             type="textarea"
@@ -584,7 +629,7 @@ export const SetupQuestionsSection = ({
           data-testid="ce-setup-question-add"
           onClick={add}
         >
-          Add question
+          {tr('Add question')}
         </button>
       </div>
       {suggest}
@@ -594,14 +639,14 @@ export const SetupQuestionsSection = ({
             <span className={styles.questionType}>{setupQuestionTypeLabel(question.type)}</span>
             <Input
               type="textarea"
-              aria-label={`Question ${index + 1}`}
+              aria-label={tr('Question {number}', { number: index + 1 })}
               value={question.prompt}
               onChange={(event) => update(index, { prompt: event.target.value })}
             />
             {setupQuestionUsesOptions(question.type) ? (
               <Input
                 type="textarea"
-                aria-label={`Question ${index + 1} options, one per line`}
+                aria-label={tr('Question {number} options, one per line', { number: index + 1 })}
                 value={(question.options || []).join('\n')}
                 onChange={(event) => update(index, { options: event.target.value.split('\n') })}
                 onBlur={(event) => update(index, { options: splitOptions(event.target.value) })}
@@ -609,18 +654,22 @@ export const SetupQuestionsSection = ({
             ) : null}
             {question.scale ? (
               <p className={styles.hint}>
-                Scale {question.scale.min} ({question.scale.minLabel}) to {question.scale.max} (
-                {question.scale.maxLabel})
+                {tr('Scale {min} ({minLabel}) to {max} ({maxLabel})', {
+                  min: question.scale.min,
+                  minLabel: question.scale.minLabel ?? '',
+                  max: question.scale.max,
+                  maxLabel: question.scale.maxLabel ?? '',
+                })}
               </p>
             ) : null}
           </div>
           <button
             type="button"
             className={styles.button}
-            aria-label={`Remove question ${index + 1}`}
+            aria-label={tr('Remove question {number}', { number: index + 1 })}
             onClick={() => save(questions.filter((_entry, at) => at !== index))}
           >
-            Remove
+            {tr('Remove')}
           </button>
         </div>
       ))}
@@ -636,18 +685,22 @@ const toLocalDateTime = (value: unknown): string => {
     : raw;
 };
 
-const GROUP_CREATION_HELP =
-  'Anyone in the session: every signed-in participant can start a group for others to join. Admins only: only admins start groups, and participants join them.';
+const GROUP_CREATION_HELP = tr(
+  'Anyone in the session: every signed-in participant can start a group for others to join. Admins only: only admins start groups, and participants join them.',
+);
 
 export const summarizeParticipation = (draft: SetupSectionProps['draft']): string => {
   const interview = draft.interviewModeEnabled !== false;
   const groups =
     normalizeGroupCreationPolicy(draft.groupCreationPolicy, DEFAULT_NEW_SESSION_GROUP_CREATION_POLICY) === 'admin_only'
-      ? 'admins create groups'
-      : 'anyone creates groups';
+      ? tr('admins create groups')
+      : tr('anyone creates groups');
   const endsAt = text(draft.sessionEndsAt).trim();
-  const ends = endsAt && Number.isFinite(new Date(endsAt).getTime()) ? `ends ${new Date(endsAt).toLocaleString()}` : '';
-  return [interview ? 'Voice interviews and AI prefill on' : 'Voice interviews off', groups, ends]
+  const ends =
+    endsAt && Number.isFinite(new Date(endsAt).getTime())
+      ? tr('ends {time}', { time: new Date(endsAt).toLocaleString(displayLocale()) })
+      : '';
+  return [interview ? tr('Voice interviews and AI prefill on') : tr('Voice interviews off'), groups, ends]
     .filter(Boolean)
     .join(' · ');
 };
@@ -684,15 +737,17 @@ export const SetupParticipationSection = ({
 }: ParticipationProps) => (
   <SetupSection
     sectionKey="participation"
-    title="Participation"
+    title={tr('Participation')}
     summary={summarizeParticipation(draft)}
     open={open}
     onToggle={onToggle}
   >
     <SetupCheck
       id="ce-setup-interviews"
-      label="Voice interviews and AI prefill"
-      help="People can answer by voice interview, record a group conversation, or prefill answers with their own AI. Voice uses OpenAI."
+      label={tr('Voice interviews and AI prefill')}
+      help={tr(
+        'People can answer by voice interview, record a group conversation, or prefill answers with their own AI. Voice uses OpenAI.',
+      )}
       checked={draft.interviewModeEnabled !== false}
       testId="ce-setup-interviews"
       onChange={(checked) => onChange(['interviewModeEnabled'], checked)}
@@ -711,7 +766,7 @@ export const SetupParticipationSection = ({
         questionOrderSupported={questionOrderSupported}
       />
     ) : null}
-    <SetupField id="ce-setup-group-creation" label="Who can create groups" help={GROUP_CREATION_HELP}>
+    <SetupField id="ce-setup-group-creation" label={tr('Who can create groups')} help={GROUP_CREATION_HELP}>
       <Input
         id="ce-setup-group-creation"
         type="select"
@@ -720,14 +775,14 @@ export const SetupParticipationSection = ({
         data-testid={E2E_TESTIDS.WIZARD_GROUP_CREATION_POLICY}
         onChange={(event) => onChange(['groupCreationPolicy'], event.target.value)}
       >
-        <option value="participants">Anyone in the session</option>
-        <option value="admin_only">Admins only</option>
+        <option value="participants">{tr('Anyone in the session')}</option>
+        <option value="admin_only">{tr('Admins only')}</option>
       </Input>
     </SetupField>
     <SetupField
       id="ce-setup-group-tags"
-      label="Group tags"
-      help="Suggested when someone creates a group. Separate with commas."
+      label={tr('Group tags')}
+      help={tr('Suggested when someone creates a group. Separate with commas.')}
     >
       <Input
         id="ce-setup-group-tags"
@@ -740,8 +795,8 @@ export const SetupParticipationSection = ({
       <>
         <SetupField
           id="ce-setup-ends-at"
-          label="End time"
-          help="Optional. Answers and group changes stop at this time; results stay readable."
+          label={tr('End time')}
+          help={tr('Optional. Answers and group changes stop at this time; results stay readable.')}
         >
           <Input
             id="ce-setup-ends-at"
@@ -755,8 +810,11 @@ export const SetupParticipationSection = ({
         {groupCeilingSupported ? (
           <SetupField
             id="ce-setup-group-member-ceiling"
-            label="Most members in a group"
-            help={`The largest any group may be. Leave blank for ${WORKER_GROUP_MEMBER_CEILING_DEFAULT.toLocaleString('en-US')}; up to ${WORKER_GROUP_MEMBER_CEILING_MAX.toLocaleString('en-US')}.`}
+            label={tr('Most members in a group')}
+            help={tr('The largest any group may be. Leave blank for {defaultSize}; up to {maxSize}.', {
+              defaultSize: WORKER_GROUP_MEMBER_CEILING_DEFAULT.toLocaleString(displayLocale('en-US')),
+              maxSize: WORKER_GROUP_MEMBER_CEILING_MAX.toLocaleString(displayLocale('en-US')),
+            })}
           >
             <Input
               id="ce-setup-group-member-ceiling"
@@ -764,7 +822,7 @@ export const SetupParticipationSection = ({
               min="1"
               max={WORKER_GROUP_MEMBER_CEILING_MAX}
               step="1"
-              placeholder={WORKER_GROUP_MEMBER_CEILING_DEFAULT.toLocaleString('en-US')}
+              placeholder={WORKER_GROUP_MEMBER_CEILING_DEFAULT.toLocaleString(displayLocale('en-US'))}
               value={text(draft.groupMemberCeiling)}
               aria-describedby={setupHelpId('ce-setup-group-member-ceiling')}
               onChange={(event) => onChange(['groupMemberCeiling'], event.target.value)}

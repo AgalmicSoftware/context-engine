@@ -33,6 +33,7 @@ import { isInertRasterImageMime, toViewerBlob } from '../../utilities/ui/viewerM
 import { getSbtDisplayName } from '../../utilities/sbt/sbtDisplayNames.js';
 import { buildSbtDetailPath } from '../../utilities/sbt/sbtDetailPath.js';
 import { isCryptoMode, sbtBasePath, sbtsListPath, t } from '../../utilities/ui/terminology.js';
+import { tr } from '../../utilities/i18n/translate';
 import SbtPageAdminActions from './SbtPageAdminActions';
 import { renderSbtPageFullActionSurfaces, type SbtPageFullActionSurfaces } from './SbtPageFullActionButtons';
 import { renderSbtPageFullView, renderSbtPageFullViewLoading } from './SbtPageFullView';
@@ -636,7 +637,7 @@ class SBTPage extends Component<any, any> {
               ? e.message
               : isRecord(e) && typeof e.message === 'string' && e.message
                 ? e.message
-                : 'Auto-mint failed.';
+                : tr('Auto-mint failed.');
           if (this._isMounted) this.setState(buildSbtPageMintFailurePatch({ error: message }));
         });
       } catch (e) {
@@ -939,7 +940,9 @@ class SBTPage extends Component<any, any> {
 
     if (!isUrlAutoMintTargetCurrent()) return false;
     if (this._isMounted) {
-      this.setState(buildSbtPageMintFailurePatch({ error: `Invite code required for this ${t('sbt')}.` }));
+      this.setState(
+        buildSbtPageMintFailurePatch({ error: tr('Invite code required for this {sbt}.', { sbt: t('sbt') }) }),
+      );
     }
     return false;
   };
@@ -1268,7 +1271,7 @@ class SBTPage extends Component<any, any> {
     if (!sbtInfo) {
       if (!isCurrentTarget()) return false;
       if (this._isMounted)
-        this.setState(buildSbtPageMintFailurePatch({ error: `Unable to load ${t('sbt')} metadata.` }));
+        this.setState(buildSbtPageMintFailurePatch({ error: tr('Unable to load {sbt} metadata.', { sbt: t('sbt') }) }));
       return false;
     }
 
@@ -1283,7 +1286,9 @@ class SBTPage extends Component<any, any> {
 
     if (sbtInfoRecord.hasPasswordMint) {
       if (this._isMounted)
-        this.setState(buildSbtPageMintFailurePatch({ error: `Password required for this ${t('sbt')}.` }));
+        this.setState(
+          buildSbtPageMintFailurePatch({ error: tr('Password required for this {sbt}.', { sbt: t('sbt') }) }),
+        );
       return false;
     }
     // A failed read (null) may hide a group password, so only metadata that says the group is open lets it claim.
@@ -1308,7 +1313,9 @@ class SBTPage extends Component<any, any> {
     }
     if (onchainGph && onchainGph !== ethers.constants.HashZero) {
       if (this._isMounted)
-        this.setState(buildSbtPageMintFailurePatch({ error: `Group password required for this ${t('sbt')}.` }));
+        this.setState(
+          buildSbtPageMintFailurePatch({ error: tr('Group password required for this {sbt}.', { sbt: t('sbt') }) }),
+        );
       return false;
     }
 
@@ -1351,13 +1358,15 @@ class SBTPage extends Component<any, any> {
       }
       if (!payload || payload.nonce == null || !payload.signature) {
         if (this._isMounted && !options.suppressErrors) {
-          this.setState(buildSbtPageMintFailurePatch({ error: 'Invalid invite code.' }));
+          this.setState(buildSbtPageMintFailurePatch({ error: tr('Invalid invite code.') }));
         }
+        // i18n-ignore: returned error; callers read only ok
         return { ok: false, error: new Error('Invalid invite code.') };
       }
 
       sbt = String(sbtOverride || resolveSbtAddressString(this.props.SBTAddress) || '');
 
+      // i18n-ignore: returned error; callers read only ok
       if (!sbt) return { ok: false, error: new Error(`Missing ${t('sbt')} address`) };
 
       slug =
@@ -1378,6 +1387,7 @@ class SBTPage extends Component<any, any> {
         String(payload.chainId || '') !== mintChainId ||
         String(payload.sbtAddress || '').toLowerCase() !== sbt.toLowerCase()
       ) {
+        // i18n-ignore: caught below, which shows SBT_CLAIM_FAILURE_MESSAGE instead
         throw new Error('Invite code does not match this collection and chain.');
       }
 
@@ -1389,6 +1399,7 @@ class SBTPage extends Component<any, any> {
           sessionSlug: slug,
         })
       ) {
+        // i18n-ignore: returned error; callers read only ok
         return { ok: false, error: new Error('Mint context changed before send.') };
       }
       this.setMintPendingForTarget({
@@ -1443,7 +1454,7 @@ class SBTPage extends Component<any, any> {
       const result = await this.claimWithInvitePayload(payload, sbtOverride, options);
       return !!result?.ok;
     }
-    if (this._isMounted) this.setState(buildSbtPageMintFailurePatch({ error: 'Invalid invite code.' }));
+    if (this._isMounted) this.setState(buildSbtPageMintFailurePatch({ error: tr('Invalid invite code.') }));
     return false;
   };
 
@@ -1638,7 +1649,7 @@ class SBTPage extends Component<any, any> {
 
       if (!chosen) {
         if (this._isMounted && isCurrentTarget()) {
-          this.setState(buildSbtPageErrorPatch({ error: 'All claim codes have been used.' }));
+          this.setState(buildSbtPageErrorPatch({ error: tr('All claim codes have been used.') }));
         }
         return;
       }
@@ -1719,8 +1730,8 @@ class SBTPage extends Component<any, any> {
       if (this._isMounted) {
         this.setState(
           buildSbtPageDocModalOpenPatch({
-            error: `Connect a ${t('walletLower')} to decrypt this document.`,
-            name: 'Encrypted document',
+            error: tr('Connect a {wallet} to decrypt this document.', { wallet: t('walletLower') }),
+            name: tr('Encrypted document'),
           }),
         );
       }
@@ -1745,7 +1756,7 @@ class SBTPage extends Component<any, any> {
         lit: { getKey: litHooks.getKey },
       });
 
-      const name = payload && payload.name ? String(payload.name) : 'Encrypted document';
+      const name = payload && payload.name ? String(payload.name) : tr('Encrypted document');
       const text = litStorage.decodeLitPayloadToText(payload);
       let blobUrl = '';
       if (!text) {
@@ -1760,7 +1771,7 @@ class SBTPage extends Component<any, any> {
       if (this._isMounted) {
         this.setState(
           buildSbtPageDocModalContentPatch({
-            error: !text && !blobUrl ? 'Unable to decode encrypted document.' : '',
+            error: !text && !blobUrl ? tr('Unable to decode encrypted document.') : '',
             content: text || '',
             name,
             blobUrl,
@@ -1771,7 +1782,7 @@ class SBTPage extends Component<any, any> {
       if (this._isMounted) {
         this.setState(
           buildSbtPageDocModalErrorPatch({
-            error: getErrorMessage(err, 'Failed to decrypt document.'),
+            error: getErrorMessage(err, tr('Failed to decrypt document.')),
           }),
         );
       }
@@ -1823,7 +1834,7 @@ class SBTPage extends Component<any, any> {
       address,
       zeroAddress: ethers.constants.AddressZero,
     });
-    if (!isRenderable) return 'N/A';
+    if (!isRenderable) return tr('N/A');
     const shortenedAddress = getShortenedAddress(normalized, false);
     const copyIconState = resolveSbtPageCopyIconState({
       copiedAddress: this.state.copiedAddress,
@@ -2944,7 +2955,7 @@ class SBTPage extends Component<any, any> {
         options?.passwordOverride != null ? options.passwordOverride : this.state.groupPasswordInput,
       );
       if (!password) {
-        this.setState(buildSbtPageErrorPatch({ error: 'Enter group password first.' }));
+        this.setState(buildSbtPageErrorPatch({ error: tr('Enter group password first.') }));
         return false;
       }
 
@@ -2993,7 +3004,10 @@ class SBTPage extends Component<any, any> {
       if (onchain === ethers.constants.HashZero) {
         this.setState(
           buildSbtPageErrorPatch({
-            error: `This ${t('sbt')} does not support group-password signature ${t('mintLower')}.`,
+            error: tr('This {sbt} does not support group-password signature {mint}.', {
+              sbt: t('sbt'),
+              mint: t('mintLower'),
+            }),
           }),
         );
         return false;
@@ -3141,7 +3155,9 @@ class SBTPage extends Component<any, any> {
           mintPassword && mintPassword.trim() !== '' ? mintPassword : (manualPasswordInput || '').trim();
         if (effectivePassword === '') {
           if (this._isMounted)
-            this.setState(buildSbtPageMintFailurePatch({ error: `Password is required for this ${t('sbt')}.` }));
+            this.setState(
+              buildSbtPageMintFailurePatch({ error: tr('Password is required for this {sbt}.', { sbt: t('sbt') }) }),
+            );
           return false;
         }
 
@@ -3167,7 +3183,7 @@ class SBTPage extends Component<any, any> {
               ) {
                 return false;
               }
-              if (this._isMounted) this.setState(buildSbtPageMintFailurePatch({ error: 'Invalid password.' }));
+              if (this._isMounted) this.setState(buildSbtPageMintFailurePatch({ error: tr('Invalid password.') }));
               return false;
             }
           } catch {
@@ -3295,7 +3311,7 @@ class SBTPage extends Component<any, any> {
     } catch (error) {
       const failure = resolveSbtPageMintFailure({
         error,
-        fallbackMessage: getErrorMessage(error, `${t('minting')} failed.`),
+        fallbackMessage: getErrorMessage(error, tr('{minting} failed.', { minting: t('minting') })),
         hasPasswordMint: !!sbtInfo.hasPasswordMint,
       });
       sbtLog.error(...failure.logArgs);
@@ -3343,7 +3359,7 @@ class SBTPage extends Component<any, any> {
         this.getEffectiveSessionSlug(),
       );
       if (!tokenIdToBurn) {
-        if (this._isMounted) this.setState(buildSbtPageBurnFailurePatch({ error: 'No valid token ID found' }));
+        if (this._isMounted) this.setState(buildSbtPageBurnFailurePatch({ error: tr('No valid token ID found') }));
         return;
       }
 
@@ -3476,17 +3492,19 @@ class SBTPage extends Component<any, any> {
       );
       burnedAddrLower = userAddress;
       if (!tokenIdToBurn) {
-        if (this._isMounted) this.setState(buildSbtPageBurnFailurePatch({ error: 'No valid token ID found' }));
+        if (this._isMounted) this.setState(buildSbtPageBurnFailurePatch({ error: tr('No valid token ID found') }));
         return;
       }
     } else if (this.state.userIsSbtAdmin && (burnAuth === 0 || burnAuth === 2) && !burnSearchResult) {
       if (this._isMounted)
-        this.setState(buildSbtPageBurnFailurePatch({ error: 'Admin burn requires specifying token ID or owner.' }));
+        this.setState(buildSbtPageBurnFailurePatch({ error: tr('Admin burn requires specifying token ID or owner.') }));
       return;
     } else {
       if (this._isMounted)
         this.setState(
-          buildSbtPageBurnFailurePatch({ error: `You are not authorized to ${t('burnLower')} this ${t('sbt')}.` }),
+          buildSbtPageBurnFailurePatch({
+            error: tr('You are not authorized to {burn} this {sbt}.', { burn: t('burnLower'), sbt: t('sbt') }),
+          }),
         );
       return;
     }
@@ -3550,11 +3568,11 @@ class SBTPage extends Component<any, any> {
     if (!(await copyText(String(text ?? '')))) {
       if (shown) {
         selectText(shown);
-        notify.error("Copying isn't allowed here, so the link is selected. Copy it yourself.");
-      } else notify.error("Copying isn't allowed here, so nothing was copied.");
+        notify.error(tr("Copying isn't allowed here, so the link is selected. Copy it yourself."));
+      } else notify.error(tr("Copying isn't allowed here, so nothing was copied."));
       return;
     }
-    notify.success('Copied to clipboard');
+    notify.success(tr('Copied to clipboard'));
     if (this._isMounted)
       this.setState(buildSbtPageCopiedAddressPatch({ addressType }), () => {
         setTimeout(() => {
@@ -3657,7 +3675,7 @@ class SBTPage extends Component<any, any> {
           encryptedRecoveryStatus: recoveryWrite.ok ? 'saved' : 'unavailable',
         });
         if (!recoveryWrite.ok) {
-          notify.warn('Tab-memory recovery failed. Export the new passwords before leaving this page.');
+          notify.warn(tr('Tab-memory recovery failed. Export the new passwords before leaving this page.'));
         }
       }
 
@@ -3792,7 +3810,7 @@ class SBTPage extends Component<any, any> {
       mintStep,
       nowSeconds: Math.floor(Date.now() / 1000),
       sbtInfo,
-      sbtMintedSuccessLabel: `${t('sbt')} successfully ${t('mintedLower')}!`,
+      sbtMintedSuccessLabel: tr('{sbt} successfully {minted}!', { sbt: t('sbt'), minted: t('mintedLower') }),
       userHasSBT,
     });
   };
@@ -3895,7 +3913,7 @@ class SBTPage extends Component<any, any> {
     const burnSearchResultRecord = isRecord(burnSearchResult) ? (burnSearchResult as SbtPageBurnSearchResult) : null;
 
     if (!burnSearchResult) {
-      if (this._isMounted) this.setState(buildSbtPageErrorPatch({ error: 'No token selected to burn' }));
+      if (this._isMounted) this.setState(buildSbtPageErrorPatch({ error: tr('No token selected to burn') }));
       return;
     }
     if (this._isMounted) this.setState(buildSbtPageBurnPendingPatch());
@@ -3904,7 +3922,9 @@ class SBTPage extends Component<any, any> {
     if (!sbtAddressOriginalCaseForAdminBurn) {
       if (this._isMounted)
         this.setState(
-          buildSbtPageBurnFailurePatch({ error: `${t('sbt')} address not found for admin ${t('burnLower')}.` }),
+          buildSbtPageBurnFailurePatch({
+            error: tr('{sbt} address not found for admin {burn}.', { sbt: t('sbt'), burn: t('burnLower') }),
+          }),
         );
       return;
     }
@@ -4014,10 +4034,10 @@ class SBTPage extends Component<any, any> {
     const shown = event.currentTarget.parentElement;
     if (!(await copyText(raw))) {
       selectText(shown);
-      notify.error("Copying isn't allowed here, so the error is selected. Copy it yourself.");
+      notify.error(tr("Copying isn't allowed here, so the error is selected. Copy it yourself."));
       return;
     }
-    notify.success('Copied to clipboard');
+    notify.success(tr('Copied to clipboard'));
     if (this._isMounted) {
       this.setState(buildSbtPageCopiedErrorPatch({ copied: true }), () => {
         setTimeout(() => {
@@ -4070,7 +4090,7 @@ class SBTPage extends Component<any, any> {
       defaultImage: defaultSbtImage,
       fallbackState: this.state,
       sbtInfo,
-      unnamedLabel: `Unnamed ${t('sbt')}`,
+      unnamedLabel: tr('Unnamed {sbt}', { sbt: t('sbt') }),
     });
     const sbtNameText = identityPanelDisplayState.nameText;
     const displayImageState = identityPanelDisplayState.displayImageState;
@@ -4084,7 +4104,7 @@ class SBTPage extends Component<any, any> {
       if (!sbtInfo) {
         return (
           <div className={styles.loading}>
-            <FontAwesomeIcon icon={faSpinner} spin /> Loading...
+            <FontAwesomeIcon icon={faSpinner} spin /> {tr('Loading...')}
           </div>
         );
       }
@@ -4092,7 +4112,11 @@ class SBTPage extends Component<any, any> {
         return null;
       }
       if (error && !sbtInfo) {
-        return <div className={styles.error}>Error: {error}</div>;
+        return (
+          <div className={styles.error}>
+            {tr('Error:')} {error}
+          </div>
+        );
       }
 
       const showMiniSbtAddress = isCryptoMode();
@@ -4184,7 +4208,7 @@ class SBTPage extends Component<any, any> {
           miniPasswordJoinButtonState={miniPasswordJoinButtonState}
           miniPasswordJoinContentState={miniPasswordJoinContentState}
           miniTokenActionDisplayState={miniTokenActionDisplayState}
-          mintFailedLabel={`${t('mint')} Failed`}
+          mintFailedLabel={tr('{mint} Failed', { mint: t('mint') })}
           mintStatusId={mintStatusId}
           mintedLabel={t('minted')}
           mintingLabel={t('minting')}
@@ -4231,7 +4255,11 @@ class SBTPage extends Component<any, any> {
       return null;
     }
     if (fullViewShellState.shouldRenderError) {
-      return <div className={styles.error}>Error: {error}</div>;
+      return (
+        <div className={styles.error}>
+          {tr('Error:')} {error}
+        </div>
+      );
     }
     if (fullViewShellState.shouldRenderLoading) {
       return renderSbtPageFullViewLoading({ sbtLabel: t('sbt') });

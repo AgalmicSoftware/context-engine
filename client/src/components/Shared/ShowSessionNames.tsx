@@ -1,6 +1,7 @@
 /** @file ShowSessionNames.tsx: offers a connected person the session sign-in that names are read with. */
 import { useState } from 'react';
 import styles from './ShowSessionNames.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type ShowSessionNamesProps = {
   /** From useSessionNames: set only when the person is connected and this tab holds no session sign-in. */
@@ -29,10 +30,12 @@ const ShowSessionNames = ({ signIn }: ShowSessionNamesProps) => {
             .finally(() => setBusy(false));
         }}
       >
-        {busy ? 'Signing in…' : 'Show names'}
+        {busy ? tr('Signing in…') : tr('Show names')}
       </button>
       <span role="status">
-        {failed ? 'The sign-in didn’t finish. Try again.' : 'Sign in to this session to see the names people have set.'}
+        {failed
+          ? tr('The sign-in didn’t finish. Try again.')
+          : tr('Sign in to this session to see the names people have set.')}
       </span>
     </p>
   );

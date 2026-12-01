@@ -137,6 +137,7 @@ import {
   takePasskeyStatusForNextOpening,
 } from './loginAndSettingsPasskeyActions';
 import type { LoginPasskeyNetwork, PasskeyWalletActionMode } from './loginAndSettingsPasskeyActions';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
 const LoginSettingsAiConfigContent = React.lazy(() => import('./LoginSettingsAiConfigContent'));
 const LoginSettingsResourceKeysContent = React.lazy(() => import('./LoginSettingsResourceKeysContent'));
@@ -284,11 +285,15 @@ const readChainIdLike = (value: ChainIdLike): unknown =>
   value && typeof value === 'object' ? (value.id ?? value.chainId ?? 0) : 0;
 const readWagmiBalanceValue = (value: WagmiBalanceLike): unknown =>
   value && typeof value === 'object' ? (value.data?.value ?? value.value ?? null) : null;
+const DEFAULT_AI_MODEL_NAME = 'GPT-6.1 Terra and Sol'; // i18n-ignore: AI model name
 const AI_PRESET_LABELS: Record<string, { label: string; badgeLabel: string }> = Object.freeze({
-  [DEFAULT_AI_MODEL]: { label: 'GPT-6.1 Terra and Sol (default)', badgeLabel: 'GPT-6.1 Terra and Sol' },
-  'gpt-6-astra': { label: 'GPT-6 Astra', badgeLabel: 'GPT-6 Astra' },
-  'claude-sonnet': { label: 'Claude Sonnet 5.5', badgeLabel: 'Claude Sonnet 5.5' },
-  'claude-opus': { label: 'Claude Opus 5.5', badgeLabel: 'Claude Opus 5.5' },
+  [DEFAULT_AI_MODEL]: {
+    label: tr('{name} (default)', { name: DEFAULT_AI_MODEL_NAME }),
+    badgeLabel: DEFAULT_AI_MODEL_NAME,
+  },
+  'gpt-6-astra': { label: 'GPT-6 Astra', badgeLabel: 'GPT-6 Astra' }, // i18n-ignore: AI model name
+  'claude-sonnet': { label: 'Claude Sonnet 5.5', badgeLabel: 'Claude Sonnet 5.5' }, // i18n-ignore: AI model name
+  'claude-opus': { label: 'Claude Opus 5.5', badgeLabel: 'Claude Opus 5.5' }, // i18n-ignore: AI model name
 });
 
 const AI_PRESET_OPTIONS: readonly AiPresetOption[] = Object.freeze([
@@ -303,8 +308,8 @@ const AI_PRESET_OPTIONS: readonly AiPresetOption[] = Object.freeze([
   ),
   Object.freeze({
     key: 'custom',
-    label: 'Custom...',
-    badgeLabel: 'Custom',
+    label: tr('Custom...'),
+    badgeLabel: tr('Custom'),
   }),
 ]);
 
@@ -328,7 +333,8 @@ const formatAiPresetBadgeLabel = (settings: AiSettingsLike = {}) => {
     return getAiPresetMeta(presetKey).badgeLabel;
   }
   return (
-    toStr(settings?.models?.thinking || settings?.models?.fast || settings?.mode || 'Custom model') || 'Custom model'
+    toStr(settings?.models?.thinking || settings?.models?.fast || settings?.mode || tr('Custom model')) ||
+    tr('Custom model')
   );
 };
 
@@ -456,6 +462,7 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
     } catch (error) {
       accountLog.error('Login file create error:', error);
       this.setStateIfMounted({
+        // i18n-ignore: the sign-in status's "Create failed:" prefix is matched by its exact words
         passkeyWalletStatusMessage: `Create failed: ${LOGIN_FILE_NOT_MADE_TEXT}`,
         passkeyWalletStatusTone: 'error',
         passkeyWalletStatusHelp: '',
@@ -790,6 +797,7 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
         ? providerResolver(props.provider)
         : cryptoUtils._getProvider(props.provider);
       if (!providerLocation) {
+        // i18n-ignore: caught and logged, never shown
         throw new Error(`Selected wallet provider is not available: ${props.provider || 'unknown'}.`);
       }
       const provider = new ethers.providers.Web3Provider(providerLocation, 'any');
@@ -837,21 +845,27 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
   };
 
   buildTestFundsSuccessMessage = (result: Record<string, unknown> = {}) => {
-    const amountEth = toStr(result?.amountEth).trim();
-    const networkName = this.getTargetNetwork()?.name || 'the session network';
-    if (amountEth) return `Test gas sent: ${amountEth} ETH on ${networkName}.`;
-    return `Test gas sent on ${networkName}.`;
+    const amount = toStr(result?.amountEth).trim();
+    const network = toStr(this.getTargetNetwork()?.name || '');
+    if (amount && network) return tr('Test gas sent: {amount} ETH on {network}.', { amount, network });
+    if (amount) return tr('Test gas sent: {amount} ETH on the session network.', { amount });
+    return network ? tr('Test gas sent on {network}.', { network }) : tr('Test gas sent on the session network.');
   };
 
   buildTestFundsErrorMessage = (error: unknown, { source = 'manual' }: TestFundsRequestOptions = {}) => {
-    const prefix = source === 'auto' ? 'Auto-funding failed' : 'Get test gas failed';
+    const auto = source === 'auto';
     const errorRecord = error && typeof error === 'object' ? (error as Record<string, unknown>) : {};
-    const baseMessage = toStr(errorRecord.message).trim() || 'Failed to request test gas.';
+    const baseMessage = toStr(errorRecord.message).trim() || tr('Failed to request test gas.');
     const status = Number(errorRecord.status || 0) || 0;
     if (status && !baseMessage.includes(`(${status})`) && !baseMessage.includes(`HTTP ${status}`)) {
-      return `${prefix}: ${baseMessage} (HTTP ${status}).`;
+      const values = { error: baseMessage, status };
+      return auto
+        ? tr('Auto-funding failed: {error} (HTTP {status}).', values)
+        : tr('Get test gas failed: {error} (HTTP {status}).', values);
     }
-    return `${prefix}: ${baseMessage}`;
+    return auto
+      ? tr('Auto-funding failed: {error}', { error: baseMessage })
+      : tr('Get test gas failed: {error}', { error: baseMessage });
   };
 
   requestTestFunds = async ({ source = 'manual' }: TestFundsRequestOptions = {}) => {
@@ -891,6 +905,7 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
       return result;
     } catch (err) {
       accountLog.error(
+        // i18n-ignore: log text
         source === 'auto' ? 'Auto-send testnet funds failed:' : 'Manual testnet funds request failed:',
         err,
       );
@@ -965,8 +980,8 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
     } catch (error) {
       if (provider === 'passkey_eoa') {
         this.setStateIfMounted({
-          passkeyWalletStatusMessage: 'Passkey sign-out could not be completed.',
-          passkeyWalletStatusHelp: 'Your app session has been cleared, but disconnecting the saved wallet failed.',
+          passkeyWalletStatusMessage: tr('Passkey sign-out could not be completed.'),
+          passkeyWalletStatusHelp: tr('Your app session has been cleared, but disconnecting the saved wallet failed.'),
           passkeyWalletStatusTone: 'error',
         });
       }
@@ -1193,11 +1208,12 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
     try {
       await initCacheManager();
       const results = await Promise.all(managedNamespaces.map((namespace) => clearCacheNamespace(namespace)));
+      // i18n-ignore: caught and logged, never shown
       if (results.some((cleared) => !cleared)) throw new Error('A cache store could not be cleared');
     } catch (error) {
       accountLog.warn('[LoginAndSettingsModal] Failed to clear managed caches:', error);
       this._cacheClearInFlight = false;
-      window.alert('Could not completely clear caches. Please try again when browser storage is available.');
+      window.alert(tr('Could not completely clear caches. Please try again when browser storage is available.'));
       return;
     }
     try {
@@ -1218,7 +1234,7 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
     } catch (e) {
       accountLog.warn('LoginAndSettingsModal: fallback', e);
       this._cacheClearInFlight = false;
-      window.alert('Could not completely clear caches. Please try again when browser storage is available.');
+      window.alert(tr('Could not completely clear caches. Please try again when browser storage is available.'));
       return;
     }
     this._cacheClearInFlight = false;
@@ -1529,7 +1545,7 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
     this.setState({
       aiSettings: saved,
       aiSettingsDirty: false,
-      aiSettingsStatus: 'Saved.',
+      aiSettingsStatus: tr('Saved.'),
     });
   };
 
@@ -1538,7 +1554,7 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
     this.setState({
       resourceKeys: saved,
       resourceKeysDirty: false,
-      resourceKeysStatus: 'Available for this tab; cleared on reload.',
+      resourceKeysStatus: tr('Available for this tab; cleared on reload.'),
     });
   };
 
@@ -1548,7 +1564,7 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
     this.setState({
       aiSettings,
       aiSettingsDirty: false,
-      aiSettingsStatus: 'Local override cleared.',
+      aiSettingsStatus: tr('Local override cleared.'),
     });
   };
 
@@ -1559,7 +1575,7 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
     this.setState({
       resourceKeys,
       resourceKeysDirty: false,
-      resourceKeysStatus: 'In-memory overrides cleared.',
+      resourceKeysStatus: tr('In-memory overrides cleared.'),
     });
   };
 
@@ -1781,11 +1797,11 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
 
   formatSettingsSessionOptionLabel = (descriptor: any = {}) => {
     const slug = normalizeSettingsSessionSlug(descriptor.slug);
-    if (!slug) return 'General';
+    if (!slug) return tr('General');
     if (descriptor.sessionName && descriptor.sessionName.toLowerCase() !== descriptor.slugLabel) {
       return `${descriptor.sessionName} (${descriptor.slugLabel})`;
     }
-    return descriptor.label || descriptor.slugLabel || 'General';
+    return descriptor.label || descriptor.slugLabel || tr('General');
   };
 
   renderConfigToggleControl = ({ expanded = false, onToggle = null, testId = '' }: any = {}) =>
@@ -2108,10 +2124,10 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
         ...option,
         onToggle: this.handleSessionScanSlugToggle,
       }))}
-      emptyText="No sessions available."
+      emptyText={tr('No sessions available.')}
       collapsedLimit={3}
-      expandLabel="See more"
-      collapseLabel="Show less"
+      expandLabel={tr('See more')}
+      collapseLabel={tr('Show less')}
       expandToggleTestId={`${dataTestIdPrefix}-expand-toggle`}
     />
   );
@@ -2124,26 +2140,28 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
     // What "Selected session" means right now. Home can still be set to every session, or to none.
     const selectedHint =
       sessionScanScope === 'all'
-        ? 'Home is set to ALL, so every session shows. Pick one session on Home to narrow it.'
+        ? tr('Home is set to ALL, so every session shows. Pick one session on Home to narrow it.')
         : activeSessionSlug && sessionScanScope !== 'general'
-          ? `${this.getSessionDescriptor(activeSessionSlug).label} is the selected session.`
-          : 'No session is selected, so General shows.';
+          ? tr('{session} is the selected session.', { session: this.getSessionDescriptor(activeSessionSlug).label })
+          : tr('No session is selected, so General shows.');
     const hintId = `${scopePrefix}-hint`;
 
     return (
       <>
         <label className={compact ? styles.preLoginSettingsField : styles.aiSettingsRow}>
-          <span className={compact ? styles.preLoginSettingsLabel : styles.aiSettingsLabel}>Show content from</span>
+          <span className={compact ? styles.preLoginSettingsLabel : styles.aiSettingsLabel}>
+            {tr('Show content from')}
+          </span>
           <select
-            aria-label="Show content from"
+            aria-label={tr('Show content from')}
             aria-describedby={hintId}
             className={compact ? styles.preLoginSettingsInput : styles.aiSettingsSelect}
             value={listChosen ? 'list' : 'active'}
             onChange={this.handleSessionScanScopeChange}
             data-testid={`${scopePrefix}-mode`}
           >
-            <option value="active">Selected session</option>
-            <option value="list">List of sessions</option>
+            <option value="active">{tr('Selected session')}</option>
+            <option value="list">{tr('List of sessions')}</option>
           </select>
         </label>
 
@@ -2152,7 +2170,7 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
             className={compact ? styles.preLoginSettingsField : `${styles.aiSettingsRow} ${styles.aiSettingsRowFull}`}
           >
             <span className={compact ? styles.preLoginSettingsLabel : styles.aiSettingsLabel}>
-              Sessions in the list
+              {tr('Sessions in the list')}
             </span>
             {this.renderSessionScopeChips({
               dataTestIdPrefix: scopePrefix,
@@ -2160,7 +2178,7 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
             })}
             {this.getConfiguredSessionScanSlugs().length === 0 ? (
               <div className={hintClass} id={hintId}>
-                Tick at least one session. Until then the selected session shows.
+                {tr('Tick at least one session. Until then the selected session shows.')}
               </div>
             ) : null}
           </div>
@@ -2197,8 +2215,8 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
   getSettingsOverviewContext = () => getLoginSettingsOverviewContext(this);
 
   renderInlineNetworkSummary = ({
-    targetNetworkName = 'not configured',
-    walletNetworkName = 'not connected',
+    targetNetworkName = tr('not configured'),
+    walletNetworkName = tr('not connected'),
     showWalletNetwork = false,
     tooltipId = 'networkInfoTooltipInline',
   }: any = {}) => {
@@ -2212,8 +2230,8 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
 
   renderPanelNetworkSummary = ({
     targetNetwork = null,
-    targetNetworkName = 'not configured',
-    walletNetworkName = 'not connected',
+    targetNetworkName = tr('not configured'),
+    walletNetworkName = tr('not connected'),
     showWalletNetwork = false,
     needsNetworkSwitch = false,
     tooltipId = 'networkInfoTooltipPanel',
@@ -2340,16 +2358,16 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
     const aiAccessIsConfirmedLocked =
       aiAccessStatus === 'denied' || aiAccessStatus === 'needs-wallet' || aiAccessStatus === 'invalid-gate';
     const keyPlaceholder = useLocalAi
-      ? 'Enter API key'
+      ? tr('Enter API key')
       : sponsoredKeys.ai
         ? aiAccessStatus === 'granted'
-          ? 'Sponsored key configured (unlocked)'
+          ? tr('Sponsored key configured (unlocked)')
           : aiAccessIsConfirmedLocked
             ? overview.capabilities.gateKind === 'sbt'
-              ? 'Sponsored key configured (SBT required)'
-              : 'Sponsored key configured (session access required)'
-            : 'Sponsored key configured'
-        : 'No sponsored key set';
+              ? tr('Sponsored key configured (SBT required)')
+              : tr('Sponsored key configured (session access required)')
+            : tr('Sponsored key configured')
+        : tr('No sponsored key set');
 
     const transcriptionProvider = String(aiDisplay.transcription?.provider || 'openai').toLowerCase();
     const showCustomFields = aiProvider === 'custom';
@@ -2357,20 +2375,20 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
     const sessionScanScope = this.getSessionScanScopeValue();
     const normalizedScanList = this.getConfiguredSessionScanSlugs();
     const usingSessionDefaultsLabel = !useLocalAi
-      ? `Session defaults from ${aiGroup._sessionName || activeSession.label}.`
-      : 'Local override active in this browser.';
+      ? tr('Session defaults from {session}.', { session: aiGroup._sessionName || activeSession.label })
+      : tr('Local override active in this browser.');
     const sessionDefaultBadgeText = !useLocalAi
-      ? `Using session default: ${formatAiPresetBadgeLabel(aiGroup)}`
-      : 'Using local override';
+      ? tr('Using session default: {model}', { model: formatAiPresetBadgeLabel(aiGroup) })
+      : tr('Using local override');
     const providerKeyHint =
       !useLocalAi && providerDisplayEntry.encryptedApiKey
         ? aiAccessStatus === 'granted'
-          ? 'Encrypted session key is ready and the current wallet satisfies the sponsor gate.'
+          ? tr('Encrypted session key is ready and the current wallet satisfies the sponsor gate.')
           : aiAccessStatus === 'denied'
             ? overview.capabilities.gateKind === 'sbt'
-              ? 'Encrypted session key exists, but this wallet still needs the sponsor SBT gate.'
-              : 'Encrypted session key exists, but this identity does not satisfy the configured session gate.'
-            : 'Encrypted session key is available for this session.'
+              ? tr('Encrypted session key exists, but this wallet still needs the sponsor SBT gate.')
+              : tr('Encrypted session key exists, but this identity does not satisfy the configured session gate.')
+            : tr('Encrypted session key is available for this session.')
         : '';
 
     const renderSection = ({ key, title, summary, children }: any) => {
@@ -2406,7 +2424,7 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
           afterToggles:
             cryptoTerminology && overview.capabilities.showNetworkControls && needsNetworkSwitch ? (
               <Button onClick={this.switchToCorrectNetwork} className={`${styles.networkSwitchButton} ${styles.glow}`}>
-                Switch to {overview.targetNetworkName}
+                {tr('Switch to {network}', { network: overview.targetNetworkName })}
               </Button>
             ) : null,
           tooltipsInfoId: 'postLoginTooltipsToggleTooltip',
@@ -2422,14 +2440,16 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
               <>
                 {renderSection({
                   key: 'session',
-                  title: 'Session',
+                  title: tr('Session'),
                   summary:
                     sessionScanScope === 'list'
                       ? normalizedScanList.length
-                        ? `${normalizedScanList.length} listed`
-                        : 'List of sessions'
+                        ? trPlural(normalizedScanList.length, '{count} listed', '{count} listed', {
+                            count: normalizedScanList.length,
+                          })
+                        : tr('List of sessions')
                       : sessionScanScope === 'all'
-                        ? 'All sessions'
+                        ? tr('All sessions')
                         : activeSession.label,
                   children: (
                     <div className={styles.aiSettingsGrid}>
@@ -2443,10 +2463,12 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
 
                 {renderSection({
                   key: 'aiConfig',
-                  title: 'AI config',
-                  summary: (useLocalAi ? 'Local override on' : 'Using session defaults') + ' · ' + aiPresetLabel,
+                  title: tr('AI config'),
+                  summary: useLocalAi
+                    ? tr('Local override on · {model}', { model: aiPresetLabel })
+                    : tr('Using session defaults · {model}', { model: aiPresetLabel }),
                   children: (
-                    <Suspense fallback={<div className={styles.aiSettingsHint}>Loading AI settings…</div>}>
+                    <Suspense fallback={<div className={styles.aiSettingsHint}>{tr('Loading AI settings…')}</div>}>
                       <LoginSettingsAiConfigContent
                         aiDisplay={aiDisplay}
                         aiPresetKey={aiPresetKey}
@@ -2489,13 +2511,15 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
                 {overview.capabilities.settingsResourceKeys.some((key) => key === 'rpc' || key === 'arweave')
                   ? renderSection({
                       key: 'resourceKeys',
-                      title: 'Resource keys',
+                      title: tr('Resource keys'),
                       summary:
                         useLocalRpc || useLocalArweave
-                          ? 'In-memory key overrides enabled'
-                          : 'Using session-sponsored fallbacks',
+                          ? tr('In-memory key overrides enabled')
+                          : tr('Using session-sponsored fallbacks'),
                       children: (
-                        <Suspense fallback={<div className={styles.aiSettingsHint}>Loading resource settings…</div>}>
+                        <Suspense
+                          fallback={<div className={styles.aiSettingsHint}>{tr('Loading resource settings…')}</div>}
+                        >
                           <LoginSettingsResourceKeysContent
                             formatResourceSponsorHint={this.formatResourceSponsorHint}
                             handleClearResourceKeys={this.handleClearResourceKeys}
@@ -2698,10 +2722,10 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
   render() {
     const modalTitle =
       !this.props.loginComplete && !this.props.loginInProgress
-        ? 'LOGIN'
+        ? tr('LOGIN')
         : this.props.loginInProgress || this.props.loginComplete
-          ? 'ACCOUNT'
-          : 'CONNECT';
+          ? tr('ACCOUNT')
+          : tr('CONNECT');
     const modalContent = this.getModalDisplay();
     const settingsFooterContent = this.props.loginComplete ? this.getSettingsDisplay() : null;
     const preLoginFooterContent =
@@ -2721,14 +2745,14 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
           <Card id={styles.loginModalCard}>
             <CardHeader>
               <div className={styles.Web3SettingsModalTitle}>{modalTitle}</div>
-              <button aria-label="Close" className="close" type="button" onClick={this.closeLoginModal}>
+              <button aria-label={tr('Close')} className="close" type="button" onClick={this.closeLoginModal}>
                 <FontAwesomeIcon id={styles.closeModalIcon} icon={faWindowClose} />
               </button>
             </CardHeader>
             {modalContent}
             {settingsFooterContent && (
               <>
-                <div className={styles.Web3SettingsModalSubtitle}>SETTINGS</div>
+                <div className={styles.Web3SettingsModalSubtitle}>{tr('SETTINGS')}</div>
                 <CardFooter className="text-center" id={styles.settingsFooter}>
                   {settingsFooterContent}
                 </CardFooter>

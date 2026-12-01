@@ -4,6 +4,7 @@ import { SbtListStandardCard } from '../../SBTs/SbtListDisplayCards';
 import sbtStyles from '../../SBTs/SBTsList.module.scss';
 import styles from '../OnePageSession.module.scss';
 import type { AgentBucketCard } from '../../../utilities/session/agentSessionData';
+import { tr } from '../../../utilities/i18n/translate';
 
 type AgentBucketCardsProps = {
   cards: AgentBucketCard[] | null;
@@ -18,14 +19,14 @@ const AgentBucketCards = ({ cards, onReconnect }: AgentBucketCardsProps): React.
   if (cards === null) {
     return (
       <section className={styles.agentListPanel} data-testid="ce-agent-http-buckets">
-        <div className={styles.agentListEmpty}>Reconnect to refresh groups.</div>
+        <div className={styles.agentListEmpty}>{tr('Reconnect to refresh groups.')}</div>
         <button
           type="button"
           className={styles.agentSecondaryButton}
           data-testid="ce-agent-http-buckets-reconnect"
           onClick={onReconnect}
         >
-          Reconnect
+          {tr('Reconnect')}
         </button>
       </section>
     );
@@ -34,7 +35,7 @@ const AgentBucketCards = ({ cards, onReconnect }: AgentBucketCardsProps): React.
   if (!cards.length) {
     return (
       <section className={styles.agentListPanel} data-testid="ce-agent-http-buckets">
-        <div className={styles.agentListEmpty}>No group buckets are available for this participant.</div>
+        <div className={styles.agentListEmpty}>{tr('No group buckets are available for this participant.')}</div>
       </section>
     );
   }
@@ -50,7 +51,9 @@ const AgentBucketCards = ({ cards, onReconnect }: AgentBucketCardsProps): React.
             sbtAddressLower: card.categoryId.toLowerCase(),
             sessionSlug: 'agent',
             name: card.categoryLabel,
-            description: selected.length ? selected.map((option) => option.label).join(', ') : 'No bucket selected.',
+            description: selected.length
+              ? selected.map((option) => option.label).join(', ')
+              : tr('No bucket selected.'),
             imageSrc: '',
             locked: false,
           };
@@ -60,7 +63,7 @@ const AgentBucketCards = ({ cards, onReconnect }: AgentBucketCardsProps): React.
               href="#agent-bucket"
               model={model}
               onClick={noopClick}
-              sbtLabel="Group"
+              sbtLabel={tr('Group')}
               shellClassName={sbtStyles.standardCardShell}
               styles={sbtStyles}
               detailsPanel={
@@ -71,7 +74,7 @@ const AgentBucketCards = ({ cards, onReconnect }: AgentBucketCardsProps): React.
                     value={selected[0]?.optionId || ''}
                     onChange={() => undefined}
                   >
-                    <option value="">No selection</option>
+                    <option value="">{tr('No selection')}</option>
                     {card.options.map((option) => (
                       <option key={option.optionId} value={option.optionId}>
                         {option.label}

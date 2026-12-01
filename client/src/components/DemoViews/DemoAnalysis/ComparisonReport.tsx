@@ -6,6 +6,7 @@ import { faCaretDown, faCaretUp, faInfoCircle, faTags } from '@fortawesome/free-
 import { buildComparisonReportRows } from '../../../utilities/demo/demoAnalysisMath.js';
 import BeeswarmPlot, { type BeeswarmPoint as SharedBeeswarmPoint } from '../../Shared/BeeswarmPlot/BeeswarmPlot';
 import styles from './ComparisonReport.module.scss';
+import { tr, trPlural } from '../../../utilities/i18n/translate';
 
 type ComparisonGroup = {
   segmentKey?: string;
@@ -145,13 +146,20 @@ const formatDistributionMeta = (rows: FlatResponse[] = []) => {
   const participantCount = rows.reduce((max, row) => Math.max(max, Number(row?.participantCount || 0)), 0);
 
   if (modeledResponseCount > 0 && participantCount > 0) {
-    return `${participantCount} ${participantCount === 1 ? 'persona' : 'personas'} · ${modeledResponseCount} modeled responses`;
+    return trPlural(
+      participantCount,
+      '{count} persona · {responses} modeled responses',
+      '{count} personas · {responses} modeled responses',
+      { count: participantCount, responses: modeledResponseCount },
+    );
   }
   if (modeledResponseCount > 0) {
-    return `${modeledResponseCount} ${modeledResponseCount === 1 ? 'modeled response' : 'modeled responses'}`;
+    return trPlural(modeledResponseCount, '{count} modeled response', '{count} modeled responses', {
+      count: modeledResponseCount,
+    });
   }
   if (participantCount > 0) {
-    return `${participantCount} ${participantCount === 1 ? 'response' : 'responses'}`;
+    return trPlural(participantCount, '{count} response', '{count} responses', { count: participantCount });
   }
   return '';
 };
@@ -177,12 +185,12 @@ const ResponseLine = ({ responseText, context = 'card' }: ResponseLineProps) => 
   const baseClassName = context === 'tooltip' ? styles.tooltipResponse : styles.responseText;
 
   if (!tone) {
-    return <Wrapper className={baseClassName}>Response: &quot;{responseText}&quot;</Wrapper>;
+    return <Wrapper className={baseClassName}>{tr('Response: "{response}"', { response: responseText })}</Wrapper>;
   }
 
   return (
     <Wrapper className={`${baseClassName} ${styles.responseTextPillRow}`}>
-      <span className={styles.responseTextPillLabel}>Response:</span>
+      <span className={styles.responseTextPillLabel}>{tr('Response:')}</span>
       <span
         className={`${styles.responsePill} ${getResponsePillToneClassName(tone)}`}
         data-testid={`ce-demo-analysis-response-pill-${context}-${tone}`}
@@ -195,7 +203,7 @@ const ResponseLine = ({ responseText, context = 'card' }: ResponseLineProps) => 
 
 const ComparisonLegend = ({ groups, colorScale }: ComparisonLegendProps) => (
   <div className={styles.legendContainer}>
-    <span className={styles.legendTitle}>Comparing Groups:</span>
+    <span className={styles.legendTitle}>{tr('Comparing Groups:')}</span>
     <div className={styles.legendPills}>
       {groups.map((group, index) => (
         <span
@@ -217,7 +225,7 @@ const TagLegend = ({ selectedTags, colorScale }: TagLegendProps) => {
 
   return (
     <div className={styles.tagLegendContainer}>
-      <span className={styles.legendTitle}>Filtering by Tags:</span>
+      <span className={styles.legendTitle}>{tr('Filtering by Tags:')}</span>
       <div className={styles.legendPills}>
         {selectedTags.map((tag) => (
           <span key={tag.tagID} className={styles.legendPill} style={{ backgroundColor: colorScale(tag.tagID) }}>
@@ -240,7 +248,10 @@ const DistributionCandlesticks = ({ datasets }: { datasets: DistributionDataset[
         <div
           className={styles.analysisCandlestick}
           data-testid={`ce-demo-analysis-card-candlestick-${dataset.segmentKey || dataset.groupName}`}
-          aria-label={`${dataset.groupName} response distribution: ${dataset.rows.map((row) => `${row.responseText} ${(row.rate * 100).toFixed(0)}%`).join(', ')}.`}
+          aria-label={tr('{group} response distribution: {rates}.', {
+            group: dataset.groupName,
+            rates: dataset.rows.map((row) => `${row.responseText} ${(row.rate * 100).toFixed(0)}%`).join(', '),
+          })}
         >
           {dataset.rows.map((row) => (
             <span
@@ -406,10 +417,12 @@ const ComparisonReport = ({
 
   const renderBeeswarmPlot = () => {
     if (comparisonGroups.length < 2) {
-      return <p className={styles.noData}>Please select at least two demographic groups to compare.</p>;
+      return <p className={styles.noData}>{tr('Please select at least two demographic groups to compare.')}</p>;
     }
     if (!analysisResults.beeswarmData || analysisResults.beeswarmData.length === 0) {
-      return <p className={styles.noData}>No data available to generate a beeswarm plot for the current filter.</p>;
+      return (
+        <p className={styles.noData}>{tr('No data available to generate a beeswarm plot for the current filter.')}</p>
+      );
     }
 
     const tooltipForPoint = (point: ComparisonBeeswarmPoint) => (
@@ -417,7 +430,9 @@ const ComparisonReport = ({
         <p className={styles.tooltipQuestion}>{point.questionText}</p>
         <ResponseLine responseText={point.responseText} context="tooltip" />
         {point.tags.length > 0 && (
-          <p className={styles.tooltipTags}>Tags: {point.tags.map((tag) => tag.tagName).join(', ')}</p>
+          <p className={styles.tooltipTags}>
+            {tr('Tags: {tags}', { tags: point.tags.map((tag) => tag.tagName).join(', ') })}
+          </p>
         )}
         <ul className={styles.tooltipBreakdown}>
           {point.groupRates.map((group, index) => (
@@ -446,8 +461,8 @@ const ComparisonReport = ({
         layoutYRange={[24, 167]}
         collisionRadius={6}
         pointRadius={5}
-        axisLabels={['More Similarity', 'More Difference']}
-        ariaLabel="Similarity and difference spectrum"
+        axisLabels={[tr('More Similarity'), tr('More Difference')]}
+        ariaLabel={tr('Similarity and difference spectrum')}
         testIdPrefix="demo-analysis-beeswarm"
         responsesAvailable={analysisResults.beeswarmData.length > 0}
         showIdleSummary={false}
@@ -467,10 +482,10 @@ const ComparisonReport = ({
 
   const renderAnalysisList = (items: AnalysisRow[], type: 'Consensus' | 'Divergence') => {
     if (comparisonGroups.length < 2) {
-      return <p className={styles.noData}>Please select at least two demographic groups to compare.</p>;
+      return <p className={styles.noData}>{tr('Please select at least two demographic groups to compare.')}</p>;
     }
     if (items.length === 0) {
-      return <p className={styles.noData}>No significant items found for this selection.</p>;
+      return <p className={styles.noData}>{tr('No significant items found for this selection.')}</p>;
     }
 
     return (
@@ -496,9 +511,9 @@ const ComparisonReport = ({
             size="2x"
             style={{ color: 'var(--ce-text-muted)', marginBottom: '1rem' }}
           />
-          <h4 style={{ color: 'var(--ce-text)' }}>Comparison Report</h4>
+          <h4 style={{ color: 'var(--ce-text)' }}>{tr('Comparison Report')}</h4>
           <p className={styles.noData}>
-            Select two or more demographic groups from the filters above to see a detailed comparison report.
+            {tr('Select two or more demographic groups from the filters above to see a detailed comparison report.')}
           </p>
         </div>
       </div>
@@ -506,7 +521,9 @@ const ComparisonReport = ({
   }
 
   const tagsToDisplay = showAllTags ? tagInfo.displayTags : tagInfo.displayTags.slice(0, 10);
-  const comparisonSummary = `Comparing ${comparisonGroups.map((group) => group.name).join(', ')}`;
+  const comparisonSummary = tr('Comparing {groups}', {
+    groups: comparisonGroups.map((group) => group.name).join(', '),
+  });
 
   return (
     <div className={styles.polisReportContainer} data-testid="demo-analysis-comparison-report">
@@ -519,7 +536,7 @@ const ComparisonReport = ({
         onClick={() => setReportOpen((value) => !value)}
       >
         <span className={styles.reportCollapseCopy}>
-          <span className={styles.mainReportTitle}>Comparison Report</span>
+          <span className={styles.mainReportTitle}>{tr('Comparison Report')}</span>
           <span className={styles.reportSummaryText} data-testid="demo-analysis-report-summary">
             {comparisonSummary}
           </span>
@@ -545,7 +562,7 @@ const ComparisonReport = ({
                 aria-expanded={beeswarmOpen}
               >
                 <FontAwesomeIcon icon={beeswarmOpen ? faCaretUp : faCaretDown} />
-                Similarity & Difference Spectrum
+                {tr('Similarity & Difference Spectrum')}
               </button>
             </h5>
             <Collapse isOpen={beeswarmOpen}>
@@ -553,7 +570,7 @@ const ComparisonReport = ({
                 <div className={styles.reportTagFilter}>
                   <h6 className={styles.reportTagFilterHeader}>
                     <FontAwesomeIcon icon={faTags} />
-                    Filter by Tag
+                    {tr('Filter by Tag')}
                   </h6>
                   <div className={styles.reportTagFilterCheckboxes}>
                     {tagsToDisplay.map((tag) => (
@@ -574,7 +591,9 @@ const ComparisonReport = ({
                         onClick={() => setShowAllTags((value) => !value)}
                         className={styles.viewMoreButton}
                       >
-                        {showAllTags ? 'Show Less' : `Show ${tagInfo.displayTags.length - 10} More Tags`}
+                        {showAllTags
+                          ? tr('Show Less')
+                          : tr('Show {count} More Tags', { count: tagInfo.displayTags.length - 10 })}
                       </button>
                     </div>
                   )}
@@ -593,7 +612,7 @@ const ComparisonReport = ({
                 aria-expanded={consensusOpen}
               >
                 <FontAwesomeIcon icon={consensusOpen ? faCaretUp : faCaretDown} />
-                Top Similar Items
+                {tr('Top Similar Items')}
               </button>
             </h5>
             <Collapse isOpen={consensusOpen}>
@@ -610,7 +629,7 @@ const ComparisonReport = ({
                 aria-expanded={divergenceOpen}
               >
                 <FontAwesomeIcon icon={divergenceOpen ? faCaretUp : faCaretDown} />
-                Top Divergent Items
+                {tr('Top Divergent Items')}
               </button>
             </h5>
             <Collapse isOpen={divergenceOpen}>

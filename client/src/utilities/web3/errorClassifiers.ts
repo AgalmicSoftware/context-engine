@@ -7,6 +7,7 @@ import { notify } from '../ui/notify.js';
 import { toStr } from '../shared/primitives.js';
 import { isEmptyRevertDataValue } from './deterministicFactoryHelpers.js';
 import { summarizeRpcError, truncateRpcString } from './rpcErrorSummarization.js';
+import { tr } from '../i18n/translate';
 
 type ErrorWithCode = Error & {
   code?: string;
@@ -39,7 +40,9 @@ const buildUnsupportedConfiguredDeterministicFactoryError = (
 ): ErrorWithCode => {
   const factorySuffix = factoryAddress ? ` (${factoryAddress})` : '';
   const wrappedError = new Error(
+    // i18n-ignore: matched by its text in contractScripts.sbtRegistryMethods.ts and tests
     `This session's SBT factory${factorySuffix} does not support predictable-address deployment yet. ` +
+      // i18n-ignore: second half of the message above
       'Turn off "Make address predictable before deploy", or switch to a newer SBT factory.',
   ) as ErrorWithCode;
   wrappedError.code = 'UNSUPPORTED_CONFIGURED_DETERMINISTIC_FACTORY';
@@ -207,15 +210,17 @@ export const getUserFacingTransactionError = (err: unknown, maxLen = 180): strin
   const nestedError = asRpcErrorLike(error.error);
   const data = asRpcErrorLike(error.data);
   const rawMessage = summary?.message || error.reason || nestedError.message || data.message || error.message || err;
-  return truncateRpcString(toStr(rawMessage).replace(/\s+/g, ' ').trim() || 'Unknown error.', maxLen);
+  return truncateRpcString(toStr(rawMessage).replace(/\s+/g, ' ').trim() || tr('Unknown error.'), maxLen);
 };
 
-export const notifyUserFacingTransactionError = (err: unknown, prefix = 'Transaction failed: '): void => {
+export const notifyUserFacingTransactionError = (err: unknown): void => {
   if (isWalletRejectionError(err)) {
-    notify.error('Wallet request rejected.');
+    notify.error(tr('Wallet request rejected.'));
     return;
   }
   const message = getUserFacingTransactionError(err);
   // A sent transaction whose receipt could not be read may still succeed.
-  notify.error(asRpcErrorLike(err).receiptUnknown === true ? message : `${prefix}${message}`);
+  notify.error(
+    asRpcErrorLike(err).receiptUnknown === true ? message : tr('Transaction failed: {message}', { message }),
+  );
 };

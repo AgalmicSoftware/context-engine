@@ -387,6 +387,16 @@ describe('setup content sections', () => {
     );
   });
 
+  it('shows a template scale without end labels as empty brackets', () => {
+    render(
+      <Harness
+        Section={SetupQuestionsSection}
+        initial={{ questions: [{ prompt: 'How safe?', type: 'rating', scale: { min: 1, max: 5 } }] }}
+      />,
+    );
+    expect(screen.getByText('Scale 1 () to 5 ()')).toBeInTheDocument();
+  });
+
   it('adds, edits and removes questions, asking choice questions for two options', () => {
     const scale = { min: 1, max: 5, minLabel: 'Low', maxLabel: 'High' };
     render(

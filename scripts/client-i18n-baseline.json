@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "total": 645,
+  "directories": {
+    "(root)": 12,
+    "components/Agent": 15,
+    "components/DebateAtlas": 8,
+    "components/E2E": 17,
+    "prompts": 19,
+    "variables": 574
+  }
+}

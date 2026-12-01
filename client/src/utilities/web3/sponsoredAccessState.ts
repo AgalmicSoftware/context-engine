@@ -228,6 +228,7 @@ const resolveOnChainGateForResource = (
       type: 'sbt',
       label:
         toStr(gateSnapshot?.label || gateSnapshot?.name || gateSnapshot?.title).trim() ||
+        // i18n-ignore: gate label kept with session gate data
         `Registry ${shouldUseDefaultGate ? 'default' : key} gate`,
       gateId: toStr(gateSnapshot?.gateId || gateSnapshot?.id).trim() || null,
       sbtAddress: sbtAddresses[0],

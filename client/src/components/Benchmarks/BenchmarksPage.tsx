@@ -8,6 +8,7 @@ import {
   type BenchmarkReportEntry,
 } from './benchmarkArtifact';
 import styles from './BenchmarksPage.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type BenchmarkManifest = {
   defaultReportId: string;
@@ -54,29 +55,29 @@ const isValidReportEntry = (entry: BenchmarkReportEntry): boolean =>
 
 const loadManifest = async (signal: AbortSignal): Promise<BenchmarkManifest> => {
   const response = await fetch(MANIFEST_URL, { cache: 'no-store', signal });
-  if (!response.ok) throw new Error(`Benchmark manifest request failed (${response.status}).`);
+  if (!response.ok) throw new Error(tr('Benchmark manifest request failed ({status}).', { status: response.status }));
   const manifest = (await response.json()) as BenchmarkManifest;
   if (manifest?.schemaVersion !== 1 || !Array.isArray(manifest.reports)) {
-    throw new Error('The benchmark manifest is invalid.');
+    throw new Error(tr('The benchmark manifest is invalid.'));
   }
   if (manifest.reports.length === 0) {
-    throw new Error('The benchmark manifest does not contain any reports.');
+    throw new Error(tr('The benchmark manifest does not contain any reports.'));
   }
   if (!manifest.reports.every(isValidReportEntry)) {
-    throw new Error('The benchmark manifest contains an invalid report entry.');
+    throw new Error(tr('The benchmark manifest contains an invalid report entry.'));
   }
   const reportIds = new Set(manifest.reports.map((report) => report.id.toLowerCase()));
   if (reportIds.size !== manifest.reports.length) {
-    throw new Error('The benchmark manifest contains duplicate report ids.');
+    throw new Error(tr('The benchmark manifest contains duplicate report ids.'));
   }
   if (!manifest.reports.some((report) => report.id === manifest.defaultReportId)) {
-    throw new Error('The benchmark manifest default report is invalid.');
+    throw new Error(tr('The benchmark manifest default report is invalid.'));
   }
   return manifest;
 };
 
 const reportArtifactUrl = (report: BenchmarkReportEntry): string => {
-  if (!isSafeArtifactName(report.artifact)) throw new Error('The benchmark artifact path is invalid.');
+  if (!isSafeArtifactName(report.artifact)) throw new Error(tr('The benchmark artifact path is invalid.'));
   return buildPublicRoute(`/benchmark-artifacts/${report.artifact}`);
 };
 
@@ -99,7 +100,7 @@ const BenchmarksPage = () => {
     } catch (caught) {
       return {
         url: '',
-        error: caught instanceof Error ? caught.message : 'The benchmark artifact path is invalid.',
+        error: caught instanceof Error ? caught.message : tr('The benchmark artifact path is invalid.'),
       };
     }
   }, [selectedReport]);
@@ -150,7 +151,7 @@ const BenchmarksPage = () => {
       })
       .catch((caught) => {
         if (controller.signal.aborted) return;
-        setError(caught?.message || 'The benchmark manifest could not be loaded.');
+        setError(caught?.message || tr('The benchmark manifest could not be loaded.'));
         setLoading(false);
       });
     return () => controller.abort();
@@ -175,7 +176,8 @@ const BenchmarksPage = () => {
     }
     fetch(selectedArtifact.url, { cache: 'no-store', signal: controller.signal })
       .then((response) => {
-        if (!response.ok) throw new Error(`Benchmark report request failed (${response.status}).`);
+        if (!response.ok)
+          throw new Error(tr('Benchmark report request failed ({status}).', { status: response.status }));
         return decodeBenchmarkReport(response, selectedReport);
       })
       .then((html) => {
@@ -185,7 +187,7 @@ const BenchmarksPage = () => {
       })
       .catch((caught) => {
         if (controller.signal.aborted) return;
-        setError(caught?.message || 'The benchmark report could not be loaded.');
+        setError(caught?.message || tr('The benchmark report could not be loaded.'));
         setLoading(false);
       });
     return () => controller.abort();
@@ -214,11 +216,11 @@ const BenchmarksPage = () => {
       {showReportChooser ? (
         <div className={styles.reportChooser}>
           <label className={styles.selector}>
-            <span>Benchmark report</span>
+            <span>{tr('Benchmark report')}</span>
             <select
               value={selectedId}
               onChange={(event) => setSelectedId(event.target.value)}
-              aria-label="Benchmark report"
+              aria-label={tr('Benchmark report')}
             >
               {(manifest?.reports || []).map((report) => (
                 <option key={report.id} value={report.id}>
@@ -234,10 +236,10 @@ const BenchmarksPage = () => {
         className={`${styles.reportSurface} ${showReportChooser ? styles.reportSurfaceWithChooser : ''}`}
         aria-busy={loading}
       >
-        {loading ? <div className={styles.status}>Loading benchmark report...</div> : null}
+        {loading ? <div className={styles.status}>{tr('Loading benchmark report...')}</div> : null}
         {error ? (
           <div className={styles.error} role="alert">
-            <strong>Report unavailable</strong>
+            <strong>{tr('Report unavailable')}</strong>
             <span>{error}</span>
           </div>
         ) : null}
@@ -246,7 +248,7 @@ const BenchmarksPage = () => {
             ref={reportFrameRef}
             className={styles.reportFrame}
             data-testid="ce-benchmark-report-frame"
-            title={selectedReport?.title || 'Context Engine benchmark report'}
+            title={selectedReport?.title || tr('Context Engine benchmark report')}
             srcDoc={reportHtml}
             sandbox="allow-downloads allow-modals allow-popups allow-scripts"
             onLoad={initializeReportFrame}

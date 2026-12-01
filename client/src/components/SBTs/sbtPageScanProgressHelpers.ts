@@ -1,3 +1,5 @@
+import { displayLocale, tr } from '../../utilities/i18n/translate';
+
 export type SbtPageScanProgressRecord = Record<string, unknown> & {
   currentBlock?: unknown;
   latestBlock?: unknown;
@@ -100,7 +102,7 @@ export const resolveSbtPageHolderScanActive = ({
   Boolean(hasActiveScanProgress || loadingMintersBurners || loadingMintedFilter || sbtScanInProgress || sbtScanPending);
 
 export const formatSbtPageBlockCount = (value: unknown): string =>
-  Number.isFinite(Number(value)) ? Number(value).toLocaleString() : '-';
+  Number.isFinite(Number(value)) ? Number(value).toLocaleString(displayLocale()) : '-';
 
 export const resolveSbtPageRemainingBlocksCount = (progress: unknown): number => {
   const record = isSbtPageScanRecord(progress) ? progress : {};
@@ -143,7 +145,7 @@ export const resolveSbtPageScanProgressFillStyle = ({
 });
 
 export const resolveSbtPageScanProgressDisplay = ({
-  phaseLabel = 'Scanning mint/burn history',
+  phaseLabel = tr('Scanning mint/burn history'),
   rawRemainingBlocksCount = 0,
   sessionLabel = '',
   showScanProgress = false,
@@ -158,8 +160,11 @@ export const resolveSbtPageScanProgressDisplay = ({
   const remainingBlocksCount = rawRemainingBlocksCount == null ? 0 : Number(rawRemainingBlocksCount);
   return {
     remainingBlocksCount,
-    scanProgressSessionText: `Session: ${String(sessionLabel || '').trim()}`,
-    scanProgressText: `${String(phaseLabel || '')}: ${formatSbtPageBlockCount(remainingBlocksCount)} blocks remaining`,
+    scanProgressSessionText: tr('Session: {session}', { session: String(sessionLabel || '').trim() }),
+    scanProgressText: tr('{phase}: {count} blocks remaining', {
+      phase: String(phaseLabel || ''),
+      count: formatSbtPageBlockCount(remainingBlocksCount),
+    }),
   };
 };
 

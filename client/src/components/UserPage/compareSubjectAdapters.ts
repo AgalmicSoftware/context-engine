@@ -5,6 +5,7 @@ import { buildPublicRoute } from '../../utilities/ui/publicUrl.js';
 import { buildUsersFromCaches, shortenPlain, type CompareUser } from '../../utilities/survey/compareUsers.js';
 import { normalizeCompareSubjects, type CompareSubject, type CompareSubjectKind } from './compareSubjectContract';
 import { buildCompareProfileHref } from './compareAddressStyles';
+import { tr } from '../../utilities/i18n/translate';
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -123,6 +124,7 @@ const buildSimQuestions = (figure: HistoricalFigure): NonNullable<CompareUser['q
       {
         answer: value,
         id,
+        // i18n-ignore: fallback text sent to the AI with the answers
         prompt: String(question?.question || 'Unknown Question'),
         type: String(question?.questionType || 'unknown').toLowerCase(),
       },
@@ -181,14 +183,18 @@ export const resolveCompareSubjects = ({
     if (subject.kind === 'sim') {
       const simulated = resolveSimSubject(subject, sessionSlug);
       if (simulated) resolved.push(simulated);
-      else errors.push({ message: `Unknown simulated subject: ${subject.id}`, token: subject.token });
+      else
+        errors.push({ message: tr('Unknown simulated subject: {name}', { name: subject.id }), token: subject.token });
       return;
     }
 
     const cacheSubjectId = cacheSubjectIdFor(subject);
     const built = builtByCacheId.get(cacheSubjectId.toLowerCase());
     if (!built) {
-      errors.push({ message: `Unable to resolve subject: ${subject.token}`, token: subject.token });
+      errors.push({
+        message: tr('Unable to resolve subject: {subject}', { subject: subject.token }),
+        token: subject.token,
+      });
       return;
     }
     const workerAddress = subject.kind === 'worker' ? addressBackedWorkerId(subject.id) : '';
@@ -245,6 +251,8 @@ export const analyzeCompareSubjectCompatibility = (
   const summaryComparable = opinionComparable || membershipComparable;
   const notice = summaryComparable
     ? ''
-    : 'These subjects do not share a canonical question ID across all participants or comparable session membership evidence.';
+    : tr(
+        'These subjects do not share a canonical question ID across all participants or comparable session membership evidence.',
+      );
   return { membershipComparable, notice, opinionComparable, sharedQuestionIds, summaryComparable };
 };

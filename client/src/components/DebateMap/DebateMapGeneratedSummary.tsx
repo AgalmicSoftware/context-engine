@@ -4,6 +4,7 @@ import { faCaretDown, faCaretUp } from '@fortawesome/free-solid-svg-icons';
 
 import type { DebateComment } from './debateMapTypes';
 import styles from './DebateMap.module.scss';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
 // A tweet's length, so the lead can be taken in at a glance.
 export const SUMMARY_LEAD_CHARS = 280;
@@ -33,8 +34,6 @@ export const shortenSummary = (text: string): string => {
   return `${cut.slice(0, cut.lastIndexOf(' ') > 0 ? cut.lastIndexOf(' ') : cut.length)}…`;
 };
 
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
-
 type Props = {
   entries: DebateComment[];
   // Drawn straight under the summary, ahead of the list. Left out when there is no summary to sit under.
@@ -46,7 +45,11 @@ type Props = {
 // The AI's summary of a node: a short lead (the whole summary on request), then every position with how many
 // participants hold it, most widely held first. The positions show straight away: they are what a reader opens the node for. A question's
 // node lists its categories of answer the same way.
-export default function DebateMapGeneratedSummary({ entries, afterSummary, label = 'AI-generated summary' }: Props) {
+export default function DebateMapGeneratedSummary({
+  entries,
+  afterSummary,
+  label = tr('AI-generated summary'),
+}: Props) {
   const [open, setOpen] = useState(false);
   const detailsId = `generated-summary-${useId().replace(/:/g, '')}`;
   const summary = String(entries.find((entry) => !entry.label)?.comment || '').trim();
@@ -55,7 +58,7 @@ export default function DebateMapGeneratedSummary({ entries, afterSummary, label
     .filter((entry) => String(entry.label || '').trim())
     .sort((a, b) => (Number(b.participantCount) || 0) - (Number(a.participantCount) || 0));
   // A question's entries are the kinds of answer it drew, not positions on a map.
-  const listName = positions.some((entry) => entry.kind === 'category') ? 'Categories' : 'Positions';
+  const listName = positions.some((entry) => entry.kind === 'category') ? tr('Categories') : tr('Positions');
   const lead = shortenSummary(summary);
   const hasMore = lead !== summary;
 
@@ -76,7 +79,7 @@ export default function DebateMapGeneratedSummary({ entries, afterSummary, label
               aria-controls={detailsId}
               onClick={() => setOpen((value) => !value)}
             >
-              {open ? 'See less' : 'See more'}{' '}
+              {open ? tr('See less') : tr('See more')}{' '}
               <FontAwesomeIcon icon={open ? faCaretUp : faCaretDown} aria-hidden="true" />
             </button>
           )}
@@ -98,7 +101,12 @@ export default function DebateMapGeneratedSummary({ entries, afterSummary, label
                   <div className={styles.generatedSummaryPositionHeader}>
                     <strong>{String(position.label)}</strong>
                     <span className={styles.generatedSummaryCount}>
-                      {total > 0 ? `${count} of ${plural(total, 'participant')}` : plural(count, 'participant')}
+                      {total > 0
+                        ? trPlural(total, '{count} of {total} participant', '{count} of {total} participants', {
+                            count,
+                            total,
+                          })
+                        : trPlural(count, '{count} participant', '{count} participants', { count })}
                     </span>
                   </div>
                   {total > 0 && (

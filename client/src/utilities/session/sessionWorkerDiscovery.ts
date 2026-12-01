@@ -1,6 +1,7 @@
 import { normalizeSessionIdHex } from '@ce-shared/auth/siweMessage.mjs';
 type UnknownRecord = Record<string, unknown>;
 
+import { tr } from '../i18n/translate';
 import { classifySessionModeProfileSupport, type SessionModeProfile } from './sessionModeProfile';
 import { groupReadHeaders, notePrivateSession } from '../worker/workerGroupReadProof';
 
@@ -86,39 +87,41 @@ export const describeWorkerSessionBootstrapError = (error: unknown): WorkerSessi
     if (error.code === 'cors') {
       return {
         kind: 'cors',
-        title: 'Browser origin not allowed',
-        message: 'The Session Worker is reachable, but its CORS policy rejected this browser origin.',
+        title: tr('Browser origin not allowed'),
+        message: tr('The Session Worker is reachable, but its CORS policy rejected this browser origin.'),
         canRetry: true,
       };
     }
     if (error.code === 'missing_config') {
       return {
         kind: 'missing_config',
-        title: 'Canonical Worker config missing',
-        message: 'The Worker responded, but it has no canonical config for this session slug yet.',
+        title: tr('Canonical Worker config missing'),
+        message: tr('The Worker responded, but it has no canonical config for this session slug yet.'),
         canRetry: true,
       };
     }
     if (error.code === 'identity_mismatch') {
       return {
         kind: 'identity_mismatch',
-        title: 'Worker identity mismatch',
-        message: 'The returned canonical config does not match the requested session slug or pinned Worker identity.',
+        title: tr('Worker identity mismatch'),
+        message: tr(
+          'The returned canonical config does not match the requested session slug or pinned Worker identity.',
+        ),
         canRetry: false,
       };
     }
     if (error.code === 'unreachable') {
       return {
         kind: 'unreachable',
-        title: 'Session Worker unreachable',
-        message: 'The browser could not reach the configured Session Worker.',
+        title: tr('Session Worker unreachable'),
+        message: tr('The browser could not reach the configured Session Worker.'),
         canRetry: true,
       };
     }
     return {
       kind: 'response',
-      title: 'Session Worker error',
-      message: error.message || 'The Session Worker returned an invalid response.',
+      title: tr('Session Worker error'),
+      message: error.message || tr('The Session Worker returned an invalid response.'),
       canRetry: error.retryable,
     };
   }
@@ -130,23 +133,23 @@ export const describeWorkerSessionBootstrapError = (error: unknown): WorkerSessi
   ) {
     return {
       kind: 'identity_mismatch',
-      title: 'Worker identity mismatch',
-      message: 'The returned canonical config does not match the requested session slug or pinned Worker identity.',
+      title: tr('Worker identity mismatch'),
+      message: tr('The returned canonical config does not match the requested session slug or pinned Worker identity.'),
       canRetry: false,
     };
   }
   if (/discovery url|expected slug/i.test(message)) {
     return {
       kind: 'invalid_discovery',
-      title: 'Worker discovery record missing or invalid',
-      message: 'Restore a valid HTTPS Session Worker origin for this session.',
+      title: tr('Worker discovery record missing or invalid'),
+      message: tr('Restore a valid HTTPS Session Worker origin for this session.'),
       canRetry: false,
     };
   }
   return {
     kind: 'response',
-    title: 'Session Worker error',
-    message: message || 'Worker session bootstrap failed.',
+    title: tr('Session Worker error'),
+    message: message || tr('Worker session bootstrap failed.'),
     canRetry: false,
   };
 };
@@ -299,16 +302,20 @@ const isBlockedHostname = (hostname: string): boolean => {
 const assertOriginOnlySyntax = (raw: string): void => {
   const hasControlOrSpace = Array.from(raw).some((character) => character.charCodeAt(0) <= 0x20);
   if (!raw || raw !== raw.trim() || hasControlOrSpace || raw.includes('\\')) {
+    // i18n-ignore: technical detail matched by describeWorkerSessionBootstrapError
     throw new Error('Worker discovery URL must be a valid origin.');
   }
   const schemeSeparator = raw.indexOf('://');
+  // i18n-ignore: technical detail matched by describeWorkerSessionBootstrapError
   if (schemeSeparator <= 0) throw new Error('Worker discovery URL must be a valid origin.');
   const authorityAndSuffix = raw.slice(schemeSeparator + 3);
   if (authorityAndSuffix.includes('?') || authorityAndSuffix.includes('#')) {
+    // i18n-ignore: technical detail matched by describeWorkerSessionBootstrapError
     throw new Error('Worker discovery URL cannot include a query or fragment.');
   }
   const slashIndex = authorityAndSuffix.indexOf('/');
   if (slashIndex >= 0 && authorityAndSuffix.slice(slashIndex) !== '/') {
+    // i18n-ignore: technical detail matched by describeWorkerSessionBootstrapError
     throw new Error('Worker discovery URL cannot include a path.');
   }
 };
@@ -317,6 +324,7 @@ export const parseSessionWorkerDiscoveryOrigin = (
   value: unknown,
   { environment = runtimeEnvironment() }: WorkerOriginOptions = {},
 ): string => {
+  // i18n-ignore: technical detail matched by describeWorkerSessionBootstrapError
   if (typeof value !== 'string') throw new Error('Worker discovery URL must be a valid origin.');
   assertOriginOnlySyntax(value);
 
@@ -324,17 +332,21 @@ export const parseSessionWorkerDiscoveryOrigin = (
   try {
     parsed = new URL(value);
   } catch {
+    // i18n-ignore: technical detail matched by describeWorkerSessionBootstrapError
     throw new Error('Worker discovery URL must be a valid origin.');
   }
+  // i18n-ignore: technical detail matched by describeWorkerSessionBootstrapError
   if (parsed.username || parsed.password) throw new Error('Worker discovery URL cannot include credentials.');
 
   const hostname = normalizeHostname(parsed.hostname);
   const isProduction = String(environment).trim().toLowerCase() === 'production';
   const isLocalDevelopment = !isProduction && isLocalDevelopmentHost(hostname);
   if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLocalDevelopment)) {
+    // i18n-ignore: technical detail matched by describeWorkerSessionBootstrapError
     throw new Error('Worker discovery URL must use HTTPS.');
   }
   if (!isLocalDevelopment && isBlockedHostname(hostname)) {
+    // i18n-ignore: technical detail matched by describeWorkerSessionBootstrapError
     throw new Error('Worker discovery URL cannot target a local, private, or reserved host.');
   }
 
@@ -348,6 +360,7 @@ export const parseSessionWorkerDiscoveryQuery = (search: unknown, options: Worke
   const values = params.getAll('worker');
   if (values.length === 0) return '';
   if (values.length !== 1 || !values[0]) {
+    // i18n-ignore: technical detail matched by describeWorkerSessionBootstrapError
     throw new Error('Worker discovery URL must appear exactly once.');
   }
   return parseSessionWorkerDiscoveryOrigin(values[0], options);
@@ -433,8 +446,10 @@ const comparableSessionId = (value: string): string => value.replace(/^0x/, '').
 const validateConfigSessionId = (config: UnknownRecord): string => {
   const sessionId = normalizeWorkerCanonicalSessionIdHex(config.sessionId);
   const sessionIdHex = normalizeWorkerCanonicalSessionIdHex(config.sessionIdHex);
+  // i18n-ignore: technical detail matched by describeWorkerSessionBootstrapError
   if (!sessionId && !sessionIdHex) throw new Error('Worker bootstrap config has an invalid sessionId.');
   if (sessionId && sessionIdHex && comparableSessionId(sessionId) !== comparableSessionId(sessionIdHex)) {
+    // i18n-ignore: technical detail matched by describeWorkerSessionBootstrapError
     throw new Error('Worker bootstrap config contains conflicting session IDs.');
   }
   return sessionId || sessionIdHex;
@@ -442,6 +457,7 @@ const validateConfigSessionId = (config: UnknownRecord): string => {
 
 const validateConfigRevision = (value: unknown): string => {
   if (typeof value !== 'string' || value !== value.trim() || value.length > 128 || !/^[a-zA-Z0-9._:-]+$/.test(value)) {
+    // i18n-ignore: technical detail matched by describeWorkerSessionBootstrapError
     throw new Error('Worker bootstrap config has an invalid configRevision.');
   }
   return value;
@@ -456,6 +472,7 @@ const validateRepresentedWorkerOrigins = (
     if (!Object.prototype.hasOwnProperty.call(config, key) || config[key] === '') continue;
     const representedOrigin = parseSessionWorkerDiscoveryOrigin(config[key], { environment });
     if (representedOrigin !== expectedOrigin) {
+      // i18n-ignore: technical detail matched by describeWorkerSessionBootstrapError
       throw new Error('Worker bootstrap config does not match the discovery worker origin.');
     }
   }
@@ -465,14 +482,19 @@ export const validateWorkerCanonicalSessionBootstrap = (
   payload: unknown,
   { expectedSlug, workerOrigin, expectedSessionId, environment = runtimeEnvironment() }: ValidateBootstrapOptions,
 ): WorkerCanonicalSessionBootstrap => {
+  // i18n-ignore: technical detail matched by describeWorkerSessionBootstrapError
   const canonicalExpectedSlug = validateExactSlug(expectedSlug, 'Expected slug');
   const canonicalWorkerOrigin = parseSessionWorkerDiscoveryOrigin(workerOrigin, { environment });
   if (!isRecord(payload) || payload.ok !== true || !isRecord(payload.config)) {
+    // i18n-ignore: technical detail matched by describeWorkerSessionBootstrapError
     throw new Error('Worker bootstrap response has an invalid envelope.');
   }
+  // i18n-ignore: technical detail matched by describeWorkerSessionBootstrapError
   const responseSlug = validateExactSlug(payload.sessionSlug, 'Worker bootstrap slug');
+  // i18n-ignore: technical detail matched by describeWorkerSessionBootstrapError
   const configSlug = validateExactSlug(payload.config.slug, 'Worker bootstrap config slug');
   if (responseSlug !== canonicalExpectedSlug || configSlug !== canonicalExpectedSlug) {
+    // i18n-ignore: technical detail matched by describeWorkerSessionBootstrapError
     throw new Error('Worker bootstrap response slug does not match the requested session.');
   }
 
@@ -483,6 +505,7 @@ export const validateWorkerCanonicalSessionBootstrap = (
   ) {
     const firstIssue = profileSupport.validation.issues[0];
     throw new Error(
+      // i18n-ignore: technical detail matched by describeWorkerSessionBootstrapError
       `Worker bootstrap config has an unsupported worker-canonical profile${
         firstIssue ? ` at ${firstIssue.path || 'profile'} (${firstIssue.code})` : ''
       }.`,
@@ -490,9 +513,11 @@ export const validateWorkerCanonicalSessionBootstrap = (
   }
 
   const forbiddenPath = findSecretLikeSessionWorkerBootstrapPath(payload, 'response');
+  // i18n-ignore: technical detail matched by describeWorkerSessionBootstrapError
   if (forbiddenPath) throw new Error(`Worker bootstrap config contains a secret-like field at ${forbiddenPath}.`);
   const sessionId = validateConfigSessionId(payload.config);
   if (expectedSessionId !== undefined && normalizeWorkerCanonicalSessionIdHex(expectedSessionId) !== sessionId) {
+    // i18n-ignore: technical detail matched by describeWorkerSessionBootstrapError
     throw new Error('Worker bootstrap session ID does not match the requested session.');
   }
   const configRevision = validateConfigRevision(payload.config.configRevision);
@@ -514,6 +539,7 @@ export const buildSessionWorkerBootstrapUrl = (
   options: WorkerOriginOptions = {},
 ): string => {
   const canonicalWorkerOrigin = parseSessionWorkerDiscoveryOrigin(workerOrigin, options);
+  // i18n-ignore: technical detail matched by describeWorkerSessionBootstrapError
   const canonicalSlug = validateExactSlug(sessionSlug, 'Expected slug');
   const url = new URL('/session-config', canonicalWorkerOrigin);
   url.searchParams.set('slug', canonicalSlug);
@@ -529,8 +555,10 @@ export const fetchWorkerCanonicalSessionBootstrap = async ({
   environment = runtimeEnvironment(),
   memberToken,
 }: FetchBootstrapOptions): Promise<WorkerCanonicalSessionBootstrap> => {
+  // i18n-ignore: technical detail matched by describeWorkerSessionBootstrapError
   if (typeof fetchImpl !== 'function') throw new Error('Worker bootstrap fetch is unavailable.');
   const workerOrigin = parseSessionWorkerDiscoveryOrigin(workerQueryValue, { environment });
+  // i18n-ignore: technical detail matched by describeWorkerSessionBootstrapError
   const canonicalSlug = validateExactSlug(sessionSlug, 'Expected slug');
   const request = { fetchImpl, workerOrigin, canonicalSlug, expectedSessionId, signal, environment };
   const bootstrap = await requestWorkerCanonicalSessionBootstrap(request);
@@ -594,8 +622,10 @@ const requestWorkerCanonicalSessionBootstrap = async ({
     }
     throw new WorkerSessionBootstrapRequestError(
       reachableWithoutCors
-        ? 'Worker is reachable, but browser origin access was rejected.'
-        : 'Worker could not be reached.',
+        ? // i18n-ignore: technical detail matched by describeWorkerSessionBootstrapError
+          'Worker is reachable, but browser origin access was rejected.'
+        : // i18n-ignore: technical detail matched by describeWorkerSessionBootstrapError
+          'Worker could not be reached.',
       {
         retryable: true,
         code: reachableWithoutCors ? 'cors' : 'unreachable',
@@ -603,6 +633,7 @@ const requestWorkerCanonicalSessionBootstrap = async ({
     );
   }
   if (!response.ok || response.redirected) {
+    // i18n-ignore: technical detail matched by describeWorkerSessionBootstrapError
     throw new WorkerSessionBootstrapRequestError(`Worker bootstrap request failed with status ${response.status}.`, {
       retryable: !response.redirected && isRetryableBootstrapHttpStatus(response.status),
       status: response.status,
@@ -614,6 +645,7 @@ const requestWorkerCanonicalSessionBootstrap = async ({
   try {
     payload = await response.json();
   } catch {
+    // i18n-ignore: technical detail matched by describeWorkerSessionBootstrapError
     throw new Error('Worker bootstrap response was not valid JSON.');
   }
   try {
@@ -624,6 +656,7 @@ const requestWorkerCanonicalSessionBootstrap = async ({
       environment,
     });
   } catch (error) {
+    // i18n-ignore: technical detail matched by describeWorkerSessionBootstrapError
     const message = error instanceof Error ? error.message : 'Worker bootstrap validation failed.';
     throw new WorkerSessionBootstrapRequestError(message, {
       code: /slug does not match|session ID does not match|worker origin/i.test(message)

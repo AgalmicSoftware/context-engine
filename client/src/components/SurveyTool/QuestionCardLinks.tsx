@@ -2,6 +2,7 @@ import React from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBookmark, faExpand, faExternalLinkAlt, faSpinner } from '@fortawesome/free-solid-svg-icons';
 import styles from './SurveyTool.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type QuestionCardLinksProps = {
   showResponseLookupSpinner?: boolean;
@@ -45,8 +46,8 @@ const QuestionCardLinks = ({
     {showResponseLookupSpinner && (
       <span
         className={styles.cardLinkSpinner}
-        title="Checking for existing response..."
-        aria-label="Checking for existing response"
+        title={tr('Checking for existing response...')}
+        aria-label={tr('Checking for existing response')}
       >
         <FontAwesomeIcon icon={faSpinner} spin />
       </span>
@@ -60,9 +61,9 @@ const QuestionCardLinks = ({
         bookmarkClassName: styles.fullQuestionBookmarkButton,
         isQuestionBookmarked,
       })}
-      aria-label={isQuestionBookmarked ? 'Remove bookmark' : 'Bookmark question'}
+      aria-label={isQuestionBookmarked ? tr('Remove bookmark') : tr('Bookmark question')}
       aria-pressed={isQuestionBookmarked}
-      title={isQuestionBookmarked ? 'Remove Bookmark' : 'Bookmark Question'}
+      title={isQuestionBookmarked ? tr('Remove Bookmark') : tr('Bookmark Question')}
       data-ce-control-appearance="frameless"
     >
       <FontAwesomeIcon icon={faBookmark} style={resolveQuestionCardBookmarkIconStyle(isQuestionBookmarked)} />
@@ -73,7 +74,7 @@ const QuestionCardLinks = ({
         target="_blank"
         rel="noopener noreferrer"
         className={styles.cardLinkButton}
-        title="View on Arweave"
+        title={tr('View on Arweave')}
         data-ce-control-appearance="frameless"
       >
         <FontAwesomeIcon icon={faExternalLinkAlt} />
@@ -85,7 +86,7 @@ const QuestionCardLinks = ({
         target="_blank"
         rel="noopener noreferrer"
         className={styles.cardLinkButton}
-        title="View question page"
+        title={tr('View question page')}
         data-ce-control-appearance="frameless"
       >
         <FontAwesomeIcon icon={faExpand} />

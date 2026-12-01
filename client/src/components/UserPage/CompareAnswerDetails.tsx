@@ -6,20 +6,22 @@ import { normalizeRatingScale } from '../../utilities/survey/ratingValue.js';
 import {
   answerText as textValue,
   binaryAnswerLabel as binaryLabel,
+  stanceText,
   groupAnswersByQuestion,
   isMissingAnswer as missing,
   normalizeQuestionType as normalizeType,
   unwrapAnswer as unwrap,
   type ComparisonUser,
 } from './compareAnswers';
+import { tr } from '../../utilities/i18n/translate';
 
 const types = {
-  all: 'All',
-  binary: 'Binary',
-  multichoice: 'Multi-choice',
-  rating: 'Rating',
-  freeform: 'Freeform',
-  quadratic: 'Quadratic',
+  all: tr('All'),
+  binary: tr('Binary'),
+  multichoice: tr('Multi-choice'),
+  rating: tr('Rating'),
+  freeform: tr('Freeform'),
+  quadratic: tr('Quadratic'),
 };
 type Filter = keyof typeof types;
 const letter = (index: number) => String.fromCharCode(65 + index);
@@ -58,14 +60,14 @@ export default function CompareAnswerDetails({ users }: { users: ComparisonUser[
   const filtered = entries.filter(([, entry]) => filter === 'all' || normalizeType(entry.question.type) === filter);
   return (
     <div className={styles.answerDetails}>
-      <div className={styles.filters} role="group" aria-label="Answer types">
+      <div className={styles.filters} role="group" aria-label={tr('Answer types')}>
         {Object.entries(types).map(([key, label]) => (
           <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key as Filter)}>
             {label}
           </button>
         ))}
       </div>
-      {filtered.length === 0 && <p>No visible answers of this type.</p>}
+      {filtered.length === 0 && <p>{tr('No visible answers of this type.')}</p>}
       {filtered.map(([id, { question, answers }]) => {
         const type = normalizeType(question.type);
         const scale = normalizeRatingScale(question);
@@ -83,15 +85,15 @@ export default function CompareAnswerDetails({ users }: { users: ComparisonUser[
         const choiceOptions = [...new Set([...options, ...selections.flatMap((value) => value || [])])];
         return (
           <section key={id} className={styles.question}>
-            <span className={styles.questionType}>{types[type as Filter] || 'Answer'}</span>
-            <h4>{question.prompt || 'Question'}</h4>
+            <span className={styles.questionType}>{types[type as Filter] || tr('Answer')}</span>
+            <h4>{question.prompt || tr('Question')}</h4>
             {type === 'multichoice' ? (
               <div className={styles.tableScroll}>
                 <table>
-                  <caption className={styles.srOnly}>Selected options by participant</caption>
+                  <caption className={styles.srOnly}>{tr('Selected options by participant')}</caption>
                   <thead>
                     <tr>
-                      <th scope="col">Option</th>
+                      <th scope="col">{tr('Option')}</th>
                       {users.map((_, index) => (
                         <th scope="col" key={index}>
                           <Identity index={index} />
@@ -106,9 +108,9 @@ export default function CompareAnswerDetails({ users }: { users: ComparisonUser[
                         {selections.map((selection, index) => (
                           <td key={index}>
                             {selection === null ? (
-                              <span>No visible answer</span>
+                              <span>{tr('No visible answer')}</span>
                             ) : (
-                              <span aria-label={selection.includes(option) ? 'Selected' : 'Not selected'}>
+                              <span aria-label={selection.includes(option) ? tr('Selected') : tr('Not selected')}>
                                 {selection.includes(option) ? '✓' : '—'}
                               </span>
                             )}
@@ -121,7 +123,7 @@ export default function CompareAnswerDetails({ users }: { users: ComparisonUser[
               </div>
             ) : type === 'quadratic' ? (
               <div>
-                <p className={styles.provenance}>Against ← Votes → For · 0 is neutral</p>
+                <p className={styles.provenance}>{tr('Against ← Votes → For · 0 is neutral')}</p>
                 {options.map((option, optionIndex) => (
                   <div key={option} className={styles.voteOption}>
                     <strong>{option}</strong>
@@ -131,7 +133,7 @@ export default function CompareAnswerDetails({ users }: { users: ComparisonUser[
                       ) : (
                         <p key={index}>
                           <Identity index={index} />{' '}
-                          {missing(values[index]) ? 'No visible answer' : 'Invalid allocation'}
+                          {missing(values[index]) ? tr('No visible answer') : tr('Invalid allocation')}
                         </p>
                       ),
                     )}
@@ -176,7 +178,7 @@ export default function CompareAnswerDetails({ users }: { users: ComparisonUser[
                           <span>{number}</span>
                         </>
                       ) : (
-                        <span>{missing(value) ? 'No visible answer' : 'Invalid rating'}</span>
+                        <span>{missing(value) ? tr('No visible answer') : tr('Invalid rating')}</span>
                       )}
                     </div>
                   );
@@ -188,9 +190,9 @@ export default function CompareAnswerDetails({ users }: { users: ComparisonUser[
                   <div key={index} className={styles.answerCell}>
                     <Identity index={index} />
                     {missing(value) ? (
-                      <span>No visible answer</span>
+                      <span>{tr('No visible answer')}</span>
                     ) : type === 'freeform' ? (
-                      <blockquote>{textValue(value) || 'No visible answer'}</blockquote>
+                      <blockquote>{textValue(value) || tr('No visible answer')}</blockquote>
                     ) : (
                       <span
                         className={styles.answerPill}
@@ -200,7 +202,9 @@ export default function CompareAnswerDetails({ users }: { users: ComparisonUser[
                             : undefined
                         }
                       >
-                        {type === 'binary' ? binaryLabel(value) : textValue(value) || 'No visible answer'}
+                        {type === 'binary'
+                          ? stanceText(binaryLabel(value))
+                          : textValue(value) || tr('No visible answer')}
                       </span>
                     )}
                   </div>

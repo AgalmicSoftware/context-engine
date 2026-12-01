@@ -6,6 +6,7 @@ import styles from '../OnePageSession.module.scss';
 import AiPromptBox from '../../Shared/AiPromptBox';
 import type { AgentQuestion, AgentResultsResult } from '../../../utilities/session/agentSessionData';
 import { copyText, selectText } from '../../../utilities/ui/copyText';
+import { tr } from '../../../utilities/i18n/translate';
 
 type AgentDebateMapPanelProps = {
   questions: AgentQuestion[];
@@ -21,11 +22,13 @@ const buildPrompt = (questions: AgentQuestion[], results: AgentResultsResult | n
   const counts = JSON.stringify(results?.views?.topicMap?.data?.counts || {});
   return {
     text: [
+      // i18n-ignore: prompt for an AI model
       'Create a Context Engine debate atlas from this hosted agent session.',
       '',
       'Questions:',
       ...(list ? [list] : []),
       '',
+      // i18n-ignore: prompt for an AI model
       `Topic-map counts: ${counts}`,
     ].join('\n'),
     variables: [
@@ -55,7 +58,7 @@ const AgentDebateMapPanel = ({ questions, results }: AgentDebateMapPanelProps): 
   return (
     <section className={styles.agentListPanel} data-testid="ce-agent-http-debate-map">
       <div className={styles.agentListHeader}>
-        <span>Debate Atlas prompt</span>
+        <span>{tr('Debate Atlas prompt')}</span>
         <button
           type="button"
           className={styles.agentSecondaryButton}
@@ -63,7 +66,7 @@ const AgentDebateMapPanel = ({ questions, results }: AgentDebateMapPanelProps): 
           onClick={handleCopy}
         >
           <FontAwesomeIcon icon={faCopy} />
-          <span>{copied ? 'Copied' : 'Copy'}</span>
+          <span>{copied ? tr('Copied') : tr('Copy')}</span>
         </button>
       </div>
       <div className={styles.agentTopicCounts}>
@@ -74,12 +77,12 @@ const AgentDebateMapPanel = ({ questions, results }: AgentDebateMapPanelProps): 
             </span>
           ))
         ) : (
-          <span className={styles.agentListEmpty}>Topic-map counts are not available yet.</span>
+          <span className={styles.agentListEmpty}>{tr('Topic-map counts are not available yet.')}</span>
         )}
       </div>
       {copied === false ? (
         <span role="status" className={styles.agentListError}>
-          Copying isn&apos;t allowed here, so the prompt is selected. Copy it yourself.
+          {tr("Copying isn't allowed here, so the prompt is selected. Copy it yourself.")}
         </span>
       ) : null}
       {copied === false ? (

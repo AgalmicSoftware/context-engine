@@ -16,10 +16,12 @@ import {
 } from '../../utilities/docLibrary/useSessionContextSources';
 import { isConfiguredAdmin } from '../../utilities/storage/storageClient';
 import { contextAccessKey } from '../Sessions/setup/ContextAccessPicker';
+import { tr } from '../../utilities/i18n/translate';
 
 const transcriptFileName = () => {
   const now = new Date();
   const stamp = new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  // i18n-ignore: the file's name, uploaded to the session's context
   return `Group conversation ${stamp.replace('T', ' ').replace(':', '-')}.txt`;
 };
 
@@ -88,11 +90,11 @@ export function useTranscriptContextUpload({ sessionSlug, sessionConfig, context
         const earlier = uploaded.current.owner === owner ? uploaded.current : NOTHING_UPLOADED;
         if (text === earlier.text && choice === earlier.choice) return;
         if (ownerOf(latest.current) !== owner) {
-          setStatus('The transcript wasn’t added to context: the account or session changed.');
+          setStatus(tr('The transcript wasn’t added to context: the account or session changed.'));
           return;
         }
         setFailed(false);
-        setStatus('Adding the transcript to context…');
+        setStatus(tr('Adding the transcript to context…'));
         try {
           const id = await uploadContextFile(
             {
@@ -113,12 +115,16 @@ export function useTranscriptContextUpload({ sessionSlug, sessionConfig, context
           announceContextSourcesChanged(target.sessionSlug);
           setStatus(
             replaced
-              ? 'Transcript added to context.'
-              : 'Transcript added to context, but its earlier copy is still there.',
+              ? tr('Transcript added to context.')
+              : tr('Transcript added to context, but its earlier copy is still there.'),
           );
         } catch (error) {
           setFailed(true);
-          setStatus(`The transcript wasn’t added to context: ${error instanceof Error ? error.message : 'try again'}`);
+          setStatus(
+            error instanceof Error
+              ? tr('The transcript wasn’t added to context: {reason}', { reason: error.message })
+              : tr('The transcript wasn’t added to context: try again'),
+          );
         }
       });
       return pending.current;

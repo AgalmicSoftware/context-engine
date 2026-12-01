@@ -2,6 +2,7 @@ import { resolveDocLibraryProvider } from '../../utilities/docLibrary/config.js'
 import { resolveSessionCapabilityProjection } from '../../utilities/session/sessionCapabilityProjection';
 import { STORAGE_BACKENDS } from '../../utilities/storage/storageRefs.js';
 import { toStr } from '../../utilities/shared/primitives.js';
+import { tr } from '../../utilities/i18n/translate';
 
 export type PanelMode = 'session' | 'sbt';
 export type SecondaryAssociationType = 'sbt' | 'session' | null;
@@ -65,11 +66,15 @@ export const resolveDocumentLibraryCapabilityRoute = ({
       sessionCapabilities.usesOnChainSbt);
   const documentUploadBlockedMessage =
     usesWorkerCanonicalDocumentStorage && sessionCapabilities?.usesLit
-      ? 'Lit-encrypted Cloudflare document uploads are not available yet. Upload is disabled for this profile; existing documents remain readable.'
+      ? tr(
+          'Lit-encrypted Cloudflare document uploads are not available yet. Upload is disabled for this profile; existing documents remain readable.',
+        )
       : '';
   const documentCapabilityNotice =
     usesWorkerCanonicalDocumentStorage && sessionCapabilities?.usesOnChainSbt && !sessionCapabilities.usesLit
-      ? 'Advanced SBT access gates do not enable Lit encryption for Worker-stored documents. Uploads use Worker-enforced access.'
+      ? tr(
+          'Advanced SBT access gates do not enable Lit encryption for Worker-stored documents. Uploads use Worker-enforced access.',
+        )
       : '';
   const documentNetwork = allowsLitDocumentControls || allowsSbtDocumentControls ? network : null;
   const docProvider = usesWorkerCanonicalDocumentStorage

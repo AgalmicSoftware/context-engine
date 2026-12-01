@@ -2,6 +2,7 @@ import React from 'react';
 import { Card, CardBody, CardHeader, Collapse } from 'reactstrap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBookmark, faCaretDown, faCaretUp, faComments, faSpinner } from '@fortawesome/free-solid-svg-icons';
+import { tr } from '../../utilities/i18n/translate';
 
 type SurveyResultsQuestionSummaryCardProps = {
   bookmarkIconStyle?: React.CSSProperties;
@@ -50,7 +51,11 @@ const SurveyResultsQuestionSummaryCard = ({
           <div className={styleMap.responseCountContainer}>
             <FontAwesomeIcon icon={faComments} className={styleMap.responseCountIcon} />
             <span className={styleMap.responseCountNumber}>
-              {responsesLoading ? <FontAwesomeIcon icon={faSpinner} spin title="Loading" /> : viewableResponsesCount}
+              {responsesLoading ? (
+                <FontAwesomeIcon icon={faSpinner} spin title={tr('Loading')} />
+              ) : (
+                viewableResponsesCount
+              )}
             </span>
           </div>
           <span className={styleMap.questionTitle}>{questionPrompt}</span>
@@ -64,9 +69,9 @@ const SurveyResultsQuestionSummaryCard = ({
               e.stopPropagation();
               onToggleBookmark();
             }}
-            aria-label={bookmarked ? 'Remove bookmark' : 'Bookmark question'}
+            aria-label={bookmarked ? tr('Remove bookmark') : tr('Bookmark question')}
             aria-pressed={bookmarked}
-            title={bookmarked ? 'Remove bookmark' : 'Bookmark question'}
+            title={bookmarked ? tr('Remove bookmark') : tr('Bookmark question')}
           >
             <FontAwesomeIcon
               icon={faBookmark}
@@ -80,7 +85,9 @@ const SurveyResultsQuestionSummaryCard = ({
       </CardHeader>
       <Collapse isOpen={isActive} id={styleMap.surveyResultsCollapse}>
         <CardBody className={styleMap.aggregatorDarkCardBody}>
-          {metadataMissing && <p style={metadataMissingStyle}>No metadata found for this question in local cache.</p>}
+          {metadataMissing && (
+            <p style={metadataMissingStyle}>{tr('No metadata found for this question in local cache.')}</p>
+          )}
           <div className={styleMap.surveyResultsOverride}>
             {isFreeform
               ? renderFreeformSummary()

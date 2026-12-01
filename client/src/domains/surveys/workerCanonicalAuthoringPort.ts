@@ -10,6 +10,7 @@ import {
   type StorageRef,
 } from '../../utilities/storage/storageRefs';
 import { usesCloudflareSessionStorage } from '../../utilities/storage/sessionStorageConfig';
+import { tr } from '../../utilities/i18n/translate';
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -80,7 +81,7 @@ const readUploadRejectionReason = (error: unknown): string =>
 const describeQuestionPrompt = (question: UnknownRecord): string => {
   const prompt = typeof question.prompt === 'string' ? question.prompt.trim() : '';
   if (!prompt || prompt === '[encrypted]') return '';
-  return `: "${prompt.length > 80 ? `${prompt.slice(0, 77)}...` : prompt}"`;
+  return prompt.length > 80 ? `${prompt.slice(0, 77)}...` : prompt;
 };
 
 const requireRecord = (value: unknown, error: string): UnknownRecord => {
@@ -231,8 +232,11 @@ const uploadQuestions = async ({
         continue;
       }
       if (reason === STORAGE_ID_HIDDEN) {
+        const prompt = describeQuestionPrompt(question);
         throw new Error(
-          `This question was hidden by the session admin and can't be published again${describeQuestionPrompt(question)}.`,
+          prompt
+            ? tr('This question was hidden by the session admin and can\'t be published again: "{prompt}".', { prompt })
+            : tr("This question was hidden by the session admin and can't be published again."),
         );
       }
       throw error;
@@ -308,7 +312,7 @@ export const publishWorkerCanonicalSurvey = async (
     },
   ).catch((error: unknown) => {
     if (readUploadRejectionReason(error) === STORAGE_ID_HIDDEN) {
-      throw new Error("This survey was hidden by the session admin and can't be published again.");
+      throw new Error(tr("This survey was hidden by the session admin and can't be published again."));
     }
     throw error;
   });

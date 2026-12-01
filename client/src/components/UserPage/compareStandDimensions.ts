@@ -1,6 +1,7 @@
 // The AI-named dimensions both "Where they stand" views draw from: the same positions, the same
 // words for them, and the same way of keeping dots that would touch apart.
 import type { ComparisonUser } from './compareAnswers';
+import { tr } from '../../utilities/i18n/translate';
 
 export type ComparisonCompass = {
   axes?: Array<{ label?: string; description?: string; negativeLabel?: string; positiveLabel?: string }>;
@@ -28,8 +29,8 @@ export const readDimensions = (compass: ComparisonCompass | null, users: Compari
     const axis = compass?.axes?.[axisIndex];
     const label = text(axis?.label);
     if (!label) return null;
-    const negative = text(axis?.negativeLabel) || 'Lower';
-    const positive = text(axis?.positiveLabel) || 'Higher';
+    const negative = text(axis?.negativeLabel) || tr('Lower');
+    const positive = text(axis?.positiveLabel) || tr('Higher');
     const key = axisIndex ? 'y' : 'x';
     const values = new Map<number, number>();
     users.forEach((user, index) => {
@@ -54,14 +55,14 @@ export const readDimensions = (compass: ComparisonCompass | null, users: Compari
 
 export const describePlace = (value: number, { negative, positive }: Dimension) =>
   value <= -0.6
-    ? `near ${negative}`
+    ? tr('near {end}', { end: negative })
     : value < -0.2
-      ? `leaning to ${negative}`
+      ? tr('leaning to {end}', { end: negative })
       : value <= 0.2
-        ? 'in the middle'
+        ? tr('in the middle')
         : value < 0.6
-          ? `leaning to ${positive}`
-          : `near ${positive}`;
+          ? tr('leaning to {end}', { end: positive })
+          : tr('near {end}', { end: positive });
 
 /**
  * A row for each dot, taken in order, so that no two dots in one row are closer than `gap` on every

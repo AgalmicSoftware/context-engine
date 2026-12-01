@@ -54,6 +54,7 @@ export const createSessionSbtAtomicCacheWriter = ({
   const callPort = async (port: AtomicPort | undefined, cacheName: string, slug: string, updater: CacheUpdater) => {
     if (typeof port !== 'function') {
       throw markPersistenceFailure(
+        // i18n-ignore: developer error
         new Error(`Session cache persistence requires an atomic ${cacheName} port.`),
         cacheName,
         slug,

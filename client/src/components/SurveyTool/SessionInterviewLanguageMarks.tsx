@@ -2,11 +2,12 @@ import React from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faLanguage } from '@fortawesome/free-solid-svg-icons';
 import styles from './SurveyTool.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 // Round flags drawn on a 20×20 grid; each is read out by its language's name, never its country's.
 const FLAGS: { language: string; art: React.ReactNode }[] = [
   {
-    language: 'English',
+    language: tr('English'),
     art: (
       <>
         <rect width="20" height="20" fill="#012169" />
@@ -18,7 +19,7 @@ const FLAGS: { language: string; art: React.ReactNode }[] = [
     ),
   },
   {
-    language: 'Portuguese',
+    language: tr('Portuguese'),
     art: (
       <>
         <rect width="20" height="20" fill="#DA291C" />
@@ -29,7 +30,7 @@ const FLAGS: { language: string; art: React.ReactNode }[] = [
     ),
   },
   {
-    language: 'German',
+    language: tr('German'),
     art: (
       <>
         <rect width="20" height="20" fill="#FFCE00" />
@@ -39,7 +40,7 @@ const FLAGS: { language: string; art: React.ReactNode }[] = [
     ),
   },
   {
-    language: 'French',
+    language: tr('French'),
     art: (
       <>
         <rect width="20" height="20" fill="#fff" />
@@ -49,7 +50,7 @@ const FLAGS: { language: string; art: React.ReactNode }[] = [
     ),
   },
   {
-    language: 'Hindi',
+    language: tr('Hindi'),
     art: (
       <>
         <rect width="20" height="20" fill="#fff" />
@@ -60,7 +61,7 @@ const FLAGS: { language: string; art: React.ReactNode }[] = [
     ),
   },
   {
-    language: 'Japanese',
+    language: tr('Japanese'),
     art: (
       <>
         <rect width="20" height="20" fill="#fff" />
@@ -69,7 +70,7 @@ const FLAGS: { language: string; art: React.ReactNode }[] = [
     ),
   },
   {
-    language: 'Korean',
+    language: tr('Korean'),
     art: (
       <>
         <rect width="20" height="20" fill="#fff" />
@@ -113,7 +114,7 @@ export default function SessionInterviewLanguageMarks() {
           type="button"
           className={`${styles.sessionInterviewHeaderButton} ${styles.sessionInterviewLanguageToggle}`}
           data-ce-control-appearance="frameless"
-          aria-label="Languages you can answer in"
+          aria-label={tr('Languages you can answer in')}
           aria-expanded={shown}
           aria-controls={listId}
           onClick={() => {
@@ -128,7 +129,7 @@ export default function SessionInterviewLanguageMarks() {
         <span
           id={listId}
           role="list"
-          aria-label="Some languages you can answer in"
+          aria-label={tr('Some languages you can answer in')}
           className={styles.sessionInterviewLanguages}
           hidden={!shown}
           onPointerEnter={() => setHeld(true)}

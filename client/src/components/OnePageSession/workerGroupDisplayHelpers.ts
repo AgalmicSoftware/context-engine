@@ -1,3 +1,4 @@
+import { displayLocale } from '../../utilities/i18n/translate';
 export type WorkerGroupJoinWindowDisplay =
   | { status: 'never'; countdownText: ''; fullDateText: '' }
   | { status: 'active'; countdownText: string; fullDateText: string }
@@ -26,7 +27,7 @@ export const resolveWorkerGroupJoinWindowDisplay = ({
   if (!rawJoinEndsAt) return { status: 'never', countdownText: '', fullDateText: '' };
   const endMs = Date.parse(rawJoinEndsAt);
   if (!Number.isFinite(endMs)) return { status: 'never', countdownText: '', fullDateText: '' };
-  const fullDateText = new Date(endMs).toLocaleString();
+  const fullDateText = new Date(endMs).toLocaleString(displayLocale());
   if (endMs <= nowMs) return { status: 'expired', countdownText: '', fullDateText };
   return {
     status: 'active',

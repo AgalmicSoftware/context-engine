@@ -4,6 +4,7 @@ import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import { findSessionNameMatches, normalizeSessionName, type SessionNames } from '../../utilities/session/sessionNames';
 import { parseCompareSubject } from './compareSubjectContract';
 import styles from './UserPage.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 /**
  * Typed names swapped for their accounts when Compare is pressed: the one account with exactly that name
@@ -24,8 +25,8 @@ export const resolveTypedCompareNames = (
     const found = exact.length ? exact : findSessionNameMatches(names, typed, 2).map((match) => match.address);
     if (found.length === 1) return `wallet:${found[0]}`;
     problem ||= found.length
-      ? `More than one person here is named “${typed}”. Pick one from the list under the box.`
-      : `“${typed}” isn’t an address, or a name you can see in this session.`;
+      ? tr('More than one person here is named “{name}”. Pick one from the list under the box.', { name: typed })
+      : tr('“{name}” isn’t an address, or a name you can see in this session.', { name: typed });
     return value;
   });
   return { values: resolved, problem };
@@ -56,8 +57,8 @@ const CompareSubjectNameSearch = ({ index, names, onChange, taken, value }: Comp
         data-testid={
           index === 0 ? E2E_TESTIDS.COMPARE_ADDRESS_A : index === 1 ? E2E_TESTIDS.COMPARE_ADDRESS_B : undefined
         }
-        placeholder={hasNames ? 'Username, wallet:0x…, worker:…, or sim:…' : 'wallet:0x…, worker:…, or sim:…'}
-        aria-label={`Comparison subject ${index + 1}`}
+        placeholder={hasNames ? tr('Username, wallet:0x…, worker:…, or sim:…') : tr('wallet:0x…, worker:…, or sim:…')}
+        aria-label={tr('Comparison subject {number}', { number: index + 1 })}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={(event) => {
@@ -65,7 +66,7 @@ const CompareSubjectNameSearch = ({ index, names, onChange, taken, value }: Comp
         }}
       />
       {matches.length > 0 && (
-        <ul className={styles.nameMatches} aria-label={`People named like “${value.trim()}”`}>
+        <ul className={styles.nameMatches} aria-label={tr('People named like “{name}”', { name: value.trim() })}>
           {matches.map((match) => (
             <li key={match.address}>
               <button

@@ -10,18 +10,20 @@ import {
   faQuestionCircle,
 } from '@fortawesome/free-solid-svg-icons';
 import styles from './Account.module.scss';
+import { tr } from '../../utilities/i18n/translate';
+import { trRich } from '../../utilities/i18n/translateRich';
 
-const LOGIN_FILE_HELP =
-  'A login file signs you in without a passkey. Anyone who has the file can sign in as you, so keep it private, ' +
-  'and keep it: it cannot be replaced. This browser asks for the file again after 6 hours, and after you disconnect. ' +
-  'If no file was saved, open this page in Safari or Chrome and create it there.';
+const LOGIN_FILE_HELP = tr(
+  'A login file signs you in without a passkey. Anyone who has the file can sign in as you, so keep it private, and keep it: it cannot be replaced. This browser asks for the file again after 6 hours, and after you disconnect. If no file was saved, open this page in Safari or Chrome and create it there.',
+);
 
-const NEW_PASSWORD_HELP =
-  'With a password, the file alone cannot sign in: you type the password each time you log in with the file. ' +
-  'It is never stored or sent. It cannot be recovered: if you forget it, the file is of no use.';
+const NEW_PASSWORD_HELP = tr(
+  'With a password, the file alone cannot sign in: you type the password each time you log in with the file. It is never stored or sent. It cannot be recovered: if you forget it, the file is of no use.',
+);
 
-const FILE_PASSWORD_HELP =
-  'The password was chosen when this file was created. It is never stored or sent, and it cannot be recovered.';
+const FILE_PASSWORD_HELP = tr(
+  'The password was chosen when this file was created. It is never stored or sent, and it cannot be recovered.',
+);
 
 /** A login file the person chose: its name, to show, and its text. */
 export type ChosenLoginFile = { name: string; text: string };
@@ -40,7 +42,7 @@ export const saveLoginFile = ({ name, text }: { name: string; text: string }): v
 };
 
 /** Between ways to sign in: larger than the text, so each reads as its own way. */
-export const OrLine = () => <div className={styles.passkeyOr}>or</div>;
+export const OrLine = () => <div className={styles.passkeyOr}>{tr('or')}</div>;
 
 export const Help = ({ id, label, text }: { id: string; label: string; text: string }) => (
   <>
@@ -90,7 +92,7 @@ export const PasswordField = ({
   return (
     <div className={styles.loginFilePasswordField}>
       <label className={styles.loginFilePasswordLabel}>
-        <span>Password</span>
+        <span>{tr('Password')}</span>
         <input
           ref={inputRef}
           type={shown ? 'text' : 'password'}
@@ -114,7 +116,7 @@ export const PasswordField = ({
           onChange={(event) => setShown(event.target.checked)}
           data-testid={`${testId}-show`}
         />
-        <span>Show password</span>
+        <span>{tr('Show password')}</span>
       </label>
     </div>
   );
@@ -134,7 +136,7 @@ const useNewFilePassword = () => {
       size="sm"
       color="primary"
       className={`${styles.passkeyCopyAnswersButton} ${styles.loginFileCaret}`}
-      aria-label="Login file options"
+      aria-label={tr('Login file options')}
       aria-expanded={open}
       aria-controls={open ? optionsId : undefined}
       disabled={wanted}
@@ -154,14 +156,14 @@ const useNewFilePassword = () => {
             onChange={(event) => setWanted(event.target.checked)}
             data-testid="ce-login-file-password-toggle"
           />
-          <span>Add a password</span>
+          <span>{tr('Add a password')}</span>
         </label>
-        <Help id="ce-login-file-password-help" label="About a login file's password" text={NEW_PASSWORD_HELP} />
+        <Help id="ce-login-file-password-help" label={tr("About a login file's password")} text={NEW_PASSWORD_HELP} />
       </span>
       {wanted ? (
         <>
           <PasswordField inputRef={input} autoComplete="new-password" testId="ce-login-file-new-password" />
-          <div className={styles.loginFilePasswordNote}>A forgotten password cannot be recovered.</div>
+          <div className={styles.loginFilePasswordNote}>{tr('A forgotten password cannot be recovered.')}</div>
         </>
       ) : null}
     </div>
@@ -212,13 +214,16 @@ const CreateLoginFileButton = ({
           .finally(() => setBusy(false));
       }}
     >
-      Create login file
-      {withPassword ? (
-        <>
-          <FontAwesomeIcon icon={faLock} className={styles.loginFileLock} />
-          <span className={styles.srOnly}> with a password</span>
-        </>
-      ) : null}
+      {withPassword
+        ? trRich('Create login file<screenReader> with a password</screenReader>', {
+            screenReader: (words) => (
+              <>
+                <FontAwesomeIcon icon={faLock} className={styles.loginFileLock} />
+                <span className={styles.srOnly}>{words}</span>
+              </>
+            ),
+          })
+        : tr('Create login file')}
     </Button>
   );
 };
@@ -231,19 +236,27 @@ const CreateLoginFileLine = ({ onCreate, help }: { onCreate: CreateLoginFile; he
   const { caret, choice, read, wanted } = useNewFilePassword();
   return (
     <div className={styles.passkeyCopyAnswers} data-testid="ce-login-file-create">
-      <span className={styles.passkeyCopyAnswersUnbroken}>
-        <span className={styles.loginFileSplit}>
-          <CreateLoginFileButton
-            onCreate={onCreate}
-            readPassword={read}
-            testId="ce-login-file-create-button"
-            withPassword={wanted}
-          />
-          {caret}
-        </span>{' '}
-        to
-      </span>{' '}
-      login without a <span className={styles.passkeyCopyAnswersUnbroken}>passkey {help}</span>
+      {trRich('<afterButton>to</afterButton> login without a <withHelp>passkey</withHelp>', {
+        afterButton: (words) => (
+          <span className={styles.passkeyCopyAnswersUnbroken}>
+            <span className={styles.loginFileSplit}>
+              <CreateLoginFileButton
+                onCreate={onCreate}
+                readPassword={read}
+                testId="ce-login-file-create-button"
+                withPassword={wanted}
+              />
+              {caret}
+            </span>{' '}
+            {words}
+          </span>
+        ),
+        withHelp: (words) => (
+          <span className={styles.passkeyCopyAnswersUnbroken}>
+            {words} {help}
+          </span>
+        ),
+      })}
       {choice}
     </div>
   );
@@ -277,7 +290,7 @@ export const LoginWithFileButton = ({
         disabled={disabled}
         onClick={() => input.current?.click()}
       >
-        Login with file
+        {tr('Login with file')}
       </Button>
       <input
         ref={input}
@@ -300,7 +313,7 @@ export const LoginWithFileButton = ({
           }
         }}
       />
-      {unreadable ? <span role="alert"> That file could not be read.</span> : null}
+      {unreadable ? <span role="alert"> {tr('That file could not be read.')}</span> : null}
     </>
   );
 };
@@ -321,10 +334,9 @@ export const LoginFilePairLine = ({
   last: boolean;
 }) => {
   const { caret, choice, read, wanted } = useNewFilePassword();
-  return (
-    <div className={styles.passkeyCopyAnswers} data-testid="ce-passkey-login-file">
-      {withOr ? <OrLine /> : null}
-      {/* Its own line height: where the two buttons wrap, their 44px tap areas do not meet. */}
+  const parts = {
+    // Its own line height: where the two buttons wrap, their 44px tap areas do not meet.
+    buttons: (words: string) => (
       <div className={styles.loginFilePair}>
         <span className={styles.loginFileSplit}>
           <CreateLoginFileButton
@@ -336,7 +348,7 @@ export const LoginFilePairLine = ({
           {caret}
         </span>{' '}
         <span className={styles.passkeyCopyAnswersUnbroken}>
-          or{' '}
+          {words}{' '}
           <LoginWithFileButton
             onChoose={onChoose}
             testId="ce-passkey-login-with-file-button"
@@ -344,7 +356,14 @@ export const LoginFilePairLine = ({
           />
         </span>
       </div>
-      to login without a passkey{last ? '.' : ''}
+    ),
+  };
+  return (
+    <div className={styles.passkeyCopyAnswers} data-testid="ce-passkey-login-file">
+      {withOr ? <OrLine /> : null}
+      {last
+        ? trRich('<buttons>or</buttons>to login without a passkey.', parts)
+        : trRich('<buttons>or</buttons>to login without a passkey', parts)}
       {choice}
     </div>
   );
@@ -359,7 +378,7 @@ const BackRow = ({ onBack }: { onBack: () => void }) => (
       data-testid="ce-login-file-back"
       onClick={onBack}
     >
-      <FontAwesomeIcon icon={faArrowLeft} /> Back
+      <FontAwesomeIcon icon={faArrowLeft} /> {tr('Back')}
     </button>
   </div>
 );
@@ -391,10 +410,15 @@ const PasswordPrompt = ({
     >
       <BackRow onBack={onBack} />
       <div data-testid="ce-login-file-protected">
-        <span className={styles.loginFileName}>{fileName}</span> has a{' '}
-        <span className={styles.passkeyCopyAnswersUnbroken}>
-          password. <Help id="ce-login-file-help" label="About this file's password" text={FILE_PASSWORD_HELP} />
-        </span>
+        {trRich('{fileName} has a <withHelp>password.</withHelp>', {
+          fileName: <span className={styles.loginFileName}>{fileName}</span>,
+          withHelp: (words) => (
+            <span className={styles.passkeyCopyAnswersUnbroken}>
+              {words}{' '}
+              <Help id="ce-login-file-help" label={tr("About this file's password")} text={FILE_PASSWORD_HELP} />
+            </span>
+          ),
+        })}
       </div>
       <PasswordField
         inputRef={input}
@@ -410,7 +434,7 @@ const PasswordPrompt = ({
           className={styles.passkeyCopyAnswersButton}
           data-testid="ce-login-file-password-submit"
         >
-          Login
+          {tr('Login')}
         </Button>
       </div>
     </form>
@@ -451,7 +475,7 @@ const LoginFileAccess = ({
   const chooseFile = (
     <LoginWithFileButton onChoose={onChoose} testId="ce-login-file-choose" inputTestId="ce-login-file-input" />
   );
-  const help = <Help id="ce-login-file-help" label="About login files" text={LOGIN_FILE_HELP} />;
+  const help = <Help id="ce-login-file-help" label={tr('About login files')} text={LOGIN_FILE_HELP} />;
   if (protectedName) {
     return (
       <PasswordPrompt fileName={protectedName} onPassword={onPassword} onBack={onBack} refusedBy={passwordRefusedBy} />
@@ -464,13 +488,16 @@ const LoginFileAccess = ({
         <div role="status" className={styles.loginFileSaved} data-testid="ce-login-file-saved">
           {/* Where to look, not that it worked: the page cannot tell whether the browser saved the file. */}
           <FontAwesomeIcon icon={faDownload} className={styles.passkeyCopiedMark} />
-          Check your downloads for {savedName}.
+          {tr('Check your downloads for {fileName}.', { fileName: savedName })}
         </div>
         <div className={styles.passkeyCopyAnswers}>
-          Keep it safe. To login, here or on another device,{' '}
-          <span className={styles.passkeyCopyAnswersUnbroken}>
-            choose it with {chooseFile} {help}
-          </span>
+          {trRich('Keep it safe. To login, here or on another device, <beforeButton>choose it with</beforeButton>', {
+            beforeButton: (words) => (
+              <span className={styles.passkeyCopyAnswersUnbroken}>
+                {words} {chooseFile} {help}
+              </span>
+            ),
+          })}
         </div>
       </div>
     );
@@ -487,7 +514,7 @@ const LoginFileAccess = ({
           aria-expanded={false}
           onClick={() => setOpened(true)}
         >
-          Other options
+          {tr('Other options')}
         </button>
       </div>
     );
@@ -497,7 +524,13 @@ const LoginFileAccess = ({
       <CreateLoginFileLine onCreate={onCreate} help={help} />
       <div className={styles.passkeyCopyAnswers}>
         <OrLine />
-        <span className={styles.passkeyCopyAnswersUnbroken}>{chooseFile} if</span> you have one.
+        {trRich('<afterButton>if</afterButton> you have one.', {
+          afterButton: (words) => (
+            <span className={styles.passkeyCopyAnswersUnbroken}>
+              {chooseFile} {words}
+            </span>
+          ),
+        })}
       </div>
     </div>
   );

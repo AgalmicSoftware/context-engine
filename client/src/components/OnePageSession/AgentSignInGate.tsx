@@ -49,6 +49,8 @@ import { heldSessionToken } from '../../utilities/worker/workerAuthTokenCache.js
 import AgentAccountAccessPanel, { shortAddress } from '../Account/AgentAccountAccessPanel';
 import CEConfirmDialog from '../Shared/CEConfirmDialog';
 import styles from './WorkerGroupAutoJoinNotice.module.scss';
+import { tr } from '../../utilities/i18n/translate';
+import { trRich } from '../../utilities/i18n/translateRich';
 
 export type AgentSignInGateProps = { sessionConfig: unknown; sessionSlug: string; account: unknown; provider: unknown };
 type Phase = 'idle' | 'ask' | 'working' | 'unsupported' | 'error';
@@ -57,8 +59,9 @@ const lower = (value: unknown): string =>
   String(value ?? '')
     .trim()
     .toLowerCase();
-const LINKS_NOT_ON =
-  'This session doesn’t have sign-in links from agents switched on. The link has not been used: open it again once an organiser has turned them on, or sign in yourself to take part.';
+const LINKS_NOT_ON = tr(
+  'This session doesn’t have sign-in links from agents switched on. The link has not been used: open it again once an organiser has turned them on, or sign in yourself to take part.',
+);
 
 export default function AgentSignInGate({
   sessionConfig,
@@ -108,7 +111,7 @@ export default function AgentSignInGate({
           ? LINKS_NOT_ON
           : error instanceof Error && error.message
             ? error.message
-            : 'This sign-in link could not be used.',
+            : tr('This sign-in link could not be used.'),
       isError: true,
     });
     setPhase('error');
@@ -162,7 +165,9 @@ export default function AgentSignInGate({
         if (!supported) {
           dropAgentSignInCode();
           setNote({
-            text: 'This session can’t sign you in from an agent’s link yet. Ask its organisers, or sign in yourself.',
+            text: tr(
+              'This session can’t sign you in from an agent’s link yet. Ask its organisers, or sign in yourself.',
+            ),
             isError: true,
           });
           setPhase('unsupported');
@@ -252,7 +257,7 @@ export default function AgentSignInGate({
   ): React.ReactElement => (
     <section
       className={`${styles.notice} ${styles.noticeLarge}`}
-      aria-label="Agent’s account"
+      aria-label={tr('Agent’s account')}
       data-testid="ce-agent-sign-in-notice"
     >
       <div className={styles.noticeText}>
@@ -288,56 +293,58 @@ export default function AgentSignInGate({
       // The agent's account this tab already held, if it was waiting behind the question, is opened again.
       if (!liveAccount()) resumeAgentLinkAccount(target);
     };
-    const theLink = other ? (
-      <>
-        , <strong title={other}>{shortAddress(other)}</strong>
-      </>
-    ) : null;
+    const newAccount = other ? <strong title={other}>{shortAddress(other)}</strong> : null;
     return (
       <CEConfirmDialog
         isOpen
         testId="ce-agent-sign-in-ask"
-        title="Switch accounts?"
+        title={tr('Switch accounts?')}
         body={
           <>
             <p>
-              <strong>Now:</strong>{' '}
-              {current.kind === 'own' ? (
-                <>you are signed in here as {here}.</>
-              ) : current.kind === 'saved' ? (
-                <>this browser has a saved passkey account, {here}, and would sign you in to it.</>
-              ) : (
-                <>this tab is using {here}, an account an AI agent set up.</>
-              )}
+              <strong>{tr('Now:')}</strong>{' '}
+              {current.kind === 'own'
+                ? trRich('you are signed in here as {here}.', { here })
+                : current.kind === 'saved'
+                  ? trRich('this browser has a saved passkey account, {here}, and would sign you in to it.', { here })
+                  : trRich('this tab is using {here}, an account an AI agent set up.', { here })}
             </p>
             <p>
-              <strong>The link:</strong>{' '}
-              {current.kind === 'agent' ? (
-                <>
-                  it signs this tab in to an account an AI agent set up{theLink}, which may be a different one. To come
-                  back to {here} afterwards you need a new link from its agent, or its passkey.
-                </>
-              ) : (
-                <>
-                  it signs this tab in to a different account{theLink}, one that an AI agent set up. Your account {here}{' '}
-                  is not changed; sign in to it again later.
-                </>
-              )}
+              <strong>{tr('The link:')}</strong>{' '}
+              {current.kind === 'agent'
+                ? newAccount
+                  ? trRich(
+                      'it signs this tab in to an account an AI agent set up, {newAccount}, which may be a different one. To come back to {here} afterwards you need a new link from its agent, or its passkey.',
+                      { newAccount, here },
+                    )
+                  : trRich(
+                      'it signs this tab in to an account an AI agent set up, which may be a different one. To come back to {here} afterwards you need a new link from its agent, or its passkey.',
+                      { here },
+                    )
+                : newAccount
+                  ? trRich(
+                      'it signs this tab in to a different account, {newAccount}, one that an AI agent set up. Your account {here} is not changed; sign in to it again later.',
+                      { newAccount, here },
+                    )
+                  : trRich(
+                      'it signs this tab in to a different account, one that an AI agent set up. Your account {here} is not changed; sign in to it again later.',
+                      { here },
+                    )}
             </p>
-            <p>Switch only if your own agent gave you this link.</p>
+            <p>{tr('Switch only if your own agent gave you this link.')}</p>
             {pending.current ? (
-              <p>The link has now been used. If you stay, ask your agent for a new one to switch later.</p>
+              <p>{tr('The link has now been used. If you stay, ask your agent for a new one to switch later.')}</p>
             ) : null}
           </>
         }
-        confirmLabel="Switch to the agent’s account"
-        cancelLabel={current.kind === 'agent' ? 'Stay in this account' : 'Stay in my account'}
+        confirmLabel={tr('Switch to the agent’s account')}
+        cancelLabel={current.kind === 'agent' ? tr('Stay in this account') : tr('Stay in my account')}
         onConfirm={() => void signIn({ agreed: true })}
         onCancel={stay}
       />
     );
   }
-  if (phase === 'working') return notice('Signing you in from your agent’s link…', null);
+  if (phase === 'working') return notice(tr('Signing you in from your agent’s link…'), null);
   if ((phase === 'error' || phase === 'unsupported') && note) {
     return notice(
       note.text,
@@ -349,7 +356,7 @@ export default function AgentSignInGate({
           setPhase('idle');
         }}
       >
-        Dismiss
+        {tr('Dismiss')}
       </button>,
       true,
     );
@@ -359,10 +366,10 @@ export default function AgentSignInGate({
   // to take it off. A passkey its person never attached lets someone else sign in as them here.
   if (attached && !isAgentLinkProvider(provider)) {
     return notice(
-      <>
-        A passkey (<span title={attached.passkey}>{shortAddress(attached.passkey)}</span>) is attached to your account
-        in this session: whoever holds it can sign in here as you. If you did not attach it, remove it.
-      </>,
+      trRich(
+        'A passkey ({passkey}) is attached to your account in this session: whoever holds it can sign in here as you. If you did not attach it, remove it.',
+        { passkey: <span title={attached.passkey}>{shortAddress(attached.passkey)}</span> },
+      ),
       <>
         <button
           type="button"
@@ -377,13 +384,14 @@ export default function AgentSignInGate({
               })
               .catch((error: unknown) =>
                 setNote({
-                  text: error instanceof Error && error.message ? error.message : 'It could not be removed. Try again.',
+                  text:
+                    error instanceof Error && error.message ? error.message : tr('It could not be removed. Try again.'),
                   isError: true,
                 }),
               );
           }}
         >
-          Remove it
+          {tr('Remove it')}
         </button>
         <button
           type="button"
@@ -391,7 +399,7 @@ export default function AgentSignInGate({
           data-testid="ce-agent-attached-keep"
           onClick={dismissAttachedPasskeyNotice}
         >
-          It’s mine
+          {tr('It’s mine')}
         </button>
       </>,
       true,
@@ -403,11 +411,10 @@ export default function AgentSignInGate({
   // here go to this account, not that one, so its person is told and can open the other.
   if (offer && offer === signedInAs && !isAgentLinkProvider(provider)) {
     return notice(
-      <>
-        This passkey is also attached to <strong>an account your AI agent set up</strong> in this session. You are in
-        the passkey’s own account now ({shortAddress(signedInAs)}): what you answer here is kept under it, not under the
-        agent’s account.
-      </>,
+      trRich(
+        'This passkey is also attached to <strong>an account your AI agent set up</strong> in this session. You are in the passkey’s own account now ({address}): what you answer here is kept under it, not under the agent’s account.',
+        { strong: (words: string) => <strong>{words}</strong>, address: shortAddress(signedInAs) },
+      ),
       <>
         <button
           type="button"
@@ -420,13 +427,14 @@ export default function AgentSignInGate({
               })
               .catch((error: unknown) =>
                 setNote({
-                  text: error instanceof Error && error.message ? error.message : 'It could not be opened. Try again.',
+                  text:
+                    error instanceof Error && error.message ? error.message : tr('It could not be opened. Try again.'),
                   isError: true,
                 }),
               );
           }}
         >
-          Open the agent’s account
+          {tr('Open the agent’s account')}
         </button>
       </>,
       false,
@@ -451,7 +459,7 @@ export default function AgentSignInGate({
     <button
       type="button"
       className={styles.secondaryButton}
-      title="Hides this notice. Your account’s options, a passkey among them, stay under Account."
+      title={tr('Hides this notice. Your account’s options, a passkey among them, stay under Account.')}
       data-testid="ce-agent-sign-in-dismiss"
       onClick={() => {
         dismissAgentNotice(here);
@@ -459,7 +467,7 @@ export default function AgentSignInGate({
         setDismissals((count) => count + 1);
       }}
     >
-      Dismiss
+      {tr('Dismiss')}
     </button>
   );
   const panel = (
@@ -477,7 +485,9 @@ export default function AgentSignInGate({
   );
   if (ended && here.via !== 'passkey_link') {
     return notice(
-      <>Your sign-in to {who}, the account your AI agent set up, has ended. Ask your agent for a new link.</>,
+      trRich('Your sign-in to {who}, the account your AI agent set up, has ended. Ask your agent for a new link.', {
+        who,
+      }),
       null,
       true,
     );
@@ -485,7 +495,7 @@ export default function AgentSignInGate({
   if (here.via !== 'passkey_link') {
     if (dismissed) return null;
     return notice(
-      <>Signed in as {who}, the account your agent set up.</>,
+      trRich('Signed in as {who}, the account your agent set up.', { who }),
       // With a passkey already attached, or while that is being asked, no passkey button is shown.
       <>
         {passkeyAttached === false ? panel : null}
@@ -498,10 +508,10 @@ export default function AgentSignInGate({
   if (here.agentAccess === 'active') {
     if (dismissed) return null;
     return notice(
-      <>
-        You are using {who}, the account your AI agent set up, with your passkey. Your agent can still use it, and see
-        and change what you answer here.
-      </>,
+      trRich(
+        'You are using {who}, the account your AI agent set up, with your passkey. Your agent can still use it, and see and change what you answer here.',
+        { who },
+      ),
       dismiss,
       false,
       wentWrong,
@@ -509,7 +519,9 @@ export default function AgentSignInGate({
   }
   // Reached only for an account whose agent's access was ended before the site stopped offering that.
   return notice(
-    <>Agent access ended. Your agent can no longer sign in to {who} in this session; only your passkey can.</>,
+    trRich('Agent access ended. Your agent can no longer sign in to {who} in this session; only your passkey can.', {
+      who,
+    }),
     panel,
     false,
     wentWrong,

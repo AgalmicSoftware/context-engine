@@ -5,6 +5,7 @@ import type { WorkerResponseLoadProgress } from '../../utilities/survey/workerRe
 import { WORKER_CANONICAL_CACHE_SCOPE_KEY } from '../../utilities/survey/workerCanonicalCacheIdentity';
 import { peekCacheSync } from '../../utilities/cache/cacheScripts.js';
 import { readSurveyToolScopedCacheNode } from '../SurveyTool/surveyToolWorkerCacheIsolation';
+import { displayLocale, tr } from '../../utilities/i18n/translate';
 
 export const SAVED_ANSWERS_SLOW_MS = 20_000;
 
@@ -43,15 +44,16 @@ export const savedAnswersLoadFailed = (sessionConfig: unknown, sessionSlug: stri
   readWorkerAnswersNode(sessionConfig, sessionSlug)?.workerResponseHydrationStatus === 'failed';
 
 /**
- * " (1,200 of 2,000+ session answers read)": a person's answers are found only by reading everyone's,
+ * "1,200 of 2,000+ session answers read": a person's answers are found only by reading everyone's,
  * so this counts that read. The "+" while the list is still being read.
  */
-export const savedAnswersProgressText = (progress: WorkerResponseLoadProgress | null): string =>
+const savedAnswersProgressValues = (progress: WorkerResponseLoadProgress | null) =>
   progress
-    ? ` (${progress.loaded.toLocaleString()} of ${progress.listed.toLocaleString()}${
-        progress.listComplete ? '' : '+'
-      } session answers read)`
-    : '';
+    ? {
+        loaded: progress.loaded.toLocaleString(displayLocale()),
+        listed: `${progress.listed.toLocaleString(displayLocale())}${progress.listComplete ? '' : '+'}`,
+      }
+    : null;
 
 /** True once `active` has held for `ms`; false again as soon as it stops. */
 const useHeldFor = (active: boolean, ms: number): boolean => {
@@ -110,12 +112,23 @@ export default function SavedAnswersNotice({
   const slow = useHeldFor(loading, SAVED_ANSWERS_SLOW_MS);
   if (!loading) return null;
   // Read on each render: the page renders again as each batch of answers lands.
-  const count = savedAnswersProgressText(readSavedAnswersProgress(sessionConfig, sessionSlug));
+  const read = savedAnswersProgressValues(readSavedAnswersProgress(sessionConfig, sessionSlug));
+  let text = read
+    ? tr('Loading your saved answers... ({loaded} of {listed} session answers read)', read)
+    : tr('Loading your saved answers...');
+  if (slow && read) {
+    text = tr(
+      'Your saved answers are still loading ({loaded} of {listed} session answers read). They are kept by the session: if they do not appear, reload the page.',
+      read,
+    );
+  } else if (slow) {
+    text = tr(
+      'Your saved answers are still loading. They are kept by the session: if they do not appear, reload the page.',
+    );
+  }
   return (
     <div className="alert alert-info" role="status">
-      {slow
-        ? `Your saved answers are still loading${count}. They are kept by the session: if they do not appear, reload the page.`
-        : `Loading your saved answers...${count}`}
+      {text}
     </div>
   );
 }

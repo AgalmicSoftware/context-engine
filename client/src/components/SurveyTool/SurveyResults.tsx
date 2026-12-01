@@ -190,6 +190,7 @@ import type { QuestionFilterHandle } from './QuestionFilter';
 import { type SurveyResultsHtmlReportExportModalProps } from './SurveyResultsHtmlReportExportModal';
 import SurveyResultsQuestionSummary from './SurveyResultsQuestionSummary';
 import SurveyResultsQuestionTable from './SurveyResultsQuestionTable';
+import { tr } from '../../utilities/i18n/translate';
 
 export {
   SURVEY_RESULTS_SORTABLE_HEADER_STYLE,
@@ -453,10 +454,10 @@ const resolveSbtDisplayLabelForSurveyResults: SurveyResultsSbtDisplayLabelResolv
   resolveSbtDisplayLabel(args);
 
 const HTML_REPORT_ANALYSIS_SECTION_LABELS: Record<SessionResultsAnalysisSectionKey, string> = {
-  argumentMap: 'Argument Map',
-  atlas: 'Atlas Nodes',
-  breakdown: 'Breakdown',
-  riskMatrix: 'Risk Matrix',
+  argumentMap: tr('Argument Map'),
+  atlas: tr('Atlas Nodes'),
+  breakdown: tr('Breakdown'),
+  riskMatrix: tr('Risk Matrix'),
 };
 const HTML_REPORT_ANALYSIS_SECTION_MAX_TOKENS: Record<SessionResultsAnalysisSectionKey, number> = {
   argumentMap: 6000,
@@ -1544,7 +1545,7 @@ const SurveyResults = (props: SurveyResultsProps): React.ReactElement => {
     if (!isHtmlReportExportAuthorized()) {
       setState(
         buildSurveyResultsHtmlReportAnalysisErrorPatch(
-          'Connect a wallet with permission to view these results before generating analysis views.',
+          tr('Connect a wallet with permission to view these results before generating analysis views.'),
         ),
       );
       return;
@@ -1627,7 +1628,11 @@ const SurveyResults = (props: SurveyResultsProps): React.ReactElement => {
         if (!contextIsCurrent()) return;
         setState(
           buildSurveyResultsHtmlReportAnalysisProgressPatch(
-            `Generating ${label} (${index + 1}/${missingSections.length})`,
+            tr('Generating {section} ({current}/{total})', {
+              section: label,
+              current: index + 1,
+              total: missingSections.length,
+            }),
           ),
         );
         const prompt = buildSessionResultsAnalysisPrompt(aiPayload, section);
@@ -1680,6 +1685,7 @@ const SurveyResults = (props: SurveyResultsProps): React.ReactElement => {
         completionLifecyclePatch = completionResult.lifecyclePatchDescriptor;
       }
       if (!completionPlan || !completionLifecyclePatch) {
+        // i18n-ignore: developer error, caught below and logged; the person sees the failure-recovery message
         throw new Error('Generated analysis artifact completion did not produce a lifecycle patch.');
       }
       if (contextIsCurrent()) setState(asSurveyResultsStatePatch(completionLifecyclePatch));
@@ -2402,7 +2408,7 @@ const SurveyResults = (props: SurveyResultsProps): React.ReactElement => {
           {groupResolution.cohort.message}
           {groupResolution.cohort.status === 'error' && (
             <button type="button" onClick={groupResolution.refresh}>
-              Retry Group filter
+              {tr('Retry Group filter')}
             </button>
           )}
         </div>

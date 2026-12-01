@@ -8,6 +8,7 @@ import SessionWizardInfoTooltip from '../SessionWizardInfoTooltip';
 import useSessionWizardTooltipPreference from '../hooks/useSessionWizardTooltipPreference';
 import type { SessionSetupConflict } from '../../../utilities/session/sessionModeRuleMessages';
 import styles from './SessionSetup.module.scss';
+import { tr, trPlural } from '../../../utilities/i18n/translate';
 
 export type SetupSectionKey =
   'basics' | 'context' | 'questions' | 'participation' | 'results' | 'access' | 'hosting' | 'ai';
@@ -65,7 +66,7 @@ export const SetupSection = ({
             data-testid={`${E2E_TESTIDS.SETUP_MORE_PREFIX}${sectionKey}`}
           >
             <FontAwesomeIcon icon={expanded ? faCaretUp : faCaretDown} aria-hidden="true" />
-            {expanded ? 'Less' : 'More'}
+            {expanded ? tr('Less') : tr('More')}
           </button>
         ) : null}
       </div>
@@ -74,7 +75,7 @@ export const SetupSection = ({
           {summary}
           {conflictCount ? (
             <span className={styles.conflictBadge}>
-              {conflictCount === 1 ? '1 conflict' : `${conflictCount} conflicts`}
+              {trPlural(conflictCount, '{count} conflict', '{count} conflicts', { count: conflictCount })}
             </span>
           ) : null}
         </p>
@@ -118,7 +119,7 @@ export const SetupHelp = ({ id, label, help }: SetupHelpProps): React.ReactEleme
         id={`${id.replace(/:/g, '')}-tip`}
         content={help}
         placement="top"
-        ariaLabel={`About ${label}`}
+        ariaLabel={tr('About {setting}', { setting: label })}
       />
       <span id={setupHelpId(id)} className={styles.srOnly}>
         {help}
@@ -127,7 +128,7 @@ export const SetupHelp = ({ id, label, help }: SetupHelpProps): React.ReactEleme
   );
 };
 
-const helpLabel = (label: React.ReactNode) => (typeof label === 'string' ? label : 'this setting');
+const helpLabel = (label: React.ReactNode) => (typeof label === 'string' ? label : tr('this setting'));
 
 // Label first, then the input; explanations stay behind the "?" so labels
 // stay short. The input names setupHelpId(id) in aria-describedby.

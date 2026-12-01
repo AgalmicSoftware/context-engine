@@ -5,6 +5,7 @@ import { faLock, faSpinner } from '@fortawesome/free-solid-svg-icons';
 
 import styles from './SurveyResults.module.scss';
 import { t } from '../../utilities/ui/terminology.js';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
 type LockedGateDetail = {
   address: string;
@@ -30,7 +31,8 @@ export const SurveyResultsLockedResponsesToggle = ({
   const lockedCount = Number(lockedModel?.lockedCount || 0);
   if (lockedCount <= 0) return null;
 
-  const lockedLabel = `${lockedCount} locked response${lockedCount === 1 ? '' : 's'}`;
+  const count = { count: lockedCount };
+  const lockedLabel = trPlural(lockedCount, '{count} locked response', '{count} locked responses', count);
 
   return (
     <button
@@ -39,7 +41,11 @@ export const SurveyResultsLockedResponsesToggle = ({
       onClick={onToggleDetails}
       aria-expanded={isOpen}
       aria-controls="ce-results-locked-details"
-      aria-label={`${isOpen ? 'Hide' : 'Show'} ${lockedLabel}`}
+      aria-label={
+        isOpen
+          ? trPlural(lockedCount, 'Hide {count} locked response', 'Hide {count} locked responses', count)
+          : trPlural(lockedCount, 'Show {count} locked response', 'Show {count} locked responses', count)
+      }
       title={lockedLabel}
       data-testid="ce-results-locked-toggle"
     >
@@ -53,9 +59,9 @@ export const SurveyResultsLockedResponsesToggle = ({
 export const SurveyResultsLoginPrompt = ({ onLogin }: { onLogin?: () => void }): React.ReactElement => (
   <div className={styles.lockedBanner} role="status">
     <div className={styles.lockedBannerTop}>
-      <p className={styles.lockedBannerSubtext}>Log in to see your answers.</p>
+      <p className={styles.lockedBannerSubtext}>{tr('Log in to see your answers.')}</p>
       <Button type="button" className={styles.exportToggleButton} onClick={onLogin}>
-        Log in
+        {tr('Log in')}
       </Button>
     </div>
   </div>
@@ -84,9 +90,11 @@ export const SurveyResultsLockedResponsesBanner = ({
         <div className={styles.lockedBannerCopy}>
           <div className={styles.lockedBannerTitleRow}>
             <FontAwesomeIcon icon={faLock} className={styles.lockedBannerIcon} />
-            <h3 className={styles.lockedBannerHeadline}>{lockedCount} Locked Responses</h3>
+            <h3 className={styles.lockedBannerHeadline}>
+              {trPlural(lockedCount, '{count} Locked Responses', '{count} Locked Responses', { count: lockedCount })}
+            </h3>
           </div>
-          <p className={styles.lockedBannerSubtext}>Encrypted responses are present in this result set.</p>
+          <p className={styles.lockedBannerSubtext}>{tr('Encrypted responses are present in this result set.')}</p>
         </div>
         <Button
           type="button"
@@ -96,7 +104,7 @@ export const SurveyResultsLockedResponsesBanner = ({
           disabled={decrypting}
         >
           {decrypting && <FontAwesomeIcon icon={faSpinner} spin className={styles.lockedBannerButtonSpinner} />}
-          Decrypt
+          {tr('Decrypt')}
         </Button>
       </div>
 
@@ -104,7 +112,10 @@ export const SurveyResultsLockedResponsesBanner = ({
         {gateDetails.length > 0 && (
           <>
             <p className={styles.lockedBannerGateIntro}>
-              {`Required ${gateDetails.length === 1 ? t('sbt') : t('sbts')} for decryption`}
+              {trPlural(gateDetails.length, 'Required {sbt} for decryption', 'Required {sbts} for decryption', {
+                sbt: t('sbt'),
+                sbts: t('sbts'),
+              })}
             </p>
             <div className={styles.lockedBannerGateList}>
               {gateDetails.map((detail) => (
@@ -123,7 +134,10 @@ export const SurveyResultsLockedResponsesBanner = ({
         )}
         {lockedModel?.hasGenericGateMessage && gateDetails.length === 0 && (
           <p className={styles.lockedBannerGenericMessage}>
-            {`Locked responses require an eligible ${t('sbtLower')}. Connect an eligible ${t('walletLower')} to decrypt.`}
+            {tr('Locked responses require an eligible {sbt}. Connect an eligible {wallet} to decrypt.', {
+              sbt: t('sbtLower'),
+              wallet: t('walletLower'),
+            })}
           </p>
         )}
       </div>

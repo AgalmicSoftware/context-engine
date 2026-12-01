@@ -2,6 +2,7 @@ import type { MutableRefObject } from 'react';
 import { normalizeWorkerCanonicalSessionIdHex } from '../../utilities/session/sessionWorkerDiscovery';
 import { toStr } from '../../utilities/shared/primitives.js';
 import type { WorkerSecretsLike } from '../shellTypes';
+import { tr } from '../../utilities/i18n/translate';
 import { buildWorkerSecretsPayload, syncWorkerSecretsAfterDeploy } from './sessionWizardSecrets.js';
 import { resolveSessionWizardModeRequirements } from './sessionWizardModeRequirements';
 import {
@@ -102,27 +103,29 @@ export const verifyNativeSessionWorker = async ({
     sessionConfig: currentDraft,
   });
   if (!slug || slug !== normalizeSlug(currentDraft.slug)) {
-    throw new Error('The Worker URL must be verified against the current session slug.');
+    throw new Error(tr('The Worker URL must be verified against the current session slug.'));
   }
-  if (!workerUrl) throw new Error('Paste a valid HTTPS Session Worker origin before verification.');
+  if (!workerUrl) throw new Error(tr('Paste a valid HTTPS Session Worker origin before verification.'));
   if (initialDraftWorkerUrl && initialDraftWorkerUrl !== workerUrl) {
-    throw new Error('The Worker URL must match the current draft Worker URL before verification.');
+    throw new Error(tr('The Worker URL must match the current draft Worker URL before verification.'));
   }
   if (!modeRequirements.selected || !modeRequirements.usesWorkerRuntime) {
-    throw new Error('Native Session Worker verification requires a selected Worker-runtime profile.');
+    throw new Error(tr('Native Session Worker verification requires a selected Worker-runtime profile.'));
   }
   if (modeRequirements.requiresLit) {
     throw new Error(
-      'Lit encryption needs the API token deploy; the dashboard handoff supports Worker encryption and on-chain SBT checks without Lit.',
+      tr(
+        'Lit encryption needs the API token deploy; the dashboard handoff supports Worker encryption and on-chain SBT checks without Lit.',
+      ),
     );
   }
   if (runtime.loginComplete !== true) {
     if (typeof runtime.toggleLoginModal === 'function') runtime.toggleLoginModal(true);
-    throw new Error('Connect or sign in as the session admin before verifying the Worker.');
+    throw new Error(tr('Connect or sign in as the session admin before verifying the Worker.'));
   }
 
   const resolvedAdmin = await resolveConnectedAdminAddress();
-  if (!resolvedAdmin) throw new Error('Connect or sign in as the session admin before verifying the Worker.');
+  if (!resolvedAdmin) throw new Error(tr('Connect or sign in as the session admin before verifying the Worker.'));
   if (runtimeRef?.current) {
     runtimeRef.current = {
       ...runtimeRef.current,
@@ -131,10 +134,11 @@ export const verifyNativeSessionWorker = async ({
   }
   const currentWorkerSecrets = getCurrentWorkerSecrets();
   if (runtime.workerSecretsEnabled === false) {
-    throw new Error('Enable Worker secrets and enter the required AI provider key before verification.');
+    throw new Error(tr('Enable Worker secrets and enter the required AI provider key before verification.'));
   }
   const missing = getMissingWorkerSecretsForDeploy(currentWorkerSecrets);
-  if (missing.length) throw new Error(`Missing required secrets before verification: ${missing.join(', ')}`);
+  if (missing.length)
+    throw new Error(tr('Missing required secrets before verification: {secrets}', { secrets: missing.join(', ') }));
   const allSecrets = buildWorkerSecretsPayload(currentWorkerSecrets);
   const { selectedSecrets: deploySecrets, requiredSecretFields } = resolveSessionWizardWorkerSecretSelection({
     sessionConfig: currentDraft,
@@ -143,11 +147,11 @@ export const verifyNativeSessionWorker = async ({
     workerSecrets: allSecrets,
   });
   if (!Object.keys(deploySecrets).length) {
-    throw new Error('Enter the required AI provider key before verifying the Worker.');
+    throw new Error(tr('Enter the required AI provider key before verifying the Worker.'));
   }
 
   updateDeploymentState({
-    deployStatus: 'Writing and verifying Session Worker config…',
+    deployStatus: tr('Writing and verifying Session Worker config…'),
     deployInFlight: true,
     deployComplete: false,
     workerMode: 'custom',
@@ -203,15 +207,17 @@ export const verifyNativeSessionWorker = async ({
         });
         const responseBody = await response.json().catch(() => ({}));
         if (!response.ok) {
-          throw new Error(responseBody?.error || `Worker secret sync failed (${response.status}).`);
+          throw new Error(
+            responseBody?.error || tr('Worker secret sync failed ({status}).', { status: response.status }),
+          );
         }
         if (responseBody?.ok !== true) {
-          throw new Error('Worker secret write did not confirm acceptance.');
+          throw new Error(tr('Worker secret write did not confirm acceptance.'));
         }
       },
     });
     if (secretsSyncStatus.synced !== true) {
-      throw new Error(secretsSyncStatus.warning || 'Worker secrets could not be verified.');
+      throw new Error(secretsSyncStatus.warning || tr('Worker secrets could not be verified.'));
     }
 
     if (readOptionalField(readOptionalField(currentDraft.sessionModeProfile, 'surfaces'), 'agentHttp') === true) {
@@ -224,7 +230,9 @@ export const verifyNativeSessionWorker = async ({
         capabilities.agentSessionWrapped?.origin !== new URL(workerUrl).origin
       ) {
         throw new Error(
-          'Agent HTTP is not ready. Configure a fresh AGENT_MANAGED_ROOT_SECRET in the Session Worker dashboard, then verify again.',
+          tr(
+            'Agent HTTP is not ready. Configure a fresh AGENT_MANAGED_ROOT_SECRET in the Session Worker dashboard, then verify again.',
+          ),
         );
       }
       // Registry verification may return the input config itself. Keep the
@@ -256,7 +264,7 @@ export const verifyNativeSessionWorker = async ({
       requiredSecretFields,
       workerConfig,
     });
-    if (!proof) throw new Error('Worker requirement verification could not be recorded.');
+    if (!proof) throw new Error(tr('Worker requirement verification could not be recorded.'));
 
     const liveRuntime = readRuntime(runtimeRef);
     const liveDraft = liveRuntime.draft && typeof liveRuntime.draft === 'object' ? liveRuntime.draft : {};
@@ -294,7 +302,9 @@ export const verifyNativeSessionWorker = async ({
       !liveAdminAddress ||
       !liveReadiness.verified
     ) {
-      throw new Error('Session settings changed while Worker verification was in progress. Verify the Worker again.');
+      throw new Error(
+        tr('Session settings changed while Worker verification was in progress. Verify the Worker again.'),
+      );
     }
 
     const agentSessionWrapped = bootstrap.config.agentSessionWrapped;
@@ -312,8 +322,8 @@ export const verifyNativeSessionWorker = async ({
     if (runtimeRef?.current) runtimeRef.current = withTemplateHelperFlag(runtimeRef.current);
     updateDeploymentState({
       deployStatus: bootstrap.configRevision
-        ? `Session Worker verified at canonical config revision ${bootstrap.configRevision}.`
-        : 'Session Worker verified.',
+        ? tr('Session Worker verified at canonical config revision {revision}.', { revision: bootstrap.configRevision })
+        : tr('Session Worker verified.'),
       deployComplete: true,
       deployWorkerUrl: bootstrap.workerOrigin,
       workerRequirementProof: proof,

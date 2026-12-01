@@ -8,14 +8,15 @@
 //
 // It reaches only what was copied in this tab. A prompt copied in another tab or on another device came from
 // that one's sign-in, and lasts until that sign-in is signed out or runs out, four hours at most.
+import { tr } from '../i18n/translate';
 import { normalizeSessionSlug } from './sessionNaming.js';
 import { forgetHeldToken, listHeldTokens, listReplacedTokens } from '../worker/workerAuthTokenCache';
 
-const NOT_REACHED = 'The session could not be reached, so your agents are still signed in. Try again.';
+const NOT_REACHED = tr('The session could not be reached, so your agents are still signed in. Try again.');
 
 export const signAgentsOut = async (sessionSlug: unknown): Promise<void> => {
   const slug = normalizeSessionSlug(sessionSlug);
-  if (!slug) throw new Error('Open a session first.');
+  if (!slug) throw new Error(tr('Open a session first.'));
   // With no sign-in held here, nothing copied from this tab is still alive.
   const signIns = [...listHeldTokens(), ...listReplacedTokens()].filter((held) => held.sessionSlug === slug);
   for (const { workerUrl, token } of signIns) {

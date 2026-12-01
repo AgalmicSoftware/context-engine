@@ -4,6 +4,7 @@
  *
  * Key exports: parseSessionSlug, canonicalizeSessionSlug, sessionSlugStorageKey
  */
+import { tr } from '../i18n/translate';
 import { normalizeSlug as normalizeBaseSlug, toStr } from '../shared/primitives.js';
 import { canonicalizeLegacySessionAlias } from './sessionDemoCompat.js';
 
@@ -26,7 +27,7 @@ export const parseSessionSlug = (raw: unknown): ParsedSessionSlug => {
   if (!slug) return { ok: true, slug: DEFAULT_SESSION_SLUG };
   const canonicalSlug = canonicalizeLegacySessionAlias(slug);
   if (isReservedSessionSlugKey(canonicalSlug)) {
-    return { ok: false, error: 'This session slug is reserved.' };
+    return { ok: false, error: tr('This session slug is reserved.') };
   }
   return { ok: true, slug: canonicalSlug };
 };

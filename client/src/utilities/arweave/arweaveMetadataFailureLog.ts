@@ -165,11 +165,14 @@ const logArweaveMetadataFetchFailure = ({
   if (isTerminalArweaveFailureState(state)) {
     const terminalLabel =
       scopeLabel === 'question'
-        ? 'Question metadata'
+        ? // i18n-ignore: log/cache text, not shown
+          'Question metadata'
         : scopeLabel === 'survey'
-          ? 'Survey metadata'
+          ? // i18n-ignore: log/cache text, not shown
+            'Survey metadata'
           : scopeLabel === 'response'
-            ? 'Response payload'
+            ? // i18n-ignore: log/cache text, not shown
+              'Response payload'
             : 'Metadata';
     const errorRecord = error as ErrorChainNode | null | undefined;
     contractsLog.warn(`${terminalLabel} unavailable (terminal):`, failureMeta.message || errorRecord?.message || error);

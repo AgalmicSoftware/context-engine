@@ -1,4 +1,5 @@
 import { toStr } from '../../utilities/shared/primitives.js';
+import { tr } from '../../utilities/i18n/translate';
 import { CLOUDFLARE_MISSING_HANDLER_ERROR, DEPLOY_HELPER_BUNDLE_FETCH_ERROR } from './sessionWizardPublishFlow';
 
 type SessionWizardDeployRecord = Record<string, unknown>;
@@ -34,8 +35,15 @@ export const buildSessionWizardDeployHelperCorsMessage = ({
 } = {}): string => {
   const origin = resolveCurrentOrigin(currentOrigin) || '<current-origin>';
   const helper = toStr(helperBase).trim() || 'deploy-helper';
-  const suffix = detail ? ` (${toStr(detail).trim()})` : '';
-  return `Deploy-helper rejected browser origin ${origin}${suffix}. Add this origin to the deploy-helper allowlist at ${helper} and retry.`;
+  return detail
+    ? tr(
+        'Deploy-helper rejected browser origin {origin} ({detail}). Add this origin to the deploy-helper allowlist at {helper} and retry.',
+        { origin, detail: toStr(detail).trim(), helper },
+      )
+    : tr(
+        'Deploy-helper rejected browser origin {origin}. Add this origin to the deploy-helper allowlist at {helper} and retry.',
+        { origin, helper },
+      );
 };
 
 export const buildSessionWizardDeployHelperWorkersDevStatusMessage = (deployResponse: unknown = {}): string => {
@@ -53,29 +61,34 @@ export const buildSessionWizardDeployHelperWorkersDevStatusMessage = (deployResp
     scriptSubdomainError || Object.prototype.hasOwnProperty.call(response, 'scriptSubdomainEnabled');
   if (!hasAccountSignal && !hasScriptSignal) return '';
 
+  // {status} is Cloudflare's own word for the subdomain (such as "active"), shown as received.
   let accountSummary = '';
   if (subdomainError) {
-    accountSummary = subdomain ? `account issue (${subdomain}): ${subdomainError}` : `account issue: ${subdomainError}`;
+    accountSummary = subdomain
+      ? tr('account issue ({subdomain}): {error}', { subdomain, error: subdomainError })
+      : tr('account issue: {error}', { error: subdomainError });
   } else if (subdomainStatus) {
-    accountSummary = subdomain ? `account ${subdomainStatus} (${subdomain})` : `account ${subdomainStatus}`;
+    accountSummary = subdomain
+      ? tr('account {status} ({subdomain})', { status: subdomainStatus, subdomain })
+      : tr('account {status}', { status: subdomainStatus });
   } else if (subdomain) {
-    accountSummary = `account ready (${subdomain})`;
+    accountSummary = tr('account ready ({subdomain})', { subdomain });
   }
 
   let scriptSummary = '';
   if (scriptSubdomainError) {
-    scriptSummary = `script issue: ${scriptSubdomainError}`;
+    scriptSummary = tr('script issue: {error}', { error: scriptSubdomainError });
   } else if (response?.scriptSubdomainEnabled === true) {
-    scriptSummary = 'script enabled';
+    scriptSummary = tr('script enabled');
   } else if (
     Object.prototype.hasOwnProperty.call(response, 'scriptSubdomainEnabled') &&
     (subdomain || toStr(response?.workerUrl).trim())
   ) {
-    scriptSummary = 'script not confirmed';
+    scriptSummary = tr('script not confirmed');
   }
 
   const summary = [accountSummary, scriptSummary].filter(Boolean).join('; ');
-  return summary ? `workers.dev status: ${summary}.` : '';
+  return summary ? tr('workers.dev status: {summary}.', { summary }) : '';
 };
 
 export const withSessionWizardDeployHelperWorkersDevStatus = (message = '', deployResponse: unknown = {}): string => {
@@ -96,6 +109,7 @@ export const resolveSessionWizardDeployStatusDisplayState = ({
   return {
     deployButtonDisabled: !!deployInFlight || !!workerCanonicalPublishCompleted,
     deployStatusText,
+    // Finds the English 'Worker deployed.' the success statuses start with, so they stay untranslated.
     isError:
       !!deployStatusText && !deployInFlight && !deployVerifiedInUi && !deployStatusLower.includes('worker deployed'),
   };
@@ -140,15 +154,27 @@ const buildRetainedKvGuidance = ({
   kvCleanupStatus: string;
 }): string => {
   if (kvCleanupStatus === 'retained-upload-pending') {
-    return ` KV namespace ${kvNamespaceId} was retained for safe deployment retry. Retry normally so Context Engine can recover the same deployment. Do not delete the namespace while recovery is pending.`;
+    return tr(
+      'KV namespace {kvNamespaceId} was retained for safe deployment retry. Retry normally so Context Engine can recover the same deployment. Do not delete the namespace while recovery is pending.',
+      { kvNamespaceId },
+    );
   }
   if (kvCleanupStatus === 'retained-pre-existing') {
-    return ` KV namespace ${kvNamespaceId} belongs to the existing deployment and was retained. Retry normally or inspect its Worker binding in Cloudflare. Do not delete the namespace before ownership is verified.`;
+    return tr(
+      'KV namespace {kvNamespaceId} belongs to the existing deployment and was retained. Retry normally or inspect its Worker binding in Cloudflare. Do not delete the namespace before ownership is verified.',
+      { kvNamespaceId },
+    );
   }
   if (kvCleanupStatus === 'retained-config-propagation-pending') {
-    return ` KV namespace ${kvNamespaceId} remains bound while worker config propagation completes. Retry normally so Context Engine can finish verification. Do not delete the namespace.`;
+    return tr(
+      'KV namespace {kvNamespaceId} remains bound while worker config propagation completes. Retry normally so Context Engine can finish verification. Do not delete the namespace.',
+      { kvNamespaceId },
+    );
   }
-  return ` KV namespace ${kvNamespaceId} was retained because it remains or may remain bound to the live worker. Do not delete it before recovery or ownership verification.`;
+  return tr(
+    'KV namespace {kvNamespaceId} was retained because it remains or may remain bound to the live worker. Do not delete it before recovery or ownership verification.',
+    { kvNamespaceId },
+  );
 };
 
 export const formatSessionWizardDeployOrphanResources = (value: unknown = {}): string => {
@@ -160,27 +186,36 @@ export const formatSessionWizardDeployOrphanResources = (value: unknown = {}): s
   const workerMayStillOwnKv = WORKER_MAY_STILL_OWN_KV_STATUSES.has(workerCleanupStatus);
   const retainedKv =
     !!kvNamespaceId && (RETAINED_KV_CLEANUP_STATUSES.has(kvCleanupStatus) || (!kvCleanupStatus && workerMayStillOwnKv));
-  const labels = [
-    workerName && workerCleanupStatus === 'owned-delete-failed' ? `worker ${workerName}` : '',
-    kvNamespaceId && !retainedKv ? `KV namespace ${kvNamespaceId}` : '',
-  ].filter(Boolean);
-  const cleanupInstruction = labels.length
-    ? ` Cleanup incomplete: remove ${labels.join(' and ')} in Cloudflare before retrying.`
-    : '';
+  const removeWorker = !!workerName && workerCleanupStatus === 'owned-delete-failed';
+  const removeKv = !!kvNamespaceId && !retainedKv;
+  const cleanupInstruction =
+    removeWorker && removeKv
+      ? tr(
+          'Cleanup incomplete: remove worker {workerName} and KV namespace {kvNamespaceId} in Cloudflare before retrying.',
+          { workerName, kvNamespaceId },
+        )
+      : removeWorker
+        ? tr('Cleanup incomplete: remove worker {workerName} in Cloudflare before retrying.', { workerName })
+        : removeKv
+          ? tr('Cleanup incomplete: remove KV namespace {kvNamespaceId} in Cloudflare before retrying.', {
+              kvNamespaceId,
+            })
+          : '';
   const ownershipNote =
     workerCleanupStatus === 'preserved-existing'
-      ? ' The pre-existing worker was preserved.'
+      ? tr('The pre-existing worker was preserved.')
       : workerCleanupStatus === 'retained-pre-existing'
-        ? ' The existing worker and deployment state were preserved.'
+        ? tr('The existing worker and deployment state were preserved.')
         : workerCleanupStatus === 'retained-config-propagation-pending'
-          ? ' Worker config propagation is still pending; the deployment was preserved for recovery.'
+          ? tr('Worker config propagation is still pending; the deployment was preserved for recovery.')
           : workerCleanupStatus === 'ownership-changed'
-            ? ' A newer or foreign worker deployment was detected and preserved.'
+            ? tr('A newer or foreign worker deployment was detected and preserved.')
             : workerCleanupStatus === 'ownership-unverified'
-              ? ' Worker ownership could not be verified, so no worker deletion was attempted.'
+              ? tr('Worker ownership could not be verified, so no worker deletion was attempted.')
               : '';
   const retainedKvNote = retainedKv ? buildRetainedKvGuidance({ kvNamespaceId, kvCleanupStatus }) : '';
-  return `${cleanupInstruction}${ownershipNote}${retainedKvNote}`;
+  // Each note is its own sentence, appended to the deploy error after a space.
+  return [cleanupInstruction, ownershipNote, retainedKvNote].map((note) => (note ? ` ${note}` : '')).join('');
 };
 
 // The sponsoring Worker refuses a grant, before using it, when no Worker
@@ -206,24 +241,23 @@ export const describeSessionWizardSponsoredDeployFailure = ({
   error?: unknown;
 }): string => {
   const message = toStr(error).trim();
+  // The patterns match the sponsoring Worker's English error; only the advice added to it is translated.
   if (status === 400 && SPONSOR_RELEASE_NOT_CONFIGURED_PATTERN.test(message)) {
-    return `${message} Your deploy grant was not used. It will work once the sponsor sets these on their Worker.`;
+    return tr('{error} Your deploy grant was not used. It will work once the sponsor sets these on their Worker.', {
+      error: message,
+    });
   }
   if (status === 400 && OLDER_SPONSOR_WITHOUT_BUNDLE_PATTERN.test(message)) {
-    return (
-      'The sponsoring Worker has no Worker release to deploy, so nothing was deployed. The grant now only works for ' +
-      'this exact request: retry this same draft here once the sponsor sets WORKER_BUNDLE_URL on that Worker. ' +
-      'If the sponsor updates its Worker code instead, ask for a new deploy grant.'
+    return tr(
+      'The sponsoring Worker has no Worker release to deploy, so nothing was deployed. The grant now only works for this exact request: retry this same draft here once the sponsor sets WORKER_BUNDLE_URL on that Worker. If the sponsor updates its Worker code instead, ask for a new deploy grant.',
     );
   }
   if (status === 400 && OLDER_HELPER_PARTICIPANT_SCOPE_PATTERN.test(message)) {
-    return (
-      'The sponsoring Worker predates participant test ETH, so nothing was deployed. The grant now only works for ' +
-      'this exact request: retry this same draft once the sponsor updates that Worker to 0.7.0 or later. To deploy ' +
-      'without test ETH instead, ask for a new deploy grant.'
+    return tr(
+      'The sponsoring Worker predates participant test ETH, so nothing was deployed. The grant now only works for this exact request: retry this same draft once the sponsor updates that Worker to 0.7.0 or later. To deploy without test ETH instead, ask for a new deploy grant.',
     );
   }
-  return message || `Worker deploy failed (${status}).`;
+  return message || tr('Worker deploy failed ({status}).', { status });
 };
 
 export const normalizeSessionWizardDeployErrorMessage = ({
@@ -256,6 +290,7 @@ export const normalizeSessionWizardDeployErrorMessage = ({
     return withOrphanResources(
       buildSessionWizardDeployHelperCorsMessage({
         helperBase,
+        // i18n-ignore: stands in for the deploy helper's own English error, shown as received
         detail: responseError || 'Origin not allowed',
         currentOrigin,
       }),
@@ -277,31 +312,35 @@ export const normalizeSessionWizardDeployErrorMessage = ({
     const helper = toStr(helperBase).trim() || 'deploy-helper';
     const origin = resolveCurrentOrigin(currentOrigin) || '<current-origin>';
     return withOrphanResources(
-      `Deploy request could not reach ${helper}. This is usually CORS or helper availability; ensure ${origin} is allowed and retry.`,
+      tr(
+        'Deploy request could not reach {helper}. This is usually CORS or helper availability; ensure {origin} is allowed and retry.',
+        { helper, origin },
+      ),
     );
   }
   if (
     (lowered.includes(CLOUDFLARE_MISSING_HANDLER_ERROR) || responseLower.includes(CLOUDFLARE_MISSING_HANDLER_ERROR)) &&
     diagnosticsSummary
   ) {
-    const base = raw || responseError || 'Worker deploy failed.';
-    return withOrphanResources(`${base} Bundle diagnostics: ${diagnosticsSummary}`);
+    const base = raw || responseError || tr('Worker deploy failed.');
+    return withOrphanResources(
+      `${base} ${tr('Bundle diagnostics: {diagnostics}', { diagnostics: diagnosticsSummary })}`,
+    );
   }
   if (isTerminalDeploymentConflict) {
-    const base = raw || responseError || 'This deployment attempt cannot be reused.';
+    const base = raw || responseError || tr('This deployment attempt cannot be reused.');
     return withOrphanResources(
-      `${base} Review the account and session details, then click Deploy worker again to start a fresh deployment attempt.`,
+      `${base} ${tr('Review the account and session details, then click Deploy worker again to start a fresh deployment attempt.')}`,
     );
   }
   // Sponsored failures arrive already described; this advice fits direct deploys,
   // whose next attempt is a fresh request.
   if (OLDER_HELPER_PARTICIPANT_SCOPE_PATTERN.test(raw)) {
     return withOrphanResources(
-      `${raw} This deploy helper predates participant test ETH. Turn off "Send participants test ETH ` +
-        'for gas", or deploy with a 0.7.0 or later deploy helper and Session Worker.',
+      `${raw} ${tr('This deploy helper predates participant test ETH. Turn off "Send participants test ETH for gas", or deploy with a 0.7.0 or later deploy helper and Session Worker.')}`,
     );
   }
   if (raw) return withOrphanResources(raw);
-  if (statusCode > 0) return withOrphanResources(`Worker deploy failed (${statusCode}).`);
-  return withOrphanResources('Worker deploy failed.');
+  if (statusCode > 0) return withOrphanResources(tr('Worker deploy failed ({status}).', { status: statusCode }));
+  return withOrphanResources(tr('Worker deploy failed.'));
 };

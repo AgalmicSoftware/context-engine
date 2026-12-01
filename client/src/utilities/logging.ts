@@ -1,3 +1,4 @@
+// i18n-ignore-file: developer console text
 /**
  * @module logging
  * @description Structured logging system — category-based loggers gated by window.CE_LOGGING

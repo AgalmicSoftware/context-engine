@@ -1,6 +1,7 @@
 import { memo, useMemo } from 'react';
 import { ComposableMap, Geographies, Geography, Graticule, Sphere } from 'react-simple-maps';
 import styles from './DemoAnalysisWorkspace.module.scss';
+import { tr } from '../../../utilities/i18n/translate';
 
 const GEO_URL = 'https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json';
 
@@ -100,12 +101,15 @@ type WorldResultsMapProps = {
 
 const buildFocusedCountriesSummary = (focusedCountries: string[] = []) => {
   if (!Array.isArray(focusedCountries) || focusedCountries.length === 0) {
-    return 'Showing all country segments in the demo corpus.';
+    return tr('Showing all country segments in the demo corpus.');
   }
   if (focusedCountries.length <= 5) {
-    return `Country focus: ${focusedCountries.join(', ')}`;
+    return tr('Country focus: {countries}', { countries: focusedCountries.join(', ') });
   }
-  return `Country focus: ${focusedCountries.slice(0, 5).join(', ')} +${focusedCountries.length - 5} more`;
+  return tr('Country focus: {countries} +{count} more', {
+    countries: focusedCountries.slice(0, 5).join(', '),
+    count: focusedCountries.length - 5,
+  });
 };
 
 export const mapCountryNamesToIsoCodes = (countryNames: string[] = []) =>
@@ -214,7 +218,7 @@ const WorldResultsMap = ({
       <div
         className={`${styles.mapFrame} ${compact ? styles.mapFrameCompact : ''}`.trim()}
         data-testid="demo-analysis-world-map"
-        aria-label="World results map"
+        aria-label={tr('World results map')}
       >
         {renderMap()}
       </div>
@@ -225,12 +229,12 @@ const WorldResultsMap = ({
     return (
       <section className={`${styles.panel} ${styles.mapPanel}`} data-testid="demo-analysis-world-map">
         <div className={styles.panelHeader}>
-          <h3 className={styles.panelTitle}>World Results Map</h3>
+          <h3 className={styles.panelTitle}>{tr('World Results Map')}</h3>
         </div>
         <div className={styles.mapFrameShell}>
           <div className={`${styles.mapFrameViewport} ${styles.mapFrameViewportEmpty}`}>
             <p className={styles.mapViewportHint}>
-              Choose a comparison suggestion or inspect a question below to load the country map.
+              {tr('Choose a comparison suggestion or inspect a question below to load the country map.')}
             </p>
           </div>
         </div>
@@ -243,13 +247,13 @@ const WorldResultsMap = ({
       <section className={`${styles.panel} ${styles.mapPanel}`} data-testid="demo-analysis-world-map">
         <div className={styles.panelHeader}>
           <div>
-            <h3 className={styles.panelTitle}>World Results Map</h3>
+            <h3 className={styles.panelTitle}>{tr('World Results Map')}</h3>
             <p className={styles.panelMeta}>{buildFocusedCountriesSummary(focusedCountries)}</p>
           </div>
         </div>
         <div className={styles.mapFrameShell}>
           <div className={`${styles.mapFrameViewport} ${styles.mapFrameViewportEmpty}`}>
-            <p className={styles.mapViewportHint}>No country-segment data is available for this question.</p>
+            <p className={styles.mapViewportHint}>{tr('No country-segment data is available for this question.')}</p>
           </div>
         </div>
       </section>
@@ -260,7 +264,7 @@ const WorldResultsMap = ({
     <section className={`${styles.panel} ${styles.mapPanel}`} data-testid="demo-analysis-world-map">
       <div className={styles.panelHeader}>
         <div>
-          <h3 className={styles.panelTitle}>World Results Map</h3>
+          <h3 className={styles.panelTitle}>{tr('World Results Map')}</h3>
           <p className={styles.panelMeta}>{buildFocusedCountriesSummary(focusedCountries)}</p>
         </div>
       </div>

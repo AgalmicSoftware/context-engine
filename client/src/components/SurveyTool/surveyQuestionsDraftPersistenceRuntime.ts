@@ -1,3 +1,4 @@
+import { tr } from '../../utilities/i18n/translate';
 import { consentSignature } from './sessionInterviewConsent';
 import { normalizeQuestionIdKey } from './surveyToolSignatures';
 import type { SurveyQuestionsLegacyRecord, SurveyQuestionsLegacyValue } from './surveyQuestionsTypes.js';
@@ -46,7 +47,7 @@ export const createSurveyQuestionsDraftPersistenceRuntime = (
   };
   const reportDraftPersistenceFailure = () =>
     setDraftPersistenceError(
-      'Draft changes are only in memory. Keep this tab open and copy your answers before leaving.',
+      tr('Draft changes are only in memory. Keep this tab open and copy your answers before leaving.'),
     );
 
   // A missing session may still resolve to a Worker. Never read, write, or

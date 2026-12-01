@@ -2,10 +2,21 @@ import type { ComparePoint, CompareSummary } from '../../utilities/ai/aiCompareC
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import { ParticipantDot, joinNames, participantIndex, participantName } from './CompareParticipantDot';
 import styles from './CompareResult.module.scss';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
 /** Without the AI's sentence, a plain count from answers the page holds; never a made-up line. */
 export const compareCountLine = (people: number, sharedQuestions: number) =>
-  sharedQuestions > 0 ? `${people} people, ${sharedQuestions} shared question${sharedQuestions === 1 ? '' : 's'}` : '';
+  sharedQuestions > 0
+    ? trPlural(
+        sharedQuestions,
+        '{people} people, {count} shared question',
+        '{people} people, {count} shared questions',
+        {
+          people,
+          count: sharedQuestions,
+        },
+      )
+    : '';
 
 function PointCard({ point, nameOf }: { point: ComparePoint; nameOf: (index: number) => string }) {
   return (
@@ -77,18 +88,18 @@ export default function CompareSummaryCards({ summary, labels, people, sharedQue
       )}
       <div className={styles.columns}>
         <section data-testid={E2E_TESTIDS.COMPARE_AGREEMENTS}>
-          <h3>Similarities</h3>
+          <h3>{tr('Similarities')}</h3>
           <PointList
             points={summary?.agreements || []}
-            empty="No clear similarities in the visible answers."
+            empty={tr('No clear similarities in the visible answers.')}
             nameOf={nameOf}
           />
         </section>
         <section data-testid={E2E_TESTIDS.COMPARE_DISAGREEMENTS}>
-          <h3>Key differences</h3>
+          <h3>{tr('Key differences')}</h3>
           <PointList
             points={summary?.disagreements || []}
-            empty="No clear differences in the visible answers."
+            empty={tr('No clear differences in the visible answers.')}
             nameOf={nameOf}
           />
         </section>

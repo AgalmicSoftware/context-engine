@@ -37,6 +37,7 @@ import { readPublicUrlBasePath } from '../../utilities/ui/publicUrl.js';
 import { getSbtDisplayName } from '../../utilities/sbt/sbtDisplayNames.js';
 import { isDemoSessionSlug } from '../../utilities/session/demoSessionSlugs.js';
 import { sbtsListPath, t } from '../../utilities/ui/terminology.js';
+import { tr } from '../../utilities/i18n/translate';
 import { resolveMainSiteLitSessionConfig } from '../MainSite/litSessionConfig.js';
 import type { RiskMatrixRestoreState } from '../MainContent/RiskMatrix';
 import { clearAgentClientLoginEnvelope, readAgentClientLoginEnvelope } from '../../utilities/session/agentClientLogin';
@@ -142,7 +143,7 @@ type OnePageSbtNetworkCache = Record<string, unknown> & {
 type OnePageSbtCache = Record<string, OnePageSbtNetworkCache>;
 const globalState = globalThis as OnePageGlobalState;
 
-const getErrorMessage = (error: unknown, fallback = 'Unknown error') =>
+const getErrorMessage = (error: unknown, fallback = tr('Unknown error')) =>
   error && typeof error === 'object' && typeof (error as { message?: unknown }).message === 'string'
     ? (error as { message: string }).message
     : fallback;
@@ -1284,7 +1285,7 @@ class OnePageSession extends Component<any, any> {
         } catch (e) {
           demoLog.warn('OnePageSession: fallback', e);
         }
-        const name = getSbtDisplayName(info) || `Group ${addr.slice(0, 6)}...`;
+        const name = getSbtDisplayName(info) || tr('Group {address}...', { address: addr.slice(0, 6) });
         fetchedNames[addr] = name;
         if (info?.image) {
           fetchedImages[addr] = info.image;
@@ -1723,12 +1724,12 @@ class OnePageSession extends Component<any, any> {
         }
 
         if (!queuedAccountIsCurrent()) {
-          updateStatus(sbtKey, { status: 'info', name: 'Skipped (wallet changed)' });
+          updateStatus(sbtKey, { status: 'info', name: tr('Skipped (wallet changed)') });
           continue;
         }
 
         // 3. PREFLIGHT CHECKS
-        sbtName = getSbtDisplayName(sbtInfo) || 'Group';
+        sbtName = getSbtDisplayName(sbtInfo) || tr('Group');
         // Queue banner visuals to flush with status updates (batched to reduce render bursts)
         queueSbtMetadata(sbtKey, sbtName, sbtInfo?.image);
 
@@ -1793,18 +1794,18 @@ class OnePageSession extends Component<any, any> {
 
         if (alreadyOwned) {
           this.consumeAutoMintAttempt(sbtAddr, queuedAccount);
-          updateStatus(sbtKey, { status: 'success', name: `Group Already Joined` });
+          updateStatus(sbtKey, { status: 'success', name: tr('Group Already Joined') });
           this.onSbtMintSuccess(sbtAddr);
           continue; // do not attempt to mint again
         }
 
         // Announce intent
-        updateStatus(sbtKey, { status: 'pending', name: `Joining Group: ${sbtName}` });
+        updateStatus(sbtKey, { status: 'pending', name: tr('Joining Group: {group}', { group: sbtName }) });
 
         // Runtime detection: public vs unlimited vs limited vs invite
         if (t.inv) {
           invitePayload = this.decodeInviteInput(t.inv);
-          if (!invitePayload) throw new Error('Invalid invite code');
+          if (!invitePayload) throw new Error(tr('Invalid invite code'));
           path = 'invite';
         } else {
           const gph = await sbtMetadataReadsPort.getGroupPasswordHash('none', sbtAddr, currentSlug);
@@ -1830,7 +1831,7 @@ class OnePageSession extends Component<any, any> {
             if (!t.gp) {
               throw mayHaveGroupPassword
                 ? createGroupPasswordHashUnreadableError()
-                : new Error('Password required for this group');
+                : new Error(tr('Password required for this group'));
             }
 
             let maxTokensLimit: any = null;
@@ -1858,14 +1859,14 @@ class OnePageSession extends Component<any, any> {
             if (isLimitedByMax) {
               path = 'invite';
               invitePayload = this.decodeInviteInput(t.gp);
-              if (!invitePayload) throw new Error('Invite code required for this group');
+              if (!invitePayload) throw new Error(tr('Invite code required for this group'));
             } else if (hasGroupPassword) {
               // The tx phase checks the password with the same slow derivation that signs.
               path = 'unlimited';
             } else if (gphUnreadable) {
               throw createGroupPasswordHashUnreadableError();
             } else {
-              throw new Error('Invite code required for this group');
+              throw new Error(tr('Invite code required for this group'));
             }
           }
         }
@@ -1874,8 +1875,8 @@ class OnePageSession extends Component<any, any> {
         // not be read is the exception: marked failed, its banner offers Retry (the target was not consumed).
         updateStatus(sbtKey, {
           status: isGroupPasswordUnverifiableError(e) ? 'failed' : 'info',
-          name: `Skipped (read error)`,
-          error: getErrorMessage(e, 'Read error'),
+          name: tr('Skipped (read error)'),
+          error: getErrorMessage(e, tr('Read error')),
         });
         continue;
       }
@@ -1883,9 +1884,10 @@ class OnePageSession extends Component<any, any> {
       // TX PHASE WITH BALANCE GATE
       const userAddr = queuedAccount;
       try {
+        // i18n-ignore: matched by the catch below, never shown
         if (!userAddr) throw new Error('Wallet not connected');
         if (!queuedAccountIsCurrent()) {
-          updateStatus(sbtKey, { status: 'info', name: 'Skipped (wallet changed)' });
+          updateStatus(sbtKey, { status: 'info', name: tr('Skipped (wallet changed)') });
           continue;
         }
 
@@ -1897,18 +1899,18 @@ class OnePageSession extends Component<any, any> {
           WAIT_POLL_MS,
         );
         if (!hasFundsFirst) {
-          updateStatus(sbtKey, { status: 'info', name: 'Skipped (no gas funds arrived in time)' });
+          updateStatus(sbtKey, { status: 'info', name: tr('Skipped (no gas funds arrived in time)') });
           continue;
         }
         if (!queuedAccountIsCurrent()) {
-          updateStatus(sbtKey, { status: 'info', name: 'Skipped (wallet changed)' });
+          updateStatus(sbtKey, { status: 'info', name: tr('Skipped (wallet changed)') });
           continue;
         }
 
         if (path === 'public') {
           await sbtMintExecutionPort.claim(autoMintProvider, sbtAddr, mintChainId);
           this.consumeAutoMintAttempt(sbtAddr, userAddr);
-          updateStatus(sbtKey, { status: 'success', name: `Joined: ${sbtName || 'Group'}` });
+          updateStatus(sbtKey, { status: 'success', name: tr('Joined: {group}', { group: sbtName || tr('Group') }) });
           this.onSbtMintSuccess(sbtAddr);
         } else if (path === 'invite') {
           const payload = invitePayload;
@@ -1917,8 +1919,10 @@ class OnePageSession extends Component<any, any> {
             String(payload.chainId) !== String(mintChainId) ||
             String(payload.sbtAddress).toLowerCase() !== sbtKey
           ) {
+            // i18n-ignore: matched by the catch below, never shown
             throw new Error('Invite code does not match this collection and chain');
           }
+          // i18n-ignore: matched by the catch below (includes)
           if (!queuedAccountIsCurrent()) throw new Error('Wallet changed during auto-join');
           await sbtMintExecutionPort.claimWithInvite(
             autoMintProvider,
@@ -1928,18 +1932,18 @@ class OnePageSession extends Component<any, any> {
             mintChainId,
           );
           this.consumeAutoMintAttempt(sbtAddr, userAddr);
-          updateStatus(sbtKey, { status: 'success', name: `Joined: ${sbtName || 'Group'}` });
+          updateStatus(sbtKey, { status: 'success', name: tr('Joined: {group}', { group: sbtName || tr('Group') }) });
           this.onSbtMintSuccess(sbtAddr);
         } else if (path === 'unlimited') {
-          updateStatus(sbtKey, { status: 'pending', name: `Checking password: ${sbtName}` });
+          updateStatus(sbtKey, { status: 'pending', name: tr('Checking password: {group}', { group: sbtName }) });
           await this.mintUnlimitedSBTWithGroupPassword(sbtAddr, t.gp, userAddr, autoMintProvider, () =>
-            updateStatus(sbtKey, { status: 'pending', name: `Joining Group: ${sbtName}` }),
+            updateStatus(sbtKey, { status: 'pending', name: tr('Joining Group: {group}', { group: sbtName }) }),
           );
           this.consumeAutoMintAttempt(sbtAddr, userAddr);
-          updateStatus(sbtKey, { status: 'success', name: `Joined: ${sbtName || 'Group'}` });
+          updateStatus(sbtKey, { status: 'success', name: tr('Joined: {group}', { group: sbtName || tr('Group') }) });
           this.onSbtMintSuccess(sbtAddr);
         } else {
-          updateStatus(sbtKey, { status: 'info', name: 'Skipped (unknown path)' });
+          updateStatus(sbtKey, { status: 'info', name: tr('Skipped (unknown path)') });
         }
       } catch (e: any) {
         const msg = (getErrorMessage(e, String(e || '')) || String(e || '')).toLowerCase();
@@ -1947,23 +1951,28 @@ class OnePageSession extends Component<any, any> {
         const groupPasswordFailure = resolveSbtGroupPasswordFailureMessage(e);
 
         if (msg.includes('wallet changed during auto-join')) {
-          updateStatus(sbtKey, { status: 'info', name: 'Skipped (wallet changed)' });
+          updateStatus(sbtKey, { status: 'info', name: tr('Skipped (wallet changed)') });
         } else if (groupPasswordFailure) {
-          updateStatus(sbtKey, { status: 'failed', name: 'Join Failed', error: groupPasswordFailure });
+          updateStatus(sbtKey, { status: 'failed', name: tr('Join Failed'), error: groupPasswordFailure });
         } else if (msg.includes('already owns') || msg.includes('already joined') || msg.includes('user already has')) {
           // Graceful handling of "already owned" revert
           this.consumeAutoMintAttempt(sbtAddr, userAddr);
-          updateStatus(sbtKey, { status: 'success', name: `Group Already Joined` });
+          updateStatus(sbtKey, { status: 'success', name: tr('Group Already Joined') });
           this.onSbtMintSuccess(sbtAddr);
         } else if (msg.includes('minting ended') || msg.includes('minting has ended')) {
-          updateStatus(sbtKey, { status: 'failed', name: `Join Failed`, error: `${t('minting')} period has ended` });
+          updateStatus(sbtKey, {
+            status: 'failed',
+            name: tr('Join Failed'),
+            error: `${t('minting')} period has ended`,
+          });
         } else if (msg.includes('max tokens') || msg.includes('limit reached')) {
-          updateStatus(sbtKey, { status: 'failed', name: `Join Failed`, error: 'Group limit reached' });
+          // i18n-ignore: isTerminalAutoMintError matches this error by its words
+          updateStatus(sbtKey, { status: 'failed', name: tr('Join Failed'), error: 'Group limit reached' });
         } else {
           updateStatus(sbtKey, {
             status: 'failed',
-            name: `Join Failed`,
-            error: 'Join failed. Verify the credential and network, then retry.',
+            name: tr('Join Failed'),
+            error: tr('Join failed. Verify the credential and network, then retry.'),
           });
         }
       }
@@ -1990,11 +1999,13 @@ class OnePageSession extends Component<any, any> {
   ) {
     if (!this.props.loginComplete) {
       this.props.toggleLoginModal(true);
+      // i18n-ignore: matched by the join queue's catch, never shown
       throw new Error(`Please connect your ${t('walletLower')} first.`);
     }
 
     const pw = cryptoUtils.normalizeGroupPasswordInput(groupPassword);
     if (!pw) {
+      // i18n-ignore: matched by the join queue's catch, never shown
       throw new Error('Group password is required.');
     }
     const mintChainId = this.getAutoMintChainId();
@@ -2005,6 +2016,7 @@ class OnePageSession extends Component<any, any> {
         normalizeAutoMintAccount(this.props.account) !== normalizedExpectedAccount ||
         this.getAutoMintChainId() !== mintChainId
       ) {
+        // i18n-ignore: matched by the join queue's catch (includes)
         throw new Error('Wallet changed during auto-join');
       }
     };
@@ -2556,7 +2568,7 @@ class OnePageSession extends Component<any, any> {
           slug: embeddedGroupsSessionSlug,
         }
       : resolvedSessionConfig;
-    const fallbackSessionLabel = slug && String(slug).trim() ? String(slug).trim() : 'Session';
+    const fallbackSessionLabel = slug && String(slug).trim() ? String(slug).trim() : tr('Session');
     const titleText = sessionName ? `${sessionName}` : fallbackSessionLabel;
     const corpusViewerLoadState = this.state.corpusViewerLoadState || DEFAULT_CORPUS_VIEWER_LOAD_STATE;
     const isAgentSession = isOnePageAgentShellMode({

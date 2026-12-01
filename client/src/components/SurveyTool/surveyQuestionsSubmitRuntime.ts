@@ -1,3 +1,4 @@
+import { tr } from '../../utilities/i18n/translate';
 import { askForLoginFile, isLoginFileDueError } from '../../utilities/session/loginFileDue';
 import { buildSavedInterviewConsent, isWithheldConsent } from './sessionInterviewConsent';
 import { loadSessionInterviewSavedAnswers } from './sessionInterviewSavedAnswers';
@@ -158,7 +159,7 @@ export const createSurveyQuestionsSubmitRuntime = (
       if (Array.isArray(group.recipients) && group.recipients.length > 0) {
         const lit: SurveyQuestionsLegacyValue = buildLitEncryptionOptionsForRecipients(group.recipients);
         if (!lit) {
-          throw new Error('Lit hooks unavailable; cannot encrypt gated responses.');
+          throw new Error(tr('Lit hooks unavailable; cannot encrypt gated responses.'));
         }
 
         partial = await (cryptoUtils as SurveyQuestionsLegacyValue).encryptMultipleAnswers(group.slice, {
@@ -456,7 +457,7 @@ export const createSurveyQuestionsSubmitRuntime = (
       const answeredCount: SurveyQuestionsLegacyValue = getAnsweredQuestionsCount();
       if (answeredCount === 0) {
         inst._submitGuard = false;
-        setState(buildSubmissionErrorState('No responses to submit.'));
+        setState(buildSubmissionErrorState(tr('No responses to submit.')));
         if (inst._emptySubmitTimer) {
           clearTimeout(inst._emptySubmitTimer);
         }
@@ -464,12 +465,12 @@ export const createSurveyQuestionsSubmitRuntime = (
           setState(buildSubmissionErrorState(''));
           inst._emptySubmitTimer = null;
         }, 2000);
-        return { status: 'failed', message: 'No responses to submit.' };
+        return { status: 'failed', message: tr('No responses to submit.') };
       }
 
       if (maybeBlockSubmitUntilQuestionPoolComplete()) {
         inst._submitGuard = false;
-        return { status: 'pending', message: 'Question metadata is still loading.' };
+        return { status: 'pending', message: tr('Question metadata is still loading.') };
       }
 
       submitContext = buildSubmitContextSnapshot();
@@ -506,7 +507,7 @@ export const createSurveyQuestionsSubmitRuntime = (
           (qid) => !overrideChangedQids || overrideChangedQids.has(qid),
         ),
       );
-      if (!changedQids.size) throw new Error('No new or changed responses to submit.');
+      if (!changedQids.size) throw new Error(tr('No new or changed responses to submit.'));
       await restoreWithheldConsent(submitContext);
 
       // Local state tracker to ensure baseline syncs with encrypted data even if React is slow
@@ -524,7 +525,7 @@ export const createSurveyQuestionsSubmitRuntime = (
       for (const qid of changedQids as Set<string>) {
         for (const field of [activeSlice.answers?.[qid], activeSlice.additionalComments?.[qid]]) {
           if (typeof field?.value === 'string' && field.value.trim() === '*' && !field.encryptedPortion) {
-            throw new Error("A lone * can't be saved; add more text.");
+            throw new Error(tr("A lone * can't be saved; add more text."));
           }
         }
       }
@@ -557,17 +558,21 @@ export const createSurveyQuestionsSubmitRuntime = (
         )
           oversize.set(
             qid,
-            "It is still locked, so its new audience can't be applied yet. Decrypt it, then submit again.",
+            tr("It is still locked, so its new audience can't be applied yet. Decrypt it, then submit again."),
           );
       });
       heldBackNotice = Array.from(oversize, ([qid, message]) =>
         submitContext.singleQuestionMode
           ? message
-          : `${nameQuestionForNotice(
-              submitQuestionPool.find((entry: SurveyQuestionsLegacyValue) => normalizeQuestionIdKey(entry?.id) === qid)
-                ?.prompt,
-              qid,
-            )} wasn't submitted. ${message}`,
+          : tr("{question} wasn't submitted. {reason}", {
+              question: nameQuestionForNotice(
+                submitQuestionPool.find(
+                  (entry: SurveyQuestionsLegacyValue) => normalizeQuestionIdKey(entry?.id) === qid,
+                )?.prompt,
+                qid,
+              ),
+              reason: message,
+            }),
       ).join(' ');
       const submitQids = new Set<string>(Array.from(changedQids as Set<string>).filter((qid) => !oversize.has(qid)));
       if (oversize.size && !submitQids.size) throw new Error(heldBackNotice);
@@ -599,7 +604,9 @@ export const createSurveyQuestionsSubmitRuntime = (
 
         if (hasWork) {
           if (missingRecipients.length > 0) {
-            throw new Error(`Missing Lit recipients for gated field(s): ${missingRecipients.join(', ')}`);
+            throw new Error(
+              tr('Missing Lit recipients for gated field(s): {fields}', { fields: missingRecipients.join(', ') }),
+            );
           }
           const surveyId: SurveyQuestionsLegacyValue = submitContext.singleQuestionMode
             ? ethers.constants.HashZero
@@ -620,7 +627,7 @@ export const createSurveyQuestionsSubmitRuntime = (
           });
           if (!isSubmitContextCurrent(submitContext)) {
             handleStaleSubmitContext(submitContext);
-            return { status: 'stale', message: 'Submission context changed before encryption completed.' };
+            return { status: 'stale', message: tr('Submission context changed before encryption completed.') };
           }
 
           // Merge back (overrides hash with salted Keccak; carries envelope v1 + recipients)
@@ -669,6 +676,7 @@ export const createSurveyQuestionsSubmitRuntime = (
       let draftTextSync: Promise<void>;
       try {
         if (!signer(submitContext) || signer(submitContext) !== signer(buildSubmitContextSnapshot())) {
+          // i18n-ignore: only logged, as the reason the draft text sync was skipped
           throw new Error('The signed-in account changed during the upload.');
         }
         const plan = planDraftTextSync({
@@ -695,7 +703,7 @@ export const createSurveyQuestionsSubmitRuntime = (
       );
       if (!isSubmitContextCurrent(submitContext)) {
         handleStaleSubmitContext(submitContext);
-        return { status: 'stale', message: 'Submission context changed before upload completed.' };
+        return { status: 'stale', message: tr('Submission context changed before upload completed.') };
       }
       if (oversize.size) {
         // Listed with any answers the upload itself held back, so callers report them too.
@@ -928,7 +936,7 @@ export const createSurveyQuestionsSubmitRuntime = (
         // Only while no later Submit has started (running or finished), and added to what this one reported.
         const laterAttempt = inst._submitAttemptSeq !== submitContext.submitAttemptId;
         if (synced || laterAttempt || !isSubmitContextCurrent(submitContext)) return;
-        const notice = 'Your answers were saved, but the AI draft text kept for admins could not be updated.';
+        const notice = tr('Your answers were saved, but the AI draft text kept for admins could not be updated.');
         setState(buildSubmissionErrorState([stateRef.current.submissionError, notice].filter(Boolean).join(' ')));
       });
       return { status: 'submitted' };
@@ -936,7 +944,7 @@ export const createSurveyQuestionsSubmitRuntime = (
       surveyLog.error('Failed to submit survey:', error);
       if (submitContext && !isSubmitContextCurrent(submitContext)) {
         handleStaleSubmitContext(submitContext);
-        return { status: 'stale', message: 'Submission context changed before failure handling completed.' };
+        return { status: 'stale', message: tr('Submission context changed before failure handling completed.') };
       }
       // An answer held back for size stays named when the rest then fails.
       const reportedError =
@@ -950,7 +958,7 @@ export const createSurveyQuestionsSubmitRuntime = (
       if (!afterLoginFile && isLoginFileDueError(error) && (await askForLoginFile())) {
         if (submitContext && !isSubmitContextCurrent(submitContext)) {
           handleStaleSubmitContext(submitContext);
-          return { status: 'stale', message: 'Submission context changed before failure handling completed.' };
+          return { status: 'stale', message: tr('Submission context changed before failure handling completed.') };
         }
         if (inst._isMounted !== false) {
           inst._submitGuard = false;
@@ -970,7 +978,7 @@ export const createSurveyQuestionsSubmitRuntime = (
           setSubmitFailureState: (statePatch: SurveySubmitFailureStatePatch) => setState(statePatch),
         },
       });
-      return { status: 'failed', message: reportedError?.message || 'Submission failed.' };
+      return { status: 'failed', message: reportedError?.message || tr('Submission failed.') };
     }
   };
   return {

@@ -1,6 +1,7 @@
 import type React from 'react';
 
 import { getShortenedTransactionHash } from '../../utilities/ui/displayHelpers.js';
+import { tr } from '../../utilities/i18n/translate';
 import type {
   SbtPageActionErrorFeedbackDisplay,
   SbtPageActionSuccessFeedbackDisplay,
@@ -61,9 +62,9 @@ export const resolveSbtPageActionFeedbackDisplayDescriptor = ({
 }): SbtPageActionFeedbackDisplayDescriptor => {
   const { lastBurnTxHash = '', lastMintTxHash = '', transactionHash = '' } = transactionState;
   const mintSuccess = {
-    message: `${labels.sbtLabel} successfully ${labels.mintedLowerLabel}!`,
+    message: tr('{sbt} successfully {minted}!', { sbt: labels.sbtLabel, minted: labels.mintedLowerLabel }),
     show: actionFeedbackState.showMintSuccess,
-    txLabel: `${labels.mintLabel} Tx Hash:`,
+    txLabel: tr('{mint} Tx Hash:', { mint: labels.mintLabel }),
     txLink: buildTransactionLink({
       getExplorerLink,
       hash: lastMintTxHash,
@@ -71,9 +72,9 @@ export const resolveSbtPageActionFeedbackDisplayDescriptor = ({
     }),
   };
   const burnSuccess = {
-    message: `${labels.sbtLabel} successfully ${labels.burnedLowerLabel}!`,
+    message: tr('{sbt} successfully {burned}!', { sbt: labels.sbtLabel, burned: labels.burnedLowerLabel }),
     show: actionFeedbackState.showBurnSuccess,
-    txLabel: `${labels.burnLabel} Tx Hash:`,
+    txLabel: tr('{burn} Tx Hash:', { burn: labels.burnLabel }),
     txLink: buildTransactionLink({
       getExplorerLink,
       hash: lastBurnTxHash,

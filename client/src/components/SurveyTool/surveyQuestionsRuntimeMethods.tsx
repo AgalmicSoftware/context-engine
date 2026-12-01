@@ -30,10 +30,11 @@ import { resolveQuestionReadCacheContext } from './surveyToolScope.js';
 import { resolveEditableQuestionList } from './surveyToolResponsePayloadController.js';
 import { validateNoLockedPlaintextInPayload } from '../../utilities/arweave/noLeakPayloads';
 import { UPLOAD_IN_PROGRESS } from '../../utilities/worker/coordinatorRetry';
+import { tr } from '../../utilities/i18n/translate';
 
 // A Submit some of whose answers stored, while the Worker is still storing another: nothing failed, so it is not
 // put as "didn't save". Pressing Submit again replays that answer's request id. Kept short for the Submit button.
-export const PARTIAL_UPLOAD_IN_PROGRESS_MESSAGE = 'Still saving some answers. Submit in a minute.';
+export const PARTIAL_UPLOAD_IN_PROGRESS_MESSAGE = tr('Still saving some answers. Submit in a minute.');
 
 export type SurveyQuestionsRuntimeMethods = SurveyQuestionsLegacyRecord;
 
@@ -2119,7 +2120,8 @@ export const createSurveyQuestionsRuntimeMethods = (
 
     if (!passed) {
       throw new Error(
-        failures[0] || 'Encryption verification failed. Some data marked for encryption was not processed correctly.',
+        failures[0] ||
+          tr('Encryption verification failed. Some data marked for encryption was not processed correctly.'),
       );
     }
     surveyLog.log('Encryption verification successful.');
@@ -2157,7 +2159,7 @@ export const createSurveyQuestionsRuntimeMethods = (
     if (changedSet.size === 0) {
       inst._submitGuard = false;
       setState(buildSubmitPreparationErrorState());
-      throw new Error('No new or changed responses to submit.');
+      throw new Error(tr('No new or changed responses to submit.'));
     }
 
     // Changed questions upload even when blank: clearing a saved answer is an edit.
@@ -2197,11 +2199,20 @@ export const createSurveyQuestionsRuntimeMethods = (
           questions.find((question: SurveyQuestionsLegacyValue) => normalizeQuestionIdKey(question?.id) === qid)
             ?.prompt || '',
         ).trim();
-        const name = prompt && !isMaskedPromptText(prompt) ? `“${prompt}”` : `Question ${qid.slice(0, 10)}…`;
-        if (reason === 'unsaved') return `${name} wasn't saved yet; submit again to send it.`;
+        const name =
+          prompt && !isMaskedPromptText(prompt)
+            ? tr('“{prompt}”', { prompt })
+            : tr('Question {id}…', { id: qid.slice(0, 10) });
+        if (reason === 'unsaved') return tr("{name} wasn't saved yet; submit again to send it.", { name });
         return reason === 'locked'
-          ? `${name} still holds a locked value that can't be sent as it is, so it wasn't submitted. Decrypt it, set its lock again and submit.`
-          : `${name} isn't in this page's question list, so its change wasn't submitted. If it came from an interview, remove that draft; otherwise reload the page and submit again.`;
+          ? tr(
+              "{name} still holds a locked value that can't be sent as it is, so it wasn't submitted. Decrypt it, set its lock again and submit.",
+              { name },
+            )
+          : tr(
+              "{name} isn't in this page's question list, so its change wasn't submitted. If it came from an interview, remove that draft; otherwise reload the page and submit again.",
+              { name },
+            );
       }).join(' ');
     };
     const failPreparation = (message: string): never => {
@@ -2221,7 +2232,7 @@ export const createSurveyQuestionsRuntimeMethods = (
         HashZero: ethers.constants.HashZero,
       });
     } catch (e: any) {
-      failPreparation(heldBack.size ? describeHeldBack() : e.message || 'No new or changed responses to submit.');
+      failPreparation(heldBack.size ? describeHeldBack() : e.message || tr('No new or changed responses to submit.'));
     }
 
     const { surveyId }: SurveyQuestionsLegacyValue = filtered;
@@ -2353,7 +2364,7 @@ export const createSurveyQuestionsRuntimeMethods = (
     // Regression guard: rating envelope encryption can await Lit/provider work; do
     // not broadcast if the viewer/session changed while that was in flight.
     if (!isSubmitContextCurrent(context)) {
-      throw new Error('Submission context changed before broadcast.');
+      throw new Error(tr('Submission context changed before broadcast.'));
     }
 
     // The upload guard refuses a payload with a locked-value mismatch; hold back only that question.
@@ -2408,7 +2419,7 @@ export const createSurveyQuestionsRuntimeMethods = (
           operationId: context.operationId,
           uploadRevisions: context.uploadRevisions,
           onProgress: (saved: number, total: number) => {
-            if (total > 1) setState({ submitCountText: `${saved} of ${total}` });
+            if (total > 1) setState({ submitCountText: tr('{saved} of {total}', { saved, total }) });
           },
         },
       );
@@ -2442,7 +2453,9 @@ export const createSurveyQuestionsRuntimeMethods = (
       );
       uploadFailure = stillSaving
         ? PARTIAL_UPLOAD_IN_PROGRESS_MESSAGE
-        : `Some answers didn't save (${String(failureMessage || 'upload failed').replace(/\.$/, '')}).`;
+        : tr("Some answers didn't save ({reason}).", {
+            reason: String(failureMessage || tr('upload failed')).replace(/\.$/, ''),
+          });
       questionResponses.forEach((response: SurveyQuestionsLegacyValue, index: number) => {
         if (!isStored(index)) heldBack.set(normalizeQuestionIdKey(response?.questionID), 'unsaved');
       });

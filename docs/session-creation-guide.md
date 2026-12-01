@@ -570,7 +570,7 @@ The core session metadata:
 - **Suggest questions**, under the Questions list, drafts up to five questions from
   the name, description, context text, link titles and addresses (it doesn't
   open the pages), and the files added to Context, admins-only ones too. It
-  follows **Question prompt** and **Tag suggestions** under AI, skips questions
+  follows **Question-generation prompt** and **Tag suggestions** under AI, skips questions
   already in the list, and uses the session's question types. It needs the
   OpenAI key typed under AI: the browser sends the request straight to OpenAI's
   Responses API, unstored, and the key goes nowhere else. Text files go in as

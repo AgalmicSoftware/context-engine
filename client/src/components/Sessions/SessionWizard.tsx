@@ -270,6 +270,7 @@ import type {
   SessionSlugExistsArgs,
   SessionWizardProps,
 } from './sessionWizardTypes';
+import { tr } from '../../utilities/i18n/translate';
 
 export {
   LOCAL_WORKER_BUNDLE_FALLBACK_FILE_PATH,
@@ -367,7 +368,7 @@ const pickTemplateFields = (value: unknown, like: unknown): unknown =>
     ? Object.fromEntries(Object.keys(like).map((key) => [key, pickTemplateFields(value[key], like[key])]))
     : value;
 
-const HEADER_PICTURE_PENDING = 'The header picture is still being made smaller. Press Create again in a moment.';
+const HEADER_PICTURE_PENDING = tr('The header picture is still being made smaller. Press Create again in a moment.');
 
 const SessionWizard = ({
   account,
@@ -497,7 +498,7 @@ const SessionWizard = ({
         providerLike: null,
       }) as SessionRegistryReadContract | null;
       if (!registryRead || typeof registryRead.sessionExists !== 'function') {
-        throw new Error('Session registry read contract not available.');
+        throw new Error(tr('Session registry read contract not available.'));
       }
       return !!(await registryRead.sessionExists(sessionRegistryPublishAdapter.toRegistrySlug(slug)));
     },
@@ -1248,7 +1249,7 @@ const SessionWizard = ({
         log.warn('SessionWizard: fallback', e);
       }
       if (cancelled) return;
-      const defaultSbt = { address: defaultAddr, name: `${sbtName} (Sponsored SBT)` };
+      const defaultSbt = { address: defaultAddr, name: tr('{name} (Sponsored SBT)', { name: sbtName }) };
       setEncryptionGates((prev) => {
         if (!prev.length) return prev;
         if (Array.isArray(prev[0].sbts) && prev[0].sbts.length) return prev;
@@ -1428,7 +1429,7 @@ const SessionWizard = ({
       updateDraftValue(path, parseListInput(raw));
       setFieldErrors((prev) => ({ ...prev, [pathKey(path)]: '' }));
     } catch (err) {
-      setFieldErrors((prev) => ({ ...prev, [pathKey(path)]: 'Invalid JSON' }));
+      setFieldErrors((prev) => ({ ...prev, [pathKey(path)]: tr('Invalid JSON') }));
     }
   };
 
@@ -1540,13 +1541,13 @@ const SessionWizard = ({
       if (slugValidationError) {
         throw new Error(slugValidationError);
       }
-      setStatus('Preparing metadata…');
+      setStatus(tr('Preparing metadata…'));
       const authAccount = toStr(signerAccountOverride || resolvedWalletAccountRef.current || account).trim();
       const { metadata, onChainFields } = await buildMetadataPayload({
         workerUrlOverride,
         signerAccountOverride: authAccount,
       });
-      setStatus('Uploading to Arweave…');
+      setStatus(tr('Uploading to Arweave…'));
       let arweaveJwk = toStr(getCurrentWorkerSecrets().arweaveJwk).trim();
       if (!arweaveJwk && !workerSecretsEnabled) {
         const resolved = await getEffectiveArweaveKey({
@@ -1593,7 +1594,7 @@ const SessionWizard = ({
       setMetadataTxId(txId);
       setMetadataUrl(metadataUri);
       setPendingOnChainFields(onChainFields || {});
-      setStatus('Uploaded metadata to Arweave.');
+      setStatus(tr('Uploaded metadata to Arweave.'));
       clearCachedArweaveJwkAfterUpload();
       return { txId, metadataUri, onChainFields: onChainFields || {} };
     } catch (err) {
@@ -1602,7 +1603,7 @@ const SessionWizard = ({
         message: getSessionWizardErrorMessage(err),
         ts: new Date().toISOString(),
       });
-      const errorMessage = getSessionWizardErrorMessage(err, 'Failed to upload metadata.');
+      const errorMessage = getSessionWizardErrorMessage(err, tr('Failed to upload metadata.'));
       setStatus(errorMessage);
       throw err instanceof Error ? err : new Error(errorMessage);
     }
@@ -1669,7 +1670,9 @@ const SessionWizard = ({
     });
     if (incompatibleDraft) {
       throw new Error(
-        'Pending SBT drafts were created for a different session chain or SBT factory. Recreate them before publishing.',
+        tr(
+          'Pending SBT drafts were created for a different session chain or SBT factory. Recreate them before publishing.',
+        ),
       );
     }
 
@@ -1679,8 +1682,18 @@ const SessionWizard = ({
       const needsMetadataFinalization = !toStr(sbtDraft.tokenURI).trim();
       setStatus(
         needsMetadataFinalization
-          ? `Finalizing ${t('sbt')} ${index + 1}/${draftsToDeploy.length}: ${sbtDraft.displayName}…`
-          : `Deploying ${t('sbt')} ${index + 1}/${draftsToDeploy.length}: ${sbtDraft.displayName}…`,
+          ? tr('Finalizing {sbt} {current}/{total}: {name}…', {
+              sbt: t('sbt'),
+              current: index + 1,
+              total: draftsToDeploy.length,
+              name: String(sbtDraft.displayName),
+            })
+          : tr('Deploying {sbt} {current}/{total}: {name}…', {
+              sbt: t('sbt'),
+              current: index + 1,
+              total: draftsToDeploy.length,
+              name: String(sbtDraft.displayName),
+            }),
       );
       const { finalizedDraft, receipt } = await deploySessionWizardPendingSbtDraft({
         sbtDraft,
@@ -1712,11 +1725,17 @@ const SessionWizard = ({
 
       const sbtAddress = sbtFactoryReceiptPublishAdapter.resolveSbtAddressFromFactoryReceipt({ receipt });
       if (!sbtAddress || !ethers.utils.isAddress(sbtAddress)) {
-        throw new Error(`Failed to resolve deployed address for ${finalizedDraft.displayName}.`);
+        throw new Error(
+          tr('Failed to resolve deployed address for {name}.', { name: String(finalizedDraft.displayName) }),
+        );
       }
       if (toStr(finalizedDraft.predictedAddress).trim().toLowerCase() !== sbtAddress.toLowerCase()) {
         throw new Error(
-          `Deterministic deploy mismatch for ${finalizedDraft.displayName}: expected ${finalizedDraft.predictedAddress}, received ${sbtAddress}.`,
+          tr('Deterministic deploy mismatch for {name}: expected {expected}, received {received}.', {
+            name: String(finalizedDraft.displayName),
+            expected: String(finalizedDraft.predictedAddress),
+            received: sbtAddress,
+          }),
         );
       }
 
@@ -1885,21 +1904,23 @@ const SessionWizard = ({
 
   const handlePublish = async () => {
     if (!draft?.sessionModeProfile) {
-      setStatus('Choose where the session runs before creating it.');
+      setStatus(tr('Choose where the session runs before creating it.'));
       return;
     }
     const sessionModeValidation = validateSessionModeProfile(draft.sessionModeProfile as SessionModeProfile);
     if (!sessionModeValidation.valid) {
       setStatus(
-        `Resolve this conflict first: ${describeSessionModeRule(
-          sessionModeValidation.issues[0]?.code || '',
-          sessionModeValidation.issues[0]?.message,
-        )}`,
+        tr('Resolve this conflict first: {conflict}', {
+          conflict: describeSessionModeRule(
+            sessionModeValidation.issues[0]?.code || '',
+            sessionModeValidation.issues[0]?.message,
+          ),
+        }),
       );
       return;
     }
     if (publishRequestInFlightRef.current) {
-      setStatus('Publish already in progress.');
+      setStatus(tr('Publish already in progress.'));
       return;
     }
     if (workerCanonicalSettlement.preventDuplicatePublish(setStatus)) return;
@@ -1989,10 +2010,12 @@ const SessionWizard = ({
           : { valid: false, issues: [] };
         if (!liveSessionModeValidation.valid) {
           setStatus(
-            `Resolve this conflict first: ${describeSessionModeRule(
-              liveSessionModeValidation.issues[0]?.code || '',
-              liveSessionModeValidation.issues[0]?.message,
-            )}`,
+            tr('Resolve this conflict first: {conflict}', {
+              conflict: describeSessionModeRule(
+                liveSessionModeValidation.issues[0]?.code || '',
+                liveSessionModeValidation.issues[0]?.message,
+              ),
+            }),
           );
           return;
         }
@@ -2021,7 +2044,7 @@ const SessionWizard = ({
             publishExecutionPlan.shouldAutoDeployWorker ||
             liveWorkerEvidence?.verified === true);
         if (!publishAllowed) {
-          setStatus('Deploy and verify the selected worker before publishing.');
+          setStatus(tr('Deploy and verify the selected worker before publishing.'));
           return;
         }
         beginSessionPublishReducerAttempt(dispatchSessionPublish, publishExecutionPlan);
@@ -2127,12 +2150,12 @@ const SessionWizard = ({
   const handleCopyAdminUrl = async () => {
     const url = toStr(adminUrl).trim();
     if (!url) {
-      setAdminUrlStatus('Admin URL unavailable yet.');
+      setAdminUrlStatus(tr('Admin URL unavailable yet.'));
       return;
     }
     if (await copyText(url)) {
-      notify.success('Copied to clipboard');
-      setAdminUrlStatus('Admin URL copied.');
+      notify.success(tr('Copied to clipboard'));
+      setAdminUrlStatus(tr('Admin URL copied.'));
       scheduleAdminUrlStatusReset();
       return;
     }
@@ -2140,7 +2163,7 @@ const SessionWizard = ({
     if (adminUrlStatusTimerRef.current) clearTimeout(adminUrlStatusTimerRef.current);
     adminUrlStatusTimerRef.current = null;
     selectText(document.querySelector(`[data-testid="${E2E_TESTIDS.WIZARD_ADMIN_URL}"]`));
-    setAdminUrlStatus("Copying isn't allowed here, so the admin URL is selected. Copy it yourself.");
+    setAdminUrlStatus(tr("Copying isn't allowed here, so the admin URL is selected. Copy it yourself."));
   };
 
   const {
@@ -2214,15 +2237,23 @@ const SessionWizard = ({
       if (!gate) return;
       if (gate.hasConflicts) {
         const reason = [
-          ...(gate.conflictSummary?.modeConflicts ? ['mode'] : []),
-          ...(gate.conflictSummary?.chainIdConflicts ? ['chain'] : []),
-          ...(gate.conflictSummary?.perMemberLimitConflicts ? ['per-member limit'] : []),
+          ...(gate.conflictSummary?.modeConflicts ? [tr('mode')] : []),
+          ...(gate.conflictSummary?.chainIdConflicts ? [tr('chain')] : []),
+          ...(gate.conflictSummary?.perMemberLimitConflicts ? [tr('per-member limit')] : []),
         ];
-        throw new Error(`Resource "${key}" has conflicting gate settings (${reason.join(', ')}).`);
+        throw new Error(
+          tr('Resource "{resource}" has conflicting gate settings ({reasons}).', {
+            resource: key,
+            reasons: reason.join(', '),
+          }),
+        );
       }
       if (gate.registryRepresentable === false) {
         throw new Error(
-          `Resource "${key}" uses multiple gate groups with All semantics, which cannot be encoded on-chain. Pick one resource gate or use Any-mode gates only.`,
+          tr(
+            'Resource "{resource}" uses multiple gate groups with All semantics, which cannot be encoded on-chain. Pick one resource gate or use Any-mode gates only.',
+            { resource: key },
+          ),
         );
       }
       const prev = gateSelections?.[key] || {};
@@ -2352,7 +2383,7 @@ const SessionWizard = ({
       content,
       placement = 'right',
       testId = '',
-      ariaLabel = 'Show more info',
+      ariaLabel = tr('Show more info'),
     }: SessionWizardTooltipRenderOptions = {}) => {
       return (
         <SessionWizardInfoTooltip
@@ -2691,13 +2722,13 @@ const SessionWizard = ({
     ? describeSessionAgentProblem(draft.sessionAgent)
     : '';
   const missingInputs = [
-    toStr(draft.sessionName).trim() ? '' : 'Enter a session name.',
-    contextProblem ? `Fix the context: ${contextProblem}` : '',
-    sessionAgentProblem ? `Fix the Session Agent: ${sessionAgentProblem}` : '',
+    toStr(draft.sessionName).trim() ? '' : tr('Enter a session name.'),
+    contextProblem ? tr('Fix the context: {problem}', { problem: contextProblem }) : '',
+    sessionAgentProblem ? tr('Fix the Session Agent: {problem}', { problem: sessionAgentProblem }) : '',
     needsWorkerDeploy && !toStr(deployForm.apiToken).trim()
-      ? 'Enter your Cloudflare API token, or verify a Worker you deployed from the Cloudflare dashboard.'
+      ? tr('Enter your Cloudflare API token, or verify a Worker you deployed from the Cloudflare dashboard.')
       : '',
-    ...missingSecrets.map((label) => `Enter the ${label}.`),
+    ...missingSecrets.map((label) => tr('Enter the {secret}.', { secret: label })),
   ].filter(Boolean);
   const sessionCreated = workerCanonicalSettlement.publishCompleted || !!toStr(sessionUrl).trim();
   // The groups a starting file can be locked to: those set up under Access and identity
@@ -2911,10 +2942,10 @@ const SessionWizard = ({
       hostingStatus={
         sessionModeRequirements.usesWorkerRuntime
           ? deployVerifiedInUi
-            ? 'Worker ready'
+            ? tr('Worker ready')
             : canUseSponsoredAutoDeployNow
-              ? 'sponsored Worker'
-              : 'Worker deploys on Create'
+              ? tr('sponsored Worker')
+              : tr('Worker deploys on Create')
           : ''
       }
       workerPanelProps={{

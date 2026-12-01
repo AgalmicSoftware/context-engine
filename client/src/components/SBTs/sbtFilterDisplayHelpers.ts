@@ -1,3 +1,5 @@
+import { tr } from '../../utilities/i18n/translate';
+
 type UnknownRecord = Record<string, unknown>;
 type SbtFilterQuickChipDisplayStateArgs = {
   address?: unknown;
@@ -102,7 +104,9 @@ export const buildSbtFilterBooleanTogglePatch = ({
 };
 
 export const resolveSbtFilterButtonText = ({ mode = '' }: ResolveSbtFilterButtonTextArgs = {}): string =>
-  mode === 'questions' || mode === 'questionResponses' || mode === 'creatorAndResponder' ? 'Response Filter' : 'Filter';
+  mode === 'questions' || mode === 'questionResponses' || mode === 'creatorAndResponder'
+    ? tr('Response Filter')
+    : tr('Filter');
 
 export const resolveSbtFilterOptionsVisibilityState = ({
   autoExpand = false,

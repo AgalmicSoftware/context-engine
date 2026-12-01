@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react';
 import { fillPromptTemplate } from '../../../prompts/promptFormat';
 import { toStr } from '../../../utilities/shared/primitives.js';
 import { generateQuestionId as generateSharedQuestionId } from '../../../utilities/shared/questionUtils.mjs';
+import { tr, trPlural } from '../../../utilities/i18n/translate';
 
 export const MIN_QUESTION_COUNT = 5;
 export const MAX_QUESTION_COUNT = 50;
@@ -12,10 +13,10 @@ export const SUPPORTED_PHOTO_ACCEPT = '.png,.jpg,.jpeg,.webp,.gif,image/png,imag
 export const SUPPORTED_SOURCE_UPLOAD_ACCEPT = `${SUPPORTED_SOURCE_FILE_ACCEPT},${SUPPORTED_PHOTO_ACCEPT}`;
 
 export const PHOTO_ANALYSIS_STATUS_LABELS: Record<string, string> = Object.freeze({
-  queued: 'Queued for analysis',
-  loading: 'Analyzing photo...',
-  ready: 'Analysis complete',
-  error: 'Analysis failed',
+  queued: tr('Queued for analysis'),
+  loading: tr('Analyzing photo...'),
+  ready: tr('Analysis complete'),
+  error: tr('Analysis failed'),
 });
 
 export const SURVEY_GENERATOR_TEXT_INPUT_STYLE: CSSProperties = {
@@ -77,8 +78,8 @@ const AI_PROVIDER_LABELS: Record<string, string> = Object.freeze({
   anthropic: 'Anthropic',
   openai: 'OpenAI',
   openrouter: 'OpenRouter',
-  custom: 'Custom',
-  local: 'Local',
+  custom: tr('Custom'),
+  local: tr('Local'),
 });
 
 export type AdditionalSourceIdRef = {
@@ -378,17 +379,27 @@ export const revokePhotoPreviewUrl = (previewSrc: unknown, urlApi: PhotoPreviewU
   return true;
 };
 
-export const getSurveyGeneratorErrorMessage = (error: unknown, fallback = 'Unknown error'): string => {
+export const getSurveyGeneratorErrorMessage = (error: unknown, fallback = tr('Unknown error')): string => {
   const message =
     error && typeof error === 'object' && 'message' in error ? (error as { message?: unknown }).message : '';
   return typeof message === 'string' && message.trim() ? message : fallback;
 };
 
 export const buildUnsupportedPhotoMessage = (count = 0) =>
-  `Skipped ${count} unsupported photo${count === 1 ? '' : 's'}. Use png, jpg, jpeg, webp, or gif.`;
+  trPlural(
+    count,
+    'Skipped {count} unsupported photo. Use png, jpg, jpeg, webp, or gif.',
+    'Skipped {count} unsupported photos. Use png, jpg, jpeg, webp, or gif.',
+    { count },
+  );
 
 export const buildUnsupportedSourceMessage = (count = 0) =>
-  `Skipped ${count} unsupported file${count === 1 ? '' : 's'}. Use md, txt, csv, json, png, jpg, jpeg, webp, or gif.`;
+  trPlural(
+    count,
+    'Skipped {count} unsupported file. Use md, txt, csv, json, png, jpg, jpeg, webp, or gif.',
+    'Skipped {count} unsupported files. Use md, txt, csv, json, png, jpg, jpeg, webp, or gif.',
+    { count },
+  );
 
 export const getPhotoStatusLabel = (source: PhotoStatusSource = {}) => {
   const status = toStr(source?.analysisStatus || 'queued')
@@ -405,6 +416,7 @@ export const isSingleHttpUrlInput = (value: unknown = '') => /^https?:\/\/\S+$/.
 export const buildPhotoAnalysisMarkdown = ({ photoName, analysisText }: PhotoAnalysisMarkdownInput = {}) => {
   const safeName = toStr(photoName).trim() || 'uploaded photo';
   const body = toStr(analysisText).trim();
+  // i18n-ignore: source document the AI reads and the session stores
   return ['# Photo Analysis', '', `Source photo: ${safeName}`, '', body].join('\n');
 };
 
@@ -478,7 +490,7 @@ export const formatAiPromptModelLabel = (config: AiPromptModelConfig = {}) => {
     AI_PROVIDER_LABELS[providerKey] ||
     (providerKey ? `${providerKey.charAt(0).toUpperCase()}${providerKey.slice(1)}` : '');
   if (provider && model) return `${provider} ${model}`;
-  return model || provider || 'Configured model';
+  return model || provider || tr('Configured model');
 };
 
 export const normalizeTags = (dTags?: string | Array<string | null | undefined | false | ''> | null) => {
@@ -569,7 +581,7 @@ export const buildSingleGenerationPrompt = ({
   const allowed = normalizeTags(defaultTags);
   const defaultTagsStr = allowed.length > 0 ? allowed.join(', ') : '';
 
-  if (!selectedTypes.length) throw new Error('Select at least one question type before generating.');
+  if (!selectedTypes.length) throw new Error(tr('Select at least one question type before generating.'));
   const typesStr = selectedTypes.join(',');
 
   const sourceType = overrides.sourceTypeOverride || (transcriptMode ? 'transcript' : 'text');

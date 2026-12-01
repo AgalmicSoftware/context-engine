@@ -14,6 +14,7 @@ import {
   type SessionWizardWorkerSettlement,
   type SessionWizardWorkerSettlementInput,
 } from '../sessionWizardWorkerSettlement';
+import { tr } from '../../../utilities/i18n/translate';
 
 type CachedSettlementPayload = {
   deployWorkerUrl?: unknown;
@@ -128,7 +129,7 @@ const useSessionWizardWorkerSettlementLifecycle = (
   const preventDuplicatePublish = useCallback(
     (onGuarded: (message: string) => void) => {
       if (!ref.current && !isPublishedWorkerState) return false;
-      onGuarded('This worker already owns the published session. Open Create another session to start fresh.');
+      onGuarded(tr('This worker already owns the published session. Open Create another session to start fresh.'));
       return true;
     },
     [isPublishedWorkerState],

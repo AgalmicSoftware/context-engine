@@ -4,6 +4,7 @@ import { normalizeSessionModeProfileForWrite } from '../../utilities/session/ses
 import { toStr } from '../../utilities/shared/primitives.js';
 import { sessionRegistryUtils } from '../../utilities/web3/sessionRegistry.js';
 import { normalizeSlug } from './adminPageHelpers';
+import { tr } from '../../utilities/i18n/translate';
 
 type AdminRecord = Record<string, unknown>;
 type RpcUrlMap = Record<string, string[]>;
@@ -94,7 +95,11 @@ export const buildWorkerUrlResolutionDisplay = ({
   return {
     url,
     debug: `source=${resolvedRecord.source || 'unknown'} status=${toStr(status)} url=${resolvedUrl || '(none)'}`,
-    status: url ? `Resolved (${toStr(status)})` : rawStatus ? `Missing (${toStr(rawStatus)})` : 'Missing worker URL',
+    status: url
+      ? tr('Resolved ({status})', { status: toStr(status) })
+      : rawStatus
+        ? tr('Missing ({status})', { status: toStr(rawStatus) })
+        : tr('Missing worker URL'),
   };
 };
 

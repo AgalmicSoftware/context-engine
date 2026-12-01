@@ -1,3 +1,4 @@
+import { tr } from '../../utilities/i18n/translate';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import { normalizeRatingScale, type RatingScale } from '../../utilities/survey/ratingValue.js';
 import { getNormalizedUiRatingValue, isSingleSelectMultichoice, normalizeMultichoiceValue } from './surveyToolUtils';
@@ -156,7 +157,7 @@ export const buildSurveyQuestionsFullQuestionResponseInputDescriptor = ({
           .toLowerCase(),
         disabled,
         forceGlow: !!glowAnswer,
-        placeholder: 'response (optional)',
+        placeholder: tr('response (optional)'),
       };
     }
   }

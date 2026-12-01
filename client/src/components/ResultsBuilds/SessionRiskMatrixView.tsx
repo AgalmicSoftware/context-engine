@@ -6,6 +6,7 @@ import type { DebateAtlasBuild } from '../../domains/debateAtlas/debateAtlasType
 import type { ResultsBuildSummary } from '../../domains/resultsBuilds/resultsBuildWorkerClient';
 import { listAtlasTopics } from '../../domains/riskMatrix/riskMatrixAtlasTopic';
 import type { RiskMatrixBuild } from '../../domains/riskMatrix/riskMatrixTypes';
+import { tr } from '../../utilities/i18n/translate';
 
 type Props = {
   build: RiskMatrixBuild;
@@ -37,17 +38,19 @@ export default function SessionRiskMatrixView({
   return (
     <ResultsBuildPanel
       kind="risk-matrix"
-      label="Risk matrix"
+      label={tr('Risk matrix')}
       build={build}
       builds={builds}
       onSelectBuild={onSelectBuild}
-      help="The session's AI built this from the responses at that moment. Each note is an opportunity or a risk that one area, the column, holds for another, the row, at an intensity from 1 to 10; a cell adds its opportunities and subtracts its risks. Open a cell for its notes."
+      help={tr(
+        "The session's AI built this from the responses at that moment. Each note is an opportunity or a risk that one area, the column, holds for another, the row, at an intensity from 1 to 10; a cell adds its opportunities and subtracts its risks. Open a cell for its notes.",
+      )}
     >
       <RiskMatrix
         key={build.id}
         categories={categories}
         initialComments={build.notes}
-        commentEyebrow="AI note"
+        commentEyebrow={tr('AI note')}
         atlasTopics={atlasTopics}
         onOpenAtlasNode={atlasTopics ? onOpenAtlasTopic : null}
         readOnly

@@ -137,6 +137,7 @@ import type {
   SourceFileLike,
 } from './surveyGeneratorHelpers';
 import { readCurrentWorkerHint } from '../../../utilities/ui/currentWorkerHint';
+import { tr, trPlural } from '../../../utilities/i18n/translate';
 
 export { hasDatabaseToolInputContent, isSingleHttpUrlInput } from './surveyGeneratorHelpers';
 
@@ -334,7 +335,7 @@ function QueuedPhotoPreview({ file, photoName, sourceId }: QueuedPhotoPreviewPro
   return (
     <img
       src={previewSrc}
-      alt={`${photoName || 'Uploaded photo'} preview`}
+      alt={tr('{name} preview', { name: String(photoName || tr('Uploaded photo')) })}
       className={styles.photoPreviewImage}
       data-testid={E2E_TESTIDS.DATABASE_PHOTO_SOURCE_PREVIEW}
       data-ce-source-id={sourceId}
@@ -387,7 +388,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
   const [aiPromptText, setAiPromptText] = useState('');
   const [aiPromptLoaded, setAiPromptLoaded] = useState(false);
   const [aiPromptCopySuccess, setAiPromptCopySuccess] = useState(false);
-  const [aiPromptModelLabel, setAiPromptModelLabel] = useState('Configured model');
+  const [aiPromptModelLabel, setAiPromptModelLabel] = useState(tr('Configured model'));
 
   const [questionTypes, setQuestionTypes] = useState<QuestionTypeSelection>({
     // defaults
@@ -546,7 +547,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
     if (sessionName) return sessionName;
     const slug = toStr(resolvedSessionSlug).trim();
     if (slug) return slug;
-    return 'Session';
+    return tr('Session');
   }, [resolvedSessionConfig, resolvedSessionSlug]);
   // The session's notes, links and the sources this person may read, for the questions to draw on.
   const sessionContextPrompt = useSessionContextPrompt({
@@ -731,9 +732,9 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
       response_format: GENERATED_QUESTIONS_RESPONSE_FORMAT,
     });
     const match = raw.match(/\{[\s\S]*\}/);
-    if (!match) throw new Error('No JSON object found in AI response');
+    if (!match) throw new Error(tr('No JSON object found in AI response'));
     const parsed = JSON.parse(match[0]) as GeneratedAiQuestionPayload;
-    if (!Array.isArray(parsed.questions)) throw new Error('AI response missing "questions" array');
+    if (!Array.isArray(parsed.questions)) throw new Error(tr('AI response missing "questions" array'));
     const expectedCount = Number(requestedCount);
     if (Number.isInteger(expectedCount) && expectedCount > 0 && parsed.questions.length !== expectedCount) {
       cacheLog.warn('[AudioSurveyGenerator] AI returned question count mismatch', {
@@ -762,12 +763,12 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
     }
     if (!statements.length) {
       throw new Error(
-        'Generation returned no usable questions. Try a different source or enable another question type.',
+        tr('Generation returned no usable questions. Try a different source or enable another question type.'),
       );
     }
     if (
       draftEditedRef.current &&
-      !window.confirm('Replace your edited questions with the newly generated questions?')
+      !window.confirm(tr('Replace your edited questions with the newly generated questions?'))
     ) {
       return false;
     }
@@ -823,7 +824,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
         setImagePickerStatusTone('default');
         return;
       } catch (err: unknown) {
-        setError(getSurveyGeneratorErrorMessage(err, 'Image URL could not be loaded.'));
+        setError(getSurveyGeneratorErrorMessage(err, tr('Image URL could not be loaded.')));
         return;
       }
     }
@@ -868,8 +869,9 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
       const selected = Array.isArray(files) ? files : [files];
       const skippedNames = selected
         .filter((file) => !nextSources.some((source) => source.value === file))
-        .map((file) => file.name || 'Unnamed file');
-      const warning = `${buildUnsupportedSourceMessage(invalidCount)} Skipped: ${skippedNames.join(', ')}.`;
+        .map((file) => file.name || tr('Unnamed file'));
+      const skipped = tr('Skipped: {names}.', { names: skippedNames.join(', ') });
+      const warning = `${buildUnsupportedSourceMessage(invalidCount)} ${skipped}`;
       selectionWarningsRef.current = [...new Set([...selectionWarningsRef.current, warning])];
       setSourceWarnings((previous) => [...new Set([...previous, warning])]);
     } else if (nextSources.length > 0) {
@@ -906,12 +908,12 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
 
     if (clipboardResult?.kind === 'text') {
       setAdditionalUrlInput(toStr(clipboardResult.text).trim());
-      setImagePickerStatusText('Pasted URL into Add URL.');
+      setImagePickerStatusText(tr('Pasted URL into Add URL.'));
       setImagePickerStatusTone('default');
       return;
     }
 
-    setImagePickerStatusText(clipboardResult?.error || 'Clipboard does not contain a supported image or URL.');
+    setImagePickerStatusText(clipboardResult?.error || tr('Clipboard does not contain a supported image or URL.'));
     setImagePickerStatusTone('error');
   };
 
@@ -958,7 +960,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
         if (abortedRef.current) return analysisBySourceId;
         const analysisText = toStr(result?.text || result).trim();
         if (!analysisText) {
-          throw new Error('Photo analysis returned no usable text.');
+          throw new Error(tr('Photo analysis returned no usable text.'));
         }
         analysisBySourceId.set(source.id, analysisText);
         updateAdditionalSourceById(source.id, {
@@ -967,13 +969,15 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
           analysisText,
         });
       } catch (err: unknown) {
-        const message = getSurveyGeneratorErrorMessage(err, 'Photo analysis failed.');
+        const message = getSurveyGeneratorErrorMessage(err, tr('Photo analysis failed.'));
         updateAdditionalSourceById(source.id, {
           analysisStatus: 'error',
           analysisError: message,
           analysisExpanded: false,
         });
-        throw new Error(`Photo analysis failed for ${source?.name || 'photo'}: ${message}`);
+        throw new Error(
+          tr('Photo analysis failed for {name}: {message}', { name: source?.name || tr('photo'), message }),
+        );
       }
     }
     return analysisBySourceId;
@@ -988,16 +992,16 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
   const resolveDocSaveEncryption = (): SurveyGeneratorDocSaveEncryption | null => {
     if (usesWorkerNativeDocStorage) return null;
     if (usesCloudflareDocStorage && requiresLitDocStorage) {
-      throw new Error('Lit-encrypted Cloudflare session documents are not supported yet.');
+      throw new Error(tr('Lit-encrypted Cloudflare session documents are not supported yet.'));
     }
     const fallbackChainId = Number(network?.id || 0) || null;
     if (saveDocAudience === 'session') {
       const litHooks = getActiveLitHooks();
       if (!litHooks || typeof litHooks.saveKey !== 'function') {
-        throw new Error('Connect a wallet to add sources to session context.');
+        throw new Error(tr('Connect a wallet to add sources to session context.'));
       }
       if (!docSaveSessionAudienceAvailable) {
-        throw new Error('Session docUploads gate is unavailable or empty.');
+        throw new Error(tr('Session docUploads gate is unavailable or empty.'));
       }
       const chainId = Number(docSaveGate.chainId || fallbackChainId || 0) || null;
       const litChain = resolveLitChain({ chainId });
@@ -1008,7 +1012,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
         mode: docSaveGate.mode || 'any',
       });
       if (!accessControlConditions) {
-        throw new Error('Session docUploads gate has no valid SBT addresses.');
+        throw new Error(tr('Session docUploads gate has no valid SBT addresses.'));
       }
       return {
         enabled: true,
@@ -1025,10 +1029,10 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
     }
 
     if (!toStr(account).trim()) {
-      throw new Error('Connect a wallet to save private doc sources.');
+      throw new Error(tr('Connect a wallet to save private doc sources.'));
     }
     if (!fallbackChainId) {
-      throw new Error('Connected wallet chain is unavailable for private doc save.');
+      throw new Error(tr('Connected wallet chain is unavailable for private doc save.'));
     }
 
     return {
@@ -1168,14 +1172,16 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
     if (!loginComplete) {
       if (typeof toggleLoginModal === 'function') {
         toggleLoginModal(true);
-        const loginRequiredError = new Error('Log in to add sources to session context.') as Error & { code?: string };
+        const loginRequiredError = new Error(tr('Log in to add sources to session context.')) as Error & {
+          code?: string;
+        };
         loginRequiredError.code = CONTEXT_SAVE_LOGIN_REQUIRED_CODE;
         throw loginRequiredError;
       }
-      throw new Error('Log in to add sources to session context.');
+      throw new Error(tr('Log in to add sources to session context.'));
     }
     if (!resolvedSessionIdHex && !usesWorkerNativeDocStorage) {
-      throw new Error('Session ID is unavailable; cannot save session docs.');
+      throw new Error(tr('Session ID is unavailable; cannot save session docs.'));
     }
 
     return uploadSourcesToDocLibrary({
@@ -1212,12 +1218,15 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
       setSaveExtraSourcesToDocLibrary(false);
       setDocumentURLs(savedDocRefs.flatMap((entry) => entry.viewerUrls).filter(Boolean));
       notify.success(
-        `${savedDocRefs.length === 1 ? 'Source' : `${savedDocRefs.length} sources`} added to ${docSaveSessionLabel}.`,
+        trPlural(savedDocRefs.length, 'Source added to {session}.', '{count} sources added to {session}.', {
+          count: savedDocRefs.length,
+          session: docSaveSessionLabel,
+        }),
       );
     } catch (err: unknown) {
       if (!abortedRef.current) {
         if ((err as { code?: unknown } | null | undefined)?.code === CONTEXT_SAVE_LOGIN_REQUIRED_CODE) return;
-        setError(getSurveyGeneratorErrorMessage(err, 'Could not add sources to the session.'));
+        setError(getSurveyGeneratorErrorMessage(err, tr('Could not add sources to the session.')));
       }
     } finally {
       if (!abortedRef.current) {
@@ -1260,7 +1269,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
       if (transcriptMode && audioFile) {
         const name = (audioFile.name || '').toLowerCase();
         const okExt = /\.(m4a|mp3|aac|wav|webm|mp4|3gp|ogg|opus)$/i.test(name) || /^audio\//.test(audioFile.type);
-        if (!okExt) throw new Error('Unsupported audio type.');
+        if (!okExt) throw new Error(tr('Unsupported audio type.'));
 
         setIsTranscribing(true);
         const transcript = await transcribeAudio(audioFile, aiRequestOptions);
@@ -1268,7 +1277,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
         setIsTranscribing(false);
 
         content = (transcript || '').trim();
-        if (content.length < 50) throw new Error('Transcription too short.');
+        if (content.length < 50) throw new Error(tr('Transcription too short.'));
       } else if (pastedText && pastedText.trim().length > 0) {
         content = pastedText.trim();
         if (isSingleHttpUrlInput(content)) {
@@ -1277,7 +1286,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
           const fetched = await fetchContentFromURL(content, aiRequestOptions);
           const fetchedText = (fetched || '').trim();
           if (fetchedText.length < 50) {
-            throw new Error('Could not extract content from URL. Try pasting the article text directly.');
+            throw new Error(tr('Could not extract content from URL. Try pasting the article text directly.'));
           }
           content = fetchedText;
         }
@@ -1322,7 +1331,9 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
             setSourceWarnings((previous) => [
               ...new Set([
                 ...previous,
-                ...additionalContent.skipped.map(({ name, reason }) => `Skipped ${name}: ${reason}`),
+                ...additionalContent.skipped.map(({ name, reason }) =>
+                  tr('Skipped {name}: {reason}', { name, reason }),
+                ),
               ]),
             ]);
           }
@@ -1356,7 +1367,9 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
 
       if (!content || extractedCharacters < 50) {
         throw new Error(
-          'Total extracted content is too short (min 50 chars). Paste the source text, record audio, or add a readable TXT, Markdown, CSV, JSON, or URL source.',
+          tr(
+            'Total extracted content is too short (min 50 chars). Paste the source text, record audio, or add a readable TXT, Markdown, CSV, JSON, or URL source.',
+          ),
         );
       }
 
@@ -1399,7 +1412,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
           } catch (uploadErr) {
             cacheLog.error('Summary upload failed:', uploadErr);
             // We don't abort the whole process; just warn and proceed with questions
-            setError('Warning: Summary upload failed, but generating questions...');
+            setError(tr('Warning: Summary upload failed, but generating questions...'));
           }
         }
       }
@@ -1424,7 +1437,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
     } catch (err: unknown) {
       if (!abortedRef.current) {
         if ((err as { code?: unknown } | null | undefined)?.code === CONTEXT_SAVE_LOGIN_REQUIRED_CODE) return;
-        setError(getSurveyGeneratorErrorMessage(err, 'Generation failed.'));
+        setError(getSurveyGeneratorErrorMessage(err, tr('Generation failed.')));
       }
     } finally {
       if (!abortedRef.current) {
@@ -1443,7 +1456,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
 
     return (
       <div className={styles.createSurveyContainer}>
-        <Suspense fallback={<div className={styles.viewModeEmptyState}>Loading question authoring...</div>}>
+        <Suspense fallback={<div className={styles.viewModeEmptyState}>{tr('Loading question authoring...')}</div>}>
           <LazyCreateQuestionsAndSurveys
             key={authoringGeneration}
             onDraftEditedChange={(edited: boolean) => {
@@ -1472,9 +1485,9 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
               setPastedText('');
               setAudioFile(null);
               if (surveyHash) {
-                alert(`Upload complete! Survey ID: ${surveyHash}`);
+                alert(tr('Upload complete! Survey ID: {surveyId}', { surveyId: String(surveyHash) }));
               } else {
-                alert(`Upload complete! Questions added.`);
+                alert(tr('Upload complete! Questions added.'));
               }
             }}
           />
@@ -1497,7 +1510,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
       setAiPromptModelLabel(formatAiPromptModelLabel(aiCfg));
     } catch {
       if (abortedRef.current) return;
-      setAiPromptModelLabel('Configured model');
+      setAiPromptModelLabel(tr('Configured model'));
     }
   }, [aiRequestOptions]);
 
@@ -1525,10 +1538,10 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
     void copyText(text).then((copied) => {
       if (!copied) {
         selectText(shown);
-        notify.error("Copying isn't allowed here, so the prompt is selected. Copy it yourself.");
+        notify.error(tr("Copying isn't allowed here, so the prompt is selected. Copy it yourself."));
         return;
       }
-      notify.success('Copied to clipboard');
+      notify.success(tr('Copied to clipboard'));
       setAiPromptCopySuccess(true);
       setTimeout(() => setAiPromptCopySuccess(false), 1500);
     });
@@ -1570,7 +1583,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
   const shouldShowSaveExtraSourcesControl = additionalSources.length > 0 || hasTypedUrlSource;
   const shouldShowAddToSessionButton = shouldShowSaveExtraSourcesControl || (loading && activeAction === 'library');
   const saveDocAudienceLabel =
-    saveDocAudience === 'session' && docSaveSessionAudienceAvailable ? docSaveSessionLabel : 'only me';
+    saveDocAudience === 'session' && docSaveSessionAudienceAvailable ? docSaveSessionLabel : tr('only me');
   const isExplorerViewMode = !minified && explorerMode === 'view';
   const showInternalSessionSelector = !minified && !hideInternalSessionSelector && !hasControlledSessionOverride;
 
@@ -1601,7 +1614,9 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
             litHooks={scopedLitHooks as SurveyGeneratorLitHooks | null | undefined}
           />
         ) : (
-          <div className={styles.viewModeEmptyState}>Select a session with docs to view the session library here.</div>
+          <div className={styles.viewModeEmptyState}>
+            {tr('Select a session with docs to view the session library here.')}
+          </div>
         )}
       </div>
     </div>
@@ -1615,7 +1630,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
             type="button"
             className={styles.sessionSelectorToggle}
             data-ce-control-appearance="frameless"
-            aria-label="AudioSurveyGenerator session selector"
+            aria-label={tr('AudioSurveyGenerator session selector')}
             data-testid="ce-database-session-selector-toggle"
             onClick={() => setShowSessionSelector((value: boolean) => !value)}
           >
@@ -1626,12 +1641,12 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
               <div className={styles.sessionSelectorPopoverHeader}>
                 <div className={styles.sessionSelectorHint}>
                   {localSessionOverrideTouched
-                    ? 'Using a local AudioSurveyGenerator override.'
-                    : 'Using the global primary session by default.'}
+                    ? tr('Using a local AudioSurveyGenerator override.')
+                    : tr('Using the global primary session by default.')}
                 </div>
                 {localSessionOverrideTouched ? (
                   <Button size="sm" color="secondary" outline onClick={resetDatabaseSessionSelection}>
-                    Use global default
+                    {tr('Use global default')}
                   </Button>
                 ) : null}
               </div>
@@ -1653,7 +1668,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
                     type="text"
                     value={surveyTitle}
                     onChange={(event: React.ChangeEvent<HTMLInputElement>) => setSurveyTitle(event.target.value)}
-                    placeholder="Title"
+                    placeholder={tr('Title')}
                     className={styles.titleInput}
                     data-testid={E2E_TESTIDS.DATABASE_TITLE_INPUT}
                   />
@@ -1667,7 +1682,9 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
                   dataTestId="ce-context-text-input"
                   disabled={!!contextBootstrapProps}
                   placeholder={
-                    transcriptMode ? 'Speak to capture transcript or Paste Text...' : 'Speak or type text here...'
+                    transcriptMode
+                      ? tr('Speak to capture transcript or Paste Text...')
+                      : tr('Speak or type text here...')
                   }
                   recordingDisabled={transcriptMode}
                   longFormMode={transcriptMode}
@@ -1687,7 +1704,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
                 <div className={styles.urlInputContainer}>
                   <Input
                     type="url"
-                    placeholder="Add URL"
+                    placeholder={tr('Add URL')}
                     value={additionalUrlInput}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
                       setAdditionalUrlInput(e.target.value);
@@ -1713,14 +1730,14 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
                     fileInputRef={imagePickerInputRef}
                     accept={SUPPORTED_SOURCE_UPLOAD_ACCEPT}
                     multiple
-                    uploadAriaLabel="Upload file or image"
+                    uploadAriaLabel={tr('Upload file or image')}
                   />
                   <button
                     type="button"
                     className={styles.internalUrlAddBtn}
                     onClick={addAdditionalUrl}
                     disabled={!additionalUrlInput.trim()}
-                    title="Add URL"
+                    title={tr('Add URL')}
                   >
                     <FontAwesomeIcon icon={faPlus} />
                   </button>
@@ -1730,11 +1747,11 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
                   <div
                     className={buildSurveyGeneratorTranscriptToggleClassName(styles, transcriptMode)}
                     onClick={handleTranscriptModeToggle}
-                    title="Summarize the transcript before drafting questions from it."
+                    title={tr('Summarize the transcript before drafting questions from it.')}
                     data-testid="transcript-mode-toggle"
                   >
                     <FontAwesomeIcon icon={transcriptMode ? faCheckSquare : faSquare} className={styles.checkboxIcon} />
-                    <span>Transcript</span>
+                    <span>{tr('Transcript')}</span>
                   </div>
                 )}
 
@@ -1742,13 +1759,15 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
                   <div
                     className={buildSurveyGeneratorTranscriptToggleClassName(styles, uploadSummaryToArweave)}
                     onClick={() => setUploadSummaryToArweave(!uploadSummaryToArweave)}
-                    title="If checked, the summary is uploaded to Arweave, where it is public and permanent, and attached as a document. If unchecked, it goes only to the AI that drafts the questions."
+                    title={tr(
+                      'If checked, the summary is uploaded to Arweave, where it is public and permanent, and attached as a document. If unchecked, it goes only to the AI that drafts the questions.',
+                    )}
                   >
                     <FontAwesomeIcon
                       icon={uploadSummaryToArweave ? faCheckSquare : faSquare}
                       className={styles.checkboxIcon}
                     />
-                    <span>Upload Summary</span>
+                    <span>{tr('Upload Summary')}</span>
                   </div>
                 )}
 
@@ -1756,10 +1775,10 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
                   <div
                     className={buildSurveyGeneratorTranscriptToggleClassName(styles, encryptSummary)}
                     onClick={() => setEncryptSummary(!encryptSummary)}
-                    title="The upload can't encrypt yet, so while this is ticked the summary isn't uploaded."
+                    title={tr("The upload can't encrypt yet, so while this is ticked the summary isn't uploaded.")}
                   >
                     <FontAwesomeIcon icon={encryptSummary ? faCheckSquare : faSquare} className={styles.checkboxIcon} />
-                    <span>Encrypt Summary</span>
+                    <span>{tr('Encrypt Summary')}</span>
                   </div>
                 )}
               </div>
@@ -1802,7 +1821,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
                               type="button"
                               onClick={() => removeAdditionalSource(item?.id)}
                               className={styles.photoRemoveBtn}
-                              aria-label={`Remove photo ${item?.name || ''}`.trim()}
+                              aria-label={tr('Remove photo {name}', { name: item?.name || '' }).trim()}
                             >
                               ×
                             </button>
@@ -1870,7 +1889,10 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
                             type="button"
                             onClick={() => removeAdditionalSource(item?.id)}
                             className={styles.removeSourceBtn}
-                            aria-label={`Remove ${item?.type || 'source'} ${item?.name || ''}`.trim()}
+                            aria-label={tr('Remove {type} {name}', {
+                              type: item?.type || tr('source'),
+                              name: item?.name || '',
+                            }).trim()}
                           >
                             ×
                           </button>
@@ -1894,7 +1916,9 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
                           }}
                           data-testid={E2E_TESTIDS.DATABASE_SAVE_DOCS_TOGGLE}
                         />
-                        <span>Add to {docSaveSessionLabel} when generating questions</span>
+                        <span>
+                          {tr('Add to {session} when generating questions', { session: docSaveSessionLabel })}
+                        </span>
                       </label>
 
                       <div className={styles.docSaveAudienceWrap}>
@@ -1903,8 +1927,8 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
                             className={styles.docSaveSessionBadge}
                             data-testid={E2E_TESTIDS.DATABASE_SAVE_DOCS_AUDIENCE_BUTTON}
                             data-ce-doc-save-audience="session"
-                            aria-label={`Session context visibility: ${docSaveSessionLabel}`}
-                            title={`Stored in ${docSaveSessionLabel}`}
+                            aria-label={tr('Session context visibility: {audience}', { audience: docSaveSessionLabel })}
+                            title={tr('Stored in {session}', { session: docSaveSessionLabel })}
                           >
                             <FontAwesomeIcon icon={faLock} />
                             <span>{docSaveSessionLabel}</span>
@@ -1916,10 +1940,12 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
                             onClick={() => setShowSaveDocAudienceMenu((value: boolean) => !value)}
                             data-testid={E2E_TESTIDS.DATABASE_SAVE_DOCS_AUDIENCE_BUTTON}
                             data-ce-doc-save-audience={saveDocAudience}
-                            aria-label={`Session context visibility: ${saveDocAudienceLabel}`}
+                            aria-label={tr('Session context visibility: {audience}', {
+                              audience: saveDocAudienceLabel,
+                            })}
                             aria-haspopup="menu"
                             aria-expanded={showSaveDocAudienceMenu}
-                            title={`Session context visibility: ${saveDocAudienceLabel}`}
+                            title={tr('Session context visibility: {audience}', { audience: saveDocAudienceLabel })}
                           >
                             <FontAwesomeIcon icon={faLock} />
                           </button>
@@ -1943,7 +1969,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
                               data-testid={E2E_TESTIDS.DATABASE_SAVE_DOCS_AUDIENCE_SELF}
                             >
                               <FontAwesomeIcon icon={faLock} />
-                              <span>only me</span>
+                              <span>{tr('only me')}</span>
                             </button>
 
                             {docSaveSessionAudienceAvailable ? (
@@ -1964,7 +1990,9 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
                               </button>
                             ) : (
                               <div className={styles.docSaveAudienceNote}>
-                                {`${docSaveSessionLabel} has no shared document audience. Saves stay private to your wallet.`}
+                                {tr('{session} has no shared document audience. Saves stay private to your wallet.', {
+                                  session: docSaveSessionLabel,
+                                })}
                               </div>
                             )}
                           </div>
@@ -1982,7 +2010,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
                             }
                             data-testid={E2E_TESTIDS.DATABASE_LIBRARY_ANALYZE_TOGGLE}
                           />
-                          <span>Analyze images before upload</span>
+                          <span>{tr('Analyze images before upload')}</span>
                         </label>
                       ) : null}
                     </div>
@@ -1992,7 +2020,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
                     <div className={styles.litGateRow}>
                       <SBTSelector
                         id="summary-encryption"
-                        label="SBTs that can decrypt the summary"
+                        label={tr('SBTs that can decrypt the summary')}
                         selectedSBTs={summaryGateSBTs}
                         onAddSBT={(sbt: SurveyGeneratorSbtSelection) => setSummaryGateSBTs((prev) => [...prev, sbt])}
                         onRemoveSBT={(address: string) =>
@@ -2010,7 +2038,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
                         variant="create"
                       />
                       <FormGroup className={styles.litGateMode}>
-                        <Label>Gate mode</Label>
+                        <Label>{tr('Gate mode')}</Label>
                         <Input
                           type="select"
                           value={summaryGateMode}
@@ -2018,8 +2046,8 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
                             setSummaryGateMode(e.target.value as SurveyGeneratorGateMode)
                           }
                         >
-                          <option value="any">Any (OR)</option>
-                          <option value="all">All (AND)</option>
+                          <option value="any">{tr('Any (OR)')}</option>
+                          <option value="all">{tr('All (AND)')}</option>
                         </Input>
                       </FormGroup>
                     </div>
@@ -2030,7 +2058,9 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
                     encryptSummary &&
                     summaryGateSBTs.length === 0 &&
                     summaryGateAddresses.length === 0 && (
-                      <div className={styles.encryptionWarning}>Select at least one SBT to encrypt the summary.</div>
+                      <div className={styles.encryptionWarning}>
+                        {tr('Select at least one SBT to encrypt the summary.')}
+                      </div>
                     )}
                 </div>
               )}
@@ -2039,18 +2069,20 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
             {shouldShowQuestionConfiguration ? (
               <>
                 <div className={styles.formSection}>
-                  <h3 className={styles.sectionTitle}>Types</h3>
+                  <h3 className={styles.sectionTitle}>{tr('Types')}</h3>
 
                   <div className={styles.questionTypeGrid}>
                     <div
                       className={buildSurveyGeneratorTypeButtonClassName(styles, questionTypes.binary)}
                       onClick={() => toggleQuestionType('binary')}
                     >
-                      <div className={styles.typeTitle}>Binary</div>
+                      <div className={styles.typeTitle}>{tr('Binary')}</div>
                       <div className={styles.typePreviewRow}>
-                        <span className={buildSurveyGeneratorTypePillClassName(styles, 'agree')}>Agree</span>
-                        <span className={buildSurveyGeneratorTypePillClassName(styles, 'unsure')}>Unsure</span>
-                        <span className={buildSurveyGeneratorTypePillClassName(styles, 'disagree')}>Disagree</span>
+                        <span className={buildSurveyGeneratorTypePillClassName(styles, 'agree')}>{tr('Agree')}</span>
+                        <span className={buildSurveyGeneratorTypePillClassName(styles, 'unsure')}>{tr('Unsure')}</span>
+                        <span className={buildSurveyGeneratorTypePillClassName(styles, 'disagree')}>
+                          {tr('Disagree')}
+                        </span>
                       </div>
                     </div>
 
@@ -2058,11 +2090,11 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
                       className={buildSurveyGeneratorTypeButtonClassName(styles, questionTypes.multichoice)}
                       onClick={() => toggleQuestionType('multichoice')}
                     >
-                      <div className={styles.typeTitle}>Multichoice</div>
+                      <div className={styles.typeTitle}>{tr('Multichoice')}</div>
                       <div className={styles.typePreviewRow}>
-                        <span className={styles.pill}>Opt 1</span>
-                        <span className={styles.pill}>Opt 2</span>
-                        <span className={styles.pill}>Opt 3</span>
+                        <span className={styles.pill}>{tr('Opt 1')}</span>
+                        <span className={styles.pill}>{tr('Opt 2')}</span>
+                        <span className={styles.pill}>{tr('Opt 3')}</span>
                       </div>
                     </div>
 
@@ -2072,7 +2104,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
                       onClick={() => toggleQuestionType('quadratic')}
                       aria-pressed={!!questionTypes.quadratic}
                     >
-                      <div className={styles.typeTitle}>Quadratic</div>
+                      <div className={styles.typeTitle}>{tr('Quadratic')}</div>
                       <div className={styles.quadraticPreview} aria-hidden="true">
                         <span />
                         <span />
@@ -2084,7 +2116,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
                       className={buildSurveyGeneratorTypeButtonClassName(styles, questionTypes.rating)}
                       onClick={() => toggleQuestionType('rating')}
                     >
-                      <div className={styles.typeTitle}>Rating</div>
+                      <div className={styles.typeTitle}>{tr('Rating')}</div>
                       <div className={styles.ratingPreview} aria-hidden="true">
                         <span className={styles.ratingPreviewEndpoint}>1</span>
                         <span className={styles.ratingPreviewWrap}>
@@ -2099,9 +2131,9 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
                       className={buildSurveyGeneratorTypeButtonClassName(styles, questionTypes.freeform)}
                       onClick={() => toggleQuestionType('freeform')}
                     >
-                      <div className={styles.typeTitle}>Freeform</div>
+                      <div className={styles.typeTitle}>{tr('Freeform')}</div>
                       <div className={styles.freeformPreview} aria-hidden="true">
-                        Write an answer...
+                        {tr('Write an answer...')}
                       </div>
                     </div>
                   </div>
@@ -2114,17 +2146,17 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
                     className={styles.error}
                     style={SURVEY_GENERATOR_ERROR_STYLE}
                   >
-                    Select at least one question type before generating.
+                    {tr('Select at least one question type before generating.')}
                   </div>
                 )}
                 <div className={styles.formSection}>
-                  <div className={styles.countControlRow} role="group" aria-label="Number of questions">
+                  <div className={styles.countControlRow} role="group" aria-label={tr('Number of questions')}>
                     <span className={styles.countInlineLabel} aria-hidden="true">
-                      # Questions
+                      {tr('# Questions')}
                     </span>
                     <div
                       className={styles.countReadout}
-                      aria-label={`Number of questions: ${count}`}
+                      aria-label={tr('Number of questions: {count}', { count })}
                       data-testid={E2E_TESTIDS.DATABASE_QUESTION_COUNT_VALUE}
                       aria-live="polite"
                       aria-atomic="true"
@@ -2137,7 +2169,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
                       className={styles.countAdjustButton}
                       onClick={() => adjustQuestionCount(-QUESTION_COUNT_STEP)}
                       disabled={count <= MIN_QUESTION_COUNT || loading}
-                      aria-label="Decrease question count"
+                      aria-label={tr('Decrease question count')}
                       data-testid={E2E_TESTIDS.DATABASE_QUESTION_COUNT_DECREMENT}
                     >
                       -
@@ -2148,7 +2180,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
                       className={styles.countAdjustButton}
                       onClick={() => adjustQuestionCount(QUESTION_COUNT_STEP)}
                       disabled={count >= MAX_QUESTION_COUNT || loading}
-                      aria-label="Increase question count"
+                      aria-label={tr('Increase question count')}
                       data-testid={E2E_TESTIDS.DATABASE_QUESTION_COUNT_INCREMENT}
                     >
                       +
@@ -2169,11 +2201,13 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
                   >
                     {loading && activeAction === 'generate' ? (
                       <>
-                        {isTranscribing ? 'Transcribing... ' : 'Processing... '}
-                        {waitingSeconds}s <FontAwesomeIcon icon={faSpinner} spin />
+                        {isTranscribing
+                          ? tr('Transcribing... {seconds}s', { seconds: waitingSeconds })
+                          : tr('Processing... {seconds}s', { seconds: waitingSeconds })}{' '}
+                        <FontAwesomeIcon icon={faSpinner} spin />
                       </>
                     ) : (
-                      'Generate Questions'
+                      tr('Generate Questions')
                     )}
                   </Button>
                 ) : null}
@@ -2187,10 +2221,11 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
                   >
                     {loading && activeAction === 'library' ? (
                       <>
-                        Adding... {waitingSeconds}s <FontAwesomeIcon icon={faSpinner} spin />
+                        {tr('Adding... {seconds}s', { seconds: waitingSeconds })}{' '}
+                        <FontAwesomeIcon icon={faSpinner} spin />
                       </>
                     ) : (
-                      `Add to ${docSaveSessionLabel}`
+                      tr('Add to {session}', { session: docSaveSessionLabel })
                     )}
                   </Button>
                 ) : null}
@@ -2204,7 +2239,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
             </div>
           )}
           {noneFound && !loading ? (
-            <div role="status">No questions: nothing in this source clearly supports one.</div>
+            <div role="status">{tr('No questions: nothing in this source clearly supports one.')}</div>
           ) : null}
           {error && !loading && (
             <div className={styles.error} style={SURVEY_GENERATOR_ERROR_STYLE}>
@@ -2214,7 +2249,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
 
           <div className={styles.aiPromptSection}>
             <button type="button" className={styles.aiPromptToggleBtn} onClick={toggleAIPrompt}>
-              {showAIPrompt ? 'Hide AI Prompt' : 'Show AI Prompt'}
+              {showAIPrompt ? tr('Hide AI Prompt') : tr('Show AI Prompt')}
               <FontAwesomeIcon
                 icon={showAIPrompt ? faCaretUp : faCaretDown}
                 style={SURVEY_GENERATOR_AI_PROMPT_ICON_STYLE}
@@ -2227,20 +2262,20 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
                   type="button"
                   className={buildSurveyGeneratorAiPromptCopyClassName(styles, aiPromptCopySuccess)}
                   onClick={copyAIPromptToClipboard}
-                  title="Copy prompt"
+                  title={tr('Copy prompt')}
                 >
                   <FontAwesomeIcon icon={aiPromptCopySuccess ? faCheck : faClipboard} />
                 </button>
                 <div className={styles.aiPromptHeader}>
-                  <strong>{`AI Prompt — ${aiPromptModelLabel}`}</strong>
+                  <strong>{tr('AI Prompt — {model}', { model: aiPromptModelLabel })}</strong>
                 </div>
                 <div className={styles.aiPromptMeta}>
-                  Variables:&nbsp;
+                  {tr('Variables: ')}
                   <PromptStandInList prompt={aiPromptText || ''} className={styles.aiVar} />
                 </div>
                 <div className={styles.jsonDisplayWrapper}>
                   <pre className={styles.jsonDisplay}>
-                    <PromptText prompt={aiPromptText || '(Prompt not available)'} className={styles.aiVar} />
+                    <PromptText prompt={aiPromptText || tr('(Prompt not available)')} className={styles.aiVar} />
                   </pre>
                 </div>
               </div>

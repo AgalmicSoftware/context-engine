@@ -39,6 +39,7 @@ import { runSurveyResultsAnalysisArtifactWriteController } from './surveyResults
 import type { SurveyResultsGateRecord, SurveyResultsResponseRecord } from './surveyResultsLockedFieldHelpers';
 import type { SurveyResultsQuestionExportRecord } from './surveyResultsExportRows';
 import { hasAuthorEncryptedText } from '../../utilities/survey/authorEncryptedQuestion';
+import { tr } from '../../utilities/i18n/translate';
 
 type SurveyResultsHtmlReportRecord = Record<string, unknown>;
 
@@ -203,7 +204,9 @@ export const createSurveyResultsHtmlReportRuntime = ({
     const chainId = getHtmlReportChainId();
     const explicitLabel = String(network.name || network.label || network.network || '').trim();
     if (explicitLabel) return explicitLabel;
+    // i18n-ignore: network names; this label is also part of the analysis cache key
     if (chainId === 11155420) return 'OP Sepolia';
+    // i18n-ignore: network names; this label is also part of the analysis cache key
     if (chainId === 84532) return 'Base Sepolia';
     return chainId ? `Chain ${chainId}` : '';
   };
@@ -276,7 +279,7 @@ export const createSurveyResultsHtmlReportRuntime = ({
       return {
         address: 'demo-preview',
         chainId: getHtmlReportChainId(),
-        displayAddress: 'Demo preview',
+        displayAddress: tr('Demo preview'),
       };
     }
     const account = String(props.account || '').trim();

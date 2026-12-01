@@ -1,5 +1,6 @@
 import { SESSION_COORDINATOR_UNAVAILABLE } from '@ce-shared/sessionCoordinatorBusy.mjs';
 import { toStr } from '../shared/primitives.js';
+import { tr } from '../i18n/translate';
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -7,7 +8,7 @@ type WorkerAuthRemoteFailureKind = 'admin_nonce' | 'worker_nonce' | 'worker_logi
 
 export const NONCE_MISMATCH_ERROR = 'nonce mismatch or expired';
 export const ONCHAIN_GATE_UNAVAILABLE_ERROR = 'on-chain gate data unavailable';
-const SIGN_IN_RATE_LIMITED_MESSAGE = 'Too many sign-in attempts. Wait a minute and try again.';
+const SIGN_IN_RATE_LIMITED_MESSAGE = tr('Too many sign-in attempts. Wait a minute and try again.');
 
 // A fresh nonce fixes these: the Worker evicted or expired the nonce ("Nonce
 // mismatch or expired."), or its strict sign-in parser refused an older
@@ -30,6 +31,7 @@ export const getWorkerAuthRemoteErrorMessage = (error: unknown): string =>
   error instanceof WorkerAuthRemoteError ? error.message : '';
 
 const BUSY_SIGN_IN = 'worker_auth_busy_sign_in';
+// i18n-ignore: the Worker's own error text, compared
 const BUSY_SIGN_IN_ERRORS = [SESSION_COORDINATOR_UNAVAILABLE, 'Authorization state coordination is unavailable.'];
 /** A sign-in the Worker was too busy to finish; its nonce may be spent, so only a fresh one can follow. */
 export const isWorkerAuthBusySignIn = (error: unknown): boolean =>
@@ -57,6 +59,7 @@ export const createWorkerAuthRemoteError = ({
   if (STALE_NONCE_ERRORS.some((text) => remoteText.includes(text))) {
     return new WorkerAuthRemoteError(
       'worker_auth_nonce_mismatch',
+      // i18n-ignore: sign-in code: technical error left English (owner rule)
       'Worker authentication failed: nonce mismatch or expired.',
       normalizedStatus,
     );
@@ -64,6 +67,7 @@ export const createWorkerAuthRemoteError = ({
   if (remoteText.includes(ONCHAIN_GATE_UNAVAILABLE_ERROR)) {
     return new WorkerAuthRemoteError(
       'worker_auth_gate_unavailable',
+      // i18n-ignore: sign-in status matched by aiClient.ts, userPageAnalysisActions.ts and arweaveUploadFallbackPolicy.ts
       'Worker authentication failed: on-chain gate data unavailable.',
       normalizedStatus,
     );
@@ -74,7 +78,7 @@ export const createWorkerAuthRemoteError = ({
     normalizedStatus === 503 &&
     (typeof source.retryable === 'boolean' || BUSY_SIGN_IN_ERRORS.includes(toStr(source.error)))
   ) {
-    return new WorkerAuthRemoteError(BUSY_SIGN_IN, 'The session is busy. Try signing in again in a moment.', 503);
+    return new WorkerAuthRemoteError(BUSY_SIGN_IN, tr('The session is busy. Try signing in again in a moment.'), 503);
   }
   // The Worker rate-limits nonce requests per caller, and per caller and wallet.
   if (normalizedStatus === 429) {
@@ -82,10 +86,13 @@ export const createWorkerAuthRemoteError = ({
   }
   const label =
     kind === 'admin_nonce'
-      ? 'Admin Worker nonce request'
+      ? // i18n-ignore: sign-in status matched by adminPageWorkerErrorHelpers.ts and createSbtGroupHelpers.ts ("worker login failed")
+        'Admin Worker nonce request'
       : kind === 'worker_nonce'
-        ? 'Worker nonce request'
-        : 'Worker login';
+        ? // i18n-ignore: sign-in status matched by adminPageWorkerErrorHelpers.ts and createSbtGroupHelpers.ts
+          'Worker nonce request'
+        : // i18n-ignore: sign-in status matched by adminPageWorkerErrorHelpers.ts and createSbtGroupHelpers.ts
+          'Worker login';
   return new WorkerAuthRemoteError(
     `worker_auth_${kind}_failed`,
     `${label} failed${normalizedStatus ? ` (${normalizedStatus})` : ''}.`,

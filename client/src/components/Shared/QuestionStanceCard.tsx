@@ -1,4 +1,5 @@
 import styles from './QuestionStanceCard.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 export type QuestionStanceVote = -1 | 0 | 1;
 
@@ -26,7 +27,11 @@ export function QuestionStanceBar({ votes = [] }: { votes?: Array<number | null 
         height={height}
         className={styles.bar}
         role="img"
-        aria-label={`Agree ${agrees}, unsure ${unsures}, disagree ${disagrees}`}
+        aria-label={tr('Agree {agree}, unsure {unsure}, disagree {disagree}', {
+          agree: agrees,
+          unsure: unsures,
+          disagree: disagrees,
+        })}
       >
         <rect x={0} y={0} width={width} height={height} fill="none" stroke="currentColor" strokeWidth={1} />
         {concreteVotes.length > 0 ? (

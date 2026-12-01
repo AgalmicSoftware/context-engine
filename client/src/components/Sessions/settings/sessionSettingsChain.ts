@@ -6,6 +6,7 @@ import { resolveSessionWizardAutoFeatureBySessionSlug } from '../sessionWizardAi
 import { stripSessionWizardMetadataSecretFields } from '../sessionWizardMetadataPayload';
 import { sanitizeSessionWizardMetadataPayload } from '../sessionWizardWriteNormalization';
 import { asRecord, text, type SetupDraft } from '../setup/setupSectionTypes';
+import { tr } from '../../../utilities/i18n/translate';
 
 type Config = Record<string, unknown>;
 
@@ -14,16 +15,16 @@ type Config = Record<string, unknown>;
 
 /** The contracts an admin can correct, as the /admin editor offered them. */
 export const SETTINGS_CONTRACTS = Object.freeze([
-  { key: 'surveys', label: 'Surveys contract' },
-  { key: 'sbtFactory', label: 'SBT factory contract' },
-  { key: 'sessionRegistry', label: 'SessionRegistry contract' },
+  { key: 'surveys', label: tr('Surveys contract') },
+  { key: 'sbtFactory', label: tr('SBT factory contract') },
+  { key: 'sessionRegistry', label: tr('SessionRegistry contract') },
 ] as const);
 
 /** "OP Sepolia (11155420)", or the bare ID for a chain this app doesn't list. */
 export const describeChain = (chainId: number): string => {
-  if (!chainId) return 'unknown';
+  if (!chainId) return tr('unknown');
   const name = text(getChainById(chainId)?.name).trim();
-  return name ? `${name} (${chainId})` : `Chain ${chainId}`;
+  return name ? `${name} (${chainId})` : tr('Chain {chainId}', { chainId });
 };
 
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
@@ -103,7 +104,8 @@ export const editedChainValues = (before: Config, draft: SetupDraft): Config => 
   const contracts = { ...asRecord(before.contracts) };
   editedContracts(draft, before).forEach(({ key, label }) => {
     const address = text(asRecord(draft.contracts)[key]).trim();
-    if (!ADDRESS.test(address)) throw new Error(`${label} must be an address: 0x and 40 hex digits.`);
+    if (!ADDRESS.test(address))
+      throw new Error(tr('{contract} must be an address: 0x and 40 hex digits.', { contract: label }));
     const chainId = contractChainId(before, key);
     contracts[key] = { ...asRecord(contracts[key]), address, ...(chainId ? { chainId } : {}) };
   });
@@ -112,9 +114,9 @@ export const editedChainValues = (before: Config, draft: SetupDraft): Config => 
   // Registry sessions need a start block, as they did when /admin saved them.
   const range = asRecord(draft.blockLimits);
   const blockLimits = normalizeBlockLimitsForConfig(range);
-  if (!blockLimits) throw new Error('Set the start block: the first block this session reads.');
+  if (!blockLimits) throw new Error(tr('Set the start block: the first block this session reads.'));
   if (text(range.end).trim() && blockLimits.end === null) {
-    throw new Error('The end block must be a block number after the start block.');
+    throw new Error(tr('The end block must be a block number after the start block.'));
   }
   const stored = buildSessionSettingsChainDraft(before).blockLimits;
   values.blockLimits =
@@ -125,7 +127,7 @@ export const editedChainValues = (before: Config, draft: SetupDraft): Config => 
   (['amountEth', 'balanceThresholdEth'] as const).forEach((key) => {
     const amount = text(faucetDraft[key]).trim();
     if (amount === text(asRecord(before.faucet)[key]).trim()) return;
-    if (amount && !DECIMAL.test(amount)) throw new Error('Faucet amounts are ETH numbers, such as 0.0002.');
+    if (amount && !DECIMAL.test(amount)) throw new Error(tr('Faucet amounts are ETH numbers, such as 0.0002.'));
     if (amount) faucet[key] = amount;
     else delete faucet[key];
   });

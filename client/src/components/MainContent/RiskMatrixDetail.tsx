@@ -1,9 +1,10 @@
-import { useId, useRef } from 'react';
+import { useId, useRef, type Ref } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faQuestionCircle, faTimes } from '@fortawesome/free-solid-svg-icons';
 
 import CETooltip from '../Shared/CETooltip';
 import styles from './RiskMatrix.module.scss';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
 type Note = { valence: 'opportunity' | 'risk'; intensity: number };
 type Area = { name: string; subcategories: string[] };
@@ -22,6 +23,8 @@ type Props = {
   onHighlightColumn: (sub: string | null) => void;
   onHighlightRow: (sub: string | null) => void;
   onOpenCell: (subY: string, subX: string) => void;
+  /** The section itself, so the matrix can scroll to it. */
+  sectionRef?: Ref<HTMLElement>;
 };
 
 const clsx = (...args: Array<string | false | null | undefined>) => args.filter(Boolean).join(' ');
@@ -77,7 +80,15 @@ export default function RiskMatrixDetail(props: Props) {
         data-testid={`ce-risk-matrix-subheader-${axis === 'column' ? 'x' : 'y'}-${testIdFragment(sub)}`}
         data-ce-control-appearance="frameless"
         aria-pressed={on}
-        title={on ? `Stop highlighting this ${axis}` : `Highlight this ${axis}`}
+        title={
+          axis === 'column'
+            ? on
+              ? tr('Stop highlighting this column')
+              : tr('Highlight this column')
+            : on
+              ? tr('Stop highlighting this row')
+              : tr('Highlight this row')
+        }
         onClick={() => toggle(sub)}
       >
         {on ? (
@@ -91,7 +102,7 @@ export default function RiskMatrixDetail(props: Props) {
   };
 
   return (
-    <section className={styles.sectionCard} data-testid="ce-risk-matrix-subgrid">
+    <section ref={props.sectionRef} className={styles.sectionCard} data-testid="ce-risk-matrix-subgrid">
       <div className={styles.subgridHeader}>
         <h3 className={styles.sectionTitle}>
           {rows.name} x {columns.name}
@@ -100,36 +111,37 @@ export default function RiskMatrixDetail(props: Props) {
           type="button"
           id={helpId}
           className={styles.detailHelp}
-          aria-label="How to read this grid"
+          aria-label={tr('How to read this grid')}
           onClick={(event) => event.currentTarget.focus()}
         >
           <FontAwesomeIcon icon={faQuestionCircle} />
         </button>
         <CETooltip target={helpId} placement="bottom" trigger="hover focus" autohide={false}>
-          Each column is a sub-section of {columns.name}; each row, a sub-section of {rows.name}. A square holds the
-          notes on where the two meet. Each note is an opportunity or a risk at an intensity from 1 to 10; the number
-          adds the opportunities and subtracts the risks. Pick a heading to highlight its column or row.
+          {tr(
+            'Each column is a sub-section of {columnArea}; each row, a sub-section of {rowArea}. A square holds the notes on where the two meet. Each note is an opportunity or a risk at an intensity from 1 to 10; the number adds the opportunities and subtracts the risks. Pick a heading to highlight its column or row.',
+            { columnArea: columns.name, rowArea: rows.name },
+          )}
         </CETooltip>
       </div>
 
-      <ul className={styles.detailLegend} aria-label="Key">
+      <ul className={styles.detailLegend} aria-label={tr('Key')}>
         <li>
           <span className={clsx(styles.detailSwatch, styles.detailSwatchOpportunity)} aria-hidden="true" />
-          <strong>▲ +</strong> More opportunity
+          <strong>▲ +</strong> {tr('More opportunity')}
         </li>
         <li>
           <span className={clsx(styles.detailSwatch, styles.detailSwatchRisk)} aria-hidden="true" />
-          <strong>▼ -</strong> More risk
+          <strong>▼ -</strong> {tr('More risk')}
         </li>
         <li>
           <span className={clsx(styles.detailSwatch, styles.detailSwatchEmpty)} aria-hidden="true" />
-          No notes
+          {tr('No notes')}
         </li>
       </ul>
 
       {/* The live region stays mounted so a screen reader announces each change. */}
       <div className={highlighted ? styles.detailHighlight : undefined}>
-        <span role="status">{highlighted ? `Highlighted: ${highlighted}` : ''}</span>
+        <span role="status">{highlighted ? tr('Highlighted: {names}', { names: highlighted }) : ''}</span>
         {highlighted ? (
           <button
             type="button"
@@ -143,7 +155,7 @@ export default function RiskMatrixDetail(props: Props) {
               gridRef.current?.querySelector<HTMLButtonElement>('button[aria-pressed]')?.focus();
             }}
           >
-            <FontAwesomeIcon icon={faTimes} aria-hidden="true" /> Clear highlight
+            <FontAwesomeIcon icon={faTimes} aria-hidden="true" /> {tr('Clear highlight')}
           </button>
         ) : null}
       </div>
@@ -163,19 +175,28 @@ export default function RiskMatrixDetail(props: Props) {
             className={styles.detailAxis}
             style={{ gridColumn: `2 / span ${columns.subcategories.length}`, gridRow: 1 }}
           >
-            Columns: {columns.name}
+            {tr('Columns: {area}', { area: columns.name })}
           </div>
           <div
             className={clsx(styles.detailAxis, styles.detailAxisRows, styles.axisTop, styles.axisLeft)}
             style={{ gridColumn: 1, gridRow: 2 }}
           >
-            Rows: {rows.name}
+            {tr('Rows: {area}', { area: rows.name })}
           </div>
           {columns.subcategories.map((subX) => heading(subX, 'column'))}
           {cells.map((row, rowIndex) => [
             heading(rows.subcategories[rowIndex], 'row'),
             ...row.map(({ subX, subY, cellId, notes, value }) => {
               const linked = demo && props.atlasCountFor(cellId) > 0;
+              // Where an area meets itself, a sub-section has nothing to say about itself.
+              if (columns.name === rows.name && subX === subY) {
+                return (
+                  <div key={cellId} className={clsx(styles.cell, styles.diagonalCell)} aria-hidden="true">
+                    {/* i18n-ignore: a bullet sign, not words */}
+                    &bull;
+                  </div>
+                );
+              }
               return (
                 <button
                   key={cellId}
@@ -198,11 +219,11 @@ export default function RiskMatrixDetail(props: Props) {
                     <>
                       <span className={styles.cellValue}>{formatRiskBalance(value)}</span>
                       <span className={styles.detailNoteCount}>
-                        {notes.length === 1 ? '1 note' : `${notes.length} notes`}
+                        {trPlural(notes.length, '{count} note', '{count} notes', { count: notes.length })}
                       </span>
                     </>
                   ) : (
-                    <span className={styles.detailEmptyLabel}>No notes</span>
+                    <span className={styles.detailEmptyLabel}>{tr('No notes')}</span>
                   )}
                 </button>
               );

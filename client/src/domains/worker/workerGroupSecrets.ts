@@ -12,6 +12,7 @@ import {
 import { buildWorkerGroupAutoJoinPath } from './workerGroupAutoJoin';
 import { normalizeWorkerCanonicalSessionIdHex } from '../../utilities/session/sessionWorkerDiscovery.js';
 import { setWorkerGroupPassword, type PostSignedWorkerGroupRequest } from './workerGroupPorts';
+import { tr } from '../../utilities/i18n/translate';
 
 // The browser side of a group's secrets: it makes them, carries them in a link's fragment (never sent to a
 // server) and turns them into what a join sends. A password never reaches the Worker, only its signer and a
@@ -81,7 +82,7 @@ export const buildWorkerGroupJoinCredentials = async ({
   const parsed = parseGroupInviteToken(token);
   if (parsed?.kind === 'one_use') return { secret: parsed.secret };
   if (parsed?.kind === 'password') {
-    if (!address) throw new Error('Sign in with a wallet or passkey account to use a group password.');
+    if (!address) throw new Error(tr('Sign in with a wallet or passkey account to use a group password.'));
     return {
       proof: await keys.signJoin({
         password: parsed.password,
@@ -129,7 +130,7 @@ export const saveWorkerGroupPassword = async ({
   postSignedRequest: PostSignedWorkerGroupRequest;
 }) => {
   const problem = workerGroupPasswordProblem(password);
-  if (problem) throw new Error(`Group password: ${problem}`);
+  if (problem) throw new Error(tr('Group password: {problem}', { problem }));
   const signer = await workerGroupPasswordSigner(password, sessionId, groupId);
   return setWorkerGroupPassword({ groupId, sessionId, sessionSlug, postSignedRequest, signer });
 };

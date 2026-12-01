@@ -118,6 +118,7 @@ export function serializeFilterState(filterStateObj: FilterStateRecord | null | 
 const decodeFilterState = (value: string): unknown => {
   let base64 = value.replace(/-/g, '+').replace(/_/g, '/');
   const padding = base64.length % 4;
+  // i18n-ignore: caught by QuestionFilter and only logged
   if (padding === 1) throw new Error('Filter state string is malformed.');
   base64 += padding === 2 ? '==' : padding === 3 ? '=' : '';
   return JSON.parse(decodeURIComponent(escape(window.atob(base64))));
@@ -189,11 +190,13 @@ export function deserializeFilterState(base64UrlString: string | null | undefine
 
 export function deserializeFilterStateStrict(base64UrlString: string | null | undefined): SurveyFilterState {
   if (base64UrlString === null || base64UrlString === undefined || base64UrlString.trim() === '') {
+    // i18n-ignore: caught by QuestionFilter and only logged
     throw new Error('Filter state string is empty.');
   }
 
   const parsedValue = decodeFilterState(base64UrlString);
   if (!isRecord(parsedValue)) {
+    // i18n-ignore: caught by QuestionFilter and only logged
     throw new Error('Filter state must decode to an object.');
   }
 

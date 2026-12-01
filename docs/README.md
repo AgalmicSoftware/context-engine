@@ -89,6 +89,7 @@ Local development:
 - `docs/local-chain.md`: Foundry/Anvil local chain setup, deploy flow, and test commands.
 - `docs/run-modes.md`: developer run modes, current session-infrastructure profiles, and the manual-fork verification note.
 - `docs/testing.md`: centralized test commands and runtime requirements across root, client, and E2E flows.
+- `docs/translation.md`: interface translation: `tr()`, language files, and the hard-coded text check.
 
 Design and public presentation:
 - `docs/design-system.md`: shared visual and interaction conventions.

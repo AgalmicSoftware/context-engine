@@ -4,19 +4,25 @@ import { Input } from 'reactstrap';
 import { MAX_AGENT_INSTRUCTIONS_CHARS } from '@ce-shared/sessionConfigEdits.mjs';
 import { SetupField, setupHelpId } from './SetupPrimitives';
 import styles from './SessionSetup.module.scss';
+import { displayLocale, tr } from '../../../utilities/i18n/translate';
 
-const MAX_CHARS = MAX_AGENT_INSTRUCTIONS_CHARS.toLocaleString('en-US');
-const HELP =
-  'Optional Markdown that AI agents read before taking part, such as which group to join or what to focus on. It adds to the site’s guide for agents. Anyone can read it without signing in, at the Session Worker’s /session-config and /llms.txt, so put nothing private in it.';
-const FILE_HELP = `A .md or .txt file of up to ${MAX_CHARS} characters. Its text replaces the instructions above, where you can edit it.`;
-const TOO_LONG = `The file is longer than ${MAX_CHARS} characters.`;
-const NOT_TEXT = 'This file isn’t plain text saved as UTF-8.';
+const MAX_CHARS = MAX_AGENT_INSTRUCTIONS_CHARS.toLocaleString(displayLocale('en-US'));
+const HELP = tr(
+  'Optional Markdown that AI agents read before taking part, such as which group to join or what to focus on. It adds to the site’s guide for agents. Anyone can read it without signing in, at the Session Worker’s /session-config and /llms.txt, so put nothing private in it.',
+);
+const FILE_HELP = tr(
+  'A .md or .txt file of up to {count} characters. Its text replaces the instructions above, where you can edit it.',
+  { count: MAX_CHARS },
+);
+const TOO_LONG = tr('The file is longer than {count} characters.', { count: MAX_CHARS });
+const NOT_TEXT = tr('This file isn’t plain text saved as UTF-8.');
 
 // FileReader, as the client's other uploads use.
 const readFileText = (file: File) =>
   new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    // i18n-ignore: never shown; the caller shows its own message.
     reader.onerror = () => reject(reader.error || new Error('The file could not be read.'));
     reader.readAsText(file);
   });
@@ -41,7 +47,7 @@ const SetupAgentInstructionsField = ({ value, onChange }: Props): React.ReactEle
     try {
       loaded = await readFileText(file);
     } catch {
-      setError('This file couldn’t be read.');
+      setError(tr('This file couldn’t be read.'));
       return;
     }
     // One line break each, as in the box, so CRLF files aren't counted double.
@@ -59,7 +65,7 @@ const SetupAgentInstructionsField = ({ value, onChange }: Props): React.ReactEle
   };
   return (
     <>
-      <SetupField id="ce-setup-agent-instructions" label="Instructions for AI agents" help={HELP}>
+      <SetupField id="ce-setup-agent-instructions" label={tr('Instructions for AI agents')} help={HELP}>
         <Input
           id="ce-setup-agent-instructions"
           type="textarea"
@@ -71,7 +77,7 @@ const SetupAgentInstructionsField = ({ value, onChange }: Props): React.ReactEle
           onChange={(event) => onChange(event.target.value)}
         />
       </SetupField>
-      <SetupField id="ce-setup-agent-instructions-file" label="Instructions file" help={FILE_HELP}>
+      <SetupField id="ce-setup-agent-instructions-file" label={tr('Instructions file')} help={FILE_HELP}>
         <Input
           id="ce-setup-agent-instructions-file"
           type="file"

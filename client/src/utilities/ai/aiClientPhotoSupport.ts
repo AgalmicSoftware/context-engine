@@ -1,3 +1,4 @@
+import { tr } from '../i18n/translate';
 import { takesImageInput, usesOpenAiResponsesApi } from '../../../../shared/aiModelFamily.mjs';
 import { AI_PRESET_CONFIGS } from './aiModelPresets';
 
@@ -49,12 +50,13 @@ export const getSupportedPhotoMimeType = (file: PhotoLike | null | undefined): s
 export const readFileAsDataUrl = (file: Blob & PhotoLike): Promise<string> =>
   new Promise((resolve, reject) => {
     if (!file) {
-      reject(new Error('Missing photo file.'));
+      reject(new Error(tr('Missing photo file.')));
       return;
     }
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(new Error(`Failed to read photo file: ${String(file?.name || 'upload')}`));
+    reader.onerror = () =>
+      reject(new Error(tr('Failed to read photo file: {name}', { name: String(file?.name || 'upload') })));
     reader.readAsDataURL(file);
   });
 
@@ -102,7 +104,9 @@ export const resolvePhotoAnalysisSupport = ({
   return {
     supported: false,
     format: null,
-    error:
-      `Photo analysis requires a vision-capable OpenAI, Anthropic, or OpenRouter model. Current selection: ${normalizedProvider || 'unknown'} ${leaf || ''}`.trim(),
+    error: tr(
+      'Photo analysis requires a vision-capable OpenAI, Anthropic, or OpenRouter model. Current selection: {selection}',
+      { selection: `${normalizedProvider || tr('unknown')} ${leaf || ''}`.trim() },
+    ),
   };
 };

@@ -3,6 +3,7 @@ import { getChainById } from '../../variables/chains.js';
 import { createLogger } from '../../utilities/logging';
 import { toStr } from '../../utilities/shared/primitives.js';
 import { t } from '../../utilities/ui/terminology.js';
+import { tr } from '../../utilities/i18n/translate';
 import { sessionRegistryUtils } from '../../utilities/web3/sessionRegistry.js';
 import type { ChainIdLike } from '../shellTypes';
 
@@ -11,9 +12,9 @@ type UnknownRecord = Record<string, unknown>;
 const log = createLogger('general');
 
 const CONTRACT_LABELS: Record<string, string> = {
-  surveys: 'Surveys',
-  sbtFactory: `${t('sbt')} Factory`,
-  sessionRegistry: 'Session Registry',
+  surveys: tr('Surveys'),
+  sbtFactory: tr('{group} Factory', { group: t('sbt') }),
+  sessionRegistry: tr('Session Registry'),
 };
 
 export const generateSessionId = (): string => {

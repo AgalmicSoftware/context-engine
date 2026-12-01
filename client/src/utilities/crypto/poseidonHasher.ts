@@ -1,3 +1,4 @@
+// i18n-ignore-file: internal hashing errors for developers
 type PoseidonInput = bigint | number | string;
 type PoseidonFunction = (inputs: PoseidonInput[]) => bigint;
 type PoseidonModule = Record<string, unknown>;

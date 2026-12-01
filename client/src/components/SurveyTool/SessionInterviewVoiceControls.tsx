@@ -6,10 +6,12 @@ import styles from './SurveyTool.module.scss';
 import SessionInterviewTranscriptDisclosure from './SessionInterviewTranscriptDisclosure';
 import { formatSessionRecordingElapsed, SessionListeningWaveform } from './SessionListeningPanel';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
+import { tr } from '../../utilities/i18n/translate';
 
 // What Discard does, for its tooltip and for screen readers, which don't get the tooltip.
-const DISCARD_EXPLANATION =
-  'Clears the transcript, imported AI drafts and unsaved edits, then closes. Responses you’ve submitted are kept.';
+const DISCARD_EXPLANATION = tr(
+  'Clears the transcript, imported AI drafts and unsaved edits, then closes. Responses you’ve submitted are kept.',
+);
 
 type ImportedResponderContextProps = {
   expanded: boolean;
@@ -32,10 +34,10 @@ export function ImportedResponderContextEditor({
       open={expanded}
       onToggle={(event) => onExpandedChange(event.currentTarget.open)}
     >
-      <summary>Imported responder context</summary>
+      <summary>{tr('Imported responder context')}</summary>
       <Input
         id="ce-interview-context"
-        aria-label="Imported responder context details"
+        aria-label={tr('Imported responder context details')}
         type="textarea"
         value={value}
         onChange={(event) => onChange(event.target.value)}
@@ -100,7 +102,7 @@ export function SessionInterviewVoiceControls({
   return (
     <div className={styles.sessionInterviewActions}>
       {isRecorderSessionActive && !wakeLockHeld ? (
-        <div className={styles.sessionRecordingWakeNotice}>Keep this screen on.</div>
+        <div className={styles.sessionRecordingWakeNotice}>{tr('Keep this screen on.')}</div>
       ) : null}
       {!isRecorderSessionActive ? (
         <div className={styles.sessionInterviewPrimaryAction}>
@@ -129,11 +131,11 @@ export function SessionInterviewVoiceControls({
                     data-ce-control-appearance="frameless"
                     onClick={onDiscard}
                     disabled={discardDisabled}
-                    aria-label="Discard interview"
+                    aria-label={tr('Discard interview')}
                     aria-describedby="ce-interview-discard-explanation"
                   >
                     <FontAwesomeIcon icon={faTrash} aria-hidden="true" />
-                    <span aria-hidden="true">Discard</span>
+                    <span aria-hidden="true">{tr('Discard')}</span>
                     <span id="ce-interview-discard-explanation" className={styles.sessionListeningSrOnly}>
                       {DISCARD_EXPLANATION}
                     </span>
@@ -145,7 +147,7 @@ export function SessionInterviewVoiceControls({
                     trigger="hover"
                     autohide={false}
                   >
-                    Discard interview: {DISCARD_EXPLANATION}
+                    {tr('Discard interview: {explanation}', { explanation: DISCARD_EXPLANATION })}
                   </UncontrolledTooltip>
                 </>
               ) : null}
@@ -174,41 +176,45 @@ export function SessionInterviewVoiceControls({
                 spin={isStopping}
                 className={isPaused ? styles.sessionListeningTimerDotPaused : styles.sessionListeningTimerDot}
               />
-              <span>{isStopping ? 'Ending' : isPaused ? 'Paused' : 'Listening'}</span>
+              <span>{isStopping ? tr('Ending') : isPaused ? tr('Paused') : tr('Listening')}</span>
               <span>{formatSessionRecordingElapsed(recordingElapsedSeconds)}</span>
             </div>
           </div>
-          <div className={styles.sessionListeningButtonColumn} role="group" aria-label="Interview recording controls">
+          <div
+            className={styles.sessionListeningButtonColumn}
+            role="group"
+            aria-label={tr('Interview recording controls')}
+          >
             <button
               type="button"
               ref={stopControlRef}
               className={[styles.sessionListeningAudioButton, styles.sessionListeningStopButton].join(' ')}
               onClick={onEndInterview}
               disabled={isStopping}
-              aria-label={isStopping ? 'Stopping interview' : 'Stop interview'}
-              title={isStopping ? 'Stopping interview' : 'Stop interview and generate drafts'}
+              aria-label={isStopping ? tr('Stopping interview') : tr('Stop interview')}
+              title={isStopping ? tr('Stopping interview') : tr('Stop interview and generate drafts')}
               data-testid={E2E_TESTIDS.SESSION_INTERVIEW_STOP}
             >
               <FontAwesomeIcon icon={isStopping ? faSpinner : faStop} spin={isStopping} />
-              <span className={styles.sessionListeningSrOnly}>{isStopping ? 'Stopping' : 'Stop'}</span>
+              <span className={styles.sessionListeningSrOnly}>{isStopping ? tr('Stopping') : tr('Stop')}</span>
             </button>
             <button
               type="button"
               className={styles.sessionListeningAudioButton}
               onClick={isPaused ? onResume : onPause}
               disabled={isStopping}
-              aria-label={isPaused ? 'Resume interview' : 'Pause interview'}
-              title={isPaused ? 'Resume interview' : 'Pause interview'}
+              aria-label={isPaused ? tr('Resume interview') : tr('Pause interview')}
+              title={isPaused ? tr('Resume interview') : tr('Pause interview')}
             >
               <FontAwesomeIcon icon={isPaused ? faPlay : faPause} />
-              <span className={styles.sessionListeningSrOnly}>{isPaused ? 'Resume' : 'Pause'}</span>
+              <span className={styles.sessionListeningSrOnly}>{isPaused ? tr('Resume') : tr('Pause')}</span>
             </button>
           </div>
         </div>
       )}
       {canGenerateDrafts ? (
         <Button outline onClick={onGenerateDrafts} data-testid={E2E_TESTIDS.SESSION_INTERVIEW_GENERATE}>
-          Generate response drafts
+          {tr('Generate response drafts')}
         </Button>
       ) : null}
     </div>

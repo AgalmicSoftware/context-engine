@@ -401,6 +401,21 @@ h1 {
   justify-content: space-between;
   gap: 10px;
   width: 100%;
+
+  // With the language switcher in it, the row wraps on a narrow screen rather than squeezing the session pill:
+  // the pill keeps its line, and the switcher and the gear, one item, move together.
+  &:has(> .preLoginLanguageAndGear) {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
+
+.preLoginLanguageAndGear {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
 
 .preLoginSessionSummary {
@@ -433,6 +448,43 @@ h1 {
     background: color-mix(in srgb, var(--ce-text-inverse) 6%, transparent);
     transform: rotate(12deg);
     outline: none;
+  }
+}
+
+// The language switcher: a quiet globe and each language in its own name, beside the gear and in the strip.
+.languageSelect {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  color: var(--ce-settings-muted-text);
+  font-size: 0.85rem;
+
+  select {
+    min-width: 0;
+    max-width: 12rem;
+    min-height: 34px;
+    border: var(--ce-settings-control-border-width) solid
+      color-mix(in srgb, var(--ce-settings-control-border) 50%, transparent);
+    border-radius: var(--ce-radius-6);
+    background: var(--ce-settings-control-bg);
+    color: var(--ce-settings-text);
+    font-family: var(--ce-font-button);
+    font-weight: 700;
+    padding: 2px 6px;
+    text-overflow: ellipsis;
+  }
+
+  option {
+    color: var(--ce-document-text);
+    background-color: var(--ce-document-surface);
+  }
+
+  select:focus-visible {
+    outline: 3px solid var(--ce-focus-ring);
+    outline-offset: 2px;
   }
 }
 
@@ -612,6 +664,24 @@ h1 {
   text-align: left;
 }
 
+// The language cell joins the strip only once a language is offered; until then the strip is unchanged. Five
+// cells in one row would not fit the window in longer languages, so Appearance and Language take a second row.
+.settingsStrip:has(> [data-cell='language']) {
+  grid-template-columns: auto minmax(12rem, 1fr) auto;
+  grid-template-areas:
+    'config session explainers'
+    'appearance language language';
+
+  > [data-cell='appearance'] {
+    border-left: 0;
+  }
+
+  > [data-cell='appearance'],
+  > [data-cell='language'] {
+    border-top: var(--ce-settings-control-border-width) solid var(--ce-settings-control-border);
+  }
+}
+
 .settingsStripCell {
   display: flex;
   flex-direction: column;
@@ -635,6 +705,9 @@ h1 {
   }
   &[data-cell='appearance'] {
     grid-area: appearance;
+  }
+  &[data-cell='language'] {
+    grid-area: language;
   }
 
   // The cell label names each control, so inner labels step aside.
@@ -669,6 +742,11 @@ h1 {
 
   .globalSessionSelector .globalSessionSelectField > select {
     min-height: 42px;
+  }
+
+  // In the strip the switcher matches its 44px neighbours; beside the gear it keeps the gear's height.
+  .languageSelect select {
+    min-height: 44px;
   }
 
   .settingsConfigToggleButton {
@@ -1114,6 +1192,14 @@ h1 {
       'appearance appearance';
   }
 
+  .settingsStrip:has(> [data-cell='language']) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'session session'
+      'config explainers'
+      'appearance language';
+  }
+
   .settingsStripCell {
     padding: 8px;
 
@@ -1125,7 +1211,8 @@ h1 {
       border-top: var(--ce-settings-control-border-width) solid var(--ce-settings-control-border);
     }
 
-    &[data-cell='explainers'] {
+    &[data-cell='explainers'],
+    &[data-cell='language'] {
       border-left: var(--ce-settings-control-border-width) solid var(--ce-settings-control-border);
     }
   }
@@ -1134,6 +1221,16 @@ h1 {
 @media (max-width: 480px) {
   .settingsContainer {
     padding-inline: 8px;
+  }
+
+  // Half-width cells cut longer languages' words on small phones, so each cell takes its own row.
+  .settingsStrip:has(> [data-cell='language']) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'session' 'config' 'explainers' 'appearance' 'language';
+
+    > [data-cell] {
+      border-left: 0;
+    }
   }
 
   .settingsSessionLabel,

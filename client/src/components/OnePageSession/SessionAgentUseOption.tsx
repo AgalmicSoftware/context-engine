@@ -10,6 +10,7 @@ import {
 } from './sessionAgentRequests';
 import { SESSION_AGENT_USE_NOTICE, sessionAgentAddressNotice } from './sessionAgentWording';
 import styles from './SessionAgentUseOption.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type Props = {
   sessionSlug: string;
@@ -106,7 +107,7 @@ const SessionAgentUseOption = ({ sessionSlug, sessionConfig, account, inDialog }
       if (options.current.account !== saver) return;
       // It shows what the Worker still holds, not the change that failed.
       show(!next);
-      setError('Not saved. Try again.');
+      setError(tr('Not saved. Try again.'));
     } finally {
       setSaving(false);
     }
@@ -135,11 +136,13 @@ const SessionAgentUseOption = ({ sessionSlug, sessionConfig, account, inDialog }
             }}
             data-testid={inDialog ? 'ce-session-agent-use-switch' : 'ce-session-agent-use-option'}
           />
-          {inDialog ? 'The Session Agent may use my answers and files' : 'Session Agent may use my answers and files'}
+          {inDialog
+            ? tr('The Session Agent may use my answers and files')
+            : tr('Session Agent may use my answers and files')}
         </label>
         <SessionAgentHelp
           id={`${id}-help`}
-          label="About using your answers and files"
+          label={tr('About using your answers and files')}
           text={SESSION_AGENT_USE_NOTICE}
           className={styles.help}
         />
@@ -162,11 +165,11 @@ const SessionAgentUseOption = ({ sessionSlug, sessionConfig, account, inDialog }
               }}
               data-testid="ce-session-agent-include-address"
             />
-            Include my address with my answers
+            {tr('Include my address with my answers')}
           </label>
           <SessionAgentHelp
             id={`${id}-address-help`}
-            label="About your address on your answers"
+            label={tr('About your address on your answers')}
             text={sessionAgentAddressNotice(sessionConfig)}
             className={styles.help}
           />

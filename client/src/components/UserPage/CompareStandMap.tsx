@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react';
 import { ParticipantDot, joinNames, participantName } from './CompareParticipantDot';
 import { describePlace, type Dimension } from './compareStandDimensions';
 import styles from './CompareResult.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 /** Dots closer than this on both axes, in percent of the plot, would cover each other. */
 const MAP_GAP = 8;
@@ -80,7 +81,7 @@ export default function CompareStandMap({ x, y, labels }: { x: Dimension; y: Dim
       </div>
       {/* On a phone the plot is too small to carry the axes' names inside it, so they are said under it. */}
       <p className={styles.mapCaption} aria-hidden="true">
-        Across: {x.label} · Up and down: {y.label}
+        {tr('Across: {across} · Up and down: {upDown}', { across: x.label, upDown: y.label })}
       </p>
       <ul className={styles.legend} aria-hidden="true">
         {dots.map(({ index }) => (
@@ -92,7 +93,17 @@ export default function CompareStandMap({ x, y, labels }: { x: Dimension; y: Dim
       </ul>
       <ul
         className={styles.srOnly}
-        aria-label={`Map: ${x.label}, from ${x.negative} to ${x.positive}; ${y.label}, from ${y.negative} to ${y.positive}`}
+        aria-label={tr(
+          'Map: {across}, from {acrossLower} to {acrossUpper}; {upDown}, from {upDownLower} to {upDownUpper}',
+          {
+            across: x.label,
+            acrossLower: x.negative,
+            acrossUpper: x.positive,
+            upDown: y.label,
+            upDownLower: y.negative,
+            upDownUpper: y.positive,
+          },
+        )}
       >
         {dots.map(({ index, xValue, yValue }) => (
           <li key={index}>

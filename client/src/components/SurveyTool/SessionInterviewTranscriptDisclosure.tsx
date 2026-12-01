@@ -2,6 +2,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCaretDown } from '@fortawesome/free-solid-svg-icons';
 import styles from './SurveyTool.module.scss';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
+import { tr, trPlural } from '../../utilities/i18n/translate';
 
 type SessionInterviewTranscriptDisclosureProps = {
   showTranscript: boolean;
@@ -33,7 +34,11 @@ export default function SessionInterviewTranscriptDisclosure({
         onClick={onToggleTranscript}
         aria-expanded={showTranscript}
         aria-controls="ce-session-interview-transcript-content"
-        aria-label={compact ? `Transcript ${wordCount} words` : undefined}
+        aria-label={
+          compact
+            ? trPlural(wordCount, 'Transcript {count} words', 'Transcript {count} words', { count: wordCount })
+            : undefined
+        }
         data-testid={E2E_TESTIDS.SESSION_INTERVIEW_TRANSCRIPT_TOGGLE}
       >
         <FontAwesomeIcon
@@ -42,9 +47,9 @@ export default function SessionInterviewTranscriptDisclosure({
             showTranscript ? '' : styles.sessionInterviewTranscriptCaretCollapsed
           }`}
         />
-        <strong>Transcript</strong>
+        <strong>{tr('Transcript')}</strong>
         {compact ? <span aria-hidden="true">·</span> : null}
-        <span>{wordCount} words</span>
+        <span>{trPlural(wordCount, '{count} words', '{count} words', { count: wordCount })}</span>
       </button>
     </section>
   );

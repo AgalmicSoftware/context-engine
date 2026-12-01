@@ -8,6 +8,7 @@ import {
   resolveSessionAgentWorkerUrl,
 } from '../OnePageSession/onePageSessionAgentController';
 import { resolveSessionCapabilityProjection } from '../../utilities/session/sessionCapabilityProjection';
+import { tr } from '../../utilities/i18n/translate';
 
 type UnknownRecord = Record<string, unknown>;
 export type LoginDisplaySessionConfig = UnknownRecord & {
@@ -109,19 +110,21 @@ const toStr = (value: unknown): string => String(value ?? '').trim();
 export const formatAgentTokenError = (error: unknown): string => {
   const reason = toStr(isRecord(error) && 'message' in error ? error.message : error);
   if (reason.includes('expired'))
-    return 'This token is expired. Request a fresh agent token from your session administrator and paste it again.';
-  if (reason.includes('session_mismatch')) return 'This token is for a different session.';
+    return tr('This token is expired. Request a fresh agent token from your session administrator and paste it again.');
+  if (reason.includes('session_mismatch')) return tr('This token is for a different session.');
   if (reason.includes('session_identity'))
-    return 'This session’s exact Worker identity is unavailable. Reload its canonical session configuration and try again.';
-  if (reason.includes('scope_denied')) return 'This token does not have permission to unlock the client view.';
+    return tr(
+      'This session’s exact Worker identity is unavailable. Reload its canonical session configuration and try again.',
+    );
+  if (reason.includes('scope_denied')) return tr('This token does not have permission to unlock the client view.');
   if (reason.includes('origin_denied') || reason.includes('origin_not_allowed'))
-    return 'This browser origin is not allowed for this session.';
+    return tr('This browser origin is not allowed for this session.');
   if (reason.includes('not_enabled') || reason.includes('disabled'))
-    return 'Client token login is not enabled for this session.';
-  if (reason.includes('empty')) return 'Paste a Context Engine agent token first.';
-  if (reason.includes('multiline')) return 'Paste one raw token on a single line.';
-  if (reason.includes('unsupported_format')) return 'Paste the raw ceagt_ token, not a link.';
-  return 'Agent token login failed. Request a fresh token from your session administrator and try again.';
+    return tr('Client token login is not enabled for this session.');
+  if (reason.includes('empty')) return tr('Paste a Context Engine agent token first.');
+  if (reason.includes('multiline')) return tr('Paste one raw token on a single line.');
+  if (reason.includes('unsupported_format')) return tr('Paste the raw ceagt_ token, not a link.');
+  return tr('Agent token login failed. Request a fresh token from your session administrator and try again.');
 };
 
 export const createLoginAgentActions = (deps: LoginAgentActionsDeps): LoginAgentActions => {

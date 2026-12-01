@@ -519,8 +519,10 @@ const getRpcRateLimitKey = (meta: ProviderSendMeta): string => {
 
 const buildRpcRateLimitBackoffError = (meta: ProviderSendMeta, state: RpcRateLimitState): Error & LooseObject => {
   const retryAfterMs = Math.max(0, Math.ceil(Number(state.nextRetryAt || 0) - nowMs()));
+  // i18n-ignore: technical RPC-layer error; RPC classifiers match these errors
   const label = toStr(meta.providerLabel || meta.providerKey || meta.url || 'RPC endpoint').trim();
   const err = new Error(
+    // i18n-ignore: technical RPC-layer error; RPC classifiers match these errors
     `RPC endpoint is backing off after rate limiting (${label}); retry in ${Math.ceil(retryAfterMs / 1000)}s`,
   ) as Error & LooseObject;
   err.name = 'RpcRateLimitBackoffError';

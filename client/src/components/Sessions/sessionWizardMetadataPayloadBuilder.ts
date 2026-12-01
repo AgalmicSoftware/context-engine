@@ -44,6 +44,7 @@ import { resolveSessionWizardModeRequirements } from './sessionWizardModeRequire
 import type { SessionHeaderFileState, SessionHeaderUploadStatusTone } from './hooks/useSessionHeaderPreview';
 import type { ChainIdLike, NetworkLike, WorkerSecretsLike } from '../shellTypes';
 import type { SessionModeProfile } from '../../utilities/session/sessionModeProfile';
+import { tr } from '../../utilities/i18n/translate';
 
 type EncryptionGateState = UnknownRecord & {
   id: string;
@@ -229,11 +230,11 @@ export const buildSessionWizardMetadataPayloadBuilder = ({
 
     if (!account) {
       if (toggleLoginModal) toggleLoginModal(true);
-      throw new Error('Connect a wallet to encrypt fields.');
+      throw new Error(tr('Connect a wallet to encrypt fields.'));
     }
     const hooks = getGlobalLitHooks();
     if (!hooks || typeof hooks.saveKey !== 'function') {
-      throw new Error('Lit hooks not initialized.');
+      throw new Error(tr('Lit hooks not initialized.'));
     }
 
     if (typeof console !== 'undefined') {
@@ -264,6 +265,7 @@ export const buildSessionWizardMetadataPayloadBuilder = ({
           providerLike: provider,
           account,
           chainId,
+          // i18n-ignore: encryption context id
           contextLabel: `group:${metadata.slug || 'group'}:${key}`,
           lit: {
             saveKey: hooks.saveKey,
@@ -378,7 +380,7 @@ export const buildSessionWizardMetadataPayloadBuilder = ({
     const authAccount = toStr(signerAccountOverride || resolvedWalletAccountRef.current || account).trim();
     if (sessionHeaderMode === 'upload') {
       if (sessionHeaderFile) {
-        setSessionHeaderStatus('Uploading header image…', 'loading');
+        setSessionHeaderStatus(tr('Uploading header image…'), 'loading');
         const format = resolveSessionHeaderImageFormat(sessionHeaderFile);
         if (!format) {
           throw new Error(UNSUPPORTED_SESSION_HEADER_IMAGE_MESSAGE);
@@ -444,7 +446,7 @@ export const buildSessionWizardMetadataPayloadBuilder = ({
           ts: new Date().toISOString(),
         });
         metadata.sessionHeader = `ar://${headerTxId}`;
-        setSessionHeaderStatus('Header image uploaded.');
+        setSessionHeaderStatus(tr('Header image uploaded.'));
       } else {
         metadata.sessionHeader = '';
       }

@@ -6,6 +6,8 @@ import { Modal, ModalBody, ModalHeader } from 'reactstrap';
 import SBTPage from '../SBTs/SBTPage';
 import StatsSection from './UserStats';
 import styles from './UserPage.module.scss';
+import { tr } from '../../utilities/i18n/translate';
+import { trRich } from '../../utilities/i18n/translateRich';
 
 type UserPageSurveyPreviewEntry = {
   questionsCount?: React.ReactNode;
@@ -77,25 +79,25 @@ const UserPageFullProfileModal = ({
 }: UserPageFullProfileModalProps): React.ReactElement => (
   <Modal isOpen={isOpen} toggle={onToggle} size="lg" className={styles.modalContent}>
     <ModalHeader toggle={onToggle} className={styles.modalHeader}>
-      Full User Profile
+      {tr('Full User Profile')}
     </ModalHeader>
     <ModalBody className={styles.modalBody}>
       <div className={styles.modalSummary}>
-        <h3>User Summary</h3>
-        <p>{aiAnalysis || 'Summary not available.'}</p>
+        <h3>{tr('User Summary')}</h3>
+        <p>{aiAnalysis || tr('Summary not available.')}</p>
       </div>
       <StatsSection userStats={userStats} collapseOpen={collapseOpen} toggleCollapse={onStatsCollapseToggle} />
       <div className={styles.modalSurveys}>
-        <h3>Survey Responses</h3>
+        <h3>{tr('Survey Responses')}</h3>
         {fullProfileModalDisplayState.shouldRenderSurveySpinner ? (
           <FontAwesomeIcon icon={faSpinner} spin id={styles.loadingIcon} />
         ) : fullProfileModalDisplayState.shouldRenderSurveyEmptyText ? (
-          <p>No survey responses.</p>
+          <p>{tr('No survey responses.')}</p>
         ) : fullProfileModalDisplayState.shouldRenderSurveyList ? (
           surveyResponseEntries.map((survey, index: number) => (
             <div key={index} className={styles.surveyPreview}>
               <div className={styles.surveyTitle}>{survey.title}</div>
-              <div className={styles.surveyInfo}>Questions: {survey.questionsCount}</div>
+              <div className={styles.surveyInfo}>{trRich('Questions: {count}', { count: survey.questionsCount })}</div>
             </div>
           ))
         ) : null}
@@ -127,11 +129,11 @@ const UserPageFullProfileModal = ({
         <div className={styles.modalActions}>
           {fullProfileModalDisplayState.shouldRenderBookmarksLink && (
             <a href={bookmarksHref} className={styles.bookmarksLink}>
-              My Bookmarks <FontAwesomeIcon icon={faExternalLinkAlt} />
+              {tr('My Bookmarks')} <FontAwesomeIcon icon={faExternalLinkAlt} />
             </a>
           )}
           <a href={explorerUrl || undefined} target="_blank" rel="noopener noreferrer" className={styles.explorerLink}>
-            View on Explorer <FontAwesomeIcon icon={faExternalLinkAlt} />
+            {tr('View on Explorer')} <FontAwesomeIcon icon={faExternalLinkAlt} />
           </a>
         </div>
       )}

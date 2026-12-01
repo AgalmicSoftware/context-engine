@@ -6,6 +6,7 @@ import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import baseStyles from './CorpusViewer.module.scss';
 import nativeStyles from './CorpusNativeCards.module.scss';
 import { DebateMapSection, ExternalSourceLink, type CorpusEntry } from './TweetCard';
+import { displayLocale, tr } from '../../utilities/i18n/translate';
 
 const styles = { ...baseStyles, ...nativeStyles };
 
@@ -128,27 +129,27 @@ export const LessWrongCard = ({ entry = {}, onTagClick, onAtlasIssueOpen }: Nati
     <article className={`${styles.card} ${styles.lessWrongCard}`} data-testid={E2E_TESTIDS.CONTEXT_LESSWRONG_CARD}>
       <header className={styles.lessWrongHeader}>
         <div className={styles.nativeCardEyebrow}>
-          <span>LessWrong essay</span>
-          <span>{readingMinutes} min read</span>
+          <span>{tr('LessWrong essay')}</span>
+          <span>{tr('{minutes} min read', { minutes: readingMinutes })}</span>
         </div>
-        <h3 className={styles.lessWrongTitle}>{resolvedEntry.title || resolvedEntry.id || 'Untitled essay'}</h3>
+        <h3 className={styles.lessWrongTitle}>{resolvedEntry.title || resolvedEntry.id || tr('Untitled essay')}</h3>
         <div className={styles.lessWrongByline}>
           {[resolvedEntry.author, formatYear(resolvedEntry)].filter(Boolean).join(' • ')}
         </div>
       </header>
 
-      <div className={styles.lessWrongArgumentPath} aria-label="Argument path">
-        <span>Claim</span>
+      <div className={styles.lessWrongArgumentPath} aria-label={tr('Argument path')}>
+        <span>{tr('Claim')}</span>
         <FontAwesomeIcon icon={faArrowRight} aria-hidden="true" />
-        <span>Reasoning</span>
+        <span>{tr('Reasoning')}</span>
         <FontAwesomeIcon icon={faArrowRight} aria-hidden="true" />
-        <span>Implication</span>
+        <span>{tr('Implication')}</span>
       </div>
 
       {resolvedEntry.summary ? <p className={styles.lessWrongSummary}>{resolvedEntry.summary}</p> : null}
       {novelArgument ? (
         <aside className={styles.lessWrongInsight}>
-          <div className={styles.lessWrongInsightLabel}>Novel argument</div>
+          <div className={styles.lessWrongInsightLabel}>{tr('Novel argument')}</div>
           <div>{truncate(novelArgument)}</div>
         </aside>
       ) : null}
@@ -163,7 +164,7 @@ export const LessWrongCard = ({ entry = {}, onTagClick, onAtlasIssueOpen }: Nati
       <div className={styles.lessWrongFooter}>
         <CardFooter
           entry={resolvedEntry}
-          label="View source"
+          label={tr('View source')}
           onAtlasIssueOpen={onAtlasIssueOpen}
           actionClassName={styles.paperAction}
         />
@@ -179,19 +180,23 @@ export const SciFiCard = ({ entry = {}, onTagClick, onAtlasIssueOpen }: NativeCo
   return (
     <article className={`${styles.card} ${styles.sciFiCard}`} data-testid={E2E_TESTIDS.CONTEXT_SCIFI_CARD}>
       <div className={styles.sciFiContent}>
-        <h3 className={styles.sciFiTitle}>{resolvedEntry.title || resolvedEntry.id || 'Untitled story'}</h3>
+        <h3 className={styles.sciFiTitle}>{resolvedEntry.title || resolvedEntry.id || tr('Untitled story')}</h3>
         <div className={styles.sciFiByline}>
-          <span>{resolvedEntry.author || 'Unknown author'}</span>
+          <span>{resolvedEntry.author || tr('Unknown author')}</span>
           <span className={styles.sciFiEdition}>
             <FontAwesomeIcon icon={faBookOpen} aria-hidden="true" />
-            <span>{formatYear(resolvedEntry) || 'FUTURE'}</span>
+            <span>{formatYear(resolvedEntry) || tr('FUTURE')}</span>
           </span>
-          <ExternalSourceLink entry={resolvedEntry} fallbackLabel="Explore story" className={styles.sciFiAction} />
+          <ExternalSourceLink
+            entry={resolvedEntry}
+            fallbackLabel={tr('Explore story')}
+            className={styles.sciFiAction}
+          />
         </div>
         {resolvedEntry.summary ? <p className={styles.sciFiSummary}>{resolvedEntry.summary}</p> : null}
 
         {themes.length > 0 ? (
-          <div className={styles.themeConstellation} aria-label="Story themes">
+          <div className={styles.themeConstellation} aria-label={tr('Story themes')}>
             {themes.slice(0, 5).map((theme, index) => (
               <button key={theme} type="button" onClick={() => onTagClick?.(theme)}>
                 <span aria-hidden="true" style={{ '--theme-index': index } as React.CSSProperties} />
@@ -217,17 +222,17 @@ export const CrossCorpusCard = ({ entry = {}, onTagClick, onAtlasIssueOpen }: Na
 
   return (
     <article className={`${styles.card} ${styles.crossCorpusCard}`} data-testid={E2E_TESTIDS.CONTEXT_CROSS_CARD}>
-      <h3 className={styles.crossCorpusTitle}>{resolvedEntry.title || resolvedEntry.id || 'Untitled debate'}</h3>
+      <h3 className={styles.crossCorpusTitle}>{resolvedEntry.title || resolvedEntry.id || tr('Untitled debate')}</h3>
       {resolvedEntry.summary ? <p className={styles.crossCorpusQuestion}>{resolvedEntry.summary}</p> : null}
 
       {resolvedEntry.central_tension ? (
         <aside className={styles.crossCorpusTension}>
-          <div className={styles.entryInsightLabel}>Central tension</div>
+          <div className={styles.entryInsightLabel}>{tr('Central tension')}</div>
           <div>{truncate(resolvedEntry.central_tension, 260)}</div>
         </aside>
       ) : null}
 
-      <div className={styles.sourceNetwork} aria-label="Sources synthesized">
+      <div className={styles.sourceNetwork} aria-label={tr('Sources synthesized')}>
         <div className={styles.sourceNetworkNodes}>
           {corpora.slice(0, 4).map((corpus) => (
             <span key={corpus}>{corpus}</span>
@@ -237,19 +242,23 @@ export const CrossCorpusCard = ({ entry = {}, onTagClick, onAtlasIssueOpen }: Na
           <FontAwesomeIcon icon={faProjectDiagram} />
         </div>
         <div className={styles.sourceNetworkLabel}>
-          {corpora.length > 0 ? `Synthesizes: ${corpora.slice(0, 4).join(' • ')}` : 'Cross-source synthesis'}
+          {corpora.length > 0
+            ? tr('Synthesizes: {corpora}', { corpora: corpora.slice(0, 4).join(' • ') })
+            : tr('Cross-source synthesis')}
         </div>
       </div>
 
-      {featuredSource ? <div className={styles.crossCorpusSource}>Featured source: {featuredSource}</div> : null}
+      {featuredSource ? (
+        <div className={styles.crossCorpusSource}>{tr('Featured source: {source}', { source: featuredSource })}</div>
+      ) : null}
       {Number(resolvedEntry.confirmed_agreement_count || 0) > 0 ? (
         <div className={styles.crossCorpusAgreement}>
-          Shared ground: {resolvedEntry.confirmed_agreement_count} confirmed agreements
+          {tr('Shared ground: {count} confirmed agreements', { count: resolvedEntry.confirmed_agreement_count || 0 })}
         </div>
       ) : null}
 
       <TagPills labels={uniqueLabels(resolvedEntry.tags)} onTagClick={onTagClick} />
-      <CardFooter entry={resolvedEntry} label="Open dataset" onAtlasIssueOpen={onAtlasIssueOpen} />
+      <CardFooter entry={resolvedEntry} label={tr('Open dataset')} onAtlasIssueOpen={onAtlasIssueOpen} />
     </article>
   );
 };
@@ -259,16 +268,16 @@ export const MetricCard = ({ entry = {}, onTagClick, onAtlasIssueOpen }: NativeC
   const labels = Array.isArray(resolvedEntry.chart_data?.labels) ? resolvedEntry.chart_data?.labels : [];
   const values = Array.isArray(resolvedEntry.chart_data?.values) ? resolvedEntry.chart_data?.values : [];
   const maxValue = Math.max(...values.map((value) => Number(value) || 0), 1);
-  const unit = normalizeText(resolvedEntry.chart_data?.unit) || 'score';
+  const unit = normalizeText(resolvedEntry.chart_data?.unit) || tr('score');
 
   return (
     <article className={`${styles.card} ${styles.metricCard}`} data-testid={E2E_TESTIDS.CONTEXT_METRIC_CARD}>
       <div className={styles.metricCopy}>
         <div className={styles.nativeCardEyebrow}>
           <FontAwesomeIcon icon={faChartLine} aria-hidden="true" />
-          <span>{resolvedEntry.category || 'Evaluation metric'}</span>
+          <span>{resolvedEntry.category || tr('Evaluation metric')}</span>
         </div>
-        <h3 className={styles.metricTitle}>{resolvedEntry.title || resolvedEntry.id || 'Untitled metric'}</h3>
+        <h3 className={styles.metricTitle}>{resolvedEntry.title || resolvedEntry.id || tr('Untitled metric')}</h3>
         <div className={styles.metricMeta}>
           {[
             Array.isArray(resolvedEntry.authors) ? resolvedEntry.authors.join(', ') : resolvedEntry.author,
@@ -285,22 +294,27 @@ export const MetricCard = ({ entry = {}, onTagClick, onAtlasIssueOpen }: NativeC
         />
         <CardFooter
           entry={resolvedEntry}
-          label="Open full report"
+          label={tr('Open full report')}
           onAtlasIssueOpen={onAtlasIssueOpen}
           actionClassName={styles.metricAction}
         />
       </div>
 
       {values.length > 0 ? (
-        <figure className={styles.metricFigure} aria-label={`${resolvedEntry.title || 'Metric'} trend chart`}>
-          <figcaption>Measured trend • {unit}</figcaption>
+        <figure
+          className={styles.metricFigure}
+          aria-label={
+            resolvedEntry.title ? tr('{title} trend chart', { title: resolvedEntry.title }) : tr('Metric trend chart')
+          }
+        >
+          <figcaption>{tr('Measured trend • {unit}', { unit })}</figcaption>
           <div className={styles.metricPlot}>
             {values.map((value, index) => {
               const numericValue = Number(value) || 0;
               const barHeight = Math.max(8, Math.round((numericValue / maxValue) * 100));
               return (
                 <div className={styles.metricPlotColumn} key={`${labels[index] || index}-${numericValue}`}>
-                  <span className={styles.metricValue}>{numericValue.toLocaleString()}</span>
+                  <span className={styles.metricValue}>{numericValue.toLocaleString(displayLocale())}</span>
                   <span
                     className={styles.metricBar}
                     style={{ '--metric-bar-height': `${barHeight}%` } as React.CSSProperties}

@@ -1,3 +1,4 @@
+import { tr } from '../i18n/translate';
 // A quick first read of a person's answers: one short request to the session's fast model, made beside the
 // analysis and shown until the analysis arrives.
 import buildUserFirstReadPrompt, { USER_FIRST_READ_RESPONSE_FORMAT } from '../../prompts/userFirstReadPrompt';
@@ -34,7 +35,7 @@ export async function analyzeUserFirstRead(userData: unknown, opts: unknown = {}
   const raw = await createQueuedAiCallRunner()(() => callAI(buildUserFirstReadPrompt(userData), aiCallOpts));
   const parsed = asParsedJsonRecord(parseJsonFlexible(raw)) || {};
   const headline = oneLine(parsed.headline, HEADLINE_MAX_CHARS);
-  if (!headline) throw new Error('The AI reply had no first read.');
+  if (!headline) throw new Error(tr('The AI reply had no first read.'));
   const points = (Array.isArray(parsed.points) ? parsed.points : [])
     .map((point: unknown) => oneLine(point, POINT_MAX_CHARS))
     .filter(Boolean)

@@ -46,6 +46,7 @@ const isNeutralLockedValue = (value: unknown): boolean => {
 const formatPath = (path: string, field: string): string => (path ? `${path}.${field}` : field);
 
 const buildLeakError = (path: string, field: string): Error =>
+  // i18n-ignore: integrity guard naming payload fields; developer text
   new Error(`Locked payload plaintext leak: ${formatPath(path, field)} must be neutral when encrypted.`);
 
 const assertNeutralWhenLocked = ({
@@ -87,12 +88,15 @@ const assertResponseFieldNoLeak = (field: unknown, path: string): void => {
   // A public mask would publish "*" as the answer, and an envelope beside any other
   // value is a stale copy of text the responder replaced or removed.
   if (masked && field.encrypted !== true) {
+    // i18n-ignore: integrity guard naming payload fields; developer text
     throw new Error(`Locked payload mismatch: ${formatPath(path, 'value')} is masked but not encrypted.`);
   }
   if (withEnvelope && !masked) {
+    // i18n-ignore: integrity guard naming payload fields; developer text
     throw new Error(`Locked payload mismatch: ${formatPath(path, 'encryptedPortion')} needs a masked value.`);
   }
   if (encrypted && !isResponseFieldEnvelope(field.encryptedPortion)) {
+    // i18n-ignore: integrity guard naming payload fields; developer text
     throw new Error(`Locked payload mismatch: ${path} requires a valid encrypted envelope.`);
   }
 };

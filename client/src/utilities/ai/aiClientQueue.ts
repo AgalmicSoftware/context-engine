@@ -67,6 +67,7 @@ export const createQueuedAiCallRunner = ({
           await delay(backoffMs);
         }
       }
+      // i18n-ignore: unreachable guard after the retry loop
       throw new Error('AI queue retry loop exhausted');
     };
 

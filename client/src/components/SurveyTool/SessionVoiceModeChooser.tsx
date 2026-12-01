@@ -5,20 +5,21 @@ import { faComments, faMicrophone, faQuestionCircle } from '@fortawesome/free-so
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import styles from './SurveyTool.module.scss';
 import type { SessionVoiceMode } from './sessionInterview';
+import { tr } from '../../utilities/i18n/translate';
 
 const CHOICES = [
   {
     mode: 'interview' as const,
     icon: faMicrophone,
-    title: 'Interview',
-    about: 'Talk with an AI interviewer to answer the session’s questions, then review your responses.',
+    title: tr('Interview'),
+    about: tr('Talk with an AI interviewer to answer the session’s questions, then review your responses.'),
     testId: E2E_TESTIDS.SESSION_VOICE_MODE_INTERVIEW,
   },
   {
     mode: 'recordGroup' as const,
     icon: faComments,
-    title: 'Group Conversation',
-    about: 'Record a group discussion and generate questions and context from it.',
+    title: tr('Group Conversation'),
+    about: tr('Record a group discussion and generate questions and context from it.'),
     testId: E2E_TESTIDS.SESSION_VOICE_MODE_GROUP,
   },
 ];
@@ -83,7 +84,7 @@ export function SessionVoiceModeHelp() {
         id={id}
         className={styles.sessionInterviewHeaderButton}
         data-ce-control-appearance="frameless"
-        aria-label="About voice mode"
+        aria-label={tr('About voice mode')}
         aria-describedby={`${id}-description`}
       >
         <FontAwesomeIcon icon={faQuestionCircle} />

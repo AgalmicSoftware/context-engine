@@ -1,4 +1,5 @@
 /** @file sessionNames.ts: the names people give themselves in a session, read from where the session keeps them. */
+import { tr } from '../i18n/translate';
 import { getShortenedAddress } from '../ui/displayHelpers';
 import { readWorkerCapabilities } from '../worker/workerCapabilities';
 import { fetchWorkerWithAuth, getCachedWorkerSessionToken, getWorkerSessionToken } from '../worker/workerAuth';
@@ -69,7 +70,7 @@ const NAMES_OFF: SessionNamesSource = {
   hasSignIn: async () => true,
   signIn: async () => {},
   setOwn: async () => {
-    throw new Error('Names are off in this session.');
+    throw new Error(tr('Names are off in this session.'));
   },
 };
 
@@ -111,7 +112,7 @@ const workerSource = (base: string, options: SessionNamesOptions): SessionNamesS
         referrerPolicy: 'no-referrer',
       })
         .then(async (response) => {
-          if (!response.ok) throw new Error(`The names couldn't be read (${response.status}).`);
+          if (!response.ok) throw new Error(tr("The names couldn't be read ({status}).", { status: response.status }));
           return readNames(await response.json());
         })
         .finally(() => clearTimeout(timeout));
@@ -133,7 +134,10 @@ const workerSource = (base: string, options: SessionNamesOptions): SessionNamesS
       const result = asRecord(await response.json().catch(() => ({})));
       // The Worker's refusals are sentences a person can read ("Names can't claim a role").
       if (!response.ok) {
-        throw new Error(String(result.error || '') || `The name couldn't be saved (${response.status}). Try again.`);
+        throw new Error(
+          String(result.error || '') ||
+            tr("The name couldn't be saved ({status}). Try again.", { status: response.status }),
+        );
       }
       reads.clear();
       changeListeners.forEach((listener) => listener());
@@ -159,7 +163,7 @@ export const resolveSessionNamesSource = async (options: SessionNamesOptions): P
   }).replace(/\/+$/, '');
   if (!base) return null;
   const capabilities = await readWorkerCapabilities(base, options.sessionSlug);
-  if (capabilities.unavailable) throw new Error("The session's Worker didn't say whether it keeps names.");
+  if (capabilities.unavailable) throw new Error(tr("The session's Worker didn't say whether it keeps names."));
   if (!capabilities.features.includes(SESSION_NAMES_FEATURE)) return null;
   if (asRecord(options.sessionConfig).namesEnabled === false) return NAMES_OFF;
   const key = `${base}|${options.sessionSlug}|${options.account.toLowerCase()}`;

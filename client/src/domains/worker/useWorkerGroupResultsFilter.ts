@@ -14,6 +14,7 @@ import {
   usesWorkerGroupFilters,
   type WorkerGroupCohort,
 } from './workerGroupResultsFilter';
+import { tr } from '../../utilities/i18n/translate';
 
 export type WorkerGroupFilterInput = {
   sessionConfig?: unknown;
@@ -23,16 +24,18 @@ export type WorkerGroupFilterInput = {
   selection?: unknown;
   discover?: boolean;
 };
-const SIGN_IN_TO_FILTER = 'Sign in to filter results by Group.';
+const SIGN_IN_TO_FILTER = tr('Sign in to filter results by Group.');
 const errorMessage = (error: unknown): string => {
   const message = error instanceof Error ? error.message : '';
   if (message === 'worker_group_member_directory_unavailable')
-    return 'This session’s Worker needs an update before Group filters can load members.';
+    return tr('This session’s Worker needs an update before Group filters can load members.');
   if (message.includes('forbidden') || message.includes('denied'))
-    return 'You do not have permission to read this Group’s members. Clear the filter or sign in with an eligible account.';
+    return tr(
+      'You do not have permission to read this Group’s members. Clear the filter or sign in with an eligible account.',
+    );
   return message && !message.startsWith('worker_')
     ? message
-    : 'Group members could not be loaded. Retry or clear the Group filter.';
+    : tr('Group members could not be loaded. Retry or clear the Group filter.');
 };
 export function useWorkerGroupResultsFilter({
   sessionConfig,
@@ -103,7 +106,7 @@ export function useWorkerGroupResultsFilter({
     };
     void (async () => {
       try {
-        if (!target) throw new Error('The session’s Group service is unavailable.');
+        if (!target) throw new Error(tr('The session’s Group service is unavailable.'));
         const selection = normalizeWorkerGroupSelection(selectionInput, target);
         if (!viewer) throw new Error(SIGN_IN_TO_FILTER);
         const token = await getWorkerSessionToken({
@@ -159,7 +162,7 @@ export function useWorkerGroupResultsFilter({
       cohort: {
         active,
         status: 'loading',
-        message: viewer ? 'Loading Group members…' : SIGN_IN_TO_FILTER,
+        message: viewer ? tr('Loading Group members…') : SIGN_IN_TO_FILTER,
         selection: null,
         members: {},
       } as WorkerGroupCohort,

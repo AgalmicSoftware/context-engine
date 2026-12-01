@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button } from 'reactstrap';
 import { normalizeInterviewSettings } from '../../../../shared/interviewSettings.mjs';
+import { tr } from '../../utilities/i18n/translate';
 export default function AdminInterviewOpening({
   settings,
   onRefresh,
@@ -22,15 +23,15 @@ export default function AdminInterviewOpening({
           setError('');
           try {
             const value = await onRefresh();
-            setResult(value.openingPrompt || 'Waiting for accessible session questions.');
+            setResult(value.openingPrompt || tr('Waiting for accessible session questions.'));
           } catch (failure) {
-            setError(failure instanceof Error ? failure.message : 'Could not refresh the opening.');
+            setError(failure instanceof Error ? failure.message : tr('Could not refresh the opening.'));
           } finally {
             setBusy(false);
           }
         }}
       >
-        {busy ? 'Generating opening…' : 'Regenerate interview opening'}
+        {busy ? tr('Generating opening…') : tr('Regenerate interview opening')}
       </Button>
       {result && <p role="status">{result}</p>}
       {error && <p role="alert">{error}</p>}

@@ -6,6 +6,7 @@ import CETooltip from '../Shared/CETooltip';
 import styles from './SBTPage.module.scss';
 import SbtPageHolderStatusDisplay from './SbtPageHolderStatusDisplay';
 import type { SbtPageHolderCountStatus, SbtPageHolderScanProgressDisplay } from './SbtPageHolderStatusDisplay';
+import { tr } from '../../utilities/i18n/translate';
 
 type SbtPageStatsSectionProps = {
   adminAddressDisplay: React.ReactNode;
@@ -42,7 +43,7 @@ const SbtPageStatsSection = ({
 }: SbtPageStatsSectionProps): React.ReactElement => (
   <div className={styles.statsSection}>
     <h2 className={sectionHeaderClassName} onClick={onToggle}>
-      STATS {shouldRenderOpenIcon && <FontAwesomeIcon icon={faChevronUp} />}
+      {tr('STATS')} {shouldRenderOpenIcon && <FontAwesomeIcon icon={faChevronUp} />}
       {shouldRenderClosedIcon && <FontAwesomeIcon icon={faChevronDown} />}
     </h2>
     {isOpen && (
@@ -54,7 +55,7 @@ const SbtPageStatsSection = ({
         />
         {mintEndDisplay}
         <p>
-          <span className={styles.label}>Burnable by:</span> {burnLabel}
+          <span className={styles.label}>{tr('Burnable by:')}</span> {burnLabel}
           <FontAwesomeIcon
             icon={faQuestionCircle}
             className={styles.tooltip}
@@ -68,18 +69,18 @@ const SbtPageStatsSection = ({
             className={styles.tooltipBubble}
             innerClassName={styles.tooltipInner}
           >
-            Specify who can burn the token: Admin Only, Owner Only, Both, or Neither.
+            {tr('Specify who can burn the token: Admin Only, Owner Only, Both, or Neither.')}
           </CETooltip>
         </p>
         <p>
-          <span className={styles.label}>Network:</span> {networkLabel}
+          <span className={styles.label}>{tr('Network:')}</span> {networkLabel}
         </p>
 
         <p>
-          <span className={styles.label}>Admin:</span> {adminAddressDisplay}
+          <span className={styles.label}>{tr('Admin:')}</span> {adminAddressDisplay}
         </p>
         <p>
-          <span className={styles.label}>Creator:</span> {creatorAddressDisplay}
+          <span className={styles.label}>{tr('Creator:')}</span> {creatorAddressDisplay}
         </p>
       </div>
     )}

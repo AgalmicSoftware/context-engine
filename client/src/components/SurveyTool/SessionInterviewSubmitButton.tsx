@@ -6,9 +6,10 @@ import styles from './SurveyTool.module.scss';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import ElapsedLoadingLabel from '../Shared/ElapsedLoadingLabel';
 import { SubmitCountLabel } from './SubmitCountLabel';
+import { tr } from '../../utilities/i18n/translate';
 
-const RESPONSES_SUBMITTED = 'Responses submitted';
-const SAVING = 'Saving';
+const RESPONSES_SUBMITTED = tr('Responses submitted');
+const SAVING = tr('Saving');
 
 /** The interview's Submit, which becomes View results (where offered) once the answers are in. */
 export default function SessionInterviewSubmitButton({
@@ -33,14 +34,14 @@ export default function SessionInterviewSubmitButton({
   onViewResults?: () => void;
   onSubmit: () => void;
 }): React.ReactElement {
-  const word = awaitingLogin ? 'Submit after login' : joiningGroups ? 'Submit and join' : 'Submit';
+  const word = awaitingLogin ? tr('Submit after login') : joiningGroups ? tr('Submit and join') : tr('Submit');
   // "Submit (3)", as on every Submit that sends answers; the button takes its name from it.
   const text = count > 0 ? `${word} (${count})` : word;
   const viewResults = submitted && onViewResults;
   // The words fill the button, so their size follows how many letters show: the tick before "Responses submitted"
   // is about two letters wide, and the seconds while saving are counted as two digits, so the size holds still.
   const shown = viewResults
-    ? 'View results'
+    ? tr('View results')
     : submitted
       ? `  ${RESPONSES_SUBMITTED}`
       : applying
@@ -58,7 +59,7 @@ export default function SessionInterviewSubmitButton({
     >
       <span className={styles.sessionInterviewSubmitFillText}>
         {viewResults ? (
-          'View results'
+          tr('View results')
         ) : submitted ? (
           <>
             <FontAwesomeIcon icon={faCheck} /> {RESPONSES_SUBMITTED}

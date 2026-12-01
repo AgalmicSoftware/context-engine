@@ -24,6 +24,7 @@ import {
 } from '../../utilities/docLibrary/contextSources';
 import type { ContextGroup } from '../../utilities/docLibrary/useContextGroups';
 import css from './SessionContextSources.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type Props = {
   sessionSlug: string;
@@ -39,14 +40,18 @@ type Props = {
   onAdded: () => void;
 };
 
-const ABOUT_ACCESS =
-  'Who may read what you add. Something locked to groups is for their members and the session’s admins, and the session’s AI uses it only when it works for one of them. A link is for everyone in the session.';
-const ABOUT_ACCESS_ADMIN =
-  'Who may read what you add. Something locked to groups is for their members and the session’s admins; admins only is for admins. The session’s AI uses it only when it works for someone who may read it. A link can be for everyone or for admins only.';
-const ABOUT_ANALYZE =
-  'Sends the PDF or image to the session’s AI. The text it returns is saved with the file, for everyone who can see the file, and counts as one of your AI uses today. Unticked, the file is kept but gives the AI no text until an admin has it read.';
-const ABOUT_ANALYZE_ADMIN =
-  'Sends the PDF or image to the session’s own AI provider with the session’s key. The text it returns is saved with the file. Unticked, the file is kept but gives the AI no text.';
+const ABOUT_ACCESS = tr(
+  'Who may read what you add. Something locked to groups is for their members and the session’s admins, and the session’s AI uses it only when it works for one of them. A link is for everyone in the session.',
+);
+const ABOUT_ACCESS_ADMIN = tr(
+  'Who may read what you add. Something locked to groups is for their members and the session’s admins; admins only is for admins. The session’s AI uses it only when it works for someone who may read it. A link can be for everyone or for admins only.',
+);
+const ABOUT_ANALYZE = tr(
+  'Sends the PDF or image to the session’s AI. The text it returns is saved with the file, for everyone who can see the file, and counts as one of your AI uses today. Unticked, the file is kept but gives the AI no text until an admin has it read.',
+);
+const ABOUT_ANALYZE_ADMIN = tr(
+  'Sends the PDF or image to the session’s own AI provider with the session’s key. The text it returns is saved with the file. Unticked, the file is kept but gives the AI no text.',
+);
 
 /** A lone https address is a link; anything else typed is a note. */
 export const contextLinkIn = (text: string): string => {
@@ -90,23 +95,29 @@ const SessionContextComposer = ({
   const problem = file ? checkContextFile(file, { images: cardsOn }) : '';
   const offersAnalyze = (asAdmin || cardsOn) && !!file && contextFileIsReadByAi(resolveContextFileType(file));
   const audience = access.adminsOnly
-    ? 'admins only'
+    ? tr('admins only')
     : access.groupIds?.length
       ? contextGroupsLabel(access.groupIds, groups)
-      : 'everyone in the session';
+      : tr('everyone in the session');
   const says =
     kind === 'link'
-      ? `Adds a link for ${audience}: the session reads the page for its AI.`
+      ? tr('Adds a link for {audience}: the session reads the page for its AI.', { audience })
       : kind === 'note'
         ? address && linksAllowed
-          ? `A link can be for everyone${asAdmin ? ' or for admins only' : ''}, so for ${audience} this address is kept as a note.`
+          ? asAdmin
+            ? tr('A link can be for everyone or for admins only, so for {audience} this address is kept as a note.', {
+                audience,
+              })
+            : tr('A link can be for everyone, so for {audience} this address is kept as a note.', { audience })
           : address
-            ? `Links can’t be added here, so this is kept as a note for ${audience}.`
+            ? tr('Links can’t be added here, so this is kept as a note for {audience}.', { audience })
             : /^http:\/\/\S+$/i.test(text.trim())
-              ? `Adds a note for ${audience}. To add it as a link, use an https:// address.`
-              : `Adds a note for ${audience}.`
+              ? tr('Adds a note for {audience}. To add it as a link, use an https:// address.', { audience })
+              : tr('Adds a note for {audience}.', { audience })
         : kind === 'file'
-          ? `Adds this file for ${audience}.${text.trim() ? ' What you typed is kept in the box for after.' : ''}`
+          ? text.trim()
+            ? tr('Adds this file for {audience}. What you typed is kept in the box for after.', { audience })
+            : tr('Adds this file for {audience}.', { audience })
           : '';
   const ready = !!kind && !busy && !problem;
 
@@ -119,39 +130,45 @@ const SessionContextComposer = ({
     const list = Array.from(files || []);
     if (!list.length || busy) return;
     setFile(list[0]);
-    setStatus(list.length > 1 ? `Only ${list[0].name} was taken. Add the others one at a time.` : '');
+    setStatus(
+      list.length > 1 ? tr('Only {name} was taken. Add the others one at a time.', { name: list[0].name }) : '',
+    );
   };
   const add = async () => {
     if (!ready) return;
     setBusy(true);
     try {
       if (kind === 'link') {
-        setStatus('Reading the page…');
+        setStatus(tr('Reading the page…'));
         await addContextLink(
           { url: address, title: title.trim(), ...(asAdmin ? { adminsOnly: !!access.adminsOnly } : {}) },
           options,
         );
-        setStatus('Link added.');
+        setStatus(tr('Link added.'));
       } else if (kind === 'note') {
-        setStatus('Adding the note…');
+        setStatus(tr('Adding the note…'));
         await uploadContextFile({ file: buildContextNote({ text, title }), ...access }, options);
-        setStatus('Note added.');
+        setStatus(tr('Note added.'));
       } else if (file) {
-        setStatus('Adding the file…');
+        setStatus(tr('Adding the file…'));
         const id = await uploadContextFile({ file, ...access }, options);
         dropFile();
         if (offersAnalyze && analyze) {
-          setStatus('File added. The session’s AI is reading it…');
+          setStatus(tr('File added. The session’s AI is reading it…'));
           onAdded();
           try {
             await readContextPdf(id, options);
-            setStatus('File added and read by the session’s AI.');
+            setStatus(tr('File added and read by the session’s AI.'));
           } catch (failure) {
             setStatus(
-              `File added, but the session’s AI could not read it: ${failure instanceof Error ? failure.message : asAdmin ? 'try Read with AI.' : 'an admin can have it read.'}`,
+              failure instanceof Error
+                ? tr('File added, but the session’s AI could not read it: {reason}', { reason: failure.message })
+                : asAdmin
+                  ? tr('File added, but the session’s AI could not read it: try Read with AI.')
+                  : tr('File added, but the session’s AI could not read it: an admin can have it read.'),
             );
           }
-        } else setStatus('File added.');
+        } else setStatus(tr('File added.'));
       }
       // A file leaves what was typed in the box; a note or a link was what was typed.
       if (kind !== 'file') {
@@ -160,7 +177,7 @@ const SessionContextComposer = ({
       }
       onAdded();
     } catch (failure) {
-      setStatus(failure instanceof Error ? failure.message : 'That did not work. Try again.');
+      setStatus(failure instanceof Error ? failure.message : tr('That did not work. Try again.'));
     } finally {
       setBusy(false);
     }
@@ -190,7 +207,7 @@ const SessionContextComposer = ({
             <span className={css.composerFileSize}>{formatContextSize(file.size)}</span>
             <button
               type="button"
-              aria-label={`Remove ${file.name}`}
+              aria-label={tr('Remove {name}', { name: file.name })}
               disabled={busy}
               onClick={() => {
                 dropFile();
@@ -208,8 +225,12 @@ const SessionContextComposer = ({
             rows={3}
             value={text}
             disabled={busy}
-            aria-label={linksAllowed ? 'Write a note, paste a link, or drop a file' : 'Write a note, or drop a file'}
-            placeholder={linksAllowed ? 'Write a note, paste a link, or drop a file' : 'Write a note, or drop a file'}
+            aria-label={
+              linksAllowed ? tr('Write a note, paste a link, or drop a file') : tr('Write a note, or drop a file')
+            }
+            placeholder={
+              linksAllowed ? tr('Write a note, paste a link, or drop a file') : tr('Write a note, or drop a file')
+            }
             className={css.composerText}
             data-testid="ce-session-context-compose"
             onChange={(event) => setText(event.target.value)}
@@ -219,8 +240,8 @@ const SessionContextComposer = ({
           type="button"
           ref={attach}
           className={css.composerAttach}
-          aria-label="Attach a file"
-          title="Attach a file"
+          aria-label={tr('Attach a file')}
+          title={tr('Attach a file')}
           disabled={busy}
           onClick={() => picker.current?.click()}
         >
@@ -232,16 +253,18 @@ const SessionContextComposer = ({
           type="file"
           hidden
           accept={contextFileAccept({ images: cardsOn })}
-          aria-label="File to add"
+          aria-label={tr('File to add')}
           data-testid="ce-session-context-file-input"
           onChange={(event) => takeFiles(event.target.files)}
         />
         <p className={css.composerHint}>
-          {[
-            'Notes',
-            ...(linksAllowed ? ['links'] : []),
-            cardsOn ? 'PDF, text or image files' : 'PDF or text files',
-          ].join(', ')}
+          {linksAllowed
+            ? cardsOn
+              ? tr('Notes, links, PDF, text or image files')
+              : tr('Notes, links, PDF or text files')
+            : cardsOn
+              ? tr('Notes, PDF, text or image files')
+              : tr('Notes, PDF or text files')}
         </p>
       </div>
       {kind === 'note' || kind === 'link' ? (
@@ -250,11 +273,11 @@ const SessionContextComposer = ({
           value={title}
           maxLength={CONTEXT_SOURCE_LIMITS.titleChars}
           disabled={busy}
-          aria-label={kind === 'link' ? 'Link title' : 'Note title'}
+          aria-label={kind === 'link' ? tr('Link title') : tr('Note title')}
           placeholder={
             kind === 'link'
-              ? 'Title (optional): the page’s own title if left empty'
-              : 'Title (optional): its first line if left empty'
+              ? tr('Title (optional): the page’s own title if left empty')
+              : tr('Title (optional): its first line if left empty')
           }
           onChange={(event) => setTitle(event.target.value)}
         />
@@ -263,7 +286,7 @@ const SessionContextComposer = ({
       {offersAnalyze ? (
         <SetupCheck
           id="ce-session-context-analyze"
-          label="Analyze with the session’s AI"
+          label={tr('Analyze with the session’s AI')}
           help={asAdmin ? ABOUT_ANALYZE_ADMIN : ABOUT_ANALYZE}
           checked={analyze}
           onChange={setAnalyze}
@@ -273,7 +296,7 @@ const SessionContextComposer = ({
       <div className={css.composerFoot}>
         <SetupField
           id="ce-session-context-access"
-          label="Visible to"
+          label={tr('Visible to')}
           help={asAdmin ? ABOUT_ACCESS_ADMIN : ABOUT_ACCESS}
         >
           <ContextAccessPicker
@@ -293,7 +316,7 @@ const SessionContextComposer = ({
           data-testid="ce-session-context-compose-add"
           onClick={() => void add()}
         >
-          Add
+          {tr('Add')}
         </button>
       </div>
       {says ? (

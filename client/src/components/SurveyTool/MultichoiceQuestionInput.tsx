@@ -2,6 +2,7 @@ import { useId } from 'react';
 import { optionsOf } from '../../../../shared/questions/answerValue.mjs';
 import { FormGroup, Input, Label } from 'reactstrap';
 import styles from './SurveyTool.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type MultichoiceQuestionInputProps = {
   questionId: string | number;
@@ -26,7 +27,7 @@ export const buildMultichoiceOptionClassName = ({
   [String(baseClassName || ''), isSelected ? String(selectedClassName || '') : ''].filter(Boolean).join(' ');
 
 /** How many options a choice question takes, in the words its card and the interview's drafts both show. */
-export const choiceKindLabel = (isSingleSelect: unknown): string => (isSingleSelect ? 'Pick one' : 'Pick any');
+export const choiceKindLabel = (isSingleSelect: unknown): string => (isSingleSelect ? tr('Pick one') : tr('Pick any'));
 
 // A last word longer than this (a link, a long compound) may need to break, so the pill does not hold it on a line.
 const PROMPT_END_WORD_MAX = 20;
@@ -92,7 +93,7 @@ const MultichoiceQuestionInput = ({
   if (duplicateLabels.length > 0) {
     return (
       <FormGroup id={styles.multiChoice}>
-        <div role="alert">Multichoice options must have unique labels.</div>
+        <div role="alert">{tr('Multichoice options must have unique labels.')}</div>
       </FormGroup>
     );
   }

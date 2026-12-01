@@ -6,7 +6,7 @@ import { TestMemoryRouter as MemoryRouter } from 'testUtils/TestMemoryRouter';
 import { normalizeScssContract } from 'testUtils/scssContractAssertions';
 
 import AboutPage, { getAboutDemoSessionPath } from './AboutPage';
-import { ABOUT_DEMO_SESSION_SLUG } from './AboutPageContent';
+import { ABOUT_DEMO_SESSION_SLUG, PRACTICE_ENTRIES } from './AboutPageContent';
 import { KNOWN_SESSIONS } from '../../utilities/session/knownSessionsFile';
 
 const mutableEnv = process.env as Record<string, string | undefined>;
@@ -422,7 +422,7 @@ describe('AboutPage', () => {
     const practice = within(screen.getByTestId('ce-about-used-by'));
     expect(practice.getByRole('link', { name: 'Reverse Alignment salon · RadicalxChange 2026' })).toHaveAttribute(
       'href',
-      'https://luma.com/6ls6lr33',
+      'https://www.radicalxchange.org/updates/blog/a-call-for-civic-tech-stewards/',
     );
     expect(practice.getByText(/RadicalxChange hosted its second Reverse Alignment salon/)).toBeVisible();
     expect(practice.getByRole('heading', { name: 'Cosmos × FIRE grants' })).toBeVisible();
@@ -700,5 +700,22 @@ describe('AboutPage', () => {
     expect(contextTheme).toContain('recognition-logo-border: var(--ce-status-info),');
     expect(classicTheme).toContain('recognition-logo-backing: transparent,');
     expect(classicTheme).toContain('recognition-logo-border: transparent,');
+  });
+});
+
+describe('About title links in other languages', () => {
+  // PracticeTitle finds each linked name in the translated title, so a translation that respells one loses its link.
+  it('keeps every linked organisation name in each language', () => {
+    const folder = path.join(__dirname, '../../locales');
+    const linked = PRACTICE_ENTRIES.filter((entry) => entry.titleLinks?.length);
+    expect(linked.length).toBeGreaterThan(0);
+    for (const name of fs.readdirSync(folder).filter((file) => file.endsWith('.json'))) {
+      const catalogue = JSON.parse(fs.readFileSync(path.join(folder, name), 'utf8')) as Record<string, unknown>;
+      for (const entry of linked) {
+        for (const link of entry.titleLinks ?? []) {
+          expect({ name, text: String(catalogue[entry.title]).includes(link.text) }).toEqual({ name, text: true });
+        }
+      }
+    }
   });
 });

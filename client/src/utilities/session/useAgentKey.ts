@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { tr } from '../i18n/translate';
 import { AGENTS_SIGNED_OUT_EVENT, agentKeyErrorMessage, type AgentDelegateKey } from './agentHandoff';
 
 /** How long after each failed quiet try the next one waits; after the last, the card says no key was added. */
@@ -73,7 +74,7 @@ export const useAgentKey = (
             ]),
       ]).finally(() => clearTimeout(timer));
       // One that has already ended is no key: asking again at once would only get the same.
-      if (!stillGood(made)) throw new Error('the key had already ended');
+      if (!stillGood(made)) throw new Error(tr('the key had already ended'));
       if (mine === round.current) setKey(made);
     } catch (err) {
       if (mine !== round.current) return;

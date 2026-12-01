@@ -11,6 +11,7 @@ import {
   writeSponsoredBootstrapFundingContext,
 } from '../../../utilities/session/sponsoredBootstrapFunding.js';
 import { toStr } from '../../../utilities/shared/primitives.js';
+import { tr } from '../../../utilities/i18n/translate';
 import { normalizeBaseUrl } from '../../../utilities/urlUtils.js';
 import { buildEmptyProvisionedSponsoredContext } from '../sessionWizardGateUtils';
 import {
@@ -175,13 +176,13 @@ const useSponsoredBundleLifecycle = ({
   const submitSponsoredBundleKey = useCallback(() => {
     const nextKey = toStr(activeSponsoredBundleKeyState.input).trim();
     if (!bundleId) {
-      setSponsoredBundleStatus({ tone: 'error', message: 'Malformed sponsored link.', retryable: false });
+      setSponsoredBundleStatus({ tone: 'error', message: tr('Malformed sponsored link.'), retryable: false });
       return;
     }
     if (!nextKey) {
       setSponsoredBundleStatus({
         tone: 'error',
-        message: 'Enter the sponsored bundle decryption key to continue.',
+        message: tr('Enter the sponsored bundle decryption key to continue.'),
         retryable: false,
         requiresKey: true,
       });
@@ -192,7 +193,7 @@ const useSponsoredBundleLifecycle = ({
       input: nextKey,
       submitted: nextKey,
     });
-    setSponsoredBundleStatus({ tone: 'info', message: 'Loading sponsored bundle…', retryable: false });
+    setSponsoredBundleStatus({ tone: 'info', message: tr('Loading sponsored bundle…'), retryable: false });
   }, [activeSponsoredBundleKeyState.input, bundleId]);
 
   const buildRestoredSponsoredWorkerSecrets = useCallback(
@@ -459,7 +460,7 @@ const useSponsoredBundleLifecycle = ({
           if (cancelled) return;
           restoreSponsoredBundleOverrides();
           sponsoredBundleTerminalTxIdRef.current = bundleId;
-          setSponsoredBundleStatus({ tone: 'error', message: 'Sponsored bundle expired.', retryable: false });
+          setSponsoredBundleStatus({ tone: 'error', message: tr('Sponsored bundle expired.'), retryable: false });
           return;
         }
         applySponsoredBundleOverrides(cachedSponsoredBundle, activeApplyKey, bundleId);
@@ -472,7 +473,7 @@ const useSponsoredBundleLifecycle = ({
       }
       if (!bundleId) {
         restoreSponsoredBundleOverrides();
-        setSponsoredBundleStatus({ tone: 'error', message: 'Malformed sponsored link.', retryable: false });
+        setSponsoredBundleStatus({ tone: 'error', message: tr('Malformed sponsored link.'), retryable: false });
         return;
       }
       if (!bundleKey && sponsoredBundleTerminalTxIdRef.current === bundleId) return;
@@ -480,14 +481,14 @@ const useSponsoredBundleLifecycle = ({
         restoreSponsoredBundleOverrides();
         setSponsoredBundleStatus({
           tone: 'info',
-          message: 'Enter the sponsored bundle decryption key to continue.',
+          message: tr('Enter the sponsored bundle decryption key to continue.'),
           retryable: false,
           requiresKey: true,
         });
         return;
       }
 
-      setSponsoredBundleStatus({ tone: 'info', message: 'Loading sponsored bundle…', retryable: false });
+      setSponsoredBundleStatus({ tone: 'info', message: tr('Loading sponsored bundle…'), retryable: false });
       try {
         const result = await readSponsoredBundleFromArweave({
           txId: bundleId,
@@ -528,7 +529,7 @@ const useSponsoredBundleLifecycle = ({
           await writeSessionWizardSponsoredBundleCache(bundleId, null);
           if (cancelled) return;
           sponsoredBundleTerminalTxIdRef.current = bundleId;
-          setSponsoredBundleStatus({ tone: 'error', message: 'Sponsored bundle expired.', retryable: false });
+          setSponsoredBundleStatus({ tone: 'error', message: tr('Sponsored bundle expired.'), retryable: false });
           return;
         }
         if (code === 'decrypt_failed') {
@@ -542,7 +543,7 @@ const useSponsoredBundleLifecycle = ({
           });
           setSponsoredBundleStatus({
             tone: 'error',
-            message: 'Failed to decrypt sponsored bundle. Enter the key again.',
+            message: tr('Failed to decrypt sponsored bundle. Enter the key again.'),
             retryable: false,
             requiresKey: true,
           });
@@ -552,17 +553,17 @@ const useSponsoredBundleLifecycle = ({
           await writeSessionWizardSponsoredBundleCache(bundleId, null);
           if (cancelled) return;
           sponsoredBundleTerminalTxIdRef.current = bundleId;
-          setSponsoredBundleStatus({ tone: 'error', message: 'Malformed sponsored link.', retryable: false });
+          setSponsoredBundleStatus({ tone: 'error', message: tr('Malformed sponsored link.'), retryable: false });
           return;
         }
         if (code === 'invalid_bundle' || code === 'empty_bundle') {
           await writeSessionWizardSponsoredBundleCache(bundleId, null);
           if (cancelled) return;
           sponsoredBundleTerminalTxIdRef.current = bundleId;
-          setSponsoredBundleStatus({ tone: 'error', message: 'Invalid sponsored bundle.', retryable: false });
+          setSponsoredBundleStatus({ tone: 'error', message: tr('Invalid sponsored bundle.'), retryable: false });
           return;
         }
-        setSponsoredBundleStatus({ tone: 'error', message: 'Failed to load sponsored bundle.', retryable: true });
+        setSponsoredBundleStatus({ tone: 'error', message: tr('Failed to load sponsored bundle.'), retryable: true });
       }
     };
     run();

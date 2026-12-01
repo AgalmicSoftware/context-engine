@@ -4,6 +4,7 @@ import { resolveSessionCapabilityProjection } from '../../utilities/session/sess
 import styles from './UserPage.module.scss';
 import UserPageSbtSection from './UserPageSbtSection';
 import UserPageWorkerGroupSection from './UserPageWorkerGroupSection';
+import { tr } from '../../utilities/i18n/translate';
 
 type UserPageMembershipSectionsArgs = {
   account: unknown;
@@ -57,8 +58,8 @@ export const renderUserPageMembershipSections = ({
           showMemberships={showWorkerGroups}
           unavailableMessage={
             !activeSessionSlug
-              ? 'Choose a session to view group memberships.'
-              : 'Group memberships are unavailable for this session.'
+              ? tr('Choose a session to view group memberships.')
+              : tr('Group memberships are unavailable for this session.')
           }
         />
       )}

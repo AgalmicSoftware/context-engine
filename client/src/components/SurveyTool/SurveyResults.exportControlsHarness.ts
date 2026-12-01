@@ -1,3 +1,4 @@
+// i18n-ignore-file: test harness for the export tests: fixture data and queries, never shown in the app
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { expect, jest } from '@jest/globals';
 

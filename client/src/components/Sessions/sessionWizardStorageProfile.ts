@@ -8,6 +8,8 @@ import {
   normalizeSessionStoragePayloadAccessMode,
 } from '../../utilities/storage/sessionStorageConfig.js';
 
+// i18n-ignore-file: not shown: payloadAccessControl.label is saved session config; only tests read the display copy
+
 export const SESSION_STORAGE_BACKENDS = STORAGE_BACKENDS;
 export {
   SESSION_STORAGE_PAYLOAD_ACCESS_MODES,

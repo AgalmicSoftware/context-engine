@@ -9,6 +9,7 @@ import { CLOUDFLARE_NATIVE_DEPLOY_URL } from '../../variables/publicDeploymentCo
 import { createCloudflareNativeSetupSecrets } from '../../utilities/worker/cloudflareNativeDeploy.js';
 import { copyText } from '../../utilities/ui/copyText';
 import type { SessionWizardVerifiedWorkerConnection } from './sessionWizardNativeWorkerVerification';
+import { tr } from '../../utilities/i18n/translate';
 
 type DeployForm = {
   workerName?: string;
@@ -204,7 +205,7 @@ const WorkerDeploySection = ({
     setNativeProgress((progress) => (progress ? 'generated' : ''));
     setNativeStatus((status) =>
       status && currentNativeSetupSecrets
-        ? 'The Session Worker URL changed. Verify this exact Worker identity before deploying the session.'
+        ? tr('The Session Worker URL changed. Verify this exact Worker identity before deploying the session.')
         : '',
     );
   }, [currentNativeSetupSecrets, nativeSetupIdentity, nativeVerificationIdentity]);
@@ -218,7 +219,7 @@ const WorkerDeploySection = ({
     setCopiedNativeField('');
     setNativeProgress(currentNativeSetupSecrets ? 'generated' : '');
     setNativeStatus(
-      'Session requirements changed. Verify this exact Worker configuration before deploying the session.',
+      tr('Session requirements changed. Verify this exact Worker configuration before deploying the session.'),
     );
   }, [currentNativeSetupSecrets, deployVerifiedInUi]);
 
@@ -229,42 +230,46 @@ const WorkerDeploySection = ({
       onNativeTemplateSetupGenerated?.(nativeSetupIdentity);
       setNativeSetupError('');
       setNativeProgress('generated');
-      setNativeStatus('Setup values generated in this tab. Copy each value into Cloudflare.');
+      setNativeStatus(tr('Setup values generated in this tab. Copy each value into Cloudflare.'));
       setCopiedNativeField('');
       setVerifiedNativeIdentity('');
     } catch (error) {
       setNativeSetupSecrets(null);
       setNativeSetupSecretsIdentity('');
-      setNativeSetupError(error instanceof Error ? error.message : 'Secure setup-secret generation failed.');
+      setNativeSetupError(error instanceof Error ? error.message : tr('Secure setup-secret generation failed.'));
     }
   };
   const copyNativeValue = async (label: string, value: string, testId: string) => {
     if (await copyText(value)) {
       setCopiedNativeField(label);
-      setNativeStatus(`${label} copied. The value is not shown in this status message.`);
+      setNativeStatus(tr('{label} copied. The value is not shown in this status message.', { label }));
       return;
     }
     setCopiedNativeField('');
     const field = document.querySelector<HTMLInputElement>(`[data-testid="${testId}"]`);
     field?.focus();
     field?.select();
-    setNativeStatus(`Copying isn't allowed here, so ${label} is selected. Copy it yourself.`);
+    setNativeStatus(tr("Copying isn't allowed here, so {label} is selected. Copy it yourself.", { label }));
   };
   const verifyNativeDeployment = async () => {
     const candidate = String(displayedWorkerUrl || '').trim();
     if (!candidate) {
-      setNativeStatus('Paste the deployed Worker URL into the Worker URL field before verification.');
+      setNativeStatus(tr('Paste the deployed Worker URL into the Worker URL field before verification.'));
       return;
     }
     if (!verifyNativeWorker) {
       setNativeProgress('opened');
-      setNativeStatus('Session verification is unavailable. Keep this setup open and retry from the session wizard.');
+      setNativeStatus(
+        tr('Session verification is unavailable. Keep this setup open and retry from the session wizard.'),
+      );
       return;
     }
     setNativeProgress('verifying');
     setVerifiedNativeIdentity('');
     setNativeStatus(
-      'Writing required session config and AI secrets, then verifying signed config acceptance, Worker reachability, and browser-origin access…',
+      tr(
+        'Writing required session config and AI secrets, then verifying signed config acceptance, Worker reachability, and browser-origin access…',
+      ),
     );
     const requestedIdentity = nativeVerificationIdentity;
     try {
@@ -286,15 +291,19 @@ const WorkerDeploySection = ({
           .toLowerCase() !== nativeSessionSlug.toLowerCase()
       ) {
         setNativeProgress('generated');
-        setNativeStatus('Worker verification returned a different session identity. Check the Worker URL and retry.');
+        setNativeStatus(
+          tr('Worker verification returned a different session identity. Check the Worker URL and retry.'),
+        );
         return;
       }
       setVerifiedNativeIdentity(requestedIdentity);
       setNativeProgress('verified');
       setNativeStatus(
         bootstrap.configRevision
-          ? `Session Worker verified at revision ${bootstrap.configRevision}. You can deploy the session.`
-          : 'Session Worker verified. You can deploy the session.',
+          ? tr('Session Worker verified at revision {revision}. You can deploy the session.', {
+              revision: bootstrap.configRevision,
+            })
+          : tr('Session Worker verified. You can deploy the session.'),
       );
       onNativeWorkerVerified?.(bootstrap);
     } catch (error) {
@@ -306,8 +315,14 @@ const WorkerDeploySection = ({
       const detail = error instanceof Error ? error.message.trim().replace(/\.$/, '') : '';
       setNativeStatus(
         error instanceof TypeError
-          ? 'The Worker could not be reached, or its CORS policy rejected this browser origin. Check Cloudflare and retry.'
-          : `Worker verification failed${detail ? `: ${detail}` : ''}. Check the Worker URL and session identity, then retry.`,
+          ? tr(
+              'The Worker could not be reached, or its CORS policy rejected this browser origin. Check Cloudflare and retry.',
+            )
+          : detail
+            ? tr('Worker verification failed: {detail}. Check the Worker URL and session identity, then retry.', {
+                detail,
+              })
+            : tr('Worker verification failed. Check the Worker URL and session identity, then retry.'),
       );
     }
   };
@@ -322,7 +337,7 @@ const WorkerDeploySection = ({
           data-testid={`ce-wizard-cloudflare-native-copy-${label.toLowerCase().replace(/_/g, '-')}`}
           onClick={() => void copyNativeValue(label, value, testId)}
         >
-          {copiedNativeField === label ? 'Copied' : 'Copy'}
+          {copiedNativeField === label ? tr('Copied') : tr('Copy')}
         </Button>
       </div>
     </FormGroup>
@@ -340,13 +355,15 @@ const WorkerDeploySection = ({
           if (event.currentTarget.open && chosenRecoveryKey === null) changeRecoveryKey('');
         }}
       >
-        <summary>Advanced: use my own recovery key</summary>
+        <summary>{tr('Advanced: use my own recovery key')}</summary>
         <div className={styles.fieldLabelRow}>
-          <Label for="ce-wizard-recovery-key-input">Your recovery key</Label>
+          <Label for="ce-wizard-recovery-key-input">{tr('Your recovery key')}</Label>
           <SetupHelp
             id="ce-wizard-recovery-key-input"
-            label="Your recovery key"
-            help="Optional. Enter 64 hex characters or generate a key in this tab. Keep a private copy before deploying. This value is never saved in a wizard draft."
+            label={tr('Your recovery key')}
+            help={tr(
+              'Optional. Enter 64 hex characters or generate a key in this tab. Keep a private copy before deploying. This value is never saved in a wizard draft.',
+            )}
           />
         </div>
         <Input
@@ -363,7 +380,7 @@ const WorkerDeploySection = ({
           className={styles.secondaryButton}
           onClick={() => setRevealOperatorKey(!revealOperatorKey)}
         >
-          {revealOperatorKey ? 'Hide supplied key' : 'Reveal supplied key'}
+          {revealOperatorKey ? tr('Hide supplied key') : tr('Reveal supplied key')}
         </Button>
         <Button
           type="button"
@@ -374,47 +391,48 @@ const WorkerDeploySection = ({
               changeRecoveryKey(createCloudflareNativeSetupSecrets().storageEnvelopeKek);
               setNativeSetupError('');
             } catch {
-              setNativeSetupError('Secure key generation is unavailable.');
+              setNativeSetupError(tr('Secure key generation is unavailable.'));
             }
           }}
         >
-          Generate locally
+          {tr('Generate locally')}
         </Button>
         <Button type="button" className={styles.secondaryButton} onClick={() => changeRecoveryKey(null)}>
-          Use a generated deployment key
+          {tr('Use a generated deployment key')}
         </Button>
         {chosenRecoveryKey !== null && !/^[0-9a-f]{64}$/i.test(recoveryKeyInput) && (
-          <p className={styles.errorText}>Use exactly 64 hex characters.</p>
+          <p className={styles.errorText}>{tr('Use exactly 64 hex characters.')}</p>
         )}
         {currentNativeSetupSecrets &&
           recoveryKeyInput !== currentNativeSetupSecrets.storageEnvelopeKek &&
           recoveryKeyInput && (
             <p className={styles.helperText}>
-              Select Replace setup values to use this key in the manual Cloudflare deployment.
+              {tr('Select Replace setup values to use this key in the manual Cloudflare deployment.')}
             </p>
           )}
       </details>
       {fingerprint && (
         <p className={styles.helperText} style={{ overflowWrap: 'anywhere' }}>
-          Recovery key fingerprint: {fingerprint}
+          {tr('Recovery key fingerprint: {fingerprint}', { fingerprint })}
         </p>
       )}
       {nativeVerificationEnabled && (
         <section className={styles.cloudflareNativeDeployCard} aria-labelledby="ce-cloudflare-native-deploy-title">
           <div>
             <h3 id="ce-cloudflare-native-deploy-title" className={styles.cloudflareNativeDeployTitle}>
-              Deploy or attach a Session Worker
+              {tr('Deploy or attach a Session Worker')}
             </h3>
             <p className={styles.helperText}>
-              Deploy the full Worker into your Cloudflare account, or paste an existing compatible Worker URL and verify
-              it. No Cloudflare API token, Context Engine deploy helper, OAuth grant, or installed agent is used by this
-              path.
+              {tr(
+                'Deploy the full Worker into your Cloudflare account, or paste an existing compatible Worker URL and verify it. No Cloudflare API token, Context Engine deploy helper, OAuth grant, or installed agent is used by this path.',
+              )}
             </p>
           </div>
           {agentHttpEnabled && (
             <p className={styles.helperText}>
-              Agent HTTP uses this same Worker. Set its fresh AGENT_MANAGED_ROOT_SECRET in Cloudflare’s encrypted secret
-              fields before verification. Keep it separate from the login and storage secrets.
+              {tr(
+                'Agent HTTP uses this same Worker. Set its fresh AGENT_MANAGED_ROOT_SECRET in Cloudflare’s encrypted secret fields before verification. Keep it separate from the login and storage secrets.',
+              )}
             </p>
           )}
           {nativeDeployUrl ? (
@@ -424,17 +442,21 @@ const WorkerDeploySection = ({
               data-testid={E2E_TESTIDS.WIZARD_CLOUDFLARE_NATIVE_GENERATE}
               onClick={generateNativeSetupSecrets}
             >
-              {currentNativeSetupSecrets ? 'Replace setup values' : 'Generate setup values'}
+              {currentNativeSetupSecrets ? tr('Replace setup values') : tr('Generate setup values')}
             </Button>
           ) : null}
           {currentNativeSetupSecrets && (
             <>
               <ol data-testid="ce-wizard-cloudflare-native-checklist">
-                <li>Copy the {agentHttpEnabled ? 'five' : 'four'} setup values below.</li>
-                <li>Open Cloudflare and complete the dashboard deployment in the new tab.</li>
-                <li>Return here and paste the resulting workers.dev URL into the Worker URL field.</li>
                 <li>
-                  Sign the initial config and AI-secret write, then verify the exact Worker and browser-origin access.
+                  {agentHttpEnabled ? tr('Copy the five setup values below.') : tr('Copy the four setup values below.')}
+                </li>
+                <li>{tr('Open Cloudflare and complete the dashboard deployment in the new tab.')}</li>
+                <li>{tr('Return here and paste the resulting workers.dev URL into the Worker URL field.')}</li>
+                <li>
+                  {tr(
+                    'Sign the initial config and AI-secret write, then verify the exact Worker and browser-origin access.',
+                  )}
                 </li>
               </ol>
               <div className={styles.cloudflareNativeDeployGrid}>
@@ -467,16 +489,18 @@ const WorkerDeploySection = ({
                   )}
               </div>
               {agentHttpEnabled && !currentNativeSetupSecrets.agentManagedRootSecret && (
-                <p className={styles.helperText}>Replace setup values to generate the agent signing secret.</p>
+                <p className={styles.helperText}>{tr('Replace setup values to generate the agent signing secret.')}</p>
               )}
             </>
           )}
           {nativeSetupError && <div className={styles.errorText}>{nativeSetupError}</div>}
           {currentNativeSetupSecrets && !nativeSessionSlug && (
-            <div className={styles.errorText}>Enter the session slug before opening Cloudflare.</div>
+            <div className={styles.errorText}>{tr('Enter the session slug before opening Cloudflare.')}</div>
           )}
           {currentNativeSetupSecrets && !nativeAdminAddress && (
-            <div className={styles.errorText}>Connect or sign in as the session admin before opening Cloudflare.</div>
+            <div className={styles.errorText}>
+              {tr('Connect or sign in as the session admin before opening Cloudflare.')}
+            </div>
           )}
           {nativeDeployReady && (
             <a
@@ -487,16 +511,20 @@ const WorkerDeploySection = ({
               data-testid={E2E_TESTIDS.WIZARD_CLOUDFLARE_NATIVE_DEPLOY}
               onClick={() => {
                 setNativeProgress('opened');
-                setNativeStatus('Cloudflare opened in a new tab. Finish deployment there, then return to verify.');
+                setNativeStatus(tr('Cloudflare opened in a new tab. Finish deployment there, then return to verify.'));
               }}
             >
-              Open Cloudflare deployment
+              {tr('Open Cloudflare deployment')}
             </a>
           )}
           <div className={styles.helperText}>
             {currentNativeSetupSecrets
-              ? "Paste the displayed values into Cloudflare. The 64-character secrets stay only in this tab and Cloudflare's encrypted Worker-secret store. After deployment, paste the resulting workers.dev URL into the Worker URL field."
-              : 'Already have a compatible Session Worker? Paste its URL into the Worker URL field and verify it without generating replacement setup values.'}
+              ? tr(
+                  "Paste the displayed values into Cloudflare. The 64-character secrets stay only in this tab and Cloudflare's encrypted Worker-secret store. After deployment, paste the resulting workers.dev URL into the Worker URL field.",
+                )
+              : tr(
+                  'Already have a compatible Session Worker? Paste its URL into the Worker URL field and verify it without generating replacement setup values.',
+                )}
           </div>
           {currentNativeSetupSecrets || nativeAttachmentReady ? (
             <Button
@@ -507,10 +535,10 @@ const WorkerDeploySection = ({
               onClick={() => void verifyNativeDeployment()}
             >
               {nativeProgress === 'verifying'
-                ? 'Verifying Session Worker…'
+                ? tr('Verifying Session Worker…')
                 : nativeVerificationIsCurrent
-                  ? 'Session Worker verified'
-                  : 'Verify Session Worker'}
+                  ? tr('Session Worker verified')
+                  : tr('Verify Session Worker')}
             </Button>
           ) : null}
           {nativeStatus ? (
@@ -526,13 +554,14 @@ const WorkerDeploySection = ({
       )}
       {shouldUseSponsoredAutoDeployFlow && (
         <div className={styles.statusNote}>
-          Sponsored deploy bundle is ready. The sponsor selects the Worker release for this deployment. Manual bundle
-          URLs and uploads do not change that release. Contact the sponsor if you need a different version.
+          {tr(
+            'Sponsored deploy bundle is ready. The sponsor selects the Worker release for this deployment. Manual bundle URLs and uploads do not change that release. Contact the sponsor if you need a different version.',
+          )}
         </div>
       )}
       {!shouldUseSponsoredAutoDeployFlow && (
         <details className={styles.workerDeployDetails} open={!nativeDeployUrl}>
-          <summary>{nativeDeployUrl ? 'Deploy helper (API token)' : 'Worker deployment'}</summary>
+          <summary>{nativeDeployUrl ? tr('Deploy helper (API token)') : tr('Worker deployment')}</summary>
           <div className={styles.workerDeployPanel}>
             <div className={styles.workerDeployHeader}>
               {deployForm.workerName ? (
@@ -547,7 +576,7 @@ const WorkerDeploySection = ({
               {deployHelperToggle}
               {shouldShowDeployHelperUrlInput && (
                 <FormGroup>
-                  <Label>Deploy-helper URL</Label>
+                  <Label>{tr('Deploy-helper URL')}</Label>
                   <Input
                     value={deployHelperUrl ?? ''}
                     placeholder="https://<deploy-helper-name>.<account-subdomain>.workers.dev/"
@@ -557,14 +586,14 @@ const WorkerDeploySection = ({
                 </FormGroup>
               )}
               <FormGroup key="normal-mode-bundle-url">
-                <Label>Worker bundle URL (release asset)</Label>
+                <Label>{tr('Worker bundle URL (release asset)')}</Label>
                 <Input value={normalModeBundleUrl ?? ''} readOnly data-testid={E2E_TESTIDS.WIZARD_BUNDLE_URL} />
                 <div className={styles.helperText}>{normalModeBundleHelpText}</div>
               </FormGroup>
               {showNormalModeManualBundleControls && (
                 <>
                   <FormGroup key="normal-mode-bundle-url-override">
-                    <Label>Manual bundle URL override (optional)</Label>
+                    <Label>{tr('Manual bundle URL override (optional)')}</Label>
                     <Input
                       type="url"
                       value={normalModeBundleUrlOverride ?? ''}
@@ -579,7 +608,7 @@ const WorkerDeploySection = ({
                     )}
                   </FormGroup>
                   <FormGroup key="normal-mode-bundle-file">
-                    <Label>Upload bundle file (optional)</Label>
+                    <Label>{tr('Upload bundle file (optional)')}</Label>
                     <div className={styles.bundleFileInputRow}>
                       <Input
                         type="file"
@@ -598,13 +627,15 @@ const WorkerDeploySection = ({
                         data-testid={E2E_TESTIDS.WIZARD_CLEAR_BUNDLE_FILE_DEPLOY}
                         disabled={!bundleFile}
                       >
-                        Clear bundle file
+                        {tr('Clear bundle file')}
                       </Button>
                     </div>
                     <div className={styles.helperText}>{normalModeManualBundleHelpText}</div>
                     {bundleFile && (
                       <div className={styles.helperText}>
-                        Using {bundleFile.name || localWorkerBundleFallbackFilePath} for this deploy.
+                        {tr('Using {file} for this deploy.', {
+                          file: bundleFile.name || localWorkerBundleFallbackFilePath,
+                        })}
                       </div>
                     )}
                   </FormGroup>

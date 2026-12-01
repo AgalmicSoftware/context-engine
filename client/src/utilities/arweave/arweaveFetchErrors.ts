@@ -84,6 +84,7 @@ export const createArweaveFetchError = ({
   status = null,
   retryable = false,
   kind = 'unknown',
+  // i18n-ignore: transport error: logged, cached and classified by text (arweaveFailureClassifiers, contractArweaveUploadRuntime)
   message = 'Arweave fetch failed',
   gateway = '',
   attempt = 0,
@@ -98,6 +99,7 @@ export const createArweaveFetchError = ({
   status?: unknown;
   txId?: unknown;
 } = {}): ArweaveFetchError => {
+  // i18n-ignore: transport error: logged, cached and classified by text (arweaveFailureClassifiers, contractArweaveUploadRuntime)
   const err: ArweaveFetchError = new Error(String(message || 'Arweave fetch failed'));
   err.name = 'ArweaveFetchError';
   err.txId = String(txId || '');
@@ -157,10 +159,12 @@ export const createEmptyGatewayResponseError = ({
     kind: 'network',
     gateway,
     attempt,
+    // i18n-ignore: transport error: logged, cached and classified by text (arweaveFailureClassifiers, contractArweaveUploadRuntime)
     message: 'Arweave gateway returned empty response body.',
   });
 
 export const buildFetchTimeoutError = (url: unknown, timeoutMs: unknown, cause: unknown = null): ArweaveFetchError => {
+  // i18n-ignore: transport error: logged, cached and classified by text (arweaveFailureClassifiers, contractArweaveUploadRuntime)
   const err: ArweaveFetchError = new Error(`Arweave fetch timed out after ${timeoutMs}ms`);
   err.name = 'AbortError';
   err.code = 'ETIMEDOUT';

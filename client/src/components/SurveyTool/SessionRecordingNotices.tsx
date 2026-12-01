@@ -4,9 +4,11 @@ import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons';
 import { Button, UncontrolledTooltip } from 'reactstrap';
 import styles from './SurveyTool.module.scss';
 import type { useRollingTranscriptionRecorder } from '../../utilities/audio/useRollingTranscriptionRecorder';
+import { displayLocale, tr } from '../../utilities/i18n/translate';
 
-const RENUMBERED_HELP =
-  'Some voices could not be matched to earlier speech, so they have new numbers. One person may have two: drag one onto the other under Give each person their part.';
+const RENUMBERED_HELP = tr(
+  'Some voices could not be matched to earlier speech, so they have new numbers. One person may have two: drag one onto the other under Give each person their part.',
+);
 
 type SessionRecordingNoticesProps = {
   recorder: Pick<
@@ -36,26 +38,26 @@ export function SessionRecordingNotices({ recorder, capturing, labelCheckTimedOu
   return (
     <>
       {labelCheckTimedOut ? (
-        <div role="status">Speaker label check timed out. Recording is available with plain transcription.</div>
+        <div role="status">{tr('Speaker label check timed out. Recording is available with plain transcription.')}</div>
       ) : null}
       {recorder.labelsUnavailableReason ? (
         <div role="status">
-          {recorder.labelsUnavailableReason} Continuing with plain transcription.{' '}
+          {tr('{reason} Continuing with plain transcription.', { reason: recorder.labelsUnavailableReason })}{' '}
           {recorder.restoreSpeakerLabels ? (
             <Button size="sm" className={styles.sessionRecordingButton} onClick={recorder.restoreSpeakerLabels}>
-              Turn labels back on
+              {tr('Turn labels back on')}
             </Button>
           ) : null}
         </div>
       ) : null}
       {renumberedChunks.length ? (
         <span className={styles.sessionRecordingOption}>
-          <span role="status">Some people may have two numbers.</span>
+          <span role="status">{tr('Some people may have two numbers.')}</span>
           <button
             type="button"
             id={renumberedHelpId}
             className={styles.sessionInterviewHeaderButton}
-            aria-label="About restarted Person numbers"
+            aria-label={tr('About restarted Person numbers')}
             aria-describedby={`${renumberedHelpId}-about`}
           >
             <FontAwesomeIcon icon={faQuestionCircle} />
@@ -72,28 +74,27 @@ export function SessionRecordingNotices({ recorder, capturing, labelCheckTimedOu
         <div className={styles.sessionRecordingWakeNotice} role="status">
           {recorder.hiddenPeriods.map((period, index) => (
             <p key={`${period.startedAt}-${index}`}>
-              The page was hidden{' '}
-              {new Date(period.startedAt).toLocaleTimeString([], {
-                hour: '2-digit',
-                minute: '2-digit',
-                hourCycle: 'h23',
+              {tr('The page was hidden {start}–{end}; recording may have paused.', {
+                start: new Date(period.startedAt).toLocaleTimeString(displayLocale(), {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  hourCycle: 'h23',
+                }),
+                end: new Date(period.endedAt).toLocaleTimeString(displayLocale(), {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  hourCycle: 'h23',
+                }),
               })}
-              –
-              {new Date(period.endedAt).toLocaleTimeString([], {
-                hour: '2-digit',
-                minute: '2-digit',
-                hourCycle: 'h23',
-              })}
-              ; recording may have paused.
             </p>
           ))}
           <Button
             size="sm"
             className={styles.sessionRecordingButton}
             onClick={recorder.dismissHiddenPeriods}
-            aria-label="Dismiss hidden-page notice"
+            aria-label={tr('Dismiss hidden-page notice')}
           >
-            Dismiss
+            {tr('Dismiss')}
           </Button>
         </div>
       ) : null}
@@ -104,19 +105,21 @@ export function SessionRecordingNotices({ recorder, capturing, labelCheckTimedOu
       ) : null}
       {capturing && recorder.microphonePaused ? (
         <div className={styles.sessionRecordingWakeNotice} role="status">
-          Microphone paused by the device. Recording resumes when it returns.
+          {tr('Microphone paused by the device. Recording resumes when it returns.')}
         </div>
       ) : null}
       {capturing && recorder.backBlocked ? (
         <div className={styles.sessionRecordingWakeNotice} role="status">
-          Still recording. Press Stop before leaving.
+          {tr('Still recording. Press Stop before leaving.')}
         </div>
       ) : null}
       {capturing && (recorder.pageHidden || !recorder.wakeLockHeld) ? (
         <div className={styles.sessionRecordingWakeNotice} role="status">
           {recorder.pageHidden
-            ? 'Recording page is hidden. Return to this page; your phone may pause the microphone in the background.'
-            : 'Screen lock is unavailable. Keep this page visible and the screen unlocked.'}
+            ? tr(
+                'Recording page is hidden. Return to this page; your phone may pause the microphone in the background.',
+              )
+            : tr('Screen lock is unavailable. Keep this page visible and the screen unlocked.')}
         </div>
       ) : null}
     </>

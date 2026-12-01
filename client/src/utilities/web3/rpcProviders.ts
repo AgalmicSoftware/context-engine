@@ -259,6 +259,7 @@ const toSponsoredRpcFallbackError = (err: unknown, meta: UnknownRecord = {}): Er
       readRpcErrorField(errorLike, 'shortMessage') ||
       readRpcErrorField(errorLike, 'message') ||
       readRpcErrorField(readRpcErrorField(errorLike, 'error'), 'message') ||
+      // i18n-ignore: technical RPC-layer error; RPC classifiers match these errors
       'Sponsored RPC read failed.',
   );
   const fallbackError = new Error(message);
@@ -790,6 +791,7 @@ const buildReadProviderResolution = (
   const urls = effectiveOrdered.filter((u) => (seen.has(u) ? false : (seen.add(u), true)));
 
   if (urls.length === 0) {
+    // i18n-ignore: developer config error naming a chain id
     throw new Error(`No RPC URL configured for chainId=${id}`);
   }
 
@@ -891,6 +893,7 @@ function _getCachedProvider(chainId: unknown, opts: ReadProviderResolutionOption
         if (pathPreferredSet && pathPreferredSet.has(url)) {
           markRangeTooLargeError(err);
           logPathRpcErrorOnce(url, err, { chainId: id, method, provider: providerLabel });
+          // i18n-ignore: log label
           logVerboseRpcError('PATH RPC error detail', err, {
             chainId: id,
             method,

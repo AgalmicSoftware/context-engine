@@ -1,4 +1,5 @@
 import { runSurveyResultsFallbackQuestionWriteController } from './surveyResultsFallbackQuestionWriteController';
+import { tr } from '../../utilities/i18n/translate';
 
 type SurveyResultsRecord = Record<string, unknown>;
 
@@ -62,7 +63,7 @@ export const buildSurveyResultsFallbackQuestionWritePlan = (
         }
       : {
           id: questionId,
-          prompt: 'Unknown question',
+          prompt: tr('Unknown question'),
         };
 
   return {

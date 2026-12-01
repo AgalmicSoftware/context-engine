@@ -16,6 +16,7 @@ import { fetchWorkerWithAuth } from '../worker/workerAuth.js';
 import { readWorkerCapabilities } from '../worker/workerCapabilities';
 import { defaultStrictAllowDemoFallback } from '../worker/workerSessionResolution.js';
 import { forgetAnalysisCardSaved, noteAnalysisCardSaved } from './analysisCardDrawn';
+import { displayLocale } from '../i18n/translate';
 
 export type SavedAnalysisCardState =
   { status: 'ready'; card: SavedAnalysisCard; savedAt: number } | { status: 'withdrawn' } | { status: 'none' };
@@ -180,4 +181,4 @@ export const subscribeSavedAnalysisCards = (listener: () => void): (() => void) 
 
 // "18 Nov 2026", in the reader's own language.
 export const formatSavedAnalysisCardDate = (savedAt: number): string =>
-  new Date(savedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  new Date(savedAt).toLocaleDateString(displayLocale(), { day: 'numeric', month: 'short', year: 'numeric' });

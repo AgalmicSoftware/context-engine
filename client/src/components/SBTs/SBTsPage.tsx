@@ -68,6 +68,7 @@ import type {
   SBTsPageState,
   UnknownRecord,
 } from './SBTsPage.types';
+import { tr } from '../../utilities/i18n/translate';
 
 const SBTsListComponent = SBTsList as React.ComponentType<Record<string, unknown>>;
 const CreateGroupComponent = CreateGroup as React.ComponentType<Record<string, unknown>>;
@@ -457,7 +458,7 @@ export class SBTsPage extends Component<SBTsPageProps, SBTsPageState> {
         urlHasNoSlug: false,
         onSbtsRoute,
         isCreateRoute,
-        sessionConfigError: 'The selected session context could not be verified.',
+        sessionConfigError: tr('The selected session context could not be verified.'),
       };
     }
 
@@ -609,8 +610,8 @@ export class SBTsPage extends Component<SBTsPageProps, SBTsPageState> {
         role="alert"
         data-testid={E2E_TESTIDS.SESSION_GROUP_CREATION_POLICY_DENIED}
       >
-        <strong>Group creation is limited to session admins</strong>
-        <span>This session’s configuration hides the creation form for other participants.</span>
+        <strong>{tr('Group creation is limited to session admins')}</strong>
+        <span>{tr('This session’s configuration hides the creation form for other participants.')}</span>
       </aside>
     );
     const renderWorkerGroupsPanel = ({
@@ -644,14 +645,16 @@ export class SBTsPage extends Component<SBTsPageProps, SBTsPageState> {
                 onClick={() => (window.location.href = buildPublicRoute(sbtsListPath()))}
                 className={styles.backButton}
               >
-                <FontAwesomeIcon icon={faExpand} /> {`Back to ${t('sbts')}`}
+                <FontAwesomeIcon icon={faExpand} /> {tr('Back to {sbts}', { sbts: t('sbts') })}
               </button>
             </div>
           </div>
           {sessionConfigError ? (
             <aside className={styles.advancedExternalNotice} role="alert">
-              <strong>Group creation unavailable</strong>
-              <span>{sessionConfigError} Return to the session and try again.</span>
+              <strong>{tr('Group creation unavailable')}</strong>
+              <span>
+                {sessionConfigError} {tr('Return to the session and try again.')}
+              </span>
             </aside>
           ) : null}
           {!sessionConfigError && canCreateForSession ? (
@@ -696,7 +699,8 @@ export class SBTsPage extends Component<SBTsPageProps, SBTsPageState> {
                   onClick={this.toggleCreateGroup}
                   data-testid={E2E_TESTIDS.SBTS_CREATE_TOGGLE}
                 >
-                  <FontAwesomeIcon icon={faPlus} /> {effectiveShowCreateGroup ? 'Exit Group Creation' : 'Create Group'}
+                  <FontAwesomeIcon icon={faPlus} />{' '}
+                  {effectiveShowCreateGroup ? tr('Exit Group Creation') : tr('Create Group')}
                 </button>
               </div>
             </div>
@@ -828,8 +832,8 @@ export class SBTsPage extends Component<SBTsPageProps, SBTsPageState> {
                   spin
                   className={styles.featuredSectionSpinner}
                   data-testid="embedded-featured-spinner"
-                  aria-label="Refreshing groups"
-                  title="Refreshing groups"
+                  aria-label={tr('Refreshing groups')}
+                  title={tr('Refreshing groups')}
                 />
               )}
               <div className={styles.sbtGrid}>
@@ -863,9 +867,15 @@ export class SBTsPage extends Component<SBTsPageProps, SBTsPageState> {
                       >
                         <div className={sbtPageStyles.iconOverlay}>
                           {isMintingActive ? (
-                            <div className={sbtPageStyles.liveIndicator} aria-label={`${t('minting')} Live`}></div>
+                            <div
+                              className={sbtPageStyles.liveIndicator}
+                              aria-label={tr('{minting} Live', { minting: t('minting') })}
+                            ></div>
                           ) : (
-                            <div className={sbtPageStyles.endedIndicator} aria-label={`${t('minting')} Ended`}></div>
+                            <div
+                              className={sbtPageStyles.endedIndicator}
+                              aria-label={tr('{minting} Ended', { minting: t('minting') })}
+                            ></div>
                           )}
                           {isPasswordLocked && <FontAwesomeIcon icon={faLock} className={sbtPageStyles.lockIcon} />}
                         </div>
@@ -913,7 +923,7 @@ export class SBTsPage extends Component<SBTsPageProps, SBTsPageState> {
                   onClick={() => (window.location.href = buildPublicRoute(sbtsListPath()))}
                   className={styles.backButton}
                 >
-                  <FontAwesomeIcon icon={faExpand} /> View All
+                  <FontAwesomeIcon icon={faExpand} /> {tr('View All')}
                 </button>
                 {canCreateForSession ? (
                   <button
@@ -921,7 +931,7 @@ export class SBTsPage extends Component<SBTsPageProps, SBTsPageState> {
                     onClick={this.toggleCreateGroup}
                     data-testid={E2E_TESTIDS.SBTS_CREATE_TOGGLE}
                   >
-                    <FontAwesomeIcon icon={faPlus} /> {effectiveShowCreateGroup ? 'Exit' : 'Create'}
+                    <FontAwesomeIcon icon={faPlus} /> {effectiveShowCreateGroup ? tr('Exit') : tr('Create')}
                   </button>
                 ) : null}
               </div>

@@ -14,6 +14,7 @@ import { classifySessionModeProfileSupport, type SessionModeProfile } from '../.
 import { CHIPOTLE_LIT_CONFIG_FIELDS } from './sessionWizardWorkerSecretSupport';
 import { fingerprintSessionWizardJson } from './sessionWizardCanonicalJson';
 import { sanitizeSessionSlug as normalizeSlug } from '../../utilities/session/sessionSlug';
+import { tr } from '../../utilities/i18n/translate';
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -128,12 +129,12 @@ const hasUrlCredentials = (value: unknown): boolean => {
 
 const cloneLitCredentialsDescriptor = (value: unknown, path: string): UnknownRecord => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error(`Secret-bearing worker config field "${path}" is not allowed.`);
+    throw new Error(tr('Secret-bearing worker config field "{path}" is not allowed.', { path }));
   }
   return Object.entries(value as UnknownRecord).reduce((acc: UnknownRecord, [key, entry]) => {
     const nextPath = `${path}.${key}`;
     if (!LIT_CREDENTIAL_DESCRIPTOR_FIELDS.has(key) || typeof entry !== 'string' || hasUrlCredentials(entry)) {
-      throw new Error(`Secret-bearing worker config field "${nextPath}" is not allowed.`);
+      throw new Error(tr('Secret-bearing worker config field "{path}" is not allowed.', { path: nextPath }));
     }
     const normalized = entry.trim();
     if (normalized) acc[key] = normalized;
@@ -144,13 +145,13 @@ const cloneLitCredentialsDescriptor = (value: unknown, path: string): UnknownRec
 const clonePublicConfigValue = (value: unknown, path: string, seen: WeakSet<object>): unknown => {
   if (value == null || typeof value === 'string' || typeof value === 'boolean') return value;
   if (typeof value === 'number') {
-    if (!Number.isFinite(value)) throw new Error(`Worker config field "${path}" must be JSON-safe.`);
+    if (!Number.isFinite(value)) throw new Error(tr('Worker config field "{path}" must be JSON-safe.', { path }));
     return value;
   }
   if (typeof value !== 'object') {
-    throw new Error(`Worker config field "${path}" must be JSON-safe.`);
+    throw new Error(tr('Worker config field "{path}" must be JSON-safe.', { path }));
   }
-  if (seen.has(value)) throw new Error(`Worker config field "${path}" must not be circular.`);
+  if (seen.has(value)) throw new Error(tr('Worker config field "{path}" must not be circular.', { path }));
   seen.add(value);
   try {
     if (Array.isArray(value)) {
@@ -169,7 +170,7 @@ const clonePublicConfigValue = (value: unknown, path: string, seen: WeakSet<obje
         isSecretBearingConfigField(key) &&
         !(normalizeSecretFieldKey(key).startsWith('exposes') && typeof entry === 'boolean')
       ) {
-        throw new Error(`Secret-bearing worker config field "${nextPath}" is not allowed.`);
+        throw new Error(tr('Secret-bearing worker config field "{path}" is not allowed.', { path: nextPath }));
       }
       next[key] = clonePublicConfigValue(entry, nextPath, seen);
     }
@@ -181,7 +182,7 @@ const clonePublicConfigValue = (value: unknown, path: string, seen: WeakSet<obje
 
 const clonePublicConfig = (value: unknown): UnknownRecord => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error('Prepared worker config must be an object.');
+    throw new Error(tr('Prepared worker config must be an object.'));
   }
   return clonePublicConfigValue(value, 'config', new WeakSet()) as UnknownRecord;
 };
@@ -216,14 +217,14 @@ const expectedForWorker = (expected: UnknownRecord, readback: UnknownRecord): Un
 const verifyExpectedPublicConfigValue = (expected: unknown, actual: unknown, path: string): void => {
   if (Array.isArray(expected)) {
     if (!Array.isArray(actual) || actual.length !== expected.length) {
-      throw new Error(`Worker config verification failed: public config mismatch at "${path}".`);
+      throw new Error(tr('Worker config verification failed: public config mismatch at "{path}".', { path }));
     }
     expected.forEach((entry, index) => verifyExpectedPublicConfigValue(entry, actual[index], `${path}[${index}]`));
     return;
   }
   if (expected && typeof expected === 'object') {
     if (!actual || typeof actual !== 'object' || Array.isArray(actual)) {
-      throw new Error(`Worker config verification failed: public config mismatch at "${path}".`);
+      throw new Error(tr('Worker config verification failed: public config mismatch at "{path}".', { path }));
     }
     const expectedKeys = Object.keys(expected as UnknownRecord).sort();
     const actualKeys = Object.keys(actual as UnknownRecord).sort();
@@ -231,13 +232,24 @@ const verifyExpectedPublicConfigValue = (expected: unknown, actual: unknown, pat
     const missingKeys = expectedKeys.filter((key) => !actualKeys.includes(key));
     const unexpectedKeys = actualKeys.filter((key) => !expectedKeys.includes(key));
     if (missingKeys.length || unexpectedKeys.length) {
-      const detail = [
-        missingKeys.length ? `missing ${missingKeys.join(', ')}` : '',
-        unexpectedKeys.length ? `unexpected ${unexpectedKeys.join(', ')}` : '',
-      ]
-        .filter(Boolean)
-        .join('; ');
-      throw new Error(`Worker config verification failed: public config mismatch at "${path}" (${detail}).`);
+      const missing = missingKeys.join(', ');
+      const unexpected = unexpectedKeys.join(', ');
+      throw new Error(
+        !unexpected
+          ? tr('Worker config verification failed: public config mismatch at "{path}" (missing {missing}).', {
+              path,
+              missing,
+            })
+          : !missing
+            ? tr('Worker config verification failed: public config mismatch at "{path}" (unexpected {unexpected}).', {
+                path,
+                unexpected,
+              })
+            : tr(
+                'Worker config verification failed: public config mismatch at "{path}" (missing {missing}; unexpected {unexpected}).',
+                { path, missing, unexpected },
+              ),
+      );
     }
     Object.entries(expected as UnknownRecord).forEach(([key, entry]) => {
       verifyExpectedPublicConfigValue(entry, (actual as UnknownRecord)[key], `${path}.${key}`);
@@ -245,7 +257,7 @@ const verifyExpectedPublicConfigValue = (expected: unknown, actual: unknown, pat
     return;
   }
   if (!Object.is(expected, actual)) {
-    throw new Error(`Worker config verification failed: public config mismatch at "${path}".`);
+    throw new Error(tr('Worker config verification failed: public config mismatch at "{path}".', { path }));
   }
 };
 
@@ -264,7 +276,7 @@ const buildComparableActualPublicConfig = ({
     Object.prototype.hasOwnProperty.call(config, WORKER_CANONICAL_PUBLICATION_REVISION_KEY) &&
     toTrimmedString(config[WORKER_CANONICAL_PUBLICATION_REVISION_KEY]) !== revision
   ) {
-    throw new Error('Worker config verification failed: publication revision mismatch.');
+    throw new Error(tr('Worker config verification failed: publication revision mismatch.'));
   }
   const comparableConfig = { ...config };
   ignoredFields.forEach((key) => {
@@ -290,6 +302,7 @@ const resolveConfigRevision = ({
 }): string => {
   const revision = toTrimmedString(configRevision || derivedRevision);
   if (!REVISION_PATTERN.test(revision)) {
+    // i18n-ignore: developer error; the wizard always derives a valid revision
     throw new Error('Worker config revision must be a non-secret identifier of 1-128 safe characters.');
   }
   return revision;
@@ -316,7 +329,7 @@ const getPublicConfigFromResponse = (body: UnknownRecord): UnknownRecord => {
     !Array.isArray(candidate) &&
     Object.prototype.hasOwnProperty.call(candidate, 'litCredentials')
   ) {
-    throw new Error('Public worker config response exposed litCredentials.');
+    throw new Error(tr('Public worker config response exposed litCredentials.'));
   }
   return clonePublicConfig(candidate);
 };
@@ -389,12 +402,14 @@ const withSwitchesTheWorkerHas = async <T extends UnknownRecord>(
   if (asked.includes('contextCardsEnabled')) {
     if (!features) {
       throw new Error(
-        "The Session Worker couldn't be checked for Context cards, so the settings weren't saved. Try again.",
+        tr("The Session Worker couldn't be checked for Context cards, so the settings weren't saved. Try again."),
       );
     }
     if (!features.includes('context_cards_v1')) {
       throw new Error(
-        'This Session Worker is too old to keep Context cards. Untick Context cards under Context, or update the Worker, then try again.',
+        tr(
+          'This Session Worker is too old to keep Context cards. Untick Context cards under Context, or update the Worker, then try again.',
+        ),
       );
     }
   }
@@ -434,13 +449,15 @@ export const withStoredConfigKept = async <T extends UnknownRecord>({
       headers: { Accept: 'application/json', 'X-Session-Slug': slug },
     });
   } catch {
-    throw new Error("The Session Worker couldn't be reached, so the settings weren't saved. Try again.");
+    throw new Error(tr("The Session Worker couldn't be reached, so the settings weren't saved. Try again."));
   }
   // No session there yet: it is made as the page says.
   if (response.status === 404) return withSwitchesTheWorkerHas(config, switches, workerOrigin, slug, fetchImpl);
   if (!response.ok) {
     throw new Error(
-      `The Session Worker's settings couldn't be read (${response.status}), so the settings weren't saved. Try again.`,
+      tr("The Session Worker's settings couldn't be read ({status}), so the settings weren't saved. Try again.", {
+        status: response.status,
+      }),
     );
   }
   const stored = getPublicConfigFromResponse(await readResponseJson(response));
@@ -477,19 +494,29 @@ export const withStoredConfigKept = async <T extends UnknownRecord>({
   return withSwitchesTheWorkerHas(next as T, cardsTicked ? ['contextCardsEnabled'] : [], workerOrigin, slug, fetchImpl);
 };
 
-const assertReachableWorkerCanonicalProfile = (profile: unknown, context: string): SessionModeProfile => {
+// prepared: the config about to be written; otherwise the one the Worker read back.
+const assertReachableWorkerCanonicalProfile = (profile: unknown, prepared: boolean): SessionModeProfile => {
   const support = classifySessionModeProfileSupport(profile);
   if (support.status !== 'reachable') {
     const firstIssue = support.validation.issues[0];
+    const at = firstIssue ? { path: firstIssue.path || 'profile', code: firstIssue.code } : null;
     throw new Error(
-      `${context} failed: unsupported session mode profile${
-        firstIssue ? ` at "${firstIssue.path || 'profile'}" (${firstIssue.code})` : ''
-      }.`,
+      prepared
+        ? at
+          ? tr('Prepared worker config failed: unsupported session mode profile at "{path}" ({code}).', at)
+          : tr('Prepared worker config failed: unsupported session mode profile.')
+        : at
+          ? tr('Worker config verification failed: unsupported session mode profile at "{path}" ({code}).', at)
+          : tr('Worker config verification failed: unsupported session mode profile.'),
     );
   }
   const reachableProfile = profile as SessionModeProfile;
   if (reachableProfile.authority.mode !== 'worker_canonical') {
-    throw new Error(`${context} is not worker_canonical.`);
+    throw new Error(
+      prepared
+        ? tr('Prepared worker config is not worker_canonical.')
+        : tr('Worker config verification is not worker_canonical.'),
+    );
   }
   return reachableProfile;
 };
@@ -508,12 +535,12 @@ const verifyCriticalWorkerConfigFields = ({
   environment?: DiscoveryEnvironment;
 }): void => {
   if (normalizeSlug(config.slug) !== slug) {
-    throw new Error('Worker config verification failed: session slug mismatch.');
+    throw new Error(tr('Worker config verification failed: session slug mismatch.'));
   }
   if (normalizeSessionId(config.sessionIdHex || config.sessionId) !== sessionId) {
-    throw new Error('Worker config verification failed: session ID mismatch.');
+    throw new Error(tr('Worker config verification failed: session ID mismatch.'));
   }
-  assertReachableWorkerCanonicalProfile(config.sessionModeProfile, 'Worker config verification');
+  assertReachableWorkerCanonicalProfile(config.sessionModeProfile, false);
   let representedWorkerOrigin = '';
   try {
     representedWorkerOrigin = parseSessionWorkerDiscoveryOrigin(config.corsWorkerUrl, { environment });
@@ -521,7 +548,7 @@ const verifyCriticalWorkerConfigFields = ({
     representedWorkerOrigin = '';
   }
   if (representedWorkerOrigin !== workerOrigin) {
-    throw new Error('Worker config verification failed: CORS worker origin mismatch.');
+    throw new Error(tr('Worker config verification failed: CORS worker origin mismatch.'));
   }
 };
 
@@ -579,19 +606,25 @@ export const persistAndVerifySessionWizardWorkerConfig = async ({
   try {
     workerOrigin = parseSessionWorkerDiscoveryOrigin(workerUrl, { environment });
   } catch {
-    throw new Error('A validated worker origin is required.');
+    throw new Error(tr('A validated worker origin is required.'));
   }
   const normalizedSlug = normalizeSlug(slug);
-  if (!normalizedSlug) throw new Error('A valid session slug is required for worker config persistence.');
+  if (!normalizedSlug) throw new Error(tr('A valid session slug is required for worker config persistence.'));
   const normalizedSessionId = normalizeSessionId(sessionId);
-  if (!normalizedSessionId) throw new Error('A valid 16-byte session ID is required for worker config persistence.');
+  if (!normalizedSessionId) {
+    throw new Error(tr('A valid 16-byte session ID is required for worker config persistence.'));
+  }
   const normalizedAdminAddress = normalizeAdminAddress(adminAddress);
-  if (!normalizedAdminAddress) throw new Error('A valid admin address is required for worker config persistence.');
+  if (!normalizedAdminAddress) {
+    throw new Error(tr('A valid admin address is required for worker config persistence.'));
+  }
+  // i18n-ignore: developer error; the wizard always passes a signer
   if (typeof signAdminAction !== 'function') throw new Error('Worker config signing is unavailable.');
+  // i18n-ignore: developer error; fetch is the default transport
   if (typeof fetchImpl !== 'function') throw new Error('Worker config transport is unavailable.');
 
   const preparedConfig = clonePublicConfig(config);
-  assertReachableWorkerCanonicalProfile(preparedConfig.sessionModeProfile, 'Prepared worker config');
+  assertReachableWorkerCanonicalProfile(preparedConfig.sessionModeProfile, true);
   const publicConfig = await withStoredConfigKept({
     config: preparedConfig,
     workerOrigin,
@@ -638,7 +671,7 @@ export const persistAndVerifySessionWizardWorkerConfig = async ({
     workerUrl: workerOrigin,
   });
   if (!auth || typeof auth !== 'object' || Array.isArray(auth)) {
-    throw new Error('Worker config signing returned an invalid authorization payload.');
+    throw new Error(tr('Worker config signing returned an invalid authorization payload.'));
   }
 
   const writeResponse = await fetchImpl(`${workerOrigin}/admin/set-config`, {
@@ -668,11 +701,18 @@ export const persistAndVerifySessionWizardWorkerConfig = async ({
       }))
     ) {
       throw Object.assign(
-        new Error('This session is already published. Its earlier settings are live; later edits were not applied.'),
+        new Error(
+          tr('This session is already published. Its earlier settings are live; later edits were not applied.'),
+        ),
         { workerCanonicalAlreadyPublished: true },
       );
     }
-    throw new Error(`Worker config write failed (${writeResponse.status})${detail ? `: ${detail}` : '.'}`);
+    const status = writeResponse.status;
+    throw new Error(
+      detail
+        ? tr('Worker config write failed ({status}): {detail}', { status, detail })
+        : tr('Worker config write failed ({status}).', { status }),
+    );
   }
 
   const delays = Array.isArray(retryDelaysMs)
@@ -692,6 +732,7 @@ export const persistAndVerifySessionWizardWorkerConfig = async ({
       });
     } catch (error) {
       if (attempt >= delays.length) throw error;
+      // i18n-ignore: developer error; sleep has a default
       if (typeof sleep !== 'function') throw new Error('Worker config retry sleep port is unavailable.');
       await sleep(delays[attempt]);
       continue;
@@ -700,11 +741,17 @@ export const persistAndVerifySessionWizardWorkerConfig = async ({
       const readBody = await readResponseJson(readResponse);
       const detail = readResponseError(readBody);
       if (isRetryableConfigReadStatus(readResponse.status) && attempt < delays.length) {
+        // i18n-ignore: developer error; sleep has a default
         if (typeof sleep !== 'function') throw new Error('Worker config retry sleep port is unavailable.');
         await sleep(delays[attempt]);
         continue;
       }
-      throw new Error(`Worker config read failed (${readResponse.status})${detail ? `: ${detail}` : '.'}`);
+      const status = readResponse.status;
+      throw new Error(
+        detail
+          ? tr('Worker config read failed ({status}): {detail}', { status, detail })
+          : tr('Worker config read failed ({status}).', { status }),
+      );
     }
 
     const readBody = await readResponseJson(readResponse);
@@ -745,10 +792,11 @@ export const persistAndVerifySessionWizardWorkerConfig = async ({
     }
 
     if (attempt < delays.length) {
+      // i18n-ignore: developer error; sleep has a default
       if (typeof sleep !== 'function') throw new Error('Worker config retry sleep port is unavailable.');
       await sleep(delays[attempt]);
     }
   }
 
-  throw new Error(`Timed out waiting for worker config revision "${revision}".`);
+  throw new Error(tr('Timed out waiting for worker config revision "{revision}".', { revision }));
 };

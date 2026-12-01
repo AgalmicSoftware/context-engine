@@ -11,6 +11,7 @@ import {
   type Dimension,
 } from './compareStandDimensions';
 import styles from './CompareResult.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 /** Dots closer than this, in percent of the track, would touch, so they go in separate rows. */
 const SLIDER_GAP = 12;
@@ -41,7 +42,10 @@ function Slider({ dimension, labels }: { dimension: Dimension; labels: string[] 
           </span>
         ))}
       </div>
-      <ul className={styles.srOnly} aria-label={`${label}, from ${negative} to ${positive}`}>
+      <ul
+        className={styles.srOnly}
+        aria-label={tr('{dimension}, from {lower} to {upper}', { dimension: label, lower: negative, upper: positive })}
+      >
         {dots.map(({ index, value }) => (
           <li key={index}>
             {participantName(labels, index)}: {describePlace(value, dimension)}
@@ -69,22 +73,23 @@ export default function CompareStand({ users, labels, compass, axesSource, loadi
   const [x, y] = loading || !opinionComparable || axesSource === 'fallback' ? [] : readDimensions(compass, users);
   const dimensions = [x, y].filter((dimension): dimension is Dimension => !!dimension);
   // With no question in common there is nothing to place anyone on; say so, as the old map did.
-  if (!loading && !opinionComparable) return <p>No positions to show: these people answered no questions in common.</p>;
+  if (!loading && !opinionComparable)
+    return <p>{tr('No positions to show: these people answered no questions in common.')}</p>;
   if (!loading && !dimensions.length) return null;
   return (
     <section className={styles.block} aria-labelledby={headingId} aria-busy={loading}>
       <div className={styles.blockHeading}>
-        <h3 id={headingId}>Where they stand</h3>
+        <h3 id={headingId}>{tr('Where they stand')}</h3>
         {!loading && (
           <span className={styles.badge}>
-            {axesSource === 'mock' ? 'Preview dimensions' : 'AI-generated dimensions'}
+            {axesSource === 'mock' ? tr('Preview dimensions') : tr('AI-generated dimensions')}
           </span>
         )}
         {x && y && (
-          <div className={styles.viewSwitch} role="group" aria-label="Show as">
+          <div className={styles.viewSwitch} role="group" aria-label={tr('Show as')}>
             {(['sliders', 'map'] as const).map((option) => (
               <button key={option} type="button" aria-pressed={view === option} onClick={() => setView(option)}>
-                {option === 'map' ? 'Map' : 'Sliders'}
+                {option === 'map' ? tr('Map') : tr('Sliders')}
               </button>
             ))}
           </div>
@@ -92,7 +97,7 @@ export default function CompareStand({ users, labels, compass, axesSource, loadi
       </div>
       {loading ? (
         <p role="status">
-          <ElapsedLoadingLabel label="Loading dimensions…" />
+          <ElapsedLoadingLabel label={tr('Loading dimensions…')} />
         </p>
       ) : (
         <>
@@ -102,11 +107,11 @@ export default function CompareStand({ users, labels, compass, axesSource, loadi
             dimensions.map((dimension, index) => <Slider key={index} dimension={dimension} labels={labels} />)
           )}
           <details className={styles.why}>
-            <summary>Why these dimensions?</summary>
+            <summary>{tr('Why these dimensions?')}</summary>
             {dimensions.map((dimension, index) => (
               <div key={index}>
                 <strong>{dimension.label}</strong>
-                <p>{dimension.description || 'No explanation recorded.'}</p>
+                <p>{dimension.description || tr('No explanation recorded.')}</p>
                 {dimension.evidence.length > 0 && (
                   <ul>
                     {dimension.evidence.map((item, itemIndex) => (
@@ -118,8 +123,8 @@ export default function CompareStand({ users, labels, compass, axesSource, loadi
             ))}
             <p>
               {axesSource === 'mock'
-                ? 'Illustrative placement for preview.'
-                : 'AI interpretation of visible answers; positions are not agreement scores.'}
+                ? tr('Illustrative placement for preview.')
+                : tr('AI interpretation of visible answers; positions are not agreement scores.')}
             </p>
           </details>
         </>

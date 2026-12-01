@@ -7,6 +7,7 @@ import GateMultiSelectLock from '../Gates/GateMultiSelectLock';
 import CETooltip from '../Shared/CETooltip';
 import { toStr } from '../../utilities/shared/primitives.js';
 import styles from './SessionWizard.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type GateLockProps = React.ComponentProps<typeof GateMultiSelectLock>;
 
@@ -68,7 +69,7 @@ const LockableFieldFrame = ({
           data-ce-control-appearance="frameless"
           role="button"
           tabIndex={0}
-          aria-label={tooltipAriaLabel || `${label} info`}
+          aria-label={tooltipAriaLabel || tr('{label} info', { label: String(label) })}
         >
           <FontAwesomeIcon icon={faQuestionCircle} className={styles.tooltip} />
         </span>

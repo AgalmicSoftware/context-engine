@@ -7,6 +7,7 @@ import { InterviewCatalogSignInError, readInterviewKickoffCatalog } from './sess
 import { getInterviewCatalogTicket, INTERVIEW_CATALOG_TICKET_RENEW_MS } from './interviewCatalogTicket';
 import { buildInterviewReturnSessionUrl } from './sessionInterviewReturnUrl';
 import type { ValidatedKickoff } from './SessionInterviewMemoryKickoffCard';
+import { tr } from '../../utilities/i18n/translate';
 
 // Who has been asked to sign in for a private catalog link, so only Retry asks them again. It outlives the
 // cards that use it, which come and go with their dialogs.
@@ -151,7 +152,7 @@ export const useSessionPrefillKickoff = ({
       return { prompt: buildKickoff(catalogTicket, catalog), renewAtMs: catalogTicket ? renewAtMs : 0 };
     } catch (error) {
       if (error instanceof InterviewCatalogSignInError && ticketFailed) {
-        throw new Error('This session’s questions need a sign-in. Press Retry to sign in, then copy the prompt.');
+        throw new Error(tr('This session’s questions need a sign-in. Press Retry to sign in, then copy the prompt.'));
       }
       throw error;
     }

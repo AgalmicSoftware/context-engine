@@ -1,3 +1,4 @@
+import { tr } from '../../utilities/i18n/translate';
 import { clearQuestionFieldBusyMap } from './surveyToolDecryptBusyState';
 import { buildEmptyQuestionDecryptSlice } from './surveyToolDecryptState';
 
@@ -135,7 +136,7 @@ export const buildViewedResponseDecryptSuccessState = (
     viewAddressAnswers,
     isDecrypting: false,
     decryptingByKey: clearQuestionFieldBusyMap(previous.decryptingByKey, questionId, clearMode),
-    ...(didUpdate ? {} : { submissionError: 'Decryption failed.' }),
+    ...(didUpdate ? {} : { submissionError: tr('Decryption failed.') }),
   };
 };
 
@@ -353,7 +354,7 @@ export const buildSelfQuestionDecryptSuccessState = (
       },
       deepClone,
     ),
-    ...(didUpdate ? {} : { submissionError: 'Decryption failed.' }),
+    ...(didUpdate ? {} : { submissionError: tr('Decryption failed.') }),
   };
 };
 

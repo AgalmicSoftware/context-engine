@@ -2,6 +2,8 @@
 import React from 'react';
 
 import styles from './QuadraticQuestionPreview.module.scss';
+import { tr } from '../../utilities/i18n/translate';
+import { trRich } from '../../utilities/i18n/translateRich';
 
 /**
  * The budget, then each option beside the − 0 + stepper it is answered with. Like the other types' previews it is
@@ -14,8 +16,10 @@ export const QuadraticQuestionPreview = ({ credits, options }: { credits?: unkno
   return (
     <div className={styles.quadratic} data-testid="ce-atlas-quadratic-preview" aria-hidden="true">
       <p className={styles.budget}>
-        <strong>{voiceCredits}</strong> voice credit{voiceCredits === 1 ? '' : 's'}
-        <span> · votes cost their square</span>
+        {voiceCredits === 1
+          ? trRich('{count} voice credit', { count: <strong>{voiceCredits}</strong> })
+          : trRich('{count} voice credits', { count: <strong>{voiceCredits}</strong> })}
+        <span>{tr(' · votes cost their square')}</span>
       </p>
       {options.length ? (
         <ul className={styles.options}>
@@ -31,7 +35,7 @@ export const QuadraticQuestionPreview = ({ credits, options }: { credits?: unkno
           ))}
         </ul>
       ) : (
-        <p className={styles.unavailable}>Options unavailable</p>
+        <p className={styles.unavailable}>{tr('Options unavailable')}</p>
       )}
     </div>
   );

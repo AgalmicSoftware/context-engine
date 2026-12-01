@@ -695,6 +695,29 @@ describe('SessionAgentModal', () => {
     await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
   });
 
+  it('keeps the "?" by the title open while the mouse crosses to its links and rests on them', async () => {
+    const { dialog } = await renderModal(member);
+    const about = dialog.getByRole('button', { name: ABOUT });
+    const rest = (ms: number) =>
+      act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, ms));
+      });
+    fireEvent.mouseOver(about);
+    const tooltip = await screen.findByRole('tooltip');
+    // The words take the mouse, where the app's other tooltips let it through.
+    expect(tooltip.closest('.tooltip')).toHaveClass('clickable');
+    // Leaving the "?" for the words: they are still there when the mouse arrives, and stay while it is on them.
+    fireEvent.mouseOut(about);
+    await rest(200);
+    expect(screen.getByRole('tooltip')).toBeInTheDocument();
+    fireEvent.mouseOver(within(tooltip).getByRole('link', { name: 'What is a Kami?' }));
+    await rest(600);
+    expect(screen.getByRole('tooltip')).toBeInTheDocument();
+    // Leaving the words closes them.
+    fireEvent.mouseLeave(tooltip);
+    await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
+  });
+
   it('sets the same switch as the Context section, and both show what was saved', async () => {
     readStatus.mockResolvedValue(member);
     render(<SessionAgentUseOption {...OPTIONS} />);

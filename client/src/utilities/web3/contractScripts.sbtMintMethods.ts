@@ -8,6 +8,7 @@ import type {
   SbtMintDeps,
   SbtReadContract,
 } from './contractScripts.types.js';
+import { tr } from '../i18n/translate';
 
 type SbtReadProviderRef = string | Record<string, unknown>;
 type SbtReadGroupKeyOrConfig = SessionInput;
@@ -86,6 +87,7 @@ export const createContractScriptsSbtMintMethods = (deps: SbtMintDeps) => {
         logLabel: 'startClaim',
         preferFallbackGasLimit: true,
       });
+      // i18n-ignore: log label
       rpcLog('RPC Call (Tx):', {
         function: 'startClaim',
         method: 'CustomSBT.startClaim',
@@ -101,7 +103,7 @@ export const createContractScriptsSbtMintMethods = (deps: SbtMintDeps) => {
         args: [userCommit],
         txOverrides,
         rpcFunction: 'startClaim',
-        revertMessage: 'startClaim transaction reverted on-chain.',
+        revertMessage: tr('{method} transaction reverted on-chain.', { method: 'startClaim' }),
         sensitiveArgs: true,
       });
       return receipt;
@@ -129,6 +131,7 @@ export const createContractScriptsSbtMintMethods = (deps: SbtMintDeps) => {
         logLabel: 'claimWithPassword',
         preferFallbackGasLimit: true,
       });
+      // i18n-ignore: log label
       rpcLog('RPC Call (Tx):', {
         function: 'claimWithPassword',
         method: 'CustomSBT.claimWithPassword',
@@ -145,7 +148,7 @@ export const createContractScriptsSbtMintMethods = (deps: SbtMintDeps) => {
         args: [password],
         txOverrides,
         rpcFunction: 'claimWithPassword',
-        revertMessage: 'claimWithPassword transaction reverted on-chain.',
+        revertMessage: tr('{method} transaction reverted on-chain.', { method: 'claimWithPassword' }),
         sensitiveArgs: true,
       });
       return receipt;
@@ -162,7 +165,7 @@ export const createContractScriptsSbtMintMethods = (deps: SbtMintDeps) => {
       if (providerName === 'none')
         throw new Error('claimWithInvite requires a signer-capable provider (not read-only).');
       if (!SBTAddress || !ethers.utils.isAddress(SBTAddress)) {
-        throw new Error('Invalid SBT address for claimWithInvite.');
+        throw new Error(tr('Invalid SBT address for claimWithInvite.'));
       }
       const providerLocation = this.getProviderLocation(providerName);
       const ethersProvider = new ethers.providers.Web3Provider(providerLocation, 'any');
@@ -171,7 +174,7 @@ export const createContractScriptsSbtMintMethods = (deps: SbtMintDeps) => {
       try {
         await CustomSBT.callStatic.claimWithInvite(nonce, signature);
       } catch {
-        throw new Error('Invite claim preflight failed.');
+        throw new Error(tr('Invite claim preflight failed.'));
       }
       const txOverrides = await resolveTxGasOverrides({
         contract: CustomSBT,
@@ -182,6 +185,7 @@ export const createContractScriptsSbtMintMethods = (deps: SbtMintDeps) => {
         logLabel: 'claimWithInvite',
         preferFallbackGasLimit: true,
       });
+      // i18n-ignore: log label
       rpcLog('RPC Call (Tx):', {
         function: 'claimWithInvite',
         method: 'CustomSBT.claimWithInvite',
@@ -201,7 +205,7 @@ export const createContractScriptsSbtMintMethods = (deps: SbtMintDeps) => {
         args: [nonce, signature],
         txOverrides,
         rpcFunction: 'claimWithInvite',
-        revertMessage: 'claimWithInvite transaction reverted on-chain.',
+        revertMessage: tr('{method} transaction reverted on-chain.', { method: 'claimWithInvite' }),
         sensitiveArgs: true,
       });
       return receipt;
@@ -247,6 +251,7 @@ export const createContractScriptsSbtMintMethods = (deps: SbtMintDeps) => {
       chainId,
       groupPasswordHash,
     }: SignGroupMintAuthorizationInput) {
+      // i18n-ignore: log label
       rpcLog('Local Sign (SBT-scoped group signature):', {
         function: 'signGroupMintAuthorization',
         params: { sbtAddress, userAddress },
@@ -440,6 +445,7 @@ export const createContractScriptsSbtMintMethods = (deps: SbtMintDeps) => {
         logLabel: 'mintWithGroupSignature',
         preferFallbackGasLimit: true,
       });
+      // i18n-ignore: log label
       rpcLog('RPC Call (Tx):', {
         function: 'mintWithGroupSignature',
         method: 'CustomSBT.mintWithGroupSignature',
@@ -456,7 +462,7 @@ export const createContractScriptsSbtMintMethods = (deps: SbtMintDeps) => {
         args: [signature],
         txOverrides,
         rpcFunction: 'mintWithGroupSignature',
-        revertMessage: 'mintWithGroupSignature transaction reverted on-chain.',
+        revertMessage: tr('{method} transaction reverted on-chain.', { method: 'mintWithGroupSignature' }),
         sensitiveArgs: true,
       });
       return receipt;
@@ -482,6 +488,7 @@ export const createContractScriptsSbtMintMethods = (deps: SbtMintDeps) => {
         logLabel: 'claim',
         preferFallbackGasLimit: true,
       });
+      // i18n-ignore: log label
       rpcLog('RPC Call (Tx):', { function: 'claim', method: 'CustomSBT.claim', params: {} });
       const { receipt } = await sendContractWriteViaProvider({
         expectedChainId,
@@ -494,7 +501,7 @@ export const createContractScriptsSbtMintMethods = (deps: SbtMintDeps) => {
         args: [],
         txOverrides,
         rpcFunction: 'claim',
-        revertMessage: 'claim transaction reverted on-chain.',
+        revertMessage: tr('{method} transaction reverted on-chain.', { method: 'claim' }),
       });
       return receipt;
     },
@@ -521,6 +528,7 @@ export const createContractScriptsSbtMintMethods = (deps: SbtMintDeps) => {
         logLabel: 'addHashedPasswords',
         preferFallbackGasLimit: true,
       });
+      // i18n-ignore: log label
       rpcLog('RPC Call (Tx):', {
         function: 'addHashedPasswords',
         method: 'CustomSBT.addHashedPasswords',
@@ -536,7 +544,7 @@ export const createContractScriptsSbtMintMethods = (deps: SbtMintDeps) => {
         args: [hashedPasswords],
         txOverrides,
         rpcFunction: 'addHashedPasswords',
-        revertMessage: 'addHashedPasswords transaction reverted on-chain.',
+        revertMessage: tr('{method} transaction reverted on-chain.', { method: 'addHashedPasswords' }),
         sensitiveArgs: true,
       });
       return receipt;
@@ -564,6 +572,7 @@ export const createContractScriptsSbtMintMethods = (deps: SbtMintDeps) => {
         logLabel: 'burnToken',
         preferFallbackGasLimit: true,
       });
+      // i18n-ignore: log label
       rpcLog('RPC Call (Tx):', {
         function: 'burnToken',
         method: 'CustomSBT.burn',
@@ -580,7 +589,7 @@ export const createContractScriptsSbtMintMethods = (deps: SbtMintDeps) => {
         args: [tokenIdFormatted],
         txOverrides,
         rpcFunction: 'burnToken',
-        revertMessage: 'burnToken transaction reverted on-chain.',
+        revertMessage: tr('{method} transaction reverted on-chain.', { method: 'burnToken' }),
       });
       return receipt;
     },

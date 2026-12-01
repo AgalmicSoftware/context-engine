@@ -2,6 +2,7 @@ import { getDefaultHttpRpc } from '../../variables/chains.js';
 import { DEFAULT_WORKER_ALLOWED_ORIGINS } from '../../utilities/worker/workerCorsOrigins.js';
 import { normalizeOriginList } from '../../utilities/urlUtils.js';
 import { toStr } from '../../utilities/shared/primitives.js';
+import { tr } from '../../utilities/i18n/translate';
 import {
   buildSessionWizardWorkerRpcUrlMap,
   resolveFallbackRpcUrl,
@@ -75,14 +76,14 @@ export const resolveSessionWizardWorkerUrlSourceState = ({
   const deployWorkerMatchesConfiguredUrl =
     !!visibleConfiguredWorkerUrl && !!deployedWorkerUrl && visibleConfiguredWorkerUrl === deployedWorkerUrl;
   const workerUrlSource = !resolvedWorkerBaseUrl
-    ? 'missing (set worker URL)'
+    ? tr('missing (set worker URL)')
     : workerMode === 'default' || usesDefaultWorkerUrl
-      ? 'default worker'
+      ? tr('default worker')
       : deployVerifiedInUi && deployWorkerMatchesConfiguredUrl
-        ? 'deployed worker URL (verified this run)'
+        ? tr('deployed worker URL (verified this run)')
         : deployVerifiedInUi && !deployWorkerMatchesConfiguredUrl
-          ? 'custom worker URL changed after deploy (re-deploy to verify)'
-          : 'custom worker URL (not verified in this run)';
+          ? tr('custom worker URL changed after deploy (re-deploy to verify)')
+          : tr('custom worker URL (not verified in this run)');
 
   return {
     deployWorkerMatchesConfiguredUrl,
@@ -193,7 +194,7 @@ export const getSessionWizardWorkerLimitInputError = (value: unknown): string =>
   if (raw === '') return '';
   const numeric = Number(raw);
   if (!Number.isFinite(numeric) || numeric < 0 || !Number.isInteger(numeric)) {
-    return 'Use a whole number of 0 or higher.';
+    return tr('Use a whole number of 0 or higher.');
   }
   return '';
 };
@@ -214,9 +215,9 @@ export const validateSessionWizardWorkerLimits = ({
   perAnonymousIpPerDay?: unknown;
 } = {}): string => {
   const walletError = getSessionWizardWorkerLimitInputError(perWalletPerDay);
-  if (walletError) return `Authenticated requests per wallet per day: ${walletError}`;
+  if (walletError) return tr('Authenticated requests per wallet per day: {error}', { error: walletError });
   const anonymousError = getSessionWizardWorkerLimitInputError(perAnonymousIpPerDay);
-  if (anonymousError) return `Anonymous requests per IP per day: ${anonymousError}`;
+  if (anonymousError) return tr('Anonymous requests per IP per day: {error}', { error: anonymousError });
   return '';
 };
 

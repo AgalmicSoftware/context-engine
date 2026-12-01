@@ -29,6 +29,7 @@ import {
 } from './sessionInterviewKeptReview';
 import type { SessionVoiceModeModalProps } from './sessionVoiceModeTypes';
 import styles from './SurveyTool.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 // The listening panel's anchor stops being fixed on narrow screens, where this notice must still show. Its
 // card is light in every theme, so its small buttons use the transcript pill's dark text.
@@ -43,11 +44,13 @@ const KEPT_AUDIO_NOTICE_POSITION: React.CSSProperties = {
   pointerEvents: 'none',
 };
 
-const KEPT_AUDIO_HELP =
-  'Close and keep the audio left it unsent. It stays on this device until it uploads; reopen the recording to finish.';
-const UNSAVED_NOTICE = "This recording can't be recovered after a reload.";
-const UNSAVED_HELP =
-  'Device storage failed, so only this page holds it. Reopen the recording before leaving to finish it or copy its transcript.';
+const KEPT_AUDIO_HELP = tr(
+  'Close and keep the audio left it unsent. It stays on this device until it uploads; reopen the recording to finish.',
+);
+const UNSAVED_NOTICE = tr("This recording can't be recovered after a reload.");
+const UNSAVED_HELP = tr(
+  'Device storage failed, so only this page holds it. Reopen the recording before leaving to finish it or copy its transcript.',
+);
 
 export default function SessionVoiceModeModal(props: SessionVoiceModeModalProps) {
   const { isOpen, mode, onSelectMode, onClose, questionPool = [], context } = props;
@@ -222,7 +225,8 @@ export default function SessionVoiceModeModal(props: SessionVoiceModeModalProps)
     () => normalizeInterviewQuestions(orderInterviewQuestionPool(questionPool, questionOrder)),
     [questionPool, questionOrder],
   );
-  const title = mode === 'interview' ? 'Interview' : mode === 'recordGroup' ? 'Group Conversation' : 'Voice mode';
+  const title =
+    mode === 'interview' ? tr('Interview') : mode === 'recordGroup' ? tr('Group Conversation') : tr('Voice mode');
   return (
     <>
       <Modal
@@ -246,14 +250,14 @@ export default function SessionVoiceModeModal(props: SessionVoiceModeModalProps)
                 <ModalHeader toggle={requestClose}>
                   <span className={styles.sessionInterviewHeader}>
                     <SessionVoiceModeBackButton id="ce-interview-back" onBack={backToChoices} />
-                    <span id="ce-session-voice-mode-title">Interview</span>
+                    <span id="ce-session-voice-mode-title">{tr('Interview')}</span>
                   </span>
                 </ModalHeader>
                 <ModalBody>
-                  <p>This device has an unsubmitted interview review.</p>
+                  <p>{tr('This device has an unsubmitted interview review.')}</p>
                   <div className={styles.sessionInterviewActions}>
                     <Button color="primary" onClick={() => setContinued(restored)}>
-                      Continue it
+                      {tr('Continue it')}
                     </Button>
                     <Button
                       color="secondary"
@@ -261,7 +265,7 @@ export default function SessionVoiceModeModal(props: SessionVoiceModeModalProps)
                       className={styles.sessionInterviewKeptDiscard}
                       onClick={leaveInterview}
                     >
-                      Discard and start fresh
+                      {tr('Discard and start fresh')}
                     </Button>
                   </div>
                 </ModalBody>
@@ -315,7 +319,7 @@ export default function SessionVoiceModeModal(props: SessionVoiceModeModalProps)
                         id="ce-session-claim-scan"
                         className={styles.sessionInterviewHeaderButton}
                         data-ce-control-appearance="frameless"
-                        aria-label="Scan code"
+                        aria-label={tr('Scan code')}
                         disabled={groupBusy}
                         data-testid={E2E_TESTIDS.SESSION_CLAIM_SCAN}
                         onClick={() => setScanRequested(true)}
@@ -323,7 +327,7 @@ export default function SessionVoiceModeModal(props: SessionVoiceModeModalProps)
                         <FontAwesomeIcon icon={faQrcode} />
                       </button>
                       <UncontrolledTooltip target="ce-session-claim-scan" trigger="hover focus">
-                        Scan code
+                        {tr('Scan code')}
                       </UncontrolledTooltip>
                     </>
                   ) : null}
@@ -352,7 +356,7 @@ export default function SessionVoiceModeModal(props: SessionVoiceModeModalProps)
       </Modal>
       {isOpen && scanning ? (
         <Modal isOpen toggle={stopScanning} centered contentClassName={styles.sessionVoiceModeModal}>
-          <ModalHeader toggle={stopScanning}>Scan your code</ModalHeader>
+          <ModalHeader toggle={stopScanning}>{tr('Scan your code')}</ModalHeader>
           <ModalBody>
             <SessionTranscriptClaimScanner
               sessionSlug={props.sessionSlug || ''}
@@ -369,14 +373,14 @@ export default function SessionVoiceModeModal(props: SessionVoiceModeModalProps)
       ) : null}
       {(kept.waiting > 0 || kept.unsaved) && !keptDismissed ? (
         <div style={KEPT_AUDIO_NOTICE_POSITION}>
-          <aside className={styles.sessionListeningPanel} aria-label="Kept recording audio">
+          <aside className={styles.sessionListeningPanel} aria-label={tr('Kept recording audio')}>
             <span className={styles.sessionRecordingOption}>
-              <span role="status">{kept.unsaved ? UNSAVED_NOTICE : 'Saved audio is waiting to upload.'}</span>
+              <span role="status">{kept.unsaved ? UNSAVED_NOTICE : tr('Saved audio is waiting to upload.')}</span>
               <button
                 type="button"
                 id={keptHelpId}
                 className={styles.sessionListeningTranscriptButton}
-                aria-label="About kept recording audio"
+                aria-label={tr('About kept recording audio')}
                 aria-describedby={`${keptHelpId}-about`}
               >
                 <FontAwesomeIcon icon={faQuestionCircle} />
@@ -394,14 +398,14 @@ export default function SessionVoiceModeModal(props: SessionVoiceModeModalProps)
                 className={styles.sessionListeningGenerate}
                 onClick={() => onSelectMode('recordGroup')}
               >
-                Reopen recording
+                {tr('Reopen recording')}
               </Button>
               <button
                 type="button"
                 className={styles.sessionListeningTranscriptButton}
                 onClick={() => setKeptDismissed(true)}
               >
-                Dismiss
+                {tr('Dismiss')}
               </button>
             </span>
           </aside>
@@ -409,12 +413,18 @@ export default function SessionVoiceModeModal(props: SessionVoiceModeModalProps)
       ) : null}
       <CEConfirmDialog
         isOpen={isOpen && confirmDiscard !== null}
-        title="Discard this interview?"
-        body={`Your transcript, imported prefill, and unsaved review edits will be lost. Responses you’ve already submitted are kept.${
-          groupsUnjoined ? ' Ticked groups that haven’t joined won’t be, though a join under way still finishes.' : ''
-        }`}
-        confirmLabel="Discard interview"
-        cancelLabel="Keep reviewing"
+        title={tr('Discard this interview?')}
+        body={
+          groupsUnjoined
+            ? tr(
+                'Your transcript, imported prefill, and unsaved review edits will be lost. Responses you’ve already submitted are kept. Ticked groups that haven’t joined won’t be, though a join under way still finishes.',
+              )
+            : tr(
+                'Your transcript, imported prefill, and unsaved review edits will be lost. Responses you’ve already submitted are kept.',
+              )
+        }
+        confirmLabel={tr('Discard interview')}
+        cancelLabel={tr('Keep reviewing')}
         danger
         onCancel={() => setConfirmDiscard(null)}
         onConfirm={() => {

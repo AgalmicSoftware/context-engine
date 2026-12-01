@@ -5,6 +5,7 @@ import { buildSignedAdminActionAuth, fetchWorkerWithAuth } from '../../utilities
 import { readWorkerCapabilities } from '../../utilities/worker/workerCapabilities';
 import { defaultStrictAllowDemoFallback } from '../../utilities/worker/workerSessionResolution.js';
 import { toStr } from '../../utilities/shared/primitives.js';
+import { tr } from '../../utilities/i18n/translate';
 
 export const FEEDBACK_FEATURE = 'session_feedback';
 export const FEEDBACK_TEXT_MAX = 2000;
@@ -87,7 +88,7 @@ const refusal = async (response: Response): Promise<string> => {
   return toStr(reason).startsWith('feedback_') ? toStr(error) : '';
 };
 
-const NOT_SENT = 'Not sent. Try again.';
+const NOT_SENT = tr('Not sent. Try again.');
 
 /**
  * Sends one message. A signed-in person's goes with their sign-in when the page already holds one; it never
@@ -188,12 +189,15 @@ export const listFeedback = async (admin: FeedbackAdmin): Promise<FeedbackMessag
     );
     const result = asRecord(await response.json().catch(() => ({})));
     if (!response.ok) {
-      throw new Error(toStr(result.error) || `The Session Worker couldn’t list the feedback (${response.status}).`);
+      throw new Error(
+        toStr(result.error) ||
+          tr('The Session Worker couldn’t list the feedback ({status}).', { status: response.status }),
+      );
     }
     // "Delete all" removes everything up to the newest message listed, so a page that can't be read must fail
     // the list rather than leave out messages that would then be deleted unseen.
     if (!Array.isArray(result.messages))
-      throw new Error('Couldn’t read every page of feedback, so nothing is shown. Try again.');
+      throw new Error(tr('Couldn’t read every page of feedback, so nothing is shown. Try again.'));
     messages.push(...result.messages.map(messageOf).filter((message) => message.id));
     cursor = toStr(result.cursor);
     if (!cursor) break;
@@ -220,6 +224,7 @@ const csvCell = (value: string): string => {
 
 export const feedbackCsv = (messages: FeedbackMessage[]): string =>
   [
+    // i18n-ignore: column names of the downloaded CSV file
     ['Sent', 'Feedback', 'View', 'Theme', 'Screen', 'App release', 'Worker release', 'Signed in'],
     ...messages.map((message) => [
       message.createdAt,

@@ -1,5 +1,6 @@
 import { toStr } from '../shared/primitives.js';
 import { normalizeWorkerUrl } from '../worker/workerUrl.js';
+import { tr } from '../i18n/translate';
 
 const BOOTSTRAP_REACHABILITY_PATTERNS = Object.freeze([
   'worker url is missing',
@@ -28,7 +29,7 @@ export const resolvePublishArweaveUploadOptions = async ({
   preferDirectArweaveUpload = false,
   allowDirectFallbackOnBootstrapFailure = false,
   requireAdminAuthWithoutJwk = false,
-  missingAdminAuthMessage = 'Arweave bootstrap signing is unavailable for this upload.',
+  missingAdminAuthMessage = tr('Arweave bootstrap signing is unavailable for this upload.'),
 }: {
   arweaveJwk?: unknown;
   workerUrl?: unknown;
@@ -57,6 +58,7 @@ export const resolvePublishArweaveUploadOptions = async ({
 
   if (!resolvedWorkerUrl) {
     if (!resolvedArweaveJwk && requireAdminAuthWithoutJwk) {
+      // i18n-ignore: matched by text in this file (BOOTSTRAP_REACHABILITY_PATTERNS)
       throw new Error('Worker URL is missing.');
     }
     return baseOptions;
@@ -68,7 +70,7 @@ export const resolvePublishArweaveUploadOptions = async ({
 
   if (typeof buildAdminAuth !== 'function') {
     throw new Error(
-      toStr(missingAdminAuthMessage).trim() || 'Arweave bootstrap signing is unavailable for this upload.',
+      toStr(missingAdminAuthMessage).trim() || tr('Arweave bootstrap signing is unavailable for this upload.'),
     );
   }
 
@@ -78,7 +80,7 @@ export const resolvePublishArweaveUploadOptions = async ({
     // until bootstrap auth is unreachable right after deploy.
     const adminAuth = await buildAdminAuth({ workerUrl: resolvedWorkerUrl });
     if (!adminAuth || typeof adminAuth !== 'object') {
-      throw new Error('Arweave bootstrap signing did not return admin auth.');
+      throw new Error(tr('Arweave bootstrap signing did not return admin auth.'));
     }
     return {
       ...baseOptions,

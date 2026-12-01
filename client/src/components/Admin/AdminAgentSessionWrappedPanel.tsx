@@ -7,6 +7,7 @@ import {
   verifyAdminAgentSessionWrappedHealth,
 } from './adminAgentSessionWrapped';
 import styles from './AdminPage.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type AdminRecord = Record<string, unknown>;
 
@@ -63,7 +64,7 @@ const AdminAgentSessionWrappedPanel = ({
   const runChange = async ({ accessEnabled }: { accessEnabled: boolean }) => {
     if (!availability.manageable || busy) return;
     setBusy(true);
-    setStatus(accessEnabled ? 'Saving and verifying Wrapped access…' : 'Disabling Wrapped access…');
+    setStatus(accessEnabled ? tr('Saving and verifying Wrapped access…') : tr('Disabling Wrapped access…'));
     try {
       const result = await applyAdminAgentSessionWrappedChange({
         accessEnabled,
@@ -81,11 +82,11 @@ const AdminAgentSessionWrappedPanel = ({
       });
       setStatus(
         result.capability.enabled
-          ? 'Wrapped access enabled and published.'
-          : 'Wrapped access disabled; deployed resources were retained.',
+          ? tr('Wrapped access enabled and published.')
+          : tr('Wrapped access disabled; deployed resources were retained.'),
       );
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : 'Wrapped configuration failed.');
+      setStatus(error instanceof Error ? error.message : tr('Wrapped configuration failed.'));
     } finally {
       setBusy(false);
     }
@@ -94,7 +95,7 @@ const AdminAgentSessionWrappedPanel = ({
   const checkHealth = async () => {
     if (!capability || busy) return;
     setBusy(true);
-    setStatus('Checking Wrapped health…');
+    setStatus(tr('Checking Wrapped health…'));
     try {
       const result = await verifyAdminAgentSessionWrappedHealth({
         capability,
@@ -103,10 +104,12 @@ const AdminAgentSessionWrappedPanel = ({
       });
       setLocalCapability(result.capability);
       setStatus(
-        result.accessEnabled ? 'Wrapped is healthy and access is enabled.' : 'Wrapped is healthy; access is disabled.',
+        result.accessEnabled
+          ? tr('Wrapped is healthy and access is enabled.')
+          : tr('Wrapped is healthy; access is disabled.'),
       );
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : 'Wrapped health check failed.');
+      setStatus(error instanceof Error ? error.message : tr('Wrapped health check failed.'));
     } finally {
       setBusy(false);
     }
@@ -116,10 +119,11 @@ const AdminAgentSessionWrappedPanel = ({
     <section className={styles.panel} data-testid="ce-admin-agent-session-wrapped">
       <div className={styles.panelHeader}>
         <div className={styles.panelTitleGroup}>
-          <div className={styles.panelTitle}>Agent Session Wrapped</div>
+          <div className={styles.panelTitle}>{tr('Agent Session Wrapped')}</div>
           <div className={styles.panelHint}>
-            The Session Worker handles agent access and membership checks. Wrapped answers are separate from ordinary
-            responses.
+            {tr(
+              'The Session Worker handles agent access and membership checks. Wrapped answers are separate from ordinary responses.',
+            )}
           </div>
         </div>
       </div>
@@ -136,7 +140,7 @@ const AdminAgentSessionWrappedPanel = ({
       </div>
       {capability && (
         <div className={styles.statusNote}>
-          {capability.enabled ? 'Enabled' : 'Access disabled'} · {capability.protocolVersion} ·{' '}
+          {capability.enabled ? tr('Enabled') : tr('Access disabled')} · {capability.protocolVersion} ·{' '}
           <a
             href={`${capability.origin}/capabilities?slug=${encodeURIComponent(sessionSlug)}`}
             target="_blank"
@@ -156,7 +160,7 @@ const AdminAgentSessionWrappedPanel = ({
                 onClick={() => void runChange({ accessEnabled: true })}
                 disabled={busy}
               >
-                Enable Wrapped
+                {tr('Enable Wrapped')}
               </Button>
             )}
             {capability?.enabled && (
@@ -167,12 +171,12 @@ const AdminAgentSessionWrappedPanel = ({
                 onClick={() => void runChange({ accessEnabled: false })}
                 disabled={busy}
               >
-                Disable access
+                {tr('Disable access')}
               </Button>
             )}
             {capability && (
               <Button color="secondary" outline className={styles.actionButton} onClick={checkHealth} disabled={busy}>
-                Check health
+                {tr('Check health')}
               </Button>
             )}
           </div>
@@ -180,7 +184,7 @@ const AdminAgentSessionWrappedPanel = ({
       )}
       {capability && !availability.manageable && (
         <Button color="secondary" outline className={styles.actionButton} onClick={checkHealth} disabled={busy}>
-          Check health
+          {tr('Check health')}
         </Button>
       )}
       {status && <div className={styles.statusNote}>{status}</div>}

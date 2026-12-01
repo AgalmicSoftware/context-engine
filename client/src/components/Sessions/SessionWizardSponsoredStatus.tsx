@@ -3,6 +3,7 @@ import { Button, Input } from 'reactstrap';
 
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import styles from './SessionWizard.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type SponsoredBundleStatus = {
   message?: React.ReactNode;
@@ -52,7 +53,7 @@ const SessionWizardSponsoredStatus = ({
             <Input
               type="password"
               autoComplete="off"
-              aria-label="Sponsored bundle decryption key"
+              aria-label={tr('Sponsored bundle decryption key')}
               data-testid={E2E_TESTIDS.WIZARD_SPONSORED_KEY_INPUT}
               value={decryptionKey}
               onChange={(event) => onDecryptionKeyChange(event.target.value)}
@@ -65,7 +66,7 @@ const SessionWizardSponsoredStatus = ({
               disabled={!decryptionKey.trim()}
               data-testid={E2E_TESTIDS.WIZARD_SPONSORED_KEY_APPLY}
             >
-              Apply key
+              {tr('Apply key')}
             </Button>
           </form>
         ) : null}
@@ -78,7 +79,7 @@ const SessionWizardSponsoredStatus = ({
             className={styles.sponsoredBundleRetryButton}
             onClick={onRetry}
           >
-            Retry
+            {tr('Retry')}
           </Button>
         ) : null}
       </div>

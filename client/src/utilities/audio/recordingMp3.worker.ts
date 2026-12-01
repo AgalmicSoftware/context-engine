@@ -19,6 +19,7 @@ self.onmessage = ({ data }: MessageEvent<{ pcm?: ArrayBuffer; finish?: boolean }
     }
     self.postMessage({ ready: true });
   } catch (error) {
+    // i18n-ignore: runs in a Web Worker, which has no language catalogue
     self.postMessage({ error: error instanceof Error ? error.message : 'MP3 encoding failed.' });
   }
 };

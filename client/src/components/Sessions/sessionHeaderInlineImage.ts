@@ -1,4 +1,5 @@
 import { FIXED_MEDIA_LIGHT } from '../../utilities/ui/fixedMediaColors';
+import { tr } from '../../utilities/i18n/translate';
 
 /**
  * A Centralized session keeps its header picture in its config, which every participant reads on every page
@@ -8,9 +9,10 @@ export const HEADER_INLINE_MAX_BYTES = 100_000;
 const SIDES = [1200, 900, 600];
 const QUALITIES = [0.82, 0.65, 0.5, 0.38];
 
-export const HEADER_INLINE_TOO_LARGE_MESSAGE =
-  "This picture can't be made small enough to keep with the session. Try a simpler picture, or use an image link.";
-export const HEADER_INLINE_UNREADABLE_MESSAGE = "This picture couldn't be read. Try another, or use an image link.";
+export const HEADER_INLINE_TOO_LARGE_MESSAGE = tr(
+  "This picture can't be made small enough to keep with the session. Try a simpler picture, or use an image link.",
+);
+export const HEADER_INLINE_UNREADABLE_MESSAGE = tr("This picture couldn't be read. Try another, or use an image link.");
 
 type Decoded = {
   width: number;

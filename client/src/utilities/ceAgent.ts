@@ -1,3 +1,4 @@
+// i18n-ignore-file: dev/E2E agent API; its text is read by test agents, not people
 /**
  * @module ceAgent
  * @description Dev/E2E-only agent mode — JSON-driven deterministic UI actions via the TestID API.

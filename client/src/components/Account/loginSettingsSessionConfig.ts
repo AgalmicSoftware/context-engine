@@ -26,6 +26,7 @@ export const resolveLoginSettingsSessionConfig = async (slug: string, config: Co
   const expectedId = resolveWorkerCanonicalSessionIdHex(config);
   const checkIdentity = (sessionId: string) => {
     if (expectedId && expectedId !== sessionId)
+      // i18n-ignore: never shown, as the settings' sponsorship read drops it; tests match its words
       throw new Error('Session Worker identity does not match the directory.');
   };
   const cached = getVerifiedWorkerCanonicalSessionBootstrap({ slug, workerOrigin: origin });
@@ -53,6 +54,7 @@ export const resolveLoginSettingsSessionConfig = async (slug: string, config: Co
       allowRepin: false,
     });
     if (result.status !== 'cached' || !markWorkerCanonicalSessionBootstrapVerified(identity)) {
+      // i18n-ignore: never shown, as the settings' sponsorship read drops it; tests match its words
       throw new Error('Session Worker identity could not be verified. Open the session to review it.');
     }
     return bootstrap.config;

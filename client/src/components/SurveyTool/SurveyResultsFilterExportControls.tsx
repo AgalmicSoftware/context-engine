@@ -11,6 +11,7 @@ import type {
   SurveyResultsCacheFilterInput,
   SurveyResultsCacheFilterState,
 } from './surveyResultsCacheControllerSnapshot';
+import { tr } from '../../utilities/i18n/translate';
 
 type SurveyResultsQuestionFilterCallback = (
   filteredQuestionsOrCombined: unknown,
@@ -167,7 +168,7 @@ export const renderSurveyResultsFilterExportControls = ({
         {viewMode === 'questions' && (
           <>
             <Button className={styleMap.questionFilterButton} onClick={onToggleQuestionFilter}>
-              Filter
+              {tr('Filter')}
               <FontAwesomeIcon icon={faFilter} className={styleMap.questionFilterIcon} />
               {isFilterActive && (
                 <span className={styleMap.clearFilterIcon} onClick={onClearFilters}>

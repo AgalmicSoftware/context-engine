@@ -168,20 +168,28 @@ const classifyDecryptFailure = (err: unknown, ctx: Partial<DecryptContext> = {})
 const getDecryptFailureMessage = (reason: DecryptFailureReason): string => {
   switch (reason) {
     case 'missing-chain':
+      // i18n-ignore: decrypt diagnostic; callers read only error.type
       return 'Missing chainId for decrypt context.';
     case 'missing-provider':
+      // i18n-ignore: decrypt diagnostic; callers read only error.type
       return 'Missing provider for decrypt context.';
     case 'missing-account':
+      // i18n-ignore: decrypt diagnostic; callers read only error.type
       return 'Missing account for decrypt context.';
     case 'missing-lit-hooks':
+      // i18n-ignore: decrypt diagnostic; callers read only error.type
       return 'Missing Lit hooks for decrypt context.';
     case 'acc-failed':
+      // i18n-ignore: decrypt diagnostic; callers read only error.type
       return 'Lit access control check failed.';
     case 'wrong-chain':
+      // i18n-ignore: decrypt diagnostic; callers read only error.type
       return 'Decrypt attempted on the wrong network.';
     case 'decrypt-failed':
+      // i18n-ignore: decrypt diagnostic; callers read only error.type
       return 'Encrypted payload failed integrity checks.';
     default:
+      // i18n-ignore: decrypt diagnostic; callers read only error.type
       return 'Unknown decrypt failure.';
   }
 };

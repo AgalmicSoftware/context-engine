@@ -7,11 +7,11 @@ import { findPromptPlaceholders } from '../Shared/aiPromptPieces';
 import CETooltip from '../Shared/CETooltip';
 import ElapsedLoadingLabel from '../Shared/ElapsedLoadingLabel';
 import {
-  RESULTS_BUILD_KINDS,
   type ResultsBuildKind,
   type ResultsBuildNextBuild,
 } from '../../domains/resultsBuilds/resultsBuildWorkerClient';
 import styles from './ResultsBuildStatus.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type Props = {
   busy: boolean;
@@ -27,12 +27,21 @@ type Props = {
 // Each kind's prompts, in the order a build sends them.
 const PROMPT_SECTIONS: Record<ResultsBuildKind, Array<{ key: string; label: string; heading: string }>> = {
   'debate-atlas': [
-    { key: 'plan', label: 'Planning prompt', heading: 'Planning, once' },
-    { key: 'map', label: 'Mapping prompt', heading: 'Mapping, once per topic and per category of several topics' },
+    { key: 'plan', label: tr('Planning prompt'), heading: tr('Planning, once') },
+    {
+      key: 'map',
+      label: tr('Mapping prompt'),
+      heading: tr('Mapping, once per topic and per category of several topics'),
+    },
     // Only a Worker that summarises each question's answers sends this one.
-    { key: 'question', label: 'Question prompt', heading: 'Summarising, once per question' },
+    { key: 'question', label: tr('Question summary prompt'), heading: tr('Summarising, once per question') },
   ],
-  'risk-matrix': [{ key: 'build', label: 'Building prompt', heading: 'Building, in one call' }],
+  'risk-matrix': [{ key: 'build', label: tr('Building prompt'), heading: tr('Building, in one call') }],
+};
+
+const BUILDING_LABELS: Record<ResultsBuildKind, string> = {
+  'debate-atlas': tr('Building the atlas'),
+  'risk-matrix': tr('Building the risk matrix'),
 };
 
 // A running build: how long it has run, the model it calls and, on request,
@@ -51,7 +60,6 @@ export default function ResultsBuildStatus({
   const id = useId().replace(/:/g, '');
   const promptId = `${kind}-prompt-${id}`;
   const droppedHelpId = `${kind}-dropped-help-${id}`;
-  const { name } = RESULTS_BUILD_KINDS[kind];
   const model = busy ? nextBuild?.model || '' : '';
   const prompts = (busy && nextBuild?.prompts) || {};
   const sections = PROMPT_SECTIONS[kind].filter(({ key }) => prompts[key]);
@@ -62,25 +70,25 @@ export default function ResultsBuildStatus({
         {busy ? (
           <>
             <FontAwesomeIcon icon={faSpinner} spin aria-hidden="true" />{' '}
-            <ElapsedLoadingLabel label={`Building the ${name}`} since={startedAtMs} />
+            <ElapsedLoadingLabel label={BUILDING_LABELS[kind]} since={startedAtMs} />
             {dropped && (
               <>
                 <br />
-                Connection dropped. The build keeps running and appears here when done.
+                {tr('Connection dropped. The build keeps running and appears here when done.')}
                 <button
                   type="button"
                   id={droppedHelpId}
                   className={styles.help}
                   data-ce-control-appearance="frameless"
-                  aria-label="About the dropped connection"
+                  aria-label={tr('About the dropped connection')}
                   onClick={(event) => event.currentTarget.focus()}
                 >
                   <FontAwesomeIcon icon={faQuestionCircle} />
                 </button>
                 <CETooltip target={droppedHelpId} placement="top" trigger="hover focus" autohide={false}>
-                  A phone can cut a long request, for example when its screen locks or its network changes, while the
-                  Worker builds on. This page checks every 20 seconds and when you come back to it, and says so if the
-                  build stopped.
+                  {tr(
+                    'A phone can cut a long request, for example when its screen locks or its network changes, while the Worker builds on. This page checks every 20 seconds and when you come back to it, and says so if the build stopped.',
+                  )}
                 </CETooltip>
               </>
             )}
@@ -89,7 +97,7 @@ export default function ResultsBuildStatus({
           error
         )}
       </p>
-      {model && <p>AI model: {model}</p>}
+      {model && <p>{tr('AI model: {model}', { model })}</p>}
       {sections.length > 0 && (
         <>
           <button
@@ -100,7 +108,7 @@ export default function ResultsBuildStatus({
             aria-controls={promptId}
             onClick={() => setShowPrompt((open) => !open)}
           >
-            {showPrompt ? 'Hide AI prompt' : 'Show AI prompt'}{' '}
+            {showPrompt ? tr('Hide AI prompt') : tr('Show AI prompt')}{' '}
             <FontAwesomeIcon icon={showPrompt ? faCaretUp : faCaretDown} aria-hidden="true" />
           </button>
           {showPrompt && (

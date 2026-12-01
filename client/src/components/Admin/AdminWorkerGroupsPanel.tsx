@@ -53,6 +53,7 @@ import WorkerGroupAdminsEditor from './WorkerGroupAdminsEditor';
 import WorkerGroupInvitesPanel from './WorkerGroupInvitesPanel';
 import WorkerGroupPasswordReveal from './WorkerGroupPasswordReveal';
 import styles from './AdminPage.module.scss';
+import { displayLocale, tr } from '../../utilities/i18n/translate';
 
 type WorkerGroupDraft = {
   label: string;
@@ -142,12 +143,17 @@ const withJoinMode = (draft: WorkerGroupDraft, joinMode: WorkerGroupJoinMode): W
   return { ...draft, joinMode };
 };
 
+const VISIBLE_TO: Record<WorkerGroupMemberVisibility, string> = {
+  admin_only: tr('Visible to admin only'),
+  members: tr('Visible to members'),
+  session: tr('Visible to session'),
+};
 // What the Worker's refusals of a group's admins mean, said plainly.
 const WORKER_GROUP_ADMIN_PROBLEMS: Record<string, string> = {
-  worker_group_admin_required: 'Only this group’s admins can do that.',
-  worker_group_last_admin: 'A group keeps at least one admin.',
-  too_many_group_admins: `A group can have up to ${WORKER_GROUP_ADMINS_MAX} admins.`,
-  invalid_group_admin_address: 'Enter a valid EVM address.',
+  worker_group_admin_required: tr('Only this group’s admins can do that.'),
+  worker_group_last_admin: tr('A group keeps at least one admin.'),
+  too_many_group_admins: tr('A group can have up to {max} admins.', { max: WORKER_GROUP_ADMINS_MAX }),
+  invalid_group_admin_address: tr('Enter a valid EVM address.'),
 };
 const groupRequestProblem = (error: unknown, fallback: string): string =>
   error instanceof Error ? WORKER_GROUP_ADMIN_PROBLEMS[error.message] || error.message : fallback;
@@ -179,8 +185,8 @@ const AdminWorkerGroupsPanel = ({
   autoLoad = false,
   createOnly = false,
   onGroupsChanged,
-  title = 'Worker access groups',
-  description = 'Manage each group, who can join it and its members.',
+  title = tr('Worker access groups'),
+  description = tr('Manage each group, who can join it and its members.'),
   sessionName,
   groupId: onlyGroupId = '',
 }: AdminWorkerGroupsPanelProps) => {
@@ -258,7 +264,7 @@ const AdminWorkerGroupsPanel = ({
       return true;
     } catch (error) {
       if (!isCurrentTarget(requestTargetKey, requestGeneration)) return false;
-      const message = error instanceof Error ? error.message : 'Could not load worker groups.';
+      const message = error instanceof Error ? error.message : tr('Could not load worker groups.');
       setStatus(message);
       return false;
     } finally {
@@ -311,7 +317,7 @@ const AdminWorkerGroupsPanel = ({
       return true;
     } catch (error) {
       if (!isCurrentTarget(requestTargetKey, requestGeneration)) return false;
-      setStatus(groupRequestProblem(error, 'Worker group request failed.'));
+      setStatus(groupRequestProblem(error, tr('Worker group request failed.')));
       return false;
     } finally {
       if (isCurrentTarget(requestTargetKey, requestGeneration)) setBusy(false);
@@ -321,7 +327,7 @@ const AdminWorkerGroupsPanel = ({
   const handleCreate = () => {
     const label = createDraft.label.trim();
     if (!label) {
-      setStatus('Group label is required.');
+      setStatus(tr('Group label is required.'));
       return;
     }
     const { removalAuth } = createDraft;
@@ -360,8 +366,8 @@ const AdminWorkerGroupsPanel = ({
       },
       (result) =>
         password && !passwordSaved
-          ? 'Group created, but its password wasn’t set. Use Password on the group to set it.'
-          : withRemovalAuthNotice('Group created.', removalAuth, savedGroup(result).removalAuth),
+          ? tr('Group created, but its password wasn’t set. Use Password on the group to set it.')
+          : withRemovalAuthNotice(tr('Group created.'), removalAuth, savedGroup(result).removalAuth),
       (current, result) => {
         const created = normalizeWorkerGroupsAdminPayload(
           { groups: [asRecord(result).group] },
@@ -401,7 +407,7 @@ const AdminWorkerGroupsPanel = ({
   const handleSave = () => {
     const label = editDraft.label.trim();
     if (!editingGroupId || !label) {
-      setStatus('Group label is required.');
+      setStatus(tr('Group label is required.'));
       return;
     }
     const { removalAuth } = editDraft;
@@ -421,7 +427,7 @@ const AdminWorkerGroupsPanel = ({
           sessionSlug: normalizedSessionSlug,
           postSignedRequest: postExactSignedRequest,
         }),
-      (result) => withRemovalAuthNotice('Group updated.', removalAuth, savedGroup(result).removalAuth),
+      (result) => withRemovalAuthNotice(tr('Group updated.'), removalAuth, savedGroup(result).removalAuth),
       modeChanged
         ? undefined
         : (current, result) => {
@@ -474,7 +480,7 @@ const AdminWorkerGroupsPanel = ({
       return true;
     } catch (error) {
       if (!isCurrentTarget(requestTargetKey, requestGeneration)) return false;
-      setStatus(error instanceof Error ? error.message : 'Could not load group members.');
+      setStatus(error instanceof Error ? error.message : tr('Could not load group members.'));
       return false;
     } finally {
       if (isCurrentTarget(requestTargetKey, requestGeneration)) setBusy(false);
@@ -484,7 +490,7 @@ const AdminWorkerGroupsPanel = ({
   const mutateMember = async (mode: 'add' | 'remove', address: string) => {
     const normalizedAddress = address.trim();
     if (!memberGroupId || !/^0x[0-9a-fA-F]{40}$/.test(normalizedAddress)) {
-      setStatus('Enter a valid EVM address.');
+      setStatus(tr('Enter a valid EVM address.'));
       return;
     }
     const requestTargetKey = targetKey;
@@ -505,11 +511,11 @@ const AdminWorkerGroupsPanel = ({
       setMemberAddressDraft('');
       const refreshed = await loadMembers(memberGroupId);
       if (refreshed && isCurrentTarget(requestTargetKey, requestGeneration)) {
-        setStatus(mode === 'add' ? 'Member added.' : 'Member removed.');
+        setStatus(mode === 'add' ? tr('Member added.') : tr('Member removed.'));
       }
     } catch (error) {
       if (!isCurrentTarget(requestTargetKey, requestGeneration)) return;
-      setStatus(error instanceof Error ? error.message : 'Worker group member request failed.');
+      setStatus(error instanceof Error ? error.message : tr('Worker group member request failed.'));
     } finally {
       if (isCurrentTarget(requestTargetKey, requestGeneration)) setBusy(false);
     }
@@ -520,7 +526,7 @@ const AdminWorkerGroupsPanel = ({
   const changeAdmin = (groupId: string, mode: 'add' | 'remove', address: string): Promise<boolean> => {
     const admin = address.trim();
     if (!isAddress(admin)) {
-      setStatus('Enter a valid EVM address.');
+      setStatus(tr('Enter a valid EVM address.'));
       return Promise.resolve(false);
     }
     const request = {
@@ -532,7 +538,7 @@ const AdminWorkerGroupsPanel = ({
     };
     return runMutation(
       () => (mode === 'add' ? addWorkerGroupAdmin(request) : removeWorkerGroupAdmin(request)),
-      mode === 'add' ? 'Admin added.' : 'Admin removed.',
+      mode === 'add' ? tr('Admin added.') : tr('Admin removed.'),
       (current, result) => {
         const changed = asRecord(result).group as WorkerGroup | undefined;
         return current.map((group) =>
@@ -547,13 +553,19 @@ const AdminWorkerGroupsPanel = ({
       <section className={styles.panel} data-testid="ce-admin-worker-groups">
         <div className={styles.panelTitle}>{title}</div>
         <div className={styles.panelSubtitle}>{description}</div>
-        <div className={styles.statusNote}>Connect the configured worker admin wallet to manage access groups.</div>
+        <div className={styles.statusNote}>
+          {tr('Connect the configured worker admin wallet to manage access groups.')}
+        </div>
       </section>
     );
   }
 
   const memberGroupRemovalAuth = groups.find((group) => group.groupId === memberGroupId)?.removalAuth || 'both';
   const adminsMayRemoveMembers = workerGroupAdminsMayRemove({ removalAuth: memberGroupRemovalAuth });
+  const memberCounts = (group: WorkerGroup) => ({
+    count: Number.isSafeInteger(group.memberCount) ? String(group.memberCount) : '–',
+    limit: Math.min(group.memberLimit || memberLimitMax, memberLimitMax),
+  });
 
   const createForm = (
     <WorkerGroupCreateForm
@@ -655,7 +667,7 @@ const AdminWorkerGroupsPanel = ({
           disabled={busy}
           onClick={() => void loadGroups()}
         >
-          Refresh
+          {tr('Refresh')}
         </Button>
       </div>
 
@@ -681,32 +693,44 @@ const AdminWorkerGroupsPanel = ({
             <strong>{group.label}</strong>
             <span>{group.description || group.groupId}</span>
             <span>{WORKER_GROUP_JOIN_LABELS[group.joinMode]}</span>
-            {isWorkerGroupListed(group) ? null : <span>Not in the group list</span>}
+            {isWorkerGroupListed(group) ? null : <span>{tr('Not in the group list')}</span>}
             {group.joinMode === 'group_password' && group.passwordSet === false ? (
-              <span>No password yet: no one can join.</span>
+              <span>{tr('No password yet: no one can join.')}</span>
             ) : null}
             {group.joinMode === 'one_use' && group.invites ? (
               <span>
-                Links: {group.invites.unused} unused, {group.invites.used} used
+                {tr('Links: {unused} unused, {used} used', { unused: group.invites.unused, used: group.invites.used })}
               </span>
             ) : null}
-            <span>Visible to {group.memberVisibility.replace('_', ' ')}</span>
-            <span>Who can remove members: {WORKER_GROUP_REMOVAL_AUTH_LABELS[group.removalAuth || 'both']}</span>
-            {group.tags?.length ? <span>Tags: {group.tags.join(', ')}</span> : null}
+            <span>{VISIBLE_TO[group.memberVisibility]}</span>
+            <span>
+              {tr('Who can remove members: {who}', {
+                who: WORKER_GROUP_REMOVAL_AUTH_LABELS[group.removalAuth || 'both'],
+              })}
+            </span>
+            {group.tags?.length ? <span>{tr('Tags: {tags}', { tags: group.tags.join(', ') })}</span> : null}
             {group.documentURLs?.map((url) => (
               <a key={url} href={url} target="_blank" rel="noreferrer">
                 {url}
               </a>
             ))}
             <span>
-              Members: {Number.isSafeInteger(group.memberCount) ? group.memberCount : '–'} /{' '}
-              {Math.min(group.memberLimit || memberLimitMax, memberLimitMax)}
-              {group.memberLimit ? '' : ' (the session’s limit)'}
+              {group.memberLimit
+                ? tr('Members: {count} / {limit}', memberCounts(group))
+                : tr('Members: {count} / {limit} (the session’s limit)', memberCounts(group))}
             </span>
-            {group.joinEndsAt ? <span>Join deadline: {new Date(group.joinEndsAt).toLocaleString()}</span> : null}
+            {group.joinEndsAt ? (
+              <span>
+                {tr('Join deadline: {deadline}', {
+                  deadline: new Date(group.joinEndsAt).toLocaleString(displayLocale()),
+                })}
+              </span>
+            ) : null}
             {group.adminAddresses?.length ? (
               <span title={group.adminAddresses.join('\n')}>
-                Admins: {group.adminAddresses.map((address) => getShortenedAddress(address, false)).join(', ')}
+                {tr('Admins: {admins}', {
+                  admins: group.adminAddresses.map((address) => getShortenedAddress(address, false)).join(', '),
+                })}
               </span>
             ) : null}
             <div>
@@ -716,9 +740,9 @@ const AdminWorkerGroupsPanel = ({
                 color="secondary"
                 outline
                 onClick={() => startEdit(group)}
-                aria-label={`Edit ${group.label}`}
+                aria-label={tr('Edit {group}', { group: group.label })}
               >
-                Edit
+                {tr('Edit')}
               </Button>{' '}
               <Button
                 className={styles.subtleActionButton}
@@ -726,9 +750,9 @@ const AdminWorkerGroupsPanel = ({
                 color="secondary"
                 outline
                 onClick={() => void loadMembers(group.groupId)}
-                aria-label={`Manage ${group.label} members`}
+                aria-label={tr('Manage {group} members', { group: group.label })}
               >
-                Members
+                {tr('Members')}
               </Button>{' '}
               {offersGroupAdmins ? (
                 <>
@@ -738,10 +762,10 @@ const AdminWorkerGroupsPanel = ({
                     color="secondary"
                     outline
                     aria-expanded={adminsGroupId === group.groupId}
-                    aria-label={`Admins of ${group.label}`}
+                    aria-label={tr('Admins of {group}', { group: group.label })}
                     onClick={() => setAdminsGroupId((current) => (current === group.groupId ? '' : group.groupId))}
                   >
-                    Admins
+                    {tr('Admins')}
                   </Button>{' '}
                 </>
               ) : null}
@@ -753,10 +777,14 @@ const AdminWorkerGroupsPanel = ({
                     color="secondary"
                     outline
                     aria-expanded={invitesGroupId === group.groupId}
-                    aria-label={`${group.joinMode === 'one_use' ? 'Invites' : 'Password'} for ${group.label}`}
+                    aria-label={
+                      group.joinMode === 'one_use'
+                        ? tr('Invites for {group}', { group: group.label })
+                        : tr('Password for {group}', { group: group.label })
+                    }
                     onClick={() => setInvitesGroupId((current) => (current === group.groupId ? '' : group.groupId))}
                   >
-                    {group.joinMode === 'one_use' ? 'Invites' : 'Password'}
+                    {group.joinMode === 'one_use' ? tr('Invites') : tr('Password')}
                   </Button>{' '}
                 </>
               ) : null}
@@ -765,9 +793,9 @@ const AdminWorkerGroupsPanel = ({
                 size="sm"
                 color="danger"
                 outline
-                aria-label={`Delete ${group.label}`}
+                aria-label={tr('Delete {group}', { group: group.label })}
                 onClick={() => {
-                  if (window.confirm(`Delete ${group.label}?`)) {
+                  if (window.confirm(tr('Delete {group}?', { group: group.label }))) {
                     void runMutation(
                       () =>
                         deleteWorkerGroup({
@@ -776,13 +804,13 @@ const AdminWorkerGroupsPanel = ({
                           sessionSlug: normalizedSessionSlug,
                           postSignedRequest: postExactSignedRequest,
                         }),
-                      'Group deleted.',
+                      tr('Group deleted.'),
                       (current) => current.filter((candidate) => candidate.groupId !== group.groupId),
                     );
                   }
                 }}
               >
-                Delete
+                {tr('Delete')}
               </Button>
             </div>
           </div>
@@ -819,7 +847,7 @@ const AdminWorkerGroupsPanel = ({
       {editingGroupId ? (
         <div className={styles.formRow}>
           <FormGroup>
-            <Label for="worker-group-edit-label">Edit label</Label>
+            <Label for="worker-group-edit-label">{tr('Edit label')}</Label>
             <Input
               id="worker-group-edit-label"
               data-testid="ce-admin-worker-group-edit-label"
@@ -828,7 +856,7 @@ const AdminWorkerGroupsPanel = ({
             />
           </FormGroup>
           <FormGroup>
-            <Label for="worker-group-edit-description">Edit description</Label>
+            <Label for="worker-group-edit-description">{tr('Edit description')}</Label>
             <Input
               id="worker-group-edit-description"
               type="textarea"
@@ -838,7 +866,7 @@ const AdminWorkerGroupsPanel = ({
             />
           </FormGroup>
           <FormGroup>
-            <Label for="worker-group-edit-image">Edit image URL</Label>
+            <Label for="worker-group-edit-image">{tr('Edit image URL')}</Label>
             <Input
               id="worker-group-edit-image"
               type="url"
@@ -848,11 +876,11 @@ const AdminWorkerGroupsPanel = ({
             />
           </FormGroup>
           <FormGroup>
-            <Label for="worker-group-edit-tags">Tags</Label>
+            <Label for="worker-group-edit-tags">{tr('Tags')}</Label>
             <Input
               id="worker-group-edit-tags"
               value={editDraft.tags.join(', ')}
-              placeholder="research, reviewers"
+              placeholder={tr('research, reviewers')}
               onChange={(event) =>
                 setEditDraft((draft) => ({
                   ...draft,
@@ -866,12 +894,12 @@ const AdminWorkerGroupsPanel = ({
             />
           </FormGroup>
           <FormGroup>
-            <Label for="worker-group-edit-document-urls">Reference URLs</Label>
+            <Label for="worker-group-edit-document-urls">{tr('Reference URLs')}</Label>
             <Input
               id="worker-group-edit-document-urls"
               type="textarea"
               value={editDraft.documentURLs.join('\n')}
-              placeholder="One HTTPS URL per line"
+              placeholder={tr('One HTTPS URL per line')}
               onChange={(event) =>
                 setEditDraft((draft) => ({
                   ...draft,
@@ -885,7 +913,7 @@ const AdminWorkerGroupsPanel = ({
             />
           </FormGroup>
           <FormGroup>
-            <Label for="worker-group-edit-mode">Who can join</Label>
+            <Label for="worker-group-edit-mode">{tr('Who can join')}</Label>
             <WorkerGroupJoinModeHelp modes={joinModes} />
             <Input
               id="worker-group-edit-mode"
@@ -907,13 +935,13 @@ const AdminWorkerGroupsPanel = ({
                 onChange={(event) => setEditDraft((draft) => ({ ...draft, listed: event.target.checked }))}
               />{' '}
               <Label check for="worker-group-edit-listed">
-                Show in the group list
+                {tr('Show in the group list')}
               </Label>
               <WorkerGroupListedHelp />
             </FormGroup>
           ) : null}
           <FormGroup>
-            <Label for="worker-group-edit-member-limit">Member limit</Label>
+            <Label for="worker-group-edit-member-limit">{tr('Member limit')}</Label>
             <Input
               id="worker-group-edit-member-limit"
               type="number"
@@ -924,7 +952,7 @@ const AdminWorkerGroupsPanel = ({
             />
           </FormGroup>
           <FormGroup>
-            <Label for="worker-group-edit-join-end">Join deadline</Label>
+            <Label for="worker-group-edit-join-end">{tr('Join deadline')}</Label>
             <Input
               id="worker-group-edit-join-end"
               type="datetime-local"
@@ -934,7 +962,7 @@ const AdminWorkerGroupsPanel = ({
           </FormGroup>
           {offersGroupAdmins ? null : (
             <FormGroup>
-              <Label for="worker-group-edit-admin-address">Group admin address</Label>
+              <Label for="worker-group-edit-admin-address">{tr('Group admin address')}</Label>
               <WorkerGroupAdminsHelp runGroup={false} />
               <Input
                 id="worker-group-edit-admin-address"
@@ -945,7 +973,7 @@ const AdminWorkerGroupsPanel = ({
             </FormGroup>
           )}
           <FormGroup>
-            <Label for="worker-group-edit-visibility">Group visibility</Label>
+            <Label for="worker-group-edit-visibility">{tr('Group visibility')}</Label>
             <Input
               id="worker-group-edit-visibility"
               type="select"
@@ -957,13 +985,13 @@ const AdminWorkerGroupsPanel = ({
                 }))
               }
             >
-              <option value="admin_only">Admins only</option>
-              <option value="members">Group members</option>
-              <option value="session">All session members</option>
+              <option value="admin_only">{tr('Admins only')}</option>
+              <option value="members">{tr('Group members')}</option>
+              <option value="session">{tr('All session members')}</option>
             </Input>
           </FormGroup>
           <FormGroup>
-            <Label for="worker-group-edit-removal-auth">Who can remove members</Label>
+            <Label for="worker-group-edit-removal-auth">{tr('Who can remove members')}</Label>
             <WorkerGroupRemovalAuthHelp />
             <Input
               id="worker-group-edit-removal-auth"
@@ -978,17 +1006,17 @@ const AdminWorkerGroupsPanel = ({
             </Input>
           </FormGroup>
           <Button color="primary" disabled={busy} onClick={handleSave}>
-            Save group
+            {tr('Save group')}
           </Button>
         </div>
       ) : null}
 
       {memberGroupId ? (
         <div>
-          <div className={styles.panelSubtitle}>Members of {memberGroupId}</div>
+          <div className={styles.panelSubtitle}>{tr('Members of {group}', { group: memberGroupId })}</div>
           {adminsMayRemoveMembers ? null : (
             <div className={styles.panelSubtitle} data-testid="ce-admin-worker-group-members-removal-auth">
-              Who can remove members: {WORKER_GROUP_REMOVAL_AUTH_LABELS[memberGroupRemovalAuth]}
+              {tr('Who can remove members: {who}', { who: WORKER_GROUP_REMOVAL_AUTH_LABELS[memberGroupRemovalAuth] })}
             </div>
           )}
           <div className={styles.formRow}>
@@ -999,7 +1027,7 @@ const AdminWorkerGroupsPanel = ({
               onChange={(event) => setMemberAddressDraft(event.target.value)}
             />
             <Button color="primary" disabled={busy} onClick={() => void mutateMember('add', memberAddressDraft)}>
-              Add member
+              {tr('Add member')}
             </Button>
           </div>
           {members.map((member) => {
@@ -1013,10 +1041,10 @@ const AdminWorkerGroupsPanel = ({
                     size="sm"
                     color="danger"
                     outline
-                    aria-label={`Remove ${address}`}
+                    aria-label={tr('Remove {address}', { address })}
                     onClick={() => void mutateMember('remove', address)}
                   >
-                    Remove
+                    {tr('Remove')}
                   </Button>
                 ) : null}
               </div>
@@ -1037,7 +1065,7 @@ const AdminWorkerGroupsPanel = ({
                 })
               }
             >
-              Load more members
+              {tr('Load more members')}
             </Button>
           ) : null}
         </div>

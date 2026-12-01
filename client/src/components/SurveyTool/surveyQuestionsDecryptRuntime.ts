@@ -1,3 +1,4 @@
+import { tr } from '../../utilities/i18n/translate';
 import type { SurveyQuestionsLegacyRecord, SurveyQuestionsLegacyValue } from './surveyQuestionsTypes.js';
 import type {
   DecryptEnvelopeValuePort,
@@ -281,7 +282,7 @@ export const createSurveyQuestionsDecryptRuntime = (
       fieldToDecrypt,
       token,
       {
-        submissionError: errorMessage || 'Decryption failed.',
+        submissionError: errorMessage || tr('Decryption failed.'),
       },
     );
     if (patch) return patch;

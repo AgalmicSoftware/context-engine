@@ -1,4 +1,5 @@
 import { toStr } from '../../utilities/shared/primitives.js';
+import { tr } from '../../utilities/i18n/translate';
 import { fingerprintSessionWizardJson } from './sessionWizardCanonicalJson';
 
 type UnknownRecord = Record<string, unknown>;
@@ -96,12 +97,12 @@ export const resolveSessionWizardDeployAttemptIdentity = ({
   storage?: StorageLike | null;
 }): SessionWizardDeployAttemptIdentity => {
   const storageRef = getStorage(storage);
-  if (!storageRef) throw new Error('Durable browser storage is required for safe worker deployment retries.');
+  if (!storageRef) throw new Error(tr('Durable browser storage is required for safe worker deployment retries.'));
   const scopeDigest = fingerprintSessionWizardJson('context-engine:worker-deploy-scope:v1', scope);
   const storageKey = `${STORAGE_KEY_PREFIX}${scopeDigest}`;
   const record = readAttemptRecord(storageRef, storageKey);
   if (!writeAttemptRecord(storageRef, storageKey, record)) {
-    throw new Error('Durable browser storage is required for safe worker deployment retries.');
+    throw new Error(tr('Durable browser storage is required for safe worker deployment retries.'));
   }
   return {
     deploymentRequestId: `deploy:${fingerprintSessionWizardJson('context-engine:worker-deploy-attempt:v1', {

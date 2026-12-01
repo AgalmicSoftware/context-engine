@@ -1,5 +1,6 @@
 import { canonicalizeSessionSlug as normalizeSessionSlug } from '../../utilities/session/sessionSlug.js';
 import { toAnalysisRecord } from './userPageCoreHelpers';
+import { tr } from '../../utilities/i18n/translate';
 
 export type ResolveUserPageSurveyCreatedCardStateArgs = {
   survey?: unknown;
@@ -146,7 +147,7 @@ export const resolveUserPageSurveyCountDisplayState = ({
   countOnlyClassName = '',
   infoClassName = '',
 }: ResolveUserPageSurveyCountDisplayStateArgs = {}): UserPageSurveyCountDisplayState => {
-  const label = `${String(count || 0)} questions`;
+  const label = tr('{count} questions', { count: String(count || 0) });
   return {
     ariaLabel: label,
     className: [String(infoClassName || ''), String(countOnlyClassName || '')].filter(Boolean).join(' '),

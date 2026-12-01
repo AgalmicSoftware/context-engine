@@ -7,6 +7,7 @@ import type { DictationOptions } from '../../domains/worker/sessionDictationPort
 import { RECORDING_STATUS, useWhisper } from '../../utilities/useWhisper';
 import CETooltip from '../Shared/CETooltip';
 import styles from './SessionDictation.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type Props = {
   options: DictationOptions;
@@ -44,14 +45,14 @@ export default function SessionDictation({ options, onWords, onBusy, testId }: P
       <span className={styles.dictation}>
         {isRecording || writing ? (
           <span className={styles.hint} role="status">
-            {isRecording ? 'Recording…' : 'Processing audio…'}
+            {isRecording ? tr('Recording…') : tr('Processing audio…')}
           </span>
         ) : null}
         <button
           ref={mic}
           type="button"
           className={`${styles.mic} ${isRecording ? styles.recording : ''}`}
-          aria-label={isRecording ? 'Stop recording' : 'Start recording'}
+          aria-label={isRecording ? tr('Stop recording') : tr('Start recording')}
           aria-pressed={isRecording}
           // Not disabled, which would drop keyboard focus out of the dialog: a press while writing does nothing.
           aria-disabled={writing}
@@ -65,8 +66,8 @@ export default function SessionDictation({ options, onWords, onBusy, testId }: P
         </button>
         <CETooltip target={mic} placement="top" trigger="hover focus">
           {isRecording
-            ? 'Stop recording and add the transcript to this text.'
-            : 'Record speech and add its transcript to this text.'}
+            ? tr('Stop recording and add the transcript to this text.')
+            : tr('Record speech and add its transcript to this text.')}
         </CETooltip>
       </span>
       {errorMessage ? (

@@ -1,3 +1,4 @@
+import { trPlural } from '../../utilities/i18n/translate';
 import { normalizePolisBinaryVote, readReportAnswer } from '../PolisReport/polisReportAnswers';
 import { isFreeformBlankAnswer } from '../../utilities/survey/freeformAnswerUtils.js';
 import { DEFAULT_RATING_SCALE, type RatingScale } from '../../utilities/survey/ratingValue.js';
@@ -224,14 +225,17 @@ export const buildFreeformAggregatorSummary = (parsedResponses: unknown = []): F
   });
 
   const nonBlankTotal = Math.max(total - blankCount, 0);
-  const summaryParts = [`${nonBlankTotal} total responses.`];
-  if (encryptedCount > 0) {
-    summaryParts.push(`${encryptedCount} encrypted responses not shown.`);
-  } else {
-    summaryParts.push('0 encrypted responses not shown.');
-  }
+  // English keeps its plural form at 1, as it always has.
+  const summaryParts = [
+    trPlural(nonBlankTotal, '{count} total responses.', '{count} total responses.', { count: nonBlankTotal }),
+    trPlural(encryptedCount, '{count} encrypted responses not shown.', '{count} encrypted responses not shown.', {
+      count: encryptedCount,
+    }),
+  ];
   if (blankCount > 0) {
-    summaryParts.push(`${blankCount} blank not shown.`);
+    summaryParts.push(
+      trPlural(blankCount, '{count} blank not shown.', '{count} blank not shown.', { count: blankCount }),
+    );
   }
 
   return {

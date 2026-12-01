@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button, FormGroup, FormText, Input, Label } from 'reactstrap';
 import styles from './AdminPage.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 type StorageVisibilityResource = 'questions' | 'surveys';
 
@@ -63,17 +64,23 @@ const AdminStorageVisibilityPanel = ({
         body: { sessionSlug, resource: parsed.resource, id: parsed.id, hidden },
       });
       const result = asRecord(data);
-      const label = parsed.resource === 'questions' ? 'Question' : 'Survey';
+      const { id } = parsed;
+      const isQuestion = parsed.resource === 'questions';
+      const outcome = hidden
+        ? isQuestion
+          ? tr('Question {id} is hidden.', { id })
+          : tr('Survey {id} is hidden.', { id })
+        : isQuestion
+          ? tr('Question {id} is visible again.', { id })
+          : tr('Survey {id} is visible again.', { id });
       setHiddenIds(Array.isArray(result.hiddenIds) ? result.hiddenIds.map(String) : []);
-      setStatus(
-        `${label} ${parsed.id} is ${hidden ? 'hidden' : 'visible again'}. Updated ${Number(result.matchedRows || 0)} stored version(s).`,
-      );
+      setStatus(`${outcome} ${tr('Updated {count} stored version(s).', { count: Number(result.matchedRows || 0) })}`);
     } catch (failure: unknown) {
       const message = failure instanceof Error ? failure.message : String(failure || '');
       setError(
         /unknown admin action/i.test(message)
-          ? 'This session Worker cannot hide questions or surveys yet. Update the session Worker first.'
-          : message || 'Could not change visibility.',
+          ? tr('This session Worker cannot hide questions or surveys yet. Update the session Worker first.')
+          : message || tr('Could not change visibility.'),
       );
     } finally {
       setBusy(false);
@@ -82,20 +89,20 @@ const AdminStorageVisibilityPanel = ({
 
   return (
     <section className={styles.panel} data-testid="ce-admin-storage-visibility">
-      <div className={styles.panelTitle}>Hide questions or surveys</div>
+      <div className={styles.panelTitle}>{tr('Hide questions or surveys')}</div>
       <div className={styles.panelSubtitle}>
-        Hidden questions and surveys leave the session lists and the interview catalog. Hidden questions and their
-        answers also leave Results and exports. A generated report keeps one until you generate it again. The stored
-        records stay, so you can unhide them later.
+        {tr(
+          'Hidden questions and surveys leave the session lists and the interview catalog. Hidden questions and their answers also leave Results and exports. A generated report keeps one until you generate it again. The stored records stay, so you can unhide them later.',
+        )}
       </div>
       {!canAdminWorker ? (
         <div className={styles.statusNote}>
-          Connect the configured worker admin wallet to hide questions or surveys.
+          {tr('Connect the configured worker admin wallet to hide questions or surveys.')}
         </div>
       ) : (
         <>
           <FormGroup>
-            <Label for="admin-storage-visibility-resource">Type</Label>
+            <Label for="admin-storage-visibility-resource">{tr('Type')}</Label>
             <Input
               id="admin-storage-visibility-resource"
               type="select"
@@ -103,21 +110,21 @@ const AdminStorageVisibilityPanel = ({
               onChange={(event) => setResource(event.target.value === 'surveys' ? 'surveys' : 'questions')}
               disabled={busy}
             >
-              <option value="questions">Question</option>
-              <option value="surveys">Survey</option>
+              <option value="questions">{tr('Question')}</option>
+              <option value="surveys">{tr('Survey')}</option>
             </Input>
           </FormGroup>
           <FormGroup>
-            <Label for="admin-storage-visibility-id">Id or link</Label>
+            <Label for="admin-storage-visibility-id">{tr('Id or link')}</Label>
             <Input
               id="admin-storage-visibility-id"
               value={target}
               onChange={(event) => setTarget(event.target.value)}
-              placeholder="0x… or a /question/… or /survey/… link"
+              placeholder={tr('0x… or a /question/… or /survey/… link')}
               autoComplete="off"
               disabled={busy}
             />
-            <FormText>Paste the question or survey link, or just its id.</FormText>
+            <FormText>{tr('Paste the question or survey link, or just its id.')}</FormText>
           </FormGroup>
           <div className={styles.formRow}>
             <Button
@@ -128,7 +135,7 @@ const AdminStorageVisibilityPanel = ({
               onClick={() => void submit(true)}
               data-testid="ce-admin-storage-visibility-hide"
             >
-              Hide
+              {tr('Hide')}
             </Button>
             <Button
               color="secondary"
@@ -138,7 +145,7 @@ const AdminStorageVisibilityPanel = ({
               onClick={() => void submit(false)}
               data-testid="ce-admin-storage-visibility-unhide"
             >
-              Unhide
+              {tr('Unhide')}
             </Button>
           </div>
           {status && (
@@ -153,7 +160,9 @@ const AdminStorageVisibilityPanel = ({
           )}
           {hiddenIds.length > 0 && (
             <div className={styles.statusNote}>
-              Hidden {resource === 'questions' ? 'questions' : 'surveys'}: {hiddenIds.join(', ')}
+              {resource === 'questions'
+                ? tr('Hidden questions: {ids}', { ids: hiddenIds.join(', ') })
+                : tr('Hidden surveys: {ids}', { ids: hiddenIds.join(', ') })}
             </div>
           )}
         </>

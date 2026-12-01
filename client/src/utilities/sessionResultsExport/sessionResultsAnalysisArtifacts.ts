@@ -1,3 +1,4 @@
+import { trPlural } from '../i18n/translate';
 import {
   formatQuadraticAllocation,
   getVoiceCredits,
@@ -437,17 +438,32 @@ export const evaluateSessionResultsAnalysisEligibility = (
   const reasons: string[] = [];
   if (counts.responses < SESSION_RESULTS_ANALYSIS_MINIMUMS.responses) {
     reasons.push(
-      `Needs at least ${SESSION_RESULTS_ANALYSIS_MINIMUMS.responses} viewable responses; ${counts.responses} available.`,
+      trPlural(
+        SESSION_RESULTS_ANALYSIS_MINIMUMS.responses,
+        'Needs at least {minimum} viewable response; {count} available.',
+        'Needs at least {minimum} viewable responses; {count} available.',
+        { minimum: SESSION_RESULTS_ANALYSIS_MINIMUMS.responses, count: counts.responses },
+      ),
     );
   }
   if (counts.participants < SESSION_RESULTS_ANALYSIS_MINIMUMS.participants) {
     reasons.push(
-      `Needs at least ${SESSION_RESULTS_ANALYSIS_MINIMUMS.participants} participants; ${counts.participants} available.`,
+      trPlural(
+        SESSION_RESULTS_ANALYSIS_MINIMUMS.participants,
+        'Needs at least {minimum} participant; {count} available.',
+        'Needs at least {minimum} participants; {count} available.',
+        { minimum: SESSION_RESULTS_ANALYSIS_MINIMUMS.participants, count: counts.participants },
+      ),
     );
   }
   if (counts.questions < SESSION_RESULTS_ANALYSIS_MINIMUMS.questions) {
     reasons.push(
-      `Needs at least ${SESSION_RESULTS_ANALYSIS_MINIMUMS.questions} hydrated question; ${counts.questions} available.`,
+      trPlural(
+        SESSION_RESULTS_ANALYSIS_MINIMUMS.questions,
+        'Needs at least {minimum} hydrated question; {count} available.',
+        'Needs at least {minimum} hydrated questions; {count} available.',
+        { minimum: SESSION_RESULTS_ANALYSIS_MINIMUMS.questions, count: counts.questions },
+      ),
     );
   }
   return {
@@ -579,12 +595,14 @@ export const normalizeGeneratedSessionResultsAnalysisArtifact = ({
       argumentMap: {
         available: debates.length > 0,
         debates,
+        // i18n-ignore: saved in the analysis artifact, read by the English report
         ...(debates.length ? {} : { reason: 'AI generation did not return argument-map debates.' }),
       },
       atlas: {
         available: nodes.length > 0 || edges.length > 0,
         edges,
         nodes,
+        // i18n-ignore: saved in the analysis artifact, read by the English report
         ...(nodes.length || edges.length ? {} : { reason: 'AI generation did not return atlas nodes.' }),
       },
       breakdown: {
@@ -595,6 +613,7 @@ export const normalizeGeneratedSessionResultsAnalysisArtifact = ({
         ...(dimensions.length || groups.length || Object.keys(breakdownSummary).length
           ? {}
           : {
+              // i18n-ignore: saved in the analysis artifact, read by the English report
               reason: 'AI generation did not return breakdown groups.',
             }),
       },
@@ -604,6 +623,7 @@ export const normalizeGeneratedSessionResultsAnalysisArtifact = ({
         comments,
         heatmap: riskMatrixHeatmap,
         scenarioLinks,
+        // i18n-ignore: saved in the analysis artifact, read by the English report
         ...(categories.length || comments.length ? {} : { reason: 'AI generation did not return risk matrix data.' }),
       },
     },

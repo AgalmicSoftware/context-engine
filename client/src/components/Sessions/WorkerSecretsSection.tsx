@@ -4,6 +4,7 @@ import { FormGroup, Input, Label } from 'reactstrap';
 import styles from './SessionWizard.module.scss';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import type { SessionWizardTooltipRenderOptions } from './SessionWizardInfoTooltip';
+import { tr } from '../../utilities/i18n/translate';
 
 type RenderInfoTooltip = (props: {
   id?: string;
@@ -54,7 +55,7 @@ const WorkerSecretsSection = ({
       {/* On-chain sessions keep their pay-for-usage choice on the one-page setup too. */}
       {showUserPaidUsage && (
         <div className={styles.workerSecretsHeader}>
-          <div className={styles.workerSecretsTitle}>Worker secrets</div>
+          <div className={styles.workerSecretsTitle}>{tr('Worker secrets')}</div>
           <div className={styles.workerSecretsToggles}>
             <Label className={styles.workerToggle}>
               <Input
@@ -67,14 +68,15 @@ const WorkerSecretsSection = ({
                   if (!requirePay) clearWorkerSecretFields();
                 }}
               />
-              <span>Require users to pay for usage</span>
+              <span>{tr('Require users to pay for usage')}</span>
               {renderTooltip({
                 id: 'gw-worker-kv-tip',
-                content:
+                content: tr(
                   'When enabled, users must provide their own API keys and fund minimal transaction and storage fees. When off (default), the session admin provides keys via worker secrets.',
+                ),
                 placement: 'right',
                 testId: 'ce-wizard-worker-tooltip-gw-worker-kv-tip',
-                ariaLabel: 'Worker secrets mode info',
+                ariaLabel: tr('Worker secrets mode info'),
               })}
             </Label>
           </div>
@@ -86,14 +88,15 @@ const WorkerSecretsSection = ({
       <div className={styles.workerConfigGrid}>
         <FormGroup>
           <Label className={styles.fieldLabelRow}>
-            <span>Allowed origins (comma or newline)</span>
+            <span>{tr('Allowed origins (comma or newline)')}</span>
             {renderTooltip({
               id: 'gw-allowed-origins',
-              content:
+              content: tr(
                 'The URL(s) where your site will be accessible — e.g. a subdomain of contextengine.eth or a custom domain. Include localhost for development.',
+              ),
               placement: 'right',
               testId: 'ce-wizard-worker-tooltip-gw-allowed-origins',
-              ariaLabel: 'Allowed origins info',
+              ariaLabel: tr('Allowed origins info'),
             })}
           </Label>
           <Input
@@ -106,14 +109,15 @@ const WorkerSecretsSection = ({
         </FormGroup>
         <FormGroup>
           <Label className={styles.fieldLabelRow} for="ce-worker-limit-per-wallet">
-            <span>Authenticated requests per wallet per day</span>
+            <span>{tr('Authenticated requests per wallet per day')}</span>
             {renderTooltip({
               id: 'gw-limit-per-wallet',
-              content:
+              content: tr(
                 'Optional daily request budget for signed-in wallets. Leave blank for no authenticated wallet-specific daily cap.',
+              ),
               placement: 'right',
               testId: 'ce-wizard-worker-tooltip-gw-limit-per-wallet',
-              ariaLabel: 'Authenticated wallet request limit info',
+              ariaLabel: tr('Authenticated wallet request limit info'),
             })}
           </Label>
           <Input
@@ -122,23 +126,24 @@ const WorkerSecretsSection = ({
             min="0"
             step="1"
             value={workerLimitPerWallet}
-            placeholder="Unlimited"
+            placeholder={tr('Unlimited')}
             onChange={(e) => setWorkerLimitPerWallet(e.target.value)}
           />
           <div className={styles.helperText}>
-            Authenticated users keep this budget separate from anonymous IP limits.
+            {tr('Authenticated users keep this budget separate from anonymous IP limits.')}
           </div>
         </FormGroup>
         <FormGroup>
           <Label className={styles.fieldLabelRow} for="ce-worker-limit-per-anonymous-ip">
-            <span>Anonymous requests per IP per day</span>
+            <span>{tr('Anonymous requests per IP per day')}</span>
             {renderTooltip({
               id: 'gw-limit-per-anonymous-ip',
-              content:
+              content: tr(
                 'Daily budget for anonymous users sharing the same public IP address across public reads and enabled AI, transcription, and realtime routes. Use 0 or leave blank for no Worker daily cap; provider limits and access policy still apply.',
+              ),
               placement: 'right',
               testId: 'ce-wizard-worker-tooltip-gw-limit-per-anonymous-ip',
-              ariaLabel: 'Anonymous IP request limit info',
+              ariaLabel: tr('Anonymous IP request limit info'),
             })}
           </Label>
           <Input
@@ -147,12 +152,13 @@ const WorkerSecretsSection = ({
             min="0"
             step="1"
             value={workerLimitPerAnonymousIp}
-            placeholder="No daily cap"
+            placeholder={tr('No daily cap')}
             onChange={(e) => setWorkerLimitPerAnonymousIp(e.target.value)}
           />
           <div className={styles.helperText}>
-            This applies before login to everyone on shared Wi-Fi or the same NAT IP. Enter 0 to disable this
-            Worker&apos;s shared-IP daily cap while keeping provider limits and access policy in force.
+            {tr(
+              "This applies before login to everyone on shared Wi-Fi or the same NAT IP. Enter 0 to disable this Worker's shared-IP daily cap while keeping provider limits and access policy in force.",
+            )}
           </div>
         </FormGroup>
       </div>

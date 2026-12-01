@@ -1,6 +1,7 @@
 import { quoteCsvCell } from '../../../../shared/csv/quoteCell.mjs';
 import { readStoredRating } from '../../utilities/survey/storedRating';
 import { formatTsForCsv, pickTimestampMs } from './surveyResultsHelpers.js';
+import { tr } from '../../utilities/i18n/translate';
 
 export type SurveyResultsExportOption = {
   label: string;
@@ -69,10 +70,10 @@ export const SURVEY_RESULTS_EXPORT_TYPES = Object.freeze({
 });
 
 export const SURVEY_RESULTS_EXPORT_TYPE_LABELS: Record<string, string> = Object.freeze({
-  [SURVEY_RESULTS_EXPORT_TYPES.CSV_QUESTIONS]: 'CSV: Questions',
-  [SURVEY_RESULTS_EXPORT_TYPES.CSV_QUESTIONS_AND_RESPONSES]: 'CSV: Questions + Responses',
-  [SURVEY_RESULTS_EXPORT_TYPES.JSON_QUESTIONS]: 'JSON: Questions',
-  [SURVEY_RESULTS_EXPORT_TYPES.JSON_QUESTIONS_AND_RESPONSES]: 'JSON: Questions + Responses',
+  [SURVEY_RESULTS_EXPORT_TYPES.CSV_QUESTIONS]: tr('CSV: Questions'),
+  [SURVEY_RESULTS_EXPORT_TYPES.CSV_QUESTIONS_AND_RESPONSES]: tr('CSV: Questions + Responses'),
+  [SURVEY_RESULTS_EXPORT_TYPES.JSON_QUESTIONS]: tr('JSON: Questions'),
+  [SURVEY_RESULTS_EXPORT_TYPES.JSON_QUESTIONS_AND_RESPONSES]: tr('JSON: Questions + Responses'),
 });
 
 export const SURVEY_RESULTS_EXPORT_OPTIONS: readonly SurveyResultsExportOption[] = Object.freeze([
@@ -137,7 +138,8 @@ export type SurveyResultsExportDownloadPlanReady = {
 export type SurveyResultsExportDownloadPlan =
   SurveyResultsExportDownloadPlanEmpty | SurveyResultsExportDownloadPlanReady;
 
-const NO_SURVEY_RESULTS_EXPORT_DATA_MESSAGE = 'No data available to download for this export type.';
+const NO_SURVEY_RESULTS_EXPORT_DATA_MESSAGE = tr('No data available to download for this export type.');
+const INVALID_SURVEY_RESULTS_EXPORT_TYPE_MESSAGE = tr('Invalid export type selected.');
 
 const buildReadySurveyResultsExportGenerationPlan = ({
   baseFileName,
@@ -210,7 +212,7 @@ export const buildSurveyResultsExportGenerationPlan = ({
       });
     default:
       return {
-        alertMessage: 'Invalid export type selected.',
+        alertMessage: INVALID_SURVEY_RESULTS_EXPORT_TYPE_MESSAGE,
         filename: '',
         generatorKey: null,
         isCsv: false,
@@ -230,7 +232,7 @@ export const buildSurveyResultsExportDownloadPlan = ({
   const content = typeof fileContent === 'string' ? fileContent : '';
   if (!generationPlan || generationPlan.status !== 'ready') {
     return {
-      alertMessage: generationPlan?.alertMessage || 'Invalid export type selected.',
+      alertMessage: generationPlan?.alertMessage || INVALID_SURVEY_RESULTS_EXPORT_TYPE_MESSAGE,
       fileContent: '',
       filename: '',
       mimeType: '',
@@ -300,6 +302,7 @@ export const buildSurveyResultsExportBaseFileName = ({
     exportType === SURVEY_RESULTS_EXPORT_TYPES.CSV_QUESTIONS ||
     exportType === SURVEY_RESULTS_EXPORT_TYPES.JSON_QUESTIONS;
 
+  // i18n-ignore: download file names are a format other tools read
   if (viewMode === 'survey') {
     return questionsOnly
       ? `contextEngine_surveyQuestions_${String(surveyIdShort || 'all')}`
@@ -374,6 +377,7 @@ const readQuestionOptionsForCsv = (questionData: SurveyResultsRecord): string =>
 export const buildSurveyResultsQuestionsCsvExport = (
   filteredQuestions: readonly SurveyResultsQuestionCsvExportRecord[] = [],
 ): string => {
+  // i18n-ignore: CSV column names are a format other tools read
   const header =
     '"questionID","prompt","type","tags","options","voiceCredits","scale","singleSelect","maxSelections"\n';
   const csvRows = filteredQuestions.map((question) => {
@@ -408,6 +412,7 @@ export const buildSurveyResultsResponsesCsvExport = ({
   const csvRows: string[] = [];
 
   if (viewMode === 'survey' && surveyViewMode === 'individuals') {
+    // i18n-ignore: CSV column names are a format other tools read
     const header =
       'responderAddress,questionID,questionPrompt,type,options,importance,answer,answerHash,additionalComments,answerEncrypted,additionalEncrypted,additionalHash,timestamp,voiceCredits,conviction\n';
     const latest = new Map<string, SurveyResultsCsvLatestEntry>();
@@ -463,6 +468,7 @@ export const buildSurveyResultsResponsesCsvExport = ({
     return header + csvRows.join('\n');
   }
 
+  // i18n-ignore: CSV column names are a format other tools read
   const header =
     'questionID,questionPrompt,type,options,responderAddress,importance,answer,answerHash,additionalComments,answerEncrypted,additionalEncrypted,additionalHash,timestamp,voiceCredits,conviction\n';
   const latest = new Map<string, SurveyResultsCsvLatestEntry>();

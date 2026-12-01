@@ -5,6 +5,8 @@ import { faArrowRight, faChevronLeft, faChevronRight, faSpinner } from '@fortawe
 import BeeswarmPlot, { type BeeswarmPoint } from '../Shared/BeeswarmPlot/BeeswarmPlot';
 import { HelpButton } from '../Shared/WorkerGroupJoinChoiceHelp';
 import styles from './CommunityTab.module.scss';
+import { tr, trPlural } from '../../utilities/i18n/translate';
+import { t } from '../../utilities/ui/terminology';
 
 /**
  * One session in a dialog's list. `ready` sessions hold `count` and open; the others say why there is no number:
@@ -25,7 +27,18 @@ export type CommunityDialogGroup = {
   href: string;
 };
 
-export const countOf = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? '' : 's'}`;
+/** What a dialog lists: questions, or groups in the site's word for them (group or SBT). */
+export type CommunityDialogNoun = 'question' | 'group';
+
+export const countOf = (count: number, noun: CommunityDialogNoun | 'session'): string => {
+  if (noun === 'session') return trPlural(count, '{count} session', '{count} sessions', { count });
+  if (noun === 'question') return trPlural(count, '{count} question', '{count} questions', { count });
+  return trPlural(count, '{count} {sbt}', '{count} {sbts}', { count, sbt: t('sbtLower'), sbts: t('sbtsLower') });
+};
+
+// The word for what a dialog lists, for sentences that name it without counting it.
+const wordsFor = (noun: CommunityDialogNoun) =>
+  noun === 'question' ? { one: tr('question'), many: tr('questions') } : { one: t('sbtLower'), many: t('sbtsLower') };
 
 /** Most first. Where several sessions are in view, one counted at zero has nothing to open and is left out. */
 export const dialogSessionList = (sessions: CommunityDialogSession[]): CommunityDialogSession[] =>
@@ -33,21 +46,22 @@ export const dialogSessionList = (sessions: CommunityDialogSession[]): Community
     .filter((session) => sessions.length === 1 || session.state !== 'ready' || session.count > 0)
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name) || a.slug.localeCompare(b.slug));
 
-const SessionState = ({ session, noun }: { session: CommunityDialogSession; noun: string }) => {
+const SessionState = ({ session, noun }: { session: CommunityDialogSession; noun: CommunityDialogNoun }) => {
   if (session.state === 'loading') {
     return (
       <>
-        <FontAwesomeIcon icon={faSpinner} spin /> counting
+        <FontAwesomeIcon icon={faSpinner} spin /> {tr('counting')}
       </>
     );
   }
-  if (session.state === 'unread') return <>can’t be read here</>;
+  if (session.state === 'unread') return <>{tr('can’t be read here')}</>;
   if (session.state === 'private') {
+    const nouns = wordsFor(noun).many;
     return (
       <>
-        {noun}s not public
-        <HelpButton label={`About ${noun}s not public`}>
-          This session shows its {noun}s only to people signed in to it.
+        {tr('{nouns} not public', { nouns })}
+        <HelpButton label={tr('About {nouns} not public', { nouns })}>
+          {tr('This session shows its {nouns} only to people signed in to it.', { nouns })}
         </HelpButton>
       </>
     );
@@ -72,7 +86,7 @@ export const CommunitySessionDialog = ({
   renderSession,
   testId,
 }: {
-  noun: string;
+  noun: CommunityDialogNoun;
   sessions: CommunityDialogSession[];
   /** The tile's number, which counts once what several sessions share. */
   total: number;
@@ -109,7 +123,7 @@ export const CommunitySessionDialog = ({
       <div className={styles.dialogSession} data-testid={`${testId}-session`} data-ce-session-slug={open.slug}>
         {!only && (
           <button ref={backRef} type="button" className={styles.dialogBack} onClick={() => setOpenSlug(null)}>
-            <FontAwesomeIcon icon={faChevronLeft} /> All sessions
+            <FontAwesomeIcon icon={faChevronLeft} /> {tr('All sessions')}
           </button>
         )}
         {renderSession(open)}
@@ -127,9 +141,11 @@ export const CommunitySessionDialog = ({
     <div className={styles.sessionsContent} data-testid={testId}>
       <p className={styles.dialogNote}>
         {countOf(sessions.length, 'session')}, {countOf(total, noun)}
-        {totalHelp && <HelpButton label={`About the ${noun} total`}>{totalHelp}</HelpButton>}
+        {totalHelp && (
+          <HelpButton label={tr('About the {noun} total', { noun: wordsFor(noun).one })}>{totalHelp}</HelpButton>
+        )}
       </p>
-      <div className={styles.sessionListScroller} role="region" aria-label="Sessions">
+      <div className={styles.sessionListScroller} role="region" aria-label={tr('Sessions')}>
         <ul ref={listRef} className={styles.sessionList}>
           {sessions.map((session) => {
             const content = (
@@ -176,7 +192,7 @@ export const CommunityGroupsSession = ({
   groups: CommunityDialogGroup[];
   /** The session's groups page. */
   href: string;
-  noun: string;
+  noun: CommunityDialogNoun;
 }) => (
   <>
     <h6 className={styles.dialogHeading}>
@@ -189,7 +205,7 @@ export const CommunityGroupsSession = ({
             <a className={styles.sessionLink} href={group.href}>
               <strong className={styles.sessionIdentity}>{group.name}</strong>
               <span className={styles.sessionKind}>
-                {group.open === undefined ? null : `${group.open ? 'Open to join' : 'Closed'} `}
+                {group.open === undefined ? null : `${group.open ? tr('Open to join') : tr('Closed')} `}
                 <FontAwesomeIcon icon={faChevronRight} />
               </span>
             </a>
@@ -197,10 +213,10 @@ export const CommunityGroupsSession = ({
         ))}
       </ul>
     ) : (
-      <p className={styles.dialogNote}>No {noun}s in this session yet.</p>
+      <p className={styles.dialogNote}>{tr('No {nouns} in this session yet.', { nouns: wordsFor(noun).many })}</p>
     )}
     <a className={styles.dialogMore} href={href}>
-      See all of this session’s {noun}s <FontAwesomeIcon icon={faArrowRight} />
+      {tr('See all of this session’s {nouns}', { nouns: wordsFor(noun).many })} <FontAwesomeIcon icon={faArrowRight} />
     </a>
   </>
 );
@@ -210,25 +226,42 @@ export type CommunityDialogQuestion = { key: string; prompt: string; type: strin
 /** Where an opened session's questions stand: in hand, being read, slow or failed to read, or not readable here. */
 export type CommunityQuestionsState = 'ready' | 'loading' | 'slow' | 'failed' | 'unopened';
 
-const QUESTION_KINDS: [string, string[]][] = [
-  ['agree/disagree', ['binary']],
-  ['choice', ['multichoice', 'multiple-choice', 'poll']],
-  ['rating', ['rating']],
-  ['written', ['freeform', 'text']],
-  ['quadratic', ['quadratic']],
+// Each kind's name, the stored types it covers, and how a summary counts it; a summary lists them in this order.
+type QuestionKind = [string, string[], (count: number) => string];
+const QUESTION_KINDS: QuestionKind[] = [
+  [
+    tr('agree/disagree'),
+    ['binary'],
+    (count) => trPlural(count, '{count} agree/disagree', '{count} agree/disagree', { count }),
+  ],
+  [
+    tr('choice'),
+    ['multichoice', 'multiple-choice', 'poll'],
+    (count) => trPlural(count, '{count} choice', '{count} choice', { count }),
+  ],
+  [tr('rating'), ['rating'], (count) => trPlural(count, '{count} rating', '{count} rating', { count })],
+  [tr('written'), ['freeform', 'text'], (count) => trPlural(count, '{count} written', '{count} written', { count })],
+  [tr('quadratic'), ['quadratic'], (count) => trPlural(count, '{count} quadratic', '{count} quadratic', { count })],
+];
+const OTHER_KIND: QuestionKind = [
+  tr('other'),
+  [],
+  (count) => trPlural(count, '{count} other', '{count} other', { count }),
 ];
 
+const kindOf = (type: string): QuestionKind =>
+  QUESTION_KINDS.find(([, types]) => types.includes(type.trim().toLowerCase())) || OTHER_KIND;
+
 /** What kind of question a stored type is, in the words the dialog uses. */
-export const questionKind = (type: string): string =>
-  QUESTION_KINDS.find(([, types]) => types.includes(type.trim().toLowerCase()))?.[0] || 'other';
+export const questionKind = (type: string): string => kindOf(type)[0];
 
 /** "31 agree/disagree, 5 choice, 4 written": each kind present, in a fixed order. */
 export const questionKindSummary = (questions: CommunityDialogQuestion[]): string => {
-  const counts = new Map<string, number>();
-  questions.forEach(({ type }) => counts.set(questionKind(type), (counts.get(questionKind(type)) || 0) + 1));
-  return [...QUESTION_KINDS.map(([kind]) => kind), 'other']
+  const counts = new Map<QuestionKind, number>();
+  questions.forEach(({ type }) => counts.set(kindOf(type), (counts.get(kindOf(type)) || 0) + 1));
+  return [...QUESTION_KINDS, OTHER_KIND]
     .filter((kind) => counts.has(kind))
-    .map((kind) => `${counts.get(kind)} ${kind}`)
+    .map((kind) => kind[2](counts.get(kind) || 0))
     .join(', ');
 };
 
@@ -291,37 +324,37 @@ export const CommunityQuestionsSession = ({
   if (state === 'unopened') {
     body = (
       <>
-        <p className={styles.dialogNote}>This session’s questions can be read here once it has been opened.</p>
+        <p className={styles.dialogNote}>{tr('This session’s questions can be read here once it has been opened.')}</p>
         <a className={styles.dialogMore} href={href}>
-          Open the session <FontAwesomeIcon icon={faArrowRight} />
+          {tr('Open the session')} <FontAwesomeIcon icon={faArrowRight} />
         </a>
       </>
     );
   } else if (state === 'loading') {
     body = (
       <p className={styles.dialogNote} role="status">
-        <FontAwesomeIcon icon={faSpinner} spin /> Reading questions…
+        <FontAwesomeIcon icon={faSpinner} spin /> {tr('Reading questions…')}
       </p>
     );
   } else if (state === 'slow' || state === 'failed') {
     body = (
       <>
         <p className={styles.dialogNote} role="status">
-          {state === 'slow' ? 'This is taking too long.' : 'This session’s questions can’t be read here.'}
+          {state === 'slow' ? tr('This is taking too long.') : tr('This session’s questions can’t be read here.')}
         </p>
         <button type="button" className={styles.dialogBack} onClick={onRetry}>
-          Try again
+          {tr('Try again')}
         </button>
       </>
     );
   } else if (!questions.length) {
-    body = <p className={styles.dialogNote}>No questions in this session yet.</p>;
+    body = <p className={styles.dialogNote}>{tr('No questions in this session yet.')}</p>;
   } else {
     body = (
       <>
         <p className={styles.dialogNote}>{questionKindSummary(questions)}</p>
         {points.length > 0 && (
-          <div className={styles.dialogToggle} role="group" aria-label="Show questions as">
+          <div className={styles.dialogToggle} role="group" aria-label={tr('Show questions as')}>
             {(['chart', 'list'] as const).map((option) => (
               <button
                 key={option}
@@ -330,7 +363,7 @@ export const CommunityQuestionsSession = ({
                 className={view === option ? styles.dialogTogglePressed : undefined}
                 onClick={() => setPicked(option)}
               >
-                {option === 'chart' ? 'Chart' : 'List'}
+                {option === 'chart' ? tr('Chart') : tr('List')}
               </button>
             ))}
           </div>
@@ -346,10 +379,10 @@ export const CommunityQuestionsSession = ({
               testIdPrefix="ce-community-questions-plot"
               onClick={onOpenResults}
             />
-            <p className={styles.dialogNote}>Click a dot to open its results.</p>
+            <p className={styles.dialogNote}>{tr('Click a dot to open its results.')}</p>
             {/* The dots are no links to a keyboard or a screen reader, and all lead here. */}
             <a className={styles.dialogMore} href={href}>
-              Open this session’s results <FontAwesomeIcon icon={faArrowRight} />
+              {tr('Open this session’s results')} <FontAwesomeIcon icon={faArrowRight} />
             </a>
           </div>
         ) : (

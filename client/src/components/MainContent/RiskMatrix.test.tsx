@@ -599,6 +599,38 @@ describe('RiskMatrix', () => {
     expect(screen.queryByText('Strain on the grid.')).not.toBeInTheDocument();
   });
 
+  it('opens an area against itself, its sub-sections meeting one another but not themselves', () => {
+    render(
+      <RiskMatrix
+        readOnly
+        categories={[
+          { name: 'Safety', subcategories: ['Lighting', 'Patrols'] },
+          { name: 'Transport', subcategories: ['Buses'] },
+        ]}
+        initialComments={[
+          {
+            cell: 'Safety.Lighting.Safety.Patrols',
+            comment: 'Lit streets need fewer patrols.',
+            valence: 'opportunity',
+            intensity: 4,
+          },
+        ]}
+      />,
+    );
+    const own = screen.getByTestId('ce-risk-matrix-cell-safety-vs-safety');
+    expect(own.tagName).toBe('BUTTON');
+    expect(own).toHaveTextContent('+4');
+    fireEvent.click(own);
+    const modal = within(screen.getByTestId('ce-risk-matrix-modal'));
+    expect(modal.getByText('Lit streets need fewer patrols.')).toBeInTheDocument();
+    const grid = within(screen.getByTestId('ce-risk-matrix-subgrid'));
+    expect(grid.getByTestId('ce-risk-matrix-subcell-safety-lighting-vs-safety-patrols')).toHaveTextContent('1 note');
+    expect(grid.getByTestId('ce-risk-matrix-subcell-safety-patrols-vs-safety-lighting')).toHaveTextContent('No notes');
+    // A sub-section has no square against itself.
+    expect(grid.queryByTestId('ce-risk-matrix-subcell-safety-lighting-vs-safety-lighting')).not.toBeInTheDocument();
+    expect(grid.queryByTestId('ce-risk-matrix-subcell-safety-patrols-vs-safety-patrols')).not.toBeInTheDocument();
+  });
+
   describe('the window over a cell', () => {
     const categories = [
       { name: 'Safety', subcategories: ['Lighting', 'Speed'] },
@@ -637,6 +669,48 @@ describe('RiskMatrix', () => {
       fireEvent.click(screen.getByTestId('ce-risk-matrix-cell-safety-vs-transport'));
       return within(screen.getByTestId('ce-risk-matrix-modal'));
     };
+
+    describe('closing it', () => {
+      const scroll = jest.fn();
+      const originalScroll = window.HTMLElement.prototype.scrollIntoView;
+      beforeEach(() => {
+        scroll.mockClear();
+        window.HTMLElement.prototype.scrollIntoView = scroll;
+      });
+      afterEach(() => {
+        window.HTMLElement.prototype.scrollIntoView = originalScroll;
+      });
+
+      it('scrolls to the sub-sections once a main square’s window is closed', async () => {
+        const modal = open();
+        expect(scroll).not.toHaveBeenCalled();
+        fireEvent.click(modal.getByRole('button', { name: 'Close' }));
+        await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+        expect(scroll.mock.instances[0]).toBe(screen.getByTestId('ce-risk-matrix-subgrid'));
+        expect(screen.queryByTestId('ce-risk-matrix-modal')).not.toBeInTheDocument();
+      });
+
+      it('leaves the page still when a sub-section’s window is closed', async () => {
+        const modal = open();
+        fireEvent.click(modal.getByRole('button', { name: 'Close' }));
+        await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+        fireEvent.click(screen.getByTestId('ce-risk-matrix-subcell-safety-lighting-vs-transport-buses'));
+        fireEvent.click(within(screen.getByTestId('ce-risk-matrix-modal')).getByRole('button', { name: 'Close' }));
+        await waitFor(() => expect(screen.queryByTestId('ce-risk-matrix-modal')).not.toBeInTheDocument());
+        await new Promise((resolve) => window.requestAnimationFrame(() => resolve(null)));
+        expect(scroll).toHaveBeenCalledTimes(1);
+      });
+
+      it('does not scroll when a note’s atlas link leaves the matrix', async () => {
+        const onOpenAtlasNode = jest.fn();
+        const modal = open({ atlasTopics: topics, onOpenAtlasNode });
+        fireEvent.click(modal.getAllByTestId('ce-risk-matrix-note-atlas-link')[0]);
+        expect(onOpenAtlasNode).toHaveBeenCalled();
+        await waitFor(() => expect(screen.queryByTestId('ce-risk-matrix-modal')).not.toBeInTheDocument());
+        await new Promise((resolve) => window.requestAnimationFrame(() => resolve(null)));
+        expect(scroll).not.toHaveBeenCalled();
+      });
+    });
 
     it('has one close control, and a column per kind with its count', () => {
       const modal = open();

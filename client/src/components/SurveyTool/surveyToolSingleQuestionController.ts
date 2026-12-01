@@ -1,3 +1,4 @@
+import { tr } from '../../utilities/i18n/translate';
 import type { UnknownRecord } from './surveyToolTypes';
 
 type SurveyToolLikeProps = UnknownRecord & {
@@ -303,7 +304,9 @@ export const executeViewedSingleQuestionResponseBootstrap = async ({
     const normalizedLatest = normalizeViewedResponse(latest);
     if (!normalizedLatest) {
       clearRetry();
-      const malformedWarning = `Response payload for this question could not be rendered for ${responderLower}.`;
+      const malformedWarning = tr('Response payload for this question could not be rendered for {responder}.', {
+        responder: responderLower,
+      });
       updateSingleQuestionDebug({
         phase: 'responder-malformed-response',
         runId,

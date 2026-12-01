@@ -1,6 +1,7 @@
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import styles from './CorpusViewer.module.scss';
 import { DebateMapSection, ExternalSourceLink } from './TweetCard';
+import { displayLocale, tr } from '../../utilities/i18n/translate';
 
 type ArxivEntry = {
   id?: string;
@@ -84,7 +85,7 @@ const formatEntryDate = (entry: ArxivEntry = {}) => {
   if (datedValue) {
     const parsedDate = parseDisplayDate(datedValue);
     if (parsedDate) {
-      return parsedDate.toLocaleDateString('en-GB', {
+      return parsedDate.toLocaleDateString(displayLocale('en-GB'), {
         day: 'numeric',
         month: 'short',
         year: 'numeric',
@@ -113,7 +114,7 @@ const ArxivCard = ({ entry = null, onTagClick, onAtlasIssueOpen }: ArxivCardProp
         <div className={styles.entryHeaderContent}>
           {arxivId || entry?.category ? (
             <div className={styles.arxivMetaTop}>
-              {arxivId ? <span className={styles.arxivId}>arXiv:{arxivId}</span> : null}
+              {arxivId ? <span className={styles.arxivId}>{tr('arXiv:{id}', { id: arxivId })}</span> : null}
               {entry?.category ? (
                 <span className={styles.arxivCategory} data-category={entry.category}>
                   {entry.category}
@@ -122,19 +123,21 @@ const ArxivCard = ({ entry = null, onTagClick, onAtlasIssueOpen }: ArxivCardProp
             </div>
           ) : null}
 
-          <div className={styles.arxivTitle}>{entry?.title || entry?.id || 'Untitled entry'}</div>
+          <div className={styles.arxivTitle}>{entry?.title || entry?.id || tr('Untitled entry')}</div>
 
           {authorLabel || dateLabel ? (
             <div className={styles.arxivMetaRow}>
               {authorLabel ? (
                 <>
-                  <span className={styles.arxivMetaLabel}>Authors:</span>
+                  <span className={styles.arxivMetaLabel}>{tr('Authors:')}</span>
                   <span className={styles.arxivAuthors} title={authorLabel}>
                     {authorLabel}
                   </span>
                 </>
               ) : null}
-              {dateLabel ? <span className={styles.arxivDate}>Submitted {dateLabel}</span> : null}
+              {dateLabel ? (
+                <span className={styles.arxivDate}>{tr('Submitted {date}', { date: dateLabel })}</span>
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -161,7 +164,7 @@ const ArxivCard = ({ entry = null, onTagClick, onAtlasIssueOpen }: ArxivCardProp
         <DebateMapSection entry={entry} onAtlasIssueOpen={onAtlasIssueOpen} />
         {entry?.url ? (
           <div className={styles.cardFooterLinks}>
-            <ExternalSourceLink entry={entry} fallbackLabel={arxivId ? 'View paper' : 'View source'} />
+            <ExternalSourceLink entry={entry} fallbackLabel={arxivId ? tr('View paper') : tr('View source')} />
           </div>
         ) : null}
       </div>

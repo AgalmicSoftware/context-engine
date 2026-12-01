@@ -4,9 +4,10 @@ import { faRobot } from '@fortawesome/free-solid-svg-icons';
 
 import CETooltip from './CETooltip';
 import styles from './AgentMark.module.scss';
+import { tr } from '../../utilities/i18n/translate';
 
 /** What a list knows of an item an agent added: only that the agent said so. Results say the same. */
-export const AGENT_MARK_LABEL = 'AI agent · self-reported';
+export const AGENT_MARK_LABEL = tr('AI agent · self-reported');
 
 /**
  * A robot beside the name an agent goes by, apart from the name, which the agent chooses. A button, so a tap

@@ -63,7 +63,12 @@ it('reveals hidden written answers and questions together with one View more con
   expect(screen.queryByText('Fourth response')).not.toBeInTheDocument();
   expect(screen.queryByText('Another written question')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /Show all/ })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'View more (3)' }));
+  // The number is the one hidden question, not the three hidden responses.
+  expect(screen.getByRole('button', { name: 'View more (1)' })).toHaveAttribute(
+    'title',
+    'Show 1 more question and all written responses',
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'View more (1)' }));
   expect(screen.getByText('Fourth response')).toBeInTheDocument();
   expect(screen.getByText('Last response')).toBeInTheDocument();
   // Section header, Open all for the questions now showing, and one expansion control.
@@ -75,7 +80,11 @@ it('reveals hidden written answers and questions together with one View more con
   fireEvent.click(screen.getByRole('button', { name: 'View less' }));
   expect(screen.queryByText('Fourth response')).not.toBeInTheDocument();
   rerender(<PolisAnswerSections questions={[written[0]]} />);
-  expect(screen.getByRole('button', { name: 'View more (2)' })).toBeInTheDocument();
+  // One question with hidden responses: no hidden question to count.
+  expect(screen.getByRole('button', { name: 'View more' })).toHaveAttribute('title', 'Show all written responses');
+  fireEvent.click(screen.getByRole('button', { name: 'View more' }));
+  expect(screen.getByText('Fifth response')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'View less' }));
   rerender(<PolisAnswerSections questions={[written[1]]} />);
   expect(screen.getByText('Last response')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /View more/ })).not.toBeInTheDocument();
