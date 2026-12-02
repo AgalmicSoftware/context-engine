@@ -2,9 +2,9 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.9.53] - 2026-12-01
+## [0.9.53] - 2026-12-02
 
-The Session Worker's risk matrix builder now writes notes inside one area, so the square where an area meets itself has notes to show; this needs a Worker update and a new build of the matrix. The site's help for the matrix says so in every language. The MCP is unchanged.
+The Session Worker's risk matrix builder now writes notes inside one area, so the square where an area meets itself has notes to show; this needs a Worker update and a new build of the matrix. The site's help for the matrix says so in every language, 178 translated sentences are corrected, and the site describes itself in one phrase everywhere. The MCP is unchanged.
 
 ### Session Worker — needs a Worker update
 
@@ -13,6 +13,8 @@ The Session Worker's risk matrix builder now writes notes inside one area, so th
 ### Site — available when the site deploys
 
 - **The risk matrix's help covers notes inside one area.** The matrix's "?" and the description under "Build risk matrix" said a note joins two areas. They now say it joins two sub-sections, across two areas or inside one, in English and in the 20 other languages.
+- **One description of the product.** The page title is now "Context Engine | Deliberation & Negotiation Toolkit", and the link-preview text, the preview image and the product film say "Deliberation and Negotiation Tools For Humans and Agents" or its sentence form. Before, the title, the description, the image and the film each used a different phrase. The image and the film are rendered again from their source.
+- **Translations corrected against the English.** A sentence-by-sentence check of the 20 languages fixed 178 sentences in 15 of them where the meaning had drifted from the English, and Chinese (Simplified) now uses one word for AI notes. The translations are still AI-drafted and AI-reviewed.
 - **Deploy helper.** It deploys the 0.9.52 Worker bundles. A Worker updated from the site gets this release's.
 
 ### Documentation
