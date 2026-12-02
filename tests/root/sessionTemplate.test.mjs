@@ -364,9 +364,9 @@ test('no text field can export a secret-shaped value', () => {
 
 test('exporting an exported template changes nothing', () => {
   const template = valid(fullTemplate());
-  assert.deepEqual(sessionTemplateFromDraft(template), { ok: true, template });
+  assert.deepEqual(sessionTemplateFromDraft(template), { ok: true, template, given: template });
   assert.deepEqual(sessionTemplateFromDraft({}), validateSessionTemplate({ format }));
-  assert.deepEqual(parseSessionTemplateJson(JSON.stringify(template)), { ok: true, template });
+  assert.deepEqual(parseSessionTemplateJson(JSON.stringify(template)), { ok: true, template, given: template });
 });
 
 test('the diff lists each changed field', () => {
@@ -391,6 +391,58 @@ test('the diff lists each changed field', () => {
   assert.deepEqual(diffSessionTemplates(before, structuredClone(before)), []);
   assert.deepEqual(diffSessionTemplates(valid({ format }), before).find((change) => change.path === 'sessionModeProfile'),
     { path: 'sessionModeProfile', before: null, after: before.sessionModeProfile });
+});
+
+test('given holds only the fields an input names; context and each model apply whole', () => {
+  const result = validateSessionTemplate({
+    format,
+    sessionName: 'Fresh',
+    sessionContext: { paragraphs: ['Only this'] },
+    interviewMode: { steeringPrompt: 'Be brief' },
+    resultsAnalysis: { views: { riskMatrix: false } },
+    ai: { models: { fast: { model: 'gpt-6.1-terra' } } },
+    sessionModeProfile: null,
+  });
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  assert.deepEqual(result.given, {
+    format,
+    sessionName: 'Fresh',
+    sessionContext: { title: '', paragraphs: ['Only this'], links: [], html: '' },
+    interviewMode: { steeringPrompt: 'Be brief' },
+    resultsAnalysis: { views: { riskMatrix: false } },
+    ai: { models: { fast: { provider: 'openai', model: 'gpt-6.1-terra' } } },
+  });
+  // The opening's mode and prompt were checked together, so they apply together.
+  const opening = validateSessionTemplate({ format, interviewMode: { openingPrompt: '' } });
+  assert.deepEqual(opening.given.interviewMode, { openingMode: 'auto', openingPrompt: '' });
+  // A whole template gives every field.
+  const whole = valid(fullTemplate());
+  assert.deepEqual(validateSessionTemplate(whole).given, whole);
+});
+
+test('the diff against given fields lists only what applying them changes', () => {
+  const before = valid(fullTemplate());
+  const { given } = validateSessionTemplate({
+    format,
+    sessionName: 'Fresh',
+    sessionContext: { title: 'Read first', paragraphs: ['Only this'] },
+    interviewMode: { steeringPrompt: 'Be brief' },
+  });
+  assert.deepEqual(diffSessionTemplates(before, given), [
+    { path: 'sessionName', before: 'Salon', after: 'Fresh' },
+    { path: 'sessionContext.paragraphs', before: before.sessionContext.paragraphs, after: ['Only this'] },
+    { path: 'sessionContext.links', before: before.sessionContext.links, after: [] },
+    { path: 'interviewMode.steeringPrompt', before: '', after: 'Be brief' },
+  ]);
+  assert.deepEqual(diffSessionTemplates(before, validateSessionTemplate({ format, sessionModeProfile: null }).given), []);
+});
+
+test('a partial template is checked as strictly as a whole one', () => {
+  const pathsOf = (input) => errorsOf({ format, ...input }).map((error) => error.path);
+  assert.deepEqual(pathsOf({ interviewMode: { steeringPrompt: 'x', extra: 1 } }), ['interviewMode.extra']);
+  assert.deepEqual(pathsOf({ ai: { models: { fast: { model: 7 } } } }), ['ai.models.fast.model']);
+  assert.deepEqual(pathsOf({ interviewMode: { steeringPrompt: SECRET_SAMPLES[0] } }), ['interviewMode.steeringPrompt']);
+  assert.deepEqual(pathsOf({ interviewMode: { openingMode: 'owner' } }), ['interviewMode.openingPrompt']);
 });
 
 test('pasted or uploaded JSON is parsed safely', () => {

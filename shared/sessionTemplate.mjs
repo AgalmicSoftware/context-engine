@@ -263,6 +263,47 @@ const textLeaves = (value, path = '') => {
   return Object.entries(value).flatMap(([key, entry]) => textLeaves(entry, path ? `${path}.${key}` : key));
 };
 
+// Objects applied whole, as one piece: the context is one piece of writing, a
+// model belongs to its provider, and a mode profile is never merged. Any other
+// object is merged field by field, so a template changes only what it names.
+const WHOLE = new Set([
+  'sessionContext',
+  'sessionModeProfile',
+  'ai.models.fast',
+  'ai.models.thinking',
+  'ai.models.transcription',
+]);
+
+// The validated values at the fields the input itself gave; null for the mode
+// profile means "keep the page's", so it is left out.
+const givenFields = (template, input, path) =>
+  Object.fromEntries(
+    Object.keys(input)
+      .filter(
+        (key) =>
+          hasOwn(template, key) &&
+          input[key] !== undefined &&
+          !(path + key === 'sessionModeProfile' && input[key] === null),
+      )
+      .map((key) => {
+        const name = path + key;
+        const whole = WHOLE.has(name) || !isRecord(input[key]) || !isRecord(template[key]);
+        return [key, whole ? template[key] : givenFields(template[key], input[key], `${name}.`)];
+      }),
+  );
+
+// The opening's mode and prompt were checked together, so they apply together
+// and a draft never ends up with an "owner" opening and no prompt.
+const givenOf = (template, input) => {
+  const given = givenFields(template, input, '');
+  const opening = given.interviewMode;
+  if (opening && ('openingMode' in opening || 'openingPrompt' in opening)) {
+    opening.openingMode = template.interviewMode.openingMode;
+    opening.openingPrompt = template.interviewMode.openingPrompt;
+  }
+  return given;
+};
+
 export const validateSessionTemplate = (input) => {
   if (!isRecord(input)) return failure('', 'A session template must be a JSON object.');
   const errors = [];
@@ -292,7 +333,7 @@ export const validateSessionTemplate = (input) => {
     );
   // The same cap as Import, so every exported template can be imported again.
   if (utf8Length(JSON.stringify(template)) > SESSION_TEMPLATE_MAX_BYTES) errors.push({ path: '', message: TOO_LARGE });
-  return errors.length ? { ok: false, errors } : { ok: true, template };
+  return errors.length ? { ok: false, errors } : { ok: true, template, given: givenOf(template, input) };
 };
 
 // Keeps only the fields a template has, so nothing else can leave the draft.
@@ -349,17 +390,20 @@ export const parseSessionTemplateJson = (text) => {
 };
 
 // Field-level changes between two validated templates; lists are compared whole.
+// `after` may be a template's given fields: a field it leaves out is unchanged,
+// except inside an object applied whole.
 export const diffSessionTemplates = (before, after) => {
   const changes = [];
-  const walk = (left, right, path) => {
+  const walk = (left, right, path, whole) => {
     if (isRecord(left) && isRecord(right)) {
-      new Set([...Object.keys(left), ...Object.keys(right)]).forEach((key) =>
-        walk(left[key], right[key], path ? `${path}.${key}` : key),
+      const inWhole = whole || WHOLE.has(path);
+      new Set([...(inWhole ? Object.keys(left) : []), ...Object.keys(right)]).forEach((key) =>
+        walk(left[key], right[key], path ? `${path}.${key}` : key, inWhole),
       );
     } else if (stableCanonicalSerialize(left) !== stableCanonicalSerialize(right)) {
       changes.push({ path, before: left, after: right });
     }
   };
-  walk(before, after, '');
+  walk(before, after, '', false);
   return changes;
 };

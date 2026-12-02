@@ -11,6 +11,7 @@ import {
   type SessionTemplate,
   type SessionTemplateChange,
   type SessionTemplateError,
+  type SessionTemplateGiven,
   type SessionTemplateResult,
 } from '@ce-shared/sessionTemplate.mjs';
 import { encodeSessionTemplateLink } from '@ce-shared/sessionTemplateLink.mjs';
@@ -70,8 +71,13 @@ export const TemplateChanges = ({ changes }: { changes: SessionTemplateChange[] 
 type SessionTemplateActionsProps = {
   /** The current draft as a template (validated). */
   buildTemplate: () => SessionTemplateResult;
-  /** `named` lists the fields the imported JSON itself gave; every other field of `template` is a default. */
-  onImport: (template: SessionTemplate, named: string[]) => void;
+  /**
+   * `named` lists the fields the imported JSON itself gave; every other field of `template` is a default.
+   * `given` holds only what the JSON gave, for a page that keeps every field a template leaves out.
+   */
+  onImport: (template: SessionTemplate, named: string[], given: SessionTemplateGiven) => void;
+  /** The page applies `given`, so the listed changes are only the fields the template names. */
+  keepsUnnamed?: boolean;
   /**
    * Fields a template changes only when it names them. For a session that already exists, a template made before
    * such a field existed says nothing about it, so the session's own setting stays and is not listed as a change.
@@ -90,6 +96,7 @@ export const SessionTemplateActions = ({
   buildTemplate,
   onImport,
   keptUnlessNamed = [],
+  keepsUnnamed = false,
   fromLink,
   fileName,
   linkBase,
@@ -98,6 +105,7 @@ export const SessionTemplateActions = ({
   const [pasted, setPasted] = useState('');
   const [candidate, setCandidate] = useState<{
     template: SessionTemplate;
+    given: SessionTemplateGiven;
     changes: SessionTemplateChange[];
     named: string[];
   } | null>(null);
@@ -168,8 +176,11 @@ export const SessionTemplateActions = ({
     const kept = keptUnlessNamed.filter((field) => !named.includes(field));
     setCandidate({
       template: result.template,
+      given: result.given,
       changes: mine.ok
-        ? diffSessionTemplates(mine.template, result.template).filter((change) => !kept.includes(change.path))
+        ? diffSessionTemplates(mine.template, keepsUnnamed ? result.given : result.template).filter(
+            (change) => !kept.includes(change.path),
+          )
         : [],
       named,
     });
@@ -268,7 +279,7 @@ export const SessionTemplateActions = ({
                   className={`${styles.button} ${styles.primaryButton}`}
                   data-testid={E2E_TESTIDS.SETUP_TEMPLATE_IMPORT_APPLY}
                   onClick={() => {
-                    onImport(candidate.template, candidate.named);
+                    onImport(candidate.template, candidate.named, candidate.given);
                     setCandidate(null);
                     setPasted('');
                     setImportOpen(false);
@@ -295,7 +306,8 @@ type SessionTemplateLinkNoticeProps = {
   changes: SessionTemplateChange[];
   /** The link carries this browser's own draft (same draftId). */
   sameDraft: boolean;
-  onAccept: (template: SessionTemplate) => void;
+  /** Receives only the fields the link gave; the rest of the draft stays. */
+  onAccept: (given: SessionTemplateGiven) => void;
   onDismiss: () => void;
 };
 
@@ -326,7 +338,7 @@ export const SessionTemplateLinkNotice = ({
             type="button"
             className={`${styles.button} ${styles.primaryButton}`}
             data-testid={E2E_TESTIDS.SETUP_TEMPLATE_LINK_ACCEPT}
-            onClick={() => onAccept(result.template)}
+            onClick={() => onAccept(result.given)}
           >
             {tr('Use this draft')}
           </button>

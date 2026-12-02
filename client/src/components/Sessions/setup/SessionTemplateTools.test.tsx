@@ -28,7 +28,7 @@ const renderActions = (props: Partial<React.ComponentProps<typeof SessionTemplat
   const mine = template({ draftId: 'draft-1', sessionName: 'Mine' });
   render(
     <SessionTemplateActions
-      buildTemplate={() => ({ ok: true, template: mine })}
+      buildTemplate={() => ({ ok: true, template: mine, given: mine })}
       onImport={onImport}
       fromLink={false}
       fileName="salon"
@@ -57,7 +57,7 @@ describe('session template tools', () => {
     const link = String((writeText.mock.calls[0] as unknown[])[0]);
     expect(link.startsWith('https://contextengine.sh/new#template=')).toBe(true);
     const decoded = await decodeSessionTemplateLink(new URL(link).hash);
-    expect(decoded).toEqual({ ok: true, template: mine });
+    expect(decoded?.ok && decoded.template).toEqual(mine);
     expect(screen.getByTestId('ce-template-status')).toHaveTextContent('It carries no keys or tokens.');
   });
 
@@ -86,7 +86,7 @@ describe('session template tools', () => {
     const revokeObjectURL = jest.fn();
     Object.assign(URL, { createObjectURL, revokeObjectURL });
     const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-    renderActions({ buildTemplate: () => ({ ok: true, template: long }) });
+    renderActions({ buildTemplate: () => ({ ok: true, template: long, given: long }) });
     await act(async () => {
       fireEvent.click(screen.getByTestId('ce-template-share'));
     });
@@ -136,10 +136,11 @@ describe('session template tools', () => {
     expect(onImport).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('ce-template-import-apply'));
     // With the fields the pasted JSON itself named: every other field of the template is a default.
-    expect(onImport).toHaveBeenCalledWith(expect.objectContaining({ sessionName: '<script>alert(1)</script>' }), [
-      'format',
-      'sessionName',
-    ]);
+    expect(onImport).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionName: '<script>alert(1)</script>' }),
+      ['format', 'sessionName'],
+      { format: SESSION_TEMPLATE_FORMAT, sessionName: '<script>alert(1)</script>' },
+    );
   });
 
   it('imports the JSON an AI returns for a salon-sized session', () => {
@@ -154,6 +155,7 @@ describe('session template tools', () => {
     expect(onImport).toHaveBeenCalledWith(
       expect.objectContaining({ questions: expect.any(Array) }),
       expect.arrayContaining(['questions']),
+      expect.objectContaining({ questions: expect.any(Array) }),
     );
     expect((onImport.mock.calls[0][0] as SessionTemplate).questions).toHaveLength(28);
   });
@@ -167,7 +169,30 @@ describe('session template tools', () => {
     fireEvent.change(screen.getByTestId('ce-template-file'), { target: { files: [file] } });
     expect(await screen.findByTestId('ce-template-changes')).toHaveTextContent('defaultTags: (empty) → parks');
     fireEvent.click(screen.getByTestId('ce-template-import-apply'));
-    expect(onImport).toHaveBeenCalledWith(expect.objectContaining({ defaultTags: 'parks' }), ['format', 'defaultTags']);
+    expect(onImport).toHaveBeenCalledWith(
+      expect.objectContaining({ defaultTags: 'parks' }),
+      ['format', 'defaultTags'],
+      {
+        format: SESSION_TEMPLATE_FORMAT,
+        defaultTags: 'parks',
+      },
+    );
+  });
+
+  it('on a page that keeps unnamed fields, lists only the changes the template names', () => {
+    const { onImport } = renderActions({ keepsUnnamed: true });
+    fireEvent.click(screen.getByTestId('ce-template-import'));
+    fireEvent.change(screen.getByTestId('ce-template-paste'), {
+      target: { value: JSON.stringify({ format: SESSION_TEMPLATE_FORMAT, defaultTags: 'parks' }) },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+    const changes = screen.getByTestId('ce-template-changes');
+    expect(changes).toHaveTextContent('defaultTags: (empty) → parks');
+    // The draft's own name and ID stay, so they are not listed.
+    expect(changes).not.toHaveTextContent('sessionName');
+    expect(changes).not.toHaveTextContent('draftId');
+    fireEvent.click(screen.getByTestId('ce-template-import-apply'));
+    expect(onImport.mock.calls[0][2]).toEqual({ format: SESSION_TEMPLATE_FORMAT, defaultTags: 'parks' });
   });
 
   it('refuses a template file over 256 KB without reading it', () => {
@@ -188,7 +213,7 @@ describe('session template tools', () => {
     const onDismiss = jest.fn();
     render(
       <SessionTemplateLinkNotice
-        result={{ ok: true, template: theirs }}
+        result={{ ok: true, template: theirs, given: theirs }}
         changes={diffSessionTemplates(mine, theirs)}
         sameDraft
         onAccept={onAccept}

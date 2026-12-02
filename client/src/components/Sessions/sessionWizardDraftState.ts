@@ -1,6 +1,6 @@
 import { normalizeInterviewSettings } from '../../../../shared/interviewSettings.mjs';
 import { normalizeResultsAnalysisSettings } from '../../../../shared/resultsAnalysisSettings.mjs';
-import type { SessionTemplate } from '../../../../shared/sessionTemplate.mjs';
+import type { SessionTemplate, SessionTemplateGiven } from '../../../../shared/sessionTemplate.mjs';
 import { getDefaultHttpRpc } from '../../variables/chains.js';
 import {
   CE_DEFAULT_EMBEDDED_DEPLOY_HELPER_ENABLED,
@@ -307,17 +307,18 @@ export const buildSessionWizardDefaultTemplate = (): AnyRecord => {
   return normalizeSessionWizardDraftShape(draft);
 };
 
-// Replaces a draft's portable fields with a validated template's; deployment
-// fields such as the Worker, slug and session ID stay. A template without a
-// mode profile keeps the base draft's profile.
+// Sets a draft's portable fields from a validated template, or from only the
+// fields an input gave (its `given`), so the rest of the draft stays. Deployment
+// fields such as the Worker, slug and session ID always stay, and so does the
+// base draft's mode profile when the template has none.
 export const applySessionTemplateToDraft = (
-  template: SessionTemplate,
+  template: SessionTemplate | SessionTemplateGiven,
   baseDraft = buildSessionWizardDefaultTemplate(),
 ) => {
   const { format: _format, draftId, sessionModeProfile, ...fields } = template;
   let next = mergeSessionWizardDraftDeep(deepClone(baseDraft), deepClone(fields));
   if (draftId) next.draftId = draftId;
-  else delete next.draftId;
+  else if (draftId !== undefined) delete next.draftId;
   if (sessionModeProfile) {
     const profile = deepClone(sessionModeProfile) as SessionModeProfile;
     if (classifySessionModeProfileSupport(profile).status === 'reachable') {

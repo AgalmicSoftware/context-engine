@@ -109,6 +109,7 @@ import {
   sessionTemplateFromDraft,
   type SessionTemplate,
   type SessionTemplateChange,
+  type SessionTemplateGiven,
   type SessionTemplateResult,
 } from '@ce-shared/sessionTemplate.mjs';
 import { decodeSessionTemplateLink, hasSessionTemplateLink } from '@ce-shared/sessionTemplateLink.mjs';
@@ -2643,11 +2644,14 @@ const SessionWizard = ({
     }
     return sessionTemplateFromDraft({ ...current, draftId });
   };
-  const importTemplate = (template: SessionTemplate) => {
-    const profileChain = Number((template.sessionModeProfile as SessionModeProfile | null)?.evm?.registryChainId || 0);
+  // Only the fields a template, file or link gives change; the rest of the draft stays.
+  const importTemplate = (given: SessionTemplateGiven) => {
+    const profileChain = Number(
+      (given.sessionModeProfile as SessionModeProfile | undefined)?.evm?.registryChainId || 0,
+    );
     if (profileChain) setRegistryChainId(profileChain);
     setDraft((prev) => {
-      const next = applySessionTemplateToDraft(template, prev) as DraftState;
+      const next = applySessionTemplateToDraft(given, prev) as DraftState;
       draftRef.current = next;
       return next;
     });
@@ -2671,12 +2675,12 @@ const SessionWizard = ({
         const mine = sessionTemplateFromDraft(draftRef.current);
         const sameDraft =
           result.ok && !!result.template.draftId && result.template.draftId === draftRef.current?.draftId;
-        // Every difference is listed before the link can replace the draft,
+        // Every change is listed before the link can change the draft,
         // including when the draft itself fails the template checks.
         const changes = result.ok
           ? diffSessionTemplates(
-              mine.ok ? mine.template : (pickTemplateFields(draftRef.current, result.template) as SessionTemplate),
-              result.template,
+              mine.ok ? mine.template : (pickTemplateFields(draftRef.current, result.given) as SessionTemplate),
+              result.given,
             )
           : [];
         setLinkTemplate({ result, changes, sameDraft });
@@ -2786,7 +2790,8 @@ const SessionWizard = ({
       templateActions={
         <SessionTemplateActions
           buildTemplate={buildDraftTemplate}
-          onImport={importTemplate}
+          onImport={(_template, _named, given) => importTemplate(given)}
+          keepsUnnamed
           fromLink={draftFromLink}
           fileName={toStr(draft.slug || draft.sessionName)}
           linkBase={`${typeof window === 'undefined' ? '' : window.location.origin}/new`}
@@ -2799,8 +2804,8 @@ const SessionWizard = ({
             result={linkTemplate.result}
             changes={linkTemplate.changes}
             sameDraft={linkTemplate.sameDraft}
-            onAccept={(template) => {
-              importTemplate(template);
+            onAccept={(given) => {
+              importTemplate(given);
               setDraftFromLink(true);
               clearTemplateLink();
             }}

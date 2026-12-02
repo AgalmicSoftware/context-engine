@@ -56,17 +56,31 @@ export type SessionTemplate = {
   analysisCardEnabled: boolean;
 };
 
+/**
+ * The fields an input itself gave, with their validated values. Applying it changes only these: other objects
+ * merge field by field, while sessionContext, each ai.models entry and sessionModeProfile apply whole.
+ */
+export type SessionTemplateGiven = { [K in keyof SessionTemplate]?: GivenValue<SessionTemplate[K]> };
+type GivenValue<T> = T extends unknown[]
+  ? T
+  : T extends Record<string, unknown>
+    ? { [K in keyof T]?: GivenValue<T[K]> }
+    : T;
+
 export type SessionTemplateError = { path: string; message: string };
 export type SessionTemplateResult =
-  | { ok: true; template: SessionTemplate }
+  | { ok: true; template: SessionTemplate; given: SessionTemplateGiven }
   | { ok: false; errors: SessionTemplateError[] };
 export type SessionTemplateChange = { path: string; before: unknown; after: unknown };
 
-/** Rejects unknown fields and secret-shaped text by path; missing fields take defaults. */
+/** Rejects unknown fields and secret-shaped text by path; `template` fills missing fields with defaults. */
 export function validateSessionTemplate(value: unknown): SessionTemplateResult;
 /** For Import (paste or upload): size cap, JSON, prototype-key check, then validation. */
 export function parseSessionTemplateJson(text: unknown): SessionTemplateResult;
 /** For Export: picks the portable fields from a setup draft, then validates them. */
 export function sessionTemplateFromDraft(draft: unknown): SessionTemplateResult;
-/** Changed fields between two validated templates, in field order; lists compare whole. */
-export function diffSessionTemplates(before: SessionTemplate, after: SessionTemplate): SessionTemplateChange[];
+/** Changed fields, in field order; lists compare whole. Fields `after` leaves out are unchanged. */
+export function diffSessionTemplates(
+  before: SessionTemplate,
+  after: SessionTemplate | SessionTemplateGiven,
+): SessionTemplateChange[];

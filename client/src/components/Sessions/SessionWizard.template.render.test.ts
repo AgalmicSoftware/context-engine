@@ -124,6 +124,27 @@ describe('SessionWizard template links', () => {
     expect(screen.queryByTestId(E2E_TESTIDS.SETUP_CREATE_STAGE)).not.toBeInTheDocument();
   });
 
+  it('applies only what an AI link names, keeping the rest of a filled draft', async () => {
+    renderSessionWizard();
+    fireEvent.change(await screen.findByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME, {}, { timeout: 8000 }), {
+      target: { value: 'Mine' },
+    });
+    const { sessionName: _name, ...withoutName } = SESSION_SETUP_EXAMPLE;
+    await act(async () => {
+      window.history.replaceState({}, '', `/new#setup=${encodeLinkJson(withoutName)}`);
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    const notice = await screen.findByTestId('ce-template-link-notice', {}, { timeout: 8000 });
+    const changes = within(notice).getByTestId('ce-template-changes');
+    expect(changes).toHaveTextContent('questions: 0 items → 2 items');
+    expect(changes).not.toHaveTextContent('sessionName');
+    await act(async () => {
+      fireEvent.click(within(notice).getByTestId('ce-template-link-accept'));
+    });
+    expect(screen.getByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME)).toHaveValue('Mine');
+    expect(screen.getByTestId('ce-setup-summary-questions')).toHaveTextContent('2 questions');
+  });
+
   it('says when an AI link was cut off, and offers the paste instead', async () => {
     const link = `#setup=${encodeLinkJson(SESSION_SETUP_EXAMPLE)}`;
     window.history.replaceState({}, '', `/new${link.slice(0, -30)}`);
