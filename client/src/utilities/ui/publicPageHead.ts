@@ -42,11 +42,11 @@ export type PublicPageHeadState = {
 };
 
 // i18n-ignore: matches client/index.html and the build-time static pages (social previews)
-export const DEFAULT_PUBLIC_PAGE_TITLE = 'Context Engine | Deliberation Toolkit';
+export const DEFAULT_PUBLIC_PAGE_TITLE = 'Context Engine | Deliberation & Negotiation Toolkit';
 
 export const DEFAULT_PUBLIC_PAGE_DESCRIPTION =
   // i18n-ignore: matches client/index.html and the build-time static pages (social previews)
-  'Context Engine is a toolkit for AI-enhanced deliberation and sensemaking in large groups, with public and private participation, permanent records, and cryptographic access control.';
+  'Context Engine is a toolkit for AI-enhanced deliberation and negotiation in large groups, with public and private participation, permanent records, and cryptographic access control.';
 
 // The default site-wide preview (homepage, About and other app routes): a
 // 1200x630 poster plus the product film for platforms that play og:video.
