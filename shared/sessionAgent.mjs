@@ -36,12 +36,12 @@ export const SESSION_AGENT_LIMITS = Object.freeze({
   answerChars: ANSWER_WORDS * 10,
   answerTokens: 16000,
   // What one question may read, in characters of prompt. Context is read
-  // whole where it fits: each item to `contextItemChars`, from at most
-  // `contextItems` added files and links, up to `contextChars` in all. The
-  // session's own model kept every rule and found every planted fact at this
-  // size in a trial on made-up data.
+  // whole where it fits: each added file and link whole, from at most
+  // `contextItems` of them, up to `contextChars` in all, where the last that
+  // fits only in part is cut to the room left. The session's own model kept
+  // every rule and found every planted fact at this size in a trial on
+  // made-up data.
   contextChars: 320000,
-  contextItemChars: 12000,
   contextItems: 48,
   resultsChars: 2000,
   answersChars: 24000,
@@ -60,25 +60,29 @@ const L = SESSION_AGENT_LIMITS;
 // model was tried at. There it once quoted a member's self-description whole,
 // name included, which it never did with less; it was not tried with more.
 const WORKERS_AI_CONTEXT = Object.freeze({ totalChars: 160000, itemChars: 6000, items: L.contextItems });
-const CONTEXT = Object.freeze({ totalChars: L.contextChars, itemChars: L.contextItemChars, items: L.contextItems });
+// On the session's own model one item may fill the whole block.
+const CONTEXT = Object.freeze({ totalChars: L.contextChars, itemChars: L.contextChars, items: L.contextItems });
 
 // A model's window, and the trial behind these limits, are counted in tokens,
 // and text outside Latin scripts takes more of them a character: about twice
 // as many in most scripts, four times in Chinese, Japanese and Korean. So the
-// more of the context is such text, the fewer characters of it are read, and a
-// question is never much larger than the largest tried.
-const tokenWeight = (texts, itemChars) => {
+// context's characters are weighed in the order they are read, and the block
+// holds those that fit `totalChars` of weight, any room past them counted as
+// Latin. The more of what is read is such text, the fewer characters are read,
+// and a question is never much larger than the largest tried.
+const tokenWeightedChars = (texts, { totalChars, itemChars }) => {
   let chars = 0;
   let weighted = 0;
-  texts.forEach((value) => {
+  for (const value of texts) {
     const end = Math.min(value.length, itemChars);
     for (let index = 0; index < end; index += 1) {
       const code = value.charCodeAt(index);
       weighted += code < 0x80 ? 1 : code < 0x2e80 ? 2 : 4;
+      chars += 1;
+      if (weighted >= totalChars) return chars;
     }
-    chars += end;
-  });
-  return chars ? weighted / chars : 1;
+  }
+  return chars + totalChars - weighted;
 };
 
 /** How much context one question reads, by the provider that answers it: characters in all, per item, and items. */
@@ -439,7 +443,7 @@ export const buildSessionAgentMessages = ({ setting, style, question, material =
     sessionContext: material.sessionContext,
     notRead: material.notRead,
     sources: material.sources,
-    totalChars: Math.floor(limits.totalChars / tokenWeight(sourceTexts, limits.itemChars)),
+    totalChars: tokenWeightedChars(sourceTexts, limits),
     itemChars: limits.itemChars,
   });
   const results = clip(text(material.results), L.resultsChars);
@@ -489,8 +493,9 @@ export const buildSessionAgentMessages = ({ setting, style, question, material =
       // Every answer a count covers, and otherwise each one quoted.
       answers: answers.reduce((count, group) => count + (group.counts ? group.answered : group.written?.length || 0), 0),
     },
-    // Context items that didn't fit the block, for the reply's note.
+    // Context items that didn't fit the block, and those read only in part, for the reply's note.
     contextOmitted: context.omitted,
+    contextCut: context.cut,
     contextItems: context.items,
     // The questions closest to the one asked, closest first: those whose members' answers the prompt
     // holds, or else, when it holds the results, those the results cite. The results text is cut to

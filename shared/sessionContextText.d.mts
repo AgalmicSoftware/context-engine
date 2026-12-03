@@ -27,6 +27,8 @@ export function buildSessionContextPrompt(input?: {
   text: string;
   included: number;
   omitted: number;
+  /** Included items given only in part, cut to `itemChars` or to the room left. */
+  cut: number;
   /** Each included item: which of the session's links or notes, or of `sources`, by its place in that list. */
   items: Array<{ part: 'links' | 'notes' | 'sources'; index: number }>;
 };

@@ -176,7 +176,9 @@ test('General answers read the context, open files and visible results, never an
   for (const piece of ['GROUP notes', 'ANSWER']) assert.doesNotMatch(member.prompt, new RegExp(piece));
 });
 
-const NOT_ALL_READ = 'Some of the session’s context wasn’t read: the Session Agent reads at most 320,000 characters or 48 items of it, and 12,000 characters of any one.';
+// The session's own model has no cap on one item, so the note names none.
+const NOT_ALL_READ = 'Some of the session’s context wasn’t read: the Session Agent reads at most 320,000 characters or 48 items of it.';
+const NOT_ALL_READ_CLOUDFLARE = 'Some of the session’s context wasn’t read: the Session Agent reads at most 160,000 characters or 48 items of it, and 6,000 characters of any one.';
 
 test('an answer past a build limit and the context limit says both, answers first', async () => {
   const h = await seeded();
@@ -193,7 +195,7 @@ test('an answer says when some of the session’s context wasn’t read', async 
   const h = await seeded();
   const fitted = await ask(h);
   assert.equal(fitted.body.note, undefined, 'all of it fitted');
-  // Long notes: the Session Agent reads each to 12,000 characters, and 320,000 in all.
+  // Long notes: the Session Agent reads each whole, and 320,000 characters in all.
   const names = Array.from({ length: 28 }, (_, index) => `LONG${String(index).padStart(2, '0')}`);
   for (const name of names) {
     await idOf(await h.uploadFile({ name: `${name}.md`, type: 'text/markdown', bytes: encode(`${name} `.repeat(1800)) }));
@@ -213,8 +215,8 @@ test('an answer says when some of the session’s context wasn’t read', async 
   assert.match(crowded.prompt, /LONG00/);
   assert.doesNotMatch(crowded.prompt, /LONG27/);
   assert.ok(read.includes('LONG00') && !read.includes('LONG27'), JSON.stringify(read));
-  // A long item is read to 12,000 characters, not all 12,600 of it: that many of its words, and its name.
-  assert.equal(crowded.prompt.match(/LONG00/g).length, Math.floor(12000 / 'LONG00 '.length) + 1);
+  // A long item is read whole, all 12,600 characters of it: every one of its words, and its name.
+  assert.equal(crowded.prompt.match(/LONG00/g).length, 1800 + 1);
 
   // More items than it reads at once: the first 48, and the note says so.
   const many = await seeded();
@@ -227,26 +229,58 @@ test('an answer says when some of the session’s context wasn’t read', async 
   assert.doesNotMatch(capped.prompt, /SHORT49/);
 });
 
+test('a file far past 12,000 characters is read whole, and one past the whole block is cut and noted', async () => {
+  const h = await seeded();
+  const transcript = `START ${'spoken words '.repeat(2300)}END`;
+  assert.ok(transcript.length > 29000);
+  await idOf(await h.uploadFile({ name: 'transcript.md', type: 'text/markdown', bytes: encode(transcript) }));
+  const whole = await ask(h);
+  assert.equal(whole.status, 200);
+  // Every word, from the first to the last, and nothing said about context not read.
+  assert.ok(whole.prompt.includes(JSON.stringify(transcript)));
+  assert.equal(whole.body.note, undefined);
+  assert.deepEqual(whole.body.sources.filter((source) => source.kind === 'file').map((source) => source.title), ['agenda.md', 'transcript.md']);
+  // A file longer than the whole block: no item is left out, but this one is read only in part, so the note says so.
+  await idOf(await h.uploadFile({ name: 'huge.md', type: 'text/markdown', bytes: encode(`HUGE ${'h'.repeat(400000)} TAIL`) }));
+  const cut = await ask(h);
+  assert.ok(cut.prompt.includes(JSON.stringify(transcript)));
+  assert.match(cut.prompt, /HUGE h+…/);
+  assert.doesNotMatch(cut.prompt, /TAIL/);
+  assert.equal(cut.body.note, NOT_ALL_READ);
+  const block = cut.prompt.slice(cut.prompt.indexOf('<session_context>'), cut.prompt.indexOf('</session_context>'));
+  assert.ok(block.length <= 320000, String(block.length));
+});
+
 test('a session answering on Cloudflare’s model reads less context: the most that model was tried at', async () => {
   const h = await seeded();
+  const ownAi = h.state.config.ai;
+  const onCloudflare = { ...ownAi, models: { ...ownAi.models, 'session-agent': { provider: 'workers-ai', model: '@cf/zai-org/glm-5.3' } } };
+  // A file of exactly 6,000 characters is read whole there, and nothing is said about it.
+  await idOf(await h.uploadFile({ name: 'exact.md', type: 'text/markdown', bytes: encode('X'.repeat(6000)) }));
+  h.state.config.ai = onCloudflare;
+  const exact = await ask(h, { deps: { proxyWorkersAi: async () => json({ completion: 'An answer.' }) } });
+  assert.equal(exact.status, 200, JSON.stringify(exact.body));
+  assert.equal(exact.body.note, undefined);
+  h.state.config.ai = ownAi;
   await idOf(await h.uploadFile({ name: 'long.md', type: 'text/markdown', bytes: encode('Z'.repeat(10000)) }));
   const own = await ask(h);
   assert.equal(own.prompt.match(/Z/g).length, 10000);
   // The same file, cut at 6,000 characters for Cloudflare's model.
-  const ownAi = h.state.config.ai;
-  h.state.config.ai = { ...ownAi, models: { ...ownAi.models, 'session-agent': { provider: 'workers-ai', model: '@cf/zai-org/glm-5.3' } } };
+  h.state.config.ai = onCloudflare;
   const calls = [];
   const cloudflare = await ask(h, { deps: { proxyWorkersAi: async ({ payload }) => { calls.push(payload); return json({ completion: 'An answer.' }); } } });
   assert.equal(cloudflare.status, 200, JSON.stringify(cloudflare.body));
   assert.equal(calls.length, 1);
   const prompt = calls[0].messages.map((message) => message.content).join('\n');
   assert.equal(prompt.match(/Z/g).length, 5999);
+  // Only part of it was read, and the note says so, with the cap on one item.
+  assert.equal(cloudflare.body.note, NOT_ALL_READ_CLOUDFLARE);
   // 27 such files pass 160,000 characters, which the note then names.
   for (let index = 0; index < 27; index += 1) {
     await idOf(await h.uploadFile({ name: `fill-${index}.md`, type: 'text/markdown', bytes: encode('Y'.repeat(7000)) }));
   }
   const filled = await ask(h, { deps: { proxyWorkersAi: async () => json({ completion: 'An answer.' }) } });
-  assert.equal(filled.body.note, 'Some of the session’s context wasn’t read: the Session Agent reads at most 160,000 characters or 48 items of it, and 6,000 characters of any one.');
+  assert.equal(filled.body.note, NOT_ALL_READ_CLOUDFLARE);
   h.state.config.ai = ownAi;
   assert.equal((await ask(h)).body.note, undefined, 'on the session’s own model all of it fits');
 });

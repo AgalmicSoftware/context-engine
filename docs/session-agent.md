@@ -114,8 +114,9 @@ answered is used, so that person's answer can come back as the members' view.
 
 One question reads at most 320,000 characters of context, 2,000 of results and
 24,000 of answers. The context is read whole where it fits: each added file or
-link to 12,000 characters, from up to 48 of them, the admins' first and then
-each adder's in turn. A session whose Session Agent answers on Cloudflare's
+link whole, from up to 48 of them, the admins' first and then each adder's in
+turn, until the 320,000 characters are full, the last one that fits only in
+part cut to the room left. A session whose Session Agent answers on Cloudflare's
 model reads less, 160,000 characters and 6,000 of each item, the most that
 model was tried at. These are characters of English-like text: text in other
 scripts takes more tokens a character, so fewer characters of it are read,
@@ -579,8 +580,9 @@ other signed-in routes.
   the one asked, and `questionsFrom` says whether they are questions whose
   `answers` the prompt held or ones the published `results` cite. The answer is at most
   30,000 characters. `note` says what wasn't read: members' answers past a
-  read limit (10,000 versions, 8 MiB of answers or 32 MiB stored), or context past the 320,000 characters or 48 items
-  (160,000 on Cloudflare's model; "Some of the session's context wasn't read: …").
+  read limit (10,000 versions, 8 MiB of answers or 32 MiB stored), or context past the 320,000 characters or 48 items,
+  including a file or link read only in part (160,000 characters, and 6,000 of any one, on Cloudflare's model;
+  "Some of the session's context wasn't read: …").
 - `POST /session-agent/opt-out` with `{ optedOut: true | false }` returns
   `{ optedOut }`.
 - `POST /session-agent/attribution` with `{ unattributed: true | false }`

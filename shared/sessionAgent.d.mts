@@ -57,7 +57,6 @@ export const SESSION_AGENT_LIMITS: Readonly<{
   answerChars: number;
   answerTokens: number;
   contextChars: number;
-  contextItemChars: number;
   contextItems: number;
   resultsChars: number;
   answersChars: number;
@@ -112,6 +111,8 @@ export function buildSessionAgentMessages(input: {
   read: { context: number; results: boolean; answers: number };
   /** Context items that didn't fit the block. */
   contextOmitted: number;
+  /** Context items the block holds only in part. */
+  contextCut: number;
   /** Each context item the prompt holds: which link, note or source, by its place in its own list. */
   contextItems: Array<{ part: 'links' | 'notes' | 'sources'; index: number }>;
   /** The questions closest to the one asked, closest first. */
