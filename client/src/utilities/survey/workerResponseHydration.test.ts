@@ -86,6 +86,18 @@ describe('workerCanonicalResponseHydration', () => {
     expect(listPage).toHaveBeenCalledTimes(requests);
   });
 
+  it('lists and reads without asking for the passkey when the page loads by itself', async () => {
+    const listPage = listingOf(3, 500);
+    const readBlob = jest.fn(readAnswer);
+    await loadWorkerResponses(
+      { sessionSlug: 'demo-sh', sessionConfig: workerConfig, prompt: false },
+      { listSessionStorageRefsPage: listPage, readSessionStorageBlob: readBlob },
+    );
+    expect(listPage.mock.calls.every(([options]) => options.prompt === false)).toBe(true);
+    expect(readBlob.mock.calls.every(([options]: any) => options.prompt === false)).toBe(true);
+    expect(readBlob).toHaveBeenCalled();
+  });
+
   it('fails closed before storage listing for an incomplete Worker profile', async () => {
     const listSessionStorageRefsPage = jest.fn();
 

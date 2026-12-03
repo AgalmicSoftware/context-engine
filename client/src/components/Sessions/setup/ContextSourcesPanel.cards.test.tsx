@@ -40,6 +40,7 @@ const list = (overrides: Partial<SessionContextSourcesState> = {}): SessionConte
   sources: [essay, notes, minutes, unreadPdf],
   loading: false,
   error: '',
+  signInNeeded: false,
   supported: true,
   isAdmin: true,
   participantsCanAdd: false,

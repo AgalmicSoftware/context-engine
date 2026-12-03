@@ -31,7 +31,7 @@ export type PrivateSessionGateProps = {
   reread?: () => void;
 };
 
-type Phase = 'opening' | 'checking' | 'locked' | 'invalid' | 'joinedLocked' | 'unsupported' | 'unkept';
+type Phase = 'opening' | 'checking' | 'signIn' | 'locked' | 'invalid' | 'joinedLocked' | 'unsupported' | 'unkept';
 
 const ABOUT_LINK = tr(
   'The link from your host or its QR code. It stays in this browser and is never sent in an address.',
@@ -69,6 +69,7 @@ const proofReason = (header: string) => `proof:${header.slice(-16)}`;
 const MESSAGES: Record<Phase, string> = {
   opening: tr('Opening your invite…'),
   checking: tr('Checking your account…'),
+  signIn: tr('Sign in to see this.'),
   locked: tr('Open it from your invite link.'),
   invalid: tr('This invite no longer works. Ask the host for a new link.'),
   joinedLocked: tr('You joined the group, but the session didn’t open. Reload in a moment, or ask the host.'),
@@ -141,29 +142,42 @@ export default function PrivateSessionGate({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionSlug, sessionId, workerUrl, shell]);
 
-  // Members and admins read by their sign-in: once signed in here, sign in to the Worker and read the session again.
-  useEffect(() => {
-    if (!signedIn || readSignedIn || shell === 'invite_invalid' || readHeldPrivateInvite(session)) return;
-    let active = true;
+  // Members and admins read by their sign-in: sign in to the Worker and read the session again. On opening, only a
+  // sign-in that asks nothing (one this tab holds, an unlocked passkey); otherwise Sign in asks.
+  const checkedFor = useRef(0);
+  const signInAndRead = async (prompt: boolean) => {
+    const check = ++checkedFor.current;
     setPhase('checking');
-    void (async () => {
-      try {
-        const { getWorkerSessionToken } = await import('../../utilities/worker/workerAuth');
-        await getWorkerSessionToken({
-          sessionConfig,
-          sessionSlug,
-          workerUrl,
-          context: { account, providerLike: provider },
-        });
-        if (!active) return;
-        if (rereadAllowed(sessionSlug, SIGN_IN)) rereadRef.current();
-        else setPhase('locked');
-      } catch {
-        if (active) setPhase('locked');
-      }
-    })();
+    const auth = import('../../utilities/worker/workerAuth');
+    try {
+      const { getWorkerSessionToken } = await auth;
+      await getWorkerSessionToken({
+        sessionConfig,
+        sessionSlug,
+        workerUrl,
+        context: { account, providerLike: provider },
+        prompt,
+      });
+      if (check !== checkedFor.current) return;
+      if (rereadAllowed(sessionSlug, SIGN_IN)) rereadRef.current();
+      else setPhase('locked');
+    } catch (failure) {
+      if (check !== checkedFor.current) return;
+      // A sign-in that failed after a press, as when the passkey is declined, offers Sign in again.
+      const offer =
+        prompt ||
+        (await auth.then(
+          (loaded) => loaded.isWorkerSignInNeededError(failure),
+          () => false,
+        ));
+      if (check === checkedFor.current) setPhase(offer ? 'signIn' : 'locked');
+    }
+  };
+  useEffect(() => {
+    if (!signedIn || readSignedIn || shell === 'invite_invalid' || readHeldPrivateInvite(session)) return undefined;
+    void signInAndRead(false);
     return () => {
-      active = false;
+      checkedFor.current += 1;
     };
     // Runs when this page learns who is signed in.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -237,6 +251,11 @@ export default function PrivateSessionGate({
             <button type="submit" className={setupStyles.button} disabled={!pasted.trim()}>
               {tr('Open')}
             </button>
+            {phase === 'signIn' ? (
+              <button type="button" className={setupStyles.button} onClick={() => void signInAndRead(true)}>
+                {tr('Sign in')}
+              </button>
+            ) : null}
             {showLogin ? (
               <button
                 type="button"

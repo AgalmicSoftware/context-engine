@@ -4,11 +4,15 @@ import * as cacheScriptsModule from '../../utilities/cache/cacheScripts.js';
 import * as contractScriptsModule from '../../utilities/web3/chainGateway.js';
 import * as sessionScanScopeModule from '../../utilities/session/sessionScanScope.js';
 import { renderSurveyResults } from './surveyResultsTestHarness';
+import { signInToLoadAnswers } from '../../utilities/worker/signInToLoadAnswers';
 
 const cacheScripts: any = cacheScriptsModule;
 const sessionScanScope: any = sessionScanScopeModule;
 
 const mockSbtFilter = jest.fn((..._args: any[]) => null);
+jest.mock('../../utilities/worker/signInToLoadAnswers', () => ({
+  signInToLoadAnswers: jest.fn(async () => undefined),
+}));
 jest.mock('../SBTs/SBTFilter', () => (props: any) => {
   mockSbtFilter(props);
   return null;
@@ -1588,6 +1592,48 @@ describe('SurveyResults question-mode polling and filter state', () => {
     await clickManualRefresh();
 
     expect(consoleError).toHaveBeenCalledWith('[surveys]', 'handleManualRefresh error:', error);
+  });
+
+  it('signs in on a Refresh press before loading answers again, and refreshes even when that is declined', async () => {
+    mockPeekCacheSync(
+      buildPeekImpl({
+        surveysBucket: {
+          surveys: {},
+          surveyResponses: {},
+          surveyResponsesLatestBlock: { '0xabc': 100 },
+          surveysLatestBlock: 100,
+        },
+      }),
+    );
+    mockLatestBlock().mockResolvedValue(321);
+    const order: string[] = [];
+    jest.mocked(signInToLoadAnswers).mockImplementation(async () => {
+      order.push('sign in');
+    });
+    const refreshSurveyResponsesByID = jest.fn(async () => {
+      order.push('refresh');
+    });
+    const sessionConfig = { slug: 'edge' };
+    renderSurveyResults({
+      activeSessionSlug: 'edge',
+      isOpen: true,
+      preventUrlChange: true,
+      provider: {},
+      refreshSurveyResponsesByID,
+      sessionConfig,
+      surveyId: '0xABC',
+      viewMode: 'survey',
+    });
+    await flushAsync(10);
+    order.length = 0;
+    await clickManualRefresh();
+    expect(signInToLoadAnswers).toHaveBeenLastCalledWith('edge', sessionConfig);
+    expect(order).toEqual(['sign in', 'refresh']);
+
+    jest.mocked(signInToLoadAnswers).mockRejectedValueOnce(new Error('cancelled'));
+    order.length = 0;
+    await clickManualRefresh();
+    expect(order).toEqual(['refresh']);
   });
 
   it('manual refresh keeps missing latest block as a parent-owned status write', async () => {

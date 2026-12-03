@@ -67,7 +67,7 @@ export type ContextSourceOptions = {
   context?: unknown;
   /** Admins read as themselves first, so their admins-only items are included. */
   asAdmin?: boolean;
-  /** Listing may ask someone signed in to sign in to the session, so their groups' items are included. */
+  /** Listing may ask someone signed in, or an admin, to sign in to the session; otherwise it never asks. */
   prompt?: boolean;
 };
 
@@ -190,10 +190,10 @@ export const listContextSources = async (options: ContextSourceOptions): Promise
     }
     return rows;
   };
-  // Someone signed in sees their groups' items too, asked to sign in only where the caller allows it.
-  const prompt = !!options.asAdmin || (!!options.prompt && !!toStr(asRecord(options.context).account).trim());
-  const asThemselves = prompt || (await hasCachedWorkerSessionToken(workerOptions(options)));
-  const rows = await listRows(!asThemselves, prompt).catch((error: unknown) => {
+  // Someone signed in sees their groups' items too, and an admin everything: as themselves with a sign-in this
+  // tab holds or one that asks nothing (an unlocked passkey), asked to sign in only where the caller allows it.
+  const asThemselves = !!options.asAdmin || !!toStr(asRecord(options.context).account).trim();
+  const rows = await listRows(!asThemselves, !!options.prompt && asThemselves).catch((error: unknown) => {
     // A declined or refused sign-in, as after an access change, shows what a signed-out visitor sees.
     if (options.asAdmin || !asThemselves) throw error;
     return listRows(true, false);

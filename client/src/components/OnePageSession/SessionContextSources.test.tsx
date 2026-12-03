@@ -57,6 +57,7 @@ const state = (overrides: Partial<SessionContextSourcesState> = {}): SessionCont
   sources: [],
   loading: false,
   error: '',
+  signInNeeded: false,
   supported: true,
   isAdmin: false,
   participantsCanAdd: true,
@@ -232,6 +233,21 @@ describe('the Context section for participants', () => {
     fireEvent.click(help);
     expect(getWorkerSessionToken).not.toHaveBeenCalled();
     await act(async () => fireEvent.click(view));
+    expect(getWorkerSessionToken).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionSlug: 'salon', context: { account: ME } }),
+    );
+  });
+
+  it('tells an admin whose list could not sign in quietly, and signs in on a press', async () => {
+    const { unmount } = renderList(state({ isAdmin: true }));
+    expect(screen.queryByTestId('ce-session-context-sign-in')).toBeNull();
+    unmount();
+    jest.mocked(getWorkerSessionToken).mockClear();
+    renderList(state({ isAdmin: true, signInNeeded: true }));
+    const line = screen.getByTestId('ce-session-context-sign-in');
+    expect(line).toHaveTextContent('Sign in to see this.');
+    expect(getWorkerSessionToken).not.toHaveBeenCalled();
+    await act(async () => fireEvent.click(within(line).getByRole('button', { name: 'Sign in' })));
     expect(getWorkerSessionToken).toHaveBeenCalledWith(
       expect.objectContaining({ sessionSlug: 'salon', context: { account: ME } }),
     );

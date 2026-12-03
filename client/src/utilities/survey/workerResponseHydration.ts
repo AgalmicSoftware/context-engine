@@ -95,6 +95,7 @@ export const loadWorkerResponses = async (
     onListed,
     onRows,
     ownResponses = false,
+    prompt,
     signal,
   }: {
     account?: unknown;
@@ -112,6 +113,8 @@ export const loadWorkerResponses = async (
     // Receives each batch's rows as they land, with how many listed answers are in hand (read or reused).
     onRows?: (rows: WorkerCanonicalResponseRow[], progress: WorkerResponseLoadProgress) => void;
     ownResponses?: boolean;
+    // false: the page's own load, which signs in only if that asks nothing; it never asks for the passkey.
+    prompt?: false;
     signal?: AbortSignal;
   },
   deps: WorkerCanonicalResponseHydrationDeps = {},
@@ -181,6 +184,7 @@ export const loadWorkerResponses = async (
     workerUrl: target.workerUrl,
     ...(signal ? { signal } : {}),
     ...signedOutLoad,
+    prompt,
   };
   // The Worker sends an answer's research material only to its author and the session's admins, so those reads
   // go signed in: a signed-out copy would drop it from Results, the export, and a resubmitted answer. Everyone
@@ -351,6 +355,7 @@ export const loadWorkerResponses = async (
         context,
         workerUrl: target.workerUrl,
         resource: 'responses',
+        prompt,
         ...(ownResponses
           ? { ownResponses: { account: readString(account).toLowerCase(), sessionId: target.sessionId } }
           : signedOutLoad),

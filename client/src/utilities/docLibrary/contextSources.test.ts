@@ -23,7 +23,7 @@ import {
   readSessionStorageBlob,
   uploadDataToSessionStorage,
 } from '../storage/storageClient';
-import { fetchWorkerWithAuth, hasCachedWorkerSessionToken } from '../worker/workerAuth.js';
+import { fetchWorkerWithAuth, hasCachedWorkerSessionToken, WorkerSignInNeededError } from '../worker/workerAuth.js';
 
 jest.mock('../storage/storageClient', () => ({
   isConfiguredAdmin: (config: { adminAddress?: string }, { account }: { account: string }) =>
@@ -33,6 +33,8 @@ jest.mock('../storage/storageClient', () => ({
   uploadDataToSessionStorage: jest.fn(),
 }));
 jest.mock('../worker/workerAuth.js', () => ({
+  WorkerSignInNeededError:
+    jest.requireActual<typeof import('../worker/workerAuth.js')>('../worker/workerAuth.js').WorkerSignInNeededError,
   hasCachedWorkerSessionToken: jest.fn(async () => false),
   fetchWorkerWithAuth: jest.fn(),
 }));
@@ -227,12 +229,10 @@ describe('context sources on the client', () => {
     expect(upload.mock.calls[3][2]).toMatchObject({ contentType: 'image/png' });
   });
 
-  it('asks someone signed in to sign in only where the caller allows it, and otherwise uses a held token', async () => {
+  it('reads as someone signed in without asking, unless the caller allows it', async () => {
     listPage.mockResolvedValue({ items: [], cursor: null, listComplete: true });
     const lastList = () => listPage.mock.calls[listPage.mock.calls.length - 1]?.[0];
-    await listContextSources(options);
-    expect(lastList()).toEqual(expect.objectContaining({ preferAnonymous: true, prompt: false }));
-    jest.mocked(hasCachedWorkerSessionToken).mockResolvedValueOnce(true);
+    // As themselves with a sign-in the tab holds or one that asks nothing; whether there is one is for workerAuth.
     await listContextSources(options);
     expect(lastList()).toEqual(expect.objectContaining({ preferAnonymous: false, prompt: false }));
     await listContextSources({ ...options, prompt: true });
@@ -240,12 +240,27 @@ describe('context sources on the client', () => {
     // Nobody is signed in to ask.
     await listContextSources({ ...options, context: { account: '' }, prompt: true });
     expect(lastList()).toEqual(expect.objectContaining({ preferAnonymous: true, prompt: false }));
-    await listContextSources({ ...options, asAdmin: true });
+    await listContextSources({ ...options, context: { account: '' }, asAdmin: true });
+    expect(lastList()).toEqual(expect.objectContaining({ preferAnonymous: false, prompt: false }));
+    await listContextSources({ ...options, asAdmin: true, prompt: true });
     expect(lastList()).toEqual(expect.objectContaining({ preferAnonymous: false, prompt: true }));
   });
 
+  it('shows a reader what a signed-out visitor sees when a quiet sign-in can’t be made, and tells an admin', async () => {
+    listPage
+      .mockRejectedValueOnce(new WorkerSignInNeededError())
+      .mockResolvedValueOnce({ items: [pdf], cursor: null, listComplete: true });
+    expect((await listContextSources(options)).map(({ id }) => id)).toEqual(['pdf-1']);
+    expect(listPage.mock.calls.map(([call]) => [call?.preferAnonymous, call?.prompt])).toEqual([
+      [false, false],
+      [true, false],
+    ]);
+    listPage.mockReset().mockRejectedValueOnce(new WorkerSignInNeededError());
+    await expect(listContextSources({ ...options, asAdmin: true })).rejects.toBeInstanceOf(WorkerSignInNeededError);
+    expect(listPage).toHaveBeenCalledTimes(1);
+  });
+
   it('lists what a signed-out visitor sees once a sign-in is declined or the Worker refuses a held one', async () => {
-    jest.mocked(hasCachedWorkerSessionToken).mockResolvedValueOnce(true);
     listPage
       .mockRejectedValueOnce(new Error('Invalid token.'))
       .mockResolvedValueOnce({ items: [pdf], cursor: null, listComplete: true });

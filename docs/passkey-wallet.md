@@ -474,16 +474,23 @@ show. Such a request also keeps a token the Worker refused for one newer scope,
 unless a new one signs in silently. A page that covers many sessions stays
 quiet because several passkey prompts at once would clash.
 
-Someone signed in, whose address shows, is asked for the passkey rather than
-shown what a signed-out visitor sees on a session page. Opening its Groups
-panel, its context files, or the Results group filter (a filter saved or in a
-link included) asks if that session needs a new sign-in, and those requests
-share one prompt. Declining keeps the signed-out view, with a button to try
-again, until anything else on the page signs in; closing and opening the filter
-again doesn't ask. Before the first sign-in, a private session shows a
-**Sign in** button there instead. A Worker sign-in lasts four hours and is kept
-for the tab that made it, in that tab's sessionStorage and never localStorage,
-so after a reload these don't ask again. The wallet itself still locks on a
+What a session page loads as it opens signs in the same quiet way and never
+asks for the passkey: its answers, its context files, a Results group filter
+saved or in a link, a private session's check of who is signed in, and the join
+an invite link starts. Where that leaves out what someone signed in may see,
+the page says so with a button that signs in and loads it: **Retry** for
+answers only signed-in people may read, **Retry Group filter**, **Sign in** on
+a private session or on context files an admin can't yet read, and
+**Sign in to join** for an invite. A reader's context files show what a
+signed-out visitor sees, with **View my groups' files**. Presses ask as before:
+opening the Groups panel or the Results group filter, Refresh, Submit, and
+those buttons, and their requests share one prompt. Declining keeps the
+signed-out view, with a button to try again, until anything else on the page
+signs in; closing and opening the filter again doesn't ask. With the wallet
+unlocked, or a sign-in the tab holds, the page loads as it always did. A Worker
+sign-in lasts four hours and is kept for the tab that made it, in that tab's
+sessionStorage and never localStorage, so after a reload these load without
+asking. The wallet itself still locks on a
 reload, so anything it signs, such as an encrypted answer, asks for the passkey
 once. A new tab needs a new sign-in, and a sign-out or account switch in any
 tab ends every saved sign-in, in other tabs once they reload.

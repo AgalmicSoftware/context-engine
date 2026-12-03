@@ -12,6 +12,7 @@ import {
   useSessionContextPrompt,
   useSessionContextSources,
 } from './useSessionContextSources';
+import { WorkerSignInNeededError } from '../worker/workerAuth.js';
 
 const mockRequests: Array<{ options: ContextSourceOptions; resolve: (sources: ContextSource[]) => void }> = [];
 
@@ -23,13 +24,19 @@ jest.mock('../storage/sessionStorageConfig', () => ({
 let mockTokenHeld = false;
 let mockHearToken: () => void = () => undefined;
 let mockHearGroups: () => void = () => undefined;
-jest.mock('../worker/workerAuth.js', () => ({
-  hasCachedWorkerSessionToken: async () => mockTokenHeld,
-  subscribeWorkerSessionToken: (listener: () => void) => {
-    mockHearToken = listener;
-    return () => undefined;
-  },
-}));
+jest.mock('../worker/workerAuth.js', () => {
+  const { WorkerSignInNeededError, isWorkerSignInNeededError } =
+    jest.requireActual<typeof import('../worker/workerAuth.js')>('../worker/workerAuth.js');
+  return {
+    WorkerSignInNeededError,
+    isWorkerSignInNeededError,
+    hasCachedWorkerSessionToken: async () => mockTokenHeld,
+    subscribeWorkerSessionToken: (listener: () => void) => {
+      mockHearToken = listener;
+      return () => undefined;
+    },
+  };
+});
 jest.mock('../worker/workerGroupChangeEvents', () => ({
   subscribeWorkerGroupsChanged: (listener: () => void) => {
     mockHearGroups = listener;
@@ -256,6 +263,25 @@ describe('useSessionContextSources', () => {
     shown.rerender({ sessionSlug: 'salon', sessionConfig: config(), account: READER, enabled: true });
     expect(mockRequests[mockRequests.length - 1].options.prompt).toBe(true);
     await resolveLatest([]);
+  });
+
+  it('never asks in a quiet list, and tells an admin it could not sign in quietly, until a token arrives', async () => {
+    const quiet = renderHook((props: HookProps & { quiet: boolean }) => useSessionContextSources(props), {
+      initialProps: { sessionSlug: 'salon', sessionConfig: config(), account: ADMIN, quiet: true },
+    });
+    expect(mockRequests[mockRequests.length - 1].options).toEqual(
+      expect.objectContaining({ asAdmin: true, prompt: false }),
+    );
+    await act(async () => {
+      mockRequests[mockRequests.length - 1].resolve(Promise.reject(new WorkerSignInNeededError()) as never);
+    });
+    await waitFor(() => expect(quiet.result.current.signInNeeded).toBe(true));
+    // Its sign-in, made from the page, lists again.
+    act(() => mockHearToken());
+    expect(mockRequests[mockRequests.length - 1].options.prompt).toBe(false);
+    await resolveLatest([source('admins', true)]);
+    await waitFor(() => expect(quiet.result.current.signInNeeded).toBe(false));
+    expect(quiet.result.current.sources.map(({ id }) => id)).toEqual(['admins']);
   });
 
   it('asks nothing of admins or signed-out readers about groups’ files', async () => {

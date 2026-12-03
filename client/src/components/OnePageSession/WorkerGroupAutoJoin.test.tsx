@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { cloneSessionModePreset, SESSION_MODE_PRESET_IDS } from '../../utilities/session/sessionModeProfile';
-import { getWorkerSessionToken } from '../../utilities/worker/workerAuth';
+import { getWorkerSessionToken, WorkerSignInNeededError } from '../../utilities/worker/workerAuth';
 import WorkerGroupAutoJoin from './WorkerGroupAutoJoin';
 import {
   AUTO_JOIN_STORAGE_KEY,
@@ -26,10 +26,17 @@ jest.mock('../../domains/worker/workerGroupSecrets', () => {
 });
 const credentials = jest.mocked(buildWorkerGroupJoinCredentials);
 
-jest.mock('../../utilities/worker/workerAuth', () => ({
-  getWorkerSessionToken: jest.fn(),
-  noteWorkerAccessChanged: jest.fn(),
-}));
+jest.mock('../../utilities/worker/workerAuth', () => {
+  const { WorkerSignInNeededError, isWorkerSignInNeededError } = jest.requireActual<
+    typeof import('../../utilities/worker/workerAuth')
+  >('../../utilities/worker/workerAuth');
+  return {
+    WorkerSignInNeededError,
+    isWorkerSignInNeededError,
+    getWorkerSessionToken: jest.fn(),
+    noteWorkerAccessChanged: jest.fn(),
+  };
+});
 const getToken = jest.mocked(getWorkerSessionToken);
 const sessionId = '0x11111111111111111111111111111111';
 const account = '0x0000000000000000000000000000000000000001';
@@ -638,6 +645,38 @@ describe('WorkerGroupAutoJoin', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await tick();
     expect(screen.getByText('Joined Participants 2026.')).toBeInTheDocument();
+  });
+
+  it('on opening, joins only with a sign-in that asks nothing, and otherwise waits for a press', async () => {
+    getToken.mockRejectedValueOnce(new WorkerSignInNeededError());
+    render(<WorkerGroupAutoJoin {...props} />);
+    await tick();
+    expect(getToken).toHaveBeenLastCalledWith(expect.objectContaining({ prompt: false }));
+    expect(screen.getByRole('status')).toHaveTextContent('Will be joined upon sign-in');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(joins()).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: /^Sign in to join / }));
+    await tick();
+    expect(getToken).toHaveBeenLastCalledWith(expect.objectContaining({ prompt: true }));
+    expect(screen.getByText('Joined Participants 2026.')).toBeInTheDocument();
+  });
+
+  it('asks only for the account that pressed: another account’s join is quiet again', async () => {
+    getToken
+      .mockRejectedValueOnce(new WorkerSignInNeededError())
+      .mockRejectedValueOnce(new Error('The passkey prompt was dismissed.'))
+      .mockRejectedValueOnce(new WorkerSignInNeededError());
+    const { rerender } = render(<WorkerGroupAutoJoin {...props} />);
+    await tick();
+    fireEvent.click(screen.getByRole('button', { name: /^Sign in to join / }));
+    await tick();
+    expect(getToken).toHaveBeenLastCalledWith(expect.objectContaining({ prompt: true }));
+    rerender(<WorkerGroupAutoJoin {...props} account="0x0000000000000000000000000000000000000002" />);
+    await tick();
+    expect(getToken).toHaveBeenCalledTimes(3);
+    expect(getToken).toHaveBeenLastCalledWith(expect.objectContaining({ prompt: false }));
+    expect(screen.getByRole('button', { name: /^Sign in to join / })).toBeInTheDocument();
+    expect(joins()).toHaveLength(0);
   });
 
   it('waits out a busy session, then says so and keeps the join retryable', async () => {

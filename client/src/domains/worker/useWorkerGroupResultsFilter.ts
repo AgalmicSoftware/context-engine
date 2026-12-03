@@ -58,9 +58,10 @@ export function useWorkerGroupResultsFilter({
   const loadFor = JSON.stringify([enabled, scopeKey, viewer, inputKey]);
   const inputs = useRef({ sessionConfig, scope, input });
   inputs.current = { sessionConfig, scope, input };
-  // The first load for a viewer, session and filter, a Group filter saved or in a link included, asks someone signed
-  // in to sign in if it must, as does Refresh. Refreshes on focus, every minute, or after a group change or a sign-in
-  // elsewhere never ask, and neither does closing or opening the filter again.
+  // Opening the filter asks someone signed in to sign in if it must, the first time for a viewer, session and filter,
+  // as does Refresh. A Group filter saved or in a link loads as the page opens and doesn't ask: it says to sign in,
+  // and Retry asks. Refreshes on focus, every minute, or after a group change or a sign-in elsewhere never ask, and
+  // neither does closing or opening the filter again.
   const asked = useRef(false);
   const loadedFor = useRef('');
   const [revision, setRevision] = useState(0);
@@ -95,10 +96,11 @@ export function useWorkerGroupResultsFilter({
     };
   }, [enabled, active, discover]);
   useEffect(() => {
-    const prompt = asked.current || loadedFor.current !== loadFor;
+    const prompt = asked.current || (discover && loadedFor.current !== loadFor);
     asked.current = false;
     if (!enabled || (!active && !discover)) return undefined;
-    loadedFor.current = loadFor;
+    // Only an open filter's load counts as asked, so a saved filter's quiet load leaves opening the filter to ask.
+    if (discover) loadedFor.current = loadFor;
     let current = true;
     const { scope: target, input: selectionInput, sessionConfig: config } = inputs.current;
     const publish = (cohort: WorkerGroupCohort, groups: WorkerGroup[] = []) => {

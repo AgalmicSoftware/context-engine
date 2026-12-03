@@ -14,6 +14,7 @@ import {
   writeTokenCache,
 } from '../../utilities/worker/workerAuthTokenCache';
 import { readGroupReadHeader, saveGroupReadHeader } from '../../utilities/worker/workerGroupReadProof';
+import { WorkerSignInNeededError } from '../../utilities/worker/workerAuth';
 
 jest.mock('../../domains/worker/workerGroupSecrets', () => ({
   // A newer link's password makes another proof.
@@ -23,9 +24,16 @@ jest.mock('../../domains/worker/workerGroupSecrets', () => ({
   ),
 }));
 const mockGetWorkerSessionToken = jest.fn();
-jest.mock('../../utilities/worker/workerAuth', () => ({
-  getWorkerSessionToken: (...args: unknown[]) => mockGetWorkerSessionToken(...args),
-}));
+jest.mock('../../utilities/worker/workerAuth', () => {
+  const { WorkerSignInNeededError, isWorkerSignInNeededError } = jest.requireActual<
+    typeof import('../../utilities/worker/workerAuth')
+  >('../../utilities/worker/workerAuth');
+  return {
+    WorkerSignInNeededError,
+    isWorkerSignInNeededError,
+    getWorkerSessionToken: (...args: unknown[]) => mockGetWorkerSessionToken(...args),
+  };
+});
 
 const worker = 'https://salon.example.workers.dev';
 const sessionId = `0x${'2a'.repeat(16)}`;
@@ -105,6 +113,7 @@ it('on signing in here, signs in to the Worker and reads the session again once,
       sessionSlug: 'salon',
       workerUrl: worker,
       context: { account: '0xabc', providerLike: 'passkey' },
+      prompt: false,
     }),
   );
   // Coming back to this page within the minute, it stops and says so.
@@ -113,6 +122,25 @@ it('on signing in here, signs in to the Worker and reads the session again once,
     expect(screen.getByText('Your account isn’t in a group that can see it yet.')).toBeInTheDocument(),
   );
   expect(reread).toHaveBeenCalledTimes(1);
+});
+
+it('on opening, never asks for the passkey: Sign in asks, then reads the session again', async () => {
+  mockGetWorkerSessionToken.mockRejectedValueOnce(new WorkerSignInNeededError()).mockResolvedValue('worker-token');
+  const reread = jest.fn();
+  render(<PrivateSessionGate {...props} account="0xabc" reread={reread} />);
+  await waitFor(() => expect(screen.getByText('Sign in to see this.')).toBeInTheDocument());
+  expect(mockGetWorkerSessionToken).toHaveBeenLastCalledWith(expect.objectContaining({ prompt: false }));
+  expect(screen.getByLabelText('Invite link')).toBeInTheDocument();
+  expect(reread).not.toHaveBeenCalled();
+  // A declined passkey keeps the way to sign in, rather than saying the account is in no group.
+  mockGetWorkerSessionToken.mockRejectedValueOnce(new Error('The passkey prompt was dismissed.'));
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+  await waitFor(() => expect(mockGetWorkerSessionToken).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument());
+  expect(screen.queryByText('Your account isn’t in a group that can see it yet.')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+  await waitFor(() => expect(reread).toHaveBeenCalledTimes(1));
+  expect(mockGetWorkerSessionToken).toHaveBeenLastCalledWith(expect.objectContaining({ prompt: true }));
 });
 
 it('a declined Worker sign-in leaves the way in open', async () => {

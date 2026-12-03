@@ -12,6 +12,7 @@ import {
   type ContextSource,
 } from '../../../utilities/docLibrary/contextSources';
 import type { SessionContextSourcesState } from '../../../utilities/docLibrary/useSessionContextSources';
+import { getWorkerSessionToken } from '../../../utilities/worker/workerAuth.js';
 
 let mockGroups: Array<{ groupId: string; label: string }> = [];
 jest.mock('../../../utilities/docLibrary/useContextGroups', () => ({ useContextGroups: () => mockGroups }));
@@ -25,6 +26,26 @@ jest.mock('../../../utilities/docLibrary/contextSources', () => ({
   uploadContextFile: jest.fn(async () => 'new-pdf'),
   workerSupportsContextSources: jest.fn(async () => true),
 }));
+
+jest.mock('../../../utilities/worker/workerAuth.js', () => ({
+  ...jest.requireActual<typeof import('../../../utilities/worker/workerAuth.js')>(
+    '../../../utilities/worker/workerAuth.js',
+  ),
+  getWorkerSessionToken: jest.fn(async () => 'token'),
+}));
+
+// The panel's own list, where a test sets one; otherwise the real hook.
+let mockOwnList: SessionContextSourcesState | null = null;
+jest.mock('../../../utilities/docLibrary/useSessionContextSources', () => {
+  const actual = jest.requireActual<typeof import('../../../utilities/docLibrary/useSessionContextSources')>(
+    '../../../utilities/docLibrary/useSessionContextSources',
+  );
+  return {
+    ...actual,
+    useSessionContextSources: (input: Parameters<typeof actual.useSessionContextSources>[0]) =>
+      mockOwnList || actual.useSessionContextSources(input),
+  };
+});
 
 const source = (overrides: Partial<ContextSource>): ContextSource => ({
   id: 'id',
@@ -64,6 +85,7 @@ const list = (overrides: Partial<SessionContextSourcesState> = {}): SessionConte
   sources: [essay, deck, unread],
   loading: false,
   error: '',
+  signInNeeded: false,
   supported: true,
   isAdmin: true,
   participantsCanAdd: false,
@@ -95,6 +117,30 @@ describe('context sources panel', () => {
     expect(within(rows[0]).getByRole('button', { name: 'Refresh Essay' })).toBeInTheDocument();
     expect(within(rows[1]).getByRole('button', { name: /Read again with the session’s AI/ })).toBeInTheDocument();
     expect(within(rows[2]).getByRole('button', { name: /^Read with the session’s AI/ })).toBeInTheDocument();
+  });
+
+  it('offers a sign-in where its own quiet list could not sign in, and says when that fails', async () => {
+    const needsSignIn = list({ sources: [], error: 'Sign in to see this.', signInNeeded: true });
+    // A list the session page passes in leaves the line, and its button, to the page.
+    const { unmount } = renderPanel(needsSignIn);
+    expect(screen.queryByTestId('ce-context-sources-sign-in')).toBeNull();
+    expect(screen.queryByText(/Sign in to see this\./)).toBeNull();
+    unmount();
+    mockOwnList = needsSignIn;
+    try {
+      render(<ContextSourcesPanel sessionSlug="salon" sessionConfig={{ slug: 'salon' }} account="0xadmin" />);
+      expect(screen.getByText(/Sign in to see this\./)).toBeInTheDocument();
+      jest.mocked(getWorkerSessionToken).mockRejectedValueOnce(new Error('The passkey prompt was dismissed.'));
+      await act(async () => fireEvent.click(screen.getByTestId('ce-context-sources-sign-in')));
+      expect(getWorkerSessionToken).toHaveBeenCalledWith({
+        sessionSlug: 'salon',
+        sessionConfig: { slug: 'salon' },
+        context: { account: '0xadmin' },
+      });
+      expect(await screen.findByText('The passkey prompt was dismissed.')).toBeInTheDocument();
+    } finally {
+      mockOwnList = null;
+    }
   });
 
   it('names what an agent added by the name it goes by, marked as an agent’s', async () => {
