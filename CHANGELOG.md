@@ -4,11 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [0.9.53] - 2026-12-02
 
-The Session Worker's risk matrix builder now writes notes inside one area, so the square where an area meets itself has notes to show; this needs a Worker update and a new build of the matrix. The site's help for the matrix says so in every language, 178 translated sentences are corrected, and the site describes itself in one phrase everywhere. The MCP is unchanged.
+The Session Worker's risk matrix builder now writes notes inside one area, so the square where an area meets itself has notes to show; this needs a Worker update and a new build of the matrix. The Session Agent reads each context file whole, where it read the first 12,000 characters. The site's help for the matrix says so in every language, 178 translated sentences are corrected, and the site describes itself in one phrase everywhere. The MCP is unchanged.
 
 ### Session Worker — needs a Worker update
 
 - **A risk matrix build writes notes inside an area.** The builder kept a note only when it joined sub-sections of two different areas, so the square where an area meets itself, which the site opens since 0.9.52, stayed empty. A note may now join two different sub-sections of one area; a sub-section against itself is still dropped, and a build still holds at most 20 notes. The prompt says such notes are allowed where the responses set an area's sub-sections against each other. A matrix built earlier keeps its notes as they are: build it again to get the new ones.
+- **The Session Agent reads each context file whole.** It read the first 12,000 characters of every added file and link, so the rest of a long transcript went unread. On the session's own model a file is now read whole, up to the 320,000 characters a question may read in all and 48 files; the last file that fits only in part is cut to the room left. The limit on Cloudflare's model is unchanged at 6,000 characters a file. A reply says so when a file was read only in part or left out. Reading more costs more per question on the session's key.
 
 ### Site — available when the site deploys
 
