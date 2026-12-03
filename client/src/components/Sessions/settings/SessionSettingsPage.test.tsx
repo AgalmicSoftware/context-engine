@@ -330,6 +330,8 @@ describe('SessionSettingsPage', () => {
       'data-ce-control-appearance',
       'raised',
     );
+    // It opens the session in the app, so the page and an unlocked account key stay.
+    expect(screen.getByRole('link', { name: 'Open the session' })).toHaveAttribute('data-app-link');
     await waitFor(() => expect(writeText).toHaveBeenCalled());
     const link = new URL(String((writeText.mock.calls[0] as unknown[])[0]));
     expect(link.pathname).toBe('/session/edit-salon');

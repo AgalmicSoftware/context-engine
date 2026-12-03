@@ -125,6 +125,10 @@ describe('CommunityGroupsSession', () => {
       'href',
       '/groups/alpha',
     );
+    // Another session's group pages load afresh: only a session page loads that session's data in the app.
+    [first, second, screen.getByRole('link', { name: /See all of this session’s groups/ })].forEach((link) =>
+      expect(link).not.toHaveAttribute('data-app-link'),
+    );
   });
 
   it('marks no group whose joining is not known, to the eye or to a screen reader', () => {
@@ -249,6 +253,7 @@ describe('CommunityQuestionsSession', () => {
       'href',
       '/session/alpha#report',
     );
+    expect(screen.getByRole('link', { name: /Open this session’s results/ })).toHaveAttribute('data-app-link');
   });
 
   it('offers Try again where the read is slow or failed', () => {

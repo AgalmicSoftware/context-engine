@@ -1017,6 +1017,29 @@ describe('AppShell route render smoke', () => {
     }
   });
 
+  it('loads a session again when its settings page opens it in the app, and not the other way', () => {
+    const subject = stubMainSiteMountSideEffects(createSubject({ path: '/session/edge/settings' }));
+    subject.handleNetworkChange = jest.fn();
+    subject.startCacheReinitRun = jest.fn(() => 1);
+    subject.isCacheReinitRunActive = jest.fn(() => false);
+    const go = (path) => {
+      const prevProps = { ...subject.props };
+      setRoute(path);
+      subject.props = { ...subject.props, path };
+      subject.componentDidUpdate(prevProps, subject.state);
+    };
+
+    subject._lastDidUpdatePathRaw = '/session/edge/settings';
+    go('/session/edge');
+    expect(subject.startCacheReinitRun).toHaveBeenCalledTimes(1);
+    expect(subject.props.changeActiveSessionSlug).toHaveBeenLastCalledWith('edge');
+
+    // The settings page reads its own copy, and staying on a page loads nothing again.
+    go('/session/edge/settings');
+    go('/session/edge/settings');
+    expect(subject.startCacheReinitRun).toHaveBeenCalledTimes(1);
+  });
+
   it('drops cached decrypts only when the signed-in account really changes', () => {
     const subject = stubMainSiteMountSideEffects(createSubject({ path: '/' }));
     subject.handleNetworkChange = jest.fn();

@@ -57,6 +57,17 @@ describe('Footer', () => {
     expect(screen.getByRole('link', { name: 'POSTS' })).toHaveAttribute('href', '/posts');
   });
 
+  it('opens its pages in the app, and SETTINGS as the dialog', () => {
+    renderFooter();
+
+    ['NEW', 'ABOUT', 'POSTS', 'DOCS'].forEach((name) => {
+      const link = screen.getByRole('link', { name });
+      expect(link).toHaveAttribute('data-app-link');
+      expect(link).not.toHaveAttribute('target');
+    });
+    expect(screen.getByText('SETTINGS').closest('a')).not.toHaveAttribute('data-app-link');
+  });
+
   it('keeps empty places for a session page’s own controls: after the links, or on the taskbar', () => {
     const { container } = renderFooter();
     const [afterLinks, taskbar] = FOOTER_SESSION_ACTIONS_IDS.map((id) => container.querySelector(`#${id}`));

@@ -325,7 +325,7 @@ export const CommunityQuestionsSession = ({
     body = (
       <>
         <p className={styles.dialogNote}>{tr('This session’s questions can be read here once it has been opened.')}</p>
-        <a className={styles.dialogMore} href={href}>
+        <a data-app-link className={styles.dialogMore} href={href}>
           {tr('Open the session')} <FontAwesomeIcon icon={faArrowRight} />
         </a>
       </>
@@ -381,7 +381,7 @@ export const CommunityQuestionsSession = ({
             />
             <p className={styles.dialogNote}>{tr('Click a dot to open its results.')}</p>
             {/* The dots are no links to a keyboard or a screen reader, and all lead here. */}
-            <a className={styles.dialogMore} href={href}>
+            <a data-app-link className={styles.dialogMore} href={href}>
               {tr('Open this session’s results')} <FontAwesomeIcon icon={faArrowRight} />
             </a>
           </div>
@@ -389,7 +389,7 @@ export const CommunityQuestionsSession = ({
           <ul className={styles.sessionList}>
             {questions.map((question) => (
               <li key={question.key}>
-                <a className={styles.sessionLink} href={href}>
+                <a data-app-link className={styles.sessionLink} href={href}>
                   <strong className={styles.sessionIdentity}>{question.prompt}</strong>
                   <span className={styles.sessionKind}>{questionKind(question.type)}</span>
                 </a>

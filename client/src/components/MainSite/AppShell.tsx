@@ -2800,7 +2800,11 @@ export class AppShell extends Component<MainSiteProps, MainSiteState> {
     const currSlugFromPath = currSessionToken
       ? this.resolveSessionSlugFromPathToken(currSessionToken, { allowAsyncResolve: true })
       : '';
-    const sessionSlugChanged = prevSlugFromPath !== currSlugFromPath;
+    // Leaving a session's settings page in the app loads the session again, as a page load did, so it shows
+    // what was saved there; the page renaming its own address does not.
+    const sessionSlugChanged =
+      prevSlugFromPath !== currSlugFromPath ||
+      (prevPath !== currPath && prevPath.endsWith('/settings') && !currPath.endsWith('/settings'));
     // A stale session path overrides the store in the normal slug resolver.
     // Compare the updated store while the router catches up to avoid redispatching.
     const routerPathCurrent = this.normalizeRoutePath(this.props.path || '') === this.normalizeRoutePath(currPathRaw);

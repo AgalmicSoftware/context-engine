@@ -231,7 +231,10 @@ dispatches and background signing don't count, and however much the page is
 used, the wallet locks 8 hours after its passkey prompt, or one TTL after it if
 the TTL is set longer. The key's worker enforces both: each use moves its expiry
 forward too, at most about once a minute, and never past the limit set when it
-got the key. Configure the TTL with:
+got the key. The key lives only in the page: the site's main links (the footer,
+the home page's session list, a session's settings, Admin and group pages) open
+the next page inside it, so the wallet stays unlocked, while a reload, a new tab,
+or a page that loads afresh locks it. Configure the TTL with:
 
 ```bash
 NEXT_PUBLIC_WALLET_UNLOCK_TTL_SECONDS=3600

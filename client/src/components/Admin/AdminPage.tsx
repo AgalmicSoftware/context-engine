@@ -2462,7 +2462,12 @@ const AdminPageRuntime = ({
               )}
               {editSettingsUrl ? (
                 <div>
-                  <a href={editSettingsUrl} className={styles.metadataLink} data-testid="ce-admin-edit-settings-link">
+                  <a
+                    data-app-link
+                    href={editSettingsUrl}
+                    className={styles.metadataLink}
+                    data-testid="ce-admin-edit-settings-link"
+                  >
                     {tr('Edit settings')}
                   </a>
                 </div>

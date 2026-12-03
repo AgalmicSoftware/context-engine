@@ -442,6 +442,8 @@ describe('CommunityTab helpers', () => {
     expect(collectNodeText(content)).toContain('1Centralized1Decentralized');
     const links = collectTreeNodes(content, (node) => node.type === 'a');
     expect(links.map((node) => node.props.href)).toEqual(['/session/chain', '/session/cloud']);
+    // Each opens its session in the app.
+    expect(links.every((node) => node.props['data-app-link'])).toBe(true);
     expect(collectTreeNodes(content, (node) => node.props?.['aria-label'] === 'Session list')[0].props.tabIndex).toBe(
       0,
     );
@@ -2112,6 +2114,19 @@ describe('CommunityTab helpers', () => {
           .getAllByRole('link')
           .map((link) => link.textContent),
       ).toEqual(['Shown questionagree/disagree']);
+    });
+
+    it('opens a session’s results in the app, keeping the page', () => {
+      const onPop = jest.fn();
+      window.addEventListener('popstate', onPop);
+      try {
+        new CommunityTab({})._openResults('/session/alpha#report');
+        expect(`${window.location.pathname}${window.location.hash}`).toBe('/session/alpha#report');
+        expect(onPop).toHaveBeenCalledTimes(1);
+      } finally {
+        window.removeEventListener('popstate', onPop);
+        window.history.replaceState({}, '', '/');
+      }
     });
 
     it('shows a chart first where three agree/disagree questions have answers, each dot opening the results', () => {

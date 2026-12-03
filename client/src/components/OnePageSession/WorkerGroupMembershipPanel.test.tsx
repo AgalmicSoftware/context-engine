@@ -235,6 +235,9 @@ describe('WorkerGroupMembershipPanel', () => {
       const session = screen.getByTestId('ce-worker-group-session-link');
       expect(session).toHaveTextContent(sessionName ? 'Alpha Session (alpha)' : 'alpha');
       expect(session).toHaveAttribute('href', '/session/alpha?worker=https%3A%2F%2Fsession-worker.example');
+      // Both open in the app.
+      expect(session).toHaveAttribute('data-app-link');
+      expect(screen.getByRole('link', { name: /Back to Groups/i })).toHaveAttribute('data-app-link');
     },
   );
 
@@ -487,6 +490,8 @@ describe('WorkerGroupMembershipPanel', () => {
       const backButton = await screen.findByRole('button', { name: /Back to Groups/ });
       expect(screen.getByTestId('ce-worker-group-detail')).toBeInTheDocument();
       expect(backButton).toHaveFocus();
+      // Its session is this page, so its session links load the page afresh rather than move within it.
+      expect(screen.getAllByTestId('ce-worker-group-session-link')[0]).not.toHaveAttribute('data-app-link');
       expect(window.open).not.toHaveBeenCalled();
       expect(window.location.pathname).toBe('/session/alpha');
       fireEvent.click(backButton);

@@ -62,6 +62,7 @@ import { peekCacheSync, readCache, subscribeCacheUpdates } from '../../utilities
 import { createCacheUpdateCoalescer } from '../../utilities/cache/cacheUpdateCoalescer.js';
 import { measureSync } from '../../utilities/ui/uiPerfStats.js';
 import { buildPublicRoute } from '../../utilities/ui/publicUrl.js';
+import { openInApp } from '../../utilities/ui/appLinks';
 import { computeQuestionDivisiveness } from '../../utilities/survey/consensusMath.js';
 import { readSessionScanScope, readSessionScanSlugs } from '../../utilities/session/sessionScanScope.js';
 import {
@@ -2690,7 +2691,7 @@ export class CommunityTab extends Component<any, any> {
     };
   };
 
-  _openResults = (href: string) => window.location.assign(href);
+  _openResults = (href: string) => openInApp(href);
 
   // The Questions dialog: each session in view with the count its tile adds (a Worker session's own listing).
   renderQuestionsDialog = () => {
@@ -2847,7 +2848,7 @@ export class CommunityTab extends Component<any, any> {
             <ul className={styles.sessionList}>
               {sessions.map((session) => (
                 <li key={session.slug}>
-                  <a href={session.href} className={styles.sessionLink}>
+                  <a data-app-link href={session.href} className={styles.sessionLink}>
                     <span className={styles.sessionIdentity}>
                       <strong>{session.name}</strong>
                       <SessionTestEthBadge
