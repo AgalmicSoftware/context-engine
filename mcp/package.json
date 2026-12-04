@@ -18,7 +18,7 @@
   },
   "overrides": {
     "@ethersproject/providers": {
-      "ws": "7.5.11"
+      "ws": "7.5.14"
     },
     "@ethersproject/bignumber": {
       "bn.js": "5.2.3"

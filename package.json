@@ -135,7 +135,7 @@
   },
   "overrides": {
     "@ethersproject/providers": {
-      "ws": "7.5.11"
+      "ws": "7.5.14"
     }
   }
 }
