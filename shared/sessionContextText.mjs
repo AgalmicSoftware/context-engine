@@ -52,7 +52,8 @@ export const sessionContextNotes = (sessionContext) => {
  * read: { title, kind, url?, text, readByAi? }, where readByAi is true for a
  * PDF's AI reading and 'image' for an image's.
  * Each text is cut to `itemChars`, and items stop at `totalChars` for the
- * whole block. `text` is '' when there is nothing to give.
+ * whole block. `text` is '' when there is nothing to give. `cut` counts the
+ * items given only in part, by either limit, and `omitted` those left out.
  * `notRead` are sources that were not read for lack of room, as
  * { title, kind, card }: those with a card are named after the rest, in room
  * set aside for them first. Without any, the block is as it would be without `notRead`.
@@ -74,6 +75,7 @@ export const buildSessionContextPrompt = ({
   const dropped = [];
   const data = title ? { title } : {};
   let included = 0;
+  let cut = 0;
   let { omitted } = context;
   // Which link, note or source each included item is, by its place in its own list.
   const items = [];
@@ -86,19 +88,31 @@ export const buildSessionContextPrompt = ({
     items.push(adding);
     return true;
   };
-  // A long text is cut to what room is left, when that is still useful.
-  // Escaped JSON can be longer than the text reads, so each try scales the
-  // cut by how far the last one overshot.
-  const addText = (key, body, make) => {
-    if (tryAdd(key, make(body))) return;
-    const base = blockLength({ ...data, [key]: [...(data[key] || []), make('')] });
-    const allowed = totalChars - base;
-    let room = Math.min(body.length - 1, allowed);
-    for (let attempt = 0; attempt < 6 && room >= MIN_FITTED_CHARS; attempt += 1) {
-      const fitted = make(clip(body, room));
-      if (tryAdd(key, fitted)) return;
-      const produced = blockLength({ ...data, [key]: [...(data[key] || []), fitted] }) - base;
-      room = Math.floor((room * allowed) / produced) - 1;
+  // A text is cut to `itemChars`, and a long one to what room is left, when
+  // that is still useful. Escaped JSON can be longer than the text reads, and
+  // a text's start may escape far longer than its end, so the longest cut that
+  // fits is found by halving: an entry adds its own length past an empty one.
+  const addText = (key, whole, make) => {
+    const body = clip(whole, itemChars);
+    if (tryAdd(key, make(body))) {
+      if (body !== whole) cut += 1;
+      return;
+    }
+    const allowed = totalChars - blockLength({ ...data, [key]: [...(data[key] || []), make('')] });
+    const empty = encode(make('')).length;
+    let low = MIN_FITTED_CHARS;
+    let high = Math.min(body.length - 1, allowed);
+    let best = 0;
+    while (low <= high) {
+      const middle = Math.floor((low + high) / 2);
+      if (encode(make(clip(body, middle))).length - empty <= allowed) {
+        best = middle;
+        low = middle + 1;
+      } else high = middle - 1;
+    }
+    if (best && tryAdd(key, make(clip(body, best)))) {
+      cut += 1;
+      return;
     }
     omitted += 1;
   };
@@ -108,10 +122,10 @@ export const buildSessionContextPrompt = ({
   });
   notes.forEach((note, index) => {
     adding = { part: 'notes', index };
-    addText('notes', clip(note, itemChars), (fitted) => fitted);
+    addText('notes', note, (fitted) => fitted);
   });
   (Array.isArray(sources) ? sources : []).forEach((source, index) => {
-    const body = clip(text(source?.text), itemChars);
+    const body = text(source?.text);
     if (!body) return;
     adding = { part: 'sources', index };
     const about = {
@@ -137,6 +151,7 @@ export const buildSessionContextPrompt = ({
     text: empty ? '' : `${PREAMBLE}${named.data ? NOT_READ_NOTE : ''}\n${OPEN}\n${encode({ ...data, ...named.data })}\n${CLOSE}`,
     included,
     omitted,
+    cut,
     items,
   };
 };

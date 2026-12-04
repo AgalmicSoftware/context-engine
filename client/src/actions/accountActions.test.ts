@@ -1,6 +1,8 @@
 import { changeAccount, fetchAccount } from './accountActions.js';
 import { FETCH_ACCOUNT, LOGIN_ACCOUNT } from './types.js';
 import store from '../store.js';
+import { readRememberedGroups, rememberGroups } from '../utilities/worker/rememberedGroups';
+import { adoptTokenCaches } from '../utilities/worker/workerAuthTokenCache';
 
 jest.mock('../store.js', () => ({
   __esModule: true,
@@ -89,5 +91,19 @@ describe('accountActions', () => {
       type: LOGIN_ACCOUNT,
       payload: web3info,
     });
+  });
+
+  it('forgets the groups remembered for another account once an account signs in', () => {
+    const session = { sessionId: 'session-id', sessionSlug: 'session-slug' };
+    localStorage.clear();
+    adoptTokenCaches('0xdef');
+    rememberGroups('0xdef', session, [{ groupId: 'g1', label: 'Readers' }]);
+
+    changeAccount({ account: '0xDEF' })(createDispatch());
+    changeAccount({})(createDispatch());
+    expect(readRememberedGroups('0xdef', session)).toEqual([{ groupId: 'g1', label: 'Readers' }]);
+
+    changeAccount({ account: '0xabc' })(createDispatch());
+    expect(localStorage.getItem('ce:rememberedGroups')).toBeNull();
   });
 });

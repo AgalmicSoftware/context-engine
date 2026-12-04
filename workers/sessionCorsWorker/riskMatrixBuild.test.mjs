@@ -65,7 +65,8 @@ const reply = {
       note: 'Retraining could rebuild faith.', participantIds: ['participant_003'], questionIds: ['q2', 'q4'],
     },
     ...[
-      { to: { area: 'Trust', subarea: 'Courts' }, note: 'Inside one area.' },
+      { to: { area: 'trust', subarea: 'Courts' }, note: 'Inside one area.' },
+      { to: { area: 'Trust', subarea: 'media' }, note: 'A subarea against itself.' },
       { to: { area: 'Labor', subarea: 'Wages' }, note: 'An unnamed subarea.' },
       { valence: 'mixed', note: 'Neither opportunity nor risk.' },
       { intensity: null, note: 'No intensity.' },
@@ -150,6 +151,8 @@ test('builds a risk matrix in one call from the stored responses, keeping only n
       comment: "Leaks like [redacted-address]'s erode trust.", participantCount: 2, questionIds: ['q1'],
     },
     { cell: 'Labor.Jobs.Trust.Courts', valence: 'opportunity', intensity: 3, comment: 'Retraining could rebuild faith.', participantCount: 1, questionIds: ['q2'] },
+    // Two subareas of one area meet in that area's own square; a subarea never meets itself.
+    { cell: 'Trust.Media.Trust.Courts', valence: 'risk', intensity: 5, comment: 'Inside one area.', participantCount: 1, questionIds: ['q1'] },
   ]);
 
   // Kept in the session's coordinator, apart from its atlases, and listed without its body.
@@ -175,6 +178,7 @@ test('the prompt names every rule, and the session context reaches it as untrust
   assert.match(prompt, /synthetic IDs such as participant_001/);
   assert.match(prompt, /A quadratic answer is one signed whole-number vote per option/);
   assert.match(prompt, new RegExp(`Write at most ${RISK_MATRIX_LIMITS.notes} notes`));
+  assert.match(prompt, /they may sit in one area .* and are never the same subarea/);
 });
 
 test('the AI knows each question by a short alias, and the build keeps its stored id', async () => {
@@ -186,7 +190,7 @@ test('the AI knows each question by a short alias, and the build keeps its store
   assert.equal(result.ok, true, result.error);
   assert.equal(prompts[0].includes(stored('q1')), false);
   assert.match(prompts[0], /"id":"q1"/);
-  assert.deepEqual(result.build.notes.map((note) => note.questionIds), [[stored('q1')], [stored('q2')]]);
+  assert.deepEqual(result.build.notes.map((note) => note.questionIds), [[stored('q1')], [stored('q2')], [stored('q1')]]);
 });
 
 // A full reply, citing a dozen participants a note, leaves a model that thinks
@@ -212,7 +216,7 @@ test('a full reply leaves room to think within the call\'s output tokens', () =>
 test('a failed or unsupported build keeps nothing and frees the next press', async () => {
   for (const provider of [
     async () => ({ ok: false, status: 429, error: 'rate limited' }),
-    async () => ({ ok: true, value: { ...reply, notes: reply.notes.slice(2) } }),
+    async () => ({ ok: true, value: { ...reply, notes: reply.notes.slice(3) } }),
     async () => ({ ok: true, value: { areas: [] } }),
   ]) {
     const { result, env } = await run({ provider });
@@ -254,6 +258,21 @@ test(`a matrix keeps at most ${RISK_MATRIX_LIMITS.areas} areas, ${RISK_MATRIX_LI
   assert.equal(matrix.areas.length, RISK_MATRIX_LIMITS.areas);
   assert.ok(matrix.areas.every((area) => area.subareas.length === RISK_MATRIX_LIMITS.subareas));
   assert.equal(matrix.notes.length, RISK_MATRIX_LIMITS.notes);
+});
+
+test('an area only its own notes reach is still drawn', () => {
+  const matrix = normalizeRiskMatrix({
+    value: {
+      areas: [{ name: 'Trust', subareas: ['Media', 'Courts'] }, { name: 'Labor', subareas: ['Jobs'] }],
+      notes: [{
+        from: { area: 'Trust', subarea: 'Media' }, to: { area: 'Trust', subarea: 'Courts' },
+        valence: 'risk', intensity: 4, note: 'Inside one area.', participantIds: ['participant_001'], questionIds: ['q1'],
+      }],
+    },
+    answeredBy: new Map([['q1', new Set(['participant_001'])]]),
+  });
+  assert.deepEqual(matrix.areas, [{ name: 'Trust', subareas: ['Media', 'Courts'] }]);
+  assert.deepEqual(matrix.notes.map((note) => note.cell), ['Trust.Media.Trust.Courts']);
 });
 
 test('everyone who sees full Results reads risk matrices; elsewhere only those who may build', async () => {

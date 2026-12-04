@@ -2,6 +2,38 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.9.53] - 2026-12-02
+
+The Session Worker's risk matrix builder now writes notes inside one area, so the square where an area meets itself has notes to show; this needs a Worker update and a new build of the matrix. The Session Agent reads each context file whole, where it read the first 12,000 characters. The site's help for the matrix says so in every language, 178 translated sentences are corrected, and the site describes itself in one phrase everywhere. The site asks for the passkey less often: its main links open inside the page, a session page asks only when something is pressed, and the groups someone is in are remembered in the browser. The MCP takes version 0.9.53 because a shared module it bundles changed; its tools are the same.
+
+### Session Worker — needs a Worker update
+
+- **A risk matrix build writes notes inside an area.** The builder kept a note only when it joined sub-sections of two different areas, so the square where an area meets itself, which the site opens since 0.9.52, stayed empty. A note may now join two different sub-sections of one area; a sub-section against itself is still dropped, and a build still holds at most 20 notes. The prompt says such notes are allowed where the responses set an area's sub-sections against each other. A matrix built earlier keeps its notes as they are: build it again to get the new ones.
+- **The Session Agent reads each context file whole.** It read the first 12,000 characters of every added file and link, so the rest of a long transcript went unread. On the session's own model a file is now read whole, up to the 320,000 characters a question may read in all and 48 files; the last file that fits only in part is cut to the room left. The limit on Cloudflare's model is unchanged at 6,000 characters a file. A reply says so when a file was read only in part or left out. Reading more costs more per question on the session's key.
+
+### MCP 0.9.53 — ships by an npm publish
+
+- **The version follows the package.** No tool is added, removed or reworded. The Session Agent change above is in a shared module the MCP bundles; the MCP reads only that module's limits on a question's and a name's length, which did not change. npm's 0.9.49 is the package from the 0.9.49 release.
+
+### Site — available when the site deploys
+
+- **Fewer passkey prompts.** The wallet's key lives only in the page, so every full page load locked it and the next page asked again. Three changes:
+  - **The site's main links open inside the page.** The footer, the home page's session list, a session's settings, Admin and the group pages no longer load the site afresh, so the wallet stays unlocked across them. A reload, a new tab, or a link opened in one still locks it.
+  - **A session page asks only on a press.** What it loads as it opens (its answers, its context files, a Group filter saved or in a link, a private session's check of who is signed in, and the join an invite link starts) signs in only if that asks nothing. Where that leaves something out, the page says so with a button that signs in and loads it: **Retry**, **Retry Group filter**, **Sign in**, **Sign in to join**. Opening the Groups panel or the Results group filter, Refresh and Submit ask as before.
+  - **The groups someone is in are remembered in the browser.** They show without the passkey, marked "Your groups, remembered in this browser.", and are refreshed whenever a sign-in exists. They are cleared on disconnect and when the account changes; joining and leaving still ask. Only the person's own groups for a session are kept: no token, key or invite code. On a shared computer the next person can see them until disconnect.
+  Nothing changes in how long the key or a sign-in lasts, where they are kept, the Session Worker, or the English sign-in wording.
+- **The About page's title shows its whole "g".** The title hid its overflow on a line no taller than its letters, which cut the descenders of "Engine".
+- **The main chunk's cap is 527,000 bytes.** Remembering groups puts the main chunk (AppShell) at 526,895 bytes, 895 over its 526,000-byte cap; the cap is raised, as `docs/bundle-budget.md` states.
+- **The risk matrix's help covers notes inside one area.** The matrix's "?" and the description under "Build risk matrix" said a note joins two areas. They now say it joins two sub-sections, across two areas or inside one, in English and in the 20 other languages.
+- **One description of the product.** The page title is now "Context Engine | Deliberation & Negotiation Toolkit", and the link-preview text, the preview image and the product film say "Deliberation and Negotiation Tools For Humans and Agents" or its sentence form. Before, the title, the description, the image and the film each used a different phrase. The image and the film are rendered again from their source.
+- **Translations corrected against the English.** A sentence-by-sentence check of the 20 languages fixed 178 sentences in 15 of them where the meaning had drifted from the English, and Chinese (Simplified) now uses one word for AI notes. The translations are still AI-drafted and AI-reviewed.
+- **Deploy helper.** It deploys the 0.9.52 Worker bundles. A Worker updated from the site gets this release's.
+- **Dependencies.** The site moves from react-router 6.30.6 to 7.18.7, its HTML sanitizer DOMPurify from 3.4.17 to 3.5.0, and the WebSocket library `ws` to 7.5.14 and 8.23.1 in the site, the Session Worker's and the MCP's packages, which the production dependency audit now requires. The Session Worker's bundle is byte-for-byte the same; the MCP's bundle carries the newer `ws`. The fixes for an open redirect through a backslash in a link's address exist only in react-router's 7.18 line. Navigation behaves as before; the router is set to update its location at once, as version 6 did.
+
+### Documentation
+
+- **Four corrections.** `docs/translation.md` says a registered language is offered without a second list; `docs/discoverability.md` lists the links the discoverability page has; `docs/README.md` indexes `docs/polis-math-parity.md`; and [docs/session-cors-worker.md](docs/session-cors-worker.md) describes notes inside one area.
+
 ## [0.9.52] - 2026-12-01
 
 The site's interface can be shown in 20 languages besides English, chosen from a new Language setting. Numbers and dates follow the chosen language. Closing a risk matrix square's window scrolls to its sub-sections, and the Report's Freeform "View more" counts questions. An area of the risk matrix opens against itself, and the links in the Session Agent's "?" can be clicked. The Worker changes only in its release string, and the MCP is unchanged.

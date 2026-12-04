@@ -7,6 +7,8 @@ import {
   loadWorkerGroupOverview,
 } from '../../domains/worker/workerGroupPorts';
 import { cloneSessionModePreset, SESSION_MODE_PRESET_IDS } from '../../utilities/session/sessionModeProfile';
+import { rememberGroups } from '../../utilities/worker/rememberedGroups';
+import { adoptTokenCaches } from '../../utilities/worker/workerAuthTokenCache';
 jest.mock('../../domains/worker/workerGroupPorts', () => {
   const auth = jest.requireActual<typeof import('../../utilities/worker/workerAuth')>(
     '../../utilities/worker/workerAuth',
@@ -62,6 +64,8 @@ function Harness({
 }
 beforeEach(() => {
   jest.resetAllMocks();
+  localStorage.clear();
+  adoptTokenCaches('0x' + 'a'.repeat(40));
   jest.mocked(getWorkerSessionToken).mockResolvedValue('test-token');
   jest.mocked(loadWorkerGroupOverview).mockResolvedValue({ groups: [group], memberships: [] });
   jest.mocked(loadWorkerGroupMembers).mockResolvedValue({ group, members: [], memberCount: 0, nextCursor: '' });
@@ -108,4 +112,28 @@ it('keeps invalid saved filters recoverable without rebinding another session’
   expect(loadWorkerGroupMembers).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Clear Group filters' }));
   await waitFor(() => expect(screen.queryByText(/belongs to a different session/)).not.toBeInTheDocument());
+});
+it('offers the remembered Groups without asking, and choosing one signs in', async () => {
+  const { WorkerSignInNeededError } = jest.requireActual<typeof import('../../utilities/worker/workerAuth')>(
+    '../../utilities/worker/workerAuth',
+  );
+  const prompts = () =>
+    jest.mocked(getWorkerSessionToken).mock.calls.map(([options]) => (options as { prompt?: boolean }).prompt);
+  rememberGroups('0x' + 'a'.repeat(40), { sessionId: config.sessionIdHex, sessionSlug: 'test' }, [
+    { groupId: group.groupId, label: group.label },
+  ]);
+  jest.mocked(getWorkerSessionToken).mockRejectedValueOnce(new WorkerSignInNeededError());
+  render(<Harness />);
+
+  await screen.findByText('Your groups, remembered in this browser.');
+  expect(screen.getByText('Sign in to filter results by Group.')).toBeInTheDocument();
+  expect(prompts()).toEqual([false]);
+  expect(screen.getAllByRole('option', { name: group.label })).toHaveLength(4);
+
+  fireEvent.change(screen.getByLabelText('Include responders'), { target: { value: group.groupId } });
+  await waitFor(() => expect(prompts()).toEqual([false, true]));
+  await waitFor(() => expect(screen.queryByText('Your groups, remembered in this browser.')).not.toBeInTheDocument());
+  expect(onChange.mock.lastCall?.[0]).toEqual(
+    expect.objectContaining({ responderInclude: [{ groupId: group.groupId, label: group.label }] }),
+  );
 });

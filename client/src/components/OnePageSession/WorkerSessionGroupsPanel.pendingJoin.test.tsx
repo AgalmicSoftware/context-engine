@@ -75,6 +75,8 @@ const joinTokens = () =>
 
 beforeEach(() => {
   jest.clearAllMocks();
+  // A join loads the person's groups, which the browser then remembers for the next page.
+  localStorage.clear();
   jest.mocked(getWorkerSessionToken).mockImplementation(async () => 'token');
   jest.mocked(loadPublicWorkerGroups).mockResolvedValue([GROUP] as never);
   jest.mocked(loadWorkerGroupOverview).mockResolvedValue({ groups: [GROUP], memberships: [] } as never);

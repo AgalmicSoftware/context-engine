@@ -450,24 +450,44 @@ test('the questions an answer read are named closest first, at most five, and th
   assert.deepEqual(buildSessionAgentMessages({ style: 'general', question: 'The bus?', material: { resultsQuestions } }).related, []);
 });
 
-test('a question reads context whole to its limits, and less on Cloudflare’s model', () => {
-  assert.deepEqual(sessionAgentContextLimits('openai'), { totalChars: 320000, itemChars: 12000, items: 48 });
+test('a question reads each context item whole, up to its limits, and less on Cloudflare’s model', () => {
+  // On the session's own model one item may fill the block: there is no cap of its own.
+  assert.deepEqual(sessionAgentContextLimits('openai'), { totalChars: 320000, itemChars: 320000, items: 48 });
   assert.deepEqual(sessionAgentContextLimits(), sessionAgentContextLimits('anthropic'));
   assert.deepEqual(sessionAgentContextLimits('workers-ai'), { totalChars: 160000, itemChars: 6000, items: 48 });
-  assert.deepEqual(
-    [SESSION_AGENT_LIMITS.contextChars, SESSION_AGENT_LIMITS.contextItemChars, SESSION_AGENT_LIMITS.contextItems],
-    [320000, 12000, 48],
-  );
+  assert.deepEqual([SESSION_AGENT_LIMITS.contextChars, SESSION_AGENT_LIMITS.contextItems], [320000, 48]);
+  assert.equal('contextItemChars' in SESSION_AGENT_LIMITS, false);
   const sources = Array.from({ length: 30 }, (_, index) => ({ title: `page ${index}`, kind: 'file', text: `${index}:`.padEnd(13000, 'w') }));
-  const held = (context) => {
-    const { messages, read } = buildSessionAgentMessages({ style: 'general', question: 'Hi', material: { sources }, ...(context ? { context } : {}) });
+  const held = (context, given = sources) => {
+    const { messages, read, contextOmitted, contextCut } = buildSessionAgentMessages({
+      style: 'general', question: 'Hi', material: { sources: given }, ...(context ? { context } : {}),
+    });
     const block = messages[1].content;
-    return { items: read.context, chars: block.slice(0, block.indexOf('</session_context>')).length, item: block.match(/"0:w+/)[0].length };
+    return {
+      items: read.context, omitted: contextOmitted, cut: contextCut,
+      chars: block.slice(0, block.indexOf('</session_context>')).length, item: block.match(/"0:w+/)?.[0].length, block,
+    };
   };
-  // Each page to 12,000 characters, and as many as fit in 320,000.
+  // Each page whole, past the 12,000 characters an item was once cut to, as many as fit in 320,000:
+  // 24 whole pages, the 25th cut to the room left, and the other five not read.
   const own = held();
-  assert.ok(own.items >= 26 && own.items < 30 && own.chars <= 320000, JSON.stringify(own));
-  assert.ok(own.item > 11990 && own.item <= 12001, String(own.item));
+  assert.deepEqual([own.items, own.cut, own.omitted], [25, 1, 5], JSON.stringify({ ...own, block: undefined }));
+  assert.ok(own.chars <= 320000, String(own.chars));
+  assert.equal(own.item, 13001, 'the quote and every character of the first page');
+  // Five transcripts of 17,000 to 30,000 characters, about 120,000 in all, are each read whole.
+  const transcripts = [17000, 22000, 24000, 27000, 30000].map((length, index) => ({
+    title: `transcript ${index}`, kind: 'file', text: `T${index} ${'spoken words '.repeat(length / 13)}END${index}`,
+  }));
+  const five = held(undefined, transcripts);
+  assert.deepEqual([five.items, five.cut, five.omitted], [5, 0, 0]);
+  transcripts.forEach(({ text }) => assert.ok(five.block.includes(JSON.stringify(text)), text.slice(0, 3)));
+  // Link pages are stored up to 100,000 characters each: three are read whole and the fourth only in
+  // part, so the block still stops at 320,000 characters however long its items are.
+  const pages = Array.from({ length: 4 }, (_, index) => ({ title: `link ${index}`, kind: 'link', url: `https://example.org/${index}`, text: `P${index} `.padEnd(100000, 'x') }));
+  const links = held(undefined, pages);
+  assert.deepEqual([links.items, links.cut, links.omitted], [4, 1, 0]);
+  assert.ok(links.chars <= 320000 && links.chars > 310000, String(links.chars));
+  assert.ok(links.block.includes(JSON.stringify(pages[2].text)) && !links.block.includes(JSON.stringify(pages[3].text)));
   // Text outside Latin scripts takes more tokens a character, so fewer characters of it are read:
   // a quarter as many of Chinese, half as many of Cyrillic, and a mix in between.
   const blockOf = (letter) => {
@@ -479,10 +499,27 @@ test('a question reads context whole to its limits, and less on Cloudflare’s m
   assert.ok(latin > 300000 && latin <= 320000, String(latin));
   assert.ok(cyrillic > 145000 && cyrillic <= 160000, String(cyrillic));
   assert.ok(chinese > 68000 && chinese <= 80000, String(chinese));
-  // Cloudflare's model: each to 6,000, up to 160,000.
+  // A mix is weighed in the order it is read: a long English file after Chinese ones does not let more
+  // Chinese in, and Chinese after English takes only the room the English leaves.
+  const weightOf = (value) => [...value].reduce((sum, char) => sum + (char.charCodeAt(0) < 0x80 ? 1 : char.charCodeAt(0) < 0x2e80 ? 2 : 4), 0);
+  const mixed = (pages) => {
+    const { messages } = buildSessionAgentMessages({ style: 'general', question: 'Hi', material: { sources: pages } });
+    const content = messages[1].content;
+    return weightOf(content.slice(content.indexOf('<session_context>'), content.indexOf('</session_context>')));
+  };
+  const chineseThenEnglish = [...Array.from({ length: 8 }, (_, index) => ({ title: `zh ${index}`, kind: 'file', text: '議'.repeat(20000) })),
+    { title: 'en', kind: 'file', text: 'w'.repeat(320000) }];
+  const englishThenChinese = [{ title: 'en', kind: 'file', text: 'w'.repeat(200000) },
+    ...Array.from({ length: 4 }, (_, index) => ({ title: `zh ${index}`, kind: 'file', text: '議'.repeat(20000) }))];
+  for (const pages of [chineseThenEnglish, englishThenChinese]) {
+    const weight = mixed(pages);
+    assert.ok(weight > 300000 && weight <= 322000, String(weight));
+  }
+  // Cloudflare's model: each to 6,000, up to 160,000, and every page read is counted as cut.
   const cloudflare = held(sessionAgentContextLimits('workers-ai'));
-  assert.ok(cloudflare.items >= 26 && cloudflare.items < 30 && cloudflare.chars <= 160000, JSON.stringify(cloudflare));
+  assert.ok(cloudflare.items >= 26 && cloudflare.items < 30 && cloudflare.chars <= 160000, JSON.stringify({ ...cloudflare, block: undefined }));
   assert.ok(cloudflare.item > 5990 && cloudflare.item <= 6001, String(cloudflare.item));
+  assert.equal(cloudflare.cut, cloudflare.items);
 });
 
 test('without members’ answers the agent is told the counts are on the Results page, not that there are none', () => {

@@ -80,6 +80,7 @@ Payload schemas:
 Questions, results, and analysis:
 - `docs/quadratic-allocation.md`: quadratic allocation questions: authoring, credits, and results.
 - `docs/polis-answer-sections.md`: Polis-style report answer sections and layout.
+- `docs/polis-math-parity.md`: which parts of pol.is math the results report implements, the audited source baseline, and deliberate differences.
 - `docs/comparison-view.md`: comparing participants: session scope, AI explanation, and model attribution.
 - `docs/profile-analysis-and-comparison.md`: profile analysis caching, model provenance, and comparison loading.
 - `docs/reverse-alignment-context.md`: the Reverse Alignment context explorer in the RxC session.

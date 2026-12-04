@@ -21,6 +21,7 @@ export type WorkerResponseHydrationLoader = (options: {
   onListed?: (storageRefIds: ReadonlySet<string>) => void;
   onRows?: (rows: WorkerCanonicalResponseRow[], progress: WorkerResponseLoadProgress) => void;
   ownResponses?: boolean;
+  prompt?: false;
   signal?: AbortSignal;
 }) => Promise<WorkerCanonicalResponseRow[]>;
 
@@ -239,6 +240,8 @@ export const hydrateWorkerCanonicalResponses = async ({
           listedStorageRefIds = storageRefIds;
         },
         onRows,
+        // Loaded as the page opens or refreshes: never a passkey prompt. A press that loads again signs in first.
+        prompt: false,
         signal: stale.signal,
       });
     let rows = await load(new Set([...cachedStorageRefIds].filter((refId) => !strippedRefIds.has(refId))), startCursor);
@@ -373,6 +376,8 @@ export const hydrateOwnWorkerResponses = async ({
       sessionSlug,
       sessionConfig,
       ownResponses: true,
+      // Quiet like the full listing it falls back to; Submit reads saved answers itself and may ask.
+      prompt: false,
     });
   } catch {
     return false;

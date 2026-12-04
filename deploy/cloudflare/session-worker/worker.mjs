@@ -31002,6 +31002,7 @@ ${line3}`;
       const dropped = [];
       const data = title ? { title } : {};
       let included = 0;
+      let cut2 = 0;
       let { omitted } = context;
       const items = [];
       let adding = null;
@@ -31013,16 +31014,27 @@ ${line3}`;
         items.push(adding);
         return true;
       };
-      const addText = (key, body, make) => {
-        if (tryAdd(key, make(body))) return;
-        const base = blockLength({ ...data, [key]: [...data[key] || [], make("")] });
-        const allowed = totalChars - base;
-        let room = Math.min(body.length - 1, allowed);
-        for (let attempt = 0; attempt < 6 && room >= MIN_FITTED_CHARS; attempt += 1) {
-          const fitted = make(clip(body, room));
-          if (tryAdd(key, fitted)) return;
-          const produced = blockLength({ ...data, [key]: [...data[key] || [], fitted] }) - base;
-          room = Math.floor(room * allowed / produced) - 1;
+      const addText = (key, whole, make) => {
+        const body = clip(whole, itemChars);
+        if (tryAdd(key, make(body))) {
+          if (body !== whole) cut2 += 1;
+          return;
+        }
+        const allowed = totalChars - blockLength({ ...data, [key]: [...data[key] || [], make("")] });
+        const empty3 = encode(make("")).length;
+        let low = MIN_FITTED_CHARS;
+        let high = Math.min(body.length - 1, allowed);
+        let best = 0;
+        while (low <= high) {
+          const middle = Math.floor((low + high) / 2);
+          if (encode(make(clip(body, middle))).length - empty3 <= allowed) {
+            best = middle;
+            low = middle + 1;
+          } else high = middle - 1;
+        }
+        if (best && tryAdd(key, make(clip(body, best)))) {
+          cut2 += 1;
+          return;
         }
         omitted += 1;
       };
@@ -31032,10 +31044,10 @@ ${line3}`;
       });
       notes.forEach((note, index) => {
         adding = { part: "notes", index };
-        addText("notes", clip(note, itemChars), (fitted) => fitted);
+        addText("notes", note, (fitted) => fitted);
       });
       (Array.isArray(sources) ? sources : []).forEach((source, index) => {
-        const body = clip(text2(source?.text), itemChars);
+        const body = text2(source?.text);
         if (!body) return;
         adding = { part: "sources", index };
         const about = {
@@ -31058,6 +31070,7 @@ ${encode({ ...data, ...named.data })}
 ${CLOSE}`,
         included,
         omitted,
+        cut: cut2,
         items
       };
     };
@@ -31080,7 +31093,7 @@ var init_workersAiModels = __esm({
 });
 
 // shared/sessionAgent.mjs
-var SESSION_AGENT_STYLES, ANSWER_WORDS, SESSION_AGENT_LIMITS, L3, WORKERS_AI_CONTEXT, CONTEXT, tokenWeight, sessionAgentContextLimits, SESSION_AGENT_DEFAULT_INSTRUCTIONS, SESSION_AGENT_RULES, STYLE_NAMES, CONDITION_KEYS, GROUP_ID, CONTRACT, isRecord5, text3, clip2, fail2, refuseUnknown, readCondition, readAudience, readInstructions, readMinAnswers, validateSessionAgent, sessionAgentSettingOf, sessionAgentMinAnswers, sessionAgentOpenToAnyone, sessionAgentStoresChats, CHAT_NOT_STORED, CHAT_MAY_BE_STORED, sessionAgentInstructions, encode2, block, ASKING_WORDS, topicWords, byCloseness, countChoices, shuffled, fitAnswers, closestCited, buildSessionAgentMessages;
+var SESSION_AGENT_STYLES, ANSWER_WORDS, SESSION_AGENT_LIMITS, L3, WORKERS_AI_CONTEXT, CONTEXT, tokenWeightedChars, sessionAgentContextLimits, SESSION_AGENT_DEFAULT_INSTRUCTIONS, SESSION_AGENT_RULES, STYLE_NAMES, CONDITION_KEYS, GROUP_ID, CONTRACT, isRecord5, text3, clip2, fail2, refuseUnknown, readCondition, readAudience, readInstructions, readMinAnswers, validateSessionAgent, sessionAgentSettingOf, sessionAgentMinAnswers, sessionAgentOpenToAnyone, sessionAgentStoresChats, CHAT_NOT_STORED, CHAT_MAY_BE_STORED, sessionAgentInstructions, encode2, block, ASKING_WORDS, topicWords, byCloseness, countChoices, shuffled, fitAnswers, closestCited, buildSessionAgentMessages;
 var init_sessionAgent = __esm({
   "shared/sessionAgent.mjs"() {
     init_secretText();
@@ -31106,12 +31119,12 @@ var init_sessionAgent = __esm({
       answerChars: ANSWER_WORDS * 10,
       answerTokens: 16e3,
       // What one question may read, in characters of prompt. Context is read
-      // whole where it fits: each item to `contextItemChars`, from at most
-      // `contextItems` added files and links, up to `contextChars` in all. The
-      // session's own model kept every rule and found every planted fact at this
-      // size in a trial on made-up data.
+      // whole where it fits: each added file and link whole, from at most
+      // `contextItems` of them, up to `contextChars` in all, where the last that
+      // fits only in part is cut to the room left. The session's own model kept
+      // every rule and found every planted fact at this size in a trial on
+      // made-up data.
       contextChars: 32e4,
-      contextItemChars: 12e3,
       contextItems: 48,
       resultsChars: 2e3,
       answersChars: 24e3,
@@ -31125,19 +31138,20 @@ var init_sessionAgent = __esm({
     });
     L3 = SESSION_AGENT_LIMITS;
     WORKERS_AI_CONTEXT = Object.freeze({ totalChars: 16e4, itemChars: 6e3, items: L3.contextItems });
-    CONTEXT = Object.freeze({ totalChars: L3.contextChars, itemChars: L3.contextItemChars, items: L3.contextItems });
-    tokenWeight = (texts, itemChars) => {
+    CONTEXT = Object.freeze({ totalChars: L3.contextChars, itemChars: L3.contextChars, items: L3.contextItems });
+    tokenWeightedChars = (texts, { totalChars, itemChars }) => {
       let chars = 0;
       let weighted = 0;
-      texts.forEach((value) => {
+      for (const value of texts) {
         const end = Math.min(value.length, itemChars);
         for (let index = 0; index < end; index += 1) {
           const code = value.charCodeAt(index);
           weighted += code < 128 ? 1 : code < 11904 ? 2 : 4;
+          chars += 1;
+          if (weighted >= totalChars) return chars;
         }
-        chars += end;
-      });
-      return chars ? weighted / chars : 1;
+      }
+      return chars + totalChars - weighted;
     };
     sessionAgentContextLimits = (provider) => provider === WORKERS_AI_PROVIDER ? WORKERS_AI_CONTEXT : CONTEXT;
     SESSION_AGENT_DEFAULT_INSTRUCTIONS = Object.freeze({
@@ -31406,7 +31420,7 @@ ${SESSION_AGENT_RULES.map((rule) => `- ${rule}`).join("\n")}`,
         sessionContext: material.sessionContext,
         notRead: material.notRead,
         sources: material.sources,
-        totalChars: Math.floor(limits.totalChars / tokenWeight(sourceTexts, limits.itemChars)),
+        totalChars: tokenWeightedChars(sourceTexts, limits),
         itemChars: limits.itemChars
       });
       const results = clip2(text3(material.results), L3.resultsChars);
@@ -31441,8 +31455,9 @@ ${SESSION_AGENT_RULES.map((rule) => `- ${rule}`).join("\n")}`,
           // Every answer a count covers, and otherwise each one quoted.
           answers: answers.reduce((count2, group) => count2 + (group.counts ? group.answered : group.written?.length || 0), 0)
         },
-        // Context items that didn't fit the block, for the reply's note.
+        // Context items that didn't fit the block, and those read only in part, for the reply's note.
         contextOmitted: context.omitted,
+        contextCut: context.cut,
         contextItems: context.items,
         // The questions closest to the one asked, closest first: those whose members' answers the prompt
         // holds, or else, when it holds the results, those the results cite. The results text is cut to
@@ -81869,7 +81884,7 @@ var init_riskMatrixBuild = __esm({
     cleanName = (value) => cleanBuildText(value, 40).replace(/\./g, "").replace(/_/g, " ").replace(/\s+/g, " ").trim();
     nameKey = (value) => cleanName(value).toLowerCase();
     buildRiskMatrixPrompt = ({ sessionName = "", questions = [], responses = [], contextText = "" } = {}) => `You are building a risk matrix for a Context Engine session from its survey responses.
-Name 3 to ${RISK_MATRIX_LIMITS.areas} areas the responses discuss, each with 2 to ${RISK_MATRIX_LIMITS.subareas} subareas. Then write notes on where two different areas meet: what a subarea of one area ("from") means for a subarea of another ("to"), as the participants who raised it see it.
+Name 3 to ${RISK_MATRIX_LIMITS.areas} areas the responses discuss, each with 2 to ${RISK_MATRIX_LIMITS.subareas} subareas. Then write notes on where two subareas meet: what one subarea ("from") means for another ("to"), as the participants who raised it see it. The two usually sit in different areas; they may sit in one area where the responses set its subareas against each other, and are never the same subarea.
 Return one JSON object with no Markdown fences and no tool calls, in this shape:
 {
   "title": "short risk matrix title",
@@ -81931,7 +81946,7 @@ ${contextText}` : ""}`;
         const valence = ["opportunity", "risk"].includes(entry2?.valence) ? entry2.valence : "";
         const intensity = readIntensity(entry2?.intensity);
         const comment = cleanBuildText(entry2?.note, 300);
-        if (notes.length >= RISK_MATRIX_LIMITS.notes || !from || !to || from.area === to.area || !valence || intensity === null || !comment) continue;
+        if (notes.length >= RISK_MATRIX_LIMITS.notes || !from || !to || from.area === to.area && from.subarea === to.subarea || !valence || intensity === null || !comment) continue;
         const questionIds = [...new Set(toArray4(entry2?.questionIds).map(trim22))].filter((id2) => answeredBy.has(id2));
         const holders = [...new Set(toArray4(entry2?.participantIds).map(trim22))].filter((id2) => questionIds.some((questionId4) => answeredBy.get(questionId4).has(id2)));
         if (!holders.length) continue;
@@ -108851,7 +108866,7 @@ var FEATURES = Object.freeze([
   "worker_groups"
 ]);
 var WORKERS_AI_FEATURE = "workers_ai_v1";
-var workerRelease = () => "0.9.52" ? "0.9.52" : null;
+var workerRelease = () => "0.9.53" ? "0.9.53" : null;
 var dispatchWorkerCapabilities = async ({ request, env = {}, headers: headers2 = {} }) => {
   const deployed = FEATURES.filter((feature) => feature !== WORKER_GROUP_READ_CODE_FEATURE || workerGroupCodeReadsOn(env));
   const body = {
@@ -109672,7 +109687,7 @@ var dispatchSessionAgentRoute = async ({ path, body, config, slug, address: addr
   });
   const payment = await (deps.checkSessionAgentPayment || checkSessionAgentPayment)({ audience: asker.audience, answers: asker.answers });
   if (!payment?.ok) return json12({ error: payment?.error || "This answer needs payment first.", reason: "session_agent_payment_required" }, 402);
-  const { messages, read, contextOmitted, contextItems, related, relatedFrom } = buildSessionAgentMessages({
+  const { messages, read, contextOmitted, contextCut, contextItems, related, relatedFrom } = buildSessionAgentMessages({
     setting,
     style: asker.answers,
     question,
@@ -109696,7 +109711,8 @@ var dispatchSessionAgentRoute = async ({ path, body, config, slug, address: addr
   deps.readSessionLinks?.({ env, config, slug });
   const notes = [
     answersUnavailable === "too_many" ? `Members\u2019 answers weren\u2019t read: this session stores more than ${RESULTS_ANALYSIS_SCAN_LIMITS.rows.toLocaleString("en-US")} question and answer versions, the most the Session Agent can read at once.` : answersUnavailable === "too_large" ? "Members\u2019 answers weren\u2019t read: together they hold more text than the Session Agent can read at once." : answersUnavailable === "too_much" ? "Members\u2019 answers weren\u2019t read: there are more than the Session Agent can read at once." : answersUnavailable ? "Members\u2019 answers couldn\u2019t be read for this answer." : "",
-    contextLeftOut > 0 || contextOmitted > 0 ? `Some of the session\u2019s context wasn\u2019t read: the Session Agent reads at most ${contextLimits.totalChars.toLocaleString("en-US")} characters or ${contextLimits.items} items of it, and ${contextLimits.itemChars.toLocaleString("en-US")} characters of any one.` : "",
+    // An item read only in part is context not read, as one left out is.
+    contextLeftOut > 0 || contextOmitted > 0 || contextCut > 0 ? `Some of the session\u2019s context wasn\u2019t read: the Session Agent reads at most ${contextLimits.totalChars.toLocaleString("en-US")} characters or ${contextLimits.items} items of it${contextLimits.itemChars < contextLimits.totalChars ? `, and ${contextLimits.itemChars.toLocaleString("en-US")} characters of any one` : ""}.` : "",
     kept?.why || ""
   ].filter(Boolean);
   return json12({

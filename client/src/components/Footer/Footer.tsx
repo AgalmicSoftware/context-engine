@@ -147,8 +147,8 @@ class Footer extends React.Component<FooterProps, FooterState> {
             <ul>
               <li>
                 <NavLink
+                  data-app-link
                   href={buildPublicRoute('/new')}
-                  target=""
                   className={styles.footerLink}
                   role={menuItemRole}
                   onClick={() => this.closeStartMenu()}
@@ -160,8 +160,8 @@ class Footer extends React.Component<FooterProps, FooterState> {
                 <NavLink
                   // href="https://docsend.com/view/28x54q8ez7pccsqq"
                   // target="_blank"
+                  data-app-link
                   href={buildPublicRoute('/about')}
-                  target=""
                   onClick={this.clickedAboutLink}
                   className={styles.footerLink}
                   role={menuItemRole}
@@ -171,8 +171,8 @@ class Footer extends React.Component<FooterProps, FooterState> {
               </li>
               <li>
                 <NavLink
+                  data-app-link
                   href={buildPublicRoute('/posts')}
-                  target=""
                   className={styles.footerLink}
                   role={menuItemRole}
                   onClick={() => this.closeStartMenu()}
@@ -202,8 +202,8 @@ class Footer extends React.Component<FooterProps, FooterState> {
                 </li> */}
               <li>
                 <NavLink
+                  data-app-link
                   href={buildPublicRoute('/docs')}
-                  target=""
                   onClick={this.clickedDocsLink}
                   className={`ml-1 ${styles.footerLink}`}
                   role={menuItemRole}

@@ -1,7 +1,7 @@
 {
   "short_name": "Context Engine",
   "name": "Context Engine",
-  "description": "An open toolkit for AI-enhanced deliberation, surveys and decision-making in groups.",
+  "description": "An open toolkit for AI-enhanced deliberation and negotiation in groups.",
   "icons": [
     {
       "src": "/favicon.ico",

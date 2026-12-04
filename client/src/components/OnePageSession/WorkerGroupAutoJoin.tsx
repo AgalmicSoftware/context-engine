@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { finishWorkerGroupAutoJoin, canAutoJoinWorkerGroup } from '../../domains/worker/workerGroupAutoJoin';
 import { workerSignInProblem } from '../../utilities/worker/workerSignInProblem';
+import { isWorkerSignInNeededError } from '../../utilities/worker/workerAuth.js';
 import { resolveWorkerGroupAutoJoinContext } from '../../domains/worker/workerGroupAutoJoinContext';
 import {
   autoJoinIntentKey,
@@ -40,7 +41,11 @@ export type WorkerGroupAutoJoinProps = {
 type Props = WorkerGroupAutoJoinProps;
 type Context = NonNullable<ReturnType<typeof resolveWorkerGroupAutoJoinContext>>;
 // 'code': signed in, and the group needs a password or claim code this tab doesn't hold.
-type Progress = { phase: 'loading' | 'joining' | 'done' | 'cancelled' | 'error' | 'code'; message: string };
+// 'signIn': signed in, but the session's sign-in would ask for the passkey, which waits for a press.
+type Progress = {
+  phase: 'loading' | 'joining' | 'done' | 'cancelled' | 'error' | 'code' | 'signIn';
+  message: string;
+};
 // What public discovery said of the group before sign-in: an unlisted group isn't there.
 type PublicGroup = 'unknown' | 'open' | 'secret' | 'absent';
 
@@ -69,6 +74,8 @@ function AutoJoinIntent({
   const cancelRef = useRef(() => {});
   const [groupLabel, setGroupLabel] = useState(groupId);
   const [retry, setRetry] = useState(0);
+  // The account a press (Sign in, Retry, Join, a typed code) was made for: only its join may ask for the passkey.
+  const pressedFor = useRef<string | null>(null);
   const [progress, setProgress] = useState<Progress>({ phase: 'loading', message: tr('Preparing to join group…') });
   // The link's invite, or one the person typed; it stays in this tab.
   const [token, setToken] = useState(intent.token || '');
@@ -121,6 +128,10 @@ function AutoJoinIntent({
     cancelRef.current = stop;
     const fail = (error: unknown) => {
       if (!active) return;
+      if (isWorkerSignInNeededError(error)) {
+        setProgress({ phase: 'signIn', message: tr('Will be joined upon sign-in') });
+        return;
+      }
       // A refused invite leaves the tab, so a reload doesn't send it again only to be refused.
       if (isRefusedWorkerGroupError(error)) {
         refusedTokenRef.current = token;
@@ -139,17 +150,22 @@ function AutoJoinIntent({
       finishWorkerGroupAutoJoin(sessionSlug, groupId, sessionId, token);
     };
     setProgress({ phase: 'loading', message: tr('Preparing to join group…') });
+    const asked = retry > 0 && pressedFor.current === account;
     void (async () => {
       try {
         const { getWorkerSessionToken, isPrivateSessionRefusal, joinWorkerGroup, loadWorkerGroupOverview } =
           await import('../../domains/worker/workerGroupPorts');
         if (!active) return;
+        // On opening the page it signs in only if that asks nothing; a press for this account may ask.
         const credentialToken = await getWorkerSessionToken({
           sessionConfig: configRef.current,
           sessionSlug,
           workerUrl,
           context: { account, providerLike: props.provider, chainId },
+          prompt: asked,
         }).catch((error: unknown) => {
+          // Only the quiet try waits for a press; one that asked reports what went wrong, as before.
+          if (!asked && isWorkerSignInNeededError(error)) throw error;
           throw new Error(workerSignInProblem(error));
         });
         if (!active) return;
@@ -247,13 +263,17 @@ function AutoJoinIntent({
   const cancelled = progress.phase === 'cancelled';
   const done = progress.phase === 'done' || cancelled;
   // A typed code is kept like a link's, so a sign-in that reloads the page still has it.
+  const press = () => {
+    pressedFor.current = account;
+    setRetry((value) => value + 1);
+  };
   const submitCode = (code: string) => {
     setToken(code);
     savePendingAutoJoin({ ...intent, sessionId, token: code });
     if (ready) {
       finishedRef.current = false;
       setProgress({ phase: 'loading', message: tr('Preparing to join group…') });
-      setRetry((value) => value + 1);
+      press();
     }
   };
   const refused = progress.phase === 'error' && progress.message === REFUSED_WORKER_GROUP_JOIN_MESSAGE;
@@ -267,7 +287,7 @@ function AutoJoinIntent({
     finishedRef.current = false;
     savePendingAutoJoin({ ...intent, sessionId });
     setProgress({ phase: 'loading', message: tr('Preparing to join group…') });
-    setRetry((value) => value + 1);
+    press();
   };
   if (done && !progress.message) return null;
   if (done && completedAccountRef.current && completedAccountRef.current !== account) return null;
@@ -303,8 +323,13 @@ function AutoJoinIntent({
           {tr('Dismiss')}
         </button>
       ) : null}
+      {progress.phase === 'signIn' ? (
+        <button type="button" className={styles.secondaryButton} onClick={press}>
+          {tr('Sign in to join {groupLabel}', { groupLabel })}
+        </button>
+      ) : null}
       {ready && progress.phase === 'error' && !refused ? (
-        <button type="button" className={styles.secondaryButton} onClick={() => setRetry((value) => value + 1)}>
+        <button type="button" className={styles.secondaryButton} onClick={press}>
           {tr('Retry')}
         </button>
       ) : null}

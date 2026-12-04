@@ -8,6 +8,7 @@ import {
   type WorkerGroup,
 } from './workerGroupPorts';
 import { subscribeWorkerGroupsChanged } from '../../utilities/worker/workerGroupChangeEvents';
+import { readRememberedGroups, rememberGroups, type RememberedGroup } from '../../utilities/worker/rememberedGroups';
 import {
   hasWorkerGroupSelection,
   normalizeWorkerGroupSelection,
@@ -56,11 +57,18 @@ export function useWorkerGroupResultsFilter({
   const key = JSON.stringify([enabled, scopeKey, viewer, inputKey, discover]);
   // Whether the filter is open only adds the Groups to choose from, so it is left out of what a load is for.
   const loadFor = JSON.stringify([enabled, scopeKey, viewer, inputKey]);
-  const inputs = useRef({ sessionConfig, scope, input });
-  inputs.current = { sessionConfig, scope, input };
-  // The first load for a viewer, session and filter, a Group filter saved or in a link included, asks someone signed
-  // in to sign in if it must, as does Refresh. Refreshes on focus, every minute, or after a group change or a sign-in
-  // elsewhere never ask, and neither does closing or opening the filter again.
+  // The viewer's own Groups as last loaded in this browser, offered to choose from until a sign-in loads the rest.
+  const remembered = useMemo(
+    () => (discover && scope ? readRememberedGroups(viewer, scope) : []),
+    [discover, scopeKey, viewer], // scopeKey stands for scope, a new object each render
+  );
+  const inputs = useRef({ sessionConfig, scope, input, remembered });
+  inputs.current = { sessionConfig, scope, input, remembered };
+  // Opening the filter asks someone signed in to sign in if it must, the first time for a viewer, session and filter,
+  // as does Refresh; with remembered Groups to offer it doesn't, and choosing one asks. A Group filter saved or in a
+  // link loads as the page opens and doesn't ask: it says to sign in, and Retry asks. Refreshes on focus, every
+  // minute, or after a group change or a sign-in elsewhere never ask, and neither does closing or opening the filter
+  // again.
   const asked = useRef(false);
   const loadedFor = useRef('');
   const [revision, setRevision] = useState(0);
@@ -69,7 +77,8 @@ export function useWorkerGroupResultsFilter({
     provider: unknown;
     revision: number;
     cohort: WorkerGroupCohort;
-    groups: WorkerGroup[];
+    groups: Pick<WorkerGroup, 'groupId' | 'label'>[];
+    remembered?: boolean;
   } | null>(null);
   const refresh = useCallback(() => {
     asked.current = true;
@@ -95,12 +104,13 @@ export function useWorkerGroupResultsFilter({
     };
   }, [enabled, active, discover]);
   useEffect(() => {
-    const prompt = asked.current || loadedFor.current !== loadFor;
+    const { scope: target, input: selectionInput, sessionConfig: config, remembered: offered } = inputs.current;
+    const prompt = asked.current || (discover && loadedFor.current !== loadFor && !offered.length);
     asked.current = false;
     if (!enabled || (!active && !discover)) return undefined;
-    loadedFor.current = loadFor;
+    // Only an open filter's load counts as asked, so a saved filter's quiet load leaves opening the filter to ask.
+    if (discover) loadedFor.current = loadFor;
     let current = true;
-    const { scope: target, input: selectionInput, sessionConfig: config } = inputs.current;
     const publish = (cohort: WorkerGroupCohort, groups: WorkerGroup[] = []) => {
       if (current) setSnapshot({ key, provider, revision, cohort, groups });
     };
@@ -119,6 +129,12 @@ export function useWorkerGroupResultsFilter({
         if (!current) return;
         const overview = discover ? await loadWorkerGroupOverview({ ...target, credentialToken: token }) : null;
         if (!current) return;
+        if (overview)
+          rememberGroups(
+            viewer,
+            target,
+            overview.memberships.map(({ group }) => group),
+          );
         const members = selection ? await loadWorkerGroupCohort(selection, token) : {};
         publish({ active, selection, members, status: 'ready', message: '' }, overview?.groups || []);
       } catch (error) {
@@ -133,7 +149,8 @@ export function useWorkerGroupResultsFilter({
                     provider,
                     revision,
                     cohort: { active, selection: null, members: {}, status: 'error', message: SIGN_IN_TO_FILTER },
-                    groups: [],
+                    groups: offered,
+                    remembered: offered.length > 0,
                   },
             );
           return;
@@ -149,7 +166,8 @@ export function useWorkerGroupResultsFilter({
     if (!enabled || (!active && !discover))
       return {
         cohort: { active: false, status: 'ready', message: '', selection: null, members: {} } as WorkerGroupCohort,
-        groups: [] as WorkerGroup[],
+        groups: [] as RememberedGroup[],
+        remembered: false,
       };
     // Match during render as well as effects: a new account/filter must never see the old cohort.
     if (
@@ -166,7 +184,8 @@ export function useWorkerGroupResultsFilter({
         selection: null,
         members: {},
       } as WorkerGroupCohort,
-      groups: [] as WorkerGroup[],
+      groups: [] as RememberedGroup[],
+      remembered: false,
     };
   }, [enabled, active, discover, key, provider, revision, snapshot, viewer]);
   return { ...value, scope, refresh, enabled };

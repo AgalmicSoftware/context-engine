@@ -81,7 +81,7 @@ Do not infer that every session is on-chain. Use the session's selected profile 
 
 ## Focus areas
 
-- AI-assisted deliberation, decision-making, and large-group sensemaking
+- AI-assisted deliberation, decision-making, and negotiation in large groups
 - Public and private survey authoring, response collection, and results analysis
 - Evaluation and preference-dataset exports for AI benchmarking and training
 - SBT-gated access control and encrypted fields

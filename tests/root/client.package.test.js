@@ -171,7 +171,7 @@ test('client serves its own fonts: Open Sans 300-800 with italics, Poppins 400-8
 test('client HTML shell description stays aligned with the README framing', () => {
   const html = readText('client/index.html');
 
-  assert.match(html, /AI-enhanced deliberation and sensemaking in large groups/);
+  assert.match(html, /AI-enhanced deliberation and negotiation in large groups/);
   assert.match(html, /cryptographic access control/);
 });
 

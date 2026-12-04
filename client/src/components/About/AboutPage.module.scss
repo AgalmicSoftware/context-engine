@@ -1724,6 +1724,10 @@ button.recognitionModalCloseButton {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  /* The line box is as tall as the letters or shorter, so the hidden overflow cut the "g" of Engine. The padding
+   * gives descenders room inside the clip and the margin takes it back, leaving the row's height as it was. */
+  padding-block: 0.14em;
+  margin-block: -0.14em;
 }
 
 .titleLinks {

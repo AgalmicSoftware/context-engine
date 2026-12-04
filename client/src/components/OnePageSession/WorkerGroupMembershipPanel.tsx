@@ -14,6 +14,7 @@ import { buildPublicRoute } from '../../utilities/ui/publicUrl.js';
 import { withCurrentWorkerHint } from '../../utilities/ui/currentWorkerHint';
 import { buildWorkerGroupsPath, buildWorkerSessionPath } from '../../utilities/worker/workerGroupRoutes.js';
 import { normalizeWorkerUrl } from '../../utilities/worker/workerUrl.js';
+import { rememberGroups } from '../../utilities/worker/rememberedGroups';
 import {
   joinWorkerGroup,
   leaveWorkerGroup,
@@ -170,7 +171,7 @@ const WorkerGroupBackControl = ({
       {tr('← Back to Groups')}
     </button>
   ) : (
-    <a className={sbtPageStyles.backButton} href={buildWorkerGroupsPath({ sessionSlug, workerUrl })}>
+    <a data-app-link className={sbtPageStyles.backButton} href={buildWorkerGroupsPath({ sessionSlug, workerUrl })}>
       {tr('← Back to Groups')}
     </a>
   );
@@ -189,6 +190,8 @@ type WorkerGroupDetailViewProps = {
   onLoadMoreMembers: () => void;
   onOpenMembers: () => void;
   onBack?: () => void;
+  /** Shown inside the session's own page, whose session links then load it afresh. */
+  inline?: boolean;
   /** Names people set in this session, by lowercased address. */
   nameLabels: Record<string, string>;
   sessionConfig: unknown;
@@ -212,6 +215,7 @@ const WorkerGroupDetailView = ({
   onLoadMoreMembers,
   onOpenMembers,
   onBack,
+  inline = false,
   nameLabels,
   sessionName,
   sessionConfig,
@@ -368,6 +372,7 @@ const WorkerGroupDetailView = ({
                 <p data-testid="ce-worker-group-session">
                   <span className={sbtPageStyles.label}>{tr('Session:')}</span>
                   <a
+                    data-app-link={inline ? undefined : true}
                     className={styles.workerGroupSessionLink}
                     href={buildWorkerSessionPath({ sessionSlug, workerUrl })}
                     data-testid="ce-worker-group-session-link"
@@ -383,6 +388,7 @@ const WorkerGroupDetailView = ({
                     <>
                       {tr('Session:')}{' '}
                       <a
+                        data-app-link={inline ? undefined : true}
                         className={styles.workerGroupSessionLink}
                         href={buildWorkerSessionPath({ sessionSlug, workerUrl })}
                         data-testid="ce-worker-group-session-link"
@@ -666,6 +672,16 @@ const WorkerGroupMembershipPanel = ({
       memberListRequestIdRef.current += 1;
     };
   }, [refreshNonce, reload, selectedGroupId, targetKey]);
+
+  // What a sign-in loads, joins and leaves included, is what the page shows after the next page load.
+  useEffect(() => {
+    if (status === 'ready' && workerToken)
+      rememberGroups(
+        address,
+        { sessionId, sessionSlug },
+        overview.memberships.map(({ group }) => group),
+      );
+  }, [address, overview, sessionId, sessionSlug, status, workerToken]);
 
   const membershipIdentityKeys = useMemo(
     () => new Set(projectWorkerGroupMemberships(overview.memberships, sessionSlug).map(({ identity }) => identity.key)),
@@ -1143,6 +1159,7 @@ const WorkerGroupMembershipPanel = ({
             onLoadMoreMembers={handleLoadMoreMembers}
             onOpenMembers={handleOpenMembers}
             onBack={inlineGroupId && !selectedGroupIdProp ? closeInlineDetails : undefined}
+            inline={!!inlineGroupId}
             adminTools={renderGroupAdminTools?.(selectedGroup)}
           >
             {renderMembershipAction(selectedGroup, Boolean(selectedMembership))}

@@ -9,6 +9,8 @@ import {
 } from './workerGroupPorts';
 import { useWorkerGroupResultsFilter } from './useWorkerGroupResultsFilter';
 import { loadWorkerGroupCohort } from './workerGroupResultsAccess';
+import { readRememberedGroups, rememberGroups } from '../../utilities/worker/rememberedGroups';
+import { adoptTokenCaches, resetTokenCaches } from '../../utilities/worker/workerAuthTokenCache';
 jest.mock('./workerGroupPorts', () => {
   const auth = jest.requireActual<typeof import('../../utilities/worker/workerAuth')>(
     '../../utilities/worker/workerAuth',
@@ -50,6 +52,8 @@ const page = (address: string, nextCursor = ''): WorkerGroupMemberPage => ({
 const input = { sessionConfig: config, sessionSlug: 'test', account: a, selection };
 beforeEach(() => {
   jest.resetAllMocks();
+  localStorage.clear();
+  adoptTokenCaches(a);
   token.mockResolvedValue('synthetic-token');
   overview.mockResolvedValue({ groups: [group], memberships: [] });
   members.mockResolvedValue(page(a));
@@ -175,19 +179,40 @@ it('never asks for a refresh on focus or the timer, while opening the filter and
   }
 });
 
-it('asks someone signed in for a Group filter saved or in a link, and keeps its refreshes quiet', async () => {
-  // Results opened with a Group filter from a link or an earlier visit.
+it('loads a Group filter saved or in a link without asking, and keeps its refreshes quiet', async () => {
+  // Results opened with a Group filter from a link or an earlier visit, with a sign-in the tab holds.
   const { result } = renderHook(() => useWorkerGroupResultsFilter(input));
   await waitFor(() => expect(result.current.cohort.status).toBe('ready'));
-  expect(prompts()).toEqual([true]);
+  expect(prompts()).toEqual([false]);
   token.mockRejectedValue(new WorkerSignInNeededError());
   act(() => window.dispatchEvent(new Event('focus')));
-  await waitFor(() => expect(prompts()).toEqual([true, false]));
+  await waitFor(() => expect(prompts()).toEqual([false, false]));
   act(() => window.dispatchEvent(new Event('ce:worker-session-token')));
-  await waitFor(() => expect(prompts()).toEqual([true, false, false]));
+  await waitFor(() => expect(prompts()).toEqual([false, false, false]));
   // What the filter showed stays, rather than a sign-in error.
   expect(result.current.cohort.status).toBe('ready');
   expect([...result.current.cohort.members[group.groupId]]).toEqual([a]);
+});
+
+it('says to sign in for a saved Group filter it can’t load quietly; Retry or opening the filter asks', async () => {
+  token.mockRejectedValue(new WorkerSignInNeededError());
+  const { result, rerender } = renderHook((props) => useWorkerGroupResultsFilter(props), {
+    initialProps: { ...input, discover: false },
+  });
+  await waitFor(() => expect(result.current.cohort.status).toBe('error'));
+  expect(prompts()).toEqual([false]);
+  expect(result.current.cohort.message).toBe('Sign in to filter results by Group.');
+  expect(result.current.cohort.members).toEqual({});
+  token.mockResolvedValue('synthetic-token');
+  act(() => result.current.refresh());
+  await waitFor(() => expect(result.current.cohort.status).toBe('ready'));
+  expect(prompts()).toEqual([false, true]);
+  // The filter opened for the first time asks too, which a held sign-in answers without a prompt.
+  rerender({ ...input, discover: true });
+  await waitFor(() => expect(prompts()).toEqual([false, true, true]));
+  rerender({ ...input, discover: false });
+  rerender({ ...input, discover: true });
+  await waitFor(() => expect(prompts()).toEqual([false, true, true, false, false]));
 });
 
 it('never asks again as the filter is closed and opened after a declined sign-in, while Retry does', async () => {
@@ -220,14 +245,15 @@ it('asks when the filter first opens on a page that loaded with it closed', asyn
 });
 
 it('asks again for a new account, and never shows the last account’s members when that is declined', async () => {
-  const { result, rerender } = renderHook((props) => useWorkerGroupResultsFilter(props), { initialProps: input });
+  const open = { ...input, discover: true };
+  const { result, rerender } = renderHook((props) => useWorkerGroupResultsFilter(props), { initialProps: open });
   await waitFor(() => expect(result.current.cohort.status).toBe('ready'));
   token
     .mockRejectedValueOnce(new Error('The passkey prompt was dismissed.'))
     .mockRejectedValue(new WorkerSignInNeededError());
   // A refresh due at the same moment doesn't make the new account's first load a quiet one.
   act(() => {
-    rerender({ ...input, account: b });
+    rerender({ ...open, account: b });
     dispatchWorkerGroupsChanged(scope);
   });
   await waitFor(() => expect(result.current.cohort.status).toBe('error'));
@@ -241,13 +267,58 @@ it('asks again for a new account, and never shows the last account’s members w
 });
 
 it('offers a sign-in, never the last account’s members, when a refresh can’t sign in before a new account’s list loads', async () => {
-  const { result, rerender } = renderHook((props) => useWorkerGroupResultsFilter(props), { initialProps: input });
+  const open = { ...input, discover: true };
+  const { result, rerender } = renderHook((props) => useWorkerGroupResultsFilter(props), { initialProps: open });
   await waitFor(() => expect(result.current.cohort.status).toBe('ready'));
   token.mockImplementationOnce(() => new Promise(() => undefined)).mockRejectedValue(new WorkerSignInNeededError());
-  rerender({ ...input, account: b });
+  rerender({ ...open, account: b });
   act(() => window.dispatchEvent(new Event('focus')));
   await waitFor(() => expect(result.current.cohort.status).toBe('error'));
   expect(prompts()).toEqual([true, true, false]);
   expect(result.current.cohort.message).toBe('Sign in to filter results by Group.');
   expect(result.current.cohort.members).toEqual({});
+});
+
+it('remembers only the viewer’s own Groups from an open filter’s load, and offers them next time without asking', async () => {
+  const listed = { ...group, groupId: 'listed', label: 'Listed' };
+  overview.mockResolvedValue({ groups: [group, listed], memberships: [{ group, member: {} } as never] });
+  const open = { ...input, selection: null, discover: true };
+  const first = renderHook((props) => useWorkerGroupResultsFilter(props), { initialProps: open });
+  await waitFor(() => expect(first.result.current.groups).toEqual([group, listed]));
+  expect(readRememberedGroups(a, scope)).toEqual([{ groupId: group.groupId, label: group.label }]);
+  expect(first.result.current.remembered).toBeFalsy();
+  first.unmount();
+
+  token.mockReset();
+  token.mockRejectedValue(new WorkerSignInNeededError());
+  const { result } = renderHook((props) => useWorkerGroupResultsFilter(props), { initialProps: open });
+  await waitFor(() => expect(result.current.cohort.status).toBe('error'));
+  expect(prompts()).toEqual([false]);
+  expect(result.current.groups).toEqual([{ groupId: group.groupId, label: group.label }]);
+  expect(result.current.remembered).toBe(true);
+  expect(result.current.cohort.message).toBe('Sign in to filter results by Group.');
+  // Another account sees none of them, and is asked as before.
+  resetTokenCaches(b);
+  rememberGroups(b, scope, []);
+  expect(readRememberedGroups(a, scope)).toEqual([]);
+});
+
+it('filters nothing when choosing a remembered Group and then declining the sign-in', async () => {
+  rememberGroups(a, scope, [{ groupId: group.groupId, label: group.label }]);
+  token.mockRejectedValue(new WorkerSignInNeededError());
+  const open: Parameters<typeof useWorkerGroupResultsFilter>[0] = { ...input, selection: null, discover: true };
+  const { result, rerender } = renderHook((props) => useWorkerGroupResultsFilter(props), { initialProps: open });
+  await waitFor(() => expect(result.current.remembered).toBe(true));
+
+  token.mockReset();
+  token.mockRejectedValue(new Error('The passkey prompt was dismissed.'));
+  act(() => {
+    result.current.refresh();
+    rerender({ ...open, selection });
+  });
+  await waitFor(() => expect(result.current.cohort.message).toBe('The passkey prompt was dismissed.'));
+  expect(prompts()).toEqual([true]);
+  expect(result.current.cohort.status).toBe('error');
+  expect(result.current.cohort.members).toEqual({});
+  expect(members).not.toHaveBeenCalled();
 });

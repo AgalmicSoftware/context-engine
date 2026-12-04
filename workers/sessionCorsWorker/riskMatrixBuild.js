@@ -9,10 +9,11 @@ import {
 
 // One admin press builds a risk matrix from the responses stored at that
 // moment, in one call. The AI names the areas the responses discuss, each with
-// a few subareas, and writes notes on where two areas meet: what a subarea of
-// one means for a subarea of another, as an opportunity or a risk with an
-// intensity, citing the participants and questions it rests on. The Risk
-// Matrix view sums each pair's notes, risks negative, into its heat.
+// a few subareas, and writes notes on where two subareas meet, across areas or
+// inside one: what one means for the other, as an opportunity or a risk with
+// an intensity, citing the participants and questions it rests on. The Risk
+// Matrix view sums each pair's notes, risks negative, into its heat; an area's
+// own square holds the notes inside it.
 export const RISK_MATRIX_BUILD_ACTION = 'risk-matrix/build';
 export const RISK_MATRIX_LIMITS = Object.freeze({
   areas: 8,
@@ -31,7 +32,7 @@ const cleanName = (value) => cleanBuildText(value, 40).replace(/\./g, '').replac
 const nameKey = (value) => cleanName(value).toLowerCase();
 
 export const buildRiskMatrixPrompt = ({ sessionName = '', questions = [], responses = [], contextText = '' } = {}) => `You are building a risk matrix for a Context Engine session from its survey responses.
-Name 3 to ${RISK_MATRIX_LIMITS.areas} areas the responses discuss, each with 2 to ${RISK_MATRIX_LIMITS.subareas} subareas. Then write notes on where two different areas meet: what a subarea of one area ("from") means for a subarea of another ("to"), as the participants who raised it see it.
+Name 3 to ${RISK_MATRIX_LIMITS.areas} areas the responses discuss, each with 2 to ${RISK_MATRIX_LIMITS.subareas} subareas. Then write notes on where two subareas meet: what one subarea ("from") means for another ("to"), as the participants who raised it see it. The two usually sit in different areas; they may sit in one area where the responses set its subareas against each other, and are never the same subarea.
 Return one JSON object with no Markdown fences and no tool calls, in this shape:
 {
   "title": "short risk matrix title",
@@ -75,7 +76,7 @@ const readIntensity = (value) => {
   return Number.isFinite(number) ? Math.min(10, Math.max(1, Math.round(number))) : null;
 };
 
-// AI output is kept only where a note joins two areas it named and cites
+// AI output is kept only where a note joins two subareas it named and cites
 // participants who answered the questions it cites; anything else is dropped
 // rather than shown. `answeredBy` maps each question id to who answered it.
 export const normalizeRiskMatrix = ({ value, answeredBy }) => {
@@ -101,7 +102,7 @@ export const normalizeRiskMatrix = ({ value, answeredBy }) => {
     const valence = ['opportunity', 'risk'].includes(entry?.valence) ? entry.valence : '';
     const intensity = readIntensity(entry?.intensity);
     const comment = cleanBuildText(entry?.note, 300);
-    if (notes.length >= RISK_MATRIX_LIMITS.notes || !from || !to || from.area === to.area || !valence || intensity === null || !comment) continue;
+    if (notes.length >= RISK_MATRIX_LIMITS.notes || !from || !to || (from.area === to.area && from.subarea === to.subarea) || !valence || intensity === null || !comment) continue;
     const questionIds = [...new Set(toArray(entry?.questionIds).map(trim))].filter((id) => answeredBy.has(id));
     const holders = [...new Set(toArray(entry?.participantIds).map(trim))]
       .filter((id) => questionIds.some((questionId) => answeredBy.get(questionId).has(id)));

@@ -191,6 +191,7 @@ import { type SurveyResultsHtmlReportExportModalProps } from './SurveyResultsHtm
 import SurveyResultsQuestionSummary from './SurveyResultsQuestionSummary';
 import SurveyResultsQuestionTable from './SurveyResultsQuestionTable';
 import { tr } from '../../utilities/i18n/translate';
+import { signInToLoadAnswers } from '../../utilities/worker/signInToLoadAnswers';
 
 export {
   SURVEY_RESULTS_SORTABLE_HEADER_STYLE,
@@ -2265,8 +2266,11 @@ const SurveyResults = (props: SurveyResultsProps): React.ReactElement => {
               });
             });
           },
-          dispatchManualRefresh: () =>
-            runSurveyResultsManualRefreshDispatchController({
+          dispatchManualRefresh: async () => {
+            // A press, so answers only signed-in people may read sign in first, and may ask; a declined sign-in
+            // still refreshes the rest.
+            await signInToLoadAnswers(slug, propsRef.current.sessionConfig).catch(() => undefined);
+            return runSurveyResultsManualRefreshDispatchController({
               ports: {
                 onQuestionMetadataRefreshAvailable: () => surveyLog.log('refreshQuestionMetadata present'),
                 refreshQuestionMetadata: propsRef.current.refreshQuestionMetadata,
@@ -2275,7 +2279,8 @@ const SurveyResults = (props: SurveyResultsProps): React.ReactElement => {
               },
               surveyId: stateRef.current.surveyId,
               viewMode: stateRef.current.viewMode,
-            }),
+            });
+          },
           pollLocalStorageForUpdates,
           queueResultsRefresh,
           readLatestBlock: () =>

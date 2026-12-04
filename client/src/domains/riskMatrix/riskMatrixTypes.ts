@@ -2,7 +2,7 @@ import type { ResultsBuildSummary } from '../resultsBuilds/resultsBuildWorkerCli
 
 // A build as the Session Worker stores it (workers/sessionCorsWorker/riskMatrixBuild.js).
 export type RiskMatrixArea = { name: string; subareas: string[] };
-// What a subarea of one area means for a subarea of another: `cell` is
+// What one subarea means for another, in another area or the same one: `cell` is
 // "From area.From subarea.To area.To subarea".
 export type RiskMatrixNote = {
   cell: string;

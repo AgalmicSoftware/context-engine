@@ -17,6 +17,7 @@ import { toastTheme } from '../utilities/ui/toastTheme.js';
 import { showToast } from '../utilities/ui/toastBus.js';
 import { readBlockedStorage } from '../storageFallback';
 import { tr } from '../utilities/i18n/translate';
+import { listenForAppLinks } from '../utilities/ui/appLinks';
 
 import { WagmiConfig } from 'wagmi';
 import { chains, wagmiClient } from '../app/runtime/appWagmiRuntime';
@@ -150,6 +151,7 @@ try {
 class App extends React.Component<AppProps> {
   _lastSyncedRouteHeadKey: string | null = null;
   unsubscribeHistorySync: (() => void) | null = null;
+  stopAppLinks: (() => void) | null = null;
 
   readRouteHeadKey = () => {
     if (typeof window !== 'undefined' && window.location) {
@@ -203,6 +205,7 @@ class App extends React.Component<AppProps> {
         .then(({ installCeAgent }) => installCeAgent())
         .catch((e) => log.warn('App: fallback', e));
     }
+    this.stopAppLinks = listenForAppLinks();
     // React Router updates do not cover direct history.replaceState/pushState calls,
     // so bridge the History API back into the same head-sync path.
     this.unsubscribeHistorySync = subscribeToHistorySync(() => {
@@ -227,6 +230,7 @@ class App extends React.Component<AppProps> {
   componentWillUnmount() {
     try {
       this.unsubscribeHistorySync?.();
+      this.stopAppLinks?.();
     } catch (e) {
       log.warn('App: cleanup', e);
     }

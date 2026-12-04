@@ -93,6 +93,7 @@ import {
   resolveAuthoritativeQuestionPoolScope,
 } from './surveyAuthoritativeQuestionPool';
 import { tr } from '../../utilities/i18n/translate';
+import { signInToLoadAnswers } from '../../utilities/worker/signInToLoadAnswers';
 
 export const SURVEY_SELECTOR_ACTIVE_FILTER_COLOR = 'var(--ce-data-series-8)';
 
@@ -1128,7 +1129,9 @@ export class SurveySelector extends Component<any, any> {
     if (this.state.savedAnswersRetrying || typeof this.props.refreshQuestionResponses !== 'function') return;
     this.setState({ savedAnswersRetrying: true });
     try {
-      await this.props.refreshQuestionResponses(null, { slug: resolveEffectiveSlug(this.props) });
+      const slug = resolveEffectiveSlug(this.props);
+      await signInToLoadAnswers(slug, this.props.sessionConfig);
+      await this.props.refreshQuestionResponses(null, { slug });
     } catch (e) {
       surveyLog.warn('SurveySelector: saved answers are still unavailable', e);
     } finally {

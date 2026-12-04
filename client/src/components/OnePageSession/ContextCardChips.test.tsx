@@ -43,6 +43,7 @@ const state = (overrides: Partial<SessionContextSourcesState> = {}): SessionCont
   sources: [],
   loading: false,
   error: '',
+  signInNeeded: false,
   supported: true,
   isAdmin: false,
   participantsCanAdd: false,

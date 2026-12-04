@@ -511,7 +511,7 @@ export const dispatchSessionAgentRoute = async ({ path, body, config, slug, addr
   });
   const payment = await (deps.checkSessionAgentPayment || checkSessionAgentPayment)({ audience: asker.audience, answers: asker.answers });
   if (!payment?.ok) return json({ error: payment?.error || 'This answer needs payment first.', reason: 'session_agent_payment_required' }, 402);
-  const { messages, read, contextOmitted, contextItems, related, relatedFrom } = buildSessionAgentMessages({
+  const { messages, read, contextOmitted, contextCut, contextItems, related, relatedFrom } = buildSessionAgentMessages({
     setting, style: asker.answers, question, material, context: contextLimits,
   });
   const reply = await askAi({ messages, config, secrets: secretContext?.ok ? secretContext.secrets : {}, address, scopes: currentScopes, env, headers, deps });
@@ -534,8 +534,10 @@ export const dispatchSessionAgentRoute = async ({ path, body, config, slug, addr
         : answersUnavailable === 'too_much'
           ? 'Members’ answers weren’t read: there are more than the Session Agent can read at once.'
         : answersUnavailable ? 'Members’ answers couldn’t be read for this answer.' : '',
-    contextLeftOut > 0 || contextOmitted > 0
-      ? `Some of the session’s context wasn’t read: the Session Agent reads at most ${contextLimits.totalChars.toLocaleString('en-US')} characters or ${contextLimits.items} items of it, and ${contextLimits.itemChars.toLocaleString('en-US')} characters of any one.`
+    // An item read only in part is context not read, as one left out is.
+    contextLeftOut > 0 || contextOmitted > 0 || contextCut > 0
+      ? `Some of the session’s context wasn’t read: the Session Agent reads at most ${contextLimits.totalChars.toLocaleString('en-US')} characters or ${contextLimits.items} items of it${
+        contextLimits.itemChars < contextLimits.totalChars ? `, and ${contextLimits.itemChars.toLocaleString('en-US')} characters of any one` : ''}.`
       : '',
     kept?.why || '',
   ].filter(Boolean);

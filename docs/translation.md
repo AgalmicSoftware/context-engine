@@ -90,8 +90,8 @@ reviewed them yet. Demo data stays in English.
 To add a language: add its file, register it in
 `client/src/utilities/i18n/language.ts`, then run
 `node scripts/check-client-i18n.mjs --sync-catalogues` to fill it with blank
-entries and translate them. To offer it in the switcher, add its code to
-`OFFERED_LANGUAGES`.
+entries and translate them. `OFFERED_LANGUAGES` holds every registered
+language, so registering one also offers it in the switcher.
 
 ## The Check
 

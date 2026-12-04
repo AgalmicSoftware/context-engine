@@ -30,6 +30,7 @@ import {
   type ContextSource,
 } from '../../../utilities/docLibrary/contextSources';
 import { useContextGroups, type ContextGroup } from '../../../utilities/docLibrary/useContextGroups';
+import { getWorkerSessionToken } from '../../../utilities/worker/workerAuth.js';
 import {
   useSessionContextSources,
   type SessionContextSourcesState,
@@ -150,8 +151,8 @@ type Props = {
 // The session's context files and links: admins add, refresh, read with
 // the session's AI and remove them. Changes apply at once, not on Save.
 const ContextSourcesPanel = ({ sessionSlug, sessionConfig, account, onSourcesChange, list, addBox = null }: Props) => {
-  const own = useSessionContextSources({ sessionSlug, sessionConfig, account, enabled: !list });
-  const { sources, loading, error, supported, cardsSupported, reload } = list || own;
+  const own = useSessionContextSources({ sessionSlug, sessionConfig, account, enabled: !list, quiet: true });
+  const { sources, loading, error, signInNeeded, supported, cardsSupported, reload } = list || own;
   const [workerReady, setWorkerReady] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
@@ -269,7 +270,31 @@ const ContextSourcesPanel = ({ sessionSlug, sessionConfig, account, onSourcesCha
       {/* The page's own box leads, since Add is what opened this; the panel's own follows its list. */}
       {addBox}
       {loading ? <p className={styles.hint}>{tr('Loading files and links…')}</p> : null}
-      {error ? <p className={styles.errorText}>{error}</p> : null}
+      {/* A list the session page passes in says it needs a sign-in there, with its own button. */}
+      {error && !(list && signInNeeded) ? (
+        <p className={styles.errorText}>
+          {error}
+          {signInNeeded ? (
+            <>
+              {' '}
+              <button
+                type="button"
+                className={styles.button}
+                data-testid="ce-context-sources-sign-in"
+                // The token's arrival lists again.
+                onClick={() =>
+                  void getWorkerSessionToken({ sessionSlug, sessionConfig, context: { account } }).catch(
+                    (failure: unknown) =>
+                      setStatus(failure instanceof Error ? failure.message : tr('That did not work. Try again.')),
+                  )
+                }
+              >
+                {tr('Sign in')}
+              </button>
+            </>
+          ) : null}
+        </p>
+      ) : null}
       {sources.length ? (
         <ul className={styles.listRowBody} aria-label={tr('Context files and links')}>
           {sources.map((source) => (

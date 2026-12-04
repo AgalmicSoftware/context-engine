@@ -1,6 +1,7 @@
 import { FETCH_ACCOUNT, LOGIN_ACCOUNT } from './types';
 import store from '../store.js';
 import { createLogger } from '../utilities/logging.js';
+import { forgetOtherAccountsGroups } from '../utilities/worker/rememberedGroups';
 
 const accountLog = createLogger('account');
 
@@ -45,6 +46,7 @@ export const changeAccount =
   (web3info: AccountSnapshot): AccountThunk =>
   (dispatch) => {
     accountLog.log('account changed to ' + web3info.account + ' provided by ' + web3info.provider);
+    forgetOtherAccountsGroups(web3info.account);
 
     dispatch({
       type: LOGIN_ACCOUNT,

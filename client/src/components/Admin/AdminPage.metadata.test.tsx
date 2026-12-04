@@ -251,6 +251,9 @@ describe('AdminPage metadata panel', () => {
       'href',
       'http://localhost/session/edge/settings',
     );
+    expect(within(presentFixture(metadataPanel)).getByTestId(EDIT_SETTINGS_LINK_TESTID)).toHaveAttribute(
+      'data-app-link',
+    );
   });
 
   it('warns when registry contract addresses are synthesized from chain defaults', async () => {

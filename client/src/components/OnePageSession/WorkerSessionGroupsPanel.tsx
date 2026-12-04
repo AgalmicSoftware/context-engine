@@ -21,6 +21,7 @@ import { sessionModeAllowsAnonymousWorkerGroupDiscovery } from '../../utilities/
 import type { PostSignedWorkerGroupRequest, WorkerGroup } from '../../domains/worker/workerGroupPorts';
 import { isWorkerGroupAdmin, workerOffersGroupAdmins } from '@ce-shared/workerGroupAdmins.mjs';
 import { workerSignInProblem } from '../../utilities/worker/workerSignInProblem';
+import { readRememberedGroups } from '../../utilities/worker/rememberedGroups';
 import { WorkerGroupCreateMessage } from '../Shared/WorkerGroupCreateForm';
 import WorkerGroupMembershipPanel from './WorkerGroupMembershipPanel';
 import WorkerParticipantGroupCreatePanel from './WorkerParticipantGroupCreatePanel';
@@ -62,7 +63,8 @@ const toText = (value: unknown): string => String(value ?? '').trim();
 type WorkerGroupsAuthState = {
   targetKey: string;
   token: string;
-  status: 'idle' | 'loading' | 'ready' | 'error';
+  // signIn: a quiet sign-in found none to use, so the remembered groups show with a Sign in button.
+  status: 'idle' | 'loading' | 'ready' | 'error' | 'signIn';
   error: string;
 };
 
@@ -177,6 +179,25 @@ const WorkerSessionGroupsPanel = ({
   // account is available, authenticate so every route projects that account's
   // durable Worker memberships instead of reverting joined cards to "Join".
   const shouldAuthenticateOnRender = authenticateOnRender && (!allowAnonymousGroupDiscovery || !!normalizedAccount);
+  // The person's groups as last loaded in this browser: shown until a sign-in loads them, and loading the page
+  // with them then signs in only quietly. A link to one group still asks, so that group opens.
+  const rememberedGroups = useMemo(
+    () =>
+      shouldAuthenticateOnRender && !createOnly && !groupIdFilter && !requestedGroupId
+        ? readRememberedGroups(normalizedAccount, { sessionId: canonicalSessionId, sessionSlug: canonicalSessionSlug })
+        : [],
+    [
+      canonicalSessionId,
+      canonicalSessionSlug,
+      createOnly,
+      groupIdFilter,
+      normalizedAccount,
+      requestedGroupId,
+      shouldAuthenticateOnRender,
+    ],
+  );
+  const rememberedRef = useRef(rememberedGroups);
+  rememberedRef.current = rememberedGroups;
   const canRenderMemberships =
     !!workerToken ||
     (!authenticateOnRender && !membershipsOnly && allowAnonymousGroupDiscovery) ||
@@ -214,7 +235,11 @@ const WorkerSessionGroupsPanel = ({
           error: '',
         });
       } catch (error) {
-        if (isWorkerSignInNeededError(error)) return;
+        if (isWorkerSignInNeededError(error)) {
+          if (authRequestIdRef.current === requestId)
+            setAuthState((shown) => (shown.status === 'loading' ? { ...shown, status: 'signIn' } : shown));
+          return;
+        }
         setPendingJoin((pending) => (pending?.targetKey === requestTargetKey ? undefined : pending));
         if (authRequestIdRef.current !== requestId) return;
         setAuthState({
@@ -258,7 +283,7 @@ const WorkerSessionGroupsPanel = ({
     // Someone signed in is asked to sign in to the session rather than shown what a signed-out visitor sees.
     // Once per session, Worker and account: an equal config passed afresh must not ask again after a decline.
     if (shouldAuthenticateOnRender && hasExactWorkerProfile) {
-      void authenticateRef.current();
+      void authenticateRef.current({ prompt: !rememberedRef.current.length });
     } else {
       setAuthState(emptyAuthState(targetKey));
     }
@@ -268,8 +293,8 @@ const WorkerSessionGroupsPanel = ({
   }, [hasExactWorkerProfile, shouldAuthenticateOnRender, targetKey]);
 
   useEffect(() => {
-    if (authStatus !== 'error') return undefined;
-    // After a declined or failed sign-in, one for something done elsewhere on the page shows the person's groups.
+    if (authStatus !== 'error' && authStatus !== 'signIn') return undefined;
+    // After a declined, failed or quiet sign-in, one for something done elsewhere on the page shows the person's groups.
     return subscribeWorkerSessionToken(() => void authenticate({ prompt: false }));
   }, [authStatus, authenticate]);
 
@@ -535,6 +560,27 @@ const WorkerSessionGroupsPanel = ({
           <button type="button" className={styles.agentSecondaryButton} onClick={() => void authenticate()}>
             {tr('Retry')}
           </button>
+        </div>
+      ) : null}
+      {(rememberedGroups.length && !canRenderMemberships) || authStatus === 'signIn' ? (
+        <div className={styles.workerGroupNotice} data-testid="ce-session-worker-groups-sign-in">
+          {rememberedGroups.length && !canRenderMemberships ? (
+            <div data-testid="ce-session-worker-groups-remembered">
+              {tr('Your groups, remembered in this browser.')}
+              <ul>
+                {rememberedGroups.map(({ groupId, label }) => (
+                  <li key={groupId}>{label}</li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <span>{tr('Sign in to view or join this session’s groups.')}</span>
+          )}
+          {authStatus === 'signIn' ? (
+            <button type="button" className={styles.agentPrimaryButton} onClick={() => void authenticate()}>
+              {tr('Sign in')}
+            </button>
+          ) : null}
         </div>
       ) : null}
       {canRenderMemberships ? (

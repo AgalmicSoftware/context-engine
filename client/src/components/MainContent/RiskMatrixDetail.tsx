@@ -49,7 +49,7 @@ export const riskCellFill = (value: number, max: number) => {
   return `color-mix(in srgb, ${color} ${share}%, transparent)`;
 };
 
-/** Where one area's sub-sections meet another's, for the cell picked in the main matrix. */
+/** Where one area's sub-sections meet another's, or each other, for the cell picked in the main matrix. */
 export default function RiskMatrixDetail(props: Props) {
   const { columns, rows, highlightedColumn, highlightedRow, demo } = props;
   const helpId = `risk-matrix-detail-help-${useId().replace(/:/g, '')}`;

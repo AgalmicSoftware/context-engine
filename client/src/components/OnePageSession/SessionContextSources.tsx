@@ -109,6 +109,13 @@ const SessionContextSources = ({
   const idBase = useId().replace(/:/g, '');
   const myGroupsHelpId = `ce-context-my-groups-help-${idBase}`;
   const addPanelId = `ce-context-add-${idBase}`;
+  // A tap that signs in to the session; the token's arrival lists again.
+  const signIn = () => {
+    setRemoveError('');
+    void getWorkerSessionToken({ sessionSlug, sessionConfig, context: { account } }).catch((failure: unknown) =>
+      setRemoveError(failure instanceof Error ? failure.message : tr('That did not work. Try again.')),
+    );
+  };
   const actions = (
     <>
       {canAddFile || isAdmin ? (
@@ -153,14 +160,7 @@ const SessionContextSources = ({
             aria-label={tr('View my groups’ files')}
             aria-describedby={`${myGroupsHelpId}-about`}
             data-testid="ce-session-context-view"
-            onClick={() => {
-              setRemoveError('');
-              // The token's arrival lists again.
-              void getWorkerSessionToken({ sessionSlug, sessionConfig, context: { account } }).catch(
-                (failure: unknown) =>
-                  setRemoveError(failure instanceof Error ? failure.message : tr('That did not work. Try again.')),
-              );
-            }}
+            onClick={signIn}
           >
             <FontAwesomeIcon icon={faEye} aria-hidden="true" />
             {tr('View')}
@@ -213,6 +213,14 @@ const SessionContextSources = ({
       ) : (
         <div className={styles.sessionContextActions}>{actions}</div>
       )}
+      {list.signInNeeded ? (
+        <p data-testid="ce-session-context-sign-in">
+          {tr('Sign in to see this.')}{' '}
+          <button type="button" className={`${setupStyles.button} ${styles.contextHeaderButton}`} onClick={signIn}>
+            {tr('Sign in')}
+          </button>
+        </p>
+      ) : null}
       {shown.length ? (
         <section
           className={styles.sessionContextSection}

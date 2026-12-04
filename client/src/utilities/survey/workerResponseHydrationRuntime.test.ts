@@ -1,6 +1,11 @@
 import { cloneSessionModePreset, SESSION_MODE_PRESET_IDS } from '../session/sessionModeProfile.js';
 import { loadWorkerResponses } from './workerResponseHydration.js';
-import { hydrateWorkerCanonicalResponses, resolveWorkerResponseHydrationRun } from './workerResponseHydrationRuntime';
+import {
+  hydrateOwnWorkerResponses,
+  hydrateWorkerCanonicalResponses,
+  resolveWorkerResponseHydrationRun,
+} from './workerResponseHydrationRuntime';
+import { WorkerSignInNeededError } from '../worker/workerAuth';
 
 const SESSION_ID = `0x${'5'.repeat(32)}`;
 const workerConfig = {
@@ -202,8 +207,31 @@ it('has the page shown again as soon as a load replaces a failure left by an ear
 
   // A load with no failure to replace waits for its rows, as before.
   markProgress.mockClear();
-  await start(async () => []);
+  const quiet = jest.fn(async (_options: unknown) => []);
+  await start(quiet);
   expect(markProgress).not.toHaveBeenCalled();
+  // The page's own load never asks for the passkey.
+  expect(quiet).toHaveBeenCalledWith(expect.objectContaining({ prompt: false }));
+});
+
+it('reads someone’s own answers without asking, and leaves them to the full listing when that needs a sign-in', async () => {
+  const loader = jest.fn(async (_options: unknown) => {
+    throw new WorkerSignInNeededError();
+  });
+  const loaded = await hydrateOwnWorkerResponses({
+    sessionSlug: 'demo-sh',
+    sessionConfig: workerConfig,
+    run: resolveWorkerResponseHydrationRun({ sessionConfig: workerConfig, sessionSlug: 'demo-sh', reader: '' })!,
+    loadWorkerResponses: loader,
+    getAccount: () => '0x0000000000000000000000000000000000000001',
+    getProviderLike: () => null,
+    getCurrentSessionConfig: () => workerConfig,
+    shouldAbort: () => false,
+    updateQuestionsCacheAtomic: async () => true,
+    updateUserCacheAtomic: async () => true,
+  } as any);
+  expect(loaded).toBe(false);
+  expect(loader).toHaveBeenCalledWith(expect.objectContaining({ ownResponses: true, prompt: false }));
 });
 
 const waitForListing = async (ready: () => boolean) => {

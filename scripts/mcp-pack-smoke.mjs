@@ -36,7 +36,7 @@ try {
   const notices = run('tar', ['-xOf', tarball, 'package/dist/THIRD_PARTY_LICENSES.txt']);
   assert.match(notices, /ethers@5\.7\.2/);
   assert.match(notices, /Permission is hereby granted/);
-  assert.match(notices, /ws@7\.5\.11/);
+  assert.match(notices, /ws@7\.5\.14/);
   assert.match(notices, /bn\.js@5\.2\.3/);
   assert.match(notices, /elliptic@6\.6\.1/);
   await writeFile(join(temporary, 'package.json'), '{"name":"pack-smoke","private":true}');

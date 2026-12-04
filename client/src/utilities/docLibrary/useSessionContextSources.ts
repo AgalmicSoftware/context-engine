@@ -8,7 +8,11 @@ import { getUsableSessionWorkerUrl } from '../session/sessionWorkerAvailability'
 import { resolveWorkerCanonicalSessionIdHex } from '../session/sessionWorkerDiscovery';
 import { isConfiguredAdmin } from '../storage/storageClient';
 import { requiresLitForSessionStorage, usesCloudflareSessionStorage } from '../storage/sessionStorageConfig';
-import { hasCachedWorkerSessionToken, subscribeWorkerSessionToken } from '../worker/workerAuth.js';
+import {
+  hasCachedWorkerSessionToken,
+  isWorkerSignInNeededError,
+  subscribeWorkerSessionToken,
+} from '../worker/workerAuth.js';
 import { subscribeWorkerGroupsChanged } from '../worker/workerGroupChangeEvents';
 import {
   listContextSources,
@@ -40,7 +44,14 @@ export const announceContextSourcesChanged = (sessionSlug: string): void => {
 };
 
 type Input = { sessionSlug: string; sessionConfig: unknown; account?: unknown; enabled?: boolean };
-type ListInput = Input & { offersAdding?: boolean };
+type ListInput = Input & {
+  offersAdding?: boolean;
+  /**
+   * A page's own list, read as it opens: it never asks for the passkey. An admin it could not sign in quietly
+   * is told so (`signInNeeded`), with a sign-in to offer; anyone else sees what a signed-out visitor sees.
+   */
+  quiet?: boolean;
+};
 
 export type SessionContextSourcesState = ReturnType<typeof useSessionContextSources>;
 
@@ -62,6 +73,7 @@ export function useSessionContextSources({
   account = '',
   enabled = true,
   offersAdding = true,
+  quiet = false,
 }: ListInput) {
   const supported = supportsContextSources(sessionConfig);
   const isAdmin = isConfiguredAdmin(sessionConfig, { account });
@@ -69,9 +81,15 @@ export function useSessionContextSources({
   const configRef = useRef(sessionConfig);
   configRef.current = sessionConfig;
   const [revision, setRevision] = useState(0);
-  // Only a reader's first list may ask them to sign in; later ones follow a sign-in or group change elsewhere.
+  // Only a first list may ask to sign in, and not a quiet one; later ones follow a sign-in or group change elsewhere.
   const listedFor = useRef('');
-  const [state, setState] = useState<{ identity: string; sources: ContextSource[]; loading: boolean; error: string }>({
+  const [state, setState] = useState<{
+    identity: string;
+    sources: ContextSource[];
+    loading: boolean;
+    error: string;
+    signInNeeded?: boolean;
+  }>({
     identity: '',
     sources: [],
     loading: false,
@@ -84,7 +102,7 @@ export function useSessionContextSources({
       setState({ identity, sources: [], loading: false, error: '' });
       return undefined;
     }
-    const prompt = listedFor.current !== identity;
+    const prompt = !quiet && listedFor.current !== identity;
     listedFor.current = identity;
     let current = true;
     // Only a reload for the same identity keeps the current list while loading.
@@ -108,13 +126,14 @@ export function useSessionContextSources({
             sources: [],
             loading: false,
             error: error instanceof Error ? error.message : tr('Context sources could not be read.'),
+            signInNeeded: isWorkerSignInNeededError(error),
           });
         }
       });
     return () => {
       current = false;
     };
-  }, [active, identity, sessionSlug, account, isAdmin, revision]);
+  }, [active, identity, sessionSlug, account, isAdmin, revision, quiet]);
   const reload = useCallback(() => setRevision((value) => value + 1), []);
   // A source added from elsewhere, as a Group Conversation's transcript, shows here without a page reload.
   useEffect(() => {
@@ -126,16 +145,16 @@ export function useSessionContextSources({
     window.addEventListener(CONTEXT_SOURCES_CHANGED_EVENT, hear);
     return () => window.removeEventListener(CONTEXT_SOURCES_CHANGED_EVENT, hear);
   }, [active, sessionSlug, reload]);
-  // A token or a new membership can open files the last list couldn't show.
+  // A token or a new membership can open files the last list couldn't show; an admin's quiet list, a token.
   useEffect(() => {
-    if (!active || isAdmin) return undefined;
+    if (!active || (isAdmin && !quiet)) return undefined;
     const stopHearingToken = subscribeWorkerSessionToken(reload);
-    const stopHearingGroups = subscribeWorkerGroupsChanged(reload);
+    const stopHearingGroups = isAdmin ? () => {} : subscribeWorkerGroupsChanged(reload);
     return () => {
       stopHearingToken();
       stopHearingGroups();
     };
-  }, [active, isAdmin, reload]);
+  }, [active, isAdmin, quiet, reload]);
   // Someone signed in whose browser holds no token, as after a declined sign-in, can't yet be shown their
   // groups' files, so the page offers it.
   const [groupFilesHidden, setGroupFilesHidden] = useState(false);
@@ -191,6 +210,8 @@ export function useSessionContextSources({
     sources: fresh ? loaded.sources : NO_SOURCES,
     loading,
     error: fresh ? loaded.error : '',
+    // An admin's quiet list that needs a sign-in, which the page offers.
+    signInNeeded: fresh && !loaded.loading && !!loaded.signInNeeded,
     supported,
     isAdmin,
     participantsCanAdd: mayAdd && workerAccepts.files,

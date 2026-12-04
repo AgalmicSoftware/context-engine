@@ -37,6 +37,7 @@ import { useSessionContextSources } from '../../utilities/docLibrary/useSessionC
 import { sessionAgentSettingOf } from '@ce-shared/sessionAgent.mjs';
 import { tr } from '../../utilities/i18n/translate';
 import { trRich } from '../../utilities/i18n/translateRich';
+import { signInToLoadAnswers } from '../../utilities/worker/signInToLoadAnswers';
 
 const SurveyPage = React.lazy(() => import('../SurveyTool/SurveyPage'));
 const MemoSurveyPage = React.memo((props: Record<string, unknown>) => <SurveyPage {...props} />);
@@ -420,7 +421,7 @@ export default function OnePageSessionStandardShell({
       label: tr('Build risk matrix'),
       busyLabel: tr('Building risk matrix…'),
       help: tr(
-        'Builds a risk matrix from the responses right now: the areas they discuss, and the opportunities and risks where two of them meet. Takes a minute or two. Everyone who sees Results sees it, and earlier builds stay to compare.',
+        'Builds a risk matrix from the responses right now: the areas they discuss, and the opportunities and risks where their sub-sections meet, across two areas or inside one. Takes a minute or two. Everyone who sees Results sees it, and earlier builds stay to compare.',
       ),
     },
   ].map((entry) => ({ ...entry, busy: entry.results.building || entry.results.activeSinceMs !== null }));
@@ -440,10 +441,12 @@ export default function OnePageSessionStandardShell({
   const sessionContext = normalizeSessionContextView(resolvedSessionConfig);
   // Files and links this reader may see. Admins also get the Context section
   // with nothing in it yet, to add the first; everyone else sees it only with context.
+  // Read as the page opens, so it asks for nothing; Context offers a sign-in where it needs one.
   const contextSources = useSessionContextSources({
     sessionSlug: effectiveSlug,
     sessionConfig: resolvedSessionConfig,
     account: typeof account === 'string' ? account : '',
+    quiet: true,
   });
   // Someone signed out where they could add once logged in sees Add too, which opens the login.
   const signInToAddContext = contextSources.signInToAdd && typeof toggleLoginModal === 'function';
@@ -1110,7 +1113,10 @@ export default function OnePageSessionStandardShell({
                       cacheInitializationError={cacheInitializationError}
                       onRetryLoad={
                         typeof refreshQuestionResponses === 'function'
-                          ? () => refreshQuestionResponses(null, { slug: embeddedQuestionSessionSlug })
+                          ? async () => {
+                              await signInToLoadAnswers(embeddedQuestionSessionSlug, resolvedSessionConfig);
+                              await refreshQuestionResponses(null, { slug: embeddedQuestionSessionSlug });
+                            }
                           : undefined
                       }
                       onRequestLogin={typeof toggleLoginModal === 'function' ? () => toggleLoginModal(true) : undefined}

@@ -594,7 +594,7 @@ const SessionSettingsPage = ({
       <div className={styles.page}>
         {header}
         <div className={styles.buttonRow}>
-          <a className={styles.button} data-ce-control-appearance="raised" href={sessionUrl}>
+          <a data-app-link className={styles.button} data-ce-control-appearance="raised" href={sessionUrl}>
             {tr('Open the session')}
           </a>
           <button
@@ -666,7 +666,11 @@ const SessionSettingsPage = ({
               {onChain ? (
                 <p className={styles.hint}>
                   {trRich('An on-chain session’s questions are added and edited on its <link>session page</link>.', {
-                    link: (words) => <a href={sessionUrl}>{words}</a>,
+                    link: (words) => (
+                      <a data-app-link href={sessionUrl}>
+                        {words}
+                      </a>
+                    ),
                   })}
                 </p>
               ) : (
@@ -686,7 +690,11 @@ const SessionSettingsPage = ({
                   />
                   <p className={styles.hint}>
                     {trRich('Questions already in the session are edited on the <link>session page</link>.', {
-                      link: (words) => <a href={sessionUrl}>{words}</a>,
+                      link: (words) => (
+                        <a data-app-link href={sessionUrl}>
+                          {words}
+                        </a>
+                      ),
                     })}
                   </p>
                 </>
@@ -799,7 +807,11 @@ const SessionSettingsPage = ({
           keys={
             <p className={styles.hint}>
               {trRich('API keys live on the Session Worker. Change them in <link>Admin</link>.', {
-                link: (words) => <a href={buildSessionWizardAdminUrl({ sessionSlug, workerOrigin })}>{words}</a>,
+                link: (words) => (
+                  <a data-app-link href={buildSessionWizardAdminUrl({ sessionSlug, workerOrigin })}>
+                    {words}
+                  </a>
+                ),
               })}
             </p>
           }

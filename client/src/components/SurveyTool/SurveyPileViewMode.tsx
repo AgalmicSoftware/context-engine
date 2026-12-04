@@ -243,6 +243,7 @@ import {
 import { SurveyQuestions } from './SurveyQuestions';
 import KeptRecordingProbe from './KeptRecordingProbe';
 import { tr } from '../../utilities/i18n/translate';
+import { signInToLoadAnswers } from '../../utilities/worker/signInToLoadAnswers';
 
 // Set while a Submit reads the saved answers first, and compared to clear it.
 const loadingSavedAnswersText = () => tr('Loading your saved answers…');
@@ -2817,7 +2818,9 @@ const retrySavedAnswersLoad = async (engine: PileViewModeEngine) => {
   if (engine.state.savedAnswersRetrying || typeof engine.props.refreshQuestionResponses !== 'function') return;
   engine.setState({ savedAnswersRetrying: true });
   try {
-    await engine.props.refreshQuestionResponses(null, { slug: resolveEffectiveSlug(engine.props) });
+    const slug = resolveEffectiveSlug(engine.props);
+    await signInToLoadAnswers(slug, engine.props.sessionConfig);
+    await engine.props.refreshQuestionResponses(null, { slug });
   } catch (e) {
     surveyLog.warn('PileViewMode: saved answers are still unavailable', e);
   } finally {

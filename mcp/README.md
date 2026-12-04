@@ -244,6 +244,12 @@ reports "Agent state is busy", stop every server using that directory before
 removing its empty `state.lock` directory and restarting. Keep the key and
 `state.json` files.
 
+## Upgrading to 0.9.53
+
+No tool is added, removed or reworded. The package differs from 0.9.49 by a
+shared module it bundles: the Session Agent's limit on how much of one
+context file is read, which the Worker applies and the package does not read.
+
 ## Upgrading to 0.9.49
 
 No tool is added, removed or reworded. The package differs from 0.9.43 by one
