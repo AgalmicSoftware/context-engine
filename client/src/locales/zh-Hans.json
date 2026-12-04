@@ -4364,6 +4364,7 @@
   "Show this card on my page": "在我的页面上显示此卡片",
   "Show top{countInput}questions (by # of responses)": "显示前{countInput}个问题（按回答数）",
   "Show top{countInput}questions (by total importance)": "显示前{countInput}个问题（按总重要性）",
+  "Show usernames to signed-out visitors": "向未登录的访客显示用户名",
   "Show {count} More Tags": "再显示 {count} 个标签",
   "Show {count} locked response | Show {count} locked responses": {
     "other": "显示 {count} 个锁定的回答"
@@ -5585,6 +5586,7 @@
   "Visible to admin only": "仅管理员可见",
   "Visible to members": "成员可见",
   "Visible to session": "会话内可见",
+  "Visitors who aren’t signed in see the usernames people set in this session, not only their addresses, where its access settings let them read it. Off, only people signed in see them. Changing it signs nobody out.": "如果会话的访问设置允许未登录的访客读取，他们会看到大家在此会话中设置的用户名，而不只是他们的地址。关闭时，只有已登录的人能看到。更改此项不会让任何人退出登录。",
   "Visualization JSON is invalid.": "可视化 JSON 无效。",
   "Visualization block is missing a type.": "可视化块缺少类型。",
   "Visualization group has no items.": "可视化组中没有项目。",

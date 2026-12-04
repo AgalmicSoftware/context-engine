@@ -142,6 +142,7 @@ export const buildSessionSettingsDraft = (config: unknown): SetupDraft => {
     feedbackEnabled: source.feedbackEnabled !== false,
     agentParticipationEnabled: source.agentParticipationEnabled !== false,
     agentSignInLinksEnabled: source.agentSignInLinksEnabled === true,
+    namesPublic: source.namesPublic === true,
     contextCardsEnabled: source.contextCardsEnabled === true,
     defaultFilterState: formatFilterState(source.defaultFilterState),
     defaultSbtTags: text(source.defaultSbtTags),
@@ -347,6 +348,10 @@ const editedValues = (before: Config, draft: SetupDraft, { nowMs, onChain }: Edi
   if (!onChain && (draft.agentSignInLinksEnabled === true) !== (before.agentSignInLinksEnabled === true)) {
     values.agentSignInLinksEnabled = draft.agentSignInLinksEnabled === true;
   }
+  // Names show to people signed out only once turned on. Only a changed choice is stored, for the same reason.
+  if (!onChain && (draft.namesPublic === true) !== (before.namesPublic === true)) {
+    values.namesPublic = draft.namesPublic === true;
+  }
   // Context cards are off unless turned on. Only a changed choice is stored, for the same reason.
   if (!onChain && (draft.contextCardsEnabled === true) !== (before.contextCardsEnabled === true)) {
     values.contextCardsEnabled = draft.contextCardsEnabled === true;
@@ -399,6 +404,7 @@ const unchanged = (key: string, before: unknown, after: unknown) => {
   if (key === 'feedbackEnabled') return (before !== false) === after;
   if (key === 'agentParticipationEnabled') return (before !== false) === after;
   if (key === 'agentSignInLinksEnabled') return (before === true) === after;
+  if (key === 'namesPublic') return (before === true) === after;
   if (key === 'contextCardsEnabled') return (before === true) === after;
   return same(before, after) || (isBlank(before) && isBlank(after));
 };
@@ -539,6 +545,7 @@ const LABELS: Record<string, string> = {
   feedbackEnabled: tr('Feedback box'),
   agentParticipationEnabled: tr('Agent access (MCP and Agent HTTP)'),
   agentSignInLinksEnabled: tr('Sign-in links from agents'),
+  namesPublic: tr('Show usernames to signed-out visitors'),
   contextCardsEnabled: tr('Context cards'),
   defaultFilterState: tr('Default filters'),
   defaultSbtTags: tr('SBT tags'),

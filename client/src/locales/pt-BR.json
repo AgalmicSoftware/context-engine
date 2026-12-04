@@ -4438,6 +4438,7 @@
   "Show this card on my page": "Mostrar este cartão na minha página",
   "Show top{countInput}questions (by # of responses)": "Mostrar as{countInput}perguntas principais (por nº de respostas)",
   "Show top{countInput}questions (by total importance)": "Mostrar as{countInput}perguntas principais (por importância total)",
+  "Show usernames to signed-out visitors": "Mostrar nomes de usuário a visitantes sem login",
   "Show {count} More Tags": "Mostrar mais {count} tags",
   "Show {count} locked response | Show {count} locked responses": {
     "many": "Mostrar {count} de respostas bloqueadas",
@@ -5685,6 +5686,7 @@
   "Visible to admin only": "Visível só para admins",
   "Visible to members": "Visível para os membros",
   "Visible to session": "Visível para a sessão",
+  "Visitors who aren’t signed in see the usernames people set in this session, not only their addresses, where its access settings let them read it. Off, only people signed in see them. Changing it signs nobody out.": "Visitantes sem login veem os nomes de usuário que as pessoas definiram nesta sessão, não apenas seus endereços, se as configurações de acesso da sessão permitirem que eles a leiam. Desativado, só quem fez login os vê. Mudar isso não desconecta ninguém.",
   "Visualization JSON is invalid.": "O JSON da visualização é inválido.",
   "Visualization block is missing a type.": "Falta o tipo no bloco de visualização.",
   "Visualization group has no items.": "O grupo de visualizações não tem itens.",

@@ -156,9 +156,12 @@ export const SetupResultsSection = ({
   conflicts,
   editProfile,
   admins = null,
+  names = null,
   memberResultsSupported = true,
 }: PolicyProps & {
   admins?: React.ReactNode;
+  /** Settings only: whether people signed out see usernames. */
+  names?: React.ReactNode;
   /** False when the session's Worker predates members-only results. */
   memberResultsSupported?: boolean;
 }) => {
@@ -229,6 +232,7 @@ export const SetupResultsSection = ({
         backgroundAutoSupported={supportsBackgroundResultsAnalysis(draft)}
         unsupportedReason={getBackgroundResultsAnalysisUnsupportedReason(draft)}
       />
+      {names}
       {admins}
     </SetupSection>
   );

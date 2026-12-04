@@ -4364,6 +4364,7 @@
   "Show this card on my page": "在我的頁面上顯示這張卡片",
   "Show top{countInput}questions (by # of responses)": "顯示前{countInput}個問題（依回答數）",
   "Show top{countInput}questions (by total importance)": "顯示前{countInput}個問題（依總重要性）",
+  "Show usernames to signed-out visitors": "向未登入的訪客顯示使用者名稱",
   "Show {count} More Tags": "再顯示 {count} 個標籤",
   "Show {count} locked response | Show {count} locked responses": {
     "other": "顯示 {count} 則鎖定的回答"
@@ -5585,6 +5586,7 @@
   "Visible to admin only": "僅限管理員可見",
   "Visible to members": "成員可見",
   "Visible to session": "場次內可見",
+  "Visitors who aren’t signed in see the usernames people set in this session, not only their addresses, where its access settings let them read it. Off, only people signed in see them. Changing it signs nobody out.": "如果場次的存取設定允許未登入的訪客讀取，他們會看到大家在這個場次設定的使用者名稱，而不只是他們的地址。關閉時，只有已登入的人看得到。變更此項不會將任何人登出。",
   "Visualization JSON is invalid.": "視覺化 JSON 無效。",
   "Visualization block is missing a type.": "視覺化區塊缺少類型。",
   "Visualization group has no items.": "視覺化群組中沒有項目。",

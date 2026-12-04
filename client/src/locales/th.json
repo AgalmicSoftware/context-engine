@@ -4364,6 +4364,7 @@
   "Show this card on my page": "แสดงการ์ดนี้บนหน้าของฉัน",
   "Show top{countInput}questions (by # of responses)": "แสดงคำถาม{countInput}อันดับแรก (ตามจำนวนคำตอบ)",
   "Show top{countInput}questions (by total importance)": "แสดงคำถาม{countInput}อันดับแรก (ตามความสำคัญรวม)",
+  "Show usernames to signed-out visitors": "แสดงชื่อผู้ใช้ให้ผู้เข้าชมที่ไม่ได้ลงชื่อเข้าใช้เห็น",
   "Show {count} More Tags": "แสดงแท็กเพิ่มอีก {count} รายการ",
   "Show {count} locked response | Show {count} locked responses": {
     "other": "แสดงคำตอบที่ล็อกไว้ {count} รายการ"
@@ -5585,6 +5586,7 @@
   "Visible to admin only": "ผู้ดูแลเท่านั้นที่มองเห็น",
   "Visible to members": "สมาชิกมองเห็น",
   "Visible to session": "ทั้งเซสชันมองเห็น",
+  "Visitors who aren’t signed in see the usernames people set in this session, not only their addresses, where its access settings let them read it. Off, only people signed in see them. Changing it signs nobody out.": "ผู้เข้าชมที่ไม่ได้ลงชื่อเข้าใช้จะเห็นชื่อผู้ใช้ที่ผู้คนตั้งไว้ในเซสชันนี้ ไม่ใช่แค่ที่อยู่ของพวกเขา หากการตั้งค่าการเข้าถึงของเซสชันให้พวกเขาอ่านได้ หากปิด จะมีเพียงผู้ที่ลงชื่อเข้าใช้เท่านั้นที่เห็น การเปลี่ยนค่านี้ไม่ทำให้ใครออกจากระบบ",
   "Visualization JSON is invalid.": "JSON ของการแสดงภาพไม่ถูกต้อง",
   "Visualization block is missing a type.": "บล็อกการแสดงภาพไม่มีประเภท",
   "Visualization group has no items.": "กลุ่มการแสดงภาพไม่มีรายการ",

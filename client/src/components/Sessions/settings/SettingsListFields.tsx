@@ -208,6 +208,20 @@ export const SettingsAgentSignInLinksField = ({ draft, onChange }: FieldsProps) 
   />
 );
 
+// Whether people signed out see the names people set in the session, where the session lets them read it.
+export const SettingsNamesPublicField = ({ draft, onChange }: FieldsProps) => (
+  <SetupCheck
+    id="ce-settings-names-public"
+    label={tr('Show usernames to signed-out visitors')}
+    help={tr(
+      'Visitors who aren’t signed in see the usernames people set in this session, not only their addresses, where its access settings let them read it. Off, only people signed in see them. Changing it signs nobody out.',
+    )}
+    checked={draft.namesPublic === true}
+    testId="ce-settings-names-public"
+    onChange={(checked) => onChange(['namesPublic'], checked)}
+  />
+);
+
 // Whether the session page offers its Feedback button, for feedback about the app itself.
 export const SettingsFeedbackField = ({ draft, onChange }: FieldsProps) => (
   <SetupCheck
