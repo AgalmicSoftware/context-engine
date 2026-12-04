@@ -10,8 +10,9 @@ const SIGN_IN_GENERATION_KEY = 'ce:workerSignIns:v1';
 const TOKEN_SKEW_SECONDS = 30;
 const MAX_TOKEN_CACHE_TTL_SECONDS = 24 * 60 * 60;
 const tokenMemoryCache = new Map<string, string>();
-// The sign-in generation this page saves under, from when it learned who is signed in.
+// The sign-in generation this page saves under, from when it learned who is signed in, and for whom.
 let tabGeneration = '';
+let tabAddress = '';
 
 type TokenCacheScope = {
   address?: unknown;
@@ -345,6 +346,7 @@ export const forgetHeldToken = (token: unknown): void => {
 export const adoptTokenCaches = (address: unknown): void => {
   if (typeof window === 'undefined') return;
   tabGeneration = currentGeneration() || startGeneration();
+  tabAddress = normalizeAddress(address);
   const suffix = `:${normalizeAddress(address)}`;
   forEachTabTokenKey((key) => {
     if (!key.endsWith(suffix) || !readSavedRecord(key)) tabStorage()?.removeItem(key);
@@ -356,8 +358,13 @@ export const resetTokenCaches = (nextAddress: unknown): void => {
   clearAllTokenCaches();
   if (typeof window === 'undefined') return;
   const generation = startGeneration();
-  tabGeneration = normalizeAddress(nextAddress) ? generation : '';
+  tabAddress = normalizeAddress(nextAddress);
+  tabGeneration = tabAddress ? generation : '';
 };
+
+/** Whether this tab is still signed in as this account: no sign-out or account switch since, in any tab. */
+export const signedInHereAs = (address: unknown): boolean =>
+  !!tabGeneration && tabGeneration === currentGeneration() && tabAddress === normalizeAddress(address);
 
 export const buildTokenCacheKey = ({
   workerUrl,

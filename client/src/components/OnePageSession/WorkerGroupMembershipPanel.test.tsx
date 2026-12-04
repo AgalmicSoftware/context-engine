@@ -1,6 +1,9 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { AgentClientLoginEnvelope } from '../../utilities/session/agentClientLogin';
+import { normalizeWorkerCanonicalSessionIdHex } from '../../utilities/session/sessionWorkerDiscovery.js';
+import { readRememberedGroups } from '../../utilities/worker/rememberedGroups';
+import { adoptTokenCaches } from '../../utilities/worker/workerAuthTokenCache';
 import WorkerGroupMembershipPanel from './WorkerGroupMembershipPanel';
 import { resolveWorkerGroupJoinWindowDisplay } from './workerGroupDisplayHelpers';
 
@@ -29,6 +32,8 @@ const envelope: AgentClientLoginEnvelope = {
 
 describe('WorkerGroupMembershipPanel', () => {
   beforeEach(() => {
+    localStorage.clear();
+    adoptTokenCaches(envelope.address);
     window.history.replaceState(
       {},
       '',
@@ -1300,8 +1305,15 @@ describe('WorkerGroupMembershipPanel', () => {
     });
 
     render(<WorkerGroupMembershipPanel envelope={envelope} fetchImpl={fetchImpl as typeof fetch} />);
+    // The person's own groups, by id and name only, are what the next page load shows before any sign-in.
+    const remembered = () =>
+      readRememberedGroups(envelope.address, {
+        sessionId: normalizeWorkerCanonicalSessionIdHex(SESSION_ID),
+        sessionSlug: 'alpha',
+      });
 
     expect(await screen.findByText('Members')).toBeInTheDocument();
+    expect(remembered()).toEqual([{ groupId: 'members', label: 'Members' }]);
     const groupImage = screen.getByTestId('ce-session-worker-group-image');
     expect(groupImage).toHaveAttribute('src', 'https://ar-io.dev/open-reviewers-image');
     expect(groupImage).toHaveClass('sbtImage');
@@ -1332,12 +1344,45 @@ describe('WorkerGroupMembershipPanel', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Joined Open reviewers.');
     expect(await screen.findByRole('button', { name: 'Leave Open reviewers' })).toBeInTheDocument();
     expect(fetchImpl.mock.calls.some(([url]) => new URL(String(url)).pathname.endsWith('/groups/join'))).toBe(true);
+    expect(remembered().map(({ label }) => label)).toEqual(expect.arrayContaining(['Members', 'Open reviewers']));
 
     fireEvent.click(screen.getByRole('button', { name: 'Leave Open reviewers' }));
 
     expect(await screen.findByRole('status')).toHaveTextContent('Left Open reviewers.');
     expect(await screen.findByRole('button', { name: 'Join Open reviewers' })).toBeInTheDocument();
     expect(fetchImpl.mock.calls.some(([url]) => new URL(String(url)).pathname.endsWith('/groups/leave'))).toBe(true);
+    expect(remembered()).toEqual([{ groupId: 'members', label: 'Members' }]);
+  });
+
+  it('remembers nothing from the public list a signed-out visitor sees', async () => {
+    const fetchImpl = jest.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            ok: true,
+            sessionId: SESSION_ID,
+            sessionSlug: 'alpha',
+            groups: [
+              { groupId: 'open', sessionSlug: 'alpha', label: 'Open', joinMode: 'open', memberVisibility: 'session' },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+    );
+    render(
+      <WorkerGroupMembershipPanel
+        allowAnonymousGroupDiscovery={true}
+        canReadGroups={true}
+        fetchImpl={fetchImpl as typeof fetch}
+        participantAddress="0x00000000000000000000000000000000000000aa"
+        sessionId={SESSION_ID}
+        sessionSlug="alpha"
+        workerUrl="https://session-worker.example"
+      />,
+    );
+
+    expect(await screen.findByText('Open')).toBeInTheDocument();
+    expect(localStorage.getItem('ce:rememberedGroups')).toBeNull();
   });
 
   it('keeps a compact-card join successful when an older Worker omits the member count', async () => {

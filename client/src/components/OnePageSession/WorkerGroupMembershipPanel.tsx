@@ -14,6 +14,7 @@ import { buildPublicRoute } from '../../utilities/ui/publicUrl.js';
 import { withCurrentWorkerHint } from '../../utilities/ui/currentWorkerHint';
 import { buildWorkerGroupsPath, buildWorkerSessionPath } from '../../utilities/worker/workerGroupRoutes.js';
 import { normalizeWorkerUrl } from '../../utilities/worker/workerUrl.js';
+import { rememberGroups } from '../../utilities/worker/rememberedGroups';
 import {
   joinWorkerGroup,
   leaveWorkerGroup,
@@ -671,6 +672,16 @@ const WorkerGroupMembershipPanel = ({
       memberListRequestIdRef.current += 1;
     };
   }, [refreshNonce, reload, selectedGroupId, targetKey]);
+
+  // What a sign-in loads, joins and leaves included, is what the page shows after the next page load.
+  useEffect(() => {
+    if (status === 'ready' && workerToken)
+      rememberGroups(
+        address,
+        { sessionId, sessionSlug },
+        overview.memberships.map(({ group }) => group),
+      );
+  }, [address, overview, sessionId, sessionSlug, status, workerToken]);
 
   const membershipIdentityKeys = useMemo(
     () => new Set(projectWorkerGroupMemberships(overview.memberships, sessionSlug).map(({ identity }) => identity.key)),

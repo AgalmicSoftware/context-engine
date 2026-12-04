@@ -44,7 +44,7 @@ export default function WorkerGroupResultsFilterControls({
   onToggleSection: (section: string) => void;
   discover: boolean;
 }) {
-  const { enabled, scope, cohort, groups, refresh } = useWorkerGroupResultsFilter({
+  const { enabled, scope, cohort, groups, remembered, refresh } = useWorkerGroupResultsFilter({
     sessionConfig,
     sessionSlug,
     account,
@@ -78,6 +78,7 @@ export default function WorkerGroupResultsFilterControls({
         <div className={styles.controls} data-testid="ce-results-group-filter">
           <p>{tr('Match any included Group. Excluded Groups take priority.')}</p>
           {cohort.message && <p role={cohort.status === 'error' ? 'alert' : 'status'}>{cohort.message}</p>}
+          {remembered && <p>{tr('Your groups, remembered in this browser.')}</p>}
           <div className={styles.fields}>
             {GROUP_FILTER_ROLES.map((role) => {
               const entries: GroupSelection[] = (Array.isArray(selected[role]) ? selected[role] : [])
@@ -94,7 +95,10 @@ export default function WorkerGroupResultsFilterControls({
                       disabled={!scope || !account || cohort.status === 'loading'}
                       onChange={(event) => {
                         const group = groups.find((item) => item.groupId === event.target.value);
-                        if (group) update(role, [...entries, { groupId: group.groupId, label: group.label }]);
+                        if (!group) return;
+                        // Filtering by a remembered Group needs its members, so choosing one signs in.
+                        if (remembered) refresh();
+                        update(role, [...entries, { groupId: group.groupId, label: group.label }]);
                       }}
                     >
                       <option value="">{tr('Choose a Group…')}</option>

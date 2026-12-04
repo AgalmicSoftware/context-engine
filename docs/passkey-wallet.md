@@ -483,8 +483,9 @@ answers only signed-in people may read, **Retry Group filter**, **Sign in** on
 a private session or on context files an admin can't yet read, and
 **Sign in to join** for an invite. A reader's context files show what a
 signed-out visitor sees, with **View my groups' files**. Presses ask as before:
-opening the Groups panel or the Results group filter, Refresh, Submit, and
-those buttons, and their requests share one prompt. Declining keeps the
+opening the Groups panel or the Results group filter (unless the person's
+groups are remembered, below), Refresh, Submit, and those buttons, and their
+requests share one prompt. Declining keeps the
 signed-out view, with a button to try again, until anything else on the page
 signs in; closing and opening the filter again doesn't ask. With the wallet
 unlocked, or a sign-in the tab holds, the page loads as it always did. A Worker
@@ -494,6 +495,18 @@ asking. The wallet itself still locks on a
 reload, so anything it signs, such as an encrypted answer, asks for the passkey
 once. A new tab needs a new sign-in, and a sign-out or account switch in any
 tab ends every saved sign-in, in other tabs once they reload.
+
+The groups someone is in are remembered in the browser: in localStorage, for
+one account and per session, and only each group's id and name, never a
+sign-in, key, invite code or anyone else's details. After a reload or in a new
+tab, the Groups panel and the Results group filter show them, marked as
+remembered, without asking for the passkey. The panel then signs in only
+quietly and offers **Sign in**. The filter offers them to choose from, and
+choosing one signs in, since filtering needs the group's members. Every load
+with a sign-in replaces them, joins and leaves included. Signing out forgets
+them, as does another account signing in on that browser; until then, anyone
+using the browser could see which groups that account was in. Joining, leaving
+and anything else that writes still asks.
 
 Capabilities report only what this wallet supports:
 

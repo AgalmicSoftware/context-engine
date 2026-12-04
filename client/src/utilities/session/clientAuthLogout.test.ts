@@ -27,6 +27,7 @@ import {
   submitAnswer,
 } from './agentSessionBackend';
 import { readTokenCache, writeTokenCache } from '../worker/workerAuthTokenCache';
+import { readRememberedGroups, rememberGroups } from '../worker/rememberedGroups';
 import { logoutPasskeyWallet } from '../../wallet/passkeyWallet';
 
 jest.mock('../../wallet/passkeyWallet', () => ({ logoutPasskeyWallet: jest.fn(async () => {}) }));
@@ -136,6 +137,9 @@ test('global and agent logout reset all mounted sessions and a return visit make
     cacheAgentClientLoginEnvelope(envelope(slug));
   }
   writeTokenCache('ce:workerToken:v1:fixture', { token: 'fixture' });
+  rememberGroups(envelope().address, { sessionId: 'fixture-session', sessionSlug: 'alpha' }, [
+    { groupId: 'g1', label: 'Readers' },
+  ]);
   sessionStorage.setItem('ce:agentClientLogin:v3:fixture', 'credential');
   localStorage.setItem('ce:agentClientLogin:v3:fixture', 'credential');
   const first = mount(fetchImpl);
@@ -152,6 +156,8 @@ test('global and agent logout reset all mounted sessions and a return visit make
   expect(store.getState().profile.account).toBeFalsy();
   expect(store.getState().sessionState.loginComplete).toBe(false);
   expect(readTokenCache('ce:workerToken:v1:fixture')).toBeNull();
+  expect(readRememberedGroups(envelope().address, { sessionId: 'fixture-session', sessionSlug: 'alpha' })).toEqual([]);
+  expect(localStorage.getItem('ce:rememberedGroups')).toBeNull();
   expect(sessionStorage.getItem('ce:agentClientLogin:v3:fixture')).toBeNull();
   expect(localStorage.getItem('ce:agentClientLogin:v3:fixture')).toBeNull();
   fetchImpl.mockClear();

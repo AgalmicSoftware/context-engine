@@ -6,6 +6,7 @@ import store from '../../store';
 import { changeAccount } from '../../actions/accountActions';
 import { updateLoginInfo } from '../../actions/sessionStateActions';
 import { clearAllWorkerSessionTokens } from '../worker/workerAuth';
+import { forgetRememberedGroups } from '../worker/rememberedGroups';
 import { logoutPasskeyWallet } from '../../wallet/passkeyWallet';
 import { clearAllAgentClientLoginEnvelopes } from './agentClientLogin';
 
@@ -51,6 +52,7 @@ export const logoutClientAuth = async ({
     accountLog.error('wagmiDisconnect failed:', error);
   }
   clearAllWorkerSessionTokens();
+  forgetRememberedGroups();
   clearAllAgentClientLoginEnvelopes();
   // Signed in to an agent's account from its link: signing out forgets which account that was.
   forgetAgentLinkAccount();
