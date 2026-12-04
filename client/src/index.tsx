@@ -28,7 +28,9 @@ const root = createRoot(container);
 
 const render = () =>
   root.render(
-    <BrowserRouter>
+    // App re-renders from window.location at once on a navigation; without this the router's own location would
+    // follow one commit later, and pages reading useLocation would render the previous address once.
+    <BrowserRouter useTransitions={false}>
       <App />
     </BrowserRouter>,
   );

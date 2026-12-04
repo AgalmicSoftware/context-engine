@@ -39,7 +39,7 @@
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "react-redux": "8.0.5",
-    "react-router-dom": "6.30.6",
+    "react-router-dom": "7.18.7",
     "react-simple-maps": "3.0.0",
     "reactstrap": "9.2.3",
     "recordrtc": "5.6.2",
@@ -105,7 +105,7 @@
       "bn.js": "5.2.3"
     },
     "@ethersproject/providers": {
-      "ws": "7.5.11"
+      "ws": "7.5.14"
     },
     "@ethersproject/bignumber": {
       "bn.js": "5.2.3"
@@ -118,10 +118,10 @@
       }
     },
     "@json-rpc-tools/provider": {
-      "ws": "7.5.11"
+      "ws": "7.5.14"
     },
     "@walletconnect/socket-transport": {
-      "ws": "7.5.11"
+      "ws": "7.5.14"
     },
     "@walletconnect/utils": {
       "bn.js": "4.12.3",
@@ -137,10 +137,9 @@
     "react-simple-maps": {
       "d3-zoom": "3.0.0"
     },
-    "@remix-run/router": "1.23.4",
     "follow-redirects": "1.16.2",
     "@metamask/utils": "9.2.0",
-    "ws@^8.0.0": "8.21.0",
+    "ws@^8.0.0": "8.23.1",
     "form-data": "4.0.6",
     "strict-uri-encode": "2.0.0"
   },
