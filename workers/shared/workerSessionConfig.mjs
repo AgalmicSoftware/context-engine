@@ -24,6 +24,7 @@ const DEPLOY_CANONICAL_CONFIG_KEYS = Object.freeze([
   'pileAutoAdvanceEnabled',
   'feedbackEnabled',
   'namesEnabled',
+  'namesPublic',
   'contextCardsEnabled',
   'agentParticipationEnabled',
   'agentSignInLinksEnabled',

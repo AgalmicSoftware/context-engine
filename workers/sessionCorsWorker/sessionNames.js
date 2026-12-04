@@ -186,8 +186,10 @@ export const setOwnSessionName = async ({ env, slug, config, body, address, chec
 
 /**
  * GET /names and GET /names/me. Names show to people signed in whom the
- * session's own rule admits, as a read of its questions would; anyone else
- * gets an empty map, never an error, and sees addresses as before.
+ * session's own rule admits, as a read of its questions would, and, where its
+ * admins show names to everyone (namesPublic), to anyone signed out that rule
+ * admits too. Anyone else gets an empty map, never an error, and sees
+ * addresses as before.
  */
 export const readSessionNames = async ({ env, slug, config, path, address, sessionGate, store = callSessionNamesStore }) => {
   if (path === OWN_NAME_PATH) {
@@ -195,7 +197,7 @@ export const readSessionNames = async ({ env, slug, config, path, address, sessi
     const own = await store(env, slug, 'read', { address: addressOf(address) });
     return own.ok ? { status: 200, body: { name: own.body.name, setAt: own.body.setAt } } : { status: 503, body: UNAVAILABLE };
   }
-  if (!sessionNamesOn(config) || !isNameHolder(address)) return { status: 200, body: { names: {} } };
+  if (!sessionNamesOn(config) || (!isNameHolder(address) && config.namesPublic !== true)) return { status: 200, body: { names: {} } };
   const admitted = await sessionGate();
   if (admitted.unavailable) return { status: 503, body: UNAVAILABLE };
   if (!admitted.ok) return { status: 200, body: { names: {} } };

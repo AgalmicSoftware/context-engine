@@ -4,7 +4,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
+import { Wallet } from 'ethers';
 import { classifySessionConfigEdits } from '../../shared/sessionConfigEdits.mjs';
+import { formatWorkerGroupReadInvite, workerGroupReadStatement } from '../../shared/workerGroupJoin.mjs';
 import { projectPublicWorkerSessionConfig } from '../shared/workerSessionConfig.mjs';
 import { dispatchAdminRequest } from './adminRequestDispatch.js';
 import { dispatchAuthenticatedSecretActionRoute } from './authenticatedSecretActionRouteDispatch.js';
@@ -115,7 +117,7 @@ test('a signed-in person sets and removes only their own name, within the daily 
   assert.equal(storage.map.size, 0);
 });
 
-test('names show to people signed in whom the session admits; anyone else sees an empty map', async () => {
+test('names show to people signed in whom the session admits, and signed out only where they are public', async () => {
   const storage = createStorage();
   const store = storeOn(storage);
   await store({}, 's', 'set', { address: SAM, name: 'Sam', now: 0 });
@@ -124,14 +126,26 @@ test('names show to people signed in whom the session admits; anyone else sees a
   const read = (extra = {}) => readSessionNames({ env: {}, slug: 's', config: config(), path: '/names', address: SAM, sessionGate: admitted, store, ...extra });
   assert.deepEqual(await read(), { status: 200, body: { names: { [SAM]: 'Sam', [ALEX]: 'Alex' } } });
   const empty = { status: 200, body: { names: {} } };
-  assert.deepEqual(await read({ address: '', sessionGate: () => assert.fail('signed out never reaches the gate') }), empty);
+  const ungated = () => assert.fail('signed out reaches the gate only where names are public');
   assert.deepEqual(await read({ sessionGate: async () => ({ ok: false }) }), empty);
   assert.deepEqual(await read({ config: config({ namesEnabled: false }) }), empty);
   assert.equal((await read({ sessionGate: async () => ({ ok: false, unavailable: true }) })).status, 503);
+  // Signed out: none unless the session shows names to everyone, and then only to someone its gate admits.
+  const signedOut = (extra) => read({ address: '', ...extra });
+  assert.deepEqual(await signedOut({ sessionGate: ungated }), empty);
+  assert.deepEqual(await signedOut({ config: config({ namesPublic: false }), sessionGate: ungated }), empty);
+  assert.deepEqual(await signedOut({ config: config({ namesPublic: 'true' }), sessionGate: ungated }), empty);
+  assert.deepEqual(await signedOut({ config: config({ namesPublic: true }) }), { status: 200, body: { names: { [SAM]: 'Sam', [ALEX]: 'Alex' } } });
+  assert.deepEqual(await signedOut({ config: config({ namesPublic: true }), sessionGate: async () => ({ ok: false }) }), empty);
+  assert.equal((await signedOut({ config: config({ namesPublic: true }), sessionGate: async () => ({ ok: false, unavailable: true }) })).status, 503);
+  // Names turned off hide them from everyone, public or not.
+  assert.deepEqual(await signedOut({ config: config({ namesPublic: true, namesEnabled: false }), sessionGate: ungated }), empty);
+  assert.deepEqual(await read({ config: config({ namesPublic: true, namesEnabled: false }) }), empty);
   // Your own name is yours to see, as the field shows it.
   assert.deepEqual(await read({ path: '/names/me' }), { status: 200, body: { name: 'Sam', setAt: '1970-01-01T00:00:00.000Z' } });
   assert.deepEqual(await read({ path: '/names/me', address: `0x${'3'.repeat(40)}` }), { status: 200, body: { name: null, setAt: null } });
   assert.equal((await read({ path: '/names/me', address: '' })).status, 401);
+  assert.equal((await read({ path: '/names/me', address: '', config: config({ namesPublic: true }) })).status, 401);
 });
 
 test('the routes reach the names store: reads signed in or out, set signed in, clear for admins', async () => {
@@ -164,7 +178,7 @@ test('the routes reach the names store: reads signed in or out, set signed in, c
   assert.deepEqual(cleared, [['s', 'clear', { address: SAM }]]);
 });
 
-test('GET /names through the Worker: signed in with the session’s gate, cached privately per reader', async () => {
+test('GET /names through the Worker: the session’s gate decides, signed in or, where names are public, out', async () => {
   const storage = createStorage();
   await storeOn(storage)({}, 's', 'set', { address: SAM, name: 'Sam', now: 0 });
   const sessionConfig = config({ authzEpoch: 2, storageProfile: { backend: 'cloudflare', payloadAccessControl: { gate: 'none', encryption: 'none' } } });
@@ -192,6 +206,11 @@ test('GET /names through the Worker: signed in with the session’s gate, cached
   assert.deepEqual([signedIn.headers.get('Cache-Control'), signedIn.headers.get('Vary')], ['private, max-age=30', 'Authorization']);
   const signedOut = await get('/names', false);
   assert.deepEqual([signedOut.status, await signedOut.json()], [200, { names: {} }]);
+  // Names shown to everyone: an open session admits someone signed out, whose browser alone keeps the answer.
+  sessionConfig.namesPublic = true;
+  const open = await get('/names', false);
+  assert.deepEqual([open.status, await open.json()], [200, { names: { [SAM]: 'Sam' } }]);
+  assert.deepEqual([open.headers.get('Cache-Control'), open.headers.get('Vary')], ['private, max-age=30', 'Authorization']);
   const own = await get('/names/me', true);
   assert.deepEqual([await own.json(), own.headers.get('Cache-Control')], [{ name: 'Sam', setAt: '1970-01-01T00:00:00.000Z' }, 'private, no-store']);
   assert.equal((await get('/names/me', false)).status, 401);
@@ -206,21 +225,59 @@ test('GET /names through the Worker: signed in with the session’s gate, cached
   } });
   const holder = await sbtShell.fetch(new Request('https://w.test/names?slug=s', { headers: { authorization: 'Bearer t' } }), env);
   assert.deepEqual([holder.status, await holder.json(), sbtChecks.length > 0], [200, { names: { [SAM]: 'Sam' } }, true]);
+  // Someone signed out holds no token, so the rule refuses them before any chain is asked.
+  const checked = sbtChecks.length;
+  const noHolder = await sbtShell.fetch(new Request('https://w.test/names?slug=s'), env);
+  assert.deepEqual([noHolder.status, await noHolder.json(), sbtChecks.length], [200, { names: {} }, checked]);
   delete sessionConfig.storageProfile.payloadAccessControl.accessConditions;
-  // A session whose gate admits only its admins shows a signed-in non-admin no names.
+  // A session whose gate admits only its admins shows a signed-in non-admin no names, and someone signed out none.
   sessionConfig.storageProfile.payloadAccessControl.gate = 'role_gate';
   const refused = await get('/names', true);
   assert.deepEqual([refused.status, await refused.json()], [200, { names: {} }]);
+  const refusedOut = await get('/names', false);
+  assert.deepEqual([refusedOut.status, await refusedOut.json()], [200, { names: {} }]);
+  // Every rule that names a group, a role, a scope or an SBT refuses someone signed out, asking no chain and no
+  // group: a private session's, even with a group read invite the group would take, and the default session's.
+  const invite = formatWorkerGroupReadInvite({ groupId: 'members', proof: await new Wallet(`0x${'7'.repeat(64)}`)
+    .signMessage(workerGroupReadStatement({ sessionId: SESSION_ID, groupId: 'members' })) });
+  const groupsAsked = [];
+  const groupEnv = { ...env, CE_WORKER_GROUP_COORDINATOR: { idFromName: (name) => name, get: () => ({ fetch: async (url) => {
+    groupsAsked.push(new URL(url).pathname);
+    return Response.json({ ok: true });
+  } }) } };
+  const ruled = (conditions, extra = {}) => ({ gate: 'none', encryption: 'none', accessConditions: { match: 'any', conditions }, ...extra });
+  const members = { kind: 'worker_group', groupIds: ['members'] };
+  for (const rule of [
+    ruled([members]),
+    ruled([members], { encryption: 'lit' }),
+    ruled([{ kind: 'worker_role', role: 'admin' }, { kind: 'agent_grant_scope', scope: 'storage' }], { gate: 'role_gate', encryption: 'worker_envelope' }),
+    ruled([{ kind: 'agent_grant_scope', scope: 'storage' }]),
+    { gate: 'group_gate', encryption: 'none', groupIds: ['members'] },
+    { gate: 'sbt_gate', encryption: 'none' },
+  ]) {
+    sessionConfig.storageProfile.payloadAccessControl = rule;
+    for (const headers of [{}, { 'X-CE-Group-Invite': invite }]) {
+      const closed = await sbtShell.fetch(new Request('https://w.test/names?slug=s', { headers }), groupEnv);
+      assert.deepEqual([closed.status, await closed.json()], [200, { names: {} }], JSON.stringify(rule));
+    }
+  }
+  assert.deepEqual([groupsAsked, sbtChecks.length], [[], checked]);
+  // Lit encryption with no rule reads as open, as the session's own gate takes it.
+  sessionConfig.storageProfile.payloadAccessControl = { gate: 'none', encryption: 'lit' };
+  const lit = await get('/names', false);
+  assert.deepEqual([lit.status, await lit.json()], [200, { names: { [SAM]: 'Sam' } }]);
 });
 
-test('namesEnabled is true or false, signs no one out, and the site can read it', () => {
+test('namesEnabled and namesPublic are true or false, sign no one out, and the site can read them', () => {
   const base = { slug: 's', sessionId: SESSION_ID, adminAddress: ALEX };
-  const save = (namesEnabled) =>
-    applySessionConfigMutation({ existingConfig: base, slug: 's', mutation: { kind: 'set-config', incomingConfig: { ...base, namesEnabled } } });
-  assert.deepEqual([save('no').ok, save('no').status, save('no').error], [false, 400, 'namesEnabled must be true or false.']);
-  assert.equal(save(false).ok, true);
-  assert.deepEqual(classifySessionConfigEdits(base, { ...base, namesEnabled: false }), { content: ['namesEnabled'], authority: [], signsParticipantsOut: false });
-  assert.equal(projectPublicWorkerSessionConfig({ ...base, namesEnabled: false }).namesEnabled, false);
+  for (const [key, value] of [['namesEnabled', false], ['namesPublic', true]]) {
+    const save = (sent) =>
+      applySessionConfigMutation({ existingConfig: base, slug: 's', mutation: { kind: 'set-config', incomingConfig: { ...base, [key]: sent } } });
+    assert.deepEqual([save('no').ok, save('no').status, save('no').error], [false, 400, `${key} must be true or false.`]);
+    assert.equal(save(value).ok, true);
+    assert.deepEqual(classifySessionConfigEdits(base, { ...base, [key]: value }), { content: [key], authority: [], signsParticipantsOut: false });
+    assert.equal(projectPublicWorkerSessionConfig({ ...base, [key]: value })[key], value);
+  }
 });
 
 test('a backup carries names as stored, and a restore keeps a name the person has set since', async () => {

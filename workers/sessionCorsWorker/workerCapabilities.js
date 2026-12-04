@@ -59,6 +59,8 @@ export const FEATURES = Object.freeze([
   // The Worker reads the links saved in sessionContext as context sources, in the background;
   // sessionLinkReading sets how. An older Worker refuses the key on save and reads no links itself.
   'session_link_reading_v1',
+  // namesPublic shows names to people signed out whom the session's read rule admits; an older Worker refuses the key.
+  'session_names_public_v1',
   // GET /names, GET /names/me, POST /names/set and POST /admin/names/clear; namesEnabled turns them off.
   'session_names_v1',
   'storage_read_batch_v1',

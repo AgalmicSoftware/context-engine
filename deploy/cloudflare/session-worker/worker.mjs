@@ -25288,6 +25288,7 @@ var init_sessionConfigEdits = __esm({
       "pileAutoAdvanceEnabled",
       "feedbackEnabled",
       "namesEnabled",
+      "namesPublic",
       "contextCardsEnabled",
       "agentParticipationEnabled",
       "agentSignInLinksEnabled",
@@ -25376,6 +25377,7 @@ var init_sessionConfigEdits = __esm({
       "feedbackEnabled",
       // Checked on each name read and change, the same way.
       "namesEnabled",
+      "namesPublic",
       // Checked on each context add, card change and AI prompt, the same way.
       "contextCardsEnabled",
       // Checked on each sign-in and each signed-in request that says it is an agent's, the same way.
@@ -26033,6 +26035,7 @@ var init_workerSessionPublicConfig = __esm({
       "pileAutoAdvanceEnabled",
       "feedbackEnabled",
       "namesEnabled",
+      "namesPublic",
       "contextCardsEnabled",
       "agentParticipationEnabled",
       "agentSignInLinksEnabled",
@@ -26122,6 +26125,7 @@ var init_workerSessionConfig = __esm({
       "pileAutoAdvanceEnabled",
       "feedbackEnabled",
       "namesEnabled",
+      "namesPublic",
       "contextCardsEnabled",
       "agentParticipationEnabled",
       "agentSignInLinksEnabled",
@@ -31932,7 +31936,7 @@ var init_aiRateLimitPolicy = __esm({
 });
 
 // workers/sessionCorsWorker/sessionConfigMutation.js
-var WORKER_CANONICAL_PUBLICATION_REVISION_KEY, WORKER_GROUPS_BOOTSTRAP_KEY, REGISTRY_CANONICAL_AUTHORITY_MODES, WORKER_CANONICAL_SET_CONFIG_KEY_SET, toTrimmedString6, hasOwn4, validGroupCreationPolicy, validGroupMemberCeiling, validContextAdditionPolicy, validAllowOrigins, validAppearanceConfig, validResultsAnalysisSettingsConfig, validPileAutoAdvanceConfig, validAnalysisCardConfig, validFeedbackConfig, validNamesConfig, validAgentParticipationConfig, validAgentSignInLinksConfig, validContextCardsConfig, validInterviewModeConfig, getWorkerAuthorityMode, workerCanonicalUsesOnChainSbt, workerCanonicalUsesChain, validateWorkerCanonicalIncomingFields, normalizeCanonicalSessionId, resolveCanonicalSessionIdentity, resolveSessionConfigSessionIdHex, resolveCanonicalWorkerSessionIdHex, normalizeConfigRevision, normalizeWorkerUrlIdentity, changesInitializedWorkerCanonicalIdentity, changesInitializedRegistryCanonicalIdentity, resolveWorkerCanonicalPublicationWrite, SETTINGS_CHECKS, refuseInvalidSettings, applySessionConfigMutation;
+var WORKER_CANONICAL_PUBLICATION_REVISION_KEY, WORKER_GROUPS_BOOTSTRAP_KEY, REGISTRY_CANONICAL_AUTHORITY_MODES, WORKER_CANONICAL_SET_CONFIG_KEY_SET, toTrimmedString6, hasOwn4, validGroupCreationPolicy, validGroupMemberCeiling, validContextAdditionPolicy, validAllowOrigins, validAppearanceConfig, validResultsAnalysisSettingsConfig, validPileAutoAdvanceConfig, validAnalysisCardConfig, validFeedbackConfig, validNamesConfig, validNamesPublicConfig, validAgentParticipationConfig, validAgentSignInLinksConfig, validContextCardsConfig, validInterviewModeConfig, getWorkerAuthorityMode, workerCanonicalUsesOnChainSbt, workerCanonicalUsesChain, validateWorkerCanonicalIncomingFields, normalizeCanonicalSessionId, resolveCanonicalSessionIdentity, resolveSessionConfigSessionIdHex, resolveCanonicalWorkerSessionIdHex, normalizeConfigRevision, normalizeWorkerUrlIdentity, changesInitializedWorkerCanonicalIdentity, changesInitializedRegistryCanonicalIdentity, resolveWorkerCanonicalPublicationWrite, SETTINGS_CHECKS, refuseInvalidSettings, applySessionConfigMutation;
 var init_sessionConfigMutation = __esm({
   "workers/sessionCorsWorker/sessionConfigMutation.js"() {
     init_sessionConfigEdits();
@@ -31973,6 +31977,7 @@ var init_sessionConfigMutation = __esm({
     validAnalysisCardConfig = (config) => !hasOwn4(config, "analysisCardEnabled") || typeof config.analysisCardEnabled === "boolean";
     validFeedbackConfig = (config) => !hasOwn4(config, "feedbackEnabled") || typeof config.feedbackEnabled === "boolean";
     validNamesConfig = (config) => !hasOwn4(config, "namesEnabled") || typeof config.namesEnabled === "boolean";
+    validNamesPublicConfig = (config) => !hasOwn4(config, "namesPublic") || typeof config.namesPublic === "boolean";
     validAgentParticipationConfig = (config) => !hasOwn4(config, "agentParticipationEnabled") || typeof config.agentParticipationEnabled === "boolean";
     validAgentSignInLinksConfig = (config) => !hasOwn4(config, "agentSignInLinksEnabled") || typeof config.agentSignInLinksEnabled === "boolean";
     validContextCardsConfig = (config) => !hasOwn4(config, "contextCardsEnabled") || typeof config.contextCardsEnabled === "boolean";
@@ -32144,6 +32149,7 @@ var init_sessionConfigMutation = __esm({
       [validAnalysisCardConfig, "analysisCardEnabled must be true or false."],
       [validFeedbackConfig, "feedbackEnabled must be true or false."],
       [validNamesConfig, "namesEnabled must be true or false."],
+      [validNamesPublicConfig, "namesPublic must be true or false."],
       [validContextCardsConfig, "contextCardsEnabled must be true or false."],
       [validAgentParticipationConfig, "agentParticipationEnabled must be true or false."],
       [validAgentSignInLinksConfig, "agentSignInLinksEnabled must be true or false."],
@@ -77680,7 +77686,7 @@ var init_sessionNames = __esm({
         const own = await store(env, slug, "read", { address: addressOf2(address3) });
         return own.ok ? { status: 200, body: { name: own.body.name, setAt: own.body.setAt } } : { status: 503, body: UNAVAILABLE };
       }
-      if (!sessionNamesOn(config) || !isNameHolder(address3)) return { status: 200, body: { names: {} } };
+      if (!sessionNamesOn(config) || !isNameHolder(address3) && config.namesPublic !== true) return { status: 200, body: { names: {} } };
       const admitted = await sessionGate();
       if (admitted.unavailable) return { status: 503, body: UNAVAILABLE };
       if (!admitted.ok) return { status: 200, body: { names: {} } };
@@ -108859,6 +108865,8 @@ var FEATURES = Object.freeze([
   // The Worker reads the links saved in sessionContext as context sources, in the background;
   // sessionLinkReading sets how. An older Worker refuses the key on save and reads no links itself.
   "session_link_reading_v1",
+  // namesPublic shows names to people signed out whom the session's read rule admits; an older Worker refuses the key.
+  "session_names_public_v1",
   // GET /names, GET /names/me, POST /names/set and POST /admin/names/clear; namesEnabled turns them off.
   "session_names_v1",
   "storage_read_batch_v1",

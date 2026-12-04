@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Session Worker — needs a Worker update
+
+- **Usernames can show to people signed out.** A session's new setting `namesPublic` (off unless set) lets a reader who isn't signed in see the names people set, where the session's own reading rule admits someone with no address: an open session's does; a private session, or one gated by roles or SBTs, still shows them none. `namesEnabled: false` still hides names from everyone. Changing it signs nobody out. Workers that take it advertise `session_names_public_v1`; an older one refuses the key on save.
+
 ## [0.9.53] - 2026-12-02
 
 The Session Worker's risk matrix builder now writes notes inside one area, so the square where an area meets itself has notes to show; this needs a Worker update and a new build of the matrix. The Session Agent reads each context file whole, where it read the first 12,000 characters. The site's help for the matrix says so in every language, 178 translated sentences are corrected, and the site describes itself in one phrase everywhere. The site asks for the passkey less often: its main links open inside the page, a session page asks only when something is pressed, and the groups someone is in are remembered in the browser. The MCP takes version 0.9.53 because a shared module it bundles changed; its tools are the same.

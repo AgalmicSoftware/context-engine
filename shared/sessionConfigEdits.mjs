@@ -23,6 +23,7 @@ export const WORKER_CANONICAL_SET_CONFIG_KEYS = Object.freeze([
   'pileAutoAdvanceEnabled',
   'feedbackEnabled',
   'namesEnabled',
+  'namesPublic',
   'contextCardsEnabled',
   'agentParticipationEnabled',
   'agentSignInLinksEnabled',
@@ -116,7 +117,7 @@ const CONTENT_FIELDS = new Set([
   // Checked on each feedback send, the same way.
   'feedbackEnabled',
   // Checked on each name read and change, the same way.
-  'namesEnabled',
+  'namesEnabled', 'namesPublic',
   // Checked on each context add, card change and AI prompt, the same way.
   'contextCardsEnabled',
   // Checked on each sign-in and each signed-in request that says it is an agent's, the same way.
