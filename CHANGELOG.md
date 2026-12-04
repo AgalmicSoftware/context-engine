@@ -21,6 +21,7 @@ The Session Worker's risk matrix builder now writes notes inside one area, so th
 - **One description of the product.** The page title is now "Context Engine | Deliberation & Negotiation Toolkit", and the link-preview text, the preview image and the product film say "Deliberation and Negotiation Tools For Humans and Agents" or its sentence form. Before, the title, the description, the image and the film each used a different phrase. The image and the film are rendered again from their source.
 - **Translations corrected against the English.** A sentence-by-sentence check of the 20 languages fixed 178 sentences in 15 of them where the meaning had drifted from the English, and Chinese (Simplified) now uses one word for AI notes. The translations are still AI-drafted and AI-reviewed.
 - **Deploy helper.** It deploys the 0.9.52 Worker bundles. A Worker updated from the site gets this release's.
+- **Dependencies.** The site moves from react-router 6.30.6 to 7.18.7 and its WebSocket library `ws` to 7.5.14 and 8.23.1, which the production dependency audit now requires: the fixes for an open redirect through a backslash in a link's address exist only in react-router's 7.18 line. Navigation behaves as before; the router is set to update its location at once, as version 6 did.
 
 ### Documentation
 
