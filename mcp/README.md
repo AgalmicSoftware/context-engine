@@ -244,6 +244,12 @@ reports "Agent state is busy", stop every server using that directory before
 removing its empty `state.lock` directory and restarting. Keep the key and
 `state.json` files.
 
+## Upgrading to 0.9.54
+
+No tool is added, removed or reworded. The package differs from 0.9.53 by
+shared lists of session settings it bundles, which now name `namesPublic`;
+the package does not read other people's names.
+
 ## Upgrading to 0.9.53
 
 No tool is added, removed or reworded. The package differs from 0.9.49 by a

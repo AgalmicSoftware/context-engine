@@ -8,6 +8,10 @@ All notable changes to this project will be documented in this file.
 
 - **Usernames can show to people signed out.** A session's new setting `namesPublic` (off unless set) lets a reader who isn't signed in see the names people set, where the session's own reading rule admits someone with no address: an open session's does; a private session, or one gated by roles or SBTs, still shows them none. `namesEnabled: false` still hides names from everyone. Changing it signs nobody out. Workers that take it advertise `session_names_public_v1`; an older one refuses the key on save.
 
+### MCP 0.9.54 — ships by an npm publish
+
+- **The version follows the package.** No tool is added, removed or reworded. The shared lists of session settings the MCP bundles now name `namesPublic`; the MCP sets and reads only its own name, as before.
+
 ### Site — available when the site deploys
 
 - **A switch for it in Settings.** Results visibility in a session's Settings has **Show usernames to signed-out visitors**, with its description in the "?", only where the session's Worker takes the setting. Someone signed out then sees the names in Results, with the usual mark while they load. In English and the 20 other languages.
