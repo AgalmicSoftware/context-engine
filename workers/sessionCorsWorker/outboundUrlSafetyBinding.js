@@ -163,9 +163,20 @@ export const createOutboundUrlSafetyHelpersWithWorkerDeps = ({
     return safeHeaders;
   };
 
+  // With `allowedHosts`, every hop must be one of those hosts on the default port.
+  const outsideHosts = (urlString, allowedHosts) => {
+    if (!allowedHosts) return false;
+    try {
+      const parsed = new URLWithCtor(urlString);
+      return !!parsed.port || !allowedHosts.includes(normalizeOutboundHostname(parsed.hostname, deps));
+    } catch {
+      return true;
+    }
+  };
+
   const safeFetch = async (url, options = {}) => {
-    const { outboundUrlPolicy = '', ...fetchOptions } = options;
-    if (isBlockedByPolicy(url, outboundUrlPolicy)) {
+    const { outboundUrlPolicy = '', allowedHosts = null, ...fetchOptions } = options;
+    if (isBlockedByPolicy(url, outboundUrlPolicy) || outsideHosts(url, allowedHosts)) {
       return { ok: false, error: 'Outbound target is not allowed', status: 403 };
     }
     let requestOptions = { ...fetchOptions, redirect: 'manual' };
@@ -185,7 +196,7 @@ export const createOutboundUrlSafetyHelpersWithWorkerDeps = ({
       if (location) {
         try { redirectUrl = new URLWithCtor(location, target).toString(); } catch { /* Reject below. */ }
       }
-      if (!redirectUrl || isBlockedByPolicy(redirectUrl, outboundUrlPolicy)) {
+      if (!redirectUrl || isBlockedByPolicy(redirectUrl, outboundUrlPolicy) || outsideHosts(redirectUrl, allowedHosts)) {
         return { ok: false, error: 'Redirect to blocked target', status: 403 };
       }
       target = redirectUrl;

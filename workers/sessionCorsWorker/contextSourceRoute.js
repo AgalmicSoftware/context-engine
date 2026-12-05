@@ -22,6 +22,7 @@ import { resolveSessionLifecycle } from '../shared/sessionLifecycle.mjs';
 import { cardAfterContextAdd, makeContextCard, readContextCardText, setContextCard } from './contextCard.js';
 import { prepareFileRead, readFileWithSessionAi } from './contextDocumentRead.js';
 import { contextCardOf, mayHaveContextCard } from './contextSourcePolicy.js';
+import { contextPostLinkOf, readContextPost } from './contextAtprotoPosts.js';
 import { fetchContextSnapshotText } from './fetchExecution.js';
 import {
   buildIndexKey,
@@ -101,17 +102,21 @@ const linkAccessOf = (body, replaces) => {
 };
 
 // A link: the Worker fetches the page under the strict link policy and stores
-// its text with the link. With `replaces`, a refresh of that link: the same
+// its text with the link; a Bluesky or Delvetown post, its thread from its network's API. With `replaces`, a refresh of that link: the same
 // page read again, whose snapshot keeps the link's title, privacy and adder,
 // then the old record goes. The Worker's own reading of the session's saved
 // links (sessionLinkReading.js) comes here too, with its own page size.
 const addLink = async ({ body, env, config, slug, deps, store, json, now, snapshotChars = LIMITS.snapshotChars }) => {
   const url = trim(body.url);
+  // A Bluesky or Delvetown post is read through its network's API; any other link is a page.
+  const post = url.length <= LIMITS.urlChars ? contextPostLinkOf(url) : null;
+  if (post?.error) return json({ error: post.error, reason: 'context_link_unsupported' }, 400);
   let parsed = null;
-  try { parsed = url.length <= LIMITS.urlChars ? new URL(url) : null; } catch { parsed = null; }
-  if (parsed?.protocol !== 'https:') {
+  try { parsed = !post && url.length <= LIMITS.urlChars ? new URL(url) : null; } catch { parsed = null; }
+  if (!post && parsed?.protocol !== 'https:') {
     return json({ error: `Enter an https:// link of at most ${LIMITS.urlChars.toLocaleString('en-US')} characters.` }, 400);
   }
+  const address = post ? post.url : parsed.toString();
   if (looksSecret(url) || looksSecret(trim(body.title))) {
     return json({ error: 'This link looks like it holds a key, token or password. Remove it: secrets never go in context.' }, 400);
   }
@@ -119,7 +124,8 @@ const addLink = async ({ body, env, config, slug, deps, store, json, now, snapsh
   if (trim(body.replaces) && (!replaces || contextTagValue(replaces.tags, TAGS.kind) !== 'link')) {
     return json({ error: 'That link is no longer in the session.' }, 404);
   }
-  if (replaces && contextTagValue(replaces.tags, TAGS.url) !== parsed.toString()) {
+  // A link stored as it was given, such as a post's under its author's handle, is the same link.
+  if (replaces && ![address, url].includes(contextTagValue(replaces.tags, TAGS.url))) {
     return json({ error: 'A refresh reads the same link again; add another link as a new item.' }, 400);
   }
   // A refresh keeps the link's agent mark, as the store keeps its adder.
@@ -130,24 +136,24 @@ const addLink = async ({ body, env, config, slug, deps, store, json, now, snapsh
   if (adderProblem) return json({ error: adderProblem, reason: 'context_adder_invalid' }, 400);
   const access = linkAccessOf(body, replaces);
   if (access.error) return json({ error: access.error, reason: 'context_policy_unsupported' }, 400);
-  const fetched = await fetchContextSnapshotText({
-    url: parsed.toString(),
-    deps: { safeFetch: deps?.safeFetch, isBlockedOutboundUrl: deps?.isBlockedOutboundUrl, fetchTimeoutMs: deps?.fetchTimeoutMs },
-    maxBytes: LIMITS.pageBytes,
-  });
+  const fetchDeps = { safeFetch: deps?.safeFetch, isBlockedOutboundUrl: deps?.isBlockedOutboundUrl, fetchTimeoutMs: deps?.fetchTimeoutMs };
+  const fetched = post
+    ? await readContextPost({ post, deps: fetchDeps, maxBytes: LIMITS.pageBytes })
+    : await fetchContextSnapshotText({ url: address, deps: fetchDeps, maxBytes: LIMITS.pageBytes });
   if (!fetched.ok) {
     return json({ error: `The link could not be read: ${fetched.error || 'no response'}.`, reason: 'context_link_unreadable' },
       fetched.status >= 500 ? 502 : 422);
   }
   const text = fetched.text.slice(0, Math.min(snapshotChars, LIMITS.snapshotChars));
   if (!text.trim()) return json({ error: 'The page has no text to read.', reason: 'context_link_empty' }, 422);
-  const title = clip((replaces ? contextTagValue(replaces.tags, TAGS.name) : trim(body.title)) || fetched.title || parsed.hostname,
-    LIMITS.titleChars);
+  const title = clip((replaces ? contextTagValue(replaces.tags, TAGS.name) : trim(body.title)) || fetched.title ||
+    (post ? post.service.web : parsed.hostname), LIMITS.titleChars);
   const fetchedAt = now();
   const record = {
     v: 1,
     kind: 'link',
-    url: parsed.toString(),
+    // A post's page under its author's DID, the same however the link named it.
+    url: fetched.url || address,
     title,
     createdAt: fetchedAt,
     snapshot: { text, fetchedAt, contentType: fetched.mediaType, truncated: fetched.text.length > text.length },

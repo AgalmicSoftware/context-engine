@@ -909,7 +909,16 @@ Authenticated clients can use the worker as the session storage boundary:
   may carry, `400 context_adder_invalid` for any other value). `groupIds` (1 to 20) locks the link to those
   groups as a file's lock does, not with `adminsOnly` (`400 context_policy_unsupported`, before any fetch);
   Workers that take it advertise `context_link_groups_v1`, and the reply's `source` carries `adminsOnly` and
-  `lockedGroupIds`;
+  `lockedGroupIds`. A `url` that is an `at://` link to a Bluesky (`app.bsky.feed.post`) or Delvetown
+  (`town.delve.feed.post`) post, or that post's web page (`https://bsky.app/profile/<handle or DID>/post/<rkey>`,
+  `https://delve.town/profile/<handle or DID>/post/<rkey>`), is read through that network's public API
+  (`public.api.bsky.app` or `api.delve.town`, the only host fetched, every redirect included, under the same link
+  policy, 2 MB and 100,000 characters) as someone signed out reads it: the post with its pictures' descriptions, a
+  post it quotes, up to 20 posts above it and its direct replies. Posts labelled `!hide`, `!no-unauthenticated` or as
+  adult content are left out, as are replies the thread's author hid; a thread over 2 MB is read as the post alone.
+  The link is stored as the post's web page under its author's DID. A deleted post is `422 context_link_unreadable`
+  and any other `at://` link `400 context_link_unsupported`. Workers that read them advertise
+  `context_atproto_posts_v1`; an older one refuses `at://` links and reads a post's web page as a page;
   `{ action: "read-pdf", id }` sends a context PDF or image to the session's own Claude or OpenAI model and stores the
   returned text beside it with the same privacy; `{ action: "remove", id }` deletes a context source and that
   text. Where `contextCardsEnabled` is `true`, whoever added a PDF or image may send `read-pdf` for it once, while it has

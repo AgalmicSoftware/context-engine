@@ -28,6 +28,9 @@ export const FEATURES = Object.freeze([
   'analysis_card_v1',
   // A session may keep its answers in its coordinator (answerStore); an older Worker refuses the key on save.
   ANSWER_STORE_FEATURE,
+  // A context link may be an at:// link to a Bluesky or Delvetown post, and such posts' web links are read
+  // through their networks' APIs; an older Worker refuses at:// links.
+  'context_atproto_posts_v1',
   // Context sources carry cards: /storage/context takes set-card and make-card, and lists show each card.
   'context_cards_v1',
   // A context link may be locked to some of the session's groups, as a file may.
