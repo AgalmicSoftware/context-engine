@@ -2,7 +2,9 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [0.9.54] - 2026-12-05
+
+A session's admins can let people who are not signed in see the usernames participants set. The setting is off unless turned on, needs a Worker update, and shows names only where the session's own reading rule admits someone signed out. The MCP takes version 0.9.54 because shared lists it bundles changed; its tools are the same.
 
 ### Session Worker — needs a Worker update
 
@@ -15,6 +17,7 @@ All notable changes to this project will be documented in this file.
 ### Site — available when the site deploys
 
 - **A switch for it in Settings.** Results visibility in a session's Settings has **Show usernames to signed-out visitors**, with its description in the "?", only where the session's Worker takes the setting. Someone signed out then sees the names in Results, with the usual mark while they load. In English and the 20 other languages.
+- **Deploy helper.** It deploys the 0.9.53 Worker bundles. A Worker updated from the site gets this release's.
 
 ## [0.9.53] - 2026-12-02
 
