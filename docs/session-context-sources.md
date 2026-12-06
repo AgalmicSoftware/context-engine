@@ -58,8 +58,9 @@ Sources (`shared/sessionContextSources.mjs`):
 
 | | Limit |
 |---|---|
-| File types | PDF; Markdown, plain text, CSV, JSON; PNG, JPEG and WebP images where [cards](#cards) are on |
+| File types | PDF; Word (.docx) and PowerPoint (.pptx), stored as their text; Markdown, plain text, CSV, JSON; PNG, JPEG and WebP images where [cards](#cards) are on |
 | PDF | 20 MB |
+| Word or PowerPoint file | 20 MB, and its text 1 MB |
 | Image | 5 MB |
 | Text file | 1 MB |
 | Link URL | 1,000 characters |
@@ -163,6 +164,26 @@ old record is removed through the session coordinator; if that fails, the new
 snapshot is withdrawn and the link stays as it was. The same checks
 apply to `fetch_url` and `fetch_image`, which question generation and image
 links use, so an `http://`, IP-address or local link is refused there too.
+
+## Word and PowerPoint files
+
+A Word (.docx) or PowerPoint (.pptx) file is turned into Markdown in the
+browser where it is added (`shared/contextOfficeText.mjs`, which the site loads
+only when such a file is chosen). The Markdown is stored as a text file named after the file
+(`report.docx.md`), under the access rule chosen for it, so every Session
+Worker takes it and the AI reads it as it reads any text file. The original
+file is not stored. A Word file gives its body's paragraphs, with headings
+and list items marked and each table row on a line of its own; a PowerPoint
+file gives each slide's text and speaker notes, in the presentation's order.
+Pictures, charts, comments, deleted text and field codes are left out. The
+older binary formats (.doc, .ppt) are not taken.
+
+Each file is a ZIP archive of XML parts. A small reader takes the parts it
+needs from the archive's directory and the platform's own deflate stream
+unpacks them, at most 32 MB a part and 64 MB a file, whatever the archive
+says of their sizes, so a crafted archive can't fill the memory. A file
+protected with a password, one with no text, and one that isn't a Word or
+PowerPoint file are refused with the reason.
 
 ## PDFs and images
 

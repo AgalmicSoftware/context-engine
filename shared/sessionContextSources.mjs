@@ -57,6 +57,28 @@ export const CONTEXT_FILE_TYPES = Object.freeze({
   webp: 'image/webp',
 });
 const CONTEXT_FILE_MIMES = new Set(Object.values(CONTEXT_FILE_TYPES));
+// Word and PowerPoint files, turned into Markdown where they are added (shared/contextOfficeText.mjs)
+// and stored as Markdown files: a Worker never takes one as it is.
+export const CONTEXT_OFFICE_TYPES = Object.freeze({
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+});
+export const CONTEXT_OFFICE_LIMITS = Object.freeze({
+  // The file as added, as large as a PDF may be.
+  fileBytes: 20 * 1024 * 1024,
+  // One XML part unpacked, and all the parts read from one file.
+  partBytes: 32 * 1024 * 1024,
+  unpackedBytes: 64 * 1024 * 1024,
+  entries: 10_000,
+  slides: 1000,
+});
+
+/** 'docx' or 'pptx' for a Word or PowerPoint file, from its type or name; else ''. */
+export const contextOfficeKind = ({ name = '', type = '' } = {}) => {
+  const declared = text(type).split(';')[0].toLowerCase();
+  const extension = /\.([a-z0-9]+)$/i.exec(text(name))?.[1]?.toLowerCase() || '';
+  return Object.keys(CONTEXT_OFFICE_TYPES).find((kind) => CONTEXT_OFFICE_TYPES[kind] === declared || kind === extension) || '';
+};
 const CONTEXT_IMAGE_MIMES = new Set([CONTEXT_FILE_TYPES.png, CONTEXT_FILE_TYPES.jpeg, CONTEXT_FILE_TYPES.webp]);
 
 /** True for an image a context source may be. */

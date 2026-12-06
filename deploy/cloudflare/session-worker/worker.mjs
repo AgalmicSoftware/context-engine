@@ -31799,7 +31799,7 @@ var init_atlasQuestionSummaries = __esm({
 });
 
 // shared/sessionContextSources.mjs
-var CONTEXT_ROLE, CONTEXT_TEXT_ROLE, CONTEXT_TAGS, CONTEXT_SOURCE_LIMITS, CONTEXT_FILE_TYPES, CONTEXT_FILE_MIMES, CONTEXT_IMAGE_MIMES, isContextImage, contextFileIsReadByAi, contextFileNoun, ADMINS_ONLY_ACCESS, text4, isRecord6, participantsMayAddContext, contextCardsOn, CONTEXT_AGENT_ADDER, NAME_CONTROLS, contextAdderProblem, groupIdList, groupLockedAccess, groupLockedIds, contextTagValue, contextRoleOf, isAdminsOnlyAccess, lockedGroupsOf, resolveContextFileType, contextFileByteLimit;
+var CONTEXT_ROLE, CONTEXT_TEXT_ROLE, CONTEXT_TAGS, CONTEXT_SOURCE_LIMITS, CONTEXT_FILE_TYPES, CONTEXT_FILE_MIMES, CONTEXT_OFFICE_TYPES, CONTEXT_OFFICE_LIMITS, CONTEXT_IMAGE_MIMES, isContextImage, contextFileIsReadByAi, contextFileNoun, ADMINS_ONLY_ACCESS, text4, isRecord6, participantsMayAddContext, contextCardsOn, CONTEXT_AGENT_ADDER, NAME_CONTROLS, contextAdderProblem, groupIdList, groupLockedAccess, groupLockedIds, contextTagValue, contextRoleOf, isAdminsOnlyAccess, lockedGroupsOf, resolveContextFileType, contextFileByteLimit;
 var init_sessionContextSources = __esm({
   "shared/sessionContextSources.mjs"() {
     CONTEXT_ROLE = "context";
@@ -31852,6 +31852,19 @@ var init_sessionContextSources = __esm({
       webp: "image/webp"
     });
     CONTEXT_FILE_MIMES = new Set(Object.values(CONTEXT_FILE_TYPES));
+    CONTEXT_OFFICE_TYPES = Object.freeze({
+      docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+    });
+    CONTEXT_OFFICE_LIMITS = Object.freeze({
+      // The file as added, as large as a PDF may be.
+      fileBytes: 20 * 1024 * 1024,
+      // One XML part unpacked, and all the parts read from one file.
+      partBytes: 32 * 1024 * 1024,
+      unpackedBytes: 64 * 1024 * 1024,
+      entries: 1e4,
+      slides: 1e3
+    });
     CONTEXT_IMAGE_MIMES = /* @__PURE__ */ new Set([CONTEXT_FILE_TYPES.png, CONTEXT_FILE_TYPES.jpeg, CONTEXT_FILE_TYPES.webp]);
     isContextImage = (contentType) => CONTEXT_IMAGE_MIMES.has(contentType);
     contextFileIsReadByAi = (contentType) => contentType === CONTEXT_FILE_TYPES.pdf || isContextImage(contentType);

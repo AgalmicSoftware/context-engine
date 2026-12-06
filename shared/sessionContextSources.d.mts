@@ -42,6 +42,19 @@ export const CONTEXT_FILE_TYPES: Readonly<{
   jpeg: 'image/jpeg';
   webp: 'image/webp';
 }>;
+export const CONTEXT_OFFICE_TYPES: Readonly<{
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+}>;
+export const CONTEXT_OFFICE_LIMITS: Readonly<{
+  fileBytes: number;
+  partBytes: number;
+  unpackedBytes: number;
+  entries: number;
+  slides: number;
+}>;
+/** 'docx' or 'pptx' for a Word or PowerPoint file, from its type or name; else ''. */
+export function contextOfficeKind(file?: { name?: string; type?: string }): '' | 'docx' | 'pptx';
 /** True for an image a context source may be. */
 export function isContextImage(contentType: unknown): boolean;
 /** True for a file whose text is the session's AI's reading of it: a PDF or an image. */

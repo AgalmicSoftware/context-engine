@@ -25,6 +25,10 @@ A session's admins can keep the Session Agent for people who have answered. A ne
 - **A switch for it.** The Session Agent's settings in `/new` and Settings have **Only people who have answered can ask**, with its description in the "?", in Settings only where the Worker takes it. While it is on, **Anyone can ask** is hidden. The Session Agent dialog tells someone who hasn't answered to answer first. In English and the 20 other languages.
 - **Asking for coordinator answers.** A session made from `/new?answerStore=coordinator-v1` sends the key with its settings; the save stops with an error if the Worker cannot keep answers there. No control is added to the page. The admin Backup panel restores version 2 archives.
 
+### Site — available when the site deploys
+
+- **Word and PowerPoint files as context.** The Context section on `/new`, on the session page and in Settings takes .docx and .pptx files up to 20 MB. The browser turns each into Markdown (paragraphs, headings, list items and table rows; each slide's text and speaker notes, in order) and stores that as a text file, so every Session Worker takes it; the original file is not stored, and its text may be up to 1 MB. Pictures, charts, comments and deleted text are left out. The reader loads only when such a file is chosen, and **Suggest questions** reads the text too. New messages are in English and the 20 other languages.
+
 ## [0.9.54] - 2026-12-05
 
 A session's admins can let people who are not signed in see the usernames participants set. The setting is off unless turned on, needs a Worker update, and shows names only where the session's own reading rule admits someone signed out. The MCP takes version 0.9.54 because shared lists it bundles changed; its tools are the same.

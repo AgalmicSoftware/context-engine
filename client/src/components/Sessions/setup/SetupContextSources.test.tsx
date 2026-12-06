@@ -102,7 +102,9 @@ describe('setup context files', () => {
     fireEvent.change(screen.getByTestId('ce-setup-context-file-input'), {
       target: { files: [new File(['x'], 'clip.mp4', { type: 'video/mp4' })] },
     });
-    expect(screen.getByText('Add a PDF, or a Markdown, plain text, CSV or JSON file.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Add a PDF, a Word or PowerPoint file, or a Markdown, plain text, CSV or JSON file.'),
+    ).toBeInTheDocument();
     // A new session has cards off unless they are turned on here, so setup takes no image yet.
     expect(screen.getByTestId('ce-setup-context-cards')).not.toBeChecked();
     expect(screen.getByTestId('ce-setup-context-file-input').getAttribute('accept')).not.toMatch(/image|\.png/);
