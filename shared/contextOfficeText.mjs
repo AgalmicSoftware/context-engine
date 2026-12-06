@@ -64,10 +64,13 @@ const zipEntries = (bytes) => {
   return entries;
 };
 
-// Reads the archive's parts, counting every byte unpacked against the file's whole budget.
+// Reads the archive's parts, counting every byte unpacked against the file's whole budget, and every
+// byte read against the file's size: parts don't overlap, so one part read again, or many names given
+// one part's bytes, can't have the same bytes unpacked over and over.
 const archiveOf = (bytes, inflateRaw) => {
   const entries = zipEntries(bytes);
   let unpacked = 0;
+  let packed = 0;
   const read = async (name) => {
     const entry = entries.get(name);
     if (!entry) return '';
@@ -75,13 +78,14 @@ const archiveOf = (bytes, inflateRaw) => {
     const at = entry.local;
     if (at + 30 > bytes.length || u32(bytes, at) !== 0x04034b50) throw fail('unreadable');
     const dataStart = at + 30 + u16(bytes, at + 26) + u16(bytes, at + 28);
-    if (dataStart + entry.packed > bytes.length) throw fail('unreadable');
+    packed += entry.packed;
+    if (dataStart + entry.packed > bytes.length || packed > bytes.length) throw fail('unreadable');
     const room = Math.min(LIMITS.partBytes, LIMITS.unpackedBytes - unpacked);
     if (entry.size > room) throw fail('too_large');
-    const packed = bytes.subarray(dataStart, dataStart + entry.packed);
+    const data = bytes.subarray(dataStart, dataStart + entry.packed);
     let part;
-    if (entry.method === 0) part = packed;
-    else if (entry.method === 8) part = await inflateRaw(packed, room);
+    if (entry.method === 0) part = data;
+    else if (entry.method === 8) part = await inflateRaw(data, room);
     else throw fail('unreadable');
     if (part.length > room) throw fail('too_large');
     unpacked += part.length;
@@ -96,12 +100,15 @@ const xmlText = (value) => value.replace(/&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|(lt|g
   const code = hex ? parseInt(hex, 16) : Number(dec);
   return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
 });
-const attribute = (tag, name) => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1] || '';
+const ATTRIBUTES = Object.fromEntries(['w:val', 'r:id', 'Id', 'Target', 'Type'].map((name) => [name, new RegExp(`\\s${name}="([^"]*)"`)]));
+const attribute = (tag, name) => ATTRIBUTES[name].exec(tag)?.[1] || '';
 const tidy = (lines) => lines.map((line) => line.trimEnd()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 
 // Every tag pattern below stops at the next '<' ([^<>]*, never [^>]*), and no pattern trims with
 // [ \t]+$: text with no '>' after many tags, or a long run of spaces, is then scanned once rather than
 // once for each place a match is tried, so a crafted part can't make reading it take quadratic time.
+// Matches are taken one at a time, never gathered first: a part of millions of tags then needs no
+// memory for them.
 
 // A Word body: paragraphs apart, with headings and list items marked, and each table row on a line of its own.
 // Deleted text and field codes, kept in their own elements, are left out.
@@ -142,33 +149,46 @@ const wordText = (xml) => {
 };
 
 // A slide's or a note's text: its paragraphs, in order.
-const slideText = (xml) => tidy([...xml.matchAll(/<a:t>([^<]*)<\/a:t>|<a:br\b[^<>]*\/>|<\/a:p>/g)]
-  .reduce((lines, [token, text]) => {
+const slideText = (xml) => {
+  const lines = [''];
+  for (const [token, text] of xml.matchAll(/<a:t>([^<]*)<\/a:t>|<a:br\b[^<>]*\/>|<\/a:p>/g)) {
     if (text !== undefined) lines[lines.length - 1] += xmlText(text);
     else if (token.startsWith('<a:br')) lines[lines.length - 1] += '\n';
     else lines.push('');
-    return lines;
-  }, ['']));
+  }
+  return tidy(lines);
+};
 
-// The targets a part's relationships name, by id, as paths in the archive.
-const relationships = (xml, base) => new Map([...xml.matchAll(/<Relationship\b[^<>]*>/g)].map(([tag]) => {
-  const target = attribute(tag, 'Target');
-  const path = target.startsWith('/') ? target.slice(1) : `${base}${target}`;
-  // A target goes up a folder with `..`, as a slide's notes do.
-  const parts = [];
-  for (const part of path.split('/')) part === '..' ? parts.pop() : parts.push(part);
-  return [attribute(tag, 'Id'), { target: parts.join('/'), type: attribute(tag, 'Type') }];
-}));
+// The targets a part's relationships name, by id, as paths in the archive: at most as many as an
+// archive may hold parts.
+const relationships = (xml, base) => {
+  const links = new Map();
+  let count = 0;
+  for (const [tag] of xml.matchAll(/<Relationship\b[^<>]*>/g)) {
+    if ((count += 1) > LIMITS.entries) break;
+    const target = attribute(tag, 'Target');
+    const path = target.startsWith('/') ? target.slice(1) : `${base}${target}`;
+    // A target goes up a folder with `..`, as a slide's notes do.
+    const parts = [];
+    for (const part of path.split('/')) part === '..' ? parts.pop() : parts.push(part);
+    links.set(attribute(tag, 'Id'), { target: parts.join('/'), type: attribute(tag, 'Type') });
+  }
+  return links;
+};
 
 const presentationText = async ({ names, read }) => {
   const links = relationships(await read('ppt/_rels/presentation.xml.rels'), 'ppt/');
   const inArchive = new Set(names);
-  const listed = [...(await read('ppt/presentation.xml')).matchAll(/<p:sldId\b[^<>]*>/g)]
-    .map(([tag]) => links.get(attribute(tag, 'r:id'))?.target)
-    .filter((name) => inArchive.has(name));
+  // The presentation's own list of its slides, each once.
+  const listed = new Set();
+  for (const [tag] of (await read('ppt/presentation.xml')).matchAll(/<p:sldId\b[^<>]*>/g)) {
+    const name = links.get(attribute(tag, 'r:id'))?.target;
+    if (inArchive.has(name)) listed.add(name);
+    if (listed.size >= LIMITS.slides) break;
+  }
   // Without the presentation's own list, slides go in their files' order.
   const number = (name) => Number(/(\d+)\.xml$/.exec(name)?.[1] || 0);
-  const slides = (listed.length ? listed : names.filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name)).sort((a, b) => number(a) - number(b)))
+  const slides = (listed.size ? [...listed] : names.filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name)).sort((a, b) => number(a) - number(b)))
     .slice(0, LIMITS.slides);
   const parts = [];
   for (const [index, slide] of slides.entries()) {

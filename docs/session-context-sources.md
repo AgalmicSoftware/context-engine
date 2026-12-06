@@ -191,7 +191,8 @@ older binary formats (.doc, .ppt) are not taken.
 Each file is a ZIP archive of XML parts. A small reader takes the parts it
 needs from the archive's directory and the platform's own deflate stream
 unpacks them, at most 32 MB a part and 64 MB a file, whatever the archive
-says of their sizes, so a crafted archive can't fill the memory. A file
+says of their sizes, and no part's bytes twice, so a crafted archive can't
+fill the memory or keep the reader busy. A file
 protected with a password, one with no text, and one that isn't a Word or
 PowerPoint file are refused with the reason. The MCP checks the text for
 secrets as it checks any text file's.

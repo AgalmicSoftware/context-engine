@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { inflateRawSync } from 'node:zlib';
 
 import { contextOfficeText } from '../../shared/contextOfficeText.mjs';
 import { CONTEXT_OFFICE_LIMITS, contextOfficeKind } from '../../shared/sessionContextSources.mjs';
@@ -119,4 +122,53 @@ test('crafted text takes time in step with its size, not its square', async () =
   assert.deepEqual(await contextOfficeText(deck, 'pptx'), { ok: true, text: '## Slide 1\n\nSlide' });
   const elapsed = performance.now() - started;
   assert.ok(elapsed < 3000, `${Math.round(elapsed)} ms`);
+});
+
+test('no part’s bytes are unpacked twice, however many listings or names point at them', async () => {
+  let inflated = 0;
+  const inflateRaw = async (bytes) => {
+    inflated += 1;
+    return inflateRawSync(bytes);
+  };
+  // A slide listed a thousand times is one slide, read once.
+  const listed = zip([
+    { name: 'ppt/presentation.xml', text: '<p:sldId r:id="rId1"/>'.repeat(1000) },
+    { name: 'ppt/_rels/presentation.xml.rels', text: '<Relationship Id="rId1" Target="slides/slide1.xml"/>' },
+    { name: 'ppt/slides/slide1.xml', text: slide(['Once']) },
+  ]);
+  assert.deepEqual(await contextOfficeText(listed, 'pptx', { inflateRaw }), { ok: true, text: '## Slide 1\n\nOnce' });
+  assert.equal(inflated, 3, 'the list, its links and the slide');
+  // A thousand slide names given one part's bytes, most of the file: reading them again is refused.
+  inflated = 0;
+  const shared = zip([
+    { name: 'ppt/slides/slide1.xml', bytes: randomBytes(100_000) },
+    ...Array.from({ length: 999 }, (_, index) => ({ name: `ppt/slides/slide${index + 2}.xml`, sharing: 'ppt/slides/slide1.xml' })),
+  ]);
+  assert.equal((await contextOfficeText(shared, 'pptx', { inflateRaw })).reason, 'unreadable');
+  assert.equal(inflated, 1);
+});
+
+test('a part of millions of tags is read within a small memory', () => {
+  // Parts as large as a part may be, of the shortest tags: gathering every match first needed more than
+  // 512 MB for each. Here Node has 256 MB.
+  const script = `
+    import { contextOfficeText } from ${JSON.stringify(new URL('../../shared/contextOfficeText.mjs', import.meta.url).href)};
+    import { officeZip } from ${JSON.stringify(new URL('../helpers/officeZip.mjs', import.meta.url).href)};
+    const fill = (tag, head = '') => head + tag.repeat(Math.floor((${CONTEXT_OFFICE_LIMITS.partBytes} - head.length) / tag.length));
+    const slide = { name: 'ppt/slides/slide1.xml', text: '<a:p><a:t>x</a:t></a:p>' };
+    const decks = [
+      () => [{ name: 'ppt/presentation.xml', text: fill('<p:sldId>') }, slide],
+      () => [{ name: 'ppt/_rels/presentation.xml.rels', text: fill('<Relationship>') }, slide],
+      () => [{ name: 'ppt/slides/slide1.xml', text: fill('</a:p>', '<a:t>x</a:t>') }],
+    ];
+    const texts = [];
+    for (const deck of decks) texts.push((await contextOfficeText(officeZip(deck()), 'pptx')).text);
+    console.log(JSON.stringify(texts));
+  `;
+  const child = spawnSync(process.execPath, ['--max-old-space-size=256', '--input-type=module', '-e', script], {
+    encoding: 'utf8',
+    timeout: 120_000,
+  });
+  assert.equal(child.status, 0, child.stderr.slice(-500));
+  assert.deepEqual(JSON.parse(child.stdout), Array(3).fill('## Slide 1\n\nx'));
 });
