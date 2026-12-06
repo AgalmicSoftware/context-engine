@@ -176,9 +176,10 @@ them; only that API's host is fetched, on every redirect too
 
 ## Word and PowerPoint files
 
-A Word (.docx) or PowerPoint (.pptx) file is turned into Markdown in the
-browser where it is added (`shared/contextOfficeText.mjs`, which the site loads
-only when such a file is chosen). The Markdown is stored as a text file named after the file
+A Word (.docx) or PowerPoint (.pptx) file is turned into Markdown where it is
+added: in the browser, or by the MCP on the agent's machine
+(`shared/contextOfficeText.mjs`, which the site loads only when such a file is
+chosen). The Markdown is stored as a text file named after the file
 (`report.docx.md`), under the access rule chosen for it, so every Session
 Worker takes it and the AI reads it as it reads any text file. The original
 file is not stored. A Word file gives its body's paragraphs, with headings
@@ -192,7 +193,8 @@ needs from the archive's directory and the platform's own deflate stream
 unpacks them, at most 32 MB a part and 64 MB a file, whatever the archive
 says of their sizes, so a crafted archive can't fill the memory. A file
 protected with a password, one with no text, and one that isn't a Word or
-PowerPoint file are refused with the reason.
+PowerPoint file are refused with the reason. The MCP checks the text for
+secrets as it checks any text file's.
 
 ## PDFs and images
 

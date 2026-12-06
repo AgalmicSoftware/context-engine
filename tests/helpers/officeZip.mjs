@@ -40,3 +40,13 @@ export const officeZip = (parts) => {
   return new Uint8Array(Buffer.concat([...locals, directory, end]));
 };
 
+// A Word file whose body is these paragraphs, already escaped as XML; `flags` marks its body part.
+export const wordFile = (paragraphs, { flags = 0 } = {}) => officeZip([
+  { name: '[Content_Types].xml', text: '<Types/>' },
+  {
+    name: 'word/document.xml',
+    flags,
+    text: `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraphs
+      .map((paragraph) => `<w:p><w:r><w:t>${paragraph}</w:t></w:r></w:p>`).join('')}</w:body></w:document>`,
+  },
+]);

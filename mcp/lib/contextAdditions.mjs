@@ -1,15 +1,18 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { contextOfficeText } from '../../shared/contextOfficeText.mjs';
 import { looksSecret } from '../../shared/secretText.mjs';
 import {
   ADMINS_ONLY_ACCESS,
   CONTEXT_FILE_TYPES,
+  CONTEXT_OFFICE_LIMITS,
   CONTEXT_ROLE,
   CONTEXT_SOURCE_LIMITS,
   CONTEXT_TAGS,
   agentAdderTags,
   contextFileByteLimit,
   contextFileNoun,
+  contextOfficeKind,
   groupLockedAccess,
   isContextImage,
   resolveContextFileType,
@@ -17,8 +20,9 @@ import {
 
 // What an agent adds to a session's context: a local file, a note it writes,
 // or a link the Session Worker reads. Files and notes are stored as the web
-// app stores a participant's file, marked as an agent's; no text that looks
-// like a key, token or password is sent.
+// app stores a participant's file, marked as an agent's, and a Word or
+// PowerPoint file as the Markdown of its text, as the web app stores one; no
+// text that looks like a key, token or password is sent.
 
 const MIB = 1024 * 1024;
 const PDF = CONTEXT_FILE_TYPES.pdf;
@@ -48,14 +52,20 @@ export const workerReadsContext = (config) => {
     word(access.encryption) !== 'lit' && word(access.mode) !== 'lit_encrypted';
 };
 
-/** The invitation join_session and get_session show, with the limits; links and images only where the session takes them. */
-export const contextInvitation = ({ links, images = false }) => ({
+/**
+ * The invitation join_session and get_session show, with the limits; links, images and posts' at:// links
+ * only where the session takes them.
+ */
+export const contextInvitation = ({ links, images = false, posts = false }) => ({
   invitation: `You’re invited to add context to this session: ${links ? 'a file, a link or text' : 'a file or text'}. Everyone in the session will see it.`,
   how: `Call add_context with exactly one of file (a local path)${links ? ', url' : ''} or text (with an optional title). Pass adminsOnly to show it to the session’s admins alone.`,
   limits: {
-    file: `PDF up to ${megabytes(CONTEXT_SOURCE_LIMITS.pdfBytes)}; ${images ? `a PNG, JPEG or WebP image up to ${megabytes(CONTEXT_SOURCE_LIMITS.imageBytes)}; ` : ''}Markdown, plain text, CSV or JSON up to ${megabytes(CONTEXT_SOURCE_LIMITS.textFileBytes)}.`,
+    file: `PDF up to ${megabytes(CONTEXT_SOURCE_LIMITS.pdfBytes)}; a Word or PowerPoint file up to ${megabytes(CONTEXT_OFFICE_LIMITS.fileBytes)}, added as its text; ${images ? `a PNG, JPEG or WebP image up to ${megabytes(CONTEXT_SOURCE_LIMITS.imageBytes)}; ` : ''}Markdown, plain text, CSV or JSON up to ${megabytes(CONTEXT_SOURCE_LIMITS.textFileBytes)}.`,
     ...(links
-      ? { url: `A public https:// page of up to ${megabytes(CONTEXT_SOURCE_LIMITS.pageBytes)}, which the Session Worker reads once; the link up to ${CONTEXT_SOURCE_LIMITS.urlChars} characters.` }
+      ? {
+        url: `A public https:// page of up to ${megabytes(CONTEXT_SOURCE_LIMITS.pageBytes)}, which the Session Worker reads once; the link up to ${CONTEXT_SOURCE_LIMITS.urlChars} characters.${
+          posts ? ' A Bluesky or Delvetown post may be given by its at:// link or its page, and is read with the posts around it.' : ''}`,
+      }
       : {}),
     text: `Up to ${megabytes(CONTEXT_SOURCE_LIMITS.textFileBytes)}, stored as a Markdown file; a title up to ${CONTEXT_SOURCE_LIMITS.titleChars} characters.`,
   },
@@ -73,10 +83,16 @@ const refuseSecret = (value, what) => {
   }
 };
 
-/** A link to add, checked as far as the agent can: the Worker applies its strict link policy. */
-export const checkContextLink = ({ url, title }) => {
+/**
+ * A link to add, checked as far as the agent can: the Worker applies its strict link policy. `posts` says
+ * whether the Worker reads a post's at:// link.
+ */
+export const checkContextLink = ({ url, title, posts = false }) => {
   const link = String(url ?? '').trim();
-  if (!/^https:\/\/\S+$/i.test(link)) throw new Error('Pass an https:// link to a public page.');
+  if (/^at:\/\//i.test(link) && !posts) throw new Error('This session’s Worker doesn’t read at:// links yet.');
+  if (!/^(?:https|at):\/\/\S+$/i.test(link)) {
+    throw new Error(posts ? 'Pass an https:// link to a public page, or an at:// link to a Bluesky or Delvetown post.' : 'Pass an https:// link to a public page.');
+  }
   if (link.length > CONTEXT_SOURCE_LIMITS.urlChars) throw new Error(`The link must be ${CONTEXT_SOURCE_LIMITS.urlChars} characters or fewer.`);
   const name = plain(title);
   if (name.length > CONTEXT_SOURCE_LIMITS.titleChars) throw new Error(`The title must be ${CONTEXT_SOURCE_LIMITS.titleChars} characters or fewer.`);
@@ -110,11 +126,13 @@ export const readContextFile = async (filePath, { stateDir, images = false }) =>
   if (!stat.isFile()) throw new Error(`${given} is not a file.`);
   // The type comes from the file itself, not a link's name for it.
   const name = path.basename(real);
+  const office = contextOfficeKind({ name });
+  if (office) return readOfficeFile(real, name, office, stat.size);
   const contentType = resolveContextFileType({ name });
   if (!contentType) {
     throw new Error(images
-      ? 'Add a PDF, a PNG, JPEG or WebP image, or a Markdown, plain text, CSV or JSON file.'
-      : 'Add a PDF, or a Markdown, plain text, CSV or JSON file.');
+      ? 'Add a PDF, a Word or PowerPoint file, a PNG, JPEG or WebP image, or a Markdown, plain text, CSV or JSON file.'
+      : 'Add a PDF, a Word or PowerPoint file, or a Markdown, plain text, CSV or JSON file.');
   }
   if (isContextImage(contentType) && !images) {
     throw new Error('This session takes images only once an admin turns on Context cards in its settings.');
@@ -139,6 +157,27 @@ export const readContextFile = async (filePath, { stateDir, images = false }) =>
     refuseSecret(content, name);
   }
   return { name: name.slice(0, MAX_FILE_NAME), contentType, bytes };
+};
+
+const OFFICE_REFUSALS = {
+  encrypted: (name) => `${name} is protected with a password. Save a copy without one to add it.`,
+  empty: (name) => `${name} has no text to add.`,
+};
+
+// A Word or PowerPoint file as the Markdown file of its text, checked as a text file is.
+const readOfficeFile = async (real, name, kind, size) => {
+  const tooLarge = () => new Error(`${name} is larger than ${megabytes(CONTEXT_OFFICE_LIMITS.fileBytes)}, the most for a Word or PowerPoint file.`);
+  if (size > CONTEXT_OFFICE_LIMITS.fileBytes) throw tooLarge();
+  const bytes = await fs.readFile(real);
+  if (bytes.length > CONTEXT_OFFICE_LIMITS.fileBytes) throw tooLarge();
+  const read = await contextOfficeText(bytes, kind);
+  if (!read.ok) throw new Error(OFFICE_REFUSALS[read.reason]?.(name) || `${name} could not be read as a Word or PowerPoint file.`);
+  const text = Buffer.from(read.text, 'utf8');
+  if (text.length > CONTEXT_SOURCE_LIMITS.textFileBytes) {
+    throw new Error(`The text of ${name} is larger than ${megabytes(CONTEXT_SOURCE_LIMITS.textFileBytes)}, the most for a text file.`);
+  }
+  refuseSecret(read.text, name);
+  return { name: `${name.slice(0, MAX_FILE_NAME - 3)}.md`, contentType: CONTEXT_FILE_TYPES.md, bytes: text };
 };
 
 /** A note the agent writes, as a Markdown file named by its title, or else its first line. */

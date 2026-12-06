@@ -697,10 +697,16 @@ unknown `CE_MCP_*` name.
   alone (`adminsOnly`), or for the members of up to 20 of its groups
   (`groups`, by the IDs `get_session` lists): belonging to any one of them is
   enough, and admins always see it. A link for groups needs a Worker that
-  advertises `context_link_groups_v1`. Files are
-  a PDF up to 20 MB, a PNG, JPEG or WebP image up to 5 MB (only where the
+  advertises `context_link_groups_v1`. A link may also be a Bluesky or
+  Delvetown post's `at://` link where the Worker advertises
+  `context_atproto_posts_v1` (the invitation says so); the Worker reads it
+  from that network's public API. Files are
+  a PDF up to 20 MB, a Word (.docx) or PowerPoint (.pptx) file up to 20 MB,
+  a PNG, JPEG or WebP image up to 5 MB (only where the
   session has context cards on; the invitation lists images only then), or
-  Markdown, plain text, CSV or JSON up to 1 MB. A PDF or image gives the
+  Markdown, plain text, CSV or JSON up to 1 MB. A Word or PowerPoint file is
+  added as a Markdown file of its text, read on this machine and checked for
+  secrets like any text file; its text may be up to 1 MB. A PDF or image gives the
   session's AI no text until that AI has read it. Where a session has context
   cards on, whoever adds one may have it read once, as one of their AI uses
   for the day; `add_context` asks for that unless `analyze` is false, waits up

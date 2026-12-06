@@ -13,6 +13,8 @@ import { callSessionConfigCoordinator } from '../../workers/sessionCorsWorker/se
 import { createParticipant } from '../../mcp/lib/participant.mjs';
 import { AGENT_NAME_ADVICE } from '../../shared/agentParticipationGuide.mjs';
 import { createWorkerClient } from '../../mcp/lib/workerClient.mjs';
+import { RKEY, WRITER, blueskyThread, jsonResponse, threadUrl } from '../../workers/sessionCorsWorker/contextAtprotoPostsFixture.mjs';
+import { wordFile } from '../helpers/officeZip.mjs';
 
 // End to end: agents using the Context Engine MCP participant layer against
 // the real Session Worker, stored exactly like web-client participants.
@@ -1190,6 +1192,50 @@ test('an agent adds a file, a link and a note that everyone sees as its own, and
   assert.equal((await loadParticipantContextSources({ env, slug: SLUG, config: sessionConfig() })).sources.length, 3);
 });
 
+test('an agent adds a post by its at:// link, and a Word file as the Markdown of its text', async (t) => {
+  const env = createEnv([sessionConfig()]);
+  const kami = await createAgent(env, 'Test Kami', []);
+  t.after(() => fs.rm(kami.stateDir, { recursive: true, force: true }));
+  const joined = await kami.participant.joinSession({ link: LINK });
+  assert.match(joined.addingContext.limits.url, / A Bluesky or Delvetown post may be given by its at:\/\/ link or its page/);
+
+  const post = `at://${WRITER}/app.bsky.feed.post/${RKEY}`;
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    assert.equal(String(url), threadUrl('public.api.bsky.app', 'app.bsky.feed.getPostThread', post));
+    return jsonResponse(blueskyThread());
+  });
+  const link = await kami.participant.addContext({ url: post });
+  assert.deepEqual([link.added, link.url], ['link', `https://bsky.app/profile/${WRITER}/post/${RKEY}`]);
+  assert.match(link.title, /^Writer \(@writer\.example\.com\) on Bluesky: That’s just science/);
+
+  const brief = path.join(kami.stateDir, '..', `kami-brief-${process.pid}.docx`);
+  await fs.writeFile(brief, wordFile(['Residents asked for evening sessions.']));
+  t.after(() => fs.rm(brief, { force: true }));
+  const file = await kami.participant.addContext({ file: brief });
+  assert.deepEqual([file.added, file.name], ['file', `${path.basename(brief)}.md`]);
+
+  const { sources } = await loadParticipantContextSources({ env, slug: SLUG, config: sessionConfig() });
+  const texts = Object.fromEntries(sources.map(({ title, text }) => [title, text]));
+  assert.equal(texts[`${path.basename(brief)}.md`], 'Residents asked for evening sessions.');
+  assert.match(texts[link.title], /^Bluesky post by Writer \(@writer\.example\.com\), 2026-11-28T17:58:10\.156Z:\nThat’s just science/);
+});
+
+test('a Worker that doesn’t read posts invites no at:// link, and an agent’s is refused before anything is fetched', async (t) => {
+  const env = createEnv([sessionConfig()]);
+  const seen = [];
+  const older = workerWith(env, seen, (pathname, init, send) => pathname === '/capabilities'
+    ? send().then((response) => editJson(response, (body) => ({ ...body, features: body.features.filter((feature) => feature !== 'context_atproto_posts_v1') })))
+    : null);
+  const kami = await createAgent(env, 'Test Kami', seen, older);
+  t.after(() => fs.rm(kami.stateDir, { recursive: true, force: true }));
+  const joined = await kami.participant.joinSession({ link: LINK });
+  assert.doesNotMatch(joined.addingContext.limits.url, /at:\/\//);
+  t.mock.method(globalThis, 'fetch', async () => assert.fail('nothing is fetched'));
+  await assert.rejects(kami.participant.addContext({ url: `at://${WRITER}/app.bsky.feed.post/${RKEY}` }),
+    /^Error: This session’s Worker doesn’t read at:\/\/ links yet\.$/);
+  assert.equal(seen.some((call) => new URL(call.url).pathname === '/storage/context'), false);
+});
+
 // A session with cards on, whose AI is Claude with a key that is only a placeholder.
 const cardSessionEnv = async (overrides = {}) => {
   const config = { ...sessionConfig(), contextCardsEnabled: true, ...overrides };
@@ -1411,7 +1457,8 @@ test('in a session with cards off, an agent’s list shows the sources without c
   const kami = await createAgent(env, 'Test Kami', []);
   t.after(() => fs.rm(kami.stateDir, { recursive: true, force: true }));
   const joined = await kami.participant.joinSession({ link: LINK });
-  assert.equal(joined.addingContext.limits.file, 'PDF up to 20 MB; Markdown, plain text, CSV or JSON up to 1 MB.');
+  assert.equal(joined.addingContext.limits.file,
+    'PDF up to 20 MB; a Word or PowerPoint file up to 20 MB, added as its text; Markdown, plain text, CSV or JSON up to 1 MB.');
   t.mock.method(globalThis, 'fetch', async () => assert.fail('no AI is asked where cards are off'));
   await kami.participant.addContext({ text: 'Residents asked for evening sessions.', title: 'Evenings' });
   const listed = await kami.participant.listContext();

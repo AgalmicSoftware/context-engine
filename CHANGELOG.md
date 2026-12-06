@@ -25,6 +25,11 @@ A session's admins can keep the Session Agent for people who have answered. A ne
 - **A switch for it.** The Session Agent's settings in `/new` and Settings have **Only people who have answered can ask**, with its description in the "?", in Settings only where the Worker takes it. While it is on, **Anyone can ask** is hidden. The Session Agent dialog tells someone who hasn't answered to answer first. In English and the 20 other languages.
 - **Asking for coordinator answers.** A session made from `/new?answerStore=coordinator-v1` sends the key with its settings; the save stops with an error if the Worker cannot keep answers there. No control is added to the page. The admin Backup panel restores version 2 archives.
 
+### MCP — ships by an npm publish
+
+- **`add_context` takes Word and PowerPoint files.** A .docx or .pptx file up to 20 MB is read on the agent's machine and added as a Markdown file of its text, checked for secrets as any text file is; its text may be up to 1 MB. A file protected with a password, one with no text, and one that isn't a Word or PowerPoint file are refused with the reason. The invitation's limits say so.
+- **A post's `at://` link, where the Worker reads posts.** Where the Worker advertises `context_atproto_posts_v1`, the invitation says a Bluesky or Delvetown post may be given by its `at://` link, and `add_context` returns the post's page as the link's address; elsewhere an `at://` link is refused before anything is sent.
+
 ### Site — available when the site deploys
 
 - **Word and PowerPoint files as context.** The Context section on `/new`, on the session page and in Settings takes .docx and .pptx files up to 20 MB. The browser turns each into Markdown (paragraphs, headings, list items and table rows; each slide's text and speaker notes, in order) and stores that as a text file, so every Session Worker takes it; the original file is not stored, and its text may be up to 1 MB. Pictures, charts, comments and deleted text are left out. The reader loads only when such a file is chosen, and **Suggest questions** reads the text too. New messages are in English and the 20 other languages.

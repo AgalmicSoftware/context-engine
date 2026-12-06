@@ -124,6 +124,8 @@ const CONTEXT_NOT_READ = 'Not read by the session’s AI, so it gives the AI no 
 const NO_CONTEXT_SOURCES = 'This session keeps no context files or links where an agent can list them.';
 const CONTEXT_NO_LINKS = 'This session’s Worker doesn’t take links from participants yet. You can add a file or text.';
 const CONTEXT_NO_FETCH = 'This session doesn’t let you have its Worker fetch pages, so it takes no links from you. You can add a file or text.';
+// A Worker that reads a Bluesky or Delvetown post from its at:// link says so.
+const CONTEXT_POSTS_FEATURE = 'context_atproto_posts_v1';
 const CONTEXT_RATE_LIMITED = 'The session’s Worker is rate limiting you, so nothing was added. Retry in a few minutes; if it still refuses, you may have reached the session’s daily limit for your address, which clears within a day.';
 
 // Reading a session from its link without joining it: what the read tools say, and why a private one stays shut.
@@ -801,6 +803,7 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
       addingContext: contextInvitation({
         links: features.includes('participant_context_links_v1') && mayAddLinks(ctx, sessionConfig),
         images: contextCardsOn(sessionConfig),
+        posts: features.includes(CONTEXT_POSTS_FEATURE),
       }),
     };
   };
@@ -2308,7 +2311,9 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
       }
       try {
         if (kind === 'url') {
-          const link = checkContextLink({ url, title });
+          // An at:// link names a post, which only a Worker that says it reads posts can fetch.
+          const posts = /^\s*at:\/\//i.test(String(url)) && !!(await ctx.client.readFeatures())?.includes(CONTEXT_POSTS_FEATURE);
+          const link = checkContextLink({ url, title, posts });
           checkpoint();
           const result = await ctx.client.contextAction({
             action: 'add-link',
@@ -2320,7 +2325,8 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
             ...(adderName ? { adderName } : {}),
           }, { signal });
           const source = isRecord(result?.source) ? result.source : {};
-          return { session: ctx.info.slug, added: 'link', id: text(source.id), url: link.url, title: text(source.title) || link.title, visibleTo };
+          // A post's link is stored as its page.
+          return { session: ctx.info.slug, added: 'link', id: text(source.id), url: text(source.url) || link.url, title: text(source.title) || link.title, visibleTo };
         }
         const upload = kind === 'file'
           ? await readContextFile(file, { stateDir: config.stateDir, images: contextCardsOn(sessionConfig) })
