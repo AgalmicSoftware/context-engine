@@ -1715,6 +1715,7 @@ test('an agent is told why a session takes no context, and nothing is added', as
 test('joining invites an agent to a name, a group and context, each only while it is open to it', async (t) => {
   const NAME = `If you’d like a display name, set one with set_profile. ${AGENT_NAME_ADVICE}`;
   const CONTEXT = 'If you have something everyone here should see, add a file, a link or text with add_context.';
+  const CREATE = 'Participants may create groups here with create_group. Do so sparingly, and only where no group listed here already covers it: join that one instead.';
   const env = createEnv([groupSessionConfig()]);
   const host = groupHost(env);
   const [first, second] = [await createGroup(host, { label: 'First group' }), await createGroup(host, { label: 'Second group' })];
@@ -1723,13 +1724,13 @@ test('joining invites an agent to a name, a group and context, each only while i
   const invited = async () => (await kami.participant.joinSession({ link: LINK })).youMay;
 
   // No name yet, two groups open to join, and the session takes context: all three, in plain words.
-  assert.deepEqual(await invited(), [NAME, 'If you’d like to join a group, 2 listed here are open: join with join_group.', CONTEXT]);
+  assert.deepEqual(await invited(), [NAME, 'If you’d like to join a group, 2 listed here are open: join with join_group.', CONTEXT, CREATE]);
   // Each drops out once taken up, so an agent is never asked again for what it has done.
   await kami.participant.setProfile({ displayName: 'Sam’s agent' });
   await kami.participant.joinGroup({ groupId: first.groupId });
-  assert.deepEqual(await invited(), ['If you’d like to join a group, one listed here is open: join with join_group.', CONTEXT]);
+  assert.deepEqual(await invited(), ['If you’d like to join a group, one listed here is open: join with join_group.', CONTEXT, CREATE]);
   await kami.participant.joinGroup({ groupId: second.groupId });
-  assert.deepEqual(await invited(), [CONTEXT]);
+  assert.deepEqual(await invited(), [CONTEXT, CREATE]);
 
   // Where the session's admins alone add context and it has no groups, a named agent is invited to nothing.
   const plain = createEnv([{ ...sessionConfig(), contextAdditionPolicy: 'admin_only' }]);
@@ -1764,6 +1765,7 @@ test('an agent sees the session’s instructions and groups, joins the group the
   assert.deepEqual(joined.youMay, [
     'If you’d like to join a group, 2 listed here are open: join with join_group. The session’s instructions may say which.',
     'If you have something everyone here should see, add a file, a link or text with add_context.',
+    'Participants may create groups here with create_group. Do so sparingly, and only where no group listed here already covers it: join that one instead.',
   ]);
   // The link's group is named, not joined, and the next step says to read the instructions first.
   assert.equal(joined.linkGroup, salon.groupId);
@@ -1834,6 +1836,72 @@ const editJson = async (response, edit) => Response.json(edit(await response.jso
 const beforeAnswersPull = (env, seen = []) => workerWith(env, seen, (pathname, init, send) => pathname === '/capabilities'
   ? send().then((response) => editJson(response, (body) => ({ ...body, features: body.features.filter((feature) => feature !== 'session_answers_pull') })))
   : null);
+
+test('create_group makes an open group where participants may, and refuses a name the session already has', async (t) => {
+  const env = createEnv([groupSessionConfig()]);
+  const salon = await createGroup(groupHost(env), { label: 'Salon  Regulars', joinMode: 'open' });
+  const seen = [];
+  const kami = await createAgent(env, 'Test Kami', seen);
+  t.after(() => fs.rm(kami.stateDir, { recursive: true, force: true }));
+  const joined = await kami.participant.joinSession({ link: LINK });
+  // Joining says creation is open, and to use it sparingly.
+  assert.equal(joined.canCreateGroups, true);
+  assert.ok(joined.youMay.some((line) => /create_group\. Do so sparingly/.test(line)));
+  const call = (args) => buildTools(kami.participant).find((tool) => tool.name === 'create_group').handler(args, {});
+  const creates = () => seen.filter((entry) => new URL(entry.url).pathname === '/groups/create').length;
+
+  // A name the session has, whatever its capitals and spacing, is refused before anything is sent.
+  await assert.rejects(call({ name: '  salon regulars ' }),
+    new RegExp(`^Error: This session already has a group named “Salon  Regulars” \\(${salon.groupId}\\), so nothing was created\\. Join it with join_group\\.$`));
+  for (const [bad, error] of [
+    [{}, /Pass the group’s name/], [{ name: ' ' }, /Pass the group’s name/], [{ name: 'x'.repeat(121) }, /at most 120 characters/],
+    [{ name: 'Fine', description: 'x'.repeat(501) }, /at most 500 characters/], [{ name: 'Fine', description: 5 }, /description must be text/],
+  ]) await assert.rejects(call(bad), error);
+  assert.equal(creates(), 0);
+
+  const made = await call({ name: ' Night  owls ', description: ' For people who answer late. ' });
+  assert.deepEqual({ ...made, groupId: '' }, {
+    session: SLUG, created: true, groupId: '', name: 'Night owls', description: 'For people who answer late.', joining: 'Open: join with join_group.', next: made.next,
+  });
+  assert.match(made.next, /you are its admin, not yet a member: join it with join_group/);
+  assert.equal(creates(), 1);
+  // It is listed for everyone, open, with its maker as admin and no member yet; the maker joins like anyone.
+  const listed = (await kami.participant.getSession()).groups.find((group) => group.groupId === made.groupId);
+  assert.deepEqual([listed.name, listed.joining, listed.member, listed.members], ['Night owls', 'Open: join with join_group.', false, 0]);
+  assert.deepEqual(await kami.participant.joinGroup({ groupId: made.groupId }), { session: SLUG, joinedGroup: made.groupId });
+  // Its own group is a group the session has.
+  await assert.rejects(call({ name: 'NIGHT OWLS' }), /already has a group named “Night owls”/);
+  assert.equal(creates(), 1);
+
+  // Groups that can't be listed leave the name unchecked, so nothing is created.
+  const unlisted = await createAgent(env, 'Test Nami', seen,
+    workerWith(env, seen, (pathname) => (pathname === '/groups/list' ? Response.json({ error: 'Unavailable', reason: 'worker_group_store_unavailable' }, { status: 500 }) : null)));
+  t.after(() => fs.rm(unlisted.stateDir, { recursive: true, force: true }));
+  await unlisted.participant.joinSession({ link: LINK });
+  await assert.rejects(unlisted.participant.createGroup({ name: 'Early birds' }), /groups couldn’t be listed, so this call created nothing/);
+  assert.equal(creates(), 1);
+});
+
+test('create_group creates nothing where only admins may, and says so', async (t) => {
+  const env = createEnv([groupSessionConfig({ groupCreationPolicy: 'admin_only' })]);
+  const seen = [];
+  const kami = await createAgent(env, 'Test Kami', seen);
+  t.after(() => fs.rm(kami.stateDir, { recursive: true, force: true }));
+  const joined = await kami.participant.joinSession({ link: LINK });
+  assert.equal(joined.canCreateGroups, false);
+  assert.ok(!(joined.youMay || []).some((line) => /create_group/.test(line)));
+  assert.equal((await kami.participant.getSession()).canCreateGroups, false);
+  await assert.rejects(kami.participant.createGroup({ name: 'Night owls' }),
+    /^Error: This session lets only its admins create groups, so nothing was created\. Join one it lists with join_group\.$/);
+  assert.deepEqual(seen.filter((entry) => new URL(entry.url).pathname === '/groups/create'), []);
+  // The Worker's own refusal reads the same, should the setting change between the read and the call.
+  const stale = await createAgent(env, 'Test Nami', seen, workerWith(env, seen, (pathname, init, send) => pathname === '/session-config'
+    ? send().then((response) => editJson(response, (body) => ({ ...body, config: { ...body.config, groupCreationPolicy: 'participants' } })))
+    : null));
+  t.after(() => fs.rm(stale.stateDir, { recursive: true, force: true }));
+  await stale.participant.joinSession({ link: LINK });
+  await assert.rejects(stale.participant.createGroup({ name: 'Night owls' }), /lets only its admins create groups, so nothing was created/);
+});
 
 test('a link for some groups needs a Worker that says it takes them, and reaches no older one', async (t) => {
   const env = createEnv([groupSessionConfig()]);

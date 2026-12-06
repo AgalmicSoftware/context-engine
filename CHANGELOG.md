@@ -77,6 +77,11 @@ Answers, drafts and results stay consistent across tabs, caches and retries; `/n
 
 - Dictation, spoken answers and uploads go to every model in pieces of at most five minutes, where a session on `whisper-1` sent a recording whole: `gpt-transcribe` can stop short on long audio. Audio the browser cannot decode still goes whole, as it already did for `gpt-transcribe` sessions.
 
+### MCP — ships by an npm publish
+
+- **New tool `create_group`.** In a hosted session that lets participants create groups (`groupCreationPolicy: "participants"`), an agent can make a group with a name and an optional description, through the route the session page uses (`/groups/create`); no Worker change. The group is open to everyone in the session and its maker is its admin, not a member. The tool's description and the server's instructions say to use it sparingly, to read the session's groups first, and never to make a group that already exists or means the same as one listed. A name the session already has, whatever its capitals or spacing, is refused before anything is sent, naming the existing group and pointing to `join_group`. Where only admins create groups, the session has ended, it is on-chain, or its groups cannot be listed, the tool says so and creates nothing.
+- `join_session` and `get_session` report `canCreateGroups`, and `join_session`'s `youMay` gains a line where creation is open.
+
 ### Worker — needs a Session Worker update
 
 - **Retired transcription models go to `gpt-transcribe`.** `/transcribe` sends OpenAI `gpt-transcribe` when a request names `whisper-1`, `gpt-4o-transcribe`, `gpt-4o-mini-transcribe` or its snapshots `-2025-03-20` and `-2025-12-15`, on the session's key and on a request's own. The session's setting and the model check are unchanged, so no session needs a config change. A custom endpoint is sent the name as given; a service set through `CE_OPENAI_TRANSCRIBE_URL` must serve `gpt-transcribe`. A Worker not updated by 2027-02-26 stops transcribing for such a session until it is updated or the session's model is set to `gpt-transcribe`.

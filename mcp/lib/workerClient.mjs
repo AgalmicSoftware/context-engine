@@ -551,6 +551,8 @@ export const createWorkerClient = ({
   const joinGroup = (groupId, { signal, secret, proof } = {}) => request('/groups/join', {
     method: 'POST', auth: true, signal, body: { sessionId, groupId, ...(secret ? { secret } : {}), ...(proof ? { proof } : {}) },
   });
+  /** Makes an open group, as the session page does for a participant; the caller becomes its admin. */
+  const createGroup = (group, { signal } = {}) => request('/groups/create', { method: 'POST', auth: true, signal, body: { sessionId, group } });
   const leaveGroup = (groupId, { signal } = {}) => request('/groups/leave', { method: 'POST', auth: true, signal, body: { sessionId, groupId } });
 
   /** The groups this agent may see, with their member counts. Signed out, a private session lists the one group `joinGroup` names.
@@ -609,6 +611,7 @@ export const createWorkerClient = ({
     uploadForm,
     contextAction,
     readContextText,
+    createGroup,
     joinGroup,
     leaveGroup,
     listGroups,
