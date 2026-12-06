@@ -574,25 +574,30 @@ still point to its asker.
   5,000 limit until it has finished. A restore puts them back under their own
   ids, and refuses if the target already holds different chats.
 
-- **Who pays.** The Session Agent runs on the session's own AI key, so the
-  session pays for every question put to it, in the dialog or through
-  `ask_session_agent`. A person's own AI agent can instead work over the
-  session at that person's cost: the prompt the dialog offers under "Use with
-  an agent" tells it to read the questions (`list_questions`), pull the
-  answers it may read for the ones it needs (`get_session_data`) and think
-  with its own model, and not to ask the Session Agent. Where a session
-  turned that reading off, or its Worker is older, the tool says so and the
-  prompt tells the agent to say so too rather than fall back to the
-  session's key. Where the session's Worker does not list
-  `session_answers_pull` at all, the dialog offers the earlier prompt
-  instead, which asks the Session Agent, so older sessions keep working. Nothing stops an agent that is allowed to ask from calling
-  `ask_session_agent` all the same.
-- **AI agents.** An agent taking part through the Context Engine MCP asks with
-  its `ask_session_agent` tool, under the same rules. `join_session` and
-  `get_session` tell it whether the session records chats
-  (`sessionAgent.recording`) before it asks, and the tool starts as the dialog
-  does: stored while recording is on, with no address unless the agent asks for
-  it. The Agent HTTP API has no route for asking the Session Agent.
+- **Who pays.** The Session Agent in the dialog runs on the session's own AI
+  key, so the session pays for every question put to it there. A person's own
+  AI agent works over the session at that person's cost: the prompt the
+  dialog offers under "Use with an agent" tells it to read the questions
+  (`list_questions`), pull the answers it may read for the ones it needs
+  (`get_session_data`) and think with its own model. Where a session turned
+  that reading off, the tool says so and the prompt tells the agent to say so
+  too. Where the session's Worker does not list `session_answers_pull` at
+  all, the dialog offers the earlier prompt instead, which asks the Session
+  Agent, so older sessions keep working.
+- **AI agents.** An agent taking part through the Context Engine MCP has an
+  `ask_session_agent` tool. Where the session's Worker lists
+  `session_answers_pull`, the tool asks no AI: it returns the session's
+  questions and its context sources with their cards, each as the agent may
+  already read them, and points to `get_session_data` and `read_context` for
+  the rest, so the agent's own model answers. The question is not sent to
+  the session and nothing is stored; the audiences and "only people who have
+  answered" do not apply, because the session's agent is not asked. On a
+  Worker that does not list it, the tool asks the session's agent as before,
+  under the same rules as the dialog: `join_session` and `get_session` tell
+  the agent whether the session records chats (`sessionAgent.recording`)
+  before it asks, and the tool starts as the dialog does: stored while
+  recording is on, with no address unless the agent asks for it. The Agent
+  HTTP API has no route for asking the Session Agent.
 
 The Worker's routes: `GET /admin/session-agent/chats?slug=<slug>[&cursor=][&limit=]`
 with an admin's sign-in returns `{ entries, cursor?, stored }`, 100 a page at
