@@ -187,6 +187,9 @@ const run = async ({ answerStore, people, readers }) => {
   assert.equal(read, answers);
   assert.equal(joinsFailed, 0);
   // A results page filtered by a group reads that group's members: the largest one, whole.
+  // The list carries a version once the last join is two minutes old.
+  const realNow = Date.now;
+  Date.now = () => realNow() + 120_000;
   let members = 0;
   let version = '';
   const membersRead = await measure(async () => {
@@ -206,6 +209,7 @@ const run = async ({ answerStore, people, readers }) => {
     assert.deepEqual([page.status, page.body.unchanged, page.body.members], [200, true, []], JSON.stringify(page.body).slice(0, 300));
     count.requests += 1;
   });
+  Date.now = realNow;
   const per = (spent, by) => Object.fromEntries(Object.entries(spent).map(([key, value]) => [key, Math.round((value / by) * 1000) / 1000]));
   return { format: answerStore || 'kv', people, readers, answers,
     answersPerSecondHere: Math.round(answers / (writes.ms / 1000)),

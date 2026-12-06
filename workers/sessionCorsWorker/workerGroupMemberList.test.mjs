@@ -46,9 +46,17 @@ test('a member stored before lists carried what they show is read as before', as
   assert.equal(f.kv.gets, 4);
 });
 
-test('a reader holding the list is told it is unchanged until someone joins or leaves', async () => {
+test('a reader holding the list is told it is unchanged until someone joins or leaves', async (t) => {
+  const realNow = Date.now.bind(Date);
+  let later = 0;
+  t.mock.method(Date, 'now', () => realNow() + later);
   const f = await createFixture({ memberVisibility: 'session' });
   for (let index = 0; index < 3; index += 1) assert.equal((await f.join(index)).ok, true);
+  // The member records are listed from KV, which may trail a join or leave for a minute: a list read that
+  // soon carries no version, so no reader keeps one that may be behind, and a held version is not honoured.
+  const early = await members(f, 0);
+  assert.deepEqual([early.version, early.members.length], [undefined, 3]);
+  later += 120_000;
   const held = await members(f, 0);
   assert.ok(held.version);
   f.kv.gets = 0;
@@ -58,10 +66,12 @@ test('a reader holding the list is told it is unchanged until someone joins or l
   // A join, then a leave that puts the count back: the list differs each time.
   assert.equal((await f.join(3)).ok, true);
   const joined = await members(f, 0, { known: held.version });
-  assert.deepEqual([joined.unchanged, joined.members.length], [undefined, 4]);
+  assert.deepEqual([joined.unchanged, joined.members.length, joined.version], [undefined, 4, undefined]);
   assert.equal((await remove(f, 3)).ok, true);
+  later += 120_000;
   const left = await members(f, 0, { known: held.version });
   assert.deepEqual([left.unchanged, left.members.length, left.memberCount], [undefined, 3, 3]);
+  assert.ok(left.version);
   assert.notEqual(left.version, held.version);
   // A later page is never answered "unchanged".
   assert.equal((await members(f, 0, { known: left.version, cursor: 'x' })).unchanged, undefined);
@@ -78,4 +88,29 @@ test('who may see the list is checked before a reader is told anything, held ver
   // A member who has left is refused the same.
   assert.equal((await remove(f, 1)).ok, true);
   assert.equal((await members(f, 1, { known: held.version })).ok, false);
+});
+
+test('a list that trails a leave and a join is never kept as the current one', async (t) => {
+  const realNow = Date.now.bind(Date);
+  let later = 0;
+  t.mock.method(Date, 'now', () => realNow() + later);
+  const f = await createFixture({ memberVisibility: 'session' });
+  for (let index = 0; index < 3; index += 1) assert.equal((await f.join(index)).ok, true);
+  later += 120_000;
+  const held = await members(f, 0);
+  // KV still lists the members as they were, while one leaves and another joins: the count is the same.
+  const list = f.kv.list.bind(f.kv);
+  const before = await list({ prefix: 'ce-worker-group-member:' });
+  f.kv.list = async (options = {}) => (String(options.prefix).startsWith('ce-worker-group-member:') ? before : list(options));
+  assert.equal((await remove(f, 2)).ok, true);
+  assert.equal((await f.join(3)).ok, true);
+  const behind = await members(f, 0, { known: held.version });
+  assert.deepEqual([behind.unchanged, behind.version, behind.memberCount], [undefined, undefined, 3]);
+  // Once KV has caught up and the change is two minutes old, the list is current and carries its version.
+  f.kv.list = list;
+  later += 120_000;
+  const current = await members(f, 0, { known: held.version });
+  assert.deepEqual([current.unchanged, current.members.length], [undefined, 3]);
+  assert.notEqual(current.version, held.version);
+  assert.ok(!JSON.stringify(current.members).includes(principal(2).address.slice(2).toLowerCase()));
 });

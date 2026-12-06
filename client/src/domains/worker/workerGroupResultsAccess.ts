@@ -11,7 +11,9 @@ export const resolveWorkerGroupFilterScope = resolveWorkerGroupAutoJoinContext;
 // Each group's members as last read whole, with the version the Worker gave that list. A refresh sends the
 // version; the Worker checks that this viewer may still see the list and, when no one has joined or left,
 // answers "unchanged" without reading a member.
-const held = new Map<string, { version: string; addresses: ReadonlySet<string> }>();
+const held = new Map<string, { version: string; addresses: ReadonlySet<string>; at: number }>();
+// A held list is read afresh after this long, whatever the Worker says.
+const HELD_MS = 5 * 60_000;
 const HELD_MAX = 50;
 
 export const loadWorkerGroupCohort = async (
@@ -29,7 +31,8 @@ export const loadWorkerGroupCohort = async (
     let cursor = '';
     let complete = false;
     const heldKey = JSON.stringify([selection.workerUrl, selection.sessionId, groupId]);
-    const kept = held.get(heldKey);
+    const stored = held.get(heldKey);
+    const kept = stored && Date.now() - stored.at < HELD_MS ? stored : undefined;
     let version = '';
     let reused = false;
     for (let pageIndex = 0; pageIndex < 100; pageIndex += 1) {
@@ -73,7 +76,10 @@ export const loadWorkerGroupCohort = async (
       throw new Error(tr('The Group member list is incomplete. Please retry.'));
     if (version) {
       if (held.size >= HELD_MAX && !held.has(heldKey)) held.clear();
-      held.set(heldKey, { version, addresses });
+      held.set(heldKey, { version, addresses, at: (reused && kept?.at) || Date.now() });
+    } else {
+      // A list read with no version is never taken as unchanged later.
+      held.delete(heldKey);
     }
     members[groupId] = addresses;
   }

@@ -157,6 +157,18 @@ it('reuses a held member list while the Worker says it is unchanged, and reads i
   });
   expect([...(await loadWorkerGroupCohort(chosen, 'token'))['held-list']]).toEqual([b]);
   expect(members.mock.calls[3][0]).toMatchObject({ known: '5.1' });
+  // A list that comes with no version (someone joined or left a moment ago) is used, and the held one is let go.
+  members.mockResolvedValueOnce({ ...page(a), group: other });
+  expect([...(await loadWorkerGroupCohort(chosen, 'token'))['held-list']]).toEqual([a]);
+  members.mockResolvedValueOnce({ ...page(b), group: other, version: '6.1' });
+  expect([...(await loadWorkerGroupCohort(chosen, 'token'))['held-list']]).toEqual([b]);
+  expect(members.mock.calls[5][0]).toMatchObject({ known: undefined });
+  // After five minutes a held list is read afresh, whatever the Worker would say.
+  const now = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 5 * 60_000);
+  members.mockResolvedValueOnce({ ...page(b), group: other, version: '6.1' });
+  expect([...(await loadWorkerGroupCohort(chosen, 'token'))['held-list']]).toEqual([b]);
+  expect(members.mock.calls[6][0]).toMatchObject({ known: undefined });
+  now.mockRestore();
   // "Unchanged" for a version this browser doesn't hold is not taken on trust.
   members.mockResolvedValueOnce({
     group: other,

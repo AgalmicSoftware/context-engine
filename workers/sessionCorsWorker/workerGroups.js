@@ -1396,6 +1396,7 @@ const redactWorkerGroupMemberForViewer = (member) => ({
 	addedAt: trim(member?.addedAt),
 });
 
+const MEMBER_LIST_SETTLE_MS = 120_000;
 export const listWorkerGroupMembersForPrincipal = async ({
 	env,
 	slug,
@@ -1451,8 +1452,11 @@ export const listWorkerGroupMembersForPrincipal = async ({
 	}
 	// The group's object counts every change to who is in it. A reader who sends the version it holds the
 	// whole list for, and may still see the list, is told nothing changed and no member is read.
+	// The member records are listed from KV, which can trail a change by up to a minute elsewhere, so a
+	// list read sooner than that after a change carries no version: nobody keeps one that may be behind.
 	const revision = Number(authority?.membersRevision);
-	const version = Number.isSafeInteger(revision) && revision >= 0 ? `${revision}.${memberCount}` : '';
+	const settled = Date.now() - Number(authority?.membersChangedAt || 0) >= MEMBER_LIST_SETTLE_MS;
+	const version = settled && Number.isSafeInteger(revision) && revision >= 0 ? `${revision}.${memberCount}` : '';
 	const unchanged = !!version && !cursor && known === version;
 	const page = await (deps.listWorkerGroupMembers || listWorkerGroupMembers)({
 		env,
