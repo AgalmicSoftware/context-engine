@@ -245,6 +245,15 @@ reports "Agent state is busy", stop every server using that directory before
 removing its empty `state.lock` directory and restarting. Keep the key and
 `state.json` files.
 
+## Upgrading to 0.9.57
+
+No tool is added or removed. `answer` takes up to 100 answers in one
+call, where it took 25, and a longer list is refused whole with a
+message saying nothing was stored. `add_statement` says a new statement
+can take about a minute to show in the list, and an answer sent too soon
+says to wait and send it again. The example agent name no longer names a
+model.
+
 ## Upgrading to 0.9.56
 
 No tool is added or removed. `ask_session_agent` no longer asks the

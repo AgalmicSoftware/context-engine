@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-### MCP — ships by an npm publish
+### MCP 0.9.57 — ships by an npm publish
 
 - **`answer` takes a whole list in one call.** A call takes up to 100 answers, where it took 25. In a hosted session each answer is stored on its own, as before, with its own outcome. In an on-chain session the MCP sends 25 answers a transaction itself: if a transaction fails, the answers in the ones before it stay stored, the ones after it are not sent, and each result says which (`txHashes` lists every transaction where there were several; `txHash` is the last). A call with more than 100 is refused whole, and the error now says that nothing was stored and how to split it.
 - **A statement just added says to wait.** `add_statement`'s reply carries `next`: the session's list can take about a minute to show a new statement. An answer to one refused in that time says to wait about a minute and send it again, in place of "No question in list_questions has this id". Nothing else about answering changes.
