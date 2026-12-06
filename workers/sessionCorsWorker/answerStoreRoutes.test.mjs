@@ -11,6 +11,9 @@ import {
   SESSION_ID, SLUG, createDurableStorage, createMemoryKv, createSessionEnv, fetchWorker, login, makeRequest, readJson, signedAdminRequest, uploadJson, withoutNonceLimit,
 } from './sessionWorkerRuntimeFixture.mjs';
 import { sha256Hex } from '../shared/deployHelperCore.mjs';
+import { signToken } from './tokenSigning.js';
+import { readAuthorizationEpoch } from './authorizationScopeFreshness.js';
+import { persistAuthTokenRecord } from './authTokenClaims.js';
 import { collectSessionFidelityData, scoreFidelityOverview } from '../../shared/agentFidelity.mjs';
 
 // A session whose config says `answerStore: 'coordinator-v1'` keeps answers in
@@ -384,4 +387,36 @@ test('an agent’s own answer and a principal’s review-link answer are stored 
   ['principal', 'external_prefill', 'claude', 'model-a', 'shown', 'Agree', 'Disagree', 0.8]);
   assert.deepEqual(seen.kv.drafts.map((draft) => [draft.participantId, draft.answerChanged]), [['principal', true]]);
   assert.deepEqual([seen.kv.overview.coverage.predictions, seen.kv.overview.coverage.byOrigin, seen.kv.overview.coverage.excludedAgentPredictions], [1, { external_prefill: 1 }, 0]);
+});
+
+// "Only people who have answered can ask" reads each person's own receipt
+// store, which both formats keep the same way: one read, never the answers.
+test('the Session Agent admits someone only once their first answer is stored, in both formats', async () => {
+  const everyone = { match: 'any', conditions: [{ kind: 'agent_grant_scope', scope: 'ai' }] };
+  for (const format of [KV, COORDINATOR]) {
+    const s = await setup({ ...format, sessionAgent: { audiences: [{ who: everyone, answers: 'general' }], askersMustHaveAnswered: true } });
+    // Signed in with the session's AI access, as the agent's askers are.
+    const person = async () => {
+      const wallet = Wallet.createRandom();
+      const claims = { sub: wallet.address, slug: SLUG, sessionId: SESSION_ID, authzEpoch: readAuthorizationEpoch(s.config), scopes: { storage: true, ai: true },
+        exp: Math.floor(Date.now() / 1000) + 3600, jti: crypto.randomUUID() };
+      await persistAuthTokenRecord({ env: s.env, ...claims, ttlSeconds: 3600 });
+      const token = await signToken(claims, s.env.TOKEN_HMAC_SECRET);
+      return { token, answer: async (questionID) => assert.equal((await uploadJson({ env: s.env, token, resource: 'responses', data: answer(questionID) })).status, 200) };
+    };
+    const someone = await person();
+    const other = await person();
+    const status = async (token) => (await s.post('/session-agent/status', { sessionId: SESSION_ID, sessionSlug: SLUG }, token));
+    const before = await status(someone.token);
+    assert.deepEqual([before.status, before.body.on, before.body.answerFirst], [200, true, true], JSON.stringify(before.body));
+    await someone.answer('q-0');
+    s.calls.length = 0;
+    const after = await status(someone.token);
+    assert.deepEqual([after.status, after.body.answerFirst, after.body.answers], [200, undefined, 'general'], JSON.stringify(after.body));
+    // Asked of the person's own receipt store, never of the answers.
+    assert.ok(s.calls.includes('/upload-receipts/answered'));
+    assert.equal(s.calls.filter((path) => path === '/session-config/answers/list' || path === '/session-config/answers/read').length, 0, s.calls.join(' '));
+    // Someone else's answer admits no one but them.
+    assert.equal((await status(other.token)).body.answerFirst, true);
+  }
 });
