@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-A session's admins can keep the Session Agent for people who have answered. A new session can keep its answers in its coordinator object instead of KV, so a reader can ask only for answers stored since its last look and a large session's reads cost far less. Sessions that exist stay on KV, unchanged. It needs a Worker update and is asked for when a session is made.
+A session's admins can keep the Session Agent for people who have answered. A new session can keep its answers in its coordinator object instead of KV, so a reader can ask only for answers stored since its last look and a large session's reads cost far less. Sessions that exist stay on KV, unchanged. It needs a Worker update and is asked for when a session is made. Context can be a Bluesky or Delvetown post, or a Word or PowerPoint file.
 
 ### Session Worker — needs a Worker update
 
@@ -13,25 +13,20 @@ A session's admins can keep the Session Agent for people who have answered. A ne
 - **A list can return only what is new.** For such a session a finished `/storage/list` of answers returns `resumeCursor`; sent back as `cursor` it returns only answers stored since, at one coordinator call and no stored row when nothing changed. Lists come in the order answers arrived and show an answer as soon as its upload returns. Every other field, check and limit of the upload, list, read and batch routes is the same in both formats.
 - **Backups carry the format.** Such a session's archive is version 2 with `manifest.answerStore`, and restores into the coordinator. Other sessions' archives are version 1, byte for byte as before.
 - **AI Views' stored draft is put together once per draft** for such a session, not once per status read.
+- **Bluesky and Delvetown posts as context links.** A context link may be an `at://` link to a Bluesky or Delvetown post, or the post's page on bsky.app or delve.town. The Worker reads it from that network's public API, which needs no account, and stores the post with its pictures' descriptions, a post it quotes, the posts above it and its direct replies, as someone signed out sees them: posts labelled hidden, adult or not for people signed out are left out, as are replies the thread's author hid, and a deleted post is refused. Only `public.api.bsky.app` or `api.delve.town` is fetched, on every redirect too, within the usual 2 MB and 100,000 characters. Any other `at://` link is refused. Workers that read them advertise `context_atproto_posts_v1`.
 - **Not changed.** Upload receipts (so "has this person answered" reads the same in both formats), Agent HTTP's own copy of each answer, and every session without the key.
-
-### MCP
-
-- `join_session` and `get_session` say when a session's agent answers only people who have answered, and report `anyoneCanAsk: false` then.
-- The shared lists of session settings the MCP bundles now name `answerStore`; no tool changes for it.
-
-### Site — available when the site deploys
-
-- **A switch for it.** The Session Agent's settings in `/new` and Settings have **Only people who have answered can ask**, with its description in the "?", in Settings only where the Worker takes it. While it is on, **Anyone can ask** is hidden. The Session Agent dialog tells someone who hasn't answered to answer first. In English and the 20 other languages.
-- **Asking for coordinator answers.** A session made from `/new?answerStore=coordinator-v1` sends the key with its settings; the save stops with an error if the Worker cannot keep answers there. No control is added to the page. The admin Backup panel restores version 2 archives.
 
 ### MCP — ships by an npm publish
 
+- `join_session` and `get_session` say when a session's agent answers only people who have answered, and report `anyoneCanAsk: false` then.
+- The shared lists of session settings the MCP bundles now name `answerStore`; no tool changes for it.
 - **`add_context` takes Word and PowerPoint files.** A .docx or .pptx file up to 20 MB is read on the agent's machine and added as a Markdown file of its text, checked for secrets as any text file is; its text may be up to 1 MB. A file protected with a password, one with no text, and one that isn't a Word or PowerPoint file are refused with the reason. The invitation's limits say so.
 - **A post's `at://` link, where the Worker reads posts.** Where the Worker advertises `context_atproto_posts_v1`, the invitation says a Bluesky or Delvetown post may be given by its `at://` link, and `add_context` returns the post's page as the link's address; elsewhere an `at://` link is refused before anything is sent.
 
 ### Site — available when the site deploys
 
+- **A switch for it.** The Session Agent's settings in `/new` and Settings have **Only people who have answered can ask**, with its description in the "?", in Settings only where the Worker takes it. While it is on, **Anyone can ask** is hidden. The Session Agent dialog tells someone who hasn't answered to answer first. In English and the 20 other languages.
+- **Asking for coordinator answers.** A session made from `/new?answerStore=coordinator-v1` sends the key with its settings; the save stops with an error if the Worker cannot keep answers there. No control is added to the page. The admin Backup panel restores version 2 archives.
 - **Word and PowerPoint files as context.** The Context section on `/new`, on the session page and in Settings takes .docx and .pptx files up to 20 MB. The browser turns each into Markdown (paragraphs, headings, list items and table rows; each slide's text and speaker notes, in order) and stores that as a text file, so every Session Worker takes it; the original file is not stored, and its text may be up to 1 MB. Pictures, charts, comments and deleted text are left out. The reader loads only when such a file is chosen, and **Suggest questions** reads the text too. New messages are in English and the 20 other languages.
 - **A post's `at://` link in the Context box.** Where the session's Worker reads posts, the session page's **Add** box takes a lone `at://` link to a Bluesky or Delvetown post as a link.
 
