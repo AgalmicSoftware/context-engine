@@ -27,5 +27,9 @@
 /questions/demo-sh.md https://ce-demo-sh-481bb6cd0a81.agalmic.workers.dev/agent/interview-catalog/index?slug=demo-sh&sessionUrl=https://contextengine.sh/session/demo-sh&site=1 200
 /questions/demo-sh/:page https://ce-demo-sh-481bb6cd0a81.agalmic.workers.dev/agent/interview-catalog/:page?slug=demo-sh&sessionUrl=https://contextengine.sh/session/demo-sh&site=1 200
 /questions/demo-sh/size/:size/:page https://ce-demo-sh-481bb6cd0a81.agalmic.workers.dev/agent/interview-catalog/size/:size/:page?slug=demo-sh&sessionUrl=https://contextengine.sh/session/demo-sh&site=1 200
+/questions/coevcon https://ce-coevcon.agalmic.workers.dev/agent/interview-catalog?slug=coevcon&sessionUrl=https://contextengine.sh/session/coevcon 200
+/questions/coevcon.md https://ce-coevcon.agalmic.workers.dev/agent/interview-catalog/index?slug=coevcon&sessionUrl=https://contextengine.sh/session/coevcon&site=1 200
+/questions/coevcon/:page https://ce-coevcon.agalmic.workers.dev/agent/interview-catalog/:page?slug=coevcon&sessionUrl=https://contextengine.sh/session/coevcon&site=1 200
+/questions/coevcon/size/:size/:page https://ce-coevcon.agalmic.workers.dev/agent/interview-catalog/size/:size/:page?slug=coevcon&sessionUrl=https://contextengine.sh/session/coevcon&site=1 200
 # /known-session-catalogs
 /* /index.html 200
