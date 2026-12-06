@@ -8,7 +8,7 @@ Session secrets use a separate AES-GCM-encrypted, versioned Worker KV envelope;
 public config never contains API keys, private keys, JWKs, bearer tokens,
 credentials, RPC/faucet settings, or URL-embedded credentials.
 
-Its storage routes are `POST /storage/upload`, `GET|POST /storage/read`, `POST /storage/read-batch`, `GET|POST /storage/list`, the `POST /storage/draft-text/*` routes, and the authorization-gated `GET|POST /storage/export-envelopes`; see [Session Storage Routes](#session-storage-routes). `POST /arweave/upload` uploads directly to Arweave.
+Its storage routes are `POST /storage/upload`, `GET|POST /storage/read`, `POST /storage/read-batch`, `GET|POST /storage/list`, `POST /storage/answers`, the `POST /storage/draft-text/*` routes, and the authorization-gated `GET|POST /storage/export-envelopes`; see [Session Storage Routes](#session-storage-routes). `POST /arweave/upload` uploads directly to Arweave.
 
 Research summary completion is calculated from each run's distinct accepted
 answer and privacy-skip events. The first accepted batch fixes that run's
@@ -1153,6 +1153,37 @@ Authenticated clients can use the worker as the session storage boundary:
   8 MiB of text the rest answer `413`, to be read one by one. The session's
   gate is asked once per request, not per item. The reply is
   `private, no-store` when any item is private.
+- `POST /storage/answers` with `{ "cursor"?, "limit"? }`: one page of the
+  session's answers with their stored records, for someone signed in whose
+  own software works over them (Workers advertising `session_answers_pull`).
+  It is off unless the session's config has `answersPull: true`; otherwise
+  it answers `403` `answers_pull_off`. The site has no switch for it yet: an
+  admin saves the session's settings from `/new?answersPull=on` (or `off`),
+  and every other save leaves the stored choice as it is. A page is `/storage/list` for `responses` joined to
+  `/storage/read-batch`, each run for the reader exactly as those routes run,
+  so results visibility, the session's gate, groups and each answer's own
+  rule decide every row as they do there: where a session keeps each person's
+  answers to them, a reader gets only their own. It never shows an answer the
+  reader could not already list and read. On top of that, answers of people
+  who turned the Session Agent's use of their answers off are left out of
+  other people's pages, and answers that name no author are left out; the
+  reply's `leftOut` counts both. `limit` is 1 to 500 (default 200). The reply
+  is `{ items, cursor, listComplete, resumeCursor?, removedIds?, leftOut }`;
+  each item is `{ id, participant, createdAt, status, text }`, `text` being
+  the stored record, or `{ ..., status, error }` for one that could not be
+  read. `cursor`, `resumeCursor` and `removedIds` mean what they mean in
+  `/storage/list`, so in a session that keeps its answers in its coordinator
+  a finished reader can later ask only for what was stored since. Rows come
+  in the list's order: arrival order there, key order in a KV session. No
+  model is asked and no key is used. One page costs one list, one read for
+  each 100 answers and one read of the opt-outs, and counts as one request
+  against the reader's daily limit. A page carries at most 8 MiB of record
+  text; answers past that come back `413`, to be read on their own. Because
+  the opt-outs are applied when a page is read, a reader that only ever asks
+  from `resumeCursor` does not learn that someone has since opted out or back
+  in; reading again from the start does. Someone who may already list a
+  person's answers can tell from a page that the person opted out. The reply
+  is `private, no-store`.
 - `GET|POST /storage/list`: returns one bounded Cloudflare metadata/index page for a resource such as `docsContext`, with safe `storageRef` objects, tag metadata, and the configured payload access mode. Inputs are `resource`, opaque `cursor`, and `limit` (default `100`; at most `500` for `responses` and `100` otherwise, a larger value clamped rather than refused) as query parameters or POST JSON fields; query values take precedence. The response is `{ "items": [], "cursor": string|null, "listComplete": boolean }`. Index rows are read in bulk KV gets of up to 100 keys, five at once. Authorization filtering is applied independently to every row on every page, so a page may have no visible `items` while still returning a continuation cursor. A client can request the next bounded page with that cursor and must not treat an empty page as completion while the cursor is non-null. If KV marks a page incomplete without supplying its cursor, or a listed row cannot be read because KV is unavailable, the worker returns `503` instead of reporting false completion; cleanly missing or malformed individual rows are omitted. Response rows also include `metadata.responder`, derived from the authenticated upload principal. Worker-canonical clients use that field rather than the response JSON's self-claimed address. Question and survey rows include `metadata.uploader` and `metadata.resourceId` when they were recorded, and `metadata.uploadAuthority` for new uploads. `metadata.uploaderIsAdmin` is derived strictly from `uploadAuthority === "admin"`. Clients use the explicit upload authority stamp for precedence and ignore legacy flags and current public admin configuration. A version of an id that an admin hid is listed only as a marker, `{ "hidden": true, "metadata": { "resource", "resourceId", "hidden": true } }`, with no storage reference, so clients can drop a copy they cached earlier. Public-read sessions may list anonymously; gated sessions require authenticated route preflight.
   - Worker-canonical question and survey authoring writes payloads to this
     session's Cloudflare storage and does not register them in the Surveys
@@ -3057,7 +3088,7 @@ Never return secrets in responses.
   `appearance`, `sessionHeaderImg`, `contextAdditionPolicy`,
   `resultsAdminAddresses`, `analysisCardEnabled`, every interview setting (`interviewModeEnabled` and
   all of `interviewMode`, which each interview request reads afresh),
-  `sessionAgent`, `groupMemberCeiling`, `feedbackEnabled`, `namesEnabled`, `namesPublic` and `contextCardsEnabled`
+  `sessionAgent`, `groupMemberCeiling`, `feedbackEnabled`, `namesEnabled`, `namesPublic`, `answersPull` and `contextCardsEnabled`
   (each read afresh where it applies), and the curated lists `HIGHLIGHTED_QUESTION_IDS`, `BLOCKED_QUESTION_IDS`,
   `HIGHLIGHTED_SURVEY_IDS` and `BLOCKED_SURVEY_IDS`.
   Adding unique `agentHttp.invites` also preserves authorization when all prior
