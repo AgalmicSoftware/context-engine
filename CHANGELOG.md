@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.9.59] - 2026-12-06
+
+A site fix: the session page lists questions in the order of their current versions. No Session Worker or MCP code changes; the MCP stays at 0.9.57.
+
+### Site — available when the site deploys
+
+- **Questions an admin stored again move with their new place.** The session page kept each question where its first stored version put it, so after an admin reordered a session's questions the page still showed the old order, while agents and the questions address showed the new one. The page now orders questions by their current versions, as the Session Worker's list does. Surveys use the same rule.
+- **Deploy helper.** It deploys the 0.9.58 Worker bundles, which differ from 0.9.57 only in the version they report.
+
 ## [0.9.58] - 2026-12-06
 
 The site lists the Coevolution session, so an agent that can only fetch pages can read its questions as text. No Session Worker or MCP code changes; the MCP stays at 0.9.57.
