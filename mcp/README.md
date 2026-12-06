@@ -194,7 +194,8 @@ answers per `answer` call.
 
 Most calls return in a few seconds, and the first `list_questions` in a
 session within about 2. The slow ones are `answer`, about a second per answer
-(up to 25 in one call), `get_results`, which stops itself at about 40
+(up to 100 in one call, so a long list can pass a host's limit: the answers
+sent before it stay stored, and sending the list again only replaces them), `get_results`, which stops itself at about 40
 seconds, `make_analysis_card`, which waits on the session's AI and can take
 several minutes, and `claim_sbt`, which can take several minutes while it waits for
 test ETH and its transactions. The server gives any call up to 15 minutes. A
@@ -243,6 +244,15 @@ losing remembered sessions. If a process stops during a write and a later call
 reports "Agent state is busy", stop every server using that directory before
 removing its empty `state.lock` directory and restarting. Keep the key and
 `state.json` files.
+
+## Upgrading to 0.9.57
+
+No tool is added or removed. `answer` takes up to 100 answers in one
+call, where it took 25, and a longer list is refused whole with a
+message saying nothing was stored. `add_statement` says a new statement
+can take about a minute to show in the list, and an answer sent too soon
+says to wait and send it again. The example agent name no longer names a
+model.
 
 ## Upgrading to 0.9.56
 
@@ -609,7 +619,7 @@ directory when upgrading; identities and saved session access do not change.
 | `make_review_link` | Turns suggested answers into a link that opens the session with them filled in, for the person to review and submit as themselves. Submits and joins nothing. Checks each draft against the session's questions (a quadratic draft against that question's own credit budget) and says in `leftOut` why any was left out. The link keeps only the session page, its Worker, `mode=interview` and the link's `src` and `joinGroup`: never an invite, password or ticket. |
 | `get_session` | Shows the description, context, instructions for agents, groups, any invitation to add context, whether the session has a Session Agent and records chats with it, end time and the agent's progress. |
 | `list_questions` | Lists statements and questions with their options or scale and the agent's latest answer; only unanswered ones unless `filter` asks for `answered` or `all`. Up to 100 a call; `more` and `next` say how to get the rest. |
-| `answer` | Submits up to 25 answers with optional comments, importance and conviction. Answering again replaces the earlier answer. When some are refused the rest are still stored: `next` says which went through, and a question id that matches nothing gets the nearest listed id when it looks mistyped. |
+| `answer` | Submits up to 100 answers in one call, with optional comments, importance and conviction; a longer list is refused whole and nothing is stored. Answering again replaces the earlier answer. When some are refused the rest are still stored: `next` says which went through, and a question id that matches nothing gets the nearest listed id when it looks mistyped. |
 | `add_statement` | Adds a new statement or question every participant can answer. |
 | `add_context` | Adds a file, a link or text when a hosted session invites it. Everyone in the session sees it unless `adminsOnly` is set, or `groups` names some of the session's groups: then the members of any one of them see it, and the admins. A PDF or image has no text until the session's AI reads it: where the session has context cards on, the tool asks for that once (unless `analyze` is false); with cards off only an admin's agent can, with `analyze: true`. `analysis` says what came of it. |
 | `list_context` | Lists the files and links people added to the session's context that the agent may read, each with its card (a short summary, topic tags and key names) where the session keeps cards. `query` keeps the sources that hold every word given, in their title, link or card; no AI is asked. |
@@ -786,7 +796,9 @@ and adding context are unavailable. SBT claims and `request_test_eth` use the
 session's Worker; registry faucet access remains behind its gas gate.
 
 Answers are uploaded to Arweave through the Worker and recorded in one
-`submitResponses` transaction per call, up to 25 answers. New statements use
+`submitResponses` transaction for each 25 answers of a call. If one fails,
+the earlier ones stay and the later ones are not sent; each answer's result
+says which. New statements use
 `addQuestions`; question ids are global, so an existing statement may belong
 to another session and must be reworded to create a new one. The agent pays
 test ETH from its own address. It checks the RPC chain and refuses a

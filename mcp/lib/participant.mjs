@@ -44,7 +44,13 @@ import { ethers } from 'ethers';
 const PUBLIC_RESULTS = 'public_full_if_storage_public';
 // The Session Worker shows these sessions' answers to every signed-in member.
 const MEMBER_RESULTS = 'session_member_full';
-const MAX_ANSWERS_PER_CALL = 25;
+// One call's whole list, and how many of them go in one on-chain transaction: a longer
+// list is sent a batch at a time, so a caller never has to split one itself.
+const MAX_ANSWERS_PER_CALL = 100;
+const ANSWERS_PER_BATCH = 25;
+// A statement just added can be missing from the session's list for about this long.
+const NEW_STATEMENT_NOTE = 'The session’s list can take about a minute to show a new statement. If answer says no question has this id, the answer was not stored: wait a minute and send it again.';
+const NEW_STATEMENT_WAIT_MS = 2 * 60_000;
 // The web client stops at 5,000 questions too.
 const MAX_QUESTIONS = 5000;
 // Listing your own answers scans every answer key in the session, 100 per page.
@@ -599,6 +605,23 @@ const progressNotes = (questions, mine) => ({
 });
 
 const NAMES_OFF_NEXT = 'Its admins turned names off, so your address shows there; there is nothing to retry.';
+
+/**
+ * Sends `items` a batch at a time, stopping at the first batch that fails: `sent` are the batches
+ * that went through, `failed` the one that did not with its error, `unsent` the items never tried.
+ */
+export const submitInBatches = async (items, size, submit) => {
+  const sent = [];
+  for (let start = 0; start < items.length; start += size) {
+    const batch = items.slice(start, start + size);
+    try {
+      sent.push({ batch, submitted: await submit(batch, sent.length) });
+    } catch (error) {
+      return { sent, failed: { batch, error }, unsent: items.slice(start + size) };
+    }
+  }
+  return { sent, failed: null, unsent: [] };
+};
 
 export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch, now = () => Date.now(), sbt = null, createProvider, sleep, registry = {},
   ownAnswerWaitMs = OWN_ANSWER_WAIT_MS, contextReadWaitMs = CONTEXT_READ_WAIT_MS }) => {
@@ -1710,7 +1733,9 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
         throw new Error(`answers must be a list of answer objects, not ${answers === undefined ? 'missing' : `a ${typeof answers}`}. ${ANSWERS_EXAMPLE}`);
       }
       if (!answers.length) throw new Error(`Pass at least one answer. ${ANSWERS_EXAMPLE}`);
-      if (answers.length > MAX_ANSWERS_PER_CALL) throw new Error(`Send at most ${MAX_ANSWERS_PER_CALL} answers per call.`);
+      if (answers.length > MAX_ANSWERS_PER_CALL) {
+        throw new Error(`Nothing was stored: a call takes at most ${MAX_ANSWERS_PER_CALL} answers and this one has ${answers.length}. Send the first ${MAX_ANSWERS_PER_CALL}, then the rest in another call.`);
+      }
       const ctx = await resolveSession(session);
       const sessionConfig = await ensureReady(ctx);
       const endsAt = Date.parse(text(sessionConfig.sessionEndsAt));
@@ -1724,7 +1749,7 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
       const answered = [];
       const pendingAnswers = [];
       const operationId = randomUUID();
-      let txHash;
+      const txHashes = [];
       let reconciliationRequired = false;
       const seen = new Set();
       for (const item of answers) {
@@ -1744,7 +1769,12 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
         seen.add(questionId);
         const question = questions.get(questionId);
         if (!question) {
-          results.push({ questionId, ok: false, error: unknownQuestionError(questionId, loaded) });
+          // One this agent added moments ago: the list has not caught up, and the id is right.
+          const justAdded = !!ctx.addedStatements?.has(questionId) && now() - ctx.addedStatements.get(questionId) < NEW_STATEMENT_WAIT_MS &&
+            loaded.complete !== false;
+          results.push({ questionId, ok: false, error: justAdded
+            ? 'You added this statement moments ago and the session’s list does not show it yet. This answer was not stored: wait about a minute and send it again.'
+            : unknownQuestionError(questionId, loaded) });
           continue;
         }
         let built;
@@ -1801,23 +1831,31 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
           results.push({ questionId, ok: false, error: describeError(error) });
         }
       }
-      if (pendingAnswers.length) {
-        try {
-          const submitted = await ctx.registry.submitAnswers({ client: ctx.client, records: pendingAnswers.map((item) => item.record),
-            fund: () => requestTestEth({ ctx, signal }), signal });
-          txHash = submitted.txHash;
-          pendingAnswers.forEach(({ questionId, record }) => {
-            answered.push({ questionId, record, answeredAt: new Date(now()).toISOString(), chainOrder: {
-              blockNumber: submitted.receipt.blockNumber, blockHash: submitted.receipt.blockHash,
-              transactionIndex: submitted.receipt.transactionIndex, logIndex: submitted.receipt.logs.at(-1)?.logIndex || 0,
-            } });
-            results.push({ questionId, ok: true, answer: record.answer.value });
-          });
-        } catch (error) {
-          if (typeof error.txHash === 'string' && /^0x[0-9a-f]{64}$/i.test(error.txHash)) txHash = error.txHash;
-          reconciliationRequired = error.reconciliationRequired === true;
-          pendingAnswers.forEach(({ questionId }) => results.push({ questionId, ok: false, error: describeError(error) }));
-        }
+      // On chain, one transaction a batch. A batch that fails ends the call: the batches before it
+      // stay stored, and the ones after it are not sent, so each answer's result says which it is.
+      const onChain = await submitInBatches(pendingAnswers, ANSWERS_PER_BATCH, (batch, index) => {
+        if (index) checkpoint();
+        return ctx.registry.submitAnswers({ client: ctx.client, records: batch.map((item) => item.record),
+          fund: () => requestTestEth({ ctx, signal }), signal });
+      });
+      for (const { batch, submitted } of onChain.sent) {
+        txHashes.push(submitted.txHash);
+        batch.forEach(({ questionId, record }) => {
+          answered.push({ questionId, record, answeredAt: new Date(now()).toISOString(), chainOrder: {
+            blockNumber: submitted.receipt.blockNumber, blockHash: submitted.receipt.blockHash,
+            transactionIndex: submitted.receipt.transactionIndex, logIndex: submitted.receipt.logs.at(-1)?.logIndex || 0,
+          } });
+          results.push({ questionId, ok: true, answer: record.answer.value });
+        });
+      }
+      if (onChain.failed) {
+        const { batch, error } = onChain.failed;
+        if (typeof error.txHash === 'string' && /^0x[0-9a-f]{64}$/i.test(error.txHash)) txHashes.push(error.txHash);
+        reconciliationRequired = error.reconciliationRequired === true;
+        batch.forEach(({ questionId }) => results.push({ questionId, ok: false, error: describeError(error) }));
+        onChain.unsent.forEach(({ questionId }) => results.push({
+          questionId, ok: false, error: 'Not sent: an earlier batch of this call failed. This answer was not stored; send it again.',
+        }));
       }
       let warning;
       if (answered.length) {
@@ -1854,7 +1892,9 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
         ((await ctx.client.readFeatures().catch(() => null)) || []).includes(ANALYSIS_CARD_FEATURE);
       return {
         session: ctx.info.slug,
-        ...(txHash ? { txHash } : {}),
+        // The last transaction's, as a call of one batch has always given it; all of them where there were several.
+        ...(txHashes.length ? { txHash: txHashes.at(-1) } : {}),
+        ...(txHashes.length > 1 ? { txHashes } : {}),
         ...(reconciliationRequired ? { reconciliationRequired: true } : {}),
         ...(warning ? { warning } : {}),
         ...(name ? { name } : {}),
@@ -1889,7 +1929,8 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
       if (ctx.registry) {
         const result = await ctx.registry.addStatement({ client: ctx.client, record: built.record,
           fund: () => requestTestEth({ ctx, signal }), signal });
-        return { session: ctx.info.slug, questionId: built.id, created: true, prompt: built.record.prompt, txHash: result.txHash };
+        (ctx.addedStatements ||= new Map()).set(built.id, now());
+        return { session: ctx.info.slug, questionId: built.id, created: true, prompt: built.record.prompt, txHash: result.txHash, next: NEW_STATEMENT_NOTE };
       }
       const tagList = [
         { name: 'CE-SessionId', value: ctx.client.sessionId },
@@ -1901,7 +1942,8 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
       try {
         const storageRef = await ctx.client.upload({ resource: 'questions', data: built.record, tags: tagList, signal });
         if (text(storageRef?.id)) cacheRecord(ctx, text(storageRef.id), built.record);
-        return { session: ctx.info.slug, questionId: built.id, created: true, prompt: built.record.prompt };
+        (ctx.addedStatements ||= new Map()).set(built.id, now());
+        return { session: ctx.info.slug, questionId: built.id, created: true, prompt: built.record.prompt, next: NEW_STATEMENT_NOTE };
       } catch (error) {
         if (error instanceof WorkerRequestError && error.status === 409 && /hidden/i.test(`${error.code} ${error.message}`)) {
           throw new Error('A session admin removed this statement, so it cannot be added again.');

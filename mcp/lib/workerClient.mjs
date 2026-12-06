@@ -81,7 +81,8 @@ const explainFailure = (status, error, path, reason = '') => {
   if (status === 403 && /origin/i.test(detail)) {
     return `The Worker refused this sign-in origin (${detail}). Ask the session admin to allow it.`;
   }
-  if (status === 403) return `Not allowed: ${detail || 'this session’s access rules deny the request'}.`;
+  // The Worker's own words often end in a full stop already.
+  if (status === 403) return `Not allowed: ${detail.replace(/\.+$/, '') || 'this session’s access rules deny the request'}.`;
   if (status === 404 && path.startsWith('/session-config')) return 'No hosted session with that name exists on this Worker.';
   if (status === 410) return 'This session has ended and no longer accepts answers.';
   // Agents read "nonce" as a blockchain limit; this one counts sign-ins. Any

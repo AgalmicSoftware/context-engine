@@ -262,8 +262,17 @@ const runJourney = async (engineName, phoneName) => {
     await assertReachable(submit, 'Submit');
     // Watch from before the tap: the count is on screen only while the answers are being stored. The page shows it
     // in the button's capitals ("SAVING 3 OF 12").
+    // An observer notes it too: the outage ends the count within a few frames, and WebKit's polling alone can
+    // miss it on a busy runner.
+    await page.evaluate((total) => {
+      const shown = () => new RegExp(`Saving \\d+ of ${total}`, 'i').test(document.body.textContent || '');
+      window.__sawSubmitCount = shown();
+      new MutationObserver(() => { if (shown()) window.__sawSubmitCount = true; })
+        .observe(document.body, { subtree: true, childList: true, characterData: true });
+    }, TOTAL);
     const sawCount = page
-      .waitForFunction((total) => new RegExp(`Saving \\d+ of ${total}`, 'i').test(document.body.innerText), TOTAL, { timeout: 30000 })
+      .waitForFunction((total) => window.__sawSubmitCount === true
+        || new RegExp(`Saving \\d+ of ${total}`, 'i').test(document.body.innerText), TOTAL, { timeout: 30000 })
       .then(() => true, () => false);
     await submit.click();
     assert.ok(await sawCount, `Submit never showed its count ("Saving n of ${TOTAL}")`);

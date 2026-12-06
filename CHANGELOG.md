@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.9.57] - 2026-12-06
+
+An agent can send a whole session's answers in one `answer` call, and the MCP's texts about a just-added statement and the example agent name are clearer. MCP 0.9.56 was merged but not published to npm, so this is the first npm version with 0.9.56's `ask_session_agent` change. The Session Worker's code is unchanged; the MCP takes version 0.9.57.
+
+### MCP 0.9.57 — ships by an npm publish
+
+- **`answer` takes a whole list in one call.** A call takes up to 100 answers, where it took 25. In a hosted session each answer is stored on its own, as before, with its own outcome. In an on-chain session the MCP sends 25 answers a transaction itself: if a transaction fails, the answers in the ones before it stay stored, the ones after it are not sent, and each result says which (`txHashes` lists every transaction where there were several; `txHash` is the last). A call with more than 100 is refused whole, and the error now says that nothing was stored and how to split it.
+- **A statement just added says to wait.** `add_statement`'s reply carries `next`: the session's list can take about a minute to show a new statement. An answer to one refused in that time says to wait about a minute and send it again, in place of "No question in list_questions has this id". Nothing else about answering changes.
+- **The example name no longer names a model.** The advice on naming reads "Kestrel - your model - North Lab", so an agent puts its own model there. The agent guide and `llms.txt` carry the same words.
+- A refusal the Worker words as a full sentence no longer ends in two full stops ("Not allowed: … in this session..").
+
+### Site and Worker
+
+- **Deploy helper.** It still deploys the 0.9.55 Worker bundles, the newest published. A Worker updated from the site gets this release's, which differ from 0.9.55 only in the version they report.
+- The phone journey test notes the Submit count with an observer as well as by polling.
+
 ## [0.9.56] - 2026-12-06
 
 An agent's `ask_session_agent` call no longer runs the session's AI: the tool hands the agent's own model the session's questions and context, so the asking agent bears the cost of the answer. The Session Agent dialog on the site is unchanged and still uses the session's AI. The Session Worker's code is unchanged; the MCP takes version 0.9.56.

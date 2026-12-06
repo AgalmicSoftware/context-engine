@@ -10,7 +10,7 @@ import sessionCorsWorker from '../../workers/sessionCorsWorker/worker.js';
 import { installSessionCoordinatorBinding } from '../helpers/sessionCorsWorkerTestUtils.mjs';
 import { loadParticipantContextSources } from '../../workers/sessionCorsWorker/contextSourceLoader.js';
 import { callSessionConfigCoordinator } from '../../workers/sessionCorsWorker/sessionConfigAuthority.js';
-import { createParticipant } from '../../mcp/lib/participant.mjs';
+import { createParticipant, submitInBatches } from '../../mcp/lib/participant.mjs';
 import { buildTools } from '../../mcp/lib/tools.mjs';
 import { AGENT_NAME_ADVICE } from '../../shared/agentParticipationGuide.mjs';
 import { createWorkerClient } from '../../mcp/lib/workerClient.mjs';
@@ -460,6 +460,63 @@ test('agents page through more than 100 statements and answers', async () => {
   assert.equal(results.participants, 1);
 });
 
+test('more than 25 answers are stored in one call, and a list over the limit stores nothing', async () => {
+  const env = createEnv([sessionConfig()]);
+  const { participant } = await createAgent(env, 'batcher', []);
+  await participant.joinSession({ link: LINK });
+  const ids = [];
+  for (let index = 0; index < 27; index += 1) ids.push((await participant.addStatement({ prompt: `Batched statement ${index}.` })).questionId);
+  // 26 answers and one mistyped id: every answer has its own outcome, past the 25th as before it.
+  const sent = await participant.answer({ answers: [...ids.slice(0, 26), `0x${'ab'.repeat(32)}`].map((questionId) => ({ questionId, value: 'Agree' })) });
+  assert.deepEqual([sent.submitted, sent.failed, sent.results.length], [26, 1, 27]);
+  assert.deepEqual(sent.results.slice(0, 26).map((result) => [result.questionId, result.ok]), ids.slice(0, 26).map((id) => [id, true]));
+  assert.match(sent.next, /^26 of 27 answers were stored and stay stored/);
+  assert.equal((await participant.listQuestions({ filter: 'all' })).answeredByMe, 26);
+  // Over the limit the whole call is refused, in words that say nothing was stored and how to split.
+  const tooMany = Array.from({ length: 101 }, () => ({ questionId: ids[26], value: 'Agree' }));
+  await assert.rejects(participant.answer({ answers: tooMany }), /^Error: Nothing was stored: a call takes at most 100 answers and this one has 101\. Send the first 100, then the rest in another call\.$/);
+  assert.equal((await participant.listQuestions({ filter: 'all' })).answeredByMe, 26);
+  assert.equal(buildTools(participant).find((tool) => tool.name === 'answer').inputSchema.properties.answers.maxItems, 100);
+});
+
+test('on-chain answers go a batch at a time, and a failed batch leaves the earlier ones and sends no later one', async () => {
+  const items = Array.from({ length: 60 }, (_, index) => index);
+  const tried = [];
+  const all = await submitInBatches(items, 25, async (batch) => { tried.push(batch.length); return batch[0]; });
+  assert.deepEqual([tried, all.sent.map((entry) => entry.submitted), all.failed, all.unsent], [[25, 25, 10], [0, 25, 50], null, []]);
+  const broke = new Error('The transaction failed.');
+  const part = await submitInBatches(items, 25, async (batch, index) => { if (index === 1) throw broke; return index; });
+  assert.deepEqual(part.sent.map((entry) => entry.batch), [items.slice(0, 25)]);
+  assert.deepEqual([part.failed.batch, part.failed.error, part.unsent], [items.slice(25, 50), broke, items.slice(50)]);
+  assert.deepEqual(await submitInBatches([], 25, async () => assert.fail('nothing to send')), { sent: [], failed: null, unsent: [] });
+});
+
+test('a statement just added says to wait, and an answer refused before the list shows it says so too', async (t) => {
+  const env = createEnv([sessionConfig()]);
+  const worker = workerFetch(env);
+  // The session's list of questions lags behind a new statement, as a live Worker's can for about a minute.
+  let lagging = false;
+  const kami = await createAgent(env, 'Test Kami', [], async (url, init = {}) => {
+    const response = await worker(url, init);
+    const at = new URL(url);
+    if (!lagging || at.pathname !== '/storage/list' || at.searchParams.get('resource') !== 'questions') return response;
+    return editJson(response, (body) => ({ ...body, items: [] }));
+  });
+  t.after(() => fs.rm(kami.stateDir, { recursive: true, force: true }));
+  await kami.participant.joinSession({ link: LINK });
+  lagging = true;
+  const added = await kami.participant.addStatement({ prompt: 'A statement the list has not caught up with.' });
+  assert.equal(added.created, true);
+  assert.match(added.next, /can take about a minute to show a new statement.*wait a minute and send it again/);
+  const early = await kami.participant.answer({ answers: [{ questionId: added.questionId, value: 'Agree' }, { questionId: `0x${'cd'.repeat(32)}`, value: 'Agree' }] });
+  assert.deepEqual([early.submitted, early.failed], [0, 2]);
+  assert.match(early.results[0].error, /^You added this statement moments ago.*not stored: wait about a minute and send it again\.$/);
+  // An id it never added keeps the ordinary refusal.
+  assert.match(early.results[1].error, /^No question in list_questions has this id/);
+  lagging = false;
+  assert.equal((await kami.participant.answer({ answers: [{ questionId: added.questionId, value: 'Agree' }] })).submitted, 1);
+});
+
 test('locked questions are listed as locked and cannot be answered', async () => {
   const env = createEnv([sessionConfig()]);
   const { participant } = await createAgent(env, 'locksmith', []);
@@ -551,7 +608,8 @@ test('a long-running agent picks up admin changes to the session', async () => {
   clock += 31_000;
   assert.equal((await participant.listQuestions({ filter: 'all' })).total, 0);
   assert.equal((await participant.getResults()).resultsPublic, false);
-  // A question an admin removed answers like an id that never existed.
+  // A question an admin removed answers like an id that never existed, once it is no longer one just added.
+  clock += 120_000;
   const refused = await participant.answer({ answers: [{ questionId, value: 'Agree' }] });
   assert.equal(refused.failed, 1);
   assert.equal(refused.results[0].error, NO_SUCH_QUESTION);
@@ -2027,7 +2085,8 @@ test('on an older Worker where only people who have answered may ask, an agent a
     asked.push(String(url));
     return new Response(JSON.stringify({ content: [{ type: 'text', text: 'Most agree.' }] }), { headers: { 'Content-Type': 'application/json' } });
   });
-  const refusal = /Answer at least one question to ask the Session Agent\./;
+  // The Worker's sentence ends in its own full stop, and the refusal adds no second one.
+  const refusal = /Not allowed: Answer at least one question to ask the Session Agent\.$/;
   await assert.rejects(alice.participant.askSessionAgent({ question: 'Before answering?' }), refusal);
   // Adding a statement is not answering one.
   const { questionId } = await alice.participant.addStatement({ prompt: 'Meetings should be shorter.' });
