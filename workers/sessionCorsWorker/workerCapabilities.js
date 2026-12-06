@@ -63,7 +63,7 @@ export const FEATURES = Object.freeze([
   'session_agent_chats',
   // People who aren't signed in may ask the Session Agent, where its setting allows.
   'session_agent_signed_out',
-  // /storage/answers and the answersPull setting: answers read as data, a page at a time; an older Worker refuses the setting.
+  // /storage/answers and the answersPull setting: answers read as data, a page at a time, unless the session turns it off; an older Worker refuses the setting.
   SESSION_ANSWERS_FEATURE,
   'session_backup_v1',
   'session_feedback',

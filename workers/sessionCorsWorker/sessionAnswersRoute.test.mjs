@@ -1,5 +1,5 @@
-// POST /storage/answers through the Worker's real entry: off unless the
-// session turns it on, and then a page holds exactly the answers its reader
+// POST /storage/answers through the Worker's real entry: on unless the
+// session turns it off, and a page holds exactly the answers its reader
 // could already list and read, in both answer formats.
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -26,7 +26,8 @@ const setup = async (format, { on = true, overrides = () => ({}), questions = 2 
   const calls = [];
   const base = createSessionEnv({ configOverrides: format }).config;
   const created = createSessionEnv({
-    configOverrides: { ...format, ...(on ? { answersPull: true } : {}), ...overrides(base) },
+    // `on: null` stores no choice, as a session saved before the setting existed.
+    configOverrides: { ...format, ...(on === null ? {} : { answersPull: on }), ...overrides(base) },
     onCoordinatorFetch: (request) => calls.push(new URL(request.url).pathname),
   });
   const env = withoutNonceLimit(created.env);
@@ -74,7 +75,7 @@ const setup = async (format, { on = true, overrides = () => ({}), questions = 2 
 };
 const readable = (items) => items.filter((item) => item.status === 200).map((item) => item.id).sort();
 
-test('answers as data are off until a session turns them on, and an older setting value is refused', async () => {
+test('answers as data are on unless a session turns them off, and an older setting value is refused', async () => {
   for (const [name, format] of FORMATS) {
     const s = await setup(format, { on: false });
     const one = await s.person();
@@ -88,10 +89,10 @@ test('answers as data are off until a session turns them on, and an older settin
     const capabilities = await s.get('/capabilities');
     assert.ok(capabilities.body.features.includes(SESSION_ANSWERS_FEATURE), name);
 
-    const save = (answersPull) => signedAdminRequest({ env: s.env, wallet: s.admin, action: 'set-config', body: { config: {
-      ...s.config,
-      sessionModeProfile: { ...s.config.sessionModeProfile, preset: 'custom', export: { scope: 'all_session' },
-        results: { ...s.config.sessionModeProfile.results, exposure: { aggregateResultsEnabled: true, anonymizedGroupsEnabled: false, minGroupSize: 2 } } },
+    const save = (answersPull, on = s) => signedAdminRequest({ env: on.env, wallet: on.admin, action: 'set-config', body: { config: {
+      ...on.config,
+      sessionModeProfile: { ...on.config.sessionModeProfile, preset: 'custom', export: { scope: 'all_session' },
+        results: { ...on.config.sessionModeProfile.results, exposure: { aggregateResultsEnabled: true, anonymizedGroupsEnabled: false, minGroupSize: 2 } } },
       answersPull,
     } } });
     const bad = await save('yes');
@@ -105,6 +106,23 @@ test('answers as data are off until a session turns them on, and an older settin
     const page = await s.post('/storage/answers', {}, await login({ env: s.env, wallet: one.wallet }));
     assert.equal(page.status, 200, JSON.stringify(page.body));
     assert.equal(page.body.items.length, 1);
+
+    // A save that leaves the choice out keeps a stored no: it must not fall back to on.
+    const closed = await setup(format, { on: false });
+    const { answersPull: _left, ...withoutChoice } = closed.config;
+    const kept = await save(undefined, { ...closed, config: withoutChoice });
+    assert.equal(kept.status, 200, JSON.stringify(kept.body));
+    const still = await closed.post('/storage/answers', {}, await login({ env: closed.env, wallet: closed.admin }));
+    assert.deepEqual([still.status, still.body.reason], [403, 'answers_pull_off'], name);
+
+    // A session that never chose, as one stored before the setting existed, has it on.
+    const unset = await setup(format, { on: null });
+    assert.equal('answersPull' in unset.config, false, name);
+    const two = await unset.person();
+    await two.answer('q-0');
+    const open = await unset.post('/storage/answers', {}, two.token);
+    assert.equal(open.status, 200, JSON.stringify(open.body));
+    assert.equal(open.body.items.length, 1);
   }
 });
 

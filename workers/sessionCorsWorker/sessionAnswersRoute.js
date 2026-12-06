@@ -6,8 +6,9 @@
 // list (/storage/list) joined to a batch read (/storage/read-batch), each
 // called as the storage route calls it, so results visibility, the session's
 // gate, groups and each answer's own rule decide every row exactly as they do
-// there, in either answer format. On top of that it is off unless the session
-// turns it on (`answersPull: true`), and it leaves out the answers of anyone
+// there, in either answer format. On top of that a session can turn it off
+// (`answersPull: false`; a config that says nothing has it on), and it leaves
+// out the answers of anyone
 // who turned the Session Agent's use of their answers off.
 //
 // `questionIds` narrows a page to those questions' answers. Each answer's
@@ -39,7 +40,8 @@ export const SESSION_ANSWERS_SCAN_LISTS = 5;
 // records cannot exhaust the Worker's memory.
 export const SESSION_ANSWERS_PAGE_BYTES = 8 * 1024 * 1024;
 
-export const answersPullOn = (config) => config?.answersPull === true;
+// On unless the session says no, so a config stored before the setting existed has it on.
+export const answersPullOn = (config) => config?.answersPull !== false;
 
 const lower = (value) => (typeof value === 'string' ? value.trim().toLowerCase() : '');
 const PRIVATE = { 'Cache-Control': 'private, no-store' };
@@ -52,7 +54,7 @@ const PRIVATE = { 'Cache-Control': 'private, no-store' };
 export const sessionAnswersPage = async ({ request, config, address, baseHeaders, json, list, readBatch, readOptOuts }) => {
   const reply = (body, status = 200) => json(body, status, { ...Object.fromEntries(new Headers(baseHeaders || {})), ...PRIVATE });
   if (!answersPullOn(config)) {
-    return reply({ error: 'This session has not turned on reading answers as data.', reason: 'answers_pull_off' }, 403);
+    return reply({ error: 'This session has turned off reading answers as data.', reason: 'answers_pull_off' }, 403);
   }
   const reader = lower(address);
   if (!reader) return reply({ error: 'Sign in to read answers as data.', reason: 'answers_pull_sign_in_required' }, 401);

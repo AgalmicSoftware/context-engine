@@ -98,7 +98,7 @@ const validAgentParticipationConfig = (config) =>
 // Signing in from an agent's link: off unless true, and then only where agents are.
 const validAgentSignInLinksConfig = (config) =>
   !hasOwn(config, 'agentSignInLinksEnabled') || typeof config.agentSignInLinksEnabled === 'boolean';
-// Reading answers as data, a page at a time (/storage/answers): off unless true.
+// Reading answers as data, a page at a time (/storage/answers): on unless false.
 const validAnswersPullConfig = (config) =>
   !hasOwn(config, 'answersPull') || typeof config.answersPull === 'boolean';
 // Context cards: absent means off.
