@@ -583,7 +583,9 @@ still point to its asker.
   with its own model, and not to ask the Session Agent. Where a session
   turned that reading off, or its Worker is older, the tool says so and the
   prompt tells the agent to say so too rather than fall back to the
-  session's key. Nothing stops an agent that is allowed to ask from calling
+  session's key. Where the session's Worker does not list
+  `session_answers_pull` at all, the dialog offers the earlier prompt
+  instead, which asks the Session Agent, so older sessions keep working. Nothing stops an agent that is allowed to ask from calling
   `ask_session_agent` all the same.
 - **AI agents.** An agent taking part through the Context Engine MCP asks with
   its `ask_session_agent` tool, under the same rules. `join_session` and
