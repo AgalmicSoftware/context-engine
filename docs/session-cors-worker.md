@@ -1263,6 +1263,81 @@ another session section does not replay an already consumed interview launch or
 prefill packet. Sessions with all generated AI views disabled show only the
 standard Polis report and raw results.
 
+### Answers kept in the session's coordinator
+
+A session whose config has `answerStore: "coordinator-v1"` keeps its answers
+(the `responses` resource) in its coordinator object's storage. A session
+without the key keeps them in KV, read and written exactly as before; nothing
+moves an existing session's answers, and a Worker with this feature serves both
+kinds. Workers that take the key advertise `answer_store_coordinator_v1`; an
+older Worker refuses a save that carries it.
+
+**Choosing it.** `set-config` accepts the key only on a Worker-canonical
+session that stores on Cloudflare, only with that value (`400` otherwise), and
+only while the session has no stored answer (`409` `answer_store_fixed`,
+"answerStore can only be set before the session has answers."). Once set it
+cannot be changed or removed (`409` `answer_store_fixed`); a save that leaves
+the key out keeps it. The site sends it when a session is made or first saved
+from `/new?answerStore=coordinator-v1`, and stops the save if the Worker does
+not advertise the feature. `GET /session-config` shows `answerStore` for a
+session that has it. Set it when the session is made: the check for stored
+answers lists KV, which can trail a write by up to a minute, so a save that
+adds the key just after a first answer could leave that answer behind in KV.
+There is no deploy helper setting for it; the key belongs to the session's
+config, not to the Worker.
+
+**What is the same.** Uploads pass the same checks, receipts and limits and
+return the same body. `/storage/list`, `/storage/read` and `/storage/read-batch`
+apply the same visibility and access rules and return the same fields. AI
+Views, the atlas, the risk matrix, the Session Agent, envelope export and
+admin counts read the same answers. Questions, surveys, context and every other
+resource stay in KV (and R2 where configured). An answer's payload goes to R2
+when the session uses R2, as before; otherwise it is stored whole beside its
+index entry.
+
+An answer is stored as the text the upload sent, in either format. What an AI
+participant's answer carries (its `participant` marker with platform, model
+and `verification`) and what an answer sent from an agent's review link
+carries (`interviewProvenance`: the agent's draft, what the person changed,
+the source) are fields of that payload, so they are kept and returned
+unchanged, and the Results page's split between agents' own answers and
+drafts a person reviewed reads the same in both.
+
+**What differs.**
+
+- `/storage/list?resource=responses` returns answers in the order they were
+  first stored. Its `cursor` is a position in that order. A list that reaches
+  the end also returns `resumeCursor`; sent as `cursor` in a later request it
+  returns only answers stored since, and `resumeCursor` again. `mine=true`
+  resumes the same way and reads the person's own index rather than passing
+  over everyone else's answers.
+- A list may return `removedIds`: answers withdrawn since the position asked
+  from (an upload attempt a retry superseded). No route deletes or hides
+  another person's answer in either format.
+- When the coordinator cannot take an answer the upload answers `503` with
+  `reason: "answer_store_unavailable"`. As after any failed write, the same
+  `requestId` stores it once the request's two-minute hold ends.
+- A restore numbers answers in the order the archive lists them, so a
+  `resumeCursor` taken before a restore must not be reused after it.
+
+**Stored layout**, in the session's coordinator (`session-config:{slug}`):
+
+- `answers-v1:s:{number}`: the answer's id, index metadata and list metadata,
+  or `{ id, x: 1 }` for a withdrawn answer. `{number}` is twelve digits.
+- `answers-v1:b:{id}`: the answer's number and, without R2, its stored payload.
+- `answers-v1:p:{responder}:{number}`: the answer's id, under its author.
+
+These are the coordinator's ordinary key-value rows, which Cloudflare stores in
+the object's SQLite database, bills as rows read and written, and covers with
+the object's point-in-time recovery. Every Worker made by the deploy helper or
+the standalone package declares the coordinator as a SQLite class
+(`new_sqlite_classes` under the migration tag
+`ce-session-write-coordinator-v1`). The code uses only the key-value calls, so
+a self-hosted Worker whose coordinator was declared with the older key-value
+backend runs the same, billed by Cloudflare's key-value storage units and
+without point-in-time recovery. No such session has `ce-storage:{slug}:responses:*`
+or answer `ce-storage-payload:{slug}:*` keys in KV.
+
 ### Worker Envelope Encryption
 
 `worker_envelope` uses WebCrypto AES-256-GCM and the existing session config/index stores:
@@ -1390,7 +1465,11 @@ Unavailable or mismatched sessions fail closed with a visible error.
 ### Backup and restore
 
 Admin-signed `POST /admin/export-session-backup` exports version 1
-`ce_session_backup` pages with `Cache-Control: no-store`. Save every response in
+`ce_session_backup` pages with `Cache-Control: no-store`. A session that keeps
+its answers in its coordinator exports version 2 pages, the same but for
+`manifest.answerStore: "coordinator-v1"`; they restore into the target's
+coordinator, and a Worker without `answer_store_coordinator_v1` refuses them. A
+restore refuses an archive whose version, `answerStore` and config disagree. Save every response in
 order and pass `nextCursor` in the next signed request. A large group snapshot
 first returns `preparing: true` with a continuation cursor; follow it without
 adding those preparation replies to the archive. Group rows are read once and

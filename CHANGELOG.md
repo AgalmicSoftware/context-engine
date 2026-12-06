@@ -4,17 +4,26 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+A new session can keep its answers in its coordinator object instead of KV, so a reader can ask only for answers stored since its last look and a large session's reads cost far less. Sessions that exist stay on KV, unchanged. It needs a Worker update and is asked for when a session is made.
+
 ### Session Worker — needs a Worker update
 
 - **The Session Agent can be kept for people who have answered.** A session's new setting `sessionAgent.askersMustHaveAnswered` (off unless set) lets only admins and people who have submitted at least one answer in the session ask it, after the audiences admit them; no one signed out may ask then. The Worker reads it from the asker's own answer counts, one read a question, and refuses others with `403` (`session_agent_answer_first`) before any count, payment step or AI call; a read that fails answers `503`. An agent counts by the address it answered as. Workers that take it advertise `session_agent_answered_only`; an older one refuses the setting on save, and one put back on an older release turns the Session Agent off for that session.
+- **A session can keep its answers in its coordinator.** A Worker-canonical session whose config has `answerStore: "coordinator-v1"` stores each answer in its coordinator's storage with a number that only rises. The key is accepted only before the session's first answer and never changes after; a session without it is read and written in KV exactly as before, and nothing moves. Workers that take it advertise `answer_store_coordinator_v1`.
+- **A list can return only what is new.** For such a session a finished `/storage/list` of answers returns `resumeCursor`; sent back as `cursor` it returns only answers stored since, at one coordinator call and no stored row when nothing changed. Lists come in the order answers arrived and show an answer as soon as its upload returns. Every other field, check and limit of the upload, list, read and batch routes is the same in both formats.
+- **Backups carry the format.** Such a session's archive is version 2 with `manifest.answerStore`, and restores into the coordinator. Other sessions' archives are version 1, byte for byte as before.
+- **AI Views' stored draft is put together once per draft** for such a session, not once per status read.
+- **Not changed.** Upload receipts, Agent HTTP's own copy of each answer, and every session without the key.
 
 ### MCP
 
 - `join_session` and `get_session` say when a session's agent answers only people who have answered, and report `anyoneCanAsk: false` then.
+- The shared lists of session settings the MCP bundles now name `answerStore`. No tool is added, removed or reworded, and no version is taken.
 
 ### Site — available when the site deploys
 
 - **A switch for it.** The Session Agent's settings in `/new` and Settings have **Only people who have answered can ask**, with its description in the "?", in Settings only where the Worker takes it. While it is on, **Anyone can ask** is hidden. The Session Agent dialog tells someone who hasn't answered to answer first. In English and the 20 other languages.
+- **Asking for it.** A session made from `/new?answerStore=coordinator-v1` sends the key with its settings; the save stops with an error if the Worker cannot keep answers there. No control is added to the page. The admin Backup panel restores version 2 archives.
 
 ## [0.9.54] - 2026-12-05
 
