@@ -10,6 +10,7 @@ export const WORKER_GROUP_PASSWORD_MIN_LENGTH: number;
 export const WORKER_GROUP_INVITE_FRAGMENT_KEY: 'groupInvite';
 export const WORKER_GROUP_MEMBER_CEILING_FIELD: 'groupMemberCeiling';
 export function isWorkerGroupMemberCeiling(value: unknown): value is number;
+export function workerGroupCeilingOptional(config: unknown): boolean;
 export function readWorkerGroupMemberCeiling(config: unknown): number;
 export function groupMemberLimitMax(config: unknown): number;
 export function workerOffersGroupJoinChoices(config: unknown): boolean;

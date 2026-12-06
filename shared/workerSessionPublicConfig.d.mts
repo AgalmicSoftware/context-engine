@@ -17,5 +17,7 @@ export const GROUP_JOIN_CHOICES_FIELD: 'groupJoinChoices';
 export const DEBATE_ATLAS_QUESTION_ANALYSIS_FIELD: 'debateAtlasQuestionAnalysis';
 /** The public config field a Worker sets when it keeps several admins per group and lets each run that group. */
 export const GROUP_ADMINS_FIELD: 'groupAdmins';
+/** The public config field a Worker sets when a session without a member ceiling has none, and 0 clears one. */
+export const GROUP_CEILING_OPTIONAL_FIELD: 'groupCeilingOptional';
 /** Every "this Worker supports X" field: set on each public config read. */
 export const WORKER_SUPPORT_FIELDS: readonly string[];

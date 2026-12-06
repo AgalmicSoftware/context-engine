@@ -6,6 +6,7 @@ import { normalizeSessionContext } from '@ce-shared/sessionContext.mjs';
 import {
   isWorkerGroupMemberCeiling,
   WORKER_GROUP_MEMBER_CEILING_MAX,
+  workerGroupCeilingOptional,
   workerOffersGroupJoinChoices,
 } from '@ce-shared/workerGroupJoin.mjs';
 import {
@@ -303,9 +304,10 @@ const editedValues = (before: Config, draft: SetupDraft, { nowMs, onChain }: Edi
     }
   }
   // Workers with join choices only; older ones refuse it. Blank is no ceiling, sent as 0 only to clear a stored one.
+  // A Worker that applies 1,000 where none is set refuses 0: there, blank is sent as that 1,000.
   const ceiling = trimmed(draft.groupMemberCeiling);
   if (!onChain && workerOffersGroupJoinChoices(before) && (ceiling || before.groupMemberCeiling)) {
-    values.groupMemberCeiling = ceiling ? Number(ceiling) : 0;
+    values.groupMemberCeiling = ceiling ? Number(ceiling) : workerGroupCeilingOptional(before) ? 0 : 1000;
     if (ceiling && !isWorkerGroupMemberCeiling(values.groupMemberCeiling)) {
       throw new Error(
         tr('Most members in a group: a whole number from 1 to {max}.', {

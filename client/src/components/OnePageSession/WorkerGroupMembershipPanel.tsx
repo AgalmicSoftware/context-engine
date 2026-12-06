@@ -335,8 +335,13 @@ const WorkerGroupDetailView = ({
                 </p>
               ) : (
                 <p>
-                  <span className={sbtPageStyles.label}>{tr('Member limit:')}</span>
-                  <span>{memberLimitDisplay || tr('Unlimited')}</span>
+                  {/* A limit is shown only where the Worker reports one. */}
+                  {memberLimitDisplay ? (
+                    <>
+                      <span className={sbtPageStyles.label}>{tr('Member limit:')}</span>
+                      <span>{memberLimitDisplay}</span>
+                    </>
+                  ) : null}
                   {canViewMembers ? (
                     <button
                       type="button"

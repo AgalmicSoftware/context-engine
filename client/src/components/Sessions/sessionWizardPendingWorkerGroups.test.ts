@@ -159,7 +159,9 @@ describe('sessionWizardPendingWorkerGroups', () => {
     expect(validatePendingWorkerGroupDrafts(group('200'), resolveDraftGroupMemberCeiling('50'))).toEqual([
       'Group 1 member limit must be a whole number from 1 to 50, the most members in a group.',
     ]);
-    expect(['', ' ', 'abc', '0', '20000'].map(resolveDraftGroupMemberCeiling)).toEqual([1000, 1000, 1000, 1000, 1000]);
+    expect(['', ' ', 'abc', '0', '20000'].map(resolveDraftGroupMemberCeiling)).toEqual([
+      10000, 10000, 10000, 10000, 10000,
+    ]);
     expect(resolveDraftGroupMemberCeiling(250)).toBe(250);
   });
 });

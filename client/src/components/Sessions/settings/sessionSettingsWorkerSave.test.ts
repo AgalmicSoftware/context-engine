@@ -6,6 +6,7 @@ import { resolveAiDailyLimit } from '../../../../../workers/sessionCorsWorker/ai
 import { projectPublicWorkerSessionConfig } from '../../../../../workers/shared/workerSessionConfig.mjs';
 import { WORKER_CANONICAL_SET_CONFIG_KEYS } from '@ce-shared/sessionConfigEdits.mjs';
 import { GROUP_JOIN_CHOICES_FIELD } from '@ce-shared/workerSessionPublicConfig.mjs';
+import { readWorkerGroupMemberCeiling } from '@ce-shared/workerGroupJoin.mjs';
 import { cloneSessionModePreset, compileSessionModeProfile } from '../../../utilities/session/sessionModeProfile';
 import { buildSessionWizardDefaultTemplate } from '../sessionWizardDraftState';
 import { applySessionModeProfileSelectionToDraft } from '../sessionWizardModeProfileDraftController';
@@ -446,6 +447,16 @@ describe('saving the edit page through the Session Worker', () => {
     // A Worker without join choices refuses the field, so it stays out of the save.
     const { [GROUP_JOIN_CHOICES_FIELD]: _choices, ...older } = before;
     expect(buildSessionSettingsSave(older, draft).patch).not.toHaveProperty('groupMemberCeiling');
+    // A Worker from before a session could go without a ceiling refuses 0 and applies 1,000 where none is
+    // set: clearing a stored ceiling sends that 1,000, so the save goes through.
+    const { groupCeilingOptional: _optional, ...capped } = { ...before, groupMemberCeiling: 2500 };
+    expect(before).toHaveProperty('groupCeilingOptional', true);
+    const blank = buildSessionSettingsDraft(capped);
+    blank.groupMemberCeiling = '';
+    expect(buildSessionSettingsSave(capped, blank).patch).toEqual({ groupMemberCeiling: 1000 });
+    // The site has no ceiling of its own: it shows one only where the session's config holds one.
+    const { groupMemberCeiling: _ceiling, ...unset } = capped;
+    expect([readWorkerGroupMemberCeiling(unset), readWorkerGroupMemberCeiling(capped)]).toEqual([0, 2500]);
   });
 
   it('saves only the AI daily limit, signing no one out and keeping newer limits; blank goes back to the daily limit', () => {
