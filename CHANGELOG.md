@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Session Worker — needs a Worker update
+
+- **Reading answers as data is on unless a session turns it off.** `/storage/answers` answers for every session whose config does not say `answersPull: false`, including configs stored before the setting existed. It still shows a reader only the answers they may already list and read, and still leaves out people who keep their answers from the Session Agent.
+
+### MCP — ships by an npm publish
+
+- `get_session_data` follows the new default, and says a session is off when a Worker from before the change refuses it. The tool descriptions and the server's instructions now say who pays: `get_session_data` costs the agent's own model and the session nothing; `ask_session_agent` runs the session's AI at the session's cost. Where a session shows the agent only its own answers, `get_session_data` now says so (`ownOnly`).
+
+### Site — available when the site deploys
+
+- **The prompt copied from the Session Agent dialog sends a person's own AI down the path that person pays for.** It tells the AI to list the questions, pull the answers it needs with `get_session_data` and think with its own model, not to call `ask_session_agent`, and to say so where the session or its Worker does not offer the reading or shows it only its own answers. The agent guide says the same. The Session Agent in the dialog is unchanged and still runs on the session's AI key.
+
 ## [0.9.55] - 2026-12-06
 
 A new session can keep its answers in its coordinator object instead of KV, so a reader can ask only for answers stored since its last look and a large session's reads cost far less; sessions that exist stay on KV, unchanged. A session's admins can keep the Session Agent for people who have answered, and can let people's own software read the answers they may already read, a page at a time, with no call to the session's AI. Groups have no member ceiling unless one is set, and their member lists cost far less to read. Context can be a Bluesky or Delvetown post, or a Word or PowerPoint file. The Worker changes need a Worker update; the MCP takes version 0.9.55.

@@ -1156,10 +1156,15 @@ Authenticated clients can use the worker as the session storage boundary:
 - `POST /storage/answers` with `{ "cursor"?, "limit"?, "questionIds"? }`: one page of the
   session's answers with their stored records, for someone signed in whose
   own software works over them (Workers advertising `session_answers_pull`).
-  It is off unless the session's config has `answersPull: true`; otherwise
-  it answers `403` `answers_pull_off`. The site has no switch for it yet: an
-  admin saves the session's settings from `/new?answersPull=on` (or `off`),
-  and every other save leaves the stored choice as it is. A page is `/storage/list` for `responses` joined to
+  It is on unless the session's config has `answersPull: false`, which
+  answers `403` `answers_pull_off`; a config that says nothing, such as one
+  stored before the setting existed, has it on. (The first Workers with the
+  route had it off unless the config said `true`.) The site has no switch
+  for it yet: an admin saves the session's settings from
+  `/new?answersPull=off` (or `on`), and every other save leaves the stored
+  choice as it is. This is the way a person's own AI works over a session
+  at that person's cost: `/storage/answers` never uses the session's AI
+  key, where `/ai` and the Session Agent's `/session-agent/ask` do. A page is `/storage/list` for `responses` joined to
   `/storage/read-batch`, each run for the reader exactly as those routes run,
   so results visibility, the session's gate, groups and each answer's own
   rule decide every row as they do there: where a session keeps each person's

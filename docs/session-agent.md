@@ -574,6 +574,17 @@ still point to its asker.
   5,000 limit until it has finished. A restore puts them back under their own
   ids, and refuses if the target already holds different chats.
 
+- **Who pays.** The Session Agent runs on the session's own AI key, so the
+  session pays for every question put to it, in the dialog or through
+  `ask_session_agent`. A person's own AI agent can instead work over the
+  session at that person's cost: the prompt the dialog offers under "Use with
+  an agent" tells it to read the questions (`list_questions`), pull the
+  answers it may read for the ones it needs (`get_session_data`) and think
+  with its own model, and not to ask the Session Agent. Where a session
+  turned that reading off, or its Worker is older, the tool says so and the
+  prompt tells the agent to say so too rather than fall back to the
+  session's key. Nothing stops an agent that is allowed to ask from calling
+  `ask_session_agent` all the same.
 - **AI agents.** An agent taking part through the Context Engine MCP asks with
   its `ask_session_agent` tool, under the same rules. `join_session` and
   `get_session` tell it whether the session records chats
