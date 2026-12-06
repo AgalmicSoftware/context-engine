@@ -1206,9 +1206,11 @@ Authenticated clients can use the worker as the session storage boundary:
   the ones that matter, and send their ids as `questionIds` (1 to 100). A
   page then holds only those questions' answers, under the same checks, the
   same opt-outs and the same 8 MiB bound, and `cursor` and `resumeCursor`
-  work as before when sent back with the same `questionIds`. There is no
-  index by question: the answer list is read in its own order and other
-  questions' entries are passed over. Each entry names its answer's question
+  work as before when sent back with the same `questionIds`. A session that
+  keeps its answers in KV has no index by question, and one that keeps them
+  in its coordinator has one only once it is built (see "Counts kept for
+  large sessions"); without it the answer list is read in its own order and
+  other questions' entries are passed over. Each entry names its answer's question
   (`metadata.questionId`, on single answers stored in the clear, which
   `/storage/list` now shows too), so other questions' records are never
   read; an entry that names none is read and matched on its record. One call
@@ -1217,7 +1219,12 @@ Authenticated clients can use the worker as the session storage boundary:
   a `cursor` to go on from. Pulling one question of a session therefore
   costs about one list call for each `limit` entries the session holds, in
   either answer format (one coordinator call or one KV list with its bulk
-  gets), plus reads of the wanted records only.
+  gets), plus reads of the wanted records only. With the coordinator's index
+  a page lists only the wanted questions' entries, one coordinator call a
+  page, in the same order and with the same cursors; the first pull by
+  question that has to pass over other entries starts the index's build.
+  While an answer removed or rewritten since the last count is still to be
+  counted again, a pull walks the list as before, so it is never out of date.
   Without `questionIds` one page costs one list, one read for
   each 100 answers and one read of the opt-outs, and counts as one request
   against the reader's daily limit. A page carries at most 8 MiB of record
@@ -1431,6 +1438,61 @@ a self-hosted Worker whose coordinator was declared with the older key-value
 backend runs the same, billed by Cloudflare's key-value storage units and
 without point-in-time recovery. No such session has `ce-storage:{slug}:responses:*`
 or answer `ce-storage-payload:{slug}:*` keys in KV.
+
+### Counts kept for large sessions
+
+A results build (AI Views, the atlas, the risk matrix) and the Session Agent
+read a session's answers whole, within the scan budget above. A session at or
+under that budget is read exactly as before, in either answer format, and
+nothing here is used. A session over it that keeps its answers in KV is
+refused as before, with the same text.
+
+A session over it that keeps its answers in its coordinator is read from a
+tally instead: for each question, how many people's latest answers a build
+would count, kept in the coordinator, plus a sample of those answers.
+
+- **What it counts.** The same answers the whole read keeps, chosen by the
+  same code: each person's latest answer to a question, left out when it is
+  hidden, not readable by the session's published audience, encrypted for
+  anyone but the Worker, for a blocked or unknown question, or stored for
+  another session. The coordinator only adds up what that code decides.
+- **When it is built.** Not on upload: an upload writes nothing more than it
+  did unless a tally already exists and the upload replaces or removes a
+  stored row, when it writes one small marker. The first view of a session
+  over the budget starts the count and answers `503`
+  `results_tally_preparing` ("…they are being counted first. Try again in a
+  few minutes."); the coordinator's alarm then counts 500 answers a step, 20
+  steps a run, until it has caught up, and later views count the few answers
+  stored since. Two counts running at once cannot both apply a step: the
+  later one is refused and reads again. A count that fails is tried again
+  after 5 seconds, then twice as long each time, up to five minutes. A
+  change to the questions, the blocked questions or the
+  published results audience clears the counts and they are built again.
+- **What a build gets.** `counts.responseCount` and the per-question totals
+  are exact. The answers themselves are a sample: up to 200 of each
+  question's counted answers (fewer when the session has more than 40
+  questions; 8,000 in all), chosen by a fixed order of person and question
+  that does not depend on when anyone answered. The build's stored `counts`
+  carry `sampledResponses` (how many answers the sample holds) beside
+  `responses` (all of them), and `aiResponses` is at most the sample, so the
+  site's "sampled N of M" line shows it. With 200 answers a share is within
+  about 7 points of the whole session's, 19 times in 20.
+- **The Session Agent.** Aggregate counts are the tally's, less the answers
+  of people who turned its use of their answers off and of answers with no
+  author; written answers come from a sample of up to 50 a question. Both
+  apply `minAnswers` and the opt-out as the whole read does. Envelope export
+  never samples and is refused as before.
+- **Where the refusal stays.** More than 20,000 people, more than 2,000
+  opted-out people, one person with more than 5,000 stored versions, or a
+  sample whose answers exceed the scan budget: the view answers as it does
+  today.
+
+Stored beside the answers: `tally-v1:meta`, `tally-v1:d:*` (counts and each
+person's latest answers), `tally-v1:x:*` (markers for replaced or removed
+rows) and `tally-v1:i:{question}\t{number}` (the index by question that
+`/storage/answers` lists from). A session never read over the budget, and
+never pulled by question, has none of them. They are not part of a backup; a
+restored session builds them again when first needed.
 
 ### Worker Envelope Encryption
 

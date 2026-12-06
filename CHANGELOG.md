@@ -27,6 +27,12 @@ Answers, drafts and results stay consistent across tabs, caches and retries; `/n
 - Recent activity considers every listing page and reads matching content in batches. Topic maps prefer meaningful tags, including non-English ones. Demo topics use synthetic records throughout.
 - Topic maps distinguish author tags from inferred session tags. Failed submissions and withdrawals update the next action shown to participants.
 
+### Session Worker — needs a Worker update
+
+- **Results views of a session too large to read whole.** A session that keeps its answers in its coordinator and holds more than a build reads at once (10,000 stored versions) was refused by AI Views, the atlas, the risk matrix and the Session Agent. Its coordinator now keeps a count of each question's answers, built by its alarm and never by an upload, and those views read exact counts with a fixed sample of the answers (up to 200 a question for a build, 50 written answers for the Session Agent). The first view answers `503` `results_tally_preparing` while the count is built. Who is counted is decided by the code the whole read uses, so hidden, encrypted, group-limited and opted-out answers stay out. A build's `counts` carry `sampledResponses`.
+- **Answers pulled by question are listed from an index** in such a session once it is built; the first pull that has to pass over other questions' answers starts it.
+- **Not changed.** A session a build can read whole is read as before, byte for byte, and stores none of this. Sessions that keep answers in KV are refused past the limit as before. Envelope export never samples.
+
 ### Site — available when the site deploys
 
 - **Talk it through.** The voice route in Set up with AI now works: verify an OpenAI key, then talk about the session while the page fills in. The browser calls OpenAI directly with the key typed on `/new`, and nothing goes to the Session Worker or any other host. Each change passes the template check before it is applied, the sections it touched are marked, and nothing is created until Create. The call uses `gpt-live-1.1`, or `gpt-realtime-2.1` where the key can't use Live. This is on `/new` only and needs no Worker update.
