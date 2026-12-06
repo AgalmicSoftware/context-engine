@@ -418,7 +418,7 @@ describe('saving the edit page through the Session Worker', () => {
     expect(readCacheFixture(result, ['config', 'contextAdditionPolicy'])).toBe('admin_only');
   });
 
-  it('saves the most members in a group, and blank puts the default back', () => {
+  it('saves the most members in a group, and blank takes the ceiling away', () => {
     const stored = publishedSession();
     expect(stored).not.toHaveProperty('groupMemberCeiling');
     const raised = editAndSave(stored, (draft) => {
@@ -434,7 +434,7 @@ describe('saving the edit page through the Session Worker', () => {
       expect(draft.groupMemberCeiling).toBe('2500');
       draft.groupMemberCeiling = '';
     });
-    expect(cleared.save.patch).toEqual({ groupMemberCeiling: 1000 });
+    expect(cleared.save.patch).toEqual({ groupMemberCeiling: 0 });
     expect(cleared.result).toMatchObject({ ok: true });
 
     const before = projectPublicWorkerSessionConfig(stored);

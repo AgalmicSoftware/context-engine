@@ -90,6 +90,7 @@ import {
   readWorkerGroupRecordAdmins,
   resolveWorkerGroupBootstrap,
   resolveWorkerGroupCaps,
+  effectiveWorkerGroupMemberLimit,
   resolveWorkerGroupMemberCeiling,
   resolveWorkerGroupListed,
   workerGroupRemovalRefusal,
@@ -1795,11 +1796,9 @@ export class SessionWriteCoordinator {
       if (!admitted.ok) return admitted;
       const joinEndsAt = Date.parse(toTrimmedString(groupState.joinEndsAt));
       if (join && joinEndsAt <= nowMs) return { ok: false, status: 403, reason: 'worker_group_join_ended' };
-      const configuredMemberLimit = normalizePositiveSafeInteger(groupState.memberLimit);
-      const effectiveMemberLimit = configuredMemberLimit
-        ? Math.min(configuredMemberLimit, memberCeiling)
-        : memberCeiling;
-      if (Number(groupState.memberCount || 0) >= effectiveMemberLimit) {
+      // No limit of its own and no session ceiling: nothing caps the group.
+      const effectiveMemberLimit = effectiveWorkerGroupMemberLimit(normalizePositiveSafeInteger(groupState.memberLimit), memberCeiling);
+      if (effectiveMemberLimit && Number(groupState.memberCount || 0) >= effectiveMemberLimit) {
         return { ok: false, status: 409, reason: 'worker_group_member_cap_exceeded' };
       }
       const nextGroupState = { ...groupState, memberCount: Number(groupState.memberCount || 0) + 1 };
@@ -2494,7 +2493,7 @@ export class SessionWriteCoordinator {
     const memberCeiling = resolveWorkerGroupMemberCeiling(payload?.memberCeiling);
     if (
       (mutation.operation === 'create' || mutation.operation === 'update') &&
-      Number(mutation.input?.memberLimit) > memberCeiling
+      memberCeiling && Number(mutation.input?.memberLimit) > memberCeiling
     ) {
       return jsonResponse({ ok: false, status: 400, reason: 'worker_group_member_limit_above_ceiling' }, 400);
     }

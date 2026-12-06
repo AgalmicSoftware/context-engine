@@ -5050,7 +5050,7 @@
   "The invite didn’t open the session. If this browser blocks site data, allow it; otherwise ask the host.": "Запрошення не відкрило сесію. Якщо цей браузер блокує дані сайтів, дозвольте їх; інакше зверніться до організатора.",
   "The joining deadline for this group has passed.": "Термін приєднання до цієї групи минув.",
   "The key file of the Arweave wallet that pays for the session’s uploads, pasted as text. Create gives it to the session’s Worker, which keeps it secret.": "Файл ключа гаманця Arweave, який оплачує завантаження сесії, вставлений як текст. «Створити» передає його Worker сесії, який зберігає його в таємниці.",
-  "The largest any group may be. Leave blank for {defaultSize}; up to {maxSize}.": "Найбільший розмір будь-якої групи. Залиште порожнім, щоб було {defaultSize}; максимум {maxSize}.",
+  "The largest any group may be, up to {maxSize}. Leave blank for no limit.": "Найбільший розмір будь-якої групи, не більше {maxSize}. Залиште порожнім, щоб не обмежувати.",
   "The link from your host or its QR code. It stays in this browser and is never sent in an address.": "Посилання від організатора або його QR-код. Воно залишається в цьому браузері й ніколи не передається в адресі.",
   "The link has now been used. If you stay, ask your agent for a new one to switch later.": "Посилання вже використано. Якщо залишитеся, попросіть в агента нове, щоб перемкнутися пізніше.",
   "The link is free.": "Посилання вільне.",

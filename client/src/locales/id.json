@@ -4915,7 +4915,7 @@
   "The invite didn’t open the session. If this browser blocks site data, allow it; otherwise ask the host.": "Undangan tidak membuka sesi. Jika browser ini memblokir data situs, izinkan; jika tidak, tanyakan kepada penyelenggara.",
   "The joining deadline for this group has passed.": "Batas waktu bergabung ke grup ini sudah lewat.",
   "The key file of the Arweave wallet that pays for the session’s uploads, pasted as text. Create gives it to the session’s Worker, which keeps it secret.": "File kunci dompet Arweave yang membayar unggahan sesi, ditempel sebagai teks. Tombol Buat menyerahkannya ke Worker sesi, yang menyimpannya secara rahasia.",
-  "The largest any group may be. Leave blank for {defaultSize}; up to {maxSize}.": "Ukuran terbesar yang boleh dimiliki grup. Kosongkan untuk {defaultSize}; maksimal {maxSize}.",
+  "The largest any group may be, up to {maxSize}. Leave blank for no limit.": "Ukuran terbesar yang boleh dimiliki grup, maksimal {maxSize}. Kosongkan untuk tanpa batas.",
   "The link from your host or its QR code. It stays in this browser and is never sent in an address.": "Tautan dari penyelenggara Anda atau kode QR-nya. Tautan ini tetap di browser ini dan tidak pernah dikirim lewat alamat URL.",
   "The link has now been used. If you stay, ask your agent for a new one to switch later.": "Tautan ini sekarang sudah digunakan. Jika Anda tetap di sini, minta tautan baru kepada agen Anda untuk berganti nanti.",
   "The link is free.": "Tautan tersedia.",

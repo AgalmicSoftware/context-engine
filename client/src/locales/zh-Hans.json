@@ -4915,7 +4915,7 @@
   "The invite didn’t open the session. If this browser blocks site data, allow it; otherwise ask the host.": "该邀请未能打开会话。如果此浏览器阻止了网站数据，请允许；否则请询问组织者。",
   "The joining deadline for this group has passed.": "此群组的加入截止时间已过。",
   "The key file of the Arweave wallet that pays for the session’s uploads, pasted as text. Create gives it to the session’s Worker, which keeps it secret.": "为会话上传付费的 Arweave 钱包的密钥文件，以文本形式粘贴。“创建”会将其交给会话的 Worker，由 Worker 保密保存。",
-  "The largest any group may be. Leave blank for {defaultSize}; up to {maxSize}.": "任何群组的最大人数。留空则为 {defaultSize}；最多 {maxSize}。",
+  "The largest any group may be, up to {maxSize}. Leave blank for no limit.": "任何群组的最大人数，最多 {maxSize}。留空则不限人数。",
   "The link from your host or its QR code. It stays in this browser and is never sent in an address.": "组织者提供的链接或其二维码。它只保留在此浏览器中，绝不会通过网址发送。",
   "The link has now been used. If you stay, ask your agent for a new one to switch later.": "此链接现已被使用。如果你留在当前账户，之后要切换时，请向你的智能体索取新链接。",
   "The link is free.": "该链接可用。",

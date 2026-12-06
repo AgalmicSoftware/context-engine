@@ -771,7 +771,7 @@ describe('sessionWizardWriteNormalization', () => {
     expect(build(' Join the open group.\n')).toHaveProperty('agentInstructions', 'Join the open group.');
   });
 
-  test('buildSessionWizardWorkerConfigPayload sends the most members in a group only when it isn’t the default', () => {
+  test('buildSessionWizardWorkerConfigPayload sends the most members in a group only when one is typed', () => {
     const build = (groupMemberCeiling: string) =>
       buildSessionWizardWorkerConfigPayload({
         slug: 'group-ceiling',
@@ -783,7 +783,7 @@ describe('sessionWizardWriteNormalization', () => {
       });
 
     expect(build('')).not.toHaveProperty('groupMemberCeiling');
-    expect(build('1000')).not.toHaveProperty('groupMemberCeiling');
+    expect(build('1000')).toHaveProperty('groupMemberCeiling', 1000);
     expect(build(' 2500 ')).toHaveProperty('groupMemberCeiling', 2500);
     expect(() => build('2.5')).toThrow('Most members in a group: a whole number from 1 to 10,000.');
   });

@@ -239,9 +239,11 @@ const WorkerGroupDetailView = ({
   });
   const hasVisibleMemberCount = Number.isSafeInteger(memberCount) && Number(memberCount) >= 0;
   const hasRelevantInfo = documentURLs.length > 0 || Boolean(group.tags?.length);
-  // Joins stop at the session's most members in a group, whatever the group's own limit says.
+  // Joins stop at the session's most members in a group, where it sets one, whatever the group's own limit says.
   const memberCeiling = readWorkerGroupMemberCeiling(sessionConfig);
-  const memberLimitDisplay = Math.min(group.memberLimit || memberCeiling, memberCeiling);
+  const ownLimit = group.memberLimit || 0;
+  // 0 where neither sets one: nothing caps the group.
+  const memberLimitDisplay = ownLimit && memberCeiling ? Math.min(ownLimit, memberCeiling) : ownLimit || memberCeiling;
 
   useEffect(() => {
     setJoinWindowNowMs(Date.now());
@@ -315,7 +317,8 @@ const WorkerGroupDetailView = ({
                 <p data-testid="ce-worker-group-member-count">
                   <span className={sbtPageStyles.label}>{tr('Members:')}</span>
                   <span>
-                    {hasVisibleMemberCount ? memberCount : '–'} / {memberLimitDisplay}
+                    {hasVisibleMemberCount ? memberCount : '–'}
+                    {memberLimitDisplay ? ` / ${memberLimitDisplay}` : ''}
                   </span>
                   {/* The Worker counts members only for those signed in to the session. */}
                   {hasVisibleMemberCount ? null : <WorkerGroupMemberCountHelp />}
@@ -333,7 +336,7 @@ const WorkerGroupDetailView = ({
               ) : (
                 <p>
                   <span className={sbtPageStyles.label}>{tr('Member limit:')}</span>
-                  <span>{memberLimitDisplay}</span>
+                  <span>{memberLimitDisplay || tr('Unlimited')}</span>
                   {canViewMembers ? (
                     <button
                       type="button"

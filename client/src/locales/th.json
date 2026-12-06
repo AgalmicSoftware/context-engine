@@ -4915,7 +4915,7 @@
   "The invite didn’t open the session. If this browser blocks site data, allow it; otherwise ask the host.": "คำเชิญไม่ได้เปิดเซสชัน หากเบราว์เซอร์นี้บล็อกข้อมูลเว็บไซต์ ให้อนุญาต มิฉะนั้นให้สอบถามโฮสต์",
   "The joining deadline for this group has passed.": "เลยกำหนดเวลาเข้าร่วมกลุ่มนี้แล้ว",
   "The key file of the Arweave wallet that pays for the session’s uploads, pasted as text. Create gives it to the session’s Worker, which keeps it secret.": "ไฟล์คีย์ของวอลเล็ต Arweave ที่จ่ายค่าอัปโหลดของเซสชัน วางเป็นข้อความ “สร้าง” จะส่งไฟล์นี้ให้ Worker ของเซสชันซึ่งเก็บไว้เป็นความลับ",
-  "The largest any group may be. Leave blank for {defaultSize}; up to {maxSize}.": "ขนาดสูงสุดของกลุ่ม เว้นว่างไว้เพื่อใช้ {defaultSize} สูงสุด {maxSize}",
+  "The largest any group may be, up to {maxSize}. Leave blank for no limit.": "ขนาดสูงสุดของกลุ่ม สูงสุด {maxSize} เว้นว่างไว้หากไม่ต้องการจำกัด",
   "The link from your host or its QR code. It stays in this browser and is never sent in an address.": "ลิงก์จากโฮสต์ของคุณ หรือคิวอาร์โค้ดของลิงก์นั้น ลิงก์จะอยู่ในเบราว์เซอร์นี้และไม่ถูกส่งไปในที่อยู่เว็บใดๆ",
   "The link has now been used. If you stay, ask your agent for a new one to switch later.": "ลิงก์นี้ถูกใช้ไปแล้ว หากคุณอยู่ต่อ ให้ขอลิงก์ใหม่จากเอเจนต์ของคุณเพื่อสลับภายหลัง",
   "The link is free.": "ลิงก์นี้ใช้ได้",

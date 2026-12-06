@@ -4915,7 +4915,7 @@
   "The invite didn’t open the session. If this browser blocks site data, allow it; otherwise ask the host.": "초대로 세션을 열지 못했습니다. 이 브라우저가 사이트 데이터를 차단한다면 허용하고, 그렇지 않다면 호스트에게 문의하세요.",
   "The joining deadline for this group has passed.": "이 그룹의 참여 마감일이 지났습니다.",
   "The key file of the Arweave wallet that pays for the session’s uploads, pasted as text. Create gives it to the session’s Worker, which keeps it secret.": "세션 업로드 비용을 지불하는 Arweave 지갑의 키 파일을 텍스트로 붙여 넣은 것입니다. ‘만들기’를 누르면 세션 Worker에 전달되며, Worker가 비밀로 보관합니다.",
-  "The largest any group may be. Leave blank for {defaultSize}; up to {maxSize}.": "그룹의 최대 인원입니다. 비워 두면 {defaultSize}명이며, 최대 {maxSize}명까지 가능합니다.",
+  "The largest any group may be, up to {maxSize}. Leave blank for no limit.": "그룹의 최대 인원입니다(최대 {maxSize}명). 비워 두면 제한이 없습니다.",
   "The link from your host or its QR code. It stays in this browser and is never sent in an address.": "호스트가 보낸 링크 또는 그 QR 코드입니다. 이 브라우저에만 보관되며 URL에 담겨 전송되지 않습니다.",
   "The link has now been used. If you stay, ask your agent for a new one to switch later.": "이제 이 링크는 사용되었습니다. 이 계정에 머문다면, 나중에 전환할 때 에이전트에게 새 링크를 요청하세요.",
   "The link is free.": "사용할 수 있는 링크입니다.",

@@ -61,7 +61,7 @@ const validGroupCreationPolicy = (config) =>
 // The most members any one group may have; a group's own limit is capped at it.
 const validGroupMemberCeiling = (config) =>
   !hasOwn(config, 'groupMemberCeiling') ||
-  (Number.isSafeInteger(config.groupMemberCeiling) && config.groupMemberCeiling >= 1 &&
+  (Number.isSafeInteger(config.groupMemberCeiling) && config.groupMemberCeiling >= 0 &&
     config.groupMemberCeiling <= WORKER_GROUP_MEMBER_CEILING_MAX);
 const validContextAdditionPolicy = (config) =>
   !hasOwn(config, 'contextAdditionPolicy') ||
@@ -301,7 +301,7 @@ const SETTINGS_CHECKS = Object.freeze([
   [validAllowOrigins, 'Worker CORS allowlists must contain exact origins.'],
   [validGroupCreationPolicy, 'Invalid group creation policy.'],
   [validContextAdditionPolicy, 'Invalid context addition policy.'],
-  [validGroupMemberCeiling, `groupMemberCeiling must be a whole number from 1 to ${WORKER_GROUP_MEMBER_CEILING_MAX}.`],
+  [validGroupMemberCeiling, `groupMemberCeiling must be a whole number from 1 to ${WORKER_GROUP_MEMBER_CEILING_MAX}, or 0 for none.`],
   [validAppearanceConfig, 'Invalid session appearance config.'],
   [validPileAutoAdvanceConfig, 'Invalid pile auto-advance config.'],
   [validAnalysisCardConfig, 'analysisCardEnabled must be true or false.'],

@@ -5005,7 +5005,7 @@
   "The invite didn’t open the session. If this browser blocks site data, allow it; otherwise ask the host.": "L’invito non ha aperto la sessione. Se questo browser blocca i dati dei siti, consentili; altrimenti chiedi all’organizzatore.",
   "The joining deadline for this group has passed.": "La scadenza per entrare in questo gruppo è passata.",
   "The key file of the Arweave wallet that pays for the session’s uploads, pasted as text. Create gives it to the session’s Worker, which keeps it secret.": "Il file della chiave del wallet Arweave che paga i caricamenti della sessione, incollato come testo. Alla creazione viene consegnato al Worker della sessione, che lo tiene segreto.",
-  "The largest any group may be. Leave blank for {defaultSize}; up to {maxSize}.": "La dimensione massima di un gruppo. Lascia vuoto per {defaultSize}; fino a {maxSize}.",
+  "The largest any group may be, up to {maxSize}. Leave blank for no limit.": "La dimensione massima di un gruppo, fino a {maxSize}. Lascia vuoto per non porre limiti.",
   "The link from your host or its QR code. It stays in this browser and is never sent in an address.": "Il link del tuo organizzatore o il suo codice QR. Resta in questo browser e non viene mai inviato in un indirizzo.",
   "The link has now been used. If you stay, ask your agent for a new one to switch later.": "Ora il link è stato usato. Se resti, chiedi al tuo agente un nuovo link per cambiare in seguito.",
   "The link is free.": "Il link è libero.",

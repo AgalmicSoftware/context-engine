@@ -213,7 +213,7 @@ describe('AdminWorkerGroupsPanel', () => {
     expect(screen.getByRole('button', { name: 'Manage Reviewers members' })).toHaveClass('subtleActionButton');
     expect(screen.getByRole('button', { name: 'Delete Reviewers' })).toHaveClass('dangerActionButton');
     // A group with no limit of its own stops at the session's.
-    expect(screen.getByText('Members: 3 / 1000 (the session’s limit)')).toBeInTheDocument();
+    expect(screen.getByText('Members: 3')).toBeInTheDocument();
     expect(postSignedRequest).toHaveBeenCalledWith(
       expect.objectContaining({
         action: 'groups/list',

@@ -4960,7 +4960,7 @@
   "The invite didn’t open the session. If this browser blocks site data, allow it; otherwise ask the host.": "Davet oturumu açmadı. Bu tarayıcı site verilerini engelliyorsa izin verin; aksi hâlde ev sahibine sorun.",
   "The joining deadline for this group has passed.": "Bu gruba katılma süresi doldu.",
   "The key file of the Arweave wallet that pays for the session’s uploads, pasted as text. Create gives it to the session’s Worker, which keeps it secret.": "Oturumun yüklemelerinin ücretini ödeyen Arweave cüzdanının anahtar dosyası, metin olarak yapıştırılır. Oluştur, bunu oturumun Worker'ına verir ve Worker onu gizli tutar.",
-  "The largest any group may be. Leave blank for {defaultSize}; up to {maxSize}.": "Bir grubun olabileceği en büyük boyut. {defaultSize} için boş bırakın; en fazla {maxSize}.",
+  "The largest any group may be, up to {maxSize}. Leave blank for no limit.": "Bir grubun olabileceği en büyük boyut, en fazla {maxSize}. Sınır olmaması için boş bırakın.",
   "The link from your host or its QR code. It stays in this browser and is never sent in an address.": "Ev sahibinizden gelen bağlantı veya bağlantının QR kodu. Bu tarayıcıda kalır ve hiçbir zaman bir adreste gönderilmez.",
   "The link has now been used. If you stay, ask your agent for a new one to switch later.": "Bağlantı artık kullanıldı. Burada kalırsanız daha sonra geçiş yapmak için ajanınızdan yeni bir bağlantı isteyin.",
   "The link is free.": "Bağlantı kullanılabilir.",

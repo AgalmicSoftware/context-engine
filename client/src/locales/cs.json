@@ -5050,7 +5050,7 @@
   "The invite didn’t open the session. If this browser blocks site data, allow it; otherwise ask the host.": "Pozvánka relaci neotevřela. Pokud tento prohlížeč blokuje data webu, povolte je; jinak se zeptejte pořadatele.",
   "The joining deadline for this group has passed.": "Termín pro připojení k této skupině uplynul.",
   "The key file of the Arweave wallet that pays for the session’s uploads, pasted as text. Create gives it to the session’s Worker, which keeps it secret.": "Soubor s klíčem peněženky Arweave, která platí za nahrávání relace, vložený jako text. Po stisknutí Vytvořit ho dostane Worker relace, který ho uchová v tajnosti.",
-  "The largest any group may be. Leave blank for {defaultSize}; up to {maxSize}.": "Největší povolená velikost skupiny. Ponechte prázdné pro {defaultSize}; nejvýše {maxSize}.",
+  "The largest any group may be, up to {maxSize}. Leave blank for no limit.": "Největší povolená velikost skupiny, nejvýše {maxSize}. Ponechte prázdné, pokud nemá být omezena.",
   "The link from your host or its QR code. It stays in this browser and is never sent in an address.": "Odkaz od pořadatele nebo jeho QR kód. Zůstává v tomto prohlížeči a nikdy se neposílá v adrese.",
   "The link has now been used. If you stay, ask your agent for a new one to switch later.": "Odkaz byl nyní použit. Pokud zůstanete, požádejte agenta o nový, abyste mohli přepnout později.",
   "The link is free.": "Odkaz je volný.",

@@ -11,7 +11,6 @@ import { workerConfigAllowsAnonymousGroupDiscovery } from '../shared/workerConfi
 import { toStr } from './stringCoercion.js';
 import {
 	WORKER_GROUP_JOIN_REFUSED,
-	WORKER_GROUP_MEMBER_CEILING_DEFAULT,
 	WORKER_GROUP_MEMBER_CEILING_MAX,
 } from '../../shared/workerGroupJoin.mjs';
 import { WORKER_GROUP_ADMINS_MAX, isWorkerGroupAdmin, readWorkerGroupAdminAddresses } from '../../shared/workerGroupAdmins.mjs';
@@ -56,9 +55,13 @@ const JOIN_MODE_SET = new Set(Object.values(WORKER_GROUP_JOIN_MODES));
 
 // The session's most members in any group: its setting, or the default.
 export const resolveWorkerGroupMemberCeiling = (value) =>
-	Number.isSafeInteger(value) && value >= 1 && value <= WORKER_GROUP_MEMBER_CEILING_MAX
-		? value
-		: WORKER_GROUP_MEMBER_CEILING_DEFAULT;
+	(Number.isSafeInteger(value) && value >= 1 && value <= WORKER_GROUP_MEMBER_CEILING_MAX ? value : 0);
+
+// The most members a group may have: the lower of its own limit and the session's ceiling, or 0 for neither.
+export const effectiveWorkerGroupMemberLimit = (memberLimit, ceiling) => {
+	const own = Number.isSafeInteger(memberLimit) && memberLimit > 0 ? memberLimit : 0;
+	return own && ceiling ? Math.min(own, ceiling) : own || ceiling;
+};
 
 export const normalizeWorkerGroupId = (value) => {
 	const normalized = trim(value).toLowerCase();
@@ -1818,9 +1821,8 @@ const isSelfJoinableWorkerGroup = (group, nowMs) => {
 
 /** Whether a group listed with its member count has room under its own limit and the session's ceiling. */
 const workerGroupHasRoom = (group, config) => {
-	const ceiling = resolveWorkerGroupMemberCeiling(config?.groupMemberCeiling);
-	const limit = Number.isSafeInteger(group.memberLimit) && group.memberLimit > 0 ? Math.min(group.memberLimit, ceiling) : ceiling;
-	return group.memberCount < limit;
+	const limit = effectiveWorkerGroupMemberLimit(group.memberLimit, resolveWorkerGroupMemberCeiling(config?.groupMemberCeiling));
+	return !limit || group.memberCount < limit;
 };
 
 /**

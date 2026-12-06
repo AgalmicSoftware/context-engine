@@ -7,7 +7,7 @@ import {
   type WorkerGroupRemovalAuth,
 } from '../../domains/worker/workerGroupPorts';
 import { validateWorkerGroupImageFile } from '../../domains/worker/workerGroupImageUpload';
-import { readWorkerGroupMemberCeiling, WORKER_GROUP_MEMBER_CEILING_FIELD } from '@ce-shared/workerGroupJoin.mjs';
+import { groupMemberLimitMax, WORKER_GROUP_MEMBER_CEILING_FIELD } from '@ce-shared/workerGroupJoin.mjs';
 import { generateSessionId } from './sessionWizardCoreUtils';
 import { displayLocale, tr } from '../../utilities/i18n/translate';
 
@@ -31,9 +31,9 @@ export type PendingWorkerGroupDraft = {
 
 const toText = (value: unknown): string => String(value ?? '').trim();
 
-/** The session's "Most members in a group" as typed on /new; blank or invalid is the default. */
+/** The most a group's own member limit may be, from "Most members in a group" as typed on /new; blank or invalid is no ceiling. */
 export const resolveDraftGroupMemberCeiling = (value: unknown): number =>
-  readWorkerGroupMemberCeiling({ [WORKER_GROUP_MEMBER_CEILING_FIELD]: Number(toText(value) || NaN) });
+  groupMemberLimitMax({ [WORKER_GROUP_MEMBER_CEILING_FIELD]: Number(toText(value) || NaN) });
 
 const isBlob = (value: unknown): value is Blob => typeof Blob !== 'undefined' && value instanceof Blob;
 

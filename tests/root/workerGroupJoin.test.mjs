@@ -145,10 +145,11 @@ test('a read proof names its session and group, no address, and joins no one', a
 });
 
 test('reads the session ceiling and the Worker capability', () => {
-  assert.equal(readWorkerGroupMemberCeiling({}), 1000);
+  // A session that sets none has no ceiling.
+  assert.equal(readWorkerGroupMemberCeiling({}), 0);
   assert.equal(readWorkerGroupMemberCeiling({ groupMemberCeiling: 10000 }), 10000);
   for (const bad of [0, 10001, 2.5, '500'])
-    assert.equal(readWorkerGroupMemberCeiling({ groupMemberCeiling: bad }), 1000);
+    assert.equal(readWorkerGroupMemberCeiling({ groupMemberCeiling: bad }), 0);
   assert.equal(workerOffersGroupJoinChoices({ groupJoinChoices: true }), true);
   assert.equal(workerOffersGroupJoinChoices({ groupJoinChoices: 'yes' }), false);
   assert.equal(workerOffersGroupJoinChoices(null), false);

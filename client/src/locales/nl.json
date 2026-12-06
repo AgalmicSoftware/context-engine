@@ -4960,7 +4960,7 @@
   "The invite didn’t open the session. If this browser blocks site data, allow it; otherwise ask the host.": "De uitnodiging heeft de sessie niet geopend. Blokkeert deze browser sitegegevens, sta ze dan toe; vraag het anders de host.",
   "The joining deadline for this group has passed.": "De deadline om lid te worden van deze groep is verstreken.",
   "The key file of the Arweave wallet that pays for the session’s uploads, pasted as text. Create gives it to the session’s Worker, which keeps it secret.": "Het sleutelbestand van de Arweave-wallet die de uploads van de sessie betaalt, als tekst geplakt. “Maken” geeft het aan de Worker van de sessie, die het geheim houdt.",
-  "The largest any group may be. Leave blank for {defaultSize}; up to {maxSize}.": "De maximale grootte van een groep. Laat leeg voor {defaultSize}; hoogstens {maxSize}.",
+  "The largest any group may be, up to {maxSize}. Leave blank for no limit.": "De maximale grootte van een groep, hoogstens {maxSize}. Laat leeg voor geen limiet.",
   "The link from your host or its QR code. It stays in this browser and is never sent in an address.": "De link van je host of de QR-code ervan. Hij blijft in deze browser en wordt nooit in een adres verstuurd.",
   "The link has now been used. If you stay, ask your agent for a new one to switch later.": "De link is nu gebruikt. Blijf je, vraag je agent dan om een nieuwe om later te wisselen.",
   "The link is free.": "De link is vrij.",

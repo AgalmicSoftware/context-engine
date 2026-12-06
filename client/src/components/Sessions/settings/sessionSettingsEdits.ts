@@ -5,7 +5,6 @@ import { normalizeResultsAnalysisSettings } from '@ce-shared/resultsAnalysisSett
 import { normalizeSessionContext } from '@ce-shared/sessionContext.mjs';
 import {
   isWorkerGroupMemberCeiling,
-  WORKER_GROUP_MEMBER_CEILING_DEFAULT,
   WORKER_GROUP_MEMBER_CEILING_MAX,
   workerOffersGroupJoinChoices,
 } from '@ce-shared/workerGroupJoin.mjs';
@@ -303,11 +302,11 @@ const editedValues = (before: Config, draft: SetupDraft, { nowMs, onChain }: Edi
       );
     }
   }
-  // Workers with join choices only; older ones refuse it. Blank is the default, sent only to clear a stored limit.
+  // Workers with join choices only; older ones refuse it. Blank is no ceiling, sent as 0 only to clear a stored one.
   const ceiling = trimmed(draft.groupMemberCeiling);
-  if (!onChain && workerOffersGroupJoinChoices(before) && (ceiling || before.groupMemberCeiling != null)) {
-    values.groupMemberCeiling = ceiling ? Number(ceiling) : WORKER_GROUP_MEMBER_CEILING_DEFAULT;
-    if (!isWorkerGroupMemberCeiling(values.groupMemberCeiling)) {
+  if (!onChain && workerOffersGroupJoinChoices(before) && (ceiling || before.groupMemberCeiling)) {
+    values.groupMemberCeiling = ceiling ? Number(ceiling) : 0;
+    if (ceiling && !isWorkerGroupMemberCeiling(values.groupMemberCeiling)) {
       throw new Error(
         tr('Most members in a group: a whole number from 1 to {max}.', {
           max: WORKER_GROUP_MEMBER_CEILING_MAX.toLocaleString(displayLocale('en-US')),

@@ -4960,7 +4960,7 @@
   "The invite didn’t open the session. If this browser blocks site data, allow it; otherwise ask the host.": "आमंत्रण से सत्र नहीं खुला। अगर यह ब्राउज़र साइट डेटा ब्लॉक करता है, तो उसकी अनुमति दें; नहीं तो होस्ट से पूछें।",
   "The joining deadline for this group has passed.": "इस समूह में जुड़ने की अंतिम तिथि निकल चुकी है।",
   "The key file of the Arweave wallet that pays for the session’s uploads, pasted as text. Create gives it to the session’s Worker, which keeps it secret.": "उस Arweave वॉलेट की कुंजी फ़ाइल, जो सत्र के अपलोड का भुगतान करता है, टेक्स्ट के रूप में पेस्ट की गई। “बनाएँ” इसे सत्र के Worker को देता है, जो इसे गोपनीय रखता है।",
-  "The largest any group may be. Leave blank for {defaultSize}; up to {maxSize}.": "किसी समूह का अधिकतम आकार। {defaultSize} के लिए खाली छोड़ें; अधिकतम {maxSize}।",
+  "The largest any group may be, up to {maxSize}. Leave blank for no limit.": "किसी समूह का अधिकतम आकार, अधिकतम {maxSize}। कोई सीमा न रखने के लिए खाली छोड़ें।",
   "The link from your host or its QR code. It stays in this browser and is never sent in an address.": "आपके होस्ट का लिंक या उसका QR कोड। यह इसी ब्राउज़र में रहता है और कभी किसी वेब पते में नहीं भेजा जाता।",
   "The link has now been used. If you stay, ask your agent for a new one to switch later.": "यह लिंक अब इस्तेमाल हो चुका है। अगर आप यहीं रहते हैं, तो बाद में खाता बदलने के लिए अपने एजेंट से नया लिंक माँगें।",
   "The link is free.": "लिंक उपलब्ध है।",

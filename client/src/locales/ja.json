@@ -4915,7 +4915,7 @@
   "The invite didn’t open the session. If this browser blocks site data, allow it; otherwise ask the host.": "招待でセッションを開けませんでした。このブラウザーがサイトデータをブロックしている場合は許可してください。そうでない場合は、ホストに問い合わせてください。",
   "The joining deadline for this group has passed.": "このグループの参加期限は過ぎています。",
   "The key file of the Arweave wallet that pays for the session’s uploads, pasted as text. Create gives it to the session’s Worker, which keeps it secret.": "セッションのアップロード料金を支払う Arweave ウォレットのキーファイルを、テキストとして貼り付けます。「作成」でセッションの Worker に渡され、Worker が秘密に保管します。",
-  "The largest any group may be. Leave blank for {defaultSize}; up to {maxSize}.": "グループの最大人数です。空欄にすると{defaultSize}人、最大{maxSize}人です。",
+  "The largest any group may be, up to {maxSize}. Leave blank for no limit.": "グループの最大人数です（最大{maxSize}人）。空欄にすると上限なしになります。",
   "The link from your host or its QR code. It stays in this browser and is never sent in an address.": "ホストから届いたリンク、またはその QR コードです。このブラウザー内に保存され、URL に含めて送信されることはありません。",
   "The link has now been used. If you stay, ask your agent for a new one to switch later.": "このリンクは使用済みになりました。このままにする場合、あとで切り替えるにはエージェントに新しいリンクを依頼してください。",
   "The link is free.": "このリンクは使用できます。",
