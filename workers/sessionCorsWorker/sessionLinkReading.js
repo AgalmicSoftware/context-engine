@@ -70,11 +70,14 @@ const run = async ({ env, config, slug, deps, afterSave }) => {
     let ok = false;
     let error = '';
     try {
-      // The add-link path itself: its link policy, secret check, size cut, upload and card.
+      // The add-link path itself: its link policy, secret check, size cut, upload and card. A post is
+      // stored under its author's DID, so a post an admin added is known as theirs only once it is read.
       const response = await addContextLink({
         body: { url, title: label }, env, config: session, slug, json: reply, now,
         deps: { ...deps, fetchTimeoutMs: settings.fetchSeconds * 1000 },
-        store: (payload) => storeSessionLinkSource({ env, config: session, slug, admin, payload, deps }),
+        store: (payload) => (held.has(contextTagValue(payload.tags, TAGS.url))
+          ? reply({ held: true })
+          : storeSessionLinkSource({ env, config: session, slug, admin, payload, deps })),
         snapshotChars: settings.pageChars,
       });
       ok = response.status === 200;

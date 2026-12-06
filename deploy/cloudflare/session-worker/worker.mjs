@@ -97537,7 +97537,7 @@ var run = async ({ env, config, slug, deps, afterSave }) => {
         json: reply5,
         now,
         deps: { ...deps, fetchTimeoutMs: settings.fetchSeconds * 1e3 },
-        store: (payload) => storeSessionLinkSource({ env, config: session, slug, admin, payload, deps }),
+        store: (payload) => held.has(contextTagValue(payload.tags, CONTEXT_TAGS.url)) ? reply5({ held: true }) : storeSessionLinkSource({ env, config: session, slug, admin, payload, deps }),
         snapshotChars: settings.pageChars
       });
       ok = response3.status === 200;

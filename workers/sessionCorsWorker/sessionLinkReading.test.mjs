@@ -6,6 +6,7 @@ import {
 import { applySessionConfigMutation } from './sessionConfigMutation.js';
 import { readSessionLinks } from './sessionLinkReading.js';
 import { ADMIN, PARTICIPANT, harness, idOf, pageResponse } from './contextSourceTestFixture.mjs';
+import { RKEY, blueskyThread, jsonResponse, threadUrl } from './contextAtprotoPostsFixture.mjs';
 
 const ESSAY = 'https://essays.example/commons';
 const BRIEF = 'https://briefs.example/water';
@@ -78,6 +79,21 @@ test('a link an admin added by hand for everyone is already read', async () => {
   assert.equal((await locked.context({ action: 'add-link', url: ESSAY, adminsOnly: true })).status, 200);
   withLinks(locked, [{ label: 'The essay', url: ESSAY }]);
   assert.deepEqual((await read(locked)).read.map((entry) => [entry.ok, entry.held]), [[true, undefined]]);
+});
+
+test('a post an admin added by hand is already read, though its saved link names the author by handle', async () => {
+  const post = `https://bsky.app/profile/writer.example.com/post/${RKEY}`;
+  const h = harness({ pages: {
+    [threadUrl('public.api.bsky.app', 'app.bsky.feed.getPostThread', `at://writer.example.com/app.bsky.feed.post/${RKEY}`)]:
+      () => jsonResponse(blueskyThread()),
+  } });
+  // Stored under its author's DID, the post is known as the admin's only once the saved link is read.
+  assert.equal((await h.context({ action: 'add-link', url: post })).status, 200);
+  withLinks(h, [{ label: 'The post', url: post }]);
+  assert.deepEqual((await read(h)).read, [{ url: post, ok: true }]);
+  await h.settled();
+  assert.equal(h.pageCalls.length, 2);
+  assert.equal(links(await h.list(ADMIN)).length, 1, 'no second copy is stored');
 });
 
 test('a source an admin removes stays removed while its link stays saved; a link saved again is read again', async () => {

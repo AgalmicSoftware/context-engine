@@ -955,7 +955,8 @@ Authenticated clients can use the worker as the session storage boundary:
   the add-link path itself (https only, the public-artifact link policy with every redirect checked again, 2 MB per
   page, the secret check, the upload's access check and a card where cards are on), stored as the session's first
   admin's link, open to everyone the session admits, so only an admin removes it. A link already held as an admin's
-  link for everyone with the same address is not fetched again. The session coordinator claims each link before
+  link for everyone with the same address is not fetched again; a post held so, under its author's DID, whose saved
+  link names the author by handle is read but not stored again. The session coordinator claims each link before
   it is read, so two questions at once read it once, and records how each read ended: a link read once is not read
   again while it stays saved (a source an admin removes stays removed, even if the `links` setting is lowered and
   raised again), a failed one waits `retryMinutes`, and a link a save takes out of the context is forgotten. A
