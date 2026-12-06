@@ -92,13 +92,17 @@ What this does not change:
 - **Groups.** Joining a group costs the same in both formats: one call on the
   group's own object and about one on the session's, 6 rows written and 10
   read there, and 2 KV writes and 5 KV reads, none to a key another join
-  writes. Each upload also makes 3 KV reads on the group store to check the
-  session's gates. A members list returns at most 250 members a page at about
-  one KV read per member, so reading a 3,000-member group whole is 12
-  requests and about 3,050 KV reads: for a results page filtered by group,
-  that now costs more than reading every answer. A group holds 1,000 members
-  unless the session's `groupMemberCeiling` raises it (to at most 10,000), so
-  a session where thousands join one group must raise it.
+  writes. Each upload also makes one KV list and 2 KV reads on the group store
+  to check the session's gates. A members list returns at most 250 members a
+  page and each page is one KV list, with no read per member: a 3,000-member
+  group read whole is 12 requests and about 50 KV operations (it was about
+  3,050 reads). A results page filtered by a group keeps the list and, on its
+  refresh each minute, sends the version it holds; with no one joined or left
+  that is one request and 4 KV operations. Nothing caps a group unless the
+  session sets `groupMemberCeiling` or the group has a limit of its own. A
+  10,000-member group costs each joiner the same as above, and a reader 40
+  requests and about 160 KV operations once; the Results filter reads at most
+  25,000 members of one group.
 - **Agent HTTP.** An answer sent through `POST /api/agent/preferences` makes,
   before it is stored, 4 calls on the session's coordinator (claim, read,
   begin, finish), 2 on the person's own object and 7 KV writes for the agent's
@@ -210,7 +214,7 @@ is described in full in the [Cloudflare worker reference](session-cors-worker.md
 | One person's answers in all | Five times the session's question count | `422` `response_limit_rows` |
 | Answers kept in a session's coordinator (`answerStore`) | Cloudflare's limits for one object: 10 GB stored, about 1,000 requests a second | Uploads answer `503` `answer_store_unavailable` or the coordinator's own busy reply; send the same request again |
 | One batch read (`/storage/read-batch`) | 100 records, about 8 MiB of text | Records past 8 MiB come back `413`, to be read on their own |
-| Members of one group | 1,000, or the session's `groupMemberCeiling` (at most 10,000) | Joins are refused; lowering it removes no one |
+| Members of one group | None, unless the session sets `groupMemberCeiling` or the group its own limit (each at most 10,000). The Results filter reads up to 25,000 members of one group | Joins are refused at a limit; lowering it removes no one. Past 25,000 the filter says the list is incomplete |
 | One-use codes added at once | 500 | Add them in more than one batch |
 | Context the session's AI reads | Looks at 300 context rows, admins' first, and reads at most 16 sources; the Session Agent reads up to 48, to 320,000 characters in all (160,000 on Cloudflare's model) | The rest are left out; only the Session Agent says so |
 | Context one person adds | 20 files and links; admins aren't limited | Refused |

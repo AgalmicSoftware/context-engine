@@ -1816,10 +1816,12 @@ identifiers and access modes, generates participant-created IDs, and forces
 those groups to open self-join with session visibility. The configured worker
 admin retains the signed create, edit, delete, and membership controls under
 either policy. The top-level `groupMemberCeiling` (a whole number from 1 to
-10,000, default 1,000) is the most members any group may have: a group's own
+10,000) is the most members any group may have: a group's own
 `memberLimit` may not exceed it, and the coordinator caps every group at the
 lower of the two, reading the ceiling from the session config it holds.
 Lowering it below a group's current count refuses new joins and removes no one.
+A session without the key sets no ceiling: a group then has no cap but a
+`memberLimit` of its own (at most 10,000), and `0` takes a stored ceiling away.
 Group discovery is independent: an unsigned `GET /groups/list`
 is accepted when the validated session mode declares public stored results
 over unencrypted, ungated Cloudflare storage, or when it carries a join link's
@@ -2039,7 +2041,7 @@ Implemented routes:
   resolution, coordinator access, or KV mutation.
 - `POST /admin/groups/create`: admin-signed create. Alongside label,
   description, and image, records accept `tags` (maximum 20),
-  `documentURLs` (maximum 10 public HTTPS URLs), `memberLimit` (1 to the session's `groupMemberCeiling`),
+  `documentURLs` (maximum 10 public HTTPS URLs), `memberLimit` (1 to the session's `groupMemberCeiling`, or to 10,000 where it sets none),
   future `joinEndsAt`, `adminAddresses` (or, from an older site, one
   `adminAddress`; with neither, the signer), and `removalAuth` (below). `joinMode` is
   `open`, `one_use`, `group_password` or `admin_add` (see **How people join**
@@ -2108,7 +2110,14 @@ Implemented routes:
   principal; `"members"` requires an active membership in that Group; and
   `"admin_only"` remains available only through the signed Admin member-list
   route. The response includes the authoritative count and redacted principals
-  but never KV keys or mutation-actor fields.
+  but never KV keys or mutation-actor fields. A page of at most 250 members is
+  one KV list: each member's record carries what the list shows as KV
+  metadata, and a record stored before that is read on its own. The response
+  also has `version`, which changes whenever someone joins, leaves or is
+  removed. A reader that holds the whole list sends that as `known` with its
+  first page; when it still matches, and the reader may still see the list,
+  the reply is `unchanged: true` with no members. The site's Results filter
+  keeps each list it has read and refreshes it this way.
 - `POST /groups/create`: authenticated participant create, available only when
   `groupCreationPolicy: "participants"`. The Worker generates the group ID and
   forces `joinMode: "open"` plus `memberVisibility: "session"`. It accepts the
