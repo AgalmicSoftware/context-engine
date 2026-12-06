@@ -150,6 +150,7 @@ test('public config shows the AI models and effort, hides the rest of ai, and sa
     groupJoinChoices: true,
     debateAtlasQuestionAnalysis: true,
     groupAdmins: true,
+    groupCeilingOptional: true,
   });
 });
 
@@ -158,7 +159,7 @@ test('public config shows the AI models and effort, hides the rest of ai, and sa
 test('a public config read sets every "this Worker supports X" field, and no other is true', () => {
   assert.deepEqual([...WORKER_SUPPORT_FIELDS],
     ['setConfigMergesAi', 'debateAtlas', 'riskMatrix', 'memberResults', 'sessionAgentReady', 'groupJoinChoices', 'debateAtlasQuestionAnalysis',
-      'groupAdmins']);
+      'groupAdmins', 'groupCeilingOptional']);
   const projected = projectPublicWorkerSessionConfig({ slug: 'session-a' });
   assert.deepEqual(Object.keys(projected).filter((key) => projected[key] === true).sort(), [...WORKER_SUPPORT_FIELDS].sort());
 });
