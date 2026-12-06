@@ -67,6 +67,7 @@ const unavailable = () => Object.assign(new Error(SESSION_COORDINATOR_UNAVAILABL
 const ask = async (session, operation, payload) => {
   const result = await (session.remote || session.local)(operation, payload);
   if (!result) throw unavailable();
+  if (result.tooLarge) throw Object.assign(new Error('This answer is too large to store.'), { status: 413 });
   return result;
 };
 const asType = (value, typeOrOptions) => {

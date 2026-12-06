@@ -8,7 +8,7 @@ import { answerStoreIndex, routeSessionAnswers } from './answerStoreBinding.js';
 import { callAnswerStore } from './answerStore.js';
 import { getStorageIndexBinding } from './storageKvBindings.js';
 import {
-  SESSION_ID, SLUG, createDurableStorage, createMemoryKv, createSessionEnv, fetchWorker, login, makeRequest, readJson, signedAdminRequest, uploadJson, withoutNonceLimit,
+  APP_ORIGIN, SESSION_ID, SLUG, createDurableStorage, createMemoryKv, createSessionEnv, fetchWorker, login, makeRequest, readJson, signedAdminRequest, uploadJson, withoutNonceLimit,
 } from './sessionWorkerRuntimeFixture.mjs';
 import { sha256Hex } from '../shared/deployHelperCore.mjs';
 import { signToken } from './tokenSigning.js';
@@ -26,6 +26,14 @@ const answer = (questionID, value = 'Agree') => ({ questionID, answer: { value, 
 const ANSWER_KEYS = `ce-storage:${SLUG}:responses:`;
 const PAYLOAD_KEYS = `ce-storage-payload:${SLUG}:`;
 
+// A valid full config, as the admin page sends it, with the given changes.
+const fullConfig = (config, changes) => ({
+  ...config,
+  sessionModeProfile: { ...config.sessionModeProfile, preset: 'custom', export: { scope: 'all_session' },
+    results: { ...config.sessionModeProfile.results,
+      exposure: { aggregateResultsEnabled: true, anonymizedGroupsEnabled: false, minGroupSize: 2 } } },
+  ...changes,
+});
 const setup = async (format, { questions = 2 } = {}) => {
   const calls = [];
   const created = createSessionEnv({ configOverrides: format, onCoordinatorFetch: (request) => calls.push(new URL(request.url).pathname) });
@@ -51,14 +59,7 @@ const setup = async (format, { questions = 2 } = {}) => {
   const kvKeys = (prefix) => [...env.CE_STORAGE_INDEX_KV.values.keys()].filter((key) => key.startsWith(prefix));
   const sessionStorage = async () => created.storages.get(`memory:${await sha256Hex(`session-config:${SLUG}`)}`);
   return { ...created, calls, questionIds, person, get, post, kvKeys, sessionStorage,
-    // A valid full config, as the admin page sends it, with the given changes.
-    setConfig: (changes) => signedAdminRequest({ env, wallet: created.admin, action: 'set-config', body: { config: {
-      ...created.config,
-      sessionModeProfile: { ...created.config.sessionModeProfile, preset: 'custom', export: { scope: 'all_session' },
-        results: { ...created.config.sessionModeProfile.results,
-          exposure: { aggregateResultsEnabled: true, anonymizedGroupsEnabled: false, minGroupSize: 2 } } },
-      ...changes,
-    } } }) };
+    setConfig: (changes) => signedAdminRequest({ env, wallet: created.admin, action: 'set-config', body: { config: fullConfig(created.config, changes) } }) };
 };
 const answerCalls = (calls) => calls.filter((path) => path.startsWith('/session-config/answers/'));
 
@@ -211,42 +212,130 @@ test('AI builds and admin counts read the same answers from either format', asyn
   assert.deepEqual(sources.kv.counts.responseCount, 4, 'each person’s latest answer to each question');
 });
 
-test('the format is chosen before the first answer and never changes', async () => {
+test('the format is chosen when the session is created and never changes', async () => {
   // A Worker that can do this says so.
-  const empty = await setup(KV);
-  assert.ok((await empty.get('/capabilities')).body.features.includes('answer_store_coordinator_v1'));
-  const wrong = await empty.setConfig({ answerStore: 'sql' });
+  const made = createSessionEnv({ configOverrides: KV });
+  const env = withoutNonceLimit(made.env);
+  assert.ok((await fetchWorker(makeRequest('/capabilities'), env).then(readJson)).body.features.includes('answer_store_coordinator_v1'));
+  // Nothing is stored for this session yet: the save that creates it chooses.
+  env.GROUP_KV.values.clear();
+  Object.assign(env, { ADMIN_TRUSTED_ORIGINS: APP_ORIGIN, BOOTSTRAP_ADMIN_ADDRESS: made.admin.address });
+  const create = (changes) => signedAdminRequest({ env, wallet: made.admin, action: 'set-config', body: { config: fullConfig(made.config, changes) } });
+  const wrong = await create({ answerStore: 'sql' });
   assert.deepEqual([wrong.status, wrong.body.error], [400, 'answerStore must be "coordinator-v1", in a Worker-canonical session that stores on Cloudflare.']);
-  // Set while the session has no answers: from then on answers go to the coordinator.
-  const set = await empty.setConfig(COORDINATOR);
+  const set = await create(COORDINATOR);
   assert.equal(set.status, 200, JSON.stringify(set.body));
-  assert.equal((await empty.get(`/session-config?slug=${SLUG}`)).body.config.answerStore, 'coordinator-v1');
-  const one = await empty.person();
-  const id = await one.answer('q-0');
-  assert.deepEqual([empty.kvKeys(ANSWER_KEYS), empty.kvKeys(`${PAYLOAD_KEYS}${id}`)], [[], []]);
-  assert.equal((await empty.get('/storage/list?resource=responses&limit=100')).body.items[0].storageRef.id, id);
+  assert.equal((await fetchWorker(makeRequest(`/session-config?slug=${SLUG}`), env).then(readJson)).body.config.answerStore, 'coordinator-v1');
+  const token = await login({ env, wallet: made.admin });
+  assert.equal((await uploadJson({ env, token, resource: 'questions', data: { id: 'q-0', type: 'binary', prompt: 'Statement', ...session } })).status, 200);
+  const stored = await uploadJson({ env, token: await login({ env, wallet: Wallet.createRandom() }), resource: 'responses', data: answer('q-0') });
+  assert.equal(stored.status, 200, JSON.stringify(stored.body));
+  assert.deepEqual([...env.CE_STORAGE_INDEX_KV.values.keys()].filter((key) => key.startsWith(ANSWER_KEYS) || key === `${PAYLOAD_KEYS}${stored.body.id}`), []);
   for (const change of [{ answerStore: 'kv' }, { answerStore: '' }, { answerStore: null }]) {
-    const refused = await empty.setConfig({ ...change, configRevision: undefined });
+    const refused = await create({ ...change, configRevision: undefined });
     assert.deepEqual([refused.status, refused.body.error], [409, 'answerStore cannot be changed once it is set.'], JSON.stringify(change));
   }
   // Other settings still save, and a save that leaves the key out, as an older page's does, keeps it.
-  const renamed = await empty.setConfig({ ...COORDINATOR, sessionName: 'Renamed', configRevision: undefined });
-  assert.equal(renamed.status, 200, JSON.stringify(renamed.body));
-  assert.equal((await empty.setConfig({ answerStore: undefined, sessionName: 'Renamed again', configRevision: undefined })).status, 200);
-  await one.answer('q-1');
-  assert.deepEqual(empty.kvKeys(ANSWER_KEYS), []);
-  assert.equal((await empty.get('/storage/list?resource=responses&limit=100')).body.items.length, 2);
-  assert.equal((await empty.setConfig({ answerStore: 'kv', configRevision: undefined })).status, 409);
+  assert.equal((await create({ ...COORDINATOR, sessionName: 'Renamed', configRevision: undefined })).status, 200);
+  assert.equal((await create({ sessionName: 'Renamed again', configRevision: undefined })).status, 200);
+  assert.equal((await fetchWorker(makeRequest(`/session-config?slug=${SLUG}`), env).then(readJson)).body.config.answerStore, 'coordinator-v1');
 
-  // A session that already has answers in KV keeps them there.
+  // A deployment seeds a session's config before the page's first save: that save still chooses.
+  const seeded = await setup(KV);
+  assert.equal((await seeded.setConfig({ ...COORDINATOR, configRevision: undefined })).status, 200);
+  await (await seeded.person()).answer('q-0');
+  assert.deepEqual(seeded.kvKeys(ANSWER_KEYS), []);
+
+  // A session that has been saved keeps its answers in KV, with or without answers: an upload under way, or a
+  // Worker that read the config a moment ago, would still write there.
+  for (const answers of [0, 1]) {
+    const existing = await setup(KV);
+    assert.equal((await existing.setConfig({ sessionName: 'Saved', configRevision: undefined })).status, 200);
+    const kvIds = [];
+    for (let n = 0; n < answers; n += 1) kvIds.push(await (await existing.person()).answer('q-0'));
+    for (const value of ['coordinator-v1', 'sql']) {
+      const late = await existing.setConfig({ answerStore: value, configRevision: undefined });
+      assert.deepEqual([late.status, late.body.error], [409, 'answerStore can only be set when the session is created.'], `${answers} ${value}`);
+    }
+    kvIds.push(await (await existing.person()).answer('q-0'));
+    assert.deepEqual(existing.kvKeys(ANSWER_KEYS).sort(), kvIds.map((id) => `${ANSWER_KEYS}${id}`).sort());
+    assert.deepEqual(answerCalls(existing.calls), []);
+  }
+  // Nor does a seeded session that already has answers.
   const answered = await setup(KV);
-  const kvId = await (await answered.person()).answer('q-0');
-  const late = await answered.setConfig(COORDINATOR);
-  assert.deepEqual([late.status, late.body.error], [409, 'answerStore can only be set before the session has answers.']);
+  await (await answered.person()).answer('q-0');
+  assert.equal((await answered.setConfig({ ...COORDINATOR, configRevision: undefined })).status, 409);
   await (await answered.person()).answer('q-0');
   assert.equal(answered.kvKeys(ANSWER_KEYS).length, 2);
-  assert.ok(answered.kvKeys(ANSWER_KEYS).includes(`${ANSWER_KEYS}${kvId}`));
-  assert.deepEqual(answerCalls(answered.calls), []);
+});
+
+// The coordinator's answer calls fail, or answer as `respond` says, while `on` is true.
+const withAnswerCalls = (s, operation, respond) => {
+  const binding = s.env.CE_SESSION_COORDINATOR;
+  const state = { on: true };
+  s.env.CE_SESSION_COORDINATOR = { idFromName: binding.idFromName, get: (id) => ({ fetch: (input, init) => {
+    const request = input instanceof Request ? input : new Request(input, init);
+    return state.on && new URL(request.url).pathname === `/session-config/answers/${operation}` ? respond() : binding.get(id).fetch(request);
+  } }) };
+  return state;
+};
+const overloaded = () => Promise.reject(Object.assign(new Error('Durable Object is overloaded.'), { overloaded: true }));
+
+test('a read while the coordinator cannot answer is retryable, not a missing answer', async () => {
+  const s = await setup(COORDINATOR, { questions: 1 });
+  const ids = [await (await s.person()).answer('q-0'), await (await s.person()).answer('q-0', 'Disagree')];
+  const busy = withAnswerCalls(s, 'read', overloaded);
+  const read = await s.get(`/storage/read?id=${ids[0]}`);
+  assert.deepEqual([read.status, read.body.reason], [503, 'answer_store_unavailable'], JSON.stringify(read.body));
+  const batch = await s.post('/storage/read-batch', { ids });
+  assert.deepEqual([batch.status, batch.body.items.map((item) => item.status)], [200, [503, 503]]);
+  busy.on = false;
+  assert.equal((await s.get(`/storage/read?id=${ids[0]}`)).body.answer.value, 'Agree');
+  assert.deepEqual((await s.post('/storage/read-batch', { ids })).body.items.map((item) => item.status), [200, 200]);
+  // An id the session does not hold is still simply not found.
+  assert.equal((await s.get('/storage/read?id=cf_missing')).status, 404);
+
+  // A KV session's read of a payload KV cannot return answers as before.
+  const kv = await setup(KV, { questions: 1 });
+  const kvId = await (await kv.person()).answer('q-0');
+  const get = kv.env.CE_STORAGE_INDEX_KV.get.bind(kv.env.CE_STORAGE_INDEX_KV);
+  kv.env.CE_STORAGE_INDEX_KV.get = async (key, ...rest) => {
+    if (String(key).startsWith(PAYLOAD_KEYS)) throw new Error('KV is unavailable.');
+    return get(key, ...rest);
+  };
+  assert.equal((await kv.get(`/storage/read?id=${kvId}`)).status, 404);
+});
+
+test('an answer too large for one stored row is refused as too large, not as retryable', async () => {
+  // A 2 MiB bundle, stored as about 2.8 MB of text, fits; a row past the object's limit never would.
+  const storage = createDurableStorage();
+  assert.deepEqual(await callAnswerStore(storage, 'put', { id: 'bundle', metadata: '{}', payload: 'x'.repeat(2_800_000) }), { seq: 1 });
+  assert.deepEqual(await callAnswerStore(storage, 'put', { id: 'huge', metadata: '{}', payload: 'x'.repeat(4_000_000) }), { tooLarge: true });
+  assert.deepEqual(await callAnswerStore(storage, 'put', { id: 'huge', metadata: 'x'.repeat(4_000_000) }), { tooLarge: true });
+  assert.deepEqual((await callAnswerStore(storage, 'list', {})).rows.map((row) => row.id), ['bundle']);
+  // The upload answers 413, which no client retries.
+  const s = await setup(COORDINATOR, { questions: 1 });
+  const one = await s.person();
+  withAnswerCalls(s, 'put', () => Promise.resolve(new Response(JSON.stringify({ ok: true, tooLarge: true }), { status: 200 })));
+  const refused = await uploadJson({ env: s.env, token: one.token, resource: 'responses', data: answer('q-0') });
+  assert.deepEqual([refused.status, refused.body.error, refused.body.reason], [413, 'This answer is too large to store.', undefined], JSON.stringify(refused.body));
+  assert.deepEqual(s.kvKeys(ANSWER_KEYS), []);
+});
+
+test('a list cursor that is not a position in the answer log is refused', async () => {
+  const s = await setup(COORDINATOR, { questions: 1 });
+  const one = await s.person();
+  for (let n = 0; n < 3; n += 1) await one.answer('q-0', n % 2 ? 'Agree' : 'Disagree');
+  const first = await s.get('/storage/list?resource=responses&limit=2');
+  assert.match(first.body.cursor, /^\d+$/);
+  assert.equal((await s.get(`/storage/list?resource=responses&limit=2&cursor=${first.body.cursor}`)).body.items.length, 1);
+  for (const cursor of ['abc', 'AAAAAK3fQ', '1.5', '-1', '1e3']) {
+    const refused = await s.get(`/storage/list?resource=responses&limit=2&cursor=${cursor}`);
+    assert.deepEqual([refused.status, refused.body.error], [400, 'Invalid cursor.'], cursor);
+    assert.equal((await s.get(`/storage/list?resource=responses&mine=true&cursor=${cursor}`, one.token)).status, 400, cursor);
+  }
+  // Other resources of the session, kept in KV, take KV's cursors as before.
+  assert.notEqual((await s.get('/storage/list?resource=questions&limit=2&cursor=abc')).status, 400);
 });
 
 test('an answer the store cannot take is refused as retryable and stored once when sent again', async (t) => {

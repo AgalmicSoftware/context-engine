@@ -108,6 +108,8 @@ const LEGACY_SCAN_FAILED_ERROR = 'Recording the owners of existing questions and
 const DIRECT_DEPLOY_RECORD_KEY = 'direct-deploy';
 const SPONSORED_FAUCET_RECORD_KEY = 'sponsored-faucet';
 const SESSION_CONFIG_AUTHORITY_KEY = 'session-config-authority';
+// Present while the config is the one a deployment seeded and no save has replaced it.
+const SESSION_CONFIG_SEEDED_KEY = 'session-config-seeded';
 const AUTH_NONCE_ACTIVE_KEY = 'auth-nonce-active';
 const AUTH_NONCE_USED_KEY = 'auth-nonce-used';
 const AUTH_RATE_RECORD_KEY = 'auth-rate-record';
@@ -215,7 +217,8 @@ const byteLength = (value) => new TextEncoder().encode(toTrimmedString(value)).l
 
 // A group's count of changes to who is in it: it rises with every seat taken, given back or freed, so a
 // reader holding the member list for one value knows the list is the same while the value is.
-const nextMembersRevision = (groupState) => Number(groupState?.membersRevision || 0) + 1;
+// Every change to who is in a group moves its count of changes and notes when.
+const membersChanged = (groupState) => ({ membersRevision: Number(groupState?.membersRevision || 0) + 1, membersChangedAt: Date.now() });
 
 const normalizePositiveSafeInteger = (value) => {
   const numeric = Number(value);
@@ -1805,7 +1808,7 @@ export class SessionWriteCoordinator {
       if (effectiveMemberLimit && Number(groupState.memberCount || 0) >= effectiveMemberLimit) {
         return { ok: false, status: 409, reason: 'worker_group_member_cap_exceeded' };
       }
-      const nextGroupState = { ...groupState, memberCount: Number(groupState.memberCount || 0) + 1, membersRevision: nextMembersRevision(groupState) };
+      const nextGroupState = { ...groupState, memberCount: Number(groupState.memberCount || 0) + 1, ...membersChanged(groupState) };
       if (admitted.spent) {
         const { key, invite } = admitted.spent;
         await transaction.put(key, { ...invite, state: 'used', usedAt: new Date(nowMs).toISOString() });
@@ -1841,7 +1844,7 @@ export class SessionWriteCoordinator {
       const groupState = await transaction.get(groupKey);
       const memberState = await transaction.get(memberKey);
       if (groupState?.active && memberState?.state === 'reserved') {
-        const nextGroupState = { ...groupState, memberCount: Math.max(0, Number(groupState.memberCount || 0) - 1), membersRevision: nextMembersRevision(groupState) };
+        const nextGroupState = { ...groupState, memberCount: Math.max(0, Number(groupState.memberCount || 0) - 1), ...membersChanged(groupState) };
         const invite = memberState.spentInvite ? await transaction.get(memberState.spentInvite) : null;
         if (invite?.state === 'used') {
           const { usedAt, revokeOnRestore, ...rest } = invite;
@@ -1918,7 +1921,7 @@ export class SessionWriteCoordinator {
       await transaction.put(groupKey, {
         ...groupState,
         memberCount: Math.max(0, Number(groupState.memberCount || 0) - 1),
-        membersRevision: nextMembersRevision(groupState),
+        ...membersChanged(groupState),
       });
       await transaction.put(memberKey, {
         version: 2,
@@ -2278,6 +2281,7 @@ export class SessionWriteCoordinator {
           listed: resolveWorkerGroupListed(group.state),
           memberCount: Number(group.state.memberCount || 0),
           membersRevision: Number(group.state.membersRevision || 0),
+          membersChangedAt: Number(group.state.membersChangedAt || 0),
           isMember,
           ...(payload?.groupAdmin == null ? {} : {
             isAdmin: (await this.readWorkerGroupAdmins({ slug, sessionId, groupId }, group.state))
@@ -2853,6 +2857,7 @@ export class SessionWriteCoordinator {
       const current = await transaction.get(SESSION_CONFIG_AUTHORITY_KEY);
       if (current != null) return current;
       await transaction.put(SESSION_CONFIG_AUTHORITY_KEY, authority);
+      await transaction.put(SESSION_CONFIG_SEEDED_KEY, true);
       return authority;
     });
   }
@@ -3142,6 +3147,7 @@ export class SessionWriteCoordinator {
           projectionPendingSinceMs: Number(this.now()) || Date.now(),
         };
         await transaction.put(SESSION_CONFIG_AUTHORITY_KEY, authority);
+        await transaction.delete(SESSION_CONFIG_SEEDED_KEY);
         return {
           authority,
           config: nextConfig,
@@ -3181,17 +3187,22 @@ export class SessionWriteCoordinator {
         return jsonResponse({ error: error.message || 'Session config projection is pending; retry.' }, error.status || 503);
       }
 
-      // A session may move its answers into this object only before it has any:
-      // answers already in KV would no longer be read.
-      if (payload.mutation.incomingConfig?.answerStore !== undefined &&
-          (await this.state.storage.get(SESSION_CONFIG_AUTHORITY_KEY))?.config?.answerStore === undefined) {
-        let stored = null;
-        try {
-          stored = await getStorageIndexBinding(this.env)?.list({ prefix: buildIndexPrefix({ slug, resource: 'responses' }), limit: 1 });
-        } catch { /* refused below */ }
-        if (!stored) return jsonResponse({ error: 'Stored answers could not be checked; retry.' }, 503);
-        if (stored.keys?.length || stored.list_complete === false) {
-          return jsonResponse({ error: 'answerStore can only be set before the session has answers.', reason: 'answer_store_fixed' }, 409);
+      // Where answers are kept is chosen by the save that creates the session:
+      // the first one, over nothing or over the config its deployment seeded.
+      // Later, uploads already under way and other isolates' cached config
+      // would still write to KV, where a session that keeps its answers here
+      // never reads.
+      if (payload.mutation.incomingConfig?.answerStore !== undefined) {
+        const held = await this.state.storage.get(SESSION_CONFIG_AUTHORITY_KEY);
+        const refused = () => jsonResponse({ error: 'answerStore can only be set when the session is created.', reason: 'answer_store_fixed' }, 409);
+        if (held?.config && held.config.answerStore === undefined) {
+          if (await this.state.storage.get(SESSION_CONFIG_SEEDED_KEY) !== true) return refused();
+          let stored = null;
+          try {
+            stored = await getStorageIndexBinding(this.env)?.list({ prefix: buildIndexPrefix({ slug, resource: 'responses' }), limit: 1 });
+          } catch { /* refused below */ }
+          if (!stored) return jsonResponse({ error: 'Stored answers could not be checked; retry.' }, 503);
+          if (stored.keys?.length || stored.list_complete === false) return refused();
         }
       }
 
@@ -3248,6 +3259,7 @@ export class SessionWriteCoordinator {
           projectionPendingSinceMs: Number(this.now()) || Date.now(),
         };
         await transaction.put(SESSION_CONFIG_AUTHORITY_KEY, authority);
+        await transaction.delete(SESSION_CONFIG_SEEDED_KEY);
         return { authority, config: nextConfig, project: true, skipPersistence: false };
       });
       if (reserved?.error) return jsonResponse({ error: reserved.error }, reserved.status || 400);

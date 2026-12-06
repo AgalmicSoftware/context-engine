@@ -1643,7 +1643,8 @@ test('SessionWriteCoordinator rejects generic mutation of uncoordinated session 
 
 		assert.equal(response.status, 409, testCase.name);
 		assert.equal(projections.length, 0, testCase.name);
-		assert.equal(store.size, 1, testCase.name);
+		// The config adopted from the deployment, and the mark that no save has replaced it yet.
+		assert.deepEqual([...store.keys()].sort(), ['session-config-authority', 'session-config-seeded'], testCase.name);
 		assert.deepEqual(store.get('session-config-authority').config, testCase.baseConfig);
 	}
 });

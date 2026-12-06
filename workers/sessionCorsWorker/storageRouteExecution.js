@@ -2022,6 +2022,7 @@ const handleCloudflareUpload = async ({ env, config, slug, uploaderAddress, auth
       await index.putAnswer({ slug, id, metadata: serializedMetadata, listMetadata: storageIndexPutOptions(metadata)?.metadata,
         payload: canWriteR2 ? '' : serializedKvPayload });
     } catch (error) {
+      if (error?.status === 413) return responseJson(deps, { error: error.message }, 413, baseHeaders);
       if (error?.status !== 503) throw error;
       // The receipt's lease lets the same request id store it on a retry.
       return responseJson(deps, { error: error.message, reason: 'answer_store_unavailable' }, 503, baseHeaders);
@@ -2171,7 +2172,13 @@ const handleCloudflareRead = async ({ request, env, config, slug, uploaderAddres
     }
   }
   if (!object && canReadKvPayload) {
-    const envelope = await readKvPayloadEnvelope({ index, slug, id, prefetched });
+    let envelope = null;
+    try {
+      envelope = await readKvPayloadEnvelope({ index, slug, id, prefetched, strict: !!index.keepsAnswers?.(slug) });
+    } catch (error) {
+      // A coordinator that cannot answer now is not a missing answer: the reader retries.
+      if (error?.status === 503) return responseJson(deps, { error: error.message, reason: 'answer_store_unavailable' }, 503, baseHeaders);
+    }
     if (!envelope || !isObj(envelope?.metadata)) {
       return responseJson(deps, { error: 'Storage object not found.' }, 404, baseHeaders);
     }
@@ -2363,6 +2370,11 @@ const handleCloudflareList = async ({ request, env, config, slug, uploaderAddres
   const index = getStorageIndexBinding(env);
   if (!index || typeof index.list !== 'function' || typeof index.get !== 'function') {
     return responseJson(deps, { error: 'Cloudflare storage index binding not configured.' }, 501, baseHeaders);
+  }
+  // A coordinator answer store's cursor is a position in its log. Anything
+  // else would list from the start again, and a client following it never ends.
+  if (cursor && resource === 'responses' && index.keepsAnswers?.(slug) && !/^\d{1,15}$/.test(cursor)) {
+    return responseJson(deps, { error: 'Invalid cursor.' }, 400, baseHeaders);
   }
   // A context listing skips rows listed as other files unread and lists on
   // until its page is full, so sources past many library files still reach a

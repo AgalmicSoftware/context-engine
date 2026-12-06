@@ -22,6 +22,12 @@ const READ_MAX = 500;
 const SCAN_MAX = 5000;
 // Storage ids run to 161 characters (isSafeCloudflareStorageRefId).
 const ID_MAX = 200;
+// A SQLite-backed object stores a key and its value of at most 8 MB together.
+// A row is measured at two bytes a character, the most its text can take, so
+// one that passes always fits: a 2 MiB bundle, stored as about 2.8 MB, counts
+// as 5.6 MB.
+const ROW_MAX_BYTES = 8_000_000;
+const rowFits = (...parts) => 2 * parts.reduce((sum, part) => sum + (typeof part === 'string' ? part.length : JSON.stringify(part ?? null).length), 0) + 1024 <= ROW_MAX_BYTES;
 
 const seqKey = (seq) => String(seq).padStart(SEQ_DIGITS, '0');
 const text = (value) => (typeof value === 'string' ? value : '');
@@ -156,6 +162,8 @@ export const callAnswerStore = async (storage, operation, payload = {}) => {
     if (!id || id.length > ID_MAX || (payload.metadata == null && payload.payload == null) ||
         (payload.metadata != null && typeof payload.metadata !== 'string') ||
         (payload.payload != null && typeof payload.payload !== 'string')) return null;
+    // Sending it again would never work, so the caller is told it is too large rather than to retry.
+    if (!rowFits(payload.payload) || !rowFits(payload.metadata, payload.listMetadata)) return { tooLarge: true };
     return putAnswer(storage, { id, metadata: payload.metadata, listMetadata: payload.listMetadata ?? null, payload: payload.payload });
   }
   if (operation === 'remove') {

@@ -497,8 +497,8 @@ export const applySessionConfigMutation = ({ existingConfig, mutation, slug } = 
     };
   }
   // Where a session keeps its answers decides where every answer is read
-  // from, so it is chosen before the first answer and never changed after.
-  // The coordinator checks that no answer is stored before it accepts one.
+  // from, so it is chosen by the save that creates the session and never
+  // changed after. The coordinator refuses it on any later save.
   const answerStore = mergedConfig.answerStore;
   if (hasOwn(authorityExisting, 'answerStore') ? answerStore !== authorityExisting.answerStore : answerStore !== undefined) {
     if (hasOwn(authorityExisting, 'answerStore')) {

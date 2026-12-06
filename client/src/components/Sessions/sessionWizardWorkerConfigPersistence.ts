@@ -419,7 +419,7 @@ const withSwitchesTheWorkerHas = async <T extends UnknownRecord>(
 };
 
 // A session made from `/new?answerStore=coordinator-v1` keeps its answers in
-// its coordinator. The Worker accepts the key only before the first answer and
+// its coordinator. The Worker accepts the key only as the session is made and
 // never lets it change, so it is sent only when the address asks, and a Worker
 // that cannot keep answers there stops the save rather than quietly using KV.
 const ANSWER_STORE = 'coordinator-v1';
