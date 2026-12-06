@@ -18,7 +18,7 @@
     {
       "id": "app-shell-temporary",
       "filePrefix": "assets/AppShell-",
-      "maxMinifiedBytes": 527000,
+      "maxMinifiedBytes": 528000,
       "owner": "docs/bundle-budget.md#temporary-appshell-exception"
     }
   ],

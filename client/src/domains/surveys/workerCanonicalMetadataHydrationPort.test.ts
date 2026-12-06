@@ -566,6 +566,34 @@ describe('workerCanonicalMetadataHydrationPort', () => {
       expect(cache.worker.workerQuestionMetadataRefs[QUESTION_ID].storageRefId).toBe('cf_admin');
     });
 
+    it('lists a question an admin stored again at its newest version, as the Worker does', () => {
+      const row = (id: string, storageRefId: string, createdAt: string) => ({
+        createdAtMs: Date.parse(createdAt),
+        id,
+        payload: question({ id }),
+        storageRef: { id: storageRefId },
+        storageRefId,
+        uploadAuthority: 'admin',
+      });
+      const first = [
+        row('0xa', 'cf_a1', '2026-10-01T00:00:01.000Z'),
+        row('0xb', 'cf_b1', '2026-10-01T00:00:02.000Z'),
+        row('0xc', 'cf_c1', '2026-10-01T00:00:03.000Z'),
+      ];
+      const again = [row('0xc', 'cf_c2', '2026-10-02T00:00:01.000Z'), row('0xa', 'cf_a2', '2026-10-02T00:00:02.000Z')];
+      const fresh = mergeWorkerCanonicalQuestionMetadata(null, [...first, ...again] as any, identity) as any;
+      expect(Object.keys(fresh.worker.questions)).toEqual(['0xb', '0xc', '0xa']);
+      // A browser that cached the first versions ends in the same order.
+      const cached = mergeWorkerCanonicalQuestionMetadata(null, first as any, identity);
+      const later = mergeWorkerCanonicalQuestionMetadata(cached, again as any, identity) as any;
+      expect(Object.keys(later.worker.questions)).toEqual(['0xb', '0xc', '0xa']);
+      // A question with no stored version keeps its place among them.
+      const mixed = structuredClone(cached) as any;
+      mixed.worker.questions = { '0xa': {}, '0xlocal': { id: '0xlocal' }, '0xb': {}, '0xc': {} };
+      const kept = mergeWorkerCanonicalQuestionMetadata(mixed, again as any, identity) as any;
+      expect(Object.keys(kept.worker.questions)).toEqual(['0xb', '0xlocal', '0xc', '0xa']);
+    });
+
     it('keeps the server-selected first ordinary upload regardless of content hash compatibility', async () => {
       const { rows } = await loadFrom(
         [listedItem('cf_front_run', '2026-10-01T00:00:00.000Z'), listedItem('cf_author', '2026-10-02T00:00:00.000Z')],

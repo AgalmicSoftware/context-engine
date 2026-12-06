@@ -535,6 +535,25 @@ const mergeMetadataEntries = ({
     refs[entry.id] = candidate;
     delete pending[entry.id];
   });
+  // Worker readers list items oldest current version first. An object keeps
+  // an id where its first version put it, so put the versioned ids back in
+  // that order; ids without a stored version keep their places.
+  const ids = Object.keys(items);
+  const versionOf = (id: string): UnknownRecord => refs[id] as UnknownRecord;
+  const versionedIds = ids.filter((id) => isRecord(refs[id]));
+  const orderedIds = [...versionedIds].sort(
+    (left, right) =>
+      (Number(versionOf(left).createdAtMs) || 0) - (Number(versionOf(right).createdAtMs) || 0) ||
+      compareStorageIds(readString(versionOf(left).storageRefId), readString(versionOf(right).storageRefId)),
+  );
+  if (orderedIds.every((id, index) => id === versionedIds[index])) return;
+  const reordered = { ...items };
+  let next = 0;
+  ids.forEach((id) => delete items[id]);
+  ids.forEach((id) => {
+    const placed = isRecord(refs[id]) ? orderedIds[next++] : id;
+    items[placed] = reordered[placed];
+  });
 };
 
 export const mergeWorkerCanonicalQuestionMetadata = (
