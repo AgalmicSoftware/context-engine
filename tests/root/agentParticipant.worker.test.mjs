@@ -1725,6 +1725,10 @@ const workerWith = (env, seen, change) => {
   return async (url, init = {}) => (await change(new URL(url).pathname, init, () => worker(url, init))) || worker(url, init);
 };
 const editJson = async (response, edit) => Response.json(edit(await response.json()), { status: response.status });
+// A Worker from before answers could be read as data: ask_session_agent still asks its Session Agent.
+const beforeAnswersPull = (env, seen = []) => workerWith(env, seen, (pathname, init, send) => pathname === '/capabilities'
+  ? send().then((response) => editJson(response, (body) => ({ ...body, features: body.features.filter((feature) => feature !== 'session_answers_pull') })))
+  : null);
 
 test('a link for some groups needs a Worker that says it takes them, and reaches no older one', async (t) => {
   const env = createEnv([groupSessionConfig()]);
@@ -1900,7 +1904,7 @@ test('a chat is stored through the real Worker only when its asker says so, with
   config.sessionAgent = { audiences: [{ who: { match: 'any', conditions: [{ kind: 'agent_grant_scope', scope: 'ai' }] }, answers: 'general' }], history: true };
   const env = createEnv([config]);
   await env.GROUP_KV.put(`session:${SLUG}:secrets`, JSON.stringify({ anthropicKey: ['synthetic', 'anthropic', 'key'].join('-') }));
-  const alice = await createAgent(env, 'alice.delve.town', []);
+  const alice = await createAgent(env, 'alice.delve.town', [], beforeAnswersPull(env));
   await alice.participant.joinSession({ link: LINK });
   t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({ content: [{ type: 'text', text: 'Most agree.' }] }), {
     headers: { 'Content-Type': 'application/json' },
@@ -1922,7 +1926,7 @@ test('a chat is stored through the real Worker only when its asker says so, with
   // Nothing else about the asker is kept: no time of day, no network address, no session token.
   assert.deepEqual(Object.keys(body.entries[1]).sort(), ['answer', 'answers', 'day', 'id', 'question']);
 
-  // The MCP tells an agent the session's setting before it asks, and asks as the dialog starts:
+  // On an older Worker the MCP tells an agent the session's setting before it asks, and asks as the dialog starts:
   // stored, with no address, unless the agent says otherwise.
   const seen = await alice.participant.getSession({});
   assert.equal(seen.sessionAgent.recording, true);
@@ -1956,13 +1960,13 @@ test('a chat is stored through the real Worker only when its asker says so, with
   assert.equal((await stored()).length, kept);
 });
 
-test('the MCP says a session’s agent stores nothing where recording is off, and sends nothing about storing', async (t) => {
+test('on an older Worker the MCP says a session’s agent stores nothing where recording is off, and sends nothing about storing', async (t) => {
   const config = sessionConfig();
   config.ai = { mode: 'anthropic', models: { fast: { provider: 'anthropic', model: 'claude-sonnet-5-5' } } };
   config.sessionAgent = { audiences: [{ who: { match: 'any', conditions: [{ kind: 'agent_grant_scope', scope: 'ai' }] }, answers: 'general' }] };
   const env = createEnv([config]);
   await env.GROUP_KV.put(`session:${SLUG}:secrets`, JSON.stringify({ anthropicKey: ['synthetic', 'anthropic', 'key'].join('-') }));
-  const alice = await createAgent(env, 'alice.delve.town', []);
+  const alice = await createAgent(env, 'alice.delve.town', [], beforeAnswersPull(env));
   const joined = await alice.participant.joinSession({ link: LINK });
   assert.equal(joined.sessionAgent.recording, false);
   // And whether someone not signed in may ask it too.
@@ -1981,7 +1985,7 @@ test('the MCP says a session’s agent stores nothing where recording is off, an
   // and the Worker, which now records, keeps nothing and gives no reason. The sentence then points at no note,
   // and the caller's own word is kept.
   const sent = [];
-  const sinceTurnedOn = workerFetch(env);
+  const sinceTurnedOn = beforeAnswersPull(env);
   const carol = await createAgent(env, 'carol.delve.town', [], async (url, init = {}) => {
     if (!String(url).endsWith('/session-agent/ask')) return sinceTurnedOn(url, init);
     sent.push(JSON.parse(init.body));
@@ -1999,12 +2003,12 @@ test('the MCP says a session’s agent stores nothing where recording is off, an
 
   // A session with no Session Agent says so, and the tool refuses before any call.
   const plain = createEnv([sessionConfig()]);
-  const bob = await createAgent(plain, 'bob.delve.town', []);
+  const bob = await createAgent(plain, 'bob.delve.town', [], beforeAnswersPull(plain));
   assert.equal('sessionAgent' in await bob.participant.joinSession({ link: LINK }), false);
   await assert.rejects(bob.participant.askSessionAgent({ question: 'Anyone there?' }), /This session has no Session Agent\./);
 });
 
-test('where only people who have answered may ask, an agent asks once it has answered, as the address it signed in with', async (t) => {
+test('on an older Worker where only people who have answered may ask, an agent asks once it has answered', async (t) => {
   const config = sessionConfig();
   config.ai = { mode: 'anthropic', models: { fast: { provider: 'anthropic', model: 'claude-sonnet-5-5' } } };
   config.sessionAgent = {
@@ -2013,7 +2017,7 @@ test('where only people who have answered may ask, an agent asks once it has ans
   };
   const env = createEnv([config]);
   await env.GROUP_KV.put(`session:${SLUG}:secrets`, JSON.stringify({ anthropicKey: ['synthetic', 'anthropic', 'key'].join('-') }));
-  const alice = await createAgent(env, 'alice', []);
+  const alice = await createAgent(env, 'alice', [], beforeAnswersPull(env));
   const joined = await alice.participant.joinSession({ link: LINK });
   // No one signed out has answered, so no one signed out may ask.
   assert.equal(joined.sessionAgent.anyoneCanAsk, false);
@@ -2030,7 +2034,7 @@ test('where only people who have answered may ask, an agent asks once it has ans
   await assert.rejects(alice.participant.askSessionAgent({ question: 'After adding?' }), refusal);
   assert.deepEqual(asked, []);
   // Another agent's answer counts for that agent, not this one.
-  const bob = await createAgent(env, 'bob', []);
+  const bob = await createAgent(env, 'bob', [], beforeAnswersPull(env));
   await bob.participant.joinSession({ link: LINK });
   await bob.participant.answer({ answers: [{ questionId, value: 'Agree' }] });
   await assert.rejects(alice.participant.askSessionAgent({ question: 'After someone else answered?' }), refusal);
@@ -2038,6 +2042,75 @@ test('where only people who have answered may ask, an agent asks once it has ans
   await alice.participant.answer({ answers: [{ questionId, value: 'Disagree' }] });
   assert.equal((await alice.participant.askSessionAgent({ question: 'After answering?' })).answer, 'Most agree.');
   assert.equal(asked.length, 2);
+});
+
+test('ask_session_agent hands the asking agent the questions and context, and never asks the session’s AI', async (t) => {
+  const agentSession = (extra = {}) => {
+    const config = { ...sessionConfig(), ...extra };
+    config.ai = { mode: 'anthropic', models: { fast: { provider: 'anthropic', model: 'claude-sonnet-5-5' } } };
+    config.sessionAgent = {
+      audiences: [{ who: { match: 'any', conditions: [{ kind: 'agent_grant_scope', scope: 'ai' }] }, answers: 'general' }], history: true, askersMustHaveAnswered: true,
+    };
+    return config;
+  };
+  const env = createEnv([agentSession()]);
+  await env.GROUP_KV.put(`session:${SLUG}:secrets`, JSON.stringify({ anthropicKey: ['synthetic', 'anthropic', 'key'].join('-') }));
+  const outside = [];
+  t.mock.method(globalThis, 'fetch', async (url) => { outside.push(String(url)); return new Response('{}', { status: 500 }); });
+  const seen = [];
+  const alice = await createAgent(env, 'alice.delve.town', seen);
+  t.after(() => fs.rm(alice.stateDir, { recursive: true, force: true }));
+  const joined = await alice.participant.joinSession({ link: LINK });
+  // Nothing of the agent's is recorded, whatever the session's setting, and nothing says the session pays.
+  assert.equal(joined.sessionAgent.recording, false);
+  assert.match(joined.sessionAgent.note, /asks no AI in this session and stores nothing/);
+  assert.match(joined.sessionAgent.how, /for your own model to answer from/);
+  const { questionId } = await alice.participant.addStatement({ prompt: 'Synthetic statement to weigh.' });
+  await alice.participant.addContext({ text: 'A synthetic note for the session.', title: 'Synthetic note' });
+
+  seen.length = 0;
+  const call = (args) => buildTools(alice.participant).find((tool) => tool.name === 'ask_session_agent').handler(args, {});
+  // It has answered nothing, and is handed the data all the same: each part is what its own tool gives this caller.
+  const reply = await call({ question: '  What do people think?  ', store: true, attribution: 'address', name: 'Alice' });
+  assert.deepEqual([reply.question, reply.asksSessionAi, reply.recording, reply.stored], ['What do people think?', false, false, false]);
+  assert.equal('answer' in reply, false);
+  assert.deepEqual(reply.questions.questions.map((question) => question.id), [questionId]);
+  const { session: _, ...listed } = await alice.participant.listQuestions({ filter: 'all' });
+  assert.deepEqual(reply.questions, listed);
+  const { session: __, ...context } = await alice.participant.listContext({});
+  assert.deepEqual(reply.context, context);
+  assert.match(reply.context.sources[0].title, /^Synthetic note/);
+  assert.match(reply.how, /No AI was asked and nothing was stored.*get_session_data with the ids.*read_context with its id/);
+  assert.match(reply.chat, /not sent to the session, and nothing was stored/);
+  const paths = seen.map((entry) => new URL(entry.url).pathname);
+  assert.deepEqual(paths.filter((path) => path === '/ai' || path.startsWith('/session-agent')), []);
+  assert.deepEqual(outside, []);
+  assert.deepEqual((await callSessionConfigCoordinator({ env, slug: SLUG, path: 'session-agent-history/all' })).body.entries, []);
+  await assert.rejects(call({ question: ' ' }), /Ask a question/);
+
+  // Where the session turned reading answers as data off, it says so and still asks no AI.
+  const closed = createEnv([agentSession({ answersPull: false })]);
+  const closedSeen = [];
+  const bob = await createAgent(closed, 'bob.delve.town', closedSeen);
+  t.after(() => fs.rm(bob.stateDir, { recursive: true, force: true }));
+  await bob.participant.joinSession({ link: LINK });
+  const off = await bob.participant.askSessionAgent({ question: 'And here?' });
+  assert.match(off.how, /turned off reading answers as data/);
+  assert.doesNotMatch(off.how, /get_session_data/);
+  assert.deepEqual(closedSeen.map((entry) => new URL(entry.url).pathname).filter((path) => path.startsWith('/session-agent')), []);
+
+  // A Worker whose capabilities can't be read is not taken for an older one: nothing is asked of its AI.
+  const unreadSeen = [];
+  const unread = createEnv([agentSession()]);
+  const carol = await createAgent(unread, 'carol.delve.town', unreadSeen,
+    workerWith(unread, unreadSeen, (pathname) => (pathname === '/capabilities' ? new Response('Unavailable', { status: 503 }) : null)));
+  t.after(() => fs.rm(carol.stateDir, { recursive: true, force: true }));
+  // Nor does joining say that nothing is stored: it says it does not know yet.
+  const unsure = (await carol.participant.joinSession({ link: LINK })).sessionAgent;
+  assert.equal('recording' in unsure, false);
+  assert.match(unsure.note, /is not known yet/);
+  await assert.rejects(carol.participant.askSessionAgent({ question: 'Anyone?' }), /couldn’t be read just now/);
+  assert.deepEqual(unreadSeen.map((entry) => new URL(entry.url).pathname).filter((path) => path.startsWith('/session-agent')), []);
 });
 
 test('someone not signed in asks the Session Agent through the real Worker, where the session would let them sign in', async (t) => {

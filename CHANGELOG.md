@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### MCP — ships by an npm publish
+
+- **`ask_session_agent` no longer asks the session's AI.** Where the session's Worker gives answers as data (`session_answers_pull`), the tool returns what the asking agent's own model needs to answer: the session's questions, as `list_questions` gives them, and its context sources with their cards, as `list_context` does, with `how` pointing to `get_session_data` (by `questionIds`) for what people answered and `read_context` for a source's text. The question is not sent to the session, nothing is stored, and the agent's own model does the thinking at its own cost. Nothing new is exposed: each part is what its own tool already gives that caller. `asksSessionAi` says which way a call went. The tool's name and inputs are unchanged, so prompts that name it keep working. The Session Agent dialog on the site still asks the session's AI.
+- **Older Workers are as before.** Where a session's Worker does not list `session_answers_pull`, the tool still puts the question to the session's own agent, with recording as it was. Where the Worker's capabilities cannot be read, the tool says so and asks nothing.
+- `join_session` and `get_session` describe the session's agent to match: where no AI is asked, `sessionAgent.recording` is false and `note` says nothing is stored.
+
 ## [0.9.55] - 2026-12-06
 
 A new session can keep its answers in its coordinator object instead of KV, so a reader can ask only for answers stored since its last look and a large session's reads cost far less; sessions that exist stay on KV, unchanged. A session's admins can keep the Session Agent for people who have answered, and people's own software can read the answers they may already read, a page at a time, with no call to the session's AI, unless a session turns that off; the prompt copied from the Session Agent dialog now sends a person's own AI down that path, at that person's cost. Groups have no member ceiling unless one is set, and their member lists cost far less to read. Context can be a Bluesky or Delvetown post, or a Word or PowerPoint file. The Worker changes need a Worker update; the MCP takes version 0.9.55.
