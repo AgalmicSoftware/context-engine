@@ -16,6 +16,7 @@ import {
 } from './sessionAgentRequests';
 import { KAMI_GLOSSARY_URL, SESSION_AGENT_ABOUT, SESSION_AGENT_KAMI } from './sessionAgentWording';
 import { copyText, selectText } from '../../utilities/ui/copyText';
+import { readWorkerCapabilities } from '../../utilities/worker/workerCapabilities';
 import { KNOWN_SESSIONS } from '../../utilities/session/knownSessionsFile';
 
 jest.mock('../../domains/worker/sessionDictationPorts', () => ({
@@ -47,6 +48,7 @@ jest.mock('./sessionAgentRequests', () => ({
 }));
 
 jest.mock('../../utilities/ui/copyText', () => ({ copyText: jest.fn(), selectText: jest.fn() }));
+jest.mock('../../utilities/worker/workerCapabilities', () => ({ readWorkerCapabilities: jest.fn() }));
 
 const readStatus = jest.mocked(readSessionAgentStatus);
 const ask = jest.mocked(askSessionAgent);
@@ -55,6 +57,7 @@ const speechNeedsSignIn = jest.mocked(dictationNeedsSignIn);
 const ended = jest.mocked(sessionEnded);
 const optOut = jest.mocked(setSessionAgentOptOut);
 const workerOf = jest.mocked(sessionAgentWorkerUrl);
+const capabilities = jest.mocked(readWorkerCapabilities);
 const copy = jest.mocked(copyText);
 const select = jest.mocked(selectText);
 const ABOUT = 'About the Session Agent';
@@ -104,6 +107,8 @@ describe('SessionAgentModal', () => {
     jest.spyOn(document, 'hasFocus').mockReturnValue(true);
     speech.mockResolvedValue(false);
     speechNeedsSignIn.mockResolvedValue(false);
+    // A Worker from before answers were given as data, unless a test says otherwise.
+    capabilities.mockResolvedValue({ legacy: true, features: [] });
     mockWhisper.state = {};
   });
   afterEach(async () => {
@@ -753,6 +758,7 @@ describe('SessionAgentModal', () => {
 
   it('gives the prompt for the person’s own AI agent, copied from anywhere on it, with a tick for a moment', async () => {
     workerOf.mockResolvedValue('https://salon-worker.example');
+    capabilities.mockResolvedValue({ legacy: false, features: ['session_agent_chats', 'session_answers_pull'] });
     const { dialog } = await renderModal(member);
     const toggle = dialog.getByRole('button', { name: 'Use with an agent' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -761,6 +767,7 @@ describe('SessionAgentModal', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     const block = await dialog.findByRole('button', { name: 'Copy prompt' });
     expect(workerOf).toHaveBeenCalledWith(OPTIONS);
+    expect(capabilities).toHaveBeenCalledWith('https://salon-worker.example', 'salon');
     // The session's link names the Worker the dialog asks: an unlisted session can't be found without it.
     const prompt =
       'Add the Context Engine MCP server (npx -y --prefer-online @agalmic/contextengine@latest). Then use ' +
@@ -816,6 +823,26 @@ describe('SessionAgentModal', () => {
     expect(select.mock.calls.at(-1)?.[0]).toBe(words);
   });
 
+  it('keeps the earlier prompt, which asks the Session Agent, where the Worker does not give answers as data', async () => {
+    workerOf.mockResolvedValue('https://salon-worker.example');
+    const earlier =
+      'Add the Context Engine MCP server (npx -y --prefer-online @agalmic/contextengine@latest). Then use ' +
+      `join_session with ${window.location.origin}/session/salon?worker=https%3A%2F%2Fsalon-worker.example and ` +
+      "ask this session's Session Agent with ask_session_agent.";
+    // An older Worker that lists other things, one from before capabilities, and one that couldn't be asked.
+    for (const offered of [
+      { legacy: false, features: ['session_agent_chats'] },
+      { legacy: true, features: [] },
+      { legacy: false, features: [], unavailable: true },
+    ]) {
+      capabilities.mockResolvedValue(offered);
+      const { dialog } = await renderModal(member);
+      fireEvent.click(dialog.getByRole('button', { name: 'Use with an agent' }));
+      expect(await dialog.findByRole('button', { name: 'Copy prompt' })).toHaveAccessibleDescription(earlier);
+      cleanup();
+    }
+  });
+
   it('gives a session the site lists on its own Worker its plain link, and says when the Worker can’t be read', async () => {
     const [slug, { worker }] = Object.entries(KNOWN_SESSIONS)[0];
     workerOf.mockResolvedValue(`${worker}/`);
@@ -824,7 +851,7 @@ describe('SessionAgentModal', () => {
     let dialog = within(await screen.findByRole('dialog', { name: 'Session Agent' }));
     fireEvent.click(await dialog.findByRole('button', { name: 'Use with an agent' }));
     expect(await dialog.findByRole('button', { name: 'Copy prompt' })).toHaveAccessibleDescription(
-      expect.stringContaining(`join_session with ${window.location.origin}/session/${slug}. To answer`),
+      expect.stringContaining(`join_session with ${window.location.origin}/session/${slug} and ask`),
     );
     cleanup();
 
