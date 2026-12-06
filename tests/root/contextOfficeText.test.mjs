@@ -84,6 +84,12 @@ test('hostile, broken and empty files are refused, with the reason', async () =>
   assert.equal(await reason(new Uint8Array(CONTEXT_OFFICE_LIMITS.fileBytes + 1)), 'too_large');
 
   assert.equal(await reason(document({ flags: 1 })), 'encrypted');
+  // A file Word or PowerPoint saved with a password: a compound file holding the encrypted package.
+  const compound = new Uint8Array(4096);
+  compound.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+  assert.equal(await reason(compound), 'unreadable', 'an older binary file, named as Word');
+  compound.set(Buffer.from('EncryptedPackage', 'utf16le'), 1024);
+  assert.equal(await reason(compound), 'encrypted');
   assert.equal(await reason(document({ method: 12 })), 'unreadable', 'bzip2 and other methods');
   assert.equal(await reason(new TextEncoder().encode('%PDF-1.7 not a zip')), 'unreadable');
   assert.equal(await reason('not bytes'), 'unreadable');

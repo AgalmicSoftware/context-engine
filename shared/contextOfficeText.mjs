@@ -202,6 +202,12 @@ const presentationText = async ({ names, read }) => {
   return parts.join('\n\n');
 };
 
+// A Word or PowerPoint file saved with a password isn't a ZIP but a compound file that holds the
+// encrypted archive in a stream named, in UTF-16, EncryptedPackage.
+const COMPOUND_FILE = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+const isEncryptedPackage = (bytes) => COMPOUND_FILE.every((byte, at) => bytes[at] === byte) &&
+  new TextDecoder('utf-16le').decode(bytes).includes('EncryptedPackage');
+
 /**
  * The text of a Word or PowerPoint file, as Markdown, or a refusal: { ok: true, text } or
  * { ok: false, reason } with reason 'too_large', 'encrypted', 'unreadable' or 'empty'. `kind` is
@@ -211,6 +217,7 @@ const presentationText = async ({ names, read }) => {
 export const contextOfficeText = async (bytes, kind, { inflateRaw = inflateWithStream } = {}) => {
   try {
     if (!(bytes instanceof Uint8Array) || bytes.length > LIMITS.fileBytes) throw fail(bytes?.length > LIMITS.fileBytes ? 'too_large' : 'unreadable');
+    if (isEncryptedPackage(bytes)) throw fail('encrypted');
     const archive = archiveOf(bytes, inflateRaw);
     const text = kind === 'docx' ? wordText(await archive.read('word/document.xml')) : await presentationText(archive);
     return text.trim() ? { ok: true, text } : { ok: false, reason: 'empty' };
