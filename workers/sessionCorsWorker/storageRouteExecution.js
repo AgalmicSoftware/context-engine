@@ -73,7 +73,7 @@ import {
   writeStorageResourceOwner,
 } from './storageResourceOwnership.js';
 import { checkCoordinatedAuthRateLimit, checkCoordinatedLegacyStorageOwner, coordinateResponseUploadReceipt, settleCoordinatedAuthRateKey } from './sessionWriteCoordinator.js';
-import { executeCoordinatedStoragePublication, noteSessionAnswerStore, SUPERSEDED_AUTHORITY_ERROR } from './sessionConfigAuthority.js';
+import { callSessionConfigCoordinator, executeCoordinatedStoragePublication, noteSessionAnswerStore, SUPERSEDED_AUTHORITY_ERROR } from './sessionConfigAuthority.js';
 import { sessionSlugStorageKey } from './sessionSlugResolution.js';
 import { getStorageIndexBinding } from './storageKvBindings.js';
 import { responseFieldKeyRoute } from './responseFieldKeyRoute.js';
@@ -84,6 +84,7 @@ import { contextSourceRoute } from './contextSourceRoute.js';
 import { toStr } from './stringCoercion.js';
 import { answerVersionStamp } from './answerVersionStamp.js';
 import { sessionAnswersRouted, usesCoordinatorAnswers } from './answerStoreBinding.js';
+import { SESSION_ANSWERS_PATH, sessionAnswersPage } from './sessionAnswersRoute.js';
 import { answerPayloadForReader, readsResearchFields } from './researchFieldAccess.js';
 import {
   isStorageReadLimitError, jsonByteLength, parseStorageExportCursor, readStorageBytesBounded,
@@ -3327,6 +3328,23 @@ export const storageRoute = async ({
   if (path === '/storage/list' && (method === 'GET' || method === 'POST')) {
     const routeDeps = createStorageRouteGateDeps({ config, env, slug, deps });
     return handleCloudflareList({ request, env, config, slug, uploaderAddress, authScopes, baseHeaders, deps: routeDeps });
+  }
+  if (path === SESSION_ANSWERS_PATH && method === 'POST') {
+    // The list and the batch read below are the storage route's own, for this
+    // reader, so a page holds only what those two would give them.
+    const routeDeps = createStorageRouteGateDeps({ config, env, slug, deps });
+    const read = { env, config, slug, uploaderAddress, authScopes, baseHeaders: {}, deps: routeDeps };
+    const origin = new URL(request.url).origin;
+    return sessionAnswersPage({
+      request, config, address: uploaderAddress, baseHeaders,
+      json: (body, status, headers) => responseJson(deps, body, status, headers),
+      list: (query) => handleCloudflareList({ ...read, request: new Request(`${origin}/storage/list?${query}`) }),
+      readBatch: (ids) => handleCloudflareReadBatch({
+        ...read, request: new Request(`${origin}/storage/read-batch`, { method: 'POST', body: JSON.stringify({ ids }) }),
+      }),
+      // Who turned the Session Agent's use of their answers off, as it reads them.
+      readOptOuts: () => callSessionConfigCoordinator({ env, slug, path: 'session-agent/list' }),
+    });
   }
   if (path === '/storage/export-envelopes' && (method === 'GET' || method === 'POST')) {
     if (!isEnvelopeExportAuthorized({ config, requesterAddress: uploaderAddress, authScopes })) {

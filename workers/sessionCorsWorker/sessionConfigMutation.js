@@ -98,6 +98,9 @@ const validAgentParticipationConfig = (config) =>
 // Signing in from an agent's link: off unless true, and then only where agents are.
 const validAgentSignInLinksConfig = (config) =>
   !hasOwn(config, 'agentSignInLinksEnabled') || typeof config.agentSignInLinksEnabled === 'boolean';
+// Reading answers as data, a page at a time (/storage/answers): off unless true.
+const validAnswersPullConfig = (config) =>
+  !hasOwn(config, 'answersPull') || typeof config.answersPull === 'boolean';
 // Context cards: absent means off.
 const validContextCardsConfig = (config) =>
   !hasOwn(config, 'contextCardsEnabled') || typeof config.contextCardsEnabled === 'boolean';
@@ -308,6 +311,7 @@ const SETTINGS_CHECKS = Object.freeze([
   [validContextCardsConfig, 'contextCardsEnabled must be true or false.'],
   [validAgentParticipationConfig, 'agentParticipationEnabled must be true or false.'],
   [validAgentSignInLinksConfig, 'agentSignInLinksEnabled must be true or false.'],
+  [validAnswersPullConfig, 'answersPull must be true or false.'],
   [validAiDailyLimit, `limits.aiPerWalletPerDay must be a whole number from 0 to ${AI_DAILY_LIMIT_MAX}, or empty.`, { mergedOnly: true }],
   [validInterviewModeConfig, 'Invalid interview mode config.'],
   [validResultsAnalysisSettingsConfig, 'Invalid results analysis settings config.'],

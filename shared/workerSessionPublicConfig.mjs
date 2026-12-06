@@ -19,6 +19,7 @@ export const PUBLIC_WORKER_CONFIG_FIELDS = Object.freeze([
   'contextCardsEnabled',
   'agentParticipationEnabled',
   'agentSignInLinksEnabled',
+  'answersPull',
   'interviewMode',
   'defaultTags',
   'defaultGroupTags',

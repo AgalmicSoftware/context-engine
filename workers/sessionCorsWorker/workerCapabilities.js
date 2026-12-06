@@ -15,6 +15,7 @@ import { AGENT_SIGN_IN_FEATURE } from '../../shared/agentSignIn.mjs';
 import { WORKER_GROUP_READ_CODE_FEATURE, WORKER_GROUP_READ_PROOF_V2_FEATURE } from '../../shared/workerGroupJoin.mjs';
 
 import { ANSWER_STORE_FEATURE } from './answerStoreBinding.js';
+import { SESSION_ANSWERS_FEATURE } from './sessionAnswersRoute.js';
 export const FEATURES = Object.freeze([
   'agent_http_v1',
   // /auth/agent-link/* and the agentParticipationEnabled setting; an older Worker refuses the key on save.
@@ -62,6 +63,8 @@ export const FEATURES = Object.freeze([
   'session_agent_chats',
   // People who aren't signed in may ask the Session Agent, where its setting allows.
   'session_agent_signed_out',
+  // /storage/answers and the answersPull setting: answers read as data, a page at a time; an older Worker refuses the setting.
+  SESSION_ANSWERS_FEATURE,
   'session_backup_v1',
   'session_feedback',
   // The Worker reads the links saved in sessionContext as context sources, in the background;

@@ -4,6 +4,7 @@ import { workerGroupsRoute as workerGroupsRouteBoundary } from './workerGroups.j
 import { loadPublicInterviewQuestions as loadPublicInterviewQuestionsBoundary } from './interviewQuestionCatalog.js';
 import { buildSessionEndedResponse } from '../shared/sessionLifecycle.mjs';
 import { DRAFT_TEXT_PATHS } from './draftTextRoute.js';
+import { SESSION_ANSWERS_PATH } from './sessionAnswersRoute.js';
 import { resolveAiDailyLimit } from './aiRateLimitPolicy.js';
 
 export const dispatchAuthenticatedSecretPathRoute = async ({
@@ -31,6 +32,7 @@ export const dispatchAuthenticatedSecretPathRoute = async ({
     (path === '/storage/read' && (method === 'GET' || method === 'POST')) ||
     (path === '/storage/list' && (method === 'GET' || method === 'POST')) ||
     (path === '/storage/read-batch' && method === 'POST') ||
+    (path === SESSION_ANSWERS_PATH && method === 'POST') ||
     (path === '/storage/export-envelopes' && (method === 'GET' || method === 'POST'))
   );
   const isWorkerGroupsRoute = (

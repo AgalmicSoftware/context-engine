@@ -5,7 +5,7 @@ import {
 } from './authorizationScopeFreshness.js';
 import { resolveCanonicalWorkerSessionIdHex } from './sessionConfigMutation.js';
 
-const CACHEABLE_READS = new Set(['/storage/list', '/storage/read', '/storage/read-batch']);
+const CACHEABLE_READS = new Set(['/storage/list', '/storage/read', '/storage/read-batch', '/storage/answers']);
 const requestPath = (request) => {
   try {
     return new URL(request?.url || '').pathname;
