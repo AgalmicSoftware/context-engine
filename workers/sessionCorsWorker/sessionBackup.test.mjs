@@ -1370,6 +1370,77 @@ test('a backup taken while answers are saved restores every answer saved before 
   }
 });
 
+// A session keeps its answers in KV, or in its coordinator when its config says so.
+for (const answerStore of [undefined, 'coordinator-v1']) {
+  test(`a backup and its restore keep every answer where the session keeps answers (${answerStore || 'KV'})`, async () => {
+    const source = fixture();
+    const config = { ...JSON.parse(source.kv.values.get(`session:${slug}:config`)),
+      storageProfile: { backend: 'cloudflare', payloadAccessControl: { gate: 'none', encryption: 'none' } }, ...(answerStore ? { answerStore } : {}) };
+    source.kv.values.set(`session:${slug}:config`, JSON.stringify(config));
+    const saved = [];
+    for (const value of ['One', 'Two', 'Three']) {
+      const response = await answerUpload(source, value);
+      assert.equal(response.status, 200, await response.clone().text());
+      saved.push((await response.json()).id);
+    }
+    const answerKeys = (kv) => [...kv.values.keys()].filter((key) => key.startsWith(`ce-storage:${slug}:responses:`) || key.startsWith(`ce-storage-payload:${slug}:`));
+    assert.equal(answerKeys(source.kv).length, answerStore ? 0 : 6);
+    const pages = await allPages(source.env);
+    assert.equal(pages.at(-1).manifest.complete, true);
+    // A KV session's archive is version 1 exactly as before; the other format is version 2 and says so.
+    for (const page of pages) {
+      assert.equal(page.manifest.version, answerStore ? 2 : 1);
+      assert.equal(page.manifest.answerStore, answerStore);
+      assert.equal(Object.hasOwn(page.manifest, 'answerStore'), !!answerStore);
+    }
+    const entries = pages.flatMap((page) => page.entries);
+    assert.deepEqual(entries.filter((entry) => entry.kind === 'record').map((entry) => entry.metadata.id).sort(), [...saved].sort());
+
+    const fresh = () => { const target = fixture(); target.kv.values.delete(`session:${slug}:config`); return target; };
+    // An archive whose version and format disagree, or whose config names another format, is refused.
+    for (const modify of [
+      (page) => { page.manifest.version = answerStore ? 1 : 2; },
+      (page) => { if (answerStore) delete page.manifest.answerStore; else page.manifest.answerStore = 'coordinator-v1'; },
+      (page) => { page.manifest.version = 2; page.manifest.answerStore = 'sql'; },
+      (page) => { if (answerStore) delete page.coordinator.configAuthority.config.answerStore;
+        else page.coordinator.configAuthority.config.answerStore = 'coordinator-v1'; },
+    ]) {
+      const target = fresh();
+      const page = structuredClone(pages[0]);
+      modify(page);
+      assert.equal((await importPage(target.env, page)).ok, false);
+      assert.equal(await target.kv.get(`session:${slug}:config`), null);
+      assert.deepEqual(answerKeys(target.kv), []);
+    }
+
+    const target = fresh();
+    let result;
+    for (const page of pages) {
+      result = await importPage(target.env, page);
+      assert.equal(result.ok, true, JSON.stringify(result));
+    }
+    assert.equal(result.body.complete, true);
+    assert.equal(answerKeys(target.kv).length, answerStore ? 0 : 6);
+    if (!answerStore) for (const key of answerKeys(source.kv)) assert.equal(target.kv.values.get(key), source.kv.values.get(key), key);
+    const restored = (await callSessionConfigCoordinator({ env: target.env, slug, path: 'current' })).body.config;
+    assert.equal(restored.answerStore, answerStore);
+    // The restored session lists and reads the same answers, in the order they were stored.
+    const route = (env, sessionConfig, path) => storageRoute({ path: path.split('?')[0], method: 'GET', env, slug, config: sessionConfig,
+      uploaderAddress: admin, expectedAuthority, request: new Request(`https://worker.example${path}`), baseHeaders: new Headers() }).then((response) => response.json());
+    const listed = async (env, sessionConfig) => (await route(env, sessionConfig, '/storage/list?resource=responses&limit=100')).items.map((item) => item.storageRef.id);
+    const before = await listed(source.env, config);
+    assert.deepEqual([...before].sort(), [...saved].sort());
+    assert.deepEqual(await listed(target.env, restored), answerStore ? [...before].sort() : before);
+    for (const id of saved) {
+      assert.deepEqual(await route(target.env, restored, `/storage/read?id=${id}`), await route(source.env, config, `/storage/read?id=${id}`));
+    }
+    // A second archive, taken from the restored session, holds the same answers.
+    const again = (await allPages(target.env)).flatMap((page) => page.entries).filter((entry) => entry.kind === 'record');
+    assert.deepEqual(again.map((entry) => entry.metadata).sort((a, b) => a.id.localeCompare(b.id)),
+      entries.filter((entry) => entry.kind === 'record').map((entry) => entry.metadata).sort((a, b) => a.id.localeCompare(b.id)));
+  });
+}
+
 test('large group snapshots and small payload pages stay within the KV request budget', async (t) => {
   const source = fixture();
   const [, , memberPrefix, principalPrefix] = workerGroupBackupPrefixes({ slug, sessionId });

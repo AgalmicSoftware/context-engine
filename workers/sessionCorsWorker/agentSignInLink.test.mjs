@@ -12,7 +12,7 @@ import {
 import { AGENT_SIGN_IN_LIMITS } from './agentSignInLink.js';
 import { dispatchAgentSignInStore } from './agentSignInStore.js';
 import {
-  APP_ORIGIN, SESSION_ID, SLUG, WORKER_ORIGIN, createSessionEnv, fetchWorker, readJson, signedAdminRequest,
+  ANSWER_STORE, APP_ORIGIN, SESSION_ID, SLUG, WORKER_ORIGIN, createSessionEnv, fetchWorker, readJson, signedAdminRequest,
 withoutNonceLimit, } from './sessionWorkerRuntimeFixture.mjs';
 
 const AGENT = { [AGENT_CLIENT_HEADER]: 'mcp/0.8.0' };
@@ -381,22 +381,44 @@ test('a passkey is not attached where the session can’t tell whether it has ta
   const { env } = await setup();
   const agent = Wallet.createRandom();
   const linkToken = (await exchange(env, (await makeCode(env, agent)).body.code)).body.token;
-  // More answers than are looked through, or a listing that stops short: not a "no".
-  const index = env.CE_STORAGE_INDEX_KV;
-  const list = index.list.bind(index);
-  index.list = async (options = {}) => (String(options.prefix).includes(':responses:')
-    ? { keys: [], list_complete: false, cursor: '' }
-    : list(options));
-  const unsure = await attach(env, linkToken, Wallet.createRandom(), agent.address.toLowerCase());
-  assert.deepEqual([unsure.status, unsure.body.reason], [503, 'passkey_account_unknown']);
-  assert.match(unsure.body.error, /couldn’t check.*Create a new passkey for this account instead/);
-  assert.equal((await stateOf(env, linkToken)).body.attachedPasskey, null);
-  // An answer stored before answers recorded who gave them: also not a "no".
-  index.list = async (options = {}) => (String(options.prefix).includes(':responses:')
-    ? { keys: [{ name: 'old-row', metadata: {} }], list_complete: true }
-    : list(options));
-  assert.equal((await attach(env, linkToken, Wallet.createRandom(), agent.address.toLowerCase())).body.reason, 'passkey_account_unknown');
-  index.list = list;
+  const unknown = async () => (await attach(env, linkToken, Wallet.createRandom(), agent.address.toLowerCase())).body.reason;
+  if (ANSWER_STORE) {
+    // Answers kept in the coordinator: it is asked for this one person's answers, and one that cannot say is not a "no".
+    const coordinator = env.CE_SESSION_COORDINATOR;
+    const stubOf = coordinator.get.bind(coordinator);
+    const asked = [];
+    let failing = false;
+    coordinator.get = (id) => ({ fetch: async (input, init) => {
+      const request = input instanceof Request ? input : new Request(input, init);
+      if (new URL(request.url).pathname !== '/session-config/answers/list') return stubOf(id).fetch(request);
+      asked.push((await request.clone().json()).responder);
+      return failing ? new Response('{}', { status: 503 }) : stubOf(id).fetch(request);
+    } });
+    const [other, passkey] = [Wallet.createRandom(), Wallet.createRandom()];
+    const otherToken = (await exchange(env, (await makeCode(env, other)).body.code)).body.token;
+    assert.equal((await attach(env, otherToken, passkey, other.address.toLowerCase())).status, 200);
+    assert.deepEqual(asked, [passkey.address.toLowerCase()]);
+    failing = true;
+    assert.equal(await unknown(), 'passkey_account_unknown');
+    coordinator.get = stubOf;
+  } else {
+    // More answers than are looked through, or a listing that stops short: not a "no".
+    const index = env.CE_STORAGE_INDEX_KV;
+    const list = index.list.bind(index);
+    index.list = async (options = {}) => (String(options.prefix).includes(':responses:')
+      ? { keys: [], list_complete: false, cursor: '' }
+      : list(options));
+    const unsure = await attach(env, linkToken, Wallet.createRandom(), agent.address.toLowerCase());
+    assert.deepEqual([unsure.status, unsure.body.reason], [503, 'passkey_account_unknown']);
+    assert.match(unsure.body.error, /couldn’t check.*Create a new passkey for this account instead/);
+    assert.equal((await stateOf(env, linkToken)).body.attachedPasskey, null);
+    // An answer stored before answers recorded who gave them: also not a "no".
+    index.list = async (options = {}) => (String(options.prefix).includes(':responses:')
+      ? { keys: [{ name: 'old-row', metadata: {} }], list_complete: true }
+      : list(options));
+    assert.equal(await unknown(), 'passkey_account_unknown');
+    index.list = list;
+  }
   // The group store can't be reached: also not a "no".
   const groups = env.CE_WORKER_GROUP_COORDINATOR || env.CE_SESSION_COORDINATOR;
   const get = groups.get.bind(groups);

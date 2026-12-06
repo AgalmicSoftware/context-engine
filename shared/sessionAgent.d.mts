@@ -26,6 +26,8 @@ export type SessionAgentSetting = {
   history?: true;
   /** False stops people who aren't signed in from asking; absent, they may. */
   anyoneCanAsk?: false;
+  /** True lets only those who have stored an answer in the session ask, besides admins; absent, anyone admitted may. */
+  askersMustHaveAnswered?: true;
 };
 
 export type SessionAgentError = { path: string; message: string };
@@ -80,6 +82,9 @@ export function sessionAgentSettingOf(value: unknown): SessionAgentSetting | nul
 
 /** How many members must have answered a question before someone who is not an admin hears from it. */
 export function sessionAgentMinAnswers(setting: SessionAgentSetting | null | undefined): number;
+
+/** Whether only those who have stored an answer in the session may ask, besides admins. */
+export function sessionAgentAskersMustHaveAnswered(setting: SessionAgentSetting | null | undefined): boolean;
 
 /** Whether someone not signed in may ask, where the session's own rules would let them in. */
 export function sessionAgentOpenToAnyone(setting: SessionAgentSetting | null | undefined): boolean;

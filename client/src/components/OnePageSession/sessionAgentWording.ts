@@ -128,11 +128,3 @@ export const SESSION_AGENT_KAMI = tr(
 
 /** civic.ai's glossary entry: a Kami is an AI that a group runs for one place, and can check, correct and switch off. */
 export const KAMI_GLOSSARY_URL = 'https://civic.ai/glossary/#kami';
-
-/**
- * What a person copies for their own AI agent, to ask this session's Session Agent through the MCP. It carries
- * no key and no question, and the agent asks as its own account, as `mcp/README.md` sets it up.
- */
-export const sessionAgentAgentPrompt = (sessionLink: string): string =>
-  'Add the Context Engine MCP server (npx -y --prefer-online @agalmic/contextengine@latest). ' + // i18n-ignore: AI prompt
-  `Then use join_session with ${sessionLink} and ask this session's Session Agent with ask_session_agent.`;

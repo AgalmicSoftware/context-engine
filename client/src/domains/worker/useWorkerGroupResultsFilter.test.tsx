@@ -126,6 +126,61 @@ it('rejects a truncated final page even if no continuation cursor was returned',
   await expect(loadWorkerGroupCohort(selection, 'token')).rejects.toThrow('incomplete');
 });
 
+it('reuses a held member list while the Worker says it is unchanged, and reads it again when it isn’t', async () => {
+  // A group of its own, so no other test's held list is in play.
+  const other = { ...group, groupId: 'held-list' };
+  const chosen = { ...selection, responderInclude: [other] };
+  members.mockReset().mockResolvedValueOnce({ ...page(a), group: other, version: '4.1' });
+  expect([...(await loadWorkerGroupCohort(chosen, 'token'))['held-list']]).toEqual([a]);
+  expect(members.mock.calls[0][0]).toMatchObject({ groupId: 'held-list', known: undefined });
+  // Unchanged: one request, no members sent, the held list used.
+  members.mockResolvedValueOnce({
+    group: other,
+    members: [],
+    memberCount: 1,
+    nextCursor: '',
+    version: '4.1',
+    unchanged: true,
+  });
+  expect([...(await loadWorkerGroupCohort(chosen, 'token'))['held-list']]).toEqual([a]);
+  expect(members.mock.calls[1][0]).toMatchObject({ known: '4.1' });
+  // Someone else joined: the Worker sends the list, and that is what is used and held.
+  members.mockResolvedValueOnce({ ...page(b), group: other, version: '5.1' });
+  expect([...(await loadWorkerGroupCohort(chosen, 'token'))['held-list']]).toEqual([b]);
+  members.mockResolvedValueOnce({
+    group: other,
+    members: [],
+    memberCount: 1,
+    nextCursor: '',
+    version: '5.1',
+    unchanged: true,
+  });
+  expect([...(await loadWorkerGroupCohort(chosen, 'token'))['held-list']]).toEqual([b]);
+  expect(members.mock.calls[3][0]).toMatchObject({ known: '5.1' });
+  // A list that comes with no version (someone joined or left a moment ago) is used, and the held one is let go.
+  members.mockResolvedValueOnce({ ...page(a), group: other });
+  expect([...(await loadWorkerGroupCohort(chosen, 'token'))['held-list']]).toEqual([a]);
+  members.mockResolvedValueOnce({ ...page(b), group: other, version: '6.1' });
+  expect([...(await loadWorkerGroupCohort(chosen, 'token'))['held-list']]).toEqual([b]);
+  expect(members.mock.calls[5][0]).toMatchObject({ known: undefined });
+  // After five minutes a held list is read afresh, whatever the Worker would say.
+  const now = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 5 * 60_000);
+  members.mockResolvedValueOnce({ ...page(b), group: other, version: '6.1' });
+  expect([...(await loadWorkerGroupCohort(chosen, 'token'))['held-list']]).toEqual([b]);
+  expect(members.mock.calls[6][0]).toMatchObject({ known: undefined });
+  now.mockRestore();
+  // "Unchanged" for a version this browser doesn't hold is not taken on trust.
+  members.mockResolvedValueOnce({
+    group: other,
+    members: [],
+    memberCount: 1,
+    nextCursor: '',
+    version: '9.1',
+    unchanged: true,
+  });
+  await expect(loadWorkerGroupCohort(chosen, 'token')).rejects.toThrow('incomplete');
+});
+
 it('keeps loaded members visible while a focus refresh is pending', async () => {
   const { result } = renderHook(() => useWorkerGroupResultsFilter(input));
   await waitFor(() => expect(result.current.cohort.status).toBe('ready'));

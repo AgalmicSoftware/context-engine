@@ -1,6 +1,19 @@
 import { readAuthorizationEpoch } from './authorizationScopeFreshness.js';
 import { normalizeWorkerSessionSlug, sessionSlugStorageKey } from './sessionSlugResolution.js';
-import { getStorageIndexBinding, getStorageR2Binding } from './storageRouteExecution.js';
+import { getStorageR2Binding } from './storageRouteExecution.js';
+import { getKvStorageIndexBinding } from './storageKvBindings.js';
+import { answerStoreIndex } from './answerStoreBinding.js';
+import { callAnswerStore } from './answerStore.js';
+
+// A restore's storage index. It writes where its archive says: KV, or for an
+// archive whose session keeps answers in its coordinator, this object's own
+// answer store, whatever config the target holds while the restore runs.
+export const backupImportIndex = (coordinator, slug, answerStore) => {
+  const kv = getKvStorageIndexBinding(coordinator.env);
+  return kv && answerStore
+    ? answerStoreIndex(kv, slug, (operation, payload) => callAnswerStore(coordinator.state.storage, operation, payload))
+    : kv;
+};
 import { coordinateWorkerGroupBackup } from './workerGroups.js';
 
 export const BACKUP_IMPORT_TTL_MS = 7 * 86400 * 1000;
@@ -40,7 +53,7 @@ export const cleanupCompletedBackupImport = async (coordinator, slug, archiveId,
     operation: 'finish', archiveId });
   if (!groups.ok) throw Object.assign(new Error(groups.error || 'Group restore completion is unavailable.'), { status: groups.status || 503 });
   if (!groups.complete) return false;
-  const rawIndex = getStorageIndexBinding(coordinator.env);
+  const rawIndex = backupImportIndex(coordinator, slug, progress.manifest.answerStore);
   const index = budget ? budget.wrap(rawIndex) : rawIndex;
   const limit = Math.min(100, budget ? budget.remaining - 8 : 100);
   const staged = await index.list({ prefix: backupImportStagePrefix(slug, archiveId), limit });
@@ -77,7 +90,7 @@ const cleanup = async (coordinator, slug, archiveId, progress, budget) => {
   const key = backupImportStateKey(archiveId);
   progress.abandoning = true;
   await storage.put(key, progress);
-  const rawIndex = getStorageIndexBinding(coordinator.env);
+  const rawIndex = backupImportIndex(coordinator, slug, progress.manifest.answerStore);
   const index = budget ? budget.wrap(rawIndex) : rawIndex;
   const groups = await coordinateWorkerGroupBackup({ env: coordinator.env, slug, sessionId: progress.manifest.sessionId,
     operation: 'abandon', archiveId });

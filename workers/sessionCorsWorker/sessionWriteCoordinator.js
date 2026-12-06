@@ -38,7 +38,9 @@ import {
 } from '../shared/deployHelperCore.mjs';
 import { buildSafeSponsoredReceiptBody } from './sponsoredBootstrapGrantStore.js';
 import { runQueuedAutomaticResultsAnalysisJob, valueLooksEncrypted } from './resultsAnalysisGeneration.js';
-import { publishCloudflareOwnedStorageMetadata, scanLegacyStorageOwnerIds, setCloudflareStorageResourceHidden } from './storageRouteExecution.js';
+import {
+  buildIndexPrefix, getStorageIndexBinding, publishCloudflareOwnedStorageMetadata, scanLegacyStorageOwnerIds, setCloudflareStorageResourceHidden,
+} from './storageRouteExecution.js';
 import { storeContextCard } from './contextCard.js';
 import { finishContextPdfReading, removeContextSource } from './contextSourceRoute.js';
 import { SESSION_LINK_READING_SETTINGS as LINK_READING, claimSessionLinkReads, settleSessionLinkRead } from '../../shared/sessionLinkReading.mjs';
@@ -47,6 +49,8 @@ import { nextResultsJobAt, readResultsJob, runResultsJobs, startResultsJob } fro
 import { RESULTS_JOB_RUNNERS } from './resultsJobRunners.js';
 import { dispatchSessionAgentOptOutStore } from './sessionAgentOptOuts.js';
 import { dispatchSessionNamesStore } from './sessionNames.js';
+import { callAnswerStore, dispatchAnswerStore } from './answerStore.js';
+import { routeSessionAnswers, usesCoordinatorAnswers } from './answerStoreBinding.js';
 import { dispatchAgentSignInStore } from './agentSignInStore.js';
 import { dispatchSessionAgentHistoryStore } from './sessionAgentHistory.js';
 import { dispatchSessionFeedbackStore } from './sessionFeedback.js';
@@ -86,6 +90,7 @@ import {
   readWorkerGroupRecordAdmins,
   resolveWorkerGroupBootstrap,
   resolveWorkerGroupCaps,
+  effectiveWorkerGroupMemberLimit,
   resolveWorkerGroupMemberCeiling,
   resolveWorkerGroupListed,
   workerGroupRemovalRefusal,
@@ -103,6 +108,8 @@ const LEGACY_SCAN_FAILED_ERROR = 'Recording the owners of existing questions and
 const DIRECT_DEPLOY_RECORD_KEY = 'direct-deploy';
 const SPONSORED_FAUCET_RECORD_KEY = 'sponsored-faucet';
 const SESSION_CONFIG_AUTHORITY_KEY = 'session-config-authority';
+// Present while the config is the one a deployment seeded and no save has replaced it.
+const SESSION_CONFIG_SEEDED_KEY = 'session-config-seeded';
 const AUTH_NONCE_ACTIVE_KEY = 'auth-nonce-active';
 const AUTH_NONCE_USED_KEY = 'auth-nonce-used';
 const AUTH_RATE_RECORD_KEY = 'auth-rate-record';
@@ -207,6 +214,11 @@ const isObjectRecord = (value) => (
 );
 
 const byteLength = (value) => new TextEncoder().encode(toTrimmedString(value)).length;
+
+// A group's count of changes to who is in it: it rises with every seat taken, given back or freed, so a
+// reader holding the member list for one value knows the list is the same while the value is.
+// Every change to who is in a group moves its count of changes and notes when.
+const membersChanged = (groupState) => ({ membersRevision: Number(groupState?.membersRevision || 0) + 1, membersChangedAt: Date.now() });
 
 const normalizePositiveSafeInteger = (value) => {
   const numeric = Number(value);
@@ -627,21 +639,13 @@ export class SessionWriteCoordinator {
         return jsonResponse({ error: 'Invalid upload receipt settlement.' }, 400);
       }
     }
-    const secret = toTrimmedString(this.env?.TOKEN_HMAC_SECRET);
-    if (!secret) return jsonResponse({ error: 'Upload receipt coordination is unavailable.', reason: 'upload_receipt_unavailable' }, 503);
+    const mac = await this.uploadReceiptMac();
+    if (!mac) return jsonResponse({ error: 'Upload receipt coordination is unavailable.', reason: 'upload_receipt_unavailable' }, 503);
     // Diagnostics must not block receipt durability. In particular, a daily
     // renewal during settle must never turn an already-stored answer into a retry.
     if (reserve) {
       try { await registerUploadReceiptStore(this, payload?.diagnostics); } catch { /* best-effort diagnostics only */ }
     }
-    // Low-entropy answers must not be guessable from a copy of coordinator
-    // storage. Neither the request ID nor an unsalted content digest is retained.
-    const encoder = new TextEncoder();
-    const algorithm = { name: 'HMAC', hash: 'SHA-256' };
-    const master = await this.crypto.subtle.importKey('raw', encoder.encode(secret), algorithm, false, ['sign']);
-    const derived = await this.crypto.subtle.sign('HMAC', master, encoder.encode('ce-upload-receipt-v1'));
-    const macKey = await this.crypto.subtle.importKey('raw', derived, algorithm, false, ['sign']);
-    const mac = async (domain, value) => bytesToHex(new Uint8Array(await this.crypto.subtle.sign('HMAC', macKey, encoder.encode(`${domain}:${value}`))));
     const key = `${UPLOAD_RECEIPT_PREFIX}${await mac('request', requestId)}`;
     if (reserve) payloadDigest = await mac('payload', payloadDigest);
     const questionKeys = await Promise.all([...new Set(questionIds)].map((id) => mac('question', id)));
@@ -726,6 +730,32 @@ export class SessionWriteCoordinator {
     await this.scheduleUploadReceiptCleanup();
     const { status, ...body } = result;
     return jsonResponse(body, status);
+  }
+
+  // Low-entropy answers must not be guessable from a copy of coordinator
+  // storage. Neither the request ID nor an unsalted content digest is retained.
+  // Null when the Worker has no secret to key them with.
+  async uploadReceiptMac() {
+    const secret = toTrimmedString(this.env?.TOKEN_HMAC_SECRET);
+    if (!secret) return null;
+    const encoder = new TextEncoder();
+    const algorithm = { name: 'HMAC', hash: 'SHA-256' };
+    const master = await this.crypto.subtle.importKey('raw', encoder.encode(secret), algorithm, false, ['sign']);
+    const derived = await this.crypto.subtle.sign('HMAC', master, encoder.encode('ce-upload-receipt-v1'));
+    const macKey = await this.crypto.subtle.importKey('raw', derived, algorithm, false, ['sign']);
+    return async (domain, value) => bytesToHex(new Uint8Array(await this.crypto.subtle.sign('HMAC', macKey, encoder.encode(`${domain}:${value}`))));
+  }
+
+  // Whether this person has stored an answer in the session: read from the
+  // counts each settled answer adds to, which never expire or go down.
+  async readUploadAnswered(payload) {
+    const responder = toTrimmedString(payload?.responder).toLowerCase();
+    if (!responder) return jsonResponse({ error: 'Invalid upload receipt request.' }, 400);
+    const mac = await this.uploadReceiptMac();
+    if (!mac) return jsonResponse({ error: 'Upload receipt coordination is unavailable.', reason: 'upload_receipt_unavailable' }, 503);
+    const person = await mac('responder', responder);
+    const counts = await Promise.all([uploadCountKey(person), uploadCountKey(person, '', true)].map((key) => this.state.storage.get(key)));
+    return jsonResponse({ ok: true, answered: counts.some((count) => Number(count) > 0) });
   }
 
   async readUploadReceiptDiagnostics() {
@@ -1241,10 +1271,22 @@ export class SessionWriteCoordinator {
     });
   }
 
-  async readResultsAnalysisStatus() {
+  // A stored draft is up to 192 chunks. A session that keeps its answers here
+  // is built for many readers, so a reply that only serializes the draft
+  // reuses the one put together for the draft now stored; a new draft's
+  // record differs and is read afresh.
+  async readResultsAnalysisDraftKept() {
+    const record = await this.state.storage.get(RESULTS_ANALYSIS_DRAFT_KEY);
+    if (!isObjectRecord(record) || record.chunked !== true) return record;
+    const mark = `${record.draftId}:${record.chunkCount}:${record.updatedAtMs}`;
+    if (this.resultsDraftKept?.mark !== mark) this.resultsDraftKept = { mark, draft: await this.readResultsAnalysisDraft() };
+    return this.resultsDraftKept.draft;
+  }
+
+  async readResultsAnalysisStatus({ serializedOnly = false } = {}) {
     const existing = await this.state.storage.get(RESULTS_ANALYSIS_RECORD_KEY);
     const record = this.normalizeResultsAnalysisRecord(existing);
-    const latestDraft = await this.readResultsAnalysisDraft();
+    const latestDraft = serializedOnly && this.keepsAnswers ? await this.readResultsAnalysisDraftKept() : await this.readResultsAnalysisDraft();
     const queued = await this.state.storage.get(RESULTS_ANALYSIS_AUTO_JOB_KEY);
     const lastGood = record.lastGood && latestDraft?.draftId === record.lastGood.draftId
       ? { ...record.lastGood, ...latestDraft }
@@ -1417,7 +1459,7 @@ export class SessionWriteCoordinator {
 
   async executeResultsAnalysisStatus() {
     await readResultsJob(this, 'ai-views', this.resultsJobRunners);
-    return jsonResponse({ ok: true, state: await this.readResultsAnalysisStatus() }, 200);
+    return jsonResponse({ ok: true, state: await this.readResultsAnalysisStatus({ serializedOnly: true }) }, 200);
   }
 
   async executeResultsAnalysisReserve(payload) {
@@ -1761,14 +1803,12 @@ export class SessionWriteCoordinator {
       if (!admitted.ok) return admitted;
       const joinEndsAt = Date.parse(toTrimmedString(groupState.joinEndsAt));
       if (join && joinEndsAt <= nowMs) return { ok: false, status: 403, reason: 'worker_group_join_ended' };
-      const configuredMemberLimit = normalizePositiveSafeInteger(groupState.memberLimit);
-      const effectiveMemberLimit = configuredMemberLimit
-        ? Math.min(configuredMemberLimit, memberCeiling)
-        : memberCeiling;
-      if (Number(groupState.memberCount || 0) >= effectiveMemberLimit) {
+      // No limit of its own and no session ceiling: nothing caps the group.
+      const effectiveMemberLimit = effectiveWorkerGroupMemberLimit(normalizePositiveSafeInteger(groupState.memberLimit), memberCeiling);
+      if (effectiveMemberLimit && Number(groupState.memberCount || 0) >= effectiveMemberLimit) {
         return { ok: false, status: 409, reason: 'worker_group_member_cap_exceeded' };
       }
-      const nextGroupState = { ...groupState, memberCount: Number(groupState.memberCount || 0) + 1 };
+      const nextGroupState = { ...groupState, memberCount: Number(groupState.memberCount || 0) + 1, ...membersChanged(groupState) };
       if (admitted.spent) {
         const { key, invite } = admitted.spent;
         await transaction.put(key, { ...invite, state: 'used', usedAt: new Date(nowMs).toISOString() });
@@ -1804,7 +1844,7 @@ export class SessionWriteCoordinator {
       const groupState = await transaction.get(groupKey);
       const memberState = await transaction.get(memberKey);
       if (groupState?.active && memberState?.state === 'reserved') {
-        const nextGroupState = { ...groupState, memberCount: Math.max(0, Number(groupState.memberCount || 0) - 1) };
+        const nextGroupState = { ...groupState, memberCount: Math.max(0, Number(groupState.memberCount || 0) - 1), ...membersChanged(groupState) };
         const invite = memberState.spentInvite ? await transaction.get(memberState.spentInvite) : null;
         if (invite?.state === 'used') {
           const { usedAt, revokeOnRestore, ...rest } = invite;
@@ -1881,6 +1921,7 @@ export class SessionWriteCoordinator {
       await transaction.put(groupKey, {
         ...groupState,
         memberCount: Math.max(0, Number(groupState.memberCount || 0) - 1),
+        ...membersChanged(groupState),
       });
       await transaction.put(memberKey, {
         version: 2,
@@ -2239,6 +2280,8 @@ export class SessionWriteCoordinator {
           memberVisibility: group.state.memberVisibility,
           listed: resolveWorkerGroupListed(group.state),
           memberCount: Number(group.state.memberCount || 0),
+          membersRevision: Number(group.state.membersRevision || 0),
+          membersChangedAt: Number(group.state.membersChangedAt || 0),
           isMember,
           ...(payload?.groupAdmin == null ? {} : {
             isAdmin: (await this.readWorkerGroupAdmins({ slug, sessionId, groupId }, group.state))
@@ -2460,7 +2503,7 @@ export class SessionWriteCoordinator {
     const memberCeiling = resolveWorkerGroupMemberCeiling(payload?.memberCeiling);
     if (
       (mutation.operation === 'create' || mutation.operation === 'update') &&
-      Number(mutation.input?.memberLimit) > memberCeiling
+      memberCeiling && Number(mutation.input?.memberLimit) > memberCeiling
     ) {
       return jsonResponse({ ok: false, status: 400, reason: 'worker_group_member_limit_above_ceiling' }, 400);
     }
@@ -2814,6 +2857,7 @@ export class SessionWriteCoordinator {
       const current = await transaction.get(SESSION_CONFIG_AUTHORITY_KEY);
       if (current != null) return current;
       await transaction.put(SESSION_CONFIG_AUTHORITY_KEY, authority);
+      await transaction.put(SESSION_CONFIG_SEEDED_KEY, true);
       return authority;
     });
   }
@@ -2838,12 +2882,20 @@ export class SessionWriteCoordinator {
         !normalizePublicSessionConfig(authority.config, slug)) throw new Error('Invalid authoritative session config.');
       return authority;
     });
-    if (current) return { config: current.config, revision: current.revision };
-    return this.serializeSessionConfigOperation(async () => {
+    const read = current ? { config: current.config, revision: current.revision } : await this.serializeSessionConfigOperation(async () => {
       await this.repairPendingSessionConfigProjection();
       const authority = await this.readSessionConfigAuthority(slug);
       return { config: authority?.config ?? null, revision: authority?.revision ?? 0 };
     });
+    this.routeAnswers(slug, read.config);
+    return read;
+  }
+
+  // Work that runs here reads a coordinator-format session's answers from this
+  // object's own storage (answerStore.js), never by calling itself.
+  routeAnswers(slug, config) {
+    this.keepsAnswers = usesCoordinatorAnswers(config);
+    routeSessionAnswers(this.env, slug, config, (operation, payload) => callAnswerStore(this.state.storage, operation, payload), { local: true });
   }
 
   async executeSessionConfigCurrent(payload) {
@@ -3095,6 +3147,7 @@ export class SessionWriteCoordinator {
           projectionPendingSinceMs: Number(this.now()) || Date.now(),
         };
         await transaction.put(SESSION_CONFIG_AUTHORITY_KEY, authority);
+        await transaction.delete(SESSION_CONFIG_SEEDED_KEY);
         return {
           authority,
           config: nextConfig,
@@ -3132,6 +3185,25 @@ export class SessionWriteCoordinator {
         await this.repairPendingSessionConfigProjection();
       } catch (error) {
         return jsonResponse({ error: error.message || 'Session config projection is pending; retry.' }, error.status || 503);
+      }
+
+      // Where answers are kept is chosen by the save that creates the session:
+      // the first one, over nothing or over the config its deployment seeded.
+      // Later, uploads already under way and other isolates' cached config
+      // would still write to KV, where a session that keeps its answers here
+      // never reads.
+      if (payload.mutation.incomingConfig?.answerStore !== undefined) {
+        const held = await this.state.storage.get(SESSION_CONFIG_AUTHORITY_KEY);
+        const refused = () => jsonResponse({ error: 'answerStore can only be set when the session is created.', reason: 'answer_store_fixed' }, 409);
+        if (held?.config && held.config.answerStore === undefined) {
+          if (await this.state.storage.get(SESSION_CONFIG_SEEDED_KEY) !== true) return refused();
+          let stored = null;
+          try {
+            stored = await getStorageIndexBinding(this.env)?.list({ prefix: buildIndexPrefix({ slug, resource: 'responses' }), limit: 1 });
+          } catch { /* refused below */ }
+          if (!stored) return jsonResponse({ error: 'Stored answers could not be checked; retry.' }, 503);
+          if (stored.keys?.length || stored.list_complete === false) return refused();
+        }
       }
 
       const reserved = await this.state.storage.transaction(async (transaction) => {
@@ -3187,6 +3259,7 @@ export class SessionWriteCoordinator {
           projectionPendingSinceMs: Number(this.now()) || Date.now(),
         };
         await transaction.put(SESSION_CONFIG_AUTHORITY_KEY, authority);
+        await transaction.delete(SESSION_CONFIG_SEEDED_KEY);
         return { authority, config: nextConfig, project: true, skipPersistence: false };
       });
       if (reserved?.error) return jsonResponse({ error: reserved.error }, reserved.status || 400);
@@ -3715,6 +3788,7 @@ export class SessionWriteCoordinator {
       if (url.hostname !== 'session-coordinator.internal') return jsonResponse({ error: 'Not found.' }, 404);
       if (url.pathname.startsWith('/upload-receipts/index/')) return dispatchUploadReceiptIndex(this, url.pathname, payload);
       if (url.pathname === '/upload-receipts/diagnostics') return this.readUploadReceiptDiagnostics();
+      if (url.pathname === '/upload-receipts/answered') return this.readUploadAnswered(payload);
       if (url.pathname === '/upload-receipts/reserve') return this.executeUploadReceipt(payload);
       if (url.pathname === '/upload-receipts/settle') return this.executeUploadReceipt(payload, 'settle');
       if (url.pathname === '/upload-receipts/withdraw') return this.executeUploadReceipt(payload, 'withdraw');
@@ -3744,6 +3818,13 @@ export class SessionWriteCoordinator {
       return payload?.groupAdmin ? this.executeAuthorizedWorkerGroupMutation(payload) : workerGroupAdminRequired();
     }
     if (url.pathname === '/session-config/current') return this.executeSessionConfigCurrent(payload);
+    if (url.pathname.startsWith('/session-config/answers/')) {
+      try { return await dispatchAnswerStore(this, url.pathname.split('/').pop(), payload); }
+      catch (error) {
+        logCoordinatorFailure('coordinator/session-config/answers', error);
+        return jsonResponse({ error: SESSION_CONFIG_COORDINATION_ERROR }, 503);
+      }
+    }
     if (url.pathname === '/session-config/diagnostics') return this.executeSessionDiagnostics(payload);
     if (url.pathname === '/session-config/recovery-key/export') {
       return this.serializeSessionConfigOperation(() => exportCoordinatorRecoveryKey(this, payload));
@@ -4056,6 +4137,30 @@ export const coordinateResponseUploadReceipt = async ({ env, slug, responder, op
   } catch (error) {
     logCoordinatorFailure(`upload-receipts/${operation}`, error);
     return unavailable;
+  }
+};
+
+/**
+ * Whether this person has stored an answer in the session, from their own
+ * receipt store: one read, however many answers the session holds. Null when
+ * it can't be read, which callers treat as not known.
+ */
+export const readResponderHasAnswered = async ({ env, slug, responder } = {}) => {
+  const address = toTrimmedString(responder).toLowerCase();
+  if (!address || !env?.CE_SESSION_COORDINATOR) return null;
+  try {
+    const store = await sha256Hex(`upload-receipts:${resolveCoordinatorSessionSlugStorageKey(slug)}:${address}`);
+    const stub = env.CE_SESSION_COORDINATOR.get(env.CE_SESSION_COORDINATOR.idFromName(store));
+    const response = await stub.fetch('https://session-coordinator.internal/upload-receipts/answered', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ responder: address }),
+    });
+    const body = await response.json();
+    if (response.ok && body?.ok === true && typeof body.answered === 'boolean') return body.answered;
+    logCoordinatorFailure('upload-receipts/answered', new Error('Unexpected reply.'), { status: response.status });
+    return null;
+  } catch (error) {
+    logCoordinatorFailure('upload-receipts/answered', error);
+    return null;
   }
 };
 

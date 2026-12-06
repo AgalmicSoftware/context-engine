@@ -39,7 +39,8 @@ const isPage = (value: unknown, slug: string): value is BackupPage => {
     Number.isSafeInteger(page.pageNumber) &&
     typeof page.nextCursor === 'string' &&
     manifest.type === 'ce_session_backup' &&
-    manifest.version === 1 &&
+    // Version 2: a session that keeps its answers in its coordinator.
+    (manifest.version === 1 || manifest.version === 2) &&
     manifest.sessionSlug === (slug || 'general') &&
     /^0x[0-9a-f]{32}$/.test(String(manifest.sessionId)) &&
     typeof manifest.complete === 'boolean' &&

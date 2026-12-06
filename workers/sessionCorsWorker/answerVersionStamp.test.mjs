@@ -6,7 +6,7 @@ import { answerVersionStamp } from './answerVersionStamp.js';
 import { loadWorkerCanonicalResultsAnalysisSource } from './resultsAnalysisGeneration.js';
 import { countResultsScanRows } from './resultsScanRowCount.js';
 import { buildIndexKey, buildPayloadKey, listedAnswerVersions, storageIndexPutOptions } from './storageRouteExecution.js';
-import { SESSION_ID, SLUG, createSessionEnv, login, uploadJson } from './sessionWorkerRuntimeFixture.mjs';
+import { KV_ANSWERS_ONLY, SESSION_ID, SLUG, createSessionEnv, login, uploadJson } from './sessionWorkerRuntimeFixture.mjs';
 
 // AI builds choose each person's latest answer to each question. An answer
 // stored with its question in its list entry lets a build leave that person's
@@ -122,7 +122,7 @@ const setup = async () => {
   return { env, kv, config, indexKey, build };
 };
 
-test('an AI build leaves older stamped answers unread and comes out exactly as reading every version', async () => {
+test('an AI build leaves older stamped answers unread and comes out exactly as reading every version', KV_ANSWERS_ONLY, async () => {
   const { build } = await setup();
   const all = await build({ entries: false });
   const latest = await build({ entries: true });
@@ -147,14 +147,14 @@ const tamperNewestAnswer = async ({ kv, indexKey }) => {
   await kv.put(payloadKey, JSON.stringify(envelope));
 };
 
-test('if a newest stamped answer fails to read as stamped, the build reads every version', async () => {
+test('if a newest stamped answer fails to read as stamped, the build reads every version', KV_ANSWERS_ONLY, async () => {
   const { kv, build, indexKey } = await setup();
   await tamperNewestAnswer({ kv, indexKey });
   const all = await build({ entries: false });
   assert.deepEqual((await build({ entries: true })).source, all.source);
 });
 
-test('a build that reads every version again shares one operation count with its first pass', async () => {
+test('a build that reads every version again shares one operation count with its first pass', KV_ANSWERS_ONLY, async () => {
   const { kv, config, indexKey } = await setup();
   // 450 empty pages before the answers: each list call is one of the 800 operations a build may use.
   const padded = {
@@ -173,7 +173,7 @@ test('a build that reads every version again shares one operation count with its
     error: 'Answers changed while the results were read. No report was generated; the last successful report is unchanged. Try again.' });
 });
 
-test('admin diagnostics count each person’s latest stamped answer, as a build reads them', async () => {
+test('admin diagnostics count each person’s latest stamped answer, as a build reads them', KV_ANSWERS_ONLY, async () => {
   const { env, config } = await setup();
   // Two questions, and nine answers less two older stamped versions.
   assert.deepEqual(await countResultsScanRows({ env, slug: SLUG, config }), { count: 9, limit: 10_000, overLimit: false });

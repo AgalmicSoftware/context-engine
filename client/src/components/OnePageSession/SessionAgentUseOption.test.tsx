@@ -54,6 +54,7 @@ const status = (optedOut = false, on = true) => ({
   closed: null,
   recording: false,
   signedOut: false,
+  answerFirst: false,
 });
 
 const renderReview = (sessionConfig: Record<string, unknown>) => {

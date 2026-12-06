@@ -68,6 +68,30 @@ describe('the one box that adds to a session’s context', () => {
     expect(contextLinkIn('https://example.org/a b')).toBe('');
     expect(contextLinkIn(`https://example.org/${'a'.repeat(1000)}`)).toBe('');
     expect(contextLinkIn('')).toBe('');
+    // An at:// link to a post, only where the Worker reads them.
+    const post = 'at://writer.example.com/app.bsky.feed.post/3n3fbpqxoj227';
+    expect(contextLinkIn(post)).toBe('');
+    expect(contextLinkIn(` ${post} `, { posts: true })).toBe(post);
+    expect(contextLinkIn('at://a b', { posts: true })).toBe('');
+    expect(contextLinkIn('ftp://example.org/file', { posts: true })).toBe('');
+  });
+
+  it('adds an at:// link to a post as a link where the Worker reads them, and as a note elsewhere', async () => {
+    const post = 'at://writer.example.com/town.delve.feed.post/3n3xhqs7ykt2u';
+    renderBox({ linksAllowed: true, postLinks: true });
+    type(post);
+    expect(says()).toBe('Adds a link for everyone in the session: the session reads the page for its AI.');
+    await add();
+    expect(link).toHaveBeenCalledWith({ url: post, title: '' }, options);
+  });
+
+  it('keeps an at:// link as a note where the Worker does not read them', async () => {
+    renderBox({ linksAllowed: true });
+    type('at://writer.example.com/app.bsky.feed.post/3n3fbpqxoj227');
+    expect(says()).toBe('Adds a note for everyone in the session.');
+    await add();
+    expect(link).not.toHaveBeenCalled();
+    expect(upload).toHaveBeenCalledTimes(1);
   });
 
   it('adds nothing until there is something to add, then a typed note as a Markdown file', async () => {

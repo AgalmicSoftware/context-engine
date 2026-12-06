@@ -6,7 +6,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test *.test.mjs agent/*.test.mjs",
+    "test": "node --test *.test.mjs agent/*.test.mjs && npm run test:coordinator-answers",
+    "test:coordinator-answers": "CE_TEST_ANSWER_STORE=coordinator-v1 node --test $(grep -l sessionWorkerRuntimeFixture *.test.mjs agent/*.test.mjs)",
     "deploy": "wrangler deploy",
     "dev": "wrangler dev",
     "start": "wrangler dev",

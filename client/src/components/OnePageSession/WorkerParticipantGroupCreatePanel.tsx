@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { workerOffersGroupAdmins } from '@ce-shared/workerGroupAdmins.mjs';
-import { readWorkerGroupMemberCeiling } from '@ce-shared/workerGroupJoin.mjs';
+import { groupMemberLimitMax } from '@ce-shared/workerGroupJoin.mjs';
 import { uploadWorkerGroupImage } from '../../domains/worker/workerGroupImageUpload';
 import {
   createWorkerGroupAsParticipant,
@@ -176,7 +176,7 @@ const WorkerParticipantGroupCreatePanel = ({
         tags={tags}
         documentURLs={documentURLs}
         memberLimit={memberLimit}
-        memberLimitMax={readWorkerGroupMemberCeiling(sessionConfig)}
+        memberLimitMax={groupMemberLimitMax(sessionConfig)}
         joinEndsAt={joinEndsAt}
         adminAddresses={adminAddresses}
         fixedAdminAddress={creator}

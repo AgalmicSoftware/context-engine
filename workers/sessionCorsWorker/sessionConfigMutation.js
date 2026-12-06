@@ -28,6 +28,7 @@ import { validateSessionAgent } from '../../shared/sessionAgent.mjs';
 import { validateAtlasQuestionSummaries } from '../../shared/atlasQuestionSummaries.mjs';
 import { validateSessionLinkReading } from '../../shared/sessionLinkReading.mjs';
 import { SESSION_AI_SERVICE_TIERS } from './aiRequestPolicy.js';
+import { ANSWER_STORE_COORDINATOR } from './answerStoreBinding.js';
 import { AI_DAILY_LIMIT_MAX, validAiDailyLimit } from './aiRateLimitPolicy.js';
 import {
   mergeWorkerConfigRecords,
@@ -60,7 +61,7 @@ const validGroupCreationPolicy = (config) =>
 // The most members any one group may have; a group's own limit is capped at it.
 const validGroupMemberCeiling = (config) =>
   !hasOwn(config, 'groupMemberCeiling') ||
-  (Number.isSafeInteger(config.groupMemberCeiling) && config.groupMemberCeiling >= 1 &&
+  (Number.isSafeInteger(config.groupMemberCeiling) && config.groupMemberCeiling >= 0 &&
     config.groupMemberCeiling <= WORKER_GROUP_MEMBER_CEILING_MAX);
 const validContextAdditionPolicy = (config) =>
   !hasOwn(config, 'contextAdditionPolicy') ||
@@ -97,6 +98,9 @@ const validAgentParticipationConfig = (config) =>
 // Signing in from an agent's link: off unless true, and then only where agents are.
 const validAgentSignInLinksConfig = (config) =>
   !hasOwn(config, 'agentSignInLinksEnabled') || typeof config.agentSignInLinksEnabled === 'boolean';
+// Reading answers as data, a page at a time (/storage/answers): on unless false.
+const validAnswersPullConfig = (config) =>
+  !hasOwn(config, 'answersPull') || typeof config.answersPull === 'boolean';
 // Context cards: absent means off.
 const validContextCardsConfig = (config) =>
   !hasOwn(config, 'contextCardsEnabled') || typeof config.contextCardsEnabled === 'boolean';
@@ -297,7 +301,7 @@ const SETTINGS_CHECKS = Object.freeze([
   [validAllowOrigins, 'Worker CORS allowlists must contain exact origins.'],
   [validGroupCreationPolicy, 'Invalid group creation policy.'],
   [validContextAdditionPolicy, 'Invalid context addition policy.'],
-  [validGroupMemberCeiling, `groupMemberCeiling must be a whole number from 1 to ${WORKER_GROUP_MEMBER_CEILING_MAX}.`],
+  [validGroupMemberCeiling, `groupMemberCeiling must be a whole number from 1 to ${WORKER_GROUP_MEMBER_CEILING_MAX}, or 0 for none.`],
   [validAppearanceConfig, 'Invalid session appearance config.'],
   [validPileAutoAdvanceConfig, 'Invalid pile auto-advance config.'],
   [validAnalysisCardConfig, 'analysisCardEnabled must be true or false.'],
@@ -307,6 +311,7 @@ const SETTINGS_CHECKS = Object.freeze([
   [validContextCardsConfig, 'contextCardsEnabled must be true or false.'],
   [validAgentParticipationConfig, 'agentParticipationEnabled must be true or false.'],
   [validAgentSignInLinksConfig, 'agentSignInLinksEnabled must be true or false.'],
+  [validAnswersPullConfig, 'answersPull must be true or false.'],
   [validAiDailyLimit, `limits.aiPerWalletPerDay must be a whole number from 0 to ${AI_DAILY_LIMIT_MAX}, or empty.`, { mergedOnly: true }],
   [validInterviewModeConfig, 'Invalid interview mode config.'],
   [validResultsAnalysisSettingsConfig, 'Invalid results analysis settings config.'],
@@ -490,6 +495,23 @@ export const applySessionConfigMutation = ({ existingConfig, mutation, slug } = 
       status: 409,
       error: 'Worker-canonical session identity cannot be changed after initialization.',
     };
+  }
+  // Where a session keeps its answers decides where every answer is read
+  // from, so it is chosen by the save that creates the session and never
+  // changed after. The coordinator refuses it on any later save.
+  const answerStore = mergedConfig.answerStore;
+  if (hasOwn(authorityExisting, 'answerStore') ? answerStore !== authorityExisting.answerStore : answerStore !== undefined) {
+    if (hasOwn(authorityExisting, 'answerStore')) {
+      return { ok: false, status: 409, error: 'answerStore cannot be changed once it is set.', reason: 'answer_store_fixed' };
+    }
+    if (answerStore !== ANSWER_STORE_COORDINATOR || getWorkerAuthorityMode(mergedConfig) !== 'worker_canonical' ||
+        mergedConfig.sessionModeProfile?.storage?.backend !== 'cloudflare' || mergedConfig.storageProfile?.backend !== 'cloudflare') {
+      return {
+        ok: false,
+        status: 400,
+        error: `answerStore must be "${ANSWER_STORE_COORDINATOR}", in a Worker-canonical session that stores on Cloudflare.`,
+      };
+    }
   }
   if (changesInitializedRegistryCanonicalIdentity({ existingConfig: authorityExisting, mergedConfig })) {
     return {

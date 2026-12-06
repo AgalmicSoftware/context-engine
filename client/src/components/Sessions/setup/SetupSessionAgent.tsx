@@ -46,6 +46,9 @@ const RECORD_HELP = tr(
 const ANYONE_HELP = tr(
   'Lets people who haven’t signed in ask the Session Agent, where this session lets anyone sign in and an audience takes everyone signed in. They get General answers only. At most 10 questions a day from one network address and 300 a day in all, each using this session’s AI. Off, only signed-in people an audience admits can ask.',
 );
+const ANSWERED_ONLY_HELP = tr(
+  'Only people who have submitted at least one answer in this session can ask the Session Agent. Admins can always ask. People who aren’t signed in can’t ask.',
+);
 const MATCH_HELP = tr('Any: people who meet at least one rule. All: only people who meet every rule.');
 const instructionsHelp = (style: string) =>
   tr(
@@ -80,6 +83,7 @@ type Props = {
   /** Whether the session's Worker accepts each option; an older one refuses the whole save. */
   recordChatsSupported?: boolean;
   anyoneCanAskSupported?: boolean;
+  answeredOnlySupported?: boolean;
 };
 
 // Off is no setting. Turning it on lets everyone signed in ask, with General
@@ -92,6 +96,7 @@ const SetupSessionAgent = ({
   sbtChainId = 0,
   recordChatsSupported = true,
   anyoneCanAskSupported = true,
+  answeredOnlySupported = true,
 }: Props): React.ReactElement => {
   const on = !!value && typeof value === 'object';
   const audiences = readAudiences(value);
@@ -99,6 +104,7 @@ const SetupSessionAgent = ({
   const { minAnswers } = asRecord(value);
   const recordsChats = asRecord(value).history === true;
   const signedOutMayAsk = asRecord(value).anyoneCanAsk !== false;
+  const answeredOnly = asRecord(value).askersMustHaveAnswered === true;
   // The number the rule holds while on: a stored one below the default, or the default.
   const skipUnder = typeof minAnswers === 'number' && minAnswers > 1 ? minAnswers : L.minAnswers;
   const problem = on ? describeSessionAgentProblem(value) : '';
@@ -108,6 +114,7 @@ const SetupSessionAgent = ({
     nextMinAnswers: unknown = minAnswers,
     nextRecordsChats: boolean = recordsChats,
     nextSignedOutMayAsk: boolean = signedOutMayAsk,
+    nextAnsweredOnly: boolean = answeredOnly,
   ) =>
     onChange({
       audiences: next,
@@ -118,6 +125,8 @@ const SetupSessionAgent = ({
       ...(nextRecordsChats ? { history: true } : {}),
       // On is the default here, so only off is stored.
       ...(nextSignedOutMayAsk ? {} : { anyoneCanAsk: false }),
+      // Off is the default, stored as nothing.
+      ...(nextAnsweredOnly ? { askersMustHaveAnswered: true } : {}),
     });
   const update = (index: number, change: (audience: Audience) => Audience) =>
     save(audiences.map((audience, at) => (at === index ? change(audience) : audience)));
@@ -358,7 +367,19 @@ const SetupSessionAgent = ({
             testId="ce-setup-session-agent-min-answers"
             onChange={(checked) => save(audiences, instructions, checked ? L.minAnswers : 1)}
           />
-          {anyoneCanAskSupported ? (
+          {/* Shown while on, wherever the Worker is, so it can always be turned off. */}
+          {answeredOnlySupported || answeredOnly ? (
+            <SetupCheck
+              id="ce-setup-session-agent-answered-only"
+              label={tr('Only people who have answered can ask')}
+              checked={answeredOnly}
+              help={ANSWERED_ONLY_HELP}
+              testId="ce-setup-session-agent-answered-only"
+              onChange={(checked) => save(audiences, instructions, minAnswers, recordsChats, signedOutMayAsk, checked)}
+            />
+          ) : null}
+          {/* No one signed out has answered, so while that is on the choice has no effect. */}
+          {anyoneCanAskSupported && !answeredOnly ? (
             <SetupCheck
               id="ce-setup-session-agent-anyone"
               label={tr('Anyone can ask')}

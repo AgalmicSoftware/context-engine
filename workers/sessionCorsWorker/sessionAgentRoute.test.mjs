@@ -515,6 +515,99 @@ test('the payment step sees only who is asking, after the material is fixed, and
   assert.deepEqual(refused.calls.ai, []);
 });
 
+// Only people who have answered may ask, where the setting says so.
+const answeredOnly = { ...twoAudiences, askersMustHaveAnswered: true };
+const answeredBy = (...addresses) => {
+  const read = [];
+  return {
+    read,
+    deps: {
+      readResponderHasAnswered: async ({ slug, responder }) => { read.push([slug, responder]); return addresses.includes(responder); },
+      checkSessionAgentPayment: async () => { read.push('payment'); return { ok: true }; },
+    },
+  };
+};
+const ANSWER_FIRST = { error: 'Answer at least one question to ask the Session Agent.', reason: 'session_agent_answer_first' };
+
+test('off, the Session Agent never reads whether anyone has answered', async () => {
+  const seen = answeredBy();
+  const reply = await ask(await seeded(), { deps: seen.deps });
+  assert.equal(reply.status, 200);
+  assert.deepEqual(seen.read, ['payment']);
+});
+
+test('on, someone who has not answered is refused before any count, payment or AI call, and status says why', async () => {
+  const seen = answeredBy();
+  const h = await seeded(answeredOnly);
+  // Nor are the session's keys or the opt-outs read.
+  const refused = await ask(h, {
+    deps: {
+      ...seen.deps,
+      resolveAuthenticatedRouteSecrets: async () => assert.fail('no keys are read'),
+      callSessionAgentOptOutStore: async (_env, _slug, operation) => assert.fail(`no ${operation} of the opt-outs`),
+    },
+  });
+  assert.deepEqual([refused.status, refused.body], [403, ANSWER_FIRST]);
+  assert.deepEqual([refused.calls.ai, refused.calls.rate], [[], []]);
+  assert.deepEqual(seen.read, [[h.state.config.slug, PARTICIPANT]]);
+  const status = await ask(h, { path: '/session-agent/status', body: {}, deps: seen.deps });
+  assert.deepEqual(status.body, {
+    on: true, answers: null, audience: null, optedOut: false, unattributed: false, recording: false, answerFirst: true,
+  });
+});
+
+test('on, someone who has answered asks as the audiences say', async () => {
+  const seen = answeredBy(MEMBER, PARTICIPANT);
+  const h = await seeded(answeredOnly);
+  const member = await ask(h, { address: MEMBER, deps: seen.deps });
+  assert.deepEqual([member.status, member.body.answers, member.body.audience], [200, 'detailed', 0]);
+  assert.deepEqual(member.calls.rate, ['ai']);
+  assert.equal(member.calls.ai.length, 1);
+  assert.deepEqual((await ask(h, { path: '/session-agent/status', body: {}, deps: seen.deps })).body, {
+    on: true, answers: 'general', audience: 1, optedOut: false, unattributed: false, recording: false,
+  });
+});
+
+test('on, the rule adds to the audiences: answering never admits someone they keep out', async () => {
+  const seen = answeredBy(PARTICIPANT);
+  const hosts = { match: 'any', conditions: [{ kind: 'worker_group', groupIds: ['hosts'] }] };
+  const h = await seeded({ audiences: [{ who: hosts, answers: 'general' }], askersMustHaveAnswered: true });
+  const refused = await ask(h, { deps: seen.deps });
+  assert.deepEqual([refused.status, refused.body.reason], [403, 'session_agent_not_admitted']);
+  assert.deepEqual(seen.read, []);
+});
+
+test('on, an admin may always ask, answered or not', async () => {
+  const seen = answeredBy();
+  const h = await seeded(answeredOnly);
+  const admin = await ask(h, { address: ADMIN, deps: seen.deps });
+  assert.deepEqual([admin.status, admin.body.audience], [200, 'admin']);
+  assert.deepEqual(seen.read, ['payment']);
+  assert.equal((await ask(h, { address: ADMIN, path: '/session-agent/status', body: {}, deps: seen.deps })).body.answerFirst, undefined);
+});
+
+test('on, an agent counts by the address it signed in and answered as', async () => {
+  // An agent signs in as itself, through the MCP or the agent's HTTP access, and its answers are stored under that address.
+  const AGENT = `0x${'a'.repeat(40)}`;
+  const h = await seeded({ audiences: [{ who: everyone, answers: 'general' }], askersMustHaveAnswered: true });
+  const seen = answeredBy(AGENT);
+  const reply = await ask(h, { address: AGENT, deps: seen.deps });
+  assert.equal(reply.status, 200);
+  assert.deepEqual(seen.read[0], [h.state.config.slug, AGENT]);
+});
+
+test('on, whether someone has answered that can’t be read refuses with a retry, never answering', async () => {
+  const h = await seeded(answeredOnly);
+  // The real read: this session's receipt store has no key to read with, as when it is unavailable.
+  const unkeyed = await ask(h);
+  assert.deepEqual([unkeyed.status, unkeyed.body], [503, { error: 'Who may ask could not be checked just now. Try again shortly.' }]);
+  assert.deepEqual([unkeyed.calls.ai, unkeyed.calls.rate], [[], []]);
+  const down = { readResponderHasAnswered: async () => null, checkSessionAgentPayment: async () => assert.fail('no payment check') };
+  const refused = await ask(h, { deps: down });
+  assert.deepEqual([refused.status, refused.calls.ai], [503, []]);
+  assert.equal((await ask(h, { path: '/session-agent/status', body: {}, deps: down })).status, 503);
+});
+
 test('questions count against the AI daily limit, not the general one', async () => {
   const h = await seeded();
   h.state.config.limits = { perWalletPerDay: 400, aiPerWalletPerDay: 15 };
@@ -865,6 +958,8 @@ test('a sign-in is asked for where the setting is off, the session keeps people 
   const signIn = { error: 'Sign in to ask the Session Agent.', reason: 'session_agent_sign_in_required' };
   for (const [label, h, options] of [
     ['turned off by an admin', await seeded({ ...twoAudiences, anyoneCanAsk: false }), {}],
+    // No one signed out has answered: they sign in, and answer, first.
+    ['only people who have answered may ask', await seeded({ ...twoAudiences, askersMustHaveAnswered: true }), {}],
     ['only a group may ask', await seeded({ audiences: [{ who: salonMembers, answers: 'detailed' }] }), {}],
     // The session's sign-in rule would not let them in, so a first sign-in is given nothing.
     ['the session admits only some', await seeded(), { scopes: {} }],

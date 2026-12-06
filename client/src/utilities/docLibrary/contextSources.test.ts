@@ -24,6 +24,7 @@ import {
   uploadDataToSessionStorage,
 } from '../storage/storageClient';
 import { fetchWorkerWithAuth, hasCachedWorkerSessionToken, WorkerSignInNeededError } from '../worker/workerAuth.js';
+import { contextOfficeText } from '@ce-shared/contextOfficeText.mjs';
 
 jest.mock('../storage/storageClient', () => ({
   isConfiguredAdmin: (config: { adminAddress?: string }, { account }: { account: string }) =>
@@ -39,11 +40,14 @@ jest.mock('../worker/workerAuth.js', () => ({
   fetchWorkerWithAuth: jest.fn(),
 }));
 jest.mock('../worker/corsProxy', () => ({ getCorsProxyUrlOrThrow: jest.fn(async () => 'https://worker.example/') }));
+// The converter's own tests read real archives (tests/root/contextOfficeText.test.mjs); here it answers as told.
+jest.mock('@ce-shared/contextOfficeText.mjs', () => ({ contextOfficeText: jest.fn() }));
 
 const listPage = listSessionStorageRefsPage as jest.MockedFunction<typeof listSessionStorageRefsPage>;
 const readBlob = readSessionStorageBlob as jest.MockedFunction<typeof readSessionStorageBlob>;
 const upload = uploadDataToSessionStorage as jest.MockedFunction<typeof uploadDataToSessionStorage>;
 const workerFetch = fetchWorkerWithAuth as jest.MockedFunction<typeof fetchWorkerWithAuth>;
+const officeText = contextOfficeText as jest.MockedFunction<typeof contextOfficeText>;
 
 const options = { sessionSlug: 'salon', sessionConfig: { slug: 'salon' }, context: { account: '0xabc' } };
 const tag = (name: string, value: string) => ({ name, value });
@@ -175,8 +179,13 @@ describe('context sources on the client', () => {
       },
     });
     const cardsOn = { images: true };
-    expect(checkContextFile({ name: 'slides.pptx', type: 'application/vnd.ms-powerpoint' }, cardsOn)).toMatch(
-      /Add a PDF, a PNG/,
+    expect(checkContextFile({ name: 'slides.ppt', type: 'application/vnd.ms-powerpoint' }, cardsOn)).toMatch(
+      /Add a PDF, a Word or PowerPoint file, a PNG/,
+    );
+    // Word and PowerPoint files are taken up to a PDF's size, and stored as their text.
+    expect(checkContextFile({ name: 'slides.pptx', type: '', size: 20 * 1024 * 1024 }, cardsOn)).toBe('');
+    expect(checkContextFile({ name: 'report.docx', type: '', size: 20 * 1024 * 1024 + 1 }, { images: false })).toBe(
+      'report.docx is larger than 20 MB, the most for a Word or PowerPoint file.',
     );
     expect(checkContextFile({ name: 'big.pdf', type: 'application/pdf', size: 21 * 1024 * 1024 }, cardsOn)).toMatch(
       /20 MB/,
@@ -187,7 +196,7 @@ describe('context sources on the client', () => {
     expect(checkContextFile({ name: 'big.webp', type: 'image/webp', size: 5 * 1024 * 1024 + 1 }, cardsOn)).toMatch(
       /5 MB, the most for an image/,
     );
-    expect(checkContextFile({ name: 'logo.svg', type: 'image/svg+xml' }, cardsOn)).toMatch(/Add a PDF, a PNG/);
+    expect(checkContextFile({ name: 'logo.svg', type: 'image/svg+xml' }, cardsOn)).toMatch(/Add a PDF, a Word/);
     expect(contextFileAccept(cardsOn).split(',')).toEqual(
       expect.arrayContaining(['.pdf', '.md', '.png', '.jpg', '.webp', 'image/jpeg', 'application/pdf']),
     );
@@ -198,18 +207,22 @@ describe('context sources on the client', () => {
     );
     expect(checkContextFile({ name: 'notes.md', type: '', size: 1 }, cardsOff)).toBe('');
     expect(checkContextFile({ name: 'logo.svg', type: 'image/svg+xml' }, cardsOff)).toBe(
-      'Add a PDF, or a Markdown, plain text, CSV or JSON file.',
+      'Add a PDF, a Word or PowerPoint file, or a Markdown, plain text, CSV or JSON file.',
     );
     expect(contextFileAccept(cardsOff).split(',').sort()).toEqual(
       [
         '.csv',
+        '.docx',
         '.json',
         '.markdown',
         '.md',
         '.pdf',
+        '.pptx',
         '.txt',
         'application/json',
         'application/pdf',
+        'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         'text/csv',
         'text/markdown',
         'text/plain',
@@ -217,7 +230,7 @@ describe('context sources on the client', () => {
     );
     await expect(
       uploadContextFile({ file: new File(['x'], 'clip.mp4', { type: 'video/mp4' }) }, options),
-    ).rejects.toThrow('Add a PDF, or a Markdown, plain text, CSV or JSON file.');
+    ).rejects.toThrow('Add a PDF, a Word or PowerPoint file, or a Markdown, plain text, CSV or JSON file.');
     await expect(
       uploadContextFile({ file: new File(['png'], 'chart.png', { type: 'image/png' }) }, options),
     ).rejects.toThrow(/only once Context cards are on/);
@@ -500,5 +513,55 @@ describe('a file source’s bytes for a viewer', () => {
     expect(readBlob).toHaveBeenLastCalledWith(
       expect.objectContaining({ storageRef: { backend: 'cloudflare', id: 'pdf-9' }, prompt: false }),
     );
+  });
+});
+
+describe('Word and PowerPoint files', () => {
+  // jsdom's File has neither arrayBuffer() nor text(), which every browser the site supports has.
+  const officeFile = (bytes: Uint8Array, name: string) =>
+    Object.assign(new File([bytes], name, { type: '' }), { arrayBuffer: async () => bytes.slice().buffer });
+  const textOf = (file: Blob) =>
+    new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.readAsText(file);
+    });
+  beforeEach(() => {
+    upload.mockReset();
+    upload.mockResolvedValue({ id: 'stored-office' });
+  });
+
+  it('stores a Word or PowerPoint file as the Markdown file of its text', async () => {
+    officeText.mockResolvedValue({ ok: true, text: '## Slide 1\n\nGrants rose.' });
+    const deck = officeFile(new Uint8Array([0x50, 0x4b, 3, 4]), 'deck.pptx');
+    expect(await uploadContextFile({ file: deck, groupIds: ['hosts'] }, options)).toBe('stored-office');
+    expect(officeText).toHaveBeenCalledWith(new Uint8Array([0x50, 0x4b, 3, 4]), 'pptx');
+    const [sent, , settings] = upload.mock.calls[0] as [File, unknown, Record<string, unknown>];
+    expect([sent.name, sent.type, await textOf(sent)]).toEqual([
+      'deck.pptx.md',
+      'text/markdown',
+      '## Slide 1\n\nGrants rose.',
+    ]);
+    expect(settings).toMatchObject({ contentType: 'text/markdown' });
+    expect(settings.tags).toEqual(expect.arrayContaining([{ name: 'CE-DocName', value: 'deck.pptx.md' }]));
+    expect(contextSourceDisplayTitle({ kind: 'file', title: 'deck.pptx.md', url: '' })).toBe('deck.pptx');
+  });
+
+  it('says why a Word or PowerPoint file was not added, and uploads nothing', async () => {
+    const report = () => officeFile(new Uint8Array([0x50, 0x4b]), 'report.docx');
+    for (const [reason, message] of [
+      ['encrypted', 'report.docx is protected with a password. Save a copy without one to add it.'],
+      ['empty', 'report.docx has no text to add.'],
+      ['unreadable', 'report.docx could not be read as a Word or PowerPoint file.'],
+      ['too_large', 'report.docx could not be read as a Word or PowerPoint file.'],
+    ] as const) {
+      officeText.mockResolvedValueOnce({ ok: false, reason });
+      await expect(uploadContextFile({ file: report() }, options)).rejects.toThrow(message);
+    }
+    officeText.mockResolvedValueOnce({ ok: true, text: 'x'.repeat(1024 * 1024 + 1) });
+    await expect(uploadContextFile({ file: report() }, options)).rejects.toThrow(
+      'The text of report.docx is larger than 1 MB, the most for a text file.',
+    );
+    expect(upload).not.toHaveBeenCalled();
   });
 });

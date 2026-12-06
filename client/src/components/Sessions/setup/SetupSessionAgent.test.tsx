@@ -15,7 +15,11 @@ const everyone = {
 };
 
 // Keeps the setting as a page's draft does, so each change builds on the last.
-const renderAgent = ({ value = null, sbtChainId = 0 }: { value?: unknown; sbtChainId?: number } = {}) => {
+const renderAgent = ({
+  value = null,
+  sbtChainId = 0,
+  answeredOnlySupported,
+}: { value?: unknown; sbtChainId?: number; answeredOnlySupported?: boolean } = {}) => {
   const changes: unknown[] = [];
   const Page = () => {
     const [setting, setSetting] = useState<unknown>(value);
@@ -24,6 +28,7 @@ const renderAgent = ({ value = null, sbtChainId = 0 }: { value?: unknown; sbtCha
         value={setting}
         groups={GROUPS}
         sbtChainId={sbtChainId}
+        answeredOnlySupported={answeredOnlySupported}
         onChange={(next) => {
           changes.push(next);
           setSetting(next);
@@ -173,6 +178,44 @@ describe('SetupSessionAgent', () => {
     fireEvent.click(anyone);
     expect(last()).toEqual({ audiences: [everyone], history: true });
     expect(describeSessionAgentProblem({ audiences: [everyone], anyoneCanAsk: false })).toBe('');
+  });
+
+  it('lets only people who have answered ask when an admin turns that on, and stores off as nothing', () => {
+    const last = renderAgent({ value: { audiences: [everyone], anyoneCanAsk: false } });
+    const answeredOnly = screen.getByRole('checkbox', { name: 'Only people who have answered can ask' });
+    expect(answeredOnly).not.toBeChecked();
+    expect(answeredOnly).toHaveAccessibleDescription(
+      expect.stringContaining(
+        'submitted at least one answer in this session can ask the Session Agent. Admins can always ask.',
+      ),
+    );
+    fireEvent.click(answeredOnly);
+    expect(last()).toEqual({ audiences: [everyone], anyoneCanAsk: false, askersMustHaveAnswered: true });
+    expect(answeredOnly).toBeChecked();
+    // No one signed out has answered, so that choice is put away while this is on, and kept as it was.
+    expect(screen.queryByRole('checkbox', { name: 'Anyone can ask' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Record chats' }));
+    expect(last()).toEqual({ audiences: [everyone], history: true, anyoneCanAsk: false, askersMustHaveAnswered: true });
+    expect(describeSessionAgentProblem(last())).toBe('');
+    fireEvent.click(answeredOnly);
+    expect(last()).toEqual({ audiences: [everyone], history: true, anyoneCanAsk: false });
+    expect(screen.getByRole('checkbox', { name: 'Anyone can ask' })).not.toBeChecked();
+  });
+
+  it('leaves the choice out where the Worker doesn’t take it', () => {
+    renderAgent({ value: { audiences: [everyone] }, answeredOnlySupported: false });
+    expect(screen.queryByRole('checkbox', { name: 'Only people who have answered can ask' })).not.toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Anyone can ask' })).toBeChecked();
+  });
+
+  it('still shows the choice while it is on, so it can be turned off before the Worker is known', () => {
+    const last = renderAgent({
+      value: { audiences: [everyone], askersMustHaveAnswered: true },
+      answeredOnlySupported: false,
+    });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Only people who have answered can ask' }));
+    expect(last()).toEqual({ audiences: [everyone] });
+    expect(screen.queryByRole('checkbox', { name: 'Only people who have answered can ask' })).not.toBeInTheDocument();
   });
 
   it('names the number a stored rule holds, and returns to 3 when turned off and on again', () => {

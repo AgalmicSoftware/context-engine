@@ -3,29 +3,34 @@
 // The secret is a group password, from which the browser derives a key that signs a join statement,
 // or a one-use claim code, of which the Worker stores only the SHA-256 hash.
 
-import { GROUP_JOIN_CHOICES_FIELD } from './workerSessionPublicConfig.mjs';
+import { GROUP_CEILING_OPTIONAL_FIELD, GROUP_JOIN_CHOICES_FIELD } from './workerSessionPublicConfig.mjs';
 
 export const WORKER_GROUP_JOIN_MODES = Object.freeze(['open', 'one_use', 'group_password', 'admin_add']);
 // Every refusal before a valid secret, so a refusal never shows whether a group exists.
 export const WORKER_GROUP_JOIN_REFUSED = 'worker_group_join_refused';
-export const WORKER_GROUP_MEMBER_CEILING_DEFAULT = 1000;
 export const WORKER_GROUP_MEMBER_CEILING_MAX = 10000;
 export const WORKER_GROUP_INVITE_BATCH_MAX = 500;
 // The Worker never shows a password's signer, so a guess can be checked only by sending it to the Worker,
 // after 600,000 rounds of stretching. Wrong tries aren't limited, so a short password is the risk.
 export const WORKER_GROUP_PASSWORD_MIN_LENGTH = 8;
 export const WORKER_GROUP_INVITE_FRAGMENT_KEY = 'groupInvite';
-// The session setting for the most members a group may have.
+// The session setting for the most members a group may have. A session without it sets no ceiling.
 export const WORKER_GROUP_MEMBER_CEILING_FIELD = 'groupMemberCeiling';
 
 export const isWorkerGroupMemberCeiling = (value) =>
   Number.isSafeInteger(value) && value >= 1 && value <= WORKER_GROUP_MEMBER_CEILING_MAX;
 
-/** A session config's member ceiling, or the default when it has none. */
+/** Whether the session's Worker takes 0 to clear a stored ceiling. An older one refuses it and applies 1,000 where none is set. */
+export const workerGroupCeilingOptional = (config) => config?.[GROUP_CEILING_OPTIONAL_FIELD] === true;
+
+/** A session config's member ceiling, or 0 when it sets none. */
 export const readWorkerGroupMemberCeiling = (config) => {
   const value = config && typeof config === 'object' ? config[WORKER_GROUP_MEMBER_CEILING_FIELD] : undefined;
-  return isWorkerGroupMemberCeiling(value) ? value : WORKER_GROUP_MEMBER_CEILING_DEFAULT;
+  return isWorkerGroupMemberCeiling(value) ? value : 0;
 };
+
+/** The most a group's own member limit may be: the session's ceiling, or the largest a limit can be when it sets none. */
+export const groupMemberLimitMax = (config) => readWorkerGroupMemberCeiling(config) || WORKER_GROUP_MEMBER_CEILING_MAX;
 
 /** Whether the session's Worker offers One-use URLs, Group Password and unlisted groups. */
 export const workerOffersGroupJoinChoices = (config) =>

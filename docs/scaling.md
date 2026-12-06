@@ -47,6 +47,96 @@ than a default requirement.
 
 Public Worker response hydration reads at most 100 pages per refresh (10,000 stored response revisions). At that limit it keeps the loaded rows and displays a partial-results warning; results and exports may omit answers or later edits. The public cache is not marked fully ready. Interviews load the signed-in participant's saved answers independently and follow every own-answer page before allowing submission, so a partial public cache does not block a completed own-answer load. A failed own-answer read keeps submission waiting and offers a retry. Ordinary complete public loads clear the warning.
 
+### Answers kept in the session's coordinator
+
+A Worker-canonical session made with `answerStore: "coordinator-v1"` keeps its
+answers in its coordinator object's own storage instead of KV. Every other
+session, and every session made before this existed, stays on KV unchanged: the
+choice is made before a session's first answer and never changes after. The
+[Worker reference](session-cors-worker.md#answers-kept-in-the-sessions-coordinator)
+has the rule, the stored layout and how to ask for it.
+
+Each answer gets a number that only rises, in the order answers arrive. That
+gives three things KV cannot:
+
+- **Reading only what is new.** A finished `/storage/list` of answers returns
+  `resumeCursor`. Sent back as `cursor`, it returns only answers stored since;
+  when nothing is new the reply costs one call on the coordinator and reads no
+  stored row. A KV list has no time order, so every refresh lists every answer
+  again.
+- **No lag.** A list shows an answer as soon as its upload returns. KV lists
+  may trail recent writes.
+- **Cheaper reads.** The table below counts, in a local run of the Worker's own
+  code (`workers/sessionCorsWorker/answerStoreLoad.test.mjs`), what Cloudflare
+  bills for.
+
+| Per answer | KV format | Coordinator format |
+| --- | --- | --- |
+| Stored | 2 KV writes | 3 rows written, 2 rows read, 1 call on the session's coordinator |
+| Read whole by one reader (list, then batches of 100) | 4 KV reads | 2 rows read; 1 coordinator call per request |
+| One more look when nothing changed | The whole list again | 1 coordinator call, no row read |
+
+At Cloudflare's listed prices (read 5 December 2026) a KV write costs $5.00
+and a KV read $0.50 a million; a coordinator row written costs $1.00 and a row
+read $0.001 a million, and its key-value calls are billed as those rows. The
+run counts work only. It cannot show Cloudflare's latency, how a single
+coordinator queues under load, or its limits: one object runs on one thread
+with a soft limit of about 1,000 requests a second, and every answer and every
+list page of such a session is one request to it. A run against a real test
+Worker is still needed before relying on a size.
+
+What this does not change:
+
+- An upload still reserves and settles its receipt on the person's own
+  coordinator object, as before.
+- **Groups.** Joining a group costs the same in both formats: one call on the
+  group's own object and about one on the session's, 6 rows written and 10
+  read there, and 2 KV writes and 5 KV reads, none to a key another join
+  writes. Each upload also makes one KV list and 2 KV reads on the group store
+  to check the session's gates. A members list returns at most 250 members a
+  page and each page is one KV list, with no read per member: a 3,000-member
+  group read whole is 12 requests and about 50 KV operations (it was about
+  3,050 reads). A results page filtered by a group keeps the list and, on its
+  refresh each minute, sends the version it holds; with no one joined or left
+  that is one request and 4 KV operations. Nothing caps a group unless the
+  session sets `groupMemberCeiling` or the group has a limit of its own. A
+  10,000-member group costs each joiner the same as above, and a reader 40
+  requests and about 160 KV operations once; the Results filter reads at most
+  25,000 members of one group.
+- **Agent HTTP.** An answer sent through `POST /api/agent/preferences` makes,
+  before it is stored, 4 calls on the session's coordinator (claim, read,
+  begin, finish), 2 on the person's own object and 7 KV writes for the agent's
+  own copy of the answer, in either format. At 133 answers a second that is
+  about 530 requests a second to the one object and 930 KV writes a second
+  before any read, so that route is not made faster by this. The MCP server
+  and the site store and read answers through `/storage/*` and are.
+
+### Planned Hosted & Fast read and write steps
+
+None of these is built or measured; they are listed in the order of least
+change first.
+
+- **Unchanged replies for AI Views.** Results pages ask for AI Views on a
+  timer, and each ask returns the whole stored draft. A version stamp would let
+  the Worker answer "unchanged" without sending it. (A session that keeps its
+  answers in its coordinator already puts the stored draft together once per
+  draft rather than once per ask.)
+- **Cache headers.** Public config, question lists and answer reads carry no
+  caching headers today. A question's stored payload never changes under its
+  id, so it can be cached for as long as a browser keeps it. Cloudflare
+  documents its Worker cache for custom domains; a session served from a
+  `workers.dev` address may get browser caching only.
+- **The site reading only what is new.** The Worker returns `resumeCursor` for
+  a session that keeps answers in its coordinator; the site's Results page
+  still lists every answer on each refresh.
+- **One-request survey submission.** A survey is stored as one bundle and then
+  one upload per answer. A batch route would take them together.
+- **A lighter Agent HTTP answer.** Its journal and its own copy of each answer
+  cost more coordinator calls and KV writes than the answer itself.
+- **Several coordinating objects.** Reads served from cached snapshots keep the
+  one object for writes; past that, a very large session's answers would be
+  split across several objects.
+
 Trustless & Slower currently reads registry/contracts through RPC and resolves
 Arweave-backed metadata and payloads. Repeated raw RPC scans do not scale, so an
 open-source index follower remains a useful planned optimization for this
@@ -122,8 +212,9 @@ is described in full in the [Cloudflare worker reference](session-cors-worker.md
 | One AI Views build | About 4.6 million characters of views and the answers they cover | `413`, saying how large it was; the last AI Views stays |
 | One person's versions of one answer | 20 | `422` `response_limit_versions` |
 | One person's answers in all | Five times the session's question count | `422` `response_limit_rows` |
+| Answers kept in a session's coordinator (`answerStore`) | Cloudflare's limits for one object: 10 GB stored, about 1,000 requests a second | Uploads answer `503` `answer_store_unavailable` or the coordinator's own busy reply; send the same request again |
 | One batch read (`/storage/read-batch`) | 100 records, about 8 MiB of text | Records past 8 MiB come back `413`, to be read on their own |
-| Members of one group | 1,000, or the session's `groupMemberCeiling` (at most 10,000) | Joins are refused; lowering it removes no one |
+| Members of one group | None, unless the session sets `groupMemberCeiling` or the group its own limit (each at most 10,000). The Results filter reads up to 25,000 members of one group | Joins are refused at a limit; lowering it removes no one. Past 25,000 the filter says the list is incomplete |
 | One-use codes added at once | 500 | Add them in more than one batch |
 | Context the session's AI reads | Looks at 300 context rows, admins' first, and reads at most 16 sources; the Session Agent reads up to 48, to 320,000 characters in all (160,000 on Cloudflare's model) | The rest are left out; only the Session Agent says so |
 | Context one person adds | 20 files and links; admins aren't limited | Refused |

@@ -6,6 +6,7 @@ import { loadParticipantContextSources } from './contextSourceLoader.js';
 import { buildSessionContextPrompt } from '../../shared/sessionContextText.mjs';
 import { agentAdderTags, groupLockedAccess } from '../../shared/sessionContextSources.mjs';
 import { ADMIN, PARTICIPANT, PDF_BYTES, harness, idOf, json, pageResponse } from './contextSourceTestFixture.mjs';
+import { RKEY, WRITER, blueskyThread, delvetownThread, jsonResponse, notFound, threadUrl } from './contextAtprotoPostsFixture.mjs';
 import { publishCloudflareOwnedStorageMetadata } from './storageRouteExecution.js';
 import { SESSION_COORDINATOR_UNAVAILABLE } from '../../shared/sessionCoordinatorBusy.mjs';
 
@@ -877,4 +878,57 @@ test('a session with cards off takes no image, from an admin or anyone: it holds
   assert.equal((await h.context({ action: 'read-pdf', id: image })).status, 200);
   assert.equal(h.pdfReads().length, 1);
   assert.equal((await h.uploadFile({ name: 'deck.pdf' })).status, 200, 'a PDF is taken as before');
+});
+
+test('a link to a Bluesky or Delvetown post is read through its network’s API and kept under its author’s DID', async () => {
+  const handleUri = `at://writer.example.com/app.bsky.feed.post/${RKEY}`;
+  const didUri = `at://${WRITER}/app.bsky.feed.post/${RKEY}`;
+  const delveUri = 'at://writer.example.com/town.delve.feed.post/3n3xhqs7ykt2u';
+  const h = harness({ pages: {
+    [threadUrl('public.api.bsky.app', 'app.bsky.feed.getPostThread', handleUri)]: () => jsonResponse(blueskyThread()),
+    [threadUrl('public.api.bsky.app', 'app.bsky.feed.getPostThread', didUri)]: () => jsonResponse(blueskyThread()),
+    [threadUrl('api.delve.town', 'town.delve.feed.getPostThread', delveUri)]: () => jsonResponse(delvetownThread()),
+    [threadUrl('api.delve.town', 'town.delve.feed.getPostThread', `at://writer.example.com/town.delve.feed.post/3n3gone000001`)]:
+      () => jsonResponse(notFound('gone'), 400),
+  } });
+  const added = await h.context({ action: 'add-link', url: handleUri }, PARTICIPANT);
+  const source = (await added.clone().json()).source;
+  assert.equal(added.status, 200, JSON.stringify(source));
+  const canonical = `https://bsky.app/profile/${WRITER}/post/${RKEY}`;
+  assert.equal(source.url, canonical);
+  assert.equal(source.title, 'Writer (@writer.example.com) on Bluesky: That’s just science 👇 See the chart.');
+  const [item] = await h.list(PARTICIPANT);
+  assert.equal(tagOf(item, 'CE-ContextUrl'), canonical);
+  const record = JSON.parse(new TextDecoder().decode((await (await h.read(source.id, PARTICIPANT)).arrayBuffer())));
+  assert.equal(record.url, canonical);
+  assert.ok(record.snapshot.text.includes('[Picture: A bar chart of grants by year]'));
+  assert.deepEqual(h.pageCalls.map((url) => new URL(url).host), ['public.api.bsky.app'], 'no page and no other host is fetched');
+  assert.deepEqual(h.fetchChecks, [PARTICIPANT], 'a participant’s post read counts as their fetch');
+
+  // An admin's refresh names the link as it is stored, and reads it again.
+  const refreshed = await h.context({ action: 'add-link', url: canonical, replaces: source.id });
+  assert.equal(refreshed.status, 200, await refreshed.clone().text());
+  assert.equal((await refreshed.json()).source.url, canonical);
+
+  // Delvetown's web link is read from its API, not its page.
+  const delve = await h.context({ action: 'add-link', url: 'https://delve.town/profile/writer.example.com/post/3n3xhqs7ykt2u' });
+  assert.equal((await delve.json()).source.url, `https://delve.town/profile/${WRITER}/post/3n3xhqs7ykt2u`);
+  assert.equal(h.pageCalls.at(-1).startsWith('https://api.delve.town/xrpc/town.delve.feed.getPostThread?'), true);
+
+  const deleted = await h.context({ action: 'add-link', url: 'https://delve.town/profile/writer.example.com/post/3n3gone000001' });
+  assert.equal(deleted.status, 422);
+  assert.deepEqual(await deleted.json(), {
+    error: 'The link could not be read: the post was deleted or can’t be found.', reason: 'context_link_unreadable',
+  });
+  const calls = h.pageCalls.length;
+  for (const url of [`at://${WRITER}/app.bsky.actor.profile/self`, 'at://writer.example.com/com.example.record/1']) {
+    const refused = await h.context({ action: 'add-link', url });
+    assert.equal(refused.status, 400);
+    assert.deepEqual(await refused.json(), {
+      error: 'Only Bluesky and Delvetown posts can be read from an at:// link.', reason: 'context_link_unsupported',
+    });
+  }
+  assert.equal((await h.context({ action: 'add-link', url: `at://writer.example.com/app.bsky.feed.post/${'k'.repeat(1000)}` })).status, 400,
+    'an at:// link longer than a link may be is refused');
+  assert.equal(h.pageCalls.length, calls, 'a refused link fetches nothing');
 });

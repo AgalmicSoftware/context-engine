@@ -8,7 +8,7 @@ import InterviewSettingsFields, {
   DRAFT_TEXT_NEEDS_WORKER,
 } from '../InterviewSettingsFields';
 import { SESSION_CONTEXT_LIMITS, isHttpsUrl, validateSessionContext } from '@ce-shared/sessionContext.mjs';
-import { WORKER_GROUP_MEMBER_CEILING_DEFAULT, WORKER_GROUP_MEMBER_CEILING_MAX } from '@ce-shared/workerGroupJoin.mjs';
+import { WORKER_GROUP_MEMBER_CEILING_MAX } from '@ce-shared/workerGroupJoin.mjs';
 import { E2E_TESTIDS } from '../../../utilities/e2eTestIds.js';
 import {
   DEFAULT_SESSION_COLOR_SCHEME_ID,
@@ -811,8 +811,7 @@ export const SetupParticipationSection = ({
           <SetupField
             id="ce-setup-group-member-ceiling"
             label={tr('Most members in a group')}
-            help={tr('The largest any group may be. Leave blank for {defaultSize}; up to {maxSize}.', {
-              defaultSize: WORKER_GROUP_MEMBER_CEILING_DEFAULT.toLocaleString(displayLocale('en-US')),
+            help={tr('The largest any group may be, up to {maxSize}. Leave blank for no limit.', {
               maxSize: WORKER_GROUP_MEMBER_CEILING_MAX.toLocaleString(displayLocale('en-US')),
             })}
           >
@@ -822,7 +821,7 @@ export const SetupParticipationSection = ({
               min="1"
               max={WORKER_GROUP_MEMBER_CEILING_MAX}
               step="1"
-              placeholder={WORKER_GROUP_MEMBER_CEILING_DEFAULT.toLocaleString(displayLocale('en-US'))}
+              placeholder={tr('Unlimited')}
               value={text(draft.groupMemberCeiling)}
               aria-describedby={setupHelpId('ce-setup-group-member-ceiling')}
               onChange={(event) => onChange(['groupMemberCeiling'], event.target.value)}

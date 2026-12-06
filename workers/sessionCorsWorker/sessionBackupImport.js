@@ -1,6 +1,7 @@
 import { SESSION_SECRETS_AUTHORITY_KEY } from './sessionSecretsAuthority.js';
 import { assertAgentBackupTargetEmpty } from './agent/backup.mjs';
-import { BACKUP_IMPORT_TTL_MS, BACKUP_IMPORT_ACTIVE_KEY, backupImportStagePrefix, backupImportJournalKey, journalBackupImportWrite, readActiveBackupImport, cleanupCompletedBackupImport, readCompletedBackupImport } from './sessionBackupLifecycle.js';
+import { ANSWER_STORE_COORDINATOR } from './answerStoreBinding.js';
+import { BACKUP_IMPORT_TTL_MS, BACKUP_IMPORT_ACTIVE_KEY, backupImportIndex, backupImportStagePrefix, backupImportJournalKey, journalBackupImportWrite, readActiveBackupImport, cleanupCompletedBackupImport, readCompletedBackupImport } from './sessionBackupLifecycle.js';
 import { verifyBackupPage } from './sessionBackupAuthentication.js';
 import { recoveryKeyFingerprint } from '../shared/recoveryKey.mjs';
 import { sha256Hex } from '../shared/deployHelperCore.mjs';
@@ -17,7 +18,7 @@ import { isSafeCloudflareStorageRefId } from './storageRefNormalization.js';
 import { isStorageResourceId } from './storageUploadValidation.js';
 import { STORAGE_EXPORT_PAGE_LIMITS, createStorageExportBudget, jsonByteLength } from './storageScanBudget.js';
 import { rejectKvValueOverLimit, resolveMaxUploadBytes } from './uploadSizeLimits.js';
-import { buildIndexKey, buildObjectKey, buildPayloadKey, getStorageIndexBinding, getStorageR2Binding, readStoredCloudflarePayloadBytes, storageIndexPutOptions } from './storageRouteExecution.js';
+import { buildIndexKey, buildObjectKey, buildPayloadKey, getStorageR2Binding, readStoredCloudflarePayloadBytes, storageIndexPutOptions } from './storageRouteExecution.js';
 
 const fail = (message, status = 400, reason) => { throw Object.assign(new Error(message), { status, reason }); };
 const object = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -74,6 +75,7 @@ const validateSnapshot = ({ snapshot, manifest, normalizeConfig, normalizeSessio
       Object.keys(authority).some((key) => !['schemaVersion', 'slug', 'revision', 'config', 'projectionPending', 'activeSessionKey'].includes(key)) ||
       !Number.isSafeInteger(authority.revision) || authority.revision < 1 || authority.projectionPending !== false ||
       !normalizeConfig(authority.config, slug) || resolveCanonicalWorkerSessionIdHex(authority.config) !== manifest.sessionId ||
+      authority.config.answerStore !== manifest.answerStore ||
       !object(snapshot.wrappedSessionKeys) || !same(snapshot.wrappedSessionKeys.activeSessionKey, authority.activeSessionKey || null)) {
     fail('Invalid backup config authority.');
   }
@@ -96,7 +98,9 @@ const validateSnapshot = ({ snapshot, manifest, normalizeConfig, normalizeSessio
 
 const validatePage = (page, slug) => {
   const m = page?.manifest;
-  if (!object(m) || m.type !== 'ce_session_backup' || m.version !== 1 || m.sessionSlug !== slug ||
+  // Version 2 says the session keeps its answers in its coordinator; a Worker that cannot refuses the archive.
+  if (!object(m) || m.type !== 'ce_session_backup' || m.sessionSlug !== slug ||
+      !(m.version === 1 ? m.answerStore === undefined : m.version === 2 && m.answerStore === ANSWER_STORE_COORDINATOR) ||
       resolveCanonicalWorkerSessionIdHex({ sessionId: m.sessionId }) !== m.sessionId || !hashPattern.test(m.kekFingerprint || '') ||
       (m.previousKekFingerprint !== undefined && !hashPattern.test(m.previousKekFingerprint)) ||
       !hashPattern.test(page.archiveId || '') || !hashPattern.test(page.snapshotDigest || '') ||
@@ -163,7 +167,7 @@ export const importCoordinatorBackupPage = async (coordinator, payload, validato
   if (current ? targetId !== manifest.sessionId : payload.adoptSessionId !== true) fail('The backup session identity does not match this target.', 409, 'backup_session_mismatch');
   if (page.archiveId !== await sha256Hex(`${manifest.sessionId}:${manifest.exportedAt}:${page.snapshotDigest}`)) fail('Invalid backup archive identity.');
   const budget = createStorageExportBudget();
-  const rawIndex = getStorageIndexBinding(env);
+  const rawIndex = backupImportIndex(coordinator, slug, manifest.answerStore);
   const index = rawIndex ? budget.wrap(rawIndex) : null;
   if (!index?.get || !index?.put || !index?.delete || !index?.list) fail('Restore storage is unavailable.', 503);
   const stateKey = `session-backup-import:${page.archiveId}`;

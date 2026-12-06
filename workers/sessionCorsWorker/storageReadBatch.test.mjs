@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import { Wallet } from 'ethers';
 import {
-  SESSION_ID, SLUG, createSessionEnv, fetchWorker, login, makeRequest, readJson, uploadJson,
+  KV_ANSWERS_ONLY, SESSION_ID, SLUG, createSessionEnv, fetchWorker, login, makeRequest, readJson, uploadJson,
 } from './sessionWorkerRuntimeFixture.mjs';
 
 const session = { sessionId: SESSION_ID, sessionSlug: SLUG };
@@ -193,7 +193,7 @@ test('a batch takes 1 to 100 distinct valid ids, and reports a missing one on it
   assert.ok(capabilities.body.features.includes('storage_read_batch_v1'));
 });
 
-test('answers list up to 500 a page, in bulk gets sent together; other lists stay at 100', async () => {
+test('answers list up to 500 a page, in bulk gets sent together; other lists stay at 100', KV_ANSWERS_ONLY, async () => {
   const { env } = await seed({ people: 5, questions: 120 });
   const { call } = signedOut(env);
   const kv = env.CE_STORAGE_INDEX_KV;

@@ -366,6 +366,7 @@ const SessionContextSources = ({
             account={account}
             groups={groups}
             linksAllowed={list.participantsCanAddLinks}
+            postLinks={list.postLinksSupported}
             cardsOn={list.cardsSupported}
             onAdded={list.reload}
           />
@@ -394,6 +395,7 @@ const SessionContextSources = ({
                   groups={groups}
                   asAdmin
                   linksAllowed
+                  postLinks={list.postLinksSupported}
                   cardsOn={list.cardsSupported}
                   onAdded={list.reload}
                 />

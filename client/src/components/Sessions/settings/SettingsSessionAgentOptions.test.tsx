@@ -57,6 +57,15 @@ describe('Session settings options for the Session Agent', () => {
     expect(screen.getByLabelText('Anyone can ask')).toBeChecked();
   });
 
+  it('offers Only people who have answered can ask where the Worker accepts it', async () => {
+    await openAgent('https://agent-options-answered.example.workers.dev', [
+      'worker_groups',
+      'session_agent_answered_only',
+    ]);
+    expect(await screen.findByLabelText('Only people who have answered can ask')).not.toBeChecked();
+    expect(screen.queryByLabelText('Record chats')).not.toBeInTheDocument();
+  });
+
   it('offers each only where the Worker accepts that one', async () => {
     await openAgent('https://agent-options-part.example.workers.dev', ['worker_groups', 'session_agent_chats']);
     expect(await screen.findByLabelText('Record chats')).toBeInTheDocument();
@@ -67,5 +76,6 @@ describe('Session settings options for the Session Agent', () => {
     await openAgent('https://agent-options-old.example.workers.dev', ['worker_groups']);
     expect(screen.queryByLabelText('Record chats')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Anyone can ask')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Only people who have answered can ask')).not.toBeInTheDocument();
   });
 });

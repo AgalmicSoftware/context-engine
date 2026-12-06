@@ -8,6 +8,7 @@ import {
   sessionAgentContextLimits,
   sessionAgentInstructions,
   sessionAgentMinAnswers,
+  sessionAgentAskersMustHaveAnswered,
   sessionAgentOpenToAnyone,
   sessionAgentSettingOf,
   sessionAgentStoresChats,
@@ -82,6 +83,22 @@ test('people who aren’t signed in may ask unless the setting says no, and on i
     // Off, or no valid setting, opens nothing.
     [true, false, false, false],
   );
+});
+
+test('only people who have answered may ask when the setting says so, and off is stored as nothing', () => {
+  assert.deepEqual(validateSessionAgent({ audiences: [], askersMustHaveAnswered: false }).value, { audiences: [] });
+  assert.deepEqual(
+    validateSessionAgent({ audiences: [], askersMustHaveAnswered: true }).value,
+    { audiences: [], askersMustHaveAnswered: true },
+  );
+  assert.equal(
+    messageOf({ audiences: [], askersMustHaveAnswered: 'yes' }),
+    'Whether only people who have answered may ask must be on or off.',
+  );
+  const settings = [{ audiences: [] }, { audiences: [], askersMustHaveAnswered: true }, null, { audiences: [], askersMustHaveAnswered: 1 }];
+  assert.deepEqual(settings.map((value) => sessionAgentAskersMustHaveAnswered(sessionAgentSettingOf(value))), [false, true, false, false]);
+  // Someone not signed in has no answers, so the rule closes the agent to them whatever anyoneCanAsk says.
+  assert.deepEqual(settings.map((value) => sessionAgentOpenToAnyone(sessionAgentSettingOf(value))), [true, false, false, false]);
 });
 
 test('only the stored form’s fields are accepted, at every level', () => {

@@ -234,3 +234,42 @@ test('safeFetch never follows a redirect for a request with a body, and still fo
   assert.equal(await followed.text(), 'done');
   assert.deepEqual(calls, [['https://first.example.com/file', 'GET'], ['https://second.example.com/collect', 'GET']]);
 });
+
+test('safeFetch with allowedHosts fetches only those hosts, on the default port, on every hop', async () => {
+  const calls = [];
+  const redirects = {
+    'https://api.example.com/out': 'https://other.example.com/page',
+    'https://api.example.com/port': 'https://api.example.com:8443/page',
+    'https://api.example.com/private': 'https://127.0.0.1/admin',
+    'https://api.example.com/moved': 'https://API.example.com./page',
+  };
+  const { safeFetch } = createOutboundUrlSafetyHelpersWithWorkerDeps({
+    deps: {
+      fetch: async (url) => {
+        calls.push(url);
+        return redirects[url]
+          ? new Response(null, { status: 302, headers: { location: redirects[url] } })
+          : new Response('ok', { status: 200 });
+      },
+    },
+  });
+  const options = { outboundUrlPolicy: 'public-https-artifact', allowedHosts: ['api.example.com'] };
+  const refused = { ok: false, error: 'Outbound target is not allowed', status: 403 };
+  assert.deepEqual(await safeFetch('https://other.example.com/page', options), refused);
+  assert.deepEqual(await safeFetch('https://api.example.com:8443/page', options), refused);
+  assert.deepEqual(calls, [], 'a host outside the list is never asked');
+
+  const blocked = { ok: false, error: 'Redirect to blocked target', status: 403 };
+  for (const start of ['https://api.example.com/out', 'https://api.example.com/port', 'https://api.example.com/private']) {
+    calls.length = 0;
+    assert.deepEqual(await safeFetch(start, options), blocked, start);
+    assert.deepEqual(calls, [start], `${start} goes no further`);
+  }
+  calls.length = 0;
+  const moved = await safeFetch('https://api.example.com/moved', options);
+  assert.equal(await moved.text(), 'ok', 'the same host, however it is written, is followed');
+  assert.equal(calls.length, 2);
+  // Without the option, a redirect to another public host is still followed.
+  calls.length = 0;
+  assert.equal(await (await safeFetch('https://api.example.com/out', { outboundUrlPolicy: 'public-https-artifact' })).text(), 'ok');
+});

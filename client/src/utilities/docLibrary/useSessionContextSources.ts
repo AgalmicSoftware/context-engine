@@ -19,6 +19,7 @@ import {
   loadContextSourcesForAi,
   workerAcceptsParticipantContext,
   workerAcceptsParticipantLinks,
+  workerReadsPostLinks,
   workerSupportsContextCards,
   type ContextSource,
 } from './contextSources';
@@ -176,15 +177,21 @@ export function useSessionContextSources({
   // Cards are written only by someone signed in, on a Worker that keeps them,
   // and only from a list that offers changes: the AI's context asks nothing.
   const [workerKeepsCards, setWorkerKeepsCards] = useState(false);
+  // Whether an at:// link to a post is a link here, asked of the Worker where someone could add one.
+  const [workerReadsPosts, setWorkerReadsPosts] = useState(false);
   useEffect(() => {
     if (!active || !offersAdding || !account) {
       setWorkerKeepsCards(false);
+      setWorkerReadsPosts(false);
       return undefined;
     }
     let current = true;
-    void workerSupportsContextCards({ sessionSlug, sessionConfig: configRef.current, context: { account } }).then(
-      (cards) => current && setWorkerKeepsCards(cards),
-    );
+    const options = { sessionSlug, sessionConfig: configRef.current, context: { account } };
+    void Promise.all([workerSupportsContextCards(options), workerReadsPostLinks(options)]).then(([cards, posts]) => {
+      if (!current) return;
+      setWorkerKeepsCards(cards);
+      setWorkerReadsPosts(posts);
+    });
     return () => {
       current = false;
     };
@@ -225,6 +232,7 @@ export function useSessionContextSources({
     // source's, anyone else their own sources', and only while they could still add context,
     // as the Worker rules.
     cardsSupported: workerKeepsCards && contextCardsOn(sessionConfig) && (isAdmin || mayAdd),
+    postLinksSupported: workerReadsPosts,
     reload,
   };
 }

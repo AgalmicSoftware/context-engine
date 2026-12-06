@@ -8,7 +8,7 @@ Session secrets use a separate AES-GCM-encrypted, versioned Worker KV envelope;
 public config never contains API keys, private keys, JWKs, bearer tokens,
 credentials, RPC/faucet settings, or URL-embedded credentials.
 
-Its storage routes are `POST /storage/upload`, `GET|POST /storage/read`, `POST /storage/read-batch`, `GET|POST /storage/list`, the `POST /storage/draft-text/*` routes, and the authorization-gated `GET|POST /storage/export-envelopes`; see [Session Storage Routes](#session-storage-routes). `POST /arweave/upload` uploads directly to Arweave.
+Its storage routes are `POST /storage/upload`, `GET|POST /storage/read`, `POST /storage/read-batch`, `GET|POST /storage/list`, `POST /storage/answers`, the `POST /storage/draft-text/*` routes, and the authorization-gated `GET|POST /storage/export-envelopes`; see [Session Storage Routes](#session-storage-routes). `POST /arweave/upload` uploads directly to Arweave.
 
 Research summary completion is calculated from each run's distinct accepted
 answer and privacy-skip events. The first accepted batch fixes that run's
@@ -909,7 +909,18 @@ Authenticated clients can use the worker as the session storage boundary:
   may carry, `400 context_adder_invalid` for any other value). `groupIds` (1 to 20) locks the link to those
   groups as a file's lock does, not with `adminsOnly` (`400 context_policy_unsupported`, before any fetch);
   Workers that take it advertise `context_link_groups_v1`, and the reply's `source` carries `adminsOnly` and
-  `lockedGroupIds`;
+  `lockedGroupIds`. A `url` that is an `at://` link to a Bluesky (`app.bsky.feed.post`) or Delvetown
+  (`town.delve.feed.post`) post, or that post's web page (`https://bsky.app/profile/<handle or DID>/post/<rkey>`,
+  `https://delve.town/profile/<handle or DID>/post/<rkey>`), is read through that network's public API
+  (`public.api.bsky.app` or `api.delve.town`, the only host fetched, every redirect included, under the same link
+  policy, 2 MB and 100,000 characters) as someone signed out reads it: the post with its pictures' descriptions, a
+  post it quotes, up to 20 posts above it and its direct replies. Posts labelled `!hide`, `!no-unauthenticated` or as
+  adult content are left out, as are replies the thread's author hid (no reply is read where the thread's first
+  post, which names them, is more than 20 posts up or above a deleted one); a thread over 2 MB is read as the post
+  alone.
+  The link is stored as the post's web page under its author's DID. A deleted post is `422 context_link_unreadable`
+  and any other `at://` link `400 context_link_unsupported`. Workers that read them advertise
+  `context_atproto_posts_v1`; an older one refuses `at://` links and reads a post's web page as a page;
   `{ action: "read-pdf", id }` sends a context PDF or image to the session's own Claude or OpenAI model and stores the
   returned text beside it with the same privacy; `{ action: "remove", id }` deletes a context source and that
   text. Where `contextCardsEnabled` is `true`, whoever added a PDF or image may send `read-pdf` for it once, while it has
@@ -944,7 +955,8 @@ Authenticated clients can use the worker as the session storage boundary:
   the add-link path itself (https only, the public-artifact link policy with every redirect checked again, 2 MB per
   page, the secret check, the upload's access check and a card where cards are on), stored as the session's first
   admin's link, open to everyone the session admits, so only an admin removes it. A link already held as an admin's
-  link for everyone with the same address is not fetched again. The session coordinator claims each link before
+  link for everyone with the same address is not fetched again; a post held so, under its author's DID, whose saved
+  link names the author by handle is read but not stored again. The session coordinator claims each link before
   it is read, so two questions at once read it once, and records how each read ended: a link read once is not read
   again while it stays saved (a source an admin removes stays removed, even if the `links` setting is lowered and
   raised again), a failed one waits `retryMinutes`, and a link a save takes out of the context is forgotten. A
@@ -1141,6 +1153,60 @@ Authenticated clients can use the worker as the session storage boundary:
   8 MiB of text the rest answer `413`, to be read one by one. The session's
   gate is asked once per request, not per item. The reply is
   `private, no-store` when any item is private.
+- `POST /storage/answers` with `{ "cursor"?, "limit"?, "questionIds"? }`: one page of the
+  session's answers with their stored records, for someone signed in whose
+  own software works over them (Workers advertising `session_answers_pull`).
+  It is on unless the session's config has `answersPull: false`, which
+  answers `403` `answers_pull_off`; a config that says nothing, such as one
+  stored before the setting existed, has it on. (The first Workers with the
+  route had it off unless the config said `true`.) The site has no switch
+  for it yet: an admin saves the session's settings from
+  `/new?answersPull=off` (or `on`), and every other save leaves the stored
+  choice as it is. This is the way a person's own AI works over a session
+  at that person's cost: `/storage/answers` never uses the session's AI
+  key, where `/ai` and the Session Agent's `/session-agent/ask` do. A page is `/storage/list` for `responses` joined to
+  `/storage/read-batch`, each run for the reader exactly as those routes run,
+  so results visibility, the session's gate, groups and each answer's own
+  rule decide every row as they do there: where a session keeps each person's
+  answers to them, a reader gets only their own. It never shows an answer the
+  reader could not already list and read. On top of that, answers of people
+  who turned the Session Agent's use of their answers off are left out of
+  other people's pages, and answers that name no author are left out; the
+  reply's `leftOut` counts both. `limit` is 1 to 500 (default 200). The reply
+  is `{ items, cursor, listComplete, resumeCursor?, removedIds?, leftOut }`;
+  each item is `{ id, participant, createdAt, status, text }`, `text` being
+  the stored record, or `{ ..., status, error }` for one that could not be
+  read. `cursor`, `resumeCursor` and `removedIds` mean what they mean in
+  `/storage/list`, so in a session that keeps its answers in its coordinator
+  a finished reader can later ask only for what was stored since. Rows come
+  in the list's order: arrival order there, key order in a KV session. No
+  model is asked and no key is used.
+  The intended way to use it is by question: read the session's questions
+  (`/storage/list?resource=questions`, or the MCP's `list_questions`), choose
+  the ones that matter, and send their ids as `questionIds` (1 to 100). A
+  page then holds only those questions' answers, under the same checks, the
+  same opt-outs and the same 8 MiB bound, and `cursor` and `resumeCursor`
+  work as before when sent back with the same `questionIds`. There is no
+  index by question: the answer list is read in its own order and other
+  questions' entries are passed over. Each entry names its answer's question
+  (`metadata.questionId`, on single answers stored in the clear, which
+  `/storage/list` now shows too), so other questions' records are never
+  read; an entry that names none is read and matched on its record. One call
+  lists on until it has `limit` rows or has made 5 list calls, so it passes
+  over at most 5 times `limit` entries and may return few rows or none with
+  a `cursor` to go on from. Pulling one question of a session therefore
+  costs about one list call for each `limit` entries the session holds, in
+  either answer format (one coordinator call or one KV list with its bulk
+  gets), plus reads of the wanted records only.
+  Without `questionIds` one page costs one list, one read for
+  each 100 answers and one read of the opt-outs, and counts as one request
+  against the reader's daily limit. A page carries at most 8 MiB of record
+  text; answers past that come back `413`, to be read on their own. Because
+  the opt-outs are applied when a page is read, a reader that only ever asks
+  from `resumeCursor` does not learn that someone has since opted out or back
+  in; reading again from the start does. Someone who may already list a
+  person's answers can tell from a page that the person opted out. The reply
+  is `private, no-store`.
 - `GET|POST /storage/list`: returns one bounded Cloudflare metadata/index page for a resource such as `docsContext`, with safe `storageRef` objects, tag metadata, and the configured payload access mode. Inputs are `resource`, opaque `cursor`, and `limit` (default `100`; at most `500` for `responses` and `100` otherwise, a larger value clamped rather than refused) as query parameters or POST JSON fields; query values take precedence. The response is `{ "items": [], "cursor": string|null, "listComplete": boolean }`. Index rows are read in bulk KV gets of up to 100 keys, five at once. Authorization filtering is applied independently to every row on every page, so a page may have no visible `items` while still returning a continuation cursor. A client can request the next bounded page with that cursor and must not treat an empty page as completion while the cursor is non-null. If KV marks a page incomplete without supplying its cursor, or a listed row cannot be read because KV is unavailable, the worker returns `503` instead of reporting false completion; cleanly missing or malformed individual rows are omitted. Response rows also include `metadata.responder`, derived from the authenticated upload principal. Worker-canonical clients use that field rather than the response JSON's self-claimed address. Question and survey rows include `metadata.uploader` and `metadata.resourceId` when they were recorded, and `metadata.uploadAuthority` for new uploads. `metadata.uploaderIsAdmin` is derived strictly from `uploadAuthority === "admin"`. Clients use the explicit upload authority stamp for precedence and ignore legacy flags and current public admin configuration. A version of an id that an admin hid is listed only as a marker, `{ "hidden": true, "metadata": { "resource", "resourceId", "hidden": true } }`, with no storage reference, so clients can drop a copy they cached earlier. Public-read sessions may list anonymously; gated sessions require authenticated route preflight.
   - Worker-canonical question and survey authoring writes payloads to this
     session's Cloudflare storage and does not register them in the Surveys
@@ -1262,6 +1328,89 @@ session links initialize the same caches as explicit `?worker=` links. Opening
 another session section does not replay an already consumed interview launch or
 prefill packet. Sessions with all generated AI views disabled show only the
 standard Polis report and raw results.
+
+### Answers kept in the session's coordinator
+
+A session whose config has `answerStore: "coordinator-v1"` keeps its answers
+(the `responses` resource) in its coordinator object's storage. A session
+without the key keeps them in KV, read and written exactly as before; nothing
+moves an existing session's answers, and a Worker with this feature serves both
+kinds. Workers that take the key advertise `answer_store_coordinator_v1`; an
+older Worker refuses a save that carries it.
+
+**Choosing it.** `set-config` accepts the key only on a Worker-canonical
+session that stores on Cloudflare, only with that value (`400` otherwise), and
+only on the save that creates the session: the first save, over nothing or over
+the config a deployment seeded, while no answer is stored. Any later save that
+adds it answers `409` `answer_store_fixed`, "answerStore can only be set when
+the session is created.", whether or not the session has answers: an upload
+already under way would still be written to KV, where such a session never
+reads. Once set it cannot be changed or removed (`409` `answer_store_fixed`); a
+save that leaves the key out keeps it. The site sends it when a session is made
+from `/new?answerStore=coordinator-v1`, and stops the save if the Worker does
+not advertise the feature. `GET /session-config` shows `answerStore` for a
+session that has it. There is no deploy helper setting for it; the key belongs
+to the session's config, not to the Worker.
+
+**What is the same.** Uploads pass the same checks, receipts and limits and
+return the same body. `/storage/list`, `/storage/read` and `/storage/read-batch`
+apply the same visibility and access rules and return the same fields. AI
+Views, the atlas, the risk matrix, the Session Agent, envelope export and
+admin counts read the same answers. Questions, surveys, context and every other
+resource stay in KV (and R2 where configured). An answer's payload goes to R2
+when the session uses R2, as before; otherwise it is stored whole beside its
+index entry.
+
+An answer is stored as the text the upload sent, in either format. What an AI
+participant's answer carries (its `participant` marker with platform, model
+and `verification`) and what an answer sent from an agent's review link
+carries (`interviewProvenance`: the agent's draft, what the person changed,
+the source) are fields of that payload, so they are kept and returned
+unchanged, and the Results page's split between agents' own answers and
+drafts a person reviewed reads the same in both.
+
+**What differs.**
+
+- `/storage/list?resource=responses` returns answers in the order they were
+  first stored. Its `cursor` is a position in that order. A list that reaches
+  the end also returns `resumeCursor`; sent as `cursor` in a later request it
+  returns only answers stored since, and `resumeCursor` again. `mine=true`
+  resumes the same way and reads the person's own index rather than passing
+  over everyone else's answers.
+- A list may return `removedIds`: answers withdrawn since the position asked
+  from (an upload attempt a retry superseded). No route deletes or hides
+  another person's answer in either format.
+- When the coordinator cannot take an answer the upload answers `503` with
+  `reason: "answer_store_unavailable"`. As after any failed write, the same
+  `requestId` stores it once the request's two-minute hold ends.
+- `/storage/read`, and each item of `/storage/read-batch`, answer the same
+  `503` when the coordinator cannot answer; `404` means the answer is not there.
+- One stored row (a key and its value) is at most 8 MB in a SQLite-backed
+  object. An answer that would not fit, measured at two bytes a character, is
+  refused with `413`. The largest upload the Worker takes, a 2 MiB bundle
+  stored as about 2.8 MB of text, fits.
+- A `cursor` for an answer list is a whole number; anything else answers `400`
+  `Invalid cursor.`
+- A restore numbers answers in the order the archive lists them, so a
+  `resumeCursor` taken before a restore must not be reused after it.
+
+**Stored layout**, in the session's coordinator (`session-config:{slug}`):
+
+- `answers-v1:s:{number}`: the answer's id, index metadata and list metadata,
+  or `{ id, x: 1 }` for a withdrawn answer. `{number}` is twelve digits.
+- `answers-v1:b:{id}`: the answer's number and, without R2, its stored payload.
+- `answers-v1:p:{responder}:{number}`: the answer's id, under its author.
+
+These are the coordinator's ordinary key-value rows, which Cloudflare stores in
+the object's SQLite database, bills as rows read and written, and covers with
+the object's point-in-time recovery. Every Worker made by the deploy helper or
+the standalone package declares the coordinator as a SQLite class
+(`new_sqlite_classes` under the migration tag
+`ce-session-write-coordinator-v1`). The code uses only the key-value calls, so
+a self-hosted Worker whose coordinator was declared with the older key-value
+backend runs the same, billed by Cloudflare's key-value storage units and
+without point-in-time recovery. No such session has `ce-storage:{slug}:responses:*`
+or answer `ce-storage-payload:{slug}:*` keys in KV.
 
 ### Worker Envelope Encryption
 
@@ -1390,7 +1539,11 @@ Unavailable or mismatched sessions fail closed with a visible error.
 ### Backup and restore
 
 Admin-signed `POST /admin/export-session-backup` exports version 1
-`ce_session_backup` pages with `Cache-Control: no-store`. Save every response in
+`ce_session_backup` pages with `Cache-Control: no-store`. A session that keeps
+its answers in its coordinator exports version 2 pages, the same but for
+`manifest.answerStore: "coordinator-v1"`; they restore into the target's
+coordinator, and a Worker without `answer_store_coordinator_v1` refuses them. A
+restore refuses an archive whose version, `answerStore` and config disagree. Save every response in
 order and pass `nextCursor` in the next signed request. A large group snapshot
 first returns `preparing: true` with a continuation cursor; follow it without
 adding those preparation replies to the archive. Group rows are read once and
@@ -1694,10 +1847,17 @@ identifiers and access modes, generates participant-created IDs, and forces
 those groups to open self-join with session visibility. The configured worker
 admin retains the signed create, edit, delete, and membership controls under
 either policy. The top-level `groupMemberCeiling` (a whole number from 1 to
-10,000, default 1,000) is the most members any group may have: a group's own
+10,000) is the most members any group may have: a group's own
 `memberLimit` may not exceed it, and the coordinator caps every group at the
 lower of the two, reading the ceiling from the session config it holds.
 Lowering it below a group's current count refuses new joins and removes no one.
+A session without the key sets no ceiling: a group then has no cap but a
+`memberLimit` of its own (at most 10,000), and `0` takes a stored ceiling away.
+A Worker that works this way sets `groupCeilingOptional: true` on every public
+config read. An older Worker applies 1,000 to a session without the key and
+refuses `0`, so to one of those the site sends 1,000 where a stored ceiling is
+cleared. The site has no ceiling of its own: it shows a limit only where a
+group or the session's config reports one.
 Group discovery is independent: an unsigned `GET /groups/list`
 is accepted when the validated session mode declares public stored results
 over unencrypted, ungated Cloudflare storage, or when it carries a join link's
@@ -1917,7 +2077,7 @@ Implemented routes:
   resolution, coordinator access, or KV mutation.
 - `POST /admin/groups/create`: admin-signed create. Alongside label,
   description, and image, records accept `tags` (maximum 20),
-  `documentURLs` (maximum 10 public HTTPS URLs), `memberLimit` (1 to the session's `groupMemberCeiling`),
+  `documentURLs` (maximum 10 public HTTPS URLs), `memberLimit` (1 to the session's `groupMemberCeiling`, or to 10,000 where it sets none),
   future `joinEndsAt`, `adminAddresses` (or, from an older site, one
   `adminAddress`; with neither, the signer), and `removalAuth` (below). `joinMode` is
   `open`, `one_use`, `group_password` or `admin_add` (see **How people join**
@@ -1986,7 +2146,15 @@ Implemented routes:
   principal; `"members"` requires an active membership in that Group; and
   `"admin_only"` remains available only through the signed Admin member-list
   route. The response includes the authoritative count and redacted principals
-  but never KV keys or mutation-actor fields.
+  but never KV keys or mutation-actor fields. A page of at most 250 members is
+  one KV list: each member's record carries what the list shows as KV
+  metadata, and a record stored before that is read on its own. The response
+  also has `version`, which changes whenever someone joins, leaves or is
+  removed, and is left out for two minutes after such a change, while the
+  listed records may trail it. A reader that holds the whole list sends that as `known` with its
+  first page; when it still matches, and the reader may still see the list,
+  the reply is `unchanged: true` with no members. The site's Results filter
+  keeps each list it has read and refreshes it this way.
 - `POST /groups/create`: authenticated participant create, available only when
   `groupCreationPolicy: "participants"`. The Worker generates the group ID and
   forces `joinMode: "open"` plus `memberVisibility: "session"`. It accepts the
@@ -2966,7 +3134,7 @@ Never return secrets in responses.
   `appearance`, `sessionHeaderImg`, `contextAdditionPolicy`,
   `resultsAdminAddresses`, `analysisCardEnabled`, every interview setting (`interviewModeEnabled` and
   all of `interviewMode`, which each interview request reads afresh),
-  `sessionAgent`, `groupMemberCeiling`, `feedbackEnabled`, `namesEnabled`, `namesPublic` and `contextCardsEnabled`
+  `sessionAgent`, `groupMemberCeiling`, `feedbackEnabled`, `namesEnabled`, `namesPublic`, `answersPull` and `contextCardsEnabled`
   (each read afresh where it applies), and the curated lists `HIGHLIGHTED_QUESTION_IDS`, `BLOCKED_QUESTION_IDS`,
   `HIGHLIGHTED_SURVEY_IDS` and `BLOCKED_SURVEY_IDS`.
   Adding unique `agentHttp.invites` also preserves authorization when all prior
@@ -3464,7 +3632,14 @@ Signed login/bootstrap requests:
   their address off exported items. While the session records chats, `ask` can
   store one, and admins read them with `GET /admin/session-agent/chats`. Without
   a sign-in, `status` and `ask` answer where the session's setting and its own
-  rules allow, named with `?slug=` and bounded by two daily limits. See
+  rules allow, named with `?slug=` and bounded by two daily limits. With
+  `sessionAgent.askersMustHaveAnswered: true`, only admins and people who have
+  stored an answer in the session may ask, read from the asker's own upload
+  receipt counts in the session coordinator (one Durable Object read a
+  question); `ask` refuses anyone else with `403`
+  (`session_agent_answer_first`) before any count, payment step or AI call,
+  `status` carries `answerFirst: true`, and a read that fails answers `503`.
+  Workers that take the field list `session_agent_answered_only`. See
   [session-agent.md](session-agent.md).
   - A session may have the Session Agent answer on Cloudflare Workers AI by
     setting `ai.models["session-agent"]` to `{ provider: "workers-ai", model }`

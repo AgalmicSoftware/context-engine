@@ -13,6 +13,8 @@ import { WORKERS_AI_PROVIDER } from './workersAiModels.mjs';
 // stored; without it nothing asked or answered is kept. Someone not signed in
 // may ask too, for General answers, where the session would let them sign in
 // and an audience would then admit them; `anyoneCanAsk: false` turns that off.
+// `askersMustHaveAnswered: true` lets only those who have stored an answer in
+// the session ask, besides admins, so no one signed out may ask then either.
 
 export const SESSION_AGENT_STYLES = Object.freeze(['general', 'detailed']);
 
@@ -234,9 +236,14 @@ export const validateSessionAgent = (value) => {
     fail(errors, 'sessionAgent', 'The Session Agent setting must list who may ask.');
     return { ok: false, errors };
   }
-  refuseUnknown(value, ['audiences', 'instructions', 'minAnswers', 'history', 'anyoneCanAsk'], errors, 'sessionAgent', 'The Session Agent setting');
+  refuseUnknown(
+    value, ['audiences', 'instructions', 'minAnswers', 'history', 'anyoneCanAsk', 'askersMustHaveAnswered'], errors, 'sessionAgent', 'The Session Agent setting',
+  );
   if (value.anyoneCanAsk !== undefined && typeof value.anyoneCanAsk !== 'boolean') {
     fail(errors, 'sessionAgent.anyoneCanAsk', 'Whether people may ask without signing in must be on or off.');
+  }
+  if (value.askersMustHaveAnswered !== undefined && typeof value.askersMustHaveAnswered !== 'boolean') {
+    fail(errors, 'sessionAgent.askersMustHaveAnswered', 'Whether only people who have answered may ask must be on or off.');
   }
   if (value.history !== undefined && typeof value.history !== 'boolean') {
     fail(errors, 'sessionAgent.history', 'Whether chats may be stored must be on or off.');
@@ -257,9 +264,13 @@ export const validateSessionAgent = (value) => {
   const history = value.history === true ? { history: true } : {};
   // On is the default, so only off is stored.
   const signedOut = value.anyoneCanAsk === false ? { anyoneCanAsk: false } : {};
+  // Off is the default, so only on is stored.
+  const answeredOnly = value.askersMustHaveAnswered === true ? { askersMustHaveAnswered: true } : {};
   return {
     ok: true,
-    value: { audiences, ...(instructions ? { instructions } : {}), ...(minAnswers ? { minAnswers } : {}), ...history, ...signedOut },
+    value: {
+      audiences, ...(instructions ? { instructions } : {}), ...(minAnswers ? { minAnswers } : {}), ...history, ...signedOut, ...answeredOnly,
+    },
     errors,
   };
 };
@@ -273,8 +284,12 @@ export const sessionAgentSettingOf = (value) => {
 /** How many members must have answered a question before someone who is not an admin hears from it. */
 export const sessionAgentMinAnswers = (setting) => setting?.minAnswers || L.minAnswers;
 
+/** Whether only those who have stored an answer in the session may ask, besides admins. */
+export const sessionAgentAskersMustHaveAnswered = (setting) => setting?.askersMustHaveAnswered === true;
+
 /** Whether someone not signed in may ask, where the session's own rules would let them in. */
-export const sessionAgentOpenToAnyone = (setting) => !!setting && setting.anyoneCanAsk !== false;
+export const sessionAgentOpenToAnyone = (setting) =>
+  !!setting && setting.anyoneCanAsk !== false && !sessionAgentAskersMustHaveAnswered(setting);
 
 /** Whether an asker may have an exchange stored in this session. */
 export const sessionAgentStoresChats = (setting) => setting?.history === true;

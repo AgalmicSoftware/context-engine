@@ -1685,7 +1685,7 @@ describe('WorkerGroupMembershipPanel', () => {
     await waitFor(() => expect(nextMembershipRead).toBeNull());
     fireEvent.click(screen.getByRole('button', { name: 'Join Racing reviewers' }));
     expect(await screen.findByRole('button', { name: 'Leave Racing reviewers' })).toBeInTheDocument();
-    expect(screen.getByText('Members:').parentElement).toHaveTextContent(/^Members:8 \/ 1000$/);
+    expect(screen.getByText('Members:').parentElement).toHaveTextContent(/^Members:8$/);
 
     await act(async () => {
       stalePreJoinGroups.resolve(groupsResponse(7));
@@ -1693,7 +1693,7 @@ describe('WorkerGroupMembershipPanel', () => {
       await Promise.resolve();
     });
     expect(screen.getByRole('button', { name: 'Leave Racing reviewers' })).toBeInTheDocument();
-    expect(screen.getByText('Members:').parentElement).toHaveTextContent(/^Members:8 \/ 1000$/);
+    expect(screen.getByText('Members:').parentElement).toHaveTextContent(/^Members:8$/);
 
     const stalePreLeaveGroups = createResponseDeferred();
     const stalePreLeaveMemberships = createResponseDeferred();
@@ -1704,7 +1704,7 @@ describe('WorkerGroupMembershipPanel', () => {
     await waitFor(() => expect(nextMembershipRead).toBeNull());
     fireEvent.click(screen.getByRole('button', { name: 'Leave Racing reviewers' }));
     expect(await screen.findByRole('button', { name: 'Join Racing reviewers' })).toBeInTheDocument();
-    expect(screen.getByText('Members:').parentElement).toHaveTextContent(/^Members:7 \/ 1000$/);
+    expect(screen.getByText('Members:').parentElement).toHaveTextContent(/^Members:7$/);
 
     await act(async () => {
       stalePreLeaveGroups.resolve(groupsResponse(8));
@@ -1712,7 +1712,7 @@ describe('WorkerGroupMembershipPanel', () => {
       await Promise.resolve();
     });
     expect(screen.getByRole('button', { name: 'Join Racing reviewers' })).toBeInTheDocument();
-    expect(screen.getByText('Members:').parentElement).toHaveTextContent(/^Members:7 \/ 1000$/);
+    expect(screen.getByText('Members:').parentElement).toHaveTextContent(/^Members:7$/);
     expect(fetchImpl).toHaveBeenCalledTimes(8);
   });
 
@@ -1769,12 +1769,12 @@ describe('WorkerGroupMembershipPanel', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Join Counted reviewers' }));
     expect(await screen.findByRole('status')).toHaveTextContent('Joined Counted reviewers.');
-    expect(screen.getByText('Members:').parentElement).toHaveTextContent(/^Members:6 \/ 1000$/);
+    expect(screen.getByText('Members:').parentElement).toHaveTextContent(/^Members:6$/);
 
     fireEvent.click(screen.getByRole('button', { name: 'Leave Counted reviewers' }));
     expect(await screen.findByRole('status')).toHaveTextContent('Left Counted reviewers.');
     expect(screen.getByRole('button', { name: 'Join Counted reviewers' })).toBeInTheDocument();
-    expect(screen.getByText('Members:').parentElement).toHaveTextContent(/^Members:5 \/ 1000$/);
+    expect(screen.getByText('Members:').parentElement).toHaveTextContent(/^Members:5$/);
     expect(membershipReadCount).toBe(1);
     expect(fetchImpl).toHaveBeenCalledTimes(4);
   });
@@ -1902,7 +1902,7 @@ describe('WorkerGroupMembershipPanel', () => {
       />,
     );
     expect(await screen.findByRole('button', { name: 'Leave Remount reviewers' })).toBeInTheDocument();
-    expect(screen.getByText('Members:').parentElement).toHaveTextContent(/^Members:1 \/ 1000$/);
+    expect(screen.getByText('Members:').parentElement).toHaveTextContent(/^Members:1$/);
     first.unmount();
     joined = false;
     render(
@@ -1913,7 +1913,7 @@ describe('WorkerGroupMembershipPanel', () => {
       />,
     );
     expect(await screen.findByRole('button', { name: 'Join Remount reviewers' })).toBeInTheDocument();
-    expect(screen.getByText('Members:').parentElement).toHaveTextContent(/^Members:0 \/ 1000$/);
+    expect(screen.getByText('Members:').parentElement).toHaveTextContent(/^Members:0$/);
     expect(membershipReadCount).toBe(2);
   });
 

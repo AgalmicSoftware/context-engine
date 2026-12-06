@@ -52,7 +52,10 @@ export const createDurableStorage = () => {
 // KV with a round trip on every call, counting how many calls overlap.
 export const createSlowKv = (values, { delayMs = 5 } = {}) => {
   let inFlight = 0;
+  // What Cloudflare KV keeps with a key and returns in a list.
+  const metadata = new Map();
   const kv = {
+    metadata,
     maxInFlight: 0,
     failPut: null,
     async call(work) {
@@ -65,16 +68,20 @@ export const createSlowKv = (values, { delayMs = 5 } = {}) => {
         inFlight -= 1;
       }
     },
-    get: (key) => kv.call(() => values.get(key) ?? null),
-    put: (key, value) => kv.call(() => {
+    // Reads of a stored value, which a list does not make.
+    gets: 0,
+    get: (key) => kv.call(() => { kv.gets += 1; return values.get(key) ?? null; }),
+    put: (key, value, options) => kv.call(() => {
       if (kv.failPut?.(key)) { kv.failPut = null; throw new Error('KV write unavailable'); }
       values.set(key, value);
+      if (options?.metadata) metadata.set(key, structuredClone(options.metadata));
+      else metadata.delete(key);
     }),
-    delete: (key) => kv.call(() => { values.delete(key); }),
+    delete: (key) => kv.call(() => { values.delete(key); metadata.delete(key); }),
     // Pages as Cloudflare KV does: sorted names, at most `limit`, with a cursor.
     list: ({ prefix = '', limit = 1000, cursor = '' } = {}) => kv.call(() => {
       const names = [...values.keys()].filter((name) => name.startsWith(prefix) && name > cursor).sort();
-      const keys = names.slice(0, limit).map((name) => ({ name }));
+      const keys = names.slice(0, limit).map((name) => (metadata.has(name) ? { name, metadata: structuredClone(metadata.get(name)) } : { name }));
       return names.length > limit ? { keys, list_complete: false, cursor: keys.at(-1).name } : { keys, list_complete: true };
     }),
   };

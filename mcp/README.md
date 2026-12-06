@@ -244,6 +244,15 @@ reports "Agent state is busy", stop every server using that directory before
 removing its empty `state.lock` directory and restarting. Keep the key and
 `state.json` files.
 
+## Upgrading to 0.9.55
+
+One tool is added: `get_session_data` pages the answers the agent may
+already read, where the session turned that on and its Worker takes it.
+`add_context` also takes Word and PowerPoint files, and a Bluesky or
+Delvetown post's `at://` link where the Worker reads posts. `join_session`
+and `get_session` say when a session's agent answers only people who have
+answered. No tool is removed.
+
 ## Upgrading to 0.9.54
 
 No tool is added, removed or reworded. The package differs from 0.9.53 by
@@ -596,7 +605,8 @@ directory when upgrading; identities and saved session access do not change.
 | `add_context` | Adds a file, a link or text when a hosted session invites it. Everyone in the session sees it unless `adminsOnly` is set, or `groups` names some of the session's groups: then the members of any one of them see it, and the admins. A PDF or image has no text until the session's AI reads it: where the session has context cards on, the tool asks for that once (unless `analyze` is false); with cards off only an admin's agent can, with `analyze: true`. `analysis` says what came of it. |
 | `list_context` | Lists the files and links people added to the session's context that the agent may read, each with its card (a short summary, topic tags and key names) where the session keeps cards. `query` keeps the sources that hold every word given, in their title, link or card; no AI is asked. |
 | `read_context` | Returns one context source's text by its id: a link's page as the Session Worker read it, a text file, or the session's AI's reading of a PDF or image. Up to 20,000 characters a call; `next` is the `offset` for the following part. |
-| `ask_session_agent` | Asks the session's own Session Agent one question, when it has one and its admins let the agent ask. Chats with it can be recorded when the session's recording setting is on (`get_session` shows `sessionAgent.recording`): the question and answer are then stored for the session's organisers unless `store` is false, with the agent's address only if `attribution` is `address`. The reply's `chat` says in a sentence whether this one was stored, to pass on with the answer. |
+| `ask_session_agent` | Asks the session's own Session Agent one question, when it has one and its admins let the agent ask. Each call runs on the session's own AI key, so the session pays; to work over the answers at the agent's own cost use `list_questions` and `get_session_data`. Chats with it can be recorded when the session's recording setting is on (`get_session` shows `sessionAgent.recording`): the question and answer are then stored for the session's organisers unless `store` is false, with the agent's address only if `attribution` is `address`. The reply's `chat` says in a sentence whether this one was stored, to pass on with the answer. |
+| `get_session_data` | Returns the session's answers themselves for the agent's own model to work over: question id, value, comment, time and participant address. The intended use is `list_questions` first, then `questionIds` with the questions that matter, so only those answers are pulled; without `questionIds` it pages every answer. Only the answers the agent may already read, unless the session's admins turned it off (`answersPull: false`) or its Worker is older; then `available` is false with a note. Costs the agent's own model, never the session. `next` continues a page; `resume`, where given, later returns only newer answers. No AI is asked and the session pays nothing. |
 | `get_results` | Summarizes everyone's latest answers when the session shows results to everyone or to its signed-in members, including how many came from self-declared agents. |
 | `join_group` | Joins a group by id in a hosted session: an open group, or one joined by a one-use code or group password (`invite`: a code, a password or the group's whole invite link; or the one its link carried, held until the MCP restarts; after that, join with the link again). |
 | `leave_group` | Leaves a group the agent is in, when the group lets members leave. |
@@ -697,10 +707,16 @@ unknown `CE_MCP_*` name.
   alone (`adminsOnly`), or for the members of up to 20 of its groups
   (`groups`, by the IDs `get_session` lists): belonging to any one of them is
   enough, and admins always see it. A link for groups needs a Worker that
-  advertises `context_link_groups_v1`. Files are
-  a PDF up to 20 MB, a PNG, JPEG or WebP image up to 5 MB (only where the
+  advertises `context_link_groups_v1`. A link may also be a Bluesky or
+  Delvetown post's `at://` link where the Worker advertises
+  `context_atproto_posts_v1` (the invitation says so); the Worker reads it
+  from that network's public API. Files are
+  a PDF up to 20 MB, a Word (.docx) or PowerPoint (.pptx) file up to 20 MB,
+  a PNG, JPEG or WebP image up to 5 MB (only where the
   session has context cards on; the invitation lists images only then), or
-  Markdown, plain text, CSV or JSON up to 1 MB. A PDF or image gives the
+  Markdown, plain text, CSV or JSON up to 1 MB. A Word or PowerPoint file is
+  added as a Markdown file of its text, read on this machine and checked for
+  secrets like any text file; its text may be up to 1 MB. A PDF or image gives the
   session's AI no text until that AI has read it. Where a session has context
   cards on, whoever adds one may have it read once, as one of their AI uses
   for the day; `add_context` asks for that unless `analyze` is false, waits up

@@ -254,8 +254,10 @@ test('a group limit may go up to the highest ceiling, 10,000, and no further', a
   assert.equal(over.status, 400);
 });
 
-test('without a ceiling in the session config, a group holds at most 1,000', async () => {
+test('without a ceiling in the session config, nothing caps a group but a limit of its own', async () => {
   const f = await createFixture();
-  const over = await f.mutate({ operation: 'update', principal: undefined, input: { memberLimit: 1001 } });
-  assert.equal(over.reason, 'worker_group_member_limit_above_ceiling');
+  const raised = await f.mutate({ operation: 'update', principal: undefined, input: { memberLimit: 10000 } });
+  assert.equal(raised.ok, true, JSON.stringify(raised));
+  // A group's own limit is still at most 10,000.
+  assert.equal((await f.mutate({ operation: 'update', principal: undefined, input: { memberLimit: 10001 } })).ok, false);
 });

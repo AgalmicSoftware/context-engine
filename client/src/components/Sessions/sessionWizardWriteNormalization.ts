@@ -4,11 +4,7 @@ import { DEFAULT_TRANSCRIPTION_MODEL } from '../../../../shared/aiDefaults.mjs';
 import { normalizeInterviewSettings } from '../../../../shared/interviewSettings.mjs';
 import { validateSessionContext, type SessionContext } from '@ce-shared/sessionContext.mjs';
 import { validateSessionAgent } from '@ce-shared/sessionAgent.mjs';
-import {
-  isWorkerGroupMemberCeiling,
-  WORKER_GROUP_MEMBER_CEILING_DEFAULT,
-  WORKER_GROUP_MEMBER_CEILING_MAX,
-} from '@ce-shared/workerGroupJoin.mjs';
+import { isWorkerGroupMemberCeiling, WORKER_GROUP_MEMBER_CEILING_MAX } from '@ce-shared/workerGroupJoin.mjs';
 import { withoutNewInterviewDefaults } from '../../utilities/session/interviewModeWrite';
 import {
   normalizeResultsAnalysisSettings,
@@ -524,9 +520,9 @@ export const buildSessionWizardWorkerConfigPayload = ({
     // Context cards. Off is left out, as older Workers refuse the field; the
     // config writers then keep whatever the Worker's config already holds.
     if (resolvedDraft.contextCardsEnabled === true) next.contextCardsEnabled = true;
-    // The default is left out, so a Worker without the setting takes the session.
+    // Blank sets no ceiling and is left out, so a Worker without the setting takes the session.
     const ceiling = trimString(resolvedDraft.groupMemberCeiling);
-    if (ceiling && Number(ceiling) !== WORKER_GROUP_MEMBER_CEILING_DEFAULT) {
+    if (ceiling) {
       if (!isWorkerGroupMemberCeiling(Number(ceiling))) {
         throw new Error(
           tr('Most members in a group: a whole number from 1 to {max}.', {

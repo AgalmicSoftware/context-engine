@@ -14,6 +14,8 @@ import { ANALYSIS_CARD_DRAWING_FEATURE } from '../../shared/analysisCardSaved.mj
 import { AGENT_SIGN_IN_FEATURE } from '../../shared/agentSignIn.mjs';
 import { WORKER_GROUP_READ_CODE_FEATURE, WORKER_GROUP_READ_PROOF_V2_FEATURE } from '../../shared/workerGroupJoin.mjs';
 
+import { ANSWER_STORE_FEATURE } from './answerStoreBinding.js';
+import { SESSION_ANSWERS_FEATURE } from './sessionAnswersRoute.js';
 export const FEATURES = Object.freeze([
   'agent_http_v1',
   // /auth/agent-link/* and the agentParticipationEnabled setting; an older Worker refuses the key on save.
@@ -25,6 +27,11 @@ export const FEATURES = Object.freeze([
   ANALYSIS_CARD_DRAWING_FEATURE,
   // The personal analysis card's picture and saved card; they answer only where analysisCardEnabled is true.
   'analysis_card_v1',
+  // A session may keep its answers in its coordinator (answerStore); an older Worker refuses the key on save.
+  ANSWER_STORE_FEATURE,
+  // A context link may be an at:// link to a Bluesky or Delvetown post, and such posts' web links are read
+  // through their networks' APIs; an older Worker refuses at:// links.
+  'context_atproto_posts_v1',
   // Context sources carry cards: /storage/context takes set-card and make-card, and lists show each card.
   'context_cards_v1',
   // A context link may be locked to some of the session's groups, as a file may.
@@ -50,10 +57,14 @@ export const FEATURES = Object.freeze([
   'recovery_key_export',
   'response_upload_receipts',
   'results_analysis_retry_v1',
+  // sessionAgent.askersMustHaveAnswered lets only people who have answered ask; an older Worker refuses the setting.
+  'session_agent_answered_only',
   // Chats with the Session Agent can be stored, read by admins and cleared.
   'session_agent_chats',
   // People who aren't signed in may ask the Session Agent, where its setting allows.
   'session_agent_signed_out',
+  // /storage/answers and the answersPull setting: answers read as data, a page at a time, unless the session turns it off; an older Worker refuses the setting.
+  SESSION_ANSWERS_FEATURE,
   'session_backup_v1',
   'session_feedback',
   // The Worker reads the links saved in sessionContext as context sources, in the background;

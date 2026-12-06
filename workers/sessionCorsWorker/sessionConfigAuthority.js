@@ -2,6 +2,7 @@ import { SESSION_COORDINATOR_UNAVAILABLE } from '../../shared/sessionCoordinator
 import { sha256Hex } from '../shared/deployHelperCore.mjs';
 import { resolveCoordinatorSessionSlugStorageKey } from './sessionSlugResolution.js';
 import { readAuthorizationEpoch } from './authorizationScopeFreshness.js';
+import { routeSessionAnswers } from './answerStoreBinding.js';
 import {
   SESSION_CONFIG_MIGRATION_REQUIRED_REASON,
   legacySessionConfigMigrationError,
@@ -145,10 +146,19 @@ const KEEPS_CONFIG = new Set(['current', 'backup/write-revision', 'backup/export
 const KEEPS_CONFIG_PREFIXES = ['agent-submit/', 'debate-atlas/', 'risk-matrix/', 'results-job/', 'session-feedback/', 'session-agent/', 'session-agent-history/', 'session-names/', 'agent-sign-in/'];
 const keepsConfig = (path) => KEEPS_CONFIG.has(path) || KEEPS_CONFIG_PREFIXES.some((prefix) => String(path).startsWith(prefix));
 
+// Every config read says whether the session keeps its answers in its coordinator.
+export const noteSessionAnswerStore = (env, slug, config) => routeSessionAnswers(env, slug, config,
+  async (operation, payload) => {
+    const result = await callCoordinator({ env, slug, path: `answers/${operation}`, ...payload });
+    return result.ok ? result.body : null;
+  });
+
 export const callSessionConfigCoordinator = async ({ env, slug, path, cache = false, ...payload }) => {
   const key = sessionKey(env, slug);
   if (path === 'current' && key && !Object.keys(payload).length) {
-    return configReads.read({ ...key, cache, read: () => callCoordinator({ env, slug, path }) });
+    const current = await configReads.read({ ...key, cache, read: () => callCoordinator({ env, slug, path }) });
+    if (current?.ok) noteSessionAnswerStore(env, slug, current.body?.config);
+    return current;
   }
   try {
     return await callCoordinator({ env, slug, path, ...payload });

@@ -26,7 +26,11 @@ import {
 } from '../../domains/worker/workerGroupPorts';
 import { uploadWorkerGroupImage } from '../../domains/worker/workerGroupImageUpload';
 import { saveWorkerGroupPassword } from '../../domains/worker/workerGroupSecrets';
-import { readWorkerGroupMemberCeiling, workerOffersGroupJoinChoices } from '../../../../shared/workerGroupJoin.mjs';
+import {
+  groupMemberLimitMax,
+  readWorkerGroupMemberCeiling,
+  workerOffersGroupJoinChoices,
+} from '../../../../shared/workerGroupJoin.mjs';
 import { WORKER_GROUP_ADMINS_MAX, workerOffersGroupAdmins } from '../../../../shared/workerGroupAdmins.mjs';
 import { getShortenedAddress } from '../../utilities/ui/displayHelpers.js';
 import { canonicalizeSessionSlug } from '../../utilities/session/canonicalSessionContext.js';
@@ -194,7 +198,8 @@ const AdminWorkerGroupsPanel = ({
   const offersChoices = workerOffersGroupJoinChoices(sessionConfig);
   const offersGroupAdmins = workerOffersGroupAdmins(sessionConfig);
   const joinModes = offersChoices ? ALL_WORKER_GROUP_JOIN_MODES : BASIC_WORKER_GROUP_JOIN_MODES;
-  const memberLimitMax = readWorkerGroupMemberCeiling(sessionConfig);
+  const memberLimitMax = groupMemberLimitMax(sessionConfig);
+  const sessionCeiling = readWorkerGroupMemberCeiling(sessionConfig);
   const defaultGroupTagsKey = defaultGroupTags.join('\u0000');
   const [loadedGroups, setGroups] = useState<WorkerGroup[]>([]);
   const groups = onlyGroupId ? loadedGroups.filter((group) => group.groupId === onlyGroupId) : loadedGroups;
@@ -564,7 +569,7 @@ const AdminWorkerGroupsPanel = ({
   const adminsMayRemoveMembers = workerGroupAdminsMayRemove({ removalAuth: memberGroupRemovalAuth });
   const memberCounts = (group: WorkerGroup) => ({
     count: Number.isSafeInteger(group.memberCount) ? String(group.memberCount) : '–',
-    limit: Math.min(group.memberLimit || memberLimitMax, memberLimitMax),
+    limit: Math.min(group.memberLimit || sessionCeiling, memberLimitMax),
   });
 
   const createForm = (
@@ -717,7 +722,9 @@ const AdminWorkerGroupsPanel = ({
             <span>
               {group.memberLimit
                 ? tr('Members: {count} / {limit}', memberCounts(group))
-                : tr('Members: {count} / {limit} (the session’s limit)', memberCounts(group))}
+                : sessionCeiling
+                  ? tr('Members: {count} / {limit} (the session’s limit)', memberCounts(group))
+                  : `${tr('Members:')} ${memberCounts(group).count}`}
             </span>
             {group.joinEndsAt ? (
               <span>

@@ -1,13 +1,19 @@
 /** @file setupQuestionSuggestions.ts: question drafts on /new from its context, before any Worker exists. */
 import { DEFAULT_AI_MODELS } from '@ce-shared/aiDefaults.mjs';
 import { fitReasoningEffort, inferAiProviderFromModel, isOpenAiReasoningModel } from '@ce-shared/aiModelFamily.mjs';
-import { CONTEXT_FILE_TYPES, isContextImage, resolveContextFileType } from '@ce-shared/sessionContextSources.mjs';
+import {
+  CONTEXT_FILE_TYPES,
+  contextOfficeKind,
+  isContextImage,
+  resolveContextFileType,
+} from '@ce-shared/sessionContextSources.mjs';
 import { buildSessionContextPrompt } from '@ce-shared/sessionContextText.mjs';
 import { GENERATED_QUESTIONS_RESPONSE_FORMAT, seedGenPrompt } from '../../../prompts/seedGenPrompt.js';
 import {
   buildGeneratedSurveyStatements,
   buildSingleGenerationPrompt,
 } from '../../SurveyTool/SurveyGenerator/surveyGeneratorHelpers';
+import { officeFileAsText } from '../../../utilities/docLibrary/contextSources';
 import { tr } from '../../../utilities/i18n/translate';
 import type { PendingContextFiles } from './SetupContextSources';
 import { SETUP_QUESTION_TYPES, asRecord, text, type SetupDraft, type SetupQuestion } from './setupSectionTypes';
@@ -19,12 +25,14 @@ const MAX_PDF_BYTES = 32 * 1024 * 1024;
 const QUESTION_TYPES = SETUP_QUESTION_TYPES.map((entry) => entry.value);
 
 type PdfPart = { name: string; data: string };
+// A Word or PowerPoint file is read as the Markdown it is stored as.
+const pendingType = (file: File) => (contextOfficeKind(file) ? CONTEXT_FILE_TYPES.md : resolveContextFileType(file));
 
 /** True when the page holds context the AI can draft from. */
 export const hasSuggestionContext = (draft: SetupDraft, pending: PendingContextFiles): boolean =>
   !!buildSessionContextPrompt({ sessionContext: draft.sessionContext }).text ||
   Object.values(pending.files).some(({ file }) => {
-    const type = resolveContextFileType(file);
+    const type = pendingType(file);
     return !!type && !isContextImage(type);
   });
 
@@ -38,7 +46,7 @@ const readFile = (file: File, as: 'readAsText' | 'readAsDataURL') =>
     reader[as](file);
   });
 
-// Text files go into the context block; PDFs the session's AI may analyze go
+// Text files, and the text of Word and PowerPoint files, go into the context block; PDFs the session's AI may analyze go
 // to OpenAI as files, while they fit in one request. Files left out are named,
 // images among them: a draft is not made from pictures.
 const readPendingFiles = async (pending: PendingContextFiles) => {
@@ -47,7 +55,7 @@ const readPendingFiles = async (pending: PendingContextFiles) => {
   const skipped: string[] = [];
   let pdfBytes = 0;
   for (const [name, { file, analyze }] of Object.entries(pending.files)) {
-    const type = resolveContextFileType(file);
+    const type = pendingType(file);
     if (!type || (type === CONTEXT_FILE_TYPES.pdf && !analyze)) continue;
     if (isContextImage(type)) {
       skipped.push(name);
@@ -55,7 +63,9 @@ const readPendingFiles = async (pending: PendingContextFiles) => {
     }
     try {
       if (type !== CONTEXT_FILE_TYPES.pdf) {
-        texts.push({ title: name, kind: 'file', text: await readFile(file, 'readAsText') });
+        const office = contextOfficeKind(file);
+        const textFile = office ? await officeFileAsText(file, office) : file;
+        texts.push({ title: name, kind: 'file', text: await readFile(textFile, 'readAsText') });
       } else if (pdfBytes + file.size > MAX_PDF_BYTES) {
         skipped.push(name);
       } else {

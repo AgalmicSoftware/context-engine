@@ -65,6 +65,7 @@ const state = (overrides: Partial<SessionContextSourcesState> = {}): SessionCont
   groupFilesHidden: false,
   signInToAdd: false,
   cardsSupported: false,
+  postLinksSupported: false,
   reload: jest.fn(),
   ...overrides,
 });

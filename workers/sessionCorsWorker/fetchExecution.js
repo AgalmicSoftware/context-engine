@@ -227,3 +227,38 @@ export const fetchUrl = async ({
 // A context link's snapshot: uncached, so Refresh reads the page as it is now.
 export const fetchContextSnapshotText = ({ url, deps, maxBytes }) =>
   fetchPublicText({ url, deps, maxBytes, cacheTtl: 0 });
+
+// A link reader's call to its service's API: under the link policy, to `allowedHosts` alone on every hop,
+// uncached, as JSON of at most `maxBytes`. An error status still gives its JSON, which may say why.
+// Returns { ok, status, body } or the failure as { ok: false, status, error }.
+export const fetchReaderJson = async ({ url, allowedHosts, deps, maxBytes }) => {
+  const failure = (error, status) => ({ ok: false, error, status });
+  let response;
+  try {
+    response = await deps?.safeFetch?.(url, {
+      outboundUrlPolicy: PUBLIC_HTTPS_ARTIFACT_POLICY,
+      allowedHosts,
+      headers: { 'user-agent': FETCH_USER_AGENT, accept: 'application/json' },
+      signal: AbortSignal.timeout(deps?.fetchTimeoutMs || FETCH_TIMEOUT_MS),
+    });
+  } catch (error) {
+    return isTimeout(error) ? failure(TIMEOUT_ERROR, 504) : failure('The link could not be fetched.', 502);
+  }
+  if (!(response instanceof Response)) return failure(response?.error || 'The link could not be fetched.', response?.status || 502);
+  if (mediaTypeOf(response.headers.get('content-type')) !== 'application/json') {
+    discardBody(response);
+    return failure(`HTTP ${response.status}`, response.ok ? 502 : 400);
+  }
+  let bytes;
+  try { bytes = await readFetchBytes(response, maxBytes); }
+  catch (error) {
+    if (isTimeout(error)) return failure(TIMEOUT_ERROR, 504);
+    throw error;
+  }
+  if (!bytes) return failure('Response too large', 413);
+  try {
+    return { ok: true, status: response.status, body: JSON.parse(new TextDecoder().decode(bytes)) };
+  } catch {
+    return failure('The service returned JSON that could not be read', 502);
+  }
+};

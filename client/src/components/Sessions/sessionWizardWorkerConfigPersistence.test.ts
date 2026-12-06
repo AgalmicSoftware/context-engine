@@ -445,6 +445,70 @@ describe('persistAndVerifySessionWizardWorkerConfig', () => {
       }),
       (error: Error) => error.message,
     );
+  test('a save from ?answersPull=on or off sends the choice, only to a Worker that has the route', async () => {
+    const written = (features: string[] | null) =>
+      withStoredConfigKept({
+        config: { sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE) } as Record<
+          string,
+          unknown
+        >,
+        workerOrigin: WORKER_ORIGIN,
+        slug: 'worker-session',
+        fetchImpl: async (url: RequestInfo | URL) =>
+          String(url).includes('/capabilities')
+            ? jsonResponse(features ? 200 : 503, { features })
+            : jsonResponse(404, { error: 'Session not found.' }),
+      }).then(
+        (config: Record<string, unknown>) => config.answersPull,
+        (error: Error) => error.message,
+      );
+    // The address does not ask: the key is left out, so the Worker keeps what it holds.
+    expect(await written(['session_answers_pull'])).toBeUndefined();
+    try {
+      window.history.pushState({}, '', '/new?answersPull=on');
+      expect(await written(['session_answers_pull'])).toBe(true);
+      expect(await written(['context_cards_v1'])).toBe('Worker update required');
+      expect(await written(null)).toMatch(/couldn't be reached, so the settings weren't saved/);
+      window.history.pushState({}, '', '/new?answersPull=off');
+      expect(await written(['session_answers_pull'])).toBe(false);
+      window.history.pushState({}, '', '/new?answersPull=yes');
+      expect(await written(['session_answers_pull'])).toBeUndefined();
+    } finally {
+      window.history.pushState({}, '', '/');
+    }
+  });
+
+  test('a session made from /new?answerStore=coordinator-v1 asks for it, only of a Worker that can', async () => {
+    const written = (features: string[] | null) =>
+      withStoredConfigKept({
+        config: { sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE) } as Record<
+          string,
+          unknown
+        >,
+        workerOrigin: WORKER_ORIGIN,
+        slug: 'worker-session',
+        fetchImpl: async (url: RequestInfo | URL) =>
+          String(url).includes('/capabilities')
+            ? jsonResponse(features ? 200 : 503, { features })
+            : jsonResponse(404, { error: 'Session not found.' }),
+      }).then(
+        (config: Record<string, unknown>) => config.answerStore,
+        (error: Error) => error.message,
+      );
+    // The address does not ask: the key is never sent, whatever the Worker can do.
+    expect(await written(['answer_store_coordinator_v1'])).toBeUndefined();
+    window.history.pushState({}, '', '/new?answerStore=coordinator-v1');
+    try {
+      expect(await written(['answer_store_coordinator_v1'])).toBe('coordinator-v1');
+      expect(await written(['context_cards_v1'])).toBe('Worker update required');
+      expect(await written(null)).toMatch(/couldn't be reached, so the settings weren't saved/);
+      window.history.pushState({}, '', '/new?answerStore=other');
+      expect(await written(['answer_store_coordinator_v1'])).toBeUndefined();
+    } finally {
+      window.history.pushState({}, '', '/');
+    }
+  });
+
   // As /new sends them: the analysis card's box starts ticked, and off is left out.
   const PAGE_DEFAULT = { analysisCardEnabled: true };
   // A session that exists, as the Worker shows it; one from before the card never saved either switch.

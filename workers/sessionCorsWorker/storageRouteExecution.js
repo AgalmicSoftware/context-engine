@@ -73,7 +73,7 @@ import {
   writeStorageResourceOwner,
 } from './storageResourceOwnership.js';
 import { checkCoordinatedAuthRateLimit, checkCoordinatedLegacyStorageOwner, coordinateResponseUploadReceipt, settleCoordinatedAuthRateKey } from './sessionWriteCoordinator.js';
-import { executeCoordinatedStoragePublication, SUPERSEDED_AUTHORITY_ERROR } from './sessionConfigAuthority.js';
+import { callSessionConfigCoordinator, executeCoordinatedStoragePublication, noteSessionAnswerStore, SUPERSEDED_AUTHORITY_ERROR } from './sessionConfigAuthority.js';
 import { sessionSlugStorageKey } from './sessionSlugResolution.js';
 import { getStorageIndexBinding } from './storageKvBindings.js';
 import { responseFieldKeyRoute } from './responseFieldKeyRoute.js';
@@ -83,6 +83,8 @@ import { checkContextSourceUpload, contextSourceListFields } from './contextSour
 import { contextSourceRoute } from './contextSourceRoute.js';
 import { toStr } from './stringCoercion.js';
 import { answerVersionStamp } from './answerVersionStamp.js';
+import { sessionAnswersRouted, usesCoordinatorAnswers } from './answerStoreBinding.js';
+import { SESSION_ANSWERS_PATH, sessionAnswersPage } from './sessionAnswersRoute.js';
 import { answerPayloadForReader, readsResearchFields } from './researchFieldAccess.js';
 import {
   isStorageReadLimitError, jsonByteLength, parseStorageExportCursor, readStorageBytesBounded,
@@ -1996,6 +1998,8 @@ const handleCloudflareUpload = async ({ env, config, slug, uploaderAddress, auth
     return finishUpload(storageRef, undefined, undefined, true);
   }
 
+  // This session's answers, and no other session's, go to its coordinator.
+  const answersInCoordinator = resource === 'responses' && !!index.keepsAnswers?.(slug);
   if (canWriteR2) {
     await r2.put(objectKey, bytesToStore, {
       httpMetadata: { contentType: metadata.contentType },
@@ -2008,11 +2012,22 @@ const handleCloudflareUpload = async ({ env, config, slug, uploaderAddress, auth
         groupIds: metadata.groupIds?.length ? JSON.stringify(metadata.groupIds) : '',
       },
     });
-  } else {
+  } else if (!answersInCoordinator) {
     await index.put(buildPayloadKey({ slug, id }), serializedKvPayload);
   }
 
-  if (owned || metadata.contextSource) {
+  if (answersInCoordinator) {
+    // The session keeps answers in its coordinator: payload and index row in one call.
+    try {
+      await index.putAnswer({ slug, id, metadata: serializedMetadata, listMetadata: storageIndexPutOptions(metadata)?.metadata,
+        payload: canWriteR2 ? '' : serializedKvPayload });
+    } catch (error) {
+      if (error?.status === 413) return responseJson(deps, { error: error.message }, 413, baseHeaders);
+      if (error?.status !== 503) throw error;
+      // The receipt's lease lets the same request id store it on a retry.
+      return responseJson(deps, { error: error.message, reason: 'answer_store_unavailable' }, 503, baseHeaders);
+    }
+  } else if (owned || metadata.contextSource) {
     const publish = deps?.executeCoordinatedStoragePublication || executeCoordinatedStoragePublication;
     const result = await publish({ env, slug, expectedAuthority, metadata, createOwner: owned && !owner && !!uploader });
     const settle = deps?.settleCoordinatedAuthRateKey || settleCoordinatedAuthRateKey;
@@ -2157,7 +2172,13 @@ const handleCloudflareRead = async ({ request, env, config, slug, uploaderAddres
     }
   }
   if (!object && canReadKvPayload) {
-    const envelope = await readKvPayloadEnvelope({ index, slug, id, prefetched });
+    let envelope = null;
+    try {
+      envelope = await readKvPayloadEnvelope({ index, slug, id, prefetched, strict: !!index.keepsAnswers?.(slug) });
+    } catch (error) {
+      // A coordinator that cannot answer now is not a missing answer: the reader retries.
+      if (error?.status === 503) return responseJson(deps, { error: error.message, reason: 'answer_store_unavailable' }, 503, baseHeaders);
+    }
     if (!envelope || !isObj(envelope?.metadata)) {
       return responseJson(deps, { error: 'Storage object not found.' }, 404, baseHeaders);
     }
@@ -2350,6 +2371,11 @@ const handleCloudflareList = async ({ request, env, config, slug, uploaderAddres
   if (!index || typeof index.list !== 'function' || typeof index.get !== 'function') {
     return responseJson(deps, { error: 'Cloudflare storage index binding not configured.' }, 501, baseHeaders);
   }
+  // A coordinator answer store's cursor is a position in its log. Anything
+  // else would list from the start again, and a client following it never ends.
+  if (cursor && resource === 'responses' && index.keepsAnswers?.(slug) && !/^\d{1,15}$/.test(cursor)) {
+    return responseJson(deps, { error: 'Invalid cursor.' }, 400, baseHeaders);
+  }
   // A context listing skips rows listed as other files unread and lists on
   // until its page is full, so sources past many library files still reach a
   // client that reads only a few pages. Each KV call asks for just the rows
@@ -2359,6 +2385,9 @@ const handleCloudflareList = async ({ request, env, config, slug, uploaderAddres
   // `limit` rows. Rows stored before answers carried their author are read.
   const keys = [];
   let nextCursor = cursor;
+  // Only a coordinator answer store says where its list ended and what was removed.
+  let answerPosition = null;
+  const removedIds = [];
   const ownOrUnknown = (entry) => {
     const author = entry?.metadata?.responder;
     return typeof author !== 'string' || author === responder;
@@ -2369,7 +2398,13 @@ const handleCloudflareList = async ({ request, env, config, slug, uploaderAddres
       prefix: buildIndexPrefix({ slug, resource }),
       ...(nextCursor ? { cursor: nextCursor } : {}),
       limit: mine ? MINE_LIST_KV_KEYS : limit - keys.length,
+      // A coordinator answer store reads one person's answers from its own index.
+      ...(mine && index.keepsAnswers?.(slug) ? { responder } : {}),
     });
+    if (listed?.answerPosition != null) {
+      answerPosition = listed.answerPosition;
+      removedIds.push(...listed.answersRemoved);
+    }
     nextCursor = listed?.list_complete === false ? trim(listed?.cursor) : '';
     if (listed?.list_complete === false && !nextCursor) {
       return responseJson(
@@ -2479,6 +2514,10 @@ const handleCloudflareList = async ({ request, env, config, slug, uploaderAddres
         ...(storageRef.resource === 'responses' && trim(metadata?.responder)
           ? { responder: trim(metadata.responder).toLowerCase() }
           : {}),
+        // The question a single readable answer was stamped with at upload.
+        ...(storageRef.resource === 'responses' && toStr(metadata?.answerQuestionId)
+          ? { questionId: toStr(metadata.answerQuestionId) }
+          : {}),
         ...(resourceId ? { resourceId } : {}),
         ...(owned && trim(metadata?.uploader) ? { uploader: normalizeAddress(metadata.uploader) } : {}),
         ...(owned ? {
@@ -2498,6 +2537,10 @@ const handleCloudflareList = async ({ request, env, config, slug, uploaderAddres
     items,
     cursor: nextCursor || null,
     listComplete: !nextCursor,
+    // Sent back as `cursor` later, a finished list's position returns only what was stored since.
+    ...(answerPosition != null && !nextCursor ? { resumeCursor: String(answerPosition) } : {}),
+    // Ids only, and only where every reader may list every answer.
+    ...(removedIds.length && !hasPrivateResponsePolicy({ config, resource }) ? { removedIds } : {}),
     ...(mine ? { responder, sessionId: resolveCanonicalWorkerSessionIdHex(config) } : {}),
   }, 200, mine || hasPrivateResponsePolicy({ config, resource })
     ? { ...Object.fromEntries(new Headers(baseHeaders || {})), 'Cache-Control': 'private, no-store' }
@@ -3197,6 +3240,8 @@ export const storageRoute = async ({
   path, method, request, env, config, slug, uploaderAddress, authScopes, expectedAuthority, baseHeaders, checkFetchAccess, checkAiAccess, deps,
   answersChecked = false,
 } = {}) => {
+  // Never read or write a coordinator-format session's answers in KV.
+  if (usesCoordinatorAnswers(config) && !sessionAnswersRouted(env, slug)) noteSessionAnswerStore(env, slug, config);
   // A read invite opens reads only: never an upload, a context addition or a field key.
   if (['/storage/read', '/storage/read-batch', '/storage/list'].includes(path)) {
     deps = { ...(deps || {}), ...groupReadInviteDeps(request, { codeReads: true }) };
@@ -3299,6 +3344,23 @@ export const storageRoute = async ({
   if (path === '/storage/list' && (method === 'GET' || method === 'POST')) {
     const routeDeps = createStorageRouteGateDeps({ config, env, slug, deps });
     return handleCloudflareList({ request, env, config, slug, uploaderAddress, authScopes, baseHeaders, deps: routeDeps });
+  }
+  if (path === SESSION_ANSWERS_PATH && method === 'POST') {
+    // The list and the batch read below are the storage route's own, for this
+    // reader, so a page holds only what those two would give them.
+    const routeDeps = createStorageRouteGateDeps({ config, env, slug, deps });
+    const read = { env, config, slug, uploaderAddress, authScopes, baseHeaders: {}, deps: routeDeps };
+    const origin = new URL(request.url).origin;
+    return sessionAnswersPage({
+      request, config, address: uploaderAddress, baseHeaders,
+      json: (body, status, headers) => responseJson(deps, body, status, headers),
+      list: (query) => handleCloudflareList({ ...read, request: new Request(`${origin}/storage/list?${query}`) }),
+      readBatch: (ids) => handleCloudflareReadBatch({
+        ...read, request: new Request(`${origin}/storage/read-batch`, { method: 'POST', body: JSON.stringify({ ids }) }),
+      }),
+      // Who turned the Session Agent's use of their answers off, as it reads them.
+      readOptOuts: () => callSessionConfigCoordinator({ env, slug, path: 'session-agent/list' }),
+    });
   }
   if (path === '/storage/export-envelopes' && (method === 'GET' || method === 'POST')) {
     if (!isEnvelopeExportAuthorized({ config, requesterAddress: uploaderAddress, authScopes })) {

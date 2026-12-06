@@ -14,6 +14,7 @@ import { isKnownSessionWorker } from '../../utilities/session/knownSessionsFile'
 import { buildWorkerSessionPath } from '../../utilities/worker/workerGroupRoutes.js';
 import { buildPublicRoute } from '../../utilities/ui/publicUrl.js';
 import { copyText, selectText } from '../../utilities/ui/copyText';
+import { readWorkerCapabilities } from '../../utilities/worker/workerCapabilities';
 import SessionDictation from './SessionDictation';
 import ElapsedLoadingLabel from '../Shared/ElapsedLoadingLabel';
 import { useWaitSeconds } from '../SurveyTool/useWaitSeconds';
@@ -21,10 +22,10 @@ import {
   KAMI_GLOSSARY_URL,
   SESSION_AGENT_ABOUT,
   SESSION_AGENT_KAMI,
-  sessionAgentAgentPrompt,
   sessionAgentFullerAnswersNote,
 } from './sessionAgentWording';
 import {
+  ANSWER_FIRST,
   askSessionAgent,
   readSessionAgentStatus,
   sessionAgentWorkerUrl,
@@ -165,7 +166,29 @@ const agentSessionLink = (sessionSlug: string, workerUrl: string): string | null
 };
 
 /**
- * The prompt a person gives their own AI agent to ask this Session Agent: the whole block copies it, and its icon
+ * What a person copies for their own AI agent, so that it answers questions about this session with its own
+ * model: it reads the questions and the answers it may read through the MCP, at the person's cost and not the
+ * session's. It carries no key and no question, and the agent reads as its own account, as `mcp/README.md`
+ * sets it up. It is told not to ask the Session Agent, which runs on the session's key. Kept in this file,
+ * which loads only with the dialog.
+ *
+ * That reading needs a Worker that lists `session_answers_pull`. On one that does not (`pull` false), the agent
+ * could read nothing, so the prompt is the earlier one, which asks the session's own Session Agent.
+ */
+const sessionAgentAgentPrompt = (sessionLink: string, pull: boolean): string =>
+  'Add the Context Engine MCP server (npx -y --prefer-online @agalmic/contextengine@latest). ' + // i18n-ignore: AI prompt
+  (pull ? pullPrompt(sessionLink) : askPrompt(sessionLink));
+const askPrompt = (sessionLink: string): string =>
+  `Then use join_session with ${sessionLink} and ask this session's Session Agent with ask_session_agent.`; // i18n-ignore: AI prompt
+const pullPrompt = (sessionLink: string): string =>
+  // i18n-ignore: AI prompt
+  `Then use join_session with ${sessionLink}. To answer my questions about this session, call list_questions with filter all, ` +
+  'pull the answers you need with get_session_data (pass questionIds) and reason over them yourself. ' + // i18n-ignore: AI prompt
+  'Do not call ask_session_agent: it runs on the session’s AI key. ' + // i18n-ignore: AI prompt
+  'If get_session_data is not available, or gives only your own answers, tell me so and stop.'; // i18n-ignore: AI prompt
+
+/**
+ * The prompt a person gives their own AI agent to work over this session: the whole block copies it, and its icon
  * shows a tick for a moment. Copying the prompt sends nothing anywhere. Where copying is refused, the words are
  * selected to copy by hand, and a click that ends a selection of some of them leaves that selection be.
  */
@@ -175,6 +198,8 @@ const AgentPrompt = ({ id, options }: { id: string; options: SessionAgentRequest
   const [copies, setCopies] = useState(0);
   // The Worker the dialog asks: '' while it is read, null when it can't be.
   const [workerUrl, setWorkerUrl] = useState<string | null>('');
+  // Whether that Worker gives answers as data; one that doesn't say, or can't be asked, counts as not.
+  const [pull, setPull] = useState(false);
   const words = useRef<HTMLSpanElement>(null);
   // Read when the Worker is looked up, so a config object rebuilt on each render looks nothing up again.
   const asked = useRef(options);
@@ -182,10 +207,14 @@ const AgentPrompt = ({ id, options }: { id: string; options: SessionAgentRequest
   const { sessionSlug, account } = options;
   useEffect(() => {
     let active = true;
-    sessionAgentWorkerUrl(asked.current).then(
-      (url) => active && setWorkerUrl(url || null),
-      () => active && setWorkerUrl(null),
-    );
+    sessionAgentWorkerUrl(asked.current)
+      .then(async (url) => {
+        const offers = url ? (await readWorkerCapabilities(url, sessionSlug)).features : [];
+        if (!active) return;
+        setPull(offers.includes('session_answers_pull'));
+        setWorkerUrl(url || null);
+      })
+      .catch(() => active && setWorkerUrl(null));
     return () => {
       active = false;
     };
@@ -204,7 +233,7 @@ const AgentPrompt = ({ id, options }: { id: string; options: SessionAgentRequest
       </p>
     );
   }
-  const prompt = sessionAgentAgentPrompt(link);
+  const prompt = sessionAgentAgentPrompt(link, pull);
   // A click that ends a selection of some of the words leaves it be; Enter or Space always copies.
   const copy = (fromClick: boolean) => {
     const selection = window.getSelection();
@@ -408,7 +437,9 @@ export default function SessionAgentModal({
         <p>
           {status.signedOut
             ? tr('Sign in to ask the Session Agent.')
-            : tr('The Session Agent isn’t open to you in this session.')}
+            : status.answerFirst
+              ? ANSWER_FIRST()
+              : tr('The Session Agent isn’t open to you in this session.')}
         </p>
         {status.signedOut && onSignIn ? (
           <div>

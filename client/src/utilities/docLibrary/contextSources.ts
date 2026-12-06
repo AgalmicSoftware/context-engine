@@ -4,6 +4,8 @@ import {
   groupLockedAccess,
   CONTEXT_AGENT_ADDER,
   CONTEXT_FILE_TYPES,
+  CONTEXT_OFFICE_LIMITS,
+  CONTEXT_OFFICE_TYPES,
   CONTEXT_ROLE,
   CONTEXT_SOURCE_LIMITS,
   CONTEXT_TAGS,
@@ -11,6 +13,7 @@ import {
   contextCardsOn,
   contextFileByteLimit,
   contextFileIsReadByAi,
+  contextOfficeKind,
   contextRoleOf,
   contextTagValue,
   isContextImage,
@@ -121,6 +124,10 @@ export const workerReadsSessionLinks = async (options: ContextSourceOptions): Pr
     return null;
   }
 };
+
+/** True when this session's Worker reads at:// links to Bluesky and Delvetown posts. */
+export const workerReadsPostLinks = (options: ContextSourceOptions): Promise<boolean> =>
+  workerHasFeature(options, 'context_atproto_posts_v1');
 
 /** True when this session's Worker lets participants add links too (Session Workers from 0.9.2). */
 export const workerAcceptsParticipantLinks = (options: ContextSourceOptions): Promise<boolean> =>
@@ -377,17 +384,25 @@ export const checkContextFile = (
   file: { name?: string; type?: string; size?: number },
   { images }: { images: boolean },
 ): string => {
+  const values = { name: file.name || tr('This file'), size: 0 };
+  if (contextOfficeKind(file)) {
+    if ((file.size || 0) <= CONTEXT_OFFICE_LIMITS.fileBytes) return '';
+    values.size = CONTEXT_OFFICE_LIMITS.fileBytes / (1024 * 1024);
+    return tr('{name} is larger than {size} MB, the most for a Word or PowerPoint file.', values);
+  }
   const type = resolveContextFileType({ name: file.name, type: file.type });
   if (!type) {
     return images
-      ? tr('Add a PDF, a PNG, JPEG or WebP image, or a Markdown, plain text, CSV or JSON file.')
-      : tr('Add a PDF, or a Markdown, plain text, CSV or JSON file.');
+      ? tr(
+          'Add a PDF, a Word or PowerPoint file, a PNG, JPEG or WebP image, or a Markdown, plain text, CSV or JSON file.',
+        )
+      : tr('Add a PDF, a Word or PowerPoint file, or a Markdown, plain text, CSV or JSON file.');
   }
   if (isContextImage(type) && !images)
     return tr('A session takes images only once Context cards are on in its settings.');
   const limit = contextFileByteLimit(type);
   if ((file.size || 0) <= limit) return '';
-  const values = { name: file.name || tr('This file'), size: limit / (1024 * 1024) };
+  values.size = limit / (1024 * 1024);
   if (type === CONTEXT_FILE_TYPES.pdf) return tr('{name} is larger than {size} MB, the most for a PDF.', values);
   return isContextImage(type)
     ? tr('{name} is larger than {size} MB, the most for an image.', values)
@@ -397,13 +412,37 @@ export const checkContextFile = (
 /** Who may read a file: anyone with access to the session, admins alone, or the members of some groups (and admins). */
 export type ContextFileAccess = { adminsOnly?: boolean; groupIds?: string[] };
 
-/** Uploads a file as a context source and returns its storage id. */
+/** A Word or PowerPoint file as the Markdown file stored for it: its text, read here, as every Worker takes text. */
+export const officeFileAsText = async (file: File, kind: 'docx' | 'pptx'): Promise<File> => {
+  const { contextOfficeText } = await import('@ce-shared/contextOfficeText.mjs');
+  const read = await contextOfficeText(new Uint8Array(await file.arrayBuffer()), kind);
+  const name = file.name || tr('This file');
+  if (!read.ok) {
+    if (read.reason === 'encrypted')
+      throw new Error(tr('{name} is protected with a password. Save a copy without one to add it.', { name }));
+    if (read.reason === 'empty') throw new Error(tr('{name} has no text to add.', { name }));
+    throw new Error(tr('{name} could not be read as a Word or PowerPoint file.', { name }));
+  }
+  const text = new File([read.text], `${file.name.slice(0, 177)}.md`, { type: CONTEXT_FILE_TYPES.md });
+  if (text.size > CONTEXT_SOURCE_LIMITS.textFileBytes)
+    throw new Error(
+      tr('The text of {name} is larger than {size} MB, the most for a text file.', {
+        name,
+        size: CONTEXT_SOURCE_LIMITS.textFileBytes / (1024 * 1024),
+      }),
+    );
+  return text;
+};
+
+/** Uploads a file as a context source and returns its storage id. A Word or PowerPoint file is stored as its text. */
 export const uploadContextFile = async (
-  { file, adminsOnly = false, groupIds = [] }: { file: File } & ContextFileAccess,
+  { file: chosen, adminsOnly = false, groupIds = [] }: { file: File } & ContextFileAccess,
   options: ContextSourceOptions,
 ): Promise<string> => {
-  const problem = checkContextFile(file, { images: contextCardsOn(options.sessionConfig) });
+  const problem = checkContextFile(chosen, { images: contextCardsOn(options.sessionConfig) });
   if (problem) throw new Error(problem);
+  const office = contextOfficeKind(chosen);
+  const file = office ? await officeFileAsText(chosen, office) : chosen;
   const contentType = resolveContextFileType({ name: file.name, type: file.type });
   const result = await uploadDataToSessionStorage(new File([file], file.name, { type: contentType }), undefined, {
     ...workerOptions(options),
@@ -441,7 +480,9 @@ const FILE_EXTENSION = /\.(?:pdf|md|markdown|txt|csv|json|png|jpe?g|webp)$/i;
 
 /** What a file picker for context offers: every accepted extension and type, images only where the session takes them. */
 export const contextFileAccept = ({ images }: { images: boolean }): string => {
-  const types = Object.entries(CONTEXT_FILE_TYPES).filter(([, type]) => images || !isContextImage(type));
+  const types = [...Object.entries(CONTEXT_FILE_TYPES), ...Object.entries(CONTEXT_OFFICE_TYPES)].filter(
+    ([, type]) => images || !isContextImage(type),
+  );
   return [...types.map(([extension]) => `.${extension}`), ...new Set(types.map(([, type]) => type))].join(',');
 };
 

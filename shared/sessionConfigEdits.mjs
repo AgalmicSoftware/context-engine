@@ -27,6 +27,7 @@ export const WORKER_CANONICAL_SET_CONFIG_KEYS = Object.freeze([
   'contextCardsEnabled',
   'agentParticipationEnabled',
   'agentSignInLinksEnabled',
+  'answersPull',
   'defaultFilterState',
   'defaultFeaturedSBTs',
   'autoFeatureSBTsBySessionSlug',
@@ -54,6 +55,7 @@ export const WORKER_CANONICAL_SET_CONFIG_KEYS = Object.freeze([
   'contextAdditionPolicy',
   'sessionAgent',
   'storageProfile',
+  'answerStore',
   'storageEnvelope',
   'ai',
   'limits',
@@ -124,6 +126,8 @@ const CONTENT_FIELDS = new Set([
   'agentParticipationEnabled',
   // Checked on each sign-in code made or used, and each passkey attached, the same way.
   'agentSignInLinksEnabled',
+  // Checked on each page of answers read as data, the same way.
+  'answersPull',
   ...CURATED_ID_LIST_KEYS,
 ]);
 const record = value => !!value && typeof value === 'object' && !Array.isArray(value);

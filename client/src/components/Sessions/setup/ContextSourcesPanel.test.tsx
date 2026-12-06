@@ -93,6 +93,7 @@ const list = (overrides: Partial<SessionContextSourcesState> = {}): SessionConte
   participantsCanAddLinks: false,
   groupFilesHidden: false,
   cardsSupported: false,
+  postLinksSupported: false,
   reload: jest.fn(),
   ...overrides,
 });
@@ -321,9 +322,11 @@ describe('context sources panel', () => {
     expect(readContextPdf).toHaveBeenCalledTimes(1);
 
     fireEvent.change(screen.getByTestId('ce-context-file'), {
-      target: { files: [new File(['x'], 'slides.pptx', { type: 'application/vnd.ms-powerpoint' })] },
+      target: { files: [new File(['x'], 'slides.ppt', { type: 'application/vnd.ms-powerpoint' })] },
     });
-    expect(screen.getByText(/Add a PDF, a PNG, JPEG or WebP image, or a Markdown/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Add a PDF, a Word or PowerPoint file, a PNG, JPEG or WebP image, or a Markdown/),
+    ).toBeInTheDocument();
     expect(screen.getByTestId('ce-context-add-file')).toBeDisabled();
 
     // With cards on, an image is read as a PDF is: Analyze is offered (unticked above), and the reading follows the upload.
