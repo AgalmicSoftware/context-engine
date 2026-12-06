@@ -100,8 +100,10 @@ const hasStoredAnswer = async ({ env, slug, address }) => {
   if (typeof index?.list !== 'function') return 'unknown';
   let cursor = '';
   let unsure = false;
+  // A coordinator answer store looks the person up in its own index.
+  const responder = index.keepsAnswers?.(slug) ? { responder: address } : {};
   for (let page = 0; page < ANSWER_SCAN.pages; page += 1) {
-    const listed = await index.list({ prefix: buildIndexPrefix({ slug, resource: 'responses' }), ...(cursor ? { cursor } : {}), limit: ANSWER_SCAN.keys });
+    const listed = await index.list({ prefix: buildIndexPrefix({ slug, resource: 'responses' }), ...(cursor ? { cursor } : {}), limit: ANSWER_SCAN.keys, ...responder });
     for (const entry of Array.isArray(listed?.keys) ? listed.keys : []) {
       const responder = entry?.metadata?.responder;
       if (typeof responder !== 'string') unsure = true;
