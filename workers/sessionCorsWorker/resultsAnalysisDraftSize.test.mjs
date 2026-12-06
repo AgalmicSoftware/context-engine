@@ -63,9 +63,9 @@ const salonDraft = async ({ config, people, questions, written, writtenChars, co
 const openResults = (config) => ({ sessionModeProfile: { ...config.sessionModeProfile, preset: 'custom', export: { scope: 'all_session' },
   results: { visibility: 'public_full_if_storage_public', exposure: { aggregateResultsEnabled: true, anonymizedGroupsEnabled: false, minGroupSize: 2 } } } });
 
-const setup = async () => {
+const setup = async (overrides = {}) => {
   const base = createSessionEnv().config;
-  const created = createSessionEnv({ configOverrides: openResults(base) });
+  const created = createSessionEnv({ configOverrides: { ...openResults(base), ...overrides } });
   const { env } = created;
   const sessionObject = `memory:${await sha256Hex(`session-config:${SLUG}`)}`;
   const calls = [];
@@ -127,6 +127,36 @@ test('a draft at the ceiling is stored; one just past it is refused in plain wor
   const kept = await readCoordinatedResultsAnalysisStatus({ env: s.env, slug: SLUG });
   assert.equal(kept.state.lastGood.draftId, 'draft-ceiling');
   assert.equal(kept.state.jobState, 'failed');
+});
+
+test('a session that keeps its answers in its coordinator puts a stored draft together once, not once per read', async (t) => {
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const rowsPerRead = async (answerStore) => {
+    const s = await setup({ answerStore });
+    const first = await salonDraft({ config: s.config, people: 50, ...LONG }, 'first');
+    assert.equal((await s.build(first)).ok, true);
+    const storage = s.storages.get(`memory:${await sha256Hex(`session-config:${SLUG}`)}`);
+    // Each read comes after the Worker's own shared copy has aged out.
+    const read = async (draft) => {
+      now += SESSION_CONFIG_CACHE_MS + 1;
+      const before = storage.rows.read;
+      const view = await s.view();
+      assert.deepEqual(view.body.snapshot, draft.snapshot);
+      return storage.rows.read - before;
+    };
+    const rows = [await read(first), await read(first), await read(first)];
+    const second = await salonDraft({ config: s.config, people: 40, ...LONG }, 'second');
+    assert.equal((await s.build(second)).ok, true);
+    return [...rows, await read(second), await read(second)];
+  };
+  const kv = await rowsPerRead(undefined);
+  const kept = await rowsPerRead('coordinator-v1');
+  // A KV session reads every chunk each time, as it always has.
+  assert.ok(Math.min(...kv) > 40, JSON.stringify(kv));
+  // The other format reads them for a draft's first read only.
+  assert.ok(kept[0] > 40 && kept[3] > 40, JSON.stringify(kept));
+  assert.ok(Math.max(kept[1], kept[2], kept[4]) <= 10, JSON.stringify(kept));
 });
 
 test('many people opening AI Views at once share one read of the draft', async (t) => {

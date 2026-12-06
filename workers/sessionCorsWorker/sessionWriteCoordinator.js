@@ -1263,10 +1263,22 @@ export class SessionWriteCoordinator {
     });
   }
 
-  async readResultsAnalysisStatus() {
+  // A stored draft is up to 192 chunks. A session that keeps its answers here
+  // is built for many readers, so a reply that only serializes the draft
+  // reuses the one put together for the draft now stored; a new draft's
+  // record differs and is read afresh.
+  async readResultsAnalysisDraftKept() {
+    const record = await this.state.storage.get(RESULTS_ANALYSIS_DRAFT_KEY);
+    if (!isObjectRecord(record) || record.chunked !== true) return record;
+    const mark = `${record.draftId}:${record.chunkCount}:${record.updatedAtMs}`;
+    if (this.resultsDraftKept?.mark !== mark) this.resultsDraftKept = { mark, draft: await this.readResultsAnalysisDraft() };
+    return this.resultsDraftKept.draft;
+  }
+
+  async readResultsAnalysisStatus({ serializedOnly = false } = {}) {
     const existing = await this.state.storage.get(RESULTS_ANALYSIS_RECORD_KEY);
     const record = this.normalizeResultsAnalysisRecord(existing);
-    const latestDraft = await this.readResultsAnalysisDraft();
+    const latestDraft = serializedOnly && this.keepsAnswers ? await this.readResultsAnalysisDraftKept() : await this.readResultsAnalysisDraft();
     const queued = await this.state.storage.get(RESULTS_ANALYSIS_AUTO_JOB_KEY);
     const lastGood = record.lastGood && latestDraft?.draftId === record.lastGood.draftId
       ? { ...record.lastGood, ...latestDraft }
@@ -1439,7 +1451,7 @@ export class SessionWriteCoordinator {
 
   async executeResultsAnalysisStatus() {
     await readResultsJob(this, 'ai-views', this.resultsJobRunners);
-    return jsonResponse({ ok: true, state: await this.readResultsAnalysisStatus() }, 200);
+    return jsonResponse({ ok: true, state: await this.readResultsAnalysisStatus({ serializedOnly: true }) }, 200);
   }
 
   async executeResultsAnalysisReserve(payload) {
