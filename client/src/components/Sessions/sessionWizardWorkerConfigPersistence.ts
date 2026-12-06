@@ -439,6 +439,28 @@ const withAnswerStoreAsked = async <T extends UnknownRecord>(
   return { ...config, answerStore: ANSWER_STORE };
 };
 
+// Whether people's own software may read the session's answers as data
+// (/storage/answers) has no control on the page yet. A save from an address
+// with `?answersPull=on` or `?answersPull=off` sends the choice; any other save
+// leaves it out, and the Worker then keeps what it holds. A Worker without the
+// route stops the save rather than quietly dropping the choice.
+const withAnswersPullAsked = async <T extends UnknownRecord>(
+  config: T,
+  workerOrigin: string,
+  slug: string,
+  fetchImpl: SessionWizardWorkerConfigFetchPort,
+): Promise<T> => {
+  if (typeof window === 'undefined') return config;
+  const asked = new URLSearchParams(window.location.search).get('answersPull');
+  if (asked !== 'on' && asked !== 'off') return config;
+  const features = await readWorkerFeatures(workerOrigin, slug, fetchImpl);
+  if (!features) {
+    throw new Error(tr("The Session Worker couldn't be reached, so the settings weren't saved. Try again."));
+  }
+  if (!features.includes('session_answers_pull')) throw new Error(tr('Worker update required'));
+  return { ...config, answersPull: asked === 'on' };
+};
+
 type StoredConfigKeptInput<T> = {
   config: T;
   workerOrigin: string;
@@ -449,7 +471,13 @@ type StoredConfigKeptInput<T> = {
 export const withStoredConfigKept = async <T extends UnknownRecord>(input: StoredConfigKeptInput<T>): Promise<T> => {
   const profile = input.config.sessionModeProfile as { authority?: { mode?: unknown } } | undefined;
   if (profile?.authority?.mode !== 'worker_canonical') return input.config;
-  return withAnswerStoreAsked(await storedConfigKept(input), input.workerOrigin, input.slug, input.fetchImpl);
+  const kept = await withAnswerStoreAsked(
+    await storedConfigKept(input),
+    input.workerOrigin,
+    input.slug,
+    input.fetchImpl,
+  );
+  return withAnswersPullAsked(kept, input.workerOrigin, input.slug, input.fetchImpl);
 };
 
 const storedConfigKept = async <T extends UnknownRecord>({
