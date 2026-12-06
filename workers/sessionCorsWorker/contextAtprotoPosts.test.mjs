@@ -172,6 +172,32 @@ test('readContextPost never leaves the service’s host and refuses what isn’t
   assert.deepEqual(await failing.read(BSKY_URI), { ok: false, error: 'The link could not be fetched.', status: 502 });
 });
 
+test('readContextPost reads replies only with the thread’s first post, which names the hidden ones', async () => {
+  const textOf = async (shape) => {
+    const body = blueskyThread();
+    shape(body);
+    return (await reader({ [BSKY_THREAD]: jsonResponse(body) }).read(BSKY_URI)).text;
+  };
+  const note = '[Its replies were left out: the thread’s first post, which says which of them its author hid, could not be read.]';
+  // The first post more than 20 posts up, above a deleted post, or not named: no reply is read.
+  const shapes = [
+    (body) => { body.thread.post.record.reply.root.uri = `at://${ELDER}/app.bsky.feed.post/3n3further001`; },
+    (body) => { body.thread.parent = { $type: 'app.bsky.feed.defs#notFoundPost', uri: body.thread.post.record.reply.parent.uri, notFound: true }; },
+    (body) => { delete body.thread.post.record.reply.root; },
+  ];
+  for (const [index, shape] of shapes.entries()) {
+    const text = await textOf(shape);
+    assert.ok(text.endsWith(`\n\n${note}`), `shape ${index}`);
+    assert.ok(!text.includes('Replies:'), `shape ${index}`);
+  }
+  // A post that starts its thread is its first post: its replies are read, and none was hidden from it.
+  const own = await textOf((body) => {
+    delete body.thread.post.record.reply;
+    delete body.thread.parent;
+  });
+  assert.ok(own.includes('Replies:') && own.includes('A reply the thread’s author hid.') && !own.includes(note));
+});
+
 test('readContextPost reads malformed records without throwing, leaving out what it cannot use', async () => {
   const shapes = [
     (body) => { body.thread.replies = 'many'; },

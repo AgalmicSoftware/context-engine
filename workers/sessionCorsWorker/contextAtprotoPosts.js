@@ -29,6 +29,7 @@ const REPLY_DEPTH = 1;
 const PARENT_HEIGHT = 20;
 const MAX_REPLIES = 500;
 const MAX_PICTURES = 10;
+const REPLIES_LEFT_OUT = '[Its replies were left out: the thread’s first post, which says which of them its author hid, could not be read.]';
 // Labels under which someone signed out sees nothing of a post (atproto.com/guides/labels). On an
 // account, only those about who may read it hide all it posts.
 const POST_LABELS_LEFT_OUT = new Set(['!hide', '!takedown', '!no-unauthenticated', 'porn', 'sexual', 'nudity', 'graphic-media', 'gore']);
@@ -124,22 +125,30 @@ const postBlock = (post) =>
 const isPostView = (node) => /#threadViewPost$/.test(str(node?.$type)) && !!node.post && typeof node.post === 'object';
 
 // The post's text as the session's AI reads it: the post, then the posts above it, oldest first, then
-// its replies. `whole` is false where the thread was too large to read with them.
+// its replies. `whole` is false where the thread was too large to read with them. The replies the
+// thread's author hid are named on its first post: where the answer doesn't hold that post (more than
+// PARENT_HEIGHT posts up, or above a deleted one), which were hidden is unknown, so no reply is read.
 const threadText = (service, thread, whole) => {
+  const replyTo = thread.post.record?.reply;
+  const root = replyTo ? str(replyTo.root?.uri) : str(thread.post.uri);
+  let rootRead = false;
   const hidden = new Set();
   const parents = [];
   for (let node = thread, steps = 0; isPostView(node) && steps <= PARENT_HEIGHT; node = node.parent, steps += 1) {
     const gate = node.post.threadgate?.record?.hiddenReplies;
     (Array.isArray(gate) ? gate : []).forEach((uri) => hidden.add(str(uri)));
+    if (root && str(node.post.uri) === root) rootRead = true;
     if (node !== thread && !isLeftOut(node.post)) parents.unshift(postBlock(node.post));
   }
-  const replies = (Array.isArray(thread.replies) ? thread.replies : []).slice(0, MAX_REPLIES)
+  const listed = Array.isArray(thread.replies) ? thread.replies : [];
+  const replies = (rootRead ? listed : []).slice(0, MAX_REPLIES)
     .filter((reply) => isPostView(reply) && !hidden.has(str(reply.post.uri)) && !isLeftOut(reply.post))
     .map((reply) => postBlock(reply.post));
   return [
     `${service.name} post by ${postBlock(thread.post)}`,
     ...(parents.length ? [`In reply to:\n\n${parents.join('\n\n')}`] : []),
     ...(replies.length ? [`Replies:\n\n${replies.join('\n\n')}`] : []),
+    ...(rootRead || !listed.length ? [] : [REPLIES_LEFT_OUT]),
     ...(whole ? [] : ['[The thread was too large to read, so its earlier posts and replies were left out.]']),
   ].join('\n\n');
 };

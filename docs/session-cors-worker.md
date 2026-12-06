@@ -915,7 +915,9 @@ Authenticated clients can use the worker as the session storage boundary:
   (`public.api.bsky.app` or `api.delve.town`, the only host fetched, every redirect included, under the same link
   policy, 2 MB and 100,000 characters) as someone signed out reads it: the post with its pictures' descriptions, a
   post it quotes, up to 20 posts above it and its direct replies. Posts labelled `!hide`, `!no-unauthenticated` or as
-  adult content are left out, as are replies the thread's author hid; a thread over 2 MB is read as the post alone.
+  adult content are left out, as are replies the thread's author hid (no reply is read where the thread's first
+  post, which names them, is more than 20 posts up or above a deleted one); a thread over 2 MB is read as the post
+  alone.
   The link is stored as the post's web page under its author's DID. A deleted post is `422 context_link_unreadable`
   and any other `at://` link `400 context_link_unsupported`. Workers that read them advertise
   `context_atproto_posts_v1`; an older one refuses `at://` links and reads a post's web page as a page;
