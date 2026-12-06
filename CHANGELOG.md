@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.9.58] - 2026-12-06
+
+The site lists the Coevolution session, so an agent that can only fetch pages can read its questions as text. No Session Worker or MCP code changes; the MCP stays at 0.9.57.
+
+### Site — available when the site deploys
+
+- **The Coevolution session is listed** in `known-sessions.json`. `/questions/coevcon.md` (and `/questions/coevcon` as JSON) now answer with the session's questions, read live from its Worker, where they returned the app's page. The session also appears in `llms.txt`, the agent guide and the page's list of sessions for agents.
+- **Deploy helper.** It deploys the 0.9.57 Worker bundles, which differ from 0.9.55 only in the version they report. A Worker updated from the site gets this release's.
+
 ## [0.9.57] - 2026-12-06
 
 An agent can send a whole session's answers in one `answer` call, and the MCP's texts about a just-added statement and the example agent name are clearer. MCP 0.9.56 was merged but not published to npm, so this is the first npm version with 0.9.56's `ask_session_agent` change. The Session Worker's code is unchanged; the MCP takes version 0.9.57.
