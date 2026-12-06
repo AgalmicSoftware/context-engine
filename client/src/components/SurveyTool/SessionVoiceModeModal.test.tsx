@@ -449,6 +449,39 @@ describe('SessionVoiceModeModal', () => {
     expect(baseProps.onApplyAdditional).toHaveBeenCalledWith('q1', 'My own comment');
   });
 
+  it('puts suggested questions after the responses and before suggested groups', async () => {
+    mockedUseSessionInterviewGroupRecommendations.mockReturnValue({
+      availability: 'available',
+      recommendations: [{ groupId: 'ai-optimists', reason: 'They asked for groups.' }],
+    });
+    mockedMapInterviewEvidenceToResponses.mockImplementation(async ({ onSuggestedQuestions }) => {
+      onSuggestedQuestions?.([{ id: 'new', type: 'freeform', prompt: 'Which AI risks are overlooked?', tags: [] }]);
+      return [{ questionId: 'q1', answer: 'Original draft', confidence: 0.8 }];
+    });
+    const sessionConfig = buildAllowedSuggestionSessionConfig();
+    render(
+      <SessionVoiceModeModal
+        {...baseProps}
+        mode="interview"
+        sessionConfig={{
+          ...sessionConfig,
+          interviewMode: { ...sessionConfig.interviewMode, joinMatchingGroups: true },
+        }}
+        prefillPacket={{
+          version: 1,
+          sessionSlug: 'demo',
+          source: { platform: 'other', modelId: 'unknown', verification: 'self_reported' },
+          responderContext: { summary: 'AI risks deserve discussion.' },
+        }}
+      />,
+    );
+    const review = await screen.findByTestId(E2E_TESTIDS.SESSION_INTERVIEW_REVIEW);
+    const suggestions = screen.getByRole('heading', { name: 'Suggested new questions (1)' }).closest('details')!;
+    const groups = await screen.findByTestId('mock-group-recommendations');
+    expect(review.compareDocumentPosition(suggestions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(suggestions.compareDocumentPosition(groups) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('keeps existing user comments unprefixed until edited', async () => {
     render(
       <SessionVoiceModeModal

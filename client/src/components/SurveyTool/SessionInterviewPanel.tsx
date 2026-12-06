@@ -1421,6 +1421,13 @@ export default function SessionInterviewPanel({
               disabled={applying}
             />
           ) : null}
+          {suggestedQuestions.length > 0 ? (
+            <SessionInterviewSuggestions
+              questions={suggestedQuestions}
+              creatorProps={questionCreatorProps || {}}
+              hidden={isInterviewBusy || mapping || shouldHideSuggestedQuestionSection(suggestedQuestionAuthoringState)}
+            />
+          ) : null}
           {joinMatchingGroups && drafts.length ? (
             <SessionInterviewRecommendedGroups
               hidden={isInterviewBusy || mapping}
@@ -1436,13 +1443,6 @@ export default function SessionInterviewPanel({
               sessionConfig={sessionConfig}
               sessionSlug={sessionSlug}
               workerUrl={resolvedWorkerUrl}
-            />
-          ) : null}
-          {suggestedQuestions.length > 0 ? (
-            <SessionInterviewSuggestions
-              questions={suggestedQuestions}
-              creatorProps={questionCreatorProps || {}}
-              hidden={isInterviewBusy || mapping || shouldHideSuggestedQuestionSection(suggestedQuestionAuthoringState)}
             />
           ) : null}
           {drafts.length && !isInterviewBusy && !mapping ? (
