@@ -53,7 +53,7 @@ const WORKER_GROUPS_FRESH_BOOTSTRAP_SENTINEL = 'fresh-template-v2';
 
 const JOIN_MODE_SET = new Set(Object.values(WORKER_GROUP_JOIN_MODES));
 
-// The session's most members in any group: its setting, or the default.
+// The session's most members in any group: its setting, or 0 when it sets none.
 export const resolveWorkerGroupMemberCeiling = (value) =>
 	(Number.isSafeInteger(value) && value >= 1 && value <= WORKER_GROUP_MEMBER_CEILING_MAX ? value : 0);
 
@@ -663,12 +663,13 @@ const kvListKeyPage = async (kv, prefix, { cursor = '', limit } = {}) => {
 		throw new Error('Worker group KV listing exceeded the requested page size.');
 	}
 	const keys = listed.keys.map((entry) => trim(entry?.name || entry)).filter(Boolean);
-	if (listed.list_complete !== false) return { keys, nextCursor: '' };
+	const metadata = new Map(listed.keys.filter((entry) => isObj(entry?.metadata)).map((entry) => [trim(entry.name), entry.metadata]));
+	if (listed.list_complete !== false) return { keys, metadata, nextCursor: '' };
 	const nextCursor = typeof listed.cursor === 'string' ? listed.cursor : '';
 	if (!nextCursor || nextCursor.length > 1024 || nextCursor === cursor) {
 		throw new Error('Worker group KV listing did not provide a usable continuation cursor.');
 	}
-	return { keys, nextCursor };
+	return { keys, metadata, nextCursor };
 };
 
 const readGroupRecord = async ({ store, slug, sessionId, groupId }) => {
@@ -873,6 +874,8 @@ const writeMembershipRecord = async ({ store, slug, sessionId, groupId, member }
 			principalKey: member.principalKey,
 		}),
 		JSON.stringify(member),
+		// What a member list shows, kept with the key so a page of members is one list and no read each.
+		{ metadata: { v: 1, a: trim(member.addedAt), ...(member.removedAt ? { x: 1 } : {}) } },
 	);
 	await store.store.put(
 		memberIndexKey({
@@ -937,16 +940,46 @@ const readMembershipRecord = async ({ store, slug, sessionId, groupId, principal
 	return null;
 };
 
-const listMembershipRecordPage = async ({ store, slug, sessionId, groupId, cursor, limit }) => {
+// A member as a member list shows one, from the key and what was stored with it: no read of the record.
+// Null for a record written before that, or of a kind the key alone doesn't settle; those are read.
+const memberFromListing = ({ key, prefix, metadata, slug, sessionId, groupId }) => {
+	if (metadata?.v !== 1 || typeof metadata.a !== 'string') return null;
+	let principalKey = '';
+	try { principalKey = atob(key.slice(prefix.length).replace(/-/g, '+').replace(/_/g, '/')); } catch { return null; }
+	const at = principalKey.indexOf(':');
+	const kind = principalKey.slice(0, at);
+	if (kind !== 'evm_address' && kind !== 'passkey_account') return null;
+	const normalized = normalizeWorkerGroupPrincipal({ kind, address: principalKey.slice(at + 1) });
+	if (!normalized.ok || normalized.key !== principalKey || key !== memberKey({ slug, sessionId, groupId, principalKey })) return null;
+	return {
+		groupId: normalizeWorkerGroupId(groupId),
+		sessionSlug: canonicalWorkerGroupSessionSlug(slug),
+		principal: normalized.principal,
+		principalKey,
+		addedAt: metadata.a,
+		removed: metadata.x === 1,
+	};
+};
+
+// `light`: the page is for a member list that shows only who and since when.
+const listMembershipRecordPage = async ({ store, slug, sessionId, groupId, cursor, limit, light = false }) => {
 	const canonicalSessionId = resolveCanonicalWorkerSessionIdHex({ sessionId });
 	if (!canonicalSessionId) throw new Error('Worker group session identity is invalid.');
 	const decodedCursor = decodeWorkerGroupMemberCursor(cursor);
-	const page = await kvListKeyPage(store.store, memberPrefix({ slug, sessionId: canonicalSessionId, groupId }), {
+	const prefix = memberPrefix({ slug, sessionId: canonicalSessionId, groupId });
+	const page = await kvListKeyPage(store.store, prefix, {
 		cursor: decodedCursor.cursor,
 		limit,
 	});
 	const members = [];
 	for (const key of page.keys) {
+		const listed = light
+			? memberFromListing({ key, prefix, metadata: page.metadata.get(key), slug, sessionId: canonicalSessionId, groupId })
+			: null;
+		if (listed) {
+			if (!listed.removed) members.push(listed);
+			continue;
+		}
 		const rawRow = await kvGetJsonStrict(store.store, key);
 		const row = canonicalizeMembershipRecord({ row: rawRow, slug, sessionId: canonicalSessionId, groupId });
 		if (!row) {
@@ -1307,7 +1340,7 @@ export const listWorkerGroups = async ({
 	return { ok: true, store: store.kind, groups: visible };
 };
 
-export const listWorkerGroupMembers = async ({ env, slug, sessionId, groupId, cursor, limit, groupAdmin } = {}) => {
+export const listWorkerGroupMembers = async ({ env, slug, sessionId, groupId, cursor, limit, groupAdmin, light = false } = {}) => {
 	const store = resolveWorkerGroupStore(env);
 	if (!store) return { ok: false, status: 501, reason: 'worker_group_store_not_configured' };
 	const pageRequest = resolveWorkerGroupMemberPageRequest({ cursor, limit });
@@ -1345,6 +1378,7 @@ export const listWorkerGroupMembers = async ({ env, slug, sessionId, groupId, cu
 		groupId,
 		cursor: pageRequest.cursor,
 		limit: pageRequest.limit,
+		light,
 	});
 	return {
 		ok: true,
@@ -1370,6 +1404,7 @@ export const listWorkerGroupMembersForPrincipal = async ({
 	principal,
 	cursor,
 	limit,
+	known,
 	deps = {},
 } = {}) => {
 	const normalizedGroupId = normalizeWorkerGroupId(groupId);
@@ -1414,24 +1449,32 @@ export const listWorkerGroupMembersForPrincipal = async ({
 	if (!canViewMembers) {
 		return { ok: false, status: 403, reason: 'worker_group_member_list_forbidden' };
 	}
+	// The group's object counts every change to who is in it. A reader who sends the version it holds the
+	// whole list for, and may still see the list, is told nothing changed and no member is read.
+	const revision = Number(authority?.membersRevision);
+	const version = Number.isSafeInteger(revision) && revision >= 0 ? `${revision}.${memberCount}` : '';
+	const unchanged = !!version && !cursor && known === version;
 	const page = await (deps.listWorkerGroupMembers || listWorkerGroupMembers)({
 		env,
 		slug,
 		sessionId,
 		groupId: normalizedGroupId,
 		cursor,
-		limit,
+		limit: unchanged ? 1 : limit,
+		light: true,
 	});
 	if (!page.ok) return page;
 	return {
 		...page,
+		...(version ? { version } : {}),
+		...(unchanged ? { unchanged: true, nextCursor: '' } : {}),
 		group: redactGroupForMember({
 			...page.group,
 			joinMode,
 			memberVisibility,
 			listed: authority?.listed,
 		}),
-		members: (page.members || []).map(redactWorkerGroupMemberForViewer),
+		members: unchanged ? [] : (page.members || []).map(redactWorkerGroupMemberForViewer),
 		memberCount,
 	};
 };
@@ -2360,6 +2403,7 @@ export const workerGroupsRoute = async ({
 				principal: actor.principal,
 				cursor: method === 'GET' ? requestUrl?.searchParams.get('cursor') : routeBody?.cursor,
 				limit: method === 'GET' ? requestUrl?.searchParams.get('limit') : routeBody?.limit,
+				known: method === 'GET' ? requestUrl?.searchParams.get('known') : routeBody?.known,
 				deps,
 			});
 		} catch {
@@ -2380,6 +2424,8 @@ export const workerGroupsRoute = async ({
 				members: result.members,
 				memberCount: result.memberCount,
 				nextCursor: result.nextCursor,
+				...(result.version ? { version: result.version } : {}),
+				...(result.unchanged ? { unchanged: true } : {}),
 			},
 			200,
 			baseHeaders,

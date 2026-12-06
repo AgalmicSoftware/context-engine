@@ -213,6 +213,10 @@ const isObjectRecord = (value) => (
 
 const byteLength = (value) => new TextEncoder().encode(toTrimmedString(value)).length;
 
+// A group's count of changes to who is in it: it rises with every seat taken, given back or freed, so a
+// reader holding the member list for one value knows the list is the same while the value is.
+const nextMembersRevision = (groupState) => Number(groupState?.membersRevision || 0) + 1;
+
 const normalizePositiveSafeInteger = (value) => {
   const numeric = Number(value);
   return Number.isSafeInteger(numeric) && numeric > 0 ? numeric : 0;
@@ -1801,7 +1805,7 @@ export class SessionWriteCoordinator {
       if (effectiveMemberLimit && Number(groupState.memberCount || 0) >= effectiveMemberLimit) {
         return { ok: false, status: 409, reason: 'worker_group_member_cap_exceeded' };
       }
-      const nextGroupState = { ...groupState, memberCount: Number(groupState.memberCount || 0) + 1 };
+      const nextGroupState = { ...groupState, memberCount: Number(groupState.memberCount || 0) + 1, membersRevision: nextMembersRevision(groupState) };
       if (admitted.spent) {
         const { key, invite } = admitted.spent;
         await transaction.put(key, { ...invite, state: 'used', usedAt: new Date(nowMs).toISOString() });
@@ -1837,7 +1841,7 @@ export class SessionWriteCoordinator {
       const groupState = await transaction.get(groupKey);
       const memberState = await transaction.get(memberKey);
       if (groupState?.active && memberState?.state === 'reserved') {
-        const nextGroupState = { ...groupState, memberCount: Math.max(0, Number(groupState.memberCount || 0) - 1) };
+        const nextGroupState = { ...groupState, memberCount: Math.max(0, Number(groupState.memberCount || 0) - 1), membersRevision: nextMembersRevision(groupState) };
         const invite = memberState.spentInvite ? await transaction.get(memberState.spentInvite) : null;
         if (invite?.state === 'used') {
           const { usedAt, revokeOnRestore, ...rest } = invite;
@@ -1914,6 +1918,7 @@ export class SessionWriteCoordinator {
       await transaction.put(groupKey, {
         ...groupState,
         memberCount: Math.max(0, Number(groupState.memberCount || 0) - 1),
+        membersRevision: nextMembersRevision(groupState),
       });
       await transaction.put(memberKey, {
         version: 2,
@@ -2272,6 +2277,7 @@ export class SessionWriteCoordinator {
           memberVisibility: group.state.memberVisibility,
           listed: resolveWorkerGroupListed(group.state),
           memberCount: Number(group.state.memberCount || 0),
+          membersRevision: Number(group.state.membersRevision || 0),
           isMember,
           ...(payload?.groupAdmin == null ? {} : {
             isAdmin: (await this.readWorkerGroupAdmins({ slug, sessionId, groupId }, group.state))
