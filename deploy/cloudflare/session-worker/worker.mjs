@@ -74119,7 +74119,7 @@ var init_answerVersionStamp = __esm({
 });
 
 // workers/sessionCorsWorker/sessionAnswersRoute.js
-var SESSION_ANSWERS_PATH, SESSION_ANSWERS_FEATURE, SESSION_ANSWERS_PAGE, READ_BATCH, CURSOR_CHARS, SESSION_ANSWERS_PAGE_BYTES, answersPullOn, lower7, PRIVATE, sessionAnswersPage;
+var SESSION_ANSWERS_PATH, SESSION_ANSWERS_FEATURE, SESSION_ANSWERS_PAGE, READ_BATCH, CURSOR_CHARS, SESSION_ANSWERS_QUESTIONS, QUESTION_ID_CHARS, QUESTION_ID_COMPARED, questionKey, SESSION_ANSWERS_SCAN_LISTS, SESSION_ANSWERS_PAGE_BYTES, answersPullOn, lower7, PRIVATE, sessionAnswersPage;
 var init_sessionAnswersRoute = __esm({
   "workers/sessionCorsWorker/sessionAnswersRoute.js"() {
     SESSION_ANSWERS_PATH = "/storage/answers";
@@ -74127,6 +74127,11 @@ var init_sessionAnswersRoute = __esm({
     SESSION_ANSWERS_PAGE = Object.freeze({ default: 200, max: 500 });
     READ_BATCH = 100;
     CURSOR_CHARS = 2048;
+    SESSION_ANSWERS_QUESTIONS = 100;
+    QUESTION_ID_CHARS = 200;
+    QUESTION_ID_COMPARED = 128;
+    questionKey = (value) => typeof value === "string" ? value.trim().slice(0, QUESTION_ID_COMPARED).toLowerCase() : "";
+    SESSION_ANSWERS_SCAN_LISTS = 5;
     SESSION_ANSWERS_PAGE_BYTES = 8 * 1024 * 1024;
     answersPullOn = (config) => config?.answersPull === true;
     lower7 = (value) => typeof value === "string" ? value.trim().toLowerCase() : "";
@@ -74146,16 +74151,15 @@ var init_sessionAnswersRoute = __esm({
         body = null;
       }
       if (!body || typeof body !== "object" || Array.isArray(body)) return reply6({ error: "Invalid JSON." }, 400);
-      const { cursor = "", limit = SESSION_ANSWERS_PAGE.default } = body;
+      const { cursor = "", limit = SESSION_ANSWERS_PAGE.default, questionIds } = body;
+      if (questionIds !== void 0 && (!Array.isArray(questionIds) || !questionIds.length || questionIds.length > SESSION_ANSWERS_QUESTIONS || !questionIds.every((id2) => typeof id2 === "string" && id2.trim() && id2.length <= QUESTION_ID_CHARS))) {
+        return reply6({ error: `questionIds must list 1 to ${SESSION_ANSWERS_QUESTIONS} question ids.` }, 400);
+      }
+      const wanted = questionIds ? new Set(questionIds.map(questionKey)) : null;
       if (typeof cursor !== "string" || cursor.length > CURSOR_CHARS) return reply6({ error: "cursor must be the text an earlier page gave." }, 400);
       if (!Number.isInteger(limit) || limit < 1 || limit > SESSION_ANSWERS_PAGE.max) {
         return reply6({ error: `limit must be a whole number from 1 to ${SESSION_ANSWERS_PAGE.max}.` }, 400);
       }
-      const query = new URLSearchParams({ resource: "responses", limit: String(limit) });
-      if (cursor) query.set("cursor", cursor);
-      const listed = await list2(query.toString());
-      if (!listed.ok) return reply6(await listed.json().catch(() => ({ error: "Answers could not be listed." })), listed.status);
-      const page = await listed.json();
       const optOuts = await readOptOuts();
       if (!optOuts?.ok || !Array.isArray(optOuts.body?.addresses)) {
         return reply6({ error: "Who keeps their answers out of agents\u2019 reading couldn\u2019t be read just now. Try again shortly." }, 503);
@@ -74163,13 +74167,31 @@ var init_sessionAnswersRoute = __esm({
       const optedOut = new Set(optOuts.body.addresses.map(lower7));
       const leftOut = { optedOut: 0, withoutAuthor: 0 };
       const rows = [];
-      for (const item of Array.isArray(page.items) ? page.items : []) {
-        const id2 = typeof item?.storageRef?.id === "string" ? item.storageRef.id : "";
-        if (!id2 || item.hidden === true) continue;
-        const participant = lower7(item.metadata?.responder);
-        if (!participant) leftOut.withoutAuthor += 1;
-        else if (optedOut.has(participant) && participant !== reader) leftOut.optedOut += 1;
-        else rows.push({ id: id2, participant, createdAt: typeof item.metadata?.createdAt === "string" ? item.metadata.createdAt : "" });
+      const removedIds = [];
+      let at = cursor;
+      let page = null;
+      for (let lists = 0; lists < (wanted ? SESSION_ANSWERS_SCAN_LISTS : 1) && rows.length < limit; lists += 1) {
+        const query = new URLSearchParams({ resource: "responses", limit: String(limit - rows.length) });
+        if (at) query.set("cursor", at);
+        const listed = await list2(query.toString());
+        if (!listed.ok) {
+          if (lists) break;
+          return reply6(await listed.json().catch(() => ({ error: "Answers could not be listed." })), listed.status);
+        }
+        page = await listed.json();
+        if (Array.isArray(page.removedIds)) removedIds.push(...page.removedIds);
+        for (const item of Array.isArray(page.items) ? page.items : []) {
+          const id2 = typeof item?.storageRef?.id === "string" ? item.storageRef.id : "";
+          if (!id2 || item.hidden === true) continue;
+          const question = questionKey(item.metadata?.questionId);
+          if (wanted && question && !wanted.has(question)) continue;
+          const participant = lower7(item.metadata?.responder);
+          if (!participant) leftOut.withoutAuthor += 1;
+          else if (optedOut.has(participant) && participant !== reader) leftOut.optedOut += 1;
+          else rows.push({ id: id2, participant, createdAt: typeof item.metadata?.createdAt === "string" ? item.metadata.createdAt : "", unmatched: !!wanted && !question });
+        }
+        at = typeof page.cursor === "string" ? page.cursor : "";
+        if (page.listComplete === true || !at) break;
       }
       const read = /* @__PURE__ */ new Map();
       let textChars = 0;
@@ -74187,17 +74209,27 @@ var init_sessionAnswersRoute = __esm({
           if (!full) textChars += typeof item?.text === "string" ? item.text.length : 0;
         }
       }
+      const asksWanted = (text10) => {
+        try {
+          const record7 = JSON.parse(text10);
+          return wanted.has(questionKey(record7?.questionId || record7?.questionID));
+        } catch {
+          return false;
+        }
+      };
       return reply6({
         // `text` is the stored record as /storage/read gives it; a row that could
         // not be read carries the status and error a read of it would.
-        items: rows.map((row) => {
+        items: rows.flatMap(({ unmatched, ...row }) => {
           const item = read.get(row.id);
-          return item?.status === 200 && typeof item.text === "string" ? { ...row, status: 200, text: item.text } : { ...row, status: Number(item?.status) || 503, error: typeof item?.error === "string" ? item.error : "This answer could not be read." };
+          const readable = item?.status === 200 && typeof item.text === "string";
+          if (unmatched && readable && !asksWanted(item.text)) return [];
+          return [readable ? { ...row, status: 200, text: item.text } : { ...row, status: Number(item?.status) || 503, error: typeof item?.error === "string" ? item.error : "This answer could not be read." }];
         }),
-        cursor: page.cursor || null,
+        cursor: page.listComplete === true ? null : at || null,
         listComplete: page.listComplete === true,
         ...typeof page.resumeCursor === "string" ? { resumeCursor: page.resumeCursor } : {},
-        ...Array.isArray(page.removedIds) ? { removedIds: page.removedIds } : {},
+        ...removedIds.length ? { removedIds } : {},
         leftOut
       });
     };
@@ -76457,6 +76489,8 @@ var init_storageRouteExecution = __esm({
             size: Number(metadata?.size || 0) || 0,
             createdAt: trim16(metadata?.createdAt),
             ...storageRef.resource === "responses" && trim16(metadata?.responder) ? { responder: trim16(metadata.responder).toLowerCase() } : {},
+            // The question a single readable answer was stamped with at upload.
+            ...storageRef.resource === "responses" && toStr6(metadata?.answerQuestionId) ? { questionId: toStr6(metadata.answerQuestionId) } : {},
             ...resourceId ? { resourceId } : {},
             ...owned && trim16(metadata?.uploader) ? { uploader: normalizeAddress2(metadata.uploader) } : {},
             ...owned ? {
@@ -85419,7 +85453,7 @@ var init_sessionWriteCoordinator = __esm({
     UPLOAD_RECEIPT_RETENTION_MS = 7 * 24 * 60 * 60 * 1e3;
     uploadReceiptExpiresAt = (record7) => record7.state === "settled" ? record7.settledAt + UPLOAD_RECEIPT_RETENTION_MS : record7.state === "pending" ? record7.reservedAt + UPLOAD_RECEIPT_RETENTION_MS : 0;
     MAX_UPLOAD_RECEIPTS = 2e3;
-    uploadCountKey = (person2, questionKey = "", bundle = false) => `upload-count-v1:${person2}:${questionKey ? `question:${questionKey}` : bundle ? "bundles" : "total"}`;
+    uploadCountKey = (person2, questionKey2 = "", bundle = false) => `upload-count-v1:${person2}:${questionKey2 ? `question:${questionKey2}` : bundle ? "bundles" : "total"}`;
     MAX_ANSWER_VERSIONS = 20;
     MAX_UPLOAD_QUESTION_IDS = 1e3;
     MAX_PRIOR_UPLOAD_TARGETS = 8;
@@ -85830,7 +85864,7 @@ ${expiry}`);
             await transaction.put(key, { state: "settled", payloadDigest: record7.payloadDigest, storageRef, settledAt: nowMs2 });
             const countKeys = record7.person ? [
               uploadCountKey(record7.person, "", record7.bundle === true),
-              ...(record7.questionKeys || []).map((questionKey) => uploadCountKey(record7.person, questionKey))
+              ...(record7.questionKeys || []).map((questionKey2) => uploadCountKey(record7.person, questionKey2))
             ] : [];
             for (const countKey of countKeys) await transaction.put(countKey, (await transaction.get(countKey) || 0) + 1);
             await this.pruneUploadReceipts(transaction, nowMs2);
@@ -85856,9 +85890,9 @@ ${expiry}`);
           if (maxRows && (await transaction.get(uploadCountKey(person2, "", bundle)) || 0) + sameKindInFlight >= maxRows) {
             return { status: 422, error: bundle ? `You have submitted surveys in this session ${maxRows} times, the most one person can.` : `You have saved ${maxRows} answers in this session, the most one person can.`, reason: "response_limit_rows" };
           }
-          for (const questionKey of questionKeys) {
-            const stored = await transaction.get(uploadCountKey(person2, questionKey)) || 0;
-            if (stored + ownInFlight.filter((other) => other.questionKeys?.includes(questionKey)).length >= MAX_ANSWER_VERSIONS) {
+          for (const questionKey2 of questionKeys) {
+            const stored = await transaction.get(uploadCountKey(person2, questionKey2)) || 0;
+            if (stored + ownInFlight.filter((other) => other.questionKeys?.includes(questionKey2)).length >= MAX_ANSWER_VERSIONS) {
               return { status: 422, error: `You have changed this answer ${MAX_ANSWER_VERSIONS} times, the most one person can. Your last saved answer still counts.`, reason: "response_limit_versions" };
             }
           }
