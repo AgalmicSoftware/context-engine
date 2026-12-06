@@ -29,7 +29,8 @@ session's Settings:
   "instructions": { "general": "…", "detailed": "…" },
   "minAnswers": 1,
   "history": true,
-  "anyoneCanAsk": false
+  "anyoneCanAsk": false,
+  "askersMustHaveAnswered": true
 }
 ```
 
@@ -42,6 +43,8 @@ session's Settings:
   [Recorded chats](#recorded-chats). It is off unless set to `true`.
 - **`anyoneCanAsk`** is on unless set to `false`: see
   [Asking without signing in](#asking-without-signing-in).
+- **`askersMustHaveAnswered`** is off unless set to `true`: see
+  [Only people who have answered](#only-people-who-have-answered).
 - **Admins** always get Detailed answers, whatever the audiences say.
 - **AI access.** Everyone who asks, admins included, also needs the session's
   AI access (the `ai` scope), as on the `/ai` route.
@@ -479,6 +482,42 @@ at most. Where a sign-in is needed the Worker answers `401`
 two switches need a sign-in. A Worker that takes signed-out questions lists
 `session_agent_signed_out` among its features.
 
+## Only people who have answered
+
+When an admin turns on **Only people who have answered can ask**
+(`askersMustHaveAnswered: true`), someone may ask only once they have
+submitted at least one answer in the session. It applies to the whole agent,
+after the audiences: answering never admits someone no audience admits.
+
+- **Admins** may always ask, answered or not, so they can try the agent out.
+- **Signed in only.** No one signed out has answered, so no one signed out may
+  ask while it is on, whatever **Anyone can ask** says; Settings hides that
+  choice meanwhile.
+- **By address.** An answer counts for the address it was stored under, so an
+  agent asking through the MCP or the agent HTTP routes counts by the address
+  it signed in and answered as.
+- **What counts.** Any answer the session's Worker has stored for the person,
+  on its own or in a survey, since Workers began counting each person's
+  answers (0.9.4); one stored before then doesn't count. A later change or
+  removal of the answer doesn't undo it. The
+  count belongs to the session's link, so a session started afresh under the
+  same link keeps it.
+- **Cost.** One read of the asker's own receipt store in the session
+  coordinator for each question and status check, however many answers the
+  session holds.
+
+The Worker refuses a question from someone who hasn't answered with `403`
+(`session_agent_answer_first`) before any count against their limits, payment
+step or AI call, and `status` then carries `answerFirst: true`; the page says
+"Answer at least one question to ask the Session Agent." If it can't read
+whether they have answered, it answers `503` and the page offers to try again.
+A Worker that takes the setting lists `session_agent_answered_only` among its
+features, and Settings offers it only there, or wherever it is already on so
+it can be turned off. An older Worker refuses the field
+on save, and one put back on an older release reads the whole setting as not
+valid, so the Session Agent is off for that session until the Worker is
+updated again.
+
 ## Recorded chats
 
 Nothing asked or answered is kept unless an admin turns on **Record chats** in
@@ -597,11 +636,11 @@ checks and rate limit first. Before the AI is called, `ask` refuses:
 | Status | When |
 |---|---|
 | `410` | The session has ended (`code: session_ended`) |
-| `403` | The session has no Session Agent (`reason: session_agent_off`), AI is off for it (`ai_disabled`), or the person lacks AI access or no audience admits them (`session_agent_not_admitted`) |
+| `403` | The session has no Session Agent (`reason: session_agent_off`), AI is off for it (`ai_disabled`), the person lacks AI access or no audience admits them (`session_agent_not_admitted`), or only people who have answered may ask and they haven't (`session_agent_answer_first`) |
 | `400` | The question is blank or too long |
 | `429` | The `/ai` rate limit, or the provider is busy |
 | `402` | A payment step, which passes every question today (`session_agent_payment_required`) |
-| `503` | Who may ask can't be checked just now, such as a group or SBT check, the opt-outs can't be read, or the session's AI isn't set up |
+| `503` | Who may ask can't be checked just now, such as a group or SBT check or whether they have answered, the opt-outs can't be read, or the session's AI isn't set up |
 
 A provider error comes back as `502`, never as the provider's own reply, and
 never as a `401`, which the page would take for its own sign-in failing.

@@ -31097,7 +31097,7 @@ var init_workersAiModels = __esm({
 });
 
 // shared/sessionAgent.mjs
-var SESSION_AGENT_STYLES, ANSWER_WORDS, SESSION_AGENT_LIMITS, L3, WORKERS_AI_CONTEXT, CONTEXT, tokenWeightedChars, sessionAgentContextLimits, SESSION_AGENT_DEFAULT_INSTRUCTIONS, SESSION_AGENT_RULES, STYLE_NAMES, CONDITION_KEYS, GROUP_ID, CONTRACT, isRecord5, text3, clip2, fail2, refuseUnknown, readCondition, readAudience, readInstructions, readMinAnswers, validateSessionAgent, sessionAgentSettingOf, sessionAgentMinAnswers, sessionAgentOpenToAnyone, sessionAgentStoresChats, CHAT_NOT_STORED, CHAT_MAY_BE_STORED, sessionAgentInstructions, encode2, block, ASKING_WORDS, topicWords, byCloseness, countChoices, shuffled, fitAnswers, closestCited, buildSessionAgentMessages;
+var SESSION_AGENT_STYLES, ANSWER_WORDS, SESSION_AGENT_LIMITS, L3, WORKERS_AI_CONTEXT, CONTEXT, tokenWeightedChars, sessionAgentContextLimits, SESSION_AGENT_DEFAULT_INSTRUCTIONS, SESSION_AGENT_RULES, STYLE_NAMES, CONDITION_KEYS, GROUP_ID, CONTRACT, isRecord5, text3, clip2, fail2, refuseUnknown, readCondition, readAudience, readInstructions, readMinAnswers, validateSessionAgent, sessionAgentSettingOf, sessionAgentMinAnswers, sessionAgentAskersMustHaveAnswered, sessionAgentOpenToAnyone, sessionAgentStoresChats, CHAT_NOT_STORED, CHAT_MAY_BE_STORED, sessionAgentInstructions, encode2, block, ASKING_WORDS, topicWords, byCloseness, countChoices, shuffled, fitAnswers, closestCited, buildSessionAgentMessages;
 var init_sessionAgent = __esm({
   "shared/sessionAgent.mjs"() {
     init_secretText();
@@ -31279,9 +31279,18 @@ var init_sessionAgent = __esm({
         fail2(errors, "sessionAgent", "The Session Agent setting must list who may ask.");
         return { ok: false, errors };
       }
-      refuseUnknown(value, ["audiences", "instructions", "minAnswers", "history", "anyoneCanAsk"], errors, "sessionAgent", "The Session Agent setting");
+      refuseUnknown(
+        value,
+        ["audiences", "instructions", "minAnswers", "history", "anyoneCanAsk", "askersMustHaveAnswered"],
+        errors,
+        "sessionAgent",
+        "The Session Agent setting"
+      );
       if (value.anyoneCanAsk !== void 0 && typeof value.anyoneCanAsk !== "boolean") {
         fail2(errors, "sessionAgent.anyoneCanAsk", "Whether people may ask without signing in must be on or off.");
+      }
+      if (value.askersMustHaveAnswered !== void 0 && typeof value.askersMustHaveAnswered !== "boolean") {
+        fail2(errors, "sessionAgent.askersMustHaveAnswered", "Whether only people who have answered may ask must be on or off.");
       }
       if (value.history !== void 0 && typeof value.history !== "boolean") {
         fail2(errors, "sessionAgent.history", "Whether chats may be stored must be on or off.");
@@ -31300,9 +31309,17 @@ var init_sessionAgent = __esm({
       if (errors.length) return { ok: false, errors };
       const history = value.history === true ? { history: true } : {};
       const signedOut = value.anyoneCanAsk === false ? { anyoneCanAsk: false } : {};
+      const answeredOnly = value.askersMustHaveAnswered === true ? { askersMustHaveAnswered: true } : {};
       return {
         ok: true,
-        value: { audiences, ...instructions ? { instructions } : {}, ...minAnswers ? { minAnswers } : {}, ...history, ...signedOut },
+        value: {
+          audiences,
+          ...instructions ? { instructions } : {},
+          ...minAnswers ? { minAnswers } : {},
+          ...history,
+          ...signedOut,
+          ...answeredOnly
+        },
         errors
       };
     };
@@ -31311,7 +31328,8 @@ var init_sessionAgent = __esm({
       return checked.ok ? checked.value : null;
     };
     sessionAgentMinAnswers = (setting) => setting?.minAnswers || L3.minAnswers;
-    sessionAgentOpenToAnyone = (setting) => !!setting && setting.anyoneCanAsk !== false;
+    sessionAgentAskersMustHaveAnswered = (setting) => setting?.askersMustHaveAnswered === true;
+    sessionAgentOpenToAnyone = (setting) => !!setting && setting.anyoneCanAsk !== false && !sessionAgentAskersMustHaveAnswered(setting);
     sessionAgentStoresChats = (setting) => setting?.history === true;
     CHAT_NOT_STORED = "About this chat: this session does not record chats with you, so this question and your answer are not stored in its records. Say so if asked.";
     CHAT_MAY_BE_STORED = "About this chat: this session stores a chat with you in its records, for its organisers, unless the asker turns that off for a chat. Whether this one is stored is shown to the asker beside your answer; say so if asked.";
@@ -84433,13 +84451,14 @@ __export(sessionWriteCoordinator_exports, {
   getOrCreateCoordinatedStorageEnvelopeSessionKey: () => getOrCreateCoordinatedStorageEnvelopeSessionKey,
   issueCoordinatedAuthNonce: () => issueCoordinatedAuthNonce,
   readCoordinatedResultsAnalysisStatus: () => readCoordinatedResultsAnalysisStatus,
+  readResponderHasAnswered: () => readResponderHasAnswered,
   reserveCoordinatedHostedFaucet: () => reserveCoordinatedHostedFaucet,
   reserveCoordinatedResultsAnalysis: () => reserveCoordinatedResultsAnalysis,
   reserveCoordinatedSponsoredFaucet: () => reserveCoordinatedSponsoredFaucet,
   settleCoordinatedAuthRateKey: () => settleCoordinatedAuthRateKey,
   withCoordinatedFaucetWalletTurn: () => withCoordinatedFaucetWalletTurn
 });
-var SPONSORED_DEPLOY_RECORD_KEY, STORAGE_LEGACY_SCAN_KEY_PREFIX, STORAGE_LEGACY_OWNER_KEY_PREFIX, LEGACY_SCAN_ROWS_PER_STEP, LEGACY_SCAN_STEPS_PER_UPLOAD, LEGACY_SCAN_PENDING_ERROR, LEGACY_SCAN_FAILED_ERROR, DIRECT_DEPLOY_RECORD_KEY, SPONSORED_FAUCET_RECORD_KEY, SESSION_CONFIG_AUTHORITY_KEY, AUTH_NONCE_ACTIVE_KEY, AUTH_NONCE_USED_KEY, AUTH_RATE_RECORD_KEY, AUTH_RATE_KEY_HOLD_MS, AUTH_RATE_KEY_LEASE_MS, AUTH_RATE_KEY_RE, HOSTED_FAUCET_QUOTA_KEY, FAUCET_WALLET_TURN_KEY, FAUCET_WALLET_TURN_MS, FAUCET_WALLET_RENEW_MS, FAUCET_WALLET_WAIT_MS, FAUCET_WALLET_POLL_MS, CONTEXT_PDF_READING_PREFIX, CONTEXT_PDF_READING_LEASE_MS, CONTEXT_PDF_HAS_READING_PREFIX, SESSION_LINK_READS_KEY, WORKER_GROUP_CAPACITY_META_KEY, WORKER_GROUP_CAPACITY_GROUP_PREFIX, WORKER_GROUP_CAPACITY_MEMBER_PREFIX, RESULTS_ANALYSIS_RECORD_KEY, RESULTS_ANALYSIS_DRAFT_KEY, RESULTS_ANALYSIS_DRAFT_CHUNK_PREFIX, RESULTS_ANALYSIS_AUTO_JOB_KEY, RESULTS_ANALYSIS_UPLOAD_PREFIX, RESULTS_ANALYSIS_UPLOAD_CURSOR_KEY, RESULTS_ANALYSIS_UPLOAD_PRUNE_PAGE, UPLOAD_RECEIPT_PREFIX, UPLOAD_RECEIPT_LEASE_MS, UPLOAD_RECEIPT_RETENTION_MS, uploadReceiptExpiresAt, MAX_UPLOAD_RECEIPTS, uploadCountKey, MAX_ANSWER_VERSIONS, MAX_UPLOAD_QUESTION_IDS, MAX_PRIOR_UPLOAD_TARGETS, MAX_RESULTS_ANALYSIS_REQUESTS, RESULTS_ANALYSIS_VALUE_CHUNK_CHARS, RESULTS_ANALYSIS_MAX_DRAFT_CHUNKS, RESULTS_ANALYSIS_MAX_DRAFT_CHARS, millionChars, draftTooLargeError, RESULTS_ANALYSIS_AUTO_JOB_MAX_BYTES, RESULTS_ANALYSIS_RUNNING_LEASE_MS, RESULTS_ANALYSIS_MAX_THRESHOLD_RECHECKS, RESULTS_ANALYSIS_AUTO_RETRY_DELAYS_MS, RESULTS_ANALYSIS_RETRYABLE_STATUSES, RUNNING_LEASE_MS, MAX_AUTH_NONCE_LIFETIME_MS, AUTH_NONCE_MAC_KEY, MAX_AUTH_RATE_WINDOW_MS, WRAPPED_SESSION_KEY_FIELDS, toTrimmedString10, isObjectRecord, byteLength2, normalizePositiveSafeInteger, normalizeBoundedFutureTimestamp, readActiveAuthNonces, putActiveAuthNonces, SIGNED_AUTH_NONCE_RE, bytesToHex3, hexToBytes2, equalText, signAuthNonce, isBase64url, normalizeWrappedSessionKeyRecord, normalizePublicSessionConfig, withAuthoritativeSessionKey, jsonResponse2, normalizeDeployResult, isTerminalDeployResult, buildDirectDeployTerminalReplay, createAttemptId, workerGroupCapacityGroupKey, workerGroupCapacityMemberKey, WORKER_GROUP_MUTATIONS, WORKER_GROUP_ADMIN_LIST_OPERATIONS, workerGroupBackupPendingKey, PENDING_WORKER_GROUP_OPERATIONS, PENDING_WORKER_GROUP_MEMBER_OPERATIONS, WORKER_GROUP_MEMBER_MUTATIONS, WORKER_GROUP_SECRET_OPERATIONS, WORKER_GROUP_REVOKE_BATCH, NEEDS_EXCLUSIVE_WORKER_GROUP_OPERATION, DEFINITELY_PREWRITE_WORKER_GROUP_CREATE_FAILURES, WORKER_GROUP_INPUT_FIELDS, WORKER_GROUP_INTENT_MAX_BYTES, pickWorkerGroupInput, sameWorkerGroupInput, withoutPendingMutation, workerGroupJoinRefused, workerGroupStateAdmins, sameWorkerGroupAdmin, workerGroupAdminRequired, admitWorkerGroupJoin, normalizeWorkerGroupMutation, resolveInitializedWorkerGroupCapacity, SessionWriteCoordinator, WorkerGroupWriteCoordinator, executeCoordinatedSponsoredDeploy, resolveCoordinatorStub, coordinateResponseUploadReceipt, AUTH_STATE_UNAVAILABLE, callAuthStateCoordinator, issueCoordinatedAuthNonce, consumeCoordinatedAuthNonce, callHostedFaucetQuota, reserveCoordinatedHostedFaucet, finalizeCoordinatedHostedFaucet, withCoordinatedFaucetWalletTurn, checkCoordinatedAuthRateLimit, settleCoordinatedAuthRateKey, getOrCreateCoordinatedStorageEnvelopeSessionKey, executeCoordinatedSessionConfigMutation, reserveCoordinatedSponsoredFaucet, finalizeCoordinatedSponsoredFaucet, checkCoordinatedLegacyStorageOwner, readCoordinatedResultsAnalysisStatus, reserveResultsAnalysisCall, reserveCoordinatedResultsAnalysis, finalizeCoordinatedResultsAnalysis, finalizeResultsAnalysisCall, enqueueCoordinatedResultsAnalysisAutoJob;
+var SPONSORED_DEPLOY_RECORD_KEY, STORAGE_LEGACY_SCAN_KEY_PREFIX, STORAGE_LEGACY_OWNER_KEY_PREFIX, LEGACY_SCAN_ROWS_PER_STEP, LEGACY_SCAN_STEPS_PER_UPLOAD, LEGACY_SCAN_PENDING_ERROR, LEGACY_SCAN_FAILED_ERROR, DIRECT_DEPLOY_RECORD_KEY, SPONSORED_FAUCET_RECORD_KEY, SESSION_CONFIG_AUTHORITY_KEY, AUTH_NONCE_ACTIVE_KEY, AUTH_NONCE_USED_KEY, AUTH_RATE_RECORD_KEY, AUTH_RATE_KEY_HOLD_MS, AUTH_RATE_KEY_LEASE_MS, AUTH_RATE_KEY_RE, HOSTED_FAUCET_QUOTA_KEY, FAUCET_WALLET_TURN_KEY, FAUCET_WALLET_TURN_MS, FAUCET_WALLET_RENEW_MS, FAUCET_WALLET_WAIT_MS, FAUCET_WALLET_POLL_MS, CONTEXT_PDF_READING_PREFIX, CONTEXT_PDF_READING_LEASE_MS, CONTEXT_PDF_HAS_READING_PREFIX, SESSION_LINK_READS_KEY, WORKER_GROUP_CAPACITY_META_KEY, WORKER_GROUP_CAPACITY_GROUP_PREFIX, WORKER_GROUP_CAPACITY_MEMBER_PREFIX, RESULTS_ANALYSIS_RECORD_KEY, RESULTS_ANALYSIS_DRAFT_KEY, RESULTS_ANALYSIS_DRAFT_CHUNK_PREFIX, RESULTS_ANALYSIS_AUTO_JOB_KEY, RESULTS_ANALYSIS_UPLOAD_PREFIX, RESULTS_ANALYSIS_UPLOAD_CURSOR_KEY, RESULTS_ANALYSIS_UPLOAD_PRUNE_PAGE, UPLOAD_RECEIPT_PREFIX, UPLOAD_RECEIPT_LEASE_MS, UPLOAD_RECEIPT_RETENTION_MS, uploadReceiptExpiresAt, MAX_UPLOAD_RECEIPTS, uploadCountKey, MAX_ANSWER_VERSIONS, MAX_UPLOAD_QUESTION_IDS, MAX_PRIOR_UPLOAD_TARGETS, MAX_RESULTS_ANALYSIS_REQUESTS, RESULTS_ANALYSIS_VALUE_CHUNK_CHARS, RESULTS_ANALYSIS_MAX_DRAFT_CHUNKS, RESULTS_ANALYSIS_MAX_DRAFT_CHARS, millionChars, draftTooLargeError, RESULTS_ANALYSIS_AUTO_JOB_MAX_BYTES, RESULTS_ANALYSIS_RUNNING_LEASE_MS, RESULTS_ANALYSIS_MAX_THRESHOLD_RECHECKS, RESULTS_ANALYSIS_AUTO_RETRY_DELAYS_MS, RESULTS_ANALYSIS_RETRYABLE_STATUSES, RUNNING_LEASE_MS, MAX_AUTH_NONCE_LIFETIME_MS, AUTH_NONCE_MAC_KEY, MAX_AUTH_RATE_WINDOW_MS, WRAPPED_SESSION_KEY_FIELDS, toTrimmedString10, isObjectRecord, byteLength2, normalizePositiveSafeInteger, normalizeBoundedFutureTimestamp, readActiveAuthNonces, putActiveAuthNonces, SIGNED_AUTH_NONCE_RE, bytesToHex3, hexToBytes2, equalText, signAuthNonce, isBase64url, normalizeWrappedSessionKeyRecord, normalizePublicSessionConfig, withAuthoritativeSessionKey, jsonResponse2, normalizeDeployResult, isTerminalDeployResult, buildDirectDeployTerminalReplay, createAttemptId, workerGroupCapacityGroupKey, workerGroupCapacityMemberKey, WORKER_GROUP_MUTATIONS, WORKER_GROUP_ADMIN_LIST_OPERATIONS, workerGroupBackupPendingKey, PENDING_WORKER_GROUP_OPERATIONS, PENDING_WORKER_GROUP_MEMBER_OPERATIONS, WORKER_GROUP_MEMBER_MUTATIONS, WORKER_GROUP_SECRET_OPERATIONS, WORKER_GROUP_REVOKE_BATCH, NEEDS_EXCLUSIVE_WORKER_GROUP_OPERATION, DEFINITELY_PREWRITE_WORKER_GROUP_CREATE_FAILURES, WORKER_GROUP_INPUT_FIELDS, WORKER_GROUP_INTENT_MAX_BYTES, pickWorkerGroupInput, sameWorkerGroupInput, withoutPendingMutation, workerGroupJoinRefused, workerGroupStateAdmins, sameWorkerGroupAdmin, workerGroupAdminRequired, admitWorkerGroupJoin, normalizeWorkerGroupMutation, resolveInitializedWorkerGroupCapacity, SessionWriteCoordinator, WorkerGroupWriteCoordinator, executeCoordinatedSponsoredDeploy, resolveCoordinatorStub, coordinateResponseUploadReceipt, readResponderHasAnswered, AUTH_STATE_UNAVAILABLE, callAuthStateCoordinator, issueCoordinatedAuthNonce, consumeCoordinatedAuthNonce, callHostedFaucetQuota, reserveCoordinatedHostedFaucet, finalizeCoordinatedHostedFaucet, withCoordinatedFaucetWalletTurn, checkCoordinatedAuthRateLimit, settleCoordinatedAuthRateKey, getOrCreateCoordinatedStorageEnvelopeSessionKey, executeCoordinatedSessionConfigMutation, reserveCoordinatedSponsoredFaucet, finalizeCoordinatedSponsoredFaucet, checkCoordinatedLegacyStorageOwner, readCoordinatedResultsAnalysisStatus, reserveResultsAnalysisCall, reserveCoordinatedResultsAnalysis, finalizeCoordinatedResultsAnalysis, finalizeResultsAnalysisCall, enqueueCoordinatedResultsAnalysisAutoJob;
 var init_sessionWriteCoordinator = __esm({
   "workers/sessionCorsWorker/sessionWriteCoordinator.js"() {
     init_lib2();
@@ -84898,20 +84917,14 @@ ${expiry}`);
             return jsonResponse2({ error: "Invalid upload receipt settlement." }, 400);
           }
         }
-        const secret = toTrimmedString10(this.env?.TOKEN_HMAC_SECRET);
-        if (!secret) return jsonResponse2({ error: "Upload receipt coordination is unavailable.", reason: "upload_receipt_unavailable" }, 503);
+        const mac = await this.uploadReceiptMac();
+        if (!mac) return jsonResponse2({ error: "Upload receipt coordination is unavailable.", reason: "upload_receipt_unavailable" }, 503);
         if (reserve) {
           try {
             await registerUploadReceiptStore(this, payload?.diagnostics);
           } catch {
           }
         }
-        const encoder12 = new TextEncoder();
-        const algorithm = { name: "HMAC", hash: "SHA-256" };
-        const master = await this.crypto.subtle.importKey("raw", encoder12.encode(secret), algorithm, false, ["sign"]);
-        const derived = await this.crypto.subtle.sign("HMAC", master, encoder12.encode("ce-upload-receipt-v1"));
-        const macKey = await this.crypto.subtle.importKey("raw", derived, algorithm, false, ["sign"]);
-        const mac = async (domain, value) => bytesToHex3(new Uint8Array(await this.crypto.subtle.sign("HMAC", macKey, encoder12.encode(`${domain}:${value}`))));
         const key = `${UPLOAD_RECEIPT_PREFIX}${await mac("request", requestId)}`;
         if (reserve) payloadDigest = await mac("payload", payloadDigest);
         const questionKeys = await Promise.all([...new Set(questionIds)].map((id2) => mac("question", id2)));
@@ -85002,6 +85015,30 @@ ${expiry}`);
         await this.scheduleUploadReceiptCleanup();
         const { status, ...body } = result;
         return jsonResponse2(body, status);
+      }
+      // Low-entropy answers must not be guessable from a copy of coordinator
+      // storage. Neither the request ID nor an unsalted content digest is retained.
+      // Null when the Worker has no secret to key them with.
+      async uploadReceiptMac() {
+        const secret = toTrimmedString10(this.env?.TOKEN_HMAC_SECRET);
+        if (!secret) return null;
+        const encoder12 = new TextEncoder();
+        const algorithm = { name: "HMAC", hash: "SHA-256" };
+        const master = await this.crypto.subtle.importKey("raw", encoder12.encode(secret), algorithm, false, ["sign"]);
+        const derived = await this.crypto.subtle.sign("HMAC", master, encoder12.encode("ce-upload-receipt-v1"));
+        const macKey = await this.crypto.subtle.importKey("raw", derived, algorithm, false, ["sign"]);
+        return async (domain, value) => bytesToHex3(new Uint8Array(await this.crypto.subtle.sign("HMAC", macKey, encoder12.encode(`${domain}:${value}`))));
+      }
+      // Whether this person has stored an answer in the session: read from the
+      // counts each settled answer adds to, which never expire or go down.
+      async readUploadAnswered(payload) {
+        const responder = toTrimmedString10(payload?.responder).toLowerCase();
+        if (!responder) return jsonResponse2({ error: "Invalid upload receipt request." }, 400);
+        const mac = await this.uploadReceiptMac();
+        if (!mac) return jsonResponse2({ error: "Upload receipt coordination is unavailable.", reason: "upload_receipt_unavailable" }, 503);
+        const person = await mac("responder", responder);
+        const counts = await Promise.all([uploadCountKey(person), uploadCountKey(person, "", true)].map((key) => this.state.storage.get(key)));
+        return jsonResponse2({ ok: true, answered: counts.some((count2) => Number(count2) > 0) });
       }
       async readUploadReceiptDiagnostics() {
         const nowMs2 = Number(this.now()) || Date.now();
@@ -87666,6 +87703,7 @@ ${expiry}`);
           if (url.hostname !== "session-coordinator.internal") return jsonResponse2({ error: "Not found." }, 404);
           if (url.pathname.startsWith("/upload-receipts/index/")) return dispatchUploadReceiptIndex(this, url.pathname, payload);
           if (url.pathname === "/upload-receipts/diagnostics") return this.readUploadReceiptDiagnostics();
+          if (url.pathname === "/upload-receipts/answered") return this.readUploadAnswered(payload);
           if (url.pathname === "/upload-receipts/reserve") return this.executeUploadReceipt(payload);
           if (url.pathname === "/upload-receipts/settle") return this.executeUploadReceipt(payload, "settle");
           if (url.pathname === "/upload-receipts/withdraw") return this.executeUploadReceipt(payload, "withdraw");
@@ -88010,6 +88048,26 @@ ${expiry}`);
       } catch (error) {
         logCoordinatorFailure(`upload-receipts/${operation}`, error);
         return unavailable4;
+      }
+    };
+    readResponderHasAnswered = async ({ env, slug, responder } = {}) => {
+      const address3 = toTrimmedString10(responder).toLowerCase();
+      if (!address3 || !env?.CE_SESSION_COORDINATOR) return null;
+      try {
+        const store = await sha256Hex(`upload-receipts:${resolveCoordinatorSessionSlugStorageKey(slug)}:${address3}`);
+        const stub = env.CE_SESSION_COORDINATOR.get(env.CE_SESSION_COORDINATOR.idFromName(store));
+        const response3 = await stub.fetch("https://session-coordinator.internal/upload-receipts/answered", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ responder: address3 })
+        });
+        const body = await response3.json();
+        if (response3.ok && body?.ok === true && typeof body.answered === "boolean") return body.answered;
+        logCoordinatorFailure("upload-receipts/answered", new Error("Unexpected reply."), { status: response3.status });
+        return null;
+      } catch (error) {
+        logCoordinatorFailure("upload-receipts/answered", error);
+        return null;
       }
     };
     AUTH_STATE_UNAVAILABLE = Object.freeze({
@@ -108856,6 +108914,8 @@ var FEATURES = Object.freeze([
   "recovery_key_export",
   "response_upload_receipts",
   "results_analysis_retry_v1",
+  // sessionAgent.askersMustHaveAnswered lets only people who have answered ask; an older Worker refuses the setting.
+  "session_agent_answered_only",
   // Chats with the Session Agent can be stored, read by admins and cleared.
   "session_agent_chats",
   // People who aren't signed in may ask the Session Agent, where its setting allows.
@@ -109267,6 +109327,7 @@ init_sessionContextText();
 init_sessionAgentOptOuts();
 init_resultsBuild();
 init_sessionConfigAuthority();
+init_sessionWriteCoordinator();
 init_aiRateLimitPolicy();
 init_storageScanBudget();
 init_storageRouteExecution();
@@ -109289,6 +109350,12 @@ var NOT_ADMITTED = {
   reason: "session_agent_not_admitted"
 };
 var UNCHECKED = { ok: false, status: 503, error: "Who may ask could not be checked just now. Try again shortly." };
+var ANSWER_FIRST = {
+  ok: false,
+  status: 403,
+  error: "Answer at least one question to ask the Session Agent.",
+  reason: "session_agent_answer_first"
+};
 var SESSION_AGENT_SIGNED_OUT = Object.freeze({ perNetworkPerDay: 10, perSessionPerDay: 300, bodyBytes: 4096 });
 var SIGN_IN_TO_ASK = { error: "Sign in to ask the Session Agent.", reason: "session_agent_sign_in_required" };
 var SIGNED_OUT_LIMIT = {
@@ -109320,6 +109387,12 @@ var resolveAsker = async ({ setting, config, address: address3, aiScope, access:
     if (result.ok) return { ok: true, answers: audience.answers, audience: index };
   }
   return NOT_ADMITTED;
+};
+var requireAnswered = async ({ env, slug, setting, asker, address: address3, deps }) => {
+  if (!asker.ok || asker.audience === "admin" || !sessionAgentAskersMustHaveAnswered(setting)) return asker;
+  const answered = await (deps.readResponderHasAnswered || readResponderHasAnswered)({ env, slug, responder: address3 });
+  if (answered === null) return UNCHECKED;
+  return answered ? asker : ANSWER_FIRST;
 };
 var TEXT_FIELDS = ["overview", "title", "label", "summary", "description"];
 var resultsText = (artifact) => {
@@ -109596,7 +109669,7 @@ var dispatchSessionAgentRoute = async ({ path, body, config, slug, address: addr
         address: address3,
         aiScope: scopes?.ai === true,
         access: accessFor({ env, config, slug, address: address3, scopes, deps })
-      }),
+      }).then((admitted) => requireAnswered({ env, slug, setting, asker: admitted, address: address3, deps })),
       canOptOut(address3) ? store(env, slug, "read", { address: address3 }) : { ok: true, body: {} }
     ]);
     if (!asker2.ok && asker2.status === 503) return json12({ error: asker2.error }, 503);
@@ -109609,6 +109682,8 @@ var dispatchSessionAgentRoute = async ({ path, body, config, slug, address: addr
       // Only someone signed in with an address has an address to leave off.
       ...canOptOut(address3) ? { unattributed: own.body.unattributed === true } : {},
       recording: sessionAgentStoresChats(setting),
+      // Admitted but not answered yet, where only those who have answered may ask.
+      ...asker2.reason === ANSWER_FIRST.reason ? { answerFirst: true } : {},
       ...closed ? { closed } : {},
       ...signedOut ? { signedOut: true } : {}
     });
@@ -109654,12 +109729,19 @@ var dispatchSessionAgentRoute = async ({ path, body, config, slug, address: addr
     });
     if (!preflight?.ok) return preflight?.response || json12({ error: "Current authorization check failed." }, 403);
     currentScopes = { ...scopes, ai: preflight.tokenHasScope === true };
-    asker = await resolveAsker({
+    asker = await requireAnswered({
+      env,
+      slug,
       setting,
-      config,
       address: address3,
-      aiScope: preflight.tokenHasScope === true,
-      access: accessFor({ env, config, slug, address: address3, scopes: currentScopes, deps })
+      deps,
+      asker: await resolveAsker({
+        setting,
+        config,
+        address: address3,
+        aiScope: preflight.tokenHasScope === true,
+        access: accessFor({ env, config, slug, address: address3, scopes: currentScopes, deps })
+      })
     });
     if (!asker.ok) return json12({ error: asker.error, ...asker.reason ? { reason: asker.reason } : {} }, asker.status);
     countQuestion = () => preflight.count?.();

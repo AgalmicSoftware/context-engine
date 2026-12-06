@@ -1017,3 +1017,57 @@ describe('names shown signed out, back on a released bundle', () => {
     }, 120000);
   });
 });
+
+// Only people who have answered may ask the Session Agent. A released bundle
+// knows no such field: there the whole setting reads as not valid, so the
+// agent is off for the session, never open to people who haven't answered,
+// and a save that sends it is refused; back here, the setting stands.
+describe('the Session Agent for people who have answered, back on a released bundle', () => {
+  let tempDir;
+  const bundles = {};
+  const testResponse = globalThis.Response;
+  const refs = [['the live bundle', live], ['the pinned bundle', pinned]];
+  beforeAll(async () => {
+    globalThis.Response = (await fetch('data:,')).constructor;
+    tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ce-way-back-answered-only-'));
+    for (const ref of new Set(refs.map(([, ref]) => ref).filter(Boolean))) bundles[ref] = await loadBundle(ref, tempDir);
+  }, 120000);
+  afterAll(async () => {
+    globalThis.Response = testResponse;
+    if (tempDir) await fs.rm(tempDir, { recursive: true, force: true });
+  });
+
+  describe.each(refs)('on %s', (_name, ref) => {
+    (ref ? it : it.skip)('is on here, off there with the setting refused, and on again here', async () => {
+      const session = await drill();
+      try {
+        await session.kv.put(`session:${slug}:config`, JSON.stringify(session.config));
+        const current = session.current();
+        const person = session.client(member);
+        const status = async () => person.request('/session-agent/status', { method: 'POST', auth: true, body: {} });
+        const sessionAgent = {
+          audiences: [{ who: { match: 'any', conditions: [{ kind: 'agent_grant_scope', scope: 'ai' }] }, answers: 'general' }],
+          askersMustHaveAnswered: true,
+        };
+        expect(await session.signed(current, 'set-config', { config: { sessionAgent } })).toEqual({ status: 200, body: { ok: true } });
+        expect((await session.readConfig()).sessionAgent).toEqual(sessionAgent);
+        expect(await status()).toMatchObject({ on: true });
+
+        // Back on the released bundle: no Session Agent at all, and the setting can't be saved.
+        const previous = session.released(bundles[ref]);
+        expect(await status()).toMatchObject({ on: false });
+        const refused = await session.signed(previous, 'set-config', { config: { sessionAgent } });
+        expect([refused.status, refused.body.error]).toEqual([
+          400, 'Invalid Session Agent setting: The Session Agent setting has an unknown field: askersMustHaveAnswered.',
+        ]);
+
+        // This Worker again: the setting stands and the agent is on.
+        session.current();
+        expect((await session.readConfig()).sessionAgent).toEqual(sessionAgent);
+        expect(await status()).toMatchObject({ on: true });
+      } finally {
+        session.end();
+      }
+    }, 120000);
+  });
+});

@@ -50,6 +50,8 @@ export const FEATURES = Object.freeze([
   'recovery_key_export',
   'response_upload_receipts',
   'results_analysis_retry_v1',
+  // sessionAgent.askersMustHaveAnswered lets only people who have answered ask; an older Worker refuses the setting.
+  'session_agent_answered_only',
   // Chats with the Session Agent can be stored, read by admins and cleared.
   'session_agent_chats',
   // People who aren't signed in may ask the Session Agent, where its setting allows.

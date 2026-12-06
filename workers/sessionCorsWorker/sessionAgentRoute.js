@@ -1,6 +1,6 @@
 import {
-  SESSION_AGENT_LIMITS, buildSessionAgentMessages, sessionAgentContextLimits, sessionAgentMinAnswers, sessionAgentOpenToAnyone,
-  sessionAgentSettingOf, sessionAgentStoresChats,
+  SESSION_AGENT_LIMITS, buildSessionAgentMessages, sessionAgentAskersMustHaveAnswered, sessionAgentContextLimits, sessionAgentMinAnswers,
+  sessionAgentOpenToAnyone, sessionAgentSettingOf, sessionAgentStoresChats,
 } from '../../shared/sessionAgent.mjs';
 import { namesSomeone } from '../../shared/sessionAgentExport.mjs';
 import { buildSessionEndedResponse } from '../shared/sessionLifecycle.mjs';
@@ -21,6 +21,7 @@ import { sessionContextNotes } from '../../shared/sessionContextText.mjs';
 import { canOptOut } from './sessionAgentOptOuts.js';
 import { isListedResultsBuilder } from './resultsBuild.js';
 import { callSessionConfigCoordinator } from './sessionConfigAuthority.js';
+import { readResponderHasAnswered } from './sessionWriteCoordinator.js';
 import { resolveAiDailyLimit } from './aiRateLimitPolicy.js';
 import { resolveAnonymousIpDailyLimit } from './anonymousRateLimitPolicy.js';
 import { RESULTS_ANALYSIS_SCAN_LIMITS } from './storageScanBudget.js';
@@ -57,6 +58,10 @@ const NOT_ADMITTED = {
 };
 
 const UNCHECKED = { ok: false, status: 503, error: 'Who may ask could not be checked just now. Try again shortly.' };
+
+const ANSWER_FIRST = {
+  ok: false, status: 403, error: 'Answer at least one question to ask the Session Agent.', reason: 'session_agent_answer_first',
+};
 
 // Asking without signing in spends the session's AI for people it can't
 // name, so it is bounded twice a day: by network address, and for the session
@@ -105,6 +110,18 @@ const resolveAsker = async ({ setting, config, address, aiScope, access }) => {
     if (result.ok) return { ok: true, answers: audience.answers, audience: index };
   }
   return NOT_ADMITTED;
+};
+
+// Where the setting says so, someone who isn't an admin may ask only once they
+// have stored an answer in the session, under the address they are signed in
+// with: on the page, through the MCP or as an agent alike. Admins may always
+// ask, to try the agent out. Whether they have answered is read from their own
+// receipt store, one read; one that can't be read refuses, to be tried again.
+const requireAnswered = async ({ env, slug, setting, asker, address, deps }) => {
+  if (!asker.ok || asker.audience === 'admin' || !sessionAgentAskersMustHaveAnswered(setting)) return asker;
+  const answered = await (deps.readResponderHasAnswered || readResponderHasAnswered)({ env, slug, responder: address });
+  if (answered === null) return UNCHECKED;
+  return answered ? asker : ANSWER_FIRST;
 };
 
 // The published results analysis as lines of plain text, without IDs.
@@ -432,7 +449,7 @@ export const dispatchSessionAgentRoute = async ({ path, body, config, slug, addr
     const [asker, own] = await Promise.all([
       closed || !openToThem ? { ok: false } : resolveAsker({
         setting, config, address, aiScope: scopes?.ai === true, access: accessFor({ env, config, slug, address, scopes, deps }),
-      }),
+      }).then((admitted) => requireAnswered({ env, slug, setting, asker: admitted, address, deps })),
       canOptOut(address) ? store(env, slug, 'read', { address }) : { ok: true, body: {} },
     ]);
     if (!asker.ok && asker.status === 503) return json({ error: asker.error }, 503);
@@ -445,6 +462,8 @@ export const dispatchSessionAgentRoute = async ({ path, body, config, slug, addr
       // Only someone signed in with an address has an address to leave off.
       ...(canOptOut(address) ? { unattributed: own.body.unattributed === true } : {}),
       recording: sessionAgentStoresChats(setting),
+      // Admitted but not answered yet, where only those who have answered may ask.
+      ...(asker.reason === ANSWER_FIRST.reason ? { answerFirst: true } : {}),
       ...(closed ? { closed } : {}),
       ...(signedOut ? { signedOut: true } : {}),
     });
@@ -482,8 +501,11 @@ export const dispatchSessionAgentRoute = async ({ path, body, config, slug, addr
     });
     if (!preflight?.ok) return preflight?.response || json({ error: 'Current authorization check failed.' }, 403);
     currentScopes = { ...scopes, ai: preflight.tokenHasScope === true };
-    asker = await resolveAsker({
-      setting, config, address, aiScope: preflight.tokenHasScope === true, access: accessFor({ env, config, slug, address, scopes: currentScopes, deps }),
+    asker = await requireAnswered({
+      env, slug, setting, address, deps,
+      asker: await resolveAsker({
+        setting, config, address, aiScope: preflight.tokenHasScope === true, access: accessFor({ env, config, slug, address, scopes: currentScopes, deps }),
+      }),
     });
     if (!asker.ok) return json({ error: asker.error, ...(asker.reason ? { reason: asker.reason } : {}) }, asker.status);
     countQuestion = () => preflight.count?.();

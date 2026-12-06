@@ -627,21 +627,13 @@ export class SessionWriteCoordinator {
         return jsonResponse({ error: 'Invalid upload receipt settlement.' }, 400);
       }
     }
-    const secret = toTrimmedString(this.env?.TOKEN_HMAC_SECRET);
-    if (!secret) return jsonResponse({ error: 'Upload receipt coordination is unavailable.', reason: 'upload_receipt_unavailable' }, 503);
+    const mac = await this.uploadReceiptMac();
+    if (!mac) return jsonResponse({ error: 'Upload receipt coordination is unavailable.', reason: 'upload_receipt_unavailable' }, 503);
     // Diagnostics must not block receipt durability. In particular, a daily
     // renewal during settle must never turn an already-stored answer into a retry.
     if (reserve) {
       try { await registerUploadReceiptStore(this, payload?.diagnostics); } catch { /* best-effort diagnostics only */ }
     }
-    // Low-entropy answers must not be guessable from a copy of coordinator
-    // storage. Neither the request ID nor an unsalted content digest is retained.
-    const encoder = new TextEncoder();
-    const algorithm = { name: 'HMAC', hash: 'SHA-256' };
-    const master = await this.crypto.subtle.importKey('raw', encoder.encode(secret), algorithm, false, ['sign']);
-    const derived = await this.crypto.subtle.sign('HMAC', master, encoder.encode('ce-upload-receipt-v1'));
-    const macKey = await this.crypto.subtle.importKey('raw', derived, algorithm, false, ['sign']);
-    const mac = async (domain, value) => bytesToHex(new Uint8Array(await this.crypto.subtle.sign('HMAC', macKey, encoder.encode(`${domain}:${value}`))));
     const key = `${UPLOAD_RECEIPT_PREFIX}${await mac('request', requestId)}`;
     if (reserve) payloadDigest = await mac('payload', payloadDigest);
     const questionKeys = await Promise.all([...new Set(questionIds)].map((id) => mac('question', id)));
@@ -726,6 +718,32 @@ export class SessionWriteCoordinator {
     await this.scheduleUploadReceiptCleanup();
     const { status, ...body } = result;
     return jsonResponse(body, status);
+  }
+
+  // Low-entropy answers must not be guessable from a copy of coordinator
+  // storage. Neither the request ID nor an unsalted content digest is retained.
+  // Null when the Worker has no secret to key them with.
+  async uploadReceiptMac() {
+    const secret = toTrimmedString(this.env?.TOKEN_HMAC_SECRET);
+    if (!secret) return null;
+    const encoder = new TextEncoder();
+    const algorithm = { name: 'HMAC', hash: 'SHA-256' };
+    const master = await this.crypto.subtle.importKey('raw', encoder.encode(secret), algorithm, false, ['sign']);
+    const derived = await this.crypto.subtle.sign('HMAC', master, encoder.encode('ce-upload-receipt-v1'));
+    const macKey = await this.crypto.subtle.importKey('raw', derived, algorithm, false, ['sign']);
+    return async (domain, value) => bytesToHex(new Uint8Array(await this.crypto.subtle.sign('HMAC', macKey, encoder.encode(`${domain}:${value}`))));
+  }
+
+  // Whether this person has stored an answer in the session: read from the
+  // counts each settled answer adds to, which never expire or go down.
+  async readUploadAnswered(payload) {
+    const responder = toTrimmedString(payload?.responder).toLowerCase();
+    if (!responder) return jsonResponse({ error: 'Invalid upload receipt request.' }, 400);
+    const mac = await this.uploadReceiptMac();
+    if (!mac) return jsonResponse({ error: 'Upload receipt coordination is unavailable.', reason: 'upload_receipt_unavailable' }, 503);
+    const person = await mac('responder', responder);
+    const counts = await Promise.all([uploadCountKey(person), uploadCountKey(person, '', true)].map((key) => this.state.storage.get(key)));
+    return jsonResponse({ ok: true, answered: counts.some((count) => Number(count) > 0) });
   }
 
   async readUploadReceiptDiagnostics() {
@@ -3715,6 +3733,7 @@ export class SessionWriteCoordinator {
       if (url.hostname !== 'session-coordinator.internal') return jsonResponse({ error: 'Not found.' }, 404);
       if (url.pathname.startsWith('/upload-receipts/index/')) return dispatchUploadReceiptIndex(this, url.pathname, payload);
       if (url.pathname === '/upload-receipts/diagnostics') return this.readUploadReceiptDiagnostics();
+      if (url.pathname === '/upload-receipts/answered') return this.readUploadAnswered(payload);
       if (url.pathname === '/upload-receipts/reserve') return this.executeUploadReceipt(payload);
       if (url.pathname === '/upload-receipts/settle') return this.executeUploadReceipt(payload, 'settle');
       if (url.pathname === '/upload-receipts/withdraw') return this.executeUploadReceipt(payload, 'withdraw');
@@ -4056,6 +4075,30 @@ export const coordinateResponseUploadReceipt = async ({ env, slug, responder, op
   } catch (error) {
     logCoordinatorFailure(`upload-receipts/${operation}`, error);
     return unavailable;
+  }
+};
+
+/**
+ * Whether this person has stored an answer in the session, from their own
+ * receipt store: one read, however many answers the session holds. Null when
+ * it can't be read, which callers treat as not known.
+ */
+export const readResponderHasAnswered = async ({ env, slug, responder } = {}) => {
+  const address = toTrimmedString(responder).toLowerCase();
+  if (!address || !env?.CE_SESSION_COORDINATOR) return null;
+  try {
+    const store = await sha256Hex(`upload-receipts:${resolveCoordinatorSessionSlugStorageKey(slug)}:${address}`);
+    const stub = env.CE_SESSION_COORDINATOR.get(env.CE_SESSION_COORDINATOR.idFromName(store));
+    const response = await stub.fetch('https://session-coordinator.internal/upload-receipts/answered', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ responder: address }),
+    });
+    const body = await response.json();
+    if (response.ok && body?.ok === true && typeof body.answered === 'boolean') return body.answered;
+    logCoordinatorFailure('upload-receipts/answered', new Error('Unexpected reply.'), { status: response.status });
+    return null;
+  } catch (error) {
+    logCoordinatorFailure('upload-receipts/answered', error);
+    return null;
   }
 };
 

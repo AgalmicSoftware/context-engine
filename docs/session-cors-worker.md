@@ -3464,7 +3464,14 @@ Signed login/bootstrap requests:
   their address off exported items. While the session records chats, `ask` can
   store one, and admins read them with `GET /admin/session-agent/chats`. Without
   a sign-in, `status` and `ask` answer where the session's setting and its own
-  rules allow, named with `?slug=` and bounded by two daily limits. See
+  rules allow, named with `?slug=` and bounded by two daily limits. With
+  `sessionAgent.askersMustHaveAnswered: true`, only admins and people who have
+  stored an answer in the session may ask, read from the asker's own upload
+  receipt counts in the session coordinator (one Durable Object read a
+  question); `ask` refuses anyone else with `403`
+  (`session_agent_answer_first`) before any count, payment step or AI call,
+  `status` carries `answerFirst: true`, and a read that fails answers `503`.
+  Workers that take the field list `session_agent_answered_only`. See
   [session-agent.md](session-agent.md).
   - A session may have the Session Agent answer on Cloudflare Workers AI by
     setting `ai.models["session-agent"]` to `{ provider: "workers-ai", model }`
