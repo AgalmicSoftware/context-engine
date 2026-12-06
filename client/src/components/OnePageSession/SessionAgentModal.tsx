@@ -25,6 +25,7 @@ import {
   sessionAgentFullerAnswersNote,
 } from './sessionAgentWording';
 import {
+  ANSWER_FIRST,
   askSessionAgent,
   readSessionAgentStatus,
   sessionAgentWorkerUrl,
@@ -408,7 +409,9 @@ export default function SessionAgentModal({
         <p>
           {status.signedOut
             ? tr('Sign in to ask the Session Agent.')
-            : tr('The Session Agent isn’t open to you in this session.')}
+            : status.answerFirst
+              ? ANSWER_FIRST()
+              : tr('The Session Agent isn’t open to you in this session.')}
         </p>
         {status.signedOut && onSignIn ? (
           <div>

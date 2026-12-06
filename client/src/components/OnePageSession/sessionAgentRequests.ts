@@ -24,6 +24,8 @@ export type SessionAgentStatus = {
   recording: boolean;
   /** Asked for without signing in: answers are General at most, and there are no switches. */
   signedOut: boolean;
+  /** Only people who have answered may ask, and they haven't yet. */
+  answerFirst: boolean;
 };
 
 /** What to keep of one chat: with the asker's address or without, and a name if they gave one; null keeps nothing. */
@@ -81,6 +83,9 @@ const questionsOf = (value: unknown) =>
     return QUESTION_ID.test(id) && question ? [{ id, question }] : [];
   });
 
+/** Why someone signed in isn't answered where only people who have answered may ask. */
+export const ANSWER_FIRST = () => tr('Answer at least one question to ask the Session Agent.');
+
 /** The Worker asks for a sign-in: thrown for someone not signed in whom it won't answer as they are. */
 export class SignInToAsk extends Error {}
 
@@ -115,6 +120,7 @@ const post = async (path: string, body: Record<string, unknown>, options: Sessio
   // A Session Worker from before signed-out asking answers 401 too.
   if (!options.account && response.status === 401) throw new SignInToAsk(tr('Sign in to ask the Session Agent.'));
   if (!response.ok) {
+    if (result.reason === 'session_agent_answer_first') throw new Error(ANSWER_FIRST());
     throw new Error(
       toStr(result.error) ||
         tr('The Session Worker couldn’t answer ({status}). Try again.', { status: response.status }),
@@ -133,6 +139,7 @@ const SIGN_IN_FIRST: SessionAgentStatus = {
   closed: null,
   recording: false,
   signedOut: true,
+  answerFirst: false,
 };
 
 export const readSessionAgentStatus = async (options: SessionAgentRequestOptions): Promise<SessionAgentStatus> => {
@@ -154,6 +161,7 @@ export const readSessionAgentStatus = async (options: SessionAgentRequestOptions
     closed: result.closed === 'session_ended' || result.closed === 'ai_disabled' ? result.closed : null,
     recording: result.recording === true,
     signedOut: !options.account,
+    answerFirst: result.answerFirst === true,
   };
 };
 

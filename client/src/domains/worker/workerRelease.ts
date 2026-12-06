@@ -140,17 +140,18 @@ export const readWorkerTakesGptLive11 = async (
   return found.unavailable ? null : found.features.includes(GPT_LIVE_1_1_FEATURE);
 };
 
-/** Which Session Agent options the Session Worker accepts (0.9.11 on); neither when it can't be read. */
+/** Which Session Agent options the Session Worker accepts (0.9.11 on); none when it can't be read. */
 export const readWorkerSessionAgentOptions = async (
   workerOrigin: string,
   sessionSlug: string,
   fetchImpl?: typeof fetch,
-): Promise<{ recordChats: boolean; anyoneCanAsk: boolean }> => {
-  if (!workerOrigin) return { recordChats: false, anyoneCanAsk: false };
+): Promise<{ recordChats: boolean; anyoneCanAsk: boolean; answeredOnly: boolean }> => {
+  if (!workerOrigin) return { recordChats: false, anyoneCanAsk: false, answeredOnly: false };
   const { features } = await readWorkerCapabilities(workerOrigin, sessionSlug, fetchImpl ? { fetchImpl } : {});
   return {
     recordChats: features.includes('session_agent_chats'),
     anyoneCanAsk: features.includes('session_agent_signed_out'),
+    answeredOnly: features.includes('session_agent_answered_only'),
   };
 };
 

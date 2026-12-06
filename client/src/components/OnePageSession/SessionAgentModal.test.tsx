@@ -38,6 +38,7 @@ jest.mock('../../utilities/useWhisper', () => ({
 }));
 
 jest.mock('./sessionAgentRequests', () => ({
+  ANSWER_FIRST: jest.requireActual<typeof import('./sessionAgentRequests')>('./sessionAgentRequests').ANSWER_FIRST,
   readSessionAgentStatus: jest.fn(),
   askSessionAgent: jest.fn(),
   setSessionAgentOptOut: jest.fn(),
@@ -69,6 +70,7 @@ const member: SessionAgentStatus = {
   closed: null,
   recording: false,
   signedOut: false,
+  answerFirst: false,
 };
 const reply = (answer: string, read = { context: 0, results: false, answers: 0 }, note = ''): SessionAgentReply => ({
   answer,
@@ -646,6 +648,15 @@ describe('SessionAgentModal', () => {
     expect(await dialog.findByText('Sign in to ask the Session Agent.')).toBeInTheDocument();
     expect(dialog.queryByLabelText('Your question')).not.toBeInTheDocument();
     expect(dialog.queryByRole('switch')).not.toBeInTheDocument();
+  });
+
+  it('tells someone signed in to answer first where only people who have answered may ask', async () => {
+    readStatus.mockResolvedValue({ ...member, answers: null, audience: null, answerFirst: true });
+    render(<SessionAgentModal {...OPTIONS} onClose={() => {}} />);
+    const dialog = within(await screen.findByRole('dialog', { name: 'Session Agent' }));
+    expect(await dialog.findByText('Answer at least one question to ask the Session Agent.')).toBeInTheDocument();
+    expect(dialog.queryByLabelText('Your question')).not.toBeInTheDocument();
+    expect(dialog.queryByTestId('ce-session-agent-sign-in')).not.toBeInTheDocument();
   });
 
   it('offers to try again when it can’t say how it would answer', async () => {

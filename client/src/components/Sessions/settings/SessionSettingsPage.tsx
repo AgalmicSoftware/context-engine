@@ -278,7 +278,11 @@ const SessionSettingsPage = ({
   // Null while unknown.
   const [workerTakesGptLive11, setWorkerTakesGptLive11] = useState<boolean | null>(null);
   // Which Session Agent options it accepts; an older one would refuse the whole save, so they aren't offered there.
-  const [workerAgentOptions, setWorkerAgentOptions] = useState({ recordChats: false, anyoneCanAsk: false });
+  const [workerAgentOptions, setWorkerAgentOptions] = useState({
+    recordChats: false,
+    anyoneCanAsk: false,
+    answeredOnly: false,
+  });
   useEffect(() => {
     let stale = false;
     setWorkerRelease('');
@@ -295,7 +299,7 @@ const SessionSettingsPage = ({
     setWorkerTakesVoiceContext(null);
     setWorkerTakesQuestionOrder(null);
     setWorkerTakesGptLive11(null);
-    setWorkerAgentOptions({ recordChats: false, anyoneCanAsk: false });
+    setWorkerAgentOptions({ recordChats: false, anyoneCanAsk: false, answeredOnly: false });
     void readWorkerReleaseLabel(workerOrigin, sessionSlug, fetchImpl).then((release) => {
       if (!stale) setWorkerRelease(release);
     });
@@ -810,6 +814,7 @@ const SessionSettingsPage = ({
                 sbtChainId={usesSbtDefaults(draft) ? Number(saved?.networkChainId) || 0 : 0}
                 recordChatsSupported={workerAgentOptions.recordChats}
                 anyoneCanAskSupported={workerAgentOptions.anyoneCanAsk}
+                answeredOnlySupported={workerAgentOptions.answeredOnly}
               />
             ) : (
               <p className={styles.hint} data-testid="ce-settings-session-agent-locked">

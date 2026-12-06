@@ -116,6 +116,7 @@ describe('sessionAgentRequests', () => {
       closed: null,
       recording: false,
       signedOut: false,
+      answerFirst: false,
     });
     expect(fetchWorker.mock.calls[0][0]).toBe('https://worker.example/session-agent/status');
     reply(200, { on: true, answers: 'everything', audience: 'owner' });
@@ -129,6 +130,7 @@ describe('sessionAgentRequests', () => {
       closed: null,
       recording: false,
       signedOut: false,
+      answerFirst: false,
     });
     reply(200, {
       on: true,
@@ -229,6 +231,18 @@ describe('sessionAgentRequests', () => {
       global.fetch = realFetch;
       forgetGroupReadHeader('https://worker.example', 'salon');
     }
+  });
+
+  it('says to answer first where only people who have answered may ask, in the page’s language', async () => {
+    reply(200, { on: true, answers: null, audience: null, optedOut: false, unattributed: false, answerFirst: true });
+    await expect(readSessionAgentStatus(OPTIONS)).resolves.toEqual(
+      expect.objectContaining({ answers: null, answerFirst: true }),
+    );
+    // The page's own sentence, which is translated, not the Worker's English one.
+    reply(403, { error: 'Worker words.', reason: 'session_agent_answer_first' });
+    await expect(askSessionAgent('Why?', OPTIONS)).rejects.toThrow(
+      'Answer at least one question to ask the Session Agent.',
+    );
   });
 
   it('throws the Worker’s own sentence, or says which status failed', async () => {

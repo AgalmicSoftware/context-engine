@@ -12,6 +12,10 @@ All notable changes to this project will be documented in this file.
 
 - `join_session` and `get_session` say when a session's agent answers only people who have answered, and report `anyoneCanAsk: false` then.
 
+### Site — available when the site deploys
+
+- **A switch for it.** The Session Agent's settings in `/new` and Settings have **Only people who have answered can ask**, with its description in the "?", in Settings only where the Worker takes it. While it is on, **Anyone can ask** is hidden. The Session Agent dialog tells someone who hasn't answered to answer first. In English and the 20 other languages.
+
 ## [0.9.54] - 2026-12-05
 
 A session's admins can let people who are not signed in see the usernames participants set. The setting is off unless turned on, needs a Worker update, and shows names only where the session's own reading rule admits someone signed out. The MCP takes version 0.9.54 because shared lists it bundles changed; its tools are the same.
