@@ -84,8 +84,11 @@ describe('session listing', () => {
   });
 
   it('lists one test session, the agent one, and still opens the RA test session from its links', () => {
-    // EDDY, the salon and the agent test session; the demo and the RA test session are off every list.
-    expect(buildSessionListOptions({ slugs: Object.keys(KNOWN_SESSIONS) }).map(({ slug }) => slug)).toEqual(LISTED);
+    // EDDY, the salon, the agent test session and Coevolution; the demo and the RA test session are off every list.
+    expect(buildSessionListOptions({ slugs: Object.keys(KNOWN_SESSIONS) }).map(({ slug }) => slug)).toEqual([
+      ...LISTED,
+      'coevcon',
+    ]);
     expect(isListedSession('rxc-ra-test-5')).toBe(false);
     // Not retired: a browser that remembers it keeps it, and the lists show it while it is the current choice.
     expect(RETIRED_SESSION_SLUGS).not.toContain('rxc-ra-test-5');
