@@ -21,7 +21,6 @@ import {
   KAMI_GLOSSARY_URL,
   SESSION_AGENT_ABOUT,
   SESSION_AGENT_KAMI,
-  sessionAgentAgentPrompt,
   sessionAgentFullerAnswersNote,
 } from './sessionAgentWording';
 import {
@@ -166,7 +165,21 @@ const agentSessionLink = (sessionSlug: string, workerUrl: string): string | null
 };
 
 /**
- * The prompt a person gives their own AI agent to ask this Session Agent: the whole block copies it, and its icon
+ * What a person copies for their own AI agent, so that it answers questions about this session with its own
+ * model: it reads the questions and the answers it may read through the MCP, at the person's cost and not the
+ * session's. It carries no key and no question, and the agent reads as its own account, as `mcp/README.md`
+ * sets it up. It is told not to ask the Session Agent, which runs on the session's key. Kept in this file,
+ * which loads only with the dialog.
+ */
+const sessionAgentAgentPrompt = (sessionLink: string): string =>
+  'Add the Context Engine MCP server (npx -y --prefer-online @agalmic/contextengine@latest). ' + // i18n-ignore: AI prompt
+  `Then use join_session with ${sessionLink}. To answer my questions about this session, call list_questions with filter all, ` +
+  'pull the answers you need with get_session_data (pass questionIds) and reason over them yourself. ' + // i18n-ignore: AI prompt
+  'Do not call ask_session_agent: it runs on the session’s AI key. ' + // i18n-ignore: AI prompt
+  'If get_session_data is not available, or gives only your own answers, tell me so and stop.'; // i18n-ignore: AI prompt
+
+/**
+ * The prompt a person gives their own AI agent to work over this session: the whole block copies it, and its icon
  * shows a tick for a moment. Copying the prompt sends nothing anywhere. Where copying is refused, the words are
  * selected to copy by hand, and a click that ends a selection of some of them leaves that selection be.
  */

@@ -764,8 +764,11 @@ describe('SessionAgentModal', () => {
     // The session's link names the Worker the dialog asks: an unlisted session can't be found without it.
     const prompt =
       'Add the Context Engine MCP server (npx -y --prefer-online @agalmic/contextengine@latest). Then use ' +
-      `join_session with ${window.location.origin}/session/salon?worker=https%3A%2F%2Fsalon-worker.example and ` +
-      "ask this session's Session Agent with ask_session_agent.";
+      `join_session with ${window.location.origin}/session/salon?worker=https%3A%2F%2Fsalon-worker.example. ` +
+      'To answer my questions about this session, call list_questions with filter all, pull the answers you need ' +
+      'with get_session_data (pass questionIds) and reason over them yourself. Do not call ask_session_agent: it ' +
+      'runs on the session’s AI key. If get_session_data is not available, or gives only your own answers, tell ' +
+      'me so and stop.';
     // One prompt, its words on screen: no key, no question and no second copy button.
     expect(block).toHaveAccessibleDescription(prompt);
     expect(dialog.getByText('Paste this into your AI agent:')).toBeInTheDocument();
@@ -821,7 +824,7 @@ describe('SessionAgentModal', () => {
     let dialog = within(await screen.findByRole('dialog', { name: 'Session Agent' }));
     fireEvent.click(await dialog.findByRole('button', { name: 'Use with an agent' }));
     expect(await dialog.findByRole('button', { name: 'Copy prompt' })).toHaveAccessibleDescription(
-      expect.stringContaining(`join_session with ${window.location.origin}/session/${slug} and ask`),
+      expect.stringContaining(`join_session with ${window.location.origin}/session/${slug}. To answer`),
     );
     cleanup();
 

@@ -302,7 +302,9 @@ and `join_session` lists the ones open to you as `youMay`:
 You can also add statements.
 
 A session may have its own Session Agent, which answers questions about the
-session; ask it with `ask_session_agent`. Chats with a session's agent can be
+session; ask it with `ask_session_agent`. The session pays for each answer.
+To work over what people answered with your own model instead, use
+`list_questions` and then `get_session_data` for the questions you need. Chats with a session's agent can be
 recorded when the session's recording setting is on. `join_session` and
 `get_session` show the setting as `sessionAgent.recording`. While it is on, a
 question you ask and its answer are stored for the session's organisers, who
