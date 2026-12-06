@@ -1,5 +1,5 @@
 import { signBackupPage, signBackupCursor, authenticateBackupCursor } from './sessionBackupAuthentication.js';
-import { callSessionConfigCoordinator } from './sessionConfigAuthority.js';
+import { callSessionConfigCoordinator, noteSessionAnswerStore } from './sessionConfigAuthority.js';
 import { coordinateWorkerGroupBackup } from './workerGroups.js';
 import { resolveCanonicalWorkerSessionIdHex } from './sessionConfigMutation.js';
 import { sessionSlugStorageKey } from './sessionSlugResolution.js';
@@ -110,7 +110,7 @@ export const exportSessionBackup = async ({ env, slug, expectedAuthority, cursor
   }
   const budget = createStorageExportBudget();
   const rawIndex = getStorageIndexBinding(env);
-  const index = rawIndex ? budget.wrap(rawIndex) : null;
+  let index = rawIndex ? budget.wrap(rawIndex) : null;
   if (!index?.list || !index?.get) fail('Backup storage is unavailable.', 503);
   const readExport = async () => {
     const result = await callSessionConfigCoordinator({ env, slug, path: 'backup/export', expectedAuthority });
@@ -123,6 +123,12 @@ export const exportSessionBackup = async ({ env, slug, expectedAuthority, cursor
     current = await readExport();
   }
   const coordinator = current.body.coordinator;
+  const answerStore = coordinator.configAuthority.config?.answerStore;
+  if (answerStore) {
+    // The archive reads answers from the coordinator, where this config says they are.
+    noteSessionAnswerStore(env, slug, coordinator.configAuthority.config);
+    index = budget.wrap(getStorageIndexBinding(env));
+  }
   const sessionId = resolveCanonicalWorkerSessionIdHex(coordinator.configAuthority.config);
   if (!sessionId) fail('The session has no canonical identity.');
   const prefix = `ce-backup:${keySlug}:`;
@@ -166,7 +172,8 @@ export const exportSessionBackup = async ({ env, slug, expectedAuthority, cursor
       !position.counts || !['records', 'payloads', 'owners', 'hidden', 'bytes'].every((key) => Number.isSafeInteger(position.counts[key]) && position.counts[key] >= 0) ||
       !Number.isFinite(Date.parse(position.exportedAt))) fail('Invalid backup cursor.', 400, 'backup_cursor_invalid');
   if (position.snapshotDigest !== snapshotDigest) fail('Session config or groups changed during backup. Restart the export.', 409, 'backup_session_changed');
-  const manifest = { type: 'ce_session_backup', version: 1, sessionSlug: keySlug, sessionId,
+  // Version 2 marks an archive whose answers restore into the coordinator; older Workers refuse it.
+  const manifest = { type: 'ce_session_backup', version: answerStore ? 2 : 1, ...(answerStore ? { answerStore } : {}), sessionSlug: keySlug, sessionId,
     exportedAt: position.exportedAt, workerBundle: env.CE_BUNDLE_SHA256 || null,
     // Conservatively require both bindings: restored active session keys and
     // older direct wrappers can still depend on the previous KEK.

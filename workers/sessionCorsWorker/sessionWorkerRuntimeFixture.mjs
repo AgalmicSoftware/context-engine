@@ -13,6 +13,12 @@ export const APP_ORIGIN = 'https://app.example';
 
 const cloneValue = (value) => (value === undefined ? undefined : structuredClone(value));
 
+// Set to `coordinator-v1`, every suite built on this fixture runs against a
+// session that keeps its answers in its coordinator; unset, against KV.
+export const ANSWER_STORE = process.env.CE_TEST_ANSWER_STORE || '';
+// For a test that writes or stubs KV answer rows directly; answerStoreRoutes.test.mjs covers the other format.
+export const KV_ANSWERS_ONLY = ANSWER_STORE ? { skip: 'writes KV answer rows directly' } : {};
+
 export const createMemoryKv = (seed = {}) => {
   const values = new Map(Object.entries(seed));
   const metadata = new Map();
@@ -50,39 +56,98 @@ export const createMemoryKv = (seed = {}) => {
   };
 };
 
-const createDurableStorage = () => {
+// A coordinator object's storage as the runtime gives it: keys kept sorted,
+// one operation at a time, a transaction undone whole if it throws. `rows`
+// counts what Cloudflare bills: a row per key read, listed, written or deleted.
+export const createDurableStorage = () => {
   const values = new Map();
+  const keys = [];
+  const rows = { read: 0, written: 0 };
+  let undo = null;
   let tail = Promise.resolve();
   const enqueue = (operation) => {
     const run = tail.then(operation);
     tail = run.catch(() => undefined);
     return run;
   };
-  const view = (target) => ({
-    get: async (key) => cloneValue(target.get(key)),
-    put: async (key, value) => target.set(key, cloneValue(value)),
+  const at = (key) => {
+    let low = 0;
+    let high = keys.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (keys[middle] < key) low = middle + 1;
+      else high = middle;
+    }
+    return low;
+  };
+  const remember = (key) => {
+    if (undo && !undo.has(key)) undo.set(key, values.has(key) ? { value: values.get(key) } : null);
+  };
+  const set = (key, value) => {
+    remember(key);
+    if (!values.has(key)) keys.splice(at(key), 0, key);
+    values.set(key, value);
+  };
+  const drop = (key) => {
+    if (!values.has(key)) return false;
+    remember(key);
+    keys.splice(at(key), 1);
+    values.delete(key);
+    return true;
+  };
+  const direct = {
+    get: async (key) => {
+      rows.read += 1;
+      return cloneValue(values.get(key));
+    },
+    put: async (key, value) => {
+      rows.written += 1;
+      set(key, cloneValue(value));
+    },
     // One key, or an array of keys answered with how many were there.
-    delete: async (key) => (Array.isArray(key) ? key.filter((name) => target.delete(name)).length : target.delete(key)),
+    delete: async (key) => {
+      rows.written += [key].flat().length;
+      return Array.isArray(key) ? key.filter(drop).length : drop(key);
+    },
     // As the runtime's list: sorted, `end` exclusive, `reverse` from the end.
-    list: async ({ prefix = '', startAfter = '', end = '', reverse = false, limit = Infinity } = {}) => new Map([...target]
-      .filter(([key]) => key.startsWith(prefix) && (!startAfter || key > startAfter) && (!end || key < end))
-      .sort(([left], [right]) => (left < right ? -1 : 1) * (reverse ? -1 : 1))
-      .slice(0, limit)
-      .map(([key, value]) => [key, cloneValue(value)])),
-  });
+    list: async ({ prefix = '', startAfter = '', end = '', reverse = false, limit = Infinity } = {}) => {
+      let from = at(prefix);
+      if (startAfter && startAfter >= prefix) from = at(startAfter) + (values.has(startAfter) ? 1 : 0);
+      let to = from;
+      if (prefix) to = Math.max(from, at(`${prefix}￿`));
+      else to = keys.length;
+      if (end) to = Math.min(to, at(end));
+      to = Math.max(from, to);
+      const names = reverse
+        ? keys.slice(Number.isFinite(limit) ? Math.max(from, to - limit) : from, to).reverse()
+        : keys.slice(from, Number.isFinite(limit) ? Math.min(to, from + limit) : to);
+      rows.read += names.length;
+      return new Map(names.map((key) => [key, cloneValue(values.get(key))]));
+    },
+  };
   return {
-    get: (key) => enqueue(() => view(values).get(key)),
-    put: (key, value) => enqueue(() => view(values).put(key, value)),
-    delete: (key) => enqueue(() => view(values).delete(key)),
-    list: (options) => enqueue(() => view(values).list(options)),
+    rows,
+    get: (key) => enqueue(() => direct.get(key)),
+    put: (key, value) => enqueue(() => direct.put(key, value)),
+    delete: (key) => enqueue(() => direct.delete(key)),
+    list: (options) => enqueue(() => direct.list(options)),
     setAlarm: async () => {},
     getAlarm: async () => null,
     transaction: (callback) => enqueue(async () => {
-      const staged = new Map([...values].map(([key, value]) => [key, cloneValue(value)]));
-      const result = await callback(view(staged));
-      values.clear();
-      for (const [key, value] of staged) values.set(key, value);
-      return result;
+      undo = new Map();
+      try {
+        return await callback(direct);
+      } catch (error) {
+        const changed = undo;
+        undo = null;
+        for (const [key, prior] of changed) {
+          if (prior) set(key, prior.value);
+          else drop(key);
+        }
+        throw error;
+      } finally {
+        undo = null;
+      }
     }),
   };
 };
@@ -120,6 +185,7 @@ export const buildPublicSessionConfig = ({ admin, overrides = {} }) => ({
     payloadAccessControl,
   },
   workerAuthority: { version: 1, participantScopes: ['storage', 'groups'], anonymousScopes: ['ai'] },
+  ...(ANSWER_STORE ? { answerStore: ANSWER_STORE } : {}),
   ...overrides,
 });
 
@@ -128,6 +194,7 @@ export const createSessionEnv = ({ configOverrides = {}, onCoordinatorFetch } = 
   const admin = Wallet.createRandom();
   const config = buildPublicSessionConfig({ admin: admin.address, overrides: configOverrides });
   const instances = new Map();
+  const storages = new Map();
   const env = {
     GROUP_KV: createMemoryKv({ [`session:${SLUG}:config`]: JSON.stringify(config) }),
     CE_STORAGE_INDEX_KV: createMemoryKv(),
@@ -137,7 +204,9 @@ export const createSessionEnv = ({ configOverrides = {}, onCoordinatorFetch } = 
       idFromName: (name) => `memory:${name}`,
       get: (id) => {
         if (!instances.has(id)) {
-          const coordinator = new SessionWriteCoordinator({ storage: createDurableStorage() }, env);
+          const storage = createDurableStorage();
+          storages.set(id, storage);
+          const coordinator = new SessionWriteCoordinator({ storage }, env);
           instances.set(id, {
             fetch: (input, init) => {
               const request = input instanceof Request ? input : new Request(input, init);
@@ -150,7 +219,7 @@ export const createSessionEnv = ({ configOverrides = {}, onCoordinatorFetch } = 
       },
     },
   };
-  return { admin, config, env };
+  return { admin, config, env, storages };
 };
 
 export const fetchWorker = (request, env) => sessionWorker.fetch(request, env, { waitUntil() {} });

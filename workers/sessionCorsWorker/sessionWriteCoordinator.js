@@ -38,7 +38,9 @@ import {
 } from '../shared/deployHelperCore.mjs';
 import { buildSafeSponsoredReceiptBody } from './sponsoredBootstrapGrantStore.js';
 import { runQueuedAutomaticResultsAnalysisJob, valueLooksEncrypted } from './resultsAnalysisGeneration.js';
-import { publishCloudflareOwnedStorageMetadata, scanLegacyStorageOwnerIds, setCloudflareStorageResourceHidden } from './storageRouteExecution.js';
+import {
+  buildIndexPrefix, getStorageIndexBinding, publishCloudflareOwnedStorageMetadata, scanLegacyStorageOwnerIds, setCloudflareStorageResourceHidden,
+} from './storageRouteExecution.js';
 import { storeContextCard } from './contextCard.js';
 import { finishContextPdfReading, removeContextSource } from './contextSourceRoute.js';
 import { SESSION_LINK_READING_SETTINGS as LINK_READING, claimSessionLinkReads, settleSessionLinkRead } from '../../shared/sessionLinkReading.mjs';
@@ -47,6 +49,8 @@ import { nextResultsJobAt, readResultsJob, runResultsJobs, startResultsJob } fro
 import { RESULTS_JOB_RUNNERS } from './resultsJobRunners.js';
 import { dispatchSessionAgentOptOutStore } from './sessionAgentOptOuts.js';
 import { dispatchSessionNamesStore } from './sessionNames.js';
+import { callAnswerStore, dispatchAnswerStore } from './answerStore.js';
+import { routeSessionAnswers, usesCoordinatorAnswers } from './answerStoreBinding.js';
 import { dispatchAgentSignInStore } from './agentSignInStore.js';
 import { dispatchSessionAgentHistoryStore } from './sessionAgentHistory.js';
 import { dispatchSessionFeedbackStore } from './sessionFeedback.js';
@@ -2856,12 +2860,20 @@ export class SessionWriteCoordinator {
         !normalizePublicSessionConfig(authority.config, slug)) throw new Error('Invalid authoritative session config.');
       return authority;
     });
-    if (current) return { config: current.config, revision: current.revision };
-    return this.serializeSessionConfigOperation(async () => {
+    const read = current ? { config: current.config, revision: current.revision } : await this.serializeSessionConfigOperation(async () => {
       await this.repairPendingSessionConfigProjection();
       const authority = await this.readSessionConfigAuthority(slug);
       return { config: authority?.config ?? null, revision: authority?.revision ?? 0 };
     });
+    this.routeAnswers(slug, read.config);
+    return read;
+  }
+
+  // Work that runs here reads a coordinator-format session's answers from this
+  // object's own storage (answerStore.js), never by calling itself.
+  routeAnswers(slug, config) {
+    this.keepsAnswers = usesCoordinatorAnswers(config);
+    routeSessionAnswers(this.env, slug, config, (operation, payload) => callAnswerStore(this.state.storage, operation, payload), { local: true });
   }
 
   async executeSessionConfigCurrent(payload) {
@@ -3150,6 +3162,20 @@ export class SessionWriteCoordinator {
         await this.repairPendingSessionConfigProjection();
       } catch (error) {
         return jsonResponse({ error: error.message || 'Session config projection is pending; retry.' }, error.status || 503);
+      }
+
+      // A session may move its answers into this object only before it has any:
+      // answers already in KV would no longer be read.
+      if (payload.mutation.incomingConfig?.answerStore !== undefined &&
+          (await this.state.storage.get(SESSION_CONFIG_AUTHORITY_KEY))?.config?.answerStore === undefined) {
+        let stored = null;
+        try {
+          stored = await getStorageIndexBinding(this.env)?.list({ prefix: buildIndexPrefix({ slug, resource: 'responses' }), limit: 1 });
+        } catch { /* refused below */ }
+        if (!stored) return jsonResponse({ error: 'Stored answers could not be checked; retry.' }, 503);
+        if (stored.keys?.length || stored.list_complete === false) {
+          return jsonResponse({ error: 'answerStore can only be set before the session has answers.', reason: 'answer_store_fixed' }, 409);
+        }
       }
 
       const reserved = await this.state.storage.transaction(async (transaction) => {
@@ -3763,6 +3789,13 @@ export class SessionWriteCoordinator {
       return payload?.groupAdmin ? this.executeAuthorizedWorkerGroupMutation(payload) : workerGroupAdminRequired();
     }
     if (url.pathname === '/session-config/current') return this.executeSessionConfigCurrent(payload);
+    if (url.pathname.startsWith('/session-config/answers/')) {
+      try { return await dispatchAnswerStore(this, url.pathname.split('/').pop(), payload); }
+      catch (error) {
+        logCoordinatorFailure('coordinator/session-config/answers', error);
+        return jsonResponse({ error: SESSION_CONFIG_COORDINATION_ERROR }, 503);
+      }
+    }
     if (url.pathname === '/session-config/diagnostics') return this.executeSessionDiagnostics(payload);
     if (url.pathname === '/session-config/recovery-key/export') {
       return this.serializeSessionConfigOperation(() => exportCoordinatorRecoveryKey(this, payload));

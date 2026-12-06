@@ -51,6 +51,7 @@ export const PUBLIC_WORKER_CONFIG_FIELDS = Object.freeze([
   'sessionAgent',
   'linkedWorkerGroups',
   'storageProfile',
+  'answerStore',
   'ai',
   'limits',
   'scopes',

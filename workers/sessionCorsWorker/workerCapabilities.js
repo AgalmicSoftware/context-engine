@@ -14,6 +14,7 @@ import { ANALYSIS_CARD_DRAWING_FEATURE } from '../../shared/analysisCardSaved.mj
 import { AGENT_SIGN_IN_FEATURE } from '../../shared/agentSignIn.mjs';
 import { WORKER_GROUP_READ_CODE_FEATURE, WORKER_GROUP_READ_PROOF_V2_FEATURE } from '../../shared/workerGroupJoin.mjs';
 
+import { ANSWER_STORE_FEATURE } from './answerStoreBinding.js';
 export const FEATURES = Object.freeze([
   'agent_http_v1',
   // /auth/agent-link/* and the agentParticipationEnabled setting; an older Worker refuses the key on save.
@@ -25,6 +26,8 @@ export const FEATURES = Object.freeze([
   ANALYSIS_CARD_DRAWING_FEATURE,
   // The personal analysis card's picture and saved card; they answer only where analysisCardEnabled is true.
   'analysis_card_v1',
+  // A session may keep its answers in its coordinator (answerStore); an older Worker refuses the key on save.
+  ANSWER_STORE_FEATURE,
   // Context sources carry cards: /storage/context takes set-card and make-card, and lists show each card.
   'context_cards_v1',
   // A context link may be locked to some of the session's groups, as a file may.

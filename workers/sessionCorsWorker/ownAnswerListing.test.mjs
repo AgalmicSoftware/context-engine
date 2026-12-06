@@ -4,7 +4,7 @@ import test from 'node:test';
 import { Wallet } from 'ethers';
 import { buildIndexKey, storageIndexPutOptions } from './storageRouteExecution.js';
 import {
-  SESSION_ID, SLUG, createSessionEnv, fetchWorker, login, makeRequest, readJson, uploadJson,
+  SESSION_ID, SLUG, createSessionEnv, fetchWorker, login, makeRequest, readJson, uploadJson, KV_ANSWERS_ONLY,
 } from './sessionWorkerRuntimeFixture.mjs';
 
 // A person's own answers (`mine=true`) are found by their author in the index's
@@ -58,7 +58,7 @@ const setup = async () => {
   return { env, kv, me: me.address.toLowerCase(), token, seed, listMine, reads: () => kvReads, upload: (id) => uploadJson({ env, token, resource: 'responses', data: answer(id) }) };
 };
 
-test('a person finds their own answers among 34,000 others in a few requests, reading only their own rows', async () => {
+test('a person finds their own answers among 34,000 others in a few requests, reading only their own rows', KV_ANSWERS_ONLY, async () => {
   const s = await setup();
   await s.seed(34_000);
   assert.equal((await s.upload('q-1')).status, 200);
@@ -71,7 +71,7 @@ test('a person finds their own answers among 34,000 others in a few requests, re
   assert.equal(s.reads() - before, 2, 'only the two own rows are read');
 });
 
-test('rows stored before answers named their author are still read and checked', async () => {
+test('rows stored before answers named their author are still read and checked', KV_ANSWERS_ONLY, async () => {
   const s = await setup();
   await s.seed(2_800, { withAuthor: false });
   await s.seed(3, { withAuthor: false, prefix: 'mine', responder: s.me });
@@ -82,7 +82,7 @@ test('rows stored before answers named their author are still read and checked',
   assert.ok(mine.requests <= 3, `${mine.requests} requests`);
 });
 
-test('list metadata naming a person never returns someone else\'s answer to them', async () => {
+test('list metadata naming a person never returns someone else\'s answer to them', KV_ANSWERS_ONLY, async () => {
   const s = await setup();
   // The stored row is another person's, whatever its list metadata says.
   await s.seed(1, { prefix: 'forged' });

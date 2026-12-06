@@ -251,6 +251,11 @@ const cloneCoordinatorTestValue = (value) => (
     : JSON.parse(JSON.stringify(value))
 );
 
+// As the runtime's list: sorted by key, `end` exclusive, `reverse` from the end.
+const listCoordinatorTestKeys = (map, { prefix = '', startAfter = '', end = '', reverse = false, limit = 1000 } = {}) => new Map([...map]
+  .filter(([key]) => key.startsWith(prefix) && key > startAfter && (!end || key < end))
+  .sort(([a], [b]) => (a < b ? -1 : 1) * (reverse ? -1 : 1)).slice(0, limit));
+
 export const installSessionCoordinatorBinding = (env = {}, CoordinatorClass = SessionWriteCoordinator) => {
   if (env.CE_SESSION_COORDINATOR) return env;
   const instances = new Map();
@@ -267,9 +272,7 @@ export const installSessionCoordinatorBinding = (env = {}, CoordinatorClass = Se
               get: async (key) => cloneCoordinatorTestValue(staged.get(key)),
               put: async (key, value) => staged.set(key, cloneCoordinatorTestValue(value)),
               delete: async (key) => deleteCoordinatorTestKeys(staged, key),
-              list: async ({ prefix = '', startAfter = '', limit = 1000 } = {}) => new Map([...staged]
-                .filter(([key]) => key.startsWith(prefix) && key > startAfter)
-                .sort(([a], [b]) => a < b ? -1 : 1).slice(0, limit)),
+              list: async (options) => listCoordinatorTestKeys(staged, options),
             });
             values.clear();
             for (const [key, value] of staged) values.set(key, value);
@@ -283,9 +286,7 @@ export const installSessionCoordinatorBinding = (env = {}, CoordinatorClass = Se
             get: async (key) => cloneCoordinatorTestValue(values.get(key)),
             put: async (key, value) => values.set(key, cloneCoordinatorTestValue(value)),
             delete: async (key) => deleteCoordinatorTestKeys(values, key),
-            list: async ({ prefix = '', startAfter = '', limit = 1000 } = {}) => new Map([...values]
-              .filter(([key]) => key.startsWith(prefix) && key > startAfter)
-              .sort(([a], [b]) => a < b ? -1 : 1).slice(0, limit)),
+            list: async (options) => listCoordinatorTestKeys(values, options),
             transaction,
           },
         };

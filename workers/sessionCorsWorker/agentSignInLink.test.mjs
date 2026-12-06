@@ -12,7 +12,7 @@ import {
 import { AGENT_SIGN_IN_LIMITS } from './agentSignInLink.js';
 import { dispatchAgentSignInStore } from './agentSignInStore.js';
 import {
-  APP_ORIGIN, SESSION_ID, SLUG, WORKER_ORIGIN, createSessionEnv, fetchWorker, readJson, signedAdminRequest,
+  APP_ORIGIN, KV_ANSWERS_ONLY, SESSION_ID, SLUG, WORKER_ORIGIN, createSessionEnv, fetchWorker, readJson, signedAdminRequest,
 withoutNonceLimit, } from './sessionWorkerRuntimeFixture.mjs';
 
 const AGENT = { [AGENT_CLIENT_HEADER]: 'mcp/0.8.0' };
@@ -377,7 +377,7 @@ test('a passkey that has already taken part in the session under its own account
   assert.equal((await there(answeredThere)).body.reason, 'passkey_has_account');
 });
 
-test('a passkey is not attached where the session can’t tell whether it has taken part', async () => {
+test('a passkey is not attached where the session can’t tell whether it has taken part', KV_ANSWERS_ONLY, async () => {
   const { env } = await setup();
   const agent = Wallet.createRandom();
   const linkToken = (await exchange(env, (await makeCode(env, agent)).body.code)).body.token;

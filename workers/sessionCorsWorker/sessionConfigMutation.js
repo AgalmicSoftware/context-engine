@@ -28,6 +28,7 @@ import { validateSessionAgent } from '../../shared/sessionAgent.mjs';
 import { validateAtlasQuestionSummaries } from '../../shared/atlasQuestionSummaries.mjs';
 import { validateSessionLinkReading } from '../../shared/sessionLinkReading.mjs';
 import { SESSION_AI_SERVICE_TIERS } from './aiRequestPolicy.js';
+import { ANSWER_STORE_COORDINATOR } from './answerStoreBinding.js';
 import { AI_DAILY_LIMIT_MAX, validAiDailyLimit } from './aiRateLimitPolicy.js';
 import {
   mergeWorkerConfigRecords,
@@ -490,6 +491,23 @@ export const applySessionConfigMutation = ({ existingConfig, mutation, slug } = 
       status: 409,
       error: 'Worker-canonical session identity cannot be changed after initialization.',
     };
+  }
+  // Where a session keeps its answers decides where every answer is read
+  // from, so it is chosen before the first answer and never changed after.
+  // The coordinator checks that no answer is stored before it accepts one.
+  const answerStore = mergedConfig.answerStore;
+  if (hasOwn(authorityExisting, 'answerStore') ? answerStore !== authorityExisting.answerStore : answerStore !== undefined) {
+    if (hasOwn(authorityExisting, 'answerStore')) {
+      return { ok: false, status: 409, error: 'answerStore cannot be changed once it is set.', reason: 'answer_store_fixed' };
+    }
+    if (answerStore !== ANSWER_STORE_COORDINATOR || getWorkerAuthorityMode(mergedConfig) !== 'worker_canonical' ||
+        mergedConfig.sessionModeProfile?.storage?.backend !== 'cloudflare' || mergedConfig.storageProfile?.backend !== 'cloudflare') {
+      return {
+        ok: false,
+        status: 400,
+        error: `answerStore must be "${ANSWER_STORE_COORDINATOR}", in a Worker-canonical session that stores on Cloudflare.`,
+      };
+    }
   }
   if (changesInitializedRegistryCanonicalIdentity({ existingConfig: authorityExisting, mergedConfig })) {
     return {
