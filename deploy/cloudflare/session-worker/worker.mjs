@@ -74133,13 +74133,13 @@ var init_sessionAnswersRoute = __esm({
     questionKey = (value) => typeof value === "string" ? value.trim().slice(0, QUESTION_ID_COMPARED).toLowerCase() : "";
     SESSION_ANSWERS_SCAN_LISTS = 5;
     SESSION_ANSWERS_PAGE_BYTES = 8 * 1024 * 1024;
-    answersPullOn = (config) => config?.answersPull === true;
+    answersPullOn = (config) => config?.answersPull !== false;
     lower7 = (value) => typeof value === "string" ? value.trim().toLowerCase() : "";
     PRIVATE = { "Cache-Control": "private, no-store" };
     sessionAnswersPage = async ({ request, config, address: address3, baseHeaders, json: json13, list: list2, readBatch, readOptOuts }) => {
       const reply6 = (body2, status = 200) => json13(body2, status, { ...Object.fromEntries(new Headers(baseHeaders || {})), ...PRIVATE });
       if (!answersPullOn(config)) {
-        return reply6({ error: "This session has not turned on reading answers as data.", reason: "answers_pull_off" }, 403);
+        return reply6({ error: "This session has turned off reading answers as data.", reason: "answers_pull_off" }, 403);
       }
       const reader = lower7(address3);
       if (!reader) return reply6({ error: "Sign in to read answers as data.", reason: "answers_pull_sign_in_required" }, 401);
@@ -109883,7 +109883,7 @@ var FEATURES = Object.freeze([
   "session_agent_chats",
   // People who aren't signed in may ask the Session Agent, where its setting allows.
   "session_agent_signed_out",
-  // /storage/answers and the answersPull setting: answers read as data, a page at a time; an older Worker refuses the setting.
+  // /storage/answers and the answersPull setting: answers read as data, a page at a time, unless the session turns it off; an older Worker refuses the setting.
   SESSION_ANSWERS_FEATURE,
   "session_backup_v1",
   "session_feedback",
