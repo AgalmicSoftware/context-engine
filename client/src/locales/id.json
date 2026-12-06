@@ -4364,6 +4364,7 @@
   "Show this card on my page": "Tampilkan kartu ini di halaman saya",
   "Show top{countInput}questions (by # of responses)": "Tampilkan{countInput}pertanyaan teratas (menurut jumlah tanggapan)",
   "Show top{countInput}questions (by total importance)": "Tampilkan{countInput}pertanyaan teratas (menurut total kepentingan)",
+  "Show usernames to signed-out visitors": "Tampilkan nama pengguna kepada pengunjung yang belum masuk",
   "Show {count} More Tags": "Tampilkan {count} tag lainnya",
   "Show {count} locked response | Show {count} locked responses": {
     "other": "Tampilkan {count} tanggapan terkunci"
@@ -5585,6 +5586,7 @@
   "Visible to admin only": "Hanya terlihat oleh admin",
   "Visible to members": "Terlihat oleh anggota",
   "Visible to session": "Terlihat oleh sesi",
+  "Visitors who aren’t signed in see the usernames people set in this session, not only their addresses, where its access settings let them read it. Off, only people signed in see them. Changing it signs nobody out.": "Pengunjung yang belum masuk melihat nama pengguna yang ditetapkan orang di sesi ini, bukan hanya alamat mereka, jika pengaturan akses sesi mengizinkan mereka membacanya. Jika nonaktif, hanya orang yang sudah masuk yang melihatnya. Mengubahnya tidak mengeluarkan siapa pun.",
   "Visualization JSON is invalid.": "JSON visualisasi tidak valid.",
   "Visualization block is missing a type.": "Blok visualisasi tidak memiliki jenis.",
   "Visualization group has no items.": "Grup visualisasi tidak memiliki item.",

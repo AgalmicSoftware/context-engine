@@ -45,10 +45,12 @@ jest.mock('../../../domains/sessions/registry/sessionRegistryAdminPorts', () => 
 // Whether the Worker counts a separate AI daily limit, as its capabilities say.
 const mockCountsAiLimit = jest.fn();
 const mockRunsWorkersAi = jest.fn();
+const mockShowsPublicNames = jest.fn();
 jest.mock('../../../domains/worker/workerRelease', () => ({
   ...(jest.requireActual('../../../domains/worker/workerRelease') as object),
   readWorkerCountsAiLimit: (...args: unknown[]) => mockCountsAiLimit(...args),
   readWorkerRunsWorkersAi: (...args: unknown[]) => mockRunsWorkersAi(...args),
+  readWorkerShowsPublicNames: (...args: unknown[]) => mockShowsPublicNames(...args),
 }));
 
 jest.mock('./sessionSettingsWallet', () => ({
@@ -122,6 +124,7 @@ describe('SessionSettingsPage', () => {
     mockFetchBootstrap.mockResolvedValue(bootstrapOf(workerConfig()));
     mockCountsAiLimit.mockResolvedValue(true);
     mockRunsWorkersAi.mockResolvedValue(false);
+    mockShowsPublicNames.mockResolvedValue(false);
     global.fetch = jest.fn(async (url: unknown, init: RequestInit = {}) => {
       posted.push({ url: String(url), body: JSON.parse(String(init.body || '{}')) });
       return { ok: true, status: 200, json: async () => ({ ok: true }) } as Response;
@@ -665,6 +668,40 @@ describe('SessionSettingsPage', () => {
       target: { value: 'session_member_full' },
     });
     expect(screen.getByTestId(E2E_TESTIDS.SETUP_RESULTS_VISIBILITY)).toHaveValue('session_member_full');
+  });
+
+  it('offers usernames for signed-out visitors only on a Worker that shows them, saved without a sign-out', async () => {
+    renderPage();
+    await waitFor(() => expect(mockUpsertBootstrap).toHaveBeenCalled());
+    fireEvent.click(screen.getByTestId('ce-setup-more-results'));
+    expect(mockShowsPublicNames).toHaveBeenCalledWith(WORKER, workerConfig().slug, undefined);
+    expect(screen.queryByTestId('ce-settings-names-public')).not.toBeInTheDocument();
+    cleanup();
+
+    mockUpsertBootstrap.mockClear();
+    mockShowsPublicNames.mockResolvedValue(true);
+    renderPage();
+    await waitFor(() => expect(mockUpsertBootstrap).toHaveBeenCalled());
+    fireEvent.click(screen.getByTestId('ce-setup-more-results'));
+    // Off unless turned on, a short label, and the description behind its "?".
+    const box = await screen.findByTestId('ce-settings-names-public');
+    expect(box).not.toBeChecked();
+    expect(screen.getByLabelText('Show usernames to signed-out visitors')).toBe(box);
+    expect(box).toHaveAttribute('aria-describedby', 'ce-settings-names-public-help');
+    fireEvent.click(box);
+    expect(screen.getByTestId('ce-settings-content-changes')).toHaveTextContent(
+      'Show usernames to signed-out visitors',
+    );
+    expect(screen.queryByTestId('ce-settings-authority-changes')).not.toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_SETTINGS_SAVE));
+    });
+    const write = posted.find((entry) => String(entry.url).endsWith('/admin/set-config'));
+    expect(write?.body).toEqual({
+      sessionSlug: workerConfig().slug,
+      config: { namesPublic: true },
+      signature: '0xsigned',
+    });
   });
 
   it('adds and removes results admins and saves them without a sign-out', async () => {

@@ -4364,6 +4364,7 @@
   "Show this card on my page": "Hiện thẻ này trên trang của tôi",
   "Show top{countInput}questions (by # of responses)": "Hiện{countInput}câu hỏi hàng đầu (theo số câu trả lời)",
   "Show top{countInput}questions (by total importance)": "Hiện{countInput}câu hỏi hàng đầu (theo tổng độ quan trọng)",
+  "Show usernames to signed-out visitors": "Hiện tên người dùng cho khách chưa đăng nhập",
   "Show {count} More Tags": "Hiện thêm {count} thẻ",
   "Show {count} locked response | Show {count} locked responses": {
     "other": "Hiện {count} câu trả lời bị khóa"
@@ -5585,6 +5586,7 @@
   "Visible to admin only": "Chỉ hiển thị cho quản trị viên",
   "Visible to members": "Hiển thị cho thành viên",
   "Visible to session": "Hiển thị cho cả phiên",
+  "Visitors who aren’t signed in see the usernames people set in this session, not only their addresses, where its access settings let them read it. Off, only people signed in see them. Changing it signs nobody out.": "Khách chưa đăng nhập sẽ thấy tên người dùng mà mọi người đặt trong phiên này, không chỉ địa chỉ của họ, nếu cài đặt truy cập của phiên cho phép họ đọc phiên. Khi tắt, chỉ người đã đăng nhập mới thấy. Thay đổi mục này không đăng xuất ai.",
   "Visualization JSON is invalid.": "JSON của hình minh họa không hợp lệ.",
   "Visualization block is missing a type.": "Khối hình minh họa thiếu loại.",
   "Visualization group has no items.": "Nhóm hình minh họa không có mục nào.",

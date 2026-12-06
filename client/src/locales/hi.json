@@ -4401,6 +4401,7 @@
   "Show this card on my page": "यह कार्ड मेरे पेज पर दिखाएँ",
   "Show top{countInput}questions (by # of responses)": "शीर्ष{countInput}प्रश्न दिखाएँ (उत्तरों की संख्या के अनुसार)",
   "Show top{countInput}questions (by total importance)": "शीर्ष{countInput}प्रश्न दिखाएँ (कुल महत्व के अनुसार)",
+  "Show usernames to signed-out visitors": "साइन आउट विज़िटरों को यूज़रनेम दिखाएँ",
   "Show {count} More Tags": "{count} और टैग दिखाएँ",
   "Show {count} locked response | Show {count} locked responses": {
     "one": "{count} लॉक किया गया उत्तर दिखाएँ",
@@ -5635,6 +5636,7 @@
   "Visible to admin only": "केवल एडमिन को दिखता है",
   "Visible to members": "सदस्यों को दिखता है",
   "Visible to session": "पूरे सत्र को दिखता है",
+  "Visitors who aren’t signed in see the usernames people set in this session, not only their addresses, where its access settings let them read it. Off, only people signed in see them. Changing it signs nobody out.": "जो विज़िटर साइन इन नहीं हैं, वे इस सत्र में लोगों द्वारा सेट किए गए यूज़रनेम देखते हैं, केवल उनके पते नहीं, बशर्ते सत्र की एक्सेस सेटिंग उन्हें इसे पढ़ने दे। बंद होने पर इन्हें केवल साइन इन किए हुए लोग देखते हैं। इसे बदलने से कोई साइन आउट नहीं होता।",
   "Visualization JSON is invalid.": "विज़ुअलाइज़ेशन JSON अमान्य है।",
   "Visualization block is missing a type.": "विज़ुअलाइज़ेशन ब्लॉक में प्रकार नहीं दिया गया है।",
   "Visualization group has no items.": "विज़ुअलाइज़ेशन समूह में कोई आइटम नहीं है।",

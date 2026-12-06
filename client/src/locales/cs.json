@@ -4475,6 +4475,7 @@
   "Show this card on my page": "Zobrazit tuto kartu na mé stránce",
   "Show top{countInput}questions (by # of responses)": "Zobrazit prvních{countInput}otázek (podle počtu odpovědí)",
   "Show top{countInput}questions (by total importance)": "Zobrazit prvních{countInput}otázek (podle celkové důležitosti)",
+  "Show usernames to signed-out visitors": "Zobrazit uživatelská jména odhlášeným návštěvníkům",
   "Show {count} More Tags": "Zobrazit další štítky ({count})",
   "Show {count} locked response | Show {count} locked responses": {
     "few": "Zobrazit {count} uzamčené odpovědi",
@@ -5735,6 +5736,7 @@
   "Visible to admin only": "Viditelné jen pro správce",
   "Visible to members": "Viditelné pro členy",
   "Visible to session": "Viditelné pro relaci",
+  "Visitors who aren’t signed in see the usernames people set in this session, not only their addresses, where its access settings let them read it. Off, only people signed in see them. Changing it signs nobody out.": "Návštěvníci, kteří nejsou přihlášeni, vidí uživatelská jména, která si lidé v této relaci nastavili, nejen jejich adresy, pokud jim nastavení přístupu relace dovoluje ji číst. Když je vypnuto, vidí je jen přihlášení. Změna nikoho neodhlásí.",
   "Visualization JSON is invalid.": "JSON vizualizace je neplatný.",
   "Visualization block is missing a type.": "Bloku vizualizace chybí typ.",
   "Visualization group has no items.": "Skupina vizualizací nemá žádné položky.",

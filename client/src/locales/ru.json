@@ -4475,6 +4475,7 @@
   "Show this card on my page": "Показывать эту карточку на моей странице",
   "Show top{countInput}questions (by # of responses)": "Показать топ{countInput}вопросов (по числу ответов)",
   "Show top{countInput}questions (by total importance)": "Показать топ{countInput}вопросов (по общей важности)",
+  "Show usernames to signed-out visitors": "Показывать имена пользователей посетителям без входа",
   "Show {count} More Tags": "Показать ещё теги ({count})",
   "Show {count} locked response | Show {count} locked responses": {
     "few": "Показать {count} заблокированных ответа",
@@ -5735,6 +5736,7 @@
   "Visible to admin only": "Видна только администраторам",
   "Visible to members": "Видна участникам группы",
   "Visible to session": "Видна всей сессии",
+  "Visitors who aren’t signed in see the usernames people set in this session, not only their addresses, where its access settings let them read it. Off, only people signed in see them. Changing it signs nobody out.": "Посетители, которые не вошли, видят имена пользователей, заданные людьми в этой сессии, а не только их адреса, если настройки доступа сессии позволяют им её читать. Если выключено, их видят только вошедшие. Изменение этого параметра никого не выводит из системы.",
   "Visualization JSON is invalid.": "JSON визуализации некорректен.",
   "Visualization block is missing a type.": "У блока визуализации не указан тип.",
   "Visualization group has no items.": "В группе визуализаций нет элементов.",

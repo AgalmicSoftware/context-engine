@@ -2966,8 +2966,8 @@ Never return secrets in responses.
   `appearance`, `sessionHeaderImg`, `contextAdditionPolicy`,
   `resultsAdminAddresses`, `analysisCardEnabled`, every interview setting (`interviewModeEnabled` and
   all of `interviewMode`, which each interview request reads afresh),
-  `sessionAgent`, `groupMemberCeiling`, `feedbackEnabled`, `namesEnabled` and `contextCardsEnabled` (each read afresh
-  where it applies), and the curated lists `HIGHLIGHTED_QUESTION_IDS`, `BLOCKED_QUESTION_IDS`,
+  `sessionAgent`, `groupMemberCeiling`, `feedbackEnabled`, `namesEnabled`, `namesPublic` and `contextCardsEnabled`
+  (each read afresh where it applies), and the curated lists `HIGHLIGHTED_QUESTION_IDS`, `BLOCKED_QUESTION_IDS`,
   `HIGHLIGHTED_SURVEY_IDS` and `BLOCKED_SURVEY_IDS`.
   Adding unique `agentHttp.invites` also preserves authorization when all prior
   invite records remain unchanged. Removing, disabling, re-enabling or editing
@@ -3785,6 +3785,9 @@ place of their address (Workers advertising `session_names_v1`). Names are per
 session and per address, kept in the session's coordinator; only sessions a
 Worker runs have them, and `namesEnabled: false` turns them off (on unless
 set; the flag stays advertised, and changing the setting signs no one out).
+`namesPublic: true` also shows them to people signed out (off unless set;
+Workers advertising `session_names_public_v1`, and an older one refuses the
+key; changing it signs no one out).
 
 - `POST /names/set` with the session token takes `{ name }` and sets the
   token's own address's name; an address in the body is ignored. `""` removes
@@ -3813,9 +3816,14 @@ set; the flag stays advertised, and changing the setting signs no one out).
     is `403` `names_off`.
 - `GET /names?slug=<slug>` returns `{ names: { <lowercased address>: name } }`
   for the whole session in one read, to a reader signed in whom the session's
-  own rule admits, as a read of its questions would. Anyone else, signed out
-  included, gets `200` `{ names: {} }` and sees addresses as before. It is sent
-  `Cache-Control: private, max-age=30` and `Vary: Authorization`.
+  own rule admits, as a read of its questions would. Where `namesPublic` is
+  true, a reader signed out gets them too when that rule admits a reader with
+  no address: an open session's does (no gate, or Lit encryption with no
+  access conditions); a rule that names groups, roles, SBTs or agent scopes
+  does not, and a group read invite does not count here. Anyone else gets `200`
+  `{ names: {} }` and sees addresses as before. It is sent
+  `Cache-Control: private, max-age=30` and `Vary: Authorization`, signed out
+  too, so only the reader's own browser keeps it.
 - `GET /names/me?slug=<slug>` with the session token returns
   `{ name, setAt }` (each `null` when unset); signed out is `401`.
 - `POST /admin/names/clear` is a signed admin action whose body adds

@@ -53,6 +53,7 @@ import {
   readWorkerTakesGptLive11,
   readWorkerReleaseLabel,
   readWorkerKeepsContextCards,
+  readWorkerShowsPublicNames,
   readWorkerReadsSessionLinks,
   readWorkerHasAgentSignIn,
   readWorkerTakesFeedback,
@@ -87,6 +88,7 @@ import SettingsFeedbackPanel from './SettingsFeedbackPanel';
 import {
   SettingsContextCardsField,
   SettingsFeedbackField,
+  SettingsNamesPublicField,
   SettingsAgentParticipationField,
   SettingsAgentSignInLinksField,
   SettingsQuestionListFields,
@@ -254,6 +256,8 @@ const SessionSettingsPage = ({
   const [workerHasAgentSwitch, setWorkerHasAgentSwitch] = useState(false);
   // Whether it keeps context cards; an older one would refuse the setting, so it isn't offered there.
   const [workerKeepsCards, setWorkerKeepsCards] = useState(false);
+  // Whether it can show names to people signed out; an older one would refuse the setting, so it isn't offered there.
+  const [workerShowsPublicNames, setWorkerShowsPublicNames] = useState(false);
   // Whether it reads the session's context links for its AI by itself; an older one reads only what is added.
   const [workerReadsLinks, setWorkerReadsLinks] = useState(false);
   // Whether it counts a separate AI daily limit; an older one would store the field and ignore it.
@@ -282,6 +286,7 @@ const SessionSettingsPage = ({
     setWorkerTakesFeedback(false);
     setWorkerHasAgentSwitch(false);
     setWorkerKeepsCards(false);
+    setWorkerShowsPublicNames(false);
     setWorkerReadsLinks(false);
     setWorkerCountsAiLimit(false);
     setWorkerRunsWorkersAi(false);
@@ -302,6 +307,9 @@ const SessionSettingsPage = ({
     });
     void readWorkerKeepsContextCards(workerOrigin, sessionSlug, fetchImpl).then((keeps) => {
       if (!stale) setWorkerKeepsCards(keeps);
+    });
+    void readWorkerShowsPublicNames(workerOrigin, sessionSlug, fetchImpl).then((shows) => {
+      if (!stale) setWorkerShowsPublicNames(shows);
     });
     void readWorkerReadsSessionLinks(workerOrigin, sessionSlug, fetchImpl).then((reads) => {
       if (!stale) setWorkerReadsLinks(reads);
@@ -725,6 +733,11 @@ const SessionSettingsPage = ({
           editProfile={editProfile}
           registryChainId={facts.registryChainId || null}
           memberResultsSupported={workerShowsMemberResults(saved)}
+          names={
+            workerShowsPublicNames && !onChain ? (
+              <SettingsNamesPublicField draft={draft} onChange={updateDraft} />
+            ) : null
+          }
           admins={
             !onChain && workerTakesResultsAdmins(saved) ? (
               <SettingsResultsAdminsField

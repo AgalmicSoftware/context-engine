@@ -4475,6 +4475,7 @@
   "Show this card on my page": "Показувати цю картку на моїй сторінці",
   "Show top{countInput}questions (by # of responses)": "Показати топ{countInput}запитань (за кількістю відповідей)",
   "Show top{countInput}questions (by total importance)": "Показати топ{countInput}запитань (за загальною важливістю)",
+  "Show usernames to signed-out visitors": "Показувати імена користувачів відвідувачам без входу",
   "Show {count} More Tags": "Показати ще теги: {count}",
   "Show {count} locked response | Show {count} locked responses": {
     "few": "Показати {count} заблоковані відповіді",
@@ -5735,6 +5736,7 @@
   "Visible to admin only": "Видима лише адміністраторам",
   "Visible to members": "Видима учасникам групи",
   "Visible to session": "Видима всій сесії",
+  "Visitors who aren’t signed in see the usernames people set in this session, not only their addresses, where its access settings let them read it. Off, only people signed in see them. Changing it signs nobody out.": "Відвідувачі, які не ввійшли, бачать імена користувачів, задані людьми в цій сесії, а не лише їхні адреси, якщо налаштування доступу сесії дозволяють їм її читати. Якщо вимкнено, їх бачать лише ті, хто ввійшов. Зміна цього параметра нікого не виводить із системи.",
   "Visualization JSON is invalid.": "Недійсний JSON візуалізації.",
   "Visualization block is missing a type.": "У блоці візуалізації не вказано тип.",
   "Visualization group has no items.": "У групі візуалізацій немає елементів.",

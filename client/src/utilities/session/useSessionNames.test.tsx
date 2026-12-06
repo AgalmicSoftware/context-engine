@@ -57,13 +57,19 @@ it("keeps answers' own names hidden while a Worker's names load or can't be lear
   expect(result.current).toMatchObject({ source: null, names: {}, answerNamesShown: false });
 });
 
-it('offers the sign-in only while this tab holds none', async () => {
+it('offers the sign-in only while this tab holds none and its read shows no names', async () => {
   const kept = source({});
   jest.mocked(kept.hasSignIn).mockResolvedValue(false);
   jest.mocked(resolveSessionNamesSource).mockResolvedValue(kept);
   const { result } = renderHook(() => useSessionNames(options));
   await waitFor(() => expect(result.current.signIn).toBe(kept.signIn));
 
+  // A session that shows names to everyone names them without one: there is nothing to sign in for.
+  jest.mocked(kept.readAllOrFail).mockResolvedValue({ [A]: 'Sam' });
+  await act(async () => reload());
+  expect(result.current).toMatchObject({ status: 'named', names: { [A]: 'Sam' }, signIn: null });
+
+  jest.mocked(kept.readAllOrFail).mockResolvedValue({});
   jest.mocked(kept.hasSignIn).mockResolvedValue(true);
   await act(async () => reload());
   expect(result.current.signIn).toBeNull();
@@ -154,6 +160,29 @@ describe('status', () => {
     jest.mocked(kept.readAllOrFail).mockResolvedValue({ [A]: 'Sam' });
     await act(async () => tokenChanged());
     expect(result.current).toMatchObject({ status: 'named', names: { [A]: 'Sam' }, signIn: null });
+  });
+
+  it('is pending for someone signed out where the session shows names to everyone, and names them', async () => {
+    const read = held();
+    const visitor = { ...options, account: '', sessionConfig: { namesPublic: true } };
+    const { result } = renderHook(() => useSessionNames(visitor));
+    expect(result.current.status).toBe('pending');
+    await waitFor(() => expect(read.kept.readAllOrFail).toHaveBeenCalledTimes(1));
+    await act(async () => read.finish({ [A]: 'Sam' }));
+    expect(result.current).toMatchObject({ status: 'named', names: { [A]: 'Sam' }, signIn: null });
+
+    // A session that shows them none, such as a private one, leaves addresses, as for anyone signed out.
+    const none = held();
+    const closed = renderHook(() => useSessionNames(visitor));
+    await waitFor(() => expect(none.kept.readAllOrFail).toHaveBeenCalled());
+    await act(async () => none.finish({}));
+    expect(closed.result.current).toMatchObject({ status: 'unavailable', names: {} });
+
+    // Names turned off win.
+    const off = renderHook(() =>
+      useSessionNames({ ...visitor, sessionConfig: { namesPublic: true, namesEnabled: false } }),
+    );
+    expect(off.result.current.status).toBe('unavailable');
   });
 
   it('is never pending for someone signed out, names turned off, an older Worker, or no Worker', async () => {

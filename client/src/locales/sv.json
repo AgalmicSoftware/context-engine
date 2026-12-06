@@ -4401,6 +4401,7 @@
   "Show this card on my page": "Visa det här kortet på min sida",
   "Show top{countInput}questions (by # of responses)": "Visa topp{countInput}frågor (efter antal svar)",
   "Show top{countInput}questions (by total importance)": "Visa topp{countInput}frågor (efter total vikt)",
+  "Show usernames to signed-out visitors": "Visa användarnamn för utloggade besökare",
   "Show {count} More Tags": "Visa {count} taggar till",
   "Show {count} locked response | Show {count} locked responses": {
     "one": "Visa {count} låst svar",
@@ -5635,6 +5636,7 @@
   "Visible to admin only": "Synlig bara för administratörer",
   "Visible to members": "Synlig för medlemmar",
   "Visible to session": "Synlig för sessionen",
+  "Visitors who aren’t signed in see the usernames people set in this session, not only their addresses, where its access settings let them read it. Off, only people signed in see them. Changing it signs nobody out.": "Besökare som inte är inloggade ser de användarnamn som personer har angett i den här sessionen, inte bara deras adresser, om sessionens åtkomstinställningar låter dem läsa den. Avstängt ser bara inloggade dem. Att ändra detta loggar inte ut någon.",
   "Visualization JSON is invalid.": "Visualiseringens JSON är ogiltig.",
   "Visualization block is missing a type.": "Visualiseringsblocket saknar typ.",
   "Visualization group has no items.": "Visualiseringsgruppen har inga objekt.",

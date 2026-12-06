@@ -124,6 +124,24 @@ it('shows no names when the Worker withholds them', async () => {
   expect((fetchMock.mock.calls[0][1].headers as Record<string, string>).Authorization).toBeUndefined();
 });
 
+it('reads the names a session shows everyone for someone signed out, with no token and no sign-in', async () => {
+  fetchMock.mockResolvedValue(json({ names: { [A]: 'Sam' } }));
+  const source = await resolveSessionNamesSource({
+    sessionSlug: 'public-names',
+    sessionConfig: { namesPublic: true },
+    account: '',
+  });
+
+  expect(await source?.readAllOrFail()).toEqual({ [A]: 'Sam' });
+  const [url, init] = fetchMock.mock.calls[0];
+  expect(url).toBe(`${WORKER}/names?slug=public-names`);
+  expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
+  expect(init.credentials).toBe('omit');
+  expect(await source?.hasSignIn()).toBe(true);
+  expect(getCachedWorkerSessionToken).not.toHaveBeenCalled();
+  expect(getWorkerSessionToken).not.toHaveBeenCalled();
+});
+
 it("saves your own name, tells every view, and passes on the Worker's refusal as it is", async () => {
   const heard = jest.fn();
   const stop = subscribeSessionNames(heard);

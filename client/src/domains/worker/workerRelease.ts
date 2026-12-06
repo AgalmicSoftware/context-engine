@@ -57,6 +57,20 @@ export const readWorkerHasAgentSignIn = async (
   return found.features.includes('agent_sign_in_link_v1');
 };
 
+/**
+ * Whether the Session Worker can show names to people signed out; false when it can't be read. An older one would
+ * refuse the setting.
+ */
+export const readWorkerShowsPublicNames = async (
+  workerOrigin: string,
+  sessionSlug: string,
+  fetchImpl?: typeof fetch,
+): Promise<boolean> => {
+  if (!workerOrigin) return false;
+  const found = await readWorkerCapabilities(workerOrigin, sessionSlug, fetchImpl ? { fetchImpl } : {});
+  return found.features.includes('session_names_public_v1');
+};
+
 /** Whether the Session Worker keeps context cards; false when it can't be read. An older one would refuse the setting. */
 export const readWorkerKeepsContextCards = async (
   workerOrigin: string,

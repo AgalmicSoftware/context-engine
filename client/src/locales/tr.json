@@ -4401,6 +4401,7 @@
   "Show this card on my page": "Bu kartı sayfamda göster",
   "Show top{countInput}questions (by # of responses)": "İlk{countInput}soruyu göster (yanıt sayısına göre)",
   "Show top{countInput}questions (by total importance)": "İlk{countInput}soruyu göster (toplam öneme göre)",
+  "Show usernames to signed-out visitors": "Kullanıcı adlarını çıkış yapmış ziyaretçilere göster",
   "Show {count} More Tags": "{count} etiket daha göster",
   "Show {count} locked response | Show {count} locked responses": {
     "one": "{count} kilitli yanıtı göster",
@@ -5635,6 +5636,7 @@
   "Visible to admin only": "Yalnızca yöneticilere görünür",
   "Visible to members": "Üyelere görünür",
   "Visible to session": "Oturuma görünür",
+  "Visitors who aren’t signed in see the usernames people set in this session, not only their addresses, where its access settings let them read it. Off, only people signed in see them. Changing it signs nobody out.": "Giriş yapmamış ziyaretçiler, oturumun erişim ayarları okumalarına izin veriyorsa, yalnızca adresleri değil, kişilerin bu oturumda belirlediği kullanıcı adlarını da görür. Kapalıyken bunları yalnızca giriş yapmış kişiler görür. Bunu değiştirmek kimsenin çıkışını yapmaz.",
   "Visualization JSON is invalid.": "Görselleştirme JSON'u geçersiz.",
   "Visualization block is missing a type.": "Görselleştirme bloğunda tür eksik.",
   "Visualization group has no items.": "Görselleştirme grubunda öğe yok.",

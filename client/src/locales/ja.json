@@ -4364,6 +4364,7 @@
   "Show this card on my page": "このカードを自分のページに表示",
   "Show top{countInput}questions (by # of responses)": "上位{countInput}件の質問を表示（回答数順）",
   "Show top{countInput}questions (by total importance)": "上位{countInput}件の質問を表示（重要度の合計順）",
+  "Show usernames to signed-out visitors": "サインアウトしている訪問者にユーザー名を表示",
   "Show {count} More Tags": "タグをさらに{count}件表示",
   "Show {count} locked response | Show {count} locked responses": {
     "other": "ロックされた回答{count}件を表示"
@@ -5585,6 +5586,7 @@
   "Visible to admin only": "管理者のみに表示",
   "Visible to members": "メンバーに表示",
   "Visible to session": "セッション全体に表示",
+  "Visitors who aren’t signed in see the usernames people set in this session, not only their addresses, where its access settings let them read it. Off, only people signed in see them. Changing it signs nobody out.": "セッションのアクセス設定で閲覧が許可されている場合、サインインしていない訪問者にも、アドレスだけでなく、このセッションで各自が設定したユーザー名が表示されます。オフの場合、ユーザー名が見えるのはサインインしている人だけです。変更しても、誰もサインアウトされません。",
   "Visualization JSON is invalid.": "可視化の JSON が無効です。",
   "Visualization block is missing a type.": "可視化ブロックに種類が指定されていません。",
   "Visualization group has no items.": "可視化グループに項目がありません。",

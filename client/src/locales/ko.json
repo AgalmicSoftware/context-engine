@@ -4364,6 +4364,7 @@
   "Show this card on my page": "이 카드를 내 페이지에 표시",
   "Show top{countInput}questions (by # of responses)": "상위{countInput}개 질문 표시(응답 수순)",
   "Show top{countInput}questions (by total importance)": "상위{countInput}개 질문 표시(중요도 합계순)",
+  "Show usernames to signed-out visitors": "로그인하지 않은 방문자에게 사용자 이름 표시",
   "Show {count} More Tags": "태그 {count}개 더 보기",
   "Show {count} locked response | Show {count} locked responses": {
     "other": "잠긴 응답 {count}개 표시"
@@ -5585,6 +5586,7 @@
   "Visible to admin only": "관리자에게만 표시",
   "Visible to members": "멤버에게 표시",
   "Visible to session": "세션 전체에 표시",
+  "Visitors who aren’t signed in see the usernames people set in this session, not only their addresses, where its access settings let them read it. Off, only people signed in see them. Changing it signs nobody out.": "세션의 접근 설정이 읽기를 허용하는 경우, 로그인하지 않은 방문자도 주소뿐 아니라 이 세션에서 사람들이 설정한 사용자 이름을 볼 수 있습니다. 끄면 로그인한 사람만 볼 수 있습니다. 변경해도 아무도 로그아웃되지 않습니다.",
   "Visualization JSON is invalid.": "시각화 JSON이 올바르지 않습니다.",
   "Visualization block is missing a type.": "시각화 블록에 유형이 없습니다.",
   "Visualization group has no items.": "시각화 그룹에 항목이 없습니다.",

@@ -85,8 +85,8 @@ export const useSessionNames = (options: SessionNamesOptions): SessionNamesState
   const loadSeq = useRef(0);
   latest.current = options;
   const { sessionSlug, account } = options;
-  const namesOff =
-    !!options.sessionConfig && (options.sessionConfig as { namesEnabled?: unknown }).namesEnabled === false;
+  const config = options.sessionConfig as { namesEnabled?: unknown; namesPublic?: unknown } | null;
+  const namesOff = config?.namesEnabled === false;
   // A session's config can arrive after the view: reload once it names a Worker.
   const workerUrl = getUsableSessionWorkerUrl({
     slug: sessionSlug,
@@ -94,9 +94,13 @@ export const useSessionNames = (options: SessionNamesOptions): SessionNamesState
     requireExactWorkerSession: true,
   });
   const noStore = !workerUrl && hasNoNameStore(options.sessionConfig);
-  // Only a read that can show this reader names is waited on: someone signed out, or a session with names off, is
-  // never shown a lookup under way.
-  const start = noStore ? NO_STORE : workerUrl && account && !namesOff ? PENDING : UNKNOWN;
+  // Only a read that can show this reader names is waited on: someone signed out, unless the session shows names to
+  // everyone, or a session with names off, is never shown a lookup under way.
+  const start = noStore
+    ? NO_STORE
+    : workerUrl && (account || config?.namesPublic === true) && !namesOff
+      ? PENDING
+      : UNKNOWN;
   const [state, setState] = useState<SessionNamesState>(start);
   useEffect(() => {
     let current = true;
@@ -128,7 +132,8 @@ export const useSessionNames = (options: SessionNamesOptions): SessionNamesState
               return {};
             })
           : {};
-        const signIn = source && !(await source.hasSignIn()) ? source.signIn : null;
+        // A read without a sign-in that already shows names, where a session shows them to everyone, needs none.
+        const signIn = source && !Object.keys(names).length && !(await source.hasSignIn()) ? source.signIn : null;
         next = {
           status: failed ? 'failed' : readStatus(source, names, !!latest.current.account && !signIn),
           source,

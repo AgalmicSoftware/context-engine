@@ -88,6 +88,9 @@ const validFeedbackConfig = (config) =>
 // People's names in the session: absent means on.
 const validNamesConfig = (config) =>
   !hasOwn(config, 'namesEnabled') || typeof config.namesEnabled === 'boolean';
+// Names shown to people signed out: absent means not.
+const validNamesPublicConfig = (config) =>
+  !hasOwn(config, 'namesPublic') || typeof config.namesPublic === 'boolean';
 // AI agents taking part with accounts of their own: absent means they may.
 const validAgentParticipationConfig = (config) =>
   !hasOwn(config, 'agentParticipationEnabled') || typeof config.agentParticipationEnabled === 'boolean';
@@ -300,6 +303,7 @@ const SETTINGS_CHECKS = Object.freeze([
   [validAnalysisCardConfig, 'analysisCardEnabled must be true or false.'],
   [validFeedbackConfig, 'feedbackEnabled must be true or false.'],
   [validNamesConfig, 'namesEnabled must be true or false.'],
+  [validNamesPublicConfig, 'namesPublic must be true or false.'],
   [validContextCardsConfig, 'contextCardsEnabled must be true or false.'],
   [validAgentParticipationConfig, 'agentParticipationEnabled must be true or false.'],
   [validAgentSignInLinksConfig, 'agentSignInLinksEnabled must be true or false.'],

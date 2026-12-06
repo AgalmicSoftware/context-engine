@@ -1098,6 +1098,7 @@ test('each settings check refuses a value sent or already stored, with the same 
     groupMemberCeiling: 0,
     pileAutoAdvanceEnabled: 'yes',
     feedbackEnabled: 'yes',
+    namesPublic: 'yes',
     interviewModeEnabled: 'yes',
   };
   const messages = new Set();

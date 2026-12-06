@@ -958,3 +958,62 @@ describe('saved links read as sources, back on a released bundle', () => {
     }, 120000);
   });
 });
+
+// Names shown to people signed out. A released bundle knows no such setting:
+// there someone signed out sees addresses again, as before it, and a save that
+// sends it is refused; back here, the setting and the names stand.
+describe('names shown signed out, back on a released bundle', () => {
+  let tempDir;
+  const bundles = {};
+  const testResponse = globalThis.Response;
+  const refs = [['the live bundle', live], ['the pinned bundle', pinned]];
+  beforeAll(async () => {
+    globalThis.Response = (await fetch('data:,')).constructor;
+    tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ce-way-back-public-names-'));
+    for (const ref of new Set(refs.map(([, ref]) => ref).filter(Boolean))) bundles[ref] = await loadBundle(ref, tempDir);
+  }, 120000);
+  afterAll(async () => {
+    globalThis.Response = testResponse;
+    if (tempDir) await fs.rm(tempDir, { recursive: true, force: true });
+  });
+
+  describe.each(refs)('on %s', (_name, ref) => {
+    (ref ? it : it.skip)('shows them signed out here only, refuses the setting there, and has it again here', async () => {
+      const session = await drill();
+      try {
+        await session.kv.put(`session:${slug}:config`, JSON.stringify(session.config));
+        const current = session.current();
+        const person = session.client(member);
+        const memberKey = member.address.toLowerCase();
+        // A visitor's read: no token, the session named in the query.
+        const signedOut = async () => {
+          const at = session.deployed;
+          const response = await at.worker.fetch(new Request(`${origin}/names?slug=${slug}`, { headers: { Origin: site } }), at.env, { waitUntil() {} });
+          expect(response.status).toBe(200);
+          return (await response.json()).names;
+        };
+        expect(await person.request('/names/set', { method: 'POST', auth: true, body: { name: 'Sam' } })).toMatchObject({ name: 'Sam' });
+        expect(await signedOut()).toEqual({});
+        expect(await session.signed(current, 'set-config', { config: { namesPublic: true } })).toEqual({ status: 200, body: { ok: true } });
+        expect((await session.readConfig()).namesPublic).toBe(true);
+        expect(await signedOut()).toEqual({ [memberKey]: 'Sam' });
+
+        // Back on the released bundle: signed out sees none; signed in, as before; the setting is refused.
+        const previous = session.released(bundles[ref]);
+        expect(await signedOut()).toEqual({});
+        expect((await person.request('/names', { auth: true })).names).toEqual({ [memberKey]: 'Sam' });
+        expect(await session.readConfig()).not.toHaveProperty('namesPublic');
+        expect(await session.signed(previous, 'set-config', { config: { sessionName: 'Renamed on the way back' } })).toEqual({ status: 200, body: { ok: true } });
+        const refused = await session.signed(previous, 'set-config', { config: { namesPublic: false } });
+        expect([refused.status, refused.body.error]).toEqual([400, 'Unsupported worker-canonical session config field: namesPublic.']);
+
+        // This Worker again: the edit and the setting stand.
+        session.current();
+        expect(await session.readConfig()).toMatchObject({ sessionName: 'Renamed on the way back', namesPublic: true });
+        expect(await signedOut()).toEqual({ [memberKey]: 'Sam' });
+      } finally {
+        session.end();
+      }
+    }, 120000);
+  });
+});

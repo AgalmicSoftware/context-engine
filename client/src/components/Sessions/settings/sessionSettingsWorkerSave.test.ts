@@ -629,6 +629,33 @@ describe('saving the edit page through the Session Worker', () => {
     expect(untouched.save.patch).toEqual({ sessionName: 'Renamed' });
   });
 
+  it('saves the usernames-for-visitors choice only when it changes, and signs no one out', () => {
+    const stored = publishedSession();
+    // Off unless turned on: a session that never set it shows the box clear.
+    const on = editAndSave(stored, (draft) => {
+      expect(draft.namesPublic).toBe(false);
+      draft.namesPublic = true;
+    });
+    expect(on.save.patch).toEqual({ namesPublic: true });
+    expect(on.save.classification).toMatchObject({ content: ['namesPublic'], signsParticipantsOut: false });
+    expect(describeSessionSettingsPath('namesPublic')).toBe('Show usernames to signed-out visitors');
+    expect(on.result).toMatchObject({ ok: true });
+    expect(projectPublicWorkerSessionConfig(readCacheFixture(on, ['result', 'config'])).namesPublic).toBe(true);
+
+    const off = editAndSave(readCacheFixture(on, ['result', 'config']), (draft) => {
+      expect(draft.namesPublic).toBe(true);
+      draft.namesPublic = false;
+    });
+    expect(off.save.patch).toEqual({ namesPublic: false });
+    expect(off.result).toMatchObject({ ok: true });
+
+    // Left alone, it is never sent, so a Worker too old to know it refuses nothing.
+    const untouched = editAndSave(stored, (draft) => {
+      draft.sessionName = 'Renamed';
+    });
+    expect(untouched.save.patch).toEqual({ sessionName: 'Renamed' });
+  });
+
   it('saves the Context cards choice only when it changes, and signs no one out', () => {
     const stored = publishedSession();
     // Off unless turned on: a session that never set it shows the box clear.

@@ -4401,6 +4401,7 @@
   "Show this card on my page": "Deze kaart op mijn pagina tonen",
   "Show top{countInput}questions (by # of responses)": "Top{countInput}vragen tonen (op aantal antwoorden)",
   "Show top{countInput}questions (by total importance)": "Top{countInput}vragen tonen (op totaal belang)",
+  "Show usernames to signed-out visitors": "Gebruikersnamen tonen aan uitgelogde bezoekers",
   "Show {count} More Tags": "Nog {count} tags tonen",
   "Show {count} locked response | Show {count} locked responses": {
     "one": "{count} vergrendeld antwoord tonen",
@@ -5635,6 +5636,7 @@
   "Visible to admin only": "Alleen zichtbaar voor beheerder",
   "Visible to members": "Zichtbaar voor leden",
   "Visible to session": "Zichtbaar voor de sessie",
+  "Visitors who aren’t signed in see the usernames people set in this session, not only their addresses, where its access settings let them read it. Off, only people signed in see them. Changing it signs nobody out.": "Bezoekers die niet zijn ingelogd, zien de gebruikersnamen die mensen in deze sessie hebben ingesteld, niet alleen hun adressen, als de toegangsinstellingen van de sessie hen die laten lezen. Staat dit uit, dan zien alleen ingelogde mensen ze. Een wijziging logt niemand uit.",
   "Visualization JSON is invalid.": "De visualisatie-JSON is ongeldig.",
   "Visualization block is missing a type.": "Het visualisatieblok mist een type.",
   "Visualization group has no items.": "De visualisatiegroep heeft geen items.",
