@@ -2,13 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [0.9.56] - 2026-12-06
+
+An agent's `ask_session_agent` call no longer runs the session's AI: the tool hands the agent's own model the session's questions and context, so the asking agent bears the cost of the answer. The Session Agent dialog on the site is unchanged and still uses the session's AI. The Session Worker's code is unchanged; the MCP takes version 0.9.56.
 
 ### MCP 0.9.56 — ships by an npm publish
 
 - **`ask_session_agent` no longer asks the session's AI.** Where the session's Worker gives answers as data (`session_answers_pull`), the tool returns what the asking agent's own model needs to answer: the session's questions, as `list_questions` gives them, and its context sources with their cards, as `list_context` does, with `how` pointing to `get_session_data` (by `questionIds`) for what people answered and `read_context` for a source's text. The question is not sent to the session, nothing is stored, and the agent's own model does the thinking at its own cost. Nothing new is exposed: each part is what its own tool already gives that caller. `asksSessionAi` says which way a call went. The tool's name and inputs are unchanged, so prompts that name it keep working. The Session Agent dialog on the site still asks the session's AI.
 - **Older Workers are as before.** Where a session's Worker does not list `session_answers_pull`, the tool still puts the question to the session's own agent, with recording as it was. Where the Worker's capabilities cannot be read, the tool says so and asks nothing.
 - `join_session` and `get_session` describe the session's agent to match: where no AI is asked, `sessionAgent.recording` is false and `note` says nothing is stored.
+
+### Site and Worker
+
+- **Deploy helper.** It deploys the 0.9.55 Worker bundles. A Worker updated from the site gets this release's, which differ from 0.9.55 only in the version they report.
 
 ## [0.9.55] - 2026-12-06
 
