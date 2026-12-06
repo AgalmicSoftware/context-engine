@@ -73,6 +73,15 @@ Answers, drafts and results stay consistent across tabs, caches and retries; `/n
 - The benchmark preview loads each dataset once and formats raw JSON on demand. The site checks the same size limits as the publisher and keeps working when an optional edition is unavailable.
 - Benchmark comparisons honor imported choice limits and flag inconsistent older exports.
 
+### Site
+
+- Dictation, spoken answers and uploads go to every model in pieces of at most five minutes, where a session on `whisper-1` sent a recording whole: `gpt-transcribe` can stop short on long audio. Audio the browser cannot decode still goes whole, as it already did for `gpt-transcribe` sessions.
+
+### Worker — needs a Session Worker update
+
+- **Retired transcription models go to `gpt-transcribe`.** `/transcribe` sends OpenAI `gpt-transcribe` when a request names `whisper-1`, `gpt-4o-transcribe`, `gpt-4o-mini-transcribe` or its snapshots `-2025-03-20` and `-2025-12-15`, on the session's key and on a request's own. The session's setting and the model check are unchanged, so no session needs a config change. A custom endpoint is sent the name as given; a service set through `CE_OPENAI_TRANSCRIBE_URL` must serve `gpt-transcribe`. A Worker not updated by 2027-02-26 stops transcribing for such a session until it is updated or the session's model is set to `gpt-transcribe`.
+- **Speaker labels end on that date.** OpenAI names no replacement that labels speakers, so the group recorder's model is not replaced. Once OpenAI refuses it, the recorder transcribes the recording with the session's own model, without `Person 1:` labels; no audio or text is lost.
+
 ## [0.9.61] - 2026-12-11
 
 Fixes to who can do what on a Session Worker, a simpler `/new`, and Lit's new API host. The Session Worker, the site and the MCP package change; the MCP takes version 0.9.61.

@@ -1640,9 +1640,13 @@ and `gpt-6.1-sol` for harder ones such as analysis and Interview response mappin
 with low reasoning effort. Interview mapping asks for medium effort, which the
 Worker allows unless the session sets an effort for that task. New sessions
 transcribe with `gpt-transcribe`; group recordings label speakers with
-`gpt-4o-transcribe-diarize`, which OpenAI shuts down on 2027-02-26 and has
-named no replacement for. Transcription models after `whisper-1` can stop short
-on long audio, so uploads to them go in pieces of at most five minutes. OpenAI
+`gpt-4o-transcribe-diarize`, which OpenAI shuts down on 2027-02-26 with no
+replacement that labels speakers; after that, group recordings are transcribed
+without labels. OpenAI shuts down `whisper-1` and the other `gpt-4o` transcription
+models the same day: a session that stores one of them, or no transcription
+model, keeps its setting, and a Session Worker newer than 0.9.57 sends its audio to
+`gpt-transcribe`. Transcription models can stop short on long audio, so audio
+the browser can decode goes in pieces of at most five minutes. OpenAI
 requests use standard processing (`service_tier: default`) unless a caller
 explicitly selects another tier. GPT-Live voice settings are separate.
 

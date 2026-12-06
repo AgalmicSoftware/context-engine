@@ -94,7 +94,8 @@ for (const authenticated of [false, true]) test(`real ${authenticated ? 'authent
     if (status === 403) {
       assert.equal((await response.json()).reason, 'ai_model_not_allowed');
       assert.equal(f.calls.length, 0);
-    } else assert.equal(f.calls[0].body.get('model'), model);
+    // The session's whisper-1 is allowed by that name and sent to OpenAI as its replacement.
+    } else assert.equal(f.calls[0].body.get('model'), 'gpt-transcribe');
   }
 });
 

@@ -170,6 +170,28 @@ test('custom rpcKey and credential-free endpoints do not spend the stored key', 
   assert.equal(body.max_tokens, 5000);
 });
 
+test('a session that stores a retired transcription model keeps its name and reaches gpt-transcribe', async () => {
+  for (const stored of ['gpt-4o-transcribe', 'gpt-4o-mini-transcribe']) {
+    for (const model of [stored, 'gpt-transcribe']) {
+      const formData = new FormData();
+      formData.set('file', new File(['synthetic audio'], 'clip.wav'));
+      formData.set('model', model);
+      const calls = [];
+      const result = await transcribe({ transcribeRequest: normalizeTranscribeRequestPayload({ formData }),
+        config: { ai: { models: { transcription: { provider: 'openai', model: stored } } } },
+        secrets: { openaiKey: 'synthetic-session-key' },
+        deps: { json: (body, status) => Response.json(body, { status }), safeFetch: async (_, init) => {
+          calls.push(init.body.get('model'));
+          return Response.json({ text: 'Synthetic transcript' });
+        } },
+      });
+      // The stored name is still the only one allowed: a request naming the replacement is a swap.
+      assert.equal(result.status, model === stored ? 200 : 403);
+      assert.deepEqual(calls, model === stored ? ['gpt-transcribe'] : []);
+    }
+  }
+});
+
 test('transcription accepts only the configured session model and leaves BYO unchanged', async () => {
   for (const apiKey of ['', 'synthetic-byo-key']) {
     for (const model of ['whisper-1', 'gpt-transcribe']) {
@@ -188,7 +210,8 @@ test('transcription accepts only the configured session model and leaves BYO unc
       });
       const allowed = apiKey || model === 'whisper-1';
       assert.equal(result.status, allowed ? 200 : 403);
-      assert.deepEqual(calls, allowed ? [model] : []);
+      // OpenAI retires whisper-1 for every key, so a participant's own key gets the replacement too.
+      assert.deepEqual(calls, allowed ? ['gpt-transcribe'] : []);
       if (!allowed) assert.equal((await result.json()).reason, 'ai_model_not_allowed');
     }
   }

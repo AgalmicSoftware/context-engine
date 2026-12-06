@@ -1,4 +1,3 @@
-import { TRANSCRIPTION_FALLBACK_MODEL } from '../../../../shared/aiDefaults.mjs';
 import { mergeTranscriptOverlap } from '../audio/transcriptOverlap';
 import { createLogger } from '../logging.js';
 
@@ -8,20 +7,9 @@ const audioLog = createLogger('ai');
 // We stay below that with a 24 MiB client-side ceiling to leave multipart headroom.
 export const TRANSCRIBE_MAX_UPLOAD_BYTES = 24 * 1024 * 1024;
 export const TRANSCRIBE_WAV_TARGET_HZ = 16000;
-// whisper-1 transcribes a whole upload. Later models stop short on long audio:
-// gpt-4o-transcribe writes at most 2,000 tokens, about ten minutes of speech, and
-// gpt-transcribe publishes no limit. So they hear at most five minutes per request.
+// Current models stop short on long audio (gpt-transcribe publishes no limit), and a Worker sends a session's
+// whisper-1 request to gpt-transcribe. So audio the browser can decode goes at most five minutes a request.
 export const TRANSCRIBE_MAX_CHUNK_SECONDS = 5 * 60;
-
-/** The most audio, in seconds, one request to `model` may carry; null when only the upload size limits it. */
-export const transcriptionChunkSeconds = (model: unknown): number | null => {
-  // A request that names no model gets whisper-1 from the Worker.
-  const name =
-    String(model ?? '')
-      .trim()
-      .toLowerCase() || TRANSCRIPTION_FALLBACK_MODEL;
-  return name === TRANSCRIPTION_FALLBACK_MODEL ? null : TRANSCRIBE_MAX_CHUNK_SECONDS;
-};
 const TRANSCRIBE_CHUNK_HEADROOM_BYTES = 64 * 1024;
 const TRANSCRIBE_CHUNK_OVERLAP_MS = 250;
 

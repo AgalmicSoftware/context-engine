@@ -166,6 +166,25 @@ it('handles silent labeled clips, old Workers, and provider errors explicitly', 
   );
 });
 
+it('ends labels for the recording, not transcription, once OpenAI has shut the labelling model down', async () => {
+  const { SpeakerLabelsUnavailableError, uploadAudioForDiarizedTranscription } =
+    await import('./aiClientTranscriptionWorkerTransport');
+  const transport = { endpoint: 'https://worker.example/transcribe', baseUrl: 'https://worker.example' };
+  // The Worker relays OpenAI's status and error for a model that no longer exists.
+  mockedFetchWorkerWithAuth.mockResolvedValueOnce({
+    ok: false,
+    status: 404,
+    json: async () => ({
+      error: 'The model `gpt-4o-transcribe-diarize` does not exist',
+      details: { error: { code: 'model_not_found', param: 'model' } },
+    }),
+  } as Response);
+  const refusal = await uploadAudioForDiarizedTranscription(new Blob(['audio']), transport).catch((error) => error);
+  // Not `chunkOnly`: the caller sends this part and the rest to the session's own model, without labels.
+  expect(refusal).toBeInstanceOf(SpeakerLabelsUnavailableError);
+  expect(refusal.chunkOnly).toBe(false);
+});
+
 it('fails a success reply without readable text, so the chunk keeps its audio and retries', async () => {
   const { uploadAudioForDiarizedTranscription } = await import('./aiClientTranscriptionWorkerTransport');
   const transport = { endpoint: 'https://worker.example/transcribe', baseUrl: 'https://worker.example' };
