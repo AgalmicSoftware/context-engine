@@ -19,7 +19,7 @@ A new session can keep its answers in its coordinator object instead of KV, so a
 - **A group's member list costs one KV list a page, not a read per member,** and a reader holding the list is told when it is unchanged (`version`, `known`, `unchanged` on `/groups/members`; a list read within two minutes of a join or leave carries no `version`). Who may see a list is checked first, as before.
 - **Not changed.** Upload receipts (so "has this person answered" reads the same in both formats), Agent HTTP's own copy of each answer, and every session without the key.
 
-### MCP — ships by an npm publish
+### MCP 0.9.55 — ships by an npm publish
 
 - `join_session` and `get_session` say when a session's agent answers only people who have answered, and report `anyoneCanAsk: false` then.
 - The shared lists of session settings the MCP bundles now name `answerStore`; no tool changes for it.

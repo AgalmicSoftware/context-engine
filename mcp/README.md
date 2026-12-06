@@ -244,6 +244,15 @@ reports "Agent state is busy", stop every server using that directory before
 removing its empty `state.lock` directory and restarting. Keep the key and
 `state.json` files.
 
+## Upgrading to 0.9.55
+
+One tool is added: `get_session_data` pages the answers the agent may
+already read, where the session turned that on and its Worker takes it.
+`add_context` also takes Word and PowerPoint files, and a Bluesky or
+Delvetown post's `at://` link where the Worker reads posts. `join_session`
+and `get_session` say when a session's agent answers only people who have
+answered. No tool is removed.
+
 ## Upgrading to 0.9.54
 
 No tool is added, removed or reworded. The package differs from 0.9.53 by
