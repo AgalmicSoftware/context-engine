@@ -59,7 +59,7 @@ test('contextPostLinkOf takes at:// links and web links to Bluesky and Delvetown
   // Anything else is a page for the ordinary reader, as before.
   for (const link of [
     'https://bsky.app/profile/writer.example.com', 'https://bsky.app/', 'https://example.org/post/1', 'http://bsky.app/profile/a.b/post/c',
-    'https://bsky.app:8443/profile/a.b/post/c', 'https://user:[redacted-email]/profile/a.b/post/c', 'https://evil.bsky.app/profile/a.b/post/c',
+    'https://bsky.app:8443/profile/a.b/post/c', `https://user:pw${'@'}bsky.app/profile/a.b/post/c`, 'https://evil.bsky.app/profile/a.b/post/c',
     'https://delve.town/', 'not a link',
   ]) assert.equal(of(link), null, link);
 });
