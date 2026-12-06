@@ -27,7 +27,6 @@ const WAVE = 100;
 const GROUPS = ['Agents', 'People', 'Region', 'Age'];
 const groupsConfig = {
   groupCreationPolicy: 'participants',
-  groupMemberCeiling: 10_000,
   workerGroupsBootstrap: { version: 2, state: 'fresh_empty', bootstrapId: 'b0'.repeat(32) },
   workerAuthority: { version: 1, participantScopes: ['storage', 'groups'], anonymousScopes: ['ai'] },
 };
@@ -37,7 +36,7 @@ const run = async ({ answerStore, people, readers }) => {
   const sessionObject = `memory:${await sha256Hex(`session-config:${SLUG}`)}`;
   const created = createSessionEnv({ configOverrides: { answerStore, ...groupsConfig } });
   const { env } = created;
-  const count = { sessionCalls: 0, answerCalls: 0, groupCalls: 0, sessionMs: 0, kvReads: 0, kvWrites: 0, kvLists: 0, groupKvOps: 0, groupKvWrites: 0, requests: 0 };
+  const count = { sessionCalls: 0, answerCalls: 0, groupCalls: 0, sessionMs: 0, kvReads: 0, kvWrites: 0, kvLists: 0, groupKvOps: 0, groupKvWrites: 0, groupKvLists: 0, requests: 0 };
   const groupObjects = new Set();
   const get = env.CE_SESSION_COORDINATOR.get;
   env.CE_SESSION_COORDINATOR.get = (id) => {
@@ -76,6 +75,7 @@ const run = async ({ answerStore, people, readers }) => {
     const original = env.GROUP_KV[method].bind(env.GROUP_KV);
     env.GROUP_KV[method] = (...args) => {
       count.groupKvOps += 1;
+      if (method === 'list') count.groupKvLists += 1;
       if (method === 'put' || method === 'delete') {
         count.groupKvWrites += 1;
         groupKeyWrites.set(args[0], (groupKeyWrites.get(args[0]) || 0) + 1);
@@ -139,7 +139,7 @@ const run = async ({ answerStore, people, readers }) => {
   let joinsFailed = 0;
   let joinCount = 0;
   const writes = { ms: 0, rowsRead: 0, rowsWritten: 0, groupRowsRead: 0, groupRowsWritten: 0, sessionCalls: 0, answerCalls: 0, groupCalls: 0, sessionMs: 0,
-    kvReads: 0, kvWrites: 0, kvLists: 0, groupKvOps: 0, groupKvWrites: 0, requests: 0 };
+    kvReads: 0, kvWrites: 0, kvLists: 0, groupKvOps: 0, groupKvWrites: 0, groupKvLists: 0, requests: 0 };
   const follows = { ...writes };
   const joins = { ...writes };
   let lastToken = '';
@@ -188,15 +188,23 @@ const run = async ({ answerStore, people, readers }) => {
   assert.equal(joinsFailed, 0);
   // A results page filtered by a group reads that group's members: the largest one, whole.
   let members = 0;
+  let version = '';
   const membersRead = await measure(async () => {
     let cursor = '';
     do {
       const page = await groups(`/groups/members?sessionId=${SESSION_ID}&groupId=${groupIds[0]}&limit=250${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, { token: lastToken, method: 'GET' });
       assert.equal(page.status, 200, JSON.stringify(page.body).slice(0, 300));
       members += page.body.members.length;
+      version = page.body.version;
       count.requests += 1;
       cursor = page.body.nextCursor || '';
     } while (cursor);
+  });
+  // The page's next refresh, with no one having joined or left since.
+  const membersUnchanged = await measure(async () => {
+    const page = await groups(`/groups/members?sessionId=${SESSION_ID}&groupId=${groupIds[0]}&limit=250&known=${encodeURIComponent(version)}`, { token: lastToken, method: 'GET' });
+    assert.deepEqual([page.status, page.body.unchanged, page.body.members], [200, true, []], JSON.stringify(page.body).slice(0, 300));
+    count.requests += 1;
   });
   const per = (spent, by) => Object.fromEntries(Object.entries(spent).map(([key, value]) => [key, Math.round((value / by) * 1000) / 1000]));
   return { format: answerStore || 'kv', people, readers, answers,
@@ -208,6 +216,7 @@ const run = async ({ answerStore, people, readers }) => {
     joins: joinCount,
     perGroupJoin: per(joins, joinCount),
     groupMembersRead: { members, ...per(membersRead, 1) },
+    groupMembersUnchanged: per(membersUnchanged, 1),
     mostWritesToOneGroupKvKey: Math.max(0, ...groupKeyWrites.values()),
     wholeRead: { requests: whole.requests, answerCalls: whole.answerCalls } };
 };
