@@ -1153,7 +1153,7 @@ Authenticated clients can use the worker as the session storage boundary:
   8 MiB of text the rest answer `413`, to be read one by one. The session's
   gate is asked once per request, not per item. The reply is
   `private, no-store` when any item is private.
-- `POST /storage/answers` with `{ "cursor"?, "limit"? }`: one page of the
+- `POST /storage/answers` with `{ "cursor"?, "limit"?, "questionIds"? }`: one page of the
   session's answers with their stored records, for someone signed in whose
   own software works over them (Workers advertising `session_answers_pull`).
   It is off unless the session's config has `answersPull: true`; otherwise
@@ -1175,7 +1175,25 @@ Authenticated clients can use the worker as the session storage boundary:
   `/storage/list`, so in a session that keeps its answers in its coordinator
   a finished reader can later ask only for what was stored since. Rows come
   in the list's order: arrival order there, key order in a KV session. No
-  model is asked and no key is used. One page costs one list, one read for
+  model is asked and no key is used.
+  The intended way to use it is by question: read the session's questions
+  (`/storage/list?resource=questions`, or the MCP's `list_questions`), choose
+  the ones that matter, and send their ids as `questionIds` (1 to 100). A
+  page then holds only those questions' answers, under the same checks, the
+  same opt-outs and the same 8 MiB bound, and `cursor` and `resumeCursor`
+  work as before when sent back with the same `questionIds`. There is no
+  index by question: the answer list is read in its own order and other
+  questions' entries are passed over. Each entry names its answer's question
+  (`metadata.questionId`, on single answers stored in the clear, which
+  `/storage/list` now shows too), so other questions' records are never
+  read; an entry that names none is read and matched on its record. One call
+  lists on until it has `limit` rows or has made 5 list calls, so it passes
+  over at most 5 times `limit` entries and may return few rows or none with
+  a `cursor` to go on from. Pulling one question of a session therefore
+  costs about one list call for each `limit` entries the session holds, in
+  either answer format (one coordinator call or one KV list with its bulk
+  gets), plus reads of the wanted records only.
+  Without `questionIds` one page costs one list, one read for
   each 100 answers and one read of the opt-outs, and counts as one request
   against the reader's daily limit. A page carries at most 8 MiB of record
   text; answers past that come back `413`, to be read on their own. Because

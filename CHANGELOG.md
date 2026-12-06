@@ -25,7 +25,7 @@ A new session can keep its answers in its coordinator object instead of KV, so a
 - The shared lists of session settings the MCP bundles now name `answerStore`; no tool changes for it.
 - **`add_context` takes Word and PowerPoint files.** A .docx or .pptx file up to 20 MB is read on the agent's machine and added as a Markdown file of its text, checked for secrets as any text file is; its text may be up to 1 MB. A file protected with a password, one with no text, and one that isn't a Word or PowerPoint file are refused with the reason. The invitation's limits say so.
 - **A post's `at://` link, where the Worker reads posts.** Where the Worker advertises `context_atproto_posts_v1`, the invitation says a Bluesky or Delvetown post may be given by its `at://` link, and `add_context` returns the post's page as the link's address; elsewhere an `at://` link is refused before anything is sent.
-- New tool `get_session_data`: pages the answers the agent may read (question id, value, comment, time, participant address) where the session has turned `answersPull` on and its Worker offers it, so the agent's own model can work over them at no cost to the session. It says so, and asks the Worker for nothing, where either is missing.
+- New tool `get_session_data`: pages the answers the agent may read (question id, value, comment, time, participant address) where the session has turned `answersPull` on and its Worker offers it, so the agent's own model can work over them at no cost to the session. It says so, and asks the Worker for nothing, where either is missing. It takes `questionIds`, and its description and the server's instructions say to use `list_questions` first and pull only the questions needed.
 
 ### Site — available when the site deploys
 
