@@ -1317,17 +1317,17 @@ older Worker refuses a save that carries it.
 
 **Choosing it.** `set-config` accepts the key only on a Worker-canonical
 session that stores on Cloudflare, only with that value (`400` otherwise), and
-only while the session has no stored answer (`409` `answer_store_fixed`,
-"answerStore can only be set before the session has answers."). Once set it
-cannot be changed or removed (`409` `answer_store_fixed`); a save that leaves
-the key out keeps it. The site sends it when a session is made or first saved
+only on the save that creates the session: the first save, over nothing or over
+the config a deployment seeded, while no answer is stored. Any later save that
+adds it answers `409` `answer_store_fixed`, "answerStore can only be set when
+the session is created.", whether or not the session has answers: an upload
+already under way would still be written to KV, where such a session never
+reads. Once set it cannot be changed or removed (`409` `answer_store_fixed`); a
+save that leaves the key out keeps it. The site sends it when a session is made
 from `/new?answerStore=coordinator-v1`, and stops the save if the Worker does
 not advertise the feature. `GET /session-config` shows `answerStore` for a
-session that has it. Set it when the session is made: the check for stored
-answers lists KV, which can trail a write by up to a minute, so a save that
-adds the key just after a first answer could leave that answer behind in KV.
-There is no deploy helper setting for it; the key belongs to the session's
-config, not to the Worker.
+session that has it. There is no deploy helper setting for it; the key belongs
+to the session's config, not to the Worker.
 
 **What is the same.** Uploads pass the same checks, receipts and limits and
 return the same body. `/storage/list`, `/storage/read` and `/storage/read-batch`
@@ -1360,6 +1360,14 @@ drafts a person reviewed reads the same in both.
 - When the coordinator cannot take an answer the upload answers `503` with
   `reason: "answer_store_unavailable"`. As after any failed write, the same
   `requestId` stores it once the request's two-minute hold ends.
+- `/storage/read`, and each item of `/storage/read-batch`, answer the same
+  `503` when the coordinator cannot answer; `404` means the answer is not there.
+- One stored row (a key and its value) is at most 8 MB in a SQLite-backed
+  object. An answer that would not fit, measured at two bytes a character, is
+  refused with `413`. The largest upload the Worker takes, a 2 MiB bundle
+  stored as about 2.8 MB of text, fits.
+- A `cursor` for an answer list is a whole number; anything else answers `400`
+  `Invalid cursor.`
 - A restore numbers answers in the order the archive lists them, so a
   `resumeCursor` taken before a restore must not be reused after it.
 
@@ -1822,6 +1830,11 @@ lower of the two, reading the ceiling from the session config it holds.
 Lowering it below a group's current count refuses new joins and removes no one.
 A session without the key sets no ceiling: a group then has no cap but a
 `memberLimit` of its own (at most 10,000), and `0` takes a stored ceiling away.
+A Worker that works this way sets `groupCeilingOptional: true` on every public
+config read. An older Worker applies 1,000 to a session without the key and
+refuses `0`, so to one of those the site sends 1,000 where a stored ceiling is
+cleared. The site has no ceiling of its own: it shows a limit only where a
+group or the session's config reports one.
 Group discovery is independent: an unsigned `GET /groups/list`
 is accepted when the validated session mode declares public stored results
 over unencrypted, ungated Cloudflare storage, or when it carries a join link's
@@ -2114,7 +2127,8 @@ Implemented routes:
   one KV list: each member's record carries what the list shows as KV
   metadata, and a record stored before that is read on its own. The response
   also has `version`, which changes whenever someone joins, leaves or is
-  removed. A reader that holds the whole list sends that as `known` with its
+  removed, and is left out for two minutes after such a change, while the
+  listed records may trail it. A reader that holds the whole list sends that as `known` with its
   first page; when it still matches, and the reader may still see the list,
   the reply is `unchanged: true` with no members. The site's Results filter
   keeps each list it has read and refreshes it this way.
