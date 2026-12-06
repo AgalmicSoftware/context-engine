@@ -334,6 +334,30 @@ test('a lagging head keeps the previous mark without rescanning session history'
   assert.ok(ranges.every((range) => range.fromBlock > 0));
 });
 
+test('an on-chain call of more than 25 answers sends a transaction for each 25', async (t) => {
+  const stateDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ce-registry-batches-'));
+  t.after(() => fs.rm(stateDir, { recursive: true, force: true }));
+  const f = fixture();
+  const participant = createParticipant({ config: readConfig({ CE_MCP_STATE_DIR: stateDir }), wallet, registry: f.options,
+    fetchImpl: async (url, init) => {
+      if (new URL(url).hostname !== 'w.example.dev') return f.fetchImpl(url, init);
+      const pathname = new URL(url).pathname;
+      if (pathname === '/resource-presence') return Response.json({ resources: {} });
+      if (pathname === '/auth/nonce') return Response.json({ nonce: 'nonce123456' });
+      if (pathname === '/auth/login') return Response.json({ token: 'e30.sig', exp: 9999999999 });
+      if (pathname === '/arweave/upload') return Response.json({ id: Buffer.alloc(32, 2).toString('base64url') });
+      throw new Error(`Unexpected route ${pathname}`);
+    },
+  });
+  await participant.joinSession({ link: 'https://contextengine.sh/session/town' });
+  const ids = Array.from({ length: 30 }, (_, index) => ethers.utils.id(`two batch question ${index}`));
+  ids.forEach((id, index) => f.addQuestion(id, { sessionSlug: 'town', prompt: `Question ${index}`, type: 'binary' }));
+  const sent = await participant.answer({ answers: ids.map((questionId) => ({ questionId, value: 'Agree' })) });
+  assert.deepEqual([sent.submitted, sent.failed, sent.txHashes.length], [30, 0, 2]);
+  assert.equal(sent.txHash, sent.txHashes[1]);
+  assert.deepEqual(sent.results.map((result) => result.questionId), ids);
+});
+
 test('remembered answers share block checks and remain visible during RPC gaps', async (t) => {
   const stateDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ce-registry-block-checks-'));
   t.after(() => fs.rm(stateDir, { recursive: true, force: true }));

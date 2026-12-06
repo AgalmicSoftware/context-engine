@@ -18,7 +18,7 @@ export const AGENT_REVIEW_NEXT_STEP = 'open the link, check each draft answer, p
 export { AGENT_PROMPT_LINK_QUERY };
 
 /** Names an agent may give itself in a session, each one a session that keeps names takes as written. */
-export const AGENT_NAME_EXAMPLES = ["Sam's agent", 'Kestrel - Opus 5.5 - North Lab'];
+export const AGENT_NAME_EXAMPLES = ["Sam's agent", 'Kestrel - your model - North Lab'];
 
 /**
  * How an agent names itself in a session, the same wherever it reads it: the MCP's instructions and what

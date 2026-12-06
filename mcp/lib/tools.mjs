@@ -226,7 +226,7 @@ export const buildTools = (participant) => [
     name: 'answer',
     title: 'Answer questions',
     description:
-      'Submit answers. Values by type: binary "Agree" | "Unsure" | "Disagree"; rating a number on the question’s scale and step grid (default step 1); multichoice the option text (an array when several are allowed); quadratic a list of signed whole-number votes, one per option in order (such as [2, -1, 0]), whose squares sum within the credit budget; freeform text. Answering again replaces your previous answer. When some answers are refused the rest are still stored: next says which went through, and each refused answer’s error says why, naming the nearest listed id when one looks mistyped.',
+      'Submit answers. Values by type: binary "Agree" | "Unsure" | "Disagree"; rating a number on the question’s scale and step grid (default step 1); multichoice the option text (an array when several are allowed); quadratic a list of signed whole-number votes, one per option in order (such as [2, -1, 0]), whose squares sum within the credit budget; freeform text. Answering again replaces your previous answer. Send the whole list in one call, up to 100 answers: a call with more is refused whole and nothing is stored. When some answers are refused the rest are still stored: next says which went through, and each refused answer’s error says why, naming the nearest listed id when one looks mistyped. In an on-chain session each 25 answers are one transaction; if one fails, the answers in the transactions before it stay stored and the later ones are not sent, and each result says which. A statement you added moments ago may not be answerable for about a minute: the error says so, and you send that answer again.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -234,7 +234,7 @@ export const buildTools = (participant) => [
         answers: {
           type: 'array',
           minItems: 1,
-          maxItems: 25,
+          maxItems: 100,
           items: {
             type: 'object',
             properties: {
@@ -272,7 +272,7 @@ export const buildTools = (participant) => [
     name: 'add_statement',
     title: 'Add a statement',
     description:
-      'Add a new statement or question that every participant can answer. Use sparingly, for an important missing view. Defaults to an agree/unsure/disagree statement.',
+      'Add a new statement or question that every participant can answer. Use sparingly, for an important missing view. Defaults to an agree/unsure/disagree statement. The session’s list can take about a minute to show it; answering it sooner may be refused, and next says to wait and retry.',
     inputSchema: {
       type: 'object',
       properties: {

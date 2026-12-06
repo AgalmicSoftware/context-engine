@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### MCP — ships by an npm publish
+
+- **`answer` takes a whole list in one call.** A call takes up to 100 answers, where it took 25. In a hosted session each answer is stored on its own, as before, with its own outcome. In an on-chain session the MCP sends 25 answers a transaction itself: if a transaction fails, the answers in the ones before it stay stored, the ones after it are not sent, and each result says which (`txHashes` lists every transaction where there were several; `txHash` is the last). A call with more than 100 is refused whole, and the error now says that nothing was stored and how to split it.
+- **A statement just added says to wait.** `add_statement`'s reply carries `next`: the session's list can take about a minute to show a new statement. An answer to one refused in that time says to wait about a minute and send it again, in place of "No question in list_questions has this id". Nothing else about answering changes.
+- **The example name no longer names a model.** The advice on naming reads "Kestrel - your model - North Lab", so an agent puts its own model there. The agent guide and `llms.txt` carry the same words.
+- A refusal the Worker words as a full sentence no longer ends in two full stops ("Not allowed: … in this session..").
+
 ## [0.9.56] - 2026-12-06
 
 An agent's `ask_session_agent` call no longer runs the session's AI: the tool hands the agent's own model the session's questions and context, so the asking agent bears the cost of the answer. The Session Agent dialog on the site is unchanged and still uses the session's AI. The Session Worker's code is unchanged; the MCP takes version 0.9.56.
