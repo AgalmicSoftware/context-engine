@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [0.9.55] - 2026-12-06
 
 A new session can keep its answers in its coordinator object instead of KV, so a reader can ask only for answers stored since its last look and a large session's reads cost far less; sessions that exist stay on KV, unchanged. A session's admins can keep the Session Agent for people who have answered, and can let people's own software read the answers they may already read, a page at a time, with no call to the session's AI. Groups have no member ceiling unless one is set, and their member lists cost far less to read. Context can be a Bluesky or Delvetown post, or a Word or PowerPoint file. The Worker changes need a Worker update; the MCP takes version 0.9.55.
 
@@ -35,6 +35,7 @@ A new session can keep its answers in its coordinator object instead of KV, so a
 - **Asking for coordinator answers.** A session made from `/new?answerStore=coordinator-v1` sends the key with its settings; the save stops with an error if the Worker cannot keep answers there. No control is added to the page. The admin Backup panel restores version 2 archives.
 - **Word and PowerPoint files as context.** The Context section on `/new`, on the session page and in Settings takes .docx and .pptx files up to 20 MB. The browser turns each into Markdown (paragraphs, headings, list items and table rows; each slide's text and speaker notes, in order) and stores that as a text file, so every Session Worker takes it; the original file is not stored, and its text may be up to 1 MB. Pictures, charts, comments and deleted text are left out. The reader loads only when such a file is chosen, and **Suggest questions** reads the text too. New messages are in English and the 20 other languages.
 - **A post's `at://` link in the Context box.** Where the session's Worker reads posts, the session page's **Add** box takes a lone `at://` link to a Bluesky or Delvetown post as a link.
+- **Deploy helper.** It deploys the 0.9.54 Worker bundles. A Worker updated from the site gets this release's.
 
 ## [0.9.54] - 2026-12-05
 

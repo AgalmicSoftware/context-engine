@@ -25301,6 +25301,7 @@ var init_sessionConfigEdits = __esm({
       "contextCardsEnabled",
       "agentParticipationEnabled",
       "agentSignInLinksEnabled",
+      "answersPull",
       "defaultFilterState",
       "defaultFeaturedSBTs",
       "autoFeatureSBTsBySessionSlug",
@@ -25394,6 +25395,8 @@ var init_sessionConfigEdits = __esm({
       "agentParticipationEnabled",
       // Checked on each sign-in code made or used, and each passkey attached, the same way.
       "agentSignInLinksEnabled",
+      // Checked on each page of answers read as data, the same way.
+      "answersPull",
       ...CURATED_ID_LIST_KEYS
     ]);
     record2 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
@@ -26025,7 +26028,7 @@ var init_deployHelperEndpointConfig = __esm({
 });
 
 // shared/workerSessionPublicConfig.mjs
-var PUBLIC_WORKER_CONFIG_FIELDS, PUBLIC_WORKER_AI_FIELDS, SET_CONFIG_MERGES_AI_FIELD, DEBATE_ATLAS_FIELD, RISK_MATRIX_FIELD, MEMBER_RESULTS_FIELD, SESSION_AGENT_READY_FIELD, GROUP_JOIN_CHOICES_FIELD, DEBATE_ATLAS_QUESTION_ANALYSIS_FIELD, GROUP_ADMINS_FIELD, WORKER_SUPPORT_FIELDS;
+var PUBLIC_WORKER_CONFIG_FIELDS, PUBLIC_WORKER_AI_FIELDS, SET_CONFIG_MERGES_AI_FIELD, DEBATE_ATLAS_FIELD, RISK_MATRIX_FIELD, MEMBER_RESULTS_FIELD, SESSION_AGENT_READY_FIELD, GROUP_JOIN_CHOICES_FIELD, DEBATE_ATLAS_QUESTION_ANALYSIS_FIELD, GROUP_ADMINS_FIELD, GROUP_CEILING_OPTIONAL_FIELD, WORKER_SUPPORT_FIELDS;
 var init_workerSessionPublicConfig = __esm({
   "shared/workerSessionPublicConfig.mjs"() {
     PUBLIC_WORKER_CONFIG_FIELDS = Object.freeze([
@@ -26049,6 +26052,7 @@ var init_workerSessionPublicConfig = __esm({
       "contextCardsEnabled",
       "agentParticipationEnabled",
       "agentSignInLinksEnabled",
+      "answersPull",
       "interviewMode",
       "defaultTags",
       "defaultGroupTags",
@@ -26101,6 +26105,7 @@ var init_workerSessionPublicConfig = __esm({
     GROUP_JOIN_CHOICES_FIELD = "groupJoinChoices";
     DEBATE_ATLAS_QUESTION_ANALYSIS_FIELD = "debateAtlasQuestionAnalysis";
     GROUP_ADMINS_FIELD = "groupAdmins";
+    GROUP_CEILING_OPTIONAL_FIELD = "groupCeilingOptional";
     WORKER_SUPPORT_FIELDS = Object.freeze([
       SET_CONFIG_MERGES_AI_FIELD,
       DEBATE_ATLAS_FIELD,
@@ -26109,7 +26114,8 @@ var init_workerSessionPublicConfig = __esm({
       SESSION_AGENT_READY_FIELD,
       GROUP_JOIN_CHOICES_FIELD,
       DEBATE_ATLAS_QUESTION_ANALYSIS_FIELD,
-      GROUP_ADMINS_FIELD
+      GROUP_ADMINS_FIELD,
+      GROUP_CEILING_OPTIONAL_FIELD
     ]);
   }
 });
@@ -29867,6 +29873,7 @@ var init_answerStoreBinding = __esm({
     ask = async (session, operation, payload) => {
       const result = await (session.remote || session.local)(operation, payload);
       if (!result) throw unavailable();
+      if (result.tooLarge) throw Object.assign(new Error("This answer is too large to store."), { status: 413 });
       return result;
     };
     asType = (value, typeOrOptions) => {
@@ -30841,11 +30848,11 @@ var init_siweMessage = __esm({
   "shared/auth/siweMessage.mjs"() {
     normalizeSessionIdHex = (value) => {
       if (typeof value !== "string" || value !== value.trim()) return "";
-      const lower16 = value.toLowerCase();
-      const hex2 = lower16.startsWith("0x") ? lower16.slice(2) : lower16;
+      const lower17 = value.toLowerCase();
+      const hex2 = lower17.startsWith("0x") ? lower17.slice(2) : lower17;
       if (/^[0-9a-f]{32}$/.test(hex2) && !/^0+$/.test(hex2)) return `0x${hex2}`;
-      if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(lower16)) {
-        const uuidHex = lower16.replace(/-/g, "");
+      if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(lower17)) {
+        const uuidHex = lower17.replace(/-/g, "");
         return /^0+$/.test(uuidHex) ? "" : `0x${uuidHex}`;
       }
       return "";
@@ -30886,13 +30893,12 @@ var init_realtimeInterviewConfig = __esm({
 });
 
 // shared/workerGroupJoin.mjs
-var WORKER_GROUP_JOIN_MODES, WORKER_GROUP_JOIN_REFUSED, WORKER_GROUP_MEMBER_CEILING_DEFAULT, WORKER_GROUP_MEMBER_CEILING_MAX, WORKER_GROUP_INVITE_BATCH_MAX, ONE_USE_SECRET, SECRET_HASH, JOIN_STATEMENT, hex, hashOneUseSecret, isOneUseSecretHash, workerGroupJoinStatement, READ_STATEMENT, WORKER_GROUP_READ_INVITE_HEADER, PRIVATE_SESSION_INVITE_REQUIRED, PRIVATE_SESSION_INVITE_INVALID, PRIVATE_SESSION_UNAVAILABLE, READ_PROOF, workerGroupReadStatement, READ_STATEMENT_V2, WORKER_GROUP_READ_PROOF_V2_FEATURE, READ_HEADER_V2, workerGroupReadOrigin, workerGroupReadStatementV2, READ_CODE_STATEMENT, WORKER_GROUP_READ_CODE_FEATURE, WORKER_GROUP_READ_CODE_MAX_AGE_SECONDS, READ_CODE_HEADER, workerGroupReadCodeStatement, workerGroupReadCodeMac, parseWorkerGroupReadInvite;
+var WORKER_GROUP_JOIN_MODES, WORKER_GROUP_JOIN_REFUSED, WORKER_GROUP_MEMBER_CEILING_MAX, WORKER_GROUP_INVITE_BATCH_MAX, ONE_USE_SECRET, SECRET_HASH, JOIN_STATEMENT, hex, hashOneUseSecret, isOneUseSecretHash, workerGroupJoinStatement, READ_STATEMENT, WORKER_GROUP_READ_INVITE_HEADER, PRIVATE_SESSION_INVITE_REQUIRED, PRIVATE_SESSION_INVITE_INVALID, PRIVATE_SESSION_UNAVAILABLE, READ_PROOF, workerGroupReadStatement, READ_STATEMENT_V2, WORKER_GROUP_READ_PROOF_V2_FEATURE, READ_HEADER_V2, workerGroupReadOrigin, workerGroupReadStatementV2, READ_CODE_STATEMENT, WORKER_GROUP_READ_CODE_FEATURE, WORKER_GROUP_READ_CODE_MAX_AGE_SECONDS, READ_CODE_HEADER, workerGroupReadCodeStatement, workerGroupReadCodeMac, parseWorkerGroupReadInvite;
 var init_workerGroupJoin = __esm({
   "shared/workerGroupJoin.mjs"() {
     init_workerSessionPublicConfig();
     WORKER_GROUP_JOIN_MODES = Object.freeze(["open", "one_use", "group_password", "admin_add"]);
     WORKER_GROUP_JOIN_REFUSED = "worker_group_join_refused";
-    WORKER_GROUP_MEMBER_CEILING_DEFAULT = 1e3;
     WORKER_GROUP_MEMBER_CEILING_MAX = 1e4;
     WORKER_GROUP_INVITE_BATCH_MAX = 500;
     ONE_USE_SECRET = /^[0-9a-f]{32}$/i;
@@ -32243,7 +32249,7 @@ var init_aiRateLimitPolicy = __esm({
 });
 
 // workers/sessionCorsWorker/sessionConfigMutation.js
-var WORKER_CANONICAL_PUBLICATION_REVISION_KEY, WORKER_GROUPS_BOOTSTRAP_KEY, REGISTRY_CANONICAL_AUTHORITY_MODES, WORKER_CANONICAL_SET_CONFIG_KEY_SET, toTrimmedString6, hasOwn4, validGroupCreationPolicy, validGroupMemberCeiling, validContextAdditionPolicy, validAllowOrigins, validAppearanceConfig, validResultsAnalysisSettingsConfig, validPileAutoAdvanceConfig, validAnalysisCardConfig, validFeedbackConfig, validNamesConfig, validNamesPublicConfig, validAgentParticipationConfig, validAgentSignInLinksConfig, validContextCardsConfig, validInterviewModeConfig, getWorkerAuthorityMode, workerCanonicalUsesOnChainSbt, workerCanonicalUsesChain, validateWorkerCanonicalIncomingFields, normalizeCanonicalSessionId, resolveCanonicalSessionIdentity, resolveSessionConfigSessionIdHex, resolveCanonicalWorkerSessionIdHex, normalizeConfigRevision, normalizeWorkerUrlIdentity, changesInitializedWorkerCanonicalIdentity, changesInitializedRegistryCanonicalIdentity, resolveWorkerCanonicalPublicationWrite, SETTINGS_CHECKS, refuseInvalidSettings, applySessionConfigMutation;
+var WORKER_CANONICAL_PUBLICATION_REVISION_KEY, WORKER_GROUPS_BOOTSTRAP_KEY, REGISTRY_CANONICAL_AUTHORITY_MODES, WORKER_CANONICAL_SET_CONFIG_KEY_SET, toTrimmedString6, hasOwn4, validGroupCreationPolicy, validGroupMemberCeiling, validContextAdditionPolicy, validAllowOrigins, validAppearanceConfig, validResultsAnalysisSettingsConfig, validPileAutoAdvanceConfig, validAnalysisCardConfig, validFeedbackConfig, validNamesConfig, validNamesPublicConfig, validAgentParticipationConfig, validAgentSignInLinksConfig, validAnswersPullConfig, validContextCardsConfig, validInterviewModeConfig, getWorkerAuthorityMode, workerCanonicalUsesOnChainSbt, workerCanonicalUsesChain, validateWorkerCanonicalIncomingFields, normalizeCanonicalSessionId, resolveCanonicalSessionIdentity, resolveSessionConfigSessionIdHex, resolveCanonicalWorkerSessionIdHex, normalizeConfigRevision, normalizeWorkerUrlIdentity, changesInitializedWorkerCanonicalIdentity, changesInitializedRegistryCanonicalIdentity, resolveWorkerCanonicalPublicationWrite, SETTINGS_CHECKS, refuseInvalidSettings, applySessionConfigMutation;
 var init_sessionConfigMutation = __esm({
   "workers/sessionCorsWorker/sessionConfigMutation.js"() {
     init_sessionConfigEdits();
@@ -32273,7 +32279,7 @@ var init_sessionConfigMutation = __esm({
     toTrimmedString6 = (value) => typeof value === "string" ? value.trim() : value == null ? "" : String(value).trim();
     hasOwn4 = (value, key) => Object.prototype.hasOwnProperty.call(value || {}, key);
     validGroupCreationPolicy = (config) => !hasOwn4(config, "groupCreationPolicy") || config?.groupCreationPolicy === "admin_only" || config?.groupCreationPolicy === "participants";
-    validGroupMemberCeiling = (config) => !hasOwn4(config, "groupMemberCeiling") || Number.isSafeInteger(config.groupMemberCeiling) && config.groupMemberCeiling >= 1 && config.groupMemberCeiling <= WORKER_GROUP_MEMBER_CEILING_MAX;
+    validGroupMemberCeiling = (config) => !hasOwn4(config, "groupMemberCeiling") || Number.isSafeInteger(config.groupMemberCeiling) && config.groupMemberCeiling >= 0 && config.groupMemberCeiling <= WORKER_GROUP_MEMBER_CEILING_MAX;
     validContextAdditionPolicy = (config) => !hasOwn4(config, "contextAdditionPolicy") || config?.contextAdditionPolicy === "admin_only" || config?.contextAdditionPolicy === "participants";
     validAllowOrigins = (config) => !hasOwn4(config, "allowOrigins") || !Array.isArray(config?.allowOrigins) || config.allowOrigins.every((origin) => typeof origin !== "string" || !origin.includes("*"));
     validAppearanceConfig = (config) => !hasOwn4(config, "appearance") || normalizeWorkerSessionAppearance(config.appearance) !== null;
@@ -32288,6 +32294,7 @@ var init_sessionConfigMutation = __esm({
     validNamesPublicConfig = (config) => !hasOwn4(config, "namesPublic") || typeof config.namesPublic === "boolean";
     validAgentParticipationConfig = (config) => !hasOwn4(config, "agentParticipationEnabled") || typeof config.agentParticipationEnabled === "boolean";
     validAgentSignInLinksConfig = (config) => !hasOwn4(config, "agentSignInLinksEnabled") || typeof config.agentSignInLinksEnabled === "boolean";
+    validAnswersPullConfig = (config) => !hasOwn4(config, "answersPull") || typeof config.answersPull === "boolean";
     validContextCardsConfig = (config) => !hasOwn4(config, "contextCardsEnabled") || typeof config.contextCardsEnabled === "boolean";
     validInterviewModeConfig = (config) => {
       if (hasOwn4(config, "interviewModeEnabled") && typeof config.interviewModeEnabled !== "boolean") return false;
@@ -32451,7 +32458,7 @@ var init_sessionConfigMutation = __esm({
       [validAllowOrigins, "Worker CORS allowlists must contain exact origins."],
       [validGroupCreationPolicy, "Invalid group creation policy."],
       [validContextAdditionPolicy, "Invalid context addition policy."],
-      [validGroupMemberCeiling, `groupMemberCeiling must be a whole number from 1 to ${WORKER_GROUP_MEMBER_CEILING_MAX}.`],
+      [validGroupMemberCeiling, `groupMemberCeiling must be a whole number from 1 to ${WORKER_GROUP_MEMBER_CEILING_MAX}, or 0 for none.`],
       [validAppearanceConfig, "Invalid session appearance config."],
       [validPileAutoAdvanceConfig, "Invalid pile auto-advance config."],
       [validAnalysisCardConfig, "analysisCardEnabled must be true or false."],
@@ -32461,6 +32468,7 @@ var init_sessionConfigMutation = __esm({
       [validContextCardsConfig, "contextCardsEnabled must be true or false."],
       [validAgentParticipationConfig, "agentParticipationEnabled must be true or false."],
       [validAgentSignInLinksConfig, "agentSignInLinksEnabled must be true or false."],
+      [validAnswersPullConfig, "answersPull must be true or false."],
       [validAiDailyLimit, `limits.aiPerWalletPerDay must be a whole number from 0 to ${AI_DAILY_LIMIT_MAX}, or empty.`, { mergedOnly: true }],
       [validInterviewModeConfig, "Invalid interview mode config."],
       [validResultsAnalysisSettingsConfig, "Invalid results analysis settings config."]
@@ -32682,7 +32690,7 @@ var init_workerGroupAdmins = __esm({
 });
 
 // workers/sessionCorsWorker/workerGroups.js
-var trim3, isObj8, WORKER_GROUP_JOIN_MODES2, WORKER_GROUP_MEMBER_VISIBILITY, WORKER_GROUP_REMOVAL_AUTH, DEFAULT_WORKER_GROUP_MAX_GROUPS_PER_SESSION, MAX_WORKER_GROUP_IMAGE_URL_LENGTH, MAX_WORKER_GROUP_DOCUMENT_URLS, MAX_WORKER_GROUP_TAGS, MAX_WORKER_GROUP_TAG_LENGTH, MAX_WORKER_GROUP_ID_LENGTH, MAX_WORKER_GROUP_SESSION_SLUG_LENGTH, DEFAULT_WORKER_GROUP_MEMBER_PAGE_SIZE, MAX_WORKER_GROUP_MEMBER_PAGE_SIZE, WORKER_GROUPS_FRESH_BOOTSTRAP_SENTINEL, JOIN_MODE_SET, resolveWorkerGroupMemberCeiling, normalizeWorkerGroupId, resolveWorkerGroupListed, isAddressShapedWorkerGroupId, encodedPrincipalKeyPart, canonicalSessionIdKeyPart, canonicalWorkerGroupSessionSlug, nowIso, parsePositiveInt, resolveWorkerGroupMemberPageRequest, WORKER_GROUP_MEMBER_CURSOR_PREFIX, decodeWorkerGroupMemberCursor, encodeWorkerGroupMemberCursor, resolveWorkerGroupCaps, resolveWorkerGroupsKv, resolveWorkerGroupStore, workerGroupIdentityKeyPrefix, workerGroupBackupPrefixes, workerGroupRecordMatchesIdentity, groupKey, groupPrefix, groupIndexKey, groupIndexPrefix, memberKey, memberIndexKey, memberPrefix, legacyGroupKey, legacyGroupPrefix, legacyGroupIndexKey, legacyGroupIndexPrefix, jsonResponse, normalizeJoinMode, normalizeMemberVisibility, normalizeRemovalAuth, REMOVERS_BY_REMOVAL_AUTH, workerGroupRemovalRefusal, normalizeImageUrl, normalizeGroupTags, normalizeGroupDocumentUrls, normalizeGroupMemberLimit, normalizeGroupJoinEndsAt, normalizeEvmAddress, normalizeGroupAdminAddresses, normalizePrincipalId, principalKeyFor, normalizeWorkerGroupPrincipal, resolveWorkerGroupPrincipal, createWorkerGroupId, normalizeGroupPatch, kvGetJsonStrict, kvGetLegacyJson, resolveWorkerGroupBootstrap, kvListKeys, kvListKeyPage, readGroupRecord, writeGroupRecord, listGroupRecords, scanWorkerGroupRecordsForIdentity, writeMembershipRecord, canonicalizeMembershipRecord, readMembershipRecord, listMembershipRecordPage, redactGroupForMember, normalizeWorkerGroupMembershipFailure, createWorkerGroup, readWorkerGroupRecordAdmins, updateWorkerGroup, deleteWorkerGroup, addWorkerGroupMember, removeWorkerGroupMember, listWorkerGroups, listWorkerGroupMembers, redactWorkerGroupMemberForViewer, listWorkerGroupMembersForPrincipal, listWorkerGroupMemberships, executeWorkerGroupMutation, TRANSIENT_WORKER_GROUP_REASONS, workerGroupCoordinationUnavailable, callWorkerGroupCoordinator, coordinateWorkerGroupBackup, checkCoordinatedWorkerGroupReady, reconcileCoordinatedWorkerGroupCapacity, readCoordinatedWorkerGroupCatalog, readCoordinatedWorkerGroupMemberships, isWorkerGroupMember, checkWorkerGroupReadInvite, forwardWorkerGroupMutation, executeCoordinatedWorkerGroupMutation, parseRouteBody, routeError, resolveWorkerGroupSessionIdentity, participantGroupCreationAllowed, isSelfJoinableWorkerGroup, workerGroupHasRoom, listWorkerGroupsForVisitor, listSelfJoinableWorkerGroupsForVisitor, listSelfJoinableWorkerGroupsForMember, dispatchPublicWorkerGroupListRequest, WORKER_GROUP_SECRET_ACTIONS, WORKER_GROUP_ADMIN_LIST_ACTIONS, WORKER_GROUP_ADMIN_ACTIONS, dispatchAdminWorkerGroupRequest, workerGroupsRoute;
+var trim3, isObj8, WORKER_GROUP_JOIN_MODES2, WORKER_GROUP_MEMBER_VISIBILITY, WORKER_GROUP_REMOVAL_AUTH, DEFAULT_WORKER_GROUP_MAX_GROUPS_PER_SESSION, MAX_WORKER_GROUP_IMAGE_URL_LENGTH, MAX_WORKER_GROUP_DOCUMENT_URLS, MAX_WORKER_GROUP_TAGS, MAX_WORKER_GROUP_TAG_LENGTH, MAX_WORKER_GROUP_ID_LENGTH, MAX_WORKER_GROUP_SESSION_SLUG_LENGTH, DEFAULT_WORKER_GROUP_MEMBER_PAGE_SIZE, MAX_WORKER_GROUP_MEMBER_PAGE_SIZE, WORKER_GROUPS_FRESH_BOOTSTRAP_SENTINEL, JOIN_MODE_SET, resolveWorkerGroupMemberCeiling, effectiveWorkerGroupMemberLimit, normalizeWorkerGroupId, resolveWorkerGroupListed, isAddressShapedWorkerGroupId, encodedPrincipalKeyPart, canonicalSessionIdKeyPart, canonicalWorkerGroupSessionSlug, nowIso, parsePositiveInt, resolveWorkerGroupMemberPageRequest, WORKER_GROUP_MEMBER_CURSOR_PREFIX, decodeWorkerGroupMemberCursor, encodeWorkerGroupMemberCursor, resolveWorkerGroupCaps, resolveWorkerGroupsKv, resolveWorkerGroupStore, workerGroupIdentityKeyPrefix, workerGroupBackupPrefixes, workerGroupRecordMatchesIdentity, groupKey, groupPrefix, groupIndexKey, groupIndexPrefix, memberKey, memberIndexKey, memberPrefix, legacyGroupKey, legacyGroupPrefix, legacyGroupIndexKey, legacyGroupIndexPrefix, jsonResponse, normalizeJoinMode, normalizeMemberVisibility, normalizeRemovalAuth, REMOVERS_BY_REMOVAL_AUTH, workerGroupRemovalRefusal, normalizeImageUrl, normalizeGroupTags, normalizeGroupDocumentUrls, normalizeGroupMemberLimit, normalizeGroupJoinEndsAt, normalizeEvmAddress, normalizeGroupAdminAddresses, normalizePrincipalId, principalKeyFor, normalizeWorkerGroupPrincipal, resolveWorkerGroupPrincipal, createWorkerGroupId, normalizeGroupPatch, kvGetJsonStrict, kvGetLegacyJson, resolveWorkerGroupBootstrap, kvListKeys, kvListKeyPage, readGroupRecord, writeGroupRecord, listGroupRecords, scanWorkerGroupRecordsForIdentity, writeMembershipRecord, canonicalizeMembershipRecord, readMembershipRecord, memberFromListing, listMembershipRecordPage, redactGroupForMember, normalizeWorkerGroupMembershipFailure, createWorkerGroup, readWorkerGroupRecordAdmins, updateWorkerGroup, deleteWorkerGroup, addWorkerGroupMember, removeWorkerGroupMember, listWorkerGroups, listWorkerGroupMembers, redactWorkerGroupMemberForViewer, MEMBER_LIST_SETTLE_MS, listWorkerGroupMembersForPrincipal, listWorkerGroupMemberships, executeWorkerGroupMutation, TRANSIENT_WORKER_GROUP_REASONS, workerGroupCoordinationUnavailable, callWorkerGroupCoordinator, coordinateWorkerGroupBackup, checkCoordinatedWorkerGroupReady, reconcileCoordinatedWorkerGroupCapacity, readCoordinatedWorkerGroupCatalog, readCoordinatedWorkerGroupMemberships, isWorkerGroupMember, checkWorkerGroupReadInvite, forwardWorkerGroupMutation, executeCoordinatedWorkerGroupMutation, parseRouteBody, routeError, resolveWorkerGroupSessionIdentity, participantGroupCreationAllowed, isSelfJoinableWorkerGroup, workerGroupHasRoom, listWorkerGroupsForVisitor, listSelfJoinableWorkerGroupsForVisitor, listSelfJoinableWorkerGroupsForMember, dispatchPublicWorkerGroupListRequest, WORKER_GROUP_SECRET_ACTIONS, WORKER_GROUP_ADMIN_LIST_ACTIONS, WORKER_GROUP_ADMIN_ACTIONS, dispatchAdminWorkerGroupRequest, workerGroupsRoute;
 var init_workerGroups = __esm({
   "workers/sessionCorsWorker/workerGroups.js"() {
     init_sessionConfigAuthority();
@@ -32724,7 +32732,11 @@ var init_workerGroups = __esm({
     MAX_WORKER_GROUP_MEMBER_PAGE_SIZE = 250;
     WORKER_GROUPS_FRESH_BOOTSTRAP_SENTINEL = "fresh-template-v2";
     JOIN_MODE_SET = new Set(Object.values(WORKER_GROUP_JOIN_MODES2));
-    resolveWorkerGroupMemberCeiling = (value) => Number.isSafeInteger(value) && value >= 1 && value <= WORKER_GROUP_MEMBER_CEILING_MAX ? value : WORKER_GROUP_MEMBER_CEILING_DEFAULT;
+    resolveWorkerGroupMemberCeiling = (value) => Number.isSafeInteger(value) && value >= 1 && value <= WORKER_GROUP_MEMBER_CEILING_MAX ? value : 0;
+    effectiveWorkerGroupMemberLimit = (memberLimit, ceiling) => {
+      const own = Number.isSafeInteger(memberLimit) && memberLimit > 0 ? memberLimit : 0;
+      return own && ceiling ? Math.min(own, ceiling) : own || ceiling;
+    };
     normalizeWorkerGroupId = (value) => {
       const normalized = trim3(value).toLowerCase();
       if (!normalized || normalized.length > MAX_WORKER_GROUP_ID_LENGTH) return "";
@@ -33212,12 +33224,13 @@ var init_workerGroups = __esm({
         throw new Error("Worker group KV listing exceeded the requested page size.");
       }
       const keys = listed.keys.map((entry2) => trim3(entry2?.name || entry2)).filter(Boolean);
-      if (listed.list_complete !== false) return { keys, nextCursor: "" };
+      const metadata = new Map(listed.keys.filter((entry2) => isObj8(entry2?.metadata)).map((entry2) => [trim3(entry2.name), entry2.metadata]));
+      if (listed.list_complete !== false) return { keys, metadata, nextCursor: "" };
       const nextCursor = typeof listed.cursor === "string" ? listed.cursor : "";
       if (!nextCursor || nextCursor.length > 1024 || nextCursor === cursor) {
         throw new Error("Worker group KV listing did not provide a usable continuation cursor.");
       }
-      return { keys, nextCursor };
+      return { keys, metadata, nextCursor };
     };
     readGroupRecord = async ({ store, slug, sessionId, groupId }) => {
       const normalizedGroupId = normalizeWorkerGroupId(groupId);
@@ -33380,7 +33393,9 @@ var init_workerGroups = __esm({
           groupId: normalizedGroupId,
           principalKey: member.principalKey
         }),
-        JSON.stringify(member)
+        JSON.stringify(member),
+        // What a member list shows, kept with the key so a page of members is one list and no read each.
+        { metadata: { v: 1, a: trim3(member.addedAt), ...member.removedAt ? { x: 1 } : {} } }
       );
       await store.store.put(
         memberIndexKey({
@@ -33435,16 +33450,44 @@ var init_workerGroups = __esm({
       }
       return null;
     };
-    listMembershipRecordPage = async ({ store, slug, sessionId, groupId, cursor, limit }) => {
+    memberFromListing = ({ key, prefix, metadata, slug, sessionId, groupId }) => {
+      if (metadata?.v !== 1 || typeof metadata.a !== "string") return null;
+      let principalKey = "";
+      try {
+        principalKey = atob(key.slice(prefix.length).replace(/-/g, "+").replace(/_/g, "/"));
+      } catch {
+        return null;
+      }
+      const at = principalKey.indexOf(":");
+      const kind = principalKey.slice(0, at);
+      if (kind !== "evm_address" && kind !== "passkey_account") return null;
+      const normalized = normalizeWorkerGroupPrincipal({ kind, address: principalKey.slice(at + 1) });
+      if (!normalized.ok || normalized.key !== principalKey || key !== memberKey({ slug, sessionId, groupId, principalKey })) return null;
+      return {
+        groupId: normalizeWorkerGroupId(groupId),
+        sessionSlug: canonicalWorkerGroupSessionSlug(slug),
+        principal: normalized.principal,
+        principalKey,
+        addedAt: metadata.a,
+        removed: metadata.x === 1
+      };
+    };
+    listMembershipRecordPage = async ({ store, slug, sessionId, groupId, cursor, limit, light = false }) => {
       const canonicalSessionId = resolveCanonicalWorkerSessionIdHex({ sessionId });
       if (!canonicalSessionId) throw new Error("Worker group session identity is invalid.");
       const decodedCursor = decodeWorkerGroupMemberCursor(cursor);
-      const page = await kvListKeyPage(store.store, memberPrefix({ slug, sessionId: canonicalSessionId, groupId }), {
+      const prefix = memberPrefix({ slug, sessionId: canonicalSessionId, groupId });
+      const page = await kvListKeyPage(store.store, prefix, {
         cursor: decodedCursor.cursor,
         limit
       });
       const members = [];
       for (const key of page.keys) {
+        const listed = light ? memberFromListing({ key, prefix, metadata: page.metadata.get(key), slug, sessionId: canonicalSessionId, groupId }) : null;
+        if (listed) {
+          if (!listed.removed) members.push(listed);
+          continue;
+        }
         const rawRow = await kvGetJsonStrict(store.store, key);
         const row = canonicalizeMembershipRecord({ row: rawRow, slug, sessionId: canonicalSessionId, groupId });
         if (!row) {
@@ -33763,7 +33806,7 @@ var init_workerGroups = __esm({
       }
       return { ok: true, store: store.kind, groups: visible };
     };
-    listWorkerGroupMembers = async ({ env, slug, sessionId, groupId, cursor, limit, groupAdmin } = {}) => {
+    listWorkerGroupMembers = async ({ env, slug, sessionId, groupId, cursor, limit, groupAdmin, light = false } = {}) => {
       const store = resolveWorkerGroupStore(env);
       if (!store) return { ok: false, status: 501, reason: "worker_group_store_not_configured" };
       const pageRequest = resolveWorkerGroupMemberPageRequest({ cursor, limit });
@@ -33797,7 +33840,8 @@ var init_workerGroups = __esm({
         sessionId,
         groupId,
         cursor: pageRequest.cursor,
-        limit: pageRequest.limit
+        limit: pageRequest.limit,
+        light
       });
       return {
         ok: true,
@@ -33813,6 +33857,7 @@ var init_workerGroups = __esm({
       principal: member?.principal,
       addedAt: trim3(member?.addedAt)
     });
+    MEMBER_LIST_SETTLE_MS = 12e4;
     listWorkerGroupMembersForPrincipal = async ({
       env,
       slug,
@@ -33821,6 +33866,7 @@ var init_workerGroups = __esm({
       principal,
       cursor,
       limit,
+      known,
       deps = {}
     } = {}) => {
       const normalizedGroupId = normalizeWorkerGroupId(groupId);
@@ -33852,24 +33898,31 @@ var init_workerGroups = __esm({
       if (!canViewMembers) {
         return { ok: false, status: 403, reason: "worker_group_member_list_forbidden" };
       }
+      const revision = Number(authority?.membersRevision);
+      const settled2 = Date.now() - Number(authority?.membersChangedAt || 0) >= MEMBER_LIST_SETTLE_MS;
+      const version2 = settled2 && Number.isSafeInteger(revision) && revision >= 0 ? `${revision}.${memberCount}` : "";
+      const unchanged = !!version2 && !cursor && known === version2;
       const page = await (deps.listWorkerGroupMembers || listWorkerGroupMembers)({
         env,
         slug,
         sessionId,
         groupId: normalizedGroupId,
         cursor,
-        limit
+        limit: unchanged ? 1 : limit,
+        light: true
       });
       if (!page.ok) return page;
       return {
         ...page,
+        ...version2 ? { version: version2 } : {},
+        ...unchanged ? { unchanged: true, nextCursor: "" } : {},
         group: redactGroupForMember({
           ...page.group,
           joinMode,
           memberVisibility,
           listed: authority?.listed
         }),
-        members: (page.members || []).map(redactWorkerGroupMemberForViewer),
+        members: unchanged ? [] : (page.members || []).map(redactWorkerGroupMemberForViewer),
         memberCount
       };
     };
@@ -34218,9 +34271,8 @@ var init_workerGroups = __esm({
       return group?.joinMode === WORKER_GROUP_JOIN_MODES2.OPEN && !(Number.isFinite(joinEndsAt) && joinEndsAt <= nowMs2);
     };
     workerGroupHasRoom = (group, config) => {
-      const ceiling = resolveWorkerGroupMemberCeiling(config?.groupMemberCeiling);
-      const limit = Number.isSafeInteger(group.memberLimit) && group.memberLimit > 0 ? Math.min(group.memberLimit, ceiling) : ceiling;
-      return group.memberCount < limit;
+      const limit = effectiveWorkerGroupMemberLimit(group.memberLimit, resolveWorkerGroupMemberCeiling(config?.groupMemberCeiling));
+      return !limit || group.memberCount < limit;
     };
     listWorkerGroupsForVisitor = async ({
       env,
@@ -34724,6 +34776,7 @@ var init_workerGroups = __esm({
             principal: actor.principal,
             cursor: method === "GET" ? requestUrl?.searchParams.get("cursor") : routeBody?.cursor,
             limit: method === "GET" ? requestUrl?.searchParams.get("limit") : routeBody?.limit,
+            known: method === "GET" ? requestUrl?.searchParams.get("known") : routeBody?.known,
             deps
           });
         } catch {
@@ -34743,7 +34796,9 @@ var init_workerGroups = __esm({
             group: result.group,
             members: result.members,
             memberCount: result.memberCount,
-            nextCursor: result.nextCursor
+            nextCursor: result.nextCursor,
+            ...result.version ? { version: result.version } : {},
+            ...result.unchanged ? { unchanged: true } : {}
           },
           200,
           baseHeaders
@@ -73310,11 +73365,11 @@ var init_fetchExecution = __esm({
         throw error;
       }
     };
-    findClosingTagEnd = (lower16, tag2, from) => {
+    findClosingTagEnd = (lower17, tag2, from) => {
       const prefix = `</${tag2}`;
-      for (let at = lower16.indexOf(prefix, from); at >= 0; at = lower16.indexOf(prefix, at + prefix.length)) {
-        if (/[\t\n\f\r />]/.test(lower16[at + prefix.length] || "")) {
-          const close = lower16.indexOf(">", at + prefix.length);
+      for (let at = lower17.indexOf(prefix, from); at >= 0; at = lower17.indexOf(prefix, at + prefix.length)) {
+        if (/[\t\n\f\r />]/.test(lower17[at + prefix.length] || "")) {
+          const close = lower17.indexOf(">", at + prefix.length);
           return close < 0 ? -1 : close + 1;
         }
       }
@@ -73322,7 +73377,7 @@ var init_fetchExecution = __esm({
     };
     stripHtml = (html) => {
       const source = String(html || "");
-      const lower16 = source.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
+      const lower17 = source.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
       const missingClosers = /* @__PURE__ */ new Set();
       const text10 = [];
       let cursor = 0;
@@ -73336,7 +73391,7 @@ var init_fetchExecution = __esm({
         text10.push(source.slice(cursor, start));
         const hidden = /^<(script|style|head|nav|footer)\b/i.exec(source.slice(start, end + 1))?.[1].toLowerCase();
         if (hidden && !missingClosers.has(hidden)) {
-          const closingEnd = findClosingTagEnd(lower16, hidden, end + 1);
+          const closingEnd = findClosingTagEnd(lower17, hidden, end + 1);
           if (closingEnd >= 0) {
             cursor = closingEnd;
             continue;
@@ -74063,6 +74118,92 @@ var init_answerVersionStamp = __esm({
   }
 });
 
+// workers/sessionCorsWorker/sessionAnswersRoute.js
+var SESSION_ANSWERS_PATH, SESSION_ANSWERS_FEATURE, SESSION_ANSWERS_PAGE, READ_BATCH, CURSOR_CHARS, SESSION_ANSWERS_PAGE_BYTES, answersPullOn, lower7, PRIVATE, sessionAnswersPage;
+var init_sessionAnswersRoute = __esm({
+  "workers/sessionCorsWorker/sessionAnswersRoute.js"() {
+    SESSION_ANSWERS_PATH = "/storage/answers";
+    SESSION_ANSWERS_FEATURE = "session_answers_pull";
+    SESSION_ANSWERS_PAGE = Object.freeze({ default: 200, max: 500 });
+    READ_BATCH = 100;
+    CURSOR_CHARS = 2048;
+    SESSION_ANSWERS_PAGE_BYTES = 8 * 1024 * 1024;
+    answersPullOn = (config) => config?.answersPull === true;
+    lower7 = (value) => typeof value === "string" ? value.trim().toLowerCase() : "";
+    PRIVATE = { "Cache-Control": "private, no-store" };
+    sessionAnswersPage = async ({ request, config, address: address3, baseHeaders, json: json13, list: list2, readBatch, readOptOuts }) => {
+      const reply6 = (body2, status = 200) => json13(body2, status, { ...Object.fromEntries(new Headers(baseHeaders || {})), ...PRIVATE });
+      if (!answersPullOn(config)) {
+        return reply6({ error: "This session has not turned on reading answers as data.", reason: "answers_pull_off" }, 403);
+      }
+      const reader = lower7(address3);
+      if (!reader) return reply6({ error: "Sign in to read answers as data.", reason: "answers_pull_sign_in_required" }, 401);
+      let body = null;
+      try {
+        const raw = await request.text();
+        body = raw.trim() ? JSON.parse(raw) : {};
+      } catch {
+        body = null;
+      }
+      if (!body || typeof body !== "object" || Array.isArray(body)) return reply6({ error: "Invalid JSON." }, 400);
+      const { cursor = "", limit = SESSION_ANSWERS_PAGE.default } = body;
+      if (typeof cursor !== "string" || cursor.length > CURSOR_CHARS) return reply6({ error: "cursor must be the text an earlier page gave." }, 400);
+      if (!Number.isInteger(limit) || limit < 1 || limit > SESSION_ANSWERS_PAGE.max) {
+        return reply6({ error: `limit must be a whole number from 1 to ${SESSION_ANSWERS_PAGE.max}.` }, 400);
+      }
+      const query = new URLSearchParams({ resource: "responses", limit: String(limit) });
+      if (cursor) query.set("cursor", cursor);
+      const listed = await list2(query.toString());
+      if (!listed.ok) return reply6(await listed.json().catch(() => ({ error: "Answers could not be listed." })), listed.status);
+      const page = await listed.json();
+      const optOuts = await readOptOuts();
+      if (!optOuts?.ok || !Array.isArray(optOuts.body?.addresses)) {
+        return reply6({ error: "Who keeps their answers out of agents\u2019 reading couldn\u2019t be read just now. Try again shortly." }, 503);
+      }
+      const optedOut = new Set(optOuts.body.addresses.map(lower7));
+      const leftOut = { optedOut: 0, withoutAuthor: 0 };
+      const rows = [];
+      for (const item of Array.isArray(page.items) ? page.items : []) {
+        const id2 = typeof item?.storageRef?.id === "string" ? item.storageRef.id : "";
+        if (!id2 || item.hidden === true) continue;
+        const participant = lower7(item.metadata?.responder);
+        if (!participant) leftOut.withoutAuthor += 1;
+        else if (optedOut.has(participant) && participant !== reader) leftOut.optedOut += 1;
+        else rows.push({ id: id2, participant, createdAt: typeof item.metadata?.createdAt === "string" ? item.metadata.createdAt : "" });
+      }
+      const read = /* @__PURE__ */ new Map();
+      let textChars = 0;
+      for (let start = 0; start < rows.length; start += READ_BATCH) {
+        const ids = rows.slice(start, start + READ_BATCH).map((row) => row.id);
+        if (textChars >= SESSION_ANSWERS_PAGE_BYTES) {
+          for (const id2 of ids) read.set(id2, { id: id2, status: 413, error: "This page is full; read this answer on its own." });
+          continue;
+        }
+        const batch = await readBatch(ids);
+        if (!batch.ok) return reply6(await batch.json().catch(() => ({ error: "Answers could not be read." })), batch.status);
+        for (const item of (await batch.json())?.items || []) {
+          const full = textChars >= SESSION_ANSWERS_PAGE_BYTES;
+          read.set(item?.id, full ? { id: item?.id, status: 413, error: "This page is full; read this answer on its own." } : item);
+          if (!full) textChars += typeof item?.text === "string" ? item.text.length : 0;
+        }
+      }
+      return reply6({
+        // `text` is the stored record as /storage/read gives it; a row that could
+        // not be read carries the status and error a read of it would.
+        items: rows.map((row) => {
+          const item = read.get(row.id);
+          return item?.status === 200 && typeof item.text === "string" ? { ...row, status: 200, text: item.text } : { ...row, status: Number(item?.status) || 503, error: typeof item?.error === "string" ? item.error : "This answer could not be read." };
+        }),
+        cursor: page.cursor || null,
+        listComplete: page.listComplete === true,
+        ...typeof page.resumeCursor === "string" ? { resumeCursor: page.resumeCursor } : {},
+        ...Array.isArray(page.removedIds) ? { removedIds: page.removedIds } : {},
+        leftOut
+      });
+    };
+  }
+});
+
 // workers/sessionCorsWorker/researchFieldAccess.js
 var isObj21, normalizeAddress, WITHHELD_FIELD, withoutProvenance, readsResearchFields, answerPayloadForReader;
 var init_researchFieldAccess = __esm({
@@ -74136,6 +74277,7 @@ var init_storageRouteExecution = __esm({
     init_stringCoercion();
     init_answerVersionStamp();
     init_answerStoreBinding();
+    init_sessionAnswersRoute();
     init_researchFieldAccess();
     init_storageScanBudget();
     encoder8 = new TextEncoder();
@@ -75883,6 +76025,7 @@ var init_storageRouteExecution = __esm({
             payload: canWriteR2 ? "" : serializedKvPayload
           });
         } catch (error) {
+          if (error?.status === 413) return responseJson(deps, { error: error.message }, 413, baseHeaders);
           if (error?.status !== 503) throw error;
           return responseJson(deps, { error: error.message, reason: "answer_store_unavailable" }, 503, baseHeaders);
         }
@@ -76017,7 +76160,12 @@ var init_storageRouteExecution = __esm({
         }
       }
       if (!object4 && canReadKvPayload) {
-        const envelope = await readKvPayloadEnvelope({ index, slug, id: id2, prefetched });
+        let envelope = null;
+        try {
+          envelope = await readKvPayloadEnvelope({ index, slug, id: id2, prefetched, strict: !!index.keepsAnswers?.(slug) });
+        } catch (error) {
+          if (error?.status === 503) return responseJson(deps, { error: error.message, reason: "answer_store_unavailable" }, 503, baseHeaders);
+        }
         if (!envelope || !isObj22(envelope?.metadata)) {
           return responseJson(deps, { error: "Storage object not found." }, 404, baseHeaders);
         }
@@ -76192,6 +76340,9 @@ var init_storageRouteExecution = __esm({
       const index = getStorageIndexBinding(env);
       if (!index || typeof index.list !== "function" || typeof index.get !== "function") {
         return responseJson(deps, { error: "Cloudflare storage index binding not configured." }, 501, baseHeaders);
+      }
+      if (cursor && resource === "responses" && index.keepsAnswers?.(slug) && !/^\d{1,15}$/.test(cursor)) {
+        return responseJson(deps, { error: "Invalid cursor." }, 400, baseHeaders);
       }
       const keys = [];
       let nextCursor = cursor;
@@ -77177,6 +77328,25 @@ ${version2.responder}`;
         const routeDeps = createStorageRouteGateDeps({ config, env, slug, deps });
         return handleCloudflareList({ request, env, config, slug, uploaderAddress, authScopes, baseHeaders, deps: routeDeps });
       }
+      if (path === SESSION_ANSWERS_PATH && method === "POST") {
+        const routeDeps = createStorageRouteGateDeps({ config, env, slug, deps });
+        const read = { env, config, slug, uploaderAddress, authScopes, baseHeaders: {}, deps: routeDeps };
+        const origin = new URL(request.url).origin;
+        return sessionAnswersPage({
+          request,
+          config,
+          address: uploaderAddress,
+          baseHeaders,
+          json: (body, status, headers2) => responseJson(deps, body, status, headers2),
+          list: (query) => handleCloudflareList({ ...read, request: new Request(`${origin}/storage/list?${query}`) }),
+          readBatch: (ids) => handleCloudflareReadBatch({
+            ...read,
+            request: new Request(`${origin}/storage/read-batch`, { method: "POST", body: JSON.stringify({ ids }) })
+          }),
+          // Who turned the Session Agent's use of their answers off, as it reads them.
+          readOptOuts: () => callSessionConfigCoordinator({ env, slug, path: "session-agent/list" })
+        });
+      }
       if (path === "/storage/export-envelopes" && (method === "GET" || method === "POST")) {
         if (!isEnvelopeExportAuthorized({ config, requesterAddress: uploaderAddress, authScopes })) {
           return responseJson(deps, { error: "Encrypted-envelope export requires a session admin." }, 403, baseHeaders);
@@ -77210,7 +77380,7 @@ ${version2.responder}`;
 });
 
 // workers/sessionCorsWorker/answerStore.js
-var LOG, BODY, PERSON, SEQ_DIGITS, ANSWER_LIST_MAX, PAYLOAD_LIST_MAX, READ_MAX, SCAN_MAX, ID_MAX, seqKey, text5, person, wholeNumber, responderOf, lastSeq, putAnswer, removeAnswer, readAnswers, listAnswers, listAnswerPayloadIds, idList, callAnswerStore, json2, dispatchAnswerStore;
+var LOG, BODY, PERSON, SEQ_DIGITS, ANSWER_LIST_MAX, PAYLOAD_LIST_MAX, READ_MAX, SCAN_MAX, ID_MAX, ROW_MAX_BYTES, rowFits, seqKey, text5, person, wholeNumber, responderOf, lastSeq, putAnswer, removeAnswer, readAnswers, listAnswers, listAnswerPayloadIds, idList, callAnswerStore, json2, dispatchAnswerStore;
 var init_answerStore = __esm({
   "workers/sessionCorsWorker/answerStore.js"() {
     LOG = "answers-v1:s:";
@@ -77222,6 +77392,8 @@ var init_answerStore = __esm({
     READ_MAX = 500;
     SCAN_MAX = 5e3;
     ID_MAX = 200;
+    ROW_MAX_BYTES = 8e6;
+    rowFits = (...parts) => 2 * parts.reduce((sum, part) => sum + (typeof part === "string" ? part.length : JSON.stringify(part ?? null).length), 0) + 1024 <= ROW_MAX_BYTES;
     seqKey = (seq) => String(seq).padStart(SEQ_DIGITS, "0");
     text5 = (value) => typeof value === "string" ? value : "";
     person = (value) => text5(value).trim().toLowerCase();
@@ -77334,6 +77506,7 @@ var init_answerStore = __esm({
       const id2 = text5(payload.id);
       if (operation === "put") {
         if (!id2 || id2.length > ID_MAX || payload.metadata == null && payload.payload == null || payload.metadata != null && typeof payload.metadata !== "string" || payload.payload != null && typeof payload.payload !== "string") return null;
+        if (!rowFits(payload.payload) || !rowFits(payload.metadata, payload.listMetadata)) return { tooLarge: true };
         return putAnswer(storage, { id: id2, metadata: payload.metadata, listMetadata: payload.listMetadata ?? null, payload: payload.payload });
       }
       if (operation === "remove") {
@@ -80346,7 +80519,7 @@ var init_storageAudience = __esm({
 });
 
 // workers/sessionCorsWorker/contextSourceLoader.js
-var CONTEXT_READ_LIMITS, MAX_READ_BYTES2, PREFETCH_SOURCES, PREFETCH_BYTES, LIST_PAGE, BULK_GET, decoder8, lower7, rankOf, byRank, listContextRowsInOrder, forEveryone, createdAtOf2, contextReadingOrder, loadParticipantContextSources, buildParticipantContextPrompt;
+var CONTEXT_READ_LIMITS, MAX_READ_BYTES2, PREFETCH_SOURCES, PREFETCH_BYTES, LIST_PAGE, BULK_GET, decoder8, lower8, rankOf, byRank, listContextRowsInOrder, forEveryone, createdAtOf2, contextReadingOrder, loadParticipantContextSources, buildParticipantContextPrompt;
 var init_contextSourceLoader = __esm({
   "workers/sessionCorsWorker/contextSourceLoader.js"() {
     init_sessionContextSources();
@@ -80363,7 +80536,7 @@ var init_contextSourceLoader = __esm({
     LIST_PAGE = 1e3;
     BULK_GET = 100;
     decoder8 = new TextDecoder();
-    lower7 = (value) => String(value || "").trim().toLowerCase();
+    lower8 = (value) => String(value || "").trim().toLowerCase();
     rankOf = (hint) => hint?.admin === true ? 0 : 1;
     byRank = (a, b2) => a.rank - b2.rank || (a.at < b2.at ? -1 : a.at > b2.at ? 1 : 0) || a.order - b2.order;
     listContextRowsInOrder = async ({ env, slug }) => {
@@ -80429,7 +80602,7 @@ var init_contextSourceLoader = __esm({
       const oldestFirst = [...rows].sort((a, b2) => createdAtOf2(a) - createdAtOf2(b2));
       const queues = /* @__PURE__ */ new Map();
       oldestFirst.filter((row) => row.uploadAuthority !== "admin").forEach((row) => {
-        const who2 = lower7(row.uploader);
+        const who2 = lower8(row.uploader);
         if (!queues.has(who2)) queues.set(who2, []);
         queues.get(who2).push(row);
       });
@@ -80481,7 +80654,7 @@ var init_contextSourceLoader = __esm({
       const cardOf = contextCardsOn(config) ? contextCardOf : () => null;
       const kindOf = (row) => contextTagValue(row.tags, CONTEXT_TAGS.kind) === "link" ? "link" : "file";
       const mine = contextReadingOrder(visible.filter((row) => contextRoleOf(row.tags) === CONTEXT_ROLE));
-      const ordered = mine.filter((row) => !leaveOutUploaders?.has(lower7(row.uploader)));
+      const ordered = mine.filter((row) => !leaveOutUploaders?.has(lower8(row.uploader)));
       let chars = 0;
       let leftOut = listed.leftOut;
       let unreadable = 0;
@@ -80577,7 +80750,7 @@ var init_contextSourceLoader = __esm({
           readByAi: isContextImage(row.contentType) ? "image" : isPdf,
           everyone: forEveryone(row, config),
           groupIds: groupLockedIds(row.accessConditions) || [],
-          uploader: lower7(row.uploader)
+          uploader: lower8(row.uploader)
         });
         chars += Math.min(text10.length, itemChars);
       }
@@ -80668,7 +80841,7 @@ var init_resultsAnalysisAnswerValidation = __esm({
 });
 
 // workers/sessionCorsWorker/resultsAnalysisGeneration.js
-var readCoordinatedResultsAnalysisStatusDefault, reserveCoordinatedResultsAnalysisDefault, finalizeCoordinatedResultsAnalysisDefault, decoder9, AI_RESPONSE_CAP, AI_QUESTION_CAP, AI_LIMITS, ANALYSIS_ARTIFACT_VERSION, SOURCE_VERSION, RESULT_SECTION_ORDER, DEFAULT_RESULTS_ANALYSIS_PROVIDER_TIMEOUT_MS, RESULTS_CONTEXT_CHARS, isObj25, hasOwn6, trim18, lower8, getResultsAnalysisSettings, getCanonicalSessionId, publicDraft, applyCurrentArtifactPolicy, parseJsonBytes, ENCRYPTED_ENVELOPE_KEYS, encryptedEnvelopeValueHasContent, isBlankFieldValue, isClearedFieldWithLockFlag, valueLooksEncrypted, valueFromAnswerLike, FIELD_MASKS, withoutFieldMask, rowLooksLocked, VALIDATED_QUESTION_TYPES, normalizeQuestionPrompt, normalizeQuestionType5, normalizeAnalysisRatingScale, normalizeSubmittedAt, enabledSectionsFromSettings, normalizeRequestedSections, resolveResultsAnalysisCapability, participantDigest, normalizeQuestionRecord, selectRoundRobinResponses, isNewerResponseRow, normalizeSanitizedRows, toResponseRow, ANSWER_READ_SLICE, ANSWER_READ_SLICE_BYTES, answerSlices, keptAnswer, readWorkerCanonicalResultsAnalysisSource, MIB2, snapshotLimitText, SNAPSHOT_CHANGED, loadWorkerCanonicalResultsAnalysisSource, loadAdminSnapshotResultsAnalysisSource, sourceKindFromBody, resolveResultsAnalysisSource, normalizeProviderResponse, resolveAnalysisAiPayload, withTimeout, callResultsAnalysisProvider, normalizeGeneratedArtifact, buildSourceDescriptor, buildReservationKey, filterDraftForStatus, summarizeReservation, analysisEligibility, summarizeActiveState, summarizeFailureState, buildResultsAnalysisStatusBody, readResultsAnalysisAdminStatus, readKeptResultsAnalysisDraft, generateResultsAnalysisDraft, maybeTriggerAutomaticResultsAnalysis, runQueuedAutomaticResultsAnalysisJob, normalizedResultsProfile, resolveResultsVisibility, aggregateResultsEnabled, evaluateResultsAnalysisViewerEligibility, readPublishedResultsAnalysisArtifact;
+var readCoordinatedResultsAnalysisStatusDefault, reserveCoordinatedResultsAnalysisDefault, finalizeCoordinatedResultsAnalysisDefault, decoder9, AI_RESPONSE_CAP, AI_QUESTION_CAP, AI_LIMITS, ANALYSIS_ARTIFACT_VERSION, SOURCE_VERSION, RESULT_SECTION_ORDER, DEFAULT_RESULTS_ANALYSIS_PROVIDER_TIMEOUT_MS, RESULTS_CONTEXT_CHARS, isObj25, hasOwn6, trim18, lower9, getResultsAnalysisSettings, getCanonicalSessionId, publicDraft, applyCurrentArtifactPolicy, parseJsonBytes, ENCRYPTED_ENVELOPE_KEYS, encryptedEnvelopeValueHasContent, isBlankFieldValue, isClearedFieldWithLockFlag, valueLooksEncrypted, valueFromAnswerLike, FIELD_MASKS, withoutFieldMask, rowLooksLocked, VALIDATED_QUESTION_TYPES, normalizeQuestionPrompt, normalizeQuestionType5, normalizeAnalysisRatingScale, normalizeSubmittedAt, enabledSectionsFromSettings, normalizeRequestedSections, resolveResultsAnalysisCapability, participantDigest, normalizeQuestionRecord, selectRoundRobinResponses, isNewerResponseRow, normalizeSanitizedRows, toResponseRow, ANSWER_READ_SLICE, ANSWER_READ_SLICE_BYTES, answerSlices, keptAnswer, readWorkerCanonicalResultsAnalysisSource, MIB2, snapshotLimitText, SNAPSHOT_CHANGED, loadWorkerCanonicalResultsAnalysisSource, loadAdminSnapshotResultsAnalysisSource, sourceKindFromBody, resolveResultsAnalysisSource, normalizeProviderResponse, resolveAnalysisAiPayload, withTimeout, callResultsAnalysisProvider, normalizeGeneratedArtifact, buildSourceDescriptor, buildReservationKey, filterDraftForStatus, summarizeReservation, analysisEligibility, summarizeActiveState, summarizeFailureState, buildResultsAnalysisStatusBody, readResultsAnalysisAdminStatus, readKeptResultsAnalysisDraft, generateResultsAnalysisDraft, maybeTriggerAutomaticResultsAnalysis, runQueuedAutomaticResultsAnalysisJob, normalizedResultsProfile, resolveResultsVisibility, aggregateResultsEnabled, evaluateResultsAnalysisViewerEligibility, readPublishedResultsAnalysisArtifact;
 var init_resultsAnalysisGeneration = __esm({
   "workers/sessionCorsWorker/resultsAnalysisGeneration.js"() {
     init_aiRequestPolicy();
@@ -80719,7 +80892,7 @@ var init_resultsAnalysisGeneration = __esm({
     isObj25 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
     hasOwn6 = (value, key) => Object.prototype.hasOwnProperty.call(value || {}, key);
     trim18 = (value) => toStr6(value).trim();
-    lower8 = (value) => trim18(value).toLowerCase();
+    lower9 = (value) => trim18(value).toLowerCase();
     getResultsAnalysisSettings = (config = {}) => normalizeResultsAnalysisSettings(
       config?.resultsAnalysis
     );
@@ -80832,8 +81005,8 @@ var init_resultsAnalysisGeneration = __esm({
     };
     resolveResultsAnalysisCapability = ({ config } = {}) => {
       const normalizedConfig = normalizeWorkerConfigRecord(config || {}, { slug: normalizeWorkerSessionSlug(config?.slug) });
-      const authorityMode = lower8(normalizedConfig?.sessionModeProfile?.authority?.mode);
-      const storageBackend = lower8(normalizedConfig?.sessionModeProfile?.storage?.backend || normalizedConfig?.storageProfile?.backend);
+      const authorityMode = lower9(normalizedConfig?.sessionModeProfile?.authority?.mode);
+      const storageBackend = lower9(normalizedConfig?.sessionModeProfile?.storage?.backend || normalizedConfig?.storageProfile?.backend);
       const workerCanonicalCloudflare = authorityMode === "worker_canonical" && storageBackend === "cloudflare";
       if (config?.scopes?.ai === false) {
         return {
@@ -80904,7 +81077,7 @@ var init_resultsAnalysisGeneration = __esm({
       const questionMap = /* @__PURE__ */ new Map();
       (Array.isArray(questions) ? questions : []).forEach((question) => {
         const normalized = normalizeQuestionRecord(question);
-        if (normalized && !blocked.has(lower8(normalized.questionId))) questionMap.set(normalized.questionId, normalized);
+        if (normalized && !blocked.has(lower9(normalized.questionId))) questionMap.set(normalized.questionId, normalized);
       });
       const latestByQuestionParticipant = /* @__PURE__ */ new Map();
       const participantSources = /* @__PURE__ */ new Map();
@@ -80923,7 +81096,7 @@ var init_resultsAnalysisGeneration = __esm({
           return { ok: false, status: 400, error: "Encrypted or locked response rows cannot be used for admin snapshot generation." };
         }
         const questionId4 = normalizeQuestionId2(row.questionId || row.questionID || row.id);
-        if (!questionId4 || blocked.has(lower8(questionId4)) || requireKnownQuestion && !questionMap.has(questionId4)) {
+        if (!questionId4 || blocked.has(lower9(questionId4)) || requireKnownQuestion && !questionMap.has(questionId4)) {
           excludedCount += 1;
           continue;
         }
@@ -80999,7 +81172,7 @@ var init_resultsAnalysisGeneration = __esm({
       const sortedParticipantDigests = [...participantDigests].sort();
       const participantLabels = new Map(sortedParticipantDigests.map((digest2, index) => [digest2, `participant_${String(index + 1).padStart(3, "0")}`]));
       const participants = sortedParticipantDigests.map((digest2) => ({ syntheticId: participantLabels.get(digest2) }));
-      const participantAddresses = new Map(sortedParticipantDigests.map((digest2) => [participantLabels.get(digest2), lower8(participantSources.get(digest2))]).filter(([, source]) => /^0x[0-9a-f]{40}$/.test(source)));
+      const participantAddresses = new Map(sortedParticipantDigests.map((digest2) => [participantLabels.get(digest2), lower9(participantSources.get(digest2))]).filter(([, source]) => /^0x[0-9a-f]{40}$/.test(source)));
       const responseRows = includedRows.sort((a, b2) => a.questionId.localeCompare(b2.questionId) || (participantLabels.get(a.participantKey) || "").localeCompare(participantLabels.get(b2.participantKey) || ""));
       const sanitizedResponses = responseRows.map((row, index) => ({
         responseId: `r${index + 1}`,
@@ -81138,7 +81311,7 @@ var init_resultsAnalysisGeneration = __esm({
           uploader: trim18(metadata.uploader),
           uploadAuthority: metadata.uploadAuthority
         };
-        const trustedId = lower8(metadata.resourceId);
+        const trustedId = lower9(metadata.resourceId);
         if (!readableQuestion(metadata)) {
           if (trustedId) candidates.push({ ...version2, resourceId: trustedId, withheld: true });
           continue;
@@ -81149,9 +81322,9 @@ var init_resultsAnalysisGeneration = __esm({
         const payloadId = trim18(payload.id || payload.questionId || payload.questionID);
         const normalized2 = normalizeQuestionRecord({
           ...payload,
-          questionId: trustedId && lower8(payloadId) !== trustedId ? trustedId : payloadId
+          questionId: trustedId && lower9(payloadId) !== trustedId ? trustedId : payloadId
         });
-        if (!normalized2 || hiddenQuestionIds.has(lower8(normalized2.questionId))) continue;
+        if (!normalized2 || hiddenQuestionIds.has(lower9(normalized2.questionId))) continue;
         candidates.push({ ...version2, resourceId: normalized2.questionId, question: normalized2 });
       }
       const questions = selectCanonicalStorageVersions(candidates).filter((candidate) => !candidate.withheld).map((candidate) => candidate.question);
@@ -81691,7 +81864,7 @@ var init_resultsAnalysisGeneration = __esm({
       const normalizedConfig = normalizeWorkerConfigRecord(config || {}, { slug: normalizeWorkerSessionSlug(config?.slug) });
       return isObj25(normalizedConfig?.sessionModeProfile?.results) ? normalizedConfig.sessionModeProfile.results : {};
     };
-    resolveResultsVisibility = (config = {}) => lower8(normalizedResultsProfile(config).visibility);
+    resolveResultsVisibility = (config = {}) => lower9(normalizedResultsProfile(config).visibility);
     aggregateResultsEnabled = (config = {}) => normalizedResultsProfile(config)?.exposure?.aggregateResultsEnabled === true;
     evaluateResultsAnalysisViewerEligibility = ({ config } = {}) => {
       if (!aggregateResultsEnabled(config)) {
@@ -82035,7 +82208,7 @@ var init_resultsJobs = __esm({
 });
 
 // workers/sessionCorsWorker/resultsBuild.js
-var RESULTS_BUILD_LIMITS, RESULTS_BUILD_RULES, ADDRESS6, ADDRESS_TEXT, toArray2, trim20, lower9, capitalize, cleanBuildText, listAddresses3, isListedResultsBuilder, canBuildResults, callBuildStore, createBuildId, failure, resultsBuildRefusal, resultsBuildReserveFailure, runResultsBuild, withPrivateNoStoreHeaders, readViewerRefusal, builderJob, dispatchResultsBuildRead;
+var RESULTS_BUILD_LIMITS, RESULTS_BUILD_RULES, ADDRESS6, ADDRESS_TEXT, toArray2, trim20, lower10, capitalize, cleanBuildText, listAddresses3, isListedResultsBuilder, canBuildResults, callBuildStore, createBuildId, failure, resultsBuildRefusal, resultsBuildReserveFailure, runResultsBuild, withPrivateNoStoreHeaders, readViewerRefusal, builderJob, dispatchResultsBuildRead;
 var init_resultsBuild = __esm({
   "workers/sessionCorsWorker/resultsBuild.js"() {
     init_resultsAnalysisGeneration();
@@ -82062,15 +82235,15 @@ var init_resultsBuild = __esm({
     ADDRESS_TEXT = /\b0x[a-fA-F0-9]{40}\b/g;
     toArray2 = (value) => Array.isArray(value) ? value : [];
     trim20 = (value) => value == null ? "" : String(value).trim();
-    lower9 = (value) => trim20(value).toLowerCase();
+    lower10 = (value) => trim20(value).toLowerCase();
     capitalize = (value) => value.charAt(0).toUpperCase() + value.slice(1);
     cleanBuildText = (value, max) => (typeof value === "string" ? value : "").replace(ADDRESS_TEXT, "[redacted-address]").replace(/\s+/g, " ").trim().slice(0, max);
-    listAddresses3 = (value) => toArray2(value).map(lower9).filter((address3) => ADDRESS6.test(address3));
+    listAddresses3 = (value) => toArray2(value).map(lower10).filter((address3) => ADDRESS6.test(address3));
     isListedResultsBuilder = (config, address3) => {
-      const normalized = lower9(address3);
+      const normalized = lower10(address3);
       return ADDRESS6.test(normalized) && (resolveSessionAdminAddresses(config || {}).has(normalized) || listAddresses3(config?.resultsAdminAddresses).includes(normalized));
     };
-    canBuildResults = async ({ env, slug, config, address: address3, validateAdmin: validateAdmin2 }) => isListedResultsBuilder(config, address3) || typeof validateAdmin2 === "function" && await validateAdmin2({ env, slug, address: lower9(address3), config, body: {} }) === true;
+    canBuildResults = async ({ env, slug, config, address: address3, validateAdmin: validateAdmin2 }) => isListedResultsBuilder(config, address3) || typeof validateAdmin2 === "function" && await validateAdmin2({ env, slug, address: lower10(address3), config, body: {} }) === true;
     callBuildStore = (kindName) => (env, slug, operation, payload = {}) => callSessionConfigCoordinator({
       env,
       slug,
@@ -82115,7 +82288,7 @@ var init_resultsBuild = __esm({
       if (refusal2 && !heldAttemptId) return refusal2;
       let attemptId = heldAttemptId;
       if (!attemptId) {
-        const reserved = await store(env, slug, "reserve", { builder: lower9(builderAddress) });
+        const reserved = await store(env, slug, "reserve", { builder: lower10(builderAddress) });
         if (!reserved.ok) return resultsBuildReserveFailure(kindName, reserved);
         attemptId = reserved.body.attemptId;
       }
@@ -82165,7 +82338,7 @@ var init_resultsBuild = __esm({
             id: createBuildId(kind.prefix, builtAtMs),
             version: 1,
             builtAt: new Date(builtAtMs).toISOString(),
-            builtBy: lower9(builderAddress),
+            builtBy: lower10(builderAddress),
             model: trim20(resolveAnalysisAiPayload({ config, prompt: "" }).model),
             counts: {
               responses: source.counts.responseCount,
@@ -85158,7 +85331,7 @@ __export(sessionWriteCoordinator_exports, {
   settleCoordinatedAuthRateKey: () => settleCoordinatedAuthRateKey,
   withCoordinatedFaucetWalletTurn: () => withCoordinatedFaucetWalletTurn
 });
-var SPONSORED_DEPLOY_RECORD_KEY, STORAGE_LEGACY_SCAN_KEY_PREFIX, STORAGE_LEGACY_OWNER_KEY_PREFIX, LEGACY_SCAN_ROWS_PER_STEP, LEGACY_SCAN_STEPS_PER_UPLOAD, LEGACY_SCAN_PENDING_ERROR, LEGACY_SCAN_FAILED_ERROR, DIRECT_DEPLOY_RECORD_KEY, SPONSORED_FAUCET_RECORD_KEY, SESSION_CONFIG_AUTHORITY_KEY, AUTH_NONCE_ACTIVE_KEY, AUTH_NONCE_USED_KEY, AUTH_RATE_RECORD_KEY, AUTH_RATE_KEY_HOLD_MS, AUTH_RATE_KEY_LEASE_MS, AUTH_RATE_KEY_RE, HOSTED_FAUCET_QUOTA_KEY, FAUCET_WALLET_TURN_KEY, FAUCET_WALLET_TURN_MS, FAUCET_WALLET_RENEW_MS, FAUCET_WALLET_WAIT_MS, FAUCET_WALLET_POLL_MS, CONTEXT_PDF_READING_PREFIX, CONTEXT_PDF_READING_LEASE_MS, CONTEXT_PDF_HAS_READING_PREFIX, SESSION_LINK_READS_KEY, WORKER_GROUP_CAPACITY_META_KEY, WORKER_GROUP_CAPACITY_GROUP_PREFIX, WORKER_GROUP_CAPACITY_MEMBER_PREFIX, RESULTS_ANALYSIS_RECORD_KEY, RESULTS_ANALYSIS_DRAFT_KEY, RESULTS_ANALYSIS_DRAFT_CHUNK_PREFIX, RESULTS_ANALYSIS_AUTO_JOB_KEY, RESULTS_ANALYSIS_UPLOAD_PREFIX, RESULTS_ANALYSIS_UPLOAD_CURSOR_KEY, RESULTS_ANALYSIS_UPLOAD_PRUNE_PAGE, UPLOAD_RECEIPT_PREFIX, UPLOAD_RECEIPT_LEASE_MS, UPLOAD_RECEIPT_RETENTION_MS, uploadReceiptExpiresAt, MAX_UPLOAD_RECEIPTS, uploadCountKey, MAX_ANSWER_VERSIONS, MAX_UPLOAD_QUESTION_IDS, MAX_PRIOR_UPLOAD_TARGETS, MAX_RESULTS_ANALYSIS_REQUESTS, RESULTS_ANALYSIS_VALUE_CHUNK_CHARS, RESULTS_ANALYSIS_MAX_DRAFT_CHUNKS, RESULTS_ANALYSIS_MAX_DRAFT_CHARS, millionChars, draftTooLargeError, RESULTS_ANALYSIS_AUTO_JOB_MAX_BYTES, RESULTS_ANALYSIS_RUNNING_LEASE_MS, RESULTS_ANALYSIS_MAX_THRESHOLD_RECHECKS, RESULTS_ANALYSIS_AUTO_RETRY_DELAYS_MS, RESULTS_ANALYSIS_RETRYABLE_STATUSES, RUNNING_LEASE_MS, MAX_AUTH_NONCE_LIFETIME_MS, AUTH_NONCE_MAC_KEY, MAX_AUTH_RATE_WINDOW_MS, WRAPPED_SESSION_KEY_FIELDS, toTrimmedString10, isObjectRecord, byteLength2, normalizePositiveSafeInteger, normalizeBoundedFutureTimestamp, readActiveAuthNonces, putActiveAuthNonces, SIGNED_AUTH_NONCE_RE, bytesToHex3, hexToBytes2, equalText, signAuthNonce, isBase64url, normalizeWrappedSessionKeyRecord, normalizePublicSessionConfig, withAuthoritativeSessionKey, jsonResponse2, normalizeDeployResult, isTerminalDeployResult, buildDirectDeployTerminalReplay, createAttemptId, workerGroupCapacityGroupKey, workerGroupCapacityMemberKey, WORKER_GROUP_MUTATIONS, WORKER_GROUP_ADMIN_LIST_OPERATIONS, workerGroupBackupPendingKey, PENDING_WORKER_GROUP_OPERATIONS, PENDING_WORKER_GROUP_MEMBER_OPERATIONS, WORKER_GROUP_MEMBER_MUTATIONS, WORKER_GROUP_SECRET_OPERATIONS, WORKER_GROUP_REVOKE_BATCH, NEEDS_EXCLUSIVE_WORKER_GROUP_OPERATION, DEFINITELY_PREWRITE_WORKER_GROUP_CREATE_FAILURES, WORKER_GROUP_INPUT_FIELDS, WORKER_GROUP_INTENT_MAX_BYTES, pickWorkerGroupInput, sameWorkerGroupInput, withoutPendingMutation, workerGroupJoinRefused, workerGroupStateAdmins, sameWorkerGroupAdmin, workerGroupAdminRequired, admitWorkerGroupJoin, normalizeWorkerGroupMutation, resolveInitializedWorkerGroupCapacity, SessionWriteCoordinator, WorkerGroupWriteCoordinator, executeCoordinatedSponsoredDeploy, resolveCoordinatorStub, coordinateResponseUploadReceipt, readResponderHasAnswered, AUTH_STATE_UNAVAILABLE, callAuthStateCoordinator, issueCoordinatedAuthNonce, consumeCoordinatedAuthNonce, callHostedFaucetQuota, reserveCoordinatedHostedFaucet, finalizeCoordinatedHostedFaucet, withCoordinatedFaucetWalletTurn, checkCoordinatedAuthRateLimit, settleCoordinatedAuthRateKey, getOrCreateCoordinatedStorageEnvelopeSessionKey, executeCoordinatedSessionConfigMutation, reserveCoordinatedSponsoredFaucet, finalizeCoordinatedSponsoredFaucet, checkCoordinatedLegacyStorageOwner, readCoordinatedResultsAnalysisStatus, reserveResultsAnalysisCall, reserveCoordinatedResultsAnalysis, finalizeCoordinatedResultsAnalysis, finalizeResultsAnalysisCall, enqueueCoordinatedResultsAnalysisAutoJob;
+var SPONSORED_DEPLOY_RECORD_KEY, STORAGE_LEGACY_SCAN_KEY_PREFIX, STORAGE_LEGACY_OWNER_KEY_PREFIX, LEGACY_SCAN_ROWS_PER_STEP, LEGACY_SCAN_STEPS_PER_UPLOAD, LEGACY_SCAN_PENDING_ERROR, LEGACY_SCAN_FAILED_ERROR, DIRECT_DEPLOY_RECORD_KEY, SPONSORED_FAUCET_RECORD_KEY, SESSION_CONFIG_AUTHORITY_KEY, SESSION_CONFIG_SEEDED_KEY, AUTH_NONCE_ACTIVE_KEY, AUTH_NONCE_USED_KEY, AUTH_RATE_RECORD_KEY, AUTH_RATE_KEY_HOLD_MS, AUTH_RATE_KEY_LEASE_MS, AUTH_RATE_KEY_RE, HOSTED_FAUCET_QUOTA_KEY, FAUCET_WALLET_TURN_KEY, FAUCET_WALLET_TURN_MS, FAUCET_WALLET_RENEW_MS, FAUCET_WALLET_WAIT_MS, FAUCET_WALLET_POLL_MS, CONTEXT_PDF_READING_PREFIX, CONTEXT_PDF_READING_LEASE_MS, CONTEXT_PDF_HAS_READING_PREFIX, SESSION_LINK_READS_KEY, WORKER_GROUP_CAPACITY_META_KEY, WORKER_GROUP_CAPACITY_GROUP_PREFIX, WORKER_GROUP_CAPACITY_MEMBER_PREFIX, RESULTS_ANALYSIS_RECORD_KEY, RESULTS_ANALYSIS_DRAFT_KEY, RESULTS_ANALYSIS_DRAFT_CHUNK_PREFIX, RESULTS_ANALYSIS_AUTO_JOB_KEY, RESULTS_ANALYSIS_UPLOAD_PREFIX, RESULTS_ANALYSIS_UPLOAD_CURSOR_KEY, RESULTS_ANALYSIS_UPLOAD_PRUNE_PAGE, UPLOAD_RECEIPT_PREFIX, UPLOAD_RECEIPT_LEASE_MS, UPLOAD_RECEIPT_RETENTION_MS, uploadReceiptExpiresAt, MAX_UPLOAD_RECEIPTS, uploadCountKey, MAX_ANSWER_VERSIONS, MAX_UPLOAD_QUESTION_IDS, MAX_PRIOR_UPLOAD_TARGETS, MAX_RESULTS_ANALYSIS_REQUESTS, RESULTS_ANALYSIS_VALUE_CHUNK_CHARS, RESULTS_ANALYSIS_MAX_DRAFT_CHUNKS, RESULTS_ANALYSIS_MAX_DRAFT_CHARS, millionChars, draftTooLargeError, RESULTS_ANALYSIS_AUTO_JOB_MAX_BYTES, RESULTS_ANALYSIS_RUNNING_LEASE_MS, RESULTS_ANALYSIS_MAX_THRESHOLD_RECHECKS, RESULTS_ANALYSIS_AUTO_RETRY_DELAYS_MS, RESULTS_ANALYSIS_RETRYABLE_STATUSES, RUNNING_LEASE_MS, MAX_AUTH_NONCE_LIFETIME_MS, AUTH_NONCE_MAC_KEY, MAX_AUTH_RATE_WINDOW_MS, WRAPPED_SESSION_KEY_FIELDS, toTrimmedString10, isObjectRecord, byteLength2, membersChanged, normalizePositiveSafeInteger, normalizeBoundedFutureTimestamp, readActiveAuthNonces, putActiveAuthNonces, SIGNED_AUTH_NONCE_RE, bytesToHex3, hexToBytes2, equalText, signAuthNonce, isBase64url, normalizeWrappedSessionKeyRecord, normalizePublicSessionConfig, withAuthoritativeSessionKey, jsonResponse2, normalizeDeployResult, isTerminalDeployResult, buildDirectDeployTerminalReplay, createAttemptId, workerGroupCapacityGroupKey, workerGroupCapacityMemberKey, WORKER_GROUP_MUTATIONS, WORKER_GROUP_ADMIN_LIST_OPERATIONS, workerGroupBackupPendingKey, PENDING_WORKER_GROUP_OPERATIONS, PENDING_WORKER_GROUP_MEMBER_OPERATIONS, WORKER_GROUP_MEMBER_MUTATIONS, WORKER_GROUP_SECRET_OPERATIONS, WORKER_GROUP_REVOKE_BATCH, NEEDS_EXCLUSIVE_WORKER_GROUP_OPERATION, DEFINITELY_PREWRITE_WORKER_GROUP_CREATE_FAILURES, WORKER_GROUP_INPUT_FIELDS, WORKER_GROUP_INTENT_MAX_BYTES, pickWorkerGroupInput, sameWorkerGroupInput, withoutPendingMutation, workerGroupJoinRefused, workerGroupStateAdmins, sameWorkerGroupAdmin, workerGroupAdminRequired, admitWorkerGroupJoin, normalizeWorkerGroupMutation, resolveInitializedWorkerGroupCapacity, SessionWriteCoordinator, WorkerGroupWriteCoordinator, executeCoordinatedSponsoredDeploy, resolveCoordinatorStub, coordinateResponseUploadReceipt, readResponderHasAnswered, AUTH_STATE_UNAVAILABLE, callAuthStateCoordinator, issueCoordinatedAuthNonce, consumeCoordinatedAuthNonce, callHostedFaucetQuota, reserveCoordinatedHostedFaucet, finalizeCoordinatedHostedFaucet, withCoordinatedFaucetWalletTurn, checkCoordinatedAuthRateLimit, settleCoordinatedAuthRateKey, getOrCreateCoordinatedStorageEnvelopeSessionKey, executeCoordinatedSessionConfigMutation, reserveCoordinatedSponsoredFaucet, finalizeCoordinatedSponsoredFaucet, checkCoordinatedLegacyStorageOwner, readCoordinatedResultsAnalysisStatus, reserveResultsAnalysisCall, reserveCoordinatedResultsAnalysis, finalizeCoordinatedResultsAnalysis, finalizeResultsAnalysisCall, enqueueCoordinatedResultsAnalysisAutoJob;
 var init_sessionWriteCoordinator = __esm({
   "workers/sessionCorsWorker/sessionWriteCoordinator.js"() {
     init_lib2();
@@ -85214,6 +85387,7 @@ var init_sessionWriteCoordinator = __esm({
     DIRECT_DEPLOY_RECORD_KEY = "direct-deploy";
     SPONSORED_FAUCET_RECORD_KEY = "sponsored-faucet";
     SESSION_CONFIG_AUTHORITY_KEY = "session-config-authority";
+    SESSION_CONFIG_SEEDED_KEY = "session-config-seeded";
     AUTH_NONCE_ACTIVE_KEY = "auth-nonce-active";
     AUTH_NONCE_USED_KEY = "auth-nonce-used";
     AUTH_RATE_RECORD_KEY = "auth-rate-record";
@@ -85279,6 +85453,7 @@ var init_sessionWriteCoordinator = __esm({
     toTrimmedString10 = (value) => typeof value === "string" ? value.trim() : value == null ? "" : String(value).trim();
     isObjectRecord = (value) => !!value && typeof value === "object" && !Array.isArray(value);
     byteLength2 = (value) => new TextEncoder().encode(toTrimmedString10(value)).length;
+    membersChanged = (groupState) => ({ membersRevision: Number(groupState?.membersRevision || 0) + 1, membersChangedAt: Date.now() });
     normalizePositiveSafeInteger = (value) => {
       const numeric = Number(value);
       return Number.isSafeInteger(numeric) && numeric > 0 ? numeric : 0;
@@ -86670,12 +86845,11 @@ ${expiry}`);
           if (!admitted.ok) return admitted;
           const joinEndsAt = Date.parse(toTrimmedString10(groupState.joinEndsAt));
           if (join && joinEndsAt <= nowMs2) return { ok: false, status: 403, reason: "worker_group_join_ended" };
-          const configuredMemberLimit = normalizePositiveSafeInteger(groupState.memberLimit);
-          const effectiveMemberLimit = configuredMemberLimit ? Math.min(configuredMemberLimit, memberCeiling) : memberCeiling;
-          if (Number(groupState.memberCount || 0) >= effectiveMemberLimit) {
+          const effectiveMemberLimit = effectiveWorkerGroupMemberLimit(normalizePositiveSafeInteger(groupState.memberLimit), memberCeiling);
+          if (effectiveMemberLimit && Number(groupState.memberCount || 0) >= effectiveMemberLimit) {
             return { ok: false, status: 409, reason: "worker_group_member_cap_exceeded" };
           }
-          const nextGroupState = { ...groupState, memberCount: Number(groupState.memberCount || 0) + 1 };
+          const nextGroupState = { ...groupState, memberCount: Number(groupState.memberCount || 0) + 1, ...membersChanged(groupState) };
           if (admitted.spent) {
             const { key, invite } = admitted.spent;
             await transaction.put(key, { ...invite, state: "used", usedAt: new Date(nowMs2).toISOString() });
@@ -86709,7 +86883,7 @@ ${expiry}`);
           const groupState = await transaction.get(groupKey2);
           const memberState = await transaction.get(memberKey2);
           if (groupState?.active && memberState?.state === "reserved") {
-            const nextGroupState = { ...groupState, memberCount: Math.max(0, Number(groupState.memberCount || 0) - 1) };
+            const nextGroupState = { ...groupState, memberCount: Math.max(0, Number(groupState.memberCount || 0) - 1), ...membersChanged(groupState) };
             const invite = memberState.spentInvite ? await transaction.get(memberState.spentInvite) : null;
             if (invite?.state === "used") {
               const { usedAt, revokeOnRestore, ...rest } = invite;
@@ -86775,7 +86949,8 @@ ${expiry}`);
           if (!groupState || memberState?.state !== "removing") return;
           await transaction.put(groupKey2, {
             ...groupState,
-            memberCount: Math.max(0, Number(groupState.memberCount || 0) - 1)
+            memberCount: Math.max(0, Number(groupState.memberCount || 0) - 1),
+            ...membersChanged(groupState)
           });
           await transaction.put(memberKey2, {
             version: 2,
@@ -87089,6 +87264,8 @@ ${expiry}`);
               memberVisibility: group.state.memberVisibility,
               listed: resolveWorkerGroupListed(group.state),
               memberCount: Number(group.state.memberCount || 0),
+              membersRevision: Number(group.state.membersRevision || 0),
+              membersChangedAt: Number(group.state.membersChangedAt || 0),
               isMember,
               ...payload?.groupAdmin == null ? {} : {
                 isAdmin: (await this.readWorkerGroupAdmins({ slug, sessionId, groupId }, group.state)).some((admin) => sameWorkerGroupAdmin(admin, payload.groupAdmin))
@@ -87286,7 +87463,7 @@ ${expiry}`);
         }
         const caps = resolveWorkerGroupCaps(this.env);
         const memberCeiling = resolveWorkerGroupMemberCeiling(payload?.memberCeiling);
-        if ((mutation.operation === "create" || mutation.operation === "update") && Number(mutation.input?.memberLimit) > memberCeiling) {
+        if ((mutation.operation === "create" || mutation.operation === "update") && memberCeiling && Number(mutation.input?.memberLimit) > memberCeiling) {
           return jsonResponse2({ ok: false, status: 400, reason: "worker_group_member_limit_above_ceiling" }, 400);
         }
         let groupReservation = null;
@@ -87596,6 +87773,7 @@ ${expiry}`);
           const current = await transaction.get(SESSION_CONFIG_AUTHORITY_KEY);
           if (current != null) return current;
           await transaction.put(SESSION_CONFIG_AUTHORITY_KEY, authority);
+          await transaction.put(SESSION_CONFIG_SEEDED_KEY, true);
           return authority;
         });
       }
@@ -87885,6 +88063,7 @@ ${expiry}`);
               projectionPendingSinceMs: Number(this.now()) || Date.now()
             };
             await transaction.put(SESSION_CONFIG_AUTHORITY_KEY, authority);
+            await transaction.delete(SESSION_CONFIG_SEEDED_KEY);
             return {
               authority,
               config: nextConfig,
@@ -87921,15 +88100,18 @@ ${expiry}`);
           } catch (error) {
             return jsonResponse2({ error: error.message || "Session config projection is pending; retry." }, error.status || 503);
           }
-          if (payload.mutation.incomingConfig?.answerStore !== void 0 && (await this.state.storage.get(SESSION_CONFIG_AUTHORITY_KEY))?.config?.answerStore === void 0) {
-            let stored = null;
-            try {
-              stored = await getStorageIndexBinding(this.env)?.list({ prefix: buildIndexPrefix({ slug, resource: "responses" }), limit: 1 });
-            } catch {
-            }
-            if (!stored) return jsonResponse2({ error: "Stored answers could not be checked; retry." }, 503);
-            if (stored.keys?.length || stored.list_complete === false) {
-              return jsonResponse2({ error: "answerStore can only be set before the session has answers.", reason: "answer_store_fixed" }, 409);
+          if (payload.mutation.incomingConfig?.answerStore !== void 0) {
+            const held = await this.state.storage.get(SESSION_CONFIG_AUTHORITY_KEY);
+            const refused2 = () => jsonResponse2({ error: "answerStore can only be set when the session is created.", reason: "answer_store_fixed" }, 409);
+            if (held?.config && held.config.answerStore === void 0) {
+              if (await this.state.storage.get(SESSION_CONFIG_SEEDED_KEY) !== true) return refused2();
+              let stored = null;
+              try {
+                stored = await getStorageIndexBinding(this.env)?.list({ prefix: buildIndexPrefix({ slug, resource: "responses" }), limit: 1 });
+              } catch {
+              }
+              if (!stored) return jsonResponse2({ error: "Stored answers could not be checked; retry." }, 503);
+              if (stored.keys?.length || stored.list_complete === false) return refused2();
             }
           }
           const reserved = await this.state.storage.transaction(async (transaction) => {
@@ -87975,6 +88157,7 @@ ${expiry}`);
               projectionPendingSinceMs: Number(this.now()) || Date.now()
             };
             await transaction.put(SESSION_CONFIG_AUTHORITY_KEY, authority);
+            await transaction.delete(SESSION_CONFIG_SEEDED_KEY);
             return { authority, config: nextConfig, project: true, skipPersistence: false };
           });
           if (reserved?.error) return jsonResponse2({ error: reserved.error }, reserved.status || 400);
@@ -98768,7 +98951,7 @@ var resolveAdminRequestAuthority = async ({
 init_sessionConfigAuthority();
 init_authorizationScopeFreshness();
 init_sessionConfigMutation();
-var CACHEABLE_READS = /* @__PURE__ */ new Set(["/storage/list", "/storage/read", "/storage/read-batch"]);
+var CACHEABLE_READS = /* @__PURE__ */ new Set(["/storage/list", "/storage/read", "/storage/read-batch", "/storage/answers"]);
 var requestPath = (request) => {
   try {
     return new URL(request?.url || "").pathname;
@@ -108798,23 +108981,23 @@ init_blockedQuestionIds();
 init_ratingScale();
 var BINARY_RESPONSE_OPTIONS = ["Agree", "Unsure", "Disagree"];
 var trim24 = (value) => String(value == null ? "" : value).trim();
-var lower10 = (value) => trim24(value).toLowerCase();
+var lower11 = (value) => trim24(value).toLowerCase();
 var isObj29 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
 var hasRestrictedPrompt = (question = {}) => {
-  const visibility = lower10(question.visibility || question.access || question.questionVisibility);
+  const visibility = lower11(question.visibility || question.access || question.questionVisibility);
   return Boolean(
     question.promptEncrypted || question.encryptedPrompt || question.locked === true || question.gated === true || question.gate || Array.isArray(question.gates) && question.gates.length || /private|locked|gated|encrypted/.test(visibility)
   );
 };
 var normalizeQuestion = (value = {}) => {
   const question = isObj29(value) ? value : {};
-  const id2 = lower10(question.id || question.questionId);
+  const id2 = lower11(question.id || question.questionId);
   const prompt = trim24(question.prompt || question.question || question.title);
   if (!id2 || !prompt || hasRestrictedPrompt(question) || /^(?:\[encrypted\]|encrypted prompt[.!]?(?:\s*connect.+decrypt[.!]?)?|connect(?: wallet)? to decrypt(?: encrypted prompt)?[.!]?)$/i.test(
     prompt
   ))
     return null;
-  const type = lower10(question.type || question.questionType || "freeform") || "freeform";
+  const type = lower11(question.type || question.questionType || "freeform") || "freeform";
   const rawOptions = question.options || question.choices;
   const options = type === "binary" ? [...BINARY_RESPONSE_OPTIONS] : (Array.isArray(rawOptions) ? rawOptions : []).map((entry2) => trim24(isObj29(entry2) ? entry2.label || entry2.value : entry2)).filter(Boolean);
   const ratingScale = type === "rating" ? normalizeRatingScale(question) : null;
@@ -108862,10 +109045,10 @@ var MAX_CANDIDATES = 2e3;
 var catalog = (questions = [], incomplete = false, refused2 = false) => ({ questions, incomplete, refused: refused2 });
 var retryableReadStatus = (status) => !status || status === 408 || status === 429 || status >= 500;
 var trim25 = (value) => String(value == null ? "" : value).trim();
-var lower11 = (value) => trim25(value).toLowerCase();
+var lower12 = (value) => trim25(value).toLowerCase();
 var isObj30 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
 var dedupeQuestions = (questions) => normalizePublicInterviewQuestions(questions, MAX_QUESTIONS);
-var payloadQuestionId = (payload) => lower11(payload?.id || payload?.questionId);
+var payloadQuestionId = (payload) => lower12(payload?.id || payload?.questionId);
 var readJsonResponse = async (response3) => {
   if (!response3 || Number(response3.status || 0) < 200 || Number(response3.status || 0) >= 300) return null;
   try {
@@ -108929,7 +109112,7 @@ var loadCloudflareQuestions = async ({ env, config, slug, storageRoute: storageR
   const listing = await listQuestionRows(callStorage);
   const { items } = listing;
   let incomplete = listing.incomplete;
-  const hiddenIds = /* @__PURE__ */ new Set([...blockedQuestionIds(config), ...items.filter((item) => item?.hidden === true || item?.metadata?.hidden === true).map((item) => lower11(item?.metadata?.resourceId)).filter(Boolean)]);
+  const hiddenIds = /* @__PURE__ */ new Set([...blockedQuestionIds(config), ...items.filter((item) => item?.hidden === true || item?.metadata?.hidden === true).map((item) => lower12(item?.metadata?.resourceId)).filter(Boolean)]);
   const readPayload = async (storageRefId) => {
     try {
       const response3 = await callStorage("/storage/read", `id=${encodeURIComponent(storageRefId)}`);
@@ -108984,7 +109167,7 @@ var loadCloudflareQuestions = async ({ env, config, slug, storageRoute: storageR
     const storageRefId = trim25(item?.storageRef?.id || item?.metadata?.id || item?.id);
     if (!storageRefId || item?.hidden === true) continue;
     const version2 = {
-      resourceId: lower11(item?.metadata?.resourceId),
+      resourceId: lower12(item?.metadata?.resourceId),
       createdAtMs: Date.parse(trim25(item?.metadata?.createdAt)) || 0,
       storageRefId,
       uploader: trim25(item?.metadata?.uploader),
@@ -109090,7 +109273,7 @@ var payloadSessionSlug = (payload = {}) => {
     payload.session
   ]) {
     if (typeof candidate !== "string" && typeof candidate !== "number") continue;
-    const normalized = lower11(candidate).replace(/[^a-z0-9_-]/g, "").slice(0, 128);
+    const normalized = lower12(candidate).replace(/[^a-z0-9_-]/g, "").slice(0, 128);
     if (normalized) return normalized;
   }
   return "";
@@ -109173,7 +109356,7 @@ var loadOnChainQuestions = async ({ config, slug, fetchImpl }) => {
           incomplete || (incomplete = retryable);
           continue;
         }
-        if (payloadSessionSlug(payload) !== lower11(slug)) continue;
+        if (payloadSessionSlug(payload) !== lower12(slug)) continue;
         const question = normalizeQuestion({ ...payload, id: id2 });
         if (question) questions.push(question);
         if (questions.length >= MAX_QUESTIONS) return catalog(questions, incomplete);
@@ -109618,6 +109801,7 @@ var analysisCardAnswersArePrivate = (config) => {
 init_agentSignIn();
 init_workerGroupJoin();
 init_answerStoreBinding();
+init_sessionAnswersRoute();
 var FEATURES = Object.freeze([
   "agent_http_v1",
   // /auth/agent-link/* and the agentParticipationEnabled setting; an older Worker refuses the key on save.
@@ -109665,6 +109849,8 @@ var FEATURES = Object.freeze([
   "session_agent_chats",
   // People who aren't signed in may ask the Session Agent, where its setting allows.
   "session_agent_signed_out",
+  // /storage/answers and the answersPull setting: answers read as data, a page at a time; an older Worker refuses the setting.
+  SESSION_ANSWERS_FEATURE,
   "session_backup_v1",
   "session_feedback",
   // The Worker reads the links saved in sessionContext as context sources, in the background;
@@ -109679,7 +109865,7 @@ var FEATURES = Object.freeze([
   "worker_groups"
 ]);
 var WORKERS_AI_FEATURE = "workers_ai_v1";
-var workerRelease = () => "0.9.54" ? "0.9.54" : null;
+var workerRelease = () => "0.9.55" ? "0.9.55" : null;
 var dispatchWorkerCapabilities = async ({ request, env = {}, headers: headers2 = {} }) => {
   const deployed = FEATURES.filter((feature) => feature !== WORKER_GROUP_READ_CODE_FEATURE || workerGroupCodeReadsOn(env));
   const body = {
@@ -110086,7 +110272,7 @@ var OPT_OUTS_UNAVAILABLE = "Who turned the Session Agent off couldn\u2019t be re
 var callOptOutStore = (env, slug, operation, payload = {}) => callSessionConfigCoordinator({ env, slug, path: `session-agent/${operation}`, ...payload });
 var callSessionAgentHistoryStore = (env, slug, operation, payload = {}) => callSessionConfigCoordinator({ env, slug, path: `session-agent-history/${operation}`, ...payload });
 var trim26 = (value) => typeof value === "string" ? value.trim() : "";
-var lower12 = (value) => trim26(value).toLowerCase();
+var lower13 = (value) => trim26(value).toLowerCase();
 var clip5 = (value, max) => value.length <= max ? value : `${value.slice(0, Math.max(0, max - 1)).trimEnd()}\u2026`;
 var NOT_ADMITTED = {
   ok: false,
@@ -110121,7 +110307,7 @@ var countSignedOutQuestion = async ({ env, slug, config, identity, deps, json: j
 };
 var resolveAsker = async ({ setting, config, address: address3, aiScope, access: access2 }) => {
   if (!aiScope) return NOT_ADMITTED;
-  if (resolveSessionAdminAddresses(config).has(lower12(address3))) {
+  if (resolveSessionAdminAddresses(config).has(lower13(address3))) {
     return { ok: true, answers: "detailed", audience: "admin" };
   }
   const gate = await access2.sessionGate();
@@ -110157,12 +110343,12 @@ var resultsQuestions = ({ artifact, snapshot, config, hidden = [] }) => {
   const walk = (value) => {
     if (Array.isArray(value)) return value.forEach(walk);
     if (!value || typeof value !== "object" || value.available === false) return void 0;
-    if (Array.isArray(value.questionIds)) value.questionIds.forEach((id2) => cited.add(lower12(id2)));
+    if (Array.isArray(value.questionIds)) value.questionIds.forEach((id2) => cited.add(lower13(id2)));
     return Object.values(value).forEach(walk);
   };
   walk(artifact?.sections);
-  const removed = new Set([...blockedQuestionIds(config), ...hidden].map(lower12));
-  return (Array.isArray(snapshot?.questions) ? snapshot.questions : []).map((question) => ({ id: lower12(question?.id), question: trim26(question?.prompt) })).filter(({ id: id2, question }) => id2 && question && cited.has(id2) && !removed.has(id2));
+  const removed = new Set([...blockedQuestionIds(config), ...hidden].map(lower13));
+  return (Array.isArray(snapshot?.questions) ? snapshot.questions : []).map((question) => ({ id: lower13(question?.id), question: trim26(question?.prompt) })).filter(({ id: id2, question }) => id2 && question && cited.has(id2) && !removed.has(id2));
 };
 var NO_RESULTS = Object.freeze({ text: "", questions: [] });
 var readVisibleResults = async ({ env, slug, config, address: address3, scopes, deps }) => {
@@ -110225,7 +110411,7 @@ var readMemberAnswers = async ({ env, slug, config, optedOut, minAnswers = 1, wr
   const questions = source.snapshot.questions.map((question) => ({ ...question, scale: scaleText(question) }));
   const byQuestion = new Map(questions.map((question) => [
     question.id,
-    { id: lower12(question.id), question: trim26(question.prompt), scale: question.scale, counted: COUNTED_TYPES.has(question.type), answers: [] }
+    { id: lower13(question.id), question: trim26(question.prompt), scale: question.scale, counted: COUNTED_TYPES.has(question.type), answers: [] }
   ]));
   source.snapshot.responses.forEach((response3) => {
     const from = source.participantAddresses?.get(response3.participantId);
@@ -110261,7 +110447,7 @@ var gatherMaterial = async ({ env, slug, config, setting, address: address3, sco
       slug,
       config,
       deps,
-      principal: lower12(address3),
+      principal: lower13(address3),
       leaveOutUploaders: optedOut,
       totalChars: contextLimits.totalChars,
       itemChars: contextLimits.itemChars,
@@ -110356,7 +110542,7 @@ var storeRequestOf = ({ body, setting, address: address3 }) => {
     return { error: `A name can be at most ${SESSION_AGENT_LIMITS.nameChars} characters.` };
   }
   if (!sessionAgentStoresChats(setting) || store !== true) return { keep: false };
-  return { keep: true, by: attribution === "address" && canOptOut(address3) ? lower12(address3) : "", name: trim26(name) };
+  return { keep: true, by: attribution === "address" && canOptOut(address3) ? lower13(address3) : "", name: trim26(name) };
 };
 var storeExchange = async ({ env, slug, request, question, reply: reply6, style, adminOnly, lockedTo, signedOut, deps }) => {
   if (namesSomeone(question)) return { stored: false, why: "This chat wasn\u2019t stored: the question holds an address, an email or a long number." };
@@ -110867,12 +111053,13 @@ var hasStoredAnswer = async ({ env, slug, address: address3 }) => {
   if (typeof index?.list !== "function") return "unknown";
   let cursor = "";
   let unsure = false;
+  const responder = index.keepsAnswers?.(slug) ? { responder: address3 } : {};
   for (let page = 0; page < ANSWER_SCAN.pages; page += 1) {
-    const listed = await index.list({ prefix: buildIndexPrefix({ slug, resource: "responses" }), ...cursor ? { cursor } : {}, limit: ANSWER_SCAN.keys });
+    const listed = await index.list({ prefix: buildIndexPrefix({ slug, resource: "responses" }), ...cursor ? { cursor } : {}, limit: ANSWER_SCAN.keys, ...responder });
     for (const entry2 of Array.isArray(listed?.keys) ? listed.keys : []) {
-      const responder = entry2?.metadata?.responder;
-      if (typeof responder !== "string") unsure = true;
-      else if (lower13(responder) === address3) return "yes";
+      const responder2 = entry2?.metadata?.responder;
+      if (typeof responder2 !== "string") unsure = true;
+      else if (lower14(responder2) === address3) return "yes";
     }
     if (listed?.list_complete !== false) return unsure ? "unknown" : "no";
     cursor = String(listed?.cursor || "").trim();
@@ -110907,8 +111094,8 @@ var passkeyHasOwnAccount = async ({ env, slug, config, address: address3, deps }
     return "unknown";
   }
 };
-var lower13 = (value) => String(value ?? "").trim().toLowerCase();
-var isWorkerCanonical = (config) => lower13(config?.sessionModeProfile?.authority?.mode) === "worker_canonical";
+var lower14 = (value) => String(value ?? "").trim().toLowerCase();
+var isWorkerCanonical = (config) => lower14(config?.sessionModeProfile?.authority?.mode) === "worker_canonical";
 var nowMs = (deps) => Number(deps?.now?.() ?? Date.now());
 var sha256Hex4 = async (text10) => {
   const digest2 = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(text10));
@@ -110922,7 +111109,7 @@ var originOf = (value) => {
   }
 };
 var fromBrowserPage = (request) => !!request?.headers?.get?.("sec-fetch-site");
-var namedForPower = (config, account) => [config?.adminAddress, config?.adminAddresses, config?.resultsAdminAddresses].flat().some((entry2) => lower13(entry2) === account);
+var namedForPower = (config, account) => [config?.adminAddress, config?.adminAddresses, config?.resultsAdminAddresses].flat().some((entry2) => lower14(entry2) === account);
 var saysItIsAnAgent = (request) => !!String(request?.headers?.get?.(AGENT_CLIENT_HEADER) || "").trim();
 var storeRefusal = (result, json13, headers2) => {
   if (result?.unavailable) return json13(UNAVAILABLE3, 503, headers2);
@@ -110931,7 +111118,7 @@ var storeRefusal = (result, json13, headers2) => {
   return json13({ error: REASON_TEXT[result?.reason] || "This could not be done.", reason: result?.reason || "refused" }, result?.status || 409, headers2);
 };
 var mintSignIn = async ({ env, slug, config, account, via, actor, maxExp, deps }) => {
-  if (namedForPower(config, lower13(account))) {
+  if (namedForPower(config, lower14(account))) {
     return { ok: false, status: 403, body: { error: "An admin\u2019s account can\u2019t be signed in to this way.", reason: "admin_account_not_supported" } };
   }
   let scopes;
@@ -110950,7 +111137,7 @@ var mintSignIn = async ({ env, slug, config, account, via, actor, maxExp, deps }
   if (exp - now < 30) return { ok: false, status: 401, body: { error: "Sign in with your passkey again.", reason: "passkey_sign_in_required" } };
   const sub = deps.getAddress(account);
   const jti = (deps.buildAuthTokenJti || buildAuthTokenJti)({});
-  const payload = { sub, slug, sessionId, authzEpoch, scopes, exp, jti, via, ...actor ? { actor: lower13(actor) } : {} };
+  const payload = { sub, slug, sessionId, authzEpoch, scopes, exp, jti, via, ...actor ? { actor: lower14(actor) } : {} };
   try {
     const token = await deps.signToken(payload, env?.TOKEN_HMAC_SECRET);
     await (deps.persistAuthTokenRecord || persistAuthTokenRecord)({ env, slug, sub, jti, ttlSeconds: Math.max(60, exp - now) });
@@ -111000,7 +111187,7 @@ var signedIn = async ({ request, env, baseHeaders, slug, deps }) => {
   const headers2 = new Headers(context.headers || {});
   headers2.set("cache-control", "no-store");
   if (!isWorkerCanonical(context.config)) return { response: deps.json({ error: "Not available in this session.", reason: "hosted_session_required" }, 400, headers2) };
-  return { auth, context, headers: headers2, account: lower13(context.address), claims: auth.payload || {} };
+  return { auth, context, headers: headers2, account: lower14(context.address), claims: auth.payload || {} };
 };
 var readBody2 = async (request) => {
   try {
@@ -111051,7 +111238,7 @@ var create = async ({ request, env, baseHeaders, slug, deps }) => {
   reply6.set("cache-control", "no-store");
   if (!isWorkerCanonical(config)) return deps.json({ error: "Not available in this session.", reason: "hosted_session_required" }, 400, reply6);
   if (linksRefusal(config)) return deps.json(linksRefusal(config), 403, reply6);
-  const account = lower13(address3);
+  const account = lower14(address3);
   if (scopes?.admin === true || namedForPower(config, account)) {
     return deps.json({ error: "An admin\u2019s account can\u2019t be signed in to this way.", reason: "admin_account_not_supported" }, 403, reply6);
   }
@@ -111136,7 +111323,7 @@ var attach = async ({ request, env, baseHeaders, slug, deps }) => {
     statementOk: (statement) => readAgentPasskeyAttachStatement(statement) === account
   });
   if (!signed2.ok) return signed2.response;
-  const passkeyAddress = lower13(signed2.address);
+  const passkeyAddress = lower14(signed2.address);
   if (passkeyAddress === account) return deps.json({ error: REASON_TEXT.invalid_passkey, reason: "invalid_passkey" }, 400, headers2);
   if (signed2.scopes?.admin === true) return deps.json({ error: "An admin\u2019s passkey can\u2019t be attached to another account.", reason: "passkey_is_admin" }, 403, headers2);
   const limited = await countOrRefuse({ deps, env, slug: context.slug, identity: account, route: "agent-link-attach", limit: AGENT_SIGN_IN_LIMITS.attach, headers: headers2 });
@@ -111213,7 +111400,7 @@ var access = async ({ request, env, baseHeaders, slug, deps }) => {
     deps,
     env,
     slug: context.slug,
-    identity: `${account}|${lower13(claims.actor)}`,
+    identity: `${account}|${lower14(claims.actor)}`,
     route: "agent-link-access",
     limit: AGENT_SIGN_IN_LIMITS.access,
     headers: headers2
@@ -111244,8 +111431,8 @@ var detach = async ({ request, env, baseHeaders, slug, deps }) => {
     await deps.checkRateLimit({
       env,
       slug: context.slug,
-      identity: `${account}|${byPasskey ? lower13(claims.actor) : "own"}`,
-      address: `${account}|${byPasskey ? lower13(claims.actor) : "own"}`,
+      identity: `${account}|${byPasskey ? lower14(claims.actor) : "own"}`,
+      address: `${account}|${byPasskey ? lower14(claims.actor) : "own"}`,
       route: "agent-link-detach",
       limit: AGENT_SIGN_IN_LIMITS.detach
     });
@@ -111288,11 +111475,11 @@ var checkAgentSignInAtLogin = async ({ env, request, slug, address: address3, co
   if (!isWorkerCanonical(config)) return {};
   if (!agentParticipationOn(config) && saysItIsAnAgent(request) && scopes?.admin !== true) return { refusal: { status: 403, body: OFF } };
   if (!linksEverSet(config)) return {};
-  const kept = await callAgentSignInStore(env, slug, "state", { address: lower13(address3) }).catch(() => null);
+  const kept = await callAgentSignInStore(env, slug, "state", { address: lower14(address3) }).catch(() => null);
   if (!kept?.ok) {
     let marked = true;
     try {
-      const key = agentLinkedMarkKey(slug, lower13(address3));
+      const key = agentLinkedMarkKey(slug, lower14(address3));
       marked = !key || await env?.GROUP_KV?.get?.(key) === AGENT_LINKED_MARK;
     } catch {
     }
@@ -111309,18 +111496,18 @@ var checkAgentSignInAtLogin = async ({ env, request, slug, address: address3, co
 };
 var validateAgentSignInToken = async ({ env, payload, slug } = {}) => {
   if (!payload?.via && payload?.agentLinked !== true) return { ok: true };
-  const kept = await callAgentSignInStore(env, sessionSlugStorageKey(slug) ? slug : payload.slug, "state", { address: lower13(payload.sub) });
+  const kept = await callAgentSignInStore(env, sessionSlugStorageKey(slug) ? slug : payload.slug, "state", { address: lower14(payload.sub) });
   if (!kept.ok) return { ok: false, status: 503, error: UNAVAILABLE3.error };
   const link = kept.asAccount;
   if (payload.via === AGENT_SIGN_IN_VIA.PASSKEY) {
-    return link && link.passkey === lower13(payload.actor) ? { ok: true } : { ok: false, status: 401, error: "Invalid token." };
+    return link && link.passkey === lower14(payload.actor) ? { ok: true } : { ok: false, status: 401, error: "Invalid token." };
   }
   if (payload.via && payload.via !== AGENT_SIGN_IN_VIA.LINK) return { ok: false, status: 401, error: "Invalid token." };
   return link?.agentAccess === AGENT_ACCESS.CANCELLED ? { ok: false, status: 401, error: "Invalid token." } : { ok: true };
 };
 setAuthTokenRecordCheck(async ({ env, payload, slug } = {}) => {
   if (payload?.via || payload?.agentLinked === true) return validateAgentSignInToken({ env, payload, slug });
-  const key = agentLinkedMarkKey(slug, lower13(payload?.sub));
+  const key = agentLinkedMarkKey(slug, lower14(payload?.sub));
   let flagged = false;
   try {
     flagged = !!key && await env?.GROUP_KV?.get?.(key) === AGENT_LINKED_MARK;
@@ -111329,7 +111516,7 @@ setAuthTokenRecordCheck(async ({ env, payload, slug } = {}) => {
   return flagged ? validateAgentSignInToken({ env, payload: { ...payload, agentLinked: true }, slug }) : { ok: true };
 });
 var clearAgentLinkAsAdmin = async ({ env, slug, account } = {}) => {
-  const address3 = lower13(account);
+  const address3 = lower14(account);
   if (!/^0x[0-9a-f]{40}$/.test(address3)) return { ok: false, status: 400, body: { error: "Name the account whose passkey to remove.", reason: "invalid_account" } };
   const cleared = await callAgentSignInStore(env, slug, "admin-clear", { address: address3 });
   if (!cleared.ok) return { ok: false, status: 503, body: UNAVAILABLE3 };
@@ -112728,7 +112915,7 @@ var RESULTS_BUILD_WAIT_MS = 5 * 60 * 1e3;
 var RESULTS_ANALYSIS_WAIT_MS = 9 * 60 * 1e3;
 var RESULTS_BUILD_FOLLOW_WAIT_MS = 3 * 1e3;
 var trim28 = (value) => typeof value === "string" ? value.trim() : "";
-var lower14 = (value) => trim28(value).toLowerCase();
+var lower15 = (value) => trim28(value).toLowerCase();
 var jobCall = ({ env, slug, kind, deps }) => deps?.callResultsJob ? (operation, payload) => deps.callResultsJob(kind, operation, payload) : (operation, payload) => callSessionConfigCoordinator({ env, slug, path: `results-job/${operation}`, kind, ...payload });
 var waitFor = ({ env, slug, kind, input, waitMs, deps }) => awaitResultsJob({
   call: jobCall({ env, slug, kind, deps }),
@@ -112748,7 +112935,7 @@ var pressResultsBuild = async ({ env, slug, kindName, config, body = {}, builder
     kind: kindName,
     deps,
     waitMs: follows ? RESULTS_BUILD_FOLLOW_WAIT_MS : RESULTS_BUILD_WAIT_MS,
-    input: { builder: lower14(builderAddress), body: { source: { kind: "worker-canonical" } } }
+    input: { builder: lower15(builderAddress), body: { source: { kind: "worker-canonical" } } }
   });
   if (!waited.ok) return resultsBuildReserveFailure(kindName, waited);
   const { job } = waited;
@@ -112825,7 +113012,7 @@ var LIMITS2 = Object.freeze({
 });
 var isObj32 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
 var trim29 = (value) => typeof value === "string" ? value.trim() : "";
-var lower15 = (value) => trim29(value).toLowerCase();
+var lower16 = (value) => trim29(value).toLowerCase();
 var refuse4 = (status, error, reason) => ({ ok: false, status, body: { error, reason } });
 var OPEN_RULE2 = Object.freeze({ match: "any", conditions: [] });
 var UNKNOWN_RULE = Object.freeze({ match: "all", conditions: [{ kind: "unknown" }] });
@@ -112834,33 +113021,33 @@ var ADDRESS8 = /^0x[0-9a-f]{40}$/;
 var has = (rule, ...fields2) => fields2.some((field) => rule[field] !== void 0);
 var groupsOf2 = (ids) => [...new Set((Array.isArray(ids) ? ids : [ids]).map(normalizeWorkerGroupId).filter(Boolean))].sort();
 var signInConditionOf = (rule) => {
-  const kind = lower15(rule.kind);
-  if (kind === "worker_role") return { kind, role: lower15(rule.role) || "admin" };
+  const kind = lower16(rule.kind);
+  if (kind === "worker_role") return { kind, role: lower16(rule.role) || "admin" };
   if (kind === "worker_group" && typeof rule.groupId === "string" && groupsOf2(rule.groupId).length) {
     return { kind, groupIds: groupsOf2(rule.groupId) };
   }
   return { ...UNKNOWN };
 };
 var readConditionOf = (rule) => {
-  const kind = lower15(rule.kind);
-  if (kind === "worker_role") return { kind, role: lower15(rule.role || rule.name) || "admin" };
+  const kind = lower16(rule.kind);
+  if (kind === "worker_role") return { kind, role: lower16(rule.role || rule.name) || "admin" };
   if (kind === "agent_grant_scope" && trim29(rule.scope || rule.value)) return { kind, scope: trim29(rule.scope || rule.value) };
   if (kind === "worker_group") {
     const groupIds = groupsOf2(rule.groupIds || rule.groups || rule.groupId);
     return groupIds.length ? { kind, groupIds } : { ...UNKNOWN };
   }
   if (kind === "sbt_onchain") {
-    const anyOrAll = rule.anyOrAll === void 0 ? "any" : lower15(rule.anyOrAll);
-    return !has(rule, "sbtAddresses", "address", "mode", "match", "networkChainId") && Number.isSafeInteger(rule.chainId) && rule.chainId > 0 && ADDRESS8.test(lower15(rule.contract)) && ["any", "all"].includes(anyOrAll) ? { kind, chainId: rule.chainId, contract: lower15(rule.contract), anyOrAll } : { ...UNKNOWN };
+    const anyOrAll = rule.anyOrAll === void 0 ? "any" : lower16(rule.anyOrAll);
+    return !has(rule, "sbtAddresses", "address", "mode", "match", "networkChainId") && Number.isSafeInteger(rule.chainId) && rule.chainId > 0 && ADDRESS8.test(lower16(rule.contract)) && ["any", "all"].includes(anyOrAll) ? { kind, chainId: rule.chainId, contract: lower16(rule.contract), anyOrAll } : { ...UNKNOWN };
   }
   return { ...UNKNOWN };
 };
 var signInRuleOf = (rule) => ({
-  match: lower15(rule?.match) === "all" ? "all" : "any",
+  match: lower16(rule?.match) === "all" ? "all" : "any",
   conditions: (Array.isArray(rule?.conditions) ? rule.conditions : []).filter(isObj32).map(signInConditionOf)
 });
 var readRuleOf = (rule) => ({
-  match: lower15(rule?.match) === "all" ? "all" : "any",
+  match: lower16(rule?.match) === "all" ? "all" : "any",
   conditions: (Array.isArray(rule?.conditions) ? rule.conditions : []).map((entry2) => isObj32(entry2) ? readConditionOf(entry2) : { ...UNKNOWN })
 });
 var sessionAgentExportGate = (config) => {
@@ -112898,7 +113085,7 @@ var membersOf = async ({ env, slug, sessionId, groupId, budget, deps }) => {
     const rows = Array.isArray(page.members) ? page.members : [];
     budget.left -= Math.max(1, rows.length);
     rows.forEach((member) => {
-      const address3 = lower15(member?.principal?.address);
+      const address3 = lower16(member?.principal?.address);
       if (address3) members.push(address3);
       else withoutAddress += 1;
     });
@@ -112939,7 +113126,7 @@ var exportSessionAgent = async ({ env, slug, config, address: address3, deps = {
       config,
       deps,
       readable,
-      principal: lower15(address3),
+      principal: lower16(address3),
       leaveOutUploaders: optedOut,
       totalChars: LIMITS2.contextChars,
       maxSources: LIMITS2.contextSources
@@ -116982,6 +117169,7 @@ init_uploadSizeLimits();
 init_workerGroups();
 init_sessionLifecycle();
 init_draftTextRoute();
+init_sessionAnswersRoute();
 init_aiRateLimitPolicy();
 var dispatchAuthenticatedSecretPathRoute = async ({
   path,
@@ -117000,7 +117188,7 @@ var dispatchAuthenticatedSecretPathRoute = async ({
   const isTranscribeRoute = path === "/transcribe" && method === "POST";
   const isArweaveUploadRoute = path === "/arweave/upload" && method === "POST";
   const isAgentQuestionsRoute = path === "/api/agent/questions" && method === "GET";
-  const isStorageRoute = ["/storage/response-field-key/wrap", "/storage/response-field-key/unwrap"].includes(path) && method === "POST" || DRAFT_TEXT_PATHS.includes(path) && method === "POST" || path === "/storage/upload" && method === "POST" || path === "/storage/context" && method === "POST" || path === "/storage/read" && (method === "GET" || method === "POST") || path === "/storage/list" && (method === "GET" || method === "POST") || path === "/storage/read-batch" && method === "POST" || path === "/storage/export-envelopes" && (method === "GET" || method === "POST");
+  const isStorageRoute = ["/storage/response-field-key/wrap", "/storage/response-field-key/unwrap"].includes(path) && method === "POST" || DRAFT_TEXT_PATHS.includes(path) && method === "POST" || path === "/storage/upload" && method === "POST" || path === "/storage/context" && method === "POST" || path === "/storage/read" && (method === "GET" || method === "POST") || path === "/storage/list" && (method === "GET" || method === "POST") || path === "/storage/read-batch" && method === "POST" || path === SESSION_ANSWERS_PATH && method === "POST" || path === "/storage/export-envelopes" && (method === "GET" || method === "POST");
   const isWorkerGroupsRoute = path === "/groups/my-memberships" && (method === "GET" || method === "POST") || path === "/groups/members" && (method === "GET" || method === "POST") || path === "/groups/list" && (method === "GET" || method === "POST") || path === "/groups/create" && method === "POST" || path === "/groups/join" && method === "POST" || path === "/groups/leave" && method === "POST";
   if (!isTranscribeRoute && !isArweaveUploadRoute && !isStorageRoute && !isWorkerGroupsRoute && !isAgentQuestionsRoute) {
     return { handled: false };
