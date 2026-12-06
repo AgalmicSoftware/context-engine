@@ -1027,7 +1027,8 @@ describe('the Session Agent for people who have answered, back on a released bun
   let tempDir;
   const bundles = {};
   const testResponse = globalThis.Response;
-  const refs = [['the live bundle', live], ['the pinned bundle', pinned]];
+  // The pinned bundle keeps the agent for people who have answered since 0.9.56's pin, so the drill runs on the live bundle.
+  const refs = [['the live bundle', live]];
   beforeAll(async () => {
     globalThis.Response = (await fetch('data:,')).constructor;
     tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ce-way-back-answered-only-'));
