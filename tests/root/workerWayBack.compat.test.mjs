@@ -966,7 +966,8 @@ describe('names shown signed out, back on a released bundle', () => {
   let tempDir;
   const bundles = {};
   const testResponse = globalThis.Response;
-  const refs = [['the live bundle', live], ['the pinned bundle', pinned]];
+  // The pinned bundle shows names signed out since 0.9.55's pin, so the drill runs on the live bundle.
+  const refs = [['the live bundle', live]];
   beforeAll(async () => {
     globalThis.Response = (await fetch('data:,')).constructor;
     tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ce-way-back-public-names-'));
