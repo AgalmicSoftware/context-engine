@@ -35,7 +35,7 @@ describe('WorkerResourceInputs', () => {
         resourceKey="lit"
         fields={[{ key: 'litAccountApiKey', label: 'Lit API key', type: 'password' }]}
         workerSecrets={{
-          litApiBase: 'https://api.chipotle.litprotocol.com',
+          litApiBase: 'https://api2.chipotle.litprotocol.com',
           litGroupId: 'group_123',
           litPkpId: 'pkp_123',
           litActionCid: 'bafy123',

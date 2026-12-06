@@ -1049,7 +1049,7 @@ describe('persistAndVerifySessionWizardWorkerConfig', () => {
 
   it('signs the exact non-secret Lit descriptor fields for a worker-canonical Lit session', async () => {
     const litCredentials = {
-      litApiBase: 'https://api.chipotle.litprotocol.com',
+      litApiBase: 'https://api2.chipotle.litprotocol.com',
       litGroupId: 'group_123',
       litPkpId: 'pkp_123',
       litActionCid: 'bafy123',
@@ -1107,7 +1107,7 @@ describe('persistAndVerifySessionWizardWorkerConfig', () => {
         rpcUrlsByChainId: { 11155420: ['https://rpc.example.test'] },
       },
       workerSecrets: {
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
         litGroupId: 'group_123',
         litPkpId: 'pkp_123',
         litActionCid: 'bafy123',
@@ -1316,7 +1316,7 @@ describe('persistAndVerifySessionWizardWorkerConfig', () => {
           config: {
             ...verifiedConfig('revision-public-lit'),
             litCredentials: {
-              litApiBase: 'https://api.chipotle.litprotocol.com',
+              litApiBase: 'https://api2.chipotle.litprotocol.com',
               litActionCid: 'bafy123',
             },
           },

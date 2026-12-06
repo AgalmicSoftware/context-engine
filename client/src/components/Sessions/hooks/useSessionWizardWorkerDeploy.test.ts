@@ -2056,7 +2056,7 @@ describe('useSessionWizardWorkerDeploy', () => {
       openaiKey: 'sk-ai',
       customRpcUrl: 'https://rpc.example.test',
       customRpcKey: 'rpc-secret',
-      litApiBase: 'https://api.chipotle.litprotocol.com',
+      litApiBase: 'https://api2.chipotle.litprotocol.com',
       litGroupId: 'group_123',
       litPkpId: 'pkp_123',
       litActionCid: 'bafy123',
@@ -2083,7 +2083,7 @@ describe('useSessionWizardWorkerDeploy', () => {
     });
     const setConfigCall = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/admin/set-config'));
     expect(JSON.parse(String(setConfigCall?.[1]?.body || '{}')).config.litCredentials).toEqual({
-      litApiBase: 'https://api.chipotle.litprotocol.com',
+      litApiBase: 'https://api2.chipotle.litprotocol.com',
       litGroupId: 'group_123',
       litPkpId: 'pkp_123',
       litActionCid: 'bafy123',
@@ -2186,7 +2186,7 @@ describe('useSessionWizardWorkerDeploy', () => {
             status: 200,
             json: async () => ({
               ok: true,
-              apiBase: 'https://api.chipotle.litprotocol.com',
+              apiBase: 'https://api2.chipotle.litprotocol.com',
               litGroupId: 'group-1',
               litPkpId: 'pkp-1',
               litActionCid: 'bafy-action',
@@ -2260,7 +2260,7 @@ describe('useSessionWizardWorkerDeploy', () => {
           status: 200,
           json: async () => ({
             ok: true,
-            apiBase: 'https://api.chipotle.litprotocol.com',
+            apiBase: 'https://api2.chipotle.litprotocol.com',
             litGroupId: 'group-1',
             litPkpId: 'pkp-1',
             litActionCid: 'bafy-action',
@@ -2318,7 +2318,7 @@ describe('useSessionWizardWorkerDeploy', () => {
     expect(currentSecrets.litAccountApiKey).toBe('lit-account-secret');
     expect(currentSecrets).toEqual(
       expect.objectContaining({
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
         litGroupId: 'group-1',
         litPkpId: 'pkp-1',
         litActionCid: 'bafy-action',
@@ -2353,7 +2353,7 @@ describe('useSessionWizardWorkerDeploy', () => {
       expect.arrayContaining([
         expect.objectContaining({
           litCredentials: {
-            litApiBase: 'https://api.chipotle.litprotocol.com',
+            litApiBase: 'https://api2.chipotle.litprotocol.com',
             litGroupId: 'group-1',
             litPkpId: 'pkp-1',
             litActionCid: 'bafy-action',
@@ -2408,7 +2408,7 @@ describe('useSessionWizardWorkerDeploy', () => {
     options.getCurrentWorkerSecrets.mockReturnValue({
       openaiKey: 'sk-ai',
       customRpcUrl: 'https://rpc.example.test',
-      litApiBase: 'https://api.chipotle.litprotocol.com',
+      litApiBase: 'https://api2.chipotle.litprotocol.com',
       litGroupId: 'group-1',
       litPkpId: 'pkp-1',
       litUsageApiKey: 'lit-usage-secret',

@@ -12,7 +12,7 @@ describe('sessionWizardChipotleLitSupport', () => {
   test('buildSessionWizardLitBootstrapRequest returns the default action payload when only Lit API base is present', () => {
     const result = buildSessionWizardLitBootstrapRequest(
       {
-        litApiBase: ' https://api.chipotle.litprotocol.com ',
+        litApiBase: ' https://api2.chipotle.litprotocol.com ',
       },
       {
         sessionName: ' Session A ',
@@ -21,7 +21,7 @@ describe('sessionWizardChipotleLitSupport', () => {
 
     expect(result).toEqual(
       expect.objectContaining({
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
         sessionName: 'Session A',
         actionName: SESSION_WIZARD_CHIPOTLE_DEFAULT_ACTION.name,
       }),
@@ -84,14 +84,14 @@ describe('sessionWizardChipotleLitSupport', () => {
   test('buildSessionWizardLitBootstrapRequest skips auto-bootstrap when an existing Lit account config is already being supplied', () => {
     expect(
       buildSessionWizardLitBootstrapRequest({
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
         litGroupId: '7',
         litPkpId: '0xpkp123',
       }),
     ).toBeNull();
     expect(
       buildSessionWizardLitBootstrapRequest({
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
         litUsageApiKey: 'usage-key',
       }),
     ).toBeNull();
@@ -99,14 +99,14 @@ describe('sessionWizardChipotleLitSupport', () => {
 
   test('buildSessionWizardLitProvisionRequest returns the default action payload when config is present without a CID', () => {
     const result = buildSessionWizardLitProvisionRequest({
-      litApiBase: ' https://api.chipotle.litprotocol.com ',
+      litApiBase: ' https://api2.chipotle.litprotocol.com ',
       litGroupId: ' ce-session-content-prod ',
       litPkpId: ' 0xpkp123 ',
     });
 
     expect(result).toEqual(
       expect.objectContaining({
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
         litGroupId: 'ce-session-content-prod',
         litPkpId: '0xpkp123',
         actionName: SESSION_WIZARD_CHIPOTLE_DEFAULT_ACTION.name,
@@ -118,7 +118,7 @@ describe('sessionWizardChipotleLitSupport', () => {
   test('buildSessionWizardLitProvisionRequest skips auto-provision when a CID already exists', () => {
     expect(
       buildSessionWizardLitProvisionRequest({
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
         litGroupId: 'ce-session-content-prod',
         litPkpId: '0xpkp123',
         litActionCid: 'QmExistingCid',
@@ -148,7 +148,7 @@ describe('sessionWizardChipotleLitSupport', () => {
       account: '0xabc',
       slug: 'session-a',
       provisionRequest: {
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
         litGroupId: 'ce-session-content-prod',
         litPkpId: '0xpkp123',
         actionCode: 'async function main() { return { ok: true }; }',
@@ -192,7 +192,7 @@ describe('sessionWizardChipotleLitSupport', () => {
       .mockRejectedValueOnce(new Error('Session config not found.'))
       .mockResolvedValueOnce({
         ok: true,
-        apiBase: 'https://api.chipotle.litprotocol.com',
+        apiBase: 'https://api2.chipotle.litprotocol.com',
         litActionCid: 'QmAction123',
         litAuthorizationVersion: 'worker-signed-v1',
         litAuthorizationSigner: '0x00000000000000000000000000000000000000aa',
@@ -207,7 +207,7 @@ describe('sessionWizardChipotleLitSupport', () => {
       account: '0xabc',
       slug: 'session-a',
       bootstrapRequest: {
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
         actionCode: 'async function main() { return { ok: true }; }',
       },
       signAdminAction,
@@ -219,7 +219,7 @@ describe('sessionWizardChipotleLitSupport', () => {
     expect(result).toEqual(
       expect.objectContaining({
         synced: true,
-        apiBase: 'https://api.chipotle.litprotocol.com',
+        apiBase: 'https://api2.chipotle.litprotocol.com',
         litActionCid: 'QmAction123',
         litAuthorizationVersion: 'worker-signed-v1',
         litAuthorizationSigner: '0x00000000000000000000000000000000000000aa',
@@ -231,7 +231,7 @@ describe('sessionWizardChipotleLitSupport', () => {
     expect(ensureSessionConfig).toHaveBeenCalledTimes(1);
     expect(applyBootstrappedConfig).toHaveBeenCalledWith(
       expect.objectContaining({
-        apiBase: 'https://api.chipotle.litprotocol.com',
+        apiBase: 'https://api2.chipotle.litprotocol.com',
         litActionCid: 'QmAction123',
         litAuthorizationVersion: 'worker-signed-v1',
         litAuthorizationSigner: '0x00000000000000000000000000000000000000aa',
@@ -257,7 +257,7 @@ describe('sessionWizardChipotleLitSupport', () => {
       .mockResolvedValueOnce({ signature: 'sig' });
     const postBootstrap = jest.fn().mockResolvedValue({
       ok: true,
-      apiBase: 'https://api.chipotle.litprotocol.com',
+      apiBase: 'https://api2.chipotle.litprotocol.com',
       litActionCid: 'QmAction123',
       litAuthorizationVersion: 'worker-signed-v1',
       litAuthorizationSigner: '0x00000000000000000000000000000000000000aa',

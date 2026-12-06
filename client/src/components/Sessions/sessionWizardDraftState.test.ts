@@ -527,7 +527,7 @@ describe('sessionWizardDraftState', () => {
       workerSecrets: {
         apiToken: 'secret',
         optional: '',
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
         litGroupId: 'group-1',
         litPkpId: 'pkp-1',
         litActionCid: 'bafy-action-1',
@@ -577,7 +577,7 @@ describe('sessionWizardDraftState', () => {
         workerLimitPerWallet: '7',
         workerLimitPerAnonymousIp: '0',
         workerSecrets: {
-          litApiBase: 'https://api.chipotle.litprotocol.com',
+          litApiBase: 'https://api2.chipotle.litprotocol.com',
           litGroupId: 'group-1',
           litPkpId: 'pkp-1',
           litActionCid: 'bafy-action-1',

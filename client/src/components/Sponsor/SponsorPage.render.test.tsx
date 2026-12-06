@@ -474,7 +474,7 @@ describe('SponsorPage', () => {
       target: { value: 'https://rpc.example.test' },
     });
     fireEvent.change(getFieldInputByLabel('Lit API base'), {
-      target: { value: 'https://api.chipotle.litprotocol.com' },
+      target: { value: 'https://api2.chipotle.litprotocol.com' },
     });
     fireEvent.change(getFieldInputByLabel('Lit group ID'), {
       target: { value: 'group_123' },
@@ -521,7 +521,7 @@ describe('SponsorPage', () => {
         arweaveJwk: '{"kty":"RSA"}',
         faucetPrivateKey: '0xsponsoredfaucet',
         customRpcUrl: 'https://rpc.example.test',
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
         litGroupId: 'group_123',
         litPkpId: 'pkp_123',
         litActionCid: 'bafy123',

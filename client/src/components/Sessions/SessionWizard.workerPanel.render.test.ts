@@ -123,7 +123,7 @@ describe('SessionWizard worker panel rendering', () => {
             sessionName: 'Chipotle Hook Session',
           },
           workerSecrets: {
-            litApiBase: 'https://api.chipotle.litprotocol.com',
+            litApiBase: 'https://api2.chipotle.litprotocol.com',
             litGroupId: '21',
             litPkpId: '0xaeb338631a7cb716c7ac2effd22b7b69ebcd137b',
             litActionCid: 'QmYyLDMz1AQYo3mPeHbBLTyfae8fhK5muXyqPhnAedJbr4',
@@ -134,7 +134,7 @@ describe('SessionWizard worker panel rendering', () => {
           enabled: true,
           workerUrl: 'https://chipotle-worker.example.test',
           litCredentials: {
-            litApiBase: 'https://api.chipotle.litprotocol.com',
+            litApiBase: 'https://api2.chipotle.litprotocol.com',
             litActionCid: 'QmYyLDMz1AQYo3mPeHbBLTyfae8fhK5muXyqPhnAedJbr4',
             litGroupId: '21',
             litPkpId: '0xaeb338631a7cb716c7ac2effd22b7b69ebcd137b',
@@ -144,7 +144,7 @@ describe('SessionWizard worker panel rendering', () => {
             sessionName: 'Chipotle Hook Session',
             corsWorkerUrl: 'https://chipotle-worker.example.test',
             litCredentials: {
-              litApiBase: 'https://api.chipotle.litprotocol.com',
+              litApiBase: 'https://api2.chipotle.litprotocol.com',
               litActionCid: 'QmYyLDMz1AQYo3mPeHbBLTyfae8fhK5muXyqPhnAedJbr4',
               litGroupId: '21',
               litPkpId: '0xaeb338631a7cb716c7ac2effd22b7b69ebcd137b',
@@ -158,7 +158,7 @@ describe('SessionWizard worker panel rendering', () => {
           workerSecretsEnabled: true,
           resolvedWorkerUrl: 'https://chipotle-worker.example.test',
           workerSecrets: {
-            litApiBase: 'https://api.chipotle.litprotocol.com',
+            litApiBase: 'https://api2.chipotle.litprotocol.com',
           },
           draft: {
             slug: 'chipotle-hook-session',

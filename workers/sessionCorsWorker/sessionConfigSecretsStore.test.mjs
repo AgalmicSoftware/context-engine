@@ -151,7 +151,7 @@ test('putSessionConfig persists only the established non-secret Lit descriptor f
   const config = {
     slug: 'session-a',
     litCredentials: {
-      litApiBase: 'https://api.chipotle.litprotocol.com',
+      litApiBase: 'https://api2.chipotle.litprotocol.com',
       litGroupId: 'group_123',
       litPkpId: 'pkp_123',
       litActionCid: 'bafy123',

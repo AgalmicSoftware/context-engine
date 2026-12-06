@@ -149,24 +149,24 @@ return params;
 
 test('normalizeLitChipotleApiBase trims trailing slashes and core prefix', () => {
   assert.equal(
-    normalizeLitChipotleApiBase(' https://api.chipotle.litprotocol.com/core/v1/ '),
-    'https://api.chipotle.litprotocol.com'
+    normalizeLitChipotleApiBase(' https://api2.chipotle.litprotocol.com/core/v1/ '),
+    'https://api2.chipotle.litprotocol.com'
   );
 });
 
 test('normalizeLitChipotleApiBase rejects unsafe API bases', () => {
   const rejectedBases = [
     'https://attacker.example',
-    'http://api.chipotle.litprotocol.com',
-    'https://api.chipotle.litprotocol.com.evil.example',
+    'http://api2.chipotle.litprotocol.com',
+    'https://api2.chipotle.litprotocol.com.evil.example',
     'https://127.0.0.1:8787',
     'https://10.0.0.5',
     'https://169.254.169.254',
     'https://[fd00::1]',
-    'https://api.chipotle.litprotocol.com:8443',
-    'https://api.chipotle.litprotocol.com/other',
-    'https://api.chipotle.litprotocol.com/core/v1/extra',
-    'https://api.chipotle.litprotocol.com/core/v1?debug=1',
+    'https://api2.chipotle.litprotocol.com:8443',
+    'https://api2.chipotle.litprotocol.com/other',
+    'https://api2.chipotle.litprotocol.com/core/v1/extra',
+    'https://api2.chipotle.litprotocol.com/core/v1?debug=1',
     'not a url',
   ];
 
@@ -179,8 +179,29 @@ test('normalizeLitChipotleApiBase rejects unsafe API bases', () => {
   }
 });
 
+test('Chipotle requests default to api2 and never reach the retired host', async () => {
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(String(url));
+    return jsonResponse({ ok: true });
+  };
+
+  await assert.rejects(
+    fetchChipotleJson({
+      apiBase: 'https://api.chipotle.litprotocol.com',
+      apiKey: 'lit-secret',
+      path: '/billing/balance',
+      fetchImpl,
+    }),
+    /host is not approved/,
+  );
+  await fetchChipotleJson({ apiKey: 'lit-secret', path: '/version', fetchImpl });
+
+  assert.deepEqual(calls, ['https://api2.chipotle.litprotocol.com/core/v1/version']);
+});
+
 test('normalizeLitChipotleApiBase rejects embedded URL credentials', () => {
-  const credentialedApiBase = new URL('https://api.chipotle.litprotocol.com');
+  const credentialedApiBase = new URL('https://api2.chipotle.litprotocol.com');
   credentialedApiBase.username = 'user';
   credentialedApiBase.password = 'pass';
 
@@ -240,21 +261,21 @@ test('fetchChipotleJson builds approved Chipotle URLs and rejects path escapes',
   };
 
   const result = await fetchChipotleJson({
-    apiBase: ' https://api.chipotle.litprotocol.com/core/v1/ ',
+    apiBase: ' https://api2.chipotle.litprotocol.com/core/v1/ ',
     apiKey: 'lit-secret',
     path: '/billing/balance',
     fetchImpl,
   });
 
   assert.deepEqual(result, { ok: true });
-  assert.equal(calls[0][0], 'https://api.chipotle.litprotocol.com/core/v1/billing/balance');
+  assert.equal(calls[0][0], 'https://api2.chipotle.litprotocol.com/core/v1/billing/balance');
   assert.equal(calls[0][1].headers['X-Api-Key'], 'lit-secret');
   assert.equal(calls[0][1].headers.Authorization, 'Bearer lit-secret');
   assert.equal(calls[0][1].redirect, 'manual');
 
   await assert.rejects(
     fetchChipotleJson({
-      apiBase: 'https://api.chipotle.litprotocol.com',
+      apiBase: 'https://api2.chipotle.litprotocol.com',
       apiKey: 'lit-secret',
       path: '../new_account',
       fetchImpl,
@@ -392,7 +413,7 @@ test('resolveLitChipotleRuntime prefers request, then session secret, then worke
     },
     config: {
       litCredentials: {
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
         litGroupId: 'group_123',
         litPkpId: 'pkp_123',
         litActionCid: 'bafy123',
@@ -403,10 +424,10 @@ test('resolveLitChipotleRuntime prefers request, then session secret, then worke
     },
     body: {
       litUsageApiKey: 'request-key',
-      litApiBase: 'https://api.chipotle.litprotocol.com/core/v1',
+      litApiBase: 'https://api2.chipotle.litprotocol.com/core/v1',
     },
   }), {
-    litApiBase: 'https://api.chipotle.litprotocol.com',
+    litApiBase: 'https://api2.chipotle.litprotocol.com',
     allowLocalApiBase: false,
     litUsageApiKey: 'request-key',
     apiKeySource: 'request',
@@ -463,7 +484,7 @@ test('readLitChipotleStatus reads balance plus group memberships from the config
   const status = await readLitChipotleStatus({
     runtime: {
       authorizationReady: true,
-      litApiBase: 'https://api.chipotle.litprotocol.com',
+      litApiBase: 'https://api2.chipotle.litprotocol.com',
       litUsageApiKey: 'lit-secret',
       apiKeySource: 'session-secret',
       litGroupId: 'group_123',
@@ -507,7 +528,7 @@ test('readLitChipotleStatus tolerates status endpoints that a scoped key cannot 
   const status = await readLitChipotleStatus({
     runtime: {
       authorizationReady: true,
-      litApiBase: 'https://api.chipotle.litprotocol.com',
+      litApiBase: 'https://api2.chipotle.litprotocol.com',
       litUsageApiKey: 'lit-secret',
       apiKeySource: 'session-secret',
       litGroupId: 'group_123',
@@ -547,7 +568,7 @@ test('executeLitChipotleAction posts the configured Lit Action CID and js params
 
   const result = await executeLitChipotleAction({
     runtime: {
-      litApiBase: 'https://api.chipotle.litprotocol.com',
+      litApiBase: 'https://api2.chipotle.litprotocol.com',
       litUsageApiKey: 'lit-secret',
       apiKeySource: 'worker-env',
       litActionCid: 'bafy123',
@@ -564,7 +585,7 @@ test('executeLitChipotleAction posts the configured Lit Action CID and js params
     ipfs_id: 'bafy123',
     js_params: { hello: 'world' },
   });
-  assert.equal(calls[0][0], 'https://api.chipotle.litprotocol.com/core/v1/lit_action');
+  assert.equal(calls[0][0], 'https://api2.chipotle.litprotocol.com/core/v1/lit_action');
   assert.equal(calls[0][1].headers.Authorization, 'Bearer lit-secret');
 });
 
@@ -574,7 +595,7 @@ test('executeLitChipotleAction explains Chipotle action 404s as provisioning iss
   await assert.rejects(
     () => executeLitChipotleAction({
       runtime: {
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
         litUsageApiKey: 'lit-secret',
         apiKeySource: 'worker-env',
         litActionCid: 'bafy123',
@@ -611,7 +632,7 @@ test('executeSessionLitChipotleAction validates source code and executes the con
   const result = await executeSessionLitChipotleAction({
     config: {
       litCredentials: { ...AUTH_CONFIG,
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
         litActionCid: TEST_ACTION_CID,
         litPkpId: TEST_PKP_ID,
       },
@@ -632,7 +653,7 @@ test('executeSessionLitChipotleAction validates source code and executes the con
   });
 
   assert.equal(result.ok, true);
-  assert.equal(calls[1][0], 'https://api.chipotle.litprotocol.com/core/v1/lit_action');
+  assert.equal(calls[1][0], 'https://api2.chipotle.litprotocol.com/core/v1/lit_action');
   const body = JSON.parse(calls[1][1].body);
   const expectedPolicy = makePolicy({
     gateMode: 'all',
@@ -670,7 +691,7 @@ test('executeSessionLitChipotleAction rejects malformed explicit gate chains ins
         config: {
           networkChainId: 11155420,
           litCredentials: { ...AUTH_CONFIG,
-            litApiBase: 'https://api.chipotle.litprotocol.com',
+            litApiBase: 'https://api2.chipotle.litprotocol.com',
             litActionCid: TEST_ACTION_CID,
             litPkpId: TEST_PKP_ID,
           },
@@ -707,7 +728,7 @@ test('executeSessionLitChipotleAction no longer reads the retired gateChainId re
     () => executeSessionLitChipotleAction({
       config: {
         litCredentials: { ...AUTH_CONFIG,
-          litApiBase: 'https://api.chipotle.litprotocol.com',
+          litApiBase: 'https://api2.chipotle.litprotocol.com',
           litActionCid: TEST_ACTION_CID,
           litPkpId: TEST_PKP_ID,
         },
@@ -758,7 +779,7 @@ test('executeSessionLitChipotleAction submits verified source code when configur
   const result = await executeSessionLitChipotleAction({
     config: {
       litCredentials: { ...AUTH_CONFIG,
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
         litActionCid: TEST_ACTION_CID,
         litPkpId: TEST_PKP_ID,
       },
@@ -816,7 +837,7 @@ test('executeSessionLitChipotleAction falls back to worker env Lit API keys for 
     },
     config: {
       litCredentials: { ...AUTH_CONFIG,
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
         litActionCid: TEST_ACTION_CID,
         litPkpId: TEST_PKP_ID,
       },
@@ -851,7 +872,7 @@ test('executeSessionLitChipotleAction rejects unapproved request RPC URLs for de
     () => executeSessionLitChipotleAction({
       config: {
         litCredentials: { ...AUTH_CONFIG,
-          litApiBase: 'https://api.chipotle.litprotocol.com',
+          litApiBase: 'https://api2.chipotle.litprotocol.com',
           litActionCid: TEST_ACTION_CID,
           litPkpId: TEST_PKP_ID,
         },
@@ -918,7 +939,7 @@ test('executeSessionLitChipotleAction rejects legacy v1 Chipotle wrapped-key met
     () => executeSessionLitChipotleAction({
       config: {
         litCredentials: { ...AUTH_CONFIG,
-          litApiBase: 'https://api.chipotle.litprotocol.com',
+          litApiBase: 'https://api2.chipotle.litprotocol.com',
           litActionCid: TEST_ACTION_CID,
           litPkpId: TEST_PKP_ID,
         },
@@ -954,7 +975,7 @@ test('executeSessionLitChipotleAction rejects action code that does not match th
     () => executeSessionLitChipotleAction({
       config: {
         litCredentials: { ...AUTH_CONFIG,
-          litApiBase: 'https://api.chipotle.litprotocol.com',
+          litApiBase: 'https://api2.chipotle.litprotocol.com',
           litActionCid: 'QmAction123',
           litPkpId: '0xpkp123',
         },
@@ -998,7 +1019,7 @@ test('executeSessionLitChipotleAction falls back to a default public RPC for the
   const result = await executeSessionLitChipotleAction({
     config: {
       litCredentials: { ...AUTH_CONFIG,
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
         litActionCid: 'QmAction123',
         litPkpId: '0xpkp123',
       },
@@ -1057,7 +1078,7 @@ test('executeSessionLitChipotleAction prefers the session-secret custom RPC over
     config: {
       networkChainId: 11155420,
       litCredentials: { ...AUTH_CONFIG,
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
         litActionCid: 'QmAction123',
         litPkpId: '0xpkp123',
       },
@@ -1089,7 +1110,7 @@ test('resolveLitChipotleProvisioningRuntime prefers session account secrets befo
     },
     config: {
       litCredentials: {
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
         litGroupId: 'ce-session-content-prod',
         litPkpId: 'pkp_123',
       },
@@ -1098,7 +1119,7 @@ test('resolveLitChipotleProvisioningRuntime prefers session account secrets befo
       litAccountApiKey: 'session-account-key',
     },
   }), {
-    litApiBase: 'https://api.chipotle.litprotocol.com',
+    litApiBase: 'https://api2.chipotle.litprotocol.com',
     allowLocalApiBase: false,
     litManagementApiKey: 'session-account-key',
     apiKeySource: 'session-secret',
@@ -1119,7 +1140,7 @@ test('Lit Chipotle runtime resolution rejects unapproved API bases', () => {
   assert.throws(
     () => resolveLitChipotleProvisioningRuntime({
       secrets: { litAccountApiKey: 'session-account-key' },
-      body: { litApiBase: 'https://api.chipotle.litprotocol.com.evil.example' },
+      body: { litApiBase: 'https://api2.chipotle.litprotocol.com.evil.example' },
     }),
     /host is not approved/,
   );
@@ -1231,7 +1252,7 @@ test('bootstrapLitChipotleSession creates a per-session account, group, wallet, 
     secrets: AUTH_SECRETS,
     config: {
       litCredentials: { ...AUTH_CONFIG,
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
       },
     },
     request: {
@@ -1249,7 +1270,7 @@ test('bootstrapLitChipotleSession creates a per-session account, group, wallet, 
     bootstrapMode: 'session-account',
     alreadyBootstrapped: false,
     ...AUTH_CONFIG,
-    apiBase: 'https://api.chipotle.litprotocol.com',
+    apiBase: 'https://api2.chipotle.litprotocol.com',
     litActionCid: 'QmAction123',
     litGroupId: '7',
     litPkpId: '0xpkp123',
@@ -1259,7 +1280,7 @@ test('bootstrapLitChipotleSession creates a per-session account, group, wallet, 
       balance_display: '$0.00',
     },
     litCredentials: { ...AUTH_CONFIG,
-      litApiBase: 'https://api.chipotle.litprotocol.com',
+      litApiBase: 'https://api2.chipotle.litprotocol.com',
       litActionCid: 'QmAction123',
       litGroupId: '7',
       litPkpId: '0xpkp123',
@@ -1439,7 +1460,7 @@ test('bootstrapLitChipotleSession reuses a request account key to create missing
 test('manual provisioning keeps only hardened authority and rejects legacy reuse', async () => {
   const config = { litCredentials: { ...AUTH_CONFIG, litGroupId: '7', litPkpId: TEST_PKP_ID, litActionCid: TEST_ACTION_CID } };
   const secrets = { ...AUTH_SECRETS, litAccountApiKey: 'account-key', litUsageApiKey: 'usage-key' };
-  const runtime = { litApiBase: 'https://api.chipotle.litprotocol.com', litManagementApiKey: 'account-key' };
+  const runtime = { litApiBase: 'https://api2.chipotle.litprotocol.com', litManagementApiKey: 'account-key' };
   const result = await provisionLitChipotleAction({ runtime, config, secrets, fetchImpl: validateExistingActionOnly() });
   assert.equal(result.alreadyBootstrapped, true);
   assert.equal(result.litCredentials.litAuthorizationSigner, TEST_WALLET.address);
@@ -1591,7 +1612,7 @@ test('Worker rejects missing authorization config and unencrypted legacy replies
 });
 
 test('fresh-authority bootstrap isolates the new PKP from every old Action permission', async () => {
-  const oldConfig = { litCredentials: { litApiBase: 'https://api.chipotle.litprotocol.com', litGroupId: '7', litPkpId: 'old-pkp', litActionCid: 'old-action' } };
+  const oldConfig = { litCredentials: { litApiBase: 'https://api2.chipotle.litprotocol.com', litGroupId: '7', litPkpId: 'old-pkp', litActionCid: 'old-action' } };
   const persisted = { ...AUTH_SECRETS, litAccountApiKey: 'account-key', litUsageApiKey: 'old-usage' };
   const groups = new Map([['7', { actions: ['old-action'], pkps: ['old-pkp'] }]]);
   const usageGroups = new Map([['old-usage', ['7']]]);
@@ -1704,7 +1725,7 @@ for (const complete of [false, true]) {
   test(`provisioning rejects a mismatched stored Action before mutation (${complete ? 'complete' : 'partial'} authority)`, async () => {
     const calls = [];
     await assert.rejects(provisionLitChipotleAction({
-      runtime: { litApiBase: 'https://api.chipotle.litprotocol.com', litManagementApiKey: 'account-key' },
+      runtime: { litApiBase: 'https://api2.chipotle.litprotocol.com', litManagementApiKey: 'account-key' },
       config: { litCredentials: { ...AUTH_CONFIG, litPkpId: TEST_PKP_ID, litActionCid: 'old-unsigned-action', ...(complete ? { litGroupId: '7' } : {}) } },
       secrets: { ...AUTH_SECRETS, litAccountApiKey: 'account-key', ...(complete ? { litUsageApiKey: 'usage-key' } : {}) },
       sessionSlug: 'session-a',
@@ -1751,7 +1772,7 @@ for (const request of [{ litAccountApiKey: 'replacement-private-key' }, { litApi
     let calls = 0;
     await assert.rejects(bootstrapLitChipotleSession({
       config: {}, secrets: AUTH_SECRETS, sessionSlug: 'fixture', request,
-      provisioning: { litAccountApiKey: 'saved-private-key', litGroupId: '7', litApiBase: 'https://api.chipotle.litprotocol.com' },
+      provisioning: { litAccountApiKey: 'saved-private-key', litGroupId: '7', litApiBase: 'https://api2.chipotle.litprotocol.com' },
       fetchImpl: async () => { calls++; throw new Error('unexpected provider call'); },
     }), error => {
       assert.equal(error.status, 409);
@@ -1765,7 +1786,7 @@ for (const request of [{ litAccountApiKey: 'replacement-private-key' }, { litApi
 }
 
 test('saved Lit setup counts as gone only on a complete listing without it or a refused saved key', async () => {
-  const group = { litApiBase: 'https://api.chipotle.litprotocol.com', litAccountApiKey: 'saved-key', litGroupId: '7' };
+  const group = { litApiBase: 'https://api2.chipotle.litprotocol.com', litAccountApiKey: 'saved-key', litGroupId: '7' };
   const pkp = { ...group, litGroupId: '', litPkpId: 'pkp-7' };
   const others = Array.from({ length: 100 }, (_, index) => ({ id: 1000 + index }));
   const check = async (checkpoint, lists) => {

@@ -9,7 +9,7 @@ import {
 import { cloneSessionModePreset, SESSION_MODE_PRESET_IDS } from '../../utilities/session/sessionModeProfile';
 
 const litCredentials = {
-  litApiBase: 'https://api.chipotle.litprotocol.com',
+  litApiBase: 'https://api2.chipotle.litprotocol.com',
   litGroupId: 'group-1',
   litPkpId: 'pkp-1',
   litActionCid: 'bafy-action-1',

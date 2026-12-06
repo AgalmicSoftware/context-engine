@@ -913,7 +913,7 @@ describe('AdminPage worker secrets controls', () => {
         buildSessionConfig({
           sponsoredKeys: { lit: true },
           litCredentials: {
-            litApiBase: 'https://api.chipotle.litprotocol.com',
+            litApiBase: 'https://api2.chipotle.litprotocol.com',
             litGroupId: 'group_123',
             litPkpId: 'pkp_123',
             litActionCid: 'bafy123',
@@ -930,7 +930,7 @@ describe('AdminPage worker secrets controls', () => {
                 ok: true,
                 ready: true,
                 needsFreshAuthority: false,
-                apiBase: 'https://api.chipotle.litprotocol.com',
+                apiBase: 'https://api2.chipotle.litprotocol.com',
                 balance: { balance_display: '$5.00 credit' },
                 warnings: [],
                 groupSummary: {
@@ -988,7 +988,7 @@ describe('AdminPage worker secrets controls', () => {
         buildSessionConfig({
           sponsoredKeys: { lit: true },
           litCredentials: {
-            litApiBase: 'https://api.chipotle.litprotocol.com',
+            litApiBase: 'https://api2.chipotle.litprotocol.com',
             litGroupId: 'group_123',
           },
         }),
@@ -1002,7 +1002,7 @@ describe('AdminPage worker secrets controls', () => {
               json: async () => ({
                 ok: true,
                 ready: false,
-                apiBase: 'https://api.chipotle.litprotocol.com',
+                apiBase: 'https://api2.chipotle.litprotocol.com',
                 warnings: [],
                 groupSummary: {
                   walletCount: null,

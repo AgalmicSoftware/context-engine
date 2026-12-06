@@ -346,7 +346,7 @@ describe('SessionWizard worker resource rendering', () => {
       JSON.stringify({
         workerSecretsEnabled: true,
         workerSecrets: {
-          litApiBase: 'https://api.chipotle.litprotocol.com',
+          litApiBase: 'https://api2.chipotle.litprotocol.com',
           litGroupId: 'group_123',
           litPkpId: 'pkp_123',
           litActionCid: 'bafy123',

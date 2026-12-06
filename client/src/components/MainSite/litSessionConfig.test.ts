@@ -139,7 +139,7 @@ describe('litSessionConfig', () => {
       ...buildLegacyRegistryIdentity(),
       corsWorkerUrl: 'https://worker.example.test',
       litCredentials: {
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
         litActionCid: 'QmAction123',
         litGroupId: '7',
         litPkpId: '0xpkp123',
@@ -151,7 +151,7 @@ describe('litSessionConfig', () => {
       enabled: true,
       workerUrl: 'https://worker.example.test',
       litCredentials: {
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
         litActionCid: 'QmAction123',
         litGroupId: '7',
         litPkpId: '0xpkp123',
@@ -236,7 +236,7 @@ describe('litSessionConfig', () => {
         corsWorkerUrl: 'https://worker.example.test',
         lit: { network: 'chipotle', userMaxPrice: '999' },
         litCredentials: {
-          litApiBase: 'https://api.chipotle.litprotocol.com',
+          litApiBase: 'https://api2.chipotle.litprotocol.com',
           litActionCid: 'QmStaleAction',
           litPkpId: '0xstale',
         },
@@ -265,7 +265,7 @@ describe('litSessionConfig', () => {
         corsWorkerUrl: 'https://worker.example.test',
         lit: { network: 'chipotle', userMaxPrice: '999' },
         litCredentials: {
-          litApiBase: 'https://api.chipotle.litprotocol.com',
+          litApiBase: 'https://api2.chipotle.litprotocol.com',
           litActionCid: 'QmStaleAction',
           litPkpId: '0xstale',
         },
@@ -375,7 +375,7 @@ describe('litSessionConfig', () => {
     const registryConfig = {
       corsWorkerUrl: 'https://registry-worker.example.test',
       litCredentials: {
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
         litActionCid: 'QmAction123',
         litGroupId: '7',
         litPkpId: '0xpkp123',

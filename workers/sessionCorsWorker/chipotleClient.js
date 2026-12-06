@@ -17,9 +17,12 @@ import {
 
 export const LIT_PROVISIONING_CREDENTIALS_CONFLICT = 'Lit credentials conflict with saved setup. Restore the previous credentials and Resume the saved setup.';
 
-const DEFAULT_LIT_API_BASE = 'https://api.chipotle.litprotocol.com';
+// Lit retires api.chipotle.litprotocol.com on 31 Dec 2026, so Lit keys are
+// sent only to its replacement, which serves the same /core/v1 API.
+const LIT_CHIPOTLE_API_HOST = 'api2.chipotle.litprotocol.com';
+const DEFAULT_LIT_API_BASE = `https://${LIT_CHIPOTLE_API_HOST}`;
 const CHIPOTLE_API_PREFIX = '/core/v1';
-const APPROVED_LIT_CHIPOTLE_API_HOSTS = new Set(['api.chipotle.litprotocol.com']);
+const APPROVED_LIT_CHIPOTLE_API_HOSTS = new Set([LIT_CHIPOTLE_API_HOST]);
 const LOCAL_LIT_CHIPOTLE_API_BASE_ALLOW_FLAG = 'LIT_CHIPOTLE_ALLOW_LOCAL_API_BASE';
 const LEGACY_LOCAL_LIT_CHIPOTLE_API_BASE_ALLOW_FLAG = 'CE_LIT_CHIPOTLE_ALLOW_LOCAL_API_BASE';
 const DEFAULT_PAGE_NUMBER = 0;

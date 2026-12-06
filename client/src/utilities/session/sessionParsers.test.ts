@@ -158,7 +158,7 @@ describe('sessionParsers', () => {
     const parsed = parseWorkerConfig({
       corsWorkerUrl: 'https://worker.example.com',
       litCredentials: {
-        litApiBase: ' https://api.chipotle.litprotocol.com ',
+        litApiBase: ' https://api2.chipotle.litprotocol.com ',
         litGroupId: ' 7 ',
         litPkpId: ' 0xpkp123 ',
         litActionCid: ' QmAction123 ',
@@ -169,7 +169,7 @@ describe('sessionParsers', () => {
 
     expect(parsed.ok).toBe(true);
     expect(parsed.config.litCredentials).toEqual({
-      litApiBase: 'https://api.chipotle.litprotocol.com',
+      litApiBase: 'https://api2.chipotle.litprotocol.com',
       litGroupId: '7',
       litPkpId: '0xpkp123',
       litActionCid: 'QmAction123',

@@ -674,11 +674,11 @@ test('checkpoint persistence is fenced by its attempt and authority epoch rather
 test('resuming setup accepts equivalent normalized API base spellings', async () => {
   const result = await bootstrapLitChipotleSession({
     config: baseConfig, secrets: { litAuthorizationPrivateKey: KEY_A }, sessionSlug: 'fixture',
-    request: { litApiBase: 'https://api.chipotle.litprotocol.com/core/v1/' },
-    provisioning: { litApiBase: 'https://api.chipotle.litprotocol.com', litAccountApiKey: 'recoverable-account-key' },
+    request: { litApiBase: 'https://api2.chipotle.litprotocol.com/core/v1/' },
+    provisioning: { litApiBase: 'https://api2.chipotle.litprotocol.com', litAccountApiKey: 'recoverable-account-key' },
     fetchImpl: litRemoteFixture().fetch,
   });
-  assert.equal(result.litCredentials.litApiBase, 'https://api.chipotle.litprotocol.com');
+  assert.equal(result.litCredentials.litApiBase, 'https://api2.chipotle.litprotocol.com');
 });
 
 // A simulated Lit account: numbered groups, revocable keys, and an injectable

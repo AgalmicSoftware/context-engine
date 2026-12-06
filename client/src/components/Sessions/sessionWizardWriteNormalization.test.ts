@@ -553,7 +553,7 @@ describe('sessionWizardWriteNormalization', () => {
         },
       },
       workerSecrets: {
-        litApiBase: ' https://api.chipotle.litprotocol.com ',
+        litApiBase: ' https://api2.chipotle.litprotocol.com ',
         litGroupId: ' group_123 ',
         litPkpId: ' pkp_123 ',
         litActionCid: ' bafy123 ',
@@ -579,7 +579,7 @@ describe('sessionWizardWriteNormalization', () => {
     expect(payload.blockLimits).toEqual({ start: 250, end: 275 });
     expect(payload.embeddedDeployHelperEnabled).toBe(false);
     expect(payload.litCredentials).toEqual({
-      litApiBase: 'https://api.chipotle.litprotocol.com',
+      litApiBase: 'https://api2.chipotle.litprotocol.com',
       litGroupId: 'group_123',
       litPkpId: 'pkp_123',
       litActionCid: 'bafy123',
@@ -1252,7 +1252,7 @@ describe('sessionWizardWriteNormalization', () => {
         rpcUrlsByChainId: { [DEFAULT_CONFIG_CHAIN_ID]: ['https://rpc.example'] },
       },
       workerSecrets: {
-        litApiBase: ' https://api.chipotle.litprotocol.com ',
+        litApiBase: ' https://api2.chipotle.litprotocol.com ',
         litGroupId: ' group_123 ',
         litPkpId: ' pkp_123 ',
         litActionCid: ' bafy123 ',
@@ -1265,7 +1265,7 @@ describe('sessionWizardWriteNormalization', () => {
     });
 
     expect(payload.litCredentials).toEqual({
-      litApiBase: 'https://api.chipotle.litprotocol.com',
+      litApiBase: 'https://api2.chipotle.litprotocol.com',
       litGroupId: 'group_123',
       litPkpId: 'pkp_123',
       litActionCid: 'bafy123',

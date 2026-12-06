@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Session Worker — reaches a session when its admin updates the Worker
+
+- **Lit's new API host.** Lit retires `api.chipotle.litprotocol.com` on 31 December 2026. The Worker now sends Lit requests, and Lit keys, only to `api2.chipotle.litprotocol.com`, which serves the same API with the same keys, and refuses a saved setup or `LIT_API_BASE` that names the old host. A Worker without this update keeps using the host Lit retires on that date.
+
 ### Site — available when the site deploys
 
 - **A simpler `/new`.** Its controls change; the stored session config, the Session Worker and the MCP do not, and the session's Settings page, which reuses the same sections, changes with it.
@@ -16,6 +20,7 @@ All notable changes to this project will be documented in this file.
   - **Groups** is a section of its own after Questions, with the groups to create, who can create groups, group tags and the group size limit. Decentralized sessions keep their SBT groups under Access and identity.
   - **Set up with AI** opens a dialog: the prompt for your own AI, a voice route shown as coming, and the OpenAI key, which is the same in-memory key as the one under AI.
 - **The session's Logo.** The Image field is now the Logo, and session pages show it beside the session's title, with the title as its alt text. A session without one, or whose image fails to load, shows none. `/admin` shows it as before.
+- **Lit's new API host.** The Sponsor page suggests `api2.chipotle.litprotocol.com`, and the admin page's Lit status shows that host in full.
 
 ## [0.9.60] - 2026-12-08
 
