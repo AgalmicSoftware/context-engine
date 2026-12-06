@@ -418,17 +418,46 @@ const withSwitchesTheWorkerHas = async <T extends UnknownRecord>(
   return rest as T;
 };
 
-export const withStoredConfigKept = async <T extends UnknownRecord>({
-  config,
-  workerOrigin,
-  slug,
-  fetchImpl,
-}: {
+// A session made from `/new?answerStore=coordinator-v1` keeps its answers in
+// its coordinator. The Worker accepts the key only before the first answer and
+// never lets it change, so it is sent only when the address asks, and a Worker
+// that cannot keep answers there stops the save rather than quietly using KV.
+const ANSWER_STORE = 'coordinator-v1';
+const withAnswerStoreAsked = async <T extends UnknownRecord>(
+  config: T,
+  workerOrigin: string,
+  slug: string,
+  fetchImpl: SessionWizardWorkerConfigFetchPort,
+): Promise<T> => {
+  if (typeof window === 'undefined') return config;
+  if (new URLSearchParams(window.location.search).get('answerStore') !== ANSWER_STORE) return config;
+  const features = await readWorkerFeatures(workerOrigin, slug, fetchImpl);
+  if (!features) {
+    throw new Error(tr("The Session Worker couldn't be reached, so the settings weren't saved. Try again."));
+  }
+  if (!features.includes('answer_store_coordinator_v1')) throw new Error(tr('Worker update required'));
+  return { ...config, answerStore: ANSWER_STORE };
+};
+
+type StoredConfigKeptInput<T> = {
   config: T;
   workerOrigin: string;
   slug: string;
   fetchImpl: SessionWizardWorkerConfigFetchPort;
-}): Promise<T> => {
+};
+
+export const withStoredConfigKept = async <T extends UnknownRecord>(input: StoredConfigKeptInput<T>): Promise<T> => {
+  const profile = input.config.sessionModeProfile as { authority?: { mode?: unknown } } | undefined;
+  if (profile?.authority?.mode !== 'worker_canonical') return input.config;
+  return withAnswerStoreAsked(await storedConfigKept(input), input.workerOrigin, input.slug, input.fetchImpl);
+};
+
+const storedConfigKept = async <T extends UnknownRecord>({
+  config,
+  workerOrigin,
+  slug,
+  fetchImpl,
+}: StoredConfigKeptInput<T>): Promise<T> => {
   const profile = config.sessionModeProfile as { authority?: { mode?: unknown } } | undefined;
   if (profile?.authority?.mode !== 'worker_canonical') return config;
   const has = (field: string): boolean => Object.prototype.hasOwnProperty.call(config, field);

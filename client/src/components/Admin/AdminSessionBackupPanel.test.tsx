@@ -111,6 +111,29 @@ test('imports every page with identity adoption and reports conflicts', async ()
   expect(screen.queryByText('Restore complete.')).not.toBeInTheDocument();
 });
 
+test('restores an archive of a session that keeps answers in its coordinator, and refuses a later version', async () => {
+  const versioned = (version: number, pageNumber: number, complete = false) => {
+    const base = page(pageNumber, complete);
+    return { ...base, manifest: { ...base.manifest, version, answerStore: 'coordinator-v1' } };
+  };
+  const post = jest
+    .fn()
+    .mockResolvedValue({ data: { ok: true, complete: false, counts: { written: 1, skipped: 0, conflicts: 0 } } });
+  const view = render(<AdminSessionBackupPanel {...props} postSignedRequest={post} />);
+  await chooseFile([versioned(2, 0), versioned(2, 1, true)]);
+  fireEvent.click(screen.getByLabelText(/Adopt the backup session ID/));
+  fireEvent.click(await screen.findByRole('button', { name: 'Restore from backup' }));
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+  expect(post.mock.calls[0][0].body.page.manifest).toMatchObject({ version: 2, answerStore: 'coordinator-v1' });
+  view.unmount();
+
+  const later = jest.fn();
+  render(<AdminSessionBackupPanel {...props} postSignedRequest={later} />);
+  await chooseFile([versioned(3, 0, true)]);
+  expect(await screen.findByRole('alert')).toBeInTheDocument();
+  expect(later).not.toHaveBeenCalled();
+});
+
 test('rejects a partial or out-of-order file before signing any import', async () => {
   const post = jest.fn();
   render(<AdminSessionBackupPanel {...props} postSignedRequest={post} />);
