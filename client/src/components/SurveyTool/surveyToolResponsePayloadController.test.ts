@@ -932,7 +932,7 @@ describe('research detail tiers', () => {
 
   it('keeps the drafting prompt, voice model and interviewer revision of a voice draft', () => {
     const versions = {
-      mappingPromptVersion: 'ce-interview-mapping-v3',
+      mappingPromptVersion: 'ce-interview-mapping-v4',
       voiceModel: 'gpt-live-1.1',
       voiceBriefRevision: 'ce-voice-brief-3',
     };

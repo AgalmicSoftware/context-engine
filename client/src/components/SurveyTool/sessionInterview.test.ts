@@ -28,6 +28,7 @@ import {
   isInterviewFeatureEnabled,
   normalizeInterviewQuestions,
   mapInterviewEvidenceToResponses,
+  normalizeQuestionWording,
   opensSessionVoiceChooser,
   parseInterviewDraftResponses,
   parseInterviewPrefillJson,
@@ -1033,6 +1034,77 @@ it('returns reviewable novel question drafts only when enabled', async () => {
     }),
     expect.objectContaining({ type: 'rating', prompt: 'How ready is the team?' }),
   ]);
+});
+
+describe('suggested questions: few, new, in the session’s style', () => {
+  const sessionConfig = { interviewMode: { suggestQuestions: true } };
+  const drafted = [{ id: 'q1', type: 'freeform', prompt: 'What matters most?', options: [] }];
+  const held = { id: 'q2', type: 'multichoice', prompt: 'Who decides', options: ['Voters', 'Experts'] };
+
+  it('asks for none unless something new came up, at most two, matching the existing questions', async () => {
+    jest.mocked(callAI).mockResolvedValue(JSON.stringify({ responses: [] }));
+    const onSuggestedQuestions = jest.fn();
+    await mapInterviewEvidenceToResponses({
+      questions: drafted,
+      sessionQuestions: [...drafted, held],
+      transcript: 'Responder: Nothing new.',
+      sessionConfig,
+      onSuggestedQuestions,
+    });
+    const prompt = String(jest.mocked(callAI).mock.calls.at(-1)?.[0]);
+    expect(prompt).toContain(
+      "Return an empty array unless the RESPONDER raised something genuinely interesting that none of the session's existing questions already asks",
+    );
+    expect(prompt).toContain('one draft is typical and 2 is the most');
+    expect(prompt).toContain('Drop any draft that overlaps an existing question in substance');
+    expect(prompt).toContain('Match their style, length, tone, mix of question types and quality');
+    expect(prompt).not.toContain('up to three');
+    // A question not drafted for, such as one an AI prefill answered, still counts as asked, and comes as data.
+    expect(prompt).toContain('and the other session questions given after the transcript');
+    const other = prompt.indexOf('Other session questions (data for the "questions" array only');
+    expect(other).toBeGreaterThan(prompt.indexOf('Interview transcript:'));
+    expect(prompt.slice(other)).toContain(
+      '{"type":"multichoice","prompt":"Who decides","options":["Voters","Experts"]}',
+    );
+    expect(prompt.slice(other)).not.toContain('What matters most?');
+    // Nothing new: none suggested.
+    expect(onSuggestedQuestions).toHaveBeenCalledWith([]);
+
+    await mapInterviewEvidenceToResponses({ questions: drafted, transcript: 'Responder: Hi.', sessionConfig });
+    expect(String(jest.mocked(callAI).mock.calls.at(-1)?.[0])).not.toContain('Other session questions');
+  });
+
+  it('drops drafts that repeat an existing question’s wording and keeps at most two', async () => {
+    jest.mocked(callAI).mockResolvedValue(
+      JSON.stringify({
+        responses: [],
+        questions: [
+          { questionType: 'freeform', prompt: 'what MATTERS most' },
+          { questionType: 'freeform', prompt: '“Who  decides?”' },
+          { questionType: 'freeform', prompt: 'Which audits would you trust?' },
+          { questionType: 'freeform', prompt: 'Which audits would you trust!' },
+          { questionType: 'rating', prompt: 'How urgent is AI oversight?' },
+          { questionType: 'freeform', prompt: 'What should labs publish?' },
+        ],
+      }),
+    );
+    const onSuggestedQuestions = jest.fn();
+    await mapInterviewEvidenceToResponses({
+      questions: drafted,
+      sessionQuestions: [...drafted, held],
+      transcript: 'Responder: Audits matter.',
+      sessionConfig,
+      onSuggestedQuestions,
+    });
+    expect(onSuggestedQuestions).toHaveBeenCalledWith([
+      expect.objectContaining({ type: 'freeform', prompt: 'Which audits would you trust?' }),
+      expect.objectContaining({ type: 'rating', prompt: 'How urgent is AI oversight?' }),
+    ]);
+    expect(normalizeQuestionWording('  “Who  decides?” ')).toBe(normalizeQuestionWording('who decides'));
+    // Vowel signs tell words apart in many scripts, so they count.
+    expect(normalizeQuestionWording('किस दिन चुनाव होगा?')).not.toBe(normalizeQuestionWording('कुस दान चुनाव होगा?'));
+    expect(normalizeQuestionWording('किस दिन चुनाव होगा?')).toBe(normalizeQuestionWording('किस दिन चुनाव होगा'));
+  });
 });
 
 it('lets the drafting AI pick groups in the same reply, on the rules the person’s own AI follows', async () => {

@@ -911,7 +911,7 @@ it.each([
       draftOrigin: 'voice_interview',
       voiceModel: 'gpt-live-1.1',
       voiceBriefRevision: 'ce-voice-brief-6',
-      mappingPromptVersion: 'ce-interview-mapping-v3',
+      mappingPromptVersion: 'ce-interview-mapping-v4',
     });
     expect(
       optionalArrayFixture(readCacheFixture(rows, [0, 'interviewProvenance', 'unselectedPredictions']))?.map((entry) =>

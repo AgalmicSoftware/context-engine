@@ -3992,6 +3992,42 @@ describe('Interview cancellation and recovery', () => {
     await expectReadableDraftText('Draft answer for What matters?', 'Imported answer');
   });
 
+  it('counts suggestions waiting in review as asked in the next round', async () => {
+    mockedStartSessionRealtimeInterview.mockImplementation(async (options) => {
+      options.onRecordingState?.('recording');
+      options.onTranscript?.('Responder: Audits.', []);
+      return {
+        mediaStream: {} as MediaStream,
+        stop: jest.fn(async () => ({ transcript: 'Responder: Audits.', turns: [] })),
+        pause: jest.fn(),
+        resume: jest.fn(),
+        getTranscript: () => 'Responder: Audits.',
+      };
+    });
+    mockedMapInterviewEvidenceToResponses.mockImplementationOnce(async ({ onSuggestedQuestions }) => {
+      onSuggestedQuestions?.([{ id: 'new', type: 'freeform', prompt: 'Which audits would you trust?', tags: [] }]);
+      return [{ questionId: 'q1', answer: 'Audits', confidence: 0.8 }];
+    });
+    mockedMapInterviewEvidenceToResponses.mockResolvedValueOnce([
+      { questionId: 'q1', answer: 'Audits', confidence: 0.8 },
+    ]);
+    render(<SessionVoiceModeModal {...baseProps} mode="interview" />);
+    for (let round = 0; round < 2; round += 1) {
+      fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_START));
+      await screen.findByLabelText('Pause interview');
+      fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_STOP));
+      await waitFor(() => expect(mockedMapInterviewEvidenceToResponses).toHaveBeenCalledTimes(round + 1));
+      await screen.findByTestId(E2E_TESTIDS.SESSION_INTERVIEW_REVIEW);
+    }
+    expect(mockedMapInterviewEvidenceToResponses.mock.calls[0][0].sessionQuestions).toEqual([
+      expect.objectContaining({ id: 'q1' }),
+    ]);
+    expect(mockedMapInterviewEvidenceToResponses.mock.calls[1][0].sessionQuestions).toEqual([
+      expect.objectContaining({ id: 'q1' }),
+      expect.objectContaining({ id: 'new', prompt: 'Which audits would you trust?', options: [] }),
+    ]);
+  });
+
   it('continues the transcript and preserves edits while keeping removed cards hidden after new predictions', async () => {
     const rounds: Parameters<typeof startSessionRealtimeInterview>[0][] = [];
     mockedStartSessionRealtimeInterview.mockImplementation(async (options) => {

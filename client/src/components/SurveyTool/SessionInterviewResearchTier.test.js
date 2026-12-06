@@ -80,7 +80,7 @@ it('labels voice drafts that did not come from a prefill packet', async () => {
     // Which voice model and drafting prompt made it, so a change between interviews shows in the records.
     voiceModel: 'gpt-live-1.1',
     voiceBriefRevision: 'ce-voice-brief-6',
-    mappingPromptVersion: 'ce-interview-mapping-v3',
+    mappingPromptVersion: 'ce-interview-mapping-v4',
   });
 });
 

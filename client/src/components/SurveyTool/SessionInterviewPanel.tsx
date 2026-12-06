@@ -43,6 +43,7 @@ import { getAnonymousRateId } from '../../utilities/worker/workerAuthAnonymousHe
 import {
   buildRealtimeInterviewInstructions,
   mapInterviewEvidenceToResponses,
+  normalizeQuestionWording,
   readImportedInterviewDraftResponses,
   type InterviewDraftResponse,
   type InterviewPrefillGroupPick,
@@ -689,6 +690,16 @@ export default function SessionInterviewPanel({
             onGroupPicks: (picks) => {
               draftingPicks = picks;
             },
+            // Suggestions already waiting in review count as asked, so a later round brings only new ones.
+            sessionQuestions: [
+              ...questions,
+              ...suggestedQuestions.map(({ id, type, prompt, options }) => ({
+                id,
+                type,
+                prompt,
+                options: options || [],
+              })),
+            ],
             reconsideration: usedClaimRef.current
               ? {
                   earlierAnswers: reconsidered,
@@ -705,11 +716,14 @@ export default function SessionInterviewPanel({
         }
         if (disposedRef.current) return;
         const combinedQuestions = [...suggestedQuestions];
-        const knownPrompts = new Set([...combinedQuestions, ...questions].map((q) => q.prompt.trim().toLowerCase()));
+        const knownPrompts = new Set(
+          [...combinedQuestions, ...questions].map((q) => normalizeQuestionWording(q.prompt)),
+        );
         for (const question of proposedQuestions) {
-          if (!knownPrompts.has(question.prompt.trim().toLowerCase())) {
+          const key = normalizeQuestionWording(question.prompt);
+          if (!knownPrompts.has(key)) {
             combinedQuestions.push(question);
-            knownPrompts.add(question.prompt.trim().toLowerCase());
+            knownPrompts.add(key);
           }
         }
         setSuggestedQuestions(combinedQuestions);
