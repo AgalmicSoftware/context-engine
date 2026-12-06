@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-### MCP — ships by an npm publish
+### MCP 0.9.56 — ships by an npm publish
 
 - **`ask_session_agent` no longer asks the session's AI.** Where the session's Worker gives answers as data (`session_answers_pull`), the tool returns what the asking agent's own model needs to answer: the session's questions, as `list_questions` gives them, and its context sources with their cards, as `list_context` does, with `how` pointing to `get_session_data` (by `questionIds`) for what people answered and `read_context` for a source's text. The question is not sent to the session, nothing is stored, and the agent's own model does the thinking at its own cost. Nothing new is exposed: each part is what its own tool already gives that caller. `asksSessionAi` says which way a call went. The tool's name and inputs are unchanged, so prompts that name it keep working. The Session Agent dialog on the site still asks the session's AI.
 - **Older Workers are as before.** Where a session's Worker does not list `session_answers_pull`, the tool still puts the question to the session's own agent, with recording as it was. Where the Worker's capabilities cannot be read, the tool says so and asks nothing.

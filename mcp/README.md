@@ -244,6 +244,15 @@ reports "Agent state is busy", stop every server using that directory before
 removing its empty `state.lock` directory and restarting. Keep the key and
 `state.json` files.
 
+## Upgrading to 0.9.56
+
+No tool is added or removed. `ask_session_agent` no longer asks the
+session's AI: it returns the session's questions and context for the
+agent's own model to answer from, and points to `get_session_data` and
+`read_context` for the rest. Only where a session's Worker is too old to
+give answers as data does it still put the question to the session's own
+agent, as before. `asksSessionAi` in the reply says which way a call went.
+
 ## Upgrading to 0.9.55
 
 One tool is added: `get_session_data` pages the answers the agent may
