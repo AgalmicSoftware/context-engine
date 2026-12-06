@@ -125,6 +125,10 @@ export const workerReadsSessionLinks = async (options: ContextSourceOptions): Pr
   }
 };
 
+/** True when this session's Worker reads at:// links to Bluesky and Delvetown posts. */
+export const workerReadsPostLinks = (options: ContextSourceOptions): Promise<boolean> =>
+  workerHasFeature(options, 'context_atproto_posts_v1');
+
 /** True when this session's Worker lets participants add links too (Session Workers from 0.9.2). */
 export const workerAcceptsParticipantLinks = (options: ContextSourceOptions): Promise<boolean> =>
   workerHasFeature(options, 'participant_context_links_v1');

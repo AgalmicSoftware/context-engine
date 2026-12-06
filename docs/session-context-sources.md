@@ -18,7 +18,9 @@ Session Workers advertise them as the `context_sources_v1` capability; the page
 asks admins to update an older Worker. Workers that also let participants add
 files advertise `participant_context_v1`, and those that let them add links too
 advertise `participant_context_links_v1`. Workers that lock a link to some groups,
-as a file is locked, advertise `context_link_groups_v1`.
+as a file is locked, advertise `context_link_groups_v1`. Workers that read a
+Bluesky or Delvetown post from its `at://` link advertise
+`context_atproto_posts_v1` (see [Links](#links)).
 
 The page links an admin saves in `sessionContext.links` become sources on
 their own: after the save, and when the Session Agent is asked, the Worker
@@ -96,7 +98,8 @@ may have the AI read it once (see [PDFs and images](#pdfs-and-images)).
   its header, as the Tool Explorer does. **Add** opens one box for someone
   signed in: what is typed is added as a note, or as a link when it is a lone
   https:// address and the Worker takes their links; a file is attached or
-  dropped onto it. **Visible to** beside **Add** says who can read it, and a
+  dropped onto it. Where the Worker reads posts, a lone `at://` link to a
+  Bluesky or Delvetown post is added as a link too. **Visible to** beside **Add** says who can read it, and a
   line under the box says what will be added and for whom. An admin gets the
   same box, with admins only as a choice, above **Manage files and links**;
   **Remove** sits beside their own items. Its first list asks someone
@@ -164,6 +167,12 @@ old record is removed through the session coordinator; if that fails, the new
 snapshot is withdrawn and the link stays as it was. The same checks
 apply to `fetch_url` and `fetch_image`, which question generation and image
 links use, so an `http://`, IP-address or local link is refused there too.
+
+A Bluesky or Delvetown post, given by its `at://` link or its page on
+bsky.app or delve.town, is read from that network's public API instead,
+with the posts above it and its direct replies, as someone signed out sees
+them; only that API's host is fetched, on every redirect too
+([Session Worker](session-cors-worker.md#session-storage-routes)).
 
 ## Word and PowerPoint files
 

@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import {
   workerAcceptsParticipantContext,
   workerAcceptsParticipantLinks,
+  workerReadsPostLinks,
   workerSupportsContextCards,
   type ContextSource,
   type ContextSourceOptions,
@@ -47,6 +48,7 @@ jest.mock('./contextSources', () => ({
   workerAcceptsParticipantContext: jest.fn(async () => true),
   workerAcceptsParticipantLinks: jest.fn(async () => false),
   workerSupportsContextCards: jest.fn(async () => true),
+  workerReadsPostLinks: jest.fn(async () => true),
   listContextSources: jest.fn(
     (options: ContextSourceOptions) => new Promise((resolve) => mockRequests.push({ options, resolve })),
   ),
@@ -217,6 +219,23 @@ describe('useSessionContextSources', () => {
       await waitFor(() => expect(workerSupportsContextCards).toHaveBeenCalledTimes(before + 2));
       expect(reader.result.current.cardsSupported).toBe(false);
     }
+  });
+
+  it('takes at:// links to posts only where the Worker reads them, asked only where someone signed in could add', async () => {
+    jest.mocked(workerReadsPostLinks).mockClear();
+    const signedIn = mount(READER);
+    await resolveLatest([]);
+    await waitFor(() => expect(signedIn.result.current.postLinksSupported).toBe(true));
+    const signedOut = mount('');
+    await resolveLatest([]);
+    expect(signedOut.result.current.postLinksSupported).toBe(false);
+    expect(workerReadsPostLinks).toHaveBeenCalledTimes(1);
+    jest.mocked(workerReadsPostLinks).mockResolvedValueOnce(false);
+    const older = mount(ADMIN);
+    await resolveLatest([]);
+    await waitFor(() => expect(workerReadsPostLinks).toHaveBeenCalledTimes(2));
+    await act(async () => undefined);
+    expect(older.result.current.postLinksSupported).toBe(false);
   });
 
   it('lists again when a token or a new membership arrives, as they can open a group’s files', async () => {

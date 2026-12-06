@@ -35,6 +35,8 @@ type Props = {
   asAdmin?: boolean;
   /** Whether a link can be added: always for an admin, for others where the session's Worker takes theirs. */
   linksAllowed?: boolean;
+  /** Whether the session's Worker reads at:// links to Bluesky and Delvetown posts. */
+  postLinks?: boolean;
   /** Whether the session has Context cards on: it then takes images, and a PDF or image can be read by its AI. */
   cardsOn?: boolean;
   onAdded: () => void;
@@ -53,10 +55,13 @@ const ABOUT_ANALYZE_ADMIN = tr(
   'Sends the PDF or image to the session’s own AI provider with the session’s key. The text it returns is saved with the file. Unticked, the file is kept but gives the AI no text.',
 );
 
-/** A lone https address is a link; anything else typed is a note. */
-export const contextLinkIn = (text: string): string => {
+/** A lone https address is a link, and so is an at:// one where `posts` says the Worker reads them; anything else typed is a note. */
+export const contextLinkIn = (text: string, { posts = false }: { posts?: boolean } = {}): string => {
   const value = text.trim();
-  return /^https:\/\/\S+$/i.test(value) && value.length <= CONTEXT_SOURCE_LIMITS.urlChars ? value : '';
+  return (posts ? /^(?:https|at):\/\/\S+$/i : /^https:\/\/\S+$/i).test(value) &&
+    value.length <= CONTEXT_SOURCE_LIMITS.urlChars
+    ? value
+    : '';
 };
 
 // One box for the three things a session's context takes. What is typed is a link when it is a lone https
@@ -69,6 +74,7 @@ const SessionContextComposer = ({
   groups,
   asAdmin = false,
   linksAllowed = false,
+  postLinks = false,
   cardsOn = false,
   onAdded,
 }: Props) => {
@@ -86,7 +92,7 @@ const SessionContextComposer = ({
   const saysId = useId();
   const options = { sessionSlug, sessionConfig, context: { account }, ...(asAdmin ? { asAdmin: true } : {}) };
 
-  const address = contextLinkIn(text);
+  const address = contextLinkIn(text, { posts: postLinks });
   const everyone = !access.adminsOnly && !access.groupIds?.length;
   // A link is for everyone, or from an admin for admins only; groups are for files and notes. An address typed
   // for any other audience is kept as a note, so the audience chosen is never widened to fit a link.

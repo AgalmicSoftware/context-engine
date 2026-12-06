@@ -48,6 +48,7 @@ const list = (overrides: Partial<SessionContextSourcesState> = {}): SessionConte
   participantsCanAddLinks: false,
   groupFilesHidden: false,
   cardsSupported: true,
+  postLinksSupported: false,
   reload: jest.fn(),
   ...overrides,
 });

@@ -28,6 +28,7 @@ A session's admins can keep the Session Agent for people who have answered. A ne
 ### Site — available when the site deploys
 
 - **Word and PowerPoint files as context.** The Context section on `/new`, on the session page and in Settings takes .docx and .pptx files up to 20 MB. The browser turns each into Markdown (paragraphs, headings, list items and table rows; each slide's text and speaker notes, in order) and stores that as a text file, so every Session Worker takes it; the original file is not stored, and its text may be up to 1 MB. Pictures, charts, comments and deleted text are left out. The reader loads only when such a file is chosen, and **Suggest questions** reads the text too. New messages are in English and the 20 other languages.
+- **A post's `at://` link in the Context box.** Where the session's Worker reads posts, the session page's **Add** box takes a lone `at://` link to a Bluesky or Delvetown post as a link.
 
 ## [0.9.54] - 2026-12-05
 
