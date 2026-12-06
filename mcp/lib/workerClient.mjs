@@ -476,9 +476,9 @@ export const createWorkerClient = ({
   // session_answers_pull, where the session has turned it on. Each item is
   // { id, participant, createdAt, status } and, when status is 200, the record
   // parsed as read() parses it.
-  const answersPage = async ({ cursor = '', limit, signal } = {}) => {
+  const answersPage = async ({ cursor = '', limit, questionIds = null, signal } = {}) => {
     const data = await request('/storage/answers', {
-      method: 'POST', auth: true, signal, body: { limit, ...(cursor ? { cursor } : {}) }, maxBytes: MAX_BATCH_RESPONSE_BYTES,
+      method: 'POST', auth: true, signal, body: { limit, ...(cursor ? { cursor } : {}), ...(questionIds?.length ? { questionIds } : {}) }, maxBytes: MAX_BATCH_RESPONSE_BYTES,
     });
     return {
       ...(isRecord(data) ? data : {}),

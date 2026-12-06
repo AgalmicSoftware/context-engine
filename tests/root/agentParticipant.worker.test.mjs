@@ -2300,3 +2300,47 @@ test('get_session_data says so where the session’s Worker is older', async (t)
   assert.match(older.note, /Worker is older/);
   assert.equal(seen.some((call) => new URL(call.url).pathname === '/storage/answers'), false);
 });
+
+test('get_session_data pulls only the questions asked for, page by page', async (t) => {
+  const env = createEnv([{ ...sessionConfig(), answersPull: true }]);
+  const seen = [];
+  const alice = await createAgent(env, 'alice.delve.town', []);
+  const bob = await createAgent(env, 'bob.delve.town', seen);
+  t.after(() => Promise.all([alice, bob].map((agent) => fs.rm(agent.stateDir, { recursive: true, force: true }))));
+  for (const agent of [alice, bob]) await agent.participant.joinSession({ link: LINK });
+  const ids = [];
+  for (const prompt of ['Synthetic first statement to pull.', 'Synthetic second statement to pull.', 'Synthetic third statement to pull.']) {
+    ids.push((await alice.participant.addStatement({ prompt })).questionId);
+  }
+  for (const agent of [alice, bob]) await agent.participant.answer({ answers: ids.map((questionId) => ({ questionId, value: 'Agree' })) });
+
+  // As an agent works: the questions first, then only the one it wants.
+  const listed = await bob.participant.listQuestions({ filter: 'all' });
+  assert.deepEqual(listed.questions.map((question) => question.id).sort(), [...ids].sort());
+  seen.length = 0;
+  const one = await bob.participant.getSessionData({ questionIds: [ids[1].toUpperCase().replace('0X', '0x')] });
+  assert.equal(one.complete, true);
+  assert.deepEqual(one.answers.map((row) => row.questionId), [ids[1], ids[1]]);
+  assert.deepEqual(one.answers.map((row) => row.participant).sort(), [alice, bob].map((agent) => agent.wallet.address.toLowerCase()).sort());
+  // Only the two wanted records were read: one batch read, of two ids.
+  assert.deepEqual(seen.map((call) => new URL(call.url).pathname).filter((path) => path.startsWith('/storage/')), ['/storage/answers']);
+
+  // Two questions, one row a call: every row once, none of the third question.
+  const rows = [];
+  for (let cursor, calls = 0; calls < 20; calls += 1) {
+    const page = await bob.participant.getSessionData({ questionIds: [ids[0], ids[2]], limit: 1, ...(cursor ? { cursor } : {}) });
+    rows.push(...page.answers);
+    if (page.complete) break;
+    cursor = page.next;
+    assert.ok(cursor);
+  }
+  assert.equal(rows.length, 4);
+  assert.equal(new Set(rows.map((row) => row.id)).size, 4);
+  assert.deepEqual([...new Set(rows.map((row) => row.questionId))].sort(), [ids[0], ids[2]].sort());
+
+  assert.deepEqual((await bob.participant.getSessionData({ questionIds: [`0x${'0'.repeat(64)}`] })).answers, []);
+  await assert.rejects(bob.participant.getSessionData({ questionIds: 'q' }), /questionIds must be a list of question ids/);
+  // An empty list is refused rather than read as every question.
+  await assert.rejects(bob.participant.getSessionData({ questionIds: [] }), /takes 1 to 100 question ids/);
+  await assert.rejects(bob.participant.getSessionData({ questionIds: Array.from({ length: 101 }, (_, index) => `0x${index}`) }), /takes 1 to 100 question ids/);
+});
