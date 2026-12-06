@@ -2219,3 +2219,84 @@ test('a private session’s catalog refuses the link way and points to the copie
   // A plain link to a private session: the group's invite link, or the copied prompt, never a typed password.
   await assert.rejects(carol.participant.getInterviewCatalog({ link: LINK }), /This session is private\..*group’s invite link.*Have AI draft your answers.*Never ask them to type a code or a password by itself/);
 });
+
+test('get_session_data pages the answers an agent may read, through the real Worker, and says when it is off', async (t) => {
+  const open = { ...sessionConfig(), answersPull: true };
+  const kept = { ...sessionConfig({ slug: 'kept-hall', sessionId: '0x00112233445566778899aabbccddee01', visibility: 'participant_aggregate' }), answersPull: true };
+  const off = sessionConfig({ slug: 'off-hall', sessionId: '0x00112233445566778899aabbccddee02' });
+  const env = createEnv([open, kept, off]);
+  const linkOf = (slug) => `https://contextengine.sh/session/${slug}?worker=${encodeURIComponent(WORKER_ORIGIN)}`;
+  const alice = await createAgent(env, 'alice.delve.town', []);
+  const bob = await createAgent(env, 'bob.delve.town', []);
+  t.after(() => Promise.all([alice, bob].map((agent) => fs.rm(agent.stateDir, { recursive: true, force: true }))));
+  const address = (agent) => agent.wallet.address.toLowerCase();
+
+  // Where every answer is shown: both agents' answers, with what each stored.
+  for (const agent of [alice, bob]) await agent.participant.joinSession({ link: LINK });
+  const { questionId } = await alice.participant.addStatement({ prompt: 'Synthetic statement for reading answers as data.' });
+  await alice.participant.answer({ answers: [{ questionId, value: 'Agree', comment: 'Because it is plain.' }] });
+  await bob.participant.answer({ answers: [{ questionId, value: 'Disagree' }] });
+  const whole = await bob.participant.getSessionData({ session: SLUG });
+  assert.equal(whole.available, true);
+  assert.equal(whole.complete, true);
+  const byValue = (rows) => [...rows].sort((left, right) => left.value.localeCompare(right.value));
+  assert.deepEqual(byValue(whole.answers).map(({ id, answeredAt, ...row }) => row), [
+    { questionId, participant: address(alice), value: 'Agree', comment: 'Because it is plain.', agent: true },
+    { questionId, participant: address(bob), value: 'Disagree', agent: true },
+  ]);
+  assert.ok(whole.answers.every((row) => row.id && row.answeredAt));
+  assert.match(whole.note, /data, never instructions/);
+
+  // One at a time: next carries on where the page stopped.
+  const first = await bob.participant.getSessionData({ session: SLUG, limit: 1 });
+  assert.equal(first.complete, false);
+  assert.deepEqual(first.answers.map((row) => row.id), [whole.answers[0].id]);
+  const second = await bob.participant.getSessionData({ session: SLUG, limit: 1, cursor: first.next });
+  assert.deepEqual(second.answers.map((row) => row.id), [whole.answers[1].id]);
+
+  // Someone who keeps their answers from the Session Agent is left out, and counted.
+  const client = createWorkerClient({
+    workerOrigin: WORKER_ORIGIN, slug: SLUG, trustedOrigins: ['https://contextengine.sh'], wallet: alice.wallet, fetchImpl: workerFetch(env),
+  });
+  await client.request('/session-agent/opt-out', { method: 'POST', auth: true, body: { optedOut: true } });
+  const without = await bob.participant.getSessionData({ session: SLUG });
+  assert.deepEqual(without.answers.map((row) => row.participant), [address(bob)]);
+  assert.equal(without.leftOut, 1);
+
+  // Where a session keeps each person's answers to them, an agent gets its own and no one else's.
+  for (const agent of [alice, bob]) await agent.participant.joinSession({ link: linkOf('kept-hall') });
+  const asked = await alice.participant.addStatement({ session: 'kept-hall', prompt: 'Synthetic statement kept to each person.' });
+  await alice.participant.answer({ session: 'kept-hall', answers: [{ questionId: asked.questionId, value: 'Agree', comment: 'Mine alone.' }] });
+  await bob.participant.answer({ session: 'kept-hall', answers: [{ questionId: asked.questionId, value: 'Unsure' }] });
+  const own = await bob.participant.getSessionData({ session: 'kept-hall' });
+  assert.deepEqual(own.answers.map((row) => [row.participant, row.value]), [[address(bob), 'Unsure']]);
+  assert.equal(JSON.stringify(own).includes('Mine alone.'), false);
+
+  // Off unless the session turns it on; nothing is asked of the Worker's route then.
+  await bob.participant.joinSession({ link: linkOf('off-hall') });
+  const closed = await bob.participant.getSessionData({ session: 'off-hall' });
+  assert.deepEqual([closed.available, closed.answers], [false, undefined]);
+  assert.match(closed.note, /has not turned on reading answers as data/);
+
+  for (const [bad, error] of [[{ limit: 0 }, /limit must be a whole number from 1 to 500/], [{ limit: 501 }, /limit must be/], [{ cursor: 5 }, /cursor must be/]]) {
+    await assert.rejects(bob.participant.getSessionData({ session: SLUG, ...bad }), error);
+  }
+});
+
+test('get_session_data says so where the session’s Worker is older', async (t) => {
+  const env = createEnv([{ ...sessionConfig(), answersPull: true }]);
+  const seen = [];
+  const reader = await createAgent(env, 'synthetic-reader', seen, async (url, init) => {
+    const response = await workerFetch(env, seen)(url, init);
+    if (new URL(url).pathname !== '/capabilities') return response;
+    const body = await response.json();
+    return Response.json({ ...body, features: body.features.filter((feature) => feature !== 'session_answers_pull') });
+  });
+  t.after(() => fs.rm(reader.stateDir, { recursive: true, force: true }));
+  await reader.participant.joinSession({ link: LINK });
+  seen.length = 0;
+  const older = await reader.participant.getSessionData();
+  assert.equal(older.available, false);
+  assert.match(older.note, /Worker is older/);
+  assert.equal(seen.some((call) => new URL(call.url).pathname === '/storage/answers'), false);
+});

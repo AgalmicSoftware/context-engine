@@ -215,7 +215,7 @@ export const createWorkerClient = ({
   // the web client lists them: reads, a nonce, a group join (a no-op the second
   // time), and an upload the Worker replays by its request id. Others go once.
   const replaySafe = (path, method, body) => method === 'GET' ||
-    ['/storage/read-batch', '/auth/nonce', '/groups/join'].includes(path) || (path === '/storage/upload' && !!body?.requestId);
+    ['/storage/read-batch', '/storage/answers', '/auth/nonce', '/groups/join'].includes(path) || (path === '/storage/upload' && !!body?.requestId);
   const waitBeforeRetry = (attempt, signal) => new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new Error('Stopped before the Worker request was sent.'));
     const timer = setTimeout(resolve, COORDINATOR_RETRY_DELAYS_MS[attempt] * (0.5 + Math.random()));
@@ -472,6 +472,23 @@ export const createWorkerClient = ({
     });
   };
 
+  // One page of the session's answers with their records, on Workers that list
+  // session_answers_pull, where the session has turned it on. Each item is
+  // { id, participant, createdAt, status } and, when status is 200, the record
+  // parsed as read() parses it.
+  const answersPage = async ({ cursor = '', limit, signal } = {}) => {
+    const data = await request('/storage/answers', {
+      method: 'POST', auth: true, signal, body: { limit, ...(cursor ? { cursor } : {}) }, maxBytes: MAX_BATCH_RESPONSE_BYTES,
+    });
+    return {
+      ...(isRecord(data) ? data : {}),
+      items: (Array.isArray(data?.items) ? data.items : []).filter(isRecord).map(({ text: stored, ...item }) => (
+        item.status === 200 && typeof stored === 'string' && encoder.encode(stored).length <= MAX_RECORD_BYTES
+          ? { ...item, record: parseRecordText(stored) }
+          : { ...item, status: item.status === 200 ? 413 : item.status })),
+    };
+  };
+
   const upload = async ({ resource, data, tags = [], requestId = '', signal }) => {
     const result = await request('/storage/upload', {
       signal,
@@ -554,6 +571,7 @@ export const createWorkerClient = ({
     listAll,
     read,
     readBatch,
+    answersPage,
     upload,
     uploadForm,
     contextAction,
