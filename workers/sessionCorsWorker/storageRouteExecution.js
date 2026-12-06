@@ -2514,6 +2514,10 @@ const handleCloudflareList = async ({ request, env, config, slug, uploaderAddres
         ...(storageRef.resource === 'responses' && trim(metadata?.responder)
           ? { responder: trim(metadata.responder).toLowerCase() }
           : {}),
+        // The question a single readable answer was stamped with at upload.
+        ...(storageRef.resource === 'responses' && toStr(metadata?.answerQuestionId)
+          ? { questionId: toStr(metadata.answerQuestionId) }
+          : {}),
         ...(resourceId ? { resourceId } : {}),
         ...(owned && trim(metadata?.uploader) ? { uploader: normalizeAddress(metadata.uploader) } : {}),
         ...(owned ? {

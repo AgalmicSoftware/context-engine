@@ -9,6 +9,11 @@
 // there, in either answer format. On top of that it is off unless the session
 // turns it on (`answersPull: true`), and it leaves out the answers of anyone
 // who turned the Session Agent's use of their answers off.
+//
+// `questionIds` narrows a page to those questions' answers. Each answer's
+// list entry names its question (a single answer stored in the clear), so
+// other questions' records are never read; an entry that names none is read
+// and matched on its record.
 
 export const SESSION_ANSWERS_PATH = '/storage/answers';
 // An older Worker has no such route and refuses the setting on save.
@@ -17,6 +22,18 @@ export const SESSION_ANSWERS_PAGE = Object.freeze({ default: 200, max: 500 });
 // The most ids one batch read takes.
 const READ_BATCH = 100;
 const CURSOR_CHARS = 2048;
+// The most questions one page may be limited to, and the longest id taken.
+export const SESSION_ANSWERS_QUESTIONS = 100;
+const QUESTION_ID_CHARS = 200;
+// An answer's list entry holds its question id cut to this length, so ids are compared that far.
+const QUESTION_ID_COMPARED = 128;
+const questionKey = (value) => (typeof value === 'string' ? value.trim().slice(0, QUESTION_ID_COMPARED).toLowerCase() : '');
+// With `questionIds`, the answer list is still read in its own order and the
+// other questions' rows passed over: there is no index by question. One call
+// lists on until it has `limit` rows or has made this many list calls, so it
+// passes over at most this many times `limit` rows, and then hands back the
+// list's cursor for the next call.
+export const SESSION_ANSWERS_SCAN_LISTS = 5;
 // The most record text one page carries, as one batch read's own bound: past
 // it the rest answer 413, to be read on their own, so a page of the largest
 // records cannot exhaust the Worker's memory.
@@ -47,18 +64,16 @@ export const sessionAnswersPage = async ({ request, config, address, baseHeaders
     body = null;
   }
   if (!body || typeof body !== 'object' || Array.isArray(body)) return reply({ error: 'Invalid JSON.' }, 400);
-  const { cursor = '', limit = SESSION_ANSWERS_PAGE.default } = body;
+  const { cursor = '', limit = SESSION_ANSWERS_PAGE.default, questionIds } = body;
+  if (questionIds !== undefined && (!Array.isArray(questionIds) || !questionIds.length || questionIds.length > SESSION_ANSWERS_QUESTIONS ||
+      !questionIds.every((id) => typeof id === 'string' && id.trim() && id.length <= QUESTION_ID_CHARS))) {
+    return reply({ error: `questionIds must list 1 to ${SESSION_ANSWERS_QUESTIONS} question ids.` }, 400);
+  }
+  const wanted = questionIds ? new Set(questionIds.map(questionKey)) : null;
   if (typeof cursor !== 'string' || cursor.length > CURSOR_CHARS) return reply({ error: 'cursor must be the text an earlier page gave.' }, 400);
   if (!Number.isInteger(limit) || limit < 1 || limit > SESSION_ANSWERS_PAGE.max) {
     return reply({ error: `limit must be a whole number from 1 to ${SESSION_ANSWERS_PAGE.max}.` }, 400);
   }
-
-  const query = new URLSearchParams({ resource: 'responses', limit: String(limit) });
-  if (cursor) query.set('cursor', cursor);
-  const listed = await list(query.toString());
-  // The list's own refusal, as it gives it: who may list answers is its decision.
-  if (!listed.ok) return reply(await listed.json().catch(() => ({ error: 'Answers could not be listed.' })), listed.status);
-  const page = await listed.json();
 
   const optOuts = await readOptOuts();
   if (!optOuts?.ok || !Array.isArray(optOuts.body?.addresses)) {
@@ -68,14 +83,35 @@ export const sessionAnswersPage = async ({ request, config, address, baseHeaders
 
   const leftOut = { optedOut: 0, withoutAuthor: 0 };
   const rows = [];
-  for (const item of Array.isArray(page.items) ? page.items : []) {
-    const id = typeof item?.storageRef?.id === 'string' ? item.storageRef.id : '';
-    if (!id || item.hidden === true) continue;
-    const participant = lower(item.metadata?.responder);
-    // An answer that names no author can't be checked against the opt-outs.
-    if (!participant) leftOut.withoutAuthor += 1;
-    else if (optedOut.has(participant) && participant !== reader) leftOut.optedOut += 1;
-    else rows.push({ id, participant, createdAt: typeof item.metadata?.createdAt === 'string' ? item.metadata.createdAt : '' });
+  const removedIds = [];
+  let at = cursor;
+  let page = null;
+  for (let lists = 0; lists < (wanted ? SESSION_ANSWERS_SCAN_LISTS : 1) && rows.length < limit; lists += 1) {
+    // Never more rows than the page still has room for, so the list's cursor is exactly where this page stopped.
+    const query = new URLSearchParams({ resource: 'responses', limit: String(limit - rows.length) });
+    if (at) query.set('cursor', at);
+    const listed = await list(query.toString());
+    // The list's own refusal, as it gives it: who may list answers is its decision.
+    if (!listed.ok) {
+      // A later list that fails ends the page at the rows already gathered; the cursor still points at that list.
+      if (lists) break;
+      return reply(await listed.json().catch(() => ({ error: 'Answers could not be listed.' })), listed.status);
+    }
+    page = await listed.json();
+    if (Array.isArray(page.removedIds)) removedIds.push(...page.removedIds);
+    for (const item of Array.isArray(page.items) ? page.items : []) {
+      const id = typeof item?.storageRef?.id === 'string' ? item.storageRef.id : '';
+      if (!id || item.hidden === true) continue;
+      const question = questionKey(item.metadata?.questionId);
+      if (wanted && question && !wanted.has(question)) continue;
+      const participant = lower(item.metadata?.responder);
+      // An answer that names no author can't be checked against the opt-outs.
+      if (!participant) leftOut.withoutAuthor += 1;
+      else if (optedOut.has(participant) && participant !== reader) leftOut.optedOut += 1;
+      else rows.push({ id, participant, createdAt: typeof item.metadata?.createdAt === 'string' ? item.metadata.createdAt : '', unmatched: !!wanted && !question });
+    }
+    at = typeof page.cursor === 'string' ? page.cursor : '';
+    if (page.listComplete === true || !at) break;
   }
 
   const read = new Map();
@@ -95,19 +131,31 @@ export const sessionAnswersPage = async ({ request, config, address, baseHeaders
       if (!full) textChars += typeof item?.text === 'string' ? item.text.length : 0;
     }
   }
+  // An entry that named no question is kept if its record names a wanted one.
+  const asksWanted = (text) => {
+    try {
+      const record = JSON.parse(text);
+      return wanted.has(questionKey(record?.questionId || record?.questionID));
+    } catch {
+      return false;
+    }
+  };
   return reply({
     // `text` is the stored record as /storage/read gives it; a row that could
     // not be read carries the status and error a read of it would.
-    items: rows.map((row) => {
+    items: rows.flatMap(({ unmatched, ...row }) => {
       const item = read.get(row.id);
-      return item?.status === 200 && typeof item.text === 'string'
+      const readable = item?.status === 200 && typeof item.text === 'string';
+      // One that could not be read stays, with its status, so the reader can read it alone rather than lose it.
+      if (unmatched && readable && !asksWanted(item.text)) return [];
+      return [readable
         ? { ...row, status: 200, text: item.text }
-        : { ...row, status: Number(item?.status) || 503, error: typeof item?.error === 'string' ? item.error : 'This answer could not be read.' };
+        : { ...row, status: Number(item?.status) || 503, error: typeof item?.error === 'string' ? item.error : 'This answer could not be read.' }];
     }),
-    cursor: page.cursor || null,
+    cursor: page.listComplete === true ? null : at || null,
     listComplete: page.listComplete === true,
     ...(typeof page.resumeCursor === 'string' ? { resumeCursor: page.resumeCursor } : {}),
-    ...(Array.isArray(page.removedIds) ? { removedIds: page.removedIds } : {}),
+    ...(removedIds.length ? { removedIds } : {}),
     leftOut,
   });
 };

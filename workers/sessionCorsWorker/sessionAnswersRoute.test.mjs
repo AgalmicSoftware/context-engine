@@ -6,7 +6,9 @@ import test from 'node:test';
 
 import { Wallet } from 'ethers';
 import { workerGroupJoinStatement } from '../../shared/workerGroupJoin.mjs';
-import { SESSION_ANSWERS_FEATURE, SESSION_ANSWERS_PAGE, SESSION_ANSWERS_PAGE_BYTES, sessionAnswersPage } from './sessionAnswersRoute.js';
+import {
+  SESSION_ANSWERS_FEATURE, SESSION_ANSWERS_PAGE, SESSION_ANSWERS_PAGE_BYTES, SESSION_ANSWERS_QUESTIONS, SESSION_ANSWERS_SCAN_LISTS, sessionAnswersPage,
+} from './sessionAnswersRoute.js';
 import { formatWorkerGroupReadInvite, workerGroupReadStatement } from '../../shared/workerGroupJoin.mjs';
 import { APP_ORIGIN, WORKER_ORIGIN } from './sessionWorkerRuntimeFixture.mjs';
 import {
@@ -46,10 +48,10 @@ const setup = async (format, { on = true, overrides = () => ({}), questions = 2 
       } };
   };
   // Every page, followed by its cursor.
-  const pull = async (token, limit = 100) => {
+  const pull = async (token, limit = 100, questionIds = undefined) => {
     const items = [];
     for (let cursor = '', pages = 0; pages < 50; pages += 1) {
-      const page = await post('/storage/answers', { limit, ...(cursor ? { cursor } : {}) }, token);
+      const page = await post('/storage/answers', { limit, ...(cursor ? { cursor } : {}), ...(questionIds ? { questionIds } : {}) }, token);
       assert.equal(page.status, 200, JSON.stringify(page.body));
       items.push(...page.body.items);
       if (page.body.listComplete) return { items, last: page.body, pages: pages + 1 };
@@ -268,6 +270,11 @@ test('in a session limited to a group, only its members and admins read a page',
       const fellow = await s.pull(two.token);
       assert.deepEqual(readable(fellow.items), membersSeeAll ? [id] : [], at);
       assert.deepEqual(fellow.items.map((item) => item.id).sort(), (await s.listedAndRead(two.token)).ids, at);
+      // Limited to a question, each reader gets the same rows of it and no more.
+      assert.deepEqual(readable((await s.pull(one.token, 100, ['q-0'])).items), [id], at);
+      assert.deepEqual(readable((await s.pull(two.token, 100, ['q-0'])).items), membersSeeAll ? [id] : [], at);
+      assert.deepEqual((await s.pull(s.adminToken, 100, ['q-other'])).items, [], at);
+      assert.notEqual((await s.post('/storage/answers', { questionIds: ['q-0'] }, outsider.token)).status, 200, at);
     }
   }
 });
@@ -349,4 +356,145 @@ test('a page gives no rows when who opted out cannot be read', async () => {
     assert.equal(body.items, undefined);
     assert.deepEqual(page.batches, []);
   }
+});
+
+test('questionIds narrows a page to those questions, for each reader exactly as the whole page would', async () => {
+  for (const [name, format] of FORMATS) {
+    for (const [visibility, seesOthers] of [['public_full_if_storage_public', true], ['participant_aggregate', false]]) {
+      const at = `${name} ${visibility}`;
+      const s = await setup(format, { overrides: visibilityOf(visibility), questions: 3 });
+      const people = [await s.person(), await s.person(), await s.person()];
+      const byQuestion = { 'q-0': [], 'q-1': [], 'q-2': [] };
+      const owner = new Map();
+      for (const one of people) {
+        for (const question of Object.keys(byQuestion)) {
+          const id = await one.answer(question);
+          byQuestion[question].push(id);
+          owner.set(id, one.address);
+        }
+      }
+      const idsOf = (questions, address) => questions.flatMap((question) => byQuestion[question]).filter((id) => !address || owner.get(id) === address).sort();
+      const reader = people[0];
+
+      for (const questions of [['q-1'], ['q-0', 'q-2'], ['Q-1 '.trim()]]) {
+        const wanted = questions.map((question) => question.toLowerCase());
+        // One row a call, so every page boundary is crossed: each row once, and only the wanted questions'.
+        for (const limit of [1, 2, 100]) {
+          const pulled = await s.pull(reader.token, limit, questions);
+          assert.deepEqual(pulled.items.map((item) => item.id).sort(), idsOf(wanted, seesOthers ? '' : reader.address), `${at} ${questions} ${limit}`);
+          assert.ok(pulled.items.every((item) => wanted.includes(JSON.parse(item.text).questionID)), at);
+        }
+        assert.deepEqual(readable((await s.pull(s.adminToken, 100, questions)).items), idsOf(wanted), at);
+      }
+      // Narrowed and whole agree: the wanted rows are the whole page's rows of those questions.
+      const whole = await s.pull(reader.token);
+      const narrowed = await s.pull(reader.token, 100, ['q-2']);
+      assert.deepEqual(narrowed.items, whole.items.filter((item) => JSON.parse(item.text).questionID === 'q-2'), at);
+      assert.deepEqual((await s.pull(reader.token, 100, ['no-such-question'])).items, [], at);
+
+      if (name === 'coordinator') {
+        // Resume gives only what was stored since, of the wanted questions.
+        assert.equal(typeof narrowed.last.resumeCursor, 'string');
+        const other = await people[1].answer('q-1', 'Unsure');
+        const later = await people[0].answer('q-2', 'Unsure');
+        const since = await s.post('/storage/answers', { cursor: narrowed.last.resumeCursor, questionIds: ['q-2'] }, reader.token);
+        assert.deepEqual(since.body.items.map((item) => item.id), [later], at);
+        assert.equal(JSON.stringify(since.body).includes(other), false, at);
+      }
+      // Someone who opted out is left out of a narrowed page too.
+      assert.equal((await s.post('/session-agent/opt-out', { optedOut: true }, people[2].token)).status, 200);
+      const without = await s.pull(s.adminToken, 100, ['q-0']);
+      assert.equal(without.items.some((item) => item.participant === people[2].address), false, at);
+      assert.equal(without.last.leftOut.optedOut, 1, at);
+
+      for (const questionIds of [[], 'q-0', [7], [''], ['x'.repeat(201)], Array.from({ length: SESSION_ANSWERS_QUESTIONS + 1 }, (_, index) => `q-${index}`)]) {
+        assert.equal((await s.post('/storage/answers', { questionIds }, reader.token)).status, 400, JSON.stringify(questionIds).slice(0, 40));
+      }
+    }
+  }
+});
+
+test('a narrowed page reads no other question’s record, and a coordinator session’s costs one call a list', async () => {
+  const s = await setup(FORMATS[1][1], { questions: 2 });
+  for (let who = 0; who < 6; who += 1) {
+    const one = await s.person();
+    for (let index = 0; index < 10; index += 1) await one.answer(`q-${index % 2}`);
+  }
+  const reader = await s.person();
+  s.calls.length = 0;
+  const page = await s.post('/storage/answers', { limit: 500, questionIds: ['q-1'] }, reader.token);
+  assert.equal(readable(page.body.items).length, 30);
+  assert.equal(page.body.listComplete, true);
+  // Sixty answers listed in one call; only the thirty wanted records read, in one call.
+  assert.deepEqual(s.calls.filter((path) => path.startsWith('/session-config/answers/')), ['/session-config/answers/list', '/session-config/answers/read']);
+});
+
+test('a narrowed page stops listing after its bound of lists and hands back the cursor', async () => {
+  const lists = [];
+  const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers });
+  const row = (index, questionId) => ({ storageRef: { id: `id-${index}` }, metadata: { responder: `0x${String(index).padStart(40, '0')}`, questionId, createdAt: '' } });
+  const run = (body) => sessionAnswersPage({
+    request: new Request('https://worker.example/storage/answers', { method: 'POST', body: JSON.stringify(body) }),
+    config: { answersPull: true }, address: `0x${'9'.repeat(40)}`, baseHeaders: {}, json,
+    // An endless list of another question's answers, with one wanted row on the third page.
+    list: async (query) => {
+      const asked = new URLSearchParams(query);
+      const at = Number(asked.get('cursor') || 0);
+      lists.push({ at, limit: Number(asked.get('limit')) });
+      return json({ items: Array.from({ length: Number(asked.get('limit')) }, (_, index) => row(at * 1000 + index, at === 2 && index === 0 ? 'wanted' : 'other')), cursor: String(at + 1), listComplete: false });
+    },
+    readBatch: async (ids) => json({ items: ids.map((id) => ({ id, status: 200, text: '{}' })) }),
+    readOptOuts: async () => ({ ok: true, body: { addresses: [] } }),
+  }).then(readJson);
+  const { status, body } = await run({ limit: 50, questionIds: ['wanted'] });
+  assert.equal(status, 200);
+  assert.equal(lists.length, SESSION_ANSWERS_SCAN_LISTS);
+  // Each list asks only for the room left, so the cursor is where the page stopped.
+  assert.deepEqual(lists.map((call) => call.limit), [50, 50, 50, 49, 49]);
+  assert.deepEqual(body.items.map((item) => item.id), ['id-2000']);
+  assert.equal(body.cursor, String(SESSION_ANSWERS_SCAN_LISTS));
+  assert.equal(body.listComplete, false);
+  // Without questionIds a page is one list, as before.
+  lists.length = 0;
+  await run({ limit: 50 });
+  assert.equal(lists.length, 1);
+});
+
+test('an answer whose list entry names no question is matched on its record', async () => {
+  const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers });
+  const entry = (id, questionId) => ({ storageRef: { id }, metadata: { responder: `0x${'1'.repeat(40)}`, ...(questionId ? { questionId } : {}) } });
+  const records = { stamped: { questionID: 'q-1' }, older: { questionId: 'Q-1' }, elsewhere: { questionID: 'q-2' }, bundle: { responses: [] } };
+  const read = [];
+  const { body } = await sessionAnswersPage({
+    request: new Request('https://worker.example/storage/answers', { method: 'POST', body: JSON.stringify({ questionIds: ['q-1'] }) }),
+    config: { answersPull: true }, address: `0x${'9'.repeat(40)}`, baseHeaders: {}, json,
+    list: async () => json({ items: [entry('stamped', 'q-1'), entry('skipped', 'q-2'), entry('older'), entry('elsewhere'), entry('bundle'), entry('broken')], cursor: null, listComplete: true }),
+    readBatch: async (ids) => { read.push(...ids); return json({ items: ids.map((id) => (records[id] ? { id, status: 200, text: JSON.stringify(records[id]) } : { id, status: 503, error: 'x' })) }); },
+    readOptOuts: async () => ({ ok: true, body: { addresses: [] } }),
+  }).then(readJson);
+  assert.deepEqual(read, ['stamped', 'older', 'elsewhere', 'bundle', 'broken']);
+  // The one that could not be read stays, with its status, to be read on its own.
+  assert.deepEqual(body.items.map((item) => [item.id, item.status]), [['stamped', 200], ['older', 200], ['broken', 503]]);
+});
+
+test('a narrowed page keeps its rows when a later list fails, and compares ids as the list holds them', async () => {
+  const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers });
+  const long = 'q'.repeat(150);
+  const entry = (id, questionId) => ({ storageRef: { id }, metadata: { responder: `0x${'1'.repeat(40)}`, questionId } });
+  const run = (lists) => sessionAnswersPage({
+    request: new Request('https://worker.example/storage/answers', { method: 'POST', body: JSON.stringify({ limit: 5, questionIds: [long] }) }),
+    config: { answersPull: true }, address: `0x${'9'.repeat(40)}`, baseHeaders: {}, json,
+    list: async () => lists.shift(),
+    readBatch: async (ids) => json({ items: ids.map((id) => ({ id, status: 200, text: '{}' })) }),
+    readOptOuts: async () => ({ ok: true, body: { addresses: [] } }),
+  }).then(readJson);
+  // The list entry holds the id cut at 128 characters.
+  const first = () => json({ items: [entry('kept', long.slice(0, 128)), entry('other', 'x')], cursor: 'c1', listComplete: false });
+  const page = await run([first(), json({ error: 'busy' }, 503)]);
+  assert.equal(page.status, 200);
+  assert.deepEqual(page.body.items.map((item) => item.id), ['kept']);
+  assert.equal(page.body.cursor, 'c1');
+  assert.equal(page.body.listComplete, false);
+  // A first list that fails is still the list's own refusal.
+  assert.equal((await run([json({ error: 'busy' }, 503)])).status, 503);
 });
