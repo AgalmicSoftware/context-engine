@@ -1956,6 +1956,42 @@ test('the MCP says a session’s agent stores nothing where recording is off, an
   await assert.rejects(bob.participant.askSessionAgent({ question: 'Anyone there?' }), /This session has no Session Agent\./);
 });
 
+test('where only people who have answered may ask, an agent asks once it has answered, as the address it signed in with', async (t) => {
+  const config = sessionConfig();
+  config.ai = { mode: 'anthropic', models: { fast: { provider: 'anthropic', model: 'claude-sonnet-5-5' } } };
+  config.sessionAgent = {
+    audiences: [{ who: { match: 'any', conditions: [{ kind: 'agent_grant_scope', scope: 'ai' }] }, answers: 'general' }],
+    askersMustHaveAnswered: true,
+  };
+  const env = createEnv([config]);
+  await env.GROUP_KV.put(`session:${SLUG}:secrets`, JSON.stringify({ anthropicKey: ['synthetic', 'anthropic', 'key'].join('-') }));
+  const alice = await createAgent(env, 'alice', []);
+  const joined = await alice.participant.joinSession({ link: LINK });
+  // No one signed out has answered, so no one signed out may ask.
+  assert.equal(joined.sessionAgent.anyoneCanAsk, false);
+  assert.match(joined.sessionAgent.how, /once they have submitted at least one answer in this session\.$/);
+  const asked = [];
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    asked.push(String(url));
+    return new Response(JSON.stringify({ content: [{ type: 'text', text: 'Most agree.' }] }), { headers: { 'Content-Type': 'application/json' } });
+  });
+  const refusal = /Answer at least one question to ask the Session Agent\./;
+  await assert.rejects(alice.participant.askSessionAgent({ question: 'Before answering?' }), refusal);
+  // Adding a statement is not answering one.
+  const { questionId } = await alice.participant.addStatement({ prompt: 'Meetings should be shorter.' });
+  await assert.rejects(alice.participant.askSessionAgent({ question: 'After adding?' }), refusal);
+  assert.deepEqual(asked, []);
+  // Another agent's answer counts for that agent, not this one.
+  const bob = await createAgent(env, 'bob', []);
+  await bob.participant.joinSession({ link: LINK });
+  await bob.participant.answer({ answers: [{ questionId, value: 'Agree' }] });
+  await assert.rejects(alice.participant.askSessionAgent({ question: 'After someone else answered?' }), refusal);
+  assert.equal((await bob.participant.askSessionAgent({ question: 'After answering?' })).answer, 'Most agree.');
+  await alice.participant.answer({ answers: [{ questionId, value: 'Disagree' }] });
+  assert.equal((await alice.participant.askSessionAgent({ question: 'After answering?' })).answer, 'Most agree.');
+  assert.equal(asked.length, 2);
+});
+
 test('someone not signed in asks the Session Agent through the real Worker, where the session would let them sign in', async (t) => {
   const agentConfig = (extra = {}) => {
     const config = sessionConfig();

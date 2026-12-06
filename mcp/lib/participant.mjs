@@ -8,7 +8,7 @@ import { readAgentState, updateAgentState } from './agentState.mjs';
 import { buildQuestionRecord, buildResponseRecord, closestQuestionId, isLockedQuestion, isSingleSelect, LOCKED_QUESTION_ERROR, ratingScaleFor } from './records.mjs';
 import { isPreferredStorageVersion } from '../../shared/storage/canonicalStorageVersions.mjs';
 import { htmlToPlainText, normalizeSessionContext } from '../../shared/sessionContext.mjs';
-import { SESSION_AGENT_LIMITS } from '../../shared/sessionAgent.mjs';
+import { SESSION_AGENT_LIMITS, sessionAgentAskersMustHaveAnswered, sessionAgentOpenToAnyone } from '../../shared/sessionAgent.mjs';
 import { MAX_AGENT_INSTRUCTIONS_CHARS } from '../../shared/sessionConfigEdits.mjs';
 import {
   CONTEXT_AGENT_ADDER, CONTEXT_FILE_TYPES, CONTEXT_SOURCE_LIMITS, agentAdderName, contextCardsOn, contextFileIsReadByAi, participantsMayAddContext,
@@ -343,14 +343,16 @@ const RECORDING_NOTICE = 'Chats with a session’s agent can be recorded when th
 const sessionAgentOf = (config) => {
   if (!isRecord(config?.sessionAgent) || !Array.isArray(config.sessionAgent.audiences)) return null;
   const recording = config.sessionAgent.history === true;
+  const answeredOnly = sessionAgentAskersMustHaveAnswered(config.sessionAgent);
   return {
     recording,
     // Whether someone not signed in may ask too, where the session would let them sign in.
-    anyoneCanAsk: config.sessionAgent.anyoneCanAsk !== false,
+    anyoneCanAsk: sessionAgentOpenToAnyone(config.sessionAgent),
     note: recording
       ? `${RECORDING_NOTICE} It is on here: ask_session_agent stores your question and its answer for the session’s organisers, who may export them, unless you pass store false. Your address is stored only if you pass attribution "address".`
       : `${RECORDING_NOTICE} It is off here: nothing you ask is kept.`,
-    how: 'Call ask_session_agent with a question about the session. It answers only the people its admins let ask.',
+    how: `Call ask_session_agent with a question about the session. It answers only the people its admins let ask${
+      answeredOnly ? ', once they have submitted at least one answer in this session' : ''}.`,
   };
 };
 

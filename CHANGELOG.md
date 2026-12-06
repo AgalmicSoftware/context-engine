@@ -8,6 +8,10 @@ All notable changes to this project will be documented in this file.
 
 - **The Session Agent can be kept for people who have answered.** A session's new setting `sessionAgent.askersMustHaveAnswered` (off unless set) lets only admins and people who have submitted at least one answer in the session ask it, after the audiences admit them; no one signed out may ask then. The Worker reads it from the asker's own answer counts, one read a question, and refuses others with `403` (`session_agent_answer_first`) before any count, payment step or AI call; a read that fails answers `503`. An agent counts by the address it answered as. Workers that take it advertise `session_agent_answered_only`; an older one refuses the setting on save, and one put back on an older release turns the Session Agent off for that session.
 
+### MCP
+
+- `join_session` and `get_session` say when a session's agent answers only people who have answered, and report `anyoneCanAsk: false` then.
+
 ## [0.9.54] - 2026-12-05
 
 A session's admins can let people who are not signed in see the usernames participants set. The setting is off unless turned on, needs a Worker update, and shows names only where the session's own reading rule admits someone signed out. The MCP takes version 0.9.54 because shared lists it bundles changed; its tools are the same.
