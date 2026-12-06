@@ -270,15 +270,97 @@ const isNewerResponseRow = (candidate, current) => (
   (candidate.rowTime === current.rowTime && candidate.storageRefId > current.storageRefId)
 );
 
-const normalizeSanitizedRows = async ({ rows, questions, slug, config, strictLocked, requireKnownQuestion = false, listedVersions = null }) => {
-  const expectedSlug = normalizeWorkerSessionSlug(slug || config?.slug);
-  const expectedSessionId = normalizeSessionIdHex(resolveCanonicalWorkerSessionIdHex(config));
+// What reading a response row depends on: the session it must name and the
+// questions it may answer. The whole read and the tally (resultsTally.js)
+// share it and the three steps below, so both keep and leave out the same rows.
+export const analysisContext = ({ questions, slug, config }) => {
   const blocked = new Set(blockedQuestionIds(config));
   const questionMap = new Map();
   (Array.isArray(questions) ? questions : []).forEach((question) => {
     const normalized = normalizeQuestionRecord(question);
     if (normalized && !blocked.has(lower(normalized.questionId))) questionMap.set(normalized.questionId, normalized);
   });
+  return {
+    config,
+    expectedSlug: normalizeWorkerSessionSlug(slug || config?.slug),
+    expectedSessionId: normalizeSessionIdHex(resolveCanonicalWorkerSessionIdHex(config)),
+    blocked,
+    questionMap,
+  };
+};
+
+const LOCKED_ROW = Symbol('locked row');
+// A row's place in the choice of each person's latest answer to a question,
+// or null for a row that takes no part in it.
+export const responseCandidate = async (row, context, { strictLocked = false, requireKnownQuestion = false, listedVersions = null } = {}) => {
+  const { config, expectedSlug, expectedSessionId, blocked, questionMap } = context;
+  if (!isObj(row)) return null;
+  // A listed older version passed this check when it was stored (answerVersionStamp).
+  if (!listedVersions?.has(row) && !compareIdentity({ slug: expectedSlug, config: { ...config, sessionIdHex: expectedSessionId }, suppliedSlug: row.sessionSlug, suppliedSessionId: row.sessionId || row.sessionIdHex, allowInherited: strictLocked === true })) return null;
+  if (strictLocked && rowLooksLocked(row)) return LOCKED_ROW;
+  const questionId = normalizeQuestionId(row.questionId || row.questionID || row.id);
+  if (!questionId || blocked.has(lower(questionId)) || (requireKnownQuestion && !questionMap.has(questionId))) return null;
+  const participantSource = trim(row.__trustedParticipantId || row.participantId || row.responder || row.address || row.account || '');
+  if (!participantSource) return null;
+  return {
+    row,
+    questionId,
+    participantSource,
+    participantKey: await participantDigest(participantSource),
+    rowTime: Date.parse(row.submittedAt || row.createdAt || row.timestamp || '') || 0,
+    storageRefId: trim(row.__storageRefId),
+  };
+};
+
+// A person's latest answer to a question as a build keeps it (`included`), or
+// left out, with `locked` 1 when it is counted as locked.
+export const includedResponse = ({ row, questionId, participantKey }, { questionMap }, requireKnownQuestion = false) => {
+  if (row.__withheld === true) return { locked: 0 };
+  if (rowLooksLocked(row)) return { locked: 1 };
+  if (!questionMap.has(questionId)) {
+    const inferred = normalizeQuestionRecord({
+      ...row,
+      questionId,
+      prompt: row.prompt || row.questionPrompt || row.questionText || row.question || row.text,
+    });
+    if (inferred) questionMap.set(questionId, inferred);
+  }
+  const answerValue = withoutFieldMask(hasOwn(row, 'answer') ? row.answer : (hasOwn(row, 'value') ? row.value : row.response));
+  const additionalValue = hasOwn(row, 'additional') ? row.additional : (hasOwn(row, 'additionalComments') ? row.additionalComments : (hasOwn(row, 'comments') ? row.comments : row.comment));
+  const knownQuestion = questionMap.get(questionId) || {};
+  // A host correction must not turn prose such as "yes" into a vote.
+  // Check after selecting the latest revision, so older votes stay superseded.
+  const originalType = normalizeQuestionType({ type: row.type, questionType: row.questionType }, '');
+  const currentType = normalizeQuestionType(knownQuestion, '');
+  if (originalType && currentType && originalType !== currentType) return { locked: 0 };
+  // Answers to the current question types are validated against the question
+  // in both sources: invalid answers are not evidence, and quadratic
+  // allocations reach the AI with option labels. Admin snapshots keep the
+  // legacy shapes of other types (such as "poll") as text, as before.
+  const validatedAnswer = requireKnownQuestion || VALIDATED_QUESTION_TYPES.has(knownQuestion.type)
+    ? formatValidAnalysisAnswer(answerValue, knownQuestion)
+    : valueFromAnswerLike(answerValue);
+  if (validatedAnswer === null) return { locked: 0 };
+  const answer = Array.isArray(validatedAnswer) ? validatedAnswer : validatedAnswer.slice(0, 4000);
+  const additionalLocked = valueLooksEncrypted(additionalValue);
+  const additionalComments = additionalLocked ? '' : valueFromAnswerLike(withoutFieldMask(additionalValue)).slice(0, 2000);
+  if (!answer.length && !additionalComments) return { locked: additionalLocked ? 1 : 0 };
+  return {
+    included: {
+      questionId,
+      participantKey,
+      answer,
+      additionalComments,
+      importance: encryptedEnvelopeValueHasContent(row.importanceEncrypted) ? null : readStoredRating(row.importance),
+      conviction: encryptedEnvelopeValueHasContent(row.convictionEncrypted) ? null : readStoredRating(row.conviction),
+      submittedAt: normalizeSubmittedAt(row.submittedAt || row.createdAt || row.timestamp),
+      questionType: knownQuestion.type || 'text',
+    },
+  };
+};
+
+const normalizeSanitizedRows = async ({ rows, questions, slug, config, strictLocked, requireKnownQuestion = false, listedVersions = null }) => {
+  const context = analysisContext({ questions, slug, config });
 
   // Each participant's latest row per question wins before any filter, so a
   // newer locked, cleared or invalid answer withdraws an older public one.
@@ -288,37 +370,16 @@ const normalizeSanitizedRows = async ({ rows, questions, slug, config, strictLoc
   let excludedCount = 0;
   let lockedCount = 0;
   for (const row of Array.isArray(rows) ? rows : []) {
-    if (!isObj(row)) {
-      excludedCount += 1;
-      continue;
-    }
-    // A listed older version passed this check when it was stored (answerVersionStamp).
-    if (!listedVersions?.has(row) && !compareIdentity({ slug: expectedSlug, config: { ...config, sessionIdHex: expectedSessionId }, suppliedSlug: row.sessionSlug, suppliedSessionId: row.sessionId || row.sessionIdHex, allowInherited: strictLocked === true })) {
-      excludedCount += 1;
-      continue;
-    }
-    if (strictLocked && rowLooksLocked(row)) {
+    const candidate = await responseCandidate(row, context, { strictLocked, requireKnownQuestion, listedVersions });
+    if (candidate === LOCKED_ROW) {
       return { ok: false, status: 400, error: 'Encrypted or locked response rows cannot be used for admin snapshot generation.' };
     }
-    const questionId = normalizeQuestionId(row.questionId || row.questionID || row.id);
-    if (!questionId || blocked.has(lower(questionId)) || (requireKnownQuestion && !questionMap.has(questionId))) {
+    if (!candidate) {
       excludedCount += 1;
       continue;
     }
-    const participantSource = trim(row.__trustedParticipantId || row.participantId || row.responder || row.address || row.account || '');
-    if (!participantSource) {
-      excludedCount += 1;
-      continue;
-    }
-    const candidate = {
-      row,
-      questionId,
-      participantKey: await participantDigest(participantSource),
-      rowTime: Date.parse(row.submittedAt || row.createdAt || row.timestamp || '') || 0,
-      storageRefId: trim(row.__storageRefId),
-    };
-    participantSources.set(candidate.participantKey, participantSource);
-    const dedupeKey = `${questionId}:${candidate.participantKey}`;
+    participantSources.set(candidate.participantKey, candidate.participantSource);
+    const dedupeKey = `${candidate.questionId}:${candidate.participantKey}`;
     const existing = latestByQuestionParticipant.get(dedupeKey);
     if (!existing || isNewerResponseRow(candidate, existing)) latestByQuestionParticipant.set(dedupeKey, candidate);
   }
@@ -330,67 +391,28 @@ const normalizeSanitizedRows = async ({ rows, questions, slug, config, strictLoc
 
   const includedRows = [];
   const participantDigests = new Set();
-  for (const { row, questionId, participantKey } of latestByQuestionParticipant.values()) {
-    if (row.__withheld === true) {
+  for (const candidate of latestByQuestionParticipant.values()) {
+    const kept = includedResponse(candidate, context, requireKnownQuestion);
+    if (!kept.included) {
       excludedCount += 1;
+      lockedCount += kept.locked;
       continue;
     }
-    if (rowLooksLocked(row)) {
-      excludedCount += 1;
-      lockedCount += 1;
-      continue;
-    }
-    if (!questionMap.has(questionId)) {
-      const inferred = normalizeQuestionRecord({
-        ...row,
-        questionId,
-        prompt: row.prompt || row.questionPrompt || row.questionText || row.question || row.text,
-      });
-      if (inferred) questionMap.set(questionId, inferred);
-    }
-    const answerValue = withoutFieldMask(hasOwn(row, 'answer') ? row.answer : (hasOwn(row, 'value') ? row.value : row.response));
-    const additionalValue = hasOwn(row, 'additional') ? row.additional : (hasOwn(row, 'additionalComments') ? row.additionalComments : (hasOwn(row, 'comments') ? row.comments : row.comment));
-    const knownQuestion = questionMap.get(questionId) || {};
-    // A host correction must not turn prose such as "yes" into a vote.
-    // Check after selecting the latest revision, so older votes stay superseded.
-    const originalType = normalizeQuestionType({ type: row.type, questionType: row.questionType }, '');
-    const currentType = normalizeQuestionType(knownQuestion, '');
-    if (originalType && currentType && originalType !== currentType) {
-      excludedCount += 1;
-      continue;
-    }
-    // Answers to the current question types are validated against the question
-    // in both sources: invalid answers are not evidence, and quadratic
-    // allocations reach the AI with option labels. Admin snapshots keep the
-    // legacy shapes of other types (such as "poll") as text, as before.
-    const validatedAnswer = requireKnownQuestion || VALIDATED_QUESTION_TYPES.has(knownQuestion.type)
-      ? formatValidAnalysisAnswer(answerValue, knownQuestion)
-      : valueFromAnswerLike(answerValue);
-    if (validatedAnswer === null) {
-      excludedCount += 1;
-      continue;
-    }
-    const answer = Array.isArray(validatedAnswer) ? validatedAnswer : validatedAnswer.slice(0, 4000);
-    const additionalLocked = valueLooksEncrypted(additionalValue);
-    const additionalComments = additionalLocked ? '' : valueFromAnswerLike(withoutFieldMask(additionalValue)).slice(0, 2000);
-    if (!answer.length && !additionalComments) {
-      excludedCount += 1;
-      if (additionalLocked) lockedCount += 1;
-      continue;
-    }
-    participantDigests.add(participantKey);
-    includedRows.push({
-      questionId,
-      participantKey,
-      answer,
-      additionalComments,
-      importance: encryptedEnvelopeValueHasContent(row.importanceEncrypted) ? null : readStoredRating(row.importance),
-      conviction: encryptedEnvelopeValueHasContent(row.convictionEncrypted) ? null : readStoredRating(row.conviction),
-      submittedAt: normalizeSubmittedAt(row.submittedAt || row.createdAt || row.timestamp),
-      questionType: knownQuestion.type || 'text',
-    });
+    participantDigests.add(candidate.participantKey);
+    includedRows.push(kept.included);
   }
-  const sortedParticipantDigests = [...participantDigests].sort();
+  return {
+    ok: true,
+    ...analysisSnapshot({ includedRows, participantDigests: [...participantDigests].sort(), participantSources, context, excludedCount, lockedCount }),
+  };
+};
+
+// The snapshot a build reads, from the rows kept: every participant named
+// participant_001… in digest order, and the AI's sample drawn a round at a
+// time across the questions. `answeredQuestionIds` says which questions have
+// answers when `includedRows` is itself a sample of them.
+export const analysisSnapshot = ({ includedRows, participantDigests: sortedParticipantDigests, participantSources, context, excludedCount, lockedCount, answeredQuestionIds: knownAnswered = null }) => {
+  const { config, expectedSlug, expectedSessionId, questionMap } = context;
   const participantLabels = new Map(sortedParticipantDigests.map((digest, index) => [digest, `participant_${String(index + 1).padStart(3, '0')}`]));
   const participants = sortedParticipantDigests.map((digest) => ({ syntheticId: participantLabels.get(digest) }));
   // Never in a prompt or a draft (a Map serializes as {}): only a debate atlas
@@ -410,7 +432,7 @@ const normalizeSanitizedRows = async ({ rows, questions, slug, config, strictLoc
     ...(row.conviction !== null ? { conviction: row.conviction } : {}),
     ...(row.submittedAt ? { submittedAt: row.submittedAt } : {}),
   }));
-  const answeredQuestionIds = new Set(responseRows.map((row) => row.questionId));
+  const answeredQuestionIds = knownAnswered || new Set(responseRows.map((row) => row.questionId));
   const sanitizedQuestions = [...questionMap.values()]
     .filter((question) => question.questionId)
     .sort((a, b) => {
@@ -446,7 +468,6 @@ const normalizeSanitizedRows = async ({ rows, questions, slug, config, strictLoc
     session: { name: trim(config?.sessionName), slug: expectedSlug },
   };
   return {
-    ok: true,
     snapshot: {
       sessionSlug: expectedSlug,
       sessionId: expectedSessionId,
@@ -514,20 +535,35 @@ const keptAnswer = (payload, budget) => {
   return kept;
 };
 
-const readWorkerCanonicalResultsAnalysisSource = async ({ env, slug, config, committedResponses = [], budget, latestOnly = true }) => {
-  const index = getStorageIndexBinding(env);
-  if (!index || typeof index.list !== 'function' || typeof index.get !== 'function') {
-    return { ok: false, status: 501, error: 'Cloudflare storage index binding not configured.' };
-  }
-  const isEncrypted = (metadata) => metadata.encrypted === true || metadata.payloadEncrypted === true;
-  // KV payloads come in bulk reads; any the bulk read did not cover (R2's) are
-  // read one by one, strictly, so a KV fallback that fails stops the snapshot too.
-  const readPayloads = async (metadataList) => {
-    const payloads = await readStoredCloudflarePayloadsBulk({ env, index, slug, metadataList, budget });
-    return (metadata) => (payloads.has(trim(metadata.id))
-      ? payloads.get(trim(metadata.id))
-      : readStoredCloudflarePayloadBytes({ env, index, slug, metadata, strict: true, budget }));
-  };
+const isEncrypted = (metadata) => metadata.encrypted === true || metadata.payloadEncrypted === true;
+// KV payloads come in bulk reads; any the bulk read did not cover (R2's) are
+// read one by one, strictly, so a KV fallback that fails stops the snapshot too.
+export const storedPayloadReader = ({ env, index, slug, budget }) => async (metadataList) => {
+  const payloads = await readStoredCloudflarePayloadsBulk({ env, index, slug, metadataList, budget });
+  return (metadata) => (payloads.has(trim(metadata.id))
+    ? payloads.get(trim(metadata.id))
+    : readStoredCloudflarePayloadBytes({ env, index, slug, metadata, strict: true, budget }));
+};
+// Whether a stored answer's payload is read at all.
+export const readsAnswerPayload = (metadata) => isObj(metadata) && !!trim(metadata.responder) && !isEncrypted(metadata);
+
+// A stored answer as the choice of latest reads it (`row`), or left out
+// before that, with `locked` 1 when it is counted as locked.
+export const storedResponseRow = async ({ metadata, readPayload, config, budget }) => {
+  if (!isObj(metadata) || !trim(metadata.responder)) return { locked: 0 };
+  // Encrypted bytes do not say which question they answer, so these rows
+  // cannot be matched to an older answer.
+  if (isEncrypted(metadata)) return { locked: metadataAccessMatchesPublishedAudience(metadata, config) ? 1 : 0 };
+  const payload = parseRequiredPayload(await readPayload(metadata));
+  return { row: toResponseRow(metadata, keptAnswer(payload, budget), config) };
+};
+
+// The session's questions as a build reads them: each one's current version,
+// hidden and withheld ones left out.
+export const readResultsQuestions = async (args) => (await readQuestionsAndHiddenIds(args)).questions;
+// With the ids of hidden and blocked questions, whose answers the whole read leaves unread.
+const readQuestionsAndHiddenIds = async ({ env, index, slug, config, budget }) => {
+  const readPayloads = storedPayloadReader({ env, index, slug, budget });
   const questionRows = await listCloudflareMetadataRows({ index, slug, resource: 'questions', budget, strict: true });
   const hiddenQuestionIds = await listHiddenStorageResourceIds({ index, slug, resource: 'questions', budget });
   for (const id of blockedQuestionIds(config)) hiddenQuestionIds.add(lower(id));
@@ -570,6 +606,16 @@ const readWorkerCanonicalResultsAnalysisSource = async ({ env, slug, config, com
   const questions = selectCanonicalStorageVersions(candidates)
     .filter((candidate) => !candidate.withheld)
     .map((candidate) => candidate.question);
+  return { questions, hiddenQuestionIds };
+};
+
+const readWorkerCanonicalResultsAnalysisSource = async ({ env, slug, config, committedResponses = [], budget, latestOnly = true }) => {
+  const index = getStorageIndexBinding(env);
+  if (!index || typeof index.list !== 'function' || typeof index.get !== 'function') {
+    return { ok: false, status: 501, error: 'Cloudflare storage index binding not configured.' };
+  }
+  const readPayloads = storedPayloadReader({ env, index, slug, budget });
+  const { questions, hiddenQuestionIds } = await readQuestionsAndHiddenIds({ env, index, slug, config, budget });
 
   // Each person's older answers to a question stay unread when list entries
   // show a newer one; they still take part, unread, in choosing the latest.
@@ -673,7 +719,14 @@ const SNAPSHOT_CHANGED = {
   error: 'Answers changed while the results were read. No report was generated; the last successful report is unchanged. Try again.',
 };
 
+// A session whose coordinator keeps its answers, and which this read refuses
+// for size, is read from its tally instead (resultsTally.js): exact counts and
+// a sample of the answers. `sample: false` keeps the refusal, for a reader
+// that must have every answer; `sample: 'written'` samples written answers only.
 export const loadWorkerCanonicalResultsAnalysisSource = async (args = {}) => {
+  const tally = args.sample === false ? null : await import('./resultsTally.js');
+  const ahead = await tally?.tallySourceBeforeWholeRead(args);
+  if (ahead) return ahead;
   try {
     const first = createResultsAnalysisScanBudget({ payloadBytes: RESULTS_BUILD_PAYLOAD_BYTES });
     const source = await readWorkerCanonicalResultsAnalysisSource({ ...args, budget: first });
@@ -694,6 +747,8 @@ export const loadWorkerCanonicalResultsAnalysisSource = async (args = {}) => {
       ok: false, status: 503, reason: 'results_analysis_snapshot_unavailable',
       error: 'The complete results snapshot could not be read. No report was generated; the last successful report is unchanged. Retry after storage is available.',
     };
+    const sampled = await tally?.tallySourceAfterRefusal(args);
+    if (sampled) return sampled;
     // Retrying cannot shrink the session, so automatic runs pause instead.
     return {
       ok: false, status: 503, reason: 'results_analysis_snapshot_limit', retryable: false, limit: error.kind,

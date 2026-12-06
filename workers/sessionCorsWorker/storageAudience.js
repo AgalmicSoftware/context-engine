@@ -17,7 +17,8 @@ const parseAccessRecord = (value) => {
   }
 };
 
-const resolveConfiguredPayloadAccessValue = (config = {}) => (
+// The access a session's whole published audience has, as its config states it.
+export const resolveConfiguredPayloadAccessValue = (config = {}) => (
   config?.storageProfile?.payloadAccessControl ||
   config?.sessionModeProfile?.storage?.payloadAccessControl ||
   config?.storageProfile?.payloadAccessMode ||

@@ -10,6 +10,8 @@
 // number is never given out again and a reader asking for "everything after
 // seq N" also learns what was removed.
 
+import { callAnswerTally, keepsTally, listAnswersByQuestion, noteAnswerChanged } from './answerTally.js';
+
 const LOG = 'answers-v1:s:';
 const BODY = 'answers-v1:b:';
 const PERSON = 'answers-v1:p:';
@@ -57,11 +59,18 @@ export const putAnswer = (storage, { id, metadata, listMetadata = null, payload 
     if (next.seq) {
       const prior = await transaction.get(`${LOG}${seqKey(next.seq)}`);
       if (prior?.r && prior.r !== responder) await transaction.delete(`${PERSON}${prior.r}:${seqKey(next.seq)}`);
+      for (const changed of new Set([prior?.r || '', responder])) {
+        await noteAnswerChanged(transaction, { seq: next.seq, id, responder: changed, questionId: prior?.lm?.questionId });
+      }
     } else {
       next.seq = await lastSeq(transaction) + 1;
     }
     await transaction.put(`${LOG}${seqKey(next.seq)}`, { id, m: metadata, lm: listMetadata, r: responder });
     if (responder) await transaction.put(`${PERSON}${responder}:${seqKey(next.seq)}`, id);
+  } else if (body.seq && await keepsTally(transaction)) {
+    // A payload stored after its index row changes what a tally read of it.
+    const entry = await transaction.get(`${LOG}${seqKey(body.seq)}`);
+    await noteAnswerChanged(transaction, { seq: body.seq, id, responder: entry?.r, questionId: entry?.lm?.questionId });
   }
   await transaction.put(`${BODY}${id}`, next);
   return { seq: next.seq };
@@ -78,7 +87,11 @@ export const removeAnswer = (storage, { id, index = false, payload = false }) =>
     const entry = await transaction.get(key);
     if (entry?.r) await transaction.delete(`${PERSON}${entry.r}:${seqKey(body.seq)}`);
     await transaction.put(key, { id, x: 1 });
+    await noteAnswerChanged(transaction, { seq: body.seq, id, responder: entry?.r, questionId: entry?.lm?.questionId, removed: true });
     next.seq = 0;
+  } else if (payload && body.seq && await keepsTally(transaction)) {
+    const entry = await transaction.get(`${LOG}${seqKey(body.seq)}`);
+    await noteAnswerChanged(transaction, { seq: body.seq, id, responder: entry?.r, questionId: entry?.lm?.questionId });
   }
   if (payload) next.p = null;
   if (!next.seq && next.p == null) await transaction.delete(`${BODY}${id}`);
@@ -108,7 +121,10 @@ export const readAnswers = async (storage, { ids = [], payloadIds = [] }) => {
 // Up to `limit` log entries after `after`, oldest first: every answer, or one
 // person's. `last` is the position to ask from next time; `removed` lists ids
 // taken out since `after`. With nothing new this reads no row at all.
-export const listAnswers = async (storage, { after = 0, limit = ANSWER_LIST_MAX, responder = '' }) => {
+export const listAnswers = async (storage, { after = 0, limit = ANSWER_LIST_MAX, responder = '', questions = null }) => {
+  // Some questions' answers come from the tally's index as far as it reaches.
+  const indexed = questions && !person(responder) ? await listAnswersByQuestion(storage, { after, limit, questions }) : null;
+  if (indexed) return indexed;
   const from = seqKey(after);
   const rows = [];
   const removed = [];
@@ -139,7 +155,8 @@ export const listAnswers = async (storage, { after = 0, limit = ANSWER_LIST_MAX,
       if (listed.size <= want) return { rows, removed, last, complete: true };
       if (rows.length >= limit) break;
     }
-    return { rows, removed, last, complete: false };
+    // `scanned` tells a list by question that an index would have saved this walk.
+    return { rows, removed, last, complete: false, ...(questions ? { scanned: true } : {}) };
   }
   // One row past the page says whether more follow, so a full last page ends the list.
   return { rows, removed, last, complete: scanned <= limit };
@@ -180,12 +197,17 @@ export const callAnswerStore = async (storage, operation, payload = {}) => {
     return ids && payloadIds ? readAnswers(storage, { ids, payloadIds }) : null;
   }
   if (operation === 'list') {
+    const questions = payload.questions === undefined ? null : idList(payload.questions);
+    if (payload.questions !== undefined && !questions) return null;
     return listAnswers(storage, {
       after: wholeNumber(payload.after, 0, Number.MAX_SAFE_INTEGER),
       limit: Math.max(1, wholeNumber(payload.limit, ANSWER_LIST_MAX, ANSWER_LIST_MAX)),
       responder: payload.responder,
+      questions,
     });
   }
+  const tally = callAnswerTally(storage, operation, payload);
+  if (tally !== undefined) return tally;
   if (operation === 'list-payloads') {
     return listAnswerPayloadIds(storage, {
       after: text(payload.after).slice(0, ID_MAX),

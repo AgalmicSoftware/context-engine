@@ -2346,7 +2346,9 @@ const handleCloudflareReadBatch = async ({ request, baseHeaders, deps, ...read }
   return new Response(JSON.stringify({ items }), { status: 200, headers });
 };
 
-const handleCloudflareList = async ({ request, agentQuestionList, env, config, slug, uploaderAddress, authScopes, baseHeaders, deps }) => {
+// `questionKeys`, from the answers-as-data route alone, narrows an answer list
+// to those questions where the session's coordinator keeps its answers.
+const handleCloudflareList = async ({ request, agentQuestionList, env, config, slug, uploaderAddress, authScopes, baseHeaders, deps, questionKeys = null }) => {
   const url = new URL(request.url);
   const listOptions = await readStorageListOptions({ request, url });
   if (!listOptions.ok) return responseJson(deps, { error: listOptions.error }, 400, baseHeaders);
@@ -2408,11 +2410,14 @@ const handleCloudflareList = async ({ request, agentQuestionList, env, config, s
         limit: mine ? MINE_LIST_KV_KEYS : limit - keys.length,
         // A coordinator answer store reads one person's answers from its own index.
         ...(mine && index.keepsAnswers?.(slug) ? { responder } : {}),
+        ...(questionKeys && !mine && resource === 'responses' && index.keepsAnswers?.(slug) ? { questions: questionKeys } : {}),
       });
     } catch {
       return responseJson(deps, { error: 'Cloudflare storage listing is unavailable.' }, 503, baseHeaders);
     }
     if (!Array.isArray(listed?.keys)) return responseJson(deps, { error: 'Cloudflare storage listing is unavailable.' }, 503, baseHeaders);
+    // The store walked its whole log for these questions: ask it to index them, off this request.
+    if (listed?.answersScanned) await index.askAnswerStore(slug, 'tally-kick', { slug: sessionSlugStorageKey(slug) }).catch(() => {});
     if (listed?.answerPosition != null) {
       answerPosition = listed.answerPosition;
       removedIds.push(...listed.answersRemoved);
@@ -3443,7 +3448,7 @@ export const storageRoute = async ({
     return sessionAnswersPage({
       request, config, address: uploaderAddress, baseHeaders,
       json: (body, status, headers) => responseJson(deps, body, status, headers),
-      list: (query) => handleCloudflareList({ ...read, request: new Request(`${origin}/storage/list?${query}`) }),
+      list: (query, questionKeys) => handleCloudflareList({ ...read, request: new Request(`${origin}/storage/list?${query}`), questionKeys }),
       readBatch: (ids) => handleCloudflareReadBatch({
         ...read, request: new Request(`${origin}/storage/read-batch`, { method: 'POST', body: JSON.stringify({ ids }) }),
       }),

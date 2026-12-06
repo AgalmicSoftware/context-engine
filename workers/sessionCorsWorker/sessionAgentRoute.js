@@ -25,6 +25,7 @@ import { readResponderHasAnswered } from './sessionWriteCoordinator.js';
 import { resolveAiDailyLimit } from './aiRateLimitPolicy.js';
 import { resolveAnonymousIpDailyLimit } from './anonymousRateLimitPolicy.js';
 import { RESULTS_ANALYSIS_SCAN_LIMITS } from './storageScanBudget.js';
+import { COUNTED_TYPES, memberAnswer, memberAnswersFromTally } from './resultsTally.js';
 import {
   authorizeCloudflareStorageResourceRead,
   createRequesterAccessChecks,
@@ -200,7 +201,6 @@ const readVisibleResults = async ({ env, slug, config, address, scopes, deps }) 
 // address couldn't have said either way, so it stays out. An answer to a
 // question with set options is the options chosen, which the prompt counts;
 // any other answer is what the person wrote.
-const COUNTED_TYPES = new Set(['binary', 'rating', 'multichoice']);
 // What a rating's numbers mean, such as "1 (Strongly agree) to 5 (Strongly disagree)".
 const scaleText = ({ scale } = {}) => {
   if (!scale) return '';
@@ -226,13 +226,17 @@ const UNAVAILABLE = new Map([[TOO_MANY_STORED, 'too_many'], [TOO_LARGE_STORED, '
 // that shows it; the agent's own answers are never given that. With `ids`,
 // each question says which it is, so an answer can link to it.
 export const readMemberAnswers = async ({ env, slug, config, optedOut, minAnswers = 1, writers = false, ids = false, deps }) => {
-  const source = await (deps.loadWorkerCanonicalResultsAnalysisSource || loadWorkerCanonicalResultsAnalysisSource)({ env, slug, config });
+  // An export names each answer's writer, so it needs every answer; the agent's
+  // own reading takes exact counts and a sample of what was written where the
+  // session is too large to read whole.
+  const source = await (deps.loadWorkerCanonicalResultsAnalysisSource || loadWorkerCanonicalResultsAnalysisSource)({ env, slug, config, sample: writers ? false : 'written' });
   if (!source?.ok) {
     if (source?.reason !== 'results_analysis_snapshot_limit') return null;
     return Object.hasOwn(LIMIT_SYMBOLS, source.limit) ? LIMIT_SYMBOLS[source.limit] : TOO_MUCH_STORED;
   }
   const leftOut = { optedOut: 0, withoutAddress: 0, belowMinAnswers: 0 };
   const questions = source.snapshot.questions.map((question) => ({ ...question, scale: scaleText(question) }));
+  if (source.tally) return await memberAnswersFromTally({ env, slug, source, questions, optedOut, minAnswers, ids }) || TOO_MANY_STORED;
   const byQuestion = new Map(questions.map((question) => [
     question.id,
     { id: lower(question.id), question: trim(question.prompt), scale: question.scale, counted: COUNTED_TYPES.has(question.type), answers: [] },
@@ -249,11 +253,7 @@ export const readMemberAnswers = async ({ env, slug, config, optedOut, minAnswer
       leftOut.optedOut += 1;
       return;
     }
-    const given = (Array.isArray(response.answer) ? response.answer : [response.answer]).map(trim).filter(Boolean);
-    const comment = trim(response.additional);
-    const answer = group.counted
-      ? { choices: given, text: comment }
-      : { choices: [], text: [given.join('; '), comment].filter(Boolean).join(' — ') };
+    const answer = memberAnswer(response, group.counted);
     if (answer.choices.length || answer.text) group.answers.push(writers ? { ...answer, from } : answer);
   });
   const answered = [...byQuestion.values()].filter((group) => group.answers.length);

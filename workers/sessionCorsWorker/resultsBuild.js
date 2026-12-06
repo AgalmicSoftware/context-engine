@@ -159,6 +159,8 @@ export const runResultsBuild = async ({
           aiQuestions: source.counts.aiInputQuestionCount,
           aiParticipants: source.counts.aiInputParticipantCount,
           questionsWithEvidence: source.counts.aiInputQuestionsWithEvidence ?? new Set(toArray(source.aiSnapshot?.responses).map((row) => row.questionId)).size,
+          // Only where the session was too large to read whole: the answers the build's sample was drawn from.
+          ...(source.counts.sampledResponseCount != null ? { sampledResponses: source.counts.sampledResponseCount } : {}),
         },
         ...composed.build,
       },

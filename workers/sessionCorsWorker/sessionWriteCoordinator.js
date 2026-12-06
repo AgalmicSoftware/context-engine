@@ -56,6 +56,7 @@ import { RESULTS_JOB_RUNNERS } from './resultsJobRunners.js';
 import { dispatchSessionAgentOptOutStore } from './sessionAgentOptOuts.js';
 import { dispatchSessionNamesStore } from './sessionNames.js';
 import { callAnswerStore, dispatchAnswerStore } from './answerStore.js';
+import { TALLY_ALARM_SOON_MS } from './answerTally.js';
 import { routeSessionAnswers, usesCoordinatorAnswers } from './answerStoreBinding.js';
 import { dispatchAgentSignInStore } from './agentSignInStore.js';
 import { dispatchSessionAgentHistoryStore } from './sessionAgentHistory.js';
@@ -1259,7 +1260,35 @@ export class SessionWriteCoordinator {
       await this.scheduleUploadReceiptCleanup();
     } finally {
       await resultsJobs;
+      await this.foldAnswerTally().catch(() => {});
     }
+  }
+
+  // Carries on a tally (answerTally.js) that a results view or a list by
+  // question found behind its answer log, and wakes again while it still is.
+  async foldAnswerTally() {
+    const TALLY_FAILURES_KEY = 'tally-fold-failures';
+    const status = await callAnswerStore(this.state.storage, 'tally-status');
+    const meta = status?.meta;
+    if (!meta?.slug || !(meta.clearing || !meta.sig || meta.at < status.end || status.journal.length)) return;
+    // The tally keeps the slug's storage key, as this object's config is kept;
+    // the default session's own slug is the empty one.
+    const { config } = await this.readCurrentSessionConfig(meta.slug);
+    if (!usesCoordinatorAnswers(config)) return;
+    const { foldSessionTally } = await import('./resultsTally.js');
+    const { more, failed } = await foldSessionTally({ env: this.env, slug: normalizeWorkerSessionSlug(meta.slug), config });
+    // A fold that failed waits longer each time, up to five minutes, rather than wake the alarm every second.
+    const failures = failed ? (Number(await this.state.storage.get(TALLY_FAILURES_KEY)) || 0) + 1 : 0;
+    if (failed) await this.state.storage.put(TALLY_FAILURES_KEY, failures);
+    else await this.state.storage.delete(TALLY_FAILURES_KEY);
+    if (!more || typeof this.state.storage.setAlarm !== 'function') return;
+    const nowMs = Number(this.now()) || Date.now();
+    const at = nowMs + (failed ? Math.min(5 * 60_000, 5000 * 2 ** Math.min(failures - 1, 6)) : 1000);
+    // An alarm another duty set for the next two minutes, or before this one,
+    // is kept, and the fold goes on when it runs: a fold never brings a
+    // waiting recheck forward, nor pushes other work back.
+    const scheduled = await this.state.storage.getAlarm?.();
+    if (!(scheduled > nowMs && scheduled <= Math.max(at, nowMs + TALLY_ALARM_SOON_MS))) await this.state.storage.setAlarm(at);
   }
 
   // An admin's results build, started or joined (`start`), or read (`status`),
