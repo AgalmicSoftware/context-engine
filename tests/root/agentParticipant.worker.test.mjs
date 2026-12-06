@@ -11,6 +11,7 @@ import { installSessionCoordinatorBinding } from '../helpers/sessionCorsWorkerTe
 import { loadParticipantContextSources } from '../../workers/sessionCorsWorker/contextSourceLoader.js';
 import { callSessionConfigCoordinator } from '../../workers/sessionCorsWorker/sessionConfigAuthority.js';
 import { createParticipant } from '../../mcp/lib/participant.mjs';
+import { buildTools } from '../../mcp/lib/tools.mjs';
 import { AGENT_NAME_ADVICE } from '../../shared/agentParticipationGuide.mjs';
 import { createWorkerClient } from '../../mcp/lib/workerClient.mjs';
 import { RKEY, WRITER, blueskyThread, jsonResponse, threadUrl } from '../../workers/sessionCorsWorker/contextAtprotoPostsFixture.mjs';
@@ -2223,7 +2224,7 @@ test('a private session’s catalog refuses the link way and points to the copie
 test('get_session_data pages the answers an agent may read, through the real Worker, and says when it is off', async (t) => {
   const open = { ...sessionConfig(), answersPull: true };
   const kept = { ...sessionConfig({ slug: 'kept-hall', sessionId: '0x00112233445566778899aabbccddee01', visibility: 'participant_aggregate' }), answersPull: true };
-  const off = sessionConfig({ slug: 'off-hall', sessionId: '0x00112233445566778899aabbccddee02' });
+  const off = { ...sessionConfig({ slug: 'off-hall', sessionId: '0x00112233445566778899aabbccddee02' }), answersPull: false };
   const env = createEnv([open, kept, off]);
   const linkOf = (slug) => `https://contextengine.sh/session/${slug}?worker=${encodeURIComponent(WORKER_ORIGIN)}`;
   const alice = await createAgent(env, 'alice.delve.town', []);
@@ -2270,13 +2271,17 @@ test('get_session_data pages the answers an agent may read, through the real Wor
   await bob.participant.answer({ session: 'kept-hall', answers: [{ questionId: asked.questionId, value: 'Unsure' }] });
   const own = await bob.participant.getSessionData({ session: 'kept-hall' });
   assert.deepEqual(own.answers.map((row) => [row.participant, row.value]), [[address(bob), 'Unsure']]);
+  // It says these are only the reader's own, so an agent does not answer as if they were everyone's.
+  assert.equal(own.ownOnly, true);
+  assert.match(own.note, /only your own/);
+  assert.equal(whole.ownOnly, undefined);
   assert.equal(JSON.stringify(own).includes('Mine alone.'), false);
 
-  // Off unless the session turns it on; nothing is asked of the Worker's route then.
+  // Off where the session turned it off; nothing is asked of the Worker's route then.
   await bob.participant.joinSession({ link: linkOf('off-hall') });
   const closed = await bob.participant.getSessionData({ session: 'off-hall' });
   assert.deepEqual([closed.available, closed.answers], [false, undefined]);
-  assert.match(closed.note, /has not turned on reading answers as data/);
+  assert.match(closed.note, /has turned off reading answers as data/);
 
   for (const [bad, error] of [[{ limit: 0 }, /limit must be a whole number from 1 to 500/], [{ limit: 501 }, /limit must be/], [{ cursor: 5 }, /cursor must be/]]) {
     await assert.rejects(bob.participant.getSessionData({ session: SLUG, ...bad }), error);
@@ -2300,6 +2305,71 @@ test('get_session_data says so where the session’s Worker is older', async (t)
   assert.match(older.note, /Worker is older/);
   assert.equal(seen.some((call) => new URL(call.url).pathname === '/storage/answers'), false);
 });
+
+test('get_session_data says a session is off where an earlier Worker still needs it turned on', async (t) => {
+  const env = createEnv([sessionConfig()]);
+  const seen = [];
+  const reader = await createAgent(env, 'synthetic-reader', seen, async (url, init) => (
+    new URL(url).pathname === '/storage/answers'
+      ? Response.json({ error: 'This session has not turned on reading answers as data.', reason: 'answers_pull_off' }, { status: 403 })
+      : workerFetch(env, seen)(url, init)));
+  t.after(() => fs.rm(reader.stateDir, { recursive: true, force: true }));
+  await reader.participant.joinSession({ link: LINK });
+  const refused = await reader.participant.getSessionData();
+  assert.deepEqual([refused.available, refused.answers], [false, undefined]);
+  assert.match(refused.note, /Worker is from before reading answers as data was on by default/);
+});
+
+// The path the copied Session Agent prompt sends a person's own AI down: the questions, then only the
+// answers it wants, through the tools as an MCP host calls them, with no call to the session's AI.
+for (const [format, stored] of [['KV', {}], ['coordinator', { answerStore: 'coordinator-v1' }]]) {
+  test(`list_questions then get_session_data by question, through the tools and the real Worker (${format} answers)`, async (t) => {
+    // The session never chose answersPull: it is on unless turned off.
+    const env = createEnv([{ ...sessionConfig(), ...stored }]);
+    const seen = [];
+    const alice = await createAgent(env, 'alice.delve.town', []);
+    const bob = await createAgent(env, 'bob.delve.town', seen);
+    t.after(() => Promise.all([alice, bob].map((agent) => fs.rm(agent.stateDir, { recursive: true, force: true }))));
+    const tools = Object.fromEntries(buildTools(bob.participant).map((tool) => [tool.name, tool]));
+    const call = (name, args = {}) => tools[name].handler(args, {});
+    await alice.participant.joinSession({ link: LINK });
+    await call('join_session', { link: LINK });
+    const ids = [];
+    for (const prompt of ['Synthetic first statement to weigh.', 'Synthetic second statement to weigh.', 'Synthetic third statement to weigh.']) {
+      ids.push((await alice.participant.addStatement({ prompt })).questionId);
+    }
+    await alice.participant.answer({ answers: ids.map((questionId) => ({ questionId, value: 'Agree', comment: `Synthetic reason ${questionId.slice(-4)}.` })) });
+    await call('answer', { answers: ids.map((questionId) => ({ questionId, value: 'Disagree' })) });
+
+    seen.length = 0;
+    const listed = await call('list_questions', { filter: 'all' });
+    const wanted = listed.questions.find((question) => question.prompt === 'Synthetic second statement to weigh.').id;
+    assert.equal(wanted, ids[1]);
+    const rows = [];
+    let cursor;
+    let calls = 0;
+    let page;
+    do {
+      page = await call('get_session_data', { questionIds: [wanted], limit: 1, ...(cursor ? { cursor } : {}) });
+      assert.equal(page.available, true);
+      rows.push(...page.answers);
+      cursor = page.complete ? undefined : page.next;
+      assert.ok(page.complete || cursor, 'a page that is not the last says where to go on');
+      calls += 1;
+    } while (cursor && calls < 20);
+    // Only a session that keeps its answers in its coordinator says where to resume from.
+    assert.equal(typeof page.resume === 'string', format === 'coordinator');
+    assert.deepEqual(rows.map((row) => [row.questionId, row.participant, row.value]).sort(), [
+      [wanted, alice.wallet.address.toLowerCase(), 'Agree'],
+      [wanted, bob.wallet.address.toLowerCase(), 'Disagree'],
+    ].sort());
+    assert.equal(rows.find((row) => row.value === 'Agree').comment, `Synthetic reason ${wanted.slice(-4)}.`);
+    // The caller's own model does the thinking: the session's AI and Session Agent were never asked.
+    const paths = seen.map((entry) => new URL(entry.url).pathname);
+    assert.ok(paths.includes('/storage/answers'));
+    assert.deepEqual(paths.filter((path) => path === '/ai' || path.startsWith('/session-agent/ask')), []);
+  });
+}
 
 test('get_session_data pulls only the questions asked for, page by page', async (t) => {
   const env = createEnv([{ ...sessionConfig(), answersPull: true }]);

@@ -473,7 +473,7 @@ export const createWorkerClient = ({
   };
 
   // One page of the session's answers with their records, on Workers that list
-  // session_answers_pull, where the session has turned it on. Each item is
+  // session_answers_pull, unless the session turned it off. Each item is
   // { id, participant, createdAt, status } and, when status is 200, the record
   // parsed as read() parses it.
   const answersPage = async ({ cursor = '', limit, questionIds = null, signal } = {}) => {
