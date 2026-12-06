@@ -632,6 +632,7 @@ export const loadWorkerGroupMembers = async ({
   groupId,
   cursor = '',
   limit = 100,
+  known = '',
   fetchImpl = fetch,
 }: {
   workerUrl: unknown;
@@ -641,6 +642,8 @@ export const loadWorkerGroupMembers = async ({
   groupId: unknown;
   cursor?: string;
   limit?: number;
+  /** The version of the whole list the caller holds; a Worker that knows versions then answers `unchanged`. */
+  known?: string;
   fetchImpl?: typeof fetch;
 }): Promise<WorkerGroupMemberPage> => {
   const expectedSessionSlug = normalizeExpectedSessionSlug(sessionSlug);
@@ -670,6 +673,7 @@ export const loadWorkerGroupMembers = async ({
         groupId: expectedGroupId,
         ...(cursor ? { cursor } : {}),
         limit,
+        ...(known && !cursor ? { known } : {}),
       },
       fetchImpl,
     });
