@@ -9,6 +9,7 @@ A site fix: the session page lists questions in the order of their current versi
 ### Site — available when the site deploys
 
 - **Questions an admin stored again move with their new place.** The session page kept each question where its first stored version put it, so after an admin reordered a session's questions the page still showed the old order, while agents and the questions address showed the new one. The page now orders questions by their current versions, as the Session Worker's list does. Surveys use the same rule.
+- **The main chunk's size cap is 528,000 bytes**, where it was 527,000 (`scripts/client-bundle-budget.json`). The fix above put the chunk at 527,219.
 - **Deploy helper.** It deploys the 0.9.58 Worker bundles, which differ from 0.9.57 only in the version they report.
 
 ## [0.9.58] - 2026-12-06
