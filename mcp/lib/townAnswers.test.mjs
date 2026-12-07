@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -517,11 +517,19 @@ test('one account that can’t be entered does not stop the others', async () =>
 
 // A Session Worker's routes, as far as joining, listing and answering use them.
 const fixture = JSON.parse(await readFile(new URL('../../tests/fixtures/worker-compat/previous-minor.json', import.meta.url), 'utf8'));
-const fakeWorker = (config = fixture.config) => {
+// `features` are what its /capabilities lists; manual input's grant is given to whoever asks, as the real
+// Worker's own tests cover who may.
+const fakeWorker = (config = fixture.config, { features = ['manual_input_v1'] } = {}) => {
   const payloads = new Map(QUESTIONS.slice(0, 6).map((question, index) => [`q${index}`, { ...question, sessionSlug: config.slug, sessionId: config.sessionId }]));
   const uploads = [];
-  const answer = (url, body) => {
+  const grants = [];
+  const answer = (url, body, headers = {}) => {
     if (url.pathname === '/session-config') return Response.json({ config });
+    if (url.pathname === '/capabilities') return Response.json({ features });
+    if (url.pathname === '/manual-input/grant') {
+      grants.push(JSON.parse(body).source);
+      return Response.json({ grant: `mi1.fixture.${grants.length}`, expiresAt: Math.floor(Date.now() / 1000) + 900 });
+    }
     if (url.pathname === '/auth/nonce') return Response.json({ nonce: 'fixtureNonce12345' });
     if (url.pathname === '/auth/login') return Response.json({ token: 'fixture-token' });
     if (url.pathname === '/groups/list') return Response.json({ groups: [] });
@@ -535,12 +543,12 @@ const fakeWorker = (config = fixture.config) => {
     }
     if (url.pathname === '/storage/list') return Response.json({ items: [], listComplete: true });
     if (url.pathname === '/storage/upload') {
-      uploads.push(JSON.parse(body));
+      uploads.push({ ...JSON.parse(body), grant: new Headers(headers).get('X-CE-Manual-Input') || '' });
       return Response.json({ storageRef: { backend: 'cloudflare', resource: 'responses', id: `a${uploads.length}`, createdAt: new Date().toISOString() } });
     }
     return Response.json({ error: `Unexpected route: ${url.pathname}` }, { status: 404 });
   };
-  return { uploads, answer };
+  return { uploads, grants, answer };
 };
 
 // The same path through the MCP's own participant code and a Session Worker's routes, so the
@@ -590,23 +598,53 @@ test('a reply is entered through a real participant, and entering it twice store
   assert.equal(uploads.length, 4);
 });
 
+test('an importer is told when the session’s Worker is from before manual input, or has it off', async (t) => {
+  const stateDir = await mkdtemp(join(tmpdir(), 'ce-town-answers-grant-'));
+  t.after(() => rm(stateDir, { recursive: true, force: true }));
+  const { slug, corsWorkerUrl } = fixture.config;
+  const link = `https://contextengine.sh/session/${slug}?worker=${encodeURIComponent(corsWorkerUrl)}`;
+  const source = `https://delve.town/profile/${HOST}/post/${RKEY}`;
+  const importer = async (folder, worker) => {
+    const dir = join(stateDir, folder);
+    const { wallet } = await loadOrCreateWallet(dir);
+    const participant = createParticipant({
+      wallet, fetchImpl: async (input, init = {}) => worker.answer(new URL(input), init.body, init.headers),
+      config: { stateDir: dir, profile: {}, appOrigin: 'https://contextengine.sh', trustedAppOrigins: ['https://contextengine.sh'] },
+    });
+    await participant.joinSession({ link });
+    return participant;
+  };
+  const older = fakeWorker({ ...fixture.config, manualInputEnabled: true }, { features: [] });
+  await assert.rejects((await importer('older', older)).manualInputGrant({ session: link, source }), /Worker is from before manual input/);
+  const off = fakeWorker();
+  await assert.rejects((await importer('off', off)).manualInputGrant({ session: link, source }), /doesn’t have manual input switched on/);
+  assert.deepEqual([older.grants, off.grants], [[], []]);
+  const on = fakeWorker({ ...fixture.config, manualInputEnabled: true });
+  assert.deepEqual(Object.keys(await (await importer('on', on)).manualInputGrant({ session: link, source })), ['grant', 'expiresAt']);
+  assert.deepEqual(on.grants, [source]);
+});
+
 test('the tool drafts the post, shows what a saved thread would enter, and enters it only when told to', async (t) => {
   const stateDir = await mkdtemp(join(tmpdir(), 'ce-town-answers-cli-'));
   t.after(() => rm(stateDir, { recursive: true, force: true }));
   const server = createServer(async (request, response) => {
     let body = '';
     for await (const chunk of request) body += chunk;
-    const answer = await worker.answer(new URL(request.url, 'http://localhost'), body);
+    const answer = await worker.answer(new URL(request.url, 'http://localhost'), body, request.headers);
     response.writeHead(answer.status, { 'content-type': 'application/json' }).end(await answer.text());
   });
   await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve); });
   t.after(() => server.close());
   const origin = `http://localhost:${server.address().port}`;
-  const worker = fakeWorker({ ...fixture.config, corsWorkerUrl: origin, allowOrigins: ['http://localhost:3000'] });
+  const settings = { ...fixture.config, corsWorkerUrl: origin, allowOrigins: ['http://localhost:3000'] };
+  const worker = fakeWorker(settings);
   const link = `http://localhost:3000/session/${SLUG}?worker=${encodeURIComponent(origin)}`;
-  const run = (...args) => promisify(execFile)(process.execPath, [fileURLToPath(new URL('../bin/town-answers.mjs', import.meta.url)), ...args, '--state', stateDir], {
-    env: { PATH: process.env.PATH, CE_MCP_ALLOW_LOCAL_WORKERS: '1', CE_MCP_APP_ORIGIN: 'http://localhost:3000' },
+  // A key made for this test, standing for one of the session's admins.
+  const adminKey = `0x${'5a'.repeat(32)}`;
+  const runWith = (extra, ...args) => promisify(execFile)(process.execPath, [fileURLToPath(new URL('../bin/town-answers.mjs', import.meta.url)), ...args, '--state', stateDir], {
+    env: { PATH: process.env.PATH, CE_MCP_ALLOW_LOCAL_WORKERS: '1', CE_MCP_APP_ORIGIN: 'http://localhost:3000', ...extra },
   });
+  const run = (...args) => runWith({ CE_TOWN_ANSWERS_ADMIN_KEY: adminKey }, ...args);
 
   const introFile = join(stateDir, 'intro.txt');
   await writeFile(introFile, 'A session for the town.\n');
@@ -627,10 +665,37 @@ test('the tool drafts the post, shows what a saved thread would enter, and enter
   assert.match(shown.stdout, /Nothing was entered\. Run again with --enter/);
   assert.equal(worker.uploads.length, 0);
 
-  const entered = await run('read', '--session', link, '--post', post, '--thread-file', threadFile, '--only', '@Wren.delve.town', '--enter');
+  // Entering is an admin's manual input: without an admin's key, or where the session has it off, nothing is entered.
+  const enterWren = ['read', '--session', link, '--post', post, '--thread-file', threadFile, '--only', '@Wren.delve.town', '--enter'];
+  for (const key of [undefined, 'not a key', `0x${'0'.repeat(64)}`]) {
+    await assert.rejects(runWith(key === undefined ? {} : { CE_TOWN_ANSWERS_ADMIN_KEY: key }, ...enterWren),
+      (error) => error.code === 1 && /CE_TOWN_ANSWERS_ADMIN_KEY (to the private key of one of the session’s admins|is not a valid private key)/.test(error.stderr) &&
+        !error.stderr.includes('not a key') && !error.stderr.includes('CE_MCP_PRIVATE_KEY'));
+  }
+  await assert.rejects(run(...enterWren), (error) => error.code === 1 && /doesn’t have manual input switched on/.test(error.stderr));
+  assert.deepEqual([worker.uploads.length, worker.grants.length], [0, 0]);
+  assert.deepEqual(await readdir(join(stateDir, 'accounts')).catch(() => []), []);
+
+  settings.manualInputEnabled = true;
+  const entered = await run(...enterWren);
   assert.doesNotMatch(entered.stdout, /robin/);
+  const source = `https://delve.town/profile/${HOST}/post/${RKEY}`;
+  assert.match(entered.stdout, new RegExp(`Entered as manual input from ${source.replaceAll('.', '\\.')}:`));
   assert.match(entered.stdout, /wren on Delvetown: 1 entered, 0 already there, 0 statements added/);
   assert.equal(worker.uploads.length, 1);
+  // The record says which post it was entered from, and went with the grant asked for as the admin.
+  assert.deepEqual(worker.grants, [source]);
+  assert.equal(worker.uploads[0].grant, 'mi1.fixture.1');
+  assert.deepEqual(JSON.parse(worker.uploads[0].data).participant.manualInput, { source });
+  // The admin's key is used from the environment and kept nowhere, and shows in nothing the tool printed.
+  const kept = await Promise.all((await readdir(stateDir, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile())
+    .map((entry) => readFile(join(entry.parentPath ?? entry.path, entry.name), 'utf8')));
+  assert.equal(kept.some((file) => file.includes(adminKey.slice(2))), false);
+  assert.equal(`${entered.stdout}${entered.stderr}`.includes(adminKey.slice(2)), false);
+  // Another of the session's admins can run the tool on the same state folder: each has a folder of their own.
+  const second = await runWith({ CE_TOWN_ANSWERS_ADMIN_KEY: `0x${'6b'.repeat(32)}` }, ...enterWren);
+  assert.match(second.stdout, /wren on Delvetown: 0 entered, 1 already there/);
+  assert.equal((await readdir(join(stateDir, 'admin'))).length, 2);
 
   // A name that matches no one, or an empty one, stops the tool before anything is entered.
   for (const value of ['wrenn.delve.town', '@', '']) {

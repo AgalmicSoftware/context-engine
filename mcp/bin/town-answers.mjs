@@ -6,16 +6,23 @@
 //
 //   node mcp/bin/town-answers.mjs draft --session <link> [--intro <file>] [--statements-only]
 //   node mcp/bin/town-answers.mjs read --session <link> --post <link> [--only <handle|did>]... [--enter]
+//
+// --enter is an admin's manual input: the session must have manual input switched on, and the key of one of
+// its admins is read from CE_TOWN_ANSWERS_ADMIN_KEY, in the environment only.
 import { readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { ethers } from 'ethers';
+import { MANUAL_INPUT_GRANT_TTL_SECONDS } from '../../shared/manualInput.mjs';
 import { loadOrCreateWallet } from '../lib/agentState.mjs';
 import { readConfig } from '../lib/config.mjs';
 import { createParticipant } from '../lib/participant.mjs';
 import {
-  enterTownAnswers, fetchTownThread, listAllQuestions, planTownAnswers, readTownThread, renderTownPost, townPostLinkOf,
+  enterTownAnswers, fetchTownThread, listAllQuestions, planTownAnswers, readTownThread, renderTownPost, townPostLinkOf, townPostSource,
 } from '../lib/townAnswers.mjs';
+
+const ADMIN_KEY_ENV = 'CE_TOWN_ANSWERS_ADMIN_KEY';
 
 const USAGE = `Usage:
   town-answers draft --session <link> [--intro <file>] [--statements-only]
@@ -25,20 +32,59 @@ const USAGE = `Usage:
       Reads the replies to that post and prints what they would enter. With --enter, enters it:
       each account as its own participant, sending only what the session does not already hold.
       Replies to a post that asked for statements only are listed and never entered.
+      --enter is an admin's manual input. The session must have manual input switched on in its
+      settings, and ${ADMIN_KEY_ENV} must hold the private key of one of its admins: it is read from
+      the environment, used to ask the session for leave to enter from that post, and never stored.
 
   --state <dir>        Where each account's key and joined sessions are kept (default ~/.context-engine-town-answers).
   --thread-file <file> Read the thread from a saved getPostThread answer, not from the town.`;
 
 // A participant of this tool's own: `name` and `platform` are what its answers carry, set by the host.
-const openParticipant = async ({ stateDir, name = '', platform = '' }) => {
+// `privateKey` is used in place of a key file and never written; `manualInput` marks what it stores.
+const openParticipant = async ({ stateDir, name = '', platform = '', privateKey = '', manualInput = null }) => {
   const { privateKey: _unused, ...config } = readConfig({
     CE_MCP_STATE_DIR: stateDir,
     CE_MCP_DISPLAY_NAME: name,
     CE_MCP_PLATFORM: platform,
     ...Object.fromEntries(['CE_MCP_APP_ORIGIN', 'CE_MCP_ALLOW_LOCAL_WORKERS'].filter((key) => process.env[key]).map((key) => [key, process.env[key]])),
   });
-  const { wallet } = await loadOrCreateWallet(stateDir);
-  return createParticipant({ config, wallet });
+  const { wallet } = await loadOrCreateWallet(stateDir, privateKey ? { privateKey } : {});
+  return createParticipant({ config, wallet, ...(manualInput ? { manualInput } : {}) });
+};
+
+// The session's leave to enter answers from `source`, asked for as one of its admins and renewed as it runs out.
+// The first call fails, before anything is entered, where manual input is off or the key is not an admin's.
+const manualInputFrom = async ({ state, link, source }) => {
+  const privateKey = (process.env[ADMIN_KEY_ENV] || '').trim();
+  if (!/^0x[0-9a-fA-F]{64}$/.test(privateKey)) {
+    throw new Error(`--enter is an admin’s manual input: set ${ADMIN_KEY_ENV} to the private key of one of the session’s admins (0x and 64 hexadecimal digits).`);
+  }
+  let address;
+  try {
+    address = new ethers.Wallet(privateKey).address.toLowerCase();
+  } catch {
+    // Never quote the value.
+    throw new Error(`${ADMIN_KEY_ENV} is not a valid private key.`);
+  }
+  // A folder per admin, so another admin can run the tool on the same state. It holds no key.
+  const admin = await openParticipant({ stateDir: path.join(state, 'admin', address), privateKey });
+  if (!(await listAllQuestions(admin, link)).joined) {
+    const joined = await admin.joinSession({ link });
+    if (joined.signedIn === false) throw new Error(`Could not sign in to the session as its admin: ${joined.readOnlyReason || 'no reason given'}`);
+  }
+  // Renewed a minute early, by this machine's own count of the grant's life as well as the Worker's stated end,
+  // so a clock that runs behind the Worker's doesn't keep sending a grant that has ended.
+  let held = { grant: '', until: 0 };
+  const grant = async () => {
+    if (Date.now() >= held.until) {
+      const asked = Date.now();
+      const made = await admin.manualInputGrant({ session: link, source });
+      held = { grant: made.grant, until: Math.min(asked + MANUAL_INPUT_GRANT_TTL_SECONDS * 1000, made.expiresAt * 1000) - 60_000 };
+    }
+    return held.grant;
+  };
+  await grant();
+  return { source, grant };
 };
 
 const count = (number, one, many) => `${number} ${number === 1 ? one : many}`;
@@ -116,14 +162,17 @@ const main = async () => {
     return 0;
   }
 
+  const source = townPostSource(thread);
+  if (!source) throw new Error('That post’s address can’t be given to the session as the source of its answers.');
+  const manualInput = await manualInputFrom({ state, link: values.session, source });
   const outcomes = await enterTownAnswers({
     plan,
     link: values.session,
     openParticipant: (account) => openParticipant({
-      stateDir: path.join(state, 'accounts', encodeURIComponent(account.did)), name: account.name, platform: `${town} reply`,
+      stateDir: path.join(state, 'accounts', encodeURIComponent(account.did)), name: account.name, platform: `${town} reply`, manualInput,
     }),
   });
-  say('\nEntered:');
+  say(`\nEntered as manual input from ${source}:`);
   for (const outcome of outcomes) {
     say(`  ${outcome.name || outcome.did}: ${outcome.entered} entered, ${outcome.unchanged} already there, ` +
       `${count(outcome.added, 'statement', 'statements')} added${outcome.failed.length ? `, ${outcome.failed.length} not done` : ''}`);

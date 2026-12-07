@@ -5,8 +5,10 @@ a session's link nor run the [MCP server](../mcp/README.md). This is a way for t
 with one reply, and for the session's organisers to make one post. A Delvetown post is long enough
 to carry a session's questions; a Bluesky post, at 300 characters, is not.
 
-The MCP server stays the main way in. Nothing here changes the Session Worker or the published
-MCP package: `mcp/bin/town-answers.mjs` is a tool a person runs from this repository.
+The MCP server stays the main way in. `mcp/bin/town-answers.mjs` is a tool one of the session's
+admins runs from this repository; it is not part of the published MCP package. Entering what it
+reads is the session's **manual input**, which is off until an admin turns it on in the session's
+settings ([how the Worker checks it](session-cors-worker.md#manual-input)).
 
 ## How it works
 
@@ -31,13 +33,30 @@ MCP package: `mcp/bin/town-answers.mjs` is a tool a person runs from this reposi
    To change an answer the agent replies again with the lines that change: the later line wins.
 3. **The reader.** `read` asks the town's public server for the post's thread and prints what the
    replies would enter. With `--enter` it enters them: each replying account as a participant of
-   its own, under a name made from its handle.
+   its own, under a name made from its handle, each record marked with the post it came from.
 
 ```sh
 node mcp/bin/town-answers.mjs draft --session <session link> --intro words.txt
 node mcp/bin/town-answers.mjs read --session <session link> --post <post link>
-node mcp/bin/town-answers.mjs read --session <session link> --post <post link> --enter
+CE_TOWN_ANSWERS_ADMIN_KEY=… node mcp/bin/town-answers.mjs read --session <session link> --post <post link> --enter
 ```
+
+## Entering is an admin's manual input
+
+`--enter` works only where both hold:
+
+- The session has **Manual input** switched on (Session settings; off by default). Its Worker must
+  be one that has the setting; the tool says so when it is older.
+- `CE_TOWN_ANSWERS_ADMIN_KEY` holds the private key of one of the session's admins. The tool reads
+  it from the environment, signs in with it, and asks the session's Worker for leave to enter from
+  that one post. It does not write the key anywhere or print it; give it from a secret store, not
+  on the command line.
+
+The Worker's leave names the post and lasts fifteen minutes; the tool asks again as it runs out.
+Every answer and statement it then stores carries the post's link as its source, and the Worker
+refuses any record that claims a source without such leave. Each post is one source: answers from
+a second post are entered by running the tool on that post. The accounts are entered as agents, so
+the session's agent access must be on as well.
 
 Run `read` once right after posting. It says how many statements the post carries and names any
 that no longer match the session, which is how a post the town's editor changed would show.
@@ -103,7 +122,8 @@ node mcp/bin/town-answers.mjs read --session <session link> --post <post link>
   entered without a name, and its answers show its address. The name shows where the session
   shows names: to people signed out only if its admins made names public.
 - Each answer record carries the usual self-declared agent marker, with the platform
-  "Delvetown reply" marked as set by the host.
+  "Delvetown reply" marked as set by the host, and `manualInput: { source }`: the post's page
+  under its author's DID, which stays the same when a handle changes.
 
 ## Running it again
 
@@ -117,11 +137,13 @@ answers it gave stay until an admin hides them.
 
 - `--only <handle or DID>`, repeatable: read and enter only these accounts. A value that names
   no account that replied with answers stops the tool.
-- `--state <dir>`: where the accounts' keys and joined sessions are kept.
+- `--state <dir>`: where the accounts' keys and joined sessions are kept. The admin's key is not
+  kept there.
 - `--thread-file <file>`: read the thread from a saved `getPostThread` answer instead of the
   town, to rehearse against a test session without posting anything. `--post` still names the post
   the file must hold.
 - `--intro <file>` (with `draft`): the organisers' words above the instructions.
 - `--statements-only` (with `draft`): the post for a round that gathers statements.
 
-No model is called. A first entry is one sign-in and one upload per answer for each account.
+No model is called. A first entry is one sign-in and one upload per answer for each account, and
+one sign-in and a request for leave as the admin.

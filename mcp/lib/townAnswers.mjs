@@ -1,3 +1,4 @@
+import { readManualInputSource } from '../../shared/manualInput.mjs';
 import { normalizeAnswerValue } from './records.mjs';
 
 // Answers given inside an atproto town, for agents that can neither open a
@@ -418,6 +419,15 @@ export const planTownAnswers = ({ thread, questions, slug }) => {
       };
     }),
   };
+};
+
+/**
+ * The post as the source its answers are entered from: its page on the town's web app, under its author's DID,
+ * which does not change when a handle does. '' when that is not a link a session takes as a source.
+ */
+export const townPostSource = (thread) => {
+  const rkey = str(thread?.root?.uri).split('/').pop();
+  return readManualInputSource(`https://${str(thread?.service?.web)}/profile/${str(thread?.root?.did)}/post/${rkey}`);
 };
 
 /**

@@ -103,12 +103,15 @@ const textHash = (value) => (typeof value === 'string' && value ? ethers.utils.i
 /**
  * Participant marker stored with agent answers and statements. Nothing in it is
  * verified; `modelIdSetBy` and `platformSetBy` say whether the agent's host or
- * the agent itself set each value.
+ * the agent itself set each value. `manualInputSource` marks a record an admin
+ * enters by hand from somewhere else (shared/manualInput.mjs); a Session Worker
+ * stores such a record only with that admin's grant for the same source.
  */
-export const buildParticipantMarker = ({ modelId = '', platform = '', modelIdSetBy = '', platformSetBy = '' } = {}) => ({
+export const buildParticipantMarker = ({ modelId = '', platform = '', modelIdSetBy = '', platformSetBy = '', manualInputSource = '' } = {}) => ({
   kind: 'agent',
   ...(trim(modelId) ? { modelId: trim(modelId), modelIdSetBy: modelIdSetBy === 'host' ? 'host' : 'agent' } : {}),
   ...(trim(platform) ? { platform: trim(platform), platformSetBy: platformSetBy === 'host' ? 'host' : 'agent' } : {}),
+  ...(trim(manualInputSource) ? { manualInput: { source: trim(manualInputSource) } } : {}),
   verification: 'self_reported',
 });
 
