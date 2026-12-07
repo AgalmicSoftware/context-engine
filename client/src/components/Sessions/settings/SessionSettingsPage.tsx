@@ -56,6 +56,7 @@ import {
   readWorkerShowsPublicNames,
   readWorkerReadsSessionLinks,
   readWorkerHasAgentSignIn,
+  readWorkerTakesManualInput,
   readWorkerTakesFeedback,
 } from '../../../domains/worker/workerRelease';
 import { workerOffersGroupJoinChoices } from '@ce-shared/workerGroupJoin.mjs';
@@ -91,6 +92,7 @@ import {
   SettingsNamesPublicField,
   SettingsAgentParticipationField,
   SettingsAgentSignInLinksField,
+  SettingsManualInputField,
   SettingsQuestionListFields,
   SettingsSbtFields,
 } from './SettingsListFields';
@@ -254,6 +256,8 @@ const SessionSettingsPage = ({
   // Whether it takes feedback about the app; an older one shows no Feedback section here or button on the session page.
   const [workerTakesFeedback, setWorkerTakesFeedback] = useState(false);
   const [workerHasAgentSwitch, setWorkerHasAgentSwitch] = useState(false);
+  // Whether it takes answers admins enter from elsewhere; an older one would refuse the setting, so it isn't offered there.
+  const [workerTakesManualInput, setWorkerTakesManualInput] = useState(false);
   // Whether it keeps context cards; an older one would refuse the setting, so it isn't offered there.
   const [workerKeepsCards, setWorkerKeepsCards] = useState(false);
   // Whether it can show names to people signed out; an older one would refuse the setting, so it isn't offered there.
@@ -289,6 +293,7 @@ const SessionSettingsPage = ({
     setWorkerKeepsDraftText(null);
     setWorkerTakesFeedback(false);
     setWorkerHasAgentSwitch(false);
+    setWorkerTakesManualInput(false);
     setWorkerKeepsCards(false);
     setWorkerShowsPublicNames(false);
     setWorkerReadsLinks(false);
@@ -320,6 +325,9 @@ const SessionSettingsPage = ({
     });
     void readWorkerHasAgentSignIn(workerOrigin, sessionSlug, fetchImpl).then((has) => {
       if (!stale) setWorkerHasAgentSwitch(has);
+    });
+    void readWorkerTakesManualInput(workerOrigin, sessionSlug, fetchImpl).then((takes) => {
+      if (!stale) setWorkerTakesManualInput(takes);
     });
     void readWorkerCountsAiLimit(workerOrigin, sessionSlug, fetchImpl).then((counts) => {
       if (!stale) setWorkerCountsAiLimit(counts);
@@ -834,7 +842,7 @@ const SessionSettingsPage = ({
             </p>
           }
         />
-        {capabilities.isWorkerCanonical && workerHasAgentSwitch ? (
+        {capabilities.isWorkerCanonical && (workerHasAgentSwitch || workerTakesManualInput) ? (
           <section
             className={styles.section}
             aria-labelledby="ce-settings-agents-title"
@@ -843,10 +851,11 @@ const SessionSettingsPage = ({
             <h2 id="ce-settings-agents-title" className={styles.sectionTitle}>
               {tr('AI agents')}
             </h2>
-            <SettingsAgentParticipationField draft={draft} onChange={updateDraft} />
-            {draft.agentParticipationEnabled !== false ? (
+            {workerHasAgentSwitch ? <SettingsAgentParticipationField draft={draft} onChange={updateDraft} /> : null}
+            {workerHasAgentSwitch && draft.agentParticipationEnabled !== false ? (
               <SettingsAgentSignInLinksField draft={draft} onChange={updateDraft} />
             ) : null}
+            {workerTakesManualInput ? <SettingsManualInputField draft={draft} onChange={updateDraft} /> : null}
           </section>
         ) : null}
         {capabilities.isWorkerCanonical && workerTakesFeedback ? (

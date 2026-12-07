@@ -4,6 +4,7 @@ import {
   INTERVIEW_QUESTION_ORDER_FEATURE,
   INTERVIEW_VOICE_CONTEXT_FEATURE,
 } from '@ce-shared/realtimeInterviewConfig.mjs';
+import { MANUAL_INPUT_FEATURE } from '@ce-shared/manualInput.mjs';
 
 import { readWorkerCapabilities } from '../../utilities/worker/workerCapabilities';
 
@@ -69,6 +70,20 @@ export const readWorkerShowsPublicNames = async (
   if (!workerOrigin) return false;
   const found = await readWorkerCapabilities(workerOrigin, sessionSlug, fetchImpl ? { fetchImpl } : {});
   return found.features.includes('session_names_public_v1');
+};
+
+/**
+ * Whether the Session Worker takes answers its admins enter from somewhere else; false when it can't be read. An
+ * older one would refuse the setting.
+ */
+export const readWorkerTakesManualInput = async (
+  workerOrigin: string,
+  sessionSlug: string,
+  fetchImpl?: typeof fetch,
+): Promise<boolean> => {
+  if (!workerOrigin) return false;
+  const found = await readWorkerCapabilities(workerOrigin, sessionSlug, fetchImpl ? { fetchImpl } : {});
+  return found.features.includes(MANUAL_INPUT_FEATURE);
 };
 
 /** Whether the Session Worker keeps context cards; false when it can't be read. An older one would refuse the setting. */

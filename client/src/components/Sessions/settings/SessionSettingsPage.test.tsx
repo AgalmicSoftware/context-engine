@@ -46,11 +46,15 @@ jest.mock('../../../domains/sessions/registry/sessionRegistryAdminPorts', () => 
 const mockCountsAiLimit = jest.fn();
 const mockRunsWorkersAi = jest.fn();
 const mockShowsPublicNames = jest.fn();
+const mockHasAgentSignIn = jest.fn();
+const mockTakesManualInput = jest.fn();
 jest.mock('../../../domains/worker/workerRelease', () => ({
   ...(jest.requireActual('../../../domains/worker/workerRelease') as object),
   readWorkerCountsAiLimit: (...args: unknown[]) => mockCountsAiLimit(...args),
   readWorkerRunsWorkersAi: (...args: unknown[]) => mockRunsWorkersAi(...args),
   readWorkerShowsPublicNames: (...args: unknown[]) => mockShowsPublicNames(...args),
+  readWorkerHasAgentSignIn: (...args: unknown[]) => mockHasAgentSignIn(...args),
+  readWorkerTakesManualInput: (...args: unknown[]) => mockTakesManualInput(...args),
 }));
 
 jest.mock('./sessionSettingsWallet', () => ({
@@ -125,6 +129,8 @@ describe('SessionSettingsPage', () => {
     mockCountsAiLimit.mockResolvedValue(true);
     mockRunsWorkersAi.mockResolvedValue(false);
     mockShowsPublicNames.mockResolvedValue(false);
+    mockHasAgentSignIn.mockResolvedValue(false);
+    mockTakesManualInput.mockResolvedValue(false);
     global.fetch = jest.fn(async (url: unknown, init: RequestInit = {}) => {
       posted.push({ url: String(url), body: JSON.parse(String(init.body || '{}')) });
       return { ok: true, status: 200, json: async () => ({ ok: true }) } as Response;
@@ -700,6 +706,41 @@ describe('SessionSettingsPage', () => {
     expect(write?.body).toEqual({
       sessionSlug: workerConfig().slug,
       config: { namesPublic: true },
+      signature: '0xsigned',
+    });
+  });
+
+  it('offers manual input only on a Worker that takes it, apart from the agent switches', async () => {
+    renderPage();
+    await waitFor(() => expect(mockUpsertBootstrap).toHaveBeenCalled());
+    expect(mockTakesManualInput).toHaveBeenCalledWith(WORKER, workerConfig().slug, undefined);
+    expect(screen.queryByTestId('ce-settings-manual-input')).not.toBeInTheDocument();
+    cleanup();
+
+    // Shown with agent access turned off, as it doesn't depend on it.
+    mockUpsertBootstrap.mockClear();
+    mockFetchBootstrap.mockResolvedValue(bootstrapOf(workerConfig({ agentParticipationEnabled: false })));
+    mockHasAgentSignIn.mockResolvedValue(true);
+    mockTakesManualInput.mockResolvedValue(true);
+    renderPage();
+    await waitFor(() => expect(mockUpsertBootstrap).toHaveBeenCalled());
+    // Off unless turned on, a short label, and the description behind its "?".
+    const box = await screen.findByTestId('ce-settings-manual-input');
+    expect(screen.getByTestId('ce-settings-agent-participation')).not.toBeChecked();
+    expect(screen.queryByTestId('ce-settings-agent-sign-in-links')).not.toBeInTheDocument();
+    expect(box).not.toBeChecked();
+    expect(screen.getByLabelText('Manual input')).toBe(box);
+    expect(box).toHaveAttribute('aria-describedby', 'ce-settings-manual-input-help');
+    fireEvent.click(box);
+    expect(screen.getByTestId('ce-settings-content-changes')).toHaveTextContent('Manual input');
+    expect(screen.queryByTestId('ce-settings-authority-changes')).not.toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_SETTINGS_SAVE));
+    });
+    const write = posted.find((entry) => String(entry.url).endsWith('/admin/set-config'));
+    expect(write?.body).toEqual({
+      sessionSlug: workerConfig().slug,
+      config: { manualInputEnabled: true },
       signature: '0xsigned',
     });
   });
