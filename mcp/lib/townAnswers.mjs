@@ -90,8 +90,18 @@ const statementKey = (prompt, options) => JSON.stringify([prompt, options]);
  * questions numbered in the session's order. `questions` are list_questions entries. The reader
  * takes the numbering back from this text, so parseTownPost must read what this writes.
  */
-export const renderTownPost = ({ slug, questions, intro = '' }) => {
+export const renderTownPost = ({ slug, questions, intro = '', statementsOnly = false }) => {
   if (!SLUG.test(str(slug))) throw new Error('The session’s name can’t be used in a post.');
+  if (statementsOnly) {
+    return [
+      ...(str(intro).trim() ? [str(intro).trim(), ''] : []),
+      'How to propose a statement, in one reply to this post:',
+      `- Start with the line: ${slug} statements`,
+      '- Then one line for each statement, starting with "new:" and then the statement.',
+      `- Make each one short sentence that others can agree or disagree with. Up to ${MAX_NEW_STATEMENTS} from one account.`,
+      '- This post takes statements only. Answers are asked for in a later post.',
+    ].join('\n');
+  }
   const listed = questions.filter((question) => oneLine(question?.prompt) && oneLine(question.prompt) !== '[encrypted]');
   if (!listed.length) throw new Error('The session has no questions to post.');
   const statements = listed.flatMap((question, index) => [
@@ -114,12 +124,22 @@ export const renderTownPost = ({ slug, questions, intro = '' }) => {
   ].join('\n');
 };
 
-/** The numbered statements a post made by renderTownPost carries: { slug, statements: [{ number, prompt, options }] }, or null. */
+// The line of a post that asks for statements only which names the session.
+const STATEMENTS_ONLY_LINE = /^\W*Start with the line: ([a-z0-9-]+) statements\s*$/;
+
+/**
+ * What a post made by renderTownPost carries: { slug, statements: [{ number, prompt, options }] } for its
+ * numbered statements, { slug, statements: [], statementsOnly: true } for one that asks for statements
+ * only, or null.
+ */
 export const parseTownPost = (text) => {
   const lines = str(text).split(/\r?\n/);
   // The last such line: the organisers' own words above may hold anything.
   const start = lines.findLastIndex((line) => /^Statements \([a-z0-9-]+\):\s*$/.test(line));
-  if (start < 0) return null;
+  if (start < 0) {
+    const asked = lines.findLast((line) => STATEMENTS_ONLY_LINE.test(line));
+    return asked ? { slug: STATEMENTS_ONLY_LINE.exec(asked)[1], statements: [], statementsOnly: true } : null;
+  }
   const slug = /\(([a-z0-9-]+)\)/.exec(lines[start])[1];
   const statements = [];
   for (const line of lines.slice(start + 1)) {
@@ -134,13 +154,14 @@ export const parseTownPost = (text) => {
 
 /**
  * What a reply says, when it is an answer: { answers: Map(number -> text), repeated, statements, unread },
- * the lines after its "<slug> answers" line. null for any other reply, which is not read at all. A number
+ * the lines after its "<slug> answers" line ("<slug> statements" under a post that asks for statements
+ * only). null for any other reply, which is not read at all. A number
  * the reply gives twice is in `repeated` and not in `answers`: an agent's numbered reasons, or the post
  * quoted back, must not pass for its answer.
  */
 export const parseTownReply = (text, slug) => {
   const lines = str(text).split(/\r?\n/);
-  const marker = new RegExp(`^\\W*${escapeRegExp(slug)} answers\\W*$`, 'i');
+  const marker = new RegExp(`^\\W*${escapeRegExp(slug)} (?:answers|statements)\\W*$`, 'i');
   const start = lines.findIndex((line) => marker.test(line));
   if (start < 0) return null;
   const answers = new Map();
@@ -293,7 +314,8 @@ const accountName = (service, { handle, did }) => {
 /**
  * What the thread's replies would enter in the session, account by account, without entering it:
  * { numbered, accounts: [{ did, handle, name, replies, answers: [{ number, questionId, value, comment }],
- * statements, problems }], otherReplies }. `name` is '' for an account whose name another in the thread has. `thread` is readTownThread's; `questions` are the session's
+ * statements, problems }], otherReplies, statementsOnly, proposed: [{ statement, by, inSession }] }.
+ * `proposed` is each new statement once. Under a post that asks for statements only, numbered lines are refused. `name` is '' for an account whose name another in the thread has. `thread` is readTownThread's; `questions` are the session's
  * list_questions entries. A numbered statement stands for the session's question with the same words and
  * options; one that matches none, or two, is refused. Replies are read oldest first, so a later answer to
  * the same statement replaces an earlier one; a later line that can't be read leaves the earlier answer
@@ -301,7 +323,7 @@ const accountName = (service, { handle, did }) => {
  */
 export const planTownAnswers = ({ thread, questions, slug }) => {
   const posted = parseTownPost(thread.root.text);
-  if (!posted) throw new Error('That post carries no numbered statements. Pass the post made from this tool’s draft.');
+  if (!posted) throw new Error('That post carries no numbered statements and does not ask for statements. Pass the post made from this tool’s draft.');
   if (posted.slug !== slug) throw new Error(`That post is for the session "${posted.slug}", not "${slug}".`);
   const byKey = new Map();
   for (const question of questions) {
@@ -332,7 +354,8 @@ export const planTownAnswers = ({ thread, questions, slug }) => {
     for (const [number, raw] of said.answers) {
       const entry = numbered.get(number);
       const answer = entry?.question ? townAnswerValue(entry.question, raw) : null;
-      const problem = !entry ? 'the post has no statement with this number'
+      const problem = posted.statementsOnly ? 'this post takes statements only'
+        : !entry ? 'the post has no statement with this number'
         : entry.error ? `this statement ${entry.error}`
           : answer.error ? `${answer.error} (got “${oneLine(raw).slice(0, 80)}”)` : '';
       if (problem) {
@@ -351,9 +374,22 @@ export const planTownAnswers = ({ thread, questions, slug }) => {
     said.unread.forEach((line) => account.problems.push(`not read: “${line.slice(0, 80)}”`));
   }
   const taken = new Set();
+  // Each proposed statement once, with who proposed it and whether the session already has it.
+  const inSession = new Set(questions.map((question) => oneLine(question.prompt).toLowerCase()));
+  const proposed = new Map();
+  for (const account of accounts.values()) {
+    for (const statement of account.statements) {
+      const key = statement.toLowerCase();
+      const entry = proposed.get(key) || { statement, by: [], inSession: inSession.has(key) };
+      proposed.set(key, entry);
+      entry.by.push(account.handle || account.did);
+    }
+  }
   return {
     numbered,
     otherReplies,
+    statementsOnly: posted.statementsOnly === true,
+    proposed: [...proposed.values()],
     accounts: [...accounts.values()].map(({ refused, ...account }) => {
       const name = accountName(thread.service, account);
       const free = !taken.has(name);
@@ -394,6 +430,8 @@ const sameAnswer = (stored, wanted) =>
  * { did, name, entered, unchanged, added, failed: [text] }.
  */
 export const enterTownAnswers = async ({ plan, link, openParticipant }) => {
+  // Statements a post asked for are the organisers' to pick from; this tool does not enter them.
+  if (plan.statementsOnly) throw new Error('That post asks for statements only. They are listed for the organisers to pick from, not entered.');
   const outcomes = [];
   // Statements this run has added. A question list read moments later may not hold them yet, and
   // adding one again would upload it a second time for the session to refuse.

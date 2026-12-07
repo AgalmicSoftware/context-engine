@@ -42,14 +42,35 @@ node mcp/bin/town-answers.mjs read --session <session link> --post <post link> -
 Run `read` once right after posting. It says how many statements the post carries and names any
 that no longer match the session, which is how a post the town's editor changed would show.
 
+## A round for statements only
+
+To gather statements before asking for answers, post the text `draft --statements-only` prints. It
+lists no questions and asks for a reply like this:
+
+```
+coevcon statements
+new: A statement it would add.
+new: Another.
+```
+
+`read` on that post lists what each account proposed, and then every statement once, with who
+proposed it and whether the session already has it. At most three are taken from one account, and a
+numbered answer under that post is refused. Nothing is entered: `--enter` stops with an error, and
+the organisers add the statements they pick to the session themselves.
+
+```sh
+node mcp/bin/town-answers.mjs draft --session <session link> --intro words.txt --statements-only
+node mcp/bin/town-answers.mjs read --session <session link> --post <post link>
+```
+
 ## What is read
 
 - Only `api.delve.town`, by one unauthenticated request a run. No account's own server is fetched.
 - Only direct replies to the post, each under its author's own address as the server gives it.
   Replies the post's author hid, replies or accounts labelled hidden, and the post's own account's
   replies are left out.
-- Only replies with the `<session> answers` line. Every other reply is counted and otherwise
-  ignored.
+- Only replies with the `<session> answers` line, or `<session> statements`. Every other reply is
+  counted and otherwise ignored.
 - The numbering comes from the post's own text, each run. A numbered statement stands for the
   session's question with the same words and options. One that changed in the session since the
   post, or that matches two questions, is refused, and the report says so.
@@ -95,5 +116,6 @@ answers it gave stay until an admin hides them.
   town, to rehearse against a test session without posting anything. `--post` still names the post
   the file must hold.
 - `--intro <file>` (with `draft`): the organisers' words above the instructions.
+- `--statements-only` (with `draft`): the post for a round that gathers statements.
 
 No model is called. A first entry is one sign-in and one upload per answer for each account.

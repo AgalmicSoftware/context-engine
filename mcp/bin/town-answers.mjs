@@ -4,7 +4,7 @@
 // person, from the repository; it is not part of the published package.
 // See docs/town-answers.md.
 //
-//   node mcp/bin/town-answers.mjs draft --session <link> [--intro <file>]
+//   node mcp/bin/town-answers.mjs draft --session <link> [--intro <file>] [--statements-only]
 //   node mcp/bin/town-answers.mjs read --session <link> --post <link> [--only <handle|did>]... [--enter]
 import { readFile } from 'node:fs/promises';
 import os from 'node:os';
@@ -18,11 +18,13 @@ import {
 } from '../lib/townAnswers.mjs';
 
 const USAGE = `Usage:
-  town-answers draft --session <link> [--intro <file>]
+  town-answers draft --session <link> [--intro <file>] [--statements-only]
       Prints the post: the words in <file>, how to answer, and the session's questions, numbered.
+      With --statements-only, a post that asks for new statements and lists no questions.
   town-answers read --session <link> --post <link> [--only <handle|did>]... [--enter]
       Reads the replies to that post and prints what they would enter. With --enter, enters it:
       each account as its own participant, sending only what the session does not already hold.
+      Replies to a post that asked for statements only are listed and never entered.
 
   --state <dir>        Where each account's key and joined sessions are kept (default ~/.context-engine-town-answers).
   --thread-file <file> Read the thread from a saved getPostThread answer, not from the town.`;
@@ -47,6 +49,7 @@ const main = async () => {
     options: {
       session: { type: 'string' }, post: { type: 'string' }, intro: { type: 'string' }, state: { type: 'string' },
       'thread-file': { type: 'string' }, only: { type: 'string', multiple: true }, enter: { type: 'boolean' },
+      'statements-only': { type: 'boolean' },
     },
   });
   if (!['draft', 'read'].includes(command) || !values.session || (command === 'read' && !values.post)) {
@@ -60,7 +63,9 @@ const main = async () => {
   const { slug, questions } = await listAllQuestions(reader, values.session);
 
   if (command === 'draft') {
-    console.log(renderTownPost({ slug, questions, intro: values.intro ? await readFile(values.intro, 'utf8') : '' }));
+    console.log(renderTownPost({
+      slug, questions, intro: values.intro ? await readFile(values.intro, 'utf8') : '', statementsOnly: values['statements-only'] === true,
+    }));
     return 0;
   }
 
@@ -76,19 +81,29 @@ const main = async () => {
 
   const town = thread.service.name;
   console.log(`${town} post ${thread.root.uri}`);
-  console.log(`  ${plan.numbered.size} statements for "${slug}"; the post counts ${thread.root.replyCount ?? 'an unknown number of'} replies.`);
-  console.log(`  Read: ${thread.replies.length - plan.otherReplies} with answers, ${count(plan.otherReplies, 'other reply', 'other replies')} (not read as answers), ` +
+  console.log(`  ${plan.statementsOnly ? 'Asks for statements only' : `${plan.numbered.size} statements`} for "${slug}"; the post counts ${thread.root.replyCount ?? 'an unknown number of'} replies.`);
+  console.log(`  Read: ${thread.replies.length - plan.otherReplies} with ${plan.statementsOnly ? 'statements' : 'answers'}, ${count(plan.otherReplies, 'other reply', 'other replies')} (not read), ` +
     `${thread.leftOut.hidden} hidden, ${thread.leftOut.ownReplies} by the post’s own account, ${thread.leftOut.notAPost} not direct replies.`);
   [...plan.numbered].filter(([, entry]) => entry.error).forEach(([number, entry]) => console.log(`  Statement ${number} ${entry.error}; answers to it are refused.`));
   for (const account of plan.accounts) {
     console.log(`\n${account.handle ? `@${account.handle}` : '(no handle)'}  ${account.did}`);
-    console.log(`  ${account.name ? `as “${account.name}”` : 'with no name'}: ${count(account.answers.length, 'answer', 'answers')}, ` +
+    // No participant is made for a round of statements only, so no name is shown for it.
+    console.log(`  ${plan.statementsOnly ? '' : `${account.name ? `as “${account.name}”` : 'with no name'}: ${count(account.answers.length, 'answer', 'answers')}, `}` +
       `${count(account.statements.length, 'new statement', 'new statements')}, from ${count(account.replies.length, 'reply', 'replies')}`);
     account.answers.forEach((entry) => console.log(`    ${entry.number}: ${JSON.stringify(entry.value)}${entry.comment ? `  -- ${entry.comment}` : ''}`));
     account.statements.forEach((statement) => console.log(`    new: ${statement}`));
     account.problems.forEach((problem) => console.log(`    ! ${problem}`));
   }
-  if (!plan.accounts.length) console.log('\nNo replies with answers.');
+  if (!plan.accounts.length) console.log(plan.statementsOnly ? '\nNo replies with statements.' : '\nNo replies with answers.');
+  if (plan.statementsOnly) {
+    // Each statement once, for the organisers to pick from; what the session already has is said, not dropped.
+    const fresh = plan.proposed.filter((entry) => !entry.inSession);
+    console.log(`\nProposed statements, each once (${fresh.length} new, ${plan.proposed.length - fresh.length} already in the session):`);
+    plan.proposed.forEach((entry) => console.log(`  ${entry.inSession ? '[already in the session] ' : ''}${entry.statement}  (${entry.by.join(', ')})`));
+    if (values.enter) throw new Error('--enter does not apply: that post asks for statements only, which are listed for the organisers to pick from.');
+    console.log('\nNothing was entered.');
+    return 0;
+  }
   if (!values.enter) {
     console.log('\nNothing was entered. Run again with --enter to enter these.');
     return 0;

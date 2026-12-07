@@ -289,6 +289,39 @@ test('an account elsewhere can’t take a town account’s name, and a name is g
   assert.deepEqual(plan.accounts[4].problems, ['name: “account wren on Delvetown” is another account’s in this thread, so this one’s answers show its address']);
 });
 
+test('a post that asks for statements only lists what replies propose, each once, and enters nothing', async () => {
+  const text = renderTownPost({ slug: SLUG, questions: [], intro: 'Before the answers, the statements.', statementsOnly: true });
+  assert.match(text, new RegExp(`^Before the answers, the statements\\.\\n\\nHow to propose a statement, in one reply to this post:\\n- Start with the line: ${SLUG} statements\\n`));
+  assert.deepEqual(parseTownPost(text), { slug: SLUG, statements: [], statementsOnly: true });
+  // A post with the numbered list is read by its list, whatever the words above it say.
+  assert.equal(parseTownPost(renderTownPost({ slug: SLUG, questions: QUESTIONS, intro: text })).statementsOnly, undefined);
+  assert.equal(parseTownPost('Start with a line of your own statements'), null);
+
+  const plan = planOf([
+    reply(ROBIN, 'robin.delve.town', '3n3robin00001', `${SLUG} statements\nnew: Every town needs a bench.\nnew: a town needs a SQUARE.\n1: agree`, { at: '2026-12-06T12:01:00.000Z' }),
+    reply(WREN, 'wren.delve.town', '3n3wren000001', `${SLUG} answers\nnew: every town needs a bench.\nnew: A town needs a well.`, { at: '2026-12-06T12:02:00.000Z' }),
+    reply('did:plc:elsewhereelsewhereelseabcd', 'finch.delve.town', '3n3finch00001', 'new: A line with no first line is not read.'),
+  ], { text });
+  assert.equal(plan.statementsOnly, true);
+  assert.equal(plan.otherReplies, 1);
+  assert.deepEqual(plan.accounts.map(({ handle, answers, statements, problems }) => ({ handle, answers, statements, problems })), [
+    { handle: 'robin.delve.town', answers: [], statements: ['Every town needs a bench.', 'a town needs a SQUARE.'], problems: ['1: this post takes statements only'] },
+    { handle: 'wren.delve.town', answers: [], statements: ['every town needs a bench.', 'A town needs a well.'], problems: [] },
+  ]);
+  assert.deepEqual(plan.proposed, [
+    { statement: 'Every town needs a bench.', by: ['robin.delve.town', 'wren.delve.town'], inSession: false },
+    { statement: 'a town needs a SQUARE.', by: ['robin.delve.town'], inSession: true },
+    { statement: 'A town needs a well.', by: ['wren.delve.town'], inSession: false },
+  ]);
+  // Under the post that lists the questions, the same replies' statements are still each account's to add.
+  assert.equal(planOf([reply(ROBIN, 'robin.delve.town', '3n3robin00001', `${SLUG} statements\nnew: Every town needs a bench.`)]).statementsOnly, false);
+
+  let opened = 0;
+  await assert.rejects(enterTownAnswers({ plan, link: 'https://contextengine.sh/session/compat-session', openParticipant: async () => { opened += 1; } }),
+    /asks for statements only/);
+  assert.equal(opened, 0);
+});
+
 // A participant as the reader uses one, keeping what it was sent.
 const fakeParticipant = ({ joined = false, stored = {}, refuse = {}, name, existing = [] } = {}) => {
   const calls = { join: 0, answer: [], statements: [] };
@@ -535,4 +568,18 @@ test('the tool drafts the post, shows what a saved thread would enter, and enter
   assert.equal(worker.uploads.length, 1);
 
   await assert.rejects(run('read', '--session', link), (error) => error.code === 2 && /Usage:/.test(error.stderr));
+
+  // A round for statements only: the tool lists them and refuses to enter them.
+  const asked = await run('draft', '--session', link, '--statements-only');
+  assert.match(asked.stdout, new RegExp(`^How to propose a statement, in one reply to this post:\\n- Start with the line: ${SLUG} statements\\n`));
+  await writeFile(threadFile, JSON.stringify({ thread: threadOf([
+    reply(ROBIN, 'robin.delve.town', '3n3robin00001', `${SLUG} statements\nnew: Every town needs a bench.`),
+    reply(WREN, 'wren.delve.town', '3n3wren000001', `${SLUG} statements\nnew: every town needs a bench.`),
+  ], { text: asked.stdout }) }));
+  const listed = await run('read', '--session', link, '--post', post, '--thread-file', threadFile);
+  assert.match(listed.stdout, /Asks for statements only for "compat-session"/);
+  assert.match(listed.stdout, /Proposed statements, each once \(1 new, 0 already in the session\):\n {2}Every town needs a bench\. {2}\(robin\.delve\.town, wren\.delve\.town\)\n\nNothing was entered\.\n$/);
+  await assert.rejects(run('read', '--session', link, '--post', post, '--thread-file', threadFile, '--enter'),
+    (error) => error.code === 1 && /--enter does not apply: that post asks for statements only/.test(error.stderr));
+  assert.equal(worker.uploads.length, 1);
 });
