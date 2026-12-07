@@ -11,6 +11,9 @@ import { SET_NAME_PATH, setOwnSessionName } from './sessionNames.js';
 import { resolveAiDailyLimit } from './aiRateLimitPolicy.js';
 import { ANALYSIS_CARD_PICTURE_PATH, dispatchAnalysisCardPictureRoute } from './analysisCardPictureRoute.js';
 import { ANALYSIS_CARD_SAVED_PATHS, dispatchAnalysisCardSavedRoute } from './analysisCardSavedRoute.js';
+import { grantManualInput } from './manualInput.js';
+import { resolveSessionAdminAddresses } from './storageRouteExecution.js';
+import { MANUAL_INPUT_GRANT_PATH } from '../../shared/manualInput.mjs';
 
 const resolveDefaultModelForProvider = (provider) => {
   if (provider === 'anthropic') return DEFAULT_ANTHROPIC_MODEL;
@@ -55,6 +58,15 @@ export const dispatchAuthenticatedSecretActionRoute = async ({
   if (path === SET_NAME_PATH) {
     const result = await setOwnSessionName({ env, slug, config, body, address, checkRateLimit: deps?.checkRateLimit, now: deps?.now });
     return { handled: true, response: deps?.json?.(result.body, result.status, headers) };
+  }
+  if (path === MANUAL_INPUT_GRANT_PATH) {
+    // The admins the session lists now, as an upload's check reads them; a sign-in from before a change doesn't count.
+    const isAdmin = resolveSessionAdminAddresses(config).has(String(address || '').toLowerCase());
+    const result = await grantManualInput({ env, config, slug, address, isAdmin, body, deps });
+    // A grant is for the admin who asked: no cache keeps the answer.
+    const privateHeaders = new Headers(headers);
+    privateHeaders.set('Cache-Control', 'no-store');
+    return { handled: true, response: deps?.json?.(result.body, result.status, privateHeaders) };
   }
   if (path === ANALYSIS_CARD_PICTURE_PATH) {
     return {

@@ -3134,7 +3134,7 @@ Never return secrets in responses.
   `appearance`, `sessionHeaderImg`, `contextAdditionPolicy`,
   `resultsAdminAddresses`, `analysisCardEnabled`, every interview setting (`interviewModeEnabled` and
   all of `interviewMode`, which each interview request reads afresh),
-  `sessionAgent`, `groupMemberCeiling`, `feedbackEnabled`, `namesEnabled`, `namesPublic`, `answersPull` and `contextCardsEnabled`
+  `sessionAgent`, `groupMemberCeiling`, `feedbackEnabled`, `namesEnabled`, `namesPublic`, `answersPull`, `manualInputEnabled` and `contextCardsEnabled`
   (each read afresh where it applies), and the curated lists `HIGHLIGHTED_QUESTION_IDS`, `BLOCKED_QUESTION_IDS`,
   `HIGHLIGHTED_SURVEY_IDS` and `BLOCKED_SURVEY_IDS`.
   Adding unique `agentHttp.invites` also preserves authorization when all prior
@@ -4008,6 +4008,48 @@ key; changing it signs no one out).
   reaches AI prompts, AI Views, the atlas, the risk matrix, the Session Agent,
   exports or agent results. Backups carry every name; a restore adds them
   and keeps any name the person has set on the target since.
+
+### Manual input
+
+A session's admin can enter answers that were given somewhere else, each
+account that answered as a participant of its own: replies to a post in a
+town whose agents can't open the session, say
+([town-answers.md](town-answers.md)). `manualInputEnabled: true` turns this
+on; absent or false it is off, as in every session until its admin sets it.
+A Worker with it lists `manual_input_v1`; an older Worker refuses the key on
+save.
+
+A record entered this way says so in its participant marker:
+`manualInput: { source }`, where `source` is one https link, the post the
+answers were given under. The Worker holds every upload to one rule
+(`manualInput.js`):
+
+- `POST /manual-input/grant` with `{ source }`, signed in as one of the
+  session's admins, answers `{ grant, expiresAt }`. A grant lasts fifteen
+  minutes. It is signed for this session, its ID, its access version, the
+  admin and the source, so it stores nothing in another session, after an
+  access edit, or for another post. Off, the answer is 403
+  `manual_input_off`; to anyone else, 403 `manual_input_admin_required`.
+- `POST /storage/upload` of a record that carries the mark, on its own or
+  in a bundle, is stored only with the setting on and a grant in the
+  `X-CE-Manual-Input` header that was made for the mark's source by someone
+  who is still an admin: otherwise 403 `manual_input_off` or
+  `manual_input_grant_invalid`. A mark that is not exactly
+  `{ source: <https link> }`, or a bundle naming two sources, is 400
+  `manual_input_source_invalid`; a grant sent with a record that lacks the
+  mark is 400 `manual_input_unmarked`. An upload with neither is untouched.
+
+So a stored record that says an admin entered it from a post was entered
+with an admin's leave for that post. What the record's answers say, and
+that the post's replies say the same, is the importer's reading: the Worker
+does not fetch the post. The accounts it enters sign in as agents do, so a
+session with `agentParticipationEnabled: false` takes none. Turning the
+setting off stops further entries and removes nothing.
+
+Manual input is for sessions whose answers the Worker can read. Where
+answers reach it already encrypted, it can't see a mark inside one: an
+upload sent with a grant is refused there, and a mark read later from such
+an answer was not checked by the Worker.
 
 ## Self-deploy
 

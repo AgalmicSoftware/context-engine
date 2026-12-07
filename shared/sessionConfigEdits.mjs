@@ -27,6 +27,7 @@ export const WORKER_CANONICAL_SET_CONFIG_KEYS = Object.freeze([
   'contextCardsEnabled',
   'agentParticipationEnabled',
   'agentSignInLinksEnabled',
+  'manualInputEnabled',
   'answersPull',
   'defaultFilterState',
   'defaultFeaturedSBTs',
@@ -126,6 +127,8 @@ const CONTENT_FIELDS = new Set([
   'agentParticipationEnabled',
   // Checked on each sign-in code made or used, and each passkey attached, the same way.
   'agentSignInLinksEnabled',
+  // Checked on each grant an admin asks for and each upload marked as manual input, the same way.
+  'manualInputEnabled',
   // Checked on each page of answers read as data, the same way.
   'answersPull',
   ...CURATED_ID_LIST_KEYS,

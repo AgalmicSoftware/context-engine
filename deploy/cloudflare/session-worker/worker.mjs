@@ -25301,6 +25301,7 @@ var init_sessionConfigEdits = __esm({
       "contextCardsEnabled",
       "agentParticipationEnabled",
       "agentSignInLinksEnabled",
+      "manualInputEnabled",
       "answersPull",
       "defaultFilterState",
       "defaultFeaturedSBTs",
@@ -25395,6 +25396,8 @@ var init_sessionConfigEdits = __esm({
       "agentParticipationEnabled",
       // Checked on each sign-in code made or used, and each passkey attached, the same way.
       "agentSignInLinksEnabled",
+      // Checked on each grant an admin asks for and each upload marked as manual input, the same way.
+      "manualInputEnabled",
       // Checked on each page of answers read as data, the same way.
       "answersPull",
       ...CURATED_ID_LIST_KEYS
@@ -26052,6 +26055,7 @@ var init_workerSessionPublicConfig = __esm({
       "contextCardsEnabled",
       "agentParticipationEnabled",
       "agentSignInLinksEnabled",
+      "manualInputEnabled",
       "answersPull",
       "interviewMode",
       "defaultTags",
@@ -26146,6 +26150,7 @@ var init_workerSessionConfig = __esm({
       "contextCardsEnabled",
       "agentParticipationEnabled",
       "agentSignInLinksEnabled",
+      "manualInputEnabled",
       "interviewMode",
       "defaultTags",
       "defaultGroupTags",
@@ -30848,11 +30853,11 @@ var init_siweMessage = __esm({
   "shared/auth/siweMessage.mjs"() {
     normalizeSessionIdHex = (value) => {
       if (typeof value !== "string" || value !== value.trim()) return "";
-      const lower17 = value.toLowerCase();
-      const hex2 = lower17.startsWith("0x") ? lower17.slice(2) : lower17;
+      const lower18 = value.toLowerCase();
+      const hex2 = lower18.startsWith("0x") ? lower18.slice(2) : lower18;
       if (/^[0-9a-f]{32}$/.test(hex2) && !/^0+$/.test(hex2)) return `0x${hex2}`;
-      if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(lower17)) {
-        const uuidHex = lower17.replace(/-/g, "");
+      if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(lower18)) {
+        const uuidHex = lower18.replace(/-/g, "");
         return /^0+$/.test(uuidHex) ? "" : `0x${uuidHex}`;
       }
       return "";
@@ -32249,7 +32254,7 @@ var init_aiRateLimitPolicy = __esm({
 });
 
 // workers/sessionCorsWorker/sessionConfigMutation.js
-var WORKER_CANONICAL_PUBLICATION_REVISION_KEY, WORKER_GROUPS_BOOTSTRAP_KEY, REGISTRY_CANONICAL_AUTHORITY_MODES, WORKER_CANONICAL_SET_CONFIG_KEY_SET, toTrimmedString6, hasOwn4, validGroupCreationPolicy, validGroupMemberCeiling, validContextAdditionPolicy, validAllowOrigins, validAppearanceConfig, validResultsAnalysisSettingsConfig, validPileAutoAdvanceConfig, validAnalysisCardConfig, validFeedbackConfig, validNamesConfig, validNamesPublicConfig, validAgentParticipationConfig, validAgentSignInLinksConfig, validAnswersPullConfig, validContextCardsConfig, validInterviewModeConfig, getWorkerAuthorityMode, workerCanonicalUsesOnChainSbt, workerCanonicalUsesChain, validateWorkerCanonicalIncomingFields, normalizeCanonicalSessionId, resolveCanonicalSessionIdentity, resolveSessionConfigSessionIdHex, resolveCanonicalWorkerSessionIdHex, normalizeConfigRevision, normalizeWorkerUrlIdentity, changesInitializedWorkerCanonicalIdentity, changesInitializedRegistryCanonicalIdentity, resolveWorkerCanonicalPublicationWrite, SETTINGS_CHECKS, refuseInvalidSettings, applySessionConfigMutation;
+var WORKER_CANONICAL_PUBLICATION_REVISION_KEY, WORKER_GROUPS_BOOTSTRAP_KEY, REGISTRY_CANONICAL_AUTHORITY_MODES, WORKER_CANONICAL_SET_CONFIG_KEY_SET, toTrimmedString6, hasOwn4, validGroupCreationPolicy, validGroupMemberCeiling, validContextAdditionPolicy, validAllowOrigins, validAppearanceConfig, validResultsAnalysisSettingsConfig, validPileAutoAdvanceConfig, validAnalysisCardConfig, validFeedbackConfig, validNamesConfig, validNamesPublicConfig, validAgentParticipationConfig, validManualInputConfig, validAgentSignInLinksConfig, validAnswersPullConfig, validContextCardsConfig, validInterviewModeConfig, getWorkerAuthorityMode, workerCanonicalUsesOnChainSbt, workerCanonicalUsesChain, validateWorkerCanonicalIncomingFields, normalizeCanonicalSessionId, resolveCanonicalSessionIdentity, resolveSessionConfigSessionIdHex, resolveCanonicalWorkerSessionIdHex, normalizeConfigRevision, normalizeWorkerUrlIdentity, changesInitializedWorkerCanonicalIdentity, changesInitializedRegistryCanonicalIdentity, resolveWorkerCanonicalPublicationWrite, SETTINGS_CHECKS, refuseInvalidSettings, applySessionConfigMutation;
 var init_sessionConfigMutation = __esm({
   "workers/sessionCorsWorker/sessionConfigMutation.js"() {
     init_sessionConfigEdits();
@@ -32293,6 +32298,7 @@ var init_sessionConfigMutation = __esm({
     validNamesConfig = (config) => !hasOwn4(config, "namesEnabled") || typeof config.namesEnabled === "boolean";
     validNamesPublicConfig = (config) => !hasOwn4(config, "namesPublic") || typeof config.namesPublic === "boolean";
     validAgentParticipationConfig = (config) => !hasOwn4(config, "agentParticipationEnabled") || typeof config.agentParticipationEnabled === "boolean";
+    validManualInputConfig = (config) => !hasOwn4(config, "manualInputEnabled") || typeof config.manualInputEnabled === "boolean";
     validAgentSignInLinksConfig = (config) => !hasOwn4(config, "agentSignInLinksEnabled") || typeof config.agentSignInLinksEnabled === "boolean";
     validAnswersPullConfig = (config) => !hasOwn4(config, "answersPull") || typeof config.answersPull === "boolean";
     validContextCardsConfig = (config) => !hasOwn4(config, "contextCardsEnabled") || typeof config.contextCardsEnabled === "boolean";
@@ -32468,6 +32474,7 @@ var init_sessionConfigMutation = __esm({
       [validContextCardsConfig, "contextCardsEnabled must be true or false."],
       [validAgentParticipationConfig, "agentParticipationEnabled must be true or false."],
       [validAgentSignInLinksConfig, "agentSignInLinksEnabled must be true or false."],
+      [validManualInputConfig, "manualInputEnabled must be true or false."],
       [validAnswersPullConfig, "answersPull must be true or false."],
       [validAiDailyLimit, `limits.aiPerWalletPerDay must be a whole number from 0 to ${AI_DAILY_LIMIT_MAX}, or empty.`, { mergedOnly: true }],
       [validInterviewModeConfig, "Invalid interview mode config."],
@@ -71270,8 +71277,8 @@ var init_workerGroupInvites = __esm({
       if (!parsed || !sessionId) return { invalid: true };
       if (parsed.version === "code") {
         const forOrigin = workerGroupReadOrigin(workerOrigin2);
-        const nowSeconds2 = Math.floor((Number.isFinite(now) ? now : Date.now()) / 1e3);
-        if (!forOrigin || parsed.expires <= nowSeconds2 || parsed.expires > nowSeconds2 + WORKER_GROUP_READ_CODE_MAX_AGE_SECONDS + 60) return { invalid: true };
+        const nowSeconds3 = Math.floor((Number.isFinite(now) ? now : Date.now()) / 1e3);
+        if (!forOrigin || parsed.expires <= nowSeconds3 || parsed.expires > nowSeconds3 + WORKER_GROUP_READ_CODE_MAX_AGE_SECONDS + 60) return { invalid: true };
         return {
           groupId: parsed.groupId,
           code: {
@@ -71370,6 +71377,131 @@ var init_agentSignIn = __esm({
       if (!text10.startsWith(ATTACH_PREFIX) || !text10.endsWith(ATTACH_SUFFIX)) return "";
       const account = text10.slice(ATTACH_PREFIX.length, text10.length - ATTACH_SUFFIX.length);
       return ADDRESS_RE3.test(account) ? account : "";
+    };
+  }
+});
+
+// shared/manualInput.mjs
+var MANUAL_INPUT_FEATURE, MANUAL_INPUT_FIELD, manualInputOn, MANUAL_INPUT_GRANT_PATH, MANUAL_INPUT_GRANT_HEADER, MANUAL_INPUT_GRANT_TTL_SECONDS, MANUAL_INPUT_SOURCE_MAX, readManualInputSource, readManualInputMark;
+var init_manualInput = __esm({
+  "shared/manualInput.mjs"() {
+    MANUAL_INPUT_FEATURE = "manual_input_v1";
+    MANUAL_INPUT_FIELD = "manualInputEnabled";
+    manualInputOn = (config) => config?.[MANUAL_INPUT_FIELD] === true;
+    MANUAL_INPUT_GRANT_PATH = "/manual-input/grant";
+    MANUAL_INPUT_GRANT_HEADER = "X-CE-Manual-Input";
+    MANUAL_INPUT_GRANT_TTL_SECONDS = 15 * 60;
+    MANUAL_INPUT_SOURCE_MAX = 300;
+    readManualInputSource = (value) => {
+      if (typeof value !== "string" || !value || value.length > MANUAL_INPUT_SOURCE_MAX || /[\s\p{Cc}]/u.test(value)) return "";
+      let url;
+      try {
+        url = new URL(value);
+      } catch {
+        return "";
+      }
+      return url.protocol === "https:" && !url.username && !url.password && url.href === value ? value : "";
+    };
+    readManualInputMark = (participant) => {
+      const isRecord9 = !!participant && typeof participant === "object" && !Array.isArray(participant);
+      if (!isRecord9 || !Object.hasOwn(participant, "manualInput")) return { marked: false, source: "" };
+      const mark = participant.manualInput;
+      const exact = !!mark && typeof mark === "object" && !Array.isArray(mark) && Object.keys(mark).length === 1;
+      return { marked: true, source: exact ? readManualInputSource(mark.source) : "" };
+    };
+  }
+});
+
+// workers/sessionCorsWorker/manualInput.js
+var GRANT_VERSION, GRANT_KEY_LABEL, GRANT_PATTERN, OFF, ADMINS_ONLY, BAD_SOURCE, NO_GRANT, UNMARKED, UNAVAILABLE, lower5, nowSeconds, signGrant, grantManualInput, marksOf, checkManualInputUpload;
+var init_manualInput2 = __esm({
+  "workers/sessionCorsWorker/manualInput.js"() {
+    init_authorizationScopeFreshness();
+    init_sessionConfigMutation();
+    init_tokenSigning();
+    init_manualInput();
+    GRANT_VERSION = "mi1";
+    GRANT_KEY_LABEL = "manual-input-grant-v1";
+    GRANT_PATTERN = /^mi1\.(0x[0-9a-f]{40})\.([1-9][0-9]{0,11})\.([A-Za-z0-9_-]{43})$/;
+    OFF = Object.freeze({
+      status: 403,
+      body: { error: "This session doesn\u2019t have manual input switched on. An admin can turn it on in the session\u2019s settings.", reason: "manual_input_off" }
+    });
+    ADMINS_ONLY = Object.freeze({
+      status: 403,
+      body: { error: "Only the session\u2019s admins enter answers by hand.", reason: "manual_input_admin_required" }
+    });
+    BAD_SOURCE = Object.freeze({
+      status: 400,
+      body: { error: "Manual input names its source as one https link.", reason: "manual_input_source_invalid" }
+    });
+    NO_GRANT = Object.freeze({
+      status: 403,
+      body: { error: "This record says an admin entered it by hand, and carries no grant from one for its source.", reason: "manual_input_grant_invalid" }
+    });
+    UNMARKED = Object.freeze({
+      status: 400,
+      body: { error: "Manual input marks every record it stores with its source.", reason: "manual_input_unmarked" }
+    });
+    UNAVAILABLE = Object.freeze({
+      status: 503,
+      body: { error: "Could not check the manual-input grant. Retry shortly.", reason: "manual_input_unavailable" }
+    });
+    lower5 = (value) => String(value == null ? "" : value).trim().toLowerCase();
+    nowSeconds = (deps) => Math.floor((typeof deps?.now === "function" ? deps.now() : Date.now()) / 1e3);
+    signGrant = async ({ env, config, slug, admin, exp, source, deps }) => {
+      const key = base64UrlEncode(await signHmac(GRANT_KEY_LABEL, env?.TOKEN_HMAC_SECRET, deps), deps);
+      const fields2 = [GRANT_VERSION, lower5(slug), resolveCanonicalWorkerSessionIdHex(config) || "", readAuthorizationEpoch(config), admin, exp, source];
+      return base64UrlEncode(await signHmac(fields2.join("\n"), key, deps), deps);
+    };
+    grantManualInput = async ({ env, config, slug, address: address3, isAdmin, body, deps } = {}) => {
+      if (!manualInputOn(config)) return OFF;
+      const admin = lower5(address3);
+      if (isAdmin !== true || !/^0x[0-9a-f]{40}$/.test(admin)) return ADMINS_ONLY;
+      const source = readManualInputSource(body?.source);
+      if (!source) return BAD_SOURCE;
+      if (readAuthorizationEpoch(config) === null) return UNAVAILABLE;
+      const exp = nowSeconds(deps) + MANUAL_INPUT_GRANT_TTL_SECONDS;
+      let mac;
+      try {
+        mac = await signGrant({ env, config, slug, admin, exp, source, deps });
+      } catch {
+        return UNAVAILABLE;
+      }
+      return { status: 200, body: { grant: [GRANT_VERSION, admin, exp, mac].join("."), expiresAt: exp, source } };
+    };
+    marksOf = (payload) => {
+      const items = Array.isArray(payload?.responses) ? payload.responses : null;
+      const top = readManualInputMark(payload?.participant);
+      const each = (items || []).map((item) => readManualInputMark(item?.participant));
+      const marked = [top, ...each].filter((mark) => mark.marked);
+      const sources = new Set(marked.map((mark) => mark.source));
+      return {
+        any: marked.length > 0,
+        covered: top.marked || each.length > 0 && each.every((mark) => mark.marked),
+        source: sources.size === 1 ? [...sources][0] : ""
+      };
+    };
+    checkManualInputUpload = async ({ env, request, config, slug, payload, isAdmin, deps } = {}) => {
+      const marks = marksOf(payload);
+      const grant = String(request?.headers?.get?.(MANUAL_INPUT_GRANT_HEADER) || "").trim();
+      if (!marks.any && !grant) return { ok: true };
+      if (!manualInputOn(config)) return { ok: false, ...OFF };
+      if (!marks.covered) return { ok: false, ...UNMARKED };
+      if (!marks.source) return { ok: false, ...BAD_SOURCE };
+      const match = grant.match(GRANT_PATTERN);
+      if (!match || readAuthorizationEpoch(config) === null) return { ok: false, ...NO_GRANT };
+      const [, admin, expText, mac] = match;
+      const exp = Number(expText);
+      if (nowSeconds(deps) >= exp) return { ok: false, ...NO_GRANT };
+      let expected;
+      try {
+        expected = await signGrant({ env, config, slug, admin, exp, source: marks.source, deps });
+      } catch {
+        return { ok: false, ...UNAVAILABLE };
+      }
+      if (!timingSafeEqual(expected, mac) || isAdmin?.(admin) !== true) return { ok: false, ...NO_GRANT };
+      return { ok: true, source: marks.source, admin };
     };
   }
 });
@@ -71630,7 +71762,7 @@ var init_storageUploadValidation = __esm({
 });
 
 // workers/sessionCorsWorker/storageResourceOwnership.js
-var OWNED_STORAGE_RESOURCES, trim10, lower5, isObj15, isOwnedStorageResource, recordKey, readJsonRecord, LEGACY_STORAGE_OWNER, readStorageResourceOwner, writeStorageResourceOwner, isStorageResourceHidden, writeStorageResourceHidden, hiddenStorageResourcePrefix, listHiddenStorageResourceIds;
+var OWNED_STORAGE_RESOURCES, trim10, lower6, isObj15, isOwnedStorageResource, recordKey, readJsonRecord, LEGACY_STORAGE_OWNER, readStorageResourceOwner, writeStorageResourceOwner, isStorageResourceHidden, writeStorageResourceHidden, hiddenStorageResourcePrefix, listHiddenStorageResourceIds;
 var init_storageResourceOwnership = __esm({
   "workers/sessionCorsWorker/storageResourceOwnership.js"() {
     init_sessionSlugResolution();
@@ -71638,10 +71770,10 @@ var init_storageResourceOwnership = __esm({
     init_canonicalStorageVersions();
     OWNED_STORAGE_RESOURCES = Object.freeze(["questions", "surveys"]);
     trim10 = (value) => toStr6(value).trim();
-    lower5 = (value) => trim10(value).toLowerCase();
+    lower6 = (value) => trim10(value).toLowerCase();
     isObj15 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
     isOwnedStorageResource = (resource) => OWNED_STORAGE_RESOURCES.includes(trim10(resource));
-    recordKey = (kind, { slug, resource, resourceId = "" }) => `ce-storage-${kind}:${sessionSlugStorageKey(slug)}:${trim10(resource)}:${lower5(resourceId)}`;
+    recordKey = (kind, { slug, resource, resourceId = "" }) => `ce-storage-${kind}:${sessionSlugStorageKey(slug)}:${trim10(resource)}:${lower6(resourceId)}`;
     readJsonRecord = async (index, key) => {
       const raw = await index.get(key);
       if (raw == null || raw === "") return null;
@@ -71657,8 +71789,8 @@ var init_storageResourceOwnership = __esm({
     writeStorageResourceOwner = ({ index, slug, resource, resourceId, uploader, storageRefId, createdAt }) => index.put(recordKey("owner", { slug, resource, resourceId }), JSON.stringify({
       version: 1,
       resource: trim10(resource),
-      resourceId: lower5(resourceId),
-      uploader: lower5(uploader),
+      resourceId: lower6(resourceId),
+      uploader: lower6(uploader),
       storageRefId: trim10(storageRefId),
       createdAt: trim10(createdAt)
     }));
@@ -71670,8 +71802,8 @@ var init_storageResourceOwnership = __esm({
         version: 1,
         hidden: true,
         resource: trim10(resource),
-        resourceId: lower5(resourceId),
-        updatedBy: lower5(actor),
+        resourceId: lower6(resourceId),
+        updatedBy: lower6(actor),
         updatedAt: trim10(updatedAt)
       }));
     };
@@ -71843,7 +71975,7 @@ var init_storageScanBudget = __esm({
 });
 
 // workers/sessionCorsWorker/responseAnswerValidation.js
-var decoder5, isObj16, trim11, lower6, parseJson, refusal, listUploadedAnswers, isBlank, isMaskedQuestion, readQuestionVersions, readQuestionPayloads, QUESTION_SET_TTL_MS, MAX_CACHED_SESSIONS, MAX_CACHED_PAYLOAD_BYTES, questionSets, forgetSessionQuestions, sessionQuestionSet, loadQuestionSet, questionPayloadsOf, agentKv, readProposedQuestion, countProposedQuestions, countSessionQuestions, findAnsweredQuestions, checkUploadedAnswers;
+var decoder5, isObj16, trim11, lower7, parseJson, refusal, listUploadedAnswers, isBlank, isMaskedQuestion, readQuestionVersions, readQuestionPayloads, QUESTION_SET_TTL_MS, MAX_CACHED_SESSIONS, MAX_CACHED_PAYLOAD_BYTES, questionSets, forgetSessionQuestions, sessionQuestionSet, loadQuestionSet, questionPayloadsOf, agentKv, readProposedQuestion, countProposedQuestions, countSessionQuestions, findAnsweredQuestions, checkUploadedAnswers;
 var init_responseAnswerValidation = __esm({
   "workers/sessionCorsWorker/responseAnswerValidation.js"() {
     init_answerValue();
@@ -71857,7 +71989,7 @@ var init_responseAnswerValidation = __esm({
     decoder5 = new TextDecoder();
     isObj16 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
     trim11 = (value) => typeof value === "string" ? value.trim() : "";
-    lower6 = (value) => trim11(value).toLowerCase();
+    lower7 = (value) => trim11(value).toLowerCase();
     parseJson = (bytes3) => {
       try {
         return bytes3 ? JSON.parse(decoder5.decode(bytes3)) : null;
@@ -71870,7 +72002,7 @@ var init_responseAnswerValidation = __esm({
       const field = item.answer;
       return {
         rawQuestionId: trim11(item.questionID || item.questionId),
-        questionId: lower6(item.questionID || item.questionId),
+        questionId: lower7(item.questionID || item.questionId),
         value: isObj16(field) ? field.value : field,
         encrypted: isObj16(field) && field.encrypted === true
       };
@@ -71883,7 +72015,7 @@ var init_responseAnswerValidation = __esm({
       const candidates = [];
       const untrusted = [];
       for (const { metadata } of rows) {
-        const resourceId = lower6(metadata.resourceId);
+        const resourceId = lower7(metadata.resourceId);
         if (!resourceId) {
           untrusted.push(metadata);
           continue;
@@ -72008,7 +72140,7 @@ ${trim11(config?.sessionId)}`;
       }
       if (answers.some((answer) => !questions.has(answer.questionId)) && set.untrusted.length) {
         for (const [, question] of await questionPayloadsOf({ env, config, index, slug, set, metadataList: set.untrusted, deps })) {
-          const id2 = lower6(question.id || question.questionId || question.questionID);
+          const id2 = lower7(question.id || question.questionId || question.questionID);
           if (id2 && !questions.has(id2)) questions.set(id2, question);
         }
       }
@@ -73365,11 +73497,11 @@ var init_fetchExecution = __esm({
         throw error;
       }
     };
-    findClosingTagEnd = (lower17, tag2, from) => {
+    findClosingTagEnd = (lower18, tag2, from) => {
       const prefix = `</${tag2}`;
-      for (let at = lower17.indexOf(prefix, from); at >= 0; at = lower17.indexOf(prefix, at + prefix.length)) {
-        if (/[\t\n\f\r />]/.test(lower17[at + prefix.length] || "")) {
-          const close = lower17.indexOf(">", at + prefix.length);
+      for (let at = lower18.indexOf(prefix, from); at >= 0; at = lower18.indexOf(prefix, at + prefix.length)) {
+        if (/[\t\n\f\r />]/.test(lower18[at + prefix.length] || "")) {
+          const close = lower18.indexOf(">", at + prefix.length);
           return close < 0 ? -1 : close + 1;
         }
       }
@@ -73377,7 +73509,7 @@ var init_fetchExecution = __esm({
     };
     stripHtml = (html) => {
       const source = String(html || "");
-      const lower17 = source.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
+      const lower18 = source.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
       const missingClosers = /* @__PURE__ */ new Set();
       const text10 = [];
       let cursor = 0;
@@ -73391,7 +73523,7 @@ var init_fetchExecution = __esm({
         text10.push(source.slice(cursor, start));
         const hidden = /^<(script|style|head|nav|footer)\b/i.exec(source.slice(start, end + 1))?.[1].toLowerCase();
         if (hidden && !missingClosers.has(hidden)) {
-          const closingEnd = findClosingTagEnd(lower17, hidden, end + 1);
+          const closingEnd = findClosingTagEnd(lower18, hidden, end + 1);
           if (closingEnd >= 0) {
             cursor = closingEnd;
             continue;
@@ -74119,7 +74251,7 @@ var init_answerVersionStamp = __esm({
 });
 
 // workers/sessionCorsWorker/sessionAnswersRoute.js
-var SESSION_ANSWERS_PATH, SESSION_ANSWERS_FEATURE, SESSION_ANSWERS_PAGE, READ_BATCH, CURSOR_CHARS, SESSION_ANSWERS_QUESTIONS, QUESTION_ID_CHARS, QUESTION_ID_COMPARED, questionKey, SESSION_ANSWERS_SCAN_LISTS, SESSION_ANSWERS_PAGE_BYTES, answersPullOn, lower7, PRIVATE, sessionAnswersPage;
+var SESSION_ANSWERS_PATH, SESSION_ANSWERS_FEATURE, SESSION_ANSWERS_PAGE, READ_BATCH, CURSOR_CHARS, SESSION_ANSWERS_QUESTIONS, QUESTION_ID_CHARS, QUESTION_ID_COMPARED, questionKey, SESSION_ANSWERS_SCAN_LISTS, SESSION_ANSWERS_PAGE_BYTES, answersPullOn, lower8, PRIVATE, sessionAnswersPage;
 var init_sessionAnswersRoute = __esm({
   "workers/sessionCorsWorker/sessionAnswersRoute.js"() {
     SESSION_ANSWERS_PATH = "/storage/answers";
@@ -74134,14 +74266,14 @@ var init_sessionAnswersRoute = __esm({
     SESSION_ANSWERS_SCAN_LISTS = 5;
     SESSION_ANSWERS_PAGE_BYTES = 8 * 1024 * 1024;
     answersPullOn = (config) => config?.answersPull !== false;
-    lower7 = (value) => typeof value === "string" ? value.trim().toLowerCase() : "";
+    lower8 = (value) => typeof value === "string" ? value.trim().toLowerCase() : "";
     PRIVATE = { "Cache-Control": "private, no-store" };
     sessionAnswersPage = async ({ request, config, address: address3, baseHeaders, json: json13, list: list2, readBatch, readOptOuts }) => {
       const reply6 = (body2, status = 200) => json13(body2, status, { ...Object.fromEntries(new Headers(baseHeaders || {})), ...PRIVATE });
       if (!answersPullOn(config)) {
         return reply6({ error: "This session has turned off reading answers as data.", reason: "answers_pull_off" }, 403);
       }
-      const reader = lower7(address3);
+      const reader = lower8(address3);
       if (!reader) return reply6({ error: "Sign in to read answers as data.", reason: "answers_pull_sign_in_required" }, 401);
       let body = null;
       try {
@@ -74164,7 +74296,7 @@ var init_sessionAnswersRoute = __esm({
       if (!optOuts?.ok || !Array.isArray(optOuts.body?.addresses)) {
         return reply6({ error: "Who keeps their answers out of agents\u2019 reading couldn\u2019t be read just now. Try again shortly." }, 503);
       }
-      const optedOut = new Set(optOuts.body.addresses.map(lower7));
+      const optedOut = new Set(optOuts.body.addresses.map(lower8));
       const leftOut = { optedOut: 0, withoutAuthor: 0 };
       const rows = [];
       const removedIds = [];
@@ -74185,7 +74317,7 @@ var init_sessionAnswersRoute = __esm({
           if (!id2 || item.hidden === true) continue;
           const question = questionKey(item.metadata?.questionId);
           if (wanted && question && !wanted.has(question)) continue;
-          const participant = lower7(item.metadata?.responder);
+          const participant = lower8(item.metadata?.responder);
           if (!participant) leftOut.withoutAuthor += 1;
           else if (optedOut.has(participant) && participant !== reader) leftOut.optedOut += 1;
           else rows.push({ id: id2, participant, createdAt: typeof item.metadata?.createdAt === "string" ? item.metadata.createdAt : "", unmatched: !!wanted && !question });
@@ -74288,6 +74420,7 @@ var init_storageRouteExecution = __esm({
     init_workerGroups();
     init_workerGroupInvites();
     init_agentSignIn();
+    init_manualInput2();
     init_workerGroupJoin();
     init_uploadSizeLimits();
     init_gateRpcResolution();
@@ -77278,6 +77411,16 @@ ${version2.responder}`;
         if (!agentParticipationOn(config) && checked.payload?.participant?.kind === "agent" && !resolveRoleAddressSet2({ config, role: "admin" }).has(normalizeAddress2(uploaderAddress))) {
           return responseJson(deps, { error: "This session has its agent functions switched off.", reason: "agent_participation_off" }, 403, baseHeaders);
         }
+        const manualInput = await checkManualInputUpload({
+          env,
+          request,
+          config,
+          slug,
+          payload: checked.payload,
+          deps,
+          isAdmin: (address3) => resolveRoleAddressSet2({ config, role: "admin" }).has(normalizeAddress2(address3))
+        });
+        if (!manualInput.ok) return responseJson(deps, manualInput.body, manualInput.status, baseHeaders);
         const backend = resolveConfiguredStorageBackend({
           config,
           requestedBackend: payload.backend,
@@ -78432,7 +78575,7 @@ var init_sessionAgentHistory = __esm({
 });
 
 // workers/sessionCorsWorker/sessionNames.js
-var PREFIX3, PAGE2, ADDRESS5, SESSION_NAME_LIMITS, addressOf2, isNameHolder, sessionNameKey, ROLE_WORDS, DOMAIN, REFUSALS, refuse2, SHAPES, LOOK_ALIKES, skeleton, LOOK_ALIKE_SCRIPTS, NOT_LATIN, LATIN, mixesAlphabets, normalizeSessionName, json6, listSessionNames, isSessionNamesBackup, restoreSessionNames, dispatchSessionNamesStore, callSessionNamesStore, OWN_NAME_PATH, SET_NAME_PATH, UNAVAILABLE, NAMES_OFF, sessionNamesOn, setOwnSessionName, readSessionNames;
+var PREFIX3, PAGE2, ADDRESS5, SESSION_NAME_LIMITS, addressOf2, isNameHolder, sessionNameKey, ROLE_WORDS, DOMAIN, REFUSALS, refuse2, SHAPES, LOOK_ALIKES, skeleton, LOOK_ALIKE_SCRIPTS, NOT_LATIN, LATIN, mixesAlphabets, normalizeSessionName, json6, listSessionNames, isSessionNamesBackup, restoreSessionNames, dispatchSessionNamesStore, callSessionNamesStore, OWN_NAME_PATH, SET_NAME_PATH, UNAVAILABLE2, NAMES_OFF, sessionNamesOn, setOwnSessionName, readSessionNames;
 var init_sessionNames = __esm({
   "workers/sessionCorsWorker/sessionNames.js"() {
     init_secretText();
@@ -78589,7 +78732,7 @@ var init_sessionNames = __esm({
     callSessionNamesStore = (env, slug, operation, payload = {}) => callSessionConfigCoordinator({ env, slug, path: `session-names/${operation}`, ...payload });
     OWN_NAME_PATH = "/names/me";
     SET_NAME_PATH = "/names/set";
-    UNAVAILABLE = { error: "Names couldn\u2019t be reached just now. Try again shortly.", reason: "names_unavailable" };
+    UNAVAILABLE2 = { error: "Names couldn\u2019t be reached just now. Try again shortly.", reason: "names_unavailable" };
     NAMES_OFF = { error: "Names are off in this session", reason: "names_off" };
     sessionNamesOn = (config) => config?.namesEnabled !== false && isWorkerCanonicalSessionConfig(config);
     setOwnSessionName = async ({ env, slug, config, body, address: address3, checkRateLimit, now = Date.now, store = callSessionNamesStore }) => {
@@ -78601,21 +78744,21 @@ var init_sessionNames = __esm({
       if (allowed === null) return { status: 503, body: { error: SESSION_COORDINATOR_UNAVAILABLE, reason: "rate_limit_unavailable" } };
       if (!allowed) return { status: 429, body: { error: "You\u2019ve changed your name 10 times today. Try again tomorrow.", reason: "rate_limited" } };
       const saved = await store(env, slug, "set", { address: addressOf2(address3), name: normalized.name, now: now() });
-      if (!saved.ok) return { status: 503, body: UNAVAILABLE };
+      if (!saved.ok) return { status: 503, body: UNAVAILABLE2 };
       return { status: 200, body: { name: saved.body.name, setAt: saved.body.setAt } };
     };
     readSessionNames = async ({ env, slug, config, path, address: address3, sessionGate, store = callSessionNamesStore }) => {
       if (path === OWN_NAME_PATH) {
         if (!isNameHolder(address3)) return { status: 401, body: { error: "Sign in to see your name.", reason: "names_sign_in_required" } };
         const own = await store(env, slug, "read", { address: addressOf2(address3) });
-        return own.ok ? { status: 200, body: { name: own.body.name, setAt: own.body.setAt } } : { status: 503, body: UNAVAILABLE };
+        return own.ok ? { status: 200, body: { name: own.body.name, setAt: own.body.setAt } } : { status: 503, body: UNAVAILABLE2 };
       }
       if (!sessionNamesOn(config) || !isNameHolder(address3) && config.namesPublic !== true) return { status: 200, body: { names: {} } };
       const admitted = await sessionGate();
-      if (admitted.unavailable) return { status: 503, body: UNAVAILABLE };
+      if (admitted.unavailable) return { status: 503, body: UNAVAILABLE2 };
       if (!admitted.ok) return { status: 200, body: { names: {} } };
       const listed = await store(env, slug, "list");
-      return listed.ok ? { status: 200, body: { names: listed.body.names } } : { status: 503, body: UNAVAILABLE };
+      return listed.ok ? { status: 200, body: { names: listed.body.names } } : { status: 503, body: UNAVAILABLE2 };
     };
   }
 });
@@ -80553,7 +80696,7 @@ var init_storageAudience = __esm({
 });
 
 // workers/sessionCorsWorker/contextSourceLoader.js
-var CONTEXT_READ_LIMITS, MAX_READ_BYTES2, PREFETCH_SOURCES, PREFETCH_BYTES, LIST_PAGE, BULK_GET, decoder8, lower8, rankOf, byRank, listContextRowsInOrder, forEveryone, createdAtOf2, contextReadingOrder, loadParticipantContextSources, buildParticipantContextPrompt;
+var CONTEXT_READ_LIMITS, MAX_READ_BYTES2, PREFETCH_SOURCES, PREFETCH_BYTES, LIST_PAGE, BULK_GET, decoder8, lower9, rankOf, byRank, listContextRowsInOrder, forEveryone, createdAtOf2, contextReadingOrder, loadParticipantContextSources, buildParticipantContextPrompt;
 var init_contextSourceLoader = __esm({
   "workers/sessionCorsWorker/contextSourceLoader.js"() {
     init_sessionContextSources();
@@ -80570,7 +80713,7 @@ var init_contextSourceLoader = __esm({
     LIST_PAGE = 1e3;
     BULK_GET = 100;
     decoder8 = new TextDecoder();
-    lower8 = (value) => String(value || "").trim().toLowerCase();
+    lower9 = (value) => String(value || "").trim().toLowerCase();
     rankOf = (hint) => hint?.admin === true ? 0 : 1;
     byRank = (a, b2) => a.rank - b2.rank || (a.at < b2.at ? -1 : a.at > b2.at ? 1 : 0) || a.order - b2.order;
     listContextRowsInOrder = async ({ env, slug }) => {
@@ -80636,7 +80779,7 @@ var init_contextSourceLoader = __esm({
       const oldestFirst = [...rows].sort((a, b2) => createdAtOf2(a) - createdAtOf2(b2));
       const queues = /* @__PURE__ */ new Map();
       oldestFirst.filter((row) => row.uploadAuthority !== "admin").forEach((row) => {
-        const who2 = lower8(row.uploader);
+        const who2 = lower9(row.uploader);
         if (!queues.has(who2)) queues.set(who2, []);
         queues.get(who2).push(row);
       });
@@ -80688,7 +80831,7 @@ var init_contextSourceLoader = __esm({
       const cardOf = contextCardsOn(config) ? contextCardOf : () => null;
       const kindOf = (row) => contextTagValue(row.tags, CONTEXT_TAGS.kind) === "link" ? "link" : "file";
       const mine = contextReadingOrder(visible.filter((row) => contextRoleOf(row.tags) === CONTEXT_ROLE));
-      const ordered = mine.filter((row) => !leaveOutUploaders?.has(lower8(row.uploader)));
+      const ordered = mine.filter((row) => !leaveOutUploaders?.has(lower9(row.uploader)));
       let chars = 0;
       let leftOut = listed.leftOut;
       let unreadable = 0;
@@ -80784,7 +80927,7 @@ var init_contextSourceLoader = __esm({
           readByAi: isContextImage(row.contentType) ? "image" : isPdf,
           everyone: forEveryone(row, config),
           groupIds: groupLockedIds(row.accessConditions) || [],
-          uploader: lower8(row.uploader)
+          uploader: lower9(row.uploader)
         });
         chars += Math.min(text10.length, itemChars);
       }
@@ -80875,7 +81018,7 @@ var init_resultsAnalysisAnswerValidation = __esm({
 });
 
 // workers/sessionCorsWorker/resultsAnalysisGeneration.js
-var readCoordinatedResultsAnalysisStatusDefault, reserveCoordinatedResultsAnalysisDefault, finalizeCoordinatedResultsAnalysisDefault, decoder9, AI_RESPONSE_CAP, AI_QUESTION_CAP, AI_LIMITS, ANALYSIS_ARTIFACT_VERSION, SOURCE_VERSION, RESULT_SECTION_ORDER, DEFAULT_RESULTS_ANALYSIS_PROVIDER_TIMEOUT_MS, RESULTS_CONTEXT_CHARS, isObj25, hasOwn6, trim18, lower9, getResultsAnalysisSettings, getCanonicalSessionId, publicDraft, applyCurrentArtifactPolicy, parseJsonBytes, ENCRYPTED_ENVELOPE_KEYS, encryptedEnvelopeValueHasContent, isBlankFieldValue, isClearedFieldWithLockFlag, valueLooksEncrypted, valueFromAnswerLike, FIELD_MASKS, withoutFieldMask, rowLooksLocked, VALIDATED_QUESTION_TYPES, normalizeQuestionPrompt, normalizeQuestionType5, normalizeAnalysisRatingScale, normalizeSubmittedAt, enabledSectionsFromSettings, normalizeRequestedSections, resolveResultsAnalysisCapability, participantDigest, normalizeQuestionRecord, selectRoundRobinResponses, isNewerResponseRow, normalizeSanitizedRows, toResponseRow, ANSWER_READ_SLICE, ANSWER_READ_SLICE_BYTES, answerSlices, keptAnswer, readWorkerCanonicalResultsAnalysisSource, MIB2, snapshotLimitText, SNAPSHOT_CHANGED, loadWorkerCanonicalResultsAnalysisSource, loadAdminSnapshotResultsAnalysisSource, sourceKindFromBody, resolveResultsAnalysisSource, normalizeProviderResponse, resolveAnalysisAiPayload, withTimeout, callResultsAnalysisProvider, normalizeGeneratedArtifact, buildSourceDescriptor, buildReservationKey, filterDraftForStatus, summarizeReservation, analysisEligibility, summarizeActiveState, summarizeFailureState, buildResultsAnalysisStatusBody, readResultsAnalysisAdminStatus, readKeptResultsAnalysisDraft, generateResultsAnalysisDraft, maybeTriggerAutomaticResultsAnalysis, runQueuedAutomaticResultsAnalysisJob, normalizedResultsProfile, resolveResultsVisibility, aggregateResultsEnabled, evaluateResultsAnalysisViewerEligibility, readPublishedResultsAnalysisArtifact;
+var readCoordinatedResultsAnalysisStatusDefault, reserveCoordinatedResultsAnalysisDefault, finalizeCoordinatedResultsAnalysisDefault, decoder9, AI_RESPONSE_CAP, AI_QUESTION_CAP, AI_LIMITS, ANALYSIS_ARTIFACT_VERSION, SOURCE_VERSION, RESULT_SECTION_ORDER, DEFAULT_RESULTS_ANALYSIS_PROVIDER_TIMEOUT_MS, RESULTS_CONTEXT_CHARS, isObj25, hasOwn6, trim18, lower10, getResultsAnalysisSettings, getCanonicalSessionId, publicDraft, applyCurrentArtifactPolicy, parseJsonBytes, ENCRYPTED_ENVELOPE_KEYS, encryptedEnvelopeValueHasContent, isBlankFieldValue, isClearedFieldWithLockFlag, valueLooksEncrypted, valueFromAnswerLike, FIELD_MASKS, withoutFieldMask, rowLooksLocked, VALIDATED_QUESTION_TYPES, normalizeQuestionPrompt, normalizeQuestionType5, normalizeAnalysisRatingScale, normalizeSubmittedAt, enabledSectionsFromSettings, normalizeRequestedSections, resolveResultsAnalysisCapability, participantDigest, normalizeQuestionRecord, selectRoundRobinResponses, isNewerResponseRow, normalizeSanitizedRows, toResponseRow, ANSWER_READ_SLICE, ANSWER_READ_SLICE_BYTES, answerSlices, keptAnswer, readWorkerCanonicalResultsAnalysisSource, MIB2, snapshotLimitText, SNAPSHOT_CHANGED, loadWorkerCanonicalResultsAnalysisSource, loadAdminSnapshotResultsAnalysisSource, sourceKindFromBody, resolveResultsAnalysisSource, normalizeProviderResponse, resolveAnalysisAiPayload, withTimeout, callResultsAnalysisProvider, normalizeGeneratedArtifact, buildSourceDescriptor, buildReservationKey, filterDraftForStatus, summarizeReservation, analysisEligibility, summarizeActiveState, summarizeFailureState, buildResultsAnalysisStatusBody, readResultsAnalysisAdminStatus, readKeptResultsAnalysisDraft, generateResultsAnalysisDraft, maybeTriggerAutomaticResultsAnalysis, runQueuedAutomaticResultsAnalysisJob, normalizedResultsProfile, resolveResultsVisibility, aggregateResultsEnabled, evaluateResultsAnalysisViewerEligibility, readPublishedResultsAnalysisArtifact;
 var init_resultsAnalysisGeneration = __esm({
   "workers/sessionCorsWorker/resultsAnalysisGeneration.js"() {
     init_aiRequestPolicy();
@@ -80926,7 +81069,7 @@ var init_resultsAnalysisGeneration = __esm({
     isObj25 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
     hasOwn6 = (value, key) => Object.prototype.hasOwnProperty.call(value || {}, key);
     trim18 = (value) => toStr6(value).trim();
-    lower9 = (value) => trim18(value).toLowerCase();
+    lower10 = (value) => trim18(value).toLowerCase();
     getResultsAnalysisSettings = (config = {}) => normalizeResultsAnalysisSettings(
       config?.resultsAnalysis
     );
@@ -81039,8 +81182,8 @@ var init_resultsAnalysisGeneration = __esm({
     };
     resolveResultsAnalysisCapability = ({ config } = {}) => {
       const normalizedConfig = normalizeWorkerConfigRecord(config || {}, { slug: normalizeWorkerSessionSlug(config?.slug) });
-      const authorityMode = lower9(normalizedConfig?.sessionModeProfile?.authority?.mode);
-      const storageBackend = lower9(normalizedConfig?.sessionModeProfile?.storage?.backend || normalizedConfig?.storageProfile?.backend);
+      const authorityMode = lower10(normalizedConfig?.sessionModeProfile?.authority?.mode);
+      const storageBackend = lower10(normalizedConfig?.sessionModeProfile?.storage?.backend || normalizedConfig?.storageProfile?.backend);
       const workerCanonicalCloudflare = authorityMode === "worker_canonical" && storageBackend === "cloudflare";
       if (config?.scopes?.ai === false) {
         return {
@@ -81111,7 +81254,7 @@ var init_resultsAnalysisGeneration = __esm({
       const questionMap = /* @__PURE__ */ new Map();
       (Array.isArray(questions) ? questions : []).forEach((question) => {
         const normalized = normalizeQuestionRecord(question);
-        if (normalized && !blocked.has(lower9(normalized.questionId))) questionMap.set(normalized.questionId, normalized);
+        if (normalized && !blocked.has(lower10(normalized.questionId))) questionMap.set(normalized.questionId, normalized);
       });
       const latestByQuestionParticipant = /* @__PURE__ */ new Map();
       const participantSources = /* @__PURE__ */ new Map();
@@ -81130,7 +81273,7 @@ var init_resultsAnalysisGeneration = __esm({
           return { ok: false, status: 400, error: "Encrypted or locked response rows cannot be used for admin snapshot generation." };
         }
         const questionId4 = normalizeQuestionId2(row.questionId || row.questionID || row.id);
-        if (!questionId4 || blocked.has(lower9(questionId4)) || requireKnownQuestion && !questionMap.has(questionId4)) {
+        if (!questionId4 || blocked.has(lower10(questionId4)) || requireKnownQuestion && !questionMap.has(questionId4)) {
           excludedCount += 1;
           continue;
         }
@@ -81206,7 +81349,7 @@ var init_resultsAnalysisGeneration = __esm({
       const sortedParticipantDigests = [...participantDigests].sort();
       const participantLabels = new Map(sortedParticipantDigests.map((digest2, index) => [digest2, `participant_${String(index + 1).padStart(3, "0")}`]));
       const participants = sortedParticipantDigests.map((digest2) => ({ syntheticId: participantLabels.get(digest2) }));
-      const participantAddresses = new Map(sortedParticipantDigests.map((digest2) => [participantLabels.get(digest2), lower9(participantSources.get(digest2))]).filter(([, source]) => /^0x[0-9a-f]{40}$/.test(source)));
+      const participantAddresses = new Map(sortedParticipantDigests.map((digest2) => [participantLabels.get(digest2), lower10(participantSources.get(digest2))]).filter(([, source]) => /^0x[0-9a-f]{40}$/.test(source)));
       const responseRows = includedRows.sort((a, b2) => a.questionId.localeCompare(b2.questionId) || (participantLabels.get(a.participantKey) || "").localeCompare(participantLabels.get(b2.participantKey) || ""));
       const sanitizedResponses = responseRows.map((row, index) => ({
         responseId: `r${index + 1}`,
@@ -81345,7 +81488,7 @@ var init_resultsAnalysisGeneration = __esm({
           uploader: trim18(metadata.uploader),
           uploadAuthority: metadata.uploadAuthority
         };
-        const trustedId = lower9(metadata.resourceId);
+        const trustedId = lower10(metadata.resourceId);
         if (!readableQuestion(metadata)) {
           if (trustedId) candidates.push({ ...version2, resourceId: trustedId, withheld: true });
           continue;
@@ -81356,9 +81499,9 @@ var init_resultsAnalysisGeneration = __esm({
         const payloadId = trim18(payload.id || payload.questionId || payload.questionID);
         const normalized2 = normalizeQuestionRecord({
           ...payload,
-          questionId: trustedId && lower9(payloadId) !== trustedId ? trustedId : payloadId
+          questionId: trustedId && lower10(payloadId) !== trustedId ? trustedId : payloadId
         });
-        if (!normalized2 || hiddenQuestionIds.has(lower9(normalized2.questionId))) continue;
+        if (!normalized2 || hiddenQuestionIds.has(lower10(normalized2.questionId))) continue;
         candidates.push({ ...version2, resourceId: normalized2.questionId, question: normalized2 });
       }
       const questions = selectCanonicalStorageVersions(candidates).filter((candidate) => !candidate.withheld).map((candidate) => candidate.question);
@@ -81898,7 +82041,7 @@ var init_resultsAnalysisGeneration = __esm({
       const normalizedConfig = normalizeWorkerConfigRecord(config || {}, { slug: normalizeWorkerSessionSlug(config?.slug) });
       return isObj25(normalizedConfig?.sessionModeProfile?.results) ? normalizedConfig.sessionModeProfile.results : {};
     };
-    resolveResultsVisibility = (config = {}) => lower9(normalizedResultsProfile(config).visibility);
+    resolveResultsVisibility = (config = {}) => lower10(normalizedResultsProfile(config).visibility);
     aggregateResultsEnabled = (config = {}) => normalizedResultsProfile(config)?.exposure?.aggregateResultsEnabled === true;
     evaluateResultsAnalysisViewerEligibility = ({ config } = {}) => {
       if (!aggregateResultsEnabled(config)) {
@@ -82242,7 +82385,7 @@ var init_resultsJobs = __esm({
 });
 
 // workers/sessionCorsWorker/resultsBuild.js
-var RESULTS_BUILD_LIMITS, RESULTS_BUILD_RULES, ADDRESS6, ADDRESS_TEXT, toArray2, trim20, lower10, capitalize, cleanBuildText, listAddresses3, isListedResultsBuilder, canBuildResults, callBuildStore, createBuildId, failure, resultsBuildRefusal, resultsBuildReserveFailure, runResultsBuild, withPrivateNoStoreHeaders, readViewerRefusal, builderJob, dispatchResultsBuildRead;
+var RESULTS_BUILD_LIMITS, RESULTS_BUILD_RULES, ADDRESS6, ADDRESS_TEXT, toArray2, trim20, lower11, capitalize, cleanBuildText, listAddresses3, isListedResultsBuilder, canBuildResults, callBuildStore, createBuildId, failure, resultsBuildRefusal, resultsBuildReserveFailure, runResultsBuild, withPrivateNoStoreHeaders, readViewerRefusal, builderJob, dispatchResultsBuildRead;
 var init_resultsBuild = __esm({
   "workers/sessionCorsWorker/resultsBuild.js"() {
     init_resultsAnalysisGeneration();
@@ -82269,15 +82412,15 @@ var init_resultsBuild = __esm({
     ADDRESS_TEXT = /\b0x[a-fA-F0-9]{40}\b/g;
     toArray2 = (value) => Array.isArray(value) ? value : [];
     trim20 = (value) => value == null ? "" : String(value).trim();
-    lower10 = (value) => trim20(value).toLowerCase();
+    lower11 = (value) => trim20(value).toLowerCase();
     capitalize = (value) => value.charAt(0).toUpperCase() + value.slice(1);
     cleanBuildText = (value, max) => (typeof value === "string" ? value : "").replace(ADDRESS_TEXT, "[redacted-address]").replace(/\s+/g, " ").trim().slice(0, max);
-    listAddresses3 = (value) => toArray2(value).map(lower10).filter((address3) => ADDRESS6.test(address3));
+    listAddresses3 = (value) => toArray2(value).map(lower11).filter((address3) => ADDRESS6.test(address3));
     isListedResultsBuilder = (config, address3) => {
-      const normalized = lower10(address3);
+      const normalized = lower11(address3);
       return ADDRESS6.test(normalized) && (resolveSessionAdminAddresses(config || {}).has(normalized) || listAddresses3(config?.resultsAdminAddresses).includes(normalized));
     };
-    canBuildResults = async ({ env, slug, config, address: address3, validateAdmin: validateAdmin2 }) => isListedResultsBuilder(config, address3) || typeof validateAdmin2 === "function" && await validateAdmin2({ env, slug, address: lower10(address3), config, body: {} }) === true;
+    canBuildResults = async ({ env, slug, config, address: address3, validateAdmin: validateAdmin2 }) => isListedResultsBuilder(config, address3) || typeof validateAdmin2 === "function" && await validateAdmin2({ env, slug, address: lower11(address3), config, body: {} }) === true;
     callBuildStore = (kindName) => (env, slug, operation, payload = {}) => callSessionConfigCoordinator({
       env,
       slug,
@@ -82322,7 +82465,7 @@ var init_resultsBuild = __esm({
       if (refusal2 && !heldAttemptId) return refusal2;
       let attemptId = heldAttemptId;
       if (!attemptId) {
-        const reserved = await store(env, slug, "reserve", { builder: lower10(builderAddress) });
+        const reserved = await store(env, slug, "reserve", { builder: lower11(builderAddress) });
         if (!reserved.ok) return resultsBuildReserveFailure(kindName, reserved);
         attemptId = reserved.body.attemptId;
       }
@@ -82372,7 +82515,7 @@ var init_resultsBuild = __esm({
             id: createBuildId(kind.prefix, builtAtMs),
             version: 1,
             builtAt: new Date(builtAtMs).toISOString(),
-            builtBy: lower10(builderAddress),
+            builtBy: lower11(builderAddress),
             model: trim20(resolveAnalysisAiPayload({ config, prompt: "" }).model),
             counts: {
               responses: source.counts.responseCount,
@@ -98796,11 +98939,11 @@ var verifyAdminActionSignature = ({
   if (!expirationSeconds) {
     return { valid: false, error: "Invalid admin action expiration." };
   }
-  const nowSeconds2 = normalizeUnixSeconds(null, deps);
-  if (expirationSeconds <= nowSeconds2) {
+  const nowSeconds3 = normalizeUnixSeconds(null, deps);
+  if (expirationSeconds <= nowSeconds3) {
     return { valid: false, error: "Admin action expired." };
   }
-  if (expirationSeconds > nowSeconds2 + MAX_ADMIN_ACTION_LEAD_SECONDS) {
+  if (expirationSeconds > nowSeconds3 + MAX_ADMIN_ACTION_LEAD_SECONDS) {
     return { valid: false, error: "Admin action expires too far ahead; sign it again." };
   }
   return { valid: true, address: recovered };
@@ -109015,23 +109158,23 @@ init_blockedQuestionIds();
 init_ratingScale();
 var BINARY_RESPONSE_OPTIONS = ["Agree", "Unsure", "Disagree"];
 var trim24 = (value) => String(value == null ? "" : value).trim();
-var lower11 = (value) => trim24(value).toLowerCase();
+var lower12 = (value) => trim24(value).toLowerCase();
 var isObj29 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
 var hasRestrictedPrompt = (question = {}) => {
-  const visibility = lower11(question.visibility || question.access || question.questionVisibility);
+  const visibility = lower12(question.visibility || question.access || question.questionVisibility);
   return Boolean(
     question.promptEncrypted || question.encryptedPrompt || question.locked === true || question.gated === true || question.gate || Array.isArray(question.gates) && question.gates.length || /private|locked|gated|encrypted/.test(visibility)
   );
 };
 var normalizeQuestion = (value = {}) => {
   const question = isObj29(value) ? value : {};
-  const id2 = lower11(question.id || question.questionId);
+  const id2 = lower12(question.id || question.questionId);
   const prompt = trim24(question.prompt || question.question || question.title);
   if (!id2 || !prompt || hasRestrictedPrompt(question) || /^(?:\[encrypted\]|encrypted prompt[.!]?(?:\s*connect.+decrypt[.!]?)?|connect(?: wallet)? to decrypt(?: encrypted prompt)?[.!]?)$/i.test(
     prompt
   ))
     return null;
-  const type = lower11(question.type || question.questionType || "freeform") || "freeform";
+  const type = lower12(question.type || question.questionType || "freeform") || "freeform";
   const rawOptions = question.options || question.choices;
   const options = type === "binary" ? [...BINARY_RESPONSE_OPTIONS] : (Array.isArray(rawOptions) ? rawOptions : []).map((entry2) => trim24(isObj29(entry2) ? entry2.label || entry2.value : entry2)).filter(Boolean);
   const ratingScale = type === "rating" ? normalizeRatingScale(question) : null;
@@ -109079,10 +109222,10 @@ var MAX_CANDIDATES = 2e3;
 var catalog = (questions = [], incomplete = false, refused2 = false) => ({ questions, incomplete, refused: refused2 });
 var retryableReadStatus = (status) => !status || status === 408 || status === 429 || status >= 500;
 var trim25 = (value) => String(value == null ? "" : value).trim();
-var lower12 = (value) => trim25(value).toLowerCase();
+var lower13 = (value) => trim25(value).toLowerCase();
 var isObj30 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
 var dedupeQuestions = (questions) => normalizePublicInterviewQuestions(questions, MAX_QUESTIONS);
-var payloadQuestionId = (payload) => lower12(payload?.id || payload?.questionId);
+var payloadQuestionId = (payload) => lower13(payload?.id || payload?.questionId);
 var readJsonResponse = async (response3) => {
   if (!response3 || Number(response3.status || 0) < 200 || Number(response3.status || 0) >= 300) return null;
   try {
@@ -109146,7 +109289,7 @@ var loadCloudflareQuestions = async ({ env, config, slug, storageRoute: storageR
   const listing = await listQuestionRows(callStorage);
   const { items } = listing;
   let incomplete = listing.incomplete;
-  const hiddenIds = /* @__PURE__ */ new Set([...blockedQuestionIds(config), ...items.filter((item) => item?.hidden === true || item?.metadata?.hidden === true).map((item) => lower12(item?.metadata?.resourceId)).filter(Boolean)]);
+  const hiddenIds = /* @__PURE__ */ new Set([...blockedQuestionIds(config), ...items.filter((item) => item?.hidden === true || item?.metadata?.hidden === true).map((item) => lower13(item?.metadata?.resourceId)).filter(Boolean)]);
   const readPayload = async (storageRefId) => {
     try {
       const response3 = await callStorage("/storage/read", `id=${encodeURIComponent(storageRefId)}`);
@@ -109201,7 +109344,7 @@ var loadCloudflareQuestions = async ({ env, config, slug, storageRoute: storageR
     const storageRefId = trim25(item?.storageRef?.id || item?.metadata?.id || item?.id);
     if (!storageRefId || item?.hidden === true) continue;
     const version2 = {
-      resourceId: lower12(item?.metadata?.resourceId),
+      resourceId: lower13(item?.metadata?.resourceId),
       createdAtMs: Date.parse(trim25(item?.metadata?.createdAt)) || 0,
       storageRefId,
       uploader: trim25(item?.metadata?.uploader),
@@ -109307,7 +109450,7 @@ var payloadSessionSlug = (payload = {}) => {
     payload.session
   ]) {
     if (typeof candidate !== "string" && typeof candidate !== "number") continue;
-    const normalized = lower12(candidate).replace(/[^a-z0-9_-]/g, "").slice(0, 128);
+    const normalized = lower13(candidate).replace(/[^a-z0-9_-]/g, "").slice(0, 128);
     if (normalized) return normalized;
   }
   return "";
@@ -109390,7 +109533,7 @@ var loadOnChainQuestions = async ({ config, slug, fetchImpl }) => {
           incomplete || (incomplete = retryable);
           continue;
         }
-        if (payloadSessionSlug(payload) !== lower12(slug)) continue;
+        if (payloadSessionSlug(payload) !== lower13(slug)) continue;
         const question = normalizeQuestion({ ...payload, id: id2 });
         if (question) questions.push(question);
         if (questions.length >= MAX_QUESTIONS) return catalog(questions, incomplete);
@@ -109833,6 +109976,7 @@ var analysisCardAnswersArePrivate = (config) => {
 
 // workers/sessionCorsWorker/workerCapabilities.js
 init_agentSignIn();
+init_manualInput();
 init_workerGroupJoin();
 init_answerStoreBinding();
 init_sessionAnswersRoute();
@@ -109872,6 +110016,9 @@ var FEATURES = Object.freeze([
   INTERVIEW_QUESTION_ORDER_FEATURE,
   // interviewMode.voiceSessionContext gives the voice interviewer the session's context; older Workers reject the key.
   INTERVIEW_VOICE_CONTEXT_FEATURE,
+  // manualInputEnabled, POST /manual-input/grant and the check on uploads marked as an admin's manual input; an
+  // older Worker refuses the key on save and stores such a record unchecked.
+  MANUAL_INPUT_FEATURE,
   "participant_context_links_v1",
   "participant_context_v1",
   "recovery_key_export",
@@ -110306,7 +110453,7 @@ var OPT_OUTS_UNAVAILABLE = "Who turned the Session Agent off couldn\u2019t be re
 var callOptOutStore = (env, slug, operation, payload = {}) => callSessionConfigCoordinator({ env, slug, path: `session-agent/${operation}`, ...payload });
 var callSessionAgentHistoryStore = (env, slug, operation, payload = {}) => callSessionConfigCoordinator({ env, slug, path: `session-agent-history/${operation}`, ...payload });
 var trim26 = (value) => typeof value === "string" ? value.trim() : "";
-var lower13 = (value) => trim26(value).toLowerCase();
+var lower14 = (value) => trim26(value).toLowerCase();
 var clip5 = (value, max) => value.length <= max ? value : `${value.slice(0, Math.max(0, max - 1)).trimEnd()}\u2026`;
 var NOT_ADMITTED = {
   ok: false,
@@ -110341,7 +110488,7 @@ var countSignedOutQuestion = async ({ env, slug, config, identity, deps, json: j
 };
 var resolveAsker = async ({ setting, config, address: address3, aiScope, access: access2 }) => {
   if (!aiScope) return NOT_ADMITTED;
-  if (resolveSessionAdminAddresses(config).has(lower13(address3))) {
+  if (resolveSessionAdminAddresses(config).has(lower14(address3))) {
     return { ok: true, answers: "detailed", audience: "admin" };
   }
   const gate = await access2.sessionGate();
@@ -110377,12 +110524,12 @@ var resultsQuestions = ({ artifact, snapshot, config, hidden = [] }) => {
   const walk = (value) => {
     if (Array.isArray(value)) return value.forEach(walk);
     if (!value || typeof value !== "object" || value.available === false) return void 0;
-    if (Array.isArray(value.questionIds)) value.questionIds.forEach((id2) => cited.add(lower13(id2)));
+    if (Array.isArray(value.questionIds)) value.questionIds.forEach((id2) => cited.add(lower14(id2)));
     return Object.values(value).forEach(walk);
   };
   walk(artifact?.sections);
-  const removed = new Set([...blockedQuestionIds(config), ...hidden].map(lower13));
-  return (Array.isArray(snapshot?.questions) ? snapshot.questions : []).map((question) => ({ id: lower13(question?.id), question: trim26(question?.prompt) })).filter(({ id: id2, question }) => id2 && question && cited.has(id2) && !removed.has(id2));
+  const removed = new Set([...blockedQuestionIds(config), ...hidden].map(lower14));
+  return (Array.isArray(snapshot?.questions) ? snapshot.questions : []).map((question) => ({ id: lower14(question?.id), question: trim26(question?.prompt) })).filter(({ id: id2, question }) => id2 && question && cited.has(id2) && !removed.has(id2));
 };
 var NO_RESULTS = Object.freeze({ text: "", questions: [] });
 var readVisibleResults = async ({ env, slug, config, address: address3, scopes, deps }) => {
@@ -110434,7 +110581,7 @@ var TOO_MANY_STORED = Symbol("too many stored versions");
 var TOO_LARGE_STORED = Symbol("stored answers too large");
 var TOO_MUCH_STORED = Symbol("too much stored to read");
 var LIMIT_SYMBOLS = { rows: TOO_MANY_STORED, answerBytes: TOO_LARGE_STORED, payloadBytes: TOO_LARGE_STORED };
-var UNAVAILABLE2 = /* @__PURE__ */ new Map([[TOO_MANY_STORED, "too_many"], [TOO_LARGE_STORED, "too_large"], [TOO_MUCH_STORED, "too_much"]]);
+var UNAVAILABLE3 = /* @__PURE__ */ new Map([[TOO_MANY_STORED, "too_many"], [TOO_LARGE_STORED, "too_large"], [TOO_MUCH_STORED, "too_much"]]);
 var readMemberAnswers = async ({ env, slug, config, optedOut, minAnswers = 1, writers = false, ids = false, deps }) => {
   const source = await (deps.loadWorkerCanonicalResultsAnalysisSource || loadWorkerCanonicalResultsAnalysisSource)({ env, slug, config });
   if (!source?.ok) {
@@ -110445,7 +110592,7 @@ var readMemberAnswers = async ({ env, slug, config, optedOut, minAnswers = 1, wr
   const questions = source.snapshot.questions.map((question) => ({ ...question, scale: scaleText(question) }));
   const byQuestion = new Map(questions.map((question) => [
     question.id,
-    { id: lower13(question.id), question: trim26(question.prompt), scale: question.scale, counted: COUNTED_TYPES.has(question.type), answers: [] }
+    { id: lower14(question.id), question: trim26(question.prompt), scale: question.scale, counted: COUNTED_TYPES.has(question.type), answers: [] }
   ]));
   source.snapshot.responses.forEach((response3) => {
     const from = source.participantAddresses?.get(response3.participantId);
@@ -110481,7 +110628,7 @@ var gatherMaterial = async ({ env, slug, config, setting, address: address3, sco
       slug,
       config,
       deps,
-      principal: lower13(address3),
+      principal: lower14(address3),
       leaveOutUploaders: optedOut,
       totalChars: contextLimits.totalChars,
       itemChars: contextLimits.itemChars,
@@ -110510,7 +110657,7 @@ var gatherMaterial = async ({ env, slug, config, setting, address: address3, sco
       resultsQuestions: results.questions,
       answers: answers?.groups || []
     },
-    answersUnavailable: UNAVAILABLE2.get(answers) || answers === null,
+    answersUnavailable: UNAVAILABLE3.get(answers) || answers === null,
     contextLeftOut: context.leftOut,
     // The groups whose locked files this answer may draw on.
     lockedTo: [...new Set([...context.sources, ...context.notRead].filter((source) => !source.everyone).flatMap((source) => source.groupIds))].sort()
@@ -110576,7 +110723,7 @@ var storeRequestOf = ({ body, setting, address: address3 }) => {
     return { error: `A name can be at most ${SESSION_AGENT_LIMITS.nameChars} characters.` };
   }
   if (!sessionAgentStoresChats(setting) || store !== true) return { keep: false };
-  return { keep: true, by: attribution === "address" && canOptOut(address3) ? lower13(address3) : "", name: trim26(name) };
+  return { keep: true, by: attribution === "address" && canOptOut(address3) ? lower14(address3) : "", name: trim26(name) };
 };
 var storeExchange = async ({ env, slug, request, question, reply: reply6, style, adminOnly, lockedTo, signedOut, deps }) => {
   if (namesSomeone(question)) return { stored: false, why: "This chat wasn\u2019t stored: the question holds an address, an email or a long number." };
@@ -111063,14 +111210,14 @@ var CODE_INVALID = Object.freeze({
   error: "This sign-in link has expired or was already used. Ask your agent for a new one.",
   reason: "sign_in_code_invalid"
 });
-var OFF = Object.freeze({ error: "This session has its agent functions switched off.", reason: "agent_participation_off" });
+var OFF2 = Object.freeze({ error: "This session has its agent functions switched off.", reason: "agent_participation_off" });
 var LINKS_OFF = Object.freeze({ error: "This session doesn\u2019t sign people in from an agent\u2019s link.", reason: "sign_in_links_off" });
-var linksRefusal = (config) => !agentParticipationOn(config) ? OFF : agentSignInLinksOn(config) ? null : LINKS_OFF;
+var linksRefusal = (config) => !agentParticipationOn(config) ? OFF2 : agentSignInLinksOn(config) ? null : LINKS_OFF;
 var CANCELLED = Object.freeze({
   error: "The person this account belongs to has ended agent access to it in this session.",
   reason: "agent_access_cancelled"
 });
-var UNAVAILABLE3 = Object.freeze({ error: "Sign-in could not be checked just now. Try again.", reason: "agent_sign_in_unavailable", retryable: true });
+var UNAVAILABLE4 = Object.freeze({ error: "Sign-in could not be checked just now. Try again.", reason: "agent_sign_in_unavailable", retryable: true });
 var REASON_TEXT = Object.freeze({
   account_has_passkey: "This account already has a passkey attached.",
   passkey_in_use: "This passkey is already attached to an account in this session.",
@@ -111093,7 +111240,7 @@ var hasStoredAnswer = async ({ env, slug, address: address3 }) => {
     for (const entry2 of Array.isArray(listed?.keys) ? listed.keys : []) {
       const responder2 = entry2?.metadata?.responder;
       if (typeof responder2 !== "string") unsure = true;
-      else if (lower14(responder2) === address3) return "yes";
+      else if (lower15(responder2) === address3) return "yes";
     }
     if (listed?.list_complete !== false) return unsure ? "unknown" : "no";
     cursor = String(listed?.cursor || "").trim();
@@ -111128,8 +111275,8 @@ var passkeyHasOwnAccount = async ({ env, slug, config, address: address3, deps }
     return "unknown";
   }
 };
-var lower14 = (value) => String(value ?? "").trim().toLowerCase();
-var isWorkerCanonical = (config) => lower14(config?.sessionModeProfile?.authority?.mode) === "worker_canonical";
+var lower15 = (value) => String(value ?? "").trim().toLowerCase();
+var isWorkerCanonical = (config) => lower15(config?.sessionModeProfile?.authority?.mode) === "worker_canonical";
 var nowMs = (deps) => Number(deps?.now?.() ?? Date.now());
 var sha256Hex4 = async (text10) => {
   const digest2 = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(text10));
@@ -111143,16 +111290,16 @@ var originOf = (value) => {
   }
 };
 var fromBrowserPage = (request) => !!request?.headers?.get?.("sec-fetch-site");
-var namedForPower = (config, account) => [config?.adminAddress, config?.adminAddresses, config?.resultsAdminAddresses].flat().some((entry2) => lower14(entry2) === account);
+var namedForPower = (config, account) => [config?.adminAddress, config?.adminAddresses, config?.resultsAdminAddresses].flat().some((entry2) => lower15(entry2) === account);
 var saysItIsAnAgent = (request) => !!String(request?.headers?.get?.(AGENT_CLIENT_HEADER) || "").trim();
 var storeRefusal = (result, json13, headers2) => {
-  if (result?.unavailable) return json13(UNAVAILABLE3, 503, headers2);
+  if (result?.unavailable) return json13(UNAVAILABLE4, 503, headers2);
   if (result?.reason === "agent_access_cancelled") return json13(CANCELLED, 403, headers2);
   if (result?.reason === "sign_in_code_invalid") return json13(CODE_INVALID, 401, headers2);
   return json13({ error: REASON_TEXT[result?.reason] || "This could not be done.", reason: result?.reason || "refused" }, result?.status || 409, headers2);
 };
 var mintSignIn = async ({ env, slug, config, account, via, actor, maxExp, deps }) => {
-  if (namedForPower(config, lower14(account))) {
+  if (namedForPower(config, lower15(account))) {
     return { ok: false, status: 403, body: { error: "An admin\u2019s account can\u2019t be signed in to this way.", reason: "admin_account_not_supported" } };
   }
   let scopes;
@@ -111171,7 +111318,7 @@ var mintSignIn = async ({ env, slug, config, account, via, actor, maxExp, deps }
   if (exp - now < 30) return { ok: false, status: 401, body: { error: "Sign in with your passkey again.", reason: "passkey_sign_in_required" } };
   const sub = deps.getAddress(account);
   const jti = (deps.buildAuthTokenJti || buildAuthTokenJti)({});
-  const payload = { sub, slug, sessionId, authzEpoch, scopes, exp, jti, via, ...actor ? { actor: lower14(actor) } : {} };
+  const payload = { sub, slug, sessionId, authzEpoch, scopes, exp, jti, via, ...actor ? { actor: lower15(actor) } : {} };
   try {
     const token = await deps.signToken(payload, env?.TOKEN_HMAC_SECRET);
     await (deps.persistAuthTokenRecord || persistAuthTokenRecord)({ env, slug, sub, jti, ttlSeconds: Math.max(60, exp - now) });
@@ -111221,7 +111368,7 @@ var signedIn = async ({ request, env, baseHeaders, slug, deps }) => {
   const headers2 = new Headers(context.headers || {});
   headers2.set("cache-control", "no-store");
   if (!isWorkerCanonical(context.config)) return { response: deps.json({ error: "Not available in this session.", reason: "hosted_session_required" }, 400, headers2) };
-  return { auth, context, headers: headers2, account: lower14(context.address), claims: auth.payload || {} };
+  return { auth, context, headers: headers2, account: lower15(context.address), claims: auth.payload || {} };
 };
 var readBody2 = async (request) => {
   try {
@@ -111272,7 +111419,7 @@ var create = async ({ request, env, baseHeaders, slug, deps }) => {
   reply6.set("cache-control", "no-store");
   if (!isWorkerCanonical(config)) return deps.json({ error: "Not available in this session.", reason: "hosted_session_required" }, 400, reply6);
   if (linksRefusal(config)) return deps.json(linksRefusal(config), 403, reply6);
-  const account = lower14(address3);
+  const account = lower15(address3);
   if (scopes?.admin === true || namedForPower(config, account)) {
     return deps.json({ error: "An admin\u2019s account can\u2019t be signed in to this way.", reason: "admin_account_not_supported" }, 403, reply6);
   }
@@ -111357,7 +111504,7 @@ var attach = async ({ request, env, baseHeaders, slug, deps }) => {
     statementOk: (statement) => readAgentPasskeyAttachStatement(statement) === account
   });
   if (!signed2.ok) return signed2.response;
-  const passkeyAddress = lower14(signed2.address);
+  const passkeyAddress = lower15(signed2.address);
   if (passkeyAddress === account) return deps.json({ error: REASON_TEXT.invalid_passkey, reason: "invalid_passkey" }, 400, headers2);
   if (signed2.scopes?.admin === true) return deps.json({ error: "An admin\u2019s passkey can\u2019t be attached to another account.", reason: "passkey_is_admin" }, 403, headers2);
   const limited = await countOrRefuse({ deps, env, slug: context.slug, identity: account, route: "agent-link-attach", limit: AGENT_SIGN_IN_LIMITS.attach, headers: headers2 });
@@ -111434,7 +111581,7 @@ var access = async ({ request, env, baseHeaders, slug, deps }) => {
     deps,
     env,
     slug: context.slug,
-    identity: `${account}|${lower14(claims.actor)}`,
+    identity: `${account}|${lower15(claims.actor)}`,
     route: "agent-link-access",
     limit: AGENT_SIGN_IN_LIMITS.access,
     headers: headers2
@@ -111465,8 +111612,8 @@ var detach = async ({ request, env, baseHeaders, slug, deps }) => {
     await deps.checkRateLimit({
       env,
       slug: context.slug,
-      identity: `${account}|${byPasskey ? lower14(claims.actor) : "own"}`,
-      address: `${account}|${byPasskey ? lower14(claims.actor) : "own"}`,
+      identity: `${account}|${byPasskey ? lower15(claims.actor) : "own"}`,
+      address: `${account}|${byPasskey ? lower15(claims.actor) : "own"}`,
       route: "agent-link-detach",
       limit: AGENT_SIGN_IN_LIMITS.detach
     });
@@ -111507,17 +111654,17 @@ var dispatchAgentSignInLinkRequest = async ({ path, request, env, baseHeaders, s
 var linksEverSet = (config) => !!config && Object.hasOwn(config, AGENT_SIGN_IN_LINKS_FIELD);
 var checkAgentSignInAtLogin = async ({ env, request, slug, address: address3, config, scopes } = {}) => {
   if (!isWorkerCanonical(config)) return {};
-  if (!agentParticipationOn(config) && saysItIsAnAgent(request) && scopes?.admin !== true) return { refusal: { status: 403, body: OFF } };
+  if (!agentParticipationOn(config) && saysItIsAnAgent(request) && scopes?.admin !== true) return { refusal: { status: 403, body: OFF2 } };
   if (!linksEverSet(config)) return {};
-  const kept = await callAgentSignInStore(env, slug, "state", { address: lower14(address3) }).catch(() => null);
+  const kept = await callAgentSignInStore(env, slug, "state", { address: lower15(address3) }).catch(() => null);
   if (!kept?.ok) {
     let marked = true;
     try {
-      const key = agentLinkedMarkKey(slug, lower14(address3));
+      const key = agentLinkedMarkKey(slug, lower15(address3));
       marked = !key || await env?.GROUP_KV?.get?.(key) === AGENT_LINKED_MARK;
     } catch {
     }
-    return marked ? { refusal: { status: 503, body: UNAVAILABLE3 } } : {};
+    return marked ? { refusal: { status: 503, body: UNAVAILABLE4 } } : {};
   }
   if (kept.asAccount?.agentAccess === AGENT_ACCESS.CANCELLED) return { refusal: { status: 403, body: CANCELLED } };
   return {
@@ -111530,18 +111677,18 @@ var checkAgentSignInAtLogin = async ({ env, request, slug, address: address3, co
 };
 var validateAgentSignInToken = async ({ env, payload, slug } = {}) => {
   if (!payload?.via && payload?.agentLinked !== true) return { ok: true };
-  const kept = await callAgentSignInStore(env, sessionSlugStorageKey(slug) ? slug : payload.slug, "state", { address: lower14(payload.sub) });
-  if (!kept.ok) return { ok: false, status: 503, error: UNAVAILABLE3.error };
+  const kept = await callAgentSignInStore(env, sessionSlugStorageKey(slug) ? slug : payload.slug, "state", { address: lower15(payload.sub) });
+  if (!kept.ok) return { ok: false, status: 503, error: UNAVAILABLE4.error };
   const link = kept.asAccount;
   if (payload.via === AGENT_SIGN_IN_VIA.PASSKEY) {
-    return link && link.passkey === lower14(payload.actor) ? { ok: true } : { ok: false, status: 401, error: "Invalid token." };
+    return link && link.passkey === lower15(payload.actor) ? { ok: true } : { ok: false, status: 401, error: "Invalid token." };
   }
   if (payload.via && payload.via !== AGENT_SIGN_IN_VIA.LINK) return { ok: false, status: 401, error: "Invalid token." };
   return link?.agentAccess === AGENT_ACCESS.CANCELLED ? { ok: false, status: 401, error: "Invalid token." } : { ok: true };
 };
 setAuthTokenRecordCheck(async ({ env, payload, slug } = {}) => {
   if (payload?.via || payload?.agentLinked === true) return validateAgentSignInToken({ env, payload, slug });
-  const key = agentLinkedMarkKey(slug, lower14(payload?.sub));
+  const key = agentLinkedMarkKey(slug, lower15(payload?.sub));
   let flagged = false;
   try {
     flagged = !!key && await env?.GROUP_KV?.get?.(key) === AGENT_LINKED_MARK;
@@ -111550,10 +111697,10 @@ setAuthTokenRecordCheck(async ({ env, payload, slug } = {}) => {
   return flagged ? validateAgentSignInToken({ env, payload: { ...payload, agentLinked: true }, slug }) : { ok: true };
 });
 var clearAgentLinkAsAdmin = async ({ env, slug, account } = {}) => {
-  const address3 = lower14(account);
+  const address3 = lower15(account);
   if (!/^0x[0-9a-f]{40}$/.test(address3)) return { ok: false, status: 400, body: { error: "Name the account whose passkey to remove.", reason: "invalid_account" } };
   const cleared = await callAgentSignInStore(env, slug, "admin-clear", { address: address3 });
-  if (!cleared.ok) return { ok: false, status: 503, body: UNAVAILABLE3 };
+  if (!cleared.ok) return { ok: false, status: 503, body: UNAVAILABLE4 };
   if (cleared.cleared === true) {
     await setLinkedFlag(env, slug, address3, false);
     await endOtherSignIns({ env, slug, account: address3, keepJti: "" });
@@ -112545,7 +112692,8 @@ var dispatchAnalysisCardSavedRoute = async ({
 };
 
 // workers/sessionCorsWorker/authenticatedRouteDispatch.js
-var PATH_OWNED = /* @__PURE__ */ new Set([...SESSION_AGENT_PATHS, FEEDBACK_PATH, SET_NAME_PATH, ANALYSIS_CARD_PICTURE_PATH]);
+init_manualInput();
+var PATH_OWNED = /* @__PURE__ */ new Set([...SESSION_AGENT_PATHS, FEEDBACK_PATH, SET_NAME_PATH, ANALYSIS_CARD_PICTURE_PATH, MANUAL_INPUT_GRANT_PATH]);
 for (const path of ANALYSIS_CARD_SAVED_PATHS) PATH_OWNED.add(path);
 var dispatchAuthenticatedRoute = async ({
   path,
@@ -112949,7 +113097,7 @@ var RESULTS_BUILD_WAIT_MS = 5 * 60 * 1e3;
 var RESULTS_ANALYSIS_WAIT_MS = 9 * 60 * 1e3;
 var RESULTS_BUILD_FOLLOW_WAIT_MS = 3 * 1e3;
 var trim28 = (value) => typeof value === "string" ? value.trim() : "";
-var lower15 = (value) => trim28(value).toLowerCase();
+var lower16 = (value) => trim28(value).toLowerCase();
 var jobCall = ({ env, slug, kind, deps }) => deps?.callResultsJob ? (operation, payload) => deps.callResultsJob(kind, operation, payload) : (operation, payload) => callSessionConfigCoordinator({ env, slug, path: `results-job/${operation}`, kind, ...payload });
 var waitFor = ({ env, slug, kind, input, waitMs, deps }) => awaitResultsJob({
   call: jobCall({ env, slug, kind, deps }),
@@ -112969,7 +113117,7 @@ var pressResultsBuild = async ({ env, slug, kindName, config, body = {}, builder
     kind: kindName,
     deps,
     waitMs: follows ? RESULTS_BUILD_FOLLOW_WAIT_MS : RESULTS_BUILD_WAIT_MS,
-    input: { builder: lower15(builderAddress), body: { source: { kind: "worker-canonical" } } }
+    input: { builder: lower16(builderAddress), body: { source: { kind: "worker-canonical" } } }
   });
   if (!waited.ok) return resultsBuildReserveFailure(kindName, waited);
   const { job } = waited;
@@ -113046,7 +113194,7 @@ var LIMITS2 = Object.freeze({
 });
 var isObj32 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
 var trim29 = (value) => typeof value === "string" ? value.trim() : "";
-var lower16 = (value) => trim29(value).toLowerCase();
+var lower17 = (value) => trim29(value).toLowerCase();
 var refuse4 = (status, error, reason) => ({ ok: false, status, body: { error, reason } });
 var OPEN_RULE2 = Object.freeze({ match: "any", conditions: [] });
 var UNKNOWN_RULE = Object.freeze({ match: "all", conditions: [{ kind: "unknown" }] });
@@ -113055,33 +113203,33 @@ var ADDRESS8 = /^0x[0-9a-f]{40}$/;
 var has = (rule, ...fields2) => fields2.some((field) => rule[field] !== void 0);
 var groupsOf2 = (ids) => [...new Set((Array.isArray(ids) ? ids : [ids]).map(normalizeWorkerGroupId).filter(Boolean))].sort();
 var signInConditionOf = (rule) => {
-  const kind = lower16(rule.kind);
-  if (kind === "worker_role") return { kind, role: lower16(rule.role) || "admin" };
+  const kind = lower17(rule.kind);
+  if (kind === "worker_role") return { kind, role: lower17(rule.role) || "admin" };
   if (kind === "worker_group" && typeof rule.groupId === "string" && groupsOf2(rule.groupId).length) {
     return { kind, groupIds: groupsOf2(rule.groupId) };
   }
   return { ...UNKNOWN };
 };
 var readConditionOf = (rule) => {
-  const kind = lower16(rule.kind);
-  if (kind === "worker_role") return { kind, role: lower16(rule.role || rule.name) || "admin" };
+  const kind = lower17(rule.kind);
+  if (kind === "worker_role") return { kind, role: lower17(rule.role || rule.name) || "admin" };
   if (kind === "agent_grant_scope" && trim29(rule.scope || rule.value)) return { kind, scope: trim29(rule.scope || rule.value) };
   if (kind === "worker_group") {
     const groupIds = groupsOf2(rule.groupIds || rule.groups || rule.groupId);
     return groupIds.length ? { kind, groupIds } : { ...UNKNOWN };
   }
   if (kind === "sbt_onchain") {
-    const anyOrAll = rule.anyOrAll === void 0 ? "any" : lower16(rule.anyOrAll);
-    return !has(rule, "sbtAddresses", "address", "mode", "match", "networkChainId") && Number.isSafeInteger(rule.chainId) && rule.chainId > 0 && ADDRESS8.test(lower16(rule.contract)) && ["any", "all"].includes(anyOrAll) ? { kind, chainId: rule.chainId, contract: lower16(rule.contract), anyOrAll } : { ...UNKNOWN };
+    const anyOrAll = rule.anyOrAll === void 0 ? "any" : lower17(rule.anyOrAll);
+    return !has(rule, "sbtAddresses", "address", "mode", "match", "networkChainId") && Number.isSafeInteger(rule.chainId) && rule.chainId > 0 && ADDRESS8.test(lower17(rule.contract)) && ["any", "all"].includes(anyOrAll) ? { kind, chainId: rule.chainId, contract: lower17(rule.contract), anyOrAll } : { ...UNKNOWN };
   }
   return { ...UNKNOWN };
 };
 var signInRuleOf = (rule) => ({
-  match: lower16(rule?.match) === "all" ? "all" : "any",
+  match: lower17(rule?.match) === "all" ? "all" : "any",
   conditions: (Array.isArray(rule?.conditions) ? rule.conditions : []).filter(isObj32).map(signInConditionOf)
 });
 var readRuleOf = (rule) => ({
-  match: lower16(rule?.match) === "all" ? "all" : "any",
+  match: lower17(rule?.match) === "all" ? "all" : "any",
   conditions: (Array.isArray(rule?.conditions) ? rule.conditions : []).map((entry2) => isObj32(entry2) ? readConditionOf(entry2) : { ...UNKNOWN })
 });
 var sessionAgentExportGate = (config) => {
@@ -113119,7 +113267,7 @@ var membersOf = async ({ env, slug, sessionId, groupId, budget, deps }) => {
     const rows = Array.isArray(page.members) ? page.members : [];
     budget.left -= Math.max(1, rows.length);
     rows.forEach((member) => {
-      const address3 = lower16(member?.principal?.address);
+      const address3 = lower17(member?.principal?.address);
       if (address3) members.push(address3);
       else withoutAddress += 1;
     });
@@ -113160,7 +113308,7 @@ var exportSessionAgent = async ({ env, slug, config, address: address3, deps = {
       config,
       deps,
       readable,
-      principal: lower16(address3),
+      principal: lower17(address3),
       leaveOutUploaders: optedOut,
       totalChars: LIMITS2.contextChars,
       maxSources: LIMITS2.contextSources
@@ -115395,14 +115543,14 @@ var REFUSED = Object.freeze({
   reason: "catalog_ticket_invalid",
   error: "This private catalog link has expired or no longer works. Copy the prompt again from the session page."
 });
-var UNAVAILABLE4 = Object.freeze({
+var UNAVAILABLE5 = Object.freeze({
   ok: false,
   status: 503,
   reason: "catalog_ticket_unavailable",
   error: "Could not check this catalog link. Retry shortly."
 });
 var trim30 = (value) => String(value == null ? "" : value).trim();
-var nowSeconds = (deps) => Math.floor((typeof deps?.now === "function" ? deps.now() : Date.now()) / 1e3);
+var nowSeconds2 = (deps) => Math.floor((typeof deps?.now === "function" ? deps.now() : Date.now()) / 1e3);
 var signTicket = async ({ env, config, slug, sub, parent, exp, deps }) => {
   const key = base64UrlEncode(await signHmac(TICKET_KEY_LABEL, env?.TOKEN_HMAC_SECRET, deps), deps);
   const fields2 = [
@@ -115419,7 +115567,7 @@ var signTicket = async ({ env, config, slug, sub, parent, exp, deps }) => {
 var issueInterviewCatalogTicket = async ({ env, config, slug, sub, parent, parentExp, deps } = {}) => {
   const address3 = trim30(sub).toLowerCase();
   const signIn = trim30(parent);
-  const now = nowSeconds(deps);
+  const now = nowSeconds2(deps);
   const exp = Math.min(now + INTERVIEW_CATALOG_TICKET_TTL_SECONDS, Math.floor(Number(parentExp) || 0));
   if (!/^0x[0-9a-f]{40}$/.test(address3) || !/^[A-Za-z0-9_-]{8,64}$/.test(signIn)) {
     throw new Error("Catalog tickets need a signed-in person.");
@@ -115433,12 +115581,12 @@ var verifyInterviewCatalogTicket = async ({ env, ticket, config, slug, deps } = 
   if (!match || readAuthorizationEpoch(config) === null) return REFUSED;
   const [, sub, parent, expText, mac] = match;
   const exp = Number(expText);
-  if (nowSeconds(deps) >= exp) return REFUSED;
+  if (nowSeconds2(deps) >= exp) return REFUSED;
   let expected;
   try {
     expected = await signTicket({ env, config, slug, sub, parent, exp, deps });
   } catch {
-    return UNAVAILABLE4;
+    return UNAVAILABLE5;
   }
   if (!timingSafeEqual(expected, mac)) return REFUSED;
   let record7;
@@ -115449,7 +115597,7 @@ var verifyInterviewCatalogTicket = async ({ env, ticket, config, slug, deps } = 
       slug
     });
   } catch {
-    return UNAVAILABLE4;
+    return UNAVAILABLE5;
   }
   if (!record7?.ok) return REFUSED;
   let scopes = null;
@@ -117419,6 +117567,9 @@ init_chipotleClient();
 init_sessionLifecycle();
 init_sessionNames();
 init_aiRateLimitPolicy();
+init_manualInput2();
+init_storageRouteExecution();
+init_manualInput();
 var resolveDefaultModelForProvider2 = (provider) => {
   if (provider === "anthropic") return DEFAULT_ANTHROPIC_MODEL;
   if (provider === "openrouter") return "openrouter/auto";
@@ -117464,6 +117615,13 @@ var dispatchAuthenticatedSecretActionRoute = async ({
   if (path === SET_NAME_PATH) {
     const result = await setOwnSessionName({ env, slug, config, body, address: address3, checkRateLimit: deps?.checkRateLimit, now: deps?.now });
     return { handled: true, response: deps?.json?.(result.body, result.status, headers2) };
+  }
+  if (path === MANUAL_INPUT_GRANT_PATH) {
+    const isAdmin = resolveSessionAdminAddresses(config).has(String(address3 || "").toLowerCase());
+    const result = await grantManualInput({ env, config, slug, address: address3, isAdmin, body, deps });
+    const privateHeaders = new Headers(headers2);
+    privateHeaders.set("Cache-Control", "no-store");
+    return { handled: true, response: deps?.json?.(result.body, result.status, privateHeaders) };
   }
   if (path === ANALYSIS_CARD_PICTURE_PATH) {
     return {

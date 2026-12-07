@@ -12,6 +12,7 @@ import {
 } from '../../shared/realtimeInterviewConfig.mjs';
 import { ANALYSIS_CARD_DRAWING_FEATURE } from '../../shared/analysisCardSaved.mjs';
 import { AGENT_SIGN_IN_FEATURE } from '../../shared/agentSignIn.mjs';
+import { MANUAL_INPUT_FEATURE } from '../../shared/manualInput.mjs';
 import { WORKER_GROUP_READ_CODE_FEATURE, WORKER_GROUP_READ_PROOF_V2_FEATURE } from '../../shared/workerGroupJoin.mjs';
 
 import { ANSWER_STORE_FEATURE } from './answerStoreBinding.js';
@@ -52,6 +53,9 @@ export const FEATURES = Object.freeze([
   INTERVIEW_QUESTION_ORDER_FEATURE,
   // interviewMode.voiceSessionContext gives the voice interviewer the session's context; older Workers reject the key.
   INTERVIEW_VOICE_CONTEXT_FEATURE,
+  // manualInputEnabled, POST /manual-input/grant and the check on uploads marked as an admin's manual input; an
+  // older Worker refuses the key on save and stores such a record unchecked.
+  MANUAL_INPUT_FEATURE,
   'participant_context_links_v1',
   'participant_context_v1',
   'recovery_key_export',
