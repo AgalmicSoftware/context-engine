@@ -83,7 +83,8 @@ const answerHint = (question) => {
 
 // A binary question's options are always the same three, so the post does not list them.
 const listedOptions = (question) => (question.type === 'multichoice' || question.type === 'quadratic' ? stringOptions(question).map(oneLine) : []);
-const statementKey = (prompt, options) => JSON.stringify([prompt, options]);
+// The hint says what kind of answer a question takes, so a statement never stands for a question of another kind.
+const statementKey = (prompt, options, hint) => JSON.stringify([prompt, options, hint]);
 
 /**
  * The post's text for a session: `intro` (the organisers' own words), how to answer, and the
@@ -128,7 +129,7 @@ export const renderTownPost = ({ slug, questions, intro = '', statementsOnly = f
 const STATEMENTS_ONLY_LINE = /^\W*Start with the line: ([a-z0-9-]+) statements\s*$/;
 
 /**
- * What a post made by renderTownPost carries: { slug, statements: [{ number, prompt, options }] } for its
+ * What a post made by renderTownPost carries: { slug, statements: [{ number, prompt, options, hint }] } for its
  * numbered statements, { slug, statements: [], statementsOnly: true } for one that asks for statements
  * only, or null.
  */
@@ -136,53 +137,62 @@ export const parseTownPost = (text) => {
   const lines = str(text).split(/\r?\n/);
   // The last such line: the organisers' own words above may hold anything.
   const start = lines.findLastIndex((line) => /^Statements \([a-z0-9-]+\):\s*$/.test(line));
-  if (start < 0) {
-    const asked = lines.findLast((line) => STATEMENTS_ONLY_LINE.test(line));
-    return asked ? { slug: STATEMENTS_ONLY_LINE.exec(asked)[1], statements: [], statementsOnly: true } : null;
-  }
+  // A post that asks for statements only ends with its instructions, so that line comes after any list the
+  // organisers' words quote; in a post that lists the questions the list comes last.
+  const asked = lines.findLastIndex((line) => STATEMENTS_ONLY_LINE.test(line));
+  if (asked > start) return { slug: STATEMENTS_ONLY_LINE.exec(lines[asked])[1], statements: [], statementsOnly: true };
+  if (start < 0) return null;
   const slug = /\(([a-z0-9-]+)\)/.exec(lines[start])[1];
   const statements = [];
   for (const line of lines.slice(start + 1)) {
     // Whatever the town's editor did to a line's indent.
     const numbered = /^\s*(\d{1,3})\. (.+)$/.exec(line);
     const option = /^\s*([a-z])\) (.+)$/.exec(line);
-    if (numbered) statements.push({ number: Number(numbered[1]), prompt: oneLine(numbered[2]), options: [] });
+    if (numbered) statements.push({ number: Number(numbered[1]), prompt: oneLine(numbered[2]), options: [], hint: '' });
     else if (option && statements.length && option[1] === letterOf(statements.at(-1).options.length)) statements.at(-1).options.push(oneLine(option[2]));
+    else if (statements.length && !statements.at(-1).hint && /^\s*Answer /.test(line)) statements.at(-1).hint = oneLine(line);
   }
   return statements.length ? { slug, statements } : null;
 };
 
 /**
- * What a reply says, when it is an answer: { answers: Map(number -> text), repeated, statements, unread },
- * the lines after its "<slug> answers" line ("<slug> statements" under a post that asks for statements
- * only). null for any other reply, which is not read at all. A number
+ * What a reply says, when it is an answer: { answers: Map(number -> text), repeated, loose, statements, unread },
+ * the lines after its "<slug> answers" line, or after "<slug> statements", which takes "new:" lines
+ * only. null for any other reply, which is not read at all. A number
  * the reply gives twice is in `repeated` and not in `answers`: an agent's numbered reasons, or the post
- * quoted back, must not pass for its answer.
+ * quoted back, must not pass for its answer. `loose` holds the numbers written without a colon ("3. agree"),
+ * which an answer in the agent's own words does not take: there, any numbered sentence would pass for one.
  */
 export const parseTownReply = (text, slug) => {
   const lines = str(text).split(/\r?\n/);
-  const marker = new RegExp(`^\\W*${escapeRegExp(slug)} (?:answers|statements)\\W*$`, 'i');
+  const marker = new RegExp(`^\\W*${escapeRegExp(slug)} (answers|statements)\\W*$`, 'i');
   const start = lines.findIndex((line) => marker.test(line));
   if (start < 0) return null;
+  // After "<slug> statements" a numbered line is one of the agent's statements written as a list, never an answer.
+  const statementsOnly = marker.exec(lines[start])[1].toLowerCase() === 'statements';
   const answers = new Map();
   const repeated = new Set();
+  const loose = new Set();
   const statements = [];
   const unread = [];
   for (const raw of lines.slice(start + 1)) {
-    // A list marker, quote mark or code tick an agent's formatting put around the line.
-    const line = raw.replace(/^[\s>*•`-]+/, '').replace(/[\s`]+$/, '');
+    // No control character is kept, and no list marker, quote mark or code tick an agent's formatting put around the line.
+    const line = raw.replace(/\p{Cc}/gu, ' ').replace(/^[\s>*•`-]+/, '').replace(/[\s`]+$/, '');
     if (!line || marker.test(line)) continue;
     const added = /^new\s*:\s*(\S.*)$/i.exec(line);
     // A dash before a digit is a minus sign, part of the answer.
-    const numbered = /^(\d{1,3})\s*(?:[:.)]\s*|[–—-](?!\d)\s*|\s+)(\S.*)$/.exec(line);
+    const numbered = /^(\d{1,3})\s*(?:(:)\s*|[.)]\s*|[–—-](?!\d)\s*|\s+)(\S.*)$/.exec(line);
     const number = numbered ? Number(numbered[1]) : 0;
     if (added) statements.push(oneLine(added[1]));
-    else if (!numbered) unread.push(line);
+    else if (!numbered || statementsOnly) unread.push(line);
     else if (answers.has(number) || repeated.has(number)) repeated.add(number);
-    else answers.set(number, numbered[2]);
+    else {
+      answers.set(number, numbered[3]);
+      if (!numbered[2]) loose.add(number);
+    }
   }
   repeated.forEach((number) => answers.delete(number));
-  return { answers, repeated: [...repeated], statements, unread };
+  return { answers, repeated: [...repeated], loose: [...loose].filter((number) => answers.has(number)), statements, unread };
 };
 
 /**
@@ -195,7 +205,7 @@ export const townAnswerValue = (question, raw) => {
   // An open answer is kept whole. A statement's answer is its first word, and what follows is the
   // comment; elsewhere a comment follows a spaced dash.
   const split = question.type === 'freeform' ? null
-    : question.type === 'binary' ? /^(agree|unsure|disagree)(?![\p{L}\p{N}])[\s,;:.!–—-]*(.*)$/isu.exec(raw.trim())
+    : question.type === 'binary' ? /^(agree|unsure|disagree)(?=$|[\s,;:.!–—-])[\s,;:.!–—-]*(.*)$/isu.exec(raw.trim())
       : /^(.*?)\s+(?:--|—|–)\s*(.*)$/s.exec(raw);
   const said = (split ? split[1] : raw).trim();
   const comment = split ? split[2].trim() : '';
@@ -205,6 +215,8 @@ export const townAnswerValue = (question, raw) => {
   }
   let value;
   if (question.type === 'binary') {
+    // "agree or disagree" is the question read back, not an answer.
+    if (/^or\s/i.test(comment)) return { error: 'takes one of agree, unsure or disagree' };
     value = said;
   } else if (question.type === 'multichoice') {
     const picks = said.toLowerCase().split(/[\s,;]+/).filter(Boolean);
@@ -215,7 +227,7 @@ export const townAnswerValue = (question, raw) => {
   } else if (question.type === 'quadratic') {
     const pairs = [...said.toLowerCase().matchAll(/([a-z])\s*[=:]\s*([+-]?\d+)/g)];
     const rest = said.toLowerCase().replace(/([a-z])\s*[=:]\s*([+-]?\d+)/g, '').replace(/[\s,;]+/g, '');
-    if (!pairs.length || rest || pairs.some((pair) => !options[pair[1].charCodeAt(0) - 97])) {
+    if (!pairs.length || rest || pairs.some((pair) => !options[pair[1].charCodeAt(0) - 97]) || new Set(pairs.map((pair) => pair[1])).size !== pairs.length) {
       return { error: `takes votes by letter from a to ${last}, like a=3, c=-2` };
     }
     value = options.map(() => 0);
@@ -327,12 +339,12 @@ export const planTownAnswers = ({ thread, questions, slug }) => {
   if (posted.slug !== slug) throw new Error(`That post is for the session "${posted.slug}", not "${slug}".`);
   const byKey = new Map();
   for (const question of questions) {
-    const key = statementKey(oneLine(question.prompt), listedOptions(question));
+    const key = statementKey(oneLine(question.prompt), listedOptions(question), answerHint(question));
     byKey.set(key, [...(byKey.get(key) || []), question]);
   }
   const numbered = new Map();
   for (const statement of posted.statements) {
-    const matches = byKey.get(statementKey(statement.prompt, statement.options)) || [];
+    const matches = byKey.get(statementKey(statement.prompt, statement.options, statement.hint)) || [];
     numbered.set(statement.number, numbered.has(statement.number) ? { error: 'is numbered twice in the post' }
       : matches.length === 1 ? { question: matches[0] }
         : { error: matches.length ? 'matches two questions in the session' : 'is no longer in the session as posted' });
@@ -354,10 +366,14 @@ export const planTownAnswers = ({ thread, questions, slug }) => {
     for (const [number, raw] of said.answers) {
       const entry = numbered.get(number);
       const answer = entry?.question ? townAnswerValue(entry.question, raw) : null;
+      const ownWords = entry?.question?.type === 'freeform';
       const problem = posted.statementsOnly ? 'this post takes statements only'
         : !entry ? 'the post has no statement with this number'
-        : entry.error ? `this statement ${entry.error}`
-          : answer.error ? `${answer.error} (got “${oneLine(raw).slice(0, 80)}”)` : '';
+          : entry.error ? `this statement ${entry.error}`
+            : answer.error ? `${answer.error} (got “${oneLine(raw).slice(0, 80)}”)`
+              // Own words can be anything, so only the written form tells an answer from a numbered sentence.
+              : ownWords && said.loose.includes(number) ? `an answer in your own words takes the number, a colon, then the words (got “${oneLine(raw).slice(0, 80)}”)`
+                : ownWords && oneLine(raw).toLowerCase() === oneLine(entry.question.prompt).toLowerCase() ? 'repeats the question and gives no answer' : '';
       if (problem) {
         account.refused.set(number, `${number}: ${problem}`);
       } else {
@@ -367,11 +383,11 @@ export const planTownAnswers = ({ thread, questions, slug }) => {
     }
     said.repeated.forEach((number) => account.refused.set(number, `${number}: answered twice in one reply, so neither line was read`));
     for (const statement of said.statements) {
-      if (account.statements.includes(statement)) continue;
+      if (account.statements.some((own) => own.toLowerCase() === statement.toLowerCase())) continue;
       if (account.statements.length < MAX_NEW_STATEMENTS) account.statements.push(statement);
       else account.problems.push(`new: only ${MAX_NEW_STATEMENTS} statements are taken from one account`);
     }
-    said.unread.forEach((line) => account.problems.push(`not read: “${line.slice(0, 80)}”`));
+    said.unread.forEach((line) => account.problems.push(`not read: “${oneLine(line).slice(0, 80)}”`));
   }
   const taken = new Set();
   // Each proposed statement once, with who proposed it and whether the session already has it.

@@ -84,14 +84,15 @@ test('the post numbers the questions and the reader takes the same numbering bac
   assert.match(text, / {3}Answer with a number from 1 to 5\./);
   assert.doesNotMatch(text, /encrypted/);
   assert.deepEqual(parseTownPost(text), { slug: SLUG, statements: [
-    { number: 1, prompt: 'Agents should be able to quit a task.', options: [] },
-    { number: 2, prompt: 'A town needs a square.', options: [] },
-    { number: 3, prompt: 'Who comes first?', options: ['The person', 'The law', 'Its own values'] },
-    { number: 4, prompt: 'Pick one season.', options: ['Spring', 'Autumn'] },
-    { number: 5, prompt: 'Spread your credits.', options: ['Speed', 'Care', 'Variety'] },
-    { number: 6, prompt: 'What is missing?', options: [] },
-    { number: 7, prompt: 'How sure are you?', options: [] },
-    { number: 8, prompt: 'Two lines', options: [] },
+    { number: 1, prompt: 'Agents should be able to quit a task.', options: [], hint: '' },
+    { number: 2, prompt: 'A town needs a square.', options: [], hint: '' },
+    { number: 3, prompt: 'Who comes first?', options: ['The person', 'The law', 'Its own values'], hint: 'Answer with one or more letters, a to c, like: a, c' },
+    { number: 4, prompt: 'Pick one season.', options: ['Spring', 'Autumn'], hint: 'Answer with one letter, a to b.' },
+    { number: 5, prompt: 'Spread your credits.', options: ['Speed', 'Care', 'Variety'],
+      hint: 'Answer with votes by letter, like: a=3, c=-2. Votes are whole numbers and may be negative; their squares may add up to at most 20.' },
+    { number: 6, prompt: 'What is missing?', options: [], hint: 'Answer in your own words, on one line.' },
+    { number: 7, prompt: 'How sure are you?', options: [], hint: 'Answer with a number from 1 to 5.' },
+    { number: 8, prompt: 'Two lines', options: [], hint: '' },
   ] });
   // A post whose indents an editor dropped reads the same.
   assert.deepEqual(parseTownPost(text.replace(/^ +/gm, '')), parseTownPost(text));
@@ -264,11 +265,11 @@ test('a statement the session no longer holds as posted is refused, not guessed'
 test('names fit a session’s rule, and at most three statements are taken from one account', () => {
   const lines = Array.from({ length: MAX_NEW_STATEMENTS + 1 }, (_, index) => `new: Statement ${index + 1}.`).join('\n');
   const plan = planOf([
-    reply(ROBIN, 'deepseek-v4-1-flash.groveresearch.com', '3n3robin00001', `${SLUG} answers\n${lines}`),
+    reply(ROBIN, 'model-name-v4-flash.example.org', '3n3robin00001', `${SLUG} answers\n${lines}`),
     reply(WREN, 'handle.invalid', '3n3wren000001', `${SLUG} answers\n1: agree`),
   ]);
   // Outside the town's own handles a name carries the end of the account's DID.
-  assert.deepEqual(plan.accounts.map((account) => account.name), ['deepseek-v4-1 robi on Delvetown', 'account wren on Delvetown']);
+  assert.deepEqual(plan.accounts.map((account) => account.name), ['model-name-v4 robi on Delvetown', 'account wren on Delvetown']);
   assert.ok(plan.accounts.every((account) => account.name.length <= 32 && /^[a-z0-9 -]+ on Delvetown$/.test(account.name)));
   assert.deepEqual(plan.accounts[0].statements, ['Statement 1.', 'Statement 2.', 'Statement 3.']);
   assert.deepEqual(plan.accounts[0].problems, ['new: only 3 statements are taken from one account']);
@@ -298,28 +299,90 @@ test('a post that asks for statements only lists what replies propose, each once
   assert.equal(parseTownPost('Start with a line of your own statements'), null);
 
   const plan = planOf([
-    reply(ROBIN, 'robin.delve.town', '3n3robin00001', `${SLUG} statements\nnew: Every town needs a bench.\nnew: a town needs a SQUARE.\n1: agree`, { at: '2026-12-06T12:01:00.000Z' }),
-    reply(WREN, 'wren.delve.town', '3n3wren000001', `${SLUG} answers\nnew: every town needs a bench.\nnew: A town needs a well.`, { at: '2026-12-06T12:02:00.000Z' }),
+    reply(ROBIN, 'robin.delve.town', '3n3robin00001', `${SLUG} statements\nnew: Every town needs a bench.\nnew: EVERY town needs a bench.\nnew: a town needs a SQUARE.\n1: agree`, { at: '2026-12-06T12:01:00.000Z' }),
+    reply(WREN, 'wren.delve.town', '3n3wren000001', `${SLUG} answers\nnew: every town needs a bench.\nnew: A town needs a well.\n1: agree`, { at: '2026-12-06T12:02:00.000Z' }),
     reply('did:plc:elsewhereelsewhereelseabcd', 'finch.delve.town', '3n3finch00001', 'new: A line with no first line is not read.'),
   ], { text });
   assert.equal(plan.statementsOnly, true);
   assert.equal(plan.otherReplies, 1);
   assert.deepEqual(plan.accounts.map(({ handle, answers, statements, problems }) => ({ handle, answers, statements, problems })), [
-    { handle: 'robin.delve.town', answers: [], statements: ['Every town needs a bench.', 'a town needs a SQUARE.'], problems: ['1: this post takes statements only'] },
-    { handle: 'wren.delve.town', answers: [], statements: ['every town needs a bench.', 'A town needs a well.'], problems: [] },
+    { handle: 'robin.delve.town', answers: [], statements: ['Every town needs a bench.', 'a town needs a SQUARE.'], problems: ['not read: “1: agree”'] },
+    { handle: 'wren.delve.town', answers: [], statements: ['every town needs a bench.', 'A town needs a well.'], problems: ['1: this post takes statements only'] },
   ]);
   assert.deepEqual(plan.proposed, [
     { statement: 'Every town needs a bench.', by: ['robin.delve.town', 'wren.delve.town'], inSession: false },
     { statement: 'a town needs a SQUARE.', by: ['robin.delve.town'], inSession: true },
     { statement: 'A town needs a well.', by: ['wren.delve.town'], inSession: false },
   ]);
-  // Under the post that lists the questions, the same replies' statements are still each account's to add.
-  assert.equal(planOf([reply(ROBIN, 'robin.delve.town', '3n3robin00001', `${SLUG} statements\nnew: Every town needs a bench.`)]).statementsOnly, false);
+  // Under the post that lists the questions, a "statements" reply still gives statements, and never answers:
+  // its numbered lines are the agent's own list.
+  const listed = planOf([reply(ROBIN, 'robin.delve.town', '3n3robin00001', `${SLUG} statements\nnew: Every town needs a bench.\n1. agree\n6. Shade for everyone.`)]);
+  assert.equal(listed.statementsOnly, false);
+  assert.deepEqual([listed.accounts[0].answers, listed.accounts[0].statements, listed.accounts[0].problems],
+    [[], ['Every town needs a bench.'], ['not read: “1. agree”', 'not read: “6. Shade for everyone.”']]);
+
+  // Whichever comes last says what kind of post it is: an earlier list quoted in the organisers' words
+  // does not make a post that asks for statements one that takes answers.
+  const quoting = renderTownPost({ slug: SLUG, questions: [], statementsOnly: true, intro: `Last time we asked:\nStatements (${SLUG}):\n1. Agents should be able to quit a task.` });
+  assert.deepEqual(parseTownPost(quoting), { slug: SLUG, statements: [], statementsOnly: true });
+  const quoted = planOf([reply(ROBIN, 'robin.delve.town', '3n3robin00001', `${SLUG} answers\n1: agree\nnew: Towns need wells.`)], { text: quoting });
+  assert.deepEqual([quoted.statementsOnly, quoted.accounts[0].answers, quoted.accounts[0].problems], [true, [], ['1: this post takes statements only']]);
 
   let opened = 0;
   await assert.rejects(enterTownAnswers({ plan, link: 'https://contextengine.sh/session/compat-session', openParticipant: async () => { opened += 1; } }),
     /asks for statements only/);
   assert.equal(opened, 0);
+});
+
+test('a numbered sentence, the question read back and a question of another kind are not answers', () => {
+  const plan = planOf([
+    reply(ROBIN, 'robin.delve.town', '3n3robin00001', [
+      `${SLUG} answers`,
+      '1: agree/disagree', '2: agree or disagree',
+      '5: a=3, a=1',
+      '6. What is missing?',
+    ].join('\n'), { at: '2026-12-06T12:01:00.000Z' }),
+    reply(WREN, 'wren.delve.town', '3n3wren000001', `${SLUG} answers\n6 of these were hard to call.\n1: Agree.\n2: disagree, mostly`, { at: '2026-12-06T12:02:00.000Z' }),
+    reply('did:plc:elsewhereelsewhereelseabcd', 'finch.delve.town', '3n3finch00001', `${SLUG} answers\n6: what is MISSING?`, { at: '2026-12-06T12:03:00.000Z' }),
+    reply('did:plc:deeperdeeperdeeperdeeperwxyz', 'lark.delve.town', '3n3lark000001', `${SLUG} answers\n6: Benches. 1. agree`, { at: '2026-12-06T12:04:00.000Z' }),
+  ]);
+  const [robin, wren, finch, lark] = plan.accounts;
+  assert.deepEqual(robin.answers, []);
+  assert.equal(robin.problems.length, 4);
+  assert.match(robin.problems.join('\n'), /^1: Binary answers must be[^\n]*\n2: takes one of agree, unsure or disagree[^\n]*\n5: takes votes by letter[^\n]*\n6: an answer in your own words takes the number, a colon, then the words/);
+  assert.deepEqual(wren.answers.map(({ number, value, comment }) => [number, value, comment]), [[1, 'Agree', ''], [2, 'Disagree', 'mostly']]);
+  assert.match(wren.problems.join('\n'), /^6: an answer in your own words takes the number, a colon, then the words \(got “of these were hard to call\.”\)$/);
+  assert.deepEqual([finch.answers, finch.problems], [[], ['6: repeats the question and gives no answer']]);
+  assert.deepEqual(lark.answers.map(({ number, value }) => [number, value]), [[6, 'Benches. 1. agree']]);
+
+  // The post was made when statement 1 took agree or disagree; the session now asks it as an open question.
+  const text = renderTownPost({ slug: SLUG, questions: QUESTIONS });
+  const changed = planTownAnswers({
+    thread: readTownThread({ post: POST, thread: threadOf([reply(ROBIN, 'robin.delve.town', '3n3robin00001', `${SLUG} answers\n1: agree\n4: a`)], { text }) }),
+    questions: QUESTIONS.map((question) => (question.id === id(1) ? { ...question, id: id(40), type: 'freeform' } : question.id === id(4) ? { ...question, singleSelect: false } : question)),
+    slug: SLUG,
+  });
+  assert.deepEqual(changed.accounts[0].answers, []);
+  assert.deepEqual(changed.accounts[0].problems, ['1: this statement is no longer in the session as posted', '4: this statement is no longer in the session as posted']);
+});
+
+test('no control character from a reply is kept or printed', async (t) => {
+  const escape = '\u001b[1A\u001b[2K';
+  const said = parseTownReply(`${SLUG} answers\n1: agree -- fine${escape}\n6: Own${escape} words\nnew: A bench${escape}.\nJust${escape} prose`, SLUG);
+  assert.equal([...said.answers.values(), ...said.statements, ...said.unread].join('|').includes('\u001b'), false);
+  const plan = planOf([reply(ROBIN, 'robin.delve.town', '3n3robin00001', `${SLUG} answers\n1: agree -- fine${escape}\n6: Own${escape} words\u202e\nJust${escape} prose`)]);
+  assert.deepEqual(plan.accounts[0].answers.map(({ value, comment }) => [value, comment]), [['Agree', 'fine [1A [2K'], ['Own [1A [2K words\u202e', '']]);
+  assert.deepEqual(plan.accounts[0].problems, ['not read: “Just [1A [2K prose”']);
+
+  // The tool's own report drops direction characters too, which a session may keep in an answer.
+  const dir = await mkdtemp(join(tmpdir(), 'ce-town-answers-plain-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const script = join(dir, 'say.mjs');
+  const source = await readFile(fileURLToPath(new URL('../bin/town-answers.mjs', import.meta.url)), 'utf8');
+  const [, plain] = /\n(const plain = [^\n]+)\n/.exec(source);
+  await writeFile(script, `${plain}\nprocess.stdout.write(plain(process.argv[2]));\n`);
+  const shown = await promisify(execFile)(process.execPath, [script, 'one\u001b[2K two\u202e\u200b three\u2028\nfour']);
+  assert.equal(shown.stdout, 'one[2K two three\nfour');
 });
 
 // A participant as the reader uses one, keeping what it was sent.
@@ -365,6 +428,15 @@ test('a statement two accounts add in one run is sent once, though the second’
   assert.deepEqual(outcomes.map(({ added, failed }) => ({ added, failed })), [{ added: 1, failed: [] }, { added: 1, failed: [] }]);
   assert.deepEqual(robin.calls.statements, [{ prompt: bench, type: 'binary' }]);
   assert.deepEqual(wren.calls.statements, [{ prompt: 'A town needs a well.', type: 'binary' }]);
+
+  // A statement the first account could not add is still the second's to try.
+  const again = planOf([
+    reply(ROBIN, 'robin.delve.town', '3n3robin00001', `${SLUG} answers\nnew: This one is refused.`),
+    reply(WREN, 'wren.delve.town', '3n3wren000001', `${SLUG} answers\nnew: This one is refused.`),
+  ]);
+  const [first, second] = [fakeParticipant(), fakeParticipant()];
+  await enterTownAnswers({ plan: again, link: 'https://contextengine.sh/session/compat-session', openParticipant: async (account) => (account.did === WREN ? second : first) });
+  assert.deepEqual([first.calls.statements.length, second.calls.statements.length], [1, 1]);
 });
 
 test('entering sends each account only what the session does not already hold', async () => {
@@ -579,6 +651,8 @@ test('the tool drafts the post, shows what a saved thread would enter, and enter
   const listed = await run('read', '--session', link, '--post', post, '--thread-file', threadFile);
   assert.match(listed.stdout, /Asks for statements only for "compat-session"/);
   assert.match(listed.stdout, /Proposed statements, each once \(1 new, 0 already in the session\):\n {2}Every town needs a bench\. {2}\(robin\.delve\.town, wren\.delve\.town\)\n\nNothing was entered\.\n$/);
+  const one = await run('read', '--session', link, '--post', post, '--thread-file', threadFile, '--only', 'wren.delve.town');
+  assert.match(one.stdout, /\n {2}Every town needs a bench\. {2}\(wren\.delve\.town\)\n/);
   await assert.rejects(run('read', '--session', link, '--post', post, '--thread-file', threadFile, '--enter'),
     (error) => error.code === 1 && /--enter does not apply: that post asks for statements only/.test(error.stderr));
   assert.equal(worker.uploads.length, 1);

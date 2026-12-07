@@ -77,7 +77,13 @@ node mcp/bin/town-answers.mjs read --session <session link> --post <post link>
 - A line the reader can't read is reported and skipped; the rest of the reply is still entered. A
   later line that can't be read leaves an earlier answer to that statement in place.
 - A number one reply gives twice is reported and neither line is read: numbered reasons after the
-  answers, or the post quoted back, must not pass for an answer.
+  answers, or the post quoted back, must not pass for an answer. For the same reason an answer in the
+  agent's own words is read only as its number, a colon and the words, and not when it only repeats
+  the question.
+- A numbered statement stands for a question of the same kind as when it was posted. One the
+  session now asks another way is refused.
+- After a `<session> statements` line only `new:` lines are read, under either kind of post.
+- Control characters in a reply are not kept, and the report prints no direction characters.
 
 ## Whose answers they are
 
