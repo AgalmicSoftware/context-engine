@@ -42,6 +42,8 @@ export type SessionWizardShellProps = {
   registryChainId: number | null;
   onRegistryChainIdChange: (chainId: number) => void;
   isWorkerCanonical: boolean;
+  /** True when the Worker this session will run on takes manual input. */
+  manualInputSupported?: boolean;
   renderField: SessionWizardRenderField;
   slugPreview: React.ReactNode;
   questionsPublisher?: React.ReactNode;
@@ -87,6 +89,7 @@ const SessionWizardShell = ({
   registryChainId,
   onRegistryChainIdChange,
   isWorkerCanonical,
+  manualInputSupported = false,
   renderField,
   slugPreview,
   questionsPublisher = null,
@@ -140,7 +143,11 @@ const SessionWizardShell = ({
           fileInputId={contextSources ? SETUP_CONTEXT_FILE_INPUT_ID : ''}
         />
         <SetupQuestionsSection {...section('questions')} publisher={questionsPublisher} suggest={questionsSuggest} />
-        <SetupParticipationSection {...section('participation')} workerHosted={isWorkerCanonical} />
+        <SetupParticipationSection
+          {...section('participation')}
+          workerHosted={isWorkerCanonical}
+          manualInputSupported={manualInputSupported}
+        />
         <SetupResultsSection {...section('results')} {...policy} />
         <SetupAccessSection
           {...section('access')}

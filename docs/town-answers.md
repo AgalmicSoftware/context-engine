@@ -45,8 +45,9 @@ CE_TOWN_ANSWERS_ADMIN_KEY=… node mcp/bin/town-answers.mjs read --session <sess
 
 `--enter` works only where both hold:
 
-- The session has **Manual input** switched on (Session settings; off by default). Its Worker must
-  be one that has the setting; the tool says so when it is older.
+- The session has **Manual input** switched on: in its settings, or under Participation when the
+  session is made. It is off by default. Its Worker must be one that has the setting; the tool says
+  so when it is older.
 - `CE_TOWN_ANSWERS_ADMIN_KEY` holds the private key of one of the session's admins. The tool reads
   it from the environment, signs in with it, and asks the session's Worker for leave to enter from
   that one post. It does not write the key anywhere or print it; give it from a secret store, not

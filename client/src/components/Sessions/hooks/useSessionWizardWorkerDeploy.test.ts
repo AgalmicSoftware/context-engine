@@ -1774,6 +1774,39 @@ describe('useSessionWizardWorkerDeploy', () => {
     expect(JSON.parse(String(sync?.[1]?.body || '{}')).secrets).toEqual(secrets);
   });
 
+  it.each([
+    [true, true],
+    [false, undefined],
+  ])('seeds the session with Manual input only when its box is ticked (%s)', async (ticked, seeded) => {
+    const fetchMock = mockSuccessfulWorkerDeployFetch();
+    const options = buildDeployHookOptions();
+    options.refs.runtimeRef.current = {
+      ...options.refs.runtimeRef.current,
+      registryAddress: '',
+      registryChainId: 0,
+      sessionId: '123e4567-e89b-12d3-a456-426614174000',
+      draft: {
+        slug: 'manual-input-session',
+        sessionName: 'Manual input session',
+        manualInputEnabled: ticked,
+        sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE),
+      },
+      workerSecretsEnabled: true,
+    } as SessionWizardWorkerDeployRuntime;
+    options.getCurrentWorkerSecrets.mockReturnValue({ openaiKey: 'sk-ai' });
+    options.resolveWorkerRpcUrl.mockReturnValue('');
+    options.resolveWorkerRpcUrlMap.mockReturnValue({});
+    options.resolveWorkerFaucetConfig.mockReturnValue({});
+    const { result } = renderHook(() => useSessionWizardWorkerDeploy(options));
+    await act(async () => {
+      await result.current.handleDeployWorker();
+    });
+    const deployCall = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/deploy'));
+    const deployPayload = JSON.parse(String(deployCall?.[1]?.body || '{}'));
+    expect(deployPayload.sessionSlug).toBe('manual-input-session');
+    expect(deployPayload.manualInputEnabled).toBe(seeded);
+  });
+
   it('deploys the default worker-canonical profile without registry, RPC, faucet, or Arweave secrets', async () => {
     const fetchMock = mockSuccessfulWorkerDeployFetch();
     const options = buildDeployHookOptions();
@@ -1828,6 +1861,8 @@ describe('useSessionWizardWorkerDeploy', () => {
     // and Context cards only when ticked.
     expect(deployPayload.analysisCardEnabled).toBe(true);
     expect(deployPayload).not.toHaveProperty('contextCardsEnabled');
+    // Manual input is off unless ticked: no key.
+    expect(deployPayload).not.toHaveProperty('manualInputEnabled');
     expect(deployPayload.registryAddress).toBeUndefined();
     expect(deployPayload.registryChainId).toBeUndefined();
     expect(deployPayload.rpcUrl).toBeUndefined();

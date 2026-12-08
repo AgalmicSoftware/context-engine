@@ -253,6 +253,7 @@ export const buildSessionWizardDefaultTemplate = (): AnyRecord => {
   delete draft.autoFeatureSBTsWithFeaturedSbtTags;
   draft.autoFeatureSBTsBySessionSlug = true;
   draft.contextCardsEnabled = false;
+  draft.manualInputEnabled = false;
   draft.interviewModeEnabled = true;
   draft.interviewMode = {
     ...normalizeInterviewSettings(draft.interviewMode),

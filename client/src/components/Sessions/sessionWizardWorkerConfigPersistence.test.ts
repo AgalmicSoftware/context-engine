@@ -27,11 +27,12 @@ const baseConfig = () => ({
   storageProfile: { backend: 'cloudflare' },
   ai: { models: { fast: { provider: 'openai', model: 'gpt-test' } } },
   // A config that states its instructions for AI agents and its Session Agent, and states both card switches
-  // as off, is written without first reading the stored one.
+  // and Manual input as off, is written without first reading the stored one.
   agentInstructions: 'Join the open group.',
   sessionAgent: { audiences: [] },
   analysisCardEnabled: false,
   contextCardsEnabled: false,
+  manualInputEnabled: false,
 });
 
 const withoutInstructions = (config: Record<string, unknown>) => {
@@ -560,6 +561,84 @@ describe('persistAndVerifySessionWizardWorkerConfig', () => {
     expect(await kept({ contextCardsEnabled: true }, EXISTS, ['worker_groups'])).toMatch(
       /too old to keep Context cards/,
     );
+  });
+
+  it('sends Manual input only when ticked, to a Worker that takes it, and keeps what a session holds', async () => {
+    const manual = (
+      page: Record<string, unknown>,
+      stored: Record<string, unknown> | null,
+      features: string[] | null = ['manual_input_v1'],
+    ) => {
+      const asked: string[] = [];
+      return withStoredConfigKept({
+        config: {
+          sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE),
+          ...page,
+        } as Record<string, unknown>,
+        workerOrigin: WORKER_ORIGIN,
+        slug: 'worker-session',
+        fetchImpl: async (url: RequestInfo | URL) => {
+          asked.push(new URL(String(url)).pathname);
+          if (String(url).includes('/capabilities')) {
+            return features ? jsonResponse(200, { features }) : jsonResponse(503, {});
+          }
+          return stored ? jsonResponse(200, { config: stored }) : jsonResponse(404, { error: 'Session not found.' });
+        },
+      }).then(
+        (config: Record<string, unknown>) => ({
+          sent: 'manualInputEnabled' in config ? config.manualInputEnabled : 'no key',
+          askedWhatItHas: asked.includes('/capabilities'),
+        }),
+        (error: Error) => error.message,
+      );
+    };
+    // Unticked, where the box starts: no key is sent and the Worker is not asked what it has.
+    expect(await manual({}, null, null)).toEqual({ sent: 'no key', askedWhatItHas: false });
+    expect(await manual({}, EXISTS, null)).toEqual({ sent: 'no key', askedWhatItHas: false });
+    // Ticked is a choice made on the page: sent where the Worker takes it, and the save stops where it can't.
+    expect(await manual({ manualInputEnabled: true }, null)).toEqual({ sent: true, askedWhatItHas: true });
+    expect(await manual({ manualInputEnabled: true }, null, ['context_cards_v1'])).toBe(
+      'This Session Worker is too old for Manual input. Untick Manual input under Participation, or update the Worker, then try again.',
+    );
+    expect(await manual({ manualInputEnabled: true }, null, null)).toBe(
+      "The Session Worker couldn't be checked for Manual input, so the settings weren't saved. Try again.",
+    );
+    expect(await manual({ manualInputEnabled: true }, EXISTS, ['worker_groups'])).toMatch(/too old for Manual input/);
+    expect(await manual({ manualInputEnabled: true }, { ...EXISTS, manualInputEnabled: false })).toMatchObject({
+      sent: true,
+    });
+    // A session that exists keeps what an admin set in Settings: the unticked box on /new says nothing.
+    expect(await manual({}, { ...EXISTS, manualInputEnabled: true }, null)).toMatchObject({ sent: true });
+    expect(await manual({}, { ...EXISTS, manualInputEnabled: false }, null)).toMatchObject({ sent: false });
+  });
+
+  it('makes a session with Manual input on and reads it back, and writes nothing to a Worker too old for it', async () => {
+    const persist = (features: string[]) => {
+      let stored: Record<string, unknown> | null = null;
+      const fetchImpl = jest.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        if (String(url).includes('/capabilities')) return jsonResponse(200, { features });
+        if (init?.method !== 'POST') return stored ? jsonResponse(200, { config: stored }) : jsonResponse(404, {});
+        stored = JSON.parse(String(init.body)).config;
+        return jsonResponse(200, { ok: true });
+      });
+      const saved = persistAndVerifySessionWizardWorkerConfig({
+        workerUrl: WORKER_ORIGIN,
+        slug: 'worker-session',
+        sessionId: SESSION_ID,
+        adminAddress: ADMIN_ADDRESS,
+        config: { ...baseConfig(), manualInputEnabled: true },
+        signAdminAction: async () => ({ signature: '0xsigned' }),
+        fetchImpl,
+        retryDelaysMs: [],
+      });
+      return { saved, written: () => stored };
+    };
+    const takes = persist(['manual_input_v1']);
+    await expect(takes.saved).resolves.toMatchObject({ publicConfig: { manualInputEnabled: true } });
+    expect(takes.written()).toHaveProperty('manualInputEnabled', true);
+    const older = persist(['context_cards_v1']);
+    await expect(older.saved).rejects.toThrow('too old for Manual input');
+    expect(older.written()).toBeNull();
   });
 
   it('reads back what it kept or turned off, with the same revision on a retry', async () => {

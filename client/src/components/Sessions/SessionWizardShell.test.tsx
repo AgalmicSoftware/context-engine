@@ -343,6 +343,19 @@ describe('SessionWizardShell', () => {
     expect(screen.queryByTestId(E2E_TESTIDS.WIZARD_SESSION_ENDS_AT)).not.toBeInTheDocument();
   });
 
+  it('keeps Manual input behind Participation, and only where the session’s Worker takes it', () => {
+    const { unmount } = render(<SessionWizardShell {...baseProps({ manualInputSupported: true })} />);
+    // Closed, as the page starts: the option is not on the page.
+    expect(screen.queryByTestId('ce-setup-manual-input')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('ce-setup-more-participation'));
+    expect(screen.getByTestId('ce-setup-manual-input')).not.toBeChecked();
+    unmount();
+
+    render(<SessionWizardShell {...baseProps()} />);
+    fireEvent.click(screen.getByTestId('ce-setup-more-participation'));
+    expect(screen.queryByTestId('ce-setup-manual-input')).not.toBeInTheDocument();
+  });
+
   it('lists missing inputs and runs Create, sign-in and completion through the page handlers', () => {
     const props = baseProps();
     const renderCreate = (createPanelProps: Partial<SessionWizardShellProps['createPanelProps']>) => (

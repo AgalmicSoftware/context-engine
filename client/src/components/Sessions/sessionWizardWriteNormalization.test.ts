@@ -822,6 +822,35 @@ describe('sessionWizardWriteNormalization', () => {
     ).not.toHaveProperty('contextCardsEnabled');
   });
 
+  test('buildSessionWizardWorkerConfigPayload sends Manual input only when the draft turns it on', () => {
+    const build = (
+      manualInputEnabled: unknown,
+      preset: Parameters<typeof cloneSessionModePreset>[0] = SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE,
+    ) =>
+      buildSessionWizardWorkerConfigPayload({
+        slug: 'manual-input',
+        draft: { manualInputEnabled, sessionModeProfile: cloneSessionModePreset(preset) },
+        workerUrl: 'https://worker.example',
+      });
+
+    expect(build(true)).toHaveProperty('manualInputEnabled', true);
+    // Off is left out: a session made with the box unticked sends no key, so any Worker takes it.
+    expect(build(false)).not.toHaveProperty('manualInputEnabled');
+    expect(build(undefined)).not.toHaveProperty('manualInputEnabled');
+    expect(build('true')).not.toHaveProperty('manualInputEnabled');
+    // It is a Session Worker setting: an on-chain session's Worker config and metadata never carry it.
+    expect(build(true, SESSION_MODE_PRESET_IDS.TRUSTLESS_PUBLIC_DECENTRALIZED)).not.toHaveProperty(
+      'manualInputEnabled',
+    );
+    expect(
+      sanitizeSessionWizardMetadataPayload({
+        slug: 'manual-input',
+        manualInputEnabled: true,
+        sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.TRUSTLESS_PUBLIC_DECENTRALIZED),
+      }),
+    ).not.toHaveProperty('manualInputEnabled');
+  });
+
   test('buildSessionWizardWorkerConfigPayload sends the Session Agent as the Worker stores it, and leaves it out when off', () => {
     const build = (
       sessionAgent: unknown,

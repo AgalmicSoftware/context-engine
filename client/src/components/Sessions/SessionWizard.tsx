@@ -44,6 +44,7 @@ import useSessionWizardWorkerDeploy, {
   type SessionWizardWorkerDeployRuntime,
 } from './hooks/useSessionWizardWorkerDeploy';
 import useSessionSlugState from './hooks/useSessionSlugState.js';
+import useWorkerTakesManualInput from './hooks/useWorkerTakesManualInput';
 import useSessionHeaderPreview from './hooks/useSessionHeaderPreview';
 import useSessionWizardChromeState from './hooks/useSessionWizardChromeState';
 import useSessionWizardLiveRefs from './hooks/useSessionWizardLiveRefs';
@@ -2489,6 +2490,11 @@ const SessionWizard = ({
     ? ''
     : toStr(draft.corsWorkerUrl).trim() || visibleConfiguredWorkerUrl;
   const showWorkerUrlField = deployVerifiedInUi || sessionModeRequirements.usesWorkerRuntime;
+  // Whether to offer Manual input: a Worker already verified is asked; one Create deploys is from this release.
+  const manualInputSupported = useWorkerTakesManualInput(
+    deployVerifiedInUi ? displayedWorkerUrl || resolvedWorkerBaseUrl : '',
+    toStr(draft.slug || resolvedActiveSessionSlug).trim(),
+  );
   const allowNativeWorkerVerification =
     sessionModeRequirements.selected &&
     sessionModeRequirements.usesWorkerRuntime &&
@@ -2877,6 +2883,7 @@ const SessionWizard = ({
       registryChainId={registryChainId || null}
       onRegistryChainIdChange={handleRegistryChainIdChange}
       isWorkerCanonical={sessionModeRequirements.isWorkerCanonical}
+      manualInputSupported={manualInputSupported}
       renderField={renderField}
       slugPreview={
         <SetupSlugPreview

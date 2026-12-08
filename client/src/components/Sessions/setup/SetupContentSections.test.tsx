@@ -91,6 +91,49 @@ describe('setup content sections', () => {
     expect(screen.getByText('Needs a session hosted on a Session Worker.')).toBeInTheDocument();
   });
 
+  it('offers Manual input on /new only where the Worker takes it, off until ticked, and never twice in Settings', () => {
+    const Takes = (props: SetupSectionProps) => (
+      <SetupParticipationSection {...props} workerHosted manualInputSupported />
+    );
+    const { unmount } = render(<Harness Section={Takes} initial={{ interviewModeEnabled: false }} />);
+    const box = screen.getByLabelText('Manual input');
+    expect(box).not.toBeChecked();
+    expect(box).toHaveAccessibleDescription(
+      'Lets this session’s admins enter answers that were given somewhere else, such as replies to a post. Each one says where it came from.',
+    );
+    expect(latest).not.toHaveProperty('manualInputEnabled');
+    fireEvent.click(box);
+    expect(latest.manualInputEnabled).toBe(true);
+    unmount();
+
+    // A Worker that doesn't take it: not offered. A box ticked earlier still shows, so it can be unticked.
+    const older = render(<Harness Section={WorkerParticipation} initial={{ interviewModeEnabled: false }} />);
+    expect(screen.queryByLabelText('Manual input')).not.toBeInTheDocument();
+    older.unmount();
+    const ticked = render(
+      <Harness Section={WorkerParticipation} initial={{ interviewModeEnabled: false, manualInputEnabled: true }} />,
+    );
+    fireEvent.click(screen.getByLabelText('Manual input'));
+    expect(latest.manualInputEnabled).toBe(false);
+    expect(screen.queryByLabelText('Manual input')).not.toBeInTheDocument();
+    ticked.unmount();
+
+    // An on-chain session has no Session Worker setting to turn on.
+    const OnChain = (props: SetupSectionProps) => (
+      <SetupParticipationSection {...props} workerHosted={false} manualInputSupported />
+    );
+    const chain = render(<Harness Section={OnChain} initial={{ interviewModeEnabled: false }} />);
+    expect(screen.queryByLabelText('Manual input')).not.toBeInTheDocument();
+    chain.unmount();
+
+    // Settings shows this section too, and has its own switch under AI agents.
+    const InSettings = (props: SetupSectionProps) => (
+      <SetupParticipationSection {...props} mode="edit" workerHosted manualInputSupported />
+    );
+    render(<Harness Section={InSettings} initial={{ interviewModeEnabled: false, manualInputEnabled: true }} />);
+    expect(screen.queryByLabelText('Manual input')).not.toBeInTheDocument();
+  });
+
   it('loads instructions for AI agents from a .md or .txt file into the box, up to 8,000 characters', async () => {
     render(
       <Harness Section={WorkerParticipation} initial={{ interviewModeEnabled: false, agentInstructions: 'Earlier' }} />,

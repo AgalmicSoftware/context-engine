@@ -705,9 +705,30 @@ export const summarizeParticipation = (draft: SetupSectionProps['draft']): strin
     .join(' · ');
 };
 
+// Whether the session's admins may enter answers that were given somewhere else, each marked with where it
+// came from. In setup and in settings; off unless ticked.
+export const ManualInputChoice = ({
+  id,
+  draft,
+  onChange,
+}: Pick<SetupSectionProps, 'draft' | 'onChange'> & { id: string }) => (
+  <SetupCheck
+    id={id}
+    label={tr('Manual input')}
+    help={tr(
+      'Lets this session’s admins enter answers that were given somewhere else, such as replies to a post. Each one says where it came from.',
+    )}
+    checked={draft.manualInputEnabled === true}
+    testId={id}
+    onChange={(checked) => onChange(['manualInputEnabled'], checked)}
+  />
+);
+
 type ParticipationProps = SetupSectionProps & {
   /** End times and instructions for AI agents apply only to Worker-hosted sessions. */
   workerHosted: boolean;
+  /** /new: true when the session's Worker takes manual input. Settings has its own switch and leaves this out. */
+  manualInputSupported?: boolean;
   /** False when the session's Worker predates keeping AI draft text for admins. */
   draftTextSupported?: boolean;
   /** False when the session's Worker predates group join choices, which brought the ceiling. */
@@ -727,7 +748,9 @@ export const SetupParticipationSection = ({
   onChange,
   open,
   onToggle,
+  mode,
   workerHosted,
+  manualInputSupported = false,
   draftTextSupported,
   groupCeilingSupported = true,
   dataNoteSupported = true,
@@ -832,6 +855,10 @@ export const SetupParticipationSection = ({
           value={text(draft.agentInstructions)}
           onChange={(value) => onChange(['agentInstructions'], value)}
         />
+        {/* /new only: Settings has its own switch. A box ticked before the Worker changed stays, so it can be unticked. */}
+        {mode === 'create' && (manualInputSupported || draft.manualInputEnabled === true) ? (
+          <ManualInputChoice id="ce-setup-manual-input" draft={draft} onChange={onChange} />
+        ) : null}
       </>
     ) : null}
   </SetupSection>

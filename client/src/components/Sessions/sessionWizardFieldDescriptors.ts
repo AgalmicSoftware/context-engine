@@ -121,6 +121,7 @@ const FIELD_LABELS: Record<string, string> = {
   sessionModeProfile: tr('Session Mode'),
   interviewModeEnabled: tr('Voice interview modes'),
   contextCardsEnabled: tr('Context cards'),
+  manualInputEnabled: tr('Manual input'),
   interviewMode: tr('Interview settings'),
   resultsAnalysis: tr('Results analysis'),
   analysisCardEnabled: tr('Analysis card'),

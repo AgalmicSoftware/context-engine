@@ -1,0 +1,52 @@
+import { act, renderHook } from '@testing-library/react';
+
+import useWorkerTakesManualInput from './useWorkerTakesManualInput';
+import { readWorkerTakesManualInput } from '../../../domains/worker/workerRelease';
+
+jest.mock('../../../domains/worker/workerRelease', () => ({ readWorkerTakesManualInput: jest.fn() }));
+
+const read = readWorkerTakesManualInput as jest.MockedFunction<typeof readWorkerTakesManualInput>;
+
+describe('useWorkerTakesManualInput', () => {
+  afterEach(() => {
+    read.mockReset();
+  });
+
+  it('says yes without asking while no Worker is verified: Create deploys one from this release', () => {
+    const { result } = renderHook(() => useWorkerTakesManualInput('', 'coev'));
+    expect(result.current).toBe(true);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('asks a verified Worker once, and says no until it answers and when it does not take it', async () => {
+    const answers: Array<(takes: boolean) => void> = [];
+    read.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    const { result, rerender } = renderHook(({ url, slug }) => useWorkerTakesManualInput(url, slug), {
+      initialProps: { url: 'https://worker.example', slug: 'coev' },
+    });
+    expect(result.current).toBe(false);
+    expect(read).toHaveBeenCalledWith('https://worker.example', 'coev');
+    // The session's link being typed does not ask the same Worker again.
+    rerender({ url: 'https://worker.example', slug: 'coevc' });
+    rerender({ url: 'https://worker.example', slug: 'coevcon' });
+    expect(read).toHaveBeenCalledTimes(1);
+    await act(async () => answers[0](true));
+    expect(result.current).toBe(true);
+
+    // Another Worker: the first one's answer does not stand for it.
+    rerender({ url: 'https://older.example', slug: 'coevcon' });
+    expect(result.current).toBe(false);
+    expect(read).toHaveBeenLastCalledWith('https://older.example', 'coevcon');
+    // A third Worker before the second answers: the second's late answer does not stand for it.
+    rerender({ url: 'https://third.example', slug: 'coevcon' });
+    expect(read).toHaveBeenCalledTimes(3);
+    await act(async () => answers[1](true));
+    expect(result.current).toBe(false);
+    await act(async () => answers[2](false));
+    expect(result.current).toBe(false);
+
+    // No Worker verified again: back to the one Create will deploy.
+    rerender({ url: '', slug: 'coevcon' });
+    expect(result.current).toBe(true);
+  });
+});

@@ -75,6 +75,7 @@ describe('resolveSessionWizardMetadataPayloadBase', () => {
         questions: [{ prompt: 'Added after creation.', type: 'binary' }],
         analysisCardEnabled: false,
         contextCardsEnabled: true,
+        manualInputEnabled: true,
       },
     });
     expect(metadata.sessionName).toBe('Template session');
@@ -85,6 +86,8 @@ describe('resolveSessionWizardMetadataPayloadBase', () => {
     expect(metadata).not.toHaveProperty('analysisCardEnabled');
     // Nor does Context cards, ticked on /new or carried by a template, when the session is on-chain.
     expect(metadata).not.toHaveProperty('contextCardsEnabled');
+    // Nor does Manual input.
+    expect(metadata).not.toHaveProperty('manualInputEnabled');
     expect(
       resolveSessionWizardMetadataPayloadBase({ draft: { slug: 'fresh', contextCardsEnabled: false } }),
     ).not.toHaveProperty('contextCardsEnabled');

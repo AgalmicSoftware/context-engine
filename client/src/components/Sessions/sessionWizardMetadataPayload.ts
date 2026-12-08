@@ -86,6 +86,8 @@ export const resolveSessionWizardMetadataPayloadBase = ({
   // So is Context cards: a box ticked, or a template's choice, before the
   // hosting became on-chain is not published.
   delete metadata.contextCardsEnabled;
+  // And Manual input.
+  delete metadata.manualInputEnabled;
   if (metadata.defaultFeaturedSBTs != null) {
     metadata.defaultFeaturedSBTs = normalizeSessionWizardDefaultFeaturedSbtMetadata(metadata.defaultFeaturedSBTs);
   }
