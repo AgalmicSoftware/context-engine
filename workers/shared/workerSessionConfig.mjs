@@ -28,6 +28,7 @@ const DEPLOY_CANONICAL_CONFIG_KEYS = Object.freeze([
   'contextCardsEnabled',
   'agentParticipationEnabled',
   'agentSignInLinksEnabled',
+  'manualInputEnabled',
   'interviewMode',
   'defaultTags',
   'defaultGroupTags',

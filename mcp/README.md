@@ -245,6 +245,13 @@ reports "Agent state is busy", stop every server using that directory before
 removing its empty `state.lock` directory and restarting. Keep the key and
 `state.json` files.
 
+## Upgrading to 0.9.60
+
+No tool is added, removed or changed. The package carries the Session
+Worker's new `manualInputEnabled` setting in its list of published
+settings and three messages for uploads that a Worker refuses under it.
+Versions 0.9.58 and 0.9.59 were site releases with no npm package.
+
 ## Upgrading to 0.9.57
 
 No tool is added or removed. `answer` takes up to 100 answers in one

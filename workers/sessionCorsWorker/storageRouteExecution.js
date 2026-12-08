@@ -31,6 +31,7 @@ import {
 import { checkWorkerGroupReadInvite, isWorkerGroupMember } from './workerGroups.js';
 import { readWorkerGroupReadInvite, workerGroupCodeReadsOn } from './workerGroupInvites.js';
 import { AGENT_SIGN_IN_CODE_IN_TEXT, agentParticipationOn } from '../../shared/agentSignIn.mjs';
+import { checkManualInputUpload } from './manualInput.js';
 import {
   PRIVATE_SESSION_INVITE_INVALID,
   PRIVATE_SESSION_INVITE_REQUIRED,
@@ -3292,6 +3293,12 @@ export const storageRoute = async ({
         !resolveRoleAddressSet({ config, role: 'admin' }).has(normalizeAddress(uploaderAddress))) {
       return responseJson(deps, { error: 'This session has its agent functions switched off.', reason: 'agent_participation_off' }, 403, baseHeaders);
     }
+    // A record that says an admin entered it by hand is stored only with an admin's grant for its source.
+    const manualInput = await checkManualInputUpload({
+      env, request, config, slug, payload: checked.payload, deps,
+      isAdmin: (address) => resolveRoleAddressSet({ config, role: 'admin' }).has(normalizeAddress(address)),
+    });
+    if (!manualInput.ok) return responseJson(deps, manualInput.body, manualInput.status, baseHeaders);
     const backend = resolveConfiguredStorageBackend({
       config,
       requestedBackend: payload.backend,

@@ -95,6 +95,9 @@ const validNamesPublicConfig = (config) =>
 // AI agents taking part with accounts of their own: absent means they may.
 const validAgentParticipationConfig = (config) =>
   !hasOwn(config, 'agentParticipationEnabled') || typeof config.agentParticipationEnabled === 'boolean';
+// Answers an admin enters by hand from somewhere else: off unless true.
+const validManualInputConfig = (config) =>
+  !hasOwn(config, 'manualInputEnabled') || typeof config.manualInputEnabled === 'boolean';
 // Signing in from an agent's link: off unless true, and then only where agents are.
 const validAgentSignInLinksConfig = (config) =>
   !hasOwn(config, 'agentSignInLinksEnabled') || typeof config.agentSignInLinksEnabled === 'boolean';
@@ -311,6 +314,7 @@ const SETTINGS_CHECKS = Object.freeze([
   [validContextCardsConfig, 'contextCardsEnabled must be true or false.'],
   [validAgentParticipationConfig, 'agentParticipationEnabled must be true or false.'],
   [validAgentSignInLinksConfig, 'agentSignInLinksEnabled must be true or false.'],
+  [validManualInputConfig, 'manualInputEnabled must be true or false.'],
   [validAnswersPullConfig, 'answersPull must be true or false.'],
   [validAiDailyLimit, `limits.aiPerWalletPerDay must be a whole number from 0 to ${AI_DAILY_LIMIT_MAX}, or empty.`, { mergedOnly: true }],
   [validInterviewModeConfig, 'Invalid interview mode config.'],

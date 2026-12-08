@@ -71,6 +71,13 @@ const explainFailure = (status, error, path, reason = '') => {
   if (reason === 'agent_participation_off') {
     return 'This session has its agent functions switched off, so an agent can’t take part through these tools. Nothing was sent. Tell the person: they can answer on the session page themselves, or ask the session’s admins.';
   }
+  if (reason === 'manual_input_off') {
+    return 'This session doesn’t have manual input switched on. An admin can turn it on in the session’s settings. Nothing was stored.';
+  }
+  if (reason === 'manual_input_admin_required') return 'Only the session’s admins enter answers by hand. Nothing was stored.';
+  if (reason === 'manual_input_grant_invalid') {
+    return 'The session’s Worker took no grant from one of its admins for this record’s source, so it was not stored.';
+  }
   if (reason === 'sign_in_links_off') {
     return 'This session doesn’t have sign-in links from agents switched on. An admin of the session can turn them on in its settings.';
   }
@@ -192,6 +199,8 @@ export const resolveLoginOrigin = (config, trustedOrigins) => {
 export const createWorkerClient = ({
   workerOrigin, slug, trustedOrigins, wallet, fetchImpl = globalThis.fetch, now = () => Date.now(), registryConfigLoader, sessionId: joinedSessionId = '',
   signedOut = false,
+  // Headers for each record this client stores, asked for per upload: an importer's manual-input grant.
+  uploadHeaders = null,
 }) => {
   // The session this client answers for: the one the agent joined, or else the first config it loads.
   let sessionId = joinedSessionId;
@@ -495,6 +504,7 @@ export const createWorkerClient = ({
       signal,
       method: 'POST',
       auth: true,
+      ...(uploadHeaders ? { headers: await uploadHeaders() } : {}),
       body: { backend: 'cloudflare', resource, contentType: 'application/json', payloadEncrypted: false, tags, data, ...(requestId ? { requestId } : {}) },
     });
     return isRecord(result?.storageRef) ? result.storageRef : { id: text(result?.id) };

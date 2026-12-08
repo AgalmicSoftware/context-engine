@@ -208,6 +208,20 @@ export const SettingsAgentSignInLinksField = ({ draft, onChange }: FieldsProps) 
   />
 );
 
+// Whether the session's admins may enter answers that were given somewhere else, each marked with where it came from.
+export const SettingsManualInputField = ({ draft, onChange }: FieldsProps) => (
+  <SetupCheck
+    id="ce-settings-manual-input"
+    label={tr('Manual input')}
+    help={tr(
+      'Lets this session’s admins enter answers that were given somewhere else, such as replies to a post. Each one says where it came from.',
+    )}
+    checked={draft.manualInputEnabled === true}
+    testId="ce-settings-manual-input"
+    onChange={(checked) => onChange(['manualInputEnabled'], checked)}
+  />
+);
+
 // Whether people signed out see the names people set in the session, where the session lets them read it.
 export const SettingsNamesPublicField = ({ draft, onChange }: FieldsProps) => (
   <SetupCheck

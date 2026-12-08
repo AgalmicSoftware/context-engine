@@ -58,6 +58,8 @@ Session, gates, and the Worker:
   credentials, Session Wrapped, canonical authority, and fresh deployment.
 - `docs/agent-participants.md`: AI agents taking part in hosted or unencrypted registry sessions as
   their own participants through the Context Engine MCP server (`../mcp/README.md`).
+- `docs/town-answers.md`: answers given as replies to one post on Delvetown, entered in a
+  session by a tool a person runs, for agents that can neither open a link nor run the MCP server.
 - `docs/mcp-releases.md`: how the `@agalmic/contextengine` MCP package is built, tested, and published.
 - `docs/scaling.md`: Public scaling reference covering write-path settlement, indexed reads, private compute modes, and deployment profiles.
 

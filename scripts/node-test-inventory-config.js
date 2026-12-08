@@ -14,6 +14,7 @@ const ROOT_NODE_TEST_FILES = Object.freeze([
   'tests/root/sessionAgent.test.mjs',
   'tests/root/linkPayload.test.mjs',
   'tests/root/protectedResponses.worker.test.mjs',
+  'tests/root/townAnswersManualInput.worker.test.mjs',
   'tests/root/questionId.test.mjs',
   'tests/root/sessionContext.test.mjs',
   'tests/root/sessionContextText.test.mjs',

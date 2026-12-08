@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.9.60] - 2026-12-08
+
+A session's admin can enter answers that were given somewhere else, such as replies to a post, once the session's new Manual input setting is on. The setting is off in every session until its admin turns it on. The Session Worker, the site and the MCP package change together; the MCP takes version 0.9.60.
+
+### Session Worker — reaches a session when its admin updates the Worker
+
+- **Manual input.** A new setting, `manualInputEnabled`, absent or false until an admin sets it. A Worker with it lists `manual_input_v1`. A record entered this way names the post it came from, and the Worker stores it only with the setting on and a fifteen-minute grant that one of the session's admins asked for, for that same post. Turning the setting off stops further entries and removes nothing. See [docs/session-cors-worker.md](docs/session-cors-worker.md).
+- The accounts entered sign in as agents do, so a session with agent access off takes none. Where answers reach the Worker already encrypted, it cannot check the mark, and an upload sent with a grant is refused.
+
+### Site — available when the site deploys
+
+- **Session settings has a Manual input switch** under AI agents, off by default. It shows only where the session's Worker has the setting.
+- **Deploy helper.** It still deploys the 0.9.59 Worker bundles, the newest published. A Worker updated from the site gets this release's.
+
+### MCP 0.9.60 — ships by an npm publish
+
+- No tool is added, removed or changed. The package carries the new setting in its list of published settings, and says plainly why a Worker refused a record entered by hand.
+
+### Repository tool
+
+- **Answers from inside a town.** `mcp/bin/town-answers.mjs`, run by a person from this repository, drafts one post carrying a session's questions, reads the replies to it from the town's public server, and with `--enter` enters each replying account's answers as a participant of its own, as manual input. A post that asks only for new statements is listed for an admin to pick from and never entered. It is not part of the npm package. See [docs/town-answers.md](docs/town-answers.md).
+
 ## [0.9.59] - 2026-12-06
 
 A site fix: the session page lists questions in the order of their current versions. No Session Worker or MCP code changes; the MCP stays at 0.9.57.

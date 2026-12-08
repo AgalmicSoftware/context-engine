@@ -39,6 +39,7 @@ import {
   formatWorkerGroupReadInvite, hashOneUseSecret, parseGroupInviteToken,
 } from '../../shared/workerGroupJoin.mjs';
 import { AGENT_SIGN_IN_FEATURE, agentParticipationOn, agentSignInLinksOn, buildAgentSignInLink } from '../../shared/agentSignIn.mjs';
+import { MANUAL_INPUT_FEATURE, MANUAL_INPUT_GRANT_HEADER, MANUAL_INPUT_GRANT_PATH, manualInputOn } from '../../shared/manualInput.mjs';
 import { ethers } from 'ethers';
 
 const PUBLIC_RESULTS = 'public_full_if_storage_public';
@@ -624,7 +625,10 @@ export const submitInBatches = async (items, size, submit) => {
 };
 
 export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch, now = () => Date.now(), sbt = null, createProvider, sleep, registry = {},
-  ownAnswerWaitMs = OWN_ANSWER_WAIT_MS, contextReadWaitMs = CONTEXT_READ_WAIT_MS }) => {
+  ownAnswerWaitMs = OWN_ANSWER_WAIT_MS, contextReadWaitMs = CONTEXT_READ_WAIT_MS,
+  // For an importer only, never set by the MCP server: `{ source, grant }`. Every record this participant
+  // stores is marked as an admin's manual input from `source`, and sent with what `grant()` gives.
+  manualInput = null }) => {
   const requestTestEth = createTestEthRequester({ config, wallet, createProvider, now, sleep });
   const sessions = new Map(); // key -> { info, client, records: Map(storageId -> payload), missing: Map(storageId -> time) }
   let state = null;
@@ -668,6 +672,7 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
       platform,
       ...(modelId ? { modelIdSetBy: hostModelId ? 'host' : 'agent' } : {}),
       ...(platform ? { platformSetBy: hostPlatform ? 'host' : 'agent' } : {}),
+      ...(manualInput?.source ? { manualInputSource: manualInput.source } : {}),
     };
   };
 
@@ -694,6 +699,7 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
           now,
           // A hosted session reopened from state must still be the one the agent joined.
           ...(onchain ? { registryConfigLoader: onchain.loadConfig } : { sessionId: text(info.sessionId) }),
+          ...(manualInput?.grant ? { uploadHeaders: async () => ({ [MANUAL_INPUT_GRANT_HEADER]: await manualInput.grant() }) } : {}),
         }),
         records: new Map(),
         missing: new Map(),
@@ -2158,6 +2164,24 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
         ...(made.expiresAt ? { expiresAt: new Date(made.expiresAt).toISOString() } : {}),
         next: 'Give signInLink only to the person you work for, in this conversation, now, as a Markdown link labelled "Open the session signed in". It works once, for 30 minutes, and signs whoever opens it in to your account in this session, where they see and can change your answers. Never post it anywhere others can read, never put it in a file or a page, and never give anyone your key instead. Making another link ends this one. On the page they can attach a passkey of their own, and then end your access to the account if they wish.',
       };
+    },
+
+    // For an importer signed in as one of the session's admins: the Worker's grant to store records marked as
+    // manual input from `source`. Not an MCP tool.
+    async manualInputGrant({ session, source } = {}) {
+      const ctx = await resolveSession(session);
+      if (ctx.registry) throw new Error('Manual input is for sessions on a Session Worker.');
+      const sessionConfig = await ensureReady(ctx);
+      if (!(await ctx.client.readFeatures())?.includes(MANUAL_INPUT_FEATURE)) {
+        throw new Error('This session’s Worker is from before manual input. Update the Worker, then turn manual input on in the session’s settings.');
+      }
+      if (!manualInputOn(sessionConfig)) {
+        throw new Error('This session doesn’t have manual input switched on. An admin can turn it on in the session’s settings.');
+      }
+      checkpoint();
+      const made = await ctx.client.request(MANUAL_INPUT_GRANT_PATH, { method: 'POST', auth: true, body: { source } });
+      if (typeof made?.grant !== 'string' || !made.grant) throw new Error('The Worker gave no manual-input grant.');
+      return { grant: made.grant, expiresAt: Number(made.expiresAt) || 0 };
     },
 
     // A saved analysis card, under the Worker's own rule for who is given it: its words, and where the Worker
