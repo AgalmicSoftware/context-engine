@@ -360,6 +360,28 @@ test('createWorkerRouteShellWithWorkerDeps preserves interview brief branch wiri
   assert.equal(await routeShell.fetch(request, env), response);
 });
 
+test('a signed-out Session Agent question gets the reader of saved links, as a signed-in one does', async () => {
+  const request = createRequest('/session-agent/ask', 'POST');
+  const env = { SESSION_CONFIGS: { id: 'kv' }, DEFAULT_SESSION_SLUG: 'demo-1' };
+  const response = new Response('answer');
+  const routeShell = createWorkerRouteShellWithWorkerDeps({
+    deps: {
+      ...createBaseDeps(),
+      resolveTopLevelRouteSelection: () => ({ kind: 'session-agent-signed-out', path: '/session-agent/ask' }),
+      getRouteBaseHeaders: () => ({}),
+      getDefaultWorkerSessionSlug: () => 'demo-1',
+      dispatchSignedOutSessionAgentRequest: async (value) => {
+        assert.equal(value.path, '/session-agent/ask');
+        assert.equal(value.deps.readSessionLinks, 'readSessionLinks');
+        return response;
+      },
+    },
+    constants: createBaseConstants(),
+  });
+
+  assert.equal(await routeShell.fetch(request, env), response);
+});
+
 test('createWorkerRouteShellWithWorkerDeps preserves interview catalog ticket branch wiring', async () => {
   const request = createRequest('/agent/interview-catalog-ticket', 'POST');
   const env = { DEFAULT_SESSION_SLUG: 'demo-1' };
