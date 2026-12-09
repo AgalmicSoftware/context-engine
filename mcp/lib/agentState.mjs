@@ -212,22 +212,27 @@ const findStaleLock = async (lockPath) => {
   return gone && typeof owner.token === 'string' ? { ino: info.ino, token: owner.token } : null;
 };
 
-// Moves the stale lock aside and removes it. Another writer may have cleared it and taken the lock in the
-// meantime, so what was moved is checked, and a live lock is put back.
+// Removes a stale lock, true when it did. One writer at a time clears, under a short-lived second lock, and
+// removes the lock only if it is still the stale one it found: nothing else replaces a stale lock, so no
+// live lock is touched. A second lock left by a writer that stopped while clearing is old within seconds.
 const clearStaleLock = async (lockPath, stale) => {
-  const aside = `${lockPath}.stale-${process.pid}-${crypto.randomBytes(6).toString('hex')}`;
+  const clearing = `${lockPath}.clearing`;
   try {
-    await fs.rename(lockPath, aside);
-  } catch {
-    return;
+    await fs.mkdir(clearing, { mode: OWNER_ONLY_DIR });
+  } catch (error) {
+    if (error?.code !== 'EEXIST') throw error;
+    const info = await fs.stat(clearing).catch(() => null);
+    if (info && Date.now() - info.mtimeMs > OWNERLESS_LOCK_STALE_MS) await fs.rm(clearing, { recursive: true, force: true });
+    return false;
   }
-  const moved = await fs.stat(aside).catch(() => null);
-  const owner = await readLockOwner(aside);
-  if (moved?.ino !== stale.ino || (owner?.token ?? null) !== stale.token) {
-    await fs.rename(aside, lockPath).catch(() => {});
-    return;
+  try {
+    const still = await findStaleLock(lockPath);
+    if (still?.ino !== stale.ino || still?.token !== stale.token) return false;
+    await fs.rm(lockPath, { recursive: true, force: true });
+    return true;
+  } finally {
+    await fs.rm(clearing, { recursive: true, force: true });
   }
-  await fs.rm(aside, { recursive: true, force: true });
 };
 
 const takeLock = async (lockPath, token) => {
@@ -259,8 +264,7 @@ const withStateWriter = async (stateDir, write) => {
         );
       }
       const stale = await findStaleLock(lockPath);
-      if (stale) await clearStaleLock(lockPath, stale);
-      else await delay(50);
+      if (!stale || !(await clearStaleLock(lockPath, stale))) await delay(50);
     }
   }
   try {

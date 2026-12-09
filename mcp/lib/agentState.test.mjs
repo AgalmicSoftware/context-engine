@@ -119,6 +119,53 @@ test('a lock left by a stopped process is cleared on the next write, and a live 
   assert.equal(JSON.parse(await fs.readFile(path.join(lockPath, 'owner.json'), 'utf8')).token, 'theirs');
 });
 
+test('writers that meet one stale lock together clear it once and each write in turn', async (t) => {
+  const dir = await tempDir();
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const lockPath = path.join(dir, 'state.lock');
+  const child = spawn(process.execPath, ['-e', '']);
+  await once(child, 'exit');
+  await fs.mkdir(lockPath);
+  await fs.writeFile(path.join(lockPath, 'owner.json'), JSON.stringify({ pid: child.pid, host: os.hostname(), token: 'theirs' }));
+  const names = Array.from({ length: 8 }, (_, index) => `writer ${index}`);
+  await Promise.all(names.map((name) => updateAgentState(dir, (state) => { state.profile[name] = true; })));
+  assert.deepEqual(Object.keys((await readAgentState(dir)).profile).sort(), names);
+  assert.deepEqual((await fs.readdir(dir)).filter((name) => name.startsWith('state.lock')), []);
+});
+
+test('a live lock that takes a stale lock\'s place is never moved or removed', async (t) => {
+  const dir = await tempDir();
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const lockPath = path.join(dir, 'state.lock');
+  const ownerFile = path.join(lockPath, 'owner.json');
+  const lockedBy = async (token, pid = process.pid) => {
+    await fs.mkdir(lockPath);
+    await fs.writeFile(ownerFile, JSON.stringify({ pid, host: os.hostname(), token }));
+  };
+  const child = spawn(process.execPath, ['-e', '']);
+  await once(child, 'exit');
+  await lockedBy('stale', child.pid);
+  const { readFile, rename } = fs;
+  let swapped = false;
+  // Just after this writer finds the lock stale, another clears it and a live writer takes it.
+  t.mock.method(fs, 'readFile', async (...args) => {
+    const text = await readFile(...args);
+    if (!swapped && args[0] === ownerFile) {
+      swapped = true;
+      await fs.rm(lockPath, { recursive: true });
+      await lockedBy('live');
+    }
+    return text;
+  });
+  // A third writer takes the lock whenever it is moved away.
+  t.mock.method(fs, 'rename', async (from, to) => {
+    await rename(from, to);
+    if (from === lockPath) await lockedBy('third');
+  });
+  await assert.rejects(updateAgentState(dir, (state) => { state.current = 'lost'; }), /Agent state is busy/);
+  assert.equal(JSON.parse(await readFile(ownerFile, 'utf8')).token, 'live');
+});
+
 test('creates an owner-only key once and reloads the same address', async () => {
   const dir = path.join(await tempDir(), 'agent');
   const first = await loadOrCreateWallet(dir);
