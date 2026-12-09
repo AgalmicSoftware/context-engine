@@ -97,11 +97,12 @@ const getLitHooks = (override: EncryptionContext = {}): LitHooks => {
   return litWindow.__litHooks || litWindow.litHooks || null;
 };
 
-// Only an envelope whose recipients are all Lit needs Lit; a wallet or Worker recipient opens without it.
+// An envelope with a wallet recipient opens without Lit. This path has no session config, so a Worker
+// recipient can't open here, and an envelope without a wallet recipient still needs Lit.
 const opensOnlyWithLit = (envelopeJson: string): boolean => {
   try {
     const recipients = asRecord(JSON.parse(envelopeJson)).recipients;
-    return !Array.isArray(recipients) || recipients.every((recipient) => asRecord(recipient).type === 'lit-sbt-v1');
+    return !Array.isArray(recipients) || !recipients.some((recipient) => asRecord(recipient).type === 'self-eip712-v1');
   } catch {
     return true;
   }
