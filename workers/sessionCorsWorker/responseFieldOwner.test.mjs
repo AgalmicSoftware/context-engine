@@ -50,8 +50,22 @@ test('an answer carrying a field another account encrypted is refused; the autho
   const stored = await uploadJson({ env, token: aliceToken, resource: 'responses', data: JSON.stringify(answerOf(alice, alices.field)) });
   assert.equal(stored.status, 200, JSON.stringify(stored.body));
 
-  // Bob copies Alice's stored field, blind, as his own answer, alone or in a bundle.
-  for (const data of [answerOf(bob, alices.field), { responses: [answerOf(bob, alices.field)] }]) {
+  // Bob copies Alice's stored field, blind, as his own answer, alone or in a bundle, in any place
+  // and shape a reader takes an envelope from.
+  const envelope = alices.field.encryptedPortion;
+  const plain = { value: 'Agree' };
+  const escaped = envelope.replace('"worker-response-field-v1"', '"\\u0077orker-response-field-v1"');
+  assert.notEqual(escaped, envelope);
+  for (const data of [
+    answerOf(bob, alices.field),
+    { responses: [answerOf(bob, alices.field)] },
+    { ...answerOf(bob, plain), importanceEncrypted: envelope },
+    { ...answerOf(bob, plain), convictionEncrypted: envelope },
+    answerOf(bob, { value: null, locked: true, encryptedPortion: JSON.parse(envelope) }),
+    answerOf(bob, { value: null, envelope }),
+    answerOf(bob, { value: null, ...JSON.parse(envelope) }),
+    answerOf(bob, { ...alices.field, encryptedPortion: escaped }),
+  ]) {
     const copied = await uploadJson({ env, token: bobToken, resource: 'responses', data: JSON.stringify(data) });
     assert.equal(copied.status, 403, JSON.stringify(copied.body));
     assert.equal(copied.body.reason, 'response_field_owner_mismatch');
