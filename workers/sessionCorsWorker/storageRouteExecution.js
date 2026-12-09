@@ -59,6 +59,7 @@ import { resolveCanonicalWorkerSessionIdHex } from './sessionConfigMutation.js';
 import {
   isStorageResourceId,
   readStoragePayloadResourceId,
+  responseFieldKeyOwners,
   validateStorageUploadPayload,
 } from './storageUploadValidation.js';
 import { checkUploadedAnswers, countSessionQuestions, forgetSessionQuestions, listUploadedAnswers } from './responseAnswerValidation.js';
@@ -3279,6 +3280,13 @@ export const storageRoute = async ({
       isAdmin: (address) => resolveRoleAddressSet({ config, role: 'admin' }).has(normalizeAddress(address)),
     });
     if (!manualInput.ok) return responseJson(deps, manualInput.body, manualInput.status, baseHeaders);
+    // A field another account encrypted, stored here, would read as this account's answer.
+    if (trim(payload.resource) === 'responses' &&
+        [...responseFieldKeyOwners(checked.payload)].some((owner) => owner !== normalizeAddress(uploaderAddress))) {
+      return responseJson(deps, {
+        error: 'An answer can carry only fields its own account encrypted.', reason: 'response_field_owner_mismatch',
+      }, 403, baseHeaders);
+    }
     const backend = resolveConfiguredStorageBackend({
       config,
       requestedBackend: payload.backend,

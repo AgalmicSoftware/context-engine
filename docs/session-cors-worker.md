@@ -1482,6 +1482,9 @@ data under the deployment KEK, with a separate domain from storage envelope keys
 Unwrap requires successful authorization and a durable key-release audit before
 returning a key with `Cache-Control: private, no-store`. The browser resolves the
 Worker from the active session config, never from a URL inside ciphertext.
+An answer upload whose field carries a `worker-response-field-v1` recipient for
+another account is refused (`403`, `response_field_owner_mismatch`): stored under
+the uploader, a copied field would read as their answer.
 Worker-recipient plaintext is not reused from the cryptography decrypt cache.
 Session-audience field-key wraps and unwraps share the lazy private-RPC secret
 lookup and chain attestation used by storage reads/lists. Secret-store failures

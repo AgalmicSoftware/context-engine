@@ -75,6 +75,23 @@ const validateResponseItem = (item, label) => {
   return null;
 };
 
+// The accounts an answer's Worker-wrapped field keys were wrapped for. The wrap route names the
+// signed-in account, so each of an answer's own fields names the account that uploads it.
+export const responseFieldKeyOwners = (payload) => {
+  const owners = new Set();
+  for (const item of Array.isArray(payload?.responses) ? payload.responses : [payload]) {
+    for (const field of isObj(item) ? Object.values(item) : []) {
+      if (!isObj(field) || typeof field.encryptedPortion !== 'string') continue;
+      let recipients;
+      try { ({ recipients } = JSON.parse(field.encryptedPortion)); } catch { continue; }
+      for (const recipient of Array.isArray(recipients) ? recipients : []) {
+        if (recipient?.type === 'worker-response-field-v1') owners.add(String(recipient.policy?.owner ?? '').toLowerCase());
+      }
+    }
+  }
+  return owners;
+};
+
 // Size and basic shape checks for the JSON records readers depend on. Returns
 // the parsed payload and its resource id so callers do not parse twice.
 export const validateStorageUploadPayload = ({ resource, bytes, payloadEncrypted = false } = {}) => {
