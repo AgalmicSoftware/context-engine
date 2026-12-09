@@ -117,9 +117,10 @@ export const dispatchAgentHttpRequest = async ({ request, env, deps, baseHeaders
       catch { throw authorityError('agent_membership_denied'); }
     }
     // A private session serves an agent, or a participant's credential for
-    // one, only if its rule admits that account. Public routes carry no
-    // session content; admin routes are the session's own admins.
-    if (['agent', 'wrapped', 'participant'].includes(access)) {
+    // one, only if its rule admits that account; so does the exchange, which
+    // mints a sign-in. Public routes carry no session content; admin routes
+    // are the session's own admins.
+    if (['agent', 'wrapped', 'participant', 'exchange'].includes(access)) {
       const privateAccess = await evaluatePrivateSessionAccess({
         env, slug, config, request, requesterAddress: ctx.address, authScopes: ctx.scopes,
       });
