@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { promisify } from 'node:util';
 import { loadOrCreateWallet, readAgentState, updateAgentState } from './agentState.mjs';
 import { readConfig } from './config.mjs';
@@ -86,6 +87,36 @@ test('a busy or abandoned writer fails without overwriting saved state', async (
     state.current = 'recovered';
   });
   assert.equal((await readAgentState(dir)).current, 'recovered');
+});
+
+test('a lock left by a stopped process is cleared on the next write, and a live one is not', async (t) => {
+  const dir = await tempDir();
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const lockPath = path.join(dir, 'state.lock');
+  const lockedBy = async (pid, token = 'theirs') => {
+    await fs.mkdir(lockPath);
+    await fs.writeFile(path.join(lockPath, 'owner.json'), JSON.stringify({ pid, host: os.hostname(), token }));
+  };
+  const write = (current) => updateAgentState(dir, (state) => { state.current = current; });
+  // A process that has stopped: run one to its end and take its number.
+  const child = spawn(process.execPath, ['-e', '']);
+  await once(child, 'exit');
+  await lockedBy(child.pid);
+  await write('after a stopped writer');
+  assert.equal((await readAgentState(dir)).current, 'after a stopped writer');
+  await assert.rejects(fs.stat(lockPath), { code: 'ENOENT' });
+  assert.deepEqual((await fs.readdir(dir)).filter((name) => name.startsWith('state.lock')), []);
+  // An older version's lock carries no owner: cleared once it is plainly abandoned.
+  await fs.mkdir(lockPath);
+  const old = new Date(Date.now() - 60_000);
+  await fs.utimes(lockPath, old, old);
+  await write('after an old lock');
+  assert.equal((await readAgentState(dir)).current, 'after an old lock');
+  // A lock this process holds is live: the writer waits, then reports it busy, and saves nothing.
+  await lockedBy(process.pid);
+  await assert.rejects(write('lost'), /Agent state is busy/);
+  assert.equal((await readAgentState(dir)).current, 'after an old lock');
+  assert.equal(JSON.parse(await fs.readFile(path.join(lockPath, 'owner.json'), 'utf8')).token, 'theirs');
 });
 
 test('creates an owner-only key once and reloads the same address', async () => {

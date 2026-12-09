@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { ethers } from 'ethers';
@@ -176,14 +177,79 @@ export const readAgentState = async (stateDir) => {
   };
 };
 
+// The lock is a directory holding a note of the process that took it.
+const LOCK_OWNER_FILE = 'owner.json';
+// A lock with no owner note is one an older version took, or one taken a moment ago. A write holds the
+// lock for milliseconds, so one this old was left by a process that stopped.
+const OWNERLESS_LOCK_STALE_MS = 10_000;
+
+const readLockOwner = async (lockPath) => {
+  try {
+    const owner = JSON.parse(await fs.readFile(path.join(lockPath, LOCK_OWNER_FILE), 'utf8'));
+    return isRecord(owner) ? owner : {};
+  } catch (error) {
+    return error?.code === 'ENOENT' ? null : {};
+  }
+};
+
+const processHasStopped = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (error) {
+    return error?.code === 'ESRCH';
+  }
+};
+
+// The lock as found, `{ ino, token }`, when the writer that took it is gone: its process on this machine
+// has stopped, or it left no owner note long ago. Otherwise null.
+const findStaleLock = async (lockPath) => {
+  const info = await fs.stat(lockPath).catch(() => null);
+  if (!info) return null;
+  const owner = await readLockOwner(lockPath);
+  if (owner === null) return Date.now() - info.mtimeMs > OWNERLESS_LOCK_STALE_MS ? { ino: info.ino, token: null } : null;
+  const gone = owner.host === os.hostname() && Number.isSafeInteger(owner.pid) && owner.pid > 0 && processHasStopped(owner.pid);
+  return gone && typeof owner.token === 'string' ? { ino: info.ino, token: owner.token } : null;
+};
+
+// Moves the stale lock aside and removes it. Another writer may have cleared it and taken the lock in the
+// meantime, so what was moved is checked, and a live lock is put back.
+const clearStaleLock = async (lockPath, stale) => {
+  const aside = `${lockPath}.stale-${process.pid}-${crypto.randomBytes(6).toString('hex')}`;
+  try {
+    await fs.rename(lockPath, aside);
+  } catch {
+    return;
+  }
+  const moved = await fs.stat(aside).catch(() => null);
+  const owner = await readLockOwner(aside);
+  if (moved?.ino !== stale.ino || (owner?.token ?? null) !== stale.token) {
+    await fs.rename(aside, lockPath).catch(() => {});
+    return;
+  }
+  await fs.rm(aside, { recursive: true, force: true });
+};
+
+const takeLock = async (lockPath, token) => {
+  await fs.mkdir(lockPath, { mode: OWNER_ONLY_DIR });
+  try {
+    const owner = JSON.stringify({ pid: process.pid, host: os.hostname(), token });
+    await fs.writeFile(path.join(lockPath, LOCK_OWNER_FILE), owner, { mode: OWNER_ONLY_FILE, flag: 'wx' });
+  } catch (error) {
+    await fs.rm(lockPath, { recursive: true, force: true });
+    throw error;
+  }
+};
+
 const withStateWriter = async (stateDir, write) => {
   await ensureStateDir(stateDir);
   const lockPath = path.join(stateDir, 'state.lock');
+  const token = crypto.randomBytes(16).toString('hex');
   // Atomic rename prevents torn JSON, but only a lock around read/modify/write
   // prevents a second process from replacing another process's newer state.
   for (let attempt = 0; ; attempt += 1) {
     try {
-      await fs.mkdir(lockPath, { mode: OWNER_ONLY_DIR });
+      await takeLock(lockPath, token);
       break;
     } catch (error) {
       if (error?.code !== 'EEXIST') throw error;
@@ -192,13 +258,16 @@ const withStateWriter = async (stateDir, write) => {
           `Agent state is busy. Stop every server using ${stateDir}, then remove ${lockPath} if a stopped server left it behind.`,
         );
       }
-      await delay(50);
+      const stale = await findStaleLock(lockPath);
+      if (stale) await clearStaleLock(lockPath, stale);
+      else await delay(50);
     }
   }
   try {
     return await write();
   } finally {
-    await fs.rmdir(lockPath);
+    // Only this writer's own lock is removed.
+    if ((await readLockOwner(lockPath))?.token === token) await fs.rm(lockPath, { recursive: true, force: true });
   }
 };
 
