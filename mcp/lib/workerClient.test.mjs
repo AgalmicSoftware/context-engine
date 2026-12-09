@@ -254,3 +254,23 @@ test('a client opened to read sends reads without a sign-in and refuses every ch
   }
   assert.equal(calls.length, 2);
 });
+
+test('a sign-in code in a form field or a text file is never sent', async () => {
+  const calls = [];
+  const client = createWorkerClient({
+    workerOrigin: 'https://w.example.workers.dev', slug: 'forum-a', trustedOrigins: TRUSTED, sessionId: SESSION_ID,
+    wallet: ethers.Wallet.createRandom(),
+    fetchImpl: async (url) => { calls.push(new URL(url).pathname); return json({}); },
+  });
+  // Made up, in the shape the Worker issues.
+  const code = `cesi_${'aB3'.repeat(14)}x`;
+  const note = new FormData();
+  note.append('file', new Blob([`# Note\nOpen ${code} now`], { type: 'text/markdown' }), 'note.md');
+  const named = new FormData();
+  named.append('file', new Blob(['%PDF-1.4'], { type: 'application/pdf' }), 'a.pdf');
+  named.append('tags', JSON.stringify([{ name: 'CE-DocName', value: code }]));
+  for (const form of [note, named]) {
+    await assert.rejects(client.uploadForm(form), /sign-in link where other people could read it/);
+  }
+  assert.deepEqual(calls, []);
+});

@@ -38,6 +38,16 @@ const MAX_ERROR_DETAIL = 300;
 
 const isRecord = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
 const encoder = new TextEncoder();
+// The text a request would send: its address, its JSON body, and a form's fields and text files
+// (a note, Markdown, CSV or JSON). A PDF or an image is not read.
+const sentText = async (path, body, form) => {
+  const parts = [path, body === undefined ? '' : JSON.stringify(body)];
+  for (const [, value] of form ? form.entries() : []) {
+    if (typeof value === 'string') parts.push(value);
+    else if (/^(?:text\/|application\/(?:[\w.-]+\+)?json\b)/i.test(value?.type || '')) parts.push(await value.text());
+  }
+  return parts.join('\n');
+};
 // A stored record's text as read() gives it: JSON, a JSON string holding JSON, or null.
 const parseRecordText = (raw) => {
   let data;
@@ -239,7 +249,7 @@ export const createWorkerClient = ({
     checkpoint();
     // A sign-in link is for one person, in the conversation. Nothing this agent sends a session may carry one,
     // whatever asked for it: an answer, a comment, a statement, a name or a note would show it to others.
-    if (AGENT_SIGN_IN_CODE_IN_TEXT.test(`${path}${body === undefined ? '' : JSON.stringify(body)}`)) {
+    if (AGENT_SIGN_IN_CODE_IN_TEXT.test(await sentText(path, body, form))) {
       throw new WorkerRequestError('This would put a sign-in link where other people could read it, so it was not sent. A sign-in link goes only to the person you work for, in the conversation.');
     }
     // Signed out, a request that would carry the sign-in names its session instead.
