@@ -595,3 +595,24 @@ test('bounded run history refuses a new run without dropping existing coverage',
   assert.equal(f.records.get(stateKey), original);
   await jsonOk(await send('run-50'));
 });
+
+test('a Wrapped request whose event key holds another event is refused, and later requests still go through', async () => {
+  const { coordinated } = readableFixture();
+  let time = Date.now(); coordinated.coordinator.now = () => time;
+  const createdAt = new Date(time).toISOString();
+  // Two request ids whose event keys match, as two ids that shorten to the same key part do.
+  const send = (requestId, key, votes) => dispatchWrappedResearch(coordinated.coordinator, { slug: 'fixture',
+    expectedAuthority: { actor: wallet.address.toLowerCase(), revision: 1, authzEpoch: 1 },
+    record: { kind: 'votes', mode: 'linear', subjectId: 'fixture-member', sessionSlug: 'fixture', sessionId, requestId,
+      summaryHash: (requestId.charCodeAt(0).toString(16) + 'a'.repeat(64)).slice(0, 64), createdAt,
+      initialState: { votes: {} }, changes: { votes: { [openQ]: votes } }, response: { ok: true, requestId },
+      events: [{ key: key, metadata: {}, value: { requestId, votes, createdAt } }] } });
+  assert.equal((await send('first', 'vote-event:shared', 1)).status, 200);
+  time += 1000;
+  const clash = await send('second', 'vote-event:shared', 2);
+  assert.deepEqual([clash.status, (await clash.json()).reason], [409, 'request_id_conflict']);
+  time += 1000;
+  const next = await send('third', 'vote-event:third', 3);
+  assert.equal(next.status, 200, await next.clone().text());
+  assert.deepEqual(await next.json(), { ok: true, requestId: 'third' });
+});
