@@ -80,7 +80,6 @@ jest.mock('./utilities/useWhisper.js', () => ({
     RECORDING: 'recording',
     PAUSED: 'paused',
     PROCESSING: 'processing',
-    STREAMING: 'streaming',
     ERROR: 'error',
   },
   useWhisper: () => ({
@@ -88,8 +87,7 @@ jest.mock('./utilities/useWhisper.js', () => ({
     isRecording: false,
     isPaused: false,
     isProcessing: false,
-    isStreaming: false,
-    transcript: { live: '', final: '' },
+    transcript: { final: '' },
     errorMessage: '',
     startRecording: jest.fn(),
     stopRecording: jest.fn(),

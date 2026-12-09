@@ -18,7 +18,6 @@ type MutableRef<T> = {
 };
 
 type TranscriptState = {
-  live: string;
   final: string;
 };
 
@@ -50,7 +49,6 @@ type WhisperState = {
   isRecording: boolean;
   isPaused: boolean;
   isProcessing: boolean;
-  isStreaming: boolean;
   transcript: TranscriptState;
   errorMessage: string;
   startRecording: () => void;
@@ -105,8 +103,7 @@ const buildWhisperState = (overrides: Partial<WhisperState> = {}): WhisperState 
   isRecording: false,
   isPaused: false,
   isProcessing: false,
-  isStreaming: false,
-  transcript: { live: '', final: '' },
+  transcript: { final: '' },
   errorMessage: '',
   startRecording: jest.fn(),
   stopRecording: jest.fn(),
@@ -1020,7 +1017,6 @@ describe('AudioInput', () => {
     { isRecording: true },
     { isPaused: true },
     { isProcessing: true },
-    { isStreaming: true },
   ])('prevents rewrite during dictation activity %j', (activity) => {
     mockUseWhisper.mockReturnValue(buildWhisperState(activity));
     act(() => root.render(<AudioInput value="Original" />));
