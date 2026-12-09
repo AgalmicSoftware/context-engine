@@ -138,6 +138,11 @@ const isJsonContentType = (contentType) => {
   const mediaType = trim(contentType).split(';', 1)[0].trim().toLowerCase();
   return mediaType === 'application/json' || mediaType.endsWith('+json');
 };
+// A plain upload stored as text, such as a context note or a Markdown file, read for a sign-in code
+// as a record is. Encrypted uploads, PDFs and images are not read here.
+const textUploadCarriesSignInCode = (payload) => payload?.payloadEncrypted !== true &&
+  (trim(payload?.contentType).toLowerCase().startsWith('text/') || isJsonContentType(payload?.contentType)) &&
+  AGENT_SIGN_IN_CODE_IN_TEXT.test(decoder.decode(payload?.bytes || new Uint8Array()));
 const MEDIA_TYPE_RE = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/;
 const INLINE_MEDIA_TYPE_RE = /^(?:application\/(?:pdf|json|[a-z0-9.-]+\+json)|text\/plain|(?:image|audio|video)\/[a-z0-9.+-]+)$/;
 // Keeps the declared type (fetch-based readers such as the document library
@@ -3282,8 +3287,9 @@ export const storageRoute = async ({
       payloadEncrypted: payload.payloadEncrypted === true,
     });
     if (!checked.ok) return responseJson(deps, { error: checked.error }, checked.status, baseHeaders);
-    // A link that signs someone in is for one person: nothing the session stores may carry one.
-    if (checked.payload && AGENT_SIGN_IN_CODE_IN_TEXT.test(JSON.stringify(checked.payload))) {
+    // A link that signs someone in is for one person: nothing the session stores may carry one,
+    // neither a record nor a text file such as a context note.
+    if (checked.payload ? AGENT_SIGN_IN_CODE_IN_TEXT.test(JSON.stringify(checked.payload)) : textUploadCarriesSignInCode(payload)) {
       return responseJson(deps, {
         error: 'This holds a sign-in link, which is for one person only. Take it out and send again.', reason: 'sign_in_link_in_content',
       }, 400, baseHeaders);

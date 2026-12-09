@@ -701,6 +701,20 @@ test('a sign-in link is never stored in the session, and junk spends none of a n
     const posted = await answer(env, token, { ...agentAnswer(agent), additional: { value: text } }, AGENT);
     assert.deepEqual([posted.status, posted.body.reason], [400, 'sign_in_link_in_content']);
   }
+  // Nor in a text file, such as a context note, sent as a form or as JSON.
+  const form = new FormData();
+  form.append('file', new Blob([`# Note\nOpen ${made.body.code} now`], { type: 'text/markdown' }), 'note.md');
+  form.append('backend', 'cloudflare');
+  form.append('resource', 'docsContext');
+  form.append('contentType', 'text/markdown');
+  const filed = await fetchWorker(new Request(`${WORKER_ORIGIN}/storage/upload`, {
+    method: 'POST', headers: { Origin: APP_ORIGIN, Authorization: `Bearer ${token}`, 'X-Group-Slug': SLUG, ...AGENT }, body: form,
+  }), env).then(readJson);
+  assert.deepEqual([filed.status, filed.body.reason], [400, 'sign_in_link_in_content']);
+  const noted = await send(env, '/storage/upload', {
+    token, headers: AGENT, body: { data: `Open ${made.body.code} now`, contentType: 'text/plain', resource: 'docsContext', backend: 'cloudflare' },
+  });
+  assert.deepEqual([noted.status, noted.body.reason], [400, 'sign_in_link_in_content']);
   assert.equal(JSON.stringify([...env.CE_STORAGE_INDEX_KV.values.entries()]).includes(made.body.code), false);
   // Far past the day's count of real tries, something that isn't a code is still just refused.
   for (let tried = 0; tried < 12; tried += 1) assert.equal((await exchange(env, `junk-${tried}`)).status, 401);
