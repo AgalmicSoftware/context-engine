@@ -34955,16 +34955,45 @@ var init_workerGroups = __esm({
   }
 });
 
+// workers/sessionCorsWorker/sessionAdmins.js
+var isObj9, listAddresses, resolveRoleAddressSet, resolveSessionAdminAddresses, isListedSessionAdmin;
+var init_sessionAdmins = __esm({
+  "workers/sessionCorsWorker/sessionAdmins.js"() {
+    init_stringCoercion();
+    isObj9 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+    listAddresses = (value) => {
+      if (Array.isArray(value)) return value.flatMap(listAddresses);
+      if (isObj9(value)) return [...listAddresses(value.addresses || []), ...listAddresses(value.members || [])];
+      const address3 = toStr6(value).trim().toLowerCase();
+      return /^0x[0-9a-f]{40}$/.test(address3) ? [address3] : [];
+    };
+    resolveRoleAddressSet = ({ config, role }) => {
+      const normalizedRole = toStr6(role).trim().toLowerCase() || "admin";
+      const addresses = /* @__PURE__ */ new Set();
+      if (normalizedRole === "admin") {
+        listAddresses(config?.adminAddress).forEach((address3) => addresses.add(address3));
+        listAddresses(config?.adminAddresses).forEach((address3) => addresses.add(address3));
+        listAddresses(config?.admin?.addresses).forEach((address3) => addresses.add(address3));
+      }
+      [config?.workerRoles, config?.roles, config?.authorization?.roles].filter(isObj9).forEach((roles) => listAddresses(roles[normalizedRole]).forEach((address3) => addresses.add(address3)));
+      return addresses;
+    };
+    resolveSessionAdminAddresses = (config) => resolveRoleAddressSet({ config, role: "admin" });
+    isListedSessionAdmin = (config, address3) => resolveSessionAdminAddresses(config).has(toStr6(address3).trim().toLowerCase());
+  }
+});
+
 // workers/sessionCorsWorker/workerCanonicalAuthority.js
-var trim4, lower, isObj9, ALLOWED_WORKER_SCOPE_KEYS, normalizeScopeList, listAddresses, resolveRoleAddressSet, resolveAuthorityPolicy, resolveLoginConditions, evaluateLoginCondition, passesLoginGate, isWorkerCanonicalSessionConfig, resolveWorkerCanonicalLoginScopes, evaluateWorkerCanonicalAnonymousAccess;
+var trim4, lower, isObj10, ALLOWED_WORKER_SCOPE_KEYS, normalizeScopeList, resolveAuthorityPolicy, resolveLoginConditions, evaluateLoginCondition, passesLoginGate, isWorkerCanonicalSessionConfig, resolveWorkerCanonicalLoginScopes, evaluateWorkerCanonicalAnonymousAccess;
 var init_workerCanonicalAuthority = __esm({
   "workers/sessionCorsWorker/workerCanonicalAuthority.js"() {
     init_workerGroups();
     init_sessionConfigMutation();
+    init_sessionAdmins();
     init_stringCoercion();
     trim4 = (value) => toStr6(value).trim();
     lower = (value) => trim4(value).toLowerCase();
-    isObj9 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+    isObj10 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
     ALLOWED_WORKER_SCOPE_KEYS = /* @__PURE__ */ new Set([
       "ai",
       "transcribe",
@@ -34977,33 +35006,16 @@ var init_workerCanonicalAuthority = __esm({
       "lit"
     ]);
     normalizeScopeList = (value) => Array.isArray(value) ? [...new Set(value.map(lower).filter((scope) => ALLOWED_WORKER_SCOPE_KEYS.has(scope)))] : [];
-    listAddresses = (value) => {
-      if (Array.isArray(value)) return value.flatMap(listAddresses);
-      if (isObj9(value)) return listAddresses(value.addresses || value.members || []);
-      const address3 = lower(value);
-      return /^0x[0-9a-f]{40}$/.test(address3) ? [address3] : [];
-    };
-    resolveRoleAddressSet = ({ config, role }) => {
-      const normalizedRole = lower(role || "admin") || "admin";
-      const addresses = /* @__PURE__ */ new Set();
-      if (normalizedRole === "admin") {
-        listAddresses(config?.adminAddress).forEach((address3) => addresses.add(address3));
-        listAddresses(config?.adminAddresses).forEach((address3) => addresses.add(address3));
-        listAddresses(config?.admin?.addresses).forEach((address3) => addresses.add(address3));
-      }
-      [config?.workerRoles, config?.roles, config?.authorization?.roles].filter(isObj9).forEach((roles) => listAddresses(roles[normalizedRole]).forEach((address3) => addresses.add(address3)));
-      return addresses;
-    };
     resolveAuthorityPolicy = (config) => {
-      const policy = isObj9(config?.workerAuthority) ? config.workerAuthority : null;
+      const policy = isObj10(config?.workerAuthority) ? config.workerAuthority : null;
       if (!policy || Number(policy.version) !== 1) return null;
       return policy;
     };
     resolveLoginConditions = (policy) => {
-      const gate = isObj9(policy?.loginGate) ? policy.loginGate : {};
+      const gate = isObj10(policy?.loginGate) ? policy.loginGate : {};
       return {
         match: lower(gate.match) === "all" ? "all" : "any",
-        conditions: Array.isArray(gate.conditions) ? gate.conditions.filter(isObj9) : []
+        conditions: Array.isArray(gate.conditions) ? gate.conditions.filter(isObj10) : []
       };
     };
     evaluateLoginCondition = async ({ condition, address: address3, config, env, slug, deps }) => {
@@ -63999,11 +64011,11 @@ var init_transport = __esm({
 });
 
 // shared/questions/ratingScale.mjs
-var trim5, isObj10, RATING_SCALE_METADATA_KEYS, hasMetadataValue, recordHasRatingScaleMetadata, pickRatingScaleRecord, hasRatingScaleMetadata, toFiniteNumber, normalizeRatingLabel, normalizeRatingScale, DEFAULT_RATING_SCALE, ratingStepFor, decimalPlaces, normalizeRatingAnswer;
+var trim5, isObj11, RATING_SCALE_METADATA_KEYS, hasMetadataValue, recordHasRatingScaleMetadata, pickRatingScaleRecord, hasRatingScaleMetadata, toFiniteNumber, normalizeRatingLabel, normalizeRatingScale, DEFAULT_RATING_SCALE, ratingStepFor, decimalPlaces, normalizeRatingAnswer;
 var init_ratingScale = __esm({
   "shared/questions/ratingScale.mjs"() {
     trim5 = (value) => String(value == null ? "" : value).trim();
-    isObj10 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+    isObj11 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
     RATING_SCALE_METADATA_KEYS = [
       "min",
       "minimum",
@@ -64017,9 +64029,9 @@ var init_ratingScale = __esm({
     hasMetadataValue = (value) => value !== void 0 && value !== null && trim5(value) !== "";
     recordHasRatingScaleMetadata = (record7 = {}) => RATING_SCALE_METADATA_KEYS.some((key) => hasMetadataValue(record7[key]));
     pickRatingScaleRecord = (question = {}) => {
-      const scale = isObj10(question.scale) ? question.scale : null;
+      const scale = isObj11(question.scale) ? question.scale : null;
       if (scale && recordHasRatingScaleMetadata(scale)) return scale;
-      const ratingScale = isObj10(question.ratingScale) ? question.ratingScale : null;
+      const ratingScale = isObj11(question.ratingScale) ? question.ratingScale : null;
       if (ratingScale && recordHasRatingScaleMetadata(ratingScale)) return ratingScale;
       return scale || ratingScale || question;
     };
@@ -64057,7 +64069,7 @@ var init_ratingScale = __esm({
     };
     DEFAULT_RATING_SCALE = Object.freeze({ min: 0, max: 10, minLabel: "0", maxLabel: "10" });
     ratingStepFor = (question = {}) => {
-      const source = [question.scale, question.ratingScale].find((record7) => isObj10(record7) && recordHasRatingScaleMetadata(record7)) || question;
+      const source = [question.scale, question.ratingScale].find((record7) => isObj11(record7) && recordHasRatingScaleMetadata(record7)) || question;
       const step = Number(source.step);
       return Number.isFinite(step) && step > 0 ? step : 1;
     };
@@ -70688,6 +70700,10 @@ var init_wrappedJournal = __esm({
         ...(base.recentRequestIds || []).filter((entry2) => entry2.requestId !== record7.requestId),
         { requestId: record7.requestId, summaryHash: record7.summaryHash, at: record7.createdAt }
       ].slice(-MAX_RECENT_REQUEST_IDS);
+      for (const event of events) {
+        const saved = await kv.get(event.key);
+        if (saved && saved !== JSON.stringify(event.value)) return reply4({ ok: false, status: 409, reason: "request_id_conflict" }, 409);
+      }
       const pending = {
         summaryHash: record7.summaryHash,
         events,
@@ -70744,13 +70760,13 @@ var init_storageBackupRevision = __esm({
 });
 
 // workers/sessionCorsWorker/payloadAccessControl.js
-var trim8, lower4, isObj11, LEGACY_PAYLOAD_ACCESS_MODES, PAYLOAD_ACCESS_GATES3, PAYLOAD_ENCRYPTION_MODES3, normalizeGate, normalizeEncryption, normalizeLegacyPayloadAccessMode, normalizePayloadAccessControl2, deriveLegacyPayloadAccessMode2;
+var trim8, lower4, isObj12, LEGACY_PAYLOAD_ACCESS_MODES, PAYLOAD_ACCESS_GATES3, PAYLOAD_ENCRYPTION_MODES3, normalizeGate, normalizeEncryption, normalizeLegacyPayloadAccessMode, normalizePayloadAccessControl2, deriveLegacyPayloadAccessMode2;
 var init_payloadAccessControl = __esm({
   "workers/sessionCorsWorker/payloadAccessControl.js"() {
     init_stringCoercion();
     trim8 = (value) => toStr6(value).trim();
     lower4 = (value) => trim8(value).toLowerCase().replace(/-/g, "_");
-    isObj11 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+    isObj12 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
     LEGACY_PAYLOAD_ACCESS_MODES = Object.freeze({
       PUBLIC_READ: "public_read",
       WORKER_SBT_GATE: "worker_sbt_gate",
@@ -70785,7 +70801,7 @@ var init_payloadAccessControl = __esm({
       return fallback;
     };
     normalizeEncryption = (value, fallback = PAYLOAD_ENCRYPTION_MODES3.NONE) => {
-      const raw = isObj11(value) ? value.mode : value;
+      const raw = isObj12(value) ? value.mode : value;
       const normalized = lower4(raw);
       if (!normalized) return fallback;
       if (normalized === "none" || normalized === "plaintext" || normalized === "plain") {
@@ -70817,13 +70833,13 @@ var init_payloadAccessControl = __esm({
     };
     normalizePayloadAccessControl2 = (value, fallback = LEGACY_PAYLOAD_ACCESS_MODES.WORKER_SBT_GATE) => {
       const fallbackLegacy = normalizeLegacyPayloadAccessMode(fallback);
-      if (isObj11(value) && (Object.prototype.hasOwnProperty.call(value, "gate") || Object.prototype.hasOwnProperty.call(value, "encryption"))) {
+      if (isObj12(value) && (Object.prototype.hasOwnProperty.call(value, "gate") || Object.prototype.hasOwnProperty.call(value, "encryption"))) {
         return {
           gate: normalizeGate(value.gate, fallbackLegacy === LEGACY_PAYLOAD_ACCESS_MODES.PUBLIC_READ ? PAYLOAD_ACCESS_GATES3.NONE : PAYLOAD_ACCESS_GATES3.SBT_GATE),
           encryption: normalizeEncryption(value.encryption, PAYLOAD_ENCRYPTION_MODES3.NONE)
         };
       }
-      const candidate = isObj11(value) ? value.mode || value.payloadAccessMode || value.accessControlMode || (isObj11(value.encryption) ? value.encryption.mode : value.encryption) : value;
+      const candidate = isObj12(value) ? value.mode || value.payloadAccessMode || value.accessControlMode || (isObj12(value.encryption) ? value.encryption.mode : value.encryption) : value;
       const legacy = normalizeLegacyPayloadAccessMode(candidate, fallbackLegacy);
       if (legacy === LEGACY_PAYLOAD_ACCESS_MODES.PUBLIC_READ) {
         return { gate: PAYLOAD_ACCESS_GATES3.NONE, encryption: PAYLOAD_ENCRYPTION_MODES3.NONE };
@@ -70861,7 +70877,7 @@ var init_storageKvBindings = __esm({
 });
 
 // workers/sessionCorsWorker/storageEnvelopeEncryption.js
-var textEncoder3, STORAGE_ENVELOPE_KEK_SECRET_NAME2, STORAGE_ENVELOPE_PREVIOUS_KEK_SECRET_NAME, ENVELOPE_VERSION, AES_GCM2, AES_256_GCM, trim9, isObj12, cloneJson, safeSlugPart, bytesToBase64url2, base64urlToBytes2, toUint8Array, getCryptoImpl2, randomBytes5, nowIso3, importAesKey, deriveDeploymentKeyBytes, readDeploymentSecret, importDeploymentKek, aesEncrypt, aesDecrypt, wrapBytesWithKey, unwrapBytesWithKey, wrapResponseFieldKey, unwrapResponseFieldKey, readSessionKeyRecord, isCoordinatorWrappedSessionKeyRecord, unwrapSessionKeyBytes, ensureStorageEnvelopeSessionKey, encryptPayloadWithStorageEnvelope, decryptPayloadWithStorageEnvelope, auditSuffix, writeStorageEnvelopeKeyReleaseAudit, writeStorageVisibilityAudit;
+var textEncoder3, STORAGE_ENVELOPE_KEK_SECRET_NAME2, STORAGE_ENVELOPE_PREVIOUS_KEK_SECRET_NAME, ENVELOPE_VERSION, AES_GCM2, AES_256_GCM, trim9, isObj13, cloneJson, safeSlugPart, bytesToBase64url2, base64urlToBytes2, toUint8Array, getCryptoImpl2, randomBytes5, nowIso3, importAesKey, deriveDeploymentKeyBytes, readDeploymentSecret, importDeploymentKek, aesEncrypt, aesDecrypt, wrapBytesWithKey, unwrapBytesWithKey, wrapResponseFieldKey, unwrapResponseFieldKey, readSessionKeyRecord, isCoordinatorWrappedSessionKeyRecord, unwrapSessionKeyBytes, ensureStorageEnvelopeSessionKey, encryptPayloadWithStorageEnvelope, decryptPayloadWithStorageEnvelope, auditSuffix, writeStorageEnvelopeKeyReleaseAudit, writeStorageVisibilityAudit;
 var init_storageEnvelopeEncryption = __esm({
   "workers/sessionCorsWorker/storageEnvelopeEncryption.js"() {
     init_sessionWriteCoordinator();
@@ -70874,7 +70890,7 @@ var init_storageEnvelopeEncryption = __esm({
     AES_GCM2 = "AES-GCM";
     AES_256_GCM = "AES-256-GCM";
     trim9 = (value) => toStr6(value).trim();
-    isObj12 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+    isObj13 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
     cloneJson = (value) => JSON.parse(JSON.stringify(value || {}));
     safeSlugPart = (value) => trim9(value || "general").toLowerCase().replace(/[^a-z0-9._:-]+/g, "-").replace(/^-+|-+$/g, "") || "general";
     bytesToBase64url2 = (bytes3) => {
@@ -70975,7 +70991,7 @@ var init_storageEnvelopeEncryption = __esm({
       };
     };
     unwrapBytesWithKey = async ({ wrappingKey, wrapped, aad = "", deps = {} }) => {
-      if (!isObj12(wrapped) || !trim9(wrapped.iv) || !trim9(wrapped.wrappedKey)) {
+      if (!isObj13(wrapped) || !trim9(wrapped.iv) || !trim9(wrapped.wrappedKey)) {
         throw new Error("Invalid wrapped storage envelope key.");
       }
       const params = { name: AES_GCM2, iv: base64urlToBytes2(wrapped.iv) };
@@ -70999,11 +71015,11 @@ var init_storageEnvelopeEncryption = __esm({
       }
     };
     readSessionKeyRecord = (config = {}) => {
-      const envelope = isObj12(config.storageEnvelope) ? config.storageEnvelope : {};
-      return isObj12(envelope.sessionKey) ? envelope.sessionKey : null;
+      const envelope = isObj13(config.storageEnvelope) ? config.storageEnvelope : {};
+      return isObj13(envelope.sessionKey) ? envelope.sessionKey : null;
     };
     isCoordinatorWrappedSessionKeyRecord = (record7, slug) => {
-      if (!isObj12(record7)) return false;
+      if (!isObj13(record7)) return false;
       const createdAt = trim9(record7.createdAt);
       const createdAtMs2 = Date.parse(createdAt);
       return record7.version === ENVELOPE_VERSION && record7.keyProvider === "worker_secret" && record7.alg === AES_256_GCM && record7.wrapAlg === "AES-GCM-KW-v1" && Number.isFinite(createdAtMs2) && new Date(createdAtMs2).toISOString() === createdAt && trim9(record7.keyId) === `session:${safeSlugPart(slug)}:${createdAt}` && /^[A-Za-z0-9_-]{16}$/.test(trim9(record7.iv)) && /^[A-Za-z0-9_-]{64}$/.test(trim9(record7.wrappedKey));
@@ -71066,7 +71082,7 @@ var init_storageEnvelopeEncryption = __esm({
         candidateRecord
       });
       const nextConfig = coordinated?.config;
-      if (!isObj12(nextConfig) || !readSessionKeyRecord(nextConfig)) {
+      if (!isObj13(nextConfig) || !readSessionKeyRecord(nextConfig)) {
         throw new Error("Session config coordination returned no wrapped session key.");
       }
       return {
@@ -71117,7 +71133,7 @@ var init_storageEnvelopeEncryption = __esm({
             ...wrappedDek
           },
           conditionRef: conditionRef || "gate_fallback",
-          ...isObj12(accessConditions) ? { accessConditions: cloneJson(accessConditions) } : {},
+          ...isObj13(accessConditions) ? { accessConditions: cloneJson(accessConditions) } : {},
           contentType: trim9(contentType) || "application/octet-stream",
           encryptedAt: nowIso3(deps)
         }
@@ -71132,7 +71148,7 @@ var init_storageEnvelopeEncryption = __esm({
       envelope,
       deps = {}
     }) => {
-      if (!isObj12(envelope) || envelope.encryption !== "worker_envelope") {
+      if (!isObj13(envelope) || envelope.encryption !== "worker_envelope") {
         throw new Error("Storage envelope metadata is missing.");
       }
       const sessionKeyBytes = await unwrapSessionKeyBytes({ env, config, slug, deps });
@@ -71175,7 +71191,7 @@ var init_storageEnvelopeEncryption = __esm({
         sessionSlug: safeSlugPart(slug),
         payloadId: trim9(payloadId),
         principal: trim9(principal).toLowerCase() || "anonymous",
-        conditionMatched: isObj12(conditionMatched) ? cloneJson(conditionMatched) : conditionMatched || "gate_fallback",
+        conditionMatched: isObj13(conditionMatched) ? cloneJson(conditionMatched) : conditionMatched || "gate_fallback",
         timestamp
       };
       const kv = getStorageAuditBinding(env);
@@ -71562,10 +71578,10 @@ var init_uploadSizeLimits = __esm({
 });
 
 // shared/encryption/envelopeValidation.mjs
-var isObj13, decodeBase643, parseEnvelope, isResponseFieldEnvelope;
+var isObj14, decodeBase643, parseEnvelope, isResponseFieldEnvelope;
 var init_envelopeValidation = __esm({
   "shared/encryption/envelopeValidation.mjs"() {
-    isObj13 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+    isObj14 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
     decodeBase643 = (value) => {
       try {
         return atob(value);
@@ -71583,13 +71599,13 @@ var init_envelopeValidation = __esm({
       } catch (_) {
         throw new Error("envelope is not valid JSON");
       }
-      if (!isObj13(env)) throw new Error("envelope must be a JSON object");
+      if (!isObj14(env)) throw new Error("envelope must be a JSON object");
       if (env.v !== 1) throw new Error("envelope version must be 1");
       if (env.cipher !== "aes-gcm-256") throw new Error("envelope cipher must be aes-gcm-256");
       if (typeof env.iv !== "string") throw new Error("envelope iv must be a string");
       const ivBytes = decodeBase643(env.iv);
       if (ivBytes.length !== 12) throw new Error(`envelope iv must decode to exactly 12 bytes (got ${ivBytes.length})`);
-      if (!isObj13(env.aad)) throw new Error("envelope aad must be an object");
+      if (!isObj14(env.aad)) throw new Error("envelope aad must be an object");
       if (typeof env.ciphertext !== "string") throw new Error("envelope ciphertext must be a string");
       const ciphertextBytes = decodeBase643(env.ciphertext);
       if (ciphertextBytes.length === 0) throw new Error("envelope ciphertext must decode to non-empty bytes");
@@ -71598,7 +71614,7 @@ var init_envelopeValidation = __esm({
       }
       for (let i = 0; i < env.recipients.length; i++) {
         const recipient = env.recipients[i];
-        if (!isObj13(recipient) || typeof recipient.type !== "string" || recipient.type.length === 0) {
+        if (!isObj14(recipient) || typeof recipient.type !== "string" || recipient.type.length === 0) {
           throw new Error("envelope recipient type must be a string");
         }
         if (recipient.type === "self-eip712-v1") {
@@ -71625,7 +71641,7 @@ var init_envelopeValidation = __esm({
           }
         }
       }
-      if (!isObj13(env.commitments)) throw new Error("envelope commitments must be an object");
+      if (!isObj14(env.commitments)) throw new Error("envelope commitments must be an object");
       if (typeof env.commitments.keccak256 !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(env.commitments.keccak256)) {
         throw new Error("envelope commitments.keccak256 must be 32-byte hex");
       }
@@ -71646,7 +71662,7 @@ var init_envelopeValidation = __esm({
 });
 
 // workers/sessionCorsWorker/storageUploadValidation.js
-var KIB, decoder3, encoder4, STORAGE_RESOURCE_MAX_BYTES, MAX_RESPONSE_ITEM_BYTES, MAX_RESPONSE_PLAINTEXT_BYTES, RESOURCE_ID_RE, isStorageResourceId, isObj14, isText, jsonBytes, invalid2, readStoragePayloadResourceId, validateResponseItem, validateStorageUploadPayload;
+var KIB, decoder3, encoder4, STORAGE_RESOURCE_MAX_BYTES, MAX_RESPONSE_ITEM_BYTES, MAX_RESPONSE_PLAINTEXT_BYTES, RESOURCE_ID_RE, isStorageResourceId, isObj15, isText, jsonBytes, invalid2, readStoragePayloadResourceId, validateResponseItem, WORKER_FIELD_RECIPIENT, MAX_ANSWER_DEPTH, collectFieldKeyOwners, responseFieldKeyOwners, validateStorageUploadPayload;
 var init_storageUploadValidation = __esm({
   "workers/sessionCorsWorker/storageUploadValidation.js"() {
     init_envelopeValidation();
@@ -71665,7 +71681,7 @@ var init_storageUploadValidation = __esm({
     MAX_RESPONSE_PLAINTEXT_BYTES = 48 * KIB;
     RESOURCE_ID_RE = /^[a-z0-9][a-z0-9._:-]{0,127}$/;
     isStorageResourceId = (value) => typeof value === "string" && RESOURCE_ID_RE.test(value);
-    isObj14 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+    isObj15 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
     isText = (value) => typeof value === "string" && value.trim() !== "";
     jsonBytes = (value) => encoder4.encode(JSON.stringify(value)).byteLength;
     invalid2 = (resource, detail) => ({ ok: false, status: 400, error: `Invalid ${resource} payload: ${detail}.` });
@@ -71674,7 +71690,7 @@ var init_storageUploadValidation = __esm({
       return typeof raw === "string" ? raw.trim().toLowerCase() : "";
     };
     validateResponseItem = (item, label) => {
-      if (!isObj14(item) || !isText(item.questionID || item.questionId)) {
+      if (!isObj15(item) || !isText(item.questionID || item.questionId)) {
         return invalid2("responses", `${label} needs a questionID`);
       }
       if (isText(item.questionID) && isText(item.questionId) && item.questionID.trim().toLowerCase() !== item.questionId.trim().toLowerCase()) {
@@ -71689,7 +71705,7 @@ var init_storageUploadValidation = __esm({
       }
       for (const key of ["answer", "additional"]) {
         const field = item[key];
-        if (!isObj14(field)) continue;
+        if (!isObj15(field)) continue;
         if (field.encrypted === true && !isResponseFieldEnvelope(field.encryptedPortion)) {
           return invalid2("responses", `${label}.${key} requires a valid encrypted envelope`);
         }
@@ -71698,6 +71714,31 @@ var init_storageUploadValidation = __esm({
         }
       }
       return null;
+    };
+    WORKER_FIELD_RECIPIENT = "worker-response-field-v1";
+    MAX_ANSWER_DEPTH = 12;
+    collectFieldKeyOwners = (value, owners, depth) => {
+      if (typeof value === "string") {
+        const text10 = value.trim();
+        if (!text10.startsWith("{")) return;
+        try {
+          value = JSON.parse(text10);
+        } catch {
+          return;
+        }
+      }
+      if (!value || typeof value !== "object") return;
+      if (depth > MAX_ANSWER_DEPTH) {
+        if (JSON.stringify(value).includes(WORKER_FIELD_RECIPIENT)) owners.add("");
+        return;
+      }
+      if (value.type === WORKER_FIELD_RECIPIENT) owners.add(String(value.policy?.owner ?? "").toLowerCase());
+      for (const child of Object.values(value)) collectFieldKeyOwners(child, owners, depth + 1);
+    };
+    responseFieldKeyOwners = (payload) => {
+      const owners = /* @__PURE__ */ new Set();
+      collectFieldKeyOwners(payload, owners, 0);
+      return owners;
     };
     validateStorageUploadPayload = ({ resource, bytes: bytes3, payloadEncrypted = false } = {}) => {
       const maxBytes = STORAGE_RESOURCE_MAX_BYTES[resource];
@@ -71718,7 +71759,7 @@ var init_storageUploadValidation = __esm({
       } catch {
         return invalid2(resource, "expected JSON");
       }
-      if (!isObj14(payload)) return invalid2(resource, "expected a JSON object");
+      if (!isObj15(payload)) return invalid2(resource, "expected a JSON object");
       if (resource === "responses") {
         if (payload.responses !== void 0) {
           if (!Array.isArray(payload.responses) || !payload.responses.length) {
@@ -71762,7 +71803,7 @@ var init_storageUploadValidation = __esm({
 });
 
 // workers/sessionCorsWorker/storageResourceOwnership.js
-var OWNED_STORAGE_RESOURCES, trim10, lower6, isObj15, isOwnedStorageResource, recordKey, readJsonRecord, LEGACY_STORAGE_OWNER, readStorageResourceOwner, writeStorageResourceOwner, isStorageResourceHidden, writeStorageResourceHidden, hiddenStorageResourcePrefix, listHiddenStorageResourceIds;
+var OWNED_STORAGE_RESOURCES, trim10, lower6, isObj16, isOwnedStorageResource, recordKey, readJsonRecord, LEGACY_STORAGE_OWNER, readStorageResourceOwner, writeStorageResourceOwner, isStorageResourceHidden, writeStorageResourceHidden, hiddenStorageResourcePrefix, listHiddenStorageResourceIds;
 var init_storageResourceOwnership = __esm({
   "workers/sessionCorsWorker/storageResourceOwnership.js"() {
     init_sessionSlugResolution();
@@ -71771,7 +71812,7 @@ var init_storageResourceOwnership = __esm({
     OWNED_STORAGE_RESOURCES = Object.freeze(["questions", "surveys"]);
     trim10 = (value) => toStr6(value).trim();
     lower6 = (value) => trim10(value).toLowerCase();
-    isObj15 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+    isObj16 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
     isOwnedStorageResource = (resource) => OWNED_STORAGE_RESOURCES.includes(trim10(resource));
     recordKey = (kind, { slug, resource, resourceId = "" }) => `ce-storage-${kind}:${sessionSlugStorageKey(slug)}:${trim10(resource)}:${lower6(resourceId)}`;
     readJsonRecord = async (index, key) => {
@@ -71779,7 +71820,7 @@ var init_storageResourceOwnership = __esm({
       if (raw == null || raw === "") return null;
       try {
         const value = typeof raw === "string" ? JSON.parse(raw) : raw;
-        return isObj15(value) ? value : null;
+        return isObj16(value) ? value : null;
       } catch {
         return null;
       }
@@ -71975,7 +72016,7 @@ var init_storageScanBudget = __esm({
 });
 
 // workers/sessionCorsWorker/responseAnswerValidation.js
-var decoder5, isObj16, trim11, lower7, parseJson, refusal, listUploadedAnswers, isBlank, isMaskedQuestion, readQuestionVersions, readQuestionPayloads, QUESTION_SET_TTL_MS, MAX_CACHED_SESSIONS, MAX_CACHED_PAYLOAD_BYTES, questionSets, forgetSessionQuestions, sessionQuestionSet, loadQuestionSet, questionPayloadsOf, agentKv, readProposedQuestion, countProposedQuestions, countSessionQuestions, findAnsweredQuestions, checkUploadedAnswers;
+var decoder5, isObj17, trim11, lower7, parseJson, refusal, listUploadedAnswers, isBlank, isMaskedQuestion, readQuestionVersions, readQuestionPayloads, QUESTION_SET_TTL_MS, MAX_CACHED_SESSIONS, MAX_CACHED_PAYLOAD_BYTES, questionSets, forgetSessionQuestions, sessionQuestionSet, loadQuestionSet, questionPayloadsOf, agentKv, readProposedQuestion, countProposedQuestions, countSessionQuestions, findAnsweredQuestions, checkUploadedAnswers;
 var init_responseAnswerValidation = __esm({
   "workers/sessionCorsWorker/responseAnswerValidation.js"() {
     init_answerValue();
@@ -71987,7 +72028,7 @@ var init_responseAnswerValidation = __esm({
     init_agentQuestionProposals();
     init_storage();
     decoder5 = new TextDecoder();
-    isObj16 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+    isObj17 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
     trim11 = (value) => typeof value === "string" ? value.trim() : "";
     lower7 = (value) => trim11(value).toLowerCase();
     parseJson = (bytes3) => {
@@ -71998,17 +72039,17 @@ var init_responseAnswerValidation = __esm({
       }
     };
     refusal = (status, error, reason) => ({ ok: false, status, error, reason });
-    listUploadedAnswers = (payload) => (Array.isArray(payload?.responses) ? payload.responses : [payload]).filter(isObj16).map((item) => {
+    listUploadedAnswers = (payload) => (Array.isArray(payload?.responses) ? payload.responses : [payload]).filter(isObj17).map((item) => {
       const field = item.answer;
       return {
         rawQuestionId: trim11(item.questionID || item.questionId),
         questionId: lower7(item.questionID || item.questionId),
-        value: isObj16(field) ? field.value : field,
-        encrypted: isObj16(field) && field.encrypted === true
+        value: isObj17(field) ? field.value : field,
+        encrypted: isObj17(field) && field.encrypted === true
       };
     });
     isBlank = (value) => value == null || typeof value === "string" && !value.trim() || Array.isArray(value) && !value.length;
-    isMaskedQuestion = (question) => question.locked === true || question.promptEncrypted === true || isObj16(question.encryptedFields) || isObj16(question.encryption);
+    isMaskedQuestion = (question) => question.locked === true || question.promptEncrypted === true || isObj17(question.encryptedFields) || isObj17(question.encryption);
     readQuestionVersions = async ({ env, index, slug }) => {
       const budget = createResultsAnalysisScanBudget();
       const rows = await listCloudflareMetadataRows({ index, slug, resource: "questions", budget, strict: true });
@@ -72033,13 +72074,13 @@ var init_responseAnswerValidation = __esm({
       return { current, untrusted, storedCount: current.size };
     };
     readQuestionPayloads = async ({ env, config, index, slug, budget, metadataList, deps }) => {
-      const readable = metadataList.filter((metadata) => metadata.payloadEncrypted !== true && (metadata.encrypted !== true || isObj16(metadata.envelope)));
+      const readable = metadataList.filter((metadata) => metadata.payloadEncrypted !== true && (metadata.encrypted !== true || isObj17(metadata.envelope)));
       const bulk = await readStoredCloudflarePayloadsBulk({ env, index, slug, metadataList: readable, budget });
       const payloads = /* @__PURE__ */ new Map();
       for (const metadata of readable) {
         const id2 = trim11(metadata.id);
         let bytes3 = bulk.has(id2) ? bulk.get(id2) : await readStoredCloudflarePayloadBytes({ env, index, slug, metadata, budget });
-        if (bytes3 && isObj16(metadata.envelope)) {
+        if (bytes3 && isObj17(metadata.envelope)) {
           try {
             bytes3 = await decryptPayloadWithStorageEnvelope({
               env,
@@ -72055,7 +72096,7 @@ var init_responseAnswerValidation = __esm({
           }
         }
         const payload = parseJson(bytes3);
-        if (isObj16(payload)) payloads.set(id2, payload);
+        if (isObj17(payload)) payloads.set(id2, payload);
       }
       return payloads;
     };
@@ -72286,7 +72327,7 @@ var init_responseFieldKeyRoute = __esm({
 });
 
 // workers/sessionCorsWorker/draftTextRoute.js
-var DRAFT_TEXT_PATHS, draftTextPrefix, MAX_BODY_CHARS, MAX_ITEMS, MAX_TEXT_CHARS, EXPORT_PAGE_ROWS, KV_BULK_GET_KEYS, ORIGINS, CONDITIONS, ITEM_KEYS, isObj17, address2, response2, rowKey, readBody, optionalText, hasText, checkItems, put, ownsRow, remove, exportRows, draftTextRoute;
+var DRAFT_TEXT_PATHS, draftTextPrefix, MAX_BODY_CHARS, MAX_ITEMS, MAX_TEXT_CHARS, EXPORT_PAGE_ROWS, KV_BULK_GET_KEYS, ORIGINS, CONDITIONS, ITEM_KEYS, isObj18, address2, response2, rowKey, readBody, optionalText, hasText, checkItems, put, ownsRow, remove, exportRows, draftTextRoute;
 var init_draftTextRoute = __esm({
   "workers/sessionCorsWorker/draftTextRoute.js"() {
     init_interviewSettings();
@@ -72304,7 +72345,7 @@ var init_draftTextRoute = __esm({
     ORIGINS = /* @__PURE__ */ new Set(["external_prefill", "voice_interview", "typed_context", "group_recording", "wrapped_agent", "unknown"]);
     CONDITIONS = /* @__PURE__ */ new Set(["shown", "blind"]);
     ITEM_KEYS = /* @__PURE__ */ new Set(["questionId", "aiAnswer", "aiComment", "origin", "condition"]);
-    isObj17 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+    isObj18 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
     address2 = (value) => /^0x[0-9a-f]{40}$/i.test(String(value || "")) ? String(value).toLowerCase() : "";
     response2 = (body, status, headers2) => new Response(JSON.stringify(body), {
       status,
@@ -72317,7 +72358,7 @@ var init_draftTextRoute = __esm({
         const text10 = await request.text();
         if (text10.length > maxChars) return { status: 413 };
         const body = JSON.parse(text10);
-        return isObj17(body) ? { body } : { status: 400 };
+        return isObj18(body) ? { body } : { status: 400 };
       } catch {
         return { status: 400 };
       }
@@ -72330,7 +72371,7 @@ var init_draftTextRoute = __esm({
       if (items.length > MAX_ITEMS) return `Send at most ${MAX_ITEMS} drafts at once.`;
       const seen = /* @__PURE__ */ new Set();
       for (const item of items) {
-        if (!isObj17(item) || Object.keys(item).some((key) => !ITEM_KEYS.has(key))) return "A draft has a field this route does not accept.";
+        if (!isObj18(item) || Object.keys(item).some((key) => !ITEM_KEYS.has(key))) return "A draft has a field this route does not accept.";
         const questionId4 = typeof item.questionId === "string" ? item.questionId.trim() : "";
         if (!questionId4 || questionId4.length > 256) return "Each draft needs a questionId.";
         if (seen.has(questionId4.toLowerCase())) return "Each question may appear once.";
@@ -72435,7 +72476,7 @@ var init_draftTextRoute = __esm({
           } catch {
             row = null;
           }
-          if (!isObj17(row) || !address2(row.responder)) continue;
+          if (!isObj18(row) || !address2(row.responder)) continue;
           rows.push({
             responder: row.responder,
             questionId: row.questionId,
@@ -72957,7 +72998,7 @@ var init_aiProviderExecution = __esm({
 });
 
 // workers/sessionCorsWorker/contextSourcePolicy.js
-var fail4, POLICY_ERROR, MIB, checkContextSourceUpload, isObj18, mayHaveContextCard, contextCardOf, contextSourceListFields;
+var fail4, POLICY_ERROR, MIB, checkContextSourceUpload, isObj19, mayHaveContextCard, contextCardOf, contextSourceListFields;
 var init_contextSourcePolicy = __esm({
   "workers/sessionCorsWorker/contextSourcePolicy.js"() {
     init_contextCards();
@@ -72995,8 +73036,8 @@ var init_contextSourcePolicy = __esm({
       }
       return { ok: true, role };
     };
-    isObj18 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
-    mayHaveContextCard = (row) => row?.contextSource === true && contextRoleOf(row.tags) === CONTEXT_ROLE && row.payloadEncrypted !== true && row.encrypted !== true && !isObj18(row.envelope);
+    isObj19 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+    mayHaveContextCard = (row) => row?.contextSource === true && contextRoleOf(row.tags) === CONTEXT_ROLE && row.payloadEncrypted !== true && row.encrypted !== true && !isObj19(row.envelope);
     contextCardOf = (row) => mayHaveContextCard(row) ? normalizeContextCard(row.card) : null;
     contextSourceListFields = (metadata = {}, { cards = false } = {}) => {
       const card = cards ? contextCardOf(metadata) : null;
@@ -73821,7 +73862,7 @@ ${replies.join("\n\n")}`] : [],
 });
 
 // workers/sessionCorsWorker/contextSourceRoute.js
-var encoder7, trim14, isObj19, clip3, commonTags, isReadingOf, readingsOf, storeRecord, adderTagsOf, linkAccessOf, addLink, addContextLink, coordinate2, readAtOf, finishContextPdfReading, readAndStorePdf, readPdf, removeContextSource, remove2, setCard, makeCard, ACTIONS, contextSourceRoute;
+var encoder7, trim14, isObj20, clip3, commonTags, isReadingOf, readingsOf, storeRecord, adderTagsOf, linkAccessOf, addLink, addContextLink, coordinate2, readAtOf, finishContextPdfReading, readAndStorePdf, readPdf, removeContextSource, remove2, setCard, makeCard, ACTIONS, contextSourceRoute;
 var init_contextSourceRoute = __esm({
   "workers/sessionCorsWorker/contextSourceRoute.js"() {
     init_sessionContextSources();
@@ -73834,10 +73875,11 @@ var init_contextSourceRoute = __esm({
     init_contextAtprotoPosts();
     init_fetchExecution();
     init_storageRouteExecution();
+    init_sessionAdmins();
     init_sessionConfigAuthority();
     encoder7 = new TextEncoder();
     trim14 = (value) => typeof value === "string" ? value.trim() : "";
-    isObj19 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+    isObj20 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
     clip3 = (value, max) => trim14(value).replace(/\s+/g, " ").slice(0, max);
     commonTags = (kind) => [
       { name: "CE-DocLibrary", value: "1" },
@@ -74152,10 +74194,10 @@ var init_contextSourceRoute = __esm({
       } catch {
         body = null;
       }
-      const name = isObj19(body) ? trim14(body.action) : "";
+      const name = isObj20(body) ? trim14(body.action) : "";
       const participantMay = ["remove", "set-card"].includes(name) || name === "read-pdf" && contextCardsOn(config) || name === "add-link" && !trim14(body.replaces);
       if (!isAdmin && !participantMay) return refused2();
-      if (!isObj19(body)) return json13({ error: "Invalid JSON." }, 400);
+      if (!isObj20(body)) return json13({ error: "Invalid JSON." }, 400);
       if (!Object.hasOwn(ACTIONS, name)) return json13({ error: "Unknown context action." }, 400);
       if (["set-card", "make-card"].includes(name) && !contextCardsOn(config)) {
         return json13({ error: "Context cards are off for this session.", reason: "context_cards_off" }, 409);
@@ -74214,14 +74256,14 @@ var init_contextSourceRoute = __esm({
 });
 
 // workers/sessionCorsWorker/answerVersionStamp.js
-var trim15, isObj20, normalizeQuestionId2, normalizeSessionIdHex2, buildSessionIdOf, compareIdentity, answerVersionStamp;
+var trim15, isObj21, normalizeQuestionId2, normalizeSessionIdHex2, buildSessionIdOf, compareIdentity, answerVersionStamp;
 var init_answerVersionStamp = __esm({
   "workers/sessionCorsWorker/answerVersionStamp.js"() {
     init_sessionConfigMutation();
     init_sessionSlugResolution();
     init_stringCoercion();
     trim15 = (value) => toStr6(value).trim();
-    isObj20 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+    isObj21 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
     normalizeQuestionId2 = (value) => trim15(value).slice(0, 128);
     normalizeSessionIdHex2 = (value) => {
       const raw = trim15(value).toLowerCase().replace(/^0x/, "").replace(/-/g, "");
@@ -74240,7 +74282,7 @@ var init_answerVersionStamp = __esm({
       return true;
     };
     answerVersionStamp = ({ payload, slug, config }) => {
-      if (!isObj20(payload) || Array.isArray(payload.responses)) return null;
+      if (!isObj21(payload) || Array.isArray(payload.responses)) return null;
       const questionId4 = normalizeQuestionId2(payload.questionId || payload.questionID || payload.id);
       const sessionId = buildSessionIdOf(config);
       if (!questionId4 || !sessionId) return null;
@@ -74369,19 +74411,19 @@ var init_sessionAnswersRoute = __esm({
 });
 
 // workers/sessionCorsWorker/researchFieldAccess.js
-var isObj21, normalizeAddress, WITHHELD_FIELD, withoutProvenance, readsResearchFields, answerPayloadForReader;
+var isObj22, normalizeAddress, WITHHELD_FIELD, withoutProvenance, readsResearchFields, answerPayloadForReader;
 var init_researchFieldAccess = __esm({
   "workers/sessionCorsWorker/researchFieldAccess.js"() {
-    isObj21 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+    isObj22 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
     normalizeAddress = (value) => String(value || "").trim().toLowerCase();
     WITHHELD_FIELD = "interviewProvenanceWithheld";
     withoutProvenance = (item) => {
-      if (!isObj21(item) || !Object.prototype.hasOwnProperty.call(item, "interviewProvenance")) return item;
+      if (!isObj22(item) || !Object.prototype.hasOwnProperty.call(item, "interviewProvenance")) return item;
       const { interviewProvenance: _withheld, ...rest } = item;
       return { ...rest, [WITHHELD_FIELD]: true };
     };
     readsResearchFields = ({ metadata, requesterAddress, authScopes, adminAddresses }) => {
-      if (isObj21(authScopes) && authScopes.admin === true) return true;
+      if (isObj22(authScopes) && authScopes.admin === true) return true;
       const address3 = normalizeAddress(requesterAddress);
       if (!address3) return false;
       if (adminAddresses?.has?.(address3)) return true;
@@ -74394,9 +74436,9 @@ var init_researchFieldAccess = __esm({
       } catch {
         return null;
       }
-      if (!isObj21(parsed)) return null;
+      if (!isObj22(parsed)) return null;
       const items = Array.isArray(parsed.responses) ? parsed.responses : null;
-      const carries = items ? items.some((item) => isObj21(item) && "interviewProvenance" in item) : "interviewProvenance" in parsed;
+      const carries = items ? items.some((item) => isObj22(item) && "interviewProvenance" in item) : "interviewProvenance" in parsed;
       if (!carries) return null;
       if (reads) return { text: text10, withheld: false, carries };
       const next = items ? { ...parsed, responses: items.map(withoutProvenance) } : withoutProvenance(parsed);
@@ -74406,7 +74448,7 @@ var init_researchFieldAccess = __esm({
 });
 
 // workers/sessionCorsWorker/storageRouteExecution.js
-var encoder8, decoder7, RESOLVE_STORAGE_GATE_RUNTIME_CONFIG, STORAGE_GROUP_MEMBERSHIP_CACHE, STORAGE_SESSION_GATE_YES, STORAGE_GROUP_READ_INVITE, STORAGE_GROUP_READ_INVITE_ORIGIN, STORAGE_GROUP_READ_INVITE_FROM, senderForCounting, STORAGE_GROUP_READ_CODE_READS, groupReadInviteDeps, STORAGE_RPC_CHAIN_ATTESTATION_CACHE, trim16, isObj22, isJsonContentType, MEDIA_TYPE_RE, INLINE_MEDIA_TYPE_RE, resolveStorageReadContentType, getStorageR2Binding, DEFAULT_STORAGE_LIST_PAGE_SIZE, MAX_STORAGE_LIST_PAGE_SIZE, MAX_ANSWER_LIST_PAGE_SIZE, MAX_CONTEXT_LIST_KV_PAGES, MINE_LIST_KV_KEYS, MINE_LIST_KV_PAGES, DEFAULT_RESOURCE_GATES, isStorageResource, buildCloudflareStorageId, buildObjectKey, buildIndexKey, buildIndexPrefix, buildSessionIndexPrefix, buildPayloadKey, storageIndexPutOptions, CONTEXT_ADD_WINDOW_MS, safeGroupId, normalizeGroupIdList, readKvPayloadEnvelope, normalizeTagsForMetadata, normalizeAccessConditionDocument, invalidUploadPolicy, readUploadGroupIds, readUploadAccessConditions, normalizeUploadPolicy, readUploadPolicyFields, readJsonPayload, readMultipartPayload, readStorageUploadRequestPayload, readConfiguredStorageBackendCandidate, resolveConfiguredStorageBackend, resolvePayloadAccessControl, resolveStorageResourceGateKey, normalizeGateMode2, normalizeDirectGate, readStorageGate, normalizeAddress2, listRoleAddresses, resolveRoleAddressSet2, resolveSessionAdminAddresses, isEnvelopeExportAuthorized, evaluateWorkerRoleCondition, evaluateAgentGrantScopeCondition, sbtUnavailable, evaluateSbtOnchainCondition, checkWorkerGroupMembership, checkGroupReadInvite, evaluateWorkerGroupCondition, evaluateAccessCondition, resolvePayloadAccessConditions, evaluateAccessConditionDocument, resolveGroupGateIds, authorizeWorkerGroupAccess, resolveBareRoleGateCondition, authorizeWorkerRoleAccess, hasPrivateResponsePolicy, admittedByReadInvite, membersSeeAllResponses, canReadPrivateResponse, authorizeCloudflareStorageAccess, sessionGateOnce, authorizeCloudflareStorageGate, authorizeCloudflareStorageResourceRead, createRequesterAccessChecks, enforceCloudflareUploadPolicy, responseJson, attachStorageGateRuntimeRpc, resolveStorageGateRuntimeConfig, createStorageRouteGateDeps, parseArweaveUploadResponse, handleArweaveStorageUpload, publishCloudflareOwnedStorageMetadata, RESPONSE_ROWS_PER_QUESTION, AUTOMATIC_ANALYSIS_MODES, countQuestionsOnce, handleCloudflareUpload, readRequestId, normalizeStorageListLimit, readStorageListOptions, handleCloudflareRead, MAX_READ_BATCH_IDS, MAX_READ_BATCH_BYTES, READ_BATCH_CONCURRENCY, prefetchKvPayloads, handleCloudflareReadBatch, handleCloudflareList, KV_BULK_GET_KEYS2, LIST_BULK_GETS_AT_ONCE, KV_BULK_REPLY_BYTES, listedAnswerVersions, listLatestResponseRows, listCloudflareMetadataRows, decodeBulkPayloadEnvelope, readStoredCloudflarePayloadsBulk, readStoredCloudflarePayloadBytes, readStoredPayloadJson, readIndexRowResourceId, readLegacyRowResourceId, scanLegacyStorageOwnerIds, LEGACY_OWNER, resolveLegacyStorageOwner, VISIBILITY_SCAN_PAGE_ROWS, readVisibilityMetadataPages, setCloudflareStorageResourceHidden, resolveEnvelopeExportKeyProvider, resolveEnvelopeExportManifestKeyProvider, exportCloudflareEncryptedPayloadEnvelopes, listContextSourceRows, storeSessionLinkSource, sessionStoresPlainContext, readContextSourceRow, readContextSourceBytes, removeCloudflareStorageRecords, storageRoute;
+var encoder8, decoder7, RESOLVE_STORAGE_GATE_RUNTIME_CONFIG, STORAGE_GROUP_MEMBERSHIP_CACHE, STORAGE_SESSION_GATE_YES, STORAGE_GROUP_READ_INVITE, STORAGE_GROUP_READ_INVITE_ORIGIN, STORAGE_GROUP_READ_INVITE_FROM, senderForCounting, STORAGE_GROUP_READ_CODE_READS, groupReadInviteDeps, STORAGE_RPC_CHAIN_ATTESTATION_CACHE, trim16, isObj23, isJsonContentType, textUploadCarriesSignInCode, MEDIA_TYPE_RE, INLINE_MEDIA_TYPE_RE, resolveStorageReadContentType, getStorageR2Binding, DEFAULT_STORAGE_LIST_PAGE_SIZE, MAX_STORAGE_LIST_PAGE_SIZE, MAX_ANSWER_LIST_PAGE_SIZE, MAX_CONTEXT_LIST_KV_PAGES, MINE_LIST_KV_KEYS, MINE_LIST_KV_PAGES, DEFAULT_RESOURCE_GATES, isStorageResource, buildCloudflareStorageId, buildObjectKey, buildIndexKey, buildIndexPrefix, buildSessionIndexPrefix, buildPayloadKey, storageIndexPutOptions, CONTEXT_ADD_WINDOW_MS, safeGroupId, normalizeGroupIdList, readKvPayloadEnvelope, normalizeTagsForMetadata, normalizeAccessConditionDocument, invalidUploadPolicy, readUploadGroupIds, readUploadAccessConditions, normalizeUploadPolicy, readUploadPolicyFields, readJsonPayload, readMultipartPayload, readStorageUploadRequestPayload, readConfiguredStorageBackendCandidate, resolveConfiguredStorageBackend, resolvePayloadAccessControl, resolveStorageResourceGateKey, normalizeGateMode2, normalizeDirectGate, readStorageGate, normalizeAddress2, isEnvelopeExportAuthorized, evaluateWorkerRoleCondition, evaluateAgentGrantScopeCondition, sbtUnavailable, evaluateSbtOnchainCondition, checkWorkerGroupMembership, checkGroupReadInvite, evaluateWorkerGroupCondition, evaluateAccessCondition, resolvePayloadAccessConditions, evaluateAccessConditionDocument, resolveGroupGateIds, authorizeWorkerGroupAccess, resolveBareRoleGateCondition, authorizeWorkerRoleAccess, hasPrivateResponsePolicy, admittedByReadInvite, membersSeeAllResponses, canReadPrivateResponse, authorizeCloudflareStorageAccess, sessionGateOnce, authorizeCloudflareStorageGate, authorizeCloudflareStorageResourceRead, createRequesterAccessChecks, enforceCloudflareUploadPolicy, responseJson, attachStorageGateRuntimeRpc, resolveStorageGateRuntimeConfig, createStorageRouteGateDeps, parseArweaveUploadResponse, handleArweaveStorageUpload, publishCloudflareOwnedStorageMetadata, RESPONSE_ROWS_PER_QUESTION, AUTOMATIC_ANALYSIS_MODES, countQuestionsOnce, handleCloudflareUpload, readRequestId, normalizeStorageListLimit, readStorageListOptions, handleCloudflareRead, MAX_READ_BATCH_IDS, MAX_READ_BATCH_BYTES, READ_BATCH_CONCURRENCY, prefetchKvPayloads, handleCloudflareReadBatch, handleCloudflareList, KV_BULK_GET_KEYS2, LIST_BULK_GETS_AT_ONCE, KV_BULK_REPLY_BYTES, listedAnswerVersions, listLatestResponseRows, listCloudflareMetadataRows, decodeBulkPayloadEnvelope, readStoredCloudflarePayloadsBulk, readStoredCloudflarePayloadBytes, readStoredPayloadJson, readIndexRowResourceId, readLegacyRowResourceId, scanLegacyStorageOwnerIds, LEGACY_OWNER, resolveLegacyStorageOwner, VISIBILITY_SCAN_PAGE_ROWS, readVisibilityMetadataPages, setCloudflareStorageResourceHidden, resolveEnvelopeExportKeyProvider, resolveEnvelopeExportManifestKeyProvider, exportCloudflareEncryptedPayloadEnvelopes, listContextSourceRows, storeSessionLinkSource, sessionStoresPlainContext, readContextSourceRow, readContextSourceBytes, removeCloudflareStorageRecords, storageRoute;
 var init_storageRouteExecution = __esm({
   "workers/sessionCorsWorker/storageRouteExecution.js"() {
     init_sessionContextSources();
@@ -74429,6 +74471,7 @@ var init_storageRouteExecution = __esm({
     init_storageUploadValidation();
     init_responseAnswerValidation();
     init_workerCanonicalAuthority();
+    init_sessionAdmins();
     init_storageResourceOwnership();
     init_sessionWriteCoordinator();
     init_sessionConfigAuthority();
@@ -74473,11 +74516,12 @@ var init_storageRouteExecution = __esm({
     };
     STORAGE_RPC_CHAIN_ATTESTATION_CACHE = Symbol("storage-rpc-chain-attestation-cache");
     trim16 = (value) => toStr6(value).trim();
-    isObj22 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+    isObj23 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
     isJsonContentType = (contentType) => {
       const mediaType = trim16(contentType).split(";", 1)[0].trim().toLowerCase();
       return mediaType === "application/json" || mediaType.endsWith("+json");
     };
+    textUploadCarriesSignInCode = (payload) => payload?.payloadEncrypted !== true && (trim16(payload?.contentType).toLowerCase().startsWith("text/") || isJsonContentType(payload?.contentType)) && AGENT_SIGN_IN_CODE_IN_TEXT.test(decoder7.decode(payload?.bytes || new Uint8Array()));
     MEDIA_TYPE_RE = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/;
     INLINE_MEDIA_TYPE_RE = /^(?:application\/(?:pdf|json|[a-z0-9.-]+\+json)|text\/plain|(?:image|audio|video)\/[a-z0-9.+-]+)$/;
     resolveStorageReadContentType = (storedContentType) => {
@@ -74580,7 +74624,7 @@ var init_storageRouteExecution = __esm({
       }
       try {
         const envelope = JSON.parse(raw || "null");
-        return envelope && isObj22(envelope?.metadata) ? envelope : null;
+        return envelope && isObj23(envelope?.metadata) ? envelope : null;
       } catch {
         return null;
       }
@@ -74605,9 +74649,9 @@ var init_storageRouteExecution = __esm({
           raw = null;
         }
       }
-      if (!isObj22(raw)) return null;
+      if (!isObj23(raw)) return null;
       const match = trim16(raw.match).toLowerCase() === "all" ? "all" : "any";
-      const conditions = (Array.isArray(raw.conditions) ? raw.conditions : []).filter(isObj22).map((condition) => ({ ...condition, kind: trim16(condition.kind).toLowerCase() })).filter((condition) => condition.kind);
+      const conditions = (Array.isArray(raw.conditions) ? raw.conditions : []).filter(isObj23).map((condition) => ({ ...condition, kind: trim16(condition.kind).toLowerCase() })).filter((condition) => condition.kind);
       return { match, conditions };
     };
     invalidUploadPolicy = (field, detail) => {
@@ -74653,7 +74697,7 @@ var init_storageRouteExecution = __esm({
         }
       }
       if (raw === null) return null;
-      if (!isObj22(raw)) return invalidUploadPolicy("accessConditions", "expected an object");
+      if (!isObj23(raw)) return invalidUploadPolicy("accessConditions", "expected an object");
       if (raw.match !== void 0 && (typeof raw.match !== "string" || !["any", "all"].includes(raw.match.trim().toLowerCase()))) {
         return invalidUploadPolicy("accessConditions.match", "expected any or all");
       }
@@ -74669,7 +74713,7 @@ var init_storageRouteExecution = __esm({
         return fields2.some((field) => typeof condition[field] === "string" && condition[field].trim());
       };
       const conditions = raw.conditions.map((condition) => {
-        if (!isObj22(condition) || typeof condition.kind !== "string") {
+        if (!isObj23(condition) || typeof condition.kind !== "string") {
           return invalidUploadPolicy("accessConditions.conditions", "expected a rule with a kind");
         }
         const kind = condition.kind.trim().toLowerCase();
@@ -74717,7 +74761,7 @@ var init_storageRouteExecution = __esm({
           raw = { mode: raw };
         }
       }
-      if (!isObj22(raw)) return null;
+      if (!isObj23(raw)) return null;
       const mode = trim16(raw.mode || raw.kind || raw.type).toLowerCase();
       if (!mode) return null;
       return {
@@ -74756,7 +74800,7 @@ var init_storageRouteExecution = __esm({
             }
           }
           if (raw === null) return null;
-          if (!isObj22(raw)) return invalidUploadPolicy("uploadPolicy", "expected an object");
+          if (!isObj23(raw)) return invalidUploadPolicy("uploadPolicy", "expected an object");
           for (const field of ["mode", "kind", "type"]) {
             if (raw[field] !== void 0 && (typeof raw[field] !== "string" || !["group_allowlist", "sbt_allowlist"].includes(raw[field].trim().toLowerCase()))) {
               return invalidUploadPolicy(`uploadPolicy.${field}`, "expected group_allowlist or sbt_allowlist");
@@ -74782,7 +74826,7 @@ var init_storageRouteExecution = __esm({
       } catch {
         return { ok: false, error: "Invalid JSON." };
       }
-      if (!isObj22(raw)) return { ok: false, error: "Invalid JSON." };
+      if (!isObj23(raw)) return { ok: false, error: "Invalid JSON." };
       const data = Object.prototype.hasOwnProperty.call(raw, "data") ? raw.data : "";
       const contentType = trim16(raw.contentType) || (typeof data === "string" ? "text/plain" : "application/json");
       const serialized = isJsonContentType(contentType) && typeof data !== "string" ? JSON.stringify(data) : toStr6(data);
@@ -74861,8 +74905,8 @@ var init_storageRouteExecution = __esm({
       return { ok: false, error: "Unsupported Content-Type." };
     };
     readConfiguredStorageBackendCandidate = (config = {}) => {
-      const storageProfile = isObj22(config?.storageProfile) ? config.storageProfile : {};
-      const docLibrary = isObj22(config?.docLibrary) ? config.docLibrary : {};
+      const storageProfile = isObj23(config?.storageProfile) ? config.storageProfile : {};
+      const docLibrary = isObj23(config?.docLibrary) ? config.docLibrary : {};
       return storageProfile.backend || config?.storageBackend || docLibrary.provider || docLibrary.backend || docLibrary.storageBackend;
     };
     resolveConfiguredStorageBackend = ({ config, requestedBackend, payloadEncrypted } = {}) => {
@@ -74872,14 +74916,14 @@ var init_storageRouteExecution = __esm({
       return normalizeStorageBackend(requestedBackend, configured);
     };
     resolvePayloadAccessControl = (config = {}) => {
-      const profile = isObj22(config?.storageProfile) ? config.storageProfile : {};
-      const cloudflare = isObj22(profile.cloudflare) ? profile.cloudflare : {};
-      const payloadAccessControl = isObj22(profile.payloadAccessControl) ? profile.payloadAccessControl : {};
+      const profile = isObj23(config?.storageProfile) ? config.storageProfile : {};
+      const cloudflare = isObj23(profile.cloudflare) ? profile.cloudflare : {};
+      const payloadAccessControl = isObj23(profile.payloadAccessControl) ? profile.payloadAccessControl : {};
       const legacyMode = normalizeLegacyPayloadAccessMode(
         payloadAccessControl.mode || cloudflare.payloadAccessMode || profile.payloadAccessMode || profile.accessControlMode
       );
       const accessControl = Object.prototype.hasOwnProperty.call(payloadAccessControl, "gate") || Object.prototype.hasOwnProperty.call(payloadAccessControl, "encryption") ? normalizePayloadAccessControl2(payloadAccessControl, legacyMode) : normalizePayloadAccessControl2(legacyMode);
-      const resourceGates = isObj22(payloadAccessControl.resources) ? payloadAccessControl.resources : {};
+      const resourceGates = isObj23(payloadAccessControl.resources) ? payloadAccessControl.resources : {};
       const conditions = normalizeAccessConditionDocument(
         payloadAccessControl.accessConditions || payloadAccessControl.conditions || cloudflare.accessConditions || profile.accessConditions
       );
@@ -74897,7 +74941,7 @@ var init_storageRouteExecution = __esm({
     };
     normalizeGateMode2 = (mode) => mode === 1 || trim16(mode).toLowerCase() === "1" || trim16(mode).toLowerCase() === "all" ? "all" : "any";
     normalizeDirectGate = (gate) => {
-      if (!isObj22(gate)) return null;
+      if (!isObj23(gate)) return null;
       const sbtAddresses = Array.isArray(gate.sbtAddresses) ? gate.sbtAddresses.filter(Boolean) : [];
       return {
         sbtAddresses,
@@ -74934,32 +74978,8 @@ var init_storageRouteExecution = __esm({
       return { ok: true, gate: normalizeDirectGate(result.gate), resourceKey, source: "onchain" };
     };
     normalizeAddress2 = (value) => trim16(value).toLowerCase();
-    listRoleAddresses = (value) => {
-      if (Array.isArray(value)) return value.map(normalizeAddress2).filter(Boolean);
-      if (isObj22(value)) {
-        if (Array.isArray(value.addresses)) return value.addresses.map(normalizeAddress2).filter(Boolean);
-        if (Array.isArray(value.members)) return value.members.map(normalizeAddress2).filter(Boolean);
-      }
-      const address3 = normalizeAddress2(value);
-      return address3 ? [address3] : [];
-    };
-    resolveRoleAddressSet2 = ({ config = {}, role }) => {
-      const normalizedRole = trim16(role || "admin").toLowerCase();
-      const addresses = /* @__PURE__ */ new Set();
-      if (normalizedRole === "admin") {
-        listRoleAddresses(config.adminAddress).forEach((address3) => addresses.add(address3));
-        listRoleAddresses(config.adminAddresses).forEach((address3) => addresses.add(address3));
-        listRoleAddresses(config.admin?.addresses).forEach((address3) => addresses.add(address3));
-      }
-      const roleMaps = [config.workerRoles, config.roles, config.authorization?.roles].filter(isObj22);
-      roleMaps.forEach((roles) => {
-        listRoleAddresses(roles[normalizedRole]).forEach((address3) => addresses.add(address3));
-      });
-      return addresses;
-    };
-    resolveSessionAdminAddresses = (config = {}) => resolveRoleAddressSet2({ config, role: "admin" });
     isEnvelopeExportAuthorized = ({ config, requesterAddress, authScopes }) => {
-      if (isObj22(authScopes) && authScopes.admin === true) return true;
+      if (isObj23(authScopes) && authScopes.admin === true) return true;
       const address3 = normalizeAddress2(requesterAddress);
       if (!address3) return false;
       return resolveSessionAdminAddresses(config).has(address3);
@@ -74968,7 +74988,7 @@ var init_storageRouteExecution = __esm({
       const role = trim16(condition.role || condition.name || "admin").toLowerCase();
       const address3 = normalizeAddress2(requesterAddress);
       if (!address3) return { ok: false, reason: "missing_principal" };
-      const roleAddresses = resolveRoleAddressSet2({ config, role });
+      const roleAddresses = resolveRoleAddressSet({ config, role });
       if (roleAddresses.has(address3)) {
         return { ok: true, matchedCondition: { kind: "worker_role", role } };
       }
@@ -74977,7 +74997,7 @@ var init_storageRouteExecution = __esm({
     evaluateAgentGrantScopeCondition = ({ condition, authScopes }) => {
       const scope = trim16(condition.scope || condition.value);
       if (!scope) return { ok: false, reason: "missing_agent_grant_scope" };
-      const scopes = isObj22(authScopes) ? authScopes : {};
+      const scopes = isObj23(authScopes) ? authScopes : {};
       return scopes[scope] === true ? { ok: true, matchedCondition: { kind: "agent_grant_scope", scope } } : { ok: false, reason: "agent_grant_scope_denied", condition: { kind: "agent_grant_scope", scope } };
     };
     sbtUnavailable = (reason, condition) => ({ ok: false, outcome: "unavailable", status: 503, reason, condition });
@@ -75291,9 +75311,9 @@ var init_storageRouteExecution = __esm({
       };
     };
     resolveBareRoleGateCondition = (config = {}) => {
-      const profile = isObj22(config?.storageProfile) ? config.storageProfile : {};
-      const cloudflare = isObj22(profile.cloudflare) ? profile.cloudflare : {};
-      const payloadAccessControl = isObj22(profile.payloadAccessControl) ? profile.payloadAccessControl : {};
+      const profile = isObj23(config?.storageProfile) ? config.storageProfile : {};
+      const cloudflare = isObj23(profile.cloudflare) ? profile.cloudflare : {};
+      const payloadAccessControl = isObj23(profile.payloadAccessControl) ? profile.payloadAccessControl : {};
       return {
         kind: "worker_role",
         role: trim16(
@@ -75332,9 +75352,9 @@ var init_storageRouteExecution = __esm({
     membersSeeAllResponses = (config) => config?.sessionModeProfile?.results?.visibility === "session_member_full";
     canReadPrivateResponse = ({ config, resource, metadata, requesterAddress, authScopes, operation }) => {
       if (operation === "upload" || !hasPrivateResponsePolicy({ config, resource })) return true;
-      const scopes = isObj22(authScopes) ? authScopes : {};
+      const scopes = isObj23(authScopes) ? authScopes : {};
       const address3 = normalizeAddress2(requesterAddress);
-      if (address3 && resolveRoleAddressSet2({ config, role: "admin" }).has(address3)) return true;
+      if (address3 && resolveRoleAddressSet({ config, role: "admin" }).has(address3)) return true;
       if (!address3 || scopes.storage !== true && scopes.arweave !== true) return false;
       if (operation === "list" || membersSeeAllResponses(config)) return true;
       return !!trim16(metadata?.responder) && normalizeAddress2(metadata.responder) === address3;
@@ -75811,7 +75831,7 @@ var init_storageRouteExecution = __esm({
     RESPONSE_ROWS_PER_QUESTION = 5;
     AUTOMATIC_ANALYSIS_MODES = /* @__PURE__ */ new Set(["automatic", "both"]);
     countQuestionsOnce = async (memo, count2) => {
-      if (!isObj22(memo)) return count2();
+      if (!isObj23(memo)) return count2();
       memo.questionCount ?? (memo.questionCount = await count2());
       return memo.questionCount;
     };
@@ -76261,7 +76281,7 @@ var init_storageRouteExecution = __esm({
       } catch {
         return { ok: false, error: "Invalid JSON." };
       }
-      if (!isObj22(body)) return { ok: false, error: "Invalid JSON." };
+      if (!isObj23(body)) return { ok: false, error: "Invalid JSON." };
       return {
         ok: true,
         resource: queryResource || trim16(body.resource) || "docsContext",
@@ -76314,7 +76334,7 @@ var init_storageRouteExecution = __esm({
               baseHeaders
             );
           }
-          if (!isObj22(metadata) || trim16(metadata.id) !== id2 || (trim16(metadata.resource) || "docsContext") !== indexedResource) {
+          if (!isObj23(metadata) || trim16(metadata.id) !== id2 || (trim16(metadata.resource) || "docsContext") !== indexedResource) {
             return responseJson(
               deps,
               { error: "Cloudflare storage index metadata is unavailable." },
@@ -76331,7 +76351,7 @@ var init_storageRouteExecution = __esm({
         } catch (error) {
           if (error?.status === 503) return responseJson(deps, { error: error.message, reason: "answer_store_unavailable" }, 503, baseHeaders);
         }
-        if (!envelope || !isObj22(envelope?.metadata)) {
+        if (!envelope || !isObj23(envelope?.metadata)) {
           return responseJson(deps, { error: "Storage object not found." }, 404, baseHeaders);
         }
         metadata = envelope.metadata;
@@ -76706,7 +76726,7 @@ ${version2.responder}`;
           const raw = got?.get?.(key) ?? null;
           if (raw != null) budget.metadata(raw);
           const metadata = typeof raw === "string" ? JSON.parse(raw) : raw;
-          if (!isObj22(metadata) || !trim16(metadata.id)) throw new Error("Storage metadata is missing or invalid.");
+          if (!isObj23(metadata) || !trim16(metadata.id)) throw new Error("Storage metadata is missing or invalid.");
           read.set(key, metadata);
         }
       }
@@ -76736,7 +76756,7 @@ ${version2.responder}`;
             const raw = bulk ? (await bulk).get(key) : await index.get(key);
             if (raw != null) budget?.metadata(raw);
             const metadata = typeof raw === "string" ? JSON.parse(raw) : raw;
-            if (isObj22(metadata) && trim16(metadata.id)) rows.push({ key, metadata });
+            if (isObj23(metadata) && trim16(metadata.id)) rows.push({ key, metadata });
             else if (strict) throw new Error("Storage metadata is missing or invalid.");
           } catch (error) {
             if (strict || isStorageReadLimitError(error)) throw error;
@@ -76756,7 +76776,7 @@ ${version2.responder}`;
       } catch {
         return null;
       }
-      if (!isObj22(envelope?.metadata) || typeof envelope.payloadBase64url !== "string") return null;
+      if (!isObj23(envelope?.metadata) || typeof envelope.payloadBase64url !== "string") return null;
       const limit = budget?.remainingPayloadBytes ?? Infinity;
       if (Math.floor(envelope.payloadBase64url.length * 3 / 4) > limit) throw new StorageReadLimitError("payloadBytes");
       const bytes3 = base64urlToBytes2(envelope.payloadBase64url);
@@ -76824,7 +76844,7 @@ ${version2.responder}`;
       try {
         let bytes3 = await readStoredCloudflarePayloadBytes({ env, index, slug, metadata });
         if (!bytes3) return null;
-        if (isObj22(metadata?.envelope)) {
+        if (isObj23(metadata?.envelope)) {
           bytes3 = await decryptPayloadWithStorageEnvelope({
             env,
             config,
@@ -76836,7 +76856,7 @@ ${version2.responder}`;
           });
         }
         const payload = JSON.parse(decoder7.decode(await toUint8Array(bytes3)));
-        return isObj22(payload) ? payload : null;
+        return isObj23(payload) ? payload : null;
       } catch {
         return null;
       }
@@ -76852,11 +76872,11 @@ ${version2.responder}`;
     readLegacyRowResourceId = async ({ env, index, slug, config, resource, metadata, deps }) => {
       const recorded = normalizeAddress2(metadata.resourceId);
       if (recorded) return recorded;
-      if (metadata.encrypted === true && !isObj22(metadata.envelope)) return "";
+      if (metadata.encrypted === true && !isObj23(metadata.envelope)) return "";
       let bytes3 = await readStoredCloudflarePayloadBytes({ env, index, slug, metadata, strict: true });
       if (!bytes3) return "";
       try {
-        if (isObj22(metadata.envelope)) {
+        if (isObj23(metadata.envelope)) {
           bytes3 = await decryptPayloadWithStorageEnvelope({
             env,
             config,
@@ -76868,7 +76888,7 @@ ${version2.responder}`;
           });
         }
         const payload = JSON.parse(decoder7.decode(await toUint8Array(bytes3)));
-        const resourceId = isObj22(payload) ? readStoragePayloadResourceId(resource, payload) : "";
+        const resourceId = isObj23(payload) ? readStoragePayloadResourceId(resource, payload) : "";
         return isStorageResourceId(resourceId) ? resourceId : "";
       } catch {
         return "";
@@ -76910,7 +76930,7 @@ ${version2.responder}`;
           } catch {
             continue;
           }
-          if (!isObj22(metadata) || !trim16(metadata.id) || normalizeAddress2(metadata.uploader)) continue;
+          if (!isObj23(metadata) || !trim16(metadata.id) || normalizeAddress2(metadata.uploader)) continue;
           const resourceId = await readLegacyRowResourceId({ env, index, slug, config, resource, metadata, deps });
           if (resourceId) ids.add(resourceId);
           else skippedRows += 1;
@@ -76950,7 +76970,7 @@ ${version2.responder}`;
             } catch {
               metadata = null;
             }
-            rows.push({ key, metadata: isObj22(metadata) && trim16(metadata.id) ? metadata : null });
+            rows.push({ key, metadata: isObj23(metadata) && trim16(metadata.id) ? metadata : null });
           }
           yield rows;
         }
@@ -77131,7 +77151,7 @@ ${version2.responder}`;
             metadata = null;
           }
           let deferred = false;
-          if (!isObj22(metadata) || !trim16(metadata.id)) {
+          if (!isObj23(metadata) || !trim16(metadata.id)) {
             readErrors.push({ key, error: "invalid_metadata" });
           } else {
             const metadataAccess = normalizePayloadAccessControl2(metadata.payloadAccessControl || metadata.payloadAccessMode || resolvePayloadAccessControl(config));
@@ -77166,7 +77186,7 @@ ${version2.responder}`;
                       payloadAccessMode: deriveLegacyPayloadAccessMode2(metadataAccess),
                       ...metadata.accessConditions ? { accessConditions: metadata.accessConditions } : {}
                     },
-                    envelope: isObj22(metadata.envelope) ? metadata.envelope : null,
+                    envelope: isObj23(metadata.envelope) ? metadata.envelope : null,
                     ciphertextBase64url: bytesToBase64url2(ciphertextBytes),
                     keyProvider: keyProvider2,
                     wrappedKeysIncluded: !!trim16(metadata.envelope?.dek?.wrappedKey)
@@ -77203,7 +77223,7 @@ ${version2.responder}`;
         storageListError = { reason: trim16(error?.message || "storage_list_failed").slice(0, 500) };
         nextCursor || (nextCursor = resume(position.pageCursor, position.lastKey));
       }
-      const sessionEnvelope = includeSessionEnvelope && isObj22(config?.storageEnvelope) ? JSON.parse(JSON.stringify(config.storageEnvelope)) : null;
+      const sessionEnvelope = includeSessionEnvelope && isObj23(config?.storageEnvelope) ? JSON.parse(JSON.stringify(config.storageEnvelope)) : null;
       const keyProvider = resolveEnvelopeExportManifestKeyProvider({ sessionEnvelope, payloads });
       const deploymentKekContinuityRequired = !!trim16(sessionEnvelope?.sessionKey?.wrappedKey) || payloads.some((entry2) => entry2.keyProvider === "worker_secret" || entry2.keyProvider === "mixed");
       const manifest = {
@@ -77278,13 +77298,13 @@ ${version2.responder}`;
       } catch {
         return null;
       }
-      return isObj22(metadata) && metadata.contextSource === true && trim16(metadata.id) === trim16(id2) ? metadata : null;
+      return isObj23(metadata) && metadata.contextSource === true && trim16(metadata.id) === trim16(id2) ? metadata : null;
     };
     readContextSourceBytes = async ({ env, config, slug, metadata, maxBytes, principal = "session-ai", strict = false, deps, prefetched } = {}) => {
       const index = getStorageIndexBinding(env);
       let bytes3 = await readStoredCloudflarePayloadBytes({ env, index, slug, metadata, maxBytes, strict, prefetched });
       if (!bytes3) return null;
-      if (isObj22(metadata?.envelope)) {
+      if (isObj23(metadata?.envelope)) {
         await writeStorageEnvelopeKeyReleaseAudit({
           env,
           slug,
@@ -77351,7 +77371,7 @@ ${version2.responder}`;
           authScopes,
           baseHeaders,
           deps: routeDeps,
-          isAdmin: (principal) => resolveRoleAddressSet2({ config, role: "admin" }).has(principal),
+          isAdmin: (principal) => resolveRoleAddressSet({ config, role: "admin" }).has(principal),
           authorizeSession: () => authorizeCloudflareStorageGate({
             env,
             config,
@@ -77386,7 +77406,7 @@ ${version2.responder}`;
             baseHeaders,
             deps: routeDeps
           }),
-          // The check a config change passes: the creator or an admin-hat wearer.
+          // The check a config change passes: any session admin or the admin-hat wearer.
           isConfigAdmin: (principal) => deps?.validateAdmin?.({ env, slug, address: principal, config, body: {} })
         });
       }
@@ -77402,13 +77422,13 @@ ${version2.responder}`;
           payloadEncrypted: payload.payloadEncrypted === true
         });
         if (!checked.ok) return responseJson(deps, { error: checked.error }, checked.status, baseHeaders);
-        if (checked.payload && AGENT_SIGN_IN_CODE_IN_TEXT.test(JSON.stringify(checked.payload))) {
+        if (checked.payload ? AGENT_SIGN_IN_CODE_IN_TEXT.test(JSON.stringify(checked.payload)) : textUploadCarriesSignInCode(payload)) {
           return responseJson(deps, {
             error: "This holds a sign-in link, which is for one person only. Take it out and send again.",
             reason: "sign_in_link_in_content"
           }, 400, baseHeaders);
         }
-        if (!agentParticipationOn(config) && checked.payload?.participant?.kind === "agent" && !resolveRoleAddressSet2({ config, role: "admin" }).has(normalizeAddress2(uploaderAddress))) {
+        if (!agentParticipationOn(config) && checked.payload?.participant?.kind === "agent" && !resolveRoleAddressSet({ config, role: "admin" }).has(normalizeAddress2(uploaderAddress))) {
           return responseJson(deps, { error: "This session has its agent functions switched off.", reason: "agent_participation_off" }, 403, baseHeaders);
         }
         const manualInput = await checkManualInputUpload({
@@ -77418,9 +77438,15 @@ ${version2.responder}`;
           slug,
           payload: checked.payload,
           deps,
-          isAdmin: (address3) => resolveRoleAddressSet2({ config, role: "admin" }).has(normalizeAddress2(address3))
+          isAdmin: (address3) => resolveRoleAddressSet({ config, role: "admin" }).has(normalizeAddress2(address3))
         });
         if (!manualInput.ok) return responseJson(deps, manualInput.body, manualInput.status, baseHeaders);
+        if (trim16(payload.resource) === "responses" && [...responseFieldKeyOwners(checked.payload)].some((owner) => owner !== normalizeAddress2(uploaderAddress))) {
+          return responseJson(deps, {
+            error: "An answer can carry only fields its own account encrypted.",
+            reason: "response_field_owner_mismatch"
+          }, 403, baseHeaders);
+        }
         const backend = resolveConfiguredStorageBackend({
           config,
           requestedBackend: payload.backend,
@@ -80015,7 +80041,7 @@ ${contextText}` : ""}`;
 });
 
 // workers/sessionCorsWorker/resultsAnalysisArtifactValidation.js
-var ARTIFACT_KIND, ARTIFACT_VERSION, SECTION_ORDER, SEVERITY_LEVELS, WALLET_TEXT_RE, WALLET_ID_RE, LIMITS, isObj23, toArray, hasOwn5, toPrimitiveStr, compactWhitespace, cleanText, cleanId, slugId, unique, sectionRecord, normalizeSections, unavailable3, defaultSection, buildAllowedSourceIds, normalizeParticipants, normalizeIdRefs, normalizeSourceFields, normalizeSummaryRecord, normalizeArgumentMap, hasCycle, normalizeAtlas, normalizeBreakdown, normalizeSeverity, DEFAULT_RISK_AXES, normalizeRiskAxis, normalizeRiskAxes, normalizeRiskAssessments, normalizeDynamicRiskMatrix, normalizeLegacyRiskMatrix, normalizeRiskMatrix, normalizeGeneratedAt, normalizeModel, normalizeSection, normalizeResultsAnalysisArtifact, applyResultsAnalysisExposurePolicy;
+var ARTIFACT_KIND, ARTIFACT_VERSION, SECTION_ORDER, SEVERITY_LEVELS, WALLET_TEXT_RE, WALLET_ID_RE, LIMITS, isObj24, toArray, hasOwn5, toPrimitiveStr, compactWhitespace, cleanText, cleanId, slugId, unique, sectionRecord, normalizeSections, unavailable3, defaultSection, buildAllowedSourceIds, normalizeParticipants, normalizeIdRefs, normalizeSourceFields, normalizeSummaryRecord, normalizeArgumentMap, hasCycle, normalizeAtlas, normalizeBreakdown, normalizeSeverity, DEFAULT_RISK_AXES, normalizeRiskAxis, normalizeRiskAxes, normalizeRiskAssessments, normalizeDynamicRiskMatrix, normalizeLegacyRiskMatrix, normalizeRiskMatrix, normalizeGeneratedAt, normalizeModel, normalizeSection, normalizeResultsAnalysisArtifact, applyResultsAnalysisExposurePolicy;
 var init_resultsAnalysisArtifactValidation = __esm({
   "workers/sessionCorsWorker/resultsAnalysisArtifactValidation.js"() {
     ARTIFACT_KIND = "ce_session_results_analysis_artifact";
@@ -80044,7 +80070,7 @@ var init_resultsAnalysisArtifactValidation = __esm({
       summaryChars: 900,
       modelChars: 180
     });
-    isObj23 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+    isObj24 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
     toArray = (value) => Array.isArray(value) ? value : [];
     hasOwn5 = (value, key) => Object.prototype.hasOwnProperty.call(value || {}, key);
     toPrimitiveStr = (value) => {
@@ -80074,8 +80100,8 @@ var init_resultsAnalysisArtifactValidation = __esm({
     };
     unique = (values) => [...new Set(values.filter(Boolean))];
     sectionRecord = (value) => {
-      const raw = isObj23(value?.sections) ? value.sections : value;
-      return isObj23(raw) ? raw : {};
+      const raw = isObj24(value?.sections) ? value.sections : value;
+      return isObj24(raw) ? raw : {};
     };
     normalizeSections = (sections) => {
       const requested = /* @__PURE__ */ new Set();
@@ -80161,10 +80187,10 @@ var init_resultsAnalysisArtifactValidation = __esm({
       };
     };
     normalizeSummaryRecord = (value) => {
-      const record7 = isObj23(value) ? value : {};
+      const record7 = isObj24(value) ? value : {};
       const overview = cleanText(record7.overview || record7.summary || record7.interpretation || record7.narrative);
       const themes = toArray(record7.themes || record7.keyFindings || record7.findings).slice(0, LIMITS.breakdownThemes).map((entry2, index) => {
-        const item = isObj23(entry2) ? entry2 : { summary: entry2 };
+        const item = isObj24(entry2) ? entry2 : { summary: entry2 };
         const label = cleanText(item.label || item.name || item.title || `Theme ${index + 1}`, LIMITS.labelChars);
         const summary = cleanText(item.summary || item.description || item.finding || item.body);
         if (!label && !summary) return null;
@@ -80180,14 +80206,14 @@ var init_resultsAnalysisArtifactValidation = __esm({
       };
     };
     normalizeArgumentMap = (rawSection, allowed) => {
-      if (!isObj23(rawSection)) return defaultSection("argumentMap", "AI generation did not return argument-map data.");
+      if (!isObj24(rawSection)) return defaultSection("argumentMap", "AI generation did not return argument-map data.");
       const errors = [];
       const debates = toArray(rawSection.debates).slice(0, LIMITS.debates).map((debate, debateIndex) => {
-        if (!isObj23(debate)) return null;
+        if (!isObj24(debate)) return null;
         const title = cleanText(debate.title || debate.label || debate.question || debate.summary, LIMITS.labelChars);
         if (!title) return null;
         const claims = toArray(debate.claims).slice(0, LIMITS.claimsPerDebate).map((claim, claimIndex) => {
-          if (!isObj23(claim)) return null;
+          if (!isObj24(claim)) return null;
           const label = cleanText(claim.label || claim.claim || claim.title || claim.summary, LIMITS.labelChars);
           if (!label) return null;
           const summary2 = cleanText(claim.summary || claim.description || claim.evidence);
@@ -80236,11 +80262,11 @@ var init_resultsAnalysisArtifactValidation = __esm({
       return nodes.some((node) => visit(node.id));
     };
     normalizeAtlas = (rawSection, allowed) => {
-      if (!isObj23(rawSection)) return defaultSection("atlas", "AI generation did not return atlas data.");
+      if (!isObj24(rawSection)) return defaultSection("atlas", "AI generation did not return atlas data.");
       const errors = [];
       const seenIds = /* @__PURE__ */ new Set();
       const nodes = toArray(rawSection.nodes).slice(0, LIMITS.atlasNodes).map((node, index) => {
-        if (!isObj23(node)) return null;
+        if (!isObj24(node)) return null;
         const label = cleanText(node.label || node.name || node.title || node.summary, LIMITS.labelChars);
         if (!label) return null;
         let id2 = slugId(node.id || label, `atlas_${index + 1}`);
@@ -80256,7 +80282,7 @@ var init_resultsAnalysisArtifactValidation = __esm({
       }).filter(Boolean);
       const nodeIds = new Set(nodes.map((node) => node.id));
       const edges = toArray(rawSection.edges).slice(0, LIMITS.atlasEdges).map((edge, index) => {
-        if (!isObj23(edge)) return null;
+        if (!isObj24(edge)) return null;
         const source = slugId(edge.source || edge.sourceId, "");
         const target = slugId(edge.target || edge.targetId, "");
         if (!source || !target || source === target || !nodeIds.has(source) || !nodeIds.has(target)) {
@@ -80276,16 +80302,16 @@ var init_resultsAnalysisArtifactValidation = __esm({
       return { available: true, nodes, edges };
     };
     normalizeBreakdown = (rawSection, allowed) => {
-      if (!isObj23(rawSection)) return defaultSection("breakdown", "AI generation did not return breakdown data.");
+      if (!isObj24(rawSection)) return defaultSection("breakdown", "AI generation did not return breakdown data.");
       const errors = [];
       const summary = normalizeSummaryRecord(rawSection.summary);
       const dimensions = toArray(rawSection.dimensions).slice(0, LIMITS.breakdownDimensions).map((dimension, index) => {
-        if (!isObj23(dimension)) return null;
+        if (!isObj24(dimension)) return null;
         const label = cleanText(dimension.label || dimension.name || dimension.dimension, LIMITS.labelChars);
         if (!label) return null;
         const description = cleanText(dimension.summary || dimension.description || dimension.interpretation);
         const values = toArray(dimension.values).slice(0, LIMITS.breakdownDimensionValues).map((value, valueIndex) => {
-          const item = isObj23(value) ? value : { label: value };
+          const item = isObj24(value) ? value : { label: value };
           const valueLabel = cleanText(item.label || item.value || item.name, LIMITS.labelChars);
           if (!valueLabel) return null;
           const valueSummary = cleanText(item.summary || item.description || item.interpretation);
@@ -80303,7 +80329,7 @@ var init_resultsAnalysisArtifactValidation = __esm({
         };
       }).filter(Boolean);
       const groups = toArray(rawSection.groups).slice(0, LIMITS.breakdownGroups).map((group, index) => {
-        if (!isObj23(group)) return null;
+        if (!isObj24(group)) return null;
         const label = cleanText(group.label || group.name || group.title || group.group, LIMITS.labelChars);
         const summaryText = cleanText(group.summary || group.description || group.interpretation || group.insight);
         if (!label && !summaryText) return null;
@@ -80346,7 +80372,7 @@ var init_resultsAnalysisArtifactValidation = __esm({
       }
     });
     normalizeRiskAxis = (axis, fallback) => {
-      if (!isObj23(axis)) return null;
+      if (!isObj24(axis)) return null;
       const record7 = axis;
       const label = cleanText(record7.label || record7.name, LIMITS.labelChars);
       if (!label) return null;
@@ -80354,7 +80380,7 @@ var init_resultsAnalysisArtifactValidation = __esm({
       const rawLevels = toArray(record7.levels);
       const seen = /* @__PURE__ */ new Set();
       const levels = rawLevels.slice(0, LIMITS.riskAxisLevels).map((level, index) => {
-        const levelRecord = isObj23(level) ? level : { label: level, id: level };
+        const levelRecord = isObj24(level) ? level : { label: level, id: level };
         const levelLabel = cleanText(levelRecord.label || levelRecord.name || levelRecord.id, LIMITS.labelChars);
         if (!levelLabel) return null;
         let levelId = slugId(levelRecord.id || levelLabel, `level_${index + 1}`);
@@ -80367,7 +80393,7 @@ var init_resultsAnalysisArtifactValidation = __esm({
       return { id: id2, label, levels };
     };
     normalizeRiskAxes = (rawAxes) => {
-      const axes = isObj23(rawAxes) ? rawAxes : {};
+      const axes = isObj24(rawAxes) ? rawAxes : {};
       const x = normalizeRiskAxis(axes.x || axes.columns || axes.horizontal, DEFAULT_RISK_AXES.x);
       const y = normalizeRiskAxis(axes.y || axes.rows || axes.vertical, DEFAULT_RISK_AXES.y);
       return x && y ? { x, y } : null;
@@ -80376,7 +80402,7 @@ var init_resultsAnalysisArtifactValidation = __esm({
       const xLevelIds = new Set(axes.x.levels.map((level) => level.id));
       const yLevelIds = new Set(axes.y.levels.map((level) => level.id));
       return toArray(rawAssessments).slice(0, LIMITS.riskAssessments).map((assessment, index) => {
-        if (!isObj23(assessment)) return null;
+        if (!isObj24(assessment)) return null;
         const label = cleanText(assessment.label || assessment.category || assessment.name || assessment.title, LIMITS.labelChars);
         const summary = cleanText(assessment.summary || assessment.description || assessment.rationale || assessment.evidence);
         const xLevelId = slugId(assessment.xLevelId || assessment.x || assessment.columnLevelId || assessment.likelihood, "");
@@ -80419,16 +80445,16 @@ var init_resultsAnalysisArtifactValidation = __esm({
     };
     normalizeLegacyRiskMatrix = (rawSection, allowed) => {
       const errors = [];
-      const rawHeatmap = isObj23(rawSection.heatmap) ? rawSection.heatmap : {};
+      const rawHeatmap = isObj24(rawSection.heatmap) ? rawSection.heatmap : {};
       const categoryEntries = [];
       const heatmap = {};
       const assessments = [];
       toArray(rawSection.categories).slice(0, LIMITS.riskCategories).forEach((category, index) => {
-        if (!isObj23(category)) return;
+        if (!isObj24(category)) return;
         const label = cleanText(category.label || category.name || category.title, LIMITS.labelChars);
         if (!label) return;
         const id2 = slugId(category.id || label, `risk_${index + 1}`);
-        const heat = isObj23(rawHeatmap[id2]) ? rawHeatmap[id2] : {};
+        const heat = isObj24(rawHeatmap[id2]) ? rawHeatmap[id2] : {};
         const likelihood = normalizeSeverity(category.likelihood || heat.likelihood);
         const impact = normalizeSeverity(category.impact || heat.impact);
         if (!likelihood || !impact) {
@@ -80455,7 +80481,7 @@ var init_resultsAnalysisArtifactValidation = __esm({
       });
       const categoryIds = new Set(categoryEntries.map((category) => category.id));
       const comments = toArray(rawSection.comments).slice(0, LIMITS.riskComments).map((comment, index) => {
-        if (!isObj23(comment)) return null;
+        if (!isObj24(comment)) return null;
         const categoryId = slugId(comment.categoryId || comment.category || comment.id, "");
         if (!categoryId || !categoryIds.has(categoryId)) {
           errors.push(`unknown risk category for comment ${index + 1}`);
@@ -80483,8 +80509,8 @@ var init_resultsAnalysisArtifactValidation = __esm({
       };
     };
     normalizeRiskMatrix = (rawSection, allowed) => {
-      if (!isObj23(rawSection)) return defaultSection("riskMatrix", "AI generation did not return risk matrix data.");
-      if (isObj23(rawSection.axes) || Array.isArray(rawSection.assessments)) return normalizeDynamicRiskMatrix(rawSection, allowed);
+      if (!isObj24(rawSection)) return defaultSection("riskMatrix", "AI generation did not return risk matrix data.");
+      if (isObj24(rawSection.axes) || Array.isArray(rawSection.assessments)) return normalizeDynamicRiskMatrix(rawSection, allowed);
       return normalizeLegacyRiskMatrix(rawSection, allowed);
     };
     normalizeGeneratedAt = (value) => {
@@ -80527,9 +80553,9 @@ var init_resultsAnalysisArtifactValidation = __esm({
       };
     };
     applyResultsAnalysisExposurePolicy = ({ artifact, exposure, sections = SECTION_ORDER } = {}) => {
-      if (!isObj23(artifact?.sections)) return artifact;
+      if (!isObj24(artifact?.sections)) return artifact;
       const enabled = new Set(sections);
-      const groupPolicy = isObj23(exposure) && (hasOwn5(exposure, "anonymizedGroupsEnabled") || hasOwn5(exposure, "minGroupSize"));
+      const groupPolicy = isObj24(exposure) && (hasOwn5(exposure, "anonymizedGroupsEnabled") || hasOwn5(exposure, "minGroupSize"));
       const minGroupSize = Number.isSafeInteger(exposure?.minGroupSize) && exposure.minGroupSize >= 2 ? exposure.minGroupSize : 2;
       const participants = new Set(toArray(artifact.participants).map((participant) => participant.syntheticId));
       const projected = {};
@@ -80537,7 +80563,7 @@ var init_resultsAnalysisArtifactValidation = __esm({
         const section = artifact.sections[key];
         if (!enabled.has(key)) {
           projected[key] = defaultSection(key, "This generated view is disabled for the session.");
-        } else if (key === "breakdown" && isObj23(section) && section.available !== false && groupPolicy) {
+        } else if (key === "breakdown" && isObj24(section) && section.available !== false && groupPolicy) {
           projected[key] = { ...section, groups: toArray(section.groups).filter((group) => exposure.anonymizedGroupsEnabled !== false && unique(toArray(group?.participantIds).filter((id2) => participants.has(id2))).length >= minGroupSize) };
         } else {
           projected[key] = section;
@@ -80649,21 +80675,21 @@ var init_aiRequestNormalization = __esm({
 });
 
 // workers/sessionCorsWorker/storageAudience.js
-var isObj24, trim17, parseAccessRecord, resolveConfiguredPayloadAccessValue, normalizeAccessGroupIds, normalizeAccessAudienceExtras, metadataAccessMatchesPublishedAudience;
+var isObj25, trim17, parseAccessRecord, resolveConfiguredPayloadAccessValue, normalizeAccessGroupIds, normalizeAccessAudienceExtras, metadataAccessMatchesPublishedAudience;
 var init_storageAudience = __esm({
   "workers/sessionCorsWorker/storageAudience.js"() {
     init_deployHelperCore();
     init_payloadAccessControl();
     init_stringCoercion();
-    isObj24 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+    isObj25 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
     trim17 = (value) => toStr6(value).trim();
     parseAccessRecord = (value) => {
-      if (isObj24(value)) return value;
+      if (isObj25(value)) return value;
       const raw = trim17(value);
       if (!raw || raw[0] !== "{") return {};
       try {
         const parsed = JSON.parse(raw);
-        return isObj24(parsed) ? parsed : {};
+        return isObj25(parsed) ? parsed : {};
       } catch {
         return {};
       }
@@ -80682,7 +80708,7 @@ var init_storageAudience = __esm({
       };
     };
     metadataAccessMatchesPublishedAudience = (metadata = {}, config = {}) => {
-      if (!isObj24(metadata?.payloadAccessControl) && !trim17(metadata?.payloadAccessMode) && !metadata?.accessConditions) return true;
+      if (!isObj25(metadata?.payloadAccessControl) && !trim17(metadata?.payloadAccessMode) && !metadata?.accessConditions) return true;
       const expectedValue = resolveConfiguredPayloadAccessValue(config);
       const actualValue = metadata.payloadAccessControl || metadata.payloadAccessMode;
       const expected = normalizePayloadAccessControl2(expectedValue);
@@ -81018,7 +81044,7 @@ var init_resultsAnalysisAnswerValidation = __esm({
 });
 
 // workers/sessionCorsWorker/resultsAnalysisGeneration.js
-var readCoordinatedResultsAnalysisStatusDefault, reserveCoordinatedResultsAnalysisDefault, finalizeCoordinatedResultsAnalysisDefault, decoder9, AI_RESPONSE_CAP, AI_QUESTION_CAP, AI_LIMITS, ANALYSIS_ARTIFACT_VERSION, SOURCE_VERSION, RESULT_SECTION_ORDER, DEFAULT_RESULTS_ANALYSIS_PROVIDER_TIMEOUT_MS, RESULTS_CONTEXT_CHARS, isObj25, hasOwn6, trim18, lower10, getResultsAnalysisSettings, getCanonicalSessionId, publicDraft, applyCurrentArtifactPolicy, parseJsonBytes, ENCRYPTED_ENVELOPE_KEYS, encryptedEnvelopeValueHasContent, isBlankFieldValue, isClearedFieldWithLockFlag, valueLooksEncrypted, valueFromAnswerLike, FIELD_MASKS, withoutFieldMask, rowLooksLocked, VALIDATED_QUESTION_TYPES, normalizeQuestionPrompt, normalizeQuestionType5, normalizeAnalysisRatingScale, normalizeSubmittedAt, enabledSectionsFromSettings, normalizeRequestedSections, resolveResultsAnalysisCapability, participantDigest, normalizeQuestionRecord, selectRoundRobinResponses, isNewerResponseRow, normalizeSanitizedRows, toResponseRow, ANSWER_READ_SLICE, ANSWER_READ_SLICE_BYTES, answerSlices, keptAnswer, readWorkerCanonicalResultsAnalysisSource, MIB2, snapshotLimitText, SNAPSHOT_CHANGED, loadWorkerCanonicalResultsAnalysisSource, loadAdminSnapshotResultsAnalysisSource, sourceKindFromBody, resolveResultsAnalysisSource, normalizeProviderResponse, resolveAnalysisAiPayload, withTimeout, callResultsAnalysisProvider, normalizeGeneratedArtifact, buildSourceDescriptor, buildReservationKey, filterDraftForStatus, summarizeReservation, analysisEligibility, summarizeActiveState, summarizeFailureState, buildResultsAnalysisStatusBody, readResultsAnalysisAdminStatus, readKeptResultsAnalysisDraft, generateResultsAnalysisDraft, maybeTriggerAutomaticResultsAnalysis, runQueuedAutomaticResultsAnalysisJob, normalizedResultsProfile, resolveResultsVisibility, aggregateResultsEnabled, evaluateResultsAnalysisViewerEligibility, readPublishedResultsAnalysisArtifact;
+var readCoordinatedResultsAnalysisStatusDefault, reserveCoordinatedResultsAnalysisDefault, finalizeCoordinatedResultsAnalysisDefault, decoder9, AI_RESPONSE_CAP, AI_QUESTION_CAP, AI_LIMITS, ANALYSIS_ARTIFACT_VERSION, SOURCE_VERSION, RESULT_SECTION_ORDER, DEFAULT_RESULTS_ANALYSIS_PROVIDER_TIMEOUT_MS, RESULTS_CONTEXT_CHARS, isObj26, hasOwn6, trim18, lower10, getResultsAnalysisSettings, getCanonicalSessionId, publicDraft, applyCurrentArtifactPolicy, parseJsonBytes, ENCRYPTED_ENVELOPE_KEYS, encryptedEnvelopeValueHasContent, isBlankFieldValue, isClearedFieldWithLockFlag, valueLooksEncrypted, valueFromAnswerLike, FIELD_MASKS, withoutFieldMask, rowLooksLocked, VALIDATED_QUESTION_TYPES, normalizeQuestionPrompt, normalizeQuestionType5, normalizeAnalysisRatingScale, normalizeSubmittedAt, enabledSectionsFromSettings, normalizeRequestedSections, resolveResultsAnalysisCapability, participantDigest, normalizeQuestionRecord, selectRoundRobinResponses, isNewerResponseRow, normalizeSanitizedRows, toResponseRow, ANSWER_READ_SLICE, ANSWER_READ_SLICE_BYTES, answerSlices, keptAnswer, readWorkerCanonicalResultsAnalysisSource, MIB2, snapshotLimitText, SNAPSHOT_CHANGED, loadWorkerCanonicalResultsAnalysisSource, loadAdminSnapshotResultsAnalysisSource, sourceKindFromBody, resolveResultsAnalysisSource, normalizeProviderResponse, resolveAnalysisAiPayload, withTimeout, callResultsAnalysisProvider, normalizeGeneratedArtifact, buildSourceDescriptor, buildReservationKey, filterDraftForStatus, summarizeReservation, analysisEligibility, summarizeActiveState, summarizeFailureState, buildResultsAnalysisStatusBody, readResultsAnalysisAdminStatus, readKeptResultsAnalysisDraft, generateResultsAnalysisDraft, maybeTriggerAutomaticResultsAnalysis, runQueuedAutomaticResultsAnalysisJob, normalizedResultsProfile, resolveResultsVisibility, aggregateResultsEnabled, evaluateResultsAnalysisViewerEligibility, readPublishedResultsAnalysisArtifact;
 var init_resultsAnalysisGeneration = __esm({
   "workers/sessionCorsWorker/resultsAnalysisGeneration.js"() {
     init_aiRequestPolicy();
@@ -81066,7 +81092,7 @@ var init_resultsAnalysisGeneration = __esm({
     RESULT_SECTION_ORDER = ["argumentMap", "atlas", "breakdown", "riskMatrix"];
     DEFAULT_RESULTS_ANALYSIS_PROVIDER_TIMEOUT_MS = 8 * 60 * 1e3;
     RESULTS_CONTEXT_CHARS = 12e3;
-    isObj25 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+    isObj26 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
     hasOwn6 = (value, key) => Object.prototype.hasOwnProperty.call(value || {}, key);
     trim18 = (value) => toStr6(value).trim();
     lower10 = (value) => trim18(value).toLowerCase();
@@ -81075,7 +81101,7 @@ var init_resultsAnalysisGeneration = __esm({
     );
     getCanonicalSessionId = (config = {}) => normalizeSessionIdHex2(resolveCanonicalWorkerSessionIdHex(config));
     publicDraft = (draft, config) => {
-      if (!isObj25(draft)) return null;
+      if (!isObj26(draft)) return null;
       const {
         participantWatermark,
         participantDigests,
@@ -81113,14 +81139,14 @@ var init_resultsAnalysisGeneration = __esm({
       if (value == null || value === false) return false;
       if (typeof value === "string") return trim18(value) !== "";
       if (Array.isArray(value)) return value.length > 0;
-      if (isObj25(value)) return Object.keys(value).length > 0;
+      if (isObj26(value)) return Object.keys(value).length > 0;
       return true;
     };
-    isBlankFieldValue = (value) => value == null || typeof value === "string" && !trim18(value) || Array.isArray(value) && value.length === 0 || isObj25(value) && Object.keys(value).length === 0;
+    isBlankFieldValue = (value) => value == null || typeof value === "string" && !trim18(value) || Array.isArray(value) && value.length === 0 || isObj26(value) && Object.keys(value).length === 0;
     isClearedFieldWithLockFlag = (value) => hasOwn6(value, "value") && isBlankFieldValue(value.value) && !["envelope", ...ENCRYPTED_ENVELOPE_KEYS].some((key) => encryptedEnvelopeValueHasContent(value[key]));
     valueLooksEncrypted = (value, depth = 0) => {
       if (depth > 5) return false;
-      if (!isObj25(value)) return false;
+      if (!isObj26(value)) return false;
       if (value.locked === true || value.payloadEncrypted === true) return true;
       if (value.encrypted === true && !isClearedFieldWithLockFlag(value)) return true;
       if (Object.entries(value).some(([key, entry2]) => ENCRYPTED_ENVELOPE_KEYS.has(key) && encryptedEnvelopeValueHasContent(entry2))) return true;
@@ -81130,16 +81156,16 @@ var init_resultsAnalysisGeneration = __esm({
       if (value == null) return "";
       if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return trim18(value);
       if (Array.isArray(value)) return value.map(valueFromAnswerLike).filter((entry2) => entry2 !== "").join("; ");
-      if (isObj25(value) && hasOwn6(value, "value")) return valueFromAnswerLike(value.value);
+      if (isObj26(value) && hasOwn6(value, "value")) return valueFromAnswerLike(value.value);
       return "";
     };
     FIELD_MASKS = /* @__PURE__ */ new Set(["*", "[encrypted]"]);
     withoutFieldMask = (value) => {
-      const raw = isObj25(value) && hasOwn6(value, "value") ? value.value : value;
+      const raw = isObj26(value) && hasOwn6(value, "value") ? value.value : value;
       return typeof raw === "string" && FIELD_MASKS.has(raw.trim()) ? "" : value;
     };
     rowLooksLocked = (row) => {
-      if (!isObj25(row)) return true;
+      if (!isObj26(row)) return true;
       if (row.encrypted === true || row.payloadEncrypted === true || row.locked === true) return true;
       return valueLooksEncrypted(hasOwn6(row, "answer") ? row.answer : hasOwn6(row, "value") ? row.value : row.response);
     };
@@ -81207,7 +81233,7 @@ var init_resultsAnalysisGeneration = __esm({
     };
     participantDigest = async (sourceKey) => sha256Hex(`participant:${trim18(sourceKey).toLowerCase()}`);
     normalizeQuestionRecord = (question) => {
-      if (!isObj25(question)) return null;
+      if (!isObj26(question)) return null;
       const questionId4 = normalizeQuestionId2(question.questionId || question.questionID || question.id);
       if (!questionId4) return null;
       const type = normalizeQuestionType5(question.type || question.questionType);
@@ -81261,7 +81287,7 @@ var init_resultsAnalysisGeneration = __esm({
       let excludedCount = 0;
       let lockedCount = 0;
       for (const row of Array.isArray(rows) ? rows : []) {
-        if (!isObj25(row)) {
+        if (!isObj26(row)) {
           excludedCount += 1;
           continue;
         }
@@ -81476,12 +81502,12 @@ var init_resultsAnalysisGeneration = __esm({
       };
       const questionRows = await listCloudflareMetadataRows({ index, slug, resource: "questions", budget, strict: true });
       const hiddenQuestionIds = await listHiddenStorageResourceIds({ index, slug, resource: "questions", budget });
-      const readableQuestion = (metadata) => isObj25(metadata) && metadata.hidden !== true && !isEncrypted(metadata) && metadataAccessMatchesPublishedAudience(metadata, config);
+      const readableQuestion = (metadata) => isObj26(metadata) && metadata.hidden !== true && !isEncrypted(metadata) && metadataAccessMatchesPublishedAudience(metadata, config);
       const readQuestionPayload = await readPayloads(questionRows.map((row) => row?.metadata).filter(readableQuestion));
       const candidates = [];
       for (const row of questionRows) {
         const metadata = row?.metadata;
-        if (!isObj25(metadata) || metadata.hidden === true) continue;
+        if (!isObj26(metadata) || metadata.hidden === true) continue;
         const version2 = {
           createdAtMs: Date.parse(trim18(metadata.createdAt)) || 0,
           storageRefId: trim18(metadata.id),
@@ -81494,7 +81520,7 @@ var init_resultsAnalysisGeneration = __esm({
           continue;
         }
         const payload = parseJsonBytes(await readQuestionPayload(metadata));
-        if (!isObj25(payload)) continue;
+        if (!isObj26(payload)) continue;
         if (!compareIdentity({ slug, config, suppliedSlug: payload.sessionSlug, suppliedSessionId: payload.sessionId || payload.sessionIdHex })) continue;
         const payloadId = trim18(payload.id || payload.questionId || payload.questionID);
         const normalized2 = normalizeQuestionRecord({
@@ -81511,7 +81537,7 @@ var init_resultsAnalysisGeneration = __esm({
       let excludedCount = 0;
       let lockedCount = 0;
       for (const slice of answerSlices(rows)) {
-        const readResponsePayload = await readPayloads(slice.map((row) => row?.metadata).filter((metadata) => isObj25(metadata) && trim18(metadata.responder) && !isEncrypted(metadata)));
+        const readResponsePayload = await readPayloads(slice.map((row) => row?.metadata).filter((metadata) => isObj26(metadata) && trim18(metadata.responder) && !isEncrypted(metadata)));
         for (const row of slice) {
           if (row?.listed) {
             const { questionId: questionId4, responder, id: id2, createdAt } = row.listed;
@@ -81529,7 +81555,7 @@ var init_resultsAnalysisGeneration = __esm({
             continue;
           }
           const metadata = row?.metadata;
-          if (!isObj25(metadata) || !trim18(metadata.responder)) {
+          if (!isObj26(metadata) || !trim18(metadata.responder)) {
             excludedCount += 1;
             continue;
           }
@@ -81539,7 +81565,7 @@ var init_resultsAnalysisGeneration = __esm({
             continue;
           }
           const payload = parseJsonBytes(await readResponsePayload(metadata));
-          if (!isObj25(payload)) {
+          if (!isObj26(payload)) {
             excludedCount += 1;
             continue;
           }
@@ -81551,7 +81577,7 @@ var init_resultsAnalysisGeneration = __esm({
         budget.payload(jsonByteLength(committed));
         const metadata = committed?.metadata;
         const payload = committed?.payload;
-        if (!isObj25(metadata) || !isObj25(payload) || !trim18(metadata.responder)) {
+        if (!isObj26(metadata) || !isObj26(payload) || !trim18(metadata.responder)) {
           excludedCount += 1;
           continue;
         }
@@ -81621,7 +81647,7 @@ var init_resultsAnalysisGeneration = __esm({
     };
     loadAdminSnapshotResultsAnalysisSource = async ({ body, slug, config } = {}) => {
       const snapshot = body?.source?.snapshot;
-      if (!isObj25(snapshot)) return { ok: false, status: 400, error: "Missing admin results-analysis snapshot." };
+      if (!isObj26(snapshot)) return { ok: false, status: 400, error: "Missing admin results-analysis snapshot." };
       if (!compareIdentity({ slug, config, suppliedSlug: snapshot.sessionSlug, suppliedSessionId: snapshot.sessionId || snapshot.sessionIdHex })) {
         return { ok: false, status: 400, error: "Snapshot session identity does not match the target session." };
       }
@@ -81662,20 +81688,20 @@ var init_resultsAnalysisGeneration = __esm({
       for (const candidate of [raw, raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)]) {
         try {
           const value = JSON.parse(candidate);
-          if (isObj25(value)) return { ok: true, value };
+          if (isObj26(value)) return { ok: true, value };
         } catch {
         }
       }
       return { ok: false, status: 502, retryable: false, error: "AI provider returned invalid JSON." };
     };
     resolveAnalysisAiPayload = ({ config, prompt }) => {
-      const ai = isObj25(config?.ai) ? config.ai : {};
-      const providers = isObj25(ai.providers) ? ai.providers : {};
+      const ai = isObj26(config?.ai) ? config.ai : {};
+      const providers = isObj26(ai.providers) ? ai.providers : {};
       const { provider, model } = resolveSessionAiModel(config, { taskType: "analysis", modelType: "thinking" });
       const reasoningEffort = trim18(
         ai?.taskReasoningEffort?.analysis || ai?.taskReasoningEffort?.generate || ai.reasoningEffort || ai.reasoning_effort || "low"
       );
-      const providerEntry = isObj25(providers[provider]) ? providers[provider] : {};
+      const providerEntry = isObj26(providers[provider]) ? providers[provider] : {};
       return {
         provider,
         model,
@@ -81757,12 +81783,12 @@ var init_resultsAnalysisGeneration = __esm({
     filterDraftForStatus = (draft, includeDraft, config) => {
       const safe = publicDraft(draft, config);
       if (includeDraft) return safe;
-      if (!isObj25(safe)) return null;
+      if (!isObj26(safe)) return null;
       const { artifact, snapshot, ...rest } = safe;
       return rest;
     };
     summarizeReservation = (reservation, requestId = "") => {
-      if (!isObj25(reservation)) return null;
+      if (!isObj26(reservation)) return null;
       return {
         kind: trim18(reservation.kind),
         ...requestId ? { requestId } : {}
@@ -81777,7 +81803,7 @@ var init_resultsAnalysisGeneration = __esm({
       return { eligible: reasons.length === 0, reasons };
     };
     summarizeActiveState = (active) => {
-      if (!isObj25(active)) return null;
+      if (!isObj26(active)) return null;
       return {
         ...trim18(active.requestId) ? { requestId: trim18(active.requestId) } : {},
         ...trim18(active.trigger) ? { trigger: trim18(active.trigger) } : {},
@@ -81785,7 +81811,7 @@ var init_resultsAnalysisGeneration = __esm({
       };
     };
     summarizeFailureState = (failure4) => {
-      if (!isObj25(failure4)) return null;
+      if (!isObj26(failure4)) return null;
       return {
         ok: false,
         error: trim18(failure4.error) || "Results analysis generation failed.",
@@ -82039,7 +82065,7 @@ var init_resultsAnalysisGeneration = __esm({
     };
     normalizedResultsProfile = (config = {}) => {
       const normalizedConfig = normalizeWorkerConfigRecord(config || {}, { slug: normalizeWorkerSessionSlug(config?.slug) });
-      return isObj25(normalizedConfig?.sessionModeProfile?.results) ? normalizedConfig.sessionModeProfile.results : {};
+      return isObj26(normalizedConfig?.sessionModeProfile?.results) ? normalizedConfig.sessionModeProfile.results : {};
     };
     resolveResultsVisibility = (config = {}) => lower10(normalizedResultsProfile(config).visibility);
     aggregateResultsEnabled = (config = {}) => normalizedResultsProfile(config)?.exposure?.aggregateResultsEnabled === true;
@@ -82086,7 +82112,7 @@ var init_resultsAnalysisGeneration = __esm({
 });
 
 // workers/sessionCorsWorker/resultsBuildStore.js
-var CHUNK_CHARS, MAX_CHUNKS, MAX_RESULTS_BUILDS, RESULTS_BUILD_LEASE_MS, RESULTS_BUILD_KINDS, json9, isObj26, trim19, isFresh, randomHex2, chunkBuild, listedBuild, dispatchResultsBuildStore;
+var CHUNK_CHARS, MAX_CHUNKS, MAX_RESULTS_BUILDS, RESULTS_BUILD_LEASE_MS, RESULTS_BUILD_KINDS, json9, isObj27, trim19, isFresh, randomHex2, chunkBuild, listedBuild, dispatchResultsBuildStore;
 var init_resultsBuildStore = __esm({
   "workers/sessionCorsWorker/resultsBuildStore.js"() {
     CHUNK_CHARS = 24e3;
@@ -82114,9 +82140,9 @@ var init_resultsBuildStore = __esm({
       }
     });
     json9 = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-    isObj26 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+    isObj27 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
     trim19 = (value) => typeof value === "string" ? value.trim() : "";
-    isFresh = (active, nowMs2) => isObj26(active) && nowMs2 - Number(active.startedAtMs || 0) < RESULTS_BUILD_LEASE_MS;
+    isFresh = (active, nowMs2) => isObj27(active) && nowMs2 - Number(active.startedAtMs || 0) < RESULTS_BUILD_LEASE_MS;
     randomHex2 = (coordinator, bytes3) => [...(coordinator.crypto || globalThis.crypto).getRandomValues(new Uint8Array(bytes3))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
     chunkBuild = (build) => {
       const serialized = JSON.stringify(build);
@@ -82134,7 +82160,7 @@ var init_resultsBuildStore = __esm({
       const chunkKey = (id2, index) => `${kind.key}:build:${id2}:${index}`;
       const readIndex = async (store) => {
         const value = await store.get(kind.key);
-        return isObj26(value) && Array.isArray(value.builds) ? value : { version: 1, active: null, builds: [] };
+        return isObj27(value) && Array.isArray(value.builds) ? value : { version: 1, active: null, builds: [] };
       };
       const readBuild = async (entry2) => {
         const chunks = [];
@@ -82145,7 +82171,7 @@ var init_resultsBuildStore = __esm({
         }
         try {
           const build = JSON.parse(chunks.join(""));
-          return isObj26(build) && build.id === entry2.id ? build : null;
+          return isObj27(build) && build.id === entry2.id ? build : null;
         } catch {
           return null;
         }
@@ -82179,7 +82205,7 @@ var init_resultsBuildStore = __esm({
         });
       }
       if (operation === "finalize") {
-        const build = isObj26(payload.build) ? payload.build : null;
+        const build = isObj27(payload.build) ? payload.build : null;
         const invalid4 = !!build && !idPattern.test(trim19(build.id));
         const chunks = build && !invalid4 ? chunkBuild(build) : [];
         const refusal2 = invalid4 ? json9({ ok: false, error: `Invalid ${kind.name} build.` }, 400) : chunks.length > MAX_CHUNKS ? json9({ ok: false, error: `This ${kind.name} is too large to keep.` }, 413) : null;
@@ -82394,6 +82420,7 @@ var init_resultsBuild = __esm({
     init_sessionConfigAuthority();
     init_sessionConfigSecretsStore();
     init_storageRouteExecution();
+    init_sessionAdmins();
     init_promptRules();
     RESULTS_BUILD_LIMITS = Object.freeze({
       buildMs: 4 * 60 * 1e3,
@@ -83866,7 +83893,7 @@ var init_litWorkerAuthorization = __esm({
 });
 
 // workers/sessionCorsWorker/chipotleClient.js
-var import_rpcDefaults4, LIT_PROVISIONING_CREDENTIALS_CONFLICT, DEFAULT_LIT_API_BASE, CHIPOTLE_API_PREFIX, APPROVED_LIT_CHIPOTLE_API_HOSTS, LOCAL_LIT_CHIPOTLE_API_BASE_ALLOW_FLAG, LEGACY_LOCAL_LIT_CHIPOTLE_API_BASE_ALLOW_FLAG, DEFAULT_PAGE_NUMBER, DEFAULT_PAGE_SIZE, getPathRpcUrl2, getPublicRpcUrls2, ethersUtils2, toTrimmedString9, isObj27, normalizeChipotleRpcCandidateList, normalizeValidChipotlePkpId, normalizeChipotleMembershipValue, normalizeHostname, parseIpv4Octets2, isPrivateOrLocalIpv4, isPrivateOrLocalIpv6, isPrivateOrLocalHostname, isApprovedLocalChipotleApiHost, isTruthyFlag, isLitChipotleLocalApiBaseAllowed, normalizeLitChipotleApiBase, normalizeChipotleRequestPath, buildChipotleUrl, parseJsonIfPossible, extractChipotleErrorMessage, fetchChipotleJson, resolveLitChipotleRuntime, resolveLitChipotleProvisioningRuntime, ensureChipotleApiKey, ensureChipotleManagementApiKey, buildPagedPath, runtimeAllowsLocalApiBase, listGroupWallets, listActions, listGroupActions, listWallets, MAX_GONE_CHECK_PAGES, GONE_CHECK_STATUSES, listAllIds, mayMeanLitSetupGone, confirmLitSetupGone, resolveActionCidMembership, createStatusWarning, readLitChipotleStatus, deriveLitActionCid, normalizeSessionScopedNameSegment, normalizeGateMode3, isPrivateHostname, validateChipotleRpcUrl, resolveConfigMappedChipotleRpcUrls, resolveDefaultChipotleRpcUrls, resolveSessionChipotleRpcUrl, buildSessionBootstrapMetadata, createLitChipotleAccount, createLitChipotleGroup, createLitChipotleWallet, createLitChipotleUsageKey, readChipotleBillingBalance, ensureActionMetadata, ensureActionInGroup, ensurePkpInGroup, provisionLitChipotleAction, bootstrapLitChipotleSession, bootstrapLitChipotleSessionCore, executeLitChipotleAction, executeSessionLitChipotleAction;
+var import_rpcDefaults4, LIT_PROVISIONING_CREDENTIALS_CONFLICT, DEFAULT_LIT_API_BASE, CHIPOTLE_API_PREFIX, APPROVED_LIT_CHIPOTLE_API_HOSTS, LOCAL_LIT_CHIPOTLE_API_BASE_ALLOW_FLAG, LEGACY_LOCAL_LIT_CHIPOTLE_API_BASE_ALLOW_FLAG, DEFAULT_PAGE_NUMBER, DEFAULT_PAGE_SIZE, getPathRpcUrl2, getPublicRpcUrls2, ethersUtils2, toTrimmedString9, isObj28, normalizeChipotleRpcCandidateList, normalizeValidChipotlePkpId, normalizeChipotleMembershipValue, normalizeHostname, parseIpv4Octets2, isPrivateOrLocalIpv4, isPrivateOrLocalIpv6, isPrivateOrLocalHostname, isApprovedLocalChipotleApiHost, isTruthyFlag, isLitChipotleLocalApiBaseAllowed, normalizeLitChipotleApiBase, normalizeChipotleRequestPath, buildChipotleUrl, parseJsonIfPossible, extractChipotleErrorMessage, fetchChipotleJson, resolveLitChipotleRuntime, resolveLitChipotleProvisioningRuntime, ensureChipotleApiKey, ensureChipotleManagementApiKey, buildPagedPath, runtimeAllowsLocalApiBase, listGroupWallets, listActions, listGroupActions, listWallets, MAX_GONE_CHECK_PAGES, GONE_CHECK_STATUSES, listAllIds, mayMeanLitSetupGone, confirmLitSetupGone, resolveActionCidMembership, createStatusWarning, readLitChipotleStatus, deriveLitActionCid, normalizeSessionScopedNameSegment, normalizeGateMode3, isPrivateHostname, validateChipotleRpcUrl, resolveConfigMappedChipotleRpcUrls, resolveDefaultChipotleRpcUrls, resolveSessionChipotleRpcUrl, buildSessionBootstrapMetadata, createLitChipotleAccount, createLitChipotleGroup, createLitChipotleWallet, createLitChipotleUsageKey, readChipotleBillingBalance, ensureActionMetadata, ensureActionInGroup, ensurePkpInGroup, provisionLitChipotleAction, bootstrapLitChipotleSession, bootstrapLitChipotleSessionCore, executeLitChipotleAction, executeSessionLitChipotleAction;
 var init_chipotleClient = __esm({
   "workers/sessionCorsWorker/chipotleClient.js"() {
     init_litChipotleAction();
@@ -83886,7 +83913,7 @@ var init_chipotleClient = __esm({
     ({ getPathRpcUrl: getPathRpcUrl2, getPublicRpcUrls: getPublicRpcUrls2 } = import_rpcDefaults4.default);
     ethersUtils2 = ethers_exports?.utils || ethers_exports;
     toTrimmedString9 = (value) => typeof value === "string" ? value.trim() : value == null ? "" : String(value).trim();
-    isObj27 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+    isObj28 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
     normalizeChipotleRpcCandidateList = (value = []) => {
       const out = [];
       const seen = /* @__PURE__ */ new Set();
@@ -84025,7 +84052,7 @@ var init_chipotleClient = __esm({
     };
     extractChipotleErrorMessage = (status, body, fallback) => {
       if (typeof body === "string" && body.trim()) return body.trim();
-      if (isObj27(body)) {
+      if (isObj28(body)) {
         const nestedError = toTrimmedString9(body.error || body.message || body.detail);
         if (nestedError) return nestedError;
       }
@@ -84077,7 +84104,7 @@ var init_chipotleClient = __esm({
           { litStatus: response3.status }
         );
       }
-      if (isObj27(parsed) && toTrimmedString9(parsed.error || "").trim()) {
+      if (isObj28(parsed) && toTrimmedString9(parsed.error || "").trim()) {
         throw new Error(extractChipotleErrorMessage(response3.status, parsed, "Chipotle request failed"));
       }
       return parsed;
@@ -84088,8 +84115,8 @@ var init_chipotleClient = __esm({
       secrets = {},
       body = {}
     } = {}) => {
-      const litCredentials = isObj27(config?.litCredentials) ? config.litCredentials : {};
-      const requestBody = isObj27(body) ? body : {};
+      const litCredentials = isObj28(config?.litCredentials) ? config.litCredentials : {};
+      const requestBody = isObj28(body) ? body : {};
       const allowLocalApiBase = isLitChipotleLocalApiBaseAllowed(env);
       const envApiKey = toTrimmedString9(env?.LIT_USAGE_API_KEY || env?.LIT_ACCOUNT_API_KEY);
       const requestApiKey = toTrimmedString9(requestBody.litUsageApiKey || requestBody.apiKey);
@@ -84121,8 +84148,8 @@ var init_chipotleClient = __esm({
       secrets = {},
       body = {}
     } = {}) => {
-      const litCredentials = isObj27(config?.litCredentials) ? config.litCredentials : {};
-      const requestBody = isObj27(body) ? body : {};
+      const litCredentials = isObj28(config?.litCredentials) ? config.litCredentials : {};
+      const requestBody = isObj28(body) ? body : {};
       const allowLocalApiBase = isLitChipotleLocalApiBaseAllowed(env);
       const secretManagementApiKey = toTrimmedString9(secrets?.litAccountApiKey);
       const envManagementApiKey = toTrimmedString9(env?.LIT_ACCOUNT_API_KEY || env?.LIT_USAGE_API_KEY);
@@ -84410,7 +84437,7 @@ var init_chipotleClient = __esm({
     } = {}) => {
       const normalizedChainId = toChainId(chainId);
       if (!normalizedChainId) return [];
-      const map = isObj27(config?.rpcUrlsByChainId) ? config.rpcUrlsByChainId : {};
+      const map = isObj28(config?.rpcUrlsByChainId) ? config.rpcUrlsByChainId : {};
       const mapped = normalizeChipotleRpcCandidateList(
         map[normalizedChainId] || map[String(normalizedChainId)] || []
       );
@@ -84433,7 +84460,7 @@ var init_chipotleClient = __esm({
       chainId = 0,
       op = ""
     } = {}) => {
-      const requestBody = isObj27(request) ? request : {};
+      const requestBody = isObj28(request) ? request : {};
       const normalizedChainId = toChainId(chainId);
       const requestRpcUrl = toTrimmedString9(requestBody.rpcUrl || requestBody.customRpcUrl);
       const candidates = normalizeChipotleRpcCandidateList([
@@ -84474,7 +84501,7 @@ var init_chipotleClient = __esm({
       request = {},
       sessionSlug = ""
     } = {}) => {
-      const requestBody = isObj27(request) ? request : {};
+      const requestBody = isObj28(request) ? request : {};
       const slugSegment = normalizeSessionScopedNameSegment(
         requestBody.sessionSlug || requestBody.slug || sessionSlug,
         "session"
@@ -84501,7 +84528,7 @@ var init_chipotleClient = __esm({
       fetchImpl = globalThis.fetch
     } = {}) => {
       const metadata = buildSessionBootstrapMetadata({ request, sessionSlug });
-      const requestBody = isObj27(request) ? request : {};
+      const requestBody = isObj28(request) ? request : {};
       const response3 = await fetchChipotleJson({
         apiBase,
         allowLocalApiBase,
@@ -84785,8 +84812,8 @@ var init_chipotleClient = __esm({
         Object.assign(progress, values);
         await checkpointProvisioning?.({ ...progress });
       };
-      const litCredentials = isObj27(config?.litCredentials) ? config.litCredentials : {};
-      const requestBody = isObj27(request) ? request : {};
+      const litCredentials = isObj28(config?.litCredentials) ? config.litCredentials : {};
+      const requestBody = isObj28(request) ? request : {};
       const secretAccountApiKey = toTrimmedString9(secrets?.litAccountApiKey);
       const requestAccountApiKey = toTrimmedString9(requestBody.litAccountApiKey);
       const envAccountApiKey = toTrimmedString9(env?.LIT_ACCOUNT_API_KEY);
@@ -84929,7 +84956,7 @@ var init_chipotleClient = __esm({
       fetchImpl = globalThis.fetch
     } = {}) => {
       ensureChipotleApiKey(runtime);
-      const actionRequest = isObj27(request) ? request : {};
+      const actionRequest = isObj28(request) ? request : {};
       const code = toTrimmedString9(actionRequest.code);
       const ipfsId = toTrimmedString9(
         actionRequest.ipfsId || actionRequest.ipfs_id || runtime.litActionCid
@@ -84979,8 +85006,8 @@ var init_chipotleClient = __esm({
       sessionSlug = "",
       fetchImpl = globalThis.fetch
     } = {}) => {
-      const litCredentials = isObj27(config?.litCredentials) ? config.litCredentials : {};
-      const requestBody = isObj27(request) ? request : {};
+      const litCredentials = isObj28(config?.litCredentials) ? config.litCredentials : {};
+      const requestBody = isObj28(request) ? request : {};
       const runtime = resolveLitChipotleRuntime({
         env,
         config,
@@ -94084,6 +94111,7 @@ var resolveAnonymousRateIdentity = ({ request, deps, constants } = {}) => {
 
 // workers/sessionCorsWorker/adminAuthorizationValidation.js
 init_chainIdNormalization();
+init_sessionAdmins();
 var validateAdmin = async ({
   env,
   slug,
@@ -94110,6 +94138,7 @@ var validateAdmin = async ({
   if (adminAddress && deps?.isAddress?.(adminAddress)) {
     if (adminAddress.toLowerCase() === address3.toLowerCase()) return true;
   }
+  if (isListedSessionAdmin(config, address3)) return true;
   if (adminHatId > 0n && deps?.isAddress?.(hatsAddress)) {
     const expectedChainId = resolveRegistryChainId(config);
     if (!expectedChainId) return false;
@@ -98041,6 +98070,7 @@ init_contextSourceRoute();
 init_contextSourceLoader();
 init_sessionConfigAuthority();
 init_storageRouteExecution();
+init_sessionAdmins();
 var trim23 = (value) => typeof value === "string" ? value.trim() : "";
 var canonicalUrl = (value) => {
   try {
@@ -109087,7 +109117,7 @@ var dispatchAgentHttpRequest = async ({ request, env, deps, baseHeaders = {} }) 
         throw authorityError("agent_membership_denied");
       }
     }
-    if (["agent", "wrapped", "participant"].includes(access2)) {
+    if (["agent", "wrapped", "participant", "exchange"].includes(access2)) {
       const privateAccess = await evaluatePrivateSessionAccess({
         env,
         slug,
@@ -109141,10 +109171,10 @@ init_sessionConfigAuthority();
 init_outboundUrlSafetyBinding();
 
 // workers/sessionCorsWorker/anonymousRateLimitPolicy.js
-var isObj28 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+var isObj29 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
 var isNonNegativeInteger = (value) => Number.isInteger(value) && value >= 0;
 var resolveAnonymousIpDailyLimit = (config = {}) => {
-  const limits = isObj28(config?.limits) ? config.limits : {};
+  const limits = isObj29(config?.limits) ? config.limits : {};
   return isNonNegativeInteger(limits.perAnonymousIpPerDay) ? limits.perAnonymousIpPerDay : 0;
 };
 
@@ -109159,7 +109189,7 @@ init_ratingScale();
 var BINARY_RESPONSE_OPTIONS = ["Agree", "Unsure", "Disagree"];
 var trim24 = (value) => String(value == null ? "" : value).trim();
 var lower12 = (value) => trim24(value).toLowerCase();
-var isObj29 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+var isObj30 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
 var hasRestrictedPrompt = (question = {}) => {
   const visibility = lower12(question.visibility || question.access || question.questionVisibility);
   return Boolean(
@@ -109167,7 +109197,7 @@ var hasRestrictedPrompt = (question = {}) => {
   );
 };
 var normalizeQuestion = (value = {}) => {
-  const question = isObj29(value) ? value : {};
+  const question = isObj30(value) ? value : {};
   const id2 = lower12(question.id || question.questionId);
   const prompt = trim24(question.prompt || question.question || question.title);
   if (!id2 || !prompt || hasRestrictedPrompt(question) || /^(?:\[encrypted\]|encrypted prompt[.!]?(?:\s*connect.+decrypt[.!]?)?|connect(?: wallet)? to decrypt(?: encrypted prompt)?[.!]?)$/i.test(
@@ -109176,7 +109206,7 @@ var normalizeQuestion = (value = {}) => {
     return null;
   const type = lower12(question.type || question.questionType || "freeform") || "freeform";
   const rawOptions = question.options || question.choices;
-  const options = type === "binary" ? [...BINARY_RESPONSE_OPTIONS] : (Array.isArray(rawOptions) ? rawOptions : []).map((entry2) => trim24(isObj29(entry2) ? entry2.label || entry2.value : entry2)).filter(Boolean);
+  const options = type === "binary" ? [...BINARY_RESPONSE_OPTIONS] : (Array.isArray(rawOptions) ? rawOptions : []).map((entry2) => trim24(isObj30(entry2) ? entry2.label || entry2.value : entry2)).filter(Boolean);
   const ratingScale = type === "rating" ? normalizeRatingScale(question) : null;
   const ratingStep = ratingStepFor(question);
   return {
@@ -109223,7 +109253,7 @@ var catalog = (questions = [], incomplete = false, refused2 = false) => ({ quest
 var retryableReadStatus = (status) => !status || status === 408 || status === 429 || status >= 500;
 var trim25 = (value) => String(value == null ? "" : value).trim();
 var lower13 = (value) => trim25(value).toLowerCase();
-var isObj30 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+var isObj31 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
 var dedupeQuestions = (questions) => normalizePublicInterviewQuestions(questions, MAX_QUESTIONS);
 var payloadQuestionId = (payload) => lower13(payload?.id || payload?.questionId);
 var readJsonResponse = async (response3) => {
@@ -109294,7 +109324,7 @@ var loadCloudflareQuestions = async ({ env, config, slug, storageRoute: storageR
     try {
       const response3 = await callStorage("/storage/read", `id=${encodeURIComponent(storageRefId)}`);
       const payload = await readJsonResponse(response3);
-      return { payload: isObj30(payload) ? payload : null, retryable: retryableReadStatus(response3?.status) };
+      return { payload: isObj31(payload) ? payload : null, retryable: retryableReadStatus(response3?.status) };
     } catch {
       return { payload: null, retryable: true };
     }
@@ -109314,7 +109344,7 @@ var loadCloudflareQuestions = async ({ env, config, slug, storageRoute: storageR
       } catch {
         items2 = null;
       }
-      const byId = new Map(Array.isArray(items2) ? items2.filter(isObj30).map((item) => [item.id, item]) : []);
+      const byId = new Map(Array.isArray(items2) ? items2.filter(isObj31).map((item) => [item.id, item]) : []);
       for (const id2 of group) {
         const item = byId.get(id2);
         if (!item || [413, 415].includes(item.status)) {
@@ -109328,7 +109358,7 @@ var loadCloudflareQuestions = async ({ env, config, slug, storageRoute: storageR
           } catch {
             payload = null;
           }
-          reads.set(id2, { payload: isObj30(payload) ? payload : null, retryable: false });
+          reads.set(id2, { payload: isObj31(payload) ? payload : null, retryable: false });
         }
       }
     }
@@ -109380,15 +109410,15 @@ var loadCloudflareQuestions = async ({ env, config, slug, storageRoute: storageR
   );
 };
 var pickContractAddress = (config = {}) => {
-  const contracts = isObj30(config.contracts) ? config.contracts : {};
-  const surveys = isObj30(contracts.surveys) ? contracts.surveys.address : contracts.surveys;
+  const contracts = isObj31(config.contracts) ? config.contracts : {};
+  const surveys = isObj31(contracts.surveys) ? contracts.surveys.address : contracts.surveys;
   return trim25(surveys || contracts.survey || config.surveysAddress || config.surveyAddress);
 };
 var pickRpcUrls = (config = {}) => {
   const chainId = trim25(config.networkChainId || config.registryChainId || config.chainId || "11155420");
-  const rpcConfig = isObj30(config.rpc) ? config.rpc : {};
-  const pathProvider = isObj30(rpcConfig?.providers?.path) ? rpcConfig.providers.path : isObj30(rpcConfig.path) ? rpcConfig.path : {};
-  const byChainMap = isObj30(config.rpcUrlsByChainId) ? config.rpcUrlsByChainId : isObj30(pathProvider.rpcUrlsByChainId) ? pathProvider.rpcUrlsByChainId : {};
+  const rpcConfig = isObj31(config.rpc) ? config.rpc : {};
+  const pathProvider = isObj31(rpcConfig?.providers?.path) ? rpcConfig.providers.path : isObj31(rpcConfig.path) ? rpcConfig.path : {};
+  const byChainMap = isObj31(config.rpcUrlsByChainId) ? config.rpcUrlsByChainId : isObj31(pathProvider.rpcUrlsByChainId) ? pathProvider.rpcUrlsByChainId : {};
   const byChain = byChainMap[chainId];
   const source = [
     ...Array.isArray(byChain) ? byChain : [byChain],
@@ -109440,7 +109470,7 @@ var base64urlFromHex = (hex2 = "") => {
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 };
 var payloadSessionSlug = (payload = {}) => {
-  const session = isObj30(payload.session) ? payload.session : {};
+  const session = isObj31(payload.session) ? payload.session : {};
   for (const candidate of [
     payload.sessionSlug,
     payload.session_slug,
@@ -109471,7 +109501,7 @@ var fetchArweaveQuestion = async (pointer, fetchImpl) => {
       continue;
     }
     const payload = await response3.json().catch(() => null);
-    if (isObj30(payload)) return { payload, retryable: false };
+    if (isObj31(payload)) return { payload, retryable: false };
   }
   return { payload: null, retryable };
 };
@@ -110443,6 +110473,7 @@ init_sessionWriteCoordinator();
 init_aiRateLimitPolicy();
 init_storageScanBudget();
 init_storageRouteExecution();
+init_sessionAdmins();
 var SESSION_AGENT_PATHS = Object.freeze([
   "/session-agent/status",
   "/session-agent/ask",
@@ -111190,6 +111221,7 @@ var resolveAuthLoginRequestAuthority = async ({
 // workers/sessionCorsWorker/agentSignInLink.js
 init_authTokenClaims();
 init_authorizationScopeFreshness();
+init_sessionAdmins();
 init_sessionConfigMutation();
 init_sessionSlugResolution();
 init_storageRouteExecution();
@@ -111290,7 +111322,7 @@ var originOf = (value) => {
   }
 };
 var fromBrowserPage = (request) => !!request?.headers?.get?.("sec-fetch-site");
-var namedForPower = (config, account) => [config?.adminAddress, config?.adminAddresses, config?.resultsAdminAddresses].flat().some((entry2) => lower15(entry2) === account);
+var namedForPower = (config, account) => isListedSessionAdmin(config, account) || [config?.resultsAdminAddresses].flat().some((entry2) => lower15(entry2) === account);
 var saysItIsAnAgent = (request) => !!String(request?.headers?.get?.(AGENT_CLIENT_HEADER) || "").trim();
 var storeRefusal = (result, json13, headers2) => {
   if (result?.unavailable) return json13(UNAVAILABLE4, 503, headers2);
@@ -111830,9 +111862,9 @@ init_realtimeInterviewConfig();
 var OPENAI_LIVE_SESSIONS_URL = "https://api.openai.com/v1/live/sessions";
 var OPENAI_REALTIME_CALLS_URL = "https://api.openai.com/v1/realtime/calls";
 var trim27 = (value) => String(value == null ? "" : value).trim();
-var isObj31 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+var isObj32 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
 var isInterviewModeEnabled = (config = {}) => {
-  const interview = isObj31(config?.interviewMode || config?.interview) ? config.interviewMode || config.interview : {};
+  const interview = isObj32(config?.interviewMode || config?.interview) ? config.interviewMode || config.interview : {};
   return config?.interviewModeEnabled !== false && interview.enabled !== false;
 };
 var buildRealtimeMultipartBody = ({ sdp, session }) => {
@@ -111862,7 +111894,7 @@ var readRealtimeCallRequestPayload = async ({ request } = {}) => {
   } catch {
     return { ok: false, status: 400, error: "Invalid JSON." };
   }
-  if (!isObj31(body)) return { ok: false, status: 400, error: "Invalid JSON." };
+  if (!isObj32(body)) return { ok: false, status: 400, error: "Invalid JSON." };
   const sdp = String(body.sdp == null ? "" : body.sdp);
   const instructions = trim27(body.instructions);
   if (!sdp || !/^v=0(?:\r?\n|$)/.test(sdp)) return { ok: false, status: 400, error: "Invalid SDP offer." };
@@ -111873,7 +111905,7 @@ var readRealtimeCallRequestPayload = async ({ request } = {}) => {
   return { ok: true, payload: { sdp, instructions } };
 };
 var resolveRealtimeConfig = (config = {}) => {
-  const interview = isObj31(config.interviewMode || config.interview) ? config.interviewMode || config.interview : {};
+  const interview = isObj32(config.interviewMode || config.interview) ? config.interviewMode || config.interview : {};
   const provider = trim27(interview.provider || "openai").toLowerCase();
   const model = resolveRealtimeInterviewModel(config);
   return { provider, model };
@@ -113192,7 +113224,7 @@ var LIMITS2 = Object.freeze({
   members: 500,
   groups: 40
 });
-var isObj32 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+var isObj33 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
 var trim29 = (value) => typeof value === "string" ? value.trim() : "";
 var lower17 = (value) => trim29(value).toLowerCase();
 var refuse4 = (status, error, reason) => ({ ok: false, status, body: { error, reason } });
@@ -113226,15 +113258,15 @@ var readConditionOf = (rule) => {
 };
 var signInRuleOf = (rule) => ({
   match: lower17(rule?.match) === "all" ? "all" : "any",
-  conditions: (Array.isArray(rule?.conditions) ? rule.conditions : []).filter(isObj32).map(signInConditionOf)
+  conditions: (Array.isArray(rule?.conditions) ? rule.conditions : []).filter(isObj33).map(signInConditionOf)
 });
 var readRuleOf = (rule) => ({
   match: lower17(rule?.match) === "all" ? "all" : "any",
-  conditions: (Array.isArray(rule?.conditions) ? rule.conditions : []).map((entry2) => isObj32(entry2) ? readConditionOf(entry2) : { ...UNKNOWN })
+  conditions: (Array.isArray(rule?.conditions) ? rule.conditions : []).map((entry2) => isObj33(entry2) ? readConditionOf(entry2) : { ...UNKNOWN })
 });
 var sessionAgentExportGate = (config) => {
-  const policy = isObj32(config?.workerAuthority) && Number(config.workerAuthority.version) === 1 ? config.workerAuthority : null;
-  const signIn = isWorkerCanonicalSessionConfig(config) && policy ? isObj32(policy.loginGate) ? signInRuleOf(policy.loginGate) : OPEN_RULE2 : UNKNOWN_RULE;
+  const policy = isObj33(config?.workerAuthority) && Number(config.workerAuthority.version) === 1 ? config.workerAuthority : null;
+  const signIn = isWorkerCanonicalSessionConfig(config) && policy ? isObj33(policy.loginGate) ? signInRuleOf(policy.loginGate) : OPEN_RULE2 : UNKNOWN_RULE;
   const access2 = resolvePayloadAccessControl(config);
   let read = UNKNOWN_RULE;
   if (access2.conditions?.conditions?.length) read = readRuleOf(access2.conditions);
@@ -115762,9 +115794,9 @@ init_workerGroups();
 init_interviewSettings();
 var INTERVIEW_PROMPT_VERSION = "ce-interview-brief-v6";
 var trim31 = (value) => String(value == null ? "" : value).trim();
-var isObj33 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+var isObj34 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
 var isInterviewEnabled = (config = {}) => {
-  const interview = isObj33(config.interviewMode || config.interview) ? config.interviewMode || config.interview : {};
+  const interview = isObj34(config.interviewMode || config.interview) ? config.interviewMode || config.interview : {};
   return config.interviewModeEnabled !== false && interview.enabled !== false;
 };
 var normalizeAllowedOrigins = (raw) => (Array.isArray(raw) ? raw : [raw]).map((entry2) => {
@@ -116198,6 +116230,7 @@ var createWorkerRouteShellWithWorkerDeps = ({
   const dispatchSessionAgentInstructionsRequest2 = deps?.dispatchSessionAgentInstructionsRequest || dispatchSessionAgentInstructionsRequest;
   const dispatchInterviewBriefRequest2 = deps?.dispatchInterviewBriefRequest || dispatchInterviewBriefRequest;
   const dispatchInterviewCatalogTicketRequest2 = deps?.dispatchInterviewCatalogTicketRequest || dispatchInterviewCatalogTicketRequest;
+  const dispatchSignedOutSessionAgent = deps?.dispatchSignedOutSessionAgentRequest || dispatchSignedOutSessionAgentRequest;
   const dispatchAdminRequest2 = deps?.dispatchAdminRequest || dispatchAdminRequest;
   const dispatchAdminAbuseSummaryRequest2 = deps?.dispatchAdminAbuseSummaryRequest || dispatchAdminAbuseSummaryRequest;
   const dispatchAdminResultsAnalysisStatusRequest2 = deps?.dispatchAdminResultsAnalysisStatusRequest || dispatchAdminResultsAnalysisStatusRequest;
@@ -116311,13 +116344,15 @@ var createWorkerRouteShellWithWorkerDeps = ({
         });
       }
       if (routeSelection.kind === "session-agent-signed-out") {
-        return await dispatchSignedOutSessionAgentRequest({
+        return await dispatchSignedOutSessionAgent({
           request,
           env,
           path: routeSelection.path,
           slugHint: envSlug,
           baseHeaders: routeBaseHeaders,
           deps: {
+            // As a signed-in question does, an answer starts reading the session's saved links.
+            readSessionLinks: deps?.readSessionLinks,
             resolveRequestSlugWithoutToken: deps?.resolveRequestSlugWithoutToken,
             readCurrentSessionConfig: deps?.readCurrentSessionConfig,
             getCorsContext: deps?.getCorsContext,
@@ -117568,7 +117603,7 @@ init_sessionLifecycle();
 init_sessionNames();
 init_aiRateLimitPolicy();
 init_manualInput2();
-init_storageRouteExecution();
+init_sessionAdmins();
 init_manualInput();
 var resolveDefaultModelForProvider2 = (provider) => {
   if (provider === "anthropic") return DEFAULT_ANTHROPIC_MODEL;
