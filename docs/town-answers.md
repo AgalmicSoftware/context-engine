@@ -131,7 +131,10 @@ Entering compares each account's answers with what the session already holds for
 only what differs, and adds only statements the session does not have. Running `read --enter`
 twice on the same thread stores nothing the second time. An account whose replies hold nothing
 the reader can enter is not joined. A deleted reply removes nothing: the
-answers it gave stay until an admin hides them.
+answers it gave stay. An admin can't hide or delete one participant's answers. A later
+reply from the same account that answers a statement again replaces that answer at the
+next entry; an admin can hide a whole question; the last resort is restoring a backup
+taken before the entry.
 
 ## Options
 
