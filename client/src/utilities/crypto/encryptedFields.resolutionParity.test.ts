@@ -116,4 +116,25 @@ describe('encrypted field resolver parity', () => {
       });
     });
   });
+
+  it('opens an envelope with a wallet or Worker recipient without Lit, and reports Lit missing for a Lit-only one', async () => {
+    mockDecryptEnvelopeValue.mockResolvedValue('visible value');
+    const noLit = { ...walletContext, lit: {} };
+    for (const type of ['self-eip712-v1', 'worker-response-field-v1']) {
+      const envelope = { ...encryptedEnvelope, recipients: [{ type: 'lit-sbt-v1', lit: {} }, { type }] };
+      await expect(resolveEncryptedValue(envelope, noLit)).resolves.toEqual({
+        value: 'visible value',
+        status: 'encrypted',
+        encryptedAvailable: true,
+      });
+    }
+    expect(mockDecryptEnvelopeValue).toHaveBeenCalledTimes(2);
+    const litOnly = { ...encryptedEnvelope, recipients: [{ type: 'lit-sbt-v1', lit: {} }] };
+    await expect(resolveEncryptedValue(litOnly, noLit)).resolves.toEqual({
+      value: '',
+      status: 'lit-unavailable',
+      encryptedAvailable: true,
+    });
+    expect(mockDecryptEnvelopeValue).toHaveBeenCalledTimes(2);
+  });
 });

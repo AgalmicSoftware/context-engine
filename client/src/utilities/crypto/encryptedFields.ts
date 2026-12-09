@@ -97,6 +97,16 @@ const getLitHooks = (override: EncryptionContext = {}): LitHooks => {
   return litWindow.__litHooks || litWindow.litHooks || null;
 };
 
+// Only an envelope whose recipients are all Lit needs Lit; a wallet or Worker recipient opens without it.
+const opensOnlyWithLit = (envelopeJson: string): boolean => {
+  try {
+    const recipients = asRecord(JSON.parse(envelopeJson)).recipients;
+    return !Array.isArray(recipients) || recipients.every((recipient) => asRecord(recipient).type === 'lit-sbt-v1');
+  } catch {
+    return true;
+  }
+};
+
 /**
  * Resolves and decrypts a single encrypted envelope with the active wallet and Lit hook context.
  *
@@ -122,7 +132,7 @@ export const resolveEncryptedValue = async (
   if (!wallet.account) {
     return { value: '', status: 'wallet-required', encryptedAvailable: true };
   }
-  if (!lit || typeof lit.getKey !== 'function') {
+  if ((!lit || typeof lit.getKey !== 'function') && opensOnlyWithLit(envelopeJson)) {
     return { value: '', status: 'lit-unavailable', encryptedAvailable: true };
   }
 
