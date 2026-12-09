@@ -3655,6 +3655,7 @@
   "Question {id}…": "प्रश्न {id}…",
   "Question {number}": "प्रश्न {number}",
   "Question {number} has duplicate multichoice option \"{label}\". Option labels must be unique.": "प्रश्न {number} में बहुविकल्पीय विकल्प “{label}” दोहराया गया है। विकल्पों के लेबल अलग-अलग होने चाहिए।",
+  "Question {number} is the same as question {first}. Remove one of them.": "प्रश्न {number} प्रश्न {first} जैसा ही है। इनमें से एक हटाएँ।",
   "Question {number} is already published on-chain. Edit its text or options, or remove it, then try again.": "प्रश्न {number} पहले से ऑन-चेन प्रकाशित है। इसका टेक्स्ट या विकल्प संपादित करें, या इसे हटाएँ, फिर से कोशिश करें।",
   "Question {number} of {total}": "{total} में से प्रश्न {number}",
   "Question {number} options, one per line": "प्रश्न {number} के विकल्प, हर पंक्ति में एक",

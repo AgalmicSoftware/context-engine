@@ -3625,6 +3625,7 @@
   "Question {id}…": "问题 {id}…",
   "Question {number}": "问题 {number}",
   "Question {number} has duplicate multichoice option \"{label}\". Option labels must be unique.": "问题 {number} 有重复的多项选择选项“{label}”。选项标签不能重复。",
+  "Question {number} is the same as question {first}. Remove one of them.": "问题 {number} 与问题 {first} 相同。请删除其中一个。",
   "Question {number} is already published on-chain. Edit its text or options, or remove it, then try again.": "问题 {number} 已在链上发布。请编辑其文本或选项，或将其移除，然后重试。",
   "Question {number} of {total}": "第 {number} 题，共 {total} 题",
   "Question {number} options, one per line": "问题 {number} 的选项，每行一个",

@@ -3655,6 +3655,7 @@
   "Question {id}…": "Soru {id}…",
   "Question {number}": "Soru {number}",
   "Question {number} has duplicate multichoice option \"{label}\". Option labels must be unique.": "Soru {number}, yinelenen “{label}” çoktan seçmeli seçeneğini içeriyor. Seçenek etiketleri benzersiz olmalıdır.",
+  "Question {number} is the same as question {first}. Remove one of them.": "Soru {number}, soru {first} ile aynı. Birini kaldırın.",
   "Question {number} is already published on-chain. Edit its text or options, or remove it, then try again.": "Soru {number} zaten zincir üstünde yayımlandı. Metnini veya seçeneklerini düzenleyin ya da soruyu kaldırın, ardından yeniden deneyin.",
   "Question {number} of {total}": "Soru {number} / {total}",
   "Question {number} options, one per line": "Soru {number} seçenekleri, her satıra bir tane",

@@ -3625,6 +3625,7 @@
   "Question {id}…": "Pertanyaan {id}…",
   "Question {number}": "Pertanyaan {number}",
   "Question {number} has duplicate multichoice option \"{label}\". Option labels must be unique.": "Opsi pilihan ganda “{label}” muncul dua kali di pertanyaan {number}. Label opsi harus unik.",
+  "Question {number} is the same as question {first}. Remove one of them.": "Pertanyaan {number} sama dengan pertanyaan {first}. Hapus salah satunya.",
   "Question {number} is already published on-chain. Edit its text or options, or remove it, then try again.": "Pertanyaan {number} sudah dipublikasikan on-chain. Edit teks atau opsinya, atau hapus pertanyaan itu, lalu coba lagi.",
   "Question {number} of {total}": "Pertanyaan {number} dari {total}",
   "Question {number} options, one per line": "Opsi pertanyaan {number}, satu per baris",

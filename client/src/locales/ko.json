@@ -3625,6 +3625,7 @@
   "Question {id}…": "질문 {id}…",
   "Question {number}": "질문 {number}",
   "Question {number} has duplicate multichoice option \"{label}\". Option labels must be unique.": "질문 {number}에 중복된 객관식 선택지가 있습니다: “{label}”. 선택지 라벨은 서로 달라야 합니다.",
+  "Question {number} is the same as question {first}. Remove one of them.": "질문 {number}은(는) 질문 {first}과(와) 같습니다. 둘 중 하나를 삭제하세요.",
   "Question {number} is already published on-chain. Edit its text or options, or remove it, then try again.": "질문 {number}은(는) 이미 온체인에 게시되었습니다. 내용이나 선택지를 편집하거나 질문을 삭제한 뒤 다시 시도하세요.",
   "Question {number} of {total}": "질문 {number}/{total}",
   "Question {number} options, one per line": "질문 {number} 선택지(한 줄에 하나)",

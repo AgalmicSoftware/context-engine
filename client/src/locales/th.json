@@ -3625,6 +3625,7 @@
   "Question {id}…": "คำถาม {id}…",
   "Question {number}": "คำถาม {number}",
   "Question {number} has duplicate multichoice option \"{label}\". Option labels must be unique.": "คำถามที่ {number} มีตัวเลือก “{label}” ซ้ำ ป้ายกำกับตัวเลือกต้องไม่ซ้ำกัน",
+  "Question {number} is the same as question {first}. Remove one of them.": "คำถามที่ {number} ซ้ำกับคำถามที่ {first} โปรดลบคำถามใดคำถามหนึ่งออก",
   "Question {number} is already published on-chain. Edit its text or options, or remove it, then try again.": "คำถามข้อ {number} เผยแพร่บนเชนแล้ว แก้ไขข้อความหรือตัวเลือก หรือลบคำถามออก แล้วลองอีกครั้ง",
   "Question {number} of {total}": "คำถามที่ {number} จาก {total}",
   "Question {number} options, one per line": "ตัวเลือกของคำถาม {number} บรรทัดละหนึ่งข้อ",

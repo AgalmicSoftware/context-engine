@@ -3655,6 +3655,7 @@
   "Question {id}…": "Fråga {id}…",
   "Question {number}": "Fråga {number}",
   "Question {number} has duplicate multichoice option \"{label}\". Option labels must be unique.": "Fråga {number} har dubbletter av flervalsalternativet ”{label}”. Alternativens etiketter måste vara unika.",
+  "Question {number} is the same as question {first}. Remove one of them.": "Fråga {number} är densamma som fråga {first}. Ta bort en av dem.",
   "Question {number} is already published on-chain. Edit its text or options, or remove it, then try again.": "Fråga {number} är redan publicerad on-chain. Redigera dess text eller alternativ, eller ta bort den, och försök sedan igen.",
   "Question {number} of {total}": "Fråga {number} av {total}",
   "Question {number} options, one per line": "Alternativ för fråga {number}, ett per rad",

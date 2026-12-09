@@ -3715,6 +3715,7 @@
   "Question {id}…": "Запитання {id}…",
   "Question {number}": "Запитання {number}",
   "Question {number} has duplicate multichoice option \"{label}\". Option labels must be unique.": "У запитанні {number} повторюється варіант «{label}». Варіанти мають називатися по-різному.",
+  "Question {number} is the same as question {first}. Remove one of them.": "Запитання {number} збігається із запитанням {first}. Видаліть одне з них.",
   "Question {number} is already published on-chain. Edit its text or options, or remove it, then try again.": "Запитання {number} вже опубліковано в блокчейні. Змініть його текст або варіанти чи видаліть його, потім спробуйте ще раз.",
   "Question {number} of {total}": "Запитання {number} з {total}",
   "Question {number} options, one per line": "Варіанти запитання {number}, по одному в рядку",

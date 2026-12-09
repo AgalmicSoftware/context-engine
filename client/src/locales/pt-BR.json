@@ -3685,6 +3685,7 @@
   "Question {id}…": "Pergunta {id}…",
   "Question {number}": "Pergunta {number}",
   "Question {number} has duplicate multichoice option \"{label}\". Option labels must be unique.": "A pergunta {number} tem a opção repetida “{label}”. Os nomes das opções precisam ser únicos.",
+  "Question {number} is the same as question {first}. Remove one of them.": "A pergunta {number} é igual à pergunta {first}. Remova uma delas.",
   "Question {number} is already published on-chain. Edit its text or options, or remove it, then try again.": "A pergunta {number} já está publicada on-chain. Edite o texto ou as opções dela, ou remova-a, e tente de novo.",
   "Question {number} of {total}": "Pergunta {number} de {total}",
   "Question {number} options, one per line": "Opções da pergunta {number}, uma por linha",

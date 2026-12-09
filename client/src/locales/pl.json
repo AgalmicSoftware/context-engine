@@ -3715,6 +3715,7 @@
   "Question {id}…": "Pytanie {id}…",
   "Question {number}": "Pytanie {number}",
   "Question {number} has duplicate multichoice option \"{label}\". Option labels must be unique.": "Pytanie {number} ma zduplikowaną opcję wielokrotnego wyboru „{label}”. Etykiety opcji muszą być unikalne.",
+  "Question {number} is the same as question {first}. Remove one of them.": "Pytanie {number} jest takie samo jak pytanie {first}. Usuń jedno z nich.",
   "Question {number} is already published on-chain. Edit its text or options, or remove it, then try again.": "Pytanie {number} jest już opublikowane w blockchainie. Zmień jego treść lub opcje albo je usuń, a następnie spróbuj ponownie.",
   "Question {number} of {total}": "Pytanie {number} z {total}",
   "Question {number} options, one per line": "Opcje pytania {number}, po jednej w wierszu",

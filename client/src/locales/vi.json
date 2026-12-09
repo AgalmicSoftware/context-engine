@@ -3625,6 +3625,7 @@
   "Question {id}…": "Câu hỏi {id}…",
   "Question {number}": "Câu hỏi {number}",
   "Question {number} has duplicate multichoice option \"{label}\". Option labels must be unique.": "Câu hỏi {number} có phương án nhiều lựa chọn bị trùng “{label}”. Nhãn phương án không được trùng nhau.",
+  "Question {number} is the same as question {first}. Remove one of them.": "Câu hỏi {number} giống câu hỏi {first}. Hãy xóa một trong hai.",
   "Question {number} is already published on-chain. Edit its text or options, or remove it, then try again.": "Câu hỏi {number} đã được công bố trên chuỗi. Hãy sửa nội dung hoặc các lựa chọn, hoặc xóa câu hỏi, rồi thử lại.",
   "Question {number} of {total}": "Câu hỏi {number} trên {total}",
   "Question {number} options, one per line": "Các phương án của câu hỏi {number}, mỗi dòng một phương án",

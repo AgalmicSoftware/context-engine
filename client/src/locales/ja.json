@@ -3625,6 +3625,7 @@
   "Question {id}…": "質問 {id}…",
   "Question {number}": "質問 {number}",
   "Question {number} has duplicate multichoice option \"{label}\". Option labels must be unique.": "質問 {number} に重複した多肢選択の選択肢「{label}」があります。選択肢のラベルは重複できません。",
+  "Question {number} is the same as question {first}. Remove one of them.": "質問 {number} は質問 {first} と同じです。どちらかを削除してください。",
   "Question {number} is already published on-chain. Edit its text or options, or remove it, then try again.": "質問 {number} はすでにオンチェーンで公開されています。本文や選択肢を編集するか、質問を削除してから、もう一度お試しください。",
   "Question {number} of {total}": "質問 {number}/{total}",
   "Question {number} options, one per line": "質問 {number} の選択肢（1行に1つ）",
