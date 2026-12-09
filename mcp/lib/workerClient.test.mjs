@@ -274,3 +274,31 @@ test('a sign-in code in a form field or a text file is never sent', async () => 
   }
   assert.deepEqual(calls, []);
 });
+
+test('a sign-in reply that names another session is refused, and its token is not kept', async () => {
+  const OTHER_ID = '0xffeeddccbbaa99887766554433221100';
+  let nonceReply = {};
+  let loginReply = {};
+  const fetchImpl = async (url) => {
+    const path = new URL(url).pathname;
+    if (path === '/session-config') return json({ sessionSlug: 's', config: { sessionId: SESSION_ID } });
+    if (path === '/auth/nonce') return json({ nonce: 'n1abcdefgh', ...nonceReply });
+    return json({ token: 'eyJzdWIiOiJ4In0.sig', exp: 9999999999, ...loginReply });
+  };
+  const client = createWorkerClient({ workerOrigin: 'https://w.example.dev', slug: 's', trustedOrigins: TRUSTED, wallet: ethers.Wallet.createRandom(), fetchImpl });
+  const signIn = () => client.login().then(() => 'signed in', (error) => error.message);
+  for ([nonceReply, loginReply] of [
+    [{ sessionSlug: 's', sessionId: OTHER_ID }, {}],
+    [{ sessionSlug: 'other', sessionId: SESSION_ID }, {}],
+    [{}, { sessionSlug: 'other', sessionId: SESSION_ID }],
+    [{}, { sessionSlug: 's', sessionId: OTHER_ID }],
+  ]) {
+    assert.equal(await signIn(), 'The Worker answered for a different session.');
+    assert.deepEqual(client.tokenClaims, {});
+  }
+  // The same session, named or not, as a Worker names it only for a session whose identity it holds.
+  for ([nonceReply, loginReply] of [[{}, {}], [{ sessionSlug: 's', sessionId: SESSION_ID.toUpperCase().replace('0X', '0x') }, { sessionSlug: 'S', sessionId: SESSION_ID }]]) {
+    assert.equal(await signIn(), 'signed in');
+    assert.deepEqual(client.tokenClaims, { sub: 'x' });
+  }
+});

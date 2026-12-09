@@ -357,6 +357,16 @@ export const createWorkerClient = ({
     return config;
   };
 
+  // A sign-in reply that names a session must name this one, as the browser checks. A Worker names the
+  // session in a nonce only for a session it holds the identity of, so a reply that names none passes.
+  const assertSameSession = (reply) => {
+    const named = text(reply?.sessionSlug).toLowerCase();
+    const namedId = registryConfigLoader ? '' : text(reply?.sessionId);
+    if ((named && named !== slug) || (namedId && normalizeSessionIdHex(namedId) !== sessionId)) {
+      throw new WorkerRequestError('The Worker answered for a different session.');
+    }
+  };
+
   // A message signed with the agent's key and a nonce the Worker takes once: a sign-in, or what `statement` asks.
   const signedRequest = async (statement) => {
     if (signedOut) throw new WorkerRequestError('This session was opened to read without joining; join it with join_session to do this.');
@@ -372,6 +382,7 @@ export const createWorkerClient = ({
     });
     const nonce = text(nonceData?.nonce);
     if (!/^[A-Za-z0-9]{8,200}$/.test(nonce)) throw new WorkerRequestError('The Worker did not issue a usable sign-in nonce.');
+    assertSameSession(nonceData);
     const issued = new Date(now());
     const message = buildSiweMessage({
       address,
@@ -405,6 +416,7 @@ export const createWorkerClient = ({
     const asked = await signedRequest('');
     const loginData = await request('/auth/login', { method: 'POST', headers: asked.headers, body: asked.body });
     if (!text(loginData?.token)) throw new WorkerRequestError('The Worker did not issue a session token.');
+    assertSameSession(loginData);
     token = loginData.token;
     const exp = Number(loginData.exp);
     tokenExp = Number.isFinite(exp) && exp > 0 ? exp : Math.floor(now() / 1000) + 3 * 60 * 60;
