@@ -597,10 +597,10 @@ Admin test panel:
   not use admin credentials.
 - Debate atlases are built apart from the generated Results views.
   `POST /admin/debate-atlas/build` (signed admin action `debate-atlas/build`)
-  accepts the session's admin or an admin hat wearer, as other admin actions
-  do, and also `adminAddresses` and `resultsAdminAddresses` (at most 20,
-  editable in Session Settings without signing anyone out); those lists grant
-  no other admin action. It reads only the responses the Worker stores, through
+  accepts any session admin (the creator, the co-admins in `adminAddresses`,
+  or an admin hat wearer), as other admin actions do, and also
+  `resultsAdminAddresses` (each list at most 20, editable in Session Settings
+  without signing anyone out); results admins get no other admin action. It reads only the responses the Worker stores, through
   the same sanitizer as the Results views. One planning call groups the
   answered questions into at most 5 branches and 12 topics, then one call per
   topic and one per branch of several topics, at most 6 at once and within 4
@@ -3078,9 +3078,10 @@ token. The body carries `address`, `signature`, `action`, `slug`, `bodyHash`,
 
 - The signed body adds `{ "resource": "questions" | "surveys", "id": "<payload id>", "hidden": true | false }`.
 - It needs a session configured for Cloudflare storage; other sessions get `400`.
-- This uses the signed-admin boundary: the configured `adminAddress` or
-  configured admin Hat after chain verification. Role-map upload privileges
-  alone do not authorize this endpoint.
+- This uses the signed-admin boundary: any address on the session's admin list
+  (`adminAddress`, `adminAddresses`, `admin.addresses`, a role map's `admin`) or
+  the configured admin Hat after chain verification. Other role-map entries do
+  not authorize this endpoint.
 - It is a soft hide. Every stored version stays readable by its storage id,
   but `/storage/list` returns only a hidden marker for it, and the interview
   catalog and results analysis skip the id. Only a session admin can upload a
@@ -3239,8 +3240,9 @@ Never return secrets in responses.
   requested admin and either the deployment's `BOOTSTRAP_ADMIN_ADDRESS` or, on a
   registry-wired Worker without that binding, the on-chain admin of a registered
   slug. Any other signer gets `Admin authorization failed.`
-- With a config, the signer must be the configured `adminAddress` or wear the
-  configured admin Hat (`isWearerOfHat(...)`), read through an RPC attested against
+- With a config, the signer must be on the session's admin list (the configured
+  `adminAddress`, `adminAddresses`, `admin.addresses` or a role map's `admin`)
+  or wear the configured admin Hat (`isWearerOfHat(...)`), read through an RPC attested against
   the exact registry chain. Incomplete Hats config, or no configured RPC that can
   prove the wearer, fails closed.
 - `audience` must match the request's `Origin` and be a session `allowOrigins`

@@ -28,8 +28,8 @@ import { RESULTS_ANALYSIS_SCAN_LIMITS } from './storageScanBudget.js';
 import {
   authorizeCloudflareStorageResourceRead,
   createRequesterAccessChecks,
-  resolveSessionAdminAddresses,
 } from './storageRouteExecution.js';
+import { resolveSessionAdminAddresses } from './sessionAdmins.js';
 
 // POST /session-agent/status says how this person would be answered,
 // POST /session-agent/ask answers one question, and POST /session-agent/opt-out

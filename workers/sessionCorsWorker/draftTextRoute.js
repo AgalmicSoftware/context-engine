@@ -127,7 +127,7 @@ const remove = async ({ request, slug, principal, index, headers }) => {
 };
 
 const exportRows = async ({ request, slug, principal, index, isConfigAdmin, headers }) => {
-  // Only whoever may change the session config: not co-admins or results admins.
+  // Only whoever may change the session config: any session admin, not a results admin.
   if (typeof isConfigAdmin !== 'function' || await isConfigAdmin(principal) !== true) return response({ error: 'Draft text export requires a session config admin.' }, 403, headers);
   const read = await readBody(request, 8192);
   if (!read.body) return response({ error: read.status === 413 ? 'Export request too large.' : 'Invalid export request.' }, read.status, headers);

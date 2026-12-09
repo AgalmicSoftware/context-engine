@@ -34,6 +34,7 @@ import {
 import { resolveAuthenticatedRouteContext } from './authenticatedRouteContextResolution.js';
 import { readAuthorizationEpoch } from './authorizationScopeFreshness.js';
 import { rateLimitRefusal } from './rateLimitRefusal.js';
+import { isListedSessionAdmin } from './sessionAdmins.js';
 import { resolveCanonicalWorkerSessionIdHex } from './sessionConfigMutation.js';
 import { sessionSlugStorageKey } from './sessionSlugResolution.js';
 import { validateTrustedLoginRequestOrigin } from './siweMessageValidation.js';
@@ -167,8 +168,8 @@ const originOf = (value) => {
 // Worker's CORS answer doesn't allow it. This is one more sign, not the guard.
 const fromBrowserPage = (request) => !!request?.headers?.get?.('sec-fetch-site');
 // Anyone the session's config gives a power to: such an account is never signed in to from a link.
-const namedForPower = (config, account) => [config?.adminAddress, config?.adminAddresses, config?.resultsAdminAddresses]
-  .flat().some((entry) => lower(entry) === account);
+const namedForPower = (config, account) => isListedSessionAdmin(config, account) ||
+  [config?.resultsAdminAddresses].flat().some((entry) => lower(entry) === account);
 export const saysItIsAnAgent = (request) => !!String(request?.headers?.get?.(AGENT_CLIENT_HEADER) || '').trim();
 
 /** What the store answered, as a reply: a refusal in words, or unavailable. */

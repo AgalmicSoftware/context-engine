@@ -12,7 +12,7 @@ import { resolveAiDailyLimit } from './aiRateLimitPolicy.js';
 import { ANALYSIS_CARD_PICTURE_PATH, dispatchAnalysisCardPictureRoute } from './analysisCardPictureRoute.js';
 import { ANALYSIS_CARD_SAVED_PATHS, dispatchAnalysisCardSavedRoute } from './analysisCardSavedRoute.js';
 import { grantManualInput } from './manualInput.js';
-import { resolveSessionAdminAddresses } from './storageRouteExecution.js';
+import { resolveSessionAdminAddresses } from './sessionAdmins.js';
 import { MANUAL_INPUT_GRANT_PATH } from '../../shared/manualInput.mjs';
 
 const resolveDefaultModelForProvider = (provider) => {

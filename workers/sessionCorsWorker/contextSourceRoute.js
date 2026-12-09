@@ -31,9 +31,9 @@ import {
   readContextSourceBytes,
   readContextSourceRow,
   removeCloudflareStorageRecords,
-  resolveSessionAdminAddresses,
   storageIndexPutOptions,
 } from './storageRouteExecution.js';
+import { resolveSessionAdminAddresses } from './sessionAdmins.js';
 import { executeCoordinatedContextSourceOperation } from './sessionConfigAuthority.js';
 
 const encoder = new TextEncoder();

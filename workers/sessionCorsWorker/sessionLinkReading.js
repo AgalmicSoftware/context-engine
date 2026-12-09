@@ -6,8 +6,9 @@ import { addContextLink } from './contextSourceRoute.js';
 import { forEveryone } from './contextSourceLoader.js';
 import { callSessionConfigCoordinator, executeCoordinatedContextSourceOperation } from './sessionConfigAuthority.js';
 import {
-  listContextSourceRows, resolveSessionAdminAddresses, sessionStoresPlainContext, storeSessionLinkSource,
+  listContextSourceRows, sessionStoresPlainContext, storeSessionLinkSource,
 } from './storageRouteExecution.js';
+import { resolveSessionAdminAddresses } from './sessionAdmins.js';
 
 const trim = (value) => (typeof value === 'string' ? value.trim() : '');
 const canonicalUrl = (value) => { try { return new URL(trim(value)).toString(); } catch { return ''; } };

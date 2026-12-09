@@ -1,5 +1,6 @@
 import { isWorkerGroupMember as isWorkerGroupMemberBoundary } from './workerGroups.js';
 import { resolveCanonicalWorkerSessionIdHex } from './sessionConfigMutation.js';
+import { resolveRoleAddressSet } from './sessionAdmins.js';
 import { toStr } from './stringCoercion.js';
 
 const trim = (value) => toStr(value).trim();
@@ -23,27 +24,6 @@ const normalizeScopeList = (value) => (
     ? [...new Set(value.map(lower).filter((scope) => ALLOWED_WORKER_SCOPE_KEYS.has(scope)))]
     : []
 );
-
-const listAddresses = (value) => {
-  if (Array.isArray(value)) return value.flatMap(listAddresses);
-  if (isObj(value)) return listAddresses(value.addresses || value.members || []);
-  const address = lower(value);
-  return /^0x[0-9a-f]{40}$/.test(address) ? [address] : [];
-};
-
-const resolveRoleAddressSet = ({ config, role }) => {
-  const normalizedRole = lower(role || 'admin') || 'admin';
-  const addresses = new Set();
-  if (normalizedRole === 'admin') {
-    listAddresses(config?.adminAddress).forEach((address) => addresses.add(address));
-    listAddresses(config?.adminAddresses).forEach((address) => addresses.add(address));
-    listAddresses(config?.admin?.addresses).forEach((address) => addresses.add(address));
-  }
-  [config?.workerRoles, config?.roles, config?.authorization?.roles]
-    .filter(isObj)
-    .forEach((roles) => listAddresses(roles[normalizedRole]).forEach((address) => addresses.add(address)));
-  return addresses;
-};
 
 const resolveAuthorityPolicy = (config) => {
   const policy = isObj(config?.workerAuthority) ? config.workerAuthority : null;

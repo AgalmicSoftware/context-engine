@@ -63,6 +63,7 @@ import {
 } from './storageUploadValidation.js';
 import { checkUploadedAnswers, countSessionQuestions, forgetSessionQuestions, listUploadedAnswers } from './responseAnswerValidation.js';
 import { isWorkerCanonicalSessionConfig } from './workerCanonicalAuthority.js';
+import { resolveRoleAddressSet, resolveSessionAdminAddresses } from './sessionAdmins.js';
 import {
   isAdminStorageVersion,
   isOwnedStorageResource,
@@ -670,33 +671,6 @@ const readStorageGate = async ({ config, slug, resource, deps }) => {
 };
 
 const normalizeAddress = (value) => trim(value).toLowerCase();
-
-const listRoleAddresses = (value) => {
-  if (Array.isArray(value)) return value.map(normalizeAddress).filter(Boolean);
-  if (isObj(value)) {
-    if (Array.isArray(value.addresses)) return value.addresses.map(normalizeAddress).filter(Boolean);
-    if (Array.isArray(value.members)) return value.members.map(normalizeAddress).filter(Boolean);
-  }
-  const address = normalizeAddress(value);
-  return address ? [address] : [];
-};
-
-const resolveRoleAddressSet = ({ config = {}, role }) => {
-  const normalizedRole = trim(role || 'admin').toLowerCase();
-  const addresses = new Set();
-  if (normalizedRole === 'admin') {
-    listRoleAddresses(config.adminAddress).forEach((address) => addresses.add(address));
-    listRoleAddresses(config.adminAddresses).forEach((address) => addresses.add(address));
-    listRoleAddresses(config.admin?.addresses).forEach((address) => addresses.add(address));
-  }
-  const roleMaps = [config.workerRoles, config.roles, config.authorization?.roles].filter(isObj);
-  roleMaps.forEach((roles) => {
-    listRoleAddresses(roles[normalizedRole]).forEach((address) => addresses.add(address));
-  });
-  return addresses;
-};
-
-export const resolveSessionAdminAddresses = (config = {}) => resolveRoleAddressSet({ config, role: 'admin' });
 
 const isEnvelopeExportAuthorized = ({ config, requesterAddress, authScopes }) => {
   if (isObj(authScopes) && authScopes.admin === true) return true;
@@ -3271,7 +3245,7 @@ export const storageRoute = async ({
       authorizeSession: () => authorizeCloudflareStorageGate({
         env, config, slug, resource: 'responses', requesterAddress: uploaderAddress, authScopes, baseHeaders, deps: routeDeps,
       }),
-      // The check a config change passes: the creator or an admin-hat wearer.
+      // The check a config change passes: any session admin or the admin-hat wearer.
       isConfigAdmin: (principal) => deps?.validateAdmin?.({ env, slug, address: principal, config, body: {} }),
     });
   }
