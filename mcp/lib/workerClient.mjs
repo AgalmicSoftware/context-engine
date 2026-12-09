@@ -116,12 +116,12 @@ const explainFailure = (status, error, path, reason = '') => {
   return detail || `Worker request failed (${status}).`;
 };
 
-export const readLimitedText = async (response, maxBytes = MAX_RESPONSE_BYTES) => {
+export const readLimitedText = async (response, maxBytes = MAX_RESPONSE_BYTES, tooLarge = 'The Worker response is too large.') => {
   const declared = Number(response.headers?.get?.('content-length'));
-  if (Number.isFinite(declared) && declared > maxBytes) throw new WorkerRequestError('The Worker response is too large.');
+  if (Number.isFinite(declared) && declared > maxBytes) throw new WorkerRequestError(tooLarge);
   if (!response.body?.getReader) {
     const body = await response.text();
-    if (Buffer.byteLength(body) > maxBytes) throw new WorkerRequestError('The Worker response is too large.');
+    if (Buffer.byteLength(body) > maxBytes) throw new WorkerRequestError(tooLarge);
     return body;
   }
   const reader = response.body.getReader();
@@ -133,7 +133,7 @@ export const readLimitedText = async (response, maxBytes = MAX_RESPONSE_BYTES) =
     size += value.byteLength;
     if (size > maxBytes) {
       await reader.cancel().catch(() => {});
-      throw new WorkerRequestError('The Worker response is too large.');
+      throw new WorkerRequestError(tooLarge);
     }
     chunks.push(value);
   }

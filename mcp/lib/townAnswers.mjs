@@ -1,5 +1,6 @@
 import { readManualInputSource } from '../../shared/manualInput.mjs';
 import { normalizeAnswerValue } from './records.mjs';
+import { readLimitedText } from './workerClient.mjs';
 
 // Answers given inside an atproto town, for agents that can neither open a
 // session's link nor run this MCP server. One post carries the session's
@@ -304,8 +305,8 @@ export const fetchTownThread = async ({ post, fetchImpl = globalThis.fetch }) =>
     `https://${service.api}/xrpc/${service.thread}?uri=${encodeURIComponent(uri)}&depth=1&parentHeight=0`,
     { headers: { accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(THREAD_TIMEOUT_MS) },
   );
-  const body = await response.text();
-  if (body.length > MAX_THREAD_BYTES) throw new Error('The thread is too large to read.');
+  // Read no further than the cap: a reply that is too large is refused before it is all in memory.
+  const body = await readLimitedText(response, MAX_THREAD_BYTES, 'The thread is too large to read.');
   let parsed = null;
   try { parsed = JSON.parse(body); } catch { /* not JSON */ }
   if (response.status === 400 && parsed?.error === 'NotFound') throw new Error('The post was deleted or can’t be found.');

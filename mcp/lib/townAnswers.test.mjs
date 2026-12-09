@@ -207,6 +207,15 @@ test('the thread is asked of the town’s public server alone', async () => {
   await assert.rejects(fetchTownThread({ post: POST, fetchImpl: answer({ error: 'NotFound' }, 400) }), /deleted or can’t be found/);
   await assert.rejects(fetchTownThread({ post: POST, fetchImpl: answer('<html>', 200) }), /Delvetown answered HTTP 200/);
   await assert.rejects(fetchTownThread({ post: POST, fetchImpl: answer({ error: 'Busy' }, 503) }), /HTTP 503/);
+  // A reply too large is refused as soon as it is plainly too large, not after it is all read.
+  const declared = async () => new Response('{}', { headers: { 'content-length': '8000001' } });
+  await assert.rejects(fetchTownThread({ post: POST, fetchImpl: declared }), /The thread is too large to read\./);
+  let pulled = 0;
+  const endless = async () => new Response(new ReadableStream({
+    pull(controller) { pulled += 1; controller.enqueue(new Uint8Array(1_000_000)); },
+  }));
+  await assert.rejects(fetchTownThread({ post: POST, fetchImpl: endless }), /The thread is too large to read\./);
+  assert.equal(pulled <= 10, true, `read ${pulled} MB`);
 });
 
 test('each account’s replies become one set of answers, the later line winning', () => {
