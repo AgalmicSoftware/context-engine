@@ -34967,9 +34967,10 @@ var init_sessionAdmins = __esm({
       const address3 = toStr6(value).trim().toLowerCase();
       return /^0x[0-9a-f]{40}$/.test(address3) ? [address3] : [];
     };
-    resolveRoleAddressSet = ({ config, role }) => {
+    resolveRoleAddressSet = ({ config, role, agentKey = false }) => {
       const normalizedRole = toStr6(role).trim().toLowerCase() || "admin";
       const addresses = /* @__PURE__ */ new Set();
+      if (normalizedRole === "admin" && agentKey) return addresses;
       if (normalizedRole === "admin") {
         listAddresses(config?.adminAddress).forEach((address3) => addresses.add(address3));
         listAddresses(config?.adminAddresses).forEach((address3) => addresses.add(address3));
@@ -34978,7 +34979,7 @@ var init_sessionAdmins = __esm({
       [config?.workerRoles, config?.roles, config?.authorization?.roles].filter(isObj9).forEach((roles) => listAddresses(roles[normalizedRole]).forEach((address3) => addresses.add(address3)));
       return addresses;
     };
-    resolveSessionAdminAddresses = (config) => resolveRoleAddressSet({ config, role: "admin" });
+    resolveSessionAdminAddresses = (config, { agentKey = false } = {}) => resolveRoleAddressSet({ config, role: "admin", agentKey });
     isListedSessionAdmin = (config, address3) => resolveSessionAdminAddresses(config).has(toStr6(address3).trim().toLowerCase());
   }
 });
@@ -35018,11 +35019,11 @@ var init_workerCanonicalAuthority = __esm({
         conditions: Array.isArray(gate.conditions) ? gate.conditions.filter(isObj10) : []
       };
     };
-    evaluateLoginCondition = async ({ condition, address: address3, config, env, slug, deps }) => {
+    evaluateLoginCondition = async ({ condition, address: address3, config, env, slug, agentKey, deps }) => {
       const kind = lower(condition?.kind);
       if (kind === "worker_role") {
         const role = lower(condition?.role || "admin") || "admin";
-        return resolveRoleAddressSet({ config, role }).has(lower(address3));
+        return resolveRoleAddressSet({ config, role, agentKey }).has(lower(address3));
       }
       if (kind === "worker_group") {
         const groupId = trim4(condition?.groupId);
@@ -35039,12 +35040,12 @@ var init_workerCanonicalAuthority = __esm({
       }
       return false;
     };
-    passesLoginGate = async ({ address: address3, config, env, slug, policy, deps }) => {
+    passesLoginGate = async ({ address: address3, config, env, slug, policy, agentKey, deps }) => {
       const gate = resolveLoginConditions(policy);
       if (!gate.conditions.length) return true;
       const results = [];
       for (const condition of gate.conditions) {
-        results.push(await evaluateLoginCondition({ condition, address: address3, config, env, slug, deps }));
+        results.push(await evaluateLoginCondition({ condition, address: address3, config, env, slug, agentKey, deps }));
       }
       return gate.match === "all" ? results.every(Boolean) : results.some(Boolean);
     };
@@ -35054,6 +35055,7 @@ var init_workerCanonicalAuthority = __esm({
       config,
       env,
       slug,
+      agentKey = false,
       deps
     } = {}) => {
       if (!isWorkerCanonicalSessionConfig(config)) {
@@ -35064,8 +35066,8 @@ var init_workerCanonicalAuthority = __esm({
         throw new Error("Access denied: worker-canonical authority policy missing.");
       }
       const normalizedAddress = lower(address3);
-      const isAdmin = resolveRoleAddressSet({ config, role: "admin" }).has(normalizedAddress);
-      if (!isAdmin && !await passesLoginGate({ address: address3, config, env, slug, policy, deps })) {
+      const isAdmin = resolveRoleAddressSet({ config, role: "admin", agentKey }).has(normalizedAddress);
+      if (!isAdmin && !await passesLoginGate({ address: address3, config, env, slug, policy, agentKey, deps })) {
         throw new Error("Access denied: worker-canonical login gate failed.");
       }
       const configuredScopes = normalizeScopeList(policy.participantScopes);
@@ -74448,7 +74450,7 @@ var init_researchFieldAccess = __esm({
 });
 
 // workers/sessionCorsWorker/storageRouteExecution.js
-var encoder8, decoder7, RESOLVE_STORAGE_GATE_RUNTIME_CONFIG, STORAGE_GROUP_MEMBERSHIP_CACHE, STORAGE_SESSION_GATE_YES, STORAGE_GROUP_READ_INVITE, STORAGE_GROUP_READ_INVITE_ORIGIN, STORAGE_GROUP_READ_INVITE_FROM, senderForCounting, STORAGE_GROUP_READ_CODE_READS, groupReadInviteDeps, STORAGE_RPC_CHAIN_ATTESTATION_CACHE, trim16, isObj23, isJsonContentType, textUploadCarriesSignInCode, MEDIA_TYPE_RE, INLINE_MEDIA_TYPE_RE, resolveStorageReadContentType, getStorageR2Binding, DEFAULT_STORAGE_LIST_PAGE_SIZE, MAX_STORAGE_LIST_PAGE_SIZE, MAX_ANSWER_LIST_PAGE_SIZE, MAX_CONTEXT_LIST_KV_PAGES, MINE_LIST_KV_KEYS, MINE_LIST_KV_PAGES, DEFAULT_RESOURCE_GATES, isStorageResource, buildCloudflareStorageId, buildObjectKey, buildIndexKey, buildIndexPrefix, buildSessionIndexPrefix, buildPayloadKey, storageIndexPutOptions, CONTEXT_ADD_WINDOW_MS, safeGroupId, normalizeGroupIdList, readKvPayloadEnvelope, normalizeTagsForMetadata, normalizeAccessConditionDocument, invalidUploadPolicy, readUploadGroupIds, readUploadAccessConditions, normalizeUploadPolicy, readUploadPolicyFields, readJsonPayload, readMultipartPayload, readStorageUploadRequestPayload, readConfiguredStorageBackendCandidate, resolveConfiguredStorageBackend, resolvePayloadAccessControl, resolveStorageResourceGateKey, normalizeGateMode2, normalizeDirectGate, readStorageGate, normalizeAddress2, isEnvelopeExportAuthorized, evaluateWorkerRoleCondition, evaluateAgentGrantScopeCondition, sbtUnavailable, evaluateSbtOnchainCondition, checkWorkerGroupMembership, checkGroupReadInvite, evaluateWorkerGroupCondition, evaluateAccessCondition, resolvePayloadAccessConditions, evaluateAccessConditionDocument, resolveGroupGateIds, authorizeWorkerGroupAccess, resolveBareRoleGateCondition, authorizeWorkerRoleAccess, hasPrivateResponsePolicy, admittedByReadInvite, membersSeeAllResponses, canReadPrivateResponse, authorizeCloudflareStorageAccess, sessionGateOnce, authorizeCloudflareStorageGate, authorizeCloudflareStorageResourceRead, createRequesterAccessChecks, enforceCloudflareUploadPolicy, responseJson, attachStorageGateRuntimeRpc, resolveStorageGateRuntimeConfig, createStorageRouteGateDeps, parseArweaveUploadResponse, handleArweaveStorageUpload, publishCloudflareOwnedStorageMetadata, RESPONSE_ROWS_PER_QUESTION, AUTOMATIC_ANALYSIS_MODES, countQuestionsOnce, handleCloudflareUpload, readRequestId, normalizeStorageListLimit, readStorageListOptions, handleCloudflareRead, MAX_READ_BATCH_IDS, MAX_READ_BATCH_BYTES, READ_BATCH_CONCURRENCY, prefetchKvPayloads, handleCloudflareReadBatch, handleCloudflareList, KV_BULK_GET_KEYS2, LIST_BULK_GETS_AT_ONCE, KV_BULK_REPLY_BYTES, listedAnswerVersions, listLatestResponseRows, listCloudflareMetadataRows, decodeBulkPayloadEnvelope, readStoredCloudflarePayloadsBulk, readStoredCloudflarePayloadBytes, readStoredPayloadJson, readIndexRowResourceId, readLegacyRowResourceId, scanLegacyStorageOwnerIds, LEGACY_OWNER, resolveLegacyStorageOwner, VISIBILITY_SCAN_PAGE_ROWS, readVisibilityMetadataPages, setCloudflareStorageResourceHidden, resolveEnvelopeExportKeyProvider, resolveEnvelopeExportManifestKeyProvider, exportCloudflareEncryptedPayloadEnvelopes, listContextSourceRows, storeSessionLinkSource, sessionStoresPlainContext, readContextSourceRow, readContextSourceBytes, removeCloudflareStorageRecords, storageRoute;
+var encoder8, decoder7, RESOLVE_STORAGE_GATE_RUNTIME_CONFIG, STORAGE_GROUP_MEMBERSHIP_CACHE, STORAGE_SESSION_GATE_YES, STORAGE_GROUP_READ_INVITE, STORAGE_AGENT_KEY, agentKeyIn, STORAGE_GROUP_READ_INVITE_ORIGIN, STORAGE_GROUP_READ_INVITE_FROM, senderForCounting, STORAGE_GROUP_READ_CODE_READS, groupReadInviteDeps, STORAGE_RPC_CHAIN_ATTESTATION_CACHE, trim16, isObj23, isJsonContentType, textUploadCarriesSignInCode, MEDIA_TYPE_RE, INLINE_MEDIA_TYPE_RE, resolveStorageReadContentType, getStorageR2Binding, DEFAULT_STORAGE_LIST_PAGE_SIZE, MAX_STORAGE_LIST_PAGE_SIZE, MAX_ANSWER_LIST_PAGE_SIZE, MAX_CONTEXT_LIST_KV_PAGES, MINE_LIST_KV_KEYS, MINE_LIST_KV_PAGES, DEFAULT_RESOURCE_GATES, isStorageResource, buildCloudflareStorageId, buildObjectKey, buildIndexKey, buildIndexPrefix, buildSessionIndexPrefix, buildPayloadKey, storageIndexPutOptions, CONTEXT_ADD_WINDOW_MS, safeGroupId, normalizeGroupIdList, readKvPayloadEnvelope, normalizeTagsForMetadata, normalizeAccessConditionDocument, invalidUploadPolicy, readUploadGroupIds, readUploadAccessConditions, normalizeUploadPolicy, readUploadPolicyFields, readJsonPayload, readMultipartPayload, readStorageUploadRequestPayload, readConfiguredStorageBackendCandidate, resolveConfiguredStorageBackend, resolvePayloadAccessControl, resolveStorageResourceGateKey, normalizeGateMode2, normalizeDirectGate, readStorageGate, normalizeAddress2, isEnvelopeExportAuthorized, evaluateWorkerRoleCondition, evaluateAgentGrantScopeCondition, sbtUnavailable, evaluateSbtOnchainCondition, checkWorkerGroupMembership, checkGroupReadInvite, evaluateWorkerGroupCondition, evaluateAccessCondition, resolvePayloadAccessConditions, evaluateAccessConditionDocument, resolveGroupGateIds, authorizeWorkerGroupAccess, resolveBareRoleGateCondition, authorizeWorkerRoleAccess, hasPrivateResponsePolicy, admittedByReadInvite, membersSeeAllResponses, canReadPrivateResponse, authorizeCloudflareStorageAccess, sessionGateOnce, authorizeCloudflareStorageGate, authorizeCloudflareStorageResourceRead, createRequesterAccessChecks, enforceCloudflareUploadPolicy, responseJson, attachStorageGateRuntimeRpc, resolveStorageGateRuntimeConfig, createStorageRouteGateDeps, parseArweaveUploadResponse, handleArweaveStorageUpload, publishCloudflareOwnedStorageMetadata, RESPONSE_ROWS_PER_QUESTION, AUTOMATIC_ANALYSIS_MODES, countQuestionsOnce, handleCloudflareUpload, readRequestId, normalizeStorageListLimit, readStorageListOptions, handleCloudflareRead, MAX_READ_BATCH_IDS, MAX_READ_BATCH_BYTES, READ_BATCH_CONCURRENCY, prefetchKvPayloads, handleCloudflareReadBatch, handleCloudflareList, KV_BULK_GET_KEYS2, LIST_BULK_GETS_AT_ONCE, KV_BULK_REPLY_BYTES, listedAnswerVersions, listLatestResponseRows, listCloudflareMetadataRows, decodeBulkPayloadEnvelope, readStoredCloudflarePayloadsBulk, readStoredCloudflarePayloadBytes, readStoredPayloadJson, readIndexRowResourceId, readLegacyRowResourceId, scanLegacyStorageOwnerIds, LEGACY_OWNER, resolveLegacyStorageOwner, VISIBILITY_SCAN_PAGE_ROWS, readVisibilityMetadataPages, setCloudflareStorageResourceHidden, resolveEnvelopeExportKeyProvider, resolveEnvelopeExportManifestKeyProvider, exportCloudflareEncryptedPayloadEnvelopes, listContextSourceRows, storeSessionLinkSource, sessionStoresPlainContext, readContextSourceRow, readContextSourceBytes, removeCloudflareStorageRecords, storageRoute;
 var init_storageRouteExecution = __esm({
   "workers/sessionCorsWorker/storageRouteExecution.js"() {
     init_sessionContextSources();
@@ -74494,6 +74496,8 @@ var init_storageRouteExecution = __esm({
     STORAGE_GROUP_MEMBERSHIP_CACHE = Symbol("storage-group-membership-cache");
     STORAGE_SESSION_GATE_YES = Symbol("storage-session-gate-yes");
     STORAGE_GROUP_READ_INVITE = "groupReadInvite";
+    STORAGE_AGENT_KEY = "agentKey";
+    agentKeyIn = (deps) => deps?.[STORAGE_AGENT_KEY] === true;
     STORAGE_GROUP_READ_INVITE_ORIGIN = "groupReadInviteOrigin";
     STORAGE_GROUP_READ_INVITE_FROM = "groupReadInviteFrom";
     senderForCounting = (value) => {
@@ -74978,17 +74982,17 @@ var init_storageRouteExecution = __esm({
       return { ok: true, gate: normalizeDirectGate(result.gate), resourceKey, source: "onchain" };
     };
     normalizeAddress2 = (value) => trim16(value).toLowerCase();
-    isEnvelopeExportAuthorized = ({ config, requesterAddress, authScopes }) => {
+    isEnvelopeExportAuthorized = ({ config, requesterAddress, authScopes, deps }) => {
       if (isObj23(authScopes) && authScopes.admin === true) return true;
       const address3 = normalizeAddress2(requesterAddress);
       if (!address3) return false;
-      return resolveSessionAdminAddresses(config).has(address3);
+      return resolveSessionAdminAddresses(config, { agentKey: agentKeyIn(deps) }).has(address3);
     };
-    evaluateWorkerRoleCondition = ({ condition, config, requesterAddress }) => {
+    evaluateWorkerRoleCondition = ({ condition, config, requesterAddress, deps }) => {
       const role = trim16(condition.role || condition.name || "admin").toLowerCase();
       const address3 = normalizeAddress2(requesterAddress);
       if (!address3) return { ok: false, reason: "missing_principal" };
-      const roleAddresses = resolveRoleAddressSet({ config, role });
+      const roleAddresses = resolveRoleAddressSet({ config, role, agentKey: agentKeyIn(deps) });
       if (roleAddresses.has(address3)) {
         return { ok: true, matchedCondition: { kind: "worker_role", role } };
       }
@@ -75166,7 +75170,7 @@ var init_storageRouteExecution = __esm({
     };
     evaluateAccessCondition = async ({ condition, env, slug, config, requesterAddress, authScopes, deps }) => {
       const kind = trim16(condition?.kind).toLowerCase();
-      if (kind === "worker_role") return evaluateWorkerRoleCondition({ condition, config, requesterAddress });
+      if (kind === "worker_role") return evaluateWorkerRoleCondition({ condition, config, requesterAddress, deps });
       if (kind === "agent_grant_scope") return evaluateAgentGrantScopeCondition({ condition, authScopes });
       if (kind === "sbt_onchain") return evaluateSbtOnchainCondition({ condition, config, requesterAddress, deps });
       if (kind === "worker_group") {
@@ -75325,7 +75329,8 @@ var init_storageRouteExecution = __esm({
       const roleAccess = evaluateWorkerRoleCondition({
         condition: resolveBareRoleGateCondition(config),
         config,
-        requesterAddress
+        requesterAddress,
+        deps
       });
       if (!roleAccess.ok) {
         return {
@@ -75350,11 +75355,11 @@ var init_storageRouteExecution = __esm({
     };
     admittedByReadInvite = (matched) => [matched?.condition, ...Array.isArray(matched?.conditions) ? matched.conditions : []].some((condition) => condition?.readInvite === true);
     membersSeeAllResponses = (config) => config?.sessionModeProfile?.results?.visibility === "session_member_full";
-    canReadPrivateResponse = ({ config, resource, metadata, requesterAddress, authScopes, operation }) => {
+    canReadPrivateResponse = ({ config, resource, metadata, requesterAddress, authScopes, operation, deps }) => {
       if (operation === "upload" || !hasPrivateResponsePolicy({ config, resource })) return true;
       const scopes = isObj23(authScopes) ? authScopes : {};
       const address3 = normalizeAddress2(requesterAddress);
-      if (address3 && resolveRoleAddressSet({ config, role: "admin" }).has(address3)) return true;
+      if (address3 && resolveSessionAdminAddresses(config, { agentKey: agentKeyIn(deps) }).has(address3)) return true;
       if (!address3 || scopes.storage !== true && scopes.arweave !== true) return false;
       if (operation === "list" || membersSeeAllResponses(config)) return true;
       return !!trim16(metadata?.responder) && normalizeAddress2(metadata.responder) === address3;
@@ -75382,7 +75387,7 @@ var init_storageRouteExecution = __esm({
         }, 403, baseHeaders)
       });
       const asInvitee = !normalizeAddress2(requesterAddress) && !!deps?.[STORAGE_GROUP_READ_INVITE] && membersSeeAllResponses(config) && hasPrivateResponsePolicy({ config, resource });
-      if (!asInvitee && !canReadPrivateResponse({ config, resource, metadata, requesterAddress, authScopes, operation })) {
+      if (!asInvitee && !canReadPrivateResponse({ config, resource, metadata, requesterAddress, authScopes, operation, deps })) {
         return privateResponseRefusal();
       }
       const args = { env, config, slug, resource, requesterAddress, authScopes, baseHeaders, deps };
@@ -75892,8 +75897,9 @@ var init_storageRouteExecution = __esm({
         return responseJson(deps, { error: answerCheck.error, reason: answerCheck.reason }, answerCheck.status, baseHeaders);
       }
       const owned = isOwnedStorageResource(resource);
-      const uploaderIsAdmin = owned && resolveSessionAdminAddresses(config).has(uploader);
-      const contextUploaderIsAdmin = resolveSessionAdminAddresses(config).has(uploader);
+      const admins = resolveSessionAdminAddresses(config, { agentKey: agentKeyIn(deps) });
+      const uploaderIsAdmin = owned && admins.has(uploader);
+      const contextUploaderIsAdmin = admins.has(uploader);
       const contextCheck = resource === "docsContext" ? checkContextSourceUpload({
         payload,
         config,
@@ -76028,7 +76034,7 @@ var init_storageRouteExecution = __esm({
           // Server-authored: only an upload the policy passed with a context role is context.
           ...contextCheck.role ? {
             contextSource: true,
-            uploadAuthority: resolveSessionAdminAddresses(config).has(contextAdder) ? "admin" : "author",
+            uploadAuthority: admins.has(contextAdder) ? "admin" : "author",
             uploader: contextAdder,
             ...payload.contextOrigin === "worker" ? { contextOrigin: "worker" } : {}
           } : {},
@@ -76415,7 +76421,7 @@ var init_storageRouteExecution = __esm({
             metadata,
             requesterAddress: uploaderAddress,
             authScopes,
-            adminAddresses: resolveSessionAdminAddresses(config)
+            adminAddresses: resolveSessionAdminAddresses(config, { agentKey: agentKeyIn(deps) })
           })
         });
         responseBody = forReader?.withheld ? forReader.text : bytes3;
@@ -77353,8 +77359,11 @@ ${version2.responder}`;
       checkFetchAccess,
       checkAiAccess,
       deps,
-      answersChecked = false
+      answersChecked = false,
+      agentKey = false
     } = {}) => {
+      if (agentKey) deps = { ...deps || {}, [STORAGE_AGENT_KEY]: true };
+      const admins = resolveSessionAdminAddresses(config, { agentKey });
       if (usesCoordinatorAnswers(config) && !sessionAnswersRouted(env, slug)) noteSessionAnswerStore(env, slug, config);
       if (["/storage/read", "/storage/read-batch", "/storage/list"].includes(path)) {
         deps = { ...deps || {}, ...groupReadInviteDeps(request, { codeReads: true }) };
@@ -77371,7 +77380,7 @@ ${version2.responder}`;
           authScopes,
           baseHeaders,
           deps: routeDeps,
-          isAdmin: (principal) => resolveRoleAddressSet({ config, role: "admin" }).has(principal),
+          isAdmin: (principal) => admins.has(principal),
           authorizeSession: () => authorizeCloudflareStorageGate({
             env,
             config,
@@ -77407,7 +77416,7 @@ ${version2.responder}`;
             deps: routeDeps
           }),
           // The check a config change passes: any session admin or the admin-hat wearer.
-          isConfigAdmin: (principal) => deps?.validateAdmin?.({ env, slug, address: principal, config, body: {} })
+          isConfigAdmin: (principal) => !agentKey && deps?.validateAdmin?.({ env, slug, address: principal, config, body: {} })
         });
       }
       if (path === "/storage/upload" && method === "POST") {
@@ -77428,7 +77437,7 @@ ${version2.responder}`;
             reason: "sign_in_link_in_content"
           }, 400, baseHeaders);
         }
-        if (!agentParticipationOn(config) && checked.payload?.participant?.kind === "agent" && !resolveRoleAddressSet({ config, role: "admin" }).has(normalizeAddress2(uploaderAddress))) {
+        if (!agentParticipationOn(config) && checked.payload?.participant?.kind === "agent" && !admins.has(normalizeAddress2(uploaderAddress))) {
           return responseJson(deps, { error: "This session has its agent functions switched off.", reason: "agent_participation_off" }, 403, baseHeaders);
         }
         const manualInput = await checkManualInputUpload({
@@ -77438,7 +77447,7 @@ ${version2.responder}`;
           slug,
           payload: checked.payload,
           deps,
-          isAdmin: (address3) => resolveRoleAddressSet({ config, role: "admin" }).has(normalizeAddress2(address3))
+          isAdmin: (address3) => admins.has(normalizeAddress2(address3))
         });
         if (!manualInput.ok) return responseJson(deps, manualInput.body, manualInput.status, baseHeaders);
         if (trim16(payload.resource) === "responses" && [...responseFieldKeyOwners(checked.payload)].some((owner) => owner !== normalizeAddress2(uploaderAddress))) {
@@ -77551,7 +77560,7 @@ ${version2.responder}`;
         });
       }
       if (path === "/storage/export-envelopes" && (method === "GET" || method === "POST")) {
-        if (!isEnvelopeExportAuthorized({ config, requesterAddress: uploaderAddress, authScopes })) {
+        if (!isEnvelopeExportAuthorized({ config, requesterAddress: uploaderAddress, authScopes, deps })) {
           return responseJson(deps, { error: "Encrypted-envelope export requires a session admin." }, 403, baseHeaders);
         }
         const url = new URL(request.url);
@@ -95827,6 +95836,7 @@ var computeLoginScopes = async ({
   registrySlug,
   sessionCheck,
   resourceKeys,
+  agentKey = false,
   deps
 } = {}) => {
   if (authorityMode === "worker_canonical") {
@@ -95835,6 +95845,7 @@ var computeLoginScopes = async ({
       config,
       env,
       slug: registrySlug,
+      agentKey,
       deps: {
         isWorkerGroupMember: deps?.isWorkerGroupMember
       }
@@ -96000,7 +96011,9 @@ var createRegistryLoginBootstrapAdaptersWithWorkerDeps = ({
     slug,
     address: address3,
     config,
-    requestedScopes
+    requestedScopes,
+    // A key made from a person's sign-in: its scopes never come from the admin list (workerCanonicalAuthority.js).
+    agentKey = false
   } = {}) => {
     const chainAttestationCache = /* @__PURE__ */ new Map();
     const {
@@ -96034,6 +96047,7 @@ var createRegistryLoginBootstrapAdaptersWithWorkerDeps = ({
       registrySlug,
       sessionCheck,
       resourceKeys: selectResourceGateKeysForScopes(constants?.resourceGateKeys, requestedScopes),
+      agentKey,
       deps: {
         readResourceGateOnChain: readResourceGateOnChain2,
         resolveRpcUrlListForGate: deps?.resolveRpcUrlListForGate,
@@ -98521,6 +98535,8 @@ var createAgentServices = ({ env, agentEnv, deps }) => {
   const checkedAnswers = {};
   const checkedSources = /* @__PURE__ */ new Set();
   const expectedAuthority = () => ({ actor: ctx.address.toLowerCase(), revision: ctx.revision, authzEpoch: ctx.authzEpoch });
+  const agentKey = () => ctx.agentKey === true || !!ctx.auth?.delegation?.sourceParticipant;
+  const scopesFor = (args) => deps.computeScopesForLogin({ ...args, agentKey: agentKey() });
   const current = async () => {
     const next = await (deps.readCurrentSessionConfig || readCurrentSessionConfig)({ env, slug: ctx.slug });
     if (next.revision !== ctx.revision || resolveCanonicalWorkerSessionIdHex(next.config) !== ctx.sessionId || readAuthorizationEpoch(next.config) !== ctx.authzEpoch || !agentHttpEnabled(next.config)) throw authorityError("agent_authority_changed", 409);
@@ -98535,7 +98551,7 @@ var createAgentServices = ({ env, agentEnv, deps }) => {
     }
     if (ctx.address) {
       try {
-        ctx.scopes = await deps.computeScopesForLogin({ env, slug: ctx.slug, config: next.config, address: ctx.address });
+        ctx.scopes = await scopesFor({ env, slug: ctx.slug, config: next.config, address: ctx.address });
       } catch {
         throw authorityError("agent_membership_denied", 403);
       }
@@ -98544,7 +98560,7 @@ var createAgentServices = ({ env, agentEnv, deps }) => {
   };
   const admin = async () => {
     await current();
-    const ok = !!ctx.address && !ctx.auth?.delegation?.sourceParticipant && await deps.validateAdmin({ env, slug: ctx.slug, address: ctx.address, config: ctx.config });
+    const ok = !!ctx.address && !agentKey() && await deps.validateAdmin({ env, slug: ctx.slug, address: ctx.address, config: ctx.config });
     return { ok: !!ok, accountAddress: ctx.address };
   };
   const submitJournal = async (operation, record7) => {
@@ -98636,7 +98652,7 @@ var createAgentServices = ({ env, agentEnv, deps }) => {
           slug: ctx.slug,
           address: ctx.address,
           limit: config.limits?.perWalletPerDay || 0,
-          deps: { checkRateLimit: deps.checkRateLimit, computeScopesForLogin: deps.computeScopesForLogin, json: json13 }
+          deps: { checkRateLimit: deps.checkRateLimit, computeScopesForLogin: scopesFor, json: json13 }
         });
         if (!preflight?.ok) throw authorityError("agent_storage_denied", preflight?.response?.status || 403);
       }
@@ -98650,6 +98666,7 @@ var createAgentServices = ({ env, agentEnv, deps }) => {
         slug: ctx.slug,
         uploaderAddress: ctx.address,
         authScopes: ctx.scopes,
+        agentKey: agentKey(),
         expectedAuthority: expectedAuthority(),
         baseHeaders: {},
         // Agent answers are checked against the question read for them (onChainResponses.mjs).
@@ -108998,6 +109015,7 @@ var projectPrivateSessionShell = (publicConfig) => Object.fromEntries(
 );
 
 // workers/sessionCorsWorker/agent/requestBoundary.mjs
+init_storageRouteExecution();
 init_agentSignIn();
 var dispatchAgentHttpRequest = async ({ request, env, deps, baseHeaders = {} }) => {
   const url = new URL(request.url);
@@ -109110,9 +109128,10 @@ var dispatchAgentHttpRequest = async ({ request, env, deps, baseHeaders = {} }) 
     if (auth.signed) rawInput = { ...inputFromRequest(new Request(`${url.origin}${url.pathname}`, { method }), body), sessionSlug: slug };
     ctx.auth = auth;
     ctx.address = auth.address || "";
+    ctx.agentKey = access2 === "participant" || !!auth.delegation?.sourceParticipant;
     if (ctx.address) {
       try {
-        ctx.scopes = await deps.computeScopesForLogin({ env, slug, config, address: ctx.address });
+        ctx.scopes = await deps.computeScopesForLogin({ env, slug, config, address: ctx.address, agentKey: ctx.agentKey });
       } catch {
         throw authorityError("agent_membership_denied");
       }
@@ -109124,7 +109143,8 @@ var dispatchAgentHttpRequest = async ({ request, env, deps, baseHeaders = {} }) 
         config,
         request,
         requesterAddress: ctx.address,
-        authScopes: ctx.scopes
+        authScopes: ctx.scopes,
+        deps: { [STORAGE_AGENT_KEY]: ctx.agentKey }
       });
       if (!privateAccess.ok) throw authorityError(privateAccess.reason, privateAccess.status);
     }
