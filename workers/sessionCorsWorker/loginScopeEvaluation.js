@@ -15,6 +15,7 @@ export const computeLoginScopes = async ({
   registrySlug,
   sessionCheck,
   resourceKeys,
+  agentKey = false,
   deps,
 } = {}) => {
   if (authorityMode === 'worker_canonical') {
@@ -23,6 +24,7 @@ export const computeLoginScopes = async ({
       config,
       env,
       slug: registrySlug,
+      agentKey,
       deps: {
         isWorkerGroupMember: deps?.isWorkerGroupMember,
       },

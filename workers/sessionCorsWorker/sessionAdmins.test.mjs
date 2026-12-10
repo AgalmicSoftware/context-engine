@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { Wallet } from 'ethers';
 
 import { isListedSessionAdmin, resolveRoleAddressSet, resolveSessionAdminAddresses } from './sessionAdmins.js';
+import { resolveWorkerCanonicalLoginScopes } from './workerCanonicalAuthority.js';
 import { createSessionEnv, signedAdminRequest } from './sessionWorkerRuntimeFixture.mjs';
 
 const address = (digit) => `0x${String(digit).repeat(40)}`;
@@ -24,6 +25,29 @@ test('the admin list reads every place a config names an admin, creator first, a
   assert.equal(isListedSessionAdmin(config, 'not an address'), false);
   assert.deepEqual([...resolveRoleAddressSet({ config, role: 'moderator' })], [address(7)]);
   assert.deepEqual([...resolveSessionAdminAddresses(undefined)], []);
+  // A key made from a person's sign-in finds no admin, and keeps any other role its account holds.
+  assert.deepEqual([...resolveSessionAdminAddresses(config, { agentKey: true })], []);
+  assert.deepEqual([...resolveRoleAddressSet({ config, role: 'admin', agentKey: true })], []);
+  assert.deepEqual([...resolveRoleAddressSet({ config, role: 'moderator', agentKey: true })], [address(7)]);
+});
+
+test("an admin's key gets a member's scopes: no admin scope, and the sign-in rule applies", async () => {
+  const config = { adminAddress: address(1), sessionModeProfile: { authority: { mode: 'worker_canonical' } },
+    workerAuthority: { version: 1, loginGate: { conditions: [] }, participantScopes: ['storage'] } };
+  const scopes = (agentKey) => resolveWorkerCanonicalLoginScopes({ address: address(1), config, agentKey });
+  assert.deepEqual(await scopes(false), { storage: true, admin: true });
+  assert.deepEqual(await scopes(true), { storage: true });
+  // A rule that names the admin role, or a group the admin is not in, admits the admin but not their key.
+  for (const condition of [{ kind: 'worker_role', role: 'admin' }, { kind: 'worker_group', groupId: 'circle' }]) {
+    config.workerAuthority.loginGate.conditions = [condition];
+    const deps = { isWorkerGroupMember: async () => ({ ok: false }) };
+    assert.deepEqual(await resolveWorkerCanonicalLoginScopes({ address: address(1), config, deps }), { storage: true, admin: true });
+    await assert.rejects(resolveWorkerCanonicalLoginScopes({ address: address(1), config, deps, agentKey: true }), /login gate failed/);
+  }
+  // A role other than admin still admits the key.
+  config.workerRoles = { moderator: [address(1)] };
+  config.workerAuthority.loginGate.conditions = [{ kind: 'worker_role', role: 'moderator' }];
+  assert.deepEqual(await resolveWorkerCanonicalLoginScopes({ address: address(1), config, agentKey: true }), { storage: true });
 });
 
 test('a co-admin saves settings as the creator does; a results admin and a stranger may not', async () => {

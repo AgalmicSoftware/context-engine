@@ -39,11 +39,11 @@ const resolveLoginConditions = (policy) => {
   };
 };
 
-const evaluateLoginCondition = async ({ condition, address, config, env, slug, deps }) => {
+const evaluateLoginCondition = async ({ condition, address, config, env, slug, agentKey, deps }) => {
   const kind = lower(condition?.kind);
   if (kind === 'worker_role') {
     const role = lower(condition?.role || 'admin') || 'admin';
-    return resolveRoleAddressSet({ config, role }).has(lower(address));
+    return resolveRoleAddressSet({ config, role, agentKey }).has(lower(address));
   }
   if (kind === 'worker_group') {
     const groupId = trim(condition?.groupId);
@@ -63,14 +63,14 @@ const evaluateLoginCondition = async ({ condition, address, config, env, slug, d
   return false;
 };
 
-const passesLoginGate = async ({ address, config, env, slug, policy, deps }) => {
+const passesLoginGate = async ({ address, config, env, slug, policy, agentKey, deps }) => {
   const gate = resolveLoginConditions(policy);
   if (!gate.conditions.length) return true;
   const results = [];
   for (const condition of gate.conditions) {
     // Deliberately sequential: membership reads can share an eventually-consistent
     // worker store, and preserving config order keeps diagnostics deterministic.
-    results.push(await evaluateLoginCondition({ condition, address, config, env, slug, deps }));
+    results.push(await evaluateLoginCondition({ condition, address, config, env, slug, agentKey, deps }));
   }
   return gate.match === 'all' ? results.every(Boolean) : results.some(Boolean);
 };
@@ -79,11 +79,13 @@ export const isWorkerCanonicalSessionConfig = (config) => (
   lower(config?.sessionModeProfile?.authority?.mode) === 'worker_canonical'
 );
 
+// `agentKey`: the scopes of a key made from a person's sign-in, which acts as that account, never as an admin.
 export const resolveWorkerCanonicalLoginScopes = async ({
   address,
   config,
   env,
   slug,
+  agentKey = false,
   deps,
 } = {}) => {
   if (!isWorkerCanonicalSessionConfig(config)) {
@@ -95,8 +97,8 @@ export const resolveWorkerCanonicalLoginScopes = async ({
   }
 
   const normalizedAddress = lower(address);
-  const isAdmin = resolveRoleAddressSet({ config, role: 'admin' }).has(normalizedAddress);
-  if (!isAdmin && !await passesLoginGate({ address, config, env, slug, policy, deps })) {
+  const isAdmin = resolveRoleAddressSet({ config, role: 'admin', agentKey }).has(normalizedAddress);
+  if (!isAdmin && !await passesLoginGate({ address, config, env, slug, policy, agentKey, deps })) {
     throw new Error('Access denied: worker-canonical login gate failed.');
   }
 
