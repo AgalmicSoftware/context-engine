@@ -27,8 +27,10 @@ export const createAgentServices = ({ env, agentEnv, deps }) => {
   // session's revision and epoch are still checked on every write.
   const checkedSources = new Set();
   const expectedAuthority = () => ({ actor: ctx.address.toLowerCase(), revision: ctx.revision, authzEpoch: ctx.authzEpoch });
-  // A key made from a person's sign-in gets its scopes as that account, never from the admin list (requestBoundary.mjs).
-  const scopesFor = args => deps.computeScopesForLogin({ ...args, agentKey: ctx.agentKey === true });
+  // A key made from a person's sign-in, or a route that makes one, acts as the account, never as an admin
+  // (requestBoundary.mjs). The submit queue names its key without that boundary, so the key is read here too.
+  const agentKey = () => ctx.agentKey === true || !!ctx.auth?.delegation?.sourceParticipant;
+  const scopesFor = args => deps.computeScopesForLogin({ ...args, agentKey: agentKey() });
   const current = async () => {
     const next = await (deps.readCurrentSessionConfig || readCurrentSessionConfig)({ env, slug: ctx.slug });
     if (next.revision !== ctx.revision || resolveCanonicalWorkerSessionIdHex(next.config) !== ctx.sessionId ||
@@ -51,7 +53,7 @@ export const createAgentServices = ({ env, agentEnv, deps }) => {
   const admin = async () => {
     await current();
     // A key made from a person's sign-in answers as them, never as their admin role.
-    const ok = !!ctx.address && ctx.agentKey !== true &&
+    const ok = !!ctx.address && !agentKey() &&
       await deps.validateAdmin({ env, slug: ctx.slug, address: ctx.address, config: ctx.config });
     return { ok: !!ok, accountAddress: ctx.address };
   };
@@ -129,7 +131,7 @@ export const createAgentServices = ({ env, agentEnv, deps }) => {
       }
       const request = new Request(url, { method, headers: { 'Content-Type': 'application/json', ...Object.fromEntries(new Headers(headers)) }, ...(body ? { body: JSON.stringify(body) } : {}) });
       return deps.storageRoute({ path: url.pathname, method, request, env, config: ctx.config, slug: ctx.slug,
-        uploaderAddress: ctx.address, authScopes: ctx.scopes, agentKey: ctx.agentKey === true, expectedAuthority: expectedAuthority(), baseHeaders: {},
+        uploaderAddress: ctx.address, authScopes: ctx.scopes, agentKey: agentKey(), expectedAuthority: expectedAuthority(), baseHeaders: {},
         // Agent answers are checked against the question read for them (onChainResponses.mjs).
         answersChecked: url.pathname === '/storage/upload' && checkedAnswers });
     },

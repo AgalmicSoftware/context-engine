@@ -5,6 +5,9 @@ import { fixture, origin, sessionId, wallet } from './agentTestFixture.mjs';
 import { signToken } from './tokenSigning.js';
 import { persistAuthTokenRecord } from './authTokenClaims.js';
 import { buildAdminActionBodyHash, buildAdminActionTypedData } from './adminTypedData.mjs';
+import { loadAgentCredential } from './agent/agentCredentials.mjs';
+import { createAgentEnvironment } from './agent/authority.mjs';
+import { createAgentServices } from './agent/services.mjs';
 
 // A key made from a person's sign-in acts as that person, never as their admin role. The creator's key and a
 // co-admin's key get what a member's key gets, and nothing the admin list gives. The fixture's wallet is the creator.
@@ -118,4 +121,23 @@ test("an admin's key passes the session's sign-in rule only as a member would", 
   const { f, operator, sees } = await session({ signInRule: [{ kind: 'worker_group', groupId: 'circle' }] });
   assert.equal(await sees(operator.token), true);
   assert.deepEqual(await byPerson(keyOutcome(f, sees)), asMember('403 agent_membership_denied'));
+  // Nor does the Wrapped member key, the other key a person's sign-in makes.
+  assert.deepEqual(await byPerson(async address => {
+    const response = await f.request('/api/agent/wrapped/member-exchange', { method: 'POST', token: await signIn(f, address), body: {} });
+    return `${response.status} ${(await response.json()).reason}`;
+  }), asMember('403 agent_membership_denied'));
+});
+
+test("services set up outside the request boundary still treat a person's key as its account", async () => {
+  const { f } = await session();
+  const { record } = await loadAgentCredential({ env: f.agentEnv, token: await keyFor(f, wallet.address), now: new Date().toISOString() });
+  // As the submit queue does: the context names the key, and no route has marked it.
+  const agentEnv = createAgentEnvironment({ env: f.env, config: f.config, revision: 1, slug: 'fixture', origin });
+  const ctx = agentEnv.AGENT_CONTEXT;
+  Object.assign(ctx, { auth: { ok: true, authMode: 'agent_credential', delegation: record, address: record.accountAddress }, address: record.accountAddress });
+  const services = createAgentServices({ env: f.env, agentEnv, deps: {
+    readCurrentSessionConfig: async () => ({ config: f.config, revision: 1 }), validateAdmin: async () => true,
+    computeScopesForLogin: async ({ agentKey }) => (agentKey ? { storage: true } : { storage: true, admin: true }) } });
+  assert.equal((await services.admin()).ok, false);
+  assert.deepEqual(ctx.scopes, { storage: true });
 });
