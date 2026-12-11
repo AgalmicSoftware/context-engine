@@ -429,6 +429,7 @@
   "Admins and the member": "Quản trị viên và chính thành viên đó",
   "Admins can remove members. Members can’t leave.": "Quản trị viên có thể xóa thành viên khỏi nhóm. Thành viên không thể rời nhóm.",
   "Admins copy the `?mode=groupRecording` link, one per breakout room, with “Copy group recorder link” under Join or on the settings page; it keeps any Worker pin, and other `mode` values are ignored and removed.": "Quản trị viên sao chép liên kết `?mode=groupRecording`, mỗi phòng thảo luận nhỏ một liên kết, bằng “Sao chép liên kết ghi âm nhóm” trong mục “Tham gia” hoặc trên trang cài đặt; liên kết giữ nguyên Worker đã ghim, còn các giá trị `mode` khác bị bỏ qua và xóa đi.",
+  "Admins create groups": "Quản trị viên tạo nhóm",
   "Admins get Regenerate interview opening, which writes a new generated opening when they choose.": "Quản trị viên có nút “Tạo lại lời mở đầu phỏng vấn”, nút này viết một lời mở đầu mới khi họ muốn.",
   "Admins of {group}": "Quản trị viên của {group}",
   "Admins only": "Chỉ quản trị viên",
@@ -578,6 +579,7 @@
   "Any: people who meet at least one rule. All: only people who meet every rule.": "Bất kỳ: người đáp ứng ít nhất một quy tắc. Tất cả: chỉ người đáp ứng mọi quy tắc.",
   "Anyone can ask": "Ai cũng có thể hỏi",
   "Anyone can see all answers": "Bất kỳ ai cũng xem được mọi câu trả lời",
+  "Anyone creates groups": "Bất kỳ ai cũng tạo nhóm",
   "Anyone in the session": "Bất kỳ ai trong phiên",
   "Anyone in the session: every signed-in participant can start a group for others to join. Admins only: only admins start groups, and participants join them.": "Bất kỳ ai trong phiên: mọi người tham gia đã đăng nhập đều có thể lập nhóm để người khác tham gia. Chỉ quản trị viên: chỉ quản trị viên lập nhóm, và người tham gia vào các nhóm đó.",
   "Anyone signed in can join, with or without the link.": "Bất kỳ ai đã đăng nhập đều có thể tham gia, dù có liên kết hay không.",
@@ -1337,7 +1339,6 @@
   "Create failed.": "Tạo thất bại.",
   "Create fresh Lit authority": "Tạo thẩm quyền Lit mới",
   "Create group": "Tạo nhóm",
-  "Create groups below to control who can access context, questions, results, and other session information. Group membership is linked to each participant’s passkey login, so you can restrict information to selected groups.": "Tạo nhóm bên dưới để kiểm soát ai có thể truy cập ngữ cảnh, câu hỏi, kết quả và các thông tin khác của phiên. Tư cách thành viên nhóm gắn với passkey đăng nhập của từng người tham gia, nên bạn có thể giới hạn thông tin cho các nhóm được chọn.",
   "Create login file": "Tạo tệp đăng nhập",
   "Create login file<screenReader> with a password</screenReader>": "Tạo tệp đăng nhập<screenReader> có mật khẩu</screenReader>",
   "Create passkey": "Tạo passkey",
@@ -1590,7 +1591,6 @@
   "Each admin runs this group as a session admin can: they edit it, add and remove its members and admins, set its codes or password, and delete it. A group keeps at least one admin. On-chain groups have one.": "Mỗi quản trị viên điều hành nhóm này như quản trị viên phiên: họ chỉnh sửa nhóm, thêm và xóa thành viên và quản trị viên, đặt mã hoặc mật khẩu, và xóa nhóm. Nhóm luôn có ít nhất một quản trị viên. Nhóm trên chuỗi có một quản trị viên.",
   "Each column is a sub-section of {columnArea}; each row, a sub-section of {rowArea}. A square holds the notes on where the two meet. Each note is an opportunity or a risk at an intensity from 1 to 10; the number adds the opportunities and subtracts the risks. Pick a heading to highlight its column or row.": "Mỗi cột là một phần nhỏ của {columnArea}; mỗi hàng là một phần nhỏ của {rowArea}. Mỗi ô chứa các ghi chú về chỗ hai phần đó gặp nhau. Mỗi ghi chú là một cơ hội hoặc một rủi ro với cường độ từ 1 đến 10; con số trong ô cộng các cơ hội và trừ các rủi ro. Chọn một tiêu đề để tô sáng cột hoặc hàng của nó.",
   "Each file shows who added it, and admins can remove any of them. Only admins add links.": "Mỗi tệp hiển thị người đã thêm nó, và quản trị viên có thể xóa bất kỳ tệp nào. Chỉ quản trị viên mới thêm liên kết.",
-  "Each group gets the same choices and fields as when you create one on the session page. Groups are made after this session’s Worker is deployed and verified.": "Mỗi nhóm có cùng lựa chọn và trường như khi bạn tạo nhóm trên trang phiên. Các nhóm được tạo sau khi Worker của phiên này được triển khai và xác minh.",
   "Each participant can receive 0.0002 test ETH while their balance is under 0.001, up to 3 times a day.": "Mỗi người tham gia có thể nhận 0,0002 ETH thử nghiệm khi số dư dưới 0,001, tối đa 3 lần một ngày.",
   "Each person needs their own invite to join the group.": "Mỗi người cần lời mời riêng để tham gia nhóm.",
   "Each person scans their own code with their phone. It opens this session with their answers drafted from what they said, for them to check. Their part goes straight from this screen to their phone, where the session’s AI drafts their answers from it. Nothing is saved until they submit. On a video call, share your screen. If one person has two labels, drag one onto the other (on a touch screen, hold it still first), or choose Same person as in their code; × splits them again.": "Mỗi người dùng điện thoại quét mã của riêng mình. Mã sẽ mở phiên này với các câu trả lời được soạn nháp từ những gì họ đã nói, để họ kiểm tra. Phần của họ đi thẳng từ màn hình này sang điện thoại của họ, nơi AI của phiên soạn nháp câu trả lời từ đó. Không có gì được lưu cho đến khi họ gửi. Nếu đang gọi video, hãy chia sẻ màn hình. Nếu một người có hai nhãn, hãy kéo nhãn này thả vào nhãn kia (trên màn hình cảm ứng, giữ yên trước), hoặc chọn “Cùng một người với” trong mã của họ; × sẽ tách họ ra lại.",
@@ -2093,6 +2093,7 @@
   "Groups are unavailable right now.": "Hiện không có nhóm nào khả dụng.",
   "Groups can’t be created here because this session’s settings could not be read.": "Không thể tạo nhóm ở đây vì không đọc được cài đặt của phiên này.",
   "Groups can’t be shown because this session’s settings could not be read.": "Không thể hiển thị nhóm vì không đọc được cài đặt của phiên này.",
+  "Groups decide who can read context, questions, results and other session information; membership follows each participant’s passkey sign-in. Each group gets the same choices and fields as when you create one on the session page, and is made after this session’s Worker is deployed and verified.": "Nhóm quyết định ai có thể đọc ngữ cảnh, câu hỏi, kết quả và các thông tin khác của phiên; tư cách thành viên gắn với passkey đăng nhập của từng người tham gia. Mỗi nhóm có cùng lựa chọn và trường như khi bạn tạo nhóm trên trang phiên, và được tạo sau khi Worker của phiên này được triển khai và xác minh.",
   "Groups organize people by membership, roles, and permissions. Worker-hosted sessions use Worker Groups; chain-backed sessions can use Soulbound tokens (non-transferable NFTs). Groups can create private spaces for collective action and decision-making.": "Nhóm sắp xếp mọi người theo tư cách thành viên, vai trò và quyền hạn. Phiên do Worker lưu trữ dùng nhóm Worker; phiên dựa trên chuỗi có thể dùng Soulbound Token (NFT không thể chuyển nhượng). Nhóm có thể tạo không gian riêng cho hành động tập thể và ra quyết định.",
   "Groups that may fit your answers. Each suggestion is marked a strong, moderate or weak fit. Tick the ones you want; ticked groups are joined when you submit.": "Các nhóm có thể phù hợp với câu trả lời của bạn. Mỗi gợi ý được đánh dấu là rất phù hợp, khá phù hợp hoặc ít phù hợp. Chọn những nhóm bạn muốn; bạn sẽ tham gia các nhóm đã chọn khi gửi.",
   "Groups to create": "Nhóm cần tạo",
@@ -4169,7 +4170,6 @@
   "Session": "Phiên",
   "Session \"{slug}\" has a different canonical worker identity ({changes}). Trust and replace the previously pinned identity?": "Phiên \"{slug}\" có danh tính Worker chuẩn khác ({changes}). Tin cậy và thay thế danh tính đã ghim trước đó?",
   "Session \"{slug}\" is pinned to Worker {pinned}. The restore target is {target}. Trust this different Worker for restoring the backup?": "Phiên \"{slug}\" được ghim với Worker {pinned}. Đích khôi phục là {target}. Tin cậy Worker khác này để khôi phục bản sao lưu?",
-  "Session Access": "Quyền truy cập phiên",
   "Session Access · Advanced hybrid": "Quyền truy cập phiên · Kết hợp nâng cao",
   "Session Admin": "Quản trị phiên",
   "Session Agent": "Session Agent",
@@ -5946,7 +5946,6 @@
   "adding a link or a file": "việc thêm liên kết hoặc tệp",
   "adding to the context": "việc thêm vào ngữ cảnh",
   "admin only": "chỉ quản trị viên",
-  "admins create groups": "quản trị viên tạo nhóm",
   "admins only": "chỉ quản trị viên",
   "after each part": "sau mỗi phần",
   "agree": "đồng ý",
@@ -5960,7 +5959,6 @@
   "answers to {count} question with too few answers | answers to {count} questions with too few answers": {
     "other": "câu trả lời cho {count} câu hỏi có quá ít câu trả lời"
   },
-  "anyone creates groups": "bất kỳ ai cũng tạo nhóm",
   "app {release}": "ứng dụng {release}",
   "ar://<txId> or https://arweave.net/<txId>": "ar://<txId> hoặc https://arweave.net/<txId>",
   "arXiv:{id}": "arXiv:{id}",
@@ -6273,6 +6271,9 @@
   "{count} group member with no address | {count} group members with no address": {
     "other": "{count} thành viên nhóm không có địa chỉ"
   },
+  "{count} group to create | {count} groups to create": {
+    "other": "{count} nhóm sẽ tạo"
+  },
   "{count} group | {count} groups": {
     "other": "{count} nhóm"
   },
@@ -6483,7 +6484,7 @@
   "{error} Your deploy grant was not used. It will work once the sponsor sets these on their Worker.": "{error} Quyền triển khai của bạn chưa được dùng. Quyền này sẽ dùng được khi nhà tài trợ đặt các giá trị này trên Worker của họ.",
   "{fast} and {thinking}": "{fast} và {thinking}",
   "{field}: {error}": "{field}: {error}",
-  "{fileAccessHelp} Groups set up under Access and identity are made at Create, before these files are added.": "{fileAccessHelp} Các nhóm thiết lập trong mục Truy cập và danh tính được tạo khi Tạo, trước khi các tệp này được thêm.",
+  "{fileAccessHelp} Groups set up in the Groups section are made at Create, before these files are added.": "{fileAccessHelp} Các nhóm thiết lập trong mục Nhóm được tạo khi Tạo, trước khi các tệp này được thêm.",
   "{fileName} has a <withHelp>password.</withHelp>": "{fileName} có <withHelp>mật khẩu.</withHelp>",
   "{fileName} has a password.": "{fileName} có mật khẩu.",
   "{gates} control who can decrypt locked fields and access sponsored AI and other protected resources. Leave this open for a public link, or attach {sbt} {gatesLower} for members-only access.": "{gates} kiểm soát ai có thể giải mã các trường bị khóa và truy cập AI được tài trợ cùng các tài nguyên được bảo vệ khác. Để mở nếu muốn dùng liên kết công khai, hoặc gắn {gatesLower} {sbt} để chỉ thành viên mới truy cập được.",

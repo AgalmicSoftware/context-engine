@@ -104,6 +104,7 @@ import {
   SetupQuestionsPublisher,
 } from './setup/SessionTemplateTools';
 import { SetupSuggestQuestions } from './setup/SetupSuggestQuestions';
+import SessionWorkerGroupDraftsPanel from './SessionWorkerGroupDraftsPanel';
 import {
   diffSessionTemplates,
   sessionTemplateFromDraft,
@@ -2741,9 +2742,12 @@ const SessionWizard = ({
     ...missingSecrets.map((label) => tr('Enter the {secret}.', { secret: label })),
   ].filter(Boolean);
   const sessionCreated = workerCanonicalSettlement.publishCompleted || !!toStr(sessionUrl).trim();
-  // The groups a starting file can be locked to: those set up under Access and identity
-  // until Create, then those Create made, so the list shows what the files are added for.
+  // The groups a starting file can be locked to: those set up in the Groups section until Create,
+  // then those Create made, so the list shows what the files are added for.
   const contextFileGroups = sessionCreated ? createdWorkerGroups : pendingWorkerGroupDrafts;
+  // A Worker session with no on-chain gates sets up its own groups, under Groups.
+  const showsOnChainGates =
+    sessionModeRequirements.publish.deployPendingSbts || sessionModeRequirements.publish.registerSession;
   const createRunningRef = useRef(false);
   // The publish handler reads this render's state, so the effect calls the latest one.
   const handlePublishRef = useRef(handlePublish);
@@ -2897,6 +2901,20 @@ const SessionWizard = ({
           error={toStr(draft.slug).trim() ? getSessionSlugValidationError(toStr(draft.slug).trim()) : ''}
         />
       }
+      groupsToCreate={
+        sessionModeRequirements.isWorkerCanonical && !showsOnChainGates ? (
+          <SessionWorkerGroupDraftsPanel
+            drafts={pendingWorkerGroupDrafts}
+            memberCeiling={resolveDraftGroupMemberCeiling(draft.groupMemberCeiling)}
+            onAdd={addPendingWorkerGroupDraft}
+            onRemove={removePendingWorkerGroupDraft}
+            onUpdate={updatePendingWorkerGroupDraft}
+          />
+        ) : null
+      }
+      groupsToCreateCount={
+        sessionModeRequirements.isWorkerCanonical && !showsOnChainGates ? pendingWorkerGroupDrafts.length : 0
+      }
       encryptionPanelProps={{
         t,
         renderSessionWizardInfoTooltip,
@@ -2921,13 +2939,7 @@ const SessionWizard = ({
         pendingSbtDrafts,
         removePendingSbtDraft,
         isWorkerCanonical: sessionModeRequirements.isWorkerCanonical,
-        showOnChainGateControls:
-          sessionModeRequirements.publish.deployPendingSbts || sessionModeRequirements.publish.registerSession,
-        pendingWorkerGroupDrafts,
-        pendingWorkerGroupMemberCeiling: resolveDraftGroupMemberCeiling(draft.groupMemberCeiling),
-        onAddPendingWorkerGroupDraft: addPendingWorkerGroupDraft,
-        onRemovePendingWorkerGroupDraft: removePendingWorkerGroupDraft,
-        onUpdatePendingWorkerGroupDraft: updatePendingWorkerGroupDraft,
+        showOnChainGateControls: showsOnChainGates,
       }}
       sbtFieldKeys={['defaultSbtTags', 'defaultFeaturedSBTs', 'autoFeatureSBTsBySessionSlug'].filter(
         (key) => key in draft,

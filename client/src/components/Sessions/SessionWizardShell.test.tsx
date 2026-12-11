@@ -48,7 +48,17 @@ jest.mock('./SessionWizardModals', () => (props: any) => (
   </div>
 ));
 
-const SECTION_KEYS = ['basics', 'context', 'questions', 'participation', 'results', 'access', 'hosting', 'ai'];
+const SECTION_KEYS = [
+  'basics',
+  'context',
+  'questions',
+  'groups',
+  'participation',
+  'results',
+  'access',
+  'hosting',
+  'ai',
+];
 
 const isAfter = (earlier: HTMLElement, later: HTMLElement) =>
   !!(earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -233,7 +243,7 @@ describe('SessionWizardShell', () => {
     expect(rowOf(runsOn)).toContainElement(screen.getByRole('button', { name: 'About Runs on' }));
     // A long control keeps its label above it.
     expect(rowOf(screen.getByLabelText('Name'))).not.toHaveClass('fieldInline');
-    fireEvent.click(screen.getByTestId('ce-setup-more-participation'));
+    fireEvent.click(screen.getByTestId('ce-setup-more-groups'));
     expect(rowOf(screen.getByLabelText('Who can create groups'))).toHaveClass('fieldInline');
     expect(rowOf(screen.getByLabelText('Group tags'))).not.toHaveClass('fieldInline');
   });
@@ -384,8 +394,40 @@ describe('SessionWizardShell', () => {
 
     render(<SessionWizardShell {...baseProps({ isWorkerCanonical: false })} />);
     fireEvent.click(screen.getByTestId('ce-setup-more-participation'));
-    expect(screen.getByTestId(E2E_TESTIDS.WIZARD_GROUP_CREATION_POLICY)).toBeInTheDocument();
     expect(screen.queryByTestId(E2E_TESTIDS.WIZARD_SESSION_ENDS_AT)).not.toBeInTheDocument();
+  });
+
+  it('gathers groups after Questions: those Create makes, then who can create them, tags and size', () => {
+    const toCreate = <div data-testid="shell-groups-to-create">Groups to create</div>;
+    const { unmount } = render(
+      <SessionWizardShell {...baseProps({ groupsToCreate: toCreate, groupsToCreateCount: 2 })} />,
+    );
+    const groups = screen.getByTestId('ce-setup-section-groups');
+    expect(within(groups).getByRole('heading', { name: 'Groups' })).toBeInTheDocument();
+    expect(screen.getByTestId('ce-setup-summary-groups')).toHaveTextContent(
+      'Anyone creates groups · 2 groups to create',
+    );
+    fireEvent.click(screen.getByTestId('ce-setup-more-groups'));
+    const inOrder = [
+      within(groups).getByTestId('shell-groups-to-create'),
+      within(groups).getByLabelText('Who can create groups'),
+      within(groups).getByLabelText('Group tags'),
+      within(groups).getByLabelText('Most members in a group'),
+    ];
+    inOrder.slice(1).forEach((node, index) => expect(isAfter(inOrder[index], node)).toBe(true));
+    // Participation keeps none of them.
+    fireEvent.click(screen.getByTestId('ce-setup-more-participation'));
+    const participation = screen.getByTestId('ce-setup-section-participation');
+    expect(within(participation).queryByLabelText('Who can create groups')).not.toBeInTheDocument();
+    expect(screen.getByTestId('ce-setup-summary-participation')).not.toHaveTextContent(/groups/);
+    unmount();
+
+    // A decentralized session has no Worker-made groups and no size limit; its SBT groups stay under Access.
+    render(<SessionWizardShell {...baseProps({ isWorkerCanonical: false })} />);
+    fireEvent.click(screen.getByTestId('ce-setup-more-groups'));
+    expect(screen.getByTestId(E2E_TESTIDS.WIZARD_GROUP_CREATION_POLICY)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Most members in a group')).not.toBeInTheDocument();
+    expect(screen.getByTestId('ce-setup-summary-groups')).toHaveTextContent(/^Anyone creates groups$/);
   });
 
   it('keeps Manual input behind Participation, and only where the session’s Worker takes it', () => {

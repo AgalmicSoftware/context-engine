@@ -14,6 +14,7 @@ import { SETUP_CONTEXT_FILE_INPUT_ID } from './setup/SetupContextSources';
 import {
   SetupBasicsSection,
   SetupContextSection,
+  SetupGroupsSection,
   SetupParticipationSection,
   SetupQuestionsSection,
 } from './setup/SetupContentSections';
@@ -53,6 +54,9 @@ export type SessionWizardShellProps = {
   /** The Context section's files (before Create) and what adds them after it. */
   contextSources?: React.ReactNode;
   contextPublisher?: React.ReactNode;
+  /** A Session Worker's groups for Create to make, and how many there are. */
+  groupsToCreate?: React.ReactNode;
+  groupsToCreateCount?: number;
   encryptionPanelProps: EncryptionPanelProps;
   /** On-chain SBT defaults (tags, featured SBTs) shown under the gates. */
   sbtFieldKeys: string[];
@@ -71,6 +75,7 @@ const CLOSED_SECTIONS: Record<SetupSectionKey, boolean> = {
   basics: true,
   context: false,
   questions: false,
+  groups: false,
   participation: false,
   results: false,
   access: false,
@@ -97,6 +102,8 @@ const SessionWizardShell = ({
   questionsSuggest = null,
   contextSources = null,
   contextPublisher = null,
+  groupsToCreate = null,
+  groupsToCreateCount = 0,
   encryptionPanelProps,
   sbtFieldKeys,
   hostingQuick,
@@ -146,6 +153,12 @@ const SessionWizardShell = ({
             fileInputId={contextSources ? SETUP_CONTEXT_FILE_INPUT_ID : ''}
           />
           <SetupQuestionsSection {...section('questions')} publisher={questionsPublisher} suggest={questionsSuggest} />
+          <SetupGroupsSection
+            {...section('groups')}
+            workerHosted={isWorkerCanonical}
+            toCreate={groupsToCreate}
+            toCreateCount={groupsToCreateCount}
+          />
           <SetupParticipationSection
             {...section('participation')}
             workerHosted={isWorkerCanonical}

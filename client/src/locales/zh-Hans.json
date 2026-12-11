@@ -429,6 +429,7 @@
   "Admins and the member": "管理员和成员本人",
   "Admins can remove members. Members can’t leave.": "管理员可以移除成员。成员不能退出。",
   "Admins copy the `?mode=groupRecording` link, one per breakout room, with “Copy group recorder link” under Join or on the settings page; it keeps any Worker pin, and other `mode` values are ignored and removed.": "管理员可以在“加入”下方或设置页面中，通过“复制小组录音器链接”复制 `?mode=groupRecording` 链接，每个分组讨论室一个；该链接会保留任何 Worker 固定设置，其他 `mode` 值会被忽略并移除。",
+  "Admins create groups": "管理员创建群组",
   "Admins get Regenerate interview opening, which writes a new generated opening when they choose.": "管理员会看到“重新生成访谈开场白”，可在需要时生成新的开场白。",
   "Admins of {group}": "“{group}”的管理员",
   "Admins only": "仅管理员",
@@ -578,6 +579,7 @@
   "Any: people who meet at least one rule. All: only people who meet every rule.": "任一：满足至少一条规则的人。全部：只有满足每一条规则的人。",
   "Anyone can ask": "任何人都可以提问",
   "Anyone can see all answers": "任何人都可查看所有回答",
+  "Anyone creates groups": "任何人都可创建群组",
   "Anyone in the session": "会话中的任何人",
   "Anyone in the session: every signed-in participant can start a group for others to join. Admins only: only admins start groups, and participants join them.": "会话中的任何人：每位已登录的参与者都可以发起群组供他人加入。仅管理员：只有管理员可以发起群组，参与者加入这些群组。",
   "Anyone signed in can join, with or without the link.": "任何已登录的人都可以加入，无论是否持有链接。",
@@ -1337,7 +1339,6 @@
   "Create failed.": "创建失败。",
   "Create fresh Lit authority": "创建新的 Lit 授权",
   "Create group": "创建群组",
-  "Create groups below to control who can access context, questions, results, and other session information. Group membership is linked to each participant’s passkey login, so you can restrict information to selected groups.": "在下方创建群组，以控制谁可以访问背景资料、问题、结果和其他会话信息。群组成员身份与每位参与者的通行密钥登录相关联，因此你可以只向所选群组提供信息。",
   "Create login file": "创建登录文件",
   "Create login file<screenReader> with a password</screenReader>": "创建登录文件<screenReader>（带密码）</screenReader>",
   "Create passkey": "创建通行密钥",
@@ -1590,7 +1591,6 @@
   "Each admin runs this group as a session admin can: they edit it, add and remove its members and admins, set its codes or password, and delete it. A group keeps at least one admin. On-chain groups have one.": "每位管理员都能像会话管理员一样管理此群组：编辑群组、添加和移除成员及管理员、设置邀请码或密码，以及删除群组。一个群组至少保留一名管理员。链上群组只有一名管理员。",
   "Each column is a sub-section of {columnArea}; each row, a sub-section of {rowArea}. A square holds the notes on where the two meet. Each note is an opportunity or a risk at an intensity from 1 to 10; the number adds the opportunities and subtracts the risks. Pick a heading to highlight its column or row.": "每一列是{columnArea}的一个子部分；每一行是{rowArea}的一个子部分。每个方格收录两者交汇处的笔记。每条笔记都是一个机遇或一个风险，强度从 1 到 10；方格中的数字为机遇之和减去风险之和。选择一个标题，即可高亮对应的列或行。",
   "Each file shows who added it, and admins can remove any of them. Only admins add links.": "每个文件都会显示添加者，管理员可以移除其中任何文件。只有管理员可以添加链接。",
-  "Each group gets the same choices and fields as when you create one on the session page. Groups are made after this session’s Worker is deployed and verified.": "每个群组的选项和字段与你在会话页面上创建群组时相同。群组会在此会话的 Worker 部署并验证后创建。",
   "Each participant can receive 0.0002 test ETH while their balance is under 0.001, up to 3 times a day.": "当参与者余额低于 0.001 时，每人每天最多可领取 3 次 0.0002 测试 ETH。",
   "Each person needs their own invite to join the group.": "每个人都需要自己的邀请才能加入群组。",
   "Each person scans their own code with their phone. It opens this session with their answers drafted from what they said, for them to check. Their part goes straight from this screen to their phone, where the session’s AI drafts their answers from it. Nothing is saved until they submit. On a video call, share your screen. If one person has two labels, drag one onto the other (on a touch screen, hold it still first), or choose Same person as in their code; × splits them again.": "每个人用自己的手机扫描自己的二维码。它会打开此会话，并根据他们说过的话起草回答，供他们检查。他们的部分会直接从此屏幕传到他们的手机，会话的 AI 会在手机上据此起草回答。在他们提交之前，不会保存任何内容。视频通话时，请共享你的屏幕。如果同一个人有两个标签，请将其中一个拖到另一个上（在触摸屏上，请先按住不动），或在其二维码中选择“同一人”；点 × 可再次拆分。",
@@ -2093,6 +2093,7 @@
   "Groups are unavailable right now.": "群组暂时不可用。",
   "Groups can’t be created here because this session’s settings could not be read.": "此处无法创建群组，因为无法读取此会话的设置。",
   "Groups can’t be shown because this session’s settings could not be read.": "无法显示群组，因为无法读取此会话的设置。",
+  "Groups decide who can read context, questions, results and other session information; membership follows each participant’s passkey sign-in. Each group gets the same choices and fields as when you create one on the session page, and is made after this session’s Worker is deployed and verified.": "群组决定谁可以阅读背景资料、问题、结果和其他会话信息；成员身份与每位参与者的通行密钥登录相关联。每个群组的选项和字段与你在会话页面上创建群组时相同，并会在此会话的 Worker 部署并验证后创建。",
   "Groups organize people by membership, roles, and permissions. Worker-hosted sessions use Worker Groups; chain-backed sessions can use Soulbound tokens (non-transferable NFTs). Groups can create private spaces for collective action and decision-making.": "群组按成员身份、角色和权限来组织人员。由 Worker 托管的会话使用 Worker 群组；基于区块链的会话可以使用灵魂绑定代币（不可转让的 NFT）。群组可以为集体行动和决策创建私密空间。",
   "Groups that may fit your answers. Each suggestion is marked a strong, moderate or weak fit. Tick the ones you want; ticked groups are joined when you submit.": "可能与你的回答契合的群组。每条推荐都会标为高度、中度或低度契合。勾选你想加入的群组；提交时会加入已勾选的群组。",
   "Groups to create": "要创建的群组",
@@ -4169,7 +4170,6 @@
   "Session": "会话",
   "Session \"{slug}\" has a different canonical worker identity ({changes}). Trust and replace the previously pinned identity?": "会话“{slug}”的规范 Worker 身份不同（{changes}）。是否信任并替换之前固定的身份？",
   "Session \"{slug}\" is pinned to Worker {pinned}. The restore target is {target}. Trust this different Worker for restoring the backup?": "会话“{slug}”已固定到 Worker {pinned}。恢复目标为 {target}。是否信任这个不同的 Worker 来恢复备份？",
-  "Session Access": "会话访问",
   "Session Access · Advanced hybrid": "会话访问 · 高级混合模式",
   "Session Admin": "会话管理",
   "Session Agent": "Session Agent",
@@ -5946,7 +5946,6 @@
   "adding a link or a file": "添加链接或文件",
   "adding to the context": "添加到背景资料",
   "admin only": "仅管理员",
-  "admins create groups": "管理员创建群组",
   "admins only": "仅管理员",
   "after each part": "每段之后",
   "agree": "一致",
@@ -5960,7 +5959,6 @@
   "answers to {count} question with too few answers | answers to {count} questions with too few answers": {
     "other": "{count} 个回答过少的问题的回答"
   },
-  "anyone creates groups": "任何人都可创建群组",
   "app {release}": "应用 {release}",
   "ar://<txId> or https://arweave.net/<txId>": "ar://<txId> 或 https://arweave.net/<txId>",
   "arXiv:{id}": "arXiv:{id}",
@@ -6273,6 +6271,9 @@
   "{count} group member with no address | {count} group members with no address": {
     "other": "{count} 名无地址的群组成员"
   },
+  "{count} group to create | {count} groups to create": {
+    "other": "待创建群组 {count} 个"
+  },
   "{count} group | {count} groups": {
     "other": "{count} 个群组"
   },
@@ -6483,7 +6484,7 @@
   "{error} Your deploy grant was not used. It will work once the sponsor sets these on their Worker.": "{error}你的部署授权未被使用。赞助方在其 Worker 上设置这些项后即可使用。",
   "{fast} and {thinking}": "{fast} 和 {thinking}",
   "{field}: {error}": "{field}：{error}",
-  "{fileAccessHelp} Groups set up under Access and identity are made at Create, before these files are added.": "{fileAccessHelp}在“访问与身份”下设置的群组会在“创建”时生成，然后才添加这些文件。",
+  "{fileAccessHelp} Groups set up in the Groups section are made at Create, before these files are added.": "{fileAccessHelp}在“群组”部分设置的群组会在“创建”时生成，然后才添加这些文件。",
   "{fileName} has a <withHelp>password.</withHelp>": "{fileName} <withHelp>设有密码。</withHelp>",
   "{fileName} has a password.": "{fileName} 设有密码。",
   "{gates} control who can decrypt locked fields and access sponsored AI and other protected resources. Leave this open for a public link, or attach {sbt} {gatesLower} for members-only access.": "{gates}决定谁可以解密锁定的字段，以及使用赞助 AI 和其他受保护的资源。如需公开链接，请保持开放；如需仅限成员访问，请附加基于{sbt}的{gatesLower}。",

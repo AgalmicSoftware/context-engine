@@ -437,6 +437,7 @@
   "Admins and the member": "Administratörer och medlemmen",
   "Admins can remove members. Members can’t leave.": "Administratörer kan ta bort medlemmar. Medlemmar kan inte lämna.",
   "Admins copy the `?mode=groupRecording` link, one per breakout room, with “Copy group recorder link” under Join or on the settings page; it keeps any Worker pin, and other `mode` values are ignored and removed.": "Administratörer kopierar länken med `?mode=groupRecording`, en per grupprum, med ”Kopiera länk för gruppinspelning” under Gå med eller på inställningssidan; en fäst Worker behålls, och andra värden för `mode` ignoreras och tas bort.",
+  "Admins create groups": "Administratörer skapar grupper",
   "Admins get Regenerate interview opening, which writes a new generated opening when they choose.": "Administratörer får Generera ny intervjuinledning, som skriver en ny genererad inledning när de vill.",
   "Admins of {group}": "Administratörer för {group}",
   "Admins only": "Bara administratörer",
@@ -586,6 +587,7 @@
   "Any: people who meet at least one rule. All: only people who meet every rule.": "Någon regel: personer som uppfyller minst en. Varje regel: bara personer som uppfyller alla.",
   "Anyone can ask": "Vem som helst kan fråga",
   "Anyone can see all answers": "Alla kan se alla svar",
+  "Anyone creates groups": "Alla skapar grupper",
   "Anyone in the session": "Alla i sessionen",
   "Anyone in the session: every signed-in participant can start a group for others to join. Admins only: only admins start groups, and participants join them.": "Alla i sessionen: varje inloggad deltagare kan starta en grupp som andra kan gå med i. Bara administratörer: bara administratörer startar grupper, och deltagarna går med i dem.",
   "Anyone signed in can join, with or without the link.": "Alla inloggade kan gå med, med eller utan länken.",
@@ -1345,7 +1347,6 @@
   "Create failed.": "Det gick inte att skapa.",
   "Create fresh Lit authority": "Skapa ny Lit-auktoritet",
   "Create group": "Skapa grupp",
-  "Create groups below to control who can access context, questions, results, and other session information. Group membership is linked to each participant’s passkey login, so you can restrict information to selected groups.": "Skapa grupper nedan för att styra vem som kommer åt kontext, frågor, resultat och annan sessionsinformation. Gruppmedlemskap är kopplat till varje deltagares inloggning med lösennyckel, så du kan begränsa information till utvalda grupper.",
   "Create login file": "Skapa inloggningsfil",
   "Create login file<screenReader> with a password</screenReader>": "Skapa inloggningsfil<screenReader> med ett lösenord</screenReader>",
   "Create passkey": "Skapa lösennyckel",
@@ -1601,7 +1602,6 @@
   "Each admin runs this group as a session admin can: they edit it, add and remove its members and admins, set its codes or password, and delete it. A group keeps at least one admin. On-chain groups have one.": "Varje administratör sköter gruppen på samma sätt som en sessionsadministratör: redigerar den, lägger till och tar bort medlemmar och administratörer, anger koder eller lösenord och raderar den. En grupp har alltid minst en administratör. On-chain-grupper har en.",
   "Each column is a sub-section of {columnArea}; each row, a sub-section of {rowArea}. A square holds the notes on where the two meet. Each note is an opportunity or a risk at an intensity from 1 to 10; the number adds the opportunities and subtracts the risks. Pick a heading to highlight its column or row.": "Varje kolumn är ett delområde av {columnArea}, och varje rad ett delområde av {rowArea}. En ruta innehåller anteckningarna om var de två möts. Varje anteckning är en möjlighet eller en risk med en intensitet från 1 till 10; talet lägger ihop möjligheterna och drar av riskerna. Välj en rubrik för att markera dess kolumn eller rad.",
   "Each file shows who added it, and admins can remove any of them. Only admins add links.": "Varje fil visar vem som lade till den, och administratörer kan ta bort vilken som helst av dem. Bara administratörer lägger till länkar.",
-  "Each group gets the same choices and fields as when you create one on the session page. Groups are made after this session’s Worker is deployed and verified.": "Varje grupp får samma val och fält som när du skapar en på sessionssidan. Grupperna skapas efter att sessionens Worker har driftsatts och verifierats.",
   "Each participant can receive 0.0002 test ETH while their balance is under 0.001, up to 3 times a day.": "Varje deltagare kan få 0.0002 test-ETH medan saldot är under 0.001, upp till 3 gånger om dagen.",
   "Each person needs their own invite to join the group.": "Varje person behöver en egen inbjudan för att gå med i gruppen.",
   "Each person scans their own code with their phone. It opens this session with their answers drafted from what they said, for them to check. Their part goes straight from this screen to their phone, where the session’s AI drafts their answers from it. Nothing is saved until they submit. On a video call, share your screen. If one person has two labels, drag one onto the other (on a touch screen, hold it still first), or choose Same person as in their code; × splits them again.": "Varje person skannar sin egen kod med sin telefon. Den öppnar sessionen med svar som skrivits utifrån det de sa, så att de kan kontrollera dem. Deras del går direkt från den här skärmen till deras telefon, där sessionens AI skriver utkast till svar utifrån den. Inget sparas förrän de skickar in. I ett videosamtal delar du din skärm. Om en person har två etiketter drar du den ena till den andra (på en pekskärm håller du den stilla först) eller väljer Samma person som i deras kod; × delar upp dem igen.",
@@ -2107,6 +2107,7 @@
   "Groups are unavailable right now.": "Grupper är inte tillgängliga just nu.",
   "Groups can’t be created here because this session’s settings could not be read.": "Grupper kan inte skapas här eftersom sessionens inställningar inte kunde läsas.",
   "Groups can’t be shown because this session’s settings could not be read.": "Grupper kan inte visas eftersom sessionens inställningar inte kunde läsas.",
+  "Groups decide who can read context, questions, results and other session information; membership follows each participant’s passkey sign-in. Each group gets the same choices and fields as when you create one on the session page, and is made after this session’s Worker is deployed and verified.": "Grupper avgör vem som kan läsa kontext, frågor, resultat och annan sessionsinformation; medlemskap följer varje deltagares inloggning med lösennyckel. Varje grupp får samma val och fält som när du skapar en på sessionssidan, och skapas efter att sessionens Worker har driftsatts och verifierats.",
   "Groups organize people by membership, roles, and permissions. Worker-hosted sessions use Worker Groups; chain-backed sessions can use Soulbound tokens (non-transferable NFTs). Groups can create private spaces for collective action and decision-making.": "Grupper organiserar människor efter medlemskap, roller och behörigheter. Sessioner som körs på en Worker använder Worker-grupper; kedjebaserade sessioner kan använda Soulbound Tokens (icke-överförbara NFT:er). Grupper kan skapa privata utrymmen för kollektivt handlande och beslutsfattande.",
   "Groups that may fit your answers. Each suggestion is marked a strong, moderate or weak fit. Tick the ones you want; ticked groups are joined when you submit.": "Grupper som kan passa dina svar. Varje förslag är markerat som stark, måttlig eller svag matchning. Markera dem du vill ha; markerade grupper går du med i när du skickar in.",
   "Groups to create": "Grupper att skapa",
@@ -4204,7 +4205,6 @@
   "Session": "Session",
   "Session \"{slug}\" has a different canonical worker identity ({changes}). Trust and replace the previously pinned identity?": "Sessionen ”{slug}” har en annan kanonisk worker-identitet ({changes}). Vill du lita på den och ersätta den tidigare fästa identiteten?",
   "Session \"{slug}\" is pinned to Worker {pinned}. The restore target is {target}. Trust this different Worker for restoring the backup?": "Sessionen ”{slug}” är fäst vid Worker {pinned}. Målet för återställningen är {target}. Vill du lita på den här andra Workern för att återställa säkerhetskopian?",
-  "Session Access": "Sessionsåtkomst",
   "Session Access · Advanced hybrid": "Sessionsåtkomst · Avancerad hybrid",
   "Session Admin": "Sessionsadministration",
   "Session Agent": "Session Agent",
@@ -6000,7 +6000,6 @@
   "adding a link or a file": "att lägga till en länk eller en fil",
   "adding to the context": "att lägga till i kontexten",
   "admin only": "bara administratörer",
-  "admins create groups": "administratörer skapar grupper",
   "admins only": "bara administratörer",
   "after each part": "efter varje del",
   "agree": "eniga",
@@ -6015,7 +6014,6 @@
     "one": "svar på {count} fråga med för få svar",
     "other": "svar på {count} frågor med för få svar"
   },
-  "anyone creates groups": "alla skapar grupper",
   "app {release}": "app {release}",
   "ar://<txId> or https://arweave.net/<txId>": "ar://<txId> eller https://arweave.net/<txId>",
   "arXiv:{id}": "arXiv:{id}",
@@ -6358,6 +6356,10 @@
     "one": "{count} gruppmedlem utan adress",
     "other": "{count} gruppmedlemmar utan adress"
   },
+  "{count} group to create | {count} groups to create": {
+    "one": "{count} grupp att skapa",
+    "other": "{count} grupper att skapa"
+  },
   "{count} group | {count} groups": {
     "one": "{count} grupp",
     "other": "{count} grupper"
@@ -6630,7 +6632,7 @@
   "{error} Your deploy grant was not used. It will work once the sponsor sets these on their Worker.": "{error} Ditt driftsättningstillstånd användes inte. Det fungerar när sponsorn har angett dessa på sin Worker.",
   "{fast} and {thinking}": "{fast} och {thinking}",
   "{field}: {error}": "{field}: {error}",
-  "{fileAccessHelp} Groups set up under Access and identity are made at Create, before these files are added.": "{fileAccessHelp} Grupper som konfigureras under Åtkomst och identitet skapas vid Skapa, innan de här filerna läggs till.",
+  "{fileAccessHelp} Groups set up in the Groups section are made at Create, before these files are added.": "{fileAccessHelp} Grupper som konfigureras i avsnittet Grupper skapas vid Skapa, innan de här filerna läggs till.",
   "{fileName} has a <withHelp>password.</withHelp>": "{fileName} har ett <withHelp>lösenord.</withHelp>",
   "{fileName} has a password.": "{fileName} har ett lösenord.",
   "{gates} control who can decrypt locked fields and access sponsored AI and other protected resources. Leave this open for a public link, or attach {sbt} {gatesLower} for members-only access.": "{gates} styr vem som kan dekryptera låsta fält och komma åt sponsrad AI och andra skyddade resurser. Lämna detta öppet för en offentlig länk, eller koppla {gatesLower} till {sbt} så att bara medlemmar får åtkomst.",

@@ -437,6 +437,7 @@
   "Admins and the member": "Admins und das Mitglied",
   "Admins can remove members. Members can’t leave.": "Admins können Mitglieder entfernen. Mitglieder können nicht austreten.",
   "Admins copy the `?mode=groupRecording` link, one per breakout room, with “Copy group recorder link” under Join or on the settings page; it keeps any Worker pin, and other `mode` values are ignored and removed.": "Admins kopieren den Link `?mode=groupRecording`, einen pro Breakout-Raum, über „Link zur Gruppenaufnahme kopieren“ unter „Beitreten“ oder auf der Einstellungsseite; er behält eine eventuelle Worker-Fixierung bei, und andere `mode`-Werte werden ignoriert und entfernt.",
+  "Admins create groups": "Admins erstellen Gruppen",
   "Admins get Regenerate interview opening, which writes a new generated opening when they choose.": "Admins erhalten „Interview-Einstieg neu generieren“, womit sie bei Bedarf einen neuen generierten Einstieg schreiben lassen.",
   "Admins of {group}": "Admins von {group}",
   "Admins only": "Nur Admins",
@@ -586,6 +587,7 @@
   "Any: people who meet at least one rule. All: only people who meet every rule.": "Mindestens eine Regel: Personen, die mindestens eine Regel erfüllen. Jede Regel: nur Personen, die jede Regel erfüllen.",
   "Anyone can ask": "Alle dürfen fragen",
   "Anyone can see all answers": "Alle können alle Antworten sehen",
+  "Anyone creates groups": "Alle erstellen Gruppen",
   "Anyone in the session": "Alle in der Sitzung",
   "Anyone in the session: every signed-in participant can start a group for others to join. Admins only: only admins start groups, and participants join them.": "Alle in der Sitzung: Jede angemeldete teilnehmende Person kann eine Gruppe gründen, der andere beitreten. Nur Admins: Nur Admins gründen Gruppen, und Teilnehmende treten ihnen bei.",
   "Anyone signed in can join, with or without the link.": "Alle Angemeldeten können beitreten, mit oder ohne Link.",
@@ -1345,7 +1347,6 @@
   "Create failed.": "Erstellen fehlgeschlagen.",
   "Create fresh Lit authority": "Neue Lit-Autorität erstellen",
   "Create group": "Gruppe erstellen",
-  "Create groups below to control who can access context, questions, results, and other session information. Group membership is linked to each participant’s passkey login, so you can restrict information to selected groups.": "Erstellen Sie unten Gruppen, um festzulegen, wer auf Kontext, Fragen, Ergebnisse und andere Informationen der Sitzung zugreifen kann. Die Gruppenmitgliedschaft ist an die Passkey-Anmeldung jeder teilnehmenden Person gebunden, sodass Sie Informationen auf ausgewählte Gruppen beschränken können.",
   "Create login file": "Anmeldedatei erstellen",
   "Create login file<screenReader> with a password</screenReader>": "Anmeldedatei erstellen<screenReader> mit Passwort</screenReader>",
   "Create passkey": "Passkey erstellen",
@@ -1601,7 +1602,6 @@
   "Each admin runs this group as a session admin can: they edit it, add and remove its members and admins, set its codes or password, and delete it. A group keeps at least one admin. On-chain groups have one.": "Jeder Admin führt diese Gruppe so, wie es ein Sitzungsadmin kann: Er bearbeitet sie, fügt Mitglieder und Admins hinzu oder entfernt sie, legt ihre Codes oder ihr Passwort fest und löscht sie. Eine Gruppe behält mindestens einen Admin. On-Chain-Gruppen haben einen.",
   "Each column is a sub-section of {columnArea}; each row, a sub-section of {rowArea}. A square holds the notes on where the two meet. Each note is an opportunity or a risk at an intensity from 1 to 10; the number adds the opportunities and subtracts the risks. Pick a heading to highlight its column or row.": "Jede Spalte ist ein Teilbereich von {columnArea}, jede Zeile ein Teilbereich von {rowArea}. Ein Feld enthält die Notizen dazu, wo beide sich treffen. Jede Notiz ist eine Chance oder ein Risiko mit einer Intensität von 1 bis 10; die Zahl addiert die Chancen und zieht die Risiken ab. Wählen Sie eine Überschrift, um ihre Spalte oder Zeile hervorzuheben.",
   "Each file shows who added it, and admins can remove any of them. Only admins add links.": "Bei jeder Datei steht, wer sie hinzugefügt hat, und Admins können jede davon entfernen. Nur Admins fügen Links hinzu.",
-  "Each group gets the same choices and fields as when you create one on the session page. Groups are made after this session’s Worker is deployed and verified.": "Jede Gruppe erhält dieselben Optionen und Felder wie beim Erstellen auf der Sitzungsseite. Die Gruppen werden angelegt, nachdem der Worker dieser Sitzung bereitgestellt und verifiziert ist.",
   "Each participant can receive 0.0002 test ETH while their balance is under 0.001, up to 3 times a day.": "Jede teilnehmende Person kann 0,0002 Test-ETH erhalten, solange ihr Guthaben unter 0,001 liegt, bis zu 3-mal am Tag.",
   "Each person needs their own invite to join the group.": "Jede Person braucht ihre eigene Einladung, um der Gruppe beizutreten.",
   "Each person scans their own code with their phone. It opens this session with their answers drafted from what they said, for them to check. Their part goes straight from this screen to their phone, where the session’s AI drafts their answers from it. Nothing is saved until they submit. On a video call, share your screen. If one person has two labels, drag one onto the other (on a touch screen, hold it still first), or choose Same person as in their code; × splits them again.": "Jede Person scannt ihren eigenen Code mit ihrem Handy. Er öffnet diese Sitzung mit Antworten, die aus ihren Worten entworfen wurden und die sie prüfen kann. Ihr Teil geht direkt von diesem Bildschirm auf ihr Handy, wo die KI der Sitzung daraus ihre Antworten entwirft. Nichts wird gespeichert, bevor sie absendet. Teilen Sie bei einem Videoanruf Ihren Bildschirm. Hat eine Person zwei Bezeichnungen, ziehen Sie eine auf die andere (auf einem Touchscreen zuerst kurz still halten) oder wählen Sie in ihrem Code „Dieselbe Person wie“; × trennt sie wieder.",
@@ -2107,6 +2107,7 @@
   "Groups are unavailable right now.": "Gruppen sind gerade nicht verfügbar.",
   "Groups can’t be created here because this session’s settings could not be read.": "Hier können keine Gruppen erstellt werden, weil die Einstellungen dieser Sitzung nicht gelesen werden konnten.",
   "Groups can’t be shown because this session’s settings could not be read.": "Gruppen können nicht angezeigt werden, weil die Einstellungen dieser Sitzung nicht gelesen werden konnten.",
+  "Groups decide who can read context, questions, results and other session information; membership follows each participant’s passkey sign-in. Each group gets the same choices and fields as when you create one on the session page, and is made after this session’s Worker is deployed and verified.": "Gruppen legen fest, wer Kontext, Fragen, Ergebnisse und andere Informationen der Sitzung lesen kann; die Mitgliedschaft folgt der Passkey-Anmeldung jeder teilnehmenden Person. Jede Gruppe erhält dieselben Optionen und Felder wie beim Erstellen auf der Sitzungsseite und wird angelegt, nachdem der Worker dieser Sitzung bereitgestellt und verifiziert ist.",
   "Groups organize people by membership, roles, and permissions. Worker-hosted sessions use Worker Groups; chain-backed sessions can use Soulbound tokens (non-transferable NFTs). Groups can create private spaces for collective action and decision-making.": "Gruppen ordnen Menschen nach Mitgliedschaft, Rollen und Berechtigungen. Vom Worker gehostete Sitzungen nutzen Worker-Gruppen; Chain-basierte Sitzungen können Soulbound Tokens (nicht übertragbare NFTs) nutzen. Gruppen können private Räume für gemeinsames Handeln und Entscheiden schaffen.",
   "Groups that may fit your answers. Each suggestion is marked a strong, moderate or weak fit. Tick the ones you want; ticked groups are joined when you submit.": "Gruppen, die zu Ihren Antworten passen könnten. Jeder Vorschlag ist mit „Passt gut“, „Passt mäßig“ oder „Passt kaum“ markiert. Setzen Sie bei den gewünschten ein Häkchen; markierten Gruppen treten Sie beim Absenden bei.",
   "Groups to create": "Zu erstellende Gruppen",
@@ -4204,7 +4205,6 @@
   "Session": "Sitzung",
   "Session \"{slug}\" has a different canonical worker identity ({changes}). Trust and replace the previously pinned identity?": "Die Sitzung „{slug}“ hat eine andere kanonische Worker-Identität ({changes}). Der neuen Identität vertrauen und die zuvor fixierte ersetzen?",
   "Session \"{slug}\" is pinned to Worker {pinned}. The restore target is {target}. Trust this different Worker for restoring the backup?": "Die Sitzung „{slug}“ ist an den Worker {pinned} gebunden. Das Wiederherstellungsziel ist {target}. Diesem anderen Worker für die Wiederherstellung des Backups vertrauen?",
-  "Session Access": "Sitzungszugang",
   "Session Access · Advanced hybrid": "Sitzungszugang · Hybrid (erweitert)",
   "Session Admin": "Sitzungsadmin",
   "Session Agent": "Session Agent",
@@ -6000,7 +6000,6 @@
   "adding a link or a file": "Link oder Datei hinzufügen",
   "adding to the context": "Zum Kontext hinzufügen",
   "admin only": "nur Admin",
-  "admins create groups": "Admins erstellen Gruppen",
   "admins only": "nur Admins",
   "after each part": "nach jedem Teil",
   "agree": "einig",
@@ -6015,7 +6014,6 @@
     "one": "Antworten auf {count} Frage mit zu wenigen Antworten",
     "other": "Antworten auf {count} Fragen mit zu wenigen Antworten"
   },
-  "anyone creates groups": "alle erstellen Gruppen",
   "app {release}": "App {release}",
   "ar://<txId> or https://arweave.net/<txId>": "ar://<txId> oder https://arweave.net/<txId>",
   "arXiv:{id}": "arXiv:{id}",
@@ -6358,6 +6356,10 @@
     "one": "{count} Gruppenmitglied ohne Adresse",
     "other": "{count} Gruppenmitglieder ohne Adresse"
   },
+  "{count} group to create | {count} groups to create": {
+    "one": "{count} Gruppe zu erstellen",
+    "other": "{count} Gruppen zu erstellen"
+  },
   "{count} group | {count} groups": {
     "one": "{count} Gruppe",
     "other": "{count} Gruppen"
@@ -6630,7 +6632,7 @@
   "{error} Your deploy grant was not used. It will work once the sponsor sets these on their Worker.": "{error} Ihre Deploy-Berechtigung wurde nicht verbraucht. Sie funktioniert, sobald der Sponsor diese Werte auf seinem Worker festlegt.",
   "{fast} and {thinking}": "{fast} und {thinking}",
   "{field}: {error}": "{field}: {error}",
-  "{fileAccessHelp} Groups set up under Access and identity are made at Create, before these files are added.": "{fileAccessHelp} Gruppen, die unter „Zugang und Identität“ eingerichtet sind, werden bei „Erstellen“ angelegt, bevor diese Dateien hinzugefügt werden.",
+  "{fileAccessHelp} Groups set up in the Groups section are made at Create, before these files are added.": "{fileAccessHelp} Gruppen, die im Abschnitt „Gruppen“ eingerichtet sind, werden bei „Erstellen“ angelegt, bevor diese Dateien hinzugefügt werden.",
   "{fileName} has a <withHelp>password.</withHelp>": "{fileName} hat ein <withHelp>Passwort.</withHelp>",
   "{fileName} has a password.": "{fileName} hat ein Passwort.",
   "{gates} control who can decrypt locked fields and access sponsored AI and other protected resources. Leave this open for a public link, or attach {sbt} {gatesLower} for members-only access.": "{gates} legen fest, wer gesperrte Felder entschlüsseln und gesponserte KI sowie andere geschützte Ressourcen nutzen kann. Lassen Sie dies für einen öffentlichen Link offen, oder fügen Sie {gatesLower} ({sbt}) hinzu, damit nur Mitglieder Zugang haben.",

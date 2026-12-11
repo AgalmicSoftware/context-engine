@@ -13,6 +13,7 @@ import {
   SetupBasicsSection,
   SetupContextSection,
   sessionLinksReadChars,
+  SetupGroupsSection,
   SetupParticipationSection,
   SetupQuestionsSection,
   readSetupQuestions,
@@ -119,6 +120,7 @@ const CLOSED: Record<SetupSectionKey, boolean> = {
   basics: true,
   context: false,
   questions: false,
+  groups: false,
   participation: false,
   results: false,
   access: false,
@@ -735,10 +737,14 @@ const SessionSettingsPage = ({
               </>
             }
           />
+          <SetupGroupsSection
+            {...section('groups')}
+            workerHosted={!onChain}
+            groupCeilingSupported={workerOffersGroupJoinChoices(saved)}
+          />
           <SetupParticipationSection
             {...section('participation')}
             workerHosted={!onChain}
-            groupCeilingSupported={workerOffersGroupJoinChoices(saved)}
             draftTextSupported={workerKeepsDraftText !== false}
             dataNoteSupported={onChain || workerTakesDataNote}
             // An on-chain session also sends its settings to its Worker, if it has one, which must take the key.

@@ -733,19 +733,103 @@ const toLocalDateTime = (value: unknown): string => {
 const GROUP_CREATION_HELP = tr(
   'Anyone in the session: every signed-in participant can start a group for others to join. Admins only: only admins start groups, and participants join them.',
 );
+const summarizeGroups = (draft: SetupSectionProps['draft'], toCreate = 0): string =>
+  [
+    normalizeGroupCreationPolicy(draft.groupCreationPolicy, DEFAULT_NEW_SESSION_GROUP_CREATION_POLICY) === 'admin_only'
+      ? tr('Admins create groups')
+      : tr('Anyone creates groups'),
+    toCreate ? trPlural(toCreate, '{count} group to create', '{count} groups to create', { count: toCreate }) : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+type GroupsProps = SetupSectionProps & {
+  /** The group size limit applies only to Worker-hosted sessions. */
+  workerHosted: boolean;
+  /** False when the session's Worker predates group join choices, which brought the ceiling. */
+  groupCeilingSupported?: boolean;
+  /** /new on a Session Worker: the groups Create makes, and how many there are. */
+  toCreate?: React.ReactNode;
+  toCreateCount?: number;
+};
+
+// Groups and the rules for making them. A decentralized session's SBT groups stay under Access and identity.
+export const SetupGroupsSection = ({
+  draft,
+  onChange,
+  open,
+  onToggle,
+  workerHosted,
+  groupCeilingSupported = true,
+  toCreate = null,
+  toCreateCount = 0,
+}: GroupsProps) => (
+  <SetupSection
+    sectionKey="groups"
+    title={tr('Groups')}
+    summary={summarizeGroups(draft, toCreateCount)}
+    open={open}
+    onToggle={onToggle}
+  >
+    {toCreate}
+    <SetupField id="ce-setup-group-creation" label={tr('Who can create groups')} help={GROUP_CREATION_HELP} inline>
+      <Input
+        id="ce-setup-group-creation"
+        type="select"
+        value={normalizeGroupCreationPolicy(draft.groupCreationPolicy, DEFAULT_NEW_SESSION_GROUP_CREATION_POLICY)}
+        aria-describedby={setupHelpId('ce-setup-group-creation')}
+        data-testid={E2E_TESTIDS.WIZARD_GROUP_CREATION_POLICY}
+        onChange={(event) => onChange(['groupCreationPolicy'], event.target.value)}
+      >
+        <option value="participants">{tr('Anyone in the session')}</option>
+        <option value="admin_only">{tr('Admins only')}</option>
+      </Input>
+    </SetupField>
+    <SetupField
+      id="ce-setup-group-tags"
+      label={tr('Group tags')}
+      help={tr('Suggested when someone creates a group. Separate with commas.')}
+    >
+      <Input
+        id="ce-setup-group-tags"
+        value={text(draft.defaultGroupTags)}
+        aria-describedby={setupHelpId('ce-setup-group-tags')}
+        onChange={(event) => onChange(['defaultGroupTags'], event.target.value)}
+      />
+    </SetupField>
+    {workerHosted && groupCeilingSupported ? (
+      <SetupField
+        id="ce-setup-group-member-ceiling"
+        inline
+        label={tr('Most members in a group')}
+        help={tr('The largest any group may be, up to {maxSize}. Leave blank for no limit.', {
+          maxSize: WORKER_GROUP_MEMBER_CEILING_MAX.toLocaleString(displayLocale('en-US')),
+        })}
+      >
+        <Input
+          id="ce-setup-group-member-ceiling"
+          type="number"
+          min="1"
+          max={WORKER_GROUP_MEMBER_CEILING_MAX}
+          step="1"
+          placeholder={tr('Unlimited')}
+          value={text(draft.groupMemberCeiling)}
+          aria-describedby={setupHelpId('ce-setup-group-member-ceiling')}
+          onChange={(event) => onChange(['groupMemberCeiling'], event.target.value)}
+        />
+      </SetupField>
+    ) : null}
+  </SetupSection>
+);
 
 export const summarizeParticipation = (draft: SetupSectionProps['draft']): string => {
   const interview = draft.interviewModeEnabled !== false;
-  const groups =
-    normalizeGroupCreationPolicy(draft.groupCreationPolicy, DEFAULT_NEW_SESSION_GROUP_CREATION_POLICY) === 'admin_only'
-      ? tr('admins create groups')
-      : tr('anyone creates groups');
   const endsAt = text(draft.sessionEndsAt).trim();
   const ends =
     endsAt && Number.isFinite(new Date(endsAt).getTime())
       ? tr('ends {time}', { time: new Date(endsAt).toLocaleString(displayLocale()) })
       : '';
-  return [interview ? tr('Voice interviews and AI prefill on') : tr('Voice interviews off'), groups, ends]
+  return [interview ? tr('Voice interviews and AI prefill on') : tr('Voice interviews off'), ends]
     .filter(Boolean)
     .join(' · ');
 };
@@ -776,8 +860,6 @@ type ParticipationProps = SetupSectionProps & {
   manualInputSupported?: boolean;
   /** False when the session's Worker predates keeping AI draft text for admins. */
   draftTextSupported?: boolean;
-  /** False when the session's Worker predates group join choices, which brought the ceiling. */
-  groupCeilingSupported?: boolean;
   /** False when the session's Worker would refuse the note on where research data goes. */
   dataNoteSupported?: boolean;
   /** False when the session's Worker would refuse gpt-live-1.1 as the interview voice model. */
@@ -797,7 +879,6 @@ export const SetupParticipationSection = ({
   workerHosted,
   manualInputSupported = false,
   draftTextSupported,
-  groupCeilingSupported = true,
   dataNoteSupported = true,
   gptLive11Supported = true,
   voiceContextSupported = null,
@@ -834,31 +915,6 @@ export const SetupParticipationSection = ({
         questionOrderSupported={questionOrderSupported}
       />
     ) : null}
-    <SetupField id="ce-setup-group-creation" label={tr('Who can create groups')} help={GROUP_CREATION_HELP} inline>
-      <Input
-        id="ce-setup-group-creation"
-        type="select"
-        value={normalizeGroupCreationPolicy(draft.groupCreationPolicy, DEFAULT_NEW_SESSION_GROUP_CREATION_POLICY)}
-        aria-describedby={setupHelpId('ce-setup-group-creation')}
-        data-testid={E2E_TESTIDS.WIZARD_GROUP_CREATION_POLICY}
-        onChange={(event) => onChange(['groupCreationPolicy'], event.target.value)}
-      >
-        <option value="participants">{tr('Anyone in the session')}</option>
-        <option value="admin_only">{tr('Admins only')}</option>
-      </Input>
-    </SetupField>
-    <SetupField
-      id="ce-setup-group-tags"
-      label={tr('Group tags')}
-      help={tr('Suggested when someone creates a group. Separate with commas.')}
-    >
-      <Input
-        id="ce-setup-group-tags"
-        value={text(draft.defaultGroupTags)}
-        aria-describedby={setupHelpId('ce-setup-group-tags')}
-        onChange={(event) => onChange(['defaultGroupTags'], event.target.value)}
-      />
-    </SetupField>
     {workerHosted ? (
       <>
         <SetupField
@@ -876,28 +932,6 @@ export const SetupParticipationSection = ({
             onChange={(event) => onChange(['sessionEndsAt'], event.target.value)}
           />
         </SetupField>
-        {groupCeilingSupported ? (
-          <SetupField
-            id="ce-setup-group-member-ceiling"
-            inline
-            label={tr('Most members in a group')}
-            help={tr('The largest any group may be, up to {maxSize}. Leave blank for no limit.', {
-              maxSize: WORKER_GROUP_MEMBER_CEILING_MAX.toLocaleString(displayLocale('en-US')),
-            })}
-          >
-            <Input
-              id="ce-setup-group-member-ceiling"
-              type="number"
-              min="1"
-              max={WORKER_GROUP_MEMBER_CEILING_MAX}
-              step="1"
-              placeholder={tr('Unlimited')}
-              value={text(draft.groupMemberCeiling)}
-              aria-describedby={setupHelpId('ce-setup-group-member-ceiling')}
-              onChange={(event) => onChange(['groupMemberCeiling'], event.target.value)}
-            />
-          </SetupField>
-        ) : null}
         <SetupAgentInstructionsField
           value={text(draft.agentInstructions)}
           onChange={(value) => onChange(['agentInstructions'], value)}

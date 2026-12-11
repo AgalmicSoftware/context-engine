@@ -35,7 +35,7 @@ async function main() {
     const picker = page.getByTestId(E2E_TESTIDS.WIZARD_SESSION_COLOR_SCHEME);
     await page.getByTestId('ce-setup-appearance-toggle').click();
     await picker.waitFor({ timeout: 30000 });
-    await page.getByTestId(`${E2E_TESTIDS.SETUP_MORE_PREFIX}participation`).click();
+    await page.getByTestId(`${E2E_TESTIDS.SETUP_MORE_PREFIX}groups`).click();
     const groupCreationPolicy = page.getByTestId(E2E_TESTIDS.WIZARD_GROUP_CREATION_POLICY);
     await groupCreationPolicy.waitFor({ timeout: 30000 });
 

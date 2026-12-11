@@ -11,7 +11,7 @@ import styles from './SessionSetup.module.scss';
 import { tr, trPlural } from '../../../utilities/i18n/translate';
 
 export type SetupSectionKey =
-  'basics' | 'context' | 'questions' | 'participation' | 'results' | 'access' | 'hosting' | 'ai';
+  'basics' | 'context' | 'questions' | 'groups' | 'participation' | 'results' | 'access' | 'hosting' | 'ai';
 
 export const setupSectionDomId = (key: SetupSectionKey) => `ce-setup-${key}`;
 /** The screen-reader copy of a field's "?" help; inputs name it in aria-describedby. */

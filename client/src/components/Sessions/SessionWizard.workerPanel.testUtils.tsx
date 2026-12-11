@@ -395,7 +395,7 @@ const getWizardResourceCard = (resourceKey: string) =>
   screen
     .getAllByTestId(E2E_TESTIDS.WIZARD_RESOURCE_CARD)
     .find((card) => card.getAttribute('data-ce-resource-key') === resourceKey);
-const SETUP_SECTION_KEYS = ['context', 'questions', 'participation', 'results', 'access', 'hosting', 'ai'];
+const SETUP_SECTION_KEYS = ['context', 'questions', 'groups', 'participation', 'results', 'access', 'hosting', 'ai'];
 // Every setup section but Basics starts closed behind its More button.
 const openSetupSection = (key: string) => {
   const toggle = screen.queryByTestId(`ce-setup-more-${key}`);

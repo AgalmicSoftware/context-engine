@@ -437,6 +437,7 @@
   "Admins and the member": "एडमिन और सदस्य",
   "Admins can remove members. Members can’t leave.": "एडमिन सदस्यों को हटा सकते हैं। सदस्य नहीं छोड़ सकते।",
   "Admins copy the `?mode=groupRecording` link, one per breakout room, with “Copy group recorder link” under Join or on the settings page; it keeps any Worker pin, and other `mode` values are ignored and removed.": "एडमिन हर ब्रेकआउट रूम के लिए एक `?mode=groupRecording` लिंक, “जुड़ें” के अंतर्गत या सेटिंग पेज पर “समूह रिकॉर्डर लिंक कॉपी करें” से कॉपी करते हैं; इसमें Worker पिन बना रहता है, और `mode` के अन्य मान अनदेखे करके हटा दिए जाते हैं।",
+  "Admins create groups": "एडमिन समूह बनाते हैं",
   "Admins get Regenerate interview opening, which writes a new generated opening when they choose.": "एडमिन को “इंटरव्यू की शुरुआत दोबारा बनाएँ” मिलता है, जो उनके चाहने पर एक नई शुरुआत लिखता है।",
   "Admins of {group}": "{group} के एडमिन",
   "Admins only": "केवल एडमिन",
@@ -586,6 +587,7 @@
   "Any: people who meet at least one rule. All: only people who meet every rule.": "कोई भी: वे लोग जो कम से कम एक नियम पूरा करते हैं। सभी: केवल वे लोग जो हर नियम पूरा करते हैं।",
   "Anyone can ask": "कोई भी पूछ सकता है",
   "Anyone can see all answers": "कोई भी सभी उत्तर देख सकता है",
+  "Anyone creates groups": "कोई भी समूह बनाता है",
   "Anyone in the session": "सत्र में कोई भी",
   "Anyone in the session: every signed-in participant can start a group for others to join. Admins only: only admins start groups, and participants join them.": "सत्र में कोई भी: साइन इन किया हर प्रतिभागी दूसरों के जुड़ने के लिए समूह शुरू कर सकता है। केवल एडमिन: केवल एडमिन समूह शुरू करते हैं, और प्रतिभागी उनमें शामिल होते हैं।",
   "Anyone signed in can join, with or without the link.": "साइन इन किया हुआ कोई भी व्यक्ति जुड़ सकता है, लिंक के साथ या उसके बिना।",
@@ -1345,7 +1347,6 @@
   "Create failed.": "बनाना विफल रहा।",
   "Create fresh Lit authority": "नई Lit अथॉरिटी बनाएँ",
   "Create group": "समूह बनाएँ",
-  "Create groups below to control who can access context, questions, results, and other session information. Group membership is linked to each participant’s passkey login, so you can restrict information to selected groups.": "संदर्भ, प्रश्न, परिणाम और सत्र की अन्य जानकारी तक किसकी पहुँच हो, यह तय करने के लिए नीचे समूह बनाएँ। समूह की सदस्यता हर प्रतिभागी के पासकी लॉगिन से जुड़ी होती है, इसलिए आप जानकारी को चुने हुए समूहों तक सीमित कर सकते हैं।",
   "Create login file": "लॉगिन फ़ाइल बनाएँ",
   "Create login file<screenReader> with a password</screenReader>": "लॉगिन फ़ाइल बनाएँ<screenReader>, पासवर्ड के साथ</screenReader>",
   "Create passkey": "पासकी बनाएँ",
@@ -1601,7 +1602,6 @@
   "Each admin runs this group as a session admin can: they edit it, add and remove its members and admins, set its codes or password, and delete it. A group keeps at least one admin. On-chain groups have one.": "हर एडमिन इस समूह को वैसे ही चलाता है जैसे सत्र एडमिन चला सकता है: वह इसे संपादित करता है, इसके सदस्य और एडमिन जोड़ता और हटाता है, इसके कोड या पासवर्ड सेट करता है, और इसे हटा सकता है। समूह में कम से कम एक एडमिन रहता है। ऑन-चेन समूहों में एक ही होता है।",
   "Each column is a sub-section of {columnArea}; each row, a sub-section of {rowArea}. A square holds the notes on where the two meet. Each note is an opportunity or a risk at an intensity from 1 to 10; the number adds the opportunities and subtracts the risks. Pick a heading to highlight its column or row.": "हर कॉलम {columnArea} का एक उप-भाग है; हर पंक्ति {rowArea} का एक उप-भाग। हर खाने में वे नोट हैं जो बताते हैं कि दोनों कहाँ मिलते हैं। हर नोट 1 से 10 की तीव्रता वाला एक अवसर या जोखिम है; संख्या अवसरों को जोड़ती है और जोखिमों को घटाती है। किसी शीर्षक को चुनकर उसका कॉलम या पंक्ति हाइलाइट करें।",
   "Each file shows who added it, and admins can remove any of them. Only admins add links.": "हर फ़ाइल दिखाती है कि उसे किसने जोड़ा, और एडमिन इनमें से कोई भी हटा सकते हैं। लिंक केवल एडमिन जोड़ते हैं।",
-  "Each group gets the same choices and fields as when you create one on the session page. Groups are made after this session’s Worker is deployed and verified.": "हर समूह को वही विकल्प और फ़ील्ड मिलते हैं जो सत्र पेज पर समूह बनाते समय मिलते हैं। समूह इस सत्र का Worker डिप्लॉय और सत्यापित होने के बाद बनते हैं।",
   "Each participant can receive 0.0002 test ETH while their balance is under 0.001, up to 3 times a day.": "हर प्रतिभागी को, जब तक उसका बैलेंस 0.001 से कम है, दिन में 3 बार तक 0.0002 टेस्ट ETH मिल सकता है।",
   "Each person needs their own invite to join the group.": "समूह से जुड़ने के लिए हर व्यक्ति को अपना अलग आमंत्रण चाहिए।",
   "Each person scans their own code with their phone. It opens this session with their answers drafted from what they said, for them to check. Their part goes straight from this screen to their phone, where the session’s AI drafts their answers from it. Nothing is saved until they submit. On a video call, share your screen. If one person has two labels, drag one onto the other (on a touch screen, hold it still first), or choose Same person as in their code; × splits them again.": "हर व्यक्ति अपने फ़ोन से अपना कोड स्कैन करता है। इससे यह सत्र खुलता है, जिसमें उनकी कही बातों से उनके उत्तरों के ड्राफ़्ट बने होते हैं, ताकि वे उन्हें जाँच सकें। उनका हिस्सा इस स्क्रीन से सीधे उनके फ़ोन पर जाता है, जहाँ सत्र का AI उससे उनके उत्तरों के ड्राफ़्ट बनाता है। जब तक वे जमा नहीं करते, कुछ भी सहेजा नहीं जाता। वीडियो कॉल पर अपनी स्क्रीन साझा करें। अगर एक व्यक्ति के दो लेबल हैं, तो एक को दूसरे पर खींचें (टच स्क्रीन पर पहले उसे दबाए रखें), या उनके कोड में “वही व्यक्ति है” चुनें; × उन्हें फिर से अलग करता है।",
@@ -2107,6 +2107,7 @@
   "Groups are unavailable right now.": "समूह अभी उपलब्ध नहीं हैं।",
   "Groups can’t be created here because this session’s settings could not be read.": "यहाँ समूह नहीं बनाए जा सकते, क्योंकि इस सत्र की सेटिंग पढ़ी नहीं जा सकीं।",
   "Groups can’t be shown because this session’s settings could not be read.": "समूह नहीं दिखाए जा सकते, क्योंकि इस सत्र की सेटिंग पढ़ी नहीं जा सकीं।",
+  "Groups decide who can read context, questions, results and other session information; membership follows each participant’s passkey sign-in. Each group gets the same choices and fields as when you create one on the session page, and is made after this session’s Worker is deployed and verified.": "समूह तय करते हैं कि संदर्भ, प्रश्न, परिणाम और सत्र की अन्य जानकारी कौन पढ़ सकता है; सदस्यता हर प्रतिभागी के पासकी साइन-इन से जुड़ी होती है। हर समूह को वही विकल्प और फ़ील्ड मिलते हैं जो सत्र पेज पर समूह बनाते समय मिलते हैं, और वह इस सत्र का Worker डिप्लॉय और सत्यापित होने के बाद बनता है।",
   "Groups organize people by membership, roles, and permissions. Worker-hosted sessions use Worker Groups; chain-backed sessions can use Soulbound tokens (non-transferable NFTs). Groups can create private spaces for collective action and decision-making.": "समूह लोगों को सदस्यता, भूमिकाओं और अनुमतियों के अनुसार व्यवस्थित करते हैं। Worker पर होस्ट किए गए सत्र Worker समूह इस्तेमाल करते हैं; चेन पर आधारित सत्र सोलबाउंड टोकन (हस्तांतरित न किए जा सकने वाले NFT) इस्तेमाल कर सकते हैं। समूह सामूहिक कार्रवाई और निर्णय लेने के लिए निजी स्थान बना सकते हैं।",
   "Groups that may fit your answers. Each suggestion is marked a strong, moderate or weak fit. Tick the ones you want; ticked groups are joined when you submit.": "ऐसे समूह जो आपके उत्तरों से मेल खा सकते हैं। हर सुझाव पर अच्छा, मध्यम या कमज़ोर मेल लिखा है। जो समूह चाहिए उन पर टिक करें; जमा करने पर आप टिक किए गए समूहों से जुड़ जाएँगे।",
   "Groups to create": "बनाए जाने वाले समूह",
@@ -4204,7 +4205,6 @@
   "Session": "सत्र",
   "Session \"{slug}\" has a different canonical worker identity ({changes}). Trust and replace the previously pinned identity?": "सत्र \"{slug}\" की प्रामाणिक Worker पहचान अलग है ({changes})। पहले से पिन की गई पहचान पर भरोसा करके उसे बदलें?",
   "Session \"{slug}\" is pinned to Worker {pinned}. The restore target is {target}. Trust this different Worker for restoring the backup?": "सत्र \"{slug}\" Worker {pinned} पर पिन है। बहाली का लक्ष्य {target} है। बैकअप बहाल करने के लिए इस अलग Worker पर भरोसा करें?",
-  "Session Access": "सत्र पहुँच",
   "Session Access · Advanced hybrid": "सत्र पहुँच · उन्नत हाइब्रिड",
   "Session Admin": "सत्र एडमिन",
   "Session Agent": "Session Agent",
@@ -6000,7 +6000,6 @@
   "adding a link or a file": "लिंक या फ़ाइल जोड़ना",
   "adding to the context": "संदर्भ में जोड़ना",
   "admin only": "केवल एडमिन",
-  "admins create groups": "एडमिन समूह बनाते हैं",
   "admins only": "केवल एडमिन",
   "after each part": "हर हिस्से के बाद",
   "agree": "सहमत",
@@ -6015,7 +6014,6 @@
     "one": "{count} प्रश्न के उत्तर, जिसके बहुत कम उत्तर हैं",
     "other": "{count} प्रश्नों के उत्तर, जिनके बहुत कम उत्तर हैं"
   },
-  "anyone creates groups": "कोई भी समूह बनाता है",
   "app {release}": "ऐप {release}",
   "ar://<txId> or https://arweave.net/<txId>": "ar://<txId> या https://arweave.net/<txId>",
   "arXiv:{id}": "arXiv:{id}",
@@ -6358,6 +6356,10 @@
     "one": "बिना पते वाला {count} समूह सदस्य",
     "other": "बिना पते वाले {count} समूह सदस्य"
   },
+  "{count} group to create | {count} groups to create": {
+    "one": "बनाने के लिए {count} समूह",
+    "other": "बनाने के लिए {count} समूह"
+  },
   "{count} group | {count} groups": {
     "one": "{count} समूह",
     "other": "{count} समूह"
@@ -6630,7 +6632,7 @@
   "{error} Your deploy grant was not used. It will work once the sponsor sets these on their Worker.": "{error} आपकी डिप्लॉय अनुमति इस्तेमाल नहीं हुई। प्रायोजक के अपने Worker पर ये सेट करने के बाद यह काम करेगी।",
   "{fast} and {thinking}": "{fast} और {thinking}",
   "{field}: {error}": "{field}: {error}",
-  "{fileAccessHelp} Groups set up under Access and identity are made at Create, before these files are added.": "{fileAccessHelp} “पहुँच और पहचान” के अंतर्गत सेट किए गए समूह “बनाएँ” के समय, इन फ़ाइलों के जुड़ने से पहले बनते हैं।",
+  "{fileAccessHelp} Groups set up in the Groups section are made at Create, before these files are added.": "{fileAccessHelp} “समूह” सेक्शन में सेट किए गए समूह “बनाएँ” के समय, इन फ़ाइलों के जुड़ने से पहले बनते हैं।",
   "{fileName} has a <withHelp>password.</withHelp>": "{fileName} <withHelp>पासवर्ड से सुरक्षित है।</withHelp>",
   "{fileName} has a password.": "{fileName} पासवर्ड से सुरक्षित है।",
   "{gates} control who can decrypt locked fields and access sponsored AI and other protected resources. Leave this open for a public link, or attach {sbt} {gatesLower} for members-only access.": "{gates} तय करते हैं कि कौन लॉक किए गए फ़ील्ड डिक्रिप्ट कर सकता है और प्रायोजित AI व अन्य सुरक्षित संसाधनों का उपयोग कर सकता है। सार्वजनिक लिंक के लिए इसे खुला छोड़ें, या केवल सदस्यों की पहुँच के लिए {sbt} {gatesLower} जोड़ें।",

@@ -242,7 +242,7 @@ describe('SessionSettingsPage', () => {
     expect(screen.queryByTestId('ce-settings-authority-changes')).not.toBeInTheDocument();
     expect(save).toHaveTextContent(/^Save$/);
 
-    fireEvent.click(screen.getByTestId('ce-setup-more-participation'));
+    fireEvent.click(screen.getByTestId('ce-setup-more-groups'));
     fireEvent.change(screen.getByTestId(E2E_TESTIDS.WIZARD_GROUP_CREATION_POLICY), { target: { value: 'admin_only' } });
     expect(screen.getByTestId('ce-settings-authority-changes')).toHaveTextContent('Who can create groups');
     expect(save).toHaveTextContent('Save and sign participants out');

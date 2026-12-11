@@ -361,7 +361,7 @@ const renderLoggedInSessionWizard = (props: MockWizardProps = {}) =>
     toggleLoginModal: jest.fn(),
     ...props,
   });
-const SETUP_SECTION_KEYS = ['context', 'questions', 'participation', 'results', 'access', 'hosting', 'ai'];
+const SETUP_SECTION_KEYS = ['context', 'questions', 'groups', 'participation', 'results', 'access', 'hosting', 'ai'];
 // Every setup section but Basics starts closed behind its More button.
 const openSetupSection = (key: string) => {
   const toggle = screen.queryByTestId(`ce-setup-more-${key}`);
@@ -649,7 +649,7 @@ describe('SessionWizard rendered validation', () => {
     expect(badges).toEqual([]);
   });
 
-  it('keeps group creation policy and interview settings under Participation and colors under Basics’ Appearance', async () => {
+  it('keeps group creation policy under Groups, interview settings under Participation and colors under Basics’ Appearance', async () => {
     renderSessionWizard();
 
     await screen.findByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME);
@@ -663,10 +663,13 @@ describe('SessionWizard rendered validation', () => {
     expect(within(basics).getByRole('radio', { name: 'Context Engine' })).toBeChecked();
 
     fireEvent.click(participationMore);
+    openSetupSection('groups');
 
     expect(participationMore).toHaveAttribute('aria-expanded', 'true');
     const participation = screen.getByTestId('ce-setup-section-participation');
-    const policy = within(participation).getByTestId(E2E_TESTIDS.WIZARD_GROUP_CREATION_POLICY);
+    const policy = within(screen.getByTestId('ce-setup-section-groups')).getByTestId(
+      E2E_TESTIDS.WIZARD_GROUP_CREATION_POLICY,
+    );
     expect(policy).toHaveAccessibleName('Who can create groups');
     expect(policy).toHaveValue('participants');
     expect(screen.queryByRole('textbox', { name: 'Who can create groups' })).not.toBeInTheDocument();
@@ -881,9 +884,10 @@ describe('SessionWizard rendered validation', () => {
     window.history.replaceState({}, '', '/new');
     renderSessionWizard();
 
-    selectNormalModeCard('Session Access');
+    openSetupSection('groups');
     const groupDrafts = await screen.findByTestId('ce-new-worker-group-drafts');
-    expect(within(groupDrafts).getByText(/made after this session/i)).toBeInTheDocument();
+    expect(screen.getByTestId('ce-setup-section-groups')).toContainElement(groupDrafts);
+    expect(screen.getByTestId('ce-setup-section-access')).not.toContainElement(groupDrafts);
     fireEvent.click(within(groupDrafts).getByTestId('ce-new-worker-group-add'));
     fireEvent.change(within(groupDrafts).getByTestId('ce-new-worker-group-draft-label'), {
       target: { value: 'Research team' },
