@@ -77,7 +77,7 @@ describe('session template tools', () => {
           buildTemplate={() => ({ ok: true, template: mine, given: mine })}
           onImport={jest.fn()}
           fromLink={false}
-          fileName="salon"
+          fileName="parks"
           linkBase="https://contextengine.sh/new"
         />
       </Provider>,
