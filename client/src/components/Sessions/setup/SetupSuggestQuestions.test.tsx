@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import type { PendingContextFiles } from './SetupContextSources';
 import { SetupSuggestQuestions } from './SetupSuggestQuestions';
@@ -93,5 +93,24 @@ describe('Suggest questions on /new', () => {
       'OpenAI didn’t accept the key. Check the OpenAI key under AI.',
     );
     expect(onAdd).not.toHaveBeenCalled();
+  });
+
+  it('reads a picked file beside a context file of the same name, hiding neither', async () => {
+    const fetchMock = answer(200, draftsReply);
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    const contextNotes = new File(['Context notes on opening hours.'], 'notes.txt', { type: 'text/plain' });
+    const pending = {
+      files: { 'notes.txt': { file: contextNotes, analyze: true } },
+      set: jest.fn(),
+    } as unknown as PendingContextFiles;
+    const onAdd = jest.fn();
+    render(<SetupSuggestQuestions draft={DRAFT} pending={pending} apiKey="sk-test" onAdd={onAdd} />);
+    const picked = new File(['Picked notes on the budget.'], 'notes.txt', { type: 'text/plain' });
+    fireEvent.change(screen.getByTestId('ce-setup-suggest-file-input'), { target: { files: [picked] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Suggest questions' }));
+    await waitFor(() => expect(onAdd).toHaveBeenCalled());
+    const [[, init]] = fetchMock.mock.calls as unknown as Array<[string, { body: string }]>;
+    expect(init.body).toContain('Context notes on opening hours.');
+    expect(init.body).toContain('Picked notes on the budget.');
   });
 });

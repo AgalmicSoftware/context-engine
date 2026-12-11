@@ -33,13 +33,14 @@ export const SetupSuggestQuestions = ({ draft, pending, apiKey, onAdd }: Props) 
   // the session's context.
   const [picked, setPicked] = useState<Record<string, File>>({});
   const fileInput = useRef<HTMLInputElement>(null);
-  const sources: PendingContextFiles = {
-    ...pending,
-    files: {
-      ...pending.files,
-      ...Object.fromEntries(Object.entries(picked).map(([name, file]) => [name, { file, analyze: true }])),
-    },
-  };
+  const files = { ...pending.files };
+  for (const [name, file] of Object.entries(picked)) {
+    // A picked file never hides a context file of the same name: it is read as "name (2)".
+    let key = name;
+    for (let n = 2; key in files; n += 1) key = `${name} (${n})`;
+    files[key] = { file, analyze: true };
+  }
+  const sources: PendingContextFiles = { ...pending, files };
   const blocked = !apiKey.trim()
     ? tr('Add an OpenAI key under AI to get suggestions.')
     : !hasSuggestionContext(draft, sources)
