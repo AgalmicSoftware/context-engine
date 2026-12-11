@@ -2,10 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [0.9.61] - 2026-12-11
+
+Fixes to who can do what on a Session Worker, a simpler `/new`, and Lit's new API host. The Session Worker, the site and the MCP package change; the MCP takes version 0.9.61.
 
 ### Session Worker — reaches a session when its admin updates the Worker
 
+- **Co-admins pass every admin check.** The Worker kept two copies of a session's admin list, and some admin routes admitted only the creator. One list now serves every route, so an admin the creator added can do what the creator can. Results admins stay a narrower role. The site's Admin page still opens only for the creator.
+- **A key made from a person's sign-in acts as a member.** An agent key that an admin made from their own sign-in took that admin's reach: it could read text built from every answer in a session whose answers are private, read records kept for admins, enter a private session by the admin role and skip the session's sign-in rule. Such a key now gets what the same account gets as a member. It could not write as an admin before, and keys the Worker issues to an operator are unchanged.
+- **Private sessions check the account behind an agent key** when the key is exchanged for a sign-in, as the other agent routes already did.
+- **Copied encrypted answer fields are refused.** A field key that the Worker wrapped names the account that encrypted it; an answer carrying another account's key is now refused wherever it sits in the answer. Stored answers read as before. Fields encrypted with Lit or for the writer alone are not checked.
+- **Sign-in codes are refused in text uploads.** An agent's sign-in code was looked for only in JSON records, so a context note or text file could store one where others in the session read it.
+- **The Session Agent reads saved links for signed-out questions too.** Only signed-in questions read the session's saved links.
+- **Session Wrapped refuses an event key that already holds another event** with a 409. Before, the request was held, could never be written, and every later request for that subject answered 503.
 - **Lit's new API host.** Lit retires `api.chipotle.litprotocol.com` on 31 December 2026. The Worker now sends Lit requests, and Lit keys, only to `api2.chipotle.litprotocol.com`, which serves the same API with the same keys, and refuses a saved setup or `LIT_API_BASE` that names the old host. A Worker without this update keeps using the host Lit retires on that date.
 
 ### Site — available when the site deploys
@@ -20,7 +29,23 @@ All notable changes to this project will be documented in this file.
   - **Groups** is a section of its own after Questions, with the groups to create, who can create groups, group tags and the group size limit. Decentralized sessions keep their SBT groups under Access and identity.
   - **Set up with AI** opens a dialog: the prompt for your own AI, a voice route shown as coming, and the OpenAI key, which is the same in-memory key as the one under AI.
 - **The session's Logo.** The Image field is now the Logo, and session pages show it beside the session's title, with the title as its alt text. A session without one, or whose image fails to load, shows none. `/admin` shows it as before.
+- **Manual input on `/new`.** Under Participation, off unless ticked, with the same label and help as the switch in Settings. A ticked box is sent only to a Worker that takes it; an older one stops the save.
+- **On `/new`, a partial template changes only the fields it names.** A template file or a `#template=` or `#setup=` link that left fields out reset them to their defaults. Context, each AI model and the mode profile still apply whole.
+- **Encrypted settings addressed to a wallet open without Lit.** They were reported as needing Lit whenever Lit was not loaded.
+- **A question repeated in a draft is named before publishing.** Publishing keeps one question per id, so the repeat was dropped without a word.
 - **Lit's new API host.** The Sponsor page suggests `api2.chipotle.litprotocol.com`, and the admin page's Lit status shows that host in full.
+- **Deploy helper.** It deploys the 0.9.60 Worker bundles, the newest published. A Worker updated from the site gets this release's.
+
+### MCP 0.9.61 — ships by an npm publish
+
+- No tool is added, removed or changed.
+- A sign-in code is refused in a context note or file sent as a form, as it already was in an address or a JSON body.
+- A sign-in reply that names another session is refused, as the browser already does.
+- A lock left in the state directory by a process that stopped during a write is cleared by the next write.
+
+### Repository tool
+
+- **Answers from inside a town.** `mcp/bin/town-answers.mjs` stops reading a thread once it passes the size limit, where it read the whole reply first. Its page now says what removes a town account's answers.
 
 ## [0.9.60] - 2026-12-08
 
