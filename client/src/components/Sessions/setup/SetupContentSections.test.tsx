@@ -435,6 +435,19 @@ describe('setup content sections', () => {
     );
   });
 
+  it('keeps a stored title’s field, and its focus, while the title is cleared to retype', () => {
+    render(
+      <Harness Section={SetupContextSection} initial={{ sessionContext: { title: 'Plan', paragraphs: ['Parks'] } }} />,
+    );
+    const title = screen.getByTestId('ce-setup-context-title');
+    title.focus();
+    fireEvent.change(title, { target: { value: '' } });
+    expect(screen.getByTestId('ce-setup-context-title')).toBe(title);
+    expect(title).toHaveFocus();
+    fireEvent.change(title, { target: { value: 'Plans' } });
+    expect(latest.sessionContext).toMatchObject({ title: 'Plans' });
+  });
+
   it('opens the file picker from Add file, and offers it only where files are taken', () => {
     const picker = jest.fn();
     const WithFiles = (props: SetupSectionProps) => (

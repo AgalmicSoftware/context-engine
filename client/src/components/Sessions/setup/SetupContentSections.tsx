@@ -415,7 +415,11 @@ export const SetupContextSection = ({
             maxLength={SESSION_CONTEXT_LIMITS.titleChars}
             aria-describedby={setupHelpId('ce-setup-context-heading')}
             data-testid="ce-setup-context-title"
-            onChange={(event) => save({ title: event.target.value })}
+            onChange={(event) => {
+              // Typing keeps the field, so clearing a stored title to retype it doesn't take the field away.
+              setTitleChosen(true);
+              save({ title: event.target.value });
+            }}
           />
         </SetupField>
       ) : hasEntry ? (
