@@ -210,6 +210,17 @@ describe('SessionSettingsPage', () => {
     expect(screen.queryByTestId('ce-setup-storage')).not.toBeInTheDocument();
   });
 
+  it('takes the colours being edited at once, before they are saved', async () => {
+    const { container } = renderPage();
+    await waitFor(() => expect(mockFetchBootstrap).toHaveBeenCalled());
+    const scope = () => container.querySelector('[data-ce-session-color-scope]');
+    expect(scope()).toHaveAttribute('data-ce-session-color-scheme', 'context-engine');
+    fireEvent.click(screen.getByTestId('ce-setup-appearance-toggle'));
+    fireEvent.click(screen.getByRole('radio', { name: 'Amber' }));
+    expect(scope()).toHaveAttribute('data-ce-session-color-scheme', 'amber');
+    expect(scope()).toContainElement(screen.getByTestId('ce-setup-section-basics'));
+  });
+
   it('gives every element a unique id with all sections open', async () => {
     renderPage();
     await waitFor(() => expect(mockUpsertBootstrap).toHaveBeenCalled());

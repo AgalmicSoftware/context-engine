@@ -178,12 +178,23 @@ describe('SessionWizardShell', () => {
     expect(appearance).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(appearance);
     expect(appearance).toHaveAttribute('aria-expanded', 'true');
-    const colors = within(basics).getByTestId(E2E_TESTIDS.WIZARD_SESSION_COLOR_SCHEME) as HTMLSelectElement;
+    const colors = within(basics).getByTestId(E2E_TESTIDS.WIZARD_SESSION_COLOR_SCHEME);
+    expect(colors).toHaveRole('radiogroup');
+    expect(colors).toHaveAccessibleName('Colors');
     expect(colors).toHaveAccessibleDescription(/^Accent colours on this session’s pages/);
     expect(within(basics).getByRole('button', { name: 'About Colors' })).toBeInTheDocument();
-    const otherScheme = Array.from(colors.options).find((option) => option.value !== colors.value)?.value;
-    expect(otherScheme).toBeTruthy();
-    fireEvent.change(colors, { target: { value: otherScheme } });
+    // One swatch per scheme, each drawn in its own scheme's colours.
+    const swatches = within(colors).getAllByRole('radio');
+    expect(swatches.map((swatch) => (swatch as HTMLInputElement).value)).toEqual(['context-engine', 'ocean', 'amber']);
+    swatches.forEach((swatch) =>
+      expect(swatch.closest('label')).toHaveAttribute(
+        'data-ce-session-color-scheme',
+        (swatch as HTMLInputElement).value,
+      ),
+    );
+    expect(within(colors).getByRole('radio', { name: 'Context Engine' })).toBeChecked();
+    const otherScheme = 'ocean';
+    fireEvent.click(within(colors).getByRole('radio', { name: 'Ocean' }));
 
     expect(props.updateDraftValue).toHaveBeenCalledWith(['sessionName'], 'Renamed session');
     expect(props.updateDraftValue).toHaveBeenCalledWith(['sessionInfo'], 'What this session is for.');
@@ -200,7 +211,17 @@ describe('SessionWizardShell', () => {
       />,
     );
     expect(screen.getByRole('button', { name: 'Appearance' })).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByTestId(E2E_TESTIDS.WIZARD_SESSION_COLOR_SCHEME)).toHaveValue('ocean');
+    expect(screen.getByRole('radio', { name: 'Ocean' })).toBeChecked();
+  });
+
+  it('takes the chosen colours on the page itself at once', () => {
+    const props = baseProps();
+    const { container, rerender } = render(<SessionWizardShell {...props} />);
+    const scope = () => container.querySelector('[data-ce-session-color-scope]');
+    expect(scope()).toHaveAttribute('data-ce-session-color-scheme', 'context-engine');
+    expect(scope()).toContainElement(screen.getByTestId('ce-setup-section-basics'));
+    rerender(<SessionWizardShell {...props} draft={{ ...props.draft, appearance: { colorSchemeId: 'amber' } }} />);
+    expect(scope()).toHaveAttribute('data-ce-session-color-scheme', 'amber');
   });
 
   it('asks first where the session runs, Centralized or Decentralized, and leaves Hosting without it', () => {

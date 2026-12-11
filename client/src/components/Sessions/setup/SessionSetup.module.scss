@@ -297,6 +297,67 @@
   object-fit: contain;
 }
 
+// Colors: one swatch per scheme. Each sets its scheme's attribute, so its chip shows that scheme's colours.
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.swatch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 12px 6px 8px;
+  border: 1.5px solid var(--ce-card-border);
+  border-radius: var(--ce-radius-8, 8px);
+  background: var(--ce-control-face);
+  color: var(--ce-panel-text);
+  cursor: pointer;
+
+  // The radio stays in the page for keyboards and screen readers; the border shows the choice.
+  input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+  }
+
+  &:has(input:checked) {
+    border: 2px solid var(--ce-action-accent);
+    font-weight: 600;
+  }
+
+  &:has(input:focus-visible) {
+    outline: 2px solid var(--ce-action-accent);
+    outline-offset: 2px;
+  }
+}
+
+.swatchChip {
+  flex-shrink: 0;
+  width: 2rem;
+  height: 1.25rem;
+  border-radius: var(--ce-radius-4, 4px);
+  border: 1px solid var(--ce-card-border);
+  background: linear-gradient(90deg, var(--ce-session-chrome) 50%, var(--ce-session-accent) 50%);
+}
+
+// Where the page sits in an active session colour scope (SessionColorSchemeScope), it takes the
+// session's colours, as the session's own pages do: a strip of its accent, and its chrome on /new's
+// step numbers.
+:global([data-ce-session-color-scope='active']) {
+  .page {
+    border-top: 4px solid var(--ce-session-accent);
+  }
+
+  .newPage .sectionTitle::before {
+    background: var(--ce-session-chrome);
+    color: var(--ce-session-chrome-contrast);
+  }
+}
+
 // "Set up with AI" in the page header: its button sits beside the title and
 // its choices, once opened, take a line of their own under the header's row.
 .aiSetup {

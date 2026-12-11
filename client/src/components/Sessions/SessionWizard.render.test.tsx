@@ -658,7 +658,7 @@ describe('SessionWizard rendered validation', () => {
     const basics = screen.getByTestId('ce-setup-section-basics');
     expect(within(basics).queryByTestId(E2E_TESTIDS.WIZARD_SESSION_COLOR_SCHEME)).not.toBeInTheDocument();
     fireEvent.click(within(basics).getByRole('button', { name: 'Appearance' }));
-    expect(within(basics).getByTestId(E2E_TESTIDS.WIZARD_SESSION_COLOR_SCHEME)).toHaveValue('context-engine');
+    expect(within(basics).getByRole('radio', { name: 'Context Engine' })).toBeChecked();
 
     fireEvent.click(participationMore);
 

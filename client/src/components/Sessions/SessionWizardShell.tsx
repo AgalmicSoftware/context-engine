@@ -1,6 +1,7 @@
 /** @file SessionWizardShell.tsx: the one-page setup layout. */
 import React, { useState } from 'react';
 
+import SessionColorSchemeScope from '../MainSite/SessionColorSchemeScope';
 import styles from './SessionWizard.module.scss';
 import setupStyles from './setup/SessionSetup.module.scss';
 import EncryptionPanel, { type EncryptionPanelProps } from './EncryptionPanel';
@@ -119,61 +120,69 @@ const SessionWizardShell = ({
   const policy = { editProfile, registryChainId };
 
   return (
-    <div className={styles.groupWizard}>
-      <div className={`${setupStyles.page} ${setupStyles.newPage}`}>
-        {recoveryKeyDialog}
-        <header className={setupStyles.pageHeader}>
-          <h1 className={setupStyles.pageTitle}>{tr('New session')}</h1>
-          {aiSetup}
-          {templateActions ? <div className={setupStyles.pageActions}>{templateActions}</div> : null}
-        </header>
-        {templateNotice}
-        <SessionWizardSponsoredStatus {...sponsoredStatusProps} />
-        <SetupBasicsSection
-          draft={draft}
-          onChange={updateDraftValue}
-          runsOn={<SetupRunsOn draft={draft} {...policy} />}
-          link={slugPreview}
-          headerImage={renderField('sessionHeader', draft.sessionHeader, [])}
-        />
-        <SetupContextSection
-          {...section('context')}
-          sources={contextSources}
-          publisher={contextPublisher}
-          fileInputId={contextSources ? SETUP_CONTEXT_FILE_INPUT_ID : ''}
-        />
-        <SetupQuestionsSection {...section('questions')} publisher={questionsPublisher} suggest={questionsSuggest} />
-        <SetupParticipationSection
-          {...section('participation')}
-          workerHosted={isWorkerCanonical}
-          manualInputSupported={manualInputSupported}
-        />
-        <SetupResultsSection {...section('results')} {...policy} />
-        <SetupAccessSection
-          {...section('access')}
-          {...policy}
-          gates={
-            <>
-              <EncryptionPanel {...encryptionPanelProps} />
-              {sbtFieldKeys.map((key) => (
-                <React.Fragment key={key}>{renderField(key, draft[key], [])}</React.Fragment>
-              ))}
-            </>
-          }
-        />
-        <SetupHostingSection
-          {...section('hosting')}
-          {...policy}
-          status={hostingStatus}
-          quick={hostingQuick}
-          onRegistryChainChange={onRegistryChainIdChange}
-          deployment={<WorkerPanel {...workerPanelProps} />}
-        />
-        <SetupAiSection {...section('ai')} keys={aiKeys} sessionAgent={sessionAgent} workerHosted={isWorkerCanonical} />
-        <SetupCreatePanel {...createPanelProps} />
-        <SessionWizardModals {...modalsProps} />
+    // The page takes the chosen colours at once, as the session's own pages will.
+    <SessionColorSchemeScope active sessionConfig={draft}>
+      <div className={styles.groupWizard}>
+        <div className={`${setupStyles.page} ${setupStyles.newPage}`}>
+          {recoveryKeyDialog}
+          <header className={setupStyles.pageHeader}>
+            <h1 className={setupStyles.pageTitle}>{tr('New session')}</h1>
+            {aiSetup}
+            {templateActions ? <div className={setupStyles.pageActions}>{templateActions}</div> : null}
+          </header>
+          {templateNotice}
+          <SessionWizardSponsoredStatus {...sponsoredStatusProps} />
+          <SetupBasicsSection
+            draft={draft}
+            onChange={updateDraftValue}
+            runsOn={<SetupRunsOn draft={draft} {...policy} />}
+            link={slugPreview}
+            headerImage={renderField('sessionHeader', draft.sessionHeader, [])}
+          />
+          <SetupContextSection
+            {...section('context')}
+            sources={contextSources}
+            publisher={contextPublisher}
+            fileInputId={contextSources ? SETUP_CONTEXT_FILE_INPUT_ID : ''}
+          />
+          <SetupQuestionsSection {...section('questions')} publisher={questionsPublisher} suggest={questionsSuggest} />
+          <SetupParticipationSection
+            {...section('participation')}
+            workerHosted={isWorkerCanonical}
+            manualInputSupported={manualInputSupported}
+          />
+          <SetupResultsSection {...section('results')} {...policy} />
+          <SetupAccessSection
+            {...section('access')}
+            {...policy}
+            gates={
+              <>
+                <EncryptionPanel {...encryptionPanelProps} />
+                {sbtFieldKeys.map((key) => (
+                  <React.Fragment key={key}>{renderField(key, draft[key], [])}</React.Fragment>
+                ))}
+              </>
+            }
+          />
+          <SetupHostingSection
+            {...section('hosting')}
+            {...policy}
+            status={hostingStatus}
+            quick={hostingQuick}
+            onRegistryChainChange={onRegistryChainIdChange}
+            deployment={<WorkerPanel {...workerPanelProps} />}
+          />
+          <SetupAiSection
+            {...section('ai')}
+            keys={aiKeys}
+            sessionAgent={sessionAgent}
+            workerHosted={isWorkerCanonical}
+          />
+          <SetupCreatePanel {...createPanelProps} />
+          <SessionWizardModals {...modalsProps} />
+        </div>
       </div>
-    </div>
+    </SessionColorSchemeScope>
   );
 };
 

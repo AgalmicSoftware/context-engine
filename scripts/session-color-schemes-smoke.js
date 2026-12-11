@@ -33,6 +33,7 @@ async function main() {
     await page.goto(`${baseUrl}/session/new`, { waitUntil: 'domcontentloaded' });
 
     const picker = page.getByTestId(E2E_TESTIDS.WIZARD_SESSION_COLOR_SCHEME);
+    await page.getByTestId('ce-setup-appearance-toggle').click();
     await picker.waitFor({ timeout: 30000 });
     await page.getByTestId(`${E2E_TESTIDS.SETUP_MORE_PREFIX}participation`).click();
     const groupCreationPolicy = page.getByTestId(E2E_TESTIDS.WIZARD_GROUP_CREATION_POLICY);
@@ -78,13 +79,13 @@ async function main() {
       'The color scheme picker sits in Basics',
     );
     assert.equal(
-      await picker.evaluate((element) => element.labels?.[0]?.textContent?.trim()),
+      await picker.evaluate((element) => document.getElementById(element.getAttribute('aria-labelledby'))?.textContent?.trim()),
       'Colors',
-      'The picker uses the documented visible label',
+      'The swatches use the documented visible label',
     );
     assert.deepEqual(
-      await picker.locator('option').evaluateAll((options) =>
-        options.map((option) => ({ value: option.value, label: option.textContent?.trim() }))),
+      await picker.locator('input[type="radio"]').evaluateAll((inputs) =>
+        inputs.map((input) => ({ value: input.value, label: input.closest('label')?.textContent?.trim() }))),
       [
         { value: 'context-engine', label: 'Context Engine' },
         { value: 'ocean', label: 'Ocean' },
@@ -92,9 +93,15 @@ async function main() {
       ],
       'Only curated color schemes are exposed',
     );
-    assert.equal(await picker.inputValue(), 'context-engine', 'The picker starts with the fallback scheme');
+    const chosen = () => picker.locator('input[type="radio"]:checked').inputValue();
+    const pageScheme = () =>
+      page.evaluate(() =>
+        document.querySelector('[data-ce-session-color-scope="active"]')?.getAttribute('data-ce-session-color-scheme'));
+    assert.equal(await chosen(), 'context-engine', 'The swatches start with the fallback scheme');
+    assert.equal(await pageScheme(), 'context-engine', 'The page shows the fallback scheme');
 
-    await picker.selectOption('ocean');
+    await picker.getByRole('radio', { name: 'Ocean' }).check();
+    assert.equal(await pageScheme(), 'ocean', 'The page takes the chosen scheme at once');
     await page.waitForFunction(
       (cacheKey) => {
         const raw = window.sessionStorage.getItem(cacheKey);
@@ -112,12 +119,13 @@ async function main() {
 
     await page.reload({ waitUntil: 'domcontentloaded' });
     await picker.waitFor({ timeout: 30000 });
+    assert.equal(await pageScheme(), 'ocean', 'The page keeps the chosen scheme after reload');
     assert.deepEqual(
       (await readDraft(page)).appearance,
       { colorSchemeId: 'ocean' },
       'The tab-scoped draft retains the stable scheme identifier across reload',
     );
-    assert.equal(await picker.inputValue(), 'ocean', 'The selected scheme survives draft recovery');
+    assert.equal(await chosen(), 'ocean', 'The selected scheme survives draft recovery');
 
     console.log('Session color scheme Playwright smoke passed.');
     await context.close();

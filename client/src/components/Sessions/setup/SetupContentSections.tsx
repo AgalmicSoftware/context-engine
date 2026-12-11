@@ -51,6 +51,34 @@ const COLORS_HELP = tr(
   'Accent colours on this session’s pages, the same for everyone who opens it. Each person’s site theme stays as they set it.',
 );
 
+// The session's colour schemes as swatches, each drawn in its own colours. Choosing one recolours the page
+// around it at once, where the page sits in a session colour scope.
+const SetupColorSwatches = ({ value, onChange }: { value: string; onChange: (id: string) => void }) => (
+  <div className={styles.field}>
+    <div className={styles.fieldLabelRow}>
+      <span id="ce-setup-colors-label" className={styles.fieldLabel}>
+        {tr('Colors')}
+      </span>
+      <SetupHelp id="ce-setup-colors" label={tr('Colors')} help={COLORS_HELP} />
+    </div>
+    <div
+      role="radiogroup"
+      aria-labelledby="ce-setup-colors-label"
+      aria-describedby={setupHelpId('ce-setup-colors')}
+      className={styles.swatches}
+      data-testid={E2E_TESTIDS.WIZARD_SESSION_COLOR_SCHEME}
+    >
+      {SESSION_COLOR_SCHEME_REGISTRY.map(({ id, label }) => (
+        <label key={id} className={styles.swatch} data-ce-session-color-scheme={id}>
+          <input type="radio" name="ce-setup-colors" value={id} checked={id === value} onChange={() => onChange(id)} />
+          <span className={styles.swatchChip} aria-hidden="true" />
+          {label}
+        </label>
+      ))}
+    </div>
+  </div>
+);
+
 export const SetupBasicsSection = ({
   draft,
   onChange,
@@ -138,22 +166,10 @@ export const SetupBasicsSection = ({
         </button>
         {appearanceOpen ? (
           <div id="ce-setup-appearance" className={styles.disclosureBody}>
-            <SetupField id="ce-setup-colors" label={tr('Colors')} help={COLORS_HELP}>
-              <Input
-                id="ce-setup-colors"
-                type="select"
-                value={colorSchemeId}
-                aria-describedby={setupHelpId('ce-setup-colors')}
-                data-testid={E2E_TESTIDS.WIZARD_SESSION_COLOR_SCHEME}
-                onChange={(event) => onChange(['appearance'], { colorSchemeId: event.target.value })}
-              >
-                {SESSION_COLOR_SCHEME_REGISTRY.map(({ id, label }) => (
-                  <option key={id} value={id}>
-                    {label}
-                  </option>
-                ))}
-              </Input>
-            </SetupField>
+            <SetupColorSwatches
+              value={colorSchemeId}
+              onChange={(next) => onChange(['appearance'], { colorSchemeId: next })}
+            />
           </div>
         ) : null}
       </div>
