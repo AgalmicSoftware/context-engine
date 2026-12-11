@@ -71,6 +71,7 @@ const SessionHeaderField = ({
       previewAlt={tr('Session header preview')}
       onClear={onClear}
       enablePreviewExpand={true}
+      previewSize="logo"
       expandedPreviewAlt={tr('Expanded session header preview')}
       statusText={sessionHeaderUploadStatus}
       statusTone={sessionHeaderUploadStatusTone}

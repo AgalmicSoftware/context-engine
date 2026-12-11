@@ -313,12 +313,22 @@
   min-width: 0;
 }
 
+// As session pages draw the logo: 40px high (32px on a narrow screen) on the page's own surface.
 .headerPicturePreview {
-  max-width: 100%;
-  max-height: 96px;
+  width: auto;
+  height: 40px;
+  max-width: 160px;
+  padding: 4px;
+  box-sizing: content-box;
+  background: var(--ce-surface);
   border: 1px solid var(--ce-card-border);
   border-radius: var(--ce-radius-4, 4px);
   object-fit: contain;
+
+  @media (max-width: 600px) {
+    height: 32px;
+    max-width: 112px;
+  }
 }
 
 // Colors: one swatch per scheme. Each sets its scheme's attribute, so its chip shows that scheme's colours.

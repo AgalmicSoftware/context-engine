@@ -68,6 +68,16 @@ describe('CompactImageChooser', () => {
     }
   });
 
+  it('previews a wide banner by default, and a logo at the size it is drawn when asked', () => {
+    const { rerender } = render(<CompactImageChooser previewSrc="https://example.test/logo.png" />);
+    const surface = () => screen.getByRole('img', { name: 'Image preview' }).parentElement;
+    expect(surface()).toHaveClass('previewSurface', 'previewFill');
+    expect(surface()).not.toHaveClass('previewLogo');
+    rerender(<CompactImageChooser previewSrc="https://example.test/logo.png" previewSize="logo" />);
+    expect(surface()).toHaveClass('previewSurface', 'previewLogo');
+    expect(surface()).not.toHaveClass('previewFill');
+  });
+
   it('keeps URL and paste controls while hiding file controls', () => {
     const { container } = render(
       <CompactImageChooser showUploadControl={false} showUrlInput onToggleUrlMode={() => {}} onPaste={() => {}} />,

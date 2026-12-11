@@ -61,6 +61,13 @@ describe('SessionHeaderField', () => {
     expect(screen.queryByRole('button', { name: 'Remove session logo' })).not.toBeInTheDocument();
   });
 
+  it('previews the logo at the size session pages draw it, not as a banner', () => {
+    renderSessionHeaderField();
+    const preview = screen.getByRole('button', { name: 'Expand session logo' }).parentElement;
+    expect(preview).toHaveClass('previewLogo');
+    expect(preview).not.toHaveClass('previewFill');
+  });
+
   it('calls onClear when the preview clear button is clicked', () => {
     const onClear = jest.fn();
     renderSessionHeaderField({ onClear });
