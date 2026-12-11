@@ -106,10 +106,10 @@ export const SetupWithAi = ({ setupUrl, openaiKey = null, onTalk }: Props) => {
       >
         {tr('Set up with AI')}
       </button>
-      <Modal isOpen={open} toggle={close} labelledBy="ce-setup-ai-title" contentClassName={styles.aiDialog}>
+      <Modal isOpen={open} toggle={close} labelledBy="ce-setup-with-ai-title" contentClassName={styles.aiDialog}>
         <ModalBody>
           <div className={styles.aiDialogHeader}>
-            <h2 id="ce-setup-ai-title" className={styles.aiDialogTitle}>
+            <h2 id="ce-setup-with-ai-title" className={styles.aiDialogTitle}>
               {tr('Set up with AI')}
             </h2>
             <button type="button" className={styles.button} onClick={close}>

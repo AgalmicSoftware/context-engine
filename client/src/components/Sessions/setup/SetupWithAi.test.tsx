@@ -2,6 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import { SetupWithAi } from './SetupWithAi';
+import { SetupSection } from './SetupPrimitives';
 import { buildSessionSetupKickoff } from './sessionSetupKickoff';
 
 const SETUP_URL = 'https://contextengine.sh/new';
@@ -40,6 +41,17 @@ describe('Set up with AI', () => {
     expect(within(talk).queryByRole('button', { name: 'Start talking' })).not.toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('keeps its own name beside the page’s AI section, whose heading has an id of its own', async () => {
+    render(
+      <>
+        <SetupSection sectionKey="ai" title="AI" summary="" />
+        <SetupWithAi setupUrl={SETUP_URL} onTalk={jest.fn()} />
+      </>,
+    );
+    fireEvent.click(screen.getByTestId('ce-setup-with-ai-open'));
+    expect(await screen.findByRole('dialog', { name: 'Set up with AI' })).toBeInTheDocument();
   });
 
   it('holds the page’s OpenAI key, shown as it is and handed back as typed', async () => {
