@@ -245,6 +245,17 @@ write is cleared by the next write. If a call still reports "Agent state is
 busy", stop every server using that directory before removing its `state.lock`
 directory and restarting. Keep the key and `state.json` files.
 
+## Upgrading to 0.9.61
+
+No tool is added, removed or changed. This version carries three fixes:
+
+- A sign-in code is now refused in a context note or file sent as a
+  form, as it already was in an address or a JSON body.
+- A sign-in reply that names another session is refused.
+- A lock left in the state directory by a process that stopped during a
+  write is cleared by the next write, so "Agent state is busy" no longer
+  needs the lock removed by hand in that case.
+
 ## Upgrading to 0.9.60
 
 No tool is added, removed or changed. The package carries the Session
