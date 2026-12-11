@@ -390,6 +390,10 @@
 
 // Set up with AI: a dialog on the page's own surface, its two routes one under the other.
 .aiDialog {
+  // Themes colour every dialog from these, and their rule outranks this one.
+  --ce-surface-raised: var(--ce-surface);
+  --ce-text: var(--ce-panel-text);
+  --ce-border-raised: var(--ce-card-border);
   background: var(--ce-surface);
   color: var(--ce-panel-text);
   border: 1px solid var(--ce-card-border);
@@ -414,6 +418,8 @@
 }
 
 .aiDialogTitle {
+  // A global heading colour would otherwise be unreadable on dark themes.
+  color: var(--ce-panel-text);
   font-size: 1.25rem;
   font-weight: 600;
   margin: 0;
@@ -428,6 +434,8 @@
 }
 
 .aiRouteTitle {
+  // A global heading colour would otherwise be unreadable on dark themes.
+  color: var(--ce-panel-text);
   font-size: 1rem;
   font-weight: 600;
   margin: 0;
