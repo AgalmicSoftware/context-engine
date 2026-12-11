@@ -1146,6 +1146,24 @@ test('Lit Chipotle runtime resolution rejects unapproved API bases', () => {
   );
 });
 
+test('Lit Chipotle runtime resolution refuses the retired API host from a saved setup or the environment', () => {
+  const retired = 'https://api.chipotle.litprotocol.com';
+  assert.throws(
+    () => resolveLitChipotleRuntime({
+      secrets: { litUsageApiKey: 'session-key' },
+      config: { litCredentials: { litApiBase: retired } },
+    }),
+    /host is not approved/,
+  );
+  assert.throws(
+    () => resolveLitChipotleRuntime({
+      secrets: { litUsageApiKey: 'session-key' },
+      env: { LIT_API_BASE: retired },
+    }),
+    /host is not approved/,
+  );
+});
+
 test('bootstrapLitChipotleSession creates a per-session account, group, wallet, usage key, and default action wiring', async () => {
   const calls = [];
   const fetchImpl = async (url, options = {}) => {
