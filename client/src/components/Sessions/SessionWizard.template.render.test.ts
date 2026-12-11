@@ -93,7 +93,6 @@ describe('SessionWizard template links', () => {
       target: { value: 'Mine' },
     });
     // A blank link row is enough to fail them.
-    fireEvent.click(screen.getByTestId('ce-setup-more-context'));
     fireEvent.click(screen.getByTestId('ce-setup-context-add-link'));
     const fragment = await linkFor({ sessionName: 'Theirs' });
     await act(async () => {

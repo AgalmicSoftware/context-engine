@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Input } from 'reactstrap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCaretDown, faCaretUp, faPlus } from '@fortawesome/free-solid-svg-icons';
@@ -236,15 +236,11 @@ const ADD_TEXT_HELP = tr(
 const ADD_FILE_HELP = tr(
   'Add file: a PDF, a text or data file, or with AI analyze on an image, added after Create for the people you choose in its Visible to.',
 );
-const CONTEXT_HELP = tr(
-  'Text and links show on the session page to everyone who can open it, and the session’s AI reads them. Files are added after Create.',
+const ADD_HTML_HELP = tr(
+  'Add HTML: one .html file shown on the session page instead of text and links. Choosing one kind removes the other, after asking.',
 );
-// The edit page lists its files and admins-only links below, under their own heading.
-const SETTINGS_CONTEXT_HELP = tr(
-  'Paragraphs and links show on the session page to everyone who can open it, and the session’s AI reads them. Files and admins-only links go below.',
-);
-const FORMAT_HELP = tr(
-  'Text shows the paragraphs and links below. An HTML file replaces them, under the same title. Switching discards the other one, after asking.',
+const TITLE_HELP = tr(
+  'Names the context for screen readers, and the session’s AI reads it. It isn’t shown as a heading on the session page.',
 );
 const PARAGRAPH_HELP = tr(
   'Plain text, up to {count} characters, shown on the session page in this order. The session’s AI reads it too.',
@@ -292,9 +288,9 @@ const NEW_LINK_URL_HELP = tr(
 const LEAVE_TEXT = tr('Use an HTML file instead? The paragraphs and links will be removed.');
 const LEAVE_HTML = tr('Use typed text instead? The HTML file will be removed.');
 
-// sessionContext's title, paragraphs and links, then the session's files and
-// links for its AI. Without `sources`, file names from a template come back
-// as a reminder to attach them again.
+// sessionContext's paragraphs, links or HTML page, and its title once there is an entry, then the session's
+// files and links for its AI. The add row shows while the section is closed; on the edit page its files and
+// links wait under More. Without `sources`, file names from a template come back as a reminder to attach them.
 export const SetupContextSection = ({
   draft,
   onChange,
@@ -318,6 +314,14 @@ export const SetupContextSection = ({
   const [chosenFormat, setChosenFormat] = useState<'text' | 'html'>(context.html ? 'html' : 'text');
   // Stored or imported HTML always shows as the HTML form.
   const format = context.html.trim() ? 'html' : chosenFormat;
+  // The title is offered once there is something for it to name.
+  const hasEntry = format === 'html' || context.paragraphs.length > 0 || context.links.length > 0;
+  const [titleChosen, setTitleChosen] = useState(false);
+  const showTitle = !!context.title || titleChosen;
+  const titleRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (titleChosen) titleRef.current?.focus();
+  }, [titleChosen]);
   // A link's https problem shows beside the link itself.
   const problems = contextProblems(draft).filter((problem) => !LINK_URL_PATH.test(problem.path));
   const files = asList(draft.contextFiles)
@@ -330,100 +334,102 @@ export const SetupContextSection = ({
   };
   const setLink = (index: number, patch: Partial<ContextLink>) =>
     save({ links: context.links.map((link, at) => (at === index ? { ...link, ...patch } : link)) });
-  return (
-    <SetupSection
-      sectionKey="context"
-      title={tr('Context')}
-      summary={summarizeContext(draft)}
-      open={open}
-      onToggle={onToggle}
-      quick={publisher}
-    >
-      <SetupField
-        id="ce-setup-context-heading"
-        label={tr('Title')}
-        help={fileInputId ? CONTEXT_HELP : SETTINGS_CONTEXT_HELP}
+  // One kind replaces the other only after asking, as long as the other holds something.
+  const addTyped = (next: Partial<typeof context>) => {
+    if (format === 'html' && context.html.trim() && !window.confirm(LEAVE_HTML)) return;
+    setChosenFormat('text');
+    save({ ...next, html: '' });
+  };
+  const addHtml = () => {
+    if (hasText && !window.confirm(LEAVE_TEXT)) return;
+    setChosenFormat('html');
+    save({ paragraphs: [], links: [] });
+  };
+  const addRow = (
+    <div className={styles.addRow} role="group" aria-label={tr('Add to the context')}>
+      <button
+        type="button"
+        className={styles.button}
+        data-testid="ce-setup-context-add-paragraph"
+        aria-describedby={setupHelpId('ce-setup-context-add')}
+        disabled={format === 'text' && context.paragraphs.length >= SESSION_CONTEXT_LIMITS.paragraphs}
+        onClick={() => addTyped({ paragraphs: [...(format === 'text' ? context.paragraphs : []), ''] })}
       >
-        <Input
-          id="ce-setup-context-heading"
-          value={context.title}
-          maxLength={SESSION_CONTEXT_LIMITS.titleChars}
-          aria-describedby={setupHelpId('ce-setup-context-heading')}
-          onChange={(event) => save({ title: event.target.value })}
-        />
-      </SetupField>
-      <SetupField id="ce-setup-context-format" label={tr('Format')} help={FORMAT_HELP}>
-        <Input
-          id="ce-setup-context-format"
-          type="select"
-          value={format}
-          aria-describedby={setupHelpId('ce-setup-context-format')}
-          data-testid="ce-setup-context-format"
-          onChange={(event) => {
-            const next = event.target.value === 'html' ? 'html' : 'text';
-            if (next === format) return;
-            if (next === 'html' && hasText && !window.confirm(LEAVE_TEXT)) return;
-            if (next === 'text' && context.html.trim() && !window.confirm(LEAVE_HTML)) return;
-            setChosenFormat(next);
-            save(next === 'html' ? { paragraphs: [], links: [] } : { html: '' });
-          }}
+        <FontAwesomeIcon icon={faPlus} aria-hidden="true" /> {tr('Add text')}
+      </button>
+      <button
+        type="button"
+        className={styles.button}
+        data-testid="ce-setup-context-add-link"
+        aria-describedby={setupHelpId('ce-setup-context-add')}
+        disabled={format === 'text' && context.links.length >= SESSION_CONTEXT_LIMITS.links}
+        onClick={() => addTyped({ links: [...(format === 'text' ? context.links : []), { label: '', url: '' }] })}
+      >
+        <FontAwesomeIcon icon={faPlus} aria-hidden="true" /> {tr('Add URL')}
+      </button>
+      {fileInputId ? (
+        // The file input sits with the files in `sources`; this opens its picker.
+        <button
+          type="button"
+          className={styles.button}
+          data-testid="ce-setup-context-add-file"
+          aria-describedby={setupHelpId('ce-setup-context-add')}
+          onClick={() => document.getElementById(fileInputId)?.click()}
         >
-          <option value="text">{tr('Text')}</option>
-          <option value="html">{tr('HTML file')}</option>
-        </Input>
-      </SetupField>
+          <FontAwesomeIcon icon={faPlus} aria-hidden="true" /> {tr('Add file')}
+        </button>
+      ) : null}
+      <button
+        type="button"
+        className={styles.button}
+        data-testid="ce-setup-context-add-html"
+        aria-describedby={setupHelpId('ce-setup-context-add')}
+        disabled={format === 'html'}
+        onClick={addHtml}
+      >
+        <FontAwesomeIcon icon={faPlus} aria-hidden="true" /> {tr('Add HTML')}
+      </button>
+      <SetupHelp
+        id="ce-setup-context-add"
+        label={tr('adding to the context')}
+        help={[ADD_TEXT_HELP, fileInputId ? ADD_FILE_HELP : '', ADD_HTML_HELP].filter(Boolean).join(' ')}
+      />
+    </div>
+  );
+  const entries = (
+    <>
+      {showTitle ? (
+        <SetupField id="ce-setup-context-heading" label={tr('Title')} help={TITLE_HELP}>
+          <Input
+            id="ce-setup-context-heading"
+            innerRef={titleRef}
+            value={context.title}
+            maxLength={SESSION_CONTEXT_LIMITS.titleChars}
+            aria-describedby={setupHelpId('ce-setup-context-heading')}
+            data-testid="ce-setup-context-title"
+            onChange={(event) => save({ title: event.target.value })}
+          />
+        </SetupField>
+      ) : hasEntry ? (
+        <div className={styles.addRow}>
+          <button
+            type="button"
+            className={styles.button}
+            data-testid="ce-setup-context-add-title"
+            aria-describedby={setupHelpId('ce-setup-context-add-title')}
+            onClick={() => setTitleChosen(true)}
+          >
+            <FontAwesomeIcon icon={faPlus} aria-hidden="true" /> {tr('Add title')}
+          </button>
+          <SetupHelp id="ce-setup-context-add-title" label={tr('Add title')} help={TITLE_HELP} />
+        </div>
+      ) : null}
       {format === 'html' ? (
         <SetupContextHtmlField
           html={context.html}
           onChange={(html) => save({ html })}
           colorSchemeId={normalizeSessionColorSchemeId(asRecord(draft.appearance).colorSchemeId)}
         />
-      ) : null}
-      {/* Only the buttons this page and format offer, and help about those. */}
-      {format === 'text' || fileInputId ? (
-        <div className={styles.addRow} role="group" aria-label={tr('Add to the context')}>
-          {format === 'text' ? (
-            <>
-              <button
-                type="button"
-                className={styles.button}
-                data-testid="ce-setup-context-add-paragraph"
-                aria-describedby={setupHelpId('ce-setup-context-add')}
-                disabled={context.paragraphs.length >= SESSION_CONTEXT_LIMITS.paragraphs}
-                onClick={() => save({ paragraphs: [...context.paragraphs, ''] })}
-              >
-                <FontAwesomeIcon icon={faPlus} aria-hidden="true" /> {tr('Add text')}
-              </button>
-              <button
-                type="button"
-                className={styles.button}
-                data-testid="ce-setup-context-add-link"
-                aria-describedby={setupHelpId('ce-setup-context-add')}
-                disabled={context.links.length >= SESSION_CONTEXT_LIMITS.links}
-                onClick={() => save({ links: [...context.links, { label: '', url: '' }] })}
-              >
-                <FontAwesomeIcon icon={faPlus} aria-hidden="true" /> {tr('Add URL')}
-              </button>
-            </>
-          ) : null}
-          {fileInputId ? (
-            // The file input sits with the files in `sources`; this opens its picker.
-            <button
-              type="button"
-              className={styles.button}
-              data-testid="ce-setup-context-add-file"
-              aria-describedby={setupHelpId('ce-setup-context-add')}
-              onClick={() => document.getElementById(fileInputId)?.click()}
-            >
-              <FontAwesomeIcon icon={faPlus} aria-hidden="true" /> {tr('Add file')}
-            </button>
-          ) : null}
-          <SetupHelp
-            id="ce-setup-context-add"
-            label={tr('adding to the context')}
-            help={[format === 'text' ? ADD_TEXT_HELP : '', fileInputId ? ADD_FILE_HELP : ''].filter(Boolean).join(' ')}
-          />
-        </div>
       ) : null}
       {format === 'text' &&
         context.paragraphs.map((paragraph, index) => (
@@ -508,17 +514,35 @@ export const SetupContextSection = ({
           ))}
         </ul>
       ) : null}
-      {sources && fileInputId ? (
-        sources
-      ) : sources ? (
+    </>
+  );
+  return (
+    <SetupSection
+      sectionKey="context"
+      title={tr('Context')}
+      summary={summarizeContext(draft)}
+      open={open}
+      onToggle={onToggle}
+      quick={
+        <>
+          {addRow}
+          {entries}
+          {/* /new: the files sit beside the row whose Add file opens their picker. */}
+          {sources && fileInputId ? sources : null}
+          {!sources && files.length ? (
+            <p className={styles.hint} data-testid="ce-setup-context-files">
+              {tr('Attach these files again after setup: {files}.', { files: files.join(', ') })}
+            </p>
+          ) : null}
+          {publisher}
+        </>
+      }
+    >
+      {sources && !fileInputId ? (
         <>
           <h3 className={styles.subheading}>{tr('Files and links for the AI')}</h3>
           {sources}
         </>
-      ) : files.length ? (
-        <p className={styles.hint} data-testid="ce-setup-context-files">
-          {tr('Attach these files again after setup: {files}.', { files: files.join(', ') })}
-        </p>
       ) : null}
     </SetupSection>
   );

@@ -740,7 +740,7 @@ async function inspectRoute(page, baseUrl, routeCase, viewportName) {
           sectionTitleRatio: textRatio('[data-testid="ce-setup-section-basics"] h2'),
           labelRatio: textRatio('label[for="ce-setup-name"]'),
           summaryRatio: textRatio('[data-testid="ce-setup-summary-context"]'),
-          caretRatio: textRatio('[data-testid="ce-setup-more-context"]'),
+          caretRatio: textRatio('[data-testid="ce-setup-more-questions"]'),
           missingRatio: textRatio('[data-testid="ce-setup-missing"] li'),
           presetCardCount: document.querySelectorAll('[data-testid^="ce-new-preset-"]').length,
         };

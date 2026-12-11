@@ -549,9 +549,11 @@ describe('SessionWizard rendered validation', () => {
     expect(sessionNameInput).toBeInTheDocument();
     expect(screen.queryByText('view .json')).not.toBeInTheDocument();
     expect(screen.queryByTestId(E2E_TESTIDS.WIZARD_SLUG)).not.toBeInTheDocument();
-    SETUP_SECTION_KEYS.forEach((key: string) => {
+    // Context has nothing behind More: its add row and files show.
+    SETUP_SECTION_KEYS.filter((key: string) => key !== 'context').forEach((key: string) => {
       expect(screen.getByTestId(`ce-setup-more-${key}`)).toHaveAttribute('aria-expanded', 'false');
     });
+    expect(screen.queryByTestId('ce-setup-more-context')).not.toBeInTheDocument();
     expect(screen.queryByTestId('ce-setup-encryption')).not.toBeInTheDocument();
 
     selectNormalModeCard('Privacy');

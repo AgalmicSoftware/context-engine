@@ -117,7 +117,12 @@ describe('SessionWizardShell', () => {
     });
 
     expect(screen.queryByTestId('ce-setup-more-basics')).not.toBeInTheDocument();
-    SECTION_KEYS.slice(1).forEach((key) => {
+    // Context shows its add row and its files with nothing behind More, so it has none.
+    expect(screen.queryByTestId('ce-setup-more-context')).not.toBeInTheDocument();
+    expect(screen.getByTestId('ce-setup-section-context')).toContainElement(
+      screen.getByRole('group', { name: 'Add to the context' }),
+    );
+    SECTION_KEYS.slice(2).forEach((key) => {
       expect(screen.getByTestId(`ce-setup-more-${key}`)).toHaveAttribute('aria-expanded', 'false');
     });
     // Closed sections keep their quick inputs and summaries, not their bodies.
@@ -130,7 +135,7 @@ describe('SessionWizardShell', () => {
 
   it('gives every element a unique id and every label a field, with all sections open', () => {
     render(<SessionWizardShell {...baseProps()} />);
-    SECTION_KEYS.slice(1).forEach((key) => fireEvent.click(screen.getByTestId(`ce-setup-more-${key}`)));
+    SECTION_KEYS.slice(2).forEach((key) => fireEvent.click(screen.getByTestId(`ce-setup-more-${key}`)));
 
     const ids = Array.from(document.querySelectorAll('[id]'), (element) => element.id);
     expect(ids.filter((id, index) => ids.indexOf(id) !== index)).toEqual([]);
