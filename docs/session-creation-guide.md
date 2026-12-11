@@ -560,7 +560,8 @@ The core session metadata:
   links (**Add text**, **Add URL**; up to 6 paragraphs and 8 links), or one
   uploaded HTML file of up to 20,000 characters (**Add HTML**, which asks before
   it replaces typed text and links). **Add title** appears once there is an
-  entry; the title heads the context on the session page. The file keeps its own CSS (style blocks,
+  entry; the title names the context for screen readers and the session's AI,
+  and is not shown as a heading. The file keeps its own CSS (style blocks,
   and style and class attributes) but loses its scripts, event handlers,
   frames, forms and `@import` before it is saved, along with any style block
   or attribute that tests the site around the page (`:host-context`, style
