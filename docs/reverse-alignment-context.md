@@ -8,7 +8,7 @@ the session, a prompt to consider who benefits, who decides and how someone
 could contest the outcome, its related topics, and a note on the sources.
 
 An admin sets the page in the Context section of `/new` or the settings page,
-with **Format** set to **HTML file**; see the
+with **Add HTML**; see the
 [session creation guide](session-creation-guide.md). The page belongs to the
 session: the client has no Reverse Alignment code, and the twelve topics live
 only in each session's context. A session whose Worker predates HTML context,

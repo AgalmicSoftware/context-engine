@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Site — available when the site deploys
+
+- **A simpler `/new`.** Its controls change; the stored session config, the Session Worker and the MCP do not, and the session's Settings page, which reuses the same sections, changes with it.
+  - **Export, Import and Copy share link** are icon buttons, named by their tooltips.
+  - **Colors** are three swatches in their own colours, and the page takes the chosen scheme at once.
+  - **Short controls**, such as Runs on and Colors, sit on their label's line, wrapping under it on a narrow screen.
+  - **Context** starts with its add row: Add text, Add URL, Add file and Add HTML, which replaces the Format select. Add title appears once there is an entry.
+  - **Questions** ask for the type first; the prompt, options and Add question appear once it is chosen. **From a file**, beside Suggest questions, gives the suggestions a file that never joins the session.
+  - **Interview settings** use checkboxes, and a setting that matters only while another is on sits indented under it and shows only then.
+  - **Groups** is a section of its own after Questions, with the groups to create, who can create groups, group tags and the group size limit. Decentralized sessions keep their SBT groups under Access and identity.
+  - **Set up with AI** opens a dialog: the prompt for your own AI, a voice route shown as coming, and the OpenAI key, which is the same in-memory key as the one under AI.
+- **The session's Logo.** The Image field is now the Logo, and session pages show it beside the session's title, with the title as its alt text. A session without one, or whose image fails to load, shows none. `/admin` shows it as before.
+
 ## [0.9.60] - 2026-12-08
 
 A session's admin can enter answers that were given somewhere else, such as replies to a post, once the session's new Manual input setting is on. The setting is off in every session until its admin turns it on. The Session Worker, the site and the MCP package change together; the MCP takes version 0.9.60.

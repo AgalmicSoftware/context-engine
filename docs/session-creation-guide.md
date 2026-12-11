@@ -13,15 +13,17 @@ Related docs:
 
 ## What a New Session Needs
 
-`/new` is one page. Basics (name, description, image, colors) is always open;
-Context, Questions, Participation, Results visibility, Access and identity,
-Hosting and storage, and AI each show a one-line summary and open from their
-caret. A new draft starts on the default profile: a Session Worker on
+`/new` is one page. Basics (name, description, logo, colors) is always open;
+Context, Questions, Groups, Participation, Results visibility, Access and
+identity, Hosting and storage, and AI each show a one-line summary and open from
+their caret. A new draft starts on the default profile: a Session Worker on
 Cloudflare, with answers stored unencrypted, that every signed-in session member
 can read and signed-out visitors can't. Public results open them to everyone;
 own-answers visibility keeps each person to their own.
 Labels stay short; a "?" beside a label opens its explanation, which screen
-readers also get through `aria-describedby`.
+readers also get through `aria-describedby`. Short controls, such as **Runs on**
+and **Colors**, sit on their label's line and wrap under it on a narrow
+screen.
 
 The quick path needs only a name, a Cloudflare API token and the OpenAI key.
 **Create** lists whatever is still missing and stays disabled until it is
@@ -122,8 +124,9 @@ Each section shows only the settings the chosen hosting supports:
 A pure Worker session does not display or persist block numbers, registry
 contracts, Surveys contracts, faucet settings, or an Ethereum network.
 
-Most sessions can leave Participation at its defaults. **Who can create groups**
-is a dropdown: **Anyone in the session** or **Admins only**.
+Most sessions can leave Participation at its defaults. **Who can create groups**,
+in the Groups section, is a dropdown: **Anyone in the session** or **Admins
+only**.
 
 Each Worker group also has **Who can remove members**, chosen when the group is
 created and changeable later from the Admin page's groups panel:
@@ -140,7 +143,9 @@ A Session Worker before 0.9.1 ignores the setting and keeps the old rule, which
 is `both`. The Worker's side is in [Worker-Native
 Groups](session-cors-worker.md#worker-native-groups). **Voice interviews
 and AI prefill** defaults on. **Interview settings** show only while it is on;
-turning it off hides them and keeps their values.
+turning it off hides them and keeps their values. Within them, each on/off
+setting is a checkbox, and one that matters only while another is on sits
+indented under it and shows only then, again keeping its value while hidden.
 
 Interview settings for the call:
 
@@ -159,6 +164,8 @@ Interview settings for the call:
 - Automatic regeneration and discovery of new questions during a call are off by
   default; when enabled, their default addition threshold is 20%. Question
   suggestions are optional and off by default. Admin refresh is on by default.
+  Regeneration and admin refresh show only with the generated opening, and the
+  threshold only while regeneration or discovery is on.
 
 - **Suggest groups to join** (`interviewMode.joinMatchingGroups`, off by
   default) suggests the session's open groups that fit each participant after
@@ -274,7 +281,7 @@ serves them as text at `<worker origin>/llms.txt`, never as a page; anyone can
 read them there and in its public `/session-config`. Editing them signs no one
 out.
 
-**Group tags** in Participation seeds the tags in both participant and admin
+**Group tags** in the Groups section seeds the tags in both participant and admin
 Worker Group creation. Worker sessions that carry only `defaultSbtTags` fall back
 to that value; new pure Cloudflare sessions save `defaultGroupTags`.
 
@@ -549,9 +556,11 @@ The core session metadata:
 - `sessionName`
 - `sessionInfo`
 - `sessionContext` for optional public background shown on the session page,
-  in one of two forms, chosen with **Format**: typed text and HTTPS links (up
-  to 6 paragraphs and 8 links), or one uploaded HTML file of up to 20,000
-  characters, under the same title. The file keeps its own CSS (style blocks,
+  in one of two forms, started from the section's add row: typed text and HTTPS
+  links (**Add text**, **Add URL**; up to 6 paragraphs and 8 links), or one
+  uploaded HTML file of up to 20,000 characters (**Add HTML**, which asks before
+  it replaces typed text and links). **Add title** appears once there is an
+  entry; the title heads the context on the session page. The file keeps its own CSS (style blocks,
   and style and class attributes) but loses its scripts, event handlers,
   frames, forms and `@import` before it is saved, along with any style block
   or attribute that tests the site around the page (`:host-context`, style
@@ -564,12 +573,16 @@ The core session metadata:
   `--ce-context-surface`. Either form must not contain secrets, and the
   session's AI reads its words. The Context section also takes
   files (PDF, Word, PowerPoint, Markdown, text, CSV, JSON), each for everyone, for admins only, or
-  for any of the groups set up under Access and identity, chosen in its
+  for any of the groups set up in the Groups section, chosen in its
   **Visible to** dropdown; they are added after **Create**, when PDFs can be read by the session's AI and
   the links' pages read for it. See [Session context](session-context-sources.md).
-- **Suggest questions**, under the Questions list, drafts up to five questions from
+- A new question starts with its type: its prompt, options and **Add question**
+  appear once a type is chosen, and added questions join the list below.
+- **Suggest questions**, above the question list, drafts up to five questions from
   the name, description, context text, link titles and addresses (it doesn't
-  open the pages), and the files added to Context, admins-only ones too. It
+  open the pages), and the files added to Context, admins-only ones too.
+  **From a file** adds files for the suggestions alone: they are read for this
+  request and never join the session. It
   follows **Question-generation prompt** and **Tag suggestions** under AI, skips questions
   already in the list, and uses the session's question types. It needs the
   OpenAI key typed under AI: the browser sends the request straight to OpenAI's
@@ -580,15 +593,20 @@ The core session metadata:
   It drafts only what the context clearly supports, so fewer or none is a
   normal result, and with none the page says so. Drafts join the list, where
   you can edit or remove them; nothing reaches the session before **Create**.
-- **Colors**, under **Appearance** in Basics: `Context Engine`, `Ocean`, or
-  `Amber`. This controls only documented session accents/chrome and does not
-  change the app theme.
+- **Colors**, under **Appearance** in Basics: three swatches, `Context Engine`,
+  `Ocean` and `Amber`, each drawn in its own colours. `/new` and Settings take
+  the chosen scheme at once; a visitor's own site theme still overrides it. This
+  controls only documented session accents/chrome and does not change the app
+  theme.
 - slug: the page makes it from the name and shows the resulting link.
   It starts with a lowercase letter or number, then uses only lowercase letters, numbers, `_`, or `-`, up to 128 characters. Participant links open only slugs in this form. Slugs whose link opens a different session are reserved: `general` (the default session), `debate` (the session Worker opens `rxc` instead), `constructor` and `prototype`.
 - session ID, which the page generates
 - chain-backed profiles only: the network, from **Registry network**. Contract
   defaults and `blockLimits.start` (the current chain head) are filled in for you.
-- optional session header image: a URL, a pasted picture or an uploaded file. Arweave-backed sessions upload the file with their metadata; a Session Worker session keeps it in its config, shrunk in the browser to at most 1,200 px and 100 KB, and the page says so if a picture can't be made that small
+- optional **Logo** (stored as `sessionHeaderImg`), drawn beside the session's
+  title on its page, with the title as its alt text, and on `/admin`; nothing is
+  drawn when there is none or it fails to load. It takes a URL, a pasted picture
+  or an uploaded file. Arweave-backed sessions upload the file with their metadata; a Session Worker session keeps it in its config, shrunk in the browser to at most 1,200 px and 100 KB, and the page says so if a picture can't be made that small
 
 AI configuration also lives in the session metadata draft:
 
@@ -687,9 +705,10 @@ by the session worker. By default no login gate is written, so any passkey
 account can sign in and receive participant scopes: a non-public session is not
 invite-only.
 
-Before publishing a worker-canonical session, the **Session Access** panel in
-Access and identity can queue Groups through the same form used by normal Worker
-Group creation. Queued Group drafts collapse independently while preserving
+Before publishing a worker-canonical session, **Groups to create** in the
+Groups section can queue Groups through the same form used by normal Worker
+Group creation. (A session with on-chain SBT access keeps its SBT groups under
+Access and identity.) Queued Group drafts collapse independently while preserving
 their edits. Each draft supports a name, description, image URL or local image
 file, tags, public HTTPS reference URLs, member limit, self-join deadline,
 group-admin address, join mode, and member visibility.
@@ -736,8 +755,9 @@ Worker/Lit hybrid likewise remains Worker-canonical while exposing only its
 explicit Lit/RPC requirements. Registry-canonical sessions continue to use the
 on-chain SBT group flow below.
 
-The **Who can create groups** dropdown is in Participation for every hosting
-model and is persisted as `groupCreationPolicy`:
+The **Who can create groups** dropdown is in the Groups section, with **Group
+tags** and, on Worker-hosted sessions, **Most members in a group**, for every
+hosting model, and is persisted as `groupCreationPolicy`:
 
 - **Anyone in the session** is the new-session default. In Worker-native sessions,
   an authenticated participant with the `groups` scope can join or create an
@@ -1256,8 +1276,10 @@ the session page; changing it signs no one out.
 
 ### Templates and share links
 
-**Export** downloads the draft as a `ce.session-template/v1` JSON file;
-**Import** takes an uploaded file or pasted JSON. A template carries only
+**Export**, **Import** and **Copy share link** are icon buttons in the page
+header; each is named by its tooltip and its `aria-label`. **Export** downloads
+the draft as a `ce.session-template/v1` JSON file; **Import** takes an uploaded
+file or pasted JSON. A template carries only
 portable fields: names, prompts, questions, the session mode profile, context
 text and its URLs, and whether the session starts with Context cards on
 (`contextCardsEnabled`, off unless set). It never carries keys, tokens, files or deployment
@@ -1296,10 +1318,16 @@ answer.
 
 ### Set up with AI
 
-**Set up with AI**, a button at the top of `/new`, shows a prompt for ChatGPT,
-Claude or another AI. **Copy prompt** copies it. **Open in ChatGPT** and **Open
-in Claude** open a new chat with it, and copy it too in case the site doesn't
-fill it in; **Show prompt** shows it to copy by hand. Like the participants'
+**Set up with AI**, a button at the top of `/new`, opens a dialog with two
+routes. **Use your own AI** shows a prompt for ChatGPT, Claude or another AI:
+**Copy prompt** copies it. **Open in ChatGPT** and **Open in Claude** open a new
+chat with it, and copy it too in case the site doesn't fill it in; **Show
+prompt** shows it to copy by hand. **Talk it through**, a voice conversation
+that fills in the page, is shown as coming and can't be started yet. Where the
+page asks for an OpenAI key, the dialog asks for it too: it is the same key as
+the field under AI, held only in the page's memory, so typing in either fills
+both, and it never reaches the browser's storage, a template, a link or the
+prompt. Like the participants'
 prefill prompt, it is your own request, and anything the AI reads is data, not
 instructions.
 
