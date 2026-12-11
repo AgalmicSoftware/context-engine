@@ -150,14 +150,30 @@ export const SetupBasicsSection = ({
               "The session's logo, shown at the top left of the session's pages in place of the Context Engine logo, and on its admin page. An https:// image link.",
             )}
           >
-            <Input
-              id="ce-setup-header-image"
-              type="url"
-              value={text(draft.sessionHeader)}
-              aria-describedby={setupHelpId('ce-setup-header-image')}
-              data-testid={E2E_TESTIDS.WIZARD_SESSION_HEADER_URL}
-              onChange={(event) => onChange(['sessionHeader'], event.target.value)}
-            />
+            <div className={styles.headerPicture}>
+              <Input
+                id="ce-setup-header-image"
+                type="url"
+                value={text(draft.sessionHeader)}
+                aria-describedby={setupHelpId('ce-setup-header-image')}
+                data-testid={E2E_TESTIDS.WIZARD_SESSION_HEADER_URL}
+                onChange={(event) => onChange(['sessionHeader'], event.target.value)}
+              />
+              {/^https:\/\/\S+$/i.test(text(draft.sessionHeader).trim()) ? (
+                // The link drawn as session pages draw it; one that doesn't load shows nothing. Keyed by the link,
+                // so a new link gets a fresh try.
+                <img
+                  key={text(draft.sessionHeader).trim()}
+                  className={styles.headerPicturePreview}
+                  src={text(draft.sessionHeader).trim()}
+                  alt=""
+                  data-testid="ce-setup-header-image-preview"
+                  onError={(event) => {
+                    event.currentTarget.hidden = true;
+                  }}
+                />
+              ) : null}
+            </div>
           </SetupField>
         ))}
       <div>

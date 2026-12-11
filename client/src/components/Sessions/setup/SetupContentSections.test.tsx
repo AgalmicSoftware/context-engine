@@ -56,6 +56,24 @@ describe('setup content sections', () => {
     expect(screen.getByLabelText('Logo')).toHaveValue('');
   });
 
+  it('previews a logo given as an https link, and nothing for anything else', () => {
+    const Basics = ({ draft, onChange }: SetupSectionProps) => <SetupBasicsSection draft={draft} onChange={onChange} />;
+    render(<Harness initial={{ sessionHeader: '' }} Section={Basics} />);
+    const field = screen.getByLabelText('Logo');
+    expect(screen.queryByTestId('ce-setup-header-image-preview')).not.toBeInTheDocument();
+    fireEvent.change(field, { target: { value: 'http://example.org/logo.png' } });
+    expect(screen.queryByTestId('ce-setup-header-image-preview')).not.toBeInTheDocument();
+    fireEvent.change(field, { target: { value: 'https://example.org/logo.png' } });
+    const preview = screen.getByTestId('ce-setup-header-image-preview');
+    expect(preview).toHaveAttribute('src', 'https://example.org/logo.png');
+    expect(preview).toHaveAttribute('alt', '');
+    // A link that doesn't load shows no broken picture; the next link gets a fresh try.
+    fireEvent.error(preview);
+    expect(preview).not.toBeVisible();
+    fireEvent.change(field, { target: { value: 'https://example.org/other.png' } });
+    expect(screen.getByTestId('ce-setup-header-image-preview')).toBeVisible();
+  });
+
   it('takes instructions for AI agents on Worker-hosted sessions, saying they add to the site’s guide and are public', () => {
     const { unmount } = render(<Harness Section={WorkerParticipation} initial={{ interviewModeEnabled: false }} />);
     const field = screen.getByLabelText('Instructions for AI agents');
