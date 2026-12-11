@@ -721,6 +721,36 @@ describe('SessionSettingsPage', () => {
     });
   });
 
+  it('saves interview settings with the hidden ones as they were stored', async () => {
+    // Each hidden here because its parent is off or set otherwise. (What the AI may use for group suggestions is
+    // left out: the save drops it while suggestions are off, hidden or not.)
+    const interviewMode = {
+      ...workerConfig().interviewMode,
+      openingMode: 'owner',
+      openingPrompt: 'What should change?',
+      autoRegenerate: true,
+      allowManualRefresh: false,
+      researchDetail: 'full',
+      keepDraftTextForAdmins: true,
+      questionGrowthPercent: 35,
+      fidelityMinimumPeople: 10,
+    };
+    mockFetchBootstrap.mockResolvedValue(bootstrapOf(workerConfig({ interviewMode })));
+    renderPage({ sessionConfig: workerConfig({ interviewMode }) });
+    await waitFor(() => expect(mockUpsertBootstrap).toHaveBeenCalled());
+    fireEvent.click(screen.getByTestId('ce-setup-more-participation'));
+    expect(screen.queryByLabelText('Keep AI draft text for admins')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Regenerate opening when the question bank grows')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Interview steering prompt'), { target: { value: 'Listen first.' } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_SETTINGS_SAVE));
+    });
+    const write = posted.find((entry) => String(entry.url).endsWith('/admin/set-config'));
+    expect((write?.body as { config: { interviewMode: unknown } }).config.interviewMode).toEqual(
+      expect.objectContaining({ ...interviewMode, steeringPrompt: 'Listen first.' }),
+    );
+  });
+
   it('offers manual input only on a Worker that takes it, apart from the agent switches', async () => {
     renderPage();
     await waitFor(() => expect(mockUpsertBootstrap).toHaveBeenCalled());

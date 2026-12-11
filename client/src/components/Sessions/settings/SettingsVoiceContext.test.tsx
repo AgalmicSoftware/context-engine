@@ -57,9 +57,9 @@ describe('Session settings voice interview context', () => {
     renderPage('https://voice-context-new.example.workers.dev', ['worker_groups', 'interview_voice_context_v1']);
     await openParticipation();
     const field = await screen.findByLabelText('Interviewer reads the session context');
-    expect(field).toHaveValue('false');
-    fireEvent.change(field, { target: { value: 'true' } });
-    expect(screen.getByLabelText('Interviewer reads the session context')).toHaveValue('true');
+    expect(field).not.toBeChecked();
+    fireEvent.click(field);
+    expect(screen.getByLabelText('Interviewer reads the session context')).toBeChecked();
   });
 
   it('leaves the switch out for a Worker too old to take it', async () => {
@@ -73,9 +73,11 @@ describe('Session settings voice interview context', () => {
     renderPage('https://voice-context-back.example.workers.dev', ['worker_groups'], true);
     await openParticipation();
     const field = await screen.findByLabelText('Interviewer reads the session context');
-    expect(field).toHaveValue('true');
+    expect(field).toBeChecked();
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(field).toHaveAccessibleDescription(expect.stringContaining(VOICE_CONTEXT_NEEDS_NEWER_WORKER));
     expect(screen.getByText(VOICE_CONTEXT_NEEDS_NEWER_WORKER)).toBeInTheDocument();
-    fireEvent.change(field, { target: { value: 'false' } });
+    fireEvent.click(field);
     expect(screen.queryByLabelText('Interviewer reads the session context')).not.toBeInTheDocument();
     expect(screen.queryByText(VOICE_CONTEXT_NEEDS_NEWER_WORKER)).not.toBeInTheDocument();
   });
@@ -86,7 +88,7 @@ describe('Session settings voice interview context', () => {
     await waitFor(() => expect(fetchImpl).toHaveBeenCalled());
     await act(async () => {});
     fireEvent.click(screen.getByTestId(`${E2E_TESTIDS.SETUP_MORE_PREFIX}participation`));
-    expect(screen.getByLabelText('Interviewer reads the session context')).toHaveValue('true');
+    expect(screen.getByLabelText('Interviewer reads the session context')).toBeChecked();
     expect(screen.queryByText(VOICE_CONTEXT_NEEDS_NEWER_WORKER)).not.toBeInTheDocument();
   });
 });

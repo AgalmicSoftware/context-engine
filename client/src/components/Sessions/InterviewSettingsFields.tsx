@@ -123,6 +123,10 @@ const SWITCHES = {
       'Once enough questions have been added, by the threshold below, the next interview gets a newly written opening. Off while the opening is owner-written.',
     ),
   },
+  allowManualRefresh: {
+    label: tr('Allow admins to regenerate the opening'),
+    help: tr('Admins get Regenerate interview opening, which writes a new generated opening when they choose.'),
+  },
   followNewQuestions: {
     label: tr('Check for new session questions during interviews'),
     help: tr(
@@ -134,10 +138,6 @@ const SWITCHES = {
     help: tr(
       'When someone’s answers are drafted from their interview, the AI also drafts up to three new questions from what they said. They review them, and only people allowed to add questions can. On, the voice interviewer also closes by asking what else should be asked.',
     ),
-  },
-  allowManualRefresh: {
-    label: tr('Allow admins to regenerate the opening'),
-    help: tr('Admins get Regenerate interview opening, which writes a new generated opening when they choose.'),
   },
   showFidelityScore: {
     label: tr('Show participants how well their AI predicted them'),
@@ -152,6 +152,8 @@ const FIDELITY_RESULTS_HELP = tr(
 );
 
 const ROW = { display: 'flex', alignItems: 'center', gap: 8 } as const;
+// Controls that only matter while their parent is on sit under it, indented.
+const CHILD = { marginLeft: 24 } as const;
 
 type HelpFieldProps = { htmlFor: string; label: string; help: string; children: React.ReactNode };
 
@@ -163,6 +165,40 @@ const HelpField = ({ htmlFor, label, help, children }: HelpFieldProps) => (
         {label}
       </Label>
       <SetupHelp id={htmlFor} label={label} help={help} />
+    </div>
+    {children}
+  </div>
+);
+
+type HelpCheckProps = {
+  id: string;
+  label: string;
+  help: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  disabled?: boolean;
+  // The id of an alert under it, which it then names in aria-describedby and marks it invalid.
+  alertId?: string;
+  children?: React.ReactNode;
+};
+
+// A checkbox, its label and its "?" on one line; notes and alerts under it.
+const HelpCheck = ({ id, label, help, checked, onChange, disabled, alertId, children }: HelpCheckProps) => (
+  <div style={{ marginTop: 12 }}>
+    <div style={ROW}>
+      <Label style={{ marginBottom: 0 }}>
+        <input
+          id={id}
+          type="checkbox"
+          checked={checked}
+          disabled={disabled}
+          aria-invalid={alertId ? true : undefined}
+          aria-describedby={[setupHelpId(id), alertId || ''].filter(Boolean).join(' ')}
+          onChange={(e) => onChange(e.target.checked)}
+        />{' '}
+        {label}
+      </Label>
+      <SetupHelp id={id} label={label} help={help} />
     </div>
     {children}
   </div>
@@ -222,6 +258,18 @@ export default function InterviewSettingsFields({
   const modelLabel = (option: string) =>
     option === workerDefault ? tr('{model} (default)', { model: option }) : option;
   const change = (key: string, next: unknown) => onChange({ ...raw, ...settings, [key]: next });
+  const switchFor = (key: keyof typeof SWITCHES) => (
+    <HelpCheck
+      key={key}
+      id={`${id}-${key}`}
+      label={SWITCHES[key].label}
+      help={SWITCHES[key].help}
+      checked={settings[key]}
+      onChange={(on) => change(key, on)}
+    />
+  );
+  // The threshold counts for regenerating a generated opening and for bringing in new questions.
+  const growthCounts = (settings.openingMode !== 'owner' && settings.autoRegenerate) || settings.followNewQuestions;
   // On while all of its settings are, even after the hidden share is changed.
   const measuring = settings.shareDraftChangesByDefault && settings.hiddenDraftShare > 0 && settings.showFidelityScore;
   // Tooltip targets are CSS selectors, which can't contain React's colons.
@@ -258,22 +306,13 @@ export default function InterviewSettingsFields({
       <span id={`${fidelityId}-about`} hidden>
         {FIDELITY_ABOUT}
       </span>
-      <HelpField
-        htmlFor={`${id}-research-sharing`}
+      <HelpCheck
+        id={`${id}-research-sharing`}
         label={tr('Share AI draft changes for research by default')}
         help={RESEARCH_SHARING_HELP}
-      >
-        <Input
-          id={`${id}-research-sharing`}
-          type="select"
-          value={String(settings.shareDraftChangesByDefault)}
-          onChange={(e) => change('shareDraftChangesByDefault', e.target.value === 'true')}
-          aria-describedby={setupHelpId(`${id}-research-sharing`)}
-        >
-          <option value="false">{tr('Off')}</option>
-          <option value="true">{tr('On')}</option>
-        </Input>
-      </HelpField>
+        checked={settings.shareDraftChangesByDefault}
+        onChange={(on) => change('shareDraftChangesByDefault', on)}
+      />
       <HelpField htmlFor={`${id}-research-detail`} label={tr('AI draft research detail')} help={RESEARCH_DETAIL_HELP}>
         <Input
           id={`${id}-research-detail`}
@@ -287,21 +326,19 @@ export default function InterviewSettingsFields({
         </Input>
       </HelpField>
       {settings.researchDetail === 'minimal' ? (
-        <HelpField htmlFor={`${id}-draft-text`} label={tr('Keep AI draft text for admins')} help={DRAFT_TEXT_HELP}>
-          <Input
+        <div style={CHILD}>
+          <HelpCheck
             id={`${id}-draft-text`}
-            type="select"
-            value={String(settings.keepDraftTextForAdmins)}
+            label={tr('Keep AI draft text for admins')}
+            help={DRAFT_TEXT_HELP}
+            checked={settings.keepDraftTextForAdmins}
             // Where it can't be stored, turning it off stays possible.
             disabled={!!draftTextUnavailable && !settings.keepDraftTextForAdmins}
-            onChange={(e) => change('keepDraftTextForAdmins', e.target.value === 'true')}
-            aria-describedby={setupHelpId(`${id}-draft-text`)}
+            onChange={(on) => change('keepDraftTextForAdmins', on)}
           >
-            <option value="false">{tr('Off')}</option>
-            <option value="true">{tr('On')}</option>
-          </Input>
-          {draftTextUnavailable ? <div>{draftTextUnavailable}</div> : null}
-        </HelpField>
+            {draftTextUnavailable ? <div>{draftTextUnavailable}</div> : null}
+          </HelpCheck>
+        </div>
       ) : null}
       <HelpField htmlFor={`${id}-hidden-drafts`} label={tr('Hidden AI drafts')} help={HIDDEN_DRAFTS_HELP}>
         <Input
@@ -356,33 +393,20 @@ export default function InterviewSettingsFields({
         ) : null}
       </HelpField>
       {voiceContextSupported === true || settings.voiceSessionContext ? (
-        <HelpField
-          htmlFor={`${id}-voice-context`}
+        <HelpCheck
+          id={`${id}-voice-context`}
           label={tr('Interviewer reads the session context')}
           help={VOICE_CONTEXT_HELP}
+          checked={settings.voiceSessionContext}
+          alertId={voiceContextRefused ? `${id}-voice-context-refused` : ''}
+          onChange={(on) => change('voiceSessionContext', on)}
         >
-          <Input
-            id={`${id}-voice-context`}
-            type="select"
-            value={String(settings.voiceSessionContext)}
-            invalid={voiceContextRefused}
-            onChange={(e) => change('voiceSessionContext', e.target.value === 'true')}
-            aria-describedby={[
-              setupHelpId(`${id}-voice-context`),
-              voiceContextRefused ? `${id}-voice-context-refused` : '',
-            ]
-              .filter(Boolean)
-              .join(' ')}
-          >
-            <option value="false">{tr('Off')}</option>
-            <option value="true">{tr('On')}</option>
-          </Input>
           {voiceContextRefused ? (
             <p id={`${id}-voice-context-refused`} role="alert">
               {VOICE_CONTEXT_NEEDS_NEWER_WORKER}
             </p>
           ) : null}
-        </HelpField>
+        </HelpCheck>
       ) : null}
       {questionOrderSupported === true || settings.questionOrder !== 'newest' ? (
         <HelpField htmlFor={`${id}-question-order`} label={tr('Question order')} help={QUESTION_ORDER_HELP}>
@@ -422,7 +446,7 @@ export default function InterviewSettingsFields({
         </Input>
       </HelpField>
       {settings.openingMode === 'owner' ? (
-        <>
+        <div style={CHILD}>
           <HelpField htmlFor={`${id}-prompt`} label={tr('Owner opening question')} help={OWNER_OPENING_HELP}>
             <Input
               id={`${id}-prompt`}
@@ -437,12 +461,28 @@ export default function InterviewSettingsFields({
               onChange={(e) => change('openingPrompt', e.target.value)}
             />
           </HelpField>
-        </>
-      ) : null}
+        </div>
+      ) : (
+        <div style={CHILD}>{(['autoRegenerate', 'allowManualRefresh'] as const).map((key) => switchFor(key))}</div>
+      )}
       {validationError ? (
         <p id={`${id}-error`} role="alert">
           {validationError}
         </p>
+      ) : null}
+      {switchFor('followNewQuestions')}
+      {growthCounts ? (
+        <HelpField htmlFor={`${id}-growth`} label={tr('Question growth threshold (%)')} help={GROWTH_HELP}>
+          <Input
+            id={`${id}-growth`}
+            type="number"
+            min={1}
+            max={100}
+            value={settings.questionGrowthPercent}
+            aria-describedby={setupHelpId(`${id}-growth`)}
+            onChange={(e) => change('questionGrowthPercent', Number(e.target.value))}
+          />
+        </HelpField>
       ) : null}
       <HelpField htmlFor={`${id}-steering`} label={tr('Interview steering prompt')} help={STEERING_HELP}>
         <Input
@@ -487,16 +527,7 @@ export default function InterviewSettingsFields({
           </Input>
         </div>
       </HelpField>
-      {(
-        [
-          'autoRegenerate',
-          'followNewQuestions',
-          'suggestQuestions',
-          'joinMatchingGroups',
-          'allowManualRefresh',
-          'showFidelityScore',
-        ] as const
-      ).map((key) =>
+      {(['suggestQuestions', 'joinMatchingGroups', 'showFidelityScore'] as const).map((key) =>
         key === 'joinMatchingGroups' ? (
           <div key={key} style={{ marginTop: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -525,7 +556,7 @@ export default function InterviewSettingsFields({
                 role="group"
                 aria-labelledby={`${joinGroupsId}-data`}
                 aria-describedby={`${joinGroupsId}-data-about`}
-                style={{ marginLeft: 24, marginTop: 4 }}
+                style={{ ...CHILD, marginTop: 4 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <span id={`${joinGroupsId}-data`}>{tr('The AI may use')}</span>
@@ -561,19 +592,7 @@ export default function InterviewSettingsFields({
             ) : null}
           </div>
         ) : (
-          <div key={key} style={{ ...ROW, marginTop: 12 }}>
-            <Label style={{ marginBottom: 0 }}>
-              <input
-                type="checkbox"
-                checked={settings[key]}
-                aria-describedby={setupHelpId(`${id}-${key}`)}
-                onChange={(e) => change(key, e.target.checked)}
-                disabled={key === 'autoRegenerate' && settings.openingMode === 'owner'}
-              />{' '}
-              {SWITCHES[key].label}
-            </Label>
-            <SetupHelp id={`${id}-${key}`} label={SWITCHES[key].label} help={SWITCHES[key].help} />
-          </div>
+          switchFor(key)
         ),
       )}
       <div style={{ ...ROW, marginTop: 12 }}>
@@ -600,7 +619,7 @@ export default function InterviewSettingsFields({
         <SetupHelp id={`${id}-fidelity-results`} label={FIDELITY_RESULTS_LABEL} help={FIDELITY_RESULTS_HELP} />
       </div>
       {settings.showFidelityResults ? (
-        <div>
+        <div style={CHILD}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: '0.5rem' }}>
             <Label for={minimumId} style={{ marginBottom: 0 }}>
               {tr('Smallest group shown in “How well AIs predicted people”')}
@@ -634,21 +653,6 @@ export default function InterviewSettingsFields({
           </span>
         </div>
       ) : null}
-      {(settings.autoRegenerate || settings.followNewQuestions) && (
-        <>
-          <HelpField htmlFor={`${id}-growth`} label={tr('Question growth threshold (%)')} help={GROWTH_HELP}>
-            <Input
-              id={`${id}-growth`}
-              type="number"
-              min={1}
-              max={100}
-              value={settings.questionGrowthPercent}
-              aria-describedby={setupHelpId(`${id}-growth`)}
-              onChange={(e) => change('questionGrowthPercent', Number(e.target.value))}
-            />
-          </HelpField>
-        </>
-      )}
     </fieldset>
   );
 }

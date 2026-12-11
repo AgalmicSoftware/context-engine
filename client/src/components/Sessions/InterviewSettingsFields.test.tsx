@@ -16,6 +16,9 @@ it('exposes conservative generation defaults and an editable owner opening', () 
   expect(screen.getByLabelText('Allow admins to regenerate the opening')).toBeChecked();
   fireEvent.change(screen.getByLabelText('Opening question'), { target: { value: 'owner' } });
   rerender(<InterviewSettingsFields value={onChange.mock.calls[0][0]} onChange={onChange} />);
+  // Regenerating is for a generated opening only, so it waits under that choice.
+  expect(screen.queryByLabelText('Regenerate opening when the question bank grows')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('Allow admins to regenerate the opening')).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Owner opening question'), { target: { value: 'Your uncommon view on AI?' } });
   expect(onChange).toHaveBeenLastCalledWith(
     expect.objectContaining({ openingMode: 'owner', openingPrompt: 'Your uncommon view on AI?' }),
@@ -48,14 +51,15 @@ it('edits the research-sharing default while retaining other interview settings'
     <InterviewSettingsFields value={{ steeringPrompt: 'Listen first.' }} onChange={onChange} />,
   );
   // On unless the session turns it off.
-  expect(screen.getByLabelText(label)).toHaveValue('true');
-  fireEvent.change(screen.getByLabelText(label), { target: { value: 'false' } });
+  expect(screen.getByLabelText(label)).toBeChecked();
+  expect(screen.getByLabelText(label)).toHaveAttribute('type', 'checkbox');
+  fireEvent.click(screen.getByLabelText(label));
   expect(onChange).toHaveBeenLastCalledWith(
     expect.objectContaining({ shareDraftChangesByDefault: false, steeringPrompt: 'Listen first.' }),
   );
   rerender(<InterviewSettingsFields value={onChange.mock.calls[0][0]} onChange={onChange} />);
-  expect(screen.getByLabelText(label)).toHaveValue('false');
-  fireEvent.change(screen.getByLabelText(label), { target: { value: 'true' } });
+  expect(screen.getByLabelText(label)).not.toBeChecked();
+  fireEvent.click(screen.getByLabelText(label));
   expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ shareDraftChangesByDefault: true }));
   rerender(<InterviewSettingsFields value={{ shareDraftChangesByDefault: true }} onChange={onChange} disabled />);
   expect(screen.getByLabelText(label)).toBeDisabled();
@@ -432,12 +436,14 @@ describe('the Results section on how well AIs predicted people', () => {
 });
 
 it('explains each setting behind its own "?", not in text under it', () => {
-  render(
+  const { rerender } = render(
     <InterviewSettingsFields
       value={{ openingMode: 'owner', openingPrompt: 'What should change?', followNewQuestions: true }}
       onChange={jest.fn()}
     />,
   );
+  expect(screen.getByLabelText('Owner opening question')).toHaveAccessibleDescription(/up to 1,200 characters/);
+  rerender(<InterviewSettingsFields value={{ followNewQuestions: true }} onChange={jest.fn()} />);
   const explained = {
     'Share AI draft changes for research by default': /choices already saved stay as they are/,
     'AI draft research detail': /Minimal keeps none of the AI’s notes/,
@@ -445,7 +451,6 @@ it('explains each setting behind its own "?", not in text under it', () => {
     'Hidden AI drafts': /how much seeing a draft sways answers/,
     'Interview voice model': /OpenAI model that holds voice interviews/,
     'Opening question': /Owner-written: every interview opens with your question/,
-    'Owner opening question': /up to 1,200 characters/,
     'Interview steering prompt': /public settings, so anyone can read them/,
     'Regenerate opening when the question bank grows': /Off while the opening is owner-written/,
     'Check for new session questions during interviews': /every 30 seconds/,
@@ -469,8 +474,8 @@ describe('keeping AI draft text for admins', () => {
   it('is off by default, offered only at minimal detail, and saved when turned on', () => {
     const onChange = jest.fn();
     const { rerender } = render(<InterviewSettingsFields value={{}} onChange={onChange} />);
-    expect(screen.getByLabelText(label)).toHaveValue('false');
-    fireEvent.change(screen.getByLabelText(label), { target: { value: 'true' } });
+    expect(screen.getByLabelText(label)).not.toBeChecked();
+    fireEvent.click(screen.getByLabelText(label));
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ keepDraftTextForAdmins: true }));
     rerender(<InterviewSettingsFields value={{ researchDetail: 'full' }} onChange={onChange} />);
     expect(screen.queryByLabelText(label)).not.toBeInTheDocument();
@@ -576,5 +581,68 @@ describe('the interview voice model', () => {
       />,
     );
     expect(screen.getByLabelText('Interview voice model')).toHaveValue('gpt-live-1');
+  });
+});
+
+describe('settings that matter only under another', () => {
+  // The wrapper that indents a control under its parent.
+  const indented = (element: HTMLElement) => element.closest('div[style*="margin-left: 24px"]');
+
+  it('sits indented under its parent and shows only while that parent is set', () => {
+    const { rerender } = render(<InterviewSettingsFields value={{}} onChange={jest.fn()} />);
+    for (const label of [
+      'Keep AI draft text for admins',
+      'Regenerate opening when the question bank grows',
+      'Allow admins to regenerate the opening',
+    ]) {
+      expect(indented(screen.getByLabelText(label))).not.toBeNull();
+    }
+    expect(indented(screen.getByLabelText('Share AI draft changes for research by default'))).toBeNull();
+    expect(screen.queryByLabelText('Question growth threshold (%)')).not.toBeInTheDocument();
+
+    // The threshold counts for regenerating a generated opening and for bringing in new questions.
+    rerender(<InterviewSettingsFields value={{ autoRegenerate: true }} onChange={jest.fn()} />);
+    expect(screen.getByLabelText('Question growth threshold (%)')).toBeInTheDocument();
+    rerender(<InterviewSettingsFields value={{ autoRegenerate: true, openingMode: 'owner' }} onChange={jest.fn()} />);
+    expect(screen.queryByLabelText('Question growth threshold (%)')).not.toBeInTheDocument();
+    expect(indented(screen.getByLabelText('Owner opening question'))).not.toBeNull();
+    rerender(
+      <InterviewSettingsFields value={{ followNewQuestions: true, openingMode: 'owner' }} onChange={jest.fn()} />,
+    );
+    expect(screen.getByLabelText('Question growth threshold (%)')).toBeInTheDocument();
+
+    rerender(<InterviewSettingsFields value={{ showFidelityResults: true }} onChange={jest.fn()} />);
+    expect(indented(screen.getByLabelText('Smallest group shown in “How well AIs predicted people”'))).not.toBeNull();
+  });
+
+  it('keeps every hidden setting’s stored value when another setting changes', () => {
+    const hidden = {
+      openingMode: 'owner',
+      openingPrompt: 'What should change?',
+      autoRegenerate: true,
+      allowManualRefresh: false,
+      researchDetail: 'full',
+      keepDraftTextForAdmins: true,
+      followNewQuestions: false,
+      questionGrowthPercent: 35,
+      joinMatchingGroups: false,
+      groupSuggestionData: ['town'],
+      showFidelityResults: false,
+      fidelityMinimumPeople: 10,
+    };
+    const onChange = jest.fn();
+    render(<InterviewSettingsFields value={hidden} onChange={onChange} />);
+    for (const label of [
+      'Regenerate opening when the question bank grows',
+      'Allow admins to regenerate the opening',
+      'Keep AI draft text for admins',
+      'Question growth threshold (%)',
+      'Town or city',
+      'Smallest group shown in “How well AIs predicted people”',
+    ]) {
+      expect(screen.queryByLabelText(label)).not.toBeInTheDocument();
+    }
+    fireEvent.change(screen.getByLabelText('Interview steering prompt'), { target: { value: 'Listen first.' } });
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ ...hidden, steeringPrompt: 'Listen first.' }));
   });
 });
