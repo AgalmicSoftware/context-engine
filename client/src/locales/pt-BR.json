@@ -1599,7 +1599,7 @@
   "Drafts": "Rascunhos",
   "Drafts hidden": "Rascunhos ocultos",
   "Drafts shown": "Rascunhos mostrados",
-  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), and the files you added, admins-only ones too, so check each draft. Drafts join the list above, where you can edit or remove them; none reach the session before Create.": "Rascunha até {count} perguntas a partir do contexto desta página com sua chave da OpenAI, seguindo o prompt de geração de perguntas e as sugestões de tags em IA, e nenhuma quando nada no contexto sustenta claramente uma pergunta. Lê o nome, a descrição e o contexto, os títulos e endereços dos links (não as páginas vinculadas) e os arquivos que você adicionou, inclusive os só para admins, então confira cada rascunho. Os rascunhos entram na lista acima, onde você pode editá-los ou removê-los; nenhum chega à sessão antes de Criar.",
+  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), the files you added, admins-only ones too, and any file picked with From a file, which isn’t added to the session, so check each draft. Drafts join the list below, where you can edit or remove them; none reach the session before Create.": "Rascunha até {count} perguntas a partir do contexto desta página com sua chave da OpenAI, seguindo o prompt de geração de perguntas e as sugestões de tags em IA, e nenhuma quando nada no contexto sustenta claramente uma pergunta. Lê o nome, a descrição e o contexto, os títulos e endereços dos links (não as páginas vinculadas), os arquivos que você adicionou, inclusive os só para admins, e qualquer arquivo escolhido em De um arquivo, que não é adicionado à sessão, então confira cada rascunho. Os rascunhos entram na lista abaixo, onde você pode editá-los ou removê-los; nenhum chega à sessão antes de Criar.",
   "Drawing the card…": "Desenhando o cartão…",
   "Drew on {first} and {second}.": "Com base em {first} e {second}.",
   "Drew on {first}, {second} and {third}.": "Com base em {first}, {second} e {third}.",
@@ -1956,6 +1956,7 @@
   "Fresh Lit authority created. Refresh Lit status, then verify new encryption and decryption with eligible and ineligible wallets.": "Nova autoridade do Lit criada. Atualize o status do Lit e depois verifique a nova criptografia e descriptografia com carteiras que atendam aos requisitos e com outras que não atendam.",
   "Fresh authority required": "É necessária uma nova autoridade",
   "From": "De",
+  "From a file": "De um arquivo",
   "From interviews": "A partir de entrevistas",
   "From their posts": "A partir dos posts",
   "From {count} participant | From {count} participants": {

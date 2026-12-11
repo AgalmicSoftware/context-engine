@@ -1588,7 +1588,7 @@
   "Drafts": "ड्राफ़्ट",
   "Drafts hidden": "छिपाए गए ड्राफ़्ट",
   "Drafts shown": "दिखाए गए ड्राफ़्ट",
-  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), and the files you added, admins-only ones too, so check each draft. Drafts join the list above, where you can edit or remove them; none reach the session before Create.": "आपकी OpenAI कुंजी से इस पेज के संदर्भ के आधार पर अधिकतम {count} प्रश्नों के ड्राफ़्ट बनाता है, AI के अंतर्गत दिए प्रश्न बनाने के प्रॉम्प्ट और टैग सुझावों का पालन करते हुए, और जब संदर्भ में किसी प्रश्न का साफ़ आधार न हो तो कोई नहीं। यह नाम, विवरण और संदर्भ, लिंक के शीर्षक और पते (लिंक किए गए पेज नहीं), और आपकी जोड़ी फ़ाइलें, केवल-एडमिन फ़ाइलें भी, पढ़ता है, इसलिए हर ड्राफ़्ट जाँचें। ड्राफ़्ट ऊपर की सूची में जुड़ते हैं, जहाँ आप उन्हें बदल या हटा सकते हैं; “बनाएँ” से पहले कोई भी सत्र में नहीं पहुँचता।",
+  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), the files you added, admins-only ones too, and any file picked with From a file, which isn’t added to the session, so check each draft. Drafts join the list below, where you can edit or remove them; none reach the session before Create.": "आपकी OpenAI कुंजी से इस पेज के संदर्भ के आधार पर अधिकतम {count} प्रश्नों के ड्राफ़्ट बनाता है, AI के अंतर्गत दिए प्रश्न बनाने के प्रॉम्प्ट और टैग सुझावों का पालन करते हुए, और जब संदर्भ में किसी प्रश्न का साफ़ आधार न हो तो कोई नहीं। यह नाम, विवरण और संदर्भ, लिंक के शीर्षक और पते (लिंक किए गए पेज नहीं), आपकी जोड़ी फ़ाइलें, केवल-एडमिन फ़ाइलें भी, और “फ़ाइल से” से चुनी गई कोई भी फ़ाइल, जो सत्र में नहीं जुड़ती, पढ़ता है, इसलिए हर ड्राफ़्ट जाँचें। ड्राफ़्ट नीचे की सूची में जुड़ते हैं, जहाँ आप उन्हें बदल या हटा सकते हैं; “बनाएँ” से पहले कोई भी सत्र में नहीं पहुँचता।",
   "Drawing the card…": "कार्ड बनाया जा रहा है…",
   "Drew on {first} and {second}.": "आधार: {first} और {second}।",
   "Drew on {first}, {second} and {third}.": "आधार: {first}, {second} और {third}।",
@@ -1944,6 +1944,7 @@
   "Fresh Lit authority created. Refresh Lit status, then verify new encryption and decryption with eligible and ineligible wallets.": "नई Lit अथॉरिटी बन गई। Lit स्थिति रीफ़्रेश करें, फिर पात्र और अपात्र वॉलेट से नया एन्क्रिप्शन और डिक्रिप्शन सत्यापित करें।",
   "Fresh authority required": "नई अथॉरिटी ज़रूरी",
   "From": "से",
+  "From a file": "फ़ाइल से",
   "From interviews": "इंटरव्यू से",
   "From their posts": "उनकी पोस्ट से",
   "From {count} participant | From {count} participants": {

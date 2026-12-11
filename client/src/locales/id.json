@@ -1577,7 +1577,7 @@
   "Drafts": "Draf",
   "Drafts hidden": "Draf disembunyikan",
   "Drafts shown": "Draf ditampilkan",
-  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), and the files you added, admins-only ones too, so check each draft. Drafts join the list above, where you can edit or remove them; none reach the session before Create.": "Membuat draf hingga {count} pertanyaan dari konteks halaman ini dengan kunci OpenAI Anda, mengikuti prompt pembuatan pertanyaan dan saran tag di bagian AI, dan tidak membuat satu pun jika tidak ada isi konteks yang jelas mendukungnya. Ini membaca nama, deskripsi, dan konteks, judul dan alamat tautan (bukan halaman tertautnya), serta file yang Anda tambahkan, termasuk yang khusus admin, jadi periksa setiap draf. Draf masuk ke daftar di atas, tempat Anda dapat mengedit atau menghapusnya; tidak ada yang masuk ke sesi sebelum Buat.",
+  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), the files you added, admins-only ones too, and any file picked with From a file, which isn’t added to the session, so check each draft. Drafts join the list below, where you can edit or remove them; none reach the session before Create.": "Membuat draf hingga {count} pertanyaan dari konteks halaman ini dengan kunci OpenAI Anda, mengikuti prompt pembuatan pertanyaan dan saran tag di bagian AI, dan tidak membuat satu pun jika tidak ada isi konteks yang jelas mendukungnya. Ini membaca nama, deskripsi, dan konteks, judul dan alamat tautan (bukan halaman tertautnya), file yang Anda tambahkan, termasuk yang khusus admin, serta file apa pun yang dipilih lewat Dari file, yang tidak ditambahkan ke sesi, jadi periksa setiap draf. Draf masuk ke daftar di bawah, tempat Anda dapat mengedit atau menghapusnya; tidak ada yang masuk ke sesi sebelum Buat.",
   "Drawing the card…": "Menggambar kartu…",
   "Drew on {first} and {second}.": "Mengacu pada {first} dan {second}.",
   "Drew on {first}, {second} and {third}.": "Mengacu pada {first}, {second}, dan {third}.",
@@ -1932,6 +1932,7 @@
   "Fresh Lit authority created. Refresh Lit status, then verify new encryption and decryption with eligible and ineligible wallets.": "Otoritas Lit baru dibuat. Muat ulang status Lit, lalu verifikasi enkripsi dan dekripsi baru dengan dompet yang memenuhi syarat dan yang tidak.",
   "Fresh authority required": "Otoritas baru diperlukan",
   "From": "Dari",
+  "From a file": "Dari file",
   "From interviews": "Dari wawancara",
   "From their posts": "Dari unggahan mereka",
   "From {count} participant | From {count} participants": {

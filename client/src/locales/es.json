@@ -1599,7 +1599,7 @@
   "Drafts": "Borradores",
   "Drafts hidden": "Borradores ocultos",
   "Drafts shown": "Borradores mostrados",
-  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), and the files you added, admins-only ones too, so check each draft. Drafts join the list above, where you can edit or remove them; none reach the session before Create.": "Redacta hasta {count} preguntas a partir del contexto de esta página con tu clave de OpenAI, siguiendo el prompt para generar preguntas y las sugerencias de etiquetas de IA, y ninguna si nada del contexto respalda claramente una. Lee el nombre, la descripción y el contexto, los títulos y direcciones de los enlaces (no las páginas enlazadas) y los archivos que añadiste, incluidos los solo para administradores, así que revisa cada borrador. Los borradores se suman a la lista de arriba, donde puedes editarlos o quitarlos; ninguno llega a la sesión antes de Crear.",
+  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), the files you added, admins-only ones too, and any file picked with From a file, which isn’t added to the session, so check each draft. Drafts join the list below, where you can edit or remove them; none reach the session before Create.": "Redacta hasta {count} preguntas a partir del contexto de esta página con tu clave de OpenAI, siguiendo el prompt para generar preguntas y las sugerencias de etiquetas de IA, y ninguna si nada del contexto respalda claramente una. Lee el nombre, la descripción y el contexto, los títulos y direcciones de los enlaces (no las páginas enlazadas), los archivos que añadiste, incluidos los solo para administradores, y cualquier archivo elegido con Desde un archivo, que no se añade a la sesión, así que revisa cada borrador. Los borradores se suman a la lista de abajo, donde puedes editarlos o quitarlos; ninguno llega a la sesión antes de Crear.",
   "Drawing the card…": "Dibujando la tarjeta…",
   "Drew on {first} and {second}.": "Se basó en {first} y {second}.",
   "Drew on {first}, {second} and {third}.": "Se basó en {first}, {second} y {third}.",
@@ -1956,6 +1956,7 @@
   "Fresh Lit authority created. Refresh Lit status, then verify new encryption and decryption with eligible and ineligible wallets.": "Nueva autoridad de Lit creada. Actualiza el estado de Lit y luego verifica el nuevo cifrado y descifrado con billeteras que cumplan los requisitos y con otras que no.",
   "Fresh authority required": "Se requiere una nueva autoridad",
   "From": "Desde",
+  "From a file": "Desde un archivo",
   "From interviews": "Según entrevistas",
   "From their posts": "Según sus publicaciones",
   "From {count} participant | From {count} participants": {

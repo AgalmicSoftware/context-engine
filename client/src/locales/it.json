@@ -1599,7 +1599,7 @@
   "Drafts": "Bozze",
   "Drafts hidden": "Bozze nascoste",
   "Drafts shown": "Bozze mostrate",
-  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), and the files you added, admins-only ones too, so check each draft. Drafts join the list above, where you can edit or remove them; none reach the session before Create.": "Prepara fino a {count} bozze di domande dal contesto di questa pagina con la tua chiave OpenAI, seguendo il prompt di generazione delle domande e i suggerimenti di tag della sezione IA, e nessuna quando nulla nel contesto ne giustifica chiaramente una. Legge il nome, la descrizione e il contesto, i titoli e gli indirizzi dei link (non le pagine collegate) e i file che hai aggiunto, anche quelli solo per amministratori, quindi controlla ogni bozza. Le bozze entrano nell’elenco qui sopra, dove puoi modificarle o rimuoverle; nessuna arriva alla sessione prima della creazione.",
+  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), the files you added, admins-only ones too, and any file picked with From a file, which isn’t added to the session, so check each draft. Drafts join the list below, where you can edit or remove them; none reach the session before Create.": "Prepara fino a {count} bozze di domande dal contesto di questa pagina con la tua chiave OpenAI, seguendo il prompt di generazione delle domande e i suggerimenti di tag della sezione IA, e nessuna quando nulla nel contesto ne giustifica chiaramente una. Legge il nome, la descrizione e il contesto, i titoli e gli indirizzi dei link (non le pagine collegate), i file che hai aggiunto, anche quelli solo per amministratori, e qualsiasi file scelto con Da un file, che non viene aggiunto alla sessione, quindi controlla ogni bozza. Le bozze entrano nell’elenco qui sotto, dove puoi modificarle o rimuoverle; nessuna arriva alla sessione prima della creazione.",
   "Drawing the card…": "Disegno della scheda…",
   "Drew on {first} and {second}.": "Fonti usate: {first} e {second}.",
   "Drew on {first}, {second} and {third}.": "Fonti usate: {first}, {second} e {third}.",
@@ -1956,6 +1956,7 @@
   "Fresh Lit authority created. Refresh Lit status, then verify new encryption and decryption with eligible and ineligible wallets.": "Nuova autorità Lit creata. Aggiorna lo stato di Lit, poi verifica la nuova crittografia e decrittografia con wallet idonei e non idonei.",
   "Fresh authority required": "Nuova autorità richiesta",
   "From": "Dal",
+  "From a file": "Da un file",
   "From interviews": "Dalle interviste",
   "From their posts": "Dai loro post",
   "From {count} participant | From {count} participants": {

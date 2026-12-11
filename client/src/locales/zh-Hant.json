@@ -1577,7 +1577,7 @@
   "Drafts": "草稿",
   "Drafts hidden": "隱藏的草稿",
   "Drafts shown": "已顯示的草稿",
-  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), and the files you added, admins-only ones too, so check each draft. Drafts join the list above, where you can edit or remove them; none reach the session before Create.": "用你的 OpenAI 金鑰，根據這個頁面的背景資料草擬最多 {count} 個問題，並遵循「AI」下的問題產生提示詞和標籤建議；背景資料中若沒有內容明確支持，就不會草擬。它會讀取名稱、說明和背景資料、連結標題和網址（不含連結的頁面），以及你新增的檔案（包括僅限管理員的檔案），因此請檢查每份草稿。草稿會加入上方清單，你可以在那裡編輯或移除；在「建立」之前，都不會進入場次。",
+  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), the files you added, admins-only ones too, and any file picked with From a file, which isn’t added to the session, so check each draft. Drafts join the list below, where you can edit or remove them; none reach the session before Create.": "用你的 OpenAI 金鑰，根據這個頁面的背景資料草擬最多 {count} 個問題，並遵循「AI」下的問題產生提示詞和標籤建議；背景資料中若沒有內容明確支持，就不會草擬。它會讀取名稱、說明和背景資料、連結標題和網址（不含連結的頁面），你新增的檔案（包括僅限管理員的檔案），以及透過「從檔案」選擇的檔案（不會加入場次），因此請檢查每份草稿。草稿會加入下方清單，你可以在那裡編輯或移除；在「建立」之前，都不會進入場次。",
   "Drawing the card…": "正在繪製卡片…",
   "Drew on {first} and {second}.": "參考了{first}與{second}。",
   "Drew on {first}, {second} and {third}.": "參考了{first}、{second}與{third}。",
@@ -1932,6 +1932,7 @@
   "Fresh Lit authority created. Refresh Lit status, then verify new encryption and decryption with eligible and ineligible wallets.": "已建立新的 Lit 授權。請重新整理 Lit 狀態，然後分別以符合資格與不符合資格的錢包，驗證新的加密與解密。",
   "Fresh authority required": "需要新的授權",
   "From": "起",
+  "From a file": "從檔案",
   "From interviews": "來自訪談",
   "From their posts": "來自其貼文",
   "From {count} participant | From {count} participants": {

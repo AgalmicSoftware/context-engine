@@ -1577,7 +1577,7 @@
   "Drafts": "下書き",
   "Drafts hidden": "非表示の下書き",
   "Drafts shown": "表示された下書き",
-  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), and the files you added, admins-only ones too, so check each draft. Drafts join the list above, where you can edit or remove them; none reach the session before Create.": "あなたの OpenAI キーを使い、「AI」の質問生成のプロンプトと推奨タグに従って、このページのコンテキストから最大{count}件の質問を下書きします。コンテキストで明確に裏付けられるものがなければ、1件も作りません。名前、説明、コンテキスト、リンクのタイトルとアドレス（リンク先のページは除く）、追加したファイル（管理者のみのものを含む）を読むため、各下書きを確認してください。下書きは上のリストに追加され、そこで編集や削除ができます。「作成」の前にセッションに届くことはありません。",
+  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), the files you added, admins-only ones too, and any file picked with From a file, which isn’t added to the session, so check each draft. Drafts join the list below, where you can edit or remove them; none reach the session before Create.": "あなたの OpenAI キーを使い、「AI」の質問生成のプロンプトと推奨タグに従って、このページのコンテキストから最大{count}件の質問を下書きします。コンテキストで明確に裏付けられるものがなければ、1件も作りません。名前、説明、コンテキスト、リンクのタイトルとアドレス（リンク先のページは除く）、追加したファイル（管理者のみのものを含む）、「ファイルから」で選んだファイル（セッションには追加されません）を読むため、各下書きを確認してください。下書きは下のリストに追加され、そこで編集や削除ができます。「作成」の前にセッションに届くことはありません。",
   "Drawing the card…": "カードを描画中…",
   "Drew on {first} and {second}.": "{first}と{second}をもとに回答しました。",
   "Drew on {first}, {second} and {third}.": "{first}、{second}、{third}をもとに回答しました。",
@@ -1932,6 +1932,7 @@
   "Fresh Lit authority created. Refresh Lit status, then verify new encryption and decryption with eligible and ineligible wallets.": "新しい Lit 権限を作成しました。Lit のステータスを更新してから、対象のウォレットと対象外のウォレットで、新しい暗号化と復号を検証してください。",
   "Fresh authority required": "新しい権限が必要",
   "From": "開始",
+  "From a file": "ファイルから",
   "From interviews": "インタビューから",
   "From their posts": "本人の投稿から",
   "From {count} participant | From {count} participants": {

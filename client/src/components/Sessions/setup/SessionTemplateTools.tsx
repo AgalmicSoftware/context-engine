@@ -243,7 +243,7 @@ export const SessionTemplateActions = ({
   };
 
   return (
-    <div className={`${styles.buttonRow} ${styles.templateActions}`} data-testid="ce-template-actions">
+    <div className={`${styles.buttonRow} ${styles.centeredRow}`} data-testid="ce-template-actions">
       <IconAction
         id="ce-template-export"
         icon={faFileExport}

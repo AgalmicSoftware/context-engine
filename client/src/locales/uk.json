@@ -1610,7 +1610,7 @@
   "Drafts": "Чернетки",
   "Drafts hidden": "Приховані чернетки",
   "Drafts shown": "Показані чернетки",
-  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), and the files you added, admins-only ones too, so check each draft. Drafts join the list above, where you can edit or remove them; none reach the session before Create.": "Створює до {count} чернеток запитань за контекстом цієї сторінки за допомогою вашого ключа OpenAI, дотримуючись промпту для створення запитань і запропонованих тегів із розділу «ШІ», і жодної, якщо ніщо в контексті явно не підкріплює запитання. Читає назву, опис і контекст, назви й адреси посилань (але не самі сторінки) та додані вами файли, зокрема файли лише для адміністраторів, тож перевіряйте кожну чернетку. Чернетки потрапляють у список вище, де їх можна змінити або видалити; до «Створити» жодна не потрапляє в сесію.",
+  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), the files you added, admins-only ones too, and any file picked with From a file, which isn’t added to the session, so check each draft. Drafts join the list below, where you can edit or remove them; none reach the session before Create.": "Створює до {count} чернеток запитань за контекстом цієї сторінки за допомогою вашого ключа OpenAI, дотримуючись промпту для створення запитань і запропонованих тегів із розділу «ШІ», і жодної, якщо ніщо в контексті явно не підкріплює запитання. Читає назву, опис і контекст, назви й адреси посилань (але не самі сторінки), додані вами файли, зокрема файли лише для адміністраторів, і будь-який файл, вибраний через «З файлу», який не додається до сесії, тож перевіряйте кожну чернетку. Чернетки потрапляють у список нижче, де їх можна змінити або видалити; до «Створити» жодна не потрапляє в сесію.",
   "Drawing the card…": "Малюємо картку…",
   "Drew on {first} and {second}.": "Використано: {first} і {second}.",
   "Drew on {first}, {second} and {third}.": "Використано: {first}, {second} і {third}.",
@@ -1968,6 +1968,7 @@
   "Fresh Lit authority created. Refresh Lit status, then verify new encryption and decryption with eligible and ineligible wallets.": "Нові повноваження Lit створено. Оновіть статус Lit, потім перевірте нове шифрування й розшифрування з відповідними та невідповідними гаманцями.",
   "Fresh authority required": "Потрібні нові повноваження",
   "From": "Від",
+  "From a file": "З файлу",
   "From interviews": "З інтерв’ю",
   "From their posts": "З їхніх дописів",
   "From {count} participant | From {count} participants": {

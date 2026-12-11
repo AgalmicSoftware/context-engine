@@ -1610,7 +1610,7 @@
   "Drafts": "Návrhy",
   "Drafts hidden": "Návrhy skryty",
   "Drafts shown": "Návrhy zobrazeny",
-  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), and the files you added, admins-only ones too, so check each draft. Drafts join the list above, where you can edit or remove them; none reach the session before Create.": "Navrhne otázky (nejvýše {count}) z kontextu této stránky pomocí vašeho klíče OpenAI podle promptu pro generování otázek a návrhů štítků v sekci AI, a žádnou, když ji nic v kontextu jasně nepodporuje. Čte název, popis a kontext, názvy a adresy odkazů (ne odkazované stránky) a soubory, které jste přidali, i ty jen pro správce, proto každý návrh zkontrolujte. Návrhy se přidají do seznamu výše, kde je můžete upravit nebo odebrat; žádný se do relace nedostane před stisknutím Vytvořit.",
+  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), the files you added, admins-only ones too, and any file picked with From a file, which isn’t added to the session, so check each draft. Drafts join the list below, where you can edit or remove them; none reach the session before Create.": "Navrhne otázky (nejvýše {count}) z kontextu této stránky pomocí vašeho klíče OpenAI podle promptu pro generování otázek a návrhů štítků v sekci AI, a žádnou, když ji nic v kontextu jasně nepodporuje. Čte název, popis a kontext, názvy a adresy odkazů (ne odkazované stránky), soubory, které jste přidali, i ty jen pro správce, a každý soubor vybraný přes Ze souboru, který se do relace nepřidá, proto každý návrh zkontrolujte. Návrhy se přidají do seznamu níže, kde je můžete upravit nebo odebrat; žádný se do relace nedostane před stisknutím Vytvořit.",
   "Drawing the card…": "Vykreslování karty…",
   "Drew on {first} and {second}.": "Zdroje: {first} a {second}.",
   "Drew on {first}, {second} and {third}.": "Zdroje: {first}, {second} a {third}.",
@@ -1968,6 +1968,7 @@
   "Fresh Lit authority created. Refresh Lit status, then verify new encryption and decryption with eligible and ineligible wallets.": "Nová autorita Lit vytvořena. Obnovte stav Lit a pak ověřte nové šifrování a dešifrování s oprávněnými i neoprávněnými peněženkami.",
   "Fresh authority required": "Nutná nová autorita",
   "From": "Od",
+  "From a file": "Ze souboru",
   "From interviews": "Z rozhovorů",
   "From their posts": "Z jejich příspěvků",
   "From {count} participant | From {count} participants": {

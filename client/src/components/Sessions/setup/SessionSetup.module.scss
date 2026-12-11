@@ -442,6 +442,24 @@
   gap: 8px;
 }
 
+// Files Suggest questions reads for its drafts only.
+.pickedFiles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+
+  > li {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
 // The new question's type: the site's question-type tiles, in this page's colours so the title
 // reads on its cards in every theme. The pressed tile is the chosen type.
 .typeTiles {
@@ -551,8 +569,8 @@ a.button {
   padding: 0;
 }
 
-// The header's icon actions, with their status beside them.
-.templateActions {
+// A button row centred on one line: the header's icon actions with their status, or Suggest questions with its "?".
+.centeredRow {
   align-items: center;
 }
 

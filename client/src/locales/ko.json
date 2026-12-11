@@ -1577,7 +1577,7 @@
   "Drafts": "초안",
   "Drafts hidden": "숨겨진 초안",
   "Drafts shown": "표시된 초안",
-  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), and the files you added, admins-only ones too, so check each draft. Drafts join the list above, where you can edit or remove them; none reach the session before Create.": "내 OpenAI 키로, ‘AI’의 질문 생성 프롬프트와 추천 태그에 따라 이 페이지의 컨텍스트에서 질문 초안을 최대 {count}개 작성합니다. 컨텍스트에서 명확히 뒷받침되는 것이 없으면 작성하지 않습니다. 이름, 설명, 컨텍스트, 링크 제목과 주소(링크된 페이지는 제외), 추가한 파일(관리자 전용 포함)을 읽으므로 각 초안을 확인하세요. 초안은 위 목록에 추가되어 그곳에서 편집하거나 제거할 수 있으며, ‘만들기’ 전에는 세션에 반영되지 않습니다.",
+  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), the files you added, admins-only ones too, and any file picked with From a file, which isn’t added to the session, so check each draft. Drafts join the list below, where you can edit or remove them; none reach the session before Create.": "내 OpenAI 키로, ‘AI’의 질문 생성 프롬프트와 추천 태그에 따라 이 페이지의 컨텍스트에서 질문 초안을 최대 {count}개 작성합니다. 컨텍스트에서 명확히 뒷받침되는 것이 없으면 작성하지 않습니다. 이름, 설명, 컨텍스트, 링크 제목과 주소(링크된 페이지는 제외), 추가한 파일(관리자 전용 포함), ‘파일에서’로 고른 파일(세션에는 추가되지 않음)을 읽으므로 각 초안을 확인하세요. 초안은 아래 목록에 추가되어 그곳에서 편집하거나 제거할 수 있으며, ‘만들기’ 전에는 세션에 반영되지 않습니다.",
   "Drawing the card…": "카드 그리는 중…",
   "Drew on {first} and {second}.": "{first} 및 {second}에 근거한 답변입니다.",
   "Drew on {first}, {second} and {third}.": "{first}, {second} 및 {third}에 근거한 답변입니다.",
@@ -1932,6 +1932,7 @@
   "Fresh Lit authority created. Refresh Lit status, then verify new encryption and decryption with eligible and ineligible wallets.": "새 Lit 권한을 만들었습니다. Lit 상태를 새로 고친 다음, 자격이 있는 지갑과 없는 지갑으로 새 암호화와 복호화를 검증하세요.",
   "Fresh authority required": "새 권한 필요",
   "From": "시작",
+  "From a file": "파일에서",
   "From interviews": "인터뷰에서",
   "From their posts": "본인의 게시물에서",
   "From {count} participant | From {count} participants": {

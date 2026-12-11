@@ -1610,7 +1610,7 @@
   "Drafts": "Черновики",
   "Drafts hidden": "Черновики скрыты",
   "Drafts shown": "Черновики показаны",
-  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), and the files you added, admins-only ones too, so check each draft. Drafts join the list above, where you can edit or remove them; none reach the session before Create.": "Создаёт до {count} черновиков вопросов по контексту этой страницы с помощью вашего ключа OpenAI, следуя промпту для создания вопросов и предлагаемым тегам из раздела «ИИ», и ни одного, если ничто в контексте явно не подкрепляет вопрос. Читает название, описание и контекст, названия и адреса ссылок (но не сами страницы) и добавленные вами файлы, включая файлы только для администраторов, поэтому проверяйте каждый черновик. Черновики попадают в список выше, где их можно изменить или удалить; до «Создать» ни один не попадает в сессию.",
+  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), the files you added, admins-only ones too, and any file picked with From a file, which isn’t added to the session, so check each draft. Drafts join the list below, where you can edit or remove them; none reach the session before Create.": "Создаёт до {count} черновиков вопросов по контексту этой страницы с помощью вашего ключа OpenAI, следуя промпту для создания вопросов и предлагаемым тегам из раздела «ИИ», и ни одного, если ничто в контексте явно не подкрепляет вопрос. Читает название, описание и контекст, названия и адреса ссылок (но не сами страницы), добавленные вами файлы, включая файлы только для администраторов, и любой файл, выбранный через «Из файла», который не добавляется в сессию, поэтому проверяйте каждый черновик. Черновики попадают в список ниже, где их можно изменить или удалить; до «Создать» ни один не попадает в сессию.",
   "Drawing the card…": "Рисуем карточку…",
   "Drew on {first} and {second}.": "Использовано: {first} и {second}.",
   "Drew on {first}, {second} and {third}.": "Использовано: {first}, {second} и {third}.",
@@ -1968,6 +1968,7 @@
   "Fresh Lit authority created. Refresh Lit status, then verify new encryption and decryption with eligible and ineligible wallets.": "Новые полномочия Lit созданы. Обновите статус Lit, затем проверьте новое шифрование и расшифровку с подходящими и неподходящими кошельками.",
   "Fresh authority required": "Нужны новые полномочия",
   "From": "С",
+  "From a file": "Из файла",
   "From interviews": "Из интервью",
   "From their posts": "Из их публикаций",
   "From {count} participant | From {count} participants": {

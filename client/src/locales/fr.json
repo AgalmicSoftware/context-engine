@@ -1599,7 +1599,7 @@
   "Drafts": "Brouillons",
   "Drafts hidden": "Brouillons masqués",
   "Drafts shown": "Brouillons affichés",
-  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), and the files you added, admins-only ones too, so check each draft. Drafts join the list above, where you can edit or remove them; none reach the session before Create.": "Rédige jusqu’à {count} questions à partir du contexte de cette page avec votre clé OpenAI, en suivant le prompt de génération de questions et les suggestions de tags de la section IA, et aucune quand rien dans le contexte n’en justifie clairement une. La suggestion s’appuie sur le nom, la description et le contexte, les titres et adresses des liens (pas les pages liées), et les fichiers que vous avez ajoutés, y compris ceux réservés aux administrateurs : vérifiez donc chaque brouillon. Les brouillons rejoignent la liste ci-dessus, où vous pouvez les modifier ou les retirer ; aucun n’atteint la session avant la création.",
+  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), the files you added, admins-only ones too, and any file picked with From a file, which isn’t added to the session, so check each draft. Drafts join the list below, where you can edit or remove them; none reach the session before Create.": "Rédige jusqu’à {count} questions à partir du contexte de cette page avec votre clé OpenAI, en suivant le prompt de génération de questions et les suggestions de tags de la section IA, et aucune quand rien dans le contexte n’en justifie clairement une. La suggestion s’appuie sur le nom, la description et le contexte, les titres et adresses des liens (pas les pages liées), les fichiers que vous avez ajoutés, y compris ceux réservés aux administrateurs, et tout fichier choisi avec « À partir d’un fichier », qui n’est pas ajouté à la session : vérifiez donc chaque brouillon. Les brouillons rejoignent la liste ci-dessous, où vous pouvez les modifier ou les retirer ; aucun n’atteint la session avant la création.",
   "Drawing the card…": "Dessin de la carte…",
   "Drew on {first} and {second}.": "Réponse fondée sur {first} et {second}.",
   "Drew on {first}, {second} and {third}.": "Réponse fondée sur {first}, {second} et {third}.",
@@ -1956,6 +1956,7 @@
   "Fresh Lit authority created. Refresh Lit status, then verify new encryption and decryption with eligible and ineligible wallets.": "Nouvelle autorité Lit créée. Actualisez l’état de Lit, puis vérifiez le nouveau chiffrement et le nouveau déchiffrement avec des portefeuilles admissibles et non admissibles.",
   "Fresh authority required": "Nouvelle autorité requise",
   "From": "Du",
+  "From a file": "À partir d’un fichier",
   "From interviews": "D’après les entretiens",
   "From their posts": "D’après leurs publications",
   "From {count} participant | From {count} participants": {

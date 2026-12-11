@@ -1577,7 +1577,7 @@
   "Drafts": "Bản nháp",
   "Drafts hidden": "Bản nháp bị ẩn",
   "Drafts shown": "Bản nháp được hiện",
-  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), and the files you added, admins-only ones too, so check each draft. Drafts join the list above, where you can edit or remove them; none reach the session before Create.": "Soạn nháp tối đa {count} câu hỏi từ ngữ cảnh của trang này bằng khóa OpenAI của bạn, theo prompt tạo câu hỏi và gợi ý thẻ ở mục AI, và không soạn câu nào khi ngữ cảnh không có gì rõ ràng làm căn cứ. Nó đọc tên, mô tả và ngữ cảnh, tiêu đề và địa chỉ liên kết (không đọc trang được liên kết), và các tệp bạn đã thêm, kể cả tệp chỉ dành cho quản trị viên, nên hãy kiểm tra từng bản nháp. Bản nháp được thêm vào danh sách ở trên, nơi bạn có thể sửa hoặc xóa; không bản nào được đưa vào phiên trước khi Tạo.",
+  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), the files you added, admins-only ones too, and any file picked with From a file, which isn’t added to the session, so check each draft. Drafts join the list below, where you can edit or remove them; none reach the session before Create.": "Soạn nháp tối đa {count} câu hỏi từ ngữ cảnh của trang này bằng khóa OpenAI của bạn, theo prompt tạo câu hỏi và gợi ý thẻ ở mục AI, và không soạn câu nào khi ngữ cảnh không có gì rõ ràng làm căn cứ. Nó đọc tên, mô tả và ngữ cảnh, tiêu đề và địa chỉ liên kết (không đọc trang được liên kết), các tệp bạn đã thêm, kể cả tệp chỉ dành cho quản trị viên, và mọi tệp chọn qua Từ một tệp, vốn không được thêm vào phiên, nên hãy kiểm tra từng bản nháp. Bản nháp được thêm vào danh sách ở dưới, nơi bạn có thể sửa hoặc xóa; không bản nào được đưa vào phiên trước khi Tạo.",
   "Drawing the card…": "Đang vẽ thẻ…",
   "Drew on {first} and {second}.": "Đã dựa trên {first} và {second}.",
   "Drew on {first}, {second} and {third}.": "Đã dựa trên {first}, {second} và {third}.",
@@ -1932,6 +1932,7 @@
   "Fresh Lit authority created. Refresh Lit status, then verify new encryption and decryption with eligible and ineligible wallets.": "Đã tạo thẩm quyền Lit mới. Hãy làm mới trạng thái Lit, rồi xác minh việc mã hóa và giải mã mới bằng ví đủ điều kiện và ví không đủ điều kiện.",
   "Fresh authority required": "Cần thẩm quyền mới",
   "From": "Từ",
+  "From a file": "Từ một tệp",
   "From interviews": "Từ các cuộc phỏng vấn",
   "From their posts": "Từ bài đăng của họ",
   "From {count} participant | From {count} participants": {

@@ -80,4 +80,48 @@ describe('SessionWizard Suggest questions', () => {
     expect(prompt).toContain('Members want longer hours.');
     expect(prompt).toContain('- Open on Sundays.');
   }, 20000);
+
+  it('drafts from a file picked under From a file without adding it to the context', async () => {
+    const fetchMock: jest.MockedFunction<FetchFixture> = jest.fn(async (url) =>
+      String(url) === OPENAI_RESPONSES
+        ? { ok: true, status: 200, json: async () => ({ output_text: JSON.stringify({ questions: drafts }) }) }
+        : { ok: true, status: 200, json: async () => ({ ok: true }) },
+    );
+    fetchRuntime.fetch = fetchMock;
+    renderSessionWizard({ account: TEST_ADMIN_ADDRESS, loginComplete: true, toggleLoginModal: jest.fn() });
+    fireEvent.change(await screen.findByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME), { target: { value: 'Library' } });
+    openSetupSection('questions');
+    fireEvent.change(screen.getByTestId(E2E_TESTIDS.WIZARD_SECRET_OPENAI_KEY), { target: { value: 'sk-suggest' } });
+    const suggest = screen.getByRole('button', { name: 'Suggest questions' });
+    expect(suggest).toBeDisabled();
+
+    const input = screen.getByTestId('ce-setup-suggest-file-input');
+    expect(input).toHaveAttribute('accept', expect.stringContaining('.pdf'));
+    expect(input).not.toHaveAttribute('accept', expect.stringContaining('.png'));
+    const notes = new File(['Readers ask for a quiet room.'], 'notes.txt', { type: 'text/plain' });
+    const plan = new File(['%PDF-1.4 plan'], 'plan.pdf', { type: 'application/pdf' });
+    fireEvent.change(input, { target: { files: [notes, plan] } });
+    expect(screen.getByTestId('ce-setup-suggest-files')).toHaveTextContent('notes.txt');
+    expect(suggest).toBeEnabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove plan.pdf' }));
+    expect(screen.getByTestId('ce-setup-suggest-files')).not.toHaveTextContent('plan.pdf');
+    fireEvent.change(input, { target: { files: [plan] } });
+    fireEvent.click(suggest);
+    await waitFor(() => expect(screen.getAllByTestId('ce-setup-question')).toHaveLength(2));
+
+    const calls = fetchMock.mock.calls.filter(([url]) => String(url) === OPENAI_RESPONSES);
+    expect(calls).toHaveLength(1);
+    const content = JSON.parse(fixtureString(presentFixture(calls[0][1]).body)).input[0].content;
+    expect(content[0]).toMatchObject({ type: 'input_file', filename: 'plan.pdf' });
+    expect(content.at(-1).text).toContain('Readers ask for a quiet room.');
+    // The files fed only the drafts: none joined the session's context.
+    openSetupSection('context');
+    expect(screen.queryAllByTestId('ce-setup-context-file')).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove notes.txt' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove plan.pdf' }));
+    expect(screen.queryByTestId('ce-setup-suggest-files')).not.toBeInTheDocument();
+    expect(suggest).toBeDisabled();
+  }, 20000);
 });

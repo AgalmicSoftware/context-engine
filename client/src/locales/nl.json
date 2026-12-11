@@ -1588,7 +1588,7 @@
   "Drafts": "Concepten",
   "Drafts hidden": "Concepten verborgen",
   "Drafts shown": "Concepten getoond",
-  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), and the files you added, admins-only ones too, so check each draft. Drafts join the list above, where you can edit or remove them; none reach the session before Create.": "Schrijft met je OpenAI-sleutel hoogstens {count} conceptvragen op basis van de context van deze pagina, volgens de prompt voor het genereren van vragen en de voorgestelde tags onder “AI”, en geen als niets in de context er duidelijk een ondersteunt. Het leest de naam, beschrijving en context, linktitels en -adressen (niet de gelinkte pagina's) en de bestanden die je hebt toegevoegd, ook die alleen voor beheerders, dus controleer elk concept. Concepten komen in de lijst hierboven, waar je ze kunt bewerken of verwijderen; geen enkel concept komt vóór “Maken” in de sessie.",
+  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), the files you added, admins-only ones too, and any file picked with From a file, which isn’t added to the session, so check each draft. Drafts join the list below, where you can edit or remove them; none reach the session before Create.": "Schrijft met je OpenAI-sleutel hoogstens {count} conceptvragen op basis van de context van deze pagina, volgens de prompt voor het genereren van vragen en de voorgestelde tags onder “AI”, en geen als niets in de context er duidelijk een ondersteunt. Het leest de naam, beschrijving en context, linktitels en -adressen (niet de gelinkte pagina's), de bestanden die je hebt toegevoegd, ook die alleen voor beheerders, en elk bestand dat je kiest met “Uit een bestand”, dat niet aan de sessie wordt toegevoegd, dus controleer elk concept. Concepten komen in de lijst hieronder, waar je ze kunt bewerken of verwijderen; geen enkel concept komt vóór “Maken” in de sessie.",
   "Drawing the card…": "Kaart tekenen…",
   "Drew on {first} and {second}.": "Gebaseerd op {first} en {second}.",
   "Drew on {first}, {second} and {third}.": "Gebaseerd op {first}, {second} en {third}.",
@@ -1944,6 +1944,7 @@
   "Fresh Lit authority created. Refresh Lit status, then verify new encryption and decryption with eligible and ineligible wallets.": "Nieuwe Lit-autoriteit gemaakt. Vernieuw de Lit-status en controleer daarna nieuwe versleuteling en ontsleuteling met wallets met en zonder toegang.",
   "Fresh authority required": "Nieuwe autoriteit vereist",
   "From": "Van",
+  "From a file": "Uit een bestand",
   "From interviews": "Uit interviews",
   "From their posts": "Uit hun posts",
   "From {count} participant | From {count} participants": {

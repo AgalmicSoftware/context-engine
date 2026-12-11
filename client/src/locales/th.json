@@ -1577,7 +1577,7 @@
   "Drafts": "ร่าง",
   "Drafts hidden": "ร่างที่ซ่อน",
   "Drafts shown": "ร่างที่แสดง",
-  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), and the files you added, admins-only ones too, so check each draft. Drafts join the list above, where you can edit or remove them; none reach the session before Create.": "ร่างคำถามไม่เกิน {count} ข้อจากบริบทของหน้านี้ด้วยคีย์ OpenAI ของคุณ ตามพรอมต์สร้างคำถามและแท็กแนะนำในส่วน AI และจะไม่ร่างเลยหากไม่มีสิ่งใดในบริบทสนับสนุนอย่างชัดเจน โดยอ่านชื่อ คำอธิบาย และบริบท ชื่อและที่อยู่ของลิงก์ (ไม่ใช่หน้าที่ลิงก์ไป) และไฟล์ที่คุณเพิ่ม รวมถึงไฟล์สำหรับผู้ดูแลเท่านั้น จึงควรตรวจทานร่างทุกข้อ ร่างจะเข้าไปอยู่ในรายการด้านบน ซึ่งคุณแก้ไขหรือนำออกได้ และจะไม่มีข้อใดเข้าสู่เซสชันก่อน “สร้าง”",
+  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), the files you added, admins-only ones too, and any file picked with From a file, which isn’t added to the session, so check each draft. Drafts join the list below, where you can edit or remove them; none reach the session before Create.": "ร่างคำถามไม่เกิน {count} ข้อจากบริบทของหน้านี้ด้วยคีย์ OpenAI ของคุณ ตามพรอมต์สร้างคำถามและแท็กแนะนำในส่วน AI และจะไม่ร่างเลยหากไม่มีสิ่งใดในบริบทสนับสนุนอย่างชัดเจน โดยอ่านชื่อ คำอธิบาย และบริบท ชื่อและที่อยู่ของลิงก์ (ไม่ใช่หน้าที่ลิงก์ไป) ไฟล์ที่คุณเพิ่ม รวมถึงไฟล์สำหรับผู้ดูแลเท่านั้น และไฟล์ที่เลือกผ่าน “จากไฟล์” ซึ่งจะไม่ถูกเพิ่มลงในเซสชัน จึงควรตรวจทานร่างทุกข้อ ร่างจะเข้าไปอยู่ในรายการด้านล่าง ซึ่งคุณแก้ไขหรือนำออกได้ และจะไม่มีข้อใดเข้าสู่เซสชันก่อน “สร้าง”",
   "Drawing the card…": "กำลังวาดการ์ด…",
   "Drew on {first} and {second}.": "อ้างอิงจาก {first} และ {second}",
   "Drew on {first}, {second} and {third}.": "อ้างอิงจาก {first}, {second} และ {third}",
@@ -1932,6 +1932,7 @@
   "Fresh Lit authority created. Refresh Lit status, then verify new encryption and decryption with eligible and ineligible wallets.": "สร้างสิทธิ์ควบคุม Lit ชุดใหม่แล้ว รีเฟรชสถานะ Lit แล้วยืนยันการเข้ารหัสและถอดรหัสแบบใหม่ด้วยวอลเล็ตที่มีสิทธิ์และไม่มีสิทธิ์",
   "Fresh authority required": "ต้องใช้สิทธิ์ควบคุมชุดใหม่",
   "From": "ตั้งแต่",
+  "From a file": "จากไฟล์",
   "From interviews": "จากการสัมภาษณ์",
   "From their posts": "จากโพสต์ของพวกเขา",
   "From {count} participant | From {count} participants": {

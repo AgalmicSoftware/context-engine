@@ -1610,7 +1610,7 @@
   "Drafts": "Szkice",
   "Drafts hidden": "Ukryte szkice",
   "Drafts shown": "Pokazane szkice",
-  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), and the files you added, admins-only ones too, so check each draft. Drafts join the list above, where you can edit or remove them; none reach the session before Create.": "Przygotowuje do {count} szkiców pytań na podstawie kontekstu tej strony z użyciem Twojego klucza OpenAI, zgodnie z promptem generowania pytań i propozycjami tagów z sekcji AI, i nie przygotowuje żadnego, gdy nic w kontekście wyraźnie go nie uzasadnia. Czyta nazwę, opis i kontekst, tytuły i adresy linków (nie podlinkowane strony) oraz dodane pliki, także te tylko dla administratorów, więc sprawdź każdy szkic. Szkice trafiają na listę powyżej, gdzie możesz je edytować lub usunąć; żaden nie trafia do sesji przed kliknięciem Utwórz.",
+  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), the files you added, admins-only ones too, and any file picked with From a file, which isn’t added to the session, so check each draft. Drafts join the list below, where you can edit or remove them; none reach the session before Create.": "Przygotowuje do {count} szkiców pytań na podstawie kontekstu tej strony z użyciem Twojego klucza OpenAI, zgodnie z promptem generowania pytań i propozycjami tagów z sekcji AI, i nie przygotowuje żadnego, gdy nic w kontekście wyraźnie go nie uzasadnia. Czyta nazwę, opis i kontekst, tytuły i adresy linków (nie podlinkowane strony), dodane pliki, także te tylko dla administratorów, oraz każdy plik wybrany przez Z pliku, który nie trafia do sesji, więc sprawdź każdy szkic. Szkice trafiają na listę poniżej, gdzie możesz je edytować lub usunąć; żaden nie trafia do sesji przed kliknięciem Utwórz.",
   "Drawing the card…": "Rysowanie karty…",
   "Drew on {first} and {second}.": "Na podstawie: {first} i {second}.",
   "Drew on {first}, {second} and {third}.": "Na podstawie: {first}, {second} i {third}.",
@@ -1968,6 +1968,7 @@
   "Fresh Lit authority created. Refresh Lit status, then verify new encryption and decryption with eligible and ineligible wallets.": "Utworzono nowe uprawnienia Lit. Odśwież stan Lit, a następnie sprawdź nowe szyfrowanie i odszyfrowywanie portfelami uprawnionymi i nieuprawnionymi.",
   "Fresh authority required": "Wymagane nowe uprawnienia",
   "From": "Od",
+  "From a file": "Z pliku",
   "From interviews": "Z wywiadów",
   "From their posts": "Z ich wpisów",
   "From {count} participant | From {count} participants": {

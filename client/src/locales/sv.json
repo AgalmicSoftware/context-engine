@@ -1588,7 +1588,7 @@
   "Drafts": "Utkast",
   "Drafts hidden": "Dolda utkast",
   "Drafts shown": "Visade utkast",
-  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), and the files you added, admins-only ones too, so check each draft. Drafts join the list above, where you can edit or remove them; none reach the session before Create.": "Skriver utkast till upp till {count} frågor utifrån sidans kontext med din OpenAI-nyckel, enligt prompten för frågegenerering och taggförslagen under AI, och inga alls när inget i kontexten tydligt stöder en fråga. Den läser namnet, beskrivningen och kontexten, länkarnas titlar och adresser (inte de länkade sidorna) och filerna du har lagt till, även de som bara är för administratörer, så kontrollera varje utkast. Utkasten hamnar i listan ovan, där du kan redigera eller ta bort dem; inga når sessionen före Skapa.",
+  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), the files you added, admins-only ones too, and any file picked with From a file, which isn’t added to the session, so check each draft. Drafts join the list below, where you can edit or remove them; none reach the session before Create.": "Skriver utkast till upp till {count} frågor utifrån sidans kontext med din OpenAI-nyckel, enligt prompten för frågegenerering och taggförslagen under AI, och inga alls när inget i kontexten tydligt stöder en fråga. Den läser namnet, beskrivningen och kontexten, länkarnas titlar och adresser (inte de länkade sidorna), filerna du har lagt till, även de som bara är för administratörer, och alla filer du väljer med Från en fil, som inte läggs till i sessionen, så kontrollera varje utkast. Utkasten hamnar i listan nedan, där du kan redigera eller ta bort dem; inga når sessionen före Skapa.",
   "Drawing the card…": "Ritar kortet…",
   "Drew on {first} and {second}.": "Byggde på {first} och {second}.",
   "Drew on {first}, {second} and {third}.": "Byggde på {first}, {second} och {third}.",
@@ -1944,6 +1944,7 @@
   "Fresh Lit authority created. Refresh Lit status, then verify new encryption and decryption with eligible and ineligible wallets.": "Ny Lit-auktoritet skapad. Uppdatera Lit-status och verifiera sedan ny kryptering och dekryptering med plånböcker som har och saknar behörighet.",
   "Fresh authority required": "Ny auktoritet krävs",
   "From": "Från",
+  "From a file": "Från en fil",
   "From interviews": "Från intervjuer",
   "From their posts": "Från deras inlägg",
   "From {count} participant | From {count} participants": {

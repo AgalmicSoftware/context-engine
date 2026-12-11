@@ -1588,7 +1588,7 @@
   "Drafts": "Taslaklar",
   "Drafts hidden": "Gizli taslaklar",
   "Drafts shown": "Gösterilen taslaklar",
-  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), and the files you added, admins-only ones too, so check each draft. Drafts join the list above, where you can edit or remove them; none reach the session before Create.": "Bu sayfanın bağlamından, OpenAI anahtarınızla ve Yapay zeka bölümündeki soru oluşturma istemine ve etiket önerilerine uyarak en fazla {count} soru taslağı hazırlar; bağlamdaki hiçbir şey bir soruyu açıkça desteklemiyorsa hiç hazırlamaz. Adı, açıklamayı ve bağlamı, bağlantı başlıklarını ve adreslerini (bağlantılı sayfaları değil) ve yalnızca yöneticilere açık olanlar dahil eklediğiniz dosyaları okur; bu yüzden her taslağı kontrol edin. Taslaklar yukarıdaki listeye eklenir, orada onları düzenleyebilir veya kaldırabilirsiniz; hiçbiri Oluştur'dan önce oturuma ulaşmaz.",
+  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), the files you added, admins-only ones too, and any file picked with From a file, which isn’t added to the session, so check each draft. Drafts join the list below, where you can edit or remove them; none reach the session before Create.": "Bu sayfanın bağlamından, OpenAI anahtarınızla ve Yapay zeka bölümündeki soru oluşturma istemine ve etiket önerilerine uyarak en fazla {count} soru taslağı hazırlar; bağlamdaki hiçbir şey bir soruyu açıkça desteklemiyorsa hiç hazırlamaz. Adı, açıklamayı ve bağlamı, bağlantı başlıklarını ve adreslerini (bağlantılı sayfaları değil), yalnızca yöneticilere açık olanlar dahil eklediğiniz dosyaları ve Dosyadan ile seçilen, oturuma eklenmeyen her dosyayı okur; bu yüzden her taslağı kontrol edin. Taslaklar aşağıdaki listeye eklenir, orada onları düzenleyebilir veya kaldırabilirsiniz; hiçbiri Oluştur'dan önce oturuma ulaşmaz.",
   "Drawing the card…": "Kart çiziliyor…",
   "Drew on {first} and {second}.": "Yararlanılan kaynaklar: {first} ve {second}.",
   "Drew on {first}, {second} and {third}.": "Yararlanılan kaynaklar: {first}, {second} ve {third}.",
@@ -1944,6 +1944,7 @@
   "Fresh Lit authority created. Refresh Lit status, then verify new encryption and decryption with eligible and ineligible wallets.": "Yeni Lit yetkisi oluşturuldu. Lit durumunu yenileyin, ardından yeni şifreleme ve şifre çözmeyi uygun olan ve olmayan cüzdanlarla doğrulayın.",
   "Fresh authority required": "Yeni yetki gerekli",
   "From": "Başlangıç",
+  "From a file": "Dosyadan",
   "From interviews": "Görüşmelerden",
   "From their posts": "Paylaşımlarından",
   "From {count} participant | From {count} participants": {

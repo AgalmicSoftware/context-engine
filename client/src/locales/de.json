@@ -1588,7 +1588,7 @@
   "Drafts": "Entwürfe",
   "Drafts hidden": "Entwürfe verborgen",
   "Drafts shown": "Entwürfe angezeigt",
-  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), and the files you added, admins-only ones too, so check each draft. Drafts join the list above, where you can edit or remove them; none reach the session before Create.": "Entwirft mit Ihrem OpenAI-Schlüssel bis zu {count} Fragen aus dem Kontext dieser Seite, gemäß dem Prompt für die Fragengenerierung und den Tag-Vorschlägen unter „KI“, und keine, wenn nichts im Kontext eine klar stützt. Gelesen werden der Name, die Beschreibung und der Kontext, Linktitel und -adressen (nicht die verlinkten Seiten) sowie die von Ihnen hinzugefügten Dateien, auch solche nur für Admins; prüfen Sie also jeden Entwurf. Entwürfe kommen in die Liste oben, wo Sie sie bearbeiten oder entfernen können; vor „Erstellen“ gelangt keiner in die Sitzung.",
+  "Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), the files you added, admins-only ones too, and any file picked with From a file, which isn’t added to the session, so check each draft. Drafts join the list below, where you can edit or remove them; none reach the session before Create.": "Entwirft mit Ihrem OpenAI-Schlüssel bis zu {count} Fragen aus dem Kontext dieser Seite, gemäß dem Prompt für die Fragengenerierung und den Tag-Vorschlägen unter „KI“, und keine, wenn nichts im Kontext eine klar stützt. Gelesen werden der Name, die Beschreibung und der Kontext, Linktitel und -adressen (nicht die verlinkten Seiten), die von Ihnen hinzugefügten Dateien, auch solche nur für Admins, sowie jede unter „Aus einer Datei“ gewählte Datei, die nicht zur Sitzung hinzukommt; prüfen Sie also jeden Entwurf. Entwürfe kommen in die Liste unten, wo Sie sie bearbeiten oder entfernen können; vor „Erstellen“ gelangt keiner in die Sitzung.",
   "Drawing the card…": "Karte wird gezeichnet…",
   "Drew on {first} and {second}.": "Grundlage: {first} und {second}.",
   "Drew on {first}, {second} and {third}.": "Grundlage: {first}, {second} und {third}.",
@@ -1944,6 +1944,7 @@
   "Fresh Lit authority created. Refresh Lit status, then verify new encryption and decryption with eligible and ineligible wallets.": "Neue Lit-Autorität erstellt. Aktualisieren Sie den Lit-Status und prüfen Sie dann die neue Ver- und Entschlüsselung mit berechtigten und nicht berechtigten Wallets.",
   "Fresh authority required": "Neue Autorität erforderlich",
   "From": "Von",
+  "From a file": "Aus einer Datei",
   "From interviews": "Aus Interviews",
   "From their posts": "Aus ihren Posts",
   "From {count} participant | From {count} participants": {
