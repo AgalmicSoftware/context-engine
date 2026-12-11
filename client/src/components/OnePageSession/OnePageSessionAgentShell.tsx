@@ -15,6 +15,7 @@ import type { AgentQuestion } from '../../utilities/session/agentSessionData';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import LazyFallback from '../Shared/LazyFallback';
 import WorkerGroupMembershipPanel from './WorkerGroupMembershipPanel';
+import SessionLogo from './SessionLogo';
 import styles from './OnePageSession.module.scss';
 import { tr } from '../../utilities/i18n/translate';
 
@@ -118,7 +119,10 @@ const OnePageSessionAgentShell = ({
       <div className={styles.onePageDemoContainer}>
         <div className={styles.agentOnlyShell}>
           <div className={styles.agentHeaderText}>
-            <h2 className={styles.agentHeaderTitle}>{titleText}</h2>
+            <div className={styles.agentTitleRow}>
+              <SessionLogo src={sessionHeader} name={titleText} />
+              <h2 className={styles.agentHeaderTitle}>{titleText}</h2>
+            </div>
             {sessionInfo ? <p className={styles.agentHeaderSubtitle}>{sessionInfo}</p> : null}
           </div>
           <Alert
@@ -162,7 +166,10 @@ const OnePageSessionAgentShell = ({
       <div className={styles.agentShell}>
         <header className={styles.agentHeader}>
           <div className={styles.agentHeaderText}>
-            <h2 className={styles.agentHeaderTitle}>{titleText}</h2>
+            <div className={styles.agentTitleRow}>
+              <SessionLogo src={sessionHeader} name={titleText} />
+              <h2 className={styles.agentHeaderTitle}>{titleText}</h2>
+            </div>
             {sessionInfo ? <p className={styles.agentHeaderSubtitle}>{sessionInfo}</p> : null}
           </div>
           <button

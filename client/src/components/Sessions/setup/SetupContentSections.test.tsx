@@ -49,11 +49,11 @@ describe('setup content sections', () => {
     const Basics = ({ draft, onChange }: SetupSectionProps) => <SetupBasicsSection draft={draft} onChange={onChange} />;
     const kept = 'data:image/webp;base64,a2VwdA==';
     render(<Harness initial={{ sessionHeader: kept }} Section={Basics} />);
-    expect(screen.getByRole('img', { name: 'Header image' })).toHaveAttribute('src', kept);
-    expect(screen.queryByRole('textbox', { name: 'Header image' })).not.toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Logo' })).toHaveAttribute('src', kept);
+    expect(screen.queryByRole('textbox', { name: 'Logo' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Remove picture' }));
     expect(latest.sessionHeader).toBe('');
-    expect(screen.getByLabelText('Header image')).toHaveValue('');
+    expect(screen.getByLabelText('Logo')).toHaveValue('');
   });
 
   it('takes instructions for AI agents on Worker-hosted sessions, saying they add to the site’s guide and are public', () => {

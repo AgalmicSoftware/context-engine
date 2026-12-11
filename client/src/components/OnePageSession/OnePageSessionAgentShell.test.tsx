@@ -87,6 +87,19 @@ describe('OnePageSessionAgentShell', () => {
     expect(screen.queryByRole('button', { name: 'Log in with agent token' })).toBeNull();
   });
 
+  it("draws the session's logo beside its title, signed in or not", () => {
+    const logo = 'https://example.org/logo.png';
+    const { rerender } = render(
+      <OnePageSessionAgentShell {...baseProps} agentClientEnvelope={null} sessionHeader={logo} />,
+    );
+    const heading = screen.getByRole('heading', { name: 'Agent Session' });
+    expect(heading.parentElement).toContainElement(screen.getByRole('img', { name: 'Agent Session logo' }));
+    rerender(<OnePageSessionAgentShell {...baseProps} sessionHeader={logo} />);
+    expect(screen.getByRole('img', { name: 'Agent Session logo' })).toHaveAttribute('src', logo);
+    rerender(<OnePageSessionAgentShell {...baseProps} />);
+    expect(screen.queryByTestId('ce-session-logo')).not.toBeInTheDocument();
+  });
+
   it('states generated AI results are unsupported in the agent shell', async () => {
     render(<OnePageSessionAgentShell {...baseProps} />);
 

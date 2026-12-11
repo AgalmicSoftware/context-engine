@@ -380,7 +380,7 @@ export const buildSessionWizardMetadataPayloadBuilder = ({
     const authAccount = toStr(signerAccountOverride || resolvedWalletAccountRef.current || account).trim();
     if (sessionHeaderMode === 'upload') {
       if (sessionHeaderFile) {
-        setSessionHeaderStatus(tr('Uploading header image…'), 'loading');
+        setSessionHeaderStatus(tr('Uploading logo…'), 'loading');
         const format = resolveSessionHeaderImageFormat(sessionHeaderFile);
         if (!format) {
           throw new Error(UNSUPPORTED_SESSION_HEADER_IMAGE_MESSAGE);
@@ -446,7 +446,7 @@ export const buildSessionWizardMetadataPayloadBuilder = ({
           ts: new Date().toISOString(),
         });
         metadata.sessionHeader = `ar://${headerTxId}`;
-        setSessionHeaderStatus(tr('Header image uploaded.'));
+        setSessionHeaderStatus(tr('Logo uploaded.'));
       } else {
         metadata.sessionHeader = '';
       }

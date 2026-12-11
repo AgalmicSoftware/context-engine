@@ -74,8 +74,8 @@ const SessionHeaderField = ({
       expandedPreviewAlt={tr('Expanded session header preview')}
       statusText={sessionHeaderUploadStatus}
       statusTone={sessionHeaderUploadStatusTone}
-      expandAriaLabel={tr('Expand session header image')}
-      clearAriaLabel={tr('Remove session header image')}
+      expandAriaLabel={tr('Expand session logo')}
+      clearAriaLabel={tr('Remove session logo')}
     />
   );
 };

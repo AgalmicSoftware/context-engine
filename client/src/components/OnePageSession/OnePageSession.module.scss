@@ -115,6 +115,13 @@
   color: var(--ce-session-chrome-contrast);
 }
 
+.agentTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
 .agentHeaderSubtitle {
   color: color-mix(in srgb, var(--ce-session-chrome-contrast) 78%, transparent);
   margin: 0;
@@ -1076,6 +1083,22 @@
   color: var(--ce-session-chrome-contrast);
   opacity: 0.5;
   margin-bottom: 0px !important;
+}
+
+// The session's Logo beside its title, at full strength while the title text is faded; it fits the
+// title row's height, which collapses with the title.
+.sessionLogo {
+  flex: none;
+  height: 40px;
+  width: auto;
+  max-width: 160px;
+  object-fit: contain;
+  border-radius: var(--ce-radius-4, 4px);
+
+  @media only screen and (max-width: 600px) {
+    height: 32px;
+    max-width: 112px;
+  }
 }
 
 .tooltip {

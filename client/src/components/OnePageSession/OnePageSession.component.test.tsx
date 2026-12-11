@@ -720,6 +720,19 @@ describe('OnePageSession view gating', () => {
     expect(titleContainer).not.toHaveClass(styles.titleContainerWithPileSubmitRail);
   });
 
+  it("draws the session's logo before its title, and none when it has none", async () => {
+    const { rerender } = render(
+      <OnePageSession {...buildProps()} sessionName="Edge Session" sessionHeader="https://example.org/logo.png" />,
+    );
+    expect(await screen.findByTestId('survey-page-pile')).toBeInTheDocument();
+    const titleHeading = document.querySelector(`.${styles.brandingSectionTitle}`);
+    const logo = screen.getByRole('img', { name: 'Edge Session logo' });
+    expect(logo).toHaveAttribute('src', 'https://example.org/logo.png');
+    expect(logo.nextElementSibling).toBe(titleHeading);
+    rerender(<OnePageSession {...buildProps()} sessionHeader="" />);
+    expect(screen.queryByTestId('ce-session-logo')).not.toBeInTheDocument();
+  });
+
   it('fades and collapses the session title after five seconds, then restores it on interaction', () => {
     const scss = fs.readFileSync(path.join(__dirname, 'OnePageSession.module.scss'), 'utf8');
     const titleBlock = extractMediaBlock(scss, '.titleContainer {');

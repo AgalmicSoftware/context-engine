@@ -10,9 +10,7 @@ const SESSION_HEADER_IMAGE_MIME_TO_EXT = Object.freeze({
 });
 
 export const SESSION_HEADER_IMAGE_ACCEPT = Object.keys(SESSION_HEADER_IMAGE_MIME_TO_EXT).join(',');
-export const UNSUPPORTED_SESSION_HEADER_IMAGE_MESSAGE = tr(
-  'Unsupported header image format. Use png, jpg, jpeg, or gif.',
-);
+export const UNSUPPORTED_SESSION_HEADER_IMAGE_MESSAGE = tr('Unsupported logo format. Use png, jpg, jpeg, or gif.');
 
 type SessionWizardUiRecord = Record<string, unknown>;
 

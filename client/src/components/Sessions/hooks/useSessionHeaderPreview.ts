@@ -149,7 +149,7 @@ const useSessionHeaderPreview = ({
 
     if (clipboardResult?.kind === 'file' && clipboardResult.file) {
       if (!allowFileUpload) {
-        setSessionHeaderStatus(tr('This hosting profile accepts a header image URL, not a local file.'), 'error');
+        setSessionHeaderStatus(tr('This hosting profile accepts a logo URL, not a local file.'), 'error');
         return;
       }
       if (!chooseSessionHeaderFile(clipboardResult.file)) return;

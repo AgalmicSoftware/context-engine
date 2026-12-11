@@ -125,11 +125,13 @@ export const SetupBasicsSection = ({
           // A picture uploaded on /new is kept with the session, too long to show or edit as a link.
           <SetupField
             id="ce-setup-header-image"
-            label={tr('Header image')}
-            help={tr('A picture kept with the session. Remove it to give an image link instead.')}
+            label={tr('Logo')}
+            help={tr(
+              "The session's logo, a picture kept with the session, shown beside its title on the session page and on its admin page. Remove it to give an image link instead.",
+            )}
           >
             <div className={styles.headerPicture}>
-              <img className={styles.headerPicturePreview} src={text(draft.sessionHeader)} alt={tr('Header image')} />
+              <img className={styles.headerPicturePreview} src={text(draft.sessionHeader)} alt={tr('Logo')} />
               <button
                 type="button"
                 className={styles.button}
@@ -141,7 +143,13 @@ export const SetupBasicsSection = ({
             </div>
           </SetupField>
         ) : (
-          <SetupField id="ce-setup-header-image" label={tr('Header image')} help={tr('An https:// image link.')}>
+          <SetupField
+            id="ce-setup-header-image"
+            label={tr('Logo')}
+            help={tr(
+              "The session's logo, shown beside its title on the session page and on its admin page. An https:// image link.",
+            )}
+          >
             <Input
               id="ce-setup-header-image"
               type="url"

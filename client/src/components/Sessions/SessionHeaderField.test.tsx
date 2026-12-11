@@ -58,14 +58,14 @@ describe('SessionHeaderField', () => {
 
     expect(screen.getByTestId(E2E_TESTIDS.WIZARD_SESSION_HEADER_URL)).toHaveValue('');
     expect(screen.queryByRole('img', { name: 'Session header preview' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Remove session header image' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remove session logo' })).not.toBeInTheDocument();
   });
 
   it('calls onClear when the preview clear button is clicked', () => {
     const onClear = jest.fn();
     renderSessionHeaderField({ onClear });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Remove session header image' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove session logo' }));
 
     expect(onClear).toHaveBeenCalledTimes(1);
   });
