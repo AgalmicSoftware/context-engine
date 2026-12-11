@@ -368,11 +368,11 @@
   background: linear-gradient(90deg, var(--ce-session-chrome) 50%, var(--ce-session-accent) 50%);
 }
 
-// Where the page sits in an active session colour scope (SessionColorSchemeScope), it takes the
-// session's colours, as the session's own pages do: a strip of its accent, and its chrome on /new's
-// step numbers.
+// Where /new or Settings sits in an active session colour scope (SessionColorSchemeScope), it takes
+// the session's colours: a strip of its accent, and its chrome on /new's step numbers. Session
+// pages reuse .page for their context panels, which keep their own look.
 :global([data-ce-session-color-scope='active']) {
-  .page {
+  .sessionColored {
     border-top: 4px solid var(--ce-session-accent);
   }
 

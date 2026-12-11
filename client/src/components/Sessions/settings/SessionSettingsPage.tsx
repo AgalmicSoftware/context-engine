@@ -616,7 +616,7 @@ const SessionSettingsPage = ({
     // The page takes the colours being edited at once, over the saved ones its route shows.
     <SessionColorSchemeScope active sessionConfig={draft}>
       <div className={wizardStyles.groupWizard} data-testid={E2E_TESTIDS.SESSION_SETTINGS_PAGE}>
-        <div className={styles.page}>
+        <div className={`${styles.page} ${styles.sessionColored}`}>
           {header}
           <div className={styles.buttonRow}>
             <a data-app-link className={styles.button} data-ce-control-appearance="raised" href={sessionUrl}>

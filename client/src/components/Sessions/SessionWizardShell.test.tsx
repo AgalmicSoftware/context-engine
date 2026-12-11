@@ -254,6 +254,7 @@ describe('SessionWizardShell', () => {
     const scope = () => container.querySelector('[data-ce-session-color-scope]');
     expect(scope()).toHaveAttribute('data-ce-session-color-scheme', 'context-engine');
     expect(scope()).toContainElement(screen.getByTestId('ce-setup-section-basics'));
+    expect(screen.getByTestId('ce-setup-section-basics').closest('.page')).toHaveClass('sessionColored');
     rerender(<SessionWizardShell {...props} draft={{ ...props.draft, appearance: { colorSchemeId: 'amber' } }} />);
     expect(scope()).toHaveAttribute('data-ce-session-color-scheme', 'amber');
   });

@@ -219,6 +219,7 @@ describe('SessionSettingsPage', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Amber' }));
     expect(scope()).toHaveAttribute('data-ce-session-color-scheme', 'amber');
     expect(scope()).toContainElement(screen.getByTestId('ce-setup-section-basics'));
+    expect(screen.getByTestId('ce-setup-section-basics').closest('.page')).toHaveClass('sessionColored');
   });
 
   it('gives every element a unique id with all sections open', async () => {

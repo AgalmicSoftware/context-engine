@@ -130,7 +130,7 @@ const SessionWizardShell = ({
     // The page takes the chosen colours at once, as the session's own pages will.
     <SessionColorSchemeScope active sessionConfig={draft}>
       <div className={styles.groupWizard}>
-        <div className={`${setupStyles.page} ${setupStyles.newPage}`}>
+        <div className={`${setupStyles.page} ${setupStyles.newPage} ${setupStyles.sessionColored}`}>
           {recoveryKeyDialog}
           <header className={setupStyles.pageHeader}>
             <h1 className={setupStyles.pageTitle}>{tr('New session')}</h1>
