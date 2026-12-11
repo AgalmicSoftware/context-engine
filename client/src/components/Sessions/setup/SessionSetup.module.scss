@@ -456,6 +456,21 @@ a.button {
   font-size: 1rem;
 }
 
+// Applied with .button: a square button holding only an icon, named by its aria-label.
+.iconButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+}
+
+// The header's icon actions, with their status beside them.
+.templateActions {
+  align-items: center;
+}
+
 // Applied with .button, for one that starts a line of text.
 .inlineButton {
   margin-right: 2px;
@@ -559,6 +574,10 @@ a.button {
   .moreButton {
     font-size: 0.95rem;
     padding: 7px 14px;
+  }
+
+  .button.iconButton {
+    padding: 0;
   }
 }
 

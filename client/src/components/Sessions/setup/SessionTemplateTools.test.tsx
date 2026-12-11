@@ -1,5 +1,7 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { Provider } from 'react-redux';
+import { createStore } from 'redux';
 
 import {
   SESSION_TEMPLATE_FORMAT,
@@ -44,12 +46,54 @@ describe('session template tools', () => {
     jest.clearAllMocks();
   });
 
+  it('shows Export, Import and Copy share link as named icon buttons, with their status beside them', async () => {
+    Object.assign(navigator, { clipboard: { writeText: jest.fn(async () => undefined) } });
+    renderActions();
+    for (const [testId, name] of [
+      ['ce-template-export', 'Export'],
+      ['ce-template-import', 'Import'],
+      ['ce-template-share', 'Copy share link'],
+    ]) {
+      const button = screen.getByTestId(testId);
+      expect(button).toHaveAccessibleName(name);
+      expect(button).toHaveTextContent('');
+      expect(button.querySelector('svg')).not.toBeNull();
+      // The site's tooltips are on, so the browser's own title would only repeat them.
+      expect(button).not.toHaveAttribute('title');
+    }
+    expect(screen.getByTestId('ce-template-import')).toHaveAttribute('aria-expanded', 'false');
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('ce-template-share'));
+    });
+    expect(await screen.findByTestId('ce-template-status')).toHaveTextContent('Share link copied');
+  });
+
+  it('names the icon buttons in their title when the site tooltips are off', () => {
+    const store = createStore(() => ({ sessionState: { tooltipsEnabled: false } }));
+    const mine = template({ sessionName: 'Mine' });
+    render(
+      <Provider store={store}>
+        <SessionTemplateActions
+          buildTemplate={() => ({ ok: true, template: mine, given: mine })}
+          onImport={jest.fn()}
+          fromLink={false}
+          fileName="salon"
+          linkBase="https://contextengine.sh/new"
+        />
+      </Provider>,
+    );
+    expect(screen.getByTestId('ce-template-export')).toHaveAttribute('title', 'Export');
+    expect(screen.getByTestId('ce-template-import')).toHaveAttribute('title', 'Import');
+    expect(screen.getByTestId('ce-template-share')).toHaveAttribute('title', 'Copy share link');
+    expect(screen.getByTestId('ce-template-share')).toHaveAccessibleName('Copy share link');
+  });
+
   it('copies a share link that decodes to the draft, and names it for the recipient', async () => {
     const writeText = jest.fn(async () => undefined);
     Object.assign(navigator, { clipboard: { writeText } });
     const { mine } = renderActions({ fromLink: true });
     const share = screen.getByTestId('ce-template-share');
-    expect(share).toHaveTextContent('Copy link with my changes');
+    expect(share).toHaveAccessibleName('Copy link with my changes');
     await act(async () => {
       fireEvent.click(share);
     });

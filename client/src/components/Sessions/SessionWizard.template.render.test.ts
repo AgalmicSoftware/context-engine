@@ -53,7 +53,7 @@ describe('SessionWizard template links', () => {
     expect(screen.getByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME)).toHaveValue('Reverse Alignment');
     expect(screen.queryByTestId('ce-template-link-notice')).not.toBeInTheDocument();
     expect(window.location.hash).toBe('');
-    expect(screen.getByTestId('ce-template-share')).toHaveTextContent('Copy link with my changes');
+    expect(screen.getByTestId('ce-template-share')).toHaveAccessibleName('Copy link with my changes');
     expect(screen.getByTestId('ce-setup-summary-questions')).toHaveTextContent('1 question');
 
     const writeText: jest.MockedFunction<Navigator['clipboard']['writeText']> = jest.fn(async () => undefined);
