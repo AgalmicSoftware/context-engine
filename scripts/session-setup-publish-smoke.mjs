@@ -15,6 +15,9 @@ const baseUrl = (process.env.BASE_URL || 'http://127.0.0.1:3000').replace(/\/$/,
 assert(['127.0.0.1', 'localhost', '[::1]'].includes(new URL(baseUrl).hostname), 'This smoke requires a local client');
 const workerOrigin = 'https://setup-smoke.example.test';
 const agentInstructions = 'Join the Reviewers group.';
+// The session's Logo, a link this run serves itself: a 1x1 PNG.
+const logoUrl = 'https://logo.example.test/setup-smoke-logo.png';
+const logoPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 const outputDir = process.env.OUTPUT_DIR || 'artifacts/session-setup-smoke';
 const startedAt = performance.now();
 await mkdir(outputDir, { recursive: true });
@@ -122,6 +125,7 @@ const fixtureContext = async ({ seed }, { workerEnv = env, failResponseUploadAt 
     const request = route.request();
     const url = new URL(request.url());
     if (url.origin === new URL(baseUrl).origin) return route.continue();
+    if (url.href === logoUrl) return route.fulfill({ status: 200, contentType: 'image/png', body: logoPng });
     if (url.origin !== workerOrigin) return route.abort();
     if (url.pathname === '/ai') {
       const payload = request.postDataJSON();
@@ -256,6 +260,13 @@ try {
   await page.getByTestId('ce-wizard-session-name').fill('Setup smoke session');
   await page.getByTestId('ce-wizard-session-info').fill('Synthetic publication and participant fixture.');
   await page.getByTestId('ce-wizard-secret-openai-key').fill('synthetic-ai-key-not-a-credential');
+  await page.getByTestId('ce-wizard-session-header-url-toggle').click();
+  await page.getByTestId('ce-wizard-session-header-url').fill(logoUrl);
+  // Set up with AI asks for the same in-memory OpenAI key as the field under AI.
+  await page.getByTestId('ce-setup-with-ai-open').click();
+  assert.equal(await page.getByTestId('ce-setup-ai-openai-key').inputValue(), 'synthetic-ai-key-not-a-credential');
+  await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('dialog').waitFor({ state: 'hidden' });
   // New sessions start public and unencrypted; this run proves the encrypted path.
   await page.getByTestId('ce-setup-more-access').click();
   const encryption = page.getByTestId('ce-setup-encryption');
@@ -369,6 +380,10 @@ try {
   await page.goto(sessionUrl.href, { waitUntil: 'domcontentloaded' });
   await login(page, participant);
   await page.getByText(question.record.prompt, { exact: true }).first().waitFor();
+  // The Logo set at /new reaches the session page, beside its title.
+  assert.equal(await page.getByTestId('ce-session-logo').getAttribute('alt'), 'Setup smoke session logo');
+  await page.waitForFunction(() => document.querySelector('[data-testid="ce-session-logo"]')?.naturalWidth > 0);
+  console.log('The Logo set at /new is drawn beside the session title.');
   const answer = 'Agree';
   await page.getByTestId('ce-pile-active-question').getByText(answer, { exact: true }).click();
   assert.equal(await page.getByRole('radio', { name: answer, exact: true }).isChecked(), true);
