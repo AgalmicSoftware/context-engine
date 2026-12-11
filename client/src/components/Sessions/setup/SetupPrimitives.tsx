@@ -96,8 +96,13 @@ type SetupFieldProps = {
   label: React.ReactNode;
   /** Short explanation behind the "?" (and read by screen readers). */
   help?: string;
+  /** A short control on the label's line, which wraps under it on a narrow screen. */
+  inline?: boolean;
   children: React.ReactNode;
 };
+
+/** The field's classes: one row for a short control, else the label above it. */
+export const setupFieldClass = (inline = false) => (inline ? `${styles.field} ${styles.fieldInline}` : styles.field);
 
 type SetupHelpProps = {
   /** The control's id; the screen-reader copy is setupHelpId(id). */
@@ -132,8 +137,8 @@ const helpLabel = (label: React.ReactNode) => (typeof label === 'string' ? label
 
 // Label first, then the input; explanations stay behind the "?" so labels
 // stay short. The input names setupHelpId(id) in aria-describedby.
-export const SetupField = ({ id, label, help = '', children }: SetupFieldProps): React.ReactElement => (
-  <div className={styles.field}>
+export const SetupField = ({ id, label, help = '', inline = false, children }: SetupFieldProps): React.ReactElement => (
+  <div className={setupFieldClass(inline)}>
     <div className={styles.fieldLabelRow}>
       <label htmlFor={id} className={styles.fieldLabel}>
         {label}
@@ -210,6 +215,8 @@ type SetupToggleProps = {
   options: Array<{ value: string; label: string }>;
   onChange: (value: string) => void;
   testId?: string;
+  /** On the label's line, as SetupField's inline. */
+  inline?: boolean;
 };
 
 // A few choices side by side: one radio group, with the same "?" help as fields.
@@ -221,8 +228,9 @@ export const SetupToggle = ({
   options,
   onChange,
   testId,
+  inline = false,
 }: SetupToggleProps): React.ReactElement => (
-  <div className={styles.field}>
+  <div className={setupFieldClass(inline)}>
     <div className={styles.fieldLabelRow}>
       <span id={`${id}-label`} className={styles.fieldLabel}>
         {label}

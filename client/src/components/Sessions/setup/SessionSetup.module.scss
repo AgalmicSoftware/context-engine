@@ -129,6 +129,30 @@
   }
 }
 
+// A short control on its label's line. Where the line is too narrow, the control wraps under the label.
+// Written to outrank .field's full-width controls above.
+.field.fieldInline {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+
+  > select,
+  > input:not([type='checkbox']):not([type='radio']),
+  > .toggle,
+  > .swatches {
+    flex: 0 1 auto;
+    width: auto;
+    max-width: 100%;
+    margin: 0;
+  }
+
+  // Room for a placeholder such as "Unlimited".
+  > input[type='number'] {
+    min-width: 9rem;
+  }
+}
+
 .fieldLabelRow {
   display: flex;
   align-items: center;

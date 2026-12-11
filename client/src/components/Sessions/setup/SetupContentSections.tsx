@@ -19,7 +19,7 @@ import {
   DEFAULT_NEW_SESSION_GROUP_CREATION_POLICY,
   normalizeGroupCreationPolicy,
 } from '../../../utilities/session/groupCreationPolicy';
-import { SetupCheck, SetupField, SetupHelp, SetupSection, setupHelpId } from './SetupPrimitives';
+import { SetupCheck, SetupField, SetupHelp, SetupSection, setupFieldClass, setupHelpId } from './SetupPrimitives';
 import SetupContextHtmlField from './SetupContextHtmlField';
 import SetupAgentInstructionsField from './SetupAgentInstructionsField';
 import SetupQuestionTypes from './SetupQuestionTypes';
@@ -54,7 +54,7 @@ const COLORS_HELP = tr(
 // The session's colour schemes as swatches, each drawn in its own colours. Choosing one recolours the page
 // around it at once, where the page sits in a session colour scope.
 const SetupColorSwatches = ({ value, onChange }: { value: string; onChange: (id: string) => void }) => (
-  <div className={styles.field}>
+  <div className={setupFieldClass(true)}>
     <div className={styles.fieldLabelRow}>
       <span id="ce-setup-colors-label" className={styles.fieldLabel}>
         {tr('Colors')}
@@ -805,7 +805,7 @@ export const SetupParticipationSection = ({
         questionOrderSupported={questionOrderSupported}
       />
     ) : null}
-    <SetupField id="ce-setup-group-creation" label={tr('Who can create groups')} help={GROUP_CREATION_HELP}>
+    <SetupField id="ce-setup-group-creation" label={tr('Who can create groups')} help={GROUP_CREATION_HELP} inline>
       <Input
         id="ce-setup-group-creation"
         type="select"
@@ -836,6 +836,7 @@ export const SetupParticipationSection = ({
           id="ce-setup-ends-at"
           label={tr('End time')}
           help={tr('Optional. Answers and group changes stop at this time; results stay readable.')}
+          inline
         >
           <Input
             id="ce-setup-ends-at"
@@ -849,6 +850,7 @@ export const SetupParticipationSection = ({
         {groupCeilingSupported ? (
           <SetupField
             id="ce-setup-group-member-ceiling"
+            inline
             label={tr('Most members in a group')}
             help={tr('The largest any group may be, up to {maxSize}. Leave blank for no limit.', {
               maxSize: WORKER_GROUP_MEMBER_CEILING_MAX.toLocaleString(displayLocale('en-US')),

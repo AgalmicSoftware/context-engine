@@ -658,6 +658,7 @@ const SessionSettingsPage = ({
               <>
                 <SetupField
                   id="ce-setting-context-addition"
+                  inline
                   label={tr('Who can add files')}
                   help={tr('Each file shows who added it, and admins can remove any of them. Only admins add links.')}
                 >
