@@ -22,10 +22,22 @@ export type RealtimeInterviewSession = {
 
 export type RealtimeInterviewRecordingState = 'recording' | 'paused' | 'stopped';
 
-type StartRealtimeInterviewOptions = {
-  workerUrl: string;
-  sessionSlug: string;
+/** Trades the browser's SDP offer for OpenAI's answer, saying which API answered. */
+export type RealtimeInterviewConnect = (offer: {
+  sdp: string;
   instructions: string;
+  signal: AbortSignal;
+}) => Promise<{ sdp: string; protocol: 'live' | 'realtime' }>;
+
+type StartRealtimeInterviewOptions = {
+  /** The session Worker that relays the call; unused when `connect` is given. */
+  workerUrl?: string;
+  sessionSlug?: string;
+  instructions: string;
+  /** Connects some other way than through the session Worker, as /new does before any Worker exists. */
+  connect?: RealtimeInterviewConnect;
+  /** Sees each data-channel event first and may answer on the channel; true means it handled the event. */
+  onEvent?: (event: Record<string, unknown>, send: (message: unknown) => boolean) => boolean | void;
   audioElement: HTMLAudioElement;
   signal?: AbortSignal;
   onStatus?: (status: string) => void;
@@ -184,9 +196,11 @@ const waitFor = (target: EventTarget, event: string, ready: () => boolean, signa
 };
 
 export const startSessionRealtimeInterview = async ({
-  workerUrl,
-  sessionSlug,
+  workerUrl = '',
+  sessionSlug = '',
   instructions,
+  connect,
+  onEvent,
   audioElement,
   signal,
   onStatus = () => {},
@@ -198,8 +212,9 @@ export const startSessionRealtimeInterview = async ({
   createPeerConnection = () => new RTCPeerConnection(),
 }: StartRealtimeInterviewOptions): Promise<RealtimeInterviewSession> => {
   const baseUrl = trim(workerUrl).replace(/\/+$/, '').replace(/\/ai$/i, '');
-  // i18n-ignore: useSessionInterviewRecorder.ts matches it (/worker.*(url|configured)/i)
-  if (!baseUrl) throw new Error('Session Worker URL is unavailable. Ask the session owner to configure it.');
+  if (!baseUrl && !connect)
+    // i18n-ignore: useSessionInterviewRecorder.ts matches it (/worker.*(url|configured)/i)
+    throw new Error('Session Worker URL is unavailable. Ask the session owner to configure it.');
   if (!mediaDevices?.getUserMedia)
     throw new Error(tr('Microphone access requires HTTPS or localhost and a supported browser.'));
   const controller = new AbortController();
@@ -262,6 +277,15 @@ export const startSessionRealtimeInterview = async ({
         tr('Interview connection lost. Generate drafts from the captured transcript or start a new interview.'),
       ),
     );
+  const send = (message: unknown) => {
+    if (stopped || channel?.readyState !== 'open') return false;
+    try {
+      channel.send(JSON.stringify(message));
+      return true;
+    } catch {
+      return false;
+    }
+  };
   const handleMessage = (message: MessageEvent) => {
     if (stopped) return;
     let event: Record<string, unknown>;
@@ -270,6 +294,7 @@ export const startSessionRealtimeInterview = async ({
     } catch {
       return;
     }
+    if (onEvent?.(event, send) === true) return;
     if (event.type === 'session.started' || (!live && event.type === 'session.created')) {
       started = true;
       sessionEvents.dispatchEvent(new Event('started'));
@@ -381,34 +406,44 @@ export const startSessionRealtimeInterview = async ({
       controller.signal,
     );
     onStatus(tr('Connecting to the interviewer…'));
-    const response = await run(
-      withCoordinatorRetry(fetchImpl)(`${baseUrl}/realtime/call?slug=${encodeURIComponent(sessionSlug)}`, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          'x-session-slug': sessionSlug,
-          ...sessionReadHeaders(baseUrl, sessionSlug),
-        },
-        body: JSON.stringify({ sdp: peer.localDescription?.sdp || offer.sdp || '', instructions }),
+    const relayThroughWorker: RealtimeInterviewConnect = async ({ sdp }) => {
+      const response = await run(
+        withCoordinatorRetry(fetchImpl)(`${baseUrl}/realtime/call?slug=${encodeURIComponent(sessionSlug)}`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-session-slug': sessionSlug,
+            ...sessionReadHeaders(baseUrl, sessionSlug),
+          },
+          body: JSON.stringify({ sdp, instructions }),
+          signal: controller.signal,
+        }),
+      );
+      const answerSdp = await run(response.text());
+      if (!response.ok) {
+        let message = tr('Could not connect to the session Worker. Try again or contact the session owner.');
+        try {
+          const body = JSON.parse(answerSdp);
+          if (typeof body.error === 'string') message = body.error;
+        } catch {}
+        throw new Error(message);
+      }
+      const protocol = response.headers.get('x-interview-protocol');
+      if (protocol !== 'live' && protocol !== 'realtime')
+        throw new Error(
+          tr('The session Worker needs an Interview update. Ask the session owner to redeploy the current Worker.'),
+        );
+      return { sdp: answerSdp, protocol };
+    };
+    const answer = await run(
+      (connect || relayThroughWorker)({
+        sdp: peer.localDescription?.sdp || offer.sdp || '',
+        instructions,
         signal: controller.signal,
       }),
     );
-    const answerSdp = await run(response.text());
-    if (!response.ok) {
-      let message = tr('Could not connect to the session Worker. Try again or contact the session owner.');
-      try {
-        const body = JSON.parse(answerSdp);
-        if (typeof body.error === 'string') message = body.error;
-      } catch {}
-      throw new Error(message);
-    }
-    const protocol = response.headers.get('x-interview-protocol');
-    if (protocol !== 'live' && protocol !== 'realtime')
-      throw new Error(
-        tr('The session Worker needs an Interview update. Ask the session owner to redeploy the current Worker.'),
-      );
-    live = protocol === 'live';
-    await run(peer.setRemoteDescription({ type: 'answer', sdp: answerSdp }));
+    live = answer.protocol === 'live';
+    await run(peer.setRemoteDescription({ type: 'answer', sdp: answer.sdp }));
     await waitFor(channel, 'open', () => activeChannel.readyState === 'open', controller.signal);
     await waitFor(peer, 'connectionstatechange', () => activePeer.connectionState === 'connected', controller.signal);
     await waitFor(sessionEvents, 'started', () => started, controller.signal);
