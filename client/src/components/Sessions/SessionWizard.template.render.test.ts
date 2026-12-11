@@ -105,6 +105,27 @@ describe('SessionWizard template links', () => {
     expect(changes).toHaveTextContent('sessionContext.links: 1 item → 0 items');
   });
 
+  it('asks for the page’s one OpenAI key in Set up with AI too, kept in memory only', async () => {
+    renderSessionWizard();
+    await screen.findByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME);
+    const aiField = screen.getByTestId(E2E_TESTIDS.WIZARD_SECRET_OPENAI_KEY);
+    fireEvent.click(screen.getByTestId(E2E_TESTIDS.SETUP_WITH_AI_OPEN));
+    const dialogField = await screen.findByTestId('ce-setup-ai-openai-key');
+    fireEvent.change(dialogField, { target: { value: 'sk-dialog-typed' } });
+    expect(aiField).toHaveValue('sk-dialog-typed');
+    fireEvent.change(aiField, { target: { value: 'sk-section-typed' } });
+    expect(dialogField).toHaveValue('sk-section-typed');
+    // After the draft's save, the key is in no storage and not in the address.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
+    expect(window.sessionStorage.getItem('ce:sessionWizardDraft:v1')).not.toBeNull();
+    const stored = JSON.stringify([Object.entries(window.sessionStorage), Object.entries(window.localStorage)]);
+    expect(stored).not.toContain('sk-section-typed');
+    expect(stored).not.toContain('sk-dialog-typed');
+    expect(window.location.href).not.toContain('sk-');
+  });
+
   it('opens the link an AI writes (#setup=) for review, then creates nothing until Create', async () => {
     window.history.replaceState({}, '', `/new#setup=${encodeLinkJson(SESSION_SETUP_EXAMPLE)}`);
     renderSessionWizard();

@@ -2788,6 +2788,10 @@ const SessionWizard = ({
   }, [createStage, handleDeployWorker, loginComplete, needsWorkerDeploy]);
   const publishStatus = describeWorkerModeError(status, draft.sessionModeProfile) || status;
   const visibleResourceKeysWithoutAi = visibleWorkerResourceKeys.filter((key) => key !== 'ai');
+  // Where the AI section asks for an OpenAI key, Set up with AI asks for the same one.
+  const openaiKeyField = visibleWorkerResourceKeys.includes('ai')
+    ? getResourceSecretFields('ai').find((field) => field.key === 'openaiKey')
+    : undefined;
 
   return (
     <SessionWizardShell
@@ -2801,7 +2805,23 @@ const SessionWizard = ({
           linkBase={`${typeof window === 'undefined' ? '' : window.location.origin}/new`}
         />
       }
-      aiSetup={<SetupWithAi setupUrl={`${typeof window === 'undefined' ? '' : window.location.origin}/new`} />}
+      aiSetup={
+        <SetupWithAi
+          setupUrl={`${typeof window === 'undefined' ? '' : window.location.origin}/new`}
+          // The key field under AI, offered in the dialog too: one key, in this page's memory only.
+          openaiKey={
+            openaiKeyField
+              ? {
+                  value: toStr(workerSecrets.openaiKey),
+                  onChange: (openaiKey) =>
+                    applyWorkerSecretsUpdate((prev: WorkerSecretsLike) => ({ ...prev, openaiKey })),
+                  help: openaiKeyField.help || '',
+                  disabled: !workerSecretsEnabled,
+                }
+              : null
+          }
+        />
+      }
       templateNotice={
         linkTemplate ? (
           <SessionTemplateLinkNotice

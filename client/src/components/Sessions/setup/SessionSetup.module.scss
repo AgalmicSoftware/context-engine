@@ -388,21 +388,49 @@
   display: contents;
 }
 
-.aiSetupToggle {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
+// Set up with AI: a dialog on the page's own surface, its two routes one under the other.
+.aiDialog {
+  background: var(--ce-surface);
+  color: var(--ce-panel-text);
+  border: 1px solid var(--ce-card-border);
+  border-radius: var(--ce-radius-14, 14px);
+
+  // As on the page, the theme's input colours outrank the dialog's own.
+  input:not([type='checkbox']):not([type='radio']),
+  textarea {
+    background: var(--ce-input-bg) !important;
+    border-color: var(--ce-input-border-strong) !important;
+    color: var(--ce-panel-text) !important;
+    -webkit-text-fill-color: var(--ce-panel-text);
+  }
 }
 
-.aiSetupChoices {
-  order: 1;
-  flex-basis: 100%;
+.aiDialogHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
 
-  // .banner's display would otherwise show it while closed.
-  &[hidden] {
-    display: none;
-  }
+.aiDialogTitle {
+  font-size: 1.25rem;
+  font-weight: 600;
+  margin: 0;
+}
+
+.aiRoute {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid var(--ce-card-border);
+}
+
+.aiRouteTitle {
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 0;
 }
 
 .bannerTitle {
