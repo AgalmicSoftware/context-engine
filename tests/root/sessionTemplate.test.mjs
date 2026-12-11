@@ -421,7 +421,7 @@ test('given holds only the fields an input names; context and each model apply w
 });
 
 test('the diff against given fields lists only what applying them changes', () => {
-  const before = valid(fullTemplate());
+  const before = valid({ ...fullTemplate(), sessionName: 'Library hours' });
   const { given } = validateSessionTemplate({
     format,
     sessionName: 'Fresh',
@@ -429,7 +429,7 @@ test('the diff against given fields lists only what applying them changes', () =
     interviewMode: { steeringPrompt: 'Be brief' },
   });
   assert.deepEqual(diffSessionTemplates(before, given), [
-    { path: 'sessionName', before: 'Salon', after: 'Fresh' },
+    { path: 'sessionName', before: 'Library hours', after: 'Fresh' },
     { path: 'sessionContext.paragraphs', before: before.sessionContext.paragraphs, after: ['Only this'] },
     { path: 'sessionContext.links', before: before.sessionContext.links, after: [] },
     { path: 'interviewMode.steeringPrompt', before: '', after: 'Be brief' },

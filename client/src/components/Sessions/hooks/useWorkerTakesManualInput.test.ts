@@ -13,7 +13,7 @@ describe('useWorkerTakesManualInput', () => {
   });
 
   it('says yes without asking while no Worker is verified: Create deploys one from this release', () => {
-    const { result } = renderHook(() => useWorkerTakesManualInput('', 'coev'));
+    const { result } = renderHook(() => useWorkerTakesManualInput('', 'lib'));
     expect(result.current).toBe(true);
     expect(read).not.toHaveBeenCalled();
   });
@@ -22,23 +22,23 @@ describe('useWorkerTakesManualInput', () => {
     const answers: Array<(takes: boolean) => void> = [];
     read.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
     const { result, rerender } = renderHook(({ url, slug }) => useWorkerTakesManualInput(url, slug), {
-      initialProps: { url: 'https://worker.example', slug: 'coev' },
+      initialProps: { url: 'https://worker.example', slug: 'lib' },
     });
     expect(result.current).toBe(false);
-    expect(read).toHaveBeenCalledWith('https://worker.example', 'coev');
+    expect(read).toHaveBeenCalledWith('https://worker.example', 'lib');
     // The session's link being typed does not ask the same Worker again.
-    rerender({ url: 'https://worker.example', slug: 'coevc' });
-    rerender({ url: 'https://worker.example', slug: 'coevcon' });
+    rerender({ url: 'https://worker.example', slug: 'librar' });
+    rerender({ url: 'https://worker.example', slug: 'library' });
     expect(read).toHaveBeenCalledTimes(1);
     await act(async () => answers[0](true));
     expect(result.current).toBe(true);
 
     // Another Worker: the first one's answer does not stand for it.
-    rerender({ url: 'https://older.example', slug: 'coevcon' });
+    rerender({ url: 'https://older.example', slug: 'library' });
     expect(result.current).toBe(false);
-    expect(read).toHaveBeenLastCalledWith('https://older.example', 'coevcon');
+    expect(read).toHaveBeenLastCalledWith('https://older.example', 'library');
     // A third Worker before the second answers: the second's late answer does not stand for it.
-    rerender({ url: 'https://third.example', slug: 'coevcon' });
+    rerender({ url: 'https://third.example', slug: 'library' });
     expect(read).toHaveBeenCalledTimes(3);
     await act(async () => answers[1](true));
     expect(result.current).toBe(false);
@@ -46,7 +46,7 @@ describe('useWorkerTakesManualInput', () => {
     expect(result.current).toBe(false);
 
     // No Worker verified again: back to the one Create will deploy.
-    rerender({ url: '', slug: 'coevcon' });
+    rerender({ url: '', slug: 'library' });
     expect(result.current).toBe(true);
   });
 });
