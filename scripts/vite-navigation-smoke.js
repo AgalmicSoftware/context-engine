@@ -371,6 +371,7 @@ const SESSION_SETUP_SECTIONS = Object.freeze([
   'basics',
   'context',
   'questions',
+  'groups',
   'participation',
   'results',
   'access',
