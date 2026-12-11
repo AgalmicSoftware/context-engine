@@ -506,9 +506,18 @@ describe('setup content sections', () => {
       />,
     );
     expect(screen.getByText('Scale 1 (Low) to 5 (High)')).toBeInTheDocument();
+    // No type is chosen at first, so the new question's fields wait for one.
+    const types = screen.getByRole('group', { name: 'New question type' });
+    within(types)
+      .getAllByRole('button')
+      .forEach((tile) => expect(tile).toHaveAttribute('aria-pressed', 'false'));
+    expect(screen.queryByTestId('ce-setup-question-prompt')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('ce-setup-question-add')).not.toBeInTheDocument();
+
+    fireEvent.click(within(types).getByRole('button', { name: /Agree or disagree/ }));
     const add = screen.getByTestId('ce-setup-question-add');
     expect(add).toBeDisabled();
-
+    expect(screen.queryByLabelText('Options, one per line')).not.toBeInTheDocument();
     fireEvent.change(screen.getByTestId('ce-setup-question-prompt'), { target: { value: ' Parks need shade. ' } });
     fireEvent.click(add);
     expect(latest.questions).toEqual([
@@ -517,7 +526,6 @@ describe('setup content sections', () => {
     ]);
     expect(screen.getByTestId('ce-setup-summary-questions')).toHaveTextContent('2 questions');
 
-    const types = screen.getByRole('group', { name: 'New question type' });
     expect(within(types).getByRole('button', { name: /Agree or disagree/ })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(within(types).getByRole('button', { name: /Multiple choice/ }));
     expect(within(types).getByRole('button', { name: /Multiple choice/ })).toHaveAttribute('aria-pressed', 'true');

@@ -604,7 +604,8 @@ export const SetupQuestionsSection = ({
   suggest = null,
 }: QuestionsProps) => {
   const questions = readSetupQuestions(draft);
-  const [newType, setNewType] = useState('binary');
+  // No type is chosen at first: the new question's fields appear once one is.
+  const [newType, setNewType] = useState('');
   const [newPrompt, setNewPrompt] = useState('');
   const [newOptions, setNewOptions] = useState('');
   const save = (next: SetupQuestion[]) => onChange(['questions'], next);
@@ -639,39 +640,43 @@ export const SetupQuestionsSection = ({
         </div>
         <SetupQuestionTypes value={newType} onChange={setNewType} describedBy={setupHelpId('ce-setup-question-type')} />
       </div>
-      <SetupField id="ce-setup-question-prompt" label={tr('New question')} help={QUESTION_PROMPT_HELP}>
-        <Input
-          id="ce-setup-question-prompt"
-          type="textarea"
-          value={newPrompt}
-          aria-describedby={setupHelpId('ce-setup-question-prompt')}
-          placeholder={tr('Write your question')}
-          data-testid="ce-setup-question-prompt"
-          onChange={(event) => setNewPrompt(event.target.value)}
-        />
-      </SetupField>
-      {setupQuestionUsesOptions(newType) ? (
-        <SetupField id="ce-setup-question-options" label={tr('Options, one per line')} help={QUESTION_OPTIONS_HELP}>
-          <Input
-            id="ce-setup-question-options"
-            type="textarea"
-            value={newOptions}
-            aria-describedby={setupHelpId('ce-setup-question-options')}
-            onChange={(event) => setNewOptions(event.target.value)}
-          />
-        </SetupField>
+      {newType ? (
+        <>
+          <SetupField id="ce-setup-question-prompt" label={tr('New question')} help={QUESTION_PROMPT_HELP}>
+            <Input
+              id="ce-setup-question-prompt"
+              type="textarea"
+              value={newPrompt}
+              aria-describedby={setupHelpId('ce-setup-question-prompt')}
+              placeholder={tr('Write your question')}
+              data-testid="ce-setup-question-prompt"
+              onChange={(event) => setNewPrompt(event.target.value)}
+            />
+          </SetupField>
+          {setupQuestionUsesOptions(newType) ? (
+            <SetupField id="ce-setup-question-options" label={tr('Options, one per line')} help={QUESTION_OPTIONS_HELP}>
+              <Input
+                id="ce-setup-question-options"
+                type="textarea"
+                value={newOptions}
+                aria-describedby={setupHelpId('ce-setup-question-options')}
+                onChange={(event) => setNewOptions(event.target.value)}
+              />
+            </SetupField>
+          ) : null}
+          <div className={styles.buttonRow}>
+            <button
+              type="button"
+              className={`${styles.button} ${styles.primaryButton}`}
+              disabled={!canAdd}
+              data-testid="ce-setup-question-add"
+              onClick={add}
+            >
+              {tr('Add question')}
+            </button>
+          </div>
+        </>
       ) : null}
-      <div className={styles.buttonRow}>
-        <button
-          type="button"
-          className={`${styles.button} ${styles.primaryButton}`}
-          disabled={!canAdd}
-          data-testid="ce-setup-question-add"
-          onClick={add}
-        >
-          {tr('Add question')}
-        </button>
-      </div>
       {suggest}
       {questions.map((question, index) => (
         <div key={`question-${index}`} className={styles.listRow} data-testid="ce-setup-question">
