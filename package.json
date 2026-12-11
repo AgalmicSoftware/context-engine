@@ -121,7 +121,8 @@
     "ai:test-session:color-schemes": "npm run -s ai:node -- scripts/session-color-schemes-smoke.js",
     "ai:test-session:publish-smoke": "node scripts/session-setup-publish-smoke.mjs",
     "ai:test-session:keyboard-smoke": "node scripts/session-setup-keyboard-smoke.mjs",
-    "ai:test-session:closeout-smoke": "npm run -s ai:test-session:publish-smoke && npm run -s ai:test-session:keyboard-smoke",
+    "ai:test-session:voice-smoke": "node scripts/session-setup-voice-smoke.mjs",
+    "ai:test-session:closeout-smoke": "npm run -s ai:test-session:publish-smoke && npm run -s ai:test-session:keyboard-smoke && npm run -s ai:test-session:voice-smoke",
     "lint": "cd client && npm run lint",
     "lint:workers": "node scripts/run-workers-lint.js",
     "test:cache-guard": "bash ./scripts/check-managed-cache-localstorage.sh"
