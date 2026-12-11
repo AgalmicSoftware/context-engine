@@ -1,0 +1,112 @@
+// Talk it through on /new. Loaded with the call, so none of it reaches the pages that never start one.
+.voice {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--ce-card-border);
+  border-radius: var(--ce-radius-8, 8px);
+  background: var(--ce-card-bg);
+  color: var(--ce-panel-text);
+  min-width: 0;
+}
+
+.voiceHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+
+  > :last-child {
+    margin-left: auto;
+  }
+}
+
+.voiceTitle {
+  color: inherit;
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin: 0;
+}
+
+.voiceStatus {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ce-panel-text-muted);
+  font-size: 0.9rem;
+}
+
+// A steady dot that pulses while the microphone is open; still for anyone who prefers less motion.
+.listening {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ce-action-accent);
+  animation: ce-setup-voice-pulse 1.4s ease-in-out infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes ce-setup-voice-pulse {
+  50% {
+    opacity: 0.35;
+    transform: scale(0.75);
+  }
+}
+
+// The conversation in place, newest line last; long calls scroll inside it, so the form stays just below.
+.transcript {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: min(40vh, 320px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.turn {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--ce-card-border);
+
+  @media (max-width: 600px) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+}
+
+.speaker {
+  font-weight: 600;
+}
+
+.changesTitle {
+  color: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  margin: 0 0 4px;
+}
+
+// The sections the call's latest change touched (marked by SetupSection while a call is open).
+:global([data-ce-just-changed]) {
+  border-left: 3px solid var(--ce-action-accent);
+  padding-left: 10px;
+}
+
+:global([data-ce-just-changed-tag]) {
+  margin-right: auto;
+  padding: 1px 8px;
+  border-radius: var(--ce-radius-pill, 999px);
+  background: var(--ce-action-accent);
+  color: var(--ce-action-accent-text);
+  font-size: 0.75rem;
+  font-weight: 600;
+}

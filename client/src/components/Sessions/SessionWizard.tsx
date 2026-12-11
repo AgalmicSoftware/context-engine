@@ -1,7 +1,7 @@
 import RecoveryKeyDialog from '../Shared/RecoveryKeyDialog';
 import { getSessionWizardInterviewValidationError } from './sessionWizardInterviewValidation';
 /** @file SessionWizard.tsx */
-import { useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { ethers } from 'ethers';
 import { ReactReduxContext } from 'react-redux';
 import { resolveLitChain, getGlobalLitHooks } from '../../utilities/crypto/litProtocol.js';
@@ -117,6 +117,8 @@ import { defaultSessionSetupProfile, editSessionSetupProfile } from './setup/ses
 import SetupSlugPreview from './setup/SetupSlugPreview';
 import SetupWorkerQuick from './setup/SetupWorkerQuick';
 import { SetupWithAi } from './setup/SetupWithAi';
+import type { SetupSectionKey } from './setup/SetupPrimitives';
+import type { SetupVoiceModel } from '../../utilities/audio/openAiVoiceKey';
 import SetupSessionAgent, { describeSessionAgentProblem } from './setup/SetupSessionAgent';
 import SessionHostedFaucetControl from './SessionHostedFaucetControl';
 import WorkerDeployHelperToggle from './WorkerDeployHelperToggle';
@@ -360,6 +362,10 @@ const buildProvisionedSponsoredContextState = (value: unknown): ProvisionedSpons
 };
 
 const HEADER_PICTURE_PENDING = tr('The header picture is still being made smaller. Press Create again in a moment.');
+
+// Talk it through loads with the call: its connector, brief and styles stay out of the page until then.
+const SetupVoice = lazy(() => import('./setup/SetupVoice'));
+const NO_SECTIONS: ReadonlySet<SetupSectionKey> = new Set();
 
 const SessionWizard = ({
   account,
@@ -2633,6 +2639,9 @@ const SessionWizard = ({
     }
     return sessionTemplateFromDraft({ ...current, draftId });
   };
+  // Talk it through: the voice model the key check found while a call is open, and what its latest change touched.
+  const [voiceModel, setVoiceModel] = useState<SetupVoiceModel | null>(null);
+  const [justChanged, setJustChanged] = useState(NO_SECTIONS);
   // Only the fields a template, file or link gives change; the rest of the draft stays.
   const importTemplate = (given: SessionTemplateGiven) => {
     const profileChain = Number(
@@ -2806,8 +2815,27 @@ const SessionWizard = ({
                 }
               : null
           }
+          onTalk={setVoiceModel}
         />
       }
+      voiceSetup={
+        voiceModel ? (
+          <Suspense fallback={null}>
+            <SetupVoice
+              apiKey={toStr(workerSecrets.openaiKey)}
+              model={voiceModel}
+              draft={draft}
+              onApply={importTemplate}
+              onChanged={(sections) => setJustChanged(new Set(sections))}
+              onClose={() => {
+                setVoiceModel(null);
+                setJustChanged(NO_SECTIONS);
+              }}
+            />
+          </Suspense>
+        ) : null
+      }
+      justChanged={justChanged}
       templateNotice={
         linkTemplate ? (
           <SessionTemplateLinkNotice
