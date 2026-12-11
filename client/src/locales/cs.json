@@ -3279,7 +3279,7 @@
   },
   "One or more queued Groups have an invalid or duplicate draft ID.": "Jedna nebo více skupin ve frontě má neplatné nebo duplicitní ID konceptu.",
   "One response per participant and question, including all question types. Multiple selections count as one response; edits replace earlier answers. Binary includes Agree, Unsure, and Disagree.": "Jedna odpověď na účastníka a otázku, včetně všech typů otázek. Více vybraných možností se počítá jako jedna odpověď; úpravy nahrazují dřívější odpovědi. Binární zahrnuje Souhlasím, Nevím a Nesouhlasím.",
-  "One statement or question, in plain words. Add question puts it in the list above, where you can still edit it; it reaches the session after Create.": "Jedno tvrzení nebo otázka, jednoduchými slovy. „Přidat otázku“ ji vloží do seznamu výše, kde ji ještě můžete upravit; do relace se dostane po stisknutí Vytvořit.",
+  "One statement or question, in plain words. Add question puts it in the list below, where you can still edit it; it reaches the session after Create.": "Jedno tvrzení nebo otázka, jednoduchými slovy. „Přidat otázku“ ji vloží do seznamu níže, kde ji ještě můžete upravit; do relace se dostane po stisknutí Vytvořit.",
   "One-use URLs": "Jednorázové odkazy",
   "Online communities rarely own the preference data, membership boundaries, or AI systems built from what they collectively know.": "Online komunity jen zřídka vlastní data o preferencích, hranice členství nebo systémy AI postavené na tom, co společně vědí.",
   "Only Verified Humans": "Jen ověření lidé",

@@ -3195,7 +3195,7 @@
   },
   "One or more queued Groups have an invalid or duplicate draft ID.": "대기 중인 그룹 중 하나 이상의 초안 ID가 잘못되었거나 중복되었습니다.",
   "One response per participant and question, including all question types. Multiple selections count as one response; edits replace earlier answers. Binary includes Agree, Unsure, and Disagree.": "참여자와 질문마다 응답 하나로, 모든 질문 유형을 포함해 셉니다. 여러 항목을 선택해도 응답 하나로 세며, 수정한 응답은 이전 응답을 대체합니다. 양자택일에는 ‘동의’, ‘잘 모름’, ‘반대’가 포함됩니다.",
-  "One statement or question, in plain words. Add question puts it in the list above, where you can still edit it; it reaches the session after Create.": "쉬운 말로 쓴 하나의 주장이나 질문입니다. ‘질문 추가’를 누르면 위 목록에 들어가며, 그곳에서 계속 편집할 수 있습니다. 세션에는 ‘만들기’ 후에 추가됩니다.",
+  "One statement or question, in plain words. Add question puts it in the list below, where you can still edit it; it reaches the session after Create.": "쉬운 말로 쓴 하나의 주장이나 질문입니다. ‘질문 추가’를 누르면 아래 목록에 들어가며, 그곳에서 계속 편집할 수 있습니다. 세션에는 ‘만들기’ 후에 추가됩니다.",
   "One-use URLs": "일회용 URL",
   "Online communities rarely own the preference data, membership boundaries, or AI systems built from what they collectively know.": "온라인 커뮤니티가 선호 데이터, 멤버십 경계, 또는 집단 지식으로 만든 AI 시스템을 직접 소유하는 경우는 드뭅니다.",
   "Only Verified Humans": "검증된 사람만",

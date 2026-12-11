@@ -3251,7 +3251,7 @@
   },
   "One or more queued Groups have an invalid or duplicate draft ID.": "Um ou mais grupos na fila têm um ID de rascunho inválido ou duplicado.",
   "One response per participant and question, including all question types. Multiple selections count as one response; edits replace earlier answers. Binary includes Agree, Unsure, and Disagree.": "Uma resposta por participante e pergunta, em todos os tipos de pergunta. Seleções múltiplas contam como uma resposta; edições substituem as respostas anteriores. Binária inclui Concordo, Não sei e Discordo.",
-  "One statement or question, in plain words. Add question puts it in the list above, where you can still edit it; it reaches the session after Create.": "Uma afirmação ou pergunta, em palavras simples. Adicionar pergunta a coloca na lista acima, onde você ainda pode editá-la; ela chega à sessão depois de Criar.",
+  "One statement or question, in plain words. Add question puts it in the list below, where you can still edit it; it reaches the session after Create.": "Uma afirmação ou pergunta, em palavras simples. Adicionar pergunta a coloca na lista abaixo, onde você ainda pode editá-la; ela chega à sessão depois de Criar.",
   "One-use URLs": "URLs de uso único",
   "Online communities rarely own the preference data, membership boundaries, or AI systems built from what they collectively know.": "Comunidades online raramente são donas dos dados de preferência, dos limites de participação ou dos sistemas de IA construídos a partir do que sabem coletivamente.",
   "Only Verified Humans": "Só humanos verificados",

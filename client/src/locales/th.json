@@ -3195,7 +3195,7 @@
   },
   "One or more queued Groups have an invalid or duplicate draft ID.": "กลุ่มในคิวอย่างน้อยหนึ่งกลุ่มมี ID ร่างที่ไม่ถูกต้องหรือซ้ำกัน",
   "One response per participant and question, including all question types. Multiple selections count as one response; edits replace earlier answers. Binary includes Agree, Unsure, and Disagree.": "หนึ่งคำตอบต่อผู้เข้าร่วมหนึ่งคนต่อคำถามหนึ่งข้อ รวมคำถามทุกประเภท การเลือกหลายรายการนับเป็นหนึ่งคำตอบ การแก้ไขจะแทนที่คำตอบก่อนหน้า แบบสองตัวเลือกรวมเห็นด้วย ไม่แน่ใจ และไม่เห็นด้วย",
-  "One statement or question, in plain words. Add question puts it in the list above, where you can still edit it; it reaches the session after Create.": "ข้อความหรือคำถามหนึ่งข้อด้วยภาษาง่ายๆ “เพิ่มคำถาม” จะใส่ไว้ในรายการด้านบน ซึ่งยังแก้ไขได้ และจะเข้าสู่เซสชันหลัง “สร้าง”",
+  "One statement or question, in plain words. Add question puts it in the list below, where you can still edit it; it reaches the session after Create.": "ข้อความหรือคำถามหนึ่งข้อด้วยภาษาง่ายๆ “เพิ่มคำถาม” จะใส่ไว้ในรายการด้านล่าง ซึ่งยังแก้ไขได้ และจะเข้าสู่เซสชันหลัง “สร้าง”",
   "One-use URLs": "URL แบบใช้ครั้งเดียว",
   "Online communities rarely own the preference data, membership boundaries, or AI systems built from what they collectively know.": "ชุมชนออนไลน์แทบไม่เคยเป็นเจ้าของข้อมูลความต้องการ ขอบเขตการเป็นสมาชิก หรือระบบ AI ที่สร้างจากสิ่งที่สมาชิกรู้ร่วมกัน",
   "Only Verified Humans": "เฉพาะมนุษย์ที่ยืนยันแล้ว",

@@ -3195,7 +3195,7 @@
   },
   "One or more queued Groups have an invalid or duplicate draft ID.": "キューに入ったグループの1つ以上で、下書き ID が無効か重複しています。",
   "One response per participant and question, including all question types. Multiple selections count as one response; edits replace earlier answers. Binary includes Agree, Unsure, and Disagree.": "参加者と質問の組み合わせごとに1件の回答として、すべての質問タイプを数えます。複数選択は1件の回答として数え、編集した回答は以前の回答を置き換えます。二択には「賛成」「わからない」「反対」が含まれます。",
-  "One statement or question, in plain words. Add question puts it in the list above, where you can still edit it; it reaches the session after Create.": "わかりやすい言葉で書いた、1つの主張または質問です。「質問を追加」で上のリストに入り、そこで引き続き編集できます。セッションに追加されるのは「作成」の後です。",
+  "One statement or question, in plain words. Add question puts it in the list below, where you can still edit it; it reaches the session after Create.": "わかりやすい言葉で書いた、1つの主張または質問です。「質問を追加」で下のリストに入り、そこで引き続き編集できます。セッションに追加されるのは「作成」の後です。",
   "One-use URLs": "1回限りの URL",
   "Online communities rarely own the preference data, membership boundaries, or AI systems built from what they collectively know.": "オンラインコミュニティが、自分たちの選好データ、メンバーシップの境界、そして集団の知識から作られた AI システムを所有していることはまれです。",
   "Only Verified Humans": "検証済みの人間のみ",

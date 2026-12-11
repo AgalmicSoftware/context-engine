@@ -3223,7 +3223,7 @@
   },
   "One or more queued Groups have an invalid or duplicate draft ID.": "कतार में लगे एक या अधिक समूहों की ड्राफ़्ट ID अमान्य या दोहराई गई है।",
   "One response per participant and question, including all question types. Multiple selections count as one response; edits replace earlier answers. Binary includes Agree, Unsure, and Disagree.": "हर प्रतिभागी और प्रश्न के लिए एक उत्तर, सभी प्रश्न प्रकारों समेत। कई चयन एक उत्तर गिने जाते हैं; संपादन पुराने उत्तरों की जगह ले लेते हैं। बाइनरी में सहमत, अनिश्चित और असहमत शामिल हैं।",
-  "One statement or question, in plain words. Add question puts it in the list above, where you can still edit it; it reaches the session after Create.": "सरल शब्दों में एक कथन या प्रश्न। “प्रश्न जोड़ें” उसे ऊपर की सूची में डालता है, जहाँ आप उसे अब भी बदल सकते हैं; “बनाएँ” के बाद वह सत्र में पहुँचता है।",
+  "One statement or question, in plain words. Add question puts it in the list below, where you can still edit it; it reaches the session after Create.": "सरल शब्दों में एक कथन या प्रश्न। “प्रश्न जोड़ें” उसे नीचे की सूची में डालता है, जहाँ आप उसे अब भी बदल सकते हैं; “बनाएँ” के बाद वह सत्र में पहुँचता है।",
   "One-use URLs": "एक बार इस्तेमाल होने वाले URL",
   "Online communities rarely own the preference data, membership boundaries, or AI systems built from what they collectively know.": "ऑनलाइन समुदायों के पास शायद ही अपने प्राथमिकता डेटा, सदस्यता की सीमाओं, या अपने सामूहिक ज्ञान से बने AI सिस्टम का स्वामित्व होता है।",
   "Only Verified Humans": "केवल सत्यापित मनुष्य",

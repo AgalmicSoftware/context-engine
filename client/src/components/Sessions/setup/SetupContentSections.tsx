@@ -589,7 +589,7 @@ const QUESTION_TYPE_HELP = tr(
   'How people answer: Agree or disagree, an open answer in their own words, a rating, one of several options, or a quadratic vote, where they spread a budget of votes across options.',
 );
 const QUESTION_PROMPT_HELP = tr(
-  'One statement or question, in plain words. Add question puts it in the list above, where you can still edit it; it reaches the session after Create.',
+  'One statement or question, in plain words. Add question puts it in the list below, where you can still edit it; it reaches the session after Create.',
 );
 const QUESTION_OPTIONS_HELP = tr('The choices people pick from, at least two, one per line.');
 

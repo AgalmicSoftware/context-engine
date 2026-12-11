@@ -3195,7 +3195,7 @@
   },
   "One or more queued Groups have an invalid or duplicate draft ID.": "一个或多个已排队群组的草稿 ID 无效或重复。",
   "One response per participant and question, including all question types. Multiple selections count as one response; edits replace earlier answers. Binary includes Agree, Unsure, and Disagree.": "每位参与者对每个问题计一条回答，涵盖所有问题类型。多选计为一条回答；修改会替换之前的回答。二元包括“同意”“不确定”和“不同意”。",
-  "One statement or question, in plain words. Add question puts it in the list above, where you can still edit it; it reaches the session after Create.": "一个陈述或问题，用平实的语言表述。“添加问题”会将其放入上方列表，你仍可在那里编辑；它会在“创建”后加入会话。",
+  "One statement or question, in plain words. Add question puts it in the list below, where you can still edit it; it reaches the session after Create.": "一个陈述或问题，用平实的语言表述。“添加问题”会将其放入下方列表，你仍可在那里编辑；它会在“创建”后加入会话。",
   "One-use URLs": "一次性 URL",
   "Online communities rarely own the preference data, membership boundaries, or AI systems built from what they collectively know.": "在线社区很少拥有自己的偏好数据、成员边界，或由集体知识构建的 AI 系统。",
   "Only Verified Humans": "仅限已验证的真人",

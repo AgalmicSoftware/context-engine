@@ -3223,7 +3223,7 @@
   },
   "One or more queued Groups have an invalid or duplicate draft ID.": "En eller flera köade grupper har ett ogiltigt eller dubblerat utkast-ID.",
   "One response per participant and question, including all question types. Multiple selections count as one response; edits replace earlier answers. Binary includes Agree, Unsure, and Disagree.": "Ett svar per deltagare och fråga, för alla frågetyper. Flera val räknas som ett svar; ändringar ersätter tidigare svar. Binärt omfattar Håller med, Osäker och Håller inte med.",
-  "One statement or question, in plain words. Add question puts it in the list above, where you can still edit it; it reaches the session after Create.": "Ett påstående eller en fråga, med enkla ord. Lägg till fråga placerar den i listan ovan, där du fortfarande kan redigera den; den når sessionen efter Skapa.",
+  "One statement or question, in plain words. Add question puts it in the list below, where you can still edit it; it reaches the session after Create.": "Ett påstående eller en fråga, med enkla ord. Lägg till fråga placerar den i listan nedan, där du fortfarande kan redigera den; den når sessionen efter Skapa.",
   "One-use URLs": "Engångs-URL:er",
   "Online communities rarely own the preference data, membership boundaries, or AI systems built from what they collectively know.": "Onlinegemenskaper äger sällan sina preferensdata, gränserna för sitt medlemskap eller de AI-system som byggs på det de vet tillsammans.",
   "Only Verified Humans": "Endast verifierade människor",

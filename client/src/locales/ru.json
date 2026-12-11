@@ -3279,7 +3279,7 @@
   },
   "One or more queued Groups have an invalid or duplicate draft ID.": "У одной или нескольких групп в очереди недопустимый или повторяющийся ID черновика.",
   "One response per participant and question, including all question types. Multiple selections count as one response; edits replace earlier answers. Binary includes Agree, Unsure, and Disagree.": "Один ответ на участника и вопрос, по всем типам вопросов. Несколько выбранных вариантов считаются одним ответом; правки заменяют прежние ответы. Бинарные — это «Поддерживаю», «Затрудняюсь ответить» и «Не поддерживаю».",
-  "One statement or question, in plain words. Add question puts it in the list above, where you can still edit it; it reaches the session after Create.": "Одно утверждение или вопрос простыми словами. «Добавить вопрос» помещает его в список выше, где его ещё можно изменить; в сессию он попадёт после «Создать».",
+  "One statement or question, in plain words. Add question puts it in the list below, where you can still edit it; it reaches the session after Create.": "Одно утверждение или вопрос простыми словами. «Добавить вопрос» помещает его в список ниже, где его ещё можно изменить; в сессию он попадёт после «Создать».",
   "One-use URLs": "Одноразовые ссылки",
   "Online communities rarely own the preference data, membership boundaries, or AI systems built from what they collectively know.": "Онлайн-сообщества редко владеют данными о предпочтениях, границами членства или системами ИИ, построенными на их коллективных знаниях.",
   "Only Verified Humans": "Только подтверждённые люди",

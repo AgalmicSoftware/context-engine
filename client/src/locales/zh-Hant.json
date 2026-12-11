@@ -3195,7 +3195,7 @@
   },
   "One or more queued Groups have an invalid or duplicate draft ID.": "一個或多個已排入群組的草稿 ID 無效或重複。",
   "One response per participant and question, including all question types. Multiple selections count as one response; edits replace earlier answers. Binary includes Agree, Unsure, and Disagree.": "每位參與者在每個問題計一則回答，涵蓋所有問題類型。複選計為一則回答；修改會取代先前的回答。二元包括「同意」、「不確定」和「不同意」。",
-  "One statement or question, in plain words. Add question puts it in the list above, where you can still edit it; it reaches the session after Create.": "一個敘述或問題，用淺白的文字表達。「新增問題」會將它放入上方清單，你仍可在那裡編輯；它會在「建立」後加入場次。",
+  "One statement or question, in plain words. Add question puts it in the list below, where you can still edit it; it reaches the session after Create.": "一個敘述或問題，用淺白的文字表達。「新增問題」會將它放入下方清單，你仍可在那裡編輯；它會在「建立」後加入場次。",
   "One-use URLs": "一次性網址",
   "Online communities rarely own the preference data, membership boundaries, or AI systems built from what they collectively know.": "線上社群很少擁有自己的偏好資料、成員界線，或由集體知識打造出的 AI 系統。",
   "Only Verified Humans": "僅限已驗證的真人",
