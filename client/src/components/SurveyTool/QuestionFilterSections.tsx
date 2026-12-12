@@ -428,6 +428,7 @@ type SbtSectionProps = {
   onFilter: (filtered: unknown, newSbtFilterLocalState: unknown) => void;
   onToggleSection: (section: string) => void;
   provider?: unknown;
+  questionResponsesNonce?: unknown;
   sbtCacheRevision?: unknown;
   sbtFilterLocalState: unknown;
   sessionConfig: unknown;
@@ -450,6 +451,7 @@ export function QuestionFilterSbtSection({
   onFilter,
   onToggleSection,
   provider,
+  questionResponsesNonce,
   sbtCacheRevision,
   sbtFilterLocalState,
   sessionConfig,
@@ -495,6 +497,7 @@ export function QuestionFilterSbtSection({
               isQuestionCacheReady={isQuestionCacheReady}
               isSurveyCacheReady={isSurveyCacheReady}
               isSBTCacheReady={isSBTCacheReady}
+              questionResponsesNonce={questionResponsesNonce}
               sbtCacheRevision={sbtCacheRevision}
               sessionSlug={sessionSlug}
               activeSessionSlug={sessionSlug}

@@ -141,6 +141,7 @@ type SbtFilterProps = {
   onFilterCreators?: SbtFilterCallback;
   onFilterResponders?: SbtFilterCallback;
   provider?: unknown;
+  questionResponsesNonce?: unknown;
   sbtCacheRevision?: unknown;
   sessionConfig?: unknown;
   sessionSlug?: unknown;
@@ -256,7 +257,13 @@ class SBTFilter extends React.Component<SbtFilterProps, SbtFilterState> {
       prevState,
     });
 
-    if (shouldReapply) {
+    // Combined mode reads answers from the cache separately from the supplied
+    // question list. An edit can leave every question and holder unchanged.
+    const responsesChanged =
+      this.props.mode === 'creatorAndResponder' &&
+      prevProps.questionResponsesNonce !== this.props.questionResponsesNonce &&
+      this.hasAnyFilterActive();
+    if (shouldReapply || responsesChanged) {
       this.scheduleApplyFilter('state-change');
     }
   }
@@ -384,7 +391,10 @@ class SBTFilter extends React.Component<SbtFilterProps, SbtFilterState> {
         items,
         shouldExpandMissingAddressItems,
       });
-      const itemsSourceSignature = buildItemsSourceSignature(items);
+      const itemsSourceSignature =
+        mode === 'creatorAndResponder' && hasActiveFilter
+          ? buildItemsSourceSignature(items) + '|responses:' + String(this.props.questionResponsesNonce ?? '')
+          : buildItemsSourceSignature(items);
 
       newFilterSnapshot = buildSbtFilterSnapshot({
         filterStateSignature: this.getLocalFilterStateSignature(),

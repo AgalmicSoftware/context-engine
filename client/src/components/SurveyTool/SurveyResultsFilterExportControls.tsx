@@ -123,30 +123,9 @@ export const renderSurveyResultsFilterExportControls = ({
           <Label className={styleMap.filterBoxLabel}>{/* Filter Questions & Responses: */}</Label>
         )}
 
-        {viewMode === 'survey' && surveyViewMode === 'aggregate' && (
+        {viewMode === 'survey' && (
           <SBTFilter
-            items={aggregateQuestionResponses}
-            mode="responder"
-            provider={provider}
-            network={network}
-            onFilter={onSbtFilter}
-            setFilterLoading={onSetFilterLoading}
-            autoExpand={false}
-            buttonSurface="light"
-            hideLoadingOverlay={true}
-            externalSBTFilterState={filterState.sbtFilter}
-            isQuestionCacheReady={isQuestionCacheReady}
-            isSBTCacheReady={isSBTCacheReady}
-            sbtCacheRevision={sbtCacheRevision}
-            sessionSlug={sessionSlug ?? activeSessionSlug}
-            activeSessionSlug={activeSessionSlug}
-            sessionConfig={sessionConfig}
-            ensureLightSbtUniverse={ensureLightSbtUniverse}
-          />
-        )}
-        {viewMode === 'survey' && surveyViewMode === 'individuals' && (
-          <SBTFilter
-            items={responses}
+            items={surveyViewMode === 'individuals' ? responses : aggregateQuestionResponses}
             mode="responder"
             provider={provider}
             network={network}

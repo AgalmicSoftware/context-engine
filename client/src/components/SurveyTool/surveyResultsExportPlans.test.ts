@@ -153,6 +153,13 @@ describe('surveyResultsExportPlans', () => {
 
     expect(
       buildSurveyResultsExportDownloadPlan({
+        fileContent: '"questionID","prompt"\r\n',
+        generationPlan: csvGenerationPlan,
+      }).status,
+    ).toBe('empty');
+
+    expect(
+      buildSurveyResultsExportDownloadPlan({
         fileContent: '"questionID","prompt","type","tags","options"',
         generationPlan: csvGenerationPlan,
       }),
@@ -230,7 +237,7 @@ describe('surveyResultsExportPlans', () => {
       '',
     ]);
     expect(column('singleSelect')).toEqual(['', '', 'true', 'false', '']);
-    expect(column('maxSelections')).toEqual(['', '', '', '3', '']);
+    expect(column('maxSelections')).toEqual(['', '', '1', '3', '']);
   });
 
   it('round-trips punctuation inside option names and selected answers', () => {

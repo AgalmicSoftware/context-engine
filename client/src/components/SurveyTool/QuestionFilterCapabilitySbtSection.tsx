@@ -48,6 +48,7 @@ export function QuestionFilterCapabilitySbtSection({
       onFilter={host.handleFilteredQuestions}
       onToggleSection={host.toggleSection}
       provider={host.props.provider}
+      questionResponsesNonce={host.props.questionResponsesNonce}
       sbtCacheRevision={host.props.sbtCacheRevision}
       sbtFilterLocalState={host.state.sbtFilterLocalState}
       sessionConfig={sessionConfig}

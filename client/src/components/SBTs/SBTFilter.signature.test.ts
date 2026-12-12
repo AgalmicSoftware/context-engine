@@ -81,6 +81,38 @@ describe('SBTFilter signature guards', () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });
+  it('reapplies combined filtering when only a cached answer changes', async () => {
+    let value = 'Agree';
+    jest
+      .mocked(cachePeekFixture(cacheScripts).peekCacheSync)
+      .mockImplementation((namespace) =>
+        namespace === 'questionsCache'
+          ? { 84532: { questionResponses: { q1: { '0xa': { answer: { value } } } } } }
+          : {},
+      );
+    const onFilter = jest.fn();
+    const subject = createSubject(
+      {
+        mode: 'creatorAndResponder',
+        items: [{ id: 'q1', creator: '0xa' }],
+        questionResponsesNonce: 1,
+        onFilter,
+      },
+      { onlyVerifiedHumans: true },
+    );
+    await subject.runApplyFilter('first');
+    expect(onFilter.mock.calls[0][0].filteredResponsesByQuestion.q1[0].response.answer.value).toBe('Agree');
+
+    value = 'Unsure';
+    const previous = subject.props;
+    subject.props = { ...previous, questionResponsesNonce: 2 };
+    const scheduled = jest.spyOn(subject, 'scheduleApplyFilter').mockImplementation(() => {});
+    subject.componentDidUpdate(previous, subject.state);
+    expect(scheduled).toHaveBeenCalledTimes(1);
+    await subject.runApplyFilter('second');
+    expect(onFilter.mock.calls[1][0].filteredResponsesByQuestion.q1[0].response.answer.value).toBe('Unsure');
+  });
+
   it('reapplies when array item identities change at equal item counts', async () => {
     const onFilter = jest.fn();
     const subject = createSubject(

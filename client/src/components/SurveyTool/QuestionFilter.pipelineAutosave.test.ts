@@ -523,7 +523,7 @@ describe('QuestionFilter pipeline and autosave helpers', () => {
   it('treats refreshed question objects as changed even when IDs are identical', () => {
     const onFilter = jest.fn();
     const instance = new QuestionFilter({ onFilter });
-    instance.handleApplyFilters = jest.fn();
+    jest.spyOn(instance, 'handleApplyFilters');
     instance.buildFilterState = jest.fn(() => ({}));
     instance.setState = jest.fn((next, cb) => {
       const patch = typeof next === 'function' ? next(instance.state, instance.props) : next;
@@ -537,6 +537,7 @@ describe('QuestionFilter pipeline and autosave helpers', () => {
     const sharedSbtState = { includedSBTs: ['s1'] };
     instance.state = {
       ...instance.state,
+      mergedQuestions: [nextQuestion],
       pendingSbtFilteredQuestions: [prevQuestion],
       sbtFilterLocalState: sharedSbtState,
     };

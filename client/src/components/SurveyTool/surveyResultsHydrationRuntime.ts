@@ -1,3 +1,4 @@
+import { hasActiveSbtFilterState } from '../SBTs/sbtFilterSelectionHelpers';
 import { isDemoSessionSlug } from '../../utilities/session/demoSessionSlugs.js';
 import { normalizeSessionSlug } from '../../utilities/session/sessionNaming.js';
 import { isResponseAllowedForSessionSlug } from '../../utilities/session/responseSessionScope.js';
@@ -6,6 +7,8 @@ import { readSurveyResultsLatestBlock, normalizeSurveyResultsBlockNumber } from 
 import {
   buildSurveyResultsEmptySurveyModePatch,
   buildSurveyResultsFilteredQuestionModeHydratedPatch,
+  buildSurveyResultsIndividualResponseAggregator,
+  selectSurveyResponses,
   buildSurveyResultsSurveyModeHydratedPatch,
   buildSurveyResultsUnfilteredQuestionModeHydratedPatch,
   buildSurveyRespondersPayloadRefSignature,
@@ -126,6 +129,15 @@ export const fetchSurveyResultsSurveyModeResponses = async ({
   if (!surveysCache || Object.keys(surveysCache).length === 0) {
     surveysCache = ((await ports.readSurveyCache(slug)) || {}) as SurveyResultsRecord;
   }
+  const current = ports.getState();
+  if (
+    current.viewMode !== 'survey' ||
+    (current.surveyId?.toLowerCase() || null) !== currentSurveyID ||
+    ports.getEffectiveSlug() !== slug ||
+    instance._surveyModeSourceSignature !== startedSignature
+  )
+    return;
+
   const hasSurveyNetCache = !!(surveysCache && typeof surveysCache === 'object' && surveysCache[netIdStr] != null);
   const surveyNetCache = resolveNetBucketReadOnly(
     surveysCache,
@@ -137,7 +149,7 @@ export const fetchSurveyResultsSurveyModeResponses = async ({
     // Nothing cached for this reader, as after signing out drops a Worker session's copy, so the
     // last reader's survey leaves the screen. A hydration that finished during the read stands.
     const missingSignature = `${slug}|${netIdStr}|${currentSurveyID || ''}|__missing__`;
-    if (startedSignature === missingSignature || instance._surveyModeSourceSignature !== startedSignature) return;
+    if (startedSignature === missingSignature) return;
     instance._surveyModeSourceSignature = missingSignature;
     instance._surveyModeSourceCoarseSignature = missingSignature;
     instance._surveyModeSourcePayloadRefSignature = '';
@@ -253,14 +265,21 @@ export const fetchSurveyResultsSurveyModeResponses = async ({
   const totalRespondersCount = rawResponses.length;
   const finalAggregator = unifyAggregatorWithAllQuestionIDs(aggregatorMap, questionIDsInSurvey);
   const totalQCount = Object.keys(finalAggregator).length;
+  // SBTFilter will reapply to the new source. Until then, refresh only pairs it
+  // already selected so a cache update cannot briefly export the whole survey.
+  const hasSelection = hasActiveSbtFilterState(current.filterState?.sbtFilter);
+  const visible = hasSelection
+    ? selectSurveyResponses(rawResponses, current.sbtFilteredAggregatorQuestionResponses || {})
+    : rawResponses;
+  const visibleByQuestion = hasSelection ? buildSurveyResultsIndividualResponseAggregator(visible) : finalAggregator;
 
   ports.applyStatePatch(
     buildSurveyResultsSurveyModeHydratedPatch({
       aggregateQuestionResponses: finalAggregator,
-      filteredResponsesCount: rawResponses.length,
+      filteredResponsesCount: visible.length,
       responses: rawResponses,
-      sbtFilteredAggregatorQuestionResponses: finalAggregator,
-      sbtFilteredResponses: rawResponses,
+      sbtFilteredAggregatorQuestionResponses: visibleByQuestion,
+      sbtFilteredResponses: visible,
       surveyDocumentURLs: foundDocURLs,
       surveyTitle: foundTitle,
       totalQuestionsCount: totalQCount,
@@ -275,8 +294,9 @@ export const fetchSurveyResultsQuestionModeResponses = async ({
   const props = ports.getProps();
   const netIdStr = ports.getCacheScope?.() || String(props.network?.id ?? props.networkChainId ?? '');
   if (!netIdStr) return;
-  const questionNetCache = await ports.getScopedQuestionNetworkData('questions');
   const effectiveSlug = ports.getEffectiveSlug();
+  const questionNetCache = await ports.getScopedQuestionNetworkData('questions');
+  if (ports.getState().viewMode !== 'questions' || ports.getEffectiveSlug() !== effectiveSlug) return;
   const strictQuestionResponseSlug = isDemoSessionSlug(effectiveSlug) ? effectiveSlug : '';
   const normalizedQuestionModeCache = normalizeSurveyResultsQuestionModeCache({
     ports: {

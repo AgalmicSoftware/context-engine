@@ -89,7 +89,7 @@ describe('surveyResultsFilterStatusController', () => {
       });
     });
 
-    it('uses survey aggregate entries with a total-count fallback', () => {
+    it('keeps zero when the survey filter selects no questions', () => {
       expect(
         buildSurveyResultsFilterSummaryDisplayPlan({
           viewMode: 'survey',
@@ -103,7 +103,7 @@ describe('surveyResultsFilterStatusController', () => {
       ).toEqual({
         displayedTotalQuestionsCount: 9,
         displayedTotalResponsesCount: 12,
-        normalizedFilteredQuestionsCount: 9,
+        normalizedFilteredQuestionsCount: 0,
         normalizedFilteredResponsesCount: 3,
         showFilteredCountSpinner: false,
         questionTotalsLoading: false,
@@ -123,7 +123,7 @@ describe('surveyResultsFilterStatusController', () => {
       ).toBe(4);
     });
 
-    it('keeps survey individuals on the survey question total', () => {
+    it('respects the filtered question count in individual mode', () => {
       expect(
         buildSurveyResultsFilterSummaryDisplayPlan({
           viewMode: 'survey',
@@ -138,7 +138,7 @@ describe('surveyResultsFilterStatusController', () => {
       ).toEqual({
         displayedTotalQuestionsCount: 7,
         displayedTotalResponsesCount: 11,
-        normalizedFilteredQuestionsCount: 7,
+        normalizedFilteredQuestionsCount: 1,
         normalizedFilteredResponsesCount: 2,
         showFilteredCountSpinner: false,
         questionTotalsLoading: false,

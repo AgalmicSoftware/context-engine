@@ -323,6 +323,7 @@ class QuestionFilter extends React.Component<any, any> {
       pendingSelectedTypes: selectedTypes,
       pendingSortByImportance: sortByImportance,
       pendingSbtFilteredQuestions: null,
+      sbtResponsesByQuestion: null,
       pendingShowTopQuestions: showTopByImportance,
       pendingTopQuestionsCount: topCount,
       pendingShowTopQuestionsByResponses: showTopByResponses,
@@ -1174,6 +1175,7 @@ class QuestionFilter extends React.Component<any, any> {
     pendingSelectedTypes: [],
     pendingSortByImportance: false,
     pendingSbtFilteredQuestions: null,
+    sbtResponsesByQuestion: null,
     pendingShowTopQuestions: false,
     pendingTopQuestionsCount: DEFAULT_TOP_QUESTIONS_COUNT,
     pendingShowTopQuestionsByResponses: false,
@@ -1883,7 +1885,7 @@ class QuestionFilter extends React.Component<any, any> {
 
     // "filtered" can be an array or an object { filteredQuestions, filteredResponsesByQuestion }
     let realFilteredQuestions: QuestionFilterQuestionRecord[] = [];
-    let filteredResponsesByQuestion: QuestionFilterResponsesByQuestion = {};
+    let filteredResponsesByQuestion: QuestionFilterResponsesByQuestion | null = null;
 
     if (Array.isArray(filtered)) {
       realFilteredQuestions = filtered;
@@ -1897,7 +1899,7 @@ class QuestionFilter extends React.Component<any, any> {
         filteredResponsesByQuestion =
           filteredRecord.filteredResponsesByQuestion && typeof filteredRecord.filteredResponsesByQuestion === 'object'
             ? (filteredRecord.filteredResponsesByQuestion as QuestionFilterResponsesByQuestion)
-            : {};
+            : null;
       }
     }
 
@@ -1911,13 +1913,18 @@ class QuestionFilter extends React.Component<any, any> {
       this.state.pendingSbtFilteredQuestions,
     );
 
-    if (!sbtStateChanged && !questionsChanged) {
+    if (
+      !sbtStateChanged &&
+      !questionsChanged &&
+      buildFilteredResponsesByQuestionSignature(filteredResponsesByQuestion) ===
+        buildFilteredResponsesByQuestionSignature(this.state.sbtResponsesByQuestion)
+    )
       return;
-    }
 
     this.setState(
       {
         pendingSbtFilteredQuestions: realFilteredQuestions,
+        sbtResponsesByQuestion: filteredResponsesByQuestion,
         sbtFilterLocalState: newSbtFilterLocalState,
       },
       () => {
@@ -1925,21 +1932,6 @@ class QuestionFilter extends React.Component<any, any> {
         this.queueCombinedAiRefreshIfNeeded('sbt-filter-change');
       },
     );
-
-    const filterStateForCallback = this.buildFilterState();
-    filterStateForCallback.sbtFilter = newSbtFilterLocalState;
-
-    if (Object.keys(filteredResponsesByQuestion).length > 0) {
-      this.emitFilterCallbacks(
-        {
-          filteredQuestions: realFilteredQuestions,
-          filteredResponsesByQuestion,
-        },
-        filterStateForCallback,
-      );
-    } else {
-      this.emitFilterCallbacks(realFilteredQuestions, filterStateForCallback);
-    }
   };
 
   getCurrentFilterState() {
@@ -2233,7 +2225,20 @@ class QuestionFilter extends React.Component<any, any> {
       },
       () => {
         const filterStateForCallback = this.buildFilterState();
-        this.emitFilterCallbacks(pipelineResult.finalQuestions, filterStateForCallback);
+        // Publish one selection after the question pipeline finishes. A later
+        // question-only callback would otherwise restore all filtered-out people.
+        const filteredQuestions = pipelineResult.finalQuestions;
+        const byQuestion = newPendingSbtFilteredQuestions !== null ? this.state.sbtResponsesByQuestion : null;
+        if (byQuestion) {
+          const filteredResponsesByQuestion: QuestionFilterResponsesByQuestion = {};
+          for (const question of filteredQuestions) {
+            const id = toLowerId(question.id);
+            filteredResponsesByQuestion[id] = byQuestion[id] || [];
+          }
+          this.emitFilterCallbacks({ filteredQuestions, filteredResponsesByQuestion }, filterStateForCallback);
+        } else {
+          this.emitFilterCallbacks(filteredQuestions, filterStateForCallback);
+        }
         const encCount = getEncryptedQuestionCount(pipelineResult.finalQuestions);
         this.emitCountUpdate(pipelineResult.count, encCount);
         this.checkIfCurrentFilterIsBookmarked();
