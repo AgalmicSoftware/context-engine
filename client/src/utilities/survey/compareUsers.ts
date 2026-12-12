@@ -1,7 +1,7 @@
 import { normalizeRatingScale } from './ratingValue.js';
 import { getVoiceCredits, validateQuadraticAllocation } from '../../../../shared/questions/quadraticAllocation.mjs';
-import { isResponseRecencyNewer, toResponseRecencyPair, type ResponseRecencyPair } from './responseRecency';
-import { isWorkerResponseNewer } from './workerResponseRecency';
+import { isClearedQuadraticAnswer } from '../../../../shared/questions/answerValue.mjs';
+import { collectCompareAnswers } from './compareAnswerRevisions';
 import { isBlankQuadraticAllocation } from './quadraticAnswer';
 import { tr } from '../i18n/translate';
 /**
@@ -542,48 +542,6 @@ const extractImportance = (obj: unknown): unknown => {
 const isNonBlankAnswer = (val: unknown): boolean =>
   Array.isArray(val) ? val.length > 0 : val !== '*' && val !== '' && val != null;
 
-type CompareRevision = {
-  record: UnknownRecord;
-  recency: ResponseRecencyPair;
-  storageRefId: string;
-};
-
-const readCompareRevision = (raw: unknown, metadata?: unknown): CompareRevision | null => {
-  let record: UnknownRecord | null;
-  try {
-    record = asRecordOrNull(typeof raw === 'string' ? JSON.parse(raw) : raw);
-  } catch {
-    return null;
-  }
-  if (!record) return null;
-  const meta = asRecord(metadata);
-  const storageRefId = String(meta.storageRefId || '');
-  // Worker ordering comes exclusively from the receipt. Legacy payloads use timeStamp in milliseconds.
-  const recency = toResponseRecencyPair(metadata ?? record, storageRefId ? null : record);
-  if (!storageRefId && !recency.ts) {
-    const rawTimestamp = record.ts ?? record.timestamp ?? record.timeStamp;
-    const timestamp = Number(rawTimestamp);
-    recency.ts = Number.isFinite(timestamp) ? timestamp : Date.parse(String(rawTimestamp || '')) || 0;
-  }
-  if (recency.ts >= 1e12) recency.ts /= 1000;
-  return { record, recency, storageRefId };
-};
-
-const keepLatestRevision = (rows: Map<string, CompareRevision>, id: string, next: CompareRevision) => {
-  const prev = rows.get(id);
-  if (
-    !prev ||
-    (prev.storageRefId && next.storageRefId
-      ? isWorkerResponseNewer(next.recency.ts, next.storageRefId, {
-          ts: prev.recency.ts,
-          storageRefId: prev.storageRefId,
-        })
-      : isResponseRecencyNewer(next.recency, prev.recency))
-  ) {
-    rows.set(id, next);
-  }
-};
-
 const responseToCompareQuestion = (
   qid: string,
   record: UnknownRecord,
@@ -592,8 +550,12 @@ const responseToCompareQuestion = (
   const answer = asRecord(record.answer).value;
   if (!isNonBlankAnswer(answer)) return null;
   const type = String(qData.type || record.type || 'unknown');
-  if (type === 'quadratic' && isBlankQuadraticAllocation(answer)) return null;
-  if (qData.type === 'quadratic' && validateQuadraticAllocation(answer, qData)) return null;
+  if (qData.type === 'quadratic') {
+    if (isClearedQuadraticAnswer(qData, answer) || validateQuadraticAllocation(answer, qData)) return null;
+  } else if (type === 'quadratic' && isBlankQuadraticAllocation(answer)) {
+    // A legacy survey row can lack the question's options until its metadata loads.
+    return null;
+  }
   return {
     id: qid,
     type,
@@ -681,36 +643,11 @@ export function buildUsersFromCaches(
     cacheLog.error('compareUsers: error aggregating SBT caches:', e);
   }
 
-  // Retain revisions for requested people only, including explicit clears. A clear
-  // must participate in ordering before we decide which answers are displayable.
-  const collect = (caches: UnknownRecord[], kind: 'question' | 'survey') => {
-    const details: Record<string, UnknownRecord> = {};
-    const byUser = new Map(Array.from(seen, (address) => [address, new Map<string, CompareRevision>()]));
-    for (const cache of caches) {
-      for (const network of Object.values(asRecord(cache))) {
-        const net = asRecord(network);
-        for (const [key, detail] of Object.entries(asRecord(net[kind + 's']))) {
-          const id = key.toLowerCase();
-          if (!details[id]) details[id] = asRecord(detail);
-        }
-        const meta = asRecord(net[kind + 'ResponsesMeta']);
-        for (const [key, responses] of Object.entries(asRecord(net[kind + 'Responses']))) {
-          const id = key.toLowerCase();
-          const perUserMeta = asRecord(meta[key] ?? meta[id]);
-          for (const [address, raw] of Object.entries(asRecord(responses))) {
-            const lower = address.toLowerCase();
-            const rows = byUser.get(lower);
-            if (!rows) continue;
-            const revision = readCompareRevision(raw, perUserMeta[address] ?? perUserMeta[lower]);
-            if (revision) keepLatestRevision(rows, id, revision);
-          }
-        }
-      }
-    }
-    return { details, byUser };
-  };
-  const { details: combinedQuestions, byUser: directByUser } = collect(questionsCaches, 'question');
-  const { details: combinedSurveys, byUser: surveysByUser } = collect(surveysCaches, 'survey');
+  const {
+    questions: combinedQuestions,
+    surveys: combinedSurveys,
+    byUser,
+  } = collectCompareAnswers(seen, questionsCaches, surveysCaches);
 
   // ---------- Build per-user profiles ----------
   const users = addrs.map((address) => {
@@ -740,27 +677,7 @@ export function buildUsersFromCaches(
       }
     });
 
-    // Start with direct answers so exact ties keep the standalone copy.
-    const latest = new Map(directByUser.get(addrLower));
-    const surveyAnswers = new Map<string, Map<string, CompareRevision>>();
-    surveysByUser.get(addrLower)?.forEach(({ record, recency }, sid) => {
-      if (!Array.isArray(record.responses)) return;
-      const answers = new Map<string, CompareRevision>();
-      for (const raw of record.responses) {
-        const revision = readCompareRevision(raw);
-        if (!revision) continue;
-        const qid = String(revision.record.questionID || revision.record.questionId || '')
-          .trim()
-          .toLowerCase();
-        if (!qid) continue;
-        // A stamped envelope orders the entire submission. Older surveys only stamp individual answers.
-        if (recency.bn || recency.ts) revision.recency = recency;
-        keepLatestRevision(answers, qid, revision);
-        keepLatestRevision(latest, qid, revision);
-      }
-      surveyAnswers.set(sid, answers);
-    });
-
+    const { latest, surveyAnswers } = byUser.get(addrLower)!;
     const questions: CompareQuestion[] = [];
     const active = new Set<string>();
     latest.forEach(({ record }, qid) => {

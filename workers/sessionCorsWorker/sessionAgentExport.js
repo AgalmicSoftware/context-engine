@@ -201,7 +201,8 @@ export const exportSessionAgent = async ({ env, slug, config, address, deps = {}
     (async () => {
       // Results are exported only when everyone the session admits may see them, as General answers read them.
       if (!(deps.evaluateResultsAnalysisViewerEligibility || evaluateResultsAnalysisViewerEligibility)({ config })?.ok) return { hidden: true };
-      // The published results' own read says "none yet" when its storage is down, so watch the storage read itself.
+      // Older readers reported "none yet" on a storage outage. Preserve that
+      // check while also handling a direct failure from the published reader.
       let storageRead = true;
       const readStatus = deps.readCoordinatedResultsAnalysisStatus ||
         (async (args) => (await import('./sessionWriteCoordinator.js')).readCoordinatedResultsAnalysisStatus(args));
@@ -217,7 +218,8 @@ export const exportSessionAgent = async ({ env, slug, config, address, deps = {}
             },
           },
         });
-        return storageRead ? { text: found?.ok ? resultsText(found.artifact) : '' } : null;
+        if (!storageRead || (!found?.ok && found?.status !== 404)) return null;
+        return { text: found?.ok ? resultsText(found.artifact) : '' };
       } catch {
         return null;
       }

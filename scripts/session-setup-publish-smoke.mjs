@@ -693,13 +693,19 @@ try {
   await page.getByTestId('ce-template-export').click();
   const template = JSON.parse(await readFile(await (await downloadTemplate).path(), 'utf8'));
   const templatePrompt = 'Should the group repeat this exercise?';
-  template.questions = [{ type: 'binary', prompt: templatePrompt }];
-  template.sessionName = 'Updated smoke session';
-  await page.getByTestId('ce-template-import').click();
-  await page.getByTestId('ce-template-paste').fill(JSON.stringify(template));
-  await page.getByRole('button', { name: 'Check', exact: true }).click();
-  await page.getByTestId('ce-template-import-apply').click();
+  const importQuestions = async (questions) => {
+    await page.getByTestId('ce-template-import').click();
+    await page.getByTestId('ce-template-paste').fill(JSON.stringify({ ...template, questions }));
+    await page.getByRole('button', { name: 'Check', exact: true }).click();
+    await page.getByTestId('ce-template-import-apply').click();
+  };
   const addQuestions = page.getByTestId('ce-setup-questions-publish');
+  await importQuestions([5, 10].map((max) => ({ type: 'rating', prompt: 'How useful?', scale: { min: 1, max } })));
+  await addQuestions.click();
+  await page.getByTestId('ce-setup-questions-status').filter({ hasText: 'Questions 1 and 2 have the same ID' }).waitFor();
+  assert.match(await addQuestions.innerText(), /Add 2 questions/);
+  template.sessionName = 'Updated smoke session';
+  await importQuestions([{ type: 'binary', prompt: templatePrompt }]);
   await addQuestions.waitFor();
   await page.getByTestId('ce-session-settings-save').click();
   await page.getByTestId('ce-settings-status').filter({ hasText: /^Settings saved\.$/ }).waitFor();
@@ -752,6 +758,7 @@ try {
   const manual = authoring.getByRole('button', { name: 'Manual', exact: true });
   if (await manual.isVisible()) await manual.click();
   await page.evaluate(() => {
+    localStorage.setItem('unfinishedSurvey', JSON.stringify({ title: 'General draft' }));
     const setItem = Storage.prototype.setItem;
     window.__ceRestoreDraftStorage = () => { Storage.prototype.setItem = setItem; };
     Storage.prototype.setItem = function (key, value) {
@@ -814,6 +821,7 @@ try {
   await authoring.waitFor();
   assert.equal(await authoring.getByRole('textbox', { name: 'Question prompt', exact: true }).inputValue(), draftPrompt);
   assert.equal(await draftNotice.count(), 0);
+  assert.equal(await page.evaluate(() => localStorage.getItem('unfinishedSurvey')), JSON.stringify({ title: 'General draft' }));
   console.log('Authoring save failure stayed visible through copy/download, warned on unload, then Retry persisted the draft across reload.');
 
   assert.deepEqual(securityPolicyRuns.flat(), [], 'Publication, passkey signing and reloads must have no CSP violations');

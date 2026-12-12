@@ -182,6 +182,20 @@ test('a backup’s chats go back under their own ids, and the next chat stored f
   assert.equal((await target.call('list')).body.stored, 3);
 });
 
+test('restoring over stale metadata counts all existing rows once and never reuses a deleted id', async () => {
+  const target = createStore();
+  const row = { id: '000000000009', ...exchange({ question: 'From backup' }) };
+  await target.add({ question: 'Local' });
+  await target.storage.put('session-agent-history-v1:' + row.id, exchange({ question: 'From backup' }));
+  await target.storage.put('session-agent-history-meta-v1', { next: 12, stored: 1 });
+  for (let i = 0; i < 2; i++) {
+    assert.deepEqual(await restoreSessionAgentHistory(target.storage, [row]), { written: 0, skipped: 1, conflicts: [] });
+    assert.equal((await target.call('list')).body.stored, 2);
+  }
+  assert.equal(await target.add({ question: 'Next' }), '000000000013');
+  assert.equal((await target.call('list')).body.stored, 3);
+});
+
 test('a target holding a different chat under a backup’s id keeps its own, and nothing is written', async () => {
   const source = createStore();
   await source.add({ question: 'A?' });

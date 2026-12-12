@@ -321,6 +321,7 @@ describe('CreateQuestionsAndSurveys managed cache reads', () => {
     expect(scopedInstance.loadFromLocalStorage()).toBe(false);
     expect(scopedInstance.state.title).toBe('');
     expect(scopedInstance.updateSurveyHash).not.toHaveBeenCalled();
+    scopedInstance.saveToLocalStorage({ immediate: true });
 
     const unscopedInstance = makeInstance({ activeSessionSlug: '' });
     unscopedInstance.updateSurveyHash = jest.fn();
@@ -550,14 +551,13 @@ describe('CreateQuestionsAndSurveys managed cache reads', () => {
     expect(unmountedEvent.defaultPrevented).toBe(false);
   });
 
-  it('keeps a scoped save successful when legacy cleanup fails', () => {
+  it('retries a scoped save without trying to remove any other draft', () => {
     const instance = makeInstance({ activeSessionSlug: 'alpha' });
     instance.state = { ...instance.state, title: 'Saved draft', draftSaveFailed: true };
-    const remove = jest.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
-      throw new Error('blocked cleanup');
-    });
+    const remove = jest.spyOn(Storage.prototype, 'removeItem');
     try {
       instance.saveToLocalStorage({ immediate: true });
+      expect(remove).not.toHaveBeenCalled();
       expect(instance.state.draftSaveFailed).toBe(false);
       expect(JSON.parse(localStorage.getItem(buildCreateSurveyDraftStorageKey('alpha')) || '{}').title).toBe(
         'Saved draft',

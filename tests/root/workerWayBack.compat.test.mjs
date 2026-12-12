@@ -52,7 +52,7 @@ const pinned = !process.env.CI && process.env.WAY_BACK_PINNED_REF
   : bundleRef(pinnedRelease(), 'the pinned bundle');
 
 const loadBundle = async (ref, dir) => {
-  const file = path.join(dir, `worker-${ref.replace(/\W+/g, '-')}.mjs`);
+  const file = path.join(dir, `${ref.replace(/\W+/g, '-')}.worker-bundle.mjs`);
   await fs.writeFile(file, git(['show', `${ref}:deploy/cloudflare/session-worker/worker.mjs`]));
   return import(file);
 };

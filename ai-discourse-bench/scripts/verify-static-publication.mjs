@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
 import path from 'node:path';
+import { assertBenchmarkSize, MAX_REPORT_CONTENT_BYTES } from '../../shared/benchmarkArtifactLimits.mjs';
 import { reportPublicationState } from '../src/provenance.mjs';
 
 const artifactDir = path.resolve(process.argv[2] || '../client/public/benchmark-artifacts');
@@ -37,11 +38,12 @@ for (const entry of manifest.reports) {
   if (entry.publicationStatus === 'released' && !digestPattern.test(entry.releaseReportContentHash || '')) {
     throw new Error(`released publication ${entry.id} is missing its release report hash`);
   }
+  assertBenchmarkSize(entry.bytes, entry.contentBytes);
   const artifact = await readFile(path.join(artifactDir, entry.artifact));
   if (artifact.byteLength !== entry.bytes || sha256(artifact) !== entry.sha256) {
     throw new Error(`artifact integrity mismatch for ${entry.id}`);
   }
-  const content = entry.compression === 'gzip' ? gunzipSync(artifact) : artifact;
+  const content = entry.compression === 'gzip' ? gunzipSync(artifact, { maxOutputLength: MAX_REPORT_CONTENT_BYTES }) : artifact;
   if (content.byteLength !== entry.contentBytes || sha256(content) !== entry.contentSha256) {
     throw new Error(`report content integrity mismatch for ${entry.id}`);
   }

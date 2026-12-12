@@ -118,6 +118,12 @@ export const dispatchAgentSubmissionJournal = (coordinator, operation, payload) 
     const revision = (head?.revision || 0) + 1;
     if (!Number.isSafeInteger(revision)) return reply({ ok: false, reason: 'submit_revision_exhausted' }, 409);
     const next = { revision, contentDigest: record.contentDigest, ...await answerRevisionIdentity({ ...record, revision }) };
+    // Hosted readers rank by storage creation time. Assign it here, in revision
+    // order, before either request can reach storage. A replay returns this
+    // same head, including when two different claims shared a clock tick.
+    if (authority.config?.sessionModeProfile?.authority?.mode === 'worker_canonical') {
+      next.hostedAnswerAtMs = Math.max(Number(coordinator.now()), (head?.hostedAnswerAtMs || 0) + 1);
+    }
     await coordinator.state.storage.put(key, next);
     return reply({ ok: true, head: next });
   }

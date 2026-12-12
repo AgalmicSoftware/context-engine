@@ -7,6 +7,8 @@ import { recoveryKeyFingerprint } from '../shared/recoveryKey.mjs';
 import { sha256Hex } from '../shared/deployHelperCore.mjs';
 import { base64urlToBytes, bytesToBase64url } from './storageEnvelopeEncryption.js';
 import { BACKUP_RESOURCES } from './sessionBackupImport.js';
+import { isSafeCloudflareStorageRefId } from './storageRefNormalization.js';
+import { SESSION_AGENT_HISTORY_LIMITS } from './sessionAgentHistory.js';
 import { toStr } from './stringCoercion.js';
 import {
   getStorageIndexBinding, getStorageR2Binding, buildIndexKey, buildPayloadKey, readStoredCloudflarePayloadBytes,
@@ -17,6 +19,19 @@ import { STORAGE_EXPORT_PAGE_LIMITS, createStorageExportBudget, jsonByteLength, 
 const encoder = new TextEncoder();
 const CHUNK_BYTES = 256 * 1024;
 const fail = (message, status = 409, reason) => { throw Object.assign(new Error(message), { status, ...(reason ? { reason } : {}) }); };
+const missingPayload = () => fail('A backup payload is missing or unreadable. Retry the export from the start.', 503, 'backup_session_changed');
+
+// Records, KV payloads and R2 objects arrive in different orders, often on
+// different pages. Carry an order-independent checksum and a count in the
+// signed cursor, not an unbounded list of ids. Add each fully emitted indexed
+// payload and subtract each record. Payload-only orphans never offset a gap.
+const noteCoverage = async (position, id, direction) => {
+  const hash = BigInt('0x' + await sha256Hex(id));
+  const prior = BigInt('0x' + position.coverage.digest);
+  position.coverage.digest = BigInt.asUintN(256, prior + BigInt(direction) * hash).toString(16);
+  position.coverage.balance += direction;
+};
+
 const digestBytes = async (bytes) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((v) => v.toString(16).padStart(2, '0')).join('');
 // Cloudflare reads up to 100 KV keys in one bulk get, one operation.
 const BULK_KEYS = 100;
@@ -61,7 +76,9 @@ const bulkReader = async ({ index, slug, phase, prefix, keys, room }) => {
   };
   // Payload keys of known size not yet read, in listed order, with their sizes.
   const sizes = new Map();
-  if (phase !== 3) await getMany(keys);
+  const indexed = new Set();
+  const retryResources = [];
+  if (phase !== 3 && phase !== 5) await getMany(keys);
   else if (keys.length) {
     const ids = keys.map((key) => key.slice(prefix.length));
     // One bulk get per resource, side by side, since a payload key does not say
@@ -69,16 +86,22 @@ const bulkReader = async ({ index, slug, phase, prefix, keys, room }) => {
     await Promise.all([...BACKUP_RESOURCES].map(async (resource) => {
       const names = ids.map((id) => buildIndexKey({ slug, resource, id }));
       const got = await bulkGet(names);
-      if (got) ids.forEach((id, n) => {
+      if (!got) {
+        retryResources.push(resource);
+        return;
+      }
+      ids.forEach((id, n) => {
         let metadata = null;
         try { metadata = JSON.parse(got.get(names[n]) ?? 'null'); } catch { metadata = null; }
-        const size = Number(metadata?.size);
-        if (metadata?.id === id && Number.isSafeInteger(size) && size >= 0) sizes.set(keys[n], Math.ceil(size * 4 / 3) + 65_536);
+        if (metadata?.id !== id) return;
+        indexed.add(id);
+        const size = Number(metadata.size);
+        if (phase === 3 && Number.isSafeInteger(size) && size >= 0) sizes.set(keys[n], Math.ceil(size * 4 / 3) + 65_536);
       });
     }));
   }
   const queue = keys.filter((key) => sizes.has(key));
-  return async (key) => {
+  const read = async (key) => {
     const at = values.has(key) ? -1 : queue.indexOf(key);
     if (at >= 0) {
       let end = at;
@@ -93,6 +116,16 @@ const bulkReader = async ({ index, slug, phase, prefix, keys, room }) => {
     values.delete(key);
     return value;
   };
+  // Resolve refused metadata reads only for the payload being emitted. The
+  // page's 16-operation reserve covers all seven resources and the payload.
+  const hasRecord = async (id) => {
+    if (indexed.has(id)) return true;
+    for (const resource of retryResources) {
+      if (await index.get(buildIndexKey({ slug, resource, id })) != null) return true;
+    }
+    return false;
+  };
+  return { read, hasRecord };
 };
 
 // Access state is pinned across pages. Storage writes must be quiescent during
@@ -139,14 +172,24 @@ export const exportSessionBackup = async ({ env, slug, expectedAuthority, cursor
   } catch {
     fail('Invalid backup cursor. Restart the export.', 400, 'backup_cursor_invalid');
   }
-  // The backup holds the chats stored when it began: one stored since waits for
-  // the next backup, so asking the Session Agent never interrupts this one.
+  // The lease may retain extra rows for an earlier reader. Pin both ends of
+  // this export's newest restorable window by position, since ids can have gaps.
   const chats = Array.isArray(coordinator.sessionAgentHistory) ? coordinator.sessionAgentHistory : [];
   const historyThrough = parsed.continuation ? String(parsed.continuation.historyThrough || '') : chats.at(-1)?.id || '';
-  coordinator.sessionAgentHistory = chats.filter((chat) => chat.id <= historyThrough);
-  const position = parsed.continuation || { phase: 0, listCursor: '', lastKey: '', chunk: -1, pageNumber: 0, historyThrough,
+  const first = Math.max(0, chats.length - SESSION_AGENT_HISTORY_LIMITS.stored);
+  const historyFrom = parsed.continuation ? String(parsed.continuation.historyFrom || '') : chats[first]?.id || '';
+  coordinator.sessionAgentHistory = chats.filter((chat) => chat.id >= historyFrom && chat.id <= historyThrough);
+  if (coordinator.sessionAgentHistory.length > SESSION_AGENT_HISTORY_LIMITS.stored) {
+    fail('Too many chats in this backup. Restart the export.', 409, 'backup_session_changed');
+  }
+  const position = parsed.continuation || { phase: 0, listCursor: '', lastKey: '', chunk: -1, pageNumber: 0, historyFrom, historyThrough,
+    coverage: { digest: '0', balance: 0 },
     exportedAt: new Date().toISOString(), writeRevision: current.body.writeRevision, leaseSince: current.body.leaseSince,
     configDigest: await sha256Hex(JSON.stringify(coordinator)), counts: { records: 0, payloads: 0, owners: 0, hidden: 0, bytes: 0 } };
+  // An older Worker's in-progress export cannot certify its earlier pages.
+  if (!Number.isSafeInteger(position.coverage?.balance) || !/^[a-f0-9]{1,64}$/.test(position.coverage?.digest || '')) {
+    fail('Backup cursor is obsolete. Restart the export.', 409, 'backup_cursor_invalid');
+  }
   // A write marked since the start, or the lease lapsed so writes skipped marks.
   const changedSince = (result) => position.writeRevision !== result.body.writeRevision || position.leaseSince !== result.body.leaseSince;
   const nextCursor = () => signBackupCursor(storageExportCursor({ prefix, sessionId, continuation: position }), env);
@@ -211,11 +254,13 @@ export const exportSessionBackup = async ({ env, slug, expectedAuthority, cursor
     if (position.chunk === -1) {
       if (!append({ kind: 'payload', id, size: bytes.length, sha256, chunkCount, ...(metadata ? { metadata } : {}), ...(target ? { target } : {}) })) return false;
       position.chunk = 0;
-    }
+      position.chunkDigest = sha256;
+    } else if (position.chunkDigest !== sha256) missingPayload();
     for (; position.chunk < chunkCount; position.chunk += 1) {
       if (!append({ kind: 'chunk', id, index: position.chunk, base64url: bytesToBase64url(bytes.subarray(position.chunk * CHUNK_BYTES, (position.chunk + 1) * CHUNK_BYTES)), ...(target ? { target } : {}) })) return false;
     }
     position.chunk = -1;
+    delete position.chunkDigest;
     if (!target) { position.counts.payloads += 1; position.counts.bytes += bytes.length; }
     return true;
   };
@@ -240,7 +285,8 @@ export const exportSessionBackup = async ({ env, slug, expectedAuthority, cursor
     const keys = (r2 ? listed.objects?.map(({ key }) => key) : listed.keys?.map(({ name }) => name));
     if (!Array.isArray(keys)) fail('Backup storage listing is unavailable.', 503);
     keys.sort();
-    const read = r2 ? null : await bulkReader({ index, slug, phase: position.phase, prefix: paths[position.phase],
+    if (position.chunk !== -1 && !keys.includes(position.lastKey)) missingPayload();
+    const { read, hasRecord } = await bulkReader({ index, slug, phase: position.phase, prefix: paths[position.phase],
       keys: keys.filter((key) => key > position.lastKey || (key === position.lastKey && position.chunk !== -1))
         .slice(0, STORAGE_EXPORT_PAGE_LIMITS.rows - rows),
       room: () => STORAGE_EXPORT_PAGE_LIMITS.encodedBytes - used });
@@ -250,28 +296,46 @@ export const exportSessionBackup = async ({ env, slug, expectedAuthority, cursor
       if (rows >= STORAGE_EXPORT_PAGE_LIMITS.rows || budget.remaining < 16) break outer;
       if (position.phase === 3 || position.phase === 5) {
         const id = key.slice(paths[position.phase].length);
-        const raw = read ? await read(key) : await index.get(buildPayloadKey({ slug, id }));
-        if (r2 && raw != null) { position.lastKey = key; continue; }
-        const metadata = raw != null ? JSON.parse(raw).metadata : { id };
+        const raw = r2 ? await index.get(buildPayloadKey({ slug, id })) : await read(key);
+        if (!r2 && raw == null) missingPayload();
+        if (r2 && raw != null) {
+          if (position.chunk !== -1) missingPayload();
+          position.lastKey = key;
+          rows += 1;
+          continue;
+        }
+        let metadata;
+        try { metadata = raw != null ? JSON.parse(raw)?.metadata : { id }; } catch { missingPayload(); }
+        if (!metadata?.id || !isSafeCloudflareStorageRefId(id)) missingPayload();
+        const indexed = await hasRecord(id);
+        if (indexed && metadata.id !== id) missingPayload();
         // Without R2 the KV value just read is the payload, so it is not read
         // again, unless its metadata names another id, which the payload read uses.
         const bytes = r2 || getStorageR2Binding(env) || toStr(metadata?.id).trim() !== id
           ? await readStoredCloudflarePayloadBytes({ env, index, slug, metadata, strict: true }) : kvPayloadBytes(raw);
-        if (!bytes) fail('A backup payload is missing or unreadable.', 503);
+        if (!bytes) missingPayload();
         // A partial payload resumes this same listed key, without skipping it.
         const priorKey = position.lastKey;
         position.lastKey = key;
-        if (!await payload(id, bytes, metadata)) {
+        // An alias reads from its named payload, but restores at its own key.
+        if (!await payload(id, bytes, metadata.id === id ? metadata : { ...metadata, id })) {
           if (position.chunk === -1) position.lastKey = priorKey;
           break outer;
         }
+        if (indexed) await noteCoverage(position, id, 1);
       } else {
-        const value = read ? await read(key) : await index.get(key);
+        const value = await read(key);
         if (value == null) fail('A storage record changed during backup. Restart the export.', 409, 'backup_session_changed');
-        const metadata = position.phase === 4 ? JSON.parse(value) : null;
+        let metadata = null;
+        if (position.phase === 4) {
+          try { metadata = JSON.parse(value); } catch { missingPayload(); }
+          if (!BACKUP_RESOURCES.has(metadata?.resource) || !isSafeCloudflareStorageRefId(metadata?.id) ||
+              key !== buildIndexKey({ slug, resource: metadata.resource, id: metadata.id })) missingPayload();
+        }
         const entry = metadata ? { kind: 'record', key, id: metadata.id, resource: metadata.resource, metadata }
           : { kind: position.phase === 1 ? 'hidden' : 'owner', key, value };
         if (!append(entry)) break outer;
+        if (metadata) await noteCoverage(position, metadata.id, -1);
         position.counts[metadata ? 'records' : position.phase === 1 ? 'hidden' : 'owners'] += 1;
         position.lastKey = key;
       }
@@ -288,6 +352,8 @@ export const exportSessionBackup = async ({ env, slug, expectedAuthority, cursor
       position.lastKey = '';
     }
   }
+  if (position.phase === paths.length &&
+      (position.chunk !== -1 || position.coverage.balance !== 0 || position.coverage.digest !== '0')) missingPayload();
   manifest.complete = position.phase === paths.length;
   if (!manifest.complete) {
     position.pageNumber += 1;

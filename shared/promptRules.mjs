@@ -6,7 +6,7 @@ export const QUADRATIC_ANSWER_RULE =
   'A quadratic answer is one signed whole-number vote per option, in option order: positive supports, negative opposes and zero is neutral. The squares of the votes add up to at most voiceCredits (99 when unset), and unused credits are allowed.';
 
 // How to read quadratic answers when analysing them.
-export const QUADRATIC_READING_RULE = `${QUADRATIC_ANSWER_RULE} Read stance from the signed votes, not from the credits they cost, and treat an all-zero answer as an explicit neutral answer, not a missing one.`;
+export const QUADRATIC_READING_RULE = `${QUADRATIC_ANSWER_RULE} Read stance from the signed votes. The credits measure their cost. A saved all-zero allocation clears the previous answer and supplies no stance.`;
 
 // How to write a quadratic question.
 export const QUADRATIC_QUESTION_RULE =

@@ -11,6 +11,12 @@ const MAX_FREEFORM_LENGTH = 8000;
 const trim = (value) => (typeof value === 'string' ? value.trim() : typeof value === 'number' ? String(value) : '');
 const fail = (error) => ({ ok: false, error });
 
+// A saved all-zero ballot clears the previous vote. Zero on a rating scale
+// remains an answer, and malformed allocations still need validation.
+export const isClearedQuadraticAnswer = (question, value) =>
+  (question?.type ?? question?.questionType) === 'quadratic' && Array.isArray(value) && value.every(vote => vote === 0) &&
+  !validateQuadraticAllocation(value, question);
+
 export const ratingScaleFor = (question = {}) => ({ ...(normalizeRatingScale(question) || DEFAULT_RATING_SCALE), step: ratingStepFor(question) });
 
 export const optionsOf = (question) => (Array.isArray(question.options) ? question.options.filter((option) => typeof option === 'string') : []);

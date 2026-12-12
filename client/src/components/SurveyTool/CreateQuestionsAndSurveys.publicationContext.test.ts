@@ -77,6 +77,32 @@ describe('publication completes in its captured session', () => {
     jest.useRealTimers();
   });
 
+  it.each(['clear', 'publish'])('preserves General across a named draft save and %s', async (action) => {
+    const general = () => makeInstance({ activeSessionSlug: '' });
+    const draft = general();
+    draft.state = { ...draft.state, title: 'General draft' };
+    draft.saveToLocalStorage({ immediate: true });
+    const generalKey = buildCreateSurveyDraftStorageKey('');
+    const saved = localStorage.getItem(generalKey);
+    expect(saved).not.toBeNull();
+
+    const { subject, entered, published } = setup(false);
+    expect(localStorage.getItem(generalKey)).toBe(saved);
+    if (action === 'clear') subject.clearUnfinishedSurveyDraft();
+    else {
+      const operation = subject.createSurvey();
+      await entered.promise;
+      published.resolve({ receipt: { status: 1 }, uploadedQuestions: [] });
+      await operation;
+    }
+
+    expect(localStorage.getItem(buildCreateSurveyDraftStorageKey('session-a'))).toBeNull();
+    const reloaded = general();
+    reloaded.updateSurveyHash = jest.fn();
+    expect(reloaded.loadFromLocalStorage()).toBe(true);
+    expect(reloaded.state.title).toBe('General draft');
+  });
+
   it.each([true, false])('keeps B untouched after switching from A (questions=%s)', async (standalone) => {
     const { subject, published, entered } = setup(standalone);
     const aKey = buildCreateSurveyDraftStorageKey('session-a');

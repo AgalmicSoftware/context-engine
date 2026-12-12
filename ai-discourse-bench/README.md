@@ -469,6 +469,10 @@ pins an edition and a question. **Copy comparison link** also preserves the
 selected models, filter and ordering. The report ID identifies one saved
 dataset. Publish each new dataset under a new ID and keep previous entries
 and artifacts available. A missing edition does not fall back to the default.
+Each report must fit in 8 MiB compressed and 32 MiB decoded. Publishing,
+verification and the client share these limits. If an optional entry exceeds
+them, the site still lists usable reports. The default entry must be valid.
+Raw Results formats the embedded datasets when you open the JSON sections.
 
 To update the standalone UI of the existing preview without changing its
 saved measurements, run these commands from `ai-discourse-bench/`:
@@ -477,6 +481,14 @@ saved measurements, run these commands from `ai-discourse-bench/`:
 npm run publish:static -- --refresh-preview model-opinions-bench-development-preview --out-dir ../client/public/benchmark-artifacts
 npm run check:static-publication
 ```
+
+After a renderer change, review the Results sources and refresh the sync
+snapshot before publishing. Update the inline script hashes for both routes
+in `client/public/_headers` **after** generating the final artifact. From the
+repository root, check them with `node --test scripts/lib/client-security-headers.test.js`.
+Build the client, serve it with Vite preview, then run
+`npm run check:report-browser -- --app http://127.0.0.1:4173` from this
+directory, substituting the preview origin if it differs.
 
 Publish a built report into the client artifact directory with:
 

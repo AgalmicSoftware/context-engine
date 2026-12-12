@@ -1,6 +1,7 @@
 import { cachePeekFixture, type CachePeek as MockCachePeek } from './filterFixtures.testUtils';
 import { filterFixture } from './filterFixtures.testUtils';
-import type { ComponentProps } from 'react';
+import { createElement, type ComponentProps } from 'react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import SBTFilter from './SBTFilter';
 import contractScripts, { getSessionChainId, getSessionSlugByName } from '../../utilities/web3/chainGateway.js';
 import { normalizeSessionSlug } from '../../utilities/session/sessionNaming.js';
@@ -282,6 +283,51 @@ describe('SBTFilter holder cache guards', () => {
     expect(onFilter).toHaveBeenCalledWith(['0xa'], expect.any(Object));
   });
 
+  it('withholds an unresolved exclusion and retries the same selection before updating results', async () => {
+    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const scan = jest.mocked(contractScripts.getSbtMintBurnCountsByAddress);
+    jest.mocked(cachePeekFixture(cacheScripts).peekCacheSync).mockReturnValue({});
+    scan
+      .mockResolvedValueOnce({ ok: false, mintedCountByAddress: {}, burnedCountByAddress: {} })
+      .mockResolvedValueOnce({ ok: true, mintedCountByAddress: { '0xholder': 1 }, burnedCountByAddress: {} });
+    const items = [{ responder: '0xholder' }, { responder: '0xother' }];
+    const onFilter = jest.fn();
+    const setFilterLoading = jest.fn();
+    const setHolderLookupPending = jest.fn();
+    const selection = { excludedSBTGroupsResponder: [{ address: '0xsbt', sessionSlug: 'edge', chainId: 84532 }] };
+    try {
+      render(
+        createElement(SBTFilter, {
+          mode: 'responder',
+          items,
+          onFilter,
+          network: { id: 84532 },
+          sessionSlug: 'edge',
+          setFilterLoading,
+          setHolderLookupPending,
+          externalSBTFilterState: selection,
+          isSBTCacheReady: true,
+        }),
+      );
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Could not check badge holders. The filter was not applied.',
+      );
+      expect(onFilter).not.toHaveBeenCalled();
+      expect(setFilterLoading).toHaveBeenLastCalledWith(false);
+      expect(cacheScripts.writeCache).not.toHaveBeenCalled();
+      expect(setHolderLookupPending).toHaveBeenLastCalledWith(true);
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+      await waitFor(() => expect(onFilter).toHaveBeenCalledTimes(1));
+      expect(scan).toHaveBeenCalledTimes(2);
+      expect(onFilter).toHaveBeenLastCalledWith([items[1]], expect.objectContaining(selection));
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(setHolderLookupPending).toHaveBeenLastCalledWith(false);
+      expect(setFilterLoading).toHaveBeenLastCalledWith(false);
+    } finally {
+      consoleErrorSpy.mockRestore();
+    }
+  });
+
   it('does not mark holder counts loaded when the count scan fails', async () => {
     const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
     jest.mocked(cachePeekFixture(cacheScripts).peekCacheSync).mockImplementation((namespace) => {
@@ -317,7 +363,12 @@ describe('SBTFilter holder cache guards', () => {
       await subject.runApplyFilter('failed-holder-scan');
 
       expect(cacheScripts.writeCache).not.toHaveBeenCalled();
-      expect(onFilter).toHaveBeenCalledWith([], expect.any(Object));
+      expect(onFilter).not.toHaveBeenCalled();
+      expect(subject.state.lastAppliedFilterSnapshot).toBeNull();
+      subject.state = { ...subject.state, selectedSBTGroups: [] };
+      await subject.runApplyFilter('clear');
+      expect(subject.state.failedHolderSnapshot).toBeNull();
+      expect(onFilter).toHaveBeenCalledWith(['0xa'], expect.objectContaining({ selectedSBTGroups: [] }));
       expect(consoleErrorSpy).toHaveBeenCalledWith(
         '[sbt]',
         'Error fetching SBT holders:',

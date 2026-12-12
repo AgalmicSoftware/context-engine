@@ -55,6 +55,30 @@ test('resolveDeployHelperFallbackAllowList keeps configured env origins availabl
   );
 });
 
+test('account lookup errors and malformed replies leave the account unchanged', async () => {
+  for (const response of [
+    new Response('Unavailable', { status: 503 }),
+    new Response('', { status: 429 }),
+    new Response('{', { status: 200 }),
+    Response.json({ success: true, result: {} }),
+    Response.json({ success: true, result: { subdomain: {} } }),
+    Response.json({ success: false, errors: [{ message: 'Unrelated error' }] }, { status: 400 }),
+  ]) {
+    const methods = [];
+    const result = await ensureWorkersDevSubdomain({
+      accountId: 'fixture-account', workerName: 'fixture', requestedSubdomain: 'preferred',
+      fetchImpl: async (_url, init) => {
+        methods.push(init.method || 'GET');
+        return response.clone();
+      },
+    });
+    assert.deepEqual(methods, ['GET']);
+    assert.equal(result.workerUrl, '');
+    assert.ok(result.subdomainError);
+    assert.equal(result.fallbackEligible, response.status !== 400);
+  }
+});
+
 test('ensureWorkersDevSubdomain clears stale lookup errors after it successfully enables a CE-prefixed fallback subdomain', async () => {
   const responses = [
     new Response(JSON.stringify({

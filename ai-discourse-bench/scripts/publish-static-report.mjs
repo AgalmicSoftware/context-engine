@@ -11,6 +11,7 @@ import {
   reportPublicationState,
   validateReleaseValidationReceipt,
 } from '../src/provenance.mjs';
+import { assertBenchmarkSize } from '../../shared/benchmarkArtifactLimits.mjs';
 import { renderHtmlReport } from '../src/render-html.mjs';
 import { attachAnalysisOverlay } from '../src/analysis-export.mjs';
 
@@ -67,6 +68,7 @@ export const buildStaticReportPublication = ({
   const artifact = `${id}.html.gz`;
   const contentBytes = Buffer.from(renderedHtml, 'utf8');
   const artifactBytes = gzipSync(contentBytes, { level: 9, mtime: 0 });
+  assertBenchmarkSize(artifactBytes.byteLength, contentBytes.byteLength);
   return {
     artifact,
     artifactBytes,

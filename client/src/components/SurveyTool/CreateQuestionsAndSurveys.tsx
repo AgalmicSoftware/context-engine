@@ -689,8 +689,8 @@ const RECENT_QUESTION_PAYLOADS_TTL_MS = 12 * 60 * 60 * 1000;
 // every access causes `componentDidUpdate` to think the config changed and can create
 // an infinite update loop.
 const EMPTY_SESSION_CONFIG: CreateSurveySessionConfigLike = {};
-const CREATE_SURVEY_DRAFT_LEGACY_KEY = 'unfinishedSurvey';
-const CREATE_SURVEY_DRAFT_KEY_PREFIX = `${CREATE_SURVEY_DRAFT_LEGACY_KEY}:`;
+const CREATE_SURVEY_DRAFT_GENERAL_KEY = 'unfinishedSurvey';
+const CREATE_SURVEY_DRAFT_KEY_PREFIX = `${CREATE_SURVEY_DRAFT_GENERAL_KEY}:`;
 const CREATE_SURVEY_DRAFT_SAVE_DEBOUNCE_MS = 180;
 const CREATE_SURVEY_COPY_SUCCESS_KEYS = Object.freeze([
   'copySurveyIdSuccess',
@@ -714,7 +714,7 @@ const getCreateSurveyDraftStorage = (): Storage | null => {
 
 export const buildCreateSurveyDraftStorageKey = (sessionSlug: unknown = ''): string => {
   const normalizedSlug = normalizeSessionSlug(String(sessionSlug || ''));
-  return normalizedSlug ? `${CREATE_SURVEY_DRAFT_KEY_PREFIX}${normalizedSlug}` : CREATE_SURVEY_DRAFT_LEGACY_KEY;
+  return normalizedSlug ? `${CREATE_SURVEY_DRAFT_KEY_PREFIX}${normalizedSlug}` : CREATE_SURVEY_DRAFT_GENERAL_KEY;
 };
 
 class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps, CreateQuestionsAndSurveysState> {
@@ -919,9 +919,6 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
         const storedDraft = storage.getItem(draftKey);
         if (!publication || storedDraft === publication.storedDraft || storedDraft === publication.submittedDraft) {
           storage.removeItem(draftKey);
-        }
-        if (draftKey !== CREATE_SURVEY_DRAFT_LEGACY_KEY) {
-          storage.removeItem(CREATE_SURVEY_DRAFT_LEGACY_KEY);
         }
       } catch (error: unknown) {
         surveyLog.warn('[CreateQuestionsAndSurveys] Failed to clear saved survey draft:', error);
@@ -1314,15 +1311,10 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
     const storage = getCreateSurveyDraftStorage();
     if (!storage) return false;
     const activeSessionSlug = normalizeSessionSlug(this.getActiveSessionSlug() || '');
-    const scopedDraftKey = buildCreateSurveyDraftStorageKey(activeSessionSlug);
-    let draftKey = scopedDraftKey;
+    const draftKey = buildCreateSurveyDraftStorageKey(activeSessionSlug);
     let savedSurvey: string | null = null;
     try {
-      savedSurvey = storage.getItem(scopedDraftKey);
-      if (!savedSurvey && !activeSessionSlug) {
-        draftKey = CREATE_SURVEY_DRAFT_LEGACY_KEY;
-        savedSurvey = storage.getItem(CREATE_SURVEY_DRAFT_LEGACY_KEY);
-      }
+      savedSurvey = storage.getItem(draftKey);
     } catch (error: unknown) {
       surveyLog.warn('[CreateQuestionsAndSurveys] Failed to read saved survey draft:', error);
       return false;
@@ -1550,12 +1542,6 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
       storage.setItem(draftKey, serializedDraft);
       this._lastSavedUnfinishedSurveyJson = serializedDraft;
       if (this._isMounted && this.state.draftSaveFailed) this.setState({ draftSaveFailed: false });
-      // Legacy cleanup failure cannot undo a successful save of the scoped draft.
-      if (draftKey !== CREATE_SURVEY_DRAFT_LEGACY_KEY) {
-        try {
-          storage.removeItem(CREATE_SURVEY_DRAFT_LEGACY_KEY);
-        } catch (_) {}
-      }
     } catch (error: unknown) {
       if (this._isMounted && !this.state.draftSaveFailed) this.setState({ draftSaveFailed: true });
       surveyLog.warn('[CreateQuestionsAndSurveys] Failed to save survey draft:', error);

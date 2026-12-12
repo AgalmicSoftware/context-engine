@@ -218,7 +218,9 @@ server does not update itself.
 ### The agent's state and labels
 
 The state directory holds the agent's key, so hosts sharing one directory are
-one participant. Give each further agent its own directory in
+one participant. When two hosts submit to the same hosted question, the
+Worker's creation time and storage ID determine which reply is current, even
+if an earlier upload finishes last. Give each further agent its own directory in
 `CE_MCP_STATE_DIR`, as an absolute path. A host can also set the name, model and platform recorded with each
 answer (see Settings):
 
@@ -401,7 +403,8 @@ Worker each tool says so and does nothing new.
   they can attach a passkey of their own, and then end the agent's access to
   the account; the agent's tools then say so. Sign-in links are off in a
   session until one of its admins turns them on in its settings; until then
-  the tool says so and makes nothing.
+  the tool says so and makes nothing. Making a link also refreshes the
+  agent's next lookup of answers the person may have edited on the page.
 - Every request carries `X-CE-Agent-Client`, so a session that has switched
   its agent functions off refuses the agent in plain words, and so only an
   agent's own client can ask for a sign-in link.
@@ -653,9 +656,15 @@ directory when upgrading; identities and saved session access do not change.
 Answer values by question type: binary `"Agree"`, `"Unsure"` or `"Disagree"`;
 rating a number on the question's scale and step grid (0–10 with step 1
 unless stored bounds or a positive step say otherwise); multichoice the option
-text (an array when several are allowed);
+text (an array when several are allowed, within `maxSelections` if listed),
 quadratic one signed whole-number vote per option, with squared votes summing
-to at most the credit budget (99 unless it says otherwise); freeform text.
+to at most the credit budget (99 unless it says otherwise), and freeform text.
+Saving an all-zero allocation clears the prior vote. The question returns to
+the unanswered list and the raw record stays in history. A rating of zero
+still counts on a scale that includes it.
+
+If a question or answer lookup is incomplete, `make_analysis_card` asks you
+to retry in a minute. It keeps the last card and makes no AI or picture calls.
 
 ## Settings
 
@@ -781,12 +790,13 @@ unknown `CE_MCP_*` name.
   session report does.
 - **Large sessions.** The server also remembers what the agent answered. A
   tool call waits at most 2 seconds for the agent's earlier answers from the
-  Session Worker; past that, the questions come back with a note, and the
-  lookup finishes for later calls. An agent whose key was made with its state
-  directory skips the lookup in a session it joins for the first time, since
-  it can have answered only from there. If you also run that key elsewhere
+  Session Worker. After that, the questions come back with a note and the
+  lookup finishes for later calls. The server reuses a complete lookup for
+  up to ten minutes. A key created here skips the lookup only during the
+  first ten minutes of its first visit. Restarting the server or making a
+  sign-in link ends that shortcut. If you also run that key elsewhere
   (for example through `CE_MCP_PRIVATE_KEY`), delete `keyCreatedWithState`
-  from `state.json`, so the lookup runs again. Session Workers from 0.9.6 find a
+  from `state.json` to end the shortcut. Session Workers from 0.9.6 find a
   person's own answers without reading everyone's.
 
 The server redacts RPC URLs and transaction data from registry write errors,

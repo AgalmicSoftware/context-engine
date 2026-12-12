@@ -69,7 +69,18 @@ type SurveyResultsFilterExportControlsProps = SurveyResultsFilterExportControlsC
   viewMode: unknown;
 };
 
-export const renderSurveyResultsFilterExportControls = ({
+export const renderSurveyResultsFilterExportControls = (props: SurveyResultsFilterExportControlsProps) => (
+  <FilterExportControls key={String(props.viewMode)} {...props} />
+);
+
+const FilterExportControls = (props: SurveyResultsFilterExportControlsProps) => {
+  const [holderLookupPending, setHolderLookupPending] = React.useState(false);
+  return renderControls({ ...props, holderLookupPending, setHolderLookupPending });
+};
+
+const renderControls = ({
+  holderLookupPending,
+  setHolderLookupPending,
   activeSessionSlug,
   aggregateQuestionResponses,
   currentSurveyIdForUrl,
@@ -109,7 +120,10 @@ export const renderSurveyResultsFilterExportControls = ({
   styleMap,
   surveyViewMode,
   viewMode,
-}: SurveyResultsFilterExportControlsProps): React.ReactElement => (
+}: SurveyResultsFilterExportControlsProps & {
+  holderLookupPending: boolean;
+  setHolderLookupPending: (pending: boolean) => void;
+}): React.ReactElement => (
   <>
     <div className={styleMap.exportAndFilterContainer}>
       <div className={styleMap.filterBox}>
@@ -130,6 +144,7 @@ export const renderSurveyResultsFilterExportControls = ({
             provider={provider}
             network={network}
             onFilter={onSbtFilter}
+            setHolderLookupPending={setHolderLookupPending}
             setFilterLoading={onSetFilterLoading}
             autoExpand={false}
             buttonSurface="light"
@@ -190,16 +205,18 @@ export const renderSurveyResultsFilterExportControls = ({
         )}
       </div>
 
-      <SurveyResultsExportControls
-        exportAreaOpen={exportControlsDisplay.exportAreaOpen}
-        exportOptions={exportControlsDisplay.exportOptions}
-        exportTypeLabel={exportControlsDisplay.exportTypeLabel}
-        onDownload={onDownload}
-        onExportHtmlReport={onExportHtmlReport}
-        onExportTypeChange={onExportTypeChange}
-        onToggleExportArea={onToggleExportArea}
-        styleMap={styleMap}
-      />
+      {!holderLookupPending && (
+        <SurveyResultsExportControls
+          exportAreaOpen={exportControlsDisplay.exportAreaOpen}
+          exportOptions={exportControlsDisplay.exportOptions}
+          exportTypeLabel={exportControlsDisplay.exportTypeLabel}
+          onDownload={onDownload}
+          onExportHtmlReport={onExportHtmlReport}
+          onExportTypeChange={onExportTypeChange}
+          onToggleExportArea={onToggleExportArea}
+          styleMap={styleMap}
+        />
+      )}
     </div>
   </>
 );

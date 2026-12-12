@@ -3757,7 +3757,7 @@ const renderPileViewMode = (engine: PileViewModeEngine) => {
       ? engine.state.allQuestionsForFilter
       : fallbackQuestionPool;
   const { hiddenMaskedQuestionIds } = engine.getMemoizedMaskedQuestionVisibility(hiddenMaskSource, false);
-
+  const activeSessionSlug = getActiveSessionSlugFromProps(engine.props);
   const slug = resolveEffectiveSlug(engine.props);
   const firstBoot = !hasCacheHydratedFlag(engine.props);
   const recentRateLimit = engine.isRecentRateLimit();
@@ -4194,7 +4194,7 @@ const renderPileViewMode = (engine: PileViewModeEngine) => {
       ) : null}
 
       {showCreate && (
-        <div className={styles.pileFullControls} ref={engine.createSectionRef}>
+        <div key={activeSessionSlug} className={styles.pileFullControls} ref={engine.createSectionRef}>
           <React.Suspense fallback={<LazyFallback label={tr('Loading Question Authoring...')} minHeight="160px" />}>
             <LazyPileCreateQuestionsAndSurveys {...engine.props} hideSurveyQuestionToggleUntilAuthoring={true} />
           </React.Suspense>
@@ -4218,8 +4218,8 @@ const renderPileViewMode = (engine: PileViewModeEngine) => {
         currentSurveyIdForUrl={null}
         provider={engine.props.provider}
         network={engine.props.network}
-        sessionSlug={resolveEffectiveSlug(engine.props)}
-        activeSessionSlug={getActiveSessionSlugFromProps(engine.props)}
+        sessionSlug={slug}
+        activeSessionSlug={activeSessionSlug}
         sessionConfig={engine.props.sessionConfig}
         ensureLightSbtUniverse={engine.props.ensureLightSbtUniverse}
         defaultFilterState={engine.props.defaultFilterState}

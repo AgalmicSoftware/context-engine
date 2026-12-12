@@ -374,10 +374,10 @@ export function buildAgentResponsePayload({
   return payload;
 }
 
-async function uploadResponsePayload({ env, payload, idempotencyKey } = {}) {
+async function uploadResponsePayload({ env, payload, idempotencyKey, hostedAnswerAtMs } = {}) {
   let response;
   try {
-    response = await env.AGENT_SERVICES.storage('/storage/upload', { method: 'POST', body: {
+    response = await env.AGENT_SERVICES.storage('/storage/upload', { method: 'POST', hostedAnswerAtMs, body: {
       data: payload, contentType: 'application/json', resource: 'responses', requestId: idempotencyKey,
     } });
   } catch (error) {
@@ -444,12 +444,12 @@ export async function submitAgentResponseOnChain({
     catch (error) { return { ok: false, reason: safeString(error.message), retryable: false, safeToRetry: true, status: 422 }; }
     try {
       // Reuse the admitted bytes even after a later question wording edit.
-      if (typeof beforeUpload === 'function') {
-        const admission = await beforeUpload({ payload });
-        if (admission?.responsePayload) payload = admission.responsePayload;
-        else if (admission) return admission;
-      }
-      const uploaded = await uploadResponsePayload({ env, payload, idempotencyKey });
+      const admission = typeof beforeUpload === 'function' ? await beforeUpload({ payload }) : null;
+      if (admission?.responsePayload) payload = admission.responsePayload;
+      else if (admission) return admission;
+      // Only the journal can set the hosted order. Keep it outside the request body.
+      const uploaded = await uploadResponsePayload({ env, payload, idempotencyKey,
+        hostedAnswerAtMs: Date.parse(admission?.submissionCreatedAt) });
       return { ok: true, status: 'direct_submitted', action: AGENT_ACTIONS.DIRECT_SUBMIT_RESPONSE, sessionSlug, questionId: qid,
         accountAddress: env.AGENT_CONTEXT.address, idempotencyKey, storageId: uploaded.id, storageRef: uploaded.storageRef,
         backend: 'cloudflare', txHash: null };

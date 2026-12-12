@@ -596,14 +596,20 @@ Admin test panel:
   document is hidden and checks immediately on return or refocus. A transient
   error or active build leaves the last good artifact visible.
 - Analysis input version 2 keeps the stored artifact format. After eligibility
-  checks, the Worker and browser take turns across up to 80 questions, starting
-  with questions that have few answers. Each turn favors people represented
-  least so far. The sample holds at most 420 responses. Each question carries
+  checks, the Worker and browser select up to 80 questions. Above that limit
+  each pick reaches the most additional people, with ties broken by response
+  count and then question ID. Only then do questions take turns, starting
+  with those that have few answers. Each turn favors people represented least
+  so far. The sample holds at most 420 responses. Each question carries
   its prompt once, up to 1,200 characters. The counts describe the sample
   (`participants`, `responses`, `questionsWithEvidence`) and eligible totals
   (`totalParticipants`, `totalResponses`, `totalQuestions`). Use the full
   counts for frequencies. A browser's filters and the Worker's access rules
   can yield different eligible sets.
+- A missing stored response stops analysis with HTTP 503 so an earlier edit
+  cannot stand in for it. A failed job status read also reports an error.
+  The viewer keeps the last successful report while it retries. The Worker
+  cancels outstanding provider requests when their time budget expires.
 - Debate atlases are built apart from the generated Results views.
   `POST /admin/debate-atlas/build` (signed admin action `debate-atlas/build`)
   accepts any session admin (the creator, the co-admins in `adminAddresses`,
@@ -1593,6 +1599,17 @@ archive. Wrapped DEKs and stored metadata remain unchanged. Auth nonces, rate
 counters, upload retry receipts and transient analysis jobs are not recovery
 data and are excluded. Legacy plaintext session secrets must first be saved
 through the encrypted secret workflow.
+
+Each export pins the most recent 5,000 Session Agent chats, even when a
+previous download has delayed pruning. A resumed import rebuilds the chat
+index from restored messages before accepting another exchange.
+
+The export cursor tracks which indexed payloads have been written. Before
+completing, the Worker checks their count and a combined digest of their IDs
+against the exported records. An unrelated payload cannot make up for a missing
+one. If a required payload is missing or a chunked payload changes on resume,
+the export stops with HTTP 503 and `backup_session_changed`. Restart downloads
+begun with an older cursor format. Completed archives use the same format.
 
 Pause session writes while downloading a backup. Config or group changes
 between pages abort the export with HTTP 409 and `reason: backup_session_changed`.

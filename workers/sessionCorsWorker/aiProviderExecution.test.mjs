@@ -18,10 +18,14 @@ const createCustomRpcAuth = (scopes = { ai: true }) => ({
 });
 
 for (const proxy of [proxyAnthropic, proxyOpenAI, proxyOpenRouter, proxyCustomRPC]) {
-  test(`${proxy.name} preserves the provider Retry-After header on failure`, async () => {
-    const fetch = async () => Response.json({ error: { message: 'Busy' } }, { status: 429, headers: { 'Retry-After': '120' } });
+  test(`${proxy.name} forwards cancellation and preserves the provider Retry-After header on failure`, async () => {
+    const { signal } = new AbortController();
+    const fetch = async (_, init) => {
+      assert.equal(init.signal, signal);
+      return Response.json({ error: { message: 'Busy' } }, { status: 429, headers: { 'Retry-After': '120' } });
+    };
     const provider = new Map([[proxyAnthropic, 'anthropic'], [proxyOpenAI, 'openai'], [proxyOpenRouter, 'openrouter'], [proxyCustomRPC, 'custom']]).get(proxy);
-    const result = await proxy({ payload: { prompt: 'Test' }, config: { ai: { mode: provider } },
+    const result = await proxy({ signal, payload: { prompt: 'Test' }, config: { ai: { mode: provider } },
       secrets: { anthropicKey: 'synthetic', openaiKey: 'synthetic', openrouterKey: 'synthetic', customRpcUrl: 'https://rpc.example.test', customRpcKey: 'synthetic' },
       auth: createCustomRpcAuth(), baseHeaders: corsHeaders('https://app.example', ['https://app.example']),
       deps: { json: (body, status, headers) => Response.json(body, { status, headers }), fetch, safeFetch: fetch, log: () => {} },

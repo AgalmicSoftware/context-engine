@@ -67,25 +67,29 @@ export const sessionAgentHistoryEntry = (value) => {
  * an abandoned restore can take them out again.
  */
 export const restoreSessionAgentHistory = async (storage, entries, journal = async () => {}) => {
+  if (!entries.length) return { written: 0, skipped: 0, conflicts: [] };
+  // A prior import may have stopped between any two writes. Count the actual
+  // rows, including ones outside this backup, even when every row is present.
+  const stored = await listSessionAgentHistory(storage);
+  const existing = new Map(stored.map((entry) => [entry.id, entry]));
   const missing = [];
   const conflicts = [];
-  for (const { id, ...entry } of entries) {
-    const existing = await storage.get(PREFIX + id);
-    if (existing == null) missing.push([PREFIX + id, entry]);
-    else if (JSON.stringify(existing) !== JSON.stringify(entry)) conflicts.push(PREFIX + id);
+  for (const row of entries) {
+    const { id, ...entry } = row;
+    if (!existing.has(id)) missing.push([PREFIX + id, entry]);
+    else if (JSON.stringify(existing.get(id)) !== JSON.stringify({ id, ...entry })) conflicts.push(PREFIX + id);
   }
   if (conflicts.length) return { written: 0, skipped: 0, conflicts };
   for (const [key, entry] of missing) {
     await journal(key);
     await storage.put(key, entry);
   }
-  if (missing.length) {
-    const meta = await storage.get(META_KEY);
+  const meta = await storage.get(META_KEY);
+  const next = Math.max(count(meta?.next), Number(stored.at(-1)?.id || 0), Number(entries.at(-1).id));
+  const total = stored.length + missing.length;
+  if (meta?.next !== next || meta?.stored !== total) {
     if (meta == null) await journal(META_KEY);
-    await storage.put(META_KEY, {
-      next: Math.max(count(meta?.next), Number(entries.at(-1).id)),
-      stored: meta == null ? entries.length : count(meta.stored) + missing.length,
-    });
+    await storage.put(META_KEY, { next, stored: total });
   }
   return { written: missing.length, skipped: entries.length - missing.length, conflicts };
 };

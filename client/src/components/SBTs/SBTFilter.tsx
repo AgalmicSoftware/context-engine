@@ -147,9 +147,11 @@ type SbtFilterProps = {
   sessionSlug?: unknown;
   ensureLightSbtUniverse?: unknown;
   setFilterLoading?: (loading: boolean) => unknown;
+  setHolderLookupPending?: (pending: boolean) => void;
 };
 type SbtFilterState = Omit<SbtFilterInitialState, 'lastAppliedFilterSnapshot'> & {
   lastAppliedFilterSnapshot: unknown;
+  failedHolderSnapshot?: string | null;
   [key: string]: unknown;
 };
 const contractScriptsBoundary = sbtFilterRuntimePorts.contractScripts;
@@ -184,7 +186,6 @@ class SBTFilter extends React.Component<SbtFilterProps, SbtFilterState> {
 
   componentDidMount() {
     this._isMounted = true;
-    // If there's an existing external state that implies active filters, apply them once on mount
     if (this.hasAnyFilterActive()) {
       this.scheduleApplyFilter('mount');
     }
@@ -193,12 +194,12 @@ class SBTFilter extends React.Component<SbtFilterProps, SbtFilterState> {
   componentWillUnmount() {
     this._isMounted = false;
     this._applyFilterScheduled = false;
+    this._activeApplyFilterRunId = 0;
     this._holderSetMemo.clear();
     this._holderSetInFlight.clear();
   }
 
   componentDidUpdate(prevProps: Readonly<SbtFilterProps>, prevState: Readonly<SbtFilterState>): void {
-    // Determine readiness based on mode.
     const wasDataReady = isSbtFilterDataReady({
       mode: prevProps.mode,
       isSBTCacheReady: prevProps.isSBTCacheReady,
@@ -210,7 +211,6 @@ class SBTFilter extends React.Component<SbtFilterProps, SbtFilterState> {
       isQuestionCacheReady: this.props.isQuestionCacheReady,
     });
 
-    // If data just became ready and a filter is active, apply the filter.
     if (
       shouldApplySbtFilterOnDataReady({
         hasActiveFilter: this.hasAnyFilterActive(),
@@ -222,7 +222,6 @@ class SBTFilter extends React.Component<SbtFilterProps, SbtFilterState> {
       return; // Filter applied; no further checks this cycle.
     }
 
-    // 1. Handle External Prop Changes (SAFEGUARDED)
     // Keep a signature across updates so in-place mutations with stable refs are still detected.
     const externalStateSync = resolveSbtFilterExternalStateSync({
       currentExternalState: this.props.externalSBTFilterState || {},
@@ -242,14 +241,11 @@ class SBTFilter extends React.Component<SbtFilterProps, SbtFilterState> {
             incomingStateNormalized: externalStateSync.incomingStateNormalized,
           }),
         );
-        // Note: Removed direct applyFilter() call here. The state update triggers
-        // componentDidUpdate again, which catches the change in step 2 below.
         return;
       }
     }
     this._lastExternalFilterStateSignature = externalStateSync.nextExternalSig;
 
-    // 2. Handle Local State Changes
     const shouldReapply = shouldReapplySbtFilterAfterUpdate({
       nextProps: this.props,
       nextState: this.state,
@@ -263,7 +259,8 @@ class SBTFilter extends React.Component<SbtFilterProps, SbtFilterState> {
       this.props.mode === 'creatorAndResponder' &&
       prevProps.questionResponsesNonce !== this.props.questionResponsesNonce &&
       this.hasAnyFilterActive();
-    if (shouldReapply || responsesChanged) {
+    const retryOnNetworkChange = this.state.failedHolderSnapshot && prevProps.network !== this.props.network;
+    if (shouldReapply || responsesChanged || retryOnNetworkChange) {
       this.scheduleApplyFilter('state-change');
     }
   }
@@ -324,21 +321,10 @@ class SBTFilter extends React.Component<SbtFilterProps, SbtFilterState> {
     });
   };
 
-  runApplyFilter = async (reason: unknown = 'manual'): Promise<unknown> => {
-    const previousActiveRunId = Number(this._activeApplyFilterRunId || 0);
-    const runId = Number(this._applyFilterRunSeq || 0) + 1;
-    this._applyFilterRunSeq = runId;
-    this._activeApplyFilterRunId = runId;
-    const result = await this.applyFilter(runId, reason);
-    if (result === false && Number(this._activeApplyFilterRunId || 0) === runId) {
-      this._activeApplyFilterRunId = previousActiveRunId;
-    }
-    return result;
-  };
+  runApplyFilter = (reason: unknown = 'manual'): Promise<unknown> => this.applyFilter(undefined, reason);
 
-  applyFilter = async (runId: unknown, _reason: unknown = 'manual'): Promise<unknown> => {
+  applyFilter = async (runId: unknown, reason: unknown = 'manual'): Promise<unknown> => {
     const effectiveRunId = runId != null ? Number(runId) : Number(this._applyFilterRunSeq || 0) + 1;
-    let newFilterSnapshot = '';
     if (runId == null) {
       this._applyFilterRunSeq = effectiveRunId;
       this._activeApplyFilterRunId = effectiveRunId;
@@ -357,6 +343,7 @@ class SBTFilter extends React.Component<SbtFilterProps, SbtFilterState> {
       });
 
       if (!isDataReady) {
+        this.props.setHolderLookupPending?.(this.hasAnyFilterActive());
         sbtLog.warn('SBTFilter: Waiting for necessary caches to be ready. Aborting filter.', {
           mode,
           isSBTCacheReady,
@@ -396,7 +383,7 @@ class SBTFilter extends React.Component<SbtFilterProps, SbtFilterState> {
           ? buildItemsSourceSignature(items) + '|responses:' + String(this.props.questionResponsesNonce ?? '')
           : buildItemsSourceSignature(items);
 
-      newFilterSnapshot = buildSbtFilterSnapshot({
+      const newFilterSnapshot = buildSbtFilterSnapshot({
         filterStateSignature: this.getLocalFilterStateSignature(),
         mode,
         itemCount,
@@ -406,30 +393,34 @@ class SBTFilter extends React.Component<SbtFilterProps, SbtFilterState> {
         passive: shouldPassThrough,
       });
       if (this.state.lastAppliedFilterSnapshot === newFilterSnapshot) {
-        // Means we already applied these exact filters; avoid re-render loops
+        this.props.setHolderLookupPending?.(false);
         return false;
       }
-
-      if (this.isLatestApplyRun(effectiveRunId)) {
-        this.setState(buildSbtFilterLastAppliedSnapshotPatch({ snapshot: newFilterSnapshot }));
+      // Parent renders can replace items with an equivalent list. Retry a failed lookup only
+      // on an explicit request or a real change to the data or selection.
+      if (reason === 'state-change' && !this.state.loading && this.state.failedHolderSnapshot === newFilterSnapshot) {
+        return false;
       }
-
+      const finishLookup = (failed = false) => {
+        if (!this.isLatestApplyRun(effectiveRunId)) return;
+        this.setState({
+          ...buildSbtFilterLastAppliedSnapshotPatch({ snapshot: failed ? null : newFilterSnapshot }),
+          failedHolderSnapshot: failed ? newFilterSnapshot : null,
+          loading: false,
+        });
+        this.props.setHolderLookupPending?.(failed);
+      };
+      if (shouldPassThrough) {
+        finishLookup();
+        this.props.onFilter?.(items || [], this.getLocalFilterState());
+        return;
+      }
       if (!networkID) {
         sbtLog.error('Network ID is undefined in SBTFilter. Cannot proceed.');
-        if (this.props.onFilter) {
-          this.props.onFilter(items || [], this.getLocalFilterState());
-        }
-        return;
+        return finishLookup(true);
       }
 
-      if (shouldPassThrough) {
-        // No items or no active filter => pass items straight through
-        if (this.props.onFilter) {
-          this.props.onFilter(items || [], this.getLocalFilterState());
-        }
-        return;
-      }
-
+      this.props.setHolderLookupPending?.(true);
       this.setFilterLoading(true);
 
       const allSbtEntries = buildSbtFilterSelectedEntryList({
@@ -502,10 +493,7 @@ class SBTFilter extends React.Component<SbtFilterProps, SbtFilterState> {
           sbtSlug,
         });
         const netKey = String(chainId || networkID || '');
-        if (!netKey) {
-          sbtHoldersMap[sbtAddress] = new Set();
-          continue;
-        }
+        if (!netKey) return finishLookup(true);
 
         const sbtNetCache = readMemoizedSbtFilterSbtNetBucketBySlug({
           cacheBySlug,
@@ -599,7 +587,7 @@ class SBTFilter extends React.Component<SbtFilterProps, SbtFilterState> {
                 'latest',
                 sbtSlug,
               );
-              if (counts?.ok === false) {
+              if (counts?.ok === false || !counts?.mintedCountByAddress || !counts?.burnedCountByAddress) {
                 // i18n-ignore: caught below and only logged
                 throw new Error('SBT holder count scan failed');
               }
@@ -618,7 +606,7 @@ class SBTFilter extends React.Component<SbtFilterProps, SbtFilterState> {
 
           const fetched = await inFlight;
           if (!this.isLatestApplyRun(effectiveRunId)) return;
-          const holdersSet = fetched?.holdersSet || new Set();
+          const holdersSet = fetched.holdersSet;
           sbtHoldersMap[sbtAddress] = holdersSet;
 
           writeSbtEntryForSlug(sbtSlug, netKey, sbtAddress, buildSbtFilterFetchedHolderCacheEntryPatch({ fetched }));
@@ -633,12 +621,12 @@ class SBTFilter extends React.Component<SbtFilterProps, SbtFilterState> {
           this.setHolderSetMemo(fetchedRevisionKey, holdersSet);
         } catch (error) {
           sbtLog.error('Error fetching SBT holders:', error);
-          sbtHoldersMap[sbtAddress] = new Set();
+          return finishLookup(true);
         }
       }
 
-      sbtLog.log('sbtHoldersMap:', sbtHoldersMap);
       if (!this.isLatestApplyRun(effectiveRunId)) return;
+      finishLookup();
 
       const {
         selectedCreatorHolderSet,
@@ -657,7 +645,6 @@ class SBTFilter extends React.Component<SbtFilterProps, SbtFilterState> {
         sbtHoldersMap,
       });
 
-      // Helper to check address vs. include/exclude sets
       const doesAddressPassFilters = (address: unknown, selectedSBTs: unknown, excludedSBTs: unknown): boolean => {
         return doesSbtFilterAddressPassSelection({
           address,
@@ -1185,10 +1172,8 @@ class SBTFilter extends React.Component<SbtFilterProps, SbtFilterState> {
       showAllSBTs,
     } = this.state;
 
-    // Receive defaultFeaturedSBTs prop
     const { mode, hideUI, defaultFeaturedSBTs } = this.props;
 
-    // Determine if the featured SBTs prop is valid
     const hasFeaturedSBTs = hasSbtFilterFeaturedOptions(defaultFeaturedSBTs);
     const buttonText = resolveSbtFilterButtonText({ mode });
     const panelDisplayState = resolveSbtFilterPanelDisplayState({
@@ -1226,7 +1211,14 @@ class SBTFilter extends React.Component<SbtFilterProps, SbtFilterState> {
 
     return (
       <div className={this.props.className}>
-        {/* If not autoExpand, show a settings/cog button to toggle filter options */}
+        {this.state.failedHolderSnapshot && (
+          <div role="alert">
+            {tr('Could not check badge holders. The filter was not applied.')}{' '}
+            <Button type="button" size="sm" disabled={loading} onClick={() => void this.runApplyFilter('retry')}>
+              {tr('Retry')}
+            </Button>
+          </div>
+        )}
         {panelDisplayState.shouldRenderFilterToggleButton && (
           <Button
             onClick={this.toggleFilterOptions}
@@ -1236,7 +1228,6 @@ class SBTFilter extends React.Component<SbtFilterProps, SbtFilterState> {
           </Button>
         )}
 
-        {/* If autoExpand is true, or the user toggled showFilterOptions, display the filter UI */}
         {filterOptionsVisibilityState.shouldRenderFilterOptions && (
           <div style={layoutDisplayState.filterOptionsFrameStyle}>
             {filterOptionsVisibilityState.shouldRenderLoadingOverlay && (

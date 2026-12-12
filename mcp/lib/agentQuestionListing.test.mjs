@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ethers } from 'ethers';
-import { loadOrCreateWallet, updateAgentState } from './agentState.mjs';
+import { loadOrCreateWallet, readAgentState, updateAgentState } from './agentState.mjs';
 import { createParticipant } from './participant.mjs';
 import { buildTools } from './tools.mjs';
 import { createMcpServer } from './mcpServer.mjs';
@@ -17,7 +17,7 @@ const { slug, sessionId, corsWorkerUrl } = fixture.config;
 const GROUP_ID = 'e478b073-5b03-4ba3-9cb0-d31977f61af4';
 const questionId = (index) => `0x${(index + 1).toString(16).padStart(64, '0')}`;
 
-const setup = async (t, { questions = 28, mine = () => ({ items: [], listComplete: true }), keyMadeHere = false, now, config = fixture.config, everyone, seedState, groupLabel = 'AI agents', uploads = false, waitMs = 50, onJoin, onList, profile = {}, linkSuffix = '' } = {}) => {
+const setup = async (t, { questions = 28, mine = () => ({ items: [], listComplete: true }), keyMadeHere = false, now, config = fixture.config, everyone, seedState, groupLabel = 'AI agents', uploads = false, onUpload, waitMs = 50, onJoin, onList, profile = {}, linkSuffix = '' } = {}) => {
   const stateDir = await mkdtemp(join(tmpdir(), 'ce-agent-list-'));
   t.after(() => rm(stateDir, { recursive: true, force: true }));
   // A key made with this state marks it; a key from elsewhere does not.
@@ -60,11 +60,12 @@ const setup = async (t, { questions = 28, mine = () => ({ items: [], listComplet
       if (!uploads) return Response.json({ error: 'Temporarily unavailable.' }, { status: 500 });
       calls.uploads = (calls.uploads || 0) + 1;
       (calls.uploaded ||= []).push(JSON.parse(init.body));
+      if (onUpload) return onUpload(calls.uploads);
       return Response.json({ storageRef: { backend: 'cloudflare', resource: 'responses', id: `a${calls.uploads}`, createdAt: new Date().toISOString() } });
     }
     throw new Error(`Unexpected route: ${path}`);
   };
-  const participant = createParticipant({
+  const restart = () => createParticipant({
     wallet,
     config: { stateDir, profile, appOrigin: 'https://contextengine.sh', trustedAppOrigins: ['https://contextengine.sh'] },
     fetchImpl,
@@ -72,8 +73,9 @@ const setup = async (t, { questions = 28, mine = () => ({ items: [], listComplet
     // null keeps the server's own default wait.
     ...(waitMs === null ? {} : { ownAnswerWaitMs: waitMs }),
   });
+  const participant = restart();
   const joined = await participant.joinSession({ link: `https://contextengine.sh/session/${slug}?joinGroup=${GROUP_ID}&worker=${encodeURIComponent(corsWorkerUrl)}${linkSuffix}` });
-  return { participant, calls, joined, payloads };
+  return { participant, calls, joined, payloads, restart, stateDir };
 };
 
 test('list_questions returns every question when there are 100 or fewer', async (t) => {
@@ -596,4 +598,111 @@ test('without a host value, a model the agent declares is recorded as its own', 
   assert.equal((await participant.setProfile({ modelId: 'gpt-4o' })).note, 'The model applies to answers and statements submitted from now on.');
   await participant.answer({ answers: [{ questionId: questionId(0), value: 'Agree' }] });
   assert.deepEqual(uploadedMarker(calls), { kind: 'agent', modelId: 'gpt-4o', modelIdSetBy: 'agent', verification: 'self_reported' });
+});
+
+for (const [name, delayed, times, ids, expected] of [
+  ['ordered replies', false, [1, 2], ['z', 'a'], 'Disagree'],
+  ['delayed first reply', true, [1, 2], ['z', 'a'], 'Disagree'],
+  ['legacy receipts without timestamps', true, [], ['z', 'a'], 'Disagree'],
+  ['equal timestamps and delayed reply', true, [1, 1], ['a', 'z'], 'Disagree'],
+  ['equal timestamps and ordered replies', false, [1, 1], ['z', 'a'], 'Agree'],
+]) test(`two MCP hosts keep the Worker’s newest answer across restart with ${name}`, async t => {
+  let entered, release;
+  const accepting = new Promise(resolve => { entered = resolve; });
+  const held = new Promise(resolve => { release = resolve; });
+  const { participant, restart, stateDir } = await setup(t, {
+    questions: 1, keyMadeHere: true, uploads: true,
+    onUpload: async n => {
+      if (n === 1) { entered(); if (delayed) await held; }
+      if (!times.length) return Response.json({ id: ids[n - 1] });
+      const createdAt = new Date(Date.UTC(2026, 0, 1, 0, times[n - 1])).toISOString();
+      return Response.json({ storageRef: { id: ids[n - 1], createdAt } });
+    },
+  });
+  const send = (agent, value) => agent.answer({ answers: [{ questionId: questionId(0), value }] });
+  const other = restart();
+  const first = send(participant, 'Agree');
+  await accepting;
+  if (!delayed) await first;
+  const second = await send(other, 'Disagree').finally(release);
+  assert.equal((await first).submitted, 1);
+  assert.equal(second.submitted, 1);
+  const entry = Object.values((await readAgentState(stateDir)).sessions)[0];
+  assert.deepEqual(entry.pendingUploads, {});
+  assert.equal(entry.answers[questionId(0)].value, expected);
+  for (const agent of [participant, other, restart()]) {
+    const listed = await agent.listQuestions({ filter: 'answered' });
+    assert.equal(listed.questions[0].myAnswer.value, expected);
+  }
+});
+
+test('an earlier receipt does not remove a later failed upload’s retry key', async t => {
+  let entered, release;
+  const started = new Promise(resolve => { entered = resolve; });
+  const waiting = new Promise(resolve => { release = resolve; });
+  const { participant, restart, stateDir, calls } = await setup(t, {
+    questions: 1, keyMadeHere: true, uploads: true,
+    onUpload: async n => {
+      if (n === 1) { entered(); await waiting; }
+      if (n === 2) return Response.json({ error: 'Unavailable' }, { status: 422 });
+      return Response.json({ storageRef: { id: 'a' + n, createdAt: new Date().toISOString() } });
+    },
+  });
+  const send = (agent, value) => agent.answer({ answers: [{ questionId: questionId(0), value }] });
+  const first = send(participant, 'Agree');
+  await started;
+  const second = await send(restart(), 'Disagree').finally(release);
+  assert.equal(second.failed, 1);
+  assert.equal((await first).submitted, 1);
+  const entry = Object.values((await readAgentState(stateDir)).sessions)[0];
+  assert.equal(entry.pendingUploads[questionId(0)].requestId, calls.uploaded[1].requestId);
+  assert.equal((await send(restart(), 'Disagree')).submitted, 1);
+  assert.equal(calls.uploaded[2].requestId, calls.uploaded[1].requestId);
+});
+
+test('an older session marker cannot suppress a fresh lookup on restart', async t => {
+  const { participant, calls, restart } = await setup(t, { keyMadeHere: true });
+  await participant.listQuestions();
+  assert.equal(calls.mine, 0);
+  await restart().listQuestions();
+  assert.equal(calls.mine, 1);
+});
+
+test('the new-key shortcut ends on reset or after one scan interval', async t => {
+  for (const reset of [true, false]) {
+    let clock = Date.now();
+    const { participant, calls, stateDir } = await setup(t, { keyMadeHere: true, now: () => clock });
+    await participant.listQuestions();
+    assert.equal(calls.mine, 0);
+    if (reset) await updateAgentState(stateDir, fresh => { delete fresh.keyCreatedWithState; });
+    else clock += 10 * 60_000 + 1;
+    await participant.listQuestions();
+    assert.equal(calls.mine, 1);
+    await participant.listQuestions();
+    assert.equal(calls.mine, 1);
+  }
+});
+
+test('imported multichoice limits are described and applied before upload', async t => {
+  const cases = [
+    [{ maxSelections: '2' }, 2], [{ maxSelections: 2 }, 2], [{ maxSelections: '1' }, 1],
+    [{ singleChoice: true, maxSelections: '2' }, 1], [{ oneSelectionOnly: true }, 1],
+    [{ singleSelect: true, maxSelections: 2 }, 1], [{}, null], [{ maxSelections: '2.5' }, null],
+    [{ maxSelections: -1 }, null], [{ maxSelections: 'unknown' }, null],
+  ];
+  const { participant, payloads, calls } = await setup(t, { questions: cases.length, uploads: true });
+  cases.forEach(([limits], i) => Object.assign(payloads.get(`q${i}`),
+    { type: 'multichoice', options: ['A', 'B', 'C'], ...limits }));
+  const { questions } = await participant.listQuestions();
+  for (const [index, [, limit]] of cases.entries()) {
+    const question = questions.find(q => q.id === questionId(index));
+    assert.equal(question.singleSelect, limit === 1);
+    assert.equal(question.maxSelections, limit === 2 ? 2 : undefined);
+  }
+  const answer = count => participant.answer({ answers: cases.map(([, limit], index) => ({
+    questionId: questionId(index), value: ['A', 'B', 'C'].slice(0, count || limit || 3),
+  })) });
+  assert.equal((await answer(3)).failed, 6);
+  assert.equal(calls.uploads, 4);
+  assert.equal((await answer()).submitted, cases.length);
 });

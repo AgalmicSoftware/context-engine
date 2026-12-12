@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import { renderSurveyResultsFilterExportControls } from './SurveyResultsFilterExportControls';
 
@@ -190,6 +190,18 @@ describe('renderSurveyResultsFilterExportControls', () => {
       }),
     );
     expect(onToggleExportArea).toHaveBeenCalledTimes(1);
+  });
+
+  it('withholds the survey export actions until holder lookup succeeds or the filter clears', () => {
+    const props = createProps({ viewMode: 'survey' });
+    render(renderSurveyResultsFilterExportControls(props));
+    const [filter] = mockSbtFilter.mock.calls[0];
+    act(() => filter.setHolderLookupPending(true));
+    expect(screen.queryByRole('button', { name: 'Export Data' })).toBeNull();
+    expect(props.onSbtFilter).not.toHaveBeenCalled();
+    act(() => filter.setHolderLookupPending(false));
+    fireEvent.click(screen.getByRole('button', { name: 'Export Data' }));
+    expect(props.onToggleExportArea).toHaveBeenCalledTimes(1);
   });
 
   it('uses response rows for individual survey filtering', () => {

@@ -6,6 +6,8 @@ All notable changes to this project will be documented in this file.
 
 ### Site
 
+- Each session keeps its own survey draft. Answering part of a survey leaves the other questions in place, and a later edit to another question no longer undoes a standalone edit or clear in Compare.
+- Results waits for badge filters to finish before export and offers a retry when a lookup fails. Template downloads fit the import limit, and setup detects questions that would overwrite one another before publishing.
 - Session Settings keeps unpublished questions and edits made during Save, including after a partial save. A template export includes file names even when Context is closed. Admin group loads ignore replies for an earlier selection.
 - Results uses the same filters for displayed counts, CSV and both response views in JSON. Switching to standalone questions drops the previous survey selection. Large and empty CSV downloads report their actual size in rows.
 - Storage listings must be complete before the browser removes cached records. Updating thousands of answers to one question now copies its response dictionaries once per merge. A cache initialization failure ends the loading state, and clearing badge data reports a failed removal.
@@ -15,12 +17,18 @@ All notable changes to this project will be documented in this file.
 
 ### Session Worker and analysis
 
+- Above 80 questions, analysis chooses questions for participant coverage before sampling answers. Missing response data stops generation, build status errors stay visible, and a timed-out model request is cancelled.
+- Backups keep the latest 5,000 chats and check for missing or interrupted payloads. Resuming a restore repairs the chat index even when the messages already arrived.
+- Deployment reuses existing account hostnames and reads the release manifest once per attempt. A temporary lookup failure can be retried with the same deployment ID.
 - Generated views and browser reports sample eligible answers across questions and people. They show the sample size alongside eligible totals. Debate Atlas skips question summaries when the parent topic failed.
 - A reclaimed build takes a new reservation. Late results from the old run cannot replace it. Idle Results tabs check less often and fetch a snapshot when the build changes.
 - Recent activity considers every listing page and reads matching content in batches. Topic maps prefer meaningful tags, including non-English ones. Demo topics use synthetic records throughout.
 
 ### MCP, terminal and benchmark
 
+- Hosted answers keep their revision order when writes or replies finish out of order. MCP checks for answers made in the browser after a sign-in link. Personal analysis cards require a complete answer history.
+- Progress and Results agree when all quadratic allocations are cleared. MCP reads numeric selection limits stored as strings. Terminal submissions accept multiple choices with `--choices-json`.
+- The benchmark preview loads each dataset once and formats raw JSON on demand. The site checks the same size limits as the publisher and keeps working when an optional edition is unavailable.
 - Review links and terminal answers respect rating steps. Terminal instructions reflect the question's scale, selection limit and credit budget.
 - MCP flags partial listings that can omit later edits and treats cleared allocations as blank in summaries. Benchmark comparisons honor imported choice limits and flag inconsistent older exports.
 

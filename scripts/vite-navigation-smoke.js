@@ -31,7 +31,7 @@ const DEFAULT_ROUTES = Object.freeze([
 ]);
 const DEFAULT_ROUTE_TEXT = Object.freeze({
   '/session/new': ['New session'],
-  '/session/demo': ['Session'],
+  '/session/demo': ['Demo Session', 'Groups', 'Results'],
   '/session/demo/questions': ['Questions', 'Results', 'Existential risk from AI justifies extraordinary precautions.'],
   '/session/pe4': ['Groups', 'Results'],
   '/admin': ['Session Admin'],
@@ -413,13 +413,13 @@ async function probeSessionSetup(page, { timeoutMs } = {}) {
 
 async function probeBenchmarkReportFrame(page, { timeoutMs } = {}) {
   try {
-    await page
-      .frameLocator('[data-testid="ce-benchmark-report-frame"]')
-      .getByText('AI Opinions Benchmark', { exact: false })
-      .waitFor({ timeout: timeoutMs });
+    const frame = page.getByTestId('ce-benchmark-report-frame').contentFrame();
+    await frame.getByText('AI Opinions Benchmark', { exact: false }).waitFor({ timeout: timeoutMs });
+    await frame.locator('[data-ce-report-view-mode="wording"]').click({ timeout: timeoutMs });
+    await frame.getByRole('combobox', { name: 'Model', exact: true }).waitFor({ state: 'visible', timeout: timeoutMs });
     return [];
   } catch (error) {
-    return [`benchmark report iframe did not render expected title: ${error?.message || error}`];
+    return [`benchmark report did not open the Wording controls: ${error?.message || error}`];
   }
 }
 
@@ -506,7 +506,20 @@ async function inspectRoute(browser, baseUrl, route, options = {}) {
     timeout: options.timeoutMs || 30000,
   });
   await page.waitForSelector('#root', { state: 'attached', timeout: options.timeoutMs || 15000 });
-  await page.waitForTimeout(options.settleMs || 2500);
+  const expectedText = options.expectedText?.[route] || DEFAULT_ROUTE_TEXT[route] || [];
+  if (options.settleMs || !expectedText.length) await page.waitForTimeout(options.settleMs || 2500);
+  if (expectedText.length) {
+    // A mounted app shell can still be waiting for the session and its questions.
+    try {
+      await page.waitForFunction((labels) => {
+        const text = (document.body?.innerText || '').replace(/\s+/g, ' ').toLowerCase();
+        return labels.every((label) => text.includes(String(label).toLowerCase()));
+      }, expectedText, { timeout: options.timeoutMs || 15000 });
+    } catch (error) {
+      if (error.name !== 'TimeoutError') throw error;
+      // Take the final snapshot below so the report names each missing label.
+    }
+  }
   const routeProbeFailures = await runRouteProbe(page, options.routeProbe, {
     baseUrl,
     route,
@@ -601,7 +614,6 @@ async function inspectRoute(browser, baseUrl, route, options = {}) {
     .filter((request) => !isAllowedFailedRequest(request.url, baseUrl));
   const unexpectedConsoleIssues = consoleIssues
     .filter((issue) => !isAllowedConsoleIssue(issue));
-  const expectedText = options.expectedText?.[route] || DEFAULT_ROUTE_TEXT[route] || [];
   const missingText = findMissingExpectedText(bodyText, expectedText);
 
   return {

@@ -1597,7 +1597,7 @@ const countQuestionsOnce = async (memo, count) => {
   return memo.questionCount;
 };
 
-const handleCloudflareUpload = async ({ env, config, slug, uploaderAddress, authScopes, expectedAuthority, payload, parsedPayload = null, answersChecked = false, resourceId = '', baseHeaders, deps }) => {
+const handleCloudflareUpload = async ({ env, config, slug, uploaderAddress, authScopes, expectedAuthority, payload, parsedPayload = null, answersChecked = false, hostedAnswerAtMs, resourceId = '', baseHeaders, deps }) => {
   const r2 = getStorageR2Binding(env);
   const index = getStorageIndexBinding(env);
   const canWriteR2 = !!r2 && typeof r2.put === 'function';
@@ -1754,7 +1754,10 @@ const handleCloudflareUpload = async ({ env, config, slug, uploaderAddress, auth
   if (!isSafeCloudflareStorageRefId(id)) {
     return responseJson(deps, { error: 'Failed to create safe Cloudflare storage reference.' }, 500, baseHeaders);
   }
-  let createdAt = new Date((deps?.now?.() || Date.now())).toISOString();
+  // A hosted Agent submission was already ordered by the coordinator. This
+  // internal argument never comes from the uploader's JSON or headers.
+  const orderedAnswer = resource === 'responses' && answersChecked && Number.isSafeInteger(hostedAnswerAtMs);
+  let createdAt = new Date(orderedAnswer ? hostedAnswerAtMs : deps?.now?.() || Date.now()).toISOString();
   const prepareStorageWrite = async (id, createdAt) => {
     const objectKey = buildObjectKey({ slug, id });
     const storageLayer = canWriteR2 ? 'r2' : 'kv';
@@ -3225,7 +3228,7 @@ export const removeCloudflareStorageRecords = async ({ env, slug, rows = [], mar
 
 export const storageRoute = async ({
   path, method, request, env, config, slug, uploaderAddress, authScopes, expectedAuthority, baseHeaders, checkFetchAccess, checkAiAccess, deps,
-  answersChecked = false, agentKey = false,
+  answersChecked = false, agentKey = false, hostedAnswerAtMs,
 } = {}) => {
   if (agentKey) deps = { ...(deps || {}), [STORAGE_AGENT_KEY]: true };
   const admins = resolveSessionAdminAddresses(config, { agentKey });
@@ -3309,7 +3312,7 @@ export const storageRoute = async ({
     }
     const routeDeps = createStorageRouteGateDeps({ config, env, slug, deps });
     const uploaded = await handleCloudflareUpload({
-      env, config, slug, uploaderAddress, authScopes, expectedAuthority, payload, parsedPayload: checked.payload || null, answersChecked,
+      env, config, slug, uploaderAddress, authScopes, expectedAuthority, payload, parsedPayload: checked.payload || null, answersChecked, hostedAnswerAtMs,
       resourceId: checked.resourceId, baseHeaders, deps: routeDeps,
     });
     // A text file added as context gets its card once it is stored.

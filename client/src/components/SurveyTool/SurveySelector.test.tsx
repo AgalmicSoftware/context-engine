@@ -470,6 +470,7 @@ describe('SurveySelector', () => {
     const authoringNode = findElement(tree, (candidate) => candidate?.type === LazyCreateQuestionsAndSurveys);
 
     expect(authoringNode).toBeTruthy();
+    expect(authoringNode.key).toBe('edge');
     expect(authoringNode.props.expanded).toBe(true);
     expect(authoringNode.props.sessionConfig).toBe(sessionConfig);
     expect(authoringNode.props.sessionName).toBe('Edge Session');

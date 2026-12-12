@@ -14,6 +14,7 @@ import {
   buildSessionResultsAnalysisAiPayload,
   buildSessionResultsAnalysisInputSignature,
   buildSessionResultsAnalysisPrompt,
+  evaluateSessionResultsAnalysisEligibility,
   mergeGeneratedSessionResultsAnalysisArtifacts,
   normalizeGeneratedSessionResultsAnalysisArtifact,
 } from './sessionResultsAnalysisArtifacts';
@@ -873,6 +874,29 @@ describe('analysis request question limits', () => {
       totalParticipants: size,
       totalResponses: size,
     });
+  });
+
+  it.each([79, 80, 81])('keeps shared evidence for either hash order with %i questions', (count) => {
+    for (const shared of ['0', 'f']) {
+      const sharedId = '0x' + shared.repeat(64);
+      const questions = Array.from({ length: count }, (_, i) => ({
+        id: i ? '0x' + i.toString(16).padStart(64, '0') : sharedId, type: 'freeform', prompt: 'Question ' + i,
+      }));
+      const rows = questions.flatMap(({ id }, i) => Array.from({ length: i ? 1 : 100 }, (_, n) => ({
+        questionId: id, participantAddress: i ? 'other' : 'person-' + n, answer: i ? 'Other' : 'View ' + n,
+      })));
+      const { aiPayload, participants } = buildSessionResultsAnalysisAiPayload({ questions, responses: rows });
+      expect(evaluateSessionResultsAnalysisEligibility(aiPayload).eligible).toBe(true);
+      expect(aiPayload.counts).toEqual({
+        participants: 101, questions: Math.min(count, 80), responses: Math.min(count, 80) + 99,
+        questionsWithEvidence: Math.min(count, 80), totalParticipants: 101, totalQuestions: count, totalResponses: count + 99,
+      });
+      const citations = new Map(participants.map((person) => [person.syntheticId, person.address]));
+      const views = aiPayload.responses.filter((row) => row.questionId === sharedId);
+      expect(views).toHaveLength(100);
+      for (const row of views) expect(citations.get(row.participantId)).toBe(row.answer.replace('View ', 'person-'));
+      expect(serializedInput(questions.reverse(), rows.reverse()).input).toEqual(aiPayload);
+    }
   });
 
   it('keeps sparse evidence and uses a stable question cap across input orders', () => {

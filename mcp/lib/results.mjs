@@ -1,6 +1,6 @@
 import { summarizeQuadraticAllocations, validateQuadraticAllocation } from '../../shared/questions/quadraticAllocation.mjs';
 import { normalizeRatingAnswer } from '../../shared/questions/ratingScale.mjs';
-import { ratingScaleFor, selectionLimit } from '../../shared/questions/answerValue.mjs';
+import { isClearedQuadraticAnswer, ratingScaleFor, selectionLimit } from '../../shared/questions/answerValue.mjs';
 import { normalizeSessionIdHex } from './workerClient.mjs';
 import { registryResponseMatchesSession } from './registryIdentity.mjs';
 import { compareChainOrder } from './registryChain.mjs';
@@ -15,10 +15,10 @@ const text = (value) => (typeof value === 'string' ? value.trim() : '');
 const MAX_FREEFORM_SAMPLES = 5;
 const MAX_SAMPLE_LENGTH = 280;
 
-const isNewer = (candidate, current) =>
+export const isNewerHostedAnswer = (candidate, current) =>
   !current ||
   candidate.createdAt > current.createdAt ||
-  (candidate.createdAt === current.createdAt && candidate.storageId > current.storageId);
+  (candidate.createdAt === current.createdAt && text(candidate.storageId) > text(current.storageId));
 
 /**
  * `entries` are { storageId, createdAt, responder, payload } for response
@@ -38,7 +38,7 @@ export const latestAnswersByQuestion = (entries, { sessionSlug, sessionId, regis
     if (!questionId || !responder) continue;
     const answers = byQuestion.get(questionId) || new Map();
     const current = answers.get(responder);
-    if (registryConfig ? !current || compareChainOrder(entry, current) > 0 : isNewer(entry, current)) answers.set(responder, entry);
+    if (registryConfig ? !current || compareChainOrder(entry, current) > 0 : isNewerHostedAnswer(entry, current)) answers.set(responder, entry);
     byQuestion.set(questionId, answers);
   }
   return byQuestion;
@@ -61,11 +61,6 @@ const BINARY_VOTES = Object.freeze({
  * polisReportAnswers.ts readReportAnswer): legacy spellings and numeric text
  * count, anything else is not an answer. Returns undefined when invalid.
  */
-// In saved ballots an all-zero allocation clears the prior vote. Malformed arrays still count as invalid.
-const clearedAllocation = (question, value) =>
-  question.type === 'quadratic' && Array.isArray(value) &&
-  value.every(vote => vote === 0) && !validateQuadraticAllocation(value, question);
-
 const validValue = (question, entry) => {
   const payloadType = text(entry?.payload?.type);
   if (payloadType && payloadType !== question.type) return undefined;
@@ -93,7 +88,7 @@ const validValue = (question, entry) => {
       return selected.length <= limit ? selected : undefined;
     }
     case 'quadratic':
-      return Array.isArray(value) && !clearedAllocation(question, value) && !validateQuadraticAllocation(value, question) ? value : undefined;
+      return Array.isArray(value) && !isClearedQuadraticAnswer(question, value) && !validateQuadraticAllocation(value, question) ? value : undefined;
     case 'freeform': {
       const answer = ['string', 'number', 'boolean'].includes(typeof value) ? String(value).trim() : '';
       return answer || undefined;
@@ -110,7 +105,7 @@ export const respondersWithAnswers = (question, answersByResponder = new Map()) 
 const isAgent = (entry) => entry?.payload?.participant?.kind === 'agent';
 
 const isCleared = (value, question) => value == null || value === '' ||
-  (Array.isArray(value) && !value.length) || clearedAllocation(question, value);
+  (Array.isArray(value) && !value.length) || isClearedQuadraticAnswer(question, value);
 
 /** Summarizes one question's latest answers by type. */
 export const summarizeQuestion = (question, answersByResponder = new Map()) => {

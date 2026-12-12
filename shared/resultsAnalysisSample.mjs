@@ -19,6 +19,42 @@ const compareRows = (a, b) => compare(a.participantKey, b.participantKey)
   || compare(a.additional || '', b.additional || '')
   || compare(a.questionType || '', b.questionType || '');
 
+// Once the question cap binds, first keep the question reaching the most
+// people not yet covered. Break ties by usable evidence, then by id. Counting
+// distinct people (not rows) matters for imported and anonymous answers too.
+const selectQuestions = (buckets, limit) => {
+  const questions = [...buckets];
+  if (questions.length <= limit) return questions;
+  const candidates = questions
+    .sort(([a, left], [b, right]) => right.length - left.length || compare(a, b))
+    .map(([id, rows]) => ({ id, rows, people: new Set(rows.map((row) => row.participantKey || row)) }));
+  const covered = new Set();
+  const selected = [];
+  while (selected.length < limit) {
+    let best = 0;
+    let gain = 0;
+    for (let i = 0; i < candidates.length; i++) {
+      const { people, rows } = candidates[i];
+      if (rows.length <= gain) break;
+      let additional = 0;
+      for (const person of people) if (!covered.has(person)) additional++;
+      if (additional > gain) {
+        gain = additional;
+        best = i;
+      }
+    }
+    // Once everyone is covered, the remaining order already favors evidence.
+    if (!gain) {
+      for (const { id, rows } of candidates.slice(0, limit - selected.length)) selected.push([id, rows]);
+      break;
+    }
+    const [{ id, rows, people }] = candidates.splice(best, 1);
+    for (const person of people) covered.add(person);
+    selected.push([id, rows]);
+  }
+  return selected;
+};
+
 // Eligibility and winning revisions belong to the source. Here each question
 // gets a turn, starting with scarce evidence. Prefer the least represented
 // remaining person on each turn. This balances voices, not survey frequencies.
@@ -35,9 +71,8 @@ export const sampleResultsAnalysis = (questionIds, rows) => {
     participants.add(row.participantKey || row);
     totalResponses++;
   }
-  const selected = [...buckets.entries()]
-    .sort(([a, left], [b, right]) => (left.length || Infinity) - (right.length || Infinity) || compare(a, b))
-    .slice(0, maxQuestions);
+  const selected = selectQuestions(buckets, maxQuestions)
+    .sort(([a, left], [b, right]) => (left.length || Infinity) - (right.length || Infinity) || compare(a, b));
   for (const [, bucket] of selected) bucket.sort(compareRows);
 
   const sample = [];

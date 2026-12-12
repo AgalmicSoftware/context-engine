@@ -106,7 +106,8 @@ async function executeAgentSubmitRequest({
     return { ...resultFromRecord(existing, true), ...(queued ? { queued: true } : {}) };
   }
   // The coordinator retains this first submission time across isolates/retries.
-  createdAt = existing?.createdAt || createdAt || nowIso();
+  createdAt = existing?.createdAt || (Number.isSafeInteger(head.hostedAnswerAtMs)
+    ? new Date(head.hostedAnswerAtMs).toISOString() : createdAt || nowIso());
   // A draft is evidence, not current question authority. The caller passes the
   // canonical question it loaded for this request, so every answer type keeps
   // its options and limits without reloading every question for each answer.

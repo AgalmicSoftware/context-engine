@@ -1,5 +1,10 @@
 import { generateQuestionId } from '../../../utilities/shared/questionUtils.mjs';
-import { buildSetupQuestionRecord } from './setupQuestionsPublish';
+import { workerCanonicalAuthoringPort } from '../../../domains/surveys/workerCanonicalAuthoringPort';
+import { buildSetupQuestionRecord, publishSetupQuestions } from './setupQuestionsPublish';
+
+jest.mock('../../../domains/surveys/workerCanonicalAuthoringPort', () => ({
+  workerCanonicalAuthoringPort: { publishQuestions: jest.fn() },
+}));
 
 const context = { creator: '0xaa', sessionName: 'Salon', sessionSlug: 'salon' };
 
@@ -40,4 +45,17 @@ describe('setup question records', () => {
     expect(rating).not.toHaveProperty('voiceCredits');
     expect(buildSetupQuestionRecord({ prompt: 'More?', type: 'freeform', scale }, context)).not.toHaveProperty('scale');
   });
+});
+
+it('preflights derived IDs even when a caller supplies different selection limits', async () => {
+  const questions = [2, 3].map((maxSelections) => ({
+    type: 'multichoice',
+    prompt: 'What matters?',
+    options: ['Parks', 'Schools', 'Transit'],
+    maxSelections,
+  }));
+  await expect(
+    publishSetupQuestions({ questions, sessionConfig: {}, sessionSlug: 'salon', account: '0xaa' }),
+  ).rejects.toThrow('Questions 1 and 2 have the same ID.');
+  expect(workerCanonicalAuthoringPort.publishQuestions).not.toHaveBeenCalled();
 });

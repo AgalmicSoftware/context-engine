@@ -1,4 +1,4 @@
-import { selectionLimit } from '../../../shared/questions/answerValue.mjs';
+import { isClearedQuadraticAnswer, selectionLimit } from '../../../shared/questions/answerValue.mjs';
 import { normalizeRatingScale, ratingStepFor, DEFAULT_RATING_SCALE } from '../../../shared/questions/ratingScale.mjs';
 import { selectCurrentSubmittedAnswers } from './submittedResults.mjs';
 import { authorityError } from './authority.mjs';
@@ -184,11 +184,13 @@ export async function loadAgentQuestionAnswerState({ env = {}, context = {}, que
     if (!submittedStatuses.has(safeString(record.status))) return;
     const ref = agentQuestionAnswerRef(record.sessionSlug, record.questionId);
     if (!questionByRef.has(ref)) return;
+    const myAnswer = submitRecordAnswerForAgent(record);
+    if (isClearedQuadraticAnswer(questionByRef.get(ref), myAnswer.value)) return;
     answeredByRef.set(ref, {
       answeredByUser: true,
       answeredAt: safeString(record.createdAt),
       answerStatus: safeString(record.status),
-      myAnswer: submitRecordAnswerForAgent(record),
+      myAnswer,
     });
   });
   return {

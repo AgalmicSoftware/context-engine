@@ -378,6 +378,7 @@ test('nothing is exported when the agent is off, or when anything it would hold 
     ['people’s own choices', { callSessionAgentOptOutStore: async () => ({ ok: true, body: { addresses: [] } }) }],
     ['members’ answers', { loadWorkerCanonicalResultsAnalysisSource: async () => ({ ok: false, status: 503, reason: 'results_analysis_snapshot_unavailable' }) }],
     ['the results', { readPublishedResultsAnalysisArtifact: async () => { throw new Error('storage down'); } }],
+    ['the results', { readPublishedResultsAnalysisArtifact: async () => ({ ok: false, status: 503 }) }],
     // The results' own storage is down: their reader would say "none yet".
     ['the results', {
       readCoordinatedResultsAnalysisStatus: async () => ({ ok: false, status: 503 }),

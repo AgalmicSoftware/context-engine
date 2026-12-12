@@ -64,6 +64,8 @@ test('summarizes rating, multichoice, quadratic and freeform answers', () => {
   const rating = summarizeQuestion({ id: '0xq', type: 'rating', prompt: 'P' }, answers([2, 4, 4]));
   assert.equal(rating.mean, 3.33);
   assert.deepEqual(rating.histogram, { 2: 1, 4: 2 });
+  const zero = summarizeQuestion({ id: '0xq', type: 'rating', prompt: 'P' }, answers([0]));
+  assert.deepEqual([zero.responses, zero.mean], [1, 0]);
   const multi = summarizeQuestion({ id: '0xq', type: 'multichoice', options: ['A', 'B'] }, answers([['A'], ['A', 'B']]));
   assert.deepEqual(multi.counts, { A: 2, B: 1 });
   const quad = summarizeQuestion({ id: '0xq', type: 'quadratic', options: ['A', 'B'], voiceCredits: 10 }, answers([[3, -1], [1, 1], [4, 0], [0, 0]]));

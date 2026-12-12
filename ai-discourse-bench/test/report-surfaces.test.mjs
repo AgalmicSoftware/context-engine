@@ -1446,7 +1446,7 @@ test('report renders models as participants in a OnePageSession-style results sh
   assert.match(html, /class="aidb-json-details htmlReportJsonDetails rawResultsJsonDetails"/);
   assert.doesNotMatch(html, /class="aidb-json-details rawResultsJsonDetails"/);
   assert.match(html, /\.rawResultsJsonDetails > summary \{ cursor: pointer; color: #111827; font-weight: 800; \}/);
-  assert.match(html, /class="jsonContainer"><pre class="jsonDisplay">/);
+  assert.equal(html.match(/class="jsonContainer"><pre class="jsonDisplay"><\/pre>/g)?.length, 4);
   assert.match(html, /\.jsonDisplay \{ max-height: 460px; margin-top: 12px; background-color: #037df8;/);
   assert.match(html, /class="table-responsive htmlReportSectionTableResponsive"/);
   assert.match(html, /class="table table-sm htmlReportSectionTable"/);
@@ -1474,10 +1474,7 @@ test('report renders models as participants in a OnePageSession-style results sh
   assert.match(html, /document\.documentElement\.style\.scrollBehavior = htmlScrollBehavior;/);
   assert.match(html, /document\.body\.style\.scrollBehavior = bodyScrollBehavior;/);
   assert.match(html, /window\.scrollTo\(xOffset, nextTop\);/);
-  assert.match(html, /if \(window\.requestAnimationFrame\) window\.requestAnimationFrame\(scroll\);/);
-  assert.match(html, /window\.setTimeout\(scroll, 80\);/);
-  assert.match(html, /window\.setTimeout\(scroll, 240\);/);
-  assert.match(html, /window\.setTimeout\(scroll, 600\);/);
+  assert.doesNotMatch(html, /window\.setTimeout\(scroll,/);
   assert.match(html, /setStaticSectionOpen\(containingSection, true\)/);
   assert.match(html, /var target = getScrollTargetForMode\(nextMode\);/);
   assert.match(html, /window\.addEventListener\('hashchange', function \(\) \{\s*notifyParentHash\(\);\s*if \(syncTagModalWithHash\(\)\) return;\s*setReportViewMode\(modeFromHash\(\), \{ scroll: true \}\);/);

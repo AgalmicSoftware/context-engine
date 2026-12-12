@@ -62,7 +62,9 @@ const tallyLine = /^Agree: \d+ \/ Unsure: \d+ \/ Disagree: \d+ \/ Responses: \d+
 // Every statement's line in the Report, by statement number.
 const readReport = async (page) => {
   const block = page.getByTestId('ce-polis-all-questions');
-  await block.getByText(tallyLine).first().waitFor({ timeout: 90000 });
+  // The first rows can render while later batches are still arriving.
+  await block.getByText(new RegExp(`Responses: ${PEOPLE}$`)).first().waitFor({ timeout: 90000 });
+  await page.getByLabel('Refreshing report', { exact: true }).waitFor({ state: 'hidden', timeout: 90000 });
   for (let guard = 0; guard < STATEMENTS; guard += 1) {
     const more = block.getByRole('button', { name: /^View more/ });
     if (!(await more.count())) break;
@@ -171,16 +173,21 @@ const runSalon = async (engineName) => {
     await page.goto(session.sessionUrl, { waitUntil: 'domcontentloaded' });
     await createPasskey(page, unlucky.wallet);
     await openReport(page);
-    const failed = page.getByText(/Responses could not be loaded/);
-    await failed.waitFor({ timeout: 60000 }).catch(() => assert.fail('A failed answer read left Results without a message'));
-    assert.equal(await page.getByTestId('ce-polis-all-questions').count(), 0, 'No partial Report is shown as if it were whole');
-    const retry = page.getByRole('button', { name: 'Retry', exact: true });
+    // The first four batches can finish before or after the outage. Results
+    // must either withhold the report or explicitly mark its rows incomplete.
+    const failed = page.getByRole('alert').filter({ hasText: /Responses could not be loaded|Not all answers loaded/ });
+    await failed.waitFor({ timeout: 60000 });
+    const partial = await page.getByTestId('ce-polis-all-questions').isVisible();
+    assert.match(await failed.innerText(), partial ? /Not all answers loaded/ : /Responses could not be loaded/);
+    const retry = failed.getByRole('button', { name: 'Retry', exact: true });
     await retry.waitFor();
-    assert.equal(await retry.count(), 1, 'The page offers one Retry for the failed read');
+    assert.equal(await page.getByRole('button', { name: 'Retry', exact: true }).count(), 1, 'The page offers one Retry for the failed read');
     assert.equal(await page.getByText(/Your saved answers did not load/).count(), 0, 'The questions leave the failed read to Results');
     net.failing = false;
     await retry.click();
+    await failed.waitFor({ state: 'hidden', timeout: 60000 });
     await assertReportCountsEveryAnswer(page, 'After Retry');
+    assert.equal(await failed.count(), 0, 'The completed report no longer carries an outage message');
     assertNoHiddenFaults(session, second.browserRequests, 'Results through an outage');
     console.log(`[${engineName}] A failed answer read showed a message with Retry, and Retry loaded every answer.`);
     await second.context.close();

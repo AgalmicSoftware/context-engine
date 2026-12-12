@@ -1,12 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { buildPublicRoute } from '../MainSite/urlUtils.js';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
-import {
-  decodeBenchmarkReport,
-  MAX_ARTIFACT_BYTES,
-  MAX_REPORT_CONTENT_BYTES,
-  type BenchmarkReportEntry,
-} from './benchmarkArtifact';
+import { MAX_ARTIFACT_BYTES, MAX_REPORT_CONTENT_BYTES } from '../../../../shared/benchmarkArtifactLimits.mjs';
+import { decodeBenchmarkReport, type BenchmarkReportEntry } from './benchmarkArtifact';
 import styles from './BenchmarksPage.module.scss';
 import { tr } from '../../utilities/i18n/translate';
 
@@ -14,6 +10,7 @@ type BenchmarkManifest = {
   defaultReportId: string;
   reports: BenchmarkReportEntry[];
   schemaVersion: number;
+  skippedReports: boolean;
 };
 
 const MANIFEST_URL = buildPublicRoute('/benchmark-artifacts/manifest.json');
@@ -31,10 +28,9 @@ const reportLink = (id: string) => {
 const embeddedReportHtml = (html: string): string => {
   const end = html.indexOf('</head>');
   if (end < 0) return html;
-  const head = html.slice(0, end).replace(
-    /<link\b[^>]*\bhref=["']https:\/\/fonts\.(?:googleapis|gstatic)\.com(?:\/[^"']*)?["'][^>]*>/gi,
-    '',
-  );
+  const head = html
+    .slice(0, end)
+    .replace(/<link\b[^>]*\bhref=["']https:\/\/fonts\.(?:googleapis|gstatic)\.com(?:\/[^"']*)?["'][^>]*>/gi, '');
   return head + html.slice(end);
 };
 
@@ -45,11 +41,12 @@ const normalizeBenchmarkHash = (value: unknown): string => {
   return BENCHMARK_HASH_PATTERN.test(hash) ? hash.replace(/^#wording%3f/i, '#wording?') : '';
 };
 
-const isSafeArtifactName = (value: string): boolean => /^[a-z0-9][a-z0-9._-]*$/i.test(value) && !value.includes('..');
+const isSafeArtifactName = (value: string): boolean =>
+  typeof value === 'string' && /^[a-z0-9][a-z0-9._-]*$/i.test(value) && !value.includes('..');
 
 const isValidReportEntry = (entry: BenchmarkReportEntry): boolean =>
   !!entry &&
-  typeof entry.id === 'string' &&
+  isSafeArtifactName(entry.id) &&
   typeof entry.title === 'string' &&
   typeof entry.topic === 'string' &&
   ['development-preview', 'released'].includes(entry.publicationStatus) &&
@@ -83,17 +80,19 @@ const loadManifest = async (signal: AbortSignal): Promise<BenchmarkManifest> => 
   if (manifest.reports.length === 0) {
     throw new Error(tr('The benchmark manifest does not contain any reports.'));
   }
-  if (!manifest.reports.every(isValidReportEntry)) {
+  const reports = manifest.reports.filter(isValidReportEntry);
+  if (!reports.length) {
     throw new Error(tr('The benchmark manifest contains an invalid report entry.'));
   }
-  const reportIds = new Set(manifest.reports.map((report) => report.id.toLowerCase()));
-  if (reportIds.size !== manifest.reports.length) {
+  // Keep rejecting ambiguous edition IDs, even when only one copy is readable.
+  const ids = manifest.reports.filter((entry) => typeof entry?.id === 'string').map((entry) => entry.id.toLowerCase());
+  if (new Set(ids).size !== ids.length) {
     throw new Error(tr('The benchmark manifest contains duplicate report ids.'));
   }
-  if (!manifest.reports.some((report) => report.id === manifest.defaultReportId)) {
+  if (!reports.some((report) => report.id === manifest.defaultReportId)) {
     throw new Error(tr('The benchmark manifest default report is invalid.'));
   }
-  return manifest;
+  return { ...manifest, reports, skippedReports: reports.length !== manifest.reports.length };
 };
 
 const reportArtifactUrl = (report: BenchmarkReportEntry): string => {
@@ -239,6 +238,9 @@ const BenchmarksPage = () => {
 
   return (
     <main className={styles.page} data-testid={E2E_TESTIDS.PAGE_BENCHMARKS_ROOT}>
+      {manifest?.skippedReports ? (
+        <div role="status">{tr('Some benchmark reports are unavailable.')}</div>
+      ) : null}
       {showReportChooser ? (
         <div className={styles.reportChooser}>
           <label className={styles.selector}>

@@ -81,11 +81,11 @@ describe('BenchmarksPage', () => {
     expect(frame.srcdoc).toBe('<p>other</p>');
     const post = jest.spyOn(frame.contentWindow as Window, 'postMessage').mockImplementation(() => {});
     fireEvent.load(frame);
-    expect(post).toHaveBeenCalledWith({ type: 'ce-benchmark-set-hash', hash: '#wording?left=a&right=b' }, '*');
-    expect(post).toHaveBeenCalledWith(
+    expect(post.mock.calls).toContainEqual([{ type: 'ce-benchmark-set-hash', hash: '#wording?left=a&right=b' }, '*']);
+    expect(post.mock.calls).toContainEqual([
       expect.objectContaining({ reportUrl: `${window.location.origin}/benchmarks?report=other` }),
       '*',
-    );
+    ]);
     fireEvent.change(screen.getByLabelText('Benchmark report'), { target: { value: 'preview' } });
     await waitFor(() => expect(screen.getByTestId('ce-benchmark-report-frame')).toHaveAttribute('srcdoc', previewHtml));
     expect(window.location.search).toBe('?report=preview');
@@ -173,6 +173,37 @@ describe('BenchmarksPage', () => {
     render(<BenchmarksPage />);
 
     expect(await screen.findByRole('alert')).toHaveTextContent('default report is invalid');
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([{ bytes: 8 * 1024 * 1024 + 1 }, { contentBytes: 32 * 1024 * 1024 + 1 }])(
+    'keeps the valid default available if an optional edition exceeds the budget %p',
+    async (sizes) => {
+      const invalid = reportEntry(previewHtml, { id: 'oversize', ...sizes });
+      installFetchMock(
+        jest
+          .fn()
+          .mockResolvedValueOnce(new Response(JSON.stringify({ ...manifest, reports: [...manifest.reports, invalid] })))
+          .mockResolvedValueOnce(new Response(previewHtml)),
+      );
+      render(<BenchmarksPage />);
+      expect(await screen.findByTestId('ce-benchmark-report-frame')).toHaveAttribute('srcdoc', previewHtml);
+      expect(screen.getByRole('status')).toHaveTextContent('Some benchmark reports are unavailable.');
+      expect(screen.queryByRole('combobox')).toBeNull();
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('never substitutes a different report for an invalid requested version', async () => {
+    window.history.replaceState(null, '', '/benchmarks?report=oversize');
+    const invalid = reportEntry(previewHtml, { id: 'oversize', bytes: 8 * 1024 * 1024 + 1 });
+    installFetchMock(
+      jest
+        .fn()
+        .mockResolvedValueOnce(new Response(JSON.stringify({ ...manifest, reports: [...manifest.reports, invalid] }))),
+    );
+    render(<BenchmarksPage />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('requested benchmark version is unavailable');
     expect(global.fetch).toHaveBeenCalledTimes(1);
   });
 

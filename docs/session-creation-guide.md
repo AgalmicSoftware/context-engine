@@ -867,7 +867,12 @@ What happens during deploy:
   allocating another worker. Starting an explicit new generation produces a
   new deterministic identity; only legacy requests without an ID receive a
   random suffix.
-- It fetches the account `workers.dev` subdomain and creates/changes it only when explicitly needed
+- The helper verifies the release manifest once per deployment attempt.
+  A temporary failure leaves the same request ID available for a retry.
+  Replaying a completed request uses the saved result.
+- The helper reuses the account's `workers.dev` subdomain. It creates one
+  only when Cloudflare explicitly reports that the account has none.
+  An unsuccessful or unreadable lookup stops deployment.
 - It returns the final worker URL
 - The wizard auto-fills `corsWorkerUrl`
 - The wizard signs the config with the selected profile's session admin account
@@ -1281,7 +1286,14 @@ the session page; changing it signs no one out.
 **Export**, **Import** and **Copy share link** are icon buttons in the page
 header; each is named by its tooltip and its `aria-label`. **Export** downloads
 the draft as a `ce.session-template/v1` JSON file; **Import** takes an uploaded
-file or pasted JSON. A template carries only
+file or pasted JSON. Both have a 256 KiB limit. Export uses compact JSON when
+indentation would put the download over that limit. Before sending the first
+question, setup checks that each question in the batch has a distinct ID.
+If two prompts and their options would produce the same ID, edit the wording
+or remove a duplicate. Changing only a rating scale or selection limit does
+not give a question a new ID.
+
+A template carries only
 portable fields: names, prompts, questions, the session mode profile, context
 text and its URLs, and whether the session starts with Context cards on
 (`contextCardsEnabled`, off unless set). It never carries keys, tokens, files or deployment

@@ -140,6 +140,23 @@ const publishWithCli = async (input, requireRelease, exercise) => {
   }
 };
 
+test('the publisher refuses an edition beyond the reader’s decoded limit', () => {
+  const oversized = { ...report, rawMaterial: { text: 'a'.repeat(32 * 1024 * 1024) } };
+  assert.throws(() => buildStaticReportPublication({ report: oversized, reportId: 'large' }), /exceeds.*limit/);
+});
+
+test('publication verification enforces both byte limits before reading the artifact', async () => {
+  await publishWithCli(publicationFixture(false, false), false, async ({ publish, verify, outDir }) => {
+    publish();
+    const manifestPath = path.join(outDir, 'manifest.json');
+    const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+    for (const limit of [{ bytes: 8 * 1024 * 1024 + 1 }, { contentBytes: 32 * 1024 * 1024 + 1 }]) {
+      await writeFile(manifestPath, JSON.stringify({ ...manifest, reports: [{ ...manifest.reports[0], ...limit }] }));
+      assert.throws(verify, /exceeds.*limit/);
+    }
+  });
+});
+
 test('an edition can be re-rendered but cannot silently change the data behind a shared link', async () => {
   const original = publicationFixture(false, false);
   await publishWithCli(original, false, async ({ publish, verify, reportPath, htmlPath }) => {

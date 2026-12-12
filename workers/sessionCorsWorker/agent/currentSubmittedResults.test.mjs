@@ -122,6 +122,30 @@ test('HTTP aggregates, topic map and answered state count current submissions wh
   assert.equal((await submitted.loadSubmittedResultRecords(f.agentEnv, 'fixture')).length, 2);
 });
 
+test('a saved quadratic clear removes progress and visible counts while raw Agent history keeps every edit', async () => {
+  const f = fixture(); f.withCoordinator(); f.env.CE_STORAGE_INDEX_KV = f.env.GROUP_KV;
+  f.config.storageProfile = { backend: 'cloudflare', payloadAccessControl: { gate: 'public', encryption: 'none' } };
+  f.config.agentHttp.managedAccountSubmitAllowed = true;
+  const agent = await f.credential({ scopes: ['read_questions', 'pose_questions', 'draft_answers'] });
+  const request = (route, body) => f.request('/api/agent/' + route, {
+    token: agent.token, ...(body ? { method: 'POST', body } : {}),
+  }).then(jsonOk);
+  await request('questions/create', { questions: [
+    { prompt: 'Allocate credits', questionType: 'quadratic', options: ['A', 'B'], voiceCredits: 9 },
+  ] });
+  const [{ questionId }] = (await request('questions')).questions;
+  for (const [value, count] of [[[1, 1], 1], [[0, 0], 0], [[-1, 0], 1]]) {
+    const sent = await request('preferences', { preferences: [{ questionId, value }], submit: true, humanApproved: true });
+    assert.equal(sent.submittedCount, 1);
+    const { answerState, questions } = await request('questions');
+    assert.equal(answerState.answeredCount, count);
+    assert.equal(questions[0].answeredByUser, Boolean(count));
+    assert.equal((await request('results?view=topic-map')).counts.responses, count);
+    assert.equal((await request('results?view=consensus')).responseCount, count);
+  }
+  assert.equal((await submitted.loadSubmittedResultRecords(f.agentEnv, 'fixture')).length, 3);
+});
+
 test('the question answered state uses the same revision and request-id ordering', async () => {
   const f = fixture();
   const rows = [

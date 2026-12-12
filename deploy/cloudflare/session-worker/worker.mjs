@@ -27197,7 +27197,9 @@ var init_workerReleaseManifest = __esm({
         const manifest = JSON.parse(text10);
         return readWorkerBundleDigestFromManifest(manifest, { artifactFile, artifactKind });
       } catch (error) {
-        return { ok: false, error: `Failed to read Worker release manifest: ${toStr8(error?.message || error)}` };
+        const status = Number(error?.status);
+        const retryable = status === 429 || status >= 500 || !status && !(error instanceof SyntaxError);
+        return { ok: false, retryable, error: `Failed to read Worker release manifest: ${toStr8(error?.message || error)}` };
       }
     };
   }
@@ -28147,50 +28149,32 @@ var init_deployHelperCore = __esm({
       apiBaseUrl = "",
       env = null
     } = {}) => {
-      let subdomain = null;
-      let subdomainStatus = "";
-      let subdomainEnabled = false;
-      let subdomainError = "";
-      const activationFailures = [];
-      const fallbackSubdomain = accountId ? `ce-${toStr9(accountId).replace(/[^a-z0-9-]/gi, "").slice(0, 10)}` : "";
       const cfFetchOptions = { fetchImpl, apiBaseUrl, env };
-      const subdomainResp = await cfFetch(apiToken, `/accounts/${accountId}/workers/subdomain`, {}, cfFetchOptions);
-      if (subdomainResp.ok) {
-        subdomain = subdomainResp.data?.result?.subdomain || null;
-        subdomainStatus = subdomainResp.data?.result?.status || "";
-      } else {
-        activationFailures.push(subdomainResp);
-        subdomainError = subdomainResp.error || subdomainError;
+      const path = `/accounts/${accountId}/workers/subdomain`;
+      const lookup = await cfFetch(apiToken, path, {}, cfFetchOptions);
+      const absent2 = [400, 404].includes(lookup.status) && lookup.data?.success === false && /^You do not have a worker subdomain(?:[.]|$)/i.test(lookup.error);
+      const candidate = toStr9(requestedSubdomain).trim() || (accountId ? `ce-${toStr9(accountId).replace(/[^a-z0-9-]/gi, "").slice(0, 10)}` : "");
+      const result = absent2 && candidate ? await cfFetch(apiToken, path, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ subdomain: candidate })
+      }, cfFetchOptions) : lookup;
+      const { subdomain, status } = result.data?.result || {};
+      if (!result.ok || typeof subdomain !== "string" || !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(subdomain)) {
+        return {
+          subdomain: null,
+          subdomainStatus: "",
+          subdomainEnabled: false,
+          subdomainError: result.error || "Cloudflare returned an invalid workers.dev subdomain response.",
+          fallbackEligible: shouldAllowFallbackForCloudflareFailure(result)
+        };
       }
-      const ensureAccountSubdomain = async (candidate) => {
-        if (!candidate) return;
-        const enableResp = await cfFetch(apiToken, `/accounts/${accountId}/workers/subdomain`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ subdomain: candidate })
-        }, cfFetchOptions);
-        if (enableResp.ok) {
-          subdomain = enableResp.data?.result?.subdomain || candidate;
-          subdomainStatus = enableResp.data?.result?.status || subdomainStatus || "active";
-          subdomainEnabled = true;
-          subdomainError = "";
-        } else {
-          activationFailures.push(enableResp);
-          subdomainError = enableResp.error || "Failed to enable workers.dev subdomain.";
-        }
-      };
-      if (!subdomain) {
-        await ensureAccountSubdomain(toStr9(requestedSubdomain).trim() || fallbackSubdomain);
-      } else if (subdomainStatus && subdomainStatus !== "active") {
-        await ensureAccountSubdomain(subdomain);
-      }
-      const fallbackEligible = !subdomain && activationFailures.length > 0 && activationFailures.every((failure4) => shouldAllowFallbackForCloudflareFailure(failure4));
       return {
         subdomain,
-        subdomainStatus,
-        subdomainEnabled,
-        subdomainError,
-        fallbackEligible
+        subdomainStatus: status || "",
+        subdomainEnabled: absent2,
+        subdomainError: "",
+        fallbackEligible: false
       };
     };
     ensureWorkersDevSubdomain = async ({
@@ -28315,9 +28299,8 @@ var init_deployHelperCore = __esm({
       const bundleUrl = toStr9(body?.bundleUrl || env?.WORKER_BUNDLE_URL).trim();
       const bundleManifestUrl = toStr9(body?.bundleManifestUrl).trim();
       const expectedInlineBundleSha256 = hasBundleText ? await sha256Hex(bundleText) : "";
-      const suppliedBundleSha256 = toStr9(body?.bundleSha256).trim();
-      let expectedBundleSha256 = normalizeWorkerBundleSha256(suppliedBundleSha256);
-      let releaseManifestBundleSha256 = "";
+      const expectedBundleSha256 = normalizeWorkerBundleSha256(body?.bundleSha256);
+      const releaseManifestBundleSha256 = !hasBundleText && bundleManifestUrl ? expectedBundleSha256 : "";
       let bundleSource = hasBundleText ? bundleText : "";
       const bundleSourceKind = hasBundleText ? "bundleText" : "bundleUrl";
       let bundleDiagnostics = null;
@@ -28328,22 +28311,6 @@ var init_deployHelperCore = __esm({
       const rawStorageProfile = body?.storageProfile ?? body?.storageBackend ?? null;
       const storageProfile = normalizeDeployStorageProfile(rawStorageProfile);
       const storageBindingPlan = resolveDeployStorageBindingPlan(rawStorageProfile, storageProfile);
-      if (!hasBundleText && bundleManifestUrl) {
-        const manifestDigest = await fetchExpectedWorkerBundleDigest({
-          manifestUrl: bundleManifestUrl,
-          artifactFile: "sessionCorsWorker.bundle.js",
-          artifactKind: "session-cors-worker",
-          fetchImpl
-        });
-        if (!manifestDigest.ok) {
-          return buildFailure(502, { error: manifestDigest.error });
-        }
-        if (expectedBundleSha256 && expectedBundleSha256 !== manifestDigest.digest) {
-          return buildFailure(409, { error: "Worker release manifest digest conflicts with bundleSha256." });
-        }
-        expectedBundleSha256 = manifestDigest.digest;
-        releaseManifestBundleSha256 = manifestDigest.digest;
-      }
       const checkBundleBeforeCloudflare = idempotencyContext?.isReplay !== true;
       if (checkBundleBeforeCloudflare && expectedBundleSha256 && !bundleSource) {
         try {
@@ -28423,7 +28390,8 @@ var init_deployHelperCore = __esm({
       });
       if (!accountSubdomain.subdomain) {
         return buildFailure(502, {
-          error: accountSubdomain.subdomainError || "Cloudflare did not return a workers.dev account subdomain."
+          error: accountSubdomain.subdomainError || "Cloudflare did not return a workers.dev account subdomain.",
+          ...accountSubdomain.fallbackEligible && idempotencyContext ? { deploymentRequestPending: true } : {}
         }, {
           fallbackEligible: accountSubdomain.fallbackEligible
         });
@@ -29389,40 +29357,26 @@ var init_deployHelperCore = __esm({
       return buildSuccess(200, deploymentPayload);
     };
     resolveDeploymentBundleProvenance = async ({ body = {}, env = {}, fetchImpl = globalThis.fetch } = {}) => {
-      const resolvedBody = { ...isObj4(body) ? body : {} };
-      if (!toStr9(resolvedBody.bundleManifestUrl)) {
-        const defaultBundleManifestUrl = toStr9(env?.WORKER_BUNDLE_MANIFEST_URL);
-        if (defaultBundleManifestUrl) resolvedBody.bundleManifestUrl = defaultBundleManifestUrl;
-      }
-      const resolveOne = async ({ manifestField, digestField, artifactFile, artifactKind }) => {
-        const manifestUrl = toStr9(resolvedBody[manifestField]).trim();
-        if (!manifestUrl) return null;
-        const manifestDigest = await fetchExpectedWorkerBundleDigest({
-          manifestUrl,
-          artifactFile,
-          artifactKind,
-          fetchImpl
-        });
-        if (!manifestDigest.ok) return buildFailure(502, { error: manifestDigest.error });
-        const supplied = toStr9(resolvedBody[digestField]).trim();
-        const suppliedDigest = normalizeWorkerBundleSha256(supplied);
-        if (supplied && !suppliedDigest) {
-          return buildFailure(400, { error: `${digestField} must be a complete SHA-256 hex digest.` });
-        }
-        if (suppliedDigest && suppliedDigest !== manifestDigest.digest) {
-          return buildFailure(409, { error: `Worker release manifest digest conflicts with ${digestField}.` });
-        }
-        resolvedBody[digestField] = manifestDigest.digest;
-        return null;
-      };
-      const failure4 = await resolveOne({
-        manifestField: "bundleManifestUrl",
-        digestField: "bundleSha256",
+      const bundleManifestUrl = toStr9(body.bundleManifestUrl).trim() || toStr9(env?.WORKER_BUNDLE_MANIFEST_URL).trim();
+      if (!bundleManifestUrl) return { ok: true, body };
+      const manifest = await fetchExpectedWorkerBundleDigest({
+        manifestUrl: bundleManifestUrl,
         artifactFile: "sessionCorsWorker.bundle.js",
-        artifactKind: "session-cors-worker"
+        artifactKind: "session-cors-worker",
+        fetchImpl
       });
-      if (failure4) return { ok: false, failure: failure4 };
-      return { ok: true, body: resolvedBody };
+      if (!manifest.ok) {
+        const pending = manifest.retryable && body.deploymentRequestId;
+        return { ok: false, failure: buildFailure(502, {
+          error: manifest.error,
+          ...pending ? { deploymentRequestPending: true } : {}
+        }) };
+      }
+      const supplied = normalizeWorkerBundleSha256(body.bundleSha256);
+      if (supplied && supplied !== manifest.digest) {
+        return { ok: false, failure: buildFailure(409, { error: "Worker release manifest digest conflicts with bundleSha256." }) };
+      }
+      return { ok: true, body: { ...body, bundleManifestUrl, bundleSha256: manifest.digest } };
     };
     validateDeployHelperLocalInputs = (body = {}, env = {}) => {
       if (body?.storageEnvelopeKek !== void 0 && (typeof body.storageEnvelopeKek !== "string" || !/^[0-9a-f]{64}$/i.test(body.storageEnvelopeKek))) {
@@ -29478,15 +29432,12 @@ var init_deployHelperCore = __esm({
         }, { fallbackEligible: accountLookup.fallbackEligible === true });
       }
       options = { ...options, resolvedAccountId: accountLookup.accountId };
-      const provenance = await resolveDeploymentBundleProvenance({
-        body: options?.body,
-        env: options?.env,
-        fetchImpl: options?.fetchImpl
-      });
-      if (!provenance.ok) return provenance.failure;
-      options = { ...options, body: provenance.body };
-      const rawRequestId = toStr9(options?.body?.deploymentRequestId).trim();
-      if (!rawRequestId) return executeDeployHelperRequestCore(options);
+      if (!requestId || options.coordinationBypass === true) {
+        const provenance = await resolveDeploymentBundleProvenance(options);
+        if (!provenance.ok) return provenance.failure;
+        options = { ...options, body: provenance.body };
+        if (!requestId) return executeDeployHelperRequestCore(options);
+      }
       const context = await buildDeploymentRequestContext({
         body: options?.body,
         requestOrigin: options?.requestOrigin
@@ -64142,7 +64093,7 @@ var init_ratingScale = __esm({
 });
 
 // shared/questions/answerValue.mjs
-var QUESTION_TYPES2, BINARY_ANSWERS, MAX_FREEFORM_LENGTH, trim6, fail3, ratingScaleFor, optionsOf, selectionLimit, matchOption, normalizeAnswerValue;
+var QUESTION_TYPES2, BINARY_ANSWERS, MAX_FREEFORM_LENGTH, trim6, fail3, isClearedQuadraticAnswer, ratingScaleFor, optionsOf, selectionLimit, matchOption, normalizeAnswerValue;
 var init_answerValue = __esm({
   "shared/questions/answerValue.mjs"() {
     init_quadraticAllocation();
@@ -64152,6 +64103,7 @@ var init_answerValue = __esm({
     MAX_FREEFORM_LENGTH = 8e3;
     trim6 = (value) => typeof value === "string" ? value.trim() : typeof value === "number" ? String(value) : "";
     fail3 = (error) => ({ ok: false, error });
+    isClearedQuadraticAnswer = (question, value) => (question?.type ?? question?.questionType) === "quadratic" && Array.isArray(value) && value.every((vote) => vote === 0) && !validateQuadraticAllocation(value, question);
     ratingScaleFor = (question = {}) => ({ ...normalizeRatingScale(question) || DEFAULT_RATING_SCALE, step: ratingStepFor(question) });
     optionsOf = (question) => Array.isArray(question.options) ? question.options.filter((option) => typeof option === "string") : [];
     selectionLimit = (question = {}) => {
@@ -64644,10 +64596,10 @@ function buildAgentResponsePayload({
   assertNoSecretShape(payload, "Agent on-chain response payloads must not serialize secrets.");
   return payload;
 }
-async function uploadResponsePayload({ env, payload, idempotencyKey } = {}) {
+async function uploadResponsePayload({ env, payload, idempotencyKey, hostedAnswerAtMs } = {}) {
   let response3;
   try {
-    response3 = await env.AGENT_SERVICES.storage("/storage/upload", { method: "POST", body: {
+    response3 = await env.AGENT_SERVICES.storage("/storage/upload", { method: "POST", hostedAnswerAtMs, body: {
       data: payload,
       contentType: "application/json",
       resource: "responses",
@@ -64719,12 +64671,15 @@ async function submitAgentResponseOnChain({
       return { ok: false, reason: safeString(error.message), retryable: false, safeToRetry: true, status: 422 };
     }
     try {
-      if (typeof beforeUpload === "function") {
-        const admission = await beforeUpload({ payload });
-        if (admission?.responsePayload) payload = admission.responsePayload;
-        else if (admission) return admission;
-      }
-      const uploaded = await uploadResponsePayload({ env, payload, idempotencyKey });
+      const admission = typeof beforeUpload === "function" ? await beforeUpload({ payload }) : null;
+      if (admission?.responsePayload) payload = admission.responsePayload;
+      else if (admission) return admission;
+      const uploaded = await uploadResponsePayload({
+        env,
+        payload,
+        idempotencyKey,
+        hostedAnswerAtMs: Date.parse(admission?.submissionCreatedAt)
+      });
       return {
         ok: true,
         status: "direct_submitted",
@@ -68850,7 +68805,7 @@ async function executeAgentSubmitRequest({
     }
     return { ...resultFromRecord(existing, true), ...queued ? { queued: true } : {} };
   }
-  createdAt = existing?.createdAt || createdAt || nowIso2();
+  createdAt = existing?.createdAt || (Number.isSafeInteger(head.hostedAnswerAtMs) ? new Date(head.hostedAnswerAtMs).toISOString() : createdAt || nowIso2());
   const canonicalQuestion = question && questionId(question) === qid ? question : null;
   if (!canonicalQuestion || canonicalQuestion.locked || canonicalQuestion.encrypted || canonicalQuestion.answerable === false || !["public", ""].includes(canonicalQuestion.visibility || "")) {
     return { ok: false, reason: "submission_question_unavailable", retryable: true };
@@ -69944,6 +69899,9 @@ var init_submissionJournal = __esm({
         const revision = (head?.revision || 0) + 1;
         if (!Number.isSafeInteger(revision)) return reply({ ok: false, reason: "submit_revision_exhausted" }, 409);
         const next2 = { revision, contentDigest: record7.contentDigest, ...await answerRevisionIdentity({ ...record7, revision }) };
+        if (authority2.config?.sessionModeProfile?.authority?.mode === "worker_canonical") {
+          next2.hostedAnswerAtMs = Math.max(Number(coordinator.now()), (head?.hostedAnswerAtMs || 0) + 1);
+        }
         await coordinator.state.storage.put(key2, next2);
         return reply({ ok: true, head: next2 });
       }
@@ -72580,6 +72538,7 @@ var init_aiProviderExecution = __esm({
     };
     proxyAnthropic = async ({
       payload,
+      signal,
       secrets,
       config,
       baseHeaders,
@@ -72620,6 +72579,7 @@ var init_aiProviderExecution = __esm({
       const outputConfig = claudeOutputConfig({ model: claudeModel, effort: reasoning_effort, responseFormat: response_format });
       if (outputConfig) body.output_config = outputConfig;
       const response3 = await fetchImpl(constants?.anthropicUrl || ANTHROPIC_URL, {
+        ...signal ? { signal } : {},
         method: "POST",
         headers: {
           "content-type": "application/json",
@@ -72651,6 +72611,7 @@ var init_aiProviderExecution = __esm({
     };
     proxyOpenAI = async ({
       payload,
+      signal,
       secrets,
       config,
       baseHeaders,
@@ -72724,6 +72685,7 @@ var init_aiProviderExecution = __esm({
       const send = () => fetchImpl(
         useResponses ? constants?.openAiResponsesUrl || OPENAI_RESPONSES_URL : constants?.openAiChatUrl || OPENAI_CHAT_URL,
         {
+          ...signal ? { signal } : {},
           method: "POST",
           headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
           body: JSON.stringify(body)
@@ -72751,6 +72713,7 @@ var init_aiProviderExecution = __esm({
     };
     proxyOpenRouter = async ({
       payload,
+      signal,
       secrets,
       config,
       baseHeaders,
@@ -72803,6 +72766,7 @@ var init_aiProviderExecution = __esm({
       if (ref) headers2["HTTP-Referer"] = ref;
       if (title) headers2["X-Title"] = title;
       const response3 = await fetchImpl(constants?.openRouterChatUrl || OPENROUTER_CHAT_URL, {
+        ...signal ? { signal } : {},
         method: "POST",
         headers: headers2,
         body: JSON.stringify(body)
@@ -72876,6 +72840,7 @@ var init_aiProviderExecution = __esm({
     };
     proxyCustomRPC = async ({
       payload,
+      signal,
       secrets,
       config,
       baseHeaders,
@@ -72959,6 +72924,7 @@ var init_aiProviderExecution = __esm({
         return json13({ error: "Custom provider outbound checks are unavailable." }, 503, baseHeaders);
       }
       const response3 = await safeFetch(rpcUrl, {
+        ...signal ? { signal } : {},
         outboundUrlPolicy: STRICT_HTTPS_NO_CREDENTIALS_POLICY,
         method: "POST",
         headers: headers2,
@@ -75825,7 +75791,7 @@ var init_storageRouteExecution = __esm({
       memo.questionCount ?? (memo.questionCount = await count2());
       return memo.questionCount;
     };
-    handleCloudflareUpload = async ({ env, config, slug, uploaderAddress, authScopes, expectedAuthority, payload, parsedPayload = null, answersChecked = false, resourceId = "", baseHeaders, deps }) => {
+    handleCloudflareUpload = async ({ env, config, slug, uploaderAddress, authScopes, expectedAuthority, payload, parsedPayload = null, answersChecked = false, hostedAnswerAtMs, resourceId = "", baseHeaders, deps }) => {
       const r2 = getStorageR2Binding(env);
       const index = getStorageIndexBinding(env);
       const canWriteR2 = !!r2 && typeof r2.put === "function";
@@ -75964,7 +75930,8 @@ var init_storageRouteExecution = __esm({
       if (!isSafeCloudflareStorageRefId(id2)) {
         return responseJson(deps, { error: "Failed to create safe Cloudflare storage reference." }, 500, baseHeaders);
       }
-      let createdAt = new Date(deps?.now?.() || Date.now()).toISOString();
+      const orderedAnswer = resource === "responses" && answersChecked && Number.isSafeInteger(hostedAnswerAtMs);
+      let createdAt = new Date(orderedAnswer ? hostedAnswerAtMs : deps?.now?.() || Date.now()).toISOString();
       const prepareStorageWrite = async (id3, createdAt2) => {
         const objectKey2 = buildObjectKey({ slug, id: id3 });
         const storageLayer = canWriteR2 ? "r2" : "kv";
@@ -77345,7 +77312,8 @@ ${version2.responder}`;
       checkAiAccess,
       deps,
       answersChecked = false,
-      agentKey = false
+      agentKey = false,
+      hostedAnswerAtMs
     } = {}) => {
       if (agentKey) deps = { ...deps || {}, [STORAGE_AGENT_KEY]: true };
       const admins = resolveSessionAdminAddresses(config, { agentKey });
@@ -77463,6 +77431,7 @@ ${version2.responder}`;
           payload,
           parsedPayload: checked.payload || null,
           answersChecked,
+          hostedAnswerAtMs,
           resourceId: checked.resourceId,
           baseHeaders,
           deps: routeDeps
@@ -78483,25 +78452,27 @@ var init_sessionAgentHistory = __esm({
     };
     restoreSessionAgentHistory = async (storage, entries, journal = async () => {
     }) => {
+      if (!entries.length) return { written: 0, skipped: 0, conflicts: [] };
+      const stored = await listSessionAgentHistory(storage);
+      const existing = new Map(stored.map((entry2) => [entry2.id, entry2]));
       const missing = [];
       const conflicts = [];
-      for (const { id: id2, ...entry2 } of entries) {
-        const existing = await storage.get(PREFIX2 + id2);
-        if (existing == null) missing.push([PREFIX2 + id2, entry2]);
-        else if (JSON.stringify(existing) !== JSON.stringify(entry2)) conflicts.push(PREFIX2 + id2);
+      for (const row of entries) {
+        const { id: id2, ...entry2 } = row;
+        if (!existing.has(id2)) missing.push([PREFIX2 + id2, entry2]);
+        else if (JSON.stringify(existing.get(id2)) !== JSON.stringify({ id: id2, ...entry2 })) conflicts.push(PREFIX2 + id2);
       }
       if (conflicts.length) return { written: 0, skipped: 0, conflicts };
       for (const [key, entry2] of missing) {
         await journal(key);
         await storage.put(key, entry2);
       }
-      if (missing.length) {
-        const meta = await storage.get(META_KEY);
+      const meta = await storage.get(META_KEY);
+      const next = Math.max(count(meta?.next), Number(stored.at(-1)?.id || 0), Number(entries.at(-1).id));
+      const total = stored.length + missing.length;
+      if (meta?.next !== next || meta?.stored !== total) {
         if (meta == null) await journal(META_KEY);
-        await storage.put(META_KEY, {
-          next: Math.max(count(meta?.next), Number(entries.at(-1).id)),
-          stored: meta == null ? entries.length : count(meta.stored) + missing.length
-        });
+        await storage.put(META_KEY, { next, stored: total });
       }
       return { written: missing.length, skipped: entries.length - missing.length, conflicts };
     };
@@ -79951,7 +79922,7 @@ var init_sponsoredBootstrapGrantStore = __esm({
 });
 
 // shared/resultsAnalysisSample.mjs
-var RESULTS_ANALYSIS_INPUT_VERSION, RESULTS_ANALYSIS_INPUT_LIMITS, compare, compareRows, sampleResultsAnalysis;
+var RESULTS_ANALYSIS_INPUT_VERSION, RESULTS_ANALYSIS_INPUT_LIMITS, compare, compareRows, selectQuestions, sampleResultsAnalysis;
 var init_resultsAnalysisSample = __esm({
   "shared/resultsAnalysisSample.mjs"() {
     RESULTS_ANALYSIS_INPUT_VERSION = 2;
@@ -79968,6 +79939,35 @@ var init_resultsAnalysisSample = __esm({
     });
     compare = (a, b2) => a < b2 ? -1 : a > b2 ? 1 : 0;
     compareRows = (a, b2) => compare(a.participantKey, b2.participantKey) || compare(a.answer, b2.answer) || compare(a.additional || "", b2.additional || "") || compare(a.questionType || "", b2.questionType || "");
+    selectQuestions = (buckets, limit) => {
+      const questions = [...buckets];
+      if (questions.length <= limit) return questions;
+      const candidates = questions.sort(([a, left], [b2, right]) => right.length - left.length || compare(a, b2)).map(([id2, rows]) => ({ id: id2, rows, people: new Set(rows.map((row) => row.participantKey || row)) }));
+      const covered = /* @__PURE__ */ new Set();
+      const selected = [];
+      while (selected.length < limit) {
+        let best = 0;
+        let gain = 0;
+        for (let i = 0; i < candidates.length; i++) {
+          const { people: people2, rows: rows2 } = candidates[i];
+          if (rows2.length <= gain) break;
+          let additional = 0;
+          for (const person2 of people2) if (!covered.has(person2)) additional++;
+          if (additional > gain) {
+            gain = additional;
+            best = i;
+          }
+        }
+        if (!gain) {
+          for (const { id: id3, rows: rows2 } of candidates.slice(0, limit - selected.length)) selected.push([id3, rows2]);
+          break;
+        }
+        const [{ id: id2, rows, people }] = candidates.splice(best, 1);
+        for (const person2 of people) covered.add(person2);
+        selected.push([id2, rows]);
+      }
+      return selected;
+    };
     sampleResultsAnalysis = (questionIds, rows) => {
       const { maxQuestions, maxResponses } = RESULTS_ANALYSIS_INPUT_LIMITS;
       const buckets = new Map(questionIds.map((id2) => [id2, []]));
@@ -79980,7 +79980,7 @@ var init_resultsAnalysisSample = __esm({
         participants.add(row.participantKey || row);
         totalResponses++;
       }
-      const selected = [...buckets.entries()].sort(([a, left], [b2, right]) => (left.length || Infinity) - (right.length || Infinity) || compare(a, b2)).slice(0, maxQuestions);
+      const selected = selectQuestions(buckets, maxQuestions).sort(([a, left], [b2, right]) => (left.length || Infinity) - (right.length || Infinity) || compare(a, b2));
       for (const [, bucket] of selected) bucket.sort(compareRows);
       const sample = [];
       const usage = /* @__PURE__ */ new Map();
@@ -80029,7 +80029,7 @@ var QUADRATIC_ANSWER_RULE, QUADRATIC_READING_RULE;
 var init_promptRules = __esm({
   "shared/promptRules.mjs"() {
     QUADRATIC_ANSWER_RULE = "A quadratic answer is one signed whole-number vote per option, in option order: positive supports, negative opposes and zero is neutral. The squares of the votes add up to at most voiceCredits (99 when unset), and unused credits are allowed.";
-    QUADRATIC_READING_RULE = `${QUADRATIC_ANSWER_RULE} Read stance from the signed votes, not from the credits they cost, and treat an all-zero answer as an explicit neutral answer, not a missing one.`;
+    QUADRATIC_READING_RULE = `${QUADRATIC_ANSWER_RULE} Read stance from the signed votes. The credits measure their cost. A saved all-zero allocation clears the previous answer and supplies no stance.`;
   }
 });
 
@@ -81112,7 +81112,7 @@ var init_resultsAnalysisAnswerValidation = __esm({
 });
 
 // workers/sessionCorsWorker/resultsAnalysisGeneration.js
-var readCoordinatedResultsAnalysisStatusDefault, reserveCoordinatedResultsAnalysisDefault, finalizeCoordinatedResultsAnalysisDefault, decoder9, ANALYSIS_ARTIFACT_VERSION, SOURCE_VERSION, RESULT_SECTION_ORDER, DEFAULT_RESULTS_ANALYSIS_PROVIDER_TIMEOUT_MS, RESULTS_CONTEXT_CHARS, isObj26, hasOwn6, trim18, lower10, getResultsAnalysisSettings, getCanonicalSessionId, publicDraft, applyCurrentArtifactPolicy, parseJsonBytes, ENCRYPTED_ENVELOPE_KEYS, encryptedEnvelopeValueHasContent, isBlankFieldValue, isClearedFieldWithLockFlag, valueLooksEncrypted, valueFromAnswerLike, FIELD_MASKS, withoutFieldMask, rowLooksLocked, VALIDATED_QUESTION_TYPES, normalizeQuestionPrompt, normalizeQuestionType5, normalizeAnalysisRatingScale, normalizeSubmittedAt, enabledSectionsFromSettings, normalizeRequestedSections, resolveResultsAnalysisCapability, participantDigest, normalizeQuestionRecord, isNewerResponseRow, normalizeSanitizedRows, toResponseRow, ANSWER_READ_SLICE, ANSWER_READ_SLICE_BYTES, answerSlices, keptAnswer, readWorkerCanonicalResultsAnalysisSource, MIB2, snapshotLimitText, SNAPSHOT_CHANGED, loadWorkerCanonicalResultsAnalysisSource, loadAdminSnapshotResultsAnalysisSource, sourceKindFromBody, resolveResultsAnalysisSource, normalizeProviderResponse, resolveAnalysisAiPayload, withTimeout, callResultsAnalysisProvider, normalizeGeneratedArtifact, buildSourceDescriptor, buildReservationKey, filterDraftForStatus, summarizeReservation, analysisEligibility, summarizeActiveState, summarizeFailureState, buildResultsAnalysisStatusBody, readResultsAnalysisAdminStatus, readKeptResultsAnalysisDraft, generateResultsAnalysisDraft, maybeTriggerAutomaticResultsAnalysis, runQueuedAutomaticResultsAnalysisJob, normalizedResultsProfile, resolveResultsVisibility, aggregateResultsEnabled, evaluateResultsAnalysisViewerEligibility, readPublishedResultsAnalysisArtifact;
+var readCoordinatedResultsAnalysisStatusDefault, reserveCoordinatedResultsAnalysisDefault, finalizeCoordinatedResultsAnalysisDefault, decoder9, ANALYSIS_ARTIFACT_VERSION, SOURCE_VERSION, RESULT_SECTION_ORDER, DEFAULT_RESULTS_ANALYSIS_PROVIDER_TIMEOUT_MS, RESULTS_CONTEXT_CHARS, isObj26, hasOwn6, trim18, lower10, getResultsAnalysisSettings, getCanonicalSessionId, publicDraft, applyCurrentArtifactPolicy, parseRequiredPayload, ENCRYPTED_ENVELOPE_KEYS, encryptedEnvelopeValueHasContent, isBlankFieldValue, isClearedFieldWithLockFlag, valueLooksEncrypted, valueFromAnswerLike, FIELD_MASKS, withoutFieldMask, rowLooksLocked, VALIDATED_QUESTION_TYPES, normalizeQuestionPrompt, normalizeQuestionType5, normalizeAnalysisRatingScale, normalizeSubmittedAt, enabledSectionsFromSettings, normalizeRequestedSections, resolveResultsAnalysisCapability, participantDigest, normalizeQuestionRecord, isNewerResponseRow, normalizeSanitizedRows, toResponseRow, ANSWER_READ_SLICE, ANSWER_READ_SLICE_BYTES, answerSlices, keptAnswer, readWorkerCanonicalResultsAnalysisSource, MIB2, snapshotLimitText, SNAPSHOT_CHANGED, loadWorkerCanonicalResultsAnalysisSource, loadAdminSnapshotResultsAnalysisSource, sourceKindFromBody, resolveResultsAnalysisSource, normalizeProviderResponse, resolveAnalysisAiPayload, callResultsAnalysisProvider, normalizeGeneratedArtifact, buildSourceDescriptor, buildReservationKey, filterDraftForStatus, summarizeReservation, analysisEligibility, summarizeActiveState, summarizeFailureState, buildResultsAnalysisStatusBody, readAnalysisStatus, readResultsAnalysisAdminStatus, readKeptResultsAnalysisDraft, generateResultsAnalysisDraft, maybeTriggerAutomaticResultsAnalysis, runQueuedAutomaticResultsAnalysisJob, normalizedResultsProfile, resolveResultsVisibility, aggregateResultsEnabled, evaluateResultsAnalysisViewerEligibility, readPublishedResultsAnalysisArtifact;
 var init_resultsAnalysisGeneration = __esm({
   "workers/sessionCorsWorker/resultsAnalysisGeneration.js"() {
     init_aiRequestPolicy();
@@ -81174,12 +81174,11 @@ var init_resultsAnalysisGeneration = __esm({
       exposure: normalizedResultsProfile(config)?.exposure,
       sections: normalizeRequestedSections([], getResultsAnalysisSettings(config))
     });
-    parseJsonBytes = (bytes3) => {
-      try {
-        return JSON.parse(decoder9.decode(bytes3 || new Uint8Array()));
-      } catch {
-        return null;
-      }
+    parseRequiredPayload = (bytes3) => {
+      if (!bytes3?.length) throw new Error("Missing results analysis payload.");
+      const payload = JSON.parse(decoder9.decode(bytes3));
+      if (!isObj26(payload)) throw new Error("Invalid results analysis payload.");
+      return payload;
     };
     ENCRYPTED_ENVELOPE_KEYS = /* @__PURE__ */ new Set([
       "ciphertext",
@@ -81541,8 +81540,7 @@ var init_resultsAnalysisGeneration = __esm({
           if (trustedId) candidates.push({ ...version2, resourceId: trustedId, withheld: true });
           continue;
         }
-        const payload = parseJsonBytes(await readQuestionPayload(metadata));
-        if (!isObj26(payload)) continue;
+        const payload = parseRequiredPayload(await readQuestionPayload(metadata));
         if (!compareIdentity({ slug, config, suppliedSlug: payload.sessionSlug, suppliedSessionId: payload.sessionId || payload.sessionIdHex })) continue;
         const payloadId = trim18(payload.id || payload.questionId || payload.questionID);
         const normalized2 = normalizeQuestionRecord({
@@ -81586,11 +81584,7 @@ var init_resultsAnalysisGeneration = __esm({
             if (metadataAccessMatchesPublishedAudience(metadata, config)) lockedCount += 1;
             continue;
           }
-          const payload = parseJsonBytes(await readResponsePayload(metadata));
-          if (!isObj26(payload)) {
-            excludedCount += 1;
-            continue;
-          }
+          const payload = parseRequiredPayload(await readResponsePayload(metadata));
           responseRows.push(toResponseRow(metadata, keptAnswer(payload, budget), config));
         }
       }
@@ -81739,20 +81733,6 @@ var init_resultsAnalysisGeneration = __esm({
         ...provider === "custom" && trim18(providerEntry.rpcUrl) ? { rpcUrl: trim18(providerEntry.rpcUrl) } : {}
       };
     };
-    withTimeout = async (promise, timeoutMs, message) => {
-      const ms = Math.max(1e3, Number(timeoutMs || 0) || DEFAULT_RESULTS_ANALYSIS_PROVIDER_TIMEOUT_MS);
-      let timer;
-      try {
-        return await Promise.race([
-          promise,
-          new Promise((_, reject) => {
-            timer = setTimeout(() => reject(new Error(message)), ms);
-          })
-        ]);
-      } finally {
-        clearTimeout(timer);
-      }
-    };
     callResultsAnalysisProvider = async ({ env, slug, config, prompt, headers: headers2, deps } = {}) => {
       const payload = resolveAnalysisAiPayload({ config, prompt });
       const aiRequest = (deps?.normalizeAiRequestPayload || normalizeAiRequestPayload)({ payload });
@@ -81762,8 +81742,8 @@ var init_resultsAnalysisGeneration = __esm({
         return { ok: false, status: 400, error: "Model not allowed for provider" };
       }
       const secrets = await (deps?.getSessionSecrets ? deps.getSessionSecrets(env, slug) : getSessionSecrets(env, slug)) || {};
-      const proxyArgs = { payload, secrets, config, baseHeaders: headers2 };
-      let response3;
+      const controller = new AbortController();
+      const proxyArgs = { payload, secrets, config, baseHeaders: headers2, signal: controller.signal };
       const fetchImpl = deps?.fetch || globalThis.fetch?.bind(globalThis);
       const { safeFetch } = createOutboundUrlSafetyHelpersWithWorkerDeps({ deps: { fetch: fetchImpl } });
       const proxyDeps = { fetch: fetchImpl, safeFetch, json: deps?.json || json };
@@ -81773,8 +81753,19 @@ var init_resultsAnalysisGeneration = __esm({
         if (provider === "custom") return (deps?.proxyCustomRPC || ((args) => proxyCustomRPC({ ...args, deps: proxyDeps })))({ ...proxyArgs, auth: { scopes: { ai: true, custom_rpc: true } } });
         return (deps?.proxyOpenAI || ((args) => proxyOpenAI({ ...args, deps: proxyDeps })))(proxyArgs);
       };
-      response3 = await withTimeout(runProvider(), deps?.resultsAnalysisProviderTimeoutMs, "AI results analysis generation timed out.");
-      return normalizeProviderResponse(response3, Number(deps?.now?.() ?? Date.now()));
+      const timeout = Math.max(1e3, Number(deps?.resultsAnalysisProviderTimeoutMs) || DEFAULT_RESULTS_ANALYSIS_PROVIDER_TIMEOUT_MS);
+      const timer = setTimeout(() => controller.abort(), timeout);
+      let result;
+      try {
+        const response3 = await runProvider();
+        result = await normalizeProviderResponse(response3, Number(deps?.now?.() ?? Date.now()));
+      } catch (error) {
+        if (!controller.signal.aborted) throw error;
+      } finally {
+        clearTimeout(timer);
+      }
+      if (controller.signal.aborted) throw new Error("AI results analysis generation timed out.");
+      return result;
     };
     normalizeGeneratedArtifact = ({ value, source, sections, generatedAt, model = "" }) => {
       const validationSource = {
@@ -81864,9 +81855,24 @@ var init_resultsAnalysisGeneration = __esm({
         }
       };
     };
-    readResultsAnalysisAdminStatus = async ({ env, slug, config, includeDraft = true, deps } = {}) => {
+    readAnalysisStatus = async ({ env, slug, shared = false, deps }) => {
       const readStatus = deps?.readCoordinatedResultsAnalysisStatus || readCoordinatedResultsAnalysisStatusDefault;
-      const coordinatorState = await readStatus({ env, slug });
+      let result;
+      try {
+        result = await readStatus({ env, slug, ...shared ? { shared } : {} });
+      } catch {
+      }
+      if (result?.ok === true && isObj26(result.state)) return result;
+      return {
+        ok: false,
+        status: result?.status >= 400 && result.status <= 599 ? result.status : 503,
+        error: trim18(result?.error) || "Results analysis status is unavailable; retry.",
+        ...Number.isFinite(result?.retryAfterMs) && result.retryAfterMs > 0 ? { retryAfterMs: result.retryAfterMs } : {}
+      };
+    };
+    readResultsAnalysisAdminStatus = async ({ env, slug, config, includeDraft = true, deps } = {}) => {
+      const coordinatorState = await readAnalysisStatus({ env, slug, deps });
+      if (!coordinatorState.ok) return coordinatorState;
       return buildResultsAnalysisStatusBody({ slug, config, coordinatorState, includeDraft });
     };
     readKeptResultsAnalysisDraft = async ({ env, slug, config, requestId = "", deps } = {}) => {
@@ -81887,8 +81893,8 @@ var init_resultsAnalysisGeneration = __esm({
       let coordinatorStateForRetry = null;
       if (trigger === "manual" && !["manual", "both"].includes(settings.generationMode)) {
         if (settings.generationMode === "automatic") {
-          const readStatusForRetry = deps?.readCoordinatedResultsAnalysisStatus || readCoordinatedResultsAnalysisStatusDefault;
-          coordinatorStateForRetry = await readStatusForRetry({ env, slug });
+          coordinatorStateForRetry = await readAnalysisStatus({ env, slug, deps });
+          if (!coordinatorStateForRetry.ok) return { ...coordinatorStateForRetry, jobState: "failed", capability };
         }
         const hasPriorFailure = !!coordinatorStateForRetry?.state?.lastFailure;
         if (!hasPriorFailure) {
@@ -82036,9 +82042,8 @@ var init_resultsAnalysisGeneration = __esm({
       if (!["automatic", "both"].includes(settings.generationMode)) return { ok: true, skipped: true, reason: "automatic_disabled" };
       const capability = resolveResultsAnalysisCapability({ config });
       if (!capability.automatic.supported) return { ok: true, skipped: true, reason: capability.automatic.reason };
-      const readStatus = deps?.readCoordinatedResultsAnalysisStatus || readCoordinatedResultsAnalysisStatusDefault;
-      const status = await readStatus({ env, slug });
-      if (!status?.ok) return { ok: false, status: status?.status || 503, jobState: "failed", error: status?.error || "Results analysis status is unavailable; retry." };
+      const status = await readAnalysisStatus({ env, slug, deps });
+      if (!status.ok) return { ...status, jobState: "failed" };
       const failure4 = status?.state?.lastFailure;
       if (failure4?.trigger === "automatic" && !(Number(failure4.nextAttemptAtMs) <= Number(deps?.now?.() ?? Date.now()))) {
         return { ok: true, skipped: true, reason: "automatic_paused_after_failure" };
@@ -82107,8 +82112,8 @@ var init_resultsAnalysisGeneration = __esm({
       return { ok: true, visibility };
     };
     readPublishedResultsAnalysisArtifact = async ({ env, slug, config, includeSnapshot = true, deps } = {}) => {
-      const readStatus = deps?.readCoordinatedResultsAnalysisStatus || readCoordinatedResultsAnalysisStatusDefault;
-      const coordinatorState = await readStatus({ env, slug, shared: true });
+      const coordinatorState = await readAnalysisStatus({ env, slug, shared: true, deps });
+      if (!coordinatorState.ok) return coordinatorState;
       const lastGood = publicDraft(coordinatorState?.state?.lastGood, config);
       if (!lastGood?.artifact) {
         return {
@@ -98721,7 +98726,7 @@ var createAgentServices = ({ env, agentEnv, deps }) => {
         principal: { kind: "evm_address", address: ctx.address }
       });
     },
-    async storage(path, { method = "GET", body, headers: headers2 = {} } = {}) {
+    async storage(path, { method = "GET", body, headers: headers2 = {}, hostedAnswerAtMs } = {}) {
       const { config } = await current();
       if (!ctx.address) throw authorityError("agent_credential_required", 401);
       const url = new URL(path, ctx.origin);
@@ -98756,6 +98761,7 @@ var createAgentServices = ({ env, agentEnv, deps }) => {
         expectedAuthority: expectedAuthority(),
         baseHeaders: {},
         // Agent answers are checked against the question read for them (onChainResponses.mjs).
+        hostedAnswerAtMs,
         answersChecked: url.pathname === "/storage/upload" && checkedAnswers
       });
     },
@@ -102978,11 +102984,13 @@ async function loadAgentQuestionAnswerState({ env = {}, context = {}, questions 
     if (!submittedStatuses.has(safeString(record7.status))) return;
     const ref = agentQuestionAnswerRef(record7.sessionSlug, record7.questionId);
     if (!questionByRef.has(ref)) return;
+    const myAnswer = submitRecordAnswerForAgent(record7);
+    if (isClearedQuadraticAnswer(questionByRef.get(ref), myAnswer.value)) return;
     answeredByRef.set(ref, {
       answeredByUser: true,
       answeredAt: safeString(record7.createdAt),
       answerStatus: safeString(record7.status),
-      myAnswer: submitRecordAnswerForAgent(record7)
+      myAnswer
     });
   });
   return {
@@ -105674,6 +105682,7 @@ async function handleChildSessionRequest({ env = {}, context = {}, input = {} } 
 }
 
 // workers/sessionCorsWorker/agent/results.mjs
+init_answerValue();
 init_submittedResults();
 init_sessionPolicyLoader();
 init_runtimePrimitives();
@@ -107213,14 +107222,18 @@ function demoAgentResultsRecords(questions = []) {
     })
   );
 }
+async function loadVisibleSubmittedAnswers(env, sessionSlug, questions) {
+  const visible = new Map(questions.map((question) => [question.questionId, question]));
+  const rows = await loadSubmittedResultRecords(env, sessionSlug);
+  return selectCurrentSubmittedAnswers(rows.filter((row) => visible.has(row.questionId))).filter((row) => !isClearedQuadraticAnswer(visible.get(row.questionId), row.answer?.value));
+}
 async function loadAgentResultsDataset({ env = {}, context = {}, input = {} } = {}) {
   const sessionSlug = sanitizeSessionSlug(context.session?.sessionSlug || input.sessionSlug);
   const loaded = await loadPublicQuestionsForHandoff({ env, context });
   const questions = loaded.questions.filter((q) => q.answerable !== false && !q.locked && !q.encrypted);
-  const visibleIds = new Set(questions.map((q) => q.questionId));
   const demo = agentBoolean(input.demo);
   const sourceQuestions = demo ? demoAgentResultsQuestions(questions) : questions;
-  const sourceRecords = demo ? demoAgentResultsRecords(sourceQuestions) : await loadSubmittedResultRecords(env, sessionSlug).then((rows) => selectCurrentSubmittedAnswers(rows.filter((row) => visibleIds.has(row.questionId))));
+  const sourceRecords = demo ? demoAgentResultsRecords(sourceQuestions) : await loadVisibleSubmittedAnswers(env, sessionSlug, questions);
   return {
     sessionSlug,
     questions,
@@ -107307,10 +107320,7 @@ async function buildAgentTopicMap2({ env = {}, context = {}, input = {} } = {}) 
   const sessionSlug = sanitizeSessionSlug(context.session?.sessionSlug || input.sessionSlug);
   const demo = agentBoolean(input.demo);
   const questions = demo ? [] : (await loadPublicQuestionsForHandoff({ env, context })).questions.filter((q) => q.answerable !== false && !q.locked && !q.encrypted);
-  const visibleIds = new Set(questions.map((q) => q.questionId));
-  const records = demo ? [] : selectCurrentSubmittedAnswers(
-    (await loadSubmittedResultRecords(env, sessionSlug)).filter((row) => visibleIds.has(row.questionId))
-  );
+  const records = demo ? [] : await loadVisibleSubmittedAnswers(env, sessionSlug, questions);
   const sourceQuestions = demo ? [
     {
       questionId: "demo-topic-q-1",
@@ -112922,6 +112932,8 @@ init_recoveryKey();
 init_deployHelperCore();
 init_storageEnvelopeEncryption();
 init_sessionBackupImport();
+init_storageRefNormalization();
+init_sessionAgentHistory();
 init_stringCoercion();
 init_storageRouteExecution();
 init_storageBackupRevision();
@@ -112930,6 +112942,13 @@ var encoder11 = new TextEncoder();
 var CHUNK_BYTES = 256 * 1024;
 var fail13 = (message, status = 409, reason) => {
   throw Object.assign(new Error(message), { status, ...reason ? { reason } : {} });
+};
+var missingPayload = () => fail13("A backup payload is missing or unreadable. Retry the export from the start.", 503, "backup_session_changed");
+var noteCoverage = async (position, id2, direction) => {
+  const hash2 = BigInt("0x" + await sha256Hex(id2));
+  const prior = BigInt("0x" + position.coverage.digest);
+  position.coverage.digest = BigInt.asUintN(256, prior + BigInt(direction) * hash2).toString(16);
+  position.coverage.balance += direction;
 };
 var digestBytes = async (bytes3) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes3))].map((v) => v.toString(16).padStart(2, "0")).join("");
 var BULK_KEYS = 100;
@@ -112963,26 +112982,34 @@ var bulkReader = async ({ index, slug, phase, prefix, keys, room }) => {
     }
   };
   const sizes = /* @__PURE__ */ new Map();
-  if (phase !== 3) await getMany(keys);
+  const indexed = /* @__PURE__ */ new Set();
+  const retryResources = [];
+  if (phase !== 3 && phase !== 5) await getMany(keys);
   else if (keys.length) {
     const ids = keys.map((key) => key.slice(prefix.length));
     await Promise.all([...BACKUP_RESOURCES].map(async (resource) => {
       const names2 = ids.map((id2) => buildIndexKey({ slug, resource, id: id2 }));
       const got = await bulkGet(names2);
-      if (got) ids.forEach((id2, n2) => {
+      if (!got) {
+        retryResources.push(resource);
+        return;
+      }
+      ids.forEach((id2, n2) => {
         let metadata = null;
         try {
           metadata = JSON.parse(got.get(names2[n2]) ?? "null");
         } catch {
           metadata = null;
         }
-        const size = Number(metadata?.size);
-        if (metadata?.id === id2 && Number.isSafeInteger(size) && size >= 0) sizes.set(keys[n2], Math.ceil(size * 4 / 3) + 65536);
+        if (metadata?.id !== id2) return;
+        indexed.add(id2);
+        const size = Number(metadata.size);
+        if (phase === 3 && Number.isSafeInteger(size) && size >= 0) sizes.set(keys[n2], Math.ceil(size * 4 / 3) + 65536);
       });
     }));
   }
   const queue = keys.filter((key) => sizes.has(key));
-  return async (key) => {
+  const read = async (key) => {
     const at = values.has(key) ? -1 : queue.indexOf(key);
     if (at >= 0) {
       let end = at;
@@ -112997,6 +113024,14 @@ var bulkReader = async ({ index, slug, phase, prefix, keys, room }) => {
     values.delete(key);
     return value;
   };
+  const hasRecord = async (id2) => {
+    if (indexed.has(id2)) return true;
+    for (const resource of retryResources) {
+      if (await index.get(buildIndexKey({ slug, resource, id: id2 })) != null) return true;
+    }
+    return false;
+  };
+  return { read, hasRecord };
 };
 var exportSessionBackup = async ({ env, slug, expectedAuthority, cursor = "", settle = settleAfterLease }) => {
   const keySlug = sessionSlugStorageKey(slug);
@@ -113039,20 +113074,30 @@ var exportSessionBackup = async ({ env, slug, expectedAuthority, cursor = "", se
   }
   const chats = Array.isArray(coordinator.sessionAgentHistory) ? coordinator.sessionAgentHistory : [];
   const historyThrough = parsed.continuation ? String(parsed.continuation.historyThrough || "") : chats.at(-1)?.id || "";
-  coordinator.sessionAgentHistory = chats.filter((chat) => chat.id <= historyThrough);
+  const first = Math.max(0, chats.length - SESSION_AGENT_HISTORY_LIMITS.stored);
+  const historyFrom = parsed.continuation ? String(parsed.continuation.historyFrom || "") : chats[first]?.id || "";
+  coordinator.sessionAgentHistory = chats.filter((chat) => chat.id >= historyFrom && chat.id <= historyThrough);
+  if (coordinator.sessionAgentHistory.length > SESSION_AGENT_HISTORY_LIMITS.stored) {
+    fail13("Too many chats in this backup. Restart the export.", 409, "backup_session_changed");
+  }
   const position = parsed.continuation || {
     phase: 0,
     listCursor: "",
     lastKey: "",
     chunk: -1,
     pageNumber: 0,
+    historyFrom,
     historyThrough,
+    coverage: { digest: "0", balance: 0 },
     exportedAt: (/* @__PURE__ */ new Date()).toISOString(),
     writeRevision: current.body.writeRevision,
     leaseSince: current.body.leaseSince,
     configDigest: await sha256Hex(JSON.stringify(coordinator)),
     counts: { records: 0, payloads: 0, owners: 0, hidden: 0, bytes: 0 }
   };
+  if (!Number.isSafeInteger(position.coverage?.balance) || !/^[a-f0-9]{1,64}$/.test(position.coverage?.digest || "")) {
+    fail13("Backup cursor is obsolete. Restart the export.", 409, "backup_cursor_invalid");
+  }
   const changedSince = (result) => position.writeRevision !== result.body.writeRevision || position.leaseSince !== result.body.leaseSince;
   const nextCursor = () => signBackupCursor(storageExportCursor({ prefix, sessionId, continuation: position }), env);
   if (position.configDigest !== await sha256Hex(JSON.stringify(coordinator))) fail13("Session config changed during backup. Restart the export.", 409, "backup_session_changed");
@@ -113125,11 +113170,13 @@ var exportSessionBackup = async ({ env, slug, expectedAuthority, cursor = "", se
     if (position.chunk === -1) {
       if (!append({ kind: "payload", id: id2, size: bytes3.length, sha256: sha2564, chunkCount, ...metadata ? { metadata } : {}, ...target ? { target } : {} })) return false;
       position.chunk = 0;
-    }
+      position.chunkDigest = sha2564;
+    } else if (position.chunkDigest !== sha2564) missingPayload();
     for (; position.chunk < chunkCount; position.chunk += 1) {
       if (!append({ kind: "chunk", id: id2, index: position.chunk, base64url: bytesToBase64url2(bytes3.subarray(position.chunk * CHUNK_BYTES, (position.chunk + 1) * CHUNK_BYTES)), ...target ? { target } : {} })) return false;
     }
     position.chunk = -1;
+    delete position.chunkDigest;
     if (!target) {
       position.counts.payloads += 1;
       position.counts.bytes += bytes3.length;
@@ -113160,7 +113207,8 @@ var exportSessionBackup = async ({ env, slug, expectedAuthority, cursor = "", se
     const keys = r2 ? listed.objects?.map(({ key }) => key) : listed.keys?.map(({ name }) => name);
     if (!Array.isArray(keys)) fail13("Backup storage listing is unavailable.", 503);
     keys.sort();
-    const read = r2 ? null : await bulkReader({
+    if (position.chunk !== -1 && !keys.includes(position.lastKey)) missingPayload();
+    const { read, hasRecord } = await bulkReader({
       index,
       slug,
       phase: position.phase,
@@ -113174,26 +113222,47 @@ var exportSessionBackup = async ({ env, slug, expectedAuthority, cursor = "", se
       if (rows >= STORAGE_EXPORT_PAGE_LIMITS.rows || budget.remaining < 16) break outer;
       if (position.phase === 3 || position.phase === 5) {
         const id2 = key.slice(paths[position.phase].length);
-        const raw = read ? await read(key) : await index.get(buildPayloadKey({ slug, id: id2 }));
+        const raw = r2 ? await index.get(buildPayloadKey({ slug, id: id2 })) : await read(key);
+        if (!r2 && raw == null) missingPayload();
         if (r2 && raw != null) {
+          if (position.chunk !== -1) missingPayload();
           position.lastKey = key;
+          rows += 1;
           continue;
         }
-        const metadata = raw != null ? JSON.parse(raw).metadata : { id: id2 };
+        let metadata;
+        try {
+          metadata = raw != null ? JSON.parse(raw)?.metadata : { id: id2 };
+        } catch {
+          missingPayload();
+        }
+        if (!metadata?.id || !isSafeCloudflareStorageRefId(id2)) missingPayload();
+        const indexed = await hasRecord(id2);
+        if (indexed && metadata.id !== id2) missingPayload();
         const bytes3 = r2 || getStorageR2Binding(env) || toStr6(metadata?.id).trim() !== id2 ? await readStoredCloudflarePayloadBytes({ env, index, slug, metadata, strict: true }) : kvPayloadBytes(raw);
-        if (!bytes3) fail13("A backup payload is missing or unreadable.", 503);
+        if (!bytes3) missingPayload();
         const priorKey = position.lastKey;
         position.lastKey = key;
-        if (!await payload(id2, bytes3, metadata)) {
+        if (!await payload(id2, bytes3, metadata.id === id2 ? metadata : { ...metadata, id: id2 })) {
           if (position.chunk === -1) position.lastKey = priorKey;
           break outer;
         }
+        if (indexed) await noteCoverage(position, id2, 1);
       } else {
-        const value = read ? await read(key) : await index.get(key);
+        const value = await read(key);
         if (value == null) fail13("A storage record changed during backup. Restart the export.", 409, "backup_session_changed");
-        const metadata = position.phase === 4 ? JSON.parse(value) : null;
+        let metadata = null;
+        if (position.phase === 4) {
+          try {
+            metadata = JSON.parse(value);
+          } catch {
+            missingPayload();
+          }
+          if (!BACKUP_RESOURCES.has(metadata?.resource) || !isSafeCloudflareStorageRefId(metadata?.id) || key !== buildIndexKey({ slug, resource: metadata.resource, id: metadata.id })) missingPayload();
+        }
         const entry2 = metadata ? { kind: "record", key, id: metadata.id, resource: metadata.resource, metadata } : { kind: position.phase === 1 ? "hidden" : "owner", key, value };
         if (!append(entry2)) break outer;
+        if (metadata) await noteCoverage(position, metadata.id, -1);
         position.counts[metadata ? "records" : position.phase === 1 ? "hidden" : "owners"] += 1;
         position.lastKey = key;
       }
@@ -113210,6 +113279,7 @@ var exportSessionBackup = async ({ env, slug, expectedAuthority, cursor = "", se
       position.lastKey = "";
     }
   }
+  if (position.phase === paths.length && (position.chunk !== -1 || position.coverage.balance !== 0 || position.coverage.digest !== "0")) missingPayload();
   manifest.complete = position.phase === paths.length;
   if (!manifest.complete) {
     position.pageNumber += 1;
@@ -113479,7 +113549,8 @@ var exportSessionAgent = async ({ env, slug, config, address: address3, deps = {
             }
           }
         });
-        return storageRead ? { text: found?.ok ? resultsText(found.artifact) : "" } : null;
+        if (!storageRead || !found?.ok && found?.status !== 404) return null;
+        return { text: found?.ok ? resultsText(found.artifact) : "" };
       } catch {
         return null;
       }
@@ -114445,7 +114516,7 @@ var dispatchAdminResultsAnalysisStatusRequest = async ({
     includeDraft: readIncludeDraft(request),
     deps
   });
-  return deps?.json?.(body, 200, headers2);
+  return deps?.json?.(body, body?.ok ? 200 : body?.status || 503, headers2);
 };
 
 // workers/sessionCorsWorker/resultsAnalysisArtifactDispatch.js
@@ -114501,7 +114572,12 @@ var dispatchResultsAnalysisArtifactRequest = async ({
     deps
   });
   if (!result?.ok) {
-    return deps?.json?.({ ok: false, error: result?.error || "No generated results analysis artifact is available yet.", jobState: result?.jobState }, result?.status || 404, responseHeaders);
+    return deps?.json?.({
+      ok: false,
+      error: result?.error || "Results analysis status is unavailable; retry.",
+      jobState: result?.jobState,
+      ...result?.retryAfterMs ? { retryAfterMs: result.retryAfterMs } : {}
+    }, result?.status || 503, responseHeaders);
   }
   return deps?.json?.(result, 200, responseHeaders);
 };

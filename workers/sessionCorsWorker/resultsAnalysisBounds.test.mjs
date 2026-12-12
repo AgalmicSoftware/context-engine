@@ -363,6 +363,58 @@ test('unreadable latest answer metadata cannot silently select the participant o
   }
 });
 
+test('missing latest payload blocks generation and keeps the last good draft until the read recovers', async () => {
+  const slug = 'session-a';
+  for (const storage of [{}, { CE_STORAGE_R2: { get: async () => null } }]) {
+    const history = readableHistory();
+    const stamp = { responder: '0x' + '1'.padStart(40, '0'), questionId: 'q1', sessionId: config.sessionId };
+    const { get, list } = history.index;
+    // As on upload, the listing lets the first pass leave the older answer unread.
+    history.index.list = async (options) => {
+      const page = await list(options);
+      for (const item of page.keys) {
+        if (/:(newest|response-0000)$/.test(item.name)) item.metadata = { ...stamp, createdAt: JSON.parse(await get(item.name)).createdAt };
+      }
+      return page;
+    };
+    const env = { ...storage, CE_STORAGE_INDEX_KV: history.index };
+    const values = new Map();
+    const durable = { get: async (key) => structuredClone(values.get(key)), put: async (key, value) => values.set(key, structuredClone(value)),
+      delete: async (key) => values.delete(key), transaction: async (callback) => callback(durable) };
+    const coordinator = new SessionWriteCoordinator({ storage: durable }, env);
+    env.CE_SESSION_COORDINATOR = { idFromName: (name) => name, get: () => ({ fetch: (url, init) => coordinator.fetch(new Request(url, init)) }) };
+    const calls = [];
+    const build = (requestId) => generateResultsAnalysisDraft({ env, slug, config, body: { requestId, refresh: true },
+      deps: { generateAnalysisArtifact: async ({ source }) => {
+        calls.push(source.aiSnapshot.responses.map((row) => row.answer));
+        return { ok: true, value: { breakdown: { summary: { overview: 'Saved.' } } } };
+      } },
+    });
+    const initial = await build('initial');
+    assert.equal(initial.ok, true);
+    history.put('responses', 'newest', { ...history.identity, questionId: 'q1', answer: 'Updated answer' },
+      { ...stamp, createdAt: '2026-09-18T00:00:00.000Z' });
+    for (const id of ['newest', 'qmeta']) {
+      const missing = buildPayloadKey({ slug, id });
+      history.index.get = async (key) => {
+        const result = await get(key);
+        if (Array.isArray(key) && result.has(missing)) result.set(missing, null);
+        return key === missing ? null : result;
+      };
+      const blocked = await build('refresh');
+      assert.equal(blocked.status, 503);
+      assert.equal(calls.length, 1);
+      const { state } = await readResultsAnalysisAdminStatus({ env, slug, config });
+      assert.equal(state.lastGood.draftId, initial.draft.draftId);
+    }
+    history.index.get = get;
+    assert.equal((await build('refresh')).ok, true);
+    assert.equal(calls.length, 2);
+    assert.ok(calls[1].includes('Updated answer'));
+    assert.ok(!calls[1].includes('View 0'));
+  }
+});
+
 // With R2 bound, a payload R2 lacks is read from KV, where it was kept before.
 test('a failed answer read fails the snapshot rather than dropping the answer', async () => {
   for (const storage of [{}, { CE_STORAGE_R2: { get: async () => null } }]) {

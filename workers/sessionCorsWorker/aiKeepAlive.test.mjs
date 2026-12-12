@@ -9,28 +9,13 @@ const CORS = { 'Access-Control-Allow-Origin': 'https://site.example' };
 const jsonResponse = (body, status = 200, headers = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
 
-// Reads a streamed body as it arrives: what had come by the time `settle` resolves, and all of it.
-const readAll = async (response, settle) => {
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let text = '';
-  let early = null;
-  void settle?.then(() => { early = text; });
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    text += decoder.decode(value, { stream: true });
-  }
-  return { text, early };
-};
-
 test('answers as before when the caller does not ask to be kept busy', async () => {
   const reply = jsonResponse({ completion: 'hi' });
   assert.equal(await answerAiCall({ prompt: 'x' }, async () => reply, CORS), reply);
   assert.equal(await answerAiCall({ prompt: 'x', keepAlive: 'yes' }, async () => reply, CORS), reply);
 });
 
-test('answers at once with a 200 and spaces, then the reply, which still parses as before', async () => {
+test('answers at once with a 200 and spaces, then the reply, which still parses as before', { timeout: 5000 }, async (t) => {
   let finish;
   const pending = new Promise((resolve) => { finish = resolve; });
   const response = keepAliveAiResponse(() => pending, CORS, { intervalMs: 5 });
@@ -40,11 +25,20 @@ test('answers at once with a 200 and spaces, then the reply, which still parses 
   assert.equal(response.headers.get('Access-Control-Allow-Origin'), 'https://site.example');
   // Uncompressed, so no compressor on the way holds the spaces back.
   assert.equal(response.headers.get('Cache-Control'), 'no-store, no-transform');
-  const waited = new Promise((resolve) => setTimeout(resolve, 40));
-  const reading = readAll(response, waited);
-  await waited;
-  finish(jsonResponse({ completion: 'the analysis', raw: { model: 'gpt-x' } }));
-  const { text, early } = await reading;
+  // Release the provider when three spaces actually arrive. A busy test host
+  // may process fewer than three timer ticks in a fixed wall-clock window.
+  const reply = jsonResponse({ completion: 'the analysis', raw: { model: 'gpt-x' } });
+  t.after(() => finish(reply));
+  const decoder = new TextDecoder();
+  let text = '';
+  let early = '';
+  for await (const chunk of response.body) {
+    text += decoder.decode(chunk, { stream: true });
+    if (!early && text.length >= 3) {
+      early = text;
+      finish(reply);
+    }
+  }
   assert.match(early, /^ {3,}$/, 'several spaces while the provider worked');
   assert.match(text, /^ +\{/);
   assert.deepEqual(JSON.parse(text), { completion: 'the analysis', raw: { model: 'gpt-x' } });

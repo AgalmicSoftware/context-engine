@@ -112,7 +112,7 @@ export const createAgentServices = ({ env, agentEnv, deps }) => {
       return readCoordinatedWorkerGroupMemberships({ env, slug: ctx.slug, sessionId: ctx.sessionId,
         principal: { kind: 'evm_address', address: ctx.address } });
     },
-    async storage(path, { method = 'GET', body, headers = {} } = {}) {
+    async storage(path, { method = 'GET', body, headers = {}, hostedAnswerAtMs } = {}) {
       const { config } = await current();
       if (!ctx.address) throw authorityError('agent_credential_required', 401);
       const url = new URL(path, ctx.origin);
@@ -133,7 +133,7 @@ export const createAgentServices = ({ env, agentEnv, deps }) => {
       return deps.storageRoute({ path: url.pathname, method, request, env, config: ctx.config, slug: ctx.slug,
         uploaderAddress: ctx.address, authScopes: ctx.scopes, agentKey: agentKey(), expectedAuthority: expectedAuthority(), baseHeaders: {},
         // Agent answers are checked against the question read for them (onChainResponses.mjs).
-        answersChecked: url.pathname === '/storage/upload' && checkedAnswers });
+        hostedAnswerAtMs, answersChecked: url.pathname === '/storage/upload' && checkedAnswers });
     },
     async faucet() {
       const { config } = await current();

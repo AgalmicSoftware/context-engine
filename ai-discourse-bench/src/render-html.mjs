@@ -3420,9 +3420,7 @@ const renderParticipantsList = (report) => {
   });
 };
 
-const renderSnapshotJson = (report) => {
-  const ceExport = buildContextEnginePolisExport(report);
-  const analysisInput = buildSecondPassAnalysisInput(report);
+const renderSnapshotJson = (report, ceExport, analysisInput) => {
   const renderedDebateTopics = normalizeAnalysisTopicCircles(report);
   const sectionRows = [
     ['report', 'Report', 'Available', `${report.counts?.questions || 0} statements / ${report.counts?.models || 0} participants`],
@@ -3497,22 +3495,15 @@ const renderSnapshotJson = (report) => {
           </table>
         </div>
         <div class="aidb-raw-json-panels">
-          <details class="aidb-json-details htmlReportJsonDetails rawResultsJsonDetails">
-            <summary>Embedded Snapshot JSON</summary>
-            <div class="jsonContainer"><pre class="jsonDisplay">${escapeHtml(JSON.stringify(report, null, 2))}</pre></div>
-          </details>
-          <details class="aidb-json-details htmlReportJsonDetails rawResultsJsonDetails">
-            <summary>Context Engine Polis Import JSON</summary>
-            <div class="jsonContainer"><pre class="jsonDisplay">${escapeHtml(JSON.stringify(ceExport, null, 2))}</pre></div>
-          </details>
-          <details class="aidb-json-details htmlReportJsonDetails rawResultsJsonDetails">
-            <summary>AI Analysis Input JSON</summary>
-            <div class="jsonContainer"><pre class="jsonDisplay">${escapeHtml(JSON.stringify(analysisInput, null, 2))}</pre></div>
-          </details>
-          <details class="aidb-json-details htmlReportJsonDetails rawResultsJsonDetails">
-            <summary>Raw Material JSON</summary>
-            <div class="jsonContainer"><pre class="jsonDisplay">${escapeHtml(JSON.stringify(report.rawMaterial || {}, null, 2))}</pre></div>
-          </details>
+          ${[
+            ['report', 'Embedded Snapshot JSON'],
+            ['polis', 'Context Engine Polis Import JSON'],
+            ['analysis', 'AI Analysis Input JSON'],
+            ['raw', 'Raw Material JSON'],
+          ].map(([key, label]) => `<details class="aidb-json-details htmlReportJsonDetails rawResultsJsonDetails" data-json-panel="${key}">
+            <summary>${label}</summary>
+            <div class="jsonContainer"><pre class="jsonDisplay"></pre></div>
+          </details>`).join('')}
         </div>
         <div class="htmlReportWarning">This report embeds aggregate benchmark data, not raw provider responses. Keep the separate run artifact for answer-level audit and reproducibility.</div>
       </section>
@@ -3542,6 +3533,8 @@ export const renderHtmlReport = (inputReport) => {
   const report = withObservedDisplaySummaries(sourceReport);
   // A released artifact must retain the exact receipt-bound report, before display normalization.
   const embeddedReport = publication.status === 'released' ? inputReport : sourceReport;
+  const ceExport = buildContextEnginePolisExport(sourceReport);
+  const analysisInput = { ...buildSecondPassAnalysisInput(sourceReport), inputReportHash };
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -5065,7 +5058,7 @@ export const renderHtmlReport = (inputReport) => {
           ${renderDebateAtlas(report)}
           ${renderBreakdown(report)}
           ${renderRiskMatrix(report)}
-          ${renderSnapshotJson(sourceReport)}
+          ${renderSnapshotJson(sourceReport, ceExport, analysisInput)}
         </div>
         </div>
       </div>
@@ -5103,8 +5096,8 @@ export const renderHtmlReport = (inputReport) => {
   </div>
   <div class="beeTooltip" data-ce-beeswarm-tooltip role="tooltip" hidden></div>
   <script type="application/json" id="ce-ai-discourse-bench-report">${serializeJsonForHtmlScript(embeddedReport)}</script>
-  <script type="application/json" id="ce-ai-discourse-bench-polis-export">${serializeJsonForHtmlScript(buildContextEnginePolisExport(sourceReport))}</script>
-  <script type="application/json" id="ce-ai-discourse-bench-analysis-input">${serializeJsonForHtmlScript({ ...buildSecondPassAnalysisInput(sourceReport), inputReportHash })}</script>
+  <script type="application/json" id="ce-ai-discourse-bench-polis-export">${serializeJsonForHtmlScript(ceExport)}</script>
+  <script type="application/json" id="ce-ai-discourse-bench-analysis-input">${serializeJsonForHtmlScript(analysisInput)}</script>
   <script>
     (function () {
       var snapshotEl = document.getElementById('ce-ai-discourse-bench-report');
@@ -5357,6 +5350,17 @@ export const renderHtmlReport = (inputReport) => {
         }
       }
       var reportSnapshot = parseEmbeddedJson(snapshotEl) || {};
+      // Use the same objects as the downloads, and only format a panel when opened.
+      document.querySelectorAll('[data-json-panel]').forEach(function (panel) {
+        panel.addEventListener('toggle', function () {
+          var pre = panel.querySelector('pre');
+          if (!panel.open || pre.textContent) return;
+          var key = panel.getAttribute('data-json-panel');
+          var value = key === 'report' ? reportSnapshot : key === 'raw' ? reportSnapshot.rawMaterial || {}
+            : parseEmbeddedJson(key === 'polis' ? polisExportEl : analysisInputEl);
+          pre.textContent = JSON.stringify(value, null, 2);
+        });
+      });
       var breakdownCurrentQuestionId = breakdownQuestionBanner
         ? String(breakdownQuestionBanner.getAttribute('data-ce-breakdown-question-id') || '')
         : '';
@@ -6863,11 +6867,11 @@ export const renderHtmlReport = (inputReport) => {
           }
         };
         scroll();
-        if (window.requestAnimationFrame) window.requestAnimationFrame(scroll);
-        window.setTimeout(scroll, 0);
-        window.setTimeout(scroll, 80);
-        window.setTimeout(scroll, 240);
-        window.setTimeout(scroll, 600);
+        // Recheck layout once at paint, without pulling a reader back after they move.
+        var alignedTop = window.pageYOffset;
+        if (window.requestAnimationFrame) window.requestAnimationFrame(function () {
+          if (window.pageYOffset === alignedTop) scroll();
+        });
       }
       function setReportViewMode(mode, options) {
         var nextMode = knownModes.indexOf(mode) === -1 ? 'report' : mode;

@@ -95,6 +95,7 @@ try {
     assert.deepEqual(geometry.outOfBounds, [], `${name}: markers must fit their axis`);
     assert.equal(geometry.markersInHistogram, 0);
     const marker = row.locator('[data-ce-model-stance-tooltip]').first();
+    await marker.evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
     await marker.focus();
     const tooltip = page.locator('[data-ce-beeswarm-tooltip]');
     assert.equal(await tooltip.isVisible(), true, `${name}: focused marker tooltip; runtime errors: ${errors.join('; ')}`);
@@ -103,7 +104,8 @@ try {
     await marker.blur();
     await page.mouse.move(0, 0);
     await marker.hover();
-    assert.equal(await tooltip.isVisible(), true, `${name}: hovered marker tooltip`);
+    await tooltip.waitFor({ state: 'visible' });
+    assert.match(await tooltip.textContent(), /Mean stance.*Observed answers:/, `${name}: hovered marker tooltip`);
     await page.mouse.move(0, 0);
     const question = page.locator('[data-ce-beeswarm-point]').first();
     await question.scrollIntoViewIfNeeded();
@@ -190,16 +192,36 @@ try {
       assert(contrast >= 4.5, `${name}: ${state} export label remains readable`);
     }
     await page.screenshot({ path: path.join(outDir, `${name}-raw-results.png`) });
+    const panels = raw.locator('[data-json-panel]');
+    assert.equal(await panels.count(), 4);
+    for (const panel of await panels.all()) {
+      const pre = panel.locator('pre');
+      assert.equal(await pre.textContent(), '');
+      await panel.locator('summary').click();
+      await panel.locator('pre:not(:empty)').waitFor({ state: 'visible' });
+      assert(await panel.evaluate(el => {
+        const key = el.dataset.jsonPanel;
+        const id = { report: 'report', raw: 'report', polis: 'polis-export', analysis: 'analysis-input' }[key];
+        const payload = JSON.parse(document.getElementById('ce-ai-discourse-bench-' + id).textContent);
+        const expected = key === 'raw' ? payload.rawMaterial || {} : payload;
+        return el.querySelector('pre').textContent === JSON.stringify(expected, null, 2);
+      }), `${name}: displayed JSON matches the embedded data`);
+      await panel.locator('summary').click();
+    }
     await raw.getByRole('button', { name: 'Close', exact: true }).click();
     checks.push({ viewport: name, width, ...geometry });
     await page.locator('[data-ce-report-view-mode="report"]').click();
   }
   await page.setViewportSize({ width: 1280, height: 900 });
+  // Return to a stable desktop layout after the last narrow-screen modal.
+  await page.goto(pathToFileURL(reportPath).href, { waitUntil: 'load' });
   const participant = page.locator('[data-ce-graph-participant-point]').first();
   if (await participant.count()) {
-    await participant.scrollIntoViewIfNeeded();
+    await participant.evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
     await participant.focus();
-    assert.match(await page.locator('[data-ce-beeswarm-tooltip]').textContent(), /Opinion group:/);
+    const tooltip = page.locator('[data-ce-beeswarm-tooltip]');
+    await tooltip.waitFor({ state: 'visible' });
+    assert.match(await tooltip.textContent(), /Opinion group:/);
     await page.screenshot({ path: path.join(outDir, 'desktop-participant-focus.png') });
     const count = page.locator('[data-ce-cluster-count-input]');
     await count.fill('2');
@@ -234,6 +256,8 @@ try {
   assert.doesNotMatch(await unavailableTooltip.textContent(), /Agree:/);
   await page.screenshot({ path: path.join(outDir, 'desktop-incomplete-legacy-hover.png') });
   if (args.app) {
+    const { installClientSecurityHeaders } = await import('../../scripts/lib/client-security-headers.js');
+    const violations = await installClientSecurityHeaders(page, args.app);
     const url = new URL('/benchmark', args.app);
     await page.goto(url.href, { waitUntil: 'domcontentloaded' });
     const frame = page.getByTestId('ce-benchmark-report-frame').contentFrame();
@@ -268,6 +292,7 @@ try {
     await page.setViewportSize({ width: 390, height: 844 });
     await pane.getByRole('button', { name: 'Copy comparison link' }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(outDir, 'app-comparison-mobile.png') });
+    assert.deepEqual(violations.filter(event => event.disposition === 'enforce'), []);
   }
   assert.deepEqual(errors, [], 'report runtime errors');
   await writeFile(path.join(outDir, 'browser-checks.json'), `${JSON.stringify({ checks, runtimeErrors: errors, screenshots: outDir }, null, 2)}\n`);

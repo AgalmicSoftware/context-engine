@@ -1952,12 +1952,13 @@ describe('SurveyPileViewMode runtime surface', () => {
     expect(screen.getByRole('slider')).toHaveAttribute('step', step);
   });
 
-  it('passes the delayed pile-entry mode toggle prop into the pile create panel', async () => {
-    renderPile();
-
+  it('delays the pile-entry mode toggle and unmounts the open draft on a session switch', async () => {
+    const harness = renderPile({ activeSessionSlug: '' });
     fireEvent.click(await screen.findByTestId(E2E_TESTIDS.SURVEY_CREATE_TOGGLE_PILE));
-
-    expect(await screen.findByTestId('mock-pile-create')).toHaveAttribute('data-hide-survey-toggle', 'true');
+    const editor = await screen.findByTestId('mock-pile-create');
+    expect(editor).toHaveAttribute('data-hide-survey-toggle', 'true');
+    harness.rerenderSurveyQuestions({ activeSessionSlug: 'session-b', sessionConfig: legacySessionConfig('session-b') });
+    expect(editor).not.toBeInTheDocument();
   });
 });
 

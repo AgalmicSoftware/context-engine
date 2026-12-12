@@ -1,3 +1,4 @@
+import { latestAnswersByQuestion } from '../../mcp/lib/results.mjs';
 import { loadSubmittedResultRecords, selectCurrentSubmittedAnswers } from './agent/submittedResults.mjs';
 import { buildOpaqueActionId, buildSubmitIdempotencyKey } from './agent/opaqueActions.mjs';
 import test from 'node:test';
@@ -507,6 +508,40 @@ for (const queued of [false, true]) test(`${queued ? 'queued' : 'hosted'} A-B-A 
   assert.equal(current.length, 1); assert.equal(current[0].label, 'Agree'); assert.equal(current[0].answerRevision, 3);
   const heads = [...coordinated.durable.entries()].filter(([key]) => key.startsWith('ce-agent-answer-head:')).map(([, head]) => head);
   assert.equal(heads.length, 1); assert.equal(heads[0].revision, 3); assert.equal(heads[0].requestId, ids[2]);
+});
+
+test('hosted readers, history and Agent agree when the first upload arrives last and both claims share a clock tick', async () => {
+  const { f, state, submit, qid, coordinated } = await submissionFixture();
+  const tick = Date.now();
+  coordinated.coordinator.now = () => tick;
+  const send = value => submit({ preferences: [{ questionId: qid, value }] });
+  let entered, release;
+  const storing = new Promise(resolve => { entered = resolve; });
+  state.hold = { entered, released: new Promise(resolve => { release = resolve; }) };
+  const first = send('agree');
+  await storing;
+  const second = await send('disagree').finally(release);
+  assert.equal(second.status, 200, await second.clone().text());
+  assert.equal((await first).status, 200);
+  const replay = await send('disagree');
+  assert.equal((await replay.json()).submitted[0].replayed, true);
+  assert.equal(state.uploads, 2);
+
+  const history = requestRecords(f).sort((a, b) => a.answerRevision - b.answerRevision);
+  assert.deepEqual(history.map(record => record.answerRevision), [1, 2]);
+  const stored = [...f.records.values()].map(value => JSON.parse(value))
+    .filter(row => row.metadata?.resource === 'responses' && row.payloadBase64url)
+    .map(({ metadata, payloadBase64url }) => ({
+      storageId: metadata.id, createdAt: metadata.createdAt, responder: metadata.responder,
+      payload: JSON.parse(Buffer.from(payloadBase64url, 'base64url').toString()),
+    }));
+  assert.equal(stored.length, 2);
+  const current = selectCurrentSubmittedAnswers(await loadSubmittedResultRecords(f.agentEnv, 'fixture'));
+  const hosted = latestAnswersByQuestion(stored, { sessionSlug: 'fixture', sessionId }).get(qid);
+  assert.equal(current[0].label, 'Disagree');
+  assert.equal([...hosted.values()][0].payload.answer.value, current[0].label);
+  assert.deepEqual(history.map(record => record.onChain.storageRef.createdAt),
+    [new Date(tick).toISOString(), new Date(tick + 1).toISOString()]);
 });
 
 test('A, B, then A again while the first A is still being stored ends on A', async () => {

@@ -752,6 +752,34 @@ test('own answers are found by paging the Worker alone, without the local record
   assert.equal(listed.answeredByMe, 105);
 });
 
+test('cleared quadratic votes stay in history but leave progress and results until another vote', async t => {
+  const env = createEnv([sessionConfig()]);
+  const host = await createAgent(env, 'fixture', []);
+  const { participant, stateDir, wallet } = host;
+  t.after(() => fs.rm(stateDir, { recursive: true, force: true }));
+  await participant.joinSession({ link: LINK });
+  const { questionId } = await participant.addStatement({ type: 'quadratic', prompt: 'Allocate', options: ['A', 'B'] });
+  const send = async (agent, value) => {
+    const result = await agent.answer({ answers: [{ questionId, value }] });
+    assert.equal(result.submitted, 1, JSON.stringify(result));
+  };
+  await send(participant, [1, 1]);
+  assert.equal((await participant.listQuestions()).answeredByMe, 1);
+  await send(participant, [0, 0]);
+  const restarted = (await createAgent(env, 'fixture', [], null, { stateDir, wallet })).participant;
+  for (const agent of [participant, restarted]) {
+    const list = await agent.listQuestions();
+    assert.deepEqual([list.answeredByMe, list.matching, list.questions[0]?.id], [0, 1, questionId]);
+    assert.equal((await agent.getSession()).answeredByMe, 0);
+    const results = await agent.getResults();
+    assert.deepEqual([results.participants, results.questions[0].responses, results.questions[0].invalidResponses], [0, 0, 0]);
+  }
+  await send(restarted, [0, -1]);
+  assert.equal((await restarted.listQuestions()).answeredByMe, 1);
+  assert.equal((await restarted.getResults()).participants, 1);
+  assert.equal(storedRecords(env, 'responses').length, 3);
+});
+
 test('malformed question fields from another participant cannot break listing, results, or other answers', async () => {
   const env = createEnv([sessionConfig()]);
   const { participant } = await createAgent(env, 'sturdy', []);
@@ -846,6 +874,7 @@ test('a hosted answer remains submitted when saving its local history fails afte
   assert.equal(result.submitted, 1);
   assert.equal(result.failed, 0);
   assert.match(result.warning, /submitted.*local answer history.*not.*saved/i);
+  assert.equal((await agent.participant.listQuestions({ filter: 'answered' })).questions[0].myAnswer.value, 'Agree');
 });
 
 
@@ -1465,21 +1494,28 @@ test('an agent’s PDF or image is read by the session’s AI as it is added, an
   assert.equal(readings.length, 2);
 });
 
-test('an agent’s add returns while a slow reading goes on, and says so when the AI could not read the file', async (t) => {
+test('an agent’s add returns while a slow reading goes on, and says so when the AI could not read the file', { timeout: 60_000 }, async (t) => {
   const env = await cardSessionEnv();
   const kami = await createAgent(env, 'Test Kami', [], null, { contextReadWaitMs: 30 });
   t.after(() => fs.rm(kami.stateDir, { recursive: true, force: true }));
   await kami.participant.joinSession({ link: LINK });
-  let finish = null;
+  // A busy Worker can take longer than the short client wait to reach the
+  // provider. Synchronize on the read itself before releasing the response.
+  let entered, finish;
+  const started = new Promise(resolve => { entered = resolve; });
+  const held = new Promise(resolve => { finish = resolve; });
+  t.after(() => finish());
   let fail = false;
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     if (!isReadingRequest(init)) return aiReply(JSON.stringify({ summary: 'A slow deck.', tags: [], names: [] }));
     if (fail) return new Response(JSON.stringify({ error: { message: 'overloaded' } }), { status: 529, headers: { 'Content-Type': 'application/json' } });
-    await new Promise((resolve) => { finish = resolve; });
+    entered();
+    await held;
     return aiReply('Deck, read slowly.');
   });
   const slow = await kami.participant.addContext({ file: await agentFile(t, kami, 'slow.pdf', '%PDF-1.7 slow') });
   assert.match(slow.analysis, /^The session’s AI is still reading it/);
+  await started;
   assert.equal((await kami.participant.listContext()).sources[0].readByAi, false);
   finish();
   const done = await listedWhen(kami, (list) => list.sources[0].readByAi === true);
@@ -1487,7 +1523,9 @@ test('an agent’s add returns while a slow reading goes on, and says so when th
   assert.equal((await kami.participant.readContext({ id: slow.id })).text, 'Deck, read slowly.');
 
   fail = true;
-  const failed = await kami.participant.addContext({ file: await agentFile(t, kami, 'broken.pdf', '%PDF-1.7 broken') });
+  // The failure check needs the provider's reply, so use the normal wait.
+  const normal = await createAgent(env, 'Test Kami', [], null, { wallet: kami.wallet, stateDir: kami.stateDir });
+  const failed = await normal.participant.addContext({ file: await agentFile(t, kami, 'broken.pdf', '%PDF-1.7 broken') });
   assert.match(failed.analysis, /^Added, but the session’s AI did not read it: .*A session admin can have it read\.$/);
   assert.equal(byTitle(await kami.participant.listContext())[`${process.pid}-broken.pdf`].readByAi, false);
 });

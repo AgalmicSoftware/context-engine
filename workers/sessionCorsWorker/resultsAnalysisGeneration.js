@@ -90,12 +90,14 @@ const applyCurrentArtifactPolicy = (artifact, config) => applyResultsAnalysisExp
   sections: normalizeRequestedSections([], getResultsAnalysisSettings(config)),
 });
 
-const parseJsonBytes = (bytes) => {
-  try {
-    return JSON.parse(decoder.decode(bytes || new Uint8Array()));
-  } catch {
-    return null;
-  }
+// An absent or unreadable payload cannot tell us whether it withdrew an
+// earlier answer. Only rows selected for reading reach this point: encrypted
+// rows and superseded versions can still be withheld without loading bytes.
+const parseRequiredPayload = (bytes) => {
+  if (!bytes?.length) throw new Error('Missing results analysis payload.');
+  const payload = JSON.parse(decoder.decode(bytes));
+  if (!isObj(payload)) throw new Error('Invalid results analysis payload.');
+  return payload;
 };
 
 const ENCRYPTED_ENVELOPE_KEYS = new Set([
@@ -540,8 +542,7 @@ const readWorkerCanonicalResultsAnalysisSource = async ({ env, slug, config, com
       if (trustedId) candidates.push({ ...version, resourceId: trustedId, withheld: true });
       continue;
     }
-    const payload = parseJsonBytes(await readQuestionPayload(metadata));
-    if (!isObj(payload)) continue;
+    const payload = parseRequiredPayload(await readQuestionPayload(metadata));
     if (!compareIdentity({ slug, config, suppliedSlug: payload.sessionSlug, suppliedSessionId: payload.sessionId || payload.sessionIdHex })) continue;
     // Key on the id the upload route checked for ownership (stored lower case).
     // Legacy rows without it read the payload id in the same order, id first,
@@ -593,11 +594,7 @@ const readWorkerCanonicalResultsAnalysisSource = async ({ env, slug, config, com
         if (metadataAccessMatchesPublishedAudience(metadata, config)) lockedCount += 1;
         continue;
       }
-      const payload = parseJsonBytes(await readResponsePayload(metadata));
-      if (!isObj(payload)) {
-        excludedCount += 1;
-        continue;
-      }
+      const payload = parseRequiredPayload(await readResponsePayload(metadata));
       responseRows.push(toResponseRow(metadata, keptAnswer(payload, budget), config));
     }
   }
@@ -752,21 +749,6 @@ export const resolveAnalysisAiPayload = ({ config, prompt }) => {
   };
 };
 
-const withTimeout = async (promise, timeoutMs, message) => {
-  const ms = Math.max(1_000, Number(timeoutMs || 0) || DEFAULT_RESULTS_ANALYSIS_PROVIDER_TIMEOUT_MS);
-  let timer;
-  try {
-    return await Promise.race([
-      promise,
-      new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error(message)), ms);
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
-};
-
 export const callResultsAnalysisProvider = async ({ env, slug, config, prompt, headers, deps } = {}) => {
   const payload = resolveAnalysisAiPayload({ config, prompt });
   const aiRequest = (deps?.normalizeAiRequestPayload || normalizeAiRequestPayload)({ payload });
@@ -776,8 +758,8 @@ export const callResultsAnalysisProvider = async ({ env, slug, config, prompt, h
     return { ok: false, status: 400, error: 'Model not allowed for provider' };
   }
   const secrets = await (deps?.getSessionSecrets ? deps.getSessionSecrets(env, slug) : getStoredSessionSecrets(env, slug)) || {};
-  const proxyArgs = { payload, secrets, config, baseHeaders: headers };
-  let response;
+  const controller = new AbortController();
+  const proxyArgs = { payload, secrets, config, baseHeaders: headers, signal: controller.signal };
   const fetchImpl = deps?.fetch || globalThis.fetch?.bind(globalThis);
   const { safeFetch } = createOutboundUrlSafetyHelpersWithWorkerDeps({ deps: { fetch: fetchImpl } });
   const proxyDeps = { fetch: fetchImpl, safeFetch, json: deps?.json || jsonResponse };
@@ -787,8 +769,22 @@ export const callResultsAnalysisProvider = async ({ env, slug, config, prompt, h
     if (provider === 'custom') return (deps?.proxyCustomRPC || ((args) => proxyCustomRPCBoundary({ ...args, deps: proxyDeps })))({ ...proxyArgs, auth: { scopes: { ai: true, custom_rpc: true } } });
     return (deps?.proxyOpenAI || ((args) => proxyOpenAIBoundary({ ...args, deps: proxyDeps })))(proxyArgs);
   };
-  response = await withTimeout(runProvider(), deps?.resultsAnalysisProviderTimeoutMs, 'AI results analysis generation timed out.');
-  return normalizeProviderResponse(response, Number(deps?.now?.() ?? Date.now()));
+  // Keep the scheduler slot until fetch (including body consumption) has
+  // settled. Some adapters translate aborted JSON reads into empty responses,
+  // so the deadline takes precedence even if the adapter resolves.
+  const timeout = Math.max(1_000, Number(deps?.resultsAnalysisProviderTimeoutMs) || DEFAULT_RESULTS_ANALYSIS_PROVIDER_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeout);
+  let result;
+  try {
+    const response = await runProvider();
+    result = await normalizeProviderResponse(response, Number(deps?.now?.() ?? Date.now()));
+  } catch (error) {
+    if (!controller.signal.aborted) throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+  if (controller.signal.aborted) throw new Error('AI results analysis generation timed out.');
+  return result;
 };
 
 export const normalizeGeneratedArtifact = ({ value, source, sections, generatedAt, model = '' }) => {
@@ -890,9 +886,28 @@ export const buildResultsAnalysisStatusBody = ({ slug, config, coordinatorState,
   };
 };
 
-export const readResultsAnalysisAdminStatus = async ({ env, slug, config, includeDraft = true, deps } = {}) => {
+// A successful empty state is authoritative. An unavailable coordinator
+// says nothing about whether a draft or a running job exists.
+const readAnalysisStatus = async ({ env, slug, shared = false, deps }) => {
   const readStatus = deps?.readCoordinatedResultsAnalysisStatus || readCoordinatedResultsAnalysisStatusDefault;
-  const coordinatorState = await readStatus({ env, slug });
+  let result;
+  try {
+    result = await readStatus({ env, slug, ...(shared ? { shared } : {}) });
+  } catch {
+    // No response. Report the same retryable failure as an invalid reply.
+  }
+  if (result?.ok === true && isObj(result.state)) return result;
+  return {
+    ok: false,
+    status: result?.status >= 400 && result.status <= 599 ? result.status : 503,
+    error: trim(result?.error) || 'Results analysis status is unavailable; retry.',
+    ...(Number.isFinite(result?.retryAfterMs) && result.retryAfterMs > 0 ? { retryAfterMs: result.retryAfterMs } : {}),
+  };
+};
+
+export const readResultsAnalysisAdminStatus = async ({ env, slug, config, includeDraft = true, deps } = {}) => {
+  const coordinatorState = await readAnalysisStatus({ env, slug, deps });
+  if (!coordinatorState.ok) return coordinatorState;
   return buildResultsAnalysisStatusBody({ slug, config, coordinatorState, includeDraft });
 };
 
@@ -920,8 +935,8 @@ export const generateResultsAnalysisDraft = async ({ env, slug, config, body = {
   let coordinatorStateForRetry = null;
   if (trigger === 'manual' && !['manual', 'both'].includes(settings.generationMode)) {
     if (settings.generationMode === 'automatic') {
-      const readStatusForRetry = deps?.readCoordinatedResultsAnalysisStatus || readCoordinatedResultsAnalysisStatusDefault;
-      coordinatorStateForRetry = await readStatusForRetry({ env, slug });
+      coordinatorStateForRetry = await readAnalysisStatus({ env, slug, deps });
+      if (!coordinatorStateForRetry.ok) return { ...coordinatorStateForRetry, jobState: 'failed', capability };
     }
     const hasPriorFailure = !!coordinatorStateForRetry?.state?.lastFailure;
     if (!hasPriorFailure) {
@@ -1076,9 +1091,8 @@ export const maybeTriggerAutomaticResultsAnalysis = async ({ env, slug, config, 
   if (!['automatic', 'both'].includes(settings.generationMode)) return { ok: true, skipped: true, reason: 'automatic_disabled' };
   const capability = resolveResultsAnalysisCapability({ config });
   if (!capability.automatic.supported) return { ok: true, skipped: true, reason: capability.automatic.reason };
-  const readStatus = deps?.readCoordinatedResultsAnalysisStatus || readCoordinatedResultsAnalysisStatusDefault;
-  const status = await readStatus({ env, slug });
-  if (!status?.ok) return { ok: false, status: status?.status || 503, jobState: 'failed', error: status?.error || 'Results analysis status is unavailable; retry.' };
+  const status = await readAnalysisStatus({ env, slug, deps });
+  if (!status.ok) return { ...status, jobState: 'failed' };
   // A failed automatic run pauses these runs, except for the retry the queue scheduled.
   const failure = status?.state?.lastFailure;
   if (failure?.trigger === 'automatic' && !(Number(failure.nextAttemptAtMs) <= Number(deps?.now?.() ?? Date.now()))) {
@@ -1160,9 +1174,9 @@ export const evaluateResultsAnalysisViewerEligibility = ({ config } = {}) => {
 };
 
 export const readPublishedResultsAnalysisArtifact = async ({ env, slug, config, includeSnapshot = true, deps } = {}) => {
-  const readStatus = deps?.readCoordinatedResultsAnalysisStatus || readCoordinatedResultsAnalysisStatusDefault;
   // Many people may open AI Views at once; they share one read of the draft.
-  const coordinatorState = await readStatus({ env, slug, shared: true });
+  const coordinatorState = await readAnalysisStatus({ env, slug, shared: true, deps });
+  if (!coordinatorState.ok) return coordinatorState;
   // Stored artifacts outlive their creation policy. Reapply current privacy and
   // visibility settings on every read, including artifacts created by older Workers.
   const lastGood = publicDraft(coordinatorState?.state?.lastGood, config);

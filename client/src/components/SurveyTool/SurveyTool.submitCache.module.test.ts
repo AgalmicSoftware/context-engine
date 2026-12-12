@@ -250,9 +250,8 @@ describe('SurveyTool submit cache writes', () => {
       );
       expect(surveysCache?.['84532']?.surveys?.[surveyId]).toEqual(
         expect.objectContaining({
-          title: 'Updated Survey',
-          sessionName: 'Edge Session',
-          questionIDs: expect.arrayContaining(['q0', 'q1']),
+          title: 'Existing Survey',
+          questionIDs: ['q0'],
         }),
       );
       expect(surveysCache?.['84532']?.surveyResponsesLatestBlock).toEqual({});

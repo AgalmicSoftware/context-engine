@@ -1488,11 +1488,11 @@ export class SurveySelector extends Component<any, any> {
           />
         )}
 
-        {/* Create survey */}
         {createSurveyMode && (
           <React.Suspense fallback={<LazyFallback label={tr('Loading Question Authoring...')} minHeight="160px" />}>
             <LazyCreateQuestionsAndSurveys
               {...this.props}
+              key={activeSessionSlug}
               toggleLoginModal={this.props.toggleLoginModal}
               expanded={createSurveyMode}
               surveys={surveys}

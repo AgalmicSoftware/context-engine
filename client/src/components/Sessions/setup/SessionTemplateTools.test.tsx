@@ -5,6 +5,8 @@ import { createStore } from 'redux';
 
 import {
   SESSION_TEMPLATE_FORMAT,
+  SESSION_TEMPLATE_MAX_BYTES,
+  parseSessionTemplateJson,
   diffSessionTemplates,
   validateSessionTemplate,
   type SessionTemplate,
@@ -146,6 +148,47 @@ describe('session template tools', () => {
     expect(JSON.parse(text)).toEqual(long);
     expect(click).toHaveBeenCalled();
     click.mockRestore();
+  });
+
+  it.each(['Tea ', 'Café '])('downloads reimportable UTF-8 JSON up to the exact limit (%s)', async (word) => {
+    const base = template();
+    const remaining = SESSION_TEMPLATE_MAX_BYTES - new Blob([JSON.stringify(base)]).size;
+    const bytes = new Blob([word]).size;
+    const prefix = word.repeat(Math.floor((remaining - 1) / bytes));
+    const padding = remaining - new Blob([prefix]).size;
+    const exported: Blob[] = [];
+    Object.assign(URL, {
+      createObjectURL: (blob: Blob) => {
+        exported.push(blob);
+        return 'blob:template';
+      },
+      revokeObjectURL: jest.fn(),
+    });
+    const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    try {
+      const draft = { ...base };
+      renderActions({ buildTemplate: () => validateSessionTemplate(draft) });
+      for (const offset of [-1, 0, 1]) {
+        draft.sessionInfo = prefix + 'x'.repeat(padding + offset);
+        fireEvent.click(screen.getByTestId('ce-template-export'));
+        if (offset > 0) {
+          expect(exported).toHaveLength(0);
+          expect(screen.getByTestId('ce-template-errors')).toHaveTextContent('larger than 256 KB');
+          continue;
+        }
+        const [file] = exported.splice(0);
+        expect(file.size).toBe(SESSION_TEMPLATE_MAX_BYTES + offset);
+        const text = await new Promise<string>((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.readAsText(file);
+        });
+        const roundTrip = parseSessionTemplateJson(text);
+        expect(roundTrip.ok && roundTrip.template).toEqual(draft);
+      }
+    } finally {
+      click.mockRestore();
+    }
   });
 
   it('refuses to share or export a draft holding a secret', async () => {
@@ -314,6 +357,45 @@ describe('session template tools', () => {
     expect(errors).toHaveTextContent('questions.1.prompt is required.');
     expect(errors).toHaveTextContent('questions.2.options needs at least two options.');
     expect(mockPublishQuestions).not.toHaveBeenCalled();
+  });
+
+  it.each(
+    [
+      [
+        { type: 'binary', prompt: 'Same?' },
+        { type: 'binary', prompt: 'Same?' },
+      ],
+      [5, 10].map((max) => ({
+        type: 'rating',
+        prompt: 'How useful?',
+        scale: { min: 1, max, minLabel: 'Little', maxLabel: 'Very' },
+      })),
+      [' Priorities ', 'priorities'].map((prompt) => ({
+        type: 'multichoice',
+        prompt,
+        options: ['Parks', 'Transit'],
+        singleSelect: false,
+      })),
+    ].map(([first, second]) => ({ first, second })),
+  )('names both colliding rows and keeps the unpublished drafts for $first.type', async ({ first, second }) => {
+    const onPublished = jest.fn();
+    render(
+      <SetupQuestionsPublisher
+        questions={[first, { type: 'binary', prompt: 'Distinct?' }, second]}
+        sessionSlug="salon"
+        account="0xaa"
+        onPublished={onPublished}
+        sessionConfig={{ slug: 'salon', sessionName: 'Salon' }}
+      />,
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('ce-setup-questions-publish'));
+    });
+    expect(screen.getByTestId('ce-setup-questions-status')).toHaveTextContent(
+      'Questions 1 and 3 have the same ID. Give them different prompts.',
+    );
+    expect(mockPublishQuestions).not.toHaveBeenCalled();
+    expect(onPublished).not.toHaveBeenCalled();
   });
 
   it('removes only what was published, keeping edits made while it uploaded', async () => {

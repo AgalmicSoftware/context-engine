@@ -38,7 +38,12 @@ export const describeTemplateValue = (value: unknown): string => {
 };
 
 export const downloadSessionTemplate = (template: SessionTemplate, name: string) => {
-  const blob = new Blob([`${JSON.stringify(template, null, 2)}\n`], { type: 'application/json' });
+  // Validation measures compact JSON. Keep indentation and the newline only when they fit too.
+  const pretty = new Blob([`${JSON.stringify(template, null, 2)}\n`], { type: 'application/json' });
+  const blob =
+    pretty.size <= SESSION_TEMPLATE_MAX_BYTES
+      ? pretty
+      : new Blob([JSON.stringify(template)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
@@ -163,6 +168,7 @@ export const SessionTemplateActions = ({
   };
   const exportFile = () => {
     setErrors([]);
+    setStatus('');
     const template = current();
     if (!template) return;
     downloadSessionTemplate(template, fileName);

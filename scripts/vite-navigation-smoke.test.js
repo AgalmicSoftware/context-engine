@@ -40,6 +40,8 @@ test('default navigation smoke covers session setup, Docs, its legacy contracts 
   assert.equal(DEFAULT_ROUTE_PROBES['/new'], probeSessionSetup);
   assert.deepEqual(DEFAULT_ROUTE_TEXT['/session/new'], ['New session']);
   assert.equal(DEFAULT_ROUTE_PROBES['/benchmarks'], probeBenchmarkReportFrame);
+  assert.ok(findMissingExpectedText('Loading Session...', DEFAULT_ROUTE_TEXT['/session/demo']).length > 0);
+  assert.deepEqual(findMissingExpectedText('Demo Session Groups Join or Create Results View', DEFAULT_ROUTE_TEXT['/session/demo']), []);
   assert.ok(DEFAULT_ROUTES.includes('/session/demo/questions'));
   assert.deepEqual(DEFAULT_ROUTE_TEXT['/session/demo/questions'], ['Questions', 'Results', 'Existential risk from AI justifies extraordinary precautions.']);
   assert.ok(DEFAULT_ROUTES.includes('/docs'));
@@ -448,6 +450,18 @@ test('runRouteProbe normalizes reported failures and fails closed on probe error
     ['results did not hydrate'],
   );
   assert.deepEqual(await runRouteProbe(page, null, context), []);
+});
+
+test('the benchmark probe fails when the title loads but the Wording control stays inert', async () => {
+  let clicked = false;
+  const frame = {
+    getByText: () => ({ waitFor: async () => {} }),
+    locator: () => ({ click: async () => { clicked = true; } }),
+    getByRole: () => ({ waitFor: async () => { throw new Error('Model selector did not appear'); } }),
+  };
+  const failures = await probeBenchmarkReportFrame({ getByTestId: () => ({ contentFrame: () => frame }) });
+  assert.equal(clicked, true);
+  assert.match(failures[0], /Model selector did not appear/);
 });
 
 test('demo results probe dismisses first-run onboarding before clicking covered controls', async () => {
