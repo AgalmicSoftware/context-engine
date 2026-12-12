@@ -23,7 +23,8 @@ const startedAt = performance.now();
 
 const PEOPLE = 50;
 const STATEMENTS = 40;
-const PAGE = 100;
+const LIST_PAGE = 500;
+const READ_BATCH = 100;
 const votes = ['Agree', 'Disagree', 'Unsure'];
 const voteOf = (person, statement) => votes[(person + statement) % votes.length];
 // What Results must say for statement `number` (1-based), from the votes above.
@@ -125,13 +126,13 @@ const runSalon = async (engineName) => {
     await assertNoSidewaysScroll(page, 'Results');
     assert.deepEqual(pageErrors, [], 'No page errors while Results loaded');
 
-    // What that load cost. Twenty pages of a hundred answers, read in batches of a hundred; the load takes a
-    // few batches more than its pages. A client that sends batches before its sign-in is attached has them
-    // refused and reads them again, about five more, which this allowance does not cover.
-    const pages = Math.ceil((PEOPLE * STATEMENTS) / PAGE);
+    // Listing uses larger pages than payload reads. Budget the two independently so
+    // a second listing or a wave of retries before sign-in cannot hide in the read allowance.
+    const pages = Math.ceil((PEOPLE * STATEMENTS) / LIST_PAGE);
+    const reads = Math.ceil((PEOPLE * STATEMENTS) / READ_BATCH);
     const batches = opened.browserRequests.filter(({ path }) => path === '/storage/read-batch');
     const answerLists = opened.browserRequests.filter(({ path, search }) => path === '/storage/list' && search.includes('resource=responses'));
-    assert.ok(batches.length <= pages + 4, `Results read its answers in ${batches.length} batches (at most ${pages + 4})`);
+    assert.ok(batches.length <= reads + 4, `Results read its answers in ${batches.length} batches (at most ${reads + 4})`);
     assert.ok(answerLists.length <= pages + 5, `Results listed its answers in ${answerLists.length} pages (at most ${pages + 5})`);
     assertNoHiddenFaults(session, opened.browserRequests, 'A member\'s Results');
     // Reading must overlap: batches while later pages are still being listed, and items within a batch.

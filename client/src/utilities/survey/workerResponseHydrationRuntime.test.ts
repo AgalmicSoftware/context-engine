@@ -69,6 +69,51 @@ const hydrate = (loadWorkerResponses: any, current: { account: string; config: a
   return { run, markReady, worker: () => questions.worker };
 };
 
+it.each(['questions', 'user', 'throw'])('reports a failed %s initialization and can retry', async (failure) => {
+  let questions: Record<string, unknown> = {};
+  let first = true;
+  const loader = jest.fn(async () => [row(1)]);
+  const markReady = jest.fn();
+  const progress = jest.fn();
+  const run = () =>
+    hydrateWorkerCanonicalResponses({
+      sessionSlug: 'demo-sh',
+      sessionConfig: workerConfig,
+      run: resolveWorkerResponseHydrationRun({ sessionConfig: workerConfig, sessionSlug: 'demo-sh', reader: '' })!,
+      loadWorkerResponses: loader,
+      getAccount: () => '',
+      getProviderLike: () => null,
+      getCurrentSessionConfig: () => workerConfig,
+      shouldAbort: () => false,
+      markLoading: jest.fn(),
+      markReady,
+      markProgress: progress,
+      createPersistenceError: (message) => new Error(message),
+      updateQuestionsCacheAtomic: async (update) => {
+        if (first && failure === 'questions') {
+          first = false;
+          return false;
+        }
+        questions = update(questions) as Record<string, unknown>;
+        return true;
+      },
+      updateUserCacheAtomic: async () => {
+        if (!first) return true;
+        first = false;
+        if (failure === 'throw') throw new Error('write failed');
+        return false;
+      },
+    });
+  await expect(run()).rejects.toThrow();
+  expect(loader).not.toHaveBeenCalled();
+  expect(questions.worker).toMatchObject({ workerResponseHydrationStatus: 'failed' });
+  expect(markReady).not.toHaveBeenCalled();
+  expect(progress).toHaveBeenCalled();
+  await run();
+  expect(questions.worker).toMatchObject({ workerResponseHydrationStatus: 'complete' });
+  expect(markReady).toHaveBeenCalledWith(false);
+});
+
 describe('a load whose reader or page has gone', () => {
   // Someone signing in while a public session's answers load starts their own load; the signed-out one read on to
   // its last page beside it, every answer read twice.

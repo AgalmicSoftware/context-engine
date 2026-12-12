@@ -492,24 +492,28 @@ export const mergeWorkerQuestionResponses = (
   }
   rejudgedRefIds?.forEach((refId) => delete seenRefs[refId]);
 
+  // Progress batches are replayed at completion. Share untouched buckets with the prior snapshot.
+  const copied = new Set<string>();
   rows.forEach((row) => {
     const storageRefId = readString(row.storageRefId);
     const questionId = readString(row.questionId).toLowerCase();
     const responder = readString(row.responder).toLowerCase();
-    const byResponder = isRecord(responses[questionId]) ? { ...(responses[questionId] as UnknownRecord) } : {};
-    const metaByResponder = isRecord(responseMeta[questionId])
-      ? { ...(responseMeta[questionId] as UnknownRecord) }
-      : {};
+    let byResponder = isRecord(responses[questionId]) ? responses[questionId] : {};
+    let metaByResponder = isRecord(responseMeta[questionId]) ? responseMeta[questionId] : {};
     const fills = fillsWithheldCopy(byResponder[responder], metaByResponder[responder], row);
     if (storageRefId && seenRefs[storageRefId] != null && !fills) return;
     if (storageRefId) seenRefs[storageRefId] = Number(row.timestamp || 0);
     if (!questionId || !responder) return;
     if (!fills && !isWorkerResponseNewer(row.timestamp, storageRefId, metaByResponder[responder])) return;
-    const incoming = { ts: row.timestamp, storageRefId };
+    if (!copied.has(questionId)) {
+      byResponder = { ...byResponder };
+      metaByResponder = { ...metaByResponder };
+      responses[questionId] = byResponder;
+      responseMeta[questionId] = metaByResponder;
+      copied.add(questionId);
+    }
     byResponder[responder] = row.response;
-    metaByResponder[responder] = incoming;
-    responses[questionId] = byResponder;
-    responseMeta[questionId] = metaByResponder;
+    metaByResponder[responder] = { ts: row.timestamp, storageRefId };
     if (!isRecord(questions[questionId]) && tombstones[questionId] !== true) {
       const prompt = readString(row.response.prompt || row.response.questionPrompt || row.response.questionText);
       if (prompt) {

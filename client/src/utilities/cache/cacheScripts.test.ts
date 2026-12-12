@@ -407,7 +407,8 @@ describe('cacheScripts', () => {
     expect(JSON.parse(String(localStorage.getItem(key)))).toEqual(next);
     expect(await cacheScripts.readCache<CacheData>('questionsCache', 'beta')).toEqual(next);
 
-    await cacheScripts.removeCache('questionsCache', 'beta');
+    await expect(cacheScripts.removeCache('questionsCache', 'beta')).resolves.toBe(true);
+    expect(cacheScripts.peekCacheSync('questionsCache', 'beta')).toBeNull();
     expect(localStorage.getItem(key)).toBeNull();
   });
 
@@ -1152,6 +1153,20 @@ describe('cacheScripts', () => {
       releaseWrite();
       await pending;
     }
+  });
+
+  it('broadcasts only the changed key and keeps the data on the local notification', async () => {
+    const { cacheScripts, broadcastChannels } = loadCacheScripts({ withBroadcastChannel: true });
+    await cacheScripts.initCacheManager();
+    const listener = jest.fn();
+    const stop = cacheScripts.subscribeCacheUpdates(listener);
+    const value = { responses: [1, 2] };
+    await cacheScripts.writeCache('questionsCache', 'notice', value);
+    const key = 'dg:questionsCache:notice';
+    expect(listener).toHaveBeenCalledWith(expect.objectContaining({ key, value, source: 'local' }));
+    expect(broadcastChannels[0].postMessage).toHaveBeenCalledWith(expect.objectContaining({ key, action: 'write' }));
+    expect(broadcastChannels[0].postMessage.mock.calls[0][0]).not.toHaveProperty('value');
+    stop();
   });
 
   it('uses storage-only cross-tab handling in fallback mode to avoid duplicate updates', async () => {

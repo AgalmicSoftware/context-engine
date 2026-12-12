@@ -765,8 +765,7 @@ const deleteKey = async (storageKey: string): Promise<boolean> => {
       return false;
     }
   }
-  removeLocalStorageKey(storageKey);
-  return false;
+  return removeLocalStorageKey(storageKey);
 };
 
 const readPersistentKey = async (storageKey: string): Promise<CacheValue | null | typeof READ_FAILED> => {
@@ -853,13 +852,8 @@ const commitManagedWrite = ({ namespace, slug, key, value }: ManagedWriteInput):
     value: cloneValue(value),
     source: 'local',
   });
-  broadcastUpdate({
-    action: 'write',
-    namespace,
-    slug,
-    key,
-    value: cloneValue(value),
-  });
+  // Other tabs reload the latest persisted value by key, even if messages arrive out of order.
+  broadcastUpdate({ action: 'write', namespace, slug, key });
 };
 
 export const initCacheManager = async (): Promise<void> => {
