@@ -1,6 +1,10 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 
+import {
+  buildSessionResultsAnalysisAiPayload,
+  evaluateSessionResultsAnalysisEligibility,
+} from '../../utilities/sessionResultsExport/sessionResultsAnalysisArtifacts';
 import SurveyResultsHtmlReportAnalysisControls from './SurveyResultsHtmlReportAnalysisControls';
 
 const styleMap = {
@@ -43,6 +47,29 @@ describe('SurveyResultsHtmlReportAnalysisControls', () => {
     fireEvent.click(screen.getByTestId('ce-surveyresults-html-report-generate-analysis'));
 
     expect(onGenerateAnalysis).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the evidence used against eligible totals before generation', () => {
+    const { aiPayload } = buildSessionResultsAnalysisAiPayload({
+      questions: [
+        { id: 'answered', prompt: 'Question' },
+        { id: 'empty', prompt: 'Other question' },
+      ],
+      responses: Array.from({ length: 421 }, (_, i) => ({
+        questionId: 'answered',
+        participantAddress: `participant-${i}`,
+        answer: 'Yes',
+      })),
+    });
+    render(
+      <SurveyResultsHtmlReportAnalysisControls
+        analysisPayload={{ aiPayload, eligibility: evaluateSessionResultsAnalysisEligibility(aiPayload) }}
+        generateAnalysisLabel="Generate Analysis Views"
+        onGenerateAnalysis={jest.fn()}
+        styleMap={styleMap}
+      />,
+    );
+    expect(screen.getByText(/420\/421 responses, 420\/421 participants, 1\/2 questions/)).toBeInTheDocument();
   });
 
   it('keeps generation inert when the display plan marks analysis unavailable', () => {

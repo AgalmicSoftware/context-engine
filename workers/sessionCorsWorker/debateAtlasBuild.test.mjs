@@ -178,7 +178,7 @@ test('builds an atlas from a planning call, a call per topic and one per branch,
   assert.match(build.id, /^atlas_[a-z0-9]+_[a-f0-9]{8}$/);
   assert.equal(build.builtBy, RESULTS_ADMIN);
   assert.equal(build.model, 'test-model');
-  assert.deepEqual(build.counts, { responses: 17, participants: 3, questions: 5, aiResponses: 12, aiQuestions: 4 });
+  assert.deepEqual(build.counts, { responses: 17, participants: 3, questions: 5, aiResponses: 12, aiQuestions: 4, aiParticipants: 3, questionsWithEvidence: 4 });
   assert.deepEqual(build.missingTopics, []);
   assert.deepEqual(build.questionSummaries, { listed: 4, summarised: 4, outOfTime: 0 });
   const topic = build.branches[0].topics[0];
@@ -492,6 +492,8 @@ test('a question call reads every answer the build may read, not only the sample
   const plan = { title: 'Atlas', branches: [{ label: 'All', topics: [{ label: 'One', questionIds: ['q1'] }, { label: 'Two', questionIds: ['q2'] }] }] };
   const { result, prompts } = await runBuild({ source, provider: async (prompt) => ({ ok: true, value: isPlanPrompt(prompt) ? plan : reply(prompt) }) });
   assert.equal(result.ok, true, result.error);
+  const planQuestions = JSON.parse(prompts[0].slice(prompts[0].lastIndexOf('\n[')));
+  assert.equal(planQuestions.find((question) => question.id === 'q1').responses, 3 + extra.length);
   const [q1Prompt, q2Prompt] = prompts.filter(isQuestionPrompt);
   const q1Input = JSON.parse(q1Prompt.slice(q1Prompt.lastIndexOf('\n{')));
   assert.equal(q1Input.responses.length, DEFAULTS.answers);
@@ -516,8 +518,8 @@ test('a question call reads every answer the build may read, not only the sample
   assert.equal(capped.result.build.branches[0].topics[0].questions[0].analysis.answered, whole + 1);
 });
 
-test('a topic whose own call fails shows none of its questions, summarised or not', async () => {
-  const { result } = await runBuild({
+test('a failed topic spends no calls on summaries of its questions', async () => {
+  const { result, prompts } = await runBuild({
     provider: async (prompt) => {
       if (isPlanPrompt(prompt)) return { ok: true, value: planFor(['q1', 'q2', 'q3', 'q4']) };
       return isTopicPrompt(prompt) && prompt.includes('"Topic 1.2"') ? { ok: false, status: 502, error: 'upstream' } : { ok: true, value: reply(prompt) };
@@ -528,6 +530,42 @@ test('a topic whose own call fails shows none of its questions, summarised or no
   const shown = result.build.branches.flatMap((branch) => branch.topics.flatMap((topic) => topic.questions.map((question) => question.id)));
   assert.deepEqual(shown, ['q1', 'q3', 'q4']);
   assert.deepEqual(result.build.questionSummaries, { listed: 3, summarised: 3, outOfTime: 0 });
+  assert.equal(prompts.filter(isQuestionPrompt).length, 3);
+  assert.ok(!prompts.some((prompt) => isQuestionPrompt(prompt) && prompt.includes('"id":"q2"')));
+});
+
+test('summaries start for a mapped topic while another topic is still pending', async () => {
+  const pending = [];
+  const started = [];
+  const building = runBuild({
+    provider: async (prompt) => {
+      if (isPlanPrompt(prompt)) return { ok: true, value: planFor(['q1', 'q2', 'q3', 'q4'], 1) };
+      if (isTopicPrompt(prompt) && prompt.includes('"Topic 1.1"')) {
+        return new Promise((resolve) => pending.push(resolve));
+      }
+      if (isQuestionPrompt(prompt)) started.push(JSON.parse(prompt.slice(prompt.lastIndexOf('\n{'))).question.id);
+      return { ok: true, value: reply(prompt) };
+    },
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(started, ['q2', 'q4']);
+  pending[0]({ ok: false, status: 502, error: 'upstream' });
+  assert.equal((await building).result.ok, true);
+  assert.deepEqual(started, ['q2', 'q4']);
+});
+
+test('when all topic maps fail the plan and maps are the only calls', async () => {
+  const source = createSource({ questionCount: 30 });
+  const plan = planFor(source.aiSnapshot.questions.map(({ id }) => id), 1);
+  const { result, prompts } = await runBuild({
+    source,
+    provider: async (prompt) => isPlanPrompt(prompt)
+      ? { ok: true, value: plan }
+      : { ok: false, status: 502, error: 'upstream' },
+  });
+  assert.deepEqual([result.ok, result.status], [false, 502]);
+  assert.equal(prompts.length, 3);
+  assert.equal(prompts.filter(isQuestionPrompt).length, 0);
 });
 
 test('a failed question call leaves that question without a summary and the build whole', async () => {
@@ -709,6 +747,7 @@ test('the build store keeps a build with or without question summaries as given'
 });
 
 test('runWithConcurrency keeps order', async () => {
+  await assert.rejects(runWithConcurrency([1], 0, async () => {}), RangeError);
   const results = await runWithConcurrency([30, 10, 20], 2, async (delay, index) => {
     await new Promise((resolve) => setTimeout(resolve, delay));
     return index;

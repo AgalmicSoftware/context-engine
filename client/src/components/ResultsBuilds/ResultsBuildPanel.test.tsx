@@ -57,6 +57,21 @@ it('says what the view is, and how much of the session the AI read', () => {
   expect(screen.getByRole('tooltip')).toHaveTextContent(/^What it is\. The AI read 420 of the 500 responses\.$/);
 });
 
+it('distinguishes sampled evidence from the complete response counts', () => {
+  const counts = {
+    responses: 500,
+    participants: 440,
+    questions: 81,
+    aiResponses: 420,
+    aiParticipants: 412,
+    aiQuestions: 80,
+    questionsWithEvidence: 72,
+  };
+  render(panel({ build: { ...build, counts } }));
+  expect(screen.getByRole('tooltip')).toHaveTextContent('412 of 440 participants');
+  expect(screen.getByRole('tooltip')).toHaveTextContent('72/81 questions included');
+});
+
 it('lets viewers open an earlier build', () => {
   const onSelectBuild = jest.fn();
   render(panel({ builds: [build, older], onSelectBuild }));

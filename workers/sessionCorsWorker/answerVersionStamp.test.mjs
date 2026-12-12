@@ -129,7 +129,7 @@ test('an AI build leaves older stamped answers unread and comes out exactly as r
   assert.deepEqual(latest.source, all.source);
   // Each person's latest answer to each question, less the one naming another session.
   assert.deepEqual(all.source.counts, { responseCount: 4, participantCount: 3, aiInputParticipantCount: 3, excludedCount: 1,
-    lockedCount: 0, aiInputResponseCount: 4, aiInputQuestionCount: 2, totalQuestionCount: 2 });
+    lockedCount: 0, aiInputResponseCount: 4, aiInputQuestionCount: 2, aiInputQuestionsWithEvidence: 2, totalQuestionCount: 2 });
   // Nine answers stored; two are older stamped versions of an answer to q-1.
   assert.deepEqual([all.readKeys, latest.readKeys], [9, 7]);
 });

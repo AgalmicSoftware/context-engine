@@ -589,12 +589,21 @@ Admin test panel:
   requires a cached Worker JWT and then runs server-side `validateAdmin` before
   returning normalized `settings`, `capability`, and private admin job state for
   Generate/Refresh controls. Clients must treat malformed or mismatched 200
-  responses as unavailable. While the public Results view is open, signed-out
-  viewers recheck the viewer artifact endpoint about every 15 seconds so a newly
-  generated successful artifact can appear without a full page reload. The
-  browser pauses this background recheck while the document is hidden, preserves
-  the last good artifact across transient errors or active generation, and does
-  not use admin credentials.
+  responses as unavailable. While the public Results view is open, the browser checks active
+  builds every five seconds. Idle checks start at 15 seconds and back off to
+  30, 60 and 120 seconds with up to 10% jitter. Unchanged checks, including a
+  session with no build yet, omit the snapshot. The browser pauses while the
+  document is hidden and checks immediately on return or refocus. A transient
+  error or active build leaves the last good artifact visible.
+- Analysis input version 2 keeps the stored artifact format. After eligibility
+  checks, the Worker and browser take turns across up to 80 questions, starting
+  with questions that have few answers. Each turn favors people represented
+  least so far. The sample holds at most 420 responses. Each question carries
+  its prompt once, up to 1,200 characters. The counts describe the sample
+  (`participants`, `responses`, `questionsWithEvidence`) and eligible totals
+  (`totalParticipants`, `totalResponses`, `totalQuestions`). Use the full
+  counts for frequencies. A browser's filters and the Worker's access rules
+  can yield different eligible sets.
 - Debate atlases are built apart from the generated Results views.
   `POST /admin/debate-atlas/build` (signed admin action `debate-atlas/build`)
   accepts any session admin (the creator, the co-admins in `adminAddresses`,
@@ -614,10 +623,9 @@ Admin test panel:
   `analysis`: a summary, the categories its responses fall into, each with a
   label, an optional one-sentence summary and `participantCount` (one person
   may sit in several), most held first, and `answered`; it is kept only with a
-  summary. These calls start after every topic and branch call, so they never
-  delay one, and they have no ceiling of their own: the build's 4 minutes
-  bound them, and a build short of time leaves a question without an
-  `analysis` first. How many questions there can be is set by the AI sample's
+  summary. A question summary can start once its parent topic has
+  a usable map. Failed topics trigger no question summaries. The four-minute
+  build deadline can leave a question without an `analysis`. How many questions there can be is set by the AI sample's
   limit of 80 questions and the plan's 12 topics. Topic and branch calls read
   the AI sample, at most 420 responses across all questions; a question's call
   reads every response to that question the build may read (the same

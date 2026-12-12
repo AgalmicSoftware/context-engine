@@ -88,6 +88,42 @@ const createRuntime = ({
 };
 
 describe('surveyResultsHtmlReportRuntime', () => {
+  it('keeps the analysis sample and cache key stable when switching between questions and people', () => {
+    const questions = Array.from({ length: 30 }, (_, i) => ({
+      id: `q${i}`,
+      prompt: `Question ${i}`,
+      tags: [],
+      options: [],
+      type: 'binary',
+    }));
+    const people = Array.from({ length: 80 }, (_, i) => `person-${i}`);
+    const response = (questionID: string) => ({ questionID, type: 'binary', answer: { value: 'Agree' } });
+    const { runtime, mutableState } = createRuntime({
+      networkQuestions: Object.fromEntries(questions.map((question) => [question.id, question])),
+      getFilteredQuestionsForExport: () => questions,
+      state: {
+        viewMode: 'survey',
+        sbtFilteredAggregatorQuestionResponses: Object.fromEntries(
+          questions.map(({ id }) => [id, people.map((responder) => ({ responder, response: response(id) }))]),
+        ),
+        sbtFilteredResponses: [...people].reverse().map((responder) => ({
+          responder,
+          response: { responses: questions.map(({ id }) => response(id)) },
+        })),
+      },
+    });
+    const aggregate = runtime.buildSessionResultsAnalysisPayloadForAi();
+    expect(aggregate.aiPayload.counts).toMatchObject({
+      participants: 80,
+      questionsWithEvidence: 30,
+      responses: 420,
+      totalResponses: 2400,
+    });
+    expect(new Set(aggregate.aiPayload.responses.map((row) => row.questionId)).size).toBe(30);
+    mutableState.surveyViewMode = 'individuals';
+    expect(runtime.buildSessionResultsAnalysisPayloadForAi()).toEqual(aggregate);
+  });
+
   describe('what the exporter can see', () => {
     const gatedPrompt = 'Decrypted gated prompt';
     const responder = '0x1111111111111111111111111111111111111111';

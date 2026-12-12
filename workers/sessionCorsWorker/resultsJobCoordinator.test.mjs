@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 
 import { RESULTS_JOB_STALE_MS } from './resultsJobs.js';
@@ -174,20 +175,36 @@ test('a run again finds the build its stopped run kept before it could say so, a
   assert.deepEqual([later.ok, later.status], [false, 409]);
 });
 
-test('a run again whose build fails reports the build its stopped run kept meanwhile', async () => {
-  const { coordinator, post, clock } = createCoordinator();
-  const reserved = await post('debate-atlas/reserve', { builder: BUILDER });
-  const job = { kind: 'debate-atlas', slug: 'salon', runs: 2, startedAtMs: clock.ms, attemptId: reserved.body.attemptId, input: { builder: BUILDER } };
-  const build = { id: 'atlas_k2_00000002', version: 1, builtAt: new Date(clock.ms).toISOString(), builtBy: BUILDER, counts: {}, title: 'Atlas', missingTopics: [], branches: [] };
-  // The stopped run wakes and keeps its build after this run took the lease again.
+test('a reclaimed job refuses a late build even if the new run fails', async () => {
+  const paused = createRunner();
+  const { coordinator, post, clock } = createCoordinator({ runners: { 'debate-atlas': paused } });
+  await post('results-job/start', { kind: 'debate-atlas', input: { builder: BUILDER } });
+  await settle();
+  const { attemptId } = paused.runs[0].job;
+  const build = { id: 'atlas_k2_00000002', builtAt: new Date(clock.ms).toISOString(), branches: [] };
+  let late;
   coordinator.readCurrentSessionConfig = async () => {
-    await post('debate-atlas/finalize', { attemptId: reserved.body.attemptId, build });
+    late = await post('debate-atlas/finalize', { attemptId, build });
     return { config: { scopes: { ai: false } } };
   };
-  assert.deepEqual(await RESULTS_JOB_RUNNERS['debate-atlas'].run({ coordinator, job }), { ok: true, status: 200, buildId: build.id });
-  // A first run reports its own failure as it is.
-  const first = await RESULTS_JOB_RUNNERS['debate-atlas'].run({ coordinator, job: { ...job, runs: 1, attemptId: (await post('debate-atlas/reserve', { builder: BUILDER })).body.attemptId } });
-  assert.deepEqual([first.ok, first.status], [false, 403]);
+  coordinator.resultsJobRunners = RESULTS_JOB_RUNNERS;
+  clock.ms += RESULTS_JOB_STALE_MS;
+  await post('results-job/status', { kind: 'debate-atlas' });
+  await settle();
+  assert.equal(late.status, 409);
+  const { body } = await post('debate-atlas/read');
+  assert.deepEqual([body.job.outcome.ok, body.job.outcome.status], [false, 403]);
+  assert.equal(body.active, null);
+  assert.deepEqual(body.builds, []);
+});
+
+test('the build and Worker modules initialize in either order in a fresh process', () => {
+  const modules = ['./resultsBuild.js', './debateAtlasBuild.js', './riskMatrixBuild.js', './worker.js'];
+  for (const order of [modules, [...modules].reverse()]) {
+    execFileSync(process.execPath, ['--input-type=module', '-e', order.map((file) => `await import('${file}')`).join(';')], {
+      cwd: new URL('.', import.meta.url),
+    });
+  }
 });
 
 test('queuing an automatic analysis keeps an earlier alarm another queue set, and brings a later one forward', async () => {

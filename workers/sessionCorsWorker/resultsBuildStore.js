@@ -38,6 +38,22 @@ const isFresh = (active, nowMs) => isObj(active) && nowMs - Number(active.starte
 const randomHex = (coordinator, bytes) => [...(coordinator.crypto || globalThis.crypto).getRandomValues(new Uint8Array(bytes))]
   .map((byte) => byte.toString(16).padStart(2, '0')).join('');
 
+// Called inside the job claim transaction. A previous run can still be in
+// flight, so its touch, finalize and abandon must all lose the old lease at
+// the same instant as the claim. A build already kept has no lease to rotate.
+export const reclaimResultsBuildLease = async (transaction, coordinator, job) => {
+  const kind = RESULTS_BUILD_KINDS[job.kind];
+  if (!kind || !job.attemptId) return job.attemptId;
+  const index = await transaction.get(kind.key);
+  if (index?.active?.attemptId !== job.attemptId) return job.attemptId;
+  const attemptId = randomHex(coordinator, 16);
+  await transaction.put(kind.key, {
+    ...index,
+    active: { ...index.active, attemptId, startedAtMs: job.heartbeatAtMs },
+  });
+  return attemptId;
+};
+
 const chunkBuild = (build) => {
   const serialized = JSON.stringify(build);
   const chunks = [];

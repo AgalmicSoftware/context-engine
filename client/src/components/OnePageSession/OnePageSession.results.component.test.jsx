@@ -3221,6 +3221,33 @@ describe('OnePageSession results routing', () => {
     subject.clearGeneratedResultsViewerRefresh();
   });
 
+  it('backs off unchanged checks, refreshes immediately on return, and stops listening on close', async () => {
+    jest.useFakeTimers();
+    const subject = createSubject();
+    subject.state = { ...subject.state, showResults: true };
+    const load = jest.spyOn(subject, 'loadGeneratedResultsArtifact').mockResolvedValue('unchanged');
+    subject.scheduleGeneratedResultsViewerRefresh();
+    await jest.advanceTimersByTimeAsync(15_000);
+    expect(load).toHaveBeenCalledTimes(1);
+    await jest.advanceTimersByTimeAsync(29_999);
+    expect(load).toHaveBeenCalledTimes(1);
+    await jest.advanceTimersByTimeAsync(4_000);
+    expect(load).toHaveBeenCalledTimes(2);
+    await jest.advanceTimersByTimeAsync(50_000);
+    expect(load).toHaveBeenCalledTimes(2);
+    load.mockResolvedValueOnce(undefined);
+    window.dispatchEvent(new Event('focus'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    await jest.advanceTimersByTimeAsync(0);
+    expect(load).toHaveBeenCalledTimes(3);
+    await jest.advanceTimersByTimeAsync(15_000);
+    expect(load).toHaveBeenCalledTimes(4);
+    subject.clearGeneratedResultsViewerRefresh();
+    window.dispatchEvent(new Event('focus'));
+    await jest.advanceTimersByTimeAsync(120_000);
+    expect(load).toHaveBeenCalledTimes(4);
+  });
+
   it('does not overlap generated artifact refreshes when a recheck is still in flight', async () => {
     jest.useFakeTimers();
     const subject = createSubject();

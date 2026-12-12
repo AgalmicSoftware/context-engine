@@ -897,11 +897,48 @@ test('AI input prioritizes answered questions before the question cap while wate
   assert.equal(source.ok, true);
   assert.equal(source.counts.totalQuestionCount, 81);
   assert.equal(source.counts.aiInputQuestionCount, 80);
+  assert.equal(source.counts.aiInputQuestionsWithEvidence, 1);
+  assert.equal(source.aiSnapshot.counts.questionsWithEvidence, 1);
   assert.equal(source.aiSnapshot.questions.some((question) => question.id === 'q081'), true);
   assert.equal(source.aiSnapshot.responses.length, 420);
   assert.equal(source.aiSnapshot.counts.participants, 420);
   assert.equal(source.counts.aiInputParticipantCount, 420);
   assert.equal(source.participantDigests.length, 430);
+});
+
+test('AI input balances the full grid, keeps the snapshot and sends each prompt only once', async () => {
+  const questions = Array.from({ length: 30 }, (_, i) => ({
+    questionId: `q${i}`, prompt: `Question ${i}? ${'a'.repeat(1150)}`, type: 'freeform',
+  }));
+  const responses = questions.flatMap(({ questionId }) => Array.from({ length: 80 }, (_, i) => ({
+    questionId, participantId: `participant-${i}`, answer: `Answer ${i}`,
+  })));
+  const load = () => loadAdminSnapshotResultsAnalysisSource({
+    body: { source: { kind: 'admin-snapshot', snapshot: { sessionSlug: 'session-a', sessionId, questions, responses } } },
+    slug: 'session-a', config,
+  });
+  const { aiSnapshot: input, snapshot, counts } = await load();
+  assert.equal(snapshot.responses.length, 2400);
+  assert.equal(counts.aiInputParticipantCount, 80);
+  assert.equal(counts.aiInputQuestionsWithEvidence, 30);
+  assert.equal(input.responses.length, 420);
+  const perPerson = new Map();
+  const perQuestion = new Map();
+  for (const { participantId, questionId } of input.responses) {
+    perPerson.set(participantId, (perPerson.get(participantId) || 0) + 1);
+    perQuestion.set(questionId, (perQuestion.get(questionId) || 0) + 1);
+  }
+  assert.equal(new Set(input.responses.map((row) => row.participantId + '/' + row.questionId)).size, 420);
+  assert.equal([...perPerson.values()].filter((count) => count === 5).length, 60);
+  assert.equal([...perPerson.values()].filter((count) => count === 6).length, 20);
+  assert.ok([...perQuestion.values()].every((count) => count === 14));
+  const prompt = buildResultsAnalysisPrompt({ input });
+  assert.ok(!prompt.includes('questionPrompt'));
+  assert.equal(prompt.split(questions[0].prompt).length, 2);
+  assert.ok(prompt.endsWith(JSON.stringify(input)));
+  responses.reverse();
+  questions.reverse();
+  assert.deepEqual((await load()).aiSnapshot, input);
 });
 
 test('AI input response cap samples round-robin across answered questions and preserves question metadata', async () => {

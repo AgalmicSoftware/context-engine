@@ -499,13 +499,13 @@ const pollGeneratedResultsArtifactForHost = async ({
   host,
   mergedPorts,
   requestSeq,
-  runtime,
+  readArtifact,
   sessionConfig,
 }: {
   host: OnePageGeneratedResultsHost;
   mergedPorts: RuntimePorts;
   requestSeq: number;
-  runtime: GeneratedResultsRuntime;
+  readArtifact: () => Promise<UnknownRecord>;
   sessionConfig: UnknownRecord;
 }): Promise<void> => {
   const attempts = Math.max(0, Number(mergedPorts.pollAttempts ?? defaultPorts.pollAttempts) || 0);
@@ -513,13 +513,7 @@ const pollGeneratedResultsArtifactForHost = async ({
   for (let index = 0; index < attempts; index += 1) {
     if (intervalMs > 0) await (mergedPorts.sleep || defaultPorts.sleep || (() => Promise.resolve()))(intervalMs);
     if (requestSeq !== host._generatedResultsRequestSeq) return;
-    const artifactBody = await (mergedPorts.readArtifact || readSessionResultsAnalysisArtifact)({
-      account: host.props.account,
-      includeSnapshot: true,
-      sessionSlug: runtime.sessionSlug,
-      sessionId: runtime.sessionId,
-      workerUrl: runtime.workerUrl,
-    });
+    const artifactBody = await readArtifact();
     if (requestSeq !== host._generatedResultsRequestSeq) return;
     if (artifactBody.ok === true) {
       const previousStatusBody = toRecord(host.state.generatedResultsStatusBody);
@@ -561,7 +555,7 @@ const pollGeneratedResultsArtifactForHost = async ({
 export const loadGeneratedResultsArtifactForHost = async (
   host: OnePageGeneratedResultsHost,
   { ports = defaultPorts }: { ports?: Partial<RuntimePorts> } = {},
-): Promise<void> => {
+): Promise<void | 'unchanged'> => {
   const mergedPorts = { ...defaultPorts, ...ports };
   const sessionConfig = host.resolveCurrentSessionConfig();
   const runtime = resolveGeneratedResultsRuntime(host, {
@@ -580,28 +574,45 @@ export const loadGeneratedResultsArtifactForHost = async (
       sessionId: runtime.sessionId,
       workerUrl: runtime.workerUrl,
     });
-  // Results open re-reads AI Views every 15 seconds. The answers snapshot is nearly
-  // all of a build, so ask without it first and read it only when the build changed.
-  // The Worker applies the current sharing settings on each read, so the views
-  // themselves may change without a new build; they come with the light read.
-  const shown = toRecord(host.state.generatedResultsStatusBody);
-  const shownDraft = toRecord(toRecord(shown.state).lastGood);
-  const shownAt = toText(shownDraft.generatedAt);
-  let artifactBody: Awaited<ReturnType<typeof read>> | null = null;
-  if (shown.ok === true && shownAt) {
+  // After the initial read, even a session with no build needs only a
+  // lightweight check. Active polls follow the same rule. A light response
+  // includes the currently visible views, which can change between builds.
+  const readArtifact = async (): Promise<UnknownRecord> => {
+    const shown = toRecord(host.state.generatedResultsStatusBody);
+    if (shown.ok !== true) return read(true);
+    const draft = toRecord(toRecord(shown.state).lastGood);
     const light = await read(false);
-    if (requestSeq !== host._generatedResultsRequestSeq) return;
-    // A running build is read in full, which starts the poll that shows it finish.
-    const sameBuild =
-      light.ok === true &&
-      !isRunningJobStatus(light) &&
-      toText(light.generatedAt) === shownAt &&
-      toText(light.jobState) === toText(toRecord(shown.state).jobState);
-    if (sameBuild && JSON.stringify(light.artifact) === JSON.stringify(shownDraft.artifact)) return;
-    if (sameBuild) artifactBody = { ...light, snapshot: shownDraft.snapshot };
-  }
-  artifactBody ||= await read(true);
+    if (requestSeq !== host._generatedResultsRequestSeq || light.ok !== true) return light;
+    // Older Workers may already supply the snapshot or use the nested shape.
+    if (light.snapshot || toRecord(light.draft).snapshot || toRecord(toRecord(light.state).lastGood).snapshot)
+      return light;
+    if (!light.artifact && isRunningJobStatus(light)) return light;
+    const signature = (value: UnknownRecord) =>
+      toText(toRecord(value.source).signature || toRecord(value.artifact).inputSignature);
+    if (
+      draft.snapshot &&
+      toText(draft.generatedAt) &&
+      toText(light.generatedAt) === toText(draft.generatedAt) &&
+      signature(light) === signature(draft)
+    ) {
+      return { ...light, snapshot: draft.snapshot };
+    }
+    return read(true);
+  };
+  const shown = toRecord(host.state.generatedResultsStatusBody);
+  const shownState = toRecord(shown.state);
+  const shownDraft = toRecord(shownState.lastGood);
+  const artifactBody = await readArtifact();
   if (requestSeq !== host._generatedResultsRequestSeq) return;
+  if (
+    artifactBody.ok === true &&
+    !isRunningJobStatus(artifactBody) &&
+    shownDraft.snapshot &&
+    artifactBody.snapshot === shownDraft.snapshot &&
+    toText(artifactBody.jobState) === toText(shownState.jobState) &&
+    JSON.stringify(artifactBody.artifact) === JSON.stringify(shownDraft.artifact)
+  )
+    return 'unchanged';
   if (artifactBody.ok !== true) {
     if (isAuthFailureStatus(artifactBody)) {
       applyGeneratedResultsStatusBody(host, artifactBody);
@@ -614,11 +625,19 @@ export const loadGeneratedResultsArtifactForHost = async (
         sessionConfig,
       });
       applyGeneratedResultsStatusBody(host, pendingStatusBody);
-      await pollGeneratedResultsArtifactForHost({ host, mergedPorts, requestSeq, runtime, sessionConfig });
+      await pollGeneratedResultsArtifactForHost({ host, mergedPorts, requestSeq, readArtifact, sessionConfig });
       return;
     }
     if (toStatusCode(artifactBody) === 404) {
       // No report yet, which is not an expired poll: an admin must still be able to sign in and generate one.
+      if (
+        shown.ok === true &&
+        shown.viewerAuthorized &&
+        shownState.jobState === 'idle' &&
+        !shownState.lastGood &&
+        !shown.pollExpired
+      )
+        return 'unchanged';
       const previous = toRecord(host.state.generatedResultsStatusBody);
       applyGeneratedResultsStatusBody(host, {
         ...previous,
@@ -645,7 +664,7 @@ export const loadGeneratedResultsArtifactForHost = async (
   });
   applyGeneratedResultsStatusBody(host, statusBody);
   if (isRunningJobStatus(statusBody)) {
-    await pollGeneratedResultsArtifactForHost({ host, mergedPorts, requestSeq, runtime, sessionConfig });
+    await pollGeneratedResultsArtifactForHost({ host, mergedPorts, requestSeq, readArtifact, sessionConfig });
   }
 };
 

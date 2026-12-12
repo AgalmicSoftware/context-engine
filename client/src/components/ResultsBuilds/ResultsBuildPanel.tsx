@@ -65,7 +65,8 @@ export default function ResultsBuildPanel({
   onSelectBuild,
 }: Props) {
   const helpId = `${kind}-help-${useId().replace(/:/g, '')}`;
-  const sampled = Number(build.counts?.aiResponses) < Number(build.counts?.responses);
+  const counts = build.counts;
+  const sampled = Number(counts?.aiResponses) < Number(counts?.responses);
 
   return (
     <section className={`${styles.panel} ${className}`} aria-label={label} data-testid={`ce-session-${kind}`}>
@@ -101,6 +102,18 @@ export default function ResultsBuildPanel({
                 sampledCount: String(build.counts?.aiResponses),
                 count: String(build.counts?.responses),
               })
+            : ''}
+          {counts?.aiParticipants && counts.participants
+            ? ` ${trPlural(counts.participants, '{count} of {total} participant', '{count} of {total} participants', {
+                count: counts.aiParticipants,
+                total: counts.participants,
+              })}`
+            : ''}
+          {counts?.questionsWithEvidence && counts.questions
+            ? ` · ${tr('{included}/{total} questions included', {
+                included: counts.questionsWithEvidence,
+                total: counts.questions,
+              })}`
             : ''}
         </CETooltip>
       </header>

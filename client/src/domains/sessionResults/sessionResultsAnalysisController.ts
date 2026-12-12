@@ -107,7 +107,8 @@ const buildCoverageLabel = (source: Record<string, unknown>): string => {
   const responseCount = Number(source.responseCount ?? source.responses ?? 0) || 0;
   const participantCount = Number(source.participantCount ?? source.participants ?? 0) || 0;
   const aiInputResponseCount = Number(source.aiInputResponseCount ?? responseCount) || 0;
-  const aiInputQuestionCount = Number(source.aiInputQuestionCount ?? 0) || 0;
+  const aiInputParticipantCount = Number(source.aiInputParticipantCount ?? 0) || 0;
+  const aiInputQuestionCount = Number(source.aiInputQuestionsWithEvidence ?? source.aiInputQuestionCount ?? 0) || 0;
   const totalQuestionCount = Number(source.totalQuestionCount ?? 0) || 0;
   const excludedCount = Number(source.excludedCount ?? 0) || 0;
   const lockedCount = Number(source.lockedCount ?? 0) || 0;
@@ -124,6 +125,14 @@ const buildCoverageLabel = (source: Record<string, unknown>): string => {
     parts.push(
       trPlural(aiInputResponseCount, 'AI input used {count} response', 'AI input used {count} responses', {
         count: aiInputResponseCount,
+      }),
+    );
+  }
+  if (aiInputParticipantCount && participantCount) {
+    parts.push(
+      trPlural(participantCount, '{count} of {total} participant', '{count} of {total} participants', {
+        count: aiInputParticipantCount,
+        total: participantCount,
       }),
     );
   }

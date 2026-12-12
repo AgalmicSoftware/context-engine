@@ -73,7 +73,10 @@ const storeItem = async ({ slug, resource, id, payload, metadata = {}, r2 }) => 
   else await runtime.env.KV.put(buildPayloadKey({ slug, id }), JSON.stringify({ metadata: row, payloadBase64url: bytes.toString('base64url') }));
 };
 const storeAll = async (items) => {
-  for (let start = 0; start < items.length; start += 200) await Promise.all(items.slice(start, start + 200).map(storeItem));
+  // Seed over the local runtime bridge without exhausting its sockets.
+  // Build reads and their operation budgets below still use the full store.
+  const batch = 24;
+  for (let start = 0; start < items.length; start += batch) await Promise.all(items.slice(start, start + batch).map(storeItem));
 };
 const question = (slug, number) => ({ slug, resource: 'questions', id: `question-${number}`,
   payload: { sessionSlug: slug, sessionId: config.sessionId, questionId: `q${number}`, prompt: `Question ${number}?`, type: 'text' } });

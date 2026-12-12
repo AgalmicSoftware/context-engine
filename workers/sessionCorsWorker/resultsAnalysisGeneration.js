@@ -1,6 +1,7 @@
 import { resolveSessionAiModel } from './aiRequestPolicy.js';
 import { toStr } from './stringCoercion.js';
 import { normalizeResultsAnalysisSettings } from '../../shared/resultsAnalysisSettings.mjs';
+import { RESULTS_ANALYSIS_INPUT_LIMITS as AI_LIMITS, RESULTS_ANALYSIS_INPUT_VERSION, sampleResultsAnalysis } from '../../shared/resultsAnalysisSample.mjs';
 import { buildResultsAnalysisPrompt } from '../../shared/resultsAnalysisPrompt.mjs';
 import { applyResultsAnalysisExposurePolicy, normalizeResultsAnalysisArtifact } from './resultsAnalysisArtifactValidation.js';
 import {
@@ -55,21 +56,8 @@ const finalizeCoordinatedResultsAnalysisDefault = async (args = {}) => (
 );
 
 const decoder = new TextDecoder();
-const AI_RESPONSE_CAP = 420;
-const AI_QUESTION_CAP = 80;
-const AI_LIMITS = Object.freeze({
-  maxOptionsPerQuestion: 12,
-  maxQuestionPromptChars: 900,
-  maxQuestions: AI_QUESTION_CAP,
-  maxResponseAdditionalChars: 900,
-  maxResponseAnswerChars: 1400,
-  maxResponses: AI_RESPONSE_CAP,
-  maxSegmentDimensions: 12,
-  maxSegmentValuesPerDimension: 60,
-  maxTagsPerQuestion: 16,
-});
 const ANALYSIS_ARTIFACT_VERSION = 1;
-const SOURCE_VERSION = '1';
+const SOURCE_VERSION = String(RESULTS_ANALYSIS_INPUT_VERSION);
 const RESULT_SECTION_ORDER = ['argumentMap', 'atlas', 'breakdown', 'riskMatrix'];
 const DEFAULT_RESULTS_ANALYSIS_PROVIDER_TIMEOUT_MS = 8 * 60 * 1000;
 const RESULTS_CONTEXT_CHARS = 12_000;
@@ -272,29 +260,6 @@ const normalizeQuestionRecord = (question) => {
   };
 };
 
-const selectRoundRobinResponses = ({ responseRows, questionIds, limit }) => {
-  const buckets = new Map(questionIds.map((questionId) => [questionId, []]));
-  responseRows.forEach((row) => {
-    const bucket = buckets.get(row.questionId);
-    if (bucket) bucket.push(row);
-  });
-  const out = [];
-  for (let offset = 0; out.length < limit; offset += 1) {
-    let added = false;
-    for (let questionIndex = 0; questionIndex < questionIds.length; questionIndex += 1) {
-      const questionId = questionIds[questionIndex];
-      const bucket = buckets.get(questionId) || [];
-      const row = offset < bucket.length ? bucket[(offset + questionIndex) % bucket.length] : null;
-      if (!row) continue;
-      out.push(row);
-      added = true;
-      if (out.length >= limit) break;
-    }
-    if (!added) break;
-  }
-  return out;
-};
-
 // Worker time orders a participant's answers. Equal times have no order, so
 // the immutable storage id breaks the tie, as the client does
 // (client/src/utilities/survey/workerResponseRecency.ts).
@@ -412,7 +377,6 @@ const normalizeSanitizedRows = async ({ rows, questions, slug, config, strictLoc
       importance: encryptedEnvelopeValueHasContent(row.importanceEncrypted) ? null : readStoredRating(row.importance),
       conviction: encryptedEnvelopeValueHasContent(row.convictionEncrypted) ? null : readStoredRating(row.conviction),
       submittedAt: normalizeSubmittedAt(row.submittedAt || row.createdAt || row.timestamp),
-      questionPrompt: knownQuestion.prompt || '',
       questionType: knownQuestion.type || 'text',
     });
   }
@@ -444,24 +408,16 @@ const normalizeSanitizedRows = async ({ rows, questions, slug, config, strictLoc
       const bAnswered = answeredQuestionIds.has(b.questionId) ? 0 : 1;
       return aAnswered - bAnswered || a.questionId.localeCompare(b.questionId);
     });
-  const cappedQuestions = sanitizedQuestions.slice(0, AI_QUESTION_CAP);
-  const cappedQuestionIds = new Set(cappedQuestions.map((question) => question.questionId));
-  const aiResponseRows = selectRoundRobinResponses({
-    responseRows: responseRows.filter((row) => cappedQuestionIds.has(row.questionId)),
-    questionIds: cappedQuestions.map((question) => question.questionId),
-    limit: AI_RESPONSE_CAP,
-  });
-  const aiResponses = aiResponseRows
+  const sample = sampleResultsAnalysis(sanitizedQuestions.map((question) => question.questionId), responseRows);
+  const aiResponses = sample.responses
     .map((row) => ({
       ...(row.additionalComments ? { additional: row.additionalComments.slice(0, AI_LIMITS.maxResponseAdditionalChars) } : {}),
       answer: (Array.isArray(row.answer) ? row.answer.join('; ') : row.answer).slice(0, AI_LIMITS.maxResponseAnswerChars),
       participantId: participantLabels.get(row.participantKey) || 'participant_000',
       questionId: row.questionId,
-      questionPrompt: row.questionPrompt,
       questionType: row.questionType,
     }));
-  const aiParticipantIds = new Set(aiResponses.map((row) => row.participantId).filter(Boolean));
-  const aiQuestions = cappedQuestions.map((question) => ({
+  const aiQuestions = sample.questionIds.map((id) => questionMap.get(id)).map((question) => ({
     id: question.questionId,
     prompt: question.prompt.slice(0, AI_LIMITS.maxQuestionPromptChars),
     type: question.type,
@@ -472,11 +428,7 @@ const normalizeSanitizedRows = async ({ rows, questions, slug, config, strictLoc
     ...(question.type === 'quadratic' ? { voiceCredits: question.voiceCredits ?? 99 } : {}),
   }));
   const aiSnapshot = {
-    counts: {
-      participants: aiParticipantIds.size,
-      questions: aiQuestions.length,
-      responses: aiResponses.length,
-    },
+    counts: sample.counts,
     inputLimits: AI_LIMITS,
     questions: aiQuestions,
     responses: aiResponses,
@@ -495,7 +447,8 @@ const normalizeSanitizedRows = async ({ rows, questions, slug, config, strictLoc
     counts: {
       responseCount: sanitizedResponses.length,
       participantCount: participants.length,
-      aiInputParticipantCount: aiParticipantIds.size,
+      aiInputParticipantCount: sample.counts.participants,
+      aiInputQuestionsWithEvidence: sample.counts.questionsWithEvidence,
       excludedCount,
       lockedCount,
       aiInputResponseCount: aiResponses.length,
@@ -889,7 +842,7 @@ export const analysisEligibility = (source) => {
   const counts = source?.counts || {};
   const reasons = [];
   if (Number(counts.aiInputParticipantCount || 0) < 2) reasons.push('Needs at least 2 participants in the AI input window.');
-  if (Number(counts.aiInputQuestionCount || 0) < 1) reasons.push('Needs at least 1 answered question in the AI input window.');
+  if (Number(counts.aiInputQuestionsWithEvidence ?? counts.aiInputQuestionCount ?? 0) < 1) reasons.push('Needs at least 1 answered question in the AI input window.');
   if (Number(counts.aiInputResponseCount || 0) < 3) reasons.push('Needs at least 3 submitted responses in the AI input window.');
   return { eligible: reasons.length === 0, reasons };
 };

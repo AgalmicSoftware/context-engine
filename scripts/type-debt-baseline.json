@@ -76,7 +76,7 @@
   ],
   "counts": {
     "tsNocheck": 0,
-    "colonAny": 517,
+    "colonAny": 490,
     "asAny": 17,
     "asUnknownAs": 10,
     "promiseAny": 1,
