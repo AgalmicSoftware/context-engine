@@ -24,15 +24,6 @@
     min-height: 0;
   }
 
-  .scopeLabel {
-    margin: 0 0 10px;
-    color: var(--ce-panel-text);
-    font-family: var(--ce-font-ui);
-    font-size: 0.85rem;
-    line-height: 1.4;
-    overflow-wrap: anywhere;
-  }
-
   .statsHeader {
     padding-inline: 24px;
     position: relative;
@@ -63,154 +54,15 @@
     color: color-mix(in srgb, var(--ce-control-text) 78%, transparent);
   }
 
-  .statsSection,
-  .beeswarmSection {
-    flex: 1;
+  .statsSection {
     padding: 18px;
     display: flex;
     flex-direction: column;
     min-height: 0;
     min-width: 0;
-  }
-
-  .statsSection {
     flex: 0 0 auto;
     border-bottom: 1px solid var(--ce-color-border-light);
     background: transparent;
-  }
-
-  .beeswarmSection {
-    background: var(--ce-data-viz-surface);
-  }
-
-  .leaderboardControlsWrap {
-    position: relative;
-    display: flex;
-    justify-content: flex-end;
-  }
-
-  .leaderboardControlsPanel {
-    position: absolute;
-    top: calc(100% + 8px);
-    right: 0;
-    z-index: 3;
-    min-width: 220px;
-    padding: 14px;
-    border: 1px solid var(--ce-border-strong);
-    border-radius: var(--ce-radius-12);
-    background: var(--ce-surface-raised);
-    color: var(--ce-panel-text);
-    box-shadow: var(--ce-card-shadow);
-  }
-
-  .leaderboardControlsTitle {
-    margin-bottom: 10px;
-    color: var(--ce-panel-text-muted);
-    font-family: var(--ce-font-mono);
-    font-size: 0.72rem;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-  }
-
-  .leaderboardControlsBody {
-    display: grid;
-    gap: 10px;
-  }
-
-  .leaderboardControlLabel {
-    display: flex;
-    align-items: center;
-    color: var(--ce-panel-text);
-    font-size: 0.9em;
-    margin: 0;
-  }
-
-  .sessionSelectorToggle {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 34px;
-    height: 34px;
-    padding: 0;
-    border: none;
-    border-radius: var(--ce-radius-pill);
-    background: transparent;
-    color: var(--ce-panel-text);
-    opacity: 0.72;
-    cursor: pointer;
-    transition:
-      opacity 0.2s ease,
-      background-color 0.2s ease,
-      transform 0.2s ease;
-
-    &:hover,
-    &:focus {
-      opacity: 1;
-      background: transparent;
-      outline: none;
-      transform: translateY(-1px);
-    }
-
-    &:focus-visible {
-      outline: 2px solid var(--ce-focus-ring);
-      outline-offset: 2px;
-    }
-  }
-
-  .leaderboardItem {
-    display: flex;
-    align-items: center;
-    padding: 10px;
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: var(--ce-radius-5);
-    cursor: pointer;
-    transition: background 0.2s;
-    color: var(--ce-panel-text);
-    margin-top: 10px;
-    &:hover {
-      background: var(--ce-surface-raised);
-      border-color: var(--ce-border-light);
-    }
-  }
-
-  .avatar {
-    width: 40px;
-    height: 40px;
-    border-radius: var(--ce-radius-round);
-    margin-right: 10px;
-  }
-
-  .name {
-    flex-grow: 1;
-    display: flex;
-    align-items: center;
-  }
-
-  .simBadge {
-    color: var(--ce-status-warning-text);
-    margin-left: 5px;
-    font-size: 0.8em;
-  }
-
-  .showMoreButton {
-    display: block;
-    margin: 15px auto 0;
-    padding: 8px 16px;
-    background: color-mix(in srgb, var(--ce-action-accent) 14%, transparent);
-    border: 1px solid color-mix(in srgb, var(--ce-action-accent) 32%, transparent);
-    border-radius: var(--ce-radius-5);
-    color: var(--ce-panel-text);
-    cursor: pointer;
-    transition:
-      background 0.2s,
-      opacity 0.2s;
-    font-size: 0.9em;
-    opacity: 0.88;
-    &:hover {
-      background: color-mix(in srgb, var(--ce-action-accent) 22%, transparent);
-      opacity: 1;
-    }
   }
 
   // Tiles keep the width of a full row's and sit in the middle: a row with fewer of them has equal room each side.
@@ -366,19 +218,13 @@
       height: auto;
     }
 
-    .beeswarmSection {
-      order: 1;
-      height: auto;
-    }
-
     .statsHeader {
       align-items: center;
     }
   }
 }
 
-/* Classic 95 frames the summary counts. Split-pane rules are retained for
- * the temporarily hidden participant and chart panel. */
+/* Classic 95 frames the summary counts. */
 @container ce-theme style(--ce-layout-profile: desktop-window) {
   .communityTab {
     height: auto;
@@ -391,62 +237,9 @@
     color: var(--ce-panel-text);
   }
 
-  .communityTab .sessionSelectorToggle {
-    width: 30px;
-    height: 30px;
-    border: 0;
-    background: transparent;
-    box-shadow: none;
-    color: var(--ce-control-text);
-    opacity: 1;
-    transition: none;
-  }
-
-  .communityTab .sessionSelectorToggle:hover,
-  .communityTab .sessionSelectorToggle:focus {
-    transform: none;
-    background: transparent;
-  }
-
   .communityTab .content {
     padding: 0 8px 8px;
     background: var(--ce-surface-raised);
-  }
-
-  .communityTab .leaderboardItem {
-    min-height: 64px;
-    margin: 0;
-    padding: 8px 10px;
-    border: 0;
-    border-bottom: 1px solid var(--ce-edge-shadow);
-    background: var(--ce-surface-light);
-    color: var(--ce-document-text);
-    transition: none;
-  }
-
-  .communityTab .leaderboardItem .name {
-    color: var(--ce-document-text) !important;
-    opacity: 1;
-  }
-
-  /* Address labels are rendered as Bootstrap nav links. The global nav-link
-   * inverse color is correct on dark navigation, but must not win inside the
-   * light Classic 95 participant list. */
-  .communityTab .leaderboardItem .name a {
-    color: var(--ce-document-text) !important;
-    opacity: 1;
-  }
-
-  .communityTab .leaderboardItem:hover {
-    border-color: var(--ce-edge-shadow);
-    background: var(--ce-surface-alt);
-    color: var(--ce-document-text);
-  }
-
-  .communityTab .avatar {
-    width: 38px;
-    height: 38px;
-    border: 1px solid var(--ce-border-strong);
   }
 
   .communityTab .statsSection {
@@ -500,25 +293,6 @@
     font-weight: 700;
     order: -1;
   }
-
-  .communityTab .beeswarmSection {
-    flex: 1 1 auto;
-    min-height: 0;
-    margin: 12px 14px 14px;
-    padding: 10px;
-    border: 2px solid var(--ce-document-border-strong);
-    background: var(--ce-data-viz-surface);
-  }
-
-  /* The shared plot wrapper intentionally fills its host so tooltips have a
-   * stable positioning surface. Center its flow content here so short and
-   * narrow Classic 95 windows distribute the remaining vertical space around
-   * the chart instead of leaving it all below the axis. */
-  .communityTab .beeswarmPlot {
-    flex: 1 1 auto;
-    min-height: 0;
-    justify-content: center;
-  }
 }
 
 @media (max-width: 768px) {
@@ -535,10 +309,6 @@
 
     .communityTab .statCount {
       font-size: 1.25rem;
-    }
-
-    .communityTab .beeswarmSection {
-      min-height: 240px;
     }
   }
 }
@@ -795,12 +565,6 @@
 }
 
 @container ce-theme style(--ce-layout-profile: minimal-app) {
-  .communityTab .leaderboardItem .name,
-  .communityTab .leaderboardItem .name a {
-    color: var(--ce-panel-text) !important;
-    opacity: 1;
-  }
-
   .modal .modalHeader,
   .modal .modalBody {
     background: var(--ce-card-bg) !important;

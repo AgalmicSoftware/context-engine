@@ -117,10 +117,6 @@ export const buildSurveySelectorFilterActivePatch = (isFilterActive: unknown) =>
   isFilterActive: !!isFilterActive,
 });
 
-export const buildSurveySelectorCopySuccessPatch = (copySurveyIdSuccess: unknown) => ({
-  copySurveyIdSuccess: !!copySurveyIdSuccess,
-});
-
 export const buildSurveySelectorShowLongLoadingPatch = (showLongLoading: unknown) => ({
   showLongLoading: !!showLongLoading,
 });
@@ -267,28 +263,4 @@ export const resolveSelectedSurveyIndex = ({
   }
 
   return previousSelectedSurveyIndex;
-};
-
-export const resolveSurveyIdToCopy = ({
-  surveyID = null,
-  search = '',
-  surveys = [],
-  selectedSurveyIndex = null,
-}: {
-  surveyID?: unknown;
-  search?: unknown;
-  surveys?: SurveyIdSource[];
-  selectedSurveyIndex?: number | null;
-} = {}) => {
-  let idToCopy = surveyID;
-
-  if (!idToCopy) {
-    const urlParams = new URLSearchParams(String(search || ''));
-    idToCopy = urlParams.get('surveyID');
-  }
-  if (!idToCopy && selectedSurveyIndex !== null && Array.isArray(surveys) && surveys[selectedSurveyIndex]) {
-    idToCopy = surveys[selectedSurveyIndex].id;
-  }
-
-  return idToCopy;
 };
