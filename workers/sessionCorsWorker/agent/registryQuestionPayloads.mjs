@@ -1,3 +1,4 @@
+import { selectionLimit } from '../../../shared/questions/answerValue.mjs';
 import { normalizeAgentRatingScale } from './ratingScale.mjs';
 import { normalizeRatingScale } from '../../../shared/questions/ratingScale.mjs';
 import { safeString, lower } from './runtimePrimitives.mjs';
@@ -201,6 +202,7 @@ export function normalizeQuestionPayload(payload = {}, {
     ? safeString(root.questionText || root.prompt || root.title || payload.questionText || payload.prompt || payload.title)
     : '';
   const type = normalizeQuestionType(root);
+  const limit = selectionLimit(root);
   const sharedScale = type === 'rating' ? normalizeRatingScale(root) : null;
   const scale = sharedScale ? { ...sharedScale, step: normalizeAgentRatingScale(root).step } : null;
   const normalized = {
@@ -214,7 +216,8 @@ export function normalizeQuestionPayload(payload = {}, {
     questionText: publicPrompt,
     title: publicPrompt || (visibility === 'public' ? 'Untitled question' : 'Locked question'),
     options: visibility === 'public' ? normalizeOptions(root) : [],
-    singleSelect: root.singleSelect === true || root.singleChoice === true || root.oneSelectionOnly === true,
+    singleSelect: limit === 1,
+    ...(type === 'multichoice' && limit > 1 ? { maxSelections: limit } : {}),
     visibility,
     ...(encryption?.encrypted === true ? { encrypted: true } : {}),
     ...(encryption?.sbtAddresses?.length ? { requiredSbtAddresses: encryption.sbtAddresses } : {}),

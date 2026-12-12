@@ -1,7 +1,7 @@
 import QuadraticAllocationResults from './QuadraticAllocationResults';
-import { choiceKindLabel } from './MultichoiceQuestionInput';
+import { selectionLimit } from '../../../../shared/questions/answerValue.mjs';
 import { binaryChoiceLabel } from './BinaryChoiceInput';
-import { takesOnePick } from './surveyToolResponseState';
+import { choiceKindLabel } from './surveyToolResponseState';
 import { getVoiceCredits } from '../../../../shared/questions/quadraticAllocation.mjs';
 import QuadraticAllocationResponse from './QuadraticAllocationResponse';
 import { isBlankQuadraticAllocation } from '../../utilities/survey/quadraticAnswer';
@@ -602,12 +602,12 @@ class SingleQuestionResponse extends Component<SingleQuestionResponseProps, Sing
       );
     }
     const total = multichoiceSummary.totalResponders;
-    const onePick = takesOnePick(aggregatorQuestion as Record<string, unknown> | null);
+    const limit = selectionLimit(aggregatorQuestion ?? {});
 
     return (
       <div className={aggregatorContainerClassName}>
         <p className={aggregatorParagraphClassName}>
-          <span className={styles.choiceKindPill}>{choiceKindLabel(onePick)}</span>{' '}
+          <span className={styles.choiceKindPill}>{choiceKindLabel(limit)}</span>{' '}
           {trPlural(
             total,
             '{count} total responders to this multichoice question.',

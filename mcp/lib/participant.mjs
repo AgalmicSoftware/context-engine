@@ -78,17 +78,20 @@ const RESULTS_READ_DEADLINE_MS = 40_000;
 const partialResultsNext = ({ cap, read, capped, overMax, listStop, unread, questionsComplete }) => {
   const plural = (count, one) => `${count} ${one}${count === 1 ? '' : 's'}`;
   const reasons = [];
-  if (capped) {
-    reasons.push(cap < MAX_RESULT_RECORDS
-      ? `Only the newest ${cap} answer records were counted, because you passed maxRecords ${cap}. Call get_results again without maxRecords ${overMax
-        ? `to count the newest ${MAX_RESULT_RECORDS}, the most one call reads; this session has more.` : 'for the whole session.'}`
-      : `This session has more than ${MAX_RESULT_RECORDS} answer records, the most one call reads, so only the newest ${MAX_RESULT_RECORDS} were counted.`);
+  // A bounded prefix may be in arrival order. Recency is only known inside the listed set.
+  if (capped && (overMax || listStop)) {
+    if (cap < MAX_RESULT_RECORDS) {
+      reasons.push(`Only the most recent ${cap} of the listed records were selected because you passed maxRecords ${cap}.`);
+    }
+    if (overMax) reasons.push(`This call reached its limit at the first ${MAX_RESULT_RECORDS} listed records. Answers or later edits may be missing.`);
+  } else if (capped) {
+    reasons.push(`Only the newest ${cap} answer records were counted, because you passed maxRecords ${cap}. Call get_results again without maxRecords for the whole session.`);
   }
   if (listStop === 'scan') {
     reasons.push('Reading the session’s answers from the chain did not finish in this call, so some answers were not counted. Call get_results again: each call continues where the last stopped.');
   } else if (listStop) {
     const limit = listStop === 'deadline' ? ` at its ${RESULTS_LIST_DEADLINE_MS / 1000}-second limit` : '';
-    reasons.push(`Listing the session’s answers stopped${limit} after ${plural(read, 'record')}, so older answers were not counted. Call get_results again in a minute.`);
+    reasons.push(`Listing the session’s answers stopped${limit} after ${plural(read, 'record')}, so some answers or later edits may be missing. Call get_results again in a minute.`);
   }
   if (unread) reasons.push(`${plural(unread, 'answer record')} could not be read and ${unread === 1 ? 'was' : 'were'} left out. Call get_results again in a minute to read ${unread === 1 ? 'it' : 'them'}.`);
   if (!questionsComplete) reasons.push('Some questions could not be read, so they are missing here. Call get_results again shortly.');
@@ -321,6 +324,7 @@ const describeQuestion = (question, myAnswer) => {
     prompt: question.prompt,
     ...(question.type === 'multichoice' || question.type === 'quadratic' ? { options } : {}),
     ...(question.type === 'multichoice' ? { singleSelect: isSingleSelect(question) } : {}),
+    ...(question.type === 'multichoice' && !isSingleSelect(question) && question.maxSelections > 1 ? { maxSelections: question.maxSelections } : {}),
     ...(question.type === 'quadratic' ? { voiceCredits: question.voiceCredits ?? 99 } : {}),
     ...(question.type === 'rating' ? { scale: ratingScaleFor(question) } : {}),
     ...(question.highlighted ? { highlighted: true } : {}),
@@ -2102,7 +2106,14 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
         }
         const listed = result.items
           .filter((item) => text(item.storageRef?.id))
-          .sort((left, right) => (text(left.metadata?.createdAt) < text(right.metadata?.createdAt) ? 1 : -1));
+          .sort((left, right) => {
+          const a = text(left.metadata?.createdAt);
+          const b = text(right.metadata?.createdAt);
+          if (a !== b) return a < b ? 1 : -1;
+          const leftId = text(left.storageRef.id);
+          const rightId = text(right.storageRef.id);
+          return leftId === rightId ? 0 : leftId < rightId ? 1 : -1;
+        });
         entries = await toEntries(ctx, listed.slice(0, cap), { deadlineMs: Math.max(0, started + RESULTS_READ_DEADLINE_MS - now()) });
         complete = result.complete;
         listedCount = listed.length;

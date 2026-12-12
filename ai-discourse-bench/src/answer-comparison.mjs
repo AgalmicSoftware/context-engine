@@ -5,12 +5,14 @@
 import {
   answerSimilarity,
   collectSessionFidelityData,
+  latestResponseEntries,
   normalizeFidelityAnswer,
   normalizeFidelityQuestion,
+  representativePicks,
   reportableKeys,
   resultsResponseRows,
 } from '../../shared/agentFidelity.mjs';
-import { isSingleSelect, optionsOf, ratingScaleFor } from '../../shared/questions/answerValue.mjs';
+import { isSingleSelect, optionsOf, ratingScaleFor, selectionLimit } from '../../shared/questions/answerValue.mjs';
 import { getVoiceCredits } from '../../shared/questions/quadraticAllocation.mjs';
 import { readQuestionSet } from './answer-set.mjs';
 import { bootstrapDifferenceInterval, newcombeDifferenceInterval } from './statistics.mjs';
@@ -69,13 +71,13 @@ export const summarizeModelAnswers = (question, values) => {
       break;
     }
     case 'multichoice':
-      if (question.singleSelect) {
+      if (isSingleSelect(question)) {
         answer = modal(values, optionOrder(question));
       } else {
         const picked = question.options.filter(
           (option) => values.filter((value) => value.includes(option)).length * 2 >= values.length,
         );
-        answer = picked.length ? picked : modal(values, []);
+        answer = representativePicks(question, values, picked);
       }
       break;
     case 'rating':
@@ -229,11 +231,10 @@ const answerContract = (question) => {
       return { type: question.type, scale: [min, max, step], labels: [label(minLabel, min), label(maxLabel, max)] };
     }
     case 'multichoice': {
-      const limit = Number(question.maxSelections);
       return {
         type: question.type,
         options: optionsOf(question).map(lower).sort(),
-        selection: [isSingleSelect(question), Number.isInteger(limit) && limit > 0 ? limit : null],
+        selection: selectionLimit(question),
       };
     }
     case 'quadratic':
@@ -258,6 +259,22 @@ const readGroups = (input) => {
       .map(([address, groups]) => [lower(address), (Array.isArray(groups) ? groups : [groups]).map(text).filter(Boolean)])
       .filter(([address, groups]) => address && groups.length),
   );
+};
+
+// Old downloads can contain different cohorts. Neither view tells us which
+// one the user intended, so preserve the historical reader and flag the report.
+const exportWarnings = (source, questions) => {
+  const survey = source?.filteredResponses;
+  const byQuestion = source?.filteredQuestionResponses;
+  if (!Array.isArray(survey) || !survey.length || !isRecord(byQuestion)) return [];
+  const keyed = resultsResponseRows({ filteredQuestionResponses: byQuestion });
+  if (!keyed.length) return [];
+  const pairs = (payloads) => new Set(latestResponseEntries({ questions, payloads }).entries
+    .map(({ participantId, questionId }) => key([participantId, questionId])));
+  const a = pairs(survey);
+  const b = pairs(keyed);
+  if (a.size === b.size && [...a].every(pair => b.has(pair))) return [];
+  return ['The two response views cover different people or questions. This report combines them. Reapply the intended filters and export Results again before interpreting it.'];
 };
 
 /**
@@ -408,6 +425,7 @@ export const compareAnswers = ({
 
   return {
     kind: 'ai_discourse_bench_answer_comparison',
+    warnings: exportWarnings(resultsExport, exportQuestions),
     method: ANSWER_COMPARISON_METHOD,
     setId: answersFile.setId || '',
     generatedAt: new Date().toISOString(),
@@ -438,6 +456,7 @@ export const renderComparisonMarkdown = (report) => {
   const lines = [
     '# Models compared with people',
     '',
+    ...(report.warnings || []).flatMap(warning => [`> **Warning** ${warning}`, '']),
     `Method \`${report.method}\`. ${report.models.length} models. A group is withheld when it has fewer than ${report.options.minPeople} people, ` +
       `or when subtracting it from everyone, or from the other groups, would leave fewer` +
       (report.groupsWithheld ? ` (${report.groupsWithheld} withheld)` : '') +

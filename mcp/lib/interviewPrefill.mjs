@@ -1,3 +1,5 @@
+import { selectionLimit } from '../../shared/questions/answerValue.mjs';
+import { normalizeRatingAnswer, ratingStepFor } from '../../shared/questions/ratingScale.mjs';
 import { deflateRawSync } from 'node:zlib';
 import { readLimitedText, text } from './workerClient.mjs';
 import { quadraticCreditsSpent, getVoiceCredits, validateQuadraticAllocation } from '../../shared/questions/quadraticAllocation.mjs';
@@ -179,13 +181,18 @@ export const createInterviewPrefill = ({ fetchImpl = globalThis.fetch, resolveLi
       if (!picks.length || picks.some((pick) => !pick) || (!several && chosen.length !== 1)) {
         return { problem: several ? 'answer must be an array of the listed options' : `answer must be one of: ${options.join(', ')}` };
       }
+      const limit = selectionLimit(question);
+      if (several && limit !== null && chosen.length > limit) return { problem: `choose at most ${limit} options` };
       return { answer: several ? chosen : chosen[0] };
     }
     if (question.type === 'rating') {
       const scale = isRecord(question.scale) ? question.scale : isRecord(ratingDefault) ? ratingDefault : { min: 0, max: 10 };
       const min = Number(scale.min ?? 0);
       const max = Number(scale.max ?? 10);
-      return typeof answer === 'number' && answer >= min && answer <= max ? { answer } : { problem: `answer must be a number from ${min} to ${max}` };
+      const value = typeof answer === 'number' ? normalizeRatingAnswer(answer, { scale }) : null;
+      return value === null
+        ? { problem: `answer must be a number from ${min} to ${max} in increments of ${ratingStepFor({ scale })}` }
+        : { answer: value };
     }
     return typeof answer === 'string' && answer.trim() ? { answer: answer.trim() } : { problem: 'answer must be text' };
   };

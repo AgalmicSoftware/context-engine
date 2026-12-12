@@ -683,3 +683,76 @@ test('preserves generated axis endpoints without inventing missing labels', () =
   );
   expect(result.axes[1].negativeLabel).toBeUndefined();
 });
+
+describe('comparison across standalone and survey revisions', () => {
+  const question = { id: 'q1', type: 'quadratic', prompt: 'Priorities', options: ['Parks', 'Transit'] };
+  const cached = (value: number[], meta: object = {}) => ({
+    11155420: {
+      questions: { q1: question },
+      questionResponses: { Q1: { [ADDRESS_A]: JSON.stringify({ answer: { value } }) } },
+      questionResponsesMeta: { q1: { [ADDRESS_A]: meta } },
+    },
+  });
+  const survey = (timestamp: number, key = 'questionID', value = [2, -1], meta: object = {}) => ({
+    11155420: {
+      surveys: { s1: { title: 'Survey A' } },
+      surveyResponses: {
+        s1: { [ADDRESS_A]: JSON.stringify({ timestamp, responses: [{ [key]: 'Q1', answer: { value } }] }) },
+      },
+      surveyResponsesMeta: { s1: { [ADDRESS_A]: meta } },
+    },
+  });
+
+  it.each([9, 10])('keeps a standalone clear over an old or tied survey at %i', (timestamp) => {
+    const direct = cached([0, 0], { ts: 10 });
+    const [user] = buildUsersFromCaches([ADDRESS_A], [], [direct], [survey(timestamp)]);
+    expect(user).toMatchObject({ questions: [], surveys: [] });
+  });
+
+  it.each(['questionID', 'questionId'])('accepts a survey alone with %s', (key) => {
+    const [user] = buildUsersFromCaches([ADDRESS_A], [], [], [survey(1, key)]);
+    expect(user.questions).toEqual([expect.objectContaining({ id: 'q1', answer: [2, -1] })]);
+    expect(user.surveys).toEqual([{ id: 's1', title: 'Survey A' }]);
+  });
+
+  it('uses the later survey edit even with an older standalone answer and duplicate caches', () => {
+    const [user] = buildUsersFromCaches(
+      [ADDRESS_A],
+      [],
+      [cached([1, 0], { ts: 8 })],
+      [survey(10, 'questionId'), survey(7, 'questionID', [1, 0])],
+    );
+    expect(user.questions).toEqual([expect.objectContaining({ id: 'q1', answer: [2, -1] })]);
+  });
+
+  it('orders legacy answer stamps against cache timestamps in seconds', () => {
+    const direct = cached([0, 0], { ts: 1700000000 });
+    const envelope = {
+      responses: [{ questionId: 'q1', timeStamp: '2025-01-01T00:00:00Z', answer: { value: [2, -1] } }],
+    };
+    const later = { 11155420: { surveyResponses: { s1: { [ADDRESS_A]: envelope } } } };
+    expect(buildUsersFromCaches([ADDRESS_A], [], [direct], [later])[0].questions).toEqual([
+      expect.objectContaining({ id: 'q1', answer: [2, -1] }),
+    ]);
+  });
+
+  it('orders same-block edits by transaction and log even when timestamps are tied', () => {
+    const direct = cached([2, 0], { bn: 20, txi: 3, li: 1, ts: 10 });
+    const cleared = survey(10, 'questionID', [0, 0], { blockNumber: 20, transactionIndex: 3, logIndex: 2 });
+    expect(buildUsersFromCaches([ADDRESS_A], [], [direct], [cleared])[0]).toMatchObject({
+      questions: [],
+      surveys: [],
+    });
+  });
+
+  it('keeps the latest worker revision by timestamp and storage ref regardless of cache order', () => {
+    const cleared = cached([0, 0], { ts: 10, storageRefId: 'ref-b' });
+    const old = cached([2, -1], { ts: 10, storageRefId: 'ref-a' });
+    for (const caches of [
+      [old, cleared],
+      [cleared, old],
+    ]) {
+      expect(buildUsersFromCaches([ADDRESS_A], [], caches, [])[0].questions).toEqual([]);
+    }
+  });
+});

@@ -1,6 +1,6 @@
 import { summarizeQuadraticAllocations, validateQuadraticAllocation } from '../../shared/questions/quadraticAllocation.mjs';
 import { normalizeRatingAnswer } from '../../shared/questions/ratingScale.mjs';
-import { isSingleSelect, ratingScaleFor } from './records.mjs';
+import { ratingScaleFor, selectionLimit } from '../../shared/questions/answerValue.mjs';
 import { normalizeSessionIdHex } from './workerClient.mjs';
 import { registryResponseMatchesSession } from './registryIdentity.mjs';
 import { compareChainOrder } from './registryChain.mjs';
@@ -61,6 +61,11 @@ const BINARY_VOTES = Object.freeze({
  * polisReportAnswers.ts readReportAnswer): legacy spellings and numeric text
  * count, anything else is not an answer. Returns undefined when invalid.
  */
+// In saved ballots an all-zero allocation clears the prior vote. Malformed arrays still count as invalid.
+const clearedAllocation = (question, value) =>
+  question.type === 'quadratic' && Array.isArray(value) &&
+  value.every(vote => vote === 0) && !validateQuadraticAllocation(value, question);
+
 const validValue = (question, entry) => {
   const payloadType = text(entry?.payload?.type);
   if (payloadType && payloadType !== question.type) return undefined;
@@ -84,15 +89,11 @@ const validValue = (question, entry) => {
         : picks;
       if (canonical.some((pick) => !pick)) return undefined;
       const selected = [...new Set(canonical)];
-      const limit = isSingleSelect(question)
-        ? 1
-        : Number.isSafeInteger(question.maxSelections) && question.maxSelections > 0
-          ? question.maxSelections
-          : selected.length;
+      const limit = selectionLimit(question) ?? Infinity;
       return selected.length <= limit ? selected : undefined;
     }
     case 'quadratic':
-      return Array.isArray(value) && !validateQuadraticAllocation(value, question) ? value : undefined;
+      return Array.isArray(value) && !clearedAllocation(question, value) && !validateQuadraticAllocation(value, question) ? value : undefined;
     case 'freeform': {
       const answer = ['string', 'number', 'boolean'].includes(typeof value) ? String(value).trim() : '';
       return answer || undefined;
@@ -108,7 +109,8 @@ export const respondersWithAnswers = (question, answersByResponder = new Map()) 
 
 const isAgent = (entry) => entry?.payload?.participant?.kind === 'agent';
 
-const isCleared = (value) => value === undefined || value === null || value === '' || (Array.isArray(value) && !value.length);
+const isCleared = (value, question) => value == null || value === '' ||
+  (Array.isArray(value) && !value.length) || clearedAllocation(question, value);
 
 /** Summarizes one question's latest answers by type. */
 export const summarizeQuestion = (question, answersByResponder = new Map()) => {
@@ -120,7 +122,7 @@ export const summarizeQuestion = (question, answersByResponder = new Map()) => {
     prompt: question.prompt,
     responses: answered.length,
     selfDeclaredAgents: answered.filter(isAgent).length,
-    invalidResponses: latest.filter((entry) => !isCleared(rawValue(entry))).length - answered.length,
+    invalidResponses: latest.filter((entry) => !isCleared(rawValue(entry), question)).length - answered.length,
   };
   switch (question.type) {
     case 'binary': {

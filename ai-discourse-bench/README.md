@@ -412,7 +412,12 @@ each question is checked again with the people who answered it, and a question
 with fewer is withheld for everyone. Each model counts as one respondent: its replies are
 summarized as its most common answer (an even split between agreeing and
 disagreeing counts as Unsure), the options it picked in at least half its
-replies, its median rating, or its mean allocation. A question the answer file
+replies, its median rating, or its mean allocation. If the combined picks
+would exceed a question's limit, the most frequent actual ballot wins.
+Ties follow the option order and then the shorter ballot. A warning about
+inconsistent response views means an older export may include people filtered
+out of the display. Export the selection again before using those results.
+A question the answer file
 defines differently from the export (another type, scale, end labels, options,
 selection rule or credit budget) is listed as not compared, naming what
 differs, since the models' answers would not read the same way as people's.

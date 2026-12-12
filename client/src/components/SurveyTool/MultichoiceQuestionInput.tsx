@@ -1,5 +1,6 @@
 import { useId } from 'react';
-import { optionsOf } from '../../../../shared/questions/answerValue.mjs';
+import { choiceKindLabel } from './surveyToolResponseState';
+import { optionsOf, selectionLimit } from '../../../../shared/questions/answerValue.mjs';
 import { FormGroup, Input, Label } from 'reactstrap';
 import styles from './SurveyTool.module.scss';
 import { tr } from '../../utilities/i18n/translate';
@@ -9,6 +10,7 @@ type MultichoiceQuestionInputProps = {
   options?: unknown[];
   selectedValues?: unknown[];
   isSingleSelect?: boolean;
+  maxSelections?: number | null;
   disabled?: boolean;
   onChange?: ((nextValues: unknown[]) => void) | null;
   /** The prompt shows the kind (PromptWithChoiceKind); the options' group still names it for screen readers. */
@@ -26,14 +28,11 @@ export const buildMultichoiceOptionClassName = ({
 } = {}): string =>
   [String(baseClassName || ''), isSelected ? String(selectedClassName || '') : ''].filter(Boolean).join(' ');
 
-/** How many options a choice question takes, in the words its card and the interview's drafts both show. */
-export const choiceKindLabel = (isSingleSelect: unknown): string => (isSingleSelect ? tr('Pick one') : tr('Pick any'));
-
 // A last word longer than this (a link, a long compound) may need to break, so the pill does not hold it on a line.
 const PROMPT_END_WORD_MAX = 20;
 
 /**
- * The prompt's text with "Pick one" or "Pick any" at its end, the pill kept on one line with the last word so it
+ * The prompt's text with the choice limit at its end, the pill kept on one line with the last word so it
  * never sits on a line alone. Screen readers hear it with the options instead (see kindInPrompt).
  */
 export const PromptWithChoiceKind = ({ text, kind }: { text: string; kind: string }) => {
@@ -80,12 +79,16 @@ const MultichoiceQuestionInput = ({
   options = [],
   selectedValues = [],
   isSingleSelect = false,
+  maxSelections,
   disabled = false,
   onChange = null,
   kindInPrompt = false,
 }: MultichoiceQuestionInputProps) => {
   const normalizedOptions = optionsOf({ options });
   const normalizedSelectedValues = Array.isArray(selectedValues) ? selectedValues : [];
+  const limit = selectionLimit({ singleSelect: isSingleSelect, maxSelections });
+  const label = choiceKindLabel(limit);
+  const atLimit = limit !== null && limit > 1 && new Set(normalizedSelectedValues).size >= limit;
   const duplicateLabels = findDuplicateMultichoiceOptionLabels(normalizedOptions);
   // The same question can show in two places at once, so the id is per instance.
   const kindId = useId();
@@ -102,17 +105,18 @@ const MultichoiceQuestionInput = ({
     <>
       {!kindInPrompt && (
         <span className={styles.choiceKindPill} id={kindId}>
-          {choiceKindLabel(isSingleSelect)}
+          {label}
         </span>
       )}
       <FormGroup
         id={styles.multiChoice}
         role="group"
-        {...(kindInPrompt ? { 'aria-label': choiceKindLabel(isSingleSelect) } : { 'aria-labelledby': kindId })}
+        {...(kindInPrompt ? { 'aria-label': label } : { 'aria-labelledby': kindId })}
       >
         {normalizedOptions.map((option, optionIndex) => {
           const optionLabel = option;
           const isSelected = normalizedSelectedValues.includes(option);
+          const blocked = disabled || (atLimit && !isSelected);
 
           return (
             <Label
@@ -129,11 +133,11 @@ const MultichoiceQuestionInput = ({
                 name={`question-${questionId}`}
                 value={optionLabel}
                 onChange={(event) => {
-                  if (disabled) return;
+                  if (blocked) return;
                   const checked = !!event.target.checked;
                   let nextValues: unknown[] = [];
 
-                  if (isSingleSelect) {
+                  if (limit === 1) {
                     nextValues = checked ? [option] : [];
                   } else {
                     nextValues = [...normalizedSelectedValues];
@@ -147,7 +151,7 @@ const MultichoiceQuestionInput = ({
                   if (typeof onChange === 'function') onChange(nextValues);
                 }}
                 checked={isSelected}
-                disabled={disabled}
+                disabled={blocked}
               />
               {optionLabel}
             </Label>

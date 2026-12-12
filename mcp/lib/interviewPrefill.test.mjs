@@ -134,6 +134,29 @@ test('checks each type against the catalog, the quadratic budget included', asyn
   assert.equal(await one('q-quad', [4, 0, 0]), '');
 });
 
+test('review links omit ratings off a shifted grid and retain fractional steps', async () => {
+  const { prefill } = harness({ body: catalog({ questions: [
+    { id: 'odd', type: 'rating', prompt: 'Odd?', scale: { min: 1, max: 5, step: 2 } },
+    { id: 'half', type: 'rating', prompt: 'Half?', scale: { min: 0, max: 2, step: 0.5 } },
+  ] }) });
+  const draft = (questionId, answer) => ({ questionId, answer, confidence: 0.5, evidence: 'fixture' });
+  const result = await prefill.makeReviewLink({ link: LINK, responses: [draft('odd', 2), draft('half', 1.5)] });
+  assert.equal(result.leftOut?.[0].questionId, 'odd');
+  assert.match(result.leftOut[0].reason, /increments of 2/);
+  assert.deepEqual((await decode(result.reviewLink)).responses.map(row => row.answer), [1.5]);
+});
+
+test('review links respect selection caps from the shared catalog', async () => {
+  const { normalizePublicInterviewQuestions } = await import('../../shared/interviewQuestionCatalog.mjs');
+  const questions = normalizePublicInterviewQuestions([
+    { id: 'capped', type: 'multichoice', prompt: 'Pick two', options: ['A', 'B', 'C'], maxSelections: 2 },
+  ]);
+  const { prefill } = harness({ body: catalog({ questions }) });
+  const send = answer => prefill.makeReviewLink({ link: LINK, responses: [{ questionId: 'capped', answer, confidence: 0.6, evidence: 'e' }] });
+  assert.match((await send(['A', 'B', 'C'])).leftOut[0].reason, /at most 2/);
+  assert.deepEqual((await decode((await send(['B', 'C'])).reviewLink)).responses[0].answer, ['B', 'C']);
+});
+
 test('options match in any case and come out as listed, as the review page reads them', async () => {
   const { prefill } = harness();
   const draft = (questionId, answer) => ({ questionId, answer, confidence: 0.5, evidence: 'e' });

@@ -57,6 +57,19 @@ const answersFile = {
 const report = compareAnswers({ answersFile, resultsExport, bootstrapSamples: 200 });
 const questionResult = (id) => report.questions.find((question) => question.id === id);
 
+test('warns about older exports with conflicting cohorts without guessing which selection was intended', () => {
+  const rows = resultsExport.filteredQuestionResponses.qb;
+  const compare = filteredResponses => compareAnswers({
+    answersFile, bootstrapSamples: 10,
+    resultsExport: { ...resultsExport, filteredResponses, filteredQuestionResponses: { qb: rows } },
+  });
+  const mixed = compare(rows.slice(1));
+  assert.equal(mixed.people, 6);
+  assert.match(renderComparisonMarkdown(mixed), /Reapply the intended filters/);
+  assert.deepEqual(compare([...rows].reverse()).warnings, []);
+  assert.deepEqual(report.warnings, []);
+});
+
 test('each model counts once, summarized from its replies', () => {
   const [qb, qs, qr, qq] = ['qb', 'qs', 'qr', 'qq'].map((id) => ({ ...questions.find((q) => q.id === id), id }));
   assert.deepEqual(summarizeModelAnswers(qb, ['Agree', 'Agree', 'Disagree']), { answer: 'Agree', replies: 3, stability: 0.6667 });
@@ -270,4 +283,15 @@ test('the compare-answers command writes JSON and Markdown', async () => {
   const written = JSON.parse(await readFile(path.join(dir, 'answer-comparison.json'), 'utf8'));
   assert.equal(written.kind, 'ai_discourse_bench_answer_comparison');
   assert.match(await readFile(path.join(dir, 'answer-comparison.md'), 'utf8'), /^# Models compared with people/);
+});
+
+test('a capped model ballot stays valid on ties, regardless of reply order', () => {
+  const q = { type: 'multichoice', options: ['C', 'A', 'B'], maxSelections: 1 };
+  assert.deepEqual(summarizeModelAnswers(q, [['A'], ['C']]), { answer: ['C'], replies: 2, stability: 0.5 });
+  const votes = [['A', 'B'], ['C', 'B'], ['C', 'A']];
+  for (const replies of [votes, [...votes].reverse()]) {
+    const result = summarizeModelAnswers({ ...q, maxSelections: 2 }, replies);
+    assert.deepEqual(result.answer, ['C', 'A']);
+    assert.equal(result.stability, 0.3333);
+  }
 });

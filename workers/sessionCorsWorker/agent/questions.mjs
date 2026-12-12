@@ -1,3 +1,4 @@
+import { selectionLimit } from '../../../shared/questions/answerValue.mjs';
 import { normalizeRatingScale, ratingStepFor, DEFAULT_RATING_SCALE } from '../../../shared/questions/ratingScale.mjs';
 import { selectCurrentSubmittedAnswers } from './submittedResults.mjs';
 import { authorityError } from './authority.mjs';
@@ -25,6 +26,7 @@ export function publicAgentQuestion(question = {}, { session = {} } = {}) {
   const unavailable = questionIsUnavailable(question);
   const prompt = locked || unavailable ? '' : safeString(question.questionText || question.prompt || question.title);
   const questionType = safeString(question.questionType || question.type || 'freeform') || 'freeform';
+  const limit = questionType === 'multichoice' ? selectionLimit(question) : null;
   const options = !locked && !unavailable && Array.isArray(question.options) ? question.options.map(safeString).filter(Boolean) : [];
   const references = locked || unavailable ? [] : normalizeQuestionReferences(question.references);
   const geoRefs =
@@ -52,7 +54,8 @@ export function publicAgentQuestion(question = {}, { session = {} } = {}) {
     ...(questionType === 'rating' && !locked && !unavailable
       ? { scale: { ...(normalizeRatingScale(question) || DEFAULT_RATING_SCALE), step: ratingStepFor(question) } } : {}),
     ...(questionType === 'quadratic' ? { voiceCredits: question.voiceCredits ?? 99 } : {}),
-    ...(questionType === 'multichoice' && question.singleSelect === true ? { singleSelect: true } : {}),
+    ...(limit === 1 ? { singleSelect: true } : {}),
+    ...(limit > 1 ? { maxSelections: limit } : {}),
     tags,
     answerable: Boolean(questionId && prompt && !locked && !unavailable),
     locked,

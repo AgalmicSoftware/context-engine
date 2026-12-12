@@ -1,3 +1,4 @@
+import { selectionLimit } from '../../../shared/questions/answerValue.mjs';
 import { normalizeAgentRatingScale } from './ratingScale.mjs';
 
 import { safeString } from './runtimePrimitives.mjs';
@@ -38,9 +39,7 @@ function normalizeChoiceSelectionMode(question = {}) {
   if (
     rawType === 'single_choice'
     || rawType === 'single-choice'
-    || question.singleSelect === true
-    || question.singleChoice === true
-    || question.oneSelectionOnly === true
+    || selectionLimit(question) === 1
   ) {
     return 'single';
   }
@@ -88,7 +87,7 @@ function buildAgentQuestionAnswerSchema(question = {}) {
         kind: 'multichoice',
         options,
         minSelections: 1,
-        maxSelections: selectionMode === 'single' ? 1 : options.length,
+        maxSelections: selectionMode === 'single' ? 1 : Math.min(selectionLimit(question) ?? Infinity, options.length),
         selectionMode,
       },
     };

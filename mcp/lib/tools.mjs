@@ -379,7 +379,7 @@ export const buildTools = (participant) => [
       properties: {
         session: readSessionParam,
         questionIds: { type: 'array', items: { type: 'string' }, description: 'Limit to these questions.' },
-        maxRecords: { type: 'integer', minimum: 1, maximum: 10000, description: 'Most answer records to read, newest first (default and most 10000). Fewer than the session holds gives partial counts.' },
+        maxRecords: { type: 'integer', minimum: 1, maximum: 10000, description: 'Maximum answer records to read (default 10000). Selects the most recent within the listed records. An incomplete listing can miss newer answers or edits.' },
       },
       additionalProperties: false,
     },

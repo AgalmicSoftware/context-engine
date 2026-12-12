@@ -13,9 +13,10 @@ generated questions retain custom budgets.
 Respondents assign signed whole-number votes to each option. Positive votes
 support an option; negative votes oppose it; zero is neutral. An option costs the
 square of its votes, so both +3 and −3 cost 9 credits. The sum of these costs must
-not exceed the question's budget. Unused credits are allowed, including an
-explicit all-neutral response. An unanswered question stays distinct from that
-all-neutral response.
+not exceed the question's budget. You can leave credits unused. Saving all zeros
+clears a previous allocation. The stored row is still available in raw data.
+A historical all-zero row cannot tell us whether someone meant to clear a vote
+or to express neutrality on every option.
 
 For example, `[7, -7]` costs 98 credits and is valid under the default budget.
 `[8, -6]` costs 100 and is rejected. With a 25-credit budget, `[3, -4]` is valid.
@@ -60,8 +61,8 @@ the numeric array's signs, order, and zeros. CSV question and response exports
 append a `voiceCredits` column; existing types leave that column blank. Response
 CSV arrays retain the question's option order. Filtered exports, HTML/PDF reports,
 and report JSON snapshots retain the custom budget. AI result-analysis inputs
-label every signed vote with its option and retain explicit neutral answers;
-invalid or still-encrypted allocations are excluded from answer analysis.
+label each vote with its option. An individual zero stays in a mixed allocation.
+Cleared, invalid or still-encrypted allocations are excluded from answer analysis.
 
 ## Results and integrations
 
@@ -82,9 +83,10 @@ than the saved-response chart. Custom budgets are retained in profile cards.
 Results sum the latest available response per respondent for each option and
 show positive votes, negative votes (as signed totals), and net votes. For
 responses `[3, -4]` and `[-2, 5]`, Parks has positive 3, negative −2, and net 1;
-Transit has positive 5, negative −4, and net 1. Results count valid all-neutral
-responses. Encrypted answers that have not been decrypted and invalid answers
-are excluded from arithmetic and counted separately.
+Transit has positive 5, negative −4, and net 1. The browser report, Worker analysis,
+user comparisons and MCP summaries exclude a latest all-zero row from answered
+counts. A raw export can therefore have more rows than the report counts.
+A numeric rating of zero still counts when it is on that question's scale.
 
 The type is supported by manual and AI authoring, full and pile response views,
 question filters, saved-response displays, aggregate results, exports, interview

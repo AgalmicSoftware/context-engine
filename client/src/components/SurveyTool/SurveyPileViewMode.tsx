@@ -33,7 +33,9 @@ import styles from './SurveyTool.module.scss';
 import QuestionFilter from './QuestionFilter';
 import LazyFallback from '../Shared/LazyFallback';
 import BinaryChoiceInput from './BinaryChoiceInput';
-import MultichoiceQuestionInput, { choiceKindLabel } from './MultichoiceQuestionInput';
+import MultichoiceQuestionInput from './MultichoiceQuestionInput';
+import { choiceKindLabel } from './surveyToolResponseState';
+import { selectionLimit } from '../../../../shared/questions/answerValue.mjs';
 import AnswerTooLongNotice from './AnswerTooLongNotice';
 import { extractSingleQuestionOptionsFromCandidate } from './singleQuestionResponseHelpers.js';
 import SurveyAudioFieldInput from './SurveyAudioFieldInput';
@@ -204,7 +206,6 @@ import {
   getHighlightedQuestionIdsSet,
   getNormalizedUiRatingValue,
   hasCacheHydratedFlag,
-  isSingleSelectMultichoice,
   isSurveyToolFilterStateActive,
   mergeQuestionResponses,
   normalizeMultichoiceValue,
@@ -758,21 +759,21 @@ const normalizePileQuestionInputType = (question: PileQuestionInput | null | und
   return type;
 };
 
-const isPollSingleSelectQuestion = (question: PileQuestionInput | null | undefined): boolean => {
+const pileSelectionLimit = (question: PileQuestionInput | null | undefined): number | null => {
+  const limit = selectionLimit(question ?? {});
   if (
+    limit !== null ||
     String(question?.type || '')
       .trim()
       .toLowerCase() !== 'poll'
   )
-    return false;
-  return question?.singleSelect !== false && question?.singleChoice !== false;
+    return limit;
+  // Legacy polls take one choice unless the author explicitly allowed several.
+  return question?.singleSelect === false || question?.singleChoice === false ? null : 1;
 };
 
-// "Pick one" or "Pick any" for a card that shows choices, which its prompt ends with; otherwise ''.
-const pileChoiceKind = (question: Parameters<typeof isSingleSelectMultichoice>[0]): string =>
-  normalizePileQuestionInputType(question) === 'multichoice'
-    ? choiceKindLabel(isSingleSelectMultichoice(question) || isPollSingleSelectQuestion(question))
-    : '';
+const pileChoiceKind = (question: PileQuestionInput | null | undefined): string =>
+  normalizePileQuestionInputType(question) === 'multichoice' ? choiceKindLabel(pileSelectionLimit(question)) : '';
 
 const buildQuestionOptionsDigest = (engine: PileViewModeEngine, options: unknown) => {
   if (!Array.isArray(options) || options.length === 0) return '0:0';
@@ -3229,7 +3230,7 @@ const renderPileResponseInput = (
       const unticksSingleChoice =
         !pileAnswerIsGiven(value) &&
         normalizePileQuestionInputType(question) === 'multichoice' &&
-        (isSingleSelectMultichoice(question) || isPollSingleSelectQuestion(question));
+        pileSelectionLimit(question) === 1;
       if (
         repeatedPress &&
         (engine._pileAdvancedIntoQuestionId === questionId ||
@@ -3334,14 +3335,13 @@ const renderPileResponseInput = (
     }
     case 'multichoice': {
       const options = engine.getQuestionOptionsForInput(question);
-      const isSingleSelect = isSingleSelectMultichoice(question) || isPollSingleSelectQuestion(question);
       const selectedValues = normalizeMultichoiceValue(answer.value);
       return (
         <MultichoiceQuestionInput
           questionId={question.id}
           options={options}
           selectedValues={selectedValues}
-          isSingleSelect={isSingleSelect}
+          maxSelections={pileSelectionLimit(question)}
           disabled={engine.state.isSubmitting}
           onChange={updateAnswer}
           kindInPrompt

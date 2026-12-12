@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import AgentQuestionPile from './AgentQuestionPile';
-import type { AgentQuestion } from '../../../utilities/session/agentSessionData';
+import { normalizeAgentQuestion, type AgentQuestion } from '../../../utilities/session/agentSessionData';
 
 jest.mock('../../SurveyTool/SurveyAudioFieldInput', () => ({
   __esModule: true,
@@ -158,6 +158,23 @@ describe('question constraints', () => {
     expect(screen.getByRole('slider')).toHaveAttribute('max', '10');
     fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
     expect(onSubmitAnswer).toHaveBeenLastCalledWith(asked, { value: 5 });
+  });
+
+  it('carries a Worker question’s limit into the answer sent by the pile', () => {
+    const asked = normalizeAgentQuestion({
+      ...question,
+      questionType: 'multichoice',
+      options: ['Parks', 'Transit', 'Homes'],
+      maxSelections: 2,
+    });
+    const onSubmitAnswer = renderOne(asked);
+    fireEvent.click(screen.getByLabelText('Parks'));
+    fireEvent.click(screen.getByLabelText('Transit'));
+    expect(screen.getByLabelText('Homes')).toBeDisabled();
+    fireEvent.click(screen.getByLabelText('Parks'));
+    fireEvent.click(screen.getByLabelText('Homes'));
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+    expect(onSubmitAnswer).toHaveBeenLastCalledWith(asked, { values: ['Transit', 'Homes'] });
   });
 
   it('lets a single-choice question hold one option at a time', () => {

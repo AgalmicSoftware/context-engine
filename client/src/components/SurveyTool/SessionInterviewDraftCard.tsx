@@ -404,6 +404,7 @@ function SessionInterviewDraftCardContent({
               options={question.options}
               selectedValues={Array.isArray(answerValue) ? answerValue : answerValue ? [answerValue] : []}
               isSingleSelect={question.singleSelect}
+              maxSelections={question.maxSelections}
               onChange={onAnswerChange}
               disabled={disabled}
             />

@@ -1,5 +1,7 @@
 import { normalizeRatingScale } from './ratingValue.js';
 import { getVoiceCredits, validateQuadraticAllocation } from '../../../../shared/questions/quadraticAllocation.mjs';
+import { isResponseRecencyNewer, toResponseRecencyPair, type ResponseRecencyPair } from './responseRecency';
+import { isWorkerResponseNewer } from './workerResponseRecency';
 import { isBlankQuadraticAllocation } from './quadraticAnswer';
 import { tr } from '../i18n/translate';
 /**
@@ -540,16 +542,53 @@ const extractImportance = (obj: unknown): unknown => {
 const isNonBlankAnswer = (val: unknown): boolean =>
   Array.isArray(val) ? val.length > 0 : val !== '*' && val !== '' && val != null;
 
-const responseToCompareQuestion = (qid: string, candidate: unknown, qData: UnknownRecord): CompareQuestion | null => {
-  let response = candidate;
-  if (typeof response === 'string') {
-    try {
-      response = JSON.parse(response);
-    } catch {
-      return null;
-    }
+type CompareRevision = {
+  record: UnknownRecord;
+  recency: ResponseRecencyPair;
+  storageRefId: string;
+};
+
+const readCompareRevision = (raw: unknown, metadata?: unknown): CompareRevision | null => {
+  let record: UnknownRecord | null;
+  try {
+    record = asRecordOrNull(typeof raw === 'string' ? JSON.parse(raw) : raw);
+  } catch {
+    return null;
   }
-  const record = asRecord(response);
+  if (!record) return null;
+  const meta = asRecord(metadata);
+  const storageRefId = String(meta.storageRefId || '');
+  // Worker ordering comes exclusively from the receipt. Legacy payloads use timeStamp in milliseconds.
+  const recency = toResponseRecencyPair(metadata ?? record, storageRefId ? null : record);
+  if (!storageRefId && !recency.ts) {
+    const rawTimestamp = record.ts ?? record.timestamp ?? record.timeStamp;
+    const timestamp = Number(rawTimestamp);
+    recency.ts = Number.isFinite(timestamp) ? timestamp : Date.parse(String(rawTimestamp || '')) || 0;
+  }
+  if (recency.ts >= 1e12) recency.ts /= 1000;
+  return { record, recency, storageRefId };
+};
+
+const keepLatestRevision = (rows: Map<string, CompareRevision>, id: string, next: CompareRevision) => {
+  const prev = rows.get(id);
+  if (
+    !prev ||
+    (prev.storageRefId && next.storageRefId
+      ? isWorkerResponseNewer(next.recency.ts, next.storageRefId, {
+          ts: prev.recency.ts,
+          storageRefId: prev.storageRefId,
+        })
+      : isResponseRecencyNewer(next.recency, prev.recency))
+  ) {
+    rows.set(id, next);
+  }
+};
+
+const responseToCompareQuestion = (
+  qid: string,
+  record: UnknownRecord,
+  qData: UnknownRecord,
+): CompareQuestion | null => {
   const answer = asRecord(record.answer).value;
   if (!isNonBlankAnswer(answer)) return null;
   const type = String(qData.type || record.type || 'unknown');
@@ -642,70 +681,36 @@ export function buildUsersFromCaches(
     cacheLog.error('compareUsers: error aggregating SBT caches:', e);
   }
 
-  // ---------- Aggregate Questions across all groups & networks ----------
-  // qIdLower -> questionData
-  const combinedQuestions: Record<string, UnknownRecord> = {};
-  // qIdLower -> { responderLower -> responseObj_or_string }
-  const combinedQuestionResponses: Record<string, Record<string, unknown>> = {};
-  try {
-    questionsCaches.forEach((cacheObj) => {
-      if (!cacheObj || typeof cacheObj !== 'object') return;
-      Object.keys(cacheObj).forEach((netKey) => {
-        const netObj = asRecord(cacheObj[netKey]);
-        const qMap = asRecord(netObj.questions);
-        Object.keys(qMap).forEach((qidRaw) => {
-          const qid = String(qidRaw || '').toLowerCase();
-          if (!combinedQuestions[qid]) combinedQuestions[qid] = asRecord(qMap[qidRaw] || qMap[qid]);
-        });
-
-        const qrMap = asRecord(netObj.questionResponses);
-        Object.keys(qrMap).forEach((qidRaw) => {
-          const qid = String(qidRaw || '').toLowerCase();
-          if (!combinedQuestionResponses[qid]) combinedQuestionResponses[qid] = {};
-          const perQ = asRecord(qrMap[qidRaw] || qrMap[qid]);
-          Object.keys(perQ).forEach((resAddrRaw) => {
-            const ra = String(resAddrRaw || '').toLowerCase();
-            combinedQuestionResponses[qid][ra] = perQ[resAddrRaw];
-          });
-        });
-      });
-    });
-  } catch (e) {
-    cacheLog.error('compareUsers: error aggregating question caches:', e);
-  }
-
-  // ---------- Aggregate Surveys across all groups & networks ----------
-  // surveyIdLower -> surveyData
-  const combinedSurveys: Record<string, UnknownRecord> = {};
-  // surveyIdLower -> { responderLower -> responseObj_or_string }
-  const combinedSurveyResponses: Record<string, Record<string, unknown>> = {};
-  try {
-    surveysCaches.forEach((cacheObj) => {
-      if (!cacheObj || typeof cacheObj !== 'object') return;
-      Object.keys(cacheObj).forEach((netKey) => {
-        const netObj = asRecord(cacheObj[netKey]);
-
-        const sMap = asRecord(netObj.surveys);
-        Object.keys(sMap).forEach((sidRaw) => {
-          const sid = String(sidRaw || '').toLowerCase();
-          if (!combinedSurveys[sid]) combinedSurveys[sid] = asRecord(sMap[sidRaw] || sMap[sid]);
-        });
-
-        const srMap = asRecord(netObj.surveyResponses);
-        Object.keys(srMap).forEach((sidRaw) => {
-          const sid = String(sidRaw || '').toLowerCase();
-          if (!combinedSurveyResponses[sid]) combinedSurveyResponses[sid] = {};
-          const perS = asRecord(srMap[sidRaw] || srMap[sid]);
-          Object.keys(perS).forEach((resAddrRaw) => {
-            const ra = String(resAddrRaw || '').toLowerCase();
-            combinedSurveyResponses[sid][ra] = perS[resAddrRaw];
-          });
-        });
-      });
-    });
-  } catch (e) {
-    cacheLog.error('compareUsers: error aggregating survey caches:', e);
-  }
+  // Retain revisions for requested people only, including explicit clears. A clear
+  // must participate in ordering before we decide which answers are displayable.
+  const collect = (caches: UnknownRecord[], kind: 'question' | 'survey') => {
+    const details: Record<string, UnknownRecord> = {};
+    const byUser = new Map(Array.from(seen, (address) => [address, new Map<string, CompareRevision>()]));
+    for (const cache of caches) {
+      for (const network of Object.values(asRecord(cache))) {
+        const net = asRecord(network);
+        for (const [key, detail] of Object.entries(asRecord(net[kind + 's']))) {
+          const id = key.toLowerCase();
+          if (!details[id]) details[id] = asRecord(detail);
+        }
+        const meta = asRecord(net[kind + 'ResponsesMeta']);
+        for (const [key, responses] of Object.entries(asRecord(net[kind + 'Responses']))) {
+          const id = key.toLowerCase();
+          const perUserMeta = asRecord(meta[key] ?? meta[id]);
+          for (const [address, raw] of Object.entries(asRecord(responses))) {
+            const lower = address.toLowerCase();
+            const rows = byUser.get(lower);
+            if (!rows) continue;
+            const revision = readCompareRevision(raw, perUserMeta[address] ?? perUserMeta[lower]);
+            if (revision) keepLatestRevision(rows, id, revision);
+          }
+        }
+      }
+    }
+    return { details, byUser };
+  };
+  const { details: combinedQuestions, byUser: directByUser } = collect(questionsCaches, 'question');
+  const { details: combinedSurveys, byUser: surveysByUser } = collect(surveysCaches, 'survey');
 
   // ---------- Build per-user profiles ----------
   const users = addrs.map((address) => {
@@ -735,81 +740,53 @@ export function buildUsersFromCaches(
       }
     });
 
-    // Questions (union of direct questionResponses + surveyResponses-derived answers)
+    // Start with direct answers so exact ties keep the standalone copy.
+    const latest = new Map(directByUser.get(addrLower));
+    const surveyAnswers = new Map<string, Map<string, CompareRevision>>();
+    surveysByUser.get(addrLower)?.forEach(({ record, recency }, sid) => {
+      if (!Array.isArray(record.responses)) return;
+      const answers = new Map<string, CompareRevision>();
+      for (const raw of record.responses) {
+        const revision = readCompareRevision(raw);
+        if (!revision) continue;
+        const qid = String(revision.record.questionID || revision.record.questionId || '')
+          .trim()
+          .toLowerCase();
+        if (!qid) continue;
+        // A stamped envelope orders the entire submission. Older surveys only stamp individual answers.
+        if (recency.bn || recency.ts) revision.recency = recency;
+        keepLatestRevision(answers, qid, revision);
+        keepLatestRevision(latest, qid, revision);
+      }
+      surveyAnswers.set(sid, answers);
+    });
+
     const questions: CompareQuestion[] = [];
-    const qSeen = new Set<string>(); // dedupe by qid
-
-    // From questionResponses
-    Object.keys(combinedQuestionResponses).forEach((qid) => {
-      const perQ = combinedQuestionResponses[qid] || {};
-      const candidate = perQ[addrLower];
-      if (!candidate) return;
-
-      const question = responseToCompareQuestion(qid, candidate, combinedQuestions[qid] || {});
+    const active = new Set<string>();
+    latest.forEach(({ record }, qid) => {
+      const question = responseToCompareQuestion(qid, record, combinedQuestions[qid] || {});
       if (!question) return;
-      qSeen.add(qid);
       questions.push(question);
+      active.add(qid);
     });
 
-    // From surveyResponses (fill gaps only)
-    Object.keys(combinedSurveyResponses).forEach((sid) => {
-      const perS = combinedSurveyResponses[sid] || {};
-      const raw = perS[addrLower];
-      if (!raw) return;
-
-      let respObj: unknown = raw;
-      if (typeof respObj === 'string') {
-        try {
-          respObj = JSON.parse(respObj);
-        } catch {
-          respObj = null;
-        }
-      }
-      const respRecord = asRecord(respObj);
-      if (!respObj || !Array.isArray(respRecord.responses)) return;
-
-      respRecord.responses.forEach((rawResponse) => {
-        const r = asRecord(rawResponse);
-        const qid = String(r?.questionID || '').toLowerCase();
-        if (!qid || qSeen.has(qid)) return;
-        const question = responseToCompareQuestion(qid, r, combinedQuestions[qid] || {});
-        if (!question) return;
-        qSeen.add(qid);
-        questions.push(question);
-      });
-    });
-
-    // Surveys: only those with an answer that would be compared, so not one left blank, cleared or unreadable.
+    // A later clear removes an old survey answer from both lists. A blank survey
+    // entry does not count as participation merely because a standalone answer exists.
     const surveys: CompareSurvey[] = [];
-    Object.keys(combinedSurveyResponses).forEach((sid) => {
-      const perS = combinedSurveyResponses[sid] || {};
-      const raw = perS[addrLower];
-      if (!raw) return;
-
-      let respObj: unknown = raw;
-      if (typeof respObj === 'string') {
-        try {
-          respObj = JSON.parse(respObj);
-        } catch {
-          respObj = null;
-        }
-      }
-      const respRecord = asRecord(respObj);
-      if (!respObj || !Array.isArray(respRecord.responses)) return;
-
-      // Read as the comparison reads a survey's answers above.
-      const hasNonBlank = respRecord.responses.some((rawResponse) => {
-        const r = asRecord(rawResponse);
-        const qid = String(r.questionID || '').toLowerCase();
-        return responseToCompareQuestion(qid, r, combinedQuestions[qid] || {}) !== null;
-      });
-      if (hasNonBlank) {
-        const sData = combinedSurveys[sid] || {};
+    surveyAnswers.forEach((answers, sid) => {
+      for (const [qid, revision] of answers) {
+        if (!active.has(qid)) continue;
+        if (
+          latest.get(qid) !== revision &&
+          !responseToCompareQuestion(qid, revision.record, combinedQuestions[qid] || {})
+        )
+          continue;
         surveys.push({
           id: sid,
           // i18n-ignore: comparison data sent to the AI model
-          title: String(sData.title || 'Untitled Survey'),
+          title: String(combinedSurveys[sid]?.title || 'Untitled Survey'),
         });
+        break;
       }
     });
 

@@ -80,6 +80,7 @@ describe('SurveyQuestionsFullQuestionResponseInput', () => {
       options: ['A', 'B'],
       selectedValues: ['A'],
       isSingleSelect: false,
+      maxSelections: null,
       disabled: true,
     });
 
@@ -222,6 +223,45 @@ describe('SurveyQuestionsFullQuestionResponseInput', () => {
     fireEvent.click(screen.getByLabelText('Beta'));
 
     expect(onAnswerChange).toHaveBeenCalledWith(['Alpha', 'Beta']);
+  });
+
+  it.each([{ maxSelections: 1 }, { oneSelectionOnly: true }, { singleChoice: true, maxSelections: 2 }])(
+    'replaces a single selection for %j',
+    (rules) => {
+      const onAnswerChange = jest.fn();
+      render(
+        <SurveyQuestionsFullQuestionResponseInput
+          question={{ id: 'choice', type: 'multichoice', options: ['A', 'B'], ...rules }}
+          answer={{ value: ['A'] }}
+          onAnswerChange={onAnswerChange}
+        />,
+      );
+      expect(screen.getByRole('group', { name: 'Pick one' })).toBeInTheDocument();
+      fireEvent.click(screen.getByLabelText('B'));
+      expect(onAnswerChange).toHaveBeenLastCalledWith(['B']);
+    },
+  );
+
+  it('allows deselection at a numeric limit and accepts a replacement', () => {
+    const onAnswerChange = jest.fn();
+    const question = { id: 'choice', type: 'multichoice', options: ['A', 'B', 'C'], maxSelections: '2' };
+    const input = (value: string[]) => (
+      <SurveyQuestionsFullQuestionResponseInput
+        question={question}
+        answer={{ value }}
+        onAnswerChange={onAnswerChange}
+      />
+    );
+    const { rerender } = render(input(['A', 'B']));
+    expect(screen.getByRole('group', { name: 'up to 2' })).toBeInTheDocument();
+    expect(screen.getByLabelText('C')).toBeDisabled();
+    fireEvent.click(screen.getByLabelText('C'));
+    expect(onAnswerChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByLabelText('A'));
+    expect(onAnswerChange).toHaveBeenLastCalledWith(['B']);
+    rerender(input(['B']));
+    fireEvent.click(screen.getByLabelText('C'));
+    expect(onAnswerChange).toHaveBeenLastCalledWith(['B', 'C']);
   });
 
   it('renders binary input and forwards the selected option', () => {

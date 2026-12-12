@@ -4,6 +4,7 @@ import {
   validateQuadraticQuestion,
 } from '../../../../shared/questions/quadraticAllocation.mjs';
 import { normalizePublicInterviewQuestions } from '../../../../shared/interviewQuestionCatalog.mjs';
+import { selectionLimit } from '../../../../shared/questions/answerValue.mjs';
 import { normalizeRatingAnswer } from '../../../../shared/questions/ratingScale.mjs';
 import {
   decodeLinkBytes,
@@ -78,6 +79,7 @@ export type InterviewQuestion = {
   type: string;
   options: string[];
   singleSelect?: boolean;
+  maxSelections?: number;
   scale?: RatingScale;
   voiceCredits?: number;
 };
@@ -292,9 +294,9 @@ const normalizeDraftCandidates = (
           );
           if (!matches.length || matches.some((option) => !option)) return normalized;
           const selected = [...new Set(matches)] as string[];
-          const multiple = question.type === 'multichoice' && !question.singleSelect;
-          if (!multiple && selected.length !== 1) return normalized;
-          answer = multiple ? selected : selected[0];
+          const limit = question.type === 'multichoice' ? selectionLimit(question) : 1;
+          if (limit !== null && selected.length > limit) return normalized;
+          answer = limit === 1 ? selected[0] : selected;
         } else if (question?.type === 'rating') {
           const numericAnswer = readNumericRating(answer);
           if (numericAnswer === undefined) return normalized;
@@ -823,7 +825,7 @@ export const buildExternalInterviewKickoff = ({
     'Use first-person for direct statements and reasonable inferences. responderContext: question-relevant background, views, experience, uncertainties, and caveats. Distinguish stated facts from inferred context in facts[].evidence; omit irrelevant personal data and names. Never say where I live more precisely than my country anywhere in the packet; leave questions asking for a smaller place unanswered.',
     '',
     // i18n-ignore: part of the AI prompt the person copies to their own AI
-    "Binary: one listed option. v4: multichoice takes ONE exact option string; missing singleSelect does not mean multi. If multiple selections are needed, omit that draft and disclose the v4 limitation. v5/v6: require boolean singleSelect; true => one exact option string, false => array of exact options, absent => stop. Ratings: question.scale, falling back to answerContract.rating only when absent. Quadratic answers are signed integer arrays in option order with sum(vote²) <= that question's voiceCredits (99 if it gives none).",
+    "Binary: one listed option. v4: multichoice takes ONE exact option string; missing singleSelect does not mean multi. If multiple selections are needed, omit that draft and disclose the v4 limitation. v5/v6: require boolean singleSelect; true => one exact option string, false => array of exact options, absent => stop. Respect maxSelections when given. Ratings: question.scale, falling back to answerContract.rating only when absent. Quadratic answers are signed integer arrays in option order with sum(vote²) <= that question's voiceCredits (99 if it gives none).",
     '',
     `3. With drafts, reply with only: one research-coverage line; the review link; what I do next (open the link, check each draft answer, press Submit), naming any weak drafts; and the packet as single-line JSON in a code block. No table.`,
     '',
@@ -898,7 +900,7 @@ Rules:
 - Never state where the responder lives more precisely than their country, in any answer, comment or evidence. Leave a question that asks for a smaller place, such as a region or city, without a draft.
 - Include a reviewable draft when there is a direct statement or a defensible indirect signal. Low-confidence inference is allowed only when the evidence field explains its basis. Omit only questions with no relevant signal at all.
 - ${QUADRATIC_ANSWER_RULE} Return it as an array; all zeros is a valid neutral answer.
-- For multichoice questions with singleSelect true, return one exact option string. Otherwise return an array of one or more exact option strings, preserving all selections supported by the responder. Binary questions always take one option. Never collapse a multiple-selection answer to one choice.
+- For multichoice questions with singleSelect true, return one exact option string. Otherwise return an array of one or more exact option strings, respecting maxSelections when given and preserving all selections supported by the responder. Binary questions always take one option. Never collapse a multiple-selection answer to one choice.
 - Match the question type and listed options exactly when options exist. For rating questions, return a JSON number on the stated scale (for example, 4), not prose or "4/10".
 - Interviewer turns supply question context only; never treat their suggestions as the responder's beliefs. Resolve short replies such as "four", "yes", or "no" against the preceding question. Check every explicit responder answer, including numeric ratings, before returning drafts.
 - additionalComments holds only what the responder said that bears on this question but doesn't fit the main answer: an explanation, qualification or example, in their meaning, without inventing details or repeating the answer. When they said nothing like that, return "". Never use it to say what they haven't said, considered or compared, or to explain a guess: a guess's basis goes in evidence and its weakness in confidence.

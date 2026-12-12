@@ -2,7 +2,6 @@ import React from 'react';
 import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import PolisAnswerSections, { foldedLine, mostChosenLine, writtenAnswerPreview } from './PolisAnswerSections';
 import { buildReportAnswerQuestions } from './polisReportAnswers';
-import { choiceKindLabel } from '../SurveyTool/MultichoiceQuestionInput';
 
 const questions = buildReportAnswerQuestions({
   q1: [{ responder: 'a', response: { type: 'rating', prompt: 'Less answered', answer: { value: 0 } } }],
@@ -386,26 +385,30 @@ it('marks a multiple choice question Pick one or Pick any, in the pile\u2019s wo
     {
       one: [{ responder: 'a', response: { type: 'multichoice', prompt: 'One only', answer: { value: 'Garden' } } }],
       any: [{ responder: 'a', response: { type: 'multichoice', prompt: 'Several', answer: { value: ['Bus'] } } }],
+      two: [{ responder: 'a', response: { type: 'multichoice', prompt: 'Two', answer: { value: ['Garden', 'Bus'] } } }],
       capped: [{ responder: 'a', response: { type: 'multichoice', prompt: 'Capped', answer: { value: 'Bus' } } }],
       votes: [{ responder: 'a', response: { type: 'quadratic', prompt: 'Votes', answer: { value: [-2, 1, 3] } } }],
     },
     {
       one: { type: 'multichoice', options: ['Garden', 'Bus'], singleSelect: true },
       any: { type: 'multichoice', options: ['Garden', 'Bus'] },
+      two: { type: 'multichoice', options: ['Garden', 'Bus', 'Train'], maxSelections: 2 },
       // A limit of one is one pick too, flag or no flag, and whether stored as a number or as text.
       capped: { type: 'multichoice', options: ['Garden', 'Bus'], maxSelections: '1' },
       votes: { type: 'quadratic', options: ['Low', 'Mid', 'High'], voiceCredits: 99 },
     },
   );
   expect(Object.fromEntries(kinds.map((question) => [question.prompt, question.choiceKind]))).toEqual({
-    'One only': choiceKindLabel(true),
-    Several: choiceKindLabel(false),
-    Capped: choiceKindLabel(true),
+    'One only': 'Pick one',
+    Several: 'Pick any',
+    Two: 'up to 2',
+    Capped: 'Pick one',
     Votes: '',
   });
   render(<PolisAnswerSections questions={kinds} pdfMode />);
   expect(screen.getByRole('heading', { name: 'One only Pick one' })).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'Several Pick any' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Two up to 2' })).toBeInTheDocument();
   const rows = within(screen.getByRole('list', { name: 'Quadratic allocation results' })).getAllByRole('listitem');
   expect(rows.map((row) => row.textContent)).toEqual(['High0+3+3', 'Mid0+1+1', 'Low−20−2']);
 });

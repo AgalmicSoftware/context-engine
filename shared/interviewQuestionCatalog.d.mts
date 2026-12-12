@@ -4,6 +4,7 @@ export type PublicInterviewQuestion = {
   type: string;
   options: string[];
   singleSelect?: boolean;
+  maxSelections?: number;
   scale?: { min: number; max: number; minLabel: string; maxLabel: string; step?: number };
   voiceCredits?: number;
 };

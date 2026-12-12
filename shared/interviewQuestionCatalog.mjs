@@ -1,3 +1,4 @@
+import { selectionLimit } from './questions/answerValue.mjs';
 import { hasRatingScaleMetadata, normalizeRatingScale, ratingStepFor } from './questions/ratingScale.mjs';
 
 export { hasRatingScaleMetadata, normalizeRatingScale };
@@ -44,13 +45,14 @@ export const normalizeQuestion = (value = {}) => {
           .filter(Boolean);
   const ratingScale = type === 'rating' ? normalizeRatingScale(question) : null;
   const ratingStep = ratingStepFor(question);
+  const limit = selectionLimit(question);
   return {
     id,
     prompt,
     type,
     options,
     ...(type === 'multichoice'
-      ? { singleSelect: Boolean(question.singleSelect || question.oneSelectionOnly || question.singleChoice) }
+      ? { singleSelect: limit === 1, ...(limit > 1 ? { maxSelections: limit } : {}) }
       : {}),
     // A step of 1 is the default and stays out, so ordinary rating questions keep the hash every
     // released Worker computes, and prefill works before a session's Worker is redeployed.

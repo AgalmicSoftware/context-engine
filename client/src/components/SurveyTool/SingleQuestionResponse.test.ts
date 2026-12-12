@@ -663,6 +663,13 @@ describe('SingleQuestionResponse aggregator memoization', () => {
       }).renderAggregatorByType(),
     );
     expect(one).toContain('>Pick one<');
+    const capped = renderToStaticMarkup(
+      createSubject({
+        question: { id: 'q-limit', type: 'multichoice', options: ['Parks', 'Transit', 'Housing'], maxSelections: 2 },
+        allResponses,
+      }).renderAggregatorByType(),
+    );
+    expect(capped).toContain('>up to 2<');
   });
 
   it('applies custom SurveyResults aggregator card classes without affecting the default component styles', () => {

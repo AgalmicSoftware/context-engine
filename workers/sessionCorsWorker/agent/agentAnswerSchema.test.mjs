@@ -348,3 +348,15 @@ for (const [index, {question, expected}] of cases.entries()) {
     assert.deepEqual(buildAgentQuestionAnswerSchema(question), expected);
   });
 }
+
+test('registry, public agent view and answer schema preserve imported selection caps', async () => {
+  const { normalizeQuestionPayload } = await import('./registryQuestionPayloads.mjs');
+  const { publicAgentQuestion } = await import('./questions.mjs');
+  for (const cap of [1, 2]) {
+    const payload = normalizeQuestionPayload({ id: '0x' + '1'.repeat(64), type: 'multichoice',
+      prompt: 'Pick', options: ['A', 'B', 'C'], maxSelections: cap });
+    const question = publicAgentQuestion(payload);
+    assert.equal(buildAgentQuestionAnswerSchema(question).answerSchema.maxSelections, cap);
+    assert.equal(Boolean(question.singleSelect), cap === 1);
+  }
+});

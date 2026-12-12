@@ -198,7 +198,7 @@ test('get_results stops listing answers after 20 seconds and says it is partial'
   const results = await participant.getResults({});
   assert.equal(pages, 7);
   assert.equal(results.partial, true);
-  assert.match(results.next, /^These counts are partial: .*Listing the session’s answers stopped at its 20-second limit after 0 records, so older answers were not counted\. Call get_results again in a minute\.$/);
+  assert.match(results.next, /^These counts are partial: .*Listing the session’s answers stopped at its 20-second limit after 0 records, so some answers or later edits may be missing\. Call get_results again in a minute\.$/);
   assert.equal(results.questions.length, 28);
 });
 
@@ -250,9 +250,35 @@ test('a result past 10,000 answer records says one call reads no more', async (t
   const { participant } = await setup(t, { config: PUBLIC_RESULTS_CONFIG, everyone: () => ({ items, cursor: null, listComplete: true }) });
   const results = await participant.getResults({});
   assert.equal(results.partial, true);
-  assert.match(results.next, /do not report them as the session’s results\. This session has more than 10000 answer records, the most one call reads, so only the newest 10000 were counted\. 10000 answer records could not be read/);
+  assert.match(results.next, /first 10000 listed records.*later edits may be missing.*10000 answer records could not be read/);
   const fewer = await participant.getResults({ maxRecords: 500 });
-  assert.match(fewer.next, /because you passed maxRecords 500\. Call get_results again without maxRecords to count the newest 10000, the most one call reads; this session has more\. 500 answer records/);
+  assert.match(fewer.next, /maxRecords 500.*first 10000 listed records.*500 answer records could not be read/);
+});
+
+test('a correction just past page 20 cannot be described as part of a globally newest sample', async (t) => {
+  let pages = 0;
+  const { participant, payloads } = await setup(t, {
+    config: PUBLIC_RESULTS_CONFIG,
+    everyone: url => {
+      pages++;
+      const start = Number(url.searchParams.get('cursor') || 0);
+      const end = Math.min(10001, start + 500);
+      const items = Array.from({ length: end - start }, (_, i) => ({
+        storageRef: { backend: 'cloudflare', resource: 'responses', id: 'r' + (start + i) },
+        metadata: { responder: '0x' + '1'.repeat(40), createdAt: new Date(1700000000000 + start + i).toISOString() },
+      }));
+      return { items, cursor: end < 10001 ? String(end) : null, listComplete: end === 10001 };
+    },
+  });
+  for (const [id, value] of [['r9999', 'Agree'], ['r10000', 'Disagree']]) {
+    payloads.set(id, { questionID: questionId(0), type: 'binary', answer: { value }, sessionSlug: slug, sessionId });
+  }
+  const results = await participant.getResults({ maxRecords: 1 });
+  assert.equal(pages, 20);
+  assert.equal(results.partial, true);
+  assert.equal(results.questions[0].counts.Agree, 1);
+  assert.match(results.next, /first 10000 listed records.*later edits may be missing/);
+  assert.doesNotMatch(results.next, /whole session|newest 1 answer/);
 });
 
 test('a capped result whose listing also ran out of time says both', async (t) => {
@@ -272,7 +298,8 @@ test('a capped result whose listing also ran out of time says both', async (t) =
   });
   const results = await participant.getResults({ maxRecords: 2 });
   assert.equal(pages, 1);
-  assert.match(results.next, /because you passed maxRecords 2\. Call get_results again without maxRecords for the whole session\. Listing the session’s answers stopped at its 20-second limit after 3 records/);
+  assert.match(results.next, /maxRecords 2.*Listing the session’s answers stopped at its 20-second limit after 3 records/);
+  assert.doesNotMatch(results.next, /whole session|older answers|newest 2 answer/);
 });
 
 test('a result missing unread answers says how many and to call again', async (t) => {

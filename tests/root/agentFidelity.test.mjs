@@ -1293,3 +1293,16 @@ test('group rows are withheld with the platform rows they would reveal', () => {
     'Claude minus the invite group would be two people',
   );
 });
+
+test('scoring honors imported numeric limits and stricter legacy flags', () => {
+  const base = { id: 'c', type: 'multichoice', options: ['A', 'B', 'C'] };
+  for (const fields of [{ maxSelections: 1 }, { oneSelectionOnly: true, maxSelections: 2 }, { singleChoice: true }]) {
+    const q = normalizeFidelityQuestion({ ...base, ...fields });
+    assert.equal(q.singleSelect, true);
+    assert.equal(normalizeFidelityAnswer(q, ['A', 'B']), null);
+  }
+  const capped = normalizeFidelityQuestion({ ...base, maxSelections: 2 });
+  assert.equal(capped.maxSelections, 2);
+  assert.deepEqual(normalizeFidelityAnswer(capped, ['B', 'A', 'A']), ['A', 'B']);
+  assert.equal(normalizeFidelityAnswer(capped, ['A', 'B', 'C']), null);
+});
