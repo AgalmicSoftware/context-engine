@@ -113,6 +113,11 @@ jest.mock('../../utilities/web3/sessionRegistry.js', () => ({
   updateSessionMetadataOnChain: (...args: Parameters<typeof mockUpdateSessionMetadataOnChain>) =>
     mockUpdateSessionMetadataOnChain(...args),
   sessionRegistryUtils: {
+    normalizeSlug: jest.fn((value) =>
+      String(value || '')
+        .trim()
+        .toLowerCase(),
+    ),
     normalizeSessionIdHex: jest.fn(() => ''),
   },
 }));
@@ -173,6 +178,8 @@ describe('AdminPage allowlist controls', () => {
   let sessionEntries: [string, AdminConfigFixture][];
 
   beforeEach(() => {
+    // These panels sit in the console's Advanced part.
+    window.history.replaceState({}, '', '/admin?part=advanced');
     jest.clearAllMocks();
     fetchRuntime.fetch = jest.fn((url: Parameters<FetchFixture>[0]) =>
       Promise.resolve(
@@ -218,6 +225,7 @@ describe('AdminPage allowlist controls', () => {
   });
 
   afterEach(() => {
+    window.history.replaceState({}, '', '/');
     global.fetch = originalFetch;
     web3ProviderSpy?.mockRestore();
   });

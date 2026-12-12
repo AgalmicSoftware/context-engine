@@ -9,6 +9,7 @@ export { normalizeSessionSlugToken as normalizeSlug } from '../../utilities/sess
 
 type AdminCapabilitySessionConfig = {
   adminAddress?: unknown;
+  adminAddresses?: unknown;
   __registry?: { registryChainId?: unknown; chainId?: unknown; adminAddress?: unknown } | null;
   sessionModeProfile?: unknown;
 };
@@ -59,13 +60,16 @@ export const resolveAdminCapabilities = ({
 } = {}) => {
   const accountLower = toStr(account).trim().toLowerCase();
   const workerAdminAddress = toStr(sessionConfig?.adminAddress).trim().toLowerCase();
+  // Every admin on the Worker's list is a full admin, as the Worker counts them: its creator and each co-admin.
+  const coAdmins = Array.isArray(sessionConfig?.adminAddresses) ? sessionConfig.adminAddresses : [];
+  const workerAdmins = [workerAdminAddress, ...coAdmins.map((entry) => toStr(entry).trim().toLowerCase())];
   const registryAdminAddress = toStr(sessionConfig?.__registry?.adminAddress).trim().toLowerCase();
   const capabilities = resolveSessionCapabilityProjection(sessionConfig);
   const isWorkerCanonicalSession = capabilities.isWorkerCanonical;
   const hasRegistryEntry =
     capabilities.isRegistryCanonical &&
     Number(sessionConfig?.__registry?.registryChainId || sessionConfig?.__registry?.chainId || 0) > 0;
-  const isWorkerAdmin = !!accountLower && accountLower === workerAdminAddress;
+  const isWorkerAdmin = !!accountLower && workerAdmins.includes(accountLower);
   const isRegistryAdmin = !!accountLower && accountLower === registryAdminAddress;
   // Worker ownership and registry ownership are independent capabilities: a
   // worker admin must never inherit on-chain authority from a mismatched entry.
@@ -78,6 +82,10 @@ export const resolveAdminCapabilities = ({
     canAdminRegistry: !!sessionConfig && hasRegistryEntry && isRegistryAdmin,
   };
 };
+
+/** An admin's role, as the console and the About page list the admins. */
+export const describeAdminRole = (role: 'registry' | 'original' | 'full'): string =>
+  role === 'registry' ? tr('Registry admin') : role === 'original' ? tr('Original admin') : tr('Full admin');
 
 export const normalizeAiProvider = (raw: unknown, fallback: unknown = 'openai'): string => {
   const provider = toStr(raw).trim().toLowerCase();

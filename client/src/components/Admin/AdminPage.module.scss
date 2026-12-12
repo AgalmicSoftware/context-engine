@@ -516,8 +516,47 @@ $card-shadow: var(--ce-card-shadow);
 }
 
 .metadataPanel,
-.testsPanel {
+.testsPanel,
+.widePanel {
   grid-column: 1 / -1;
+}
+
+// The console's parts, as a row of tabs that scrolls sideways where it doesn't fit.
+.consoleTabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 16px;
+  overflow-x: auto;
+  border-bottom: 1px solid $admin-border;
+}
+
+.consoleTab {
+  flex: none;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: $admin-muted;
+  font: inherit;
+  font-weight: 700;
+}
+
+.consoleTab:hover {
+  color: $admin-text;
+}
+
+.consoleTab[aria-selected='true'] {
+  border-bottom-color: $admin-accent;
+  color: $admin-text;
+}
+
+.adminList {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 1.2em;
+  overflow-wrap: anywhere;
 }
 
 .gatePanel,

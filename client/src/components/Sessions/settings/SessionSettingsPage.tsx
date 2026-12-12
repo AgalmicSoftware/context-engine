@@ -23,17 +23,12 @@ import { SetupAccessSection, SetupHostingSection, SetupResultsSection } from '..
 import { SetupField, type SetupSectionKey } from '../setup/SetupPrimitives';
 import { editSessionSetupProfile } from '../setup/sessionSetupProfile';
 import type { SetupDraft } from '../setup/setupSectionTypes';
-import {
-  buildGroupRecorderLink,
-  buildSessionWizardAdminUrl,
-  buildSessionWizardSessionUrl,
-} from '../sessionWizardUrlSupport';
+import { buildSessionWizardAdminUrl, buildSessionWizardSessionUrl } from '../sessionWizardUrlSupport';
 import { canonicalizeSessionWizardJson } from '../sessionWizardCanonicalJson';
 import { setValueAtPath } from '../sessionWizardGateUtils';
 import { buildTxExplorerUrl } from '../../Admin/adminPageHelpers';
 import { E2E_TESTIDS } from '../../../utilities/e2eTestIds.js';
 import { notify } from '../../../utilities/ui/notify.js';
-import { copyText } from '../../../utilities/ui/copyText';
 import { toStr } from '../../../utilities/shared/primitives.js';
 import {
   isSessionAdmin,
@@ -100,6 +95,8 @@ type SessionSettingsPageProps = {
   fetchImpl?: typeof fetch;
   /** /session/<slug>/about: the settings to read, for everyone the session admits, admins included. */
   about?: boolean;
+  /** Inside the Admin page's Settings part: no page title, and an admin stays here rather than being sent there. */
+  embedded?: boolean;
 };
 
 const CLOSED: Record<SetupSectionKey, boolean> = {
@@ -167,9 +164,11 @@ const SessionSettingsPage = ({
   workerOrigin: workerOriginProp = '',
   fetchImpl,
   about = false,
+  embedded = false,
 }: SessionSettingsPageProps): React.ReactElement => {
   const capabilities = resolveSessionCapabilityProjection(sessionConfig);
   const onChain = capabilities.isRegistryCanonical;
+  const editable = capabilities.isWorkerCanonical || onChain;
   const workerOrigin = toStr(workerOriginProp || sessionConfig?.corsWorkerUrl).trim();
   const [saved, setSaved] = useState<Record<string, unknown> | null>(sessionConfig);
   const savedRef = useRef(saved);
@@ -288,13 +287,18 @@ const SessionSettingsPage = ({
   // An on-chain session's link needs no Worker pin; the registry names its Worker.
   const linkWorker = onChain ? '' : workerOrigin;
   const sessionUrl = buildSessionWizardSessionUrl({ slug: sessionSlug, workerOrigin: linkWorker });
-  const groupRecorderLink = buildGroupRecorderLink(sessionUrl);
-  const copyGroupRecorderLink = async () => {
-    if (await copyText(groupRecorderLink)) {
-      notify.success(tr('Copied to clipboard'));
-      setStatus(tr('Group recorder link copied.'));
-    } else setStatus(tr("Copying isn't allowed here. Copy the link yourself: {link}", { link: groupRecorderLink }));
+  // An admin edits settings in the console's Settings part: /settings sends them there once the sign-in is known.
+  const consoleUrl = (part: string, worker = linkWorker) => {
+    const url = new URL(buildSessionWizardAdminUrl({ sessionSlug, workerOrigin: worker }));
+    url.searchParams.set('part', part);
+    return url.toString();
   };
+  const toConsole = editing && editable && !embedded ? consoleUrl('settings') : '';
+  useEffect(() => {
+    if (!toConsole) return;
+    window.history.replaceState({}, '', toConsole);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  }, [toConsole]);
 
   // The page's limits (the AI one) merge through set-limits, so a limit
   // changed since this page loaded stays.
@@ -418,10 +422,9 @@ const SessionSettingsPage = ({
         : tr('Template applied. Review the changes, then save.'),
     );
   };
-  const editable = capabilities.isWorkerCanonical || onChain;
   const header = (
     <header className={styles.pageHeader}>
-      <h1 className={styles.pageTitle}>{tr('Session settings')}</h1>
+      {embedded ? null : <h1 className={styles.pageTitle}>{tr('Session settings')}</h1>}
       {editable && editing ? (
         <SessionTemplateActions
           exportBlocker={
@@ -454,6 +457,8 @@ const SessionSettingsPage = ({
       ) : null}
     </header>
   );
+
+  if (toConsole) return <p className={styles.hint}>{tr('Loading…')}</p>;
 
   if (!editable && editing) {
     return (
@@ -507,14 +512,6 @@ const SessionSettingsPage = ({
             <a data-app-link className={styles.button} data-ce-control-appearance="raised" href={sessionUrl}>
               {tr('Open the session')}
             </a>
-            <button
-              type="button"
-              className={styles.button}
-              data-testid={E2E_TESTIDS.SESSION_SETTINGS_GROUP_RECORDER_LINK}
-              onClick={() => void copyGroupRecorderLink()}
-            >
-              {tr('Copy group recorder link')}
-            </button>
           </div>
           <SetupBasicsSection
             draft={draft}
@@ -714,7 +711,7 @@ const SessionSettingsPage = ({
               <p className={styles.hint}>
                 {trRich('API keys live on the Session Worker. Change them in <link>Admin</link>.', {
                   link: (words) => (
-                    <a data-app-link href={buildSessionWizardAdminUrl({ sessionSlug, workerOrigin })}>
+                    <a data-app-link href={consoleUrl('advanced', workerOrigin)}>
                       {words}
                     </a>
                   ),

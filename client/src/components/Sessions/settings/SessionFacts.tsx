@@ -10,7 +10,6 @@ import {
   isSessionAdmin,
   listSessionAdmins,
   resolveSessionCapabilityProjection,
-  type SessionAdmin,
 } from '../../../utilities/session/sessionCapabilityProjection';
 import { readWorkerReleaseLabel } from '../../../domains/worker/workerRelease';
 import { toStr } from '../../../utilities/shared/primitives.js';
@@ -81,10 +80,6 @@ export const describeSessionRole = (config: unknown, account: unknown): string =
   if (role === 'original') return tr('You’re the original admin.');
   return role === 'full' ? tr('You’re a full admin.') : '';
 };
-
-/** An admin's role, as the About page lists the admins. */
-export const describeAdminRole = (role: SessionAdmin['role']): string =>
-  role === 'registry' ? tr('Registry admin') : role === 'original' ? tr('Original admin') : tr('Full admin');
 
 /**
  * What the About page shows: the fields the Worker sends anyone, with only the public parts of `ai`, and nothing of

@@ -27,6 +27,7 @@ describe('Session settings interview voice model', () => {
     ) as unknown as typeof fetch;
     render(
       <SessionSettingsPage
+        embedded
         account={ADMIN_ADDRESS}
         loginComplete
         toggleLoginModal={jest.fn()}

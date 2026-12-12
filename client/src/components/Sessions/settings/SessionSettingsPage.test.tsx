@@ -4,10 +4,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { E2E_TESTIDS } from '../../../utilities/e2eTestIds.js';
 import { SESSION_MODE_PRESET_IDS, cloneSessionModePreset } from '../../../utilities/session/sessionModeProfile';
 import { WorkerSignInNeededError } from '../../../utilities/worker/workerAuth';
-import { GROUP_CONVERSATION_MODE_QUERY_VALUE } from '../../SurveyTool/sessionVoiceModeQuery';
 import SessionSettingsPage from './SessionSettingsPage';
 import { isSessionAdmin } from '../../../utilities/session/sessionCapabilityProjection';
-import { buildGroupRecorderLink } from '../sessionWizardUrlSupport';
 
 const mockFetchBootstrap = jest.fn();
 const mockUpsertBootstrap = jest.fn();
@@ -101,6 +99,7 @@ const bootstrapOf = (config: Record<string, unknown>) => ({
 const renderPage = (props: Partial<React.ComponentProps<typeof SessionSettingsPage>> = {}) =>
   render(
     <SessionSettingsPage
+      embedded
       account={ADMIN}
       loginComplete
       toggleLoginModal={jest.fn()}
@@ -484,34 +483,49 @@ describe('SessionSettingsPage', () => {
     expect(screen.getByTestId('ce-setup-questions-publish')).toHaveTextContent('Add 1 question to the session');
   });
 
-  it('shows the group recorder link where copying is refused', async () => {
-    Object.assign(navigator, { clipboard: { writeText: jest.fn().mockRejectedValue(new Error('denied')) } });
+  it('opens the session in the app, and leaves the group recorder link to the console’s Share part', async () => {
     renderPage();
-    fireEvent.click(await screen.findByTestId('ce-settings-group-recorder-link'));
-    expect(await screen.findByTestId('ce-settings-status')).toHaveTextContent(
-      `Copying isn't allowed here. Copy the link yourself: ${window.location.origin}/session/edit-salon?`,
-    );
+    const open = await screen.findByRole('link', { name: 'Open the session' });
+    expect(open).toHaveAttribute('data-ce-control-appearance', 'raised');
+    // It opens the session in the app, so the page and an unlocked account key stay.
+    expect(open).toHaveAttribute('data-app-link');
+    expect(screen.queryByTestId('ce-settings-group-recorder-link')).not.toBeInTheDocument();
   });
 
-  it('copies the group recorder link', async () => {
-    const writeText = jest.fn(async () => undefined);
-    Object.assign(navigator, { clipboard: { writeText } });
+  it('sends an admin opening /settings to the console’s Settings part, on the same Worker', async () => {
+    window.history.replaceState({}, '', '/session/town-hall/settings');
+    renderPage({ embedded: false });
+    await waitFor(() => expect(window.location.pathname).toBe('/admin'));
+    const params = new URLSearchParams(window.location.search);
+    expect(params.get('part')).toBe('settings');
+    expect(params.get('worker')).toBe(WORKER);
+    expect(screen.queryByTestId(E2E_TESTIDS.SESSION_SETTINGS_SAVE)).not.toBeInTheDocument();
+    window.history.replaceState({}, '', '/');
+  });
+
+  it('leaves anyone who isn’t an admin on /settings, reading it as the About page', async () => {
+    window.history.replaceState({}, '', '/session/edit-salon/settings');
+    renderPage({ embedded: false, account: OTHER_ACCOUNT });
+    expect(await screen.findByRole('heading', { name: 'About this session', level: 1 })).toBeInTheDocument();
+    await act(async () => {});
+    expect(window.location.pathname).toBe('/session/edit-salon/settings');
+    window.history.replaceState({}, '', '/');
+  });
+
+  it('explains on /settings, rather than sending to the console, when the session’s settings can’t be edited', async () => {
+    window.history.replaceState({}, '', '/session/edit-salon/settings');
+    renderPage({ embedded: false, sessionConfig: workerConfig({ sessionModeProfile: undefined }) });
+    expect(await screen.findByTestId('ce-settings-unsupported')).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/session/edit-salon/settings');
+    window.history.replaceState({}, '', '/');
+  });
+
+  it('sends the API keys link to the console’s Advanced part', async () => {
     renderPage();
-    fireEvent.click(await screen.findByTestId('ce-settings-group-recorder-link'));
-    expect(screen.getByRole('link', { name: 'Open the session' })).toHaveAttribute(
-      'data-ce-control-appearance',
-      'raised',
-    );
-    // It opens the session in the app, so the page and an unlocked account key stay.
-    expect(screen.getByRole('link', { name: 'Open the session' })).toHaveAttribute('data-app-link');
-    await waitFor(() => expect(writeText).toHaveBeenCalled());
-    const link = new URL(String((writeText.mock.calls[0] as unknown[])[0]));
-    expect(link.pathname).toBe('/session/edit-salon');
-    expect(link.searchParams.get('mode')).toBe(GROUP_CONVERSATION_MODE_QUERY_VALUE);
-    expect(link.searchParams.get('worker')).toBe(WORKER);
-    expect(buildGroupRecorderLink('https://contextengine.sh/session/edit-salon')).toBe(
-      `https://contextengine.sh/session/edit-salon?mode=${GROUP_CONVERSATION_MODE_QUERY_VALUE}`,
-    );
+    const keys = await screen.findByRole('link', { name: 'Admin' });
+    const url = new URL(keys.getAttribute('href') || '');
+    expect(url.pathname).toBe('/admin');
+    expect(url.searchParams.get('part')).toBe('advanced');
   });
 
   it('edits AI only when the Worker says it merges ai, keeping a saved model that is not offered', async () => {
@@ -1057,6 +1071,7 @@ describe('SessionSettingsPage', () => {
     fireEvent.change(screen.getByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME), { target: { value: 'Local edits' } });
     view.rerender(
       <SessionSettingsPage
+        embedded
         account={ADMIN}
         loginComplete
         toggleLoginModal={jest.fn()}

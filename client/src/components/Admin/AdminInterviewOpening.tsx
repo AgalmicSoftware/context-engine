@@ -2,6 +2,12 @@ import { useState } from 'react';
 import { Button } from 'reactstrap';
 import { normalizeInterviewSettings } from '../../../../shared/interviewSettings.mjs';
 import { tr } from '../../utilities/i18n/translate';
+/** Whether a session's interview opening can be refreshed by hand: its settings allow it and an admin didn't write it. */
+export const interviewOpeningRefreshable = (settings: unknown): boolean => {
+  const config = normalizeInterviewSettings(settings);
+  return !!config.allowManualRefresh && config.openingMode !== 'owner';
+};
+
 export default function AdminInterviewOpening({
   settings,
   onRefresh,
@@ -12,8 +18,7 @@ export default function AdminInterviewOpening({
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState('');
   const [error, setError] = useState('');
-  const config = normalizeInterviewSettings(settings);
-  if (!config.allowManualRefresh || config.openingMode === 'owner') return null;
+  if (!interviewOpeningRefreshable(settings)) return null;
   return (
     <div>
       <Button

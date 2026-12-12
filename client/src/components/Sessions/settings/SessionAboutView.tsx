@@ -9,6 +9,7 @@ import { SetupAccessSection, SetupHostingSection, SetupResultsSection } from '..
 import { SetupReadOnly, type SetupSectionKey } from '../setup/SetupPrimitives';
 import { AnalysisCardChoice } from '../setup/SetupAiSection';
 import type { ContextGroup } from '../../../utilities/docLibrary/useContextGroups';
+import { describeAdminRole } from '../../Admin/adminPageHelpers';
 import { E2E_TESTIDS } from '../../../utilities/e2eTestIds.js';
 import { toStr } from '../../../utilities/shared/primitives.js';
 import {
@@ -21,7 +22,6 @@ import { readRegistryFacts } from './sessionSettingsChain';
 import {
   buildSessionConsoleUrl,
   buildSessionFacts,
-  describeAdminRole,
   describeSessionRole,
   publicSessionSettings,
   SessionFactsList,

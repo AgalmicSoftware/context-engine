@@ -146,6 +146,11 @@ jest.mock('../../utilities/web3/sessionRegistry.js', () => ({
   updateSessionMetadataOnChain: (...args: Parameters<typeof mockUpdateSessionMetadataOnChain>) =>
     mockUpdateSessionMetadataOnChain(...args),
   sessionRegistryUtils: {
+    normalizeSlug: jest.fn((value) =>
+      String(value || '')
+        .trim()
+        .toLowerCase(),
+    ),
     SESSION_REGISTRY_CACHE_UPDATED_EVENT,
     fetchSessionFromRegistry: (...args: Parameters<typeof mockFetchSessionFromRegistry>) =>
       mockFetchSessionFromRegistry(...args),
@@ -220,6 +225,8 @@ describe('AdminPage rendered interactions', () => {
   let sessionEntries: [string, AdminConfigFixture][];
 
   beforeEach(() => {
+    // These panels sit in the console's Advanced part.
+    window.history.replaceState({}, '', '/admin?part=advanced');
     jest.clearAllMocks();
     fetchRuntime.fetch = jest.fn((url: Parameters<FetchFixture>[0]) =>
       Promise.resolve(
@@ -275,6 +282,7 @@ describe('AdminPage rendered interactions', () => {
   });
 
   afterEach(() => {
+    window.history.replaceState({}, '', '/');
     global.fetch = originalFetch;
     web3ProviderSpy?.mockRestore();
   });
@@ -310,8 +318,6 @@ describe('AdminPage rendered interactions', () => {
     expect(screen.queryByText('Connect a wallet to continue.')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Toggle Sessions section' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Refresh sessions' })).toBeInTheDocument();
-    expect(screen.queryByTestId('ce-admin-worker-groups')).not.toBeInTheDocument();
-    expect(screen.getByTestId('ce-admin-agent-session-wrapped')).toHaveTextContent(/Agent Session Wrapped/i);
 
     const sessionLink = screen.getByRole('link', { name: 'Open session' });
     expect(sessionLink).toHaveAttribute('href', expect.stringContaining('/session/edge'));
@@ -339,6 +345,88 @@ describe('AdminPage rendered interactions', () => {
         sessionConfig: expect.objectContaining({ slug: 'edge' }),
       }),
     );
+
+    // Running the session is the Run part's.
+    fireEvent.click(screen.getByRole('tab', { name: 'Run' }));
+    expect(screen.queryByTestId('ce-admin-worker-groups')).not.toBeInTheDocument();
+    expect(screen.getByTestId('ce-admin-agent-session-wrapped')).toHaveTextContent(/Agent Session Wrapped/i);
+  });
+
+  describe('as one console', () => {
+    const CO_ADMIN = '0x00000000000000000000000000000000000000cd';
+    const consoleSession = () => {
+      sessionEntries = [];
+      const initialSessionConfig = {
+        slug: 'town-hall',
+        sessionId: '0x1234567890abcdef1234567890abcdef',
+        sessionName: 'Town Hall',
+        corsWorkerUrl: 'https://town-hall.example.test',
+        adminAddress: ADMIN_ADDRESS,
+        adminAddresses: [CO_ADMIN],
+        configRevision: 'town-hall-revision',
+        sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE),
+      };
+      mockResolveCorsProxyUrl.mockResolvedValue({
+        url: initialSessionConfig.corsWorkerUrl,
+        source: 'session-config',
+        status: 'ok',
+      });
+      return initialSessionConfig;
+    };
+
+    it('opens on Share, keeps the part in the address, and moves along the tabs by keyboard', async () => {
+      window.history.replaceState({}, '', '/admin?sessionSlug=town-hall');
+      await renderAdminPage({ initialSessionConfig: consoleSession() });
+      const tabs = screen.getAllByRole('tab');
+      expect(tabs.map((tab) => tab.textContent)).toEqual(['Share', 'Admins', 'Settings', 'Run', 'Advanced']);
+      const share = screen.getByRole('tab', { name: 'Share' });
+      expect(share).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', share.id);
+      expect(screen.getByTestId('ce-admin-share')).toBeInTheDocument();
+      // The Worker URL is Advanced's.
+      expect(screen.queryByDisplayValue('https://town-hall.example.test')).not.toBeInTheDocument();
+
+      fireEvent.keyDown(share, { key: 'ArrowRight' });
+      const admins = screen.getByRole('tab', { name: 'Admins' });
+      expect(admins).toHaveAttribute('aria-selected', 'true');
+      expect(admins).toHaveFocus();
+      const params = new URLSearchParams(window.location.search);
+      expect(params.get('part')).toBe('admins');
+      expect(params.get('sessionSlug')).toBe('town-hall');
+      fireEvent.keyDown(admins, { key: 'End' });
+      expect(screen.getByRole('tab', { name: 'Advanced' })).toHaveFocus();
+      expect(await screen.findByDisplayValue('https://town-hall.example.test')).toBeInTheDocument();
+      fireEvent.keyDown(screen.getByRole('tab', { name: 'Advanced' }), { key: 'ArrowRight' });
+      expect(screen.getByRole('tab', { name: 'Share' })).toHaveFocus();
+      fireEvent.keyDown(screen.getByRole('tab', { name: 'Share' }), { key: 'ArrowLeft' });
+      expect(new URLSearchParams(window.location.search).get('part')).toBe('advanced');
+    });
+
+    it('lists every admin with their role, and copies the group recorder link from Share', async () => {
+      window.history.replaceState({}, '', '/admin?part=admins');
+      await renderAdminPage({ initialSessionConfig: consoleSession() });
+      const list = await screen.findByTestId('ce-admin-admins');
+      expect(list).toHaveTextContent(`${ADMIN_ADDRESS} · Original admin`);
+      expect(list).toHaveTextContent(`${CO_ADMIN} · Full admin`);
+
+      const writeText = jest.fn(async () => undefined);
+      Object.assign(navigator, { clipboard: { writeText } });
+      fireEvent.click(screen.getByRole('tab', { name: 'Share' }));
+      fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_SETTINGS_GROUP_RECORDER_LINK));
+      await waitFor(() => expect(writeText).toHaveBeenCalled());
+      const link = new URL(String((writeText.mock.calls[0] as unknown[])[0]));
+      expect(link.pathname).toBe('/session/town-hall');
+      expect(link.searchParams.get('mode')).toBe('groupRecording');
+      // A breakout phone on a fresh device finds the session's Worker from the link.
+      expect(link.searchParams.get('worker')).toBe('https://town-hall.example.test');
+    });
+
+    it('admits a co-admin the Worker lists, as it admits the session’s creator', async () => {
+      await renderAdminPage({ account: CO_ADMIN, initialSessionConfig: consoleSession() });
+      expect(await screen.findByDisplayValue('https://town-hall.example.test')).toBeInTheDocument();
+      expect(screen.queryByTestId(E2E_TESTIDS.ADMIN_NOT_ADMIN_WARNING)).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Edit worker URL' })).toBeInTheDocument();
+    });
   });
 
   it('uses an explicit worker-canonical config without loading the registry', async () => {
@@ -374,10 +462,11 @@ describe('AdminPage rendered interactions', () => {
     expect(screen.queryByText('Chain / Registry')).not.toBeInTheDocument();
     expect(screen.queryByText('Metadata URI')).not.toBeInTheDocument();
     expect(screen.queryByText('On-chain default gate')).not.toBeInTheDocument();
-    expect(within(presentFixture(metadataPanel)).getByRole('link', { name: 'Edit settings' })).toHaveAttribute(
-      'href',
-      expect.stringContaining('/session/worker-admin/settings?worker='),
-    );
+    // Its settings are edited in the Settings part, not on a page this one links to.
+    expect(
+      within(presentFixture(metadataPanel)).queryByRole('link', { name: 'Edit settings' }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Run' }));
     expect(screen.getByTestId('ce-admin-worker-groups')).toHaveTextContent(/Native Worker Groups/i);
     expect(screen.getByTestId('ce-admin-worker-groups')).toHaveTextContent(/Worker-owned participant groups/i);
   });
@@ -445,6 +534,7 @@ describe('AdminPage rendered interactions', () => {
     ];
 
     await renderAdminPage();
+    fireEvent.click(screen.getByRole('tab', { name: 'Run' }));
 
     const workerGroupsPanel = await screen.findByTestId('ce-admin-worker-groups');
     expect(workerGroupsPanel).toHaveTextContent(/Worker\/agent access groups/i);

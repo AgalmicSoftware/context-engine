@@ -29,6 +29,19 @@ const ADMIN_ADDRESS = '0x00000000000000000000000000000000000000aa';
 const SESSION_REGISTRY_CACHE_UPDATED_EVENT = 'ce:session-registry-cache-updated';
 const EDIT_SETTINGS_LINK_TESTID = 'ce-admin-edit-settings-link';
 
+// The console's Settings part loads the settings page, which reports what it was given.
+jest.mock('../Sessions/settings/SessionSettingsPage', () => ({
+  __esModule: true,
+  default: (props: { workerOrigin?: string; embedded?: boolean; sessionSlug?: string }) => (
+    <div
+      data-testid="mock-session-settings"
+      data-worker={props.workerOrigin}
+      data-embedded={String(!!props.embedded)}
+      data-slug={props.sessionSlug}
+    />
+  ),
+}));
+
 const buildSessionConfig = (overrides: AdminConfigOverrides = {}): AdminConfigFixture => ({
   slug: 'edge',
   sessionName: 'Edge Session',
@@ -105,6 +118,11 @@ jest.mock('../../utilities/web3/sessionRegistry.js', () => ({
   upsertSessionRegistryCache: (...args: Parameters<typeof mockUpsertSessionRegistryCache>) =>
     mockUpsertSessionRegistryCache(...args),
   sessionRegistryUtils: {
+    normalizeSlug: jest.fn((value) =>
+      String(value || '')
+        .trim()
+        .toLowerCase(),
+    ),
     SESSION_REGISTRY_CACHE_UPDATED_EVENT,
     fetchSessionFromRegistry: jest.fn(),
     upsertSessionRegistryCache: (...args: Parameters<typeof mockUpsertSessionRegistryCache>) =>
@@ -163,6 +181,8 @@ describe('AdminPage metadata panel', () => {
   let sessionEntries: [string, AdminConfigFixture][];
 
   beforeEach(() => {
+    // These panels sit in the console's Advanced part.
+    window.history.replaceState({}, '', '/admin?part=advanced');
     jest.clearAllMocks();
     fetchRuntime.fetch = jest.fn((url: Parameters<FetchFixture>[0]) =>
       Promise.resolve(
@@ -200,6 +220,7 @@ describe('AdminPage metadata panel', () => {
   });
 
   afterEach(() => {
+    window.history.replaceState({}, '', '/');
     global.fetch = originalFetch;
     web3ProviderSpy?.mockRestore();
   });
@@ -246,14 +267,13 @@ describe('AdminPage metadata panel', () => {
     );
     expect(presentFixture(window.getSelection()).toString()).toContain('"slug": "edge"');
     notifyError.mockRestore();
-    // A registry session is edited on its settings page too, found through the registry.
-    expect(within(presentFixture(metadataPanel)).getByTestId(EDIT_SETTINGS_LINK_TESTID)).toHaveAttribute(
-      'href',
-      'http://localhost/session/edge/settings',
-    );
-    expect(within(presentFixture(metadataPanel)).getByTestId(EDIT_SETTINGS_LINK_TESTID)).toHaveAttribute(
-      'data-app-link',
-    );
+    // A registry session is edited in the console's Settings part, found through the registry: no Worker named.
+    expect(within(presentFixture(metadataPanel)).queryByTestId(EDIT_SETTINGS_LINK_TESTID)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Settings' }));
+    const settings = await screen.findByTestId('mock-session-settings');
+    expect(settings).toHaveAttribute('data-slug', 'edge');
+    expect(settings).toHaveAttribute('data-worker', '');
+    expect(settings).toHaveAttribute('data-embedded', 'true');
   });
 
   it('warns when registry contract addresses are synthesized from chain defaults', async () => {
@@ -289,7 +309,7 @@ describe('AdminPage metadata panel', () => {
     ).toBeInTheDocument();
   });
 
-  it('links a Worker-hosted session to its settings page on the same Session Worker', async () => {
+  it('edits a Worker-hosted session in the console’s Settings part, on the same Session Worker', async () => {
     sessionEntries = [];
     const initialSessionConfig = {
       slug: 'worker-metadata',
@@ -310,16 +330,22 @@ describe('AdminPage metadata panel', () => {
     expect(await screen.findByDisplayValue(initialSessionConfig.corsWorkerUrl)).toBeInTheDocument();
 
     const metadataPanel = openMetadataPanel();
-    const link = within(presentFixture(metadataPanel)).getByTestId(EDIT_SETTINGS_LINK_TESTID);
-
-    expect(link).toHaveTextContent('Edit settings');
-    expect(link).toHaveAttribute(
-      'href',
-      'http://localhost/session/worker-metadata/settings?worker=https%3A%2F%2Fworker-metadata.example.test',
-    );
-    expect(link).not.toHaveAttribute('target');
+    // The console never sends anyone back to /settings.
+    expect(within(presentFixture(metadataPanel)).queryByTestId(EDIT_SETTINGS_LINK_TESTID)).not.toBeInTheDocument();
     expect(
       within(presentFixture(metadataPanel)).queryByRole('button', { name: 'Update metadata' }),
     ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Settings' }));
+    const settings = await screen.findByTestId('mock-session-settings');
+    expect(settings).toHaveAttribute('data-worker', initialSessionConfig.corsWorkerUrl);
+    expect(settings).toHaveAttribute('data-embedded', 'true');
+    expect(new URLSearchParams(window.location.search).get('part')).toBe('settings');
+    // A look at another part keeps the settings page, and the edits on it, mounted.
+    fireEvent.click(screen.getByRole('tab', { name: 'Share' }));
+    expect(screen.getByTestId('mock-session-settings')).toBe(settings);
+    expect(screen.getByTestId('ce-admin-settings')).not.toBeVisible();
+    fireEvent.click(screen.getByRole('tab', { name: 'Settings' }));
+    expect(screen.getByTestId('mock-session-settings')).toBe(settings);
+    expect(screen.getByTestId('ce-admin-settings')).toBeVisible();
   });
 });

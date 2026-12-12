@@ -1,6 +1,6 @@
-import AdminInterviewOpening from './AdminInterviewOpening';
+import AdminInterviewOpening, { interviewOpeningRefreshable } from './AdminInterviewOpening';
 /** @file AdminPage.tsx */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Input, Label, FormGroup } from 'reactstrap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
@@ -43,6 +43,8 @@ import SBTSelector from '../SBTs/SBTSelector';
 import { JsonPanel } from '../Shared/Json/JsonControls';
 import CETooltip from '../Shared/CETooltip';
 import SessionJoinPanel from '../Sessions/SessionJoinPanel';
+import { buildGroupRecorderLink, buildSessionWizardSessionUrl } from '../Sessions/sessionWizardUrlSupport';
+import { listSessionAdmins } from '../../utilities/session/sessionCapabilityProjection';
 import AdminPageSessionMetadataSummary from './AdminPageSessionMetadataSummary';
 import AdminPageTestsPanel from './AdminPageTestsPanel';
 import AdminPageWorkerSecretsPanel from './AdminPageWorkerSecretsPanel';
@@ -64,6 +66,7 @@ import { copyText, selectText } from '../../utilities/ui/copyText';
 import {
   buildTxExplorerUrl,
   countSessionsForChain,
+  describeAdminRole,
   getChainName,
   getErrorMessage,
   normalizeSlug,
@@ -91,7 +94,6 @@ import {
 import {
   areAdminEncryptedEntriesEquivalent,
   buildAdminPageSessionIdentityKey,
-  buildSessionSettingsUrl,
   buildSessionUrl,
   collectEncryptedEntries,
   getAdminSessionDisplayUrl,
@@ -147,6 +149,17 @@ import {
 import { tr, trPlural } from '../../utilities/i18n/translate';
 
 const log = createLogger('general');
+
+// The Settings part loads the settings page's code only when it opens.
+const SessionSettingsPage = React.lazy(() => import('../Sessions/settings/SessionSettingsPage'));
+
+// The console's parts, in order. The part shown is kept in the address, so a link can open one; it opens on Share.
+const CONSOLE_PARTS = ['share', 'admins', 'settings', 'run', 'advanced'] as const;
+type ConsolePart = (typeof CONSOLE_PARTS)[number];
+const readConsolePart = (): ConsolePart => {
+  const part = typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('part');
+  return CONSOLE_PARTS.find((key) => key === part) || 'share';
+};
 
 export const __adminPageTestUtils = {
   buildWorkerSessionConfigPayload,
@@ -223,6 +236,10 @@ const AdminPageRuntime = ({
   const [deniedBusy, setDeniedBusy] = useState(false);
   const [transcribeText, setTranscribeText] = useState('');
   const [openSection, setOpenSection] = useState('');
+  // Read from the address on every render, so a link to another part of this page shows it.
+  const [, setPartShown] = useState('');
+  // The Settings part stays mounted once opened, so its edits and a save under way outlast a look at another part.
+  const [settingsOpened, setSettingsOpened] = useState(() => readConsolePart() === 'settings');
   const [showTestsPanel, setShowTestsPanel] = useState(false);
   const [encryptedFields, setEncryptedFields] = useState<Record<string, unknown>>({});
   const [decryptedFields, setDecryptedFields] = useState<AdminDecryptedFieldMap>({});
@@ -2029,13 +2046,44 @@ const AdminPageRuntime = ({
     if (metadataLoadState === 'unavailable') return tr('Metadata unavailable; contracts below may be chain defaults');
     return tr('No registry metadata URI configured');
   })();
-  // Sessions are edited on their settings page: Worker-hosted ones on the same Session Worker,
-  // on-chain ones through the registry, so their link names no Worker.
-  const editSettingsUrl = sessionCapabilities.isWorkerCanonical
-    ? buildSessionSettingsUrl(selectedSlug, exactSelectedConfigWorkerUrl)
-    : sessionCapabilities.usesChainMetadata
-      ? buildSessionSettingsUrl(selectedSlug)
-      : '';
+  // The Settings part edits a Worker-hosted session on the same Session Worker, and an on-chain one through the
+  // registry, so it names no Worker for it.
+  const settingsEditable = sessionCapabilities.isWorkerCanonical || sessionCapabilities.usesChainMetadata;
+  const settingsWorker = sessionCapabilities.isWorkerCanonical ? exactSelectedConfigWorkerUrl : '';
+  const sessionAdmins = listSessionAdmins(selectedConfig);
+  // A breakout phone opens the recorder link on a fresh device, so it names the session's Worker, as Share's own
+  // links do; an on-chain session's registry names its Worker.
+  const recorderSessionUrl = buildSessionWizardSessionUrl({ slug: selectedSlug, workerOrigin: settingsWorker });
+  const groupRecorderLink = recorderSessionUrl ? buildGroupRecorderLink(recorderSessionUrl) : '';
+  const copyGroupRecorderLink = async () => {
+    if (await copyText(groupRecorderLink)) notify.success(tr('Group recorder link copied.'));
+    else notify.error(tr("Copying isn't allowed here. Copy the link yourself: {link}", { link: groupRecorderLink }));
+  };
+  const part = readConsolePart();
+  const partLabels: Record<ConsolePart, string> = {
+    share: tr('Share'),
+    admins: tr('Admins'),
+    settings: tr('Settings'),
+    run: tr('Run'),
+    advanced: tr('Advanced'),
+  };
+  const showPart = (next: ConsolePart) => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('part', next);
+    window.history.replaceState(window.history.state, '', url.toString());
+    if (next === 'settings' || part === 'settings') setSettingsOpened(true);
+    setPartShown(next);
+  };
+  // Arrow keys, Home and End move along the tabs, as in any tab row.
+  const moveAlongTabs = (event: React.KeyboardEvent, from: ConsolePart) => {
+    const at = CONSOLE_PARTS.indexOf(from);
+    const steps: Record<string, number> = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: -1 };
+    if (!(event.key in steps)) return;
+    event.preventDefault();
+    const next = CONSOLE_PARTS[(steps[event.key] + CONSOLE_PARTS.length) % CONSOLE_PARTS.length];
+    showPart(next);
+    document.getElementById(`ce-admin-part-${next}`)?.focus();
+  };
   const sessionCardTone = selectedConfig ? 'ready' : availableSessions.length ? 'idle' : 'warning';
   const showHeroMedia = !!resolvedSessionHeader && heroHeaderImageReady;
   const metadataOpen = openSection === 'metadata';
@@ -2187,14 +2235,203 @@ const AdminPageRuntime = ({
                   ) : null}
                 </div>
               </div>
-              {sessionUrl ? (
-                <SessionJoinPanel
-                  sessionUrl={sessionUrl}
-                  workerUrl={workerUrl}
-                  sessionConfig={selectedConfig}
-                  isAdmin
+            </div>
+          </div>
+          <div className={styles.heroStatusStack}>
+            {!availableSessions.length && !selectedConfig && (
+              <div className={styles.warningNote}>
+                {requestedChainId
+                  ? tr('No sessions found in the registry for chain {chain}.', { chain: requestedChainId })
+                  : tr('No sessions found in the registry.')}
+              </div>
+            )}
+            {sessionsRefreshStatus && <div className={styles.statusNote}>{sessionsRefreshStatus}</div>}
+            {sessionLookupStatus && <div className={styles.warningNote}>{sessionLookupStatus}</div>}
+            {!!selectedConfig && account && !(canAdminWorker || canAdminRegistry) && (
+              <div className={styles.warningNote} data-testid={E2E_TESTIDS.ADMIN_NOT_ADMIN_WARNING}>
+                {tr('You are not the admin for this session; actions are disabled.')}
+              </div>
+            )}
+            {corsPatchStatus && <div className={styles.statusNote}>{corsPatchStatus}</div>}
+            {selectedConfig && sessionRecoveryMessage && (
+              <div className={styles.warningNote}>{sessionRecoveryMessage}</div>
+            )}
+          </div>
+        </div>
+        {showHeroMedia && (
+          <div className={styles.heroMedia}>
+            <img
+              src={resolvedSessionHeader}
+              alt={selectedSlug ? tr('{slug} header', { slug: selectedSlug }) : tr('Session header')}
+              className={styles.sessionHeaderImage}
+            />
+          </div>
+        )}
+      </header>
+
+      <div className={styles.consoleTabs} role="tablist" aria-label={tr('Admin')}>
+        {CONSOLE_PARTS.map((key) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            id={`ce-admin-part-${key}`}
+            aria-selected={part === key}
+            aria-controls="ce-admin-part"
+            tabIndex={part === key ? 0 : -1}
+            className={styles.consoleTab}
+            data-testid={`ce-admin-part-${key}`}
+            onClick={() => showPart(key)}
+            onKeyDown={(event) => moveAlongTabs(event, key)}
+          >
+            {partLabels[key]}
+          </button>
+        ))}
+      </div>
+      <div
+        className={styles.sectionStack}
+        role="tabpanel"
+        id="ce-admin-part"
+        aria-labelledby={`ce-admin-part-${part}`}
+        data-part={part}
+      >
+        {part === 'share' ? (
+          <section className={`${styles.panel} ${styles.widePanel}`} data-testid="ce-admin-share">
+            {sessionUrl ? (
+              <SessionJoinPanel sessionUrl={sessionUrl} workerUrl={workerUrl} sessionConfig={selectedConfig} isAdmin />
+            ) : null}
+            {groupRecorderLink ? (
+              <div>
+                <Button
+                  size="sm"
+                  color="secondary"
+                  outline
+                  className={styles.actionButton}
+                  data-testid={E2E_TESTIDS.SESSION_SETTINGS_GROUP_RECORDER_LINK}
+                  onClick={() => void copyGroupRecorderLink()}
+                >
+                  {tr('Copy group recorder link')}
+                </Button>
+              </div>
+            ) : null}
+          </section>
+        ) : null}
+        {part === 'admins' ? (
+          <section className={`${styles.panel} ${styles.widePanel}`} data-testid="ce-admin-admins">
+            <div className={styles.panelTitle}>{tr('Admins')}</div>
+            {sessionAdmins.length ? (
+              <ul className={styles.adminList}>
+                {sessionAdmins.map((entry) => (
+                  <li key={entry.address}>
+                    <code>{entry.address}</code> · {describeAdminRole(entry.role)}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </section>
+        ) : null}
+        {part === 'settings' || settingsOpened ? (
+          <div className={styles.widePanel} data-testid="ce-admin-settings" hidden={part !== 'settings'}>
+            {selectedConfig && settingsEditable ? (
+              <Suspense fallback={<div className={styles.statusNote}>{tr('Loading settings...')}</div>}>
+                <SessionSettingsPage
+                  key={JSON.stringify([settingsWorker, normalizeSlug(selectedSlug), signedWorkerSessionId])}
+                  embedded
+                  account={toStr(account)}
+                  provider={provider}
+                  network={{ id: Number(network?.id) || undefined }}
+                  toggleLoginModal={(open?: boolean) => toggleLoginModal?.(open)}
+                  loginComplete={!!loginComplete}
+                  sessionSlug={normalizeSlug(selectedSlug)}
+                  sessionConfig={selectedConfig as Record<string, unknown>}
+                  workerOrigin={settingsWorker}
                 />
-              ) : null}
+              </Suspense>
+            ) : selectedConfig ? (
+              <p className={styles.statusNote} data-testid="ce-admin-settings-unsupported">
+                {tr('This session’s mode profile is missing or not supported, so its settings can’t be edited here.')}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+        {part === 'run' ? (
+          <>
+            <AdminAgentSessionWrappedPanel
+              canAdminWorker={canAdminWorker}
+              sessionConfig={selectedConfig}
+              sessionSlug={normalizeSlug(selectedSlug)}
+              sessionWorkerUrl={agentSessionWrappedWorkerUrl}
+              postSignedRequest={postSignedAdminRequest}
+              ensureSessionWorkerAttached={ensureAgentSessionWrappedWorkerAttached}
+              onConfigUpdated={handleAgentSessionWrappedConfigUpdated}
+            />
+
+            {showAdminWorkerGroups ? (
+              <AdminWorkerGroupsPanel
+                canAdminWorker={canAdminWorker}
+                sessionId={selectedWorkerSessionId}
+                sessionConfig={selectedConfig}
+                sessionSlug={normalizeSlug(selectedSlug)}
+                workerUrl={
+                  sessionCapabilities.usesWorkerGroups ? exactSelectedConfigWorkerUrl : selectedConfigWorkerUrl
+                }
+                workerAuthContext={testContext}
+                postSignedRequest={postSignedAdminRequest}
+                title={workerGroupsPanelTitle}
+                description={workerGroupsPanelDescription}
+              />
+            ) : null}
+
+            {selectedConfig && isWorkerCanonicalSession ? (
+              <AdminStorageVisibilityPanel
+                canAdminWorker={canAdminWorker}
+                sessionSlug={normalizeSlug(selectedSlug)}
+                postSignedRequest={postSignedAdminRequest}
+              />
+            ) : null}
+
+            {canAdminWorker && groupMetadata && interviewOpeningRefreshable(groupMetadata.interviewMode) ? (
+              <section className={styles.panel} data-testid="ce-admin-interview-opening">
+                <div className={styles.panelTitle}>{tr('Interview opening')}</div>
+
+                <AdminInterviewOpening
+                  key={selectedSlug}
+                  settings={groupMetadata?.interviewMode}
+                  onRefresh={async () => {
+                    const { data } = await postSignedAdminRequest({
+                      action: 'refresh-interview-opening',
+                      path: '/admin/refresh-interview-opening',
+                      body: { sessionSlug: normalizeSlug(selectedSlug) },
+                    });
+                    return data;
+                  }}
+                />
+              </section>
+            ) : null}
+            {selectedConfig && isWorkerCanonicalSession ? (
+              <AdminSessionAgentChatsPanel
+                key={JSON.stringify([baseWorkerUrl || selectedConfigWorkerUrl, selectedSlug, account])}
+                workerUrl={baseWorkerUrl || selectedConfigWorkerUrl}
+                sessionSlug={normalizeSlug(selectedSlug)}
+                sessionConfig={selectedConfig}
+                account={account || ''}
+                canAdminWorker={canAdminWorker}
+                postSignedRequest={postSignedAdminRequest}
+              />
+            ) : null}
+            {selectedConfig && isWorkerCanonicalSession ? (
+              <AdminDraftTextPanel
+                workerUrl={baseWorkerUrl || selectedConfigWorkerUrl}
+                sessionSlug={normalizeSlug(selectedSlug)}
+                sessionConfig={selectedConfig}
+                canAdminWorker={canAdminWorker}
+              />
+            ) : null}
+          </>
+        ) : null}
+        {part === 'advanced' ? (
+          <>
+            <section className={`${styles.panel} ${styles.widePanel}`} data-testid="ce-admin-worker">
               <div className={styles.heroSessionDetails}>
                 <div className={`${styles.heroSessionDetailRow} ${styles.heroSessionDetailRowAlignStart}`}>
                   <div className={styles.heroCardHeaderWithTooltip}>
@@ -2360,478 +2597,374 @@ const AdminPageRuntime = ({
                   )}
                 </div>
               </div>
-            </div>
-          </div>
-          <div className={styles.heroStatusStack}>
-            {!availableSessions.length && !selectedConfig && (
-              <div className={styles.warningNote}>
-                {requestedChainId
-                  ? tr('No sessions found in the registry for chain {chain}.', { chain: requestedChainId })
-                  : tr('No sessions found in the registry.')}
-              </div>
-            )}
-            {sessionsRefreshStatus && <div className={styles.statusNote}>{sessionsRefreshStatus}</div>}
-            {sessionLookupStatus && <div className={styles.warningNote}>{sessionLookupStatus}</div>}
-            {!!selectedConfig && account && !(canAdminWorker || canAdminRegistry) && (
-              <div className={styles.warningNote} data-testid={E2E_TESTIDS.ADMIN_NOT_ADMIN_WARNING}>
-                {tr('You are not the admin for this session; actions are disabled.')}
-              </div>
-            )}
-            {corsPatchStatus && <div className={styles.statusNote}>{corsPatchStatus}</div>}
-            {selectedConfig && sessionRecoveryMessage && (
-              <div className={styles.warningNote}>{sessionRecoveryMessage}</div>
-            )}
-          </div>
-        </div>
-        {showHeroMedia && (
-          <div className={styles.heroMedia}>
-            <img
-              src={resolvedSessionHeader}
-              alt={selectedSlug ? tr('{slug} header', { slug: selectedSlug }) : tr('Session header')}
-              className={styles.sessionHeaderImage}
-            />
-          </div>
-        )}
-      </header>
-
-      <div className={styles.sectionStack}>
-        <section className={`${styles.panel} ${styles.metadataPanel}`}>
-          <div className={styles.panelHeader}>
-            <div className={styles.panelTitleGroup}>
-              <div className={styles.panelTitleRow}>
-                <div className={styles.panelTitle}>{tr('Session metadata')}</div>
-                {renderInfoTooltip('admin-metadata-tip', tr('Review the canonical session config.'))}
-              </div>
-            </div>
-            <Button
-              size="sm"
-              color="secondary"
-              outline
-              className={styles.collapseToggle}
-              onClick={() => toggleSection('metadata')}
-              aria-label={tr('Toggle Session metadata section')}
-            >
-              <FontAwesomeIcon icon={metadataOpen ? faCaretUp : faCaretDown} />
-            </Button>
-          </div>
-          {!groupMetadata && (
-            <div className={styles.warningNote}>
-              {sessionCapabilities.isWorkerCanonical
-                ? tr('No canonical Session Worker config was loaded. Restore the Worker URL and retry.')
-                : tr(
-                    'No metadata found for this session yet. Register the session on-chain or select a legacy demo session.',
-                  )}
-            </div>
-          )}
-          {metadataOpen && groupMetadata && (
-            <>
-              <AdminPageSessionMetadataSummary
-                groupMetadata={groupMetadata}
-                isWorkerCanonical={sessionCapabilities.isWorkerCanonical}
-                workerUrl={baseWorkerUrl || selectedConfigWorkerUrl}
-                allowedOriginCount={effectiveWorkerAllowOrigins.length}
-                allowedOriginsReported={effectiveWorkerCorsState.reported}
-                metadataSlugDisplay={metadataSlugDisplay}
-                metadataSessionUrl={metadataSessionUrl}
-                metadataAdminAddress={metadataAdminAddress}
-                metadataAdminUrl={metadataAdminUrl}
-                metadataUriValue={metadataUriValue}
-                metadataUriUrl={metadataUriUrl}
-                metadataLoadStateLabel={metadataLoadStateLabel}
-              />
-              {sessionCapabilities.usesChainMetadata && metadataContractsNeedVerification && (
-                <div className={styles.warningNote}>
-                  {tr(
-                    'Session metadata could not be loaded, so the contract addresses below are currently synthesized from chain defaults. Verify them before publishing any metadata update.',
-                  )}
-                </div>
-              )}
-              {canAdminWorker && (
-                <AdminInterviewOpening
-                  key={selectedSlug}
-                  settings={groupMetadata?.interviewMode}
-                  onRefresh={async () => {
-                    const { data } = await postSignedAdminRequest({
-                      action: 'refresh-interview-opening',
-                      path: '/admin/refresh-interview-opening',
-                      body: { sessionSlug: normalizeSlug(selectedSlug) },
-                    });
-                    return data;
-                  }}
-                />
-              )}
-              {editSettingsUrl ? (
-                <div>
-                  <a
-                    data-app-link
-                    href={editSettingsUrl}
-                    className={styles.metadataLink}
-                    data-testid="ce-admin-edit-settings-link"
-                  >
-                    {tr('Edit settings')}
-                  </a>
-                </div>
-              ) : null}
-              <div className={styles.metadataJsonSection}>
-                <div className={styles.resultBoxLabel}>{tr('Raw metadata')}</div>
-                <JsonPanel
-                  onCopy={handleCopyRawMetadata}
-                  copied={copiedRawMetadataJson}
-                  copyTitle={tr('Copy raw metadata JSON')}
-                  as="pre"
-                  contentProps={{ className: styles.metadataJsonContent }}
-                  className={styles.metadataJsonPanel}
-                >
-                  {JSON.stringify(groupMetadata, null, 2)}
-                </JsonPanel>
-              </div>
-            </>
-          )}
-          {!!Object.keys(encryptedFields || {}).length && (
-            <>
+            </section>
+            <section className={`${styles.panel} ${styles.metadataPanel}`}>
               <div className={styles.panelHeader}>
-                <div className={styles.panelSubtitle} style={{ margin: 0 }}>
-                  {tr('Encrypted fields')}
+                <div className={styles.panelTitleGroup}>
+                  <div className={styles.panelTitleRow}>
+                    <div className={styles.panelTitle}>{tr('Session metadata')}</div>
+                    {renderInfoTooltip('admin-metadata-tip', tr('Review the canonical session config.'))}
+                  </div>
                 </div>
                 <Button
                   size="sm"
                   color="secondary"
                   outline
-                  onClick={handleDecryptEncryptedFields}
-                  disabled={decryptFieldsBusy || !walletReady}
-                  title={
-                    !walletReady
-                      ? tr('Connect a wallet to decrypt fields')
-                      : tr('Decrypt fields (wallet signature prompts)')
-                  }
+                  className={styles.collapseToggle}
+                  onClick={() => toggleSection('metadata')}
+                  aria-label={tr('Toggle Session metadata section')}
                 >
-                  {decryptFieldsBusy ? tr('Decrypting…') : tr('Decrypt')}
+                  <FontAwesomeIcon icon={metadataOpen ? faCaretUp : faCaretDown} />
                 </Button>
               </div>
-              {!walletReady && (
-                <div className={styles.statusNote}>{tr('Connect a wallet to decrypt these fields.')}</div>
+              {!groupMetadata && (
+                <div className={styles.warningNote}>
+                  {sessionCapabilities.isWorkerCanonical
+                    ? tr('No canonical Session Worker config was loaded. Restore the Worker URL and retry.')
+                    : tr(
+                        'No metadata found for this session yet. Register the session on-chain or select a legacy demo session.',
+                      )}
+                </div>
               )}
-              <div className={styles.grid}>
-                {Object.entries(encryptedFields).map(([key]: any) => {
-                  const resolved = decryptedFields[key] || {};
-                  const decrypted = toStr(resolved.value);
-                  const decryptedPreview = decrypted ? formatPreviewValue(decrypted) : null;
-                  return (
-                    <div
-                      key={key}
-                      className={`${styles.statusItem} ${!decryptedPreview ? styles.statusItemClickable : ''}`}
-                      onClick={() => {
-                        if (!decryptedPreview && !decryptFieldsBusy) handleDecryptEncryptedFields();
-                      }}
-                      role={!decryptedPreview ? 'button' : undefined}
+              {metadataOpen && groupMetadata && (
+                <>
+                  <AdminPageSessionMetadataSummary
+                    groupMetadata={groupMetadata}
+                    isWorkerCanonical={sessionCapabilities.isWorkerCanonical}
+                    workerUrl={baseWorkerUrl || selectedConfigWorkerUrl}
+                    allowedOriginCount={effectiveWorkerAllowOrigins.length}
+                    allowedOriginsReported={effectiveWorkerCorsState.reported}
+                    metadataSlugDisplay={metadataSlugDisplay}
+                    metadataSessionUrl={metadataSessionUrl}
+                    metadataAdminAddress={metadataAdminAddress}
+                    metadataAdminUrl={metadataAdminUrl}
+                    metadataUriValue={metadataUriValue}
+                    metadataUriUrl={metadataUriUrl}
+                    metadataLoadStateLabel={metadataLoadStateLabel}
+                  />
+                  {sessionCapabilities.usesChainMetadata && metadataContractsNeedVerification && (
+                    <div className={styles.warningNote}>
+                      {tr(
+                        'Session metadata could not be loaded, so the contract addresses below are currently synthesized from chain defaults. Verify them before publishing any metadata update.',
+                      )}
+                    </div>
+                  )}
+                  <div className={styles.metadataJsonSection}>
+                    <div className={styles.resultBoxLabel}>{tr('Raw metadata')}</div>
+                    <JsonPanel
+                      onCopy={handleCopyRawMetadata}
+                      copied={copiedRawMetadataJson}
+                      copyTitle={tr('Copy raw metadata JSON')}
+                      as="pre"
+                      contentProps={{ className: styles.metadataJsonContent }}
+                      className={styles.metadataJsonPanel}
+                    >
+                      {JSON.stringify(groupMetadata, null, 2)}
+                    </JsonPanel>
+                  </div>
+                </>
+              )}
+              {!!Object.keys(encryptedFields || {}).length && (
+                <>
+                  <div className={styles.panelHeader}>
+                    <div className={styles.panelSubtitle} style={{ margin: 0 }}>
+                      {tr('Encrypted fields')}
+                    </div>
+                    <Button
+                      size="sm"
+                      color="secondary"
+                      outline
+                      onClick={handleDecryptEncryptedFields}
+                      disabled={decryptFieldsBusy || !walletReady}
                       title={
-                        !decryptedPreview
-                          ? walletReady
-                            ? tr('Click to decrypt')
-                            : tr('Connect wallet to decrypt')
-                          : undefined
+                        !walletReady
+                          ? tr('Connect a wallet to decrypt fields')
+                          : tr('Decrypt fields (wallet signature prompts)')
                       }
                     >
-                      <span>{key}</span>
-                      <span>{decryptedPreview || tr('[encrypted]')}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            </>
-          )}
-        </section>
+                      {decryptFieldsBusy ? tr('Decrypting…') : tr('Decrypt')}
+                    </Button>
+                  </div>
+                  {!walletReady && (
+                    <div className={styles.statusNote}>{tr('Connect a wallet to decrypt these fields.')}</div>
+                  )}
+                  <div className={styles.grid}>
+                    {Object.entries(encryptedFields).map(([key]: any) => {
+                      const resolved = decryptedFields[key] || {};
+                      const decrypted = toStr(resolved.value);
+                      const decryptedPreview = decrypted ? formatPreviewValue(decrypted) : null;
+                      return (
+                        <div
+                          key={key}
+                          className={`${styles.statusItem} ${!decryptedPreview ? styles.statusItemClickable : ''}`}
+                          onClick={() => {
+                            if (!decryptedPreview && !decryptFieldsBusy) handleDecryptEncryptedFields();
+                          }}
+                          role={!decryptedPreview ? 'button' : undefined}
+                          title={
+                            !decryptedPreview
+                              ? walletReady
+                                ? tr('Click to decrypt')
+                                : tr('Connect wallet to decrypt')
+                              : undefined
+                          }
+                        >
+                          <span>{key}</span>
+                          <span>{decryptedPreview || tr('[encrypted]')}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </section>
 
-        {sessionCapabilities.isRegistryCanonical ? (
-          <section className={`${styles.panel} ${styles.gatePanel}`}>
-            <div className={styles.panelHeader}>
-              <div className={styles.panelTitleGroup}>
-                <div className={styles.panelTitleRow}>
-                  <div className={styles.panelTitle}>{tr('On-chain default gate')}</div>
-                  {renderInfoTooltip(
-                    'admin-default-gate-tip',
-                    tr('Match the default worker-auth gate to the session’s intended access model.'),
+            {sessionCapabilities.isRegistryCanonical ? (
+              <section className={`${styles.panel} ${styles.gatePanel}`}>
+                <div className={styles.panelHeader}>
+                  <div className={styles.panelTitleGroup}>
+                    <div className={styles.panelTitleRow}>
+                      <div className={styles.panelTitle}>{tr('On-chain default gate')}</div>
+                      {renderInfoTooltip(
+                        'admin-default-gate-tip',
+                        tr('Match the default worker-auth gate to the session’s intended access model.'),
+                      )}
+                    </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    color="secondary"
+                    outline
+                    className={styles.collapseToggle}
+                    onClick={() => toggleSection('defaultGate')}
+                    aria-label={tr('Toggle On-chain default gate section')}
+                  >
+                    <FontAwesomeIcon icon={defaultGateOpen ? faCaretUp : faCaretDown} />
+                  </Button>
+                </div>
+                {defaultGateOpen && (
+                  <>
+                    <div className={styles.formRow}>
+                      <FormGroup>
+                        <Label className={styles.gateLabelRow}>
+                          <span>{tr('Default gate SBTs')}</span>
+                          <Input
+                            type="select"
+                            value={defaultGateDraft.mode}
+                            data-testid={E2E_TESTIDS.ADMIN_GATE_MODE_SELECT}
+                            onChange={(e: any) => {
+                              setDefaultGateTouched(true);
+                              setGateConfigDirty(true);
+                              setDefaultGateDraft((prev: any) => ({ ...prev, mode: e.target.value }));
+                            }}
+                            className={styles.gateModeSelect}
+                          >
+                            <option value="any">{tr('ANY')}</option>
+                            <option value="all">{tr('ALL')}</option>
+                          </Input>
+                        </Label>
+                        <SBTSelector
+                          id="admin-default-gate-sbts"
+                          label=""
+                          selectedSBTs={dedupeSbtSelections(defaultGateDraft.sbts || [])}
+                          onAddSBT={(sbt: any) => {
+                            setDefaultGateTouched(true);
+                            setGateConfigDirty(true);
+                            setDefaultGateDraft((prev: any) => ({
+                              ...prev,
+                              sbts: dedupeSbtSelections([...(prev.sbts || []), sbt]),
+                            }));
+                          }}
+                          onRemoveSBT={(address: any) => {
+                            setDefaultGateTouched(true);
+                            setGateConfigDirty(true);
+                            setDefaultGateDraft((prev: any) => ({
+                              ...prev,
+                              sbts: dedupeSbtSelections(prev.sbts || []).filter(
+                                (entry: any) => toStr(entry.address).toLowerCase() !== toStr(address).toLowerCase(),
+                              ),
+                            }));
+                          }}
+                          network={network}
+                          chainId={
+                            Number(
+                              selectedConfig?.networkChainId || selectedConfig?.__registry?.chainId || network?.id || 0,
+                            ) || null
+                          }
+                          sessionSlug={normalizeSlug(selectedSlug)}
+                          variant="admin"
+                          ensureLightSbtUniverse={ensureLightSbtUniverse}
+                        />
+                      </FormGroup>
+                    </div>
+                    <Button
+                      color="primary"
+                      className={styles.actionButton}
+                      onClick={handleSyncDefaultGate}
+                      data-testid={E2E_TESTIDS.ADMIN_GATE_UPDATE_BUTTON}
+                      disabled={!canAdminRegistry || gateSyncBusy}
+                      style={{ opacity: gateConfigDirty ? 1 : 0.5 }}
+                    >
+                      {tr('Update default gate on-chain')}
+                    </Button>
+                    {gateSyncStatus && (
+                      <div className={styles.statusNote} data-testid={E2E_TESTIDS.ADMIN_GATE_STATUS}>
+                        {gateSyncStatus}
+                      </div>
+                    )}
+                    {gateSyncResult && <div className={styles.statusNote}>{renderAdminTestResult(gateSyncResult)}</div>}
+                  </>
+                )}
+              </section>
+            ) : null}
+
+            {sessionCapabilities.usesOnChainSbt && !sessionCapabilities.isRegistryCanonical ? (
+              <section className={`${styles.panel} ${styles.gatePanel}`} data-testid="ce-admin-worker-sbt-gates">
+                <div className={styles.panelTitle}>{tr('Advanced on-chain access gates')}</div>
+                <div className={styles.statusNote}>
+                  {tr(
+                    'This Worker-owned session checks the SBT conditions in its validated profile. Gate editing is read-only here; update and republish the profile through the session wizard. No registry transaction is available.',
                   )}
                 </div>
-              </div>
-              <Button
-                size="sm"
-                color="secondary"
-                outline
-                className={styles.collapseToggle}
-                onClick={() => toggleSection('defaultGate')}
-                aria-label={tr('Toggle On-chain default gate section')}
-              >
-                <FontAwesomeIcon icon={defaultGateOpen ? faCaretUp : faCaretDown} />
-              </Button>
-            </div>
-            {defaultGateOpen && (
-              <>
-                <div className={styles.formRow}>
-                  <FormGroup>
-                    <Label className={styles.gateLabelRow}>
-                      <span>{tr('Default gate SBTs')}</span>
-                      <Input
-                        type="select"
-                        value={defaultGateDraft.mode}
-                        data-testid={E2E_TESTIDS.ADMIN_GATE_MODE_SELECT}
-                        onChange={(e: any) => {
-                          setDefaultGateTouched(true);
-                          setGateConfigDirty(true);
-                          setDefaultGateDraft((prev: any) => ({ ...prev, mode: e.target.value }));
-                        }}
-                        className={styles.gateModeSelect}
-                      >
-                        <option value="any">{tr('ANY')}</option>
-                        <option value="all">{tr('ALL')}</option>
-                      </Input>
-                    </Label>
-                    <SBTSelector
-                      id="admin-default-gate-sbts"
-                      label=""
-                      selectedSBTs={dedupeSbtSelections(defaultGateDraft.sbts || [])}
-                      onAddSBT={(sbt: any) => {
-                        setDefaultGateTouched(true);
-                        setGateConfigDirty(true);
-                        setDefaultGateDraft((prev: any) => ({
-                          ...prev,
-                          sbts: dedupeSbtSelections([...(prev.sbts || []), sbt]),
-                        }));
-                      }}
-                      onRemoveSBT={(address: any) => {
-                        setDefaultGateTouched(true);
-                        setGateConfigDirty(true);
-                        setDefaultGateDraft((prev: any) => ({
-                          ...prev,
-                          sbts: dedupeSbtSelections(prev.sbts || []).filter(
-                            (entry: any) => toStr(entry.address).toLowerCase() !== toStr(address).toLowerCase(),
-                          ),
-                        }));
-                      }}
-                      network={network}
-                      chainId={
-                        Number(
-                          selectedConfig?.networkChainId || selectedConfig?.__registry?.chainId || network?.id || 0,
-                        ) || null
-                      }
-                      sessionSlug={normalizeSlug(selectedSlug)}
-                      variant="admin"
-                      ensureLightSbtUniverse={ensureLightSbtUniverse}
-                    />
-                  </FormGroup>
-                </div>
-                <Button
-                  color="primary"
-                  className={styles.actionButton}
-                  onClick={handleSyncDefaultGate}
-                  data-testid={E2E_TESTIDS.ADMIN_GATE_UPDATE_BUTTON}
-                  disabled={!canAdminRegistry || gateSyncBusy}
-                  style={{ opacity: gateConfigDirty ? 1 : 0.5 }}
-                >
-                  {tr('Update default gate on-chain')}
-                </Button>
-                {gateSyncStatus && (
-                  <div className={styles.statusNote} data-testid={E2E_TESTIDS.ADMIN_GATE_STATUS}>
-                    {gateSyncStatus}
-                  </div>
-                )}
-                {gateSyncResult && <div className={styles.statusNote}>{renderAdminTestResult(gateSyncResult)}</div>}
-              </>
-            )}
-          </section>
-        ) : null}
+              </section>
+            ) : null}
 
-        {sessionCapabilities.usesOnChainSbt && !sessionCapabilities.isRegistryCanonical ? (
-          <section className={`${styles.panel} ${styles.gatePanel}`} data-testid="ce-admin-worker-sbt-gates">
-            <div className={styles.panelTitle}>{tr('Advanced on-chain access gates')}</div>
-            <div className={styles.statusNote}>
-              {tr(
-                'This Worker-owned session checks the SBT conditions in its validated profile. Gate editing is read-only here; update and republish the profile through the session wizard. No registry transaction is available.',
-              )}
-            </div>
-          </section>
-        ) : null}
-
-        <AdminAgentSessionWrappedPanel
-          canAdminWorker={canAdminWorker}
-          sessionConfig={selectedConfig}
-          sessionSlug={normalizeSlug(selectedSlug)}
-          sessionWorkerUrl={agentSessionWrappedWorkerUrl}
-          postSignedRequest={postSignedAdminRequest}
-          ensureSessionWorkerAttached={ensureAgentSessionWrappedWorkerAttached}
-          onConfigUpdated={handleAgentSessionWrappedConfigUpdated}
-        />
-
-        {showAdminWorkerGroups ? (
-          <AdminWorkerGroupsPanel
-            canAdminWorker={canAdminWorker}
-            sessionId={selectedWorkerSessionId}
-            sessionConfig={selectedConfig}
-            sessionSlug={normalizeSlug(selectedSlug)}
-            workerUrl={sessionCapabilities.usesWorkerGroups ? exactSelectedConfigWorkerUrl : selectedConfigWorkerUrl}
-            workerAuthContext={testContext}
-            postSignedRequest={postSignedAdminRequest}
-            title={workerGroupsPanelTitle}
-            description={workerGroupsPanelDescription}
-          />
-        ) : null}
-
-        {selectedConfig && isWorkerCanonicalSession ? (
-          <AdminStorageVisibilityPanel
-            canAdminWorker={canAdminWorker}
-            sessionSlug={normalizeSlug(selectedSlug)}
-            postSignedRequest={postSignedAdminRequest}
-          />
-        ) : null}
-
-        <AdminWorkerCapabilities
-          workerUrl={baseWorkerUrl || selectedConfigWorkerUrl}
-          sessionSlug={normalizeSlug(selectedSlug)}
-        />
-        <AdminSessionDiagnostics
-          workerUrl={baseWorkerUrl || selectedConfigWorkerUrl}
-          sessionSlug={normalizeSlug(selectedSlug)}
-          sessionId={signedWorkerSessionId}
-          account={account}
-          canAdminWorker={canAdminWorker}
-          workerAuthContext={testContext}
-        />
-        <AdminSessionBackupPanel
-          key={JSON.stringify([baseWorkerUrl || selectedConfigWorkerUrl, selectedSlug, signedWorkerSessionId, account])}
-          workerUrl={baseWorkerUrl || selectedConfigWorkerUrl}
-          sessionSlug={normalizeSlug(selectedSlug)}
-          account={account}
-          canAdminWorker={canAdminWorker}
-          postSignedRequest={postSignedAdminRequest}
-        />
-        {selectedConfig && isWorkerCanonicalSession ? (
-          <AdminSessionAgentExportPanel
-            sessionSlug={normalizeSlug(selectedSlug)}
-            sessionConfig={selectedConfig}
-            canAdminWorker={canAdminWorker}
-            postSignedRequest={postSignedAdminRequest}
-          />
-        ) : null}
-        {selectedConfig && isWorkerCanonicalSession ? (
-          <AdminSessionAgentChatsPanel
-            key={JSON.stringify([baseWorkerUrl || selectedConfigWorkerUrl, selectedSlug, account])}
-            workerUrl={baseWorkerUrl || selectedConfigWorkerUrl}
-            sessionSlug={normalizeSlug(selectedSlug)}
-            sessionConfig={selectedConfig}
-            account={account || ''}
-            canAdminWorker={canAdminWorker}
-            postSignedRequest={postSignedAdminRequest}
-          />
-        ) : null}
-        {selectedConfig && isWorkerCanonicalSession ? (
-          <AdminDraftTextPanel
-            workerUrl={baseWorkerUrl || selectedConfigWorkerUrl}
-            sessionSlug={normalizeSlug(selectedSlug)}
-            sessionConfig={selectedConfig}
-            canAdminWorker={canAdminWorker}
-          />
-        ) : null}
-
-        <AdminPageWorkerSecretsPanel
-          workerSecretsOpen={workerSecretsOpen}
-          onToggle={() => toggleSection('workerSecrets')}
-          canAdminWorker={canAdminWorker}
-          selectedConfig={selectedConfig}
-          workerUrl={workerUrl}
-          selectedConfigWorkerUrl={selectedConfigWorkerUrl}
-          secretPresenceMessage={secretPresenceMessage}
-          secretPresenceStatus={secretPresenceStatus}
-          refreshSecretPresence={refreshSecretPresence}
-          openSecretCards={openSecretCards}
-          setOpenSecretCards={setOpenSecretCards}
-          secrets={secrets}
-          clearedSecretKeys={clearedSecretKeys}
-          storedSecretPresence={storedSecretPresence}
-          workerSecretsDirty={workerSecretsDirty}
-          handleSecretChange={handleSecretChange}
-          handleClearSecret={handleClearSecret}
-          arweaveResource={arweaveResource}
-          faucetResource={faucetResource}
-          litResource={litResource}
-          litResourceLabel={litResourceLabel}
-          litAuthorityControls={
-            <AdminLitAuthorityControls
-              key={JSON.stringify([
-                normalizeSlug(selectedSlug),
-                normalizeWorkerUrl(workerUrl || selectedConfigWorkerUrl),
-                account,
-                signedWorkerSessionId,
-                sessionCapabilities.authorityMode,
-                Number(selectedConfig?.__registry?.chainId || selectedConfig?.networkChainId || network?.id || 1) || 1,
-              ])}
-              canAdminWorker={canAdminWorker && !!selectedConfig}
-              hasUnsavedChanges={workerSecretsDirty}
-              workerSupportsFreshAuthority={litResource.supportsFreshAuthority}
+            <AdminWorkerCapabilities
+              workerUrl={baseWorkerUrl || selectedConfigWorkerUrl}
               sessionSlug={normalizeSlug(selectedSlug)}
-              workerUrl={normalizeWorkerUrl(workerUrl || selectedConfigWorkerUrl)}
-              postSignedRequest={postSignedAdminRequest}
-              onProvisioned={() => {
-                // Do not let an old key retained in the form override the newly provisioned Worker key.
-                setSecrets((previous) => ({
-                  ...previous,
-                  litAccountApiKey:
-                    previous.litAccountApiKey === secrets.litAccountApiKey ? '' : previous.litAccountApiKey,
-                  litUsageApiKey: previous.litUsageApiKey === secrets.litUsageApiKey ? '' : previous.litUsageApiKey,
-                }));
-                return refreshLitResource({ includeSignedStatus: false });
-              }}
             />
-          }
-          refreshArweaveResource={refreshArweaveResource}
-          refreshFaucetResource={refreshFaucetResource}
-          refreshLitResource={refreshLitResource}
-          handleSaveWorkerSecrets={handleSaveWorkerSecrets}
-          saveStatus={saveStatus}
-          chainStatus={chainStatus}
-          visibleCardKeys={sessionCapabilities.adminSecretCardKeys}
-        />
+            <AdminSessionDiagnostics
+              workerUrl={baseWorkerUrl || selectedConfigWorkerUrl}
+              sessionSlug={normalizeSlug(selectedSlug)}
+              sessionId={signedWorkerSessionId}
+              account={account}
+              canAdminWorker={canAdminWorker}
+              workerAuthContext={testContext}
+            />
+            <AdminSessionBackupPanel
+              key={JSON.stringify([
+                baseWorkerUrl || selectedConfigWorkerUrl,
+                selectedSlug,
+                signedWorkerSessionId,
+                account,
+              ])}
+              workerUrl={baseWorkerUrl || selectedConfigWorkerUrl}
+              sessionSlug={normalizeSlug(selectedSlug)}
+              account={account}
+              canAdminWorker={canAdminWorker}
+              postSignedRequest={postSignedAdminRequest}
+            />
+            {selectedConfig && isWorkerCanonicalSession ? (
+              <AdminSessionAgentExportPanel
+                sessionSlug={normalizeSlug(selectedSlug)}
+                sessionConfig={selectedConfig}
+                canAdminWorker={canAdminWorker}
+                postSignedRequest={postSignedAdminRequest}
+              />
+            ) : null}
+            <AdminPageWorkerSecretsPanel
+              workerSecretsOpen={workerSecretsOpen}
+              onToggle={() => toggleSection('workerSecrets')}
+              canAdminWorker={canAdminWorker}
+              selectedConfig={selectedConfig}
+              workerUrl={workerUrl}
+              selectedConfigWorkerUrl={selectedConfigWorkerUrl}
+              secretPresenceMessage={secretPresenceMessage}
+              secretPresenceStatus={secretPresenceStatus}
+              refreshSecretPresence={refreshSecretPresence}
+              openSecretCards={openSecretCards}
+              setOpenSecretCards={setOpenSecretCards}
+              secrets={secrets}
+              clearedSecretKeys={clearedSecretKeys}
+              storedSecretPresence={storedSecretPresence}
+              workerSecretsDirty={workerSecretsDirty}
+              handleSecretChange={handleSecretChange}
+              handleClearSecret={handleClearSecret}
+              arweaveResource={arweaveResource}
+              faucetResource={faucetResource}
+              litResource={litResource}
+              litResourceLabel={litResourceLabel}
+              litAuthorityControls={
+                <AdminLitAuthorityControls
+                  key={JSON.stringify([
+                    normalizeSlug(selectedSlug),
+                    normalizeWorkerUrl(workerUrl || selectedConfigWorkerUrl),
+                    account,
+                    signedWorkerSessionId,
+                    sessionCapabilities.authorityMode,
+                    Number(selectedConfig?.__registry?.chainId || selectedConfig?.networkChainId || network?.id || 1) ||
+                      1,
+                  ])}
+                  canAdminWorker={canAdminWorker && !!selectedConfig}
+                  hasUnsavedChanges={workerSecretsDirty}
+                  workerSupportsFreshAuthority={litResource.supportsFreshAuthority}
+                  sessionSlug={normalizeSlug(selectedSlug)}
+                  workerUrl={normalizeWorkerUrl(workerUrl || selectedConfigWorkerUrl)}
+                  postSignedRequest={postSignedAdminRequest}
+                  onProvisioned={() => {
+                    // Do not let an old key retained in the form override the newly provisioned Worker key.
+                    setSecrets((previous) => ({
+                      ...previous,
+                      litAccountApiKey:
+                        previous.litAccountApiKey === secrets.litAccountApiKey ? '' : previous.litAccountApiKey,
+                      litUsageApiKey: previous.litUsageApiKey === secrets.litUsageApiKey ? '' : previous.litUsageApiKey,
+                    }));
+                    return refreshLitResource({ includeSignedStatus: false });
+                  }}
+                />
+              }
+              refreshArweaveResource={refreshArweaveResource}
+              refreshFaucetResource={refreshFaucetResource}
+              refreshLitResource={refreshLitResource}
+              handleSaveWorkerSecrets={handleSaveWorkerSecrets}
+              saveStatus={saveStatus}
+              chainStatus={chainStatus}
+              visibleCardKeys={sessionCapabilities.adminSecretCardKeys}
+            />
 
-        {showTestsPanel && (
-          <AdminPageTestsPanel
-            testsOpen={testsOpen}
-            onCollapse={() => {
-              setShowTestsPanel(false);
-              setOpenSection((prev) => (prev === 'tests' ? '' : prev));
-            }}
-            litTestValue={litTestValue}
-            setLitTestValue={setLitTestValue}
-            litTestBusy={litTestBusy}
-            litTestEnvelope={litTestEnvelope}
-            litTestStatus={litTestStatus}
-            litTestDecrypted={litTestDecrypted}
-            runLitEncryptTest={runLitEncryptTest}
-            runLitDecryptTest={runLitDecryptTest}
-            canRunTests={canRunTests}
-            canRunHealthTest={canRunHealthTest}
-            defaultGateIsEmpty={defaultGateIsEmpty}
-            walletReady={walletReady}
-            account={account}
-            testBusy={testBusy}
-            testResults={testResults}
-            testStatus={testStatus}
-            runWorkerHealthTest={runWorkerHealthTest}
-            runWorkerAiTest={runWorkerAiTest}
-            runWorkerArweaveTest={runWorkerArweaveTest}
-            runWorkerFaucetTest={runWorkerFaucetTest}
-            transcribeText={transcribeText}
-            handleTranscribeTestTextChange={handleTranscribeTestTextChange}
-            selectedSlug={selectedSlug}
-            testSessionConfig={testSessionConfig}
-            testContext={testContext}
-            baseWorkerUrl={baseWorkerUrl}
-            deniedBusy={deniedBusy}
-            deniedStatus={deniedStatus}
-            deniedResults={deniedResults}
-            runDeniedAccessTest={runDeniedAccessTest}
-            visibleTestKeys={sessionCapabilities.adminTestKeys}
-            gateKind={sessionCapabilities.gateKind}
-          />
-        )}
+            {showTestsPanel && (
+              <AdminPageTestsPanel
+                testsOpen={testsOpen}
+                onCollapse={() => {
+                  setShowTestsPanel(false);
+                  setOpenSection((prev) => (prev === 'tests' ? '' : prev));
+                }}
+                litTestValue={litTestValue}
+                setLitTestValue={setLitTestValue}
+                litTestBusy={litTestBusy}
+                litTestEnvelope={litTestEnvelope}
+                litTestStatus={litTestStatus}
+                litTestDecrypted={litTestDecrypted}
+                runLitEncryptTest={runLitEncryptTest}
+                runLitDecryptTest={runLitDecryptTest}
+                canRunTests={canRunTests}
+                canRunHealthTest={canRunHealthTest}
+                defaultGateIsEmpty={defaultGateIsEmpty}
+                walletReady={walletReady}
+                account={account}
+                testBusy={testBusy}
+                testResults={testResults}
+                testStatus={testStatus}
+                runWorkerHealthTest={runWorkerHealthTest}
+                runWorkerAiTest={runWorkerAiTest}
+                runWorkerArweaveTest={runWorkerArweaveTest}
+                runWorkerFaucetTest={runWorkerFaucetTest}
+                transcribeText={transcribeText}
+                handleTranscribeTestTextChange={handleTranscribeTestTextChange}
+                selectedSlug={selectedSlug}
+                testSessionConfig={testSessionConfig}
+                testContext={testContext}
+                baseWorkerUrl={baseWorkerUrl}
+                deniedBusy={deniedBusy}
+                deniedStatus={deniedStatus}
+                deniedResults={deniedResults}
+                runDeniedAccessTest={runDeniedAccessTest}
+                visibleTestKeys={sessionCapabilities.adminTestKeys}
+                gateKind={sessionCapabilities.gateKind}
+              />
+            )}
+          </>
+        ) : null}
       </div>
     </div>
   );

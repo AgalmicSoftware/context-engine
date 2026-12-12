@@ -24,6 +24,7 @@ describe('Session settings note on where the data goes', () => {
     ) as unknown as typeof fetch;
     render(
       <SessionSettingsPage
+        embedded
         account={ADMIN_ADDRESS}
         loginComplete
         toggleLoginModal={jest.fn()}
