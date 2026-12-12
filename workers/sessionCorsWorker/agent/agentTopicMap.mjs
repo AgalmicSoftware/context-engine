@@ -23,7 +23,7 @@ const STOP_WORDS = new Set([
 
 const LOW_SIGNAL_TOPIC_TAGS = new Set([
   'agree', 'unsure', 'disagree', 'agree-unsure-disagree', 'binary', 'freeform',
-  'rating', 'demo', 'general', 'question', 'questions', 'response', 'responses',
+  'rating', 'demo', 'addresses', 'general', 'question', 'questions', 'response', 'responses',
   'session', 'sessions', 'telegram', 'user', 'users',
 ]);
 
@@ -56,7 +56,7 @@ const CONTENT_TOPIC_RULES = Object.freeze([
   {
     topicId: 'mobile-ux',
     label: 'Mobile UX',
-    terms: ['fast onboarding', 'onboarding', 'controls are simplified', 'microphone', 'mobile', 'interface', 'smoke test', 'pizza preference'],
+    terms: ['fast onboarding', 'onboarding', 'controls are simplified', 'microphone', 'mobile', 'interface'],
   },
 ]);
 
@@ -78,7 +78,7 @@ function questionText(question = {}) {
 function normalizeTags(input = []) {
   const source = Array.isArray(input) ? input : safeString(input).split(/[\n,;|]+/);
   const tags = source
-    .map((tag) => lower(tag).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''))
+    .map((tag) => lower(tag).normalize('NFC').replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-+|-+$/g, ''))
     .filter((tag) => tag && tag.length >= 2 && tag.length <= 48);
   return Array.from(new Set(tags)).slice(0, 8);
 }
@@ -105,7 +105,7 @@ function tagIsMeaningful(tag = '') {
 function inferKeywordTags(question = {}, session = {}) {
   const text = questionText(question);
   const counts = new Map();
-  for (const word of lower(text).split(/[^a-z0-9]+/).filter(Boolean)) {
+  for (const word of lower(text).normalize('NFC').split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean)) {
     if (word.length < 4 || STOP_WORDS.has(word)) continue;
     if (LOW_SIGNAL_TOPIC_TAGS.has(word)) continue;
     counts.set(word, (counts.get(word) || 0) + 1);
@@ -137,20 +137,20 @@ function semanticTopicForQuestion(question = {}) {
 }
 
 function topicForQuestion(question = {}, session = {}) {
-  const semantic = semanticTopicForQuestion(question);
-  if (semantic) {
-    return {
-      topicId: semantic.topicId,
-      label: semantic.label,
-      source: 'semantic_question_content',
-    };
-  }
   const explicit = normalizeTags(question.tags || question.questionTags || question.generatedTags).filter(tagIsMeaningful);
   if (explicit.length) {
     return {
       topicId: explicit[0],
       label: titleCaseTag(explicit[0]),
       source: 'question_tag',
+    };
+  }
+  const semantic = semanticTopicForQuestion(question);
+  if (semantic) {
+    return {
+      topicId: semantic.topicId,
+      label: semantic.label,
+      source: 'semantic_question_content',
     };
   }
   const inferred = inferKeywordTags(question, session);
@@ -247,7 +247,7 @@ export function buildAgentTopicMapSignature({
     responseCount: responseParts.reduce((sum, item) => sum + item.responseCount, 0),
     participantCount: participantIds.size,
     answeredQuestionCount: responseParts.filter((item) => item.responseCount > 0).length,
-    questionFingerprint: stableFingerprint(questionParts),
+    questionFingerprint: stableFingerprint({ classifier: 3, questions: questionParts }),
     responseFingerprint: stableFingerprint(responseParts),
   };
 }

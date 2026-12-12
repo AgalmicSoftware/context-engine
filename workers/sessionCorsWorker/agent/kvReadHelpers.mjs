@@ -19,6 +19,30 @@ async function getBatch(kv, keys) {
   }
 }
 
+export async function* readKvRecords(kv, keys, parseJson = safeJsonParse) {
+  for (let offset = 0; offset < keys.length; offset += BULK_GET_KEYS) {
+    const batch = keys.slice(offset, offset + BULK_GET_KEYS);
+    const values = await getBatch(kv, batch);
+    for (const key of batch) {
+      const record = parseJson(values.get(key), null);
+      if (record && typeof record === 'object' && !Array.isArray(record)) yield { ...record, key };
+    }
+  }
+}
+
+export async function* listKvPages(kv, prefix, limit = 1000) {
+  const seen = new Set();
+  let cursor;
+  do {
+    const page = await kv.list({ prefix, limit, ...(cursor ? { cursor } : {}) });
+    if (!Array.isArray(page?.keys)) throw new Error('agent_storage_invalid_page');
+    cursor = page.list_complete === false ? safeString(page.cursor) : '';
+    if (page.list_complete === false && (!cursor || seen.has(cursor))) throw new Error('agent_storage_invalid_cursor');
+    if (cursor) seen.add(cursor);
+    yield page.keys;
+  } while (cursor);
+}
+
 export async function listKvRecordsByPrefix(env = {}, prefix = '', {
   limit = Infinity,
   parseJson = safeJsonParse,
@@ -31,28 +55,13 @@ export async function listKvRecordsByPrefix(env = {}, prefix = '', {
   const maxRecords = Number.isFinite(Number(limit)) && Number(limit) > 0
     ? Math.floor(Number(limit))
     : Infinity;
-  let cursor = undefined;
-  do {
-    const page = await kv.list({
-      prefix,
-      limit: Math.min(1000, Math.max(1, Number.isFinite(maxRecords) ? maxRecords : 1000)),
-      ...(cursor ? { cursor } : {}),
-    });
-    const keys = (Array.isArray(page?.keys) ? page.keys : [])
-      .map((entry) => safeString(entry?.name || entry))
-      .filter(Boolean);
-    for (let offset = 0; offset < keys.length; offset += BULK_GET_KEYS) {
-      const batch = keys.slice(offset, offset + BULK_GET_KEYS);
-      const values = await getBatch(kv, batch);
-      for (const key of batch) {
-        const record = parseJson(values.get(key), null);
-        if (!record || typeof record !== 'object' || Array.isArray(record)) continue;
-        const selected = select({ ...record, key });
-        if (selected) records.push(selected);
-        if (records.length >= maxRecords) return records;
-      }
+  for await (const page of listKvPages(kv, prefix, Math.min(1000, Math.max(1, maxRecords)))) {
+    const keys = page.map((entry) => safeString(entry?.name || entry)).filter(Boolean);
+    for await (const record of readKvRecords(kv, keys, parseJson)) {
+      const selected = select(record);
+      if (selected) records.push(selected);
+      if (records.length >= maxRecords) return records;
     }
-    cursor = page?.list_complete === false ? safeString(page.cursor) : '';
-  } while (cursor);
+  }
   return records;
 }

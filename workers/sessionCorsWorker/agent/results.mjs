@@ -496,11 +496,13 @@ export function beeswarmRowsFromAgentQuestionRows(rows = []) {
 
 export async function buildAgentTopicMap({ env = {}, context = {}, input = {} } = {}) {
   const sessionSlug = sanitizeSessionSlug(context.session?.sessionSlug || input.sessionSlug);
-  const loaded = await loadPublicQuestionsForHandoff({ env, context });
-  const questions = loaded.questions.filter(q => q.answerable !== false && !q.locked && !q.encrypted);
-  const visibleIds = new Set(questions.map(q => q.questionId));
-  const records = await loadSubmittedResultRecords(env, sessionSlug).then(rows => selectCurrentSubmittedAnswers(rows.filter(row => visibleIds.has(row.questionId))));
   const demo = agentBoolean(input.demo);
+  const questions = demo ? [] : (await loadPublicQuestionsForHandoff({ env, context })).questions
+    .filter(q => q.answerable !== false && !q.locked && !q.encrypted);
+  const visibleIds = new Set(questions.map(q => q.questionId));
+  const records = demo ? [] : selectCurrentSubmittedAnswers(
+    (await loadSubmittedResultRecords(env, sessionSlug)).filter(row => visibleIds.has(row.questionId)),
+  );
   const sourceQuestions = demo
     ? [
         {
