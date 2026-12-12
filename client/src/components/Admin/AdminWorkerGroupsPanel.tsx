@@ -206,6 +206,7 @@ const AdminWorkerGroupsPanel = ({
   const [createDraft, setCreateDraft] = useState<WorkerGroupDraft>(() => emptyDraft('', defaultGroupTags));
   const [editingGroupId, setEditingGroupId] = useState('');
   const [editDraft, setEditDraft] = useState<WorkerGroupDraft>(emptyDraft);
+  const memberRequest = useRef(0);
   const [memberGroupId, setMemberGroupId] = useState('');
   const [members, setMembers] = useState<WorkerGroupMember[]>([]);
   const [memberNextCursor, setMemberNextCursor] = useState('');
@@ -290,6 +291,7 @@ const AdminWorkerGroupsPanel = ({
     setCreateDraft(emptyDraft(signedAccount, defaultGroupTags));
     setEditingGroupId('');
     setEditDraft(emptyDraft());
+    memberRequest.current++;
     setMemberGroupId('');
     setMembers([]);
     setMemberNextCursor('');
@@ -449,12 +451,19 @@ const AdminWorkerGroupsPanel = ({
     });
   };
 
-  const loadMembers = async (
-    groupId: string,
-    { cursor = '', append = false }: { cursor?: string; append?: boolean } = {},
-  ) => {
-    const requestTargetKey = targetKey;
-    const requestGeneration = targetGeneration;
+  // Only the most recent selection can update the member list, even for A → B → A.
+  const beginMemberRequest = () => {
+    const request = ++memberRequest.current;
+    return () => request === memberRequest.current && isCurrentTarget(targetKey, targetGeneration);
+  };
+
+  const loadMembers = async (groupId: string, cursor = '', currentRequest = beginMemberRequest()) => {
+    if (groupId !== memberGroupId) {
+      setMemberGroupId(groupId);
+      setMembers([]);
+      setMemberNextCursor('');
+      setMemberAddressDraft('');
+    }
     setBusy(true);
     setStatus('');
     try {
@@ -465,11 +474,10 @@ const AdminWorkerGroupsPanel = ({
         sessionSlug: normalizedSessionSlug,
         postSignedRequest: postExactSignedRequest,
       });
-      if (!isCurrentTarget(requestTargetKey, requestGeneration)) return false;
+      if (!currentRequest()) return false;
       const nextMembers = normalizeWorkerGroupMembersAdminPayload(payload, normalizedSessionSlug);
-      setMemberGroupId(groupId);
       setMembers((current) => {
-        if (!append) return nextMembers;
+        if (!cursor) return nextMembers;
         const seen = new Set(current.map(memberIdentity));
         return [
           ...current,
@@ -484,11 +492,11 @@ const AdminWorkerGroupsPanel = ({
       setMemberNextCursor(String(asRecord(payload).nextCursor || ''));
       return true;
     } catch (error) {
-      if (!isCurrentTarget(requestTargetKey, requestGeneration)) return false;
+      if (!currentRequest()) return false;
       setStatus(error instanceof Error ? error.message : tr('Could not load group members.'));
       return false;
     } finally {
-      if (isCurrentTarget(requestTargetKey, requestGeneration)) setBusy(false);
+      if (currentRequest()) setBusy(false);
     }
   };
 
@@ -498,8 +506,7 @@ const AdminWorkerGroupsPanel = ({
       setStatus(tr('Enter a valid EVM address.'));
       return;
     }
-    const requestTargetKey = targetKey;
-    const requestGeneration = targetGeneration;
+    const currentRequest = beginMemberRequest();
     setBusy(true);
     setStatus('');
     try {
@@ -512,17 +519,17 @@ const AdminWorkerGroupsPanel = ({
       };
       if (mode === 'add') await addWorkerGroupMember(args);
       else await removeWorkerGroupMember(args);
-      if (!isCurrentTarget(requestTargetKey, requestGeneration)) return;
+      if (!currentRequest()) return;
       setMemberAddressDraft('');
-      const refreshed = await loadMembers(memberGroupId);
-      if (refreshed && isCurrentTarget(requestTargetKey, requestGeneration)) {
+      const refreshed = await loadMembers(memberGroupId, '', currentRequest);
+      if (refreshed && currentRequest()) {
         setStatus(mode === 'add' ? tr('Member added.') : tr('Member removed.'));
       }
     } catch (error) {
-      if (!isCurrentTarget(requestTargetKey, requestGeneration)) return;
+      if (!currentRequest()) return;
       setStatus(error instanceof Error ? error.message : tr('Worker group member request failed.'));
     } finally {
-      if (isCurrentTarget(requestTargetKey, requestGeneration)) setBusy(false);
+      if (currentRequest()) setBusy(false);
     }
   };
 
@@ -1048,6 +1055,7 @@ const AdminWorkerGroupsPanel = ({
                     size="sm"
                     color="danger"
                     outline
+                    disabled={busy}
                     aria-label={tr('Remove {address}', { address })}
                     onClick={() => void mutateMember('remove', address)}
                   >
@@ -1065,12 +1073,7 @@ const AdminWorkerGroupsPanel = ({
               outline
               disabled={busy}
               data-testid="ce-admin-worker-group-members-load-more"
-              onClick={() =>
-                void loadMembers(memberGroupId, {
-                  cursor: memberNextCursor,
-                  append: true,
-                })
-              }
+              onClick={() => void loadMembers(memberGroupId, memberNextCursor)}
             >
               {tr('Load more members')}
             </Button>

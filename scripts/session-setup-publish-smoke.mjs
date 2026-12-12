@@ -683,6 +683,33 @@ try {
   const restoredAgentCaps = await (await worker.fetch(new Request(`${workerOrigin}/capabilities?slug=${slug}`), restoreEnv)).json();
   assert.equal(restoredAgentCaps.agentHttp.ready, false, 'Restored session needs fresh agent resources and credentials');
   await page.getByTestId('ce-admin-session-backup').screenshot({ path: `${outputDir}/admin-backup-restore.png`, timeout: 10000 });
+
+  // Verify the restored session is editable. Export with Context collapsed,
+  // then save the imported settings before publishing the separate question.
+  const settingsUrl = new URL(sessionUrl.href);
+  settingsUrl.pathname += '/settings';
+  await page.goto(settingsUrl.href, { waitUntil: 'domcontentloaded' });
+  const downloadTemplate = page.waitForEvent('download');
+  await page.getByTestId('ce-template-export').click();
+  const template = JSON.parse(await readFile(await (await downloadTemplate).path(), 'utf8'));
+  const templatePrompt = 'Should the group repeat this exercise?';
+  template.questions = [{ type: 'binary', prompt: templatePrompt }];
+  template.sessionName = 'Updated smoke session';
+  await page.getByTestId('ce-template-import').click();
+  await page.getByTestId('ce-template-paste').fill(JSON.stringify(template));
+  await page.getByRole('button', { name: 'Check', exact: true }).click();
+  await page.getByTestId('ce-template-import-apply').click();
+  const addQuestions = page.getByTestId('ce-setup-questions-publish');
+  await addQuestions.waitFor();
+  await page.getByTestId('ce-session-settings-save').click();
+  await page.getByTestId('ce-settings-status').filter({ hasText: /^Settings saved\.$/ }).waitFor();
+  assert.equal(await page.getByTestId('ce-wizard-session-name').inputValue(), template.sessionName);
+  assert.match(await addQuestions.innerText(), /Add 1 question/);
+  await addQuestions.click();
+  await page.getByText('Added 1 question.', { exact: true }).waitFor();
+  assert.equal(await addQuestions.count(), 0);
+  console.log('Settings save retained the imported question until separate publication.');
+
   await restoreContext.close();
   page = sourceAdminPage;
   const originalTheme = await page.evaluate(() => document.documentElement.getAttribute('data-ce-theme'));
@@ -807,6 +834,7 @@ try {
           'passkey wallet module worker startup and signed requests under CSP',
           'signed Worker verification',
           'wizard publication and config readback',
+          'settings template export, import, save and separate question publication',
           'continuous Wrapped reads without shared writes, exact saved wording, replay and separate research',
           'fresh-context answer submission',
           'reload persistence',

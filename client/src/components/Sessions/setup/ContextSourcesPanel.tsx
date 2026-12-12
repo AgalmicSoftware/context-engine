@@ -137,8 +137,8 @@ type Props = {
   sessionSlug: string;
   sessionConfig: Record<string, unknown> | null;
   account: string;
-  /** The listed sources, for whoever exports a template. */
-  onSourcesChange?: (sources: ContextSource[]) => void;
+  /** Also offer a sign-in when the shared list has no sign-in button of its own. */
+  showSignIn?: boolean;
   /** A list the page already reads; the panel then reads none of its own. */
   list?: SessionContextSourcesState;
   /**
@@ -150,7 +150,7 @@ type Props = {
 
 // The session's context files and links: admins add, refresh, read with
 // the session's AI and remove them. Changes apply at once, not on Save.
-const ContextSourcesPanel = ({ sessionSlug, sessionConfig, account, onSourcesChange, list, addBox = null }: Props) => {
+const ContextSourcesPanel = ({ sessionSlug, sessionConfig, account, showSignIn, list, addBox = null }: Props) => {
   const own = useSessionContextSources({ sessionSlug, sessionConfig, account, enabled: !list, quiet: true });
   const { sources, loading, error, signInNeeded, supported, cardsSupported, reload } = list || own;
   const [workerReady, setWorkerReady] = useState<boolean | null>(null);
@@ -178,7 +178,6 @@ const ContextSourcesPanel = ({ sessionSlug, sessionConfig, account, onSourcesCha
     // The Worker's capabilities change only with the session.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [supported, sessionSlug]);
-  useEffect(() => onSourcesChange?.(sources), [sources, onSourcesChange]);
 
   if (!supported) {
     return (
@@ -271,7 +270,7 @@ const ContextSourcesPanel = ({ sessionSlug, sessionConfig, account, onSourcesCha
       {addBox}
       {loading ? <p className={styles.hint}>{tr('Loading files and links…')}</p> : null}
       {/* A list the session page passes in says it needs a sign-in there, with its own button. */}
-      {error && !(list && signInNeeded) ? (
+      {error && (!list || !signInNeeded || showSignIn) ? (
         <p className={styles.errorText}>
           {error}
           {signInNeeded ? (

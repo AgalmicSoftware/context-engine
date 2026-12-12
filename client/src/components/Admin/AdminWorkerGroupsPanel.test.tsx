@@ -638,6 +638,73 @@ describe('AdminWorkerGroupsPanel', () => {
     });
   });
 
+  it.each(['last', 'first', 'page', 'error', 'revisit'])('ignores superseded member replies (%s)', async (order) => {
+    const groups = ['red', 'blue'].map((groupId) => ({
+      groupId,
+      label: groupId,
+      sessionSlug: 'alpha',
+      joinMode: 'admin_add',
+      memberVisibility: 'members',
+    }));
+    const reply = (index: number, value: string, nextCursor = '') => ({
+      data: {
+        ok: true,
+        sessionId: SESSION_ID,
+        sessionSlug: 'alpha',
+        group: groups[index],
+        nextCursor,
+        members: [{ sessionSlug: 'alpha', principalKey: value, principal: { kind: 'telegram', principalId: value } }],
+      },
+    });
+    let resolveOld: (value: unknown) => void = () => {};
+    let rejectOld: (value: unknown) => void = () => {};
+    let resolveNew: (value: unknown) => void = () => {};
+    const postSignedRequest = jest.fn().mockResolvedValueOnce({
+      data: { ok: true, sessionId: SESSION_ID, sessionSlug: 'alpha', groups },
+    });
+    if (order === 'page') postSignedRequest.mockResolvedValueOnce(reply(0, 'telegram:101', 'page-2'));
+    postSignedRequest.mockReturnValueOnce(
+      new Promise((resolve, reject) => {
+        resolveOld = resolve;
+        rejectOld = reject;
+      }),
+    );
+    if (order === 'revisit') postSignedRequest.mockResolvedValueOnce(reply(1, 'telegram:301'));
+    postSignedRequest.mockReturnValueOnce(new Promise((resolve) => (resolveNew = resolve)));
+    render(
+      <AdminWorkerGroupsPanel
+        canAdminWorker
+        sessionId={SESSION_ID}
+        sessionSlug="alpha"
+        workerUrl="https://session-worker.example"
+        postSignedRequest={postSignedRequest}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Manage red members' }));
+    if (order === 'page') {
+      fireEvent.click(await screen.findByRole('button', { name: 'Load more members' }));
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Manage blue members' }));
+    expect(screen.queryByText('telegram:101')).toBeNull();
+    if (order === 'revisit') fireEvent.click(screen.getByRole('button', { name: 'Manage red members' }));
+    const stale = () =>
+      order === 'error' ? rejectOld(new Error('List failed.')) : resolveOld(reply(0, 'telegram:102', 'page-3'));
+    if (order === 'first') {
+      await act(async () => stale());
+      expect(screen.getByRole('button', { name: 'Refresh' })).toBeDisabled();
+    }
+    await act(async () => resolveNew(reply(order === 'revisit' ? 0 : 1, 'telegram:201')));
+    const settled = screen.getByTestId('ce-admin-worker-groups').textContent;
+    if (order !== 'first') await act(async () => stale());
+    expect(screen.getByTestId('ce-admin-worker-groups').textContent).toBe(settled);
+    expect(screen.getByText(order === 'revisit' ? 'Members of red' : 'Members of blue')).toBeInTheDocument();
+    expect(screen.getByText('telegram:201')).toBeInTheDocument();
+    expect(screen.queryByText('telegram:102')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Load more members' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add member' })).toBeEnabled();
+  });
+
   it('loads additional signed member pages without presenting the first page as complete', async () => {
     const secondAddress = '0x00000000000000000000000000000000000000bb';
     const group = {

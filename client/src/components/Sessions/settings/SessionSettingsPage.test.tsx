@@ -61,20 +61,11 @@ jest.mock('./sessionSettingsWallet', () => ({
   readSigningWallet: (provider: unknown) => mockReadWallet(provider),
 }));
 
-// The live files and links panel reports what the Worker lists.
-jest.mock('../setup/ContextSourcesPanel', () => {
-  const { useEffect } = jest.requireActual<typeof import('react')>('react');
-  const MockPanel = ({ onSourcesChange }: { onSourcesChange?: (sources: unknown[]) => void }) => {
-    useEffect(() => {
-      onSourcesChange?.([
-        { id: 'pdf-1', kind: 'file', title: 'deck.pdf', adminsOnly: true },
-        { id: 'link-1', kind: 'link', title: 'Essay', url: 'https://example.org/essay', adminsOnly: false },
-      ]);
-    }, [onSourcesChange]);
-    return <div data-testid="mock-context-sources-panel" />;
-  };
-  return { __esModule: true, default: MockPanel };
-});
+const mockListContextSources = jest.fn();
+jest.mock('../../../utilities/docLibrary/contextSources', () => ({
+  ...(jest.requireActual('../../../utilities/docLibrary/contextSources') as object),
+  listContextSources: (...args: unknown[]) => mockListContextSources(...args),
+}));
 
 const ADMIN = '0x00000000000000000000000000000000000000aa';
 const OTHER_ACCOUNT = '0x00000000000000000000000000000000000000cc';
@@ -125,6 +116,7 @@ describe('SessionSettingsPage', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     posted = [];
+    mockListContextSources.mockResolvedValue([]);
     mockFetchBootstrap.mockResolvedValue(bootstrapOf(workerConfig()));
     mockCountsAiLimit.mockResolvedValue(true);
     mockRunsWorkersAi.mockResolvedValue(false);
@@ -152,14 +144,31 @@ describe('SessionSettingsPage', () => {
         }),
       ),
     );
+    let complete: (value: unknown) => void = () => {};
+    mockListContextSources.mockReturnValue(new Promise((resolve) => (complete = resolve)));
     const createObjectURL = jest.fn((_blob: Blob) => 'blob:template');
     Object.assign(URL, { createObjectURL, revokeObjectURL: jest.fn() });
     const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     renderPage();
     await waitFor(() => expect(mockUpsertBootstrap).toHaveBeenCalled());
-    fireEvent.click(screen.getByTestId('ce-setup-more-context'));
-    expect(screen.getByTestId('mock-context-sources-panel')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId(E2E_TESTIDS.SETUP_TEMPLATE_EXPORT));
+    const download = screen.getByTestId(E2E_TESTIDS.SETUP_TEMPLATE_EXPORT);
+    expect(download).toBeDisabled();
+    expect(screen.getByTestId(E2E_TESTIDS.SETUP_TEMPLATE_SHARE)).toBeDisabled();
+    await act(async () =>
+      complete([
+        { id: 'pdf-1', kind: 'file', title: 'deck.pdf', adminsOnly: true, lockedGroupIds: [] },
+        {
+          id: 'link-1',
+          kind: 'link',
+          title: 'Essay',
+          url: 'https://example.org/essay',
+          adminsOnly: false,
+          lockedGroupIds: [],
+        },
+      ]),
+    );
+    expect(download).toBeEnabled();
+    fireEvent.click(download);
     const text = await new Promise<string>((resolve) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result));
@@ -173,7 +182,21 @@ describe('SessionSettingsPage', () => {
       links: [{ label: 'Site', url: 'https://example.org/' }],
       html: '',
     });
+    fireEvent.click(screen.getByTestId('ce-setup-more-context'));
+    expect(screen.getByTestId('ce-context-sources')).toHaveTextContent('deck.pdf');
+    expect(mockListContextSources).toHaveBeenCalledTimes(1);
     click.mockRestore();
+  });
+
+  it('distinguishes an unavailable source list from a confirmed empty one', async () => {
+    mockListContextSources.mockRejectedValueOnce(new Error('Files unavailable.'));
+    renderPage();
+    expect(await screen.findByText('Files unavailable.')).toBeInTheDocument();
+    const download = screen.getByTestId(E2E_TESTIDS.SETUP_TEMPLATE_EXPORT);
+    expect(download).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(download).toBeEnabled());
+    expect(mockListContextSources).toHaveBeenCalledTimes(2);
   });
 
   it('is admin-only', async () => {
@@ -293,6 +316,34 @@ describe('SessionSettingsPage', () => {
     expect(screen.getByTestId('ce-setup-summary-questions')).toHaveTextContent('1 question');
     expect(screen.getByTestId('ce-setup-questions-publish')).toHaveTextContent('Add 1 question to the session');
     expect(screen.getByTestId('ce-settings-content-changes')).toHaveTextContent('Name');
+    mockFetchBootstrap.mockResolvedValue(bootstrapOf(workerConfig({ sessionName: 'From a template' })));
+    const save = screen.getByTestId(E2E_TESTIDS.SESSION_SETTINGS_SAVE);
+    fireEvent.click(save);
+    const name = screen.getByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME);
+    fireEvent.change(name, { target: { value: 'Edit salon' } }); // back to the pre-save value
+    await screen.findByText('Settings saved.');
+    expect(name).toHaveValue('Edit salon');
+    expect(save).toBeEnabled();
+    expect(screen.getByTestId('ce-setup-summary-questions')).toHaveTextContent('1 question');
+    expect(mockPublishQuestions).not.toHaveBeenCalled();
+
+    mockFetchBootstrap.mockResolvedValue(bootstrapOf(workerConfig()));
+    fireEvent.click(save);
+    await waitFor(() => expect(mockUpsertBootstrap).toHaveBeenCalledTimes(3));
+    expect(save).toBeDisabled();
+    mockPublishQuestions.mockResolvedValueOnce({ uploadedQuestions: [{}] });
+    fireEvent.click(screen.getByTestId('ce-setup-questions-publish'));
+    await screen.findByText('Added 1 question.');
+    expect(mockPublishQuestions).toHaveBeenCalledTimes(1);
+    expect(mockPublishQuestions.mock.calls[0][0].questions).toEqual([
+      expect.objectContaining({ prompt: 'Adapting institutions deserves investment.', sessionName: 'Edit salon' }),
+    ]);
+    const writes = posted.filter((entry) => String(entry.url).endsWith('/admin/set-config'));
+    expect(writes.map(({ body }) => body)).toEqual([
+      expect.objectContaining({ config: expect.objectContaining({ sessionName: 'From a template' }) }),
+      expect.objectContaining({ config: expect.objectContaining({ sessionName: 'Edit salon' }) }),
+    ]);
+    expect(screen.queryByTestId('ce-setup-questions-publish')).not.toBeInTheDocument();
   });
 
   it('keeps a question edited while the questions upload', async () => {
@@ -313,6 +364,11 @@ describe('SessionSettingsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Check' }));
     fireEvent.click(screen.getByTestId('ce-template-import-apply'));
     fireEvent.click(screen.getByTestId(`${E2E_TESTIDS.SETUP_MORE_PREFIX}questions`));
+
+    mockPublishQuestions.mockRejectedValueOnce(new Error('Question upload failed.'));
+    fireEvent.click(screen.getByTestId('ce-setup-questions-publish'));
+    await screen.findByText('Question upload failed.');
+    expect(screen.getByTestId('ce-setup-questions-publish')).toHaveTextContent('Add 2 questions');
 
     let finishUpload: (value: unknown) => void = () => {};
     mockPublishQuestions.mockReturnValue(
@@ -540,7 +596,7 @@ describe('SessionSettingsPage', () => {
     expect(screen.queryByTestId('ce-settings-ai-daily-limit')).not.toBeInTheDocument();
   });
 
-  it('says when the other settings saved but the AI limit did not, and shows what was saved', async () => {
+  it.each([25, 30])('retries only the latest limit (%i) after a partial save', async (retryLimit) => {
     renderPage();
     await waitFor(() => expect(mockUpsertBootstrap).toHaveBeenCalled());
     global.fetch = jest.fn(async (url: unknown, init: RequestInit = {}) => {
@@ -559,6 +615,7 @@ describe('SessionSettingsPage', () => {
     mockFetchBootstrap.mockResolvedValue(bootstrapOf(workerConfig({ sessionName: 'Reverse Alignment' })));
     await act(async () => {
       fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_SETTINGS_SAVE));
+      fireEvent.change(screen.getByTestId('ce-settings-ai-daily-limit'), { target: { value: String(retryLimit) } });
     });
     await waitFor(() =>
       expect(screen.getByTestId('ce-settings-status')).toHaveTextContent(
@@ -574,7 +631,15 @@ describe('SessionSettingsPage', () => {
     expect(screen.getByTestId('ce-settings-content-changes')).toHaveTextContent(
       /^Keeps everyone signed inAI requests per person a day$/,
     );
-    expect(screen.getByTestId('ce-settings-ai-daily-limit')).toHaveValue(25);
+    expect(screen.getByTestId('ce-settings-ai-daily-limit')).toHaveValue(retryLimit);
+    fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_SETTINGS_SAVE));
+    await waitFor(() =>
+      expect(posted.filter((entry) => String(entry.url).endsWith('/admin/set-limits'))).toHaveLength(2),
+    );
+    expect(posted.filter((entry) => String(entry.url).endsWith('/admin/set-config'))).toHaveLength(1);
+    expect(posted.filter((entry) => String(entry.url).endsWith('/admin/set-limits'))[1].body).toMatchObject({
+      limits: { aiPerWalletPerDay: retryLimit },
+    });
   });
 
   describe('a save that fails part way', () => {
@@ -859,12 +924,16 @@ describe('SessionSettingsPage', () => {
     mockFetchBootstrap
       .mockReturnValueOnce(new Promise((resolve) => (resolveEarlier = resolve)))
       .mockResolvedValueOnce({ ...bootstrapOf(other), sessionSlug: 'other-salon', workerOrigin: otherWorker });
+    let resolveFiles: (value: unknown) => void = () => {};
+    mockListContextSources.mockReturnValueOnce(new Promise((resolve) => (resolveFiles = resolve)));
     const view = renderPage();
+    fireEvent.change(screen.getByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME), { target: { value: 'Local edits' } });
     view.rerender(
       <SessionSettingsPage
         account={ADMIN}
         loginComplete
         toggleLoginModal={jest.fn()}
+        key="other-salon" // MainSite keys settings by slug, Worker and session ID.
         sessionSlug="other-salon"
         sessionConfig={other}
         workerOrigin={otherWorker}
@@ -874,7 +943,11 @@ describe('SessionSettingsPage', () => {
 
     await act(async () => {
       resolveEarlier(bootstrapOf(workerConfig({ sessionName: 'Edit salon, late' })));
+      resolveFiles([{ id: 'late', kind: 'file', title: 'late.pdf', lockedGroupIds: [] }]);
     });
+    fireEvent.click(screen.getByTestId('ce-setup-more-context'));
+    expect(screen.getByTestId('ce-context-sources')).not.toHaveTextContent('late.pdf');
+    expect(screen.getByTestId(E2E_TESTIDS.SETUP_TEMPLATE_EXPORT)).toBeEnabled();
     expect(screen.getByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME)).toHaveValue('Other salon');
     expect(mockUpsertBootstrap).toHaveBeenCalledTimes(1);
     expect(mockUpsertBootstrap).toHaveBeenCalledWith(expect.objectContaining({ slug: 'other-salon' }));
@@ -963,6 +1036,20 @@ describe('SessionSettingsPage', () => {
         expect.objectContaining({ sessionAuthorityMode: 'evm_registry_canonical', sessionId: undefined }),
       );
       expect(screen.getByTestId(E2E_TESTIDS.SESSION_SETTINGS_SAVE)).toBeDisabled();
+    });
+
+    it('keeps post-submit edits while the registry update is pending', async () => {
+      renderPage({ sessionConfig: registryConfig(), workerOrigin: '' });
+      const name = screen.getByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME);
+      const save = screen.getByTestId(E2E_TESTIDS.SESSION_SETTINGS_SAVE);
+      fireEvent.change(name, { target: { value: 'First edit' } });
+      fireEvent.click(save);
+      fireEvent.change(name, { target: { value: 'Second edit' } });
+      await screen.findByText('Saved on chain.');
+      expect(mockUploadMetadata.mock.calls[0][0]).toMatchObject({ sessionName: 'First edit' });
+      expect(name).toHaveValue('Second edit');
+      expect(save).toBeEnabled();
+      expect(mockListContextSources).not.toHaveBeenCalled();
     });
 
     it('keeps a failed Worker sync and retries it without saving on chain again', async () => {

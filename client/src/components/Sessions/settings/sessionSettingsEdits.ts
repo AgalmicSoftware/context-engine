@@ -472,9 +472,24 @@ const rebaseValue = (edited: unknown, base: unknown, fresh: unknown, depth: numb
   );
 };
 
-/** The draft rebuilt on a fresh config, keeping the admin's edits to the old one. */
-export const rebaseSessionSettingsDraft = (draft: SetupDraft, baseConfig: unknown, freshConfig: unknown): SetupDraft =>
-  rebaseValue(draft, buildSessionSettingsDraft(baseConfig), buildSessionSettingsDraft(freshConfig), 2) as SetupDraft;
+// A read compares against the previous config. A save compares against the
+// submitted snapshot so a later edit (even a revert) survives the response.
+// Questions are published separately, and set-limits can fail independently.
+export const rebaseSessionSettingsDraft = (
+  draft: SetupDraft,
+  baseConfig: unknown,
+  freshConfig: unknown,
+  submitted?: SetupDraft,
+  limitsFailed = false,
+): SetupDraft => {
+  const base = submitted ?? buildSessionSettingsDraft(baseConfig);
+  const next = rebaseValue(draft, base, buildSessionSettingsDraft(freshConfig), 2) as SetupDraft;
+  return {
+    ...next,
+    ...(limitsFailed ? { aiPerWalletPerDay: draft.aiPerWalletPerDay } : {}),
+    ...(draft.questions !== undefined ? { questions: draft.questions } : {}),
+  };
+};
 
 // The template fields the edit page applies; slug, Worker and hosting stay.
 const TEMPLATE_FIELDS = [

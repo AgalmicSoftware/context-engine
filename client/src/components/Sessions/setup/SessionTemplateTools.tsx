@@ -80,11 +80,12 @@ type IconActionProps = {
   testId: string;
   onClick: () => void;
   expanded?: boolean;
+  disabled?: boolean;
 };
 
 // An icon with its name in aria-label and in the site's tooltip; where the site's tooltips are switched off,
 // the browser's own title shows it instead, so the name never depends on them.
-const IconAction = ({ id, icon, label, testId, onClick, expanded }: IconActionProps) => {
+const IconAction = ({ id, icon, label, testId, onClick, expanded, disabled }: IconActionProps) => {
   const tooltipsEnabled = useSessionWizardTooltipPreference(useContext(ReactReduxContext)?.store ?? null);
   return (
     <>
@@ -95,6 +96,7 @@ const IconAction = ({ id, icon, label, testId, onClick, expanded }: IconActionPr
         aria-label={label}
         title={tooltipsEnabled ? undefined : label}
         aria-expanded={expanded}
+        disabled={disabled}
         data-testid={testId}
         onClick={onClick}
       >
@@ -110,6 +112,7 @@ const IconAction = ({ id, icon, label, testId, onClick, expanded }: IconActionPr
 type SessionTemplateActionsProps = {
   /** The current draft as a template (validated). */
   buildTemplate: () => SessionTemplateResult;
+  exportBlocker?: React.ReactNode;
   /**
    * `named` lists the fields the imported JSON itself gave; every other field of `template` is a default.
    * `given` holds only what the JSON gave, for a page that keeps every field a template leaves out.
@@ -133,6 +136,7 @@ type SessionTemplateActionsProps = {
 // writes secrets: templates hold portable fields only.
 export const SessionTemplateActions = ({
   buildTemplate,
+  exportBlocker,
   onImport,
   keptUnlessNamed = [],
   keepsUnnamed = false,
@@ -249,6 +253,7 @@ export const SessionTemplateActions = ({
         icon={faFileExport}
         label={tr('Export')}
         testId={E2E_TESTIDS.SETUP_TEMPLATE_EXPORT}
+        disabled={!!exportBlocker}
         onClick={exportFile}
       />
       <IconAction
@@ -264,9 +269,15 @@ export const SessionTemplateActions = ({
         icon={faLink}
         label={fromLink ? tr('Copy link with my changes') : tr('Copy share link')}
         testId={E2E_TESTIDS.SETUP_TEMPLATE_SHARE}
+        disabled={!!exportBlocker}
         onClick={() => void share()}
       />
-      {tooLong ? (
+      {exportBlocker ? (
+        <div role="status" className={styles.hint}>
+          {exportBlocker}
+        </div>
+      ) : null}
+      {tooLong && !exportBlocker ? (
         <button type="button" className={styles.button} data-testid="ce-template-share-download" onClick={exportFile}>
           {tr('Download .json')}
         </button>
