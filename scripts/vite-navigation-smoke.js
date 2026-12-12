@@ -59,6 +59,7 @@ const DEMO_READY_WORKER_SOURCE_SLUG = 'demo-sh';
 const DEMO_READY_WORKER_CONFIG = demoSessions[DEMO_READY_WORKER_SOURCE_SLUG] || {};
 const DEMO_READY_WORKER_ORIGIN = normalizeBaseUrl(DEMO_READY_WORKER_CONFIG.corsWorkerUrl || '');
 const DEMO_STORAGE_LIST_FIXTURE_RESOURCES = new Set(['questions', 'responses', 'surveys']);
+const LOCAL_WORKER_CAPABILITIES = { type: 'ce_worker_capabilities', version: 1, apiVersion: 1, bundle: null, features: [] };
 const LOCAL_SMOKE_IMAGE_URLS = new Set([
   'https://www.cosmos-institute.org/media/logo.svg',
   'https://cosmosaccessmemory.b-cdn.net/1777891088662-oaript.png',
@@ -82,7 +83,8 @@ function isDemoStorageListFixtureRequest(requestUrl = '') {
     return (
       url.origin === DEMO_READY_WORKER_ORIGIN &&
       url.pathname === '/storage/list' &&
-      DEMO_STORAGE_LIST_FIXTURE_RESOURCES.has(url.searchParams.get('resource') || '')
+      (DEMO_STORAGE_LIST_FIXTURE_RESOURCES.has(url.searchParams.get('resource') || '') ||
+        (url.searchParams.get('resource') === 'docsContext' && url.searchParams.get('role') === 'context'))
     );
   } catch (_error) {
     return false;
@@ -140,7 +142,7 @@ async function installLocalSmokeFixtureRoutes(page, baseUrl, route = '') {
       }
     }
     if (request.method() === 'GET' && request.url() === 'https://demo-worker-030226.agalmic.workers.dev/capabilities?slug=') {
-      return requestRoute.fulfill({ json: { type: 'ce_worker_capabilities', version: 1, apiVersion: 1, bundle: null, features: [] } });
+      return requestRoute.fulfill({ json: LOCAL_WORKER_CAPABILITIES });
     }
     if (request.method() === 'GET' && LOCAL_SMOKE_IMAGE_URLS.has(request.url())) {
       return requestRoute.fulfill({ contentType: 'image/png', path: path.join(__dirname, '../client/public/favicon-32x32.png') });
@@ -224,6 +226,13 @@ async function installDemoWorkerFixtureRoutes(page, baseUrl, route) {
   });
 
   if (String(route || '').startsWith('/session/demo')) {
+    await page.route(
+      (url) => url.origin === DEMO_READY_WORKER_ORIGIN && url.pathname === '/capabilities' &&
+        url.searchParams.get('slug') === DEMO_READY_WORKER_SESSION_SLUG,
+      (requestRoute) => requestRoute.request().method() === 'GET'
+        ? requestRoute.fulfill({ json: LOCAL_WORKER_CAPABILITIES })
+        : requestRoute.fallback(),
+    );
     // Presence reads omit the query when the Worker already owns the session.
     // Match the exact path in both forms without touching writes or other Workers.
     await page.route(

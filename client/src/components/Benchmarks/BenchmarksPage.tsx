@@ -20,6 +20,18 @@ const MANIFEST_URL = buildPublicRoute('/benchmark-artifacts/manifest.json');
 const SHA256_PATTERN = /^[a-f0-9]{64}$/i;
 const BENCHMARK_HASH_PATTERN = /^#[a-z0-9][a-z0-9._~!$&'()*+,;=:@%/-]{0,255}$/i;
 
+// Archived reports link to Google Fonts. Use their CSS fallbacks when embedded
+// and keep the verified download untouched. Only scan the small document head.
+const embeddedReportHtml = (html: string): string => {
+  const end = html.indexOf('</head>');
+  if (end < 0) return html;
+  const head = html.slice(0, end).replace(
+    /<link\b[^>]*\bhref=["']https:\/\/fonts\.(?:googleapis|gstatic)\.com(?:\/[^"']*)?["'][^>]*>/gi,
+    '',
+  );
+  return head + html.slice(end);
+};
+
 const normalizeBenchmarkHash = (value: unknown): string => {
   const candidate = String(value || '');
   const hash = candidate.startsWith('#') ? candidate : `#${candidate}`;
@@ -182,7 +194,7 @@ const BenchmarksPage = () => {
       })
       .then((html) => {
         if (controller.signal.aborted) return;
-        setReportHtml(html);
+        setReportHtml(embeddedReportHtml(html));
         setLoading(false);
       })
       .catch((caught) => {

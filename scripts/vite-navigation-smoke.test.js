@@ -150,6 +150,9 @@ test('demo Worker smoke fixtures are local-only and match exact storage-list res
     ),
     false,
   );
+  const docsUrl = 'https://ce-demo-sh-481bb6cd0a81.agalmic.workers.dev/storage/list?resource=docsContext';
+  assert.equal(isDemoStorageListFixtureRequest(`${docsUrl}&role=context`), true);
+  assert.equal(isDemoStorageListFixtureRequest(`${docsUrl}&role=other`), false);
   assert.equal(
     isDemoStorageListFixtureRequest('https://other-worker.example/storage/list?resource=questions'),
     false,
@@ -196,6 +199,17 @@ test('local demo presence fixtures cover queryless reads and keep interview read
     const handlers = [];
     await installDemoWorkerFixtureRoutes({ route: async (pattern, handler) => handlers.push({ pattern, handler }) },
       'http://127.0.0.1:4173', route);
+    const capabilities = handlers.find(({ pattern }) => typeof pattern === 'function' && pattern(new URL(`${origin}/capabilities?slug=demo`)));
+    assert(capabilities);
+    assert.equal(capabilities.pattern(new URL(`${origin}/capabilities?slug=other`)), false);
+    for (const method of ['GET', 'POST']) {
+      const result = await capabilities.handler({
+        request: () => ({ method: () => method }),
+        fulfill: ({ json }) => json.type,
+        fallback: () => 'fallback',
+      });
+      assert.equal(result, method === 'GET' ? 'ce_worker_capabilities' : 'fallback');
+    }
     const presence = handlers.find(({ pattern }) => typeof pattern === 'function' && pattern(new URL(`${origin}/resource-presence`)));
     assert(presence, `${route} isolates the queryless resource-presence request`);
     assert(presence.pattern(new URL(`${origin}/resource-presence?session=demo`)));

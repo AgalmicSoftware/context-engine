@@ -100,6 +100,27 @@ describe('BenchmarksPage', () => {
     expect(global.fetch).toHaveBeenCalledTimes(1);
   });
 
+  it('uses the fallback styles for embedded reports after verifying the archived bytes', async () => {
+    const html = [
+      '<!doctype html><head><title>Benchmark preview</title>',
+      '<link href="https://fonts.googleapis.com/css?family=Poppins" rel="stylesheet" />',
+      '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>',
+      '<style>body { font-family: sans-serif }</style></head>',
+    ].join('');
+    installFetchMock(
+      jest
+        .fn()
+        .mockResolvedValueOnce(new Response(JSON.stringify({ ...manifest, reports: [reportEntry(html)] })))
+        .mockResolvedValueOnce(new Response(html)),
+    );
+
+    render(<BenchmarksPage />);
+
+    const frame = await screen.findByTestId('ce-benchmark-report-frame');
+    expect(frame.getAttribute('srcdoc')).not.toContain('https://fonts.');
+    expect(frame.getAttribute('srcdoc')).toContain('font-family: sans-serif');
+  });
+
   it('rejects a stale default report id', async () => {
     const html = '<p>fallback report</p>';
     installFetchMock(
