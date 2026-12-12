@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+### Site
+
+- Session Settings keeps unpublished questions and edits made during Save, including after a partial save. A template export includes file names even when Context is closed. Admin group loads ignore replies for an earlier selection.
+- Results uses the same filters for displayed counts, CSV and both response views in JSON. Switching to standalone questions drops the previous survey selection. Large and empty CSV downloads report their actual size in rows.
+- Storage listings must be complete before the browser removes cached records. Updating thousands of answers to one question now copies its response dictionaries once per merge. A cache initialization failure ends the loading state, and clearing badge data reports a failed removal.
+- Comparisons resolve answer revisions before applying clears. Imported choice limits apply in the editor and in comparisons. Removed the hidden Community chart and leaderboard work.
+
+### Session Worker and analysis
+
+- Generated views and browser reports sample eligible answers across questions and people. They show the sample size alongside eligible totals. Debate Atlas skips question summaries when the parent topic failed.
+- A reclaimed build takes a new reservation. Late results from the old run cannot replace it. Idle Results tabs check less often and fetch a snapshot when the build changes.
+- Recent activity considers every listing page and reads matching content in batches. Topic maps prefer meaningful tags, including non-English ones. Demo topics use synthetic records throughout.
+
+### MCP, terminal and benchmark
+
+- Review links and terminal answers respect rating steps. Terminal instructions reflect the question's scale, selection limit and credit budget.
+- MCP flags partial listings that can omit later edits and treats cleared allocations as blank in summaries. Benchmark comparisons honor imported choice limits and flag inconsistent older exports.
+
 ## [0.9.61] - 2026-12-11
 
 Fixes to who can do what on a Session Worker, a simpler `/new`, and Lit's new API host. The Session Worker, the site and the MCP package change; the MCP takes version 0.9.61.
