@@ -11,6 +11,8 @@ All notable changes to this project will be documented in this file.
 - Storage listings must be complete before the browser removes cached records. Updating thousands of answers to one question now copies its response dictionaries once per merge. A cache initialization failure ends the loading state, and clearing badge data reports a failed removal.
 - Comparisons resolve answer revisions before applying clears. Imported choice limits apply in the editor and in comparisons. Removed the hidden Community chart and leaderboard work.
 
+- **AI Opinions Benchmark.** The Wording view compares original and reversed answers, flags contradictory majorities separately from Unsure, and shares model comparisons by report version. Both `/benchmark` and `/benchmarks` open the report. The saved preview also gains Atlas navigation, model lists by answer and same-area Risk Matrix detail.
+
 ### Session Worker and analysis
 
 - Generated views and browser reports sample eligible answers across questions and people. They show the sample size alongside eligible totals. Debate Atlas skips question summaries when the parent topic failed.

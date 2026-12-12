@@ -59,6 +59,7 @@ const errors = [];
 const checks = [];
 try {
   const page = await browser.newPage();
+  page.setDefaultTimeout(10000);
   page.on('pageerror', (error) => errors.push(error.message));
   // Font downloads are not needed for functional checks; do not depend on a
   // remote CDN becoming available before an offline artifact can be inspected.
@@ -110,6 +111,52 @@ try {
     assert.equal(await tooltip.isVisible(), true);
     assert.match(await tooltip.textContent(), /Agree:.*Unsure:.*Disagree:/);
     await page.screenshot({ path: path.join(outDir, `${name}-beeswarm-hover.png`) });
+    await row.getByText('Models by answer', { exact: true }).click();
+    assert.ok(await row.locator('.questionAnswers[open]').count());
+    await page.getByRole('button', { name: 'Wording', exact: true }).click();
+    const wording = page.locator('#wording');
+    const original = wording.locator('details[open]').first();
+    await original.waitFor({ state: 'visible' });
+    assert.ok(await wording.evaluate(el => el.scrollWidth <= el.clientWidth + 1), `${name}: wording pane fits`);
+    if (report.participants.length > 1) {
+      const [a, b] = report.participants;
+      await wording.getByRole('combobox', { name: 'Model', exact: true }).selectOption(a.id);
+      await wording.getByRole('combobox', { name: 'Compare with', exact: true }).selectOption(b.id);
+      await wording.getByRole('combobox', { name: 'Sort by', exact: true }).selectOption('gap');
+      const shared = new URL(page.url());
+      const params = new URLSearchParams(shared.hash.split('?')[1]);
+      assert.equal(params.get('left'), a.id);
+      assert.equal(params.get('right'), b.id);
+      assert.equal(params.get('sort'), 'gap');
+      assert.equal(await original.locator('.wordingAnswer').count(), 2);
+      await page.reload();
+      await original.waitFor({ state: 'visible' });
+      assert.equal(await wording.getByRole('combobox', { name: 'Compare with', exact: true }).inputValue(), b.id);
+      assert.equal(await wording.getByRole('combobox', { name: 'Sort by', exact: true }).inputValue(), 'gap');
+      await page.screenshot({ path: path.join(outDir, `${name}-wording.png`) });
+      const second = wording.locator('details').nth(1);
+      if (await second.count()) {
+        await second.locator('summary').click();
+        await second.locator('.wordingAnswer').first().waitFor({ state: 'visible' });
+        await page.locator('[data-ce-open-raw-results]').click();
+        await page.locator('#snapshot-json').getByRole('button', { name: 'Close', exact: true }).click();
+        assert.equal(await wording.getByRole('combobox', { name: 'Compare with', exact: true }).inputValue(), b.id);
+        assert.equal(new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get('q'), await second.getAttribute('data-wording-number'));
+      }
+      await wording.getByRole('button', { name: 'Reset' }).click();
+      assert.equal(await wording.getByRole('combobox', { name: 'Model', exact: true }).inputValue(), '');
+    }
+    await page.getByRole('button', { name: 'Risk Matrix', exact: true }).click();
+    const diagonal = page.getByTestId('ce-risk-matrix-cell-safety-vs-safety');
+    await diagonal.click();
+    await page.getByTestId('ce-risk-matrix-modal').waitFor({ state: 'visible' });
+    await page.keyboard.press('Escape');
+    assert.equal(await diagonal.evaluate(el => document.activeElement === el), true);
+    const grid = page.getByTestId('ce-risk-matrix-subgrid');
+    assert.equal(await grid.getByRole('heading').innerText(), 'Safety x Safety');
+    await grid.getByRole('button').first().click();
+    await page.getByTestId('ce-risk-matrix-modal').waitFor({ state: 'visible' });
+    await page.keyboard.press('Escape');
     await page.locator('[data-ce-report-view-mode="breakdown"]').click();
     const questionSelect = page.getByTestId('ce-breakdown-question-select');
     const options = await questionSelect.locator('option').evaluateAll((items) => items.map((option) => ({ value: option.value, text: option.textContent })));
@@ -158,6 +205,7 @@ try {
     await count.fill('2');
     await count.dispatchEvent('change');
     assert.match(await page.locator('[data-ce-opinion-group-status]').textContent(), /exploratory manual K-medoids/);
+    await page.locator('summary[aria-label="Graph settings"]').click();
     await page.locator('[data-ce-cluster-auto]').click();
     assert.match(await page.locator('[data-ce-opinion-group-status]').textContent(), /exploratory automatically generated/);
   }
@@ -185,6 +233,42 @@ try {
   assert.match(await unavailableTooltip.textContent(), /Observed answer distribution unavailable/);
   assert.doesNotMatch(await unavailableTooltip.textContent(), /Agree:/);
   await page.screenshot({ path: path.join(outDir, 'desktop-incomplete-legacy-hover.png') });
+  if (args.app) {
+    const url = new URL('/benchmark', args.app);
+    await page.goto(url.href, { waitUntil: 'domcontentloaded' });
+    const frame = page.getByTestId('ce-benchmark-report-frame').contentFrame();
+    const jump = frame.locator('.wordingJump').first();
+    await jump.waitFor({ state: 'visible', timeout: 60000 });
+    await jump.click();
+    const pane = frame.locator('#wording');
+    const select = name => pane.getByRole('combobox', { name, exact: true });
+    await select('Model').selectOption({ index: 1 });
+    await select('Compare with').selectOption({ index: 2 });
+    await select('Show').selectOption('conflict');
+    await page.waitForURL(link => link.hash.includes('show=conflict'));
+    const shared = new URL(page.url());
+    assert.ok(shared.searchParams.get('report'));
+    const expected = [await select('Model').inputValue(), await select('Compare with').inputValue()];
+    shared.pathname = '/benchmarks';
+    // Observe the selected text without modifying the system clipboard.
+    await pane.evaluate(el => document.addEventListener('copy', event => {
+      event.preventDefault();
+      el.dataset.copied = document.activeElement.value;
+    }, { once: true }));
+    await pane.getByRole('button', { name: 'Copy comparison link' }).click();
+    const copied = await pane.getAttribute('data-copied');
+    assert.equal(copied, shared.href);
+    await page.goto(copied, { waitUntil: 'domcontentloaded' });
+    await pane.locator('.wordingConflict').first().waitFor({ state: 'visible', timeout: 30000 });
+    assert.deepEqual([await select('Model').inputValue(), await select('Compare with').inputValue()], expected);
+    assert.equal(await select('Show').inputValue(), 'conflict');
+    assert.match(await pane.locator('[data-pair-stats]').innerText(), /similarity across 200 questions/);
+    assert.equal(await pane.locator('.wordingEdition').innerText(), 'Development preview');
+    await page.screenshot({ path: path.join(outDir, 'app-comparison.png') });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await pane.getByRole('button', { name: 'Copy comparison link' }).scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(outDir, 'app-comparison-mobile.png') });
+  }
   assert.deepEqual(errors, [], 'report runtime errors');
   await writeFile(path.join(outDir, 'browser-checks.json'), `${JSON.stringify({ checks, runtimeErrors: errors, screenshots: outDir }, null, 2)}\n`);
   console.log(`Browser report checks passed at 1280px, 653px, 390px and 320px; evidence: ${outDir}`);

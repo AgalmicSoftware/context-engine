@@ -42,6 +42,8 @@ export function isStaticNonCacheRoute(path: string) {
     path === '/posts' ||
     path === '/posts/' ||
     path.startsWith('/posts/') ||
+    path === '/benchmark' ||
+    path === '/benchmark/' ||
     path === '/benchmarks' ||
     path === '/benchmarks/' ||
     path === '/contracts' ||

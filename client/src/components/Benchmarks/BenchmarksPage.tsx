@@ -18,7 +18,13 @@ type BenchmarkManifest = {
 
 const MANIFEST_URL = buildPublicRoute('/benchmark-artifacts/manifest.json');
 const SHA256_PATTERN = /^[a-f0-9]{64}$/i;
-const BENCHMARK_HASH_PATTERN = /^#[a-z0-9][a-z0-9._~!$&'()*+,;=:@%/-]{0,255}$/i;
+const BENCHMARK_HASH_PATTERN = /^#[a-z0-9][a-z0-9._~!$&'()*+,;=:@%/?-]{0,2047}$/i;
+
+const reportLink = (id: string) => {
+  const url = new URL(buildPublicRoute('/benchmarks'), window.location.origin);
+  url.searchParams.set('report', id);
+  return url.href;
+};
 
 // Archived reports link to Google Fonts. Use their CSS fallbacks when embedded
 // and keep the verified download untouched. Only scan the small document head.
@@ -35,7 +41,8 @@ const embeddedReportHtml = (html: string): string => {
 const normalizeBenchmarkHash = (value: unknown): string => {
   const candidate = String(value || '');
   const hash = candidate.startsWith('#') ? candidate : `#${candidate}`;
-  return BENCHMARK_HASH_PATTERN.test(hash) ? hash : '';
+  // The site router can encode the fragment separator on a fresh navigation.
+  return BENCHMARK_HASH_PATTERN.test(hash) ? hash.replace(/^#wording%3f/i, '#wording?') : '';
 };
 
 const isSafeArtifactName = (value: string): boolean => /^[a-z0-9][a-z0-9._-]*$/i.test(value) && !value.includes('..');
@@ -46,6 +53,7 @@ const isValidReportEntry = (entry: BenchmarkReportEntry): boolean =>
   typeof entry.title === 'string' &&
   typeof entry.topic === 'string' &&
   ['development-preview', 'released'].includes(entry.publicationStatus) &&
+  typeof entry.generatedAt === 'string' &&
   !Number.isNaN(Date.parse(entry.generatedAt)) &&
   Number.isInteger(entry.questionCount) &&
   entry.questionCount > 0 &&
@@ -142,6 +150,7 @@ const BenchmarksPage = () => {
     reportFrameRef.current?.contentWindow?.postMessage(
       {
         type: 'ce-benchmark-config',
+        reportUrl: reportLink(selectedReport.id),
         downloadUrl: selectedArtifact.url,
         downloadFilename: selectedReport.artifact,
       },
@@ -154,11 +163,13 @@ const BenchmarksPage = () => {
     setLoading(true);
     loadManifest(controller.signal)
       .then((nextManifest) => {
-        const defaultReportId = nextManifest.reports.some((report) => report.id === nextManifest.defaultReportId)
-          ? nextManifest.defaultReportId
-          : nextManifest.reports[0].id;
+        if (controller.signal.aborted) return;
+        const id = new URLSearchParams(window.location.search).get('report') ?? nextManifest.defaultReportId;
+        if (!nextManifest.reports.some((report) => report.id === id)) {
+          throw new Error(tr('The requested benchmark version is unavailable.'));
+        }
         setManifest(nextManifest);
-        setSelectedId(defaultReportId);
+        setSelectedId(id);
         setError('');
       })
       .catch((caught) => {
@@ -214,12 +225,15 @@ const BenchmarksPage = () => {
       }
       if (event.data?.type !== 'ce-benchmark-hash-change') return;
       const hash = normalizeBenchmarkHash(event.data.hash);
-      if (!hash || window.location.hash === hash) return;
-      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${hash}`);
+      if (!hash || !selectedReport) return;
+      const url = new URL(window.location.href);
+      url.searchParams.set('report', selectedReport.id);
+      url.hash = hash;
+      if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url.href);
     };
     window.addEventListener('message', handleReportMessage);
     return () => window.removeEventListener('message', handleReportMessage);
-  }, [downloadSelectedArtifact]);
+  }, [downloadSelectedArtifact, selectedReport]);
 
   const showReportChooser = (manifest?.reports.length || 0) > 1;
 
@@ -231,12 +245,16 @@ const BenchmarksPage = () => {
             <span>{tr('Benchmark report')}</span>
             <select
               value={selectedId}
-              onChange={(event) => setSelectedId(event.target.value)}
+              onChange={(event) => {
+                const id = event.target.value;
+                window.history.replaceState(window.history.state, '', reportLink(id));
+                setSelectedId(id);
+              }}
               aria-label={tr('Benchmark report')}
             >
               {(manifest?.reports || []).map((report) => (
                 <option key={report.id} value={report.id}>
-                  {report.title}
+                  {report.title} ({report.generatedAt.slice(0, 10)}, {report.id})
                 </option>
               ))}
             </select>
@@ -253,6 +271,7 @@ const BenchmarksPage = () => {
           <div className={styles.error} role="alert">
             <strong>{tr('Report unavailable')}</strong>
             <span>{error}</span>
+            <a href={buildPublicRoute('/benchmarks')}>{tr('Open default report')}</a>
           </div>
         ) : null}
         {reportHtml ? (

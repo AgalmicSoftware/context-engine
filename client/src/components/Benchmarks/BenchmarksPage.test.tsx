@@ -40,7 +40,7 @@ describe('BenchmarksPage', () => {
 
   afterEach(() => {
     global.fetch = originalFetch;
-    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+    window.history.replaceState(null, '', '/');
     jest.restoreAllMocks();
   });
 
@@ -64,6 +64,40 @@ describe('BenchmarksPage', () => {
     expect(frame).toHaveAttribute('srcdoc', expect.stringContaining('Benchmark preview'));
     expect(global.fetch).toHaveBeenNthCalledWith(1, '/benchmark-artifacts/manifest.json', expect.any(Object));
     expect(global.fetch).toHaveBeenNthCalledWith(2, '/benchmark-artifacts/preview.html', expect.any(Object));
+  });
+
+  it('pins a shared comparison to its report even after a default change and clears it on switching', async () => {
+    const other = reportEntry('<p>other</p>', { id: 'other', artifact: 'other.html' });
+    window.history.replaceState(null, '', '/benchmark?report=other#wording%3Fleft=a&right=b');
+    installFetchMock(
+      jest
+        .fn()
+        .mockResolvedValueOnce(new Response(JSON.stringify({ ...manifest, reports: [...manifest.reports, other] })))
+        .mockResolvedValueOnce(new Response('<p>other</p>'))
+        .mockResolvedValueOnce(new Response(previewHtml)),
+    );
+    render(<BenchmarksPage />);
+    const frame = (await screen.findByTestId('ce-benchmark-report-frame')) as HTMLIFrameElement;
+    expect(frame.srcdoc).toBe('<p>other</p>');
+    const post = jest.spyOn(frame.contentWindow as Window, 'postMessage').mockImplementation(() => {});
+    fireEvent.load(frame);
+    expect(post).toHaveBeenCalledWith({ type: 'ce-benchmark-set-hash', hash: '#wording?left=a&right=b' }, '*');
+    expect(post).toHaveBeenCalledWith(
+      expect.objectContaining({ reportUrl: `${window.location.origin}/benchmarks?report=other` }),
+      '*',
+    );
+    fireEvent.change(screen.getByLabelText('Benchmark report'), { target: { value: 'preview' } });
+    await waitFor(() => expect(screen.getByTestId('ce-benchmark-report-frame')).toHaveAttribute('srcdoc', previewHtml));
+    expect(window.location.search).toBe('?report=preview');
+    expect(window.location.hash).toBe('');
+  });
+
+  it('does not silently substitute a different edition for a missing version', async () => {
+    window.history.replaceState(null, '', '/benchmarks?report=missing');
+    installFetchMock(jest.fn().mockResolvedValueOnce(new Response(JSON.stringify(manifest))));
+    render(<BenchmarksPage />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('requested benchmark version is unavailable');
+    expect(global.fetch).toHaveBeenCalledTimes(1);
   });
 
   it('shows an actionable error when the report artifact is missing', async () => {
@@ -285,6 +319,7 @@ describe('BenchmarksPage', () => {
     expect(postMessage.mock.calls).toContainEqual([
       {
         type: 'ce-benchmark-config',
+        reportUrl: `${window.location.origin}/benchmarks?report=preview`,
         downloadUrl: '/benchmark-artifacts/preview.html',
         downloadFilename: 'preview.html',
       },

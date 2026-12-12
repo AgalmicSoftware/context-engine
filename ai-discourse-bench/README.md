@@ -38,6 +38,9 @@ coverage, release, persona, and analysis-provenance rules.
   banks without changing the Results views. Preview reports are marked `noindex`.
 - **Polis report:** question-level and model-level agreement/disagreement,
   including a beeswarm-style consensus/difference view.
+- **Wording:** sort paired prompts by shift, contradictory majorities or Unsure
+  share. Select one model or compare two, including their largest stance gaps.
+  The answer counts face each prompt as asked, not the normalized scale.
 - **Participant graph:** models as participant nodes positioned by opinion
   profile similarity, with similarity/difference edges.
 - **Breakdown view:** collapsible model cohorts by traits.
@@ -460,8 +463,22 @@ preview-only until the deferred bank-validation work is complete.
 
 ### Publish To The Context Engine Route
 
-The Context Engine client serves benchmark artifacts at `/benchmarks`. Publish
-a built report into the client artifact directory with:
+The Context Engine client serves benchmark artifacts at `/benchmarks` (also
+`/benchmark`). A link such as `/benchmarks?report=model-opinions-bench-development-preview#wording?q=16`
+pins an edition and a question. **Copy comparison link** also preserves the
+selected models, filter and ordering. The report ID identifies one saved
+dataset. Publish each new dataset under a new ID and keep previous entries
+and artifacts available. A missing edition does not fall back to the default.
+
+To update the standalone UI of the existing preview without changing its
+saved measurements, run these commands from `ai-discourse-bench/`:
+
+```bash
+npm run publish:static -- --refresh-preview model-opinions-bench-development-preview --out-dir ../client/public/benchmark-artifacts
+npm run check:static-publication
+```
+
+Publish a built report into the client artifact directory with:
 
 ```bash
 npm run publish:static -- \
@@ -642,7 +659,9 @@ desktop, mobile, and narrow-mobile marker geometry, keyboard/hover tooltips,
 group controls, and unavailable-data views. Screenshots and a JSON check report
 are saved there. Pass `--report /absolute/path/report.json` to also inspect a
 saved report; the missing-data fixtures always run. Font downloads are disabled
-in this offline check.
+in this offline check. Add `--app http://127.0.0.1:3000` to exercise the
+embedded preview, copy a comparison link and reopen it through the canonical
+route against a running client.
 
 ### Observed answers and mean stances
 

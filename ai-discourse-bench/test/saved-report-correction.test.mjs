@@ -5,8 +5,9 @@ import { gunzipSync } from 'node:zlib';
 import { buildStaticReportPublication } from '../scripts/publish-static-report.mjs';
 import { buildSecondPassAnalysisInput } from '../src/analysis-export.mjs';
 import { buildContextEngineBenchmarkDataset } from '../src/ce-native-export.mjs';
-import { hashJson } from '../src/provenance.mjs';
+import { hashJson, sha256 } from '../src/provenance.mjs';
 import { renderHtmlReport } from '../src/render-html.mjs';
+import { wordingResults } from '../src/wording-view.mjs';
 import { correctSavedReportDistributions } from '../src/saved-report-correction.mjs';
 import { buildResultsReport } from '../src/scoring.mjs';
 
@@ -144,6 +145,16 @@ test('checked-in corrected preview preserves its historical cells, intervals, an
   assert.equal(report.polisReport.byModel['gpt-oss-120b'].meanStance.mixedOrUnsureRate, 0.235);
   assert.equal(report.polisReport.responseDistributionVersion, 1);
   assert.ok(html.includes('data-ce-benchmark-saved-correction'));
+  const rows = wordingResults(report, report.participants);
+  assert.equal(rows.filter(row => row.shift >= 0.5).length, 112);
+  assert.equal(rows.filter(row => row.shift === 2).length, 4);
+  const example = rows.find(row => row.question.id === 'aidb_0016');
+  assert.equal(example.contradictions, 5);
+  assert.equal(example.unsure, 0);
+  assert.ok(example.answers.every(answer => answer.pattern === 'Agrees with both'));
+  assert.ok(html.includes('data-ce-report-view-mode="wording"'));
+  assert.ok(html.includes('data-ce-report-view-mode="debate-atlas" aria-pressed="false" title="Atlas"'));
+  assert.equal(sha256(html), sha256(renderHtmlReport(report)), 'refresh the saved preview after renderer changes');
 });
 
 test('legacy means rounded from validated cell means remain correctable with invalid attempts', () => {

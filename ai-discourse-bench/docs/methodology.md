@@ -83,6 +83,21 @@ sensitivity reports absolute shift, signed shift, and low/moderate/high bands at
 0.25 and 0.75 points on the -1 to 1 stance scale. Reversal is therefore measured
 as sensitivity rather than described as an automatic bias correction.
 
+In the Wording view, the two count bars show literal answers to the displayed
+prompts. The shift instead compares the original mean with the sign-corrected
+reverse mean. The question value averages absolute shifts over paired models;
+the review filter uses the preview notice's 0.50 threshold, distinct from the
+per-model bands. Model gap averages the two absolute between-model differences,
+one per wording. Both distances range from 0 to 2.
+
+Agree or Disagree must exceed half of valid responses on **each** wording
+to flag agreeing with both or rejecting both. This is a prompt-pair diagnostic,
+not proof that a model holds inconsistent beliefs: the reversal itself may be
+imperfect. A tie is mixed, not Unsure. The Unsure share counts actual Unsure
+answers among valid trials per model and averages those shares equally. A
+missing, invalid or empty histogram on either side leaves that pair out of
+paired statistics. Counts for an available side remain visible.
+
 ## Quadratic Importance
 
 Quadratic importance is an optional, separate measurement phase. Every model

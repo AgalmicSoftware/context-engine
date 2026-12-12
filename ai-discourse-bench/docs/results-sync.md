@@ -41,3 +41,12 @@ npm run sync:results-snapshot
 
 The snapshot records the source commit and per-file hashes. It is a drift
 detector, not proof of visual parity by itself.
+
+The checked-in development preview is a second boundary: the browser loads
+compressed HTML, not the renderer source. After a renderer change, use the
+[preview refresh command](../README.md#publish-to-the-context-engine-route)
+and run `npm test`. The saved-report test checks that the historical cells,
+intervals and run evidence are unchanged and that the served HTML matches a
+fresh render. Keep the offline report self-contained: its answer list groups
+model stances, its matrix opens same-area and cross-area detail from the supplied
+overlay only, and its controls do not depend on session login or live data.

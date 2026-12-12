@@ -134,11 +134,24 @@ const publishWithCli = async (input, requireRelease, exercise) => {
     const verify = () => execFileSync(process.execPath, [
       new URL('../scripts/verify-static-publication.mjs', import.meta.url).pathname, outDir,
     ], { encoding: 'utf8', stdio: 'pipe' });
-    await exercise({ publish, verify, outDir });
+    await exercise({ publish, verify, outDir, reportPath, htmlPath });
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
 };
+
+test('an edition can be re-rendered but cannot silently change the data behind a shared link', async () => {
+  const original = publicationFixture(false, false);
+  await publishWithCli(original, false, async ({ publish, verify, reportPath, htmlPath }) => {
+    publish();
+    publish();
+    const changed = { ...original, generatedAt: '2026-12-01T00:00:00Z' };
+    await writeFile(reportPath, JSON.stringify(changed));
+    await writeFile(htmlPath, renderHtmlReport(changed));
+    assert.throws(publish, /already identifies different data/);
+    assert.match(verify(), /verified 1 benchmark publication/);
+  });
+});
 
 for (const [name, ready, release] of [['ordinary preview', false, false], ['release-ready preview', true, false], ['explicit release', true, true]]) {
   test(`the real publisher and verifier agree on ${name}`, async () => {

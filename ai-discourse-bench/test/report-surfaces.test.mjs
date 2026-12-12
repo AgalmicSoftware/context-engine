@@ -2363,7 +2363,8 @@ test('report renders models as participants in a OnePageSession-style results sh
   assert.match(html, />Y \/ X</);
   assert.equal((html.match(/data-testid="ce-risk-matrix-header-x-/g) || []).length, 10);
   assert.equal((html.match(/data-testid="ce-risk-matrix-header-y-/g) || []).length, 10);
-  assert.equal((html.match(/class="riskMatrixCell cell riskMatrixDiagonalCell diagonalCell"/g) || []).length, 10);
+  assert.equal((html.match(/data-ce-ai-analysis-target="risk-matrix-cell"/g) || []).length >= 100, true);
+  assert.match(html, /data-testid="ce-risk-matrix-cell-safety-vs-safety"/);
   assert.match(html, /data-testid="ce-risk-matrix-header-x-safety"/);
   assert.match(html, /data-testid="ce-risk-matrix-header-x-capabilities"/);
   assert.match(html, /data-testid="ce-risk-matrix-header-x-governance"/);
@@ -2392,13 +2393,13 @@ test('report renders models as participants in a OnePageSession-style results sh
   assert.match(html, /document\.body\.removeAttribute\('data-ce-risk-matrix-modal-open'\)/);
   assert.match(html, /function openRiskMatrixModal\(point\)/);
   assert.match(html, /renderRiskCommentGroup\('Opportunities', opportunities, 'opportunity'/);
-  assert.match(html, /document\.querySelectorAll\('\[data-ce-risk-matrix-cell\]'\)\.forEach/);
+  assert.match(html, /selectRiskAreas\(point.dataset.riskCategoryX, point.dataset.riskCategoryY\)/);
   assert.match(html, /class="riskMatrixCell cell riskMatrixHeaderCell headerCell axisTop activeHeaderCell"/);
   assert.match(html, /riskMatrixHeaderCell headerCell riskMatrixRowHeader axisLeft activeHeaderCell/);
   assert.match(html, /class="riskMatrixCell cell riskMatrixGridCell gridCell/);
   assert.doesNotMatch(html, /opportunity balance \+/);
   assert.doesNotMatch(html, /risk balance -/);
-  assert.doesNotMatch(html, /riskMatrixGridCellLinked gridCellLinked/);
+  assert.doesNotMatch(html, /class="riskMatrixCell cell [^"]*riskMatrixGridCellLinked/);
   assert.match(html, /data-testid="ce-risk-matrix-subheader-x-/);
   assert.match(html, /data-testid="ce-risk-matrix-subheader-y-/);
   assert.match(html, /data-testid="ce-risk-matrix-subgrid"/);
