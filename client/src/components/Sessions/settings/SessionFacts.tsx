@@ -4,11 +4,13 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { buildSessionSettingsDraft } from './sessionSettingsEdits';
 import { summarizeAccess, summarizeHosting, summarizeResults } from '../setup/SetupPolicySections';
 import { summarizeGroups, summarizeParticipation } from '../setup/SetupContentSections';
-import { buildSessionWizardAdminUrl } from '../sessionWizardUrlSupport';
+import { PUBLIC_WORKER_AI_FIELDS, PUBLIC_WORKER_CONFIG_FIELDS } from '@ce-shared/workerSessionPublicConfig.mjs';
+import { buildSessionWizardAdminUrl, buildSessionWizardSessionUrl } from '../sessionWizardUrlSupport';
 import {
   isSessionAdmin,
   listSessionAdmins,
   resolveSessionCapabilityProjection,
+  type SessionAdmin,
 } from '../../../utilities/session/sessionCapabilityProjection';
 import { readWorkerReleaseLabel } from '../../../domains/worker/workerRelease';
 import { toStr } from '../../../utilities/shared/primitives.js';
@@ -26,11 +28,14 @@ const shortAddress = (address: string) => `${address.slice(0, 6)}…${address.sl
  * The lines everyone sees about a session, from what the site already holds for them: the public settings (on
  * chain, the registry's metadata) and the Worker's release. A private session's Worker sends someone it doesn't
  * admit only what signing in needs, so only the lines that come from those settings show. A line with nothing to
- * say is left out.
+ * say is left out, and so are the lines a mode profile the site can't read would decide.
  */
 export const buildSessionFacts = (config: unknown, release = ''): SessionFact[] => {
   const draft = buildSessionSettingsDraft(config);
   const shell = !!asRecord(config).privateSession;
+  const capabilities = resolveSessionCapabilityProjection(config);
+  const profileRead = capabilities.isWorkerCanonical || capabilities.isRegistryCanonical;
+  const fromProfile = (summarize: () => string) => (profileRead ? summarize() : '');
   const admins = listSessionAdmins(config);
   const others = admins.length - 1;
   // Where each answer may be encrypted on its own, "not encrypted" alone would mislead.
@@ -50,15 +55,18 @@ export const buildSessionFacts = (config: unknown, release = ''): SessionFact[] 
             })
           : shortAddress(admins[0].address),
     },
-    { key: 'hosting', label: tr('Runs on'), value: summarizeHosting(draft, release) },
+    { key: 'hosting', label: tr('Runs on'), value: fromProfile(() => summarizeHosting(draft, release)) },
     {
       key: 'access',
       label: tr('Access and identity'),
-      value: [summarizeAccess(draft), answersMayBeEncrypted ? tr('each answer can be encrypted') : '']
+      value: [
+        fromProfile(() => summarizeAccess(draft)),
+        answersMayBeEncrypted ? tr('each answer can be encrypted') : '',
+      ]
         .filter(Boolean)
         .join(' · '),
     },
-    { key: 'results', label: tr('Results visibility'), value: summarizeResults(draft) },
+    { key: 'results', label: tr('Results visibility'), value: fromProfile(() => summarizeResults(draft)) },
     { key: 'participation', label: tr('Participation'), value: shell ? '' : summarizeParticipation(draft) },
     { key: 'groups', label: tr('Groups'), value: shell ? '' : summarizeGroups(draft) },
   ];
@@ -74,12 +82,41 @@ export const describeSessionRole = (config: unknown, account: unknown): string =
   return role === 'full' ? tr('You’re a full admin.') : '';
 };
 
-/** The console's address for a session: an on-chain session's names no Worker, as the registry names it. */
+/** An admin's role, as the About page lists the admins. */
+export const describeAdminRole = (role: SessionAdmin['role']): string =>
+  role === 'registry' ? tr('Registry admin') : role === 'original' ? tr('Original admin') : tr('Full admin');
+
+/**
+ * What the About page shows: the fields the Worker sends anyone, with only the public parts of `ai`, and nothing of
+ * the agents' HTTP settings. An on-chain session's metadata goes through the same cut, keeping the registry's facts.
+ */
+export const publicSessionSettings = (config: unknown): Record<string, unknown> => {
+  const source = asRecord(config);
+  const pick = (from: Record<string, unknown>, keys: readonly string[]) =>
+    Object.fromEntries(keys.filter((key) => Object.hasOwn(from, key)).map((key) => [key, from[key]]));
+  const settings = pick(
+    source,
+    PUBLIC_WORKER_CONFIG_FIELDS.filter((key) => key !== 'agentHttp'),
+  );
+  if (Object.hasOwn(source, 'ai')) settings.ai = pick(asRecord(source.ai), PUBLIC_WORKER_AI_FIELDS);
+  return { ...settings, ...pick(source, ['__registry', 'privateSession']) };
+};
+
+// An on-chain session's links name no Worker: the registry names it.
+const linkWorker = (config: unknown) =>
+  resolveSessionCapabilityProjection(config).isWorkerCanonical ? asRecord(config).corsWorkerUrl : '';
+
+/** The console's address for a session. */
 export const buildSessionConsoleUrl = (sessionSlug: string, config: unknown): string =>
-  buildSessionWizardAdminUrl({
-    sessionSlug,
-    workerOrigin: resolveSessionCapabilityProjection(config).isWorkerCanonical ? asRecord(config).corsWorkerUrl : '',
-  });
+  buildSessionWizardAdminUrl({ sessionSlug, workerOrigin: linkWorker(config) });
+
+/** The About page's address for a session. */
+export const buildSessionAboutUrl = (sessionSlug: string, config: unknown): string => {
+  const [path, query] = buildSessionWizardSessionUrl({ slug: sessionSlug, workerOrigin: linkWorker(config) }).split(
+    '?',
+  );
+  return path ? `${path}/about${query ? `?${query}` : ''}` : '';
+};
 
 /** The Worker's release, read once from its public capabilities; empty while unknown or for a session without one. */
 export const useWorkerRelease = (sessionSlug: string, config: unknown, fetchImpl?: typeof fetch): string => {
@@ -128,8 +165,8 @@ export const SessionFactsCard = ({ sessionSlug, sessionConfig, account = '', des
       {role ? <p className={styles.role}>{role}</p> : null}
       {description ? <p className={styles.description}>{description}</p> : null}
       <SessionFactsList facts={facts} />
-      {isSessionAdmin(sessionConfig, account) ? (
-        <div className={styles.actions}>
+      <div className={styles.actions}>
+        {isSessionAdmin(sessionConfig, account) ? (
           <a
             data-app-link
             data-ce-control-appearance="raised"
@@ -139,8 +176,18 @@ export const SessionFactsCard = ({ sessionSlug, sessionConfig, account = '', des
           >
             {tr('Open console')}
           </a>
-        </div>
-      ) : null}
+        ) : (
+          <a
+            data-app-link
+            data-ce-control-appearance="raised"
+            className={setupStyles.button}
+            href={buildSessionAboutUrl(sessionSlug, sessionConfig)}
+            data-testid="ce-session-facts-about"
+          >
+            {tr('Open page')}
+          </a>
+        )}
+      </div>
     </div>
   );
 };

@@ -550,6 +550,21 @@ describe('createSessionPathResolverController', () => {
     expect(controller.getIdStatus('0xabc').isPending).toBe(false);
   });
 
+  it.each(['settings', 'about'])('keeps a session id’s %s page at its own path', async (page) => {
+    const sessionId = '0xabc';
+    const controller = createSessionPathResolverController(makeHost());
+    const replaceStateSpy = jest.spyOn(window.history, 'replaceState');
+
+    setWindowPath(`/session/0xabc/${page}`);
+    replaceStateSpy.mockClear();
+    sessionRegistryModule.sessionRegistryUtils.fetchSessionFromRegistry.mockResolvedValue({ sessionId, slug: 'alpha' });
+
+    controller.resolveId(sessionId);
+    await flushMicrotasks();
+
+    expect(replaceStateSpy).not.toHaveBeenCalled();
+  });
+
   it('resolves slugs, bumps the nonce, and does not rewrite the URL', async () => {
     const host = makeHost();
     const controller = createSessionPathResolverController(host);

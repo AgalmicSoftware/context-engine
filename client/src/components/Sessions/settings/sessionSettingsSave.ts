@@ -1,6 +1,8 @@
 import { adminSessionRegistryPorts } from '../../../domains/sessions/registry/sessionRegistryAdminPorts';
 import { buildSignedAdminActionAuth } from '../../../utilities/worker/workerAuth';
 import { postSignedAdminWorkerRequest } from '../../../utilities/worker/signedAdminWorkerRequest';
+import { heldSessionToken } from '../../../utilities/worker/workerAuthTokenCache';
+import { fetchWorkerCanonicalSessionBootstrap } from '../../../utilities/session/sessionWorkerDiscovery';
 import { asRecord, text } from '../setup/setupSectionTypes';
 import {
   buildOnChainSessionMetadata,
@@ -35,6 +37,24 @@ const messageOf = (error: unknown, fallback: string) => (error instanceof Error 
 // Signed POSTs to /admin/set-config, then /admin/set-limits, each retried
 // only for the Worker's nonce races (postSignedAdminWorkerRequest). Resolves
 // to '' when all is saved, or to why the limits weren't when the patch was.
+// The Worker's own copy of a Worker-hosted session's settings. A private session sends its members and admins the
+// whole config only with the sign-in this tab holds, and anyone else its shell.
+export const fetchSessionSettingsBootstrap = ({
+  sessionSlug,
+  workerOrigin,
+  fetchImpl,
+}: {
+  sessionSlug: string;
+  workerOrigin: string;
+  fetchImpl?: typeof fetch;
+}) =>
+  fetchWorkerCanonicalSessionBootstrap({
+    sessionSlug,
+    workerQueryValue: workerOrigin,
+    memberToken: heldSessionToken,
+    ...(fetchImpl ? { fetchImpl } : {}),
+  });
+
 export const saveSessionSettings = async ({
   workerOrigin,
   sessionSlug,

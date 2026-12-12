@@ -13,7 +13,6 @@ import { sessionTemplateFromDraft } from '@ce-shared/sessionTemplate.mjs';
 import {
   SetupBasicsSection,
   SetupContextSection,
-  sessionLinksReadChars,
   SetupGroupsSection,
   SetupParticipationSection,
   SetupQuestionsSection,
@@ -40,31 +39,9 @@ import {
   isSessionAdmin,
   resolveSessionCapabilityProjection,
 } from '../../../utilities/session/sessionCapabilityProjection';
-import {
-  fetchWorkerCanonicalSessionBootstrap,
-  resolveWorkerCanonicalSessionIdHex,
-} from '../../../utilities/session/sessionWorkerDiscovery';
+import { resolveWorkerCanonicalSessionIdHex } from '../../../utilities/session/sessionWorkerDiscovery';
 import { upsertWorkerCanonicalSessionBootstrap } from '../../../utilities/session/sessionWorkerConfigCache';
 import { describeWorkerModeError, listSessionModeConflicts } from '../../../utilities/session/sessionModeRuleMessages';
-import {
-  readWorkerCountsAiLimit,
-  readWorkerRunsWorkersAi,
-  readWorkerHasAnalysisCard,
-  readWorkerSessionAgentOptions,
-  readWorkerKeepsDraftText,
-  readWorkerTakesDataNote,
-  readWorkerTakesVoiceContext,
-  readWorkerTakesQuestionOrder,
-  readWorkerTakesGptLive11,
-  readWorkerReleaseLabel,
-  readWorkerKeepsContextCards,
-  readWorkerShowsPublicNames,
-  readWorkerReadsSessionLinks,
-  readWorkerHasAgentSignIn,
-  readWorkerTakesManualInput,
-  readWorkerTakesFeedback,
-} from '../../../domains/worker/workerRelease';
-import { workerOffersGroupJoinChoices } from '@ce-shared/workerGroupJoin.mjs';
 import {
   applyTemplateToSessionSettingsDraft,
   buildSessionSettingsDraft,
@@ -73,14 +50,13 @@ import {
   rebaseSessionSettingsDraft,
   usesSbtDefaults,
   workerMergesAi,
-  workerAnswersSessionAgent,
-  workerShowsMemberResults,
   workerTakesResultsAdmins,
   type SessionSettingsSave,
 } from './sessionSettingsEdits';
 import { contractsNeedChecking, describeChain, readRegistryFacts } from './sessionSettingsChain';
 import {
   ON_CHAIN_SAVE_STEPS,
+  fetchSessionSettingsBootstrap,
   saveOnChainSessionSettings,
   saveSessionSettings,
   syncOnChainSessionWorker,
@@ -88,6 +64,8 @@ import {
   type OnChainSaveStepState,
   type OnChainWorkerSync,
 } from './sessionSettingsSave';
+import SessionAboutView from './SessionAboutView';
+import { settingsSectionSupport, useSessionSettingsWorker } from './sessionSettingsWorker';
 import { SettingsAiSection } from './SettingsAiSection';
 import { SettingsChainFacts, SettingsChainFields } from './SettingsChainFields';
 import SettingsFeedbackPanel from './SettingsFeedbackPanel';
@@ -95,9 +73,7 @@ import {
   SettingsContextCardsField,
   SettingsFeedbackField,
   SettingsNamesPublicField,
-  SettingsAgentParticipationField,
-  SettingsAgentSignInLinksField,
-  SettingsManualInputField,
+  SettingsAgentsSection,
   SettingsQuestionListFields,
   SettingsSbtFields,
 } from './SettingsListFields';
@@ -122,6 +98,8 @@ type SessionSettingsPageProps = {
   workerOrigin?: string;
   /** Overrides the network read, for tests. */
   fetchImpl?: typeof fetch;
+  /** /session/<slug>/about: the settings to read, for everyone the session admits, admins included. */
+  about?: boolean;
 };
 
 const CLOSED: Record<SetupSectionKey, boolean> = {
@@ -188,6 +166,7 @@ const SessionSettingsPage = ({
   sessionConfig,
   workerOrigin: workerOriginProp = '',
   fetchImpl,
+  about = false,
 }: SessionSettingsPageProps): React.ReactElement => {
   const capabilities = resolveSessionCapabilityProjection(sessionConfig);
   const onChain = capabilities.isRegistryCanonical;
@@ -211,6 +190,8 @@ const SessionSettingsPage = ({
     offersAdding: openSections.context,
     enabled: isSessionAdmin(saved, account) && (capabilities.isWorkerCanonical || onChain),
   });
+  // Only the editor shows the About page's reader the settings: everyone else, and the About page, read them.
+  const editing = !about && isSessionAdmin(saved, account);
   // The groups a Session Agent audience can name.
   const groups = useContextGroups({ sessionSlug, sessionConfig: saved, account, enabled: !onChain });
 
@@ -229,12 +210,10 @@ const SessionSettingsPage = ({
     async (submitted?: SetupDraft, limitsFailed = false) => {
       if (!capabilities.isWorkerCanonical || !workerOrigin || !mounted.current) return;
       const read = ++latestRead.current;
-      const bootstrap = await fetchWorkerCanonicalSessionBootstrap({
-        sessionSlug,
-        workerQueryValue: workerOrigin,
-        ...(fetchImpl ? { fetchImpl } : {}),
-      });
+      const bootstrap = await fetchSessionSettingsBootstrap({ sessionSlug, workerOrigin, fetchImpl });
       if (!mounted.current || read !== latestRead.current) return;
+      // Without one it sends only its shell, which must not stand in for the config already shown.
+      if (bootstrap.config.privateSession && savedRef.current && !savedRef.current.privateSession) return;
       upsertWorkerCanonicalSessionBootstrap({
         slug: bootstrap.sessionSlug,
         sessionIdHex: bootstrap.sessionId,
@@ -260,114 +239,7 @@ const SessionSettingsPage = ({
     };
   }, [refresh]);
 
-  // Which release the Session Worker runs; Workers before 0.9.3 don't say.
-  const [workerRelease, setWorkerRelease] = useState('');
-  // Whether it keeps AI draft text for admins; null while unknown, which leaves the setting as it is.
-  const [workerKeepsDraftText, setWorkerKeepsDraftText] = useState<boolean | null>(null);
-  // Whether it takes feedback about the app; an older one shows no Feedback section here or button on the session page.
-  const [workerTakesFeedback, setWorkerTakesFeedback] = useState(false);
-  const [workerHasAgentSwitch, setWorkerHasAgentSwitch] = useState(false);
-  // Whether it takes answers admins enter from elsewhere; an older one would refuse the setting, so it isn't offered there.
-  const [workerTakesManualInput, setWorkerTakesManualInput] = useState(false);
-  // Whether it keeps context cards; an older one would refuse the setting, so it isn't offered there.
-  const [workerKeepsCards, setWorkerKeepsCards] = useState(false);
-  // Whether it can show names to people signed out; an older one would refuse the setting, so it isn't offered there.
-  const [workerShowsPublicNames, setWorkerShowsPublicNames] = useState(false);
-  // Whether it reads the session's context links for its AI by itself; an older one reads only what is added.
-  const [workerReadsLinks, setWorkerReadsLinks] = useState(false);
-  // Whether it counts a separate AI daily limit; an older one would store the field and ignore it.
-  const [workerCountsAiLimit, setWorkerCountsAiLimit] = useState(false);
-  const [workerRunsWorkersAi, setWorkerRunsWorkersAi] = useState(false);
-  // Whether it has the analysis card; an older one would refuse the setting, so it isn't offered there.
-  const [workerHasAnalysisCard, setWorkerHasAnalysisCard] = useState(false);
-  // Whether it accepts the note on where research data goes; an older one would refuse the whole save.
-  // On-chain sessions save to the registry, which takes it.
-  const [workerTakesDataNote, setWorkerTakesDataNote] = useState(false);
-  // Whether it takes the voice interview's context setting; an older one would refuse the whole save.
-  // Null while unknown.
-  const [workerTakesVoiceContext, setWorkerTakesVoiceContext] = useState<boolean | null>(null);
-  // Whether it takes the interview's question order setting; an older one would refuse the whole save.
-  // Null while unknown.
-  const [workerTakesQuestionOrder, setWorkerTakesQuestionOrder] = useState<boolean | null>(null);
-  // Whether it takes gpt-live-1.1 for interviews; an older one would refuse the whole save, so it isn't listed there.
-  // Null while unknown.
-  const [workerTakesGptLive11, setWorkerTakesGptLive11] = useState<boolean | null>(null);
-  // Which Session Agent options it accepts; an older one would refuse the whole save, so they aren't offered there.
-  const [workerAgentOptions, setWorkerAgentOptions] = useState({
-    recordChats: false,
-    anyoneCanAsk: false,
-    answeredOnly: false,
-  });
-  useEffect(() => {
-    let stale = false;
-    setWorkerRelease('');
-    setWorkerKeepsDraftText(null);
-    setWorkerTakesFeedback(false);
-    setWorkerHasAgentSwitch(false);
-    setWorkerTakesManualInput(false);
-    setWorkerKeepsCards(false);
-    setWorkerShowsPublicNames(false);
-    setWorkerReadsLinks(false);
-    setWorkerCountsAiLimit(false);
-    setWorkerRunsWorkersAi(false);
-    setWorkerHasAnalysisCard(false);
-    setWorkerTakesDataNote(false);
-    setWorkerTakesVoiceContext(null);
-    setWorkerTakesQuestionOrder(null);
-    setWorkerTakesGptLive11(null);
-    setWorkerAgentOptions({ recordChats: false, anyoneCanAsk: false, answeredOnly: false });
-    void readWorkerReleaseLabel(workerOrigin, sessionSlug, fetchImpl).then((release) => {
-      if (!stale) setWorkerRelease(release);
-    });
-    void readWorkerKeepsDraftText(workerOrigin, sessionSlug, fetchImpl).then((keeps) => {
-      if (!stale) setWorkerKeepsDraftText(keeps);
-    });
-    void readWorkerTakesFeedback(workerOrigin, sessionSlug, fetchImpl).then((takes) => {
-      if (!stale) setWorkerTakesFeedback(takes);
-    });
-    void readWorkerKeepsContextCards(workerOrigin, sessionSlug, fetchImpl).then((keeps) => {
-      if (!stale) setWorkerKeepsCards(keeps);
-    });
-    void readWorkerShowsPublicNames(workerOrigin, sessionSlug, fetchImpl).then((shows) => {
-      if (!stale) setWorkerShowsPublicNames(shows);
-    });
-    void readWorkerReadsSessionLinks(workerOrigin, sessionSlug, fetchImpl).then((reads) => {
-      if (!stale) setWorkerReadsLinks(reads);
-    });
-    void readWorkerHasAgentSignIn(workerOrigin, sessionSlug, fetchImpl).then((has) => {
-      if (!stale) setWorkerHasAgentSwitch(has);
-    });
-    void readWorkerTakesManualInput(workerOrigin, sessionSlug, fetchImpl).then((takes) => {
-      if (!stale) setWorkerTakesManualInput(takes);
-    });
-    void readWorkerCountsAiLimit(workerOrigin, sessionSlug, fetchImpl).then((counts) => {
-      if (!stale) setWorkerCountsAiLimit(counts);
-    });
-    void readWorkerRunsWorkersAi(workerOrigin, sessionSlug, fetchImpl).then((runs) => {
-      if (!stale) setWorkerRunsWorkersAi(runs);
-    });
-    void readWorkerHasAnalysisCard(workerOrigin, sessionSlug, fetchImpl).then((has) => {
-      if (!stale) setWorkerHasAnalysisCard(has);
-    });
-    void readWorkerTakesDataNote(workerOrigin, sessionSlug, fetchImpl).then((takes) => {
-      if (!stale) setWorkerTakesDataNote(takes);
-    });
-    void readWorkerTakesVoiceContext(workerOrigin, sessionSlug, fetchImpl).then((takes) => {
-      if (!stale) setWorkerTakesVoiceContext(takes);
-    });
-    void readWorkerTakesQuestionOrder(workerOrigin, sessionSlug, fetchImpl).then((takes) => {
-      if (!stale) setWorkerTakesQuestionOrder(takes);
-    });
-    void readWorkerTakesGptLive11(workerOrigin, sessionSlug, fetchImpl).then((takes) => {
-      if (!stale) setWorkerTakesGptLive11(takes);
-    });
-    void readWorkerSessionAgentOptions(workerOrigin, sessionSlug, fetchImpl).then((options) => {
-      if (!stale) setWorkerAgentOptions(options);
-    });
-    return () => {
-      stale = true;
-    };
-  }, [fetchImpl, sessionSlug, workerOrigin]);
+  const worker = useSessionSettingsWorker(workerOrigin, sessionSlug, fetchImpl);
 
   // An on-chain session's config arrives through the registry cache.
   useEffect(() => {
@@ -383,6 +255,7 @@ const SessionSettingsPage = ({
     }
   }, [draft, saved, onChain]);
   const facts = readRegistryFacts(saved);
+  const support = settingsSectionSupport({ saved, worker, onChain, workerOrigin });
   const needsContractCheck = onChain && contractsNeedChecking(saved, draft);
   const chainBlocker = !onChain
     ? ''
@@ -527,10 +400,10 @@ const SessionSettingsPage = ({
     if (onChain) next.questions = draft.questions;
     // Context cards and the analysis card follow a template only where this page offers the setting, and only
     // when the template names it: one made before the switch existed says nothing, so what is saved stays.
-    if (workerKeepsCards && !onChain && named.includes('contextCardsEnabled')) {
+    if (worker.keepsCards && !onChain && named.includes('contextCardsEnabled')) {
       next.contextCardsEnabled = template.contextCardsEnabled === true;
     }
-    if (workerHasAnalysisCard && !onChain && named.includes('analysisCardEnabled')) {
+    if (worker.hasAnalysisCard && !onChain && named.includes('analysisCardEnabled')) {
       next.analysisCardEnabled = template.analysisCardEnabled === true;
     }
     return { next, keptHosting };
@@ -549,7 +422,7 @@ const SessionSettingsPage = ({
   const header = (
     <header className={styles.pageHeader}>
       <h1 className={styles.pageTitle}>{tr('Session settings')}</h1>
-      {editable && isSessionAdmin(saved, account) ? (
+      {editable && editing ? (
         <SessionTemplateActions
           exportBlocker={
             contextSources.loading ? (
@@ -582,7 +455,7 @@ const SessionSettingsPage = ({
     </header>
   );
 
-  if (!editable) {
+  if (!editable && editing) {
     return (
       <div className={wizardStyles.groupWizard} data-testid={E2E_TESTIDS.SESSION_SETTINGS_PAGE}>
         <div className={styles.page}>
@@ -595,45 +468,20 @@ const SessionSettingsPage = ({
     );
   }
 
-  if (!isSessionAdmin(saved, account)) {
-    const signedIn = loginComplete && !!account;
-    const address = onChain ? facts.adminAddress : '';
-    const signIn = (words: string) => (
-      <button
-        type="button"
-        className={`${styles.button} ${styles.primaryButton} ${styles.inlineButton}`}
-        onClick={() => toggleLoginModal?.(true)}
-      >
-        {words}
-      </button>
-    );
+  // /session/<slug>/about, and Settings for anyone who isn't an admin: the settings to read.
+  if (!editing) {
     return (
-      <div className={wizardStyles.groupWizard} data-testid={E2E_TESTIDS.SESSION_SETTINGS_PAGE}>
-        <div className={styles.page}>
-          {header}
-          <p className={styles.hint} data-testid="ce-settings-admin-only">
-            {signedIn
-              ? `${
-                  address
-                    ? tr('Only this session’s registry admin, {address}, can change its settings.', { address })
-                    : onChain
-                      ? tr('Only this session’s registry admin can change its settings.')
-                      : tr('Only this session’s admins can change its settings.')
-                } ${tr('You’re signed in as {account}.', { account })}`
-              : address
-                ? trRich(
-                    '<signIn>Sign in</signIn> with the session’s registry admin wallet, {address}, to change its settings.',
-                    { signIn, address },
-                  )
-                : onChain
-                  ? trRich(
-                      '<signIn>Sign in</signIn> with the session’s registry admin wallet to change its settings.',
-                      { signIn },
-                    )
-                  : trRich('<signIn>Sign in</signIn> as a session admin to change its settings.', { signIn })}
-          </p>
-        </div>
-      </div>
+      <SessionAboutView
+        saved={saved}
+        sessionSlug={sessionSlug}
+        sessionUrl={sessionUrl}
+        workerOrigin={workerOrigin}
+        account={account}
+        loginComplete={loginComplete}
+        toggleLoginModal={toggleLoginModal}
+        groups={groups}
+        worker={worker}
+      />
     );
   }
 
@@ -674,13 +522,13 @@ const SessionSettingsPage = ({
             link={
               <p className={styles.hint}>
                 {trRich('Link: {url}', { url: <span className={styles.readOnlyValue}>{sessionUrl}</span> })}
-                {workerRelease ? (
+                {worker.release ? (
                   <>
                     <br />
                     {trRich('Session Worker release: {release}', {
                       release: (
                         <span className={styles.readOnlyValue} data-testid="ce-settings-worker-release">
-                          {workerRelease}
+                          {worker.release}
                         </span>
                       ),
                     })}
@@ -691,8 +539,7 @@ const SessionSettingsPage = ({
           />
           <SetupContextSection
             {...section('context')}
-            linksReadChars={workerReadsLinks && !onChain ? sessionLinksReadChars(saved) : 0}
-            linkReadingSettingSeen={!!saved && Object.hasOwn(saved, 'sessionLinkReading')}
+            {...support.context}
             sources={
               <>
                 <SetupField
@@ -712,7 +559,7 @@ const SessionSettingsPage = ({
                     <option value="admin_only">{tr('Admins only')}</option>
                   </Input>
                 </SetupField>
-                {workerKeepsCards && !onChain ? (
+                {worker.keepsCards && !onChain ? (
                   <SettingsContextCardsField draft={draft} onChange={updateDraft} />
                 ) : null}
                 <ContextSourcesPanel
@@ -776,31 +623,13 @@ const SessionSettingsPage = ({
               </>
             }
           />
-          <SetupGroupsSection
-            {...section('groups')}
-            workerHosted={!onChain}
-            groupCeilingSupported={workerOffersGroupJoinChoices(saved)}
-          />
-          <SetupParticipationSection
-            {...section('participation')}
-            workerHosted={!onChain}
-            draftTextSupported={workerKeepsDraftText !== false}
-            dataNoteSupported={onChain || workerTakesDataNote}
-            // An on-chain session also sends its settings to its Worker, if it has one, which must take the key.
-            voiceContextSupported={onChain && !workerOrigin ? true : workerTakesVoiceContext}
-            questionOrderSupported={onChain && !workerOrigin ? true : workerTakesQuestionOrder}
-            gptLive11Supported={onChain ? null : workerTakesGptLive11}
-          />
+          <SetupGroupsSection {...section('groups')} {...support.groups} />
+          <SetupParticipationSection {...section('participation')} {...support.participation} />
           <SetupResultsSection
             {...section('results')}
+            {...support.results}
             editProfile={editProfile}
-            registryChainId={facts.registryChainId || null}
-            memberResultsSupported={workerShowsMemberResults(saved)}
-            names={
-              workerShowsPublicNames && !onChain ? (
-                <SettingsNamesPublicField draft={draft} onChange={updateDraft} />
-              ) : null
-            }
+            names={support.namesPublic ? <SettingsNamesPublicField draft={draft} onChange={updateDraft} /> : null}
             admins={
               !onChain && workerTakesResultsAdmins(saved) ? (
                 <SettingsResultsAdminsField
@@ -812,8 +641,8 @@ const SessionSettingsPage = ({
           />
           <SetupAccessSection
             {...section('access')}
+            {...support.policy}
             editProfile={editProfile}
-            registryChainId={facts.registryChainId || null}
             gates={
               onChain || usesSbtDefaults(draft) ? (
                 <SettingsSbtFields draft={draft} onChange={updateDraft} onChain={onChain} />
@@ -822,8 +651,8 @@ const SessionSettingsPage = ({
           />
           <SetupHostingSection
             {...section('hosting')}
+            {...support.policy}
             editProfile={editProfile}
-            registryChainId={facts.registryChainId || null}
             locked={
               onChain ? (
                 <SettingsChainFacts config={saved} sessionSlug={sessionSlug} workerOrigin={workerOrigin} />
@@ -857,24 +686,23 @@ const SessionSettingsPage = ({
             open={openSections.ai}
             onToggle={() => setOpenSections((prev) => ({ ...prev, ai: !prev.ai }))}
             lockedReason={onChain || workerMergesAi(saved) ? '' : AI_LOCKED_REASON}
-            dailyLimit={!onChain && workerCountsAiLimit}
+            {...support.ai}
             workerHosted={!onChain}
-            workersAi={!onChain && workerRunsWorkersAi}
             analysisCard={
-              !onChain && workerHasAnalysisCard ? (
+              support.analysisCard ? (
                 <AnalysisCardChoice id="ce-settings-analysis-card" draft={draft} onChange={updateDraft} />
               ) : null
             }
             sessionAgent={
-              onChain ? null : workerAnswersSessionAgent(saved) ? (
+              onChain ? null : support.sessionAgent ? (
                 <SetupSessionAgent
                   value={draft.sessionAgent}
                   onChange={(next) => updateDraft(['sessionAgent'], next)}
                   groups={groups}
                   sbtChainId={usesSbtDefaults(draft) ? Number(saved?.networkChainId) || 0 : 0}
-                  recordChatsSupported={workerAgentOptions.recordChats}
-                  anyoneCanAskSupported={workerAgentOptions.anyoneCanAsk}
-                  answeredOnlySupported={workerAgentOptions.answeredOnly}
+                  recordChatsSupported={worker.agentOptions.recordChats}
+                  anyoneCanAskSupported={worker.agentOptions.anyoneCanAsk}
+                  answeredOnlySupported={worker.agentOptions.answeredOnly}
                 />
               ) : (
                 <p className={styles.hint} data-testid="ce-settings-session-agent-locked">
@@ -894,23 +722,8 @@ const SessionSettingsPage = ({
               </p>
             }
           />
-          {capabilities.isWorkerCanonical && (workerHasAgentSwitch || workerTakesManualInput) ? (
-            <section
-              className={styles.section}
-              aria-labelledby="ce-settings-agents-title"
-              data-testid="ce-settings-agents"
-            >
-              <h2 id="ce-settings-agents-title" className={styles.sectionTitle}>
-                {tr('AI agents')}
-              </h2>
-              {workerHasAgentSwitch ? <SettingsAgentParticipationField draft={draft} onChange={updateDraft} /> : null}
-              {workerHasAgentSwitch && draft.agentParticipationEnabled !== false ? (
-                <SettingsAgentSignInLinksField draft={draft} onChange={updateDraft} />
-              ) : null}
-              {workerTakesManualInput ? <SettingsManualInputField draft={draft} onChange={updateDraft} /> : null}
-            </section>
-          ) : null}
-          {capabilities.isWorkerCanonical && workerTakesFeedback ? (
+          <SettingsAgentsSection draft={draft} onChange={updateDraft} {...support.agents} />
+          {capabilities.isWorkerCanonical && worker.takesFeedback ? (
             <SettingsFeedbackPanel
               admin={{
                 workerOrigin,

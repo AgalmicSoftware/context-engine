@@ -1133,7 +1133,8 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
     const sessionTokenRaw = (parts[1] || '').trim();
     const subroute = (parts[2] || '').trim().toLowerCase();
     const isDocsRoute = subroute === 'docs';
-    const isSettingsRoute = subroute === 'settings' && !parts[3];
+    // /about shows the settings page read-only, for everyone the session admits.
+    const isSettingsRoute = (subroute === 'settings' || subroute === 'about') && !parts[3];
     const nextSubroute = (parts[3] || '').trim().toLowerCase();
     const isQuestionsRoute = subroute === 'questions' && (!nextSubroute || nextSubroute === 'results');
     const isQuestionResultsRoute = isQuestionsRoute && nextSubroute === 'results' && !parts[4];
@@ -1166,7 +1167,7 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
             : isQuestionsRoute
               ? '/questions'
               : isSettingsRoute
-                ? '/settings'
+                ? `/${subroute}`
                 : ''
         }`;
         const nextUrl = buildPublicUrl(nextPath, window.location.search || '', window.location.hash || '');
@@ -1299,6 +1300,7 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
               sessionSlug={resolvedSlug}
               sessionConfig={effectiveSessionConfig}
               workerOrigin={workerOrigin || ''}
+              about={subroute === 'about'}
             />
           </div>
         </InitialRouteBoundary>

@@ -2,7 +2,13 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 
 import { SESSION_MODE_PRESET_IDS, cloneSessionModePreset } from '../../../utilities/session/sessionModeProfile';
-import { buildSessionFacts, describeSessionRole, SessionFactsCard } from './SessionFacts';
+import {
+  buildSessionAboutUrl,
+  buildSessionFacts,
+  describeSessionRole,
+  publicSessionSettings,
+  SessionFactsCard,
+} from './SessionFacts';
 
 const mockReadRelease = jest.fn();
 jest.mock('../../../domains/worker/workerRelease', () => ({
@@ -30,7 +36,10 @@ const workerConfig = (overrides: Record<string, unknown> = {}) => ({
 // A session whose answers are stored as they are, unless someone encrypts one.
 const unencrypted = () => {
   const profile = cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE);
-  return { ...profile, encryption: { ...profile.encryption, mode: 'none' } };
+  profile.preset = SESSION_MODE_PRESET_IDS.CUSTOM;
+  profile.storage.payloadAccessControl = { ...profile.storage.payloadAccessControl!, encryption: 'none' };
+  profile.encryption = { mode: 'none' };
+  return profile;
 };
 
 const factsOf = (config: unknown, release = '') =>
@@ -87,6 +96,16 @@ describe('buildSessionFacts', () => {
     expect(buildSessionFacts(shell).map((fact) => fact.key)).toEqual(['hosting', 'access', 'results']);
   });
 
+  it('leaves out what a mode profile it can’t read would decide', () => {
+    const unknown = workerConfig({ sessionModeProfile: { profileVersion: 1, authority: { mode: 'other' } } });
+    expect(buildSessionFacts(unknown).map((fact) => fact.key)).toEqual(['admins', 'participation', 'groups']);
+    expect(buildSessionFacts(workerConfig({ sessionModeProfile: undefined })).map((fact) => fact.key)).toEqual([
+      'admins',
+      'participation',
+      'groups',
+    ]);
+  });
+
   it('names an on-chain session’s registry admin, never its Worker-side lists', () => {
     const profile = cloneSessionModePreset(SESSION_MODE_PRESET_IDS.TRUSTLESS_PUBLIC_DECENTRALIZED);
     const config = {
@@ -110,6 +129,39 @@ describe('describeSessionRole', () => {
   });
 });
 
+describe('publicSessionSettings', () => {
+  it('keeps only what the Worker shows anyone, and the registry’s facts', () => {
+    const config = {
+      ...workerConfig(),
+      __registry: { adminAddress: THIRD },
+      privateSession: 'invite_required',
+      agentHttp: { enabled: true },
+      ai: { models: { fast: { model: 'm' } }, providers: { custom: { url: 'https://example.org/ai' } } },
+      openaiApiKey: 'not-shown',
+    };
+    const settings = publicSessionSettings(config);
+    expect(settings).not.toHaveProperty('agentHttp');
+    expect(settings).not.toHaveProperty('openaiApiKey');
+    expect(settings.ai).toEqual({ models: { fast: { model: 'm' } } });
+    expect(settings).toMatchObject({ adminAddress: ORIGINAL, __registry: { adminAddress: THIRD } });
+    expect(settings.privateSession).toBe('invite_required');
+  });
+});
+
+describe('buildSessionAboutUrl', () => {
+  it('links a Worker-hosted session’s page with its Worker, and an on-chain one’s without', () => {
+    expect(buildSessionAboutUrl('town-hall', workerConfig())).toMatch(
+      /\/session\/town-hall\/about\?worker=https%3A%2F%2Ftown-hall\.example\.workers\.dev$/,
+    );
+    const onChain = {
+      slug: 'town-hall',
+      corsWorkerUrl: WORKER,
+      sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.TRUSTLESS_PUBLIC_DECENTRALIZED),
+    };
+    expect(buildSessionAboutUrl('town-hall', onChain)).toMatch(/\/session\/town-hall\/about$/);
+  });
+});
+
 describe('SessionFactsCard', () => {
   beforeEach(() => {
     mockReadRelease.mockResolvedValue('0.9.61');
@@ -121,6 +173,7 @@ describe('SessionFactsCard', () => {
     expect(await screen.findByText('Session Worker on Cloudflare · 0.9.61')).toBeInTheDocument();
     expect(mockReadRelease).toHaveBeenCalledWith(WORKER, 'town-hall', undefined);
     expect(screen.queryByRole('link', { name: 'Open console' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open page' }).getAttribute('href')).toContain('/session/town-hall/about');
   });
 
   it('shows an admin their role first and a way to the console', async () => {

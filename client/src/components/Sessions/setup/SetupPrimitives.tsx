@@ -16,6 +16,8 @@ export type SetupSectionKey =
 export const setupSectionDomId = (key: SetupSectionKey) => `ce-setup-${key}`;
 /** The sections a voice call's latest change touched, marked until its next one; none outside a call. */
 export const SetupJustChanged = React.createContext<ReadonlySet<SetupSectionKey>>(new Set());
+/** Sections drawn for reading only, on the About page: their fields show their values and take no edits. */
+export const SetupReadOnly = React.createContext(false);
 /** The screen-reader copy of a field's "?" help; inputs name it in aria-describedby. */
 export const setupHelpId = (fieldId: string) => `${fieldId}-help`;
 
@@ -49,6 +51,10 @@ export const SetupSection = ({
   const expanded = alwaysOpen || open;
   // Styled by the voice call's own stylesheet, which is loaded whenever a mark shows.
   const justChanged = useContext(SetupJustChanged).has(sectionKey);
+  // Read only, the fields sit in a disabled fieldset, which disables every control in it; the "?" help still opens.
+  const readOnly = useContext(SetupReadOnly);
+  const Fields = readOnly ? 'fieldset' : 'div';
+  const fieldsProps = readOnly ? { disabled: true } : {};
   return (
     <section
       id={domId}
@@ -86,11 +92,15 @@ export const SetupSection = ({
           ) : null}
         </p>
       ) : null}
-      {quick ? <div className={styles.sectionQuick}>{quick}</div> : null}
+      {quick ? (
+        <Fields className={styles.sectionQuick} {...fieldsProps}>
+          {quick}
+        </Fields>
+      ) : null}
       {expanded && children ? (
-        <div id={`${domId}-more`} className={styles.sectionBody}>
+        <Fields id={`${domId}-more`} className={styles.sectionBody} {...fieldsProps}>
           {children}
-        </div>
+        </Fields>
       ) : null}
     </section>
   );

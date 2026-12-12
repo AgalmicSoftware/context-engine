@@ -247,6 +247,42 @@ describe('SessionSettingsPage', () => {
     click.mockRestore();
   });
 
+  it('shows anyone who isn’t an admin the session’s settings to read, with no way to change them', async () => {
+    const coAdmin = '0x00000000000000000000000000000000000000bb';
+    const config = workerConfig({ adminAddresses: [coAdmin] });
+    mockFetchBootstrap.mockResolvedValue(bootstrapOf(config));
+    renderPage({ account: OTHER_ACCOUNT, sessionConfig: config });
+    const page = await screen.findByTestId(E2E_TESTIDS.SESSION_SETTINGS_PAGE);
+    expect(page).toHaveAttribute('data-page', 'about');
+    expect(screen.getByRole('heading', { level: 1, name: 'About this session' })).toBeInTheDocument();
+    expect(within(screen.getByTestId('ce-session-facts')).getByText('Access and identity')).toBeInTheDocument();
+    const admins = screen.getByTestId('ce-session-about-admins');
+    expect(admins).toHaveTextContent(`${ADMIN} · Original admin`);
+    expect(admins).toHaveTextContent(`${coAdmin} · Full admin`);
+    // Every section is there, closed, and its fields take no edits once opened.
+    fireEvent.click(screen.getByTestId(`${E2E_TESTIDS.SETUP_MORE_PREFIX}access`));
+    const access = screen.getByTestId(`${E2E_TESTIDS.SETUP_SECTION_PREFIX}access`);
+    const fields = within(access)
+      .getAllByRole('group')
+      .find((group) => group.tagName === 'FIELDSET');
+    expect(fields).toBeDisabled();
+    expect(screen.queryByTestId(`${E2E_TESTIDS.SETUP_SECTION_PREFIX}basics`)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(`${E2E_TESTIDS.SETUP_SECTION_PREFIX}questions`)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('mock-context-sources-panel')).not.toBeInTheDocument();
+    expect(screen.queryByTestId(E2E_TESTIDS.SESSION_SETTINGS_SAVE)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Open console' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open the session' })).toBeInTheDocument();
+  });
+
+  it('shows an admin the same page at /about, with their role and a way to the console', async () => {
+    renderPage({ about: true });
+    expect(await screen.findByText('You’re the original admin.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open console' }).getAttribute('href')).toContain('/admin?sessionSlug=');
+    expect(screen.queryByTestId('ce-settings-admin-only')).not.toBeInTheDocument();
+    expect(screen.queryByTestId(E2E_TESTIDS.SESSION_SETTINGS_SAVE)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('mock-context-sources-panel')).not.toBeInTheDocument();
+  });
+
   it('is admin-only', async () => {
     const toggleLoginModal = jest.fn();
     renderPage({ account: '', loginComplete: false, toggleLoginModal });

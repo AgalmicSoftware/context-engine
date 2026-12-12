@@ -219,6 +219,7 @@ jest.mock('../Sessions/settings/SessionSettingsPage', () => {
     return React.createElement('input', {
       'aria-label': 'Session name',
       'data-testid': 'mock-session-settings-draft',
+      'data-page': props.about ? 'about' : 'settings',
       value: draft,
       onChange: (event) => setDraft(event.target.value),
     });
@@ -2709,6 +2710,17 @@ describe('AppShell route render smoke', () => {
     view.rerender(createSubject({ path: '/session/harbor/settings', sessionConfig: harbor }).render());
 
     await waitFor(() => expect(screen.getByTestId('mock-session-settings-draft')).toHaveValue('Harbor Session'));
+  });
+
+  it('opens a session’s About page as its settings page, read-only', async () => {
+    const edge = buildSessionConfig();
+    seedSessionRegistryCache(edge);
+    const view = render(createSubject({ path: '/session/edge/about', sessionConfig: edge }).render());
+    expect(await screen.findByTestId('mock-session-settings-draft')).toHaveAttribute('data-page', 'about');
+    view.rerender(createSubject({ path: '/session/edge/settings', sessionConfig: edge }).render());
+    await waitFor(() =>
+      expect(screen.getByTestId('mock-session-settings-draft')).toHaveAttribute('data-page', 'settings'),
+    );
   });
 
   it('forwards validated worker discovery to an unregistered worker-canonical docs route', async () => {

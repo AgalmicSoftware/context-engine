@@ -95,6 +95,18 @@
   min-width: 0;
 }
 
+// A section's fields shown for reading only, on the About page, sit in a disabled fieldset. Selected by its
+// tag, as a class here would add its name to every page's code.
+fieldset.sectionBody,
+fieldset.sectionQuick,
+.section > fieldset {
+  border: 0;
+  padding: 0;
+  margin-inline: 0;
+  margin-bottom: 0;
+  min-width: 0;
+}
+
 .moreButton {
   appearance: none;
   border: 1px solid var(--ce-card-border);

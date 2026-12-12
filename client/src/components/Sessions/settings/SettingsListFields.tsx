@@ -1,8 +1,9 @@
+import { Fragment, useContext } from 'react';
 import { Input } from 'reactstrap';
 
 import { CONTEXT_CARDS_HELP } from '../setup/ContextSourcesPanel';
 import { ManualInputChoice } from '../setup/SetupContentSections';
-import { SetupCheck, SetupField, setupHelpId } from '../setup/SetupPrimitives';
+import { SetupCheck, SetupField, SetupReadOnly, setupHelpId } from '../setup/SetupPrimitives';
 import { asRecord, text, type SetupDraft } from '../setup/setupSectionTypes';
 import styles from '../setup/SessionSetup.module.scss';
 import { tr } from '../../../utilities/i18n/translate';
@@ -182,7 +183,7 @@ export const SettingsContextCardsField = ({ draft, onChange }: FieldsProps) => (
 );
 
 // Whether AI agents may take part with accounts of their own, as through the MCP.
-export const SettingsAgentParticipationField = ({ draft, onChange }: FieldsProps) => (
+const SettingsAgentParticipationField = ({ draft, onChange }: FieldsProps) => (
   <SetupCheck
     id="ce-settings-agent-participation"
     label={tr('Agent access (MCP and Agent HTTP)')}
@@ -196,7 +197,7 @@ export const SettingsAgentParticipationField = ({ draft, onChange }: FieldsProps
 );
 
 // Whether a person can open the session signed in to their agent's account, from a link the agent makes.
-export const SettingsAgentSignInLinksField = ({ draft, onChange }: FieldsProps) => (
+const SettingsAgentSignInLinksField = ({ draft, onChange }: FieldsProps) => (
   <SetupCheck
     id="ce-settings-agent-sign-in-links"
     label={tr('Sign-in links from agents')}
@@ -210,9 +211,35 @@ export const SettingsAgentSignInLinksField = ({ draft, onChange }: FieldsProps) 
 );
 
 // Whether the session's admins may enter answers that were given somewhere else, each marked with where it came from.
-export const SettingsManualInputField = ({ draft, onChange }: FieldsProps) => (
+const SettingsManualInputField = ({ draft, onChange }: FieldsProps) => (
   <ManualInputChoice id="ce-settings-manual-input" draft={draft} onChange={onChange} />
 );
+
+// The AI agents settings, where the Worker has them: edited on Settings, and read on About, in a disabled fieldset.
+export const SettingsAgentsSection = ({
+  draft,
+  onChange,
+  agentSwitch,
+  manualInput,
+}: FieldsProps & { agentSwitch: boolean; manualInput: boolean }) => {
+  const readOnly = useContext(SetupReadOnly);
+  if (!agentSwitch && !manualInput) return null;
+  const Fields = readOnly ? 'fieldset' : Fragment;
+  return (
+    <section className={styles.section} aria-labelledby="ce-settings-agents-title" data-testid="ce-settings-agents">
+      <h2 id="ce-settings-agents-title" className={styles.sectionTitle}>
+        {tr('AI agents')}
+      </h2>
+      <Fields {...(readOnly ? { disabled: true } : {})}>
+        {agentSwitch ? <SettingsAgentParticipationField draft={draft} onChange={onChange} /> : null}
+        {agentSwitch && draft.agentParticipationEnabled !== false ? (
+          <SettingsAgentSignInLinksField draft={draft} onChange={onChange} />
+        ) : null}
+        {manualInput ? <SettingsManualInputField draft={draft} onChange={onChange} /> : null}
+      </Fields>
+    </section>
+  );
+};
 
 // Whether people signed out see the names people set in the session, where the session lets them read it.
 export const SettingsNamesPublicField = ({ draft, onChange }: FieldsProps) => (
