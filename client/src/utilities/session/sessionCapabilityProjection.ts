@@ -295,3 +295,35 @@ export const isWorkerCanonicalSessionConfig = (value: unknown): boolean => {
   const projection = resolveSessionCapabilityProjection(value);
   return projection.profileValid && projection.isWorkerCanonical;
 };
+
+export type SessionAdmin = { address: string; role: 'registry' | 'original' | 'full' };
+
+/**
+ * A session's admins as its public settings name them: on chain, the registry's admin; on a Session Worker, the
+ * creator, then the co-admins, every one a full admin. Admins a role map names are not public, so not listed.
+ */
+export const listSessionAdmins = (value: unknown): SessionAdmin[] => {
+  const config = asRecord(value);
+  const named = (entry: unknown) => (typeof entry === 'string' ? entry.trim() : '');
+  if (resolveSessionCapabilityProjection(config).isRegistryCanonical) {
+    const address = named(asRecord(config.__registry).adminAddress);
+    return address ? [{ address, role: 'registry' }] : [];
+  }
+  const seen = new Set<string>();
+  const admins: SessionAdmin[] = [];
+  [config.adminAddress, ...(Array.isArray(config.adminAddresses) ? config.adminAddresses : [])].forEach(
+    (entry, index) => {
+      const address = named(entry);
+      if (!address || seen.has(address.toLowerCase())) return;
+      seen.add(address.toLowerCase());
+      admins.push({ address, role: index ? 'full' : 'original' });
+    },
+  );
+  return admins;
+};
+
+/** Whether the public settings name `account` an admin. Showing it decides nothing: the Worker checks each action. */
+export const isSessionAdmin = (value: unknown, account: unknown): boolean => {
+  const address = typeof account === 'string' ? account.trim().toLowerCase() : '';
+  return !!address && listSessionAdmins(value).some((admin) => admin.address.toLowerCase() === address);
+};

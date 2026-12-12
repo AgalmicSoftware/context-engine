@@ -720,22 +720,16 @@ describe('OnePageSession view gating', () => {
     expect(titleContainer).not.toHaveClass(styles.titleContainerWithPileSubmitRail);
   });
 
-  it('fades and collapses the session title after five seconds, then restores it on interaction', () => {
+  it('keeps the session title in view on every theme, so its icon is always there', () => {
     const scss = fs.readFileSync(path.join(__dirname, 'OnePageSession.module.scss'), 'utf8');
     const titleBlock = extractMediaBlock(scss, '.titleContainer {');
 
-    expect(titleBlock).toContain('max-height: 5rem;');
-    expect(titleBlock).toContain('overflow: hidden;');
-    expect(titleBlock).toMatch(
-      /transition:\s*[\s\S]*?opacity 0\.4s ease,[\s\S]*?max-height 0\.4s ease,[\s\S]*?margin-bottom 0\.4s ease;/,
-    );
-    expect(titleBlock).toContain('animation: fadeOutTitle 0.6s ease 5s forwards;');
-    expect(titleBlock).toMatch(
-      /&:hover,[\s\S]*?&:focus-within,[\s\S]*?&:active\s*{[\s\S]*?animation:\s*none;[\s\S]*?opacity:\s*1;[\s\S]*?max-height:\s*5rem;[\s\S]*?margin-bottom:\s*5px;/,
-    );
-    expect(scss).toMatch(
-      /@keyframes fadeOutTitle\s*{[\s\S]*?opacity:\s*0;[\s\S]*?max-height:\s*0\.75rem;[\s\S]*?margin-bottom:\s*0;/,
-    );
+    expect(titleBlock).not.toContain('animation');
+    expect(titleBlock).not.toContain('max-height');
+    // Nothing in the row is clipped: a long title wraps, and the facts card opens outside it.
+    expect(titleBlock).not.toContain('overflow');
+    expect(scss).not.toContain('fadeOutTitle');
+    expect(scss).not.toMatch(/\.titleContainer\s*{\s*display:\s*none;/);
   });
 
   it("colours context links with the chrome's text colour, which every theme keeps readable on the chrome", () => {
@@ -821,20 +815,22 @@ describe('OnePageSession view gating', () => {
     expect(brandingSectionBlock).not.toContain('linear-gradient');
   });
 
-  it('opens session info on button focus outside the clipping title container', async () => {
+  it('opens the session facts from the icon by the title, outside the title row', async () => {
     render(<OnePageSession {...buildProps()} />);
-    const button = await screen.findByRole('button', { name: 'Session info' });
-    act(() => button.focus());
-    const tooltip = await screen.findByRole('tooltip');
-    expect(presentFixture(tooltip.textContent).trim()).not.toBe('');
-    expect(button.closest(`.${styles.titleContainer}`)).not.toContainElement(tooltip);
+    const button = await screen.findByRole('button', { name: 'About this session' });
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(button);
+    const card = await screen.findByRole('dialog', { name: 'About this session' });
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    expect(button.closest(`.${styles.titleContainer}`)).not.toContainElement(card);
+    expect(await within(card).findByTestId('ce-session-facts')).toBeInTheDocument();
   });
 
   it.each([
     { sessionSlug: 'rxc-ra-test', boldInstructions: false },
     { sessionSlug: 'rxc-ra-test', boldInstructions: true },
     { sessionSlug: 'another-session', boldInstructions: false },
-  ])('matches the Results description in the session tooltip (%j)', async ({ sessionSlug, boldInstructions }) => {
+  ])('starts the session facts with the Results description (%j)', async ({ sessionSlug, boldInstructions }) => {
     const description =
       'Short questions testing the Reverse Alignment argument that institutions must be redesigned to absorb AI, with a focus on democracy.';
     const retiredInstructions =
@@ -850,11 +846,11 @@ describe('OnePageSession view gating', () => {
       />,
     );
 
-    const button = await screen.findByRole('button', { name: 'Session info' });
-    act(() => button.focus());
-    const tooltip = await screen.findByRole('tooltip');
-
-    expect(presentFixture(tooltip.textContent).trim()).toBe(sessionSlug === 'rxc-ra-test' ? description : sessionInfo);
+    fireEvent.click(await screen.findByRole('button', { name: 'About this session' }));
+    const card = await screen.findByRole('dialog', { name: 'About this session' });
+    await within(card).findByTestId('ce-session-facts');
+    expect(presentFixture(card.textContent)).toContain(sessionSlug === 'rxc-ra-test' ? description : sessionInfo);
+    if (sessionSlug === 'rxc-ra-test') expect(card.textContent).not.toContain('Critique is welcome');
   });
 
   it('keeps the mobile title tooltip inside the viewport', () => {

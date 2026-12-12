@@ -5,7 +5,8 @@ import { E2E_TESTIDS } from '../../../utilities/e2eTestIds.js';
 import { SESSION_MODE_PRESET_IDS, cloneSessionModePreset } from '../../../utilities/session/sessionModeProfile';
 import { WorkerSignInNeededError } from '../../../utilities/worker/workerAuth';
 import { GROUP_CONVERSATION_MODE_QUERY_VALUE } from '../../SurveyTool/sessionVoiceModeQuery';
-import SessionSettingsPage, { isSessionAdmin } from './SessionSettingsPage';
+import SessionSettingsPage from './SessionSettingsPage';
+import { isSessionAdmin } from '../../../utilities/session/sessionCapabilityProjection';
 import { buildGroupRecorderLink } from '../sessionWizardUrlSupport';
 
 const mockFetchBootstrap = jest.fn();

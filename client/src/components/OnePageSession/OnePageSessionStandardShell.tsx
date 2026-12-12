@@ -32,6 +32,7 @@ import OnePageSessionAutoMintAlerts, { type OnePageSessionAutoMintAlertsProps } 
 import SessionContextSources from './SessionContextSources';
 import SessionAgentUseOption from './SessionAgentUseOption';
 import SessionAgentNotice from './SessionAgentNotice';
+import SessionFactsButton from './SessionFactsButton';
 import { normalizeInterviewSettings } from '@ce-shared/interviewSettings.mjs';
 import { useSessionContextSources } from '../../utilities/docLibrary/useSessionContextSources';
 import { sessionAgentSettingOf } from '@ce-shared/sessionAgent.mjs';
@@ -583,19 +584,16 @@ export default function OnePageSessionStandardShell({
         <div className={titleContainerClassName}>
           <h2 className={styles.brandingSectionTitle}>{titleText}</h2>
           <SessionTestEthBadge sessionConfig={resolvedSessionConfig} sessionSlug={effectiveSlug} loadPresence />
-          <button
-            type="button"
+          <SessionFactsButton
             id={sessionInfoTooltipId}
             className={styles.sessionInfoButton}
-            data-ce-control-appearance="frameless"
-            aria-label={tr('Session info')}
-            onClick={(event) => event.currentTarget.focus()}
-          >
-            <FontAwesomeIcon icon={faQuestionCircle} />
-          </button>
-          <CETooltip target={sessionInfoTooltipId} placement="bottom" trigger="hover focus" autohide={false}>
-            {sessionInfoTooltip || tr('Share input; your responses help generate a collective intelligence map.')}
-          </CETooltip>
+            sessionSlug={effectiveSlug}
+            sessionConfig={resolvedSessionConfig}
+            account={viewerAccount}
+            description={
+              sessionInfoTooltip || tr('Share input; your responses help generate a collective intelligence map.')
+            }
+          />
           {sessionAgentOn ? (
             <SessionAgentNotice
               id={`${sessionInfoTooltipId}-agent`}

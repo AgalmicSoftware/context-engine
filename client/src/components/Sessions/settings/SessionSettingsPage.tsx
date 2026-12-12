@@ -36,7 +36,10 @@ import { E2E_TESTIDS } from '../../../utilities/e2eTestIds.js';
 import { notify } from '../../../utilities/ui/notify.js';
 import { copyText } from '../../../utilities/ui/copyText';
 import { toStr } from '../../../utilities/shared/primitives.js';
-import { resolveSessionCapabilityProjection } from '../../../utilities/session/sessionCapabilityProjection';
+import {
+  isSessionAdmin,
+  resolveSessionCapabilityProjection,
+} from '../../../utilities/session/sessionCapabilityProjection';
 import {
   fetchWorkerCanonicalSessionBootstrap,
   resolveWorkerCanonicalSessionIdHex,
@@ -104,6 +107,10 @@ import SessionColorSchemeScope from '../../MainSite/SessionColorSchemeScope';
 import { tr } from '../../../utilities/i18n/translate';
 import { trRich } from '../../../utilities/i18n/translateRich';
 
+// The card by a session's title loads through this page, whose code it shares, so it adds no file of its own to
+// what every page lists to load.
+export { SessionFactsCard } from './SessionFacts';
+
 type SessionSettingsPageProps = {
   account?: string;
   provider?: unknown;
@@ -141,19 +148,9 @@ const LISTS_LOCKED_REASON = tr(
 
 // Settings a template changes only when it names them (see importTemplate).
 const CARD_SWITCHES = ['contextCardsEnabled', 'analysisCardEnabled'] as const;
-const lower = (value: unknown) => toStr(value).trim().toLowerCase();
 const sameJson = (left: unknown, right: unknown) =>
   JSON.stringify(canonicalizeSessionWizardJson(left ?? null)) ===
   JSON.stringify(canonicalizeSessionWizardJson(right ?? null));
-
-/** An on-chain session's admin is the registry's; a Worker-hosted session lists its own. */
-export const isSessionAdmin = (config: unknown, account: unknown): boolean => {
-  const source = config && typeof config === 'object' ? (config as Record<string, unknown>) : {};
-  const admins = resolveSessionCapabilityProjection(source).isRegistryCanonical
-    ? [readRegistryFacts(source).adminAddress]
-    : [source.adminAddress, ...(Array.isArray(source.adminAddresses) ? source.adminAddresses : [])];
-  return !!lower(account) && admins.map(lower).filter(Boolean).includes(lower(account));
-};
 
 const ChangeList = ({ title, paths, testId }: { title: string; paths: string[]; testId: string }) =>
   paths.length ? (

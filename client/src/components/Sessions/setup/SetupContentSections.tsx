@@ -766,7 +766,7 @@ const toLocalDateTime = (value: unknown): string => {
 const GROUP_CREATION_HELP = tr(
   'Anyone in the session: every signed-in participant can start a group for others to join. Admins only: only admins start groups, and participants join them.',
 );
-const summarizeGroups = (draft: SetupSectionProps['draft'], toCreate = 0): string =>
+export const summarizeGroups = (draft: SetupSectionProps['draft'], toCreate = 0): string =>
   [
     normalizeGroupCreationPolicy(draft.groupCreationPolicy, DEFAULT_NEW_SESSION_GROUP_CREATION_POLICY) === 'admin_only'
       ? tr('Admins create groups')

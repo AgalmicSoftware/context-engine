@@ -82,6 +82,8 @@ Answers, drafts and results stay consistent across tabs, caches and retries; `/n
 ### Site
 
 - Dictation, spoken answers and uploads go to every model in pieces of at most five minutes, where a session on `whisper-1` sent a recording whole: `gpt-transcribe` can stop short on long audio. Audio the browser cannot decode still goes whole, as it already did for `gpt-transcribe` sessions.
+- **An "i" by the session's title** opens a card with the session's facts: its description, admins, where it runs (with the Worker's release), sign-in and encryption, who sees results, participation and groups, in the words of its settings sections. A signed-in admin sees a cog in its place, whose card starts with their role and links to the Admin page. A click, tap, Enter or Space opens it; a mouse hovering opens it too; Escape or a click outside closes it. The card is built only from what the page already holds and reads the release from the Worker's public capabilities. It replaces the "?" there, whose description is the card's first line, and it shows on the agent-only page too.
+- **The title row no longer fades** after five seconds, on any theme, and Classic 95 shows it: there it was hidden, with the Session Agent's robot.
 
 ### MCP — ships by an npm publish
 

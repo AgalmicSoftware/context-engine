@@ -30,6 +30,8 @@
   z-index: 30;
 }
 
+// The session's logo, title and icons stay in view on every theme: the icon by the title is the way to the
+// session's facts, and for its admins to the console.
 .titleContainer {
   display: flex;
   flex-direction: row;
@@ -39,25 +41,9 @@
   color: var(--ce-session-chrome-contrast);
   text-align: center;
   font-size: 1rem;
-  max-height: 5rem;
   margin-bottom: 5px;
-  overflow: hidden;
   position: relative;
   z-index: 40;
-  transition:
-    opacity 0.4s ease,
-    max-height 0.4s ease,
-    margin-bottom 0.4s ease;
-  animation: fadeOutTitle 0.6s ease 5s forwards;
-
-  &:hover,
-  &:focus-within,
-  &:active {
-    animation: none;
-    opacity: 1;
-    max-height: 5rem;
-    margin-bottom: 5px;
-  }
 }
 
 .brandingSectionWithPileSubmitRail {
@@ -1167,7 +1153,7 @@
   }
 }
 
-// Portal the title tooltip through CETooltip: the animated title clips its children.
+// The title's icons: the facts card and the Session Agent's notice open outside the row, in portals.
 .sessionInfoButton {
   appearance: none;
   border: 0;
@@ -2145,14 +2131,6 @@
   padding: 6px 10px !important;
 }
 
-@keyframes fadeOutTitle {
-  to {
-    opacity: 0;
-    max-height: 0.75rem;
-    margin-bottom: 0;
-  }
-}
-
 /* Desktop: Groups/Results/Documents side-by-side below Questions */
 .sectionsGrid {
   display: grid;
@@ -2207,10 +2185,6 @@
 
   .brandingSection {
     overflow: visible;
-  }
-
-  .titleContainer {
-    display: none;
   }
 
   .questionsSectionContainer {
@@ -2416,7 +2390,7 @@
   margin: 0;
 }
 
-// Center the session title while preserving its shared timed fade and interaction reveal.
+// Center the session title.
 @container ce-theme style(--ce-layout-profile: minimal-app) {
   .onePageDemoContainer {
     max-width: 1200px;
@@ -2425,10 +2399,7 @@
     color: var(--ce-panel-text);
   }
 
-  .titleContainer,
-  .titleContainer:hover,
-  .titleContainer:focus-within,
-  .titleContainer:active {
+  .titleContainer {
     align-self: center;
   }
 
