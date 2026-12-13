@@ -574,6 +574,10 @@ export class SessionWriteCoordinator {
   }
 
   async pruneUploadReceipts(transaction, nowMs) {
+    const withdrawn = await transaction.list({ prefix: 'upload-withdrawn:' });
+    for (const [wKey, wRecord] of withdrawn) {
+      if (!(Number(wRecord?.expiresAt) > nowMs)) await transaction.delete(wKey);
+    }
     const records = await transaction.list({ prefix: UPLOAD_RECEIPT_PREFIX });
     const retained = [];
     for (const [key, record] of records) {
@@ -604,6 +608,16 @@ export class SessionWriteCoordinator {
     const reserve = operation === 'reserve';
     const settle = operation === 'settle';
     const withdraw = operation === 'withdraw';
+    const checkWithdrawn = operation === 'withdrawn';
+    const storageId = toTrimmedString(payload?.storageId);
+    if (checkWithdrawn) {
+      if (!isSafeCloudflareStorageRefId(storageId)) {
+        return jsonResponse({ error: 'Invalid upload receipt target.' }, 400);
+      }
+      const nowMs = Number(this.now()) || Date.now();
+      const marker = await this.state.storage.get(`upload-withdrawn:${storageId}`);
+      return jsonResponse({ ok: true, withdrawn: Number(marker?.expiresAt) > nowMs });
+    }
     const requestId = toTrimmedString(payload?.requestId);
     let payloadDigest = toTrimmedString(payload?.payloadDigest);
     if (!requestId || requestId.length > 200 || (reserve && !/^[a-f0-9]{64}$/.test(payloadDigest))) {
@@ -617,7 +631,6 @@ export class SessionWriteCoordinator {
         !Number.isSafeInteger(maxRows) || maxRows < 0) {
       return jsonResponse({ error: 'Invalid upload receipt limits.' }, 400);
     }
-    const storageId = toTrimmedString(payload?.storageId);
     const createdAt = toTrimmedString(payload?.createdAt);
     if ((reserve && (!isSafeCloudflareStorageRefId(storageId) || !Number.isFinite(Date.parse(createdAt)))) ||
         (withdraw && (!isSafeCloudflareStorageRefId(storageId) || !toTrimmedString(payload?.attemptId)))) {
@@ -655,6 +668,7 @@ export class SessionWriteCoordinator {
         if (record.priorStorageIds?.includes(storageId)) {
           await transaction.put(key, { ...record, priorStorageIds: record.priorStorageIds.filter(id => id !== storageId) });
         }
+        await transaction.put(`upload-withdrawn:${storageId}`, { expiresAt: nowMs + 300_000 });
         return { status: 200, ok: true };
       }
       if (settle) {
@@ -1064,7 +1078,11 @@ export class SessionWriteCoordinator {
         jobBytes += byteLength(JSON.stringify(marker)) - byteLength(JSON.stringify(entry));
         job.committedResponses[at] = marker;
       }
-      if (jobBytes > RESULTS_ANALYSIS_AUTO_JOB_MAX_BYTES) {
+      while (jobBytes > RESULTS_ANALYSIS_AUTO_JOB_MAX_BYTES && job.committedResponses.length > 1) {
+        const dropped = job.committedResponses.shift();
+        jobBytes -= byteLength(JSON.stringify(dropped)) + 1;
+      }
+      if (byteLength(JSON.stringify(job)) > RESULTS_ANALYSIS_AUTO_JOB_MAX_BYTES) {
         return { ok: false, status: 413, error: 'Results analysis auto job is too large.' };
       }
       await transaction.put(RESULTS_ANALYSIS_AUTO_JOB_KEY, job);
@@ -1170,34 +1188,55 @@ export class SessionWriteCoordinator {
       await this.recordResultsAnalysisQueueFailure(result, job);
       return result;
     }
-    const current = await this.state.storage.get(RESULTS_ANALYSIS_AUTO_JOB_KEY);
-    const sameQueuedJob = current?.queuedAtMs === job.queuedAtMs;
-    if (
-      sameQueuedJob &&
-      result?.reason === 'threshold_not_met' &&
-      Array.isArray(current.committedResponses) &&
-      current.committedResponses.length > 0
-    ) {
-      const attempts = Math.max(0, Number(current.thresholdRecheckAttempts || 0) || 0);
-      if (attempts < RESULTS_ANALYSIS_MAX_THRESHOLD_RECHECKS) {
-        current.thresholdRecheckAttempts = attempts + 1;
-        await this.state.storage.put(RESULTS_ANALYSIS_AUTO_JOB_KEY, current);
-        await this.scheduleResultsAnalysisAlarm(current.thresholdRecheckAttempts * 30_000);
-        return {
-          ...result,
-          queued: true,
-          recheckScheduled: true,
-          thresholdRecheckAttempts: current.thresholdRecheckAttempts,
-        };
+    let alarmDelayMs = null;
+    let recheckAttempts = null;
+    await this.state.storage.transaction(async (transaction) => {
+      const current = await transaction.get(RESULTS_ANALYSIS_AUTO_JOB_KEY);
+      const sameQueuedJob = current?.queuedAtMs === job.queuedAtMs;
+      if (
+        sameQueuedJob &&
+        result?.reason === 'threshold_not_met' &&
+        Array.isArray(current.committedResponses) &&
+        current.committedResponses.length > 0
+      ) {
+        const attempts = Math.max(0, Number(current.thresholdRecheckAttempts || 0) || 0);
+        if (attempts < RESULTS_ANALYSIS_MAX_THRESHOLD_RECHECKS) {
+          current.thresholdRecheckAttempts = attempts + 1;
+          await transaction.put(RESULTS_ANALYSIS_AUTO_JOB_KEY, current);
+          alarmDelayMs = current.thresholdRecheckAttempts * 30_000;
+          recheckAttempts = current.thresholdRecheckAttempts;
+          return;
+        }
       }
+      if (sameQueuedJob && current.requestId === job.requestId) {
+        await transaction.delete(RESULTS_ANALYSIS_AUTO_JOB_KEY);
+      } else if (sameQueuedJob && result?.ok === true && !result.skipped) {
+        // New uploads still need analysis, but the successful run ended this outage.
+        const settledIds = new Set(
+          (Array.isArray(job.committedResponses) ? job.committedResponses : [])
+            .map((entry) => toTrimmedString(entry?.metadata?.id))
+            .filter(Boolean),
+        );
+        delete current.retryAttempt;
+        if (settledIds.size && Array.isArray(current.committedResponses)) {
+          current.committedResponses = current.committedResponses.filter(
+            (entry) => !settledIds.has(toTrimmedString(entry?.metadata?.id)),
+          );
+        }
+        await transaction.put(RESULTS_ANALYSIS_AUTO_JOB_KEY, current);
+        alarmDelayMs = 0;
+      }
+    });
+    if (alarmDelayMs !== null) {
+      await this.scheduleResultsAnalysisAlarm(alarmDelayMs || undefined);
     }
-    if (sameQueuedJob && current.requestId === job.requestId) {
-      await this.state.storage.delete(RESULTS_ANALYSIS_AUTO_JOB_KEY);
-    } else if (sameQueuedJob && result?.ok === true && !result.skipped) {
-      // New uploads still need analysis, but the successful run ended this outage.
-      delete current.retryAttempt;
-      await this.state.storage.put(RESULTS_ANALYSIS_AUTO_JOB_KEY, current);
-      await this.scheduleResultsAnalysisAlarm();
+    if (recheckAttempts !== null) {
+      return {
+        ...result,
+        queued: true,
+        recheckScheduled: true,
+        thresholdRecheckAttempts: recheckAttempts,
+      };
     }
     return result;
   }
@@ -3796,6 +3835,7 @@ export class SessionWriteCoordinator {
       if (url.pathname === '/upload-receipts/reserve') return this.executeUploadReceipt(payload);
       if (url.pathname === '/upload-receipts/settle') return this.executeUploadReceipt(payload, 'settle');
       if (url.pathname === '/upload-receipts/withdraw') return this.executeUploadReceipt(payload, 'withdraw');
+      if (url.pathname === '/upload-receipts/withdrawn') return this.executeUploadReceipt(payload, 'withdrawn');
     }
     if (url.pathname.startsWith('/session-config/') && url.hostname !== 'session-coordinator.internal') {
       return jsonResponse({ error: 'Not found.' }, 404);
@@ -4121,7 +4161,7 @@ export const coordinateResponseUploadReceipt = async ({ env, slug, responder, op
     const normalizedSlug = resolveCoordinatorSessionSlugStorageKey(slug);
     const owner = await sha256Hex(`upload-receipts:${normalizedSlug}:${toTrimmedString(responder).toLowerCase()}`);
     const stub = env.CE_SESSION_COORDINATOR.get(env.CE_SESSION_COORDINATOR.idFromName(owner));
-    if (!stub?.fetch || !['reserve', 'settle', 'withdraw'].includes(operation)) return unavailable;
+    if (!stub?.fetch || !['reserve', 'settle', 'withdraw', 'withdrawn'].includes(operation)) return unavailable;
     const response = await stub.fetch(`https://session-coordinator.internal/upload-receipts/${operation}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...payload, responder: toTrimmedString(responder).toLowerCase(), diagnostics: { slug: normalizedSlug, owner } }),

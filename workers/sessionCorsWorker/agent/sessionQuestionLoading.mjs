@@ -257,7 +257,13 @@ export function withoutBlockedQuestions(env = {}, loaded = {}) {
   const blocked = new Set(blockedQuestionIds(env.AGENT_CONTEXT?.config));
   if (!blocked.size) return loaded;
   const questions = (loaded.questions || []).filter((question) => !blocked.has(safeString(question.questionId || question.id).toLowerCase()));
-  return { ...loaded, questions, ...(loaded.questionCount === undefined ? {} : { questionCount: questions.length }) };
+  const next = { ...loaded, questions, ...(loaded.questionCount === undefined ? {} : { questionCount: questions.length }) };
+  if (loaded.payloadFailureCount !== undefined || loaded.complete !== undefined) {
+    const payloadFailureCount = questions.filter((question) => question.payloadOk === false).length;
+    if (loaded.payloadFailureCount !== undefined) next.payloadFailureCount = payloadFailureCount;
+    if (loaded.complete !== undefined) next.complete = !loaded.scanTruncated && payloadFailureCount === 0;
+  }
+  return next;
 }
 
 export async function loadQuestionsForSession(env = {}, sessionSlug = '', options = {}) {

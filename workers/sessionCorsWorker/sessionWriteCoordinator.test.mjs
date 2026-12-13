@@ -3284,3 +3284,59 @@ test('the Worker refuses any other removal setting and keeps the chosen one thro
 	// An update that leaves the setting out keeps it.
 	assert.equal((await h.mutate('update', { input: { label: 'Renamed' } })).body.group.removalAuth, 'member_only');
 });
+
+test('SessionWriteCoordinator bounds automatic analysis markers past 600 responses and prunes settled markers on follow-up', async () => {
+	let now = 1_000;
+	const { state, store } = createTransactionalState();
+	let releaseRun;
+	let runStarted;
+	const entered = new Promise((resolve) => { runStarted = resolve; });
+	const held = new Promise((resolve) => { releaseRun = resolve; });
+	let runs = 0;
+	const coordinator = new SessionWriteCoordinator(state, {}, {
+		now: () => now,
+		runResultsAnalysisAutoJob: async () => {
+			runs += 1;
+			if (runs === 1) {
+				runStarted();
+				await held;
+			}
+			return { ok: true };
+		},
+	});
+	for (let index = 0; index < 300; index += 1) {
+		const id = `r-initial-${String(index).padStart(4, '0')}-${'x'.repeat(24)}`;
+		const queued = await coordinator.enqueueResultsAnalysisAutoJob({
+			slug: 'session-a',
+			requestId: `auto-upload:initial-${index}`,
+			committedResponses: [{
+				metadata: { id, responder: '0x1111111111111111111111111111111111111111', createdAt: '2026-09-17T00:00:00.000Z' },
+				payload: { sessionSlug: 'session-a', questionId: 'q1', answer: 'agree' },
+			}],
+		});
+		assert.equal(queued.ok, true, JSON.stringify(queued));
+	}
+	const firstRun = coordinator.runQueuedResultsAnalysisAutoJob();
+	await entered;
+	for (let index = 0; index < 400; index += 1) {
+		now += 10;
+		const id = `r-during-${String(index).padStart(4, '0')}-${'y'.repeat(24)}`;
+		const queued = await coordinator.enqueueResultsAnalysisAutoJob({
+			slug: 'session-a',
+			requestId: `auto-upload:during-${index}`,
+			committedResponses: [{
+				metadata: { id, responder: '0x2222222222222222222222222222222222222222', createdAt: '2026-09-17T00:01:00.000Z' },
+				payload: { sessionSlug: 'session-a', questionId: 'q1', answer: 'disagree' },
+			}],
+		});
+		assert.equal(queued.ok, true, JSON.stringify(queued));
+	}
+	releaseRun();
+	assert.equal((await firstRun).ok, true);
+	const followUp = store.get('results-analysis-auto-job-v1');
+	assert.ok(followUp, 'follow-up job must stay queued for answers uploaded during the run');
+	assert.equal(followUp.requestId, 'auto-upload:during-399');
+	assert.equal(followUp.committedResponses.some((entry) => entry.metadata?.id?.startsWith('r-initial-')), false);
+	assert.equal((await coordinator.runQueuedResultsAnalysisAutoJob()).ok, true);
+	assert.equal(store.has('results-analysis-auto-job-v1'), false);
+});

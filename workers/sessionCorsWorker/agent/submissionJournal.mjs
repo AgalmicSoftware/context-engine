@@ -7,6 +7,7 @@ import { persistAgentSubmitRecord } from './agentSubmitQueue.mjs';
 import { sha256Hex, stableJson } from './runtimePrimitives.mjs';
 
 const PROJECTION_PREFIX = 'ce-agent-submit-projection:';
+const BROADCAST_TURN_MS = 60_000;
 const answerHeadKey = async record => `ce-agent-answer-head:${record.sessionId}:${await sha256Hex(stableJson([record.principalId, record.questionId]))}`;
 
 const reply = (body, status = 200) => Response.json(body, { status });
@@ -50,10 +51,12 @@ async function claimBroadcast(coordinator, record, existing) {
   if (head.highestSettledRevision > record.answerRevision) {
     return reply({ ok: false, reason: 'superseded_by_newer_answer', retryable: false });
   }
-  if (head.broadcastAttempt && head.broadcastAttempt !== attempt) {
+  const nowMs = Number(coordinator.now()) || Date.now();
+  const activeBroadcast = head.broadcastAttempt && Number(head.broadcastExpiresAt) > nowMs;
+  if (activeBroadcast && head.broadcastAttempt !== attempt) {
     return reply({ ok: false, reason: 'submit_writer_busy', retryable: true });
   }
-  await storage.put(key, { ...head, broadcastAttempt: attempt });
+  await storage.put(key, { ...head, broadcastAttempt: attempt, broadcastExpiresAt: nowMs + BROADCAST_TURN_MS });
   return reply({ ok: true });
 }
 
@@ -62,6 +65,7 @@ function releaseBroadcast(key, head, record) {
   if (!attempt || head?.broadcastAttempt !== attempt) return;
   const next = { ...head };
   delete next.broadcastAttempt;
+  delete next.broadcastExpiresAt;
   if (record.status === 'direct_submitted' || record.onChain.reconciliationRequired) {
     next.highestSettledRevision = Math.max(head.highestSettledRevision || 0, record.answerRevision);
   }
@@ -155,8 +159,10 @@ export const dispatchAgentSubmissionJournal = (coordinator, operation, payload) 
     assertExpectedSessionAuthority(authority, payload.expectedAuthority, payload.slug);
     const revision = (head?.revision || 0) + 1;
     if (!Number.isSafeInteger(revision)) return reply({ ok: false, reason: 'submit_revision_exhausted' }, 409);
+    const nowMs = Number(coordinator.now()) || Date.now();
+    const keepBroadcast = head?.broadcastAttempt && Number(head?.broadcastExpiresAt) > nowMs;
     const next = { ...(head?.highestSettledRevision && { highestSettledRevision: head.highestSettledRevision }),
-      ...(head?.broadcastAttempt && { broadcastAttempt: head.broadcastAttempt }),
+      ...(keepBroadcast && { broadcastAttempt: head.broadcastAttempt, broadcastExpiresAt: head.broadcastExpiresAt }),
       revision, contentDigest: record.contentDigest, ...await answerRevisionIdentity({ ...record, revision }) };
     // Hosted readers rank by storage creation time. Assign it here, in revision
     // order, before either request can reach storage. A replay returns this

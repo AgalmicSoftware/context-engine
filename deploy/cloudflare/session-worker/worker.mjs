@@ -28152,7 +28152,8 @@ var init_deployHelperCore = __esm({
       const cfFetchOptions = { fetchImpl, apiBaseUrl, env };
       const path = `/accounts/${accountId}/workers/subdomain`;
       const lookup = await cfFetch(apiToken, path, {}, cfFetchOptions);
-      const absent2 = [400, 404].includes(lookup.status) && lookup.data?.success === false && /^You do not have a worker subdomain(?:[.]|$)/i.test(lookup.error);
+      const hasSubdomainNotFoundCode = Array.isArray(lookup.detail) && lookup.detail.some((entry2) => Number(entry2?.code) === 10007);
+      const absent2 = [400, 404].includes(lookup.status) && lookup.data?.success === false && (hasSubdomainNotFoundCode || /^You do not have a worker subdomain(?:[.]|$)/i.test(lookup.error));
       const candidate = toStr9(requestedSubdomain).trim() || (accountId ? `ce-${toStr9(accountId).replace(/[^a-z0-9-]/gi, "").slice(0, 10)}` : "");
       const result = absent2 && candidate ? await cfFetch(apiToken, path, {
         method: "PUT",
@@ -68824,7 +68825,13 @@ function withoutBlockedQuestions(env = {}, loaded = {}) {
   const blocked = new Set(blockedQuestionIds(env.AGENT_CONTEXT?.config));
   if (!blocked.size) return loaded;
   const questions = (loaded.questions || []).filter((question) => !blocked.has(safeString(question.questionId || question.id).toLowerCase()));
-  return { ...loaded, questions, ...loaded.questionCount === void 0 ? {} : { questionCount: questions.length } };
+  const next = { ...loaded, questions, ...loaded.questionCount === void 0 ? {} : { questionCount: questions.length } };
+  if (loaded.payloadFailureCount !== void 0 || loaded.complete !== void 0) {
+    const payloadFailureCount = questions.filter((question) => question.payloadOk === false).length;
+    if (loaded.payloadFailureCount !== void 0) next.payloadFailureCount = payloadFailureCount;
+    if (loaded.complete !== void 0) next.complete = !loaded.scanTruncated && payloadFailureCount === 0;
+  }
+  return next;
 }
 async function loadQuestionsForSession(env = {}, sessionSlug = "", options = {}) {
   const hosted = await loadWorkerQuestionsForSession(env, sessionSlug, options);
@@ -69789,7 +69796,13 @@ async function processQueuedAgentSubmitRecord({
     if (record7.queueJournal || record7.answerRevision && env.AGENT_SERVICES?.readSubmitRecord) {
       const journal = await env.AGENT_SERVICES.readSubmitRecord(record7);
       if (!journal.ok || record7.queueJournal && !journal.record) {
-        return { ok: false, requestId, retryable: true, reason: journal.reason || "submit_queue_reservation_missing" };
+        const outcome = withRetryExhaustion({
+          ok: false,
+          retryable: true,
+          reason: journal.reason || "submit_queue_reservation_missing"
+        }, retryPolicy);
+        if (outcome.retryable) return { ...outcome, requestId };
+        return retainOutcomeForRecovery(env, { ...record7, status: "direct_submit_failed", onChain: outcome }, new Error(outcome.reason));
       }
       existing = journal.record;
     }
@@ -69798,7 +69811,6 @@ async function processQueuedAgentSubmitRecord({
       if (raw != null) existing = objectOrNull(safeJsonParse(raw, null)) || {};
     }
   } catch (error) {
-    if (record7.queueJournal) return { ok: false, requestId, retryable: true, reason: "submit_request_read_failed" };
     const outcome = withRetryExhaustion({ ok: false, retryable: true, reason: "submit_request_read_failed", error: safeString(error?.message || error) }, retryPolicy);
     if (outcome.retryable) return { ...outcome, requestId };
     return retainOutcomeForRecovery(env, { ...record7, status: "direct_submit_failed", onChain: outcome }, error);
@@ -70051,10 +70063,12 @@ async function claimBroadcast(coordinator, record7, existing) {
   if (head.highestSettledRevision > record7.answerRevision) {
     return reply({ ok: false, reason: "superseded_by_newer_answer", retryable: false });
   }
-  if (head.broadcastAttempt && head.broadcastAttempt !== attempt) {
+  const nowMs2 = Number(coordinator.now()) || Date.now();
+  const activeBroadcast = head.broadcastAttempt && Number(head.broadcastExpiresAt) > nowMs2;
+  if (activeBroadcast && head.broadcastAttempt !== attempt) {
     return reply({ ok: false, reason: "submit_writer_busy", retryable: true });
   }
-  await storage.put(key, { ...head, broadcastAttempt: attempt });
+  await storage.put(key, { ...head, broadcastAttempt: attempt, broadcastExpiresAt: nowMs2 + BROADCAST_TURN_MS });
   return reply({ ok: true });
 }
 function releaseBroadcast(key, head, record7) {
@@ -70062,6 +70076,7 @@ function releaseBroadcast(key, head, record7) {
   if (!attempt || head?.broadcastAttempt !== attempt) return;
   const next = { ...head };
   delete next.broadcastAttempt;
+  delete next.broadcastExpiresAt;
   if (record7.status === "direct_submitted" || record7.onChain.reconciliationRequired) {
     next.highestSettledRevision = Math.max(head.highestSettledRevision || 0, record7.answerRevision);
   }
@@ -70122,7 +70137,7 @@ async function repairAgentSubmitProjections(coordinator) {
   }
   await scheduleProjectionRepair(coordinator);
 }
-var PROJECTION_PREFIX, answerHeadKey, reply, sameRequest, journalRecord, dispatchAgentSubmissionJournal;
+var PROJECTION_PREFIX, BROADCAST_TURN_MS, answerHeadKey, reply, sameRequest, journalRecord, dispatchAgentSubmissionJournal;
 var init_submissionJournal = __esm({
   "workers/sessionCorsWorker/agent/submissionJournal.mjs"() {
     init_queuedSubmissionJournal();
@@ -70133,6 +70148,7 @@ var init_submissionJournal = __esm({
     init_agentSubmitQueue();
     init_runtimePrimitives();
     PROJECTION_PREFIX = "ce-agent-submit-projection:";
+    BROADCAST_TURN_MS = 6e4;
     answerHeadKey = async (record7) => `ce-agent-answer-head:${record7.sessionId}:${await sha256Hex2(stableJson([record7.principalId, record7.questionId]))}`;
     reply = (body, status = 200) => Response.json(body, { status });
     sameRequest = (a, b2) => ["sessionId", "sessionSlug", "workerOrigin", "accountAddress", "principalId", "questionId", "idempotencyKey", "requestId"].every((key) => a[key] === b2[key]);
@@ -70163,9 +70179,11 @@ var init_submissionJournal = __esm({
         assertExpectedSessionAuthority(authority2, payload.expectedAuthority, payload.slug);
         const revision = (head?.revision || 0) + 1;
         if (!Number.isSafeInteger(revision)) return reply({ ok: false, reason: "submit_revision_exhausted" }, 409);
+        const nowMs2 = Number(coordinator.now()) || Date.now();
+        const keepBroadcast = head?.broadcastAttempt && Number(head?.broadcastExpiresAt) > nowMs2;
         const next2 = {
           ...head?.highestSettledRevision && { highestSettledRevision: head.highestSettledRevision },
-          ...head?.broadcastAttempt && { broadcastAttempt: head.broadcastAttempt },
+          ...keepBroadcast && { broadcastAttempt: head.broadcastAttempt, broadcastExpiresAt: head.broadcastExpiresAt },
           revision,
           contentDigest: record7.contentDigest,
           ...await answerRevisionIdentity({ ...record7, revision })
@@ -76847,6 +76865,11 @@ var init_storageRouteExecution = __esm({
             return false;
           }
         };
+        const listedResponderByName = /* @__PURE__ */ new Map();
+        for (const keyEntry of keys) {
+          const name = trim16(keyEntry?.name || keyEntry);
+          if (name && keyEntry?.metadata?.responder) listedResponderByName.set(name, trim16(keyEntry.metadata.responder));
+        }
         const names2 = keys.map((keyEntry) => trim16(keyEntry?.name || keyEntry)).filter(Boolean);
         const wave = KV_BULK_GET_KEYS2 * LIST_BULK_GETS_AT_ONCE;
         for (let start = 0; start < names2.length; start += wave) {
@@ -76855,16 +76878,34 @@ var init_storageRouteExecution = __esm({
             batches.push(names2.slice(offset, offset + KV_BULK_GET_KEYS2));
           }
           const gots = await Promise.all(batches.map((batch) => index.get(batch)));
-          batches.forEach((batch, at) => rows.push(...batch.map((name) => ({ name, raw: gots[at]?.get?.(name) ?? null })).filter(({ raw }) => !mine || typeof raw !== "string" || !othersRow(raw))));
+          batches.forEach((batch, at) => rows.push(...batch.map((name) => ({
+            name,
+            raw: gots[at]?.get?.(name) ?? null,
+            listedResponder: listedResponderByName.get(name) || ""
+          })).filter(({ raw }) => !mine || typeof raw !== "string" || !othersRow(raw))));
         }
       } catch {
         return responseJson(deps, { error: "Cloudflare storage index metadata is unavailable." }, 503, baseHeaders);
       }
       const items = [];
+      const prefixForResource = buildIndexPrefix({ slug, resource });
       const missingRow = () => responseJson(deps, {
         error: mine ? "Response metadata is unavailable." : "Cloudflare storage index metadata is unavailable."
       }, 503, baseHeaders);
-      for (const { name, raw } of rows) {
+      for (const { name, raw, listedResponder } of rows) {
+        if (raw == null) {
+          if (resource === "docsContext") continue;
+          if (resource === "responses" && listedResponder && name.startsWith(prefixForResource)) {
+            const check = await coordinateResponseUploadReceipt({
+              env,
+              slug,
+              responder: listedResponder,
+              operation: "withdrawn",
+              payload: { storageId: name.slice(prefixForResource.length) }
+            });
+            if (check?.withdrawn === true) continue;
+          }
+        }
         let metadata;
         try {
           metadata = typeof raw === "string" ? JSON.parse(raw) : raw;
@@ -76979,7 +77020,7 @@ ${version2.responder}`;
       }
       return !resource || storedResource === resource;
     };
-    listLatestResponseRows = async ({ index, slug, sessionId, budget }) => {
+    listLatestResponseRows = async ({ env, index, slug, sessionId, budget }) => {
       const prefix = buildIndexPrefix({ slug, resource: "responses" });
       const entries = [];
       let cursor = "";
@@ -76997,6 +77038,7 @@ ${version2.responder}`;
       } while (cursor);
       const versions = listedAnswerVersions(entries, { prefix, sessionId });
       const older = (version2) => version2?.older === true;
+      const listedResponderByName = new Map(entries.map((entry2) => [trim16(entry2.name), trim16(entry2?.metadata?.responder)]));
       const toRead = entries.map((entry2, i) => older(versions[i]) ? null : trim16(entry2.name)).filter(Boolean);
       const read = /* @__PURE__ */ new Map();
       for (let offset = 0; offset < toRead.length; offset += KV_BULK_GET_KEYS2) {
@@ -77006,6 +77048,19 @@ ${version2.responder}`;
         const got = await index.get(batch);
         for (const key of batch) {
           const raw = got?.get?.(key) ?? null;
+          if (raw == null && env && key.startsWith(prefix)) {
+            const responder = listedResponderByName.get(key);
+            if (responder) {
+              const check = await coordinateResponseUploadReceipt({
+                env,
+                slug,
+                responder,
+                operation: "withdrawn",
+                payload: { storageId: key.slice(prefix.length) }
+              });
+              if (check?.withdrawn === true) continue;
+            }
+          }
           if (raw != null) budget.metadata(raw);
           const metadata = typeof raw === "string" ? JSON.parse(raw) : raw;
           if (belongsToStorageIndex(metadata, key, slug, "responses")) read.set(key, metadata);
@@ -78827,7 +78882,8 @@ var init_sessionAgentHistory = __esm({
       const meta = await storage.get(META_KEY);
       const next = count(meta?.next);
       const stored = count(meta?.stored);
-      if (stored > next || meta && (meta.next !== next || meta.stored !== stored) || !stored && (await storage.list({ prefix: PREFIX2, limit: 1 })).size) {
+      const invalidNext = meta?.next !== void 0 ? meta.next !== next : stored > 0;
+      if (stored > next || meta && (invalidNext || meta.stored !== stored) || !stored && (await storage.list({ prefix: PREFIX2, limit: 1 })).size) {
         throw Object.assign(new Error("Chat history index is incomplete."), { status: 409 });
       }
       return { through: idOf(next), total: Math.min(L4.stored, stored), deleted: next - stored };
@@ -78856,7 +78912,8 @@ var init_sessionAgentHistory = __esm({
     };
     restoreHistorySegment = async (transaction, rows, previous, journal) => {
       const meta = await transaction.get(META_KEY);
-      if (!previous && (meta || (await transaction.list({ prefix: PREFIX2, limit: 1 })).size)) {
+      const emptyMeta = meta && meta.next === void 0 && meta.stored === 0;
+      if (!previous && (meta && !emptyMeta || (await transaction.list({ prefix: PREFIX2, limit: 1 })).size)) {
         throw Object.assign(new Error("Chat restore requires an empty target history."), { status: 409 });
       }
       if (!previous) await journal(META_KEY);
@@ -78873,9 +78930,10 @@ var init_sessionAgentHistory = __esm({
         deleted += await storage.transaction(async (transaction) => {
           const present = [];
           for (const key of batch) if (await transaction.get(key) != null) present.push(key);
-          if (present.length) await transaction.delete(present);
+          if (!present.length) return 0;
+          await transaction.delete(present);
           const meta = await transaction.get(META_KEY);
-          await transaction.put(META_KEY, { ...meta, stored: Math.max(0, count(meta?.stored) - present.length) });
+          await transaction.put(META_KEY, { ...meta, next: count(meta?.next), stored: Math.max(0, count(meta?.stored) - present.length) });
           return present.length;
         });
       }
@@ -81954,12 +82012,14 @@ var init_resultsAnalysisGeneration = __esm({
       };
       const questionRows = await listCloudflareMetadataRows({ index, slug, resource: "questions", budget, strict: true });
       const hiddenQuestionIds = await listHiddenStorageResourceIds({ index, slug, resource: "questions", budget });
-      const readableQuestion = (metadata) => isObj26(metadata) && metadata.hidden !== true && !isEncrypted(metadata) && metadataAccessMatchesPublishedAudience(metadata, config);
+      for (const id2 of blockedQuestionIds(config)) hiddenQuestionIds.add(lower10(id2));
+      const isHiddenQuestionMetadata = (metadata) => metadata.hidden === true || trim18(metadata.resourceId) && hiddenQuestionIds.has(lower10(metadata.resourceId));
+      const readableQuestion = (metadata) => isObj26(metadata) && !isHiddenQuestionMetadata(metadata) && !isEncrypted(metadata) && metadataAccessMatchesPublishedAudience(metadata, config);
       const readQuestionPayload = await readPayloads(questionRows.map((row) => row?.metadata).filter(readableQuestion));
       const candidates = [];
       for (const row of questionRows) {
         const metadata = row?.metadata;
-        if (!isObj26(metadata) || metadata.hidden === true) continue;
+        if (!isObj26(metadata) || isHiddenQuestionMetadata(metadata)) continue;
         const version2 = {
           createdAtMs: Date.parse(trim18(metadata.createdAt)) || 0,
           storageRefId: trim18(metadata.id),
@@ -81983,7 +82043,7 @@ var init_resultsAnalysisGeneration = __esm({
       }
       const questions = selectCanonicalStorageVersions(candidates).filter((candidate) => !candidate.withheld).map((candidate) => candidate.question);
       const listedVersions = latestOnly ? /* @__PURE__ */ new WeakSet() : null;
-      const rows = latestOnly ? await listLatestResponseRows({ index, slug, sessionId: buildSessionIdOf(config), budget }) : await listCloudflareMetadataRows({ index, slug, resource: "responses", budget, strict: true });
+      const rows = latestOnly ? await listLatestResponseRows({ env, index, slug, sessionId: buildSessionIdOf(config), budget }) : await listCloudflareMetadataRows({ index, slug, resource: "responses", budget, strict: true });
       const responseRows = [];
       const committed = Array.isArray(committedResponses) ? committedResponses : [];
       const awaitingIndex = new Set(committed.filter((entry2) => entry2?.awaitingIndex).map((entry2) => entry2.metadata.id));
@@ -81996,7 +82056,8 @@ var init_resultsAnalysisGeneration = __esm({
       let excludedCount = 0;
       let lockedCount = 0;
       for (const slice of answerSlices(rows)) {
-        const readResponsePayload = await readPayloads(slice.map((row) => row?.metadata).filter((metadata) => isObj26(metadata) && trim18(metadata.responder) && !isEncrypted(metadata)));
+        const isBlockedResponseMetadata = (metadata) => trim18(metadata?.questionId) && hiddenQuestionIds.has(lower10(metadata.questionId));
+        const readResponsePayload = await readPayloads(slice.map((row) => row?.metadata).filter((metadata) => isObj26(metadata) && trim18(metadata.responder) && !isEncrypted(metadata) && !isBlockedResponseMetadata(metadata)));
         for (const row of slice) {
           if (row?.listed) {
             const { questionId: questionId4, responder, id: id2, createdAt } = row.listed;
@@ -82015,8 +82076,9 @@ var init_resultsAnalysisGeneration = __esm({
             continue;
           }
           const metadata = row?.metadata;
-          if (!isObj26(metadata) || !trim18(metadata.responder)) {
+          if (!isObj26(metadata) || !trim18(metadata.responder) || isBlockedResponseMetadata(metadata)) {
             excludedCount += 1;
+            if (pendingIds.size && isObj26(metadata)) pendingIds.delete(trim18(metadata.id));
             continue;
           }
           if (isEncrypted(metadata)) {
@@ -86478,6 +86540,10 @@ ${expiry}`);
         this.legacyScanRowsPerStep = deps.legacyScanRowsPerStep || LEGACY_SCAN_ROWS_PER_STEP;
       }
       async pruneUploadReceipts(transaction, nowMs2) {
+        const withdrawn = await transaction.list({ prefix: "upload-withdrawn:" });
+        for (const [wKey, wRecord] of withdrawn) {
+          if (!(Number(wRecord?.expiresAt) > nowMs2)) await transaction.delete(wKey);
+        }
         const records = await transaction.list({ prefix: UPLOAD_RECEIPT_PREFIX });
         const retained = [];
         for (const [key, record7] of records) {
@@ -86503,6 +86569,16 @@ ${expiry}`);
         const reserve = operation === "reserve";
         const settle = operation === "settle";
         const withdraw = operation === "withdraw";
+        const checkWithdrawn = operation === "withdrawn";
+        const storageId = toTrimmedString10(payload?.storageId);
+        if (checkWithdrawn) {
+          if (!isSafeCloudflareStorageRefId(storageId)) {
+            return jsonResponse2({ error: "Invalid upload receipt target." }, 400);
+          }
+          const nowMs3 = Number(this.now()) || Date.now();
+          const marker = await this.state.storage.get(`upload-withdrawn:${storageId}`);
+          return jsonResponse2({ ok: true, withdrawn: Number(marker?.expiresAt) > nowMs3 });
+        }
         const requestId = toTrimmedString10(payload?.requestId);
         let payloadDigest = toTrimmedString10(payload?.payloadDigest);
         if (!requestId || requestId.length > 200 || reserve && !/^[a-f0-9]{64}$/.test(payloadDigest)) {
@@ -86514,7 +86590,6 @@ ${expiry}`);
         if (!Array.isArray(questionIds) || questionIds.length > MAX_UPLOAD_QUESTION_IDS || questionIds.some((id2) => typeof id2 !== "string" || !id2 || id2.length > 256) || !Number.isSafeInteger(maxRows) || maxRows < 0) {
           return jsonResponse2({ error: "Invalid upload receipt limits." }, 400);
         }
-        const storageId = toTrimmedString10(payload?.storageId);
         const createdAt = toTrimmedString10(payload?.createdAt);
         if (reserve && (!isSafeCloudflareStorageRefId(storageId) || !Number.isFinite(Date.parse(createdAt))) || withdraw && (!isSafeCloudflareStorageRefId(storageId) || !toTrimmedString10(payload?.attemptId))) {
           return jsonResponse2({ error: "Invalid upload receipt target." }, 400);
@@ -86554,6 +86629,7 @@ ${expiry}`);
             if (record7.priorStorageIds?.includes(storageId)) {
               await transaction.put(key, { ...record7, priorStorageIds: record7.priorStorageIds.filter((id2) => id2 !== storageId) });
             }
+            await transaction.put(`upload-withdrawn:${storageId}`, { expiresAt: nowMs2 + 3e5 });
             return { status: 200, ok: true };
           }
           if (settle) {
@@ -86931,7 +87007,11 @@ ${expiry}`);
             jobBytes += byteLength2(JSON.stringify(marker)) - byteLength2(JSON.stringify(entry2));
             job.committedResponses[at] = marker;
           }
-          if (jobBytes > RESULTS_ANALYSIS_AUTO_JOB_MAX_BYTES) {
+          while (jobBytes > RESULTS_ANALYSIS_AUTO_JOB_MAX_BYTES && job.committedResponses.length > 1) {
+            const dropped = job.committedResponses.shift();
+            jobBytes -= byteLength2(JSON.stringify(dropped)) + 1;
+          }
+          if (byteLength2(JSON.stringify(job)) > RESULTS_ANALYSIS_AUTO_JOB_MAX_BYTES) {
             return { ok: false, status: 413, error: "Results analysis auto job is too large." };
           }
           await transaction.put(RESULTS_ANALYSIS_AUTO_JOB_KEY, job);
@@ -87029,28 +87109,47 @@ ${expiry}`);
           await this.recordResultsAnalysisQueueFailure(result, job);
           return result;
         }
-        const current = await this.state.storage.get(RESULTS_ANALYSIS_AUTO_JOB_KEY);
-        const sameQueuedJob = current?.queuedAtMs === job.queuedAtMs;
-        if (sameQueuedJob && result?.reason === "threshold_not_met" && Array.isArray(current.committedResponses) && current.committedResponses.length > 0) {
-          const attempts = Math.max(0, Number(current.thresholdRecheckAttempts || 0) || 0);
-          if (attempts < RESULTS_ANALYSIS_MAX_THRESHOLD_RECHECKS) {
-            current.thresholdRecheckAttempts = attempts + 1;
-            await this.state.storage.put(RESULTS_ANALYSIS_AUTO_JOB_KEY, current);
-            await this.scheduleResultsAnalysisAlarm(current.thresholdRecheckAttempts * 3e4);
-            return {
-              ...result,
-              queued: true,
-              recheckScheduled: true,
-              thresholdRecheckAttempts: current.thresholdRecheckAttempts
-            };
+        let alarmDelayMs = null;
+        let recheckAttempts = null;
+        await this.state.storage.transaction(async (transaction) => {
+          const current = await transaction.get(RESULTS_ANALYSIS_AUTO_JOB_KEY);
+          const sameQueuedJob = current?.queuedAtMs === job.queuedAtMs;
+          if (sameQueuedJob && result?.reason === "threshold_not_met" && Array.isArray(current.committedResponses) && current.committedResponses.length > 0) {
+            const attempts = Math.max(0, Number(current.thresholdRecheckAttempts || 0) || 0);
+            if (attempts < RESULTS_ANALYSIS_MAX_THRESHOLD_RECHECKS) {
+              current.thresholdRecheckAttempts = attempts + 1;
+              await transaction.put(RESULTS_ANALYSIS_AUTO_JOB_KEY, current);
+              alarmDelayMs = current.thresholdRecheckAttempts * 3e4;
+              recheckAttempts = current.thresholdRecheckAttempts;
+              return;
+            }
           }
+          if (sameQueuedJob && current.requestId === job.requestId) {
+            await transaction.delete(RESULTS_ANALYSIS_AUTO_JOB_KEY);
+          } else if (sameQueuedJob && result?.ok === true && !result.skipped) {
+            const settledIds = new Set(
+              (Array.isArray(job.committedResponses) ? job.committedResponses : []).map((entry2) => toTrimmedString10(entry2?.metadata?.id)).filter(Boolean)
+            );
+            delete current.retryAttempt;
+            if (settledIds.size && Array.isArray(current.committedResponses)) {
+              current.committedResponses = current.committedResponses.filter(
+                (entry2) => !settledIds.has(toTrimmedString10(entry2?.metadata?.id))
+              );
+            }
+            await transaction.put(RESULTS_ANALYSIS_AUTO_JOB_KEY, current);
+            alarmDelayMs = 0;
+          }
+        });
+        if (alarmDelayMs !== null) {
+          await this.scheduleResultsAnalysisAlarm(alarmDelayMs || void 0);
         }
-        if (sameQueuedJob && current.requestId === job.requestId) {
-          await this.state.storage.delete(RESULTS_ANALYSIS_AUTO_JOB_KEY);
-        } else if (sameQueuedJob && result?.ok === true && !result.skipped) {
-          delete current.retryAttempt;
-          await this.state.storage.put(RESULTS_ANALYSIS_AUTO_JOB_KEY, current);
-          await this.scheduleResultsAnalysisAlarm();
+        if (recheckAttempts !== null) {
+          return {
+            ...result,
+            queued: true,
+            recheckScheduled: true,
+            thresholdRecheckAttempts: recheckAttempts
+          };
         }
         return result;
       }
@@ -89365,6 +89464,7 @@ ${expiry}`);
           if (url.pathname === "/upload-receipts/reserve") return this.executeUploadReceipt(payload);
           if (url.pathname === "/upload-receipts/settle") return this.executeUploadReceipt(payload, "settle");
           if (url.pathname === "/upload-receipts/withdraw") return this.executeUploadReceipt(payload, "withdraw");
+          if (url.pathname === "/upload-receipts/withdrawn") return this.executeUploadReceipt(payload, "withdrawn");
         }
         if (url.pathname.startsWith("/session-config/") && url.hostname !== "session-coordinator.internal") {
           return jsonResponse2({ error: "Not found." }, 404);
@@ -89696,7 +89796,7 @@ ${expiry}`);
         const normalizedSlug = resolveCoordinatorSessionSlugStorageKey(slug);
         const owner = await sha256Hex(`upload-receipts:${normalizedSlug}:${toTrimmedString10(responder).toLowerCase()}`);
         const stub = env.CE_SESSION_COORDINATOR.get(env.CE_SESSION_COORDINATOR.idFromName(owner));
-        if (!stub?.fetch || !["reserve", "settle", "withdraw"].includes(operation)) return unavailable5;
+        if (!stub?.fetch || !["reserve", "settle", "withdraw", "withdrawn"].includes(operation)) return unavailable5;
         const response3 = await stub.fetch(`https://session-coordinator.internal/upload-receipts/${operation}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },

@@ -530,13 +530,16 @@ const readWorkerCanonicalResultsAnalysisSource = async ({ env, slug, config, com
   };
   const questionRows = await listCloudflareMetadataRows({ index, slug, resource: 'questions', budget, strict: true });
   const hiddenQuestionIds = await listHiddenStorageResourceIds({ index, slug, resource: 'questions', budget });
-  const readableQuestion = (metadata) => isObj(metadata) && metadata.hidden !== true && !isEncrypted(metadata) &&
+  for (const id of blockedQuestionIds(config)) hiddenQuestionIds.add(lower(id));
+  const isHiddenQuestionMetadata = (metadata) => metadata.hidden === true ||
+    (trim(metadata.resourceId) && hiddenQuestionIds.has(lower(metadata.resourceId)));
+  const readableQuestion = (metadata) => isObj(metadata) && !isHiddenQuestionMetadata(metadata) && !isEncrypted(metadata) &&
     metadataAccessMatchesPublishedAudience(metadata, config);
   const readQuestionPayload = await readPayloads(questionRows.map((row) => row?.metadata).filter(readableQuestion));
   const candidates = [];
   for (const row of questionRows) {
     const metadata = row?.metadata;
-    if (!isObj(metadata) || metadata.hidden === true) continue;
+    if (!isObj(metadata) || isHiddenQuestionMetadata(metadata)) continue;
     const version = {
       createdAtMs: Date.parse(trim(metadata.createdAt)) || 0,
       storageRefId: trim(metadata.id),
@@ -572,7 +575,7 @@ const readWorkerCanonicalResultsAnalysisSource = async ({ env, slug, config, com
   // show a newer one; they still take part, unread, in choosing the latest.
   const listedVersions = latestOnly ? new WeakSet() : null;
   const rows = latestOnly
-    ? await listLatestResponseRows({ index, slug, sessionId: buildSessionIdOf(config), budget })
+    ? await listLatestResponseRows({ env, index, slug, sessionId: buildSessionIdOf(config), budget })
     : await listCloudflareMetadataRows({ index, slug, resource: 'responses', budget, strict: true });
   const responseRows = [];
   const committed = Array.isArray(committedResponses) ? committedResponses : [];
@@ -589,8 +592,9 @@ const readWorkerCanonicalResultsAnalysisSource = async ({ env, slug, config, com
   let lockedCount = 0;
   // A slice's stored bytes are dropped once its answers are kept.
   for (const slice of answerSlices(rows)) {
+    const isBlockedResponseMetadata = (metadata) => trim(metadata?.questionId) && hiddenQuestionIds.has(lower(metadata.questionId));
     const readResponsePayload = await readPayloads(slice.map((row) => row?.metadata)
-      .filter((metadata) => isObj(metadata) && trim(metadata.responder) && !isEncrypted(metadata)));
+      .filter((metadata) => isObj(metadata) && trim(metadata.responder) && !isEncrypted(metadata) && !isBlockedResponseMetadata(metadata)));
     for (const row of slice) {
       if (row?.listed) {
         const { questionId, responder, id, createdAt } = row.listed;
@@ -603,8 +607,9 @@ const readWorkerCanonicalResultsAnalysisSource = async ({ env, slug, config, com
         continue;
       }
       const metadata = row?.metadata;
-      if (!isObj(metadata) || !trim(metadata.responder)) {
+      if (!isObj(metadata) || !trim(metadata.responder) || isBlockedResponseMetadata(metadata)) {
         excludedCount += 1;
+        if (pendingIds.size && isObj(metadata)) pendingIds.delete(trim(metadata.id));
         continue;
       }
       // Encrypted bytes do not say which question they answer, so these rows

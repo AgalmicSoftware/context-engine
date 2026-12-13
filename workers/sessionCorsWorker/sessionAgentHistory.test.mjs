@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  SESSION_AGENT_HISTORY_LIMITS, dispatchSessionAgentHistoryStore, isSessionAgentHistoryBackup, listSessionAgentHistory,
-  restoreSessionAgentHistory, sessionAgentHistoryEntry,
+  SESSION_AGENT_HISTORY_LIMITS, backupHistoryPosition, dispatchSessionAgentHistoryStore, isSessionAgentHistoryBackup,
+  listSessionAgentHistory, restoreHistorySegment, restoreSessionAgentHistory, sessionAgentHistoryEntry,
 } from './sessionAgentHistory.js';
 import { SESSION_AGENT_LIMITS } from '../../shared/sessionAgent.mjs';
 import { Wallet } from 'ethers';
@@ -292,4 +292,19 @@ test('an agent key, even one minted for an admin, does not read stored chats', a
   assert.deepEqual([response.status, response.payload.error, response.headers.get('cache-control')],
     [403, 'Only the session’s admins can read stored chats.', 'private, no-store']);
   assert.deepEqual(reached, []);
+});
+
+test('deleting chats before any chat was stored does not block backup export or empty-target restore', async () => {
+  const { call, storage } = createStore();
+  assert.deepEqual((await call('delete', { ids: ['000000000001'] })).body, { ok: true, deleted: 0, stored: 0 });
+  assert.deepEqual(await backupHistoryPosition(storage), { through: '000000000000', total: 0, deleted: 0 });
+
+  // Legacy Workers wrote { stored: 0 } without `next` on empty-session delete.
+  await storage.put('session-agent-history-meta-v1', { stored: 0 });
+  assert.deepEqual(await backupHistoryPosition(storage), { through: '000000000000', total: 0, deleted: 0 });
+  await storage.transaction(async (transaction) => {
+    const txWithList = { ...transaction, list: storage.list };
+    await restoreHistorySegment(txWithList, [{ id: '000000000002', ...exchange({ question: 'Restored?' }) }], 0, async () => {});
+  });
+  assert.deepEqual(await storage.get('session-agent-history-meta-v1'), { next: 2, stored: 1 });
 });

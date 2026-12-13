@@ -1043,3 +1043,27 @@ test('a delayed failure before admission preserves an upload saved by another de
   assert.equal((await consumeDelivery(f, message, 2)).result.status, 'direct_submitted');
   assert.deepEqual([state.uploads, state.broadcasts], [1, 1]);
 });
+
+test('an abandoned registry broadcast lease expires after 60s so a changed answer is not wedged forever', async () => {
+  const { f, state, submit, coordinated, qid } = await submissionFixture({ registry: true });
+  let time = Date.now();
+  coordinated.coordinator.now = () => time;
+  let releaseStuck;
+  let broadcastEntered;
+  const entered = new Promise((resolve) => { broadcastEntered = resolve; });
+  state.holdBroadcast = {
+    entered: broadcastEntered,
+    released: new Promise((resolve) => { releaseStuck = resolve; }),
+  };
+  const stuck = submit();
+  await entered;
+  const busy = await submit({ preferences: [{ questionId: qid, value: 'disagree' }] });
+  assert.equal(busy.status, 422);
+  assert.equal((await busy.json()).skipped[0].reason, 'submit_writer_busy');
+
+  time += 60_001;
+  const recovered = await submit({ preferences: [{ questionId: qid, value: 'disagree' }] });
+  assert.equal(recovered.status, 200, await recovered.clone().text());
+  releaseStuck();
+  await stuck;
+});

@@ -2448,6 +2448,11 @@ const handleCloudflareList = async ({ request, agentQuestionList, env, config, s
         return false;
       }
     };
+    const listedResponderByName = new Map();
+    for (const keyEntry of keys) {
+      const name = trim(keyEntry?.name || keyEntry);
+      if (name && keyEntry?.metadata?.responder) listedResponderByName.set(name, trim(keyEntry.metadata.responder));
+    }
     const names = keys.map((keyEntry) => trim(keyEntry?.name || keyEntry)).filter(Boolean);
     const wave = KV_BULK_GET_KEYS * LIST_BULK_GETS_AT_ONCE;
     for (let start = 0; start < names.length; start += wave) {
@@ -2456,17 +2461,31 @@ const handleCloudflareList = async ({ request, agentQuestionList, env, config, s
         batches.push(names.slice(offset, offset + KV_BULK_GET_KEYS));
       }
       const gots = await Promise.all(batches.map((batch) => index.get(batch)));
-      batches.forEach((batch, at) => rows.push(...batch.map((name) => ({ name, raw: gots[at]?.get?.(name) ?? null }))
-        .filter(({ raw }) => !mine || typeof raw !== 'string' || !othersRow(raw))));
+      batches.forEach((batch, at) => rows.push(...batch.map((name) => ({
+        name,
+        raw: gots[at]?.get?.(name) ?? null,
+        listedResponder: listedResponderByName.get(name) || '',
+      })).filter(({ raw }) => !mine || typeof raw !== 'string' || !othersRow(raw))));
     }
   } catch {
     return responseJson(deps, { error: 'Cloudflare storage index metadata is unavailable.' }, 503, baseHeaders);
   }
   const items = [];
+  const prefixForResource = buildIndexPrefix({ slug, resource });
   const missingRow = () => responseJson(deps, {
     error: mine ? 'Response metadata is unavailable.' : 'Cloudflare storage index metadata is unavailable.',
   }, 503, baseHeaders);
-  for (const { name, raw } of rows) {
+  for (const { name, raw, listedResponder } of rows) {
+    if (raw == null) {
+      if (resource === 'docsContext') continue;
+      if (resource === 'responses' && listedResponder && name.startsWith(prefixForResource)) {
+        const check = await coordinateResponseUploadReceipt({
+          env, slug, responder: listedResponder, operation: 'withdrawn',
+          payload: { storageId: name.slice(prefixForResource.length) },
+        });
+        if (check?.withdrawn === true) continue;
+      }
+    }
     // A missing index row may be the winning revision. Skipping it makes a
     // superseded question or answer look current on an otherwise complete page.
     let metadata;
@@ -2609,7 +2628,7 @@ const belongsToStorageIndex = (metadata, key, slug, resource) => {
 // listCloudflareMetadataRows reads them. An older answer comes back in its
 // place in key order as `{ key, listed }`, so the build still weighs it.
 // Rows without a stamp, such as those written before stamps, are all read.
-export const listLatestResponseRows = async ({ index, slug, sessionId, budget }) => {
+export const listLatestResponseRows = async ({ env, index, slug, sessionId, budget }) => {
   const prefix = buildIndexPrefix({ slug, resource: 'responses' });
   const entries = [];
   let cursor = '';
@@ -2627,6 +2646,7 @@ export const listLatestResponseRows = async ({ index, slug, sessionId, budget })
   } while (cursor);
   const versions = listedAnswerVersions(entries, { prefix, sessionId });
   const older = (version) => version?.older === true;
+  const listedResponderByName = new Map(entries.map((entry) => [trim(entry.name), trim(entry?.metadata?.responder)]));
   const toRead = entries.map((entry, i) => (older(versions[i]) ? null : trim(entry.name))).filter(Boolean);
   const read = new Map();
   for (let offset = 0; offset < toRead.length; offset += KV_BULK_GET_KEYS) {
@@ -2636,6 +2656,15 @@ export const listLatestResponseRows = async ({ index, slug, sessionId, budget })
     const got = await index.get(batch);
     for (const key of batch) {
       const raw = got?.get?.(key) ?? null;
+      if (raw == null && env && key.startsWith(prefix)) {
+        const responder = listedResponderByName.get(key);
+        if (responder) {
+          const check = await coordinateResponseUploadReceipt({
+            env, slug, responder, operation: 'withdrawn', payload: { storageId: key.slice(prefix.length) },
+          });
+          if (check?.withdrawn === true) continue;
+        }
+      }
       if (raw != null) budget.metadata(raw);
       const metadata = typeof raw === 'string' ? JSON.parse(raw) : raw;
       if (belongsToStorageIndex(metadata, key, slug, 'responses')) read.set(key, metadata);

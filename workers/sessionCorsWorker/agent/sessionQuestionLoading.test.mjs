@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { loadWorkerCloudflareQuestions } from './sessionQuestionLoading.mjs';
+import { loadWorkerCloudflareQuestions, withoutBlockedQuestions } from './sessionQuestionLoading.mjs';
 import { loadWrappedQuestionSource } from './wrappedQuestionSource.mjs';
 
 const envListing = (body) => ({
@@ -123,4 +123,23 @@ test('Wrapped leaves out the session hidden list, from canonical questions and a
     loadCanonicalQuestions: async () => ({ ok: true, questions }),
   });
   assert.equal(allHidden.reason, 'wrapped_canonical_questions_empty');
+});
+
+test('withoutBlockedQuestions clears payloadFailureCount and marks complete when only blocked questions failed', () => {
+  const env = { AGENT_CONTEXT: { config: { BLOCKED_QUESTION_IDS: ['0xdead'] } } };
+  const filtered = withoutBlockedQuestions(env, {
+    ok: true,
+    complete: false,
+    scanTruncated: false,
+    payloadFailureCount: 1,
+    questionCount: 2,
+    questions: [
+      { questionId: '0xDEAD', payloadOk: false },
+      { questionId: '0xbeef', payloadOk: true, prompt: 'Live question?' },
+    ],
+  });
+  assert.equal(filtered.payloadFailureCount, 0);
+  assert.equal(filtered.complete, true);
+  assert.equal(filtered.questionCount, 1);
+  assert.deepEqual(filtered.questions.map((q) => q.questionId), ['0xbeef']);
 });

@@ -539,7 +539,13 @@ export async function processQueuedAgentSubmitRecord({
     if (record.queueJournal || (record.answerRevision && env.AGENT_SERVICES?.readSubmitRecord)) {
       const journal = await env.AGENT_SERVICES.readSubmitRecord(record);
       if (!journal.ok || (record.queueJournal && !journal.record)) {
-        return { ok: false, requestId, retryable: true, reason: journal.reason || 'submit_queue_reservation_missing' };
+        const outcome = withRetryExhaustion({
+          ok: false,
+          retryable: true,
+          reason: journal.reason || 'submit_queue_reservation_missing',
+        }, retryPolicy);
+        if (outcome.retryable) return { ...outcome, requestId };
+        return retainOutcomeForRecovery(env, { ...record, status: 'direct_submit_failed', onChain: outcome }, new Error(outcome.reason));
       }
       existing = journal.record;
     }
@@ -549,7 +555,6 @@ export async function processQueuedAgentSubmitRecord({
     }
   } catch (error) {
     // Do not mistake an unavailable replay check for an absent record and send again.
-    if (record.queueJournal) return { ok: false, requestId, retryable: true, reason: 'submit_request_read_failed' };
     const outcome = withRetryExhaustion({ ok: false, retryable: true, reason: 'submit_request_read_failed', error: safeString(error?.message || error) }, retryPolicy);
     if (outcome.retryable) return { ...outcome, requestId };
     // The failed read cannot authorize overwriting a possibly completed record.

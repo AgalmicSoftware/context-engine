@@ -120,7 +120,8 @@ export const backupHistoryPosition = async (storage) => {
   const meta = await storage.get(META_KEY);
   const next = count(meta?.next);
   const stored = count(meta?.stored);
-  if (stored > next || (meta && (meta.next !== next || meta.stored !== stored)) ||
+  const invalidNext = meta?.next !== undefined ? meta.next !== next : stored > 0;
+  if (stored > next || (meta && (invalidNext || meta.stored !== stored)) ||
       (!stored && (await storage.list({ prefix: PREFIX, limit: 1 })).size)) {
     throw Object.assign(new Error('Chat history index is incomplete.'), { status: 409 });
   }
@@ -157,7 +158,8 @@ const readBackupHistory = async (storage, { through, remaining }) => {
 // as the page offset, so an interrupted restore can retry or abandon cleanly.
 export const restoreHistorySegment = async (transaction, rows, previous, journal) => {
   const meta = await transaction.get(META_KEY);
-  if (!previous && (meta || (await transaction.list({ prefix: PREFIX, limit: 1 })).size)) {
+  const emptyMeta = meta && meta.next === undefined && meta.stored === 0;
+  if (!previous && ((meta && !emptyMeta) || (await transaction.list({ prefix: PREFIX, limit: 1 })).size)) {
     throw Object.assign(new Error('Chat restore requires an empty target history.'), { status: 409 });
   }
   if (!previous) await journal(META_KEY);
@@ -176,9 +178,10 @@ const removeKeys = async (storage, keys) => {
     deleted += await storage.transaction(async (transaction) => {
       const present = [];
       for (const key of batch) if ((await transaction.get(key)) != null) present.push(key);
-      if (present.length) await transaction.delete(present);
+      if (!present.length) return 0;
+      await transaction.delete(present);
       const meta = await transaction.get(META_KEY);
-      await transaction.put(META_KEY, { ...meta, stored: Math.max(0, count(meta?.stored) - present.length) });
+      await transaction.put(META_KEY, { ...meta, next: count(meta?.next), stored: Math.max(0, count(meta?.stored) - present.length) });
       return present.length;
     });
   }
