@@ -42,7 +42,8 @@ import { createOutboundUrlSafetyHelpersWithWorkerDeps } from './outboundUrlSafet
 import { metadataAccessMatchesPublishedAudience } from './storageAudience.js';
 import { buildParticipantContextPrompt } from './contextSourceLoader.js';
 import { formatValidAnalysisAnswer, readStoredRating } from './resultsAnalysisAnswerValidation.js';
-import { DEFAULT_RATING_SCALE, normalizeRatingScale, ratingStepFor } from '../../shared/questions/ratingScale.mjs';
+import { agentQuestionFields } from '../../shared/questions/questionFields.mjs';
+import { hasRatingScaleMetadata } from '../../shared/questions/ratingScale.mjs';
 import { RESULTS_ANALYSIS_SCAN_LIMITS, RESULTS_BUILD_PAYLOAD_BYTES, createResultsAnalysisScanBudget, isStorageReadLimitError, jsonByteLength } from './storageScanBudget.js';
 
 
@@ -168,13 +169,7 @@ const rowLooksLocked = (row) => {
 
 const VALIDATED_QUESTION_TYPES = new Set(['binary', 'rating', 'multichoice', 'quadratic', 'freeform']);
 const normalizeQuestionPrompt = (value) => trim(value).replace(/\s+/g, ' ').slice(0, 1200);
-const normalizeQuestionType = (value) => trim(value).slice(0, 64) || 'text';
-// The shared rating scale and step, with labels clipped for the prompt.
-const normalizeAnalysisRatingScale = (question = {}) => {
-  const scale = normalizeRatingScale(question) || DEFAULT_RATING_SCALE;
-  const clipLabel = (label) => normalizeQuestionPrompt(label).slice(0, 120);
-  return { ...scale, minLabel: clipLabel(scale.minLabel), maxLabel: clipLabel(scale.maxLabel), step: ratingStepFor(question) };
-};
+const clipRatingLabel = (label) => normalizeQuestionPrompt(label).slice(0, 120);
 
 const normalizeSubmittedAt = (value) => {
   const text = trim(value);
@@ -244,22 +239,26 @@ const normalizeQuestionRecord = (question) => {
   if (!isObj(question)) return null;
   const questionId = normalizeQuestionId(question.questionId || question.questionID || question.id);
   if (!questionId) return null;
-  const type = normalizeQuestionType(question.type || question.questionType);
-  const scale = type === 'rating' ? normalizeAnalysisRatingScale(question) : null;
+  // Preserve the legacy text and unknown types accepted by admin snapshots.
+  const declared = trim(question.questionType || question.type).slice(0, 64);
+  const fields = agentQuestionFields(question, declared || 'text');
+  // Legacy snapshots also used an unscaled "number" for arbitrary text.
+  const legacyNumber = declared === 'number' && !question.rating_scale && !hasRatingScaleMetadata(question)
+    && (question.scale ?? question.ratingScale ?? question).step == null;
+  const type = declared === 'text' || legacyNumber ? declared : fields.type;
+  const { scale, options, singleSelect, maxSelections } = fields;
   return {
     questionId,
     id: questionId,
     prompt: normalizeQuestionPrompt(question.prompt || question.questionPrompt || question.questionText || question.text || question.title),
     type,
-    options: Array.isArray(question.options)
-      ? question.options.filter((option) => typeof option === 'string').map((option) => option.trim()).filter(Boolean)
-      : [],
+    options,
     tags: Array.isArray(question.tags)
       ? question.tags.slice(0, AI_LIMITS.maxTagsPerQuestion).map((tag) => normalizeQuestionPrompt(tag).slice(0, 120)).filter(Boolean)
       : [],
-    ...(scale ? { scale } : {}),
-    ...(type === 'multichoice' ? { singleSelect: Boolean(question.singleSelect || question.oneSelectionOnly || question.singleChoice), ...(Number.isSafeInteger(question.maxSelections) && question.maxSelections > 0 ? { maxSelections: question.maxSelections } : {}) } : {}),
-    ...(type === 'quadratic' ? { voiceCredits: question.voiceCredits === undefined ? 99 : question.voiceCredits } : {}),
+    ...(type === 'rating' ? { scale: { ...scale, minLabel: clipRatingLabel(scale.minLabel), maxLabel: clipRatingLabel(scale.maxLabel) } } : {}),
+    ...(type === 'multichoice' ? { singleSelect, ...(maxSelections ? { maxSelections } : {}) } : {}),
+    ...(type === 'quadratic' ? { voiceCredits: fields.voiceCredits } : {}),
   };
 };
 
@@ -343,9 +342,9 @@ const normalizeSanitizedRows = async ({ rows, questions, slug, config, strictLoc
     }
     if (!questionMap.has(questionId)) {
       const inferred = normalizeQuestionRecord({
+        ...row,
         questionId,
         prompt: row.prompt || row.questionPrompt || row.questionText || row.question || row.text,
-        type: row.type || row.questionType,
       });
       if (inferred) questionMap.set(questionId, inferred);
     }
@@ -581,6 +580,8 @@ const readWorkerCanonicalResultsAnalysisSource = async ({ env, slug, config, com
     for (const row of slice) {
       if (row?.listed) {
         const { questionId, responder, id, createdAt } = row.listed;
+        // The listing already established that this exact revision is superseded.
+        pendingIds.delete(id);
         const version = { questionId, __trustedParticipantId: responder, __storageRefId: id, responder,
           createdAt, submittedAt: createdAt, timestamp: createdAt };
         listedVersions.add(version);
@@ -1020,9 +1021,9 @@ export const generateResultsAnalysisDraft = async ({ env, slug, config, body = {
     snapshot: source.snapshot,
     participantWatermark: sourceDescriptor.participantDigests,
   };
-  // Check only after resolving cached and pending work. The stored fields
-  // alone are a lower bound. The coordinator checks the actual completed draft.
-  const minimumChars = JSON.stringify(draftFields).length;
+  // A draft ID has the same SHA-256 format as the view signature. Include it
+  // and an empty artifact here. The coordinator checks the real output.
+  const minimumChars = JSON.stringify({ draftId: viewSignature, ...draftFields, artifact: {} }).length;
   if (minimumChars > RESULTS_ANALYSIS_MAX_DRAFT_CHARS) {
     const error = draftTooLargeError(minimumChars, { beforeGeneration: true });
     return fail({ error: error.message, status: error.status, retryable: false });

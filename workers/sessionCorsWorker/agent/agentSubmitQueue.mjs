@@ -182,19 +182,6 @@ export function buildQueuedSubmitRecord({
   return record;
 }
 
-export async function persistQueuedSubmitRecord({
-  env = {},
-  kvKey = '',
-  record = {},
-} = {}) {
-  if (!env?.AGENT_ACTION_KV || typeof env.AGENT_ACTION_KV.put !== 'function') {
-    return { ok: false, reason: 'action_kv_unavailable' };
-  }
-  assertNoSecretShape(record, "Queued Agent submit records must not serialize secrets.");
-  await persistAgentSubmitRecord({ env, kvKey, record });
-  return { ok: true };
-}
-
 async function persistCanonicalAnswerRecord({
   kv,
   record = {},
@@ -224,6 +211,7 @@ export async function persistAgentSubmitRecord({
   env = {},
   kvKey = '',
   record = {},
+  repairQueuedIndexes = false,
 } = {}) {
   const kv = env?.AGENT_ACTION_KV;
   if (!kv || typeof kv.put !== 'function') {
@@ -235,8 +223,12 @@ export async function persistAgentSubmitRecord({
   const storedRecord = normalizeSubmitRecordTimestamps(record);
   assertNoSecretShape(storedRecord, "Agent submit records must not serialize secrets.");
   const serialized = JSON.stringify(storedRecord);
-  const canonical = await persistCanonicalAnswerRecord({ kv, record: storedRecord, sourceKey: canonicalKey });
-  if (!canonical.ok) return canonical;
+  // Queued is a temporary receipt, never a permanent answer. Save its
+  // acknowledgement first so a failed secondary write can't trigger a resend.
+  if (storedRecord.status !== 'submit_queued') {
+    const canonical = await persistCanonicalAnswerRecord({ kv, record: storedRecord, sourceKey: canonicalKey });
+    if (!canonical.ok) return canonical;
+  }
   const submitMetadata = {
     v: 1,
     t: 'submit_request',
@@ -247,12 +239,16 @@ export async function persistAgentSubmitRecord({
   };
   assertNoSecretShape(submitMetadata, "Agent submit record metadata must not serialize secrets.");
   const putOptions = { expirationTtl: SUBMIT_REQUEST_TTL_SECONDS, metadata: submitMetadata };
-  await kv.put(canonicalKey, serialized, putOptions);
+  if (!repairQueuedIndexes) await kv.put(canonicalKey, serialized, putOptions);
   const indexKeys = [
     submitRequestSessionKvKey(storedRecord),
     submitRequestUserKvKey(storedRecord),
   ].filter((key) => key && key !== canonicalKey);
-  await Promise.all(indexKeys.map((key) => kv.put(key, serialized, putOptions)));
+  await Promise.all(indexKeys.map(async key => {
+    if (repairQueuedIndexes && await kv.get(key) != null) return;
+    await kv.put(key, serialized, putOptions);
+  }));
+  if (repairQueuedIndexes) return { ok: true, key: canonicalKey, indexKeys };
   if (storedRecord.draftEditMetric && storedRecord.onChain?.reason !== 'submission_in_progress') {
     const finality = {
       submit_queued: 'queued',
@@ -261,7 +257,7 @@ export async function persistAgentSubmitRecord({
       direct_submit_reconciliation_required: 'reconciliation_required',
     }[storedRecord.status];
     if (finality) {
-      await persistDraftEditMetric({ env, record: storedRecord, finality, revision: requestId });
+      await persistDraftEditMetric({ env, record: storedRecord, finality, revision: requestId }).catch(() => null);
     }
   }
   return { ok: true, key: canonicalKey, indexKeys };
@@ -287,18 +283,34 @@ export async function enqueueAgentSubmitRecord({
 
 export async function queueAgentSubmitRecord({
   env = {},
-  kvKey = '',
   record = {},
+  kvKey = submitRequestKvKey(record.requestId),
+  previousGeneration = '',
 } = {}) {
-  const normalizedRecord = {
-    ...normalizeSubmitRecordTimestamps(record),
-    queueGeneration: safeString(record.queueGeneration) || crypto.randomUUID(),
-  };
-  const persisted = await persistQueuedSubmitRecord({ env, kvKey, record: normalizedRecord });
+  const kv = env.AGENT_ACTION_KV;
+  if (!kv?.get || !kv?.put || !kvKey) return { ok: false, reason: 'action_kv_unavailable' };
+  // Keep pending dispatch out of the answered indexes. A separate short
+  // receipt avoids writing the same KV key twice within one second.
+  const pendingKey = `telegram:submit-enqueue-pending:v1:${record.requestId}:${previousGeneration}`;
+  const pending = safeJsonParse(await kv.get(pendingKey), null);
+  const queueGeneration = safeString(pending?.queueGeneration || record.queueGeneration) || crypto.randomUUID();
+  const queued = { ...normalizeSubmitRecordTimestamps(record), queueGeneration, status: 'submit_queued' };
+  if (!pending) {
+    await kv.put(pendingKey, JSON.stringify({ status: 'submit_enqueue_pending', queueGeneration }),
+      { expirationTtl: SUBMIT_REQUEST_TTL_SECONDS });
+  }
+  const sent = await enqueueAgentSubmitRecord({ env, record: queued });
+  if (!sent.ok) return sent;
+  // A fast consumer (or a delivery whose acknowledgement was lost) may
+  // already have recorded an intent or outcome. Never downgrade it.
+  const current = safeJsonParse(await kv.get(kvKey), null);
+  if (current && !(current.status === 'direct_submit_failed' && current.onChain?.safeToRetry === true &&
+      current.queueGeneration === previousGeneration)) {
+    return { ok: true, existing: current };
+  }
+  const persisted = await persistAgentSubmitRecord({ env, kvKey, record: queued });
   if (!persisted.ok) return persisted;
-  const queued = await enqueueAgentSubmitRecord({ env, record: normalizedRecord });
-  if (!queued.ok) return queued;
-  return { ok: true, queued: true, requestId: record.requestId };
+  return { ok: true, queued: true, requestId: record.requestId, replayed: Boolean(pending) };
 }
 
 function queueAttemptPolicy(env, attempts = 1) {

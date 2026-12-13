@@ -6,7 +6,7 @@ import { normalizeAgentRatingScale } from './ratingScale.mjs';
 import { assertNoSecretShape } from './redaction.mjs';
 import { resolveSessionInvocation } from './sessionPolicy.mjs';
 import { loadSessionPolicy } from './sessionPolicyLoader.mjs';
-import { buildQueuedSubmitRecord, canonicalAnswerKvKey, enqueueAgentSubmitRecord, queueAgentSubmitRecord, submitRequestKvKey, agentSubmitQueueEnabled } from './agentSubmitQueue.mjs';
+import { buildQueuedSubmitRecord, canonicalAnswerKvKey, persistAgentSubmitRecord, queueAgentSubmitRecord, submitRequestKvKey, agentSubmitQueueEnabled } from './agentSubmitQueue.mjs';
 import { questionId, shortQuestionId } from './runtimeCore.mjs';
 import { onChainAnswerFromDraft } from './draftAnswerEncoding.mjs';
 import { answerDraftFingerprint, writeDraftLifecycleEvent, buildDraftProvenance, readAnswerDraftFirstViewedAt } from './answerDrafts.mjs';
@@ -92,18 +92,15 @@ async function executeAgentSubmitRequest({
     ['direct_submit_failed', 'direct_submit_in_progress'].includes(existing?.status) && existing?.onChain?.safeToRetry === true;
   if (existing && typeof existing === 'object' && !Array.isArray(existing) && !retrySafeFailure) {
     assertNoSecretShape(existing, "Agent submit requests must not serialize secrets.");
-    let queued = false;
     if (existing.status === 'submit_queued' && existing.onChain?.reconciliationRequired !== true) {
-      // Publication can fail before or after the queue accepts a message. Resend
-      // the saved generation without rewriting KV: a consumer may already have
-      // recorded an intent or outcome, which its replay checks must preserve.
-      const retry = await enqueueAgentSubmitRecord({ env, record: existing }).catch(() => ({
-        ok: false, reason: 'agent_submit_queue_failed',
-      }));
-      if (!retry.ok) return { ...retry, requestId, idempotencyKey, retryable: true };
-      queued = true;
+      // The queue already acknowledged this generation. Repair missing
+      // projections without publishing a second message.
+      const repaired = await persistAgentSubmitRecord({ env, kvKey, record: existing, repairQueuedIndexes: true })
+        .catch(() => ({ ok: false, reason: 'agent_submit_queue_failed' }));
+      if (!repaired.ok) return { ...repaired, requestId, idempotencyKey, retryable: true };
+      return { ...resultFromRecord(existing, true), queued: true };
     }
-    return { ...resultFromRecord(existing, true), ...(queued ? { queued: true } : {}) };
+    return resultFromRecord(existing, true);
   }
   // The coordinator retains this first submission time across isolates/retries.
   createdAt = existing?.createdAt || (Number.isSafeInteger(head.hostedAnswerAtMs)
@@ -189,12 +186,13 @@ async function executeAgentSubmitRequest({
     });
     // Sending the same answer again resends the saved request under its queue
     // generation (or saves it, if that write failed), so callers may retry it.
-    const queued = await queueAgentSubmitRecord({ env, kvKey, record }).catch((error) => ({
+    const queued = await queueAgentSubmitRecord({ env, kvKey, record, previousGeneration: existing?.queueGeneration }).catch((error) => ({
       ok: false,
       reason: 'agent_submit_queue_failed',
       retryable: true,
       error: safeString(error?.message || error),
     }));
+    if (queued.existing) return resultFromRecord(queued.existing, true);
     if (queued.ok === true) {
       await emitSubmittedEvent();
       return {
@@ -204,7 +202,7 @@ async function executeAgentSubmitRequest({
         canonicalApiRequest: record.canonicalApiRequest,
         idempotencyKey,
         queued: true,
-        replayed: false,
+        replayed: queued.replayed,
       };
     }
     // A rejected send promise can follow accepted queue publication. Falling

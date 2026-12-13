@@ -1,7 +1,7 @@
 import { questionSelectionLimit } from './agentAnswerSchema.mjs';
 import { isClearedQuadraticAnswer, selectionLimit } from '../../../shared/questions/answerValue.mjs';
 import { normalizeRatingScale, ratingStepFor, DEFAULT_RATING_SCALE } from '../../../shared/questions/ratingScale.mjs';
-import { selectCurrentSubmittedAnswers } from './submittedResults.mjs';
+import { answerNeedsReview, selectCurrentSubmittedAnswers } from './submittedResults.mjs';
 import { authorityError } from './authority.mjs';
 import { safeString, lower, safeJsonParse, sanitizeSessionSlug, sha256Hex } from './runtimePrimitives.mjs';
 import { loadQuestionsForSession, readAgentSkillUpdateFlag } from './agentSessionRuntime.mjs';
@@ -181,6 +181,7 @@ export async function loadAgentQuestionAnswerState({ env = {}, context = {}, que
   const records = selectCurrentSubmittedAnswers(indexedRecordGroups.flat().filter(record =>
     safeString(record.telegramUserId) === telegramUserId));
   const answeredByRef = new Map();
+  let answeredCount = 0;
   records.forEach((record) => {
     if (safeString(record.telegramUserId) !== telegramUserId) return;
     if (!submittedStatuses.has(safeString(record.status))) return;
@@ -188,18 +189,20 @@ export async function loadAgentQuestionAnswerState({ env = {}, context = {}, que
     if (!questionByRef.has(ref)) return;
     const myAnswer = submitRecordAnswerForAgent(record);
     if (isClearedQuadraticAnswer(questionByRef.get(ref), myAnswer.value)) return;
+    const needsReview = answerNeedsReview(questionByRef.get(ref), myAnswer);
+    if (!needsReview) answeredCount++;
     answeredByRef.set(ref, {
-      answeredByUser: true,
+      answeredByUser: !needsReview,
       answeredAt: safeString(record.createdAt),
-      answerStatus: safeString(record.status),
+      answerStatus: needsReview ? 'needs_review' : safeString(record.status),
       myAnswer,
     });
   });
   return {
     source: 'submit_records',
     answeredByRef,
-    answeredCount: answeredByRef.size,
-    unansweredCount: Math.max(0, questionByRef.size - answeredByRef.size),
+    answeredCount,
+    unansweredCount: Math.max(0, questionByRef.size - answeredCount),
   };
 }
 

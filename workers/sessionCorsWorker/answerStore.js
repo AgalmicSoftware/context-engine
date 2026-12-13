@@ -86,6 +86,10 @@ export const removeAnswer = (storage, { id, index = false, payload = false }) =>
   return { found: true };
 });
 
+// A body exists while either half of an answer remains. Unlike the sequence
+// log, this range never contains removed answers.
+export const hasStoredAnswer = async (storage) => (await storage.list({ prefix: BODY, limit: 1 })).size > 0;
+
 // Index metadata and payloads by id; null for one this store does not hold.
 export const readAnswers = async (storage, { ids = [], payloadIds = [] }) => {
   const wanted = [...new Set([...ids, ...payloadIds])];
@@ -125,8 +129,8 @@ export const listAnswers = async (storage, { after = 0, limit = ANSWER_LIST_MAX,
     const entries = await Promise.all(seqs.map((seq) => storage.get(`${LOG}${seqKey(seq)}`)));
     seqs.forEach((seq, at) => take(seq, entries[at]));
   } else {
-    // Removed answers hold a place in the log but fill no page: the scan goes
-    // on past them, so a log of nothing but removals lists as empty and done.
+    // Removed answers occupy log positions but do not fill a page. A long
+    // run of removals may return an empty page with a continuation.
     for (let looked = 0; looked < SCAN_MAX;) {
       const want = limit - rows.length;
       const listed = await storage.list({ prefix: LOG, startAfter: `${LOG}${seqKey(last)}`, limit: want + 1 });

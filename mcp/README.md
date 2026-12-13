@@ -851,7 +851,11 @@ Answer scans read new blocks first
 and resume older history across calls, with separate progress for public and
 own-answer reads. Bounded or unfinished scans report `questionsComplete: false`
 or `partial: true`. Hosted reads also stay incomplete while a listed payload is
-unavailable, including during the one-minute 404 retry delay. Results expose
+unavailable, including during the one-minute 404 retry delay. The server
+withholds a question when a listed revision cannot be read. It can still
+accept answers to unaffected questions if the listing is complete and
+identifies every missing revision. Otherwise submission waits for a complete
+listing. Results expose
 `unreadAnswers`; the question list exposes `unreadQuestions` and `unreadMyAnswers`
 when nonzero, alongside its completeness flags. An unread hosted answer cannot
 be mapped to a question from its listing, so readable older answers remain in

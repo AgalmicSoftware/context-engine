@@ -154,7 +154,7 @@ export const controlCoordinatorBackupImport = async (coordinator, payload, aband
   }
   if (payload.completedOnly) return Response.json({ error: 'Admin authorization failed.' }, { status: 403 });
   await coordinator.assertSessionAuthority(payload, { allowRestore: true });
-  let active = await readActiveBackupImport(coordinator, payload.slug, !abandon);
+  const active = await readActiveBackupImport(coordinator, payload.slug, !abandon);
   // A 0.8.0 restore already handed its config to that config's admins.
   if (active?.progress.committedAuthority && !active.progress.configPublished &&
       active.progress.actor !== payload.expectedAuthority.actor) {
@@ -167,8 +167,11 @@ export const controlCoordinatorBackupImport = async (coordinator, payload, aband
     const complete = await cleanup(coordinator, payload.slug, active.archiveId, active.progress);
     return Response.json({ ok: true, complete });
   }
+  if (active && payload.archiveId && active.archiveId !== payload.archiveId) fail('Another backup restore is in progress. Check restore status.');
   if (active?.progress.committedAuthority &&
-      await cleanupCompletedBackupImport(coordinator, payload.slug, active.archiveId, active.progress)) active = null;
+      await cleanupCompletedBackupImport(coordinator, payload.slug, active.archiveId, active.progress)) {
+    return Response.json({ ok: true, restore: null, counts: active.progress.counts });
+  }
   return Response.json({ ok: true, restore: active ? {
     archiveId: active.archiveId, inProgress: true, canAbandon: !active.progress.committedAuthority,
     cleaning: active.progress.abandoning === true || !!active.progress.committedAuthority, expiresAt: active.progress.expiresAt,

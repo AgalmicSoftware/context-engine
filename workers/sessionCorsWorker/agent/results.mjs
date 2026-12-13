@@ -385,9 +385,9 @@ export function demoAgentResultsRecords(questions = []) {
 // in submission history without reappearing in the aggregate or topic map.
 async function loadVisibleSubmittedAnswers(env, sessionSlug, questions) {
   const visible = new Map(questions.map(question => [question.questionId, question]));
-  const rows = await loadSubmittedResultRecords(env, sessionSlug);
+  const rows = await loadSubmittedResultRecords(env, sessionSlug, { questionLookup: visible });
   return selectCurrentSubmittedAnswers(rows.filter(row => visible.has(row.questionId)))
-    .filter(row => !isClearedQuadraticAnswer(visible.get(row.questionId), row.answer?.value));
+    .filter(row => !row.needsReview && !isClearedQuadraticAnswer(visible.get(row.questionId), row.answer?.value));
 }
 
 export async function loadAgentResultsDataset({ env = {}, context = {}, input = {} } = {}) {
@@ -681,7 +681,7 @@ export async function handleResultsRequest({
   });
   if (!memberAccess.ok) return sessionMemberAggregateDenial(memberAccess);
   const loaded = await loadAgentResultsDataset({ env, context, input });
-  const graph = buildParticipantGraph(loaded.sourceRecords, loaded.sourceQuestions);
+  const graph = buildParticipantGraph(loaded.sourceRecords, loaded.sourceQuestions, { groupsOnly: true });
   const minGroupSize = agentResultsMinGroupSize(context.session);
   const anonymized = anonymizeAgentGroups(graph.groups, minGroupSize, graph.participants);
   const body = {

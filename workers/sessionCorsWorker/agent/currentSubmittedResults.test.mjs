@@ -174,3 +174,47 @@ test('results read the permanent answer copies, not the 30-day submission index'
   const rows = await submitted.loadSubmittedResultRecords(f.agentEnv, 'fixture');
   assert.deepEqual(rows.map(row => [row.requestId, row.label]), [[canonical.requestId, 'Disagree']]);
 });
+
+test('a corrected rating or choice cap can require review without losing submission history', async () => {
+  for (const [type, answerValue, original, corrected, replacement] of [
+    ['rating', { value: 5 }, { scale: { min: 1, max: 5 } }, { scale: { min: 1, max: 3 } }, { value: 3 }],
+    ['multichoice', { values: ['A', 'B'] }, { options: ['A', 'B'] }, { options: ['A', 'B'], singleSelect: true }, { values: ['B'] }],
+  ]) {
+    const { agentEnv: env } = fixture();
+    const context = { storageContext: { user: { telegramUserId: 'participant' } } };
+    const question = { sessionSlug: 'fixture', questionId: 'question', questionType: type };
+    const read = fields => loadAgentQuestionAnswerState({ env, context, questions: [{ ...question, ...fields }] });
+    const save = (value, revision) => persistAgentSubmitRecord({ env, record: answer({
+      requestId: 'response-' + revision, answerRevision: revision, status: 'direct_submitted',
+      answer: { value: JSON.stringify({ questionType: type, ...value }) },
+    }) });
+    await save(answerValue, 1);
+    assert.equal((await read(original)).answeredCount, 1);
+    const state = await read(corrected);
+    assert.equal(state.answeredCount, 0);
+    assert.equal(state.unansweredCount, 1);
+    assert.equal(state.answeredByRef.get('fixture:question').answerStatus, 'needs_review');
+    await save(replacement, 2);
+    assert.equal((await read(corrected)).answeredCount, 1);
+    assert.equal((await submitted.loadSubmittedResultRecords(env, 'fixture')).length, 2);
+  }
+});
+
+test('groups-only graphs preserve statement order, vote counts and aliases without building display text', () => {
+  const questions = [{ questionId: 'q1', questionType: 'binary' }, { questionId: 'q2', questionType: 'rating' }];
+  const rows = ['Agree', 'Disagree', 'Unsure', 'Agree'].flatMap((label, i) => [
+    answer({ questionId: 'q1', label, telegramUserId: String(i), comments: 'Comment ' + i }),
+    answer({ questionId: 'q2', value: i * 2, telegramUserId: String(i) }),
+  ]);
+  for (const clusterCount of [null, 2]) {
+    const full = buildParticipantGraph(rows, questions, { clusterCount });
+    const compact = buildParticipantGraph(rows, questions, { clusterCount, groupsOnly: true });
+    assert.deepEqual(compact.groups, full.groups.map(group => ({ ...group, qualitativeResponses: [] })));
+    assert.deepEqual(compact.lines, []);
+    assert.deepEqual(compact.participants, []);
+    assert.equal(compact.questionCount, 2);
+    assert.ok(full.groups.every(group => group.topStatements.every(statement => statement.overall.responded === 4)));
+    assert.equal(full.lines[0], 'P1 -> Q1:Agree, Q2:Agree');
+    assert.equal(full.groups.flatMap(group => group.qualitativeResponses).length, 4);
+  }
+});

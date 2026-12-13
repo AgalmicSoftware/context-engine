@@ -33,7 +33,7 @@ import {
 import { chooseAnalysisCardAnswers } from '../../shared/analysisCardAnswers.mjs';
 import { parseAnalysisCardFigure } from '../../shared/analysisCardPicture.mjs';
 import { buildUserAnalysisCardPrompt, buildUserAnalysisPrompt } from '../../shared/userAnalysisPrompts.mjs';
-import { selectionLimit } from '../../shared/questions/answerValue.mjs';
+import { agentQuestionFields } from '../../shared/questions/questionFields.mjs';
 import { getVoiceCredits } from '../../shared/questions/quadraticAllocation.mjs';
 import {
   WORKER_GROUP_READ_CODE_FEATURE, WORKER_GROUP_READ_PROOF_V2_FEATURE, buildWorkerGroupReadCodeInvite, createWorkerGroupPasswordKeys,
@@ -287,36 +287,32 @@ const cleanScale = (record) => {
   return out;
 };
 
+const storedQuestionType = payload => text(payload?.questionType) || text(payload?.type);
+
 /** Copies a stored question into plain, checked values; everything downstream uses this copy. */
 const sanitizeQuestion = (payload, id) => {
-  const scale = cleanScale(payload.scale);
-  const ratingScale = cleanScale(payload.ratingScale);
-  const credits = finiteNumber(payload.voiceCredits);
-  const maxSelections = selectionLimit(payload);
-  const question = {
-    id,
-    type: payload.type,
-    prompt: payload.prompt,
+  // Keep unknown types unsupported. Never turn a future answer format into free text.
+  const type = storedQuestionType(payload);
+  const fields = agentQuestionFields({
     ...cleanScale(payload),
-    ...(Array.isArray(payload.options) ? { options: stringOptions(payload) } : {}),
-    ...(payload.singleSelect === true ? { singleSelect: true } : {}),
-    ...(payload.oneSelectionOnly === true ? { oneSelectionOnly: true } : {}),
-    ...(payload.singleChoice === true ? { singleChoice: true } : {}),
-    ...(maxSelections !== null ? { maxSelections } : {}),
-    ...(credits !== undefined ? { voiceCredits: credits } : {}),
-    ...(Object.keys(scale).length ? { scale } : {}),
-    ...(Object.keys(ratingScale).length ? { ratingScale } : {}),
+    type,
+    options: payload.options || payload.answerOptions || payload.choices || payload.answers,
+    singleSelect: payload.singleSelect,
+    oneSelectionOnly: payload.oneSelectionOnly,
+    singleChoice: payload.singleChoice,
+    maxSelections: payload.maxSelections,
+    voiceCredits: finiteNumber(payload.voiceCredits),
+    scale: cleanScale(payload.scale),
+    ratingScale: cleanScale(payload.ratingScale ?? payload.rating_scale),
+  }, type);
+  return {
+    id,
+    ...fields,
+    prompt: payload.prompt,
     ...(isLockedQuestion(payload) ? { locked: true } : {}),
     ...(payload.participant?.kind === 'agent' ? { participant: { kind: 'agent' } } : {}),
   };
-  ratingScaleFor(question); // throws here, inside the caller's per-record guard, if anything is still wrong
-  return question;
 };
-
-/** Picks the canonical version per question id like the web client does. */
-const chooseQuestionVersion = (versions) => versions.reduce(
-  (chosen, candidate) => isPreferredStorageVersion(candidate, chosen) ? candidate : chosen, null,
-);
 
 const describeQuestion = (question, myAnswer) => {
   const options = stringOptions(question);
@@ -1149,7 +1145,7 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
     const deadline = now() + deadlineMs;
     await readBatches(ctx, storageIds, deadline, stopped);
     const payloads = await mapLimit(storageIds, READ_CONCURRENCY, async (storageId) => {
-      if (!ctx.records.has(storageId) && (now() >= deadline || stopped())) return undefined;
+      if (!storageId || (!ctx.records.has(storageId) && (now() >= deadline || stopped()))) return undefined;
       return readCached(ctx, storageId).catch(() => undefined);
     });
     const unread = payloads.filter(payload => payload === undefined).length;
@@ -1164,7 +1160,7 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
       const all = [];
       for (const row of result.items) {
         try {
-          if (!isRecord(row.payload) || typeof row.payload.type !== 'string') continue;
+          if (!isRecord(row.payload) || !storedQuestionType(row.payload)) continue;
           const payload = isLockedQuestion(row.payload) ? { ...row.payload, prompt: '[encrypted]', locked: true } : row.payload;
           if (typeof payload.prompt !== 'string') continue;
           all.push({ ...sanitizeQuestion(payload, row.id), highlighted: highlighted.has(row.id), createdAt: row.createdAt,
@@ -1178,49 +1174,55 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
       questions.complete = result.complete;
       return questions;
     }
-    const { items, complete } = await ctx.client.listAll('questions', { maxItems: MAX_QUESTIONS, signal });
+    const { items, complete, stopped } = await ctx.client.listAll('questions', { maxItems: MAX_QUESTIONS, signal });
     const hidden = new Set(items.filter((item) => item.hidden === true).map((item) => text(item.metadata?.resourceId).toLowerCase()));
     const blocked = idList(sessionConfig.BLOCKED_QUESTION_IDS);
-    const rows = items.filter((item) => item.hidden !== true && text(item.storageRef?.id) &&
+    const rows = items.filter((item) => item.hidden !== true &&
       !hidden.has(text(item.metadata?.resourceId).toLowerCase()) && !blocked.has(text(item.metadata?.resourceId).toLowerCase()));
-    const { payloads, complete: readComplete, unread } = await readMany(ctx, rows.map((item) => text(item.storageRef.id)));
+    const { payloads, complete: readComplete, unread } = await readMany(ctx, rows.map((item) => text(item.storageRef?.id)));
     const highlighted = idList(sessionConfig.HIGHLIGHTED_QUESTION_IDS);
+    // An unread revision may supersede a readable question. Only an incomplete
+    // listing or a missing resource id makes every question uncertain.
+    const unavailable = new Set();
     const versions = new Map();
     rows.forEach((item, index) => {
-      // One malformed record must not hide the others.
-      try {
-        const payload = payloads[index];
-        if (!isRecord(payload) || typeof payload.prompt !== 'string' || typeof payload.type !== 'string') return;
-        // Same rule as the web client: the slug must match; a session id, when present, too.
-        if (text(payload.sessionSlug) !== ctx.info.slug) return;
-        if (text(payload.sessionId) && normalizeSessionIdHex(text(payload.sessionId)) !== ctx.client.sessionId) return;
-        const id = (text(payload.id) || text(item.metadata?.resourceId)).toLowerCase();
-        if (!id || hidden.has(id) || blocked.has(id)) return;
-        const question = sanitizeQuestion(payload, id);
-        const list = versions.get(id) || [];
-        list.push({
-          payload: question,
-          createdAt: text(item.metadata?.createdAt),
-          createdAtMs: Date.parse(text(item.metadata?.createdAt)) || 0,
-          storageRefId: text(item.storageRef.id),
-          uploadAuthority: item.metadata?.uploadAuthority,
-        });
-        versions.set(id, list);
-      } catch {
-        // skip the record
-      }
-    });
-    const all = [...versions.entries()].map(([id, list]) => {
-      const chosen = chooseQuestionVersion(list);
-      return {
-        ...chosen.payload,
-        id,
-        prompt: chosen.payload.prompt,
-        createdAt: chosen.createdAt,
-        highlighted: highlighted.has(id),
-        authoredByAgent: chosen.payload?.participant?.kind === 'agent',
+      const payload = payloads[index];
+      const id = text(item.metadata?.resourceId).toLowerCase() || text(payload?.id).toLowerCase();
+      if (payload === undefined) unavailable.add(id);
+      if (!id || hidden.has(id) || blocked.has(id)) return;
+      const candidate = {
+        payload,
+        createdAt: text(item.metadata?.createdAt),
+        createdAtMs: Date.parse(text(item.metadata?.createdAt)) || 0,
+        storageRefId: text(item.storageRef?.id),
+        uploadAuthority: item.metadata?.uploadAuthority,
       };
+      if (isPreferredStorageVersion(candidate, versions.get(id))) versions.set(id, candidate);
     });
+
+    // Choose by listing metadata before interpreting the payload. If the
+    // winning correction is malformed, never fall back to a previous version.
+    const all = [];
+    for (const [id, { payload, createdAt, uploadAuthority }] of versions) {
+      if (unavailable.has(id)) continue;
+      try {
+        const valid = isRecord(payload) && typeof payload.prompt === 'string' && storedQuestionType(payload)
+          && (!text(payload.id) || text(payload.id).toLowerCase() === id)
+          && text(payload.sessionSlug) === ctx.info.slug
+          && (!text(payload.sessionId) || normalizeSessionIdHex(text(payload.sessionId)) === ctx.client.sessionId);
+        if (!valid) {
+          if (uploadAuthority === 'admin') unavailable.add(id);
+          continue;
+        }
+        const question = sanitizeQuestion(payload, id);
+        all.push({
+          ...question, createdAt, highlighted: highlighted.has(id),
+          authoredByAgent: question.participant?.kind === 'agent',
+        });
+      } catch {
+        unavailable.add(id);
+      }
+    }
     all.sort((left, right) => {
       if (left.highlighted !== right.highlighted) return left.highlighted ? -1 : 1;
       return left.createdAt < right.createdAt ? -1 : left.createdAt > right.createdAt ? 1 : 0;
@@ -1229,7 +1231,12 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
     const questions = all.filter((question) => !isLockedQuestion(question));
     questions.locked = all.length - questions.length;
     questions.lockedIds = new Set(all.filter((question) => isLockedQuestion(question)).map((question) => question.id));
-    questions.complete = complete && readComplete;
+    questions.complete = complete && readComplete && !unavailable.size;
+    if (!complete || unavailable.has('')) {
+      questions.versionError = stopped === 'max'
+        ? `The question list exceeded its ${MAX_QUESTIONS}-record limit. The current revision cannot be verified. Retry after the session owner reduces the list.`
+        : 'The complete question list could not be read just now. Retry in about a minute to verify the current revision.';
+    }
     questions.unread = unread;
     return questions;
   };
@@ -1798,6 +1805,10 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
           continue;
         }
         seen.add(questionId);
+        if (loaded.versionError) {
+          results.push({ questionId, ok: false, error: loaded.versionError });
+          continue;
+        }
         const question = questions.get(questionId);
         if (!question) {
           // One this agent added moments ago: the list has not caught up, and the id is right.

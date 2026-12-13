@@ -102,13 +102,23 @@ export function groupThemeForScore(score = 0) {
 
 const bucketAverageScore = (bucket) => bucket.scoredCount ? bucket.scoreTotal / bucket.scoredCount : 0;
 
-export function requestedScoreBuckets({ records = [], participantIds = [], questionLookup = new Map(), clusterCount = null } = {}) {
+function indexRows(records, field) {
+  const rows = new Map();
+  for (const record of records) {
+    const key = record[field];
+    if (!rows.has(key)) rows.set(key, []);
+    rows.get(key).push(record);
+  }
+  return rows;
+}
+
+export function requestedScoreBuckets({ records = [], byPerson = indexRows(records, 'telegramUserId'), participantIds = [], questionLookup = new Map(), clusterCount = null } = {}) {
   const count = Number(clusterCount);
   if (!Number.isFinite(count) || count <= 0) return null;
   const scored = participantIds
     .map((id) => ({
       id,
-      score: averageAnswerScore(records.filter((record) => record.telegramUserId === id), questionLookup),
+      score: averageAnswerScore(byPerson.get(id) || [], questionLookup),
     }))
     .sort((left, right) => (right.score ?? 0) - (left.score ?? 0) || String(left.id).localeCompare(String(right.id)));
   const resolvedCount = Math.max(1, Math.min(6, Math.floor(count), scored.length));
@@ -145,12 +155,14 @@ export function buildParticipantResultGroups({
   questionTypeLookup = new Map(),
   questionLookup = new Map(),
   clusterCount = null,
+  byPerson = indexRows(records, 'telegramUserId'),
+  groupsOnly = false,
 } = {}) {
-  const requestedBuckets = requestedScoreBuckets({ records, participantIds, questionLookup, clusterCount });
+  const requestedBuckets = requestedScoreBuckets({ byPerson, participantIds, questionLookup, clusterCount });
   const buckets = Array.isArray(requestedBuckets) ? requestedBuckets : (() => {
     const out = new Map();
     for (const id of participantIds) {
-      const participantRecords = records.filter((record) => record.telegramUserId === id);
+      const participantRecords = byPerson.get(id) || [];
       const score = averageAnswerScore(participantRecords, questionLookup);
       const bucket = groupBucketForScore(score);
       if (!out.has(bucket.bucketId)) {
@@ -172,6 +184,17 @@ export function buildParticipantResultGroups({
     return Array.from(out.values());
   })();
 
+  const bucketByPerson = new Map();
+  for (const bucket of buckets) {
+    bucket.records = [];
+    for (const id of bucket.participantIds) bucketByPerson.set(id, bucket);
+  }
+  // Preserve the original order of comments, including interleaved people.
+  for (const record of records) bucketByPerson.get(record.telegramUserId)?.records.push(record);
+  const overall = new Map();
+  for (const [id, rows] of indexRows(records, 'questionId')) {
+    overall.set(id, { average: averageAnswerScore(rows, questionLookup), votes: countResultVotes(rows, questionLookup) });
+  }
   return buckets
     .filter((bucket) => bucket.participantIds.length)
     .sort((left, right) => (
@@ -180,9 +203,9 @@ export function buildParticipantResultGroups({
       left.theme.localeCompare(right.theme)
     ))
     .map((bucket, index) => {
-      const participantSet = new Set(bucket.participantIds);
-      const clusterRecords = records.filter((record) => participantSet.has(record.telegramUserId));
-      const qualitativeResponses = qualitativeResponsesForGroup({
+      const clusterRecords = bucket.records;
+      const byQuestion = indexRows(clusterRecords, 'questionId');
+      const qualitativeResponses = groupsOnly ? [] : qualitativeResponsesForGroup({
         records: clusterRecords,
         aliases,
         questionIndex,
@@ -190,18 +213,17 @@ export function buildParticipantResultGroups({
         questionTypeLookup,
       });
       const topStatements = questionIds.map((id, questionNumber) => {
-        const clusterQuestionRecords = clusterRecords.filter((record) => record.questionId === id);
-        const overallQuestionRecords = records.filter((record) => record.questionId === id);
+        const clusterQuestionRecords = byQuestion.get(id) || [];
         const clusterAverage = averageAnswerScore(clusterQuestionRecords, questionLookup);
-        const overallAverage = averageAnswerScore(overallQuestionRecords, questionLookup);
+        const totals = overall.get(id);
         return {
           label: questionIndex.get(id) || `Q${questionNumber + 1}`,
           questionId: id,
           questionIndex: questionNumber,
           prompt: promptMap.get(id) || shortQuestionId(id),
           cluster: countResultVotes(clusterQuestionRecords, questionLookup),
-          overall: countResultVotes(overallQuestionRecords, questionLookup),
-          differenceScore: Number(Math.abs(clusterAverage - overallAverage).toFixed(3)),
+          overall: totals?.votes,
+          differenceScore: Number(Math.abs(clusterAverage - totals?.average).toFixed(3)),
         };
       })
         .filter((statement) => statement.cluster.responded > 0)
@@ -233,20 +255,19 @@ export function buildParticipantGraph(records = [], questions = [], options = {}
   }));
   const questionIds = Array.from(new Set(graphRecords.map((record) => record.questionId).filter(Boolean)));
   const questionIndex = new Map(questionIds.map((id, index) => [id, `Q${index + 1}`]));
-  const participants = Array.from(new Set(graphRecords.map((record) => record.telegramUserId).filter(Boolean)));
+  const byPerson = indexRows(graphRecords, 'telegramUserId');
+  const participants = Array.from(byPerson.keys()).filter(Boolean);
   const aliases = new Map(participants.map((id, index) => [id, participantAlias(id, index)]));
-  const lines = participants.map((id) => {
-    const answered = graphRecords
-      .filter((record) => record.telegramUserId === id)
+  const lines = options.groupsOnly ? [] : participants.map((id) => {
+    const answered = byPerson.get(id)
       .map((record) => `${questionIndex.get(record.questionId) || 'Q?'}:${record.label}`);
     return `${aliases.get(id)} -> ${answered.join(', ') || 'No answers'}`;
   });
   const promptMap = questionPromptById(questions);
-  const legend = questionIds.slice(0, 5).map((id, index) => `${index + 1}. ${promptMap.get(id) || shortQuestionId(id)}`);
-  const imageParticipants = participants.slice(0, 8).map((id) => ({
+  const legend = options.groupsOnly ? [] : questionIds.slice(0, 5).map((id, index) => `${index + 1}. ${promptMap.get(id) || shortQuestionId(id)}`);
+  const imageParticipants = options.groupsOnly ? [] : participants.slice(0, 8).map((id) => ({
     participant: aliases.get(id),
-    answers: graphRecords
-      .filter((record) => record.telegramUserId === id)
+    answers: byPerson.get(id)
       .map((record) => ({
         question: questionIndex.get(record.questionId) || 'Q?',
         label: record.label,
@@ -254,6 +275,8 @@ export function buildParticipantGraph(records = [], questions = [], options = {}
   }));
   const groups = buildParticipantResultGroups({
     records: graphRecords,
+    byPerson,
+    groupsOnly: options.groupsOnly,
     participantIds: participants,
     aliases,
     questionIds,

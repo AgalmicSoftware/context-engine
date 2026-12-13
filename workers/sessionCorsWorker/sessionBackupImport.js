@@ -1,6 +1,8 @@
 import { SESSION_SECRETS_AUTHORITY_KEY } from './sessionSecretsAuthority.js';
 import { assertAgentBackupTargetEmpty } from './agent/backup.mjs';
 import { ANSWER_STORE_COORDINATOR } from './answerStoreBinding.js';
+import { hasStoredAnswer } from './answerStore.js';
+import { getKvStorageIndexBinding } from './storageKvBindings.js';
 import { BACKUP_IMPORT_TTL_MS, BACKUP_IMPORT_ACTIVE_KEY, backupImportIndex, backupImportStagePrefix, backupImportJournalKey, journalBackupImportWrite, readActiveBackupImport, cleanupCompletedBackupImport, readCompletedBackupImport } from './sessionBackupLifecycle.js';
 import { verifyBackupPage } from './sessionBackupAuthentication.js';
 import { recoveryKeyFingerprint } from '../shared/recoveryKey.mjs';
@@ -43,7 +45,7 @@ const workerOrigin = (value) => {
   } catch { return ''; }
 };
 
-const assertEmptyTarget = async ({ coordinator, current, slug, page, index, budget }) => {
+const assertEmptyTarget = async ({ coordinator, current, slug, page, budget }) => {
   const nonempty = () => fail('Restore requires an empty target session. Abandon any unfinished restore before starting again.', 409, 'backup_target_not_empty');
   if (current || await coordinator.state.storage.get('session-lit-authorization-signer-v1') || await coordinator.state.storage.get(SESSION_SECRETS_AUTHORITY_KEY)) nonempty();
   const groupKv = budget.wrap(coordinator.env.GROUP_KV);
@@ -52,6 +54,10 @@ const assertEmptyTarget = async ({ coordinator, current, slug, page, index, budg
   for (const suffix of ['config', 'secrets']) {
     if (await groupKv.get(`session:${normalizeWorkerSessionSlug(slug)}:${suffix}`) != null) nonempty();
   }
+  // Check both stores directly. A routed list may stop at its scan limit
+  // with nothing but tombstones and an unconsumed cursor.
+  if (await hasStoredAnswer(coordinator.state.storage)) nonempty();
+  const index = budget.wrap(getKvStorageIndexBinding(coordinator.env));
   for (const kind of ['ce-storage', 'ce-storage-payload', 'ce-storage-owner', 'ce-storage-hidden']) {
     const rows = await index.list({ prefix: `${kind}:${slug}:`, limit: 1 });
     if (!Array.isArray(rows.keys)) fail('Restore storage could not be checked.', 503);
@@ -184,7 +190,7 @@ export const importCoordinatorBackupPage = async (coordinator, payload, validato
   // Only 0.8.0 progress lacks a destination, and it started on this Worker.
   if (active && !active.progress.workerUrl) active.progress.workerUrl = destination;
   if (active && active.progress.workerUrl !== destination) fail('Restore Worker origin cannot change between pages.', 409);
-  if (active && (active.archiveId !== page.archiveId || active.progress.abandoning)) fail('Another backup restore is in progress. Check restore status to abandon it.', 409, 'backup_restore_in_progress');
+  if (active && (active.archiveId !== page.archiveId || active.progress.abandoning)) fail('Another backup restore is in progress. Check restore status.', 409, 'backup_restore_in_progress');
   const pageHash = await sha256Hex(JSON.stringify(page));
   const receiptKey = `${stateKey}:page:${page.pageNumber}`;
   const complete = async (progress) => {
@@ -195,6 +201,11 @@ export const importCoordinatorBackupPage = async (coordinator, payload, validato
       restore: done ? null : { archiveId: page.archiveId, inProgress: true, canAbandon: false, cleaning: true } });
   };
   if (active?.progress.committedAuthority) {
+    // A reselected archive starts at page zero. The same importer can finish
+    // via status without resending any of the already committed data.
+    if (active.progress.actor === expectedAuthority.actor && page.pageNumber < active.progress.pageNumber) {
+      fail('This backup is committed. Check restore status to finish cleanup.', 409, 'backup_restore_committed');
+    }
     if (active.progress.actor !== expectedAuthority.actor || active.progress.pageNumber !== page.pageNumber || active.progress.pageHash !== pageHash) {
       fail('Resume completion with the final unchanged backup page.', 409);
     }
@@ -217,7 +228,7 @@ export const importCoordinatorBackupPage = async (coordinator, payload, validato
   const chunkKey = (id, n, target = '') => `${root}chunk:${target || 'storage'}:${id}:${n}`;
   let progress = active?.progress;
   if (!progress) {
-    await assertEmptyTarget({ coordinator, current, slug, page, index, budget });
+    await assertEmptyTarget({ coordinator, current, slug, page, budget });
     if (page.pageNumber !== 0 || !page.coordinator) fail('Import must begin with the first backup page.', 409);
     progress = { actor: expectedAuthority.actor, workerUrl: destination, pageNumber: 0, nextEntry: 0, pageHash, manifest: { ...manifest, counts: undefined, complete: undefined },
       counts: { written: 0, skipped: 0, conflicts: 0 }, conflicts: [], observed: { records: 0, payloads: 0, owners: 0, hidden: 0, bytes: 0 },

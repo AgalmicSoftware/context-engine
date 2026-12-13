@@ -1670,7 +1670,10 @@ in progress. Completion removes both coordinators' journals, descriptors,
 progress, page receipts and temporary staged data in bounded, resumable batches,
 keeping only a small completion record. The verified authority is first committed
 durably, while the importing admin retains control through cleanup. Continue
-sending the final unchanged page while `pageComplete: false`; `complete: true` follows cleanup. A later import
+sending the final unchanged page while `pageComplete: false`. The Worker returns
+`complete: true` after cleanup. After a reload, **Check restore status** advances
+a committed restore in batches. If **Resume restore** remains visible, select it
+again to finish cleanup. You can also reselect the same archive. A later import
 runs the empty-target check again, except that the original importing signer may
 repeat the exact final page against its completion receipt for up to seven days.
 This also lets that signer query restore status after the restored admin takes

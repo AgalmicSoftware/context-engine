@@ -110,7 +110,17 @@ success. A durable alarm repairs it at least one second after the last attempt,
 without sleeping in the session lock. Reads consult the journal while KV is
 pending. Draft and submission timestamps are server-owned, and invalid payloads
 are rejected before admission. Optional registry submissions use `AGENT_RESPONSE_QUEUE` only
-when `agentHttp.asyncSubmitEnabled` is enabled. Queue work rechecks current
+when `agentHttp.asyncSubmitEnabled` is enabled. A pending dispatch has a temporary
+generation marker outside the answer indexes. Only acknowledgement creates
+the `submit_queued` receipt. A retry after a lost acknowledgement can deliver
+the same generation twice. A retry after a recorded acknowledgement repairs
+missing indexes without another send. Draft-edit metrics are best effort.
+When a corrected rating scale, choice list or allocation constraint invalidates
+a saved answer, questions return `answerStatus: "needs_review"` and
+`answeredByUser: false`. The original answer stays in history and the current
+group results exclude it until a valid response replaces it.
+
+Queue work rechecks current
 source credentials, gates and config before new effects; known outcomes can be
 persisted after revocation. A known queued success remains successful when its
 KV projection is delayed and a persistence-only repair message has been accepted;

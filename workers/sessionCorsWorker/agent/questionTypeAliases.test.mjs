@@ -15,6 +15,8 @@ const cases = [
   ['freeform', ['freeform', 'free_response', 'text'], 'Content', ''],
   ['rating', ['rating', 'scale', 'linear_scale', 'rating_button', 'number', 'numeric'], 4, 3, { scale: { min: 2, max: 8, step: 2 } }],
   ['rating', ['rating'], 4, 3, { step: 2 }],
+  ['rating', ['rating'], 3, 2, { rating_scale: { min: 1, max: 5, step: 2 } }],
+  ['multichoice', ['single_select'], ['A'], ['A', 'B'], { choices: [{ label: 'A' }, { label: 'B' }] }],
   ['multichoice', ['single_choice', 'single_select', 'single-choice', 'single-select'], ['A'], ['A', 'B'], { options: ['A', 'B'] }],
   ['multichoice', ['multichoice', 'multiple_choice', 'multi_choice', 'multi_select', 'multi-choice', 'multiple-choice', 'multi-select', 'multiselect', 'multi_select_toggle'],
     ['A', 'B'], ['A', 'B', 'C'], { options: ['A', 'B', 'C'], maxSelections: 2 }],

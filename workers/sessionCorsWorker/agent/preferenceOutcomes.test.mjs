@@ -4,7 +4,8 @@ import { fixture } from '../agentTestFixture.mjs';
 import { handlePreferencesRequest } from './participation.mjs';
 import { agentSettingsKey } from './agentSettings.mjs';
 import { DRAFT_EDIT_METRIC_KV_PREFIX } from './agentDraftEditMetrics.mjs';
-import { processQueuedAgentSubmitRecord } from './agentSubmitQueue.mjs';
+import { loadAgentQuestionAnswerState } from './questions.mjs';
+import { processQueuedAgentSubmitRecord, SUBMIT_REQUEST_SESSION_KV_PREFIX, SUBMIT_REQUEST_USER_KV_PREFIX, submitRequestKvKey } from './agentSubmitQueue.mjs';
 import { sessionQuestionCacheKey } from './registryQuestionCache.mjs';
 import { questionMemoryCache } from './registryQuestionCore.mjs';
 
@@ -116,4 +117,55 @@ test('a mixed batch and a successful replay produce one submitted metric', async
     assert.match(body.review.note, /1 of 2/);
     assert.deepEqual(metrics(f.records).map(row => row.finality), ['submitted']);
   }
+});
+
+for (const fault of ['none', 'reject', 'lost-ack', 'metric', 'user-index', 'session-index']) {
+  test(`registry publication and same-answer retry with ${fault}`, async () => {
+    const { data, env, messages, send } = setup({ queued: true });
+    const kv = env.AGENT_ACTION_KV;
+    const put = kv.put;
+    const deliver = env.AGENT_RESPONSE_QUEUE.send;
+    const progress = async () => (await loadAgentQuestionAnswerState({
+      env, context: { storageContext: { user: { telegramUserId } } }, questions: [{ questionId, sessionSlug, questionType: 'binary' }],
+    })).answeredCount;
+    kv.list = async ({ prefix }) => ({ keys: [...data.keys()].filter(key => key.startsWith(prefix)).map(name => ({ name })), list_complete: true });
+    kv.get = async key => Array.isArray(key) ? new Map(key.map(k => [k, data.get(k)])) : data.get(key) ?? null;
+    kv.put = async (key, value) => {
+      if ((fault === 'metric' && key.includes(DRAFT_EDIT_METRIC_KV_PREFIX)) ||
+          (fault === 'user-index' && key.startsWith(SUBMIT_REQUEST_USER_KV_PREFIX)) ||
+          (fault === 'session-index' && key.startsWith(SUBMIT_REQUEST_SESSION_KV_PREFIX))) throw new Error('unavailable');
+      await put(key, value);
+    };
+    env.AGENT_RESPONSE_QUEUE.send = async body => {
+      assert.equal(await progress(), 0);
+      if (fault === 'reject') throw new Error('unavailable');
+      await deliver(body);
+      if (fault === 'lost-ack') throw new Error('no acknowledgement');
+    };
+    const first = await send();
+    if (fault === 'none' || fault === 'metric') assert.equal(first.status, 200);
+    if (fault === 'reject' || fault === 'lost-ack') {
+      assert.equal(first.status, 422);
+      assert.equal(await progress(), 0);
+      assert.equal(metrics(data).length, 0);
+    }
+    kv.put = put;
+    env.AGENT_RESPONSE_QUEUE.send = deliver;
+    const retry = await send();
+    assert.equal(retry.status, 200);
+    assert.equal((await retry.json()).submitted[0].replayed, true);
+    assert.equal(messages.length, fault === 'lost-ack' ? 2 : 1);
+    assert.equal(new Set(messages.map(body => body.record.queueGeneration)).size, 1);
+    assert.equal(await progress(), 1);
+    assert.equal([...data.keys()].filter(k => k.startsWith(SUBMIT_REQUEST_SESSION_KV_PREFIX)).length, 1);
+  });
+}
+
+test('acknowledgement does not replace a delivery outcome already written by the consumer', async () => {
+  const { data, env, send } = setup({ queued: true });
+  env.AGENT_RESPONSE_QUEUE.send = async ({ record }) => {
+    data.set(submitRequestKvKey(record.requestId), JSON.stringify({ ...record, status: 'direct_submitted' }));
+  };
+  await send();
+  assert.equal(JSON.parse(data.get(submitRequestKvKey('fixture-submit'))).status, 'direct_submitted');
 });

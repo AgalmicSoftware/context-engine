@@ -1820,6 +1820,53 @@ const restartOnEveryRequest = (Base = SessionWriteCoordinator) => class extends 
 };
 const restoreStore = (env) => env.__coordinatorInstances.get(`coordinator:${createHash('sha256').update(`session-config:${slug}`).digest('hex')}`).store;
 
+test('an abandoned coordinator restore can restart beyond 5,000 removed answers, but live answers block it', async () => {
+  const key = `session:${slug}:config`;
+  const source = fixture();
+  const config = { ...JSON.parse(source.kv.values.get(key)), answerStore: 'coordinator-v1',
+    storageProfile: { backend: 'cloudflare', payloadAccessControl: { gate: 'none', encryption: 'none' } } };
+  source.kv.values.set(key, JSON.stringify(config));
+  assert.equal((await answerUpload(source, 'A view')).status, 200);
+  // End the first page just after the answer's payload and index entry.
+  for (let i = 0; i < STORAGE_EXPORT_PAGE_LIMITS.rows - 2; i++) {
+    source.kv.values.set(`ce-storage-hidden:${slug}:questions:q-${i}`, '{"hidden":true}');
+  }
+  const [first, last] = await allPages(source.env);
+  assert.equal(first.manifest.complete, false);
+  assert.equal(last.manifest.complete, true);
+  const target = fixture();
+  target.kv.values.delete(key);
+  await callSessionConfigCoordinator({ env: target.env, slug, path: 'current' });
+  const store = restoreStore(target.env);
+  // Seed the old removal history without copying the entire test store in 10,000 transactions.
+  for (let i = 1; i <= 5000; i++) {
+    store.set(`answers-v1:s:${String(i).padStart(12, '0')}`, { id: `removed-${i}`, x: 1 });
+  }
+  assert.equal((await importPage(target.env, first)).ok, true);
+  let result;
+  for (let i = 0; i < 5; i++) {
+    result = await restoreControl(target.env, 'abandon', first.archiveId);
+    if (result.body.complete) break;
+  }
+  assert.equal(result.body.complete, true);
+  assert.equal(store.get('answers-v1:s:000000005001')?.x, 1);
+  assert.equal((await importPage(target.env, first)).ok, true, '5,001 tombstones and no live answers');
+  assert.equal((await importPage(target.env, last)).body.complete, true);
+
+  const other = fixture();
+  other.kv.values.delete(key);
+  await callSessionConfigCoordinator({ env: other.env, slug, path: 'current' });
+  const otherStore = restoreStore(other.env);
+  for (const [name, row] of store) if (name.startsWith('answers-v1:s:') && row.x) otherStore.set(name, row);
+  const id = 'cf_existing';
+  const put = await callSessionConfigCoordinator({ env: other.env, slug, path: 'answers/put', id,
+    metadata: JSON.stringify({ id, resource: 'responses' }), payload: '{}' });
+  assert.equal(put.body.seq, 5002);
+  assert.equal((await importPage(other.env, first)).body.reason, 'backup_target_not_empty');
+  assert.equal((await callSessionConfigCoordinator({ env: other.env, slug, path: 'answers/remove', id, index: true })).body.found, true);
+  assert.equal((await importPage(other.env, first)).body.reason, 'backup_target_not_empty', 'payload only');
+});
+
 test('the importing admin keeps authority through cleanup and hands over only when every batch finishes', async () => {
   const { source, pages } = await completedRestoreSource();
   const importer = `0x${'2'.repeat(40)}`;
@@ -1878,6 +1925,12 @@ test('a committed restore cannot expire or be abandoned and status alone finishe
     if (committed) break;
   }
   assert.equal(committed, true, 'Verification must leave a durable committed state before cleanup finishes');
+  const replay = await restorePageAs(target.env, pages[0], importer);
+  assert.equal(replay.status, 409);
+  assert.equal(replay.body.reason, 'backup_restore_committed');
+  const [other] = await allPages(fixture().env);
+  const refused = await restorePageAs(target.env, other, importer);
+  assert.equal(refused.body.reason, 'backup_restore_in_progress');
   const archiveId = pages[0].archiveId;
   const progress = restoreStore(target.env).get(`session-backup-import:${archiveId}`);
   progress.expiresAt = 0;
@@ -1888,12 +1941,18 @@ test('a committed restore cannot expire or be abandoned and status alone finishe
   for (let attempts = 0; attempts < 50; attempts += 1) {
     const result = await control('status');
     assert.equal(result.ok, true, JSON.stringify(result));
-    if (!result.body.restore) break;
+    if (!result.body.restore) {
+      assert.deepEqual(result.body.counts, progress.counts);
+      break;
+    }
     assert.equal(result.body.restore.canAbandon, false);
     assert.equal(result.body.restore.cleaning, true);
     assert.equal(await target.kv.get(`session:${slug}:config`), null);
     assert.ok(attempts < 49);
   }
+  const receipt = restoreStore(target.env).get('session-backup-import-completion');
+  assert.equal((await control('status')).body.restore, null);
+  assert.deepEqual(restoreStore(target.env).get('session-backup-import-completion'), receipt);
   assertCompletedRestoreClean(target, archiveId);
   assertRestoredFixtureRows(source, target);
   assert.equal([...target.kv.values.keys()].filter((key) => key.startsWith(`ce-storage:${slug}:responses:`)).length, 120);

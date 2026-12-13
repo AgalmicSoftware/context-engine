@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RESULTS_ANALYSIS_MAX_DRAFT_CHARS, SessionWriteCoordinator } from './sessionWriteCoordinator.js';
-import { answerSlices, generateResultsAnalysisDraft, loadWorkerCanonicalResultsAnalysisSource, maybeTriggerAutomaticResultsAnalysis, readResultsAnalysisAdminStatus, runQueuedAutomaticResultsAnalysisJob } from './resultsAnalysisGeneration.js';
-import { buildIndexKey, buildPayloadKey, readStoredCloudflarePayloadsBulk } from './storageRouteExecution.js';
+import { answerSlices, generateResultsAnalysisDraft, loadAdminSnapshotResultsAnalysisSource, loadWorkerCanonicalResultsAnalysisSource, maybeTriggerAutomaticResultsAnalysis, readResultsAnalysisAdminStatus, runQueuedAutomaticResultsAnalysisJob } from './resultsAnalysisGeneration.js';
+import { buildIndexKey, buildPayloadKey, readStoredCloudflarePayloadsBulk, storageIndexPutOptions } from './storageRouteExecution.js';
 import { RESULTS_ANALYSIS_SCAN_LIMITS, RESULTS_BUILD_PAYLOAD_BYTES } from './storageScanBudget.js';
 import { countResultsScanRows } from './resultsScanRowCount.js';
 import { isStoredVersionsDiagnostics } from '../../shared/sessionDiagnostics.mjs';
@@ -106,10 +106,13 @@ test('committed responses cannot bypass the canonical snapshot row budget', asyn
 
 const readableHistory = (count = 3) => {
   const values = new Map();
+  const stamps = new Map();
   let operations = 0;
   const put = (resource, id, payload, metadata = {}) => {
     const fullMetadata = { id, resource, contentType: 'application/json', createdAt: '2026-09-17T00:00:00.000Z', ...metadata };
-    values.set(buildIndexKey({ slug: 'session-a', resource, id }), JSON.stringify(fullMetadata));
+    const key = buildIndexKey({ slug: 'session-a', resource, id });
+    values.set(key, JSON.stringify(fullMetadata));
+    if (fullMetadata.answerQuestionId) stamps.set(key, storageIndexPutOptions(fullMetadata));
     values.set(buildPayloadKey({ slug: 'session-a', id }), JSON.stringify({ metadata: fullMetadata, payloadBase64url: Buffer.from(JSON.stringify(payload)).toString('base64url') }));
   };
   const identity = { sessionSlug: 'session-a', sessionId: config.sessionId };
@@ -129,7 +132,7 @@ const readableHistory = (count = 3) => {
       const keys = [...values.keys()].filter((key) => key.startsWith(prefix)).sort();
       const offset = Number(cursor || 0);
       const end = Math.min(offset + limit, keys.length);
-      return { keys: keys.slice(offset, end).map((name) => ({ name })), list_complete: end === keys.length, cursor: String(end) };
+      return { keys: keys.slice(offset, end).map((name) => ({ name, ...stamps.get(name) })), list_complete: end === keys.length, cursor: String(end) };
     },
   };
   return { index, put, identity, get operations() { return operations; } };
@@ -250,6 +253,48 @@ const analysisFixture = (history, generateAnalysisArtifact) => {
   return { coordinator, env, generate };
 };
 
+test('AI Views applies imported choice and scale constraints before counting participants or calling the model', async () => {
+  const options = ['A', 'B', 'C'];
+  const scale = { min: 1, max: 5, step: 2 };
+  for (const [fields, answers, expected] of [
+    [{ type: 'multichoice', options, maxSelections: 1 }, [['A'], ['B'], ['A', 'B']], ['A', 'B']],
+    [{ type: 'multichoice', options, maxSelections: '1' }, [['A'], ['B'], ['A', 'B']], ['A', 'B']],
+    [{ questionType: 'single_select', choices: options }, [['A'], ['B'], ['C'], ['A', 'B']], options],
+    [{ type: 'rating', scale }, [1, 3, 4], ['1', '3']],
+    [{ type: 'linear_scale', rating_scale: scale }, [1, 3, 4], ['1', '3']],
+    [{ type: 'number', ratingScale: scale }, [1, 3, 4], ['1', '3']],
+  ]) {
+    const history = readableHistory(0);
+    const slug = history.identity.sessionSlug;
+    const question = { ...history.identity, questionId: 'q1', prompt: 'Choose', ...fields };
+    history.put('questions', 'qmeta', question);
+    const responses = answers.map((answer, i) => {
+      const responder = `0x${String(i + 1).padStart(40, '0')}`;
+      const row = { ...history.identity, questionId: 'q1', answer, responder };
+      history.put('responses', `resp${i}`, row, { responder });
+      return row;
+    });
+    const calls = [];
+    const { env, coordinator } = analysisFixture(history, async ({ source }) => {
+      calls.push(source.aiSnapshot.responses.map(({ answer }) => answer).sort());
+      return { ok: true, value: { breakdown: { summary: { overview: 'A synthesis.' } } } };
+    });
+    const stored = await loadWorkerCanonicalResultsAnalysisSource({ env, slug, config });
+    const admin = await loadAdminSnapshotResultsAnalysisSource({ slug, config, body: { source: {
+      snapshot: { ...history.identity, questions: [question], responses },
+    } } });
+    for (const source of [stored, admin]) {
+      assert.equal(source.counts.participantCount, expected.length, JSON.stringify(fields));
+      assert.deepEqual(source.aiSnapshot.responses.map(({ answer }) => answer).sort(), expected);
+    }
+    assert.deepEqual(stored.participantDigests, admin.participantDigests);
+    await coordinator.enqueueResultsAnalysisAutoJob({ slug, requestId: 'auto-upload:resp2' });
+    const result = await coordinator.runQueuedResultsAnalysisAutoJob();
+    assert.equal(result.status, expected.length === 3 ? 200 : 422);
+    assert.deepEqual(calls, expected.length === 3 ? [expected] : []);
+  }
+});
+
 test('AI Views checks guaranteed overflow after reuse and still checks actual output at the ceiling', async () => {
   const history = readableHistory(0);
   let calls = 0;
@@ -289,12 +334,17 @@ test('AI Views checks guaranteed overflow after reuse and still checks actual ou
 
   // The snapshot alone still fits. Its participant watermark and required
   // fields already push the draft over the limit before any model output.
-  const added = JSON.stringify(stored.artifact).length + 1000;
-  assert.ok(JSON.stringify(stored.snapshot).length + added < RESULTS_ANALYSIS_MAX_DRAFT_CHARS);
-  write(room + added);
-  calls = 0;
-  for (const requestId of ['d', 'e']) {
+  const minimum = JSON.stringify({ ...stored, artifact: {} }).length;
+  const roomBeforeGeneration = room + RESULTS_ANALYSIS_MAX_DRAFT_CHARS - minimum;
+  for (const [requestId, offset] of [['d', -1], ['e', 0], ['f', 1], ['g', 1000]]) {
+    write(roomBeforeGeneration + offset);
+    calls = 0;
     const result = await generate(requestId);
+    if (offset <= 0) {
+      assert.equal(calls, 1, 'an empty artifact could still fit');
+      assert.equal(result.status, 413, 'the real output did not fit');
+      continue;
+    }
     assert.equal(result.status, 413);
     assert.equal(result.retryable, false);
     assert.match(result.error, /before generation/);
@@ -316,12 +366,22 @@ test('an indexed queued answer costs one row at the exact limit and does not pau
     calls++;
     return { ok: true, value: { breakdown: { summary: { overview: 'A synthesis.' } } } };
   });
-  const id = `response-${RESULTS_ANALYSIS_SCAN_LIMITS.rows - 2}`;
-  const stored = JSON.parse(await history.index.get(buildPayloadKey({ slug, id })));
-  const overlay = { metadata: stored.metadata, payload: JSON.parse(Buffer.from(stored.payloadBase64url, 'base64url')) };
+  const revision = (id, createdAt, answer) => {
+    const metadata = { id, createdAt, resource: 'responses', responder: `0x${'1'.padStart(40, '0')}`, answerQuestionId: 'q1', answerSessionId: config.sessionId };
+    const payload = { ...history.identity, questionId: 'q1', answer };
+    history.put('responses', id, payload, metadata);
+    return { metadata, payload };
+  };
+  const old = revision('response-0000', '2026-09-17T00:00:00.000Z', 'Old');
+  const updated = revision('replacement', '2026-09-17T00:01:00.000Z', 'Updated');
   const manual = await loadWorkerCanonicalResultsAnalysisSource({ env, slug, config });
   assert.equal(manual.ok, true, manual.error);
-  await coordinator.enqueueResultsAnalysisAutoJob({ slug, requestId: 'auto-upload:visible', committedResponses: [overlay] });
+  assert.ok(manual.snapshot.responses.some(({ answer }) => answer === 'Updated'));
+  const latestOnly = await loadWorkerCanonicalResultsAnalysisSource({ env, slug, config, committedResponses: [updated] });
+  assert.deepEqual(latestOnly.snapshot, manual.snapshot);
+  for (const entry of [old, updated]) {
+    await coordinator.enqueueResultsAnalysisAutoJob({ slug, requestId: `auto-upload:${entry.metadata.id}`, committedResponses: [entry] });
+  }
   const result = await coordinator.runQueuedResultsAnalysisAutoJob();
   assert.equal(result.ok, true, result.error);
   assert.equal(calls, 1);
@@ -331,7 +391,7 @@ test('an indexed queued answer costs one row at the exact limit and does not pau
   assert.equal(next.reason, 'threshold_not_met');
   assert.equal(calls, 1);
 
-  const fresh = { ...overlay, metadata: { ...stored.metadata, id: 'new-revision', createdAt: '2026-10-01T00:00:00Z' } };
+  const fresh = { ...updated, metadata: { ...updated.metadata, id: 'new-revision', createdAt: '2026-10-01T00:00:00Z' } };
   const over = await loadWorkerCanonicalResultsAnalysisSource({ env, slug, config, committedResponses: [fresh] });
   assert.equal(over.limit, 'rows', 'a new revision of the same answer is a distinct stored version');
 });

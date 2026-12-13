@@ -1,3 +1,4 @@
+import { normalizeAnswerValue } from '../../../shared/questions/answerValue.mjs';
 import { safeString, lower, safeEnvJsonParse as safeJsonParse, sanitizeSessionSlug, stableJson } from './runtimePrimitives.mjs';
 import { listKvRecordsByPrefix } from './kvReadHelpers.mjs';
 import { canonicalAnswerSessionKvPrefix } from './agentSubmitQueue.mjs';
@@ -35,7 +36,16 @@ export function selectCurrentSubmittedAnswers(records = []) {
   return [...byParticipantQuestion.values(), ...anonymous].sort(compareAnswerChronology);
 }
 
-export async function loadSubmittedResultRecords(env = {}, sessionSlug = '', { includeRawAnswer = false } = {}) {
+// Keep the history unchanged, but recheck constraints that can change
+// when the author corrects the question after an answer was submitted.
+export function answerNeedsReview(question, answer) {
+  const type = question?.questionType || question?.type;
+  if (!['rating', 'multichoice', 'quadratic'].includes(type) || question.locked || question.payloadUnavailable) return false;
+  const value = answer.values ?? answer.value ?? answer.label;
+  return !normalizeAnswerValue({ ...question, type }, value).ok;
+}
+
+export async function loadSubmittedResultRecords(env = {}, sessionSlug = '', { includeRawAnswer = false, questionLookup } = {}) {
   const slug = sanitizeSessionSlug(sessionSlug);
   const prefix = canonicalAnswerSessionKvPrefix(slug);
   if (!prefix) return [];
@@ -47,14 +57,15 @@ export async function loadSubmittedResultRecords(env = {}, sessionSlug = '', { i
       safeString(record.status) === 'direct_submitted' &&
       sanitizeSessionSlug(record.sessionSlug) === slug &&
       safeString(record.questionId)
-    ) ? resultRecord(record, slug, includeRawAnswer) : null,
+    ) ? resultRecord(record, slug, includeRawAnswer, questionLookup) : null,
   });
   return rows.sort((left, right) => safeString(left.createdAt).localeCompare(safeString(right.createdAt)));
 }
 
-function resultRecord(record, slug, includeRawAnswer) {
+function resultRecord(record, slug, includeRawAnswer, questionLookup) {
   const answer = structuredResultAnswer(record);
   return {
+    ...(questionLookup && answerNeedsReview(questionLookup.get(record.questionId), answer) ? { needsReview: true } : {}),
     key: safeString(record.key),
     requestId: safeString(record.requestId),
     createdAt: safeString(record.createdAt),
