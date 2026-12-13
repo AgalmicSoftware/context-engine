@@ -123,6 +123,7 @@ const ARWEAVE_GRAPHQL_TIMEOUT_MS = 3500;
 export const ARWEAVE_CHUNK_UPLOAD_TIMEOUT_MS = 30_000;
 const MAX_ARWEAVE_UPLOAD_BYTES = 100 * 1024 * 1024; // 100 MB
 const arweaveTextInFlight = new Map();
+const arweaveTextSeq = new Map();
 const arweaveTxExistenceInFlight = new Map();
 
 const fetchWithTimeout = async (url, options = {}, timeoutMs = ARWEAVE_GRAPHQL_TIMEOUT_MS) => {
@@ -1208,6 +1209,11 @@ async function downloadDataFromArweave(txID, opts = {}) {
     }
   }
 
+  const seqState = arweaveTextSeq.get(inFlightKey) || { active: 0, next: 0, settled: 0 };
+  seqState.active += 1;
+  const seq = ++seqState.next;
+  arweaveTextSeq.set(inFlightKey, seqState);
+
   const run = (async () => {
     const gateways = resolveDownloadGatewaysForContext(opts, debugContext);
     const retries = Number.isFinite(opts.retries) ? Math.max(0, opts.retries) : 3;
@@ -1603,7 +1609,7 @@ async function downloadDataFromArweave(txID, opts = {}) {
         cause: lastError,
       });
     } catch (error) {
-      if (!cacheBypass && arweaveTextInFlight.get(inFlightKey) === run && error?.name === 'ArweaveFetchError') {
+      if (!cacheBypass && seq === seqState.next && seqState.settled === 0 && error?.name === 'ArweaveFetchError') {
         const entry = recordFailureCacheEntry(normalizedTxId, error, {
           useShortNotFoundCooldown: shouldUseShortNotFoundCooldown(debugContext),
         });
@@ -1616,17 +1622,22 @@ async function downloadDataFromArweave(txID, opts = {}) {
     }
   })();
 
-  // Only the latest fetch may populate the memory cache or clear failures.
-  // Forced reads replace the owner without waiting for a previous gateway.
+  // Only a fetch newer than any already-succeeded overlapping fetch may populate
+  // the memory cache or clear failures. Forced reads replace the inflight owner.
   arweaveTextInFlight.set(inFlightKey, run);
   try {
     const text = await run;
-    if (arweaveTextInFlight.get(inFlightKey) === run) {
+    if (seq > seqState.settled) {
+      seqState.settled = seq;
       setArweaveTextCacheEntry(normalizedTxId, text);
       clearFailureCacheEntry(normalizedTxId);
     }
     return text;
   } finally {
+    seqState.active -= 1;
+    if (seqState.active <= 0 && arweaveTextSeq.get(inFlightKey) === seqState) {
+      arweaveTextSeq.delete(inFlightKey);
+    }
     if (arweaveTextInFlight.get(inFlightKey) === run) {
       arweaveTextInFlight.delete(inFlightKey);
     }

@@ -6,6 +6,11 @@ import SBTFilter from './SBTFilter';
 import contractScripts, { getSessionChainId, getSessionSlugByName } from '../../utilities/web3/chainGateway.js';
 import { normalizeSessionSlug } from '../../utilities/session/sessionNaming.js';
 import * as cacheScripts from '../../utilities/cache/cacheScripts.js';
+import { cloneSessionModePreset, SESSION_MODE_PRESET_IDS } from '../../utilities/session/sessionModeProfile';
+import {
+  resolveWorkerCanonicalCacheIdentity,
+  WORKER_CANONICAL_CACHE_IDENTITY_FIELD,
+} from '../../utilities/survey/workerCanonicalCacheIdentity';
 
 jest.mock('./SBTSelector', () => () => null);
 
@@ -379,5 +384,131 @@ describe('SBTFilter holder cache guards', () => {
     } finally {
       consoleErrorSpy.mockRestore();
     }
+  });
+
+  it('reads answers from the worker cache bucket on Worker-canonical sessions with on-chain SBT groups', async () => {
+    const profile = cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE);
+    profile.preset = SESSION_MODE_PRESET_IDS.CUSTOM;
+    profile.evm.registryChainId = 84532;
+    profile.encryption.accessConditions = {
+      match: 'any',
+      conditions: [
+        {
+          kind: 'sbt_onchain',
+          chainId: 84532,
+          contract: '0x1111111111111111111111111111111111111111',
+          anyOrAll: 'any',
+        },
+      ],
+    };
+    const sessionConfig = {
+      slug: 'edge',
+      corsWorkerUrl: 'https://worker.example.test',
+      sessionId: '0x' + 'ab'.repeat(16),
+      networkChainId: 84532,
+      sessionModeProfile: profile,
+    };
+    const identity = resolveWorkerCanonicalCacheIdentity({ sessionConfig, sessionSlug: 'edge' });
+    const sbtCache = {
+      84532: {
+        sbtList: {
+          '0xsbt': {
+            mintedAddresses: ['0xholder'],
+            burnedAddresses: [],
+            countsLoaded: true,
+            creationBlock: 1,
+          },
+        },
+      },
+    };
+    const questionsCache = {
+      worker: {
+        [WORKER_CANONICAL_CACHE_IDENTITY_FIELD]: identity,
+        questions: {
+          q1: { id: 'q1', creator: '0xcreator', prompt: 'Worker question', type: 'binary' },
+        },
+        questionResponses: {
+          q1: {
+            '0xholder': { answer: { value: 'Agree' } },
+            '0xoutsider': { answer: { value: 'Disagree' } },
+          },
+        },
+      },
+    };
+    jest.mocked(cachePeekFixture(cacheScripts).peekCacheSync).mockImplementation((namespace) => {
+      if (namespace === 'sbtCache') return sbtCache;
+      if (namespace === 'questionsCache') return questionsCache;
+      return {};
+    });
+
+    const onFilter = jest.fn();
+    const subject = createSubject(
+      {
+        mode: 'creatorAndResponder',
+        items: [{ id: 'q1', creator: '0xcreator' }],
+        sessionConfig,
+        onFilter,
+      },
+      {
+        selectedSBTGroupsResponder: [{ address: '0xSBT', sessionSlug: 'edge', chainId: 84532 }],
+      },
+    );
+
+    await subject.runApplyFilter('worker-canonical-sbt');
+
+    expect(onFilter).toHaveBeenCalledWith(
+      {
+        filteredQuestions: [{ id: 'q1', creator: '0xcreator' }],
+        filteredResponsesByQuestion: {
+          q1: [
+            {
+              responder: '0xholder',
+              questionId: 'q1',
+              response: { answer: { value: 'Agree' } },
+            },
+          ],
+        },
+      },
+      expect.any(Object),
+    );
+  });
+
+  it('clears holderLookupPending and filterLoading if SBTFilter unmounts mid-lookup', async () => {
+    let resolveScan = (_value: {
+      ok: boolean;
+      mintedCountByAddress: Record<string, number>;
+      burnedCountByAddress: Record<string, number>;
+    }): void => {};
+    jest.mocked(cachePeekFixture(cacheScripts).peekCacheSync).mockReturnValue({});
+    jest.mocked(contractScripts.getSbtMintBurnCountsByAddress).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveScan = resolve;
+        }),
+    );
+    const setFilterLoading = jest.fn();
+    const setHolderLookupPending = jest.fn();
+    const view = render(
+      createElement(SBTFilter, {
+        mode: 'responder',
+        items: [{ responder: '0xholder' }],
+        onFilter: jest.fn(),
+        network: { id: 84532 },
+        sessionSlug: 'edge',
+        setFilterLoading,
+        setHolderLookupPending,
+        externalSBTFilterState: {
+          selectedSBTGroupsResponder: [{ address: '0xsbt', sessionSlug: 'edge', chainId: 84532 }],
+        },
+        isSBTCacheReady: true,
+      }),
+    );
+
+    await waitFor(() => expect(setHolderLookupPending).toHaveBeenLastCalledWith(true));
+    view.unmount();
+
+    expect(setHolderLookupPending).toHaveBeenLastCalledWith(false);
+    expect(setFilterLoading).toHaveBeenLastCalledWith(false);
+    resolveScan({ ok: true, mintedCountByAddress: {}, burnedCountByAddress: {} });
   });
 });

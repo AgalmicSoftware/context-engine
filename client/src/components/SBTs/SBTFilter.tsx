@@ -197,6 +197,8 @@ class SBTFilter extends React.Component<SbtFilterProps, SbtFilterState> {
     this._activeApplyFilterRunId = 0;
     this._holderSetMemo.clear();
     this._holderSetInFlight.clear();
+    if (this.state.loading) this.props.setFilterLoading?.(false);
+    this.props.setHolderLookupPending?.(false);
   }
 
   componentDidUpdate(prevProps: Readonly<SbtFilterProps>, prevState: Readonly<SbtFilterState>): void {
@@ -697,7 +699,12 @@ class SBTFilter extends React.Component<SbtFilterProps, SbtFilterState> {
           const filteredResponsesByQuestion: SbtFilterResponseByQuestion = {};
 
           const networkIDLocal = String(networkID);
-          const questionNetCache = readSbtFilterQuestionsNetBucketBySlug(slug, networkIDLocal);
+          const questionNetCache = readSbtFilterQuestionsNetBucketBySlug(
+            slug,
+            networkIDLocal,
+            undefined,
+            this.props.sessionConfig,
+          );
 
           for (const questionObj of items) {
             const questionRecord = asCacheObject(questionObj);
@@ -759,10 +766,17 @@ class SBTFilter extends React.Component<SbtFilterProps, SbtFilterState> {
             networkID,
             'creatorAndResponder',
             slug,
+            undefined,
+            this.props.sessionConfig,
           ) as Record<string, SbtFilterResponseEntry[]>;
 
           const finalAggregator: SbtFilterResponseByQuestion = {};
-          const questionNetCache = readSbtFilterQuestionsNetBucketBySlug(slug, networkID);
+          const questionNetCache = readSbtFilterQuestionsNetBucketBySlug(
+            slug,
+            networkID,
+            undefined,
+            this.props.sessionConfig,
+          );
 
           const filteredQuestions: SbtFilterQuestionEntry[] = [];
 
@@ -834,13 +848,22 @@ class SBTFilter extends React.Component<SbtFilterProps, SbtFilterState> {
         items !== null &&
         !Array.isArray(items)
       ) {
-        const unifiedAgg = unifySbtFilterAggregatorWithAllLocalQuestions(items, networkID, mode, slug) as Record<
-          string,
-          unknown
-        >;
+        const unifiedAgg = unifySbtFilterAggregatorWithAllLocalQuestions(
+          items,
+          networkID,
+          mode,
+          slug,
+          undefined,
+          this.props.sessionConfig,
+        ) as Record<string, unknown>;
 
         const finalAggregator: SbtFilterResponseByQuestion = {};
-        const questionNetCache = readSbtFilterQuestionsNetBucketBySlug(slug, networkID);
+        const questionNetCache = readSbtFilterQuestionsNetBucketBySlug(
+          slug,
+          networkID,
+          undefined,
+          this.props.sessionConfig,
+        );
 
         const filteredQuestions: SbtFilterQuestionEntry[] = [];
 

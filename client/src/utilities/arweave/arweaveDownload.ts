@@ -41,7 +41,7 @@ export interface ArweaveDownloadOpsDeps {
     opts: ArweaveFetchPolicy & {
       chainId: number;
       txId: string;
-      task: (isCurrent: () => boolean) => Promise<string>;
+      task: (isCurrent: (isFailure?: boolean) => boolean) => Promise<string>;
     },
   ) => Promise<string>;
   buildArweaveDebugContext?: (...args: unknown[]) => unknown;
@@ -222,7 +222,7 @@ export function createArweaveDownloadOps({
             error,
           });
 
-          if (isCurrent()) {
+          if (isCurrent(true)) {
             await writeArweaveTxFailureCacheEntry({
               groupKeyOrCfg,
               txId: normalizedTxId,

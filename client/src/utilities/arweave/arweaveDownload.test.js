@@ -103,11 +103,17 @@ test.each([200, 503])('a late HTTP %i cannot undo a newer forced refresh in eith
   const txId = 'late-refresh-' + status;
   let release;
   let started;
-  const ready = new Promise((resolve) => { started = resolve; });
-  global.fetch.mockImplementationOnce(() => {
-    started();
-    return new Promise((resolve) => { release = resolve; });
-  }).mockResolvedValue(response('fresh'));
+  const ready = new Promise((resolve) => {
+    started = resolve;
+  });
+  global.fetch
+    .mockImplementationOnce(() => {
+      started();
+      return new Promise((resolve) => {
+        release = resolve;
+      });
+    })
+    .mockResolvedValue(response('fresh'));
   const earlier = read(txId).catch(() => null);
   await ready;
   expect(await read(txId, { cacheBypass: true })).toBe('fresh');
@@ -126,11 +132,17 @@ test('only the newest of two forced refreshes can populate the text caches', asy
   const txId = 'two-forced-refreshes';
   let release;
   let started;
-  const ready = new Promise((resolve) => { started = resolve; });
-  global.fetch.mockImplementationOnce(() => {
-    started();
-    return new Promise((resolve) => { release = resolve; });
-  }).mockResolvedValue(response('new'));
+  const ready = new Promise((resolve) => {
+    started = resolve;
+  });
+  global.fetch
+    .mockImplementationOnce(() => {
+      started();
+      return new Promise((resolve) => {
+        release = resolve;
+      });
+    })
+    .mockResolvedValue(response('new'));
   const earlier = read(txId, { cacheBypass: true });
   await ready;
   expect(await read(txId, { cacheBypass: true })).toBe('new');
@@ -185,3 +197,57 @@ test('a gateway invalid failure can recover after its bounded terminal recheck',
     clock.mockRestore();
   }
 });
+
+test.each(['refresh-fails-first', 'refresh-fails-second'])(
+  'an ordinary read overtaken by a failing forced refresh stays cached (%s)',
+  async (order) => {
+    const txId = `overtaken-failed-refresh-${order}`;
+    let releaseFirst;
+    let releaseSecond;
+    let firstStarted;
+    let secondStarted;
+    const firstReady = new Promise((resolve) => {
+      firstStarted = resolve;
+    });
+    const secondReady = new Promise((resolve) => {
+      secondStarted = resolve;
+    });
+    global.fetch
+      .mockImplementationOnce(() => {
+        firstStarted();
+        return new Promise((resolve) => {
+          releaseFirst = resolve;
+        });
+      })
+      .mockImplementationOnce(() => {
+        secondStarted();
+        return new Promise((resolve) => {
+          releaseSecond = resolve;
+        });
+      });
+
+    const earlier = read(txId);
+    await firstReady;
+    const forced = read(txId, { cacheBypass: true });
+    await secondReady;
+
+    if (order === 'refresh-fails-first') {
+      releaseSecond(response('Gateway error', 503));
+      await expect(forced).rejects.toThrow();
+      releaseFirst(response('{"cached":true}'));
+      expect(await earlier).toBe('{"cached":true}');
+    } else {
+      releaseFirst(response('{"cached":true}'));
+      expect(await earlier).toBe('{"cached":true}');
+      releaseSecond(response('Gateway error', 503));
+      await expect(forced).rejects.toThrow();
+    }
+
+    expect(getArweaveTextCacheEntry(txId)?.text).toBe('{"cached":true}');
+    expect(getFailureCacheEntry(txId)).toBeNull();
+    expect((await cache.readArweaveTxCacheEntry({ txId, groupKeyOrCfg }))?.text).toBe('{"cached":true}');
+    expect(await cache.readArweaveTxFailureCacheEntry({ txId, groupKeyOrCfg })).toBeNull();
+    expect(await read(txId)).toBe('{"cached":true}');
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+  },
+);

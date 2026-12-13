@@ -143,7 +143,7 @@ type ArweaveInflightKeyInput = ArweaveFetchPolicy & {
   txId?: unknown;
 };
 type ArweaveInflightRunInput<T> = ArweaveInflightKeyInput & {
-  task: (isCurrent: () => boolean) => Promise<T> | T;
+  task: (isCurrent: (isFailure?: boolean) => boolean) => Promise<T> | T;
 };
 type SessionStartInput = {
   cfg: SessionConfigRecord | null;
@@ -781,6 +781,8 @@ export const createContractScriptsCache = ({
     });
   };
 
+  const ARWEAVE_TX_FETCH_SEQ = new Map<string, { active: number; next: number; settled: number }>();
+
   const runArweaveTxFetchCoalesced = async <T>({
     chainId,
     txId,
@@ -793,11 +795,23 @@ export const createContractScriptsCache = ({
     if (!cacheBypass && ARWEAVE_TX_FETCH_INFLIGHT.has(inflightKey)) {
       return ARWEAVE_TX_FETCH_INFLIGHT.get(inflightKey);
     }
-    const run: Promise<T> = Promise.resolve().then(() => task(() => ARWEAVE_TX_FETCH_INFLIGHT.get(inflightKey) === run));
+    const seqState = ARWEAVE_TX_FETCH_SEQ.get(inflightKey) || { active: 0, next: 0, settled: 0 };
+    seqState.active += 1;
+    const seq = ++seqState.next;
+    ARWEAVE_TX_FETCH_SEQ.set(inflightKey, seqState);
+    const isCurrent = (isFailure = false) =>
+      isFailure ? seq === seqState.next && seqState.settled === 0 : seq > seqState.settled;
+    const run: Promise<T> = Promise.resolve().then(() => task(isCurrent));
     ARWEAVE_TX_FETCH_INFLIGHT.set(inflightKey, run);
     try {
-      return await run;
+      const value = await run;
+      seqState.settled = Math.max(seqState.settled, seq);
+      return value;
     } finally {
+      seqState.active -= 1;
+      if (seqState.active <= 0 && ARWEAVE_TX_FETCH_SEQ.get(inflightKey) === seqState) {
+        ARWEAVE_TX_FETCH_SEQ.delete(inflightKey);
+      }
       if (ARWEAVE_TX_FETCH_INFLIGHT.get(inflightKey) === run) {
         ARWEAVE_TX_FETCH_INFLIGHT.delete(inflightKey);
       }
@@ -824,6 +838,9 @@ export const createContractScriptsCache = ({
     });
     Array.from(ARWEAVE_TX_FETCH_INFLIGHT.keys()).forEach((k) => {
       if (String(k).startsWith(chainPrefix)) ARWEAVE_TX_FETCH_INFLIGHT.delete(k);
+    });
+    Array.from(ARWEAVE_TX_FETCH_SEQ.keys()).forEach((k) => {
+      if (String(k).startsWith(chainPrefix)) ARWEAVE_TX_FETCH_SEQ.delete(k);
     });
   };
 

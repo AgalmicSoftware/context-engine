@@ -346,6 +346,7 @@ type CreateSurveyCheckboxChangeEvent = {
 };
 type CreateSurveyDraftSaveOptions = {
   immediate?: unknown;
+  overwrite?: boolean;
 };
 type CreateSurveyCacheWriter = (namespace: string, slug: string, value: unknown) => Promise<unknown>;
 type CreateQuestionsCacheQuestionRow = UnknownRecord & {
@@ -1519,11 +1520,11 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
   };
 
   saveToLocalStorage = (options: CreateSurveyDraftSaveOptions = {}): void => {
-    if (options?.immediate === true) this.flushDraftToLocalStorage();
+    if (options?.immediate === true) this.flushDraftToLocalStorage(options.overwrite === true);
     else this.queueSaveToLocalStorage();
   };
 
-  flushDraftToLocalStorage = (): boolean => {
+  flushDraftToLocalStorage = (overwrite = false): boolean => {
     if (this._draftSaveTimer) {
       clearTimeout(this._draftSaveTimer);
       this._draftSaveTimer = null;
@@ -1537,7 +1538,12 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
       if (serializedDraft === this._lastSavedUnfinishedSurveyJson && !this.state.draftSaveFailed) return true;
       const draftKey = buildCreateSurveyDraftStorageKey(this.getActiveSessionSlug());
       const stored = storage.getItem(draftKey);
-      if (stored !== null && stored !== this._lastSavedUnfinishedSurveyJson && stored !== serializedDraft) {
+      if (
+        !overwrite &&
+        stored !== null &&
+        stored !== this._lastSavedUnfinishedSurveyJson &&
+        stored !== serializedDraft
+      ) {
         // i18n-ignore: the existing failed-save notice offers a local copy
         throw new Error('A different editor saved another draft.');
       }
@@ -3181,7 +3187,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
           value,
         }),
       };
-    });
+    }, this.saveToLocalStorage);
   };
 
   handleTagInputKeyDown = (qIndex: number, event: CreateSurveyTagInputKeyEvent): void => {
@@ -4327,7 +4333,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
               <button
                 type="button"
                 className={styles.draftSaveAction}
-                onClick={() => this.saveToLocalStorage({ immediate: true })}
+                onClick={() => this.saveToLocalStorage({ immediate: true, overwrite: true })}
               >
                 {tr('Retry')}
               </button>

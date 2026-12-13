@@ -837,4 +837,38 @@ describe('CreateQuestionsAndSurveys managed cache reads', () => {
     expect(instance.state.submitStep).toBe(3);
     jest.useRealTimers();
   });
+
+  it('persists half-typed tag input on unmount and lets explicit Retry overwrite another tab draft', () => {
+    jest.useFakeTimers();
+    try {
+      const instance = makeInstance({ activeSessionSlug: 'tag-draft' });
+      instance.saveToLocalStorage({ immediate: true });
+
+      instance.handleCurrentTagInputChange(0, 'in-progress-tag');
+      expect(instance._draftSaveTimer).not.toBeNull();
+      instance.componentWillUnmount();
+
+      const saved = JSON.parse(localStorage.getItem(buildCreateSurveyDraftStorageKey('tag-draft')) || '{}');
+      expect(saved.questions?.[0]?.currentTagInputValue).toBe('in-progress-tag');
+
+      const tabTwo = makeInstance({ activeSessionSlug: 'tag-draft' });
+      tabTwo._isMounted = true;
+      tabTwo.saveToLocalStorage({ immediate: true });
+      localStorage.setItem(
+        buildCreateSurveyDraftStorageKey('tag-draft'),
+        JSON.stringify({ _sessionSlug: 'tag-draft', title: 'Other tab draft', questions: [] }),
+      );
+      tabTwo.state = { ...tabTwo.state, title: 'Tab two chosen draft' };
+      tabTwo.saveToLocalStorage({ immediate: true });
+      expect(tabTwo.state.draftSaveFailed).toBe(true);
+
+      tabTwo.saveToLocalStorage({ immediate: true, overwrite: true });
+      expect(tabTwo.state.draftSaveFailed).toBe(false);
+      expect(JSON.parse(localStorage.getItem(buildCreateSurveyDraftStorageKey('tag-draft')) || '{}').title).toBe(
+        'Tab two chosen draft',
+      );
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });
