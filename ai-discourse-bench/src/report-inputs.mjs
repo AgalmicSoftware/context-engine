@@ -29,6 +29,13 @@ export const limitQuestionBank = (questionBank, limitQuestionsInput = 0) => {
   };
 };
 
+// Keep task-dependent settings (notably maxTokens) distinct when omitted.
+// Stable hashing makes object key order immaterial while retaining array order.
+const rosterSettings = model => ({
+  temperature: 0.2, structuredOutput: 'auto', providerRouting: null,
+  timeoutMs: null, provenance: {}, pricing: null, traits: {}, ...model,
+});
+
 export const mergeModelRosters = (modelRosters) => {
   const modelsById = new Map();
   (modelRosters || []).forEach((roster, rosterIndex) => {
@@ -40,6 +47,12 @@ export const mergeModelRosters = (modelRosters) => {
       const existing = modelsById.get(model.id);
       if (existing.model !== model.model || existing.provider !== model.provider) {
         throw new Error(`Model roster ${rosterIndex + 1} reuses id ${model.id} with a different model/provider`);
+      }
+      const first = rosterSettings(existing);
+      const next = rosterSettings(model);
+      if (hashJson(first) !== hashJson(next)) {
+        const fields = Object.keys({ ...first, ...next }).filter(key => hashJson([first[key]]) !== hashJson([next[key]]));
+        throw new Error(`Model roster ${rosterIndex + 1} reuses id ${model.id} with different settings (${fields.join(', ')})`);
       }
     });
   });

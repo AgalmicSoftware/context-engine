@@ -34,8 +34,10 @@ export const deploymentIdentityErrors = (runs) => {
       });
     }
     const identity = identitiesByModel.get(run.modelId);
-    const provider = normalizeServingProvider(metadata.resolvedProvider || metadata.provider || run?.provider);
-    const model = String(metadata.resolvedModel || run?.model || '').trim();
+    // A failed transport attempt provides no evidence about which upstream
+    // served the model. Keep observed metadata, even on a failed run.
+    const provider = normalizeServingProvider(metadata.resolvedProvider || (!run.error && (metadata.provider || run.provider)) || '');
+    const model = String(metadata.resolvedModel || (!run.error && run.model) || '').trim();
     const fingerprint = String(metadata.systemFingerprint || '').trim();
     const endpoint = String(metadata.endpoint || '').trim();
     if (provider) identity.providers.add(provider);

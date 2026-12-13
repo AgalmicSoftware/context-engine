@@ -126,9 +126,16 @@ node ./bin/ai-discourse-bench.mjs plan-run \
   --repeats 10
 ```
 
-The plan reports exact calls, deterministic token estimates, configured
-credentials/endpoints, structured-output mode, and cost when roster pricing is
-available.
+The plan reports scheduled tasks (`totalCalls`), the maximum logical attempts
+including retries (`maxCalls`) and a separate upper bound on HTTP requests
+including format fallback (`maxHttpRequests`). Several tasks may try the schema
+at once. After a capability rejection, retries reuse plain mode even if the
+first plain request failed. Mock providers make no HTTP requests.
+The pricing estimate covers model attempts and excludes rejected format probes.
+
+When using several rosters, give different settings distinct model IDs.
+The CLI checks duplicates for conflicting routes, generation parameters,
+provenance and pricing before dispatch.
 
 ## Local Models
 
@@ -411,7 +418,11 @@ node ./bin/ai-discourse-bench.mjs compare-answers \
   --out ./results/session-comparison
 ```
 
-It writes `answer-comparison.json` and `answer-comparison.md`. People are
+It writes `answer-comparison.json` and `answer-comparison.md`. A changed prompt
+under a reused ID is shown alongside the model wording and excluded from the
+score. Differences in whitespace alone are ignored. A person's latest all-zero
+allocation withdraws that ballot before group sizes or scores are calculated.
+Repeated membership counts once per person in each group. People are
 grouped by `--groups` (a JSON object from address to group id or ids) or else by
 the link they arrived through, and self-declared agents are left out. A group
 is withheld when it has fewer than `--min-people` people (default 5), or when

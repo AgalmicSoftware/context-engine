@@ -290,6 +290,7 @@ export const runBenchmark = async ({
           retryable: shouldRetry(caught),
           status: Number.isFinite(caught?.status) ? caught.status : null,
           code: caught?.code || null,
+          ...(Number.isInteger(caught?.httpRequests) ? { httpRequests: caught.httpRequests } : {}),
         });
         if (attempt >= maxAttempts || !shouldRetry(caught)) break;
         await sleepImpl(retryBaseDelayMs * (2 ** (attempt - 1)));

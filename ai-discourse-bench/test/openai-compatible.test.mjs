@@ -238,3 +238,20 @@ for (const kind of ['success', 'error', 'capability-error', 'fallback']) {
     } finally { clearTimeout(guard); }
   });
 }
+
+test('auto caches unsupported schema even if the immediate plain response fails', async () => {
+  const modes = [];
+  const send = () => callOpenAiCompatibleChat({
+    provider: 'local', model: 'temporary-plain-failure', prompt: 'Fixture', env: {},
+    fetchImpl: async (_url, options) => {
+      modes.push(JSON.parse(options.body).response_format?.type ?? 'none');
+      if (modes.length === 1) return new Response('response_format is not supported', { status: 400 });
+      if (modes.length === 2) return new Response('try later', { status: 503 });
+      return okResponse;
+    },
+  });
+  await assert.rejects(send(), error => error.status === 503 && error.httpRequests === 2);
+  const result = await send();
+  assert.deepEqual(modes, ['json_schema', 'none', 'none']);
+  assert.equal(result.metadata.httpRequests, 1);
+});

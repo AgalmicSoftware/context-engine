@@ -16,7 +16,10 @@ interview's research links open it.
   original draft in `interviewProvenance.originalPrediction` (answer and
   confidence) when the participant leaves **Share for research** on; see
   [session-interview-research.md](session-interview-research.md).
-  The scored answer is the ordinary submitted `answer`.
+  The scored answer is the ordinary submitted `answer` unless the interview
+  recorded a blind measurement. The latest all-zero quadratic allocation
+  withdraws the vote. Draft edit history remains available, and a separate
+  blind answer is scored only if it was itself an active vote.
 - **Session Wrapped.** The Session Worker's agent-only export (admin route
   `/api/agent/admin/agent-only/export`, `wide` or `gold` view) pairs
   `agent_prediction` and `agent_confidence` with the person's own

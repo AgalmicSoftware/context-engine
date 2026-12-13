@@ -2641,3 +2641,16 @@ test('Section headers keep the live readable title and subtitle colours', async 
   assert.deepEqual(colours('\\.sectionHeaderTitle'), ['#f4f7ff']);
   assert.deepEqual(new Set(colours('\\.sectionHeaderSubtitle')), new Set(['rgba(244, 247, 255, 0.65)']));
 });
+
+test('combining rosters rejects order-dependent settings and accepts equivalent definitions', () => {
+  const model = { id: 'm', model: 'fixture', provider: 'openrouter', label: 'Fixture', traits: {} };
+  const merge = (...models) => mergeModelRosters(models.map(entry => ({ models: [entry] })));
+  const a = { ...model, temperature: 0.1, providerRouting: { only: ['A'], allow_fallbacks: false } };
+  const equal = { ...a, providerRouting: { allow_fallbacks: false, only: ['A'] } };
+  assert.deepEqual(merge(a, equal).models, [a]);
+  for (const change of [{ temperature: 0.9 }, { providerRouting: { only: ['B'] } }, { maxTokens: 500 },
+    { pricing: { inputPerMillion: 2 } }, { provenance: { revision: 'another' } }]) {
+    const b = { ...a, ...change };
+    for (const pair of [[a, b], [b, a]]) assert.throws(() => merge(...pair), /reuses id m.*different/);
+  }
+});

@@ -1306,3 +1306,21 @@ test('scoring honors imported numeric limits and stricter legacy flags', () => {
   assert.deepEqual(normalizeFidelityAnswer(capped, ['B', 'A', 'A']), ['A', 'B']);
   assert.equal(normalizeFidelityAnswer(capped, ['A', 'B', 'C']), null);
 });
+
+test('a quadratic withdrawal supersedes the vote but leaves draft history and independent blind measurements intact', () => {
+  const vote = [2, 0, 0];
+  const clear = [0, 0, 0];
+  const record = (value, blockNumber, blindAnswer) => ({
+    responder: '0x' + '12'.repeat(20), blockNumber,
+    response: { questionID: 'qq', answer: { value }, interviewProvenance: {
+      originalPrediction: { answer: vote }, ...(blindAnswer ? { predictionCondition: 'blind', blindAnswer } : {}),
+    } },
+  });
+  for (const [value, blind, answers, pairs] of [[clear, null, 0, 0], [clear, vote, 0, 1], [vote, clear, 1, 0], [vote, vote, 1, 1]]) {
+    const data = collectSessionFidelityData({ questions, payloads: [record(value, 2, blind), record(vote, 1)] });
+    assert.equal(data.answers.length, answers);
+    assert.equal(data.drafts.length, 1);
+    assert.equal(data.pairs.length, pairs);
+    assert.equal(data.skipped.unreadableAnswer, 0);
+  }
+});

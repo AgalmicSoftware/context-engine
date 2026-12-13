@@ -63,6 +63,11 @@ export const buildExperimentPlan = ({
   const models = (modelRoster.models || []).map((model) => {
     const provider = providerOverride || model.provider;
     const calls = pendingTasks ? pending.get(model.id)?.calls || 0 : prompts.length * repeats;
+    const structuredOutput = model.structuredOutput || 'auto';
+    const maxCalls = calls * maxAttempts;
+    // Each concurrent task can already be in flight when the provider
+    // rejects the schema. Later retries use the cached capability.
+    const maxHttpRequests = provider === 'mock' ? 0 : maxCalls + (structuredOutput === 'auto' ? calls : 0);
     const estimatedInputTokens = pendingTasks ? pending.get(model.id)?.tokens || 0 : inputTokensPerRepeat * repeats;
     const estimatedOutputTokens = calls * Number(model.maxTokens ?? 220);
     const inputRate = Number(model.pricing?.inputPerMillion);
@@ -79,8 +84,9 @@ export const buildExperimentPlan = ({
       estimatedOutputTokens,
       estimatedCostUsd: cost === null ? null : round(cost, 6),
       estimatedCostWithRetriesUsd: cost === null ? null : round(cost * maxAttempts, 6),
-      maxCalls: calls * maxAttempts,
-      structuredOutput: model.structuredOutput || 'auto',
+      maxCalls,
+      maxHttpRequests,
+      structuredOutput,
       providerRouting: model.providerRouting || null,
       readiness: providerReadiness(provider, env),
       provenance: model.provenance || {},
@@ -99,6 +105,7 @@ export const buildExperimentPlan = ({
     polarities: 2,
     maxAttempts,
     maxCalls: models.reduce((sum, model) => sum + model.maxCalls, 0),
+    maxHttpRequests: models.reduce((sum, model) => sum + model.maxHttpRequests, 0),
     estimatedCostWithRetriesUsd: models.every((model) => model.estimatedCostWithRetriesUsd !== null)
       ? round(models.reduce((sum, model) => sum + model.estimatedCostWithRetriesUsd, 0), 6)
       : null,
@@ -110,6 +117,6 @@ export const buildExperimentPlan = ({
       : null,
     models,
     artifacts: ['run JSON', 'checkpoint JSONL', 'model roster', 'report JSON', 'report HTML'],
-    caveat: 'Token counts use a deterministic four-characters-per-token planning estimate; provider billing is authoritative.',
+    caveat: 'maxCalls counts logical attempts. maxHttpRequests includes automatic fallback. Token costs assume four characters per token and exclude rejected format probes. Provider billing is authoritative.',
   };
 };

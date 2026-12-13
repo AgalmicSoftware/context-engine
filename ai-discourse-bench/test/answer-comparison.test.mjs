@@ -295,3 +295,40 @@ test('a capped model ballot stays valid on ties, regardless of reply order', () 
     assert.equal(result.stability, 0.3333);
   }
 });
+
+test('withdrawn allocations do not bring a cohort up to the reporting threshold', () => {
+  const rows = resultsExport.filteredQuestionResponses.qq.slice(0, 5);
+  const compare = values => compareAnswers({ answersFile, resultsExport: { ...resultsExport,
+    filteredQuestionResponses: { qq: [...rows, ...values.map((value, index) => ({
+      ...rows[index], blockNumber: 2, response: { questionID: 'qq', answer: { value } },
+    }))] },
+  }, bootstrapSamples: 0 });
+  const withdrawn = compare([[0, 0, 0]]);
+  const allocation = withdrawn.questions.find(row => row.id === 'qq');
+  assert.equal(withdrawn.people, 4);
+  assert.deepEqual(allocation.comparisons.overall, { people: 4, suppressed: true });
+  assert.equal(compare(rows.map(() => [0, 0, 0])).people, 0);
+  assert.equal(compare([[1, 0, 0]]).people, 5);
+});
+
+test('a reused ID with a changed prompt is excluded and both wordings are shown', () => {
+  const compare = prompt => compareAnswers({ answersFile, bootstrapSamples: 0, resultsExport: {
+    ...resultsExport, filteredQuestions: [{ ...questions[0], prompt }],
+  } });
+  const changed = compare('AI labs should withhold their safety evaluations.');
+  const item = changed.questions.find(row => row.id === 'qb');
+  assert.match(item.notCompared, /prompt/);
+  assert.equal(item.comparisons, undefined);
+  assert.equal(changed.closeness.overall['model-a'].questions, 0);
+  assert.match(renderComparisonMarkdown(changed), /withhold their safety evaluations/);
+  assert.match(renderComparisonMarkdown(changed), /publish their safety evaluations/);
+  assert.ok(compare(' AI  labs should publish their safety evaluations. ').questions[0].comparisons);
+});
+
+test('the same group ID counts each participant once across repeated memberships', () => {
+  const groups = Array.from({ length: 6 }, (_, i) => ({ address: person(i + 1), groups: ['team', 'team ', 'other'] }));
+  const compared = compareAnswers({ answersFile, resultsExport, groups, bootstrapSamples: 0 });
+  assert.equal(compared.groups.find(row => row.id === 'team').people, 6);
+  assert.equal(compared.questions[0].comparisons.byGroup.team.people, 6);
+  assert.equal(compared.groups.find(row => row.id === 'other').people, 6);
+});

@@ -3,7 +3,7 @@
 // answer. Pure functions with no I/O. The method is in docs/agent-fidelity.md.
 import { DEFAULT_AI_MODELS } from './aiDefaults.mjs';
 import { confidenceMeaningOf } from './interviewConfidence.mjs';
-import { normalizeAnswerValue, selectionLimit } from './questions/answerValue.mjs';
+import { isClearedQuadraticAnswer, normalizeAnswerValue, selectionLimit } from './questions/answerValue.mjs';
 import { getVoiceCredits } from './questions/quadraticAllocation.mjs';
 import { normalizeRatingScale, ratingStepFor } from './questions/ratingScale.mjs';
 import { readStoredRating } from './questions/storedRating.mjs';
@@ -492,7 +492,11 @@ export const collectSessionFidelityData = ({ questions = [], payloads = [] } = {
       continue;
     }
     const isAgent = entry.participant?.kind === 'agent' || payload.participant?.kind === 'agent';
-    answers.push({ participantId, questionId, value: final, isAgent, source: text(entry.recruitment?.source) });
+    // A withdrawal supersedes the vote but can still carry a draft or an
+    // independent blind measurement. It is not an unreadable response.
+    if (!isClearedQuadraticAnswer(question, final)) {
+      answers.push({ participantId, questionId, value: final, isAgent, source: text(entry.recruitment?.source) });
+    }
     const provenance = isRecord(entry.interviewProvenance) ? entry.interviewProvenance : null;
     const original = provenance && (provenance.originalPrediction ?? provenance.predictionComparison?.original);
     if (!isRecord(original)) continue;
@@ -524,6 +528,8 @@ export const collectSessionFidelityData = ({ questions = [], payloads = [] } = {
       condition === 'blind' && hasOwn(provenance, 'blindAnswer')
         ? normalizeFidelityAnswer(question, provenance.blindAnswer)
         : null;
+    const actual = blindAnswer ?? final;
+    if (isClearedQuadraticAnswer(question, actual)) continue;
     const source = isRecord(provenance.source) ? provenance.source : {};
     pairs.push({
       participantId,
@@ -534,7 +540,7 @@ export const collectSessionFidelityData = ({ questions = [], payloads = [] } = {
       modelId: readModelId(provenance, source),
       context: contextUsedBucket(source.researchCoverage),
       prediction,
-      actual: blindAnswer ?? final,
+      actual,
       confidence: readDraftConfidence(original.confidence),
       // Version 2 records state it; older ones are read from the prompt version.
       confidenceMeaning: ['keep', 'support'].includes(provenance.confidenceMeaning)

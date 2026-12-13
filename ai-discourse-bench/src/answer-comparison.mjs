@@ -247,18 +247,27 @@ const answerContract = (question) => {
 const contractDifferences = (a, b) => {
   const [left, right] = [answerContract(a), answerContract(b)];
   if (left.type !== right.type) return ['type'];
-  return Object.keys(left).filter((field) => key(left[field]) !== key(right[field]));
+  const differences = Object.keys(left).filter((field) => key(left[field]) !== key(right[field]));
+  const wording = question => text(question.prompt).normalize('NFC').replace(/\s+/g, ' ');
+  if (wording(a) !== wording(b)) differences.push('prompt');
+  return differences;
 };
 
 const readGroups = (input) => {
   const entries = Array.isArray(input)
     ? input.map((entry) => [entry?.address, entry?.groups ?? entry?.group])
     : Object.entries(isRecord(input) ? input : {});
-  return new Map(
-    entries
-      .map(([address, groups]) => [lower(address), (Array.isArray(groups) ? groups : [groups]).map(text).filter(Boolean)])
-      .filter(([address, groups]) => address && groups.length),
-  );
+  const memberships = new Map();
+  for (const [address, groups] of entries) {
+    const id = lower(address);
+    if (!id) continue;
+    const ids = memberships.get(id) ?? new Set();
+    for (const group of Array.isArray(groups) ? groups : [groups]) {
+      if (text(group)) ids.add(text(group));
+    }
+    if (ids.size) memberships.set(id, ids);
+  }
+  return new Map([...memberships].map(([id, ids]) => [id, [...ids]]));
 };
 
 // Old downloads can contain different cohorts. Neither view tells us which
@@ -311,7 +320,7 @@ export const compareAnswers = ({
     const asked = askedById.get(lower(question.id));
     const differences = asked ? contractDifferences(asked, question) : [];
     if (!differences.length) return question;
-    differencesById.set(lower(question.id), differences);
+    differencesById.set(lower(question.id), { fields: differences, prompt: question.prompt });
     return asked;
   });
   const questions = [...definitions, ...askedQuestions]
@@ -366,7 +375,8 @@ export const compareAnswers = ({
     if (differences) {
       return {
         ...base,
-        notCompared: `The answer file defines this question differently from the Results export (${differences.join(', ')}), so the models' answers don't read the same way as people's.`,
+        ...(differences.fields.includes('prompt') ? { resultsPrompt: differences.prompt } : {}),
+        notCompared: `The answer file defines this question differently from the Results export (${differences.fields.join(', ')}), so the models' answers don't read the same way as people's.`,
       };
     }
     if (question.type === 'freeform') {
@@ -478,6 +488,7 @@ export const renderComparisonMarkdown = (report) => {
     lines.push('', `### ${question.prompt || question.id}`, '', `\`${question.id}\` · ${question.type}`);
     if (question.notCompared) {
       lines.push('', question.notCompared);
+      if (question.resultsPrompt) lines.push('', `People were asked “${question.resultsPrompt}”`);
       continue;
     }
     const groups = [

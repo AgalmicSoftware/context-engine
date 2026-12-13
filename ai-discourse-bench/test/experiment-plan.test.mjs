@@ -89,3 +89,15 @@ test('retry budget is reserved before dispatch and completed responses cost noth
   assert.equal((await run(plan.estimatedCostUsd * 2, runs.slice(0, 1))).resumedRuns, 1);
   assert.equal(calls, 9);
 });
+
+test('plans separate logical attempts and HTTP requests for concurrent auto fallback', () => {
+  for (const [provider, structuredOutput, maxHttpRequests] of [
+    ['local', 'auto', 8], ['openrouter', 'json_schema', 6], ['mock', 'auto', 0],
+  ]) {
+    const plan = buildExperimentPlan({ questionBank, repeats: 1, maxAttempts: 3,
+      modelRoster: { models: [{ id: 'a', model: 'fixture', provider, structuredOutput }] } });
+    assert.equal(plan.maxCalls, 6);
+    assert.equal(plan.maxHttpRequests, maxHttpRequests);
+    assert.equal(plan.models[0].maxHttpRequests, maxHttpRequests);
+  }
+});
