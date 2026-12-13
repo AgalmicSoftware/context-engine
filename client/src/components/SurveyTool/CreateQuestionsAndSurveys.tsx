@@ -283,7 +283,7 @@ type CreateSurveyPublicationContext = {
   sessionSlug: string;
   draftKey: string;
   submittedDraft: string;
-  storedDraft: string | null | undefined;
+  storedDraft: string | null;
   cacheTarget: CreateQuestionsManagedCacheSeedTargets;
   workerCacheIdentity: ReturnType<typeof resolveCreateQuestionsManagedWorkerCacheIdentity>;
   account: string;
@@ -876,13 +876,10 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
     this._isMounted = false;
     window.removeEventListener('beforeunload', this.handleDraftBeforeUnload);
     this._releaseLeaveGuard();
-    this.saveToLocalStorage({ immediate: true });
+    // Only edits schedule a save. A successful publication or Clear leaves a pristine form.
+    if (this._draftSaveTimer || this.state.draftSaveFailed) this.saveToLocalStorage({ immediate: true });
     this.clearCopySuccessTimers();
     this.clearCacheWatch();
-    if (this._draftSaveTimer) {
-      clearTimeout(this._draftSaveTimer);
-      this._draftSaveTimer = null;
-    }
   }
 
   isPublicationContextCurrent = (publication: CreateSurveyPublicationContext): boolean =>
@@ -917,7 +914,8 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
       const draftKey = publication?.draftKey || buildCreateSurveyDraftStorageKey(sessionSlug);
       try {
         const storedDraft = storage.getItem(draftKey);
-        if (!publication || storedDraft === publication.storedDraft || storedDraft === publication.submittedDraft) {
+        const ownedDraft = publication ? publication.storedDraft : this._lastSavedUnfinishedSurveyJson;
+        if (storedDraft === ownedDraft || storedDraft === publication?.submittedDraft) {
           storage.removeItem(draftKey);
         }
       } catch (error: unknown) {
@@ -1539,6 +1537,11 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
       const serializedDraft = this.serializeUnfinishedSurveyDraft();
       if (serializedDraft === this._lastSavedUnfinishedSurveyJson && !this.state.draftSaveFailed) return;
       const draftKey = buildCreateSurveyDraftStorageKey(this.getActiveSessionSlug());
+      const stored = storage.getItem(draftKey);
+      if (stored !== null && stored !== this._lastSavedUnfinishedSurveyJson && stored !== serializedDraft) {
+        // i18n-ignore: the existing failed-save notice offers a local copy
+        throw new Error('A different editor saved another draft.');
+      }
       storage.setItem(draftKey, serializedDraft);
       this._lastSavedUnfinishedSurveyJson = serializedDraft;
       if (this._isMounted && this.state.draftSaveFailed) this.setState({ draftSaveFailed: false });
@@ -2311,6 +2314,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
   };
 
   createSurvey: () => Promise<void> = async () => {
+    if (this._publication) return;
     const validationError = getCreateSurveyValidationError(this.state);
     if (validationError) {
       this.setState(buildCreateSurveyValidationErrorPatch(validationError));
@@ -2341,30 +2345,55 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
       this.setState(buildCreateSurveySubmitFailurePatch(tr('Invalid Worker-canonical session profile.')));
       return;
     }
-    const isWorkerCanonicalAuthoring = initialProjection.profileValid && initialProjection.isWorkerCanonical;
     const isPureWorkerCanonicalAuthoring = initialProjection.profileValid && initialProjection.isPureWorkerCanonical;
     // Publication owns this scope even if the mounted form changes during an await.
     const submitProps = { ...this.props };
     const submittedState = JSON.parse(JSON.stringify(this.state)) as CreateQuestionsAndSurveysState;
     const cacheTarget = this.resolveManagedCacheSeedTargets();
     const draftKey = buildCreateSurveyDraftStorageKey(this.getActiveSessionSlug());
-    let storedDraft: string | null | undefined;
-    try {
-      storedDraft = getCreateSurveyDraftStorage()?.getItem(draftKey);
-    } catch (_) {
-      /* Storage failure must not block publication. */
-    }
     const publication: CreateSurveyPublicationContext = {
       sessionSlug: normalizeSessionSlug(this.getActiveSessionSlug() || ''),
       draftKey,
-      storedDraft,
+      storedDraft: this._lastSavedUnfinishedSurveyJson,
       submittedDraft: this.serializeUnfinishedSurveyDraft(),
       cacheTarget,
       workerCacheIdentity: this.resolveManagedWorkerCacheIdentity(cacheTarget),
       account: String(submitProps.account || ''),
       chainId: isPureWorkerCanonicalAuthoring ? null : this.resolveSessionChainId(initialSessionConfig, submitProps),
     };
+    // Claim the operation before the first registry or wallet wait, including same-tick clicks.
     this._publication = publication;
+    try {
+      this.setState(buildCreateSurveySubmitStartPatch());
+      await this.publishDraft(publication, submittedState, submitProps, initialSessionConfig, initialProjection);
+    } catch (error) {
+      if (this.isPublicationContextCurrent(publication)) {
+        this.setState(
+          buildCreateSurveySubmitFailurePatch(getErrorMessage(error, tr('An error occurred during submission.'))),
+        );
+      }
+    } finally {
+      // A scope change suppresses content patches but the old operation still owns the busy indicator.
+      if (this._publication === publication) {
+        this._publication = null;
+        if (this._isMounted) {
+          this.setState((state) =>
+            state.isSubmitting && !this._publication ? buildCreateSurveySubmitResetPatch() : null,
+          );
+        }
+      }
+    }
+  };
+
+  private async publishDraft(
+    publication: CreateSurveyPublicationContext,
+    submittedState: CreateQuestionsAndSurveysState,
+    submitProps: CreateQuestionsAndSurveysProps,
+    initialSessionConfig: CreateSurveyResolvedSessionConfig,
+    initialProjection: ReturnType<typeof resolveSessionCapabilityProjection>,
+  ): Promise<void> {
+    const isWorkerCanonicalAuthoring = initialProjection.profileValid && initialProjection.isWorkerCanonical;
+    const isPureWorkerCanonicalAuthoring = initialProjection.profileValid && initialProjection.isPureWorkerCanonical;
     const submittedSurveyId = isWorkerCanonicalAuthoring ? this.computeSurveyHash() : submittedState.surveyHash;
     const setPublicationState: typeof this.setState = (update, callback) => {
       if (this.isPublicationContextCurrent(publication)) {
@@ -2392,8 +2421,6 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
         surveyLog.warn('CreateQuestionsAndSurveys: fallback', e);
       }
     }
-
-    setPublicationState(buildCreateSurveySubmitStartPatch());
 
     // === NEW: compute sessionName once from props ===
     const _sessionName = String(sessionConfig.sessionName || sessionConfig.slug || publication.sessionSlug || '');
@@ -3012,7 +3039,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
         }),
       );
     }
-  };
+  }
 
   handleSubmitButtonClick: () => void = () => {
     const { isSubmitting, submissionError } = this.state;

@@ -21,6 +21,47 @@ import {
 describe('DocumentLibraryPanel upload and list race guards', () => {
   setupDocumentLibraryPanelTestLifecycle();
 
+  it('requires a fresh file and link after switching sessions in the mounted panel', async () => {
+    const props = {
+      provider: {},
+      network: { id: 84532 },
+      account: '0x123',
+      loginComplete: true,
+      sessionConfig: TEST_SESSION_CONFIG,
+      mode: 'session' as const,
+    };
+    const { rerender } = render(
+      <DocumentLibraryPanel {...props} sessionSlug="edge-a" sessionIdHex={'0x' + 'a'.repeat(32)} />,
+    );
+    const fileInput = () => screen.getByTestId<HTMLInputElement>(E2E_TESTIDS.DOC_UPLOAD_FILE_INPUT);
+    const fileButton = () => screen.getByTestId(E2E_TESTIDS.DOC_UPLOAD_FILE_BUTTON);
+    const linkButton = () => screen.getByTestId(E2E_TESTIDS.DOC_URL_ADD_BUTTON);
+    fireEvent.change(fileInput(), { target: { files: [new File(['old'], 'old.txt')] } });
+    fireEvent.change(screen.getByTestId(E2E_TESTIDS.DOC_URL_INPUT), {
+      target: { value: 'https://docs.example.test/a' },
+    });
+    fireEvent.change(screen.getByTestId(E2E_TESTIDS.DOC_URL_TITLE_INPUT), { target: { value: 'Session A' } });
+    expect(fileButton()).toBeEnabled();
+    expect(linkButton()).toBeEnabled();
+    rerender(<DocumentLibraryPanel {...props} sessionSlug="edge-b" sessionIdHex={'0x' + 'b'.repeat(32)} />);
+    expect(fileInput().files).toHaveLength(0);
+    expect(screen.getByTestId(E2E_TESTIDS.DOC_URL_INPUT)).toHaveValue('');
+    expect(screen.getByTestId(E2E_TESTIDS.DOC_URL_TITLE_INPUT)).toHaveValue('');
+    fireEvent.click(fileButton());
+    fireEvent.click(linkButton());
+    expect(mockUploadDocLibraryFile).not.toHaveBeenCalled();
+    expect(mockUploadDocLibraryUrlRecord).not.toHaveBeenCalled();
+    const next = new File(['next'], 'next.txt', { type: 'text/plain' });
+    fireEvent.change(fileInput(), { target: { files: [next] } });
+    await act(async () => {
+      fireEvent.click(fileButton());
+    });
+    expect(mockUploadDocLibraryFile).toHaveBeenCalledTimes(1);
+    expect(mockUploadDocLibraryFile).toHaveBeenCalledWith(
+      expect.objectContaining({ file: next, sessionSlug: 'edge-b' }),
+    );
+  });
+
   it('does not prepend completed uploads after the panel context changes', async () => {
     const slowUpload = createDeferred<any>();
     mockUploadDocLibraryFile.mockReturnValueOnce(slowUpload.promise);

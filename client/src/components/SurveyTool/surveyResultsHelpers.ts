@@ -1,4 +1,4 @@
-import { isFreeformBlankAnswer } from '../../utilities/survey/freeformAnswerUtils.js';
+import { isCountableResultAnswer } from './surveyResultsAnswerActivity';
 import { normalizeSurveyResultsBlockNumber } from './surveyResultsBlockNumbers.js';
 import { tr } from '../../utilities/i18n/translate';
 
@@ -967,22 +967,42 @@ export const pickTimestampMs = (primary: unknown, fallback1: unknown, fallback2:
 export const formatTsForCsv = (ms: unknown): string =>
   typeof ms === 'number' && ms > 0 && Number.isFinite(ms) ? new Date(ms).toISOString() : '';
 
+export const getLatestResultRows = <Row extends SurveyResultsAggregateRow = SurveyResultsAggregateRow>(
+  responses: unknown,
+): Row[] => {
+  if (!Array.isArray(responses)) return [];
+  const latest = new Map<string | number, Row>();
+  (responses as Row[]).forEach((row, index) => {
+    const address = isRecord(row?.responder) ? row.responder.address || row.responder.walletAddress : row?.responder;
+    const key =
+      String(address || '')
+        .trim()
+        .toLowerCase() || index;
+    const previous = latest.get(key);
+    if (
+      !previous ||
+      getSurveyResponseAggregateTimestampMs(row?.response, row) >=
+        getSurveyResponseAggregateTimestampMs(previous.response, previous)
+    ) {
+      latest.set(key, row);
+    }
+  });
+  return Array.from(latest.values());
+};
+
 export const countQuestionModeResponses = (
   aggregatorByQuestion: SurveyResultsAggregator = {},
-  questionLookup: SurveyResultsQuestionLookup = {},
+  questionLookup: UnknownRecord = {},
 ): number => {
   let total = 0;
-  Object.keys(aggregatorByQuestion || {}).forEach((questionId) => {
-    const rows = Array.isArray(aggregatorByQuestion[questionId])
-      ? (aggregatorByQuestion[questionId] as SurveyResultsAggregateRow[])
-      : [];
-    const questionType = String(questionLookup?.[String(questionId || '').toLowerCase()]?.type || '').toLowerCase();
-    rows.forEach((row) => {
-      const parsedResponse = row?.response;
-      if (isFreeformBlankAnswer(questionType, parsedResponse)) return;
-      total += 1;
-    });
-  });
+  for (const [questionId, rows] of Object.entries(aggregatorByQuestion || {})) {
+    const question = toSurveyResultsHelperRecord(
+      questionLookup?.[questionId.toLowerCase()] ?? questionLookup?.[questionId],
+    );
+    for (const row of getLatestResultRows(rows)) {
+      if (isCountableResultAnswer(question, row?.response)) total += 1;
+    }
+  }
   return total;
 };
 
@@ -998,9 +1018,7 @@ export const hasAnyCountableSurveyAnswer = (
   for (let i = 0; i < answers.length; i += 1) {
     const answer = answers[i];
     const qid = getSurveyResponseQuestionId(answer);
-    const questionType = String(questionLookup?.[qid]?.type || '').toLowerCase();
-    if (isFreeformBlankAnswer(questionType, answer)) continue;
-    return true;
+    if (isCountableResultAnswer(questionLookup?.[qid], answer)) return true;
   }
   return false;
 };

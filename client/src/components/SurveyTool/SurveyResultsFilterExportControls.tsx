@@ -4,6 +4,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faFilter, faTimes } from '@fortawesome/free-solid-svg-icons';
 
 import SBTFilter from '../SBTs/SBTFilter';
+import { buildSbtFilterStateSignature, hasActiveSbtFilterState } from '../SBTs/sbtFilterSelectionHelpers';
 import QuestionFilter from './QuestionFilter';
 import type { QuestionFilterHandle } from './QuestionFilter';
 import SurveyResultsExportControls from './SurveyResultsExportControls';
@@ -70,12 +71,48 @@ type SurveyResultsFilterExportControlsProps = SurveyResultsFilterExportControlsC
 };
 
 export const renderSurveyResultsFilterExportControls = (props: SurveyResultsFilterExportControlsProps) => (
-  <FilterExportControls key={String(props.viewMode)} {...props} />
+  <FilterExportControls
+    key={JSON.stringify([props.viewMode, props.sessionSlug ?? props.activeSessionSlug, props.currentSurveyIdForUrl])}
+    {...props}
+  />
 );
 
 const FilterExportControls = (props: SurveyResultsFilterExportControlsProps) => {
-  const [holderLookupPending, setHolderLookupPending] = React.useState(false);
-  return renderControls({ ...props, holderLookupPending, setHolderLookupPending });
+  const [lookupPending, setHolderLookupPending] = React.useState(false);
+  const [resolvedSelection, setResolvedSelection] = React.useState('');
+  const sbtFilter = props.filterState.sbtFilter;
+  const currentSelection = hasActiveSbtFilterState(sbtFilter) ? buildSbtFilterStateSignature(sbtFilter) : '';
+  // Discard a previous selection on external changes, even when switching back to it later.
+  React.useLayoutEffect(() => {
+    if (resolvedSelection && resolvedSelection !== currentSelection) setResolvedSelection('');
+  }, [currentSelection, resolvedSelection]);
+  // Saved selections must wait from the very first render, before the lazy Questions filter mounts.
+  const holderLookupPending =
+    lookupPending || (!!currentSelection && (!props.isQuestionCacheReady || resolvedSelection !== currentSelection));
+  return renderControls({
+    ...props,
+    holderLookupPending,
+    setHolderLookupPending,
+    onSbtFilter: (...args) => {
+      setResolvedSelection(buildSbtFilterStateSignature(args[1]));
+      props.onSbtFilter(...args);
+    },
+    onQuestionFilter: (...args) => {
+      const [payload, filterState] = args;
+      // A question-only callback cannot prove which responders were selected.
+      const { filteredQuestions, filteredResponsesByQuestion } = (payload || {}) as {
+        filteredQuestions?: unknown;
+        filteredResponsesByQuestion?: unknown;
+      };
+      const combined =
+        Array.isArray(filteredQuestions) &&
+        filteredResponsesByQuestion &&
+        typeof filteredResponsesByQuestion === 'object' &&
+        !Array.isArray(filteredResponsesByQuestion);
+      setResolvedSelection(combined ? buildSbtFilterStateSignature(filterState?.sbtFilter) : '');
+      props.onQuestionFilter(...args);
+    },
+  });
 };
 
 const renderControls = ({
@@ -151,7 +188,8 @@ const renderControls = ({
             hideLoadingOverlay={true}
             externalSBTFilterState={filterState.sbtFilter}
             isQuestionCacheReady={isQuestionCacheReady}
-            isSBTCacheReady={isSBTCacheReady}
+            // Survey Results discards responder callbacks until the question cache is ready.
+            isSBTCacheReady={isSBTCacheReady && isQuestionCacheReady}
             sbtCacheRevision={sbtCacheRevision}
             sessionSlug={sessionSlug ?? activeSessionSlug}
             activeSessionSlug={activeSessionSlug}
@@ -186,6 +224,7 @@ const renderControls = ({
               onCountUpdate={onQuestionFilterCountUpdate}
               filterState={filterState}
               setFilterLoading={onSetFilterLoading}
+              setHolderLookupPending={setHolderLookupPending}
               creatorAndResponderMode={true}
               currentViewModeForUrl={currentViewModeForUrl}
               currentSurveyIdForUrl={currentSurveyIdForUrl}

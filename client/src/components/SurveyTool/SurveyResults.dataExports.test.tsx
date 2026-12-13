@@ -1,12 +1,16 @@
 import React from 'react';
 import { compareAnswers } from '../../../../ai-discourse-bench/src/answer-comparison.mjs';
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { downloadSessionResultsHtmlReport } from '../../utilities/sessionResultsExport';
 import { resolveSurveyResultsToggleKnobStyle } from './SurveyResults';
 import {
   OP_NETWORK,
   RESPONDER_ONE,
   RESPONDER_TWO,
   SURVEY_ID,
+  WALLET_ACCOUNT,
+  getDownloadReportButton,
+  openHtmlReportModal,
   cacheStore,
   cacheStoreKey,
   clickExportDownload,
@@ -108,6 +112,52 @@ describe('SurveyResults data export controls', () => {
   afterEach(() => {
     jest.restoreAllMocks();
   });
+
+  it.each(['questions', 'survey'] as const)(
+    'keeps cleared ballots out of the %s UI and downloaded report',
+    async (viewMode) => {
+      const old = { questionID: 'q1', timestamp: 1, answer: { value: [1, -1] } };
+      const clear = { questionID: 'q1', timestamp: 2, answer: { value: [0, 0] } };
+      const zero = { questionID: 'q2', answer: { value: 0 } };
+      seedQuestionsCache({
+        slug: 'vote',
+        questions: {
+          q1: { id: 'q1', type: 'quadratic', options: ['A', 'B'], prompt: 'Allocate votes' },
+          q2: { id: 'q2', type: 'rating', prompt: 'Rate it' },
+        },
+        questionResponses: { q1: { [RESPONDER_ONE]: clear, [RESPONDER_TWO]: clear }, q2: { [RESPONDER_TWO]: zero } },
+      });
+      cacheStore.set(cacheStoreKey('surveysCache', 'vote'), {
+        [OP_NETWORK.id]: {
+          surveys: { [SURVEY_ID]: { questionIDs: ['q1', 'q2'], title: 'Test survey' } },
+          surveyResponses: {
+            [SURVEY_ID]: {
+              [RESPONDER_ONE]: { responses: [old, clear] },
+              [RESPONDER_TWO]: { responses: [clear, zero] },
+            },
+          },
+        },
+      });
+      mountSurveyResults({
+        network: OP_NETWORK,
+        account: WALLET_ACCOUNT,
+        loginComplete: true,
+        sessionSlug: 'vote',
+        viewMode,
+        surveyId: viewMode === 'survey' ? SURVEY_ID : '',
+      });
+      await waitForHydratedResponseCount(1);
+      await openHtmlReportModal();
+      fireEvent.click(getDownloadReportButton());
+      await waitFor(() => expect(downloadSessionResultsHtmlReport).toHaveBeenCalledTimes(1));
+      const html = jest.mocked(downloadSessionResultsHtmlReport).mock.calls[0][0];
+      const report = new DOMParser().parseFromString(html, 'text/html');
+      const count = (id: string) => report.getElementById('question-' + id)?.closest('tr')?.cells[2].textContent;
+      expect(count('q1')).toBe('0');
+      expect(count('q2')).toBe('1');
+      expect(report.querySelector('.ce-report-stats')?.textContent).toMatch(/Responses1\s*Participants1/);
+    },
+  );
 
   it('exports survey-response CSV from current individual payloads with metadata fallbacks and latest-row dedupe', async () => {
     // port note: the responder-object direct-state branch is internal-only after survey

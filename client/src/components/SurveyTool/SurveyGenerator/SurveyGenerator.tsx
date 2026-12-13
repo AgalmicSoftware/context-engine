@@ -35,6 +35,7 @@ import CompactImageChooser from '../../Shared/CompactImageChooser';
 import { readCompactImageClipboard } from '../../Shared/compactImageClipboard.js';
 import SBTSelector from '../../SBTs/SBTSelector';
 import DocumentLibraryPanel from '../../DocumentLibrary/DocumentLibraryPanel';
+import { hasSessionDocumentScope } from '../../DocumentLibrary/documentLibraryCapabilityRouting';
 import SessionChipSelector from '../../Shared/SessionChipSelector';
 import WorkerCanonicalSessionBootstrapBoundary from '../../Sessions/WorkerCanonicalSessionBootstrapBoundary';
 import { useContextSessionConfig } from './useContextSessionConfig';
@@ -542,6 +543,11 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
     [resolvedSessionConfig],
   );
   const usesWorkerNativeDocStorage = usesCloudflareDocStorage && !requiresLitDocStorage;
+  const hasDocumentScope = hasSessionDocumentScope({
+    usesCloudflare: usesCloudflareDocStorage,
+    sessionSlug: resolvedSessionSlug,
+    sessionIdHex: resolvedSessionIdHex,
+  });
   const docSaveSessionLabel = useMemo(() => {
     const sessionName = toStr(resolvedSessionConfig?.sessionName).trim();
     if (sessionName) return sessionName;
@@ -1180,7 +1186,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
       }
       throw new Error(tr('Log in to add sources to session context.'));
     }
-    if (!resolvedSessionIdHex && !usesWorkerNativeDocStorage) {
+    if (!hasDocumentScope) {
       throw new Error(tr('Session ID is unavailable; cannot save session docs.'));
     }
 
@@ -1597,7 +1603,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
   const renderExplorerViewMode = () => (
     <div className={styles.viewModeShell} data-testid={E2E_TESTIDS.DATABASE_VIEW_PANEL}>
       <div className={styles.viewModeContent}>
-        {resolvedSessionIdHex ? (
+        {hasDocumentScope ? (
           <DocumentLibraryPanel
             provider={provider}
             network={network}

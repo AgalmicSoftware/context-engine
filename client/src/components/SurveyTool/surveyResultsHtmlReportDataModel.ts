@@ -7,7 +7,8 @@ import { readStoredRating } from '../../../../shared/questions/storedRating.mjs'
 import type { SessionResultsReportAnswer, SessionResultsReportQuestion } from '../../utilities/sessionResultsExport';
 import { isBlankQuadraticAllocation } from '../../utilities/survey/quadraticAnswer';
 import type { RatingScale } from '../../utilities/survey/ratingValue';
-import { getSurveyResultsLatestResponsesByResponder } from './surveyResultsSummaryModels';
+import { getLatestResultRows, normalizeSurveyResponsePayloadByQuestionId } from './surveyResultsHelpers';
+import { isCountableResultAnswer } from './surveyResultsAnswerActivity';
 
 type SurveyResultsRecord = Record<string, unknown>;
 
@@ -24,21 +25,11 @@ export type SurveyResultsHtmlReportQuestionRecord = {
   voiceCredits?: unknown;
 };
 
-export type BuildSurveyResultsHtmlReportResponseCountsArgs = {
-  aggregatorQuestionResponses?: unknown;
-  filteredResponses?: unknown;
-  getResponseQuestionId?: SurveyResultsHtmlReportQuestionIdPort | null;
-  parseResponse?: SurveyResultsHtmlReportParsePort | null;
-  surveyViewMode?: unknown;
-  viewMode?: unknown;
-};
-
-export type BuildSurveyResultsHtmlReportParticipantCountArgs = {
-  aggregatorQuestionResponses?: unknown;
-  filteredResponses?: unknown;
-  surveyViewMode?: unknown;
-  viewMode?: unknown;
-};
+export type BuildSurveyResultsHtmlReportResponseCountsArgs = Omit<
+  BuildSurveyResultsHtmlReportAnswersArgs,
+  'applyDecryptedOverride'
+>;
+export type BuildSurveyResultsHtmlReportParticipantCountArgs = BuildSurveyResultsHtmlReportResponseCountsArgs;
 
 export type BuildSurveyResultsHtmlReportQuestionsArgs = {
   filteredQuestions?: readonly SurveyResultsHtmlReportQuestionRecord[] | null;
@@ -92,72 +83,68 @@ const isSurveyIndividualsMode = (viewMode: unknown, surveyViewMode: unknown): bo
 const normalizeStringList = (value: unknown): string[] =>
   Array.isArray(value) ? value.map((entry: unknown) => String(entry || '').trim()).filter(Boolean) : [];
 
-export const buildSurveyResultsHtmlReportResponseCountsByQuestion = ({
-  aggregatorQuestionResponses = {},
-  filteredResponses = [],
-  getResponseQuestionId = defaultQuestionId,
-  parseResponse = defaultParseResponse,
-  surveyViewMode = '',
-  viewMode = '',
-}: BuildSurveyResultsHtmlReportResponseCountsArgs = {}): Map<string, number> => {
-  const counts = new Map<string, number>();
-  const addCount = (questionId: unknown, amount = 1): void => {
-    const normalized = normalizeKey(questionId);
-    if (!normalized) return;
-    counts.set(normalized, (counts.get(normalized) || 0) + amount);
-  };
-  const parsePort = typeof parseResponse === 'function' ? parseResponse : defaultParseResponse;
-  const questionIdPort = typeof getResponseQuestionId === 'function' ? getResponseQuestionId : defaultQuestionId;
-
-  if (isSurveyIndividualsMode(viewMode, surveyViewMode)) {
-    const rows = Array.isArray(filteredResponses) ? filteredResponses : [];
-    rows.forEach((responseRow) => {
-      const parsedResponse = parsePort(toRecord(responseRow).response);
-      const responseRows =
-        isRecord(parsedResponse) && Array.isArray(parsedResponse.responses) ? parsedResponse.responses : [];
-      responseRows.forEach((answer) => {
-        addCount(questionIdPort(answer));
-      });
-    });
-    return counts;
-  }
-
-  Object.entries(toRecord(aggregatorQuestionResponses)).forEach(([questionId, rows]) => {
-    addCount(questionId, Array.isArray(rows) ? rows.length : 0);
-  });
-  return counts;
-};
-
 const readParticipantAddress = (value: unknown): string => {
   if (typeof value === 'string') return value.trim();
   const record = toRecord(value);
   return String(record.address || record.walletAddress || '').trim();
 };
 
-export const buildSurveyResultsHtmlReportParticipantCount = ({
+// Survey payloads can contain several revisions of a question. Resolve them before inspecting clears.
+const latestSurveyAnswers = (parsed: unknown): unknown[] | null => {
+  const { responses } = toRecord(normalizeSurveyResponsePayloadByQuestionId(parsed));
+  return Array.isArray(responses) ? responses : null;
+};
+
+// Count submissions and distinct people together so both use the same answer revisions.
+export const buildSurveyResultsHtmlReportStats = ({
   aggregatorQuestionResponses = {},
   filteredResponses = [],
+  networkQuestions = {},
+  getResponseQuestionId = defaultQuestionId,
+  parseResponse = defaultParseResponse,
   surveyViewMode = '',
   viewMode = '',
-}: BuildSurveyResultsHtmlReportParticipantCountArgs = {}): number => {
+}: BuildSurveyResultsHtmlReportResponseCountsArgs = {}) => {
+  const countsByQuestion = new Map<string, number>();
   const participants = new Set<string>();
-  const addParticipant = (value: unknown): void => {
-    const address = readParticipantAddress(value);
+  const questions = toRecord(networkQuestions);
+  const parsePort = parseResponse ?? defaultParseResponse;
+  const questionIdPort = getResponseQuestionId ?? defaultQuestionId;
+  const addParticipant = (responder: unknown) => {
+    const address = readParticipantAddress(responder);
     if (address) participants.add(address.toLowerCase());
   };
-
+  const add = (id: string, response: unknown, responder: unknown) => {
+    const key = normalizeKey(id);
+    if (!key) return;
+    const question = toRecord(questions[key] || questions[id]);
+    const active = isCountableResultAnswer(question, response);
+    countsByQuestion.set(key, (countsByQuestion.get(key) || 0) + Number(active));
+    if (active) addParticipant(responder);
+  };
   if (isSurveyIndividualsMode(viewMode, surveyViewMode)) {
-    const rows = Array.isArray(filteredResponses) ? filteredResponses : [];
-    rows.forEach((responseRow) => addParticipant(toRecord(responseRow).responder));
-    return participants.size;
+    for (const entry of Array.isArray(filteredResponses) ? filteredResponses : []) {
+      const row = toRecord(entry);
+      const answers = latestSurveyAnswers(parsePort(row.response));
+      if (!answers) addParticipant(row.responder);
+      else for (const answer of answers) add(questionIdPort(answer), answer, row.responder);
+    }
+  } else {
+    for (const [id, rows] of Object.entries(toRecord(aggregatorQuestionResponses))) {
+      const key = normalizeKey(id);
+      if (key && !countsByQuestion.has(key)) countsByQuestion.set(key, 0);
+      for (const row of getLatestResultRows(rows)) add(id, parsePort(row?.response), row?.responder);
+    }
   }
-
-  Object.values(toRecord(aggregatorQuestionResponses)).forEach((rows) => {
-    if (!Array.isArray(rows)) return;
-    rows.forEach((row) => addParticipant(toRecord(row).responder));
-  });
-  return participants.size;
+  return { countsByQuestion, participantCount: participants.size };
 };
+
+export const buildSurveyResultsHtmlReportResponseCountsByQuestion = (
+  args: BuildSurveyResultsHtmlReportResponseCountsArgs = {},
+) => buildSurveyResultsHtmlReportStats(args).countsByQuestion;
+export const buildSurveyResultsHtmlReportParticipantCount = (
+  args: BuildSurveyResultsHtmlReportParticipantCountArgs = {},
+) => buildSurveyResultsHtmlReportStats(args).participantCount;
 
 const readViewedText = (field: unknown, question: SurveyResultsRecord = {}): string => {
   const value = isRecord(field) ? (field.value ?? field.text ?? field.answer) : field;
@@ -214,8 +201,7 @@ export const buildSurveyResultsHtmlReportAnswersForExport = ({
   if (isSurveyIndividualsMode(viewMode, surveyViewMode)) {
     (Array.isArray(filteredResponses) ? filteredResponses : []).forEach((responseRow) => {
       const row = toRecord(responseRow);
-      const parsed = toRecord(parsePort(row.response));
-      (Array.isArray(parsed.responses) ? parsed.responses : []).forEach((answer) =>
+      latestSurveyAnswers(parsePort(row.response))?.forEach((answer) =>
         addAnswer(answer, row.responder, '', row.surveyId),
       );
     });
@@ -223,9 +209,7 @@ export const buildSurveyResultsHtmlReportAnswersForExport = ({
   }
 
   Object.entries(toRecord(aggregatorQuestionResponses)).forEach(([questionId, rows]) => {
-    getSurveyResultsLatestResponsesByResponder(rows).forEach((row) =>
-      addAnswer(parsePort(row.response), row.responder, questionId),
-    );
+    getLatestResultRows(rows).forEach((row) => addAnswer(parsePort(row.response), row.responder, questionId));
   });
   return answers;
 };

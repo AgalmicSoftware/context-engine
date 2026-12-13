@@ -45,6 +45,7 @@ import {
   type DocAdder,
 } from './DocumentLibraryPanelViews';
 import {
+  hasSessionDocumentScope,
   resolveDocumentLibraryCapabilityRoute,
   resolveDocumentLibraryLitHooks,
   type DocumentLibraryPanelProps,
@@ -456,7 +457,7 @@ export default function DocumentLibraryPanel({
   // Track whether the user has manually changed encryption defaults; if they have,
   // don't auto-reset when gates/config load asynchronously.
   const userEncryptionOverrideRef = useRef(false);
-  const lastContextKeyRef = useRef('');
+  const uploadScope = JSON.stringify([panelContextKey, docProvider, sessionConfig?.corsWorkerUrl]);
   const [locked, setLocked] = useState(false);
   const effectiveLocked = allowsLitDocumentControls && locked;
   const [audienceMode, setAudienceMode] = useState('custom'); // "sessionGate" | "custom"
@@ -570,9 +571,13 @@ export default function DocumentLibraryPanel({
   }, [viewerBlobUrl]);
 
   useEffect(() => {
-    if (!panelContextKey) return;
-    if (lastContextKeyRef.current === panelContextKey) return;
-    lastContextKeyRef.current = panelContextKey;
+    // The keyed controls also reset the browser's native file selection.
+    setFile(null);
+    setUrlInput('');
+    setUrlTitle('');
+    setAlsoAssociateSbt(false);
+    setAlsoAssociateSession(false);
+    setAssocSbtAddress('');
 
     // Reset per-context encryption overrides so each session/group starts from defaults.
     userEncryptionOverrideRef.current = false;
@@ -585,7 +590,7 @@ export default function DocumentLibraryPanel({
     } else {
       setCustomSbtList([]);
     }
-  }, [panelContextKey, mode, normalizedSbtAddress]);
+  }, [uploadScope, mode, normalizedSbtAddress]);
 
   useEffect(() => {
     const shouldLock =
@@ -644,19 +649,25 @@ export default function DocumentLibraryPanel({
   );
 
   const canList = useMemo(() => {
-    if (docProvider === STORAGE_BACKENDS.CLOUDFLARE) return mode === 'session' && !!toStr(sessionSlug).trim();
-    if (!isArweaveBackedDocProvider) return false;
-    if (mode === 'session') return !!normalizedSessionIdHex;
-    if (mode === 'sbt') return !!normalizedSbtAddress && !!Number(sbtChainId || documentNetwork?.id || 0);
-    return false;
+    if (mode === 'session') {
+      return (
+        isUploadableDocProvider &&
+        hasSessionDocumentScope({
+          usesCloudflare: docProvider === STORAGE_BACKENDS.CLOUDFLARE,
+          sessionSlug,
+          sessionIdHex: normalizedSessionIdHex,
+        })
+      );
+    }
+    return isArweaveBackedDocProvider && !!normalizedSbtAddress && !!resolvedSbtChainId;
   }, [
     docProvider,
     isArweaveBackedDocProvider,
     mode,
     normalizedSessionIdHex,
     normalizedSbtAddress,
-    documentNetwork?.id,
-    sbtChainId,
+    resolvedSbtChainId,
+    isUploadableDocProvider,
     sessionSlug,
   ]);
   const listRunKey = useMemo(
@@ -1563,6 +1574,7 @@ export default function DocumentLibraryPanel({
 
       {showUploadControls ? (
         <DocumentLibraryUploadControls
+          key={uploadScope}
           file={file}
           onFileChange={setFile}
           onUploadFile={uploadFile}

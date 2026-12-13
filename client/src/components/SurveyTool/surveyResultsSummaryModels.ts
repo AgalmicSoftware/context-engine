@@ -1,5 +1,6 @@
 import { isFreeformBlankAnswer } from '../../utilities/survey/freeformAnswerUtils.js';
-import { getSurveyResponseAggregateTimestampMs } from './surveyResultsHelpers.js';
+import { getLatestResultRows } from './surveyResultsHelpers.js';
+import { isCountableResultAnswer } from './surveyResultsAnswerActivity';
 import { readSummaryMultichoicePicks } from './singleQuestionResponseHelpers';
 
 type SurveyResultsRecord = Record<string, unknown>;
@@ -89,22 +90,7 @@ export const resolveSurveyResultsSummaryQuestionType = (
 
 export const getSurveyResultsLatestResponsesByResponder = (
   responses: unknown = [],
-): SurveyResultsSummaryResponseRow[] => {
-  const responseRows = Array.isArray(responses) ? (responses as SurveyResultsSummaryResponseRow[]) : [];
-  const latestByResponder = new Map<string, SurveyResultsSummaryResponseRow>();
-  responseRows.forEach((row, index) => {
-    const responderKey = String(row?.responder || `__row_${index}`)
-      .trim()
-      .toLowerCase();
-    const timestamp = getSurveyResponseAggregateTimestampMs(row?.response, row);
-    const existing = latestByResponder.get(responderKey);
-    const existingTimestamp = getSurveyResponseAggregateTimestampMs(existing?.response, existing);
-    if (!existing || timestamp >= existingTimestamp) {
-      latestByResponder.set(responderKey, row);
-    }
-  });
-  return Array.from(latestByResponder.values());
-};
+): SurveyResultsSummaryResponseRow[] => getLatestResultRows<SurveyResultsSummaryResponseRow>(responses);
 
 export const buildSurveyResultsQuestionTableEntries = ({
   networkQuestions = {},
@@ -120,7 +106,9 @@ export const buildSurveyResultsQuestionTableEntries = ({
     const questionData = networkQuestionRecord[lowerQuestionId] || {};
     return {
       questionId,
-      responsesCount: getSurveyResultsLatestResponsesByResponder(responses).length,
+      responsesCount: getSurveyResultsLatestResponsesByResponder(responses).filter((row) =>
+        isCountableResultAnswer(questionData, row?.response),
+      ).length,
       type: String(questionData.type || ''),
       prompt: String(questionData.prompt || ''),
       sessionSlug: String(questionData.sessionSlug || ''),

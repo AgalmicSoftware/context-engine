@@ -1,7 +1,7 @@
 import React from 'react';
 import { hasBookmark } from '../../utilities/cache/bookmarkChanges';
 
-import { isFreeformBlankAnswer } from '../../utilities/survey/freeformAnswerUtils.js';
+import { isCountableResultAnswer } from './surveyResultsAnswerActivity';
 import SingleQuestionResponse from './SingleQuestionResponse';
 import {
   SurveyResultsFreeformAggregatorSummary,
@@ -115,14 +115,14 @@ const normalizeResponseRows = (responses: unknown): SurveyResultsSummaryResponse
   Array.isArray(responses) ? (responses as SurveyResultsSummaryResponseRow[]) : [];
 
 export const countSurveyResultsViewableResponses = (responses: unknown, questionType: unknown = ''): number => {
-  const normalizedQuestionType = String(questionType || '').toLowerCase();
+  const question = typeof questionType === 'string' ? { type: questionType } : toRecord(questionType);
   return getSurveyResultsLatestResponsesByResponder(normalizeResponseRows(responses)).reduce((acc: number, row) => {
     const parsedResponse =
       row?.response && typeof row.response === 'object' ? (row.response as SurveyResultsSummaryResponsePayload) : null;
     if (!parsedResponse || !parsedResponse.answer) {
       return acc;
     }
-    if (isFreeformBlankAnswer(normalizedQuestionType, parsedResponse)) {
+    if (!isCountableResultAnswer(question, parsedResponse)) {
       return acc;
     }
     const isEncryptedPlaceholder = parsedResponse.answer.encrypted === true && parsedResponse.answer.value === '*';
@@ -184,7 +184,10 @@ export const buildSurveyResultsQuestionSummaryRenderModel = ({
     question,
     questionPrompt: questionDisplay.questionPrompt as React.ReactNode,
     resolvedQuestionType,
-    viewableResponsesCount: countSurveyResultsViewableResponses(displayResponses, resolvedQuestionType),
+    viewableResponsesCount: countSurveyResultsViewableResponses(displayResponses, {
+      ...question,
+      type: resolvedQuestionType,
+    }),
   };
 };
 

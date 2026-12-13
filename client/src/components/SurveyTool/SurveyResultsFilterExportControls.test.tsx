@@ -204,6 +204,35 @@ describe('renderSurveyResultsFilterExportControls', () => {
     expect(props.onToggleExportArea).toHaveBeenCalledTimes(1);
   });
 
+  it('requires a resolved map for the current saved Questions selection, even when returning to an earlier filter', () => {
+    const selected = (hex: string) =>
+      createProps({
+        viewMode: 'questions',
+        filterState: { sbtFilter: { excludedSBTGroupsResponder: [{ address: '0x' + hex.repeat(40) }] } },
+      });
+    const first = selected('a');
+    const { rerender } = render(renderSurveyResultsFilterExportControls(first));
+    const canExport = () => !!screen.queryByRole('button', { name: 'Export Data' });
+    const resolve = (filteredResponsesByQuestion: unknown) =>
+      act(() => {
+        const calls = mockQuestionFilter.mock.calls;
+        calls[calls.length - 1][0].onFilter({ filteredQuestions: [], filteredResponsesByQuestion }, first.filterState);
+      });
+    expect(canExport()).toBe(false);
+    for (const invalid of [undefined, null, []]) {
+      resolve(invalid);
+      expect(canExport()).toBe(false);
+    }
+    resolve({});
+    expect(canExport()).toBe(true);
+    rerender(renderSurveyResultsFilterExportControls(selected('b')));
+    expect(canExport()).toBe(false);
+    rerender(renderSurveyResultsFilterExportControls(first));
+    expect(canExport()).toBe(false);
+    resolve({});
+    expect(canExport()).toBe(true);
+  });
+
   it('uses response rows for individual survey filtering', () => {
     render(
       renderSurveyResultsFilterExportControls(

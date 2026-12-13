@@ -54,6 +54,7 @@ export function QuestionFilterCapabilitySbtSection({
       sessionConfig={sessionConfig}
       sessionSlug={sessionSlug}
       setFilterLoading={host.setFilterLoading}
+      setHolderLookupPending={host.props.setHolderLookupPending}
     />
   );
 }

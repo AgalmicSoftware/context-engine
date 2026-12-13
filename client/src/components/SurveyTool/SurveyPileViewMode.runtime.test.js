@@ -1957,7 +1957,10 @@ describe('SurveyPileViewMode runtime surface', () => {
     fireEvent.click(await screen.findByTestId(E2E_TESTIDS.SURVEY_CREATE_TOGGLE_PILE));
     const editor = await screen.findByTestId('mock-pile-create');
     expect(editor).toHaveAttribute('data-hide-survey-toggle', 'true');
-    harness.rerenderSurveyQuestions({ activeSessionSlug: 'session-b', sessionConfig: legacySessionConfig('session-b') });
+    harness.rerenderSurveyQuestions({
+      activeSessionSlug: 'session-b',
+      sessionConfig: legacySessionConfig('session-b'),
+    });
     expect(editor).not.toBeInTheDocument();
   });
 });

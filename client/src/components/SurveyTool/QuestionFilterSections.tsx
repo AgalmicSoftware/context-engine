@@ -1,4 +1,5 @@
 import React from 'react';
+import { hasActiveSbtFilterState } from '../SBTs/sbtFilterSelectionHelpers';
 import { Button, FormGroup, Input, Label } from 'reactstrap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
@@ -434,6 +435,7 @@ type SbtSectionProps = {
   sessionConfig: unknown;
   sessionSlug: string;
   setFilterLoading: (loading: unknown) => void;
+  setHolderLookupPending?: (pending: boolean) => void;
 };
 
 export function QuestionFilterSbtSection({
@@ -457,6 +459,7 @@ export function QuestionFilterSbtSection({
   sessionConfig,
   sessionSlug,
   setFilterLoading,
+  setHolderLookupPending,
 }: SbtSectionProps): JSX.Element {
   return (
     <QuestionFilterCollapsibleSection
@@ -480,7 +483,7 @@ export function QuestionFilterSbtSection({
       disabled={disabled || !isSBTCacheReady}
       headerTestId={E2E_TESTIDS.QUESTION_FILTER_SECTION_SBT}
       content={
-        disabled ? (
+        disabled && !hasActiveSbtFilterState(sbtFilterLocalState) ? (
           <p className={styles.disabledText}>{disabledReason}</p>
         ) : (
           <React.Suspense fallback={<LazyFallback label={tr('Loading groups...')} minHeight="160px" />}>
@@ -491,6 +494,7 @@ export function QuestionFilterSbtSection({
               mode={creatorAndResponderMode ? 'creatorAndResponder' : 'creator'}
               onFilter={onFilter}
               setFilterLoading={setFilterLoading}
+              setHolderLookupPending={setHolderLookupPending}
               autoExpand={true}
               externalSBTFilterState={sbtFilterLocalState}
               defaultFeaturedSBTs={defaultFeaturedSBTs}
