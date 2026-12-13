@@ -1,4 +1,7 @@
 import { normalizeSessionSlug } from '../../utilities/session/sessionNaming.js';
+import { isResponseRecencyNewer, toResponseRecencyPair } from '../../utilities/survey/responseRecency';
+import { isWorkerResponseNewer } from '../../utilities/survey/workerResponseRecency';
+import { normalizeResponseTimestampMs } from './surveyResultsHelpers';
 import { normalizeSurveyResultsBlockNumber } from './surveyResultsBlockNumbers.js';
 
 type SurveyResultsRecord = Record<string, unknown>;
@@ -15,6 +18,7 @@ export type SurveyResultsQuestionResponsesByQuestion = Record<string, SurveyResu
 
 export type SurveyResultsQuestionBucketRecord = SurveyResultsRecord & {
   questionResponses?: SurveyResultsQuestionResponsesByQuestion;
+  questionResponsesMeta?: SurveyResultsQuestionResponsesByQuestion;
   questionResponsesLatestBlock?: unknown;
   questions?: Record<string, SurveyResultsQuestionRecord>;
   questionsLatestBlock?: unknown;
@@ -86,9 +90,8 @@ export type SurveyResultsQuestionNetworkAsyncReadControllerResult = {
   statePatch: SurveyResultsRecord;
 };
 
-type SurveyResultsQuestionResponseMergeOptions = {
-  allowedQuestionIds?: Set<string> | null;
-};
+type ResponseSelection = { responder: string; metadata: unknown };
+type ResponseSelections = Map<string, Map<string, ResponseSelection>>;
 
 type SurveyResultsScopedQuestionOptions = {
   allowedScopeSlugs?: Set<string> | unknown[] | null;
@@ -119,34 +122,62 @@ const toSlugList = (value: unknown[] | null | undefined): string[] =>
 const toQuestionBucket = (value: unknown): SurveyResultsQuestionBucketRecord =>
   value && typeof value === 'object' ? (value as SurveyResultsQuestionBucketRecord) : EMPTY_QUESTION_BUCKET;
 
-function mergeQuestionResponsesByQuestion(
-  accumulator: SurveyResultsQuestionResponsesByQuestion = {},
-  questionResponses: unknown = {},
-  options: SurveyResultsQuestionResponseMergeOptions = {},
-): SurveyResultsQuestionResponsesByQuestion {
-  const target = accumulator && typeof accumulator === 'object' ? accumulator : {};
-  const source =
-    questionResponses && typeof questionResponses === 'object'
-      ? (questionResponses as SurveyResultsQuestionResponsesByQuestion)
-      : {};
-  const allowedQuestionIds = options.allowedQuestionIds instanceof Set ? options.allowedQuestionIds : null;
-  Object.keys(source).forEach((questionId) => {
-    const lowerQuestionId = String(questionId || '')
-      .trim()
-      .toLowerCase();
-    if (!lowerQuestionId) return;
-    if (allowedQuestionIds && !allowedQuestionIds.has(lowerQuestionId)) return;
-    const responderMap = source[questionId];
-    if (!responderMap || typeof responderMap !== 'object') return;
-    if (!target[lowerQuestionId] || typeof target[lowerQuestionId] !== 'object') {
-      target[lowerQuestionId] = {};
+const asRecord = (value: unknown): SurveyResultsRecord =>
+  value && typeof value === 'object' ? (value as SurveyResultsRecord) : {};
+
+// Keep a clear in the comparison. Only the winning row should be checked for a visible contribution.
+const responseVersion = (metadata: unknown, response: unknown) => {
+  const meta = asRecord(metadata);
+  const storageRefId = typeof meta.storageRefId === 'string' ? meta.storageRefId : '';
+  // Worker rows are ordered by storage receipts. A payload's EVM fields are irrelevant there.
+  let payload = storageRefId ? null : response;
+  if (typeof payload === 'string') {
+    try {
+      payload = JSON.parse(payload);
+    } catch {
+      payload = null;
     }
-    const targetResponderMap = target[lowerQuestionId];
-    Object.keys(responderMap).forEach((responder) => {
-      targetResponderMap[responder] = responderMap[responder];
-    });
-  });
-  return target;
+  }
+  const row = asRecord(payload);
+  const rank = toResponseRecencyPair(meta, row);
+  const time = normalizeResponseTimestampMs(meta.ts ?? meta.timestamp ?? row.timestamp ?? row.timeStamp);
+  rank.ts = Number.isFinite(time) ? time : 0;
+  return { ...rank, storageRefId };
+};
+
+function mergeQuestionResponsesByQuestion(
+  target: SurveyResultsQuestionResponsesByQuestion,
+  selections: ResponseSelections,
+  bucket: SurveyResultsQuestionBucketRecord,
+  allowedQuestionIds: Set<string>,
+): void {
+  for (const [questionId, responders] of Object.entries(bucket.questionResponses || {})) {
+    const id = questionId.trim().toLowerCase();
+    if (!allowedQuestionIds.has(id) || !responders || typeof responders !== 'object') continue;
+    const metadata = bucket.questionResponsesMeta?.[questionId] ?? bucket.questionResponsesMeta?.[id];
+    const answers = (target[id] ??= {});
+    const selected = selections.get(id) ?? new Map<string, ResponseSelection>();
+    selections.set(id, selected);
+    for (const [responder, response] of Object.entries(responders)) {
+      const key = responder.trim().toLowerCase();
+      const meta = metadata?.[responder] ?? metadata?.[key];
+      const previous = selected.get(key);
+      if (previous) {
+        // In a combined scope each question has one row per person, even across buckets.
+        // Equal versions retain the primary bucket's spelling and payload.
+        const current = responseVersion(previous.metadata, answers[previous.responder]);
+        const incoming = responseVersion(meta, response);
+        const newer =
+          current.storageRefId && incoming.storageRefId
+            ? isWorkerResponseNewer(incoming.ts, incoming.storageRefId, current)
+            : isResponseRecencyNewer(incoming, current);
+        if (!newer) continue;
+        if (previous.responder !== responder) delete answers[previous.responder];
+      }
+      answers[responder] = response;
+      selected.set(key, { responder, metadata: meta });
+    }
+  }
 }
 
 const hasAuthoritativeQuestionSessionSlug = (question: SurveyResultsQuestionRecord = {}): boolean =>
@@ -199,6 +230,7 @@ export function mergeScopedQuestionNetworkData(
 
   const mergedQuestions: Record<string, SurveyResultsQuestionRecord> = {};
   const mergedQuestionResponses: SurveyResultsQuestionResponsesByQuestion = {};
+  const selections: ResponseSelections = new Map();
   const allowedScopeSlugs =
     options.allowedScopeSlugs instanceof Set
       ? options.allowedScopeSlugs
@@ -240,9 +272,7 @@ export function mergeScopedQuestionNetworkData(
       };
     });
 
-    mergeQuestionResponsesByQuestion(mergedQuestionResponses, questionBucket.questionResponses || {}, {
-      allowedQuestionIds,
-    });
+    mergeQuestionResponsesByQuestion(mergedQuestionResponses, selections, questionBucket, allowedQuestionIds);
     questionsLatestBlock = Math.max(
       questionsLatestBlock,
       normalizeSurveyResultsBlockNumber(questionBucket.questionsLatestBlock),

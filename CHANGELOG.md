@@ -6,6 +6,11 @@ All notable changes to this project will be documented in this file.
 
 ### Site
 
+- Switching between Add and View preserves edited questions. A generation that finishes after a session change stays out of the new session. Retrying generation reuses an unchanged transcript summary upload.
+- Internal links check for unsaved survey edits before leaving. Session Settings keeps new edits when a save succeeds but refreshing the page data fails.
+- Results honors the newest answer across overlapping caches and shows comments and ratings on otherwise blank freeform responses. Loading a long history copies each participant’s list once.
+- The About page uses a thumbnail for the Agent Village badge.
+
 - Reports, rankings and response counts now agree on withdrawn answers. A zero rating or a separate comment still counts.
 - Opening Show JSON during publication keeps the receipt visible. Reloading before autosave tries to save the last edit and warns if the draft conflicts with another tab.
 - Explorer retries reuse sources already uploaded to the same destination and preserve a URL typed during the previous save.
@@ -23,6 +28,10 @@ All notable changes to this project will be documented in this file.
 
 ### Session Worker and analysis
 
+- The session coordinator tracks queued retries and orders broadcasts for each answer. Replaying a submission repairs outdated progress entries.
+- Question reads use batches. An interrupted submission identifies the saved answers and the retryable remainder. Unavailable progress data no longer looks like a complete list.
+- Question creation preserves rating grids and selection limits. A change of question type requires a fresh answer. Automatic analysis keeps all choices and allocation positions during indexing.
+
 - The submission queue waits for acknowledgement before counting an answer. Retrying an acknowledged request repairs missing progress entries without publishing a second message. Corrected questions flag answers that need review.
 - Automatic analysis handles rapid edits at the scan limit, honors imported choice and rating constraints, and checks required draft fields before generation. Group summaries reuse indexed answers.
 - Restore recognizes empty destinations after large abandoned imports. Admin can resume the final cleanup after a reload.
@@ -37,6 +46,9 @@ All notable changes to this project will be documented in this file.
 - Recent activity considers every listing page and reads matching content in batches. Topic maps prefer meaningful tags, including non-English ones. Demo topics use synthetic records throughout.
 
 ### MCP, terminal and benchmark
+
+- The terminal preserves complete survey snapshots for browser edits, keeps pending drafts separate by wallet and coordinates immediate and manual submission. A failed scan no longer caches an empty session.
+- MCP remembers the original type of a local answer. Resuming a benchmark maps allocations back to the current option order.
 
 - MCP waits for missing question revisions before accepting answers. The terminal shows selection limits and rating scales, checks binary values before saving and keeps long question sessions navigable.
 - Benchmark reports exclude withdrawn ballots, flag changed prompts and count repeated memberships once. Roster conflicts are reported, failed requests can resume without inventing a provider change, and plans show HTTP request bounds.

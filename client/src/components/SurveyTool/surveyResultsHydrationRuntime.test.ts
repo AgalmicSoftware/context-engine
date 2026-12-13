@@ -4,6 +4,8 @@ import {
   type SurveyResultsHydrationInstance,
   type SurveyResultsHydrationPorts,
 } from './surveyResultsHydrationRuntime';
+import { runSurveyResultsQuestionNetworkAsyncReadController } from './surveyResultsQuestionNetworkReadController';
+import { buildSurveyResultsHtmlReportAnswersForExport } from './surveyResultsHtmlReportDataModel';
 import { buildSimulatedDemoResultsNetworkData } from './surveyPolisDemoResultsData';
 import type { SurveyResultsProps, SurveyResultsState } from './SurveyResults';
 
@@ -87,6 +89,38 @@ const createPorts = ({
 };
 
 describe('surveyResultsHydrationRuntime', () => {
+  it.each([{ slugs: ['latest', 'older'] }, { slugs: ['older', 'latest'] }, { slugs: ['latest'] }])(
+    'keeps a newer withdrawal through hydration, counting and export %j',
+    async ({ slugs }) => {
+      const { result } = await runSurveyResultsQuestionNetworkAsyncReadController({
+        netIdStr: '11155420',
+        questionReadSlugs: slugs,
+        ports: {
+          readQuestionBucket: (slug) => ({
+            questions: { q1: { type: 'binary', sessionSlug: 'latest', sessionSlugExplicit: true } },
+            questionResponses: {
+              q1: {
+                participant: JSON.stringify({ answer: { value: slug === 'latest' ? '' : 'Agree' } }),
+              },
+            },
+            questionResponsesMeta: { q1: { participant: { bn: slug === 'latest' ? 200 : 100 } } },
+          }),
+        },
+      });
+      const { ports, patchCalls } = createPorts({ effectiveSlug: slugs[0], questionNetworkData: result });
+      await fetchSurveyResultsQuestionModeResponses({ instance: createInstance(), ports });
+      const { totalResponsesCount, aggregatorQuestionResponses } = patchCalls[0].patch;
+      expect(totalResponsesCount).toBe(0);
+      expect(aggregatorQuestionResponses).toMatchObject({ q1: [{ response: { answer: { value: '' } } }] });
+      expect(
+        buildSurveyResultsHtmlReportAnswersForExport({
+          networkQuestions: result.questions,
+          aggregatorQuestionResponses,
+        }),
+      ).toEqual([]);
+    },
+  );
+
   it('hydrates survey-mode cache once per source signature', async () => {
     const instance = createInstance();
     const state = createState({

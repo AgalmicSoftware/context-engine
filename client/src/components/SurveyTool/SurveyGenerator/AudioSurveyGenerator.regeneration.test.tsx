@@ -54,7 +54,7 @@ beforeEach(() => {
     this: CreateQuestionsAndSurveys,
   ) {
     return (
-      <div data-testid="authoring-editor">
+      <div data-testid="authoring-editor" data-session={this.props.activeSessionSlug}>
         {this.state.questions.map((question, index) => (
           <input
             key={question.uiKey}
@@ -80,6 +80,67 @@ const firstGeneration = async (edited = true) => {
   expect(screen.getAllByRole('textbox', { name: /Draft question/ })).toHaveLength(10);
   if (edited) fireEvent.change(screen.getByLabelText('Draft question 1'), { target: { value: 'My edited question?' } });
 };
+
+it('keeps hand-edited questions with their session while browsing the library', async () => {
+  jest.mocked(callAI).mockResolvedValueOnce(batch('Original'));
+  const show = (slug: string, explorerMode = 'add') => (
+    <SurveyGenerator activeSessionSlug={slug} sessionConfig={{ slug }} explorerMode={explorerMode} />
+  );
+  const { rerender } = render(show('alpha'));
+  fireEvent.change(screen.getByLabelText('Source text'), { target: { value: source } });
+  generate();
+  const first = await screen.findByDisplayValue('Original question 1?');
+  fireEvent.change(first, { target: { value: 'Hand edited?' } });
+  for (let round = 0; round < 2; round++) {
+    rerender(show('alpha', 'view'));
+    expect(screen.queryByRole('textbox', { name: 'Draft question 1' })).toBeNull();
+    rerender(show('alpha'));
+    expect(screen.getByDisplayValue('Hand edited?')).toBe(first);
+  }
+  rerender(show('beta'));
+  expect(screen.queryByRole('textbox', { name: 'Draft question 1' })).toBeNull();
+  rerender(show('alpha'));
+  expect(screen.getByDisplayValue('Hand edited?')).toBeVisible();
+  expect(screen.getByTestId('authoring-editor')).toHaveAttribute('data-session', 'alpha');
+  expect(window.confirm).not.toHaveBeenCalled();
+});
+
+it.each(['stay', 'switch', 'switch back'])('checks the target of a delayed generation (%s)', async (mode) => {
+  let finish: ((value: string) => void) | undefined;
+  jest.mocked(callAI).mockImplementationOnce(
+    () =>
+      new Promise<string>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const generated = jest.fn();
+  const show = (slug: string) => (
+    <SurveyGenerator activeSessionSlug={slug} sessionConfig={{ slug }} onQuestionsGenerated={generated} />
+  );
+  const { rerender } = render(show('alpha'));
+  fireEvent.change(screen.getByLabelText('Source text'), { target: { value: source } });
+  generate();
+  await waitFor(() => expect(callAI).toHaveBeenCalledTimes(1));
+  if (mode !== 'stay') rerender(show('beta'));
+  if (mode === 'switch back') rerender(show('alpha'));
+  await React.act(async () => presentFixture(finish)(batch('Alpha')));
+  expect(screen.getByRole('button', { name: /Generate Questions/ })).toBeEnabled();
+  expect(generated).toHaveBeenCalledTimes(mode === 'stay' ? 1 : 0);
+  if (mode === 'stay') expect(screen.getByTestId('authoring-editor')).toHaveAttribute('data-session', 'alpha');
+  else {
+    expect(screen.queryByTestId('authoring-editor')).toBeNull();
+    expect(screen.getByText(/account or session changed/i)).toBeVisible();
+    expect(screen.getByLabelText('Source text')).toHaveValue(source);
+    jest.mocked(callAI).mockResolvedValueOnce(batch('Next'));
+    generate();
+    await screen.findByDisplayValue('Next question 1?');
+    expect(screen.getByTestId('authoring-editor')).toHaveAttribute(
+      'data-session',
+      mode === 'switch' ? 'beta' : 'alpha',
+    );
+    expect(generated).toHaveBeenCalledTimes(1);
+  }
+});
 
 it('keeps the mounted edited questions and saved drafts throughout failed regeneration', async () => {
   await firstGeneration();

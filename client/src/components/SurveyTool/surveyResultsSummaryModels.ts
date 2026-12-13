@@ -1,4 +1,4 @@
-import { isFreeformBlankAnswer } from '../../utilities/survey/freeformAnswerUtils.js';
+import { readStoredRating } from '../../../../shared/questions/storedRating.mjs';
 import { getLatestResultRows } from './surveyResultsHelpers.js';
 import { isCountableResultAnswer } from './surveyResultsAnswerActivity';
 import { readSummaryMultichoicePicks } from './singleQuestionResponseHelpers';
@@ -24,6 +24,7 @@ export type SurveyResultsSummaryResponseRow = SurveyResultsRecord & {
 
 export type SurveyResultsFreeformDisplayedResponse = {
   additional: string;
+  conviction?: number;
   responder: unknown;
   value: unknown;
 };
@@ -132,6 +133,12 @@ export const buildSurveyResultsQuestionTableEntries = ({
   return entries;
 };
 
+const readFreeformText = (field: SurveyResultsSummaryAnswerField | null | undefined): string => {
+  const value = field && typeof field === 'object' ? (field.value ?? field.text ?? field.answer) : field;
+  if (value == null || value === '*') return '';
+  return typeof value === 'string' ? value : JSON.stringify(value);
+};
+
 export const buildSurveyResultsFreeformSummaryModel = (responses: unknown = []): SurveyResultsFreeformSummaryModel => {
   const latestRows = getSurveyResultsLatestResponsesByResponder(responses);
 
@@ -141,30 +148,18 @@ export const buildSurveyResultsFreeformSummaryModel = (responses: unknown = []):
 
   latestRows.forEach((row) => {
     const parsedResponse = row?.response;
-    if (!parsedResponse || !parsedResponse.answer) {
-      blankCount += 1;
+    if (!parsedResponse || !isCountableResultAnswer({ type: 'freeform' }, parsedResponse, false)) {
+      if (parsedResponse && isCountableResultAnswer({ type: 'freeform' }, parsedResponse)) encryptedCount += 1;
+      else blankCount += 1;
       return;
     }
 
-    if (isFreeformBlankAnswer('freeform', parsedResponse)) {
-      blankCount += 1;
-      return;
-    }
-
-    const isEncryptedPlaceholder = parsedResponse.answer.encrypted === true && parsedResponse.answer.value === '*';
-    if (isEncryptedPlaceholder) {
-      encryptedCount += 1;
-      return;
-    }
-
-    const additionalEncrypted = parsedResponse.additional?.encrypted === true;
-    const rawAdditional = additionalEncrypted ? '' : parsedResponse.additional?.value || '';
-    const safeAdditional = typeof rawAdditional === 'string' ? rawAdditional : JSON.stringify(rawAdditional);
-
+    const conviction = readStoredRating(parsedResponse.conviction ?? parsedResponse.importance);
     displayedResponses.push({
       responder: row?.responder || '',
-      value: parsedResponse.answer.value,
-      additional: safeAdditional,
+      value: readFreeformText(parsedResponse.answer),
+      additional: readFreeformText(parsedResponse.additional),
+      ...(conviction === null ? {} : { conviction }),
     });
   });
 

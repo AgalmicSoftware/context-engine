@@ -601,25 +601,36 @@ export const mergeWorkerUserResponses = (
     }
     next[key] = byScope;
   });
-  rows.forEach((row) => {
+  // Build one index per affected participant after stale rows have been removed.
+  // The first occurrence wins, matching the previous lookup for legacy duplicates.
+  const updates = new Map<string, { network: UnknownRecord; entries: UnknownRecord[]; indices: Map<string, number> }>();
+  for (const row of rows) {
     const questionId = readString(row.questionId).toLowerCase();
     const responder = readString(row.responder).toLowerCase();
-    if (!questionId || !responder) return;
-    if (!isRecord(next[responder])) next[responder] = {};
-    const byScope = { ...(next[responder] as UnknownRecord) };
-    const cachedNetwork = isRecord(byScope[WORKER_CANONICAL_CACHE_SCOPE_KEY])
-      ? (byScope[WORKER_CANONICAL_CACHE_SCOPE_KEY] as UnknownRecord)
-      : {};
-    const network: UnknownRecord = workerCanonicalCacheIdentityMatches(cachedNetwork, identity)
-      ? { ...cachedNetwork }
-      : { lastBlockScanned: 0, lastScanTimestamp: 0, data: createWorkerUserData() };
-    const data = isRecord(network.data) ? { ...network.data } : createWorkerUserData();
-    const entries = Array.isArray(data.questionResponses)
-      ? (data.questionResponses as UnknownRecord[]).map((entry) => ({ ...entry }))
-      : [];
-    data.questionResponses = entries;
-    network.lastScanTimestamp = Math.max(Number(network.lastScanTimestamp || 0), Number(row.timestamp || 0));
-    const existingIndex = entries.findIndex((entry) => readString(entry?.questionId).toLowerCase() === questionId);
+    if (!questionId || !responder) continue;
+    let update = updates.get(responder);
+    if (!update) {
+      const byScope = isRecord(next[responder]) ? next[responder] : {};
+      const cached = byScope[WORKER_CANONICAL_CACHE_SCOPE_KEY];
+      const network = withWorkerCanonicalCacheIdentity(
+        isRecord(cached) ? cached : { lastBlockScanned: 0, lastScanTimestamp: 0 },
+        identity,
+      );
+      const data = isRecord(network.data) ? { ...network.data } : createWorkerUserData();
+      const entries: UnknownRecord[] = Array.isArray(data.questionResponses) ? data.questionResponses.slice() : [];
+      const indices = new Map<string, number>();
+      entries.forEach((entry, index) => {
+        const id = readString(entry?.questionId).toLowerCase();
+        if (id && !indices.has(id)) indices.set(id, index);
+      });
+      data.questionResponses = entries;
+      network.data = data;
+      network.workerResponseCacheVersion = WORKER_RESPONSE_CACHE_VERSION;
+      next[responder] = { ...byScope, [WORKER_CANONICAL_CACHE_SCOPE_KEY]: network };
+      update = { network, entries, indices };
+      updates.set(responder, update);
+    }
+    const { network, entries, indices } = update;
     const incoming = {
       questionId,
       responder,
@@ -627,18 +638,17 @@ export const mergeWorkerUserResponses = (
       timestamp: Number(row.timestamp || 0),
       storageRefId: readString(row.storageRefId),
     };
-    if (existingIndex < 0) {
+    network.lastScanTimestamp = Math.max(Number(network.lastScanTimestamp || 0), incoming.timestamp);
+    const index = indices.get(questionId);
+    if (index === undefined) {
+      indices.set(questionId, entries.length);
       entries.push(incoming);
     } else if (
-      isWorkerResponseNewer(incoming.timestamp, incoming.storageRefId, entries[existingIndex]) ||
-      fillsWithheldCopy(entries[existingIndex].response, entries[existingIndex], row)
+      isWorkerResponseNewer(incoming.timestamp, incoming.storageRefId, entries[index]) ||
+      fillsWithheldCopy(entries[index].response, entries[index], row)
     ) {
-      entries[existingIndex] = incoming;
+      entries[index] = incoming;
     }
-    network.data = data;
-    network.workerResponseCacheVersion = WORKER_RESPONSE_CACHE_VERSION;
-    byScope[WORKER_CANONICAL_CACHE_SCOPE_KEY] = withWorkerCanonicalCacheIdentity(network, identity);
-    next[responder] = byScope;
-  });
+  }
   return next;
 };

@@ -16,13 +16,13 @@ import cipPhoto from '../../assets/img/cip_photo.png';
 import polisLogo from '../../assets/img/polis_logo.png';
 import rxcLogo from '../../assets/img/rxc_logo.png';
 import foresightLogo from '../../assets/img/about/foresight-logo.svg';
+import agentVillageBadge from '../../assets/img/about/agent-village-badge.jpg';
 import eddyLogo from '../../assets/img/about/eddy-network.png';
 import edgePatagoniaLogo from '../../assets/img/about/edge-patagonia-logo.svg';
 import {
   derivePrimarySessionSlugFromList,
   readStoredGlobalSessionSelection,
 } from '../../utilities/session/globalSessionState.js';
-import { buildPublicRoute } from '../MainSite/urlUtils.js';
 import { tr } from '../../utilities/i18n/translate';
 
 type RecognitionLink = {
@@ -199,7 +199,7 @@ export const PRACTICE_ENTRIES: PracticeEntry[] = [
       'Context Engine powered Agent Village Wrapped at Edge Esmeralda 2026, comparing personal agents’ predicted answers with their users’ actual responses. The project write-up reports what the experiment revealed about agent representation.',
     ),
     icon: faRobot,
-    image: buildPublicRoute('/posts/agent-village-wrapped/attachments/header.jpg'),
+    image: agentVillageBadge,
     photo: true,
   },
   {

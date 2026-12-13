@@ -688,6 +688,10 @@ describe('SessionSettingsPage', () => {
         ),
       );
       expect(screen.getByTestId('ce-settings-ai-daily-limit')).toHaveValue(25);
+      await act(async () => {
+        fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_SETTINGS_SAVE));
+      });
+      expect(writes()).toEqual(['set-config', 'set-limits', 'set-limits'].map((path) => `${WORKER}/admin/${path}`));
     });
 
     it('sends no AI limit when the other settings are refused', async () => {
@@ -695,6 +699,24 @@ describe('SessionSettingsPage', () => {
       await edit({ limit: '25', name: 'Reverse Alignment' });
       await waitFor(() => expect(screen.getByTestId('ce-settings-status')).toHaveTextContent('Refused.'));
       expect(writes()).toEqual([`${WORKER}/admin/set-config`]);
+    });
+
+    it('can revert an accepted change while the post-save reload is failing', async () => {
+      renderPage();
+      await waitFor(() => expect(mockUpsertBootstrap).toHaveBeenCalled());
+      const save = screen.getByTestId(E2E_TESTIDS.SESSION_SETTINGS_SAVE);
+      const input = screen.getByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME);
+      fireEvent.change(input, { target: { value: 'Edited' } });
+      mockFetchBootstrap.mockRejectedValueOnce(new Error('Worker unreachable.'));
+      fireEvent.click(save);
+      fireEvent.change(input, { target: { value: 'Edit salon' } });
+      await waitFor(() => expect(screen.getByTestId('ce-settings-status')).toHaveTextContent('Settings saved.'));
+      expect(input).toHaveValue('Edit salon');
+      expect(save).toBeEnabled();
+      await act(async () => {
+        fireEvent.click(save);
+      });
+      expect(writes()).toEqual([`${WORKER}/admin/set-config`, `${WORKER}/admin/set-config`]);
     });
 
     it('says the settings saved when only reloading them fails', async () => {
@@ -708,6 +730,13 @@ describe('SessionSettingsPage', () => {
           'Settings saved. Reloading them failed: Worker unreachable.',
         ),
       );
+      const save = screen.getByTestId(E2E_TESTIDS.SESSION_SETTINGS_SAVE);
+      expect(save).toBeDisabled();
+      fireEvent.change(screen.getByTestId('ce-settings-ai-daily-limit'), { target: { value: '25' } });
+      await act(async () => {
+        fireEvent.click(save);
+      });
+      expect(writes()).toEqual([`${WORKER}/admin/set-config`, `${WORKER}/admin/set-limits`]);
     });
   });
 

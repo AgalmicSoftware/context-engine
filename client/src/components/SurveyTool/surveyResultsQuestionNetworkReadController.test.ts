@@ -6,6 +6,49 @@ import {
 } from './surveyResultsQuestionNetworkReadController';
 
 describe('surveyResultsQuestionNetworkReadController', () => {
+  it.each([
+    { order: ['a', 'b'], binding: 'a' },
+    { order: ['b', 'a'], binding: 'a' },
+    { order: ['a', 'b'], binding: '' },
+    { order: ['b', 'a'], binding: '' },
+  ])('selects the latest answer, including a clear, across overlapping buckets %j', async ({ order, binding }) => {
+    const args = {
+      netIdStr: '1',
+      questionReadSlugs: order,
+      ports: {
+        readQuestionBucket: (slug: string) => {
+          const newer = slug === 'a';
+          const responder = newer ? '0xabc' : '0xABC';
+          const value = newer ? '' : 'Agree';
+          return {
+            questions: { q: { type: 'binary', sessionSlug: binding || slug, sessionSlugExplicit: true } },
+            questionResponses: {
+              q: {
+                [responder]: { timestamp: newer ? 1 : 2, answer: { value } },
+                legacy: { timeStamp: newer ? 200 : 100, answer: { value } },
+                worker: { blockNumber: newer ? 1 : 2, answer: { value } },
+                [slug]: { answer: { value: 'Distinct' } },
+              },
+            },
+            questionResponsesMeta: {
+              q: {
+                [responder]: { bn: 4, li: newer ? 2 : 1 },
+                worker: { ts: 10, storageRefId: newer ? 'z' : 'y' },
+              },
+            },
+          };
+        },
+      },
+    };
+    const sync = runSurveyResultsQuestionNetworkReadController(args);
+    const asyncRead = await runSurveyResultsQuestionNetworkAsyncReadController(args);
+    for (const { result } of [sync, asyncRead]) {
+      expect(Object.keys(result.questionResponses.q)).toHaveLength(5);
+      const cleared = { answer: { value: '' } };
+      expect(result.questionResponses.q).toMatchObject({ '0xabc': cleared, legacy: cleared, worker: cleared });
+    }
+  });
+
   describe('hidden questions', () => {
     const bucket = {
       questions: {

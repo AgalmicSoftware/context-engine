@@ -446,6 +446,17 @@ async function probeDefaultPublicPreview(page, { timeoutMs, baseUrl, route } = {
     const nodes = document.head.querySelectorAll(selector);
     return nodes.length === 1 && nodes[0].getAttribute('content') === content;
   }), expected, { timeout: timeoutMs });
+  const badges = page.getByTestId('ce-about-practice-summary');
+  await badges.waitFor({ state: 'attached', timeout: timeoutMs });
+  const badge = badges.locator('img[src*="agent-village-badge"]');
+  await badge.scrollIntoViewIfNeeded({ timeout: timeoutMs });
+  const width = await badge.evaluate(async image => {
+    await image.decode();
+    return image.naturalWidth;
+  });
+  if (width > 160 || await badges.locator('img[src*="agent-village-wrapped/attachments/header.jpg"]').count()) {
+    throw new Error('Recognition must use the small Agent Village thumbnail');
+  }
   return [];
 }
 

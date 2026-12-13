@@ -1460,14 +1460,17 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
 
   // Whether leaving now would lose drafts: a list kept elsewhere would come back with its uploading drafts still
   // in it, and a draft whose save failed is only on this page.
-  holdsUnsavedDrafts = (): boolean =>
-    (this.state.isSubmitting && !!this.props.onDraftQuestionsChange) ||
-    (this.state.draftSaveFailed && this.serializeUnfinishedSurveyDraft() !== this._lastSavedUnfinishedSurveyJson);
+  holdsUnsavedDrafts = (): boolean => {
+    // Both an app link and a browser unload must decide before React renders a failed-save notice.
+    if (this._draftSaveTimer && !this.flushDraftToLocalStorage()) return true;
+    return (
+      (this.state.isSubmitting && !!this.props.onDraftQuestionsChange) ||
+      (this.state.draftSaveFailed && this.serializeUnfinishedSurveyDraft() !== this._lastSavedUnfinishedSurveyJson)
+    );
+  };
 
   handleDraftBeforeUnload = (event: BeforeUnloadEvent): void => {
-    // A React update for a failed save can land after this browser event has finished.
-    const saved = !this._draftSaveTimer || this.flushDraftToLocalStorage();
-    if (saved && !this.holdsUnsavedDrafts()) return;
+    if (!this.holdsUnsavedDrafts()) return;
     event.preventDefault();
     event.returnValue = '';
   };

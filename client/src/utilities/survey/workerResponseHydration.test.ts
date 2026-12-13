@@ -86,6 +86,52 @@ describe('workerCanonicalResponseHydration', () => {
     expect(listPage).toHaveBeenCalledTimes(requests);
   });
 
+  it.each([
+    [250, 1],
+    [500, 1],
+    [250, 4],
+  ])('indexes %i answers each for %i participants once on replay', (size, people) => {
+    const identity = resolveWorkerCanonicalCacheIdentity({ sessionConfig: workerConfig, sessionSlug: 'demo-sh' });
+    const rows = Array.from({ length: size * people }, (_, i) => ({
+      responder: 'Participant' + Math.floor(i / size),
+      questionId: 'Q' + (i % size),
+      timestamp: i + 1,
+      storageRefId: 'ref-' + i,
+      response: { answer: { value: 'A' } },
+    }));
+    const get = (cache: Record<string, unknown>, person = 0) =>
+      (cache['participant' + person] as { worker: { data: { questionResponses: typeof rows } } }).worker.data
+        .questionResponses;
+    const initial = mergeWorkerUserResponses({}, rows, identity);
+    const before = get(initial);
+    // Count cache key reads instead of timing work under Jest.
+    let visits = 0;
+    for (let person = 0; person < people; person++) {
+      get(initial, person).forEach((entry) => {
+        const id = entry.questionId;
+        Object.defineProperty(entry, 'questionId', {
+          get: () => {
+            visits += 1;
+            return id;
+          },
+          enumerable: true,
+        });
+      });
+    }
+    const replacement = { ...rows[4], questionId: 'q4', timestamp: 999, storageRefId: 'replacement' };
+    const merged = mergeWorkerUserResponses(initial, [replacement, ...rows.slice(1)], identity, new Set(['ref-0']));
+    expect(visits).toBeLessThanOrEqual(rows.length * 2);
+    for (let person = 1; person < people; person++) {
+      expect(get(merged, person)).toEqual(get(initial, person));
+    }
+    const after = get(merged);
+    expect(after).toHaveLength(size - 1);
+    expect(after[0]).toBe(before[1]);
+    expect(after[3].storageRefId).toBe('replacement');
+    expect(before[4].storageRefId).toBe('ref-4');
+    expect(after.at(-1)).toBe(before.at(-1));
+  });
+
   it('lists and reads without asking for the passkey when the page loads by itself', async () => {
     const listPage = listingOf(3, 500);
     const readBlob = jest.fn(readAnswer);

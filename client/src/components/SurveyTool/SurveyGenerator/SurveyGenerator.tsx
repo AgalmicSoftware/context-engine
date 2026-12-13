@@ -68,7 +68,6 @@ import {
   SPONSORED_GATE_STATES,
 } from '../../../utilities/web3/sponsoredAccess.js';
 import { resolveEncryptionGate } from '../../../utilities/crypto/encryptionGates.js';
-import { getEffectiveArweaveKey } from '../../../utilities/session/resourceKeys.js';
 import {
   requiresLitForSessionStorage,
   usesCloudflareSessionStorage,
@@ -160,7 +159,6 @@ type SurveyGeneratorGateMode = 'any' | 'all';
 type SurveyGeneratorNetwork = UnknownRecord & {
   id?: string | number | null;
 };
-type ResourceKeyProviderLike = string | UnknownRecord | null | undefined;
 type SurveyGeneratorLitHooks = UnknownRecord & {
   getKey?: (...args: unknown[]) => unknown;
   saveKey?: (...args: unknown[]) => Promise<unknown>;
@@ -350,6 +348,18 @@ const LazyCreateQuestionsAndSurveys = React.lazy(() => import('../CreateQuestion
 
 const GENERATOR_CONTEXT_CHARS = 20_000;
 
+// Upload receipts survive a later generation failure. A failed upload itself must be retryable.
+function saveOnce<T>(uploads: Map<string, Promise<T>>, key: string, upload: () => Promise<T>): Promise<T> {
+  const cached = uploads.get(key);
+  if (cached) return cached;
+  const request = upload().catch((error) => {
+    if (uploads.get(key) === request) uploads.delete(key);
+    throw error;
+  });
+  uploads.set(key, request);
+  return request;
+}
+
 export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {} as SurveyGeneratorProps) {
   const {
     provider,
@@ -415,7 +425,11 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
   const waitTimerRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
   const [surveyTitle, setSurveyTitle] = useState('');
   const [statementsToUpload, setStatementsToUpload] = useState<GeneratedSurveyStatement[]>([]);
-  const [showCreateSurvey, setShowCreateSurvey] = useState(false);
+  const [authoringSession, setAuthoringSession] = useState<{
+    key: string;
+    slug: string;
+    config: SurveyGeneratorSessionConfig;
+  } | null>(null);
   const [authoringGeneration, setAuthoringGeneration] = useState(0);
   const draftEditedRef = React.useRef(false);
   const [documentURLs, setDocumentURLs] = useState<string[]>([]);
@@ -436,6 +450,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
   const imagePickerInputRef = useRef<HTMLInputElement | null>(null);
   const additionalSourceIdRef = useRef(0);
   const sourceUploads = useRef(new Map<string, Promise<DocLibraryUploadResult>>());
+  const summaryUploads = useRef(new Map<string, ReturnType<typeof uploadMarkdownSummaryToArweave>>());
   const [saveExtraSourcesToDocLibrary, setSaveExtraSourcesToDocLibrary] = useState(false);
   const [saveDocAudience, setSaveDocAudience] = useState('self');
   const [showSaveDocAudienceMenu, setShowSaveDocAudienceMenu] = useState(false);
@@ -534,6 +549,19 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
     [resolvedSessionIdToken, resolvedSessionSlug],
   );
   const networkChainId = network?.id || null;
+  const sessionKey = JSON.stringify([
+    resolvedSessionSlug,
+    resolvedSessionIdHex,
+    docSaveSessionToken,
+    resolvedSessionConfig.corsWorkerUrl,
+    readCurrentWorkerHint(),
+  ]);
+  const destinationKey = JSON.stringify([sessionKey, account?.toLowerCase(), networkChainId]);
+  // Changing away and back also invalidates work started under the previous selection.
+  const generationVersion = useRef(0);
+  React.useLayoutEffect(() => {
+    generationVersion.current += 1;
+  }, [destinationKey]);
   const docSaveGate = useMemo(() => resolveDocUploadsGate(resolvedSessionConfig), [resolvedSessionConfig]);
   const usesCloudflareDocStorage = useMemo(
     () => usesCloudflareSessionStorage(resolvedSessionConfig, { resource: 'docsContext' }),
@@ -782,7 +810,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
     draftEditedRef.current = false;
     setAuthoringGeneration((generation) => generation + 1);
     setStatementsToUpload(statements);
-    setShowCreateSurvey(true);
+    setAuthoringSession({ key: sessionKey, slug: resolvedSessionSlug, config: resolvedSessionConfig });
     setSurveyTitle(surveyTitle);
     setDocumentURLs(docs);
 
@@ -1103,17 +1131,6 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
     const activeKeys = new Set(pending.flatMap(({ key, analysisKey }) => [key, analysisKey]));
     for (const key of uploads.keys()) if (!activeKeys.has(key)) uploads.delete(key);
 
-    // Keep completed and in-flight writes across retries, including failures later in generation.
-    const saveOnce = (key: string, upload: () => Promise<DocLibraryUploadResult>) => {
-      const cached = uploads.get(key);
-      if (cached) return cached;
-      const request = upload().catch((error) => {
-        if (uploads.get(key) === request) uploads.delete(key);
-        throw error;
-      });
-      uploads.set(key, request);
-      return request;
-    };
     const viewerUrl = (result: DocLibraryUploadResult, kind: string, name: string) =>
       buildSessionDocLibraryViewerUrlForGenerator({
         sessionToken: docSaveSessionToken,
@@ -1134,7 +1151,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
         buildDocLibrarySessionTags({ sessionIdHex: resolvedSessionIdHex }),
         source.type === 'photo' ? buildDocLibraryRoleTags({ role: DOC_LIBRARY_DOC_ROLES.PHOTO }) : [],
       );
-      const result = await saveOnce(key, () =>
+      const result = await saveOnce(uploads, key, () =>
         source.type === 'url'
           ? uploadDocLibraryUrlRecordForGenerator({
               ...uploadArgs,
@@ -1155,7 +1172,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
       const viewerUrls = [viewerUrl(result, kind, name)];
       if (analysis) {
         const filename = buildPhotoAnalysisFilename(source.name);
-        const attachment = await saveOnce(analysisKey, () =>
+        const attachment = await saveOnce(uploads, analysisKey, () =>
           uploadDocLibraryFileForGenerator({
             ...uploadArgs,
             file: new File([buildPhotoAnalysisMarkdown({ photoName: source.name, analysisText: analysis })], filename, {
@@ -1264,7 +1281,9 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!selectedQuestionTypes.length) return;
+    if (loading || !selectedQuestionTypes.length) return;
+    const version = generationVersion.current;
+    const stopped = () => abortedRef.current || version !== generationVersion.current;
     setError('');
     setNoneFound(false);
     setActiveAction('generate');
@@ -1290,7 +1309,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
 
         setIsTranscribing(true);
         const transcript = await transcribeAudio(audioFile, aiRequestOptions);
-        if (abortedRef.current) return;
+        if (stopped()) return;
         setIsTranscribing(false);
 
         content = (transcript || '').trim();
@@ -1301,6 +1320,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
           currentDocumentURLs.push(content);
           sourceTypeOverride = 'webpage';
           const fetched = await fetchContentFromURL(content, aiRequestOptions);
+          if (stopped()) return;
           const fetchedText = (fetched || '').trim();
           if (fetchedText.length < 50) {
             throw new Error(tr('Could not extract content from URL. Try pasting the article text directly.'));
@@ -1311,9 +1331,9 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
 
       extractedCharacters = content.length;
       const photoAnalysisBySourceId = await analyzeQueuedPhotoSources(effectiveSources);
-      if (abortedRef.current) return;
+      if (stopped()) return;
       const savedDocRefs = await saveQueuedSourcesToDocLibrary(effectiveSources, photoAnalysisBySourceId);
-      if (abortedRef.current) return;
+      if (stopped()) return;
       const savedDocRefsBySourceId = new Map(
         savedDocRefs
           .filter((entry: UploadedSourceDocRef) => entry?.sourceId)
@@ -1342,6 +1362,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
             nonPhotoSources as Array<{ type: 'url' | 'file'; value: string | File; name: string }>,
             aiRequestOptions,
           );
+          if (stopped()) return;
           if (additionalContent.text) additionalContentSections.push(additionalContent.text.trim());
           extractedCharacters += additionalContent.extractedCharacters;
           if (additionalContent.skipped.length) {
@@ -1401,7 +1422,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
           style: 'reading-group',
           ...aiRequestOptions,
         });
-        if (abortedRef.current) return;
+        if (stopped()) return;
 
         sourceForQuestions = md;
 
@@ -1409,24 +1430,24 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
         // summary marked for encryption stays off Arweave rather than going up as plain text.
         if (uploadSummaryToArweave && !encryptSummary) {
           try {
-            // We do NOT block on loginComplete here; the worker handles the upload wallet.
-            const arweaveKey = await getEffectiveArweaveKey({
-              sessionSlug: resolvedSessionSlug || '',
-              sessionConfig: resolvedSessionConfig,
-              context: { account, providerLike: provider as ResourceKeyProviderLike, chainId: network?.id },
-            });
-            const { url } = await uploadMarkdownSummaryToArweave(md, {
-              sessionSlug: resolvedSessionSlug || '',
-              sessionConfig: resolvedSessionConfig,
-              arweaveJwk: arweaveKey?.arweaveJwk || '',
-              context: { account, providerLike: provider, chainId: network?.id },
-            });
-            if (abortedRef.current) return;
+            // Keep just the latest receipt. The uploader resolves the Arweave key for this destination.
+            const uploads = summaryUploads.current;
+            const key = JSON.stringify([destinationKey, md]);
+            if (!uploads.has(key)) uploads.clear();
+            const { url } = await saveOnce(uploads, key, () =>
+              uploadMarkdownSummaryToArweave(md, {
+                sessionSlug: resolvedSessionSlug || '',
+                sessionConfig: resolvedSessionConfig,
+                context: { account, providerLike: provider, chainId: network?.id },
+              }),
+            );
+            if (stopped()) return;
 
             if (url) {
               finalDocUrls.unshift(url);
             }
           } catch (uploadErr) {
+            if (stopped()) return;
             cacheLog.error('Summary upload failed:', uploadErr);
             // We don't abort the whole process; just warn and proceed with questions
             setError(tr('Warning: Summary upload failed, but generating questions...'));
@@ -1444,7 +1465,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
         },
         count,
       );
-      if (abortedRef.current) return;
+      if (stopped()) return;
 
       // 5. Spawn Survey Tool
       // This updates state.documentURLs, which CreateQuestionsAndSurveys picks up
@@ -1452,12 +1473,13 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
         if (shouldClearAdditionalUrlInput) clearSubmittedUrl();
       }
     } catch (err: unknown) {
-      if (!abortedRef.current) {
+      if (!stopped()) {
         if ((err as { code?: unknown } | null | undefined)?.code === CONTEXT_SAVE_LOGIN_REQUIRED_CODE) return;
         setError(getSurveyGeneratorErrorMessage(err, tr('Generation failed.')));
       }
     } finally {
       if (!abortedRef.current) {
+        if (version !== generationVersion.current) setError(tr('The signed-in account or session changed.'));
         setLoading(false);
         setActiveAction('');
         setIsTranscribing(false);
@@ -1467,12 +1489,14 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
   }
 
   function renderCreateSurveyComponent() {
-    if (!showCreateSurvey || statementsToUpload.length === 0) return null;
+    if (!authoringSession || statementsToUpload.length === 0) return null;
+    const sameSession = authoringSession.key === sessionKey;
+    const config = sameSession ? resolvedSessionConfig : authoringSession.config;
     const preformedSurvey = effectiveSurveyTitle ? { title: effectiveSurveyTitle } : null;
-    const resolvedContracts = (resolvedSessionConfig?.contracts || {}) as UnknownRecord;
+    const resolvedContracts = (config.contracts || {}) as UnknownRecord;
 
     return (
-      <div className={styles.createSurveyContainer}>
+      <div className={styles.createSurveyContainer} hidden={isExplorerViewMode || !sameSession}>
         <Suspense fallback={<div className={styles.viewModeEmptyState}>{tr('Loading question authoring...')}</div>}>
           <LazyCreateQuestionsAndSurveys
             key={authoringGeneration}
@@ -1484,9 +1508,9 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
             preformedSurvey={preformedSurvey}
             account={account}
             loginComplete={loginComplete}
-            sessionConfig={resolvedSessionConfig}
+            sessionConfig={config}
             contracts={resolvedContracts}
-            activeSessionSlug={resolvedSessionSlug}
+            activeSessionSlug={authoringSession.slug}
             provider={provider}
             network={network}
             toggleLoginModal={toggleLoginModal}
@@ -1495,7 +1519,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
             litHooks={scopedLitHooks}
             onUploadComplete={(surveyHash: unknown) => {
               draftEditedRef.current = false;
-              setShowCreateSurvey(false);
+              setAuthoringSession(null);
               setStatementsToUpload([]);
               setSurveyTitle('');
               setDocumentURLs([]);
@@ -2298,10 +2322,10 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
               </div>
             )}
           </div>
-
-          {showCreateSurvey && renderCreateSurveyComponent()}
         </>
       )}
+      {/* A generated editor owns its unsaved edits. Keep it mounted when the library is visible. */}
+      {renderCreateSurveyComponent()}
     </div>
   );
 }

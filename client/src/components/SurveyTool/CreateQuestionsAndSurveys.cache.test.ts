@@ -26,6 +26,7 @@ import {
   sanitizeDocumentUrls,
   selectManagedNetBucketSnapshot,
 } from './CreateQuestionsAndSurveys.cacheTestUtils';
+import { listenForAppLinks } from '../../utilities/ui/appLinks';
 import { notify } from '../../utilities/ui/notify.js';
 
 describe('CreateQuestionsAndSurveys managed cache reads', () => {
@@ -531,6 +532,48 @@ describe('CreateQuestionsAndSurveys managed cache reads', () => {
         else Reflect.deleteProperty(target, key);
       }
       jest.useRealTimers();
+    }
+  });
+
+  it.each(['saved', 'conflict', 'quota'])('checks the last edit on an immediate app link (%s)', (outcome) => {
+    const form = makeInstance({ activeSessionSlug: 'alpha' });
+    form.updateSurveyHash = jest.fn();
+    form.loadBookmarksIntoState = jest.fn();
+    form.updateNeedsNetworkSwitch = jest.fn();
+    const key = buildCreateSurveyDraftStorageKey('alpha');
+    form.componentDidMount();
+    const save = jest.spyOn(Storage.prototype, 'setItem');
+    const scroll = jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    const stop = listenForAppLinks();
+    const originalUrl = window.location.href;
+    const posts = document.createElement('a');
+    posts.dataset.appLink = '';
+    posts.href = '/posts';
+    document.body.appendChild(posts);
+    // When the app defers to browser navigation, keep jsdom on the page.
+    window.addEventListener('click', (event) => event.preventDefault(), { once: true });
+    try {
+      if (outcome === 'conflict') localStorage.setItem(key, JSON.stringify({ title: 'Other tab' }));
+      if (outcome === 'quota')
+        save.mockImplementation(() => {
+          throw new DOMException('Storage full', 'QuotaExceededError');
+        });
+      form.handleTitleChange({ target: { value: 'Last edit' } });
+      // The route decision cannot wait for React's failed-save notice.
+      form.setState = jest.fn();
+      posts.click();
+      expect(window.location.href).toBe(outcome === 'saved' ? posts.href : originalUrl);
+      expect(form.state.title).toBe('Last edit');
+      expect(JSON.parse(localStorage.getItem(key) || '{}').title).toBe(
+        outcome === 'saved' ? 'Last edit' : outcome === 'conflict' ? 'Other tab' : undefined,
+      );
+    } finally {
+      stop();
+      posts.remove();
+      window.history.replaceState({}, '', originalUrl);
+      scroll.mockRestore();
+      form.componentWillUnmount();
+      save.mockRestore();
     }
   });
 

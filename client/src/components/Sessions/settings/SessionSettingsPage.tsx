@@ -428,7 +428,8 @@ const SessionSettingsPage = ({
 
   // The page's limits (the AI one) merge through set-limits, so a limit
   // changed since this page loaded stays.
-  const saveToWorker = async ({ limits, ...patch }: Record<string, unknown>) => {
+  const saveToWorker = async ({ patch: { limits, ...patch }, after }: SessionSettingsSave) => {
+    const startedAt = latestRead.current;
     setStatus(tr('Saving…'));
     const limitsError = await saveSessionSettings({
       workerOrigin,
@@ -440,14 +441,20 @@ const SessionSettingsPage = ({
       provider,
       chainId: Number(network?.id || 1) || 1,
     });
+    if (!mounted.current || latestRead.current !== startedAt) return;
     const outcome = limitsError
       ? tr('Other settings saved. The AI limit wasn’t: {error}', { error: limitsError })
       : tr('Settings saved.');
+    // On a partial save the unsaved AI limit stays as typed, ready to save again.
+    const reload = refresh(draft, !!limitsError);
+    const read = latestRead.current;
     try {
-      // On a partial save the unsaved AI limit stays as typed, ready to save again.
-      await refresh(draft, !!limitsError);
-      setStatus(outcome);
+      await reload;
+      if (mounted.current && read === latestRead.current) setStatus(outcome);
     } catch (error) {
+      if (!mounted.current || read !== latestRead.current) return;
+      // The write was acknowledged. Rebase edits made during it against the fields that actually saved.
+      adopt(limitsError ? { ...after, limits: saved?.limits } : after, draft, !!limitsError);
       const reason = error instanceof Error && error.message ? error.message : tr('reload the page');
       setStatus(`${outcome} ${tr('Reloading them failed: {reason}', { reason })}`);
     }
@@ -506,7 +513,7 @@ const SessionSettingsPage = ({
     if (saving || !result || !Object.keys(result.patch).length || conflicts.length || chainBlocker) return;
     setSaving(true);
     try {
-      await (onChain ? saveOnChain(result) : saveToWorker(result.patch));
+      await (onChain ? saveOnChain(result) : saveToWorker(result));
     } catch (error) {
       const message = error instanceof Error ? error.message : tr('Saving failed.');
       setStatus(describeWorkerModeError(message, draft.sessionModeProfile) || message);
