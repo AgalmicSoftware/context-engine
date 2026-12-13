@@ -604,9 +604,10 @@ The core session metadata:
 - session ID, which the page generates
 - chain-backed profiles only: the network, from **Registry network**. Contract
   defaults and `blockLimits.start` (the current chain head) are filled in for you.
-- optional **Logo** (stored as `sessionHeaderImg`), drawn beside the session's
-  title on its page, with the title as its alt text, and on `/admin`; nothing is
-  drawn when there is none or it fails to load. It takes a URL, a pasted picture
+- optional **Logo** (stored as `sessionHeaderImg`), drawn at the top left of
+  the session's pages in place of the Context Engine logo, still the link home,
+  and on `/admin`; the Context Engine logo stays when there is none or it fails
+  to load. It takes a URL, a pasted picture
   or an uploaded file. Arweave-backed sessions upload the file with their metadata; a Session Worker session keeps it in its config, shrunk in the browser to at most 1,200 px and 100 KB, and the page says so if a picture can't be made that small
 
 AI configuration also lives in the session metadata draft:

@@ -143,6 +143,11 @@ readable quote labels.
 Public profile section switchers use opaque muted text for their inactive labels
 and dividers, retaining readable contrast on the white canvas.
 
+In every theme, a session's own pages draw the session's Logo in the Context
+Engine logo's place at the top left, still the link home. It is drawn whole and
+in its own colours (no theme opacity, blend or filter), as tall as the logo's
+box, in a box at most 2.4 times that height and a quarter of the screen wide.
+
 The `minimal-app` layout profile centers session titles and their info controls in opaque dark-gray text,
 using the same title margins, collapse height, and submit-rail offsets as Context
 Engine, with the shared five-second fade and hover/focus reveal. Loading labels
