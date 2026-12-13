@@ -224,3 +224,37 @@ test('the submission receipt retains the complete snapshot for cache updates', a
   expect(receipt.__ceQuestionResponses).toEqual(changes);
   expect(receipt.__ceSurveyResponse.responses).toEqual([row(Q1, 'A2'), row(Q2, 'B1')]);
 });
+
+test('editing a legacy terminal survey recovers prior unlisted answers from raw question pointers', async () => {
+  const h = setup();
+  const encrypted = { questionID: Q2, answer: { encryptedPortion: 'opaque', value: '*' } };
+  await h.submit([row(Q1, 'A1'), encrypted]);
+  // The last terminal write replaced the whole snapshot with just its own IDs.
+  h.payloads.set(h.pointers.get(SID), JSON.stringify({ source: 'contextEngine-cc', questionIds: [Q1], responseCount: 1 }));
+  h.methods.getSurveyDataById = async () => ({ questionIDs: [Q1, Q2, ethers.utils.id('unanswered')] });
+  h.readPointer.mockClear();
+  await h.submit([row(Q1, 'A2')]);
+  expect(h.readPointer).toHaveBeenCalledWith(ACCOUNT, Q2, { blockTag: 'latest' });
+  expect(h.stored().responses).toEqual([row(Q1, 'A2'), encrypted]);
+  expect(h.stored()).not.toHaveProperty('questionIds');
+  expect(h.stored()).not.toHaveProperty('responseCount');
+  expect((await h.latest()).responses).toEqual([row(Q1, 'A2'), encrypted]);
+});
+
+test.each(['no pointer', 'wrong row', 'failed read'])(
+  'cannot overwrite an incomplete legacy terminal snapshot (%s)',
+  async (failure) => {
+    const h = setup();
+    await h.submit([row(Q1, 'A1'), row(Q2, 'B1')]);
+    h.payloads.set(h.pointers.get(SID), JSON.stringify({ source: 'contextEngine-cc', questionIds: [Q2] }));
+    h.methods.getSurveyDataById = async () => ({ questionIDs: [Q1, Q2] });
+    if (failure === 'no pointer') h.pointers.delete(Q2);
+    if (failure === 'wrong row') h.payloads.set(h.pointers.get(Q2), JSON.stringify(row(Q1, 'wrong')));
+    if (failure === 'failed read') h.payloads.delete(h.pointers.get(Q2));
+    h.upload.mockClear();
+    h.send.mockClear();
+    await expect(h.submit([row(Q1, 'A2')])).rejects.toThrow(/retry/i);
+    expect(h.upload).not.toHaveBeenCalled();
+    expect(h.send).not.toHaveBeenCalled();
+  },
+);

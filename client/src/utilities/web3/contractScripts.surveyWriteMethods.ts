@@ -8,6 +8,7 @@ type WriteMethods = ThisType<SurveyWriteContext> & Record<string, (...args: neve
 import { resolveSessionCapabilityProjection } from '../session/sessionCapabilityProjection';
 import { resolveWorkerCanonicalSessionIdHex } from '../session/sessionWorkerDiscovery';
 import { readStoredAnswersUploadProblem } from '../survey/answerSizeBudget';
+import { recoverTerminalSnapshot } from '../../../../shared/questions/surveySnapshot.mjs';
 import { mergeSurveyResponseSnapshot } from '../survey/surveyResponseSnapshot';
 import { tr } from '../i18n/translate';
 
@@ -651,13 +652,13 @@ export const createContractScriptsSurveyWriteMethods = <
         try {
           // The pointer first: a save landing between these reads is then seen as a change.
           const pointer = await readSurveyPointer();
-          const stored = await this.getSurveyResponse('none', userAddress, hashedSurveyId, cfg, {
-            throwOnError: true,
-            rawPayload: true,
-            forceArweaveFetch: true,
-            blockTag: 'latest',
+          const raw = { throwOnError: true, rawPayload: true, forceArweaveFetch: true, blockTag: 'latest' } as const;
+          const stored = await this.getSurveyResponse('none', userAddress, hashedSurveyId, cfg, raw);
+          const snapshot = await recoverTerminalSnapshot(stored, questionResponses, {
+            readSurvey: () => this.getSurveyDataById('none', hashedSurveyId, cfg, { throwOnFailure: true, skipDecrypt: true }),
+            readAnswer: (id) => this.getResponse('none', userAddress, id, cfg, raw),
           });
-          surveyResponse = mergeSurveyResponseSnapshot(stored, submittedSurveyResponse, questionResponses);
+          surveyResponse = mergeSurveyResponseSnapshot(snapshot, submittedSurveyResponse, questionResponses);
           mergedFromPointer = pointer;
         } catch (cause: unknown) {
           throw Object.assign(
