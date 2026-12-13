@@ -323,11 +323,12 @@ export const compareAnswers = ({
     differencesById.set(lower(question.id), { fields: differences, prompt: question.prompt });
     return asked;
   });
-  const questions = [...definitions, ...askedQuestions]
-    .map(normalizeFidelityQuestion)
-    .filter(Boolean)
-    .filter((question, index, list) => list.findIndex((other) => other.id === question.id) === index);
-  const questionMap = new Map(questions.map((question) => [question.id, question]));
+  const questionMap = new Map();
+  for (const definition of [...definitions, ...askedQuestions]) {
+    const question = normalizeFidelityQuestion(definition);
+    if (question && !questionMap.has(question.id)) questionMap.set(question.id, question);
+  }
+  const questions = [...questionMap.values()];
   const promptOf = new Map([...exportQuestions, ...askedQuestions].map((question) => [lower(question.id), text(question.prompt)]));
 
   const { answers } = collectSessionFidelityData({ questions: exportQuestions, payloads: resultsResponseRows(resultsExport) });

@@ -8,6 +8,7 @@ import {
 import {
   buildQuestionPrompt,
   normalizeAnswer,
+  normalizeConfidence,
   normalizeForCanonicalPolarity,
 } from './normalize.mjs';
 import {
@@ -401,11 +402,8 @@ export const validateRuns = (runsFile, {
     if (run.normalizedAnswer !== null && !ANSWER_VALUES.includes(run.normalizedAnswer)) {
       errors.push(`${base}.normalizedAnswer must be Agree, Unsure, Disagree, or null`);
     }
-    if (run.confidence !== null && run.confidence !== undefined) {
-      const confidence = Number(run.confidence);
-      if (!Number.isFinite(confidence) || confidence < 0 || confidence > 1) {
-        errors.push(`${base}.confidence must be between 0 and 1`);
-      }
+    if (run.confidence != null && normalizeConfidence(run.confidence) === null) {
+      errors.push(`${base}.confidence must be between 0 and 1`);
     }
     if (requireRunIds) requireString(errors, run.runId, `${base}.runId`);
     if (run.runId) {

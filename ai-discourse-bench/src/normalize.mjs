@@ -9,8 +9,8 @@ export const normalizeAnswer = (value) => {
   return null;
 };
 
-const normalizeConfidence = (value) => {
-  const confidence = Number(value);
+export const normalizeConfidence = (value) => {
+  const confidence = typeof value === 'string' && value.trim() ? Number(value) : value;
   return Number.isFinite(confidence) && confidence >= 0 && confidence <= 1
     ? confidence
     : null;

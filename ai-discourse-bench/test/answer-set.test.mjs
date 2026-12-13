@@ -209,6 +209,7 @@ test('structured output asks for each type’s own answer shape', () => {
   const answerSchema = (question, order = []) => answerJsonSchema({ question, order }).schema.properties.answer;
   assert.deepEqual(answerSchema(questions.qs, [1, 0, 2]), { type: 'string', enum: ['e/acc', 'd/acc', 'PauseAI'] });
   assert.equal(answerSchema(questions.qm, [0, 1, 2, 3]).type, 'array');
+  assert.equal(answerSchema(questions.qm, [0, 1, 2, 3]).maxItems, 2);
   assert.deepEqual(answerSchema(questions.qr), { type: 'integer', minimum: 0, maximum: 10 });
   assert.deepEqual(answerSchema(questions.qq, [0, 1, 2]), { type: 'array', minItems: 3, maxItems: 3, items: { type: 'integer' } });
   assert.deepEqual(answerSchema(questions.qb), { type: 'string', enum: ['Agree', 'Unsure', 'Disagree'] });
@@ -429,5 +430,39 @@ test('resume maps raw allocations back to current canonical order even when the 
   assert.deepEqual(resumed.rows[0].answer, (await ask(options, 'seed1')).rows[0].answer);
   for (const bad of [{ rawAnswer: null }, { presentedOptions: ['Buses', 'Roads'] }, { rawAnswer: [9, 9] }]) {
     assert.equal((await ask(options, 'seed1', [{ ...first.rows[0], ...bad }])).resumedRows, 0);
+  }
+});
+
+test('Agent question lists keep their answer shapes, limits and scale in a mock run', async () => {
+  const questionSet = readQuestionSet({ questions: [
+    { questionId: 'b', questionType: 'binary', prompt: 'Agree?' },
+    { questionId: 'c', questionType: 'multichoice', prompt: 'Which?', options: ['A', 'B', 'C'], maxSelections: 2 },
+    { questionId: 's', questionType: 'single_select', prompt: 'Pick one', choices: [{ label: 'A' }, { label: 'B' }] },
+    { questionId: 'r', questionType: 'rating', prompt: 'Rate it', scale: { min: -1, max: 1, step: 0.25 } },
+    { questionId: 'q', questionType: 'quadratic', prompt: 'Allocate', options: ['A', 'B'], voiceCredits: 1 },
+    { questionId: 'f', questionType: 'freeform', prompt: 'Comments?' },
+    { questionId: 'x', questionType: 'ranking', prompt: 'Rank' },
+    { questionId: 'y', questionType: 'quadratic', prompt: 'Invalid', options: ['A', '', 'B'] },
+  ] });
+  assert.deepEqual(questionSet.skipped, { invalid: 1, unsupported: 1, locked: 0 });
+  assert.deepEqual(questionSet.questions.map(q => q.type), ['binary', 'multichoice', 'multichoice', 'rating', 'quadratic', 'freeform']);
+  const { s, c } = byId(questionSet);
+  assert.deepEqual(s.options, ['A', 'B']);
+  assert.equal(s.singleSelect, true);
+  assert.equal(answerJsonSchema({ question: c, order: [1, 2, 0] }).schema.properties.answer.maxItems, 2);
+  const result = await runAnswerSet({ questionSet, modelRoster: roster, repeats: 1 });
+  assert.equal(result.rows.length, 12);
+  for (const row of result.rows) {
+    const q = byId(questionSet)[row.questionId];
+    assert.equal(normalizeAnswerValue(q, row.answer).ok, true, q.id);
+  }
+});
+
+test('missing or malformed confidence stays unknown across question types, and numeric zero stays measured', () => {
+  for (const [type, answer] of [['binary', 'Agree'], ['rating', 5]]) {
+    for (const [confidence, expected] of [[null, null], ['', null], [' ', null], [false, null], [[], null], [0, 0], ['0.4', 0.4]]) {
+      const parsed = parseAnswerOutput({ rawText: JSON.stringify({ answer, confidence }), question: { type }, variant: 'canonical', order: [] });
+      assert.equal(parsed.confidence, expected, type + ' ' + JSON.stringify(confidence));
+    }
   }
 });

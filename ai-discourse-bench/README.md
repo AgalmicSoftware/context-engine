@@ -366,7 +366,9 @@ node ./bin/ai-discourse-bench.mjs answer \
 ```
 
 `--questions` takes the Results screen's **JSON: Questions + Responses**
-download, a plain list of questions, or this benchmark's own bank. Questions
+download, a plain list of questions, or this benchmark's own bank. Lists
+can use Agent HTTP's `questionId` and `questionType` fields. Multiple-choice
+limits apply to the structured output schema and to reply validation. Questions
 whose text the export couldn't read (shown as `[encrypted]`) are skipped, but a
 gated question you could read is asked like any other: its text goes to the
 model provider, so remove it from the file first if it shouldn't. Older `poll`

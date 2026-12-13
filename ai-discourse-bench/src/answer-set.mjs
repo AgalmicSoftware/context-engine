@@ -8,7 +8,9 @@ import {
   normalizeAnswerValue,
   optionsOf,
   ratingScaleFor,
+  selectionLimit,
 } from '../../shared/questions/answerValue.mjs';
+import { normalizeOptions, normalizeQuestionType, questionSelectionLimit } from '../../shared/questions/questionFields.mjs';
 import { getVoiceCredits, validateQuadraticQuestion } from '../../shared/questions/quadraticAllocation.mjs';
 import {
   ANSWER_SET_PROMPT_VERSION,
@@ -21,7 +23,7 @@ import {
 import { callOpenAiCompatibleChat, getProviderConfig } from './adapters/openai-compatible.mjs';
 import { assertConsistentDeployments } from './deployment-identity.mjs';
 import { assertSafeUniqueIdentifiers, isSafeIdentifier } from './identifiers.mjs';
-import { normalizeForCanonicalPolarity, parseModelAnswer, recoverFinalAnswer } from './normalize.mjs';
+import { normalizeConfidence, normalizeForCanonicalPolarity, parseModelAnswer, recoverFinalAnswer } from './normalize.mjs';
 import { hashJson, sha256 } from './provenance.mjs';
 
 const nowIso = () => new Date().toISOString();
@@ -49,15 +51,20 @@ const toAnswerableQuestion = (item) => {
       : { skip: 'invalid' };
   }
   if (isLocked(item)) return { skip: 'locked' };
-  const declared = text(item.type || 'freeform').toLowerCase();
+  const declared = text(item.questionType || item.type || item.kind || item.responseType).toLowerCase();
   // Older sessions stored choices as `poll`, single choice unless marked otherwise, as the web client reads them.
-  const type = declared === 'poll' ? 'multichoice' : declared;
-  if (!['binary', 'rating', 'multichoice', 'quadratic', 'freeform'].includes(type)) return { skip: 'unsupported' };
+  const type = declared === 'poll' ? 'multichoice' : normalizeQuestionType(item, declared ? '' : 'freeform');
+  if (!type) return { skip: 'unsupported' };
   const prompt = text(item.prompt);
   if (!id || !prompt) return { skip: 'invalid' };
   const question = { ...item, id, type, prompt };
-  if (declared === 'poll' && item.singleSelect !== false && item.singleChoice !== false) question.singleSelect = true;
-  if (type === 'multichoice' && optionsOf(question).length < 2) return { skip: 'invalid' };
+  if (type === 'rating' && !item.ratingScale && item.rating_scale) question.ratingScale = item.rating_scale;
+  if (type === 'multichoice') {
+    question.options = normalizeOptions(item);
+    if (question.options.length < 2) return { skip: 'invalid' };
+    const legacyPoll = declared === 'poll' && item.singleSelect !== false && item.singleChoice !== false;
+    if (legacyPoll || questionSelectionLimit(item) === 1) question.singleSelect = true;
+  }
   if (type === 'quadratic' && validateQuadraticQuestion(question)) return { skip: 'invalid' };
   return question;
 };
@@ -169,8 +176,8 @@ const instructionsFor = (question, variant, order) => {
       };
     }
     case 'multichoice': {
-      const max = Number(question.maxSelections);
-      const single = isSingleSelect(question);
+      const max = selectionLimit(question);
+      const single = max === 1;
       return {
         shape: single ? '"<exact text of one option>"' : '["<exact text of an option>", ...]',
         lines: [
@@ -178,7 +185,7 @@ const instructionsFor = (question, variant, order) => {
           ...shown.map((option) => `- ${quoted(option)}`),
           single
             ? 'Choose exactly one option and answer with its exact text.'
-            : `Choose every option that applies${Number.isInteger(max) && max > 0 ? `, at most ${max}` : ''}, and answer with a JSON array of their exact texts.`,
+            : `Choose every option that applies${max !== null ? `, at most ${max}` : ''}, and answer with a JSON array of their exact texts.`,
         ],
       };
     }
@@ -230,10 +237,12 @@ const answerSchemaFor = (question, order) => {
       const { min, max, step } = ratingScaleFor(question);
       return { type: Number.isInteger(min) && Number.isInteger(step) ? 'integer' : 'number', minimum: min, maximum: max };
     }
-    case 'multichoice':
-      return isSingleSelect(question)
+    case 'multichoice': {
+      const max = selectionLimit(question);
+      return max === 1
         ? { type: 'string', enum: shown }
-        : { type: 'array', minItems: 1, items: { type: 'string', enum: shown } };
+        : { type: 'array', minItems: 1, ...(max ? { maxItems: max } : {}), items: { type: 'string', enum: shown } };
+    }
     case 'quadratic':
       return { type: 'array', minItems: shown.length, maxItems: shown.length, items: { type: 'integer' } };
     default:
@@ -256,11 +265,6 @@ export const answerJsonSchema = ({ question, order }) => ({
     },
   },
 });
-
-const readConfidence = (value) => {
-  const number = Number(value);
-  return Number.isFinite(number) && number >= 0 && number <= 1 ? number : null;
-};
 
 // Maps an answer given in the variant's terms back to the question's own.
 const toCanonical = (question, variant, order, value) => {
@@ -299,7 +303,7 @@ export const parseAnswerOutput = ({ rawText, question, variant, order }) => {
     return {
       answer: checked.ok ? checked.value : null,
       rawAnswer: object.answer,
-      confidence: readConfidence(object.confidence),
+      confidence: normalizeConfidence(object.confidence),
       rationale: text(object.rationale),
       parseError: checked.ok ? '' : checked.error,
     };
@@ -340,8 +344,7 @@ const mockAnswerValue = ({ question, order, hash }) => {
     }
     case 'multichoice': {
       const first = shown[hash % shown.length];
-      const max = Number(question.maxSelections);
-      if (isSingleSelect(question) || max === 1) return first;
+      if (isSingleSelect(question)) return first;
       return [...new Set([first, shown[(hash >>> 4) % shown.length]])];
     }
     case 'quadratic': {
