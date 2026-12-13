@@ -45,6 +45,15 @@ function fixtureManifest() {
   };
 }
 
+test('hosted and release CI check live Results drift alongside benchmark publication', () => {
+  const manifest = loadGateManifest();
+  for (const name of ['hosted', 'release']) {
+    const scripts = manifest.profiles[name].flatMap(key => manifest.gates[key].commands.map(c => c.args.at(-1)));
+    assert.ok(scripts.includes('check:ai-discourse-bench-results-sync'), name);
+    assert.ok(scripts.includes('check:ai-discourse-bench-publication'), name);
+  }
+});
+
 test('CI installs the MCP lockfile dependencies before running its packed executable gate', () => {
   const manifest = loadGateManifest();
   const source = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');

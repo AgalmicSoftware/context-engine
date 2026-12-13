@@ -6,6 +6,8 @@ All notable changes to this project will be documented in this file.
 
 ### Site
 
+- Publishing keeps newer drafts, including edits made in another tab. A second click during setup no longer starts another publication. Changing accounts releases the editor for a new attempt.
+- Both Results modes wait for saved badge filters before allowing downloads. Cleared allocations drop out of counts, rankings and exported summaries.
 - Each session keeps its own survey draft. Answering part of a survey leaves the other questions in place, and a later edit to another question no longer undoes a standalone edit or clear in Compare.
 - Results waits for badge filters to finish before export and offers a retry when a lookup fails. Template downloads fit the import limit, and setup detects questions that would overwrite one another before publishing.
 - Session Settings keeps unpublished questions and edits made during Save, including after a partial save. A template export includes file names even when Context is closed. Admin group loads ignore replies for an earlier selection.
@@ -17,6 +19,8 @@ All notable changes to this project will be documented in this file.
 
 ### Session Worker and analysis
 
+- Large chat histories restore in batches independent of the file upload limit. Use an updated Worker to restore these backups. Restart a download if the Worker or recovery key changes.
+- AI Views gives each selected question up to two answers before prioritizing people missing from the sample. Drafts that already exceed the storage limit skip generation.
 - Above 80 questions, analysis chooses questions for participant coverage before sampling answers. Missing response data stops generation, build status errors stay visible, and a timed-out model request is cancelled.
 - Backups keep the latest 5,000 chats and check for missing or interrupted payloads. Resuming a restore repairs the chat index even when the messages already arrived.
 - Deployment reuses existing account hostnames and reads the release manifest once per attempt. A temporary lookup failure can be retried with the same deployment ID.
@@ -26,6 +30,9 @@ All notable changes to this project will be documented in this file.
 
 ### MCP, terminal and benchmark
 
+- Topic maps distinguish author tags from inferred session tags. Failed submissions and withdrawals update the next action shown to participants.
+- The terminal preserves complete transaction IDs and reuses individual answer lookups. Rating shortcuts still work and invalid values are rejected before submission.
+- Wording includes Unsure answers to unpaired prompts. The full benchmark runner budgets for retries and skips completed calls when resuming. Concurrent report publishers preserve each other's manifest entries.
 - Hosted answers keep their revision order when writes or replies finish out of order. MCP checks for answers made in the browser after a sign-in link. Personal analysis cards require a complete answer history.
 - Progress and Results agree when all quadratic allocations are cleared. MCP reads numeric selection limits stored as strings. Terminal submissions accept multiple choices with `--choices-json`.
 - The benchmark preview loads each dataset once and formats raw JSON on demand. The site checks the same size limits as the publisher and keeps working when an optional edition is unavailable.
