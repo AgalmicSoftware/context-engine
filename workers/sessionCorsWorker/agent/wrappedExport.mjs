@@ -1,5 +1,6 @@
 import { quoteCsvCell } from '../../../shared/csv/quoteCell.mjs';
-import { safeString, lower, safeJsonParse, nowIsoOrCurrent as nowIso, sanitizeSessionSlug } from './runtimePrimitives.mjs';
+import { readKvRecords } from './kvReadHelpers.mjs';
+import { sha256Hex, safeString, lower, safeJsonParse, nowIsoOrCurrent as nowIso, sanitizeSessionSlug } from './runtimePrimitives.mjs';
 import { loadSubmittedResultRecords, selectCurrentSubmittedAnswers } from './submittedResults.mjs';
 import { AGENT_ONLY_ANSWER_EVENT_KV_PREFIX, AGENT_ONLY_ANSWER_STATE_KV_PREFIX, AGENT_ONLY_VOTE_EVENT_KV_PREFIX, AGENT_ONLY_HUMAN_VOTE_EVENT_KV_PREFIX, AGENT_ONLY_WRAPPED_IMAGE_KV_PREFIX, AGENT_ONLY_ATTEMPT_EVENT_KV_PREFIX, AGENT_ONLY_PRINCIPAL_ID_SALT, hmacSha256Hex, normalizeAgentOnlyRunId } from './wrappedCore.mjs';
 import { loadWrappedStatements } from './wrappedStatements.mjs';
@@ -14,11 +15,15 @@ export async function agentOnlyPrincipalId(env = {}, telegramUserId = '') {
   return `cep_${(await hmacSha256Hex(safeString(telegramUserId), salt)).slice(0, 24)}`;
 }
 
-export async function readKvJson(env = {}, key = '') {
-  const kv = env?.AGENT_ACTION_KV;
-  if (!key || !kv || typeof kv.get !== 'function') return null;
-  const parsed = safeJsonParse(await kv.get(key), null);
-  return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+// Keep export order and bound each KV call to one batch. Missing or
+// unreadable rows must not silently disappear from the requested history.
+function readExportRecords(env, entries, { summary = false, answerEvent = false } = {}) {
+  return readKvRecords(env.AGENT_ACTION_KV, entries.map(entry => entry.key), raw => {
+    const record = safeJsonParse(raw, null);
+    if (safeString(record?.telegramUserId) && (!answerEvent || safeString(record.questionId))) return record;
+    if (summary) return {};
+    throw Object.assign(new Error('agent_only_export_incomplete'), { reason: 'agent_only_export_incomplete', status: 503 });
+  });
 }
 
 export function csvEscape(value) {
@@ -98,9 +103,7 @@ export async function exportAgentOnlyData({
       const listed = await listExportEntries(`${AGENT_ONLY_ANSWER_STATE_KV_PREFIX}${slug}:`);
       const stateEntries = listed.entries;
       nextCursor = listed.nextCursor;
-      for (const entry of stateEntries) {
-        const state = await readKvJson(env, entry.key);
-        if (!state) continue;
+      for await (const state of readExportRecords(env, stateEntries)) {
         const byStatement = state.byStatement && typeof state.byStatement === 'object' && !Array.isArray(state.byStatement)
           ? state.byStatement
           : {};
@@ -147,9 +150,7 @@ export async function exportAgentOnlyData({
       const listed = await listExportEntries(`${AGENT_ONLY_ANSWER_EVENT_KV_PREFIX}${slug}:`);
       const eventEntries = listed.entries;
       nextCursor = listed.nextCursor;
-      for (const entry of eventEntries) {
-        const record = await readKvJson(env, entry.key);
-        if (!record) continue;
+      for await (const record of readExportRecords(env, eventEntries, { answerEvent: true })) {
         if (!readable.has(record.questionId)) continue;
         const principalId = await agentOnlyPrincipalId(env, record.telegramUserId);
         if (view === 'answers') {
@@ -204,9 +205,7 @@ export async function exportAgentOnlyData({
       const listedWide = await listExportEntries(`${AGENT_ONLY_ANSWER_STATE_KV_PREFIX}${slug}:`);
       const stateEntries = listedWide.entries;
       nextCursor = listedWide.nextCursor;
-      for (const entry of stateEntries) {
-        const state = await readKvJson(env, entry.key);
-        if (!state) continue;
+      for await (const state of readExportRecords(env, stateEntries)) {
         const principalId = await agentOnlyPrincipalId(env, state.telegramUserId);
         const byStatement = state.byStatement && typeof state.byStatement === 'object' && !Array.isArray(state.byStatement)
           ? state.byStatement
@@ -239,38 +238,41 @@ export async function exportAgentOnlyData({
       `${AGENT_ONLY_VOTE_EVENT_KV_PREFIX}${slug}:`,
       `${AGENT_ONLY_HUMAN_VOTE_EVENT_KV_PREFIX}${slug}:`,
     ];
-    for (const prefix of prefixes) {
-      const entries = await listKvEntriesByPrefix(env, prefix);
-      for (const entry of entries) {
-        const record = await readKvJson(env, entry.key);
-        if (!record) continue;
-        const principalId = await agentOnlyPrincipalId(env, record.telegramUserId);
-        const votes = record.votes || record.nets || {};
-        Object.entries(votes).forEach(([statementId, votesValue]) => {
-          if (!readable.has(statementId)) return;
-          rows.push({
-            principal_id: principalId,
-            statement_id: statementId,
-            statement: record.statements?.[statementId] || null,
-            run_id: safeString(record.runId),
-            source: safeString(record.source),
-            mode: safeString(record.mode),
-            votes: Number(votesValue) || 0,
-            budget_used: Number(record.budgetUsed) || 0,
-            request_id: safeString(record.requestId),
-            created_at: safeString(record.createdAt),
-            updated_at: safeString(record.updatedAt || record.createdAt),
-          });
+    // One provider cursor cannot span both namespaces. Bind a signed
+    // cursor to the ordered event ids, then load just that page of bodies.
+    let entries = (await Promise.all(prefixes.map(prefix => listKvEntriesByPrefix(env, prefix)))).flat();
+    if (pagedExport) {
+      const page = await env.AGENT_SERVICES.paginate(entries, {
+        cursor: exportCursor, limit: exportLimit, fingerprint: await sha256Hex(JSON.stringify(entries.map(entry => entry.key))),
+      });
+      entries = page.items;
+      nextCursor = page.nextCursor;
+    }
+    for await (const record of readExportRecords(env, entries)) {
+      const principalId = await agentOnlyPrincipalId(env, record.telegramUserId);
+      const votes = record.votes || record.nets || {};
+      Object.entries(votes).forEach(([statementId, votesValue]) => {
+        if (!readable.has(statementId)) return;
+        rows.push({
+          principal_id: principalId,
+          statement_id: statementId,
+          statement: record.statements?.[statementId] || null,
+          run_id: safeString(record.runId),
+          source: safeString(record.source),
+          mode: safeString(record.mode),
+          votes: Number(votesValue) || 0,
+          budget_used: Number(record.budgetUsed) || 0,
+          request_id: safeString(record.requestId),
+          created_at: safeString(record.createdAt),
+          updated_at: safeString(record.updatedAt || record.createdAt),
         });
-      }
+      });
     }
   } else if (view === 'attempts') {
     const listed = await listExportEntries(`${AGENT_ONLY_ATTEMPT_EVENT_KV_PREFIX}${slug}:`);
     const entries = listed.entries;
     nextCursor = listed.nextCursor;
-    for (const entry of entries) {
-      const record = await readKvJson(env, entry.key);
-      if (!record) continue;
+    for await (const record of readExportRecords(env, entries)) {
       rows.push({
         principal_id: await agentOnlyPrincipalId(env, record.telegramUserId),
         run_id: safeString(record.runId),
@@ -361,9 +363,11 @@ export async function exportAgentOnlyData({
     }
     const coverageByRun = new Map();
     const stateEntries = await listKvEntriesByPrefix(env, `${AGENT_ONLY_ANSWER_STATE_KV_PREFIX}${slug}:`);
-    for (const entry of stateEntries) {
-      const state = await readKvJson(env, entry.key);
-      if (!state) continue;
+    for await (const state of readExportRecords(env, stateEntries, { summary: true })) {
+      if (!safeString(state.telegramUserId)) {
+        unreadableAnswerStateCount += 1;
+        continue;
+      }
       if (!Array.isArray(state.runScopes)) {
         if (Object.values(state.byStatement || {}).some(value => value?.agent || value?.agentSkip)) unreadableAnswerStateCount += 1;
         continue;
@@ -439,12 +443,10 @@ export async function exportAgentOnlyData({
     const listed = await listExportEntries(`${AGENT_ONLY_WRAPPED_IMAGE_KV_PREFIX}${slug}:`);
     const entries = listed.entries;
     nextCursor = listed.nextCursor;
-    for (const entry of entries) {
-      const record = await readKvJson(env, entry.key);
-      if (!record) continue;
+    for await (const record of readExportRecords(env, entries)) {
       rows.push({
         principal_id: await agentOnlyPrincipalId(env, record.telegramUserId),
-        image_id: safeString(record.imageId) || safeString(entry.key).split(':').pop() || '',
+        image_id: safeString(record.imageId) || safeString(record.key).split(':').pop() || '',
         image_view_id: safeString(record.imageViewId),
         run_id: safeString(record.runId),
         mode: safeString(record.mode),

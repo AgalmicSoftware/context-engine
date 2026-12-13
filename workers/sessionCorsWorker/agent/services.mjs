@@ -3,7 +3,7 @@ import { resolveCanonicalWorkerSessionIdHex } from '../sessionConfigMutation.js'
 import { readAuthorizationEpoch } from '../authorizationScopeFreshness.js';
 import { buildAuthTokenJti, persistAuthTokenRecord, revokeAuthTokenRecord } from '../authTokenClaims.js';
 import { signToken } from '../tokenSigning.js';
-import { executeCoordinatedSessionConfigMutation, withCoordinatedFaucetWalletTurn } from '../sessionWriteCoordinator.js';
+import { executeCoordinatedSessionConfigMutation, withCoordinatedFaucetWalletTurn, withCoordinatedWalletTurn } from '../sessionWriteCoordinator.js';
 import { readCoordinatedWorkerGroupMemberships } from '../workerGroups.js';
 import { resolveSessionAiModel } from '../aiRequestPolicy.js';
 import { authorityError, inactiveCredentialError, agentHttpEnabled, validateCredentialAuthority, validateMemberSource } from './authority.mjs';
@@ -60,7 +60,7 @@ export const createAgentServices = ({ env, agentEnv, deps }) => {
   const submitJournal = async (operation, record) => {
     if (record.sessionId !== ctx.sessionId || record.sessionSlug !== ctx.slug || record.workerOrigin !== ctx.origin) throw authorityError('submit_outcome_identity_mismatch');
     const result = await callSessionConfigCoordinator({ env, slug: ctx.slug, path: `agent-submit/${operation}`, record,
-      ...(['begin', 'claim', 'queue-reserve', 'queue-admit', 'queue-broadcast'].includes(operation) ? { expectedAuthority: expectedAuthority() } : {}) });
+      ...(['begin', 'claim', 'broadcast', 'queue-reserve', 'queue-admit', 'queue-broadcast'].includes(operation) ? { expectedAuthority: expectedAuthority() } : {}) });
     if (!result.ok) return { ok: false, retryable: result.body?.retryable !== false, reason: result.body?.reason || 'submit_coordinator_unavailable' };
     return result.body;
   };
@@ -73,6 +73,8 @@ export const createAgentServices = ({ env, agentEnv, deps }) => {
       return result.body || { ok: false, status: 503, reason: 'wrapped_coordinator_unavailable', retryable: true };
     },
     claimAnswerSubmission: record => submitJournal('claim', record),
+    claimSubmitBroadcast: record => submitJournal('broadcast', record),
+    withSubmissionWalletTurn: send => withCoordinatedWalletTurn({ env, wallet: ctx.address, waitMs: 0 }, send),
     readSubmitRecord: record => submitJournal('read', record),
     readAnswerHead: record => submitJournal('head', record),
     queuedSubmit: (operation, record) => submitJournal('queue-' + operation, record),

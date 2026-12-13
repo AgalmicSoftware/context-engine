@@ -7,6 +7,14 @@ const admitted = record => record?.onChain?.reason === 'submission_in_progress';
 const deliverable = record => [pending, waiting].includes(record?.status);
 const superseded = { ok: false, reason: 'superseded_by_newer_answer', safeToRetry: true, retryable: false };
 
+// Only the receipt survives a retry. The journal may already have a newer
+// upload than the delivery saw before checking its prerequisites.
+export function withPreviousUpload(record, existing) {
+  const previous = existing?.onChain;
+  if (!previous?.storageId || record.onChain?.storageId) return record;
+  return { ...record, onChain: { ...record.onChain, storageId: previous.storageId, storageRef: previous.storageRef } };
+}
+
 export async function transitionQueuedSubmission({ operation, record, existing, head, save, project, repair }) {
   const replay = () => ({ ok: true, record: existing, replayed: true });
   if (!record.queueGeneration || !Number.isSafeInteger(record.answerRevision) || record.answerRevision < 1 ||
@@ -35,18 +43,9 @@ export async function transitionQueuedSubmission({ operation, record, existing, 
     if (!deliverable(existing)) return replay();
     if ((head.highestSettledRevision || 0) > record.answerRevision) return superseded;
     if (!attempt || !admitted(record)) return { ok: false, reason: 'submit_queue_attempt_invalid' };
-    await save(record);
-    return { ok: true, record };
-  }
-  if (operation === 'queue-broadcast') {
-    // Hold the turn through the RPC. Claiming a later edit preserves this field.
-    if (!attempt || !admitted(existing) || existing.onChain.submissionAttemptId !== attempt) return superseded;
-    if ((head.highestSettledRevision || 0) > record.answerRevision) return superseded;
-    if (head.broadcastAttempt && head.broadcastAttempt !== attempt) {
-      return { ok: false, reason: 'submit_writer_busy', retryable: true };
-    }
-    await save(existing, { ...head, broadcastAttempt: attempt });
-    return { ok: true };
+    const next = withPreviousUpload(record, existing);
+    await save(next);
+    return { ok: true, record: next, previousOutcome: existing.onChain };
   }
   if (operation !== 'queue-finish') return { ok: false, reason: 'submit_queue_operation_invalid' };
   // A stale failure, duplicate or delayed persistence message cannot settle a
@@ -55,13 +54,7 @@ export async function transitionQueuedSubmission({ operation, record, existing, 
     if (!attempt || existing.onChain.submissionAttemptId !== attempt) return replay();
   } else if (!deliverable(existing) || record.onChain?.safeToRetry !== true ||
       (attempt && existing.onChain?.submissionAttemptId === attempt)) return replay();
-  const nextHead = { ...head };
-  if (attempt && head.broadcastAttempt === attempt) {
-    delete nextHead.broadcastAttempt;
-    if (record.status === 'direct_submitted' || record.onChain.reconciliationRequired) {
-      nextHead.highestSettledRevision = Math.max(head.highestSettledRevision || 0, record.answerRevision);
-    }
-  }
-  await project(record, nextHead);
-  return { ok: true, record };
+  const next = withPreviousUpload(record, existing);
+  await project(next);
+  return { ok: true, record: next };
 }

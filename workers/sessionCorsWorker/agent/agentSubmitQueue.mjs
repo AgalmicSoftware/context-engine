@@ -4,6 +4,7 @@ import { safeString, safeJsonParse, nowIso, sanitizeSessionSlug } from './runtim
 import { AGENT_EVENT_TYPES, AGENT_ACTIONS } from './constants.mjs';
 import { deriveManagedDemoAccount } from './managedAccounts.mjs';
 import { submitAgentResponseOnChain } from './onChainResponses.mjs';
+import { withPreviousUpload } from './queuedSubmissionJournal.mjs';
 import { answerRevisionIdentity } from './opaqueActions.mjs';
 import { assertNoSecretShape } from './redaction.mjs';
 
@@ -423,6 +424,7 @@ async function persistQueueOutcome({ env, source, outcome, now }) {
       const settled = await env.AGENT_SERVICES.queuedSubmit('finish', updated);
       if (!settled.ok) throw new Error(settled.reason);
       if (settled.replayed) return replayResult(settled.record);
+      outcome = settled.record?.onChain || outcome;
     } else {
       if (outcome.safeToRetry === true && !outcome.submissionAttemptId) {
         // A pre-effect failure describes this delivery only. Recheck ownership so
@@ -436,6 +438,9 @@ async function persistQueueOutcome({ env, source, outcome, now }) {
         if (latest && (['direct_submitted', 'direct_submit_failed', 'direct_submit_reconciliation_required'].includes(latest.status) || latest.onChain?.reconciliationRequired === true)) {
           return replayResult(latest);
         }
+      }
+      if (outcome.safeToRetry && source.onChain?.safeToRetry) {
+        updated.onChain = outcome = withPreviousUpload(updated, source).onChain;
       }
       const persisted = await persistAgentSubmitRecord({ env, record: updated });
       if (!persisted.ok) throw new Error(persisted.reason || 'submit_request_write_failed');
@@ -648,7 +653,9 @@ export async function processQueuedAgentSubmitRecord({
             onChain: { ok: false, retryable: false, reconciliationRequired: true, reason: 'submission_in_progress', stage: 'admitted', submissionAttemptId },
           });
           if (!admitted.ok) return { ...admitted, safeToRetry: true };
-          return admitted.replayed ? replayResult(admitted.record) : null;
+          if (admitted.replayed) return replayResult(admitted.record);
+          // Another delivery may have completed a safe attempt since we read the journal.
+          return { submissionCreatedAt: admitted.record.createdAt, previousOutcome: admitted.previousOutcome };
         }
         const raw = await kv.get(kvKey);
         const latest = raw == null ? null : objectOrNull(safeJsonParse(raw, null));

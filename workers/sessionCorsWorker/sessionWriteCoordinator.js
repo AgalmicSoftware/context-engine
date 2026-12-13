@@ -4260,17 +4260,23 @@ export const finalizeCoordinatedHostedFaucet = (args = {}) => callHostedFaucetQu
 // request reads the pending nonce, signs and sends before the next reads it. The turn is renewed while
 // the send runs, so a stalled RPC call can't let another request in. Returns null without a turn. A
 // missing or malformed key fails in the faucet before any nonce read, so it sends without a turn.
-export const withCoordinatedFaucetWalletTurn = async ({ env, secrets, now = Date.now,
-  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), renewEveryMs = FAUCET_WALLET_RENEW_MS }, send) => {
+export const withCoordinatedFaucetWalletTurn = async ({ secrets, ...options }, send) => {
   let wallet = '';
   try {
     wallet = computeAddress(toTrimmedString(secrets?.faucetPrivateKey)).toLowerCase();
   } catch {
     return send();
   }
-  const identity = `faucet-wallet:${wallet}`;
+  return withCoordinatedWalletTurn({ ...options, wallet }, send);
+};
+
+// Keep the deployed coordinator identity. A managed account can answer
+// different questions concurrently, but its pending nonce is shared.
+export const withCoordinatedWalletTurn = async ({ env, wallet, now = Date.now, waitMs = FAUCET_WALLET_WAIT_MS,
+  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), renewEveryMs = FAUCET_WALLET_RENEW_MS }, send) => {
+  const identity = `faucet-wallet:${wallet.toLowerCase()}`;
   const call = (action, payload = {}) => callAuthStateCoordinator({ env, identity, path: `/faucet-wallet/${action}`, payload });
-  const deadline = now() + FAUCET_WALLET_WAIT_MS;
+  const deadline = now() + waitMs;
   let turn = await call('acquire');
   while (turn.ok === true && !turn.acquired && now() < deadline) {
     await sleep(FAUCET_WALLET_POLL_MS);

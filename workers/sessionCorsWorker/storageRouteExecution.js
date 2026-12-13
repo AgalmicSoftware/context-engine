@@ -3338,7 +3338,10 @@ export const storageRoute = async ({
 
   const configuredBackend = resolveConfiguredStorageBackend({ config });
   if (configuredBackend !== STORAGE_BACKENDS.CLOUDFLARE) {
-    return responseJson(deps, { error: 'Storage route read/list is only available for Cloudflare storage.' }, 400, baseHeaders);
+    return responseJson(deps, {
+      error: 'Storage route read/list is only available for Cloudflare storage.',
+      ...(agentQuestionList && path === '/storage/list' ? { reason: 'agent_question_source_unconfigured' } : {}),
+    }, 400, baseHeaders);
   }
   if (path === '/storage/context' && method === 'POST') {
     const routeDeps = createStorageRouteGateDeps({ config, env, slug, deps });

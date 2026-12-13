@@ -1,11 +1,11 @@
 import { agentQuestionFields, questionSelectionLimit } from './agentAnswerSchema.mjs';
 import { isClearedQuadraticAnswer, selectionLimit } from '../../../shared/questions/answerValue.mjs';
 import { normalizeRatingScale, ratingStepFor, DEFAULT_RATING_SCALE } from '../../../shared/questions/ratingScale.mjs';
-import { answerNeedsReview, selectCurrentSubmittedAnswers } from './submittedResults.mjs';
+import { answerNeedsReview, parseIndexedAnswer, selectCurrentSubmittedAnswers } from './submittedResults.mjs';
 import { authorityError } from './authority.mjs';
 import { safeString, lower, safeJsonParse, sanitizeSessionSlug, sha256Hex } from './runtimePrimitives.mjs';
 import { loadQuestionsForSession, readAgentSkillUpdateFlag } from './agentSessionRuntime.mjs';
-import { geoTagsFromRefs, inferQuestionTags, questionTagLabels, normalizeQuestionReferences, normalizeQuestionGeoRefs, normalizeQuestionTags, persistAgentProposedQuestion, sessionContextFromPolicySession } from './agentQuestionProposals.mjs';
+import { geoTagsFromRefs, inferQuestionTags, proposedBallot, questionTagLabels, normalizeQuestionReferences, normalizeQuestionGeoRefs, normalizeQuestionTags, persistAgentProposedQuestion, sessionContextFromPolicySession } from './agentQuestionProposals.mjs';
 import { assertNoSecretShape } from './redaction.mjs';
 import { SUBMITTED_RESULT_STATUSES, canonicalAnswerUserKvPrefix, submitRequestUserKvPrefix } from './agentSubmitQueue.mjs';
 import { ADMIN_METRICS_SUBMIT_ENTRY_LIMIT, CE_AGENT_ACCESS_SKILL_VERSION } from './httpConstants.mjs';
@@ -180,11 +180,7 @@ export async function loadAgentQuestionAnswerState({ env = {}, context = {}, que
       // could be in an unread page or a listed row that failed to load.
       const records = await listKvRecordsByPrefix(env, prefix, {
         limit: ADMIN_METRICS_SUBMIT_ENTRY_LIMIT + 1,
-        parseJson: raw => {
-          const record = safeJsonParse(raw, null);
-          if (!record || typeof record !== 'object' || Array.isArray(record)) throw authorityError('agent_progress_incomplete', 503);
-          return record;
-        },
+        parseJson: parseIndexedAnswer,
       });
       if (records.length > ADMIN_METRICS_SUBMIT_ENTRY_LIMIT) throw authorityError('agent_progress_incomplete', 503);
       return records.filter(record => statuses.has(safeString(record.status)));
@@ -205,7 +201,7 @@ export async function loadAgentQuestionAnswerState({ env = {}, context = {}, que
     if (!questionByRef.has(ref)) return;
     const myAnswer = submitRecordAnswerForAgent(record);
     if (isClearedQuadraticAnswer(questionByRef.get(ref), myAnswer.value)) return;
-    const needsReview = answerNeedsReview(questionByRef.get(ref), myAnswer);
+    const needsReview = answerNeedsReview(questionByRef.get(ref), myAnswer, record.answer?.controlType);
     if (!needsReview) answeredCount++;
     answeredByRef.set(ref, {
       answeredByUser: !needsReview,
@@ -588,6 +584,21 @@ function invalidCreationFields(question, fields) {
   return '';
 }
 
+export function createdQuestionBallot(question) {
+  const explicitType = question.questionType || question.type || question.kind || question.responseType;
+  const fields = agentQuestionFields(question, explicitType ? '' : 'binary');
+  const reason = invalidCreationFields(question, fields);
+  if (reason) return { ok: false, reason };
+  return proposedBallot({
+    questionType: fields.questionType,
+    options: fields.questionType === 'quadratic' ? question.options : fields.options,
+    voiceCredits: fields.voiceCredits,
+    ratingScale: fields.scale,
+    singleSelect: singleSelectForCreatedQuestion(question),
+    maxSelections: question.maxSelections,
+  });
+}
+
 export async function handleCreateQuestionsRequest({ env = {}, context = {}, input = {} } = {}) {
   const batch = normalizeCreateQuestionBatch(input);
   if (!batch.length) {
@@ -628,11 +639,9 @@ export async function handleCreateQuestionsRequest({ env = {}, context = {}, inp
     ]);
     let saved = null;
     try {
-      const explicitType = question.questionType || question.type || question.kind || question.responseType;
-      const fields = agentQuestionFields(question, explicitType ? '' : 'binary');
-      const reason = invalidCreationFields(question, fields);
-      if (reason) {
-        skipped.push({ prompt, reason });
+      const ballot = createdQuestionBallot(question);
+      if (!ballot.ok) {
+        skipped.push({ prompt, reason: ballot.reason });
         continue;
       }
       saved = await persistAgentProposedQuestion({
@@ -640,12 +649,7 @@ export async function handleCreateQuestionsRequest({ env = {}, context = {}, inp
         normalized: context.storageContext,
         sessionSlug: context.session.sessionSlug,
         prompt,
-        questionType: fields.questionType,
-        options: fields.questionType === 'quadratic' ? question.options : fields.options,
-        voiceCredits: fields.voiceCredits,
-        ratingScale: fields.scale,
-        singleSelect: singleSelectForCreatedQuestion(question),
-        maxSelections: question.maxSelections,
+        ...ballot.fields,
         tags,
         authoredTags: question.tags ?? [],
         references,

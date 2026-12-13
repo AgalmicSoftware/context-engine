@@ -275,3 +275,48 @@ test('sponsored apply requires a plan digest even with explicit approval and wri
   assert.equal((await response.json()).reason, 'sponsored_question_confirmation_required');
   assert.equal(f.writes.length, writesBefore);
 });
+
+test('sponsored drafts bind their ballot rules before approval and keep them when applied', async () => {
+  const { f, agent: { token } } = await hosted();
+  const post = (route, body) => f.request('/api/agent/question-queue/' + route, { token, body, method: 'POST' });
+  const choice = { prompt: 'Select two trails', questionType: 'multichoice', options: ['North', 'West', 'East'], maxSelections: 2 };
+  const scale = { min: 1, max: 5, step: 2 };
+  const rating = { prompt: 'Rate this trail', questionType: 'rating', scale };
+  const plan = await jsonOk(await post('plan', { createQuestions: [choice, rating] }));
+  const apply = createQuestions => post('apply', { createQuestions, approved: true, planDigest: plan.planDigest });
+  for (const changed of [
+    [{ ...choice, maxSelections: 1 }, rating],
+    [choice, { ...rating, scale: { ...scale, step: 1 } }],
+  ]) {
+    const writes = f.writes.length;
+    assert.equal((await apply(changed)).status, 409);
+    assert.equal(f.writes.length, writes);
+  }
+  const applied = await jsonOk(await apply([choice, { ...rating, scale: undefined, ratingScale: scale }]));
+  const { questions } = await jsonOk(await f.request('/api/agent/questions', { token }));
+  const [pick, rate] = applied.createdQuestions.map(row => questions.find(question => question.questionId === row.questionId));
+  assert.equal(pick.maxSelections, 2);
+  assert.deepEqual([rate.scale.min, rate.scale.max, rate.scale.step], [1, 5, 2]);
+  const invalid = await jsonOk(await post('plan', { createQuestions: [
+    { ...choice, options: Array.from({ length: 13 }, (_, index) => String(index)) },
+    { ...rating, scale: { min: 6, max: 1 } },
+  ] }));
+  assert.equal(invalid.draftQuestions.length, 0);
+  assert.deepEqual(invalid.skipped.map(row => row.reason), ['question_options_invalid', 'question_scale_invalid']);
+});
+
+test('a failed canonical question scan stays incomplete even with readable proposals', async () => {
+  const { f, agent: { token }, questions } = await hosted();
+  const { list } = f.env.GROUP_KV;
+  f.env.GROUP_KV.list = async options => {
+    if (options.prefix?.startsWith('ce-storage:fixture:questions:')) return { keys: [], list_complete: false };
+    return list(options);
+  };
+  for (const route of ['questions', 'results?view=consensus']) {
+    const response = await f.request('/api/agent/' + route, { token });
+    assert.equal(response.status, 503, await response.clone().text());
+  }
+  const response = await f.request('/api/agent/preferences', { method: 'POST', token,
+    body: { preferences: [{ questionId: questions[0].questionId, value: 'Agree' }] } });
+  assert.equal(response.status, 503);
+});

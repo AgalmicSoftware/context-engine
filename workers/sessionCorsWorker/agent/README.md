@@ -127,11 +127,16 @@ Draft-edit metrics are best effort.
 When a corrected type, rating scale, choice list or allocation constraint invalidates
 a saved answer, questions return `answerStatus: "needs_review"` and
 `answeredByUser: false`. The original answer stays in history and the current
-group results exclude it until a valid response replaces it.
+group results exclude it until a valid response replaces it. A queued answer
+is checked again before upload. For a nonzero quadratic ballot, the stored
+allocation label also identifies the option order. Legacy ballots without
+that label can be checked only against the current numeric rules.
 
 Queue work rechecks current credentials, gates and config before new effects.
-The coordinator serializes the final broadcast for each answer and records
-the newest settled revision. A delayed upload cannot send an older answer
+Direct and queued submissions share the same broadcast order for each answer.
+The coordinator records the newest settled revision and serializes transaction
+preparation and broadcast per wallet. A retry after a busy wallet or temporary
+read failure can reuse the previous upload for that request. A delayed upload cannot send an older answer
 after a later one has settled. A later edit that was only queued does not
 displace a submitted answer. Journaled results survive delayed KV writes.
 The coordinator alarm repairs projections. Recovery messages persist known
@@ -158,6 +163,9 @@ and vote supplies the returned `statement_version`; a question edit invalidates
 that version and requires a fresh read. Saved research retains the exact
 statement wording and answer schema it used. Later edits or selection changes
 do not rewrite those records, and exports still filter current access.
+Vote export pages cover both Agent and human events. Follow the returned
+cursor to continue, with up to 200 events per page. An incomplete scan or a
+missing listed record makes the export retryable.
 
 Text AI uses the session's saved provider key, selected models and existing AI
 request policy, with bounded requests, rate limits and concurrency. There is no

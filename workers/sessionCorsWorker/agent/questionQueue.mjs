@@ -2,7 +2,7 @@ import { safeString, lower, stableJson, sha256Hex } from './runtimePrimitives.mj
 import { normalizeQuestionTags, persistAgentProposedQuestion, sessionContextFromPolicySession } from './agentQuestionProposals.mjs';
 import { loadAgentQuestionQueueConfig, saveAgentQuestionQueueConfig, selectNextAgentQuestion } from './agentQuestionQueue.mjs';
 import { json } from './httpInput.mjs';
-import { loadPublicQuestionsForHandoff, rankQuestionsByPreferences } from './questions.mjs';
+import { createdQuestionBallot, loadPublicQuestionsForHandoff, rankQuestionsByPreferences } from './questions.mjs';
 import { requireQuestionQueueAdmin } from './adminAuthority.mjs';
 
 export async function handleNextQuestionRequest({ env = {}, context = {}, input = {}, waitUntil = null } = {}) {
@@ -231,7 +231,7 @@ export function topicFromInstruction(value = '') {
   return '';
 }
 
-export function normalizeQuestionDraftInputs(input = {}) {
+export function normalizeQuestionDraftInputs(input = {}, skipped = []) {
   const source = input.createQuestions || input.newQuestions || input.questionsToCreate || input.draftQuestions || [];
   const entries = Array.isArray(source) ? source : source ? [source] : [];
   const questions = entries
@@ -260,22 +260,23 @@ export function normalizeQuestionDraftInputs(input = {}) {
       });
   }
   return questions
-    .map((entry) => ({
-      prompt: safeString(entry.prompt || entry.questionText || entry.text)
-        .replace(/\s+/g, ' ')
-        .slice(0, 1000),
-      questionType: safeString(entry.questionType || entry.type || input.questionType || 'binary') || 'binary',
-      options: Array.isArray(entry.options) ? entry.options.map(safeString).filter(Boolean).slice(0, (entry.questionType || entry.type || input.questionType) === 'quadratic' ? Infinity : 12) : [],
-      ...((entry.questionType || entry.type || input.questionType) === 'quadratic' ? { voiceCredits: entry.voiceCredits ?? input.voiceCredits ?? 99 } : {}),
-      tags: normalizeQuestionTags(entry.tags || input.tags),
-      sessionContext: safeString(
-        entry.sessionContext ||
-          input.sessionContext ||
-          input.context ||
-          sessionContextFromPolicySession(input.session || {}),
-      ),
-    }))
-    .filter((entry) => entry.prompt)
+    .flatMap(entry => {
+      const prompt = safeString(entry.prompt || entry.questionText || entry.text).replace(/\s+/g, ' ').slice(0, 1000);
+      if (!prompt) return [];
+      const ballot = createdQuestionBallot({
+        ...entry,
+        questionType: entry.questionType || entry.type || entry.kind || entry.responseType || input.questionType,
+        voiceCredits: entry.voiceCredits ?? input.voiceCredits,
+      });
+      if (!ballot.ok) {
+        skipped.push({ prompt, reason: ballot.reason });
+        return [];
+      }
+      return [{
+        prompt, ...ballot.fields, tags: normalizeQuestionTags(entry.tags || input.tags),
+        sessionContext: safeString(entry.sessionContext || input.sessionContext || input.context || sessionContextFromPolicySession(input.session || {})),
+      }];
+    })
     .filter(
       (entry, index, values) =>
         values.findIndex((candidate) => lower(candidate.prompt) === lower(entry.prompt)) === index,
@@ -317,7 +318,7 @@ export async function buildSponsoredQuestionPlan({ env = {}, context = {}, input
   const drafts = normalizeQuestionDraftInputs({
     ...input,
     session: context.session,
-  });
+  }, resolved.skipped);
   const sponsoredQuestionIds = [...resolved.ids];
   const queueConfig = await loadAgentQuestionQueueConfig({
     env,
@@ -424,7 +425,9 @@ export async function handleQuestionQueueApplyRequest({ env = {}, context = {}, 
       questionType: draft.questionType,
       options: draft.options,
       voiceCredits: draft.voiceCredits ?? 99,
-      ratingScale: draft.ratingScale || draft.rating_scale || null,
+      ratingScale: draft.ratingScale,
+      singleSelect: draft.singleSelect,
+      maxSelections: draft.maxSelections,
       tags: draft.tags,
       sessionContext: draft.sessionContext || sessionContextFromPolicySession(context.session),
       metadata: {

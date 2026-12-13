@@ -45,6 +45,7 @@ async function submissionFixture({ registry = false, queued = false } = {}) {
     fetch: async (_url, init) => {
       const rpc = JSON.parse(init.body);
       if (state.rpcDown) return new Response('Fixture RPC outage', { status: 503 });
+      if (rpc.method === 'eth_getTransactionCount') state.nonceReads = (state.nonceReads || 0) + 1;
       if (rpc.method === 'eth_sendRawTransaction') {
         state.broadcasts++;
         if (state.holdBroadcast) {
@@ -844,5 +845,201 @@ test('a lost send acknowledgement is invisible to progress and keeps the same re
   assert.equal(state.messages.length, 2);
   assert.equal(state.messages[0].record.queueGeneration, state.messages[1].record.queueGeneration);
   await Promise.all(state.messages.map(body => consumeDelivery(f, body)));
+  assert.deepEqual([state.uploads, state.broadcasts], [1, 1]);
+});
+
+test('a late direct registry upload cannot broadcast over a newer submitted answer', async () => {
+  const { f, state, submit, qid, listQuestions } = await submissionFixture({ registry: true });
+  let release;
+  const entered = new Promise(resolve => {
+    state.hold = { entered: resolve, released: new Promise(done => { release = done; }) };
+  });
+  const earlier = submit();
+  await entered;
+  try {
+    assert.equal((await submit({ preferences: [{ questionId: qid, value: 'disagree' }] })).status, 200);
+  } finally {
+    release();
+  }
+  const late = await earlier;
+  assert.equal(state.broadcasts, 1);
+  assert.equal(late.status, 422);
+  assert.equal((await late.json()).skipped[0].reason, 'superseded_by_newer_answer');
+  assert.equal(requestRecords(f).find(row => row.answerRevision === 2).status, 'direct_submitted');
+  assert.equal((await (await listQuestions()).json()).questions[0].myAnswer.label, 'Disagree');
+});
+
+test('a direct edit blocked by a previous RPC is retryable and retains its upload', async () => {
+  const { state, submit, qid } = await submissionFixture({ registry: true });
+  const edit = () => submit({ preferences: [{ questionId: qid, value: 'disagree' }] });
+  let release;
+  const entered = new Promise(resolve => {
+    state.holdBroadcast = { entered: resolve, released: new Promise(done => { release = done; }) };
+  });
+  const earlier = submit();
+  await entered;
+  try {
+    const waiting = await edit();
+    assert.equal(waiting.status, 422);
+    assert.deepEqual((await waiting.json()).skipped, [{ questionId: qid, reason: 'submit_writer_busy', retryable: true }]);
+    assert.equal(state.broadcasts, 1);
+  } finally {
+    release();
+    assert.equal((await earlier).status, 200);
+  }
+  assert.equal((await edit()).status, 200);
+  assert.deepEqual([state.uploads, state.broadcasts], [2, 2]);
+});
+
+test('a queue redelivery during a temporary storage outage keeps its uploaded response', async () => {
+  const { f, state, submit } = await submissionFixture({ registry: true, queued: true });
+  assert.equal((await submit()).status, 200);
+  const message = state.messages[0];
+  state.rpcDown = true;
+  assert.equal((await consumeDelivery(f, message)).retry, 1);
+  state.rpcDown = false;
+  const kv = f.env.GROUP_KV;
+  const { get } = kv;
+  kv.get = async (key, ...rest) => {
+    if (typeof key === 'string' && key.includes('agent:credential:v2:')) throw new Error('temporary storage outage');
+    return get(key, ...rest);
+  };
+  const unavailable = await consumeDelivery(f, message, 2);
+  kv.get = get;
+  assert.equal(unavailable.retry, 1, unavailable.result.reason);
+  assert.equal(unavailable.ack, 0);
+  assert.equal((await consumeDelivery(f, message, 3)).result.status, 'direct_submitted');
+  assert.deepEqual([state.uploads, state.broadcasts], [1, 1]);
+});
+
+test('different registry questions from one account cannot consume the same pending nonce', async () => {
+  const { state, submit, qid } = await submissionFixture({ registry: true });
+  const other = '0x' + '3'.repeat(64);
+  for (const { questions } of questionMemoryCache.values()) {
+    const first = questions?.find(row => row.questionId === qid);
+    if (first && !questions.some(row => row.questionId === other)) {
+      questions.push({ ...first, id: other, questionId: other, prompt: 'Independent question' });
+    }
+  }
+  const second = () => submit({ preferences: [{ questionId: other, value: 'disagree' }] });
+  let release;
+  const entered = new Promise(resolve => {
+    state.holdBroadcast = { entered: resolve, released: new Promise(done => { release = done; }) };
+  });
+  const earlier = submit();
+  await entered;
+  try {
+    const waiting = await second();
+    assert.equal(state.nonceReads, 1);
+    assert.equal(waiting.status, 422);
+    assert.deepEqual((await waiting.json()).skipped, [{ questionId: other, reason: 'submit_writer_busy', retryable: true }]);
+  } finally {
+    release();
+    assert.equal((await earlier).status, 200);
+  }
+  assert.equal((await second()).status, 200);
+  assert.deepEqual([state.uploads, state.nonceReads, state.broadcasts], [2, 2, 2]);
+});
+
+for (const [type, shape, value, changed] of [
+  ['freeform', {}, 'yes', { questionType: 'binary' }],
+  ['binary', {}, 'agree', { questionType: 'freeform' }],
+  ['quadratic', { options: ['Parks', 'Roads'] }, [2, 0], { options: ['Roads', 'Parks'] }],
+]) test(`queued ${type} answers are never reinterpreted by a later question edit`, async () => {
+  const { f, state, submit, qid, listQuestions } = await submissionFixture({ registry: true, queued: true });
+  const current = [...questionMemoryCache.values()].flatMap(row => row.questions || []).filter(row => row.questionId === qid);
+  for (const question of current) Object.assign(question, { questionType: type, ...shape });
+  assert.equal((await submit({ preferences: [{ questionId: qid, value }] })).status, 200);
+  for (const question of current) Object.assign(question, changed);
+  const before = (await (await listQuestions()).json()).questions.find(row => row.questionId === qid);
+  const { result, ack } = await consumeDelivery(f, state.messages[0]);
+  assert.deepEqual([state.uploads, state.broadcasts], [0, 0]);
+  assert.equal(before.answerStatus, 'needs_review');
+  assert.equal(ack, 1);
+  assert.equal(result.status, 'direct_submit_failed');
+  assert.equal(result.retryable, false);
+  assert.equal(result.reason, 'submission_question_changed');
+});
+
+test('a slow duplicate delivery sees the upload saved by a faster attempt', async () => {
+  const { f, state, submit } = await submissionFixture({ registry: true, queued: true });
+  assert.equal((await submit()).status, 200);
+  const message = state.messages[0];
+  let release, pause;
+  const entered = new Promise(resolve => {
+    pause = { entered: resolve, released: new Promise(done => { release = done; }) };
+  });
+  const get = f.env.CE_SESSION_COORDINATOR.get;
+  f.env.CE_SESSION_COORDINATOR.get = id => {
+    const stub = get(id);
+    return { fetch: async (url, init) => {
+      if (pause && url.endsWith('/agent-submit/queue-admit')) {
+        const held = pause;
+        pause = null;
+        held.entered();
+        await held.released;
+      }
+      return stub.fetch(url, init);
+    } };
+  };
+  const delayed = consumeDelivery(f, message);
+  await entered;
+  try {
+    state.rpcDown = true;
+    assert.equal((await consumeDelivery(f, message)).retry, 1);
+    assert.equal(state.uploads, 1);
+  } finally {
+    state.rpcDown = false;
+    release();
+  }
+  assert.equal((await delayed).result.status, 'direct_submitted');
+  assert.deepEqual([state.uploads, state.broadcasts], [1, 1]);
+});
+
+test('previously stored votes need review after a positional correction, even if the budget is unchanged', async () => {
+  const { f, submit, qid, listQuestions } = await submissionFixture({ registry: true });
+  const current = [...questionMemoryCache.values()].flatMap(row => row.questions || []).filter(row => row.questionId === qid);
+  for (const question of current) Object.assign(question, { questionType: 'quadratic', options: ['Parks', 'Roads'] });
+  assert.equal((await submit({ preferences: [{ questionId: qid, value: [2, 0] }] })).status, 200);
+  const history = () => loadSubmittedResultRecords(f.agentEnv, 'fixture', { questionLookup: new Map([[qid, current[0]]]) });
+  assert.equal((await history())[0].needsReview, undefined);
+  assert.equal((await (await listQuestions()).json()).answerState.answeredCount, 1);
+  for (const question of current) question.options = ['Roads', 'Parks'];
+  assert.equal((await history())[0].needsReview, true);
+  assert.equal((await (await listQuestions()).json()).answerState.answeredCount, 0);
+  assert.equal((await submit({ preferences: [{ questionId: qid, value: [0, 2] }] })).status, 200);
+  assert.deepEqual((await history()).map(row => !!row.needsReview), [true, false]);
+});
+
+test('a delayed failure before admission preserves an upload saved by another delivery', async () => {
+  const { f, state, submit } = await submissionFixture({ registry: true, queued: true });
+  assert.equal((await submit()).status, 200);
+  const message = state.messages[0];
+  const kv = f.env.GROUP_KV;
+  const { get } = kv;
+  let resume, started;
+  const held = new Promise(resolve => { resume = resolve; });
+  const checking = new Promise(resolve => { started = resolve; });
+  kv.get = async (key, ...rest) => {
+    if (typeof key === 'string' && key.includes('agent:credential:v2:')) {
+      kv.get = get;
+      started();
+      await held;
+      throw new Error('temporary storage outage');
+    }
+    return get(key, ...rest);
+  };
+  const delayed = consumeDelivery(f, message);
+  await checking;
+  try {
+    state.rpcDown = true;
+    assert.equal((await consumeDelivery(f, message)).retry, 1);
+    assert.equal(state.uploads, 1);
+  } finally {
+    state.rpcDown = false;
+    resume();
+  }
+  assert.equal((await delayed).retry, 1);
+  assert.equal((await consumeDelivery(f, message, 2)).result.status, 'direct_submitted');
   assert.deepEqual([state.uploads, state.broadcasts], [1, 1]);
 });

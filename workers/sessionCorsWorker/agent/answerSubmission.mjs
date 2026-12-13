@@ -243,6 +243,7 @@ async function executeAgentSubmitRequest({
     questionRef: { ...canonicalQuestion, sessionSlug: slug, questionId: qid, ratingScale },
     answer: onChainAnswerFromDraft(draft), idempotencyKey, createdAt,
     previousOutcome: existing?.onChain,
+    claimBroadcast: () => env.AGENT_SERVICES.claimSubmitBroadcast({ ...baseRecord, onChain: { submissionAttemptId } }),
     beforeUpload: async ({ payload }) => {
       // Intent is admitted durably before the first upload or chain effect.
       const intent = { ...baseRecord, responsePayload: payload, status: hosted ? 'direct_submit_in_progress' : 'direct_submit_reconciliation_required',

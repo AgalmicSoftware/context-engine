@@ -1,5 +1,5 @@
 import { boundedAgentFetch } from './transport.mjs';
-import { buildAgentQuestionAnswerSchema } from './agentAnswerSchema.mjs';
+import { answerQuestionChanged, buildAgentQuestionAnswerSchema } from './agentAnswerSchema.mjs';
 import { normalizeAgentRatingAnswer } from './ratingScale.mjs';
 import { validateQuadraticAllocation } from '../../../shared/questions/quadraticAllocation.mjs';
 
@@ -336,6 +336,7 @@ export function buildAgentResponsePayload({
     if (!schema.options || !values.length || new Set(values).size !== values.length || values.length > schema.maxSelections ||
         values.some(value => !schema.options.includes(value))) throw new Error('multichoice_answer_invalid');
   }
+  if (answerQuestionChanged(questionRef, answer)) throw new Error('submission_question_changed');
   const comments = safeString(answer.comments || answer.additionalComments);
   const payload = {
     timeStamp: createdAt ? new Date(createdAt).getTime() : Date.now(),
@@ -598,7 +599,7 @@ export async function submitAgentResponseOnChain({
         }));
         faucet = { ...faucet, balanceWait };
       }
-      tx = await broadcastSubmitResponsesWithRpc({
+      tx = await env.AGENT_SERVICES.withSubmissionWalletTurn(() => broadcastSubmitResponsesWithRpc({
         beforeBroadcast,
         onBroadcast: () => { stage = 'broadcast'; },
         fetchImpl,
@@ -610,7 +611,9 @@ export async function submitAgentResponseOnChain({
         questionId: qid,
         responseHash,
         ethersLib,
-      });
+      }));
+      if (!tx) return { ok: false, reason: 'submit_writer_busy', retryable: true, safeToRetry: true,
+        storageId: storageUpload.id, storageRef: storageUpload.storageRef };
     }
     return {
       ok: true,

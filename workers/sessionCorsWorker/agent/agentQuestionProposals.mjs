@@ -9,6 +9,7 @@ import {
   safeJsonParse,
   sanitizeSessionSlug,
 } from './runtimePrimitives.mjs';
+import { readKvRecords } from './kvReadHelpers.mjs';
 import { buildOpaqueActionId } from './opaqueActions.mjs';
 import { assertNoSecretShape } from './redaction.mjs';
 import { buildAgentActivityMetadata } from './agentActivity.mjs';
@@ -437,6 +438,37 @@ function proposedRecordMalformedReason(record = {}) {
   return '';
 }
 
+// Planning and saving must agree about every field that determines a valid answer.
+export function proposedBallot({ questionType, options, ratingScale, voiceCredits = 99, singleSelect, maxSelections }) {
+  const type = normalizeQuestionType(questionType);
+  const normalizedOptions = type === 'quadratic' && Array.isArray(options) ? options.map((option) => typeof option === 'string' ? option.trim() : option) : normalizeOptions(options);
+  const limit = type === 'multichoice' ? questionSelectionLimit({ questionType, singleSelect, maxSelections }) : null;
+  if (type === 'multichoice') {
+    if (normalizedOptions.length < 2 || normalizedOptions.length > 12 || normalizedOptions.some(option => option.length > 120) ||
+        new Set(normalizedOptions.map(lower)).size !== normalizedOptions.length) {
+      return { ok: false, reason: 'question_options_invalid' };
+    }
+    if (maxSelections != null && (!limit || limit > normalizedOptions.length)) {
+      return { ok: false, reason: 'question_selection_limit_invalid' };
+    }
+  }
+  if (type === 'quadratic') {
+    const reason = validateQuadraticQuestion({ options: normalizedOptions, voiceCredits });
+    if (reason) return { ok: false, reason };
+  }
+  const normalizedRatingScale = type === 'rating'
+    ? normalizeRatingScale(ratingScale)
+    : null;
+  return { ok: true, fields: {
+    questionType: type,
+    options: normalizedOptions,
+    ...(type === 'quadratic' ? { voiceCredits } : {}),
+    ...(normalizedRatingScale ? { ratingScale: normalizedRatingScale } : {}),
+    ...(limit === 1 ? { singleSelect: true } : {}),
+    ...(limit > 1 ? { maxSelections: limit } : {}),
+  } };
+}
+
 export async function persistAgentProposedQuestion({
   env = {},
   normalized = {},
@@ -459,25 +491,9 @@ export async function persistAgentProposedQuestion({
 } = {}) {
   const slug = sanitizeSessionSlug(sessionSlug);
   const promptText = normalizePrompt(prompt);
-  const type = normalizeQuestionType(questionType);
-  const normalizedOptions = type === 'quadratic' && Array.isArray(options) ? options.map((option) => typeof option === 'string' ? option.trim() : option) : normalizeOptions(options);
-  const limit = type === 'multichoice' ? questionSelectionLimit({ questionType, singleSelect, maxSelections }) : null;
-  if (type === 'multichoice') {
-    if (normalizedOptions.length < 2 || normalizedOptions.length > 12 || normalizedOptions.some(option => option.length > 120) ||
-        new Set(normalizedOptions.map(lower)).size !== normalizedOptions.length) {
-      return { ok: false, reason: 'question_options_invalid' };
-    }
-    if (maxSelections != null && (!limit || limit > normalizedOptions.length)) {
-      return { ok: false, reason: 'question_selection_limit_invalid' };
-    }
-  }
-  if (type === 'quadratic') {
-    const reason = validateQuadraticQuestion({ options: normalizedOptions, voiceCredits });
-    if (reason) return { ok: false, reason };
-  }
-  const normalizedRatingScale = type === 'rating'
-    ? normalizeRatingScale(ratingScale)
-    : null;
+  const ballot = proposedBallot({ questionType, options, ratingScale, voiceCredits, singleSelect, maxSelections });
+  if (!ballot.ok) return ballot;
+  const { options: normalizedOptions, questionType: type } = ballot.fields;
   const normalizedReferences = normalizeQuestionReferences(references);
   const normalizedGeoRefs = normalizeQuestionGeoRefs(geoRefs);
   const normalizedSessionContext = normalizeSessionContext(sessionContext);
@@ -514,13 +530,8 @@ export async function persistAgentProposedQuestion({
     version: 1,
     questionId,
     sessionSlug: slug,
-    questionType: type,
     prompt: promptText,
-    options: normalizedOptions,
-    ...(type === 'quadratic' ? { voiceCredits } : {}),
-    ...(normalizedRatingScale ? { ratingScale: normalizedRatingScale } : {}),
-    ...(limit === 1 ? { singleSelect: true } : {}),
-    ...(limit > 1 ? { maxSelections: limit } : {}),
+    ...ballot.fields,
     tags: normalizedTags,
     authoredTags: questionTagLabels(authoredTags),
     references: normalizedReferences,
@@ -630,7 +641,16 @@ export async function deleteAgentProposedQuestion({
   return { ok: true, result: 'deleted' };
 }
 
-export async function listAgentProposedQuestionsForSessionWithSummary(env = {}, sessionSlug = '', { requestedIds, bulk = false } = {}) {
+async function* listedProposals(env, names) {
+  const kv = env.AGENT_ACTION_KV;
+  if (names.length > 1 && env.AGENT_SERVICES?.questionReader) {
+    yield* readKvRecords(kv, names, raw => ({ parsed: safeJsonParse(raw, null) }));
+    return;
+  }
+  for (const name of names) yield { parsed: safeJsonParse(await kv.get(name), null) };
+}
+
+export async function listAgentProposedQuestionsForSessionWithSummary(env = {}, sessionSlug = '', requestedIds) {
   if (Array.isArray(requestedIds)) {
     const questions = [];
     for (const id of new Set(requestedIds)) {
@@ -654,9 +674,7 @@ export async function listAgentProposedQuestionsForSessionWithSummary(env = {}, 
     });
     const keys = Array.isArray(listed?.keys) ? listed.keys : [];
     const names = keys.map(item => safeString(item?.name)).filter(Boolean);
-    const batch = names.length > 1 && bulk ? await env.AGENT_ACTION_KV.get(names) : null;
-    for (const name of names) {
-      const parsed = safeJsonParse(batch ? batch.get(name) : await env.AGENT_ACTION_KV.get(name), null);
+    for await (const { parsed } of listedProposals(env, names)) {
       try {
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
           skippedMalformed += 1;

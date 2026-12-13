@@ -8,8 +8,8 @@ import { loadAgentCredentialHash, AGENT_CREDENTIAL_AUDIENCES, AGENT_CREDENTIAL_K
 export const agentHttpEnabled = (config) => config?.sessionModeProfile?.surfaces?.agentHttp === true;
 export const authorityError = (reason, status = 403) => Object.assign(new Error(reason), { status, reason });
 
-export const inactiveCredentialError = ({ reason }) => reason === 'agent_token_storage_unavailable'
-  ? authorityError(reason, 503) : authorityError('agent_credential_source_inactive', 401);
+export const inactiveCredentialError = ({ reason }, inactive = 'agent_credential_source_inactive') => reason === 'agent_token_storage_unavailable'
+  ? authorityError(reason, 503) : authorityError(inactive, 401);
 
 export const createAgentEnvironment = ({ env, config, revision, slug, origin, now = Date.now, fetchImpl = globalThis.fetch, persistenceOnly = false }) => {
   const sessionId = resolveCanonicalWorkerSessionIdHex(config);

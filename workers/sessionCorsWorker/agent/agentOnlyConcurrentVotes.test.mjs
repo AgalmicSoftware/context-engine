@@ -26,6 +26,7 @@ class MemoryKv {
   }
 
   async get(key) {
+    if (Array.isArray(key)) return new Map(key.map(name => [name, this.store.get(name) ?? null]));
     return this.store.get(key) || null;
   }
 

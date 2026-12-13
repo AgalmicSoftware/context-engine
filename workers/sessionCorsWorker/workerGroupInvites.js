@@ -2,7 +2,7 @@
 // that isn't open: one-use codes, kept only as their SHA-256 hashes, and a
 // group password, kept only as the address of the key it derives. Neither the
 // code nor the password, nor a join's signature, is ever stored or returned.
-import * as ethersModule from 'ethers';
+import { verifyMessage } from 'ethers';
 import {
 	WORKER_GROUP_INVITE_BATCH_MAX,
 	hashOneUseSecret,
@@ -17,9 +17,6 @@ import {
 	workerGroupReadStatementV2,
 } from '../../shared/workerGroupJoin.mjs';
 
-// The Worker's ethers is v6 (`verifyMessage`); v5 keeps it under `utils`.
-const verifyMessage =
-	ethersModule.verifyMessage || ethersModule.utils?.verifyMessage || ethersModule.default?.verifyMessage;
 const ONE_USE_SECRET = /^[0-9a-f]{32}$/i;
 const JOIN_PROOF = /^0x[0-9a-f]{130}$/i;
 const SIGNER = /^0x[0-9a-f]{40}$/i;

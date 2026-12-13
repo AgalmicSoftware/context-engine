@@ -17,8 +17,17 @@ export async function buildWorkerStorageAuth({ env }) {
 }
 
 export async function fetchWorkerCloudflareJson({ env, path, auth, body: requestBody }) {
-  const response = await (auth?.read ? auth.read(path, requestBody) : env.AGENT_SERVICES.storage(path));
+  let response;
+  try {
+    response = await (auth?.read ? auth.read(path, requestBody) : env.AGENT_SERVICES.storage(path));
+  } catch (error) {
+    if (error?.status && error.status < 500) throw error;
+    return { ok: false, reason: 'agent_storage_unavailable', status: 503 };
+  }
   const body = await response.json().catch(() => null);
+  if (response.status === 400 && body?.reason === 'agent_question_source_unconfigured') {
+    return { ok: false, status: response.status, reason: body.reason };
+  }
   return response.ok ? { ok: true, body } : { ok: false, status: response.status, reason: 'agent_storage_read_denied' };
 }
 
@@ -64,16 +73,16 @@ export async function loadWorkerCloudflareQuestions({
       env,
       fetchImpl,
     });
-    if (!listed.ok) {
+    if (!listed.ok || !Array.isArray(listed.body?.items)) {
       return {
         ok: false,
-        reason: 'hosted_cloudflare_questions_list_failed',
+        reason: listed.reason === 'agent_question_source_unconfigured' && !cursor ? listed.reason : 'hosted_cloudflare_questions_list_failed',
         error: listed.error,
         status: listed.status || 0,
         questions: [],
       };
     }
-    if (Array.isArray(listed.body?.items)) items.push(...listed.body.items);
+    items.push(...listed.body.items);
     cursor = safeString(listed.body?.cursor);
     // A filtered page can be empty and still continue.
     listComplete = listed.body?.listComplete === true;
@@ -253,6 +262,9 @@ export function withoutBlockedQuestions(env = {}, loaded = {}) {
 
 export async function loadQuestionsForSession(env = {}, sessionSlug = '', options = {}) {
   const hosted = await loadWorkerQuestionsForSession(env, sessionSlug, options);
+  // Proposals supplement the authoritative catalog. They cannot turn a
+  // failed or partial read into a successful proposal-only snapshot.
+  if (hosted && !hosted.ok && hosted.reason !== 'agent_question_source_unconfigured') return { ...hosted, complete: false };
   const result = hosted || await listCachedSessionQuestions({ env, sessionSlug, ...options });
   const summary = orderQuestionsForPresentationWithSummary(result.questions || []);
   return withAgentProposedQuestions(env, sessionSlug, { ...result, questions: summary.questions }, options.requestedQuestionIds)

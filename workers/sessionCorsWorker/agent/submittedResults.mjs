@@ -1,4 +1,4 @@
-import { normalizeQuestionType } from './agentAnswerSchema.mjs';
+import { answerQuestionChanged, normalizeQuestionType } from './agentAnswerSchema.mjs';
 import { normalizeAnswerValue } from '../../../shared/questions/answerValue.mjs';
 import { safeString, lower, safeEnvJsonParse as safeJsonParse, sanitizeSessionSlug, stableJson } from './runtimePrimitives.mjs';
 import { listKvRecordsByPrefix } from './kvReadHelpers.mjs';
@@ -39,16 +39,23 @@ export function selectCurrentSubmittedAnswers(records = []) {
 
 // Keep the history unchanged, but recheck constraints that can change
 // when the author corrects the question after an answer was submitted.
-export function answerNeedsReview(question, answer) {
+export function answerNeedsReview(question, answer, controlType) {
   if (!question || question.locked || question.payloadUnavailable) return false;
+  if (answerQuestionChanged(question, answer, controlType)) return true;
   const type = normalizeQuestionType(question, '');
-  // A schema correction must not reinterpret old text (for example "yes")
-  // as a new ballot. Untyped legacy answers still use value validation.
-  const original = normalizeQuestionType({ questionType: answer.questionType }, '');
-  if (original && type && original !== type) return true;
   if (!['rating', 'multichoice', 'quadratic'].includes(type)) return false;
   const value = answer.values ?? answer.value ?? answer.label;
   return !normalizeAnswerValue({ ...question, type }, value).ok;
+}
+
+// A listed row that cannot be identified may be the newest revision.
+// Never choose the prior answer as though that revision didn't exist.
+export function parseIndexedAnswer(raw) {
+  const record = safeJsonParse(raw, null);
+  if (!record || !safeString(record.status) || !sanitizeSessionSlug(record.sessionSlug) || !safeString(record.questionId)) {
+    throw Object.assign(new Error('agent_answer_index_incomplete'), { reason: 'agent_answer_index_incomplete', status: 503 });
+  }
+  return record;
 }
 
 export async function loadSubmittedResultRecords(env = {}, sessionSlug = '', { includeRawAnswer = false, questionLookup } = {}) {
@@ -58,7 +65,7 @@ export async function loadSubmittedResultRecords(env = {}, sessionSlug = '', { i
   // Every save writes this permanent index before the 30-day submission index,
   // which holds copies of the same records, so results read this one alone.
   const rows = await listKvRecordsByPrefix(env, prefix, {
-    parseJson: safeJsonParse,
+    parseJson: parseIndexedAnswer,
     select: (record) => (
       safeString(record.status) === 'direct_submitted' &&
       sanitizeSessionSlug(record.sessionSlug) === slug &&

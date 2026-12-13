@@ -1,6 +1,6 @@
 import { readCurrentSessionConfig } from '../sessionConfigAuthority.js';
 import { validateInboundWorkerSessionSlug } from '../sessionSlugResolution.js';
-import { createAgentEnvironment, authorityError, validateCredentialAuthority, validateMemberSource } from './authority.mjs';
+import { createAgentEnvironment, authorityError, inactiveCredentialError, validateCredentialAuthority, validateMemberSource } from './authority.mjs';
 import { loadAgentCredentialHash } from './agentCredentials.mjs';
 import { createAgentServices } from './services.mjs';
 import { processAgentSubmitQueueBatch, AGENT_SUBMIT_QUEUE_MESSAGE_TYPE } from './agentSubmitQueue.mjs';
@@ -22,7 +22,7 @@ export const dispatchSessionAgentQueue = async ({ batch, env, deps }) => {
       const services = createAgentServices({ env, agentEnv, deps });
       agentEnv.AGENT_SERVICES = { ...services, async authorizeSubmit(source) {
         const loaded = await loadAgentCredentialHash({ env: agentEnv, tokenHash: source.sourceCredentialHash, now: new Date(ctx.now()).toISOString() });
-        if (!loaded.ok) throw authorityError('queued_agent_credential_inactive', 401);
+        if (!loaded.ok) throw inactiveCredentialError(loaded, 'queued_agent_credential_inactive');
         const delegated = loaded.record;
         await validateCredentialAuthority({ env: agentEnv, record: delegated,
           validateSourceJwt: payload => validateMemberSource({ env, context: ctx, payload, deps }) });

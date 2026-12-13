@@ -39,3 +39,14 @@ test('run completion counts journal answers and privacy skips within its frozen 
   assert.equal(complete.agentResponseCount, 2);
   assert.equal(complete.allStatementsCovered, true);
 });
+
+test('a research scan cannot silently stop at its key ceiling or repeat a page', async () => {
+  const { listKvEntriesByPrefix } = await import('./wrappedMetrics.mjs');
+  const page = { keys: [{ name: 'answer:1' }, { name: 'answer:2' }], list_complete: true };
+  const read = () => listKvEntriesByPrefix({ AGENT_ACTION_KV: { list: async () => page } }, 'answer:', 2);
+  assert.equal((await read()).length, 2);
+  Object.assign(page, { list_complete: false, cursor: 'more' });
+  await assert.rejects(read, { status: 503 });
+  page.keys = [{ name: 'answer:1' }];
+  await assert.rejects(read, { status: 503 });
+});

@@ -1,7 +1,20 @@
 import { normalizeOptions, normalizeQuestionType, questionSelectionLimit } from '../../../shared/questions/questionFields.mjs';
+import { formatQuadraticAllocation } from '../../../shared/questions/quadraticAllocation.mjs';
 import { normalizeAgentRatingScale } from './ratingScale.mjs';
 
 export { agentQuestionFields, normalizeQuestionType, questionSelectionLimit } from '../../../shared/questions/questionFields.mjs';
+
+// Saved Agent allocations carry a generated label with every option in vote
+// order. A changed order can still pass numeric validation, but would move
+// votes between options. Older unlabeled records have only value validation.
+export function answerQuestionChanged(question, answer, controlType = answer.controlType) {
+  const type = normalizeQuestionType(question, '');
+  const original = normalizeQuestionType({ questionType: answer.questionType }, '');
+  if (original && type && original !== type) return true;
+  return type === 'quadratic' && controlType === 'quadratic_allocation' && !!answer.label &&
+    Array.isArray(answer.value) && answer.value.some(vote => vote !== 0) &&
+    (!Array.isArray(question.options) || formatQuadraticAllocation(answer.value, question.options) !== answer.label);
+}
 
 function ratingButtonValuesForScale(scale = {}) {
   const { min, max, step } = normalizeAgentRatingScale({ ratingScale: scale });

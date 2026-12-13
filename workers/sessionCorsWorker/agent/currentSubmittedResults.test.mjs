@@ -263,3 +263,22 @@ test('a failed progress read cannot silently promote an old revision', async () 
   kv.get = get;
   assert.equal((await read()).answeredByRef.get('fixture:question').myAnswer.label, 'Disagree');
 });
+
+test('unreadable canonical rows cannot reinstate superseded answers in results', async () => {
+  const { agentEnv: env } = fixture();
+  const save = async (requestId, value, answerRevision) => {
+    const record = answer({ requestId, answerRevision, status: 'direct_submitted', answer: { label: value, value } });
+    await persistAgentSubmitRecord({ env, record });
+    return canonicalAnswerSessionKvKey(record);
+  };
+  await save('first', 'Agree', 1);
+  const key = await save('second', 'Disagree', 2);
+  const read = () => submitted.loadSubmittedResultRecords(env, 'fixture');
+  const good = await env.AGENT_ACTION_KV.get(key);
+  for (const broken of ['not json', '{}']) {
+    await env.AGENT_ACTION_KV.put(key, broken);
+    await assert.rejects(read, { status: 503 });
+  }
+  await env.AGENT_ACTION_KV.put(key, good);
+  assert.equal(current(await read())[0].label, 'Disagree');
+});
