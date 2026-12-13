@@ -1250,6 +1250,9 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
       storageId: text(item.storageRef.id),
       createdAt: text(item.metadata?.createdAt) || text(item.storageRef?.createdAt),
       responder: text(item.metadata?.responder),
+      // A Worker-stamped id identifies the revision even if its body timed
+      // out. Keep its order so a prior answer cannot reappear as current.
+      ...(payloads[index] === undefined ? { unreadQuestionId: text(item.metadata?.questionId) } : {}),
       payload: payloads[index],
     }));
     entries.complete = complete;

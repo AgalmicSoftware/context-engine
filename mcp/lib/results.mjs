@@ -1,4 +1,5 @@
 import { summarizeQuadraticAllocations, validateQuadraticAllocation } from '../../shared/questions/quadraticAllocation.mjs';
+import { normalizeQuestionType } from '../../shared/questions/questionFields.mjs';
 import { normalizeRatingAnswer } from '../../shared/questions/ratingScale.mjs';
 import { isClearedQuadraticAnswer, ratingScaleFor, selectionLimit } from '../../shared/questions/answerValue.mjs';
 import { normalizeSessionIdHex } from './workerClient.mjs';
@@ -28,12 +29,14 @@ export const latestAnswersByQuestion = (entries, { sessionSlug, sessionId, regis
   const byQuestion = new Map();
   for (const entry of entries) {
     const payload = entry?.payload;
-    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) continue;
-    // Session ids may be stored as 0x hex, bare hex, or a UUID, like the web client accepts.
-    const questionId = (text(payload.questionID) || text(payload.questionId)).toLowerCase();
+    const unread = !registryConfig && payload === undefined && text(entry?.unreadQuestionId);
+    if (!unread && (!payload || typeof payload !== 'object' || Array.isArray(payload))) continue;
+    // The session's own listing supplies the id for unreadable hosted
+    // revisions. They participate in ordering but have no countable value.
+    const questionId = (unread || text(payload.questionID) || text(payload.questionId)).toLowerCase();
     if (registryConfig) {
       if (!questionIds?.has(questionId) || !registryResponseMatchesSession(payload, registryConfig) || payload.answer?.encrypted === true) continue;
-    } else if (text(payload.sessionSlug) !== sessionSlug || normalizeSessionIdHex(text(payload.sessionId)) !== sessionId) continue;
+    } else if (!unread && (text(payload.sessionSlug) !== sessionSlug || normalizeSessionIdHex(text(payload.sessionId)) !== sessionId)) continue;
     const responder = text(entry.responder).toLowerCase();
     if (!questionId || !responder) continue;
     const answers = byQuestion.get(questionId) || new Map();
@@ -62,8 +65,8 @@ const BINARY_VOTES = Object.freeze({
  * count, anything else is not an answer. Returns undefined when invalid.
  */
 export const validValue = (question, entry) => {
-  const payloadType = text(entry?.payload?.type);
-  if (payloadType && payloadType !== question.type) return undefined;
+  const payloadType = text(entry?.payload?.type) || text(entry?.payload?.questionType);
+  if (payloadType && normalizeQuestionType({ type: payloadType }, payloadType) !== question.type) return undefined;
   const value = rawValue(entry);
   if (value === undefined || value === null || value === '*') return undefined;
   switch (question.type) {

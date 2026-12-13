@@ -850,3 +850,32 @@ test('local receipts remember the original answer type across question correctio
   assert.equal((await send('Disagree')).submitted, 1);
   assert.equal((await participant.listQuestions()).answeredByMe, 1);
 });
+
+test('a listed but unreadable latest revision cannot restore a superseded answer', async t => {
+  const items = [];
+  const list = () => ({ items, listComplete: true });
+  const { participant, payloads, questionMetadata, restart } = await setup(t, {
+    questions: 1, waitMs: 1000, config: PUBLIC_RESULTS_CONFIG, mine: list, everyone: list,
+  });
+  const { address: responder } = await participant.whoami();
+  questionMetadata.set('q0', { uploadAuthority: 'admin' });
+  for (const [index, id] of ['prior', 'latest'].entries()) {
+    items.push({ storageRef: { id, resource: 'responses', backend: 'cloudflare' },
+      metadata: { questionId: questionId(0), responder, createdAt: new Date(1700000000000 + index).toISOString() } });
+    questionMetadata.set(id, { resourceId: questionId(0), createdAt: '2020-01-01T00:00:00Z' });
+  }
+  const stored = value => ({ type: 'binary', questionID: questionId(0), answer: { value }, sessionSlug: slug, sessionId });
+  payloads.set('prior', stored('Agree'));
+  const results = await participant.getResults({});
+  assert.equal(results.partial, true);
+  assert.equal(results.unreadAnswers, 1);
+  assert.equal(results.questions[0].responses, 0);
+  const progress = await participant.listQuestions({ filter: 'all' });
+  assert.equal(progress.myAnswersComplete, false);
+  assert.equal(progress.answeredByMe, 0);
+  assert.equal(progress.questions[0].myAnswer, undefined);
+  payloads.set('latest', stored('Disagree'));
+  const recovered = restart();
+  assert.equal((await recovered.getResults({})).questions[0].counts.Disagree, 1);
+  assert.equal((await recovered.listQuestions({})).answeredByMe, 1);
+});

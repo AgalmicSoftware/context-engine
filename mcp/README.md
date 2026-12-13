@@ -857,9 +857,10 @@ accept answers to unaffected questions if the listing is complete and
 identifies every missing revision. Otherwise submission waits for a complete
 listing. Results expose
 `unreadAnswers`; the question list exposes `unreadQuestions` and `unreadMyAnswers`
-when nonzero, alongside its completeness flags. An unread hosted answer cannot
-be mapped to a question from its listing, so readable older answers remain in
-partial results until recovery. Successfully read records excluded by visibility,
+when nonzero, alongside its completeness flags. If the Worker listing identifies the question
+for an unreadable answer, an older answer from that participant stays out of
+the results until the newer revision can be read. Older listings that lack
+the question ID can still leave earlier answers visible in partial results. Successfully read records excluded by visibility,
 session identity or malformed content do not count as unread. An incomplete own-
 answer scan is retried on the next call instead of being cached for ten minutes.
 Saved plaintext is not restored over an incomplete

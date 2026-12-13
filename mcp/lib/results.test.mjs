@@ -114,3 +114,12 @@ for (const { name, scale, input, expected } of ratingConformance) {
     assert.deepEqual(summary.histogram, expected === null ? {} : { [expected]: 1 });
   });
 }
+
+test('stored answer type aliases and questionType use the same ballot identity as the question', () => {
+  const current = { id: 'q', type: 'binary', prompt: 'One?' };
+  const read = fields => summarizeQuestion(current, new Map([['participant', { payload: { ...fields, answer: { value: 'yes' } } }]]));
+  assert.equal(read({ type: 'boolean' }).responses, 1);
+  assert.equal(read({ questionType: 'freeform' }).responses, 0);
+  assert.equal(read({ type: 'unknown' }).responses, 0);
+  assert.equal(read({}).responses, 1);
+});
