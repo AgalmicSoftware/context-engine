@@ -28,7 +28,7 @@ Fixes to who can do what on a Session Worker, a simpler `/new`, and Lit's new AP
   - **Interview settings** use checkboxes, and a setting that matters only while another is on sits indented under it and shows only then.
   - **Groups** is a section of its own after Questions, with the groups to create, who can create groups, group tags and the group size limit. Decentralized sessions keep their SBT groups under Access and identity.
   - **Set up with AI** opens a dialog: the prompt for your own AI, a voice route shown as coming, and the OpenAI key, which is the same in-memory key as the one under AI.
-- **The session's Logo.** The Image field is now the Logo, and session pages show it beside the session's title, with the title as its alt text. A session without one, or whose image fails to load, shows none. `/admin` shows it as before.
+- **The session's Logo.** The Image field is now the Logo, and a session's pages show it at the top left in place of the Context Engine logo, still the link home. A session without one, or whose image fails to load, shows the Context Engine logo. `/admin` shows it on the page as before.
 - **Manual input on `/new`.** Under Participation, off unless ticked, with the same label and help as the switch in Settings. A ticked box is sent only to a Worker that takes it; an older one stops the save.
 - **On `/new`, a partial template changes only the fields it names.** A template file or a `#template=` or `#setup=` link that left fields out reset them to their defaults. Context, each AI model and the mode profile still apply whole.
 - **Encrypted settings addressed to a wallet open without Lit.** They were reported as needing Lit whenever Lit was not loaded.
