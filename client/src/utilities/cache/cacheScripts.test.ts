@@ -598,6 +598,73 @@ describe('cacheScripts', () => {
     expect(await cacheScripts.readCache<CacheData>('surveysCache', 'keep')).toEqual({ keep: true });
   });
 
+  it('shares a delayed read and keeps a later committed write in the mirror', async () => {
+    const { cacheScripts, idb } = loadCacheScripts();
+    await cacheScripts.writeCache('questionsCache', 'slow', { value: 1 });
+    idb.get.mockClear();
+    let release!: () => void;
+    const delayed = new Promise<void>((resolve) => { release = resolve; });
+    idb.get.mockImplementationOnce(async () => {
+      await delayed;
+      return { value: 1 };
+    });
+    const read = () => cacheScripts.readCache<CacheData>('questionsCache', 'slow');
+    const responses = [read(), read()];
+    await waitForCondition(() => idb.get.mock.calls.length > 0);
+    await cacheScripts.writeCache('questionsCache', 'slow', { value: 2 });
+    release();
+    expect(await Promise.all(responses)).toEqual([{ value: 2 }, { value: 2 }]);
+    expect(cacheScripts.peekCacheSync('questionsCache', 'slow')).toEqual({ value: 2 });
+    expect(idb.get).toHaveBeenCalledTimes(1);
+  });
+
+  it('cannot retry a delete into a namespace recreated in another tab', async () => {
+    const { cacheScripts, idb, idbState } = loadCacheScripts();
+    const key = 'dg:questionsCache:slow-remove';
+    await cacheScripts.writeCache('questionsCache', 'slow-remove', { value: 1 });
+    let release!: () => void;
+    const delayed = new Promise<void>((resolve) => { release = resolve; });
+    let started = false;
+    idb.del.mockImplementationOnce(async () => {
+      started = true;
+      await delayed;
+      throw new Error('Retry a failed delete');
+    });
+    const pending = cacheScripts.removeCache('questionsCache', 'slow-remove');
+    await waitForCondition(() => started);
+    localStorage.setItem('ce:cache-generation:questionsCache', 'other');
+    idbState.set(key + '\u0000other', { value: 2 });
+    release();
+    await expect(pending).resolves.toBe(false);
+    expect(await cacheScripts.readCache('questionsCache', 'slow-remove')).toEqual({ value: 2 });
+  });
+
+  it('notifies subscribers when another tab clears a namespace', async () => {
+    const { cacheScripts } = loadCacheScripts();
+    await cacheScripts.writeCache('questionsCache', 'remote-clear', { value: 1 });
+    const listener = jest.fn();
+    const unsubscribe = cacheScripts.subscribeCacheUpdates(listener);
+    const key = 'ce:cache-generation:questionsCache';
+    localStorage.setItem(key, 'next');
+    window.dispatchEvent(new StorageEvent('storage', { key, newValue: 'next', storageArea: localStorage }));
+    expect(listener).toHaveBeenCalledWith(expect.objectContaining({
+      action: 'remove', namespace: 'questionsCache', source: 'storage',
+    }));
+    expect(cacheScripts.peekCacheSync('questionsCache', 'remote-clear')).toBeNull();
+    unsubscribe();
+  });
+
+  it('ignores stale storage notifications after another tab has already stored a newer value', async () => {
+    const { cacheScripts } = loadCacheScripts({ failProbe: true });
+    await cacheScripts.initCacheManager();
+    const key = 'dg:userCache:latest';
+    localStorage.setItem(key, JSON.stringify({ count: 2 }));
+    for (const newValue of [JSON.stringify({ count: 1 }), null]) {
+      window.dispatchEvent(new StorageEvent('storage', { key, newValue, storageArea: localStorage }));
+      expect(cacheScripts.peekCacheSync('userCache', 'latest')).toEqual({ count: 2 });
+    }
+  });
+
   it('does not retry a pre-clear write into the new cache generation', async () => {
     const { cacheScripts, idb, idbState } = loadCacheScripts();
     await cacheScripts.initCacheManager();

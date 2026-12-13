@@ -201,10 +201,8 @@ const maybeCanonicalizeSessionIdRoute = (host: SessionPathResolverHost, sessionI
   const currentParts = String(normalizedCurrentPath || '')
     .split('/')
     .filter(Boolean);
-  // Docs and settings keep their own paths; only the session page itself is canonicalized here.
-  const isOwnSubroute =
-    currentParts.length >= 3 && currentParts[0] === 'session' && ['docs', 'settings'].includes(currentParts[2]);
-  if (isOwnSubroute) return false;
+  // The route renderer owns subroutes, including Questions and Results.
+  if (currentParts.length !== 2 || currentParts[0] !== 'session') return false;
 
   const resolvedSlug = normalizeSessionSlug(resolvedCfg.slug || '');
   const canonicalToken = resolvedSlug || DEFAULT_SESSION_SLUG_ALIAS;
@@ -212,7 +210,7 @@ const maybeCanonicalizeSessionIdRoute = (host: SessionPathResolverHost, sessionI
   if (normalizedCurrentPath === nextPath) return false;
 
   const nextUrl = buildPublicUrl(nextPath, window.location.search || '', window.location.hash || '');
-  window.history.replaceState({}, '', nextUrl);
+  window.history.replaceState(window.history.state, '', nextUrl);
   return true;
 };
 
@@ -241,78 +239,59 @@ export function createSessionPathResolverController(host: SessionPathResolverHos
     destroy: () => undefined,
   } as SessionPathResolverControllerInternal;
 
-  controller.resolveId = (sessionIdIn: string): void => {
-    if (controller._destroyed) return;
+  const routeScope = (): string => {
+    if (typeof window === 'undefined') return '';
+    const path = window.location.pathname;
+    // Switching tabs within a session can share its active lookup.
+    return host.getSessionTokenFromPath(path) || path;
+  };
 
-    const sessionId = sessionRegistryUtils.formatSessionId(sessionIdIn);
-    if (!sessionId) return;
-    if (controller._pendingIdResolves.has(sessionId)) return;
-
+  const resolve = (kind: ResolveKind, key: string): void => {
+    if (controller._destroyed || !key) return;
+    const pending = kind === 'id' ? controller._pendingIdResolves : controller._pendingSlugResolves;
+    const attempts = kind === 'id' ? controller._idAttempts : controller._slugAttempts;
     const now = Date.now();
-    const lastAttempt = Number(controller._idAttempts[sessionId] || 0);
-    if (now - lastAttempt < MIN_ATTEMPT_GAP_MS) return;
+    if (pending.has(key) || now - attempts[key] < MIN_ATTEMPT_GAP_MS) return;
 
-    controller._idAttempts[sessionId] = now;
-    controller._pendingIdResolves.add(sessionId);
+    const scope = routeScope();
+    const stillCurrent = () => {
+      if (scope === routeScope()) return true;
+      // The lookup can populate the registry, but it must not retry in the
+      // background or trigger a full cache reload on the destination page.
+      clearResolveErrorState(controller, kind, key, host);
+      delete attempts[key];
+      return false;
+    };
+    const retry = () => {
+      if (stillCurrent()) resolve(kind, key);
+    };
+    clearRetryTimer(controller, kind, key);
+    attempts[key] = now;
+    pending.add(key);
 
     void (async () => {
       let changed = false;
       try {
-        const { resolved, lastErr } = await fetchSessionFromRegistryAcrossChains(host, { sessionId });
+        const request = kind === 'id' ? { sessionId: key } : { slug: key };
+        const { resolved, lastErr } = await fetchSessionFromRegistryAcrossChains(host, request);
+        if (controller._destroyed || !stillCurrent()) return;
 
+        // A successful lookup with no match also ends a prior outage. The
+        // not-found view must not keep waiting for a retry that will never run.
+        if (lastErr) recordResolveFailure(controller, kind, key, lastErr, host, retry);
+        else clearResolveErrorState(controller, kind, key, host);
         changed = resolved;
-        if (resolved) {
-          clearResolveErrorState(controller, 'id', sessionId, host);
-        } else if (lastErr) {
-          recordResolveFailure(controller, 'id', sessionId, lastErr, host, () => {
-            controller.resolveId(sessionId);
-          });
-        }
-
-        if (controller._destroyed) return;
-        if (maybeCanonicalizeSessionIdRoute(host, sessionId)) changed = true;
+        if (kind === 'id' && maybeCanonicalizeSessionIdRoute(host, key)) changed = true;
       } catch (error) {
-        host.warn('[SessionRegistry] Failed resolving /session/:sessionId path:', error);
+        host.warn('[SessionRegistry] Failed resolving /session/:' + (kind === 'id' ? 'sessionId' : 'slug') + ' path:', error);
       } finally {
-        if (controller._pendingIdResolves.delete(sessionId)) settleResolve(host, changed);
+        if (pending.delete(key)) settleResolve(host, changed);
       }
     })();
   };
 
-  controller.resolveSlug = (slugIn: string): void => {
-    if (controller._destroyed) return;
-
-    const slug = normalizeSessionSlug(slugIn);
-    if (!slug) return;
-    if (controller._pendingSlugResolves.has(slug)) return;
-
-    const now = Date.now();
-    const lastAttempt = Number(controller._slugAttempts[slug] || 0);
-    if (now - lastAttempt < MIN_ATTEMPT_GAP_MS) return;
-
-    controller._slugAttempts[slug] = now;
-    controller._pendingSlugResolves.add(slug);
-
-    void (async () => {
-      let changed = false;
-      try {
-        const { resolved, lastErr } = await fetchSessionFromRegistryAcrossChains(host, { slug });
-        changed = resolved;
-
-        if (resolved) {
-          clearResolveErrorState(controller, 'slug', slug, host);
-        } else if (lastErr) {
-          recordResolveFailure(controller, 'slug', slug, lastErr, host, () => {
-            controller.resolveSlug(slug);
-          });
-        }
-      } catch (error) {
-        host.warn('[SessionRegistry] Failed resolving /session/:slug path:', error);
-      } finally {
-        if (controller._pendingSlugResolves.delete(slug)) settleResolve(host, changed);
-      }
-    })();
-  };
+  controller.resolveId = sessionId => resolve('id', sessionRegistryUtils.formatSessionId(sessionId));
+  controller.resolveSlug = slug => resolve('slug', normalizeSessionSlug(slug));
 
   controller.getIdStatus = (sessionIdIn: string): ResolveStatus => {
     const sessionId = sessionRegistryUtils.formatSessionId(sessionIdIn);

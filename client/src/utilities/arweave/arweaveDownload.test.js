@@ -1,4 +1,6 @@
 import { ethers } from 'ethers';
+import { getArweaveTextCacheEntry } from './arweaveClientCaches';
+import { getFailureCacheEntry } from './arweaveFailureCache';
 import { createArweaveDownloadOps } from './arweaveDownload';
 import { createContractScriptsCache } from '../cache/contractScriptsCache';
 import { initCacheManager, removeCache } from '../cache/cacheScripts';
@@ -95,6 +97,47 @@ test('a forced refresh does not reuse either layer of an in-flight request', asy
   expect(await fresh).toBe('{"fresh":true}');
   await earlier;
   expect(count).toBe(2);
+});
+
+test.each([200, 503])('a late HTTP %i cannot undo a newer forced refresh in either cache', async (status) => {
+  const txId = 'late-refresh-' + status;
+  let release;
+  let started;
+  const ready = new Promise((resolve) => { started = resolve; });
+  global.fetch.mockImplementationOnce(() => {
+    started();
+    return new Promise((resolve) => { release = resolve; });
+  }).mockResolvedValue(response('fresh'));
+  const earlier = read(txId).catch(() => null);
+  await ready;
+  expect(await read(txId, { cacheBypass: true })).toBe('fresh');
+  const later = read(txId);
+  release(response('old', status));
+  await earlier;
+  expect(await later).toBe('fresh');
+  expect(await read(txId)).toBe('fresh');
+  expect(getArweaveTextCacheEntry(txId)?.text).toBe('fresh');
+  expect(getFailureCacheEntry(txId)).toBeNull();
+  expect(await cache.readArweaveTxFailureCacheEntry({ txId, groupKeyOrCfg })).toBeNull();
+  expect(global.fetch).toHaveBeenCalledTimes(2);
+});
+
+test('only the newest of two forced refreshes can populate the text caches', async () => {
+  const txId = 'two-forced-refreshes';
+  let release;
+  let started;
+  const ready = new Promise((resolve) => { started = resolve; });
+  global.fetch.mockImplementationOnce(() => {
+    started();
+    return new Promise((resolve) => { release = resolve; });
+  }).mockResolvedValue(response('new'));
+  const earlier = read(txId, { cacheBypass: true });
+  await ready;
+  expect(await read(txId, { cacheBypass: true })).toBe('new');
+  release(response('old'));
+  await earlier;
+  expect(await read(txId)).toBe('new');
+  expect(getArweaveTextCacheEntry(txId)?.text).toBe('new');
 });
 
 test('a forced refresh bypasses both layers of failure cooldowns', async () => {

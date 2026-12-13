@@ -290,3 +290,8 @@ export const resolveSessionCapabilityProjection = (
     hasTranscription: hasExplicitTranscription(config),
   });
 };
+
+export const isWorkerCanonicalSessionConfig = (value: unknown): boolean => {
+  const projection = resolveSessionCapabilityProjection(value);
+  return projection.profileValid && projection.isWorkerCanonical;
+};

@@ -444,11 +444,12 @@ const checkArweaveTxExistsViaGraphql = async (txId, opts = {}, debugContext = nu
     source: 'graphql_precheck',
   });
   ensureArweaveResourceErrorListener();
-  const cached = getTxExistenceCacheEntry(normalizedTxId);
-  if (typeof cached === 'boolean') return cached;
-
-  if (arweaveTxExistenceInFlight.has(normalizedTxId)) {
-    return await arweaveTxExistenceInFlight.get(normalizedTxId);
+  if (!opts.cacheBypass) {
+    const cached = getTxExistenceCacheEntry(normalizedTxId);
+    if (typeof cached === 'boolean') return cached;
+    if (arweaveTxExistenceInFlight.has(normalizedTxId)) {
+      return await arweaveTxExistenceInFlight.get(normalizedTxId);
+    }
   }
 
   const run = (async () => {
@@ -500,8 +501,16 @@ const checkArweaveTxExistsViaGraphql = async (txId, opts = {}, debugContext = nu
         }
         const payload = await res.json().catch(() => null);
         const edges = payload?.data?.transactions?.edges;
-        const exists = Array.isArray(edges) && edges.length > 0;
-        setTxExistenceCacheEntry(normalizedTxId, exists);
+        // GraphQL can return an error document with HTTP 200. Only a
+        // successful query with an empty edges array establishes absence.
+        if (!Array.isArray(edges) || payload?.errors?.length) {
+          markGraphqlEndpointFailure(endpoint, null);
+          continue;
+        }
+        const exists = edges.length > 0;
+        if (arweaveTxExistenceInFlight.get(normalizedTxId) === run) {
+          setTxExistenceCacheEntry(normalizedTxId, exists);
+        }
         markGraphqlEndpointSuccess(endpoint);
         logArweaveFetchDebug(
           'debug',
@@ -1264,8 +1273,6 @@ async function downloadDataFromArweave(txID, opts = {}) {
               opts,
               debugContext,
             );
-            setArweaveTextCacheEntry(normalizedTxId, arIoOnlyResult.text);
-            clearFailureCacheEntry(normalizedTxId);
             return arIoOnlyResult.text;
           }
           if (arIoOnlyResult?.error && arIoOnlyResult.error.name === 'ArweaveFetchError') {
@@ -1391,8 +1398,6 @@ async function downloadDataFromArweave(txID, opts = {}) {
                     opts,
                     debugContext,
                   );
-                  setArweaveTextCacheEntry(normalizedTxId, gatewayPayload.text);
-                  clearFailureCacheEntry(normalizedTxId);
                   return gatewayPayload.text;
                 }
                 lastStatus = resp.status;
@@ -1542,8 +1547,6 @@ async function downloadDataFromArweave(txID, opts = {}) {
             opts,
             debugContext,
           );
-          setArweaveTextCacheEntry(normalizedTxId, wayfinderResult.text);
-          clearFailureCacheEntry(normalizedTxId);
           return wayfinderResult.text;
         }
         if (wayfinderResult?.error && wayfinderResult.error.name === 'ArweaveFetchError') {
@@ -1600,7 +1603,7 @@ async function downloadDataFromArweave(txID, opts = {}) {
         cause: lastError,
       });
     } catch (error) {
-      if (!cacheBypass && error && error.name === 'ArweaveFetchError') {
+      if (!cacheBypass && arweaveTextInFlight.get(inFlightKey) === run && error?.name === 'ArweaveFetchError') {
         const entry = recordFailureCacheEntry(normalizedTxId, error, {
           useShortNotFoundCooldown: shouldUseShortNotFoundCooldown(debugContext),
         });
@@ -1613,13 +1616,18 @@ async function downloadDataFromArweave(txID, opts = {}) {
     }
   })();
 
-  if (!cacheBypass) {
-    arweaveTextInFlight.set(inFlightKey, run);
-  }
+  // Only the latest fetch may populate the memory cache or clear failures.
+  // Forced reads replace the owner without waiting for a previous gateway.
+  arweaveTextInFlight.set(inFlightKey, run);
   try {
-    return await run;
+    const text = await run;
+    if (arweaveTextInFlight.get(inFlightKey) === run) {
+      setArweaveTextCacheEntry(normalizedTxId, text);
+      clearFailureCacheEntry(normalizedTxId);
+    }
+    return text;
   } finally {
-    if (!cacheBypass && arweaveTextInFlight.get(inFlightKey) === run) {
+    if (arweaveTextInFlight.get(inFlightKey) === run) {
       arweaveTextInFlight.delete(inFlightKey);
     }
   }

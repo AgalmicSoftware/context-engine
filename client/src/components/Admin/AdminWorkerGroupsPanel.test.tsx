@@ -65,6 +65,95 @@ describe('AdminWorkerGroupsPanel', () => {
     expect(screen.queryByText('worker_group_admin_request_failed')).not.toBeInTheDocument();
   });
 
+  it('retains drafts and the group list through equivalent config and callback updates', async () => {
+    const list = jest.fn(async () => ({ data: { ok: true, sessionId: SESSION_ID, sessionSlug: 'alpha', groups: [] } }));
+    const panel = () => (
+      <AdminWorkerGroupsPanel
+        canAdminWorker
+        autoLoad
+        sessionId={SESSION_ID}
+        sessionSlug="alpha"
+        workerUrl="https://session-worker.example"
+        sessionConfig={{ defaultGroupTags: ['reviewers'] }}
+        postSignedRequest={() => list()}
+      />
+    );
+    const { rerender } = render(panel());
+    await act(async () => undefined);
+    const label = screen.getByTestId('ce-admin-worker-group-create-label');
+    fireEvent.change(label, { target: { value: 'Unfinished' } });
+    await act(async () => rerender(panel()));
+    expect(label).toHaveValue('Unfinished');
+    expect(list).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the next group draft typed during a create request', async () => {
+    const postSignedRequest = jest.fn().mockResolvedValue({
+      data: {
+        ok: true,
+        sessionId: SESSION_ID,
+        sessionSlug: 'alpha',
+        group: {
+          groupId: 'salon',
+          sessionSlug: 'alpha',
+          label: 'Salon',
+          joinMode: 'open',
+          memberVisibility: 'session',
+        },
+      },
+    });
+    render(
+      <AdminWorkerGroupsPanel
+        canAdminWorker
+        sessionId={SESSION_ID}
+        sessionSlug="alpha"
+        workerUrl="https://session-worker.example"
+        postSignedRequest={postSignedRequest}
+      />,
+    );
+    const label = screen.getByTestId('ce-admin-worker-group-create-label');
+    fireEvent.change(label, { target: { value: 'Salon' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create Group' }));
+    fireEvent.change(label, { target: { value: 'Next group' } });
+    await screen.findByText('Group created.');
+    expect(label).toHaveValue('Next group');
+  });
+
+  it('keeps group edits typed during a save', async () => {
+    const group = {
+      groupId: 'salon',
+      sessionSlug: 'alpha',
+      label: 'Salon',
+      joinMode: 'open',
+      memberVisibility: 'session',
+    };
+    const postSignedRequest = jest.fn(async ({ action, body }) => ({
+      data: {
+        ok: true,
+        sessionId: SESSION_ID,
+        sessionSlug: 'alpha',
+        ...(action === 'groups/list' ? { groups: [group] } : { group: { ...group, label: body.group.label } }),
+      },
+    }));
+    render(
+      <AdminWorkerGroupsPanel
+        canAdminWorker
+        autoLoad
+        sessionId={SESSION_ID}
+        sessionSlug="alpha"
+        workerUrl="https://session-worker.example"
+        postSignedRequest={postSignedRequest}
+      />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Salon' }));
+    const label = screen.getByTestId('ce-admin-worker-group-edit-label');
+    fireEvent.change(label, { target: { value: 'Saved' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save group' }));
+    fireEvent.change(label, { target: { value: 'Still editing' } });
+    await screen.findByText('Group updated.');
+    expect(screen.getByTestId('ce-admin-worker-group-edit-label')).toHaveValue('Still editing');
+  });
+
   it('starts a new group open to anyone who can see the session', async () => {
     const postSignedRequest = jest.fn().mockResolvedValue({
       ok: true,
@@ -302,11 +391,14 @@ describe('AdminWorkerGroupsPanel', () => {
       expect(postSignedRequest).toHaveBeenCalledWith(expect.objectContaining({ action: 'groups/add-member' })),
     );
     expect(await screen.findByText('Member added.')).toBeInTheDocument();
+    const memberAddress = screen.getByTestId('ce-admin-worker-group-member-address');
+    fireEvent.change(memberAddress, { target: { value: 'Next member' } });
     fireEvent.click(screen.getByRole('button', { name: `Remove ${ADDRESS}` }));
     await waitFor(() =>
       expect(postSignedRequest).toHaveBeenCalledWith(expect.objectContaining({ action: 'groups/remove-member' })),
     );
     expect(await screen.findByText('Member removed.')).toBeInTheDocument();
+    expect(memberAddress).toHaveValue('Next member');
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete Session reviewers' }));
     await waitFor(() =>
@@ -357,6 +449,17 @@ describe('AdminWorkerGroupsPanel', () => {
       );
       return postSignedRequest;
     };
+
+    it('preserves the next address while saving an admin', async () => {
+      setup();
+      fireEvent.click(await screen.findByRole('button', { name: 'Admins of Reviewers' }));
+      const input = screen.getByLabelText('Admin address for Reviewers');
+      fireEvent.change(input, { target: { value: OTHER } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add admin to Reviewers' }));
+      fireEvent.change(input, { target: { value: '0x123' } });
+      await screen.findByText('Admin added.');
+      expect(input).toHaveValue('0x123');
+    });
 
     it('adds and removes them, keeping at least one', async () => {
       const postSignedRequest = setup();

@@ -81,6 +81,26 @@ describe('SessionWizard Suggest questions', () => {
     expect(prompt).toContain('- Open on Sundays.');
   }, 20000);
 
+  it('stops using a previously picked file after a template clears the context file list', async () => {
+    renderSessionWizard({ account: TEST_ADMIN_ADDRESS, loginComplete: true, toggleLoginModal: jest.fn() });
+    await screen.findByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME);
+    openSetupSection('questions');
+    openSetupSection('context');
+    fireEvent.change(screen.getByTestId(E2E_TESTIDS.WIZARD_SECRET_OPENAI_KEY), { target: { value: 'test-key' } });
+    const file = new File(['Earlier context'], 'earlier.txt', { type: 'text/plain' });
+    fireEvent.change(screen.getByTestId('ce-setup-context-file-input'), { target: { files: [file] } });
+    const suggest = screen.getByRole('button', { name: 'Suggest questions' });
+    expect(suggest).toBeEnabled();
+    fireEvent.click(screen.getByTestId('ce-template-import'));
+    fireEvent.change(screen.getByTestId('ce-template-paste'), {
+      target: { value: JSON.stringify({ format: 'ce.session-template/v1', contextFiles: [] }) },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+    fireEvent.click(screen.getByTestId('ce-template-import-apply'));
+    expect(screen.queryByText('earlier.txt')).not.toBeInTheDocument();
+    expect(suggest).toBeDisabled();
+  }, 20000);
+
   it('drafts from a file picked under From a file without adding it to the context', async () => {
     const fetchMock: jest.MockedFunction<FetchFixture> = jest.fn(async (url) =>
       String(url) === OPENAI_RESPONSES

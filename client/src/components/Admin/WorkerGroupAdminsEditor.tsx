@@ -18,7 +18,7 @@ export default function WorkerGroupAdminsEditor({ group, busy, onChange }: Props
   const [draft, setDraft] = useState('');
   const admins = group.adminAddresses || [];
   const add = async () => {
-    if (await onChange('add', draft)) setDraft('');
+    if (await onChange('add', draft)) setDraft((current) => (current === draft ? '' : current));
   };
   return (
     <div data-testid="ce-admin-worker-group-admins">

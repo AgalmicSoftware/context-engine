@@ -106,6 +106,16 @@ describe('SettingsFeedbackPanel', () => {
     click.mockRestore();
   });
 
+  it('requires a fresh deletion confirmation after refreshing the list', async () => {
+    await showMessages([message('a')]);
+    fireEvent.click(await screen.findByTestId('ce-settings-feedback-delete-all'));
+    list.mockResolvedValue([message('b'), message('a')]);
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await screen.findByText('Message b');
+    expect(screen.queryByTestId('ce-settings-feedback-delete-all-confirm')).not.toBeInTheDocument();
+    expect(remove).not.toHaveBeenCalled();
+  });
+
   it('deletes one message, and all only after asking', async () => {
     remove.mockResolvedValue();
     await showMessages([message('a'), message('b'), message('c')]);

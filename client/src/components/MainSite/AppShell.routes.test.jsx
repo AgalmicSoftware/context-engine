@@ -3249,22 +3249,24 @@ describe('AppShell route render smoke', () => {
     subject.componentWillUnmount();
   });
 
-  it('preserves session question-results subroutes and forwards route-open flags to OnePageSession', async () => {
+  it.each(['edge', SESSION_ID])('preserves question results and navigation state for /session/%s', async token => {
     const sessionConfig = buildSessionConfig({
       sessionName: 'Signals Session',
     });
     seedSessionRegistryCache(sessionConfig);
     const subject = createSubject({
-      path: '/session/edge/questions/results',
+      path: `/session/${token}/questions/results`,
       search: '?session=edge',
       sessionConfig,
     });
+    window.history.replaceState({ idx: 2, key: 'results' }, '', window.location.href);
 
     render(subject.render());
 
     expect(await screen.findByTestId(E2E_TESTIDS.PAGE_SESSION_ROOT)).toBeInTheDocument();
     expect(await screen.findByTestId('mock-one-page-demo')).toHaveAttribute('data-session-name', 'Signals Session');
     expect(window.location.pathname).toBe('/session/edge/questions/results');
+    expect(window.history.state).toEqual({ idx: 2, key: 'results' });
     const latestProps = mockOnePageSession.mock.calls[mockOnePageSession.mock.calls.length - 1][0] || {};
     expect(latestProps.routeQuestionsOpen).toBe(true);
     expect(latestProps.routeAutoOpenResults).toBe(true);

@@ -1,4 +1,4 @@
-import { useContext, useRef, useState } from 'react';
+import { useContext, useMemo, useRef, useState } from 'react';
 import { ReactReduxContext } from 'react-redux';
 import { E2E_TESTIDS } from '../../../utilities/e2eTestIds.js';
 import { Input } from 'reactstrap';
@@ -10,6 +10,7 @@ import {
   SESSION_TEMPLATE_MAX_BYTES,
   diffSessionTemplates,
   parseSessionTemplateJson,
+  sessionTemplateFromDraft,
   validateSessionTemplate,
   type SessionTemplate,
   type SessionTemplateChange,
@@ -27,7 +28,23 @@ import type { SetupQuestion } from './setupSectionTypes';
 import styles from './SessionSetup.module.scss';
 import { tr, trPlural } from '../../../utilities/i18n/translate';
 
+const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === 'object' && !Array.isArray(value);
+
+// The draft's own values at a template's fields, unchecked: a draft the template
+// checks refuse, such as one with a blank link row, can still be compared.
+const pickTemplateFields = (value: unknown, like: unknown): unknown =>
+  isPlainRecord(value) && isPlainRecord(like)
+    ? Object.fromEntries(Object.keys(like).map((key) => [key, pickTemplateFields(value[key], like[key])]))
+    : value;
+
+export const diffDraftToTemplate = (draft: unknown, next: SessionTemplateGiven) => {
+  const mine = sessionTemplateFromDraft(draft);
+  return diffSessionTemplates(mine.ok ? mine.template : (pickTemplateFields(draft, next) as SessionTemplate), next);
+};
+
 const MAX_VALUE_TEXT = 90;
+const NO_KEPT_FIELDS: readonly string[] = [];
 
 // A short, plain rendering of a template value for the list of differences.
 export const describeTemplateValue = (value: unknown): string => {
@@ -117,6 +134,8 @@ const IconAction = ({ id, icon, label, testId, onClick, expanded, disabled }: Ic
 type SessionTemplateActionsProps = {
   /** The current draft as a template (validated). */
   buildTemplate: () => SessionTemplateResult;
+  /** Compare directly against setup's raw draft, even if an unrelated edit is invalid. */
+  previewDraft?: unknown;
   exportBlocker?: React.ReactNode;
   /**
    * `named` lists the fields the imported JSON itself gave; every other field of `template` is a default.
@@ -141,9 +160,10 @@ type SessionTemplateActionsProps = {
 // writes secrets: templates hold portable fields only.
 export const SessionTemplateActions = ({
   buildTemplate,
+  previewDraft,
   exportBlocker,
   onImport,
-  keptUnlessNamed = [],
+  keptUnlessNamed = NO_KEPT_FIELDS,
   keepsUnnamed = false,
   fromLink,
   fileName,
@@ -154,12 +174,29 @@ export const SessionTemplateActions = ({
   const [candidate, setCandidate] = useState<{
     template: SessionTemplate;
     given: SessionTemplateGiven;
-    changes: SessionTemplateChange[];
     named: string[];
   } | null>(null);
   const [errors, setErrors] = useState<SessionTemplateError[]>([]);
   const [status, setStatus] = useState('');
   const [tooLong, setTooLong] = useState(false);
+  const currentRead = useRef(0);
+  // Keep the import preview current while the draft changes.
+  const changes = useMemo(() => {
+    if (!importOpen || !candidate) return [];
+    const next = keepsUnnamed ? candidate.given : candidate.template;
+    if (previewDraft !== undefined) return diffDraftToTemplate(previewDraft, next);
+    const mine = buildTemplate();
+    if (!mine.ok) return [];
+    const kept = keptUnlessNamed.filter((field) => !candidate.named.includes(field));
+    return diffSessionTemplates(mine.template, next).filter((change) => !kept.includes(change.path));
+  }, [importOpen, candidate, buildTemplate, keptUnlessNamed, keepsUnnamed, previewDraft]);
+
+  const resetImport = () => {
+    currentRead.current++;
+    setStatus('');
+    setCandidate(null);
+    setErrors([]);
+  };
 
   const current = () => {
     const result = buildTemplate();
@@ -211,31 +248,19 @@ export const SessionTemplateActions = ({
     }
   };
   const check = (json: string) => {
-    setStatus('');
-    setCandidate(null);
+    resetImport();
     const result = parseSessionTemplateJson(json);
     if (!result.ok) {
       setErrors(result.errors);
       return;
     }
-    setErrors([]);
-    const mine = buildTemplate();
-    // The JSON parsed above, so this cannot throw; its own top-level fields.
     const named = Object.keys(JSON.parse(json) as Record<string, unknown>);
-    const kept = keptUnlessNamed.filter((field) => !named.includes(field));
-    setCandidate({
-      template: result.template,
-      given: result.given,
-      changes: mine.ok
-        ? diffSessionTemplates(mine.template, keepsUnnamed ? result.given : result.template).filter(
-            (change) => !kept.includes(change.path),
-          )
-        : [],
-      named,
-    });
+    setCandidate({ template: result.template, given: result.given, named });
   };
   const readFile = (file: File | undefined) => {
+    resetImport();
     if (!file) return;
+    const read = currentRead.current;
     // Refused before reading, so an oversized file never loads into memory.
     if (file.size > SESSION_TEMPLATE_MAX_BYTES) {
       setErrors([
@@ -247,8 +272,12 @@ export const SessionTemplateActions = ({
       return;
     }
     const reader = new FileReader();
-    reader.onload = () => check(String(reader.result ?? ''));
-    reader.onerror = () => setErrors([{ path: '', message: tr('That file could not be read.') }]);
+    reader.onload = () => {
+      if (read === currentRead.current) check(String(reader.result ?? ''));
+    };
+    reader.onerror = () => {
+      if (read === currentRead.current) setErrors([{ path: '', message: tr('That file could not be read.') }]);
+    };
     reader.readAsText(file);
   };
 
@@ -315,7 +344,10 @@ export const SessionTemplateActions = ({
             className={styles.textarea}
             value={pasted}
             data-testid={E2E_TESTIDS.SETUP_TEMPLATE_PASTE}
-            onChange={(event) => setPasted(event.target.value)}
+            onChange={(event) => {
+              resetImport();
+              setPasted(event.target.value);
+            }}
           />
           <div className={styles.buttonRow}>
             <button type="button" className={styles.button} disabled={!pasted.trim()} onClick={() => check(pasted)}>
@@ -325,7 +357,7 @@ export const SessionTemplateActions = ({
           {candidate ? (
             <>
               <p className={styles.bannerTitle}>{tr('This template changes:')}</p>
-              <TemplateChanges changes={candidate.changes} />
+              <TemplateChanges changes={changes} />
               <div className={styles.buttonRow}>
                 <button
                   type="button"

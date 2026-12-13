@@ -2,10 +2,7 @@ import React from 'react';
 import { BootRecoveryReady } from '../ErrorBoundary/InitialRouteBoundary';
 import { normalizeSessionSlug } from '../../domains/sessions/sessionConfig.js';
 import { resolveSessionCapabilityProjection } from '../../utilities/session/sessionCapabilityProjection';
-import {
-  resolveWorkerCanonicalCacheIdentity,
-  workerCanonicalCacheIdentityMatches,
-} from '../../utilities/survey/workerCanonicalCacheIdentity';
+import { readScopedCacheNode } from '../../utilities/survey/workerCanonicalCacheIdentity';
 import type { AppShell } from './AppShell';
 import { MainSiteRouteStatusView } from './mainSiteRouteStatusView';
 import { tr } from '../../utilities/i18n/translate';
@@ -108,18 +105,8 @@ const readScopedSurveyCacheNode = ({
   sessionConfig: unknown;
   sessionSlug: string;
 }) => {
-  const node = context.cacheScope ? cache?.[context.cacheScope] : null;
-  if (!node || context.cacheScope !== 'worker') return node || null;
-  try {
-    return workerCanonicalCacheIdentityMatches(
-      node,
-      resolveWorkerCanonicalCacheIdentity({ sessionConfig, sessionSlug }),
-    )
-      ? node
-      : null;
-  } catch {
-    return null;
-  }
+  return readScopedCacheNode({ cache, cacheScope: context.cacheScope, sessionConfig, sessionSlug }) as
+    MainSiteSurveyMetadataCache[string] | null;
 };
 
 export type SessionSurveyAvailability = 'unknown' | 'none' | 'some';

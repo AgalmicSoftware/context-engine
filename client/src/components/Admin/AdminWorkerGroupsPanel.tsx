@@ -206,6 +206,8 @@ const AdminWorkerGroupsPanel = ({
   const [createDraft, setCreateDraft] = useState<WorkerGroupDraft>(() => emptyDraft('', defaultGroupTags));
   const [editingGroupId, setEditingGroupId] = useState('');
   const [editDraft, setEditDraft] = useState<WorkerGroupDraft>(emptyDraft);
+  const latestEditDraft = useRef(editDraft);
+  latestEditDraft.current = editDraft;
   const memberRequest = useRef(0);
   const [memberGroupId, setMemberGroupId] = useState('');
   const [members, setMembers] = useState<WorkerGroupMember[]>([]);
@@ -237,7 +239,15 @@ const AdminWorkerGroupsPanel = ({
     },
     [normalizedWorkerUrl, postSignedRequest],
   );
-  const targetKey = `${normalizedSessionId}\n${normalizedSessionSlug}\n${normalizedWorkerUrl}\n${defaultGroupTagsKey}`;
+  const targetKey = JSON.stringify([
+    normalizedSessionId,
+    normalizedSessionSlug,
+    normalizedWorkerUrl,
+    defaultGroupTagsKey,
+    signedAccount,
+    onlyGroupId,
+    canAdminWorker,
+  ]);
   const targetGenerationRef = useRef({ key: targetKey, generation: 0 });
   if (targetGenerationRef.current.key !== targetKey) {
     targetGenerationRef.current = {
@@ -286,7 +296,11 @@ const AdminWorkerGroupsPanel = ({
     targetKey,
   ]);
 
+  // New request callbacks and equivalent config objects don't change the group being edited.
+  const latestTarget = useRef({ loadGroups, defaultGroupTags });
+  latestTarget.current = { loadGroups, defaultGroupTags };
   useEffect(() => {
+    const { loadGroups, defaultGroupTags } = latestTarget.current;
     setGroups([]);
     setCreateDraft(emptyDraft(signedAccount, defaultGroupTags));
     setEditingGroupId('');
@@ -302,7 +316,7 @@ const AdminWorkerGroupsPanel = ({
     setBusy(false);
     setStatus('');
     if (autoLoad && !createOnly) void loadGroups();
-  }, [autoLoad, createOnly, defaultGroupTags, loadGroups, signedAccount, targetKey]); // targetKey includes normalized defaults.
+  }, [autoLoad, createOnly, signedAccount, targetKey]);
 
   const runMutation = async (
     operation: () => Promise<unknown>,
@@ -384,7 +398,7 @@ const AdminWorkerGroupsPanel = ({
       },
     ).then((created) => {
       if (!created) return;
-      setCreateDraft(emptyDraft(signedAccount, defaultGroupTags));
+      setCreateDraft((current) => (current === createDraft ? emptyDraft(signedAccount, defaultGroupTags) : current));
       if (passwordSaved) setRevealed({ group: passwordSaved, password });
     });
   };
@@ -447,7 +461,7 @@ const AdminWorkerGroupsPanel = ({
               : current;
           },
     ).then((updated) => {
-      if (updated) setEditingGroupId('');
+      if (updated && latestEditDraft.current === editDraft) setEditingGroupId('');
     });
   };
 
@@ -520,7 +534,7 @@ const AdminWorkerGroupsPanel = ({
       if (mode === 'add') await addWorkerGroupMember(args);
       else await removeWorkerGroupMember(args);
       if (!currentRequest()) return;
-      setMemberAddressDraft('');
+      if (mode === 'add') setMemberAddressDraft((current) => (current === address ? '' : current));
       const refreshed = await loadMembers(memberGroupId, '', currentRequest);
       if (refreshed && currentRequest()) {
         setStatus(mode === 'add' ? tr('Member added.') : tr('Member removed.'));

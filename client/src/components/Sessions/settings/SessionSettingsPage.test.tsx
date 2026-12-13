@@ -245,6 +245,17 @@ describe('SessionSettingsPage', () => {
     expect(screen.getByTestId('ce-setup-section-basics').closest('.page')).toHaveClass('sessionColored');
   });
 
+  it('shares one group listing as the admin opens the context section', async () => {
+    renderPage();
+    await waitFor(() => expect(mockUpsertBootstrap).toHaveBeenCalled());
+    const reads = () => posted.filter(({ url }) => String(url).includes('/groups/list?'));
+    await waitFor(() => expect(reads()).toHaveLength(1));
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('ce-setup-more-context'));
+    });
+    expect(reads()).toHaveLength(1);
+  });
+
   it('gives every element a unique id with all sections open', async () => {
     renderPage();
     await waitFor(() => expect(mockUpsertBootstrap).toHaveBeenCalled());
@@ -1079,6 +1090,42 @@ describe('SessionSettingsPage', () => {
       expect(name).toHaveValue('Second edit');
       expect(save).toBeEnabled();
       expect(mockListContextSources).not.toHaveBeenCalled();
+    });
+
+    const save = async () => {
+      await act(async () => {
+        fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_SETTINGS_SAVE));
+      });
+    };
+
+    const failFirstSync = async () => {
+      mockSignAdminAction.mockRejectedValueOnce(new Error('No reply.'));
+      renderPage({ sessionConfig: registryConfig(), workerOrigin: '' });
+      fireEvent.change(screen.getByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME), { target: { value: 'Renamed' } });
+      await save();
+      await screen.findByTestId('ce-settings-retry-sync');
+      fireEvent.click(screen.getByTestId('ce-setup-more-hosting'));
+      fireEvent.change(screen.getByTestId('ce-settings-faucet-amount'), { target: { value: '0.0005' } });
+    };
+
+    it('sends unsynced fields with the next successful on-chain save', async () => {
+      await failFirstSync();
+      await save();
+      await screen.findByText('Saved on chain.');
+      const sync = posted.find((entry) => String(entry.url).endsWith('/admin/set-config'));
+      expect((sync?.body as Record<string, unknown>).config).toMatchObject({ sessionName: 'Renamed' });
+      expect(screen.queryByTestId('ce-settings-retry-sync')).not.toBeInTheDocument();
+    });
+
+    it('keeps the last sync retry when a later upload fails before the registry write', async () => {
+      await failFirstSync();
+      mockUploadMetadata.mockRejectedValueOnce(new Error('Upload offline.'));
+      await save();
+      await screen.findByText('Upload offline.');
+      fireEvent.click(screen.getByTestId('ce-settings-retry-sync'));
+      await screen.findByText('Saved on chain. The Session Worker is synced now.');
+      expect(mockUpdateMetadataOnChain).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId(E2E_TESTIDS.SESSION_SETTINGS_SAVE)).toBeEnabled();
     });
 
     it('keeps a failed Worker sync and retries it without saving on chain again', async () => {

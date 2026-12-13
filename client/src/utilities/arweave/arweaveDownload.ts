@@ -41,7 +41,7 @@ export interface ArweaveDownloadOpsDeps {
     opts: ArweaveFetchPolicy & {
       chainId: number;
       txId: string;
-      task: () => Promise<string>;
+      task: (isCurrent: () => boolean) => Promise<string>;
     },
   ) => Promise<string>;
   buildArweaveDebugContext?: (...args: unknown[]) => unknown;
@@ -136,7 +136,7 @@ export function createArweaveDownloadOps({
       chainId,
       txId: normalizedTxId,
       cacheBypass,
-      task: async () => {
+      task: async (isCurrent = () => true) => {
         const cached = cacheBypass ? null : await readArweaveTxCacheEntry({ groupKeyOrCfg, txId: normalizedTxId });
         if (!cacheBypass && cached && typeof cached.text === 'string' && cached.text.length > 0) {
           contractsLog.debug('[arweave-cache] tx-cache-hit', { txId: normalizedTxId });
@@ -222,11 +222,13 @@ export function createArweaveDownloadOps({
             error,
           });
 
-          await writeArweaveTxFailureCacheEntry({
-            groupKeyOrCfg,
-            txId: normalizedTxId,
-            entry: nextFailureEntry,
-          });
+          if (isCurrent()) {
+            await writeArweaveTxFailureCacheEntry({
+              groupKeyOrCfg,
+              txId: normalizedTxId,
+              entry: nextFailureEntry,
+            });
+          }
 
           contractsLog.warn('[arweave-cache] tx-fetch-fail', {
             txId: normalizedTxId,
@@ -250,6 +252,7 @@ export function createArweaveDownloadOps({
           });
         }
 
+        if (!isCurrent()) return text;
         let cachePersistOk = true;
         try {
           await writeArweaveTxCacheEntry({ groupKeyOrCfg, txId: normalizedTxId, text });
@@ -262,7 +265,7 @@ export function createArweaveDownloadOps({
         }
 
         try {
-          await clearArweaveTxFailureCacheEntry({ groupKeyOrCfg, txId: normalizedTxId });
+          if (isCurrent()) await clearArweaveTxFailureCacheEntry({ groupKeyOrCfg, txId: normalizedTxId });
         } catch (failureClearError) {
           cachePersistOk = false;
           contractsLog.warn('[arweave-cache] tx-fetch-success-failure-clear-fail', {

@@ -4,7 +4,6 @@ import {
   workerCanonicalMetadataHydrationPort,
   type WorkerCanonicalMetadataHydrationPort,
 } from '../../domains/surveys/workerCanonicalMetadataHydrationPort';
-import { resolveSessionCapabilityProjection } from '../session/sessionCapabilityProjection';
 import {
   resolveWorkerCanonicalCacheIdentity,
   workerCanonicalSessionTargetMatches,
@@ -54,10 +53,7 @@ const resolveHydrationContext = (host: WorkerMetadataHydrationHost) => ({
         : host.provider || '',
 });
 
-export const shouldHydrateWorkerCanonicalMetadata = (sessionConfig: unknown): boolean => {
-  const projection = resolveSessionCapabilityProjection(sessionConfig);
-  return projection.profileValid && projection.isWorkerCanonical;
-};
+export { isWorkerCanonicalSessionConfig as shouldHydrateWorkerCanonicalMetadata } from '../session/sessionCapabilityProjection';
 
 export const readWorkerMetadataSessionConfig = (
   host: WorkerMetadataHydrationHost,

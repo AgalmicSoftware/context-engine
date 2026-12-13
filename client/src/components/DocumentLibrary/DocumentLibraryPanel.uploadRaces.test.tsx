@@ -21,6 +21,91 @@ import {
 describe('DocumentLibraryPanel upload and list race guards', () => {
   setupDocumentLibraryPanelTestLifecycle();
 
+  const sessionProps = {
+    network: { id: 84532 },
+    account: '0x123',
+    loginComplete: true,
+    sessionConfig: TEST_SESSION_CONFIG,
+    mode: 'session',
+    sessionSlug: 'edge-a',
+    sessionIdHex: '0x' + 'a'.repeat(32),
+  };
+  const uploadLink = () => {
+    fireEvent.change(screen.getByTestId(E2E_TESTIDS.DOC_URL_INPUT), {
+      target: { value: 'https://docs.example.test/a' },
+    });
+    fireEvent.click(screen.getByTestId(E2E_TESTIDS.DOC_URL_ADD_BUTTON));
+  };
+  const uploaded = {
+    txId: 'N'.repeat(43),
+    tagMap: { 'CE-DocKind': 'link', 'CE-DocName': 'New document' },
+  };
+
+  it('keeps the current page on equivalent config renders, but reads a changed query', async () => {
+    const { rerender } = render(<DocumentLibraryPanel {...sessionProps} />);
+    for (let i = 0; i < 5; ++i) {
+      await act(async () => {
+        rerender(<DocumentLibraryPanel {...sessionProps} sessionConfig={{ ...TEST_SESSION_CONFIG }} />);
+      });
+    }
+    expect(mockListArweaveTransactionsByTags).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      rerender(<DocumentLibraryPanel {...sessionProps} pageSize={8} />);
+    });
+    expect(mockListArweaveTransactionsByTags).toHaveBeenCalledTimes(2);
+    expect(mockListArweaveTransactionsByTags).toHaveBeenLastCalledWith(expect.objectContaining({ first: 8 }));
+  });
+
+  it('keeps uploads completed while the opening list was in flight', async () => {
+    const slowList = createDeferred<unknown[]>();
+    mockListArweaveTransactionsByTags.mockReturnValueOnce(slowList.promise);
+    mockUploadDocLibraryUrlRecord.mockResolvedValueOnce(uploaded);
+    render(<DocumentLibraryPanel {...sessionProps} />);
+    await act(async () => uploadLink());
+    expect(screen.getByText('New document')).toBeInTheDocument();
+    await act(async () => slowList.resolve([]));
+    expect(screen.getByText('New document')).toBeInTheDocument();
+  });
+
+  it('ignores a previous visit’s late link upload when the same session reopens', async () => {
+    const first = createDeferred<typeof uploaded>();
+    mockUploadDocLibraryUrlRecord.mockReturnValueOnce(first.promise);
+    const { rerender } = render(<DocumentLibraryPanel {...sessionProps} />);
+    uploadLink();
+    rerender(<DocumentLibraryPanel {...sessionProps} sessionSlug="edge-b" />);
+    rerender(<DocumentLibraryPanel {...sessionProps} />);
+    const link = screen.getByTestId(E2E_TESTIDS.DOC_URL_INPUT);
+    fireEvent.change(link, { target: { value: 'https://docs.example.test/a' } });
+    await act(async () => first.resolve(uploaded));
+    expect(link).toHaveValue('https://docs.example.test/a');
+    expect(screen.queryByText('New document')).not.toBeInTheDocument();
+  });
+
+  it('keeps upload inputs when the reply contains no document id', async () => {
+    mockUploadDocLibraryUrlRecord.mockResolvedValueOnce({ txId: ' ' });
+    mockUploadDocLibraryFile.mockResolvedValueOnce({});
+    render(<DocumentLibraryPanel {...sessionProps} />);
+    fireEvent.change(screen.getByTestId(E2E_TESTIDS.DOC_UPLOAD_FILE_INPUT), {
+      target: { files: [new File(['text'], 'note.txt')] },
+    });
+    await act(async () => {
+      uploadLink();
+      fireEvent.click(screen.getByTestId(E2E_TESTIDS.DOC_UPLOAD_FILE_BUTTON));
+    });
+    expect(screen.getByTestId(E2E_TESTIDS.DOC_URL_INPUT)).toHaveValue('https://docs.example.test/a');
+    expect(screen.getByTestId(E2E_TESTIDS.DOC_UPLOAD_FILE_BUTTON)).toBeEnabled();
+    expect(screen.getByText('Upload failed.')).toBeInTheDocument();
+  });
+
+  it('does not duplicate a document listed before its upload reply arrives', async () => {
+    mockListArweaveTransactionsByTags.mockResolvedValueOnce([{ ...uploaded, cursor: 'end' }]);
+    mockUploadDocLibraryUrlRecord.mockResolvedValueOnce(uploaded);
+    render(<DocumentLibraryPanel {...sessionProps} />);
+    await screen.findByText('New document');
+    await act(async () => uploadLink());
+    expect(screen.getAllByText('New document')).toHaveLength(1);
+  });
+
   it('requires a fresh file and link after switching sessions in the mounted panel', async () => {
     const props = {
       provider: {},

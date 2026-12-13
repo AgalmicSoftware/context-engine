@@ -1,6 +1,10 @@
+import { createLogger } from '../logging.js';
 import * as idb from './cacheScripts.idb.impl.js';
 
+const cacheLog = createLogger('cacheScripts');
 const GENERATION_PREFIX = 'ce:cache-generation:';
+export const namespaceFromGenerationKey = (key: string): string =>
+  key.startsWith(GENERATION_PREFIX) ? key.slice(GENERATION_PREFIX.length) : '';
 const SEPARATOR = '\u0000';
 const namespaceForKey = (key: string): string => key.match(/^dg:([^:]+):/)?.[1] || '';
 // The last generation this tab read or set. When localStorage can't be read
@@ -48,6 +52,45 @@ export const removeNamespaceLocalEntries = (namespace: string): boolean => {
       const key = localStorage.key(index);
       if (key?.startsWith(prefix) && logicalCacheStorageKey(key) === null) localStorage.removeItem(key);
     }
+    return true;
+  } catch (_) {
+    return false;
+  }
+};
+
+export const parseJsonOrNull = (raw: string | null): unknown => {
+  if (raw == null) return null;
+  try {
+    return JSON.parse(raw);
+  } catch (_) {
+    return null;
+  }
+};
+
+export const readLocalStorageKey = (key: string): unknown => {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    return parseJsonOrNull(localStorage.getItem(currentCacheStorageKey(key)));
+  } catch (_) {
+    return null;
+  }
+};
+
+export const writeLocalStorageKey = (key: string, value: unknown): boolean => {
+  try {
+    if (typeof localStorage === 'undefined') return false;
+    localStorage.setItem(currentCacheStorageKey(key), JSON.stringify(value));
+    return true;
+  } catch (e) {
+    cacheLog.warn('[cacheScripts] localStorage write failed', { key, error: e instanceof Error ? e.message : e });
+    return false;
+  }
+};
+
+export const removeLocalStorageKey = (key: string): boolean => {
+  try {
+    if (typeof localStorage === 'undefined') return false;
+    localStorage.removeItem(currentCacheStorageKey(key));
     return true;
   } catch (_) {
     return false;

@@ -12,7 +12,12 @@ import {
   cacheNamespaceGeneration,
   currentCacheStorageKey,
   logicalCacheStorageKey,
+  namespaceFromGenerationKey,
   removeNamespaceLocalEntries,
+  parseJsonOrNull,
+  readLocalStorageKey,
+  writeLocalStorageKey,
+  removeLocalStorageKey,
   del as idbDel,
   entries as idbEntries,
   get as idbGet,
@@ -100,6 +105,7 @@ type ManagedWriteInput = {
   value: CacheValue;
 };
 type ManagedKeyInput = {
+  admittedKey: string;
   namespace: string;
   slug: string;
   key: string;
@@ -135,6 +141,8 @@ const MANAGED_NAMESPACES = new Set(DG_MANAGED_CACHE_NAMESPACE_LIST);
 
 const mirrorGenerations = new Map<string, string>();
 const mirrorByKey = new Map<string, CacheValue>();
+// A slow IDB snapshot cannot replace a newer write, invalidation or cross-tab update.
+const pendingMirrorReads = new Map<string, Promise<void>>();
 const mirrorByNamespace = new Map<string, Map<string, CacheValue>>();
 const writeQueuesByKey = new Map<string, Promise<unknown>>();
 const optimisticWriteSeqByKey = new Map<string, number>();
@@ -224,6 +232,9 @@ const syncMirrorGeneration = (namespace: string): void => {
   if (mirrorGenerations.get(namespace) === generation) return;
   mirrorGenerations.set(namespace, generation);
   mirrorByNamespace.delete(namespace);
+  for (const key of pendingMirrorReads.keys()) {
+    if (parseStorageKey(key)?.namespace === namespace) pendingMirrorReads.delete(key);
+  }
   for (const key of mirrorByKey.keys()) {
     if (parseStorageKey(key)?.namespace === namespace) {
       mirrorByKey.delete(key);
@@ -242,6 +253,7 @@ const getNamespaceBucket = (namespace: unknown): Map<string, CacheValue> => {
 };
 
 const clearMirror = () => {
+  pendingMirrorReads.clear();
   mirrorByKey.clear();
   mirrorByNamespace.clear();
 };
@@ -250,12 +262,14 @@ const setMirrorValue = (namespace: unknown, slug: unknown, value: CacheValue): v
   syncMirrorGeneration(String(namespace || ''));
   const key = toStorageKey(namespace, slug);
   const next = cloneValue(namespace === 'sbtCache' ? discardOutdatedSbtActivityEntries(value) : value);
+  pendingMirrorReads.delete(key);
   mirrorByKey.set(key, next);
   getNamespaceBucket(namespace).set(String(slug || ''), next);
 };
 
 const removeMirrorValue = (namespace: unknown, slug: unknown): void => {
   const key = toStorageKey(namespace, slug);
+  pendingMirrorReads.delete(key);
   mirrorByKey.delete(key);
   const bucket = getNamespaceBucket(namespace);
   bucket.delete(String(slug || ''));
@@ -382,45 +396,6 @@ const broadcastUpdate = (payload: CacheUpdatePayload = {}): void => {
   }
 };
 
-const parseJsonOrNull = (raw: string | null): CacheValue | null => {
-  if (raw == null) return null;
-  try {
-    return JSON.parse(raw);
-  } catch (_) {
-    return null;
-  }
-};
-
-const readLocalStorageKey = (key: string): CacheValue | null => {
-  try {
-    if (typeof localStorage === 'undefined') return null;
-    return parseJsonOrNull(localStorage.getItem(currentCacheStorageKey(key)));
-  } catch (_) {
-    return null;
-  }
-};
-
-const writeLocalStorageKey = (key: string, value: CacheValue): boolean => {
-  try {
-    if (typeof localStorage === 'undefined') return false;
-    localStorage.setItem(currentCacheStorageKey(key), JSON.stringify(value));
-    return true;
-  } catch (e) {
-    cacheLog.warn('[cacheScripts] localStorage write failed', { key, error: getErrorMessage(e) });
-    return false;
-  }
-};
-
-const removeLocalStorageKey = (key: string): boolean => {
-  try {
-    if (typeof localStorage === 'undefined') return false;
-    localStorage.removeItem(currentCacheStorageKey(key));
-    return true;
-  } catch (_) {
-    return false;
-  }
-};
-
 const updateMirrorFromStorageKey = (storageKey: string, value: CacheValue): void => {
   const parsed = parseStorageKey(storageKey);
   if (!parsed) return;
@@ -433,11 +408,27 @@ const attachStorageListenerOnce = (): void => {
   if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
   window.addEventListener('storage', (event) => {
     try {
-      const key = logicalCacheStorageKey(String(event?.key || '')) || '';
+      if (event.storageArea && event.storageArea !== localStorage) return;
+      const physical = String(event.key || '');
+      const cleared = namespaceFromGenerationKey(physical);
+      if (cleared && isManagedNamespace(cleared)) {
+        syncMirrorGeneration(cleared);
+        emitUpdate({ action: 'remove', namespace: cleared, source: 'storage' });
+        return;
+      }
+      const key = logicalCacheStorageKey(physical) || '';
       if (!key.startsWith('dg:')) return;
       const parsed = parseStorageKey(key);
       if (!parsed || !isManagedNamespace(parsed.namespace)) return;
-      if (event.newValue == null) {
+      if (optimisticWriteSeqByKey.has(key)) return;
+      // Storage events describe an earlier point in time. Read the current
+      // value, including IDB when a fallback copy was removed after migration.
+      const raw = event.storageArea ? event.storageArea.getItem(physical) : event.newValue;
+      if (raw == null && idbAvailable) {
+        void reloadMirrorFromStorage(parsed, 'storage').catch((e) => cacheLog.warn('cacheScripts: fallback', e));
+        return;
+      }
+      if (raw == null) {
         removeMirrorValue(parsed.namespace, parsed.slug);
         emitUpdate({
           action: 'remove',
@@ -448,7 +439,7 @@ const attachStorageListenerOnce = (): void => {
         });
         return;
       }
-      const parsedValue = parseJsonOrNull(event.newValue);
+      const parsedValue = parseJsonOrNull(raw);
       setMirrorValue(parsed.namespace, parsed.slug, parsedValue);
       emitUpdate({
         action: 'write',
@@ -741,25 +732,29 @@ const persistKey = async (
   return generationKey === currentCacheStorageKey(storageKey) && writeLocalStorageKey(storageKey, value);
 };
 
-const deleteKey = async (storageKey: string): Promise<boolean> => {
+const deleteKey = async (storageKey: string, admittedKey: string): Promise<boolean> => {
   await ensureBackendReady();
   if (!idbAvailable) {
     await attemptIdbRecovery();
   }
+  if (admittedKey !== currentCacheStorageKey(storageKey)) return false;
   if (idbAvailable) {
     try {
       try {
         await idbDel(storageKey, IDB_STORE);
       } catch (firstError) {
+        if (admittedKey !== currentCacheStorageKey(storageKey)) return false;
         cacheLog.warn('[cacheScripts] IDB delete failed; retrying once', {
           storageKey,
           error: getErrorMessage(firstError),
         });
         await idbDel(storageKey, IDB_STORE);
       }
+      if (admittedKey !== currentCacheStorageKey(storageKey)) return false;
       noteIdbSuccess();
       return removeLocalStorageKey(storageKey);
     } catch (e) {
+      if (admittedKey !== currentCacheStorageKey(storageKey)) return false;
       noteIdbFailure('delete', storageKey, e);
       removeLocalStorageKey(storageKey);
       return false;
@@ -825,7 +820,10 @@ const enqueueKeyTask = <T>(storageKey: string, task: () => Promise<T>): Promise<
 const enqueueWriteTaskForStorageKey = <T>(storageKey: string, task: () => Promise<T>): Promise<T> =>
   enqueueKeyTask(storageKey, () => withCrossTabWriteLock(storageKey, task));
 
-const reloadMirrorFromStorage = ({ namespace, slug, key }: StorageKeyParts): Promise<void> =>
+const reloadMirrorFromStorage = (
+  { namespace, slug, key }: StorageKeyParts,
+  source: 'broadcast' | 'storage' = 'broadcast',
+): Promise<void> =>
   enqueueKeyTask(key, async () => {
     // This tab's own pending write lands after this and sets the mirror itself.
     if (optimisticWriteSeqByKey.has(key)) return;
@@ -835,11 +833,11 @@ const reloadMirrorFromStorage = ({ namespace, slug, key }: StorageKeyParts): Pro
     if (value == null) {
       if (!mirrorByKey.has(key)) return;
       removeMirrorValue(namespace, slug);
-      emitUpdate({ action: 'remove', namespace, slug, key, source: 'broadcast' });
+      emitUpdate({ action: 'remove', namespace, slug, key, source });
       return;
     }
     setMirrorValue(namespace, slug, value);
-    emitUpdate({ action: 'write', namespace, slug, key, value: cloneValue(value), source: 'broadcast' });
+    emitUpdate({ action: 'write', namespace, slug, key, value: cloneValue(value), source });
   });
 
 const commitManagedWrite = ({ namespace, slug, key, value }: ManagedWriteInput): void => {
@@ -887,24 +885,21 @@ export const readCache = async <TValue = CacheLegacyNode>(
   await initCacheManager();
   syncMirrorGeneration(ns);
   const key = toStorageKey(ns, sl);
-  const mirrorCopy = () => cloneValue(mirrorView(ns, mirrorByKey.get(key))) as TValue;
-  const value = await readPersistentKey(key);
-  if (value === READ_FAILED) {
-    if (mirrorByKey.has(key)) return mirrorCopy();
-    return null;
+  if (!pendingMirrorReads.has(key)) {
+    const admittedKey = currentCacheStorageKey(key);
+    const read = readPersistentKey(key).then((value) => {
+      if (pendingMirrorReads.get(key) !== read || admittedKey !== currentCacheStorageKey(key)) return;
+      if (value === READ_FAILED || optimisticWriteSeqByKey.has(key)) return;
+      if (value == null) removeMirrorValue(ns, sl);
+      else setMirrorValue(ns, sl, value);
+    }).finally(() => {
+      if (pendingMirrorReads.get(key) === read) pendingMirrorReads.delete(key);
+    });
+    pendingMirrorReads.set(key, read);
   }
-  if (value == null) {
-    if (optimisticWriteSeqByKey.has(key) && mirrorByKey.has(key)) {
-      return mirrorCopy();
-    }
-    removeMirrorValue(ns, sl);
-    return null;
-  }
-  if (optimisticWriteSeqByKey.has(key) && mirrorByKey.has(key)) {
-    return mirrorCopy();
-  }
-  setMirrorValue(ns, sl, value);
-  return mirrorCopy();
+  await pendingMirrorReads.get(key);
+  syncMirrorGeneration(ns);
+  return mirrorByKey.has(key) ? cloneValue(mirrorView(ns, mirrorByKey.get(key))) as TValue : null;
 };
 
 // admittedKey is the storage key when the write was called (see persistKey).
@@ -1106,10 +1101,10 @@ export const lockChainTextHiddenFromReader = async (): Promise<void> => {
   );
 };
 
-const removeCacheDirect = async ({ namespace, slug, key }: ManagedKeyInput): Promise<boolean> => {
+const removeCacheDirect = async ({ namespace, slug, key, admittedKey }: ManagedKeyInput): Promise<boolean> => {
   await initCacheManager();
-  const ok = await deleteKey(key);
-  if (!ok) return false;
+  const ok = await deleteKey(key, admittedKey);
+  if (!ok || admittedKey !== currentCacheStorageKey(key)) return false;
   removeMirrorValue(namespace, slug);
   emitUpdate({
     action: 'remove',
@@ -1132,7 +1127,8 @@ export const removeCache = async (namespace: unknown, slug: unknown = ''): Promi
   const sl = String(slug || '');
   if (!isManagedNamespace(ns)) return false;
   const key = toStorageKey(ns, sl);
-  return enqueueWriteTaskForStorageKey(key, async () => removeCacheDirect({ namespace: ns, slug: sl, key }));
+  const admittedKey = currentCacheStorageKey(key);
+  return enqueueWriteTaskForStorageKey(key, async () => removeCacheDirect({ namespace: ns, slug: sl, key, admittedKey }));
 };
 
 export const clearCacheNamespace = async (namespace: string): Promise<boolean> => {

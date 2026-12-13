@@ -955,6 +955,39 @@ describe('contractHelpers session-aware cache keys', () => {
     expect(betaProvider.getBlockNumber).toHaveBeenCalledTimes(1);
   });
 
+  it('uses the same fallback for concurrent block reads and retries immediately after a failed refresh', async () => {
+    const { helper, alphaProvider } = makeReadHelper();
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(1000);
+    try {
+      const next = () => helper.getLatestBlockNumber('none', 'alpha');
+      expect(await next()).toBe(101);
+      clock.mockReturnValue(2100);
+      alphaProvider.getBlockNumber.mockRejectedValueOnce(new Error('Offline')).mockResolvedValueOnce(102);
+      await expect(Promise.all([next(), next()])).resolves.toEqual([101, 101]);
+      expect(await next()).toBe(102);
+      expect(alphaProvider.getBlockNumber).toHaveBeenCalledTimes(3);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('does not let an older block read undo a forced refresh', async () => {
+    const { helper, alphaProvider } = makeReadHelper();
+    let release;
+    const earlier = new Promise((resolve) => { release = resolve; });
+    alphaProvider.getBlockNumber.mockReturnValueOnce(earlier).mockResolvedValue(202);
+    const old = helper.getLatestBlockNumber('none', 'alpha');
+    const forced = helper.getLatestBlockNumber('none', 'alpha', { force: true });
+    const second = helper.getLatestBlockNumber('none', 'alpha', { force: true });
+    await Promise.resolve();
+    release(101);
+    expect(await old).toBe(101);
+    expect(await forced).toBe(202);
+    expect(await second).toBe(202);
+    expect(await helper.getLatestBlockNumber('none', 'alpha')).toBe(202);
+    expect(alphaProvider.getBlockNumber).toHaveBeenCalledTimes(2);
+  });
+
   it('does not share gas-price cache across same-chain sessions with different provider scopes', async () => {
     const { helper, alphaProvider, betaProvider } = makeReadHelper();
 
@@ -1072,6 +1105,25 @@ describe('contractHelpers getBlockWithCaching', () => {
     expect(second).toBe(first);
     expect(provider.getBlock).toHaveBeenCalledTimes(1);
     expect(callWithRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it('shares in-flight block lookups and retries immediately after a missing block or a failed request', async () => {
+    const { helper } = buildHelper();
+    const provider = { getBlock: jest.fn().mockResolvedValueOnce(null)
+      .mockRejectedValueOnce(new Error('Unavailable')).mockResolvedValue({ number: 34 }) };
+    const read = () => helper.getBlockWithCaching(provider, 34, 'none', '84532');
+    expect(await read()).toBeNull();
+    await expect(read()).rejects.toThrow('Unavailable');
+    expect(await Promise.all([read(), read(), read()])).toEqual([{ number: 34 }, { number: 34 }, { number: 34 }]);
+    expect(provider.getBlock).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps unnamed provider caches separate when the caller omits the chain key', async () => {
+    const { helper } = buildHelper();
+    const first = { getBlock: jest.fn(async () => ({ hash: 'chain-a' })) };
+    const second = { getBlock: jest.fn(async () => ({ hash: 'chain-b' })) };
+    expect(await helper.getBlockWithCaching(first, 4)).toEqual({ hash: 'chain-a' });
+    expect(await helper.getBlockWithCaching(second, 4)).toEqual({ hash: 'chain-b' });
   });
 
   it('does not share block cache entries across chain keys', async () => {

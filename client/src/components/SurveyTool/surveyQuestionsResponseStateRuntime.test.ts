@@ -1,4 +1,4 @@
-import * as workerHydration from '../../utilities/survey/workerResponseHydration';
+import * as sessionCapabilities from '../../utilities/session/sessionCapabilityProjection';
 import { buildSurveyLocalCacheSlice, executeSurveyLocalCacheRehydrate } from './surveyToolHydrationController';
 import { buildDraftAwareCacheHydrationState } from './surveyToolUtils';
 import {
@@ -189,7 +189,7 @@ describe('surveyQuestionsResponseStateRuntime', () => {
   });
 
   it('counts saved answers as loaded only once the Worker listing has loaded', () => {
-    jest.spyOn(workerHydration, 'isWorkerCanonicalSessionConfig').mockReturnValue(true);
+    jest.spyOn(sessionCapabilities, 'isWorkerCanonicalSessionConfig').mockReturnValue(true);
     const deps = viewAllDeps();
     const props = deps.propsRef.current as Record<string, unknown>;
     props.isResponsesCacheReady = false;

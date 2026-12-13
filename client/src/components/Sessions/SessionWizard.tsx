@@ -99,6 +99,7 @@ import {
   type SetupGroupOption,
 } from './setup/SetupContextSources';
 import {
+  diffDraftToTemplate,
   SessionTemplateActions,
   SessionTemplateLinkNotice,
   SetupQuestionsPublisher,
@@ -106,10 +107,7 @@ import {
 import { SetupSuggestQuestions } from './setup/SetupSuggestQuestions';
 import SessionWorkerGroupDraftsPanel from './SessionWorkerGroupDraftsPanel';
 import {
-  diffSessionTemplates,
   sessionTemplateFromDraft,
-  type SessionTemplate,
-  type SessionTemplateChange,
   type SessionTemplateGiven,
   type SessionTemplateResult,
 } from '@ce-shared/sessionTemplate.mjs';
@@ -361,16 +359,6 @@ const buildProvisionedSponsoredContextState = (value: unknown): ProvisionedSpons
   };
 };
 
-const isPlainRecord = (value: unknown): value is UnknownRecord =>
-  !!value && typeof value === 'object' && !Array.isArray(value);
-
-// The draft's own values at a template's fields, unchecked: a draft the template
-// checks refuse, such as one with a blank link row, can still be compared.
-const pickTemplateFields = (value: unknown, like: unknown): unknown =>
-  isPlainRecord(value) && isPlainRecord(like)
-    ? Object.fromEntries(Object.keys(like).map((key) => [key, pickTemplateFields(value[key], like[key])]))
-    : value;
-
 const HEADER_PICTURE_PENDING = tr('The header picture is still being made smaller. Press Create again in a moment.');
 
 const SessionWizard = ({
@@ -474,11 +462,11 @@ const SessionWizard = ({
   );
   const [createStage, setCreateStage] = useState<SetupCreateStage>('idle');
   // A #template= link waits here until it is used or dismissed.
-  const [linkTemplate, setLinkTemplate] = useState<{
-    result: SessionTemplateResult;
-    changes: SessionTemplateChange[];
-    sameDraft: boolean;
-  } | null>(null);
+  const [linkTemplate, setLinkTemplate] = useState<SessionTemplateResult | null>(null);
+  const linkChanges = useMemo(
+    () => (linkTemplate?.ok ? diffDraftToTemplate(draft, linkTemplate.given) : []),
+    [draft, linkTemplate],
+  );
   const [draftFromLink, setDraftFromLink] = useState(false);
   // The created session's public config, for adding a template's questions.
   const [publishedSessionConfig, setPublishedSessionConfig] = useState<Record<string, unknown> | null>(null);
@@ -2651,6 +2639,13 @@ const SessionWizard = ({
       (given.sessionModeProfile as SessionModeProfile | undefined)?.evm?.registryChainId || 0,
     );
     if (profileChain) setRegistryChainId(profileChain);
+    if (given.contextFiles) {
+      // File names removed by an import must leave the suggestion inputs too.
+      const kept = new Set(given.contextFiles.map(({ name }) => name));
+      for (const name of Object.keys(pendingContextFiles.files)) {
+        if (!kept.has(name)) pendingContextFiles.set(name, null);
+      }
+    }
     setDraft((prev) => {
       const next = applySessionTemplateToDraft(given, prev) as DraftState;
       draftRef.current = next;
@@ -2669,22 +2664,12 @@ const SessionWizard = ({
     if (typeof window === 'undefined') return;
     let cancelled = false;
     const readLink = () => {
-      if (!hasSessionTemplateLink(window.location.hash)) return;
-      void decodeSessionTemplateLink(window.location.hash).then((result) => {
-        if (cancelled || !result) return;
+      const { hash } = window.location;
+      if (!hasSessionTemplateLink(hash)) return;
+      void decodeSessionTemplateLink(hash).then((result) => {
+        if (cancelled || !result || window.location.hash !== hash) return;
         window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}`);
-        const mine = sessionTemplateFromDraft(draftRef.current);
-        const sameDraft =
-          result.ok && !!result.template.draftId && result.template.draftId === draftRef.current?.draftId;
-        // Every change is listed before the link can change the draft,
-        // including when the draft itself fails the template checks.
-        const changes = result.ok
-          ? diffSessionTemplates(
-              mine.ok ? mine.template : (pickTemplateFields(draftRef.current, result.given) as SessionTemplate),
-              result.given,
-            )
-          : [];
-        setLinkTemplate({ result, changes, sameDraft });
+        setLinkTemplate(result);
       });
     };
     readLink();
@@ -2798,6 +2783,7 @@ const SessionWizard = ({
       templateActions={
         <SessionTemplateActions
           buildTemplate={buildDraftTemplate}
+          previewDraft={draft}
           onImport={(_template, _named, given) => importTemplate(given)}
           keepsUnnamed
           fromLink={draftFromLink}
@@ -2825,9 +2811,11 @@ const SessionWizard = ({
       templateNotice={
         linkTemplate ? (
           <SessionTemplateLinkNotice
-            result={linkTemplate.result}
-            changes={linkTemplate.changes}
-            sameDraft={linkTemplate.sameDraft}
+            result={linkTemplate}
+            changes={linkChanges}
+            sameDraft={
+              linkTemplate.ok && !!linkTemplate.template.draftId && linkTemplate.template.draftId === draft.draftId
+            }
             onAccept={(given) => {
               importTemplate(given);
               setDraftFromLink(true);

@@ -38,7 +38,7 @@ import {
   type CommunityQuestionsState,
 } from './CommunitySessionDialogs';
 import { loadCommunityWorkerQuestions, type CommunityWorkerQuestions } from './communityWorkerQuestions';
-import { isWorkerCanonicalSessionConfig } from '../../utilities/survey/workerResponseHydration';
+import { isWorkerCanonicalSessionConfig } from '../../utilities/session/sessionCapabilityProjection';
 import { coerceSbtMintEndSeconds } from '../SBTs/sbtListCardModelHelpers';
 import { getSbtDisplayName } from '../../utilities/sbt/sbtDisplayNames';
 import { buildWorkerGroupsPath } from '../../utilities/worker/workerGroupRoutes';

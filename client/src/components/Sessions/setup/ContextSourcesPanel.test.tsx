@@ -107,6 +107,18 @@ beforeEach(() => {
 });
 
 describe('context sources panel', () => {
+  it('keeps the next link typed while the Worker saves the previous one', async () => {
+    renderPanel();
+    const link = await screen.findByTestId('ce-context-link-url');
+    fireEvent.change(link, { target: { value: 'https://docs.example.test/first' } });
+    fireEvent.click(screen.getByTestId('ce-context-add-link'));
+    fireEvent.change(link, { target: { value: 'https://docs.example.test/next' } });
+    fireEvent.change(screen.getByLabelText('Link title'), { target: { value: 'Next' } });
+    await screen.findByText('Link added.');
+    expect(link).toHaveValue('https://docs.example.test/next');
+    expect(screen.getByLabelText('Link title')).toHaveValue('Next');
+  });
+
   it('lists each source with who may read it and what the AI has of it', async () => {
     renderPanel();
     const rows = await screen.findAllByTestId('ce-context-source');

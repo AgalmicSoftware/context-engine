@@ -87,6 +87,16 @@ describe('useContextGroups', () => {
     expect(loadWorkerGroupOverview).toHaveBeenCalledTimes(1);
   });
 
+  it('clears an old list when a fresh group read is refused', async () => {
+    jest.mocked(getCachedWorkerSessionToken).mockResolvedValueOnce('worker-session-credential');
+    const { result } = mount({ sessionConfig: SALON, account: ME });
+    await waitFor(() => expect(result.current).toEqual([{ groupId: 'salon', label: 'Salon' }]));
+    act(() => hearToken());
+    await waitFor(() => expect(loadPublicWorkerGroups).toHaveBeenCalledTimes(1));
+    await settle();
+    expect(result.current).toEqual([]);
+  });
+
   it('falls back to the public list when the Worker refuses the reader’s token', async () => {
     // As when a settings change signs everyone out, while this browser still holds the old token.
     jest.mocked(getCachedWorkerSessionToken).mockResolvedValue('worker-session-credential');

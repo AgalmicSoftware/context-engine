@@ -228,6 +228,7 @@ const normalizeLogsAddress = (value: unknown): string | string[] => {
 
 const normalizeBlockTag = (value: unknown): string => {
   if (value == null) return 'latest';
+  if (isObj(value)) return stableKeyStringify(value);
   if (typeof value === 'number' && Number.isFinite(value)) {
     return `0x${Math.max(0, Math.floor(value)).toString(16)}`;
   }
@@ -285,6 +286,7 @@ const stableKeyStringify = (value: unknown): string => {
         .forEach((k) => {
           out[k] = walk(record[k]);
         });
+      seen.delete(v);
       return out;
     }
     return toStr(v);
@@ -311,6 +313,7 @@ const buildMethodKeyPart = (methodIn: unknown, paramsIn: unknown): string => {
     const tx: LooseObject = isObj(params[0]) ? params[0] : {};
     const blockTag = normalizeBlockTag(params[1]);
     const normTx = {
+      ...tx,
       to: normalizeHexAddress(tx.to),
       from: normalizeHexAddress(tx.from),
       data: normalizeHex(tx.data),
@@ -322,7 +325,7 @@ const buildMethodKeyPart = (methodIn: unknown, paramsIn: unknown): string => {
       nonce: normalizeHex(tx.nonce),
       type: normalizeHex(tx.type),
     };
-    return `call:${stableKeyStringify(normTx)}:${blockTag}`;
+    return `call:${stableKeyStringify(normTx)}:${blockTag}:${stableKeyStringify(params.slice(2))}`;
   }
 
   if (method === 'eth_getLogs') {
@@ -351,6 +354,14 @@ const buildMethodKeyPart = (methodIn: unknown, paramsIn: unknown): string => {
 
   // Default: stable stringify params (can be large; only used for allowlisted dedupe methods).
   return `${method}:${stableKeyStringify(params)}`;
+};
+
+const followsHead = (method: string, params: RpcParams): boolean => {
+  const moving = (tag: unknown) => ['latest', 'pending'].includes(normalizeBlockTag(tag));
+  if (method === 'eth_call' || method === 'eth_getBalance') return moving(params[1]);
+  if (method !== 'eth_getLogs') return false;
+  const filter = isObj(params[0]) ? params[0] : {};
+  return !filter.blockHash && (moving(filter.fromBlock) || moving(filter.toBlock));
 };
 
 const resolveTtlMs = (methodIn: unknown, paramsIn: unknown, head: number | undefined): number => {
@@ -742,12 +753,16 @@ export const wrapEthersJsonRpcSend = <T extends WrappedProvider | null | undefin
 
     const cacheOff = isCacheDisabled();
     const globalCache = getGlobalCache();
-    const ttlMs = !cacheOff && wantsTtl ? resolveTtlMs(method, params, globalCache.heads.get(providerInstanceId)) : 0;
+    const head = globalCache.heads.get(providerInstanceId);
+    const ttlMs = !cacheOff && wantsTtl ? resolveTtlMs(method, params, head) : 0;
     const shouldDedupe = !cacheOff && wantsDedupe;
     const isDebug = isRpcDebugEnabled();
 
     const keyPart = buildMethodKeyPart(method, params);
-    const keySeed = `${providerInstanceId}|${keyPart}`;
+    // A newly observed block invalidates both cached and in-flight head
+    // reads. Numeric block queries retain their independent lifetime.
+    const headKey = followsHead(method, params) ? `|head:${head ?? 'unknown'}` : '';
+    const keySeed = `${providerInstanceId}|${keyPart}${headKey}`;
     const keyHash = (() => {
       try {
         return ethersUtils.id(keySeed);
@@ -763,7 +778,8 @@ export const wrapEthersJsonRpcSend = <T extends WrappedProvider | null | undefin
     if (ttlMs > 0) {
       const cacheMap = getCacheMapForMethod(method);
       const cached = cacheMap ? cacheLruGet(cacheMap, keyHash) : null;
-      if (cached && Math.min(cached.expiresAt, cached.cachedAt + ttlMs) > nowMs()) {
+      const behindHead = method === 'eth_blockNumber' && head != null && Number(cached?.value) < head;
+      if (cached && !behindHead && Math.min(cached.expiresAt, cached.cachedAt + ttlMs) > nowMs()) {
         if (isDebug) {
           rpcDebugRecord({
             chainId,

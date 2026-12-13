@@ -2390,6 +2390,61 @@ describe('registry listing pages', () => {
     expect(contract.getSessionSlugByIndex.mock.calls.map(([index]) => index)).toEqual([0]);
   });
 
+  it('refreshes the newest session page without reloading previously covered pages', async () => {
+    contract.getSessionCount.mockResolvedValue(5);
+    await load({ pageSize: 2 });
+    await load({ pageSize: 2, loadOlder: true });
+    await load({ pageSize: 2 });
+    contract.getSessionSlugByIndex.mockClear();
+    const complete = await load({ pageSize: 2, loadOlder: true });
+    expect(contract.getSessionSlugByIndex.mock.calls.map(([index]) => index)).toEqual([0]);
+    expect(loadMetaOf(complete).hasOlder).toBe(false);
+    contract.getSessionCount.mockResolvedValue(7);
+    const appended = await load({ pageSize: 2 });
+    expect(loadMetaOf(appended).hasOlder).toBe(false);
+    contract.getSessionCount.mockResolvedValue(10);
+    const gap = await load({ pageSize: 2 });
+    expect(loadMetaOf(gap).hasOlder).toBe(true);
+    contract.getSessionSlugByIndex.mockClear();
+    await load({ pageSize: 2, loadOlder: true });
+    expect(contract.getSessionSlugByIndex.mock.calls.map(([index]) => index)).toContain(7);
+  });
+
+  it('keeps the newest metadata when a prior listing finishes after a newer registry read', async () => {
+    contract.getSessionCount.mockResolvedValue(1);
+    let release!: () => void;
+    const delayed = new Promise<void>((resolve) => { release = resolve; });
+    let started!: () => void;
+    const ready = new Promise<void>((resolve) => { started = resolve; });
+    const tuple = (updatedAt: number) => [
+      'fixture-0', CONFIGURED_REGISTRY_CHAIN_ID, '', '', TEST_SIGNER_ADDRESS, 1, updatedAt,
+      '0x00000000000000000000000000000055',
+    ];
+    contract.getSessionBySlug.mockImplementationOnce(async () => {
+      started();
+      await delayed;
+      return tuple(2);
+    }).mockResolvedValue(tuple(3));
+    const first = load({ pageSize: 1 });
+    await ready;
+    const newer = await load({ slugs: ['fixture-0'] });
+    expect(registryOf(sessionsOf(newer)['fixture-0']).updatedAt).toBe(3);
+    release();
+    const late = await first;
+    expect(registryOf(sessionsOf(late)['fixture-0']).updatedAt).toBe(3);
+    expect(registryOf(sessionsOf(sessionRegistryStore.readCache())['fixture-0']).updatedAt).toBe(3);
+  });
+
+  it('does not replace a newer listing with a stale single-session refresh', async () => {
+    contract.getSessionCount.mockResolvedValue(1);
+    const loaded = await load({ pageSize: 1 });
+    const latest = presentFixture(loaded?.sessions?.['fixture-0']);
+    const stale = { ...latest, __registry: { ...latest.__registry, updatedAt: 1 } };
+    const merged = upsertSessionRegistryCache({ config: stale });
+    expect(registryOf(sessionsOf(merged)['fixture-0']).updatedAt).toBe(2);
+    expect(registryOf(sessionsOf(sessionRegistryStore.readCache())['fixture-0']).updatedAt).toBe(2);
+  });
+
   it('keeps direct slug lookups direct and preserves the listing cursor', async () => {
     contract.getSessionCount.mockResolvedValue(5);
     await load({ pageSize: 2 });

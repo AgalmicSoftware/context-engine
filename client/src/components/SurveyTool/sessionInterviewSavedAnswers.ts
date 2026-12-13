@@ -1,6 +1,7 @@
 import type { ResponseValuesEqual } from './responseValueEquality';
 import { LegacyOwnResponseListingError } from '../../utilities/storage/storageClient';
-import { isWorkerCanonicalSessionConfig, loadWorkerResponses } from '../../utilities/survey/workerResponseHydration';
+import { isWorkerCanonicalSessionConfig } from '../../utilities/session/sessionCapabilityProjection';
+import { loadWorkerResponses } from '../../utilities/survey/workerResponseHydration';
 import { isWorkerResponseNewer } from '../../utilities/survey/workerResponseRecency';
 import { isWithheldConsent } from './sessionInterviewConsent';
 import { surveyQuestionReadsPort } from '../../domains/surveys/surveyQuestionReadsPort';

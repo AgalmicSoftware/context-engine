@@ -6,6 +6,7 @@ import type { SurveyQuestionsRuntimeEngine } from './surveyQuestionsTypes';
 // Only the network reads and the AI call itself are replaced.
 import { act, waitFor } from '@testing-library/react';
 import { surveyQuestionReadsPort } from '../../domains/surveys/surveyQuestionReadsPort';
+import * as sessionCapabilities from '../../utilities/session/sessionCapabilityProjection';
 import * as workerHydration from '../../utilities/survey/workerResponseHydration';
 import * as cacheScripts from '../../utilities/cache/cacheScripts.js';
 import * as contractScriptsModule from '../../utilities/web3/chainGateway.js';
@@ -84,7 +85,7 @@ const mockSession = (saved: SavedFixture[]) => {
   });
   jest.spyOn(cacheScripts, 'readCache').mockImplementation(async (ns) => (ns === 'questionsCache' ? cache() : {}));
   jest.spyOn(cacheScripts, 'peekCacheSync').mockImplementation((ns) => (ns === 'questionsCache' ? cache() : null));
-  jest.spyOn(workerHydration, 'isWorkerCanonicalSessionConfig').mockReturnValue(true);
+  jest.spyOn(sessionCapabilities, 'isWorkerCanonicalSessionConfig').mockReturnValue(true);
   // The person's own saved answers, as the Worker lists them.
   const ownRead = jest.spyOn(workerHydration, 'loadWorkerResponses').mockImplementation(async () =>
     saved.map((row) => ({

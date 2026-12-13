@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import AdminStorageVisibilityPanel from './AdminStorageVisibilityPanel';
 
 const renderPanel = (postSignedRequest = jest.fn(), canAdminWorker = true) =>
@@ -28,6 +28,29 @@ it('hides a question id through the signed admin route and shows the hidden list
     path: '/admin/storage/set-hidden',
     body: { sessionSlug: 'rxc-ra-test', resource: 'questions', id: '0xabc', hidden: true },
   });
+});
+
+it('does not label hidden questions as surveys after changing type', async () => {
+  const postSignedRequest = jest.fn().mockResolvedValue({ data: { hiddenIds: ['0xabc'], matchedRows: 1 } });
+  renderPanel(postSignedRequest);
+  fireEvent.change(screen.getByLabelText('Id or link'), { target: { value: '0xabc' } });
+  fireEvent.click(screen.getByTestId('ce-admin-storage-visibility-hide'));
+  await screen.findByText('Hidden questions: 0xabc');
+  fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'surveys' } });
+  expect(screen.queryByText('Hidden surveys: 0xabc')).not.toBeInTheDocument();
+});
+
+it('clears the old action and ignores a late reply when switching sessions', async () => {
+  const postSignedRequest = jest.fn().mockResolvedValue({ data: { hiddenIds: ['0xabc'], matchedRows: 1 } });
+  const { rerender } = renderPanel(postSignedRequest);
+  fireEvent.change(screen.getByLabelText('Id or link'), { target: { value: '0xabc' } });
+  fireEvent.click(screen.getByTestId('ce-admin-storage-visibility-hide'));
+  await act(async () => {
+    rerender(<AdminStorageVisibilityPanel canAdminWorker sessionSlug="next" postSignedRequest={postSignedRequest} />);
+  });
+  expect(screen.getByLabelText('Id or link')).toHaveValue('');
+  expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  expect(screen.queryByText('Hidden questions: 0xabc')).not.toBeInTheDocument();
 });
 
 it('reads the resource and id from a pasted survey link when unhiding', async () => {

@@ -143,7 +143,7 @@ type ArweaveInflightKeyInput = ArweaveFetchPolicy & {
   txId?: unknown;
 };
 type ArweaveInflightRunInput<T> = ArweaveInflightKeyInput & {
-  task: () => Promise<T> | T;
+  task: (isCurrent: () => boolean) => Promise<T> | T;
 };
 type SessionStartInput = {
   cfg: SessionConfigRecord | null;
@@ -781,21 +781,19 @@ export const createContractScriptsCache = ({
     });
   };
 
-  const buildArweaveTxFetchInflightKey = ({ chainId, txId, cacheBypass = false }: ArweaveInflightKeyInput) =>
-    `${Number(chainId || 0)}|${String(txId || '').trim()}|force:${cacheBypass ? '1' : '0'}`;
-
   const runArweaveTxFetchCoalesced = async <T>({
     chainId,
     txId,
     cacheBypass = false,
     task,
   }: ArweaveInflightRunInput<T>) => {
-    if (cacheBypass) return task();
-    const inflightKey = buildArweaveTxFetchInflightKey({ chainId, txId, cacheBypass });
-    if (ARWEAVE_TX_FETCH_INFLIGHT.has(inflightKey)) {
+    const inflightKey = `${Number(chainId || 0)}|${String(txId || '').trim()}`;
+    // A forced fetch supersedes the old owner. Later ordinary callers
+    // join the fresh request even if the older one hasn't finished yet.
+    if (!cacheBypass && ARWEAVE_TX_FETCH_INFLIGHT.has(inflightKey)) {
       return ARWEAVE_TX_FETCH_INFLIGHT.get(inflightKey);
     }
-    const run = (async () => await task())();
+    const run: Promise<T> = Promise.resolve().then(() => task(() => ARWEAVE_TX_FETCH_INFLIGHT.get(inflightKey) === run));
     ARWEAVE_TX_FETCH_INFLIGHT.set(inflightKey, run);
     try {
       return await run;

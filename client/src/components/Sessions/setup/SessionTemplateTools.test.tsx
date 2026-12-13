@@ -202,6 +202,61 @@ describe('session template tools', () => {
     expect(screen.getByTestId('ce-template-errors')).toHaveTextContent('looks like a key, token or password');
   });
 
+  it('requires a new check after editing pasted JSON or choosing an oversized replacement', () => {
+    renderActions();
+    fireEvent.click(screen.getByTestId('ce-template-import'));
+    const paste = screen.getByTestId('ce-template-paste');
+    const check = screen.getByRole('button', { name: 'Check' });
+    const json = (sessionName: string) => JSON.stringify({ format: SESSION_TEMPLATE_FORMAT, sessionName });
+    fireEvent.change(paste, { target: { value: json('First') } });
+    fireEvent.click(check);
+    expect(screen.getByTestId('ce-template-changes')).toHaveTextContent('First');
+    fireEvent.change(paste, { target: { value: json('Second') } });
+    expect(screen.queryByTestId('ce-template-import-apply')).not.toBeInTheDocument();
+    fireEvent.click(check);
+    expect(screen.getByTestId('ce-template-changes')).toHaveTextContent('Second');
+    const large = new File(['x'.repeat(SESSION_TEMPLATE_MAX_BYTES + 1)], 'large.json');
+    fireEvent.change(screen.getByTestId('ce-template-file'), { target: { files: [large] } });
+    expect(screen.getByTestId('ce-template-errors')).toBeInTheDocument();
+    expect(screen.queryByTestId('ce-template-import-apply')).not.toBeInTheDocument();
+  });
+
+  it('ignores a late file read after a pasted template is checked', () => {
+    const read = jest.spyOn(FileReader.prototype, 'readAsText').mockImplementation(() => undefined);
+    try {
+      const { onImport } = renderActions();
+      fireEvent.click(screen.getByTestId('ce-template-import'));
+      fireEvent.change(screen.getByTestId('ce-template-file'), { target: { files: [new File(['{}'], 'first.json')] } });
+      const reader = read.mock.contexts[0] as FileReader;
+      const json = (sessionName: string) => JSON.stringify({ format: SESSION_TEMPLATE_FORMAT, sessionName });
+      fireEvent.change(screen.getByTestId('ce-template-paste'), { target: { value: json('New paste') } });
+      fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+      Object.defineProperty(reader, 'result', { value: json('Old file') });
+      act(() => {
+        reader.dispatchEvent(new ProgressEvent('load'));
+      });
+      fireEvent.click(screen.getByTestId('ce-template-import-apply'));
+      expect(onImport.mock.calls[0][0].sessionName).toBe('New paste');
+    } finally {
+      read.mockRestore();
+    }
+  });
+
+  it('compares a checked import to current edits before applying', () => {
+    let mine = template({ sessionName: 'Mine' });
+    renderActions({ buildTemplate: () => ({ ok: true, template: mine, given: mine }) });
+    fireEvent.click(screen.getByTestId('ce-template-import'));
+    fireEvent.change(screen.getByTestId('ce-template-paste'), {
+      target: { value: JSON.stringify({ format: SESSION_TEMPLATE_FORMAT, sessionName: 'New' }) },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+    expect(screen.getByTestId('ce-template-changes')).toHaveTextContent('Mine → New');
+    mine = template({ sessionName: 'Edited' });
+    fireEvent.click(screen.getByTestId('ce-template-import'));
+    fireEvent.click(screen.getByTestId('ce-template-import'));
+    expect(screen.getByTestId('ce-template-changes')).toHaveTextContent('Edited → New');
+  });
+
   it('imports pasted JSON only after showing what it changes', async () => {
     const { onImport } = renderActions();
     fireEvent.click(screen.getByTestId('ce-template-import'));

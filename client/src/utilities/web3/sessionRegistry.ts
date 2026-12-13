@@ -1429,8 +1429,17 @@ const mergeSessionFieldsIntoCachedConfig = async ({
   });
 };
 
+// A slow listing and a single-session refresh can finish in either order.
+// Compare the registry's own revision only within the same session and chain.
+const hasNewerSessionRevision = (previous: RegistryConfig | undefined, incoming: RegistryConfig) => {
+  if (!previous || getCachedSessionRegistryChainId(previous) !== getCachedSessionRegistryChainId(incoming)) return false;
+  const id = normalizeSessionIdHex(previous.__registry?.sessionIdHex || previous.sessionId);
+  if (!id || id !== normalizeSessionIdHex(incoming.__registry?.sessionIdHex || incoming.sessionId)) return false;
+  return Number(previous.__registry?.updatedAt) > Number(incoming.__registry?.updatedAt);
+};
+
 const addSessionConfigToCache = (
-  cache: RegistryCache | null,
+  cache: Partial<RegistryCache> | null,
   config: RegistryConfig | null,
   opts: { registryChainId?: unknown; chainEntry?: RegistryChainCache } = {},
 ) => {
@@ -1611,10 +1620,6 @@ export const upsertSessionRegistryCache = ({ config }: { config?: RegistryConfig
   if (typeof window === 'undefined') return null;
   if (!config || typeof config !== 'object') return null;
   const slug = normalizeRegistrySlug(config.slug);
-  const registryChainId = Number(config?.__registry?.registryChainId || config?.__registry?.chainId || 0) || null;
-  const sessionIdHex = normalizeSessionIdHex(config?.__registry?.sessionIdHex || config?.sessionId);
-  const sessionId = sessionIdHex ? formatSessionId(sessionIdHex) : '';
-
   const cache: Partial<RegistryCache> = sessionRegistryStore.readCache() || {
     ts: Date.now(),
     chains: {},
@@ -1623,37 +1628,9 @@ export const upsertSessionRegistryCache = ({ config }: { config?: RegistryConfig
     sessionsById: {},
   };
 
+  if (hasNewerSessionRevision(cache.sessions?.[slug], config)) return cache;
   cache.ts = Date.now();
-  cache.sessions = cache.sessions || {};
-  cache.groups = cache.groups || cache.sessions;
-  cache.sessionsById = cache.sessionsById || {};
-  cache.chains = cache.chains || {};
-
-  cache.sessions[slug] = config;
-  cache.groups[slug] = config;
-
-  if (sessionIdHex) {
-    cache.sessionsById[sessionIdHex] = config;
-    if (sessionId) cache.sessionsById[sessionId] = config;
-  }
-
-  if (registryChainId) {
-    const chainKey = String(registryChainId);
-    const chainEntry = cache.chains[chainKey] || {
-      registryAddress: resolveRegistryAddress(registryChainId),
-      chainId: registryChainId,
-      sessions: {},
-      sessionsById: {},
-    };
-    chainEntry.sessions = chainEntry.sessions || {};
-    chainEntry.sessionsById = chainEntry.sessionsById || {};
-    chainEntry.sessions[slug] = config;
-    if (sessionIdHex) {
-      chainEntry.sessionsById[sessionIdHex] = config;
-      if (sessionId) chainEntry.sessionsById[sessionId] = config;
-    }
-    cache.chains[chainKey] = chainEntry;
-  }
+  addSessionConfigToCache(cache, config);
 
   try {
     localStorage.setItem(REGISTRY_CACHE_KEY, JSON.stringify(cache));
@@ -1721,8 +1698,8 @@ export const refreshSessionRegistryFieldsCache = async ({
     account,
     lit,
   });
-  upsertSessionRegistryCache({ config });
-  return config;
+  const stored = upsertSessionRegistryCache({ config });
+  return stored?.sessions?.[normalizeRegistrySlug(session.slug)] || config;
 };
 
 export const loadSessionRegistryCache = async ({
@@ -1930,13 +1907,28 @@ export const loadSessionRegistryCache = async ({
       if (requestedChainIds.size > 0 && (!previousChainId || !requestedChainIds.has(previousChainId))) {
         return;
       }
-      if (!cache.sessions[slug]) addSessionConfigToCache(cache, previousConfig);
+      if (!cache.sessions[slug] || hasNewerSessionRevision(previousConfig, cache.sessions[slug])) {
+        addSessionConfigToCache(cache, previousConfig);
+      }
     });
   }
 
   for (const [chainId, previousChain] of Object.entries(latestCache?.chains || {})) {
-    if (cache.chains[chainId] && !cache.chains[chainId].pagination) {
-      cache.chains[chainId].pagination = previousChain?.pagination;
+    const current = cache.chains[chainId];
+    const previous = previousChain?.pagination;
+    if (!current || !previous || current.registryAddress !== previousChain.registryAddress) continue;
+    if (!current.pagination) {
+      current.pagination = previous;
+    } else if (
+      !hadLoadErrors &&
+      previous.totalCount <= current.pagination.totalCount &&
+      previous.totalCount >= current.pagination.nextIndex &&
+      previous.nextIndex >= 0 &&
+      previous.nextIndex < current.pagination.nextIndex
+    ) {
+      // The newest page overlaps or touches the already covered range.
+      // A larger gap still needs its own page before we can resume there.
+      current.pagination.nextIndex = previous.nextIndex;
     }
   }
   const hasOlder = Object.values(cache.chains).some((entry) => Number(entry?.pagination?.nextIndex) > 0);

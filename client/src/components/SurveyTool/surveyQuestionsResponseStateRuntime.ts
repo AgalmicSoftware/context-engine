@@ -1,4 +1,4 @@
-import { isWorkerCanonicalSessionConfig } from '../../utilities/survey/workerResponseHydration';
+import { isWorkerCanonicalSessionConfig } from '../../utilities/session/sessionCapabilityProjection';
 import { responseValuesEqual, answerValueType, type ResponseValuesEqual } from './responseValueEquality';
 import type {
   SurveyQuestionsInstanceFields,

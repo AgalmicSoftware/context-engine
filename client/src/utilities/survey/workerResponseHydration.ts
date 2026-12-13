@@ -13,7 +13,7 @@ import {
 } from '../storage/storageClient.js';
 import { type WorkerCapabilities, readWorkerCapabilities } from '../worker/workerCapabilities';
 import { isWorkerSignInNeededError } from '../worker/workerAuth';
-import { resolveSessionCapabilityProjection } from '../session/sessionCapabilityProjection';
+import { isWorkerCanonicalSessionConfig } from '../session/sessionCapabilityProjection';
 import { canonicalizeSessionSlug } from '../session/canonicalSessionContext';
 import { normalizeWorkerCanonicalSessionIdHex } from '../session/sessionWorkerDiscovery';
 import { resolveWorkerCanonicalStorageTarget } from '../../domains/surveys/workerCanonicalAuthoringPort';
@@ -71,11 +71,6 @@ const readString = (value: unknown): string => (typeof value === 'string' ? valu
 // repeats; answer readers use the individual records and skip the container.
 const isSurveyResponseContainer = (payload: UnknownRecord): boolean =>
   Array.isArray(payload.responses) && !!readString(payload.surveyID || payload.surveyId);
-
-export const isWorkerCanonicalSessionConfig = (value: unknown): boolean => {
-  const projection = resolveSessionCapabilityProjection(value);
-  return projection.profileValid && projection.isWorkerCanonical;
-};
 
 /** Whether this reader gets answers' research material from the Worker: a session admin (authors get their own). */
 export const readsResearchMaterial = (sessionConfig: unknown, account: unknown): boolean =>

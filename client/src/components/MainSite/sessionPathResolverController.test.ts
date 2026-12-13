@@ -474,6 +474,76 @@ describe('createSessionPathResolverController', () => {
     expect(replaceStateSpy).not.toHaveBeenCalled();
   });
 
+  it.each(['questions', 'questions/results'])('leaves /%s intact when the ID finishes loading', async section => {
+    const controller = createSessionPathResolverController(makeHost());
+    const path = '/session/0xabc/' + section;
+    window.history.replaceState({ idx: 3 }, '', path + '?mode=all#comments');
+    sessionRegistryModule.sessionRegistryUtils.fetchSessionFromRegistry.mockResolvedValue({ sessionId: '0xabc', slug: 'alpha' });
+    controller.resolveId('0xabc');
+    await flushMicrotasks();
+    expect(window.location.pathname).toBe(path);
+    expect(window.location.search).toBe('?mode=all');
+    expect(window.location.hash).toBe('#comments');
+    expect(window.history.state).toEqual({ idx: 3 });
+  });
+
+  it('keeps the navigation state when canonicalizing the session root', async () => {
+    const controller = createSessionPathResolverController(makeHost());
+    window.history.replaceState({ idx: 3 }, '', '/session/0xabc');
+    sessionRegistryModule.sessionRegistryUtils.fetchSessionFromRegistry.mockResolvedValue({ sessionId: '0xabc', slug: 'alpha' });
+    controller.resolveId('0xabc');
+    await flushMicrotasks();
+    expect(window.location.pathname).toBe('/session/alpha');
+    expect(window.history.state).toEqual({ idx: 3 });
+  });
+
+  it.each(['id', 'slug'])('clears a prior %s failure when the registry recovers with no match', async kind => {
+    const controller = createSessionPathResolverController(makeHost());
+    const lookup = sessionRegistryModule.sessionRegistryUtils.fetchSessionFromRegistry;
+    lookup.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(null);
+    const status = () => kind === 'id' ? controller.getIdStatus('0xabc') : controller.getSlugStatus('alpha');
+    if (kind === 'id') controller.resolveId('0xabc');
+    else controller.resolveSlug('alpha');
+    await flushMicrotasks();
+    expect(status().retryCount).toBe(1);
+    await advanceTimersAndFlush(3200);
+    expect(status()).toEqual({ hasAttempted: true, isPending: false, retryCount: 0, lastErrorTs: null });
+    await advanceTimersAndFlush(30_000);
+    expect(lookup).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops retrying a failed session after navigation and can resolve it on return', async () => {
+    const controller = createSessionPathResolverController(makeHost());
+    const lookup = sessionRegistryModule.sessionRegistryUtils.fetchSessionFromRegistry;
+    lookup.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ slug: 'alpha' });
+    setWindowPath('/session/alpha');
+    controller.resolveSlug('alpha');
+    await flushMicrotasks();
+    setWindowPath('/session/beta');
+    await advanceTimersAndFlush(3200);
+    expect(lookup).toHaveBeenCalledTimes(1);
+    setWindowPath('/session/alpha');
+    controller.resolveSlug('alpha');
+    await flushMicrotasks();
+    expect(lookup).toHaveBeenCalledTimes(2);
+    expect(controller.getSlugStatus('alpha').retryCount).toBe(0);
+  });
+
+  it('a late response for the old ID does not reload the new session', async () => {
+    const host = makeHost();
+    const controller = createSessionPathResolverController(host);
+    const request = createDeferred<unknown>();
+    sessionRegistryModule.sessionRegistryUtils.fetchSessionFromRegistry.mockReturnValueOnce(request.promise);
+    setWindowPath('/session/0xabc/questions');
+    controller.resolveId('0xabc');
+    setWindowPath('/session/beta');
+    request.resolve({ sessionId: '0xabc', slug: 'alpha' });
+    await flushMicrotasks();
+    expect(host.bumpResolutionNonce).not.toHaveBeenCalled();
+    expect(window.location.pathname).toBe('/session/beta');
+    expect(controller.getIdStatus('0xabc').isPending).toBe(false);
+  });
+
   it('resolves slugs, bumps the nonce, and does not rewrite the URL', async () => {
     const host = makeHost();
     const controller = createSessionPathResolverController(host);

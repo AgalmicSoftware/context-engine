@@ -18,35 +18,16 @@ type ResolveContractBlockInput = {
   callWithRetry: <T>(operation: () => Promise<T>, operationName: string) => Promise<T>;
 };
 
-const CONTRACT_BLOCK_CACHE: Record<string, ContractBlockCacheEntry> = {};
+const blocks = new Map<string, ContractBlockCacheEntry>();
+const pending = new Map<string, Promise<ethers.providers.Block>>();
+const providerKeys = new WeakMap<ContractBlockProvider, number>();
+let nextProviderKey = 0;
 
-const cacheKeyForBlock = (chainKey: string | undefined, blockNumber: number | string): string =>
-  `${String(chainKey || 'default')}_${String(blockNumber)}`;
-
-const pruneExpiredEntries = (now: number, ttlMs: number): void => {
-  Object.keys(CONTRACT_BLOCK_CACHE).forEach((key) => {
-    if (now - (CONTRACT_BLOCK_CACHE[key]?.timestamp || 0) >= ttlMs) {
-      delete CONTRACT_BLOCK_CACHE[key];
-    }
-  });
-};
-
-const pruneBySize = (maxEntries: number): void => {
-  const limit = Math.max(0, Math.floor(Number(maxEntries) || 0));
-  if (limit <= 0) {
-    Object.keys(CONTRACT_BLOCK_CACHE).forEach((key) => {
-      delete CONTRACT_BLOCK_CACHE[key];
-    });
-    return;
-  }
-
-  const keys = Object.keys(CONTRACT_BLOCK_CACHE);
-  if (keys.length <= limit) return;
-
-  keys.sort((a, b) => (CONTRACT_BLOCK_CACHE[a]?.timestamp || 0) - (CONTRACT_BLOCK_CACHE[b]?.timestamp || 0));
-  for (let i = 0; i < keys.length - limit; i += 1) {
-    delete CONTRACT_BLOCK_CACHE[keys[i]];
-  }
+const cacheKeyForBlock = (provider: ContractBlockProvider, chainKey: string, blockNumber: number | string): string => {
+  if (chainKey && chainKey !== 'default') return `${chainKey}_${blockNumber}`;
+  // Without a chain key, the same height can refer to different networks.
+  if (!providerKeys.has(provider)) providerKeys.set(provider, ++nextProviderKey);
+  return `provider:${providerKeys.get(provider)}_${blockNumber}`;
 };
 
 export const resolveContractBlockWithCache = async ({
@@ -57,26 +38,38 @@ export const resolveContractBlockWithCache = async ({
   maxEntries,
   callWithRetry,
 }: ResolveContractBlockInput): Promise<ethers.providers.Block> => {
-  const key = cacheKeyForBlock(chainKey, blockNumber);
-  const cached = CONTRACT_BLOCK_CACHE[key];
-  const readTime = Date.now();
-  if (cached && readTime - cached.timestamp < ttlMs) {
-    return cached.block;
-  }
+  const key = cacheKeyForBlock(provider, chainKey, blockNumber);
+  const cached = blocks.get(key);
+  if (cached && Date.now() - cached.timestamp < ttlMs) return cached.block;
 
-  const block = await callWithRetry(() => provider.getBlock(blockNumber), `getBlock(${blockNumber})`);
-  const now = Date.now();
-  pruneExpiredEntries(now, ttlMs);
-  CONTRACT_BLOCK_CACHE[key] = { block, timestamp: now };
-  pruneBySize(maxEntries);
-  return block;
+  const active = pending.get(key);
+  if (active) return active;
+  const request = callWithRetry(() => provider.getBlock(blockNumber), `getBlock(${blockNumber})`);
+  pending.set(key, request);
+  try {
+    const block = await request;
+    // A head that has not propagated yet may be null. Retry on the next read.
+    if (!block || pending.get(key) !== request) return block;
+    const limit = Math.max(0, Math.floor(Number(maxEntries) || 0));
+    const now = Date.now();
+    blocks.delete(key);
+    // Map insertion order is the save order. Prune only the expired or
+    // oversized prefix, without sorting the full cache on every block.
+    for (const [oldest, entry] of blocks) {
+      if (blocks.size < limit && now - entry.timestamp < ttlMs) break;
+      blocks.delete(oldest);
+    }
+    if (limit > 0 && ttlMs > 0) blocks.set(key, { block, timestamp: now });
+    return block;
+  } finally {
+    if (pending.get(key) === request) pending.delete(key);
+  }
 };
 
 export const __test__contractBlockCache = {
   clear: (): void => {
-    Object.keys(CONTRACT_BLOCK_CACHE).forEach((key) => {
-      delete CONTRACT_BLOCK_CACHE[key];
-    });
+    blocks.clear();
+    pending.clear();
   },
-  keys: (): string[] => Object.keys(CONTRACT_BLOCK_CACHE),
+  keys: (): string[] => Array.from(blocks.keys()),
 };

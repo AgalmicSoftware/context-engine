@@ -448,18 +448,11 @@ export function createFetchLogsSmartWithProvider({
             delayMultiplier: DELAY_MULTIPLIER_DEFAULT,
           },
         );
-        if (progressState && typeof progressState.onLogs === 'function') {
-          await progressState.onLogs({
-            phase: progressState.phase,
-            fromBlock: progressState.fromBlock,
-            toBlock: progressState.toBlock,
-            scanFrom: segFrom,
-            scanTo: segTo,
-            logs: Array.isArray(logs) ? logs : [],
-          });
+        if (!Array.isArray(logs)) {
+          // i18n-ignore: technical RPC error
+          throw new Error('RPC getLogs did not return a log array.');
         }
-        emitProgress(segFrom, segTo);
-        return { logs: Array.isArray(logs) ? logs : [], splits: [] };
+        return { logs, splits: [] };
       } catch (err) {
         const errorLike = err;
         // i18n-ignore: log label
@@ -523,18 +516,35 @@ export function createFetchLogsSmartWithProvider({
       }
     };
 
+    // A lower range can split again after a later range has succeeded.
+    // Publish only a contiguous prefix so a checkpoint can never skip a gap.
+    const completed = new Map<number, { to: number; logs: providers.Log[] }>();
+    let nextBlock = Number(fromBlock);
     while (queue.length) {
       const batch = queue.splice(0, maxConcurrency);
-
-      const batchResults = await Promise.all(batch.map((segment) => processSegment(segment)));
-      batchResults.forEach((result) => {
-        if (Array.isArray(result?.logs) && result.logs.length) {
-          collectedLogs.push(...result.logs);
-        }
-        if (Array.isArray(result?.splits) && result.splits.length) {
-          queue.push(...result.splits);
-        }
+      const results = await Promise.all(batch.map(processSegment));
+      const splits: BlockRangeSegment[] = [];
+      results.forEach((result, index) => {
+        const segment = batch[index];
+        if (result.splits.length) splits.push(...result.splits);
+        else completed.set(segment.fromBlock, { to: segment.toBlock, logs: result.logs });
       });
+      queue.unshift(...splits);
+
+      for (let page = completed.get(nextBlock); page; page = completed.get(nextBlock)) {
+        completed.delete(nextBlock);
+        await progressState?.onLogs?.({
+          phase: progressState.phase,
+          fromBlock: progressState.fromBlock,
+          toBlock: progressState.toBlock,
+          scanFrom: nextBlock,
+          scanTo: page.to,
+          logs: page.logs,
+        });
+        emitProgress(nextBlock, page.to);
+        for (const log of page.logs) collectedLogs.push(log);
+        nextBlock = page.to + 1;
+      }
     }
 
     if (collectedLogs.length > 1) {

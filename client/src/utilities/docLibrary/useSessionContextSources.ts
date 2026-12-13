@@ -158,57 +158,53 @@ export function useSessionContextSources({
   }, [active, isAdmin, quiet, reload]);
   // Someone signed in whose browser holds no token, as after a declined sign-in, can't yet be shown their
   // groups' files, so the page offers it.
-  const [groupFilesHidden, setGroupFilesHidden] = useState(false);
+  const [hiddenFor, setHiddenFor] = useState('');
   useEffect(() => {
     if (!active || isAdmin || !account) {
-      setGroupFilesHidden(false);
+      setHiddenFor('');
       return undefined;
     }
     let current = true;
     void hasCachedWorkerSessionToken({ sessionSlug, sessionConfig: configRef.current, context: { account } }).then(
-      (holdsToken) => current && setGroupFilesHidden(!holdsToken),
+      (holdsToken) => current && setHiddenFor(holdsToken ? '' : identity),
     );
     return () => {
       current = false;
     };
-  }, [active, isAdmin, account, sessionSlug, revision]);
+  }, [active, isAdmin, account, sessionSlug, revision, identity]);
   // Checked only where adding is on offer. Only someone signed in can add; anyone else is asked to log in.
-  const [workerAccepts, setWorkerAccepts] = useState({ files: false, links: false });
+  const [workerAccepts, setWorkerAccepts] = useState({ identity: '', files: false, links: false });
   // Cards are written only by someone signed in, on a Worker that keeps them,
   // and only from a list that offers changes: the AI's context asks nothing.
-  const [workerKeepsCards, setWorkerKeepsCards] = useState(false);
+  const [writer, setWriter] = useState({ identity: '', cards: false, posts: false });
   // Whether an at:// link to a post is a link here, asked of the Worker where someone could add one.
-  const [workerReadsPosts, setWorkerReadsPosts] = useState(false);
+  const canWrite = active && offersAdding && !!account;
   useEffect(() => {
-    if (!active || !offersAdding || !account) {
-      setWorkerKeepsCards(false);
-      setWorkerReadsPosts(false);
-      return undefined;
-    }
+    if (!canWrite) return undefined;
     let current = true;
     const options = { sessionSlug, sessionConfig: configRef.current, context: { account } };
     void Promise.all([workerSupportsContextCards(options), workerReadsPostLinks(options)]).then(([cards, posts]) => {
-      if (!current) return;
-      setWorkerKeepsCards(cards);
-      setWorkerReadsPosts(posts);
+      if (current) setWriter({ identity, cards, posts });
     });
     return () => {
       current = false;
     };
-  }, [active, offersAdding, sessionSlug, account]);
+  }, [canWrite, identity, sessionSlug, account]);
   const offered = active && offersAdding && participantsMayAddContext(sessionConfig) && !sessionHasEnded(sessionConfig);
   const mayAdd = offered && !!account;
+  const acceptsFiles = workerAccepts.identity === identity && workerAccepts.files;
+  const writerReady = canWrite && writer.identity === identity;
   useEffect(() => {
     if (!offered) return undefined;
     let current = true;
     const options = { sessionSlug, sessionConfig: configRef.current, context: { account } };
     void Promise.all([workerAcceptsParticipantContext(options), workerAcceptsParticipantLinks(options)]).then(
-      ([files, links]) => current && setWorkerAccepts({ files, links }),
+      ([files, links]) => current && setWorkerAccepts({ identity, files, links }),
     );
     return () => {
       current = false;
     };
-  }, [offered, sessionSlug, account]);
+  }, [offered, sessionSlug, account, identity]);
   // The render that changes identity runs before the effect clears the old list.
   const { identity: loadedFor, ...loaded } = state;
   const fresh = loadedFor === identity;
@@ -221,18 +217,18 @@ export function useSessionContextSources({
     signInNeeded: fresh && !loaded.loading && !!loaded.signInNeeded,
     supported,
     isAdmin,
-    participantsCanAdd: mayAdd && workerAccepts.files,
+    participantsCanAdd: mayAdd && acceptsFiles,
     // Someone signed out, where they could add once logged in.
-    signInToAdd: offered && !account && workerAccepts.files,
+    signInToAdd: offered && !account && acceptsFiles,
     // Links need a Worker that takes them from participants too.
-    participantsCanAddLinks: mayAdd && workerAccepts.files && workerAccepts.links,
+    participantsCanAddLinks: mayAdd && acceptsFiles && workerAccepts.links,
     // Not offered while the list, and any sign-in it asked for, is still under way.
-    groupFilesHidden: groupFilesHidden && !loading,
+    groupFilesHidden: active && hiddenFor === identity && !loading,
     // Whether this reader may write cards here: where the session has cards on, an admin any
     // source's, anyone else their own sources', and only while they could still add context,
     // as the Worker rules.
-    cardsSupported: workerKeepsCards && contextCardsOn(sessionConfig) && (isAdmin || mayAdd),
-    postLinksSupported: workerReadsPosts,
+    cardsSupported: writerReady && writer.cards && contextCardsOn(sessionConfig) && (isAdmin || mayAdd),
+    postLinksSupported: writerReady && writer.posts,
     reload,
   };
 }

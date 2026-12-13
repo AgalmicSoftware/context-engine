@@ -141,6 +141,7 @@ type Props = {
   showSignIn?: boolean;
   /** A list the page already reads; the panel then reads none of its own. */
   list?: SessionContextSourcesState;
+  groups?: ContextGroup[];
   /**
    * The page's own box for adding, shown in place of the panel's: it sits behind the same checks, so nothing
    * is offered where the session's Worker cannot take it.
@@ -150,19 +151,28 @@ type Props = {
 
 // The session's context files and links: admins add, refresh, read with
 // the session's AI and remove them. Changes apply at once, not on Save.
-const ContextSourcesPanel = ({ sessionSlug, sessionConfig, account, showSignIn, list, addBox = null }: Props) => {
+const ContextSourcesPanel = ({
+  sessionSlug,
+  sessionConfig,
+  account,
+  showSignIn,
+  list,
+  groups: suppliedGroups,
+  addBox = null,
+}: Props) => {
   const own = useSessionContextSources({ sessionSlug, sessionConfig, account, enabled: !list, quiet: true });
   const { sources, loading, error, signInNeeded, supported, cardsSupported, reload } = list || own;
   const [workerReady, setWorkerReady] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
-  const [linkUrl, setLinkUrl] = useState('');
-  const [linkTitle, setLinkTitle] = useState('');
+  const [link, setLink] = useState({ url: '', title: '' });
+  const { url: linkUrl, title: linkTitle } = link;
   const [file, setFile] = useState<File | null>(null);
   // One choice of audience for whatever is added next, a link or a file.
   const [access, setAccess] = useState<ContextFileAccess>({});
   const fileInput = useRef<HTMLInputElement>(null);
-  const groups = useContextGroups({ sessionSlug, sessionConfig, account });
+  const ownGroups = useContextGroups({ sessionSlug, sessionConfig, account, enabled: supported && !suppliedGroups });
+  const groups = suppliedGroups ?? ownGroups;
   const [analyze, setAnalyze] = useState(true);
   const [fileKey, setFileKey] = useState(0);
   const [editingCard, setEditingCard] = useState('');
@@ -247,15 +257,17 @@ const ContextSourcesPanel = ({ sessionSlug, sessionConfig, account, showSignIn, 
     if (!linkUrl.trim() || linkNeedsOtherAudience) return;
     void run(tr('Reading the page…'), async () => {
       await addContextLink({ url: linkUrl.trim(), title: linkTitle.trim(), adminsOnly: !!access.adminsOnly }, options);
-      setLinkUrl('');
-      setLinkTitle('');
+      setLink((current) => (current === link ? { url: '', title: '' } : current));
       return tr('Link added.');
     });
   };
   const pasteLink = async () => {
     try {
       const text = (await navigator.clipboard.readText()).trim();
-      if (text) setLinkUrl(text.slice(0, CONTEXT_SOURCE_LIMITS.urlChars));
+      if (text)
+        setLink((current) =>
+          current === link ? { ...link, url: text.slice(0, CONTEXT_SOURCE_LIMITS.urlChars) } : current,
+        );
       setStatus(text ? '' : tr('Nothing to paste: copy a link first.'));
     } catch {
       setStatus(tr('Pasting isn’t allowed here. Click the box and paste into it.'));
@@ -432,7 +444,7 @@ const ContextSourcesPanel = ({ sessionSlug, sessionConfig, account, showSignIn, 
                 aria-describedby={setupHelpId('ce-context-add')}
                 className={styles.urlInputField}
                 data-testid="ce-context-link-url"
-                onChange={(event) => setLinkUrl(event.target.value)}
+                onChange={(event) => setLink({ ...link, url: event.target.value })}
                 onKeyDown={(event) => {
                   if (event.key !== 'Enter') return;
                   event.preventDefault();
@@ -475,7 +487,7 @@ const ContextSourcesPanel = ({ sessionSlug, sessionConfig, account, showSignIn, 
               placeholder={tr('Link title (optional): the page’s own title if left empty')}
               aria-label={tr('Link title')}
               className={styles.contextAddTitle}
-              onChange={(event) => setLinkTitle(event.target.value)}
+              onChange={(event) => setLink({ ...link, title: event.target.value })}
             />
           ) : null}
           {linkUrl.trim() && !linkNeedsOtherAudience ? (

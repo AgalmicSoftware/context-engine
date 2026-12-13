@@ -204,7 +204,7 @@ const SessionSettingsPage = ({
   const [steps, setSteps] = useState<StepView[]>([]);
   const [txUrl, setTxUrl] = useState('');
   // A failed Worker sync after an on-chain save, kept for a retry.
-  const [retrySync, setRetrySync] = useState<OnChainWorkerSync | null>(null);
+  const [retrySync, setRetrySync] = useState<{ sync: OnChainWorkerSync; fields: string[] } | null>(null);
   // Templates and the collapsible Context panel share one quiet metadata read.
   const contextSources = useSessionContextSources({
     sessionSlug,
@@ -464,14 +464,16 @@ const SessionSettingsPage = ({
     setSteps((prev) => prev.map((entry) => (entry.step === step ? { step, state, detail } : entry)));
 
   const saveOnChain = async ({ patch, after }: SessionSettingsSave) => {
+    // Keep the last retry until another registry write succeeds. Use today's values for
+    // unsynced fields in case one of them was edited again.
+    const fields = [...new Set([...(retrySync?.fields || []), ...Object.keys(patch)])];
     setTxUrl('');
-    setRetrySync(null);
     setSteps(ON_CHAIN_SAVE_STEPS.map((step) => ({ step, state: 'waiting' })));
     setStatus(tr('Saving on chain…'));
     const result = await saveOnChainSessionSettings({
       before: saved || {},
       after,
-      patch,
+      patch: Object.fromEntries(fields.map((key) => [key, after[key]])),
       sessionSlug,
       account,
       provider,
@@ -481,7 +483,7 @@ const SessionSettingsPage = ({
     });
     adopt(result.nextConfig, draft);
     setTxUrl(buildTxExplorerUrl(result.txHash, facts.registryChainId));
-    if (result.workerError) setRetrySync(result.workerSync);
+    setRetrySync(result.workerError && result.workerSync ? { sync: result.workerSync, fields } : null);
     setStatus(
       result.workerError
         ? tr('Saved on chain. The Session Worker didn’t sync: {error}', { error: result.workerError })
@@ -495,7 +497,7 @@ const SessionSettingsPage = ({
     setSaving(true);
     showStep('worker', 'running');
     try {
-      await syncOnChainSessionWorker(retrySync);
+      await syncOnChainSessionWorker(retrySync.sync);
       showStep('worker', 'done');
       setRetrySync(null);
       setStatus(tr('Saved on chain. The Session Worker is synced now.'));
@@ -723,6 +725,7 @@ const SessionSettingsPage = ({
                   sessionConfig={saved}
                   account={account}
                   list={contextSources}
+                  groups={groups}
                   showSignIn
                 />
               </>

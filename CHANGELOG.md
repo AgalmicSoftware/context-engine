@@ -6,6 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ### Site
 
+- Session links keep the selected Questions or Results view when the session ID resolves. Saved-answer notices and retries follow the active session.
+- Group edits, document uploads and setup drafts survive late replies. Template previews now check the latest edits before applying changes.
+- Forced refreshes take precedence over older cache reads. A failed log scan leaves the range available for retry.
 - Survey cards, the dashboard and exports use the latest answer when results overlap. An initial refresh preserves recent submissions. Leaving voice review saves the latest edits before navigation.
 - Switching between Add and View preserves edited questions. A generation that finishes after a session change stays out of the new session. Retrying generation reuses an unchanged transcript summary upload.
 - Internal links check for unsaved survey edits before leaving. Session Settings keeps new edits when a save succeeds but refreshing the page data fails.
@@ -29,6 +32,7 @@ All notable changes to this project will be documented in this file.
 
 ### Session Worker and analysis
 
+- Incomplete storage listings report a retryable failure. Analysis waits for the latest indexed responses. Backups check for duplicate legacy payloads in batches.
 - Direct and queued submissions share broadcast ordering and reuse saved uploads after a temporary failure. An edited question can require review before a queued answer is sent.
 - Sponsored questions retain their ballot rules through approval. Wrapped vote exports page across human and Agent events and report missing records.
 - The session coordinator tracks queued retries and orders broadcasts for each answer. Replaying a submission repairs outdated progress entries.
