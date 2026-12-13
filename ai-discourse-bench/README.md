@@ -40,7 +40,9 @@ coverage, release, persona, and analysis-provenance rules.
   including a beeswarm-style consensus/difference view.
 - **Wording:** sort paired prompts by shift, contradictory majorities or Unsure
   share. Select one model or compare two, including their largest stance gaps.
-  The answer counts face each prompt as asked, not the normalized scale.
+  Counts follow each prompt as asked. Unsure share gives each model with
+  valid answers equal weight, even when it answered only one wording.
+  Shift and contradictory majorities require answers to both wordings.
 - **Participant graph:** models as participant nodes positioned by opinion
   profile similarity, with similarity/difference edges.
 - **Breakdown view:** collapsible model cohorts by traits.
@@ -246,8 +248,11 @@ polarity, and `data/model-roster.openrouter.sample.json`. It writes an
 experiment plan, checkpoint, run artifact, report JSON, and clickable HTML.
 For a low-cost wiring check, set `AIDB_LIMIT_QUESTIONS=1 AIDB_REPEATS=1`.
 Use `AIDB_MODEL_ROSTER` to select another roster and `AIDB_RESUME=1` to resume.
-The full runner refuses an estimated cost above `$10` by default; set
-`AIDB_MAX_ESTIMATED_COST_USD` to an explicit positive ceiling for the run.
+The full runner checks estimated spend for all remaining calls before it
+contacts a provider. It includes retries up to `AIDB_MAX_ATTEMPTS` (default 3)
+and skips reusable checkpoint results on resume. The default ceiling is $10.
+Set `AIDB_MAX_ESTIMATED_COST_USD` to change it. This is a planning estimate.
+Actual charges depend on token use and provider rates.
 
 OpenRouter roster entries may include a validated `providerRouting` object with
 `order`, `only`, `allow_fallbacks`, `require_parameters`, `data_collection`, and `zdr`.
@@ -507,8 +512,13 @@ to `publish:static`. Publication validates its source-report fingerprint and
 compares the supplied HTML with a rendering of that same report and overlay.
 Altered HTML and mismatched overlays are refused.
 
-This writes a deterministic gzip artifact and updates the route manifest. A
-preview report remains visibly marked and unindexed, including a release-ready
+Publishing and refreshing a preview share a lock in the output directory.
+Each writer reads the latest manifest under the lock, then stages the gzip
+artifact and manifest together. After 15 seconds of contention the command
+stops. If a writer was interrupted, verify the artifact and manifest before
+clearing an abandoned `.publication-lock` directory.
+
+A preview report remains visibly marked and unindexed, including a release-ready
 report built without `build-report --release`. Only a valid release validation
 receipt makes a report a release. Publishing that report requires `--release`
 confirmation; the flag is refused for previews. Renderer, publisher and verifier

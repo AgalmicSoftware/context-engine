@@ -134,6 +134,7 @@ export const runBenchmark = async ({
   scheduleSeed = '',
   existingRuns = [],
   onRun = null,
+  beforeDispatch = null,
   callModelImpl = callModel,
   sleepImpl = sleep,
 }) => {
@@ -243,6 +244,7 @@ export const runBenchmark = async ({
       .map((run) => [run.runId, run])
   );
   const pendingTasks = tasks.filter((task) => !runsById.has(task.runId));
+  if (beforeDispatch) await beforeDispatch(pendingTasks);
   let taskCursor = 0;
   let newlyCompleted = 0;
 

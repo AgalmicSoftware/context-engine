@@ -155,31 +155,34 @@ describe('BenchmarksPage', () => {
     expect(frame.getAttribute('srcdoc')).toContain('font-family: sans-serif');
   });
 
-  it('rejects a stale default report id', async () => {
-    const html = '<p>fallback report</p>';
-    installFetchMock(
-      jest.fn().mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            ...manifest,
-            defaultReportId: 'missing',
-            reports: [reportEntry(html)],
-          }),
-          { status: 200 },
+  it.each(['missing', 'PREVIEW'])(
+    'rejects a default report id without an exact match (%s)',
+    async (defaultReportId) => {
+      const html = '<p>fallback report</p>';
+      installFetchMock(
+        jest.fn().mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              ...manifest,
+              defaultReportId,
+              reports: [reportEntry(html)],
+            }),
+            { status: 200 },
+          ),
         ),
-      ),
-    );
+      );
 
-    render(<BenchmarksPage />);
+      render(<BenchmarksPage />);
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('default report is invalid');
-    expect(global.fetch).toHaveBeenCalledTimes(1);
-  });
+      expect(await screen.findByRole('alert')).toHaveTextContent('default report is invalid');
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    },
+  );
 
-  it.each([{ bytes: 8 * 1024 * 1024 + 1 }, { contentBytes: 32 * 1024 * 1024 + 1 }])(
-    'keeps the valid default available if an optional edition exceeds the budget %p',
-    async (sizes) => {
-      const invalid = reportEntry(previewHtml, { id: 'oversize', ...sizes });
+  it.each([{ bytes: 8 * 1024 * 1024 + 1 }, { contentBytes: 32 * 1024 * 1024 + 1 }, { generatedAt: 'undated' }])(
+    'keeps the valid default available if an optional edition is invalid %p',
+    async (invalidFields) => {
+      const invalid = reportEntry(previewHtml, { id: 'invalid-edition', ...invalidFields });
       installFetchMock(
         jest
           .fn()

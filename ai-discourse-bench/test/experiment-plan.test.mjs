@@ -64,3 +64,28 @@ test('estimated cost budget rejects unknown or over-budget OpenRouter plans', ()
     /unknown estimated cost/
   );
 });
+
+test('retry budget is reserved before dispatch and completed responses cost nothing on resume', async () => {
+  const { runBenchmark } = await import('../src/runner.mjs');
+  const config = { questionBank, repeats: 1, maxAttempts: 3, concurrency: 1, modelRoster: {
+    models: [{ id: 'a', model: 'a', provider: 'openrouter', pricing: { inputPerMillion: 2, outputPerMillion: 5 } }],
+  } };
+  const plan = buildExperimentPlan(config);
+  assert.equal(plan.totalCalls, 2);
+  assert.equal(plan.maxCalls, 6);
+  assert.equal(plan.estimatedCostWithRetriesUsd, 3 * plan.estimatedCostUsd);
+  let calls = 0;
+  const run = (limit, existingRuns = []) => runBenchmark({
+    ...config, existingRuns, sleepImpl: async () => {},
+    beforeDispatch: pendingTasks => assertWithinEstimatedCostBudget(buildExperimentPlan({ ...config, pendingTasks }), limit),
+    callModelImpl: async () => (++calls % 3 ? 'unparseable' : '{"answer":"Agree","confidence":0.7,"rationale":"bounded"}'),
+  });
+  await assert.rejects(run(plan.estimatedCostUsd), /including retries exceeds/);
+  assert.equal(calls, 0);
+  const { runs } = await run(plan.estimatedCostWithRetriesUsd);
+  assert.equal(calls, 6);
+  assert.equal((await run(plan.estimatedCostUsd, runs)).resumedRuns, 2);
+  assert.equal(calls, 6);
+  assert.equal((await run(plan.estimatedCostUsd * 2, runs.slice(0, 1))).resumedRuns, 1);
+  assert.equal(calls, 9);
+});

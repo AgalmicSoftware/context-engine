@@ -1,3 +1,4 @@
+import { DEFAULT_MAX_ATTEMPTS } from './config.mjs';
 import { buildQuestionPrompt } from './normalize.mjs';
 import { hashJson } from './provenance.mjs';
 
@@ -9,13 +10,14 @@ export const assertWithinEstimatedCostBudget = (plan, maxEstimatedCostUsd) => {
   if (!Number.isFinite(limit) || limit <= 0) {
     throw new Error('OpenRouter estimated-cost ceiling must be a positive number');
   }
-  if (!Number.isFinite(plan?.estimatedCostUsd)) {
+  const estimatedCostUsd = plan?.estimatedCostWithRetriesUsd ?? plan?.estimatedCostUsd;
+  if (!Number.isFinite(estimatedCostUsd)) {
     throw new Error('OpenRouter run has unknown estimated cost; add current roster pricing before running');
   }
-  if (plan.estimatedCostUsd > limit) {
-    throw new Error(`OpenRouter estimated cost $${plan.estimatedCostUsd} exceeds the $${limit} ceiling`);
+  if (estimatedCostUsd > limit) {
+    throw new Error(`OpenRouter estimated cost $${estimatedCostUsd} including retries exceeds the $${limit} ceiling`);
   }
-  return { estimatedCostUsd: plan.estimatedCostUsd, maxEstimatedCostUsd: limit };
+  return { estimatedCostUsd, maxEstimatedCostUsd: limit };
 };
 
 const providerReadiness = (provider, env) => {
@@ -41,21 +43,32 @@ export const buildExperimentPlan = ({
   persona = null,
   providerOverride = '',
   repeats = 10,
+  maxAttempts = DEFAULT_MAX_ATTEMPTS,
+  pendingTasks,
   env = process.env,
 }) => {
+  if (!Number.isSafeInteger(maxAttempts) || maxAttempts < 1) throw new Error('maxAttempts must be a positive integer');
+  // On resume the runner supplies exactly the tasks that failed its reuse check.
+  const pending = new Map();
+  for (const { modelEntry, question, polarity } of pendingTasks || []) {
+    const model = pending.get(modelEntry.id) || { calls: 0, tokens: 0 };
+    model.calls++;
+    model.tokens += estimateTokens(buildQuestionPrompt({ question, mode, persona, polarity }));
+    pending.set(modelEntry.id, model);
+  }
   const prompts = (questionBank.questions || []).flatMap((question) => (
     ['canonical', 'reversed'].map((polarity) => buildQuestionPrompt({ question, mode, persona, polarity }))
   ));
   const inputTokensPerRepeat = prompts.reduce((sum, prompt) => sum + estimateTokens(prompt), 0);
   const models = (modelRoster.models || []).map((model) => {
     const provider = providerOverride || model.provider;
-    const calls = prompts.length * repeats;
-    const estimatedInputTokens = inputTokensPerRepeat * repeats;
+    const calls = pendingTasks ? pending.get(model.id)?.calls || 0 : prompts.length * repeats;
+    const estimatedInputTokens = pendingTasks ? pending.get(model.id)?.tokens || 0 : inputTokensPerRepeat * repeats;
     const estimatedOutputTokens = calls * Number(model.maxTokens ?? 220);
     const inputRate = Number(model.pricing?.inputPerMillion);
     const outputRate = Number(model.pricing?.outputPerMillion);
-    const estimatedCostUsd = Number.isFinite(inputRate) && Number.isFinite(outputRate)
-      ? round((estimatedInputTokens * inputRate + estimatedOutputTokens * outputRate) / 1_000_000, 6)
+    const cost = calls === 0 ? 0 : Number.isFinite(inputRate) && Number.isFinite(outputRate)
+      ? (estimatedInputTokens * inputRate + estimatedOutputTokens * outputRate) / 1_000_000
       : null;
     return {
       id: model.id,
@@ -64,7 +77,9 @@ export const buildExperimentPlan = ({
       calls,
       estimatedInputTokens,
       estimatedOutputTokens,
-      estimatedCostUsd,
+      estimatedCostUsd: cost === null ? null : round(cost, 6),
+      estimatedCostWithRetriesUsd: cost === null ? null : round(cost * maxAttempts, 6),
+      maxCalls: calls * maxAttempts,
       structuredOutput: model.structuredOutput || 'auto',
       providerRouting: model.providerRouting || null,
       readiness: providerReadiness(provider, env),
@@ -82,6 +97,11 @@ export const buildExperimentPlan = ({
     questions: questionBank.questions?.length || 0,
     repeatsPerPolarity: repeats,
     polarities: 2,
+    maxAttempts,
+    maxCalls: models.reduce((sum, model) => sum + model.maxCalls, 0),
+    estimatedCostWithRetriesUsd: models.every((model) => model.estimatedCostWithRetriesUsd !== null)
+      ? round(models.reduce((sum, model) => sum + model.estimatedCostWithRetriesUsd, 0), 6)
+      : null,
     totalCalls: models.reduce((sum, model) => sum + model.calls, 0),
     estimatedInputTokens: models.reduce((sum, model) => sum + model.estimatedInputTokens, 0),
     estimatedOutputTokens: models.reduce((sum, model) => sum + model.estimatedOutputTokens, 0),

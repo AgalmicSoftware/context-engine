@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { buildPublicRoute } from '../MainSite/urlUtils.js';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
-import { MAX_ARTIFACT_BYTES, MAX_REPORT_CONTENT_BYTES } from '../../../../shared/benchmarkArtifactLimits.mjs';
+import {
+  isSafeArtifactName,
+  isValidReportEntry,
+  hasDefaultReport,
+} from '../../../../shared/benchmarkArtifactLimits.mjs';
 import { decodeBenchmarkReport, type BenchmarkReportEntry } from './benchmarkArtifact';
 import styles from './BenchmarksPage.module.scss';
 import { tr } from '../../utilities/i18n/translate';
@@ -14,7 +18,6 @@ type BenchmarkManifest = {
 };
 
 const MANIFEST_URL = buildPublicRoute('/benchmark-artifacts/manifest.json');
-const SHA256_PATTERN = /^[a-f0-9]{64}$/i;
 const BENCHMARK_HASH_PATTERN = /^#[a-z0-9][a-z0-9._~!$&'()*+,;=:@%/?-]{0,2047}$/i;
 
 const reportLink = (id: string) => {
@@ -41,35 +44,6 @@ const normalizeBenchmarkHash = (value: unknown): string => {
   return BENCHMARK_HASH_PATTERN.test(hash) ? hash.replace(/^#wording%3f/i, '#wording?') : '';
 };
 
-const isSafeArtifactName = (value: string): boolean =>
-  typeof value === 'string' && /^[a-z0-9][a-z0-9._-]*$/i.test(value) && !value.includes('..');
-
-const isValidReportEntry = (entry: BenchmarkReportEntry): boolean =>
-  !!entry &&
-  isSafeArtifactName(entry.id) &&
-  typeof entry.title === 'string' &&
-  typeof entry.topic === 'string' &&
-  ['development-preview', 'released'].includes(entry.publicationStatus) &&
-  typeof entry.generatedAt === 'string' &&
-  !Number.isNaN(Date.parse(entry.generatedAt)) &&
-  Number.isInteger(entry.questionCount) &&
-  entry.questionCount > 0 &&
-  Number.isInteger(entry.participantCount) &&
-  entry.participantCount > 0 &&
-  isSafeArtifactName(entry.artifact) &&
-  ['gzip', 'none'].includes(entry.compression) &&
-  Number.isInteger(entry.bytes) &&
-  entry.bytes > 0 &&
-  entry.bytes <= MAX_ARTIFACT_BYTES &&
-  Number.isInteger(entry.contentBytes) &&
-  entry.contentBytes > 0 &&
-  entry.contentBytes <= MAX_REPORT_CONTENT_BYTES &&
-  SHA256_PATTERN.test(entry.sha256) &&
-  SHA256_PATTERN.test(entry.contentSha256) &&
-  (entry.publicationStatus === 'released'
-    ? SHA256_PATTERN.test(String(entry.releaseReportContentHash || ''))
-    : entry.releaseReportContentHash == null);
-
 const loadManifest = async (signal: AbortSignal): Promise<BenchmarkManifest> => {
   const response = await fetch(MANIFEST_URL, { cache: 'no-store', signal });
   if (!response.ok) throw new Error(tr('Benchmark manifest request failed ({status}).', { status: response.status }));
@@ -89,7 +63,7 @@ const loadManifest = async (signal: AbortSignal): Promise<BenchmarkManifest> => 
   if (new Set(ids).size !== ids.length) {
     throw new Error(tr('The benchmark manifest contains duplicate report ids.'));
   }
-  if (!reports.some((report) => report.id === manifest.defaultReportId)) {
+  if (!hasDefaultReport(reports, manifest.defaultReportId)) {
     throw new Error(tr('The benchmark manifest default report is invalid.'));
   }
   return { ...manifest, reports, skippedReports: reports.length !== manifest.reports.length };
@@ -238,9 +212,7 @@ const BenchmarksPage = () => {
 
   return (
     <main className={styles.page} data-testid={E2E_TESTIDS.PAGE_BENCHMARKS_ROOT}>
-      {manifest?.skippedReports ? (
-        <div role="status">{tr('Some benchmark reports are unavailable.')}</div>
-      ) : null}
+      {manifest?.skippedReports ? <div role="status">{tr('Some benchmark reports are unavailable.')}</div> : null}
       {showReportChooser ? (
         <div className={styles.reportChooser}>
           <label className={styles.selector}>

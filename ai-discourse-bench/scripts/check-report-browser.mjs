@@ -242,6 +242,7 @@ try {
   const incomplete = fixture();
   delete incomplete.polisReport.responseDistributionVersion;
   delete incomplete.polisReport.byModelQuestion['mixed-a'].q1.counts;
+  delete incomplete.polisReport.byModelQuestion['all-unsure'].q1.polarity.reversedNormalized;
   const incompletePath = path.join(outDir, 'incomplete-counts.html');
   await writeFile(incompletePath, renderHtmlReport(incomplete));
   await page.goto(`${pathToFileURL(incompletePath).href}#tag-test-topic`, { waitUntil: 'load' });
@@ -255,6 +256,11 @@ try {
   assert.match(await unavailableTooltip.textContent(), /Observed answer distribution unavailable/);
   assert.doesNotMatch(await unavailableTooltip.textContent(), /Agree:/);
   await page.screenshot({ path: path.join(outDir, 'desktop-incomplete-legacy-hover.png') });
+  await page.goto(`${pathToFileURL(incompletePath).href}#wording?left=all-unsure&show=unsure&q=1`, { waitUntil: 'load' });
+  const unpaired = page.locator('#wording [data-wording-number="1"]');
+  await unpaired.waitFor({ state: 'visible', timeout: 5000 });
+  assert.match(await unpaired.textContent(), /0\/1 paired/);
+  assert.match(await unpaired.textContent(), /100\.0% Unsure/);
   if (args.app) {
     const { installClientSecurityHeaders } = await import('../../scripts/lib/client-security-headers.js');
     const violations = await installClientSecurityHeaders(page, args.app);

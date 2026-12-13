@@ -18,6 +18,7 @@ export function wordingResults(report, models) {
       const pair = report.polisReport?.byModelQuestion?.[model.id]?.[question.id]?.polarity;
       const original = read(pair?.canonical, false);
       const reversed = read(pair?.reversedNormalized, true);
+      const valid = (original?.valid || 0) + (reversed?.valid || 0);
       const paired = Boolean(original && reversed);
       const same = paired && original.majority >= 0 && original.majority === reversed.majority;
       const contradiction = same && original.majority !== 1;
@@ -29,7 +30,7 @@ export function wordingResults(report, models) {
       return {
         model, original, reversed, pattern, contradiction,
         shift: paired ? Math.abs(original.mean - reversed.mean) : null,
-        unsure: paired ? (original.counts[1] + reversed.counts[1]) / (original.valid + reversed.valid) : null,
+        unsure: valid ? ((original?.counts[1] || 0) + (reversed?.counts[1] || 0)) / valid : null,
       };
     });
     const pairs = answers.filter(a => a.shift !== null);
@@ -38,7 +39,7 @@ export function wordingResults(report, models) {
       question, number: index + 1, answers, paired: pairs.length,
       shift: shift === null ? null : Number(shift.toFixed(4)),
       contradictions: pairs.filter(a => a.contradiction).length,
-      unsure: average(pairs.map(a => a.unsure)),
+      unsure: average(answers.map(a => a.unsure).filter(value => value !== null)),
       gap: pairs.length === 2 && models.length === 2
         ? (Math.abs(pairs[0].original.mean - pairs[1].original.mean)
           + Math.abs(pairs[0].reversed.mean - pairs[1].reversed.mean)) / 2
@@ -101,7 +102,7 @@ export const wordingPane = `
     <div><div class="wordingEdition"></div><h2>Wording sensitivity</h2></div>
     <button type="button" data-copy-view>Copy comparison link</button>
   </header>
-  <p>Shift compares stances after reversing the second scale: 0 means no change, 2 means opposite extremes. Counts show answers as asked. Contradictions flag the same Agree or Disagree majority on both wordings, which may not be exact opposites.</p>
+  <p>Shift compares stances after reversing the second scale: 0 means no change, 2 means opposite extremes. Counts show answers as asked. Unsure shares include incomplete pairs and give each model with valid answers equal weight. Contradictions flag the same Agree or Disagree majority on both wordings, which may not be exact opposites.</p>
   <div class="wordingControls">
     <label for="wording-left">Model<select id="wording-left" name="left"><option value="">All models</option></select></label>
     <label for="wording-right">Compare with<select id="wording-right" name="right"><option value="">No comparison</option></select></label>

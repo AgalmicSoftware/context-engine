@@ -84,23 +84,6 @@ const reportPath = path.join('./results', `${outputPrefix}-report.json`);
 const htmlPath = path.join('./results', `${outputPrefix}-report.html`);
 const resume = /^(1|true|yes)$/i.test(process.env.AIDB_RESUME || '');
 
-const plan = {
-  ...buildExperimentPlan({
-  questionBank,
-  modelRoster,
-  mode,
-  persona,
-  repeats,
-  }),
-  openRouterCatalogAudit: catalogAudit,
-};
-plan.costBudget = assertWithinEstimatedCostBudget(
-  plan,
-  process.env.AIDB_MAX_ESTIMATED_COST_USD || 10,
-);
-await writeJsonFile(planPath, plan);
-
-console.log(`planned ${plan.totalCalls} OpenRouter calls; estimated cost ${plan.estimatedCostUsd === null ? 'unknown' : `$${plan.estimatedCostUsd}`}`);
 console.log(`question bank: ${questionBankPath}`);
 if (questionLimit > 0) console.log(`question limit: first ${questionLimit}`);
 console.log(`mode: ${mode}${persona ? ` (${persona.label})` : ''}`);
@@ -108,7 +91,7 @@ console.log(`models: ${modelRoster.models.map((model) => model.model).join(', ')
 console.log(`repeats per polarity: ${repeats}; concurrency: ${concurrency}; max attempts: ${maxAttempts}`);
 
 const priorOutput = resume ? await readJsonFileIfExists(runPath, { runs: [] }) : { runs: [] };
-const { runs: checkpointRuns, write: checkpointWriter } = await openCheckpoint(checkpointPath, { resume });
+let checkpoint = resume ? await openCheckpoint(checkpointPath, { resume }) : null;
 
 const runsFile = await runBenchmark({
   questionBank,
@@ -120,12 +103,23 @@ const runsFile = await runBenchmark({
   concurrency,
   maxAttempts,
   scheduleSeed: process.env.AIDB_SCHEDULE_SEED || '',
-  existingRuns: [...(priorOutput.runs || []), ...checkpointRuns],
-  onRun: async (run, index) => {
-    await checkpointWriter(run);
-    if (index === 1 || index === plan.totalCalls || index % progressEvery === 0) {
+  existingRuns: [...(priorOutput.runs || []), ...(checkpoint?.runs || [])],
+  beforeDispatch: async (pendingTasks) => {
+    const plan = {
+      ...buildExperimentPlan({ questionBank, modelRoster, mode, persona, repeats, maxAttempts, pendingTasks }),
+      openRouterCatalogAudit: catalogAudit,
+    };
+    plan.costBudget = assertWithinEstimatedCostBudget(plan, process.env.AIDB_MAX_ESTIMATED_COST_USD || 10);
+    console.log(`planned ${plan.totalCalls} new calls ($${plan.estimatedCostUsd}), up to ${plan.maxCalls} with retries ($${plan.estimatedCostWithRetriesUsd} estimated)`);
+    await writeJsonFile(planPath, plan);
+    // A rejected estimate must leave an existing checkpoint untouched.
+    checkpoint ??= await openCheckpoint(checkpointPath);
+  },
+  onRun: async (run, index, total) => {
+    await checkpoint.write(run);
+    if (index === 1 || index === total || index % progressEvery === 0) {
       const status = run.error || run.parseError ? 'issue' : 'ok';
-      console.log(`[${index}/${plan.totalCalls}] ${status} ${run.modelId} ${run.questionId} ${run.polarity} #${run.repeatIndex}`);
+      console.log(`[${index}/${total}] ${status} ${run.modelId} ${run.questionId} ${run.polarity} #${run.repeatIndex}`);
     }
   },
 });

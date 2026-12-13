@@ -12,10 +12,10 @@
       "participantCount": 5,
       "artifact": "model-opinions-bench-development-preview.html.gz",
       "compression": "gzip",
-      "bytes": 625777,
-      "sha256": "cb8995e2e4b76c6c66825f819282f396494c9a6a250856cb931159c7ada2eaae",
-      "contentBytes": 12772889,
-      "contentSha256": "d8f2c96b6a24bccf507c39cac812ad786b57a05e4969e12cff7c6a1637941504",
+      "bytes": 625836,
+      "sha256": "c5deabbb88f45f43da47d8e1e865e3a5081aab70e05c0e83e201cfc50d42a395",
+      "contentBytes": 12773071,
+      "contentSha256": "33f05845c4ac503b690435cc0b6a72dce86550675bd711e49321d6f7eaca4940",
       "releaseReportContentHash": null
     }
   ]

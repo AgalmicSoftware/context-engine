@@ -32,7 +32,20 @@ test('model weights do not depend on repeat depth; missing or invalid pairs cann
   const missing = compare([yes], [yes, form(0, 0, 0)], [yes, { ...yes, valid: 2 }]);
   assert.equal(missing.paired, 0);
   assert.equal(missing.shift, null);
-  assert.equal(missing.unsure, null);
+  assert.equal(missing.unsure, 0);
   assert.equal(missing.contradictions, 0);
   assert.ok(missing.answers.every(a => a.pattern === 'Incomplete pair'));
+});
+
+test('any valid Unsure answer counts even with a missing or invalid opposite wording', () => {
+  const unsure = form(0, 1, 0);
+  const yes = form(5, 0, 0);
+  for (const incomplete of [[unsure], [form(0, 0, 0), unsure], [null, unsure]]) {
+    const row = compare(incomplete, [yes, yes], [null, null]);
+    assert.equal(row.unsure, 0.5);
+    assert.equal(row.paired, 1);
+    assert.equal(row.answers[0].shift, null);
+    assert.equal(compare(incomplete).unsure, 1);
+  }
+  assert.equal(compare([null, null]).unsure, null);
 });

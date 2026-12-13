@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { buildStaticReportPublication } from '../scripts/publish-static-report.mjs';
+import { buildStaticReportPublication, publishStaticReport } from '../scripts/publish-static-report.mjs';
 import { buildReleaseValidationReceipt, buildReportFingerprint } from '../src/provenance.mjs';
 import { renderHtmlReport } from '../src/render-html.mjs';
 
@@ -241,3 +241,34 @@ for (const withAnalysis of [false, true]) {
     } finally { await rm(directory, { recursive: true, force: true }); }
   });
 }
+
+test('parallel writers preserve each edition and refuse competing data for the same id', async () => {
+  await publishWithCli(report, false, async ({ outDir, reportPath, htmlPath, verify }) => {
+    const publish = (reportId, paths = {}) => publishStaticReport({ reportId, outDir, reportPath, htmlPath, ...paths });
+    await Promise.all([publish('one'), publish('two')]);
+    assert.match(verify(), /verified 2 benchmark/);
+    const other = { ...report, generatedAt: '2026-10-01T00:00:00Z' };
+    const paths = { reportPath: reportPath + '.other', htmlPath: htmlPath + '.other' };
+    await writeFile(paths.reportPath, JSON.stringify(other));
+    await writeFile(paths.htmlPath, renderHtmlReport(other));
+    const results = await Promise.allSettled([publish('same'), publish('same', paths)]);
+    assert.equal(results.filter(row => row.status === 'fulfilled').length, 1);
+    assert.match(results.find(row => row.status === 'rejected').reason.message, /different data/);
+    assert.match(verify(), /verified 3 benchmark/);
+  });
+});
+
+test('publisher and verifier reject metadata the reader cannot display', async () => {
+  assert.throws(() => buildStaticReportPublication({ report: { ...report, generatedAt: 'undated' }, reportId: 'preview' }), /metadata/);
+  await publishWithCli(report, false, async ({ outDir, publish, verify }) => {
+    publish();
+    const file = path.join(outDir, 'manifest.json');
+    const manifest = JSON.parse(await readFile(file));
+    for (const patch of [{ generatedAt: 'undated' }, { title: null }, { compression: 'other' }, { id: 'bad..id' }]) {
+      await writeFile(file, JSON.stringify({ ...manifest, reports: [{ ...manifest.reports[0], ...patch }] }));
+      assert.throws(verify, /metadata/);
+    }
+    await writeFile(file, JSON.stringify({ ...manifest, defaultReportId: manifest.defaultReportId.toUpperCase() }));
+    assert.throws(verify, /defaultReportId/);
+  });
+});
