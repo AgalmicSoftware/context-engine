@@ -258,3 +258,29 @@ test.each(['no pointer', 'wrong row', 'failed read'])(
     expect(h.send).not.toHaveBeenCalled();
   },
 );
+
+test.each([
+  ['missing answer', [Q1, Q2], [row(Q1, 'one')]],
+  ['extra answer', [Q1], [row(Q1, 'one'), row(Q2, 'two')]],
+  ['out of order', [Q1, Q2], [row(Q2, 'two'), row(Q1, 'one')]],
+])('rejects a mismatched submission before reading or uploading (%s)', async (_case, ids, responses) => {
+  const h = setup();
+  await expect(
+    h.methods.submitResponses('wagmi', ids, responses, SID, { surveyID: SID, responses }, h.cfg),
+  ).rejects.toThrow(/question.*match/i);
+  expect(h.readPointer).not.toHaveBeenCalled();
+  expect(h.upload).not.toHaveBeenCalled();
+  expect(h.send).not.toHaveBeenCalled();
+});
+
+test('a broken progress indicator does not interrupt a survey write after uploading the first answer', async () => {
+  const h = setup();
+  const responses = [row(Q1, 'yes'), row(Q2, 'no')];
+  const onProgress = jest.fn(() => {
+    throw new Error('Closed progress view');
+  });
+  await h.methods.submitResponses('wagmi', [Q1, Q2], responses, SID, { surveyID: SID, responses }, h.cfg, { onProgress });
+  expect(onProgress).toHaveBeenCalledTimes(2);
+  expect(h.send).toHaveBeenCalledTimes(1);
+  expect(h.stored().responses).toEqual(responses);
+});
