@@ -441,6 +441,19 @@
   margin: 0;
 }
 
+// The dialog's close control: an × in the title's colour, with a 44px target.
+.aiDialogClose {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ce-panel-text);
+  font-size: 1.75rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
 .aiRoute {
   display: flex;
   flex-direction: column;

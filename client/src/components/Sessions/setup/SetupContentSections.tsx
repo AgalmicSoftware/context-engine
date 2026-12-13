@@ -125,7 +125,7 @@ export const SetupBasicsSection = ({
           // A picture uploaded on /new is kept with the session, too long to show or edit as a link.
           <SetupField
             id="ce-setup-header-image"
-            label={tr('Logo')}
+            label={tr('Image')}
             help={tr(
               "The session's logo, a picture kept with the session, shown at the top left of the session's pages in place of the Context Engine logo, and on its admin page. Remove it to give an image link instead.",
             )}
@@ -145,7 +145,7 @@ export const SetupBasicsSection = ({
         ) : (
           <SetupField
             id="ce-setup-header-image"
-            label={tr('Logo')}
+            label={tr('Image')}
             help={tr(
               "The session's logo, shown at the top left of the session's pages in place of the Context Engine logo, and on its admin page. An https:// image link.",
             )}

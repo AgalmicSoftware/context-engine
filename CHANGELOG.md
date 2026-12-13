@@ -9,6 +9,7 @@ All notable changes to this project will be documented in this file.
 - **Talk it through.** The voice route in Set up with AI now works: verify an OpenAI key, then talk about the session while the page fills in. The browser calls OpenAI directly with the key typed on `/new`, and nothing goes to the Session Worker or any other host. Each change passes the template check before it is applied, the sections it touched are marked, and nothing is created until Create. The call uses `gpt-live-1.1`, or `gpt-realtime-2.1` where the key can't use Live. `/new` only; the Session Worker and the MCP do not change.
 - **From a link**, beside Suggest questions' From a file, gives the suggestions up to three https pages, which OpenAI's web search opens on the page's key. A link is used for those suggestions only and never joins the session's context.
 - **A Logo given as a link** shows a preview beside its field, on `/new` and in Settings.
+- **Tidier `/new`.** The logo field is labelled Image again; dropdowns sit on their label's row, on `/new` and in Settings; and the Set up with AI dialog closes with an ×.
 
 - Session links keep the selected Questions or Results view when the session ID resolves. Saved-answer notices and retries follow the active session.
 - Group edits, document uploads and setup drafts survive late replies. Template previews now check the latest edits before applying changes.

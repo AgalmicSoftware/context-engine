@@ -112,8 +112,14 @@ export const SetupWithAi = ({ setupUrl, openaiKey = null, onTalk }: Props) => {
             <h2 id="ce-setup-with-ai-title" className={styles.aiDialogTitle}>
               {tr('Set up with AI')}
             </h2>
-            <button type="button" className={styles.button} onClick={close}>
-              {tr('Close')}
+            <button
+              type="button"
+              className={styles.aiDialogClose}
+              data-ce-control-appearance="frameless"
+              aria-label={tr('Close')}
+              onClick={close}
+            >
+              <span aria-hidden="true">×</span>
             </button>
           </div>
           <section className={styles.aiRoute} aria-labelledby="ce-setup-ai-own">

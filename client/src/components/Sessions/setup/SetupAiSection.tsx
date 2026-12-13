@@ -124,7 +124,7 @@ export const SetupAiSection = ({
     const id = `ce-setup-ai-${role}`;
     const options = getAiModelOptions(role, provider);
     return (
-      <SetupField id={id} label={label} help={help}>
+      <SetupField id={id} inline label={label} help={help}>
         <Input
           id={id}
           type="select"
@@ -159,6 +159,7 @@ export const SetupAiSection = ({
     >
       <SetupField
         id="ce-setup-ai-provider"
+        inline
         label={tr('Provider')}
         help={tr(
           'The AI company whose models the session uses, with its key above. Transcription always uses OpenAI {model}, so voice interviews and group recordings need an OpenAI key too.',

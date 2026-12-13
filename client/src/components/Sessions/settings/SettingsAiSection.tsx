@@ -120,7 +120,7 @@ export const SettingsAiSection = ({
     help = '',
     name = (choice: string) => choice,
   ) => (
-    <SetupField id={id} label={label} help={help}>
+    <SetupField id={id} inline label={label} help={help}>
       <Input
         id={id}
         type="select"
@@ -178,7 +178,7 @@ export const SettingsAiSection = ({
         </p>
       ) : (
         <>
-          <SetupField id="ce-setup-ai-provider" label={tr('Provider')}>
+          <SetupField id="ce-setup-ai-provider" inline label={tr('Provider')}>
             <Input
               id="ce-setup-ai-provider"
               type="select"

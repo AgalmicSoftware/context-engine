@@ -50,16 +50,16 @@ describe('setup content sections', () => {
     const kept = 'data:image/webp;base64,a2VwdA==';
     render(<Harness initial={{ sessionHeader: kept }} Section={Basics} />);
     expect(screen.getByRole('img', { name: 'Logo' })).toHaveAttribute('src', kept);
-    expect(screen.queryByRole('textbox', { name: 'Logo' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Image' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Remove picture' }));
     expect(latest.sessionHeader).toBe('');
-    expect(screen.getByLabelText('Logo')).toHaveValue('');
+    expect(screen.getByLabelText('Image')).toHaveValue('');
   });
 
   it('previews a logo given as an https link, and nothing for anything else', () => {
     const Basics = ({ draft, onChange }: SetupSectionProps) => <SetupBasicsSection draft={draft} onChange={onChange} />;
     render(<Harness initial={{ sessionHeader: '' }} Section={Basics} />);
-    const field = screen.getByLabelText('Logo');
+    const field = screen.getByLabelText('Image');
     expect(screen.queryByTestId('ce-setup-header-image-preview')).not.toBeInTheDocument();
     fireEvent.change(field, { target: { value: 'http://example.org/logo.png' } });
     expect(screen.queryByTestId('ce-setup-header-image-preview')).not.toBeInTheDocument();

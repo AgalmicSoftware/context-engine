@@ -608,7 +608,7 @@ The core session metadata:
 - session ID, which the page generates
 - chain-backed profiles only: the network, from **Registry network**. Contract
   defaults and `blockLimits.start` (the current chain head) are filled in for you.
-- optional **Logo** (stored as `sessionHeaderImg`), drawn at the top left of
+- optional **Image**, the session's logo (stored as `sessionHeaderImg`), drawn at the top left of
   the session's pages in place of the Context Engine logo, still the link home,
   and on `/admin`; the Context Engine logo stays when there is none or it fails
   to load. It takes a URL, a pasted picture

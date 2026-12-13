@@ -238,7 +238,7 @@ const SetupSessionAgent = ({
         <div className={styles.listRowBody}>
           <span className={styles.questionType}>{tr('Audience {number}', { number: index + 1 })}</span>
           {conditions.length > 1 ? (
-            <SetupField id={`${id}-match`} label={tr('Who')} help={MATCH_HELP}>
+            <SetupField id={`${id}-match`} inline label={tr('Who')} help={MATCH_HELP}>
               <Input
                 id={`${id}-match`}
                 type="select"
@@ -254,7 +254,7 @@ const SetupSessionAgent = ({
             </SetupField>
           ) : null}
           {conditions.map((rule, at) => renderRule(audience, index, rule, at))}
-          <SetupField id={`${id}-answers`} label={tr('Answers')} help={ANSWERS_HELP}>
+          <SetupField id={`${id}-answers`} inline label={tr('Answers')} help={ANSWERS_HELP}>
             <Input
               id={`${id}-answers`}
               type="select"
