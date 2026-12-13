@@ -4240,7 +4240,6 @@
   "Session is not registered on-chain yet. Register in /new before using registry actions.": "Phiên chưa được đăng ký trên chuỗi. Hãy đăng ký trong /new trước khi dùng các thao tác sổ đăng ký.",
   "Session list": "Danh sách phiên",
   "Session list updated.": "Đã cập nhật danh sách phiên.",
-  "Session logo": "Logo phiên",
   "Session members": "Thành viên phiên",
   "Session members see all answers": "Thành viên phiên xem mọi câu trả lời",
   "Session members: everyone signed in to the session sees every answer, and the Session Agent may tell them about the results as a whole; signed-out visitors see none. Needs the Session Worker; an older one must be redeployed first.": "Thành viên phiên: mọi người đã đăng nhập vào phiên đều thấy mọi câu trả lời, và Session Agent có thể cho họ biết về kết quả tổng thể; khách chưa đăng nhập không thấy gì. Cần Session Worker; Worker cũ phải được triển khai lại trước.",

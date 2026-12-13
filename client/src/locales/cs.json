@@ -4345,7 +4345,6 @@
   "Session is not registered on-chain yet. Register in /new before using registry actions.": "Relace zatím není zaregistrována na blockchainu. Před použitím akcí registru ji zaregistrujte na /new.",
   "Session list": "Seznam relací",
   "Session list updated.": "Seznam relací byl aktualizován.",
-  "Session logo": "Logo relace",
   "Session members": "Členové relace",
   "Session members see all answers": "Členové relace vidí všechny odpovědi",
   "Session members: everyone signed in to the session sees every answer, and the Session Agent may tell them about the results as a whole; signed-out visitors see none. Needs the Session Worker; an older one must be redeployed first.": "Členové relace: každý přihlášený do relace vidí všechny odpovědi a Session Agent jim může říct o výsledcích jako celku; odhlášení návštěvníci nevidí žádné. Vyžaduje Session Worker; starší je třeba nejprve znovu nasadit.",

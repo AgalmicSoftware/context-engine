@@ -4240,7 +4240,6 @@
   "Session is not registered on-chain yet. Register in /new before using registry actions.": "เซสชันยังไม่ได้ลงทะเบียนบนเชน ลงทะเบียนใน /new ก่อนใช้การดำเนินการของทะเบียน",
   "Session list": "รายการเซสชัน",
   "Session list updated.": "อัปเดตรายการเซสชันแล้ว",
-  "Session logo": "โลโก้ของเซสชัน",
   "Session members": "สมาชิกเซสชัน",
   "Session members see all answers": "สมาชิกเซสชันเห็นคำตอบทั้งหมด",
   "Session members: everyone signed in to the session sees every answer, and the Session Agent may tell them about the results as a whole; signed-out visitors see none. Needs the Session Worker; an older one must be redeployed first.": "สมาชิกเซสชัน: ทุกคนที่ลงชื่อเข้าใช้เซสชันจะเห็นทุกคำตอบ และ Session Agent อาจเล่าภาพรวมของผลลัพธ์ให้ฟังได้ ผู้เข้าชมที่ไม่ได้ลงชื่อเข้าใช้จะไม่เห็นคำตอบ ต้องใช้ Session Worker หากเป็นรุ่นเก่าต้องดีพลอยใหม่ก่อน",

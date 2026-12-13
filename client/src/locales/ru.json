@@ -4345,7 +4345,6 @@
   "Session is not registered on-chain yet. Register in /new before using registry actions.": "Сессия ещё не зарегистрирована в блокчейне. Прежде чем использовать действия реестра, зарегистрируйте её на /new.",
   "Session list": "Список сессий",
   "Session list updated.": "Список сессий обновлён.",
-  "Session logo": "Логотип сессии",
   "Session members": "Участники сессии",
   "Session members see all answers": "Участники сессии видят все ответы",
   "Session members: everyone signed in to the session sees every answer, and the Session Agent may tell them about the results as a whole; signed-out visitors see none. Needs the Session Worker; an older one must be redeployed first.": "«Участники сессии»: каждый, кто вошёл в сессию, видит все ответы, и Session Agent может рассказывать им о результатах в целом; посетители без входа не видят ничего. Нужен Session Worker; старый нужно сначала развернуть заново.",

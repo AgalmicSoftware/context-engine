@@ -380,10 +380,11 @@ try {
   await page.goto(sessionUrl.href, { waitUntil: 'domcontentloaded' });
   await login(page, participant);
   await page.getByText(question.record.prompt, { exact: true }).first().waitFor();
-  // The Logo set at /new reaches the session page, beside its title.
-  assert.equal(await page.getByTestId('ce-session-logo').getAttribute('alt'), 'Setup smoke session logo');
+  // The Logo set at /new takes the Context Engine logo's place at the top left, still the home link.
+  const homeLink = page.getByRole('link', { name: 'Context Engine home' });
+  assert.equal(await homeLink.getByTestId('ce-session-logo').count(), 1, 'The home link draws the session Logo');
   await page.waitForFunction(() => document.querySelector('[data-testid="ce-session-logo"]')?.naturalWidth > 0);
-  console.log('The Logo set at /new is drawn beside the session title.');
+  console.log('The Logo set at /new is drawn in place of the Context Engine logo.');
   const answer = 'Agree';
   await page.getByTestId('ce-pile-active-question').getByText(answer, { exact: true }).click();
   assert.equal(await page.getByRole('radio', { name: answer, exact: true }).isChecked(), true);

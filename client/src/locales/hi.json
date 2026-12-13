@@ -4275,7 +4275,6 @@
   "Session is not registered on-chain yet. Register in /new before using registry actions.": "सत्र अभी ऑन-चेन रजिस्टर नहीं है। रजिस्ट्री कार्रवाइयाँ इस्तेमाल करने से पहले /new में रजिस्टर करें।",
   "Session list": "सत्र सूची",
   "Session list updated.": "सत्र सूची अपडेट हो गई।",
-  "Session logo": "सत्र का लोगो",
   "Session members": "सत्र के सदस्य",
   "Session members see all answers": "सत्र के सदस्य सभी उत्तर देखते हैं",
   "Session members: everyone signed in to the session sees every answer, and the Session Agent may tell them about the results as a whole; signed-out visitors see none. Needs the Session Worker; an older one must be redeployed first.": "सत्र के सदस्य: सत्र में साइन इन किया हर व्यक्ति हर उत्तर देखता है, और Session Agent उन्हें समग्र परिणामों के बारे में बता सकता है; साइन आउट विज़िटर कोई उत्तर नहीं देखते। Session Worker चाहिए; पुराने Worker को पहले दोबारा डिप्लॉय करना होगा।",

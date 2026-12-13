@@ -603,6 +603,17 @@
   transform: scale(calc(var(--ce-navbar-logo-scale) * 1.343));
 }
 
+// A session's own Logo in the mark's place, on the session's pages: in its own colours (none of the brand
+// opacity, blend or filter), whole, as tall as the mark's box. A wide one stops at 2.4 times that height, and
+// at a quarter of the screen's width: the share a narrow header leaves it beside the account control.
+.sessionLogo {
+  display: block;
+  width: auto;
+  max-width: min(calc(var(--ce-navbar-logo-size) * 2.4), 25vw);
+  height: var(--ce-navbar-logo-size);
+  object-fit: contain;
+}
+
 .logoHomeLink {
   min-width: 44px;
   min-height: 44px;

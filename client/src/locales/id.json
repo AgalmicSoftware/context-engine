@@ -4240,7 +4240,6 @@
   "Session is not registered on-chain yet. Register in /new before using registry actions.": "Sesi belum terdaftar secara on-chain. Daftarkan di /new sebelum menggunakan tindakan registri.",
   "Session list": "Daftar sesi",
   "Session list updated.": "Daftar sesi diperbarui.",
-  "Session logo": "Logo sesi",
   "Session members": "Anggota sesi",
   "Session members see all answers": "Anggota sesi melihat semua jawaban",
   "Session members: everyone signed in to the session sees every answer, and the Session Agent may tell them about the results as a whole; signed-out visitors see none. Needs the Session Worker; an older one must be redeployed first.": "Anggota sesi: semua orang yang masuk ke sesi melihat setiap jawaban, dan Session Agent dapat memberi tahu mereka tentang hasil secara keseluruhan; pengunjung yang belum masuk tidak melihat apa pun. Memerlukan Session Worker; Worker versi lama harus diterapkan ulang terlebih dahulu.",

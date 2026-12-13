@@ -4345,7 +4345,6 @@
   "Session is not registered on-chain yet. Register in /new before using registry actions.": "Sesja nie jest jeszcze zarejestrowana w blockchainie. Zarejestruj ją w /new przed użyciem działań rejestru.",
   "Session list": "Lista sesji",
   "Session list updated.": "Lista sesji została zaktualizowana.",
-  "Session logo": "Logo sesji",
   "Session members": "Członkowie sesji",
   "Session members see all answers": "Członkowie sesji widzą wszystkie odpowiedzi",
   "Session members: everyone signed in to the session sees every answer, and the Session Agent may tell them about the results as a whole; signed-out visitors see none. Needs the Session Worker; an older one must be redeployed first.": "Członkowie sesji: każdy zalogowany do sesji widzi każdą odpowiedź, a Session Agent może im mówić o wynikach jako całości; niezalogowani odwiedzający nie widzą żadnej. Wymaga Session Workera; starszego trzeba najpierw wdrożyć ponownie.",

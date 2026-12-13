@@ -4275,7 +4275,6 @@
   "Session is not registered on-chain yet. Register in /new before using registry actions.": "De sessie is nog niet on-chain geregistreerd. Registreer haar in /new voordat je registeracties gebruikt.",
   "Session list": "Sessielijst",
   "Session list updated.": "Sessielijst bijgewerkt.",
-  "Session logo": "Sessielogo",
   "Session members": "Leden van de sessie",
   "Session members see all answers": "Sessieleden zien alle antwoorden",
   "Session members: everyone signed in to the session sees every answer, and the Session Agent may tell them about the results as a whole; signed-out visitors see none. Needs the Session Worker; an older one must be redeployed first.": "Sessieleden: iedereen die in de sessie is ingelogd, ziet elk antwoord, en de Session Agent mag hun over de resultaten als geheel vertellen; uitgelogde bezoekers zien er geen. Vereist de Session Worker; een oudere moet eerst opnieuw worden uitgerold.",

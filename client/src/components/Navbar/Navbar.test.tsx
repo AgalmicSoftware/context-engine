@@ -190,6 +190,89 @@ describe('Navbar logo navigation', () => {
     );
   });
 
+  it.each([
+    ['logged-out', {}, {}],
+    [
+      'logged-in',
+      { account: '0x1111111111111111111111111111111111111111', provider: 'wagmi', loginComplete: true },
+      { sessionState: { loginComplete: true } },
+    ],
+  ])(
+    "draws the session's Logo in the Context Engine logo's place in the %s navbar",
+    (_state, props, storeOverrides) => {
+      const logo = 'https://example.org/logo.png';
+      renderNavbar({ ...props, sessionLogo: logo }, storeOverrides);
+      const homeLink = screen.getByRole('link', { name: 'Context Engine home' });
+
+      expect(homeLink).toHaveAttribute('href', '/ce-base');
+      expect(homeLink.querySelectorAll('img')).toHaveLength(1);
+      const picture = screen.getByTestId('ce-session-logo');
+      expect(homeLink).toContainElement(picture);
+      expect(picture).toHaveAttribute('src', logo);
+      // Decorative: the link's own name says where it goes.
+      expect(picture).toHaveAttribute('alt', '');
+      expect(picture).toHaveClass('sessionLogo');
+      expect(picture).not.toHaveAttribute('id');
+    },
+  );
+
+  it.each(['Agent Session', 'javascript:alert(1)', '//other.example/logo.png'])(
+    'keeps the Context Engine logo for a Logo that is not an image address: %s',
+    (sessionLogo) => {
+      renderNavbar({ sessionLogo });
+
+      expect(screen.queryByTestId('ce-session-logo')).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Context Engine home' }).querySelector('img')).toHaveAttribute(
+        'id',
+        'mainLogo',
+      );
+    },
+  );
+
+  it.each(['data:image/png;base64,iVBORw0KGgo=', 'blob:https://example.org/1', '/media/logo.png'])(
+    'draws a picture kept with the session, or one on this site: %s',
+    (sessionLogo) => {
+      renderNavbar({ sessionLogo });
+
+      expect(screen.getByTestId('ce-session-logo')).toHaveAttribute('src', sessionLogo);
+    },
+  );
+
+  it('shows the Context Engine logo when the Logo fails to load, and tries it again on another page', () => {
+    const broken = 'https://example.org/broken.png';
+    const { rerender } = renderNavbar({ sessionLogo: broken });
+    const showLogo = (sessionLogo: string) =>
+      rerender(
+        <Provider store={buildStore()}>
+          <Navbar loginComplete={false} loginInProgress={false} sessionLogo={sessionLogo} />
+        </Provider>,
+      );
+    fireEvent.error(screen.getByTestId('ce-session-logo'));
+
+    expect(screen.queryByTestId('ce-session-logo')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Context Engine home' }).querySelector('img')).toHaveAttribute(
+      'id',
+      'mainLogo',
+    );
+
+    showLogo('/logo.svg');
+    expect(screen.getByTestId('ce-session-logo')).toHaveAttribute('src', '/logo.svg');
+
+    // A page without one, then the session's own page again: its Logo is asked for again.
+    showLogo('');
+    expect(screen.queryByTestId('ce-session-logo')).not.toBeInTheDocument();
+    showLogo(broken);
+    expect(screen.getByTestId('ce-session-logo')).toHaveAttribute('src', broken);
+  });
+
+  it("draws the session's Logo in its own colours, whole and as tall as the logo's box", () => {
+    const sessionLogo = compiledNavbarStylesheet.match(/\.sessionLogo\s*\{([^}]+)\}/)?.[1];
+    expect(sessionLogo).toContain('height: var(--ce-navbar-logo-size);');
+    expect(sessionLogo).toContain('max-width: min(var(--ce-navbar-logo-size) * 2.4, 25vw);');
+    expect(sessionLogo).toContain('object-fit: contain;');
+    expect(sessionLogo).not.toMatch(/opacity|mix-blend-mode|filter|transform/);
+  });
+
   it('renders the navbar logo through the app-theme brand contract', () => {
     expect(navbarStylesheet).toMatch(
       /#mainLogo\s*{[\s\S]*?opacity:\s*var\(--ce-brand-logo-opacity\);[\s\S]*?mix-blend-mode:\s*var\(--ce-brand-logo-blend-mode\);[\s\S]*?filter:\s*var\(--ce-brand-logo-filter\);/,

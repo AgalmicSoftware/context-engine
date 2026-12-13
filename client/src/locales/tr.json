@@ -4275,7 +4275,6 @@
   "Session is not registered on-chain yet. Register in /new before using registry actions.": "Oturum henüz zincir üstünde kayıtlı değil. Kayıt defteri işlemlerini kullanmadan önce /new sayfasında kaydedin.",
   "Session list": "Oturum listesi",
   "Session list updated.": "Oturum listesi güncellendi.",
-  "Session logo": "Oturum logosu",
   "Session members": "Oturum üyeleri",
   "Session members see all answers": "Oturum üyeleri tüm yanıtları görür",
   "Session members: everyone signed in to the session sees every answer, and the Session Agent may tell them about the results as a whole; signed-out visitors see none. Needs the Session Worker; an older one must be redeployed first.": "Oturum üyeleri: oturuma giriş yapmış herkes her yanıtı görür ve Session Agent onlara sonuçlardan bir bütün olarak söz edebilir; çıkış yapmış ziyaretçiler hiçbirini görmez. Session Worker gerektirir; daha eski bir Worker önce yeniden dağıtılmalıdır.",

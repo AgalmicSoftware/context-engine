@@ -4240,7 +4240,6 @@
   "Session is not registered on-chain yet. Register in /new before using registry actions.": "会话尚未在链上注册。使用注册表操作前，请先在 /new 中注册。",
   "Session list": "会话列表",
   "Session list updated.": "会话列表已更新。",
-  "Session logo": "会话标志",
   "Session members": "会话成员",
   "Session members see all answers": "会话成员可查看所有回答",
   "Session members: everyone signed in to the session sees every answer, and the Session Agent may tell them about the results as a whole; signed-out visitors see none. Needs the Session Worker; an older one must be redeployed first.": "会话成员：所有登录会话的人都能看到每个回答，Session Agent 也可以向他们介绍整体结果；未登录的访客什么都看不到。需要 Session Worker；旧版需要先重新部署。",

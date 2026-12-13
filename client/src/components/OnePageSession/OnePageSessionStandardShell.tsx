@@ -32,7 +32,6 @@ import OnePageSessionAutoMintAlerts, { type OnePageSessionAutoMintAlertsProps } 
 import SessionContextSources from './SessionContextSources';
 import SessionAgentUseOption from './SessionAgentUseOption';
 import SessionAgentNotice from './SessionAgentNotice';
-import SessionLogo from './SessionLogo';
 import { normalizeInterviewSettings } from '@ce-shared/interviewSettings.mjs';
 import { useSessionContextSources } from '../../utilities/docLibrary/useSessionContextSources';
 import { sessionAgentSettingOf } from '@ce-shared/sessionAgent.mjs';
@@ -582,7 +581,6 @@ export default function OnePageSessionStandardShell({
 
       <div className={brandingSectionClassName}>
         <div className={titleContainerClassName}>
-          <SessionLogo src={sessionHeader} name={titleText} />
           <h2 className={styles.brandingSectionTitle}>{titleText}</h2>
           <SessionTestEthBadge sessionConfig={resolvedSessionConfig} sessionSlug={effectiveSlug} loadPresence />
           <button

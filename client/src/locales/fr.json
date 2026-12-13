@@ -4310,7 +4310,6 @@
   "Session is not registered on-chain yet. Register in /new before using registry actions.": "La session n’est pas encore enregistrée on-chain. Enregistrez-la dans /new avant d’utiliser les actions du registre.",
   "Session list": "Liste des sessions",
   "Session list updated.": "Liste des sessions mise à jour.",
-  "Session logo": "Logo de la session",
   "Session members": "Membres de la session",
   "Session members see all answers": "Les membres de la session voient toutes les réponses",
   "Session members: everyone signed in to the session sees every answer, and the Session Agent may tell them about the results as a whole; signed-out visitors see none. Needs the Session Worker; an older one must be redeployed first.": "Membres de la session : toutes les personnes connectées à la session voient toutes les réponses, et le Session Agent peut leur parler de l’ensemble des résultats ; les visiteurs non connectés n’en voient aucune. Nécessite le Session Worker ; un Worker plus ancien doit d’abord être redéployé.",

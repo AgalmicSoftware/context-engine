@@ -4015,6 +4015,12 @@ export class AppShell extends Component<MainSiteProps, MainSiteState> {
           loginInProgress={this.props.loginInProgress}
           sendTestETH={this.getUserTestETH}
           sessionConfig={activeRouteSessionConfig}
+          // Not while a session id in the path is still unknown: the config is then the last session's.
+          sessionLogo={
+            hasActiveSessionRoute && this.getExplicitSessionSlugFromProps().hasExplicitSessionSlug
+              ? this.getSessionHeaderForGroup(activeRouteSessionConfig, this.getSessionSlugFromProps())
+              : ''
+          }
         />
 
         <AgentSignInGateHost

@@ -4240,7 +4240,6 @@
   "Session is not registered on-chain yet. Register in /new before using registry actions.": "セッションはまだオンチェーンで登録されていません。レジストリの操作を使う前に、/new で登録してください。",
   "Session list": "セッション一覧",
   "Session list updated.": "セッションの一覧を更新しました。",
-  "Session logo": "セッションのロゴ",
   "Session members": "セッションのメンバー",
   "Session members see all answers": "セッションのメンバーは全回答を閲覧可能",
   "Session members: everyone signed in to the session sees every answer, and the Session Agent may tell them about the results as a whole; signed-out visitors see none. Needs the Session Worker; an older one must be redeployed first.": "「セッションのメンバー」：セッションにサインインしている全員がすべての回答を見られ、Session Agent は結果全体について伝えることができます。サインアウトしている訪問者には何も表示されません。Session Worker が必要で、古い Worker は先に再デプロイする必要があります。",

@@ -1211,6 +1211,41 @@ describe('AppShell route render smoke', () => {
     subject.componentWillUnmount();
   });
 
+  it.each([
+    ['/session/edge', 'https://example.org/logo.png'],
+    ['/session/edge/settings', 'https://example.org/logo.png'],
+    [`/session/${SESSION_ID}`, 'https://example.org/logo.png'],
+    ['/session/new', ''],
+    ['/', ''],
+  ])("gives the Navbar the session's Logo on %s only on the session's own pages", (path, expected) => {
+    const sessionConfig = {
+      slug: 'edge',
+      sessionName: 'Edge Session',
+      sessionHeader: 'https://example.org/logo.png',
+    };
+    const subject = createSubject({ path, activeSessionSlug: 'edge', sessionConfig });
+
+    render(subject.render());
+
+    expect(mockNavbar.mock.calls.at(-1)?.[0]?.sessionLogo).toBe(expected);
+  });
+
+  it('gives the Navbar no Logo while a session id in the path is still unknown', () => {
+    const sessionConfig = { slug: 'edge', sessionName: 'Edge Session', sessionHeader: 'https://example.org/logo.png' };
+    const subject = createSubject({
+      path: '/session/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+      activeSessionSlug: 'edge',
+      sessionConfig,
+    });
+    subject.resolveSessionSlugFromPathToken = jest.fn(() => '');
+
+    render(subject.render());
+
+    // The config is still the last session's, so its Logo would name the wrong session.
+    expect(mockNavbar.mock.calls.at(-1)?.[0]?.sessionConfig).toEqual(sessionConfig);
+    expect(mockNavbar.mock.calls.at(-1)?.[0]?.sessionLogo).toBe('');
+  });
+
   it('forwards the active session cache context to the home tools explorer', () => {
     const sessionConfig = {
       slug: 'edge',

@@ -4275,7 +4275,6 @@
   "Session is not registered on-chain yet. Register in /new before using registry actions.": "Sessionen är inte registrerad on-chain än. Registrera den i /new innan du använder registeråtgärder.",
   "Session list": "Sessionslista",
   "Session list updated.": "Sessionslistan har uppdaterats.",
-  "Session logo": "Sessionens logotyp",
   "Session members": "Sessionens medlemmar",
   "Session members see all answers": "Sessionens medlemmar ser alla svar",
   "Session members: everyone signed in to the session sees every answer, and the Session Agent may tell them about the results as a whole; signed-out visitors see none. Needs the Session Worker; an older one must be redeployed first.": "Sessionens medlemmar: alla som är inloggade i sessionen ser alla svar, och Session Agent får berätta för dem om resultaten som helhet; utloggade besökare ser inga. Kräver Session Worker; en äldre måste driftsättas igen först.",

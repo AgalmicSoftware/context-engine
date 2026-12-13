@@ -4240,7 +4240,6 @@
   "Session is not registered on-chain yet. Register in /new before using registry actions.": "세션이 아직 온체인에 등록되지 않았습니다. 레지스트리 작업을 사용하기 전에 /new에서 등록하세요.",
   "Session list": "세션 목록",
   "Session list updated.": "세션 목록을 업데이트했습니다.",
-  "Session logo": "세션 로고",
   "Session members": "세션 멤버",
   "Session members see all answers": "세션 멤버가 모든 응답 보기",
   "Session members: everyone signed in to the session sees every answer, and the Session Agent may tell them about the results as a whole; signed-out visitors see none. Needs the Session Worker; an older one must be redeployed first.": "‘세션 멤버’: 세션에 로그인한 모든 사람이 모든 응답을 볼 수 있으며, Session Agent가 결과 전체에 대해 알려 줄 수 있습니다. 로그인하지 않은 방문자는 아무것도 볼 수 없습니다. Session Worker가 필요하며, 오래된 Worker는 먼저 다시 배포해야 합니다.",

@@ -4240,7 +4240,6 @@
   "Session is not registered on-chain yet. Register in /new before using registry actions.": "場次尚未在鏈上註冊。使用註冊表操作前，請先在 /new 中註冊。",
   "Session list": "場次清單",
   "Session list updated.": "場次清單已更新。",
-  "Session logo": "場次標誌",
   "Session members": "場次成員",
   "Session members see all answers": "場次成員可以看到所有回答",
   "Session members: everyone signed in to the session sees every answer, and the Session Agent may tell them about the results as a whole; signed-out visitors see none. Needs the Session Worker; an older one must be redeployed first.": "場次成員：所有登入場次的人都能看到每個回答，Session Agent 也可以向他們說明整體結果；未登入的訪客什麼都看不到。需要 Session Worker；舊版必須先重新部署。",
