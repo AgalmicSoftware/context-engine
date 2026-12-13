@@ -482,7 +482,8 @@ test('the stored answer beats its shortened copy in the queue', async () => {
   const { committedResponses } = coordinator.sanitizeResultsAnalysisAutoJob({
     slug: 'session-a',
     requestId: 'auto-upload:r1',
-    committedResponses: [{ metadata: { id: 'r1', ...metadata }, payload }],
+    // A queued copy written by an older Worker may still be shorter.
+    committedResponses: [{ metadata: { id: 'r1', ...metadata }, payload: { ...payload, answer: payload.answer.slice(0, 2000) } }],
   });
   assert.equal(committedResponses[0].payload.answer.length, 2000);
   const source = await loadWorkerCanonicalResultsAnalysisSource({ env, slug: 'session-a', config: publicConfig, committedResponses });

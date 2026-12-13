@@ -2596,3 +2596,30 @@ test('a session with no stored payloads exports without an empty bulk get', asyn
   assert.equal(pages.at(-1).manifest.complete, true);
   assert.ok(calls.every(({ bulk, keys }) => !bulk || keys.length > 0));
 });
+
+test('R2 backup checks legacy payload duplicates in batches and restores every indexed object', async () => {
+  const source = fixture();
+  const r2 = memoryR2();
+  source.env.CE_STORAGE_R2 = r2;
+  const bytes = new Uint8Array([7, 8, 9]);
+  for (let i = 0; i < 120; i++) {
+    const id = 'cf_r2_bulk_' + String(i).padStart(3, '0');
+    storeItem(source.kv, 'docsContext', id, bytes, { storageLayer: 'r2' });
+    if (i !== 3) source.kv.values.delete(`ce-storage-payload:${slug}:${id}`);
+    await r2.put(`sessions/${slug}/storage/${id}`, bytes);
+  }
+  const calls = recordGets(source.kv);
+  const pages = await allPages(source.env);
+  assert.equal(pages.at(-1).manifest.complete, true);
+  assert.equal(pages.at(-1).manifest.counts.payloads, 120);
+  const checks = calls.filter(({ keys }) => keys.some(key => key.startsWith('ce-storage-payload:')));
+  assert.ok(checks.length < 10, `Expected bounded bulk checks, got ${checks.length} reads`);
+  const target = fixture();
+  target.kv.values.delete(`session:${slug}:config`);
+  let result;
+  for (const page of pages) assert.equal((result = await importPage(target.env, page)).ok, true);
+  assert.equal(result.body.complete, true);
+  const payloads = [...target.kv.values].filter(([key]) => key.startsWith('ce-storage-payload:'));
+  assert.equal(payloads.length, 120);
+  assert.ok(payloads.every(([, value]) => JSON.parse(value).payloadBase64url === Buffer.from(bytes).toString('base64url')));
+});

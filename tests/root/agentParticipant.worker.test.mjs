@@ -949,7 +949,12 @@ const withUnreadRecord = (fetchWorker, id, { unread, onRead = () => {}, error = 
   return fetchWorker(url, init);
 };
 
-for (const value of ['Disagree', '']) test(`an unread newer ${value || 'cleared'} answer keeps MCP results and own answers incomplete`, async (t) => {
+for (const { value, indexed } of [
+  { value: 'Disagree', indexed: true },
+  { value: '', indexed: true },
+  { value: 'Disagree', indexed: false },
+  { value: '', indexed: false },
+]) test(`an unread newer ${indexed ? 'indexed' : 'legacy'} ${value || 'cleared'} answer keeps MCP results and own answers incomplete`, async (t) => {
   const env = createEnv([sessionConfig()]);
   const author = await createAgent(env, 'synthetic-author', []);
   t.after(() => fs.rm(author.stateDir, { recursive: true, force: true }));
@@ -958,7 +963,7 @@ for (const value of ['Disagree', '']) test(`an unread newer ${value || 'cleared'
   await author.participant.answer({ answers: [{ questionId, value: 'Agree' }] });
   const newerId = plantRecord(env, 'responses', {
     questionID: questionId, sessionSlug: SLUG, sessionId: SESSION_ID, type: 'binary', answer: { value }, additional: { value: '' },
-  }, { createdAt: new Date(Date.now() + 5000).toISOString() });
+  }, { createdAt: new Date(Date.now() + 5000).toISOString(), answerQuestionId: indexed ? questionId : undefined });
   let unread = true;
   let reads = 0;
   let now = Date.now();
@@ -972,11 +977,14 @@ for (const value of ['Disagree', '']) test(`an unread newer ${value || 'cleared'
     const result = await reader.participant.getResults();
     assert.equal(result.partial, true);
     assert.equal(result.unreadAnswers, 1);
-    assert.deepEqual(result.questions[0].counts, { Agree: 1, Unsure: 0, Disagree: 0 });
+    // Only a listed question id establishes which earlier answer to suppress.
+    assert.deepEqual(result.questions[0].counts, { Agree: indexed ? 0 : 1, Unsure: 0, Disagree: 0 });
     const own = await reader.participant.listQuestions({ filter: 'all' });
     assert.equal(own.myAnswersComplete, false);
     assert.equal(own.unreadMyAnswers, 1);
-    assert.equal(own.questions[0].myAnswer.value, 'Agree');
+    assert.equal(own.answeredByMe, indexed ? 0 : 1);
+    if (indexed) assert.equal(own.questions[0].myAnswer, undefined);
+    else assert.equal(own.questions[0].myAnswer.value, 'Agree');
   }
   assert.equal(reads, 1, 'the negative-cache minute remains incomplete without another request');
   unread = false;
@@ -989,6 +997,7 @@ for (const value of ['Disagree', '']) test(`an unread newer ${value || 'cleared'
   assert.notEqual(own.myAnswersComplete, false);
   assert.equal(own.answeredByMe, value ? 1 : 0);
   if (value) assert.equal(own.questions[0].myAnswer.value, value);
+  else assert.equal(own.questions[0].myAnswer, undefined);
 });
 
 // Counts each Worker request's KV operations; Cloudflare stops a request after 1,000.

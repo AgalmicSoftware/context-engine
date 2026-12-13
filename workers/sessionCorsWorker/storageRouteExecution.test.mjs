@@ -5690,3 +5690,30 @@ for (const [label, groupIds, expected] of [
     }
   });
 }
+
+test('ordinary storage lists cannot hide a newer revision behind a successful partial read', async () => {
+  const slug = 'session-a', resource = 'questions';
+  const ids = ['old-question', 'new-question'];
+  const keys = ids.map(id => ({ name: `ce-storage:${slug}:${resource}:${id}` }));
+  const metadata = id => JSON.stringify({ backend: 'cloudflare', resource, id, resourceId: 'q1', uploadAuthority: 'admin' });
+  const read = (latest, list = () => ({ keys, list_complete: true })) => storageRoute({
+    path: '/storage/list', method: 'GET', slug,
+    env: { CE_STORAGE_INDEX_KV: {
+      list: async opts => opts.prefix.startsWith('ce-storage-hidden:') ? { keys: [], list_complete: true } : list(opts),
+      get: async names => new Map(names.map(name => [name, name === keys[0].name ? metadata(ids[0]) : latest])),
+    } },
+    config: { storageProfile: { backend: 'cloudflare', payloadAccessControl: { gate: 'none', encryption: 'none' } } },
+    request: new Request('https://worker.example/storage/list?resource=questions&cursor=offset'), deps: { json },
+  });
+  for (const latest of [null, 'not json', '{}', metadata(ids[0])]) {
+    const response = await read(latest);
+    assert.equal(response.status, 503, await response.clone().text());
+  }
+  for (const list of [() => ({}), () => { throw new Error('provider offline'); },
+    ({ cursor }) => ({ keys, list_complete: false, cursor })]) {
+    const response = await read(metadata(ids[1]), list);
+    assert.equal(response.status, 503);
+  }
+  const recovered = await read(metadata(ids[1]));
+  assert.deepEqual((await recovered.json()).items.map(row => row.storageRef.id), ids);
+});

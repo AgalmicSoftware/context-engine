@@ -74703,7 +74703,7 @@ var init_researchFieldAccess = __esm({
 });
 
 // workers/sessionCorsWorker/storageRouteExecution.js
-var encoder8, decoder7, RESOLVE_STORAGE_GATE_RUNTIME_CONFIG, STORAGE_GROUP_MEMBERSHIP_CACHE, STORAGE_SESSION_GATE_YES, STORAGE_GROUP_READ_INVITE, STORAGE_AGENT_KEY, agentKeyIn, STORAGE_GROUP_READ_INVITE_ORIGIN, STORAGE_GROUP_READ_INVITE_FROM, senderForCounting, STORAGE_GROUP_READ_CODE_READS, groupReadInviteDeps, STORAGE_RPC_CHAIN_ATTESTATION_CACHE, trim16, isObj23, isJsonContentType, textUploadCarriesSignInCode, MEDIA_TYPE_RE, INLINE_MEDIA_TYPE_RE, resolveStorageReadContentType, getStorageR2Binding, DEFAULT_STORAGE_LIST_PAGE_SIZE, MAX_STORAGE_LIST_PAGE_SIZE, MAX_ANSWER_LIST_PAGE_SIZE, MAX_CONTEXT_LIST_KV_PAGES, MINE_LIST_KV_KEYS, MINE_LIST_KV_PAGES, DEFAULT_RESOURCE_GATES, isStorageResource, buildCloudflareStorageId, buildObjectKey, buildIndexKey, buildIndexPrefix, buildSessionIndexPrefix, buildPayloadKey, storageIndexPutOptions, CONTEXT_ADD_WINDOW_MS, safeGroupId, normalizeGroupIdList, readKvPayloadEnvelope, normalizeTagsForMetadata, normalizeAccessConditionDocument, invalidUploadPolicy, readUploadGroupIds, readUploadAccessConditions, normalizeUploadPolicy, readUploadPolicyFields, readJsonPayload, readMultipartPayload, readStorageUploadRequestPayload, readConfiguredStorageBackendCandidate, resolveConfiguredStorageBackend, resolvePayloadAccessControl, resolveStorageResourceGateKey, normalizeGateMode2, normalizeDirectGate, readStorageGate, normalizeAddress2, isEnvelopeExportAuthorized, evaluateWorkerRoleCondition, evaluateAgentGrantScopeCondition, sbtUnavailable, evaluateSbtOnchainCondition, checkWorkerGroupMembership, checkGroupReadInvite, evaluateWorkerGroupCondition, evaluateAccessCondition, resolvePayloadAccessConditions, evaluateAccessConditionDocument, resolveGroupGateIds, authorizeWorkerGroupAccess, resolveBareRoleGateCondition, authorizeWorkerRoleAccess, hasPrivateResponsePolicy, admittedByReadInvite, membersSeeAllResponses, canReadPrivateResponse, authorizeCloudflareStorageAccess, sessionGateOnce, authorizeCloudflareStorageGate, authorizeCloudflareStorageResourceRead, createRequesterAccessChecks, enforceCloudflareUploadPolicy, responseJson, attachStorageGateRuntimeRpc, resolveStorageGateRuntimeConfig, createStorageRouteGateDeps, parseArweaveUploadResponse, handleArweaveStorageUpload, publishCloudflareOwnedStorageMetadata, RESPONSE_ROWS_PER_QUESTION, AUTOMATIC_ANALYSIS_MODES, countQuestionsOnce, plainQuestionForIndex, handleCloudflareUpload, readRequestId, normalizeStorageListLimit, readStorageListOptions, handleCloudflareRead, MAX_READ_BATCH_IDS, MAX_READ_BATCH_BYTES, READ_BATCH_CONCURRENCY, prefetchKvPayloads, handleCloudflareReadBatch, handleCloudflareList, KV_BULK_GET_KEYS2, LIST_BULK_GETS_AT_ONCE, KV_BULK_REPLY_BYTES, listedAnswerVersions, listLatestResponseRows, listCloudflareMetadataRows, decodeBulkPayloadEnvelope, readStoredCloudflarePayloadsBulk, readStoredCloudflarePayloadBytes, readStoredPayloadJson, readIndexRowResourceId, readLegacyRowResourceId, scanLegacyStorageOwnerIds, LEGACY_OWNER, resolveLegacyStorageOwner, VISIBILITY_SCAN_PAGE_ROWS, readVisibilityMetadataPages, setCloudflareStorageResourceHidden, resolveEnvelopeExportKeyProvider, resolveEnvelopeExportManifestKeyProvider, exportCloudflareEncryptedPayloadEnvelopes, listContextSourceRows, storeSessionLinkSource, sessionStoresPlainContext, readContextSourceRow, readContextSourceBytes, removeCloudflareStorageRecords, storageRoute;
+var encoder8, decoder7, RESOLVE_STORAGE_GATE_RUNTIME_CONFIG, STORAGE_GROUP_MEMBERSHIP_CACHE, STORAGE_SESSION_GATE_YES, STORAGE_GROUP_READ_INVITE, STORAGE_AGENT_KEY, agentKeyIn, STORAGE_GROUP_READ_INVITE_ORIGIN, STORAGE_GROUP_READ_INVITE_FROM, senderForCounting, STORAGE_GROUP_READ_CODE_READS, groupReadInviteDeps, STORAGE_RPC_CHAIN_ATTESTATION_CACHE, trim16, isObj23, isJsonContentType, textUploadCarriesSignInCode, MEDIA_TYPE_RE, INLINE_MEDIA_TYPE_RE, resolveStorageReadContentType, getStorageR2Binding, DEFAULT_STORAGE_LIST_PAGE_SIZE, MAX_STORAGE_LIST_PAGE_SIZE, MAX_ANSWER_LIST_PAGE_SIZE, MAX_CONTEXT_LIST_KV_PAGES, MINE_LIST_KV_KEYS, MINE_LIST_KV_PAGES, DEFAULT_RESOURCE_GATES, isStorageResource, buildCloudflareStorageId, buildObjectKey, buildIndexKey, buildIndexPrefix, buildSessionIndexPrefix, buildPayloadKey, storageIndexPutOptions, CONTEXT_ADD_WINDOW_MS, safeGroupId, normalizeGroupIdList, readKvPayloadEnvelope, normalizeTagsForMetadata, normalizeAccessConditionDocument, invalidUploadPolicy, readUploadGroupIds, readUploadAccessConditions, normalizeUploadPolicy, readUploadPolicyFields, readJsonPayload, readMultipartPayload, readStorageUploadRequestPayload, readConfiguredStorageBackendCandidate, resolveConfiguredStorageBackend, resolvePayloadAccessControl, resolveStorageResourceGateKey, normalizeGateMode2, normalizeDirectGate, readStorageGate, normalizeAddress2, isEnvelopeExportAuthorized, evaluateWorkerRoleCondition, evaluateAgentGrantScopeCondition, sbtUnavailable, evaluateSbtOnchainCondition, checkWorkerGroupMembership, checkGroupReadInvite, evaluateWorkerGroupCondition, evaluateAccessCondition, resolvePayloadAccessConditions, evaluateAccessConditionDocument, resolveGroupGateIds, authorizeWorkerGroupAccess, resolveBareRoleGateCondition, authorizeWorkerRoleAccess, hasPrivateResponsePolicy, admittedByReadInvite, membersSeeAllResponses, canReadPrivateResponse, authorizeCloudflareStorageAccess, sessionGateOnce, authorizeCloudflareStorageGate, authorizeCloudflareStorageResourceRead, createRequesterAccessChecks, enforceCloudflareUploadPolicy, responseJson, attachStorageGateRuntimeRpc, resolveStorageGateRuntimeConfig, createStorageRouteGateDeps, parseArweaveUploadResponse, handleArweaveStorageUpload, publishCloudflareOwnedStorageMetadata, RESPONSE_ROWS_PER_QUESTION, AUTOMATIC_ANALYSIS_MODES, countQuestionsOnce, plainQuestionForIndex, handleCloudflareUpload, readRequestId, normalizeStorageListLimit, readStorageListOptions, handleCloudflareRead, MAX_READ_BATCH_IDS, MAX_READ_BATCH_BYTES, READ_BATCH_CONCURRENCY, prefetchKvPayloads, handleCloudflareReadBatch, handleCloudflareList, KV_BULK_GET_KEYS2, LIST_BULK_GETS_AT_ONCE, KV_BULK_REPLY_BYTES, listedAnswerVersions, belongsToStorageIndex, listLatestResponseRows, listCloudflareMetadataRows, decodeBulkPayloadEnvelope, readStoredCloudflarePayloadsBulk, readStoredCloudflarePayloadBytes, readStoredPayloadJson, readIndexRowResourceId, readLegacyRowResourceId, scanLegacyStorageOwnerIds, LEGACY_OWNER, resolveLegacyStorageOwner, VISIBILITY_SCAN_PAGE_ROWS, readVisibilityMetadataPages, setCloudflareStorageResourceHidden, resolveEnvelopeExportKeyProvider, resolveEnvelopeExportManifestKeyProvider, exportCloudflareEncryptedPayloadEnvelopes, listContextSourceRows, storeSessionLinkSource, sessionStoresPlainContext, readContextSourceRow, readContextSourceBytes, removeCloudflareStorageRecords, storageRoute;
 var init_storageRouteExecution = __esm({
   "workers/sessionCorsWorker/storageRouteExecution.js"() {
     init_sessionContextSources();
@@ -76802,21 +76802,28 @@ var init_storageRouteExecution = __esm({
         const author = entry2?.metadata?.responder;
         return typeof author !== "string" || author === responder;
       };
+      const seenCursors = new Set(cursor ? [cursor] : []);
       const kvPages = contextOnly ? MAX_CONTEXT_LIST_KV_PAGES : mine ? MINE_LIST_KV_PAGES : 1;
       for (let page = 0; page < kvPages; page += 1) {
-        const listed = await index.list({
-          prefix: buildIndexPrefix({ slug, resource }),
-          ...nextCursor ? { cursor: nextCursor } : {},
-          limit: mine ? MINE_LIST_KV_KEYS : limit - keys.length,
-          // A coordinator answer store reads one person's answers from its own index.
-          ...mine && index.keepsAnswers?.(slug) ? { responder } : {}
-        });
+        let listed;
+        try {
+          listed = await index.list({
+            prefix: buildIndexPrefix({ slug, resource }),
+            ...nextCursor ? { cursor: nextCursor } : {},
+            limit: mine ? MINE_LIST_KV_KEYS : limit - keys.length,
+            // A coordinator answer store reads one person's answers from its own index.
+            ...mine && index.keepsAnswers?.(slug) ? { responder } : {}
+          });
+        } catch {
+          return responseJson(deps, { error: "Cloudflare storage listing is unavailable." }, 503, baseHeaders);
+        }
+        if (!Array.isArray(listed?.keys)) return responseJson(deps, { error: "Cloudflare storage listing is unavailable." }, 503, baseHeaders);
         if (listed?.answerPosition != null) {
           answerPosition2 = listed.answerPosition;
           removedIds.push(...listed.answersRemoved);
         }
         nextCursor = listed?.list_complete === false ? trim16(listed?.cursor) : "";
-        if (listed?.list_complete === false && !nextCursor) {
+        if (listed.list_complete === false && (!nextCursor || seenCursors.has(nextCursor))) {
           return responseJson(
             deps,
             { error: "Cloudflare storage list cursor is unavailable." },
@@ -76824,7 +76831,8 @@ var init_storageRouteExecution = __esm({
             baseHeaders
           );
         }
-        keys.push(...(Array.isArray(listed?.keys) ? listed.keys : []).filter((entry2) => !(contextOnly && entry2?.metadata?.contextSource === false) && !(mine && !ownOrUnknown(entry2))));
+        if (nextCursor) seenCursors.add(nextCursor);
+        keys.push(...listed.keys.filter((entry2) => !(contextOnly && entry2?.metadata?.contextSource === false) && !(mine && !ownOrUnknown(entry2))));
         if (!nextCursor || keys.length >= limit) break;
       }
       const rows = [];
@@ -76853,20 +76861,19 @@ var init_storageRouteExecution = __esm({
         return responseJson(deps, { error: "Cloudflare storage index metadata is unavailable." }, 503, baseHeaders);
       }
       const items = [];
+      const missingRow = () => responseJson(deps, {
+        error: mine ? "Response metadata is unavailable." : "Cloudflare storage index metadata is unavailable."
+      }, 503, baseHeaders);
       for (const { name, raw } of rows) {
-        if (!name) continue;
         let metadata;
         try {
           metadata = typeof raw === "string" ? JSON.parse(raw) : raw;
         } catch {
-          if (mine) return responseJson(deps, { error: "Response metadata is unavailable." }, 503, baseHeaders);
-          continue;
+          return missingRow();
         }
         const storageRef = normalizeStorageRef(metadata || {});
-        if (!storageRef || storageRef.resource !== resource || name !== buildIndexKey({ slug, resource, id: storageRef.id })) {
-          if (mine) return responseJson(deps, { error: "Response metadata is unavailable." }, 503, baseHeaders);
-          continue;
-        }
+        if (storageRef?.resource?.startsWith(resource + ":") && name === buildIndexKey({ slug, resource: storageRef.resource, id: storageRef.id })) continue;
+        if (!storageRef || storageRef.resource !== resource || name !== buildIndexKey({ slug, resource, id: storageRef.id })) return missingRow();
         if (mine && !trim16(metadata?.responder)) {
           return responseJson(deps, { error: "Response ownership is unavailable." }, 503, baseHeaders);
         }
@@ -76964,6 +76971,14 @@ ${version2.responder}`;
       for (const version2 of versions) if (version2 && newest.get(group(version2)) !== version2) version2.older = true;
       return versions;
     };
+    belongsToStorageIndex = (metadata, key, slug, resource) => {
+      const storedResource = trim16(metadata?.resource) || resource;
+      const id2 = trim16(metadata?.id);
+      if (!id2 || buildIndexKey({ slug, resource: storedResource, id: id2 }) !== key) {
+        throw new Error("Storage metadata is missing or invalid.");
+      }
+      return !resource || storedResource === resource;
+    };
     listLatestResponseRows = async ({ index, slug, sessionId, budget }) => {
       const prefix = buildIndexPrefix({ slug, resource: "responses" });
       const entries = [];
@@ -76972,7 +76987,8 @@ ${version2.responder}`;
       do {
         budget.operation();
         const listed = await index.list({ prefix, ...cursor ? { cursor } : {}, limit: MINE_LIST_KV_KEYS });
-        const keys = (Array.isArray(listed?.keys) ? listed.keys : []).filter((keyEntry) => trim16(keyEntry?.name));
+        if (!Array.isArray(listed?.keys)) throw new Error("Cloudflare storage listing is unavailable.");
+        const keys = listed.keys.filter((keyEntry) => trim16(keyEntry?.name));
         budget.listed(keys.length);
         entries.push(...keys);
         cursor = listed?.list_complete === false ? trim16(listed?.cursor) : "";
@@ -76992,11 +77008,10 @@ ${version2.responder}`;
           const raw = got?.get?.(key) ?? null;
           if (raw != null) budget.metadata(raw);
           const metadata = typeof raw === "string" ? JSON.parse(raw) : raw;
-          if (!isObj23(metadata) || !trim16(metadata.id)) throw new Error("Storage metadata is missing or invalid.");
-          read.set(key, metadata);
+          if (belongsToStorageIndex(metadata, key, slug, "responses")) read.set(key, metadata);
         }
       }
-      return entries.map((entry2, i) => older(versions[i]) ? { key: versions[i].key, listed: versions[i] } : { key: trim16(entry2.name), metadata: read.get(trim16(entry2.name)) });
+      return entries.map((entry2, i) => older(versions[i]) ? { key: versions[i].key, listed: versions[i] } : { key: trim16(entry2.name), metadata: read.get(trim16(entry2.name)) }).filter((row) => row.listed || row.metadata);
     };
     listCloudflareMetadataRows = async ({ index, slug, resource = "", budget, strict = false, skipKey }) => {
       const rows = [];
@@ -77010,6 +77025,7 @@ ${version2.responder}`;
           ...cursor ? { cursor } : {},
           ...budget ? { limit: KV_BULK_GET_KEYS2 } : {}
         });
+        if (strict && !Array.isArray(listed?.keys)) throw new Error("Cloudflare storage listing is unavailable.");
         const keys = (Array.isArray(listed?.keys) ? listed.keys : []).filter((keyEntry) => trim16(keyEntry?.name || keyEntry) && typeof index.get === "function" && !skipKey?.(keyEntry)).map((keyEntry) => trim16(keyEntry?.name || keyEntry));
         let bulk = null;
         if (budget && keys.length) {
@@ -77022,8 +77038,8 @@ ${version2.responder}`;
             const raw = bulk ? (await bulk).get(key) : await index.get(key);
             if (raw != null) budget?.metadata(raw);
             const metadata = typeof raw === "string" ? JSON.parse(raw) : raw;
+            if (strict && !belongsToStorageIndex(metadata, key, slug, resource)) continue;
             if (isObj23(metadata) && trim16(metadata.id)) rows.push({ key, metadata });
-            else if (strict) throw new Error("Storage metadata is missing or invalid.");
           } catch (error) {
             if (strict || isStorageReadLimitError(error)) throw error;
             rows.push({ key, metadata: null, error: "invalid_metadata" });
@@ -81788,6 +81804,12 @@ var init_resultsAnalysisGeneration = __esm({
         const answerValue = withoutFieldMask(hasOwn6(row, "answer") ? row.answer : hasOwn6(row, "value") ? row.value : row.response);
         const additionalValue = hasOwn6(row, "additional") ? row.additional : hasOwn6(row, "additionalComments") ? row.additionalComments : hasOwn6(row, "comments") ? row.comments : row.comment;
         const knownQuestion = questionMap.get(questionId4) || {};
+        const originalType = normalizeQuestionType2({ type: row.type, questionType: row.questionType }, "");
+        const currentType = normalizeQuestionType2(knownQuestion, "");
+        if (originalType && currentType && originalType !== currentType) {
+          excludedCount += 1;
+          continue;
+        }
         const validatedAnswer = requireKnownQuestion || VALIDATED_QUESTION_TYPES.has(knownQuestion.type) ? formatValidAnalysisAnswer(answerValue, knownQuestion) : valueFromAnswerLike(answerValue);
         if (validatedAnswer === null) {
           excludedCount += 1;
@@ -81963,7 +81985,13 @@ var init_resultsAnalysisGeneration = __esm({
       const listedVersions = latestOnly ? /* @__PURE__ */ new WeakSet() : null;
       const rows = latestOnly ? await listLatestResponseRows({ index, slug, sessionId: buildSessionIdOf(config), budget }) : await listCloudflareMetadataRows({ index, slug, resource: "responses", budget, strict: true });
       const responseRows = [];
-      const queued = Array.isArray(committedResponses) ? committedResponses : [];
+      const committed = Array.isArray(committedResponses) ? committedResponses : [];
+      const awaitingIndex = new Set(committed.filter((entry2) => entry2?.awaitingIndex).map((entry2) => entry2.metadata.id));
+      if (awaitingIndex.size) {
+        for (const row of rows) awaitingIndex.delete(row.listed?.id || row.metadata?.id);
+        if (awaitingIndex.size) return SNAPSHOT_CHANGED;
+      }
+      const queued = committed.filter((entry2) => !entry2?.awaitingIndex);
       const pendingIds = new Set(queued.map((entry2) => trim18(entry2?.metadata?.id)).filter(Boolean));
       let excludedCount = 0;
       let lockedCount = 0;
@@ -82001,13 +82029,13 @@ var init_resultsAnalysisGeneration = __esm({
           if (pendingIds.size) pendingIds.delete(trim18(metadata.id));
         }
       }
-      for (const committed of queued) {
-        const id2 = trim18(committed?.metadata?.id);
+      for (const committed2 of queued) {
+        const id2 = trim18(committed2?.metadata?.id);
         if (id2 && !pendingIds.has(id2)) continue;
         budget.rows();
-        budget.payload(jsonByteLength(committed));
-        const metadata = committed?.metadata;
-        const payload = committed?.payload;
+        budget.payload(jsonByteLength(committed2));
+        const metadata = committed2?.metadata;
+        const payload = committed2?.payload;
         if (!isObj26(metadata) || !isObj26(payload) || !trim18(metadata.responder)) {
           excludedCount += 1;
           continue;
@@ -86844,6 +86872,8 @@ ${expiry}`);
           "payloadEncrypted",
           "questionID",
           "questionId",
+          "questionType",
+          "type",
           "response",
           "sessionId",
           "sessionIdHex",
@@ -86852,17 +86882,17 @@ ${expiry}`);
           "timestamp",
           "value"
         ]);
-        const sanitizeValue = (value, depth = 0) => {
+        const sanitizeValue = (value, depth = 0, textLimit = 2e3) => {
           if (value == null || typeof value === "boolean" || typeof value === "number") return value;
-          if (typeof value === "string") return value.slice(0, 2e3);
+          if (typeof value === "string") return value.slice(0, textLimit);
           if (Array.isArray(value)) return depth > 2 ? [] : value.map((entry2) => sanitizeValue(entry2, depth + 1));
           if (!isObjectRecord(value) || depth > 3) return null;
           return Object.fromEntries(Object.entries(value).slice(0, 32).map(([key, entry2]) => [
             toTrimmedString10(key).slice(0, 80),
-            sanitizeValue(entry2, depth + 1)
+            sanitizeValue(entry2, depth + 1, key === "value" ? textLimit : 2e3)
           ]));
         };
-        return Object.fromEntries(Object.entries(payload).filter(([key]) => allowedKeys2.has(key)).map(([key, value]) => [key, sanitizeValue(value)]));
+        return Object.fromEntries(Object.entries(payload).filter(([key]) => allowedKeys2.has(key)).map(([key, value]) => [key, sanitizeValue(value, 0, ["answer", "response", "value"].includes(key) ? 4e3 : 2e3)]));
       }
       async scheduleResultsAnalysisAlarm(delayMs = 1e3) {
         if (typeof this.state.storage?.setAlarm !== "function") return false;
@@ -86889,13 +86919,19 @@ ${expiry}`);
               const key = toTrimmedString10(entry2?.metadata?.id) || `${toTrimmedString10(entry2?.metadata?.responder)}:${toTrimmedString10(entry2?.metadata?.createdAt)}`;
               if (key) byId.set(key, entry2);
             }
-            job.committedResponses = [...byId.values()].slice(-12);
+            job.committedResponses = [...byId.values()];
             job.queuedAtMs = Number(existing.queuedAtMs || 0) || job.queuedAtMs;
           }
-          if (byteLength2(JSON.stringify(job)) > RESULTS_ANALYSIS_AUTO_JOB_MAX_BYTES) {
-            job.committedResponses = job.committedResponses.slice(-4);
+          let jobBytes = byteLength2(JSON.stringify(job));
+          for (const [at, entry2] of job.committedResponses.entries()) {
+            if (jobBytes <= RESULTS_ANALYSIS_AUTO_JOB_MAX_BYTES) break;
+            const id2 = entry2.metadata?.id;
+            if (!id2 || entry2.awaitingIndex) continue;
+            const marker = { metadata: { id: id2 }, awaitingIndex: true };
+            jobBytes += byteLength2(JSON.stringify(marker)) - byteLength2(JSON.stringify(entry2));
+            job.committedResponses[at] = marker;
           }
-          if (byteLength2(JSON.stringify(job)) > RESULTS_ANALYSIS_AUTO_JOB_MAX_BYTES) {
+          if (jobBytes > RESULTS_ANALYSIS_AUTO_JOB_MAX_BYTES) {
             return { ok: false, status: 413, error: "Results analysis auto job is too large." };
           }
           await transaction.put(RESULTS_ANALYSIS_AUTO_JOB_KEY, job);
@@ -113510,11 +113546,12 @@ var bulkReader = async ({ index, slug, phase, prefix, keys, room }) => {
     console.warn(`Backup bulk read of ${names2.length} keys failed; reading them one by one: ${error?.message || error}`);
     return null;
   });
+  const kvKey = phase === 5 ? (key) => buildPayloadKey({ slug, id: key.slice(prefix.length) }) : (key) => key;
   const getMany = async (names2) => {
     for (let i = 0; i < names2.length; i += BULK_KEYS) {
       const part = names2.slice(i, i + BULK_KEYS);
-      const got = await bulkGet(part);
-      if (got) for (const name of part) values.set(name, got.get(name) ?? null);
+      const got = await bulkGet(part.map(kvKey));
+      if (got) for (const name of part) values.set(name, got.get(kvKey(name)) ?? null);
     }
   };
   const sizes = /* @__PURE__ */ new Map();
@@ -113540,7 +113577,7 @@ var bulkReader = async ({ index, slug, phase, prefix, keys, room }) => {
         if (metadata?.id !== id2) return;
         indexed.add(id2);
         const size = Number(metadata.size);
-        if (phase === 3 && Number.isSafeInteger(size) && size >= 0) sizes.set(keys[n2], Math.ceil(size * 4 / 3) + 65536);
+        if (Number.isSafeInteger(size) && size >= 0) sizes.set(keys[n2], Math.ceil(size * 4 / 3) + 65536);
       });
     }));
   }
@@ -113555,7 +113592,7 @@ var bulkReader = async ({ index, slug, phase, prefix, keys, room }) => {
       }
       await getMany(queue.splice(at, end - at));
     }
-    if (!values.has(key)) return index.get(key);
+    if (!values.has(key)) return index.get(kvKey(key));
     const value = values.get(key);
     values.delete(key);
     return value;
@@ -113796,7 +113833,7 @@ var exportSessionBackup = async ({ env, slug, expectedAuthority, cursor = "", se
       if (rows >= STORAGE_EXPORT_PAGE_LIMITS.rows || budget.remaining < 16) break outer;
       if (position.phase === 3 || position.phase === 5) {
         const id2 = key.slice(paths[position.phase].length);
-        const raw = r2 ? await index.get(buildPayloadKey({ slug, id: id2 })) : await read(key);
+        const raw = await read(key);
         if (!r2 && raw == null) missingPayload();
         if (r2 && raw != null) {
           if (position.chunk !== -1) missingPayload();

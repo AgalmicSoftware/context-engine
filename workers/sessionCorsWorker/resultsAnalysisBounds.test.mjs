@@ -679,3 +679,107 @@ for (const type of ['multichoice', 'quadratic']) {
     assert.equal(selection(calls[0]), selection(manual));
   });
 }
+
+test('analysis excludes a superseded response whose original type conflicts with the corrected question', async () => {
+  const history = readableHistory(3);
+  const slug = history.identity.sessionSlug;
+  history.put('questions', 'qmeta2', { ...history.identity, id: 'q2', prompt: 'Choose', type: 'binary' }, { resourceId: 'q2' });
+  const metadata = { resource: 'responses', id: 'fresh', responder: '0x' + '7'.repeat(40), createdAt: '2026-10-01T00:00:00Z' };
+  const payload = { ...history.identity, questionID: 'q2', type: 'freeform', answer: { value: 'yes' } };
+  history.put('responses', 'older', { ...payload, type: 'binary', answer: { value: 'Disagree' } }, { responder: metadata.responder });
+  const calls = [];
+  const { coordinator, env } = analysisFixture(history, async ({ source }) => {
+    calls.push(source);
+    return { ok: true, value: { breakdown: { summary: { overview: 'Synthesis.' } } } };
+  });
+  const queued = await coordinator.enqueueResultsAnalysisAutoJob({
+    slug, requestId: 'auto-upload:fresh', committedResponses: [{ metadata, payload }],
+  });
+  assert.equal(queued.queued, true);
+  assert.equal((await coordinator.runQueuedResultsAnalysisAutoJob()).ok, true);
+  history.put('responses', metadata.id, payload, metadata);
+  const load = () => loadWorkerCanonicalResultsAnalysisSource({ env, slug, config });
+  const manual = await load();
+  assert.equal(calls.length, 1);
+  for (const source of [calls[0], manual]) {
+    assert.equal(source.counts.participantCount, 3);
+    assert.equal(source.aiSnapshot.responses.some(row => row.questionId === 'q2'), false);
+  }
+  history.put('responses', 'correction', { ...payload, type: 'boolean' }, { responder: metadata.responder, createdAt: '2026-10-02T00:00:00Z' });
+  assert.equal((await load()).aiSnapshot.responses.find(row => row.questionId === 'q2').answer, 'Agree');
+});
+
+test('the automatic snapshot retains a long answer exactly as the indexed source does', async () => {
+  const history = readableHistory(3);
+  const slug = history.identity.sessionSlug;
+  const metadata = { resource: 'responses', id: 'fresh', responder: '0x' + '7'.repeat(40), createdAt: '2026-10-01T00:00:00Z' };
+  const payload = { ...history.identity, questionID: 'q1', type: 'freeform', answer: { value: 'Text'.repeat(850) } };
+  const calls = [];
+  const { coordinator, env } = analysisFixture(history, async ({ source }) => {
+    calls.push(source);
+    return { ok: true, value: { breakdown: { summary: { overview: 'Synthesis.' } } } };
+  });
+  const queued = await coordinator.enqueueResultsAnalysisAutoJob({
+    slug, requestId: 'auto-upload:fresh', committedResponses: [{ metadata, payload }],
+  });
+  assert.equal(queued.queued, true);
+  assert.equal((await coordinator.runQueuedResultsAnalysisAutoJob()).ok, true);
+  history.put('responses', metadata.id, payload, metadata);
+  const indexed = await loadWorkerCanonicalResultsAnalysisSource({ env, slug, config });
+  const answers = source => source.snapshot.responses.map(row => row.answer);
+  assert.ok(answers(calls[0]).includes(payload.answer.value));
+  assert.deepEqual(answers(calls[0]), answers(indexed));
+});
+
+for (const large of [false, true]) test(`automatic builds never publish a partial burst during index lag (large=${large})`, async () => {
+  const history = readableHistory(0);
+  const slug = history.identity.sessionSlug;
+  const seen = [];
+  const { coordinator } = analysisFixture(history, async ({ source }) => {
+    seen.push(source.counts.participantCount);
+    return { ok: true, value: { breakdown: { summary: { overview: 'Synthesis.' } } } };
+  });
+  let time = Date.now();
+  coordinator.now = () => time;
+  const entries = Array.from({ length: 13 }, (_, i) => ({
+    metadata: { id: 'burst-' + i, responder: '0x' + String(i + 1).padStart(40, '0'), createdAt: '2026-10-01T00:00:00Z' },
+    payload: { ...history.identity, questionID: 'q1', type: 'freeform', answer: 'Answer ' + i + (large ? 'x'.repeat(3950) : '') },
+  }));
+  for (const entry of entries) {
+    const result = await coordinator.enqueueResultsAnalysisAutoJob({
+      slug, requestId: 'auto-upload:' + entry.metadata.id, committedResponses: [entry],
+    });
+    assert.equal(result.queued, true);
+  }
+  const run = await coordinator.runQueuedResultsAnalysisAutoJob();
+  if (large) {
+    assert.deepEqual(seen, [], 'do not bill for a report with missing participants');
+    assert.equal(run.status, 503);
+    for (const { metadata, payload } of entries) history.put('responses', metadata.id, payload, metadata);
+    time += 60_000;
+    assert.equal((await coordinator.runQueuedResultsAnalysisAutoJob()).ok, true);
+  } else assert.equal(run.ok, true);
+  assert.deepEqual(seen, [13]);
+});
+
+for (const resource of ['questions', 'responses']) test(`AI builds refuse a ${resource} index page with misfiled or missing rows`, async () => {
+  const history = readableHistory();
+  const slug = history.identity.sessionSlug;
+  const originalId = resource === 'questions' ? 'qmeta' : 'response-0000';
+  const latest = buildIndexKey({ slug, resource, id: 'latest' });
+  const original = buildIndexKey({ slug, resource, id: originalId });
+  history.put(resource, 'latest', { ...history.identity, questionId: 'q1', type: 'text', prompt: 'Updated?', answer: 'Updated.' },
+    { createdAt: '2026-10-01T00:00:00Z', responder: '0x' + '1'.padStart(40, '0') });
+  const { get, list } = history.index;
+  const read = () => loadWorkerCanonicalResultsAnalysisSource({ env: { CE_STORAGE_INDEX_KV: history.index }, slug, config });
+  assert.equal((await read()).ok, true);
+  history.index.get = async keys => {
+    const rows = await get(keys);
+    if (rows?.has?.(latest)) rows.set(latest, await get(original));
+    return rows;
+  };
+  assert.equal((await read()).status, 503, 'another revision cannot stand in for the listed id');
+  history.index.get = get;
+  history.index.list = async options => latest.startsWith(options.prefix) ? { list_complete: true } : list(options);
+  assert.equal((await read()).status, 503, 'a malformed page does not mean this session is empty');
+});

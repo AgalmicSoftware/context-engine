@@ -42,7 +42,7 @@ import { createOutboundUrlSafetyHelpersWithWorkerDeps } from './outboundUrlSafet
 import { metadataAccessMatchesPublishedAudience } from './storageAudience.js';
 import { buildParticipantContextPrompt } from './contextSourceLoader.js';
 import { formatValidAnalysisAnswer, readStoredRating } from './resultsAnalysisAnswerValidation.js';
-import { agentQuestionFields } from '../../shared/questions/questionFields.mjs';
+import { agentQuestionFields, normalizeQuestionType } from '../../shared/questions/questionFields.mjs';
 import { hasRatingScaleMetadata } from '../../shared/questions/ratingScale.mjs';
 import { RESULTS_ANALYSIS_SCAN_LIMITS, RESULTS_BUILD_PAYLOAD_BYTES, createResultsAnalysisScanBudget, isStorageReadLimitError, jsonByteLength } from './storageScanBudget.js';
 
@@ -351,6 +351,14 @@ const normalizeSanitizedRows = async ({ rows, questions, slug, config, strictLoc
     const answerValue = withoutFieldMask(hasOwn(row, 'answer') ? row.answer : (hasOwn(row, 'value') ? row.value : row.response));
     const additionalValue = hasOwn(row, 'additional') ? row.additional : (hasOwn(row, 'additionalComments') ? row.additionalComments : (hasOwn(row, 'comments') ? row.comments : row.comment));
     const knownQuestion = questionMap.get(questionId) || {};
+    // A host correction must not turn prose such as "yes" into a vote.
+    // Check after selecting the latest revision, so older votes stay superseded.
+    const originalType = normalizeQuestionType({ type: row.type, questionType: row.questionType }, '');
+    const currentType = normalizeQuestionType(knownQuestion, '');
+    if (originalType && currentType && originalType !== currentType) {
+      excludedCount += 1;
+      continue;
+    }
     // Answers to the current question types are validated against the question
     // in both sources: invalid answers are not evidence, and quadratic
     // allocations reach the AI with option labels. Admin snapshots keep the
@@ -567,7 +575,13 @@ const readWorkerCanonicalResultsAnalysisSource = async ({ env, slug, config, com
     ? await listLatestResponseRows({ index, slug, sessionId: buildSessionIdOf(config), budget })
     : await listCloudflareMetadataRows({ index, slug, resource: 'responses', budget, strict: true });
   const responseRows = [];
-  const queued = Array.isArray(committedResponses) ? committedResponses : [];
+  const committed = Array.isArray(committedResponses) ? committedResponses : [];
+  const awaitingIndex = new Set(committed.filter(entry => entry?.awaitingIndex).map(entry => entry.metadata.id));
+  if (awaitingIndex.size) {
+    for (const row of rows) awaitingIndex.delete(row.listed?.id || row.metadata?.id);
+    if (awaitingIndex.size) return SNAPSHOT_CHANGED;
+  }
+  const queued = committed.filter(entry => !entry?.awaitingIndex);
   // Track only queued IDs. The stored payload supersedes its shortened queue
   // copy once successfully read, even when the answer is later withdrawn.
   const pendingIds = new Set(queued.map((entry) => trim(entry?.metadata?.id)).filter(Boolean));

@@ -494,14 +494,31 @@ test('Cloudflare catalog reads on its own what a batch could not carry, and coun
 });
 
 test('Cloudflare catalog continues past a list page that filtering left empty', async () => {
-  const { kv, put, load } = createQuestionStore();
-  // Unreadable index rows fill page one, which then lists no items but a cursor.
+  const { put, loadFull } = createQuestionStore();
+  // Hidden legacy rows without a resourceId leave no marker, only a cursor.
   for (let index = 0; index < 100; index += 1) {
-    await kv.put(buildIndexKey({ slug: 'session-a', resource: 'questions', id: `aa-broken-${String(index).padStart(3, '0')}` }), 'not json');
+    await put(`aa-hidden-${index}`, '2026-10-01T00:00:00.000Z', { hidden: true }, question(`hidden-${index}`, 'Hidden'));
   }
   await put('zz-after-empty', '2026-10-01T00:00:00.000Z', { uploader: author, resourceId: 'q-late' }, question('q-late', 'Listed on page two'));
 
-  assert.deepEqual(prompts(await load()), [{ id: 'q-late', prompt: 'Listed on page two' }]);
+  const { questions, incomplete } = await loadFull();
+  assert.equal(incomplete, false);
+  assert.deepEqual(prompts(questions), [{ id: 'q-late', prompt: 'Listed on page two' }]);
+});
+
+test('Cloudflare catalog marks an unreadable index page incomplete until it can retry', async () => {
+  const { kv, put, loadFull } = createQuestionStore();
+  await put('aa-older', '2026-10-01T00:00:00.000Z', { uploader: author, resourceId: 'q1' }, question('q1', 'Old version'));
+  await kv.put(buildIndexKey({ slug: 'session-a', resource: 'questions', id: 'zz-newer' }), 'not json');
+
+  const first = await loadFull();
+  assert.equal(first.incomplete, true);
+  assert.deepEqual(first.questions, []);
+
+  await put('zz-newer', '2026-10-02T00:00:00.000Z', { uploader: admin, resourceId: 'q1', uploadAuthority: 'admin' }, question('q1', 'Admin revision'));
+  const retry = await loadFull();
+  assert.equal(retry.incomplete, false);
+  assert.deepEqual(prompts(retry.questions), [{ id: 'q1', prompt: 'Admin revision' }]);
 });
 
 test('Cloudflare catalog folds legacy rows into the choice and never serves a payload under another id', async () => {

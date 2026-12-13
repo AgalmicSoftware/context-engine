@@ -991,6 +991,8 @@ export class SessionWriteCoordinator {
       'payloadEncrypted',
       'questionID',
       'questionId',
+      'questionType',
+      'type',
       'response',
       'sessionId',
       'sessionIdHex',
@@ -999,21 +1001,22 @@ export class SessionWriteCoordinator {
       'timestamp',
       'value',
     ]);
-    const sanitizeValue = (value, depth = 0) => {
+    const sanitizeValue = (value, depth = 0, textLimit = 2000) => {
       if (value == null || typeof value === 'boolean' || typeof value === 'number') return value;
-      if (typeof value === 'string') return value.slice(0, 2000);
+      if (typeof value === 'string') return value.slice(0, textLimit);
       // An allocation is positional. Keep every selection within the existing
       // serialized job budget instead of accepting a different ballot.
       if (Array.isArray(value)) return depth > 2 ? [] : value.map((entry) => sanitizeValue(entry, depth + 1));
       if (!isObjectRecord(value) || depth > 3) return null;
       return Object.fromEntries(Object.entries(value).slice(0, 32).map(([key, entry]) => [
         toTrimmedString(key).slice(0, 80),
-        sanitizeValue(entry, depth + 1),
+        sanitizeValue(entry, depth + 1, key === 'value' ? textLimit : 2000),
       ]));
     };
     return Object.fromEntries(Object.entries(payload)
       .filter(([key]) => allowedKeys.has(key))
-      .map(([key, value]) => [key, sanitizeValue(value)]));
+      // Match the published snapshot's answer limit, including answer.value.
+      .map(([key, value]) => [key, sanitizeValue(value, 0, ['answer', 'response', 'value'].includes(key) ? 4000 : 2000)]));
   }
 
   async scheduleResultsAnalysisAlarm(delayMs = 1_000) {
@@ -1047,13 +1050,21 @@ export class SessionWriteCoordinator {
           const key = toTrimmedString(entry?.metadata?.id) || `${toTrimmedString(entry?.metadata?.responder)}:${toTrimmedString(entry?.metadata?.createdAt)}`;
           if (key) byId.set(key, entry);
         }
-        job.committedResponses = [...byId.values()].slice(-12);
+        job.committedResponses = [...byId.values()];
         job.queuedAtMs = Number(existing.queuedAtMs || 0) || job.queuedAtMs;
       }
-      if (byteLength(JSON.stringify(job)) > RESULTS_ANALYSIS_AUTO_JOB_MAX_BYTES) {
-        job.committedResponses = job.committedResponses.slice(-4);
+      // Keep every answer that fits. An older one replaced by its id still
+      // has to appear in storage before this job can publish a report.
+      let jobBytes = byteLength(JSON.stringify(job));
+      for (const [at, entry] of job.committedResponses.entries()) {
+        if (jobBytes <= RESULTS_ANALYSIS_AUTO_JOB_MAX_BYTES) break;
+        const id = entry.metadata?.id;
+        if (!id || entry.awaitingIndex) continue;
+        const marker = { metadata: { id }, awaitingIndex: true };
+        jobBytes += byteLength(JSON.stringify(marker)) - byteLength(JSON.stringify(entry));
+        job.committedResponses[at] = marker;
       }
-      if (byteLength(JSON.stringify(job)) > RESULTS_ANALYSIS_AUTO_JOB_MAX_BYTES) {
+      if (jobBytes > RESULTS_ANALYSIS_AUTO_JOB_MAX_BYTES) {
         return { ok: false, status: 413, error: 'Results analysis auto job is too large.' };
       }
       await transaction.put(RESULTS_ANALYSIS_AUTO_JOB_KEY, job);

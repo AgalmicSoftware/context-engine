@@ -67,11 +67,14 @@ const bulkReader = async ({ index, slug, phase, prefix, keys, room }) => {
     console.warn(`Backup bulk read of ${names.length} keys failed; reading them one by one: ${error?.message || error}`);
     return null;
   });
+  // R2 object keys need the same KV duplicate check as payload keys. Read
+  // those checks together, under the same size bounds as the payload phase.
+  const kvKey = phase === 5 ? key => buildPayloadKey({ slug, id: key.slice(prefix.length) }) : key => key;
   const getMany = async (names) => {
     for (let i = 0; i < names.length; i += BULK_KEYS) {
       const part = names.slice(i, i + BULK_KEYS);
-      const got = await bulkGet(part);
-      if (got) for (const name of part) values.set(name, got.get(name) ?? null);
+      const got = await bulkGet(part.map(kvKey));
+      if (got) for (const name of part) values.set(name, got.get(kvKey(name)) ?? null);
     }
   };
   // Payload keys of known size not yet read, in listed order, with their sizes.
@@ -96,7 +99,7 @@ const bulkReader = async ({ index, slug, phase, prefix, keys, room }) => {
         if (metadata?.id !== id) return;
         indexed.add(id);
         const size = Number(metadata.size);
-        if (phase === 3 && Number.isSafeInteger(size) && size >= 0) sizes.set(keys[n], Math.ceil(size * 4 / 3) + 65_536);
+        if (Number.isSafeInteger(size) && size >= 0) sizes.set(keys[n], Math.ceil(size * 4 / 3) + 65_536);
       });
     }));
   }
@@ -111,7 +114,7 @@ const bulkReader = async ({ index, slug, phase, prefix, keys, room }) => {
       }
       await getMany(queue.splice(at, end - at));
     }
-    if (!values.has(key)) return index.get(key);
+    if (!values.has(key)) return index.get(kvKey(key));
     const value = values.get(key);
     values.delete(key);
     return value;
@@ -327,7 +330,7 @@ export const exportSessionBackup = async ({ env, slug, expectedAuthority, cursor
       if (rows >= STORAGE_EXPORT_PAGE_LIMITS.rows || budget.remaining < 16) break outer;
       if (position.phase === 3 || position.phase === 5) {
         const id = key.slice(paths[position.phase].length);
-        const raw = r2 ? await index.get(buildPayloadKey({ slug, id })) : await read(key);
+        const raw = await read(key);
         if (!r2 && raw == null) missingPayload();
         if (r2 && raw != null) {
           if (position.chunk !== -1) missingPayload();
