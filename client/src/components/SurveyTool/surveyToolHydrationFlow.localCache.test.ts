@@ -1,3 +1,4 @@
+import { mergeQuestionResponses } from './surveyToolCacheState';
 import {
   buildCacheHydrationSlice,
   buildDraftAwareCacheHydrationState,
@@ -9,6 +10,33 @@ import {
 } from './surveyToolHydrationFlow.js';
 
 describe('surveyToolHydrationFlow local-cache hydration helpers', () => {
+  it('hydrates long answer histories without copying the accumulated consent on every answer', () => {
+    const ids = Array.from({ length: 500 }, (_, index) => 'q' + index);
+    let reads = 0;
+    let observed: object | undefined;
+    const { slice } = buildCacheHydrationSlice({
+      renderedQuestionIds: ids,
+      account: 'p',
+      mergedQuestionResponses: Object.fromEntries(ids.map((id) => [id, { p: { answer: { value: 'Agree' } } }])),
+      applyCachedResponseEntryToSlice: ({ targetSlice }) => {
+        const consent = targetSlice?.interviewProvenance;
+        if (targetSlice && consent && typeof consent === 'object' && consent !== observed) {
+          observed = new Proxy(consent, {
+            ownKeys(target) {
+              const keys = Reflect.ownKeys(target);
+              reads += keys.length;
+              return keys;
+            },
+          });
+          targetSlice.interviewProvenance = observed;
+        }
+        return true;
+      },
+    });
+    expect(reads).toBeLessThanOrEqual(ids.length);
+    expect(Object.keys(slice.interviewProvenance || {})).toEqual(ids);
+  });
+
   it('builds local-cache hydration slices from rendered ids and parsed cached responses', () => {
     const parseResponse = jest.fn((raw) => {
       if (typeof raw !== 'string') return raw;
@@ -503,6 +531,49 @@ describe('surveyToolHydrationFlow local-cache hydration helpers', () => {
     expect(readQuestionsCache).toHaveBeenCalledTimes(2);
     expect(mergeResponses).toHaveBeenCalledTimes(2);
   });
+
+  it.each([{ slugs: ['fresh'] }, { slugs: ['fresh', 'old'] }, { slugs: ['old', 'fresh'] }, { slugs: [''] }])(
+    'keeps a saved response paired with its metadata from one read per scope %j',
+    ({ slugs }) => {
+      // Every mirror read returns a clone by default, including the stored response.
+      const readQuestionsCache = jest.fn((slug: string) => {
+        const fresh = slug !== 'old';
+        return {
+          worker: {
+            questionResponses: {
+              q: { '0xabc': { answer: { value: fresh ? '' : 'Old' }, additional: { value: 'Note' } } },
+            },
+            questionResponsesMeta: { q: { '0xabc': { ts: fresh ? 200 : 100, storageRefId: fresh ? 'saved' : 'old' } } },
+          },
+        };
+      });
+      const result = loadLocalCacheHydrationSlice({
+        scopeSlugs: slugs,
+        networkIdStr: 'worker',
+        account: '0xAbC',
+        renderedQuestionIds: ['q'],
+        readQuestionsCache,
+        mergeQuestionResponses,
+        applyCachedResponseEntryToSlice: ({ targetSlice, questionId, response }) => {
+          if (
+            !targetSlice?.answers ||
+            !questionId ||
+            !response ||
+            typeof response !== 'object' ||
+            !('answer' in response)
+          )
+            return false;
+          targetSlice.answers[questionId] = response.answer;
+          return true;
+        },
+      });
+      expect(result).toMatchObject({
+        answers: { q: { value: '' } },
+        interviewProvenance: { q: { consentSavedAt: 200000, consentStorageRefId: 'saved' } },
+      });
+      expect(readQuestionsCache).toHaveBeenCalledTimes(slugs.length);
+    },
+  );
 
   it('loads local-cache hydration slices from merged scoped caches', () => {
     const readQuestionsCache = jest.fn((slug: string) => {

@@ -1,3 +1,5 @@
+import { isWorkerResponseNewer } from './workerResponseRecency';
+
 export type ResponseRecencyPair = Record<string, unknown> & {
   bn: number;
   txi: number;
@@ -52,4 +54,59 @@ export const isResponseRecencyNewer = (incomingRecency: unknown, existingRecency
 export const isResponseRecencyAtLeast = (incomingRecency: unknown, existingRecency: unknown): boolean => {
   const comparison = compareResponseRecencyValues(incomingRecency, existingRecency);
   return comparison !== null && comparison >= 0;
+};
+
+export const INVALID_RESPONSE_TIMESTAMP = Number.NEGATIVE_INFINITY;
+
+export const normalizeResponseTimestampMs = (value: unknown): number => {
+  if (value === null || value === undefined || value === '') return INVALID_RESPONSE_TIMESTAMP;
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return INVALID_RESPONSE_TIMESTAMP;
+    return Math.abs(value) < 1e12 ? Math.floor(value * 1000) : value;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return INVALID_RESPONSE_TIMESTAMP;
+    if (/^-?\d+(\.\d+)?$/.test(trimmed)) {
+      const numeric = Number(trimmed);
+      if (!Number.isFinite(numeric)) return INVALID_RESPONSE_TIMESTAMP;
+      return Math.abs(numeric) < 1e12 ? Math.floor(numeric * 1000) : numeric;
+    }
+    const parsed = Date.parse(trimmed);
+    return Number.isNaN(parsed) ? INVALID_RESPONSE_TIMESTAMP : parsed;
+  }
+  return INVALID_RESPONSE_TIMESTAMP;
+};
+
+// Keep a clear in the comparison. Only the winning row should be checked for a visible contribution.
+const responseVersion = (metadata: unknown, response: unknown) => {
+  const meta = isRecord(metadata) ? metadata : {};
+  const storageRefId = typeof meta.storageRefId === 'string' ? meta.storageRefId : '';
+  // Worker rows are ordered by storage receipts. A payload's EVM fields are irrelevant there.
+  let payload = storageRefId ? null : response;
+  if (typeof payload === 'string') {
+    try {
+      payload = JSON.parse(payload);
+    } catch {
+      payload = null;
+    }
+  }
+  const row = isRecord(payload) ? payload : {};
+  const rank = toResponseRecencyPair(meta, row);
+  const time = normalizeResponseTimestampMs(meta.ts ?? meta.timestamp ?? row.timestamp ?? row.timeStamp);
+  rank.ts = Number.isFinite(time) ? time : 0;
+  return { ...rank, storageRefId };
+};
+
+export const isQuestionResponseNewer = (
+  response: unknown,
+  metadata: unknown,
+  previous: unknown,
+  previousMetadata: unknown,
+) => {
+  const current = responseVersion(previousMetadata, previous);
+  const incoming = responseVersion(metadata, response);
+  return current.storageRefId && incoming.storageRefId
+    ? isWorkerResponseNewer(incoming.ts, incoming.storageRefId, current)
+    : isResponseRecencyNewer(incoming, current);
 };

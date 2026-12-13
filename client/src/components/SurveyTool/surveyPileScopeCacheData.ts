@@ -10,10 +10,16 @@ type PileScopeNetworkCache = UnknownRecord & {
   pendingQuestionMetadata?: UnknownRecord;
   questions?: Record<string, PileScopeQuestionCacheItem>;
   questionResponses?: UnknownRecord;
+  questionResponsesMeta?: UnknownRecord;
 };
 
 type ScopeSetReader = (scopeSlug: string) => Set<string>;
-type MergeQuestionResponses = (target: UnknownRecord, source: UnknownRecord) => UnknownRecord;
+type MergeQuestionResponses = (
+  target: UnknownRecord,
+  source: UnknownRecord,
+  versions?: Record<string, UnknownRecord>,
+  sourceMeta?: UnknownRecord,
+) => void;
 type NormalizeQuestionIdKey = (value: unknown) => string;
 type EnsureQuestionsNet = (cache: UnknownRecord, networkIdStr: string) => UnknownRecord;
 type ReadQuestionsCacheAsync = (scopeSlug: string) => Promise<unknown>;
@@ -83,6 +89,7 @@ export const loadPileScopeCacheSnapshot = async ({
   }
 
   const snapshot = EMPTY_SCOPE_CACHE_SNAPSHOT();
+  const versions = {};
   const seenQuestionIds = new Set<string>();
 
   for (const rawScopeSlug of scopeSlugs) {
@@ -100,7 +107,12 @@ export const loadPileScopeCacheSnapshot = async ({
     getHighlightedQuestionIdsSet(scopeSlug).forEach((questionId) => {
       snapshot.highlightedQuestionIds.add(String(questionId || '').toLowerCase());
     });
-    mergeQuestionResponses(snapshot.allResponses, networkCache.questionResponses || {});
+    mergeQuestionResponses(
+      snapshot.allResponses,
+      networkCache.questionResponses || {},
+      versions,
+      networkCache.questionResponsesMeta,
+    );
 
     const blockedQuestionIds = getBlockedQuestionIdsSet(scopeSlug);
     Object.keys(networkCache.questions || {}).forEach((questionId) => {

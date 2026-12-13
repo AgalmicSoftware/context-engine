@@ -7,6 +7,8 @@ import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import type { InterviewSavedSlice } from './sessionInterviewSavedAnswers';
 import type { InterviewSavedAnswerLoader } from './useInterviewSavedAnswers';
 
+beforeEach(() => window.localStorage.clear());
+
 jest.mock('./SessionInterviewRecommendedGroups', () => ({ __esModule: true, default: () => null }));
 jest.mock('./useSessionInterviewGroupRecommendations', () => ({
   useSessionInterviewGroupRecommendations: jest.fn(() => ({ availability: 'idle', recommendations: [] })),

@@ -1,3 +1,4 @@
+import { INVALID_RESPONSE_TIMESTAMP, normalizeResponseTimestampMs } from '../../utilities/survey/responseRecency';
 import { isCountableResultAnswer } from './surveyResultsAnswerActivity';
 import { normalizeSurveyResultsBlockNumber } from './surveyResultsBlockNumbers.js';
 import { tr } from '../../utilities/i18n/translate';
@@ -769,27 +770,7 @@ export const buildSurveyRespondersPayloadRefSignature = (surveyResponsesByRespon
   return `${responders.length}:${hash >>> 0}`;
 };
 
-export const INVALID_RESPONSE_TIMESTAMP = Number.NEGATIVE_INFINITY;
-
-export const normalizeResponseTimestampMs = (value: unknown): number => {
-  if (value === null || value === undefined || value === '') return INVALID_RESPONSE_TIMESTAMP;
-  if (typeof value === 'number') {
-    if (!Number.isFinite(value)) return INVALID_RESPONSE_TIMESTAMP;
-    return Math.abs(value) < 1e12 ? Math.floor(value * 1000) : value;
-  }
-  if (typeof value === 'string') {
-    const trimmed = value.trim();
-    if (!trimmed) return INVALID_RESPONSE_TIMESTAMP;
-    if (/^-?\d+(\.\d+)?$/.test(trimmed)) {
-      const numeric = Number(trimmed);
-      if (!Number.isFinite(numeric)) return INVALID_RESPONSE_TIMESTAMP;
-      return Math.abs(numeric) < 1e12 ? Math.floor(numeric * 1000) : numeric;
-    }
-    const parsed = Date.parse(trimmed);
-    return Number.isNaN(parsed) ? INVALID_RESPONSE_TIMESTAMP : parsed;
-  }
-  return INVALID_RESPONSE_TIMESTAMP;
-};
+export { INVALID_RESPONSE_TIMESTAMP, normalizeResponseTimestampMs };
 
 export const getSurveyResponseQuestionId = (row: unknown = {}): string => {
   if (!isRecord(row)) return '';
@@ -927,20 +908,6 @@ export const buildSurveyResultsIndividualResponseAggregator = (
   return aggregator;
 };
 
-const normalizeTsToMs = (val: unknown): number => {
-  if (val == null) return NaN;
-  if (typeof val === 'number') return val < 1e12 ? Math.floor(val * 1000) : val;
-  if (typeof val === 'string') {
-    if (/^\d+$/.test(val)) {
-      const n = parseInt(val, 10);
-      return n < 1e12 ? n * 1000 : n;
-    }
-    const d = Date.parse(val);
-    return Number.isNaN(d) ? NaN : d;
-  }
-  return NaN;
-};
-
 const readTimestampValue = (value: unknown): unknown =>
   isRecord(value) ? (value.timestamp ?? value.timeStamp) : undefined;
 
@@ -958,14 +925,14 @@ export const pickTimestampMs = (primary: unknown, fallback1: unknown, fallback2:
   ].filter((candidate) => candidate !== undefined && candidate !== null);
 
   for (const candidate of candidates) {
-    const ms = normalizeTsToMs(candidate);
-    if (!Number.isNaN(ms)) return ms;
+    const ms = normalizeResponseTimestampMs(candidate);
+    if (Number.isFinite(new Date(ms).getTime())) return ms;
   }
   return Number.NEGATIVE_INFINITY;
 };
 
 export const formatTsForCsv = (ms: unknown): string =>
-  typeof ms === 'number' && ms > 0 && Number.isFinite(ms) ? new Date(ms).toISOString() : '';
+  typeof ms === 'number' && ms > 0 ? new Date(ms).toJSON() || '' : '';
 
 export const getLatestResultRows = <Row extends SurveyResultsAggregateRow = SurveyResultsAggregateRow>(
   responses: unknown,
@@ -989,6 +956,15 @@ export const getLatestResultRows = <Row extends SurveyResultsAggregateRow = Surv
   });
   return Array.from(latest.values());
 };
+
+// Export ports also receive serialized responses. Parse before comparing
+// revisions so a newer clear wins regardless of the order in storage.
+export const getLatestParsedResultRows = (rows: unknown, parse: (response: unknown) => unknown) =>
+  getLatestResultRows(
+    Array.isArray(rows)
+      ? rows.map((row: SurveyResultsAggregateRow) => ({ ...row, response: parse(row?.response) }))
+      : [],
+  );
 
 export const countQuestionModeResponses = (
   aggregatorByQuestion: SurveyResultsAggregator = {},

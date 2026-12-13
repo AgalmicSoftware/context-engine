@@ -1,4 +1,8 @@
-import { getSubmittedWorkerResponseRecency, isWorkerResponseNewer } from '../../utilities/survey/workerResponseRecency';
+import {
+  indexSubmittedWorkerResponses,
+  isWorkerResponseNewer,
+  prepareWorkerResponseCache,
+} from '../../utilities/survey/workerResponseRecency';
 import { ethers } from 'ethers';
 import { updateCacheAtomic } from '../../utilities/cache/cacheScripts.js';
 import {
@@ -157,6 +161,8 @@ export async function writeSubmittedResponsesToLocalCaches(
       }
       const nextCache = ensureQuestionsNet(cacheSeed, netIdStr);
       const net = nextCache[netIdStr];
+      const readRecency = netIdStr === WORKER_CANONICAL_CACHE_SCOPE_KEY ? indexSubmittedWorkerResponses(receipt) : null;
+      if (readRecency) prepareWorkerResponseCache(net);
       if (!net.questions || typeof net.questions !== 'object') net.questions = {};
       if (!net.questionResponses || typeof net.questionResponses !== 'object') net.questionResponses = {};
       if (!net.questionResponsesMeta || typeof net.questionResponsesMeta !== 'object') net.questionResponsesMeta = {};
@@ -171,8 +177,7 @@ export async function writeSubmittedResponsesToLocalCaches(
         if (!net.questionResponsesMeta[questionId] || typeof net.questionResponsesMeta[questionId] !== 'object') {
           net.questionResponsesMeta[questionId] = {};
         }
-        const workerRecency =
-          netIdStr === WORKER_CANONICAL_CACHE_SCOPE_KEY ? getSubmittedWorkerResponseRecency(receipt, questionId) : null;
+        const workerRecency = readRecency?.(questionId);
         const questionRecency = workerRecency
           ? { bn: 0, txi: 0, li: 0, transactionHash: '', ...workerRecency }
           : recencyMeta;

@@ -35,6 +35,12 @@ type BuildDraftHydrationStateArgs = {
 type CachedQuestionResponseMap = Record<string, unknown>;
 
 type CachedQuestionResponses = Record<string, CachedQuestionResponseMap>;
+type MergeQuestionResponses = (
+  target: CachedQuestionResponses,
+  source: CachedQuestionResponses,
+  targetMeta?: CachedQuestionResponses,
+  sourceMeta?: UnknownRecord,
+) => void;
 
 type ParsedCachedResponse = {
   answer?: unknown;
@@ -143,7 +149,7 @@ type LoadLocalCacheHydrationSliceArgs = {
   account?: unknown;
   renderedQuestionIds?: Iterable<unknown> | unknown[];
   readQuestionsCache?: ((slug: string) => unknown) | null;
-  mergeQuestionResponses?: ((target: CachedQuestionResponses, source: CachedQuestionResponses) => void) | null;
+  mergeQuestionResponses?: MergeQuestionResponses | null;
   parseResponse?: ((raw: unknown) => unknown) | null;
   applyCachedResponseEntryToSlice?: ((args: CachedResponseApplyArgs) => boolean) | null;
 };
@@ -586,10 +592,11 @@ type BuildLocalCacheHydrationMemoKeyArgs = {
 };
 
 type BuildMergedHydrationQuestionResponsesArgs = {
+  questionResponsesMeta?: CachedQuestionResponses;
   scopeSlugs?: unknown[];
   networkIdStr?: unknown;
   readQuestionsCache?: ((slug: string) => unknown) | null;
-  mergeQuestionResponses?: ((target: CachedQuestionResponses, source: CachedQuestionResponses) => void) | null;
+  mergeQuestionResponses?: MergeQuestionResponses | null;
 };
 
 type BuildRevertedResponseSliceArgs = {
@@ -832,13 +839,12 @@ export const buildCacheHydrationSlice = ({
     if (!isRecord(parsedResponse)) return;
     const hydratedResponse = parsedResponse as ParsedCachedResponse;
     if (!hasHydratableCachedResponse(hydratedResponse)) return;
-    slice.interviewProvenance = {
-      ...(isRecord(slice.interviewProvenance) ? slice.interviewProvenance : {}),
-      [questionId]: buildSavedInterviewConsent(
-        hydratedResponse,
-        questionResponsesMeta?.[questionId]?.[normalizedAccount],
-      ),
-    };
+    const consent = isRecord(slice.interviewProvenance) ? slice.interviewProvenance : {};
+    consent[questionId] = buildSavedInterviewConsent(
+      hydratedResponse,
+      questionResponsesMeta?.[questionId]?.[normalizedAccount],
+    );
+    slice.interviewProvenance = consent;
 
     if (
       applyCachedResponseEntryToSlice({
@@ -1000,6 +1006,7 @@ export const resolveLocalCacheSliceLookup = ({
 };
 
 export const buildMergedHydrationQuestionResponses = ({
+  questionResponsesMeta = {},
   scopeSlugs = [],
   networkIdStr = '',
   readQuestionsCache = null,
@@ -1017,16 +1024,16 @@ export const buildMergedHydrationQuestionResponses = ({
   }
 
   scopeSlugs.forEach((rawScopeSlug) => {
-    const scopeSlug = String(rawScopeSlug || '');
-    if (!scopeSlug) return;
-    let questionsCache = readQuestionsCache(scopeSlug);
-    if (!questionsCache || typeof questionsCache !== 'object') questionsCache = {};
-    const networkCache = isRecord(questionsCache) ? questionsCache[networkId] : null;
-    const questionResponses =
-      isRecord(networkCache) && isRecord(networkCache.questionResponses)
-        ? (networkCache.questionResponses as CachedQuestionResponses)
-        : {};
-    mergeQuestionResponses(mergedQuestionResponses, questionResponses);
+    if (rawScopeSlug == null) return;
+    const cache = asHydrationRecord(readQuestionsCache(String(rawScopeSlug)));
+    const networkCache = asHydrationRecord(cache[networkId]);
+    const questionResponses = asHydrationRecord(networkCache.questionResponses) as CachedQuestionResponses;
+    mergeQuestionResponses(
+      mergedQuestionResponses,
+      questionResponses,
+      questionResponsesMeta,
+      asHydrationRecord(networkCache.questionResponsesMeta),
+    );
   });
 
   return mergedQuestionResponses;
@@ -1048,28 +1055,15 @@ export const loadLocalCacheHydrationSlice = ({
     .toLowerCase();
   if (!netId || !acct) return null;
 
+  const questionResponsesMeta: CachedQuestionResponses = {};
   const mergedQuestionResponses = buildMergedHydrationQuestionResponses({
+    questionResponsesMeta,
     scopeSlugs: Array.isArray(scopeSlugs) ? scopeSlugs : [],
     networkIdStr: netId,
     readQuestionsCache,
     mergeQuestionResponses,
   });
   if (Object.keys(mergedQuestionResponses).length === 0) return null;
-
-  const questionResponsesMeta: CachedQuestionResponses = {};
-  for (const slug of Array.isArray(scopeSlugs) ? scopeSlugs : []) {
-    const bucket = asHydrationRecord(readQuestionsCache?.(String(slug)))[netId];
-    const metadata = asHydrationRecord(asHydrationRecord(bucket).questionResponsesMeta);
-    for (const [id, entries] of Object.entries(metadata)) {
-      for (const [account, meta] of Object.entries(asHydrationRecord(entries))) {
-        const responses = asHydrationRecord(asHydrationRecord(bucket).questionResponses);
-        // Keep version metadata paired with the response selected by the cache merge.
-        if (asHydrationRecord(responses[id])[account] === mergedQuestionResponses[id]?.[account]) {
-          questionResponsesMeta[id] = { ...questionResponsesMeta[id], [account]: meta };
-        }
-      }
-    }
-  }
 
   return buildCacheHydrationSlice({
     renderedQuestionIds,
@@ -2879,6 +2873,7 @@ export const buildLocalCacheRehydrationState = ({
   const draftMap =
     draftAnswersByQuestionId && typeof draftAnswersByQuestionId === 'object' ? draftAnswersByQuestionId : {};
 
+  const baselineConsent = { ...asHydrationRecord(nextBaseline.interviewProvenance) };
   let changed = false;
   let baselineChanged = false;
 
@@ -2893,7 +2888,6 @@ export const buildLocalCacheRehydrationState = ({
 
     const cachedConsent = isRecord(cache.interviewProvenance) ? cache.interviewProvenance[questionId] : undefined;
     if (cachedConsent !== undefined) {
-      const baselineConsent = isRecord(nextBaseline.interviewProvenance) ? nextBaseline.interviewProvenance : {};
       const previousConsent = isRecord(baselineConsent[questionId]) ? baselineConsent[questionId] : {};
       const incomingConsent = isRecord(cachedConsent) ? cachedConsent : {};
       const previousSavedAt = Number(previousConsent.consentSavedAt) || 0;
@@ -2912,7 +2906,8 @@ export const buildLocalCacheRehydrationState = ({
           incomingSavedAt !== previousSavedAt ||
           !Object.hasOwn(baselineConsent, questionId))
       ) {
-        nextBaseline.interviewProvenance = { ...baselineConsent, [questionId]: cachedConsent };
+        baselineConsent[questionId] = cachedConsent;
+        nextBaseline.interviewProvenance = baselineConsent;
         baselineChanged = true;
       }
     }

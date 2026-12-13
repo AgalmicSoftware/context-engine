@@ -129,6 +129,19 @@ describe('singleQuestionResponseHelpers aggregator responses', () => {
     ).toEqual([{ answer: { value: 'new-a' } }, { answer: { value: 'only-c' } }]);
   });
 
+  it('resolves card votes by normalized participant and full revision before aggregating', () => {
+    const older = { answer: { value: 'Agree' } };
+    const clear = { answer: { value: '' } };
+    expect(
+      getLatestAnsweredResponses([
+        { responder: '0xA', timestamp: '2026-06-01T01:59:59Z', response: older },
+        { responder: '0xa', timestamp: '2026-06-01T02:00:00Z', response: clear },
+        { responder: '0xb', timestamp: 1700000000.1, response: older },
+        { responder: '0xb', timestamp: 1700000000.2, response: clear },
+      ]),
+    ).toEqual([clear, clear]);
+  });
+
   it('builds freeform summary counts and visible responses', () => {
     expect(
       buildFreeformAggregatorSummary([

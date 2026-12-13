@@ -101,6 +101,34 @@ beforeEach(() => {
   onApplyAnswer.mockReset();
 });
 
+it('saves the last edit when app navigation unmounts the dialog before autosave', async () => {
+  const view = await startReview();
+  fireEvent.change(answer('b2'), { target: { value: 'Disagree' } });
+  view.unmount();
+  render(modal());
+  await screen.findByTestId(E2E_TESTIDS.SESSION_INTERVIEW_REVIEW);
+  expect(answer('b2')).toHaveValue('Disagree');
+});
+
+it('retries a failed save on page hide before removing the previous browser copy', async () => {
+  const view = await startReview({ account: '', loginComplete: false }, 'browser');
+  const save = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new DOMException('No space left', 'QuotaExceededError');
+  });
+  try {
+    view.rerender(modal({}, prefillPacket));
+    window.dispatchEvent(new Event('pagehide'));
+    expect(save).toHaveBeenCalled();
+    expect(kept('browser')).toContain('Disagree');
+    expect(kept(`account:${alice}`)).toBeNull();
+  } finally {
+    save.mockRestore();
+  }
+  window.dispatchEvent(new Event('pagehide'));
+  expect(kept(`account:${alice}`)).toContain('Disagree');
+  expect(kept('browser')).toBeNull();
+});
+
 it('brings a review back after a reload, with its edits, though the link has dropped its prefill', async () => {
   const first = await startReview();
   first.unmount();

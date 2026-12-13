@@ -32,6 +32,20 @@ describe('surveyResultsHtmlReportDataModel', () => {
     ]);
   });
 
+  it('resolves stored JSON answer revisions before counting and exporting them', () => {
+    const args = {
+      aggregatorQuestionResponses: {
+        q: [
+          { responder: '0xa', response: JSON.stringify({ timestamp: 200, answer: { value: '' } }) },
+          { responder: '0xA', response: JSON.stringify({ timestamp: 100, answer: { value: 'Older text' } }) },
+        ],
+      },
+    };
+    expect(buildSurveyResultsHtmlReportAnswersForExport(args)).toEqual([]);
+    expect(buildSurveyResultsHtmlReportResponseCountsByQuestion(args).get('q')).toBe(0);
+    expect(buildSurveyResultsHtmlReportParticipantCount(args)).toBe(0);
+  });
+
   it('counts aggregate rows and unique participants from response buckets', () => {
     const aggregatorQuestionResponses = {
       q1: [{ responder: '0xAAA' }, { responder: { address: '0xbbb' } }],

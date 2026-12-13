@@ -1,7 +1,5 @@
 import { normalizeSessionSlug } from '../../utilities/session/sessionNaming.js';
-import { isResponseRecencyNewer, toResponseRecencyPair } from '../../utilities/survey/responseRecency';
-import { isWorkerResponseNewer } from '../../utilities/survey/workerResponseRecency';
-import { normalizeResponseTimestampMs } from './surveyResultsHelpers';
+import { isQuestionResponseNewer } from '../../utilities/survey/responseRecency';
 import { normalizeSurveyResultsBlockNumber } from './surveyResultsBlockNumbers.js';
 
 type SurveyResultsRecord = Record<string, unknown>;
@@ -122,29 +120,6 @@ const toSlugList = (value: unknown[] | null | undefined): string[] =>
 const toQuestionBucket = (value: unknown): SurveyResultsQuestionBucketRecord =>
   value && typeof value === 'object' ? (value as SurveyResultsQuestionBucketRecord) : EMPTY_QUESTION_BUCKET;
 
-const asRecord = (value: unknown): SurveyResultsRecord =>
-  value && typeof value === 'object' ? (value as SurveyResultsRecord) : {};
-
-// Keep a clear in the comparison. Only the winning row should be checked for a visible contribution.
-const responseVersion = (metadata: unknown, response: unknown) => {
-  const meta = asRecord(metadata);
-  const storageRefId = typeof meta.storageRefId === 'string' ? meta.storageRefId : '';
-  // Worker rows are ordered by storage receipts. A payload's EVM fields are irrelevant there.
-  let payload = storageRefId ? null : response;
-  if (typeof payload === 'string') {
-    try {
-      payload = JSON.parse(payload);
-    } catch {
-      payload = null;
-    }
-  }
-  const row = asRecord(payload);
-  const rank = toResponseRecencyPair(meta, row);
-  const time = normalizeResponseTimestampMs(meta.ts ?? meta.timestamp ?? row.timestamp ?? row.timeStamp);
-  rank.ts = Number.isFinite(time) ? time : 0;
-  return { ...rank, storageRefId };
-};
-
 function mergeQuestionResponsesByQuestion(
   target: SurveyResultsQuestionResponsesByQuestion,
   selections: ResponseSelections,
@@ -165,13 +140,7 @@ function mergeQuestionResponsesByQuestion(
       if (previous) {
         // In a combined scope each question has one row per person, even across buckets.
         // Equal versions retain the primary bucket's spelling and payload.
-        const current = responseVersion(previous.metadata, answers[previous.responder]);
-        const incoming = responseVersion(meta, response);
-        const newer =
-          current.storageRefId && incoming.storageRefId
-            ? isWorkerResponseNewer(incoming.ts, incoming.storageRefId, current)
-            : isResponseRecencyNewer(incoming, current);
-        if (!newer) continue;
+        if (!isQuestionResponseNewer(response, meta, answers[previous.responder], previous.metadata)) continue;
         if (previous.responder !== responder) delete answers[previous.responder];
       }
       answers[responder] = response;

@@ -1,6 +1,12 @@
 import { quoteCsvCell } from '../../../../shared/csv/quoteCell.mjs';
 import { readStoredRating } from '../../utilities/survey/storedRating';
-import { formatTsForCsv, pickTimestampMs } from './surveyResultsHelpers.js';
+import {
+  formatTsForCsv,
+  getLatestParsedResultRows,
+  getSurveyResponseAggregateTimestampMs,
+  normalizeSurveyResponsePayloadByQuestionId,
+  pickTimestampMs,
+} from './surveyResultsHelpers.js';
 import { tr } from '../../utilities/i18n/translate';
 
 export type SurveyResultsExportOption = {
@@ -352,7 +358,7 @@ const readResponderAddressForCsv = (value: unknown): unknown => {
   if (typeof value === 'string') return value;
   const record = toSurveyResultsRecord(value);
   if (typeof record.address === 'string') return record.address;
-  return value || '';
+  return typeof record.walletAddress === 'string' ? record.walletAddress : '';
 };
 
 const readQuestionDataForCsv = (networkQuestions: unknown, questionId: string): SurveyResultsRecord => {
@@ -412,11 +418,11 @@ export const buildSurveyResultsResponsesCsvExport = ({
 
   const append = (record: SurveyResultsRecord, answer: SurveyResultsRecord, payload: unknown, bucket = '') => {
     const address = readResponderAddressForCsv(record.responder);
-    const qid = getResponseQuestionIdForCsv(answer) || bucket;
-    const ms = pickTimestampMs(answer, payload, record);
-    const key = address && qid ? String(address).toLowerCase() + '|' + qid.toLowerCase() : '';
+    const qid = bucket || getResponseQuestionIdForCsv(answer);
+    const ms = getSurveyResponseAggregateTimestampMs(answer, payload || record);
+    const key = address && qid ? String(address).trim().toLowerCase() + '|' + qid.toLowerCase() : '';
     const prev = latest.get(key);
-    if (prev && ms <= prev.ms) return;
+    if (prev && ms < prev.ms) return;
 
     const question = readQuestionDataForCsv(networkQuestions, qid);
     const columns: unknown[] = [
@@ -435,7 +441,7 @@ export const buildSurveyResultsResponsesCsvExport = ({
       getResponseFieldValueForCsv(answer, 'answer', 'encrypted'),
       getResponseFieldValueForCsv(answer, 'additional', 'encrypted'),
       getResponseFieldValueForCsv(answer, 'additional', 'hash'),
-      formatTsForCsv(ms),
+      formatTsForCsv(pickTimestampMs(answer, payload, record)),
       question.type === 'quadratic' ? (question.voiceCredits ?? 99) : '',
       getConvictionValueForCsv(answer),
     );
@@ -447,17 +453,14 @@ export const buildSurveyResultsResponsesCsvExport = ({
   if (individual) {
     for (const item of Array.isArray(filteredResponses) ? filteredResponses : []) {
       const record = toSurveyResultsRecord(item);
-      const payload = parsePort(record.response);
+      const payload = normalizeSurveyResponsePayloadByQuestionId(parsePort(record.response));
       if (!isSurveyResultsRecord(payload) || !Array.isArray(payload.responses)) continue;
       for (const answer of payload.responses) append(record, toSurveyResultsRecord(answer), payload);
     }
   } else {
     for (const [bucket, items] of Object.entries(toSurveyResultsRecord(aggregatorQuestionResponses))) {
-      if (!Array.isArray(items)) continue;
-      for (const item of items) {
-        const record = toSurveyResultsRecord(item);
-        const answer = parsePort(record.response);
-        if (isSurveyResultsRecord(answer)) append(record, answer, null, bucket);
+      for (const record of getLatestParsedResultRows(items, parsePort)) {
+        if (isSurveyResultsRecord(record.response)) append(record, record.response, null, bucket);
       }
     }
   }

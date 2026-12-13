@@ -7,7 +7,7 @@ import { readStoredRating } from '../../../../shared/questions/storedRating.mjs'
 import type { SessionResultsReportAnswer, SessionResultsReportQuestion } from '../../utilities/sessionResultsExport';
 import { isBlankQuadraticAllocation } from '../../utilities/survey/quadraticAnswer';
 import type { RatingScale } from '../../utilities/survey/ratingValue';
-import { getLatestResultRows, normalizeSurveyResponsePayloadByQuestionId } from './surveyResultsHelpers';
+import { getLatestParsedResultRows, normalizeSurveyResponsePayloadByQuestionId } from './surveyResultsHelpers';
 import { isCountableResultAnswer } from './surveyResultsAnswerActivity';
 
 type SurveyResultsRecord = Record<string, unknown>;
@@ -133,7 +133,7 @@ export const buildSurveyResultsHtmlReportStats = ({
     for (const [id, rows] of Object.entries(toRecord(aggregatorQuestionResponses))) {
       const key = normalizeKey(id);
       if (key && !countsByQuestion.has(key)) countsByQuestion.set(key, 0);
-      for (const row of getLatestResultRows(rows)) add(id, parsePort(row?.response), row?.responder);
+      for (const row of getLatestParsedResultRows(rows, parsePort)) add(id, row.response, row.responder);
     }
   }
   return { countsByQuestion, participantCount: participants.size };
@@ -209,7 +209,7 @@ export const buildSurveyResultsHtmlReportAnswersForExport = ({
   }
 
   Object.entries(toRecord(aggregatorQuestionResponses)).forEach(([questionId, rows]) => {
-    getLatestResultRows(rows).forEach((row) => addAnswer(parsePort(row.response), row.responder, questionId));
+    getLatestParsedResultRows(rows, parsePort).forEach((row) => addAnswer(row.response, row.responder, questionId));
   });
   return answers;
 };

@@ -139,6 +139,36 @@ describe('QuestionsDashboard', () => {
     expect(onFilteredQuestionCountUpdate).toHaveBeenCalledWith(2, 0);
   });
 
+  it('keeps the newest response across the primary and memoized extra session caches', () => {
+    jest.spyOn(sessionScanScope, 'readSessionScanScope').mockReturnValue('list');
+    jest.spyOn(sessionScanScope, 'readSessionScanSlugs').mockReturnValue(['edge', 'alpha', 'beta']);
+    jest
+      .spyOn(contractScriptsModule, 'getSessionConfigBySlug')
+      .mockImplementation((slug) => makeLegacySessionConfig(slug));
+    const bucket = (first: number, second: number) => ({
+      '84532': {
+        questions: { q: { prompt: 'Question' } },
+        questionResponses: { q: { p: { answer: { value: first } }, r: { answer: { value: second } } } },
+        questionResponsesMeta: { q: { p: { bn: first }, r: { bn: second } } },
+      },
+    });
+    const caches = { edge: bucket(3, 1), alpha: bucket(2, 3), beta: bucket(1, 2) };
+    const read = mockPeekQuestionsCache(caches);
+    const subject = new QuestionsDashboard({ activeSessionSlug: 'edge', network: { id: 84532 } });
+    syncClassSetState(subject);
+    subject.loadQuestions();
+    expect(subject.state.questionResponses).toEqual({
+      q: { p: { answer: { value: 3 } }, r: { answer: { value: 3 } } },
+    });
+    read.mockClear();
+    caches.edge = bucket(1, 4);
+    subject.loadQuestions();
+    expect(subject.state.questionResponses).toEqual({
+      q: { p: { answer: { value: 2 } }, r: { answer: { value: 4 } } },
+    });
+    expect(read).not.toHaveBeenCalledWith('questionsCache', 'alpha', { clone: false });
+  });
+
   it('aggregates QuestionsDashboard questions across list scope with dedupe, blocklists, and session slugs', () => {
     jest.spyOn(sessionScanScope, 'readSessionScanScope').mockReturnValue('list');
     jest.spyOn(sessionScanScope, 'readSessionScanSlugs').mockReturnValue(['edge', 'alpha', 'beta']);

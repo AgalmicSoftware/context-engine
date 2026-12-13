@@ -1,3 +1,4 @@
+import { isQuestionResponseNewer } from '../../utilities/survey/responseRecency';
 import { peekCacheSync, readCache, writeCacheOptimistic } from '../../utilities/cache/cacheScripts.js';
 import {
   workerCanonicalCacheIdentityMatches,
@@ -69,7 +70,12 @@ export async function readQuestionsCacheAsync(slug: string): Promise<QuestionsCa
   return value && typeof value === 'object' ? value : readQuestionsCache(slug) || {};
 }
 
-export function mergeQuestionResponses(target: UnknownRecord = {}, source: UnknownRecord = {}) {
+export function mergeQuestionResponses(
+  target: UnknownRecord = {},
+  source: UnknownRecord = {},
+  targetMeta?: Record<string, UnknownRecord>,
+  sourceMeta: UnknownRecord = {},
+) {
   const nextTarget = target && typeof target === 'object' ? target : {};
   if (!source || typeof source !== 'object') return nextTarget;
   Object.keys(source).forEach((rawQuestionId) => {
@@ -77,14 +83,25 @@ export function mergeQuestionResponses(target: UnknownRecord = {}, source: Unkno
     const responderMap = source[rawQuestionId];
     if (!normalizedQuestionId || !responderMap || typeof responderMap !== 'object') return;
     nextTarget[normalizedQuestionId] = nextTarget[normalizedQuestionId] || {};
+    const answers = nextTarget[normalizedQuestionId] as UnknownRecord;
+    const versions = targetMeta && (targetMeta[normalizedQuestionId] ??= {});
+    const metadata = (sourceMeta?.[rawQuestionId] ?? sourceMeta?.[normalizedQuestionId]) as UnknownRecord | undefined;
     Object.keys(responderMap as UnknownRecord).forEach((rawResponderAddress) => {
       const responderAddress = String(rawResponderAddress || '')
         .trim()
         .toLowerCase();
       if (!responderAddress) return;
-      (nextTarget[normalizedQuestionId] as UnknownRecord)[responderAddress] = (responderMap as UnknownRecord)[
-        rawResponderAddress
-      ];
+      const response = (responderMap as UnknownRecord)[rawResponderAddress];
+      if (versions) {
+        const meta = metadata?.[rawResponderAddress] ?? metadata?.[responderAddress];
+        if (
+          Object.prototype.hasOwnProperty.call(answers, responderAddress) &&
+          !isQuestionResponseNewer(response, meta, answers[responderAddress], versions[responderAddress])
+        )
+          return;
+        versions[responderAddress] = meta;
+      }
+      answers[responderAddress] = response;
     });
   });
   return nextTarget;

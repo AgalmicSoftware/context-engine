@@ -126,6 +126,10 @@ export default function SessionVoiceModeModal(props: SessionVoiceModeModalProps)
   const askFirst = restored?.owner === 'browser' && continued !== restored;
   // Whose key holds the review on screen, which the panel updates as it keeps it.
   const keptForRef = useRef('');
+  // App navigation unmounts the dialog without pagehide. Flush here, since
+  // replacing just the inner panel can mean an intentional discard or new link.
+  const flushOnExit = useRef<(() => void) | null>(null);
+  React.useLayoutEffect(() => () => flushOnExit.current?.(), []);
   useEffect(() => {
     // One kept for another account is never left on screen; it stays kept for them. Signing in keeps your own.
     const holder = keptForRef.current || keptReview?.owner || '';
@@ -176,6 +180,7 @@ export default function SessionVoiceModeModal(props: SessionVoiceModeModalProps)
   };
   // Leaving the interview drops what fed it, so choosing Interview again starts afresh.
   const leaveInterview = () => {
+    flushOnExit.current = null;
     clearKeptReview(sessionSlug, owner);
     if (keptForRef.current) clearKeptReview(sessionSlug, keptForRef.current);
     // A copied review discarded while signed in, before it was continued, is held for this browser.
@@ -273,7 +278,9 @@ export default function SessionVoiceModeModal(props: SessionVoiceModeModalProps)
             ) : (
               <>
                 <VoiceModeUnjoinedGroupsContext.Provider value={setGroupsUnjoined}>
-                  <KeptInterviewReviewContext.Provider value={{ sessionSlug, owner, restored, keptFor: keptForRef }}>
+                  <KeptInterviewReviewContext.Provider
+                    value={{ sessionSlug, owner, restored, keptFor: keptForRef, flushOnExit }}
+                  >
                     <SessionInterviewPanel
                       key={`${interviewKey}:${prefillIdentity}:${restored ? 'kept' : ''}`}
                       {...props}

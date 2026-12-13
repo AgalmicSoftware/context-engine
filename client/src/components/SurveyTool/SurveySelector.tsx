@@ -278,19 +278,11 @@ type QuestionsDashboardQuestionRow = SurveySelectorRecord & {
   sessionSlug?: unknown;
   tags?: unknown;
 };
-type QuestionsDashboardQuestionCacheByNet = Record<
-  string,
-  | {
-      questionResponses?: Record<string, unknown>;
-      questions?: Record<string, QuestionsDashboardQuestionRow>;
-    }
-  | null
-  | undefined
->;
 type QuestionsDashboardExtraSlugsMemo = {
   key: string;
   extraQuestions: QuestionsDashboardQuestionRow[];
   extraQuestionResponses: Record<string, unknown>;
+  versions: Record<string, SurveySelectorRecord>;
 };
 type QuestionsDashboardLoadOptions = {
   resetFilteredQuestions?: boolean;
@@ -1678,6 +1670,7 @@ export class QuestionsDashboard extends Component<any, any> {
     key: '',
     extraQuestions: [],
     extraQuestionResponses: {},
+    versions: {},
   };
 
   componentDidMount() {
@@ -1760,17 +1753,23 @@ export class QuestionsDashboard extends Component<any, any> {
       return;
     }
 
-    let localQuestionsCache: QuestionsDashboardQuestionCacheByNet = {};
-    try {
-      localQuestionsCache = (readQuestionsCacheRef(effectiveSlug) as QuestionsDashboardQuestionCacheByNet) || {};
-    } catch (e: unknown) {
-      surveyLog.error('QuestionsDashboard: Error reading questionsCache from mirror:', e);
-      localQuestionsCache = {};
-    }
-
-    const networkCache = localQuestionsCache?.[netIdStr] || { questions: {}, questionResponses: {} };
-    const questionsData = (networkCache.questions || {}) as Record<string, QuestionsDashboardQuestionRow>;
-    const questionResponses = mergeQuestionResponses({}, networkCache.questionResponses || {});
+    const readBucket = (scopeSlug: string) => {
+      try {
+        return readQuestionsCacheRef(scopeSlug)?.[netIdStr];
+      } catch (error) {
+        surveyLog.error('QuestionsDashboard: Error reading questionsCache from mirror:', scopeSlug, error);
+        return undefined;
+      }
+    };
+    const networkCache = readBucket(effectiveSlug);
+    const questionsData = networkCache?.questions || {};
+    const versions = {};
+    const questionResponses = mergeQuestionResponses(
+      {},
+      networkCache?.questionResponses,
+      versions,
+      networkCache?.questionResponsesMeta,
+    );
     let questions: QuestionsDashboardQuestionRow[] = Object.keys(questionsData).map((qId: string) => {
       const q = questionsData[qId];
       return {
@@ -1813,30 +1812,20 @@ export class QuestionsDashboard extends Component<any, any> {
           String(this.props.sbtCacheRevision || 0)
         : '';
 
-    let extraQuestions: QuestionsDashboardQuestionRow[] = [];
-    let extraQuestionResponses: Record<string, unknown> = {};
-    if (extraSlugsMemoKey && this._lastExtraSlugsQuestionsMemo.key === extraSlugsMemoKey) {
-      extraQuestions = this._lastExtraSlugsQuestionsMemo.extraQuestions;
-      extraQuestionResponses = this._lastExtraSlugsQuestionsMemo.extraQuestionResponses || {};
-    } else if (extraSlugs.length > 0) {
+    if (this._lastExtraSlugsQuestionsMemo.key !== extraSlugsMemoKey) {
+      const extraQuestions: QuestionsDashboardQuestionRow[] = [];
       const extraDedup = new Set<string>();
-      const nextExtraQuestionResponses: Record<string, unknown> = {};
+      const extraQuestionResponses = {};
+      const extraVersions = {};
       for (const extraSlug of extraSlugs) {
-        let extraQuestionsCache: QuestionsDashboardQuestionCacheByNet = {};
-        try {
-          extraQuestionsCache =
-            (readQuestionsCacheRef(String(extraSlug || '')) as QuestionsDashboardQuestionCacheByNet) || {};
-        } catch (e: unknown) {
-          surveyLog.error(
-            // i18n-ignore: console log text
-            'QuestionsDashboard: Error reading questionsCache from mirror for slug "' + extraSlug + '":',
-            e,
-          );
-          extraQuestionsCache = {};
-        }
-        const extraNetworkCache = extraQuestionsCache?.[netIdStr] || { questions: {}, questionResponses: {} };
-        const extraQuestionsData = (extraNetworkCache.questions || {}) as Record<string, QuestionsDashboardQuestionRow>;
-        mergeQuestionResponses(nextExtraQuestionResponses, extraNetworkCache.questionResponses || {});
+        const bucket = readBucket(String(extraSlug || ''));
+        const extraQuestionsData = bucket?.questions || {};
+        mergeQuestionResponses(
+          extraQuestionResponses,
+          bucket?.questionResponses,
+          extraVersions,
+          bucket?.questionResponsesMeta,
+        );
         const BLOCKED_EXTRA_QUESTION_IDS_SET = getBlockedQuestionIdsSet(extraSlug);
         Object.keys(extraQuestionsData).forEach((qId: string) => {
           const q = extraQuestionsData[qId];
@@ -1855,17 +1844,22 @@ export class QuestionsDashboard extends Component<any, any> {
           });
         });
       }
-      extraQuestionResponses = nextExtraQuestionResponses;
-      this._lastExtraSlugsQuestionsMemo = { key: extraSlugsMemoKey, extraQuestions, extraQuestionResponses };
+      this._lastExtraSlugsQuestionsMemo = {
+        key: extraSlugsMemoKey,
+        extraQuestions,
+        extraQuestionResponses,
+        versions: extraVersions,
+      };
     }
-    for (const eq of extraQuestions) {
+    const extra = this._lastExtraSlugsQuestionsMemo;
+    for (const eq of extra.extraQuestions) {
       const eqIdLower = String(eq.id).toLowerCase();
       if (!seenQuestionIds.has(eqIdLower)) {
         seenQuestionIds.add(eqIdLower);
         questions.push(eq);
       }
     }
-    mergeQuestionResponses(questionResponses, extraQuestionResponses);
+    mergeQuestionResponses(questionResponses, extra.extraQuestionResponses, versions, extra.versions);
 
     const authoritativeQuestionPoolScope = resolveAuthoritativeQuestionPoolScope(
       this.props.questionPool,

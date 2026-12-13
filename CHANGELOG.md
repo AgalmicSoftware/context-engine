@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Site
 
+- Survey cards, the dashboard and exports use the latest answer when results overlap. An initial refresh preserves recent submissions. Leaving voice review saves the latest edits before navigation.
 - Switching between Add and View preserves edited questions. A generation that finishes after a session change stays out of the new session. Retrying generation reuses an unchanged transcript summary upload.
 - Internal links check for unsaved survey edits before leaving. Session Settings keeps new edits when a save succeeds but refreshing the page data fails.
 - Results honors the newest answer across overlapping caches and shows comments and ratings on otherwise blank freeform responses. Loading a long history copies each participant’s list once.
@@ -28,6 +29,8 @@ All notable changes to this project will be documented in this file.
 
 ### Session Worker and analysis
 
+- Direct and queued submissions share broadcast ordering and reuse saved uploads after a temporary failure. An edited question can require review before a queued answer is sent.
+- Sponsored questions retain their ballot rules through approval. Wrapped vote exports page across human and Agent events and report missing records.
 - The session coordinator tracks queued retries and orders broadcasts for each answer. Replaying a submission repairs outdated progress entries.
 - Question reads use batches. An interrupted submission identifies the saved answers and the retryable remainder. Unavailable progress data no longer looks like a complete list.
 - Question creation preserves rating grids and selection limits. A change of question type requires a fresh answer. Automatic analysis keeps all choices and allocation positions during indexing.
@@ -47,6 +50,8 @@ All notable changes to this project will be documented in this file.
 
 ### MCP, terminal and benchmark
 
+- The terminal keeps the latest edit during slow saves and separates question progress by wallet and session. Two quick survey saves can share a recent upload while the gateway catches up.
+- MCP withholds an older answer when the listing identifies a newer unreadable revision. The benchmark accepts Agent question types and keeps absent confidence separate from zero.
 - The terminal preserves complete survey snapshots for browser edits, keeps pending drafts separate by wallet and coordinates immediate and manual submission. A failed scan no longer caches an empty session.
 - MCP remembers the original type of a local answer. Resuming a benchmark maps allocations back to the current option order.
 

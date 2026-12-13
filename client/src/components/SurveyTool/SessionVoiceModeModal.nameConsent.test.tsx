@@ -5,6 +5,8 @@ import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import { useSessionNames } from '../../utilities/session/useSessionNames';
 
 // These sessions have no place for names, so an answer may carry one.
+beforeEach(() => window.localStorage.clear());
+
 jest.mock('../../utilities/session/useSessionNames', () => ({
   useSessionNames: jest.fn(() => ({ source: null, names: {}, answerNamesShown: true, signIn: null })),
 }));

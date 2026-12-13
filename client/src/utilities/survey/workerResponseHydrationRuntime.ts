@@ -252,11 +252,18 @@ export const hydrateWorkerCanonicalResponses = async ({
     if (staleRefIds?.size) {
       // An answer this reader could read is gone, so a responder's older version may
       // be what it can read now. Rebuild from a full read, as a fresh client would.
+      // The first listing's progress batches can already be visible. A response
+      // withdrawn before the reread must not survive just because it arrived then.
+      const firstRows = rows;
       listedStorageRefIds = null;
       rows = await load(new Set(), '');
       if (shouldStop()) return;
       const relisted = listedStorageRefIds as ReadonlySet<string> | null;
-      if (relisted) staleRefIds = cachedStorageRefIds;
+      if (relisted) {
+        staleRefIds = cachedStorageRefIds;
+        for (const row of firstRows)
+          if (row.storageRefId && !relisted.has(row.storageRefId)) staleRefIds.add(row.storageRefId);
+      }
     }
     // A stripped copy read again whole replaces the cached one.
     const reread = rows.filter((row) => strippedRefIds.has(row.storageRefId)).map((row) => row.storageRefId);
@@ -264,6 +271,19 @@ export const hydrateWorkerCanonicalResponses = async ({
     // Only one run that lists from the first page to the last sees every row.
     const partial = capped || !!startCursor;
     await stopProgress();
+    // The questions cache holds the list of previously seen refs. Keep that
+    // list until user cleanup succeeds so a failed write can be retried.
+    const usersPersisted = await updateUserCacheAtomic((current) =>
+      targetIsCurrent()
+        ? workerHydration.mergeWorkerUserResponses(current, rows, run.identity, staleRefIds)
+        : current || {},
+    );
+    if (!usersPersisted) {
+      // i18n-ignore: developer error, logged
+      throw createPersistenceError(`Failed to persist Worker user cache for ${sessionSlug}`);
+    }
+    if (shouldStop()) return;
+
     const questionsPersisted = await updateQuestionsCacheAtomic((current) => {
       if (!targetIsCurrent()) return current || {};
       // Mid-load merges may have seen these rows already; this merge, after any stale copies are dropped, decides.
@@ -293,16 +313,6 @@ export const hydrateWorkerCanonicalResponses = async ({
     }
     if (shouldStop()) return;
 
-    const usersPersisted = await updateUserCacheAtomic((current) =>
-      targetIsCurrent()
-        ? workerHydration.mergeWorkerUserResponses(current, rows, run.identity, staleRefIds)
-        : current || {},
-    );
-    if (!usersPersisted) {
-      // i18n-ignore: developer error, logged
-      throw createPersistenceError(`Failed to persist Worker user cache for ${sessionSlug}`);
-    }
-    if (shouldStop()) return;
     markReady(partial);
   } catch (error) {
     await stopProgress();
@@ -383,13 +393,14 @@ export const hydrateOwnWorkerResponses = async ({
     return false;
   }
   if (!targetIsCurrent()) return true;
-  await updateQuestionsCacheAtomic((current) =>
+  const questionsSaved = await updateQuestionsCacheAtomic((current) =>
     targetIsCurrent()
       ? workerHydration.mergeWorkerQuestionResponses(current, rows, sessionSlug, run.identity)
       : current || {},
   );
-  await updateUserCacheAtomic((current) =>
+  if (!targetIsCurrent()) return true;
+  if (!questionsSaved) return false;
+  return updateUserCacheAtomic((current) =>
     targetIsCurrent() ? workerHydration.mergeWorkerUserResponses(current, rows, run.identity) : current || {},
   );
-  return true;
 };

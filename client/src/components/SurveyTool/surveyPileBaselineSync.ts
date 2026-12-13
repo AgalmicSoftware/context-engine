@@ -11,11 +11,14 @@ type ReadQuestionsCache = (scopeSlug: string) => unknown;
 type MergeQuestionResponses = (
   target: Record<string, Record<string, unknown>>,
   source: Record<string, Record<string, unknown>>,
-) => Record<string, Record<string, unknown>>;
+  metadata?: Record<string, Record<string, unknown>>,
+  sourceMeta?: Record<string, unknown>,
+) => void;
 type PileQuestionsCacheByNetwork = Record<
   string,
   {
     questionResponses?: Record<string, Record<string, unknown>>;
+    questionResponsesMeta?: Record<string, unknown>;
   } & Record<string, unknown>
 >;
 
@@ -70,11 +73,12 @@ export const readPileScopedQuestionResponses = ({
   if (!normalizedNetworkId || !Array.isArray(scopeSlugs)) return {};
 
   const mergedResponses: Record<string, Record<string, unknown>> = {};
+  const versions = {};
   scopeSlugs.forEach((scopeSlug) => {
     const rawCache = readQuestionsCache(String(scopeSlug || ''));
     const parsed = rawCache && typeof rawCache === 'object' ? (rawCache as PileQuestionsCacheByNetwork) : null;
     const net = parsed?.[normalizedNetworkId];
-    mergeQuestionResponses(mergedResponses, net?.questionResponses || {});
+    mergeQuestionResponses(mergedResponses, net?.questionResponses || {}, versions, net?.questionResponsesMeta);
   });
   return mergedResponses;
 };

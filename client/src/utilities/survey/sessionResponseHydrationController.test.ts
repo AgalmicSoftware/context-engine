@@ -593,6 +593,47 @@ describe('createSessionResponseHydrationController', () => {
     expect(loadWorkerResponses.mock.calls.map(([options]) => !!options.ownResponses)).toEqual([true, false]);
   });
 
+  it.each(['updateQuestionsCacheAtomic', 'updateUserCacheAtomic'] as const)(
+    'uses a full load when saving a reader’s own rows failed in %s',
+    async (write) => {
+      const sessionConfig = createWorkerCanonicalSessionConfig({ slug: 'demo-sh' });
+      const row = {
+        questionId: QUESTION_ID_A,
+        responder: RESPONDER_LOWER,
+        storageRefId: 'ref',
+        timestamp: 100,
+        response: { questionID: QUESTION_ID_A, answer: { value: true } },
+      };
+      const loadWorkerResponses = jest.fn(async (_options: { ownResponses?: boolean }) => [row]);
+      const host = createMockHost({
+        chainId: null,
+        getSessionCfg: () => sessionConfig,
+        scanScopeNoop: () => true,
+        loadWorkerResponses,
+      });
+      const controller = createSessionResponseHydrationController(host);
+      jest.mocked(host[write]).mockResolvedValueOnce(false);
+      await controller.refreshQuestionResponses([QUESTION_ID_A], { slug: 'demo-sh', responder: RESPONDER_LOWER });
+      expect(loadWorkerResponses.mock.calls.map(([options]) => !!options.ownResponses)).toEqual([true, false]);
+      expect(
+        readCacheFixture(host.getStored('questionsCache', 'demo-sh'), [
+          'worker',
+          'questionResponses',
+          QUESTION_ID_A,
+          RESPONDER_LOWER,
+        ]),
+      ).toEqual(row.response);
+      expect(
+        readCacheFixture(host.getStored('userCache', 'demo-sh'), [
+          RESPONDER_LOWER,
+          'worker',
+          'data',
+          'questionResponses',
+        ]),
+      ).toEqual([row]);
+    },
+  );
+
   it('starts same-slug Worker B independently, clears empty B, and discards delayed Worker A responses', async () => {
     const sessionConfigA = createWorkerCanonicalSessionConfig();
     const sessionConfigB = createWorkerCanonicalSessionConfig({

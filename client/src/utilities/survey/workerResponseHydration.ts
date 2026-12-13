@@ -1,4 +1,8 @@
-import { isWorkerResponseNewer } from './workerResponseRecency';
+import {
+  isWorkerResponseNewer,
+  prepareWorkerResponseCache,
+  WORKER_RESPONSE_CACHE_VERSION,
+} from './workerResponseRecency';
 import { tr } from '../i18n/translate';
 import {
   STORAGE_READ_BATCH_MAX_IDS,
@@ -55,7 +59,6 @@ const RESPONSE_READ_CONCURRENCY = 8;
 // Batch reads in flight at once while the listing continues: each costs the Worker a few seconds cold.
 export const RESPONSE_BATCH_CONCURRENCY = 6;
 export const SIGNED_IN_READ_LIMIT_MS = 15_000;
-const WORKER_RESPONSE_CACHE_VERSION = 1;
 
 const isRecord = (value: unknown): value is UnknownRecord =>
   !!value && typeof value === 'object' && !Array.isArray(value);
@@ -465,14 +468,7 @@ export const mergeWorkerQuestionResponses = (
   const network: UnknownRecord = workerCanonicalCacheIdentityMatches(cachedNetwork, identity)
     ? { ...cachedNetwork }
     : createWorkerQuestionCacheNode();
-  if (network.workerResponseCacheVersion !== WORKER_RESPONSE_CACHE_VERSION) {
-    // Old caches may already have consumed a newer same-second ref. Clear both
-    // the payloads and seen refs before the runtime decides which blobs to reread.
-    network.questionResponses = {};
-    network.questionResponsesMeta = {};
-    network.workerResponseStorageRefs = {};
-  }
-  network.workerResponseCacheVersion = WORKER_RESPONSE_CACHE_VERSION;
+  prepareWorkerResponseCache(network);
   const questions = isRecord(network.questions) ? { ...network.questions } : {};
   const tombstones = isRecord(network.workerQuestionMetadataTombstones) ? network.workerQuestionMetadataTombstones : {};
   let responses = isRecord(network.questionResponses) ? { ...network.questionResponses } : {};

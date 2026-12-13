@@ -544,16 +544,6 @@ export const createPileViewRuntimeStrategy = (): SurveyQuestionsRuntimeStrategy 
   },
 });
 
-function mergeQuestionResponsesForPile(target?: PileQuestionResponsesMap, source?: unknown): PileQuestionResponsesMap;
-function mergeQuestionResponsesForPile(target: Record<string, unknown>, source?: unknown): Record<string, unknown>;
-function mergeQuestionResponsesForPile(
-  target: Record<string, unknown> = {},
-  source: unknown = {},
-): Record<string, unknown> {
-  mergeQuestionResponses(target, source && typeof source === 'object' ? (source as Record<string, unknown>) : {});
-  return target;
-}
-
 const doesQuestionProgressMatchSlugForPile = (progressSlugValue: unknown, currentSlug: string): boolean =>
   doesQuestionProgressMatchSlug(String(progressSlugValue || ''), currentSlug);
 
@@ -658,6 +648,7 @@ function buildWarmPileSeedState(engine: PileViewModeEngine, propsIn: PileInputPr
     const hlSet = new Set<string>();
     const allQuestions: PileQuestionRecord[] = [];
     const allResponses: PileQuestionResponsesMap = {};
+    const versions = {};
     scopeSlugs.forEach((scopeSlug) => {
       const questionsCache = readQuestionsCacheRef(scopeSlug) || {};
       const networkCache = questionsCache?.[networkID] || {};
@@ -665,7 +656,12 @@ function buildWarmPileSeedState(engine: PileViewModeEngine, propsIn: PileInputPr
       getHighlightedQuestionIdsSet(scopeSlug).forEach((questionId) => {
         hlSet.add(String(questionId || '').toLowerCase());
       });
-      mergeQuestionResponsesForPile(allResponses, networkCache.questionResponses || {});
+      mergeQuestionResponses(
+        allResponses,
+        networkCache.questionResponses || {},
+        versions,
+        networkCache.questionResponsesMeta,
+      );
       Object.keys(networkCache.questions || {}).forEach((questionId) => {
         const question = networkCache.questions?.[questionId];
         if (isPendingQuestionMetadataPlaceholder(question)) return;
@@ -2280,7 +2276,7 @@ const checkCacheAgainstBaseline = (engine: PileViewModeEngine) => {
     scopeSlugs,
     networkIdStr: networkID,
     readQuestionsCache,
-    mergeQuestionResponses: mergeQuestionResponsesForPile,
+    mergeQuestionResponses,
   });
   const baselineConsistencyPlan = buildPileBaselineConsistencyPlan({
     baseline: engine.state.editBaseline,
@@ -2366,7 +2362,7 @@ const loadAndSortQuestions = async (engine: PileViewModeEngine) => {
       readQuestionsCacheAsync,
       ensureQuestionsNet,
       getHighlightedQuestionIdsSet,
-      mergeQuestionResponses: mergeQuestionResponsesForPile,
+      mergeQuestionResponses,
       getBlockedQuestionIdsSet,
       normalizeQuestionIdKey,
     });
@@ -3041,12 +3037,12 @@ const getPileFilterQuestionResponses = (engine: PileViewModeEngine) => {
   if (!networkID) return {};
 
   try {
-    const mergedResponses: PileQuestionResponsesMap = {};
-    scopeSlugs.forEach((scopeSlug) => {
-      const questionsCache = readQuestionsCacheRef(scopeSlug) || {};
-      mergeQuestionResponsesForPile(mergedResponses, questionsCache?.[networkID]?.questionResponses || {});
+    return readPileScopedQuestionResponses({
+      scopeSlugs,
+      networkIdStr: networkID,
+      readQuestionsCache: readQuestionsCacheRef,
+      mergeQuestionResponses,
     });
-    return mergedResponses;
   } catch (e) {
     surveyLog.warn('SurveyTool: fallback', e);
     return {};
@@ -3097,10 +3093,11 @@ const handleFilter = (engine: PileViewModeEngine, filteredQsOrCombined: unknown,
   const responseCountsCacheKey = `${scopeSignature}|${networkID}|${Number(engine.props.questionResponsesNonce || 0)}`;
   try {
     if (networkID) {
-      scopeSlugs.forEach((scopeSlug) => {
-        const qObj = readQuestionsCacheRef(scopeSlug) || {};
-        const qNet = qObj?.[networkID] || {};
-        mergeQuestionResponsesForPile(allResponses, qNet?.questionResponses || {});
+      allResponses = readPileScopedQuestionResponses({
+        scopeSlugs,
+        networkIdStr: networkID,
+        readQuestionsCache: readQuestionsCacheRef,
+        mergeQuestionResponses,
       });
       const responseCountsPlan = buildPileResponseCountsCachePlan({
         cacheKey: responseCountsCacheKey,
