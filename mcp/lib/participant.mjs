@@ -19,7 +19,7 @@ import {
 } from './contextLibrary.mjs';
 import { createKnownSessions } from './knownSessions.mjs';
 import { createInterviewPrefill } from './interviewPrefill.mjs';
-import { isNewerHostedAnswer, latestAnswersByQuestion, respondersWithAnswers, summarizeQuestion } from './results.mjs';
+import { isNewerHostedAnswer, latestAnswersByQuestion, respondersWithAnswers, summarizeQuestion, validValue } from './results.mjs';
 import { listSessionSbts } from './sbtClaims.mjs';
 import { buildSessionWebUrl, GROUP_ID_RE, normalizeSessionSlug, normalizeWorkerOrigin, parseSessionLink } from './sessionLinks.mjs';
 import { SESSION_NAME_RULE } from './sessionNameRule.mjs';
@@ -33,8 +33,8 @@ import {
 import { chooseAnalysisCardAnswers } from '../../shared/analysisCardAnswers.mjs';
 import { parseAnalysisCardFigure } from '../../shared/analysisCardPicture.mjs';
 import { buildUserAnalysisCardPrompt, buildUserAnalysisPrompt } from '../../shared/userAnalysisPrompts.mjs';
-import { isClearedQuadraticAnswer, selectionLimit } from '../../shared/questions/answerValue.mjs';
-import { getVoiceCredits, validateQuadraticAllocation } from '../../shared/questions/quadraticAllocation.mjs';
+import { selectionLimit } from '../../shared/questions/answerValue.mjs';
+import { getVoiceCredits } from '../../shared/questions/quadraticAllocation.mjs';
 import {
   WORKER_GROUP_READ_CODE_FEATURE, WORKER_GROUP_READ_PROOF_V2_FEATURE, buildWorkerGroupReadCodeInvite, createWorkerGroupPasswordKeys,
   formatWorkerGroupReadInvite, hashOneUseSecret, parseGroupInviteToken,
@@ -206,9 +206,9 @@ const publicImportance = (payload) => {
  */
 export const analysisCardQuestions = (questions, mine) => questions.flatMap((question) => {
   const payload = isRecord(mine.get(question.id)?.payload) ? mine.get(question.id).payload : {};
-  const answer = publicAnswerValue(payload.answer);
-  if (answer == null || isClearedQuadraticAnswer(question, answer)) return [];
-  if (question.type === 'quadratic' && validateQuadraticAllocation(answer, question)) return [];
+  if (publicAnswerValue(payload.answer) == null) return [];
+  const answer = validValue(question, { payload });
+  if (answer === undefined) return [];
   const importance = publicImportance(payload);
   const additionalComment = publicComment(payload);
   return [{
@@ -571,12 +571,6 @@ const contextRefusal = (error, { olderLink = false } = {}) => {
   return error;
 };
 
-// While a lookup of earlier answers is still running, it can only fill in
-// questions shown as unanswered; with every question answered here it has
-// nothing left to add. An unread answer still may be newer, so it keeps the note.
-const lookupMoot = (questions, mine) =>
-  mine.pending && !mine.unread && questions.length > 0 && questions.every((question) => mine.has(question.id));
-
 // A locked question is named as locked only when this reader's own list holds it, so the reply
 // tells them nothing the list did not; any other id gets the same words whether or not it exists.
 const unknownQuestionError = (questionId, loaded) => {
@@ -604,7 +598,7 @@ const progressNotes = (questions, mine) => ({
   ...(questions.complete === false ? { questionsComplete: false } : {}),
   ...(questions.unread ? { unreadQuestions: questions.unread } : {}),
   ...(mine.unread ? { unreadMyAnswers: mine.unread } : {}),
-  ...(mine.complete === false && !lookupMoot(questions, mine)
+  ...(mine.complete === false
     ? { myAnswersComplete: false, note: mine.pending
       ? 'Your earlier answers are still being looked up, so some you gave may show as unanswered; call again in a minute to see them.'
       : 'Some answers could not be read or the scan is unfinished; the answers shown may be incomplete.' }
@@ -1367,11 +1361,6 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
         });
       }
     }
-    // A cleared answer (the web client uploads '') leaves the question unanswered.
-    [...mine.entries()].forEach(([questionId, entry]) => {
-      const value = entry?.payload?.answer?.value;
-      if (value === '' || value === null || value === undefined || (Array.isArray(value) && !value.length)) mine.delete(questionId);
-    });
     mine.complete = complete;
     mine.unread = scan.unread;
     if (scan.pending) mine.pending = true;
@@ -1380,10 +1369,10 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
 
   const loadProgress = async (ctx) => {
     const [questions, mine] = await Promise.all([loadQuestions(ctx), loadMyAnswers(ctx)]);
-    // Apply a clear after choosing the latest revision. Keep the original
-    // entry in both history and the scan so an older vote cannot resurface.
+    // Only the latest revision can count. Recheck it against the current
+    // question without mutating history or reviving an earlier answer.
     for (const question of questions) {
-      if (isClearedQuadraticAnswer(question, mine.get(question.id)?.payload?.answer?.value)) mine.delete(question.id);
+      if (validValue(question, mine.get(question.id)) === undefined) mine.delete(question.id);
     }
     return [questions, mine];
   };
@@ -1763,7 +1752,7 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
         ...progressNotes(questions, mine),
         ...pageNotes(matching.length, start, max, ctx.readOnly ? 'all' : filter),
         // An empty unanswered list must not read as "nothing answered yet".
-        ...(filter === 'unanswered' && !matching.length && questions.length ? {
+        ...(filter === 'unanswered' && !matching.length && questions.length && questions.complete !== false && mine.complete !== false ? {
           next: `You have answered all ${questions.length} questions. To see your answers, call list_questions with filter "answered"; answering again replaces an answer, so send one only to change it.`,
         } : {}),
         questions: matching.slice(start, start + max).map((question) => describeQuestion(question, mine.get(question.id))),

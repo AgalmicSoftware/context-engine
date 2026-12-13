@@ -6,9 +6,9 @@ import { sessionSlugStorageKey } from './sessionSlugResolution.js';
 import { recoveryKeyFingerprint } from '../shared/recoveryKey.mjs';
 import { sha256Hex } from '../shared/deployHelperCore.mjs';
 import { base64urlToBytes, bytesToBase64url } from './storageEnvelopeEncryption.js';
-import { BACKUP_RESOURCES } from './sessionBackupImport.js';
+import { BACKUP_RESOURCES, MAX_BACKUP_COORDINATOR_BYTES } from './sessionBackupImport.js';
 import { isSafeCloudflareStorageRefId } from './storageRefNormalization.js';
-import { SESSION_AGENT_HISTORY_LIMITS } from './sessionAgentHistory.js';
+import { isSessionAgentHistoryBackup } from './sessionAgentHistory.js';
 import { toStr } from './stringCoercion.js';
 import {
   getStorageIndexBinding, getStorageR2Binding, buildIndexKey, buildPayloadKey, readStoredCloudflarePayloadBytes,
@@ -172,17 +172,19 @@ export const exportSessionBackup = async ({ env, slug, expectedAuthority, cursor
   } catch {
     fail('Invalid backup cursor. Restart the export.', 400, 'backup_cursor_invalid');
   }
-  // The lease may retain extra rows for an earlier reader. Pin both ends of
-  // this export's newest restorable window by position, since ids can have gaps.
-  const chats = Array.isArray(coordinator.sessionAgentHistory) ? coordinator.sessionAgentHistory : [];
-  const historyThrough = parsed.continuation ? String(parsed.continuation.historyThrough || '') : chats.at(-1)?.id || '';
-  const first = Math.max(0, chats.length - SESSION_AGENT_HISTORY_LIMITS.stored);
-  const historyFrom = parsed.continuation ? String(parsed.continuation.historyFrom || '') : chats[first]?.id || '';
-  coordinator.sessionAgentHistory = chats.filter((chat) => chat.id >= historyFrom && chat.id <= historyThrough);
-  if (coordinator.sessionAgentHistory.length > SESSION_AGENT_HISTORY_LIMITS.stored) {
-    fail('Too many chats in this backup. Restart the export.', 409, 'backup_session_changed');
+  // Bind every continuation (including group preparation) to the same
+  // deployment and to the newest restorable chats at the start of the lease.
+  const source = {
+    workerBundle: env.CE_BUNDLE_SHA256 || null,
+    kekFingerprint: await recoveryKeyFingerprint(env.CE_STORAGE_ENVELOPE_KEK),
+    ...(env.CE_STORAGE_ENVELOPE_PREVIOUS_KEK ? { previousKekFingerprint: await recoveryKeyFingerprint(env.CE_STORAGE_ENVELOPE_PREVIOUS_KEK) } : {}),
+  };
+  const history = parsed.continuation?.history || { ...current.body.history, remaining: current.body.history.total };
+  if (history.deleted !== current.body.history.deleted ||
+      (parsed.continuation && JSON.stringify(parsed.continuation.source) !== JSON.stringify(source))) {
+    fail('The Worker or chat history changed. Restart the export.', 409, 'backup_session_changed');
   }
-  const position = parsed.continuation || { phase: 0, listCursor: '', lastKey: '', chunk: -1, pageNumber: 0, historyFrom, historyThrough,
+  const position = parsed.continuation || { phase: 0, listCursor: '', lastKey: '', chunk: -1, pageNumber: 0, history, source,
     coverage: { digest: '0', balance: 0 },
     exportedAt: new Date().toISOString(), writeRevision: current.body.writeRevision, leaseSince: current.body.leaseSince,
     configDigest: await sha256Hex(JSON.stringify(coordinator)), counts: { records: 0, payloads: 0, owners: 0, hidden: 0, bytes: 0 } };
@@ -191,10 +193,12 @@ export const exportSessionBackup = async ({ env, slug, expectedAuthority, cursor
     fail('Backup cursor is obsolete. Restart the export.', 409, 'backup_cursor_invalid');
   }
   // A write marked since the start, or the lease lapsed so writes skipped marks.
-  const changedSince = (result) => position.writeRevision !== result.body.writeRevision || position.leaseSince !== result.body.leaseSince;
+  const changedSince = (result) => position.writeRevision !== result.body.writeRevision || position.leaseSince !== result.body.leaseSince ||
+    history.deleted !== result.body.history.deleted;
   const nextCursor = () => signBackupCursor(storageExportCursor({ prefix, sessionId, continuation: position }), env);
   if (position.configDigest !== await sha256Hex(JSON.stringify(coordinator))) fail('Session config changed during backup. Restart the export.', 409, 'backup_session_changed');
-  const groups = await coordinateWorkerGroupBackup({ env, slug, sessionId, operation: 'export', snapshotId: position.groupSnapshotId });
+  const groups = await coordinateWorkerGroupBackup({ env, slug, sessionId, operation: 'export',
+    snapshotId: position.groupSnapshotId, checkOnly: position.phase > 0 });
   if (!groups.ok) fail(groups.error || 'Group backup is unavailable.', groups.status, groups.status === 409 ? 'backup_session_changed' : undefined);
   budget.consume(groups.operations || 0);
   position.groupSnapshotId = groups.snapshotId;
@@ -202,11 +206,30 @@ export const exportSessionBackup = async ({ env, slug, expectedAuthority, cursor
     position.preparation = (position.preparation || 0) + 1;
     return { ok: true, preparing: true, nextCursor: await nextCursor() };
   }
-  coordinator.workerGroups = groups.snapshot;
-  const snapshotBytes = encoder.encode(JSON.stringify(coordinator));
-  const snapshotDigest = await digestBytes(snapshotBytes);
-  if (!position.snapshotDigest) position.snapshotDigest = snapshotDigest;
-  position.archiveId = await sha256Hex(`${sessionId}:${position.exportedAt}:${snapshotDigest}`);
+  let chats = [];
+  if (history.remaining) {
+    const result = await callSessionConfigCoordinator({ env, slug, path: 'session-agent-history/backup',
+      through: history.through, remaining: history.remaining });
+    chats = result.body?.entries;
+    if (!result.ok || !isSessionAgentHistoryBackup(chats) || !chats.length || chats.length > history.remaining) {
+      fail('Stored chats could not be read. Restart the export.', 409, 'backup_session_changed');
+    }
+    if (chats.length < history.total) history.segmented = true;
+  }
+  // After the snapshot is emitted the signed cursor already carries its digest.
+  // Keep checking the config, group revision and lease without reloading every group.
+  let snapshotBytes;
+  if (position.phase === 0) {
+    coordinator.workerGroups = groups.snapshot;
+    coordinator.sessionAgentHistory = history.segmented ? [] : chats;
+    snapshotBytes = encoder.encode(JSON.stringify(coordinator));
+    if (snapshotBytes.length > MAX_BACKUP_COORDINATOR_BYTES) fail('Coordinator data exceeds the restore limit.', 413);
+    const digest = await digestBytes(snapshotBytes);
+    if (position.snapshotDigest && position.snapshotDigest !== digest) fail('Session config or groups changed during backup. Restart the export.', 409, 'backup_session_changed');
+    position.snapshotDigest = digest;
+    position.archiveId = await sha256Hex(`${sessionId}:${position.exportedAt}:${digest}`);
+  }
+  const { snapshotDigest } = position;
   const paths = prefixes(keySlug);
   if (!Number.isSafeInteger(position.phase) || position.phase < 0 || position.phase > 6 ||
       !Number.isSafeInteger(position.chunk) || position.chunk < -1 || !Number.isSafeInteger(position.pageNumber) || position.pageNumber < 0 ||
@@ -214,14 +237,10 @@ export const exportSessionBackup = async ({ env, slug, expectedAuthority, cursor
       (position.lastKey && position.phase > 0 && !position.lastKey.startsWith(paths[position.phase])) ||
       !position.counts || !['records', 'payloads', 'owners', 'hidden', 'bytes'].every((key) => Number.isSafeInteger(position.counts[key]) && position.counts[key] >= 0) ||
       !Number.isFinite(Date.parse(position.exportedAt))) fail('Invalid backup cursor.', 400, 'backup_cursor_invalid');
-  if (position.snapshotDigest !== snapshotDigest) fail('Session config or groups changed during backup. Restart the export.', 409, 'backup_session_changed');
   // Version 2 marks an archive whose answers restore into the coordinator; older Workers refuse it.
   const manifest = { type: 'ce_session_backup', version: answerStore ? 2 : 1, ...(answerStore ? { answerStore } : {}), sessionSlug: keySlug, sessionId,
-    exportedAt: position.exportedAt, workerBundle: env.CE_BUNDLE_SHA256 || null,
-    // Conservatively require both bindings: restored active session keys and
-    // older direct wrappers can still depend on the previous KEK.
-    kekFingerprint: await recoveryKeyFingerprint(env.CE_STORAGE_ENVELOPE_KEK),
-    ...(env.CE_STORAGE_ENVELOPE_PREVIOUS_KEK ? { previousKekFingerprint: await recoveryKeyFingerprint(env.CE_STORAGE_ENVELOPE_PREVIOUS_KEK) } : {}),
+    exportedAt: position.exportedAt, ...position.source,
+    ...(history.segmented ? { historyCount: history.total } : {}),
     counts: position.counts, complete: false };
   const page = { ok: true, manifest, pageNumber: position.pageNumber, entries: [], nextCursor: '', snapshotDigest,
     archiveId: position.archiveId };
@@ -276,7 +295,19 @@ export const exportSessionBackup = async ({ env, slug, expectedAuthority, cursor
         return finish();
       }
     }
+    if (!history.segmented) history.remaining = 0;
     position.phase = 1;
+  }
+  if (history.segmented && history.remaining) {
+    if (append({ kind: 'history', entries: chats })) {
+      history.remaining -= chats.length;
+      history.through = String(Number(chats[0].id) - 1).padStart(12, '0');
+    }
+    if (history.remaining) {
+      position.pageNumber += 1;
+      page.nextCursor = await nextCursor();
+      return finish();
+    }
   }
   outer: while (position.phase < paths.length && rows < STORAGE_EXPORT_PAGE_LIMITS.rows && budget.remaining >= 16) {
     const r2 = position.phase === 5 ? getStorageR2Binding(env) : null;

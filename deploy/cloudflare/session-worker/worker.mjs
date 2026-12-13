@@ -63736,6 +63736,275 @@ var init_opaqueActions = __esm({
   }
 });
 
+// workers/sessionCorsWorker/agent/runtimeCore.mjs
+function safeAnswerString(value) {
+  if (value === void 0 || value === null) return "";
+  return String(value).trim();
+}
+function firstAnswerValue(...values) {
+  return values.find((value) => safeAnswerString(value) !== "");
+}
+function questionText(question = {}) {
+  return safeString(question.questionText || question.prompt || question.title || "Untitled question");
+}
+function questionId(question = {}) {
+  return safeString(question.questionId || question.id);
+}
+function shortQuestionId(value = "") {
+  const text10 = safeString(value);
+  if (/^0x[0-9a-fA-F]{64}$/.test(text10)) return `${text10.slice(0, 10)}...${text10.slice(-6)}`;
+  return text10.length > 18 ? `${text10.slice(0, 10)}...${text10.slice(-6)}` : text10;
+}
+function questionIdKeyPart(value = "") {
+  return safeString(value).toLowerCase().replace(/%|0x/g, (match) => match === "%" ? "%25" : "0%78");
+}
+function shortAddress(value = "") {
+  const text10 = safeString(value);
+  return ADDRESS_RE.test(text10) ? `${text10.slice(0, 6)}...${text10.slice(-4)}` : text10;
+}
+var ANSWER_DRAFT_KV_PREFIX, ANSWER_DRAFT_VIEW_KV_PREFIX, AGENT_SKILL_UPDATE_KV_KEY, DEFAULT_GROUP_SESSION_TTL_SECONDS, MAX_WORKER_QUESTION_LIST_PAGES, ADDRESS_RE, CANONICAL_ANSWER_KINDS;
+var init_runtimeCore = __esm({
+  "workers/sessionCorsWorker/agent/runtimeCore.mjs"() {
+    init_runtimePrimitives();
+    ANSWER_DRAFT_KV_PREFIX = "telegram:answer-draft:";
+    ANSWER_DRAFT_VIEW_KV_PREFIX = "telegram:answer-draft-view:";
+    AGENT_SKILL_UPDATE_KV_KEY = "telegram:agent-skill-update:v1";
+    DEFAULT_GROUP_SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
+    MAX_WORKER_QUESTION_LIST_PAGES = 10;
+    ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
+    CANONICAL_ANSWER_KINDS = Object.freeze({
+      quadratic: "quadratic",
+      quadratic_allocation: "quadratic",
+      binary: "binary",
+      agree_unsure_disagree: "binary",
+      rating: "rating",
+      rating_button: "rating",
+      multichoice: "multichoice",
+      multi_select_toggle: "multichoice",
+      single_select: "multichoice",
+      freeform: "freeform",
+      freeform_text: "freeform"
+    });
+  }
+});
+
+// workers/sessionCorsWorker/agent/agentDraftEditMetrics.mjs
+function safeString2(value) {
+  if (value === void 0 || value === null) return "";
+  return String(value).trim();
+}
+function lower3(value) {
+  return safeString2(value).toLowerCase();
+}
+function firstValue(...values) {
+  return values.find((value) => safeString2(value) !== "");
+}
+function bucketNumber(value, thresholds = []) {
+  const n2 = Number(value);
+  if (!Number.isFinite(n2) || n2 <= 0) return "0";
+  for (const threshold of thresholds) {
+    if (n2 <= threshold) return `1-${threshold}`;
+  }
+  const last = thresholds[thresholds.length - 1] || 0;
+  return `${last + 1}+`;
+}
+function textLengthBucket(value = "") {
+  return bucketNumber(safeString2(value).length, [20, 80, 200, 500, 1e3]);
+}
+function numericDeltaBucket(value = 0) {
+  const n2 = Math.abs(Number(value) || 0);
+  if (n2 === 0) return "0";
+  if (n2 <= 1) return "1";
+  if (n2 <= 3) return "2-3";
+  if (n2 <= 5) return "4-5";
+  return "6+";
+}
+function normalizeQuestionType(value = "") {
+  const type = lower3(value);
+  if (type === "agree_unsure_disagree" || type === "binary") return "binary";
+  if (type === "rating" || type === "rating_button") return "rating";
+  if (type === "multichoice" || type === "multi_select_toggle" || type === "multiple_choice") return "multichoice";
+  if (type === "quadratic_allocation") return "quadratic";
+  if (type === "freeform" || type === "freeform_text" || type === "text") return "freeform";
+  return type || "freeform";
+}
+function normalizeBinaryValue(value) {
+  const raw = lower3(value);
+  if (["agree", "yes", "true", "1", "support"].includes(raw)) return "agree";
+  if (["disagree", "no", "false", "0", "oppose"].includes(raw)) return "disagree";
+  if (["unsure", "maybe", "unknown", "not_sure", "not sure", "depends"].includes(raw)) return "unsure";
+  return raw;
+}
+function normalizeChoice(value) {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    return safeString2(firstValue(value.value, value.id, value.label, value.text, value.answer));
+  }
+  return safeString2(value);
+}
+function normalizeChoiceList(source = {}) {
+  const values = Array.isArray(source.values) ? source.values : Array.isArray(source.value) ? source.value : Array.isArray(source.answer) ? source.answer : [firstValue(source.value, source.answer, source.choice, source.label)];
+  return [...new Set(values.map(normalizeChoice).map(lower3).filter(Boolean))].sort();
+}
+function answerFromStoredDraft(draft = {}) {
+  if (!draft || typeof draft !== "object" || Array.isArray(draft)) return null;
+  const parsed = safeJsonParse(draft.answerValue, null);
+  const base = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : { value: draft.answerValue || draft.answerLabel };
+  return {
+    ...base,
+    label: base.label || draft.answerLabel || "",
+    questionType: normalizeQuestionType(base.questionType || draft.controlType),
+    controlType: draft.controlType || base.controlType || ""
+  };
+}
+function answerFromAgentInitial(source = {}) {
+  const raw = source && typeof source === "object" && !Array.isArray(source) ? source : {};
+  const initial = raw.initialAnswer ?? raw.initialDraft ?? raw.suggestedAnswer ?? raw.agentDraft ?? raw.originalAnswer ?? raw.previousAnswer ?? raw.draftAnswer;
+  if (initial == null || initial === "") return null;
+  return initial && typeof initial === "object" && !Array.isArray(initial) ? initial : { value: initial };
+}
+function normalizeAnswerForMetric(answer = null, questionType = "") {
+  if (!answer) return null;
+  const source = answer && typeof answer === "object" && !Array.isArray(answer) ? answer : { value: answer };
+  const type = normalizeQuestionType(questionType || source.questionType || source.controlType);
+  const comments = safeString2(source.comments || source.additionalComments || source.reason || source.rationale || source.comment);
+  if (type === "binary") {
+    const value = normalizeBinaryValue(firstValue(source.value, source.answer, source.choice, source.stance, source.label));
+    return value ? { type, value, comments } : { type, comments };
+  }
+  if (type === "rating") {
+    const value = Number(firstValue(source.value, source.rating, source.answer, source.label));
+    return Number.isFinite(value) ? { type, value, comments } : { type, comments };
+  }
+  if (type === "quadratic") {
+    return { type, values: Array.isArray(source.value) ? source.value : [], comments };
+  }
+  if (type === "multichoice") {
+    return { type, values: normalizeChoiceList(source), comments };
+  }
+  const text10 = safeString2(firstValue(source.text, source.value, source.answer, source.label));
+  return { type: "freeform", text: text10, comments };
+}
+function binaryTransition(from = "", to = "") {
+  if (!from || !to) return "unknown";
+  if (from === to) return "same";
+  if (from === "agree" && to === "disagree" || from === "disagree" && to === "agree") return "opposite";
+  if (to === "unsure") return "to_unsure";
+  if (from === "unsure") return "from_unsure";
+  return "changed";
+}
+function buildMultichoiceMetrics(draft = {}, sent = {}) {
+  const draftValues = new Set(Array.isArray(draft.values) ? draft.values : []);
+  const sentValues = new Set(Array.isArray(sent.values) ? sent.values : []);
+  const added = [...sentValues].filter((value) => !draftValues.has(value)).length;
+  const removed = [...draftValues].filter((value) => !sentValues.has(value)).length;
+  const intersection = [...sentValues].filter((value) => draftValues.has(value)).length;
+  const union = (/* @__PURE__ */ new Set([...draftValues, ...sentValues])).size;
+  const jaccard = union ? intersection / union : 1;
+  return {
+    draftCount: draftValues.size,
+    finalCount: sentValues.size,
+    addedCount: added,
+    removedCount: removed,
+    intersectionCount: intersection,
+    jaccardBucket: jaccard === 1 ? "1" : jaccard >= 0.75 ? "0.75-0.99" : jaccard >= 0.5 ? "0.5-0.74" : jaccard > 0 ? "0.01-0.49" : "0"
+  };
+}
+function buildDraftEditMetricSummary({
+  questionType = "",
+  draftAnswer = null,
+  sentAnswer = null
+} = {}) {
+  const type = normalizeQuestionType(questionType);
+  const draft = normalizeAnswerForMetric(draftAnswer, type);
+  const sent = normalizeAnswerForMetric(sentAnswer, type);
+  if (!draft || !sent) return null;
+  const metrics = {
+    questionType: type,
+    answerChanged: false,
+    commentChanged: draft.comments !== sent.comments,
+    draftCommentLengthBucket: textLengthBucket(draft.comments),
+    finalCommentLengthBucket: textLengthBucket(sent.comments),
+    commentLengthDeltaBucket: numericDeltaBucket(safeString2(sent.comments).length - safeString2(draft.comments).length)
+  };
+  if (type === "binary") {
+    metrics.binaryFrom = draft.value || "";
+    metrics.binaryTo = sent.value || "";
+    metrics.binaryTransition = binaryTransition(metrics.binaryFrom, metrics.binaryTo);
+    metrics.answerChanged = metrics.binaryTransition !== "same" && metrics.binaryTransition !== "unknown";
+  } else if (type === "rating") {
+    const delta = Number(sent.value) - Number(draft.value);
+    metrics.ratingFrom = Number.isFinite(Number(draft.value)) ? Number(draft.value) : null;
+    metrics.ratingTo = Number.isFinite(Number(sent.value)) ? Number(sent.value) : null;
+    metrics.ratingDelta = Number.isFinite(delta) ? delta : null;
+    metrics.ratingDirection = !Number.isFinite(delta) || delta === 0 ? "same" : delta > 0 ? "up" : "down";
+    metrics.ratingAbsDeltaBucket = numericDeltaBucket(delta);
+    metrics.answerChanged = metrics.ratingDirection !== "same";
+  } else if (type === "quadratic") {
+    const length = Math.max(draft.values.length, sent.values.length);
+    metrics.changedOptionCount = Array.from({ length }, (_, i) => draft.values[i] !== sent.values[i]).filter(Boolean).length;
+    metrics.answerChanged = metrics.changedOptionCount > 0;
+  } else if (type === "multichoice") {
+    Object.assign(metrics, buildMultichoiceMetrics(draft, sent));
+    metrics.answerChanged = metrics.addedCount > 0 || metrics.removedCount > 0;
+  } else {
+    metrics.draftTextLengthBucket = textLengthBucket(draft.text);
+    metrics.finalTextLengthBucket = textLengthBucket(sent.text);
+    metrics.textLengthDeltaBucket = numericDeltaBucket(safeString2(sent.text).length - safeString2(draft.text).length);
+    metrics.answerChanged = safeString2(draft.text) !== safeString2(sent.text);
+  }
+  metrics.changed = metrics.answerChanged === true || metrics.commentChanged === true;
+  return metrics;
+}
+async function participantRef({ env = {}, telegramUserId = "", sessionSlug = "" } = {}) {
+  const rootSecret = safeString2(env.AGENT_MANAGED_ROOT_SECRET);
+  if (!rootSecret || !telegramUserId || !sessionSlug) return "";
+  const seed = stableJson({
+    purpose: "telegram_draft_edit_metric_participant",
+    rootSecret,
+    telegramUserId,
+    sessionSlug
+  });
+  const digest2 = globalThis.crypto?.subtle && typeof TextEncoder !== "undefined" ? await sha256Hex2(seed) : "";
+  if (digest2) return digest2.slice(0, 24);
+  return stableFingerprint(seed);
+}
+async function prepareDraftEditMetric({ env, telegramUserId, sessionSlug, questionType, draftAnswer, sentAnswer }) {
+  const metrics = buildDraftEditMetricSummary({ questionType, draftAnswer, sentAnswer });
+  if (!metrics) return null;
+  return { metrics, participantRef: await participantRef({ env, telegramUserId, sessionSlug }) };
+}
+async function persistDraftEditMetric({ env, record: record7, finality, revision }) {
+  const { telegramUserId, sessionSlug, questionId: questionId4, draftEditMetric, createdAt } = record7;
+  const slug = sanitizeSessionSlug(sessionSlug);
+  if (!draftEditMetric || !slug || !telegramUserId || !questionId4 || !revision) return false;
+  const fingerprint = stableFingerprint({ telegramUserId, slug, questionId: questionId4, revision });
+  const key = `${DRAFT_EDIT_METRIC_KV_PREFIX}${slug}:${questionIdKeyPart(questionId4)}:${fingerprint}`;
+  const row = {
+    type: "telegram_draft_edit_metric",
+    version: 1,
+    sessionSlug: slug,
+    questionId: questionId4,
+    questionType: draftEditMetric.metrics.questionType,
+    source: "agent_preferences",
+    finality,
+    participantRef: draftEditMetric.participantRef,
+    metrics: draftEditMetric.metrics,
+    createdAt
+  };
+  assertNoSecretShape(row, "Agent draft-edit metric records must not serialize secrets.");
+  await env.AGENT_ACTION_KV.put(key, JSON.stringify(row));
+  return true;
+}
+var DRAFT_EDIT_METRIC_KV_PREFIX;
+var init_agentDraftEditMetrics = __esm({
+  "workers/sessionCorsWorker/agent/agentDraftEditMetrics.mjs"() {
+    init_runtimePrimitives();
+    init_redaction();
+    init_runtimeCore();
+    DRAFT_EDIT_METRIC_KV_PREFIX = "telegram:draft-edit-metric:v1:";
+  }
+});
+
 // workers/sessionCorsWorker/agent/sessionPolicy.mjs
 function sessionAuthorityMode(session = {}) {
   return safeString(session.sessionModeProfile?.authority?.mode);
@@ -64190,45 +64459,50 @@ function ratingButtonValuesForScale(scale = {}) {
   const count2 = Math.min(lastIndex, 20);
   return Array.from({ length: count2 + 1 }, (_, index) => Number((min + (count2 ? Math.round(index * lastIndex / count2) : 0) * step).toPrecision(12)));
 }
-function normalizeQuestionType(value = "") {
-  const normalized = safeString(value).toLowerCase();
-  if (["text", "freeform", "free_response"].includes(normalized)) return QUESTION_TYPES.FREEFORM;
-  if (["agree_unsure_disagree", "agree-disagree", "boolean", "binary", "yes_no", "yes-no"].includes(normalized)) return QUESTION_TYPES.AGREE_UNSURE_DISAGREE;
-  if (normalized === "quadratic") return QUESTION_TYPES.QUADRATIC;
-  if (["rating", "scale", "linear_scale"].includes(normalized)) return QUESTION_TYPES.RATING;
-  if ([
-    "multichoice",
-    "multi_choice",
-    "multi-choice",
-    "multi_select",
-    "multi-select",
-    "multiple_choice",
-    "multiple-choice",
-    "single_choice",
-    "single-choice"
-  ].includes(normalized)) return QUESTION_TYPES.MULTICHOICE;
-  return QUESTION_TYPES.FREEFORM;
+function typeAlias(question) {
+  return safeString(question.questionType || question.type || question.kind || question.responseType).toLowerCase().replace(/[\s-]+/g, "_");
 }
-function normalizeChoiceSelectionMode(question = {}) {
-  const rawType = safeString(question.questionType || question.type).toLowerCase();
-  if (rawType === "single_choice" || rawType === "single-choice" || selectionLimit(question) === 1) {
-    return "single";
-  }
-  return "multi";
+function normalizeQuestionType2(question = {}, fallback = "freeform") {
+  const raw = typeAlias(question);
+  if (["binary", "boolean", "yes_no", "agree_disagree", "agree_unsure_disagree"].includes(raw)) return "binary";
+  if (["rating", "scale", "linear_scale", "rating_button", "number", "numeric"].includes(raw)) return "rating";
+  if (raw === "quadratic") return "quadratic";
+  if (singleChoiceAliases.has(raw) || ["multichoice", "multi_choice", "multiple_choice", "multi_select", "multiselect", "multi_select_toggle"].includes(raw)) return "multichoice";
+  if (["text", "free_response", "freeform"].includes(raw)) return "freeform";
+  return fallback;
 }
-function normalizeOptions(question = {}) {
-  return (Array.isArray(question.options) ? question.options : []).map((option) => safeString(option.label || option.text || option)).filter(Boolean);
+function questionSelectionLimit(question) {
+  return singleChoiceAliases.has(typeAlias(question)) ? 1 : selectionLimit(question);
+}
+function normalizeOptions(question) {
+  const options = question.options || question.answerOptions || question.choices || question.answers;
+  if (!Array.isArray(options)) return [];
+  return options.map((option) => safeString(option && typeof option === "object" ? option.label || option.text || option.value || option.title || option.name : option)).filter(Boolean);
+}
+function agentQuestionFields(question) {
+  const type = normalizeQuestionType2(question);
+  const limit = type === "multichoice" ? questionSelectionLimit(question) : null;
+  const ratingScale = question.ratingScale ?? question.rating_scale;
+  return {
+    type,
+    questionType: type,
+    options: normalizeOptions(question),
+    singleSelect: limit === 1,
+    ...limit > 1 ? { maxSelections: limit } : {},
+    ...type === "rating" ? { scale: ratingScaleFor({ ...question, ratingScale }) } : {},
+    ...type === "quadratic" ? { voiceCredits: question.voiceCredits ?? 99 } : {}
+  };
 }
 function buildAgentQuestionAnswerSchema(question = {}) {
-  const questionType = normalizeQuestionType(question.questionType || question.type);
-  if (questionType === QUESTION_TYPES.AGREE_UNSURE_DISAGREE) {
+  const questionType = normalizeQuestionType2(question);
+  if (questionType === "binary") {
     const values = ["agree", "disagree", "unsure"];
     return {
       questionType: "binary",
       answerSchema: { kind: "choice", values }
     };
   }
-  if (questionType === QUESTION_TYPES.RATING) {
+  if (questionType === "rating") {
     const scale = normalizeAgentRatingScale(question);
     const values = ratingButtonValuesForScale(scale);
     return {
@@ -64242,11 +64516,11 @@ function buildAgentQuestionAnswerSchema(question = {}) {
       }
     };
   }
-  if (questionType === QUESTION_TYPES.QUADRATIC) {
+  if (questionType === "quadratic") {
     return { questionType: "quadratic", answerSchema: { kind: "quadratic", options: normalizeOptions(question), voiceCredits: question.voiceCredits ?? 99 } };
   }
-  if (questionType === QUESTION_TYPES.MULTICHOICE) {
-    const selectionMode = normalizeChoiceSelectionMode(question);
+  if (questionType === "multichoice") {
+    const limit = questionSelectionLimit(question);
     const options = [...new Set(normalizeOptions(question))];
     return {
       questionType: "multichoice",
@@ -64254,8 +64528,8 @@ function buildAgentQuestionAnswerSchema(question = {}) {
         kind: "multichoice",
         options,
         minSelections: 1,
-        maxSelections: selectionMode === "single" ? 1 : Math.min(selectionLimit(question) ?? Infinity, options.length),
-        selectionMode
+        maxSelections: Math.min(limit ?? Infinity, options.length),
+        selectionMode: limit === 1 ? "single" : "multi"
       }
     };
   }
@@ -64264,12 +64538,13 @@ function buildAgentQuestionAnswerSchema(question = {}) {
     answerSchema: { kind: "text", maxChars: 280 }
   };
 }
+var singleChoiceAliases;
 var init_agentAnswerSchema = __esm({
   "workers/sessionCorsWorker/agent/agentAnswerSchema.mjs"() {
     init_answerValue();
     init_ratingScale2();
     init_runtimePrimitives();
-    init_constants2();
+    singleChoiceAliases = /* @__PURE__ */ new Set(["single_select", "single_choice"]);
   }
 });
 
@@ -64284,7 +64559,7 @@ function resolveSurveysAddress(env = {}, session = {}) {
   const address3 = safeString(
     session.surveysAddress
   );
-  if (!ADDRESS_RE.test(address3)) return "";
+  if (!ADDRESS_RE2.test(address3)) return "";
   try {
     return ethers_exports.getAddress(address3);
   } catch {
@@ -64888,7 +65163,7 @@ async function submitAgentResponseOnChain({
     };
   }
 }
-var HASH_ZERO, BYTES32_RE, ADDRESS_RE, SUBMIT_RESPONSES_ABI;
+var HASH_ZERO, BYTES32_RE, ADDRESS_RE2, SUBMIT_RESPONSES_ABI;
 var init_onChainResponses = __esm({
   "workers/sessionCorsWorker/agent/onChainResponses.mjs"() {
     init_transport();
@@ -64902,62 +65177,10 @@ var init_onChainResponses = __esm({
     init_redaction();
     HASH_ZERO = `0x${"0".repeat(64)}`;
     BYTES32_RE = /^0x[0-9a-fA-F]{64}$/;
-    ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
+    ADDRESS_RE2 = /^0x[0-9a-fA-F]{40}$/;
     SUBMIT_RESPONSES_ABI = [
       "function submitResponses(bytes32[] questionIds, bytes32[] responseHashes, bytes32 surveyId, bytes32 surveyResponseHash)"
     ];
-  }
-});
-
-// workers/sessionCorsWorker/agent/runtimeCore.mjs
-function safeAnswerString(value) {
-  if (value === void 0 || value === null) return "";
-  return String(value).trim();
-}
-function firstAnswerValue(...values) {
-  return values.find((value) => safeAnswerString(value) !== "");
-}
-function questionText(question = {}) {
-  return safeString(question.questionText || question.prompt || question.title || "Untitled question");
-}
-function questionId(question = {}) {
-  return safeString(question.questionId || question.id);
-}
-function shortQuestionId(value = "") {
-  const text10 = safeString(value);
-  if (/^0x[0-9a-fA-F]{64}$/.test(text10)) return `${text10.slice(0, 10)}...${text10.slice(-6)}`;
-  return text10.length > 18 ? `${text10.slice(0, 10)}...${text10.slice(-6)}` : text10;
-}
-function questionIdKeyPart(value = "") {
-  return safeString(value).toLowerCase().replace(/%|0x/g, (match) => match === "%" ? "%25" : "0%78");
-}
-function shortAddress(value = "") {
-  const text10 = safeString(value);
-  return ADDRESS_RE2.test(text10) ? `${text10.slice(0, 6)}...${text10.slice(-4)}` : text10;
-}
-var ANSWER_DRAFT_KV_PREFIX, ANSWER_DRAFT_VIEW_KV_PREFIX, AGENT_SKILL_UPDATE_KV_KEY, DEFAULT_GROUP_SESSION_TTL_SECONDS, MAX_WORKER_QUESTION_LIST_PAGES, ADDRESS_RE2, CANONICAL_ANSWER_KINDS;
-var init_runtimeCore = __esm({
-  "workers/sessionCorsWorker/agent/runtimeCore.mjs"() {
-    init_runtimePrimitives();
-    ANSWER_DRAFT_KV_PREFIX = "telegram:answer-draft:";
-    ANSWER_DRAFT_VIEW_KV_PREFIX = "telegram:answer-draft-view:";
-    AGENT_SKILL_UPDATE_KV_KEY = "telegram:agent-skill-update:v1";
-    DEFAULT_GROUP_SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
-    MAX_WORKER_QUESTION_LIST_PAGES = 10;
-    ADDRESS_RE2 = /^0x[0-9a-fA-F]{40}$/;
-    CANONICAL_ANSWER_KINDS = Object.freeze({
-      quadratic: "quadratic",
-      quadratic_allocation: "quadratic",
-      binary: "binary",
-      agree_unsure_disagree: "binary",
-      rating: "rating",
-      rating_button: "rating",
-      multichoice: "multichoice",
-      multi_select_toggle: "multichoice",
-      single_select: "multichoice",
-      freeform: "freeform",
-      freeform_text: "freeform"
-    });
   }
 });
 
@@ -66156,7 +66379,7 @@ var init_registryQuestionCore = __esm({
     DEFAULT_FOREGROUND_CHUNKS = 1;
     DEFAULT_RPC_TIMEOUT_MS = 5e3;
     DEFAULT_PAYLOAD_FETCH_TIMEOUT_MS = 2500;
-    QUESTION_CACHE_PREFIX = "telegram:questions:v7:";
+    QUESTION_CACHE_PREFIX = "telegram:questions:v8:";
     questionMemoryCache = /* @__PURE__ */ new Map();
     QUESTION_PAYLOAD_SKIP = "__questionPayloadSkip";
     STORAGE_BACKENDS2 = Object.freeze({
@@ -66505,20 +66728,6 @@ function skippedQuestionPayload(reason = "session_mismatch") {
 function isSkippedQuestionPayload(value = {}) {
   return value && typeof value === "object" && value[QUESTION_PAYLOAD_SKIP] === true;
 }
-function normalizeOptions2(payload = {}) {
-  const raw = payload.options || payload.answerOptions || payload.choices || payload.answers || [];
-  if (!Array.isArray(raw)) return [];
-  return raw.map((entry2) => safeString(typeof entry2 === "object" ? entry2.label || entry2.text || entry2.value || entry2.title || entry2.name : entry2)).filter(Boolean).slice(0, (payload.questionType || payload.type) === "quadratic" ? Infinity : 20);
-}
-function normalizeQuestionType2(payload = {}, fallback = "freeform") {
-  const raw = lower2(payload.questionType || payload.type || payload.kind || payload.responseType || "freeform").replace(/\s+/g, "_").replace(/-/g, "_");
-  if (["binary", "boolean", "yes_no", "agree_disagree", "agree_unsure_disagree"].includes(raw)) return "binary";
-  if (raw === "quadratic") return "quadratic";
-  if (["rating", "scale", "linear_scale"].includes(raw)) return "rating";
-  if (["multichoice", "multi_choice", "multiple_choice", "multi_select", "single_choice", "single_select"].includes(raw))
-    return "multichoice";
-  return fallback;
-}
 function normalizeQuestionPayloadRoot(payload = {}) {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
   for (const candidate of [
@@ -66548,23 +66757,15 @@ function normalizeQuestionPayload(payload = {}, {
   const visibility = normalizeQuestionVisibility(root);
   const encryption = normalizeQuestionEncryption(payload, visibility);
   const publicPrompt = visibility === "public" ? safeString(root.questionText || root.prompt || root.title || payload.questionText || payload.prompt || payload.title) : "";
-  const type = normalizeQuestionType2(root);
-  const limit = selectionLimit(root);
-  const sharedScale = type === "rating" ? normalizeRatingScale(root) : null;
-  const scale = sharedScale ? { ...sharedScale, step: normalizeAgentRatingScale(root).step } : null;
+  const fields2 = agentQuestionFields(root);
   const normalized = {
     questionId: id2,
     id: id2,
-    questionType: type,
-    type,
-    ...type === "quadratic" ? { voiceCredits: root.voiceCredits ?? 99 } : {},
-    ...scale ? { scale } : {},
+    ...fields2,
     prompt: publicPrompt,
     questionText: publicPrompt,
     title: publicPrompt || (visibility === "public" ? "Untitled question" : "Locked question"),
-    options: visibility === "public" ? normalizeOptions2(root) : [],
-    singleSelect: limit === 1,
-    ...type === "multichoice" && limit > 1 ? { maxSelections: limit } : {},
+    ...visibility === "public" ? { tags: root.tags ?? root.questionTags } : { options: [] },
     visibility,
     ...encryption?.encrypted === true ? { encrypted: true } : {},
     ...encryption?.sbtAddresses?.length ? { requiredSbtAddresses: encryption.sbtAddresses } : {},
@@ -66665,9 +66866,8 @@ async function fetchQuestionPayload({
 }
 var init_registryQuestionPayloads = __esm({
   "workers/sessionCorsWorker/agent/registryQuestionPayloads.mjs"() {
-    init_answerValue();
-    init_ratingScale2();
-    init_ratingScale();
+    init_agentAnswerSchema();
+    init_agentAnswerSchema();
     init_runtimePrimitives();
     init_registryQuestionCore();
     init_registryQuestionSource();
@@ -67372,19 +67572,13 @@ var init_blockedQuestionIds = __esm({
 });
 
 // workers/sessionCorsWorker/agent/agentQuestionProposals.mjs
-function normalizeQuestionType3(value = "") {
-  const type = lower2(value).replace(/_/g, "-");
-  if (type === "agree-disagree" || type === "agree-unsure-disagree") return "binary";
-  if (type === "single-choice") return "multichoice";
-  return SUPPORTED_QUESTION_TYPES.has(type) ? type : "freeform";
-}
 function normalizePrompt(value = "") {
   return safeString(value).replace(/\s+/g, " ").slice(0, 1e3);
 }
 function normalizeQuestionTag(value = "") {
-  return safeString(value).toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9:]+/g, "-").replace(/^-+|-+$/g, "").slice(0, MAX_QUESTION_TAG_LENGTH);
+  return safeString(value).toLowerCase().replace(/&/g, " and ").normalize("NFC").replace(/[^\p{L}\p{M}\p{N}:]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, MAX_QUESTION_TAG_LENGTH);
 }
-function normalizeQuestionTags(value = []) {
+function questionTagLabels(value = []) {
   const source = Array.isArray(value) ? value : safeString(value).split(/[\n,;|#]+/);
   const seen = /* @__PURE__ */ new Set();
   const tags = [];
@@ -67393,9 +67587,12 @@ function normalizeQuestionTags(value = []) {
     const tag2 = normalizeQuestionTag(raw);
     if (!tag2 || seen.has(tag2)) return;
     seen.add(tag2);
-    tags.push(tag2);
+    tags.push(safeString(raw).normalize("NFC").slice(0, MAX_QUESTION_TAG_LENGTH));
   });
   return tags.slice(0, MAX_QUESTION_TAGS);
+}
+function normalizeQuestionTags(value = []) {
+  return questionTagLabels(value).map(normalizeQuestionTag);
 }
 function firstString(...values) {
   return values.find((value) => safeString(value) !== "");
@@ -67489,7 +67686,7 @@ function inferQuestionTags({
   addQuestionTags(tags, keywordTagsFromText(text10));
   return tags.slice(0, MAX_QUESTION_TAGS);
 }
-function normalizeOptions3(value = []) {
+function normalizeOptions2(value = []) {
   return (Array.isArray(value) ? value : []).map((option) => safeString(option).replace(/\s+/g, " ").slice(0, 120)).filter(Boolean).slice(0, 12);
 }
 function normalizeRatingScale2(value = {}) {
@@ -67632,7 +67829,7 @@ function proposedRecordToQuestion(record7 = {}) {
     proposed: true,
     createdAt: safeString(record7.createdAt) || null
   };
-  const options = questionType === "quadratic" && Array.isArray(record7.options) ? record7.options : normalizeOptions3(record7.options);
+  const options = questionType === "quadratic" && Array.isArray(record7.options) ? record7.options : normalizeOptions2(record7.options);
   if (options.length) question.options = options;
   if (questionType === "multichoice" && record7.singleSelect === true) {
     question.singleSelect = true;
@@ -67643,6 +67840,7 @@ function proposedRecordToQuestion(record7 = {}) {
     if (ratingScale) question.ratingScale = ratingScale;
   }
   if (tags.length) question.tags = tags;
+  if (Array.isArray(record7.authoredTags)) question.authoredTags = questionTagLabels(record7.authoredTags);
   if (references.length) question.references = references;
   if (geoRefs.length) question.geoRefs = geoRefs;
   return question;
@@ -67687,6 +67885,7 @@ async function persistAgentProposedQuestion({
   ratingScale = null,
   voiceCredits = 99,
   tags = [],
+  authoredTags = tags,
   references = [],
   geoRefs = [],
   singleSelect = false,
@@ -67698,7 +67897,7 @@ async function persistAgentProposedQuestion({
   const slug = sanitizeSessionSlug(sessionSlug);
   const promptText = normalizePrompt(prompt);
   const type = normalizeQuestionType3(questionType);
-  const normalizedOptions = type === "quadratic" && Array.isArray(options) ? options.map((option) => typeof option === "string" ? option.trim() : option) : normalizeOptions3(options);
+  const normalizedOptions = type === "quadratic" && Array.isArray(options) ? options.map((option) => typeof option === "string" ? option.trim() : option) : normalizeOptions2(options);
   if (type === "quadratic") {
     const reason = validateQuadraticQuestion({ options: normalizedOptions, voiceCredits });
     if (reason) return { ok: false, reason };
@@ -67745,6 +67944,7 @@ async function persistAgentProposedQuestion({
     ...normalizedRatingScale ? { ratingScale: normalizedRatingScale } : {},
     ...type === "multichoice" && singleSelect === true ? { singleSelect: true } : {},
     tags: normalizedTags,
+    authoredTags: questionTagLabels(authoredTags),
     references: normalizedReferences,
     geoRefs: normalizedGeoRefs,
     sessionContext: normalizedSessionContext || null,
@@ -67927,9 +68127,10 @@ function mergeAgentProposedQuestions(questions = [], proposedQuestions = []) {
   }
   return merged;
 }
-var PROPOSED_QUESTION_KV_PREFIX2, PROPOSED_QUESTION_ID_PREFIX, DEFAULT_PROPOSED_QUESTION_TTL_SECONDS, SUPPORTED_QUESTION_TYPES, MAX_QUESTION_TAGS, MAX_QUESTION_TAG_LENGTH, MAX_QUESTION_GEO_REFS, MAX_QUESTION_GEO_ID_LENGTH, MAX_QUESTION_GEO_LABEL_LENGTH, TAG_STOP_WORDS, TAG_RULES;
+var PROPOSED_QUESTION_KV_PREFIX2, PROPOSED_QUESTION_ID_PREFIX, DEFAULT_PROPOSED_QUESTION_TTL_SECONDS, MAX_QUESTION_TAGS, MAX_QUESTION_TAG_LENGTH, MAX_QUESTION_GEO_REFS, MAX_QUESTION_GEO_ID_LENGTH, MAX_QUESTION_GEO_LABEL_LENGTH, TAG_STOP_WORDS, TAG_RULES, normalizeQuestionType3;
 var init_agentQuestionProposals = __esm({
   "workers/sessionCorsWorker/agent/agentQuestionProposals.mjs"() {
+    init_agentAnswerSchema();
     init_ratingScale();
     init_quadraticAllocation();
     init_sessionContext();
@@ -67940,7 +68141,6 @@ var init_agentQuestionProposals = __esm({
     PROPOSED_QUESTION_KV_PREFIX2 = "telegram:proposed-question:";
     PROPOSED_QUESTION_ID_PREFIX = "ceq_";
     DEFAULT_PROPOSED_QUESTION_TTL_SECONDS = 90 * 24 * 60 * 60;
-    SUPPORTED_QUESTION_TYPES = /* @__PURE__ */ new Set(["binary", "freeform", "rating", "multichoice", "quadratic"]);
     MAX_QUESTION_TAGS = 10;
     MAX_QUESTION_TAG_LENGTH = 48;
     MAX_QUESTION_GEO_REFS = 10;
@@ -67985,6 +68185,7 @@ var init_agentQuestionProposals = __esm({
       ["location", /\b(country|city|local|citizen|resident|live in|location)\b/i],
       ["funding", /\b(fund|funding|invest|investor|budget|grant|money|capital)\b/i]
     ]);
+    normalizeQuestionType3 = (type) => normalizeQuestionType2({ type });
   }
 });
 
@@ -68026,12 +68227,10 @@ function normalizePreloadedQuestionRecord(entry2 = {}, {
     ...entry2,
     ...root,
     questionId: id2,
-    questionType: safeString(root.questionType || root.type || entry2.questionType || entry2.type || "freeform"),
-    type: safeString(root.questionType || root.type || entry2.questionType || entry2.type || "freeform"),
+    ...agentQuestionFields({ ...entry2, ...root, questionType: root.questionType || root.type || entry2.questionType || entry2.type }),
     prompt: payloadUnavailable ? "" : prompt,
     questionText: payloadUnavailable ? "" : prompt,
     title: payloadUnavailable ? "Question unavailable" : prompt || (locked7 ? "Locked question" : "Untitled question"),
-    options: Array.isArray(root.options) ? root.options.slice() : Array.isArray(entry2.options) ? entry2.options.slice() : [],
     visibility: payloadUnavailable ? "payload_unavailable" : visibility,
     locked: locked7,
     source,
@@ -68229,6 +68428,7 @@ async function withAgentProposedQuestions(env = {}, sessionSlug = "", result = {
 }
 var init_hostedQuestionNormalization = __esm({
   "workers/sessionCorsWorker/agent/hostedQuestionNormalization.mjs"() {
+    init_agentAnswerSchema();
     init_runtimePrimitives();
     init_agentQuestionProposals();
   }
@@ -68434,245 +68634,6 @@ var init_sessionQuestionLoading = __esm({
     init_runtimeCore();
     init_blockedQuestionIds();
     init_hostedQuestionNormalization();
-  }
-});
-
-// workers/sessionCorsWorker/agent/agentDraftEditMetrics.mjs
-function safeString2(value) {
-  if (value === void 0 || value === null) return "";
-  return String(value).trim();
-}
-function lower3(value) {
-  return safeString2(value).toLowerCase();
-}
-function firstValue(...values) {
-  return values.find((value) => safeString2(value) !== "");
-}
-function bucketNumber(value, thresholds = []) {
-  const n2 = Number(value);
-  if (!Number.isFinite(n2) || n2 <= 0) return "0";
-  for (const threshold of thresholds) {
-    if (n2 <= threshold) return `1-${threshold}`;
-  }
-  const last = thresholds[thresholds.length - 1] || 0;
-  return `${last + 1}+`;
-}
-function textLengthBucket(value = "") {
-  return bucketNumber(safeString2(value).length, [20, 80, 200, 500, 1e3]);
-}
-function numericDeltaBucket(value = 0) {
-  const n2 = Math.abs(Number(value) || 0);
-  if (n2 === 0) return "0";
-  if (n2 <= 1) return "1";
-  if (n2 <= 3) return "2-3";
-  if (n2 <= 5) return "4-5";
-  return "6+";
-}
-function normalizeQuestionType4(value = "") {
-  const type = lower3(value);
-  if (type === "agree_unsure_disagree" || type === "binary") return "binary";
-  if (type === "rating" || type === "rating_button") return "rating";
-  if (type === "multichoice" || type === "multi_select_toggle" || type === "multiple_choice") return "multichoice";
-  if (type === "quadratic_allocation") return "quadratic";
-  if (type === "freeform" || type === "freeform_text" || type === "text") return "freeform";
-  return type || "freeform";
-}
-function normalizeBinaryValue(value) {
-  const raw = lower3(value);
-  if (["agree", "yes", "true", "1", "support"].includes(raw)) return "agree";
-  if (["disagree", "no", "false", "0", "oppose"].includes(raw)) return "disagree";
-  if (["unsure", "maybe", "unknown", "not_sure", "not sure", "depends"].includes(raw)) return "unsure";
-  return raw;
-}
-function normalizeChoice(value) {
-  if (value && typeof value === "object" && !Array.isArray(value)) {
-    return safeString2(firstValue(value.value, value.id, value.label, value.text, value.answer));
-  }
-  return safeString2(value);
-}
-function normalizeChoiceList(source = {}) {
-  const values = Array.isArray(source.values) ? source.values : Array.isArray(source.value) ? source.value : Array.isArray(source.answer) ? source.answer : [firstValue(source.value, source.answer, source.choice, source.label)];
-  return [...new Set(values.map(normalizeChoice).map(lower3).filter(Boolean))].sort();
-}
-function answerFromStoredDraft(draft = {}) {
-  if (!draft || typeof draft !== "object" || Array.isArray(draft)) return null;
-  const parsed = safeJsonParse(draft.answerValue, null);
-  const base = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : { value: draft.answerValue || draft.answerLabel };
-  return {
-    ...base,
-    label: base.label || draft.answerLabel || "",
-    questionType: normalizeQuestionType4(base.questionType || draft.controlType),
-    controlType: draft.controlType || base.controlType || ""
-  };
-}
-function answerFromAgentInitial(source = {}) {
-  const raw = source && typeof source === "object" && !Array.isArray(source) ? source : {};
-  const initial = raw.initialAnswer || raw.initialDraft || raw.suggestedAnswer || raw.agentDraft || raw.originalAnswer || raw.previousAnswer || raw.draftAnswer || null;
-  if (!initial) return null;
-  return initial && typeof initial === "object" && !Array.isArray(initial) ? initial : { value: initial };
-}
-function normalizeAnswerForMetric(answer = null, questionType = "") {
-  if (!answer) return null;
-  const source = answer && typeof answer === "object" && !Array.isArray(answer) ? answer : { value: answer };
-  const type = normalizeQuestionType4(questionType || source.questionType || source.controlType);
-  const comments = safeString2(source.comments || source.additionalComments || source.reason || source.rationale || source.comment);
-  if (type === "binary") {
-    const value = normalizeBinaryValue(firstValue(source.value, source.answer, source.choice, source.stance, source.label));
-    return value ? { type, value, comments } : { type, comments };
-  }
-  if (type === "rating") {
-    const value = Number(firstValue(source.value, source.rating, source.answer, source.label));
-    return Number.isFinite(value) ? { type, value, comments } : { type, comments };
-  }
-  if (type === "quadratic") {
-    return { type, values: Array.isArray(source.value) ? source.value : [], comments };
-  }
-  if (type === "multichoice") {
-    return { type, values: normalizeChoiceList(source), comments };
-  }
-  const text10 = safeString2(firstValue(source.text, source.value, source.answer, source.label));
-  return { type: "freeform", text: text10, comments };
-}
-function binaryTransition(from = "", to = "") {
-  if (!from || !to) return "unknown";
-  if (from === to) return "same";
-  if (from === "agree" && to === "disagree" || from === "disagree" && to === "agree") return "opposite";
-  if (to === "unsure") return "to_unsure";
-  if (from === "unsure") return "from_unsure";
-  return "changed";
-}
-function buildMultichoiceMetrics(draft = {}, sent = {}) {
-  const draftValues = new Set(Array.isArray(draft.values) ? draft.values : []);
-  const sentValues = new Set(Array.isArray(sent.values) ? sent.values : []);
-  const added = [...sentValues].filter((value) => !draftValues.has(value)).length;
-  const removed = [...draftValues].filter((value) => !sentValues.has(value)).length;
-  const intersection = [...sentValues].filter((value) => draftValues.has(value)).length;
-  const union = (/* @__PURE__ */ new Set([...draftValues, ...sentValues])).size;
-  const jaccard = union ? intersection / union : 1;
-  return {
-    draftCount: draftValues.size,
-    finalCount: sentValues.size,
-    addedCount: added,
-    removedCount: removed,
-    intersectionCount: intersection,
-    jaccardBucket: jaccard === 1 ? "1" : jaccard >= 0.75 ? "0.75-0.99" : jaccard >= 0.5 ? "0.5-0.74" : jaccard > 0 ? "0.01-0.49" : "0"
-  };
-}
-function buildDraftEditMetricSummary({
-  questionType = "",
-  draftAnswer = null,
-  sentAnswer = null
-} = {}) {
-  const type = normalizeQuestionType4(questionType);
-  const draft = normalizeAnswerForMetric(draftAnswer, type);
-  const sent = normalizeAnswerForMetric(sentAnswer, type);
-  if (!draft || !sent) return null;
-  const metrics = {
-    questionType: type,
-    answerChanged: false,
-    commentChanged: draft.comments !== sent.comments,
-    draftCommentLengthBucket: textLengthBucket(draft.comments),
-    finalCommentLengthBucket: textLengthBucket(sent.comments),
-    commentLengthDeltaBucket: numericDeltaBucket(safeString2(sent.comments).length - safeString2(draft.comments).length)
-  };
-  if (type === "binary") {
-    metrics.binaryFrom = draft.value || "";
-    metrics.binaryTo = sent.value || "";
-    metrics.binaryTransition = binaryTransition(metrics.binaryFrom, metrics.binaryTo);
-    metrics.answerChanged = metrics.binaryTransition !== "same" && metrics.binaryTransition !== "unknown";
-  } else if (type === "rating") {
-    const delta = Number(sent.value) - Number(draft.value);
-    metrics.ratingFrom = Number.isFinite(Number(draft.value)) ? Number(draft.value) : null;
-    metrics.ratingTo = Number.isFinite(Number(sent.value)) ? Number(sent.value) : null;
-    metrics.ratingDelta = Number.isFinite(delta) ? delta : null;
-    metrics.ratingDirection = !Number.isFinite(delta) || delta === 0 ? "same" : delta > 0 ? "up" : "down";
-    metrics.ratingAbsDeltaBucket = numericDeltaBucket(delta);
-    metrics.answerChanged = metrics.ratingDirection !== "same";
-  } else if (type === "quadratic") {
-    const length = Math.max(draft.values.length, sent.values.length);
-    metrics.changedOptionCount = Array.from({ length }, (_, i) => draft.values[i] !== sent.values[i]).filter(Boolean).length;
-    metrics.answerChanged = metrics.changedOptionCount > 0;
-  } else if (type === "multichoice") {
-    Object.assign(metrics, buildMultichoiceMetrics(draft, sent));
-    metrics.answerChanged = metrics.addedCount > 0 || metrics.removedCount > 0;
-  } else {
-    metrics.draftTextLengthBucket = textLengthBucket(draft.text);
-    metrics.finalTextLengthBucket = textLengthBucket(sent.text);
-    metrics.textLengthDeltaBucket = numericDeltaBucket(safeString2(sent.text).length - safeString2(draft.text).length);
-    metrics.answerChanged = safeString2(draft.text) !== safeString2(sent.text);
-  }
-  metrics.changed = metrics.answerChanged === true || metrics.commentChanged === true;
-  return metrics;
-}
-async function participantRef({ env = {}, telegramUserId = "", sessionSlug = "" } = {}) {
-  const rootSecret = safeString2(env.AGENT_MANAGED_ROOT_SECRET);
-  if (!rootSecret || !telegramUserId || !sessionSlug) return "";
-  const seed = stableJson({
-    purpose: "telegram_draft_edit_metric_participant",
-    rootSecret,
-    telegramUserId,
-    sessionSlug
-  });
-  const digest2 = globalThis.crypto?.subtle && typeof TextEncoder !== "undefined" ? await sha256Hex2(seed) : "";
-  if (digest2) return digest2.slice(0, 24);
-  return stableFingerprint(seed);
-}
-async function persistDraftEditMetric({
-  env = {},
-  telegramUserId = "",
-  sessionSlug = "",
-  questionId: questionId4 = "",
-  questionType = "",
-  draftAnswer = null,
-  sentAnswer = null,
-  source = "",
-  finality = "",
-  createdAt = null
-} = {}) {
-  const kv = env?.AGENT_ACTION_KV;
-  if (!kv || typeof kv.put !== "function") return { ok: false, stored: false, reason: "action_kv_unavailable" };
-  const user = safeString2(telegramUserId);
-  const slug = sanitizeSessionSlug(sessionSlug);
-  const qid = safeString2(questionId4);
-  const metrics = buildDraftEditMetricSummary({ questionType, draftAnswer, sentAnswer });
-  if (!user || !slug || !qid || !metrics) {
-    return { ok: false, stored: false, reason: "draft_edit_metric_incomplete" };
-  }
-  const recordedAt = createdAt || (/* @__PURE__ */ new Date()).toISOString();
-  const participant = await participantRef({ env, telegramUserId: user, sessionSlug: slug });
-  const fingerprint = stableFingerprint({
-    user,
-    slug,
-    qid,
-    source,
-    finality,
-    recordedAt,
-    metrics
-  });
-  const key = `${DRAFT_EDIT_METRIC_KV_PREFIX}${slug}:${questionIdKeyPart(qid)}:${fingerprint}`;
-  const record7 = {
-    type: "telegram_draft_edit_metric",
-    version: 1,
-    sessionSlug: slug,
-    questionId: qid,
-    questionType: metrics.questionType,
-    source: safeString2(source).slice(0, 80),
-    finality: safeString2(finality).slice(0, 80),
-    participantRef: participant,
-    metrics,
-    createdAt: recordedAt
-  };
-  assertNoSecretShape(record7, "Agent draft-edit metric records must not serialize secrets.");
-  await kv.put(key, JSON.stringify(record7));
-  return { ok: true, stored: true, key, metrics };
-}
-var DRAFT_EDIT_METRIC_KV_PREFIX;
-var init_agentDraftEditMetrics = __esm({
-  "workers/sessionCorsWorker/agent/agentDraftEditMetrics.mjs"() {
-    init_runtimePrimitives();
-    init_redaction();
-    init_runtimeCore();
-    DRAFT_EDIT_METRIC_KV_PREFIX = "telegram:draft-edit-metric:v1:";
   }
 });
 
@@ -68882,6 +68843,7 @@ async function executeAgentSubmitRequest({
         onChainAnswer: onChainAnswerFromDraft(draft),
         answerRef: draft.key ? { kind: "telegram_answer_draft", key: draft.key } : null,
         draftProvenance,
+        ...draft.draftEditMetric ? { draftEditMetric: draft.draftEditMetric } : {},
         createdAt
       }
     });
@@ -68936,6 +68898,7 @@ async function executeAgentSubmitRequest({
     answerRef: draft.key ? { kind: "telegram_answer_draft", key: draft.key } : null,
     draftProvenance,
     createdAt,
+    ...draft.draftEditMetric ? { draftEditMetric: draft.draftEditMetric } : {},
     canonicalApiRequest: {
       method: "POST",
       path: "/api/agent/responses/submit-request",
@@ -69327,6 +69290,17 @@ async function persistAgentSubmitRecord({
     submitRequestUserKvKey(storedRecord)
   ].filter((key) => key && key !== canonicalKey);
   await Promise.all(indexKeys.map((key) => kv.put(key, serialized, putOptions)));
+  if (storedRecord.draftEditMetric && storedRecord.onChain?.reason !== "submission_in_progress") {
+    const finality = {
+      submit_queued: "queued",
+      direct_submitted: "submitted",
+      direct_submit_failed: "failed",
+      direct_submit_reconciliation_required: "reconciliation_required"
+    }[storedRecord.status];
+    if (finality) {
+      await persistDraftEditMetric({ env, record: storedRecord, finality, revision: requestId });
+    }
+  }
   return { ok: true, key: canonicalKey, indexKeys };
 }
 async function enqueueAgentSubmitRecord({
@@ -69765,6 +69739,7 @@ async function processAgentSubmitQueueBatch(batch = {}, env = {}) {
 var SUBMIT_REQUEST_KV_PREFIX, SUBMIT_REQUEST_SESSION_KV_PREFIX, SUBMIT_REQUEST_USER_KV_PREFIX, CANONICAL_ANSWER_KV_PREFIX, CANONICAL_ANSWER_SESSION_KV_PREFIX, CANONICAL_ANSWER_USER_KV_PREFIX, SUBMIT_REQUEST_TTL_SECONDS, AGENT_SUBMIT_QUEUE_MESSAGE_TYPE, SUBMIT_QUEUE_MAX_ATTEMPTS, SUBMIT_QUEUE_RETRY_DELAY_SECONDS, SUBMITTED_RESULT_STATUSES, NEWER_REVISIONS_CHECKED;
 var init_agentSubmitQueue = __esm({
   "workers/sessionCorsWorker/agent/agentSubmitQueue.mjs"() {
+    init_agentDraftEditMetrics();
     init_sessionPolicyLoader();
     init_runtimePrimitives();
     init_constants2();
@@ -78405,7 +78380,7 @@ var init_sessionAgentOptOuts = __esm({
 });
 
 // workers/sessionCorsWorker/sessionAgentHistory.js
-var PREFIX2, META_KEY, DELETE_BATCH, ID, ADDRESS4, DAY, GROUP_ID2, MAX_GROUPS, SESSION_AGENT_HISTORY_LIMITS, L4, json5, refuse, text6, count, idOf, sessionAgentHistoryEntry, restoreSessionAgentHistory, isSessionAgentHistoryBackup, listSessionAgentHistory, removeKeys, dispatchSessionAgentHistoryStore;
+var PREFIX2, META_KEY, DELETE_BATCH, ID, ADDRESS4, DAY, GROUP_ID2, MAX_GROUPS, SESSION_AGENT_HISTORY_LIMITS, L4, json5, refuse, text6, count, idOf, sessionAgentHistoryEntry, restoreSessionAgentHistory, isSessionAgentHistoryBackup, listSessionAgentHistory, backupHistoryPosition, readBackupHistory, restoreHistorySegment, removeKeys, dispatchSessionAgentHistoryStore;
 var init_sessionAgentHistory = __esm({
   "workers/sessionCorsWorker/sessionAgentHistory.js"() {
     init_sessionAgent();
@@ -78491,6 +78466,49 @@ var init_sessionAgentHistory = __esm({
         startAfter = page.at(-1)[0];
       }
     };
+    backupHistoryPosition = async (storage) => {
+      const meta = await storage.get(META_KEY);
+      const next = count(meta?.next);
+      const stored = count(meta?.stored);
+      if (stored > next || meta && (meta.next !== next || meta.stored !== stored) || !stored && (await storage.list({ prefix: PREFIX2, limit: 1 })).size) {
+        throw Object.assign(new Error("Chat history index is incomplete."), { status: 409 });
+      }
+      return { through: idOf(next), total: Math.min(L4.stored, stored), deleted: next - stored };
+    };
+    readBackupHistory = async (storage, { through, remaining }) => {
+      if (!ID.test(through) || !Number.isInteger(remaining) || remaining < 1 || remaining > L4.stored) {
+        return refuse(400, "session_agent_history_invalid");
+      }
+      const limit = Math.min(remaining, 256);
+      const encoder12 = new TextEncoder();
+      const entries = [];
+      let bytes3 = 0;
+      let end = PREFIX2 + through + "\0";
+      while (entries.length < limit) {
+        const page = await storage.list({ prefix: PREFIX2, end, reverse: true, limit: Math.min(64, limit - entries.length) });
+        if (!page.size) return refuse(409, "backup_session_changed");
+        for (const [key, entry2] of page) {
+          const row = { id: key.slice(PREFIX2.length), ...entry2 };
+          bytes3 += encoder12.encode(JSON.stringify(row)).length + 1;
+          if (bytes3 > 1024 * 1024 && entries.length) return json5({ ok: true, entries: entries.reverse() });
+          entries.push(row);
+          end = key;
+        }
+      }
+      return json5({ ok: true, entries: entries.reverse() });
+    };
+    restoreHistorySegment = async (transaction, rows, previous, journal) => {
+      const meta = await transaction.get(META_KEY);
+      if (!previous && (meta || (await transaction.list({ prefix: PREFIX2, limit: 1 })).size)) {
+        throw Object.assign(new Error("Chat restore requires an empty target history."), { status: 409 });
+      }
+      if (!previous) await journal(META_KEY);
+      for (const { id: id2, ...entry2 } of rows) {
+        await journal(PREFIX2 + id2);
+        await transaction.put(PREFIX2 + id2, entry2);
+      }
+      await transaction.put(META_KEY, { next: meta?.next ?? Number(rows.at(-1).id), stored: previous + rows.length });
+    };
     removeKeys = async (storage, keys) => {
       let deleted = 0;
       for (let start = 0; start < keys.length; start += DELETE_BATCH) {
@@ -78508,6 +78526,7 @@ var init_sessionAgentHistory = __esm({
     };
     dispatchSessionAgentHistoryStore = async (coordinator, operation, payload = {}) => {
       const storage = coordinator.state.storage;
+      if (operation === "backup") return readBackupHistory(storage, payload);
       if (operation === "add") {
         const entry2 = sessionAgentHistoryEntry(payload.entry);
         if (!entry2) return refuse(400, "session_agent_history_invalid");
@@ -78993,24 +79012,28 @@ var init_sessionBackupCoordinator = __esm({
       const secretAuthority = await coordinator.state.storage.transaction((transaction) => readSessionSecretsAuthority(coordinator, transaction, current.slug));
       const secrets = secretAuthority?.envelope || null;
       if (signer && !isEncryptedSessionSecretsEnvelope(signer.envelope)) fail10("Invalid wrapped authorization signer.", 409);
-      return json8({ ok: true, writeRevision: await coordinator.state.storage.get(STORAGE_BACKUP_REVISION_KEY) || 0, leaseSince, coordinator: {
-        configAuthority: { ...current, config: stripAgentAdmissionFromBackup(current.config) },
-        wrappedSessionKeys: {
-          activeSessionKey: current.activeSessionKey || null,
-          litAuthorizationSigner: signer || null
-        },
-        secrets,
-        // Carried so a restore cannot opt anyone back in to the Session Agent.
-        sessionAgentOptOuts: await listSessionAgentOptOuts(coordinator.state.storage),
-        // And so it cannot put an address back on anyone's exported items.
-        sessionAgentUnattributed: await listSessionAgentUnattributed(coordinator.state.storage),
-        // The chats askers chose to store, each under its own id.
-        sessionAgentHistory: await listSessionAgentHistory(coordinator.state.storage),
-        // The names people gave themselves; a backup is the admins' complete copy.
-        sessionNames: await listSessionNames(coordinator.state.storage),
-        // Passkeys attached to agents' accounts, and agents whose access was ended: a restore keeps both.
-        agentSignInLinks: await listAgentLinks(coordinator.state.storage)
-      } });
+      return json8({
+        ok: true,
+        history: await backupHistoryPosition(coordinator.state.storage),
+        writeRevision: await coordinator.state.storage.get(STORAGE_BACKUP_REVISION_KEY) || 0,
+        leaseSince,
+        coordinator: {
+          configAuthority: { ...current, config: stripAgentAdmissionFromBackup(current.config) },
+          wrappedSessionKeys: {
+            activeSessionKey: current.activeSessionKey || null,
+            litAuthorizationSigner: signer || null
+          },
+          secrets,
+          // Carried so a restore cannot opt anyone back in to the Session Agent.
+          sessionAgentOptOuts: await listSessionAgentOptOuts(coordinator.state.storage),
+          // And so it cannot put an address back on anyone's exported items.
+          sessionAgentUnattributed: await listSessionAgentUnattributed(coordinator.state.storage),
+          // The names people gave themselves; a backup is the admins' complete copy.
+          sessionNames: await listSessionNames(coordinator.state.storage),
+          // Passkeys attached to agents' accounts, and agents whose access was ended: a restore keeps both.
+          agentSignInLinks: await listAgentLinks(coordinator.state.storage)
+        }
+      });
     };
     exportWorkerGroupBackup = async (coordinator, payload) => {
       const slug = resolveCoordinatorSessionSlugStorageKey(payload?.slug);
@@ -79173,7 +79196,7 @@ var init_sessionBackupAuthentication = __esm({
 });
 
 // workers/sessionCorsWorker/sessionBackupImport.js
-var fail11, object3, stable, same2, digest, hashPattern, BACKUP_RESOURCES, temporary, workerUrlFields, workerOrigin, assertEmptyTarget, validateSnapshot, validatePage, importCoordinatorBackupPage;
+var fail11, object3, stable, same2, digest, hashPattern, BACKUP_RESOURCES, MAX_BACKUP_COORDINATOR_BYTES, temporary, workerUrlFields, workerOrigin, assertEmptyTarget, validateSnapshot, validatePage, importCoordinatorBackupPage;
 var init_sessionBackupImport = __esm({
   "workers/sessionCorsWorker/sessionBackupImport.js"() {
     init_sessionSecretsAuthority();
@@ -79206,6 +79229,7 @@ var init_sessionBackupImport = __esm({
     digest = async (bytes3) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes3))].map((v) => v.toString(16).padStart(2, "0")).join("");
     hashPattern = /^[a-f0-9]{64}$/;
     BACKUP_RESOURCES = /* @__PURE__ */ new Set(["docsContext", "questions", "surveys", "responses", "generatedArtifacts", "media", "images"]);
+    MAX_BACKUP_COORDINATOR_BYTES = 32 * 1024 * 1024;
     temporary = { expirationTtl: 7 * 86400 };
     workerUrlFields = [
       "corsWorkerUrl",
@@ -79273,7 +79297,7 @@ var init_sessionBackupImport = __esm({
       for (const people of [snapshot.sessionAgentOptOuts, snapshot.sessionAgentUnattributed]) {
         if (people !== void 0 && (!Array.isArray(people) || !people.every((address3) => canOptOut(address3) && address3 === address3.toLowerCase()) || new Set(people).size !== people.length)) fail11("Invalid backup Session Agent opt-outs.");
       }
-      if (snapshot.sessionAgentHistory !== void 0 && !isSessionAgentHistoryBackup(snapshot.sessionAgentHistory)) {
+      if (snapshot.sessionAgentHistory !== void 0 && !isSessionAgentHistoryBackup(snapshot.sessionAgentHistory) || manifest.historyCount && snapshot.sessionAgentHistory?.length) {
         fail11("Invalid backup Session Agent chats.");
       }
       if (snapshot.sessionNames !== void 0 && !isSessionNamesBackup(snapshot.sessionNames)) fail11("Invalid backup names.");
@@ -79281,12 +79305,14 @@ var init_sessionBackupImport = __esm({
     };
     validatePage = (page, slug) => {
       const m = page?.manifest;
-      if (!object3(m) || m.type !== "ce_session_backup" || m.sessionSlug !== slug || !(m.version === 1 ? m.answerStore === void 0 : m.version === 2 && m.answerStore === ANSWER_STORE_COORDINATOR) || resolveCanonicalWorkerSessionIdHex({ sessionId: m.sessionId }) !== m.sessionId || !hashPattern.test(m.kekFingerprint || "") || m.previousKekFingerprint !== void 0 && !hashPattern.test(m.previousKekFingerprint) || !hashPattern.test(page.archiveId || "") || !hashPattern.test(page.snapshotDigest || "") || !Number.isSafeInteger(page.pageNumber) || page.pageNumber < 0 || typeof m.complete !== "boolean" || !Array.isArray(page.entries) || jsonByteLength(page) > STORAGE_EXPORT_PAGE_LIMITS.encodedBytes || !object3(m.counts) || !["records", "payloads", "owners", "hidden", "bytes"].every((key) => Number.isSafeInteger(m.counts[key]) && m.counts[key] >= 0)) {
+      if (!object3(m) || m.historyCount !== void 0 && (!Number.isSafeInteger(m.historyCount) || m.historyCount < 1 || m.historyCount > SESSION_AGENT_HISTORY_LIMITS.stored) || m.type !== "ce_session_backup" || m.sessionSlug !== slug || !(m.version === 1 ? m.answerStore === void 0 : m.version === 2 && m.answerStore === ANSWER_STORE_COORDINATOR) || resolveCanonicalWorkerSessionIdHex({ sessionId: m.sessionId }) !== m.sessionId || !hashPattern.test(m.kekFingerprint || "") || m.previousKekFingerprint !== void 0 && !hashPattern.test(m.previousKekFingerprint) || !hashPattern.test(page.archiveId || "") || !hashPattern.test(page.snapshotDigest || "") || !Number.isSafeInteger(page.pageNumber) || page.pageNumber < 0 || typeof m.complete !== "boolean" || !Array.isArray(page.entries) || jsonByteLength(page) > STORAGE_EXPORT_PAGE_LIMITS.encodedBytes || !object3(m.counts) || !["records", "payloads", "owners", "hidden", "bytes"].every((key) => Number.isSafeInteger(m.counts[key]) && m.counts[key] >= 0)) {
         fail11("Invalid session backup page.");
       }
       for (const entry2 of page.entries) {
         if (!object3(entry2)) fail11("Invalid backup entry.");
-        if (entry2.kind === "record") {
+        if (entry2.kind === "history") {
+          if (!m.historyCount || !isSessionAgentHistoryBackup(entry2.entries) || !entry2.entries.length) fail11("Invalid backup chat segment.");
+        } else if (entry2.kind === "record") {
           if (!BACKUP_RESOURCES.has(entry2.resource) || !isSafeCloudflareStorageRefId(entry2.id) || !object3(entry2.metadata) || entry2.metadata.id !== entry2.id || entry2.metadata.resource !== entry2.resource || entry2.key !== buildIndexKey({ slug, resource: entry2.resource, id: entry2.id })) fail11("Invalid backup metadata key.");
         } else if (entry2.kind === "owner" || entry2.kind === "hidden") {
           const prefix = `ce-storage-${entry2.kind}:${slug}:`;
@@ -79482,6 +79508,24 @@ var init_sessionBackupImport = __esm({
         const cost = headerForBudget && headerForBudget.nextChunk + 1 === headerForBudget.chunkCount ? headerForBudget.chunkCount + 16 : 4;
         if (budget.remaining < cost + 16) return pending();
         const updates = [];
+        if (entry2.kind === "history") {
+          const previous = progress.historyCount || 0;
+          if (!progress.snapshotReady || previous + entry2.entries.length > manifest.historyCount || previous && entry2.entries.at(-1).id >= progress.historyBefore) fail11("Unexpected backup chat segment.");
+          progress.historyCount = previous + entry2.entries.length;
+          progress.historyBefore = entry2.entries[0].id;
+          progress.counts.written += entry2.entries.length;
+          progress.nextEntry = i + 1;
+          await storage.transaction(async (transaction) => {
+            await restoreHistorySegment(
+              transaction,
+              entry2.entries,
+              previous,
+              (key) => journalBackupImportWrite(transaction, page.archiveId, "durable", key)
+            );
+            await transaction.put(stateKey, progress);
+          });
+          continue;
+        }
         if (entry2.kind === "owner" || entry2.kind === "hidden") {
           await write(index, entry2.key, entry2.value, true);
           progress.observed[entry2.kind === "owner" ? "owners" : "hidden"] += 1;
@@ -79500,7 +79544,8 @@ var init_sessionBackupImport = __esm({
         } else if (entry2.kind === "payload") {
           if (await storage.get(descriptorKey(entry2.id, entry2.target))) fail11("Duplicate backup payload id.");
           if (entry2.chunkCount > STORAGE_EXPORT_PAGE_LIMITS.operations - 64) fail11("This payload exceeds the bounded restore assembly limit.", 413);
-          if (entry2.size > resolveMaxUploadBytes({ env })) fail11("The backup payload exceeds this target\u2019s configured upload limit.", 413);
+          if (entry2.target === "coordinator" && entry2.size > Math.max(MAX_BACKUP_COORDINATOR_BYTES, resolveMaxUploadBytes({ env }))) fail11("Coordinator data exceeds the restore limit.", 413);
+          if (!entry2.target && entry2.size > resolveMaxUploadBytes({ env })) fail11("The backup payload exceeds this target\u2019s configured upload limit.", 413);
           const { metadata } = entry2;
           const header = { id: entry2.id, size: entry2.size, sha256: entry2.sha256, chunkCount: entry2.chunkCount, ...entry2.target ? { target: entry2.target } : {} };
           if (metadata) await stage(`${root}metadata:${entry2.id}`, JSON.stringify(metadata));
@@ -79592,7 +79637,7 @@ var init_sessionBackupImport = __esm({
         await storage.put(stateKey, progress);
       }
       if (manifest.complete) {
-        if (!progress.snapshotReady || progress.pendingPayloads || progress.pendingRecords || !same2(progress.observed, manifest.counts)) fail11("The backup is incomplete; its records or chunks are missing.", 409);
+        if (progress.historyCount !== manifest.historyCount || !progress.snapshotReady || progress.pendingPayloads || progress.pendingRecords || !same2(progress.observed, manifest.counts)) fail11("The backup is incomplete; its records or chunks are missing.", 409);
         const snapshotHeader = progress.chunkedSnapshot ? await storage.get(descriptorKey("coordinator", "coordinator")) : null;
         if (budget.remaining < (snapshotHeader?.chunkCount || 1) + 32) return pending();
         const snapshot = progress.chunkedSnapshot ? JSON.parse(new TextDecoder().decode(await assemble(snapshotHeader))) : JSON.parse(await index.get(`${root}coordinator`) || "null");
@@ -79982,11 +80027,12 @@ var init_resultsAnalysisSample = __esm({
       }
       const selected = selectQuestions(buckets, maxQuestions).sort(([a, left], [b2, right]) => (left.length || Infinity) - (right.length || Infinity) || compare(a, b2));
       for (const [, bucket] of selected) bucket.sort(compareRows);
+      const reachable = selected.length === buckets.size ? participants.size : new Set(selected.flatMap(([, bucket]) => bucket.map((row) => row.participantKey || row))).size;
       const sample = [];
       const usage = /* @__PURE__ */ new Map();
       const questionsWithEvidence = /* @__PURE__ */ new Set();
       let added = true;
-      while (added && sample.length < maxResponses) {
+      for (let round = 0; added && sample.length < maxResponses; round++) {
         added = false;
         for (const [id2, bucket] of selected) {
           if (!bucket.length) continue;
@@ -79999,6 +80045,7 @@ var init_resultsAnalysisSample = __esm({
               fewest = count2;
             }
           }
+          if (round >= 2 && usage.size < reachable && fewest > 0) continue;
           const [row] = bucket.splice(best, 1);
           sample.push(row);
           usage.set(row.participantKey || row, fewest + 1);
@@ -80021,6 +80068,20 @@ var init_resultsAnalysisSample = __esm({
         }
       };
     };
+  }
+});
+
+// workers/sessionCorsWorker/resultsAnalysisDraftLimits.js
+var RESULTS_ANALYSIS_VALUE_CHUNK_CHARS, RESULTS_ANALYSIS_MAX_DRAFT_CHUNKS, RESULTS_ANALYSIS_MAX_DRAFT_CHARS, millionChars, draftTooLargeError;
+var init_resultsAnalysisDraftLimits = __esm({
+  "workers/sessionCorsWorker/resultsAnalysisDraftLimits.js"() {
+    RESULTS_ANALYSIS_VALUE_CHUNK_CHARS = 24e3;
+    RESULTS_ANALYSIS_MAX_DRAFT_CHUNKS = 192;
+    RESULTS_ANALYSIS_MAX_DRAFT_CHARS = RESULTS_ANALYSIS_VALUE_CHUNK_CHARS * RESULTS_ANALYSIS_MAX_DRAFT_CHUNKS;
+    millionChars = (chars, round = Math.ceil) => (round(chars / 1e5) / 10).toFixed(1);
+    draftTooLargeError = (chars, { beforeGeneration = false } = {}) => Object.assign(new Error(
+      (beforeGeneration ? `The AI Views draft already needs ${chars.toLocaleString("en-US")} characters before generation, ` : `AI Views could not be saved: its answers and views come to ${millionChars(chars)} million characters, `) + `over its limit of ${millionChars(RESULTS_ANALYSIS_MAX_DRAFT_CHARS, Math.floor)} million (about 120 people answering 53 questions with long written answers and comments). Hidden questions are left out of AI Views, so hiding long written-answer questions it does not need, then building again, brings it under the limit. The last AI Views is unchanged.`
+    ), { status: 413 });
   }
 });
 
@@ -81112,13 +81173,14 @@ var init_resultsAnalysisAnswerValidation = __esm({
 });
 
 // workers/sessionCorsWorker/resultsAnalysisGeneration.js
-var readCoordinatedResultsAnalysisStatusDefault, reserveCoordinatedResultsAnalysisDefault, finalizeCoordinatedResultsAnalysisDefault, decoder9, ANALYSIS_ARTIFACT_VERSION, SOURCE_VERSION, RESULT_SECTION_ORDER, DEFAULT_RESULTS_ANALYSIS_PROVIDER_TIMEOUT_MS, RESULTS_CONTEXT_CHARS, isObj26, hasOwn6, trim18, lower10, getResultsAnalysisSettings, getCanonicalSessionId, publicDraft, applyCurrentArtifactPolicy, parseRequiredPayload, ENCRYPTED_ENVELOPE_KEYS, encryptedEnvelopeValueHasContent, isBlankFieldValue, isClearedFieldWithLockFlag, valueLooksEncrypted, valueFromAnswerLike, FIELD_MASKS, withoutFieldMask, rowLooksLocked, VALIDATED_QUESTION_TYPES, normalizeQuestionPrompt, normalizeQuestionType5, normalizeAnalysisRatingScale, normalizeSubmittedAt, enabledSectionsFromSettings, normalizeRequestedSections, resolveResultsAnalysisCapability, participantDigest, normalizeQuestionRecord, isNewerResponseRow, normalizeSanitizedRows, toResponseRow, ANSWER_READ_SLICE, ANSWER_READ_SLICE_BYTES, answerSlices, keptAnswer, readWorkerCanonicalResultsAnalysisSource, MIB2, snapshotLimitText, SNAPSHOT_CHANGED, loadWorkerCanonicalResultsAnalysisSource, loadAdminSnapshotResultsAnalysisSource, sourceKindFromBody, resolveResultsAnalysisSource, normalizeProviderResponse, resolveAnalysisAiPayload, callResultsAnalysisProvider, normalizeGeneratedArtifact, buildSourceDescriptor, buildReservationKey, filterDraftForStatus, summarizeReservation, analysisEligibility, summarizeActiveState, summarizeFailureState, buildResultsAnalysisStatusBody, readAnalysisStatus, readResultsAnalysisAdminStatus, readKeptResultsAnalysisDraft, generateResultsAnalysisDraft, maybeTriggerAutomaticResultsAnalysis, runQueuedAutomaticResultsAnalysisJob, normalizedResultsProfile, resolveResultsVisibility, aggregateResultsEnabled, evaluateResultsAnalysisViewerEligibility, readPublishedResultsAnalysisArtifact;
+var readCoordinatedResultsAnalysisStatusDefault, reserveCoordinatedResultsAnalysisDefault, finalizeCoordinatedResultsAnalysisDefault, decoder9, ANALYSIS_ARTIFACT_VERSION, SOURCE_VERSION, RESULT_SECTION_ORDER, DEFAULT_RESULTS_ANALYSIS_PROVIDER_TIMEOUT_MS, RESULTS_CONTEXT_CHARS, isObj26, hasOwn6, trim18, lower10, getResultsAnalysisSettings, getCanonicalSessionId, publicDraft, applyCurrentArtifactPolicy, parseRequiredPayload, ENCRYPTED_ENVELOPE_KEYS, encryptedEnvelopeValueHasContent, isBlankFieldValue, isClearedFieldWithLockFlag, valueLooksEncrypted, valueFromAnswerLike, FIELD_MASKS, withoutFieldMask, rowLooksLocked, VALIDATED_QUESTION_TYPES, normalizeQuestionPrompt, normalizeQuestionType4, normalizeAnalysisRatingScale, normalizeSubmittedAt, enabledSectionsFromSettings, normalizeRequestedSections, resolveResultsAnalysisCapability, participantDigest, normalizeQuestionRecord, isNewerResponseRow, normalizeSanitizedRows, toResponseRow, ANSWER_READ_SLICE, ANSWER_READ_SLICE_BYTES, answerSlices, keptAnswer, readWorkerCanonicalResultsAnalysisSource, MIB2, snapshotLimitText, SNAPSHOT_CHANGED, loadWorkerCanonicalResultsAnalysisSource, loadAdminSnapshotResultsAnalysisSource, sourceKindFromBody, resolveResultsAnalysisSource, normalizeProviderResponse, resolveAnalysisAiPayload, callResultsAnalysisProvider, normalizeGeneratedArtifact, buildSourceDescriptor, buildReservationKey, filterDraftForStatus, summarizeReservation, analysisEligibility, summarizeActiveState, summarizeFailureState, buildResultsAnalysisStatusBody, readAnalysisStatus, readResultsAnalysisAdminStatus, readKeptResultsAnalysisDraft, generateResultsAnalysisDraft, maybeTriggerAutomaticResultsAnalysis, runQueuedAutomaticResultsAnalysisJob, normalizedResultsProfile, resolveResultsVisibility, aggregateResultsEnabled, evaluateResultsAnalysisViewerEligibility, readPublishedResultsAnalysisArtifact;
 var init_resultsAnalysisGeneration = __esm({
   "workers/sessionCorsWorker/resultsAnalysisGeneration.js"() {
     init_aiRequestPolicy();
     init_stringCoercion();
     init_resultsAnalysisSettings();
     init_resultsAnalysisSample();
+    init_resultsAnalysisDraftLimits();
     init_resultsAnalysisPrompt();
     init_resultsAnalysisArtifactValidation();
     init_deployHelperCore();
@@ -81226,7 +81288,7 @@ var init_resultsAnalysisGeneration = __esm({
     };
     VALIDATED_QUESTION_TYPES = /* @__PURE__ */ new Set(["binary", "rating", "multichoice", "quadratic", "freeform"]);
     normalizeQuestionPrompt = (value) => trim18(value).replace(/\s+/g, " ").slice(0, 1200);
-    normalizeQuestionType5 = (value) => trim18(value).slice(0, 64) || "text";
+    normalizeQuestionType4 = (value) => trim18(value).slice(0, 64) || "text";
     normalizeAnalysisRatingScale = (question = {}) => {
       const scale = normalizeRatingScale(question) || DEFAULT_RATING_SCALE;
       const clipLabel = (label) => normalizeQuestionPrompt(label).slice(0, 120);
@@ -81291,7 +81353,7 @@ var init_resultsAnalysisGeneration = __esm({
       if (!isObj26(question)) return null;
       const questionId4 = normalizeQuestionId2(question.questionId || question.questionID || question.id);
       if (!questionId4) return null;
-      const type = normalizeQuestionType5(question.type || question.questionType);
+      const type = normalizeQuestionType4(question.type || question.questionType);
       const scale = type === "rating" ? normalizeAnalysisRatingScale(question) : null;
       return {
         questionId: questionId4,
@@ -81554,6 +81616,8 @@ var init_resultsAnalysisGeneration = __esm({
       const listedVersions = latestOnly ? /* @__PURE__ */ new WeakSet() : null;
       const rows = latestOnly ? await listLatestResponseRows({ index, slug, sessionId: buildSessionIdOf(config), budget }) : await listCloudflareMetadataRows({ index, slug, resource: "responses", budget, strict: true });
       const responseRows = [];
+      const queued = Array.isArray(committedResponses) ? committedResponses : [];
+      const pendingIds = new Set(queued.map((entry2) => trim18(entry2?.metadata?.id)).filter(Boolean));
       let excludedCount = 0;
       let lockedCount = 0;
       for (const slice of answerSlices(rows)) {
@@ -81586,9 +81650,12 @@ var init_resultsAnalysisGeneration = __esm({
           }
           const payload = parseRequiredPayload(await readResponsePayload(metadata));
           responseRows.push(toResponseRow(metadata, keptAnswer(payload, budget), config));
+          if (pendingIds.size) pendingIds.delete(trim18(metadata.id));
         }
       }
-      for (const committed of Array.isArray(committedResponses) ? committedResponses : []) {
+      for (const committed of queued) {
+        const id2 = trim18(committed?.metadata?.id);
+        if (id2 && !pendingIds.has(id2)) continue;
         budget.rows();
         budget.payload(jsonByteLength(committed));
         const metadata = committed?.metadata;
@@ -81598,6 +81665,7 @@ var init_resultsAnalysisGeneration = __esm({
           continue;
         }
         responseRows.push(toResponseRow(metadata, keptAnswer(payload, budget), config));
+        pendingIds.delete(id2);
       }
       const normalized = await normalizeSanitizedRows({ rows: responseRows, questions, slug, config, strictLocked: false, requireKnownQuestion: true, listedVersions });
       if (!normalized.ok) return normalized;
@@ -81943,6 +82011,33 @@ var init_resultsAnalysisGeneration = __esm({
         return { ok: false, status: reservation?.status || 503, jobState: "failed", reservation: summarizeReservation(reservation, requestId), capability, error: reservation?.error || "Results analysis generation is already pending." };
       }
       const generatedAt = new Date(Number(deps?.now?.() || Date.now())).toISOString();
+      const fail14 = async (error) => {
+        const failure4 = { ok: false, ...error, failedAt: generatedAt };
+        await finalize({ env, slug, finalization: { requestId, reservationKey, attemptId: reservation.attemptId, success: false, receipt: failure4 } });
+        return { ...failure4, jobState: "failed", reservation: summarizeReservation(reservation, requestId), capability };
+      };
+      const draftFields = {
+        generatedAt,
+        requestId,
+        trigger,
+        source: {
+          kind: sourceKind,
+          version: Number(SOURCE_VERSION),
+          signature: sourceDescriptor.signature,
+          ...source.counts
+        },
+        sourceSignature: sourceDescriptor.signature,
+        sourceVersion: SOURCE_VERSION,
+        viewSignature,
+        sections,
+        snapshot: source.snapshot,
+        participantWatermark: sourceDescriptor.participantDigests
+      };
+      const minimumChars = JSON.stringify(draftFields).length;
+      if (minimumChars > RESULTS_ANALYSIS_MAX_DRAFT_CHARS) {
+        const error = draftTooLargeError(minimumChars, { beforeGeneration: true });
+        return fail14({ error: error.message, status: error.status, retryable: false });
+      }
       const aiProvenance = resolveAnalysisAiPayload({ config, prompt: "" });
       let providerResult;
       try {
@@ -81965,26 +82060,12 @@ var init_resultsAnalysisGeneration = __esm({
         providerResult = { ok: false, status: 502, error: error?.message || "AI results analysis generation failed." };
       }
       if (!providerResult?.ok) {
-        const failure4 = {
-          ok: false,
+        return fail14({
           error: providerResult?.error || "AI results analysis generation failed.",
           status: providerResult?.status || 502,
           ...providerResult?.retryable === false ? { retryable: false } : {},
-          ...Number.isFinite(providerResult?.retryAfterMs) && providerResult.retryAfterMs > 0 ? { retryAfterMs: providerResult.retryAfterMs } : {},
-          failedAt: generatedAt
-        };
-        await finalize({
-          env,
-          slug,
-          finalization: {
-            requestId,
-            reservationKey,
-            attemptId: reservation.attemptId,
-            success: false,
-            receipt: failure4
-          }
+          ...Number.isFinite(providerResult?.retryAfterMs) && providerResult.retryAfterMs > 0 ? { retryAfterMs: providerResult.retryAfterMs } : {}
         });
-        return { ...failure4, jobState: "failed", reservation: summarizeReservation(reservation, requestId), capability };
       }
       let artifact;
       try {
@@ -81997,30 +82078,10 @@ var init_resultsAnalysisGeneration = __esm({
         });
         artifact = applyCurrentArtifactPolicy(artifact, config);
       } catch (error) {
-        const failure4 = { ok: false, error: error?.message || "AI results analysis output failed validation.", status: 502, retryable: false, failedAt: generatedAt };
-        await finalize({ env, slug, finalization: { requestId, reservationKey, attemptId: reservation.attemptId, success: false, receipt: failure4 } });
-        return { ...failure4, jobState: "failed", reservation: summarizeReservation(reservation, requestId), capability };
+        return fail14({ error: error?.message || "AI results analysis output failed validation.", status: 502, retryable: false });
       }
       const draftId = `sha256:${await sha256Hex(stableCanonicalSerialize({ artifact, source: sourceDescriptor.snapshot, sections }))}`;
-      const draft = {
-        draftId,
-        generatedAt,
-        requestId,
-        trigger,
-        source: {
-          kind: sourceKind,
-          version: Number(SOURCE_VERSION),
-          signature: sourceDescriptor.signature,
-          ...source.counts
-        },
-        sourceSignature: sourceDescriptor.signature,
-        sourceVersion: SOURCE_VERSION,
-        viewSignature,
-        sections,
-        artifact,
-        snapshot: source.snapshot,
-        participantWatermark: sourceDescriptor.participantDigests
-      };
+      const draft = { draftId, ...draftFields, artifact };
       const finalization = await finalize({
         env,
         slug,
@@ -85635,7 +85696,7 @@ __export(sessionWriteCoordinator_exports, {
   settleCoordinatedAuthRateKey: () => settleCoordinatedAuthRateKey,
   withCoordinatedFaucetWalletTurn: () => withCoordinatedFaucetWalletTurn
 });
-var SPONSORED_DEPLOY_RECORD_KEY, STORAGE_LEGACY_SCAN_KEY_PREFIX, STORAGE_LEGACY_OWNER_KEY_PREFIX, LEGACY_SCAN_ROWS_PER_STEP, LEGACY_SCAN_STEPS_PER_UPLOAD, LEGACY_SCAN_PENDING_ERROR, LEGACY_SCAN_FAILED_ERROR, DIRECT_DEPLOY_RECORD_KEY, SPONSORED_FAUCET_RECORD_KEY, SESSION_CONFIG_AUTHORITY_KEY, SESSION_CONFIG_SEEDED_KEY, AUTH_NONCE_ACTIVE_KEY, AUTH_NONCE_USED_KEY, AUTH_RATE_RECORD_KEY, AUTH_RATE_KEY_HOLD_MS, AUTH_RATE_KEY_LEASE_MS, AUTH_RATE_KEY_RE, HOSTED_FAUCET_QUOTA_KEY, FAUCET_WALLET_TURN_KEY, FAUCET_WALLET_TURN_MS, FAUCET_WALLET_RENEW_MS, FAUCET_WALLET_WAIT_MS, FAUCET_WALLET_POLL_MS, CONTEXT_PDF_READING_PREFIX, CONTEXT_PDF_READING_LEASE_MS, CONTEXT_PDF_HAS_READING_PREFIX, SESSION_LINK_READS_KEY, WORKER_GROUP_CAPACITY_META_KEY, WORKER_GROUP_CAPACITY_GROUP_PREFIX, WORKER_GROUP_CAPACITY_MEMBER_PREFIX, RESULTS_ANALYSIS_RECORD_KEY, RESULTS_ANALYSIS_DRAFT_KEY, RESULTS_ANALYSIS_DRAFT_CHUNK_PREFIX, RESULTS_ANALYSIS_AUTO_JOB_KEY, RESULTS_ANALYSIS_UPLOAD_PREFIX, RESULTS_ANALYSIS_UPLOAD_CURSOR_KEY, RESULTS_ANALYSIS_UPLOAD_PRUNE_PAGE, UPLOAD_RECEIPT_PREFIX, UPLOAD_RECEIPT_LEASE_MS, UPLOAD_RECEIPT_RETENTION_MS, uploadReceiptExpiresAt, MAX_UPLOAD_RECEIPTS, uploadCountKey, MAX_ANSWER_VERSIONS, MAX_UPLOAD_QUESTION_IDS, MAX_PRIOR_UPLOAD_TARGETS, MAX_RESULTS_ANALYSIS_REQUESTS, RESULTS_ANALYSIS_VALUE_CHUNK_CHARS, RESULTS_ANALYSIS_MAX_DRAFT_CHUNKS, RESULTS_ANALYSIS_MAX_DRAFT_CHARS, millionChars, draftTooLargeError, RESULTS_ANALYSIS_AUTO_JOB_MAX_BYTES, RESULTS_ANALYSIS_RUNNING_LEASE_MS, RESULTS_ANALYSIS_MAX_THRESHOLD_RECHECKS, RESULTS_ANALYSIS_AUTO_RETRY_DELAYS_MS, RESULTS_ANALYSIS_RETRYABLE_STATUSES, RUNNING_LEASE_MS, MAX_AUTH_NONCE_LIFETIME_MS, AUTH_NONCE_MAC_KEY, MAX_AUTH_RATE_WINDOW_MS, WRAPPED_SESSION_KEY_FIELDS, toTrimmedString10, isObjectRecord, byteLength2, membersChanged, normalizePositiveSafeInteger, normalizeBoundedFutureTimestamp, readActiveAuthNonces, putActiveAuthNonces, SIGNED_AUTH_NONCE_RE, bytesToHex3, hexToBytes2, equalText, signAuthNonce, isBase64url, normalizeWrappedSessionKeyRecord, normalizePublicSessionConfig, withAuthoritativeSessionKey, jsonResponse2, normalizeDeployResult, isTerminalDeployResult, buildDirectDeployTerminalReplay, createAttemptId, workerGroupCapacityGroupKey, workerGroupCapacityMemberKey, WORKER_GROUP_MUTATIONS, WORKER_GROUP_ADMIN_LIST_OPERATIONS, workerGroupBackupPendingKey, PENDING_WORKER_GROUP_OPERATIONS, PENDING_WORKER_GROUP_MEMBER_OPERATIONS, WORKER_GROUP_MEMBER_MUTATIONS, WORKER_GROUP_SECRET_OPERATIONS, WORKER_GROUP_REVOKE_BATCH, NEEDS_EXCLUSIVE_WORKER_GROUP_OPERATION, DEFINITELY_PREWRITE_WORKER_GROUP_CREATE_FAILURES, WORKER_GROUP_INPUT_FIELDS, WORKER_GROUP_INTENT_MAX_BYTES, pickWorkerGroupInput, sameWorkerGroupInput, withoutPendingMutation, workerGroupJoinRefused, workerGroupStateAdmins, sameWorkerGroupAdmin, workerGroupAdminRequired, admitWorkerGroupJoin, normalizeWorkerGroupMutation, resolveInitializedWorkerGroupCapacity, SessionWriteCoordinator, WorkerGroupWriteCoordinator, executeCoordinatedSponsoredDeploy, resolveCoordinatorStub, coordinateResponseUploadReceipt, readResponderHasAnswered, AUTH_STATE_UNAVAILABLE, callAuthStateCoordinator, issueCoordinatedAuthNonce, consumeCoordinatedAuthNonce, callHostedFaucetQuota, reserveCoordinatedHostedFaucet, finalizeCoordinatedHostedFaucet, withCoordinatedFaucetWalletTurn, checkCoordinatedAuthRateLimit, settleCoordinatedAuthRateKey, getOrCreateCoordinatedStorageEnvelopeSessionKey, executeCoordinatedSessionConfigMutation, reserveCoordinatedSponsoredFaucet, finalizeCoordinatedSponsoredFaucet, checkCoordinatedLegacyStorageOwner, readCoordinatedResultsAnalysisStatus, reserveResultsAnalysisCall, reserveCoordinatedResultsAnalysis, finalizeCoordinatedResultsAnalysis, finalizeResultsAnalysisCall, enqueueCoordinatedResultsAnalysisAutoJob;
+var SPONSORED_DEPLOY_RECORD_KEY, STORAGE_LEGACY_SCAN_KEY_PREFIX, STORAGE_LEGACY_OWNER_KEY_PREFIX, LEGACY_SCAN_ROWS_PER_STEP, LEGACY_SCAN_STEPS_PER_UPLOAD, LEGACY_SCAN_PENDING_ERROR, LEGACY_SCAN_FAILED_ERROR, DIRECT_DEPLOY_RECORD_KEY, SPONSORED_FAUCET_RECORD_KEY, SESSION_CONFIG_AUTHORITY_KEY, SESSION_CONFIG_SEEDED_KEY, AUTH_NONCE_ACTIVE_KEY, AUTH_NONCE_USED_KEY, AUTH_RATE_RECORD_KEY, AUTH_RATE_KEY_HOLD_MS, AUTH_RATE_KEY_LEASE_MS, AUTH_RATE_KEY_RE, HOSTED_FAUCET_QUOTA_KEY, FAUCET_WALLET_TURN_KEY, FAUCET_WALLET_TURN_MS, FAUCET_WALLET_RENEW_MS, FAUCET_WALLET_WAIT_MS, FAUCET_WALLET_POLL_MS, CONTEXT_PDF_READING_PREFIX, CONTEXT_PDF_READING_LEASE_MS, CONTEXT_PDF_HAS_READING_PREFIX, SESSION_LINK_READS_KEY, WORKER_GROUP_CAPACITY_META_KEY, WORKER_GROUP_CAPACITY_GROUP_PREFIX, WORKER_GROUP_CAPACITY_MEMBER_PREFIX, RESULTS_ANALYSIS_RECORD_KEY, RESULTS_ANALYSIS_DRAFT_KEY, RESULTS_ANALYSIS_DRAFT_CHUNK_PREFIX, RESULTS_ANALYSIS_AUTO_JOB_KEY, RESULTS_ANALYSIS_UPLOAD_PREFIX, RESULTS_ANALYSIS_UPLOAD_CURSOR_KEY, RESULTS_ANALYSIS_UPLOAD_PRUNE_PAGE, UPLOAD_RECEIPT_PREFIX, UPLOAD_RECEIPT_LEASE_MS, UPLOAD_RECEIPT_RETENTION_MS, uploadReceiptExpiresAt, MAX_UPLOAD_RECEIPTS, uploadCountKey, MAX_ANSWER_VERSIONS, MAX_UPLOAD_QUESTION_IDS, MAX_PRIOR_UPLOAD_TARGETS, MAX_RESULTS_ANALYSIS_REQUESTS, RESULTS_ANALYSIS_AUTO_JOB_MAX_BYTES, RESULTS_ANALYSIS_RUNNING_LEASE_MS, RESULTS_ANALYSIS_MAX_THRESHOLD_RECHECKS, RESULTS_ANALYSIS_AUTO_RETRY_DELAYS_MS, RESULTS_ANALYSIS_RETRYABLE_STATUSES, RUNNING_LEASE_MS, MAX_AUTH_NONCE_LIFETIME_MS, AUTH_NONCE_MAC_KEY, MAX_AUTH_RATE_WINDOW_MS, WRAPPED_SESSION_KEY_FIELDS, toTrimmedString10, isObjectRecord, byteLength2, membersChanged, normalizePositiveSafeInteger, normalizeBoundedFutureTimestamp, readActiveAuthNonces, putActiveAuthNonces, SIGNED_AUTH_NONCE_RE, bytesToHex3, hexToBytes2, equalText, signAuthNonce, isBase64url, normalizeWrappedSessionKeyRecord, normalizePublicSessionConfig, withAuthoritativeSessionKey, jsonResponse2, normalizeDeployResult, isTerminalDeployResult, buildDirectDeployTerminalReplay, createAttemptId, workerGroupCapacityGroupKey, workerGroupCapacityMemberKey, WORKER_GROUP_MUTATIONS, WORKER_GROUP_ADMIN_LIST_OPERATIONS, workerGroupBackupPendingKey, PENDING_WORKER_GROUP_OPERATIONS, PENDING_WORKER_GROUP_MEMBER_OPERATIONS, WORKER_GROUP_MEMBER_MUTATIONS, WORKER_GROUP_SECRET_OPERATIONS, WORKER_GROUP_REVOKE_BATCH, NEEDS_EXCLUSIVE_WORKER_GROUP_OPERATION, DEFINITELY_PREWRITE_WORKER_GROUP_CREATE_FAILURES, WORKER_GROUP_INPUT_FIELDS, WORKER_GROUP_INTENT_MAX_BYTES, pickWorkerGroupInput, sameWorkerGroupInput, withoutPendingMutation, workerGroupJoinRefused, workerGroupStateAdmins, sameWorkerGroupAdmin, workerGroupAdminRequired, admitWorkerGroupJoin, normalizeWorkerGroupMutation, resolveInitializedWorkerGroupCapacity, SessionWriteCoordinator, WorkerGroupWriteCoordinator, executeCoordinatedSponsoredDeploy, resolveCoordinatorStub, coordinateResponseUploadReceipt, readResponderHasAnswered, AUTH_STATE_UNAVAILABLE, callAuthStateCoordinator, issueCoordinatedAuthNonce, consumeCoordinatedAuthNonce, callHostedFaucetQuota, reserveCoordinatedHostedFaucet, finalizeCoordinatedHostedFaucet, withCoordinatedFaucetWalletTurn, checkCoordinatedAuthRateLimit, settleCoordinatedAuthRateKey, getOrCreateCoordinatedStorageEnvelopeSessionKey, executeCoordinatedSessionConfigMutation, reserveCoordinatedSponsoredFaucet, finalizeCoordinatedSponsoredFaucet, checkCoordinatedLegacyStorageOwner, readCoordinatedResultsAnalysisStatus, reserveResultsAnalysisCall, reserveCoordinatedResultsAnalysis, finalizeCoordinatedResultsAnalysis, finalizeResultsAnalysisCall, enqueueCoordinatedResultsAnalysisAutoJob;
 var init_sessionWriteCoordinator = __esm({
   "workers/sessionCorsWorker/sessionWriteCoordinator.js"() {
     init_lib2();
@@ -85662,6 +85723,7 @@ var init_sessionWriteCoordinator = __esm({
     init_contextCard();
     init_contextSourceRoute();
     init_sessionLinkReading();
+    init_resultsAnalysisDraftLimits();
     init_resultsBuildStore();
     init_resultsJobs();
     init_resultsJobRunners();
@@ -85728,13 +85790,6 @@ var init_sessionWriteCoordinator = __esm({
     MAX_UPLOAD_QUESTION_IDS = 1e3;
     MAX_PRIOR_UPLOAD_TARGETS = 8;
     MAX_RESULTS_ANALYSIS_REQUESTS = 24;
-    RESULTS_ANALYSIS_VALUE_CHUNK_CHARS = 24e3;
-    RESULTS_ANALYSIS_MAX_DRAFT_CHUNKS = 192;
-    RESULTS_ANALYSIS_MAX_DRAFT_CHARS = RESULTS_ANALYSIS_VALUE_CHUNK_CHARS * RESULTS_ANALYSIS_MAX_DRAFT_CHUNKS;
-    millionChars = (chars, round = Math.ceil) => (round(chars / 1e5) / 10).toFixed(1);
-    draftTooLargeError = (chars) => Object.assign(new Error(
-      `AI Views could not be saved: its answers and views come to ${millionChars(chars)} million characters, over its limit of ${millionChars(RESULTS_ANALYSIS_MAX_DRAFT_CHARS, Math.floor)} million (about 120 people answering 53 questions with long written answers and comments). Hidden questions are left out of AI Views, so hiding long written-answer questions it does not need, then building again, brings it under the limit. The last AI Views is unchanged.`
-    ), { status: 413 });
     RESULTS_ANALYSIS_AUTO_JOB_MAX_BYTES = 48e3;
     RESULTS_ANALYSIS_RUNNING_LEASE_MS = 14 * 60 * 1e3;
     RESULTS_ANALYSIS_MAX_THRESHOLD_RECHECKS = 2;
@@ -86357,6 +86412,7 @@ ${expiry}`);
       }
       async putResultsAnalysisDraft(storage, draft) {
         const serialized = JSON.stringify(draft || {});
+        if (serialized.length > RESULTS_ANALYSIS_MAX_DRAFT_CHARS) throw draftTooLargeError(serialized.length);
         if (serialized.length <= RESULTS_ANALYSIS_VALUE_CHUNK_CHARS && byteLength2(serialized) < 12e4) {
           const existing2 = await storage.get(RESULTS_ANALYSIS_DRAFT_KEY);
           await this.deleteResultsAnalysisDraftChunks(storage, existing2);
@@ -86367,7 +86423,6 @@ ${expiry}`);
         for (let index = 0; index < serialized.length; index += RESULTS_ANALYSIS_VALUE_CHUNK_CHARS) {
           chunks.push(serialized.slice(index, index + RESULTS_ANALYSIS_VALUE_CHUNK_CHARS));
         }
-        if (chunks.length > RESULTS_ANALYSIS_MAX_DRAFT_CHUNKS) throw draftTooLargeError(serialized.length);
         if (chunks.some((chunk2) => byteLength2(chunk2) >= 12e4)) {
           const error = new Error("Results analysis draft chunk exceeds durable storage limits.");
           error.status = 413;
@@ -102695,6 +102750,7 @@ async function handleServiceCredentialBootstrapRequest({ request, env = {}, crea
 }
 
 // workers/sessionCorsWorker/agent/questions.mjs
+init_agentAnswerSchema();
 init_answerValue();
 init_ratingScale();
 init_submittedResults();
@@ -102873,6 +102929,7 @@ function publicAgentQuestion(question = {}, { session = {} } = {}) {
     ...limit === 1 ? { singleSelect: true } : {},
     ...limit > 1 ? { maxSelections: limit } : {},
     tags,
+    authoredTags: locked7 || unavailable5 ? [] : questionTagLabels(question.authoredTags ?? question.tags ?? question.questionTags),
     answerable: Boolean(questionId4 && prompt && !locked7 && !unavailable5),
     locked: locked7,
     payloadUnavailable: unavailable5,
@@ -103273,9 +103330,8 @@ function geoRefsForCreatedQuestion(question = {}, input = {}) {
   );
 }
 function singleSelectForCreatedQuestion(question = {}) {
-  const type = lower2(question.questionType || question.type);
   const mode = lower2(question.selectionMode || question.selectMode || question.select_mode);
-  return question.singleSelect === true || question.singleChoice === true || question.oneSelectionOnly === true || mode === "single" || type === "single_choice" || type === "single-choice";
+  return questionSelectionLimit(question) === 1 || mode === "single";
 }
 async function handleCreateQuestionsRequest({ env = {}, context = {}, input = {} } = {}) {
   const batch = normalizeCreateQuestionBatch(input);
@@ -103330,6 +103386,7 @@ async function handleCreateQuestionsRequest({ env = {}, context = {}, input = {}
         },
         singleSelect: singleSelectForCreatedQuestion(question),
         tags,
+        authoredTags: question.tags ?? [],
         references,
         geoRefs,
         sessionContext: question.sessionContext || input.sessionContext || input.context || sessionContextFromPolicySession(context.session),
@@ -106449,7 +106506,7 @@ var MIN_TOPIC_MAP_QUESTIONS = 2;
 var MIN_TOPIC_MAP_RESPONSES = 2;
 var MAX_TOPICS = 8;
 var MAX_QUESTIONS_PER_TOPIC = 6;
-var TOPIC_MAP_RESPONSE_REFRESH_FRACTION = 0.15;
+var TOPIC_MAP_CACHE_SECONDS = 3600;
 var STOP_WORDS = /* @__PURE__ */ new Set([
   "able",
   "about",
@@ -106619,13 +106676,12 @@ function semanticTopicForQuestion(question = {}) {
   return matches[0] || null;
 }
 function topicForQuestion(question = {}, session = {}) {
-  const explicit = normalizeTags2(question.tags || question.questionTags || question.generatedTags).filter(tagIsMeaningful);
-  if (explicit.length) {
-    return {
-      topicId: explicit[0],
-      label: titleCaseTag(explicit[0]),
-      source: "question_tag"
-    };
+  const authored = question.authoredTags ?? question.tags ?? question.questionTags ?? [];
+  for (const raw of Array.isArray(authored) ? authored : safeString(authored).split(/[\n,;|]+/)) {
+    const [topicId2] = normalizeTags2([raw]);
+    if (!tagIsMeaningful(topicId2)) continue;
+    const label = safeString(raw).normalize("NFC");
+    return { topicId: topicId2, label: label === topicId2 ? titleCaseTag(topicId2) : label, source: "question_tag" };
   }
   const semantic = semanticTopicForQuestion(question);
   if (semantic) {
@@ -106635,6 +106691,8 @@ function topicForQuestion(question = {}, session = {}) {
       source: "semantic_question_content"
     };
   }
+  const generated = normalizeTags2(question.generatedTags ?? question.tags).find(tagIsMeaningful);
+  if (generated) return { topicId: generated, label: titleCaseTag(generated), source: "inferred_tag" };
   const inferred = inferKeywordTags(question, session);
   const topicId = inferred[0] || "discussion";
   return {
@@ -106706,12 +106764,13 @@ function buildAgentTopicMapSignature({
     questionId: questionId3(question),
     prompt: questionText2(question),
     tags: normalizeTags2(question.tags || question.questionTags || question.generatedTags),
+    authoredTags: question.authoredTags ?? question.tags ?? question.questionTags ?? [],
     type: safeString(question.questionType || question.type || question.controlType)
   })).filter((question) => question.questionId || question.prompt).sort((left, right) => (left.questionId || left.prompt).localeCompare(right.questionId || right.prompt));
   const responseParts = Array.from(recordsByQuestion(records).entries()).map(([qid, item]) => ({
     questionId: qid,
     responseCount: item.responseCount,
-    participantCount: item.participants.size,
+    participants: [...item.participants].sort(),
     latestCreatedAt: item.latestCreatedAt
   })).sort((left, right) => left.questionId.localeCompare(right.questionId));
   const participantIds = new Set((Array.isArray(records) ? records : []).map((record7) => safeString(record7.telegramUserId)).filter(Boolean));
@@ -106720,8 +106779,11 @@ function buildAgentTopicMapSignature({
     responseCount: responseParts.reduce((sum, item) => sum + item.responseCount, 0),
     participantCount: participantIds.size,
     answeredQuestionCount: responseParts.filter((item) => item.responseCount > 0).length,
-    questionFingerprint: stableFingerprint({ classifier: 3, questions: questionParts }),
-    responseFingerprint: stableFingerprint(responseParts)
+    questionFingerprint: stableFingerprint({ classifier: 4, questions: questionParts }),
+    responseFingerprint: stableFingerprint({
+      rows: responseParts,
+      revisions: (Array.isArray(records) ? records : []).map((record7) => stableFingerprint([record7.questionId, record7.telegramUserId, record7.requestId, record7.answerRevision, record7.createdAt])).sort()
+    })
   };
 }
 function buildAgentTopicMap({
@@ -106833,17 +106895,9 @@ function topicMapCacheKey(sessionSlug = "", variantKey = "all") {
   const slug = sanitizeSessionSlug(sessionSlug);
   return `${AGENT_TOPIC_MAP_CACHE_PREFIX}${slug}:${kvKeySafePart2(variantKey || "all")}`;
 }
-function shouldRefreshTopicMap(cached = {}, signature = {}) {
-  const previous = cached.signature && typeof cached.signature === "object" ? cached.signature : {};
-  if (!previous.questionFingerprint || previous.questionFingerprint !== signature.questionFingerprint) return true;
-  if (Number(previous.questionCount || 0) !== Number(signature.questionCount || 0)) return true;
-  if (Number(previous.answeredQuestionCount || 0) !== Number(signature.answeredQuestionCount || 0)) return true;
-  const previousResponses = Number(previous.responseCount || 0);
-  const nextResponses = Number(signature.responseCount || 0);
-  const delta = Math.abs(nextResponses - previousResponses);
-  if (delta === 0) return false;
-  const threshold = previousResponses < 10 ? 1 : Math.max(3, Math.ceil(previousResponses * TOPIC_MAP_RESPONSE_REFRESH_FRACTION));
-  return delta >= threshold;
+function currentTopicMap(cached, signature, generatedAt) {
+  const age = Date.parse(generatedAt) - Date.parse(cached.generatedAt);
+  return age >= 0 && age < TOPIC_MAP_CACHE_SECONDS * 1e3 && cached.signature?.questionFingerprint === signature.questionFingerprint && cached.signature?.responseFingerprint === signature.responseFingerprint;
 }
 async function loadOrBuildAgentTopicMap({
   env = {},
@@ -106871,7 +106925,7 @@ async function loadOrBuildAgentTopicMap({
   }
   const key = topicMapCacheKey(slug, variantKey);
   const cachedRecord = safeJsonParse(await kv.get(key).catch(() => null), null);
-  if (!forceRefresh && cachedRecord?.topicMap && !shouldRefreshTopicMap(cachedRecord, signature)) {
+  if (!forceRefresh && cachedRecord?.topicMap && currentTopicMap(cachedRecord, signature, generatedAt)) {
     return {
       ...cachedRecord.topicMap,
       cache: {
@@ -106907,7 +106961,7 @@ async function loadOrBuildAgentTopicMap({
         ...topicMap,
         cache: null
       }
-    })).catch(() => {
+    }), { expirationTtl: TOPIC_MAP_CACHE_SECONDS }).catch(() => {
     });
   }
   return topicMap;
@@ -108372,7 +108426,7 @@ function normalizePreferenceEntries(input = {}) {
     const initialById = preferences.initialAnswersByQuestionId || preferences.initialDraftsByQuestionId || input.initialAnswersByQuestionId || input.initialDraftsByQuestionId || {};
     return Object.entries(byId).map(([questionId4, answer]) => {
       const initialAnswer = initialById && typeof initialById === "object" && !Array.isArray(initialById) ? initialById[questionId4] : null;
-      if (!initialAnswer) return { questionId: questionId4, answer };
+      if (initialAnswer == null) return { questionId: questionId4, answer };
       const source = answer && typeof answer === "object" && !Array.isArray(answer) ? answer : { value: answer };
       return { questionId: questionId4, answer: { ...source, initialAnswer } };
     });
@@ -108498,7 +108552,6 @@ async function handlePreferencesRequest({ env = {}, context = {}, input = {}, wa
       skipped.push({ questionId: questionId4, reason: "answer_not_understood" });
       continue;
     }
-    if (!shouldSubmit) reviewRequired = true;
     const previousDraft = draftEditOptIn ? await readAnswerDraft({
       env,
       normalized: context.storageContext,
@@ -108542,48 +108595,55 @@ async function handlePreferencesRequest({ env = {}, context = {}, input = {}, wa
       answerLabel: draft.label,
       controlType: draft.controlType
     });
+    if (!shouldSubmit) reviewRequired = true;
     if (draftEditOptIn) {
-      const initialAnswer = answerFromAgentInitial(entry2.answer) || answerFromStoredDraft(previousDraft);
-      if (initialAnswer) {
-        const metric = await persistDraftEditMetric({
+      const draftAnswer = answerFromAgentInitial(entry2.answer) || answerFromStoredDraft(previousDraft);
+      if (draftAnswer) {
+        draftRecord.draftEditMetric = await prepareDraftEditMetric({
           env,
-          telegramUserId: context.storageContext?.user?.telegramUserId,
-          sessionSlug: context.session.sessionSlug,
-          questionId: questionId4,
+          telegramUserId: draftRecord.telegramUserId,
+          sessionSlug: draftRecord.sessionSlug,
           questionType: question.questionType,
-          draftAnswer: initialAnswer,
-          sentAnswer: draft.value,
-          source: "agent_preferences",
-          finality: shouldSubmit ? "submitted" : "draft_saved",
-          // Draft and submission times are server-owned provenance.
-          createdAt: null
-        });
-        draftEditMetrics.push({
-          questionId: questionId4,
-          stored: metric.stored === true,
-          reason: metric.reason || "",
-          changed: metric.metrics?.changed === true,
-          answerChanged: metric.metrics?.answerChanged === true,
-          commentChanged: metric.metrics?.commentChanged === true
-        });
-      } else {
-        draftEditMetrics.push({
-          questionId: questionId4,
-          stored: false,
-          reason: "initial_draft_missing"
+          draftAnswer,
+          sentAnswer: draft.value
         });
       }
     }
-    if (shouldSubmit) {
-      const submit = await persistAgentSubmitRequest({
-        env,
-        normalized: context.storageContext,
-        draft: draftRecord,
-        sessionSlug: context.session.sessionSlug,
-        selectedQuestionId: questionId4,
-        question,
-        createdAt: null
-      });
+    const submit = shouldSubmit ? await persistAgentSubmitRequest({
+      env,
+      normalized: context.storageContext,
+      draft: draftRecord,
+      sessionSlug: context.session.sessionSlug,
+      selectedQuestionId: questionId4,
+      question
+    }) : null;
+    if (draftEditOptIn) {
+      const metrics = draftRecord.draftEditMetric?.metrics;
+      if (!metrics) {
+        draftEditMetrics.push({ questionId: questionId4, stored: false, reason: "initial_draft_missing" });
+      } else if (submit?.replayed) {
+        draftEditMetrics.push({ questionId: questionId4, stored: false, reason: "submit_replayed" });
+      } else {
+        let stored = Boolean(submit?.requestId && submit.status);
+        if (!submit?.requestId) {
+          stored = await persistDraftEditMetric({
+            env,
+            record: { ...draftRecord, createdAt: draftRecord.selectedAt },
+            finality: submit ? "failed" : "draft_saved",
+            revision: [draftRecord.origin.savedAt, draftRecord.editCount, draftRecord.fingerprint, Boolean(submit)]
+          }).catch(() => false);
+        }
+        draftEditMetrics.push({
+          questionId: questionId4,
+          stored,
+          reason: stored ? "" : "metric_not_persisted",
+          changed: metrics.changed,
+          answerChanged: metrics.answerChanged,
+          commentChanged: metrics.commentChanged
+        });
+      }
+    }
+    if (submit) {
       if (!submit.ok) {
         skipped.push({
           questionId: questionId4,
@@ -108604,6 +108664,15 @@ async function handlePreferencesRequest({ env = {}, context = {}, input = {}, wa
   }
   const finalReviewRequired = drafts.length > 0 ? reviewRequired : true;
   const directSubmitIncomplete = submitRequestedCount > 0 && submitted.length < submitRequestedCount;
+  const queued = submitted.filter((item) => item.queued).length;
+  const notes = [];
+  if (submitRequestedCount) {
+    notes.push(`${submitted.length} of ${submitRequestedCount} requested submissions accepted.`);
+    if (queued) notes.push(`${queued} queued. Check their status before reporting completion.`);
+    if (directSubmitIncomplete) notes.push("Check skipped entries. Retry only those marked retryable.");
+  }
+  if (reviewRequired) notes.push("Remaining drafts need explicit user authorization before submission.");
+  if (!notes.length) notes.push("No drafts were saved. Check skipped entries.");
   const payload = {
     ok: !directSubmitIncomplete,
     ...directSubmitIncomplete ? { reason: "direct_submit_incomplete" } : {},
@@ -108616,16 +108685,7 @@ async function handlePreferencesRequest({ env = {}, context = {}, input = {}, wa
     ...submitted.length ? { submitted } : {},
     ...draftEditMetrics.length ? { draftEditMetrics } : {},
     reviewRequired: finalReviewRequired,
-    review: !finalReviewRequired ? {
-      route: "/api/agent/preferences",
-      note: "Authorized submissions were accepted. Check each request status before reporting completion."
-    } : submitted.length ? {
-      route: "/api/agent/preferences",
-      note: "Authorized submissions were accepted; remaining drafts need explicit user authorization before submission."
-    } : {
-      route: "/api/agent/preferences",
-      note: "Drafted preferences are saved for user review. Add submit=true and humanApproved=true only when the user explicitly authorizes direct submission."
-    }
+    review: { route: "/api/agent/preferences", note: notes.join(" ") }
   };
   assertNoSecretShape(payload, "Agent preference response must not serialize secrets.");
   return json12(payload, { status: directSubmitIncomplete ? 422 : 200 });
@@ -113072,13 +113132,14 @@ var exportSessionBackup = async ({ env, slug, expectedAuthority, cursor = "", se
   } catch {
     fail13("Invalid backup cursor. Restart the export.", 400, "backup_cursor_invalid");
   }
-  const chats = Array.isArray(coordinator.sessionAgentHistory) ? coordinator.sessionAgentHistory : [];
-  const historyThrough = parsed.continuation ? String(parsed.continuation.historyThrough || "") : chats.at(-1)?.id || "";
-  const first = Math.max(0, chats.length - SESSION_AGENT_HISTORY_LIMITS.stored);
-  const historyFrom = parsed.continuation ? String(parsed.continuation.historyFrom || "") : chats[first]?.id || "";
-  coordinator.sessionAgentHistory = chats.filter((chat) => chat.id >= historyFrom && chat.id <= historyThrough);
-  if (coordinator.sessionAgentHistory.length > SESSION_AGENT_HISTORY_LIMITS.stored) {
-    fail13("Too many chats in this backup. Restart the export.", 409, "backup_session_changed");
+  const source = {
+    workerBundle: env.CE_BUNDLE_SHA256 || null,
+    kekFingerprint: await recoveryKeyFingerprint(env.CE_STORAGE_ENVELOPE_KEK),
+    ...env.CE_STORAGE_ENVELOPE_PREVIOUS_KEK ? { previousKekFingerprint: await recoveryKeyFingerprint(env.CE_STORAGE_ENVELOPE_PREVIOUS_KEK) } : {}
+  };
+  const history = parsed.continuation?.history || { ...current.body.history, remaining: current.body.history.total };
+  if (history.deleted !== current.body.history.deleted || parsed.continuation && JSON.stringify(parsed.continuation.source) !== JSON.stringify(source)) {
+    fail13("The Worker or chat history changed. Restart the export.", 409, "backup_session_changed");
   }
   const position = parsed.continuation || {
     phase: 0,
@@ -113086,8 +113147,8 @@ var exportSessionBackup = async ({ env, slug, expectedAuthority, cursor = "", se
     lastKey: "",
     chunk: -1,
     pageNumber: 0,
-    historyFrom,
-    historyThrough,
+    history,
+    source,
     coverage: { digest: "0", balance: 0 },
     exportedAt: (/* @__PURE__ */ new Date()).toISOString(),
     writeRevision: current.body.writeRevision,
@@ -113098,10 +113159,17 @@ var exportSessionBackup = async ({ env, slug, expectedAuthority, cursor = "", se
   if (!Number.isSafeInteger(position.coverage?.balance) || !/^[a-f0-9]{1,64}$/.test(position.coverage?.digest || "")) {
     fail13("Backup cursor is obsolete. Restart the export.", 409, "backup_cursor_invalid");
   }
-  const changedSince = (result) => position.writeRevision !== result.body.writeRevision || position.leaseSince !== result.body.leaseSince;
+  const changedSince = (result) => position.writeRevision !== result.body.writeRevision || position.leaseSince !== result.body.leaseSince || history.deleted !== result.body.history.deleted;
   const nextCursor = () => signBackupCursor(storageExportCursor({ prefix, sessionId, continuation: position }), env);
   if (position.configDigest !== await sha256Hex(JSON.stringify(coordinator))) fail13("Session config changed during backup. Restart the export.", 409, "backup_session_changed");
-  const groups = await coordinateWorkerGroupBackup({ env, slug, sessionId, operation: "export", snapshotId: position.groupSnapshotId });
+  const groups = await coordinateWorkerGroupBackup({
+    env,
+    slug,
+    sessionId,
+    operation: "export",
+    snapshotId: position.groupSnapshotId,
+    checkOnly: position.phase > 0
+  });
   if (!groups.ok) fail13(groups.error || "Group backup is unavailable.", groups.status, groups.status === 409 ? "backup_session_changed" : void 0);
   budget.consume(groups.operations || 0);
   position.groupSnapshotId = groups.snapshotId;
@@ -113109,14 +113177,35 @@ var exportSessionBackup = async ({ env, slug, expectedAuthority, cursor = "", se
     position.preparation = (position.preparation || 0) + 1;
     return { ok: true, preparing: true, nextCursor: await nextCursor() };
   }
-  coordinator.workerGroups = groups.snapshot;
-  const snapshotBytes = encoder11.encode(JSON.stringify(coordinator));
-  const snapshotDigest = await digestBytes(snapshotBytes);
-  if (!position.snapshotDigest) position.snapshotDigest = snapshotDigest;
-  position.archiveId = await sha256Hex(`${sessionId}:${position.exportedAt}:${snapshotDigest}`);
+  let chats = [];
+  if (history.remaining) {
+    const result = await callSessionConfigCoordinator({
+      env,
+      slug,
+      path: "session-agent-history/backup",
+      through: history.through,
+      remaining: history.remaining
+    });
+    chats = result.body?.entries;
+    if (!result.ok || !isSessionAgentHistoryBackup(chats) || !chats.length || chats.length > history.remaining) {
+      fail13("Stored chats could not be read. Restart the export.", 409, "backup_session_changed");
+    }
+    if (chats.length < history.total) history.segmented = true;
+  }
+  let snapshotBytes;
+  if (position.phase === 0) {
+    coordinator.workerGroups = groups.snapshot;
+    coordinator.sessionAgentHistory = history.segmented ? [] : chats;
+    snapshotBytes = encoder11.encode(JSON.stringify(coordinator));
+    if (snapshotBytes.length > MAX_BACKUP_COORDINATOR_BYTES) fail13("Coordinator data exceeds the restore limit.", 413);
+    const digest2 = await digestBytes(snapshotBytes);
+    if (position.snapshotDigest && position.snapshotDigest !== digest2) fail13("Session config or groups changed during backup. Restart the export.", 409, "backup_session_changed");
+    position.snapshotDigest = digest2;
+    position.archiveId = await sha256Hex(`${sessionId}:${position.exportedAt}:${digest2}`);
+  }
+  const { snapshotDigest } = position;
   const paths = prefixes(keySlug);
   if (!Number.isSafeInteger(position.phase) || position.phase < 0 || position.phase > 6 || !Number.isSafeInteger(position.chunk) || position.chunk < -1 || !Number.isSafeInteger(position.pageNumber) || position.pageNumber < 0 || typeof position.listCursor !== "string" || position.listCursor.length > 4096 || typeof position.lastKey !== "string" || position.lastKey && position.phase > 0 && !position.lastKey.startsWith(paths[position.phase]) || !position.counts || !["records", "payloads", "owners", "hidden", "bytes"].every((key) => Number.isSafeInteger(position.counts[key]) && position.counts[key] >= 0) || !Number.isFinite(Date.parse(position.exportedAt))) fail13("Invalid backup cursor.", 400, "backup_cursor_invalid");
-  if (position.snapshotDigest !== snapshotDigest) fail13("Session config or groups changed during backup. Restart the export.", 409, "backup_session_changed");
   const manifest = {
     type: "ce_session_backup",
     version: answerStore ? 2 : 1,
@@ -113124,11 +113213,8 @@ var exportSessionBackup = async ({ env, slug, expectedAuthority, cursor = "", se
     sessionSlug: keySlug,
     sessionId,
     exportedAt: position.exportedAt,
-    workerBundle: env.CE_BUNDLE_SHA256 || null,
-    // Conservatively require both bindings: restored active session keys and
-    // older direct wrappers can still depend on the previous KEK.
-    kekFingerprint: await recoveryKeyFingerprint(env.CE_STORAGE_ENVELOPE_KEK),
-    ...env.CE_STORAGE_ENVELOPE_PREVIOUS_KEK ? { previousKekFingerprint: await recoveryKeyFingerprint(env.CE_STORAGE_ENVELOPE_PREVIOUS_KEK) } : {},
+    ...position.source,
+    ...history.segmented ? { historyCount: history.total } : {},
     counts: position.counts,
     complete: false
   };
@@ -113195,7 +113281,19 @@ var exportSessionBackup = async ({ env, slug, expectedAuthority, cursor = "", se
         return finish();
       }
     }
+    if (!history.segmented) history.remaining = 0;
     position.phase = 1;
+  }
+  if (history.segmented && history.remaining) {
+    if (append({ kind: "history", entries: chats })) {
+      history.remaining -= chats.length;
+      history.through = String(Number(chats[0].id) - 1).padStart(12, "0");
+    }
+    if (history.remaining) {
+      position.pageNumber += 1;
+      page.nextCursor = await nextCursor();
+      return finish();
+    }
   }
   outer: while (position.phase < paths.length && rows < STORAGE_EXPORT_PAGE_LIMITS.rows && budget.remaining >= 16) {
     const r2 = position.phase === 5 ? getStorageR2Binding(env) : null;

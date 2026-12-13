@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SessionWriteCoordinator } from './sessionWriteCoordinator.js';
+import { RESULTS_ANALYSIS_MAX_DRAFT_CHARS, SessionWriteCoordinator } from './sessionWriteCoordinator.js';
 import { answerSlices, generateResultsAnalysisDraft, loadWorkerCanonicalResultsAnalysisSource, maybeTriggerAutomaticResultsAnalysis, readResultsAnalysisAdminStatus, runQueuedAutomaticResultsAnalysisJob } from './resultsAnalysisGeneration.js';
 import { buildIndexKey, buildPayloadKey, readStoredCloudflarePayloadsBulk } from './storageRouteExecution.js';
 import { RESULTS_ANALYSIS_SCAN_LIMITS, RESULTS_BUILD_PAYLOAD_BYTES } from './storageScanBudget.js';
@@ -223,6 +223,131 @@ test('stored answers larger than a build reads fail cleanly, naming that limit',
   assert.equal(source.ok, false);
   assert.equal(source.limit, 'payloadBytes');
   assert.match(source.error, /research material included, are larger than the 32 MiB an AI build reads at once\. No report was made/);
+});
+
+const analysisFixture = (history, generateAnalysisArtifact) => {
+  const env = { CE_STORAGE_INDEX_KV: history.index };
+  const values = new Map();
+  const storage = {
+    get: async (key) => structuredClone(values.get(key)),
+    put: async (key, value) => values.set(key, structuredClone(value)),
+    delete: async (key) => values.delete(key),
+    transaction: async (run) => run(storage),
+  };
+  const coordinator = new SessionWriteCoordinator({ storage }, env, {
+    runResultsAnalysisAutoJob: (args) => runQueuedAutomaticResultsAnalysisJob({
+      ...args, deps: { ...args.deps, getSessionConfig: async () => config, generateAnalysisArtifact },
+    }),
+  });
+  const generate = (requestId) => generateResultsAnalysisDraft({
+    env, config, slug: 'session-a', body: { requestId, refresh: true, source: { kind: 'worker-canonical' } },
+    deps: {
+      generateAnalysisArtifact,
+      reserveCoordinatedResultsAnalysis: ({ reservation }) => coordinator.reserveResultsAnalysis(reservation),
+      finalizeCoordinatedResultsAnalysis: ({ finalization }) => coordinator.finalizeResultsAnalysis(finalization),
+    },
+  });
+  return { coordinator, env, generate };
+};
+
+test('AI Views checks guaranteed overflow after reuse and still checks actual output at the ceiling', async () => {
+  const history = readableHistory(0);
+  let calls = 0;
+  let overview = 'A synthesis.';
+  const { coordinator, generate } = analysisFixture(history, async () => {
+    calls++;
+    return { ok: true, value: { breakdown: { summary: { overview } } } };
+  });
+  // Keep identities, timestamps and request ID lengths fixed, so every
+  // added ASCII character increases the stored draft by exactly one.
+  const people = 1200;
+  const write = (extraChars) => {
+    for (let i = 0; i < people; i++) {
+      const extra = Math.floor(extraChars / people) + Number(i < extraChars % people);
+      history.put('responses', `answer-${i}`, {
+        ...history.identity, questionId: 'q1', answer: 'x'.repeat(3200 + extra),
+      }, { responder: `person-${i}` });
+    }
+  };
+  write(0);
+  assert.equal((await generate('a')).ok, true);
+  const before = await coordinator.readResultsAnalysisDraft();
+  const room = RESULTS_ANALYSIS_MAX_DRAFT_CHARS - JSON.stringify(before).length;
+  assert.ok(room > 0);
+  write(room);
+  calls = 0;
+  const fits = await generate('b');
+  assert.equal(fits.ok, true, fits.error);
+  assert.equal(calls, 1);
+  const stored = await coordinator.readResultsAnalysisDraft();
+  assert.equal(JSON.stringify(stored).length, RESULTS_ANALYSIS_MAX_DRAFT_CHARS);
+
+  overview += ' Another sentence.';
+  const overAfterGeneration = await generate('c');
+  assert.equal(overAfterGeneration.status, 413);
+  assert.equal(calls, 2, 'only the actual output makes this draft too large');
+
+  // The snapshot alone still fits. Its participant watermark and required
+  // fields already push the draft over the limit before any model output.
+  const added = JSON.stringify(stored.artifact).length + 1000;
+  assert.ok(JSON.stringify(stored.snapshot).length + added < RESULTS_ANALYSIS_MAX_DRAFT_CHARS);
+  write(room + added);
+  calls = 0;
+  for (const requestId of ['d', 'e']) {
+    const result = await generate(requestId);
+    assert.equal(result.status, 413);
+    assert.equal(result.retryable, false);
+    assert.match(result.error, /before generation/);
+    assert.equal(calls, 0);
+    const state = await coordinator.readResultsAnalysisStatus();
+    assert.equal(state.active, null);
+    assert.equal(state.lastFailure.status, 413);
+    assert.equal(state.lastGood.draftId, fits.draft.draftId);
+  }
+  assert.equal((await generate('b')).draft.draftId, fits.draft.draftId, 'a completed request is still reusable');
+  assert.equal(calls, 0);
+});
+
+test('an indexed queued answer costs one row at the exact limit and does not pause automatic jobs', async () => {
+  const history = readableHistory(RESULTS_ANALYSIS_SCAN_LIMITS.rows - 1);
+  const slug = 'session-a';
+  let calls = 0;
+  const { coordinator, env } = analysisFixture(history, async () => {
+    calls++;
+    return { ok: true, value: { breakdown: { summary: { overview: 'A synthesis.' } } } };
+  });
+  const id = `response-${RESULTS_ANALYSIS_SCAN_LIMITS.rows - 2}`;
+  const stored = JSON.parse(await history.index.get(buildPayloadKey({ slug, id })));
+  const overlay = { metadata: stored.metadata, payload: JSON.parse(Buffer.from(stored.payloadBase64url, 'base64url')) };
+  const manual = await loadWorkerCanonicalResultsAnalysisSource({ env, slug, config });
+  assert.equal(manual.ok, true, manual.error);
+  await coordinator.enqueueResultsAnalysisAutoJob({ slug, requestId: 'auto-upload:visible', committedResponses: [overlay] });
+  const result = await coordinator.runQueuedResultsAnalysisAutoJob();
+  assert.equal(result.ok, true, result.error);
+  assert.equal(calls, 1);
+  assert.deepEqual(result.draft.snapshot, manual.snapshot);
+  await coordinator.enqueueResultsAnalysisAutoJob({ slug, requestId: 'auto-upload:next' });
+  const next = await coordinator.runQueuedResultsAnalysisAutoJob();
+  assert.equal(next.reason, 'threshold_not_met');
+  assert.equal(calls, 1);
+
+  const fresh = { ...overlay, metadata: { ...stored.metadata, id: 'new-revision', createdAt: '2026-10-01T00:00:00Z' } };
+  const over = await loadWorkerCanonicalResultsAnalysisSource({ env, slug, config, committedResponses: [fresh] });
+  assert.equal(over.limit, 'rows', 'a new revision of the same answer is a distinct stored version');
+});
+
+test('a new queued revision fills a lagging listing until the full stored answer is visible', async () => {
+  const history = readableHistory();
+  const metadata = { id: 'new-revision', responder: `0x${'1'.padStart(40, '0')}`, createdAt: '2026-10-01T00:00:00Z' };
+  const payload = { ...history.identity, questionId: 'q1', answer: 'Updated' };
+  const load = () => loadWorkerCanonicalResultsAnalysisSource({
+    env: { CE_STORAGE_INDEX_KV: history.index }, slug: 'session-a', config, committedResponses: [{ metadata, payload }],
+  });
+  const before = await load();
+  assert.deepEqual(before.snapshot.responses.map(({ answer }) => answer).sort(), ['Updated', 'View 1', 'View 2']);
+  history.put('responses', metadata.id, { ...payload, answer: 'Updated in full' }, metadata);
+  const after = await load();
+  assert.deepEqual(after.snapshot.responses.map(({ answer }) => answer).sort(), ['Updated in full', 'View 1', 'View 2']);
 });
 
 test('automatic analysis reuses one complete source and one scan budget through generation', async () => {

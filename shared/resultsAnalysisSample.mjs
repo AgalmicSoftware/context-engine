@@ -56,8 +56,8 @@ const selectQuestions = (buckets, limit) => {
 };
 
 // Eligibility and winning revisions belong to the source. Here each question
-// gets a turn, starting with scarce evidence. Prefer the least represented
-// remaining person on each turn. This balances voices, not survey frequencies.
+// gets up to two answers before the remaining slots prioritize new voices.
+// Once everyone reachable has a turn, fill the remaining slots evenly.
 // An anonymous browser row represents one distinct respondent, as before.
 export const sampleResultsAnalysis = (questionIds, rows) => {
   const { maxQuestions, maxResponses } = RESULTS_ANALYSIS_INPUT_LIMITS;
@@ -75,11 +75,16 @@ export const sampleResultsAnalysis = (questionIds, rows) => {
     .sort(([a, left], [b, right]) => (left.length || Infinity) - (right.length || Infinity) || compare(a, b));
   for (const [, bucket] of selected) bucket.sort(compareRows);
 
+  // Count only people reachable through the selected questions. When a
+  // question is omitted, some people may be absent from every bucket.
+  const reachable = selected.length === buckets.size
+    ? participants.size
+    : new Set(selected.flatMap(([, bucket]) => bucket.map((row) => row.participantKey || row))).size;
   const sample = [];
   const usage = new Map();
   const questionsWithEvidence = new Set();
   let added = true;
-  while (added && sample.length < maxResponses) {
+  for (let round = 0; added && sample.length < maxResponses; round++) {
     added = false;
     for (const [id, bucket] of selected) {
       if (!bucket.length) continue;
@@ -92,6 +97,7 @@ export const sampleResultsAnalysis = (questionIds, rows) => {
           fewest = count;
         }
       }
+      if (round >= 2 && usage.size < reachable && fewest > 0) continue;
       const [row] = bucket.splice(best, 1);
       sample.push(row);
       usage.set(row.participantKey || row, fewest + 1);

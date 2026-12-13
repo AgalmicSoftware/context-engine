@@ -598,9 +598,10 @@ Admin test panel:
 - Analysis input version 2 keeps the stored artifact format. After eligibility
   checks, the Worker and browser select up to 80 questions. Above that limit
   each pick reaches the most additional people, with ties broken by response
-  count and then question ID. Only then do questions take turns, starting
-  with those that have few answers. Each turn favors people represented least
-  so far. The sample holds at most 420 responses. Each question carries
+  count and then question ID. Each selected question gets up to two
+  responses first. The sampler then prioritizes people still missing from
+  the sample before filling remaining places in rounds. The sample holds
+  at most 420 responses. Each question carries
   its prompt once, up to 1,200 characters. The counts describe the sample
   (`participants`, `responses`, `questionsWithEvidence`) and eligible totals
   (`totalParticipants`, `totalResponses`, `totalQuestions`). Use the full
@@ -610,6 +611,9 @@ Admin test panel:
   cannot stand in for it. A failed job status read also reports an error.
   The viewer keeps the last successful report while it retries. The Worker
   cancels outstanding provider requests when their time budget expires.
+  If the answers alone would put the draft over 4,608,000 characters,
+  generation stops before the first model call. The Worker checks the
+  finished draft again before saving it.
 - Debate atlases are built apart from the generated Results views.
   `POST /admin/debate-atlas/build` (signed admin action `debate-atlas/build`)
   accepts any session admin (the creator, the co-admins in `adminAddresses`,
@@ -738,7 +742,9 @@ Admin test panel:
 - Automatic generated-results work is durable background work only for
   Worker-canonical Cloudflare storage. The Worker counts authoritative submitted
   distinct participants since the last successful run, defaults to threshold
-  `10`, and queues SessionWriteCoordinator alarm work. It does not rely on
+  `10`, and queues SessionWriteCoordinator alarm work. When the queue and
+  storage both contain the same response ID, the stored copy takes
+  precedence and counts once toward the scan limits. The Worker does not rely on
   browser snapshots, does not use `waitUntil` for provider work, and does not
   run for registry/Arweave profiles. A temporary failure (`408`, `425`, `429`,
   `500`, `502`, `503`, or `504`, including a provider timeout) keeps the job queued and retries it
@@ -1601,15 +1607,22 @@ data and are excluded. Legacy plaintext session secrets must first be saved
 through the encrypted secret workflow.
 
 Each export pins the most recent 5,000 Session Agent chats, even when a
-previous download has delayed pruning. A resumed import rebuilds the chat
-index from restored messages before accepting another exchange.
+previous download has delayed pruning. Small histories stay in the
+coordinator snapshot. Larger ones have a manifest `historyCount` and
+separate `history` entries, with the newest batch first. Use a Worker with
+support for these entries when restoring them. It checks the order and
+total and saves each batch together with the restore position. Older
+archives with inline history remain readable. New coordinator snapshots
+are capped at 32 MiB, separate from the per-file upload setting. For older
+snapshots the importer also honors a higher configured upload limit.
 
 The export cursor tracks which indexed payloads have been written. Before
 completing, the Worker checks their count and a combined digest of their IDs
 against the exported records. An unrelated payload cannot make up for a missing
 one. If a required payload is missing or a chunked payload changes on resume,
 the export stops with HTTP 503 and `backup_session_changed`. Restart downloads
-begun with an older cursor format. Completed archives use the same format.
+begun with an older cursor format. A change to the Worker bundle or recovery
+key fingerprints between pages also requires a fresh export.
 
 Pause session writes while downloading a backup. Config or group changes
 between pages abort the export with HTTP 409 and `reason: backup_session_changed`.

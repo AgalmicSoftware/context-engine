@@ -61,7 +61,7 @@ const BINARY_VOTES = Object.freeze({
  * polisReportAnswers.ts readReportAnswer): legacy spellings and numeric text
  * count, anything else is not an answer. Returns undefined when invalid.
  */
-const validValue = (question, entry) => {
+export const validValue = (question, entry) => {
   const payloadType = text(entry?.payload?.type);
   if (payloadType && payloadType !== question.type) return undefined;
   const value = rawValue(entry);

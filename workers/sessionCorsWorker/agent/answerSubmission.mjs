@@ -183,6 +183,7 @@ async function executeAgentSubmitRequest({
         onChainAnswer: onChainAnswerFromDraft(draft),
         answerRef: draft.key ? { kind: 'telegram_answer_draft', key: draft.key } : null,
         draftProvenance,
+        ...(draft.draftEditMetric ? { draftEditMetric: draft.draftEditMetric } : {}),
         createdAt,
       },
     });
@@ -229,6 +230,7 @@ async function executeAgentSubmitRequest({
     answer: { label: safeString(draft.answerLabel), value: safeString(draft.answerValue), controlType: safeString(draft.controlType) },
     answerRef: draft.key ? { kind: 'telegram_answer_draft', key: draft.key } : null,
     draftProvenance, createdAt,
+    ...(draft.draftEditMetric ? { draftEditMetric: draft.draftEditMetric } : {}),
     canonicalApiRequest: { method: 'POST', path: '/api/agent/responses/submit-request',
       body: { session: slug, questionId: qid, answerRef: 'telegram_private_answer_ref', idempotencyKey } },
   };

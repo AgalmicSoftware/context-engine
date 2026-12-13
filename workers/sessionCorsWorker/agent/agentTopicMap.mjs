@@ -8,7 +8,7 @@ const MIN_TOPIC_MAP_QUESTIONS = 2;
 const MIN_TOPIC_MAP_RESPONSES = 2;
 const MAX_TOPICS = 8;
 const MAX_QUESTIONS_PER_TOPIC = 6;
-const TOPIC_MAP_RESPONSE_REFRESH_FRACTION = 0.15;
+const TOPIC_MAP_CACHE_SECONDS = 3600;
 
 const STOP_WORDS = new Set([
   'able', 'about', 'after', 'again', 'against', 'agent', 'agents', 'allow', 'also',
@@ -137,13 +137,14 @@ function semanticTopicForQuestion(question = {}) {
 }
 
 function topicForQuestion(question = {}, session = {}) {
-  const explicit = normalizeTags(question.tags || question.questionTags || question.generatedTags).filter(tagIsMeaningful);
-  if (explicit.length) {
-    return {
-      topicId: explicit[0],
-      label: titleCaseTag(explicit[0]),
-      source: 'question_tag',
-    };
+  // Public projections also carry inferred search tags. Only author labels
+  // override a content rule. Keep the original Unicode display text.
+  const authored = question.authoredTags ?? question.tags ?? question.questionTags ?? [];
+  for (const raw of Array.isArray(authored) ? authored : safeString(authored).split(/[\n,;|]+/)) {
+    const [topicId] = normalizeTags([raw]);
+    if (!tagIsMeaningful(topicId)) continue;
+    const label = safeString(raw).normalize('NFC');
+    return { topicId, label: label === topicId ? titleCaseTag(topicId) : label, source: 'question_tag' };
   }
   const semantic = semanticTopicForQuestion(question);
   if (semantic) {
@@ -153,6 +154,8 @@ function topicForQuestion(question = {}, session = {}) {
       source: 'semantic_question_content',
     };
   }
+  const generated = normalizeTags(question.generatedTags ?? question.tags).find(tagIsMeaningful);
+  if (generated) return { topicId: generated, label: titleCaseTag(generated), source: 'inferred_tag' };
   const inferred = inferKeywordTags(question, session);
   const topicId = inferred[0] || 'discussion';
   return {
@@ -229,6 +232,7 @@ export function buildAgentTopicMapSignature({
       questionId: questionId(question),
       prompt: questionText(question),
       tags: normalizeTags(question.tags || question.questionTags || question.generatedTags),
+      authoredTags: question.authoredTags ?? question.tags ?? question.questionTags ?? [],
       type: safeString(question.questionType || question.type || question.controlType),
     }))
     .filter((question) => question.questionId || question.prompt)
@@ -237,7 +241,7 @@ export function buildAgentTopicMapSignature({
     .map(([qid, item]) => ({
       questionId: qid,
       responseCount: item.responseCount,
-      participantCount: item.participants.size,
+      participants: [...item.participants].sort(),
       latestCreatedAt: item.latestCreatedAt,
     }))
     .sort((left, right) => left.questionId.localeCompare(right.questionId));
@@ -247,8 +251,12 @@ export function buildAgentTopicMapSignature({
     responseCount: responseParts.reduce((sum, item) => sum + item.responseCount, 0),
     participantCount: participantIds.size,
     answeredQuestionCount: responseParts.filter((item) => item.responseCount > 0).length,
-    questionFingerprint: stableFingerprint({ classifier: 3, questions: questionParts }),
-    responseFingerprint: stableFingerprint(responseParts),
+    questionFingerprint: stableFingerprint({ classifier: 4, questions: questionParts }),
+    responseFingerprint: stableFingerprint({
+      rows: responseParts,
+      revisions: (Array.isArray(records) ? records : []).map(record =>
+        stableFingerprint([record.questionId, record.telegramUserId, record.requestId, record.answerRevision, record.createdAt])).sort(),
+    }),
   };
 }
 
@@ -377,21 +385,11 @@ function topicMapCacheKey(sessionSlug = '', variantKey = 'all') {
   return `${AGENT_TOPIC_MAP_CACHE_PREFIX}${slug}:${kvKeySafePart(variantKey || 'all')}`;
 }
 
-function shouldRefreshTopicMap(cached = {}, signature = {}) {
-  const previous = cached.signature && typeof cached.signature === 'object' ? cached.signature : {};
-  if (!previous.questionFingerprint || previous.questionFingerprint !== signature.questionFingerprint) return true;
-  if (Number(previous.questionCount || 0) !== Number(signature.questionCount || 0)) return true;
-  if (Number(previous.answeredQuestionCount || 0) !== Number(signature.answeredQuestionCount || 0)) return true;
-  const previousResponses = Number(previous.responseCount || 0);
-  const nextResponses = Number(signature.responseCount || 0);
-  const delta = Math.abs(nextResponses - previousResponses);
-  if (delta === 0) return false;
-  // For tiny sessions every new response can materially change the map. For larger
-  // sessions, avoid rebuilding until the aggregate data has moved enough to matter.
-  const threshold = previousResponses < 10
-    ? 1
-    : Math.max(3, Math.ceil(previousResponses * TOPIC_MAP_RESPONSE_REFRESH_FRACTION));
-  return delta >= threshold;
+function currentTopicMap(cached, signature, generatedAt) {
+  const age = Date.parse(generatedAt) - Date.parse(cached.generatedAt);
+  return age >= 0 && age < TOPIC_MAP_CACHE_SECONDS * 1000 &&
+    cached.signature?.questionFingerprint === signature.questionFingerprint &&
+    cached.signature?.responseFingerprint === signature.responseFingerprint;
 }
 
 export async function loadOrBuildAgentTopicMap({
@@ -421,7 +419,7 @@ export async function loadOrBuildAgentTopicMap({
 
   const key = topicMapCacheKey(slug, variantKey);
   const cachedRecord = safeJsonParse(await kv.get(key).catch(() => null), null);
-  if (!forceRefresh && cachedRecord?.topicMap && !shouldRefreshTopicMap(cachedRecord, signature)) {
+  if (!forceRefresh && cachedRecord?.topicMap && currentTopicMap(cachedRecord, signature, generatedAt)) {
     return {
       ...cachedRecord.topicMap,
       cache: {
@@ -458,7 +456,7 @@ export async function loadOrBuildAgentTopicMap({
         ...topicMap,
         cache: null,
       },
-    })).catch(() => {});
+    }), { expirationTtl: TOPIC_MAP_CACHE_SECONDS }).catch(() => {});
   }
   return topicMap;
 }

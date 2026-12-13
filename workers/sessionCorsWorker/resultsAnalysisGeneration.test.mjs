@@ -941,6 +941,40 @@ test('question cap keeps a shared question at either end of hash order and prese
   }
 });
 
+test('two answers per question precede wider participation across concentrated cohorts', async () => {
+  for (const [details, guests, sharedId] of [[79, 300, 'zz'], [80, 350, 'aa'], [79, 200, 'aa']]) {
+    const questions = Array.from({ length: details }, (_, index) => ({
+      id: `q${index}`, prompt: `Detail ${index}`, type: 'text',
+    }));
+    const responses = questions.flatMap(({ id }) => Array.from({ length: 6 }, (_, i) => ({
+      questionId: id, participantId: `regular-${i}`, answer: 'Panel view',
+    })));
+    questions.push({ id: sharedId, prompt: 'Shared question', type: 'text' });
+    for (let i = 0; i < guests; i++) responses.push({ questionId: sharedId, participantId: `guest-${i}`, answer: 'Guest view' });
+    const load = () => loadAdminSnapshotResultsAnalysisSource({
+      slug: 'session-a', config,
+      body: { source: { kind: 'admin-snapshot', snapshot: { sessionSlug: 'session-a', sessionId, questions, responses } } },
+    });
+    const { aiSnapshot, snapshot } = await load();
+    const reached = Math.min(guests, 420 - 2 * 79);
+    assert.equal(snapshot.responses.length, 6 * details + guests);
+    assert.equal(aiSnapshot.counts.totalParticipants, guests + 6);
+    assert.equal(aiSnapshot.counts.participants, reached + 6);
+    assert.equal(aiSnapshot.counts.questionsWithEvidence, 80);
+    assert.equal(aiSnapshot.responses.length, 420);
+    const people = new Map();
+    for (const { questionId, participantId } of aiSnapshot.responses) {
+      if (!people.has(questionId)) people.set(questionId, new Set());
+      people.get(questionId).add(participantId);
+    }
+    assert.equal(people.get(sharedId).size, reached);
+    for (const respondents of people.values()) assert.ok(respondents.size >= 2);
+    questions.reverse();
+    responses.reverse();
+    assert.deepEqual((await load()).aiSnapshot, aiSnapshot);
+  }
+});
+
 test('AI input balances the full grid, keeps the snapshot and sends each prompt only once', async () => {
   const questions = Array.from({ length: 30 }, (_, i) => ({
     questionId: `q${i}`, prompt: `Question ${i}? ${'a'.repeat(1150)}`, type: 'freeform',

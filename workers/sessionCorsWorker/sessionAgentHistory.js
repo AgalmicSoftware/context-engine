@@ -114,6 +114,60 @@ export const listSessionAgentHistory = async (storage) => {
   }
 };
 
+// An export lease suppresses trimming. Appending increments both counters,
+// so the gap changes only when a stored exchange disappears.
+export const backupHistoryPosition = async (storage) => {
+  const meta = await storage.get(META_KEY);
+  const next = count(meta?.next);
+  const stored = count(meta?.stored);
+  if (stored > next || (meta && (meta.next !== next || meta.stored !== stored)) ||
+      (!stored && (await storage.list({ prefix: PREFIX, limit: 1 })).size)) {
+    throw Object.assign(new Error('Chat history index is incomplete.'), { status: 409 });
+  }
+  return { through: idOf(next), total: Math.min(L.stored, stored), deleted: next - stored };
+};
+
+// Read newest first so gaps in the sequence never cost a retained chat.
+// Limit the stored values in memory as well as the serialized reply.
+const readBackupHistory = async (storage, { through, remaining }) => {
+  if (!ID.test(through) || !Number.isInteger(remaining) || remaining < 1 || remaining > L.stored) {
+    return refuse(400, 'session_agent_history_invalid');
+  }
+  // Bound the target's journal and chat writes per transaction even for tiny messages.
+  const limit = Math.min(remaining, 256);
+  const encoder = new TextEncoder();
+  const entries = [];
+  let bytes = 0;
+  let end = PREFIX + through + '\u0000';
+  while (entries.length < limit) {
+    const page = await storage.list({ prefix: PREFIX, end, reverse: true, limit: Math.min(64, limit - entries.length) });
+    if (!page.size) return refuse(409, 'backup_session_changed');
+    for (const [key, entry] of page) {
+      const row = { id: key.slice(PREFIX.length), ...entry };
+      bytes += encoder.encode(JSON.stringify(row)).length + 1;
+      if (bytes > 1024 * 1024 && entries.length) return json({ ok: true, entries: entries.reverse() });
+      entries.push(row);
+      end = key;
+    }
+  }
+  return json({ ok: true, entries: entries.reverse() });
+};
+
+// Segments arrive newest first. Journal each write in the same transaction
+// as the page offset, so an interrupted restore can retry or abandon cleanly.
+export const restoreHistorySegment = async (transaction, rows, previous, journal) => {
+  const meta = await transaction.get(META_KEY);
+  if (!previous && (meta || (await transaction.list({ prefix: PREFIX, limit: 1 })).size)) {
+    throw Object.assign(new Error('Chat restore requires an empty target history.'), { status: 409 });
+  }
+  if (!previous) await journal(META_KEY);
+  for (const { id, ...entry } of rows) {
+    await journal(PREFIX + id);
+    await transaction.put(PREFIX + id, entry);
+  }
+  await transaction.put(META_KEY, { next: meta?.next ?? Number(rows.at(-1).id), stored: previous + rows.length });
+};
+
 // Removes the given keys, a batch per transaction, keeping the stored count true.
 const removeKeys = async (storage, keys) => {
   let deleted = 0;
@@ -133,6 +187,8 @@ const removeKeys = async (storage, keys) => {
 
 export const dispatchSessionAgentHistoryStore = async (coordinator, operation, payload = {}) => {
   const storage = coordinator.state.storage;
+
+  if (operation === 'backup') return readBackupHistory(storage, payload);
 
   if (operation === 'add') {
     const entry = sessionAgentHistoryEntry(payload.entry);

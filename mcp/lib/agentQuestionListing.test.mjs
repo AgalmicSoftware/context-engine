@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ethers } from 'ethers';
 import { loadOrCreateWallet, readAgentState, updateAgentState } from './agentState.mjs';
-import { createParticipant } from './participant.mjs';
+import { analysisCardQuestions, createParticipant } from './participant.mjs';
+import { summarizeQuestion } from './results.mjs';
 import { buildTools } from './tools.mjs';
 import { createMcpServer } from './mcpServer.mjs';
 import { createWorkerGroupPasswordKeys, workerGroupJoinStatement } from '../../shared/workerGroupJoin.mjs';
@@ -129,14 +130,15 @@ test('only the first call waits for a slow lookup; later ones answer at once', {
   assert.match(second.result.note, /still being looked up/);
 });
 
-test('once every question shows an answer, an unfinished lookup adds no note', async (t) => {
+test('pending history may still contain a newer clear after every visible question is answered', async (t) => {
   const { participant } = await setup(t, { questions: 2, uploads: true, mine: () => new Promise(() => {}) });
   assert.match((await participant.listQuestions({})).note, /still being looked up/);
   await participant.answer({ answers: [0, 1].map((index) => ({ questionId: questionId(index), value: 'Agree' })) });
   const listed = await participant.listQuestions({});
   assert.equal(listed.answeredByMe, 2);
-  assert.equal(listed.note, undefined);
-  assert.equal(listed.myAnswersComplete, undefined);
+  assert.equal(listed.next, undefined);
+  assert.equal(listed.myAnswersComplete, false);
+  assert.match(listed.note, /still being looked up/);
 });
 
 test('an unfinished lookup is reused for a while rather than restarted by every call', async (t) => {
@@ -705,4 +707,38 @@ test('imported multichoice limits are described and applied before upload', asyn
   assert.equal((await answer(3)).failed, 6);
   assert.equal(calls.uploads, 4);
   assert.equal((await answer()).submitted, cases.length);
+});
+
+test('a correction invalidates the latest answer in progress, results and analysis until replaced', async (t) => {
+  const { participant, payloads, restart } = await setup(t, { questions: 2, uploads: true });
+  const rating = { ...payloads.get('q0'), type: 'rating', scale: { min: 1, max: 5 } };
+  const choice = { ...payloads.get('q1'), type: 'multichoice', options: ['A', 'B'], maxSelections: 2 };
+  payloads.set('q0', rating);
+  payloads.set('q1', choice);
+  const send = (client, value, picks) => client.answer({ answers: [
+    { questionId: rating.id, value }, { questionId: choice.id, value: picks },
+  ] });
+  assert.equal((await send(participant, 2, ['A'])).submitted, 2);
+  assert.equal((await send(participant, 5, ['A', 'B'])).submitted, 2);
+  assert.equal((await participant.listQuestions()).answeredByMe, 2);
+
+  const revised = [{ ...rating, scale: { min: 1, max: 3 } }, { ...choice, maxSelections: 1 }];
+  revised.forEach((question, i) => payloads.set('q' + i, question));
+  const client = restart();
+  assert.equal((await client.getSession()).answeredByMe, 0);
+  assert.equal((await client.listQuestions()).matching, 2);
+  const mine = new Map(revised.map((question, i) => [question.id, { payload: {
+    type: question.type, answer: { value: [5, ['A', 'B']][i] },
+  } }]));
+  assert.deepEqual(analysisCardQuestions(revised, mine), []);
+  for (const question of revised) {
+    const summary = summarizeQuestion(question, new Map([['participant', mine.get(question.id)]]));
+    assert.deepEqual([summary.responses, summary.invalidResponses], [0, 1]);
+  }
+  assert.equal((await send(client, 3, ['B'])).submitted, 2);
+  assert.equal((await client.listQuestions()).answeredByMe, 2);
+  payloads.set('q2', undefined);
+  const partial = await client.listQuestions();
+  assert.equal(partial.unreadQuestions, 1);
+  assert.equal(partial.next, undefined);
 });

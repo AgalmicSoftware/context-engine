@@ -1,3 +1,4 @@
+import { normalizeQuestionType as canonicalQuestionType } from './agentAnswerSchema.mjs';
 import { DEFAULT_RATING_SCALE, normalizeRatingScale as normalizeQuestionRatingScale, ratingStepFor } from '../../../shared/questions/ratingScale.mjs';
 import { validateQuadraticQuestion } from '../../../shared/questions/quadraticAllocation.mjs';
 import { sessionContextPlainText } from '../../../shared/sessionContext.mjs';
@@ -15,7 +16,6 @@ import { buildAgentActivityMetadata } from './agentActivity.mjs';
 const PROPOSED_QUESTION_KV_PREFIX = 'telegram:proposed-question:';
 const PROPOSED_QUESTION_ID_PREFIX = 'ceq_';
 const DEFAULT_PROPOSED_QUESTION_TTL_SECONDS = 90 * 24 * 60 * 60;
-const SUPPORTED_QUESTION_TYPES = new Set(['binary', 'freeform', 'rating', 'multichoice', 'quadratic']);
 const MAX_QUESTION_TAGS = 10;
 const MAX_QUESTION_TAG_LENGTH = 48;
 const MAX_QUESTION_GEO_REFS = 10;
@@ -61,12 +61,7 @@ const TAG_RULES = Object.freeze([
   ['funding', /\b(fund|funding|invest|investor|budget|grant|money|capital)\b/i],
 ]);
 
-function normalizeQuestionType(value = '') {
-  const type = lower(value).replace(/_/g, '-');
-  if (type === 'agree-disagree' || type === 'agree-unsure-disagree') return 'binary';
-  if (type === 'single-choice') return 'multichoice';
-  return SUPPORTED_QUESTION_TYPES.has(type) ? type : 'freeform';
-}
+const normalizeQuestionType = type => canonicalQuestionType({ type });
 
 function normalizePrompt(value = '') {
   return safeString(value).replace(/\s+/g, ' ').slice(0, 1000);
@@ -76,12 +71,13 @@ export function normalizeQuestionTag(value = '') {
   return safeString(value)
     .toLowerCase()
     .replace(/&/g, ' and ')
-    .replace(/[^a-z0-9:]+/g, '-')
+    .normalize('NFC')
+    .replace(/[^\p{L}\p{M}\p{N}:]+/gu, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, MAX_QUESTION_TAG_LENGTH);
 }
 
-export function normalizeQuestionTags(value = []) {
+export function questionTagLabels(value = []) {
   const source = Array.isArray(value)
     ? value
     : safeString(value).split(/[\n,;|#]+/);
@@ -94,9 +90,13 @@ export function normalizeQuestionTags(value = []) {
     const tag = normalizeQuestionTag(raw);
     if (!tag || seen.has(tag)) return;
     seen.add(tag);
-    tags.push(tag);
+    tags.push(safeString(raw).normalize('NFC').slice(0, MAX_QUESTION_TAG_LENGTH));
   });
   return tags.slice(0, MAX_QUESTION_TAGS);
+}
+
+export function normalizeQuestionTags(value = []) {
+  return questionTagLabels(value).map(normalizeQuestionTag);
 }
 
 function firstString(...values) {
@@ -397,6 +397,7 @@ function proposedRecordToQuestion(record = {}) {
     if (ratingScale) question.ratingScale = ratingScale;
   }
   if (tags.length) question.tags = tags;
+  if (Array.isArray(record.authoredTags)) question.authoredTags = questionTagLabels(record.authoredTags);
   if (references.length) question.references = references;
   if (geoRefs.length) question.geoRefs = geoRefs;
   return question;
@@ -445,6 +446,7 @@ export async function persistAgentProposedQuestion({
   ratingScale = null,
   voiceCredits = 99,
   tags = [],
+  authoredTags = tags,
   references = [],
   geoRefs = [],
   singleSelect = false,
@@ -507,6 +509,7 @@ export async function persistAgentProposedQuestion({
     ...(normalizedRatingScale ? { ratingScale: normalizedRatingScale } : {}),
     ...(type === 'multichoice' && singleSelect === true ? { singleSelect: true } : {}),
     tags: normalizedTags,
+    authoredTags: questionTagLabels(authoredTags),
     references: normalizedReferences,
     geoRefs: normalizedGeoRefs,
     sessionContext: normalizedSessionContext || null,

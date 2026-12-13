@@ -92,9 +92,9 @@ export function answerFromStoredDraft(draft = {}) {
 
 export function answerFromAgentInitial(source = {}) {
   const raw = source && typeof source === 'object' && !Array.isArray(source) ? source : {};
-  const initial = raw.initialAnswer || raw.initialDraft || raw.suggestedAnswer || raw.agentDraft ||
-    raw.originalAnswer || raw.previousAnswer || raw.draftAnswer || null;
-  if (!initial) return null;
+  const initial = raw.initialAnswer ?? raw.initialDraft ?? raw.suggestedAnswer ?? raw.agentDraft ??
+    raw.originalAnswer ?? raw.previousAnswer ?? raw.draftAnswer;
+  if (initial == null || initial === '') return null;
   return initial && typeof initial === 'object' && !Array.isArray(initial) ? initial : { value: initial };
 }
 
@@ -211,52 +211,35 @@ async function participantRef({ env = {}, telegramUserId = '', sessionSlug = '' 
   return stableFingerprint(seed);
 }
 
-export async function persistDraftEditMetric({
-  env = {},
-  telegramUserId = '',
-  sessionSlug = '',
-  questionId = '',
-  questionType = '',
-  draftAnswer = null,
-  sentAnswer = null,
-  source = '',
-  finality = '',
-  createdAt = null,
-} = {}) {
-  const kv = env?.AGENT_ACTION_KV;
-  if (!kv || typeof kv.put !== 'function') return { ok: false, stored: false, reason: 'action_kv_unavailable' };
-  const user = safeString(telegramUserId);
-  const slug = sanitizeSessionSlug(sessionSlug);
-  const qid = safeString(questionId);
+// Carry the opt-in summary, never the initial answer text, with a submitted
+// revision so a queue consumer can finish it after the HTTP request ends.
+export async function prepareDraftEditMetric({ env, telegramUserId, sessionSlug, questionType, draftAnswer, sentAnswer }) {
   const metrics = buildDraftEditMetricSummary({ questionType, draftAnswer, sentAnswer });
-  if (!user || !slug || !qid || !metrics) {
-    return { ok: false, stored: false, reason: 'draft_edit_metric_incomplete' };
-  }
-  const recordedAt = createdAt || new Date().toISOString();
-  const participant = await participantRef({ env, telegramUserId: user, sessionSlug: slug });
-  const fingerprint = stableFingerprint({
-    user,
-    slug,
-    qid,
-    source,
-    finality,
-    recordedAt,
-    metrics,
-  });
-  const key = `${DRAFT_EDIT_METRIC_KV_PREFIX}${slug}:${questionIdKeyPart(qid)}:${fingerprint}`;
-  const record = {
+  if (!metrics) return null;
+  return { metrics, participantRef: await participantRef({ env, telegramUserId, sessionSlug }) };
+}
+
+export async function persistDraftEditMetric({ env, record, finality, revision }) {
+  const { telegramUserId, sessionSlug, questionId, draftEditMetric, createdAt } = record;
+  const slug = sanitizeSessionSlug(sessionSlug);
+  if (!draftEditMetric || !slug || !telegramUserId || !questionId || !revision) return false;
+  // Queue admission and its eventual outcome are the same observation.
+  // A redelivery or a retry must never create an extra participant edit.
+  const fingerprint = stableFingerprint({ telegramUserId, slug, questionId, revision });
+  const key = `${DRAFT_EDIT_METRIC_KV_PREFIX}${slug}:${questionIdKeyPart(questionId)}:${fingerprint}`;
+  const row = {
     type: 'telegram_draft_edit_metric',
     version: 1,
     sessionSlug: slug,
-    questionId: qid,
-    questionType: metrics.questionType,
-    source: safeString(source).slice(0, 80),
-    finality: safeString(finality).slice(0, 80),
-    participantRef: participant,
-    metrics,
-    createdAt: recordedAt,
+    questionId,
+    questionType: draftEditMetric.metrics.questionType,
+    source: 'agent_preferences',
+    finality,
+    participantRef: draftEditMetric.participantRef,
+    metrics: draftEditMetric.metrics,
+    createdAt,
   };
-  assertNoSecretShape(record, "Agent draft-edit metric records must not serialize secrets.");
-  await kv.put(key, JSON.stringify(record));
-  return { ok: true, stored: true, key, metrics };
+  assertNoSecretShape(row, 'Agent draft-edit metric records must not serialize secrets.');
+  await env.AGENT_ACTION_KV.put(key, JSON.stringify(row));
+  return true;
 }

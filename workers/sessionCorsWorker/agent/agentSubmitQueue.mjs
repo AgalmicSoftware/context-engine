@@ -1,3 +1,4 @@
+import { persistDraftEditMetric } from './agentDraftEditMetrics.mjs';
 import { loadSessionPolicy } from './sessionPolicyLoader.mjs';
 import { safeString, safeJsonParse, nowIso, sanitizeSessionSlug } from './runtimePrimitives.mjs';
 import { AGENT_EVENT_TYPES, AGENT_ACTIONS } from './constants.mjs';
@@ -252,6 +253,17 @@ export async function persistAgentSubmitRecord({
     submitRequestUserKvKey(storedRecord),
   ].filter((key) => key && key !== canonicalKey);
   await Promise.all(indexKeys.map((key) => kv.put(key, serialized, putOptions)));
+  if (storedRecord.draftEditMetric && storedRecord.onChain?.reason !== 'submission_in_progress') {
+    const finality = {
+      submit_queued: 'queued',
+      direct_submitted: 'submitted',
+      direct_submit_failed: 'failed',
+      direct_submit_reconciliation_required: 'reconciliation_required',
+    }[storedRecord.status];
+    if (finality) {
+      await persistDraftEditMetric({ env, record: storedRecord, finality, revision: requestId });
+    }
+  }
   return { ok: true, key: canonicalKey, indexKeys };
 }
 

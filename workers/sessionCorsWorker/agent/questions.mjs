@@ -1,10 +1,11 @@
+import { questionSelectionLimit } from './agentAnswerSchema.mjs';
 import { isClearedQuadraticAnswer, selectionLimit } from '../../../shared/questions/answerValue.mjs';
 import { normalizeRatingScale, ratingStepFor, DEFAULT_RATING_SCALE } from '../../../shared/questions/ratingScale.mjs';
 import { selectCurrentSubmittedAnswers } from './submittedResults.mjs';
 import { authorityError } from './authority.mjs';
 import { safeString, lower, safeJsonParse, sanitizeSessionSlug, sha256Hex } from './runtimePrimitives.mjs';
 import { loadQuestionsForSession, readAgentSkillUpdateFlag } from './agentSessionRuntime.mjs';
-import { geoTagsFromRefs, inferQuestionTags, normalizeQuestionReferences, normalizeQuestionGeoRefs, normalizeQuestionTags, persistAgentProposedQuestion, sessionContextFromPolicySession } from './agentQuestionProposals.mjs';
+import { geoTagsFromRefs, inferQuestionTags, questionTagLabels, normalizeQuestionReferences, normalizeQuestionGeoRefs, normalizeQuestionTags, persistAgentProposedQuestion, sessionContextFromPolicySession } from './agentQuestionProposals.mjs';
 import { assertNoSecretShape } from './redaction.mjs';
 import { SUBMITTED_RESULT_STATUSES, canonicalAnswerUserKvPrefix, submitRequestUserKvPrefix } from './agentSubmitQueue.mjs';
 import { ADMIN_METRICS_SUBMIT_ENTRY_LIMIT, CE_AGENT_ACCESS_SKILL_VERSION } from './httpConstants.mjs';
@@ -57,6 +58,7 @@ export function publicAgentQuestion(question = {}, { session = {} } = {}) {
     ...(limit === 1 ? { singleSelect: true } : {}),
     ...(limit > 1 ? { maxSelections: limit } : {}),
     tags,
+    authoredTags: locked || unavailable ? [] : questionTagLabels(question.authoredTags ?? question.tags ?? question.questionTags),
     answerable: Boolean(questionId && prompt && !locked && !unavailable),
     locked,
     payloadUnavailable: unavailable,
@@ -521,16 +523,8 @@ export function geoRefsForCreatedQuestion(question = {}, input = {}) {
 }
 
 export function singleSelectForCreatedQuestion(question = {}) {
-  const type = lower(question.questionType || question.type);
   const mode = lower(question.selectionMode || question.selectMode || question.select_mode);
-  return (
-    question.singleSelect === true ||
-    question.singleChoice === true ||
-    question.oneSelectionOnly === true ||
-    mode === 'single' ||
-    type === 'single_choice' ||
-    type === 'single-choice'
-  );
+  return questionSelectionLimit(question) === 1 || mode === 'single';
 }
 
 export async function handleCreateQuestionsRequest({ env = {}, context = {}, input = {} } = {}) {
@@ -589,6 +583,7 @@ export async function handleCreateQuestionsRequest({ env = {}, context = {}, inp
           },
         singleSelect: singleSelectForCreatedQuestion(question),
         tags,
+        authoredTags: question.tags ?? [],
         references,
         geoRefs,
         sessionContext:

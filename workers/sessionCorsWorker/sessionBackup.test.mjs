@@ -375,7 +375,9 @@ test('sequential backups within the chat retention lease restore their own lates
   const check = async (pages, start) => {
     const expectedIds = Array.from({ length: limit }, (_, n) => historyId(start + n));
     assert.equal(pages.at(-1).manifest.complete, true);
-    assert.deepEqual(pages[0].coordinator.sessionAgentHistory.map((row) => row.id), expectedIds);
+    const segments = pages.flatMap(page => page.entries.filter(entry => entry.kind === 'history'));
+    assert.ok(segments.length > 1 && segments.every(segment => segment.entries.length <= 256));
+    assert.deepEqual(segments.reverse().flatMap(segment => segment.entries.map(row => row.id)), expectedIds);
     const target = fixture();
     target.kv.values.delete(`session:${slug}:config`);
     let result;
@@ -394,6 +396,67 @@ test('sequential backups within the chat retention lease restore their own lates
   await history(source.env, 'add', { entry: storedChat(limit + 2) });
   assert.equal((await history(source.env, 'list')).body.stored, limit);
   await check(await allPages(source.env), 3);
+});
+
+test('long chat histories page independently of file limits and round trip across a retried page', async () => {
+  for (const [length, limit, repeats] of [[200, 2 * 1024 * 1024, 628], [5000, undefined, 314]]) {
+    const source = recordingFixture();
+    const target = fixture();
+    if (limit) source.env.CE_MAX_UPLOAD_BYTES = target.env.CE_MAX_UPLOAD_BYTES = limit;
+    target.kv.values.delete(`session:${slug}:config`);
+    const entry = { ...storedChat(1), answer: 'A useful answer. '.repeat(repeats).trim() };
+    await history(source.env, 'add', { entry });
+    const store = restoreStore(source.env);
+    for (let n = 2; n <= length; n++) store.set('session-agent-history-v1:' + historyId(n), { ...entry, question: 'Question ' + n });
+    store.set('session-agent-history-meta-v1', { next: length, stored: length });
+    const pages = await allPages(source.env);
+    assert.equal(pages.at(-1).manifest.complete, true);
+    assert.ok(pages.length > 1);
+    assert.equal(pages[0].manifest.historyCount, length);
+    if (limit) {
+      const [first] = pages;
+      assert.equal((await importPage(target.env, first)).ok, true);
+      assert.ok(restoreStore(target.env).has('session-agent-history-meta-v1'));
+      assert.equal((await importPage(target.env, pages.at(-1))).status, 409);
+      for (let n = 0; n < 10; n++) {
+        const abandoned = await restoreControl(target.env, 'abandon', first.archiveId);
+        assert.equal(abandoned.ok, true);
+        if (abandoned.body.complete) break;
+      }
+      assert.equal([...restoreStore(target.env).keys()].some(key => key.startsWith('session-agent-history-')), false);
+    }
+    let restored;
+    for (const page of pages) {
+      assert.ok(Buffer.byteLength(JSON.stringify(page)) <= STORAGE_EXPORT_PAGE_LIMITS.encodedBytes);
+      restored = await importPage(target.env, page);
+      assert.equal(restored.ok, true, JSON.stringify(restored.body).slice(0, 160));
+      if (page.pageNumber === 0) assert.equal((await importPage(target.env, page)).body.replayed, true);
+    }
+    assert.equal(restored.body.complete, true);
+    const rows = (await history(target.env, 'all')).body.entries;
+    assert.equal(rows.length, length);
+    for (const [i, row] of rows.entries()) {
+      assert.deepEqual(row, { id: historyId(i + 1), ...store.get('session-agent-history-v1:' + historyId(i + 1)) });
+    }
+    assert.equal((await history(target.env, 'add', { entry })).body.id, historyId(length + 1));
+  }
+});
+
+test('a Worker rollout or changed recovery configuration interrupts export before producing a mixed manifest', async () => {
+  for (const field of ['CE_BUNDLE_SHA256', 'CE_STORAGE_ENVELOPE_PREVIOUS_KEK']) {
+    const { env, kv } = fixture();
+    for (let n = 0; n < 120; n++) {
+      const id = 'cf_rollout_' + String(n).padStart(3, '0');
+      const metadata = { id, resource: 'responses', responder: admin, storageLayer: 'kv', size: 6 };
+      kv.values.set(`ce-storage:${slug}:responses:${id}`, JSON.stringify(metadata));
+      kv.values.set(`ce-storage-payload:${slug}:${id}`, JSON.stringify({ metadata, payloadBase64url: Buffer.from('answer').toString('base64url') }));
+    }
+    const first = await exportSessionBackup({ env, slug, expectedAuthority });
+    assert.ok(first.nextCursor);
+    env[field] = 'b'.repeat(64);
+    await assert.rejects(exportSessionBackup({ env, slug, expectedAuthority, cursor: first.nextCursor }),
+      (error) => error.status === 409 && error.reason === 'backup_session_changed');
+  }
 });
 
 test('a restore refuses chats that are not whole exchanges', async () => {
@@ -623,6 +686,7 @@ test('a chunked coordinator snapshot and R2 payload restore into KV without publ
   assert.equal(pages[0].coordinator.chunked, true);
   assert.ok(pages.length > 1);
   const target = fixture();
+  target.env.CE_MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
   target.kv.values.delete(`session:${slug}:config`);
   for (const page of pages) {
     const result = await importPage(target.env, page);

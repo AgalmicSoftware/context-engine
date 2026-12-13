@@ -1,3 +1,4 @@
+import { agentQuestionFields } from './agentAnswerSchema.mjs';
 import { safeString, lower, sanitizeSessionSlug } from './runtimePrimitives.mjs';
 import { listAgentProposedQuestionsForSessionWithSummary, mergeAgentProposedQuestions } from './agentQuestionProposals.mjs';
 
@@ -54,16 +55,12 @@ export function normalizePreloadedQuestionRecord(entry = {}, {
     ...entry,
     ...root,
     questionId: id,
-    questionType: safeString(root.questionType || root.type || entry.questionType || entry.type || 'freeform'),
-    type: safeString(root.questionType || root.type || entry.questionType || entry.type || 'freeform'),
+    ...agentQuestionFields({ ...entry, ...root, questionType: root.questionType || root.type || entry.questionType || entry.type }),
     prompt: payloadUnavailable ? '' : prompt,
     questionText: payloadUnavailable ? '' : prompt,
     title: payloadUnavailable
       ? 'Question unavailable'
       : (prompt || (locked ? 'Locked question' : 'Untitled question')),
-    options: Array.isArray(root.options)
-      ? root.options.slice()
-      : (Array.isArray(entry.options) ? entry.options.slice() : []),
     visibility: payloadUnavailable ? 'payload_unavailable' : visibility,
     locked,
     source,

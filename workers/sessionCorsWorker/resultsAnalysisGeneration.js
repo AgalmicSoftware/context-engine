@@ -2,6 +2,7 @@ import { resolveSessionAiModel } from './aiRequestPolicy.js';
 import { toStr } from './stringCoercion.js';
 import { normalizeResultsAnalysisSettings } from '../../shared/resultsAnalysisSettings.mjs';
 import { RESULTS_ANALYSIS_INPUT_LIMITS as AI_LIMITS, RESULTS_ANALYSIS_INPUT_VERSION, sampleResultsAnalysis } from '../../shared/resultsAnalysisSample.mjs';
+import { RESULTS_ANALYSIS_MAX_DRAFT_CHARS, draftTooLargeError } from './resultsAnalysisDraftLimits.js';
 import { buildResultsAnalysisPrompt } from '../../shared/resultsAnalysisPrompt.mjs';
 import { applyResultsAnalysisExposurePolicy, normalizeResultsAnalysisArtifact } from './resultsAnalysisArtifactValidation.js';
 import {
@@ -567,6 +568,10 @@ const readWorkerCanonicalResultsAnalysisSource = async ({ env, slug, config, com
     ? await listLatestResponseRows({ index, slug, sessionId: buildSessionIdOf(config), budget })
     : await listCloudflareMetadataRows({ index, slug, resource: 'responses', budget, strict: true });
   const responseRows = [];
+  const queued = Array.isArray(committedResponses) ? committedResponses : [];
+  // Track only queued IDs. The stored payload supersedes its shortened queue
+  // copy once successfully read, even when the answer is later withdrawn.
+  const pendingIds = new Set(queued.map((entry) => trim(entry?.metadata?.id)).filter(Boolean));
   let excludedCount = 0;
   let lockedCount = 0;
   // A slice's stored bytes are dropped once its answers are kept.
@@ -596,11 +601,14 @@ const readWorkerCanonicalResultsAnalysisSource = async ({ env, slug, config, com
       }
       const payload = parseRequiredPayload(await readResponsePayload(metadata));
       responseRows.push(toResponseRow(metadata, keptAnswer(payload, budget), config));
+      if (pendingIds.size) pendingIds.delete(trim(metadata.id));
     }
   }
-  // After the stored rows: the queue holds a shortened copy, and on an exact tie
-  // the first row stays. A queued row matters only until the listing shows it.
-  for (const committed of Array.isArray(committedResponses) ? committedResponses : []) {
+  // Suppress an exact storage revision before charging any of the budgets.
+  // A newer answer to the same question still counts until the index catches up.
+  for (const committed of queued) {
+    const id = trim(committed?.metadata?.id);
+    if (id && !pendingIds.has(id)) continue;
     budget.rows();
     budget.payload(jsonByteLength(committed));
     const metadata = committed?.metadata;
@@ -610,6 +618,7 @@ const readWorkerCanonicalResultsAnalysisSource = async ({ env, slug, config, com
       continue;
     }
     responseRows.push(toResponseRow(metadata, keptAnswer(payload, budget), config));
+    pendingIds.delete(id);
   }
   const normalized = await normalizeSanitizedRows({ rows: responseRows, questions, slug, config, strictLocked: false, requireKnownQuestion: true, listedVersions });
   if (!normalized.ok) return normalized;
@@ -989,6 +998,35 @@ export const generateResultsAnalysisDraft = async ({ env, slug, config, body = {
   }
 
   const generatedAt = new Date(Number(deps?.now?.() || Date.now())).toISOString();
+  const fail = async (error) => {
+    const failure = { ok: false, ...error, failedAt: generatedAt };
+    await finalize({ env, slug, finalization: { requestId, reservationKey, attemptId: reservation.attemptId, success: false, receipt: failure } });
+    return { ...failure, jobState: 'failed', reservation: summarizeReservation(reservation, requestId), capability };
+  };
+  const draftFields = {
+    generatedAt,
+    requestId,
+    trigger,
+    source: {
+      kind: sourceKind,
+      version: Number(SOURCE_VERSION),
+      signature: sourceDescriptor.signature,
+      ...source.counts,
+    },
+    sourceSignature: sourceDescriptor.signature,
+    sourceVersion: SOURCE_VERSION,
+    viewSignature,
+    sections,
+    snapshot: source.snapshot,
+    participantWatermark: sourceDescriptor.participantDigests,
+  };
+  // Check only after resolving cached and pending work. The stored fields
+  // alone are a lower bound. The coordinator checks the actual completed draft.
+  const minimumChars = JSON.stringify(draftFields).length;
+  if (minimumChars > RESULTS_ANALYSIS_MAX_DRAFT_CHARS) {
+    const error = draftTooLargeError(minimumChars, { beforeGeneration: true });
+    return fail({ error: error.message, status: error.status, retryable: false });
+  }
   const aiProvenance = resolveAnalysisAiPayload({ config, prompt: '' });
   let providerResult;
   try {
@@ -1013,26 +1051,12 @@ export const generateResultsAnalysisDraft = async ({ env, slug, config, body = {
     providerResult = { ok: false, status: 502, error: error?.message || 'AI results analysis generation failed.' };
   }
   if (!providerResult?.ok) {
-    const failure = {
-      ok: false,
+    return fail({
       error: providerResult?.error || 'AI results analysis generation failed.',
       status: providerResult?.status || 502,
       ...(providerResult?.retryable === false ? { retryable: false } : {}),
       ...(Number.isFinite(providerResult?.retryAfterMs) && providerResult.retryAfterMs > 0 ? { retryAfterMs: providerResult.retryAfterMs } : {}),
-      failedAt: generatedAt,
-    };
-    await finalize({
-      env,
-      slug,
-      finalization: {
-        requestId,
-        reservationKey,
-        attemptId: reservation.attemptId,
-        success: false,
-        receipt: failure,
-      },
     });
-    return { ...failure, jobState: 'failed', reservation: summarizeReservation(reservation, requestId), capability };
   }
   let artifact;
   try {
@@ -1045,30 +1069,10 @@ export const generateResultsAnalysisDraft = async ({ env, slug, config, body = {
     });
     artifact = applyCurrentArtifactPolicy(artifact, config);
   } catch (error) {
-    const failure = { ok: false, error: error?.message || 'AI results analysis output failed validation.', status: 502, retryable: false, failedAt: generatedAt };
-    await finalize({ env, slug, finalization: { requestId, reservationKey, attemptId: reservation.attemptId, success: false, receipt: failure } });
-    return { ...failure, jobState: 'failed', reservation: summarizeReservation(reservation, requestId), capability };
+    return fail({ error: error?.message || 'AI results analysis output failed validation.', status: 502, retryable: false });
   }
   const draftId = `sha256:${await sha256Hex(stableCanonicalSerialize({ artifact, source: sourceDescriptor.snapshot, sections }))}`;
-  const draft = {
-    draftId,
-    generatedAt,
-    requestId,
-    trigger,
-    source: {
-      kind: sourceKind,
-      version: Number(SOURCE_VERSION),
-      signature: sourceDescriptor.signature,
-      ...source.counts,
-    },
-    sourceSignature: sourceDescriptor.signature,
-    sourceVersion: SOURCE_VERSION,
-    viewSignature,
-    sections,
-    artifact,
-    snapshot: source.snapshot,
-    participantWatermark: sourceDescriptor.participantDigests,
-  };
+  const draft = { draftId, ...draftFields, artifact };
   const finalization = await finalize({
     env,
     slug,
