@@ -49,7 +49,14 @@ jest.mock('../SBTs/SBTFilter', () => (props: any) => {
   mockSbtFilter(props);
   return null;
 });
-jest.mock('./QuestionFilter', () => () => null);
+type QuestionFilterFixture = {
+  questions: unknown[];
+  questionResponses: Record<string, Record<string, unknown>>;
+  filterState: unknown;
+  onFilter: (payload: unknown, filterState: unknown) => void;
+};
+const mockQuestionFilter = jest.fn((_props: QuestionFilterFixture) => null);
+jest.mock('./QuestionFilter', () => (props: QuestionFilterFixture) => mockQuestionFilter(props));
 jest.mock('../../utilities/sessionResultsExport', () => {
   const actual = jest.requireActual<typeof import('../../utilities/sessionResultsExport')>(
     '../../utilities/sessionResultsExport',
@@ -114,6 +121,7 @@ jest.mock('../MainContent/RiskMatrix', () => ({
 beforeEach(() => {
   resetSurveyResultsExportControlsHarness();
   mockSbtFilter.mockClear();
+  mockQuestionFilter.mockClear();
   mockPolisReport.mockClear();
   mockSingleQuestionResponse.mockClear();
   mockDemoAnalysisWorkspace.mockClear();
@@ -354,6 +362,20 @@ describe('SurveyResults HTML report analysis controls', () => {
       sessionSlug: 'demo',
     });
     await waitForHydratedResponseCount(3);
+
+    // The saved holder filter must resolve both questions and responders before export is available.
+    expect(screen.queryByRole('button', { name: 'Export Data' })).toBeNull();
+    await waitFor(() => expect(mockQuestionFilter).toHaveBeenCalled());
+    const [filter] = mockQuestionFilter.mock.calls[mockQuestionFilter.mock.calls.length - 1];
+    const filteredResponsesByQuestion = Object.fromEntries(
+      Object.entries(filter.questionResponses).map(([id, rows]) => [
+        id,
+        Object.entries(rows).map(([responder, response]) => ({ responder, response })),
+      ]),
+    );
+    act(() =>
+      filter.onFilter({ filteredQuestions: filter.questions, filteredResponsesByQuestion }, filter.filterState),
+    );
 
     await openHtmlReportModal();
     fireEvent.click(screen.getByLabelText('Include Argument Map'));

@@ -949,38 +949,20 @@ describe('resolveSurveyResultsSummaryQuestionType', () => {
 });
 
 describe('countSurveyResultsViewableResponses', () => {
-  it('excludes blank freeform answers and encrypted placeholders', () => {
-    const responses = [
-      { response: { answer: { value: '   ', encrypted: false } } },
-      { response: { answer: { value: 'Visible freeform answer', encrypted: false } } },
-      { response: { answer: { value: '*', encrypted: true } } },
-    ];
-
-    expect(countSurveyResultsViewableResponses(responses, 'freeform')).toBe(1);
-  });
-
-  it('does not exclude blank answers for non-freeform questions', () => {
+  it.each(['freeform', 'binary'])('excludes blank %s answers and encrypted placeholders', (type) => {
     const responses = [
       { response: { answer: { value: '   ', encrypted: false } } },
       { response: { answer: { value: 'Agree', encrypted: false } } },
       { response: { answer: { value: '*', encrypted: true } } },
     ];
 
-    expect(countSurveyResultsViewableResponses(responses, 'binary')).toBe(2);
+    expect(countSurveyResultsViewableResponses(responses, type)).toBe(1);
   });
 
-  it('uses question type when counting the same responses array', () => {
-    const responses = [
-      { response: { answer: { value: '   ', encrypted: false } } },
-      { response: { answer: { value: 'Visible answer', encrypted: false } } },
-    ];
-
-    const freeformCount = countSurveyResultsViewableResponses(responses, 'freeform');
-    const binaryCount = countSurveyResultsViewableResponses(responses, 'binary');
-
-    expect(freeformCount).toBe(1);
-    expect(binaryCount).toBe(2);
-    expect(freeformCount).not.toBe(binaryCount);
+  it('uses the question type to distinguish a cleared allocation from a selected zero option', () => {
+    const responses = [{ response: { answer: { value: [0] } } }];
+    expect(countSurveyResultsViewableResponses(responses, 'quadratic')).toBe(0);
+    expect(countSurveyResultsViewableResponses(responses, 'multichoice')).toBe(1);
   });
 
   it('does not count malformed rows that have no answer payload', () => {

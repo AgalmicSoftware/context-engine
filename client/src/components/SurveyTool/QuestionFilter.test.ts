@@ -385,13 +385,14 @@ describe('QuestionFilter display helpers', () => {
 });
 
 describe('QuestionFilter.getMemoizedQuestionResponseStats', () => {
-  it('excludes only blank freeform responses from responseCount', () => {
+  it('counts a standalone conviction and a locked freeform response but omits a full clear', () => {
     const instance = new QuestionFilter({});
     const relevantResponses = {
       Q1: {
         '0x1': JSON.stringify({ answer: { value: '   ' }, conviction: 2 }),
         '0x2': JSON.stringify({ answer: { value: 'Visible answer' }, conviction: 3 }),
         '0x3': JSON.stringify({ answer: { value: '*', encrypted: true }, conviction: 1 }),
+        '0x4': JSON.stringify({ answer: { value: ' ' }, conviction: null }),
       },
     };
     const mergedQuestions = [{ id: 'q1', type: 'freeform' }];
@@ -400,17 +401,18 @@ describe('QuestionFilter.getMemoizedQuestionResponseStats', () => {
     const q1Stats = stats.get('q1');
 
     expect(q1Stats).toEqual({
-      responseCount: 2,
+      responseCount: 3,
       totalImportance: 6,
     });
   });
 
-  it('counts blank answers for non-freeform question types', () => {
+  it('counts binary responses with independent conviction but skips a fully cleared response', () => {
     const instance = new QuestionFilter({});
     const relevantResponses = {
       q2: {
         '0x1': JSON.stringify({ answer: { value: '   ' }, conviction: 4 }),
         '0x2': JSON.stringify({ answer: { value: 'Agree' }, conviction: 1 }),
+        '0x3': JSON.stringify({ answer: { value: '' }, conviction: null }),
       },
     };
     const mergedQuestions = [{ id: 'q2', type: 'binary' }];

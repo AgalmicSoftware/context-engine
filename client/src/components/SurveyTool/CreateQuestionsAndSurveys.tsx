@@ -283,6 +283,7 @@ type CreateSurveyPublicationContext = {
   sessionSlug: string;
   draftKey: string;
   submittedDraft: string;
+  submittedContent: string;
   storedDraft: string | null;
   cacheTarget: CreateQuestionsManagedCacheSeedTargets;
   workerCacheIdentity: ReturnType<typeof resolveCreateQuestionsManagedWorkerCacheIdentity>;
@@ -890,17 +891,9 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
       ? null
       : this.resolveSessionChainId()) === publication.chainId;
 
-  isPublicationDraftCurrent = (publication: CreateSurveyPublicationContext): boolean => {
-    if (!this.isPublicationContextCurrent(publication)) return false;
-    const submitted = JSON.parse(publication.submittedDraft) as UnknownRecord;
-    const current = JSON.parse(this.serializeUnfinishedSurveyDraft()) as UnknownRecord;
-    // Submission progress clears these display fields without changing the draft.
-    for (const key of ['cacheLoaded', 'lastSubmittedSurveyId', 'lastSubmittedSurveyArweaveTxId']) {
-      delete submitted[key];
-      delete current[key];
-    }
-    return JSON.stringify(current) === JSON.stringify(submitted);
-  };
+  isPublicationDraftCurrent = (publication: CreateSurveyPublicationContext): boolean =>
+    this.isPublicationContextCurrent(publication) &&
+    createSurveyDraftContentKey(this.state) === publication.submittedContent;
 
   clearUnfinishedSurveyDraft = (publication?: CreateSurveyPublicationContext): void => {
     const clearCurrentDraft = !publication || this.isPublicationDraftCurrent(publication);
@@ -914,7 +907,8 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
       const draftKey = publication?.draftKey || buildCreateSurveyDraftStorageKey(sessionSlug);
       try {
         const storedDraft = storage.getItem(draftKey);
-        const ownedDraft = publication ? publication.storedDraft : this._lastSavedUnfinishedSurveyJson;
+        const ownedDraft =
+          publication && !clearCurrentDraft ? publication.storedDraft : this._lastSavedUnfinishedSurveyJson;
         if (storedDraft === ownedDraft || storedDraft === publication?.submittedDraft) {
           storage.removeItem(draftKey);
         }
@@ -1471,7 +1465,9 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
     (this.state.draftSaveFailed && this.serializeUnfinishedSurveyDraft() !== this._lastSavedUnfinishedSurveyJson);
 
   handleDraftBeforeUnload = (event: BeforeUnloadEvent): void => {
-    if (!this.holdsUnsavedDrafts()) return;
+    // A React update for a failed save can land after this browser event has finished.
+    const saved = !this._draftSaveTimer || this.flushDraftToLocalStorage();
+    if (saved && !this.holdsUnsavedDrafts()) return;
     event.preventDefault();
     event.returnValue = '';
   };
@@ -1520,22 +1516,22 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
   };
 
   saveToLocalStorage = (options: CreateSurveyDraftSaveOptions = {}): void => {
-    const immediate = options && options.immediate === true;
-    if (!immediate) {
-      this.queueSaveToLocalStorage();
-      return;
-    }
+    if (options?.immediate === true) this.flushDraftToLocalStorage();
+    else this.queueSaveToLocalStorage();
+  };
+
+  flushDraftToLocalStorage = (): boolean => {
     if (this._draftSaveTimer) {
       clearTimeout(this._draftSaveTimer);
       this._draftSaveTimer = null;
     }
-    if (this.props.preformedQuestions?.length) return;
+    if (this.props.preformedQuestions?.length) return true;
     try {
       const storage = getCreateSurveyDraftStorage();
       // i18n-ignore: caught below and only logged
       if (!storage) throw new Error('Draft storage is unavailable');
       const serializedDraft = this.serializeUnfinishedSurveyDraft();
-      if (serializedDraft === this._lastSavedUnfinishedSurveyJson && !this.state.draftSaveFailed) return;
+      if (serializedDraft === this._lastSavedUnfinishedSurveyJson && !this.state.draftSaveFailed) return true;
       const draftKey = buildCreateSurveyDraftStorageKey(this.getActiveSessionSlug());
       const stored = storage.getItem(draftKey);
       if (stored !== null && stored !== this._lastSavedUnfinishedSurveyJson && stored !== serializedDraft) {
@@ -1545,9 +1541,11 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
       storage.setItem(draftKey, serializedDraft);
       this._lastSavedUnfinishedSurveyJson = serializedDraft;
       if (this._isMounted && this.state.draftSaveFailed) this.setState({ draftSaveFailed: false });
+      return true;
     } catch (error: unknown) {
       if (this._isMounted && !this.state.draftSaveFailed) this.setState({ draftSaveFailed: true });
       surveyLog.warn('[CreateQuestionsAndSurveys] Failed to save survey draft:', error);
+      return false;
     }
   };
 
@@ -2356,6 +2354,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
       draftKey,
       storedDraft: this._lastSavedUnfinishedSurveyJson,
       submittedDraft: this.serializeUnfinishedSurveyDraft(),
+      submittedContent: createSurveyDraftContentKey(submittedState),
       cacheTarget,
       workerCacheIdentity: this.resolveManagedWorkerCacheIdentity(cacheTarget),
       account: String(submitProps.account || ''),
@@ -2681,12 +2680,8 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
           uploadedQuestions: submittedQuestions,
           sourceQuestions: uniqueQuestions,
         });
-        // A review list keeps its other drafts, so its upload stands (and its drafts leave) even if they changed.
-        const reviewList = submitProps.interviewQuestionReview || submitProps.appendPreformedQuestions;
-        if (!reviewList && !this.isPublicationDraftCurrent(publication)) {
-          setPublicationState(buildCreateSurveySubmitResetPatch());
-          return;
-        }
+        // Show the receipt for this submission even if the author has already started the next draft.
+        const keepDraft = !!submitProps.preformedQuestions || !this.isPublicationDraftCurrent(publication);
         const uploadedQuestionPrompts = Object.fromEntries(
           uniqueQuestions.map((q) => [String(q.id || '').toLowerCase(), String(q.prompt || '').trim()]),
         );
@@ -2696,7 +2691,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
         }
         setPublicationState(
           {
-            ...(submitProps.preformedQuestions
+            ...(keepDraft
               ? buildCreateSurveyQuestionsSubmitSuccessPatch({ uploadedQuestions: submittedQuestions })
               : buildCreateSurveyQuestionsSubmitSuccessPatch({
                   resetDraft: true,
@@ -2997,11 +2992,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
         });
 
         if (!submitProps.preformedQuestions) this.clearUnfinishedSurveyDraft(publication);
-        if (!this.isPublicationDraftCurrent(publication)) {
-          setPublicationState(buildCreateSurveySubmitResetPatch());
-          return;
-        }
-        if (!submitProps.preformedQuestions) {
+        if (!submitProps.preformedQuestions && this.isPublicationDraftCurrent(publication)) {
           // Preserve existing group caches and let cache-watch/event refresh converge.
           setPublicationState(
             buildCreateSurveySurveySubmitSuccessPatch({
@@ -3019,7 +3010,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
             }),
             () => {
               this.startCacheWatch();
-              if (submitProps.miniaturized && submitProps.onUploadComplete) {
+              if (submitProps.preformedQuestions && submitProps.miniaturized && submitProps.onUploadComplete) {
                 submitProps.onUploadComplete(surveyIDForUpload);
               }
             },

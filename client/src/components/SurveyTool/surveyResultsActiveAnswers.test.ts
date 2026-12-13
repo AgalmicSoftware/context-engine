@@ -83,3 +83,43 @@ describe('Results after a quadratic ballot is cleared', () => {
     ]);
   });
 });
+
+describe('Results after an answer is cleared', () => {
+  it('excludes cleared choices from the response ranking and Responded filter', () => {
+    const clearChoice = { questionID: 'q1', answer: { value: [] } };
+    const props = {
+      questions: [{ id: 'q1', type: 'multichoice', options: ['A', 'B'] }, networkQuestions.q2],
+      questionResponses: { q1: { first: clearChoice, second: clearChoice }, q2: { first: zero } },
+      resultsMode: true,
+      account: 'first',
+    };
+    for (const filterState of [
+      { topQuestions: { count: 1, by: 'responses' } },
+      { responseStatus: { responded: true } },
+    ]) {
+      const filter = new QuestionFilter({ ...props, filterState });
+      expect(filter.buildFilterPipelineResult().finalQuestions.map((q) => q.id)).toEqual(['q2']);
+    }
+  });
+
+  it('counts locked submissions and independent comments or ratings, while exporting only readable content', () => {
+    const responses = [
+      { answer: { value: '*' } },
+      { answer: { value: null }, encrypted: true },
+      { answer: { value: '', encryptedPortion: 'locked' } },
+      { answer: { value: '' }, additional: { value: 'Pass' } },
+      { answer: { value: null }, conviction: null, importance: 0 },
+      { answer: { value: undefined } },
+      { answer: { value: null } },
+      { answer: { value: '  ' }, additional: { value: '' } },
+    ].map((response, i) => ({ responder: String(i), response }));
+    const model = { networkQuestions, aggregatorQuestionResponses: { q2: responses } };
+    expect(countQuestionModeResponses(model.aggregatorQuestionResponses, networkQuestions)).toBe(5);
+    expect(buildSurveyResultsHtmlReportParticipantCount(model)).toBe(5);
+    expect(countSurveyResultsViewableResponses(responses, 'rating')).toBe(2);
+    expect(buildSurveyResultsHtmlReportAnswersForExport(model)).toEqual([
+      expect.objectContaining({ comment: 'Pass', responder: '3' }),
+      expect.objectContaining({ conviction: 0, responder: '4' }),
+    ]);
+  });
+});

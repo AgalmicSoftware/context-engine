@@ -187,7 +187,7 @@ export const buildSurveyResultsHtmlReportAnswersForExport = ({
     // As in the Report, the type stored with the answer covers a question no longer cached.
     const answer = readViewedText(viewed.answer, { type: viewed.type, ...question });
     const comment = readViewedText(viewed.additional);
-    const conviction = readStoredRating(viewed.conviction !== undefined ? viewed.conviction : viewed.importance);
+    const conviction = readStoredRating(viewed.conviction ?? viewed.importance);
     if (!answer && !comment && conviction === null) return;
     answers.push({
       questionId,

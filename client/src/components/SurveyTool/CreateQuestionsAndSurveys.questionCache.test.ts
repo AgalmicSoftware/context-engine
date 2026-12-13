@@ -242,6 +242,7 @@ describe('CreateQuestionsAndSurveys managed cache reads', () => {
       sessionSlug: 'edge',
       draftKey: '',
       submittedDraft: '{}',
+      submittedContent: '{}',
       storedDraft: null,
       cacheTarget,
       workerCacheIdentity: instance.resolveManagedWorkerCacheIdentity(cacheTarget),

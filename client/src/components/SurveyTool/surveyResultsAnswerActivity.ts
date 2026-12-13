@@ -1,26 +1,53 @@
-import { isClearedQuadraticAnswer } from '../../../../shared/questions/answerValue.mjs';
-import { isFreeformBlankAnswer } from '../../utilities/survey/freeformAnswerUtils';
+import { readStoredRating } from '../../../../shared/questions/storedRating.mjs';
 import { isBlankQuadraticAllocation } from '../../utilities/survey/quadraticAnswer';
 
-type Question = { type?: unknown; questionType?: unknown; options?: unknown };
+type Question = { type?: unknown; questionType?: unknown };
+type ResultField = {
+  type?: unknown;
+  value?: unknown;
+  text?: unknown;
+  answer?: unknown;
+  encrypted?: unknown;
+  encryptedPortion?: unknown;
+};
 
-// Apply this to the latest revision. Removing a clear before resolving revisions revives an old ballot.
-// Locked responses still count as submissions. Only the viewable count requires decrypted content.
-export const isCountableResultAnswer = (question: Question | undefined, response: unknown): boolean => {
+const hasContent = (field: unknown, includeLocked: boolean, quadratic = false): boolean => {
+  const record = field && typeof field === 'object' && !Array.isArray(field) ? (field as ResultField) : null;
+  const value = record ? (record.value ?? record.text ?? record.answer) : field;
+  if (includeLocked && (record?.encrypted === true || String(record?.encryptedPortion ?? '').trim())) return true;
+  if (value === '*') return includeLocked;
+  if (Array.isArray(value)) return value.length > 0 && !(quadratic && isBlankQuadraticAllocation(value));
+  return value != null && (typeof value !== 'string' || value.trim() !== '');
+};
+
+// Resolve the latest revision first. A comment or rating can remain after the answer itself is cleared.
+// As in the HTML report, these are contributions in their own right, even when the rating is zero.
+export const isCountableResultAnswer = (
+  question: Question | undefined,
+  response: unknown,
+  includeLocked = true,
+): boolean => {
   const row = response as {
     type?: unknown;
     questionType?: unknown;
-    answer?: { value?: unknown; type?: unknown };
+    encrypted?: unknown;
+    answer?: ResultField;
+    additional?: unknown;
+    conviction?: unknown;
+    importance?: unknown;
   } | null;
+  // Legacy indexes may contain only responder IDs, without the actual answer payload.
+  if (!row || typeof row !== 'object') return includeLocked;
+  if (!('answer' in row || 'additional' in row || 'conviction' in row || 'importance' in row)) return includeLocked;
+  if (includeLocked && row.encrypted === true) return true;
   const type = String(
-    question?.type || question?.questionType || row?.type || row?.questionType || row?.answer?.type || '',
+    question?.type || question?.questionType || row.type || row.questionType || row.answer?.type || '',
   )
     .trim()
     .toLowerCase();
-  if (type !== 'quadratic') return !isFreeformBlankAnswer(type, response);
-  const value = row?.answer?.value;
-  // While metadata is unavailable, use the answer type and the same fallback as the response card.
-  return Array.isArray(question?.options)
-    ? !isClearedQuadraticAnswer({ ...question, type }, value)
-    : !isBlankQuadraticAllocation(value);
+  return (
+    hasContent(row.answer, includeLocked, type === 'quadratic') ||
+    hasContent(row.additional, includeLocked) ||
+    readStoredRating(row.conviction ?? row.importance) !== null
+  );
 };

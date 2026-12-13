@@ -151,6 +151,43 @@ describe('publication completes in its captured session', () => {
     clearTimeout(timer);
   });
 
+  it.each([true, false])('shows one receipt after opening JSON during upload (questions=%s)', async (standalone) => {
+    const { subject, published, entered } = setup(standalone);
+    const operation = subject.createSurvey();
+    await entered.promise;
+    subject.toggleShowJson();
+    published.resolve({ receipt: { status: 1 }, uploadedQuestions: [{ questionId: 'q1' }] });
+    await operation;
+    expect(standalone ? contractScripts.addQuestions : contractScripts.addSurveyWithQuestions).toHaveBeenCalledTimes(1);
+    expect(standalone ? subject.state.questionsAddedSuccessfully : subject.state.surveyAddedSuccessfully).toBe(true);
+    expect(subject.startCacheWatch).toHaveBeenCalledTimes(1);
+    expect(subject.state.questions).toEqual([]);
+    const event = new Event('beforeunload', { cancelable: true }) as BeforeUnloadEvent;
+    subject.handleDraftBeforeUnload(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(localStorage.getItem(buildCreateSurveyDraftStorageKey('session-a'))).toBeNull();
+  });
+
+  it.each(['saved', 'conflict', 'quota'])('flushes an edit before the debounce expires on page exit (%s)', (result) => {
+    jest.useFakeTimers();
+    const { subject } = setup(false);
+    const key = buildCreateSurveyDraftStorageKey('session-a');
+    if (result === 'conflict') localStorage.setItem(key, JSON.stringify({ title: 'Other tab' }));
+    if (result === 'quota')
+      jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new DOMException('Storage full', 'QuotaExceededError');
+      });
+    subject.handleTitleChange({ target: { value: 'Last edit' } });
+    // React can defer the failure notice until after this synchronous event.
+    subject.setState = jest.fn();
+    const event = new Event('beforeunload', { cancelable: true }) as BeforeUnloadEvent;
+    subject.handleDraftBeforeUnload(event);
+    expect(event.defaultPrevented).toBe(result !== 'saved');
+    expect(JSON.parse(localStorage.getItem(key) || '{}').title).toBe(
+      result === 'saved' ? 'Last edit' : result === 'conflict' ? 'Other tab' : 'Submitted title',
+    );
+  });
+
   it.each([true, false])('preserves edits made while publishing (questions=%s)', async (standalone) => {
     const { subject, published, entered } = setup(standalone);
     const operation = subject.createSurvey();
@@ -169,6 +206,8 @@ describe('publication completes in its captured session', () => {
     expect(subject.state.isSubmitting).toBe(false);
     expect(subject.state.title).toBe('Edited while pending');
     expect(subject.state.questions[0].prompt).toBe('New draft');
+    expect(standalone ? subject.state.questionsAddedSuccessfully : subject.state.surveyAddedSuccessfully).toBe(true);
+    expect(subject.startCacheWatch).toHaveBeenCalledTimes(1);
   });
 
   it.each([true, false])(

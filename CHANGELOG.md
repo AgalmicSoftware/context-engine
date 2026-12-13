@@ -6,6 +6,10 @@ All notable changes to this project will be documented in this file.
 
 ### Site
 
+- Reports, rankings and response counts now agree on withdrawn answers. A zero rating or a separate comment still counts.
+- Opening Show JSON during publication keeps the receipt visible. Reloading before autosave tries to save the last edit and warns if the draft conflicts with another tab.
+- Explorer retries reuse sources already uploaded to the same destination and preserve a URL typed during the previous save.
+
 - Publishing keeps newer drafts, including edits made in another tab. A second click during setup no longer starts another publication. Changing accounts releases the editor for a new attempt.
 - Both Results modes wait for saved badge filters before allowing downloads. Cleared allocations drop out of counts, rankings and exported summaries.
 - Each session keeps its own survey draft. Answering part of a survey leaves the other questions in place, and a later edit to another question no longer undoes a standalone edit or clear in Compare.
@@ -19,6 +23,10 @@ All notable changes to this project will be documented in this file.
 
 ### Session Worker and analysis
 
+- The submission queue waits for acknowledgement before counting an answer. Retrying an acknowledged request repairs missing progress entries without publishing a second message. Corrected questions flag answers that need review.
+- Automatic analysis handles rapid edits at the scan limit, honors imported choice and rating constraints, and checks required draft fields before generation. Group summaries reuse indexed answers.
+- Restore recognizes empty destinations after large abandoned imports. Admin can resume the final cleanup after a reload.
+
 - Large chat histories restore in batches independent of the file upload limit. Use an updated Worker to restore these backups. Restart a download if the Worker or recovery key changes.
 - AI Views gives each selected question up to two answers before prioritizing people missing from the sample. Drafts that already exceed the storage limit skip generation.
 - Above 80 questions, analysis chooses questions for participant coverage before sampling answers. Missing response data stops generation, build status errors stay visible, and a timed-out model request is cancelled.
@@ -29,6 +37,9 @@ All notable changes to this project will be documented in this file.
 - Recent activity considers every listing page and reads matching content in batches. Topic maps prefer meaningful tags, including non-English ones. Demo topics use synthetic records throughout.
 
 ### MCP, terminal and benchmark
+
+- MCP waits for missing question revisions before accepting answers. The terminal shows selection limits and rating scales, checks binary values before saving and keeps long question sessions navigable.
+- Benchmark reports exclude withdrawn ballots, flag changed prompts and count repeated memberships once. Roster conflicts are reported, failed requests can resume without inventing a provider change, and plans show HTTP request bounds.
 
 - Topic maps distinguish author tags from inferred session tags. Failed submissions and withdrawals update the next action shown to participants.
 - The terminal preserves complete transaction IDs and reuses individual answer lookups. Rating shortcuts still work and invalid values are rejected before submission.

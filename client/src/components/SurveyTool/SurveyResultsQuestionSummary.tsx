@@ -119,14 +119,7 @@ export const countSurveyResultsViewableResponses = (responses: unknown, question
   return getSurveyResultsLatestResponsesByResponder(normalizeResponseRows(responses)).reduce((acc: number, row) => {
     const parsedResponse =
       row?.response && typeof row.response === 'object' ? (row.response as SurveyResultsSummaryResponsePayload) : null;
-    if (!parsedResponse || !parsedResponse.answer) {
-      return acc;
-    }
-    if (!isCountableResultAnswer(question, parsedResponse)) {
-      return acc;
-    }
-    const isEncryptedPlaceholder = parsedResponse.answer.encrypted === true && parsedResponse.answer.value === '*';
-    return isEncryptedPlaceholder ? acc : acc + 1;
+    return acc + Number(isCountableResultAnswer(question, parsedResponse, false));
   }, 0);
 };
 

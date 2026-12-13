@@ -113,17 +113,32 @@ describe('SurveyResults data export controls', () => {
     jest.restoreAllMocks();
   });
 
-  it.each(['questions', 'survey'] as const)(
-    'keeps cleared ballots out of the %s UI and downloaded report',
-    async (viewMode) => {
-      const old = { questionID: 'q1', timestamp: 1, answer: { value: [1, -1] } };
-      const clear = { questionID: 'q1', timestamp: 2, answer: { value: [0, 0] } };
+  it.each(
+    (['questions', 'survey'] as const).flatMap((viewMode) =>
+      [
+        { type: 'quadratic', previous: [1, -1], blank: [0, 0] },
+        { type: 'multichoice', previous: ['A'], blank: [] },
+        { type: 'binary', previous: 'Agree', blank: '' },
+        { type: 'rating', previous: 4, blank: '' },
+        { type: 'freeform', previous: 'Answer', blank: '' },
+      ].map((entry) => ({ viewMode, ...entry })),
+    ),
+  )(
+    'keeps cleared $type ballots out of the $viewMode UI and downloaded report',
+    async ({ viewMode, type, previous, blank }) => {
+      const old = { questionID: 'q1', type, timestamp: 1, answer: { value: previous } };
+      const clear = { questionID: 'q1', type, timestamp: 2, answer: { value: blank } };
       const zero = { questionID: 'q2', answer: { value: 0 } };
       seedQuestionsCache({
         slug: 'vote',
         questions: {
-          q1: { id: 'q1', type: 'quadratic', options: ['A', 'B'], prompt: 'Allocate votes' },
-          q2: { id: 'q2', type: 'rating', prompt: 'Rate it' },
+          q1: {
+            id: 'q1',
+            type,
+            ...(['quadratic', 'multichoice'].includes(type) ? { options: ['A', 'B'] } : {}),
+            prompt: 'Preference?',
+          },
+          q2: { id: 'q2', type: 'rating', scale: { min: 0, max: 10 }, prompt: 'Rate it' },
         },
         questionResponses: { q1: { [RESPONDER_ONE]: clear, [RESPONDER_TWO]: clear }, q2: { [RESPONDER_TWO]: zero } },
       });

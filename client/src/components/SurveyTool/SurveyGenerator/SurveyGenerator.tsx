@@ -435,6 +435,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
   const [additionalUrlInput, setAdditionalUrlInput] = useState('');
   const imagePickerInputRef = useRef<HTMLInputElement | null>(null);
   const additionalSourceIdRef = useRef(0);
+  const sourceUploads = useRef(new Map<string, Promise<DocLibraryUploadResult>>());
   const [saveExtraSourcesToDocLibrary, setSaveExtraSourcesToDocLibrary] = useState(false);
   const [saveDocAudience, setSaveDocAudience] = useState('self');
   const [showSaveDocAudienceMenu, setShowSaveDocAudienceMenu] = useState(false);
@@ -796,6 +797,8 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
     setAdditionalSources(update);
   };
 
+  const clearSubmittedUrl = () => setAdditionalUrlInput((current) => (current === additionalUrlInput ? '' : current));
+
   const queueAdditionalUrlSource = (rawUrl: string) => {
     changeAdditionalSources((prev) => [
       ...prev,
@@ -807,7 +810,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
       },
     ]);
     setError('');
-    setAdditionalUrlInput('');
+    clearSubmittedUrl();
     setImagePickerStatusText('');
     setImagePickerStatusTone('default');
   };
@@ -825,7 +828,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
           queueAdditionalUrlSource(rawUrl);
           return;
         }
-        setAdditionalUrlInput('');
+        clearSubmittedUrl();
         setImagePickerStatusText('');
         setImagePickerStatusTone('default');
         return;
@@ -1063,105 +1066,112 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
     const savedViewerUrls: UploadedSourceDocRef[] = [];
     const singleSourceTitle = queuedSources.length === 1 ? toStr(titleOverride).trim() : '';
 
-    for (const source of queuedSources) {
-      if (abortedRef.current) break;
+    const workerOrigin = readCurrentWorkerHint();
+    const destination = JSON.stringify([
+      account?.toLowerCase(),
+      resolvedSessionSlug,
+      resolvedSessionIdHex,
+      docSaveSessionToken,
+      docStorageBackend,
+      resolvedSessionConfig.corsWorkerUrl,
+      workerOrigin,
+      networkChainId,
+      encryption?.mode,
+      encryption?.chainId,
+      encryption?.litNetwork,
+      encryption?.accessControlConditions,
+    ]);
+    const uploadArgs = {
+      sessionSlug: resolvedSessionSlug || '',
+      sessionConfig: resolvedSessionConfig,
+      account,
+      providerLike: provider,
+      chainId: usesWorkerNativeDocStorage ? null : networkChainId,
+      ...(encryption ? { encryption } : {}),
+    };
+    // A typed URL gets a new temporary ID on each attempt. Files are immutable and have stable queue IDs.
+    const pending = queuedSources.map((source) => {
+      const name = singleSourceTitle || source.name || '';
+      const key = JSON.stringify([destination, source.type, source.type === 'url' ? source.value : source.id, name]);
+      const analysis =
+        includePhotoAnalysis && source.type === 'photo'
+          ? toStr(photoAnalysisBySourceId.get(source.id) || source.analysisText).trim()
+          : '';
+      return { source, name, key, analysis, analysisKey: analysis ? JSON.stringify([key, analysis]) : '' };
+    });
+    const uploads = sourceUploads.current;
+    const activeKeys = new Set(pending.flatMap(({ key, analysisKey }) => [key, analysisKey]));
+    for (const key of uploads.keys()) if (!activeKeys.has(key)) uploads.delete(key);
 
-      const isUrlSource = source?.type === 'url';
-      const isPhotoSource = source?.type === 'photo';
-      const kind = isUrlSource ? 'link' : 'file';
-      const baseTags = mergeTags(
+    // Keep completed and in-flight writes across retries, including failures later in generation.
+    const saveOnce = (key: string, upload: () => Promise<DocLibraryUploadResult>) => {
+      const cached = uploads.get(key);
+      if (cached) return cached;
+      const request = upload().catch((error) => {
+        if (uploads.get(key) === request) uploads.delete(key);
+        throw error;
+      });
+      uploads.set(key, request);
+      return request;
+    };
+    const viewerUrl = (result: DocLibraryUploadResult, kind: string, name: string) =>
+      buildSessionDocLibraryViewerUrlForGenerator({
+        sessionToken: docSaveSessionToken,
+        txId: result.txId,
+        storage: result.storage || docStorageBackend,
+        kind: result.kind || kind,
+        workerOrigin,
+        name,
+      }) ||
+      result.url ||
+      '';
+
+    for (const { source, name, key, analysis, analysisKey } of pending) {
+      if (abortedRef.current) break;
+      const kind = source.type === 'url' ? 'link' : 'file';
+      const tags = mergeTags(
         buildDocLibraryCommonTags({ kind, storage: docStorageBackend }),
         buildDocLibrarySessionTags({ sessionIdHex: resolvedSessionIdHex }),
-        isPhotoSource ? buildDocLibraryRoleTags({ role: DOC_LIBRARY_DOC_ROLES.PHOTO }) : [],
+        source.type === 'photo' ? buildDocLibraryRoleTags({ role: DOC_LIBRARY_DOC_ROLES.PHOTO }) : [],
       );
-
-      let result: DocLibraryUploadResult | null = null;
-      const viewerUrls: string[] = [];
-      if (isUrlSource) {
-        result = await uploadDocLibraryUrlRecordForGenerator({
-          url: source?.value,
-          title: singleSourceTitle || source?.name,
-          sessionSlug: resolvedSessionSlug || '',
-          sessionConfig: resolvedSessionConfig,
-          account,
-          providerLike: provider,
-          chainId: usesWorkerNativeDocStorage ? null : network?.id || null,
-          tags: baseTags,
-          ...(encryption
-            ? {
-                encryption: {
-                  ...encryption,
-                  contextLabel: `doc-link:${resolvedSessionSlug || ''}`,
-                },
-              }
-            : {}),
-        });
-      } else {
-        result = await uploadDocLibraryFileForGenerator({
-          file: singleSourceTitle ? renameFileForLibraryUpload(source?.value, singleSourceTitle) : source?.value,
-          sessionSlug: resolvedSessionSlug || '',
-          sessionConfig: resolvedSessionConfig,
-          account,
-          providerLike: provider,
-          chainId: usesWorkerNativeDocStorage ? null : network?.id || null,
-          tags: baseTags,
-          ...(encryption ? { encryption } : {}),
-        });
-      }
-      if (abortedRef.current) break;
-
-      const viewerUrl = buildSessionDocLibraryViewerUrlForGenerator({
-        sessionToken: docSaveSessionToken,
-        txId: result?.txId,
-        storage: result?.storage || docStorageBackend,
-        kind: result?.kind || kind,
-        workerOrigin: readCurrentWorkerHint(),
-        name: singleSourceTitle || source?.name || '',
-      });
-      viewerUrls.push(viewerUrl || result?.url || '');
-
-      if (includePhotoAnalysis && isPhotoSource) {
-        const analysisText = toStr(photoAnalysisBySourceId?.get(source?.id) || source?.analysisText).trim();
-        if (analysisText) {
-          if (abortedRef.current) break;
-
-          const analysisFile = new File(
-            [buildPhotoAnalysisMarkdown({ photoName: source?.name, analysisText })],
-            buildPhotoAnalysisFilename(source?.name),
-            { type: 'text/markdown' },
-          );
-          const analysisTags = mergeTags(
-            buildDocLibraryCommonTags({ kind: 'file', storage: docStorageBackend }),
-            buildDocLibrarySessionTags({ sessionIdHex: resolvedSessionIdHex }),
-            buildDocLibraryRoleTags({
-              role: DOC_LIBRARY_DOC_ROLES.PHOTO_ANALYSIS,
-              derivedFromTxId: result?.txId,
+      const result = await saveOnce(key, () =>
+        source.type === 'url'
+          ? uploadDocLibraryUrlRecordForGenerator({
+              ...uploadArgs,
+              tags,
+              url: source.value,
+              title: name,
+              ...(encryption
+                ? { encryption: { ...encryption, contextLabel: `doc-link:${resolvedSessionSlug || ''}` } }
+                : {}),
+            })
+          : uploadDocLibraryFileForGenerator({
+              ...uploadArgs,
+              tags,
+              file: singleSourceTitle ? renameFileForLibraryUpload(source.value, singleSourceTitle) : source.value,
             }),
-          );
-          const analysisResult = await uploadDocLibraryFileForGenerator({
-            file: analysisFile,
-            sessionSlug: resolvedSessionSlug || '',
-            sessionConfig: resolvedSessionConfig,
-            account,
-            providerLike: provider,
-            chainId: usesWorkerNativeDocStorage ? null : network?.id || null,
-            tags: analysisTags,
-            ...(encryption ? { encryption } : {}),
-          });
-          if (abortedRef.current) break;
-
-          const analysisViewerUrl = buildSessionDocLibraryViewerUrlForGenerator({
-            sessionToken: docSaveSessionToken,
-            txId: analysisResult?.txId,
-            storage: analysisResult?.storage || docStorageBackend,
-            kind: analysisResult?.kind || 'file',
-            workerOrigin: readCurrentWorkerHint(),
-            name: analysisFile.name,
-          });
-          viewerUrls.push(analysisViewerUrl || analysisResult?.url || '');
-        }
+      );
+      if (abortedRef.current) break;
+      const viewerUrls = [viewerUrl(result, kind, name)];
+      if (analysis) {
+        const filename = buildPhotoAnalysisFilename(source.name);
+        const attachment = await saveOnce(analysisKey, () =>
+          uploadDocLibraryFileForGenerator({
+            ...uploadArgs,
+            file: new File([buildPhotoAnalysisMarkdown({ photoName: source.name, analysisText: analysis })], filename, {
+              type: 'text/markdown',
+            }),
+            tags: mergeTags(
+              buildDocLibraryCommonTags({ kind: 'file', storage: docStorageBackend }),
+              buildDocLibrarySessionTags({ sessionIdHex: resolvedSessionIdHex }),
+              buildDocLibraryRoleTags({ role: DOC_LIBRARY_DOC_ROLES.PHOTO_ANALYSIS, derivedFromTxId: result.txId }),
+            ),
+          }),
+        );
+        if (abortedRef.current) break;
+        viewerUrls.push(viewerUrl(attachment, 'file', filename));
       }
-      savedViewerUrls.push({ sourceId: source?.id || '', viewerUrls });
+      savedViewerUrls.push({ sourceId: source.id, viewerUrls });
     }
 
     return savedViewerUrls;
@@ -1218,9 +1228,10 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
       });
       if (abortedRef.current) return;
 
+      sourceUploads.current.clear();
       const savedSourceIds = new Set(savedDocRefs.map((entry) => entry.sourceId).filter(Boolean));
       changeAdditionalSources((current) => current.filter((source) => !savedSourceIds.has(source.id)));
-      setAdditionalUrlInput('');
+      clearSubmittedUrl();
       setSaveExtraSourcesToDocLibrary(false);
       setDocumentURLs(savedDocRefs.flatMap((entry) => entry.viewerUrls).filter(Boolean));
       notify.success(
@@ -1438,7 +1449,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
       // 5. Spawn Survey Tool
       // This updates state.documentURLs, which CreateQuestionsAndSurveys picks up
       if (processAndSetQuestions(aiData, finalDocUrls)) {
-        if (shouldClearAdditionalUrlInput) setAdditionalUrlInput('');
+        if (shouldClearAdditionalUrlInput) clearSubmittedUrl();
       }
     } catch (err: unknown) {
       if (!abortedRef.current) {
