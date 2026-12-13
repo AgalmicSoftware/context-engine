@@ -475,7 +475,24 @@ export const runAnswerSet = async ({
       prior.requestHash === requestHashFor(task) &&
       hashJson(prior.modelProvenance || {}) === hashJson(task.modelEntry.provenance || {})
     ) {
-      rowsById.set(task.runId, prior);
+      if (task.question.type === 'quadratic') {
+        // The same request may display identical options after a change to
+        // both the shuffle seed and canonical order. Reuse the raw votes only.
+        const options = optionsOf(task.question);
+        const shown = task.order.map(index => options[index]);
+        const votes = prior.rawAnswer;
+        if (!Array.isArray(votes) || votes.length !== shown.length ||
+            !Array.isArray(prior.presentedOptions) || hashJson(shown) !== hashJson(prior.presentedOptions)) {
+          pending.push(task);
+          continue;
+        }
+        const checked = normalizeAnswerValue(task.question, toCanonical(task.question, task.variant, task.order, votes));
+        if (!checked.ok) {
+          pending.push(task);
+          continue;
+        }
+        rowsById.set(task.runId, { ...prior, answer: checked.value });
+      } else rowsById.set(task.runId, prior);
     } else {
       pending.push(task);
     }

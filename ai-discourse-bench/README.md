@@ -392,7 +392,10 @@ The command has the same retry, concurrency, checkpoint and `--resume`
 behavior as stance runs; `--seed` fixes the option orders. Resuming reuses an
 answer only when its `requestHash` and `modelProvenance` match: a changed prompt,
 model, declared revision, endpoint, generation setting, routing or answer schema
-asks again. Answers saved before rows carried both are asked again once. As with
+asks again. For quadratic questions, resume maps the saved raw votes from
+the displayed order to the current question order. A missing or inconsistent
+option order or invalid raw allocation triggers a fresh call.
+Answers saved before rows carried both fields are asked again once. As with
 stance runs, a model that reached two deployments stops the run: start a new
 artifact instead of resuming.
 

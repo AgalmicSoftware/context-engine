@@ -408,3 +408,26 @@ test('fractional rating prompts and schema accept the shared scale', () => {
   assert.match(buildAnswerPrompt({ question, variant: 'scale', order: [] }), /increments of 0.1/);
   assert.equal(answerJsonSchema({ question, variant: 'scale', order: [] }).schema.properties.answer.type, 'number');
 });
+
+test('resume maps raw allocations back to current canonical order even when the display order repeats', async () => {
+  let calls = 0;
+  const ask = (options, seed, existingRows = []) => runAnswerSet({
+    modelRoster: { models: [{ id: 'm', provider: 'mock', model: 'm' }] },
+    questionSet: readQuestionSet([{ id: 'q', type: 'quadratic', prompt: 'Where should funding go?', options, voiceCredits: 9 }]),
+    repeats: 1, seed, existingRows,
+    callModelImpl: async () => {
+      calls++;
+      return JSON.stringify({ answer: [2, 0], confidence: 1, rationale: 'First choice' });
+    },
+  });
+  const first = await ask(['Buses', 'Roads'], 'seed0');
+  const options = ['Roads', 'Buses'];
+  const resumed = await ask(options, 'seed1', first.rows);
+  assert.equal(calls, 1);
+  assert.equal(resumed.resumedRows, 1);
+  assert.deepEqual(resumed.rows[0].presentedOptions, first.rows[0].presentedOptions);
+  assert.deepEqual(resumed.rows[0].answer, (await ask(options, 'seed1')).rows[0].answer);
+  for (const bad of [{ rawAnswer: null }, { presentedOptions: ['Buses', 'Roads'] }, { rawAnswer: [9, 9] }]) {
+    assert.equal((await ask(options, 'seed1', [{ ...first.rows[0], ...bad }])).resumedRows, 0);
+  }
+});
