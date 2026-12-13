@@ -230,7 +230,7 @@ test('editing a legacy terminal survey recovers prior unlisted answers from raw 
   const encrypted = { questionID: Q2, answer: { encryptedPortion: 'opaque', value: '*' } };
   await h.submit([row(Q1, 'A1'), encrypted]);
   // The last terminal write replaced the whole snapshot with just its own IDs.
-  h.payloads.set(h.pointers.get(SID), JSON.stringify({ source: 'contextEngine-cc', questionIds: [Q1], responseCount: 1 }));
+  h.payloads.set(h.pointers.get(SID), JSON.stringify({ source: 'terminal', questionIds: [Q1], responseCount: 1 }));
   h.methods.getSurveyDataById = async () => ({ questionIDs: [Q1, Q2, ethers.utils.id('unanswered')] });
   h.readPointer.mockClear();
   await h.submit([row(Q1, 'A2')]);
@@ -246,7 +246,7 @@ test.each(['no pointer', 'wrong row', 'failed read'])(
   async (failure) => {
     const h = setup();
     await h.submit([row(Q1, 'A1'), row(Q2, 'B1')]);
-    h.payloads.set(h.pointers.get(SID), JSON.stringify({ source: 'contextEngine-cc', questionIds: [Q2] }));
+    h.payloads.set(h.pointers.get(SID), JSON.stringify({ source: 'terminal', questionIds: [Q2] }));
     h.methods.getSurveyDataById = async () => ({ questionIDs: [Q1, Q2] });
     if (failure === 'no pointer') h.pointers.delete(Q2);
     if (failure === 'wrong row') h.payloads.set(h.pointers.get(Q2), JSON.stringify(row(Q1, 'wrong')));
@@ -279,7 +279,9 @@ test('a broken progress indicator does not interrupt a survey write after upload
   const onProgress = jest.fn(() => {
     throw new Error('Closed progress view');
   });
-  await h.methods.submitResponses('wagmi', [Q1, Q2], responses, SID, { surveyID: SID, responses }, h.cfg, { onProgress });
+  await h.methods.submitResponses('wagmi', [Q1, Q2], responses, SID, { surveyID: SID, responses }, h.cfg, {
+    onProgress,
+  });
   expect(onProgress).toHaveBeenCalledTimes(2);
   expect(h.send).toHaveBeenCalledTimes(1);
   expect(h.stored().responses).toEqual(responses);

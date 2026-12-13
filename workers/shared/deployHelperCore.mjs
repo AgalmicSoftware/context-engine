@@ -1106,8 +1106,10 @@ export const ensureWorkersDevAccountSubdomain = async ({
   const lookup = await cfFetch(apiToken, path, {}, cfFetchOptions);
   // Only the specific account-absence response warrants creating a hostname.
   // An outage, generic 404 or unreadable 2xx leaves the existing name unknown.
+  const hasSubdomainNotFoundCode = Array.isArray(lookup.detail) &&
+    lookup.detail.some((entry) => Number(entry?.code) === 10007);
   const absent = [400, 404].includes(lookup.status) && lookup.data?.success === false &&
-    /^You do not have a worker subdomain(?:[.]|$)/i.test(lookup.error);
+    (hasSubdomainNotFoundCode || /^You do not have a worker subdomain(?:[.]|$)/i.test(lookup.error));
   const candidate = toStr(requestedSubdomain).trim() ||
     (accountId ? `ce-${toStr(accountId).replace(/[^a-z0-9-]/gi, '').slice(0, 10)}` : '');
   const result = absent && candidate ? await cfFetch(apiToken, path, {

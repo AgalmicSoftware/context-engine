@@ -26,7 +26,7 @@ export function mergeSurveySnapshot(stored, submitted, changed, messages = {}) {
 // the survey's other questions too, since a previous full snapshot may have
 // been replaced. Null means unanswered only for those additional questions.
 export async function recoverTerminalSnapshot(stored, changed, { readSurvey, readAnswer }) {
-  if (stored?.source !== 'contextEngine-cc' || 'responses' in stored || !Array.isArray(stored.questionIds)) {
+  if (!isRecord(stored) || 'responses' in stored || !Array.isArray(stored.questionIds)) {
     return stored;
   }
   const idOf = id => {

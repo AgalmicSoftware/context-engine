@@ -188,3 +188,54 @@ test('ensureWorkersDevSubdomain uses the configured Cloudflare API base URL', as
     'https://api.cloudflare.example.test/client/v4/accounts/account-123/workers/scripts/ce-worker/subdomain'
   );
 });
+
+test('ensureWorkersDevSubdomain creates a workers.dev subdomain when Cloudflare returns 404 code 10007', async () => {
+  const responses = [
+    new Response(JSON.stringify({
+      success: false,
+      errors: [{
+        code: 10007,
+        message: 'Worker or workers.dev subdomain not found',
+      }],
+    }), {
+      status: 404,
+      headers: { 'Content-Type': 'application/json' },
+    }),
+    new Response(JSON.stringify({
+      success: true,
+      result: {
+        subdomain: 'ce-1234567890',
+      },
+    }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    }),
+    new Response(JSON.stringify({
+      success: true,
+      result: {
+        enabled: true,
+      },
+    }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  ];
+  const methods = [];
+  const result = await ensureWorkersDevSubdomain({
+    apiToken: 'cf-token',
+    accountId: '1234567890abcdef',
+    workerName: 'ce-session-worker',
+    fetchImpl: async (_url, init = {}) => {
+      methods.push(init.method || 'GET');
+      const next = responses.shift();
+      if (!next) throw new Error('unexpected fetch');
+      return next;
+    },
+  });
+
+  assert.deepEqual(methods, ['GET', 'PUT', 'POST']);
+  assert.equal(result.subdomain, 'ce-1234567890');
+  assert.equal(result.subdomainEnabled, true);
+  assert.equal(result.subdomainError, '');
+  assert.equal(result.workerUrl, 'https://ce-session-worker.ce-1234567890.workers.dev/');
+});
