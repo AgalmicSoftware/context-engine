@@ -552,22 +552,12 @@ const SessionSettingsPage = ({
           exportBlocker={
             contextSources.loading ? (
               tr('Loading files and links…')
-            ) : contextSources.error ? (
+            ) : contextSources.error && !contextSources.signInNeeded ? (
               <>
                 {contextSources.error}{' '}
-                {contextSources.signInNeeded ? (
-                  <button
-                    type="button"
-                    className={styles.button}
-                    onClick={() => setOpenSections((prior) => ({ ...prior, context: true }))}
-                  >
-                    {tr('Context')}
-                  </button>
-                ) : (
-                  <button type="button" className={styles.button} onClick={contextSources.reload}>
-                    {tr('Retry')}
-                  </button>
-                )}
+                <button type="button" className={styles.button} onClick={contextSources.reload}>
+                  {tr('Retry')}
+                </button>
               </>
             ) : null
           }

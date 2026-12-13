@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 
 import { E2E_TESTIDS } from '../../../utilities/e2eTestIds.js';
 import { SESSION_MODE_PRESET_IDS, cloneSessionModePreset } from '../../../utilities/session/sessionModeProfile';
+import { WorkerSignInNeededError } from '../../../utilities/worker/workerAuth';
 import { GROUP_CONVERSATION_MODE_QUERY_VALUE } from '../../SurveyTool/sessionVoiceModeQuery';
 import SessionSettingsPage, { isSessionAdmin } from './SessionSettingsPage';
 import { buildGroupRecorderLink } from '../sessionWizardUrlSupport';
@@ -197,6 +198,36 @@ describe('SessionSettingsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(download).toBeEnabled());
     expect(mockListContextSources).toHaveBeenCalledTimes(2);
+  });
+
+  it('allows template export and share without a Worker sign-in, omitting files and admin addresses', async () => {
+    mockListContextSources.mockRejectedValueOnce(new WorkerSignInNeededError());
+    const createObjectURL = jest.fn((_blob: Blob) => 'blob:template-unsigned');
+    Object.assign(URL, { createObjectURL, revokeObjectURL: jest.fn() });
+    const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    renderPage({
+      sessionConfig: workerConfig({
+        adminAddresses: [ADMIN],
+        resultsAdminAddresses: [OTHER_ACCOUNT],
+      }),
+    });
+    const download = screen.getByTestId(E2E_TESTIDS.SETUP_TEMPLATE_EXPORT);
+    const share = screen.getByTestId(E2E_TESTIDS.SETUP_TEMPLATE_SHARE);
+    await waitFor(() => expect(download).toBeEnabled());
+    expect(share).toBeEnabled();
+
+    fireEvent.click(download);
+    const text = await new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.readAsText(createObjectURL.mock.calls[0][0]);
+    });
+    const template = JSON.parse(text);
+    expect(template.contextFiles).toEqual([]);
+    expect(template).not.toHaveProperty('adminAddress');
+    expect(template).not.toHaveProperty('adminAddresses');
+    expect(template).not.toHaveProperty('resultsAdminAddresses');
+    click.mockRestore();
   });
 
   it('is admin-only', async () => {
