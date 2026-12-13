@@ -1,4 +1,4 @@
-import { safeString, sanitizeSessionSlug } from './runtimePrimitives.mjs';
+import { safeJsonParse, safeString, sanitizeSessionSlug } from './runtimePrimitives.mjs';
 import { selectCanonicalStorageVersions } from '../../../shared/storage/canonicalStorageVersions.mjs';
 import { listCachedSessionQuestions, payloadConcurrency } from './sessionQuestions.mjs';
 import { loadSessionPolicy } from './sessionPolicyLoader.mjs';
@@ -11,12 +11,13 @@ export function sessionUsesWorkerBackedQuestions(session) {
 }
 
 export async function buildWorkerStorageAuth({ env }) {
+  if (env.AGENT_SERVICES.questionReader) return { ok: true, read: await env.AGENT_SERVICES.questionReader() };
   await env.AGENT_SERVICES.current();
   return { ok: true, internal: true, workerUrl: env.AGENT_CONTEXT.origin };
 }
 
-export async function fetchWorkerCloudflareJson({ env, path }) {
-  const response = await env.AGENT_SERVICES.storage(path);
+export async function fetchWorkerCloudflareJson({ env, path, auth, body: requestBody }) {
+  const response = await (auth?.read ? auth.read(path, requestBody) : env.AGENT_SERVICES.storage(path));
   const body = await response.json().catch(() => null);
   return response.ok ? { ok: true, body } : { ok: false, status: response.status, reason: 'agent_storage_read_denied' };
 }
@@ -26,6 +27,8 @@ export async function loadWorkerCloudflareQuestions({
   session = {},
   questionLimit = 0,
   preferredQuestionIds = [],
+  requestedQuestionIds,
+  deferPlainQuestions = false,
   fetchImpl = env.QUESTION_FETCH || env.REGISTRY_FETCH || globalThis.fetch,
 } = {}) {
   const sessionSlug = sanitizeSessionSlug(session.sessionSlug || session.slug);
@@ -98,18 +101,37 @@ export async function loadWorkerCloudflareQuestions({
   // Hidden questions are skipped before reading, so one whose object is lost cannot
   // make the list read as incomplete. Rows with no resourceId are filtered after.
   const blocked = new Set(blockedQuestionIds(env.AGENT_CONTEXT?.config));
+  const requested = Array.isArray(requestedQuestionIds) ? new Set(requestedQuestionIds.map(id => safeString(id).toLowerCase())) : null;
   const currentItems = items.filter((item) => {
     const version = versionOf(item);
     return item?.hidden !== true && !blocked.has(version.resourceId.toLowerCase()) &&
-      (!version.resourceId || currentRefs.has(version.storageRefId));
+      (!version.resourceId || currentRefs.has(version.storageRefId) && (!requested || requested.has(version.resourceId.toLowerCase())));
   });
   const selectedItems = selectWorkerCloudflareQuestionItems(currentItems, {
     questionLimit,
     preferredQuestionIds,
   });
+  const read = selected => readCloudflareQuestions({ env, sessionSlug, auth, fetchImpl, versionOf, selectedItems: selected });
+  if (deferPlainQuestions && currentItems.length && currentItems.every(item => item.metadata?.plainQuestion === true)) {
+    // Immutable references bind the cursor to this exact ordered catalog.
+    // Read answers' definitions for progress and hydrate the emitted page.
+    const byId = new Map(currentItems.map(item => [versionOf(item).resourceId, item]));
+    return {
+      ok: true, complete: true, source: 'hosted_cloudflare_storage', reason: 'hosted_cloudflare_questions_loaded',
+      questions: [], pageIndex: {
+        rows: [...byId].map(([questionId, item]) => ({ questionId, sessionSlug, ref: versionOf(item).storageRefId })),
+        read: ids => read(ids.map(id => byId.get(id))),
+      },
+    };
+  }
+  const result = await read(selectedItems);
+  return { ...result, complete: result.complete && selectedItems.length >= currentItems.length, discoveredCount: currentItems.length };
+}
+
+async function readCloudflareQuestions({ env, sessionSlug, auth, fetchImpl, versionOf, selectedItems }) {
   const questions = [];
   const readErrors = [];
-  const readItem = async (item, index) => {
+  const readItem = async (item, index, batch) => {
     const storageRef = item?.storageRef && typeof item.storageRef === 'object' && !Array.isArray(item.storageRef)
       ? item.storageRef
       : {};
@@ -131,7 +153,7 @@ export async function loadWorkerCloudflareQuestions({
         return { question: normalized, version: versionOf(item) };
       }
     }
-    const read = await fetchWorkerCloudflareJson({
+    const read = batch.get(id) || await fetchWorkerCloudflareJson({
       auth,
       path: `/storage/read?id=${encodeURIComponent(id)}`,
       env,
@@ -156,14 +178,31 @@ export async function loadWorkerCloudflareQuestions({
   // Reads share the Worker's few outbound connections; an unbounded batch starts
   // every read's timeout while it still waits for one.
   const readResults = new Array(selectedItems.length);
-  let nextRead = 0;
-  await Promise.all(Array.from({ length: Math.min(selectedItems.length, payloadConcurrency(env)) }, async () => {
-    while (nextRead < selectedItems.length) {
-      const index = nextRead;
-      nextRead += 1;
-      readResults[index] = await readItem(selectedItems[index], index);
+  for (let offset = 0; offset < selectedItems.length; offset += 100) {
+    const chunk = selectedItems.slice(offset, offset + 100);
+    const batch = new Map();
+    const ids = chunk.filter(item => !cloudflareQuestionItemHasInlinePayload(item))
+      .map(item => versionOf(item).storageRefId).filter(Boolean);
+    if (auth.read && ids.length > 1) {
+      // The batch route enforces the same per-object policy as a single read.
+      // Oversize and non-text payloads still go through the single read below.
+      const result = await fetchWorkerCloudflareJson({ env, auth, path: '/storage/read-batch', body: { ids } });
+      if (result.status >= 500) return { ok: false, reason: 'hosted_cloudflare_questions_read_failed', questions: [] };
+      for (const item of result.body?.items || []) {
+        if (item.status === 413 || item.status === 415) continue;
+        batch.set(item.id, item.status === 200
+          ? { ok: true, body: safeJsonParse(item.text) }
+          : { ok: false, reason: 'agent_storage_read_denied', status: item.status });
+      }
     }
-  }));
+    let nextRead = 0;
+    await Promise.all(Array.from({ length: Math.min(chunk.length, payloadConcurrency(env)) }, async () => {
+      while (nextRead < chunk.length) {
+        const index = nextRead++;
+        readResults[offset + index] = await readItem(chunk[index], offset + index, batch);
+      }
+    }));
+  }
   // Legacy rows name their question only in the payload; fold them into the
   // same version choice now that their ids are known.
   const loaded = readResults
@@ -189,9 +228,8 @@ export async function loadWorkerCloudflareQuestions({
     source: 'hosted_cloudflare_storage',
     questions,
     questionCount: questions.length,
-    complete: listComplete && selectedItems.length >= currentItems.length && readErrors.length === 0,
+    complete: readErrors.length === 0,
     loadedCount: questions.length,
-    discoveredCount: currentItems.length,
     payloadFailureCount: readErrors.length,
     readErrors,
   };
@@ -217,6 +255,6 @@ export async function loadQuestionsForSession(env = {}, sessionSlug = '', option
   const hosted = await loadWorkerQuestionsForSession(env, sessionSlug, options);
   const result = hosted || await listCachedSessionQuestions({ env, sessionSlug, ...options });
   const summary = orderQuestionsForPresentationWithSummary(result.questions || []);
-  return withAgentProposedQuestions(env, sessionSlug, { ...result, questions: summary.questions })
+  return withAgentProposedQuestions(env, sessionSlug, { ...result, questions: summary.questions }, options.requestedQuestionIds)
     .then(value => withoutBlockedQuestions(env, withSkippedMalformed(value, summary.skippedMalformed)));
  }

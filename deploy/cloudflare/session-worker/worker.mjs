@@ -20788,9 +20788,9 @@ var init_provider_socket = __esm({
        */
       _register(filterId, subscriber) {
         __privateGet(this, _subs2).set(filterId, subscriber);
-        const pending = __privateGet(this, _pending).get(filterId);
-        if (pending) {
-          for (const message of pending) {
+        const pending2 = __privateGet(this, _pending).get(filterId);
+        if (pending2) {
+          for (const message of pending2) {
             subscriber._handleMessage(message);
           }
           __privateGet(this, _pending).delete(filterId);
@@ -20842,12 +20842,12 @@ var init_provider_socket = __esm({
           if (subscriber) {
             subscriber._handleMessage(result.params.result);
           } else {
-            let pending = __privateGet(this, _pending).get(filterId);
-            if (pending == null) {
-              pending = [];
-              __privateGet(this, _pending).set(filterId, pending);
+            let pending2 = __privateGet(this, _pending).get(filterId);
+            if (pending2 == null) {
+              pending2 = [];
+              __privateGet(this, _pending).set(filterId, pending2);
             }
-            pending.push(result.params.result);
+            pending2.push(result.params.result);
           }
         } else {
           this.emit("error", makeError("received unexpected message", "UNKNOWN_ERROR", {
@@ -21526,11 +21526,11 @@ var init_provider_fallback = __esm({
             if (isError(result3, "INSUFFICIENT_FUNDS")) {
               throw result3;
             }
-            const waiting = broadcasts.filter((b2, i) => results[i] == null);
-            if (waiting.length === 0) {
+            const waiting2 = broadcasts.filter((b2, i) => results[i] == null);
+            if (waiting2.length === 0) {
               break;
             }
-            await Promise.race(waiting);
+            await Promise.race(waiting2);
           }
           const result2 = getAnyResult(this.quorum, results);
           assert(result2 !== void 0, "problem multi-broadcasting", "SERVER_ERROR", {
@@ -29225,8 +29225,8 @@ var init_deployHelperCore = __esm({
       }
       const runtimeSecretsPath = `/accounts/${accountId}/workers/scripts/${workerName}/secrets`;
       const reconcileRuntimeSecretWrite = async (name, result) => {
-        const pending = !!idempotencyContext && isAmbiguousCloudflareMutationFailure(result);
-        if (!pending) return { ok: false, pending: false };
+        const pending2 = !!idempotencyContext && isAmbiguousCloudflareMutationFailure(result);
+        if (!pending2) return { ok: false, pending: false };
         const inventory = await cfFetch(apiToken, runtimeSecretsPath, { method: "GET" }, cfFetchOptions);
         const committed = inventory.ok && Array.isArray(inventory?.data?.result) && inventory.data.result.some((entry2) => toStr9(entry2?.type).trim() === "secret_text" && toStr9(entry2?.name).trim() === name);
         return { ok: committed, pending: !committed };
@@ -29366,10 +29366,10 @@ var init_deployHelperCore = __esm({
         fetchImpl
       });
       if (!manifest.ok) {
-        const pending = manifest.retryable && body.deploymentRequestId;
+        const pending2 = manifest.retryable && body.deploymentRequestId;
         return { ok: false, failure: buildFailure(502, {
           error: manifest.error,
-          ...pending ? { deploymentRequestPending: true } : {}
+          ...pending2 ? { deploymentRequestPending: true } : {}
         }) };
       }
       const supplied = normalizeWorkerBundleSha256(body.bundleSha256);
@@ -35990,7 +35990,7 @@ var init_agentCredentials = __esm({
 });
 
 // workers/sessionCorsWorker/agent/authority.mjs
-var agentHttpEnabled, authorityError, createAgentEnvironment, validateCredentialAuthority, validateAgentParticipantSource, validateMemberSource;
+var agentHttpEnabled, authorityError, inactiveCredentialError, createAgentEnvironment, validateCredentialAuthority, validateAgentParticipantSource, validateMemberSource;
 var init_authority = __esm({
   "workers/sessionCorsWorker/agent/authority.mjs"() {
     init_sessionConfigAuthority();
@@ -36001,6 +36001,7 @@ var init_authority = __esm({
     init_agentCredentials();
     agentHttpEnabled = (config) => config?.sessionModeProfile?.surfaces?.agentHttp === true;
     authorityError = (reason, status = 403) => Object.assign(new Error(reason), { status, reason });
+    inactiveCredentialError = ({ reason }) => reason === "agent_token_storage_unavailable" ? authorityError(reason, 503) : authorityError("agent_credential_source_inactive", 401);
     createAgentEnvironment = ({ env, config, revision, slug, origin, now = Date.now, fetchImpl = globalThis.fetch, persistenceOnly = false }) => {
       const sessionId = resolveCanonicalWorkerSessionIdHex(config);
       const authzEpoch = readAuthorizationEpoch(config);
@@ -36036,7 +36037,7 @@ var init_authority = __esm({
       if (record7.sourceCredentialHash) {
         if (depth > 0) throw authorityError("agent_credential_source_invalid", 401);
         const source = await loadAgentCredentialHash({ env, tokenHash: record7.sourceCredentialHash, now: new Date(ctx.now()).toISOString() });
-        if (!source.ok) throw authorityError("agent_credential_source_inactive", 401);
+        if (!source.ok) throw inactiveCredentialError(source);
         await validateCredentialAuthority({ env, record: source.record, validateSourceJwt, depth: depth + 1 });
         if (source.record.principal.principalId !== record7.principal.principalId || source.record.accountAddress.toLowerCase() !== record7.accountAddress.toLowerCase() || record7.scopes.some((scope) => !source.record.scopes.includes(scope)) || Date.parse(record7.expiresAt) > Date.parse(source.record.expiresAt)) throw authorityError("agent_credential_source_invalid", 401);
       }
@@ -36051,7 +36052,7 @@ var init_authority = __esm({
         const { config, revision } = await (deps.readCurrentSessionConfig || readCurrentSessionConfig)({ env, slug });
         const agentEnv = createAgentEnvironment({ env, config, revision, slug, origin: new URL(request.url).origin, now: deps.now });
         const source = await loadAgentCredentialHash({ env: agentEnv, tokenHash: payload.agentSource, now: new Date(agentEnv.AGENT_CONTEXT.now()).toISOString() });
-        if (!source.ok) throw authorityError("agent_credential_source_inactive", 401);
+        if (!source.ok) throw inactiveCredentialError(source);
         await validateCredentialAuthority({ env: agentEnv, record: source.record });
         if (payload.sessionId !== agentEnv.AGENT_CONTEXT.sessionId || payload.authzEpoch !== agentEnv.AGENT_CONTEXT.authzEpoch || payload.sub.toLowerCase() !== source.record.accountAddress.toLowerCase() || payload.exp * 1e3 > Date.parse(source.record.expiresAt) || !["user", "service"].includes(source.record.credentialKind) || source.record.scopes.includes("agent_autofill") || source.record.credentialKind === "service" && !source.record.scopes.includes("session_login")) throw authorityError("agent_credential_source_invalid", 401);
         if (!deps.computeScopesForLogin) throw authorityError("agent_authority_unavailable", 503);
@@ -36068,7 +36069,7 @@ var init_authority = __esm({
       const record7 = await validateAuthTokenRecord({ env, payload, slug: context.slug });
       if (!record7.ok) throw authorityError("agent_member_source_revoked", 401);
       const source = await validateAgentParticipantSource({ request: new Request(context.origin), env, payload, slug: context.slug, deps });
-      if (!source.ok) throw authorityError("agent_member_source_revoked", 401);
+      if (!source.ok) throw source.status === 503 ? authorityError("agent_credential_source_unavailable", 503) : authorityError("agent_member_source_revoked", 401);
       try {
         await deps.computeScopesForLogin({ env, slug: context.slug, config: context.config, address: payload.sub });
       } catch {
@@ -59032,9 +59033,9 @@ var require_provider_socket = __commonJS({
        */
       _register(filterId, subscriber) {
         __privateGet(this, _subs3).set(filterId, subscriber);
-        const pending = __privateGet(this, _pending2).get(filterId);
-        if (pending) {
-          for (const message of pending) {
+        const pending2 = __privateGet(this, _pending2).get(filterId);
+        if (pending2) {
+          for (const message of pending2) {
             subscriber._handleMessage(message);
           }
           __privateGet(this, _pending2).delete(filterId);
@@ -59086,12 +59087,12 @@ var require_provider_socket = __commonJS({
           if (subscriber) {
             subscriber._handleMessage(result.params.result);
           } else {
-            let pending = __privateGet(this, _pending2).get(filterId);
-            if (pending == null) {
-              pending = [];
-              __privateGet(this, _pending2).set(filterId, pending);
+            let pending2 = __privateGet(this, _pending2).get(filterId);
+            if (pending2 == null) {
+              pending2 = [];
+              __privateGet(this, _pending2).set(filterId, pending2);
             }
-            pending.push(result.params.result);
+            pending2.push(result.params.result);
           }
         } else {
           this.emit("error", (0, index_js_1.makeError)("received unexpected message", "UNKNOWN_ERROR", {
@@ -59785,11 +59786,11 @@ var require_provider_fallback = __commonJS({
             if ((0, index_js_1.isError)(result3, "INSUFFICIENT_FUNDS")) {
               throw result3;
             }
-            const waiting = broadcasts.filter((b2, i) => results[i] == null);
-            if (waiting.length === 0) {
+            const waiting2 = broadcasts.filter((b2, i) => results[i] == null);
+            if (waiting2.length === 0) {
               break;
             }
-            await Promise.race(waiting);
+            await Promise.race(waiting2);
           }
           const result2 = getAnyResult2(this.quorum, results);
           (0, index_js_1.assert)(result2 !== void 0, "problem multi-broadcasting", "SERVER_ERROR", {
@@ -63706,6 +63707,70 @@ var require_lib2 = __commonJS({
   }
 });
 
+// workers/sessionCorsWorker/agent/queuedSubmissionJournal.mjs
+async function transitionQueuedSubmission({ operation, record: record7, existing, head, save, project, repair }) {
+  const replay = () => ({ ok: true, record: existing, replayed: true });
+  if (!record7.queueGeneration || !Number.isSafeInteger(record7.answerRevision) || record7.answerRevision < 1 || !head || record7.answerRevision > head.revision || existing && existing.answerRevision !== record7.answerRevision) {
+    return { ok: false, reason: "submit_queue_revision_missing" };
+  }
+  if (operation === "queue-reserve") {
+    if (existing && !(existing.status === "direct_submit_failed" && existing.onChain?.safeToRetry && (existing.queueGeneration || "") === record7.previousQueueGeneration)) return replay();
+    if (head.requestId !== record7.requestId) return superseded;
+    const next = { ...record7, status: pending };
+    await save(next);
+    return { ok: true, record: next };
+  }
+  if (!existing) return { ok: false, reason: "submit_queue_reservation_missing" };
+  if (existing.queueGeneration !== record7.queueGeneration) return replay();
+  if (operation === "queue-ack") {
+    if (existing.status === waiting) await repair(existing);
+    if (existing.status !== pending) return replay();
+    const next = { ...existing, status: waiting };
+    await project(next);
+    return { ok: true, record: next };
+  }
+  const attempt = record7.onChain?.submissionAttemptId;
+  if (operation === "queue-admit") {
+    if (!deliverable(existing)) return replay();
+    if ((head.highestSettledRevision || 0) > record7.answerRevision) return superseded;
+    if (!attempt || !admitted(record7)) return { ok: false, reason: "submit_queue_attempt_invalid" };
+    await save(record7);
+    return { ok: true, record: record7 };
+  }
+  if (operation === "queue-broadcast") {
+    if (!attempt || !admitted(existing) || existing.onChain.submissionAttemptId !== attempt) return superseded;
+    if ((head.highestSettledRevision || 0) > record7.answerRevision) return superseded;
+    if (head.broadcastAttempt && head.broadcastAttempt !== attempt) {
+      return { ok: false, reason: "submit_writer_busy", retryable: true };
+    }
+    await save(existing, { ...head, broadcastAttempt: attempt });
+    return { ok: true };
+  }
+  if (operation !== "queue-finish") return { ok: false, reason: "submit_queue_operation_invalid" };
+  if (admitted(existing)) {
+    if (!attempt || existing.onChain.submissionAttemptId !== attempt) return replay();
+  } else if (!deliverable(existing) || record7.onChain?.safeToRetry !== true || attempt && existing.onChain?.submissionAttemptId === attempt) return replay();
+  const nextHead = { ...head };
+  if (attempt && head.broadcastAttempt === attempt) {
+    delete nextHead.broadcastAttempt;
+    if (record7.status === "direct_submitted" || record7.onChain.reconciliationRequired) {
+      nextHead.highestSettledRevision = Math.max(head.highestSettledRevision || 0, record7.answerRevision);
+    }
+  }
+  await project(record7, nextHead);
+  return { ok: true, record: record7 };
+}
+var pending, waiting, admitted, deliverable, superseded;
+var init_queuedSubmissionJournal = __esm({
+  "workers/sessionCorsWorker/agent/queuedSubmissionJournal.mjs"() {
+    pending = "submit_enqueue_pending";
+    waiting = "submit_queued";
+    admitted = (record7) => record7?.onChain?.reason === "submission_in_progress";
+    deliverable = (record7) => [pending, waiting].includes(record7?.status);
+    superseded = { ok: false, reason: "superseded_by_newer_answer", safeToRetry: true, retryable: false };
+  }
+});
+
 // workers/sessionCorsWorker/agent/opaqueActions.mjs
 function stableHash(seed = "") {
   const digest2 = ethers_exports.sha256(ethers_exports.toUtf8Bytes(String(seed || "agent-action")));
@@ -64928,6 +64993,7 @@ async function submitAgentResponseOnChain({
   ethersLib = ethers_exports,
   contractFactory = null,
   beforeUpload = null,
+  claimBroadcast = null,
   previousOutcome = null
 } = {}) {
   if (!directSubmitFeatureEnabled(env)) {
@@ -65086,6 +65152,10 @@ async function submitAgentResponseOnChain({
       if (!(env.AGENT_CONTEXT.scopes?.storage || env.AGENT_CONTEXT.scopes?.arweave)) throw Object.assign(new Error("agent_submit_scope_denied"), { status: 403 });
     };
     await beforeBroadcast();
+    if (claimBroadcast) {
+      const turn = await claimBroadcast();
+      if (!turn.ok) return { ...turn, safeToRetry: true, storageId: storageUpload.id, storageRef: storageUpload.storageRef };
+    }
     if (typeof contractFactory === "function") {
       const provider = rpcUrls[0] ? new ethersLib.JsonRpcProvider(rpcConnection(rpcUrls[0], fetchImpl), chainId) : null;
       const signer = provider ? new ethersLib.Wallet(privateKey, provider) : new ethersLib.Wallet(privateKey);
@@ -65864,8 +65934,11 @@ function selectCurrentSubmittedAnswers(records = []) {
   return [...byParticipantQuestion.values(), ...anonymous].sort(compareAnswerChronology);
 }
 function answerNeedsReview(question, answer) {
-  const type = question?.questionType || question?.type;
-  if (!["rating", "multichoice", "quadratic"].includes(type) || question.locked || question.payloadUnavailable) return false;
+  if (!question || question.locked || question.payloadUnavailable) return false;
+  const type = normalizeQuestionType2(question, "");
+  const original = normalizeQuestionType2({ questionType: answer.questionType }, "");
+  if (original && type && original !== type) return true;
+  if (!["rating", "multichoice", "quadratic"].includes(type)) return false;
   const value = answer.values ?? answer.value ?? answer.label;
   return !normalizeAnswerValue({ ...question, type }, value).ok;
 }
@@ -65881,6 +65954,7 @@ async function loadSubmittedResultRecords(env = {}, sessionSlug = "", { includeR
 }
 function resultRecord(record7, slug, includeRawAnswer, questionLookup) {
   const answer = structuredResultAnswer(record7);
+  answer.questionType || (answer.questionType = record7.questionType || record7.controlType);
   return {
     ...questionLookup && answerNeedsReview(questionLookup.get(record7.questionId), answer) ? { needsReview: true } : {},
     key: safeString(record7.key),
@@ -65989,6 +66063,7 @@ function summarizeQuestionResults(records = [], questions = []) {
 var compareText, answerRevision, compareAnswerChronology, compareAnswers;
 var init_submittedResults = __esm({
   "workers/sessionCorsWorker/agent/submittedResults.mjs"() {
+    init_agentAnswerSchema();
     init_answerValue();
     init_runtimePrimitives();
     init_kvReadHelpers();
@@ -67726,7 +67801,7 @@ function inferQuestionTags({
   return tags.slice(0, MAX_QUESTION_TAGS);
 }
 function normalizeOptions2(value = []) {
-  return (Array.isArray(value) ? value : []).map((option) => safeString(option).replace(/\s+/g, " ").slice(0, 120)).filter(Boolean).slice(0, 12);
+  return (Array.isArray(value) ? value : []).map((option) => safeString(option).replace(/\s+/g, " ")).filter(Boolean);
 }
 function normalizeRatingScale2(value = {}) {
   const question = { scale: value };
@@ -67842,7 +67917,7 @@ function proposedAnswerSchema(record7 = {}) {
   return JSON.stringify({
     type,
     options: type === "multichoice" || type === "quadratic" ? record7.options ?? [] : [],
-    singleSelect: type === "multichoice" && record7.singleSelect === true,
+    maxSelections: type === "multichoice" ? questionSelectionLimit(record7) : null,
     ratingScale: type === "rating" ? record7.ratingScale || normalizeRatingScale2(DEFAULT_RATING_SCALE) : null,
     voiceCredits: type === "quadratic" ? record7.voiceCredits ?? 99 : null
   });
@@ -67870,8 +67945,10 @@ function proposedRecordToQuestion(record7 = {}) {
   };
   const options = questionType === "quadratic" && Array.isArray(record7.options) ? record7.options : normalizeOptions2(record7.options);
   if (options.length) question.options = options;
-  if (questionType === "multichoice" && record7.singleSelect === true) {
-    question.singleSelect = true;
+  if (questionType === "multichoice") {
+    const limit = questionSelectionLimit(record7);
+    if (limit === 1) question.singleSelect = true;
+    else if (limit) question.maxSelections = limit;
   }
   if (questionType === "quadratic") question.voiceCredits = record7.voiceCredits ?? 99;
   if (questionType === "rating") {
@@ -67928,6 +68005,7 @@ async function persistAgentProposedQuestion({
   references = [],
   geoRefs = [],
   singleSelect = false,
+  maxSelections = null,
   sessionContext = "",
   metadata = null,
   createdAt = null,
@@ -67937,6 +68015,15 @@ async function persistAgentProposedQuestion({
   const promptText = normalizePrompt(prompt);
   const type = normalizeQuestionType3(questionType);
   const normalizedOptions = type === "quadratic" && Array.isArray(options) ? options.map((option) => typeof option === "string" ? option.trim() : option) : normalizeOptions2(options);
+  const limit = type === "multichoice" ? questionSelectionLimit({ questionType, singleSelect, maxSelections }) : null;
+  if (type === "multichoice") {
+    if (normalizedOptions.length < 2 || normalizedOptions.length > 12 || normalizedOptions.some((option) => option.length > 120) || new Set(normalizedOptions.map(lower2)).size !== normalizedOptions.length) {
+      return { ok: false, reason: "question_options_invalid" };
+    }
+    if (maxSelections != null && (!limit || limit > normalizedOptions.length)) {
+      return { ok: false, reason: "question_selection_limit_invalid" };
+    }
+  }
   if (type === "quadratic") {
     const reason = validateQuadraticQuestion({ options: normalizedOptions, voiceCredits });
     if (reason) return { ok: false, reason };
@@ -67981,7 +68068,8 @@ async function persistAgentProposedQuestion({
     options: normalizedOptions,
     ...type === "quadratic" ? { voiceCredits } : {},
     ...normalizedRatingScale ? { ratingScale: normalizedRatingScale } : {},
-    ...type === "multichoice" && singleSelect === true ? { singleSelect: true } : {},
+    ...limit === 1 ? { singleSelect: true } : {},
+    ...limit > 1 ? { maxSelections: limit } : {},
     tags: normalizedTags,
     authoredTags: questionTagLabels(authoredTags),
     references: normalizedReferences,
@@ -68081,7 +68169,15 @@ async function deleteAgentProposedQuestion({
   await kv.delete(key);
   return { ok: true, result: "deleted" };
 }
-async function listAgentProposedQuestionsForSessionWithSummary(env = {}, sessionSlug = "") {
+async function listAgentProposedQuestionsForSessionWithSummary(env = {}, sessionSlug = "", { requestedIds, bulk = false } = {}) {
+  if (Array.isArray(requestedIds)) {
+    const questions = [];
+    for (const id2 of new Set(requestedIds)) {
+      const question = await readAgentProposedQuestion(env, sessionSlug, id2);
+      if (question) questions.push(question);
+    }
+    return { questions, skippedMalformed: 0, complete: true };
+  }
   const prefix = proposedQuestionPrefix(sessionSlug);
   if (!prefix || !env?.AGENT_ACTION_KV || typeof env.AGENT_ACTION_KV.list !== "function") {
     return { questions: [], skippedMalformed: 0, complete: true };
@@ -68096,10 +68192,10 @@ async function listAgentProposedQuestionsForSessionWithSummary(env = {}, session
       limit: 100
     });
     const keys = Array.isArray(listed?.keys) ? listed.keys : [];
-    for (const item of keys) {
-      const name = safeString(item?.name);
-      if (!name || typeof env.AGENT_ACTION_KV.get !== "function") continue;
-      const parsed = safeJsonParse(await env.AGENT_ACTION_KV.get(name), null);
+    const names2 = keys.map((item) => safeString(item?.name)).filter(Boolean);
+    const batch = names2.length > 1 && bulk ? await env.AGENT_ACTION_KV.get(names2) : null;
+    for (const name of names2) {
+      const parsed = safeJsonParse(batch ? batch.get(name) : await env.AGENT_ACTION_KV.get(name), null);
       try {
         if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
           skippedMalformed += 1;
@@ -68133,6 +68229,7 @@ async function readAgentProposedQuestion(env = {}, sessionSlug = "", questionId4
   const parsed = safeJsonParse(await env.AGENT_ACTION_KV.get(key), null);
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
   if (parsed.status && lower2(parsed.status) !== "active") return null;
+  assertNoSecretShape(parsed, "Agent proposed questions must not serialize secrets.");
   return proposedRecordMalformedReason(parsed) ? null : proposedRecordToQuestion(parsed) || null;
 }
 async function countAgentProposedQuestions(env = {}, sessionSlug = "") {
@@ -68438,8 +68535,8 @@ function questionPresentationRank(question = {}) {
 function orderQuestionsForPresentation(questions = []) {
   return orderQuestionsForPresentationWithSummary(questions).questions;
 }
-async function withAgentProposedQuestions(env = {}, sessionSlug = "", result = {}) {
-  const proposedSummary = await listAgentProposedQuestionsForSessionWithSummary(env, sessionSlug);
+async function withAgentProposedQuestions(env = {}, sessionSlug = "", result = {}, requestedIds) {
+  const proposedSummary = await listAgentProposedQuestionsForSessionWithSummary(env, sessionSlug, { requestedIds, bulk: !!env.AGENT_SERVICES?.questionReader });
   if (proposedSummary.complete === false) {
     result = { ...result, complete: false, reason: result.complete === false && result.reason ? result.reason : proposedSummary.reason };
   }
@@ -68478,11 +68575,12 @@ function sessionUsesWorkerBackedQuestions(session) {
   return session.sessionModeProfile?.authority?.mode === "worker_canonical";
 }
 async function buildWorkerStorageAuth({ env }) {
+  if (env.AGENT_SERVICES.questionReader) return { ok: true, read: await env.AGENT_SERVICES.questionReader() };
   await env.AGENT_SERVICES.current();
   return { ok: true, internal: true, workerUrl: env.AGENT_CONTEXT.origin };
 }
-async function fetchWorkerCloudflareJson({ env, path }) {
-  const response3 = await env.AGENT_SERVICES.storage(path);
+async function fetchWorkerCloudflareJson({ env, path, auth, body: requestBody }) {
+  const response3 = await (auth?.read ? auth.read(path, requestBody) : env.AGENT_SERVICES.storage(path));
   const body = await response3.json().catch(() => null);
   return response3.ok ? { ok: true, body } : { ok: false, status: response3.status, reason: "agent_storage_read_denied" };
 }
@@ -68491,6 +68589,8 @@ async function loadWorkerCloudflareQuestions({
   session = {},
   questionLimit = 0,
   preferredQuestionIds = [],
+  requestedQuestionIds,
+  deferPlainQuestions = false,
   fetchImpl = env.QUESTION_FETCH || env.REGISTRY_FETCH || globalThis.fetch
 } = {}) {
   const sessionSlug = sanitizeSessionSlug(session.sessionSlug || session.slug);
@@ -68558,17 +68658,37 @@ async function loadWorkerCloudflareQuestions({
   const listedVersions = items.filter((item) => item?.hidden !== true).map(versionOf);
   const currentRefs = new Set(selectCanonicalStorageVersions(listedVersions).map((version2) => version2.storageRefId));
   const blocked = new Set(blockedQuestionIds(env.AGENT_CONTEXT?.config));
+  const requested = Array.isArray(requestedQuestionIds) ? new Set(requestedQuestionIds.map((id2) => safeString(id2).toLowerCase())) : null;
   const currentItems = items.filter((item) => {
     const version2 = versionOf(item);
-    return item?.hidden !== true && !blocked.has(version2.resourceId.toLowerCase()) && (!version2.resourceId || currentRefs.has(version2.storageRefId));
+    return item?.hidden !== true && !blocked.has(version2.resourceId.toLowerCase()) && (!version2.resourceId || currentRefs.has(version2.storageRefId) && (!requested || requested.has(version2.resourceId.toLowerCase())));
   });
   const selectedItems = selectWorkerCloudflareQuestionItems(currentItems, {
     questionLimit,
     preferredQuestionIds
   });
+  const read = (selected) => readCloudflareQuestions({ env, sessionSlug, auth, fetchImpl, versionOf, selectedItems: selected });
+  if (deferPlainQuestions && currentItems.length && currentItems.every((item) => item.metadata?.plainQuestion === true)) {
+    const byId = new Map(currentItems.map((item) => [versionOf(item).resourceId, item]));
+    return {
+      ok: true,
+      complete: true,
+      source: "hosted_cloudflare_storage",
+      reason: "hosted_cloudflare_questions_loaded",
+      questions: [],
+      pageIndex: {
+        rows: [...byId].map(([questionId4, item]) => ({ questionId: questionId4, sessionSlug, ref: versionOf(item).storageRefId })),
+        read: (ids) => read(ids.map((id2) => byId.get(id2)))
+      }
+    };
+  }
+  const result = await read(selectedItems);
+  return { ...result, complete: result.complete && selectedItems.length >= currentItems.length, discoveredCount: currentItems.length };
+}
+async function readCloudflareQuestions({ env, sessionSlug, auth, fetchImpl, versionOf, selectedItems }) {
   const questions = [];
   const readErrors = [];
-  const readItem = async (item, index) => {
+  const readItem = async (item, index, batch) => {
     const storageRef = item?.storageRef && typeof item.storageRef === "object" && !Array.isArray(item.storageRef) ? item.storageRef : {};
     const id2 = safeString(storageRef.id || item?.id);
     if (!id2) return null;
@@ -68588,7 +68708,7 @@ async function loadWorkerCloudflareQuestions({
         return { question: normalized2, version: versionOf(item) };
       }
     }
-    const read = await fetchWorkerCloudflareJson({
+    const read = batch.get(id2) || await fetchWorkerCloudflareJson({
       auth,
       path: `/storage/read?id=${encodeURIComponent(id2)}`,
       env,
@@ -68611,14 +68731,26 @@ async function loadWorkerCloudflareQuestions({
     return normalized ? { question: normalized, version: versionOf(item) } : null;
   };
   const readResults = new Array(selectedItems.length);
-  let nextRead = 0;
-  await Promise.all(Array.from({ length: Math.min(selectedItems.length, payloadConcurrency(env)) }, async () => {
-    while (nextRead < selectedItems.length) {
-      const index = nextRead;
-      nextRead += 1;
-      readResults[index] = await readItem(selectedItems[index], index);
+  for (let offset = 0; offset < selectedItems.length; offset += 100) {
+    const chunk2 = selectedItems.slice(offset, offset + 100);
+    const batch = /* @__PURE__ */ new Map();
+    const ids = chunk2.filter((item) => !cloudflareQuestionItemHasInlinePayload(item)).map((item) => versionOf(item).storageRefId).filter(Boolean);
+    if (auth.read && ids.length > 1) {
+      const result = await fetchWorkerCloudflareJson({ env, auth, path: "/storage/read-batch", body: { ids } });
+      if (result.status >= 500) return { ok: false, reason: "hosted_cloudflare_questions_read_failed", questions: [] };
+      for (const item of result.body?.items || []) {
+        if (item.status === 413 || item.status === 415) continue;
+        batch.set(item.id, item.status === 200 ? { ok: true, body: safeJsonParse(item.text) } : { ok: false, reason: "agent_storage_read_denied", status: item.status });
+      }
     }
-  }));
+    let nextRead = 0;
+    await Promise.all(Array.from({ length: Math.min(chunk2.length, payloadConcurrency(env)) }, async () => {
+      while (nextRead < chunk2.length) {
+        const index = nextRead++;
+        readResults[offset + index] = await readItem(chunk2[index], offset + index, batch);
+      }
+    }));
+  }
   const loaded = readResults.filter((result) => result?.question).map(({ question, version: version2 }) => ({
     question,
     version: { ...version2, resourceId: version2.resourceId || safeString(question.questionId) }
@@ -68638,9 +68770,8 @@ async function loadWorkerCloudflareQuestions({
     source: "hosted_cloudflare_storage",
     questions,
     questionCount: questions.length,
-    complete: listComplete && selectedItems.length >= currentItems.length && readErrors.length === 0,
+    complete: readErrors.length === 0,
     loadedCount: questions.length,
-    discoveredCount: currentItems.length,
     payloadFailureCount: readErrors.length,
     readErrors
   };
@@ -68662,7 +68793,7 @@ async function loadQuestionsForSession(env = {}, sessionSlug = "", options = {})
   const hosted = await loadWorkerQuestionsForSession(env, sessionSlug, options);
   const result = hosted || await listCachedSessionQuestions({ env, sessionSlug, ...options });
   const summary = orderQuestionsForPresentationWithSummary(result.questions || []);
-  return withAgentProposedQuestions(env, sessionSlug, { ...result, questions: summary.questions }).then((value) => withoutBlockedQuestions(env, withSkippedMalformed(value, summary.skippedMalformed)));
+  return withAgentProposedQuestions(env, sessionSlug, { ...result, questions: summary.questions }, options.requestedQuestionIds).then((value) => withoutBlockedQuestions(env, withSkippedMalformed(value, summary.skippedMalformed)));
 }
 var init_sessionQuestionLoading = __esm({
   "workers/sessionCorsWorker/agent/sessionQuestionLoading.mjs"() {
@@ -68741,10 +68872,10 @@ async function persistAgentSubmitRequest(options = {}) {
   if (!claimed.ok) return claimed;
   const key = `${env.AGENT_CONTEXT?.origin}:${env.AGENT_CONTEXT?.sessionId}:${claimed.head.requestId}`;
   if (activeSubmissions.has(key)) return { ...await activeSubmissions.get(key), replayed: true };
-  const pending = executeAgentSubmitRequest({ ...options, slug, qid, answerFingerprint, principal, head: claimed.head });
-  activeSubmissions.set(key, pending);
+  const pending2 = executeAgentSubmitRequest({ ...options, slug, qid, answerFingerprint, principal, head: claimed.head });
+  activeSubmissions.set(key, pending2);
   try {
-    return await pending;
+    return await pending2;
   } finally {
     activeSubmissions.delete(key);
   }
@@ -68791,12 +68922,13 @@ async function executeAgentSubmitRequest({
   });
   if (!journal.ok) return { ...journal, requestId, idempotencyKey };
   if (journal.record) existing = journal.record;
-  const retrySafeFailure = existing?.admissionComplete === false || ["direct_submit_failed", "direct_submit_in_progress"].includes(existing?.status) && existing?.onChain?.safeToRetry === true;
+  const retrySafeFailure = existing?.status === "submit_enqueue_pending" || existing?.admissionComplete === false || ["direct_submit_failed", "direct_submit_in_progress"].includes(existing?.status) && existing?.onChain?.safeToRetry === true;
   if (existing && typeof existing === "object" && !Array.isArray(existing) && !retrySafeFailure) {
     assertNoSecretShape(existing, "Agent submit requests must not serialize secrets.");
     if (existing.status === "submit_queued" && existing.onChain?.reconciliationRequired !== true) {
-      const repaired = await persistAgentSubmitRecord({ env, kvKey, record: existing, repairQueuedIndexes: true }).catch(() => ({ ok: false, reason: "agent_submit_queue_failed" }));
+      const repaired = await (existing.queueJournal ? env.AGENT_SERVICES.queuedSubmit("ack", existing) : persistAgentSubmitRecord({ env, kvKey, record: existing, repairQueuedIndexes: true })).catch(() => ({ ok: false, reason: "agent_submit_queue_failed" }));
       if (!repaired.ok) return { ...repaired, requestId, idempotencyKey, retryable: true };
+      if (repaired.record && repaired.record.status !== "submit_queued") return resultFromRecord(repaired.record, true);
       return { ...resultFromRecord(existing, true), queued: true };
     }
     return resultFromRecord(existing, true);
@@ -68882,7 +69014,8 @@ async function executeAgentSubmitRequest({
         createdAt
       }
     });
-    const queued = await queueAgentSubmitRecord({ env, kvKey, record: record8, previousGeneration: existing?.queueGeneration }).catch((error) => ({
+    if (existing?.onChain?.safeToRetry && existing.onChain.storageId) record8.onChain = existing.onChain;
+    const queued = await queueAgentSubmitRecord({ env, record: record8, previousGeneration: existing?.queueGeneration }).catch((error) => ({
       ok: false,
       reason: "agent_submit_queue_failed",
       retryable: true,
@@ -68941,7 +69074,7 @@ async function executeAgentSubmitRequest({
       body: { session: slug, questionId: qid, answerRef: "telegram_private_answer_ref", idempotencyKey }
     }
   };
-  let admitted = false;
+  let admitted2 = false;
   const submissionAttemptId = crypto.randomUUID();
   const hosted = session.sessionModeProfile?.authority?.mode === "worker_canonical";
   const directSubmit = await submitAgentResponseOnChain({
@@ -68982,12 +69115,12 @@ async function executeAgentSubmitRequest({
       baseRecord.createdAt = saved.record.createdAt;
       baseRecord.draftProvenance = saved.record.draftProvenance;
       baseRecord.responsePayload = saved.record.responsePayload;
-      admitted = true;
+      admitted2 = true;
       return { submissionCreatedAt: saved.record.createdAt, responsePayload: saved.record.responsePayload, previousOutcome: saved.previousOutcome };
     }
   });
   if (directSubmit.replayed) return { ...directSubmit, requestId, idempotencyKey };
-  if (!admitted) return { ...directSubmit, ok: false, requestId, idempotencyKey };
+  if (!admitted2) return { ...directSubmit, ok: false, requestId, idempotencyKey };
   const status = directSubmit.ok === true ? "direct_submitted" : directSubmit.reconciliationRequired ? "direct_submit_reconciliation_required" : "direct_submit_failed";
   const record7 = {
     ...baseRecord,
@@ -69311,15 +69444,22 @@ async function persistAgentSubmitRecord({
   };
   assertNoSecretShape(submitMetadata, "Agent submit record metadata must not serialize secrets.");
   const putOptions = { expirationTtl: SUBMIT_REQUEST_TTL_SECONDS, metadata: submitMetadata };
-  if (!repairQueuedIndexes) await kv.put(canonicalKey, serialized, putOptions);
+  const put2 = async (key) => {
+    if (repairQueuedIndexes) {
+      const raw = await kv.get(key);
+      if (raw != null) {
+        const old = safeJsonParse(raw, null);
+        if (old?.requestId !== requestId || old.status !== "direct_submit_failed" || !old.onChain?.safeToRetry || !storedRecord.previousQueueGeneration || old.queueGeneration !== storedRecord.previousQueueGeneration) return;
+      }
+    }
+    await kv.put(key, serialized, putOptions);
+  };
+  await put2(canonicalKey);
   const indexKeys = [
     submitRequestSessionKvKey(storedRecord),
     submitRequestUserKvKey(storedRecord)
   ].filter((key) => key && key !== canonicalKey);
-  await Promise.all(indexKeys.map(async (key) => {
-    if (repairQueuedIndexes && await kv.get(key) != null) return;
-    await kv.put(key, serialized, putOptions);
-  }));
+  await Promise.all(indexKeys.map(put2));
   if (repairQueuedIndexes) return { ok: true, key: canonicalKey, indexKeys };
   if (storedRecord.draftEditMetric && storedRecord.onChain?.reason !== "submission_in_progress") {
     const finality = {
@@ -69354,31 +69494,25 @@ async function enqueueAgentSubmitRecord({
 async function queueAgentSubmitRecord({
   env = {},
   record: record7 = {},
-  kvKey = submitRequestKvKey(record7.requestId),
   previousGeneration = ""
 } = {}) {
-  const kv = env.AGENT_ACTION_KV;
-  if (!kv?.get || !kv?.put || !kvKey) return { ok: false, reason: "action_kv_unavailable" };
-  const pendingKey = `telegram:submit-enqueue-pending:v1:${record7.requestId}:${previousGeneration}`;
-  const pending = safeJsonParse(await kv.get(pendingKey), null);
-  const queueGeneration = safeString(pending?.queueGeneration || record7.queueGeneration) || crypto.randomUUID();
-  const queued = { ...normalizeSubmitRecordTimestamps(record7), queueGeneration, status: "submit_queued" };
-  if (!pending) {
-    await kv.put(
-      pendingKey,
-      JSON.stringify({ status: "submit_enqueue_pending", queueGeneration }),
-      { expirationTtl: SUBMIT_REQUEST_TTL_SECONDS }
-    );
-  }
+  const queue = env.AGENT_SERVICES?.queuedSubmit;
+  if (!queue) return { ok: false, retryable: true, reason: "submit_coordinator_unavailable" };
+  const reserved = await queue("reserve", {
+    ...normalizeSubmitRecordTimestamps(record7),
+    queueJournal: true,
+    previousQueueGeneration: previousGeneration,
+    queueGeneration: crypto.randomUUID()
+  });
+  if (!reserved.ok) return reserved;
+  if (reserved.record.status !== "submit_enqueue_pending") return { ok: true, existing: reserved.record };
+  const queued = { ...reserved.record, status: "submit_queued" };
   const sent = await enqueueAgentSubmitRecord({ env, record: queued });
   if (!sent.ok) return sent;
-  const current = safeJsonParse(await kv.get(kvKey), null);
-  if (current && !(current.status === "direct_submit_failed" && current.onChain?.safeToRetry === true && current.queueGeneration === previousGeneration)) {
-    return { ok: true, existing: current };
-  }
-  const persisted = await persistAgentSubmitRecord({ env, kvKey, record: queued });
-  if (!persisted.ok) return persisted;
-  return { ok: true, queued: true, requestId: record7.requestId, replayed: Boolean(pending) };
+  const ack = await queue("ack", queued);
+  if (!ack.ok) return ack;
+  if (ack.record.status !== "submit_queued") return { ok: true, existing: ack.record };
+  return { ok: true, queued: true, requestId: record7.requestId, replayed: reserved.replayed === true };
 }
 function queueAttemptPolicy(env, attempts = 1) {
   const configured = Number(env.AGENT_CONTEXT?.config?.agentHttp?.submitMaxAttempts);
@@ -69423,34 +69557,27 @@ function staleQueueGeneration(existing, incoming) {
 async function newerRevisionStored({ env, kv, source }) {
   const revision = Number(source.answerRevision);
   if (!Number.isSafeInteger(revision) || revision < 1 || typeof env.AGENT_SERVICES?.readAnswerHead !== "function") return false;
-  try {
-    const read = await env.AGENT_SERVICES.readAnswerHead({
-      sessionId: source.sessionId,
-      sessionSlug: source.sessionSlug,
-      workerOrigin: source.workerOrigin,
+  const read = await env.AGENT_SERVICES.readAnswerHead({
+    sessionId: source.sessionId,
+    sessionSlug: source.sessionSlug,
+    workerOrigin: source.workerOrigin,
+    principalId: source.principalId,
+    questionId: source.questionId
+  });
+  if (read?.ok !== true) throw new Error(safeString(read?.reason) || "answer_head_unreadable");
+  if (read.head?.highestSettledRevision > revision) return true;
+  const head = Number(read.head?.revision);
+  if (!Number.isSafeInteger(head)) return false;
+  for (let next = head; next > revision && next > head - NEWER_REVISIONS_CHECKED; next -= 1) {
+    const { requestId } = await answerRevisionIdentity({
+      transport: "telegram_bot_submit",
       principalId: source.principalId,
-      questionId: source.questionId
+      sessionId: source.sessionId,
+      questionId: source.questionId,
+      revision: next
     });
-    if (read?.ok !== true) throw new Error(safeString(read?.reason) || "answer_head_unreadable");
-    const head = Number(read.head?.revision);
-    if (!Number.isSafeInteger(head)) return false;
-    for (let next = head; next > revision && next > head - NEWER_REVISIONS_CHECKED; next -= 1) {
-      const { requestId } = await answerRevisionIdentity({
-        transport: "telegram_bot_submit",
-        principalId: source.principalId,
-        sessionId: source.sessionId,
-        questionId: source.questionId,
-        revision: next
-      });
-      const stored = objectOrNull(safeJsonParse(await kv.get(canonicalAnswerKvKey({ requestId })), null));
-      if (stored?.status === "direct_submitted") return true;
-    }
-  } catch (error) {
-    console.warn({
-      event: "agent_submit_head_read_failed",
-      requestId: safeString(source.requestId),
-      reason: safeString(error?.reason || error?.message || error)
-    });
+    const stored = objectOrNull(safeJsonParse(await kv.get(canonicalAnswerKvKey({ requestId })), null));
+    if (stored?.status === "direct_submitted") return true;
   }
   return false;
 }
@@ -69508,19 +69635,25 @@ async function persistQueueOutcome({ env, source, outcome, now }) {
     processedAt: now.toISOString()
   };
   try {
-    if (outcome.safeToRetry === true && !outcome.submissionAttemptId) {
-      const raw = await env.AGENT_ACTION_KV.get(submitRequestKvKey(source.requestId));
-      const latest = raw == null ? null : objectOrNull(safeJsonParse(raw, null));
-      if (raw != null && (!latest || !sameQueuedRequest(latest, source))) {
-        return { ok: false, requestId: source.requestId, retryable: false, reason: "submit_request_record_invalid" };
+    if (source.queueJournal) {
+      const settled2 = await env.AGENT_SERVICES.queuedSubmit("finish", updated);
+      if (!settled2.ok) throw new Error(settled2.reason);
+      if (settled2.replayed) return replayResult(settled2.record);
+    } else {
+      if (outcome.safeToRetry === true && !outcome.submissionAttemptId) {
+        const raw = await env.AGENT_ACTION_KV.get(submitRequestKvKey(source.requestId));
+        const latest = raw == null ? null : objectOrNull(safeJsonParse(raw, null));
+        if (raw != null && (!latest || !sameQueuedRequest(latest, source))) {
+          return { ok: false, requestId: source.requestId, retryable: false, reason: "submit_request_record_invalid" };
+        }
+        if (staleQueueGeneration(latest, source)) return { ok: true, requestId: source.requestId, replayed: true, reason: "stale_submit_delivery" };
+        if (latest && (["direct_submitted", "direct_submit_failed", "direct_submit_reconciliation_required"].includes(latest.status) || latest.onChain?.reconciliationRequired === true)) {
+          return replayResult(latest);
+        }
       }
-      if (staleQueueGeneration(latest, source)) return { ok: true, requestId: source.requestId, replayed: true, reason: "stale_submit_delivery" };
-      if (latest && (["direct_submitted", "direct_submit_failed", "direct_submit_reconciliation_required"].includes(latest.status) || latest.onChain?.reconciliationRequired === true)) {
-        return replayResult(latest);
-      }
+      const persisted = await persistAgentSubmitRecord({ env, record: updated });
+      if (!persisted.ok) throw new Error(persisted.reason || "submit_request_write_failed");
     }
-    const persisted = await persistAgentSubmitRecord({ env, record: updated });
-    if (!persisted.ok) throw new Error(persisted.reason || "submit_request_write_failed");
   } catch (error) {
     if (outcome.retryable === true && ["worker_auth_failed", "rating_scale_unavailable"].includes(outcome.reason)) {
       return { ...outcome, ok: false, requestId: source.requestId, status, reason: "submit_result_persistence_failed", reconciliationRequired: false, onChain: outcome };
@@ -69556,6 +69689,10 @@ async function persistRecoveryMessage({ env, body, requireExisting = false }) {
   const record7 = objectOrNull(body.record);
   if (!record7 || safeString(body.requestId) !== safeString(record7.requestId) || !record7.requestId || !record7.sessionSlug || !record7.questionId || !["direct_submitted", "direct_submit_failed", "direct_submit_reconciliation_required"].includes(record7.status) || !objectOrNull(record7.onChain)) {
     return { ok: false, retryable: false, reason: "submit_recovery_record_invalid" };
+  }
+  if (record7.queueJournal) {
+    const result = await env.AGENT_SERVICES.queuedSubmit("finish", record7);
+    return result.record ? { ...replayResult(result.record), persistenceOnly: true } : result;
   }
   if (record7.submissionJournal === true) {
     const result = await env.AGENT_SERVICES.recoverSubmitOutcome(record7);
@@ -69604,19 +69741,31 @@ async function processQueuedAgentSubmitRecord({
   if (!kv || typeof kv.get !== "function" || typeof kv.put !== "function") {
     return { ok: false, requestId, retryable: false, reason: "action_kv_unavailable" };
   }
-  let rawExisting;
+  let existing;
   try {
-    rawExisting = await kv.get(kvKey);
+    if (record7.queueJournal || record7.answerRevision && env.AGENT_SERVICES?.readSubmitRecord) {
+      const journal = await env.AGENT_SERVICES.readSubmitRecord(record7);
+      if (!journal.ok || record7.queueJournal && !journal.record) {
+        return { ok: false, requestId, retryable: true, reason: journal.reason || "submit_queue_reservation_missing" };
+      }
+      existing = journal.record;
+    }
+    if (!existing) {
+      const raw = await kv.get(kvKey);
+      if (raw != null) existing = objectOrNull(safeJsonParse(raw, null)) || {};
+    }
   } catch (error) {
+    if (record7.queueJournal) return { ok: false, requestId, retryable: true, reason: "submit_request_read_failed" };
     const outcome = withRetryExhaustion({ ok: false, retryable: true, reason: "submit_request_read_failed", error: safeString(error?.message || error) }, retryPolicy);
     if (outcome.retryable) return { ...outcome, requestId };
     return retainOutcomeForRecovery(env, { ...record7, status: "direct_submit_failed", onChain: outcome }, error);
   }
-  const existing = rawExisting == null ? null : objectOrNull(safeJsonParse(rawExisting, null));
-  if (rawExisting != null && (!existing || !sameQueuedRequest(existing, record7))) {
+  if (existing && !sameQueuedRequest(existing, record7)) {
     return { ok: false, requestId, retryable: false, reason: "submit_request_record_invalid" };
   }
-  if (staleQueueGeneration(existing, record7)) return { ok: true, requestId, replayed: true, reason: "stale_submit_delivery" };
+  if (existing?.queueJournal && !record7.queueJournal || staleQueueGeneration(existing, record7)) {
+    return { ok: true, requestId, replayed: true, reason: "stale_submit_delivery" };
+  }
   if (existing?.status === "direct_submit_failed") return replayResult(existing);
   if (existing?.status === "direct_submitted") {
     return { ok: true, requestId, replayed: true, status: "direct_submitted" };
@@ -69645,10 +69794,15 @@ async function processQueuedAgentSubmitRecord({
       env,
       source,
       now: executionTime,
-      outcome: { ok: false, safeToRetry: true, retryable: false, reason: error.reason || "queued_agent_authority_denied" }
+      outcome: withRetryExhaustion({
+        ok: false,
+        safeToRetry: true,
+        retryable: error.status === 503,
+        reason: error.reason || "queued_agent_authority_denied"
+      }, retryPolicy)
     });
   }
-  if (await newerRevisionStored({ env, kv, source })) {
+  if (!source.queueJournal && await newerRevisionStored({ env, kv, source })) {
     return persistQueueOutcome({
       env,
       source,
@@ -69713,7 +69867,21 @@ async function processQueuedAgentSubmitRecord({
       now: executionTime,
       previousOutcome: source.onChain,
       contractFactory,
+      claimBroadcast: source.queueJournal ? () => env.AGENT_SERVICES.queuedSubmit("broadcast", {
+        ...source,
+        onChain: { submissionAttemptId }
+      }) : null,
       beforeUpload: async () => {
+        if (source.queueJournal) {
+          submissionAttemptId = crypto.randomUUID();
+          const admitted2 = await env.AGENT_SERVICES.queuedSubmit("admit", {
+            ...source,
+            status: "direct_submit_reconciliation_required",
+            onChain: { ok: false, retryable: false, reconciliationRequired: true, reason: "submission_in_progress", stage: "admitted", submissionAttemptId }
+          });
+          if (!admitted2.ok) return { ...admitted2, safeToRetry: true };
+          return admitted2.replayed ? replayResult(admitted2.record) : null;
+        }
         const raw = await kv.get(kvKey);
         const latest = raw == null ? null : objectOrNull(safeJsonParse(raw, null));
         if (raw != null && (!latest || !sameQueuedRequest(latest, source))) return { ok: false, replayed: true, retryable: false, reason: "submit_request_record_changed" };
@@ -69813,9 +69981,9 @@ var init_agentSubmitQueue = __esm({
 
 // workers/sessionCorsWorker/agent/submissionJournal.mjs
 async function nextAgentSubmitProjectionAt(coordinator) {
-  const pending = await coordinator.state.storage.list({ prefix: PROJECTION_PREFIX });
+  const pending2 = await coordinator.state.storage.list({ prefix: PROJECTION_PREFIX });
   let next = Infinity;
-  for (const value of pending.values()) next = Math.min(next, value.notBeforeMs);
+  for (const value of pending2.values()) next = Math.min(next, value.notBeforeMs);
   return next;
 }
 async function scheduleProjectionRepair(coordinator) {
@@ -69824,7 +69992,7 @@ async function scheduleProjectionRepair(coordinator) {
   const current = await coordinator.state.storage.getAlarm?.();
   if (!current || current <= Number(coordinator.now()) || current > nextAt) await coordinator.state.storage.setAlarm(nextAt);
 }
-async function projectOutcome(coordinator, key, stored) {
+async function projectOutcome(coordinator, key, stored, updateHead) {
   const record7 = journalRecord(stored);
   const projectionKey = `${PROJECTION_PREFIX}${record7.sessionId}:${record7.requestId}`;
   const digest2 = await sha256Hex2(stableJson(record7));
@@ -69832,9 +70000,10 @@ async function projectOutcome(coordinator, key, stored) {
   if (previous.digest === digest2 && previous.pending !== true) return;
   const now = Number(coordinator.now());
   let notBeforeMs = Number(previous.notBeforeMs) || now;
-  const pending = { digest: digest2, pending: true, notBeforeMs };
+  const pending2 = { digest: digest2, pending: true, notBeforeMs };
   await coordinator.state.storage.transaction(async (storage) => {
-    await storage.put(key, { ...record7, kvProjection: pending });
+    if (updateHead) await storage.put(updateHead.key, updateHead.value);
+    await storage.put(key, { ...record7, kvProjection: pending2 });
     await storage.put(projectionKey, { key, notBeforeMs });
   });
   if (now < notBeforeMs) {
@@ -69843,7 +70012,7 @@ async function projectOutcome(coordinator, key, stored) {
   }
   notBeforeMs = now + 1e3;
   await coordinator.state.storage.transaction(async (storage) => {
-    await storage.put(key, { ...record7, kvProjection: { ...pending, notBeforeMs } });
+    await storage.put(key, { ...record7, kvProjection: { ...pending2, notBeforeMs } });
     await storage.put(projectionKey, { key, notBeforeMs });
   });
   await scheduleProjectionRepair(coordinator);
@@ -69854,7 +70023,7 @@ async function projectOutcome(coordinator, key, stored) {
   } catch {
     notBeforeMs = Number(coordinator.now()) + 1e3;
     await coordinator.state.storage.transaction(async (storage) => {
-      await storage.put(key, { ...record7, kvProjection: { ...pending, notBeforeMs } });
+      await storage.put(key, { ...record7, kvProjection: { ...pending2, notBeforeMs } });
       await storage.put(projectionKey, { key, notBeforeMs });
     });
     await scheduleProjectionRepair(coordinator);
@@ -69867,8 +70036,8 @@ async function projectOutcome(coordinator, key, stored) {
   });
 }
 async function repairAgentSubmitProjections(coordinator) {
-  const pending = await coordinator.state.storage.list({ prefix: PROJECTION_PREFIX });
-  for (const [projectionKey, value] of pending) {
+  const pending2 = await coordinator.state.storage.list({ prefix: PROJECTION_PREFIX });
+  for (const [projectionKey, value] of pending2) {
     if (value.notBeforeMs > Number(coordinator.now())) continue;
     await coordinator.serializeSessionConfigOperation(async () => {
       const stored = await coordinator.state.storage.get(value.key);
@@ -69881,6 +70050,7 @@ async function repairAgentSubmitProjections(coordinator) {
 var PROJECTION_PREFIX, answerHeadKey, reply, sameRequest, journalRecord, dispatchAgentSubmissionJournal;
 var init_submissionJournal = __esm({
   "workers/sessionCorsWorker/agent/submissionJournal.mjs"() {
+    init_queuedSubmissionJournal();
     init_opaqueActions();
     init_sessionConfigMutation();
     init_sessionConfigAuthority();
@@ -69918,14 +70088,21 @@ var init_submissionJournal = __esm({
         assertExpectedSessionAuthority(authority2, payload.expectedAuthority, payload.slug);
         const revision = (head?.revision || 0) + 1;
         if (!Number.isSafeInteger(revision)) return reply({ ok: false, reason: "submit_revision_exhausted" }, 409);
-        const next2 = { revision, contentDigest: record7.contentDigest, ...await answerRevisionIdentity({ ...record7, revision }) };
+        const next2 = {
+          ...head?.highestSettledRevision && { highestSettledRevision: head.highestSettledRevision },
+          ...head?.broadcastAttempt && { broadcastAttempt: head.broadcastAttempt },
+          revision,
+          contentDigest: record7.contentDigest,
+          ...await answerRevisionIdentity({ ...record7, revision })
+        };
         if (authority2.config?.sessionModeProfile?.authority?.mode === "worker_canonical") {
           next2.hostedAnswerAtMs = Math.max(Number(coordinator.now()), (head?.hostedAnswerAtMs || 0) + 1);
         }
         await coordinator.state.storage.put(key2, next2);
         return reply({ ok: true, head: next2 });
       }
-      if (!["begin", "finish", "read"].includes(operation) || !record7 || !/^[A-Za-z0-9_-]{1,160}$/.test(record7.requestId || "") || !record7.idempotencyKey || record7.sessionSlug !== payload.slug || operation !== "read" && !record7.onChain?.submissionAttemptId) {
+      const queued = operation.startsWith("queue-") && record7?.queueJournal === true;
+      if (!queued && !["begin", "finish", "read"].includes(operation) || !record7 || !/^[A-Za-z0-9_-]{1,160}$/.test(record7.requestId || "") || !record7.idempotencyKey || record7.sessionSlug !== payload.slug || !queued && operation !== "read" && !record7.onChain?.submissionAttemptId) {
         return reply({ ok: false, reason: "submit_journal_record_invalid" }, 400);
       }
       const authority = await coordinator.readSessionConfigAuthority(payload.slug);
@@ -69934,6 +70111,30 @@ var init_submissionJournal = __esm({
       const stored = await coordinator.state.storage.get(key);
       const existing = journalRecord(stored);
       if (existing && !sameRequest(existing, record7)) return reply({ ok: false, reason: "submit_journal_request_mismatch" }, 409);
+      if (queued) {
+        if (["queue-reserve", "queue-admit", "queue-broadcast"].includes(operation)) {
+          assertExpectedSessionAuthority(authority, payload.expectedAuthority, payload.slug);
+        }
+        const headKey = await answerHeadKey(record7);
+        const storage = coordinator.state.storage;
+        const result = await transitionQueuedSubmission({
+          operation,
+          record: record7,
+          existing,
+          head: await storage.get(headKey),
+          save: (next2, head) => storage.transaction(async (tx) => {
+            await tx.put(key, next2);
+            if (head) await tx.put(headKey, head);
+            await tx.delete(PROJECTION_PREFIX + record7.sessionId + ":" + record7.requestId);
+          }),
+          project: (next2, head) => projectOutcome(coordinator, key, next2, head && { key: headKey, value: head }),
+          repair: async (next2) => {
+            const kv = createAgentStorage({ kv: coordinator.env.GROUP_KV, sessionId: next2.sessionId, cursorSecret: coordinator.env.TOKEN_HMAC_SECRET });
+            await persistAgentSubmitRecord({ env: { AGENT_ACTION_KV: kv }, record: next2, repairQueuedIndexes: true });
+          }
+        });
+        return reply(result);
+      }
       let next = record7;
       let replayed = false;
       if (operation === "read") {
@@ -70595,23 +70796,23 @@ var init_wrappedJournal = __esm({
       const now = Number(coordinator.now());
       const project = async () => {
         if (now < state2.notBeforeMs) return false;
-        const pending2 = await storage.get(state2.pending);
-        if (!pending2) throw new Error("wrapped_pending_request_missing");
+        const pending3 = await storage.get(state2.pending);
+        if (!pending3) throw new Error("wrapped_pending_request_missing");
         state2.notBeforeMs = now + 1e3;
         await storage.put(durableStateKey, state2);
         try {
-          for (const event of pending2.events) {
+          for (const event of pending3.events) {
             const serialized = JSON.stringify(event.value);
             const saved = await kv.get(event.key);
             if (saved && saved !== serialized) throw new Error("wrapped_event_conflict");
             if (!saved) await kv.put(event.key, serialized, { metadata: event.metadata });
           }
-          await kv.put(stateKey, JSON.stringify(state2.value), { metadata: pending2.stateMetadata });
+          await kv.put(stateKey, JSON.stringify(state2.value), { metadata: pending3.stateMetadata });
         } catch {
           return false;
         }
         await storage.transaction(async (tx) => {
-          await tx.put(state2.pending, { summaryHash: pending2.summaryHash, response: pending2.response, complete: true });
+          await tx.put(state2.pending, { summaryHash: pending3.summaryHash, response: pending3.response, complete: true });
           state2.pending = null;
           await tx.put(durableStateKey, state2);
         });
@@ -70669,17 +70870,17 @@ var init_wrappedJournal = __esm({
         const saved = await kv.get(event.key);
         if (saved && saved !== JSON.stringify(event.value)) return reply4({ ok: false, status: 409, reason: "request_id_conflict" }, 409);
       }
-      const pending = {
+      const pending2 = {
         summaryHash: record7.summaryHash,
         events,
         stateMetadata: record7.stateMetadata,
         response: record7.response,
         complete: false
       };
-      if (record7.kind === "answers") pending.stateMetadata = { ...pending.stateMetadata, a: value.counts.answers, s: value.counts.skips };
+      if (record7.kind === "answers") pending2.stateMetadata = { ...pending2.stateMetadata, a: value.counts.answers, s: value.counts.skips };
       state2 = { ...state2, value, pending: requestKey };
       await storage.transaction(async (tx) => {
-        await tx.put(requestKey, pending);
+        await tx.put(requestKey, pending2);
         await tx.put(durableStateKey, state2);
       });
       return await project() ? reply4(record7.response) : busy();
@@ -74421,7 +74622,7 @@ var init_researchFieldAccess = __esm({
 });
 
 // workers/sessionCorsWorker/storageRouteExecution.js
-var encoder8, decoder7, RESOLVE_STORAGE_GATE_RUNTIME_CONFIG, STORAGE_GROUP_MEMBERSHIP_CACHE, STORAGE_SESSION_GATE_YES, STORAGE_GROUP_READ_INVITE, STORAGE_AGENT_KEY, agentKeyIn, STORAGE_GROUP_READ_INVITE_ORIGIN, STORAGE_GROUP_READ_INVITE_FROM, senderForCounting, STORAGE_GROUP_READ_CODE_READS, groupReadInviteDeps, STORAGE_RPC_CHAIN_ATTESTATION_CACHE, trim16, isObj23, isJsonContentType, textUploadCarriesSignInCode, MEDIA_TYPE_RE, INLINE_MEDIA_TYPE_RE, resolveStorageReadContentType, getStorageR2Binding, DEFAULT_STORAGE_LIST_PAGE_SIZE, MAX_STORAGE_LIST_PAGE_SIZE, MAX_ANSWER_LIST_PAGE_SIZE, MAX_CONTEXT_LIST_KV_PAGES, MINE_LIST_KV_KEYS, MINE_LIST_KV_PAGES, DEFAULT_RESOURCE_GATES, isStorageResource, buildCloudflareStorageId, buildObjectKey, buildIndexKey, buildIndexPrefix, buildSessionIndexPrefix, buildPayloadKey, storageIndexPutOptions, CONTEXT_ADD_WINDOW_MS, safeGroupId, normalizeGroupIdList, readKvPayloadEnvelope, normalizeTagsForMetadata, normalizeAccessConditionDocument, invalidUploadPolicy, readUploadGroupIds, readUploadAccessConditions, normalizeUploadPolicy, readUploadPolicyFields, readJsonPayload, readMultipartPayload, readStorageUploadRequestPayload, readConfiguredStorageBackendCandidate, resolveConfiguredStorageBackend, resolvePayloadAccessControl, resolveStorageResourceGateKey, normalizeGateMode2, normalizeDirectGate, readStorageGate, normalizeAddress2, isEnvelopeExportAuthorized, evaluateWorkerRoleCondition, evaluateAgentGrantScopeCondition, sbtUnavailable, evaluateSbtOnchainCondition, checkWorkerGroupMembership, checkGroupReadInvite, evaluateWorkerGroupCondition, evaluateAccessCondition, resolvePayloadAccessConditions, evaluateAccessConditionDocument, resolveGroupGateIds, authorizeWorkerGroupAccess, resolveBareRoleGateCondition, authorizeWorkerRoleAccess, hasPrivateResponsePolicy, admittedByReadInvite, membersSeeAllResponses, canReadPrivateResponse, authorizeCloudflareStorageAccess, sessionGateOnce, authorizeCloudflareStorageGate, authorizeCloudflareStorageResourceRead, createRequesterAccessChecks, enforceCloudflareUploadPolicy, responseJson, attachStorageGateRuntimeRpc, resolveStorageGateRuntimeConfig, createStorageRouteGateDeps, parseArweaveUploadResponse, handleArweaveStorageUpload, publishCloudflareOwnedStorageMetadata, RESPONSE_ROWS_PER_QUESTION, AUTOMATIC_ANALYSIS_MODES, countQuestionsOnce, handleCloudflareUpload, readRequestId, normalizeStorageListLimit, readStorageListOptions, handleCloudflareRead, MAX_READ_BATCH_IDS, MAX_READ_BATCH_BYTES, READ_BATCH_CONCURRENCY, prefetchKvPayloads, handleCloudflareReadBatch, handleCloudflareList, KV_BULK_GET_KEYS2, LIST_BULK_GETS_AT_ONCE, KV_BULK_REPLY_BYTES, listedAnswerVersions, listLatestResponseRows, listCloudflareMetadataRows, decodeBulkPayloadEnvelope, readStoredCloudflarePayloadsBulk, readStoredCloudflarePayloadBytes, readStoredPayloadJson, readIndexRowResourceId, readLegacyRowResourceId, scanLegacyStorageOwnerIds, LEGACY_OWNER, resolveLegacyStorageOwner, VISIBILITY_SCAN_PAGE_ROWS, readVisibilityMetadataPages, setCloudflareStorageResourceHidden, resolveEnvelopeExportKeyProvider, resolveEnvelopeExportManifestKeyProvider, exportCloudflareEncryptedPayloadEnvelopes, listContextSourceRows, storeSessionLinkSource, sessionStoresPlainContext, readContextSourceRow, readContextSourceBytes, removeCloudflareStorageRecords, storageRoute;
+var encoder8, decoder7, RESOLVE_STORAGE_GATE_RUNTIME_CONFIG, STORAGE_GROUP_MEMBERSHIP_CACHE, STORAGE_SESSION_GATE_YES, STORAGE_GROUP_READ_INVITE, STORAGE_AGENT_KEY, agentKeyIn, STORAGE_GROUP_READ_INVITE_ORIGIN, STORAGE_GROUP_READ_INVITE_FROM, senderForCounting, STORAGE_GROUP_READ_CODE_READS, groupReadInviteDeps, STORAGE_RPC_CHAIN_ATTESTATION_CACHE, trim16, isObj23, isJsonContentType, textUploadCarriesSignInCode, MEDIA_TYPE_RE, INLINE_MEDIA_TYPE_RE, resolveStorageReadContentType, getStorageR2Binding, DEFAULT_STORAGE_LIST_PAGE_SIZE, MAX_STORAGE_LIST_PAGE_SIZE, MAX_ANSWER_LIST_PAGE_SIZE, MAX_CONTEXT_LIST_KV_PAGES, MINE_LIST_KV_KEYS, MINE_LIST_KV_PAGES, DEFAULT_RESOURCE_GATES, isStorageResource, buildCloudflareStorageId, buildObjectKey, buildIndexKey, buildIndexPrefix, buildSessionIndexPrefix, buildPayloadKey, storageIndexPutOptions, CONTEXT_ADD_WINDOW_MS, safeGroupId, normalizeGroupIdList, readKvPayloadEnvelope, normalizeTagsForMetadata, normalizeAccessConditionDocument, invalidUploadPolicy, readUploadGroupIds, readUploadAccessConditions, normalizeUploadPolicy, readUploadPolicyFields, readJsonPayload, readMultipartPayload, readStorageUploadRequestPayload, readConfiguredStorageBackendCandidate, resolveConfiguredStorageBackend, resolvePayloadAccessControl, resolveStorageResourceGateKey, normalizeGateMode2, normalizeDirectGate, readStorageGate, normalizeAddress2, isEnvelopeExportAuthorized, evaluateWorkerRoleCondition, evaluateAgentGrantScopeCondition, sbtUnavailable, evaluateSbtOnchainCondition, checkWorkerGroupMembership, checkGroupReadInvite, evaluateWorkerGroupCondition, evaluateAccessCondition, resolvePayloadAccessConditions, evaluateAccessConditionDocument, resolveGroupGateIds, authorizeWorkerGroupAccess, resolveBareRoleGateCondition, authorizeWorkerRoleAccess, hasPrivateResponsePolicy, admittedByReadInvite, membersSeeAllResponses, canReadPrivateResponse, authorizeCloudflareStorageAccess, sessionGateOnce, authorizeCloudflareStorageGate, authorizeCloudflareStorageResourceRead, createRequesterAccessChecks, enforceCloudflareUploadPolicy, responseJson, attachStorageGateRuntimeRpc, resolveStorageGateRuntimeConfig, createStorageRouteGateDeps, parseArweaveUploadResponse, handleArweaveStorageUpload, publishCloudflareOwnedStorageMetadata, RESPONSE_ROWS_PER_QUESTION, AUTOMATIC_ANALYSIS_MODES, countQuestionsOnce, plainQuestionForIndex, handleCloudflareUpload, readRequestId, normalizeStorageListLimit, readStorageListOptions, handleCloudflareRead, MAX_READ_BATCH_IDS, MAX_READ_BATCH_BYTES, READ_BATCH_CONCURRENCY, prefetchKvPayloads, handleCloudflareReadBatch, handleCloudflareList, KV_BULK_GET_KEYS2, LIST_BULK_GETS_AT_ONCE, KV_BULK_REPLY_BYTES, listedAnswerVersions, listLatestResponseRows, listCloudflareMetadataRows, decodeBulkPayloadEnvelope, readStoredCloudflarePayloadsBulk, readStoredCloudflarePayloadBytes, readStoredPayloadJson, readIndexRowResourceId, readLegacyRowResourceId, scanLegacyStorageOwnerIds, LEGACY_OWNER, resolveLegacyStorageOwner, VISIBILITY_SCAN_PAGE_ROWS, readVisibilityMetadataPages, setCloudflareStorageResourceHidden, resolveEnvelopeExportKeyProvider, resolveEnvelopeExportManifestKeyProvider, exportCloudflareEncryptedPayloadEnvelopes, listContextSourceRows, storeSessionLinkSource, sessionStoresPlainContext, readContextSourceRow, readContextSourceBytes, removeCloudflareStorageRecords, storageRoute;
 var init_storageRouteExecution = __esm({
   "workers/sessionCorsWorker/storageRouteExecution.js"() {
     init_sessionContextSources();
@@ -75049,7 +75250,7 @@ var init_storageRouteExecution = __esm({
       const cache = deps?.[STORAGE_GROUP_MEMBERSHIP_CACHE];
       if (cache?.has(groupId)) return cache.get(groupId);
       const check = typeof deps?.isWorkerGroupMember === "function" ? deps.isWorkerGroupMember : isWorkerGroupMember;
-      const pending = Promise.resolve().then(() => check({
+      const pending2 = Promise.resolve().then(() => check({
         env,
         slug,
         sessionId: resolveCanonicalWorkerSessionIdHex(config),
@@ -75060,8 +75261,8 @@ var init_storageRouteExecution = __esm({
         const denied = result?.ok === false && ([400, 401, 403, 404].includes(Number(result.status)) || ["worker_group_membership_denied", "worker_group_not_found", "missing_principal", "invalid_worker_group_id"].includes(result.reason)) && !/unavailable|not_configured|ambiguous/.test(result.reason || "");
         return result?.ok ? { ...result, outcome: "allowed" } : denied ? { ...result, outcome: "denied" } : { ok: false, outcome: "unavailable", status: 503, reason: "worker_group_membership_unavailable" };
       }, () => ({ ok: false, outcome: "unavailable", status: 503, reason: "worker_group_membership_unavailable" }));
-      cache?.set(groupId, pending);
-      return pending;
+      cache?.set(groupId, pending2);
+      return pending2;
     };
     checkGroupReadInvite = async ({ env, slug, config, groupId, deps }) => {
       const header = deps?.[STORAGE_GROUP_READ_INVITE];
@@ -75074,7 +75275,7 @@ var init_storageRouteExecution = __esm({
       const refused2 = { ok: false, outcome: "denied", status: 403, reason: "worker_group_read_invite_invalid" };
       const check = typeof deps?.checkWorkerGroupReadInvite === "function" ? deps.checkWorkerGroupReadInvite : checkWorkerGroupReadInvite;
       const codeRefused = !!invite?.code && (deps?.[STORAGE_GROUP_READ_CODE_READS] !== true || !workerGroupCodeReadsOn(env));
-      const pending = invite?.groupId !== groupId || codeRefused ? Promise.resolve(refused2) : Promise.resolve().then(() => check({
+      const pending2 = invite?.groupId !== groupId || codeRefused ? Promise.resolve(refused2) : Promise.resolve().then(() => check({
         env,
         slug,
         sessionId,
@@ -75086,8 +75287,8 @@ var init_storageRouteExecution = __esm({
         (result) => result?.ok === true ? { ok: true, outcome: "allowed" } : [400, 403, 404].includes(Number(result?.status)) ? refused2 : { ok: false, outcome: "unavailable", status: 503, reason: "worker_group_membership_unavailable" },
         () => ({ ok: false, outcome: "unavailable", status: 503, reason: "worker_group_membership_unavailable" })
       );
-      cache?.set(key, pending);
-      return pending;
+      cache?.set(key, pending2);
+      return pending2;
     };
     evaluateWorkerGroupCondition = async ({
       condition,
@@ -75811,6 +76012,10 @@ var init_storageRouteExecution = __esm({
       memo.questionCount ?? (memo.questionCount = await count2());
       return memo.questionCount;
     };
+    plainQuestionForIndex = (question, resourceId, slug) => {
+      const prompt = question?.questionText || question?.prompt;
+      return !!resourceId && question?.id === resourceId && (!question.questionId || question.questionId === resourceId) && (!question.sessionSlug || question.sessionSlug === slug) && !question.session && typeof prompt === "string" && !!trim16(prompt) && !question.payloadUnavailable && !question.locked && !question.accessMode && (!question.visibility || question.visibility === "public") && (question.tags === void 0 || Array.isArray(question.tags) && question.tags.every((tag2) => typeof tag2 === "string"));
+    };
     handleCloudflareUpload = async ({ env, config, slug, uploaderAddress, authScopes, expectedAuthority, payload, parsedPayload = null, answersChecked = false, hostedAnswerAtMs, resourceId = "", baseHeaders, deps }) => {
       const r2 = getStorageR2Binding(env);
       const index = getStorageIndexBinding(env);
@@ -76019,6 +76224,7 @@ var init_storageRouteExecution = __esm({
           ...accessConditions?.conditions?.length ? { accessConditions } : {},
           ...envelope ? { envelope } : {},
           storageLayer,
+          ...resource === "questions" && plainQuestionForIndex(parsedPayload, resourceId, slug) && payloadAccess.gate === PAYLOAD_ACCESS_GATES3.NONE && payloadAccess.encryption === PAYLOAD_ENCRYPTION_MODES3.NONE && !payload.payloadEncrypted && !accessConditions?.conditions?.length && !effectiveGroupIds.length ? { plainQuestion: true } : {},
           // A readable answer says which question it answers, for its list entry.
           ...resource === "responses" && trim16(uploaderAddress) && payload.payloadEncrypted !== true && payloadAccess.encryption !== PAYLOAD_ENCRYPTION_MODES3.WORKER_ENVELOPE ? answerVersionStamp({ payload: parsedPayload, slug, config }) : {}
         };
@@ -76475,7 +76681,7 @@ var init_storageRouteExecution = __esm({
       if (privateItem) headers2.set("Cache-Control", "private, no-store");
       return new Response(JSON.stringify({ items }), { status: 200, headers: headers2 });
     };
-    handleCloudflareList = async ({ request, env, config, slug, uploaderAddress, authScopes, baseHeaders, deps }) => {
+    handleCloudflareList = async ({ request, agentQuestionList, env, config, slug, uploaderAddress, authScopes, baseHeaders, deps }) => {
       const url = new URL(request.url);
       const listOptions = await readStorageListOptions({ request, url });
       if (!listOptions.ok) return responseJson(deps, { error: listOptions.error }, 400, baseHeaders);
@@ -76614,6 +76820,7 @@ var init_storageRouteExecution = __esm({
           storageRef,
           metadata: {
             resource: storageRef.resource || resource,
+            ...agentQuestionList && metadata?.plainQuestion === true ? { plainQuestion: true } : {},
             contentType: trim16(metadata?.contentType),
             encrypted: metadata?.encrypted === true,
             tags: normalizeTagsForMetadata(metadata?.tags),
@@ -77333,7 +77540,8 @@ ${version2.responder}`;
       deps,
       answersChecked = false,
       agentKey = false,
-      hostedAnswerAtMs
+      hostedAnswerAtMs,
+      agentQuestionList = false
     } = {}) => {
       if (agentKey) deps = { ...deps || {}, [STORAGE_AGENT_KEY]: true };
       const admins = resolveSessionAdminAddresses(config, { agentKey });
@@ -77512,7 +77720,7 @@ ${version2.responder}`;
       }
       if (path === "/storage/list" && (method === "GET" || method === "POST")) {
         const routeDeps = createStorageRouteGateDeps({ config, env, slug, deps });
-        return handleCloudflareList({ request, env, config, slug, uploaderAddress, authScopes, baseHeaders, deps: routeDeps });
+        return handleCloudflareList({ request, agentQuestionList, env, config, slug, uploaderAddress, authScopes, baseHeaders, deps: routeDeps });
       }
       if (path === SESSION_ANSWERS_PATH && method === "POST") {
         const routeDeps = createStorageRouteGateDeps({ config, env, slug, deps });
@@ -77951,7 +78159,7 @@ var init_sessionDiagnostics = __esm({
     registerUploadReceiptStore = async (coordinator, identity) => {
       const now = coordinator.now();
       const storage = coordinator.state.storage;
-      const pending = await storage.transaction(async (transaction) => {
+      const pending2 = await storage.transaction(async (transaction) => {
         const retry = await transaction.get(REGISTRATION_RETRY_KEY);
         const target = identity || retry?.identity;
         if (!target) return null;
@@ -77961,18 +78169,18 @@ var init_sessionDiagnostics = __esm({
         await transaction.put(REGISTRATION_RETRY_KEY, next);
         return next;
       });
-      if (!pending) return;
-      await scheduleSweep(storage, pending.retryAtMs);
+      if (!pending2) return;
+      await scheduleSweep(storage, pending2.retryAtMs);
       const controller = new AbortController();
       let timer;
       try {
         const response3 = await Promise.race([
           (async () => {
-            const stub = await indexStub(coordinator.env, pending.identity.slug);
+            const stub = await indexStub(coordinator.env, pending2.identity.slug);
             if (!stub) throw unavailable2();
             return stub.fetch("https://session-coordinator.internal/upload-receipts/index/register", {
               method: "POST",
-              body: JSON.stringify({ owner: pending.identity.owner }),
+              body: JSON.stringify({ owner: pending2.identity.owner }),
               signal: controller.signal
             });
           })(),
@@ -78813,9 +79021,9 @@ var init_sessionNames = __esm({
         return own.ok ? { status: 200, body: { name: own.body.name, setAt: own.body.setAt } } : { status: 503, body: UNAVAILABLE2 };
       }
       if (!sessionNamesOn(config) || !isNameHolder(address3) && config.namesPublic !== true) return { status: 200, body: { names: {} } };
-      const admitted = await sessionGate();
-      if (admitted.unavailable) return { status: 503, body: UNAVAILABLE2 };
-      if (!admitted.ok) return { status: 200, body: { names: {} } };
+      const admitted2 = await sessionGate();
+      if (admitted2.unavailable) return { status: 503, body: UNAVAILABLE2 };
+      if (!admitted2.ok) return { status: 200, body: { names: {} } };
       const listed = await store(env, slug, "list");
       return listed.ok ? { status: 200, body: { names: listed.body.names } } : { status: 503, body: UNAVAILABLE2 };
     };
@@ -79545,7 +79753,7 @@ var init_sessionBackupImport = __esm({
         if (offset !== header.size || await digest(bytes3) !== header.sha256) fail11("Backup payload checksum mismatch.");
         return bytes3;
       };
-      const pending = async () => {
+      const pending2 = async () => {
         await storage.put(stateKey, progress);
         return Response.json({
           ok: true,
@@ -79562,7 +79770,7 @@ var init_sessionBackupImport = __esm({
         const entry2 = page.entries[i];
         const headerForBudget = entry2.kind === "chunk" ? await storage.get(descriptorKey(entry2.id, entry2.target)) : null;
         const cost = headerForBudget && headerForBudget.nextChunk + 1 === headerForBudget.chunkCount ? headerForBudget.chunkCount + 16 : 4;
-        if (budget.remaining < cost + 16) return pending();
+        if (budget.remaining < cost + 16) return pending2();
         const updates = [];
         if (entry2.kind === "history") {
           const previous = progress.historyCount || 0;
@@ -79683,7 +79891,7 @@ var init_sessionBackupImport = __esm({
         const header = await storage.get(descriptorKey(id2));
         if (header?.done) {
           for (let n2 = progress.cleanupChunk || 0; n2 < header.chunkCount; n2 += 1) {
-            if (budget.remaining < 16) return pending();
+            if (budget.remaining < 16) return pending2();
             await index.delete(chunkKey(id2, n2));
             progress.cleanupChunk = n2 + 1;
           }
@@ -79695,7 +79903,7 @@ var init_sessionBackupImport = __esm({
       if (manifest.complete) {
         if (progress.historyCount !== manifest.historyCount || !progress.snapshotReady || progress.pendingPayloads || progress.pendingRecords || !same2(progress.observed, manifest.counts)) fail11("The backup is incomplete; its records or chunks are missing.", 409);
         const snapshotHeader = progress.chunkedSnapshot ? await storage.get(descriptorKey("coordinator", "coordinator")) : null;
-        if (budget.remaining < (snapshotHeader?.chunkCount || 1) + 32) return pending();
+        if (budget.remaining < (snapshotHeader?.chunkCount || 1) + 32) return pending2();
         const snapshot = progress.chunkedSnapshot ? JSON.parse(new TextDecoder().decode(await assemble(snapshotHeader))) : JSON.parse(await index.get(`${root}coordinator`) || "null");
         validateSnapshot({ snapshot, manifest, ...validators });
         const config = { ...snapshot.configAuthority.config, corsWorkerUrl: progress.workerUrl };
@@ -79703,7 +79911,7 @@ var init_sessionBackupImport = __esm({
         const authority = { ...snapshot.configAuthority, config };
         if (!progress.counts.conflicts) {
           if (!progress.groupsComplete) {
-            if (budget.remaining < 32) return pending();
+            if (budget.remaining < 32) return pending2();
             const groups = await coordinateWorkerGroupBackup({
               env,
               slug,
@@ -79722,7 +79930,7 @@ var init_sessionBackupImport = __esm({
             progress.groupCursor = groups.nextCursor;
             progress.groupsComplete = !groups.nextCursor;
             await storage.put(stateKey, progress);
-            if (groups.nextCursor) return pending();
+            if (groups.nextCursor) return pending2();
           }
           if (snapshot.secrets) await write(budget.wrap(env.GROUP_KV), `session:${normalizeWorkerSessionSlug(slug)}:secrets`, JSON.stringify(snapshot.secrets), true, "group");
           if (snapshot.secrets) {
@@ -79779,7 +79987,7 @@ var init_sessionBackupImport = __esm({
           for (let at = progress.agentLinkMarks || 0; at < linkRows.length; at += 1) {
             if (budget.remaining < 8) {
               progress.agentLinkMarks = at;
-              return pending();
+              return pending2();
             }
             const markKey = agentLinkedMarkKey(slug, linkRows[at].account);
             if (!markKey) fail11("The backup\u2019s agent sign-in links could not be restored.", 409);
@@ -85478,17 +85686,17 @@ var init_sessionLitAuthorizationCoordinator = __esm({
       }
     };
     repairPendingLitAuthorizationSetup = async (coordinator) => {
-      const pending = await coordinator.state.storage.get(SETUP_RECORD);
-      if (pending == null) return;
+      const pending2 = await coordinator.state.storage.get(SETUP_RECORD);
+      if (pending2 == null) return;
       const authority = await coordinator.state.storage.get(CONFIG_RECORD);
-      const slug = resolveCoordinatorSessionSlugStorageKey(pending.slug);
-      if (!slug || pending.version !== 1 || !Number.isSafeInteger(pending.revision) || authority?.slug !== slug || authority?.revision !== pending.revision) fail12();
-      await decryptSessionSecretsEnvelope(pending.envelope, { env: coordinator.env, slug });
+      const slug = resolveCoordinatorSessionSlugStorageKey(pending2.slug);
+      if (!slug || pending2.version !== 1 || !Number.isSafeInteger(pending2.revision) || authority?.slug !== slug || authority?.revision !== pending2.revision) fail12();
+      await decryptSessionSecretsEnvelope(pending2.envelope, { env: coordinator.env, slug });
       await repairPendingSessionSecretsProjection(coordinator);
       await coordinator.projectSessionConfigAuthority(authority);
       await coordinator.state.storage.transaction(async (transaction) => {
         const current = await transaction.get(SETUP_RECORD);
-        if (current?.revision === pending.revision) await transaction.delete(SETUP_RECORD);
+        if (current?.revision === pending2.revision) await transaction.delete(SETUP_RECORD);
       });
     };
     readProvisioning = async (record7, env, slug) => {
@@ -86562,7 +86770,7 @@ ${expiry}`);
         const sanitizeValue = (value, depth = 0) => {
           if (value == null || typeof value === "boolean" || typeof value === "number") return value;
           if (typeof value === "string") return value.slice(0, 2e3);
-          if (Array.isArray(value)) return depth > 2 ? [] : value.slice(0, 24).map((entry2) => sanitizeValue(entry2, depth + 1));
+          if (Array.isArray(value)) return depth > 2 ? [] : value.map((entry2) => sanitizeValue(entry2, depth + 1));
           if (!isObjectRecord(value) || depth > 3) return null;
           return Object.fromEntries(Object.entries(value).slice(0, 32).map(([key, entry2]) => [
             toTrimmedString10(key).slice(0, 80),
@@ -87256,8 +87464,8 @@ ${expiry}`);
               reason: "worker_group_membership_state_pending"
             };
           }
-          const admitted = join ? await admitWorkerGroupJoin(transaction, { groupId, groupState, credential: join.credential, nowMs: nowMs2 }) : { ok: true };
-          if (!admitted.ok) return admitted;
+          const admitted2 = join ? await admitWorkerGroupJoin(transaction, { groupId, groupState, credential: join.credential, nowMs: nowMs2 }) : { ok: true };
+          if (!admitted2.ok) return admitted2;
           const joinEndsAt = Date.parse(toTrimmedString10(groupState.joinEndsAt));
           if (join && joinEndsAt <= nowMs2) return { ok: false, status: 403, reason: "worker_group_join_ended" };
           const effectiveMemberLimit = effectiveWorkerGroupMemberLimit(normalizePositiveSafeInteger(groupState.memberLimit), memberCeiling);
@@ -87265,8 +87473,8 @@ ${expiry}`);
             return { ok: false, status: 409, reason: "worker_group_member_cap_exceeded" };
           }
           const nextGroupState = { ...groupState, memberCount: Number(groupState.memberCount || 0) + 1, ...membersChanged(groupState) };
-          if (admitted.spent) {
-            const { key, invite } = admitted.spent;
+          if (admitted2.spent) {
+            const { key, invite } = admitted2.spent;
             await transaction.put(key, { ...invite, state: "used", usedAt: new Date(nowMs2).toISOString() });
             const counts = workerGroupInviteCounts(groupState);
             nextGroupState.invites = { ...counts, unused: Math.max(0, counts.unused - 1), used: counts.used + 1 };
@@ -87277,7 +87485,7 @@ ${expiry}`);
             state: "reserved",
             pending: intent,
             // Which code this seat spent, so a failed join can give it back.
-            ...admitted.spent ? { spentInvite: admitted.spent.key } : {}
+            ...admitted2.spent ? { spentInvite: admitted2.spent.key } : {}
           });
           return { ok: true, reserved: true, generation, memberKey: memberKey2 };
         });
@@ -87562,9 +87770,9 @@ ${expiry}`);
         const initialized = await this.initializeWorkerGroupCapacity(slug, sessionId);
         if (!initialized.ok) return jsonResponse2(initialized, initialized.status || 503);
         const group = await this.getActiveWorkerGroupCapacity(groupId);
-        let admitted = false;
+        let admitted2 = false;
         if (signer) {
-          admitted = group.ok && group.state.joinMode === "group_password" && constantTimeEqual(signer, group.state.signer);
+          admitted2 = group.ok && group.state.joinMode === "group_password" && constantTimeEqual(signer, group.state.signer);
         } else {
           const from = typeof payload?.from === "string" ? payload.from : "";
           const nowMs2 = Date.now();
@@ -87573,15 +87781,15 @@ ${expiry}`);
           if (takesCodes && !this.workerGroupReadCodeMisses.blocked(from, nowMs2)) {
             const prefix = workerGroupInvitePrefix(groupId);
             const found = await this.state.storage.list({ prefix: `${prefix}${code.hashPrefix}`, limit: 4 });
-            admitted = await matchesUnusedWorkerGroupInvite({
+            admitted2 = await matchesUnusedWorkerGroupInvite({
               code,
               nowMs: nowMs2,
               candidates: [...found].map(([key, invite]) => [key.slice(prefix.length), invite])
             });
-            if (!admitted) this.workerGroupReadCodeMisses.miss(from, nowMs2);
+            if (!admitted2) this.workerGroupReadCodeMisses.miss(from, nowMs2);
           }
         }
-        return admitted ? jsonResponse2({ ok: true, status: 200, groupId }, 200) : jsonResponse2({ ok: false, status: 403, reason: "worker_group_read_invite_invalid" }, 403);
+        return admitted2 ? jsonResponse2({ ok: true, status: 200, groupId }, 200) : jsonResponse2({ ok: false, status: 403, reason: "worker_group_read_invite_invalid" }, 403);
       }
       executeWorkerGroupAuthorization(payload) {
         const principalKey = normalizeWorkerGroupPrincipal(payload?.principal).key || "";
@@ -87715,9 +87923,9 @@ ${expiry}`);
           const initialized = await this.initializeWorkerGroupCapacity(slug, sessionId);
           if (!initialized.ok) return jsonResponse2(initialized, initialized.status || 503);
           const listGroupStates = () => this.state.storage.list({ prefix: WORKER_GROUP_CAPACITY_GROUP_PREFIX });
-          const pending = await listGroupStates();
-          if (pending instanceof Map) {
-            const groupIds = [...pending.keys()].map((key) => {
+          const pending2 = await listGroupStates();
+          if (pending2 instanceof Map) {
+            const groupIds = [...pending2.keys()].map((key) => {
               try {
                 return normalizeWorkerGroupId(decodeURIComponent(String(key).slice(WORKER_GROUP_CAPACITY_GROUP_PREFIX.length)));
               } catch {
@@ -88731,18 +88939,18 @@ ${expiry}`);
         const result = await this.state.storage.transaction(async (transaction) => {
           const existing = await transaction.get(HOSTED_FAUCET_QUOTA_KEY);
           const sent = (Array.isArray(existing?.sent) ? existing.sent : []).filter((at) => at > cutoff);
-          const pending = Object.fromEntries(Object.entries(existing?.pending || {}).filter(([, at]) => at > cutoff));
+          const pending2 = Object.fromEntries(Object.entries(existing?.pending || {}).filter(([, at]) => at > cutoff));
           if (finalize) {
-            if (!Object.hasOwn(pending, requestId)) return { ok: true, alreadyFinalized: true };
-            delete pending[requestId];
+            if (!Object.hasOwn(pending2, requestId)) return { ok: true, alreadyFinalized: true };
+            delete pending2[requestId];
             if (payload.sent) sent.push(nowMs2);
           } else {
-            if (Object.hasOwn(pending, requestId) || sent.length + Object.keys(pending).length >= 3) {
+            if (Object.hasOwn(pending2, requestId) || sent.length + Object.keys(pending2).length >= 3) {
               return { ok: true, allowed: false };
             }
-            pending[requestId] = nowMs2;
+            pending2[requestId] = nowMs2;
           }
-          await transaction.put(HOSTED_FAUCET_QUOTA_KEY, { version: 1, sent, pending });
+          await transaction.put(HOSTED_FAUCET_QUOTA_KEY, { version: 1, sent, pending: pending2 });
           return { ok: true, ...finalize ? {} : { allowed: true, requestId } };
         });
         return jsonResponse2(result);
@@ -98744,7 +98952,7 @@ var createAgentServices = ({ env, agentEnv, deps }) => {
     if (next.revision !== ctx.revision || resolveCanonicalWorkerSessionIdHex(next.config) !== ctx.sessionId || readAuthorizationEpoch(next.config) !== ctx.authzEpoch || !agentHttpEnabled(next.config)) throw authorityError("agent_authority_changed", 409);
     if (ctx.auth?.delegation) {
       const loaded = await loadAgentCredentialHash({ env: agentEnv, tokenHash: ctx.auth.delegation.tokenHash, now: new Date(ctx.now()).toISOString() });
-      if (!loaded.ok) throw authorityError("agent_credential_source_inactive", 401);
+      if (!loaded.ok) throw inactiveCredentialError(loaded);
       await validateCredentialAuthority({ env: agentEnv, record: loaded.record, validateSourceJwt: async (payload) => {
         if (checkedSources.has(payload.jti)) return;
         await validateMemberSource({ env, context: ctx, payload, deps });
@@ -98772,9 +98980,9 @@ var createAgentServices = ({ env, agentEnv, deps }) => {
       slug: ctx.slug,
       path: `agent-submit/${operation}`,
       record: record7,
-      ...["begin", "claim"].includes(operation) ? { expectedAuthority: expectedAuthority() } : {}
+      ...["begin", "claim", "queue-reserve", "queue-admit", "queue-broadcast"].includes(operation) ? { expectedAuthority: expectedAuthority() } : {}
     });
-    if (!result.ok) return { ok: false, retryable: true, reason: result.body?.reason || "submit_coordinator_unavailable" };
+    if (!result.ok) return { ok: false, retryable: result.body?.retryable !== false, reason: result.body?.reason || "submit_coordinator_unavailable" };
     return result.body;
   };
   return Object.freeze({
@@ -98793,6 +99001,7 @@ var createAgentServices = ({ env, agentEnv, deps }) => {
     claimAnswerSubmission: (record7) => submitJournal("claim", record7),
     readSubmitRecord: (record7) => submitJournal("read", record7),
     readAnswerHead: (record7) => submitJournal("head", record7),
+    queuedSubmit: (operation, record7) => submitJournal("queue-" + operation, record7),
     async persistSubmitIntent(record7) {
       await current();
       return submitJournal("begin", record7);
@@ -98836,6 +99045,35 @@ var createAgentServices = ({ env, agentEnv, deps }) => {
         sessionId: ctx.sessionId,
         principal: { kind: "evm_address", address: ctx.address }
       });
+    },
+    // A read-only snapshot covers a single catalog pass. The storage route
+    // still checks each object's policy. Uploads always re-check current().
+    async questionReader() {
+      const { config } = await current();
+      if (!ctx.address) throw authorityError("agent_credential_required", 401);
+      const read = (path, body) => {
+        const url = new URL(path, ctx.origin);
+        if (url.origin !== ctx.origin || !["/storage/read", "/storage/list", "/storage/read-batch"].includes(url.pathname)) {
+          throw authorityError("agent_storage_route_denied");
+        }
+        const method = body ? "POST" : "GET";
+        const request = new Request(url, { method, ...body ? { body: JSON.stringify(body) } : {} });
+        return deps.storageRoute({
+          path: url.pathname,
+          method,
+          request,
+          env,
+          config,
+          slug: ctx.slug,
+          agentQuestionList: true,
+          uploaderAddress: ctx.address,
+          authScopes: ctx.scopes,
+          agentKey: agentKey(),
+          expectedAuthority: expectedAuthority(),
+          baseHeaders: {}
+        });
+      };
+      return read;
     },
     async storage(path, { method = "GET", body, headers: headers2 = {}, hostedAnswerAtMs } = {}) {
       const { config } = await current();
@@ -102816,138 +103054,7 @@ init_agentSessionRuntime();
 init_agentQuestionProposals();
 init_redaction();
 init_agentSubmitQueue();
-
-// workers/sessionCorsWorker/agent/adminMetrics.mjs
-init_runtimePrimitives();
-init_agentSubmitQueue();
-async function listMetricKvEntriesByPrefix(env = {}, prefix = "", { limit = 1e4 } = {}) {
-  const kv = env?.AGENT_ACTION_KV;
-  if (!prefix || !kv || typeof kv.list !== "function") return [];
-  const maxEntries = Math.max(1, Math.min(ADMIN_METRICS_SUBMIT_ENTRY_LIMIT, Number(limit) || 1e4));
-  const pageLimit = Math.min(1e3, maxEntries);
-  const entries = [];
-  let cursor = void 0;
-  do {
-    const page = await kv.list({
-      prefix,
-      limit: pageLimit,
-      ...cursor ? { cursor } : {}
-    }).catch(() => null);
-    const keys = Array.isArray(page?.keys) ? page.keys : [];
-    for (const entry2 of keys) {
-      const key = safeString(entry2?.name || entry2);
-      if (!key) continue;
-      entries.push({
-        key,
-        metadata: entry2 && typeof entry2 === "object" && !Array.isArray(entry2) ? entry2.metadata || null : null
-      });
-      if (entries.length >= maxEntries) return entries;
-    }
-    cursor = page?.list_complete === false ? safeString(page.cursor) : "";
-  } while (cursor);
-  return entries;
-}
-async function readMetricRecord(env = {}, key = "") {
-  const kv = env?.AGENT_ACTION_KV;
-  if (!key || !kv || typeof kv.get !== "function") return null;
-  const record7 = safeJsonParse(await kv.get(key).catch(() => null), null);
-  return record7 && typeof record7 === "object" && !Array.isArray(record7) ? record7 : null;
-}
-async function listHandoffKvRecordsByPrefix(env = {}, prefix = "", { limit = 1e4 } = {}) {
-  const entries = await listMetricKvEntriesByPrefix(env, prefix, { limit });
-  const records = [];
-  for (const entry2 of entries) {
-    const record7 = await readMetricRecord(env, entry2.key);
-    if (record7) records.push({ ...record7, key: entry2.key });
-  }
-  return records;
-}
-function sessionFromSessionFirstKey(key = "", prefix = "") {
-  const rest = safeString(key).startsWith(prefix) ? safeString(key).slice(prefix.length) : "";
-  return sanitizeSessionSlug(rest.split(":")[0]);
-}
-function sessionFromDraftKey(key = "") {
-  const rest = safeString(key).startsWith(ANSWER_DRAFT_KV_PREFIX3) ? safeString(key).slice(ANSWER_DRAFT_KV_PREFIX3.length) : "";
-  return sanitizeSessionSlug(rest.split(":")[1]);
-}
-function userFromSubmitUserKey(key = "") {
-  const rest = safeString(key).startsWith(SUBMIT_REQUEST_USER_KV_PREFIX) ? safeString(key).slice(SUBMIT_REQUEST_USER_KV_PREFIX.length) : "";
-  const [sessionSlug, telegramUserId] = rest.split(":");
-  return {
-    sessionSlug: sanitizeSessionSlug(sessionSlug),
-    telegramUserId: safeString(telegramUserId)
-  };
-}
-function emptyAdminMetricTotals() {
-  return {
-    agentsOnboarded: 0,
-    distinctUsersOnboarded: 0,
-    questionsCreated: 0,
-    questionsAnswered: 0,
-    answerDrafts: 0,
-    answerDraftsEdited: 0,
-    agentDraftedAnswers: 0,
-    draftEditMetrics: 0,
-    groupProposals: 0,
-    sessionsWithAgentActivity: 0,
-    registrySessionCount: 0,
-    distinctRespondents: 0
-  };
-}
-function incrementMetric(perSession = /* @__PURE__ */ new Map(), sessionSlug = "", field = "") {
-  const slug = sanitizeSessionSlug(sessionSlug);
-  if (!slug || !field) return;
-  const current = perSession.get(slug) || {
-    sessionSlug: slug,
-    ...emptyAdminMetricTotals(),
-    _usersOnboarded: /* @__PURE__ */ new Set(),
-    _respondents: /* @__PURE__ */ new Set()
-  };
-  current[field] = Number(current[field] || 0) + 1;
-  perSession.set(slug, current);
-}
-function sessionMetric(perSession = /* @__PURE__ */ new Map(), sessionSlug = "") {
-  const slug = sanitizeSessionSlug(sessionSlug);
-  if (!slug) return null;
-  const current = perSession.get(slug) || {
-    sessionSlug: slug,
-    ...emptyAdminMetricTotals(),
-    _usersOnboarded: /* @__PURE__ */ new Set(),
-    _respondents: /* @__PURE__ */ new Set()
-  };
-  perSession.set(slug, current);
-  return current;
-}
-function publicSessionMetric(metric = {}) {
-  const out = {
-    sessionSlug: sanitizeSessionSlug(metric.sessionSlug),
-    agentsOnboarded: Number(metric.agentsOnboarded || 0),
-    distinctUsersOnboarded: metric._usersOnboarded instanceof Set ? metric._usersOnboarded.size : Number(metric.distinctUsersOnboarded || 0),
-    questionsCreated: Number(metric.questionsCreated || 0),
-    questionsAnswered: Number(metric.questionsAnswered || 0),
-    answerDrafts: Number(metric.answerDrafts || 0),
-    answerDraftsEdited: Number(metric.answerDraftsEdited || 0),
-    agentDraftedAnswers: Number(metric.agentDraftedAnswers || 0),
-    draftEditMetrics: Number(metric.draftEditMetrics || 0),
-    groupProposals: Number(metric.groupProposals || 0),
-    sessionsWithAgentActivity: 0,
-    registrySessionCount: Number(metric.registrySessionCount || 0),
-    distinctRespondents: metric._respondents instanceof Set ? metric._respondents.size : Number(metric.distinctRespondents || 0)
-  };
-  out.sessionsWithAgentActivity = [
-    out.agentsOnboarded,
-    out.questionsCreated,
-    out.questionsAnswered,
-    out.answerDrafts,
-    out.answerDraftsEdited,
-    out.agentDraftedAnswers,
-    out.draftEditMetrics,
-    out.groupProposals
-  ].some((count2) => count2 > 0) ? 1 : 0;
-  return out;
-}
-
-// workers/sessionCorsWorker/agent/questions.mjs
+init_kvReadHelpers();
 function questionIsLocked2(question = {}) {
   const visibility = lower2(question.visibility);
   return question.locked === true || ["private", "sbt_gated", "lit_encrypted"].includes(visibility);
@@ -102986,7 +103093,7 @@ function publicAgentQuestion(question = {}, { session = {} } = {}) {
     ...limit > 1 ? { maxSelections: limit } : {},
     tags,
     authoredTags: locked7 || unavailable5 ? [] : questionTagLabels(question.authoredTags ?? question.tags ?? question.questionTags),
-    answerable: Boolean(questionId4 && prompt && !locked7 && !unavailable5),
+    answerable: Boolean(questionId4 && prompt && !locked7 && !unavailable5 && (questionType !== "multichoice" || options.length >= 2)),
     locked: locked7,
     payloadUnavailable: unavailable5,
     proposed: question.proposed === true,
@@ -103060,7 +103167,7 @@ function submitRecordAnswerForAgent(record7 = {}) {
     ...safeAnswerString2(structured.comments) ? { comments: safeAnswerString2(structured.comments) } : {}
   };
 }
-async function loadAgentQuestionAnswerState({ env = {}, context = {}, questions = [] } = {}) {
+async function loadAgentQuestionAnswerState({ env = {}, context = {}, questions = [], hydrate } = {}) {
   const telegramUserId = safeString(context.storageContext?.user?.telegramUserId);
   const questionByRef = /* @__PURE__ */ new Map();
   const sessionSlugs = /* @__PURE__ */ new Set();
@@ -103086,11 +103193,24 @@ async function loadAgentQuestionAnswerState({ env = {}, context = {}, questions 
   const indexedRecordGroups = await Promise.all(
     [...sessionSlugs].flatMap((sessionSlug) => indexes.map(async ([prefixOf, statuses]) => {
       const prefix = prefixOf({ sessionSlug, telegramUserId });
-      const listed = prefix ? await listHandoffKvRecordsByPrefix(env, prefix, { limit: ADMIN_METRICS_SUBMIT_ENTRY_LIMIT }) : [];
-      return listed.filter((record7) => statuses.has(safeString(record7.status)));
+      if (!prefix) return [];
+      const records2 = await listKvRecordsByPrefix(env, prefix, {
+        limit: ADMIN_METRICS_SUBMIT_ENTRY_LIMIT + 1,
+        parseJson: (raw) => {
+          const record7 = safeJsonParse(raw, null);
+          if (!record7 || typeof record7 !== "object" || Array.isArray(record7)) throw authorityError("agent_progress_incomplete", 503);
+          return record7;
+        }
+      });
+      if (records2.length > ADMIN_METRICS_SUBMIT_ENTRY_LIMIT) throw authorityError("agent_progress_incomplete", 503);
+      return records2.filter((record7) => statuses.has(safeString(record7.status)));
     }))
   );
   const records = selectCurrentSubmittedAnswers(indexedRecordGroups.flat().filter((record7) => safeString(record7.telegramUserId) === telegramUserId));
+  if (hydrate) {
+    const needed = records.map((record7) => questionByRef.get(agentQuestionAnswerRef(record7.sessionSlug, record7.questionId))).filter(Boolean);
+    for (const question of await hydrate(needed)) questionByRef.set(agentQuestionAnswerRef(question.sessionSlug, question.questionId), question);
+  }
   const answeredByRef = /* @__PURE__ */ new Map();
   let answeredCount = 0;
   records.forEach((record7) => {
@@ -103219,10 +103339,13 @@ function questionRelevance(question = {}, { tagHints = [], sessionHints = { slug
     matchedSessions: [...new Set(matchedSessions)]
   };
 }
-function rankQuestionsByPreferences(questions = [], input = {}, context = {}) {
+function rankingHints(input) {
   const tagHints = normalizePreferenceTagHints(input);
   const sessionHints = normalizePreferenceSessionHints(input);
-  if (!tagHints.length && !sessionHints.slugs.length && !sessionHints.tags.length) {
+  return tagHints.length || sessionHints.slugs.length || sessionHints.tags.length ? { tagHints, sessionHints } : null;
+}
+function rankQuestionsByPreferences(questions = [], input = {}, context = {}, hints = rankingHints(input)) {
+  if (!hints) {
     return {
       questions,
       relevance: {
@@ -103232,6 +103355,7 @@ function rankQuestionsByPreferences(questions = [], input = {}, context = {}) {
       }
     };
   }
+  const { tagHints, sessionHints } = hints;
   const ranked = questions.map((question, index) => {
     const relevance = questionRelevance(question, {
       tagHints,
@@ -103258,8 +103382,8 @@ function questionsResponseLimit(input = {}) {
   if (!Number.isFinite(value) || value <= 0) return 50;
   return Math.max(1, Math.min(200, Math.floor(value)));
 }
-async function loadPublicQuestionsForHandoff({ env = {}, context = {}, waitUntil = null, allowCapped = false } = {}) {
-  const loaded = await loadQuestionsForSession(env, context.session.sessionSlug, { waitUntil });
+async function loadPublicQuestionsForHandoff({ env = {}, context = {}, waitUntil = null, allowCapped = false, deferPlainQuestions = false } = {}) {
+  const loaded = await loadQuestionsForSession(env, context.session.sessionSlug, { waitUntil, deferPlainQuestions });
   if (loaded.ok === false || loaded.complete === false && !(allowCapped && loaded.reason === "agent_proposals_capped")) {
     throw authorityError("agent_questions_incomplete", 503);
   }
@@ -103272,23 +103396,42 @@ async function loadPublicQuestionsForHandoff({ env = {}, context = {}, waitUntil
     skippedMalformed += normalized.skippedMalformed;
     if (normalized.question) questions.push(normalized.question);
   });
-  return {
-    loaded: withPublicSkippedMalformed(loaded, skippedMalformed),
-    questions
+  const result = { loaded: withPublicSkippedMalformed(loaded, skippedMalformed), questions };
+  const index = loaded.pageIndex;
+  if (!index) return result;
+  const pending2 = new Set(index.rows.map((row) => row.questionId));
+  const hydrated = /* @__PURE__ */ new Map();
+  result.questions = [...index.rows, ...questions.filter((question) => !pending2.has(question.questionId))];
+  result.hydrate = async (rows) => {
+    const ids = [...new Set(rows.map((row) => row.questionId).filter((id2) => pending2.has(id2) && !hydrated.has(id2)))];
+    if (ids.length) {
+      const read = await index.read(ids);
+      if (!read.complete) throw authorityError("agent_questions_incomplete", 503);
+      for (const raw of read.questions) {
+        const { question } = safePublicAgentQuestion(raw, { session: context.session });
+        if (question) hydrated.set(question.questionId, question);
+      }
+      if (ids.some((id2) => !hydrated.has(id2))) throw authorityError("agent_questions_incomplete", 503);
+    }
+    return rows.map((row) => hydrated.get(row.questionId) || row);
   };
+  return result;
 }
 async function handleQuestionsRequest({ env = {}, context = {}, input = {}, waitUntil = null } = {}) {
-  const { loaded, questions } = await loadPublicQuestionsForHandoff({
+  const hints = rankingHints(input);
+  const { loaded, questions, hydrate } = await loadPublicQuestionsForHandoff({
     env,
     context,
     waitUntil,
-    allowCapped: true
+    allowCapped: true,
+    deferPlainQuestions: !hints
   });
-  const ranked = rankQuestionsByPreferences(questions, input, context);
+  const ranked = rankQuestionsByPreferences(questions, input, context, hints);
   const answerState = await loadAgentQuestionAnswerState({
     env,
     context,
-    questions: ranked.questions
+    questions: ranked.questions,
+    hydrate
   });
   const rankedWithAnswerState = applyAgentQuestionAnswerState(ranked.questions, answerState, context);
   const requestedQuestionId = safeString(input.questionId);
@@ -103317,7 +103460,7 @@ async function handleQuestionsRequest({ env = {}, context = {}, input = {}, wait
     },
     skillVersion: CE_AGENT_ACCESS_SKILL_VERSION,
     skillUpdateAvailable: flag.updateAvailable === true,
-    questions: page.items,
+    questions: hydrate ? applyAgentQuestionAnswerState(await hydrate(page.items), answerState, context) : page.items,
     nextCursor: page.nextCursor,
     hasMore: page.hasMore,
     total: page.total
@@ -103392,6 +103535,22 @@ function singleSelectForCreatedQuestion(question = {}) {
   const mode = lower2(question.selectionMode || question.selectMode || question.select_mode);
   return questionSelectionLimit(question) === 1 || mode === "single";
 }
+function invalidCreationFields(question, fields2) {
+  if (!fields2.questionType) return "question_type_invalid";
+  if (fields2.questionType === "multichoice") {
+    const raw = question.options || question.answerOptions || question.choices || question.answers;
+    if (!Array.isArray(raw) || raw.length !== fields2.options.length) return "question_options_invalid";
+  }
+  if (fields2.questionType === "rating") {
+    const raw = question.scale ?? question.ratingScale ?? question.rating_scale ?? question;
+    if (typeof raw !== "object" || Array.isArray(raw)) return "question_scale_invalid";
+    const min = Number(raw.min ?? raw.minimum ?? fields2.scale.min);
+    const max = Number(raw.max ?? raw.maximum ?? fields2.scale.max);
+    const step = Number(raw.step ?? fields2.scale.step);
+    if (min !== fields2.scale.min || max !== fields2.scale.max || step !== fields2.scale.step) return "question_scale_invalid";
+  }
+  return "";
+}
 async function handleCreateQuestionsRequest({ env = {}, context = {}, input = {} } = {}) {
   const batch = normalizeCreateQuestionBatch(input);
   if (!batch.length) {
@@ -103430,20 +103589,24 @@ async function handleCreateQuestionsRequest({ env = {}, context = {}, input = {}
     ]);
     let saved = null;
     try {
+      const explicitType = question.questionType || question.type || question.kind || question.responseType;
+      const fields2 = agentQuestionFields(question, explicitType ? "" : "binary");
+      const reason = invalidCreationFields(question, fields2);
+      if (reason) {
+        skipped.push({ prompt, reason });
+        continue;
+      }
       saved = await persistAgentProposedQuestion({
         env,
         normalized: context.storageContext,
         sessionSlug: context.session.sessionSlug,
         prompt,
-        questionType: question.questionType || question.type || "binary",
-        options: question.options,
-        voiceCredits: question.voiceCredits ?? 99,
-        ratingScale: question.ratingScale || question.rating_scale || {
-          min: question.min,
-          max: question.max,
-          step: question.step
-        },
+        questionType: fields2.questionType,
+        options: fields2.questionType === "quadratic" ? question.options : fields2.options,
+        voiceCredits: fields2.voiceCredits,
+        ratingScale: fields2.scale,
         singleSelect: singleSelectForCreatedQuestion(question),
+        maxSelections: question.maxSelections,
         tags,
         authoredTags: question.tags ?? [],
         references,
@@ -103476,6 +103639,7 @@ async function handleCreateQuestionsRequest({ env = {}, context = {}, input = {}
       prompt: saved.record.prompt,
       questionType: saved.record.questionType,
       ...saved.record.singleSelect === true ? { singleSelect: true } : {},
+      ...saved.record.maxSelections ? { maxSelections: saved.record.maxSelections } : {},
       tags: saved.record.tags,
       references: saved.record.references || [],
       geoRefs: saved.record.geoRefs || []
@@ -104101,6 +104265,129 @@ init_agentDraftEditMetrics();
 init_registrySessions();
 init_agentCredentials();
 init_agentSubmitQueue();
+
+// workers/sessionCorsWorker/agent/adminMetrics.mjs
+init_runtimePrimitives();
+init_agentSubmitQueue();
+async function listMetricKvEntriesByPrefix(env = {}, prefix = "", { limit = 1e4 } = {}) {
+  const kv = env?.AGENT_ACTION_KV;
+  if (!prefix || !kv || typeof kv.list !== "function") return [];
+  const maxEntries = Math.max(1, Math.min(ADMIN_METRICS_SUBMIT_ENTRY_LIMIT, Number(limit) || 1e4));
+  const pageLimit = Math.min(1e3, maxEntries);
+  const entries = [];
+  let cursor = void 0;
+  do {
+    const page = await kv.list({
+      prefix,
+      limit: pageLimit,
+      ...cursor ? { cursor } : {}
+    }).catch(() => null);
+    const keys = Array.isArray(page?.keys) ? page.keys : [];
+    for (const entry2 of keys) {
+      const key = safeString(entry2?.name || entry2);
+      if (!key) continue;
+      entries.push({
+        key,
+        metadata: entry2 && typeof entry2 === "object" && !Array.isArray(entry2) ? entry2.metadata || null : null
+      });
+      if (entries.length >= maxEntries) return entries;
+    }
+    cursor = page?.list_complete === false ? safeString(page.cursor) : "";
+  } while (cursor);
+  return entries;
+}
+async function readMetricRecord(env = {}, key = "") {
+  const kv = env?.AGENT_ACTION_KV;
+  if (!key || !kv || typeof kv.get !== "function") return null;
+  const record7 = safeJsonParse(await kv.get(key).catch(() => null), null);
+  return record7 && typeof record7 === "object" && !Array.isArray(record7) ? record7 : null;
+}
+function sessionFromSessionFirstKey(key = "", prefix = "") {
+  const rest = safeString(key).startsWith(prefix) ? safeString(key).slice(prefix.length) : "";
+  return sanitizeSessionSlug(rest.split(":")[0]);
+}
+function sessionFromDraftKey(key = "") {
+  const rest = safeString(key).startsWith(ANSWER_DRAFT_KV_PREFIX3) ? safeString(key).slice(ANSWER_DRAFT_KV_PREFIX3.length) : "";
+  return sanitizeSessionSlug(rest.split(":")[1]);
+}
+function userFromSubmitUserKey(key = "") {
+  const rest = safeString(key).startsWith(SUBMIT_REQUEST_USER_KV_PREFIX) ? safeString(key).slice(SUBMIT_REQUEST_USER_KV_PREFIX.length) : "";
+  const [sessionSlug, telegramUserId] = rest.split(":");
+  return {
+    sessionSlug: sanitizeSessionSlug(sessionSlug),
+    telegramUserId: safeString(telegramUserId)
+  };
+}
+function emptyAdminMetricTotals() {
+  return {
+    agentsOnboarded: 0,
+    distinctUsersOnboarded: 0,
+    questionsCreated: 0,
+    questionsAnswered: 0,
+    answerDrafts: 0,
+    answerDraftsEdited: 0,
+    agentDraftedAnswers: 0,
+    draftEditMetrics: 0,
+    groupProposals: 0,
+    sessionsWithAgentActivity: 0,
+    registrySessionCount: 0,
+    distinctRespondents: 0
+  };
+}
+function incrementMetric(perSession = /* @__PURE__ */ new Map(), sessionSlug = "", field = "") {
+  const slug = sanitizeSessionSlug(sessionSlug);
+  if (!slug || !field) return;
+  const current = perSession.get(slug) || {
+    sessionSlug: slug,
+    ...emptyAdminMetricTotals(),
+    _usersOnboarded: /* @__PURE__ */ new Set(),
+    _respondents: /* @__PURE__ */ new Set()
+  };
+  current[field] = Number(current[field] || 0) + 1;
+  perSession.set(slug, current);
+}
+function sessionMetric(perSession = /* @__PURE__ */ new Map(), sessionSlug = "") {
+  const slug = sanitizeSessionSlug(sessionSlug);
+  if (!slug) return null;
+  const current = perSession.get(slug) || {
+    sessionSlug: slug,
+    ...emptyAdminMetricTotals(),
+    _usersOnboarded: /* @__PURE__ */ new Set(),
+    _respondents: /* @__PURE__ */ new Set()
+  };
+  perSession.set(slug, current);
+  return current;
+}
+function publicSessionMetric(metric = {}) {
+  const out = {
+    sessionSlug: sanitizeSessionSlug(metric.sessionSlug),
+    agentsOnboarded: Number(metric.agentsOnboarded || 0),
+    distinctUsersOnboarded: metric._usersOnboarded instanceof Set ? metric._usersOnboarded.size : Number(metric.distinctUsersOnboarded || 0),
+    questionsCreated: Number(metric.questionsCreated || 0),
+    questionsAnswered: Number(metric.questionsAnswered || 0),
+    answerDrafts: Number(metric.answerDrafts || 0),
+    answerDraftsEdited: Number(metric.answerDraftsEdited || 0),
+    agentDraftedAnswers: Number(metric.agentDraftedAnswers || 0),
+    draftEditMetrics: Number(metric.draftEditMetrics || 0),
+    groupProposals: Number(metric.groupProposals || 0),
+    sessionsWithAgentActivity: 0,
+    registrySessionCount: Number(metric.registrySessionCount || 0),
+    distinctRespondents: metric._respondents instanceof Set ? metric._respondents.size : Number(metric.distinctRespondents || 0)
+  };
+  out.sessionsWithAgentActivity = [
+    out.agentsOnboarded,
+    out.questionsCreated,
+    out.questionsAnswered,
+    out.answerDrafts,
+    out.answerDraftsEdited,
+    out.agentDraftedAnswers,
+    out.draftEditMetrics,
+    out.groupProposals
+  ].some((count2) => count2 > 0) ? 1 : 0;
+  return out;
+}
+
+// workers/sessionCorsWorker/agent/admin.mjs
 async function handleAdminStatusRequest({ env = {}, context = {}, input = {} } = {}) {
   const status = await loadAgentAdminStatus({ env, context, input });
   return json12(status);
@@ -108570,12 +108857,18 @@ function directSubmitRequested(input = {}) {
   return submit === true && approved === true;
 }
 async function handlePreferencesRequest({ env = {}, context = {}, input = {}, waitUntil = null } = {}) {
-  const loaded = await loadQuestionsForSession(env, context.session.sessionSlug, { waitUntil });
+  const entries = normalizePreferenceEntries(input);
+  const loaded = await loadQuestionsForSession(env, context.session.sessionSlug, {
+    waitUntil,
+    requestedQuestionIds: entries.map((entry2) => entry2.questionId)
+  });
+  if (loaded.ok === false || loaded.payloadFailureCount) {
+    return json12({ ok: false, reason: "agent_questions_incomplete", retryable: true }, { status: 503 });
+  }
   const questions = (Array.isArray(loaded.questions) ? loaded.questions : []).filter(
     (question) => !questionIsLocked2(question) && !questionIsUnavailable(question)
   );
   const byId = new Map(questions.map((question) => [safeString(question.questionId || question.id), question]));
-  const entries = normalizePreferenceEntries(input);
   const agentMetadata = normalizeAgentMetadata2(input);
   const hasAgentMetadata = agentMetadata && typeof agentMetadata === "object" && Object.values(agentMetadata).some((value) => value !== null && value !== void 0 && value !== "");
   const clientSource = safeString(firstValue2(input.source, input.client, input.integration)).slice(0, 120);
@@ -108597,19 +108890,20 @@ async function handlePreferencesRequest({ env = {}, context = {}, input = {}, wa
     submitRequestedCount = 1;
     skipped.push({ questionId: "", reason: "preference_entries_missing" });
   }
-  for (const entry2 of entries) {
+  let interrupted = false;
+  const saveEntry = async (entry2) => {
     const questionId4 = safeString(entry2.questionId);
     const shouldSubmit = !draftsOnly && (rootSubmitRequested || directSubmitRequested(entry2.answer));
     if (shouldSubmit) submitRequestedCount += 1;
     const question = byId.get(questionId4);
     if (!question) {
       skipped.push({ questionId: questionId4, reason: "question_not_active_or_answerable" });
-      continue;
+      return;
     }
     const draft = normalizeDraftForQuestion(entry2.answer, question);
     if (!draft) {
       skipped.push({ questionId: questionId4, reason: "answer_not_understood" });
-      continue;
+      return;
     }
     const previousDraft = draftEditOptIn ? await readAnswerDraft({
       env,
@@ -108646,7 +108940,7 @@ async function handlePreferencesRequest({ env = {}, context = {}, input = {}, wa
         // Sending the same answer again retries a save storage refused.
         ...saved.retryable === true ? { retryable: true } : {}
       });
-      continue;
+      return;
     }
     const draftRecord = { ...saved.draft, key: saved.key };
     drafts.push({
@@ -108710,7 +109004,7 @@ async function handlePreferencesRequest({ env = {}, context = {}, input = {}, wa
           // Submitting the same answer again resumes a retryable request.
           ...submit.retryable === true ? { retryable: true } : {}
         });
-        continue;
+        return;
       }
       submitted.push({
         questionId: questionId4,
@@ -108720,6 +109014,20 @@ async function handlePreferencesRequest({ env = {}, context = {}, input = {}, wa
         replayed: submit.replayed === true
       });
     }
+  };
+  for (const entry2 of entries) {
+    if (!interrupted) {
+      try {
+        await saveEntry(entry2);
+        continue;
+      } catch (error) {
+        if (error?.status !== 503) throw error;
+        interrupted = true;
+      }
+    } else if (!draftsOnly && (rootSubmitRequested || directSubmitRequested(entry2.answer))) {
+      submitRequestedCount++;
+    }
+    skipped.push({ questionId: entry2.questionId, reason: "agent_storage_unavailable", retryable: true });
   }
   const finalReviewRequired = drafts.length > 0 ? reviewRequired : true;
   const directSubmitIncomplete = submitRequestedCount > 0 && submitted.length < submitRequestedCount;
@@ -108733,8 +109041,8 @@ async function handlePreferencesRequest({ env = {}, context = {}, input = {}, wa
   if (reviewRequired) notes.push("Remaining drafts need explicit user authorization before submission.");
   if (!notes.length) notes.push("No drafts were saved. Check skipped entries.");
   const payload = {
-    ok: !directSubmitIncomplete,
-    ...directSubmitIncomplete ? { reason: "direct_submit_incomplete" } : {},
+    ok: !directSubmitIncomplete && !interrupted,
+    ...interrupted ? { reason: "agent_storage_unavailable" } : directSubmitIncomplete ? { reason: "direct_submit_incomplete" } : {},
     sessionSlug: context.session.sessionSlug,
     draftCount: drafts.length,
     submitRequestedCount,
@@ -108747,7 +109055,7 @@ async function handlePreferencesRequest({ env = {}, context = {}, input = {}, wa
     review: { route: "/api/agent/preferences", note: notes.join(" ") }
   };
   assertNoSecretShape(payload, "Agent preference response must not serialize secrets.");
-  return json12(payload, { status: directSubmitIncomplete ? 422 : 200 });
+  return json12(payload, { status: interrupted ? 503 : directSubmitIncomplete ? 422 : 200 });
 }
 
 // workers/sessionCorsWorker/agent/invites.mjs
@@ -109873,13 +110181,13 @@ var resolveInterviewStarter = async ({ env, slug, config, deps = {}, refresh = f
   if (!questions.length) return withSteeringPrompt(cached || { openingPrompt: "", source: incomplete ? "discovery-incomplete" : "waiting-for-questions" });
   if (cached?.openingPrompt && !refresh && !hasInterviewQuestionGrowth(cached.questionCount, questions.length, settings.questionGrowthPercent))
     return withSteeringPrompt(cached);
-  let pending = inFlight2.get(env.GROUP_KV);
-  if (!pending) {
-    pending = /* @__PURE__ */ new Map();
-    inFlight2.set(env.GROUP_KV, pending);
+  let pending2 = inFlight2.get(env.GROUP_KV);
+  if (!pending2) {
+    pending2 = /* @__PURE__ */ new Map();
+    inFlight2.set(env.GROUP_KV, pending2);
   }
   const pendingKey = `${slug}:${blockedQuestionIds2}`;
-  if (pending.has(pendingKey)) return pending.get(pendingKey);
+  if (pending2.has(pendingKey)) return pending2.get(pendingKey);
   const generation = (async () => {
     if (config.scopes?.ai === false) throw new Error("AI is disabled for this session.");
     const secrets = await deps.getSessionSecrets(env, slug);
@@ -109944,14 +110252,14 @@ ${contextText}` : ""}`
     await write(env, cacheKey2(slug), value);
     return withSteeringPrompt(value);
   })();
-  pending.set(pendingKey, generation);
+  pending2.set(pendingKey, generation);
   try {
     return await generation;
   } catch (error) {
     if (cached?.openingPrompt && !refresh) return withSteeringPrompt({ ...cached, warning: error.message });
     throw error;
   } finally {
-    pending.delete(pendingKey);
+    pending2.delete(pendingKey);
   }
 };
 var dispatchInterviewStarterRequest = async ({ request, env, slugHint, baseHeaders, deps, constants }) => {
@@ -111054,7 +111362,7 @@ var dispatchSessionAgentRoute = async ({ path, body, config, slug, address: addr
         address: address3,
         aiScope: scopes?.ai === true,
         access: accessFor({ env, config, slug, address: address3, scopes, deps })
-      }).then((admitted) => requireAnswered({ env, slug, setting, asker: admitted, address: address3, deps })),
+      }).then((admitted2) => requireAnswered({ env, slug, setting, asker: admitted2, address: address3, deps })),
       canOptOut(address3) ? store(env, slug, "read", { address: address3 }) : { ok: true, body: {} }
     ]);
     if (!asker2.ok && asker2.status === 503) return json13({ error: asker2.error }, 503);

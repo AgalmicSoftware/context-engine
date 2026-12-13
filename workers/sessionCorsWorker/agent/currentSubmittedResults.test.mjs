@@ -218,3 +218,48 @@ test('groups-only graphs preserve statement order, vote counts and aliases witho
     assert.equal(full.groups.flatMap(group => group.qualitativeResponses).length, 4);
   }
 });
+
+test('type corrections do not turn freeform text into votes, including after a stored replacement', async () => {
+  const { agentEnv: env } = fixture();
+  const context = { storageContext: { user: { telegramUserId: 'participant' } } };
+  const question = { sessionSlug: 'fixture', questionId: 'question', questionType: 'binary' };
+  const read = () => loadAgentQuestionAnswerState({ env, context, questions: [question] });
+  const history = () => submitted.loadSubmittedResultRecords(env, 'fixture', {
+    questionLookup: new Map([[question.questionId, question]]),
+  });
+  const save = (questionType, value, revision) => persistAgentSubmitRecord({ env, record: answer({
+    requestId: 'response-' + revision, answerRevision: revision, status: 'direct_submitted',
+    answer: { value: JSON.stringify({ questionType, value }) },
+  }) });
+  await save('freeform', 'yes', 1);
+  assert.equal((await read()).answeredByRef.get('fixture:question').answerStatus, 'needs_review');
+  assert.equal((await history())[0].needsReview, true);
+  await save('boolean', 'Disagree', 2);
+  assert.equal((await read()).answeredCount, 1);
+  assert.deepEqual((await history()).map(row => !!row.needsReview), [true, false]);
+});
+
+test('a failed progress read cannot silently promote an old revision', async () => {
+  const { agentEnv: env, env: bindings } = fixture();
+  const context = { storageContext: { user: { telegramUserId: 'participant' } } };
+  const question = { sessionSlug: 'fixture', questionId: 'question', questionType: 'binary' };
+  const read = () => loadAgentQuestionAnswerState({ env, context, questions: [question] });
+  for (const [revision, value] of ['Agree', 'Disagree'].entries()) {
+    await persistAgentSubmitRecord({ env, record: answer({
+      requestId: 'response-' + revision, answerRevision: revision + 1, status: 'direct_submitted',
+      answer: { label: value, value },
+    }) });
+  }
+  const kv = bindings.GROUP_KV;
+  const { list, get } = kv;
+  kv.list = async () => { throw new Error('list unavailable'); };
+  await assert.rejects(read, { status: 503 });
+  kv.list = list;
+  kv.get = async keys => {
+    if ([keys].flat().some(key => key.endsWith('response-1'))) throw new Error('get unavailable');
+    return get(keys);
+  };
+  await assert.rejects(read, { status: 503 });
+  kv.get = get;
+  assert.equal((await read()).answeredByRef.get('fixture:question').myAnswer.label, 'Disagree');
+});

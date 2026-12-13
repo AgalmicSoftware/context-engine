@@ -616,3 +616,38 @@ test('a Wrapped request whose event key holds another event is refused, and late
   assert.equal(next.status, 200, await next.clone().text());
   assert.deepEqual(await next.json(), { ok: true, requestId: 'third' });
 });
+
+test('proposed scales and selection limits survive creation, listing, validation and replay', async () => {
+  const { f } = readableFixture();
+  const { token } = await f.credential({ scopes: ['read_questions', 'pose_questions', 'draft_answers'] });
+  const post = (route, body) => f.request('/api/agent/' + route, { method: 'POST', token, body });
+  const create = questions => post('questions/create', { questions }).then(jsonOk);
+  const choice = { prompt: 'Pick two seasons', questionType: 'multichoice', options: ['A', 'B', 'C'], maxSelections: 2 };
+  const rating = { prompt: 'Choose an odd number', questionType: 'rating', scale: { min: 1, max: 5, step: 2 } };
+  const { created } = await create([choice, rating]);
+  const { questions } = await jsonOk(await f.request('/api/agent/questions', { token }));
+  const [pick, rate] = created.map(row => questions.find(item => item.questionId === row.questionId));
+  assert.equal(pick.maxSelections, 2);
+  assert.equal(rate.scale.step, 2);
+  const send = (picks, number) => post('preferences', { preferences: [
+    { questionId: pick.questionId, value: picks }, { questionId: rate.questionId, value: number },
+  ] }).then(jsonOk);
+  assert.equal((await send(['A', 'B'], 3)).draftCount, 2);
+  assert.equal((await send(['A', 'B', 'C'], 2)).draftCount, 0);
+  assert.equal((await create([{ ...choice, maxSelections: 3 }])).skipped[0].reason, 'question_schema_conflict');
+  assert.equal((await create([{ ...rating, scale: undefined, ratingScale: rating.scale }])).created[0].questionId, rate.questionId);
+  const malformed = await create([[], ['Only'], Array.from({ length: 13 }, (_, i) => 'item' + i)]
+    .map((options, i) => ({ ...choice, options, prompt: 'Invalid ' + i })));
+  assert.equal(malformed.created.length, 0);
+  assert.equal(malformed.skipped.length, 3);
+  const boundary = await create([{ ...choice, prompt: 'Choose among twelve seasons', options: Array.from({ length: 12 }, (_, i) => 'item' + i) }]);
+  assert.equal(boundary.created.length, 1, JSON.stringify(boundary.skipped));
+  const invalid = await create([
+    { ...rating, scale: { min: 8, max: 5 } }, { ...rating, scale: { min: 1, max: 5, step: 0 } },
+    { ...choice, options: ['A', 'B', ''] }, { ...choice, maxSelections: 2.5 },
+    { ...choice, questionType: 'unsupported' },
+  ]);
+  assert.deepEqual(invalid.skipped.map(row => row.reason), [
+    'question_scale_invalid', 'question_scale_invalid', 'question_options_invalid', 'question_selection_limit_invalid', 'question_type_invalid',
+  ]);
+});

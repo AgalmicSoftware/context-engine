@@ -423,6 +423,7 @@ export async function submitAgentResponseOnChain({
   ethersLib = ethers,
   contractFactory = null,
   beforeUpload = null,
+  claimBroadcast = null,
   previousOutcome = null,
 } = {}) {
   if (!directSubmitFeatureEnabled(env)) {
@@ -562,6 +563,12 @@ export async function submitAgentResponseOnChain({
       if (!(env.AGENT_CONTEXT.scopes?.storage || env.AGENT_CONTEXT.scopes?.arweave)) throw Object.assign(new Error('agent_submit_scope_denied'), { status: 403 });
     };
     await beforeBroadcast();
+    // Claim after upload but before obtaining the pending nonce. The coordinator
+    // holds the turn until the result has been recorded, including RPC failure.
+    if (claimBroadcast) {
+      const turn = await claimBroadcast();
+      if (!turn.ok) return { ...turn, safeToRetry: true, storageId: storageUpload.id, storageRef: storageUpload.storageRef };
+    }
     if (typeof contractFactory === 'function') {
       const provider = rpcUrls[0]
         ? new ethersLib.JsonRpcProvider(rpcConnection(rpcUrls[0], fetchImpl), chainId)

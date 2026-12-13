@@ -1002,7 +1002,9 @@ export class SessionWriteCoordinator {
     const sanitizeValue = (value, depth = 0) => {
       if (value == null || typeof value === 'boolean' || typeof value === 'number') return value;
       if (typeof value === 'string') return value.slice(0, 2000);
-      if (Array.isArray(value)) return depth > 2 ? [] : value.slice(0, 24).map((entry) => sanitizeValue(entry, depth + 1));
+      // An allocation is positional. Keep every selection within the existing
+      // serialized job budget instead of accepting a different ballot.
+      if (Array.isArray(value)) return depth > 2 ? [] : value.map((entry) => sanitizeValue(entry, depth + 1));
       if (!isObjectRecord(value) || depth > 3) return null;
       return Object.fromEntries(Object.entries(value).slice(0, 32).map(([key, entry]) => [
         toTrimmedString(key).slice(0, 80),

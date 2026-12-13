@@ -249,8 +249,8 @@ export function orderQuestionsForPresentation(questions = []) {
   return orderQuestionsForPresentationWithSummary(questions).questions;
 }
 
-export async function withAgentProposedQuestions(env = {}, sessionSlug = '', result = {}) {
-  const proposedSummary = await listAgentProposedQuestionsForSessionWithSummary(env, sessionSlug);
+export async function withAgentProposedQuestions(env = {}, sessionSlug = '', result = {}, requestedIds) {
+  const proposedSummary = await listAgentProposedQuestionsForSessionWithSummary(env, sessionSlug, { requestedIds, bulk: !!env.AGENT_SERVICES?.questionReader });
   // A canonical read failure outranks the proposal cap; keep its reason.
   if (proposedSummary.complete === false) {
     result = { ...result, complete: false, reason: result.complete === false && result.reason ? result.reason : proposedSummary.reason };

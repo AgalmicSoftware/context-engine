@@ -1,4 +1,4 @@
-import { normalizeQuestionType as canonicalQuestionType } from './agentAnswerSchema.mjs';
+import { normalizeQuestionType as canonicalQuestionType, questionSelectionLimit } from './agentAnswerSchema.mjs';
 import { DEFAULT_RATING_SCALE, normalizeRatingScale as normalizeQuestionRatingScale, ratingStepFor } from '../../../shared/questions/ratingScale.mjs';
 import { validateQuadraticQuestion } from '../../../shared/questions/quadraticAllocation.mjs';
 import { sessionContextPlainText } from '../../../shared/sessionContext.mjs';
@@ -216,9 +216,8 @@ export function inferQuestionTags({
 
 function normalizeOptions(value = []) {
   return (Array.isArray(value) ? value : [])
-    .map((option) => safeString(option).replace(/\s+/g, ' ').slice(0, 120))
-    .filter(Boolean)
-    .slice(0, 12);
+    .map((option) => safeString(option).replace(/\s+/g, ' '))
+    .filter(Boolean);
 }
 
 function normalizeRatingScale(value = {}) {
@@ -359,7 +358,7 @@ function proposedAnswerSchema(record = {}) {
   return JSON.stringify({
     type,
     options: type === 'multichoice' || type === 'quadratic' ? record.options ?? [] : [],
-    singleSelect: type === 'multichoice' && record.singleSelect === true,
+    maxSelections: type === 'multichoice' ? questionSelectionLimit(record) : null,
     ratingScale: type === 'rating' ? record.ratingScale || normalizeRatingScale(DEFAULT_RATING_SCALE) : null,
     voiceCredits: type === 'quadratic' ? record.voiceCredits ?? 99 : null,
   });
@@ -388,8 +387,10 @@ function proposedRecordToQuestion(record = {}) {
   };
   const options = questionType === 'quadratic' && Array.isArray(record.options) ? record.options : normalizeOptions(record.options);
   if (options.length) question.options = options;
-  if (questionType === 'multichoice' && record.singleSelect === true) {
-    question.singleSelect = true;
+  if (questionType === 'multichoice') {
+    const limit = questionSelectionLimit(record);
+    if (limit === 1) question.singleSelect = true;
+    else if (limit) question.maxSelections = limit;
   }
   if (questionType === 'quadratic') question.voiceCredits = record.voiceCredits ?? 99;
   if (questionType === 'rating') {
@@ -450,6 +451,7 @@ export async function persistAgentProposedQuestion({
   references = [],
   geoRefs = [],
   singleSelect = false,
+  maxSelections = null,
   sessionContext = '',
   metadata = null,
   createdAt = null,
@@ -459,6 +461,16 @@ export async function persistAgentProposedQuestion({
   const promptText = normalizePrompt(prompt);
   const type = normalizeQuestionType(questionType);
   const normalizedOptions = type === 'quadratic' && Array.isArray(options) ? options.map((option) => typeof option === 'string' ? option.trim() : option) : normalizeOptions(options);
+  const limit = type === 'multichoice' ? questionSelectionLimit({ questionType, singleSelect, maxSelections }) : null;
+  if (type === 'multichoice') {
+    if (normalizedOptions.length < 2 || normalizedOptions.length > 12 || normalizedOptions.some(option => option.length > 120) ||
+        new Set(normalizedOptions.map(lower)).size !== normalizedOptions.length) {
+      return { ok: false, reason: 'question_options_invalid' };
+    }
+    if (maxSelections != null && (!limit || limit > normalizedOptions.length)) {
+      return { ok: false, reason: 'question_selection_limit_invalid' };
+    }
+  }
   if (type === 'quadratic') {
     const reason = validateQuadraticQuestion({ options: normalizedOptions, voiceCredits });
     if (reason) return { ok: false, reason };
@@ -507,7 +519,8 @@ export async function persistAgentProposedQuestion({
     options: normalizedOptions,
     ...(type === 'quadratic' ? { voiceCredits } : {}),
     ...(normalizedRatingScale ? { ratingScale: normalizedRatingScale } : {}),
-    ...(type === 'multichoice' && singleSelect === true ? { singleSelect: true } : {}),
+    ...(limit === 1 ? { singleSelect: true } : {}),
+    ...(limit > 1 ? { maxSelections: limit } : {}),
     tags: normalizedTags,
     authoredTags: questionTagLabels(authoredTags),
     references: normalizedReferences,
@@ -617,7 +630,15 @@ export async function deleteAgentProposedQuestion({
   return { ok: true, result: 'deleted' };
 }
 
-export async function listAgentProposedQuestionsForSessionWithSummary(env = {}, sessionSlug = '') {
+export async function listAgentProposedQuestionsForSessionWithSummary(env = {}, sessionSlug = '', { requestedIds, bulk = false } = {}) {
+  if (Array.isArray(requestedIds)) {
+    const questions = [];
+    for (const id of new Set(requestedIds)) {
+      const question = await readAgentProposedQuestion(env, sessionSlug, id);
+      if (question) questions.push(question);
+    }
+    return { questions, skippedMalformed: 0, complete: true };
+  }
   const prefix = proposedQuestionPrefix(sessionSlug);
   if (!prefix || !env?.AGENT_ACTION_KV || typeof env.AGENT_ACTION_KV.list !== 'function') {
     return { questions: [], skippedMalformed: 0, complete: true };
@@ -632,10 +653,10 @@ export async function listAgentProposedQuestionsForSessionWithSummary(env = {}, 
       limit: 100,
     });
     const keys = Array.isArray(listed?.keys) ? listed.keys : [];
-    for (const item of keys) {
-      const name = safeString(item?.name);
-      if (!name || typeof env.AGENT_ACTION_KV.get !== 'function') continue;
-      const parsed = safeJsonParse(await env.AGENT_ACTION_KV.get(name), null);
+    const names = keys.map(item => safeString(item?.name)).filter(Boolean);
+    const batch = names.length > 1 && bulk ? await env.AGENT_ACTION_KV.get(names) : null;
+    for (const name of names) {
+      const parsed = safeJsonParse(batch ? batch.get(name) : await env.AGENT_ACTION_KV.get(name), null);
       try {
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
           skippedMalformed += 1;
@@ -671,6 +692,7 @@ export async function readAgentProposedQuestion(env = {}, sessionSlug = '', ques
   const parsed = safeJsonParse(await env.AGENT_ACTION_KV.get(key), null);
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
   if (parsed.status && lower(parsed.status) !== 'active') return null;
+  assertNoSecretShape(parsed, "Agent proposed questions must not serialize secrets.");
   return proposedRecordMalformedReason(parsed) ? null : proposedRecordToQuestion(parsed) || null;
 }
 

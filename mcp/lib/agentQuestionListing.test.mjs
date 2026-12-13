@@ -828,3 +828,25 @@ test('a correction invalidates the latest answer in progress, results and analys
   assert.equal(partial.unreadQuestions, 1);
   assert.equal(partial.next, undefined);
 });
+
+test('local receipts remember the original answer type across question corrections', async t => {
+  const { participant, payloads, questionMetadata, restart, stateDir } =
+    await setup(t, { questions: 1, uploads: true, keyMadeHere: true });
+  const original = payloads.get('q0');
+  original.type = 'freeform';
+  const send = value => participant.answer({ answers: [{ questionId: original.id, value, importance: 7, conviction: 0 }] });
+  assert.equal((await send('yes')).submitted, 1);
+  assert.equal((await participant.listQuestions()).answeredByMe, 1);
+  const [session] = Object.values((await readAgentState(stateDir)).sessions);
+  const receipt = session.answers[original.id];
+  assert.deepEqual([receipt.type, receipt.importance, receipt.conviction], ['freeform', 7, 0]);
+  payloads.set('correction', { ...original, type: 'binary' });
+  questionMetadata.set('correction', { resourceId: original.id, uploadAuthority: 'admin' });
+  for (const client of [participant, restart()]) {
+    const listed = await client.listQuestions();
+    assert.equal(listed.answeredByMe, 0);
+    assert.equal(listed.questions[0].myAnswer, undefined);
+  }
+  assert.equal((await send('Disagree')).submitted, 1);
+  assert.equal((await participant.listQuestions()).answeredByMe, 1);
+});

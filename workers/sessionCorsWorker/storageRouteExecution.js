@@ -1597,6 +1597,18 @@ const countQuestionsOnce = async (memo, count) => {
   return memo.questionCount;
 };
 
+// For metadata-only paging the Agent reader needs a known public rank,
+// a valid prompt and an exact id/session match. Older or mixed catalogs
+// still go through full reads, as do any unrecognized question shapes.
+const plainQuestionForIndex = (question, resourceId, slug) => {
+  const prompt = question?.questionText || question?.prompt;
+  return !!resourceId && question?.id === resourceId && (!question.questionId || question.questionId === resourceId) &&
+    (!question.sessionSlug || question.sessionSlug === slug) && !question.session &&
+    typeof prompt === 'string' && !!trim(prompt) && !question.payloadUnavailable && !question.locked &&
+    !question.accessMode && (!question.visibility || question.visibility === 'public') &&
+    (question.tags === undefined || (Array.isArray(question.tags) && question.tags.every(tag => typeof tag === 'string')));
+};
+
 const handleCloudflareUpload = async ({ env, config, slug, uploaderAddress, authScopes, expectedAuthority, payload, parsedPayload = null, answersChecked = false, hostedAnswerAtMs, resourceId = '', baseHeaders, deps }) => {
   const r2 = getStorageR2Binding(env);
   const index = getStorageIndexBinding(env);
@@ -1829,6 +1841,9 @@ const handleCloudflareUpload = async ({ env, config, slug, uploaderAddress, auth
       ...(accessConditions?.conditions?.length ? { accessConditions } : {}),
       ...(envelope ? { envelope } : {}),
       storageLayer,
+      ...(resource === 'questions' && plainQuestionForIndex(parsedPayload, resourceId, slug) &&
+        payloadAccess.gate === PAYLOAD_ACCESS_GATES.NONE && payloadAccess.encryption === PAYLOAD_ENCRYPTION_MODES.NONE && !payload.payloadEncrypted &&
+        !accessConditions?.conditions?.length && !effectiveGroupIds.length ? { plainQuestion: true } : {}),
       // A readable answer says which question it answers, for its list entry.
       ...(resource === 'responses' && trim(uploaderAddress) && payload.payloadEncrypted !== true &&
         payloadAccess.encryption !== PAYLOAD_ENCRYPTION_MODES.WORKER_ENVELOPE
@@ -2331,7 +2346,7 @@ const handleCloudflareReadBatch = async ({ request, baseHeaders, deps, ...read }
   return new Response(JSON.stringify({ items }), { status: 200, headers });
 };
 
-const handleCloudflareList = async ({ request, env, config, slug, uploaderAddress, authScopes, baseHeaders, deps }) => {
+const handleCloudflareList = async ({ request, agentQuestionList, env, config, slug, uploaderAddress, authScopes, baseHeaders, deps }) => {
   const url = new URL(request.url);
   const listOptions = await readStorageListOptions({ request, url });
   if (!listOptions.ok) return responseJson(deps, { error: listOptions.error }, 400, baseHeaders);
@@ -2496,6 +2511,7 @@ const handleCloudflareList = async ({ request, env, config, slug, uploaderAddres
       storageRef,
       metadata: {
         resource: storageRef.resource || resource,
+        ...(agentQuestionList && metadata?.plainQuestion === true ? { plainQuestion: true } : {}),
         contentType: trim(metadata?.contentType),
         encrypted: metadata?.encrypted === true,
         tags: normalizeTagsForMetadata(metadata?.tags),
@@ -3228,7 +3244,7 @@ export const removeCloudflareStorageRecords = async ({ env, slug, rows = [], mar
 
 export const storageRoute = async ({
   path, method, request, env, config, slug, uploaderAddress, authScopes, expectedAuthority, baseHeaders, checkFetchAccess, checkAiAccess, deps,
-  answersChecked = false, agentKey = false, hostedAnswerAtMs,
+  answersChecked = false, agentKey = false, hostedAnswerAtMs, agentQuestionList = false,
 } = {}) => {
   if (agentKey) deps = { ...(deps || {}), [STORAGE_AGENT_KEY]: true };
   const admins = resolveSessionAdminAddresses(config, { agentKey });
@@ -3349,7 +3365,7 @@ export const storageRoute = async ({
   }
   if (path === '/storage/list' && (method === 'GET' || method === 'POST')) {
     const routeDeps = createStorageRouteGateDeps({ config, env, slug, deps });
-    return handleCloudflareList({ request, env, config, slug, uploaderAddress, authScopes, baseHeaders, deps: routeDeps });
+    return handleCloudflareList({ request, agentQuestionList, env, config, slug, uploaderAddress, authScopes, baseHeaders, deps: routeDeps });
   }
   if (path === SESSION_ANSWERS_PATH && method === 'POST') {
     // The list and the batch read below are the storage route's own, for this

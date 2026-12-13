@@ -47,6 +47,12 @@ async function submissionFixture({ registry = false, queued = false } = {}) {
       if (state.rpcDown) return new Response('Fixture RPC outage', { status: 503 });
       if (rpc.method === 'eth_sendRawTransaction') {
         state.broadcasts++;
+        if (state.holdBroadcast) {
+          const hold = state.holdBroadcast;
+          state.holdBroadcast = null;
+          hold.entered();
+          await hold.released;
+        }
         if (state.bump) { state.bump = false; state.revision++; }
         return Response.json({ result: ethers.keccak256(rpc.params[0]) });
       }
@@ -429,52 +435,53 @@ test('a queued answer made invalid by a schema edit fails permanently before adm
   assert.equal(result.results[0].retryable, false, JSON.stringify(result));
   assert.equal(result.results[0].reason, 'multichoice_answer_invalid');
   assert.equal(acked, 1); assert.equal(state.uploads, 0); assert.equal(state.broadcasts, 0);
-  assert.equal([...coordinated.durable.keys()].filter(key => key.startsWith('ce-agent-submit:')).length, 0);
+  const reservation = coordinated.durable.get('ce-agent-submit:' + sessionId + ':' + state.messages[0].requestId);
+  assert.equal(reservation.status, 'direct_submit_failed');
+  assert.equal(reservation.onChain.submissionAttemptId, undefined, 'no upload was admitted');
   assert.ok(requestRecords(f).every(record => !SUBMITTED_RESULT_STATUSES.includes(record.status)));
 });
 
 
-test('a queued broadcast stays successful when KV projection is rate limited and repairs without repeating effects', async () => {
-  const { f, state, submit } = await submissionFixture({ registry: true, queued: true });
+for (const queueDown of [false, true]) test(`a queued broadcast survives a rate-limited projection and restart (queue unavailable: ${queueDown})`, async () => {
+  const { f, state, submit, coordinated } = await submissionFixture({ registry: true, queued: true });
   let time = Date.now();
+  coordinated.coordinator.now = () => time;
   const limited = enforceKvWriteLimit(f.env.GROUP_KV, () => time);
   assert.equal((await submit()).status, 200);
+  if (queueDown) f.env.AGENT_RESPONSE_QUEUE.send = async () => { throw Error('queue unavailable'); };
   const delivery = state.messages[0];
+  const { result, ack } = await consumeDelivery(f, delivery);
+  assert.equal(result.status, 'direct_submitted');
+  assert.equal(ack, 1);
+  assert.ok(limited.rejected.length > 0, 'exercise the per-key KV limit');
+  const saved = coordinated.durable.get('ce-agent-submit:' + sessionId + ':' + delivery.requestId);
+  assert.equal(saved.status, 'direct_submitted');
+  assert.equal(saved.kvProjection.pending, true);
+  assert.equal(state.messages.length, 1, 'the repair alarm has no queue dependency');
+  const restarted = new SessionWriteCoordinator({ storage: coordinated.storage }, f.env, { now: () => time });
   time += 1000;
-  const consume = body => f.queue({ messages: [{ body, attempts: 1, ack() {}, retry: () => assert.fail('known success must not retry effects') }] });
-  const finished = await consume(delivery);
-  assert.equal(finished.ok, true, JSON.stringify(finished));
-  assert.equal(finished.results[0].status, 'direct_submitted');
-  assert.equal(finished.results[0].reconciliationRequired, false);
-  assert.equal(finished.results[0].projectionPending, true);
-  assert.ok(limited.rejected.length > 0, 'the test must exercise the per-key KV limit');
-  assert.equal(state.uploads, 1); assert.equal(state.broadcasts, 1);
-  assert.equal(state.messages.length, 2);
-  assert.equal(state.messages[1].persistenceOnly, true);
-  assert.ok(state.messageOptions[1].delaySeconds >= 1);
-  time += state.messageOptions[1].delaySeconds * 1000;
-  assert.equal((await consume(state.messages[1])).ok, true);
+  await restarted.alarm();
   assert.equal(requestRecords(f)[0].status, 'direct_submitted');
-  assert.equal((await consume(delivery)).ok, true);
-  assert.equal(state.uploads, 1); assert.equal(state.broadcasts, 1);
+  assert.equal((await consumeDelivery(f, delivery)).result.ok, true);
+  assert.equal(state.uploads, 1);
+  assert.equal(state.broadcasts, 1);
 });
 
-
-test('a queued success does not claim durable repair when both KV and the recovery queue fail', async () => {
-  const { f, state, submit } = await submissionFixture({ registry: true, queued: true });
-  let time = Date.now();
-  enforceKvWriteLimit(f.env.GROUP_KV, () => time);
+test('a failed journal write and failed recovery publication do not claim a durable result', async () => {
+  const { f, state, submit, coordinated } = await submissionFixture({ registry: true, queued: true });
   assert.equal((await submit()).status, 200);
-  time += 1000;
-  f.env.AGENT_RESPONSE_QUEUE.send = async () => { throw new Error('Fixture recovery queue unavailable'); };
-  const result = await f.queue({ messages: [{ body: state.messages[0], attempts: 1, ack() {}, retry() {} }] });
-  assert.equal(result.ok, false);
-  assert.equal(result.results[0].persistenceOnlyQueued, false);
-  assert.equal(result.results[0].reason, 'submit_result_persistence_failed');
-  assert.equal(result.results[0].onChain.ok, true, 'the known effect is still retained in the diagnostic outcome');
-  assert.equal(state.uploads, 1); assert.equal(state.broadcasts, 1);
+  const put = coordinated.storage.put;
+  coordinated.storage.put = async (key, value) => {
+    if (key.startsWith('ce-agent-submit:') && value.status === 'direct_submitted') throw Error('unavailable');
+    return put(key, value);
+  };
+  f.env.AGENT_RESPONSE_QUEUE.send = async () => { throw Error('unavailable'); };
+  const { result } = await consumeDelivery(f, state.messages[0]);
+  assert.equal(result.persistenceOnlyQueued, false);
+  assert.equal(result.reason, 'submit_result_persistence_failed');
+  assert.equal(result.onChain.ok, true);
+  assert.equal(state.broadcasts, 1);
 });
-
 
 for (const queued of [false, true]) test(`${queued ? 'queued' : 'hosted'} A-B-A edits get distinct revisions and each retry replays`, async () => {
   const { f, state, submit, qid, coordinated } = await submissionFixture({ registry: queued, queued });
@@ -598,18 +605,13 @@ test('a duplicate delivery that finds a newer answer leaves the stored outcome o
   const storedReceipt = f.records.get(receiptKey);
   assert.equal((await send('disagree')).status, 200);
   assert.equal((await deliver(state.messages[1])).ok, true);
-  // A duplicate of the first delivery read its receipt while it was queued; the
-  // first delivery finishes while the duplicate checks for a newer answer.
-  f.records.set(receiptKey, queuedReceipt);
+  // Another isolate sees the old pending index even though the journal has settled.
   const get = f.records.get.bind(f.records);
-  let finished = false;
-  f.records.get = key => {
-    if (!finished && key.includes(':telegram:canonical-answer:v1:')) { finished = true; f.records.set(receiptKey, storedReceipt); }
-    return get(key);
-  };
-  await deliver(first);
-  assert.equal(finished, true);
-  assert.equal(JSON.parse(f.records.get(receiptKey)).status, 'direct_submitted');
+  f.records.get = key => key === receiptKey ? queuedReceipt : get(key);
+  const duplicate = await deliver(first);
+  assert.equal(duplicate.results[0].status, 'direct_submitted');
+  assert.equal(duplicate.results[0].replayed, true);
+  assert.equal(get(receiptKey), storedReceipt);
   assert.equal(state.broadcasts, 2);
 });
 
@@ -723,4 +725,124 @@ test('a lost claim reply resumes the durable answer identity before any effect',
   assert.equal(response.status, 200, await response.clone().text());
   assert.equal((await response.json()).submitted[0].requestId, head.requestId);
   assert.equal(requestRecords(f)[0].answerRevision, 1); assert.equal(state.uploads, 1);
+});
+
+const consumeDelivery = async (f, body, attempts = 1) => {
+  let ack = 0, retry = 0;
+  const { results: [result] } = await f.queue({ messages: [{ body, attempts, ack() { ack++; }, retry() { retry++; } }] });
+  return { result, ack, retry };
+};
+
+for (const timing of ['before acknowledgement', 'before KV visibility']) {
+  test(`a requeued answer is delivered exactly once ${timing}`, async () => {
+    const { f, state, submit, listQuestions } = await submissionFixture({ registry: true, queued: true });
+    assert.equal((await submit()).status, 200);
+    state.rpcDown = true;
+    const failed = await consumeDelivery(f, state.messages[0], 4);
+    assert.equal(failed.result.onChain.safeToRetry, true);
+    state.rpcDown = false;
+    const adapter = f.env.AGENT_RESPONSE_QUEUE.send;
+    const key = 'ce-agent:' + sessionId + ':telegram:submit-request:' + state.messages[0].requestId;
+    const previous = f.records.get(key);
+    let delivery;
+    f.env.AGENT_RESPONSE_QUEUE.send = async body => {
+      await adapter(body);
+      if (timing === 'before acknowledgement') delivery = await consumeDelivery(f, body);
+    };
+    assert.equal((await submit()).status, 200);
+    if (!delivery) {
+      const get = f.records.get.bind(f.records);
+      f.records.get = k => k === key ? previous : get(k);
+      delivery = await consumeDelivery(f, state.messages[1]);
+      f.records.get = get;
+    }
+    assert.equal(delivery.result.status, 'direct_submitted');
+    assert.equal(delivery.ack, 1);
+    for (const body of state.messages.slice(0, 2)) await consumeDelivery(f, body);
+    assert.equal((await submit()).status, 200);
+    assert.equal((await (await listQuestions()).json()).answerState.answeredCount, 1);
+    assert.deepEqual([state.messages.length, state.uploads, state.broadcasts], [2, 1, 1]);
+    assert.equal(requestRecords(f)[0].status, 'direct_submitted');
+  });
+}
+
+test('a requeue repairs a stale failed user projection without sending a third message', async () => {
+  const { f, state, submit, listQuestions } = await submissionFixture({ registry: true, queued: true });
+  await submit();
+  state.rpcDown = true;
+  await consumeDelivery(f, state.messages[0], 4);
+  state.rpcDown = false;
+  const put = f.env.GROUP_KV.put;
+  f.env.GROUP_KV.put = async (key, ...args) => {
+    if (key.includes('telegram:submit-request-by-user:')) throw Error('index unavailable');
+    return put(key, ...args);
+  };
+  await submit();
+  f.env.GROUP_KV.put = put;
+  assert.equal((await submit()).status, 200);
+  assert.equal((await (await listQuestions()).json()).answerState.answeredCount, 1);
+  assert.equal(state.messages.length, 2);
+});
+
+for (const mode of ['late upload', 'missing projection', 'unreadable projection']) {
+  test(`a newer settled answer prevents an older broadcast with ${mode}`, async () => {
+    const { f, state, submit, qid } = await submissionFixture({ registry: true, queued: true });
+    await submit();
+    let older, release;
+    if (mode === 'late upload') {
+      const entered = new Promise(resolve => {
+        state.hold = { entered: resolve, released: new Promise(done => { release = done; }) };
+      });
+      older = consumeDelivery(f, state.messages[0]);
+      await entered;
+    }
+    assert.equal((await submit({ preferences: [{ questionId: qid, value: 'disagree' }] })).status, 200);
+    assert.equal((await consumeDelivery(f, state.messages[1])).result.status, 'direct_submitted');
+    if (release) release();
+    else {
+      const get = f.records.get.bind(f.records);
+      f.records.get = key => {
+        if (!key.endsWith(':telegram:canonical-answer:v1:' + state.messages[1].requestId)) return get(key);
+        if (mode === 'missing projection') return undefined;
+        throw Error('temporary storage error');
+      };
+    }
+    await (older || consumeDelivery(f, state.messages[0]));
+    assert.equal(state.broadcasts, 1);
+    assert.equal(requestRecords(f).find(row => row.answerRevision === 2).status, 'direct_submitted');
+  });
+}
+
+test('a new revision waits for the in-flight RPC and reuses its upload on redelivery', async () => {
+  const { f, state, submit, qid } = await submissionFixture({ registry: true, queued: true });
+  await submit();
+  let release;
+  const entered = new Promise(resolve => {
+    state.holdBroadcast = { entered: resolve, released: new Promise(done => { release = done; }) };
+  });
+  const first = consumeDelivery(f, state.messages[0]);
+  await entered;
+  assert.equal((await submit({ preferences: [{ questionId: qid, value: 'disagree' }] })).status, 200);
+  const waiting = await consumeDelivery(f, state.messages[1]);
+  assert.equal(waiting.retry, 1);
+  assert.equal(waiting.result.reason, 'submit_writer_busy');
+  assert.equal(state.broadcasts, 1);
+  release();
+  assert.equal((await first).result.ok, true);
+  assert.equal((await consumeDelivery(f, state.messages[1], 2)).result.status, 'direct_submitted');
+  assert.deepEqual([state.uploads, state.broadcasts], [2, 2]);
+});
+
+test('a lost send acknowledgement is invisible to progress and keeps the same reservation', async () => {
+  const { f, state, submit, listQuestions } = await submissionFixture({ registry: true, queued: true });
+  const send = f.env.AGENT_RESPONSE_QUEUE.send;
+  f.env.AGENT_RESPONSE_QUEUE.send = async body => { await send(body); throw Error('lost reply'); };
+  assert.equal((await submit()).status, 422);
+  assert.equal((await (await listQuestions()).json()).answerState.answeredCount, 0);
+  f.env.AGENT_RESPONSE_QUEUE.send = send;
+  assert.equal((await submit()).status, 200);
+  assert.equal(state.messages.length, 2);
+  assert.equal(state.messages[0].record.queueGeneration, state.messages[1].record.queueGeneration);
+  await Promise.all(state.messages.map(body => consumeDelivery(f, body)));
+  assert.deepEqual([state.uploads, state.broadcasts], [1, 1]);
 });

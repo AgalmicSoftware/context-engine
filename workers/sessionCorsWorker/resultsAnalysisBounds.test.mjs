@@ -650,3 +650,32 @@ test('queued analysis fails closed without the coordinator config authority', as
   assert.equal(result.ok, false);
   assert.equal(result.status, 503);
 });
+
+for (const type of ['multichoice', 'quadratic']) {
+  for (const count of [24, 25]) test(`queued analysis preserves all ${count} ${type} options during index lag`, async () => {
+    const history = readableHistory(3);
+    const slug = history.identity.sessionSlug;
+    const options = Array.from({ length: count }, (_, i) => 'choice' + (i + 1));
+    history.put('questions', 'qmeta2', { ...history.identity, id: 'q2', prompt: 'Choose', type, options }, { resourceId: 'q2' });
+    const metadata = { resource: 'responses', id: 'fresh', responder: '0x' + '7'.repeat(40), createdAt: '2026-10-01T00:00:00Z' };
+    const value = type === 'quadratic' ? options.map((_, i) => Number(i === count - 1)) : options;
+    const payload = { ...history.identity, questionID: 'q2', answer: { value } };
+    const calls = [];
+    const { coordinator, env } = analysisFixture(history, async ({ source }) => {
+      calls.push(source);
+      return { ok: true, value: { breakdown: { summary: { overview: 'Synthesis.' } } } };
+    });
+    const queued = await coordinator.enqueueResultsAnalysisAutoJob({
+      slug, requestId: 'auto-upload:fresh', committedResponses: [{ metadata, payload }],
+    });
+    assert.equal(queued.queued, true);
+    assert.equal((await coordinator.runQueuedResultsAnalysisAutoJob()).ok, true);
+    history.put('responses', metadata.id, payload, metadata);
+    const manual = await loadWorkerCanonicalResultsAnalysisSource({ env, slug, config });
+    const selection = source => source.aiSnapshot.responses.find(row => row.questionId === 'q2')?.answer;
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].counts.participantCount, 4);
+    assert.ok(selection(manual).includes(options.at(-1)));
+    assert.equal(selection(calls[0]), selection(manual));
+  });
+}

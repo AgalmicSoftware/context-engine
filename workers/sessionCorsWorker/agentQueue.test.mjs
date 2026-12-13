@@ -8,7 +8,7 @@ import { ethers } from 'ethers';
 import { fixture, sessionId, origin } from './agentTestFixture.mjs';
 import { issueAgentCredential, revokeAgentCredentialHash } from './agent/agentCredentials.mjs';
 import { deriveManagedDemoAccount } from './agent/managedAccounts.mjs';
-import { buildQueuedSubmitRecord, enqueueAgentSubmitRecord, processAgentSubmitQueueBatch, queueAgentSubmitRecord, AGENT_SUBMIT_QUEUE_MESSAGE_TYPE } from './agent/agentSubmitQueue.mjs';
+import { buildQueuedSubmitRecord, enqueueAgentSubmitRecord, processAgentSubmitQueueBatch, persistAgentSubmitRecord, AGENT_SUBMIT_QUEUE_MESSAGE_TYPE } from './agent/agentSubmitQueue.mjs';
 const questionId = '0x' + '2'.repeat(64);
 const pointer = Buffer.alloc(32, 3).toString('base64url');
 
@@ -43,7 +43,10 @@ async function queuedFixture({ uncertain = false, uploadFailure = false } = {}) 
     const record = buildQueuedSubmitRecord({ session: {}, baseRecord: { requestId: id, idempotencyKey: id, sessionId, sessionSlug: 'fixture',
       workerOrigin: origin, sourceCredentialHash: credential.tokenHash, principalId: principal.principalId, accountAddress: account.accountAddress,
       authzEpoch: 1, telegramUserId: principal.principalId, questionId, onChainAnswer: { value: 'Agree', questionType: 'binary' }, answer: { value: 'Agree' } } });
-    assert.equal((await queueAgentSubmitRecord({ env: f.agentEnv, record })).ok, true);
+    // Simulate a pre-coordinator delivery still in the queue after a rollout.
+    record.queueGeneration = crypto.randomUUID();
+    assert.equal((await persistAgentSubmitRecord({ env: f.agentEnv, record })).ok, true);
+    assert.equal((await enqueueAgentSubmitRecord({ env: f.agentEnv, record })).ok, true);
     return messages.at(-1);
   }
   async function deliver(body, attempts = 1) {

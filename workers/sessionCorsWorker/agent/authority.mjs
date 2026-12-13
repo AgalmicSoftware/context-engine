@@ -8,6 +8,9 @@ import { loadAgentCredentialHash, AGENT_CREDENTIAL_AUDIENCES, AGENT_CREDENTIAL_K
 export const agentHttpEnabled = (config) => config?.sessionModeProfile?.surfaces?.agentHttp === true;
 export const authorityError = (reason, status = 403) => Object.assign(new Error(reason), { status, reason });
 
+export const inactiveCredentialError = ({ reason }) => reason === 'agent_token_storage_unavailable'
+  ? authorityError(reason, 503) : authorityError('agent_credential_source_inactive', 401);
+
 export const createAgentEnvironment = ({ env, config, revision, slug, origin, now = Date.now, fetchImpl = globalThis.fetch, persistenceOnly = false }) => {
   const sessionId = resolveCanonicalWorkerSessionIdHex(config);
   const authzEpoch = readAuthorizationEpoch(config);
@@ -50,7 +53,7 @@ export const validateCredentialAuthority = async ({ env, record, validateSourceJ
   if (record.sourceCredentialHash) {
     if (depth > 0) throw authorityError('agent_credential_source_invalid', 401);
     const source = await loadAgentCredentialHash({ env, tokenHash: record.sourceCredentialHash, now: new Date(ctx.now()).toISOString() });
-    if (!source.ok) throw authorityError('agent_credential_source_inactive', 401);
+    if (!source.ok) throw inactiveCredentialError(source);
     await validateCredentialAuthority({ env, record: source.record, validateSourceJwt, depth: depth + 1 });
     if (source.record.principal.principalId !== record.principal.principalId ||
         source.record.accountAddress.toLowerCase() !== record.accountAddress.toLowerCase() ||
@@ -71,7 +74,7 @@ export const validateAgentParticipantSource = async ({ request, env, payload, sl
     const { config, revision } = await (deps.readCurrentSessionConfig || readCurrentSessionConfig)({ env, slug });
     const agentEnv = createAgentEnvironment({ env, config, revision, slug, origin: new URL(request.url).origin, now: deps.now });
     const source = await loadAgentCredentialHash({ env: agentEnv, tokenHash: payload.agentSource, now: new Date(agentEnv.AGENT_CONTEXT.now()).toISOString() });
-    if (!source.ok) throw authorityError('agent_credential_source_inactive', 401);
+    if (!source.ok) throw inactiveCredentialError(source);
     await validateCredentialAuthority({ env: agentEnv, record: source.record });
     if (payload.sessionId !== agentEnv.AGENT_CONTEXT.sessionId || payload.authzEpoch !== agentEnv.AGENT_CONTEXT.authzEpoch ||
         payload.sub.toLowerCase() !== source.record.accountAddress.toLowerCase() ||
@@ -95,7 +98,7 @@ export const validateMemberSource = async ({ env, context, payload, deps }) => {
   const record = await validateAuthTokenRecord({ env, payload, slug: context.slug });
   if (!record.ok) throw authorityError('agent_member_source_revoked', 401);
   const source = await validateAgentParticipantSource({ request: new Request(context.origin), env, payload, slug: context.slug, deps });
-  if (!source.ok) throw authorityError('agent_member_source_revoked', 401);
+  if (!source.ok) throw source.status === 503 ? authorityError('agent_credential_source_unavailable', 503) : authorityError('agent_member_source_revoked', 401);
   try { await deps.computeScopesForLogin({ env, slug: context.slug, config: context.config, address: payload.sub }); }
   catch { throw authorityError('agent_membership_denied', 403); }
 };

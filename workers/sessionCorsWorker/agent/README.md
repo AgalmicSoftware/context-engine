@@ -97,7 +97,14 @@ one of an invocation's 1,000 KV operations, so a salon of 80 people answering 30
 questions stays well under it. A stored answer can be half a megabyte, so a read
 that Cloudflare refuses for passing its 25 MB reply limit is read again in halves.
 
+Question lists read current metadata first. Plain hosted pages load just the
+requested bodies when their order and eligibility are known. Other lists use
+bounded reads to preserve ranking, filtering and the interpretation of older rows.
+A storage error during a progress read makes the result incomplete.
+
 `/preferences` saves drafts unless an explicitly authorized submit is requested.
+If storage becomes unavailable during a batch, check the `submitted` and
+`skipped` entries even on HTTP 503. Retry the remaining retryable entries.
 The coordinator retains an answer head per session, principal and question.
 Resubmitting its current content reuses the same request; changing content claims
 the next revision, including when changing back to a previous answer. Claims
@@ -110,24 +117,26 @@ success. A durable alarm repairs it at least one second after the last attempt,
 without sleeping in the session lock. Reads consult the journal while KV is
 pending. Draft and submission timestamps are server-owned, and invalid payloads
 are rejected before admission. Optional registry submissions use `AGENT_RESPONSE_QUEUE` only
-when `agentHttp.asyncSubmitEnabled` is enabled. A pending dispatch has a temporary
-generation marker outside the answer indexes. Only acknowledgement creates
-the `submit_queued` receipt. A retry after a lost acknowledgement can deliver
-the same generation twice. A retry after a recorded acknowledgement repairs
-missing indexes without another send. Draft-edit metrics are best effort.
-When a corrected rating scale, choice list or allocation constraint invalidates
+when `agentHttp.asyncSubmitEnabled` is enabled. The coordinator reserves a
+generation before dispatch. The reservation does not count as an answer.
+Acknowledgement projects a queued receipt unless the consumer has already
+advanced the request. A lost acknowledgement can redeliver the same generation.
+Replaying a queued request repairs missing or superseded progress entries.
+Draft-edit metrics are best effort.
+
+When a corrected type, rating scale, choice list or allocation constraint invalidates
 a saved answer, questions return `answerStatus: "needs_review"` and
 `answeredByUser: false`. The original answer stays in history and the current
 group results exclude it until a valid response replaces it.
 
-Queue work rechecks current
-source credentials, gates and config before new effects; known outcomes can be
-persisted after revocation. A known queued success remains successful when its
-KV projection is delayed and a persistence-only repair message has been accepted;
-that repair waits at least one second and cannot repeat external effects.
-Unknown broadcasts require reconciliation. KV is
-not a distributed transaction lock and these operations do not promise exactly
-once execution.
+Queue work rechecks current credentials, gates and config before new effects.
+The coordinator serializes the final broadcast for each answer and records
+the newest settled revision. A delayed upload cannot send an older answer
+after a later one has settled. A later edit that was only queued does not
+displace a submitted answer. Journaled results survive delayed KV writes.
+The coordinator alarm repairs projections. Recovery messages persist known
+outcomes without repeating the submission. Unknown broadcasts require
+reconciliation. An acknowledgement alone does not prove on-chain confirmation.
 
 Optional Wrangler queue configuration (use an operator-created queue name):
 

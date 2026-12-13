@@ -5,7 +5,8 @@ import { handlePreferencesRequest } from './participation.mjs';
 import { agentSettingsKey } from './agentSettings.mjs';
 import { DRAFT_EDIT_METRIC_KV_PREFIX } from './agentDraftEditMetrics.mjs';
 import { loadAgentQuestionAnswerState } from './questions.mjs';
-import { processQueuedAgentSubmitRecord, SUBMIT_REQUEST_SESSION_KV_PREFIX, SUBMIT_REQUEST_USER_KV_PREFIX, submitRequestKvKey } from './agentSubmitQueue.mjs';
+import { transitionQueuedSubmission } from './queuedSubmissionJournal.mjs';
+import { persistAgentSubmitRecord, processQueuedAgentSubmitRecord, SUBMIT_REQUEST_SESSION_KV_PREFIX, SUBMIT_REQUEST_USER_KV_PREFIX, submitRequestKvKey } from './agentSubmitQueue.mjs';
 import { sessionQuestionCacheKey } from './registryQuestionCache.mjs';
 import { questionMemoryCache } from './registryQuestionCore.mjs';
 
@@ -40,7 +41,17 @@ function setup({ optIn = true, queued = false } = {}) {
   };
   if (queued) {
     env.AGENT_RESPONSE_QUEUE = { send: async body => messages.push(body) };
-    env.AGENT_SERVICES.readSubmitRecord = async () => ({ ok: true });
+    let existing;
+    env.AGENT_SERVICES.readSubmitRecord = async () => ({ ok: true, record: existing });
+    env.AGENT_SERVICES.queuedSubmit = async (action, record) => transitionQueuedSubmission({
+      operation: 'queue-' + action, existing, record, head: { revision: 1, requestId: 'fixture-submit' },
+      save: async row => { existing = row; },
+      project: async row => {
+        existing = row;
+        await persistAgentSubmitRecord({ env, record: row });
+      },
+      repair: row => persistAgentSubmitRecord({ env, record: row, repairQueuedIndexes: true }),
+    });
     env.QUESTION_FETCH = async () => { throw new Error('Unexpected remote question read'); };
     questionMemoryCache.set(sessionQuestionCacheKey(env, sessionSlug), {
       ok: true, complete: true, cachedAtMs: Date.now(),
@@ -164,7 +175,11 @@ for (const fault of ['none', 'reject', 'lost-ack', 'metric', 'user-index', 'sess
 test('acknowledgement does not replace a delivery outcome already written by the consumer', async () => {
   const { data, env, send } = setup({ queued: true });
   env.AGENT_RESPONSE_QUEUE.send = async ({ record }) => {
-    data.set(submitRequestKvKey(record.requestId), JSON.stringify({ ...record, status: 'direct_submitted' }));
+    const submissionAttemptId = 'fixture-attempt';
+    await env.AGENT_SERVICES.queuedSubmit('admit', { ...record, status: 'direct_submit_reconciliation_required',
+      onChain: { reason: 'submission_in_progress', submissionAttemptId } });
+    await env.AGENT_SERVICES.queuedSubmit('finish', { ...record, status: 'direct_submitted',
+      onChain: { ok: true, submissionAttemptId } });
   };
   await send();
   assert.equal(JSON.parse(data.get(submitRequestKvKey('fixture-submit'))).status, 'direct_submitted');

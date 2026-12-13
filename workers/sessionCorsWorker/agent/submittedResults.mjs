@@ -1,3 +1,4 @@
+import { normalizeQuestionType } from './agentAnswerSchema.mjs';
 import { normalizeAnswerValue } from '../../../shared/questions/answerValue.mjs';
 import { safeString, lower, safeEnvJsonParse as safeJsonParse, sanitizeSessionSlug, stableJson } from './runtimePrimitives.mjs';
 import { listKvRecordsByPrefix } from './kvReadHelpers.mjs';
@@ -39,8 +40,13 @@ export function selectCurrentSubmittedAnswers(records = []) {
 // Keep the history unchanged, but recheck constraints that can change
 // when the author corrects the question after an answer was submitted.
 export function answerNeedsReview(question, answer) {
-  const type = question?.questionType || question?.type;
-  if (!['rating', 'multichoice', 'quadratic'].includes(type) || question.locked || question.payloadUnavailable) return false;
+  if (!question || question.locked || question.payloadUnavailable) return false;
+  const type = normalizeQuestionType(question, '');
+  // A schema correction must not reinterpret old text (for example "yes")
+  // as a new ballot. Untyped legacy answers still use value validation.
+  const original = normalizeQuestionType({ questionType: answer.questionType }, '');
+  if (original && type && original !== type) return true;
+  if (!['rating', 'multichoice', 'quadratic'].includes(type)) return false;
   const value = answer.values ?? answer.value ?? answer.label;
   return !normalizeAnswerValue({ ...question, type }, value).ok;
 }
@@ -64,6 +70,7 @@ export async function loadSubmittedResultRecords(env = {}, sessionSlug = '', { i
 
 function resultRecord(record, slug, includeRawAnswer, questionLookup) {
   const answer = structuredResultAnswer(record);
+  answer.questionType ||= record.questionType || record.controlType;
   return {
     ...(questionLookup && answerNeedsReview(questionLookup.get(record.questionId), answer) ? { needsReview: true } : {}),
     key: safeString(record.key),

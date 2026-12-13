@@ -143,12 +143,17 @@ export function directSubmitRequested(input = {}) {
 }
 
 export async function handlePreferencesRequest({ env = {}, context = {}, input = {}, waitUntil = null } = {}) {
-  const loaded = await loadQuestionsForSession(env, context.session.sessionSlug, { waitUntil });
+  const entries = normalizePreferenceEntries(input);
+  const loaded = await loadQuestionsForSession(env, context.session.sessionSlug, {
+    waitUntil, requestedQuestionIds: entries.map(entry => entry.questionId),
+  });
+  if (loaded.ok === false || loaded.payloadFailureCount) {
+    return json({ ok: false, reason: 'agent_questions_incomplete', retryable: true }, { status: 503 });
+  }
   const questions = (Array.isArray(loaded.questions) ? loaded.questions : []).filter(
     (question) => !questionIsLocked(question) && !questionIsUnavailable(question),
   );
   const byId = new Map(questions.map((question) => [safeString(question.questionId || question.id), question]));
-  const entries = normalizePreferenceEntries(input);
   const agentMetadata = normalizeAgentMetadata(input);
   const hasAgentMetadata =
     agentMetadata &&
@@ -176,19 +181,20 @@ export async function handlePreferencesRequest({ env = {}, context = {}, input =
     submitRequestedCount = 1;
     skipped.push({ questionId: '', reason: 'preference_entries_missing' });
   }
-  for (const entry of entries) {
+  let interrupted = false;
+  const saveEntry = async entry => {
     const questionId = safeString(entry.questionId);
     const shouldSubmit = !draftsOnly && (rootSubmitRequested || directSubmitRequested(entry.answer));
     if (shouldSubmit) submitRequestedCount += 1;
     const question = byId.get(questionId);
     if (!question) {
       skipped.push({ questionId, reason: 'question_not_active_or_answerable' });
-      continue;
+      return;
     }
     const draft = normalizeDraftForQuestion(entry.answer, question);
     if (!draft) {
       skipped.push({ questionId, reason: 'answer_not_understood' });
-      continue;
+      return;
     }
     const previousDraft = draftEditOptIn
       ? await readAnswerDraft({
@@ -227,7 +233,7 @@ export async function handlePreferencesRequest({ env = {}, context = {}, input =
         // Sending the same answer again retries a save storage refused.
         ...(saved.retryable === true ? { retryable: true } : {}),
       });
-      continue;
+      return;
     }
     const draftRecord = { ...saved.draft, key: saved.key };
     drafts.push({
@@ -280,7 +286,7 @@ export async function handlePreferencesRequest({ env = {}, context = {}, input =
           // Submitting the same answer again resumes a retryable request.
           ...(submit.retryable === true ? { retryable: true } : {}),
         });
-        continue;
+        return;
       }
       submitted.push({
         questionId,
@@ -290,6 +296,20 @@ export async function handlePreferencesRequest({ env = {}, context = {}, input =
         replayed: submit.replayed === true,
       });
     }
+  };
+  for (const entry of entries) {
+    if (!interrupted) {
+      try {
+        await saveEntry(entry);
+        continue;
+      } catch (error) {
+        if (error?.status !== 503) throw error;
+        interrupted = true;
+      }
+    } else if (!draftsOnly && (rootSubmitRequested || directSubmitRequested(entry.answer))) {
+      submitRequestedCount++;
+    }
+    skipped.push({ questionId: entry.questionId, reason: 'agent_storage_unavailable', retryable: true });
   }
   const finalReviewRequired = drafts.length > 0 ? reviewRequired : true;
   const directSubmitIncomplete = submitRequestedCount > 0 && submitted.length < submitRequestedCount;
@@ -303,8 +323,8 @@ export async function handlePreferencesRequest({ env = {}, context = {}, input =
   if (reviewRequired) notes.push('Remaining drafts need explicit user authorization before submission.');
   if (!notes.length) notes.push('No drafts were saved. Check skipped entries.');
   const payload = {
-    ok: !directSubmitIncomplete,
-    ...(directSubmitIncomplete ? { reason: 'direct_submit_incomplete' } : {}),
+    ok: !directSubmitIncomplete && !interrupted,
+    ...(interrupted ? { reason: 'agent_storage_unavailable' } : directSubmitIncomplete ? { reason: 'direct_submit_incomplete' } : {}),
     sessionSlug: context.session.sessionSlug,
     draftCount: drafts.length,
     submitRequestedCount,
@@ -317,5 +337,5 @@ export async function handlePreferencesRequest({ env = {}, context = {}, input =
     review: { route: '/api/agent/preferences', note: notes.join(' ') },
   };
   assertNoSecretShape(payload, "Agent preference response must not serialize secrets.");
-  return json(payload, { status: directSubmitIncomplete ? 422 : 200 });
+  return json(payload, { status: interrupted ? 503 : directSubmitIncomplete ? 422 : 200 });
 }

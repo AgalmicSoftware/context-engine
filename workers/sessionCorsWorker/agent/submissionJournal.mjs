@@ -1,3 +1,4 @@
+import { transitionQueuedSubmission } from './queuedSubmissionJournal.mjs';
 import { answerRevisionIdentity } from './opaqueActions.mjs';
 import { resolveCanonicalWorkerSessionIdHex } from '../sessionConfigMutation.js';
 import { assertExpectedSessionAuthority } from '../sessionConfigAuthority.js';
@@ -31,7 +32,7 @@ async function scheduleProjectionRepair(coordinator) {
   if (!current || current <= Number(coordinator.now()) || current > nextAt) await coordinator.state.storage.setAlarm(nextAt);
 }
 
-async function projectOutcome(coordinator, key, stored) {
+async function projectOutcome(coordinator, key, stored, updateHead) {
   const record = journalRecord(stored);
   const projectionKey = `${PROJECTION_PREFIX}${record.sessionId}:${record.requestId}`;
   const digest = await sha256Hex(stableJson(record));
@@ -44,6 +45,7 @@ async function projectOutcome(coordinator, key, stored) {
   // partial projection is disposable; it must never turn a saved effect into a
   // failed submission, or be retried within KV's one-write-per-key interval.
   await coordinator.state.storage.transaction(async storage => {
+    if (updateHead) await storage.put(updateHead.key, updateHead.value);
     await storage.put(key, { ...record, kvProjection: pending });
     await storage.put(projectionKey, { key, notBeforeMs });
   });
@@ -117,7 +119,9 @@ export const dispatchAgentSubmissionJournal = (coordinator, operation, payload) 
     assertExpectedSessionAuthority(authority, payload.expectedAuthority, payload.slug);
     const revision = (head?.revision || 0) + 1;
     if (!Number.isSafeInteger(revision)) return reply({ ok: false, reason: 'submit_revision_exhausted' }, 409);
-    const next = { revision, contentDigest: record.contentDigest, ...await answerRevisionIdentity({ ...record, revision }) };
+    const next = { ...(head?.highestSettledRevision && { highestSettledRevision: head.highestSettledRevision }),
+      ...(head?.broadcastAttempt && { broadcastAttempt: head.broadcastAttempt }),
+      revision, contentDigest: record.contentDigest, ...await answerRevisionIdentity({ ...record, revision }) };
     // Hosted readers rank by storage creation time. Assign it here, in revision
     // order, before either request can reach storage. A replay returns this
     // same head, including when two different claims shared a clock tick.
@@ -127,8 +131,9 @@ export const dispatchAgentSubmissionJournal = (coordinator, operation, payload) 
     await coordinator.state.storage.put(key, next);
     return reply({ ok: true, head: next });
   }
-  if (!['begin', 'finish', 'read'].includes(operation) || !record || !/^[A-Za-z0-9_-]{1,160}$/.test(record.requestId || '') ||
-      !record.idempotencyKey || record.sessionSlug !== payload.slug || (operation !== 'read' && !record.onChain?.submissionAttemptId)) {
+  const queued = operation.startsWith('queue-') && record?.queueJournal === true;
+  if ((!queued && !['begin', 'finish', 'read'].includes(operation)) || !record || !/^[A-Za-z0-9_-]{1,160}$/.test(record.requestId || '') ||
+      !record.idempotencyKey || record.sessionSlug !== payload.slug || (!queued && operation !== 'read' && !record.onChain?.submissionAttemptId)) {
     return reply({ ok: false, reason: 'submit_journal_record_invalid' }, 400);
   }
   const authority = await coordinator.readSessionConfigAuthority(payload.slug);
@@ -137,6 +142,27 @@ export const dispatchAgentSubmissionJournal = (coordinator, operation, payload) 
   const stored = await coordinator.state.storage.get(key);
   const existing = journalRecord(stored);
   if (existing && !sameRequest(existing, record)) return reply({ ok: false, reason: 'submit_journal_request_mismatch' }, 409);
+  if (queued) {
+    if (['queue-reserve', 'queue-admit', 'queue-broadcast'].includes(operation)) {
+      assertExpectedSessionAuthority(authority, payload.expectedAuthority, payload.slug);
+    }
+    const headKey = await answerHeadKey(record);
+    const storage = coordinator.state.storage;
+    const result = await transitionQueuedSubmission({
+      operation, record, existing, head: await storage.get(headKey),
+      save: (next, head) => storage.transaction(async tx => {
+        await tx.put(key, next);
+        if (head) await tx.put(headKey, head);
+        await tx.delete(PROJECTION_PREFIX + record.sessionId + ':' + record.requestId);
+      }),
+      project: (next, head) => projectOutcome(coordinator, key, next, head && { key: headKey, value: head }),
+      repair: async next => {
+        const kv = createAgentStorage({ kv: coordinator.env.GROUP_KV, sessionId: next.sessionId, cursorSecret: coordinator.env.TOKEN_HMAC_SECRET });
+        await persistAgentSubmitRecord({ env: { AGENT_ACTION_KV: kv }, record: next, repairQueuedIndexes: true });
+      },
+    });
+    return reply(result);
+  }
   let next = record;
   let replayed = false;
   if (operation === 'read') {

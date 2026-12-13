@@ -88,16 +88,18 @@ async function executeAgentSubmitRequest({
   });
   if (!journal.ok) return { ...journal, requestId, idempotencyKey };
   if (journal.record) existing = journal.record;
-  const retrySafeFailure = existing?.admissionComplete === false ||
+  const retrySafeFailure = existing?.status === 'submit_enqueue_pending' || existing?.admissionComplete === false ||
     ['direct_submit_failed', 'direct_submit_in_progress'].includes(existing?.status) && existing?.onChain?.safeToRetry === true;
   if (existing && typeof existing === 'object' && !Array.isArray(existing) && !retrySafeFailure) {
     assertNoSecretShape(existing, "Agent submit requests must not serialize secrets.");
     if (existing.status === 'submit_queued' && existing.onChain?.reconciliationRequired !== true) {
       // The queue already acknowledged this generation. Repair missing
       // projections without publishing a second message.
-      const repaired = await persistAgentSubmitRecord({ env, kvKey, record: existing, repairQueuedIndexes: true })
+      const repaired = await (existing.queueJournal ? env.AGENT_SERVICES.queuedSubmit('ack', existing)
+        : persistAgentSubmitRecord({ env, kvKey, record: existing, repairQueuedIndexes: true }))
         .catch(() => ({ ok: false, reason: 'agent_submit_queue_failed' }));
       if (!repaired.ok) return { ...repaired, requestId, idempotencyKey, retryable: true };
+      if (repaired.record && repaired.record.status !== 'submit_queued') return resultFromRecord(repaired.record, true);
       return { ...resultFromRecord(existing, true), queued: true };
     }
     return resultFromRecord(existing, true);
@@ -186,7 +188,8 @@ async function executeAgentSubmitRequest({
     });
     // Sending the same answer again resends the saved request under its queue
     // generation (or saves it, if that write failed), so callers may retry it.
-    const queued = await queueAgentSubmitRecord({ env, kvKey, record, previousGeneration: existing?.queueGeneration }).catch((error) => ({
+    if (existing?.onChain?.safeToRetry && existing.onChain.storageId) record.onChain = existing.onChain;
+    const queued = await queueAgentSubmitRecord({ env, record, previousGeneration: existing?.queueGeneration }).catch((error) => ({
       ok: false,
       reason: 'agent_submit_queue_failed',
       retryable: true,

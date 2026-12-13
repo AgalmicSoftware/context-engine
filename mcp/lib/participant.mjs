@@ -953,7 +953,9 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
             { createdAt: text(prior.answeredAt), storageId: prior.storageId }) : currentRequest;
           if (!newer) return;
         }
-        entry.answers[questionId] = { value: record.answer.value, comment: record.additional.value,
+        entry.answers[questionId] = {
+          type: record.type, value: record.answer.value, comment: record.additional.value,
+          importance: record.importance, conviction: record.conviction,
           answeredAt: answeredAt || new Date(now()).toISOString(),
           ...(storageId ? { storageId } : {}), ...(ctx.registry && chainOrder ? chainOrder : {}) };
       });
@@ -1364,7 +1366,10 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
         mine.set(questionId, {
           createdAt: text(answer.answeredAt),
           ...(ctx.registry ? { blockNumber: answer.blockNumber, transactionIndex: answer.transactionIndex, logIndex: answer.logIndex } : {}),
-          payload: { answer: { value: answer.value }, additional: { value: answer.comment } },
+          payload: {
+            type: answer.type, answer: { value: answer.value }, additional: { value: answer.comment },
+            importance: answer.importance, conviction: answer.conviction,
+          },
         });
       }
     }
