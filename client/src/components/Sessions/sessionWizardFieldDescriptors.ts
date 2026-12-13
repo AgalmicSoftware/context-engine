@@ -64,7 +64,7 @@ const FIELD_TOOLTIPS: Record<string, string> = {
   ),
   corsWorkerUrl: tr('Base URL for the worker (AI, transcription, Arweave uploads, faucet).'),
   sessionHeader: tr(
-    "The session's logo, shown beside its title on the session page and on its admin page. Use an image URL; Arweave-backed sessions can also upload a file.",
+    "The session's logo, shown at the top left of the session's pages in place of the Context Engine logo, and on its admin page. Use an image URL; Arweave-backed sessions can also upload a file.",
   ),
   sessionEndsAt: tr(
     'Optional end time for this Cloudflare session. After this timestamp, participant writes stop while existing groups and results remain readable.',

@@ -127,7 +127,7 @@ export const SetupBasicsSection = ({
             id="ce-setup-header-image"
             label={tr('Logo')}
             help={tr(
-              "The session's logo, a picture kept with the session, shown beside its title on the session page and on its admin page. Remove it to give an image link instead.",
+              "The session's logo, a picture kept with the session, shown at the top left of the session's pages in place of the Context Engine logo, and on its admin page. Remove it to give an image link instead.",
             )}
           >
             <div className={styles.headerPicture}>
@@ -147,7 +147,7 @@ export const SetupBasicsSection = ({
             id="ce-setup-header-image"
             label={tr('Logo')}
             help={tr(
-              "The session's logo, shown beside its title on the session page and on its admin page. An https:// image link.",
+              "The session's logo, shown at the top left of the session's pages in place of the Context Engine logo, and on its admin page. An https:// image link.",
             )}
           >
             <Input

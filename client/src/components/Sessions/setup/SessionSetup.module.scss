@@ -313,11 +313,12 @@
   min-width: 0;
 }
 
-// As session pages draw the logo: 40px high (32px on a narrow screen) on the page's own surface.
+// As the top left of session pages draws the logo: as tall as the header's logo box (100px, 80px up to 768px
+// wide, 70px up to 465px), at most 2.4 times as wide and a quarter of the screen, on the page's own surface.
 .headerPicturePreview {
   width: auto;
-  height: 40px;
-  max-width: 160px;
+  height: 100px;
+  max-width: min(240px, 25vw);
   padding: 4px;
   box-sizing: content-box;
   background: var(--ce-surface);
@@ -325,9 +326,14 @@
   border-radius: var(--ce-radius-4, 4px);
   object-fit: contain;
 
-  @media (max-width: 600px) {
-    height: 32px;
-    max-width: 112px;
+  @media (max-width: 768px) {
+    height: 80px;
+    max-width: min(192px, 25vw);
+  }
+
+  @media (max-width: 465px) {
+    height: 70px;
+    max-width: min(168px, 25vw);
   }
 }
 
