@@ -85,6 +85,8 @@ export const FEATURES = Object.freeze([
   'storage_read_batch_v1',
   'upload_authority_stamps',
   'worker_groups',
+  // POST /admin/update-worker: an admin with a Cloudflare token replaces this Worker's code with a newer release.
+  'worker_self_update_v1',
 ]);
 // The Session Agent can answer on Cloudflare's models: only a Worker with the AI binding.
 export const WORKERS_AI_FEATURE = 'workers_ai_v1';

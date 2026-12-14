@@ -1,6 +1,7 @@
 import { clearAgentLinkAsAdmin } from './agentSignInLink.js';
 import { executeCoordinatedStorageVisibilityMutation } from './sessionConfigAuthority.js';
 import { exportSessionBackup } from './sessionBackup.js';
+import { executeWorkerSelfUpdate } from './workerSelfUpdate.js';
 import { callSessionConfigCoordinator } from './sessionConfigAuthority.js';
 import {
   ADMIN_SESSION_SECRET_KEYS as ALLOWED_SECRET_KEYS,
@@ -610,6 +611,17 @@ export const dispatchAdminRequest = async ({
     } catch (error) {
       return deps?.json?.({ error: error.message, ...(error.reason ? { reason: error.reason } : {}) }, error.status || 503, responseHeaders);
     }
+  }
+
+  // Replaces this Worker's code with a newer release. The Cloudflare token in
+  // the signed body is used for this request only: never stored, never logged.
+  if (action === 'update-worker') {
+    const responseHeaders = new Headers(headers);
+    responseHeaders.set('Cache-Control', 'no-store');
+    const result = await (deps?.executeWorkerSelfUpdate || executeWorkerSelfUpdate)({
+      apiToken: body?.cloudflareApiToken, requestUrl: request.url, body, env, fetchImpl: deps?.fetch,
+    });
+    return deps?.json?.(result.body, result.status, responseHeaders);
   }
 
   if (['import-session-backup', 'session-backup-status', 'abandon-session-backup'].includes(action)) {
