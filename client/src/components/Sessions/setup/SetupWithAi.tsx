@@ -2,6 +2,8 @@
 import { useContext, useLayoutEffect, useRef, useState } from 'react';
 import { ReactReduxContext } from 'react-redux';
 import { Input, Modal, ModalBody } from 'reactstrap';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faCaretDown, faCaretUp } from '@fortawesome/free-solid-svg-icons';
 
 import AiPromptBox from '../../Shared/AiPromptBox';
 import SessionWizardInfoTooltip from '../SessionWizardInfoTooltip';
@@ -158,16 +160,18 @@ export const SetupWithAi = ({ setupUrl, openaiKey = null, onTalk }: Props) => {
                   {tr('Open in {app}', { app: app.name })}
                 </a>
               ))}
-              <button
-                type="button"
-                className={styles.button}
-                aria-expanded={showPrompt}
-                aria-controls="ce-setup-ai-prompt"
-                onClick={() => setShowPrompt((shown) => !shown)}
-              >
-                {showPrompt ? tr('Hide prompt') : tr('Show prompt')}
-              </button>
             </div>
+            <button
+              type="button"
+              className={styles.aiPromptToggle}
+              data-ce-control-appearance="frameless"
+              aria-expanded={showPrompt}
+              aria-controls="ce-setup-ai-prompt"
+              onClick={() => setShowPrompt((shown) => !shown)}
+            >
+              {showPrompt ? tr('Hide prompt') : tr('Show prompt')}{' '}
+              <FontAwesomeIcon icon={showPrompt ? faCaretUp : faCaretDown} aria-hidden="true" />
+            </button>
             {status ? (
               <p className={styles.statusText} role="status">
                 {status}

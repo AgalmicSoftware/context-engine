@@ -507,6 +507,24 @@
   gap: 8px;
 }
 
+// Show prompt: a quiet toggle at the route's bottom right.
+.aiPromptToggle {
+  align-self: flex-end;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--ce-panel-text);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  &:focus-visible {
+    outline: 2px solid var(--ce-focus-ring);
+    outline-offset: 2px;
+  }
+}
+
 // Files Suggest questions reads for its drafts only.
 .pickedFiles {
   list-style: none;
