@@ -214,7 +214,7 @@ it('gives GPT-5 and GPT-6 models on other providers a reasoning budget and no te
   expect(plan.requestBody).not.toHaveProperty('temperature');
 });
 
-it('sends a JSON schema only to OpenAI and Claude', () => {
+it('sends a JSON schema only to OpenAI, Claude and OpenRouter', () => {
   const schema = { type: 'json_schema', json_schema: { name: 'result', schema: { type: 'object' }, strict: true } };
   const formatFor = (provider: string, response_format: unknown) =>
     buildAiWorkerRequestPlan({ ai: { provider, model: 'model' }, opts: { response_format } }).requestBody
@@ -232,10 +232,11 @@ it('sends a JSON schema only to OpenAI and Claude', () => {
     schema: { type: 'object' },
     strict: true,
   });
-  // Other providers keep their JSON mode but rely on the prompt for a schema.
-  expect(formatFor('openrouter', schema)).toBeUndefined();
+  // OpenRouter takes the Chat Completions form, nested.
+  expect(formatFor('openrouter', schema)).toEqual(schema);
+  // A custom endpoint keeps its JSON mode but relies on the prompt for a schema.
   expect(formatFor('custom', schema)).toBeUndefined();
-  expect(formatFor('openrouter', { type: 'json_object' })).toEqual({ type: 'json_object' });
+  expect(formatFor('custom', { type: 'json_object' })).toEqual({ type: 'json_object' });
 });
 
 it('names no model when the session stores none, keeping the default model’s request shape', () => {

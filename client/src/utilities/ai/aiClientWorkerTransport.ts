@@ -67,7 +67,8 @@ export const buildAiWorkerRequestPlan = ({
         : 16384);
   const maxOutputTokens = opts.max_output_tokens ?? (usesResponsesApi ? maxTokens : undefined);
   const maxCompletionTokens = opts.max_completion_tokens ?? (usesCompletionTokens ? maxTokens : undefined);
-  // A JSON schema goes only to OpenAI and Claude; other providers rely on the prompt's description.
+  // A JSON schema goes only to OpenAI, Claude and OpenRouter, whose listed models all take one; other
+  // providers rely on the prompt's description.
   // The Responses API takes the schema's fields at the top of the format, and released
   // Workers pass the format to it unchanged, so the client sends that flat form itself.
   const format = asRecord(opts.response_format);
@@ -75,7 +76,7 @@ export const buildAiWorkerRequestPlan = ({
   const responseFormat =
     format.type !== 'json_schema'
       ? opts.response_format
-      : provider !== 'openai' && provider !== 'anthropic'
+      : provider !== 'openai' && provider !== 'anthropic' && provider !== 'openrouter'
         ? null
         : usesResponsesApi && Object.keys(jsonSchema).length
           ? { type: 'json_schema', ...jsonSchema }
