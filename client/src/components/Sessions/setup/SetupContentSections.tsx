@@ -175,27 +175,30 @@ export const SetupBasicsSection = ({
             </div>
           </SetupField>
         ))}
-      <div>
-        <button
-          type="button"
-          className={styles.moreButton}
-          aria-expanded={appearanceOpen}
-          aria-controls="ce-setup-appearance"
-          data-testid="ce-setup-appearance-toggle"
-          onClick={() => setAppearanceOpen((open) => !open)}
-        >
-          <FontAwesomeIcon icon={appearanceOpen ? faCaretUp : faCaretDown} aria-hidden="true" />
-          {tr('Appearance')}
-        </button>
-        {appearanceOpen ? (
-          <div id="ce-setup-appearance" className={styles.disclosureBody}>
-            <SetupColorSwatches
-              value={colorSchemeId}
-              onChange={(next) => onChange(['appearance'], { colorSchemeId: next })}
-            />
-          </div>
-        ) : null}
-      </div>
+      {/* /new offers no colours for now; a draft that already has its own can still change them. */}
+      {runsOn && colorSchemeId === DEFAULT_SESSION_COLOR_SCHEME_ID ? null : (
+        <div>
+          <button
+            type="button"
+            className={styles.moreButton}
+            aria-expanded={appearanceOpen}
+            aria-controls="ce-setup-appearance"
+            data-testid="ce-setup-appearance-toggle"
+            onClick={() => setAppearanceOpen((open) => !open)}
+          >
+            <FontAwesomeIcon icon={appearanceOpen ? faCaretUp : faCaretDown} aria-hidden="true" />
+            {tr('Appearance')}
+          </button>
+          {appearanceOpen ? (
+            <div id="ce-setup-appearance" className={styles.disclosureBody}>
+              <SetupColorSwatches
+                value={colorSchemeId}
+                onChange={(next) => onChange(['appearance'], { colorSchemeId: next })}
+              />
+            </div>
+          ) : null}
+        </div>
+      )}
     </SetupSection>
   );
 };

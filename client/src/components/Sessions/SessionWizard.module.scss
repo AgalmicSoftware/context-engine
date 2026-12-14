@@ -1352,6 +1352,8 @@ $muted-text: var(--ce-panel-text-muted);
     padding: 8px 10px;
     font-size: 0.85rem;
     line-height: 1.2;
+    // A blank line in a help text separates its parts.
+    white-space: pre-line;
   }
 
   :global(.tooltip-arrow::before) {

@@ -19,8 +19,16 @@ import styles from './SessionSetup.module.scss';
 /** The page address that opens the calculator: /session/new#ai-cost. */
 export const AI_COST_HASH = '#ai-cost';
 
+const PRICES_DATE = new Date(PRICES_READ_ON).toLocaleDateString(undefined, {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
 const ABOUT = tr(
-  'A rough figure for the session’s AI, from the providers’ list prices and typical use: context cards and fitting voice interviews to answers on the everyday model, question generation, each person’s analysis and three results builds on the thinking model, Session Agent questions, and voice interviews by the minute. Transcription of recordings, pictures and Cloudflare’s hosting are not counted. Your provider bills the real amount.',
+  'A rough estimate from list prices on {date} and typical use. Transcription, pictures and hosting are not counted.',
+  { date: PRICES_DATE },
 );
 
 const USES: Record<AiCostLine['use'], { name: string; help: string }> = {
@@ -36,14 +44,8 @@ const USES: Record<AiCostLine['use'], { name: string; help: string }> = {
   voice: { name: tr('Voice interview'), help: tr('Speaks with people in voice interviews, billed by the minute.') },
 };
 
-const PRICES_DATE = new Date(PRICES_READ_ON).toLocaleDateString(undefined, {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  timeZone: 'UTC',
-});
-
 const wholeNumber = (value: string) => Math.max(0, Math.floor(Number(value)) || 0);
+const anyNumber = (value: string) => Math.max(0, Number(value) || 0);
 
 type Shared = { p?: number; a?: number; v?: number; q?: number; fast?: string; thinking?: string };
 
@@ -60,7 +62,7 @@ const readShared = (hash: string): Shared | null => {
     p: number('p'),
     a: number('a'),
     v: number('v'),
-    q: number('q'),
+    q: given.has('q') ? anyNumber(given.get('q') || '') : undefined,
     fast: given.get('fast') || undefined,
     thinking: given.get('thinking') || undefined,
   };
@@ -111,9 +113,9 @@ export const AiCostCalculator = ({ draft, onChange, sessionAgent = false }: Prop
   const [participants, setParticipants] = useState(shared?.p ?? 50);
   const [answersEach, setAnswersEach] = useState(shared?.a ?? 40);
   const [voice, setVoice] = useState(shared?.v !== undefined);
-  const [minutesEach, setMinutesEach] = useState(shared?.v ?? 10);
+  const [minutesEach, setMinutesEach] = useState(shared?.v ?? 5);
   const [agent, setAgent] = useState(shared ? shared.q !== undefined : true);
-  const [questionsEach, setQuestionsEach] = useState(shared?.q ?? 3);
+  const [questionsEach, setQuestionsEach] = useState(shared?.q ?? 0.5);
   const [copied, setCopied] = useState(false);
   const chosen = readDraft(draft, sessionAgent);
   // Priced only where the session offers them.
@@ -175,6 +177,7 @@ export const AiCostCalculator = ({ draft, onChange, sessionAgent = false }: Prop
     step = 0,
     stepNames = ['', ''],
   ) => {
+    const whole = Number.isInteger(step);
     const stepButton = (by: number, name: string, sign: string) => (
       <button
         type="button"
@@ -196,11 +199,12 @@ export const AiCostCalculator = ({ draft, onChange, sessionAgent = false }: Prop
           id={id}
           type="number"
           min={0}
-          inputMode="numeric"
+          step={step || 1}
+          inputMode={whole ? 'numeric' : 'decimal'}
           className={styles.costNumber}
           value={value}
           data-testid={id}
-          onChange={(event) => set(wholeNumber(event.target.value))}
+          onChange={(event) => set((whole ? wholeNumber : anyNumber)(event.target.value))}
         />
         {step ? stepButton(step, stepNames[1], '+') : null}
       </div>
@@ -290,7 +294,7 @@ export const AiCostCalculator = ({ draft, onChange, sessionAgent = false }: Prop
                 onChange={setAgent}
               />
               {agent
-                ? numberField('ce-ai-cost-questions', tr('Questions each'), questionsEach, setQuestionsEach, 1, [
+                ? numberField('ce-ai-cost-questions', tr('Questions each'), questionsEach, setQuestionsEach, 0.5, [
                     tr('Fewer questions'),
                     tr('More questions'),
                   ])
@@ -326,12 +330,9 @@ export const AiCostCalculator = ({ draft, onChange, sessionAgent = false }: Prop
               {tr('≈ {cost} per participant', { cost: formatAiCost(estimate.perParticipant) })}
             </span>
           </p>
-          <p className={styles.hint}>
-            {estimate.unpriced ? tr('A model with no list price here is left out of the total.') + ' ' : ''}
-            {tr('An estimate from list prices on {date}. Your provider bills the real amount.', {
-              date: PRICES_DATE,
-            })}
-          </p>
+          {estimate.unpriced ? (
+            <p className={styles.hint}>{tr('A model with no list price here is left out of the total.')}</p>
+          ) : null}
           <div className={`${styles.buttonRow} ${styles.costActions}`}>
             <button type="button" className={styles.button} data-testid="ce-ai-cost-share" onClick={shareEstimate}>
               {copied ? tr('Link copied') : tr('Share estimate')}

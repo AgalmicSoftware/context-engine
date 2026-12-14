@@ -649,7 +649,7 @@ describe('SessionWizard rendered validation', () => {
     expect(badges).toEqual([]);
   });
 
-  it('keeps group creation policy under Groups, interview settings under Participation and colors under Basics’ Appearance', async () => {
+  it('keeps group creation policy under Groups, interview settings under Participation and offers no colors on a new session', async () => {
     renderSessionWizard();
 
     await screen.findByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME);
@@ -659,8 +659,7 @@ describe('SessionWizard rendered validation', () => {
     expect(screen.queryByTestId(E2E_TESTIDS.WIZARD_INTERVIEW_REALTIME_MODEL)).not.toBeInTheDocument();
     const basics = screen.getByTestId('ce-setup-section-basics');
     expect(within(basics).queryByTestId(E2E_TESTIDS.WIZARD_SESSION_COLOR_SCHEME)).not.toBeInTheDocument();
-    fireEvent.click(within(basics).getByRole('button', { name: 'Appearance' }));
-    expect(within(basics).getByRole('radio', { name: 'Context Engine' })).toBeChecked();
+    expect(within(basics).queryByRole('button', { name: 'Appearance' })).not.toBeInTheDocument();
 
     fireEvent.click(participationMore);
     openSetupSection('groups');

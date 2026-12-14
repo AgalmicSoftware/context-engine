@@ -18,7 +18,8 @@ All notable changes to this project will be documented in this file.
 - **OpenRouter requests** ask for zero-data-retention providers that take every parameter sent (`zdr`, `data_collection: "deny"`, `require_parameters`), give every model a reasoning model's room (16,000 tokens, no temperature, sent as `max_tokens`) since OpenRouter counts hidden thinking against it, and allow interview mapping 32,000 tokens on GLM 5, DeepSeek V4, Kimi K3 and gpt-oss.
 - **What each AI use runs on.** The AI section of `/new` lists Everyday, Thinking, Session Agent, Transcription and Voice interview before the key fields. Everyday and Thinking each take their own provider; the Session Agent's provider is the everyday one or Cloudflare.
 - **Estimate cost** opens a calculator that prices the chosen models for a number of participants, answers each and voice-interview minutes, and Session Agent questions each, from list prices read on a stated date. Its rows change the page's models, and Share estimate copies a link that carries the inputs. `/session/new#ai-cost` opens it directly.
-- **Key fields** have an eye button that shows what was typed, and take a row each where two do not fit side by side.
+- **Key fields** have an eye button that shows what was typed, and take a row each where two do not fit side by side. The OpenAI key is required while voice interviews are on, since they run on OpenAI.
+- **Tidier `/new`.** The Runs on help is shorter, with a blank line between its two parts; Appearance is not offered on a new session; the Cloudflare token hint drops its second sentence.
 
 ## [0.9.62] - 2026-12-14
 

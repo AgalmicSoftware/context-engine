@@ -251,7 +251,7 @@ describe('SessionWizard sponsored bundle flow', () => {
     selectRegistryHosting();
     selectLitEncryption();
 
-    expect(getFieldInputByLabel('OpenAI key')).toHaveValue('sponsored-openai');
+    expect(getFieldInputByLabel('OpenAI key *')).toHaveValue('sponsored-openai');
     expect(getFieldInputByLabel('Anthropic key *')).toHaveValue('sponsored-anthropic');
     expect(getFieldInputByLabel('OpenRouter key *')).toHaveValue('sponsored-openrouter');
     expect(getFieldInputByLabel('Arweave JWK *')).toHaveValue('{"kty":"RSA"}');
@@ -518,7 +518,7 @@ describe('SessionWizard sponsored bundle flow', () => {
     await expectSponsoredStatus('Sponsored resources applied.');
     selectRegistryHosting();
 
-    expect(getFieldInputByLabel('OpenAI key')).toHaveValue('sponsored-openai');
+    expect(getFieldInputByLabel('OpenAI key *')).toHaveValue('sponsored-openai');
     expect(getFieldInputByLabel('Custom RPC URL')).toHaveValue('https://sponsored-rpc.example.test');
     expect(screen.getByTestId(E2E_TESTIDS.WIZARD_CLOUDFLARE_API_TOKEN)).toHaveValue('');
     // The sponsorship turns Worker secrets on, so the inputs are editable.
@@ -535,8 +535,8 @@ describe('SessionWizard sponsored bundle flow', () => {
     // The saved pay-for-usage choice returns: Worker secrets are off again, so the
     // inputs are locked and no legacy secret is revived.
     expect(getToggleCheckbox('Require users to pay for usage')).toBeChecked();
-    expect(getFieldInputByLabel('OpenAI key')).toHaveValue('');
-    expect(getFieldInputByLabel('OpenAI key')).toBeDisabled();
+    expect(getFieldInputByLabel('OpenAI key *')).toHaveValue('');
+    expect(getFieldInputByLabel('OpenAI key *')).toBeDisabled();
     expect(screen.queryByDisplayValue('cached-openai')).not.toBeInTheDocument();
     expect(getFieldInputByLabel('Custom RPC URL')).toHaveValue('');
     expect(getFieldInputByLabel('Custom RPC URL')).toBeDisabled();
@@ -562,7 +562,7 @@ describe('SessionWizard sponsored bundle flow', () => {
     await expectSponsoredStatus('Loading sponsored bundle…');
     selectRegistryHosting();
 
-    fireEvent.change(presentFixture(getFieldInputByLabel('OpenAI key')), {
+    fireEvent.change(presentFixture(getFieldInputByLabel('OpenAI key *')), {
       target: { value: 'edited-openai' },
     });
     fireEvent.click(presentFixture(getToggleCheckbox('Require users to pay for usage')));
@@ -583,7 +583,7 @@ describe('SessionWizard sponsored bundle flow', () => {
       />,
     );
 
-    expect(getFieldInputByLabel('OpenAI key')).toHaveValue('edited-openai');
+    expect(getFieldInputByLabel('OpenAI key *')).toHaveValue('edited-openai');
     expect(getToggleCheckbox('Require users to pay for usage')).toBeChecked();
 
     await act(async () => {
@@ -592,7 +592,7 @@ describe('SessionWizard sponsored bundle flow', () => {
     });
 
     await expectSponsoredStatus('Sponsored resources applied.');
-    expect(getFieldInputByLabel('OpenAI key')).toHaveValue('sponsored-openai');
+    expect(getFieldInputByLabel('OpenAI key *')).toHaveValue('sponsored-openai');
     expect(screen.getByTestId(E2E_TESTIDS.WIZARD_CLOUDFLARE_API_TOKEN)).toHaveValue('');
     expect(getToggleCheckbox('Require users to pay for usage')).not.toBeChecked();
 
@@ -601,7 +601,7 @@ describe('SessionWizard sponsored bundle flow', () => {
     await waitFor(() => {
       expect(screen.queryByTestId('ce-wizard-sponsored-status')).not.toBeInTheDocument();
     });
-    expect(getFieldInputByLabel('OpenAI key')).toHaveValue('edited-openai');
+    expect(getFieldInputByLabel('OpenAI key *')).toHaveValue('edited-openai');
     expect(screen.getByTestId(E2E_TESTIDS.WIZARD_CLOUDFLARE_API_TOKEN)).toHaveValue('');
     expect(getToggleCheckbox('Require users to pay for usage')).toBeChecked();
   });
@@ -693,7 +693,7 @@ describe('SessionWizard sponsored bundle flow', () => {
     await expectSponsoredStatus('Sponsored resources applied.');
     selectRegistryHosting();
 
-    expect(getFieldInputByLabel('OpenAI key')).toHaveValue('sponsored-openai');
+    expect(getFieldInputByLabel('OpenAI key *')).toHaveValue('sponsored-openai');
     expect(getFieldInputByLabel('Arweave JWK *')).toHaveValue('');
     expect(getFieldInputByLabel('Faucet private key')).toHaveValue('');
   });
@@ -806,8 +806,8 @@ describe('SessionWizard sponsored bundle flow', () => {
     // The saved pay-for-usage choice stands: Worker secrets stay off, so the inputs
     // are locked and the persisted key is not revived.
     expect(getToggleCheckbox('Require users to pay for usage')).toBeChecked();
-    expect(getFieldInputByLabel('OpenAI key')).toHaveValue('');
-    expect(getFieldInputByLabel('OpenAI key')).toBeDisabled();
+    expect(getFieldInputByLabel('OpenAI key *')).toHaveValue('');
+    expect(getFieldInputByLabel('OpenAI key *')).toBeDisabled();
     expect(screen.queryByDisplayValue('cached-openai')).not.toBeInTheDocument();
     expect(getFieldInputByLabel('Arweave JWK *')).toBeDisabled();
   });
@@ -856,7 +856,7 @@ describe('SessionWizard sponsored bundle flow', () => {
 
     await expectSponsoredStatus('Invalid sponsored bundle.');
 
-    expect(getFieldInputByLabel('OpenAI key')).toHaveValue('');
+    expect(getFieldInputByLabel('OpenAI key *')).toHaveValue('');
   });
 
   it('accepts a non-URL decryption key before downloading the sponsored bundle', async () => {

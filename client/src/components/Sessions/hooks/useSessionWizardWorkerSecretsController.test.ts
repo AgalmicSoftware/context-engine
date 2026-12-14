@@ -213,8 +213,9 @@ describe('useSessionWizardWorkerSecretsController', () => {
     expect(result.current.getMissingWorkerSecretsForDeploy()).toEqual(['OpenAI key']);
   });
 
-  it('requires only the OpenRouter key when OpenRouter runs the session’s models', () => {
+  it('requires only the OpenRouter key when OpenRouter runs the models and voice interviews are off', () => {
     const draft = baseDraft({
+      interviewModeEnabled: false,
       networkChainId: 0,
       rpc: { providers: {} },
       sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE),
@@ -240,6 +241,14 @@ describe('useSessionWizardWorkerSecretsController', () => {
 
     expect(missing.result.current.getMissingWorkerSecretsForDeploy()).toEqual(['OpenRouter key']);
     expect(given.result.current.getMissingWorkerSecretsForDeploy()).toEqual([]);
+    // Voice interviews run on OpenAI, so with them on its key is needed too.
+    const voiced = createControllerHarness({
+      network: { id: 0 },
+      registryChainId: 0,
+      draft: { ...draft, interviewModeEnabled: true },
+      workerSecrets: baseWorkerSecrets({ openrouterKey: 'sk-or-1' }),
+    });
+    expect(voiced.result.current.getMissingWorkerSecretsForDeploy()).toEqual(['OpenAI key']);
   });
 
   it('requires a bootstrap key or a complete existing runtime for selected Lit encryption', () => {

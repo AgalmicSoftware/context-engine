@@ -151,6 +151,8 @@ const OPENAI_EXTRAS_HELP = tr(
 export const resolveSessionWizardResourceSecretFields = (
   resourceKey: string,
   ai: unknown,
+  /** Voice interviews and recordings are on: they run on OpenAI, so its key is needed. */
+  voice = false,
 ): SessionWizardSecretField[] => {
   if (resourceKey !== 'ai') return [...(RESOURCE_SECRET_FIELDS[resourceKey] || [])];
   const providers = resolveSessionWizardAiModelProviders(ai);
@@ -159,7 +161,8 @@ export const resolveSessionWizardResourceSecretFields = (
     .map((provider) => {
       const field = AI_PROVIDER_SECRET_FIELDS[provider];
       if (!field) return null;
-      return textProviders.includes(provider) ? { ...field } : { ...field, required: false, help: OPENAI_EXTRAS_HELP };
+      const needed = textProviders.includes(provider) || (provider === 'openai' && voice);
+      return needed ? { ...field } : { ...field, required: false, help: OPENAI_EXTRAS_HELP };
     })
     .filter((field): field is SessionWizardSecretField => !!field);
 };

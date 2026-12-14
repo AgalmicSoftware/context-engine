@@ -46,7 +46,7 @@ const USAGE = {
   interviewMapPerAnswer: { input: 3000, output: 250 },
   personalAnalysis: { input: 2000, inputPerAnswer: 150, output: 1200 },
   resultsBuild: { input: 3000, inputPerAnswer: 60, output: 6000, builds: 3 },
-  sessionAgent: { input: 8000, output: 500, questionsPerPerson: 3 },
+  sessionAgent: { input: 8000, output: 500, questionsPerPerson: 0.5 },
 };
 
 // A model that reasons longer writes more (its thinking is billed as output).
@@ -62,7 +62,7 @@ export type AiCostInput = {
   effort?: string;
   /** Left out when the Session Agent is off. */
   sessionAgent?: AiCostModel | null;
-  /** Questions a person asks the Session Agent; three when left out. */
+  /** Questions a person asks the Session Agent, on average; half a question when left out. */
   agentQuestionsEach?: number;
   /** Left out when voice interviews are off. */
   voice?: { model: string; minutesEach: number } | null;

@@ -87,10 +87,11 @@ describe('AiCostCalculator', () => {
     render(<AiCostCalculator draft={draft} onChange={onChange} sessionAgent />);
     fireEvent.click(screen.getByTestId('ce-ai-cost-open'));
     const line = () => screen.getByTestId('ce-ai-cost-line-sessionAgent').textContent;
-    const three = line();
+    const half = line();
+    expect(screen.getByTestId('ce-ai-cost-questions')).toHaveValue(0.5);
     fireEvent.click(screen.getByRole('button', { name: 'More questions' }));
-    expect(screen.getByTestId('ce-ai-cost-questions')).toHaveValue(4);
-    expect(line()).not.toBe(three);
+    expect(screen.getByTestId('ce-ai-cost-questions')).toHaveValue(1);
+    expect(line()).not.toBe(half);
     fireEvent.click(screen.getByTestId('ce-ai-cost-agent'));
     expect(screen.queryByTestId('ce-ai-cost-line-sessionAgent')).toBeNull();
     expect(screen.queryByTestId('ce-ai-cost-questions')).toBeNull();
@@ -110,7 +111,7 @@ describe('AiCostCalculator', () => {
     fireEvent.click(screen.getByTestId('ce-ai-cost-share'));
     expect(await screen.findByText('Link copied')).toBeInTheDocument();
     expect(copyText).toHaveBeenCalledWith(
-      `${window.location.origin}${window.location.pathname}#ai-cost&p=120&a=40&q=3&fast=openrouter%3Az-ai%2Fglm-5.3&thinking=openrouter%3Az-ai%2Fglm-5.4`,
+      `${window.location.origin}${window.location.pathname}#ai-cost&p=120&a=40&q=0.5&fast=openrouter%3Az-ai%2Fglm-5.3&thinking=openrouter%3Az-ai%2Fglm-5.4`,
     );
   });
 

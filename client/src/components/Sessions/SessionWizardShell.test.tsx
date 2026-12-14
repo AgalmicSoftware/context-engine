@@ -187,33 +187,12 @@ describe('SessionWizardShell', () => {
     fireEvent.change(within(basics).getByTestId(E2E_TESTIDS.WIZARD_SESSION_INFO), {
       target: { value: 'What this session is for.' },
     });
-    // Colors sit under Appearance, closed while the session keeps the default colours.
+    // A new session keeps the default colours: no Appearance to open.
+    expect(within(basics).queryByRole('button', { name: 'Appearance' })).not.toBeInTheDocument();
     expect(within(basics).queryByTestId(E2E_TESTIDS.WIZARD_SESSION_COLOR_SCHEME)).not.toBeInTheDocument();
-    const appearance = within(basics).getByRole('button', { name: 'Appearance' });
-    expect(appearance).toHaveAttribute('aria-expanded', 'false');
-    fireEvent.click(appearance);
-    expect(appearance).toHaveAttribute('aria-expanded', 'true');
-    const colors = within(basics).getByTestId(E2E_TESTIDS.WIZARD_SESSION_COLOR_SCHEME);
-    expect(colors).toHaveRole('radiogroup');
-    expect(colors).toHaveAccessibleName('Colors');
-    expect(colors).toHaveAccessibleDescription(/^Accent colours on this session’s pages/);
-    expect(within(basics).getByRole('button', { name: 'About Colors' })).toBeInTheDocument();
-    // One swatch per scheme, each drawn in its own scheme's colours.
-    const swatches = within(colors).getAllByRole('radio');
-    expect(swatches.map((swatch) => (swatch as HTMLInputElement).value)).toEqual(['context-engine', 'ocean', 'amber']);
-    swatches.forEach((swatch) =>
-      expect(swatch.closest('label')).toHaveAttribute(
-        'data-ce-session-color-scheme',
-        (swatch as HTMLInputElement).value,
-      ),
-    );
-    expect(within(colors).getByRole('radio', { name: 'Context Engine' })).toBeChecked();
-    const otherScheme = 'ocean';
-    fireEvent.click(within(colors).getByRole('radio', { name: 'Ocean' }));
 
     expect(props.updateDraftValue).toHaveBeenCalledWith(['sessionName'], 'Renamed session');
     expect(props.updateDraftValue).toHaveBeenCalledWith(['sessionInfo'], 'What this session is for.');
-    expect(props.updateDraftValue).toHaveBeenCalledWith(['appearance'], { colorSchemeId: otherScheme });
     expect(props.renderField).toHaveBeenCalledWith('sessionHeader', 'https://example.test/header.png', []);
     expect(basics).toContainElement(screen.getByTestId('shell-field-sessionHeader'));
     expect(basics).toContainElement(screen.getByTestId('shell-slug-preview'));

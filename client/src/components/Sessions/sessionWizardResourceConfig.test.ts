@@ -81,6 +81,10 @@ describe('sessionWizardResourceConfig', () => {
       'openrouterKey',
       'openaiKey',
     ]);
+    // Voice interviews and recordings run on OpenAI, so with them on its key is needed.
+    const [, voiced] = resolveSessionWizardResourceSecretFields('ai', openRouter, true);
+    expect(voiced).toMatchObject({ key: 'openaiKey', required: true });
+    expect(voiced.help).not.toMatch(/^Optional/);
     // An OpenAI session still needs its key.
     expect(resolveSessionWizardResourceSecretFields('ai', null)[0]).toMatchObject({ key: 'openaiKey', required: true });
     expect(resolveSessionWizardAiSecretFieldsToSend(null, {})).toEqual(['openaiKey']);

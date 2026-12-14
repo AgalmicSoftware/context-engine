@@ -152,9 +152,9 @@ const useSessionWizardWorkerSecretsController = ({
 
   const getResourceSecretFields = useCallback(
     (resourceKey: string) => {
-      return resolveSessionWizardResourceSecretFields(resourceKey, draft?.ai);
+      return resolveSessionWizardResourceSecretFields(resourceKey, draft?.ai, draft?.interviewModeEnabled !== false);
     },
-    [draft?.ai],
+    [draft?.ai, draft?.interviewModeEnabled],
   );
 
   const buildSponsoredFlagFields = useCallback(
@@ -195,9 +195,11 @@ const useSessionWizardWorkerSecretsController = ({
         missing.push(tr('Valid faucet private key'));
       }
       if (modeRequirements.selected) {
-        resolveSessionWizardResourceSecretFields('ai', draft?.ai).forEach((field) => {
-          if (field.required !== false && !toStr(secretsSnapshot?.[field.key]).trim()) missing.push(field.label);
-        });
+        resolveSessionWizardResourceSecretFields('ai', draft?.ai, draft?.interviewModeEnabled !== false).forEach(
+          (field) => {
+            if (field.required !== false && !toStr(secretsSnapshot?.[field.key]).trim()) missing.push(field.label);
+          },
+        );
       } else if (!toStr(secretsSnapshot.openaiKey).trim()) {
         missing.push(tr('OpenAI key'));
       }
