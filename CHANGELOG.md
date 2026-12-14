@@ -2,40 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
-## Unreleased
+## [0.9.62] - 2026-12-14
 
-### Site
+Answers, drafts and results stay consistent across tabs, caches and retries; `/new` gains set-up by voice and questions from a link; and the benchmark report gains a Wording view. The Session Worker, the site and the MCP package change; the MCP takes version 0.9.62.
 
-- **Talk it through.** The voice route in Set up with AI now works: verify an OpenAI key, then talk about the session while the page fills in. The browser calls OpenAI directly with the key typed on `/new`, and nothing goes to the Session Worker or any other host. Each change passes the template check before it is applied, the sections it touched are marked, and nothing is created until Create. The call uses `gpt-live-1.1`, or `gpt-realtime-2.1` where the key can't use Live. `/new` only; the Session Worker and the MCP do not change.
-- **From a link**, beside Suggest questions' From a file, gives the suggestions up to three https pages, which OpenAI's web search opens on the page's key. A link is used for those suggestions only and never joins the session's context.
-- **A Logo given as a link** shows a preview beside its field, on `/new` and in Settings.
-- **Tidier `/new`.** The logo field is labelled Image again; dropdowns and one-line fields such as Name sit on their label's row, on `/new` and in Settings; Interview settings open from their own toggle; the prompts an admin writes (question generation, interview steering, instructions for AI agents) sit together under AI; and the Set up with AI dialog closes with an × and shows its prompt from a toggle at the bottom right.
-
-- Session links keep the selected Questions or Results view when the session ID resolves. Saved-answer notices and retries follow the active session.
-- Group edits, document uploads and setup drafts survive late replies. Template previews now check the latest edits before applying changes.
-- Forced refreshes take precedence over older cache reads. A failed log scan leaves the range available for retry.
-- Survey cards, the dashboard and exports use the latest answer when results overlap. An initial refresh preserves recent submissions. Leaving voice review saves the latest edits before navigation.
-- Switching between Add and View preserves edited questions. A generation that finishes after a session change stays out of the new session. Retrying generation reuses an unchanged transcript summary upload.
-- Internal links check for unsaved survey edits before leaving. Session Settings keeps new edits when a save succeeds but refreshing the page data fails.
-- Results honors the newest answer across overlapping caches and shows comments and ratings on otherwise blank freeform responses. Loading a long history copies each participant’s list once.
-- The About page uses a thumbnail for the Agent Village badge.
-
-- Reports, rankings and response counts now agree on withdrawn answers. A zero rating or a separate comment still counts.
-- Opening Show JSON during publication keeps the receipt visible. Reloading before autosave tries to save the last edit and warns if the draft conflicts with another tab.
-- Explorer retries reuse sources already uploaded to the same destination and preserve a URL typed during the previous save.
-
-- Publishing keeps newer drafts, including edits made in another tab. A second click during setup no longer starts another publication. Changing accounts releases the editor for a new attempt.
-- Both Results modes wait for saved badge filters before allowing downloads. Cleared allocations drop out of counts, rankings and exported summaries.
-- Each session keeps its own survey draft. Answering part of a survey leaves the other questions in place, and a later edit to another question no longer undoes a standalone edit or clear in Compare.
-- Results waits for badge filters to finish before export and offers a retry when a lookup fails. Template downloads fit the import limit, and setup detects questions that would overwrite one another before publishing.
-- Session Settings keeps unpublished questions and edits made during Save, including after a partial save. A template export includes file names even when Context is closed. Admin group loads ignore replies for an earlier selection.
-- Results uses the same filters for displayed counts, CSV and both response views in JSON. Switching to standalone questions drops the previous survey selection. Large and empty CSV downloads report their actual size in rows.
-- Storage listings must be complete before the browser removes cached records. Updating thousands of answers to one question now copies its response dictionaries once per merge. A cache initialization failure ends the loading state, and clearing badge data reports a failed removal.
-- Comparisons resolve answer revisions before applying clears. Imported choice limits apply in the editor and in comparisons. Removed the hidden Community chart and leaderboard work.
-
-- **AI Opinions Benchmark.** The Wording view compares original and reversed answers, flags contradictory majorities separately from Unsure, and shares model comparisons by report version. Both `/benchmark` and `/benchmarks` open the report. The saved preview also gains Atlas navigation, model lists by answer and same-area Risk Matrix detail.
-
-### Session Worker and analysis
+### Session Worker — reaches a session when its admin updates the Worker
 
 - Incomplete storage listings report a retryable failure. Analysis waits for the latest indexed responses. Backups check for duplicate legacy payloads in batches.
 - Direct and queued submissions share broadcast ordering and reuse saved uploads after a temporary failure. An edited question can require review before a queued answer is sent.
@@ -43,11 +14,9 @@ All notable changes to this project will be documented in this file.
 - The session coordinator tracks queued retries and orders broadcasts for each answer. Replaying a submission repairs outdated progress entries.
 - Question reads use batches. An interrupted submission identifies the saved answers and the retryable remainder. Unavailable progress data no longer looks like a complete list.
 - Question creation preserves rating grids and selection limits. A change of question type requires a fresh answer. Automatic analysis keeps all choices and allocation positions during indexing.
-
 - The submission queue waits for acknowledgement before counting an answer. Retrying an acknowledged request repairs missing progress entries without publishing a second message. Corrected questions flag answers that need review.
 - Automatic analysis handles rapid edits at the scan limit, honors imported choice and rating constraints, and checks required draft fields before generation. Group summaries reuse indexed answers.
 - Restore recognizes empty destinations after large abandoned imports. Admin can resume the final cleanup after a reload.
-
 - Large chat histories restore in batches independent of the file upload limit. Use an updated Worker to restore these backups. Restart a download if the Worker or recovery key changes.
 - AI Views gives each selected question up to two answers before prioritizing people missing from the sample. Drafts that already exceed the storage limit skip generation.
 - Above 80 questions, analysis chooses questions for participant coverage before sampling answers. Missing response data stops generation, build status errors stay visible, and a timed-out model request is cancelled.
@@ -56,25 +25,53 @@ All notable changes to this project will be documented in this file.
 - Generated views and browser reports sample eligible answers across questions and people. They show the sample size alongside eligible totals. Debate Atlas skips question summaries when the parent topic failed.
 - A reclaimed build takes a new reservation. Late results from the old run cannot replace it. Idle Results tabs check less often and fetch a snapshot when the build changes.
 - Recent activity considers every listing page and reads matching content in batches. Topic maps prefer meaningful tags, including non-English ones. Demo topics use synthetic records throughout.
-
-### MCP, terminal and benchmark
-
-- The terminal keeps the latest edit during slow saves and separates question progress by wallet and session. Two quick survey saves can share a recent upload while the gateway catches up.
-- MCP withholds an older answer when the listing identifies a newer unreadable revision. The benchmark accepts Agent question types and keeps absent confidence separate from zero.
-- The terminal preserves complete survey snapshots for browser edits, keeps pending drafts separate by wallet and coordinates immediate and manual submission. A failed scan no longer caches an empty session.
-- MCP remembers the original type of a local answer. Resuming a benchmark maps allocations back to the current option order.
-
-- MCP waits for missing question revisions before accepting answers. The terminal shows selection limits and rating scales, checks binary values before saving and keeps long question sessions navigable.
-- Benchmark reports exclude withdrawn ballots, flag changed prompts and count repeated memberships once. Roster conflicts are reported, failed requests can resume without inventing a provider change, and plans show HTTP request bounds.
-
 - Topic maps distinguish author tags from inferred session tags. Failed submissions and withdrawals update the next action shown to participants.
-- The terminal preserves complete transaction IDs and reuses individual answer lookups. Rating shortcuts still work and invalid values are rejected before submission.
-- Wording includes Unsure answers to unpaired prompts. The full benchmark runner budgets for retries and skips completed calls when resuming. Concurrent report publishers preserve each other's manifest entries.
+
+### Site — available when the site deploys
+
+- **Talk it through.** The voice route in Set up with AI now works: verify an OpenAI key, then talk about the session while the page fills in. The browser calls OpenAI directly with the key typed on `/new`, and nothing goes to the Session Worker or any other host. Each change passes the template check before it is applied, the sections it touched are marked, and nothing is created until Create. The call uses `gpt-live-1.1`, or `gpt-realtime-2.1` where the key can't use Live. This is on `/new` only and needs no Worker update.
+- **From a link**, beside Suggest questions' From a file, gives the suggestions up to three https pages, which OpenAI's web search opens on the page's key. A link is used for those suggestions only and never joins the session's context.
+- **A Logo given as a link** shows a preview beside its field, on `/new` and in Settings.
+- **Tidier `/new`.** The logo field is labelled Image again; dropdowns and one-line fields such as Name sit on their label's row, on `/new` and in Settings; Interview settings open from their own toggle; the prompts an admin writes (question generation, interview steering, instructions for AI agents) sit together under AI; and the Set up with AI dialog closes with an × and shows its prompt from a toggle at the bottom right.
+- **AI Opinions Benchmark.** The Wording view compares original and reversed answers, flags contradictory majorities separately from Unsure, and shares model comparisons by report version. Both `/benchmark` and `/benchmarks` open the report. The saved preview also gains Atlas navigation, model lists by answer and same-area Risk Matrix detail.
+- Session links keep the selected Questions or Results view when the session ID resolves. Saved-answer notices and retries follow the active session.
+- Group edits, document uploads and setup drafts survive late replies. Template previews now check the latest edits before applying changes.
+- Forced refreshes take precedence over older cache reads. A failed log scan leaves the range available for retry.
+- Survey cards, the dashboard and exports use the latest answer when results overlap. An initial refresh preserves recent submissions. Leaving voice review saves the latest edits before navigation.
+- Switching between Add and View preserves edited questions. A generation that finishes after a session change stays out of the new session. Retrying generation reuses an unchanged transcript summary upload.
+- Internal links check for unsaved survey edits before leaving. Session Settings keeps new edits when a save succeeds but refreshing the page data fails.
+- Results honors the newest answer across overlapping caches and shows comments and ratings on otherwise blank freeform responses. Loading a long history copies each participant’s list once.
+- The About page uses a thumbnail for the Agent Village badge.
+- Reports, rankings and response counts now agree on withdrawn answers. A zero rating or a separate comment still counts.
+- Opening Show JSON during publication keeps the receipt visible. Reloading before autosave tries to save the last edit and warns if the draft conflicts with another tab.
+- Explorer retries reuse sources already uploaded to the same destination and preserve a URL typed during the previous save.
+- Publishing keeps newer drafts, including edits made in another tab. A second click during setup no longer starts another publication. Changing accounts releases the editor for a new attempt.
+- Both Results modes wait for saved badge filters before allowing downloads. Cleared allocations drop out of counts, rankings and exported summaries.
+- Each session keeps its own survey draft. Answering part of a survey leaves the other questions in place, and a later edit to another question no longer undoes a standalone edit or clear in Compare.
+- Results waits for badge filters to finish before export and offers a retry when a lookup fails. Template downloads fit the import limit, and setup detects questions that would overwrite one another before publishing.
+- Session Settings keeps unpublished questions and edits made during Save, including after a partial save. A template export includes file names even when Context is closed. Admin group loads ignore replies for an earlier selection.
+- Results uses the same filters for displayed counts, CSV and both response views in JSON. Switching to standalone questions drops the previous survey selection. Large and empty CSV downloads report their actual size in rows.
+- Storage listings must be complete before the browser removes cached records. Updating thousands of answers to one question now copies its response dictionaries once per merge. A cache initialization failure ends the loading state, and clearing badge data reports a failed removal.
+- Comparisons resolve answer revisions before applying clears. Imported choice limits apply in the editor and in comparisons. Removed the hidden Community chart and leaderboard work.
+- **Deploy helper.** It deploys the 0.9.61 Worker bundles, the newest published. A Worker updated from the site gets this release's.
+
+### MCP 0.9.62 — ships by an npm publish
+
+- No tool is added or removed. The descriptions of submitting answers and of `maxRecords` are reworded.
+- MCP withholds an older answer when the listing identifies a newer unreadable revision, and waits for missing question revisions before accepting answers.
+- MCP remembers the original type of a local answer.
 - Hosted answers keep their revision order when writes or replies finish out of order. MCP checks for answers made in the browser after a sign-in link. Personal analysis cards require a complete answer history.
-- Progress and Results agree when all quadratic allocations are cleared. MCP reads numeric selection limits stored as strings. Terminal submissions accept multiple choices with `--choices-json`.
+- Progress and Results agree when all quadratic allocations are cleared. MCP reads numeric selection limits stored as strings.
+- MCP flags partial listings that can omit later edits and treats cleared allocations as blank in summaries.
+- Review links respect rating steps.
+
+### Repository tool
+
+- The benchmark accepts Agent question types and keeps absent confidence separate from zero. Resuming a benchmark maps allocations back to the current option order.
+- Benchmark reports exclude withdrawn ballots, flag changed prompts and count repeated memberships once. Roster conflicts are reported, failed requests can resume without inventing a provider change, and plans show HTTP request bounds.
+- Wording includes Unsure answers to unpaired prompts. The full benchmark runner budgets for retries and skips completed calls when resuming. Concurrent report publishers preserve each other's manifest entries.
 - The benchmark preview loads each dataset once and formats raw JSON on demand. The site checks the same size limits as the publisher and keeps working when an optional edition is unavailable.
-- Review links and terminal answers respect rating steps. Terminal instructions reflect the question's scale, selection limit and credit budget.
-- MCP flags partial listings that can omit later edits and treats cleared allocations as blank in summaries. Benchmark comparisons honor imported choice limits and flag inconsistent older exports.
+- Benchmark comparisons honor imported choice limits and flag inconsistent older exports.
 
 ## [0.9.61] - 2026-12-11
 
