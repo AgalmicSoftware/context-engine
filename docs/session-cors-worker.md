@@ -1817,6 +1817,75 @@ browser storage. To recover into a fresh deployment, set its Worker URL in
 admin settings, connect its bootstrap admin wallet, select the complete file,
 and enable **Adopt the backup session ID on a fresh deployment**.
 
+### Updating a Worker in place
+
+A Session Worker can replace its own code with a newer release. Its bindings,
+secrets, stored data and address stay as they are, so sign-ins, answers, groups,
+settings, agent keys and invites keep working. A Worker that can do this
+advertises `worker_self_update_v1` in `/capabilities`.
+
+Admin-signed `POST /admin/update-worker` takes:
+
+| Field | Meaning |
+| --- | --- |
+| `cloudflareApiToken` | A token for the Cloudflare account that hosts the Worker, allowed to edit Workers Scripts. Used for this request only; never stored, logged or echoed. |
+| `bundleUrl`, `bundleManifestUrl` | The release's `sessionCorsWorker.bundle.js` and the `worker-release-manifest.json` beside it. |
+| `manifestSha256` (optional) | The manifest's SHA-256, when the site pins the release; any other manifest is refused. |
+| `targetBundleSha256` (optional) | The bundle the caller expects the manifest to name. |
+| `fromBundleSha256` (optional) | The bundle the caller saw running; the update is refused if the Worker has moved since. |
+| `accountId` (optional) | The Cloudflare account; without it the token must reach exactly one account. |
+| `workerName` (optional) | The script name, needed only when the Worker is not on a `workers.dev` address. |
+| `dryRun` (optional) | `true` makes every check below and stops before the upload. |
+
+Before anything changes, the Worker checks that:
+
+- the token reads this script's settings, and the script's `CE_DEPLOYMENT_ID`
+  (or, on a Worker without one, its `DEFAULT_SESSION_SLUG`) is this Worker's;
+- the manifest names a bundle other than the one running, and the downloaded
+  bundle has that SHA-256 and holds the `SessionWriteCoordinator` class;
+- every binding has a type the upload keeps (`kv_namespace`,
+  `durable_object_namespace`, `r2_bucket`, `secret_text`, `plain_text`, `ai`);
+- the script serves exactly one version, which becomes the way back.
+
+The upload sends the new module with `keep_bindings` for those types, the live
+compatibility date and flags, the live `observability`, `placement`, `limits`,
+`logpush` and `tail_consumers`, and no `migrations`. It writes `CE_BUNDLE_SHA256`
+and, on a Worker that already records them, `WORKER_BUNDLE_URL` and
+`WORKER_BUNDLE_MANIFEST_URL`. It then reads the settings back: if any earlier
+binding is missing, it redeploys the previous version.
+
+A refusal carries a `reason`:
+
+| `reason` | What happened |
+| --- | --- |
+| `update_token_missing`, `update_token_rejected`, `update_wrong_account`, `update_account_unresolved` | The token is absent, refused, or for an account that does not host this Worker. |
+| `update_not_this_worker`, `update_worker_name_unknown`, `update_identity_missing` | The script the token reaches is not provably this Worker. |
+| `update_release_missing`, `update_manifest_unread`, `update_manifest_mismatch`, `update_bundle_unread`, `update_bundle_mismatch` | The release is not named, not published yet, or does not match its hashes. |
+| `update_already_current`, `update_worker_changed` | The Worker already runs that bundle, or no longer runs the one the caller saw. |
+| `update_unkept_bindings`, `update_deployment_unclear`, `update_settings_unread` | The Worker has a binding the upload would drop, serves more than one version, or could not be read. |
+| `update_upload_refused`, `update_upload_failed` | Cloudflare did not take the upload. The old Worker is still running. |
+| `update_rolled_back` | The new version lacked a binding, so the previous version was put back. |
+| `update_bindings_lost`, `update_unconfirmed` | The outcome needs a look in Cloudflare; the message names the version to restore. |
+
+Only the last row's reasons can leave the Worker changed; after any other, the
+old Worker is still running.
+
+An update cannot add a Durable Object class or change the storage migration;
+a release that needs either needs a new deployment and a restore.
+
+In Admin, the **Worker version** card offers the release the site installs:
+on the hosted site its own release, on other builds the pinned one. The dialog
+lists the changes from `client/src/variables/workerReleaseNotes.json`, makes a
+dry run with the token, downloads a backup and checks every stored item in it
+against its SHA-256 and the Worker's counts, asks for the saved file back to
+prove it is on the device, updates, waits for `/capabilities` to report the new
+bundle, then exports again and compares the counts and the settings digest with
+the backup. **Go back** is offered to the pinned release only when every
+release since has `canGoBack: true` in that file. **Create a Cloudflare key for
+someone else** opens Cloudflare's form for an account-owned token with Workers
+Scripts edit; the organiser limits it there to the one Worker (**Specified
+Workers**).
+
 ### Encrypted Envelope Archive
 
 Admin-signed `POST /admin/export-storage-envelopes` returns an encrypted archival bundle for Cloudflare payloads. The response includes a manifest, ciphertext payload entries, per-payload envelope metadata, and wrapped session-key metadata. For `worker_envelope`, payload entries carry the wrapped DEK, IV, algorithm, key provider, and condition document reference. For Cloudflare `lit` payloads, the worker passes through the ciphertext as stored and does not attempt Lit decrypt.
@@ -4317,10 +4386,12 @@ Scripts: Edit` and `Workers KV Storage: Edit`; the Durable Object module
   suffix. The helper requires authoritative preflight `404` responses before
   staging and immediately before upload. Rollback deletes only resources that
   still prove ownership by the current deployment id.
-- In-place redeploy remains disabled. Preserving or replacing an existing
-  physical worker requires a separate explicit state-migration workflow because
-  its KV may contain auth markers, groups, storage indexes, and wrapped envelope
-  keys that are not present in a fresh deploy request.
+- The deploy helper's in-place redeploy remains disabled. Replacing an existing
+  physical worker from a fresh deploy request would lose its bindings: its KV
+  may contain auth markers, groups, storage indexes, and wrapped envelope keys
+  that the request does not carry. A Session Worker instead updates its own
+  code and keeps its bindings; see
+  [Updating a Worker in place](#updating-a-worker-in-place).
 - Rollback deletes a staged KV namespace only after the uploaded script is
   confirmed absent or the exact deployment-id owner is deleted. If ownership
   changed, cannot be verified, or script deletion fails, the helper retains and
