@@ -558,7 +558,7 @@ const ContextSourcesPanel = ({
             </div>
           ) : null}
           {fileProblem ? <p className={styles.errorText}>{fileProblem}</p> : null}
-          <SetupField id="ce-context-file-access" label={tr('Visible to')} help={ACCESS_HELP}>
+          <SetupField inline id="ce-context-file-access" label={tr('Visible to')} help={ACCESS_HELP}>
             <ContextAccessPicker
               id="ce-context-file-access"
               value={access}

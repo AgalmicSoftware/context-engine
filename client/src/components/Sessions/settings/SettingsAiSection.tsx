@@ -278,7 +278,7 @@ export const SettingsAiSection = ({
         </>
       )}
       {dailyLimit ? (
-        <SetupField id="ce-settings-ai-daily-limit" label={AI_DAILY_LIMIT_LABEL} help={AI_DAILY_LIMIT_HELP}>
+        <SetupField inline id="ce-settings-ai-daily-limit" label={AI_DAILY_LIMIT_LABEL} help={AI_DAILY_LIMIT_HELP}>
           <Input
             id="ce-settings-ai-daily-limit"
             type="number"
@@ -308,6 +308,7 @@ export const SettingsAiSection = ({
         />
       </SetupField>
       <SetupField
+        inline
         id="ce-setup-default-tags"
         label={tr('Tag suggestions')}
         help={tr('Suggested tags for AI question tagging. Separate with commas.')}

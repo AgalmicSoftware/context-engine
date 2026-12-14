@@ -160,7 +160,7 @@ export const SetupSuggestQuestions = ({ draft, pending, apiKey, onAdd }: Props) 
       />
       {hasKey && linksOpen ? (
         <div id="ce-setup-suggest-links-field">
-          <SetupField id="ce-setup-suggest-links" label={tr('Links to read')} help={LINKS_ABOUT}>
+          <SetupField inline id="ce-setup-suggest-links" label={tr('Links to read')} help={LINKS_ABOUT}>
             <Input
               id="ce-setup-suggest-links"
               type="text"

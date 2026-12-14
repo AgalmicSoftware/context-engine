@@ -147,6 +147,14 @@
     margin: 0;
   }
 
+  // A line of text takes the rest of its label's row.
+  // (.fieldInline twice, to outrank the rule above.)
+  &.fieldInline > input[type='text'],
+  &.fieldInline > input[type='url'],
+  &.fieldInline > input[type='password'] {
+    flex: 1 1 12rem;
+  }
+
   // Room for a placeholder such as "Unlimited".
   > input[type='number'] {
     min-width: 9rem;
@@ -235,6 +243,26 @@
   gap: 14px;
   margin-top: 10px;
   min-width: 0;
+}
+
+// A group of related settings behind one toggle, in a block of its own.
+.settingsBlock {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--ce-card-border);
+  border-radius: 6px;
+
+  fieldset {
+    margin: 10px 0 0;
+    padding: 0;
+    border: 0;
+    gap: 10px;
+
+    // Kept in the page while closed, so what was typed stays.
+    &[hidden] {
+      display: none;
+    }
+  }
 }
 
 .inlineRow {

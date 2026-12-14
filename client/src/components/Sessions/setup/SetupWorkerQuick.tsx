@@ -43,6 +43,7 @@ const SetupWorkerQuick = ({
     ) : (
       <>
         <SetupField
+          inline
           id="ce-setup-cloudflare-token"
           label={tr('Cloudflare API token')}
           help={tr(

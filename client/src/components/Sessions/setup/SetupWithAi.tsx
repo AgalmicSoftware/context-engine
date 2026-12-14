@@ -211,7 +211,7 @@ export const SetupWithAi = ({ setupUrl, openaiKey = null, onTalk }: Props) => {
             </span>
             {openaiKey ? (
               <>
-                <SetupField id="ce-setup-ai-openai-key" label={tr('OpenAI key')} help={openaiKey.help}>
+                <SetupField inline id="ce-setup-ai-openai-key" label={tr('OpenAI key')} help={openaiKey.help}>
                   <Input
                     id="ce-setup-ai-openai-key"
                     type="password"

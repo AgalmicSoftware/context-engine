@@ -220,6 +220,7 @@ export const SetupAiSection = ({
         />
       </SetupField>
       <SetupField
+        inline
         id="ce-setup-default-tags"
         label={tr('Tag suggestions')}
         help={tr('Suggested tags for AI question tagging. Separate with commas.')}

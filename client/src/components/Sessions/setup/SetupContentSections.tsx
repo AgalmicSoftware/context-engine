@@ -92,7 +92,7 @@ export const SetupBasicsSection = ({
   return (
     <SetupSection sectionKey="basics" title={tr('Basics')} alwaysOpen>
       {runsOn}
-      <SetupField id="ce-setup-name" label={tr('Name')} help={NAME_HELP}>
+      <SetupField inline id="ce-setup-name" label={tr('Name')} help={NAME_HELP}>
         <Input
           id="ce-setup-name"
           value={text(draft.sessionName)}
@@ -423,7 +423,7 @@ export const SetupContextSection = ({
   const entries = (
     <>
       {showTitle ? (
-        <SetupField id="ce-setup-context-heading" label={tr('Title')} help={TITLE_HELP}>
+        <SetupField inline id="ce-setup-context-heading" label={tr('Title')} help={TITLE_HELP}>
           <Input
             id="ce-setup-context-heading"
             innerRef={titleRef}
@@ -498,6 +498,7 @@ export const SetupContextSection = ({
           <div key={`link-${index}`} className={styles.listRow} data-testid="ce-setup-context-entry">
             <div className={styles.listRowBody}>
               <SetupField
+                inline
                 id={`ce-setup-context-link-url-${index}`}
                 label={tr('URL {number}', { number: index + 1 })}
                 help={linkUrlHelp}
@@ -515,7 +516,12 @@ export const SetupContextSection = ({
               {link.url && !isHttpsUrl(link.url.trim()) ? (
                 <p className={styles.errorText}>{tr('Use an https:// link.')}</p>
               ) : null}
-              <SetupField id={`ce-setup-context-link-label-${index}`} label={tr('Link label')} help={LINK_LABEL_HELP}>
+              <SetupField
+                inline
+                id={`ce-setup-context-link-label-${index}`}
+                label={tr('Link label')}
+                help={LINK_LABEL_HELP}
+              >
                 <Input
                   id={`ce-setup-context-link-label-${index}`}
                   value={link.label}
@@ -814,6 +820,7 @@ export const SetupGroupsSection = ({
       </Input>
     </SetupField>
     <SetupField
+      inline
       id="ce-setup-group-tags"
       label={tr('Group tags')}
       help={tr('Suggested when someone creates a group. Separate with commas.')}

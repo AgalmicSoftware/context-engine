@@ -241,11 +241,12 @@ describe('SessionWizardShell', () => {
     expect(rowOf(screen.getByRole('radiogroup', { name: 'Colors' }))).toHaveClass('fieldInline');
     // Label, "?" and control share one field row.
     expect(rowOf(runsOn)).toContainElement(screen.getByRole('button', { name: 'About Runs on' }));
-    // A long control keeps its label above it.
-    expect(rowOf(screen.getByLabelText('Name'))).not.toHaveClass('fieldInline');
+    // So does a line of text; a text box keeps its label above it.
+    expect(rowOf(screen.getByLabelText('Name'))).toHaveClass('fieldInline');
+    expect(rowOf(screen.getByLabelText('Description'))).not.toHaveClass('fieldInline');
     fireEvent.click(screen.getByTestId('ce-setup-more-groups'));
     expect(rowOf(screen.getByLabelText('Who can create groups'))).toHaveClass('fieldInline');
-    expect(rowOf(screen.getByLabelText('Group tags'))).not.toHaveClass('fieldInline');
+    expect(rowOf(screen.getByLabelText('Group tags'))).toHaveClass('fieldInline');
   });
 
   it('takes the chosen colours on the page itself at once', () => {

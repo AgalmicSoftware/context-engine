@@ -71,6 +71,7 @@ const SetupContextHtmlField = ({ html, onChange, colorSchemeId }: Props): React.
   return (
     <>
       <SetupField
+        inline
         id="ce-setup-context-html-file"
         label={html ? tr('Replace HTML file') : tr('HTML file')}
         help={FILE_HELP}

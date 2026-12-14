@@ -133,6 +133,7 @@ export const SetupContextFiles = ({ draft, onChange, pending, groups = [], sessi
                 <span className={styles.hint}>{tr('Added to the session after Create.')}</span>
               ) : (
                 <SetupField
+                  inline
                   id={`ce-setup-context-file-again-${index}`}
                   label={tr('Attach again')}
                   help={ATTACH_AGAIN_HELP}
@@ -146,6 +147,7 @@ export const SetupContextFiles = ({ draft, onChange, pending, groups = [], sessi
                 </SetupField>
               )}
               <SetupField
+                inline
                 id={`ce-setup-context-file-access-${index}`}
                 label={tr('Visible to')}
                 help={FILE_VISIBILITY_HELP}
